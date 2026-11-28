@@ -191,6 +191,16 @@ test('permanent cloud failures hide "改用本机"; page-too-large offers "改�
   assert.doesNotMatch(bigHistoryHtml, />接着做</, 'page-too-large history row hides cloud 接着做');
 });
 
+test('a cloud job stopped for consent (no-ack) or for a changed endpoint offers 改用本机 first and 前往设置 beside it', () => {
+  for (const errorCode of ['no-ack', 'endpoint-changed']) {
+    const job = { id: `j-${errorCode}`, type: 'pdf-convert', route: 'cloud', filename: 'Book.pdf', status: 'failed', retryable: true, errorCode, failure: { code: errorCode, fix: 'settings' }, stage: '还没有确认上传说明', done: 0, total: 10, startedAt: new Date().toISOString() };
+    const html = render(sh(ssr.PdfConvertJobs, { jobs: [job], onOpenSettings() {} }));
+    assert.match(html, /改用本机/, `${errorCode}: 改用本机`);
+    assert.match(html, /前往设置/, `${errorCode}: 前往设置`);
+    assert.doesNotMatch(html, />接着做</, `${errorCode}: a run that would stop again at once is not the main action`);
+  }
+});
+
 /** A book past both official limits: more pages than one file may have, and more than one day's top-priority quota. */
 const longPlan = () => {
   const pages = MINERU.dailyPriorityPages + 200, size = MINERU.maxPages;

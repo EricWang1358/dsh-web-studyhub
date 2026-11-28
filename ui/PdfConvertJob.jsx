@@ -66,7 +66,7 @@ function PdfConvertJob({ job, send, onOpenSources, onOpenSettings, onChanged, on
   const cloudFailed = job.route === 'cloud' && ['failed', 'interrupted'].includes(job.status);
   const failureCode = job.errorCode || job.failure?.code;
   const cloudCanSwitch = cloudFailed && (job.retryable !== false || failureCode === 'page-too-large');
-  const cloudConfigError = cloudFailed && ['invalid-token', 'expired', 'invalid-base-url'].includes(failureCode);
+  const cloudConfigError = cloudFailed && ['invalid-token', 'expired', 'invalid-base-url', 'no-ack', 'endpoint-changed'].includes(failureCode);
   const cloudSwitchPrimary = cloudCanSwitch && (cloudConfigError || failureCode === 'page-too-large' || !job.retryable);
   const switchAction = cloudCanSwitch ? { label: ui('改用本机'), here: true, run: switchToLocal, disabled: !!working, tip: ui('改用本机 MinerU 解析这份 PDF，不再上传到云端。') } : null;
   // A failure only the installation can fix (Marker 2.x without Docker, a missing program) leads to the settings; 接着做 helps after that, from the console.

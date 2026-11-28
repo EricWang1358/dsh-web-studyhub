@@ -300,3 +300,68 @@ for (const runtime of [false, true]) {
     assert.equal((await h.parses()).length, 1);
   });
 }
+
+/* A cloud job asks again, at every run (接着做, mineru.retry, the runtime's retry, a resume after a restart: all go through
+   lib/contexts/audio/pdf/convert-run.js), whether the learner still allows the upload and still points at the endpoint the job was made for. */
+const cloudCalls = cloud => cloud.requests.filter(r => r.url.startsWith('/v4/') || r.method === 'PUT');
+
+for (const runtime of [false, true]) {
+  test(`a failed cloud job retried after the learner withdrew upload consent uploads nothing and says to confirm first (runtime=${runtime})`, async t => {
+    const cloud = await startFakeCloudServer(t, { failAuth: true });
+    const h = await setup(t, { runtime, localReady: false });
+    await h.call('mineru.settings.set', { mode: 'cloud', baseUrl: cloud.baseUrl, token: 'sk-first-key-123456', acknowledge: true });
+    const started = await h.call('mineru.import', { uploadId: await h.upload(await makePdf({ pages: 3 })), route: 'cloud' });
+    assert.equal((await h.settled(started.jobId)).errorCode, 'invalid-token');
+
+    await h.call('mineru.settings.set', { mode: 'local', acknowledge: false });
+    cloud.state.failAuth = false;
+    const before = cloud.requests.length;
+    await h.call('mineru.retry', { jobId: started.jobId });
+    const refused = await h.settled(started.jobId);
+    assert.deepEqual(cloud.requests.slice(before), [], 'nothing is sent after the consent was withdrawn');
+    assert.equal(refused.status, 'failed');
+    assert.equal(refused.errorCode, 'no-ack');
+    assert.equal(refused.failure.fix, 'settings');
+    assert.equal(refused.retryable, true, 'confirming again (or 改用本机) still finishes this job');
+    assert.match(refused.stage, /还没有确认上传说明/);
+
+    // Confirmed again: the same job finishes in the cloud.
+    await h.call('mineru.settings.set', { mode: 'cloud', acknowledge: true });
+    await h.call('mineru.retry', { jobId: started.jobId });
+    const done = await h.settled(started.jobId);
+    assert.equal(done.status, 'complete', done.stage);
+    assert.equal(cloudCalls(cloud).filter(r => r.method === 'PUT').length, 1);
+  });
+
+  test(`a failed cloud job made for endpoint A, retried after the learner moved to endpoint B with B's key, sends nothing to either (runtime=${runtime})`, async t => {
+    const a = await startFakeCloudServer(t, { failAuth: true });
+    const b = await startFakeCloudServer(t);
+    const h = await setup(t, { runtime, localReady: false });
+    const keyA = 'sk-key-for-A-123456', keyB = 'sk-key-for-B-654321';
+    await h.call('mineru.settings.set', { mode: 'cloud', baseUrl: a.baseUrl, token: keyA, acknowledge: true });
+    const started = await h.call('mineru.import', { uploadId: await h.upload(await makePdf({ pages: 3 })), route: 'cloud' });
+    assert.equal((await h.settled(started.jobId)).status, 'failed');
+
+    await h.call('mineru.settings.set', { baseUrl: b.baseUrl, token: keyB, acknowledge: true });
+    a.state.failAuth = false;
+    const beforeA = a.requests.length;
+    await h.call('mineru.retry', { jobId: started.jobId });
+    const refused = await h.settled(started.jobId);
+    assert.deepEqual(a.requests.slice(beforeA), [], "B's key is never sent to endpoint A");
+    assert.deepEqual(b.requests, [], 'a job made for A is not moved to B behind the learner\'s back');
+    assert.equal(refused.status, 'failed');
+    assert.equal(refused.errorCode, 'endpoint-changed');
+    assert.equal(refused.failure.fix, 'settings');
+    assert.equal(refused.retryable, true);
+    assert.match(refused.stage, /接口已经换了/);
+    assert.ok(!JSON.stringify(await h.call('snapshot')).includes(keyB));
+
+    // Back on A with A's key (and consent for A): the job finishes where it was made for.
+    await h.call('mineru.settings.set', { baseUrl: a.baseUrl, token: keyA, acknowledge: true });
+    await h.call('mineru.retry', { jobId: started.jobId });
+    const done = await h.settled(started.jobId);
+    assert.equal(done.status, 'complete', done.stage);
+    assert.ok(a.requests.slice(beforeA).every(r => !r.auth.includes(keyB)));
+    assert.deepEqual(b.requests, []);
+  });
+}
