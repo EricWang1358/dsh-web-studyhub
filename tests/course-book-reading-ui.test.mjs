@@ -91,6 +91,35 @@ test('我的: a hairline and a small label (not a toggle) with its explanation; 
   assert.match(textOf(row(after, 'b9')), /原位置已变/);
 });
 
+test('PointLayer renders an AI block anchored to node.qa right after its Q&A paragraph without 原位置已变 or raw markers', () => {
+  const qaRaw = [
+    '- [练习：第一问](studyhub://card/d1/q1)',
+    '',
+    '<!-- sh:qa card=q1 fid=f1 -->',
+    '> **追问：** 为什么孤立系统熵不减？',
+    '>',
+    '> **答：** 因为不可逆过程总是产生额外熵增。',
+    '<!-- /sh:qa -->',
+    '',
+    '<!-- sh:card card=q2 -->',
+    '**分析题答案卡**',
+    '',
+    '第二段问答卡结论。',
+    '<!-- /sh:card -->',
+  ].join('\n');
+  const qaAi = ui.aiBlock({ id: 'bqa1', at: 'qa-hash', about: '不可逆过程总是产生额外熵增', body: '关于不可逆熵增的展开说明。', mode: 'explain', state: 'kept' }, 'zh');
+  const html = body(point({ mine: qaAi, qa: qaRaw }));
+  const layer = html.slice(html.indexOf('data-book-layer'));
+  const layerText = textOf(layer);
+  assert.match(layer, /data-ai-block="bqa1"/, 'qa-anchored AI block renders inside 我的');
+  assert.doesNotMatch(textOf(row(html, 'bqa1')), /原位置已变/, 'qa-anchored AI block must not be flagged 原位置已变');
+  assert.doesNotMatch(layer, /<!--\s*\/?sh:(?:qa|card|ai)/, 'no internal markers in rendered HTML');
+  const qaFirst = layerText.indexOf('因为不可逆过程总是产生额外熵增。');
+  const aiPos = layerText.indexOf('关于不可逆熵增的展开说明。');
+  const qaSecond = layerText.indexOf('第二段问答卡结论。');
+  assert.ok(qaFirst >= 0 && aiPos > qaFirst && qaSecond > aiPos, `expected AI block woven between Q&A paragraphs: ${JSON.stringify({ qaFirst, aiPos, qaSecond })}`);
+});
+
 test('an AI block row: open below 1,500 characters, folded above unless kept; folded it is the caret, AI, the first real sentence and the size (多为重复); no 新', () => {
   const long = ui.aiBlock({ id: 'b3', at: 'h:h2', about: '熵', mode: 'here', body: ['这段在讲什么', '', '### 1. 小标题', '', '原文说：熵是无序度。', '', `意思就是：${'它只增不减。'.repeat(280)}`].join('\n') }, 'zh');
   const kept = ui.aiBlock({ id: 'b4', at: 'h:h2', about: '熵', mode: 'here', state: 'kept', body: `一段很长的话。${'它只增不减。'.repeat(300)}` }, 'zh');

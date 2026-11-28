@@ -38,7 +38,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/course-book-links.js`: 2 ui files; context notes; 13 other lib files
 - `lib/course-book-lookup.js`: 6 ui files; 3 other lib files
 - `lib/course-book-own-titles.js`: 2 ui files; 5 other lib files
-- `lib/course-book-qa-text.js`: 1 ui file; contexts notes, study; 3 other lib files
+- `lib/course-book-qa-text.js`: 2 ui files; contexts generation, notes, study; 5 other lib files
 - `lib/course-method-gate.js`: 1 ui file; contexts courses, library; 1 other lib file
 - `lib/course-method-progress.js`: 1 ui file; contexts courses, library, study; 7 other lib files
 - `lib/course-method-schedule.js`: 1 ui file; contexts courses, library
