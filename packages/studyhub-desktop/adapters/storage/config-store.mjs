@@ -224,6 +224,17 @@ async function recoverStoredConfig(configPath, stamps) {
   return { recovered: true, backupPath, config: clean };
 }
 
+/** A key another writer (a newer build, another tool) left in the stored file, top level or inside openai/agy/codex, survives a save from a config that lacks it. */
+function keepStoredUnknownKeys(existing, normalized) {
+  if (!existing) return normalized;
+  return preserveUnknownKeys(existing, {
+    ...normalized,
+    openai: preserveUnknownKeys(existing.openai, normalized.openai),
+    agy: preserveUnknownKeys(existing.agy, normalized.agy),
+    codex: preserveUnknownKeys(existing.codex, normalized.codex),
+  });
+}
+
 /**
  * Create atomic JSON config persistence for StudyHub Desktop.
  * Persists `desktop.json` strictly under StudyHub home (`<DSH_HOME || ~/.dsh>/study/desktop.json`),
@@ -265,14 +276,7 @@ export function createConfigStore({
         await backupCorruptConfig(configPath, backupStamps);
       }
       const normalized = normalizeDesktopConfig(nextConfig);
-      const merged = existing
-        ? preserveUnknownKeys(existing, {
-            ...normalized,
-            openai: preserveUnknownKeys(existing.openai, normalized.openai),
-            agy: preserveUnknownKeys(existing.agy, normalized.agy),
-            codex: preserveUnknownKeys(existing.codex, normalized.codex),
-          })
-        : normalized;
+      const merged = keepStoredUnknownKeys(existing, normalized);
       await atomicWriteJson(configPath, merged);
       return merged;
     });

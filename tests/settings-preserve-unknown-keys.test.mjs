@@ -389,6 +389,32 @@ test('#1629: DSH home settings files and desktop.json preserve unknown keys acro
   assert.equal(desktopDisk.codex.futureCodexOpt, 3);
 });
 
+test('#1629: save() from a stale in-memory desktop config keeps unknown keys another writer added to the file on disk (top level, openai, agy, codex)', async (t) => {
+  const home = await withTempDshHome(t, 'dsh-stale-save-');
+  const store = createConfigStore({ env: { DSH_HOME: home }, home, documentsDir: join(home, 'docs') });
+  await store.save({ mode: 'openai', openai: { providerId: 'deepseek', baseUrl: 'https://api.deepseek.com', model: 'deepseek-chat' } });
+  const stale = (await store.load()).config;
+  assert.equal(Object.hasOwn(stale, 'futureDesktopFlag'), false);
+
+  // Another writer (a newer build) adds unknown keys to the file after `stale` was read.
+  const onDisk = JSON.parse(await readFile(store.configPath, 'utf8'));
+  onDisk.futureDesktopFlag = 'keep-me';
+  onDisk.openai.futureApiOpt = 'tok-1';
+  onDisk.agy = { ...onDisk.agy, futureAgyOpt: 'fast' };
+  onDisk.codex = { ...onDisk.codex, futureCodexOpt: 3 };
+  await writeFile(store.configPath, JSON.stringify(onDisk), 'utf8');
+
+  const saved = await store.save({ ...stale, reasoningEffort: 'high' });
+  const disk = JSON.parse(await readFile(store.configPath, 'utf8'));
+  for (const view of [saved, disk]) {
+    assert.equal(view.reasoningEffort, 'high', 'the known key being saved still applies');
+    assert.equal(view.futureDesktopFlag, 'keep-me');
+    assert.equal(view.openai.futureApiOpt, 'tok-1');
+    assert.equal(view.agy.futureAgyOpt, 'fast');
+    assert.equal(view.codex.futureCodexOpt, 3);
+  }
+});
+
 test('#1629: prototype-pollution keys are blocked at every depth and preserved values are deeply cloned without mutating input', () => {
   const rawPayload = JSON.parse(
     '{"__proto__":{"polluted":true},"constructor":{"prototype":{"ctorPolluted":true}},"prototype":{"protoProp":true},"nested":{"__proto__":{"deepPolluted":true},"safe":1},"list":[1,{"__proto__":{"itemPolluted":true},"ok":true}]}',
