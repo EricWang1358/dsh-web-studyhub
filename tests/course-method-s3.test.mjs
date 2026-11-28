@@ -1939,3 +1939,359 @@ test('14. Reordering and removing stages in MethodForm / CourseMethodCard accura
   assert.deepEqual(afterDelete.method.skippedStages, [0], 'skipped Stage A shifted 1 -> 0');
   assert.equal(afterDelete.method.selfReportedStages, undefined, 'deleted Stage B self-reported marker removed cleanly');
 });
+
+test('15. Assisted-only right answers (hint, reveal, tutor, solutionExposures) do not pass medium/strict stageGate and stay aligned across progress, schedule, save, UI, and subsequent independent recovery (#1508-8)', async t => {
+  const { service } = await createLibrary(t);
+  const COURSE = '分布式一致性';
+  const saved = await service.call('course.save', {
+    name: COURSE,
+    exam: { date: '2026-12-30' },
+    plan: {
+      version: 1,
+      status: 'active',
+      by: 'exam',
+      phases: [
+        { name: '共识基础', until: '2000-01-01' },
+        { name: '严格演练', until: '2026-12-10' },
+        { name: '总复盘', until: '2026-12-28' },
+      ],
+    },
+    method: {
+      name: '三阶严检',
+      stages: [
+        { name: '阶段1：共识理解', activity: 'explain', alternatives: ['practice'], level: 'medium', scope: { deckIds: ['d-s0'] } },
+        { name: '阶段2：容错严检', activity: 'practice', level: 'strict', scope: { deckIds: ['d-s1'] } },
+        { name: '阶段3：考前复盘', activity: 'review', level: 'medium', scope: { deckIds: ['d-s2'] } },
+      ],
+    },
+  });
+
+  await service.call('source.add', {
+    id: 'src-cons-1',
+    title: 'Paxos & Raft Notes',
+    text: 'Consensus algorithms ensure safety across minority node failures and network partitions. '.repeat(5),
+    courses: [COURSE],
+  });
+
+  const t0 = '2026-11-01T10:00:00.000Z';
+  const t1 = '2026-11-01T10:05:00.000Z';
+  const t2 = '2026-11-02T10:00:00.000Z';
+
+  await service.store.update(state => {
+    state.decks.push(
+      {
+        id: 'd-s0',
+        title: '共识题组',
+        course: COURSE,
+        cards: [
+          makeChoiceCard('c-hint', 'Hint', '带提示答对的题'),
+          makeChoiceCard('c-reveal', 'Reveal', '先看答案再答对的题'),
+          makeChoiceCard('c-tutor', 'Tutor', '问助教后再答对的题'),
+          makeChoiceCard('c-hint2', 'Hint2', '再次带提示答对的题'),
+          makeChoiceCard('c-exposed', 'Exposed', '答案已曝光的题'),
+        ],
+      },
+      {
+        id: 'd-s1',
+        title: '严格题组',
+        course: COURSE,
+        cards: [
+          makeChoiceCard('s1-indep', 'Strict', '严格档独立答对'),
+          makeChoiceCard('s1-assist', 'Strict', '严格档辅助答对'),
+        ],
+      },
+      {
+        id: 'd-s2',
+        title: '复盘题组',
+        course: COURSE,
+        cards: [makeChoiceCard('s2-1', 'Review', '复盘题')],
+      },
+    );
+    state.learner = {
+      ...(state.learner || {}),
+      solutionExposures: [
+        { id: 'exp-1', at: t0, source: 'request-trace', action: 'reveal', deckId: 'd-s0', cardIds: ['c-exposed'], unmapped: false },
+      ],
+    };
+    state.attempts.push(
+      // Stage 0 (medium): all 5 answered with grade 4, covering all 4 assisted paths
+      { id: 'a-hint', deckId: 'd-s0', quiz_id: 'c-hint', grade: 4, assessment: 'graded', timestamp: t1, assistance: { hintUsed: true } },
+      { id: 'a-reveal', deckId: 'd-s0', quiz_id: 'c-reveal', grade: 4, assessment: 'graded', timestamp: t1, assistance: { revealedBeforeAnswer: true } },
+      { id: 'a-tutor', deckId: 'd-s0', quiz_id: 'c-tutor', grade: 4, assessment: 'graded', timestamp: t1, assistance: { askedTutorBeforeAnswer: true } },
+      { id: 'a-hint2', deckId: 'd-s0', quiz_id: 'c-hint2', grade: 4, assessment: 'graded', timestamp: t1, assistance: { hintUsed: true } },
+      { id: 'a-exposed', deckId: 'd-s0', quiz_id: 'c-exposed', grade: 4, assessment: 'graded', timestamp: t1 },
+      // Stage 1 (strict): 1 independent right + 1 assisted right
+      { id: 'a-s1-1', deckId: 'd-s1', quiz_id: 's1-indep', grade: 4, assessment: 'graded', timestamp: t1 },
+      { id: 'a-s1-2', deckId: 'd-s1', quiz_id: 's1-assist', grade: 4, assessment: 'graded', timestamp: t1, assistance: { askedTutorBeforeAnswer: true } },
+    );
+    state.focus = { mode: 'class', course: COURSE, role: '', jd: '', targetTopics: [] };
+  });
+
+  // 1) Pure engines + service readout all agree Stage 0 (medium) has 0 independent passes and Stage 1 (strict) has 1/2
+  const stateAssisted = await service.store.read();
+  const prog0 = methodProgress(stateAssisted, COURSE);
+  assert.equal(prog0.index, 0);
+  assert.deepEqual(prog0.counts, { materials: 1, cards: 5, answered: 5, right: 0 });
+  assert.equal(stageCheckSatisfied(stateAssisted, COURSE, stateAssisted.courses.find(c => c.name === COURSE).method.stages[0]), false);
+  assert.equal(stageCheckSatisfied(stateAssisted, COURSE, stateAssisted.courses.find(c => c.name === COURSE).method.stages[1]), false);
+
+  const gate0 = stageGate(stateAssisted, COURSE, prog0);
+  assert.equal(gate0.total, 5);
+  assert.equal(gate0.passed, 0, 'all 4 assisted paths (hint, reveal, tutor, solutionExposures) are excluded from medium gate.passed');
+  assert.equal(gate0.checkPassed, false);
+  assert.equal(gate0.ready, false);
+  assert.equal(gate0.toReady, 4);
+  assert.equal(gate0.status, 'pending');
+  assert.equal(gate0.stages[0].passed, 0);
+  assert.equal(gate0.stages[0].checkPassed, false);
+  assert.equal(gate0.stages[0].ready, false);
+  assert.equal(gate0.stages[0].status, 'pending');
+  assert.equal(gate0.stages[1].passed, 1, 'strict stage counts only the 1 independent right card, not the assisted card');
+  assert.equal(gate0.stages[1].checkPassed, false);
+  assert.equal(gate0.stages[1].ready, false);
+  assert.equal(gate0.stages[1].status, 'pending');
+
+  const sched0 = methodStageSchedule(stateAssisted, COURSE, { today: '2026-11-10', progress: prog0, gate: gate0 });
+  assert.equal(sched0.behind, true, 'overdue Stage 0 with only assisted passes is honestly behind schedule');
+
+  const view0 = await service.call('course.method.get', { name: COURSE, date: '2026-11-10' });
+  assert.equal(view0.gate.passed, 0);
+  assert.equal(view0.gate.ready, false);
+  assert.equal(view0.gate.status, 'pending');
+  assert.equal(view0.schedule.behind, true);
+
+  // 2) UI surfaces (CourseMethodCard, MethodLine, buildHomePlan) never show green 够进下一阶段了 / stageAdvance
+  const snap0 = await service.call('snapshot', { compact: true });
+  assert.equal(snap0.focus.method.gate.passed, 0);
+  assert.equal(snap0.focus.method.gate.ready, false);
+
+  ui.setUiLanguage('zh');
+  const home0 = ui.buildHomePlan({
+    data: snap0,
+    today: { course: COURSE, due: 0, weak: 0, new: 0, size: 0, scope: [] },
+    runs: [],
+    runFor: () => null,
+    activeJobs: [],
+    inFocus: c => c === COURSE,
+    actions: { start() {}, resume() {}, addSource() {} },
+  });
+  assert.equal(home0.plan.stageAdvance, null, 'Home never offers stageAdvance for assisted-only passes');
+
+  const line0Text = plainText(renderToStaticMarkup(inApp(ui, h(ui.MethodLine, { method: snap0.focus.method, courseId: saved.id }))));
+  assert.doesNotMatch(line0Text, /够进下一阶段了|进入下一阶段：/);
+
+  const card0Text = plainText(renderToStaticMarkup(inApp(ui, h(ui.CourseMethodCard, {
+    course: stateAssisted.courses.find(c => c.name === COURSE),
+    readout: snap0.focus.method,
+    data: stateAssisted,
+  }), { data: stateAssisted })));
+  assert.match(card0Text, /这一阶段：5 道里答对 0 道，再答对 4 道就够进下一阶段/);
+  assert.doesNotMatch(card0Text, /够进下一阶段了|进入下一阶段：|已检验/);
+
+  // 3) Explicitly jumping to Stage 1 records skippedStages: [0] cleanly (consistent with gate.stages[0].status === 'skipped', never 'verified')
+  const jumped = await service.call('course.method.save', { course: COURSE, stageIndex: 1, date: '2026-11-10' });
+  assert.deepEqual(jumped.method.skippedStages, [0]);
+  assert.equal(jumped.gate.stages[0].status, 'skipped');
+  assert.equal(jumped.gate.passed, 1, 'now on strict Stage 1: only 1/2 independent passes');
+  assert.equal(jumped.gate.ready, false);
+
+  // 4) Subsequent independent right answers (no assistance, no exposure) flip assistedOnly -> false and turn every layer green + clear skippedStages
+  await service.store.update(state => {
+    state.attempts.push(
+      { id: 'a-hint-indep', deckId: 'd-s0', quiz_id: 'c-hint', grade: 4, assessment: 'graded', timestamp: t2 },
+      { id: 'a-reveal-indep', deckId: 'd-s0', quiz_id: 'c-reveal', grade: 4, assessment: 'graded', timestamp: t2 },
+      { id: 'a-tutor-indep', deckId: 'd-s0', quiz_id: 'c-tutor', grade: 4, assessment: 'graded', timestamp: t2 },
+      { id: 'a-hint2-indep', deckId: 'd-s0', quiz_id: 'c-hint2', grade: 4, assessment: 'graded', timestamp: t2 },
+    );
+  });
+
+  const stateRecovered = await service.store.read();
+  const progRec = methodProgress(stateRecovered, COURSE);
+  assert.deepEqual(progRec.skippedStages, [], 'methodProgress auto-clears skipped Stage 0 once 4/5 (80%) are answered independently');
+  assert.equal(stageCheckSatisfied(stateRecovered, COURSE, stateRecovered.courses.find(c => c.name === COURSE).method.stages[0]), true);
+
+  const gateRec = stageGate(stateRecovered, COURSE, progRec);
+  assert.equal(gateRec.stages[0].passed, 4, '4 independently recovered cards pass while c-exposed remains excluded by solutionExposures');
+  assert.equal(gateRec.stages[0].checkPassed, true);
+  assert.equal(gateRec.stages[0].ready, true);
+  assert.equal(gateRec.stages[0].status, 'verified');
+
+  // Return to Stage 0 via course.method.save -> skippedStages cleared on disk and schedule.behind flips to false
+  const backTo0 = await service.call('course.method.save', { course: COURSE, stageIndex: 0, date: '2026-11-10' });
+  assert.equal(backTo0.method.skippedStages, undefined, 'course.method.save clears previously skipped Stage 0 on disk');
+  assert.equal(backTo0.gate.passed, 4);
+  assert.equal(backTo0.gate.checkPassed, true);
+  assert.equal(backTo0.gate.ready, true);
+  assert.equal(backTo0.gate.status, 'verified');
+  assert.equal(backTo0.schedule.behind, false, 'schedule.behind flips to false once Stage 0 reaches independent ready threshold');
+});
+
+test('16. stageGate solidity edge cases: cross-deck cardId isolation [C58], loose level, selfReported preservation, assisted rubric cards, and default classroom own === false (#1508-8)', () => {
+  const t1 = '2026-11-01T12:00:00.000Z';
+
+  // (b) Cross-deck same cardId isolation [C58]: d1/q1 assisted vs d2/q1 independent
+  const COURSE_ISO = '跨题组隔离';
+  const isoState = {
+    courses: [{
+      id: 'c-iso',
+      name: COURSE_ISO,
+      method: checkedMethod({
+        name: '双题组测试',
+        stages: [
+          { name: '题组1', activity: 'explain', level: 'medium', scope: { deckIds: ['d1'] } },
+          { name: '题组2', activity: 'practice', level: 'medium', scope: { deckIds: ['d2'] } },
+        ],
+      }),
+    }],
+    sources: [],
+    decks: [
+      { id: 'd1', course: COURSE_ISO, cards: [makeChoiceCard('shared-q1', 'T1')] },
+      { id: 'd2', course: COURSE_ISO, cards: [makeChoiceCard('shared-q1', 'T2')] },
+    ],
+    attempts: [
+      { id: 'iso-1', deckId: 'd1', quiz_id: 'shared-q1', grade: 4, assessment: 'graded', timestamp: t1, assistance: { hintUsed: true } },
+      { id: 'iso-2', deckId: 'd2', quiz_id: 'shared-q1', grade: 4, assessment: 'graded', timestamp: t1 },
+    ],
+  };
+  const isoGate = stageGate(isoState, COURSE_ISO);
+  assert.equal(isoGate.stages[0].passed, 0, 'd1/shared-q1 assisted answer does not pass Stage 0');
+  assert.equal(isoGate.stages[0].checkPassed, false);
+  assert.equal(isoGate.stages[1].passed, 1, 'd2/shared-q1 independent answer passes Stage 1 without interference from d1/shared-q1');
+  assert.equal(isoGate.stages[1].checkPassed, true);
+
+  // (c) loose level (counts === 'answered'): assisted answers still count as passed
+  const COURSE_LOOSE = '宽松检验课';
+  const looseState = {
+    courses: [{
+      id: 'c-loose',
+      name: COURSE_LOOSE,
+      method: checkedMethod({
+        name: '宽松两阶',
+        stages: [
+          { name: '宽松练', activity: 'explain', level: 'loose', scope: { deckIds: ['d-loose'] } },
+          { name: '复盘', activity: 'review', level: 'medium' },
+        ],
+      }),
+    }],
+    sources: [],
+    learner: {
+      solutionExposures: [
+        { id: 'exp-loose', at: '2026-11-01T11:00:00.000Z', source: 'request-trace', action: 'reveal', deckId: 'd-loose', cardIds: ['l-2'], unmapped: false },
+      ],
+    },
+    decks: [{ id: 'd-loose', course: COURSE_LOOSE, cards: [makeChoiceCard('l-1', 'L'), makeChoiceCard('l-2', 'L')] }],
+    attempts: [
+      { id: 'l-a1', deckId: 'd-loose', quiz_id: 'l-1', grade: 4, assessment: 'graded', timestamp: t1, assistance: { hintUsed: true } },
+      { id: 'l-a2', deckId: 'd-loose', quiz_id: 'l-2', grade: 1, assessment: 'graded', timestamp: t1, assistance: { revealedBeforeAnswer: true } },
+    ],
+  };
+  const looseGate = stageGate(looseState, COURSE_LOOSE);
+  assert.equal(looseGate.counts, 'answered');
+  assert.equal(looseGate.passed, 2, 'loose level counts assisted and exposed answers in passed');
+  assert.equal(looseGate.checkPassed, true);
+  assert.equal(looseGate.ready, true);
+  assert.equal(looseGate.status, 'verified');
+  assert.equal(stageCheckSatisfied(looseState, COURSE_LOOSE, looseState.courses[0].method.stages[0]), true);
+
+  // (d) selfReported independent count & prompt preserved alongside assisted-only attempts
+  const COURSE_SR = '自报与辅助并存';
+  const srCourse = {
+    id: 'c-sr',
+    name: COURSE_SR,
+    method: checkedMethod({
+      name: '自报区分',
+      stages: [
+        { name: '阶段1', activity: 'explain', level: 'medium' },
+        { name: '阶段2', activity: 'review', level: 'medium' },
+      ],
+    }),
+  };
+  const srState = {
+    courses: [srCourse],
+    sources: [],
+    decks: [{
+      id: 'd-sr',
+      course: COURSE_SR,
+      cards: [makeChoiceCard('sr-1', 'T'), makeChoiceCard('sr-2', 'T'), makeChoiceCard('sr-3', 'T')],
+    }],
+    attempts: [
+      { id: 'sr-a1', deckId: 'd-sr', quiz_id: 'sr-1', grade: 4, assessment: 'self-report', timestamp: t1 },
+      { id: 'sr-a2', deckId: 'd-sr', quiz_id: 'sr-2', grade: 4, assessment: 'graded', timestamp: t1, assistance: { hintUsed: true } },
+      { id: 'sr-a3', deckId: 'd-sr', quiz_id: 'sr-3', grade: 4, assessment: 'graded', timestamp: t1 },
+    ],
+  };
+  const srGate = stageGate(srState, COURSE_SR);
+  assert.equal(srGate.total, 3);
+  assert.equal(srGate.passed, 1, 'only sr-3 (independent graded) passes');
+  assert.equal(srGate.selfReported, 1, 'sr-1 stays counted in selfReported');
+  assert.equal(srGate.status, 'self-reported');
+  assert.deepEqual(srGate.missed.map(m => m.cardId), ['sr-2'], 'only the assisted graded card appears in missed, never self-report');
+  ui.setUiLanguage('zh');
+  const srCardText = plainText(renderToStaticMarkup(inApp(ui, h(ui.CourseMethodCard, {
+    course: srCourse,
+    data: srState,
+  }), { data: srState })));
+  assert.match(srCardText, /另有 1 题为自报记录，不计入已检验通过/);
+
+  // (e) Assisted rubric case card in medium level does not inflate gate.passed
+  const COURSE_CASE = '辅助案例题';
+  const caseState = {
+    courses: [{
+      id: 'c-case-assist',
+      name: COURSE_CASE,
+      method: checkedMethod({
+        name: '案例学法',
+        stages: [
+          { name: '案例演练', activity: 'project', level: 'medium' },
+          { name: '复盘', activity: 'review', level: 'medium' },
+        ],
+      }),
+    }],
+    sources: [],
+    decks: [{
+      id: 'd-case-a',
+      course: COURSE_CASE,
+      format: CASE_FORMAT,
+      case: { title: '订单系统', background: '高并发' },
+      cards: [
+        { id: 'rc-assist', kind: 'open', topic: '案例', prompt: 'P1', answer: 'A1', marks: 4 },
+        { id: 'rc-indep', kind: 'open', topic: '案例', prompt: 'P2', answer: 'A2', marks: 4 },
+      ],
+    }],
+    attempts: [
+      { id: 'rc-a1', deckId: 'd-case-a', quiz_id: 'rc-assist', grade: 4, assessment: 'rubric', score: 3.5, maxScore: 4, timestamp: t1, assistance: { askedTutorBeforeAnswer: true } },
+      { id: 'rc-a2', deckId: 'd-case-a', quiz_id: 'rc-indep', grade: 4, assessment: 'rubric', score: 3.5, maxScore: 4, timestamp: t1 },
+    ],
+  };
+  const caseGate = stageGate(caseState, COURSE_CASE);
+  assert.equal(caseGate.passed, 1, 'assisted rubric case card (> 50% score) does not inflate medium gate.passed');
+  assert.equal(caseGate.checkPassed, false, '1/2 < 2/3 fails check');
+  assert.equal(caseGate.ready, false);
+  assert.equal(stageCheckSatisfied(caseState, COURSE_CASE, caseState.courses[0].method.stages[0]), false);
+
+  // (f) Default 「课堂跟学」 (own === false) Stage 2 (practice + medium): assisted answers stay consistent (neither ready nor stuck contradiction)
+  const COURSE_DEFAULT = '默认课堂跟学';
+  const defaultState = {
+    courses: [{ id: 'c-def', name: COURSE_DEFAULT }],
+    sources: [{ id: 's-def', courses: [COURSE_DEFAULT], text: 'Default classroom material content. '.repeat(6) }],
+    decks: [{
+      id: 'd-def',
+      course: COURSE_DEFAULT,
+      cards: [makeChoiceCard('def-1', 'T'), makeChoiceCard('def-2', 'T'), makeChoiceCard('def-3', 'T')],
+    }],
+    attempts: [
+      { id: 'def-a1', deckId: 'd-def', quiz_id: 'def-1', grade: 4, assessment: 'graded', timestamp: t1, assistance: { hintUsed: true } },
+      { id: 'def-a2', deckId: 'd-def', quiz_id: 'def-2', grade: 4, assessment: 'graded', timestamp: t1, assistance: { revealedBeforeAnswer: true } },
+      { id: 'def-a3', deckId: 'd-def', quiz_id: 'def-3', grade: 4, assessment: 'graded', timestamp: t1, assistance: { askedTutorBeforeAnswer: true } },
+    ],
+  };
+  const defProg = methodProgress(defaultState, COURSE_DEFAULT);
+  assert.equal(defProg.own, false);
+  assert.equal(defProg.index, 1, 'stays on Stage 2 (practice + medium) because assisted answers are not independent right passes');
+  assert.deepEqual(defProg.counts, { materials: 1, cards: 3, answered: 3, right: 0 });
+  const defGate = stageGate(defaultState, COURSE_DEFAULT, defProg);
+  assert.equal(defGate.passed, 0, 'default classroom Stage 2 gate agrees with methodProgress (0 independent passes)');
+  assert.equal(defGate.checkPassed, false);
+  assert.equal(defGate.ready, false, 'never shows gate.ready === true while methodProgress is stuck on Stage 2');
+  assert.equal(defGate.toReady, 3);
+});
