@@ -162,6 +162,8 @@
       margin: 0;
     }
     .question-meta > div {
+      /* Wrapped under the counts, the group stays at the right, where it stands on one line (#1797). */
+      margin-inline-start: auto;
       display: flex;
       flex-wrap: wrap;
       align-items: center;
@@ -377,14 +379,16 @@
       line-height: 1.7;
       margin: var(--space-1) 0 0;
     }
+    /* One row at the standard column (700px, Chinese labels): the tools at the left, 更多 and the paging at the right; where they do not fit, the paging takes
+       the next line (#1795). The tools keep their height and type size and give up only side padding. */
     .question-toolbar {
       display: flex;
       flex-wrap: wrap;
       justify-content: space-between;
       align-items: center;
       margin: var(--space-3-5) 0 0;
-      padding: 0 var(--space-2);
-      gap: var(--space-2) var(--space-4);
+      padding: 0;
+      gap: var(--space-2);
     }
     .review-sticky-bar > .question-toolbar {
       margin-top: 0;
@@ -393,8 +397,11 @@
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: var(--space-1);
+      gap: var(--space-half);
     }
+    /* Quiet tools carry their own padding and draw no box until pointed at, so they need no gap between them; with the paging's tighter gap the row has
+       about 11px to spare at 700px (#1795; Chinese labels are the same width in every face). */
+    .question-toolbar > .question-tools { gap: 0; }
     /* The text tools (提示, 帮我弄懂, 修题, 更多) are quiet Buttons and take their size, weight and hover from the component; only the thumbs are raw icon buttons. */
     .question-toolbar .tool-icon {
       display: inline-flex;
@@ -419,7 +426,7 @@
     .question-toolbar .thumbs svg { display: block; width: 17px; height: 17px; }
     .question-navigation { margin-left: auto; }
     .question-toolbar > .next-hint { flex: 1 0 100%; margin: 0; text-align: right; }
-    .question-toolbar .question-navigation { gap: var(--space-2); }
+    .question-toolbar .question-navigation { gap: var(--space-1-5); }
     /* A drawn chevron: the "⌄" glyph sits below the baseline and read as a subscript. */
     /* EN 附文：始终紧跟其中文原文之后，弱一级、淡底。 */
     .en-block {
@@ -1313,6 +1320,10 @@
     /* The gap each grade gives (lib/sm2.js nextIntervals): quiet, under the words. */
     .grade .grade-gap {
       display: block;
+      /* Chinese breaks at the spaces around the dot, not between any two characters, and the lines are balanced: "不重排本轮" never leaves "轮" alone (#1805). */
+      word-break: keep-all;
+      overflow-wrap: anywhere;
+      text-wrap: balance;
       margin-top: var(--space-1);
       color: var(--text-dim);
       font-size: var(--fs-sm);

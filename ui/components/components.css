@@ -106,6 +106,15 @@
        The padding is the tighter --space-2 for it: the hung box then ends inside the page's gutter (a 16px hang put the hover box at x=3 on a 420px pane). */
     .sh-btn--flush-start, .sh-btn--flush-end { --sh-btn-px: var(--space-2); }
     .sh-btn--flush-start { margin-inline-start: calc((var(--sh-btn-px) + var(--hairline)) * -1); }
+    /* A button of a dense bar: the same height, type and look with less side padding and a closer icon (the practice toolbar, #1795). */
+    .sh-btn--tight { --sh-btn-px: var(--space-2); gap: var(--space-1-5); }
+    /* A row of quiet actions at the edge of a column: every button takes the tight padding and the row hangs it outside, so whatever starts a line, also after
+       a wrap, has its words under the text above (#1796, #1797). */
+    .sh-flush-row { margin-inline-start: calc((var(--space-2) + var(--hairline)) * -1); }
+    .sh-flush-row .sh-btn { --sh-btn-px: var(--space-2); }
+    /* The same alignment where the row's wrapping must not change: each button is only drawn left by its own padding, so every width and line break stays as
+       it was. The practice header needs this: some of its links arrive after the question is pinned under it, and a new line would push the card down. */
+    .sh-hang-row .sh-btn { position: relative; inset-inline-start: calc((var(--sh-btn-px) + var(--hairline)) * -1); }
     .sh-btn--flush-end { margin-inline-end: calc((var(--sh-btn-px) + var(--hairline)) * -1); }
     .sh-btn--primary {
       background: var(--accent);
@@ -325,11 +334,14 @@
     .sh-page-header {
       display: flex;
       flex-wrap: wrap;
-      align-items: flex-end;
+      /* The actions start with the title: bottom-aligned they moved down by however many lines the description under the title took (#1802). */
+      align-items: flex-start;
       justify-content: space-between;
       gap: var(--space-4) var(--space-6);
       margin: 0 0 var(--space-7);
     }
+    /* A back link or an eyebrow stands above the title: top-aligned actions would sit on that line, above the title, so such a header keeps them at its foot. */
+    .sh-page-header[data-led] { align-items: flex-end; }
     .sh-page-header__text { flex: 1 1 320px; min-width: 0; }
     .sh-page-header__back { margin-bottom: var(--space-3); }
     .sh-page-header__eyebrow {
@@ -864,6 +876,8 @@
     /* A link inside the quiet line stays as quiet as the line: ink, underlined, not the step's accent. */
     .sh-setup__step .sh-setup__hint a { color: var(--text); font-weight: inherit; }
     .sh-setup__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-6); }
+    /* With no primary action the first one is quiet: its words, not its box, line up with the setup's text (#1797). */
+    .sh-setup__actions > .sh-btn--quiet:first-child { --sh-btn-px: var(--space-2); margin-inline-start: calc((var(--sh-btn-px) + var(--hairline)) * -1); }
     /* ── File drop ──────────────────────────────────────────────────────── */
     .sh-drop {
       display: flex;

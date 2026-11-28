@@ -299,7 +299,7 @@ export default function Review({ session, data, shellTitle, feedback, coachProps
             <span className="review-return-short" aria-hidden="true">{wayBack ? wayBack.label : ui("返回")}</span>
           </Button>}
         </>}>
-        <div className="review-heading-links">
+        <div className="review-heading-links sh-hang-row">
           <Button variant="quiet" size="sm" onClick={() => openModal({ type: "sources" })}>{uiFormat("查看 {0} 份资料", [materialCount])}</Button>
           {hasReadableMaterials && (
             <Tooltip layer content={ui("打开资料阅读器，翻到已学章节或页码后点「做这几页的题」，避开还没学到的后续页。")}>
@@ -446,7 +446,7 @@ export default function Review({ session, data, shellTitle, feedback, coachProps
           )}
           <div className="summary-actions">
             {!run.closed && run.undoable && actions.undoAnswer && (
-              <Button variant="quiet" data-usage="review.undo" aria-keyshortcuts="Z" lock={busy} onClick={actions.undoAnswer}>
+              <Button variant="quiet" className="sh-btn--flush-start" data-usage="review.undo" aria-keyshortcuts="Z" lock={busy} onClick={actions.undoAnswer}>
                 {ui("撤销上一题评分 (Z)")}
               </Button>
             )}

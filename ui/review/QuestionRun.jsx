@@ -586,7 +586,7 @@ export default function QuestionRun({ session, data, coachProps, links = {}, con
           {run.feedback && run.mode !== "exam" && !run.complete && run.stubborn && (run.stubborn.isLeech || (answeredWrong && run.stubborn.missCount >= 2)) && (
             <StubbornCue stubborn={run.stubborn} onAsk={() => setAssistPanel("ask", { choices: ["plain", "mistake"] })} onImprove={() => setAssistPanel("improve")} />
           )}
-          <SocraticWrongNudge show={answeredWrong && socratic.allowed && !socratic.open} entryKey={entryKey} dismissedKey={socratic.dismissedKey} onToggleSocratic={socratic.activate} onDismiss={socratic.setDismissedKey} />
+          <SocraticWrongNudge show={answeredWrong && socratic.allowed && !socratic.open && !practiceTip.claimed} entryKey={entryKey} dismissedKey={socratic.dismissedKey} onToggleSocratic={socratic.activate} onDismiss={socratic.setDismissedKey} />
           {autoAdvanceActive && (
             <div className={"question-card__autopilot" + (autoAdvancePaused ? " is-paused" : "")}
               key={"card-auto:" + (session.advanceKey || run.index)}
@@ -741,7 +741,7 @@ export default function QuestionRun({ session, data, coachProps, links = {}, con
             )}
             {showSolution && (allFollowups.length > 0 || (run.solution?.explanation?.length || 0) >= 280) && (
               <div className="explanation-foot">
-                <Button variant="quiet" size="sm" onClick={() => {
+                <Button variant="quiet" size="sm" className="sh-btn--flush-start" onClick={() => {
                   if (run.feedback && !hasSessionExplainHidden) setLocalExplainHidden(true);
                   else actions.toggleHelp();
                   requestAnimationFrame(() => reviewBodyRef.current?.querySelector?.(".question-card")?.focus?.({ preventScroll: true }));

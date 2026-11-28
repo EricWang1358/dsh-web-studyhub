@@ -246,17 +246,16 @@
     .chapter-hint__close {
       flex: none;
     }
+    /* One row under the words: the actions at the left, 这类不再提示 at the right; it wraps where the card is narrow. A flush row (components.css), so every
+       line's first words stand under the sentence (#1796). */
     .chapter-hint__actions {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: var(--space-2);
-    }
-    .chapter-hint__foot {
-      display: flex;
-      align-items: center;
+      gap: var(--space-1) var(--space-2);
     }
     .chapter-hint__mute {
+      margin-inline-start: auto;
       color: var(--text-muted);
       font-size: var(--fs-sm);
     }

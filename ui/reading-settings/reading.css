@@ -64,6 +64,9 @@
     /* Headings grow with the text but keep their own face; they are never smaller than the body. */
     .study-reading.study-reading h3 { font-size: calc(var(--reader-size, var(--fs-lg)) + var(--fs-xs)); }
     .study-reading.study-reading :is(h4, h5) { font-size: var(--reader-size, var(--fs-lg)); }
+    /* Under a question the explanation's own title is a section name, not a second headline: at the larger step it was the biggest type on the page, above the
+       question itself (#1800). It still follows the reading size. */
+    .study-reading.study-reading.explanation > h3 { font-size: var(--reader-size, var(--fs-lg)); }
     .study-reading table { max-width: 100%; }
     /* An article that is all text (a lesson): the container itself is the text, and its headings scale with it. */
     .study-reading--prose.study-reading {
