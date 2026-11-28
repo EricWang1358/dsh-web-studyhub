@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { stat } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { markerSettingsPath } from '../lib/marker-settings.js';
 import { mineruInstallStatePath } from '../lib/mineru-install.js';
+import { mineruSettingsPath } from '../lib/contexts/audio/mineru-settings.js';
 import { assistantDoors } from './helpers/assistant-door.mjs';
 import { until } from './helpers/wait.mjs';
 
@@ -108,4 +109,22 @@ test('what the learner sets in Settings is what the assistant\'s imports use: th
   // Without a route the import is local: the default that used to send a PDF to the cloud.
   const mineru = await h.assistant('mineru.import', { path: h.files.pdf, course: 'Probe' });
   assert.equal((await finished(h, mineru.jobId)).status, 'complete');
+});
+
+test("MinerU settings written by a newer version stop only the cloud: local imports, the assistant's included, still convert, and the file is left as it was", async t => {
+  const h = await assistantDoors(t, { mineru: { version: '4.0.10', total: 3, running: true, mode: 'managed', tier: 'basic', modelsReady: true } });
+  const target = mineruSettingsPath(), future = JSON.stringify({ version: 99, mode: 'cloud', futureField: true });
+  await mkdir(dirname(target), { recursive: true });
+  await writeFile(target, future);
+  // An unreadable file is no consent: a cloud route is refused as if the mode were local, before anything is read or sent.
+  await assert.rejects(h.assistant('mineru.import', { path: h.files.pdf, route: 'cloud' }), /mineru\.import with route: "cloud" is not available to the assistant/);
+  await assert.rejects(h.panel('mineru.import', { path: h.files.pdf, route: 'cloud' }), { code: 'unsupported-store-version' });
+  const explicit = await h.assistant('mineru.import', { path: h.files.pdf, route: 'local', course: 'Probe' });
+  assert.equal((await finished(h, explicit.jobId)).status, 'complete');
+  // The learner's own import (the panel's library) without a route: the local default, unaffected too.
+  const plain = await h.panel('mineru.import', { path: h.files.pdf, course: 'Probe' });
+  const ended = await until(async () => { const job = await h.panel('job.wait', { jobId: plain.jobId, timeoutSeconds: 30 }); return !['queued', 'running', 'cancelling'].includes(job.status) && job; },
+    'panel job to end', { timeoutMs: 240_000, intervalMs: 0 });
+  assert.deepEqual([ended.status, ended.route], ['complete', 'local']);
+  assert.equal(await readFile(target, 'utf8'), future, 'the newer file is untouched');
 });
