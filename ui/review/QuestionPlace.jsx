@@ -134,7 +134,7 @@ export default function QuestionPlace({ data, run, place: placeProp, onOpenOutli
   }
 
   return (
-    <Tooltip layer anchorClassName="review-place__anchor" content={fullTip}>
+    <Tooltip layer anchorClassName="review-place__anchor review-place__anchor--link" content={fullTip}>
       <Button
         variant="quiet"
         size="sm"

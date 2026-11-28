@@ -200,6 +200,7 @@
     "tests/tour-card-browser.test.mjs",
     "tests/tour-cover-browser.test.mjs",
     "tests/tour-zoom-browser.test.mjs",
+    "tests/ui-second-pass-browser.test.mjs",
     "tests/undoable-browser.test.mjs",
     "tests/upgrade-notice-browser.test.mjs",
     "tests/variants-console-browser.test.mjs",

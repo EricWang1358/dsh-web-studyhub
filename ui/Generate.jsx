@@ -281,7 +281,7 @@ export default function Generate({
           <ModelSetupGate variant="banner" feature="generate" className="generate-gate" model={model} onOpenSettings={openSettings} />
           <form onSubmit={submit}>
             <fieldset data-tour="generate-sources">
-              <legend>{ui("01 / 选择资料")}</legend>
+              <legend><h2 className="generate-step">{ui("01 / 选择资料")}</h2></legend>
               {/* Why these are ticked (only while the ticks are still the ones the page opened with). */}
               {openingStands(opening, validSelectedSources) && <p className="generate-opening muted" data-opening-reason>{openingLine(opening.reason)}</p>}
               {/* One row per document with its pages on demand; counts are in documents (WP3, P18). */}
@@ -301,7 +301,7 @@ export default function Generate({
               </TooBigChoice>}
             </fieldset>
             <fieldset className="generate-form" data-tour="generate-options">
-              <legend>{ui("02 / 学习方式")}</legend>
+              <legend><h2 className="generate-step">{ui("02 / 学习方式")}</h2></legend>
               {/* The main path: what to make (题型), how completely (覆盖强度, with 自定义 as its fourth choice, #664) and which course the new deck goes into; everything else is behind 更多选项, in groups. */}
               <div className="generate-rows generate-rows--main">
                 <FormRow label={ui("题型")} data-tour="generate-kinds">

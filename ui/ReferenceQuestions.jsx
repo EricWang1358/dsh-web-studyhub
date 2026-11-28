@@ -42,7 +42,7 @@ export default function ReferenceQuestions({ sources, selected = [], evidenceIds
       courses={courses} disabled={busy} maxHeight={240} aria-label={ui('参考样题资料')} />
     <Button variant="link" icon="upload" lock={busy} onClick={onImport}>{ui('上传参考样题')}</Button>
     {selected.length > 0 && <Button variant="link" lock={busy} onClick={() => onChange([])}>{ui('清空样题选择')}</Button>}
-    <small className="muted">{ui('TXT / Markdown 可直接上传；PDF / Word 沿用资料解析。图片请先转成文本。导入后保存在资料库，可再次选择。')}</small>
+    <small className="muted generate-reference__note">{ui('TXT / Markdown 可直接上传；PDF / Word 沿用资料解析。图片请先转成文本。导入后保存在资料库，可再次选择。')}</small>
     <p role="status" className="muted">{uiFormat('已选择 {0} 个样题片段 · {1} 字符', [state.ids.length, state.chars])}</p>
     {state.reason && <InlineMessage tone="error">{state.reason === 'limits'
       ? uiFormat('请填写正整数上限：片段为 1–{0}，字符为 1–{1}。', [QUESTION_REFERENCE_HARD_LIMITS.sources, formatNumber(QUESTION_REFERENCE_HARD_LIMITS.chars)])

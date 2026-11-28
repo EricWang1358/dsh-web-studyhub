@@ -284,6 +284,22 @@ test('chapter basics hint (#1191, #1193): deeper trigger, source dock/dialog, ha
       assert.equal(layout.disabledGrades, 0, 'grading buttons stay enabled while hint shows');
       assert.equal(layout.gradeCount, 6);
       assert.match(await hint.innerText(), /第 1 章 底层存储/);
+      // #1796: one row of actions under the sentence: the first one's words under the sentence's, 这类不再提示 at the right end.
+      const rows = await hint.evaluate((block) => {
+        const start = (element) => {
+          const range = document.createRange();
+          range.selectNodeContents(element);
+          const icons = [...element.querySelectorAll('svg')].map((svg) => svg.getBoundingClientRect());
+          return Math.min(...[...range.getClientRects(), ...icons].filter((rect) => rect.width > 1).map((rect) => rect.left));
+        };
+        const controls = [...block.querySelectorAll('.chapter-hint__actions button')];
+        const boxes = controls.map((control) => control.getBoundingClientRect());
+        return { sentence: start(block.querySelector('.chapter-hint__body')), first: start(controls[0]), spread: Math.max(...boxes.map((box) => box.top)) - Math.min(...boxes.map((box) => box.top)),
+          count: controls.length, lastIsMute: controls.at(-1).classList.contains('chapter-hint__mute') };
+      });
+      assert.ok(rows.count >= 2 && rows.lastIsMute, `the actions and 这类不再提示 are one group (${JSON.stringify(rows)})`);
+      assert.ok(rows.spread <= 4, `on one row at 1280 (${JSON.stringify(rows)})`);
+      assert.ok(Math.abs(rows.first - rows.sentence) <= 2, `the first action starts under the sentence (${JSON.stringify(rows)})`);
       await hint.scrollIntoViewIfNeeded();
       await settleAnimations(page);
       await takeShot(page, 'chapter-hint-zh-1280');

@@ -4,7 +4,9 @@
   :is(.study-app, .study-seat) {
     /* Settings page layout and the sections that are specific to it (陪学, 间隔复习, backup). The section shell, the fields and the notes are shared
        components (ui/components/fields.css). Injected as <style data-study-settings>. */
-    .settings-page .settings-subtitle { margin: 0; color: var(--text); font-size: var(--fs-md); font-weight: var(--fw-regular); line-height: var(--lh-tight); }
+    /* A group name keeps its heading's own weight (it was set back to regular and read as body text, #1803) at the body size, so the pane's section title,
+       one size up, still leads. */
+    .settings-page .settings-subtitle { margin: 0; color: var(--text); font-size: var(--fs-md); line-height: var(--lh-tight); }
     .settings-page .settings-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
     .settings-page .generation-settings__save { display: grid; gap: var(--space-2); }
     .settings-page .generation-settings__save[data-dirty='true'] { position: sticky; bottom: 0; z-index: 2; padding-block: var(--space-3); border-top: 1px solid var(--line); background: var(--bg-canvas); }
@@ -122,6 +124,9 @@
     .settings-nav__todo { flex: none; padding: 0 var(--space-2); border: 1px solid var(--warn-line); border-radius: var(--radius-pill);
       background: var(--warn-bg); color: var(--text); font-size: var(--fs-sm); font-weight: var(--fw-regular); line-height: 1.6; white-space: nowrap; }
     .settings-pane { min-width: 0; }
+    /* An explanation keeps a readable line and the fields' right edge (36rem, the medium field) instead of running across the pane (#1804): the hint reads
+       this measure (components/feedback.css). */
+    .settings-pane { --hint-measure: 36rem; }
     /* The first section of a pane sits at its top: no rule above it. */
     .settings-page .settings-pane > :first-child { margin-top: 0; }
     .settings-all { min-width: 0; }
