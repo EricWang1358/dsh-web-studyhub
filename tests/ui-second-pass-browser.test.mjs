@@ -43,6 +43,10 @@ const wordBoxes = (page, selector) => page.evaluate((query) => [...document.quer
     fontSize: parseFloat(getComputedStyle(element).fontSize) };
 }), selector);
 
+/** How far each hung tooltip anchor of the practice header stands from the button inside it, and where each button's words start. */
+const hungAnchors = (page) => page.evaluate(() => [...document.querySelectorAll('.review-heading-links :is(.sh-hang-anchor, .review-place__anchor--link)')]
+  .filter((anchor) => anchor.checkVisibility()).map((anchor) => ({ cls: anchor.className, off: Math.abs(anchor.getBoundingClientRect().left - anchor.querySelector('button').getBoundingClientRect().left) })));
+
 /** The groups of boxes that share a line (their vertical ranges overlap). */
 function linesOf(boxes) {
   const lines = [];
@@ -277,6 +281,14 @@ test('the second UI pass: what a learner sees', { timeout: 900000 }, async (t) =
         assert.ok(Math.abs(pair[0].width - pair[1].width) <= 1, `${craft}: 上一题 and 下一题 stay alike (${pair.map((b) => b.width)})`);
         const side = await page.locator('.question-toolbar .tool-help').evaluate((element) => getComputedStyle(element).paddingLeft);
         assert.equal(side, '8px', `${craft}: a tool keeps the bar's tight padding`);
+        const hung = await hungAnchors(page);
+        assert.ok(hung.every((a) => a.off <= 1), `${craft}: header tooltips are placed from where their buttons are (${JSON.stringify(hung)})`);
+        const lefts = await wordBoxes(page, '.review-heading-links button');
+        const title = await leftOfWords(page, '.review-page .sh-page-header__title');
+        for (const line of linesOf(lefts)) {
+          const first = Math.min(...line.map((box) => box.start));
+          assert.ok(first >= title - 2, `${craft}: no header link starts left of the title (title ${title}, ${first}: ${line.map((b) => b.words)})`);
+        }
         assert.deepEqual(errors, []);
       } finally { await context.close(); }
     }
@@ -291,9 +303,9 @@ test('the second UI pass: what a learner sees', { timeout: 900000 }, async (t) =
         const first = Math.min(...line.map((box) => box.start));
         assert.ok(Math.abs(first - title) <= 2, `each row of header links starts under the title (title ${title}, row ${first}: ${line.map((b) => b.words)})`);
       }
-      const anchored = await page.evaluate(() => [...document.querySelectorAll('.review-heading-links .sh-hang-anchor')].filter((anchor) => anchor.checkVisibility())
-        .map((anchor) => Math.abs(anchor.getBoundingClientRect().left - anchor.querySelector('button').getBoundingClientRect().left)));
-      assert.ok(anchored.every((offset) => offset <= 1), `a hung button's tooltip is placed from where the button is (${anchored})`);
+      const anchored = await hungAnchors(page);
+      assert.ok(anchored.some((a) => a.cls.includes('review-place__anchor--link')), `the source link is on the header (${JSON.stringify(anchored)})`);
+      assert.ok(anchored.every((a) => a.off <= 1), `a hung button's tooltip is placed from where the button is (${JSON.stringify(anchored)})`);
       const edge = await page.locator('.explanation-foot').first().evaluate((element) => element.getBoundingClientRect().left);
       const [fold] = await wordBoxes(page, '.explanation-foot button');
       assert.ok(Math.abs(fold.start - edge) <= 2, `收起解析 starts at the explanation's edge (${fold.start} vs ${edge})`);

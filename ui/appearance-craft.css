@@ -35,6 +35,10 @@
   .study-seat[data-craft='refined'] :where(.sh-btn--flush-start, .sh-btn--flush-end, .sh-btn--tight, .sh-flush-row .sh-btn) {
     --sh-btn-px: var(--space-2);
   }
+  /* A hung tooltip anchor moves by a small button's padding (components.css .sh-hang-anchor): this look's small padding is the smaller one. */
+  .study-app[data-craft='refined'] {
+    --hang-anchor-px: var(--space-2-5);
+  }
   .study-app[data-craft='refined'] :where(.sh-btn--snug),
   .study-seat[data-craft='refined'] :where(.sh-btn--snug) {
     --sh-btn-px: var(--space-3);

@@ -118,7 +118,7 @@
        it was. The practice header needs this: some of its links arrive after the question is pinned under it, and a new line would push the card down. */
     .sh-hang-row :is(.sh-btn--quiet) { position: relative; inset-inline-start: calc((var(--sh-btn-px) + var(--hairline)) * -1); }
     /* A tooltip is placed from its anchor: where a hung button has one, the anchor moves (by a small button's padding) and the button stays inside it. */
-    .sh-hang-row span.sh-popover-anchor.sh-hang-anchor { position: relative; inset-inline-start: calc((var(--space-3) + var(--hairline)) * -1); }
+    .sh-hang-row span.sh-popover-anchor.sh-hang-anchor { position: relative; inset-inline-start: calc((var(--hang-anchor-px, var(--space-3)) + var(--hairline)) * -1); }
     .sh-hang-row .sh-hang-anchor :is(.sh-btn--quiet) { inset-inline-start: 0; }
     .sh-btn--flush-end { margin-inline-end: calc((var(--sh-btn-px) + var(--hairline)) * -1); }
     .sh-btn--primary {
