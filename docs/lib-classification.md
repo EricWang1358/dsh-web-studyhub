@@ -94,7 +94,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/model-text.js`: 1 ui file; contexts bank, study; 1 other lib file
 - `lib/notation.js`: 1 ui file; context generation; 13 other lib files
 - `lib/passage-translation.js`: 2 ui files; contexts generation, materials; 1 other lib file
-- `lib/plain-reason.js`: 2 ui files; 2 other lib files
+- `lib/plain-reason.js`: 2 ui files; 3 other lib files
 - `lib/plan-weekly.js`: 1 ui file; 2 other lib files
 - `lib/practice-settings.js`: 20 ui files; contexts coach, study, system; 11 other lib files
 - `lib/question-references.js`: 3 ui files; context generation; 6 other lib files
