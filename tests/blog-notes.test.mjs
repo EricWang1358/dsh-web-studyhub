@@ -259,14 +259,49 @@ test("multi-card note.create and note.save retain colliding cardIds from distinc
     ["deck-ch1/q1", "deck-ch2/q1"],
   );
 
+  // When q1 is deleted ONLY from deck-ch1 while deck-ch2/q1 remains live:
+  // - note.save preserves deck-ch1/q1 (missing: true) alongside deck-ch2/q1 (missing: false) without hijacking it to deck-ch2/q1
+  // - introducing a nonexistent deck-ch3/q1 is rejected even while deck-ch2/q1 is live
+  await service.store.update((state) => {
+    state.decks.find((d) => d.id === "deck-ch1").cards = [];
+  });
+  const partialPreserved = await service.call("note.save", {
+    id: updated.id,
+    expectedRevision: updated.revision,
+    markdown: "# Still editable with one missing card",
+    cards: [{ deckId: "deck-ch1", cardId: "q1" }, { deckId: "deck-ch2", cardId: "q1" }],
+  });
+  assert.deepEqual(
+    partialPreserved.cards.map((c) => ({ key: `${c.deckId}/${c.cardId}`, missing: c.missing })),
+    [
+      { key: "deck-ch1/q1", missing: true },
+      { key: "deck-ch2/q1", missing: false },
+    ],
+  );
+  await assert.rejects(
+    () => service.call("note.save", {
+      id: partialPreserved.id,
+      expectedRevision: partialPreserved.revision,
+      cards: [{ deckId: "deck-ch1", cardId: "q1" }, { deckId: "deck-ch3", cardId: "q1" }],
+    }),
+    /Question not found/,
+  );
+  await assert.rejects(
+    () => service.call("note.create", {
+      title: "Bogus deck ref",
+      cards: [{ deckId: "deck-ch3", cardId: "q1" }],
+    }),
+    /Question not found/,
+  );
+
   // When all copies of q1 are deleted, saving deck-ch1/q1 (already on note) stays allowed,
   // while introducing a previously unlinked deck-ch3/q1 must NOT be falsely preserved.
   await service.store.update((state) => {
     for (const deck of state.decks) deck.cards = [];
   });
   const preserved = await service.call("note.save", {
-    id: updated.id,
-    expectedRevision: updated.revision,
+    id: partialPreserved.id,
+    expectedRevision: partialPreserved.revision,
     markdown: "# Still editable",
     cards: [{ deckId: "deck-ch1", cardId: "q1" }],
   });
@@ -316,7 +351,7 @@ test("reconcileQuestionNotes retains colliding cardIds from distinct decks when 
   );
 });
 
-test("noteBadges marks separate open drafts for colliding cardIds across decks as active qa targets", async (t) => {
+test("noteBadges marks separate open drafts for colliding cardIds across decks and merges single-note entries per noteId", async (t) => {
   const service = await collidingDecksService(t, { courseCh2: "Algorithms" });
   const n1 = await service.call("note.qa.add", {
     deckId: "deck-ch1",
@@ -341,14 +376,69 @@ test("noteBadges marks separate open drafts for colliding cardIds across decks a
   assert.deepEqual(b1.followupIds, ["f-ch1"]);
   assert.equal(b2.qa, true);
   assert.deepEqual(b2.followupIds, ["f-ch2"]);
+
+  // Single same-course daily note holding both deck-ch1/q1 and deck-ch2/q1 merges to one badge entry per noteId
+  const sameCourse = await collidingDecksService(t);
+  await sameCourse.call("note.qa.add", {
+    deckId: "deck-ch1",
+    cardId: "q1",
+    followupId: "f-ch1",
+    day: "2026-11-28",
+    language: "en",
+  });
+  const combined = await sameCourse.call("note.qa.add", {
+    deckId: "deck-ch2",
+    cardId: "q1",
+    followupId: "f-ch2",
+    day: "2026-11-28",
+    language: "en",
+  });
+  const combinedBadges = (await sameCourse.call("snapshot")).noteBadges.q1;
+  assert.equal(combinedBadges.length, 1);
+  assert.equal(combinedBadges[0].noteId, combined.note.id);
+  assert.equal(combinedBadges[0].qa, true);
+  assert.deepEqual(combinedBadges[0].followupIds, ["f-ch1", "f-ch2"]);
 });
 
-test("legacy card refs without deckId remain backward-compatible in openQuestionDraftForCard", () => {
+test("legacy card refs without deckId remain backward-compatible, upgrade on reconcile, and never shadow explicit deckId drafts", () => {
   const state = {
     notes: [
       { id: "n-legacy", status: "draft", origin: "question", cards: [{ cardId: "q1" }] },
+      { id: "n-explicit", status: "draft", origin: "question", cards: [{ deckId: "deck-ch2", cardId: "q1" }] },
     ],
   };
   assert.equal(openQuestionDraftForCard(state, "q1")?.id, "n-legacy");
-  assert.equal(openQuestionDraftForCard(state, "q1", "deck-ch2")?.id, "n-legacy");
+  assert.equal(openQuestionDraftForCard(state, "q1", "deck-ch2")?.id, "n-explicit");
+  assert.equal(openQuestionDraftForCard(state, "q1", "deck-ch1")?.id, "n-legacy");
+
+  const coalesceState = {
+    decks: [
+      { id: "deck-ch1", title: "Ch1", course: "Databases", cards: [{ id: "q1", prompt: "ACID?" }] },
+    ],
+    notes: [
+      {
+        id: "n1",
+        title: "2026-11-28 · Databases · Study notes",
+        status: "draft",
+        origin: "question",
+        cards: [{ cardId: "q1" }],
+        markdown: "# 2026-11-28 · Databases · Study notes\n\nBody 1",
+        revision: 0,
+      },
+      {
+        id: "n2",
+        title: "2026-11-28 · Databases · Study notes",
+        status: "draft",
+        origin: "question",
+        cards: [{ deckId: "deck-ch1", cardId: "q1" }],
+        markdown: "# 2026-11-28 · Databases · Study notes\n\nBody 2",
+        revision: 0,
+      },
+    ],
+  };
+  assert.equal(reconcileQuestionNotes(coalesceState), true);
+  assert.deepEqual(
+    coalesceState.notes[0].cards.map((c) => `${c.deckId || ""}/${c.cardId}`),
+    ["deck-ch1/q1"],
+  );
 });
