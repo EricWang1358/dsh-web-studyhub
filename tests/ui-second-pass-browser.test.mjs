@@ -104,8 +104,8 @@ test('the second UI pass: what a learner sees', { timeout: 900000 }, async (t) =
     await settleAnimations(page).catch(() => {});
   }
   /** A fresh sample round, opened from the sidebar. */
-  async function openRound(options = {}) {
-    await api('review.start', { deckId: 'sample-deck-patterns', mode: 'path', fresh: true });
+  async function openRound({ mode = 'path', ...options } = {}) {
+    await api('review.start', { deckId: 'sample-deck-patterns', mode, fresh: true });
     const opened = await openSample(options);
     await opened.page.getByRole('button', { name: /^回到题目/ }).first().click();
     await opened.page.locator('[data-tour="review-question"]').waitFor({ timeout: 30000 });
@@ -253,6 +253,35 @@ test('the second UI pass: what a learner sees', { timeout: 900000 }, async (t) =
     } finally { await phone.context.close(); }
   });
 
+  await t.test('in the middle of a round the toolbar is still one row, in the standard and the compact look', async () => {
+    for (const craft of ['standard', 'refined']) {
+      // Flashcard mode: the first card is a flashcard with no earlier grade to take back, so exactly the five tools and the paging are on the bar.
+      const { context, page, errors } = await openRound({ mode: 'flashcard' });
+      try {
+        if (craft === 'refined') {
+          await page.evaluate(() => window.localStorage.setItem('study-interface', JSON.stringify({ craft: 'refined' })));
+          await page.reload();
+          await page.getByRole('button', { name: /^回到题目/ }).first().click();
+          await page.locator('[data-tour="review-question"]').waitFor({ timeout: 30000 });
+        }
+        await page.locator('[data-tour="review-question"]').focus();
+        await page.keyboard.press('Space');
+        await page.locator('.grade').first().waitFor({ timeout: 15000 });
+        await settleAnimations(page).catch(() => {});
+        await pause(400);
+        assert.equal(await page.locator('.question-toolbar [data-usage="review.undo"]').count(), 0, `${craft}: nothing to take back on the first card`);
+        const buttons = await wordBoxes(page, '.question-toolbar .question-tools > button, .question-toolbar .question-tools > .sh-popover-anchor > button, .question-toolbar .question-navigation button:not([data-usage="review.undo"])');
+        assert.ok(buttons.some((b) => b.words === '下一题') && buttons.some((b) => b.words === '讲解'), `${craft}: five tools and 下一题 (${buttons.map((b) => b.words)})`);
+        assert.equal(linesOf(buttons).length, 1, `${craft}: one row (${JSON.stringify(buttons.map((b) => [b.words, Math.round(b.top), Math.round(b.width)]))})`);
+        const pair = buttons.filter((b) => b.words === '上一题' || b.words === '下一题');
+        assert.ok(Math.abs(pair[0].width - pair[1].width) <= 1, `${craft}: 上一题 and 下一题 stay alike (${pair.map((b) => b.width)})`);
+        const side = await page.locator('.question-toolbar .tool-help').evaluate((element) => getComputedStyle(element).paddingLeft);
+        assert.equal(side, '8px', `${craft}: a tool keeps the bar's tight padding`);
+        assert.deepEqual(errors, []);
+      } finally { await context.close(); }
+    }
+  });
+
   await t.test('the page header links and the 收起解析 under an answer line up with the text above them', async () => {
     const { context, page, errors } = await openFollowup();
     try {
@@ -262,6 +291,9 @@ test('the second UI pass: what a learner sees', { timeout: 900000 }, async (t) =
         const first = Math.min(...line.map((box) => box.start));
         assert.ok(Math.abs(first - title) <= 2, `each row of header links starts under the title (title ${title}, row ${first}: ${line.map((b) => b.words)})`);
       }
+      const anchored = await page.evaluate(() => [...document.querySelectorAll('.review-heading-links .sh-hang-anchor')].filter((anchor) => anchor.checkVisibility())
+        .map((anchor) => Math.abs(anchor.getBoundingClientRect().left - anchor.querySelector('button').getBoundingClientRect().left)));
+      assert.ok(anchored.every((offset) => offset <= 1), `a hung button's tooltip is placed from where the button is (${anchored})`);
       const edge = await page.locator('.explanation-foot').first().evaluate((element) => element.getBoundingClientRect().left);
       const [fold] = await wordBoxes(page, '.explanation-foot button');
       assert.ok(Math.abs(fold.start - edge) <= 2, `收起解析 starts at the explanation's edge (${fold.start} vs ${edge})`);
@@ -331,7 +363,7 @@ test('the second UI pass: what a learner sees', { timeout: 900000 }, async (t) =
             }
           }
           return lines.map((entry) => entry.text);
-        }).filter((lines) => lines.length > 1 && lines.some((line) => [...line].length < 2)));
+        }).filter((lines) => lines.length > 1 && (lines.some((line) => [...line].length < 2) || lines.some((line) => line.startsWith('\u00b7')))));
         assert.deepEqual(lonely, [], `${width}: every line of a grade note says more than one character`);
       } finally { await context.close(); }
     }
@@ -350,8 +382,14 @@ test('the second UI pass: what a learner sees', { timeout: 900000 }, async (t) =
       const undo = page.locator('.result-page .summary-actions [data-usage="review.undo"]');
       assert.equal(await undo.count(), 1, 'the last grade can be taken back on the result page');
       const [button] = await wordBoxes(page, '.result-page .summary-actions [data-usage="review.undo"]');
-      const edge = await undo.evaluate((element) => element.closest('.summary-actions').getBoundingClientRect().left);
-      assert.ok(Math.abs(button.start - edge) <= 2, `撤销上一题评分 starts at the column's edge (${button.start} vs ${edge})`);
+      // Measured against the words the learner reads above it, not against the row's box: a flush row hangs its own box outside the column.
+      const edge = await leftOfWords(page, '.result-page .result-subtitle');
+      assert.ok(Math.abs(button.start - edge) <= 2, `撤销上一题评分 starts under the words of the column (${button.start} vs ${edge})`);
+      await page.setViewportSize({ width: 420, height: 860 });
+      await pause(700);
+      const quiet = await wordBoxes(page, '.result-page .summary-actions .sh-btn--quiet');
+      const starts = linesOf(quiet).map((line) => Math.min(...line.map((box) => box.start)));
+      assert.ok(Math.max(...starts) - Math.min(...starts) <= 2, `at 420 every line of quiet actions starts at one edge (${JSON.stringify(quiet.map((b) => [b.words, Math.round(b.start), Math.round(b.top)]))})`);
       assert.deepEqual(errors, []);
     } finally { await context.close(); }
   });

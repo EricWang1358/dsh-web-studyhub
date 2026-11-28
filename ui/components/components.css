@@ -108,13 +108,18 @@
     .sh-btn--flush-start { margin-inline-start: calc((var(--sh-btn-px) + var(--hairline)) * -1); }
     /* A button of a dense bar: the same height, type and look with less side padding and a closer icon (the practice toolbar, #1795). */
     .sh-btn--tight { --sh-btn-px: var(--space-2); gap: var(--space-1-5); }
+    /* A step between: for a pair that must stay alike and keep some air, such as 上一题 and 下一题 in that bar. */
+    .sh-btn--snug { --sh-btn-px: var(--space-3); }
     /* A row of quiet actions at the edge of a column: every button takes the tight padding and the row hangs it outside, so whatever starts a line, also after
        a wrap, has its words under the text above (#1796, #1797). */
     .sh-flush-row { margin-inline-start: calc((var(--space-2) + var(--hairline)) * -1); }
     .sh-flush-row .sh-btn { --sh-btn-px: var(--space-2); }
     /* The same alignment where the row's wrapping must not change: each button is only drawn left by its own padding, so every width and line break stays as
        it was. The practice header needs this: some of its links arrive after the question is pinned under it, and a new line would push the card down. */
-    .sh-hang-row .sh-btn { position: relative; inset-inline-start: calc((var(--sh-btn-px) + var(--hairline)) * -1); }
+    .sh-hang-row :is(.sh-btn--quiet) { position: relative; inset-inline-start: calc((var(--sh-btn-px) + var(--hairline)) * -1); }
+    /* A tooltip is placed from its anchor: where a hung button has one, the anchor moves (by a small button's padding) and the button stays inside it. */
+    .sh-hang-row span.sh-popover-anchor.sh-hang-anchor { position: relative; inset-inline-start: calc((var(--space-3) + var(--hairline)) * -1); }
+    .sh-hang-row .sh-hang-anchor :is(.sh-btn--quiet) { inset-inline-start: 0; }
     .sh-btn--flush-end { margin-inline-end: calc((var(--sh-btn-px) + var(--hairline)) * -1); }
     .sh-btn--primary {
       background: var(--accent);

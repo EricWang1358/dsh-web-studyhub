@@ -399,8 +399,9 @@
       align-items: center;
       gap: var(--space-half);
     }
-    /* Quiet tools carry their own padding and draw no box until pointed at, so they need no gap between them; with the paging's tighter gap the row has
-       about 11px to spare at 700px (#1795; Chinese labels are the same width in every face). */
+    /* Quiet tools carry their own padding and draw no box until pointed at, so they need no gap between them. With the paging's tighter gap and padding a
+       flipped flashcard (five tools, 下一题) fits one row at 700px with some 18px to spare (#1795; Chinese labels are the same width in every face). The extra
+       「撤销上一题评分」 after a grade still takes the paging to a second line. */
     .question-toolbar > .question-tools { gap: 0; }
     /* The text tools (提示, 帮我弄懂, 修题, 更多) are quiet Buttons and take their size, weight and hover from the component; only the thumbs are raw icon buttons. */
     .question-toolbar .tool-icon {

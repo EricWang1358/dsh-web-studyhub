@@ -15,8 +15,8 @@ import { isPassed, isSelfGradedRun } from './session-logic.js';
 const SHOW_AFTER_MS = 450; // the options of a just-answered question open one after another; the tip waits for them
 const CONTROL_OF = Object.freeze({ 'review.help': PRACTICE_TIP.help, 'review.improve': PRACTICE_TIP.fix, 'review.derive-prereq': PRACTICE_TIP.prereq });
 
-/** { tip, claimed, close, onShown }: `tip` is the id of the tip to draw, or null. `claimed`: this question has a first-use tip (waiting to show, on screen or
- *  already closed), so no other prompt of the page may ask beside it or after it (#1799; ui/DESIGN.md: one at a time, the tips first). `answerShown`: an answer of 帮我弄懂 or 追问 stands under the question; `votedDown`: 「这题有问题」 is marked. */
+/** { tip, claimed, close, onShown }: `tip` is the id of the tip to draw, or null. `claimed`: this question has a first-use tip beside the toolbar (due, on
+ *  screen or closed since), so no other prompt of the page may ask beside it or after it (#1799; ui/DESIGN.md: one at a time, the tips first). `answerShown`: an answer of 帮我弄懂 or 追问 stands under the question; `votedDown`: 「这题有问题」 is marked. */
 export function usePracticeTip({ run, votedDown = false, tooHard = false, answerShown = false, tourRunning = false, modelReady = true, assistMode = '' }) {
   const [tip, setTip] = useState(null);
   const active = useRef({ id: null, shown: false });
@@ -31,7 +31,10 @@ export function usePracticeTip({ run, votedDown = false, tooHard = false, answer
   const claimedKey = useRef('');
   if (!tip && claimedKey.current !== key && (feedbackWrong || votedDown || answerShown)) {
     const state = practiceTipState();
-    if (practiceTipFor({ feedbackWrong, votedDown, answerShown, exam, tourRunning, modelReady, seen: state.seen, allowed: state.allowed })) claimedKey.current = key;
+    const next = practiceTipFor({ feedbackWrong, votedDown, answerShown, exam, tourRunning, modelReady, seen: state.seen, allowed: state.allowed });
+    // The two tips beside the toolbar are drawn as soon as they are due, so they claim the question. The third points at a link far down in the answer and may
+    // wait a long time to be scrolled to: it claims nothing, and gives way to the card's own prompt while that is on screen (ui/review/PracticeTip.jsx).
+    if (next && next !== PRACTICE_TIP.prereq) claimedKey.current = key;
   }
   const seen = useCallback(id => { markPracticeTipSeen(id); if (active.current.id === id) choose(null); }, [choose]);
 
@@ -44,9 +47,11 @@ export function usePracticeTip({ run, votedDown = false, tooHard = false, answer
     return () => document.removeEventListener('click', used, true);
   }, [seen]);
   useEffect(() => { if (assistMode === 'improve' && modelReady) seen(PRACTICE_TIP.fix); }, [assistMode, modelReady, seen]);
-  // The tour, an exam run, an unready model, or switching a 👎 to difficulty-only tags before the tip appeared takes it away without spending it.
-  useEffect(() => { if ((tourRunning || exam || !modelReady) && active.current.id) choose(null); }, [tourRunning, exam, modelReady, choose]);
-  useEffect(() => { if (active.current.id === PRACTICE_TIP.fix && !votedDown && !active.current.shown) choose(null); }, [votedDown, choose]);
+  // The tour, an exam run, an unready model, or switching a 👎 to difficulty-only tags before the tip appeared takes it away without spending it, and one that
+  // was never drawn gives up its claim on the question.
+  const withdraw = useCallback(() => { if (!active.current.shown) claimedKey.current = ''; choose(null); }, [choose]);
+  useEffect(() => { if ((tourRunning || exam || !modelReady) && active.current.id) withdraw(); }, [tourRunning, exam, modelReady, withdraw]);
+  useEffect(() => { if (active.current.id === PRACTICE_TIP.fix && !votedDown && !active.current.shown) withdraw(); }, [votedDown, withdraw]);
   // Which one, if any, once the question has settled.
   useEffect(() => {
     if (tip) return undefined;

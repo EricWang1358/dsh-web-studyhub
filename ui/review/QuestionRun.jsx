@@ -523,9 +523,12 @@ export default function QuestionRun({ session, data, coachProps, links = {}, con
                                 : gap;
                             // The same words on the button, with the gap ("1 天") kept on one line: a number never ends one line and its unit starts the next (#1697).
                             const gapWords = gap ? <span className="grade-gap__time">{gap}</span> : null;
-                            const retryWords = !gap ? retryHint
+                            const retryParts = !gap ? retryHint
                               : !run.retry && grade <= 1 ? uiRich("本轮末尾重练 · {0}", gapWords)
                                 : grade === 2 ? uiRich("{0} · 不重排本轮", gapWords) : gapWords;
+                            // The dot stays with the words before it (a no-break space), so a wrapped note never starts a line with it (#1805).
+                            const keepDot = (part) => (typeof part === "string" ? part.replace(/ · /g, "\u00a0· ") : part);
+                            const retryWords = Array.isArray(retryParts) ? retryParts.map(keepDot) : keepDot(retryParts);
                             const tip = !run.retry && grade <= 1
                               ? uiFormat("快捷键 {0}：{1}（本轮末尾重练）", [grade, label])
                               : grade === 2
