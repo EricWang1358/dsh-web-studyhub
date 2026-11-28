@@ -177,3 +177,81 @@ test('resumeStudySession carries the same progress, estimate and cost as the rea
   const resumed = resumeStudySession(viewState, { sessionId: 's' });
   assert.deepEqual({ progress: resumed.progress, estimate: resumed.estimate, cost: resumed.cost }, studySessionReadout(viewState, session));
 });
+
+test('studySessionReadout counts reused cards per (deckId, cardId) and scopes generation records when deckId is present', () => {
+  const session = {
+    id: 's-cross',
+    courseId: 'CS101',
+    status: 'active',
+    returnPath: [],
+    goal: { checkItems: [{ id: 'i1', title: 'Cross-deck', targetCardIds: ['q1', 'gen-legacy'] }] },
+    usage: [
+      { kind: 'generation', at: 5, jobId: 'j1', deckId: 'deckA', cardId: 'q1', tokens: 1000 },
+      { kind: 'generation', at: 6, jobId: 'j2', cardId: 'gen-legacy', tokens: 500 },
+    ],
+  };
+  const attempts = [
+    { id: 'a1', deckId: 'deckA', quiz_id: 'q1', grade: 4, correct: true, timestamp: 10, elapsed_ms: 30000, assistance: { used: false } },
+    { id: 'a2', deckId: 'deckB', quiz_id: 'q1', grade: 4, correct: true, timestamp: 20, elapsed_ms: 30000, assistance: { used: false } },
+    { id: 'a3', deckId: 'deckC', quiz_id: 'q1', grade: 4, correct: true, timestamp: 30, elapsed_ms: 30000, assistance: { used: false } },
+    { id: 'a4', deckId: 'deckA', quiz_id: 'gen-legacy', grade: 4, correct: true, timestamp: 40, elapsed_ms: 30000, assistance: { used: false } },
+  ];
+
+  const { cost } = studySessionReadout({ attempts, runs: [] }, session);
+  assert.equal(cost.breakdown.reusedQuestions.count, 2, 'deckB/q1 and deckC/q1 are two distinct reused cards while deckA/q1 and gen-legacy were generated');
+});
+
+test('resumeStudySession resolves focus, returnPath, targetCards, scope and currentCard strictly by (deckId, cardId)', () => {
+  const session = {
+    id: 's-cross-resume',
+    courseId: 'CS101',
+    focus: { kind: 'card', deckId: 'deckA', id: 'q1', revision: 1 },
+    returnPath: [{ kind: 'card', deckId: 'deckA', cardId: 'q-ret', digest: 'dA-old' }],
+    goal: {
+      checkItems: [
+        {
+          id: 'item-1',
+          title: 'Cross-deck item',
+          targetCards: [{ deckId: 'deckA', id: 'q-del', revision: 1 }],
+        },
+      ],
+    },
+    scope: [{ kind: 'card', deckId: 'deckA', id: 'q1', revision: 1 }],
+  };
+  const viewState = {
+    studySessions: [session],
+    sources: [],
+    decks: [
+      {
+        id: 'deckA',
+        cards: [
+          { id: 'q1', prompt: 'Deck A Q1', revision: 2 },
+          { id: 'q-ret', prompt: 'Deck A Ret', digest: 'dA-new' },
+        ],
+      },
+      {
+        id: 'deckB',
+        cards: [
+          { id: 'q1', prompt: 'Deck B Q1', revision: 1 },
+          { id: 'q-ret', prompt: 'Deck B Ret', digest: 'dA-old' },
+          { id: 'q-del', prompt: 'Deck B Still Here', revision: 1 },
+        ],
+      },
+    ],
+    runs: [],
+    attempts: [],
+  };
+
+  const resumed = resumeStudySession(viewState, { sessionId: 's-cross-resume' });
+  assert.equal(resumed.found, true);
+  assert.equal(resumed.currentCard?.prompt, 'Deck A Q1', 'currentCard must come from deckA, not deckB');
+  assert.deepEqual(
+    resumed.staleWarnings.map((w) => [w.kind, w.id]),
+    [
+      ['card_modified', 'q1'],
+      ['card_modified', 'q-ret'],
+      ['card_removed', 'q-del'],
+      ['card_modified', 'q1'],
+    ],
+  );
+});
