@@ -30,6 +30,12 @@ async function startFakeCloudServer(t, behavior = {}) {
     const body = Buffer.concat(parts);
     requests.push({ method: req.method, url: req.url, auth: req.headers.authorization || '', contentType: req.headers['content-type'] });
 
+    // `fail`: every API call answers { status, code, msg }, the msg echoing the caller's key where it says {key} (a careless third-party service).
+    if (req.url.startsWith('/v4/') && state.fail) {
+      res.writeHead(state.fail.status, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ code: state.fail.code, msg: String(state.fail.msg).replace('{key}', String(req.headers.authorization || '').replace(/^Bearer /, '')) }));
+      return;
+    }
     if (req.url.startsWith('/v4/') && state.failAuth) {
       res.writeHead(401, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ code: 'A0202', msg: 'invalid token' }));
@@ -365,3 +371,34 @@ for (const runtime of [false, true]) {
     assert.deepEqual(b.requests, []);
   });
 }
+
+/* A failing service may echo the key back in its error text. Wherever that text lands (the job's stage, a piece's error in the snapshot, the history,
+   测试连接's answer), the key is taken out on StudyHub's side, whatever the client did. */
+test("a key echoed in a failing service's words never reaches the job snapshot, the history or 测试连接", async t => {
+  const key = 'LeakCanary-7f3e9a21b0c4d5e6';
+  for (const fail of [
+    { status: 401, code: 'A0202', msg: 'bad token {key}' },
+    { status: 503, code: 503, msg: 'upstream down for {key}' },
+    { status: 400, code: 'X9', msg: 'rejected {key}' },
+    { status: 404, code: 404, msg: 'no route for {key}' },
+  ]) {
+    const cloud = await startFakeCloudServer(t, { fail });
+    const h = await setup(t, { localReady: false });
+    await h.call('mineru.settings.set', { mode: 'cloud', baseUrl: cloud.baseUrl, token: key, acknowledge: true });
+    const tested = await h.call('mineru.test');
+    assert.equal(tested.ok, false, `HTTP ${fail.status}: 测试连接 does not pass`);
+    if (fail.status === 404) assert.equal(tested.state, 'unavailable', 'a JSON 404 is not a valid key');
+    assert.ok(!JSON.stringify(tested).includes(key), `HTTP ${fail.status}: 测试连接`);
+    const started = await h.call('mineru.import', { uploadId: await h.upload(await makePdf({ pages: 3 })), route: 'cloud' });
+    const failed = await h.settled(started.jobId);
+    assert.equal(failed.status, 'failed');
+    assert.ok(cloud.requests.some(r => r.auth === `Bearer ${key}`), 'the key did go to the service');
+    assert.ok(!JSON.stringify(await h.call('snapshot')).includes(key), `HTTP ${fail.status}: snapshot`);
+    assert.ok(!JSON.stringify(await h.call('mineru.history.list')).includes(key), `HTTP ${fail.status}: history`);
+    // 接着做 shows each piece as the last run left it (its error included) before it fails again.
+    await h.call('mineru.retry', { jobId: started.jobId });
+    await h.settled(started.jobId);
+    assert.ok(!JSON.stringify(await h.call('snapshot')).includes(key), `HTTP ${fail.status}: snapshot after 接着做`);
+    assert.ok(!JSON.stringify(await h.call('mineru.history.list')).includes(key), `HTTP ${fail.status}: history after 接着做`);
+  }
+});

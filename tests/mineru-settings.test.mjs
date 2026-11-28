@@ -83,6 +83,19 @@ test('rejects invalid mode, invalid baseUrl scheme, and invalid key format', asy
   await assert.rejects(saveMineruSettings({ token: 'abc' }), /格式/);
 });
 
+test('plain http is refused except to this computer, and consent once given to an address no longer accepted is not moved to the official endpoint', async t => {
+  await withHome(t);
+  await assert.rejects(saveMineruSettings({ baseUrl: 'http://parser.example.com/api/v4' }), { code: 'invalid-base-url' });
+  assert.equal((await saveMineruSettings({ baseUrl: 'http://127.0.0.1:8080/api/v4' })).effectiveBaseUrl, 'http://127.0.0.1:8080/api/v4');
+  // A file from a build that still took plain http: its address now falls back to the official one, and so must not its consent.
+  const target = mineruSettingsPath();
+  await writeFile(target, JSON.stringify({ version: 1, mode: 'cloud', baseUrl: 'http://parser.example.com/api/v4', token: 'sk-third-party-123456',
+    acknowledgedAt: '2026-11-28T10:00:00.000Z', acknowledgedBaseUrl: 'http://parser.example.com/api/v4' }));
+  const settings = await readMineruSettings();
+  assert.equal(settings.effectiveBaseUrl, MINERU.baseUrl);
+  assert.equal(settings.acknowledgedAt, '', 'the third-party key is not uploaded to MinerU official on a consent given for another address');
+});
+
 test('3.5.4 compatibility [C38]: reads legacy mineru.json with token + acknowledgedAt and keeps default mode local', async t => {
   await withHome(t);
   const target = mineruSettingsPath();

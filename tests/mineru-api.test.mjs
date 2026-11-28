@@ -13,6 +13,9 @@ test('normalizeBaseUrl accepts blank (default), strips trailing slashes, and rej
   assert.equal(normalizeBaseUrl('https://mineru.net/api/v4/'), 'https://mineru.net/api/v4');
   assert.equal(normalizeBaseUrl('https://parser.example.com/custom/v4///'), 'https://parser.example.com/custom/v4');
   assert.equal(normalizeBaseUrl('http://127.0.0.1:8080/api/v4/'), 'http://127.0.0.1:8080/api/v4');
+  // Plain http only to this computer (a local test or proxy service): anywhere else the key and the PDF would cross the network unencrypted.
+  assert.equal(normalizeBaseUrl('http://localhost:9000/v4'), 'http://localhost:9000/v4');
+  assert.equal(normalizeBaseUrl('http://[::1]:9000/v4'), 'http://[::1]:9000/v4');
   assert.equal(endpointHost(''), 'mineru.net');
   assert.equal(endpointHost('https://parser.example.com/api/v4'), 'parser.example.com');
   assert.equal(endpointHost('http://127.0.0.1:8080/api/v4'), '127.0.0.1:8080');
@@ -26,6 +29,11 @@ test('normalizeBaseUrl accepts blank (default), strips trailing slashes, and rej
     'https://user:pass@example.com/api/v4',
     'https://example.com/api/v4?token=secret',
     'https://example.com/api/v4#frag',
+    'http://parser.example.com/api/v4',
+    'http://mineru.net/api/v4',
+    'http://192.168.1.20:8080/api/v4',
+    'http://127.0.0.1.example.com/api/v4',
+    'http://localhost.example.com/api/v4',
   ]) {
     assert.throws(() => normalizeBaseUrl(bad), error => error instanceof MineruError && error.code === 'invalid-base-url', `rejected: ${bad}`);
   }
@@ -142,4 +150,21 @@ test('mapMineruFailure classifies auth, rate limit, server errors and API error 
   assert.equal(mapMineruFailure({ httpStatus: 503 }).retryable, true);
   assert.equal(mapMineruFailure({ code: -60005 }).code, 'too-large');
   assert.equal(mapMineruFailure({ code: -60006 }).code, 'too-many-pages');
+});
+
+/* check() is the Settings 测试连接: only the service's own "no such task" (-60012) proves the key; any other answer is not a pass. */
+test('check() passes only on the service\'s "task not found" and refuses any other answer, a JSON 404 included', async t => {
+  let answer = { status: 200, body: { code: -60012, msg: 'task not found' } };
+  const server = createServer((req, res) => {
+    res.writeHead(answer.status, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(answer.body));
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const client = createMineruClient({ token: 'sk-check-key-123456', baseUrl: `http://127.0.0.1:${server.address().port}/v4` });
+  assert.deepEqual(await client.check(), { ok: true });
+  for (const [status, body] of [[404, { code: 404, msg: 'Not Found' }], [200, { code: -60015, msg: 'failed' }], [200, { code: -60005, msg: 'too large' }], [200, { code: 12345, msg: 'what' }]]) {
+    answer = { status, body };
+    await assert.rejects(client.check(), error => error instanceof MineruError && error.code !== 'task-not-found', `refused: HTTP ${status} ${JSON.stringify(body)}`);
+  }
 });

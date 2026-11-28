@@ -16,7 +16,7 @@ const TEST_TEXT = {
   valid: () => ui('可用：密钥有效，云端接口连得上'),
   invalid: () => ui('不可用：密钥无效，请检查接口地址并重新粘贴完整的密钥'),
   expired: () => ui('不可用：密钥已过期，请重新获取并粘贴'),
-  'invalid-url': () => ui('不可用：接口地址格式不对，请填写以 http:// 或 https:// 开头的地址'),
+  'invalid-url': () => ui('不可用：接口地址格式不对，请填写以 https:// 开头的地址（本机地址可用 http://）'),
   unreachable: () => ui('没有验证成功：连不上云端接口，请检查网络或接口地址'),
   unavailable: () => ui('没有验证成功：云端服务暂时不可用，请稍后再试'),
   missing: () => ui('还没有保存密钥'),
@@ -135,7 +135,7 @@ export default function MineruSettings({ initialLocal = null, initialPlan = null
 
           <form className="mineru-cloud__url-form" onSubmit={saveBaseUrl}>
             <Field label={ui('接口地址（baseUrl）')} htmlFor={baseUrlId}
-              hint={ui('留空使用 MinerU 官方地址（https://mineru.net/api/v4）；也可填写兼容 MinerU API 的第三方 http:// 或 https:// 地址。')}>
+              hint={ui('留空使用 MinerU 官方地址（https://mineru.net/api/v4）；也可填写兼容 MinerU API 的第三方 https:// 地址（本机上的服务也可用 http://127.0.0.1 或 http://localhost）。')}>
               <div className="mineru-cloud__url-row">
                 <TextInput id={baseUrlId} className="mineru-cloud__url-input" type="url" value={baseUrlInput} disabled={savingUrl || !call}
                   placeholder={settings?.defaultBaseUrl || DEFAULT_BASE_URL}
