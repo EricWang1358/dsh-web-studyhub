@@ -233,6 +233,172 @@ test('page headers and footers MinerU leaves in the text are kept, not silently 
   assert.equal(parsed.warnings.length, 0, 'the job adds one note for the whole book, not one per window');
 });
 
+test('#182: fenced code blocks (```, ~~~, 4-backtick nested) stay intact without rewriting operators, comments, tables, or images', () => {
+  const pyBlock = [
+    '```python',
+    '# compute sum',
+    'total = (a',
+    '    + b',
+    '    * c',
+    '    | mask)',
+    '',
+    '~~~',
+    '    ```',
+    '![not a figure](x.png)',
+    '$$',
+    '```',
+  ];
+  const jsBlock = ['   ~~~js', 'const total = 0', '  + 1', '  * 2;', '   ~~~'];
+  const nestedBlock = ['````markdown', '```', '# Not A Heading', '+ kept inside nested fence', '````'];
+  const markdown = [
+    marker(1, 1),
+    ...pyBlock,
+    '',
+    ...jsBlock,
+    '',
+    ...nestedBlock,
+    '',
+    '```inline```',
+    '',
+    '## Real Heading',
+    '',
+    '+ real bullet',
+  ].join('\n');
+
+  const parsed = parseLocalMarkdown(markdown, { startPage: 1, endPage: 1, totalPages: 1 });
+  const items = parsed.content;
+  assert.deepEqual(items, [
+    { type: 'text', text: pyBlock.join('\n'), page_idx: 0 },
+    { type: 'text', text: jsBlock.join('\n'), page_idx: 0 },
+    { type: 'text', text: nestedBlock.join('\n'), page_idx: 0 },
+    { type: 'text', text: '```inline```', page_idx: 0 },
+    { type: 'text', text: 'Real Heading', text_level: 1, page_idx: 0 },
+    { type: 'list', list_items: ['real bullet'], page_idx: 0 },
+  ]);
+
+  const merged = mergeChunkResults({ totalPages: 1, chunks: [{ index: 0, startPage: 1, endPage: 1, format: 'v1', content: items }] });
+  const book = parseConvertedDocument(JSON.stringify(merged.content));
+  assert.equal(book.pages.length, 1);
+  const pageText = book.pages[0].text;
+  assert.ok(pageText.includes(pyBlock.join('\n')), 'python fence keeps language tag, indentation, +, *, |, blank line, ~~~, 4-space ```, image syntax, and $$');
+  assert.ok(pageText.includes(jsBlock.join('\n').trim()), '3-space indented tilde fence keeps indented + and * operators intact');
+  assert.ok(pageText.includes(nestedBlock.join('\n')), '4-backtick fence is not closed by an odd inner 3-backtick line');
+  assert.ok(pageText.includes('```inline```'), 'inline triple-backtick span stays intact');
+  assert.ok(pageText.includes('- real bullet'), 'real bullets outside code still parse as list items');
+  assert.ok(!pageText.includes('[Figure]'), 'image syntax inside code does not become [Figure]');
+  assert.ok(!/^- (?:b|c|1|2|kept inside nested fence)$/m.test(pageText), 'code operators are never rewritten to list dashes');
+  assert.deepEqual(book.outline.map(entry => entry.title), ['Real Heading'], '# comments inside code/nested fences stay out of outline, while Real Heading stays');
+});
+
+test('#182: display math blocks ($$...$$, \\[...\\], prefixed, escaped delimiters) stay intact and unclosed blocks never poison the next page', () => {
+  const dollarBlock = [
+    '$$',
+    '\\begin{aligned}',
+    '  S &= a \\\\',
+    '    + b \\\\',
+    '    * c \\\\',
+    '  |x| &\\ge 0',
+    '',
+    '# 1',
+    '```',
+    '  \\text{# 1}',
+    '  \\$\\$',
+    '  \\$$',
+    '    + d',
+    '\\end{aligned}',
+    '  \\\\$$',
+  ];
+  const inlineEdgesBlock = ['$$ f(x) = a', '  + b', '  * c $$'];
+  const prefixedMath = ['解：$$', '  + prefixedTerm', '$$'];
+  const bracketBlock = [
+    '\\[',
+    '  y = x',
+    '    + term',
+    '    * factor',
+    '  \\\\]',
+    '    + afterLinebreak',
+    '  \\\\\\]',
+  ];
+  const unclosedMath = ['$$', '  + unclosedMath'];
+  const unclosedCode = ['```python', '# unclosed comment', '  + unclosedCode'];
+  const markdown = [
+    marker(1, 3),
+    ...dollarBlock,
+    '',
+    ...inlineEdgesBlock,
+    '',
+    ...prefixedMath,
+    '',
+    ...bracketBlock,
+    '',
+    '$$a + b = c$$',
+    '',
+    '\\[x + y = z\\]',
+    '',
+    '$$a = 1$$ (`$$`)',
+    '',
+    '## After Inline Code',
+    '',
+    '\\[1] Cormen et al.',
+    '',
+    '## Real Section',
+    '',
+    '- real item',
+    '',
+    '## After Math Heading',
+    '',
+    ...unclosedMath,
+    marker(2, 3),
+    '## Page 2 Heading',
+    '• page 2 bullet',
+    '',
+    ...unclosedCode,
+    marker(3, 3),
+    '## Page 3 Heading',
+    '• page 3 bullet',
+  ].join('\n');
+
+  const parsed = parseLocalMarkdown(markdown, { startPage: 1, endPage: 3, totalPages: 3 });
+  assert.deepEqual(parsed.content, [
+    { type: 'text', text: dollarBlock.join('\n'), page_idx: 0 },
+    { type: 'text', text: inlineEdgesBlock.join('\n'), page_idx: 0 },
+    { type: 'text', text: prefixedMath.join('\n'), page_idx: 0 },
+    { type: 'text', text: bracketBlock.join('\n'), page_idx: 0 },
+    { type: 'text', text: '$$a + b = c$$', page_idx: 0 },
+    { type: 'text', text: '\\[x + y = z\\]', page_idx: 0 },
+    { type: 'text', text: '$$a = 1$$ (`$$`)', page_idx: 0 },
+    { type: 'text', text: 'After Inline Code', text_level: 1, page_idx: 0 },
+    { type: 'text', text: '\\[1] Cormen et al.', page_idx: 0 },
+    { type: 'text', text: 'Real Section', text_level: 1, page_idx: 0 },
+    { type: 'list', list_items: ['real item'], page_idx: 0 },
+    { type: 'text', text: 'After Math Heading', text_level: 1, page_idx: 0 },
+    { type: 'text', text: unclosedMath.join('\n'), page_idx: 0 },
+    { type: 'text', text: 'Page 2 Heading', text_level: 1, page_idx: 1 },
+    { type: 'list', list_items: ['page 2 bullet'], page_idx: 1 },
+    { type: 'text', text: unclosedCode.join('\n'), page_idx: 1 },
+    { type: 'text', text: 'Page 3 Heading', text_level: 1, page_idx: 2 },
+    { type: 'list', list_items: ['page 3 bullet'], page_idx: 2 },
+  ]);
+
+  const merged = mergeChunkResults({ totalPages: 3, chunks: [{ index: 0, startPage: 1, endPage: 3, format: 'v1', content: parsed.content }] });
+  const book = parseConvertedDocument(JSON.stringify(merged.content));
+  assert.equal(book.pages.length, 3);
+  const page1 = book.pages[0].text;
+  assert.ok(page1.includes(dollarBlock.join('\n')), 'multi-line $$ block preserves +, *, |x|, blank line, # 1, ```, escaped \\$$, and closes on \\\\$$');
+  assert.ok(page1.includes(inlineEdgesBlock.join('\n')), '$$ block with content on opening and closing lines stays intact');
+  assert.ok(page1.includes(prefixedMath.join('\n')), 'prefixed display math keeps + intact without phase-inverting subsequent blocks');
+  assert.ok(page1.includes(bracketBlock.join('\n')), '\\[...\\] block preserves +, *, ignores \\\\], and closes on \\\\\\]');
+  assert.ok(page1.includes('$$a + b = c$$') && page1.includes('\\[x + y = z\\]'), 'single-line display math stays intact');
+  assert.ok(page1.includes('$$a = 1$$ (`$$`)') && page1.includes('\\[1] Cormen et al.'), 'inline code `$$` and escaped \\[1] prose stay intact');
+  assert.ok(page1.includes('- real item'), 'real list item after display math parses normally');
+  assert.ok(page1.includes(unclosedMath.join('\n')), 'unclosed $$ at end of page 1 flushes cleanly without trailing blank line');
+  assert.ok(!/^- (?:b|c|d|prefixedTerm|term|factor|afterLinebreak|unclosedMath)\b/m.test(page1), 'math operators are never rewritten to list dashes');
+  assert.ok(book.pages[1].text.includes('- page 2 bullet'), 'unclosed $$ on page 1 does not poison page 2 lists');
+  assert.ok(book.pages[1].text.includes(unclosedCode.join('\n')), 'unclosed fence at end of page 2 flushes cleanly on page 2');
+  assert.ok(book.pages[2].text.includes('- page 3 bullet'), 'unclosed fence on page 2 does not poison page 3 lists');
+  assert.deepEqual(book.outline.map(entry => entry.title), ['After Inline Code', 'Real Section', 'After Math Heading', 'Page 2 Heading', 'Page 3 Heading']);
+});
+
 /* ---------- running a window ---------- */
 
 test('a window is parsed with --pages always given (the CLI\'s default is only the first 10 pages), the tier, a bounded wait, and locally', async t => {
