@@ -71,6 +71,15 @@ test('#1846: stitching namespaces relabelled and Chinese footnotes separately fo
   assert.equal([...html.matchAll(/class="fnref"/g)].length, 2);
 });
 
+test('#1846: stitching leaves footnote syntax inside code examples intact', () => {
+  const literal = '`[^术语]`\n\n~~~md\n[^术语]: 样例\n~~~';
+  const text = stitchBook({ title: '复习全书', unplaced: { title: '未归位', text: literal } });
+  assert.ok(text.includes(literal));
+  const { html } = renderMarkdown(text);
+  assert.match(html, /<code>\[\^术语\]<\/code>/);
+  assert.match(html, /\[\^术语\]: 样例/);
+});
+
 test('ids: a footnote label cannot make another chapter\'s ids collide, a heading cannot take a footnote\'s id', () => {
   const md = ['## A', '', 'One [^x].', '', '## B', '', 'Two [^x] and [^x-c2].', '', '## C', '', 'Three [^x].', '', '[^x]: N', '[^x-c2]: M', '', '### Heading {#fn-x}', '', '#### Other {#fnref-x}'].join('\n');
   const { html, headings } = renderMarkdown(md);
