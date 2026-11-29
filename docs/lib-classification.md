@@ -27,10 +27,10 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/board-model.js`: 22 ui files; 9 other lib files
 - `lib/book-flip.js`: 1 ui file; 1 other lib file
 - `lib/book-settings.js`: 6 ui files; contexts generation, system; 7 other lib files
-- `lib/card-kinds.js`: 14 ui files; contexts generation, library, recording, study; 26 other lib files
+- `lib/card-kinds.js`: 14 ui files; contexts generation, library, recording, study; 27 other lib files
 - `lib/case-study.js`: 7 ui files; contexts bank, generation, library, study; 18 other lib files
 - `lib/chemistry-balance.js`: 1 ui file
-- `lib/cloze-text.js`: 4 ui files; contexts bank, study; 20 other lib files
+- `lib/cloze-text.js`: 4 ui files; contexts bank, courses, generation, notes, study; 22 other lib files
 - `lib/converted-document.js`: 1 ui file; contexts audio, materials; 3 other lib files
 - `lib/course-book-ai-anchor.js`: 1 ui file
 - `lib/course-book-ai-text.js`: 5 ui files; context generation; 5 other lib files

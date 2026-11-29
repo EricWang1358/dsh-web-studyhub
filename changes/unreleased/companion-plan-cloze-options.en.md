@@ -1,0 +1,1 @@
+- **Rescue Lab uses the edited question and its current answers.** Fill-in-the-blank questions include accepted wordings, and the lab uses the wrong answer from the matching question and deck. A lab for one course looks up questions in that course when no deck is selected. Not verified: the browser and a live model.

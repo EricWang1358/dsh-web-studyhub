@@ -1,0 +1,1 @@
+- **The course vocabulary list shows the current source sentence from a fill-in-the-blank question.** If a linked question moves, a single matching question keeps the link. When several decks have a match, the term stays without a resolved source or mastery link. Not verified: the browser.
