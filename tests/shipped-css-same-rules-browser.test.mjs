@@ -32,7 +32,7 @@ test('every stylesheet reads as the same rules after its comments are taken out'
   t.after(() => browser.close());
   const page = await browser.newPage();
   const files = await stylesheets(join(ROOT, 'ui'));
-  const different = [];
+  const different = [], left = [], glued = [];
   let rules = 0;
   for (const file of files) {
     const source = await readFile(file, 'utf8');
@@ -49,8 +49,16 @@ test('every stylesheet reads as the same rules after its comments are taken out'
       const from = [...(before[at] || '')].findIndex((char, index) => char !== (after[at] || '')[index]);
       different.push(`${relative(ROOT, file)}: ${before.length} rules vs ${after.length}; rule ${at}: …${(before[at] || '').slice(Math.max(0, from - 60), from + 60)}… vs …${(after[at] || '').slice(Math.max(0, from - 60), from + 60)}…`);
     }
-    assert.ok(!shipped.includes('/*') || source.includes('/*!'), `${relative(ROOT, file)} still holds a comment`);
+    // Only a licence comment may stay; comment marks inside a quoted string are words.
+    for (const [token] of shipped.matchAll(/\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g)) {
+      if (token.startsWith('/*') && !/^\/\*!|@license|@preserve/.test(token)) left.push(`${relative(ROOT, file)}: ${token.slice(0, 60)}`);
+    }
+    // The browser compares only what it keeps. In a declaration it drops (another engine's), two words held apart by nothing but a comment would run together
+    // unseen, so no stylesheet writes that.
+    if (/[\w%)]\/\*(?:(?!\*\/)[\s\S])*\*\/[\w%(#-]/.test(source)) glued.push(relative(ROOT, file));
   }
   assert.ok(files.length > 150 && rules > 150, `the stylesheets were really read (${files.length} files, ${rules} top-level rules)`);
   assert.deepEqual(different, [], 'stylesheets whose rules changed');
+  assert.deepEqual(left, [], 'comments that are still shipped');
+  assert.deepEqual(glued, [], 'put a space beside a comment that stands between two words of a value or a selector');
 });

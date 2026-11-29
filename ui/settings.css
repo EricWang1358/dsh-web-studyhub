@@ -127,6 +127,8 @@
     /* An explanation keeps a readable line, no wider than the medium field (#1804): the stylesheet that owns a block of explaining words reads this measure.
        While the tour shows every category they stand in .settings-all. */
     :is(.settings-pane, .settings-all) { --hint-measure: 36rem; }
+    /* A dialog stands inside the pane in the document but is not part of the page: it keeps its own width. */
+    :is(.settings-pane, .settings-all) dialog { --hint-measure: initial; }
     /* The first section of a pane sits at its top: no rule above it. */
     .settings-page .settings-pane > :first-child { margin-top: 0; }
     .settings-all { min-width: 0; }

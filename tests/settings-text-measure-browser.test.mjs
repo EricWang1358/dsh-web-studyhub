@@ -211,6 +211,17 @@ test('设置: explanations keep a readable line and stay inside their pane (#180
         }
       }
       assert.deepEqual(failures, [], 'words wider than 36rem');
+      // A dialog opened from a settings page stands inside the pane in the document; it keeps its own width, as it does when opened anywhere else.
+      const inDialog = await page.evaluate(() => {
+        const holder = document.createElement('dialog');
+        holder.innerHTML = '<p class="sh-hint">·</p><div class="sh-inline"><div class="sh-inline__text">·</div></div>';
+        document.querySelector('.settings-pane').append(holder);
+        const read = [getComputedStyle(holder.querySelector('.sh-hint')).maxWidth, getComputedStyle(holder.querySelector('.sh-inline__text')).maxWidth];
+        holder.remove();
+        return read;
+      });
+      assert.equal(inDialog[0], 'none', 'a hint in a dialog is not held to the settings measure');
+      assert.doesNotMatch(inDialog[1], /576px|36rem/, `nor is an inline message in a dialog (${inDialog[1]})`);
     } finally { await context.close(); }
   });
 });
