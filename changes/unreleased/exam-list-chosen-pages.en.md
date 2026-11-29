@@ -1,0 +1,1 @@
+- **Choosing only some pages for an exam-point list no longer reports the rest as unreadable.** A list built from a page range used to record every page you left out as having no readable text. Not verified: lists already saved keep what they recorded; rebuild one to correct it.

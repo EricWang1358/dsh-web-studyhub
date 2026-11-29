@@ -87,7 +87,7 @@ StudyHub 是 [DeepSeek Harness（DSH）](https://www.deepseek.com/en/harness/)�
 | 格式 | 上限 | 说明 |
 | --- | --- | --- |
 | PDF | 8 MB、200 页 | 每个 PDF 保存为一份文档，可展开到页；更大的书见下文 |
-| Word（.docx）、PowerPoint（.pptx，以及旧版 .ppt） | 40 MB | 只读取文字：图片、图表和 SmartArt 不读，Word 的文本框、页眉页脚也不读。PPT 按幻灯片分页，并带上演讲者备注；旧版 .ppt 不保留项目符号的缩进层级 |
+| Word（.docx）、PowerPoint（.pptx，以及旧版 .ppt） | 40 MB | 只读取文字：图片、图表、SmartArt 和嵌入对象（公式编辑器对象、Visio 图）不读，Word 的文本框、页眉页脚也不读；PPT 会指出哪几张有这些内容。PPT 按幻灯片分页，并带上演讲者备注；旧版 .ppt 不保留项目符号的缩进层级 |
 | Markdown、HTML、TXT | 8 MB | |
 | JSON 题组 | 2 MB | 你已有的题目，或在别处（例如其他 AI）生成的题（[格式说明](docs/json-import.zh-CN.md)） |
 | 字幕（.srt、.vtt） | 8 MB | 需要启用音频组件 |

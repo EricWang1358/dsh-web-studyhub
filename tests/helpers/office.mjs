@@ -124,7 +124,8 @@ export const slideTable = rows => `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr 
 export const group = inner => `<p:grpSp><p:nvGrpSpPr><p:cNvPr id="20" name="g"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>${inner}</p:grpSp>`;
 
 /**
- * Build a .pptx. slides: [{ shapes: string[], notes?: string, file?: string, hidden? }]. `order` lists indexes
+ * Build a .pptx. slides: [{ shapes: string[], notes?: string, file?: string, hidden?, background? }]; `background` is the media file name of the
+ * slide's own background picture, stored as PowerPoint stores it (p:bg in the slide; one media part for one picture). `order` lists indexes
  * (into slides) in presentation order, so file names can disagree with the order. Slide files are slideN.xml
  * by position in `slides` unless `file` is given.
  */
@@ -134,7 +135,8 @@ export function pptxFile(slides, { order, title, method, extra = {} } = {}) {
   const rels = [], ids = [];
   slides.forEach((slide, index) => {
     const file = slide.file || `slide${index + 1}.xml`;
-    entries.push({ name: `ppt/slides/${file}`, data: `${XML}<p:sld ${P}${slide.hidden ? ' show="0"' : ''}><p:cSld><p:spTree><p:nvGrpSpPr/><p:grpSpPr/>${slide.shapes.join('')}</p:spTree></p:cSld></p:sld>` });
+    const bg = slide.background ? '<p:bg><p:bgPr><a:blipFill><a:blip r:embed="rId2"/><a:stretch><a:fillRect/></a:stretch></a:blipFill><a:effectLst/></p:bgPr></p:bg>' : '';
+    entries.push({ name: `ppt/slides/${file}`, data: `${XML}<p:sld ${P}${slide.hidden ? ' show="0"' : ''}><p:cSld>${bg}<p:spTree><p:nvGrpSpPr/><p:grpSpPr/>${slide.shapes.join('')}</p:spTree></p:cSld></p:sld>` });
     const slideRels = [];
     if (slide.notes !== undefined) {
       const notesFile = `notesSlide${index + 1}.xml`;
@@ -142,6 +144,7 @@ export function pptxFile(slides, { order, title, method, extra = {} } = {}) {
         shape([apara('')], { ph: 'sldImg', id: 2 })}${shape(String(slide.notes).split('\n\n').map(text => apara(text)), { ph: 'body', id: 3 })}${shape([apara(String(index + 1))], { ph: 'sldNum', id: 4 })}</p:spTree></p:cSld></p:notes>` });
       slideRels.push(`<Relationship Id="rId1" Type="${REL}/notesSlide" Target="../notesSlides/${notesFile}"/>`);
     }
+    if (slide.background) slideRels.push(`<Relationship Id="rId2" Type="${REL}/image" Target="../media/${slide.background}"/>`);
     slideRels.push(`<Relationship Id="rId9" Type="${REL}/slideLayout" Target="../slideLayouts/slideLayout1.xml"/>`);
     entries.push({ name: `ppt/slides/_rels/${file}.rels`, data: `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${slideRels.join('')}</Relationships>` });
     rels.push(`<Relationship Id="rId${index + 10}" Type="${REL}/slide" Target="slides/${file}"/>`);

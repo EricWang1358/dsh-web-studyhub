@@ -163,3 +163,34 @@ test('a .ppt renamed to .pptx is imported and kept as a .ppt', async t => {
   assert.match(document.preview.path, /\.ppt$/);
   assert.equal(document.sources[0].text, '## 第 1 页 · Renamed');
 });
+
+// The shapes below mirror a .ppt saved by Microsoft PowerPoint 16 (2026-11-29).
+const unreadOf = result => result.sources.map(source => source.document.omittedVisuals ?? []);
+
+test('a .ppt says which slides hold a picture, an embedded object or a picture-filled shape; plain and deleted shapes do not count', async () => {
+  const result = await extract(pptFile([
+    { boxes: ['数字信号处理'] },
+    { boxes: ['数字信号处理'], art: [{ picture: 1 }] },
+    { boxes: ['数字信号处理'], art: [{ ole: 2, picture: 2 }] },
+    { boxes: ['数字信号处理'], art: [{ pictureFill: 1 }] },
+    { boxes: ['数字信号处理'], art: [{ solid: true }, { deletedPicture: 1 }, { pictureFill: 1, off: true }] },
+    { boxes: ['数字信号处理'], art: [{ ole: 3, picture: 5 }, { picture: 1 }] },
+  ]));
+  assert.deepEqual(unreadOf(result), [[], ['image'], ['object'], ['image'], [], ['image', 'object']]);
+  assert.deepEqual(result.imagePages, [2, 3, 4, 6]);
+  assert.deepEqual(result.omittedVisuals, ['image', 'object']);
+  assert.equal(result.sources[1].document.hasImages, true);
+  assert.equal(result.sources[1].text, '## 第 2 页\n\n数字信号处理');
+});
+
+test("a .ppt slide's own background picture is unread; a shared one and one inherited from the master are not", async () => {
+  const result = await extract(pptFile([
+    { boxes: ['一'], background: 3 }, { boxes: ['二'], background: 4 }, { boxes: ['三'], background: 4 }, { boxes: ['四'], inheritedBackground: 9 },
+  ]));
+  assert.deepEqual(unreadOf(result), [['image'], [], [], []]);
+});
+
+test('a footer placeholder or speaker notes add no unread picture', async () => {
+  const result = await extract(pptFile([{ title: 'T', footer: 'Course 2026', slideNumber: true, notes: '备注' }]));
+  assert.deepEqual(result.imagePages, []);
+});

@@ -270,7 +270,7 @@ export function importDoneMessage({ documents = [], decks = [], conversions = []
     }
     if (document.imagePages?.length) {
       parts.push(slide
-        ? uiFormat('第 {0} 张含未识别图片或图表，可在阅读器发给主会话或 agy CLI', [pageListText(document.imagePages)])
+        ? uiFormat('第 {0} 张含未识别图片、图表或嵌入对象，可在阅读器发给主会话或 agy CLI', [pageListText(document.imagePages)])
         : uiFormat('第 {0} 页含未识别图片，可在阅读器发给主会话或 agy CLI', [pageListText(document.imagePages)]));
     }
   } else if (documents.length > 1) {
@@ -359,7 +359,7 @@ export function itemDetail(item) {
     : uiFormat('{0} · 已保存到资料', [label]);
   const unread = result.imagePages?.length
     ? (slide
-      ? uiFormat('第 {0} 张含未识别图片或图表', [pageListText(result.imagePages)])
+      ? uiFormat('第 {0} 张含未识别图片、图表或嵌入对象', [pageListText(result.imagePages)])
       : uiFormat('第 {0} 页含未识别图片', [pageListText(result.imagePages)]))
     : '';
   // A converted book that left out lines repeated on most pages says so; its row offers 恢复 (ui/RepeatedNote.jsx).
