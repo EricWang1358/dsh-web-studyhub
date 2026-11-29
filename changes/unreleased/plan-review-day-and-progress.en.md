@@ -1,0 +1,1 @@
+- **Review days in your study plan now follow its start date.** Your progress uses the full plan duration. Points you mark as seen on a review day stay on that day's list as done and count toward its minutes. Not verified: a real course in the desktop host.
