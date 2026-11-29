@@ -169,6 +169,15 @@ test('an opened row shows your answer, the correct answer, the explanation and i
   assert.match(self, /自评 2 分/);
 });
 
+test('a voice answer and coaching feedback stay visible beside cloze context without per-blank answers', () => {
+  const details = { c1: { yourAnswer: '我口头答了桥接模式', reason: '混淆了两个结构型模式', selfGrade: null,
+    cloze: { text: '分离抽象与实现的是 {{a}}。', answers: [{ id: 'a', value: '桥接模式' }] } } };
+  const html = text(render({ initial: { expanded: ['c1'], groups: 'all' }, details }));
+  assert.match(html, /你的答案 我口头答了桥接模式/);
+  assert.match(html, /填空上下文/);
+  assert.match(html, /带学反馈 混淆了两个结构型模式/);
+});
+
 test('formulas in an opened row, its prompt line and its variants are formulas, and the facts cannot push the panel wider', () => {
   const math = String.raw`逐年转存：$20220\times1.1\%=222.42$元，$ F = ma $，质量为5$kg$。`;
   const hard = { ...row('c1', 'd4', '保护状态', String.raw`年利率为$1.1\%$，存$20000$元`) };

@@ -99,6 +99,7 @@
   "答错 {0} 次#one": "Missed {0} time",
   "最近答错 {0}": "Last missed {0}",
   "上次答错": "Last missed",
+  "带学反馈": "Coaching feedback",
   "这是这道题最近一次答错时的类型；现在已答对，记录保留。": "This is the kind of the question’s last miss; it has since been answered correctly and the record stays.",
   "还没有已订正的错题": "No corrected mistakes yet",
   "答对一次后，错题会移到这里，作为历史保留，随时可以再练。": "Once you answer one correctly, the mistake moves here and is kept as history, ready to practise whenever you like.",

@@ -1848,6 +1848,8 @@
   "当前范围掌握度": "Current scope mastery",
   "本次导出 {0} / {1} 题": "Exporting {0} / {1} questions",
   "本次导出 {0} / {1} 题#one:1": "Exporting {0} / {1} question",
+  "已跳过 {0} 道动手任务。请在 StudyHub 提交所需文件验收。": "Skipped {0} hands-on tasks. Submit the required files in StudyHub for verification.",
+  "已跳过 {0} 道动手任务。请在 StudyHub 提交所需文件验收。#one:0": "Skipped {0} hands-on task. Submit the required files in StudyHub for verification.",
   "未做 {0}": "New {0}",
   "熟悉 {0}": "Familiar {0}",
   "到期 {0}": "Due {0}",
