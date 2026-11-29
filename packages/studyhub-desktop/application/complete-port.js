@@ -124,7 +124,9 @@ function invokeWithOptionalRetry(runOnce, enriched) {
 }
 
 function wrapDesktopComplete(baseRunner, options) {
-  return async function desktopComplete(rawSystem, rawPrompt, execution = {}) {
+  // What the runner declares about its output (a CLI that writes nothing until its answer is whole: `streamsOutput: false`) holds for the port too.
+  const declared = baseRunner.streamsOutput === false ? { streamsOutput: false } : {};
+  return Object.assign(async function desktopComplete(rawSystem, rawPrompt, execution = {}) {
     execution?.signal?.throwIfAborted?.();
     const { system, prompt, enriched, label } = prepareDesktopExecution(rawSystem, rawPrompt, execution, options);
     const emitEvent = typeof enriched?.onEvent === 'function' ? enriched.onEvent : null;
@@ -137,7 +139,7 @@ function wrapDesktopComplete(baseRunner, options) {
       emitEvent?.({ status: 'failed', runtime: 'direct', label });
       throw error;
     }
-  };
+  }, declared);
 }
 
 /**

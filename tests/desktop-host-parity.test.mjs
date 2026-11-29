@@ -9,6 +9,10 @@ import { createAgyCompleteAdapter } from '../packages/studyhub-desktop/adapters/
 import { createCodexCompleteAdapter } from '../packages/studyhub-desktop/adapters/cli/codex-adapter.mjs';
 import { createDesktopCompletePort } from '../packages/studyhub-desktop/application/complete-port.js';
 import { defaultDesktopConfig } from '../packages/studyhub-desktop/domain/config-policy.js';
+import { createModelGateway } from '../lib/jobs/gateway.js';
+import { createParallel } from '../lib/contexts/generation/inventory/parallel.js';
+import { policyOf } from '../lib/contexts/generation/inventory/policy.js';
+import { goldenRuntimeContracts } from './fixtures/unified-runtime-contract.mjs';
 
 const OPENAI = { providerId: 'custom', baseUrl: 'https://api.example.com/v1', model: 'deepseek-reasoner', apiKey: 'sk-parity-test-1234567890' };
 
@@ -224,4 +228,55 @@ test('what a CLI billed for a call that gave no answer is recorded once', async 
   const agy = createAgyCompleteAdapter({ executablePath: 'agy' }, { runner: cliRunner(agyFailed), report: (usage) => agyReported.push(usage) });
   await assert.rejects(() => agy('s', 'p'), /model overloaded/);
   assert.deepEqual(agyReported.map((usage) => usage.outputTokens), [120]);
+});
+
+/** `codex exec --json` as the desktop runs it: `thread.started` at once, then nothing until the whole answer (item.completed) after `answerMs`;
+    `answerMs: null` never answers. A stop ends the process, as the real runner reports it. */
+function slowCodexRunner(answerMs) {
+  return {
+    run: (req) => new Promise((resolve) => {
+      req.onStdoutLine?.(JSON.stringify({ type: 'thread.started', thread_id: 't' }));
+      const lines = [JSON.stringify({ type: 'item.completed', item: { type: 'agent_message', text: '{"ok":true}' } }),
+        JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 10, output_tokens: 2 } })];
+      const timer = answerMs === null ? null : setTimeout(() => {
+        for (const line of lines) req.onStdoutLine?.(line);
+        resolve({ code: 0, stdout: lines.join('\n'), stderr: '', timedOut: false, aborted: false, truncated: false });
+      }, answerMs);
+      req.signal?.addEventListener('abort', () => { clearTimeout(timer); resolve({ code: null, stdout: '', stderr: '', timedOut: false, aborted: true, truncated: false }); }, { once: true });
+    }),
+  };
+}
+
+/** A parallel book stage (整理总纲's 清点) on the real gateway, whose host model is the desktop's complete port in Codex mode. */
+function codexStage(runner, options) {
+  const config = { ...defaultDesktopConfig(), mode: 'codex', codex: { ...defaultDesktopConfig().codex, executablePath: 'codex' } };
+  const port = createDesktopCompletePort({
+    getConfig: () => config, getAgyExecutablePath: () => '', getCodexExecutablePath: () => '', openaiComplete: () => undefined, agyComplete: () => undefined,
+    codexComplete: (cfg, opts) => createCodexCompleteAdapter(cfg, { ...opts, runner, report: () => {} }),
+  });
+  const record = structuredClone(goldenRuntimeContracts.running); record.calls = []; record.runtime.steps = [];
+  const controller = new AbortController();
+  const host = { ctx: {}, sessionId: 'desktop', route: () => ({ provider: 'codex', model: 'gpt-5' }), complete: port.makeComplete(null, 'desktop') };
+  const context = { jobId: record.jobId, attemptId: record.attemptId, signal: controller.signal, pauseRequested: false, assertCurrent() { controller.signal.throwIfAborted(); } };
+  context.gateway = createModelGateway({ context, record, host });
+  const ctx = { context, kept: { results: new Map() }, state: { reused: 0 }, show: () => {}, boundary: () => false, plan: { language: 'zh' } };
+  const parallel = createParallel(ctx, { limit: 2, ...options });
+  const run = (count) => parallel.each(Array.from({ length: count }, (_, at) => at), (at) => parallel.ask(`inv:${at}`, { stage: 'inventory', part: at + 1, parts: count },
+    policyOf('inventory', {}), { system: 's', prompt: 'p' }, (text) => JSON.parse(text)), 'inventory');
+  return { run, record };
+}
+
+test('a Codex call that says nothing until its whole answer is not cut for silence: the desktop declares that Codex streams no progress', async () => {
+  const stage = codexStage(slowCodexRunner(150), { silentMs: 40 });
+  const answers = await stage.run(2);
+  assert.deepEqual(answers, [{ ok: true }, { ok: true }]);
+  assert.equal(stage.record.calls.filter((call) => call.reason === 'no-output').length, 0, 'no call was cut');
+});
+
+test('a Codex call that never answers still ends at one whole-call limit, not never', async () => {
+  const stage = codexStage(slowCodexRunner(null), { silentMs: 40, quietMs: 120, deadRun: 2 });
+  const started = Date.now();
+  await assert.rejects(stage.run(1), (error) => error.code === 'model-failing');
+  assert.ok(Date.now() - started >= 200, 'not cut at the silence limit: two whole-call limits (asked once more)');
+  assert.ok(stage.record.calls.some((call) => call.reason === 'no-output' && call.status === 'failed'), 'recorded as a call that sent nothing');
 });
