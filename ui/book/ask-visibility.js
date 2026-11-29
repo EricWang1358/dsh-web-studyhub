@@ -12,7 +12,7 @@ export function askStaysOpen({ hasText = false, outside = false } = {}) {
 /** The toolbar, once the selection is gone: it stays only while the focus is in it. */
 export const toolbarStays = ({ focusInside = false } = {}) => !!focusInside;
 
-const LIVE = 'input, textarea, select, [contenteditable="true"], .book-ask, .book-select';
+const LIVE = 'input, textarea, select, [contenteditable="true"], .book-ask, .book-select, .book-ai';
 const elementOf = node => (node?.nodeType === 1 ? node : node?.parentElement ?? null);
 
 /** The point (its `[data-book-point]` element) a range lies in: start and end in the same point, outside any box or control; else null. */
