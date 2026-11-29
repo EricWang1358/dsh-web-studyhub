@@ -2,12 +2,13 @@ import { LIGHT_TIMEOUT_MS, sendsOutputCap } from '../../../lib/generation-limits
 import { isRateLimitError, withModelRetry } from '../../../lib/model-retry.js';
 import { stageRequest } from '../../../lib/prompt-order.js';
 import { normalizeBaseUrl } from '../domain/config-policy.js';
+import { isOpenAiReasoningModel } from '../domain/openai-models.js';
 
 const OPENAI_TEST_TIMEOUT_MS = 30_000;
 // A healthy agy answers a one-word test in about 40 s when one of the CLI's own plugins is slow to connect (measured 39.9-43.4 s), so 45 s called a working CLI broken.
 const AGY_TEST_TIMEOUT_MS = 90_000;
 const CODEX_TEST_TIMEOUT_MS = 60_000;
-const REASONING_MODEL_RE = /^(?:o[134](?:$|[-.])|gpt-5(?:$|[-.]))/i;
+const TEST_MAX_TOKENS = 16;
 
 function pickStr(overrideVal, fallback) {
   return overrideVal !== undefined ? String(overrideVal).trim() : fallback;
@@ -194,10 +195,16 @@ export function createDesktopCompletePort({
     if (!runner) {
       return { ok: false, message: formatMissingRunnerMessage(draft.mode, language), latencyMs: Date.now() - started };
     }
-    const isOpenAiReasoning = draft.mode === 'openai' && REASONING_MODEL_RE.test(draft.openai.model || '');
-    const testExec = { task: 'test', ...(isOpenAiReasoning ? {} : { maxTokens: 16 }) };
+    // A one-word test is capped at a few tokens, except on a model known to think first. A thinking model of another name (deepseek-reasoner,
+    // DeepSeek-R1, QwQ…) spends the cap on thinking and is cut before its word: that says nothing about the key or the address, so it is
+    // asked once more without the cap.
+    const capped = !(draft.mode === 'openai' && isOpenAiReasoningModel(draft.openai.model));
+    const ask = (withCap) => runner('Reply with the single word OK.', 'OK?', { task: 'test', ...(withCap ? { maxTokens: TEST_MAX_TOKENS } : {}) });
     try {
-      const reply = await runner('Reply with the single word OK.', 'OK?', testExec);
+      const reply = await ask(capped).catch((error) => {
+        if (!capped || error?.code !== 'MAX_TOKENS') throw error;
+        return ask(false);
+      });
       return { ok: true, message: formatTestSuccessMessage(reply, language), latencyMs: Date.now() - started };
     } catch (error) {
       return { ok: false, message: error?.message || String(error), latencyMs: Date.now() - started };

@@ -280,3 +280,82 @@ test('a Codex call that never answers still ends at one whole-call limit, not ne
   assert.ok(Date.now() - started >= 200, 'not cut at the silence limit: two whole-call limits (asked once more)');
   assert.ok(stage.record.calls.some((call) => call.reason === 'no-output' && call.status === 'failed'), 'recorded as a call that sent nothing');
 });
+
+/* #1455 item 6: the API key mode's test and its thinking models. */
+const hasHan = (text) => /[一-鿿]/.test(text);
+
+test('保存并测试 on a thinking model with any name (deepseek-reasoner, DeepSeek-R1, QwQ) succeeds: a cut test is asked once more without its cap', async () => {
+  for (const model of ['deepseek-reasoner', 'deepseek-ai/DeepSeek-R1', 'Qwen/QwQ-32B']) {
+    const sent = [];
+    const config = { ...defaultDesktopConfig(), mode: 'openai', openai: { ...OPENAI, baseUrl: `https://test-${sent.length}.example.com/v1`, model } };
+    const port = createDesktopCompletePort({
+      getConfig: () => config, getAgyExecutablePath: () => '', agyComplete: () => undefined,
+      openaiComplete: (cfg, opts) => createOpenAiCompleteAdapter(cfg, { ...opts, report: () => {}, fetch: async (_url, init) => {
+        const body = JSON.parse(init.body); sent.push(body);
+        const cap = body.max_tokens ?? body.max_completion_tokens;
+        return jsonResponse({ choices: [cap !== undefined && cap < 2000 ? { message: { content: '' }, finish_reason: 'length' } : { message: { content: 'OK' }, finish_reason: 'stop' }] });
+      } }),
+    });
+    const result = await port.testConnection(null, 'en');
+    assert.equal(result.ok, true, `${model}: ${result.message}`);
+    assert.equal(sent.length, 2, `${model}: one more try, not more`);
+    assert.equal(sent[1].max_tokens ?? sent[1].max_completion_tokens, undefined);
+  }
+});
+
+test('a reply cut at its output cap says so in the language of the interface, keeping its code', async () => {
+  const cut = async () => jsonResponse({ choices: [{ message: { content: '' }, finish_reason: 'length' }] });
+  for (const language of ['zh', 'en']) {
+    const complete = createOpenAiCompleteAdapter(OPENAI, { report: () => {}, language, fetch: cut });
+    await assert.rejects(() => complete('s', 'p', { stream: false }), (error) => {
+      assert.equal(error.code, 'MAX_TOKENS');
+      assert.equal(error.modelFailure, true);
+      assert.equal(hasHan(error.message), language === 'zh', `${language}: ${error.message}`);
+      return true;
+    });
+  }
+});
+
+test('only an OpenAI o-series or gpt-5 model, also behind a vendor prefix, takes max_completion_tokens; other thinking models keep max_tokens', async () => {
+  const fieldFor = async (model) => {
+    let body;
+    const complete = createOpenAiCompleteAdapter({ ...OPENAI, model }, { report: () => {}, fetch: async (_url, init) => {
+      body = JSON.parse(init.body); return jsonResponse({ choices: [{ message: { content: 'x' }, finish_reason: 'stop' }] });
+    } });
+    await complete('s', 'p', { maxTokens: 300, stream: false });
+    return body.max_completion_tokens !== undefined ? 'max_completion_tokens' : 'max_tokens';
+  };
+  assert.deepEqual(await Promise.all(['o3', 'openai/o3', 'openai/gpt-5-mini', 'deepseek-reasoner', 'THUDM/GLM-Z1-9B', 'gpt-4o', 'google/gemini-2.5-flash'].map(fieldFor)),
+    ['max_completion_tokens', 'max_completion_tokens', 'max_completion_tokens', 'max_tokens', 'max_tokens', 'max_tokens', 'max_tokens']);
+});
+
+test('a provider that refuses stream_options and then reasoning_effort is asked again without each, once each; a model the level was stripped for is not sent it again', async () => {
+  const sent = [];
+  const endpoint = { ...OPENAI, baseUrl: 'https://strip.example.com/v1', model: 'deepseek-chat', reasoningEffort: 'high' };
+  const complete = createOpenAiCompleteAdapter(endpoint, { report: () => {}, fetch: async (_url, init) => {
+    const body = JSON.parse(init.body); sent.push(body);
+    if (body.stream_options) return jsonResponse({ error: { message: 'Unknown parameter: stream_options' } }, 400);
+    if (body.reasoning_effort) return jsonResponse({ error: { message: 'Unrecognized request argument supplied: reasoning_effort' } }, 400);
+    return jsonResponse({ choices: [{ message: { content: 'ok' }, finish_reason: 'stop' }] });
+  } });
+  assert.equal(await complete('s', 'p'), 'ok');
+  assert.deepEqual(sent.map((body) => [Boolean(body.stream_options), body.reasoning_effort ?? null]), [[true, 'high'], [false, 'high'], [false, null]]);
+  sent.length = 0;
+  assert.equal(await complete('s', 'p'), 'ok');
+  assert.ok(sent.every((body) => body.reasoning_effort === undefined), 'the stripped level is remembered for this model');
+});
+
+test('a 400 that names stream_options again after it was stripped is not asked a third time', async () => {
+  let calls = 0;
+  const complete = createOpenAiCompleteAdapter({ ...OPENAI, baseUrl: 'https://bound.example.com/v1' }, { report: () => {},
+    fetch: async () => { calls += 1; return jsonResponse({ error: { message: 'stream_options is not allowed' } }, 400); } });
+  await assert.rejects(() => complete('s', 'p'), (error) => error.status === 400);
+  assert.equal(calls, 2);
+});
+
+test('a one-piece reply that names its thinking `reasoning` (not `reasoning_content`) still shows that the model is thinking', async () => {
+  const sizes = [];
+  const complete = createOpenAiCompleteAdapter(OPENAI, { report: () => {}, fetch: async () => jsonResponse({ choices: [{ message: { content: 'a', reasoning: 'four' }, finish_reason: 'stop' }] }) });
+  assert.equal(await complete('s', 'p', { stream: false, onReasoning: (n) => sizes.push(n) }), 'a');
+  assert.deepEqual(sizes, [4]);
+});

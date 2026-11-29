@@ -130,19 +130,19 @@ function isSseResponse(response) {
   return contentType.includes('text/event-stream');
 }
 
-/** Why a reply with no text failed, or null when it has text. */
-function emptyTextFailure(text, finishReason) {
+const say = (language, zh, en) => (language === 'en' ? en : zh);
+
+/** Why a reply with no text failed, in the interface's language, or null when it has text. */
+function emptyTextFailure(text, finishReason, language) {
   if (typeof text === 'string' && text.trim()) return null;
   if (finishReason === 'length') {
     return Object.assign(
-      new Error('Model returned no text: it reached its output limit before answering'),
+      new Error(say(language, '模型没有返回文字：还没写出答案就用完了输出上限', 'Model returned no text: it reached its output limit before answering')),
       { code: 'MAX_TOKENS', modelFailure: true },
     );
   }
-  return Object.assign(new Error('模型没有返回文字'), { code: 'EMPTY_RESPONSE', modelFailure: true });
+  return Object.assign(new Error(say(language, '模型没有返回文字', 'Model returned no text')), { code: 'EMPTY_RESPONSE', modelFailure: true });
 }
-
-const say = (language, zh, en) => (language === 'en' ? en : zh);
 
 /** The HTTP status a provider's in-stream error names (`status`, or a numeric `code`), else undefined. */
 function streamErrorStatus(raw) {
@@ -190,7 +190,7 @@ async function decodeOpenAiResponse(response, { apiKey, language, onOutput, onRe
       text: streamed.text,
       usage: streamed.usage,
       alreadyEmitted: true,
-      failure: streamEndFailure(streamed, { apiKey, language }) ?? emptyTextFailure(streamed.text, streamed.finishReason),
+      failure: streamEndFailure(streamed, { apiKey, language }) ?? emptyTextFailure(streamed.text, streamed.finishReason, language),
     };
   }
   const rawBody = await response.text();
@@ -203,7 +203,7 @@ async function decodeOpenAiResponse(response, { apiKey, language, onOutput, onRe
   }
   const { text, finishReason, reasoning } = extractJsonCompletion(data);
   if (reasoning) onReasoning?.(reasoning.length);
-  return { text, usage: data?.usage, alreadyEmitted: false, failure: emptyTextFailure(text, finishReason) };
+  return { text, usage: data?.usage, alreadyEmitted: false, failure: emptyTextFailure(text, finishReason, language) };
 }
 
 function readEndpointConfig(config) {
@@ -250,38 +250,46 @@ async function sendAndDecode({ httpFetch, endpoint, body, signal, timeoutCtx, ca
   }
 }
 
-function shouldRetryWithoutStreamOptions(error, stream, includeStreamOptions) {
-  return Boolean(stream && includeStreamOptions && error?.status === 400 && /stream_options/i.test(String(error?.message || '')));
-}
-
-async function executeWithStreamFallback(executeAttempt, stream) {
-  try {
-    return await executeAttempt(stream);
-  } catch (error) {
-    if (!shouldRetryWithoutStreamOptions(error, stream, true)) throw error;
-    return executeAttempt(false);
-  }
-}
-
 // Levels a provider refused, as lib/runtime/host-model.js keeps them on DSH: base URL/model/level -> the level it takes instead ('' = send none).
 const refusedEfforts = new Map();
 const refusedKey = (endpoint, level) => `${endpoint.baseUrl}\0${endpoint.model}\0${level}`;
 
 /**
- * Send with `wanted`; when the provider answers 400 naming the reasoning levels it accepts (lib/effort-rejection.js), ask once more with the nearest
- * of them and remember it for this model, so only the first call pays the round trip. The desktop has no catalog of the model's levels: the
- * provider's own list is the levels on offer.
+ * What to send after `error`, or null to give up: only a 400 that names a parameter sent and not yet changed in this call. `stream_options` is
+ * dropped; `reasoning_effort` becomes the nearest level the provider names as accepted (lib/effort-rejection.js; the desktop has no catalog of the
+ * model's levels, so the provider's own list is the levels on offer), or none when it names none: it takes no level at all.
  */
-async function executeWithEffortFallback(executeLevel, endpoint, wanted) {
-  const effort = refusedEfforts.get(refusedKey(endpoint, wanted)) ?? wanted;
-  try {
-    return await executeLevel(effort);
-  } catch (error) {
-    const accepted = effort && error?.status === 400 ? acceptedEfforts(error.message) : null;
-    if (!accepted || refusedEfforts.has(refusedKey(endpoint, effort))) throw error;
-    const instead = replacementEffort(effort, accepted, accepted) ?? '';
-    refusedEfforts.set(refusedKey(endpoint, effort), instead);
-    return executeLevel(instead);
+function requestAfterRefusal(error, request, changed) {
+  if (error?.status !== 400) return null;
+  const message = String(error.message || '');
+  if (request.includeStreamOptions && !changed.has('stream_options') && /stream_options/i.test(message)) {
+    changed.add('stream_options');
+    return { includeStreamOptions: false };
+  }
+  if (request.effort && !changed.has('reasoning_effort') && /reasoning[_ ]?effort/i.test(message)) {
+    changed.add('reasoning_effort');
+    const accepted = acceptedEfforts(message);
+    return { effort: (accepted && replacementEffort(request.effort, accepted, accepted)) || '' };
+  }
+  return null;
+}
+
+/**
+ * One call: the request, asked again for each 400 that refuses a parameter we sent (each parameter changed at most once, so at most three
+ * requests). A level changed for a model is remembered, so only the first call pays the round trip.
+ */
+async function executeWithRequestFallbacks(send, endpoint, { stream, wanted }) {
+  const request = { includeStreamOptions: stream, effort: refusedEfforts.get(refusedKey(endpoint, wanted)) ?? wanted };
+  const changed = new Set();
+  for (;;) {
+    try {
+      return await send(request);
+    } catch (error) {
+      const next = requestAfterRefusal(error, request, changed);
+      if (!next) throw error;
+      if ('effort' in next) refusedEfforts.set(refusedKey(endpoint, request.effort), next.effort);
+      Object.assign(request, next);
+    }
   }
 }
 
@@ -330,8 +338,8 @@ export function createOpenAiCompleteAdapter(config, {
       recordUsage,
     });
 
-    const executeLevel = (effort) => executeWithStreamFallback((includeStreamOptions) => executeAttempt(includeStreamOptions, effort), stream);
-    const result = await executeWithEffortFallback(executeLevel, endpoint, resolveEffort(endpoint, execution));
+    const send = (request) => executeAttempt(request.includeStreamOptions, request.effort);
+    const result = await executeWithRequestFallbacks(send, endpoint, { stream, wanted: resolveEffort(endpoint, execution) });
     if (!result.alreadyEmitted && onOutput) onOutput(result.text);
     return result.text;
   };
