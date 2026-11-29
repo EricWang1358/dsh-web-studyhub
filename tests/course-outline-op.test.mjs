@@ -77,6 +77,17 @@ test('the outline and its Q&A keep delimiter-containing deck and card IDs distin
   assert.deepEqual(mixed.items.map(item => item.openRef), refs);
 });
 
+test('the outline opens a linked question with its edited fill-in-the-blank stem', async t => {
+  const service = await setup(t);
+  await service.store.update(state => {
+    Object.assign(state.decks[0].cards[0], { kind: 'cloze', cloze: { text: 'The current interval is {{b1}}.', answers: [{ id: 'b1', value: 'daily' }] } });
+  });
+  const outline = await service.call('course.outline');
+  const key = outline.documents[0].key;
+  const opened = await service.call('course.outline', { expand: [key] });
+  assert.equal(opened.open[key].cards.find(ref => ref.cardId === 'a1')?.prompt, 'The current interval is ＿＿.');
+});
+
 test('a question citing an uncategorised material is 未归位 until source.courses.set files the material under the course', async t => {
   const service = await setup(t);
   await service.store.update(state => {

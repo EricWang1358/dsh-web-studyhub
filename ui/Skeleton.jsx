@@ -18,6 +18,7 @@ import { Badge, Button, CheckboxInput, Chip, ConfirmDialog, DisclosureToggle, In
 import { courseGroupRows, classifySkeletonError, openSkeleton, focusSurvivesCourse } from "./skeleton-groups.js";
 import { useStudy } from "./study-context.jsx";
 import { formatDateTime } from './format.js';
+import { refKey } from './wrongbook-model.js';
 
 /* 知识骨架页：同一主题常散在多个题组里。左边按主题名跨题组合并列出，
    多选后可以先做零 token 的质量检测，再把整组交给主会话设计骨架、
@@ -408,7 +409,7 @@ export default function Skeleton({ data, onPractice, focusId, onFocus }) {
               </div>
               <ul className="sk-lint-list">
                 {lintCards.slice(0, 60).map((c) => (
-                  <li key={c.cardId}>
+                    <li key={refKey(c)}>
                     <Tooltip layer content={c.prompt} anchorClassName="sk-lint-prompt-tip">
                       <span className="sk-lint-prompt" tabIndex={0}>{c.prompt}</span>
                     </Tooltip>
@@ -441,14 +442,14 @@ export default function Skeleton({ data, onPractice, focusId, onFocus }) {
                 <button type="button" className={"sk-saved-item" + (k.id === focusId ? " sk-saved-item--selected" : "")} onClick={() => { setStale(false); onFocus(k.id === focusId ? null : k.id); }}>
                   <strong>{k.title}</strong>
                   <small className="muted">
-                    {[uiFormat("{0} 个概念 · {1} 条关系", [k.nodes, k.relations]), k.sequences ? uiFormat("{0} 条时序", [k.sequences]) : "", uiFormat("{0} 题", [k.cardIds.length]), uiFormat("{0} 个题组", [k.decks]), ago(k.updatedAt)].filter(Boolean).join(" · ")}
+                    {[uiFormat("{0} 个概念 · {1} 条关系", [k.nodes, k.relations]), k.sequences ? uiFormat("{0} 条时序", [k.sequences]) : "", uiFormat("{0} 题", [(k.cardRefs ?? k.cardIds).length]), uiFormat("{0} 个题组", [k.decks]), ago(k.updatedAt)].filter(Boolean).join(" · ")}
                   </small>
                 </button>
               </li>
             ))}
           </ul>
           {viewing && (() => {
-            const viewingCards = [...new Map(viewing.nodes.flatMap((n) => n.cards).map((c) => [c.cardId, c])).values()];
+            const viewingCards = [...new Map(viewing.nodes.flatMap((n) => n.cards).map((c) => [refKey(c), c])).values()];
             return (
             <article className="sk-view" aria-label={uiFormat("骨架：{0}", [viewing.title])}>
               <header className="sk-view-head">

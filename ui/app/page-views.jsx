@@ -20,6 +20,7 @@ import { SampleBanner } from '../Welcome.jsx';
 import { firstRunLine } from '../first-run/line.js';
 import { useFirstDeck } from '../first-run/use-first-deck.js';
 import WrongBook from '../WrongBook.jsx';
+import { refKey } from '../wrongbook-model.js';
 import DailyPlan, { RelatedTasks } from '../DailyPlan.jsx';
 import Sources from '../Sources.jsx';
 import { keepBook } from '../book/model.js';
@@ -151,7 +152,7 @@ function SkeletonView() {
     <Skeleton data={data} focusId={lib.skeletonFocus} onFocus={set.setSkeletonFocus}
       onPractice={(cards) => {
         const origin = fromActiveRun ? null : learn.captureContext();
-        intents.practice([...new Map(cards.map((card) => [card.cardId, { deckId: card.deckId, cardId: card.cardId }])).values()],
+        intents.practice([...new Map(cards.map((card) => [refKey(card), { deckId: card.deckId, cardId: card.cardId }])).values()],
           { returnTo: fromActiveRun ? run.id : undefined, then: (nextRun) => { if (origin) learn.rememberContext(origin); session.enterRun(nextRun); } });
       }} />
   );

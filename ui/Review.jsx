@@ -174,7 +174,9 @@ export default function Review({ session, data, shellTitle, feedback, coachProps
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [dockDocked, focusSourceColumn]);
   const rubricCard = run.card?.kind === "open" && !!run.card.rubricCriteria?.length;
-  const skeletonHere = run.card ? data?.skeletons?.find((k) => k.cardIds.includes(run.card.id)) : null;
+  const skeletonHere = run.card ? data?.skeletons?.find((k) => k.cardRefs
+    ? k.cardRefs.some(ref => ref.deckId === run.deckId && ref.cardId === run.card.id)
+    : k.cardIds.includes(run.card.id)) : null;
   // A finished round on a case set (WP12): its weak criteria become drills, or another case like it.
   const summaryCase = run.complete ? data?.decks?.find((deck) => deck.id === run.deckId && deck.format === "case-study") : null;
   const [caseNote, setCaseNote] = React.useState("");
