@@ -471,3 +471,36 @@ test('the desktop host gives every model it builds the language of the request, 
   await host.call('desktop.config.get', {});
   assert.equal(hasHan(await failureAfter('snapshot', {})), true, 'a desktop.* request without a language is a Chinese one');
 });
+
+test('a one-piece 200 reply that carries an `error` fails with the provider\'s reason, as the same error inside a stream does', async () => {
+  const billed = { prompt_tokens: 30, completion_tokens: 0 };
+  const replies = [
+    ['an object with a status', { error: { message: 'upstream overloaded, please retry', code: 503 }, usage: billed }, /upstream overloaded/, 503, 'SERVER_ERROR'],
+    ['an object with a named code', { error: { message: 'You exceeded your current quota', code: 'insufficient_quota' }, usage: billed }, /exceeded your current quota insufficient_quota/, undefined, undefined],
+    ['a bare string', { error: 'model is not loaded', choices: [], usage: billed }, /model is not loaded/, undefined, undefined],
+    ['beside a half answer', { error: { message: 'internal error', code: 500 }, choices: [{ message: { content: '{"questions":[' }, finish_reason: 'stop' }], usage: billed }, /internal error/, 500, 'SERVER_ERROR'],
+    ['an error that repeats the key', { error: { message: `bad key ${OPENAI.apiKey}`, code: 401 }, usage: billed }, /bad key/, 401, 'AUTHENTICATION'],
+  ];
+  for (const [name, body, reason, status, code] of replies) {
+    const said = [];
+    for (const language of ['zh', 'en']) {
+      const reported = [], emitted = [];
+      const complete = createOpenAiCompleteAdapter(OPENAI, { report: (usage) => reported.push(usage), language, fetch: async () => jsonResponse(body) });
+      // A provider may answer a streaming request with one JSON body.
+      const error = await complete('s', 'p', { onOutput: (text) => emitted.push(text) }).then(() => assert.fail(`${name}: succeeded`), (caught) => caught);
+      assert.match(error.message, reason, `${name} ${language}`);
+      assert.ok(!error.message.includes(OPENAI.apiKey), `${name}: the key is redacted`);
+      assert.deepEqual([error.modelFailure, error.status, error.code], [true, status, code], `${name} ${language}`);
+      assert.equal(hasHan(error.message), language === 'zh', `${name} ${language}: ${error.message}`);
+      assert.deepEqual([reported.length, emitted.length], [1, 0], `${name}: billed once, nothing passed on as an answer`);
+      said.push(error.message);
+    }
+    const streamed = await streamAdapter([{ error: body.error }])('s', 'p').catch((caught) => caught);
+    assert.equal(streamed.message, said[0], `${name}: one sentence for the same fact`);
+  }
+});
+
+test('a one-piece reply with an empty `error` field still answers', async () => {
+  const complete = createOpenAiCompleteAdapter(OPENAI, { report: () => {}, fetch: async () => jsonResponse({ error: null, choices: [{ message: { content: 'ok' }, finish_reason: 'stop' }] }) });
+  assert.equal(await complete('s', 'p', { stream: false }), 'ok');
+});

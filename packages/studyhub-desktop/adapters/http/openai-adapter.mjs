@@ -153,31 +153,33 @@ function emptyTextFailure(text, finishReason, language) {
   return Object.assign(new Error(say(language, '模型没有返回文字', 'Model returned no text')), { code: 'EMPTY_RESPONSE', modelFailure: true });
 }
 
-/** The HTTP status a provider's in-stream error names (`status`, or a numeric `code`), else undefined. */
-function streamErrorStatus(raw) {
+/** The HTTP status a reply's own error names (`status`, or a numeric `code`), else undefined. */
+function replyErrorStatus(raw) {
   const given = Number(raw?.status ?? raw?.code);
   return Number.isInteger(given) && given >= 400 && given < 600 ? given : undefined;
 }
 
-function streamErrorFailure(raw, { apiKey, language }) {
+/** How a 200 reply that carries the provider's own `error` fails, streamed or in one piece: with that reason. Null when it carries none. */
+function replyErrorFailure(raw, { apiKey, language }) {
+  if (!raw) return null;
   const words = typeof raw === 'string' ? raw : [raw.message, typeof raw.code === 'string' ? raw.code : ''].filter(Boolean).join(' ');
   const detail = clipDetail(redactSecret(words || JSON.stringify(raw), apiKey)) || say(language, '没有返回原因', 'no reason given');
-  const status = streamErrorStatus(raw);
+  const status = replyErrorStatus(raw);
   const code = status ? statusErrorCode(status) : undefined;
   return Object.assign(
-    new Error(say(language, `模型服务在回复途中报错：${detail}`, `The model service reported an error during its reply: ${detail}`)),
+    new Error(say(language, `模型服务回复里带着错误：${detail}`, `The model service answered with an error: ${detail}`)),
     { modelFailure: true, ...(status ? { status } : {}), ...(code ? { code } : {}) },
   );
 }
 
 /**
  * How a 200 stream that did not end well fails, as DSH's `error` finish does (lib/runtime/host-model.js): with the reason the provider put in the
- * stream (its status when it gave an HTTP one), or, for a stream that just stopped with neither a finish reason nor `[DONE]`, as a dropped
- * connection: the text so far is part of an answer, not an answer. Null when the stream ended well.
+ * stream (replyErrorFailure), or, for a stream that just stopped with neither a finish reason nor `[DONE]`, as a dropped connection: the text so
+ * far is part of an answer, not an answer. Null when the stream ended well.
  */
 function streamEndFailure(streamed, context) {
-  if (streamed.error) return streamErrorFailure(streamed.error, context);
-  if (streamed.ended) return null;
+  const reported = replyErrorFailure(streamed.error, context);
+  if (reported || streamed.ended) return reported;
   return Object.assign(
     new Error(say(context.language, '模型服务的回复中途断开了，没有正常结束', 'The model service stopped its reply before finishing it')),
     { code: 'TRANSPORT', modelFailure: true },
@@ -213,7 +215,8 @@ async function decodeOpenAiResponse(response, { apiKey, language, onOutput, onRe
   }
   const { text, finishReason, reasoning } = extractJsonCompletion(data);
   if (reasoning) onReasoning?.(reasoning.length);
-  return { text, usage: data?.usage, alreadyEmitted: false, failure: emptyTextFailure(text, finishReason, language) };
+  const failure = replyErrorFailure(data?.error, { apiKey, language }) ?? emptyTextFailure(text, finishReason, language);
+  return { text, usage: data?.usage, alreadyEmitted: false, failure };
 }
 
 function readEndpointConfig(config) {
