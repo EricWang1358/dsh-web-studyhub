@@ -105,7 +105,7 @@ test('试一道同类题 and back in one click; 用自己的话讲一遍 on a qu
       const { page, errors, context } = await openPage(browser, running, { lang, width, height });
       await page.goto(running.server.url);
       // The home's next-step card: 有一组练习没做完 → 接着做.
-      await page.locator('.next-card [data-next-action]').first().click({ timeout: 30000 });
+      await page.locator('.today-card [data-next-action]').first().click({ timeout: 30000 });
       await page.locator('.question-card').waitFor({ timeout: 30000 });
       assert.ok((await prompt(page)).includes(orig.prompt), `${where}: the round opens on the original question`);
 
@@ -230,8 +230,8 @@ test('试一道同类题 and back in one click; 用自己的话讲一遍 on a qu
       assert.ok(written, 'the variant is a new question of the same deck');
       // A reload keeps the offer: it is read from the task list, not from the page's memory.
       await page.reload();
-      await page.locator('.next-card [data-next-action], .question-card').first().waitFor({ timeout: 30000 });
-      if (!(await page.locator('.question-card').count())) await page.locator('.next-card [data-next-action]').first().click();
+      await page.locator('.today-card [data-next-action], .question-card').first().waitFor({ timeout: 30000 });
+      if (!(await page.locator('.question-card').count())) await page.locator('.today-card [data-next-action]').first().click();
       await openMore(page);
       await go.waitFor({ timeout: 30000 });
       await go.click();
@@ -244,7 +244,7 @@ test('试一道同类题 and back in one click; 用自己的话讲一遍 on a qu
       await page.locator('.result-page, .question-card').first().waitFor();
       await running.api('review.end', { runId: detour.id });
       await page.goto(running.server.url);
-      await page.locator('.next-card [data-next-action]').first().click({ timeout: 30000 });
+      await page.locator('.today-card [data-next-action]').first().click({ timeout: 30000 });
       await page.locator('.question-card').waitFor({ timeout: 30000 });
       await page.route('**/api/call', async (route) => {
         let action = '';

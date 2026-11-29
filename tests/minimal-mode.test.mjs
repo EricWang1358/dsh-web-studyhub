@@ -228,7 +228,6 @@ test('appearance-minimal.css loads in all 4 host entrypoints, has zero rules for
   assert.match(cleanMinimal, /\.today-stack::before/);
   assert.match(cleanMinimal, /\.today-card-head[\s\S]*border-bottom:\s*1px solid var\(--line\)/);
   assert.match(cleanMinimal, /--sheen:\s*transparent/);
-  assert.match(cleanMinimal, /\.top-status \.dot\.is-online/);
   assert.match(cleanMinimal, /\.nav:hover:not\(:disabled\):not\(\[aria-current="page"\]\) \.icon/);
   assert.match(cleanMinimal, /\.board-today__complete/);
   assert.match(cleanMinimal, /\[data-minimal='on'\]\[data-contrast='high'\][\s\S]*--text-faint:\s*inherit/);

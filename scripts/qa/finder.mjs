@@ -177,6 +177,26 @@ export async function walkFinder({ browser, running, lang = "zh", theme = "light
     await sleep(250);
     // In the drawer the row went away with the drawer: the focus goes back to the menu button that opened it (#657).
     expect(await page.evaluate((sel) => !!document.activeElement?.closest(sel), narrow ? '[data-tour="nav-menu"]' : '[data-tour="nav-finder"]'), "Esc gives the focus back to what opened the sheet");
+
+    // 8. The sidebar glossary opens a search with just terms and returns to its opener.
+    await drawer();
+    await page.locator('[data-tour="nav-help"]').click();
+    await page.locator('[data-tour="nav-glossary"]').press("Enter");
+    const terms = page.locator('dialog[open] [data-mode="terms"]');
+    await terms.waitFor();
+    expect(await page.locator('dialog[open] h2').innerText() === word("名词解释", "Glossary"), "the glossary opens directly");
+    expect(await field.getAttribute("aria-label") === word("搜索名词", "Search terms"), "the search names its scope");
+    expect(await field.evaluate((input) => input === document.activeElement), "the glossary search has focus");
+    const termIds = await terms.getByRole("option").evaluateAll((rows) => rows.map((row) => row.dataset.entry));
+    expect(termIds.length > 0 && termIds.every((id) => id.startsWith("term-")), "only terms are shown");
+    await field.fill(word("覆盖强度", "coverage strength"));
+    expect(await terms.locator('[data-entry="term-coverage"]').count() === 1, "the term can be found in both languages");
+    expect(await terms.getByRole("button").count() === 0, "a term is an explanation");
+    await field.fill("zzqx");
+    expect(await terms.locator(".finder-empty").innerText() === word("没有找到匹配的名词。", "No matching terms."), "unmatched terms have a glossary-specific empty state");
+    await page.keyboard.press("Escape");
+    await terms.waitFor({ state: "detached" });
+    expect(await focusedOn(page, narrow ? "nav-menu" : "nav-glossary"), "Esc restores the glossary opener");
   } catch (error) {
     problems.push(`${label}: ${error?.stack || error}`);
     await shot("failure").catch(() => {});

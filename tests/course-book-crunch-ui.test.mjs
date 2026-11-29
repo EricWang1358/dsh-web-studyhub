@@ -11,7 +11,7 @@ import { exportBook } from './helpers/course-book-export-book.mjs';
 const ui = await loadUi(`
   export { default as CrunchDay } from './ui/book/CrunchDay.jsx';
   export { default as BookFlip } from './ui/book/BookFlip.jsx';
-  export { default as CrunchCard } from './ui/book/CrunchCard.jsx';
+  export { default as HomeBookPlans } from './ui/book/HomeBookPlans.jsx';
   export { default as MockPaper } from './ui/book/MockPaper.jsx';
   export { reasonText, leftOutText, dayKind } from './ui/book/crunch-words.js';
   export { StudyServicesContext } from './ui/study-context.jsx';
@@ -83,8 +83,8 @@ test('翻看: every point in the plan\'s order, its 易错点 open, its 讲解 f
 });
 
 test('the home card shows nothing while no course has an exam within its window; the mock button waits for a click', () => {
-  assert.equal(render(h(ui.CrunchCard, { data: { courses: [{ name: 'SA', exam: { date: '2099-01-01' } }], settings: {} }, onOpenBook: noop, onPractice: noop, onExamRun: noop })), '');
-  assert.equal(render(h(ui.CrunchCard, { data: { courses: [{ name: 'SA' }] }, onOpenBook: noop, onPractice: noop, onExamRun: noop })), '');
+  assert.equal(render(h(ui.HomeBookPlans, { data: { bookCourses: ['SA'], courses: [{ name: 'SA', exam: { date: '2099-01-01' } }], settings: {} }, onOpenBook: noop, onPractice: noop, onExamRun: noop })), '');
+  assert.equal(render(h(ui.HomeBookPlans, { data: { bookCourses: ['SA'], courses: [{ name: 'SA' }] }, onOpenBook: noop, onPractice: noop, onExamRun: noop })), '');
   const button = render(h(ui.MockPaper, { course: 'SA', pointIds: ['h2'], onStarted: noop }));
   assert.match(button, /data-usage="book\.mock"/);
   assert.match(textOf(button), /^用这些知识点出一套模拟卷$/);

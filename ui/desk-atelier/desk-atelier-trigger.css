@@ -108,7 +108,7 @@
     display: none;
   }
 
-  /* At phone width (<= 380px) fold idle atelier icon just like .library-location so status & mailbox keep full room. */
+  /* At phone width (<= 380px) fold the idle atelier icon so status and mailbox keep their room. */
   @container study (max-width: 380px) {
     :is(.study-app, .study-seat) {
       .desk-atelier-anchor:not(.is-playing) {

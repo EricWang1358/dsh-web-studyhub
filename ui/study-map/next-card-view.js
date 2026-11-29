@@ -1,7 +1,7 @@
 import { ui, uiFormat } from '../i18n.js';
 import { META_DOT } from '../format.js';
 
-/* What the 「下一步」 card says in each state (ui/study-map/next-step.js names the state; ui/study-map/NextStepCard.jsx draws this). Every card names the situation
+/* What the 「下一步」 card says in each state (ui/study-map/next-step.js names the state; ui/study-map/TodayCard.jsx draws this). Every card names the situation
    with a fact (a count, a title, a day) and offers one action; the words follow docs/voice-and-tone.zh-CN.md: say what is, then the one next step, no guilt,
    no exclamation mark. The first three states (model before a first deck, sources, questions) are drawn by the first-run line, not here.
 

@@ -8,7 +8,7 @@ import { daysUntilExam } from '../../lib/courses.js';
 import { isActiveJob, isDeckJob } from '../../lib/job-status.js';
 
 /* The home's one 「下一步」 card (3.7 guidance, step 3): what the learner should do NOW, worked out from the library snapshot alone (no model call, no
-   daily.plan.get: everything here is already in `data`). Pure; ui/study-map/NextStepCard.jsx draws it and ui/study-map/next-card-view.js says it in words.
+   daily.plan.get: everything here is already in `data`). Pure; ui/study-map/TodayCard.jsx draws it and ui/study-map/next-card-view.js says it in words.
 
    The priority is fixed, the first condition that holds wins:
      model        no usable AI model
@@ -24,8 +24,7 @@ import { isActiveJob, isDeckJob } from '../../lib/job-status.js';
      done         nothing left
    Three readings the owner may want to change (see the PR): the first three states are the first-run line and only exist before the first own deck (after
    it, "no material" is no reason to interrupt a learner who studies from imported decks); "reviews due" is the due questions, not the whole round (weak
-   questions are also the 待巩固 state; a round of only weak or unlearned questions is the `learn` state, so "nothing left" is never said while the day's card
-   below still has questions to learn); and "newly imported" is NEW_SOURCE_DAYS. */
+   questions are also the 待巩固 state; a round of only weak or unlearned questions is the `learn` state, so "nothing left" is never said while the day's plan still has questions to learn); and "newly imported" is NEW_SOURCE_DAYS. */
 
 /** The states, in priority order. */
 export const NEXT_STEP_IDS = Object.freeze(['model', 'sources', 'questions', 'resume', 'due', 'draft', 'new-source', 'wrong', 'exam', 'learn', 'done']);
