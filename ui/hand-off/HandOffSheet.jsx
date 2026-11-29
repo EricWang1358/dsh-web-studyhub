@@ -41,8 +41,8 @@ export default function HandOffSheet({ sheet, onClose }) {
   useInjectCss(css, 'study-hand-off');
   const language = getUiLanguage();
   const parts = useMemo(() => messageParts(sheet.text, language), [sheet.text, language]);
-  const [copied, setCopied] = useState(false), [selected, setSelected] = useState(false), [open, setOpen] = useState(false);
-  const copyRef = useRef(null), boxRef = useRef(null), copiedRef = useRef(false);
+  const [copied, setCopied] = useState(false), [selected, setSelected] = useState(false);
+  const copyRef = useRef(null), boxRef = useRef(null), foldRef = useRef(null), copiedRef = useRef(false);
   const { host } = useStudy();
   const canChat = hasChatHost(host);
   const shown = sheet.mode === 'shown', receipt = HAND_OFF_RECEIPTS[shown ? 'shown' : 'copied'];
@@ -56,7 +56,7 @@ export default function HandOffSheet({ sheet, onClose }) {
     copiedRef.current = true;
     setCopied(true);
     const box = boxRef.current, range = globalThis.getSelection?.()?.rangeCount ? globalThis.getSelection().getRangeAt(0) : null;
-    const first = box && document.createTreeWalker(box, NodeFilter.SHOW_TEXT).nextNode(), fold = box?.querySelector('.sh-handoff-sheet__fold');
+    const first = box && document.createTreeWalker(box, NodeFilter.SHOW_TEXT).nextNode(), fold = foldRef.current;
     if (!laidOut || !range || !first || !fold || !event?.clipboardData) return;
     if (range.isPointInRange(first, 0) && range.comparePoint(fold, 0) === 0) {
       event.clipboardData.setData('text/plain', sheet.text);
@@ -65,16 +65,14 @@ export default function HandOffSheet({ sheet, onClose }) {
   };
   // Select the whole message (the fold opened first, so the notes are in the selection; the fold's own label is not selectable).
   const selectAll = () => {
-    setOpen(true);
+    const box = boxRef.current, selection = globalThis.getSelection?.();
+    if (!box || !selection) return;
+    if (foldRef.current) foldRef.current.open = true;
+    const range = document.createRange();
+    range.selectNodeContents(box);
+    selection.removeAllRanges();
+    selection.addRange(range);
     setSelected(true);
-    requestAnimationFrame(() => {
-      const box = boxRef.current, selection = globalThis.getSelection?.();
-      if (!box || !selection) return;
-      const range = document.createRange();
-      range.selectNodeContents(box);
-      selection.removeAllRanges();
-      selection.addRange(range);
-    });
   };
   const copy = async () => {
     try { await navigator.clipboard.writeText(sheet.text); tookCopy(); } catch { selectAll(); }
@@ -97,7 +95,7 @@ export default function HandOffSheet({ sheet, onClose }) {
       <div ref={boxRef} className="sh-handoff-sheet__box" data-hand-off-text="" onCopy={tookCopy}>
         {laidOut ? <Sentence text={parts.ask} /> : <div className="sh-handoff-sheet__plain">{sheet.text}</div>}
         {laidOut && parts.request && <blockquote className="sh-handoff-sheet__request"><span className="sh-handoff-sheet__label">{ui('我的要求')}</span>{parts.request}</blockquote>}
-        {laidOut && <details className="sh-handoff-sheet__fold" open={open} onToggle={event => setOpen(event.currentTarget.open)}>
+        {laidOut && <details ref={foldRef} className="sh-handoff-sheet__fold">
           <summary>{uiFormat('StudyHub 附注（给助手）· {0} 行', [parts.notes.length])}</summary>
           <div className="sh-handoff-sheet__notes">{parts.notes.join('\n')}</div>
         </details>}

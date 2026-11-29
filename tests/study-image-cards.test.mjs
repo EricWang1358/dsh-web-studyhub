@@ -1,4 +1,4 @@
-/* global document, WheelEvent */
+/* global document, WheelEvent, window */
 /* Images in question cards: a Markdown image in a stem, an option or an explanation is drawn as an
    image; an address that is unsafe or cannot be loaded is drawn as a readable fallback, never as
    active markup and never as an error in the card. The same Markdown component draws every card
@@ -128,12 +128,10 @@ const interactiveImage = await loadInteractiveUi(`
   export { setUiLanguage } from './ui/i18n.js';
 `);
 
-test('StudyImage mounts a single trigger button when closed, opens media lightbox with zoom controls, and restores trigger focus on close', async () => {
+test('StudyImage opens the media dialog with its trigger as opener and supplies zoom controls', async () => {
   const { React, mount, exports: { StudyImage, Dialog, setUiLanguage } } = interactiveImage;
   setUiLanguage('zh');
   await withBrowserGlobals(async () => {
-    const prevRaf = globalThis.requestAnimationFrame;
-    globalThis.requestAnimationFrame = (cb) => { cb(); return 0; };
     const mounted = mount(() => React.createElement(StudyImage, {
       src: 'https://example.org/diagram.png',
       alt: '图解',
@@ -147,9 +145,8 @@ test('StudyImage mounts a single trigger button when closed, opens media lightbo
       assert.equal(mounted.find((node) => node.type === Dialog), null, 'no dialog while closed');
 
       const focusCalls = [];
-      openBtn.ref.current = { isConnected: true, focus: (opts) => focusCalls.push(opts) };
-
-      await mounted.act(() => click(openBtn));
+      await mounted.act(() => click(openBtn, { currentTarget: { focus: (opts) => focusCalls.push(opts) } }));
+      assert.deepEqual(focusCalls, [{ preventScroll: true }], 'the dialog can capture the activating button as its opener');
       const dialogNode = mounted.find((node) => node.type === Dialog);
       assert.ok(dialogNode, 'clicking the image trigger opens Dialog');
       assert.equal(dialogNode.props.size, 'media');
@@ -173,16 +170,13 @@ test('StudyImage mounts a single trigger button when closed, opens media lightbo
 
       await mounted.act(() => dialogNode.props.onClose());
       assert.equal(mounted.find((node) => node.type === Dialog), null, 'onClose closes the lightbox');
-      assert.deepEqual(focusCalls, [{ preventScroll: true }], 'closing restores focus to the trigger button');
     } finally {
-      if (prevRaf === undefined) delete globalThis.requestAnimationFrame;
-      else globalThis.requestAnimationFrame = prevRaf;
       mounted.unmount();
     }
   });
 });
 
-test('StudyImage lightbox provides zoom toolbar, keyboard +/=/-/0 & Ctrl+Wheel zoom, and restores focus to trigger', { timeout: 60000 }, async t => {
+for (const width of [1280, 420]) test(`StudyImage lightbox provides zoom and restores focus to its trigger at ${width}px`, { timeout: 60000 }, async t => {
   const bundle = await compile(`
     import React from 'react';
     import { createRoot } from 'react-dom/client';
@@ -200,7 +194,7 @@ test('StudyImage lightbox provides zoom toolbar, keyboard +/=/-/0 & Ctrl+Wheel z
     t.skip('Chromium unavailable'); return;
   }
   t.after(() => browser.close());
-  const page = await browser.newPage({ locale: 'zh-CN', viewport: { width: 800, height: 700 } });
+  const page = await browser.newPage({ locale: 'zh-CN', viewport: { width, height: 700 } });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWZkAAAAASUVORK5CYII=', 'base64');
@@ -209,7 +203,7 @@ test('StudyImage lightbox provides zoom toolbar, keyboard +/=/-/0 & Ctrl+Wheel z
     if (url.startsWith('about:') || url.startsWith('data:')) return route.continue();
     return route.fulfill({ contentType: 'image/png', body: PNG });
   });
-  await page.setContent('<main id="root"></main>');
+  await page.setContent('<button id="before-image">Previous control</button><main id="root"></main>');
   await page.addScriptTag({ content: bundle.outputFiles[0].text });
 
   const openBtn = page.locator('.md-image-open');
@@ -263,10 +257,21 @@ test('StudyImage lightbox provides zoom toolbar, keyboard +/=/-/0 & Ctrl+Wheel z
   await page.waitForFunction(() => !document.querySelector('dialog.sh-dialog--media'));
   assert.equal(await page.evaluate(() => document.activeElement?.classList.contains('md-image-open')), true);
 
+  // Some hosts do not focus a button on a pointer press. Keep the close frame
+  // pending to check focus when React unmounts the dialog.
+  await page.locator('#before-image').focus();
+  await openBtn.evaluate(element => element.addEventListener('mousedown', event => event.preventDefault(), { once: true }));
   await openBtn.click();
   await dialog.waitFor();
-  await page.keyboard.press('Escape');
-  await page.waitForFunction(() => !document.querySelector('dialog.sh-dialog--media'));
-  assert.equal(await page.evaluate(() => document.activeElement?.classList.contains('md-image-open')), true);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 });
+  await page.evaluate(() => { window.savedAnimationFrame = window.requestAnimationFrame; window.requestAnimationFrame = () => 0; });
+  try {
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'detached' });
+    assert.equal(await openBtn.evaluate(element => element === document.activeElement), true, 'focus returns with the close commit');
+  } finally {
+    await page.evaluate(() => { window.requestAnimationFrame = window.savedAnimationFrame; delete window.savedAnimationFrame; });
+  }
   assert.deepEqual(errors, []);
 });
