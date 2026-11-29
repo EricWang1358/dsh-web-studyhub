@@ -617,7 +617,7 @@ export default function RoundLookBack({ run, sources = [], onOpenWrongBook, onOp
   );
   if (compactFolded) {
     return (
-      <details className="round-look-back round-look-back--compact sh-paper-card" aria-label={ui("本轮题目")} onKeyDown={onKeyDown}>
+      <details className="round-look-back round-look-back--compact" aria-label={ui("本轮题目")} onKeyDown={onKeyDown}>
         <summary className="round-look-back__summary">
           <span className="round-look-back__title">{ui("本轮题目")}</span>
           <span className="muted small">{uiFormat("全部过关 · 共 {0} 题", [rows.length])}</span>
@@ -629,7 +629,7 @@ export default function RoundLookBack({ run, sources = [], onOpenWrongBook, onOp
     );
   }
   return (
-    <section className="round-look-back sh-paper-card" aria-label={ui("本轮题目")} onKeyDown={onKeyDown}>
+    <section className={collapsible ? "round-look-back" : "round-look-back sh-paper-card"} aria-label={ui("本轮题目")} onKeyDown={onKeyDown}>
       {content}
     </section>
   );
