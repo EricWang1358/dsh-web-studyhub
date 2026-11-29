@@ -106,6 +106,9 @@
     }
     .token-estimate__info:hover { background: var(--bg-hover); color: var(--text); }
     .token-estimate__info[aria-expanded='true'] { background: var(--bg-sunken); color: var(--accent-text); }
+    /* The ⓘ (the stages, in a dialog) is taller than the tokens line and takes none of its height: it hangs half above and half below, so the bar is as tall
+       as its two lines and the list keeps its rows (#1082, #1753). */
+    .generate-page .generate-submit__cost .token-estimate__info { margin-block: calc((var(--fs-sm) * var(--lh-snug) - var(--space-6-5)) / 2); height: var(--space-6-5); }
     .token-estimate__warn { margin: 0; color: var(--warn-text, var(--text)); font-size: var(--fs-sm); line-height: var(--lh-snug); }
     .token-estimate__panel {
       display: grid;
