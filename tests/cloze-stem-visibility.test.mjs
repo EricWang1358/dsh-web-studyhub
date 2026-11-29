@@ -96,6 +96,7 @@ test('the coach rewrite asks its model to keep a separate background, in both la
     await writeRewrite(async (_system, request) => { asked = JSON.parse(request); return '{"patch":{},"summary":"ok"}'; },
       { card: cloze(), deck: { title: 'TCP' }, tags: ['stem-vague'], evidence: [], learner: { levels: {} }, language });
     assert.equal(asked.card.prompt, BACKGROUND, 'the model sees the background it is asked to keep');
+    assert.equal(asked.card.cloze.text, SENTENCE, 'the editable sentence keeps its marker in the cloze field');
     assert.match(asked.task, keep);
     assert.doesNotMatch(asked.task, overwrite);
   }

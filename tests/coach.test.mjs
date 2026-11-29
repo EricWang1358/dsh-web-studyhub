@@ -712,6 +712,68 @@ test("a coach rewrite is not re-asked if its question is slain during the model 
   assert.match(task.message, /恢复/);
 });
 
+test("a delayed rewrite cannot follow a card after its deck is merged", async (t) => {
+  const held = Promise.withResolvers();
+  const newHint = "Use the distinction between storage and restoration.";
+  let calls = 0;
+  const { service } = await flakySetup(t, base => async (system, prompt, options) => {
+    if (!isRewrite(prompt)) return base(system, prompt, options);
+    const first = ++calls === 1;
+    if (first) await held.promise;
+    const hint = first ? "The answer from the old deck." : newHint;
+    return JSON.stringify({ patch: { hint }, summary: hint });
+  });
+  const ref = (deckId) => ({ deckId, cardId: "q1" });
+  const feedback = (deckId, tag) => service.call("coach.feedback", { ...ref(deckId), vote: "down", tags: [tag] });
+  try {
+    await service.call("draft.save", { deck: { id: "d2", title: "Patterns 2", cards: [quiz(6, "Destination starter question")] } });
+    await publishFixture(service, "d2");
+    await feedback("d", "stem-vague");
+    await until(() => calls === 1, "the rewrite on the original deck");
+    await service.call("deck.merge", { sourceIds: ["d"], targetId: "d2" });
+    await feedback("d2", "bad-options");
+    await until(async () => (await service.call("card.get", ref("d2"))).card.hint === newHint, "the rewrite in the merged deck");
+  } finally {
+    held.resolve();
+    await service.coachIdle();
+  }
+  const state = await service.store.read();
+  assert.equal(calls, 2, "a stale result does not send another request");
+  assert.equal(state.decks[0].cards.find(card => card.id === "q1").hint, newHint);
+  assert.deepEqual(state.coach.filter(note => note.type === "update").map(note => note.deckId), ["d2"]);
+  assert.deepEqual(state.inbox.filter(note => note.kind === "rewrite").map(note => note.deckId), ["d2"]);
+});
+
+test("a coach rewrite keeps a learner edit made during its model call", async (t) => {
+  const ref = { deckId: "d", cardId: "q1" };
+  const learnerHint = "Think of the caretaker’s responsibility.";
+  let calls = 0;
+  const { service } = await flakySetup(t, base => async (system, prompt, options) => {
+    if (!isRewrite(prompt)) return base(system, prompt, options);
+    if (++calls === 1) await service.call("card.update", { ...ref, patch: { hint: learnerHint }, reason: "learner edit" });
+    return JSON.stringify({ patch: { hint: "An outdated hint from the model." }, summary: "Refined the hint" });
+  });
+  await service.call("coach.feedback", { ...ref, vote: "down", tags: ["stem-vague"] });
+  const status = await service.call("coach.prepare");
+  assert.equal(calls, 1);
+  assert.match(status.tasks.findLast(task => task.kind === "rewrite").message, /改写已丢弃/);
+  assert.equal((await service.call("card.get", ref)).card.hint, learnerHint);
+});
+
+test("an unreadable rewrite response does not retry after the card has changed", async (t) => {
+  const ref = { deckId: "d", cardId: "q1" };
+  let calls = 0;
+  const { service } = await flakySetup(t, base => async (system, prompt, options) => {
+    if (!isRewrite(prompt)) return base(system, prompt, options);
+    if (++calls === 1) await service.call("card.update", { ...ref, patch: { hint: "Use the learner’s own reminder." }, reason: "learner edit" });
+    return "This is not the requested JSON.";
+  });
+  await service.call("coach.feedback", { ...ref, vote: "down", tags: ["stem-vague"] });
+  const status = await service.call("coach.prepare");
+  assert.equal(calls, 1);
+  assert.match(status.tasks.findLast(task => task.kind === "rewrite").message, /改写已丢弃/);
+});
+
 test("an empty model reply during a feedback rewrite is retried instead of failing the task", async (t) => {
   let empties = 1;
   const { service } = await flakySetup(t, (base) => async (system, prompt, options) => {
