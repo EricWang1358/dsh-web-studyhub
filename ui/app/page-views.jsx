@@ -773,7 +773,7 @@ function GuidedStudyView() {
       onReveal={handleReveal}
       onAnswer={handleAnswer}
       onReviewAct={session.actions?.reviewAct}
-      onReturnToOriginal={returnToOriginal}
+      onBackToOriginal={returnToOriginal}
       data={data}
       onNext={handleNext}
       onCancelPrep={handleCancelPrep}

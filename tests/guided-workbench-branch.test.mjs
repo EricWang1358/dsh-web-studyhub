@@ -25,13 +25,13 @@ test('an answered side question offers 回到原题, which leaves it for the ori
   await withBrowserGlobals(async () => {
     const calls = [];
     const answered = choiceRun({ feedback: { correct: true, selected: ['a'] } });
-    const inBranch = mountWorkbench({ session: session(), run: answered, onNext: () => calls.push('next'), onReturnToOriginal: () => calls.push('return') });
+    const inBranch = mountWorkbench({ session: session(), run: answered, onNext: () => calls.push('next'), onBackToOriginal: () => calls.push('return') });
     assert.equal(labelled(inBranch, '下一题').length, 0, 'a side question does not run on to a next question of its own');
     const back = labelled(inBranch, '回到原题');
     assert.equal(back.length, 1);
     click(back[0]);
     assert.deepEqual(calls, ['return']);
-    const plain = mountWorkbench({ session: session({ returnPath: [] }), run: answered, onNext: () => calls.push('next'), onReturnToOriginal: () => calls.push('return') });
+    const plain = mountWorkbench({ session: session({ returnPath: [] }), run: answered, onNext: () => calls.push('next'), onBackToOriginal: () => calls.push('return') });
     assert.equal(labelled(plain, '回到原题').length, 0);
     click(labelled(plain, '下一题')[0]);
     assert.deepEqual(calls, ['return', 'next']);
@@ -41,11 +41,11 @@ test('an answered side question offers 回到原题, which leaves it for the ori
 test('a side question that is not answered can still be left', async () => {
   await withBrowserGlobals(async () => {
     const calls = [];
-    const open = mountWorkbench({ session: session(), run: choiceRun(), onAnswer: noop, onReturnToOriginal: () => calls.push('return') });
+    const open = mountWorkbench({ session: session(), run: choiceRun(), onAnswer: noop, onBackToOriginal: () => calls.push('return') });
     assert.equal(labelled(open, '提交答案').length, 1, 'it is still answered on its options');
     click(labelled(open, '回到原题')[0]);
     assert.deepEqual(calls, ['return']);
-    const own = mountWorkbench({ session: session(), run: choiceRun({ id: 'main' }), onAnswer: noop, onReturnToOriginal: () => calls.push('x') });
+    const own = mountWorkbench({ session: session(), run: choiceRun({ id: 'main' }), onAnswer: noop, onBackToOriginal: () => calls.push('x') });
     assert.equal(labelled(own, '回到原题').length, 0, 'the original question has nowhere to return to');
   });
 });
@@ -145,7 +145,7 @@ test('the way back reads in English too', async () => {
   await withBrowserGlobals(async () => {
     m.exports.setUiLanguage('en');
     try {
-      const mounted = mountWorkbench({ session: session(), run: choiceRun({ feedback: { correct: true, selected: ['a'] } }), onNext: noop, onReturnToOriginal: noop });
+      const mounted = mountWorkbench({ session: session(), run: choiceRun({ feedback: { correct: true, selected: ['a'] } }), onNext: noop, onBackToOriginal: noop });
       assert.equal(labelled(mounted, 'Return to original question').length, 1);
       assert.doesNotMatch(mounted.text(), /回到原题/);
     } finally { m.exports.setUiLanguage('zh'); }

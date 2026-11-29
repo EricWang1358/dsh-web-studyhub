@@ -75,6 +75,7 @@ export default function TaskCardRun({
 
   const card = run.card;
   const feedback = run.feedback;
+  const showingReference = Boolean(run.revealed && referenceOpen && run.solution);
   const taskCheck = feedback?.taskCheck || null;
   const rubric = feedback?.rubric || null;
   const selfReported = !!(feedback?.selfReported || feedback?.assessment === "self-report");
@@ -288,10 +289,11 @@ export default function TaskCardRun({
             <Button
               variant="secondary"
               data-testid="task-view-reference"
+              aria-expanded={showingReference}
               lock={busy}
               onClick={handleViewReference}
             >
-              {run.revealed && referenceOpen ? ui("收起参考实现") : ui("看参考实现")}
+              {showingReference ? ui("收起参考实现") : ui("看参考实现")}
             </Button>
             <Button
               variant="quiet"
@@ -302,7 +304,7 @@ export default function TaskCardRun({
               {ui("写完了（自报）")}
             </Button>
           </div>
-          {run.revealed && referenceOpen && run.solution && (
+          {showingReference && (
             <TaskReferenceSolution
               solution={run.solution}
               enOn={enOn}
@@ -410,6 +412,7 @@ export default function TaskCardRun({
                   variant="secondary"
                   size={!allSatisfied ? undefined : "sm"}
                   data-testid="task-view-reference"
+                  aria-expanded={false}
                   lock={busy}
                   onClick={handleViewReference}
                 >
