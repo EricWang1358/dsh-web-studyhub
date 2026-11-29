@@ -9,6 +9,7 @@ import {
   fuzzRange,
   normalizeRestRules,
   pickBalancedDay,
+  scheduledCardKey,
   siblingGroupKeys,
   spreadBalancedDays,
 } from '../lib/contexts/study/load-balance.js';
@@ -158,7 +159,21 @@ test('disperseLibrarySiblings and disperseSiblingsSchedule separate colliding fu
     { deckId: 'd-db', card: { id: 'x2' }, dueDay: 100, intervalDays: 12, siblingKeys: ['src:db-p8'] },
   ], { today: 88, minSiblingGap: 2 });
   assert.equal(pure.moves.length, 1);
-  assert.ok(Math.abs(pure.assignments.get('x1') - pure.assignments.get('x2')) >= 2);
+  assert.ok(Math.abs(pure.assignments.get(scheduledCardKey('d-db', 'x1')) - pure.assignments.get(scheduledCardKey('d-db', 'x2'))) >= 2);
+});
+
+test('sibling dispersal moves same-ID questions independently across decks', () => {
+  const items = [
+    { deckId: 'deck:a', card: { id: 'anchor-a' }, dueDay: 100, intervalDays: 4, siblingKeys: ['source-a'] },
+    { deckId: 'deck:a', card: { id: 'shared' }, dueDay: 100, intervalDays: 12, siblingKeys: ['source-a'] },
+    { deckId: 'deck:b', card: { id: 'anchor-b' }, dueDay: 130, intervalDays: 4, siblingKeys: ['source-b'] },
+    { deckId: 'deck:b', card: { id: 'shared' }, dueDay: 130, intervalDays: 12, siblingKeys: ['source-b'] },
+  ];
+  const { moves } = disperseSiblingsSchedule(items, { today: 90, minSiblingGap: 2 });
+  assert.deepEqual(moves.map(({ deckId, cardId, fromDay }) => [deckId, cardId, fromDay]), [
+    ['deck:a', 'shared', 100], ['deck:b', 'shared', 130],
+  ]);
+  assert.ok(moves.every(({ fromDay, toDay }) => Math.abs(fromDay - toDay) >= 2));
 });
 
 test('disperseReviewQueue spaces same-source/same-page siblings apart while respecting prerequisites and tiers', () => {
