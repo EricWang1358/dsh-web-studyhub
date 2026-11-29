@@ -472,6 +472,48 @@ test('the desktop host gives every model it builds the language of the request, 
   assert.equal(hasHan(await failureAfter('snapshot', {})), true, 'a desktop.* request without a language is a Chinese one');
 });
 
+test('a host that is told its interface language says it from the first model it builds, and follows a switch', async (t) => {
+  // The terminal edition: its first model call can come before any desktop.* request, and its library requests name no language.
+  const work = await mkdtemp(join(tmpdir(), 'study-host-language-'));
+  const env = { DSH_HOME: join(work, 'dsh-home') };
+  const previousHome = process.env.DSH_HOME;
+  process.env.DSH_HOME = env.DSH_HOME;
+  const built = [];
+  const configStore = createConfigStore({ env, home: join(work, 'home'), documentsDir: join(work, 'Documents') });
+  await configStore.save({ ...(await configStore.load()).config, mode: 'openai', openai: OPENAI });
+  const providerDiscovery = createProviderDiscovery({
+    listCandidates: async () => [], probeVersion: async () => ({ ok: false, version: '', reason: '' }),
+    listAgyModels: async () => ({ ok: true, unauthenticated: false, models: [], reason: '' }),
+    checkCodexAuth: async () => ({ ok: true, authenticated: true, detail: '' }),
+  });
+  const host = await createDesktopHost({
+    configStore, providerDiscovery, jobExecutor: createInProcessJobExecutor(), openExternal: async () => ({ ok: true }),
+    ensureDir: (p) => mkdir(p, { recursive: true }), agyComplete: () => undefined, language: 'en',
+    openaiComplete: (config, options) => {
+      const complete = createOpenAiCompleteAdapter(config, { ...options, report: () => {}, fetch: async () => jsonResponse('no', 401) });
+      built.push(complete);
+      return complete;
+    },
+  });
+  t.after(async () => {
+    await host.dispose();
+    if (previousHome === undefined) delete process.env.DSH_HOME;
+    else process.env.DSH_HOME = previousHome;
+    await rm(work, { recursive: true, force: true });
+  });
+  const failure = async () => {
+    built.length = 0;
+    const answer = await host.call('snapshot', {});
+    assert.equal(answer.ok, true, String(answer.error));
+    return (await built.at(-1)('s', 'p').catch((error) => error)).message;
+  };
+  assert.equal(hasHan(await failure()), false, 'English from the start');
+  host.setInterfaceLanguage('zh');
+  assert.equal(hasHan(await failure()), true, 'switched to Chinese with no request in between');
+  host.setInterfaceLanguage('en');
+  assert.equal(hasHan(await failure()), false, 'and back');
+});
+
 test('a one-piece 200 reply that carries an `error` fails with the provider\'s reason, as the same error inside a stream does', async () => {
   const billed = { prompt_tokens: 30, completion_tokens: 0 };
   const replies = [
@@ -501,6 +543,17 @@ test('a one-piece 200 reply that carries an `error` fails with the provider\'s r
 });
 
 test('a one-piece reply with an empty `error` field still answers', async () => {
-  const complete = createOpenAiCompleteAdapter(OPENAI, { report: () => {}, fetch: async () => jsonResponse({ error: null, choices: [{ message: { content: 'ok' }, finish_reason: 'stop' }] }) });
-  assert.equal(await complete('s', 'p', { stream: false }), 'ok');
+  // Some gateways send an `error` field on every reply and leave it empty: it says nothing went wrong, so a complete answer beside it is kept.
+  for (const empty of [null, '', '   ', {}, [], { message: null }, { message: '' }, { code: 0, message: '' }, { code: '0', message: '' }, { code: 200 }]) {
+    const complete = createOpenAiCompleteAdapter(OPENAI, { report: () => {}, fetch: async () => jsonResponse({ error: empty, choices: [{ message: { content: 'ok' }, finish_reason: 'stop' }] }) });
+    assert.equal(await complete('s', 'p', { stream: false }), 'ok', JSON.stringify(empty));
+    assert.equal(await streamAdapter([{ error: empty }, { choices: [{ delta: { content: 'ok' }, finish_reason: 'stop' }] }])('s', 'p'), 'ok', `streamed ${JSON.stringify(empty)}`);
+  }
+});
+
+test('an `error` that names a problem still fails the reply, whichever field names it', async () => {
+  for (const named of ['model is not loaded', { message: 'boom' }, { code: 'insufficient_quota' }, { status: 503 }, { code: 429, message: '' }]) {
+    const complete = createOpenAiCompleteAdapter(OPENAI, { report: () => {}, fetch: async () => jsonResponse({ error: named, choices: [{ message: { content: 'partial' }, finish_reason: 'stop' }] }) });
+    await assert.rejects(() => complete('s', 'p', { stream: false }), (error) => error.modelFailure === true, JSON.stringify(named));
+  }
 });

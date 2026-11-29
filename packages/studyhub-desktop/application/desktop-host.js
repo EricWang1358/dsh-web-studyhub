@@ -258,7 +258,7 @@ function buildRouteResolver(getEffective, getConfig) {
 export async function createDesktopHost({
   configStore, providerDiscovery, openaiComplete, agyComplete, codexComplete = null,
   jobExecutor, openExternal, openCliTerminal = terminalUnavailable, ensureDir,
-  injectedComplete = null, retrievalRuntime = null, libraryEvents = null, systemDrive = '', studyCliPath = '', studyNodePath = '',
+  injectedComplete = null, retrievalRuntime = null, libraryEvents = null, systemDrive = '', studyCliPath = '', studyNodePath = '', language,
 }) {
   let state = await configStore.load();
   await ensureDir(state.library.root);
@@ -287,7 +287,10 @@ export async function createDesktopHost({
   const ctx = createDesktopContext({
     session, getRoute, getEffective, jobsService: jobExecutor.asDshJobsService(), toolsService, disposers,
   });
+  // The language model errors are said in: what the shell says at the start (`language`, setInterfaceLanguage), then what a request names.
   let interfaceLanguage = 'zh';
+  const setInterfaceLanguage = (next) => { interfaceLanguage = next === 'en' ? 'en' : 'zh'; };
+  setInterfaceLanguage(language);
   const makeComplete = (route, sessionId, options) => completePort.makeComplete(route, sessionId, { ...options, language: interfaceLanguage });
   const handle = createHostHandler(ctx, handlerConfig, makeComplete, {
     owner: ctx,
@@ -313,14 +316,14 @@ export async function createDesktopHost({
     }),
     ...createRetrievalActionHandlers({ retrievalRuntime, forward }),
   };
-  const call = createCallDispatcher(desktopHandlers, forward, retrievalRuntime, (language) => { interfaceLanguage = language; });
+  const call = createCallDispatcher(desktopHandlers, forward, retrievalRuntime, setInterfaceLanguage);
   let disposing = null;
   const dispose = () => (disposing ||= (async () => {
     registerHostConcurrencyCap(null);
     for (const fn of [...disposers].reverse()) await fn();
   })());
   return Object.freeze({
-    call, subscribeEvents: librarySync.subscribeEvents, dispose,
+    call, subscribeEvents: librarySync.subscribeEvents, dispose, setInterfaceLanguage,
     get config() { return state.config; },
     get library() { return state.library; },
   });

@@ -616,6 +616,21 @@ describe('agy-first auto-selection', () => {
     }
   });
 
+  test('a streamed Codex CLI failure is said in the interface language', async () => {
+    const box = await sandbox('codex-error-language');
+    const runner = {
+      run: async () => ({ code: 1, stdout: '', stderr: 'boom', timedOut: false, aborted: false }),
+    };
+    const host = await H.createTuiHost({ launchExternal: recordLaunch, env: box.env, home: box.home, libraryRoot: box.libraryRoot, providerDiscovery: fakeDiscovery({ agyReady: false }), awaitAutoProbe: true, runner, language: 'en' });
+    try {
+      const saved = await host.call('desktop.config.save', { mode: 'codex', codex: { executablePath: join(box.base, 'codex'), model: 'gpt-5' } });
+      assert.equal(saved.ok, true, saved.error?.message);
+      await assert.rejects(host.streamComplete({ system: 'sys', prompt: 'hi' }), (error) => /Codex/.test(error.message) && !/[一-鿿]/.test(error.message));
+    } finally {
+      await host.dispose();
+    }
+  });
+
   test('dispose during a slow probe returns promptly', async () => {
     const box = await sandbox('dispose-probe');
     const host = await H.createTuiHost({ launchExternal: recordLaunch, env: box.env, home: box.home, libraryRoot: box.libraryRoot, providerDiscovery: fakeDiscovery({ delayMs: 150 }) });

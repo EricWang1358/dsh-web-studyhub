@@ -129,6 +129,7 @@ export interface DesktopHost {
   call(action: string, args?: Record<string, unknown>): Promise<RawCallAnswer>;
   subscribeEvents(listener: (event: Record<string, unknown>) => void): () => void;
   dispose(): Promise<void>;
+  setInterfaceLanguage(language: 'zh' | 'en'): void;
   readonly config: RawDesktopConfig;
   readonly library: LibraryState;
 }
@@ -147,6 +148,7 @@ export interface CreateDesktopHostDeps {
   retrievalRuntime?: unknown;
   libraryEvents?: LibraryEventsPort | null;
   systemDrive?: string;
+  language?: 'zh' | 'en';
 }
 
 export interface EffectiveModelState {
@@ -175,7 +177,7 @@ export interface DesktopDeps {
   createProviderDiscovery(ports: ProviderDiscoveryPorts): ProviderDiscovery;
   localizeProviders(providers: ProbeResult[], language?: string): ProbeResult[];
   createAgyCompleteAdapter(config: unknown, opts: { runner: ProcessRunner; timeoutMs?: number }): CompleteFn | undefined;
-  createCodexCompleteAdapter(config: unknown, opts: { runner: ProcessRunner; timeoutMs?: number }): CompleteFn | undefined;
+  createCodexCompleteAdapter(config: unknown, opts: { runner: ProcessRunner; timeoutMs?: number; language?: 'zh' | 'en' }): CompleteFn | undefined;
   createOpenAiCompleteAdapter(config: unknown, opts?: { fetch?: typeof fetch; timeoutMs?: number; language?: 'zh' | 'en' }): CompleteFn | undefined;
   probeAgyModels(runner: ProcessRunner, executablePath: string): Promise<unknown>;
   probeCliVersion(runner: ProcessRunner, executablePath: string): Promise<unknown>;

@@ -412,6 +412,7 @@ export async function createTuiHost(options: CreateTuiHostOptions = {}): Promise
   const desktop = await deps.createDesktopHost({
     configStore,
     providerDiscovery,
+    language,
     openaiComplete: (config, opts) => deps.createOpenAiCompleteAdapter(config, { ...(opts as object), ...(options.fetch ? { fetch: options.fetch } : {}) }),
     agyComplete: (config, opts) => deps.createAgyCompleteAdapter(config, { ...(opts as object), runner }),
     codexComplete: (config, opts) => deps.createCodexCompleteAdapter(config, { ...(opts as object), runner }),
@@ -601,8 +602,8 @@ export async function createTuiHost(options: CreateTuiHostOptions = {}): Promise
         executablePath = providerDiscovery.findReadyPath(config.mode);
       }
       if (!executablePath) return undefined;
-      const create = config.mode === 'agy' ? deps.createAgyCompleteAdapter : deps.createCodexCompleteAdapter;
-      return create({ ...section, executablePath }, { runner });
+      if (config.mode === 'agy') return deps.createAgyCompleteAdapter({ ...section, executablePath }, { runner });
+      return deps.createCodexCompleteAdapter({ ...section, executablePath }, { runner, language });
     }
     return deps.createOpenAiCompleteAdapter(
       { ...config.openai, reasoningEffort: config.reasoningEffort || '' },
@@ -703,6 +704,7 @@ export async function createTuiHost(options: CreateTuiHostOptions = {}): Promise
     },
     setLanguage(next) {
       language = next === 'en' ? 'en' : 'zh';
+      desktop.setInterfaceLanguage(language);
     },
     getLanguage: () => language,
     autoProbe,

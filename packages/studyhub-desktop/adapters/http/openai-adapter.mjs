@@ -159,13 +159,16 @@ function replyErrorStatus(raw) {
   return Number.isInteger(given) && given >= 400 && given < 600 ? given : undefined;
 }
 
-/** How a 200 reply that carries the provider's own `error` fails, streamed or in one piece: with that reason. Null when it carries none. */
+/** Whether a reply's `error` says something went wrong. Some gateways send an empty one ({}, [], an empty message, code 0) on every reply. */
+const namesAProblem = (raw) => (typeof raw === 'string' ? raw.trim() !== ''
+  : Boolean(String(raw?.message ?? '').trim() || (typeof raw?.code === 'string' && !['', '0'].includes(raw.code.trim())) || replyErrorStatus(raw)));
+
+/** How a 200 reply that carries the provider's own `error` fails, streamed or in one piece: with that reason. Null when it names none. */
 function replyErrorFailure(raw, { apiKey, language }) {
-  if (!raw) return null;
+  if (!namesAProblem(raw)) return null;
   const words = typeof raw === 'string' ? raw : [raw.message, typeof raw.code === 'string' ? raw.code : ''].filter(Boolean).join(' ');
   const detail = clipDetail(redactSecret(words || JSON.stringify(raw), apiKey)) || say(language, '没有返回原因', 'no reason given');
-  const status = replyErrorStatus(raw);
-  const code = status ? statusErrorCode(status) : undefined;
+  const status = replyErrorStatus(raw), code = status ? statusErrorCode(status) : undefined;
   return Object.assign(
     new Error(say(language, `模型服务回复里带着错误：${detail}`, `The model service answered with an error: ${detail}`)),
     { modelFailure: true, ...(status ? { status } : {}), ...(code ? { code } : {}) },
