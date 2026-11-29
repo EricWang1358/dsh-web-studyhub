@@ -193,12 +193,26 @@ function statusDisplay(
   }
 }
 
+// A cloud record that failed on one page over the cloud size limit has nothing to resume: only the local route can take it (the web job card hides 接着做 for it too).
+function isCloudPageTooLarge(rec: MinerUHistoryRecord): boolean {
+  return rec.route === 'cloud' && rec.failure?.code === 'page-too-large';
+}
+
 function canRetryRecord(rec: MinerUHistoryRecord | undefined): boolean {
   if (!rec) return false;
   if (rec.live || rec.status === 'running' || rec.status === 'complete') return false;
+  if (isCloudPageTooLarge(rec)) return false;
   if (rec.canRetry === true) return true;
   if (rec.canRetry === false) return false;
   return RETRYABLE_STATUSES.has(rec.status);
+}
+
+// 改用本机 (same gate as ui/PdfConvertJob.jsx `cloudCanSwitch`): a failed or interrupted cloud record that is not running, and that can resume
+// or failed on a page too large for the cloud (that one can only go local).
+function canSwitchToLocalRecord(rec: MinerUHistoryRecord | undefined): boolean {
+  if (!rec || rec.route !== 'cloud' || rec.live) return false;
+  if (rec.status !== 'failed' && rec.status !== 'interrupted') return false;
+  return rec.canRetry === true || rec.failure?.code === 'page-too-large' || (rec.canRetry === undefined && canRetryRecord(rec));
 }
 
 export const MinerUModal = memo(function MinerUModal({
@@ -458,7 +472,14 @@ export const MinerUModal = memo(function MinerUModal({
       notify(t(lang, '该转换正在运行，按 [t] 可前往任务页查看', 'Conversion is running; press [t] to view in Jobs'), 'info');
       return;
     }
-    if (!canRetryRecord(selectedRecord)) {
+    if (!route && isCloudPageTooLarge(selectedRecord)) {
+      notify(
+        t(lang, '有一页超过云端大小上限，没法接着做；按 [l] 改用本机', 'A page is over the cloud size limit, so it cannot resume; press [l] to switch to local'),
+        'warning',
+      );
+      return;
+    }
+    if (!(route === 'local' ? canSwitchToLocalRecord(selectedRecord) : canRetryRecord(selectedRecord))) {
       notify(
         t(lang, '该记录当前不可重试（已完成或临时文件已清理）', 'Record cannot be retried (completed or cleaned up)'),
         'warning',
@@ -562,7 +583,7 @@ export const MinerUModal = memo(function MinerUModal({
         // Tab 2: History
         if (input === 'r') {
           void handleRetrySelected();
-        } else if ((input === 'l' || input === 'L') && selectedRecord?.route === 'cloud' && canRetryRecord(selectedRecord)) {
+        } else if ((input === 'l' || input === 'L') && canSwitchToLocalRecord(selectedRecord)) {
           void handleRetrySelected('local');
         } else if (input === 'R') {
           void loadHistory();
@@ -581,8 +602,8 @@ export const MinerUModal = memo(function MinerUModal({
     if (tab === 'history') {
       return [
         { key: '1/2', label: t(lang, '切标签', 'Tabs') },
-        { key: 'r', label: t(lang, '重试', 'Retry') },
-        ...(selectedRecord?.route === 'cloud' && canRetryRecord(selectedRecord) ? [{ key: 'l', label: t(lang, '改用本机', 'Switch to local') }] : []),
+        ...(selectedRecord && isCloudPageTooLarge(selectedRecord) ? [] : [{ key: 'r', label: t(lang, '重试', 'Retry') }]),
+        ...(canSwitchToLocalRecord(selectedRecord) ? [{ key: 'l', label: t(lang, '改用本机', 'Switch to local') }] : []),
         { key: 'R', label: t(lang, '刷新', 'Refresh') },
         ...(selectedRecord && (selectedRecord.live || selectedRecord.status === 'running')
           ? [{ key: 't', label: t(lang, '任务页', 'Jobs') }]
@@ -1031,7 +1052,7 @@ export const MinerUModal = memo(function MinerUModal({
                           ? formatDuration(selectedRecord.elapsedMs / 1000, lang)
                           : '',
                         canRetryRecord(selectedRecord) ? t(lang, '[r] 可重试', '[r] Retryable') : '',
-                        selectedRecord.route === 'cloud' && canRetryRecord(selectedRecord) ? t(lang, '[l] 改用本机', '[l] Switch to local') : '',
+                        canSwitchToLocalRecord(selectedRecord) ? t(lang, '[l] 改用本机', '[l] Switch to local') : '',
                       ]
                         .filter(Boolean)
                         .join(` ${sep} `),

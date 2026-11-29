@@ -216,4 +216,49 @@ describe('#1765 MinerU modal follows the cloud route', () => {
       inst.unmount();
     }
   });
+
+  for (const canRetry of [false, true]) {
+    test(`a cloud page-too-large record (canRetry: ${canRetry}) offers only 改用本机: [l] sends route local, [r] sends nothing`, async () => {
+      useTuiStore.setState({ preferences: { ...DEFAULT_PREFERENCES, language: 'zh', asciiMode: false } });
+      const record = { id: 'j-big-1', filename: 'Big.pdf', pages: 10, route: 'cloud', status: 'failed', canRetry, live: false, failure: { reason: '有一页太大，云端收不了', code: 'page-too-large' } };
+      const { host, calls } = fakeHost({ records: [record] });
+      const io = streams();
+      const inst = mount(host, io);
+      try {
+        await wait(250);
+        io.stdin.write(''); // Ctrl+T: history tab
+        await wait(250);
+        const frame = io.frame();
+        assert.match(frame, /\[l\] 改用本机/, frame);
+        assert.doesNotMatch(frame, /\[r\] 可重试/, frame);
+        io.stdin.write('r');
+        await wait(250);
+        assert.deepEqual(named(calls, 'mineru.retry'), []);
+        io.stdin.write('l');
+        await wait(300);
+        assert.deepEqual(named(calls, 'mineru.retry'), [['mineru.retry', { jobId: 'j-big-1', route: 'local' }]]);
+      } finally {
+        inst.unmount();
+      }
+    });
+  }
+
+  test('a live or finished cloud record offers no 改用本机, and [l] does nothing', async () => {
+    useTuiStore.setState({ preferences: { ...DEFAULT_PREFERENCES, language: 'zh', asciiMode: false } });
+    const record = { id: 'j-run-1', filename: 'Run.pdf', pages: 10, route: 'cloud', status: 'failed', canRetry: false, live: true, failure: { reason: '有一页太大，云端收不了', code: 'page-too-large' } };
+    const { host, calls } = fakeHost({ records: [record] });
+    const io = streams();
+    const inst = mount(host, io);
+    try {
+      await wait(250);
+      io.stdin.write('');
+      await wait(250);
+      assert.doesNotMatch(io.frame(), /\[l\] 改用本机/, io.frame());
+      io.stdin.write('l');
+      await wait(250);
+      assert.deepEqual(named(calls, 'mineru.retry'), []);
+    } finally {
+      inst.unmount();
+    }
+  });
 });
