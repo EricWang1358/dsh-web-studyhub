@@ -231,6 +231,24 @@ test("#1839: legacy teaching sessions without origin_deck_id stay readable on th
   assert.equal((await service.call("review.move", { runId, index: idxA })).teaching?.id, teachA.id);
   assert.equal((await service.call("review.move", { runId, index: idxB })).teaching?.id, teachB.id);
 
+  // Legacy session (no origin_deck_id) on a tail retry: the deck of run.entries[origin_index] decides, so a retry of deck-a/q1 gets
+  // deck-a's session and a retry of deck-b/q1 does not.
+  await service.call("review.move", { runId, index: idxA });
+  const retryIdx = {};
+  await service.store.update((s) => {
+    const run = s.runs.find((r) => r.id === runId);
+    for (const [name, i] of [["a", idxA], ["b", idxB]]) {
+      retryIdx[name] = run.entries.length;
+      run.entries.push({ ...structuredClone(run.entries[i]), retry: true });
+    }
+  });
+  const retryA = await service.call("review.move", { runId, index: retryIdx.a });
+  assert.equal(retryA.deckId, "deck-a");
+  assert.equal(retryA.teaching?.id, teachA.id, "legacy session: tail retry of the same deck gets the same teaching id");
+  const retryB = await service.call("review.move", { runId, index: retryIdx.b });
+  assert.equal(retryB.deckId, "deck-b");
+  assert.equal(retryB.teaching?.id, teachB.id, "legacy session: deck-a's session does not leak onto a deck-b retry");
+
   // Single-deck legacy run (entries inherit run.deckId) also continues to work smoothly.
   const singleRun = await service.call("review.start", { deckId: "deck-a", mode: "flashcard", fresh: true });
   await service.call("review.reveal", { runId: singleRun.id, cardId: "q1" });
@@ -283,4 +301,36 @@ test("#1839: reviewView vote isolates s.feedback by deckId while preserving lega
     (await service.call("review.move", { runId, index: idxB })).vote,
     { vote: "down", tags: ["bad-options"] },
   );
+});
+
+test("#1839: a repeated thumbs-down on the same card id in another deck within ten minutes is not folded into the first deck's record", async (t) => {
+  const { service, runId, idxA, idxB } = await setupMixedDeckRun(t, { identicalContent: false });
+
+  await service.call("coach.feedback", { deckId: "deck-a", cardId: "q1", vote: "down", rewriteVia: "assist", tags: ["stem-vague"] });
+  await service.call("coach.feedback", { deckId: "deck-b", cardId: "q1", vote: "down", rewriteVia: "assist", tags: ["bad-options"] });
+
+  const { feedback } = await service.store.read();
+  assert.equal(feedback.length, 2, "one record per deck, not one folded record");
+  assert.deepEqual(feedback.map((f) => [f.deckId, f.tags]), [["deck-a", ["stem-vague"]], ["deck-b", ["bad-options"]]]);
+
+  assert.deepEqual((await service.call("review.move", { runId, index: idxB })).vote, { vote: "down", tags: ["bad-options"] });
+  assert.deepEqual((await service.call("review.move", { runId, index: idxA })).vote, { vote: "down", tags: ["stem-vague"] });
+
+  // A further tap in the same deck within ten minutes still refines that deck's own record.
+  await service.call("coach.feedback", { deckId: "deck-a", cardId: "q1", vote: "down", rewriteVia: "assist", tags: ["bad-options"] });
+  const after = (await service.store.read()).feedback;
+  assert.equal(after.length, 2);
+  assert.deepEqual(after.find((f) => f.deckId === "deck-a").tags, ["stem-vague", "bad-options"]);
+  assert.deepEqual(after.find((f) => f.deckId === "deck-b").tags, ["bad-options"]);
+});
+
+test("#1839: a legacy feedback record without deckId is still refined by a same-card tap", async (t) => {
+  const { service, runId, idxA } = await setupMixedDeckRun(t, { identicalContent: false });
+  await service.store.update((s) => {
+    s.feedback = [{ id: "legacy-fb-2", cardId: "q1", vote: "down", tags: ["stem-vague"], at: new Date().toISOString() }];
+  });
+  await service.call("coach.feedback", { deckId: "deck-a", cardId: "q1", vote: "down", rewriteVia: "assist", tags: ["bad-options"] });
+  const { feedback } = await service.store.read();
+  assert.equal(feedback.length, 1, "a legacy record without deckId keeps merging as before");
+  assert.deepEqual((await service.call("review.move", { runId, index: idxA })).vote, { vote: "down", tags: ["stem-vague", "bad-options"] });
 });

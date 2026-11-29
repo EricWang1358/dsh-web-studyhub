@@ -49,7 +49,7 @@ export default forwardRef(function ThumbFeedback({ run, canShortcut, onSent, onF
     pending = useRef(Promise.resolve()),
     timer = useRef(null),
     flushRef = useRef(null),
-    cardKey = `${run.id}:${run.card?.id}`;
+    cardKey = `${run.id}:${run.deckId}:${run.card?.id}`;
   const activeKey = useRef(cardKey);
   const cardMeta = useRef({ deckId: run.deckId, cardId: run.card?.id, key: cardKey });
   // Each card starts from its own recorded vote.
