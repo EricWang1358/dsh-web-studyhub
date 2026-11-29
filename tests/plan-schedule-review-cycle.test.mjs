@@ -57,9 +57,29 @@ test('no start date still counts today as the first study day', () => {
   assert.deepEqual(schedule.days.filter(day => day.mode === 'review').map(day => day.date).slice(0, 2), ['2026-11-14', '2026-11-17']);
 });
 
+test('an older saved plan without a start date keeps the local day on which it was agreed', () => {
+  const updatedAt = new Date(2026, 10, 10, 0, 15).toISOString();
+  const saved = { version: 1, reviewCycleDays: 3, updatedAt };
+  const open = (today, plan = saved) => periodPlan({ points: BOOK, plan, examDate: EXAM, today });
+  assert.equal(open('2026-11-10').days.find(day => day.mode === 'review').date, '2026-11-12');
+  const thirdDay = open('2026-11-12');
+  assert.equal(thirdDay.today.mode, 'review');
+  assert.deepEqual(thirdDay.progress, { learnt: 0, total: BOOK.length, elapsedDays: 3, totalDays: 21 });
+  assert.equal(open('2026-11-12', { ...saved, startDate: '2026-11-11' }).today.mode, 'learn', 'an explicit start takes priority');
+});
+
 const DAY = '2026-11-12'; // the third study day of the plan above: a review day
 const tight = { minutesPerDay: 15 };
 const todayOf = (seen, done = learntOn('2026-11-10')) => plan(DAY, tight, { done, seen }).today;
+
+test('an unlearned section placed on the last cycle review day counts toward coverage', () => {
+  const points = [point('priority', 0, { weakness: 1 }), point('later', 1, { weakness: 0 })];
+  const options = { plan: { startDate: START, reviewCycleDays: 3 }, today: DAY, points, examDate: '2026-11-13' };
+  const schedule = periodPlan(options);
+  assert.equal(schedule.today.reason.code, 'review-learn');
+  assert.deepEqual(schedule.today.points, ['priority']);
+  assert.deepEqual(schedule.coverage, { total: 2, scheduled: 1, unplaced: ['later'] });
+});
 
 test('a review day: an item marked as looked at stays on today, counted done, and the list does not change', () => {
   const before = todayOf({});
