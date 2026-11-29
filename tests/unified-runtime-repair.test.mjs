@@ -158,3 +158,34 @@ test('a repair whose reviews fail leaves the draft with the cards still rejected
   assert.notEqual(done.status, 'cancelled');
   assert.deepEqual(Object.keys((await draftOf(service)).editorial.rejectedIssues).sort(), ['a', 'b']);
 });
+
+/* #1943: 不用缺失的样题继续 on a retry of the runtime, the choice the draft.repair call itself takes. */
+const withSample = async (service, id) => {
+  await service.call('source.add', { id: 'ref', title: 'Sample paper', text: 'Sample question: which architecture is always best?' });
+  const draft = await draftOf(service);
+  return service.call('draft.save', { deck: { ...draft, editorial: { ...draft.editorial, generation: { ...draft.editorial.generation, referenceSourceIds: [id] } } } });
+};
+const removeSample = async service => {
+  await service.call('source.archive', { id: 'ref', archived: true });
+  await service.call('source.remove', { id: 'ref', confirm: true });
+};
+
+test('a repair whose sample paper is gone refuses a retry with the job as it was, and goes on without the sample when the retry says so', async t => {
+  const hold = gate(), model = repairing({ hold, at: 2 });
+  const { service } = await library(t, model, RUNTIME, hold);
+  const saved = await withSample(service, 'ref');
+  const started = await service.call('draft.repair', { id: 'd', draftVersion: saved.draftVersion });
+  await soon(() => hold.entered, 'the second card to be held');
+  await service.call('job.cancel', { jobId: started.jobId });
+  hold.open();
+  assert.equal((await settleJob(service, started.jobId)).status, 'cancelled');
+  await removeSample(service);
+  await assert.rejects(service.call('job.control', { jobId: started.jobId, action: 'retry' }), { code: 'reference-material-missing' });
+  const kept = await rowOf(service, started.jobId);
+  assert.deepEqual([kept?.status, kept?.contract.actions.retry.available], ['cancelled', true], 'the same record, which can still be tried again');
+  assert.deepEqual(model.repairs, ['a', 'b'], 'the refused retry asked the model nothing');
+  const retried = await service.call('job.control', { jobId: started.jobId, action: 'retry', allowMissingReferences: true });
+  const done = await settleJob(service, retried.attemptId);
+  assert.equal(done.status, 'complete', done.stage);
+  assert.deepEqual(model.repairs, ['a', 'b', 'b']);
+});

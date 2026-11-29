@@ -14,6 +14,8 @@ import { settleJob } from './helpers/wait.mjs';
 import { mergedTranscript } from './helpers/merged-transcript.mjs';
 import { sectionedModel } from './helpers/coverage-fixture.mjs';
 import { pinStaged } from './helpers/staged-strategy.mjs';
+import { SWITCH_MODES, switchOptions } from './helpers/runtime-switch.mjs';
+import { stageSystem } from '../lib/prompt-order.js';
 
 const m = await loadUi(`
   export { useAppCore } from './ui/app/use-app-core.js';
@@ -132,24 +134,30 @@ test('desktop: the button and its sentence have English; other errors, and calls
 const world = mergedTranscript({ recordings: 2, parts: 6, paragraphs: 4 });
 const EFFORTS = { effortPlanning: 'follow', effortReview: 'follow', effortWriting: 'low', effortRepair: 'low' };
 const TOTAL_MS = 20 * 60 * 1000;
-/** A plain run of 6 that keeps its first batch of 4 and is then stopped by its time limit (made to strike after 200 ms), with a sample paper that is then
-    removed; `asked` is every call the model got. */
-async function stoppedRunWithDeletedSample(t) {
+/* The step a call asks for, whichever way its prompt is ordered (the runtime sends the sources first and the step's rules after them). */
+const asksForAnswers = (system, prompt) => /^Prepare supported/.test(stageSystem(system, prompt));
+/** A plain run of 6 that keeps its first batch of 4 and is then stopped by its time limit, with a sample paper that is then removed; `asked` is every call
+    the model got. The limit is struck by hand, when the second batch is at the model and held there, so no speed of the machine decides what was kept. */
+async function stoppedRunWithDeletedSample(t, mode) {
   const realTimeout = globalThis.setTimeout, limit = { on: true };
-  globalThis.setTimeout = (fn, ms, ...rest) => realTimeout(fn, ms === TOTAL_MS && limit.on ? 200 : ms, ...rest);
+  globalThis.setTimeout = (fn, ms, ...rest) => {
+    const timer = realTimeout(fn, ms, ...rest);
+    if (limit.on && ms === TOTAL_MS) limit.strike = () => { clearTimeout(timer); fn(); };
+    return timer;
+  };
   t.after(() => { globalThis.setTimeout = realTimeout; });
   const root = await mkdtemp(join(tmpdir(), 'study-desktop-retry-refs-'));
-  const service = new StudyService(root, { coach: false });
-  t.after(async () => { await service.dispose(); await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
-  await pinStaged(service);
-  const model = sectionedModel(), state = { hang: true }, asked = [];
-  service.complete = async (system, prompt, context = {}) => {
+  const model = sectionedModel(), state = { hang: true, batches: 0 }, asked = [];
+  const complete = async (system, prompt, context = {}) => {
     asked.push(`${context.stage || ''} ${system.slice(0, 40)}`);
-    if (state.hang && /^Prepare supported/.test(system) && /^Part [2-9]\//.test(context.stage || '') && context.signal) {
-      await new Promise((_, reject) => { context.signal.addEventListener('abort', () => reject(context.signal.reason), { once: true }); });
+    if (state.hang && asksForAnswers(system, prompt) && ++state.batches > 1) {
+      await new Promise((_, reject) => { context.signal.addEventListener('abort', () => reject(context.signal.reason), { once: true }); realTimeout(limit.strike, 0); });
     }
     return model.complete(system, prompt, context);
   };
+  const service = new StudyService(root, { coach: false, complete, ...switchOptions(mode, { complete, paths: ['generation'] }) });
+  t.after(async () => { await service.dispose(); await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
+  await pinStaged(service);
   for (const source of world.sources) await service.call('source.add', { id: source.id, title: source.title, text: source.text, audio: source.audio });
   const sample = await service.call('source.add', { title: 'Sample paper', text: 'Sample question: which architecture is always best?' });
   const started = await service.call('generate', { sourceIds: world.sources.map((source) => source.id), referenceSourceIds: [sample.id], kind: 'quiz', count: 6,
@@ -164,8 +172,9 @@ async function stoppedRunWithDeletedSample(t) {
   return { service, jobId: started.jobId, draft, sample, asked };
 }
 
-test('desktop: 接着做 on the 任务 page offers 不用缺失的样题继续, and the button continues the same draft without redoing what it kept', async (t) => {
-  const { service, jobId, draft, asked } = await stoppedRunWithDeletedSample(t);
+/* The same three on both executors: the job table, and the unified runtime behind `runtime.pilot.generation`. */
+for (const mode of SWITCH_MODES) test(`desktop (${mode}): 接着做 on the 任务 page offers 不用缺失的样题继续, and the button continues the same draft without redoing what it kept`, async (t) => {
+  const { service, jobId, draft, asked } = await stoppedRunWithDeletedSample(t, mode);
   const sent = [], results = [];
   const { act, last } = runnerOn(appCall((action, args) => { sent.push([action, args]); return service.call(action, args); }, DESKTOP_HOST));
   const callsBefore = asked.length;
@@ -181,7 +190,7 @@ test('desktop: 接着做 on the 任务 page offers 不用缺失的样题继续, 
   await offered.action.run();
   assert.deepEqual([sent.at(-1)[0], sent.at(-1)[1].action, sent.at(-1)[1].allowMissingReferences], ['job.control', 'retry', true]);
   assert.equal(results.length, 1, 'the page’s own follow-up runs after the retry');
-  const done = await settleJob(service, results[0].jobId);
+  const done = await settleJob(service, results[0].attemptId);
   assert.equal(done.status, 'complete', done.stage);
   const drafts = (await service.call('export')).drafts;
   assert.equal(drafts.length, 1, 'the same draft goes on');
@@ -189,25 +198,25 @@ test('desktop: 接着做 on the 任务 page offers 不用缺失的样题继续, 
   assert.deepEqual(drafts[0].editorial.generation.referenceSourceIds, [], 'the deleted sample is no longer named');
 });
 
-test('job.control lets only the sample check through, and only when asked: without the switch 接着做 is refused, and another action ignores it', async (t) => {
-  const { service, jobId } = await stoppedRunWithDeletedSample(t);
+for (const mode of SWITCH_MODES) test(`job.control (${mode}) lets only the sample check through, and only when asked: without the switch 接着做 is refused, and another action ignores it`, async (t) => {
+  const { service, jobId } = await stoppedRunWithDeletedSample(t, mode);
   for (const args of [{}, { allowMissingReferences: false }, { allowMissingReferences: 'true' }]) {
     await assert.rejects(service.call('job.control', { jobId, action: 'retry', ...args }), (error) => error.code === 'reference-material-missing', JSON.stringify(args));
   }
   await assert.rejects(service.call('job.control', { jobId, action: 'resume', allowMissingReferences: true }), (error) => error.code !== 'reference-material-missing');
 });
 
-test('a coverage run that was stopped goes on without the missing sample the same way, through all its later rounds', async (t) => {
+for (const mode of SWITCH_MODES) test(`a coverage run (${mode}) that was stopped goes on without the missing sample the same way, through all its later rounds`, async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'study-desktop-retry-rounds-'));
   const coverage = { roundLimit: 8, roundTimeoutMs: 120_000 };
-  const service = new StudyService(root, { coverage });
-  t.after(async () => { await service.dispose(); await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
-  await pinStaged(service);
   const model = sectionedModel(), state = { hang: false };
-  service.complete = async (system, prompt, context = {}) => {
-    if (state.hang && /^Prepare supported/.test(system) && context.signal) await new Promise((_, reject) => { context.signal.addEventListener('abort', () => reject(context.signal.reason), { once: true }); });
+  const complete = async (system, prompt, context = {}) => {
+    if (state.hang && asksForAnswers(system, prompt) && context.signal) await new Promise((_, reject) => { context.signal.addEventListener('abort', () => reject(context.signal.reason), { once: true }); });
     return model.complete(system, prompt, context);
   };
+  const service = new StudyService(root, { coverage, complete, ...switchOptions(mode, { complete, paths: ['generation'] }) });
+  t.after(async () => { await service.dispose(); await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
+  await pinStaged(service);
   service.light = async (system, prompt) => JSON.stringify({ sections: JSON.parse(prompt.split('\n\n')[0]).sections.map((item) => ({ id: item.id, importance: 3, kind: 'definition', reason: `Reason for ${item.title}` })) });
   for (const source of world.sources) await service.call('source.add', { id: source.id, title: source.title, text: source.text, audio: source.audio });
   const sample = await service.call('source.add', { title: 'Sample paper', text: 'Sample question: which architecture is always best?' });
@@ -222,7 +231,7 @@ test('a coverage run that was stopped goes on without the missing sample the sam
   state.hang = false; coverage.roundTimeoutMs = 120_000;
   await assert.rejects(service.call('job.control', { jobId: top.jobId, action: 'retry' }), (error) => error.code === 'reference-material-missing');
   const retried = await service.call('job.control', { jobId: top.jobId, action: 'retry', allowMissingReferences: true });
-  const done = await settleJob(service, retried.jobId);
+  const done = await settleJob(service, retried.attemptId);
   assert.equal(done.status, 'complete', done.stage);
   const after = (await service.call('export')).drafts;
   assert.equal(after.length, 1);
