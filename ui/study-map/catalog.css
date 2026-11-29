@@ -87,7 +87,7 @@
       font-size: var(--fs-md);
       color: var(--text-faint);
     }
-    .map-legend span { display: inline-flex; align-items: center; gap: var(--space-1-5); }
+    .map-legend span:not(.sh-tooltip) { display: inline-flex; align-items: center; gap: var(--space-1-5); }
     .map-legend i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
     .map-tree, .map-topics, .map-children { list-style: none; margin: 0; padding: 0; }
     /* minmax(0, 1fr): a long course path (a parent course lists its chapters here) must truncate in its row, not widen the page. */

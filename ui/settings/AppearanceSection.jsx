@@ -1,19 +1,17 @@
 import React, { useEffect, useState } from 'react';
-import { ui, uiIsEnglish } from '../i18n.js';
+import { ui } from '../i18n.js';
 import { APPEARANCE_LABELS, APPEARANCE_OPTIONS } from '../appearance-prefs.js';
 import { FONT_NAME_MAX, cleanFontName } from '../font-presets.js';
-import { Button, Disclosure, Field, Hint, InlineMessage, SegmentedControl, SettingsSection, Switch, TextInput } from '../components/index.js';
+import { Button, Disclosure, Field, Hint, InlineMessage, SegmentedControl, SettingsSection, TextInput } from '../components/index.js';
 import { useLiteViewSetting } from '../use-lite-view.js';
+import { appearanceStore } from '../use-appearance.js';
 import { playSound, playSoundPreview, stopSoundPreview } from '../sound-effects.js';
 import AppearanceTransfer from './AppearanceTransfer.jsx';
 
 /** The choices of one appearance setting, from the module's own lists (so a new value shows up here by itself). */
 const appearanceOptions = (kind) => APPEARANCE_OPTIONS[kind].map((value) => {
   const label = APPEARANCE_LABELS[kind]?.[value];
-  const text = kind === 'minimal' && label === '关闭' && uiIsEnglish()
-    ? ui('关')
-    : label ? ui(label) : kind === 'scale' ? `${value}%` : String(value);
-  return { value, label: text };
+  return { value, label: label ? ui(label) : kind === 'scale' ? `${value}%` : String(value) };
 });
 
 /** The name of a font installed on this computer (the `custom` typeface), typed. Only a name that passes cleanFontName is applied; anything
@@ -41,13 +39,42 @@ function AppearanceReset({ onReset }) {
   );
 }
 
-/** 简洁版 (ui/lite-view.js), at the top of the section. It is a choice of this browser with its own key, so 恢复默认外观 below does not reach it. */
-function LiteViewSwitch() {
-  const [on, setOn] = useLiteViewSetting();
+/** 界面模式 (完整 / 简洁 / 极简), the one top-level switch unifying 简洁版 (study-lite-view) and 极简模式 (study-interface.minimal). */
+function InterfaceModeField({ appearance }) {
+  const [liteOn, setLiteOn] = useLiteViewSetting();
+  const minimalOn = appearance.minimal === 'on';
+  const mode = minimalOn ? 'minimal' : liteOn ? 'lite' : 'full';
+  const setMinimal = (next) => {
+    if (appearance.onMinimal) appearance.onMinimal(next);
+    else appearanceStore.update({ minimal: next });
+  };
+  const onChange = (next) => {
+    if (next === 'minimal') {
+      stopSoundPreview();
+      if (!minimalOn) setMinimal('on');
+      return;
+    }
+    if (next === 'lite') {
+      if (minimalOn) setMinimal('off');
+      if (!liteOn) setLiteOn(true);
+      return;
+    }
+    if (liteOn) setLiteOn(false);
+    if (minimalOn) setMinimal('off');
+  };
+  const hint = mode === 'minimal'
+    ? ui('极简模式已开启：侧栏仅留核心入口，首页去掉顶部横幅/计划/准备卡片并将今日学习压成一行，压平卡片并隐藏声景、印谱与特效，启动直达学习库、待办按天单列，临时静音停动画；切回「完整」即原样恢复。')
+    : ui('「简洁」只收起侧栏和首页的非练题区块，不删数据也不改复习安排；「极简」在此之上压平卡片、去掉今日计划与课程准备、隐藏声景/印谱/特效、启动直达学习库并精简顶栏与待办。');
   return (
-    <div data-tour="settings-appearance-lite">
-      <Switch name="lite-view" data-usage="settings.lite-view" label={ui('简洁版')} checked={on} onChange={setOn}
-        hint={ui('侧栏和首页只留练题常用的部分，其余页面仍在「更多」里；不删数据，也不改复习安排。')} />
+    <div data-tour="settings-appearance-minimal">
+      <Field group label={ui('界面模式')} width="full" data-tour="settings-appearance-lite" data-usage="settings.lite-view" hint={hint}>
+        <SegmentedControl label={ui('界面模式')} value={mode} onChange={onChange}
+          options={[
+            { value: 'full', label: ui('完整') },
+            { value: 'lite', label: ui('简洁') },
+            { value: 'minimal', label: ui('极简') },
+          ]} />
+      </Field>
     </div>
   );
 }
@@ -59,31 +86,18 @@ const Choice = ({ label, hint, value, onChange, kind, ...rest }) => (
   </Field>
 );
 
-/** The interface language and appearance, the same two switches as the sidebar's, for people who look for them here. Open: language, look, minimal mode, accent colour, size, sound effects (and 恢复默认外观); the rest (typefaces, animation, contrast, density, corners, carrying the look to another computer) is behind 更多外观选项. */
+/** The interface language and appearance, the same two switches as the sidebar's, for people who look for them here. Open: interface mode, language, look, accent colour, size, sound effects (and 恢复默认外观); the rest (typefaces, animation, contrast, density, corners, carrying the look to another computer) is behind 更多外观选项. */
 export default function AppearanceSection({ appearance }) {
   if (!appearance) return null;
   const minimal = appearance.minimal === 'on';
   return (
     <SettingsSection className="appearance-settings" tour="settings-appearance" title={ui('界面')}>
-      <LiteViewSwitch />
+      <InterfaceModeField appearance={appearance} />
       <Field group label={ui('界面语言')} width="full" data-tour="settings-appearance-language">
         <SegmentedControl label={ui('界面语言')} value={appearance.language} onChange={appearance.onLanguage}
           options={[{ value: 'zh', label: '中文' }, { value: 'en', label: 'English' }]} />
       </Field>
       <Choice data-tour="settings-appearance-theme" label={ui('外观')} value={appearance.theme} onChange={appearance.onTheme} kind="theme" />
-      {appearance.onMinimal && (
-        <Choice
-          data-tour="settings-appearance-minimal"
-          label={ui('极简模式')}
-          value={appearance.minimal || 'off'}
-          onChange={(value) => {
-            if (value === 'on') stopSoundPreview();
-            appearance.onMinimal(value);
-          }}
-          kind="minimal"
-          hint={ui('开启后隐藏书房声景、小笺、印谱与手绘特效并压平卡片；启动停留在「学习库」不自动跳待办，将待办「今日」收为单列（隐藏上下午分栏与番茄钟）并精简顶栏；同时临时静音互动音效并停用动画，关闭后原样恢复原有设置与印谱记录。')}
-        />
-      )}
       {appearance.onAccent && <Choice data-tour="settings-appearance-accent" label={ui('强调色')} value={appearance.accent} onChange={appearance.onAccent} kind="accent" />}
       {appearance.onScale && <Choice data-tour="settings-appearance-scale" label={ui('界面大小')} value={appearance.scale} onChange={appearance.onScale} kind="scale"
         hint={ui('缩放整个界面（文字、按钮和间距一起），50% 到 200%：低于 100% 时一屏放得下更多，字也更小；「跟随窗口」只在窗口变宽时自动放大。阅读和做题页另有 Aa 可以单独调字号和宽度。')} />}

@@ -168,14 +168,14 @@ test('the setting: off by default, kept under its own key only, read again when 
   app.liteViewStore.set(false);
 });
 
-test('the switch sits at the top of 设置 › 界面 with its hint, shows the saved value and writes only it', async () => {
+test('the interface mode control sits at the top of 设置 › 界面, shows the saved value and writes only LITE_VIEW_KEY for 简洁', async () => {
   fresh();
-  const appearance = { language: 'zh', theme: 'auto', accent: 'cinnabar', onLanguage() {}, onTheme() {}, onReset() {} };
+  const appearance = { language: 'zh', theme: 'auto', minimal: 'off', accent: 'cinnabar', onLanguage() {}, onTheme() {}, onMinimal() {}, onReset() {} };
   const html = withLite(false, () => renderToStaticMarkup(h(app.AppearanceSection, { appearance })));
   assert.ok(html.indexOf('data-tour="settings-appearance-lite"') > 0 && html.indexOf('data-tour="settings-appearance-lite"') < html.indexOf('data-tour="settings-appearance-language"'), 'first in the section');
-  assert.match(html, /侧栏和首页只留练题常用的部分，其余页面仍在「更多」里；不删数据，也不改复习安排。/);
-  assert.match(html, /role="switch"/);
-  assert.doesNotMatch(html.slice(0, html.indexOf('settings-appearance-language')), /checked=""/);
+  assert.match(html, /界面模式/);
+  assert.match(html, />完整<[\s\S]*>简洁<[\s\S]*>极简</);
+  assert.match(html, /「简洁」只收起侧栏和首页的非练题区块/);
   assert.equal(categoryForAnchor('settings-appearance-lite'), 'appearance');
 
   fresh();
@@ -183,16 +183,24 @@ test('the switch sits at the top of 设置 › 界面 with its hint, shows the s
     export { createAppearanceStore } from './ui/appearance-prefs.js';`);
   ui.exports.liteViewStore.reload();
   const prefs = ui.exports.createAppearanceStore({ storage });
-  const view = ui.mount(ui.React.createElement(ui.exports.AppearanceSection, { appearance: { ...appearance, onReset: prefs.reset } }));
-  const box = () => view.find((node) => node.type === 'input' && node.props.role === 'switch' && node.props['data-usage'] === 'settings.lite-view');
-  assert.equal(box().props.checked, false);
-  await view.act(() => box().props.onChange({ target: { checked: true } }));
-  assert.equal(box().props.checked, true);
+  const minimalCalls = [];
+  const view = ui.mount(ui.React.createElement(ui.exports.AppearanceSection, {
+    appearance: { ...appearance, onMinimal: (v) => minimalCalls.push(v), onReset: prefs.reset },
+  }));
+  const modeButton = (label) => view.find((node) => node.type === 'button' && /sh-seg__item/.test(node.props.className || '') && textOf(node) === label);
+  assert.equal(modeButton('完整').props['aria-pressed'], true);
+  assert.equal(modeButton('简洁').props['aria-pressed'], false);
+  await view.act(() => click(modeButton('简洁')));
+  assert.equal(modeButton('简洁').props['aria-pressed'], true);
   assert.equal(stored.get(rules.LITE_VIEW_KEY), 'on');
   assert.deepEqual([...new Set(written)], [rules.LITE_VIEW_KEY]);
+  assert.deepEqual(minimalCalls, [], 'selecting 简洁 never writes appearance.minimal');
   await view.act(() => click(view.find((node) => node.type === 'button' && /appearance-reset/.test(node.props.className || ''))));
-  assert.equal(box().props.checked, true, '恢复默认外观 leaves the switch on');
+  assert.equal(modeButton('简洁').props['aria-pressed'], true, '恢复默认外观 leaves 简洁 on');
   assert.equal(stored.get(rules.LITE_VIEW_KEY), 'on');
+  await view.act(() => click(modeButton('完整')));
+  assert.equal(modeButton('完整').props['aria-pressed'], true);
+  assert.equal(stored.get(rules.LITE_VIEW_KEY), 'off');
   view.unmount();
 });
 

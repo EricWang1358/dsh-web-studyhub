@@ -9,6 +9,7 @@ import { useNavAlert } from './use-nav-alert.js';
 import { useDrawerFrame } from './use-drawer-frame.js';
 import SidebarNav from './SidebarNav.jsx';
 import SidebarFooter from './SidebarFooter.jsx';
+import { useMinimalView } from '../use-lite-view.js';
 
 /* The sidebar, in one of two forms (ui/app/use-app-shell.js):
    - docked: the column on the left, with a button that puts it away;
@@ -18,11 +19,11 @@ import SidebarFooter from './SidebarFooter.jsx';
      button and on the backdrop, and gives the focus back to the menu button. It has every label: there is no row of bare icons.
    Both forms draw the same rows (SidebarNav, SidebarFooter). In the drawer, choosing a page closes it. */
 
-function Brand({ onCollapse }) {
+function Brand({ onCollapse, minimal = false }) {
   return (
     <div className="brand">
       <span className="brand-mark" aria-hidden="true"><Icon name="brand" size={30} /></span>
-      <div>{ui('StudyHub')}<small>{ui('每道题都点得回原页')}</small></div>
+      <div>{ui('StudyHub')}{!minimal && <small>{ui('每道题都点得回原页')}</small>}</div>
       {onCollapse && (
         <Button variant="quiet" size="sm" className="collapse-toggle" data-tour="nav-collapse" data-usage="nav.collapse" aria-label={ui('收起侧边栏')}
           title={ui('收起侧边栏')} onClick={onCollapse}>
@@ -37,11 +38,12 @@ const AppSidebar = React.memo(function AppSidebar() {
   useInjectCss(css, 'study-app-shell');
   useInjectCss(drawerCss, 'study-nav-drawer');
   const shell = useAppSelector((s) => s.shell);
+  const minimalView = useMinimalView();
   const { alert, reason, tasks } = useNavAlert();
   useDrawerFrame(shell.rootRef, shell.navDrawer && shell.navOpen);
   const body = (<><SidebarNav alert={alert} reason={reason} tasks={tasks} /><SidebarFooter /></>);
   if (!shell.navDrawer) {
-    return <aside className="sidebar"><Brand onCollapse={() => shell.setSidebarCollapsed(true)} />{body}</aside>;
+    return <aside className="sidebar"><Brand onCollapse={() => shell.setSidebarCollapsed(true)} minimal={minimalView} />{body}</aside>;
   }
   if (!shell.navOpen) return null;
   const close = () => shell.setNavOpen(false);

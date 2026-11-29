@@ -9,7 +9,7 @@ import { bookEntryPage } from '../book/model.js';
 import { NAV_DEFAULTS, NAV_GROUPS, NAV_MORE_KEY, groupOf, moreIsOpen, useNavOrder } from '../nav-order.js';
 import { useReorderHint } from '../nav-reorder-hint.js';
 import { liteNavOrder, liteShows } from '../lite-view.js';
-import { useLiteView } from '../use-lite-view.js';
+import { useLiteView, useMinimalView } from '../use-lite-view.js';
 import { usePersistentState } from '../storage.js';
 import { Button } from '../components/index.js';
 import { flag } from './use-app-shell.js';
@@ -48,8 +48,9 @@ export default function SidebarNav({ alert, reason, tasks }) {
   const navRef = useRef(null), [navMark, setNavMark] = useState(null);
   const navOrder = useNavOrder(NAV_DEFAULTS, navRef);
   const { order } = navOrder;
-  // The order as drawn: the learner's own, or in 简洁版 a view of it (more pages under 「更多」). Moving rows is off then, so what is drawn is never saved.
+  // The order as drawn: the learner's own, or in 简洁版/极简模式 a view of it (more pages under 「更多」). Moving rows is off then, so what is drawn is never saved.
   const lite = useLiteView();
+  const minimalView = useMinimalView();
   const drawn = useMemo(() => liteNavOrder(order, lite), [order, lite]);
   const canReorder = liteShows(lite, 'nav.reorder');
   /* 「更多」: open when the learner opened it (remembered), and while the page on screen is one of its pages, unless they closed it right there. */
@@ -122,8 +123,10 @@ export default function SidebarNav({ alert, reason, tasks }) {
     <nav ref={navRef} className={'side-nav' + (navOrder.lifted ? ' is-reordering' : '')} data-tour="nav" aria-label={ui('导航')}>
       {navMark && <span className="nav-mark" aria-hidden="true" style={{ transform: `translateY(${navMark.top}px)`, height: navMark.height }} />}
       <NavGroup id="main" label="主导航" hidden>
-        <ResumeNavItem lastRun={lastRun} hasDecks={!!data?.decks.length} ready={!!data} active={navPage === 'review'} alert={alert?.id === 'review' ? reason : undefined}
-          disabled={!data || busy || !pageAvailable(data, 'review')} onClick={intents.resumeOrStart} />
+        {!minimalView && (
+          <ResumeNavItem lastRun={lastRun} hasDecks={!!data?.decks.length} ready={!!data} active={navPage === 'review'} alert={alert?.id === 'review' ? reason : undefined}
+            disabled={!data || busy || !pageAvailable(data, 'review')} onClick={intents.resumeOrStart} />
+        )}
         {liteShows(lite, 'nav.coach') && data?.coach?.ready > 0 && pageAvailable(data, 'review') && <CoachNavItem ready={data.coach.ready} disabled={busy} onClick={session.onCoachPractice} />}
         {shown('main').map(row)}
       </NavGroup>

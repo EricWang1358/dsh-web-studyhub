@@ -7,8 +7,8 @@ import { useMethodAlternativeOpen } from '../method-alternatives.js';
 import RoundSetup from '../review/RoundSetup.jsx';
 import LetterpressNumber from '../letterpress/LetterpressNumber.jsx';
 
-/** The right of the home desk: the one card with today's count and its one action (a newcomer's three steps are the first-run line's compact card, ui/first-run). `quiet`: the 下一步 card above holds the page's primary button (ui/study-map/NextStepCard.jsx), so this action is a secondary one. `extra`: a line that comes later (重读 N 段), drawn under the action and outside the card's body, so its coming never moves the action. */
-export default function TodayCard({ plan, todayLabel, quiet = false, extra = null }) {
+/** The right of the home desk: the one card with today's count and its one action (a newcomer's three steps are the first-run line's compact card, ui/first-run). `quiet`: the 下一步 card above holds the page's primary button (ui/study-map/NextStepCard.jsx), so this action is a secondary one. `compact`: in Minimal Mode, collapses the tall card into one horizontal strip so the deck list rises to the first screen. `extra`: a line that comes later (重读 N 段), drawn under the action and outside the card's body, so its coming never moves the action. */
+export default function TodayCard({ plan, todayLabel, quiet = false, compact = false, extra = null }) {
   const { act, busy } = useStudy();
   const openAlt = useMethodAlternativeOpen();
   const advanceStage = () => {
@@ -20,6 +20,36 @@ export default function TodayCard({ plan, todayLabel, quiet = false, extra = nul
       stageIndex: plan.stageAdvance.targetIndex,
     });
   };
+  const goButton = plan.action && (
+    <Button variant={quiet ? "secondary" : "primary"} className={plan.action.icon ? "today-go today-go--lead" : "today-go"} icon={plan.action.icon} iconEnd={plan.action.icon ? undefined : "arrow-right"} disabled={plan.action.disabled} lock={busy} data-usage="home.start" onClick={plan.action.run}>
+      {plan.action.label}
+    </Button>
+  );
+  const setupButton = plan.roundSetup && (
+    <RoundSetup data={plan.roundSetup.data} context={plan.roundSetup.context} chapterRefs={plan.roundSetup.chapterRefs}
+      onStart={plan.roundSetup.start} className="today-setup" />
+  );
+  if (compact) {
+    const countValue = typeof plan.count === 'number' && Number.isFinite(plan.count) ? String(plan.count) : plan.count;
+    return (
+      <div className="today-bar" data-tour="home-today">
+        <div className="today-bar__copy">
+          <span className="today-bar__eyebrow">{plan.eyebrow}</span>
+          <strong className="today-bar__count">
+            {countValue}
+            {plan.unit ? <span>{plan.unit}</span> : null}
+          </strong>
+          {plan.detail && <span className="today-bar__detail">{plan.detail}</span>}
+        </div>
+        {plan.action && (
+          <div className="today-bar__actions">
+            {setupButton}
+            {goButton}
+          </div>
+        )}
+      </div>
+    );
+  }
   return (
     <div className="today-stack" data-depth={plan.depth} data-tour="home-today">
       <div className="today-card sh-paper-card">
@@ -57,12 +87,9 @@ export default function TodayCard({ plan, todayLabel, quiet = false, extra = nul
         )}
         {plan.action && (
           <div className="today-go-row">
-            <Button variant={quiet ? "secondary" : "primary"} className={plan.action.icon ? "today-go today-go--lead" : "today-go"} icon={plan.action.icon} iconEnd={plan.action.icon ? undefined : "arrow-right"} disabled={plan.action.disabled} lock={busy} data-usage="home.start" onClick={plan.action.run}>
-              {plan.action.label}
-            </Button>
+            {goButton}
             {/* 本轮设置: one more click for a round that is not the day's usual (ui/review/RoundSetup.jsx); the button beside it is unchanged. */}
-            {plan.roundSetup && <RoundSetup data={plan.roundSetup.data} context={plan.roundSetup.context} chapterRefs={plan.roundSetup.chapterRefs}
-              onStart={plan.roundSetup.start} className="today-setup" />}
+            {setupButton}
           </div>
         )}
         </div>

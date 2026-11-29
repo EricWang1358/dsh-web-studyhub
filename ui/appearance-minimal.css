@@ -121,4 +121,74 @@
   .study-seat[data-minimal='on'] .tour-pop::before {
     border-color: var(--line-strong);
   }
+
+  /* 5. 极简首页首屏收敛：紧凑单列头部 + 一行今日操作条，让题组列表直接置顶 */
+  .study-app[data-minimal='on'] .page {
+    padding-top: var(--space-5);
+  }
+  .study-app[data-minimal='on'] .sidebar .brand {
+    margin-bottom: var(--space-3);
+  }
+  .study-app[data-minimal='on'] .desk.is-minimal {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-3);
+    padding: 0 0 var(--space-4);
+    margin-bottom: var(--space-4);
+  }
+  .study-app[data-minimal='on'] .desk.is-minimal > .desk-intro {
+    gap: var(--space-2);
+    padding-top: 0;
+  }
+  .study-app[data-minimal='on'] .desk.is-minimal .course-header {
+    margin-bottom: 0;
+  }
+  .study-app[data-minimal='on'] .today-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3) var(--space-4);
+    padding: var(--space-3) var(--space-4);
+    background: var(--bg-surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+  }
+  .study-app[data-minimal='on'] .today-bar__copy {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-1) var(--space-3);
+    min-width: 0;
+  }
+  .study-app[data-minimal='on'] .today-bar__eyebrow {
+    font-size: var(--fs-sm);
+    color: var(--text-muted);
+  }
+  .study-app[data-minimal='on'] .today-bar__count {
+    display: inline-flex;
+    align-items: baseline;
+    gap: var(--space-1);
+    font-size: var(--fs-xl);
+    font-variant-numeric: tabular-nums;
+    color: var(--text);
+  }
+  .study-app[data-minimal='on'] .today-bar__count span {
+    font-size: var(--fs-sm);
+    font-weight: var(--fw-regular);
+    color: var(--text-muted);
+  }
+  .study-app[data-minimal='on'] .today-bar__detail {
+    font-size: var(--fs-sm);
+    color: var(--text-muted);
+  }
+  .study-app[data-minimal='on'] .today-bar__actions {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin-left: auto;
+  }
+  .study-app[data-minimal='on'] .today-bar__actions .today-go {
+    width: auto;
+    margin-top: 0;
+  }
 }

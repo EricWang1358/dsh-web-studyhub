@@ -20,6 +20,7 @@ const m = await loadUi(`
   export { StudyServicesContext } from './ui/study-context.jsx';
   export { default as AppTopbar } from './ui/app/AppTopbar.jsx';
   export { useInitialLanding, fallbackLandingPage } from './ui/app/use-initial-landing.js';
+  export { default as Board } from './ui/Board.jsx';
   export { default as TodayView } from './ui/board/TodayView.jsx';
   export { cardMenuItems } from './ui/board/Card.jsx';
   export { setUiLanguage } from './ui/i18n.js';
@@ -33,6 +34,7 @@ async function loadWithMinimalAppearance() {
         export { StudyServicesContext } from './ui/study-context.jsx';
         export { default as AppTopbar } from './ui/app/AppTopbar.jsx';
         export { useInitialLanding } from './ui/app/use-initial-landing.js';
+        export { default as Board } from './ui/Board.jsx';
         export { default as TodayView } from './ui/board/TodayView.jsx';
         export { setUiLanguage } from './ui/i18n.js';
       `,
@@ -557,4 +559,21 @@ test('TodayView & board.css: minimal=true merges AM/PM lanes into one daily list
   const stdBar = inspectTimerBarProps(false);
   assert.equal(typeof stdBar.barProps.onOpenFullscreen, 'function');
   assert.equal(stdBar.barProps.onCancel, undefined);
+
+  // Minimal Mode hides the dailyPlan ("今天先做什么") slot on both TodayView and Board's All-tasks tab.
+  const planNode = React.createElement('section', { 'data-testid': 'daily-plan-slot' }, '今天先做什么');
+  const todayWithPlanStd = renderToday(m, { board, today, minimal: false, extraProps: { dailyPlan: planNode } });
+  const todayWithPlanMin = renderToday(m, { board, today, minimal: true, extraProps: { dailyPlan: planNode } });
+  assert.match(todayWithPlanStd, /data-testid="daily-plan-slot"/);
+  assert.doesNotMatch(todayWithPlanMin, /data-testid="daily-plan-slot"/);
+
+  const renderBoardAll = (mod) => renderToStaticMarkup(React.createElement(mod.Board, {
+    state: { board, error: '', conflict: false, busy: false, mutate: async () => true, refresh: async () => {}, clearError: noop },
+    library: { root: '/lib', courses: [] },
+    today,
+    view: 'all',
+    dailyPlan: planNode,
+  }));
+  assert.match(renderBoardAll(m), /data-testid="daily-plan-slot"/);
+  assert.doesNotMatch(renderBoardAll(minimalMod), /data-testid="daily-plan-slot"/);
 });

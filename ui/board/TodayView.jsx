@@ -333,7 +333,7 @@ export default function TodayView({
 
       <div className="board-today__workspace">
         <div className="board-today__main">
-          {dailyPlan && <div className="board-today__daily">{dailyPlan}</div>}
+          {!minimal && dailyPlan && <div className="board-today__daily">{dailyPlan}</div>}
 
           <section
             className={`board-today__list${minimal && drop?.lane === 'daily' && open.length === 0 ? ' is-over' : ''}`}

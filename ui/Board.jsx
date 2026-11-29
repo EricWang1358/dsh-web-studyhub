@@ -16,6 +16,7 @@ import { useBoardTimer } from "./board/use-board-timer.js";
 import { boardColumnLabel, cardsText, stamp, studyRefLabel } from "./board/meta.js";
 import css from "./board/board.css";
 import { useScrollEdges } from "./components/use-scroll-edges.js";
+import { useMinimalMode } from "./use-appearance.js";
 
 export { boardColumnLabel };
 
@@ -226,6 +227,7 @@ function ArchiveList({ board, readOnly, library, onRestore, onDelete, onBack }) 
 export default function Board({ state, library, today: todayProp, view: viewProp, defaultView = "all", onViewChange, onOrigin, onStudyRef, studyRef, onClearStudyRef,
   composeOnArrive = false, onComposeOpened, dailyPlan, dailyTaskIds, dailyBudgetMinutes, planAnswer, nowMs, onBoardChanged, onOpenPlan, onPracticeScope }) {
   useInjectCss(css, "study-board");
+  const minimal = useMinimalMode();
   const { board, error, conflict, busy, mutate, refresh, clearError } = state;
   const today = todayProp || localDate();
   const [ownView, setOwnView] = useState(() => (composeOnArrive && studyRef ? "all" : defaultView));
@@ -716,7 +718,7 @@ export default function Board({ state, library, today: todayProp, view: viewProp
         />
       </TabPanel>
       <TabPanel id={tabsId} value="all" selected={activeTab} tabIndex={undefined} className="board-panel">
-        {dailyPlan}
+        {!minimal && dailyPlan}
         {(total > 0 || filtering) && <FilterBar query={query} labels={labels} onChange={setQuery} open={filterOpen} onToggle={() => setFilterOpen(!filterOpen)} matched={matched} total={total} />}
         {empty && !showColumns && <EmptyState icon="check" title={ui("还没有待办")} className="board-empty"
           description={ui("把想做的事记在这里。在复习、题目或学习流里点「加入待办」，会把当前内容一起记下来。")}

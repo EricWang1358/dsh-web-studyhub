@@ -55,7 +55,7 @@ function OtherRuns({ runs, otherCourse, resume, endRun }) {
 
 /** The left of the home desk: the course heading, the way to the 总纲 beside the course title, the course route, method, mastery, the next step and the other ways to start.
     `lite` (ui/lite-view.js): the course heading and the ways to start stay; the course's extras are left out. `nextShown`: the 下一步 card is on the page. */
-export default function DeskIntro({ data, home, mastery, start, resume, endRun, onFocus, onCourseSettings, onGenerateFocus, onShowOutline, onOpenMasteryMap, lite = false, nextShown = false }) {
+export default function DeskIntro({ data, home, mastery, start, resume, endRun, onFocus, onCourseSettings, onGenerateFocus, onShowOutline, onOpenMasteryMap, lite = false, minimal = false, nextShown = false }) {
   const { busy } = useStudy();
   const { route, starter, headline, plan, alternatives, otherRuns, otherCourse } = home;
   const currentEntry = (data.focus?.courses || []).find((course) => course.name === data.focus?.course);
@@ -102,7 +102,7 @@ export default function DeskIntro({ data, home, mastery, start, resume, endRun, 
         </p>
       )}
       {plan.kind === 'empty' && <p className="desk-also"><HandOff id="guide.start" lead={ui('不知道从哪开始？')} what={ui('让主会话看一眼你的学习库，再说两三条能马上开始的路。')} disabled={busy} /></p>}
-      {plan.kind !== 'empty' && (alternatives.length > 0 || frontDoor) && (
+      {!minimal && plan.kind !== 'empty' && (alternatives.length > 0 || frontDoor) && (
         <details className="desk-more">
           <summary>{ui('其他开始方式')}</summary>
           {alternatives.length > 0 && <p className="desk-also">
