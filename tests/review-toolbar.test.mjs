@@ -351,3 +351,10 @@ test("斩掉此题 is disabled while the question is graded in the background an
     assert.doesNotMatch(grading.replace(/data-usage="[^"]*"/g, ""), han);
   } finally { setUiLanguage("zh"); }
 });
+
+test("#1752: an item of 更多 that is still working shows it on 更多, which is what stays on screen after the menu closes", () => {
+  setUiLanguage("zh");
+  const trigger = (resourceActions) => render({ feedback: null }, { resourceActions }).match(/<button[^>]*review-more-trigger[^>]*>/)?.[0] || "";
+  assert.match(trigger([{ id: "sidebar-run", label: "在右栏打开", busy: true, disabled: true, run() {} }]), /aria-busy="true"/);
+  assert.doesNotMatch(trigger([{ id: "sidebar-run", label: "在右栏打开", busy: false, run() {} }]), /aria-busy/);
+});
