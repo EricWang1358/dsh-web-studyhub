@@ -30,7 +30,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/card-kinds.js`: 14 ui files; contexts generation, library, recording, study; 26 other lib files
 - `lib/case-study.js`: 7 ui files; contexts bank, generation, library, study; 17 other lib files
 - `lib/chemistry-balance.js`: 1 ui file
-- `lib/cloze-text.js`: 4 ui files; contexts bank, study; 19 other lib files
+- `lib/cloze-text.js`: 4 ui files; contexts bank, study; 20 other lib files
 - `lib/converted-document.js`: 1 ui file; contexts audio, materials; 3 other lib files
 - `lib/course-book-ai-anchor.js`: 1 ui file
 - `lib/course-book-ai-text.js`: 5 ui files; context generation; 5 other lib files
@@ -60,7 +60,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/exam-point-list.js`: 4 ui files; contexts generation, library, materials, study; 21 other lib files
 - `lib/exam-prep-roles.js`: 3 ui files; context generation
 - `lib/exam-prep-settings.js`: 2 ui files; contexts generation, system; 2 other lib files
-- `lib/exam-timing.js`: 3 ui files; context study; 2 other lib files
+- `lib/exam-timing.js`: 3 ui files; context study; 3 other lib files
 - `lib/fix-phrases.js`: 2 ui files; 2 other lib files
 - `lib/focus-points.js`: 1 ui file; contexts generation, study; 20 other lib files
 - `lib/footnote-html.js`: 3 ui files; 3 other lib files
@@ -191,7 +191,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/solution-exposure.js`: contexts jobs, study; 5 other lib files
 - `lib/source-query.js`: contexts bank, library
 - `lib/store-lock.js`: contexts library, materials; 8 other lib files
-- `lib/study-state.js`: contexts authoring, library, recording, study; 2 other lib files
+- `lib/study-state.js`: contexts authoring, library, recording, study; 3 other lib files
 - `lib/teaching.js`: contexts library, study; 1 other lib file
 - `lib/token-estimate.js`: contexts generation, library, materials; 5 other lib files
 - `lib/translation-source.js`: contexts authoring, study; 4 other lib files
