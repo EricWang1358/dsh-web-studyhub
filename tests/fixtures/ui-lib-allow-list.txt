@@ -18,6 +18,7 @@ lib/card-kinds.js
 lib/case-study.js
 lib/chemistry-balance.js
 lib/cloze-text.js
+lib/contexts/audio/live-excerpt-selection.js
 lib/contexts/generation/book/plan-parts.js
 lib/contexts/generation/paper-selection.js
 lib/contexts/generation/presets.js
@@ -79,7 +80,6 @@ lib/learner.js
 lib/leech.js
 lib/limits.js
 lib/live-correction-settings.js
-lib/live-excerpt-selection.js
 lib/live-local-install-text.js
 lib/live-local-models.js
 lib/live-loopback-install-text.js
