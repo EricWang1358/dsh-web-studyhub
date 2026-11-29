@@ -59,13 +59,21 @@ test('a Chinese sentence is shown once: the polished text, with the recognised o
   const html = render(page({}));
   const first = html.match(/<article[^>]*data-segment-id="1"[\s\S]*?<\/article>/)[0];
   assert.doesNotMatch(first, /live-chinese/);
-  assert.equal((first.match(/<p/g) || []).length, 2, 'the text, and the original inside the details');
+  assert.equal((first.match(/<p(?:\s|>)/g) || []).length, 2, 'the text, and the original inside the details');
   assert.match(first, /<details class="live-correction-original"><summary>查看识别原稿<\/summary><p>原稿<\/p>/);
   const fifth = html.match(/<article[^>]*data-segment-id="5"[\s\S]*?<\/article>/)[0];
   assert.doesNotMatch(fifth, /live-chinese/, 'a Chinese sentence that also has a (copied) translation is still one text');
   assert.equal((fifth.match(/这一句的译文重复/g) || []).length, 1);
   const fourth = html.match(/<article[^>]*data-segment-id="4"[\s\S]*?<\/article>/)[0];
   assert.match(fourth, /live-chinese/, 'an English sentence keeps its translation under it');
+});
+
+test('#1161 the marker is a pressed-state control and warmup is only offered after class', () => {
+  const item = render(h(m.Sentence, { segment: segment(1, 'A transaction commits'), onToggle: noop, onMark: noop, marked: true }));
+  assert.match(item, /<button[^>]*aria-pressed="true"[^>]*>/);
+  const onWarmup = noop;
+  assert.doesNotMatch(textOf(render(page({ status: 'live' }, { onWarmup }))), /课后热身/);
+  assert.match(textOf(render(page({ status: 'ended' }, { onWarmup }))), /课后热身/);
 });
 
 test('the transcript says one text, not original above and Chinese below, for a class that is all Chinese', () => {
