@@ -11,6 +11,12 @@ import { TriggerTip, TriggerValue, chosenOption } from './option-parts.jsx';
    on a page starts the load). Base UI appears only in select-impl.jsx and combobox-impl.jsx; pages import from ui/components. */
 const Impl = lazy(() => import('./select-impl.jsx'));
 
+export function SelectFrame({ name, value, children }) {
+  useComponentCss(css, 'study-select');
+  useComponentCss(fieldCss, 'study-fields');
+  return <>{children}{name !== undefined && <input type="hidden" name={name} value={value ?? ''} />}</>;
+}
+
 /** A closed trigger without Base UI: what shows until the popup code loads, and what a server render draws. It carries the same id and
     label wiring, so a Field's label already points at it. */
 export const TriggerShell = forwardRef(function TriggerShell({ options, value, placeholder, valueLabel, disabled, invalid, required, className, variant, children, ...rest }, ref) {
@@ -39,17 +45,14 @@ export const TriggerShell = forwardRef(function TriggerShell({ options, value, p
  * returns focus to the trigger. The popup is as wide as the trigger and as tall as the room below (or above) allows.
  */
 export const Select = forwardRef(function Select(props, ref) {
-  useComponentCss(css, 'study-select');
-  useComponentCss(fieldCss, 'study-fields');
   // onChange is the popup's; the closed shell has nothing to report.
   const { options = [], value, placeholder, valueLabel, disabled, invalid, required, className, name, onChange, ...rest } = props;
   return (
-    <>
+    <SelectFrame name={name} value={value}>
       <Suspense fallback={<TriggerShell ref={ref} options={options} value={value} placeholder={placeholder} valueLabel={valueLabel} disabled={disabled} invalid={invalid}
         required={required} className={className} {...rest} />}>
         <Impl ref={ref} {...props} name={undefined} />
       </Suspense>
-      {name !== undefined && <input type="hidden" name={name} value={value ?? ''} />}
-    </>
+    </SelectFrame>
   );
 });
