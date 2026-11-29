@@ -66,11 +66,19 @@ const ASSISTANT_DOCK_RATIO = 0.46;
 const ASSISTANT_DOCK_MIN_W = 36;
 const ASSISTANT_DOCK_MAX_W = 66;
 
-export function shellLayout(columns: number, rows: number, opts: { sidebarCollapsed: boolean; showKeyHints: boolean; launchpad?: boolean }) {
-  const navW = opts.launchpad ? 0 : sideNavWidth(columns, opts.sidebarCollapsed);
+export function shellLayout(
+  columns: number,
+  rows: number,
+  opts: { sidebarCollapsed: boolean; showKeyHints: boolean; launchpad?: boolean; practiceFocus?: boolean },
+) {
+  const railW = opts.launchpad ? 0 : sideNavWidth(columns, opts.sidebarCollapsed);
+  // A card being practised gets the whole width: the page list comes back when the round is left.
+  const navW = opts.practiceFocus ? 0 : railW;
   const bodyH = Math.max(3, rows - 1 - (opts.showKeyHints ? 1 : 0));
   const contentW = Math.max(20, columns - navW - 2);
-  return { navW, bodyH, contentW, contentH: bodyH };
+  // Whether a panel opens beside the page is decided on the width right of the page list even while
+  // that list is hidden for practice: hiding it widens the card, it does not move the split points.
+  return { navW, bodyH, contentW, contentH: bodyH, splitBasisW: columns - railW };
 }
 
 export const AppShell = memo(function AppShell({
@@ -86,6 +94,7 @@ export const AppShell = memo(function AppShell({
   const { columns, rows } = useStableWindowSize();
 
   const page = useTuiStore((s) => s.page);
+  const practiceCardOnScreen = useTuiStore((s) => s.practiceCardOnScreen);
   const lang = useTuiStore((s) => s.preferences.language);
   const asciiMode = useTuiStore((s) => Boolean(s.preferences.asciiMode));
   const sidebarCollapsed = useTuiStore((s) => s.preferences.sidebarCollapsed);
@@ -145,13 +154,15 @@ export const AppShell = memo(function AppShell({
   const routing = useRef({ overlayOpen, inputCaptured, showLaunchpad });
   routing.current = { overlayOpen, inputCaptured, showLaunchpad };
 
-  const { navW, bodyH, contentW: fullContentW } = shellLayout(columns, rows, {
+  const { navW, bodyH, contentW: fullContentW, splitBasisW } = shellLayout(columns, rows, {
     sidebarCollapsed,
     showKeyHints,
     launchpad: showLaunchpad || (assistantOpen && assistantFullscreen),
+    // The practice page reports when it is drawing a card; its loading, empty and summary screens keep the page list.
+    practiceFocus: page === 'review' && practiceCardOnScreen,
   });
   const dockActive = assistantOpen && !assistantFullscreen && !showLaunchpad;
-  const dockSideBySide = dockActive && columns - navW >= LAYOUT_BP.DOCK_SIDE_BY_SIDE;
+  const dockSideBySide = dockActive && splitBasisW >= LAYOUT_BP.DOCK_SIDE_BY_SIDE;
   const dockW = dockSideBySide ? assistantDockWidth(columns - navW) : Math.max(20, columns - navW - 2);
   const dockH = dockSideBySide ? bodyH : Math.max(8, Math.floor(bodyH * 0.42));
   const contentW = dockSideBySide ? Math.max(24, columns - navW - dockW - 2) : fullContentW;

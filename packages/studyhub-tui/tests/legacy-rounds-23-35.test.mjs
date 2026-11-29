@@ -964,7 +964,7 @@ describe('Round 25: CommandPalette Scoped Prefixes, RoundConfigModal & Review Un
         !s.includes('定制本轮练习') &&
         !s.includes('正在准备复习队列') &&
         !s.includes('Preparing review queue') &&
-        (s.includes('[h]AI讲解') || s.includes('[h]AI Help') || s.includes('1/')),
+        (/h {1,2}(AI讲解|AI Help)/.test(s) || s.includes('1/')),
       { timeoutMs: 10_000, label: 'ReviewView started from RoundConfigModal' },
     );
     tty.assertHealthyScreen(reviewScreen, 120, 36, 'ReviewView started from RoundConfigModal');
@@ -982,7 +982,7 @@ describe('Round 25: CommandPalette Scoped Prefixes, RoundConfigModal & Review Un
 
     if (cardKind === 'flashcard' || cardKind === 'open' || cardKind === 'short_answer' || cardKind === 'case') {
       tty.send(' ');
-      await tty.waitFor((s) => s.includes('FSRS-6 记忆评分') || s.includes('FSRS-6 Rating'), {
+      await tty.waitFor((s) => s.includes('记得怎么样') || s.includes('How well'), {
         timeoutMs: 8_000,
         label: 'Card revealed for FSRS rating',
       });
@@ -1132,7 +1132,7 @@ describe('Round 26: SkeletonView CourseRoute, TopicGroups & NodeEdit Modals', ()
         !s.includes('Course Route') &&
         !s.includes('正在准备复习队列') &&
         !s.includes('Preparing review queue') &&
-        (s.includes('[h]AI讲解') || s.includes('[h]AI Help') || s.includes('1/')),
+        (/h {1,2}(AI讲解|AI Help)/.test(s) || s.includes('1/')),
       { timeoutMs: 10_000, label: 'ReviewView started from CourseRouteModal' },
     );
     tty.assertHealthyScreen(reviewScreen, 120, 36, 'ReviewView from CourseRouteModal');

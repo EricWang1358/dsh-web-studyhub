@@ -13,6 +13,7 @@ import { Modal, modalContentWidth } from '../../components/Modal.js';
 import { TextInput } from '../../components/TextInput.js';
 import { VirtualList, type VirtualListRenderContext } from '../../components/VirtualList.js';
 import { displayWidth, padDisplay, truncateDisplay } from '../../render/cjk.js';
+import { masteryLevelLabel } from '../../mastery-level.js';
 
 export interface StudyMapModalProps {
   host: HostClient;
@@ -204,21 +205,6 @@ type GraphRow =
       inCount: number;
       outCount: number;
     };
-
-function levelTag(level: string | undefined, lang: 'zh' | 'en', compact: boolean): string {
-  switch (level) {
-    case 'mastered':
-      return compact ? t(lang, '掌', 'M') : t(lang, '掌握', 'MST');
-    case 'familiar':
-      return compact ? t(lang, '熟', 'F') : t(lang, '熟悉', 'FAM');
-    case 'learning':
-      return compact ? t(lang, '学', 'L') : t(lang, '学习', 'LRN');
-    case 'weak':
-      return compact ? t(lang, '弱', 'W') : t(lang, '薄弱', 'WEAK');
-    default:
-      return compact ? t(lang, '新', 'N') : t(lang, '新题', 'NEW');
-  }
-}
 
 function levelToneColor(
   level: string | undefined,
@@ -959,8 +945,8 @@ export const StudyMapModal = memo(function StudyMapModal({
 
       if (row.kind === 'edge') {
         const tag = compact ? t(lang, '[链]', '[E]') : t(lang, '[前置]', '[EDGE]');
-        const preLvl = levelTag(row.prereqLevel, lang, true);
-        const depLvl = levelTag(row.depLevel, lang, true);
+        const preLvl = masteryLevelLabel(row.prereqLevel, lang, true);
+        const depLvl = masteryLevelLabel(row.depLevel, lang, true);
         const rightBadge = ` [${preLvl}${arrow}${depLvl}]`;
         const prefix = `${pointer}${tag} `;
         const midArrow = ` ${arrow} `;
@@ -1003,7 +989,7 @@ export const StudyMapModal = memo(function StudyMapModal({
       if (row.kind === 'card') {
         const indent = '    ';
         const tag = compact ? t(lang, '[卡]', '[C]') : t(lang, '[题目]', '[CARD]');
-        const lvl = levelTag(row.level, lang, compact);
+        const lvl = masteryLevelLabel(row.level, lang, compact);
         const badgeStr = `[${lvl}]`;
         const ioParts: string[] = [];
         if (row.inCount > 0) ioParts.push(`${inArrow}${row.inCount}`);

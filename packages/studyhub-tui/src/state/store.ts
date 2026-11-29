@@ -141,6 +141,8 @@ export interface TuiStoreState {
   refreshing: boolean;
   lastError: string | null;
   activeRunId: string | null;
+  /** True while the practice page is drawing a card of a running round (not its loading, empty or summary screens). */
+  practiceCardOnScreen: boolean;
   quitConfirmOpen: boolean;
   quitGuard: (() => boolean) | null;
 
@@ -192,6 +194,7 @@ export interface TuiStoreState {
   setRefreshing: (refreshing: boolean) => void;
   setLastError: (err: string | null) => void;
   setActiveRunId: (runId: string | null) => void;
+  setPracticeCardOnScreen: (onScreen: boolean) => void;
   setQuitConfirmOpen: (open: boolean) => void;
   registerQuitGuard: (guard: () => boolean) => () => void;
 
@@ -244,6 +247,7 @@ export const useTuiStore = create<TuiStoreState>((set, get) => ({
   refreshing: false,
   lastError: null,
   activeRunId: null,
+  practiceCardOnScreen: false,
   quitConfirmOpen: false,
   quitGuard: null,
 
@@ -414,6 +418,7 @@ export const useTuiStore = create<TuiStoreState>((set, get) => ({
   setRefreshing: (refreshing) => set({ refreshing }),
   setLastError: (lastError) => set({ lastError }),
   setActiveRunId: (activeRunId) => set({ activeRunId }),
+  setPracticeCardOnScreen: (practiceCardOnScreen) => set({ practiceCardOnScreen }),
   setQuitConfirmOpen: (quitConfirmOpen) => set({ quitConfirmOpen }),
   registerQuitGuard: (guard) => {
     quitGuards = [...quitGuards.filter((g) => g !== guard), guard];

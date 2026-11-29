@@ -394,7 +394,7 @@ describe('StudyHub TUI Core Views E2E, Deep Interactions & Memory Soak', () => {
     tty.send('r');
     const reviewScreen = await tty.waitFor(
       (s) =>
-        (s.includes('[h]讲解') || s.includes('[h]Help')) &&
+        /h {1,2}(AI讲解|AI Help)/.test(s) &&
         !s.includes('正在加载页面') &&
         !s.includes('Loading view') &&
         !s.includes('正在准备复习队列'),
@@ -724,8 +724,8 @@ describe('StudyHub TUI Core Views E2E, Deep Interactions & Memory Soak', () => {
     tty.send('\r');
     const reviewScreen = await tty.waitFor(
       (s) =>
-        (s.includes('[D]工具') || s.includes('[D]Tools')) &&
-        (s.includes('[t]带学') || s.includes('[t]Guided') || s.includes('[L]带学') || s.includes('[L]Teach')) &&
+        /h {1,2}(AI讲解|AI Help)/.test(s) &&
+        /t {1,2}(带学\/复述|Guided)/.test(s) &&
         !s.includes('正在准备复习队列'),
       { timeoutMs: 10_000, label: 'ReviewView launched from WrongBookView' },
     );

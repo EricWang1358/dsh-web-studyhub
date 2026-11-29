@@ -238,6 +238,8 @@ describe('Round 84 Track B3 — Review Quick Action Strip & [R] Redo', () => {
         theme: 'warm-amber',
         language: 'zh',
         asciiMode: true,
+        // The card draws its own key strip only when the shell footer (same keys) is switched off.
+        showKeyHints: false,
       },
       activeRunId: 'run-r84',
       snapshot: {

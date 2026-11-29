@@ -530,7 +530,7 @@ describe('Round 8: Board Pomodoro, Backup Export & Feynman Retell', () => {
     tty.send('r');
     const reviewScreen = await tty.waitFor(
       (s) =>
-        (s.includes('[t]带学') || s.includes('[t]Guided') || s.includes('[F]复述') || s.includes('[F]Retell')) &&
+        /t {1,2}(带学\/复述|Guided)/.test(s) &&
         !s.includes('正在加载页面') &&
         !s.includes('正在准备复习队列'),
       { timeoutMs: 10_000, label: 'Review active card' },
@@ -685,7 +685,7 @@ describe('Round 9: Ctrl+K Live Full-Text Search & Library DeckOpsModal', () => {
         !s.includes('Command Palette') &&
         !s.includes('正在加载页面') &&
         !s.includes('正在准备复习队列') &&
-        (s.includes('[h]讲解') || s.includes('[h]Help')) &&
+        /h {1,2}(AI讲解|AI Help)/.test(s) &&
         (s.includes(cardQuery) || s.includes(matchedCardPrompt.slice(0, 12))),
       { timeoutMs: 10_000, label: 'Navigated to ReviewView with matched card rendered' },
     );
@@ -1044,8 +1044,8 @@ describe('Round 11: Review Mastery, Guided Study, Exam Alignment & BookCrunch', 
     tty.send('\r');
     const reviewInit = await tty.waitFor(
       (s) =>
-        (s.includes('[D]工具') || s.includes('[D]Tools')) &&
-        (s.includes('[t]带学') || s.includes('[t]Guided') || s.includes('[L]带学') || s.includes('[L]Teach')) &&
+        /h {1,2}(AI讲解|AI Help)/.test(s) &&
+        /t {1,2}(带学\/复述|Guided)/.test(s) &&
         !s.includes('正在准备复习队列'),
       { timeoutMs: 10_000, label: 'Review active card rendered' },
     );
@@ -1142,12 +1142,12 @@ describe('Round 11: Review Mastery, Guided Study, Exam Alignment & BookCrunch', 
 
     tty.send('\x1b');
     const reviewAfterDrawer = await tty.waitFor(
-      (s) => !s.includes('AI 帮我理解') && !s.includes('AI Tutor'),
+      (s) => !s.includes('AI 帮我理解') && !s.includes('AI Tutor') && /t {1,2}(带学\/复述|Guided)/.test(s),
       { timeoutMs: 8_000, label: 'AiHelpDrawer closed' },
     );
     await tty.flush();
     assert.ok(
-      reviewAfterDrawer.includes('[t]带学') || reviewAfterDrawer.includes('[t]Guided') || reviewAfterDrawer.includes('[L]带学') || reviewAfterDrawer.includes('[L]Teach'),
+      /t {1,2}(带学\/复述|Guided)/.test(reviewAfterDrawer),
       `Expected to remain in ReviewView after closing AiHelpDrawer, got:\n${reviewAfterDrawer}`,
     );
 
@@ -1158,7 +1158,7 @@ describe('Round 11: Review Mastery, Guided Study, Exam Alignment & BookCrunch', 
       reviewAfterDrawer.includes('Flip')
     ) {
       tty.send(' ');
-      await tty.waitFor((s) => s.includes('FSRS-6') || s.includes('1-4'), {
+      await tty.waitFor((s) => s.includes('记得怎么样') || s.includes('How well'), {
         timeoutMs: 8_000,
         label: 'Flashcard flipped for rating',
       });
@@ -1223,7 +1223,7 @@ describe('Round 11: Review Mastery, Guided Study, Exam Alignment & BookCrunch', 
     const { tty } = ctx;
     // Leave ReviewView first (digits 0-9 are claimed inside ReviewView per #1351)
     tty.send(']');
-    await tty.waitFor((s) => !s.includes('按?看全部'), { timeoutMs: 4_000, label: 'Left ReviewView' });
+    await tty.waitFor((s) => !/t {1,2}(带学\/复述|Guided)/.test(s), { timeoutMs: 4_000, label: 'Left ReviewView' });
     tty.send('1');
     const libScreen = await tty.waitFor(
       (s) => (s.includes('题组列表') || s.includes('Decks')) && !s.includes('正在加载页面'),
@@ -1661,7 +1661,7 @@ describe('Round 14: AnswerCardModal, VoicePackModal & Settings Workspace Restore
     tty.send('\r');
 
     const reviewInit = await tty.waitFor(
-      (s) => (s.includes('[A]答题卡') || s.includes('[A]AnswerCard')) && !s.includes('正在准备复习队列'),
+      (s) => /h {1,2}(AI讲解|AI Help)/.test(s) && !s.includes('正在准备复习队列'),
       { timeoutMs: 10_000, label: 'Review active case card rendered' },
     );
     tty.assertHealthyScreen(reviewInit, 120, 36, 'ReviewView case card');
@@ -1757,14 +1757,14 @@ describe('Round 14: AnswerCardModal, VoicePackModal & Settings Workspace Restore
       (s) =>
         !s.includes('分析题答题卡') &&
         !s.includes('Case Answer Card') &&
-        (s.includes('[A]答题卡') || s.includes('[A]AnswerCard')),
+        /h {1,2}(AI讲解|AI Help)/.test(s),
       { timeoutMs: 8_000, label: 'AnswerCardModal closed via Esc back to ReviewView' },
     );
     tty.assertHealthyScreen(backToReview, 120, 36, 'ReviewView after AnswerCardModal closed');
 
     tty.send('\x1b');
     const backToLib = await tty.waitFor(
-      (s) => (s.includes('题组列表') || s.includes('Decks')) && !s.includes('[A]答题卡'),
+      (s) => (s.includes('题组列表') || s.includes('Decks')) && !/h {1,2}(AI讲解|AI Help)/.test(s),
       { timeoutMs: 8_000, label: 'Returned to LibraryView from ReviewView' },
     );
     tty.assertHealthyScreen(backToLib, 120, 36, 'LibraryView after ReviewView');
