@@ -22,14 +22,31 @@ async function twoModels(t, { install = ['sense-voice', 'whisper-turbo'] } = {})
     liveLocal: { install: { platform: process.platform, arch: 'x64', pins, fetch: net.fetch, drives, freeMegabytes: async () => 50_000, checkEngine: async () => ({}), legacyModelFolders: [] } } });
   t.after(() => service.dispose?.());
   const call = (action, args) => service.call(action, args);
-  for (const modelId of install) {
+  const installModel = async (modelId) => {
     await call('live.local.install', { confirm: true, modelId, location: join(where.dir, 'Local', modelId) });
     await until(async () => (await call('live.local.status', { modelId })).status === 'complete', `${modelId} installed`);
-  }
-  return { call, where };
+  };
+  for (const modelId of install) await installModel(modelId);
+  return { call, installModel };
 }
 const chosen = async () => (await readAudioSettings()).liveLocalModel;
 const readyNow = async call => (await call('audio.preflight', {})).liveLocal.ready;
+
+test('W3-05: installing a model replaces an unavailable choice and preserves an installed choice', async t => {
+  const { call, installModel } = await twoModels(t, { install: [] });
+  await call('audio.settings.set', { liveLocalModel: 'sense-voice' });
+  assert.equal(await readyNow(call), false);
+
+  await installModel('whisper-turbo');
+  assert.equal(await chosen(), 'whisper-turbo', 'the installer saves the available choice');
+  assert.equal((await call('live.local.status', {})).selectedModelId, 'whisper-turbo');
+  assert.equal(await readyNow(call), true);
+
+  await installModel('sense-voice');
+  assert.equal(await chosen(), 'whisper-turbo', 'the still-installed choice stays selected');
+  assert.equal((await call('live.local.status', {})).selectedModelId, 'whisper-turbo');
+  assert.deepEqual((await call('audio.preflight', {})).liveLocalModels, { 'sense-voice': true, 'whisper-turbo': true });
+});
 
 test('removing the chosen local model while the other is installed moves the choice to the other one, which a class and a voice answer then use', async t => {
   const { call } = await twoModels(t);
