@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { markInboxRead } from '../quick-actions.js';
 import { openInboxResult } from './inbox-open.js';
+import { uiMessage } from '../i18n.js';
 
 export function seenInboxLetterIds({ page, run, entry, items = [] }) {
   const onScreenCardId = page === 'review' && run?.card ? run.card.id : null;
@@ -16,7 +17,7 @@ export function seenInboxLetterIds({ page, run, entry, items = [] }) {
 /* The mailbox as the shell uses it: open a letter (it jumps to its card, run or material, keeping the way back), and letters
    about the question on screen are read by looking at it. Both go through the quick path of ui/quick-actions.js. */
 export function useInbox({ core, lib, nav, session, learn, data }) {
-  const { act, quick, refresh } = core;
+  const { act, quick, refresh, toast } = core;
   const { setDetour } = lib.set;
   const latest = useRef(null);
   latest.current = { page: nav.page, run: session.run };
@@ -24,7 +25,8 @@ export function useInbox({ core, lib, nav, session, learn, data }) {
   const verbs = useMemo(() => ({
     remember: learn.rememberContext, showPage: nav.show.page, openAudioSources: learn.openAudioSources, showNote: nav.show.note,
     enterRun: session.enterRun, explain: session.actions.showExplanation, detour: setDetour,
-  }), [learn, nav.show, session, setDetour]);
+    say: (message) => toast.info(uiMessage(message)),
+  }), [learn, nav.show, session, setDetour, toast]);
 
   /** A letter jumps to its card: the spot in an open run when there is one, otherwise a one-card run that can return to the current question. */
   const openInboxItem = useCallback((item) => nav.leaving(() => {
