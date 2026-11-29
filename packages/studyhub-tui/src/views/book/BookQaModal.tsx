@@ -207,11 +207,15 @@ function collectQaItems(
 
   const items: PinnedQaItem[] = [];
   const knownCards = qaList?.answerCards || [];
-  const cardRefs = [...knownCards, ...[...parsedCards.values()].filter(item => !knownCards.some(ref => qaKey(ref.deckId, ref.cardId) === qaKey(item.deckId, item.cardId)))];
+  const cardRefs: Array<Pick<Parsed, 'deckId' | 'cardId'>> = [
+    ...knownCards, ...[...parsedCards.values()].filter(item => !knownCards.some(ref => qaKey(ref.deckId, ref.cardId) === qaKey(item.deckId, item.cardId))),
+  ];
   for (const cardId of qaList?.answerCardIds || []) if (!cardRefs.some(ref => ref.cardId === cardId)) cardRefs.push({ deckId: undefined, cardId });
   const knownFollowups = qaList?.followups || [];
-  const followupRefs = [...knownFollowups, ...[...parsedFollowups.values()].filter(item => !knownFollowups.some(ref =>
-    qaKey(ref.deckId, ref.cardId, ref.followupId) === qaKey(item.deckId, item.cardId, item.followupId)))];
+  const followupRefs: Array<Pick<Parsed, 'deckId' | 'cardId' | 'followupId'>> = [
+    ...knownFollowups, ...[...parsedFollowups.values()].filter(item => !knownFollowups.some(ref =>
+      qaKey(ref.deckId, ref.cardId, ref.followupId) === qaKey(item.deckId, item.cardId, item.followupId))),
+  ];
   for (const followupId of qaList?.followupIds || []) if (!followupRefs.some(ref => ref.followupId === followupId)) {
     followupRefs.push({ deckId: undefined, cardId: '', followupId });
   }
