@@ -4,7 +4,7 @@ import { closeFences, bookIndex, assignHeadingIds } from '../lib/course-book-lin
 import { headingsOf, shiftLevels } from '../lib/book-section-ops.js';
 import { definedTerms } from '../lib/course-book-lookup.js';
 import { weaveBlocks } from '../lib/course-book-ai-text.js';
-import { atxLines, codeAndMathBlocks, fenceMask, closingFence, markdownHeadings } from '../lib/contexts/notes/markdown-fences.js';
+import { atxLines, codeAndMathBlocks, fenceMask, closingFence, markdownHeadings, withoutInlineCode } from '../lib/contexts/notes/markdown-fences.js';
 
 /* #1029: a code fence is read the way CommonMark reads it (one helper, lib/contexts/notes/markdown-fences.js): it is closed only by a fence of the same
    character that is at least as long, and a heading may be written with an underline (setext). The book, the export and the note from a question share it. */
@@ -182,6 +182,60 @@ test('display math: blocks and headings of each shape of line a `$$` can stand i
     assert.deepEqual(codeAndMathBlocks(lines).map(({ at, end, kind }) => [at, end, kind]), blocks, `${name}: blocks`);
     assert.deepEqual(markdownHeadings(lines).map(heading => heading.text), headings, `${name}: headings`);
   }
+});
+
+/* The line without its inline code spans, as it was before the follow-up: for each run of backticks, the next run of exactly the same length closes it
+   (searched again from there each time a longer or shorter run is skipped, which is what made it slow). */
+function referenceWithoutInlineCode(line) {
+  const escapedAt = (text, index) => {
+    let backslashes = 0;
+    for (let at = index - 1; at >= 0 && text[at] === '\\'; at -= 1) backslashes += 1;
+    return backslashes % 2 === 1;
+  };
+  let out = '';
+  for (let at = 0; at < line.length;) {
+    if (line[at] !== '`' || escapedAt(line, at)) { out += line[at]; at += 1; continue; }
+    let end = at;
+    while (end < line.length && line[end] === '`') end += 1;
+    const ticks = line.slice(at, end);
+    let close = line.indexOf(ticks, end);
+    while (close !== -1 && (line[close - 1] === '`' || line[close + ticks.length] === '`')) close = line.indexOf(ticks, close + 1);
+    if (close === -1) { out += ticks; at = end; } else at = close + ticks.length;
+  }
+  return out;
+}
+
+test('withoutInlineCode drops the same spans as before, on ordinary and awkward lines', () => {
+  const lines = [
+    '', 'no ticks at all', 'Use `$$` for the pid', '`` a ` b `` $$', '`a', 'a`', '```x``` y', '``a` b`` `c`', '` `` ` ``', '\\`not code` `code`','`a` `b` `c',
+    '`` ` ` ``` ``', 'x ``` y `` z ` w ``` $$', '````a`` ``b```` c', '`a``b`', '``a`b``c`', '```', '` ` `', '\\\\` a `b` \\`','`' + ' ``x``'.repeat(50) + ' $$',
+    Array.from({ length: 40 }, (_, at) => '`'.repeat(at + 1) + 'a').join('') + ' $$',
+  ];
+  // A fixed pseudo-random set over the characters that matter, so a failure names a line that can be run again.
+  let seed = 12345;
+  const next = limit => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % limit; };
+  const alphabet = ['`', '`', '`', 'a', ' ', '\\', '$'];
+  for (let count = 0; count < 4000; count += 1) lines.push(Array.from({ length: next(30) }, () => alphabet[next(alphabet.length)]).join(''));
+  for (const line of lines) assert.equal(withoutInlineCode(line), referenceWithoutInlineCode(line), JSON.stringify(line));
+});
+
+test('withoutInlineCode takes time in proportion to the line, however the backtick runs are laid out', () => {
+  // Runs of growing length ('`a', '``a', '```a', ...): every run opens a span that no later run closes, the layout that made each opening search the whole rest again.
+  const graded = runs => Array.from({ length: runs }, (_, at) => '`'.repeat(at + 1) + 'a').join('') + ' $$';
+  // A slow machine slows both sizes alike, so the ratio of the two times is what is compared: 4 times the text takes about 4 times as long, never 16 or more.
+  const best = line => {
+    let fastest = Infinity;
+    for (let round = 0; round < 3; round += 1) {
+      const started = process.hrtime.bigint();
+      withoutInlineCode(line);
+      fastest = Math.min(fastest, Number(process.hrtime.bigint() - started) / 1e6);
+    }
+    return Math.max(fastest, 0.05);
+  };
+  const small = graded(400), large = graded(800);
+  assert.ok(large.length > 3.5 * small.length && large.length < 4.5 * small.length, `sizes ${small.length} and ${large.length}`);
+  const ratio = best(large) / best(small);
+  assert.ok(ratio < 10, `4x the text took ${ratio.toFixed(1)}x the time`);
 });
 
 test('display math: every reader of the scanner agrees on the heading a colon `$$` line used to hide', () => {
