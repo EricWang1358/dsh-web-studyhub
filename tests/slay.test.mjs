@@ -93,3 +93,64 @@ test("slaying final card completes review, preserves attempts and restores previ
   state = await service.store.read();
   assert.equal(state.decks.find((x) => x.id === d.id).cards[0].suspended, true);
 });
+
+/** Two decks that each hold a question `q1` (card ids repeat across decks), both slain: two cards with one id in the one slay deck. */
+async function twoSlainWithOneId(t, { dependent = false } = {}) {
+  const { service, deck: a } = await setup(t);
+  const b = await service.call("draft.import", { text: importExample("flashcard") });
+  await service.call("draft.publish", { id: b.id });
+  const bDeck = await service.call("deck.get", { id: b.id });
+  const link = await service.call("draft.import", { text: importExample("flashcard") });
+  await service.call("draft.publish", { id: link.id });
+  await service.store.update((s) => {
+    const [da, db, dc] = [a.id, b.id, link.id].map((id) => s.decks.find((d) => d.id === id));
+    da.cards = [da.cards[0]];
+    da.cards[0].id = "q1"; da.cards[0].prompt = "from deck A";
+    db.cards[0].id = "q1"; db.cards[0].prompt = "from deck B";
+    if (dependent) dc.cards[0].requires = [{ deckId: b.id, cardId: "q1" }];
+  });
+  await service.call("card.slay", { deckId: a.id, cardId: "q1" });
+  await service.call("card.slay", { deckId: b.id, cardId: "q1" });
+  const state = await service.store.read();
+  const slay = state.decks.find((d) => d.systemKind === "slain");
+  assert.deepEqual(slay.cards.map((c) => c.id + ":" + c.slain.deckId), ["q1:" + a.id, "q1:" + b.id], "set-up: two slain cards with one id");
+  return { service, slay, aId: a.id, bId: b.id, cId: link.id, bDeck };
+}
+const promptsIn = (state, deckId) => state.decks.find((d) => d.id === deckId).cards.map((c) => c.prompt);
+
+test("restoring one of two slain questions with the same id restores the one that came from the named deck", async (t) => {
+  const { service, slay, aId, bId } = await twoSlainWithOneId(t);
+  // The slay screen names the slay deck and the deck the question came from (the deck's own listing carries it); the undo of a slay names only the original deck.
+  const listed = await service.call("deck.get", { id: slay.id });
+  assert.deepEqual(listed.cards.map((c) => c.slain.deckId), [aId, bId]);
+  const back = await service.call("card.restore", { deckId: slay.id, cardId: "q1", originDeckId: bId });
+  assert.equal(back.deckId, bId);
+  let state = await service.store.read();
+  assert.deepEqual(promptsIn(state, bId), ["from deck B"], "deck B got its own question back");
+  assert.deepEqual(promptsIn(state, slay.id), ["from deck A"], "deck A's question is still slain");
+  await service.call("card.restore", { deckId: aId, cardId: "q1" });
+  state = await service.store.read();
+  assert.deepEqual(promptsIn(state, aId), ["from deck A"], "naming the original deck alone also picks that deck's question");
+  assert.deepEqual(promptsIn(state, slay.id), []);
+});
+
+test("restoring a slain question by id alone refuses when two slain questions share the id, and works when one does", async (t) => {
+  const { service, slay, aId, bId } = await twoSlainWithOneId(t);
+  for (const args of [{ deckId: slay.id, cardId: "q1" }, { cardId: "q1" }])
+    await assert.rejects(service.call("card.restore", args), /斩题组里有不止一道/, "no origin and a shared id: refuse instead of restoring the first");
+  const state = await service.store.read();
+  assert.deepEqual(promptsIn(state, slay.id), ["from deck A", "from deck B"], "nothing moved");
+  assert.deepEqual(promptsIn(state, aId), []);
+  assert.deepEqual(promptsIn(state, bId), []);
+  await service.call("card.restore", { deckId: slay.id, cardId: "q1", originDeckId: aId });
+  const alone = await service.call("card.restore", { cardId: "q1" });
+  assert.equal(alone.deckId, bId, "with one slain question left the id alone names it, as before");
+});
+
+test("restoring one of two slain questions with the same id leaves the prerequisite links of the other alone", async (t) => {
+  const { service, slay, aId, cId } = await twoSlainWithOneId(t, { dependent: true });
+  await service.call("card.restore", { deckId: slay.id, cardId: "q1", originDeckId: aId });
+  const state = await service.store.read();
+  const ref = state.decks.find((d) => d.id === cId).cards[0].requires[0];
+  assert.equal(ref.deckId, slay.id, "the link that was on deck B's question still points at the slay deck, not at deck A's restored question");
+});
