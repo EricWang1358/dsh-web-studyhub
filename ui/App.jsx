@@ -174,7 +174,7 @@ export default function App({ call: transportCall, host = NO_HOST }) {
                         await core.refresh();
                         intents.goGenerate({ sourceIds, genPatch: { course }, remember: true });
                       } : undefined}
-                      onWarmup={pageAvailable(data, 'review') ? (course) => practiseRound(app, undefined, { course, classWarmup: true }) : undefined}
+                      onWarmup={pageAvailable(data, 'review') ? (course) => practiseRound(app, undefined, { extra: { course, classWarmup: true } }) : undefined}
                       onQueued={() => { void core.refresh().catch((failure) => core.setError(failure.message)); }} />}
                     {page === 'board' ? (
                       <Board state={boardState} library={data} view={lib.boardView} onViewChange={set.setBoardView}
