@@ -4,6 +4,7 @@ import type { UiLanguage } from '../../types/contracts.js';
 import { t } from '../../state/store.js';
 import { useTheme } from '../../theme/tokens.js';
 import { truncateDisplay } from '../../render/cjk.js';
+import { tryAction } from '../../host/sample-actions.js';
 
 /* The learner's PDF route as mineru.plan reports it (lib/contexts/audio/convert.js): mode, whether a key is saved, whether the upload to the
    effective endpoint was confirmed, and that endpoint. The web panel's rule (ui/PdfConversion.jsx): a cloud conversion is queued only with a key
@@ -59,6 +60,46 @@ export function cloudGateOf(plan: MinerUCloudPlan | undefined | null): CloudGate
 
 /** The upload consent, recorded by the same backend call the web panel's confirm dialog and Settings make. */
 export const CLOUD_ACK_ACTION = 'mineru.settings.set';
+
+/** The history-record fields the cloud route reads. */
+interface CloudHistoryRecord {
+  route?: string;
+  status: string;
+  canRetry?: boolean;
+  live?: boolean;
+  failure?: { code?: string };
+}
+
+// A cloud record that failed on one page over the cloud size limit has nothing to resume: only the local route can take it (the web job card hides 接着做 for it too).
+export function isCloudPageTooLarge(rec: CloudHistoryRecord): boolean {
+  return rec.route === 'cloud' && rec.failure?.code === 'page-too-large';
+}
+
+// 改用本机 (same gate as ui/PdfConvertJob.jsx `cloudCanSwitch`): a failed or interrupted cloud record that is not running, and that can resume
+// or failed on a page too large for the cloud (that one can only go local).
+export function canSwitchToLocalRecord(rec: CloudHistoryRecord | undefined): boolean {
+  if (!rec || rec.route !== 'cloud' || rec.live) return false;
+  if (rec.status !== 'failed' && rec.status !== 'interrupted') return false;
+  return rec.canRetry === true || rec.failure?.code === 'page-too-large' || rec.canRetry === undefined;
+}
+
+/** Records the upload consent for the address shown. If Settings moved meanwhile the backend refuses it (endpoint-changed): then `patch` carries the
+    cloud fields as they are now. Otherwise `patch` is the saved consent. `failed` is set when it could not be saved. */
+export async function saveCloudConsent(
+  host: Parameters<typeof tryAction>[0],
+  shown: string | undefined,
+  alive: () => boolean,
+): Promise<{ failed?: { code?: string; message?: string }; patch?: MinerUCloudPlan }> {
+  const res = await tryAction<MinerUCloudPlan>(host, CLOUD_ACK_ACTION, { acknowledge: true, ...(shown ? { endpoint: shown } : {}) });
+  if (!alive()) return {};
+  if (!res.ok || !res.value) {
+    const failed = { code: res.error?.code, message: res.error?.message };
+    if (res.error?.code !== 'endpoint-changed') return { failed };
+    const now = await tryAction<MinerUSettingsView>(host, 'mineru.settings.get', {});
+    return { failed, ...(alive() && now.ok && now.value ? { patch: cloudPlanOfSettings(now.value) } : {}) };
+  }
+  return { patch: { acknowledged: !!res.value.acknowledged, ...(res.value.effectiveBaseUrl || shown ? { effectiveBaseUrl: res.value.effectiveBaseUrl || shown } : {}) } };
+}
 
 /** What the confirm box says on the cloud route: where the file goes, and what stops it (no key: the web Settings; no consent: [a] here). */
 export function MinerUCloudLines({ gate, lang, width, ell, gt }: { gate: CloudGate; lang: UiLanguage; width: number; ell: string; gt: string }) {

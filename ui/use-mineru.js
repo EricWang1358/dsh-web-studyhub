@@ -1,7 +1,7 @@
 import { useContext, useEffect, useRef, useState } from 'react';
 import { AppContext } from './app/app-context.js';
 import { hasContext } from './capabilities.js';
-import { useHostQuery, setQueryData, fetchQuery } from './host-query.js';
+import { useHostQuery, setQueryData, fetchQuery, refreshQuery } from './host-query.js';
 import { usePolling } from './use-polling.js';
 
 /* MinerU state (local engine status + parsing mode / optional cloud endpoint & Key metadata), read through the shared host-query store:
@@ -32,9 +32,11 @@ export async function refreshMineruLocal(call, { fresh = false } = {}) {
 export const loadMineruLocal = (call) => fetchQuery(call, LOCAL, {});
 /** The MinerU settings (mode, baseUrl, masked Key hint, upload acknowledgement) through the shared store. */
 export const loadMineruSettings = (call) => fetchQuery(call, SETTINGS, {});
+/** Ask the MinerU settings again (after the backend refused a write because they moved) and give every reader the answer. */
+export const refreshMineruSettings = (call) => refreshQuery(call, SETTINGS, {});
 
 /**
- * { local, settings, localFailed, settingsFailed, setLocal(next), setSettings(next) }.
+ * { local, settings, localFailed, settingsFailed, setLocal(next), setSettings(next), reloadSettings() }.
  * Values are null until the host answered (or the initial value given for previews and tests), or the fallback when a read fails.
  */
 export function useMineruState({ call, initialLocal = null, initialSettings = null, enabled = true, withSettings = true } = {}) {
@@ -49,6 +51,7 @@ export function useMineruState({ call, initialLocal = null, initialSettings = nu
     settingsFailed: settingsQuery.data === undefined && !!settingsQuery.error,
     setLocal: (next) => setQueryData(LOCAL, {}, next),
     setSettings: (next) => setQueryData(SETTINGS, {}, next),
+    reloadSettings: () => refreshMineruSettings(call),
   };
 }
 

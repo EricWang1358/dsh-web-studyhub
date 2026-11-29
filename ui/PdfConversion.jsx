@@ -48,7 +48,7 @@ export default function PdfConversion({ available = true, initialConverter = 'mi
   const [converter, setConverter] = useState(initialConverter), [marker, setMarker] = useState(initialMarker);
   useEffect(() => { setConverter(initialConverter); }, [initialConverter]);
   const isMarker = converter === 'marker';
-  const { local, settings, setSettings } = useMineruState({ call, initialLocal, initialSettings, enabled: available });
+  const { local, settings, setSettings, reloadSettings } = useMineruState({ call, initialLocal, initialSettings, enabled: available });
   const [mineruRoute, setMineruRoute] = useState(() => (initialSettings?.mode === 'cloud' ? 'cloud' : 'local'));
   const routeTouched = useRef(false);
   useEffect(() => {
@@ -149,7 +149,7 @@ export default function PdfConversion({ available = true, initialConverter = 'mi
     let next;
     try { next = await call('mineru.settings.set', { acknowledge: true, ...(effectiveUrl ? { endpoint: effectiveUrl } : {}) }); }
     catch (error) {
-      if (error?.code === 'endpoint-changed') await Promise.resolve(call('mineru.settings.get', {})).then(setSettings, () => {});
+      if (error?.code === 'endpoint-changed') await reloadSettings();
       throw error;
     }
     setSettings(next);

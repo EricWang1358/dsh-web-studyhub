@@ -13,7 +13,7 @@ import { VirtualList } from '../../components/VirtualList.js';
 import { displayWidth, truncateDisplay } from '../../render/cjk.js';
 import { cleanPathInput, errorMessage, tryAction } from '../../host/sample-actions.js';
 import { completeFsPath, expandHomePath } from './path-complete.js';
-import { CLOUD_ACK_ACTION, MinerUCloudLines, cloudGateOf, cloudPlanOfSettings, type MinerUCloudPlan, type MinerUSettingsView } from './mineru-cloud.js';
+import { MinerUCloudLines, canSwitchToLocalRecord, cloudGateOf, isCloudPageTooLarge, saveCloudConsent, type MinerUCloudPlan } from './mineru-cloud.js';
 
 export interface MinerUModalProps {
   host: HostClient;
@@ -193,11 +193,6 @@ function statusDisplay(
   }
 }
 
-// A cloud record that failed on one page over the cloud size limit has nothing to resume: only the local route can take it (the web job card hides 接着做 for it too).
-function isCloudPageTooLarge(rec: MinerUHistoryRecord): boolean {
-  return rec.route === 'cloud' && rec.failure?.code === 'page-too-large';
-}
-
 function canRetryRecord(rec: MinerUHistoryRecord | undefined): boolean {
   if (!rec) return false;
   if (rec.live || rec.status === 'running' || rec.status === 'complete') return false;
@@ -205,14 +200,6 @@ function canRetryRecord(rec: MinerUHistoryRecord | undefined): boolean {
   if (rec.canRetry === true) return true;
   if (rec.canRetry === false) return false;
   return RETRYABLE_STATUSES.has(rec.status);
-}
-
-// 改用本机 (same gate as ui/PdfConvertJob.jsx `cloudCanSwitch`): a failed or interrupted cloud record that is not running, and that can resume
-// or failed on a page too large for the cloud (that one can only go local).
-function canSwitchToLocalRecord(rec: MinerUHistoryRecord | undefined): boolean {
-  if (!rec || rec.route !== 'cloud' || rec.live) return false;
-  if (rec.status !== 'failed' && rec.status !== 'interrupted') return false;
-  return rec.canRetry === true || rec.failure?.code === 'page-too-large' || (rec.canRetry === undefined && canRetryRecord(rec));
 }
 
 export const MinerUModal = memo(function MinerUModal({
@@ -447,21 +434,10 @@ export const MinerUModal = memo(function MinerUModal({
   // it: if Settings moved meanwhile the backend refuses it (endpoint-changed) and the screen shows the address the PDF would go to now.
   const recordConsent = useCallback(async () => {
     if (busyRef.current || !planResult) return;
-    const shown = planResult.data.effectiveBaseUrl;
-    const res = await tryAction<MinerUCloudPlan>(host, CLOUD_ACK_ACTION, { acknowledge: true, ...(shown ? { endpoint: shown } : {}) });
+    const res = await saveCloudConsent(host, planResult.data.effectiveBaseUrl, () => mountedRef.current);
     if (!mountedRef.current) return;
-    if (!res.ok || !res.value) {
-      notify(res.error?.message || t(lang, '没能保存上传确认', 'Could not save the upload consent'), 'error');
-      if (res.error?.code === 'endpoint-changed') {
-        const now = await tryAction<MinerUSettingsView>(host, 'mineru.settings.get', {});
-        if (!mountedRef.current || !now.ok || !now.value) return;
-        const current = now.value;
-        setPlanResult((cur) => (cur ? { ...cur, data: { ...cur.data, ...cloudPlanOfSettings(current) } } : cur));
-      }
-      return;
-    }
-    const saved = res.value;
-    setPlanResult((cur) => (cur ? { ...cur, data: { ...cur.data, acknowledged: !!saved.acknowledged, effectiveBaseUrl: saved.effectiveBaseUrl || cur.data.effectiveBaseUrl } } : cur));
+    if (res.failed) notify(res.failed.message || t(lang, '没能保存上传确认', 'Could not save the upload consent'), 'error');
+    if (res.patch) setPlanResult((cur) => (cur ? { ...cur, data: { ...cur.data, ...res.patch } } : cur));
   }, [host, lang, notify, planResult]);
 
   const selectedRecord = historyRecords[selectedHistoryIdx];
