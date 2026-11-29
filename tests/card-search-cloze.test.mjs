@@ -1,6 +1,6 @@
 /* card.search / card.find (#1824, #1895): a question is found by what it says now. A cloze by its current sentence, its answers and their accepted wordings, never
    by the wording it had before an edit; a choice question by its options; and a question frozen in the slain deck is not offered unless that deck is asked for.
-   Answers are searched for every kind of question (the same rule as search.content, #1873; searchNotebooks reads the answers of cloze questions only). */
+   Answers are searched for every kind of question, as in search.content (#1873). */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { StudyService } from '../lib/service.js';
@@ -21,7 +21,10 @@ async function setup(t, decks) {
 const ids = (found) => found.results.map((result) => result.cardId);
 
 test('editing a cloze refreshes card.search, card.find and existing inbox previews under the same card ID', async (t) => {
-  const service = await setup(t, [{ id: 'd', title: 'Search', cards: [cloze('c1')] }]);
+  const service = await setup(t, [
+    { id: 'd', title: 'Search', cards: [cloze('c1')] },
+    { id: 'other', title: 'Other', cards: [card('c1', { kind: 'open', prompt: '单调与递增排列', answer: 'other' })] },
+  ]);
   const { id: letterId } = await service.store.update((state) => notify(state, { kind: 'followup', deckId: 'd', cardId: 'c1' }));
   const letter = async () => (await service.call('inbox')).items.find((item) => item.id === letterId);
   assert.equal((await letter()).promptFull, OLD.replace('{{order}}', '＿＿'));
@@ -29,9 +32,12 @@ test('editing a cloze refreshes card.search, card.find and existing inbox previe
   await service.call('card.update', { deckId: 'd', cardId: 'c1', reason: 'reword',
     patch: { cloze: { text: '新版：检索前先做排序，使序列{{order}}。', answers: [{ id: 'order', value: '单调', accept: ['递增排列'] }] } } });
   assert.deepEqual(ids(await service.call('card.search', { query: '检索前' })), ['c1'], 'the new sentence');
-  assert.deepEqual(ids(await service.call('card.search', { query: '单调' })), ['c1'], 'the new answer');
-  assert.deepEqual(ids(await service.call('card.search', { query: '递增排列' })), ['c1'], 'an accepted wording');
-  assert.deepEqual(ids(await service.call('card.find', { query: '递增排列' })), ['c1']);
+  for (const action of ['card.search', 'card.find']) {
+    for (const query of ['单调', '递增排列']) {
+      const found = await service.call(action, { deckId: 'd', query });
+      assert.deepEqual(found.results.map(({ deckId, cardId }) => [deckId, cardId]), [['d', 'c1']], `${action} ${query}`);
+    }
+  }
   assert.equal((await service.call('card.search', { query: '折半' })).total, 0, 'the old wording is gone');
   const [hit] = (await service.call('card.search', { query: '检索前' })).results;
   assert.equal(hit.prompt, '新版：检索前先做排序，使序列＿＿。', 'the result shows the current sentence with a blank, not {{order}}');
