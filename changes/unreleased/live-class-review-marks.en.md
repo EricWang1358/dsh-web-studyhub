@@ -1,2 +1,0 @@
-- **Live Class turns flagged passages into post-class practice.** Flag confusing sentences as you listen, then preview the surrounding context before creating questions. Start a short warmup from your course's existing questions, or create questions from the saved transcript. Excerpts appear in materials when a draft has questions.
-  - Not verified: Real transcription or model providers.

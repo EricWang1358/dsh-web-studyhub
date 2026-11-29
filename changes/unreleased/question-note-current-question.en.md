@@ -1,2 +1,0 @@
-- **A study note written from a fill-in-the-blank now has the sentence and the answers it has today.** "Write a note" and "Save to note" under a fill-in-the-blank put its current sentence (with blanks) under Core concepts and the current blank values as the answer, also when the question was stored without a separate prompt, and no longer copy the wording from before an edit. Saving the same such question to a note twice no longer appends an empty section each time.
-  - Not verified: in a browser.

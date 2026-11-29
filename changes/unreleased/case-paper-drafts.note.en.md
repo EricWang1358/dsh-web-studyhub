@@ -1,1 +1,0 @@
-Correction to the 5.5.0 terminal release notes. A case paper uses a single deck and saves each draft under its question. The fix for same-numbered questions across decks applied to option selections and flags in written mock exams.

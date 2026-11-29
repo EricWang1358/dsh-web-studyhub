@@ -1,1 +1,0 @@
-- **Weekly and exam-date study plans now follow the chapters you select in your custom plan.** The selected chapters are used for daily assignments, progress, and the count of points that could not be placed. Not verified: a real course in the desktop host.

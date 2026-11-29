@@ -1,1 +1,0 @@
-- **Filling in unfamiliar terms gives HY4 Flash Free more room to finish the check cards.** On OpenCode Go, the assistant can now finish ladders that previously stopped before any cards were saved. Not verified: other versions of HY4.

@@ -1,1 +1,0 @@
-- **Drafts can find similar questions that share an ID with a question in another deck.** Editing a published deck skips the published copy of that question. When adding to another deck, publication checks the current fill-in-the-blank sentence even when a question ID is reused. Not verified: the installed host.

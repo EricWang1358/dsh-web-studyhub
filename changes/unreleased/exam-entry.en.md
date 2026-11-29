@@ -1,1 +1,0 @@
-- **Open Exam to choose your next step.** Review past-paper question types with the coach, check your exam-point list when Exam Prep is enabled, or open a mock paper. Your saved mock exam settings still apply. Not verified: updating a live Desktop Study Hub installation.

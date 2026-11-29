@@ -1,1 +1,0 @@
-- **Mixed-deck practice keeps grades and dates with their own questions.** Undo restores the grade for the question you actually answered, sibling review dates update separately across decks, and the stage check shows the current fill-in sentence. Not verified: the installed desktop interface.

@@ -1,2 +1,0 @@
-- **Wrong Book offers an independent recheck for recent corrections.** The recheck view shows which questions can be practiced on a later day. Start a round across the selected course to verify them, and each qualifying answer clears its recheck.
-  - Not verified: Browser interaction and production time zones outside the test environment.
