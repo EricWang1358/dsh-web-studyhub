@@ -18,6 +18,7 @@ import { hasOptions } from '../../lib/card-kinds.js';
 import { fixedOptionLabel } from '../option-label.js';
 import { rubricAttemptPassed } from '../../lib/course-method.js';
 import { playSound } from '../sound-effects.js';
+import { inGuidedBranch } from './use-guided-branch.js';
 
 /* How the session's status reads to the learner (never the raw value). */
 const STATUS_WORD = { active: '带学进行中', paused: '带学已暂停', ended: '带学已结束' };
@@ -123,6 +124,7 @@ export default function GuidedStudyWorkbench({
   onEnd,
   onAnswer,
   onReveal,
+  onReturnToOriginal,
   onAnchorClick,
   onCancelPrep,
   onFallbackToExisting,
@@ -171,6 +173,10 @@ export default function GuidedStudyWorkbench({
     : (currentMissed ? ui('已记入待巩固，先看解析或带回主会话') : ui('已记录掌握，会计入检验与复习排期'));
   const [selected, setSelected] = useState([]);
   useEffect(() => { setSelected([]); setTutorMessage(''); }, [currentCard?.id, run?.id, session?.id]);
+  const inBranch = inGuidedBranch(session, run);
+  // 回到原题 leaves a side question for the one it came from; everywhere else the way on is 下一题.
+  const returning = inBranch && typeof onReturnToOriginal === 'function';
+  const advance = returning ? () => onReturnToOriginal() : onNext ? () => onNext(run?.id) : null;
   const effectiveSelected = hasFeedback && Array.isArray(currentFeedback?.selected) ? currentFeedback.selected : selected;
 
   const isPreparing = (prepState && prepState.status) || session?.focus?.kind === 'preparing-card';
@@ -248,7 +254,7 @@ export default function GuidedStudyWorkbench({
         run,
         onAnswer,
         onReveal,
-        onNext,
+        onNext: advance ? () => advance() : undefined,
       })}
     >
       {/* 1. 顶部紧凑目标栏 */}
@@ -388,9 +394,9 @@ export default function GuidedStudyWorkbench({
 
               <div className="guided-study-card-actions">
                 {hasFeedback ? (
-                  onNext ? (
-                    <Button variant="primary" size="sm" iconEnd="arrow-right" className="guided-study-btn" lock={effectiveBusy} onClick={() => onNext?.(run?.id)}>
-                      {ui('下一题')}
+                  advance ? (
+                    <Button variant="primary" size="sm" {...(returning ? { icon: 'arrow-left' } : { iconEnd: 'arrow-right' })} className="guided-study-btn" lock={effectiveBusy} onClick={advance}>
+                      {returning ? ui('回到原题') : ui('下一题')}
                     </Button>
                   ) : null
                 ) : choice ? (
@@ -412,6 +418,12 @@ export default function GuidedStudyWorkbench({
                     </Button>
                   </>
                 ) : null}
+                {/* A side question not answered yet can still be left: the way back is never behind an answer the learner cannot give. */}
+                {!hasFeedback && returning && (
+                  <Button variant="secondary" size="sm" icon="arrow-left" className="guided-study-btn" lock={effectiveBusy} onClick={advance}>
+                    {ui('回到原题')}
+                  </Button>
+                )}
                 {currentMissed ? (
                   <HandOff
                     id="method.missed"
