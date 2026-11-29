@@ -34,7 +34,7 @@ import {
 import { extractZipArchive, unixModeOfZipEntry } from '../packages/studyhub-desktop/adapters/retrieval/zip-extract.mjs';
 import { EventEmitter } from 'node:events';
 import { createRetrievalInstaller } from '../packages/studyhub-desktop/adapters/retrieval/installer.mjs';
-import { createIndexLock } from '../packages/studyhub-desktop/adapters/retrieval/index-lock.mjs';
+import { indexLockPath, withIndexLock } from '../lib/retrieval-index.js';
 import { createRetrievalRuntimePorts } from '../packages/studyhub-desktop/adapters/retrieval/runtime-ports.mjs';
 import { createRetrievalRuntime } from '../packages/studyhub-desktop/application/retrieval-runtime.js';
 import { prepareRetrievalForAction } from '../packages/studyhub-desktop/application/retrieval-actions.js';
@@ -371,7 +371,7 @@ test('domain/retrieval-policy shapes desktop extension states and suppresses DSH
   assert.equal(failedStatus.companion.reset.pendingRestart, undefined);
   assert.equal(failedStatus.companion.reset.restartedAfterRepair, true);
   assert.equal(rawAfterFailedRepair.companion.reset.pendingRestart, true, 'input reset object is not mutated');
-  assert.match(formatRetrievalError('retrieval-index-locked', 'en'), /locked by another process/i);
+  assert.match(formatRetrievalError('retrieval-index-locked', 'en'), /another index build kept writing/i);
 });
 
 /* ============================================================================
@@ -614,16 +614,13 @@ test('adapters/retrieval/installer verifies SHA-256 before extraction, swaps ato
  * 5. Cross-Process Index Lock Tests
  * ============================================================================ */
 
-test('adapters/retrieval/index-lock rejects cleanly when another process holds the lock and succeeds after release', async (t) => {
+test('the index lock rejects cleanly when another process holds it and succeeds after release', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'studyhub-index-lock-'));
   t.after(() => rm(root, { recursive: true, force: true }));
 
   const retrievalDir = join(root, 'retrieval');
   await mkdir(retrievalDir, { recursive: true });
-  const indexLock = createIndexLock({
-    retrievalDir,
-    retries: { retries: 1, minTimeout: 20, maxTimeout: 40 },
-  });
+  const take = (work) => withIndexLock(work, { retrievalDir, retries: { retries: 1, minTimeout: 20, maxTimeout: 40 } });
 
   // Spawn a real second Node process holding the same proper-lockfile lock
   const runner = createProcessRunner();
@@ -644,7 +641,7 @@ test('adapters/retrieval/index-lock rejects cleanly when another process holds t
   await writeFile(holderFile, holderScript, 'utf8');
   const holder = runner.spawnPersistent({
     command: process.execPath,
-    args: [holderFile, retrievalDir, indexLock.lockfilePath],
+    args: [holderFile, retrievalDir, indexLockPath(retrievalDir)],
     cwd: process.cwd(),
   });
   t.after(() => holder.terminate());
@@ -659,7 +656,7 @@ test('adapters/retrieval/index-lock rejects cleanly when another process holds t
   });
 
   await assert.rejects(
-    indexLock.withLock(async () => 'should-not-run'),
+    take(async () => 'should-not-run'),
     (err) => err?.code === 'retrieval-index-locked'
   );
 
@@ -667,7 +664,7 @@ test('adapters/retrieval/index-lock rejects cleanly when another process holds t
   holder.stdin.end();
   await holder.exited;
 
-  const value = await indexLock.withLock(async () => 'acquired-after-release');
+  const value = await take(async () => 'acquired-after-release');
   assert.equal(value, 'acquired-after-release');
 });
 

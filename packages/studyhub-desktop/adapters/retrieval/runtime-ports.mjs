@@ -3,10 +3,10 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { EXTENSION_BUILD } from '../../../../lib/retrieval-extension.js';
+import { withIndexLock } from '../../../../lib/retrieval-index.js';
 import { readRetrievalSettings, saveRetrievalSettings } from '../../../../lib/retrieval-settings.js';
 import { currentVersion } from '../../../../lib/update-check.js';
 import { discoverRetrieval, resolveDshHome } from './discovery.mjs';
-import { createIndexLock } from './index-lock.mjs';
 import { createRetrievalInstaller } from './installer.mjs';
 import { createMcpStdioClient } from './mcp-stdio-client.mjs';
 
@@ -73,7 +73,6 @@ export function createRetrievalRuntimePorts({
 } = {}) {
   const resolvedDshHome = dshHome || resolveDshHome({ env, home });
   const retrievalDir = join(resolvedDshHome, 'study', 'retrieval');
-  const indexLock = createIndexLock({ retrievalDir });
   const installer = createRetrievalInstaller({
     env,
     platform,
@@ -106,7 +105,8 @@ export function createRetrievalRuntimePorts({
     ensureRetrievalDirs: () => mkdir(join(retrievalDir, 'documents'), { recursive: true }),
     readSettings: () => readRetrievalSettings(),
     saveSettings: (patch) => saveRetrievalSettings(patch),
-    withIndexLock: (work, opts) => indexLock.withLock(work, opts),
+    // The index's one lock: a write that is part of a build already holds it and goes straight in; any other write takes it here.
+    withIndexLock: (work, { signal } = {}) => withIndexLock(work, { retrievalDir, signal }),
     runHeal: (candidate) => runCandidateHeal(candidate, resolvedDshHome),
     startClient,
     getCurrentVersion: () => currentVersion(),
