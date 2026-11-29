@@ -337,3 +337,22 @@ test("the undo of an unanswered question sits in the navigation beside 上一题
     } finally { locked.unmount(); }
   });
 });
+
+// Issue #1449 item 12: a question being graded or sitting in a running exam is not slain; the control says so, in both languages.
+const slayButton = (html) => html.match(/<button[^>]*role="menuitem"[^>]*>(?:(?!<\/button>).)*(?:斩掉此题|Retire question)<\/span><\/button>/)?.[0] || "";
+
+test("斩掉此题 is disabled while the question is graded in the background and in a running exam, and enabled otherwise", () => {
+  setUiLanguage("zh");
+  assert.doesNotMatch(slayButton(menuOf({ feedback: null })), /disabled/);
+  assert.match(slayButton(menuOf({ feedback: null, grading: true })), /disabled/);
+  assert.match(slayButton(menuOf({ feedback: null, mode: "exam" })), /disabled/);
+  assert.match(menuOf({ feedback: null, grading: true }), /这道题正在批改，等结果出来再斩/);
+  assert.match(menuOf({ feedback: null, mode: "exam" }), /模拟考试里的题不能斩/);
+  setUiLanguage("en");
+  try {
+    const grading = menuOf({ feedback: null, grading: true });
+    assert.match(slayButton(grading), /disabled/);
+    assert.match(grading, /This question is being graded\. Retire it once the result is in/);
+    assert.doesNotMatch(grading.replace(/data-usage="[^"]*"/g, ""), han);
+  } finally { setUiLanguage("zh"); }
+});

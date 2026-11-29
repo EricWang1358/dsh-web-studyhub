@@ -235,7 +235,7 @@ export function studyPresetProblems(result, version = DSH_VERSION) {
 }
 
 export async function runDshE2e(options) {
-  const { handOffStep, pagePictureStep, seedHandOffBook } = await import("./dsh-hand-off.mjs");
+  const { handOffStep, pagePictureStep, seedHandOffBook, NEW_SESSION_LABEL } = await import("./dsh-hand-off.mjs");
   const removed = scrubProcessEnv();
   const home = join(qaRoot, "dsh-home"), documents = join(qaRoot, "dsh-documents"), packDir = join(qaRoot, "dsh-pack");
   // DSH's own default workspace under documentsDirectory; also the launch directory.
@@ -473,7 +473,7 @@ export async function runDshE2e(options) {
       for (const { key, pick } of presets) {
         const result = summary.presetChat[key] = { reply: false, error: "" };
         const requestsBefore = model.log.length;
-        await page.getByText(/^(新会话|New (chat|session))$/).first().click();
+        await page.getByText(NEW_SESSION_LABEL).first().click();
         const box = page.getByRole("textbox").last();
         await box.waitFor({ timeout: 30000 });
         if (pick) {
@@ -610,9 +610,10 @@ export async function runDshE2e(options) {
     const known = host021 ? [] : ["subagent"];
     const askTwice = async (sessionId, label) => {
       const call = async (action, args = {}) => { const result = await rpc("study-workspace/call", { sessionId, action, args }); if (!result.ok) throw new Error(`${action}: ${result.error?.message || "refused"}`); return result.value; };
-      const query = options.lang === "en" ? "snapshot" : "快照";
-      let [card] = (await call("card.search", { query, limit: 1 })).results;
-      if (!card) { await call("sample.load", { language: options.lang }); [card] = (await call("card.search", { query, limit: 1 })).results; }
+      // The QA library outlives each run and may hold the sample in the other interface language.
+      const current = await call("sample.status");
+      const sample = current.loaded ? current : await call("sample.load", { language: options.lang });
+      const [card] = sample.practice || [];
       if (!card) throw new Error("the sample library has no card to ask about");
       const followups = async () => ((await call("card.locate", { deckId: card.deckId, cardId: card.cardId })).card.followups || []).length;
       const asks = [];

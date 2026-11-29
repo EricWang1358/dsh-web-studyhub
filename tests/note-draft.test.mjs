@@ -120,8 +120,10 @@ test('#1825: blogGenerationInput scopes attempts by deckId, excludes invalid/unv
       },
     ],
     attempts: [
-      // Deck A attempt for q1 — must NOT leak into Deck B's q1
+      // Deck A was directly practised; Deck B received only implicit prerequisite credit and an ambiguous legacy record.
       { id: 'a1', deckId: 'deck-a', quiz_id: 'q1', grade: 4, correct: true, timestamp: '2026-11-28T01:00:00Z' },
+      { id: 'ambiguous', quiz_id: 'q1', grade: 4, correct: true, timestamp: '2026-11-28T01:00:01Z' },
+      { id: 'implicit', deckId: 'deck-b', quiz_id: 'q1', grade: 4, correct: true, implicit: true, timestamp: '2026-11-28T01:00:02Z' },
       // Real failure on q-fail-then-noise, followed by voided, updatedAfterOpening, retry, and unverified self-report attempts
       { id: 'f1', deckId: 'deck-b', quiz_id: 'q-fail-then-noise', grade: 1, correct: false, timestamp: '2026-11-28T01:01:00Z' },
       { id: 'f2', deckId: 'deck-b', quiz_id: 'q-fail-then-noise', grade: 4, correct: true, voidedAt: '2026-11-28T01:02:00Z', timestamp: '2026-11-28T01:02:00Z' },
@@ -147,7 +149,8 @@ test('#1825: blogGenerationInput scopes attempts by deckId, excludes invalid/unv
   };
 
   const zh = blogGenerationInput(state, note, 'zh');
-  assert.equal(zh[0].latestResult, '未练习', 'Deck B q1 must not inherit Deck A q1 attempt');
+  assert.equal(zh[0].latestResult, '未练习', 'Deck B q1 has no direct practice with known ownership');
+  assert.equal(blogGenerationInput(state, { cards: [{ deckId: 'deck-a', cardId: 'q1' }] }, 'zh')[0].latestResult, '已练习');
   assert.equal(zh[1].latestResult, '需要巩固', 'voided/updatedAfterOpening/retry/self-report must not mask prior failure');
   assert.equal(zh[2].latestResult, '未练习', 'unverified self-report alone must not mark card as practised');
   assert.equal(zh[3].latestResult, '已练习', 'legacy attempt without deckId still matches');

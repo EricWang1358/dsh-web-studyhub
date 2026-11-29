@@ -265,7 +265,8 @@ export function useReviewSession({ core, nav, modalOpen, host, rootRef, late, em
     if (!next) return;
     const root = refs.dataRef.current?.root;
     // The same open question handed back (a reveal's answer, the conversation opening it again): what is on screen is newer than what the library had when it answered.
-    const same = !input && draftable(next) && draftKey(root, next) === draftKey(root, runRef.current);
+    // Both ends open: an answered question handed back open (an undo in place) has typed nothing yet, and what the library gives back is not older than the box.
+    const same = !input && draftable(next) && draftable(runRef.current) && draftKey(root, next) === draftKey(root, runRef.current);
     syncDraft();
     runRef.current = next;
     if (next.mode === 'exam') { nav.show.exam('exam', next.id); return; }
@@ -823,7 +824,7 @@ export function useReviewSession({ core, nav, modalOpen, host, rootRef, late, em
       autoHold.current = advanceKeyOf(result);
       setHoldTick((tick) => tick + 1);
       enterRun(result, undefined, true);
-      setShowBack(true);
+      setShowBack(!!result?.revealed);
     }, { refreshAfter: true });
   }, [act, enterRun]);
 

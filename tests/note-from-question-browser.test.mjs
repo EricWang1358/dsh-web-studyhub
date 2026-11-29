@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { buildPreview } from '../scripts/build.mjs';
 import { launchChromium } from '../scripts/qa/browser.mjs';
 import { StudyService } from '../lib/service.js';
+import { cardRef } from '../lib/mastery.js';
 import { openPage, settleAnimations, startLateServer } from '../scripts/qa/layout-late.mjs';
 
 /* 存进笔记 (#1017) in the real page at 1280 and 420 px: under a Q&A of a turned-over question, 「存进笔记」 makes the question's note filled from the card
@@ -77,7 +78,7 @@ test('存进笔记 on a Q&A: the filled note, 已存进笔记 · 打开, its 来
       assert.equal(text.split(`为什么 Caretaker 不看内容？（${width}）`).length, 2, `${width}px: the Q&A once`);
       assert.match(text, /## 核心概念[\s\S]*哪个组件管理快照历史？[\s\S]*## 常见误区[\s\S]*把 Memento 本身[\s\S]*## 学习记录[\s\S]*Caretaker 保存和管理/);
       assert.match(text, /来源：\[第 3 页\]\(#studyhub-cite\/memento\/m1\/0\)/);
-      assert.ok((await running.api('snapshot')).noteBadges.m1[0].followupIds.includes(asked.item.id));
+      assert.ok((await running.api('snapshot')).noteBadges[cardRef(ref.deckId, ref.cardId)][0].followupIds.includes(asked.item.id));
       assert.ok(await sideways(page) <= 0, `${width}px: the practice page does not scroll sideways`);
       await settleAnimations(page);
       if (shots) { await item.evaluate(element => element.scrollIntoView({ block: 'center' })); await page.screenshot({ path: join(shots, `note-qa-saved-${width}.png`) }); }

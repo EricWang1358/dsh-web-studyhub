@@ -7,7 +7,10 @@ import { inApp } from './helpers/fake-app.mjs';
 import { withStudy } from './helpers/study-services.mjs';
 import { draftView, seedView, small } from './helpers/coverage-view.mjs';
 import { coverageOf, coverageDigest } from '../lib/coverage.js';
+import { materialCoverageIndex } from '../lib/coverage-state.js';
+import { sourcesWithCourses } from '../lib/source-courses.js';
 import { groupSourcesByDocument } from '../lib/source-groups.js';
+import { snapshotSources } from '../lib/source-query.js';
 import { summarizeLinked } from '../lib/material-summary.js';
 import { outlineCoverage, rangeCoverageOf, alignEntries } from '../ui/document-preview/practice/coverage-outline.js';
 
@@ -233,6 +236,32 @@ test('the 资料 row shows 覆盖 9% beside the mastery mark, before anything is
   assert.doesNotMatch(sourcesPage(rowData(null)), /data-coverage-chip/);
   const english = text(sourcesPage(rowData(summaryOnly), 'en'));
   assert.match(english, /Covered 25%/);
+});
+
+test('a material row offers top-up from an older published revision even without a direct citation to the current source', () => {
+  const sentence = 'The platform team owns the evidence contract for changes.';
+  const markdown = `# First\n\n${sentence}\n\n# Second\n\nThe deployment team reviews service changes.`;
+  const sources = ['old', 'current'].map(id => ({ id, title: 'Lecture', text: markdown, document: { materialId: 'lecture', format: 'md' } }));
+  const documents = [{ id: 'lecture', format: 'md', currentRevision: 'r2', versions: [{ revision: 'r1', sourceIds: ['old'] }, { revision: 'r2', sourceIds: ['current'] }] }];
+  const decks = [{ id: 'published', title: 'Published', cards: [{ id: 'q', citations: [{ sourceId: 'old', quote: sentence }] }] }];
+  const state = { sources, documents, decks };
+  const summaries = snapshotSources(sourcesWithCourses(state), new Set(), documents);
+  assert.deepEqual(summaries.find(source => source.id === 'current').usedBy, []);
+  const out = sourcesPage({ ...rowData(), sources: summaries, materialCoverage: materialCoverageIndex(state) });
+  assert.equal(/data-document-topup-open/.test(out), true, 'the older deck still makes the top-up button available');
+});
+
+test('a partly covered material row hides top-up when its only published card is suspended', () => {
+  const draftCards = small.leaves.slice(0, 6).map(section => small.card(section));
+  const decks = [{ id: 'published', title: 'Published', course: 'Platform', cards: [{ ...small.card(small.leaves[6]), suspended: true }] }];
+  const state = { sources: small.sources, decks, drafts: [{ id: 'draft', cards: draftCards }] };
+  const sources = snapshotSources(sourcesWithCourses(state));
+  const cited = sources.find(source => source.id === small.leaves[6].sourceId);
+  assert.deepEqual(cited.courses, ['Platform'], 'course inference retains the suspended citation');
+  assert.ok(cited.usedBy.some(ref => ref.id === 'published'), 'the citation remains visible to other features');
+  const out = sourcesPage({ ...rowData(), sources, materialCoverage: materialCoverageIndex(state) });
+  assert.match(text(out), /覆盖 50%/, 'the draft still covers half the material');
+  assert.equal(/data-document-topup-open/.test(out), false, 'a deck with only suspended cards cannot receive the top-up');
 });
 
 const entriesOf = () => {

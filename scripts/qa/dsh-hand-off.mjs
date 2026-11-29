@@ -13,6 +13,7 @@ import { createStudyRuntime } from '../../lib/runtime/builtins.js';
 import { makeTextPdf } from '../../tests/helpers/text-pdf.mjs';
 
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+export const NEW_SESSION_LABEL = /^(新会话|New (chat|session))$/i;
 
 /** Seed the book into the library DSH's default workspace opens (once: a library that already has a book is left alone). Machine settings go to `home`. */
 export async function seedHandOffBook(workspace, home) {
@@ -75,7 +76,7 @@ export async function handOffStep(page, { lang = 'zh', model, shot = async () =>
   };
   const requestsBefore = model.log.length;
   // 1. A new conversation with the learner's own words in its box (not sent).
-  await page.getByText(/^(新会话|New (chat|session))$/).first().click();
+  await page.getByText(NEW_SESSION_LABEL).first().click();
   await needComposer('in a new conversation');
   const typed = en ? 'my own words, typed first' : '我自己先打的字';
   await clear();
@@ -93,7 +94,7 @@ export async function handOffStep(page, { lang = 'zh', model, shot = async () =>
   await shot('13-hand-off-kept-notice');
   const clipboard = await page.evaluate(() => navigator.clipboard.readText().catch((error) => `!${error.message}`));
   // 3. Back in the conversation (its entry in DSH's list): the words are as typed.
-  await page.getByText(/^(新会话|New (chat|session))$/).last().click();
+  await page.getByText(NEW_SESSION_LABEL).last().click();
   await needComposer('back in the conversation');
   result.kept = { text: await composerText(), clipboardHasPrompt: /study-book/.test(clipboard), clipboardHead: clipboard.slice(0, 60) };
   await shot('13-hand-off-kept-box');
@@ -124,7 +125,7 @@ export async function pagePictureStep(page, { lang = 'zh', model, shot = async (
   const en = lang === 'en', result = { text: {}, vision: {} };
   const composer = page.locator('[data-qa-composer]');
   const pictures = () => page.evaluate(() => [...document.querySelectorAll('img[src^="blob:"]')].filter((image) => !image.closest('.study-app, .study-seat') && image.getClientRects().length).length);
-  const newChat = async () => { await page.getByText(/^(新会话|New (chat|session))$/).first().click(); await sleep(800); };
+  const newChat = async () => { await page.getByText(NEW_SESSION_LABEL).first().click(); await sleep(800); };
   const handOver = async () => {
     await page.getByRole('button', { name: /^StudyHub$/ }).first().click();
     await page.locator('[data-tour="nav-sources"]:visible').first().click({ force: true });

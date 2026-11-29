@@ -1,4 +1,4 @@
-import React, { Suspense, forwardRef, lazy, useMemo } from 'react';
+import React, { Suspense, forwardRef, lazy, useMemo, useState } from 'react';
 import css from './select.css';
 import fieldCss from './fields.css';
 import { useComponentCss, cx } from './css.js';
@@ -41,13 +41,31 @@ export const TriggerShell = forwardRef(function TriggerShell({ options, value, p
 export const Select = forwardRef(function Select(props, ref) {
   useComponentCss(css, 'study-select');
   useComponentCss(fieldCss, 'study-fields');
-  // onChange is the popup's; the closed shell has nothing to report.
+  // The loading trigger accepts the first activation so it can open the list when the popup code is ready.
+  const [openOnLoad, setOpenOnLoad] = useState(false);
   const { options = [], value, placeholder, valueLabel, disabled, invalid, required, className, name, onChange, ...rest } = props;
+  const requestOpen = (event) => {
+    rest.onClick?.(event);
+    if (!event.defaultPrevented) setOpenOnLoad(true);
+  };
+  const handleKey = (event) => {
+    rest.onKeyDown?.(event);
+    if (event.defaultPrevented) return;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      setOpenOnLoad(true);
+    } else if (event.key === 'Escape' && openOnLoad) {
+      event.preventDefault();
+      event.stopPropagation();
+      setOpenOnLoad(false);
+    }
+  };
   return (
     <>
       <Suspense fallback={<TriggerShell ref={ref} options={options} value={value} placeholder={placeholder} valueLabel={valueLabel} disabled={disabled} invalid={invalid}
-        required={required} className={className} {...rest} />}>
-        <Impl ref={ref} {...props} name={undefined} />
+        required={required} className={className} {...rest} onClick={requestOpen} onKeyDown={handleKey} aria-busy={openOnLoad || rest['aria-busy']}
+        onBlur={(event) => { rest.onBlur?.(event); setOpenOnLoad(false); }} />}>
+        <Impl ref={ref} {...props} name={undefined} openOnLoad={openOnLoad} setOpenOnLoad={setOpenOnLoad} />
       </Suspense>
       {name !== undefined && <input type="hidden" name={name} value={value ?? ''} />}
     </>

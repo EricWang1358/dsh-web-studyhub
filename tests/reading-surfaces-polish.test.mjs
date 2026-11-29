@@ -8,6 +8,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { StudyService } from '../lib/service.js';
 import { followupDigest } from '../lib/followup.js';
+import { cardRef } from '../lib/mastery.js';
 import { parseCss } from '../scripts/qa/guardrail-baseline.mjs';
 import { loadUi } from './helpers/ui-module.mjs';
 
@@ -361,12 +362,12 @@ test('1 Day + 1 Course = 1 Note Article: quick-saves append into one daily cours
   // Snapshot noteBadges marks qa: true on all 3 cards of the coalesced daily course note
   const snap = await service.call('snapshot');
   for (const cid of ['j1', 'j2', 'j3']) {
-    const qaBadge = snap.noteBadges[cid].find(b => b.qa);
+    const qaBadge = snap.noteBadges[cardRef('java-deck', cid)].find(b => b.qa);
     assert.ok(qaBadge, `card ${cid} has an active qa target badge`);
     assert.equal(qaBadge.noteId, first.id);
   }
-  assert.deepEqual(snap.noteBadges.j1.find(b => b.qa).followupIds, ['jf1']);
-  assert.deepEqual(snap.noteBadges.j3.find(b => b.qa).followupIds, ['jf3']);
+  assert.deepEqual(snap.noteBadges[cardRef('java-deck', 'j1')].find(b => b.qa).followupIds, ['jf1']);
+  assert.deepEqual(snap.noteBadges[cardRef('java-deck', 'j3')].find(b => b.qa).followupIds, ['jf3']);
 });
 
 test('non-destructively coalesces fragmented legacy 学习笔记 · YYYY/MM/DD drafts per (day, course) while preserving all user text and daily recaps', async t => {

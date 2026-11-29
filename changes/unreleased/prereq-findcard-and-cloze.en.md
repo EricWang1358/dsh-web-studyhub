@@ -1,0 +1,1 @@
+- **Prerequisite links use the intended question.** If more than one deck has a question with the same ID, select its deck to link it. Prerequisite lists also show the current fill-in-the-blank sentence. Not verified: the prerequisite list in an installed desktop build.

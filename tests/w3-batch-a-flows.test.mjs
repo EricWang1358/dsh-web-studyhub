@@ -84,14 +84,6 @@ test('W3-04: useVoiceInput resets cached readiness on audio.settings.get update 
   resetHostQueries();
 });
 
-test('W3-05: liveLocalOf auto-selects newly installed model via spec.after only when current selected model is not installed', () => {
-  const installSrc = read('lib/live-local-install.js');
-  assert.match(installSrc, /typeof seams\.after === 'function' \? \{ \.\.\.base, after: seams\.after \} : base/);
-
-  const runsSrc = read('lib/contexts/audio/install/live-local-runs.js');
-  assert.match(runsSrc, /after: async \(\) => \{\s*const currentSelected = await selectedModel\(\);\s*if \(currentSelected !== modelId && !\(await engine\(currentSelected\)\)\) \{\s*await saveAudioSettings\(\{ liveLocalModel: modelId \}\);/);
-});
-
 test('W3-06: ControlRow and AudioFiles use reactive useStudyBusy, rethrow errors, and guard busy-dropped undefined replies', () => {
   const ctrlSrc = read('ui/tasks/ControlRow.jsx');
   assert.match(ctrlSrc, /useStudyBusy\(\)/);

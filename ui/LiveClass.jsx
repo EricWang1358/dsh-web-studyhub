@@ -335,7 +335,7 @@ export default function LiveClass({ data, visible, onQueued, onSettings, onSourc
         <div className="live-actions">{capturing && <Button busy={activeOp === 'pause'} lock={disabled} onClick={() => void perform('pause', () => client.pause())}>{session.status === 'paused' ? ui('继续') : ui('暂停')}</Button>}
           {active(session) && <Button busy={activeOp === 'stop'} lock={disabled} onClick={() => void perform('stop', async () => { await client.stop(); await refresh(); })}>{ui('结束实录')}</Button>}
           {!active(session) && !session.archivedAt && <ResumeControl session={session} readiness={readiness} busy={activeOp === 'resume'} lock={disabled}
-            onResume={(onEngine) => void perform('resume', async () => { await client.start(effectiveKind, { resumeId: session.id, paidOnly: onEngine !== 'local' && paidOnly, ...(onEngine ? { provider: onEngine } : {}) }); })} />}</div>
+            onResume={(onEngine) => void perform('resume', async () => { await client.start(effectiveKind, { resumeId: session.id, ...(onEngine ? { provider: onEngine } : {}) }); })} />}</div>
         {active(session) && <small className="muted live-after" data-live-after>{ui('结束后点「保存为资料」，会先补完润色和译文，再存下文字稿和课堂笔记。')}</small>}</div>
       <LiveAudioMonitor compact health={client.health} visible={visible} recording={capturing} sentences={total} />
       {correction && <LiveCorrectionLine correction={correction} total={total} polished={polished} active={active(session)} busy={activeOp === 'correct'} lock={disabled} onSettings={setupShown ? undefined : openAudio}
@@ -401,6 +401,7 @@ export default function LiveClass({ data, visible, onQueued, onSettings, onSourc
               if (saved?.jobId) toast.success(ui('已加入保存任务：先补完润色和译文，再保存。进度在任务里，完成后在资料里打开。'));
               // Said plainly either way: the notes are saved, or they are not (no model, or the model gave nothing usable).
               else if (saved?.noteSourceId) toast.success(ui('已保存文字稿和课堂笔记。'));
+              else if (saved?.notesProblem) toast.warning(uiFormat('已保存文字稿，但没有保存课堂笔记：{0}', [uiMessage(saved.notesProblem)]));
               else toast.warning(ui('已保存文字稿，但没有保存课堂笔记：没有可用的文字模型，或模型没有给出可用的笔记。'));
               onQueued?.(saved?.jobId ? saved : undefined);
             })}>{ui('保存为资料')}</Button></Why>
@@ -410,7 +411,7 @@ export default function LiveClass({ data, visible, onQueued, onSettings, onSourc
             <div className="live-save-more__body">
               <Why reason={ui('再校对一遍整份文字、按段翻译并起标题，需要文字模型，比较慢；一般点「保存为资料」就够了。')}>
                 <Button variant="quiet" busy={activeOp === 'save-proofread'} lock={disabled} onClick={() => void perform('save-proofread', async () => {
-                  await call('live.save', { id: session.id, proofread: true, paidOnly }); toast.success(ui('已加入校对任务，完成后会保存为资料。')); onQueued?.();
+                  await call('live.save', { id: session.id, proofread: true }); toast.success(ui('已加入校对任务，完成后会保存为资料。')); onQueued?.();
                 })}>{ui('校对后保存')}</Button></Why>
             </div>
           </details>

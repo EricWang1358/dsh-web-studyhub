@@ -1,4 +1,4 @@
-/* global document, getSelection, NodeFilter, MouseEvent -- page.evaluate callbacks run in the browser */
+/* global document, getSelection, MouseEvent -- waitForFunction callbacks run in the browser */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm, mkdir } from 'node:fs/promises';
@@ -32,12 +32,12 @@ function model() {
   };
 }
 
-async function start(distDir, { seed } = {}) {
+async function start(distDir, { seed, withModel = true } = {}) {
   scrubProcessEnv();
   const base = await mkdtemp(join(tmpdir(), 'study-rnt-'));
   const root = join(base, 'library');
   await mkdir(root, { recursive: true });
-  const server = await createPreviewServer({ libraryRoot: root, home: join(base, 'home'), port: 0, model: model(), distDir });
+  const server = await createPreviewServer({ libraryRoot: root, home: join(base, 'home'), port: 0, model: withModel ? model() : null, distDir });
   const call = (action, args = {}) => previewCall(server, action, { uiLanguage: 'zh', ...args });
   await call('sample.load', { language: 'zh' });
   await seed?.(call);
@@ -51,26 +51,36 @@ async function openApp(browser, running, { lang = 'zh', width = 1280, height = 9
   return opened;
 }
 
-/** Select the first `length` characters of the first long paragraph of the document, as the learner's drag would, and tell the reader. */
-const selectPassage = (page, { skip = 0, length = 24 } = {}) => page.evaluate(({ skip: skipped, length: size }) => {
-  const body = document.querySelector('.study-document-body'), walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT);
-  let seen = 0;
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    if (node.data.trim().length < 40 || node.parentElement.closest('[data-study-marker], h1, h2, h3, pre, code')) continue;
-    if (seen++ < skipped) continue;
-    const range = document.createRange(); range.setStart(node, 0); range.setEnd(node, size);
-    const selection = getSelection(); selection.removeAllRanges(); selection.addRange(range);
-    body.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
-    return range.toString();
-  }
-  return '';
-}, { skip, length });
+const FIRST_PASSAGE = 'Memento 让对象在不暴露内部细节的前提下保存和恢复自身状态。';
+const SECOND_PASSAGE = '窄接口向 Caretaker 隐藏快照内部，而 Originator 需要访问快照才能恢复状态。';
 
-async function openReader(page) {
+/** Wait for the source paragraph, then select it even if the reader has split its text with inline markup. */
+async function selectPassage(page, quote = FIRST_PASSAGE) {
+  await page.waitForFunction(text => {
+    // Backlinks can replace or split paragraph nodes. Find the live node and select it in one browser callback.
+    const paragraphs = document.querySelectorAll('.study-document-body [data-study-text] p');
+    const paragraph = [...paragraphs].find(node => node.textContent.includes(text));
+    if (!paragraph) return false;
+    const range = paragraph.ownerDocument.createRange();
+    range.selectNodeContents(paragraph);
+    const selection = getSelection(); selection.removeAllRanges(); selection.addRange(range);
+    paragraph.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+    return true;
+  }, quote, { timeout: 30000 });
+}
+
+async function waitForPassage(learning, quote = FIRST_PASSAGE) {
+  await learning.locator('.study-passage__quote', { hasText: quote }).waitFor({ timeout: 30000 });
+  await learning.locator('.study-learning-ask').waitFor({ timeout: 30000 });
+}
+
+async function openReader(page, width) {
   await (await revealNavRow(page, 'sources')).dispatchEvent('click');
-  await page.locator('.source-doc').first().waitFor({ timeout: 30000 });
-  await page.locator('.source-doc').first().locator('.source-main').click();
-  await page.locator('.study-document-viewer').waitFor({ timeout: 30000 });
+  const lecture = page.locator('.source-doc').filter({ has: page.locator('.source-title', { hasText: '设计模式讲义' }) });
+  await lecture.locator('.source-main').click({ timeout: 30000 });
+  const viewer = page.locator(width < 900 ? '.study-document-viewer[data-narrow="true"]' : '.study-document-viewer:not([data-narrow])');
+  await viewer.waitFor({ timeout: 30000 });
+  await viewer.locator('.reader-loading').waitFor({ state: 'hidden', timeout: 30000 });
 }
 
 test('the reader: a chip asks with one click, the answer stays when the passage changes, the top-up form starts filled in', { timeout: 600000 }, async t => {
@@ -83,13 +93,12 @@ test('the reader: a chip asks with one click, the answer stays when the passage 
     for (const width of [1280, 420]) {
       const { page, errors, context } = await openApp(browser, running, { width });
       try {
-        await openReader(page);
-        const first = await selectPassage(page);
-        assert.ok(first, `${width}px: a passage was selected`);
+        await openReader(page, width);
+        await selectPassage(page);
         // A narrow reader keeps the tools in a drawer: one press more (the toolbar button pulses to say a passage is waiting).
         if (width < 900) await chooseMore(page, '学习工具');
         const learning = page.locator('.study-document-learning').first();
-        await learning.locator('.ask-quick').waitFor({ timeout: 30000 });
+        await waitForPassage(learning);
         // 2 actions: select, chip. No second press.
         await learning.getByRole('button', { name: '没听懂' }).click();
         await learning.locator('.ask-node[data-status="answered"]').waitFor({ timeout: 30000 });
@@ -102,9 +111,11 @@ test('the reader: a chip asks with one click, the answer stays when the passage 
         assert.equal(await learning.locator('.ask-node__keep').count(), 1, `${width}px: one keep row for the thread`);
 
         // Another passage starts clean; selecting the first one again brings its answers back.
-        await selectPassage(page, { skip: 1, length: 30 });
-        await until(async () => (await learning.locator('.ask-node').count()) === 0, `${width}px: the other passage has no thread`);
+        await selectPassage(page, SECOND_PASSAGE);
+        await waitForPassage(learning, SECOND_PASSAGE);
+        assert.equal(await learning.locator('.ask-node').count(), 0, `${width}px: the other passage has no thread`);
         await selectPassage(page);
+        await waitForPassage(learning);
         await until(async () => (await learning.locator('.ask-node[data-status="answered"]').count()) >= 2, `${width}px: the answers came back`);
         await shot(page, `reader-${width}-answers`);
 
@@ -309,36 +320,23 @@ test('the reader with no model shows the gate where a question would be asked, w
   try { browser = await launchChromium(); } catch (error) { t.skip(`no Chromium to measure with: ${String(error.message).split('\n')[0]}`); return; }
   const dist = await mkdtemp(join(tmpdir(), 'study-rnt-dist-'));
   await buildPreview({ outdir: dist });
-  const running = await start(dist);
+  const running = await start(dist, { withModel: false });
   try {
     for (const width of [1280, 420]) {
       const { page, errors, context } = await openApp(browser, running, { width });
       try {
-        // The host says there is no model: the operations that need one are not available, and the snapshot says so too.
-        await page.route('**/api/call', async route => {
-          let action = '';
-          try { action = JSON.parse(route.request().postData() || '{}').action; } catch { /* not JSON */ }
-          if (action !== 'runtime.capabilities' && action !== 'snapshot') return route.continue();
-          const response = await route.fetch(), body = await response.json();
-          if (body.ok && action === 'runtime.capabilities') {
-            for (const domain of body.value) domain.operations = (domain.operations || []).map(operation => (/^(selection\.ask|selection\.start|translation\.translate|outline\.suggest)$/.test(operation.name) ? { ...operation, available: false } : operation));
-          }
-          if (body.ok && action === 'snapshot') body.value = { ...body.value, model: { ready: false, reason: 'no-route', label: '' }, modelReady: false };
-          return route.fulfill({ response, contentType: 'application/json', body: JSON.stringify(body) });
-        });
-        await openReader(page);
+        await openReader(page, width);
         await selectPassage(page);
         if (width < 900) await chooseMore(page, '学习工具');
         const learning = page.locator('.study-document-learning').first();
-        await learning.waitFor({ timeout: 30000 });
-        await learning.locator('form').first().waitFor({ timeout: 30000 });
+        await waitForPassage(learning);
         assert.match(await learning.innerText(), /还没有可用的 AI 模型/, `${width}px: the gate`);
         assert.match(await learning.innerText(), /提问和补题需要先配置模型/);
         assert.equal(await learning.getByRole('button', { name: '前往设置' }).count(), 1, `${width}px: the button`);
         assert.equal(await learning.getByRole('button', { name: '没听懂' }).isDisabled(), true, `${width}px: a chip cannot ask without a model`);
         await shot(page, `reader-${width}-nomodel`);
         assert.deepEqual(errors, [], `${width}px: no console errors`);
-      } finally { await page.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {}); await context.close(); }
+      } finally { await context.close(); }
     }
   } finally { await browser.close(); await running.close(); await rm(dist, { recursive: true, force: true }); }
 });

@@ -5,7 +5,9 @@ import ModelSetupGate from "../ModelSetupGate.jsx";
 import { useStudy, useStudyBusy } from "../study-context.jsx";
 import { AppContext } from "../app/app-context.js";
 import { reviewEntryKey } from "../async.js";
-import { useInjectCss } from "../shared.js";
+import { plainPrompt, useInjectCss } from "../shared.js";
+import StudyInline from "../StudyInline.jsx";
+import { cardStemText } from "../../lib/cloze-text.js";
 import css from "./learning-loop.css";
 
 /* 试一道同类题 (#1015): after a wrong answer, one press finds a similar question that already exists (the wrong book's finder, review.similar, no model) and
@@ -68,7 +70,7 @@ export function SimilarQuestionsList({
           <li className="similar-list__item is-origin" data-similar-origin="true">
             <div className="similar-list__meta">
               <Badge size="sm" tone="info">{ui("原题")}</Badge>
-              <span className="similar-list__prompt">{originCard.prompt || originCard.topic || originCard.cardId}</span>
+              <span className="similar-list__prompt"><StudyInline text={originCard.prompt || originCard.topic || originCard.cardId} /></span>
             </div>
             {typeof onRestoreOriginal === "function" && (
               <Button size="sm" variant="quiet" icon="arrow-left" lock={busy} onClick={onRestoreOriginal}>
@@ -83,7 +85,7 @@ export function SimilarQuestionsList({
             <li key={`${item.deckId}:${item.cardId}`} className={`similar-list__item${isCurrent ? " is-current" : ""}`} data-similar-item={item.cardId}>
               <div className="similar-list__meta">
                 {item.topic && <Badge size="sm" tone="neutral">{item.topic}</Badge>}
-                <span className="similar-list__prompt">{item.prompt || item.topic || item.cardId}</span>
+                <span className="similar-list__prompt"><StudyInline text={item.prompt || item.topic || item.cardId} /></span>
               </div>
               {isCurrent ? (
                 <Badge size="sm" tone="neutral">{ui("当前题")}</Badge>
@@ -124,10 +126,10 @@ export default function SimilarTry({ session, data, model, onModelSettings }) {
   const originCardInfo = learn?.practiceOrigin
     ? { deckId: learn.practiceOrigin.deckId, cardId: learn.practiceOrigin.cardId, prompt: learn.practiceOrigin.prompt, topic: learn.practiceOrigin.topic }
     : originCardFromData
-      ? { deckId: origin.deckId, cardId: origin.cardId, prompt: originCardFromData.prompt || "", topic: originCardFromData.topic || "" }
-      : { deckId: origin.deckId, cardId: origin.cardId, prompt: run.card?.prompt || "", topic: run.card?.topic || "" };
+      ? { deckId: origin.deckId, cardId: origin.cardId, prompt: cardStemText(originCardFromData), topic: originCardFromData.topic || "" }
+      : { deckId: origin.deckId, cardId: origin.cardId, prompt: cardStemText(run.card), topic: run.card?.topic || "" };
   const originPrompt = inSimilarDetour
-    ? String(originCardInfo.prompt || "").replace(/\s+/g, " ").trim().slice(0, 60)
+    ? plainPrompt(originCardInfo.prompt).replace(/\s+/g, " ").trim().slice(0, 60)
     : "";
 
   const detour = (cardId, deckId = run.deckId) => {

@@ -1,0 +1,1 @@
+- **Course readings show the current answers for fill-in-the-blank and choice questions.** The reading shows the accepted wordings for each blank and reflects changes to the correct choices. Not verified: the browser.

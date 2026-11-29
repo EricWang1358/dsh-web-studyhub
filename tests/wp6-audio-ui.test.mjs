@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { readFile } from "node:fs/promises";
 import { build } from "esbuild";
+import { NO_HOST_MODEL, NO_PAID_KEY, NO_TEXT_KEY, textModelProblem } from "../lib/audio-settings.js";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { nativeSelects } from './helpers/native-selects.mjs';
@@ -420,5 +421,26 @@ test("microphone and tab-sharing failures become localized guidance", async () =
   } finally {
     if (saved) Object.defineProperty(globalThis, "navigator", saved); else delete globalThis.navigator;
     if (savedContext) globalThis.AudioContext = savedContext; else delete globalThis.AudioContext;
+  }
+});
+
+test("the text-model problem the host reports is what the audio tab says, in zh and en, in one word: 生成模型", () => {
+  const blocked = problem => ({ transcription: true, text: false, textProblem: problem, textProvider: "host", live: false, reason: null, first: "siliconflow",
+    providers: { free: false, siliconflow: true, groq: false, paid: false } });
+  const file = { key: "a", kind: "path", path: "/lecture.mp3", name: "lecture.mp3", size: 1024 };
+  const problems = [textModelProblem({ textProvider: "host" }, { hostModel: false }), textModelProblem({ textProvider: "gemini", siliconflowKey: "sk-x" }),
+    textModelProblem({ textProvider: "gemini", freeKey: "k" }, { paidOnly: true })];
+  assert.deepEqual(problems, [NO_HOST_MODEL, NO_TEXT_KEY, NO_PAID_KEY]);
+  for (const problem of problems) {
+    const zh = html(AudioImport, { data, busy: false, act: noop, call: noop, setNotice: noop, initialReadiness: blocked(problem), initialFiles: [file], onOpenSettings: noop });
+    assert.ok(zh.includes(problem.replaceAll("&", "&amp;")), `zh says what the host reported: ${problem}`);
+    assert.doesNotMatch(zh, /对话模型/);
+    assert.match(zh, /<button[^>]*type="submit"[^>]*disabled=""/, "nothing can be submitted");
+    inLanguage("en", () => {
+      const english = html(AudioImport, { data, busy: false, act: noop, call: noop, setNotice: noop, initialReadiness: blocked(problem), initialFiles: [file], onOpenSettings: noop });
+      assert.doesNotMatch(english, HAN, `en is complete: ${problem}`);
+      assert.doesNotMatch(english, /conversation model/i);
+      if (problem !== NO_PAID_KEY) assert.match(english, /generation model|SiliconFlow only transcribes/);
+    });
   }
 });

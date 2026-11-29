@@ -42,7 +42,7 @@ const SF = 'sk-siliconflowkey00000000000000004';
 const INTERNAL = /siliconflowKey|freeKey|paidKey|groqKey|textProvider|GEMINI_|GROQ_API|SILICONFLOW_API|_API_KEY/;
 
 for (const [name, setup, message] of [['no transcription key', { keys: {} }, /转写/], ['paidOnly without a paid key', { keys: { freeKey: KEY } }, /付费/],
-  ['the DSH text model chosen but not connected', { keys: { paidKey: KEY, textProvider: 'host' } }, /当前没有可用的对话模型/],
+  ['the DSH text model chosen but not connected', { keys: { paidKey: KEY, textProvider: 'host' } }, /当前没有可用的生成模型/],
   ['only a SiliconFlow key and no host model', { keys: { siliconflowKey: SF, textProvider: 'auto' } }, /硅基流动只用于转写/],
   ['explicit Gemini text provider with only a SiliconFlow key', { keys: { siliconflowKey: SF, textProvider: 'gemini' }, complete: hostModel([]) }, /硅基流动只用于转写/]])
   test(`a batch with ${name} is refused before any job record, manifest folder, model request or inbox letter`, async t => {

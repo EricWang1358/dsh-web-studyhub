@@ -147,8 +147,18 @@ test('the tokens of the job that wrote the question are kept on the session (#54
   assert.equal(kept.length, 1);
   assert.equal(kept[0].jobId, started.jobId);
   assert.equal(kept[0].cardId, result.cardId);
+  assert.equal(kept[0].deckId, 'mine');
   assert.equal(kept[0].tokens, totalTokens(status.tokenUsage));
   assert.doesNotMatch(JSON.stringify(kept), /usd|price/i);
   const read = await service.call('study.session.get', { sessionId: session.id });
   assert.equal(read.cost.breakdown.generation.tokens, kept[0].tokens);
+
+  await service.store.update(state => {
+    const mine = state.decks.find(deck => deck.id === 'mine');
+    state.decks.push({ ...mine, id: 'other', cards: [mine.cards.find(item => item.id === result.cardId)] });
+    state.studySessions.find(item => item.id === session.id).goal.checkItems = [{ id: 'check', title: 'Bridge', targetCardIds: [result.cardId] }];
+    for (const deckId of ['mine', 'other']) state.attempts.push({ id: `attempt-${deckId}`, deckId, quiz_id: result.cardId, grade: 4, timestamp: new Date().toISOString() });
+  });
+  const resumed = await service.call('study.session.resume', { sessionId: session.id });
+  assert.equal(resumed.cost.breakdown.reusedQuestions.count, 1, 'only the copy in the other deck was reused');
 });

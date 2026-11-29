@@ -58,6 +58,25 @@ test('a pick starts a practice round of exactly those questions; the row then of
   assert.equal(resumed.id, again.documents[0].resume.runId, 'fresh:false goes on with that round');
 });
 
+test('the outline and its Q&A keep delimiter-containing deck and card IDs distinct', async t => {
+  const service = await setup(t);
+  const refs = [{ deckId: 'a', cardId: 'b|c' }, { deckId: 'a|b', cardId: 'c' }];
+  await service.store.update(state => {
+    for (const { deckId, cardId } of refs) state.decks.push({ id: deckId, title: `Deck ${deckId}`, course: 'Memory', cards: [
+      { ...card(cardId, 's-a', fact('Alpha', 1)), sourceQa: true },
+    ] });
+  });
+  const { practice } = await service.call('course.outline', { pick: { cards: refs } });
+  assert.equal(practice.total, 2);
+  assert.deepEqual(practice.scope, refs);
+  const explicit = await service.call('course.outline.qa', { cards: refs });
+  assert.deepEqual(explicit.items.map(item => item.openRef), refs);
+  const outline = await service.call('course.outline');
+  const key = outline.documents.find(document => document.title === 'Lecture A').key;
+  const mixed = await service.call('course.outline.qa', { keys: [key], cards: [refs[0]] });
+  assert.deepEqual(mixed.items.map(item => item.openRef), refs);
+});
+
 test('a question citing an uncategorised material is 未归位 until source.courses.set files the material under the course', async t => {
   const service = await setup(t);
   await service.store.update(state => {

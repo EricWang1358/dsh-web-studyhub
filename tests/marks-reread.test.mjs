@@ -83,8 +83,8 @@ test('a mark made or re-read in the last 3 days, a mark of another course and a 
   assert.equal((await reread({ course: 'SA' })).count, 1);
   assert.equal((await reread({ course: 'OS' })).items[0].selection.quote, 'caching and its expiry');
   assert.equal((await reread({})).count, 2, 'no course: every course');
-  // The page's words change: a new revision of the material; what the old one kept is stale and never offered.
-  await service.store.update(state => { state.sources.find(source => source.id === 'book-p1').text += ' Edited.'; });
+  // The page's words change: a new revision of the material; a mark whose words were rewritten is stale and never offered.
+  await service.store.update(state => { const page = state.sources.find(source => source.id === 'book-p1'); page.text = page.text.replace('keeps the history of snapshots', 'stores snapshot history'); });
   assert.equal((await reread({ course: 'SA' })).count, 0);
 });
 
