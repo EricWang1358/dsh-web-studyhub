@@ -192,7 +192,7 @@ test('the live page carries the line, the link to the field, and no title= on it
       const hint = mounted.find((n) => n.props && 'data-live-pause-hint' in n.props);
       assert.ok(hint, 'pause hint renders after >60 s of >=150 interim chars without a new sentence');
       assert.equal(hint.props.role, 'status');
-      assert.match(mounted.text(hint), /讲得很快、一直没有断句？到 音频设置 › 断句停顿 选『短』，下次开始或接着录时生效。/);
+      assert.match(mounted.text(hint), /讲得很快、一直没有断句？到「设置 › 资料解析与检索扩展 › 音频转写 › 断句停顿」选『短』，下次开始或接着录时生效。/);
       const titled = mounted.findAll((n) => typeof n.type === 'string' && n.props?.title !== undefined, hint);
       assert.deepEqual(titled, [], 'no title= attribute on the pause hint or its link');
 

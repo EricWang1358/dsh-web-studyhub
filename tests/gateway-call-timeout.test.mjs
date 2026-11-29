@@ -97,12 +97,12 @@ test('a step that reaches its single-call timeout is recorded as failed (not can
 
   const [zhLine] = ui.logLines({ status: 'running', calls: [call], events: [] });
   assert.match(zhLine.text, /清点资料 12\/341/);
-  assert.match(zhLine.text, /原因：.*单次.*调用时限.*设置 › 出题偏好/);
+  assert.match(zhLine.text, /原因：.*单次.*调用时限.*设置 › 出题与笔记偏好/);
 
   ui.setUiLanguage('en');
   try {
     const [enLine] = ui.logLines({ status: 'running', calls: [call], events: [] });
-    assert.match(enLine.text, /Reason:.*single-call time limit.*Settings › Question defaults/i);
+    assert.match(enLine.text, /Reason:.*single-call time limit.*Settings › Question and note preferences/i);
     assert.doesNotMatch(enLine.text.replace('计算机网络常见面试题总结', ''), /[㐀-鿿]/);
   } finally { ui.setUiLanguage('zh'); }
 });

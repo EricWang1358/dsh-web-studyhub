@@ -8,7 +8,7 @@ import { levelHint, levelOptions, levelTip } from '../outline/words.js';
 import { AUTO_ADVANCE_MS, RESULT_COUNTDOWN_SECONDS } from '../review/session-logic.js';
 import { useStudy } from '../study-context.jsx';
 
-/* 设置 › 练习: the learner's personal defaults for the daily practice, saved at once (settings.practice.set); 恢复默认 forgets both settings.practice and the six settings.book keys managed on this pane (preserving unrelated settings.book keys like pageLimit).
+/* 设置 › 练习与复习节奏: the learner's personal defaults for the daily practice, saved at once (settings.practice.set); 恢复默认 forgets both settings.practice and the six settings.book keys managed on this pane (preserving unrelated settings.book keys like pageLimit).
    Autopilot and the round size are what the practice page and the home card read; 本轮点评 is the one place that says the result page asks the model. */
 export const ROUND_SIZES = [10, 15, 20, 30, 40, 50];
 export const NEW_CARD_ORDER_LABELS = Object.freeze({

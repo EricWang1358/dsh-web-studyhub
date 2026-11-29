@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom';
 import { ui, uiFormat, errorMessage } from '../i18n.js';
 import { useLiveEffect } from '../use-async.js';
 import { localDate } from '../../lib/board-model.js';
-import { citesOf, goneSet, rowOf } from './model.js';
+import { goneSet, pointGenerationArgs, rowOf } from './model.js';
 import { STRUCTURE_DONE, structureFailureText } from './book-structure.js';
 import { STRUCTURE_FILE } from '../../lib/course-book-own-titles.js';
 import { UNDO_TIMEOUT } from '../undoable.js';
@@ -240,8 +240,7 @@ export function useBookHandlers({
     },
     create: onCreate,
     goToPointGeneration: onCreateFromPoint ? node => {
-      const sourceIds = [...new Set([node.gen, node.mine].flatMap(text => [...citesOf(text).values()].map(cite => cite.sourceId)))];
-      onCreateFromPoint({ sourceIds, title: node.title, course });
+      onCreateFromPoint(pointGenerationArgs(node, course));
     } : null,
     pairsByPoint,
     openConfusableDialog,

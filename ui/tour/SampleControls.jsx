@@ -35,7 +35,7 @@ export function RemoveSampleDialog({ busy = false, onConfirm, onClose }) {
   return (
     <ConfirmDialog title={ui("移除示例数据？")} onClose={onClose} busy={busy} confirmLabel={ui("移除示例数据")} onConfirm={onConfirm}
       description={ui("将删除示例课程的讲义、题组、练习记录、笔记、知识骨架和学习流。你自己创建的资料、题组和记录不受影响。")}>
-      <p className="muted">{ui("示例课程以后还可以在「设置 › 学习画像与导览」的「上手与示例」里重新载入。")}</p>
+      <p className="muted">{ui("示例课程以后还可以在「设置 › 学习画像与引导」的「上手与示例」里重新载入。")}</p>
     </ConfirmDialog>
   );
 }

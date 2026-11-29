@@ -6,7 +6,7 @@ import { FULL_TOUR_ORDER } from "./steps.js";
    browser's storage (ui/storage.js): where a paused tour stopped, and whether
    this library's welcome page was dismissed. Blocked or full storage just forgets. */
 
-/** The key prefix of 以后再说 (the first-run line put away), one key per library; 设置 › 引导 reads it through ui/guidance/registry.js. */
+/** The key prefix of 以后再说 (the first-run line put away), one key per library; 设置 › 学习画像与引导 reads it through ui/guidance/registry.js. */
 export const WELCOME_PREFIX = "study-welcome:";
 const tourKey = (root) => `study-tour:${root || ""}`;
 const welcomeKey = (root) => `${WELCOME_PREFIX}${root || ""}`;

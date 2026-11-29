@@ -26,7 +26,7 @@ import css from './large-documents.css';
    is what the host reported (retrieval.status). */
 
 const SUMMARY = {
-  'mineru-local': () => ui('在「设置 › PDF 转换」点「一键安装」：StudyHub 把程序、Python 和模型装进一个文件夹（默认不在 C 盘），之后在本机解析，不上传文档。'),
+  'mineru-local': () => ui('在「设置 › 资料解析与检索扩展 › PDF 转换」点「一键安装」：StudyHub 把程序、Python 和模型装进一个文件夹（默认不在 C 盘），之后在本机解析，不上传文档。'),
   paddleocr: () => ui('免安装、浏览器直接解析 PDF：在 paddleocr.ai 上传解析后下载 JSON，直接拖进「添加资料」即可按页保存并分章节。文件会上传到外部网站，私密资料请用本机 MinerU。'),
   mineru: () => <>{ui('桌面客户端目前也反馈不可用，优先使用上面的本地模型；客户端恢复后可再尝试。')}{' '}{ui('手动路线：有图形界面的桌面客户端（Windows / macOS），或本地命令行 mineru parse --pages。导出带页码的 JSON 再拖进来。')}</>,
   docling: () => ui('开源（MIT），输出带页码的 JSON，适合愿意用命令行或 Python 的人。导入时选它输出的 .json。'),
@@ -238,7 +238,7 @@ export default function LargeDocumentCard({ reason, detail = {}, document, retri
     {canRetrieve
       ? <ExtensionPanel status={retrieval} onStatus={onRetrieval} courses={courses} defaultCourse={defaultCourse} document={document}
         initialPlan={initialPlan} initialRun={initialRun} initialApproval={initialApproval} />
-      : <Hint>{ui('在「设置 › 检索扩展」里一键安装检索扩展，再为这门课建立检索索引。')}</Hint>}
+      : <Hint>{ui('在「设置 › 资料解析与检索扩展 › 检索扩展」里一键安装检索扩展，再为这门课建立检索索引。')}</Hint>}
   </div>;
   return (
     <section className={`large-doc${className ? ` ${className}` : ''}`} aria-labelledby={titleId} data-reason={reason} {...rest}>

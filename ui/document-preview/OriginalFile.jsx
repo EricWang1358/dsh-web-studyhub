@@ -31,7 +31,7 @@ export function OriginalNotice({ document, onAction, onSync, syncing = false, co
   const issue = issueOf(document.original, { canSyncText: canSyncReferencedText(document) });
   if (!issue) return null;
   const id = String(document.documentId || document.id || '');
-  // 设置 › 引导 can switch the full notice off (master switch or its own): it is then the quiet line, which keeps 补全原文件….
+  // 设置 › 学习画像与引导 can switch the full notice off (master switch or its own): it is then the quiet line, which keeps 补全原文件….
   const closed = collapsed ?? (closedHere.has(id) || noticeCollapsed(id) || !guidanceAllows('reader.original-notice'));
   const close = () => { collapseNotice(id); setClosedHere(previous => new Set(previous).add(id)); onCollapse?.(id); };
   if (issue.kind === 'none' && closed) return <p className="original-quiet" data-tour="reader-original-notice" data-kind="none" data-collapsed="true">

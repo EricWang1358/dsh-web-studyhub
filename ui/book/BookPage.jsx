@@ -328,11 +328,11 @@ export default function BookPage({ data, onBack, backLabel = '', onReturnBack = 
     const next = steps[structureAt + 1]?.hid ?? steps[structureAt - 1]?.hid ?? null;
     setStructure({ ...entry, next });
   }, [steps, structureAt]);
-  // 更多 › 整本书 offers 先建立检索索引… while a book of 150 pages or more in this course has none (the other pages carry ui/IndexHint.jsx; the menu keeps it for good).
+  // 更多 › 整本书工具… offers 先建立检索索引… while a book of 150 pages or more in this course has none (the other pages carry ui/IndexHint.jsx; the menu keeps it for good).
   const courseDocs = useMemo(() => (onBuildIndex ? groupSourcesByDocument(data?.sources || []).filter(item => !item.archived && (item.courses || []).includes(course)).map(hintDocOf) : []), [data?.sources, course, onBuildIndex]);
   const [indexCoverage] = useIndexCoverage(call, { enabled: courseDocs.some(doc => doc.pages >= INDEX_HINT_PAGES) });
   const needsIndex = !!onBuildIndex && !!indexHintFor(courseDocs, indexCoverage, { once: false });
-  const more = useMoreActions({ step, course, book, notify, aiFold, reading, where, openView, setDialog, setTodayOpen, onCreate, onCourseSettings, courseRecord, onOutline: onBack,
+  const more = useMoreActions({ step, course, book, notify, aiFold, reading, where, openView, setDialog, setTodayOpen, onCreate, onCreateFromPoint, onCourseSettings, courseRecord, onOutline: onBack,
     onCards: () => startCardPass({ act, course, notify }), onBuildIndex });
   const wholeBookPoints = plan.crunch?.bookPoints ?? plan.crunch?.points ?? null;
   const stuckHids = useMemo(() => new Set((wholeBookPoints || []).filter(point => point.stuck).map(point => point.id)), [wholeBookPoints]);

@@ -130,5 +130,9 @@ function *sourceCitations(text) {
 /** The 出处 of a file by footnote label. */
 export const citesOf = text => new Map(Array.from(sourceCitations(text), ([label, citation]) => [label, citation]));
 
+/** What 从本节出题 hands to generation for a point: the sources its two files cite, its title and the course (use-book-actions goToPointGeneration, the 更多 menu's 给这个知识点出题). */
+export const pointGenerationArgs = (node, course) => ({
+  sourceIds: [...new Set([node.gen, node.mine].flatMap(text => [...citesOf(text).values()].map(cite => cite.sourceId)))], title: node.title, course });
+
 /** Optional source titles on the same definitions. */
 export const citeTitlesOf = text => new Map(Array.from(sourceCitations(text)).filter(([, , title]) => title).map(([label, , title]) => [label, title]));

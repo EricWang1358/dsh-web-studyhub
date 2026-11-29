@@ -63,7 +63,7 @@
   "basic 档：只用 CPU，适合以文字、公式、表格为主的书。在「更多」里可以换档。": "basic tier: CPU only, for books that are mostly text, formulas and tables. You can switch tiers under “More”.",
   "standard 档：版面理解更好，更慢，建议 16 GB 内存。在「更多」里可以换档。": "standard tier: understands layout better, slower, 16 GB of memory recommended. You can switch tiers under “More”.",
   "读不出本地 mineru 的设置，没法确认它能不能用。请先点「重新检测」。": "The settings of the local mineru could not be read, so it cannot be confirmed to work. Select “Check again” first.",
-  "本机 MinerU 还没有下载模型：请在「设置 › PDF 转换」点「修复」。": "The local MinerU has no models yet: choose “Repair” under Settings › PDF conversion.",
+  "本机 MinerU 还没有下载模型：请在「设置 › 资料解析与检索扩展 › PDF 转换」点「修复」。": "The local MinerU has no models yet: choose “Repair” under Settings › Material parsing and retrieval › PDF conversion.",
   "检测中": "Checking",
   "正在检测本机 MinerU…": "Checking the local MinerU…",
   "未安装": "Not installed",

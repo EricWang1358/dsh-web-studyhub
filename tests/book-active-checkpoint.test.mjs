@@ -26,6 +26,7 @@ const compiled = await build({
       export { filterWeakTocEntries, isWeakCrunchPoint } from './ui/book/book-weak-lens.js';
       export { confusableCue, maskConceptNames } from './ui/book/confusable-drill.js';
       export { useBookHandlers } from './ui/book/use-book-actions.js';
+      export { useMoreActions } from './ui/book/more-actions.js';
       export { StudyServicesContext } from './ui/study-context.jsx';
       export { ENGLISH_SOURCES, mergeCatalogues, setUiLanguage, ui, uiCatalogue, uiFormat } from './ui/i18n.js';`,
     resolveDir: process.cwd(),
@@ -507,4 +508,21 @@ test('#1141: a linked concept pair asks for a choice before revealing both secti
   assert.ok(collectNodes(revealed, item => item.type === 'table').length);
   collectNodes(revealed, item => item.props?.children === '练这两节实题')[0].props.onClick();
   assert.deepEqual(practice, [pair]);
+});
+
+test('book-1: 更多 › 给这个知识点出题 hands the point (its cited sources and title) to generation, like 从本节出题, whatever 合书自测 says', () => {
+  const node = { hid: 'h2', key: 'bk:p1', title: 'Deadlock', questionTotal: 3,
+    gen: '[^h2g-注]： [「First quote」](studyhub://source/a)\n[^2]: [「Next quote」](studyhub://source/b)',
+    mine: '[^1]: [「Extra quote」](studyhub://source/a)' };
+  const started = [], blank = [];
+  const harness = renderWithHooks();
+  const base = { step: { hid: 'h2', node }, course: 'OS', book: { status: 'ok', nodes: [] }, notify: noop, aiFold: { folded: () => false, foldAll: noop }, reading: { mode: 'step' },
+    where: {}, openView: noop, setDialog: noop, setTodayOpen: noop, onCreate: () => blank.push('blank') };
+  const more = harness.render(live => live.useMoreActions({ ...base, onCreateFromPoint: args => started.push(args) }));
+  more.select('create');
+  assert.deepEqual(started, [{ sourceIds: ['a', 'b'], title: 'Deadlock', course: 'OS' }]);
+  assert.deepEqual(blank, [], 'the empty generate page is not opened when the point can be handed over');
+  const fallback = renderWithHooks().render(live => live.useMoreActions({ ...base, onCreateFromPoint: null }));
+  fallback.select('create');
+  assert.deepEqual(blank, ['blank'], 'a page without the hand-over still opens the generate page');
 });

@@ -73,7 +73,7 @@ function GoAction({ label, onGo }) {
 /**
  * Props: info (documentIndexState), coverage ({ canIndex }), compact (one word, no action, no Tab stop of its own: the row that holds it opens its hover through `open`
  * while the row has the keyboard focus; `wordId` and `tipId` are the ids of its word and of its card, for the row's control to name itself with the word and be
- * described by the card), onIndex (optional: the click that goes to 设置 › 检索扩展 to build the index; ui/index-focus.js).
+ * described by the card), onIndex (optional: the click that goes to 设置 › 资料解析与检索扩展 › 检索扩展 to build the index; ui/index-focus.js).
  * With onIndex, a document whose index is partial, stale or missing gets 「建立索引」 after the badge (「安装扩展」 when the extension is not installed), and the hover says where it goes.
  */
 export default function IndexBadge({ info, coverage, onIndex, compact = false, open = false, wordId, tipId }) {

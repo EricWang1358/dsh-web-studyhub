@@ -336,7 +336,7 @@ export function rescueNote(kind, result) {
     return { tone: 'info', text: recorded ? ui('已记下这个反馈，但当前没有可用的模型，所以没有开始修题。') : ui('刚刚已经为这道题记过同样的反馈，不会重复修题。') };
   }
   if (scheduled.includes('prep')) return { tone: 'success', text: ui('已记下，会为这道题准备一张更基础的前置小卡，写好后放进「为你定制」。') };
-  return { tone: 'info', text: recorded ? ui('已记下这个反馈。要准备前置小卡，需要先在「设置 › 学习画像与导览」同意后台准备，并且有可用的模型。') : ui('刚刚已经为这道题记过同样的反馈。') };
+  return { tone: 'info', text: recorded ? ui('已记下这个反馈。要准备前置小卡，需要先在「设置 › 学习画像与引导」同意后台准备，并且有可用的模型。') : ui('刚刚已经为这道题记过同样的反馈。') };
 }
 
 /** The decks that have mistakes, for the deck picker: [{ value, label, count }], newest miss first. */
