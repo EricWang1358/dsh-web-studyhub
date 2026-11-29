@@ -760,6 +760,20 @@ test("a coach rewrite keeps a learner edit made during its model call", async (t
   assert.equal((await service.call("card.get", ref)).card.hint, learnerHint);
 });
 
+test("an unreadable rewrite response does not retry after the card has changed", async (t) => {
+  const ref = { deckId: "d", cardId: "q1" };
+  let calls = 0;
+  const { service } = await flakySetup(t, base => async (system, prompt, options) => {
+    if (!isRewrite(prompt)) return base(system, prompt, options);
+    if (++calls === 1) await service.call("card.update", { ...ref, patch: { hint: "Use the learner’s own reminder." }, reason: "learner edit" });
+    return "This is not the requested JSON.";
+  });
+  await service.call("coach.feedback", { ...ref, vote: "down", tags: ["stem-vague"] });
+  const status = await service.call("coach.prepare");
+  assert.equal(calls, 1);
+  assert.match(status.tasks.findLast(task => task.kind === "rewrite").message, /改写已丢弃/);
+});
+
 test("an empty model reply during a feedback rewrite is retried instead of failing the task", async (t) => {
   let empties = 1;
   const { service } = await flakySetup(t, (base) => async (system, prompt, options) => {
