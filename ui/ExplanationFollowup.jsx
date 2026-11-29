@@ -117,6 +117,8 @@ export default function ExplanationFollowup({ run, readOnly = false, onDerive, o
           <summary><Badge size="sm" tone="accent" className="en-mark">Q&amp;A</Badge><span className="followup-item__title">{title}</span>
             <span className="followup-state" aria-hidden="true">{openIds.has(item.id) ? ui("收起") : ui("展开")}</span></summary>
           <Markdown text={item.answer} />
+          {/* Both groups stand in one block: on one line where they fit, and wrapping as whole groups where they do not (#1794). */}
+          {(withBook || noteQa || canReadBookSection || onDerive) && <div className="followup-tools">
           {(withBook || noteQa || canReadBookSection) && (
             <div className="followup-actions">
               {withBook && <BookQaButton refOf={{ ...ref, followupId: item.id }} book={book} />}
@@ -133,6 +135,7 @@ export default function ExplanationFollowup({ run, readOnly = false, onDerive, o
           {onDerive && <div className="followup-derive" role="group" aria-label={ui("用这个问答出题")}>
             <Button variant="link" size="sm" data-usage="review.derive-prereq" disabled={deriving} onClick={() => onDerive(item.id, "prerequisite")}>{ui("出成前置题")}</Button>
             <Button variant="link" size="sm" data-usage="review.derive-standalone" disabled={deriving} onClick={() => onDerive(item.id, "standalone")}>{ui("出成独立题")}</Button>
+          </div>}
           </div>}
           {item === tipItem && deriveTip}
           <Button variant="link" size="sm" className="followup-fold" onClick={(event) => {

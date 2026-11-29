@@ -78,15 +78,13 @@ export default function ChapterHint({
           onClick={onDismiss}
         />
       </div>
-      <div className="chapter-hint__actions">
+      <div className="chapter-hint__actions sh-flush-row">
         {openSource && (
           <Button variant="quiet" size="sm" iconEnd="arrow-right" className="chapter-hint__source" onClick={openSource}>
             {ui('在旁边读原文')}
           </Button>
         )}
         <HandOff id="question.basics" shape="quiet" label="发给主会话讲" copyLabel="复制讲解提示词" input={handOffInput} />
-      </div>
-      <div className="chapter-hint__foot">
         <Button variant="quiet" size="sm" className="chapter-hint__mute" onClick={onDismissForever}>
           {ui('这类不再提示')}
         </Button>
