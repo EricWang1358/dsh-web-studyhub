@@ -14,7 +14,7 @@ import { StudyService } from '../lib/service.js';
 import { revealNavRow } from '../scripts/qa/nav-reveal.mjs';
 
 /* 创建题组 › 更多选项 › 定制 (#1642) in a real browser: the default run sends what it sent before the merge; the course's 出题守则 are edited and saved in place and
-   Enter in them starts no run; 考试教练's line about them opens the block; the open block fits its column at 1280 and 420, zh and en.
+   Enter in them starts no run; 考试教练's line about them opens the block; the open block fits its column from 320 to 1440, zh and en.
    STUDY_SHOTS=<dir> also keeps screenshots of 更多选项. */
 
 const STAMP = '2026-10-01T08:00:00.000Z';
@@ -170,10 +170,10 @@ test('考试教练 says the course\'s rules and its link opens 定制, in view',
   } finally { await context.close(); }
 });
 
-test('the open block fits its column at 1280 and 420, zh and en', { timeout: 600000 }, async t => {
+test('the open block fits its column from 320 to 1440, zh and en', { timeout: 600000 }, async t => {
   if (skip) { t.skip(skip); return; }
   const shots = process.env.STUDY_SHOTS;
-  for (const lang of ['zh', 'en']) for (const width of [1280, 420]) {
+  for (const lang of ['zh', 'en']) for (const width of [1440, 1280, 420, 320]) {
     const tag = `${lang} ${width}`;
     const { page, errors, context } = await openGenerate({ lang, width, height: 3600 });
     try {
