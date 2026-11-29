@@ -8,6 +8,7 @@ import FocusProgressList from './FocusProgressList.jsx';
 import CustomPlanCard from './CustomPlanCard.jsx';
 import CourseMethodCard from './CourseMethodCard.jsx';
 import CourseRulesEditor from './course-rules/CourseRulesEditor.jsx';
+import CoursePaperRules from './course-rules/CoursePaperRules.jsx';
 import CourseNotationEditor from './course-rules/CourseNotationEditor.jsx';
 import GuidanceSuggestions, { guidanceSuggestions } from './GuidanceSuggestions.jsx';
 import { splitTopics } from './course-topics.js';
@@ -626,6 +627,7 @@ export default function CourseSettings({ data, courseId, onClose: closePanel, me
         <Disclosure className="course-settings__disclosure" bodyClassName="course-settings__disclosure-body" summary={ui('出题守则')}
           meta={draft.generationRules.length ? uiFormat('{0} 条守则', [draft.generationRules.length]) : ui('未设置')} defaultOpen={draft.generationRules.length > 0}>
           <CourseRulesEditor value={draft.generationRules} disabled={disabled} draftRef={ruleDraftRef} onChange={generationRules => change({ generationRules })} />
+          <CoursePaperRules data={data} course={course.name} value={draft.generationRules} disabled={disabled} onChange={generationRules => change({ generationRules })} />
         </Disclosure>
 
         <Disclosure className="course-settings__disclosure" bodyClassName="course-settings__disclosure-body" summary={ui('符号与术语口径')}

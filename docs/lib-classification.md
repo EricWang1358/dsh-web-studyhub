@@ -43,7 +43,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/course-method-progress.js`: 1 ui file; contexts courses, library, study; 7 other lib files
 - `lib/course-method-schedule.js`: 1 ui file; contexts courses, library
 - `lib/course-method.js`: 4 ui files; context courses; 5 other lib files
-- `lib/course-rules.js`: 4 ui files; context authoring; 3 other lib files
+- `lib/course-rules.js`: 5 ui files; contexts authoring, generation; 3 other lib files
 - `lib/course-setup.js`: 1 ui file
 - `lib/course-tree.js`: 14 ui files; contexts generation, library, materials, study; 19 other lib files
 - `lib/courses.js`: 12 ui files; contexts authoring, coach, courses, generation, library, study; 15 other lib files
@@ -54,7 +54,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/custom-plan.js`: 2 ui files; contexts courses, generation; 7 other lib files
 - `lib/deck-format.js`: 1 ui file; 1 other lib file
 - `lib/deck-parts.js`: 2 ui files; contexts authoring, generation, library; 1 other lib file
-- `lib/document-title.js`: 21 ui files; contexts generation, materials; 10 other lib files
+- `lib/document-title.js`: 22 ui files; contexts generation, materials; 10 other lib files
 - `lib/draft-continuation.js`: 1 ui file; contexts generation, jobs, library; 3 other lib files
 - `lib/draft-fields.js`: 1 ui file; contexts authoring, bank, generation; 4 other lib files
 - `lib/exam-point-list.js`: 4 ui files; contexts generation, library, materials, study; 21 other lib files
