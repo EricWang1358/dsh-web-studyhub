@@ -106,8 +106,8 @@ export default function BookPage({ data, onBack, backLabel = '', onReturnBack = 
     if (where.kept?.view === 'lookup') setDialog('lookup');
     keepBook(root, course, { view: null, switched: false });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const plan = useBookCrunch({ call, course, book, notify });
   const period = useCoursePlan({ call, course, book, revision: data?.revision });
+  const plan = useBookCrunch({ call, course, book, notify, onMarked: period.refresh });
   const evidence = useCourseEvidence({ call, course, book, revision: data?.revision });
   const onRescueCompleted = useCallback(() => {
     evidence.refresh?.();
@@ -390,7 +390,7 @@ export default function BookPage({ data, onBack, backLabel = '', onReturnBack = 
       <PlanSection plan={period.answer} course={course} windowDays={crunchWindow(data?.settings?.book)} open={planOpen} onToggle={() => setPlanOpen(!planOpen)} onRefresh={period.refresh}
         onExamDate={courseRecord?.id && onCourseSettings ? () => onCourseSettings(courseRecord.id) : null} onToday={plan.day ? () => setTodayOpen(value => !value) : null} todayOpen={todayOpen}
         onRead={point => { if (period.answer?.schedule?.today?.mode === 'review') { openView('flip'); return; } where.goTo(point.id); }}
-        onPractice={(point, element) => handlers.practice(point.id, 5, point.id, element)} onMarkRead={async (point, on) => { await plan.mark(point.id, 'read', on); period.refresh(); }}
+        onPractice={(point, element) => handlers.practice(point.id, 5, point.id, element)} onMarkRead={(point, on) => plan.mark(point.id, 'read', on)}
         onFlip={() => openView('flip')} onMockStarted={onExamRun} />
       {plan.day && todayOpen && <TodayPanel course={course} crunch={plan.crunch} day={plan.day} points={plan.points}
         onRead={point => { if (plan.day.mode === 'flip') { openView('flip'); return; } where.goTo(point.id); }}

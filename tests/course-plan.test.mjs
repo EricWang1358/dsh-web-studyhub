@@ -187,6 +187,29 @@ test('course.plan is a read: no model is called and the course record is not wri
   assert.equal(JSON.stringify((await study.store.read()).courses), record);
 });
 
+test('course.plan picks up saved seen and stuck marks without a new book revision', async t => {
+  const { study, deck, what } = await service(t);
+  const startDate = '2026-11-10', date = '2026-11-12';
+  await save(study, base({ startDate, reviewCycleDays: 3 }), { exam: { date: '2026-12-10' } });
+  const timestamp = new Date(`${startDate}T12:00:00`).toISOString();
+  await study.store.update(state => {
+    for (const card of deck.cards.slice(0, 5)) state.attempts.push({ id: `a-${card.id}`, quiz_id: card.id, deckId: deck.id, timestamp, grade: 4, assessment: 'graded' });
+  });
+  const ask = () => study.call('course.plan', { date });
+  const before = await ask();
+  assert.deepEqual(before.schedule.today.points, [what.hid]);
+  await study.call('book.crunch.mark', { hid: what.hid, kind: 'seen', date });
+  const seen = await ask();
+  assert.deepEqual(seen.schedule.today.done, [what.hid]);
+  await study.call('book.crunch.mark', { hid: what.hid, kind: 'stuck', date });
+  const stuck = await ask();
+  assert.equal(stuck.revision, before.revision);
+  assert.equal(stuck.points.find(point => point.id === what.hid).stuck, date);
+  assert.equal(stuck.schedule.today.minutes, seen.schedule.today.minutes + 1);
+  await study.call('book.crunch.mark', { hid: what.hid, kind: 'stuck', date, on: false });
+  assert.deepEqual((await ask()).schedule.today, seen.schedule.today);
+});
+
 test('course.plan weekly: excluded chapters do not create unplaced points or count toward progress', async t => {
   const { study, what, who } = await service(t, { separateChapters: true });
   const date = '2026-11-12';
