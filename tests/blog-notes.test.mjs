@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { StudyService } from "../lib/service.js";
 import { csdnMatches } from "../lib/adapters/csdn-public.js";
 import { followupDigest } from "../lib/followup.js";
-import { openQuestionDraftForCard, reconcileQuestionNotes } from "../lib/blog-notes.js";
+import { noteBadges, openQuestionDraftForCard, reconcileQuestionNotes } from "../lib/blog-notes.js";
+import { cardRef } from "../lib/mastery.js";
 import { SWITCH_MODE, switchOptions } from "./helpers/runtime-switch.mjs";
 
 test("notes keep card links through draft, save, and published status", async () => {
@@ -23,8 +24,8 @@ test("notes keep card links through draft, save, and published status", async ()
   await service.call("note.link", { id: note.id, url });
   const restored = new StudyService(root);
   const snapshot = await restored.call("snapshot");
-  assert.equal(snapshot.noteBadges.card[0].status, "published");
-  assert.equal(snapshot.noteBadges.card[0].url, url);
+  assert.equal(snapshot.noteBadges[cardRef("deck", "card")][0].status, "published");
+  assert.equal(snapshot.noteBadges[cardRef("deck", "card")][0].url, url);
   assert.equal((await restored.call("note.get", { id: note.id })).markdown, undefined,
     "published longform text stays on CSDN, while StudyHub keeps links and learning data");
   await assert.rejects(service.call("note.link", { id: note.id,
@@ -258,6 +259,7 @@ test("multi-card note.create and note.save retain colliding cardIds from distinc
     updated.cards.map((c) => `${c.deckId}/${c.cardId}`),
     ["deck-ch1/q1", "deck-ch2/q1"],
   );
+  await assert.rejects(service.call("note.save", { id: updated.id, cards: [{ cardId: "q1" }] }), /ambiguous/);
 
   // When q1 is deleted ONLY from deck-ch1 while deck-ch2/q1 remains live:
   // - note.save preserves deck-ch1/q1 (missing: true) alongside deck-ch2/q1 (missing: false) without hijacking it to deck-ch2/q1
@@ -351,7 +353,7 @@ test("reconcileQuestionNotes retains colliding cardIds from distinct decks when 
   );
 });
 
-test("noteBadges marks separate open drafts for colliding cardIds across decks and merges single-note entries per noteId", async (t) => {
+test("noteBadges scopes drafts and saved Q&A to the exact card of each deck", async (t) => {
   const service = await collidingDecksService(t, { courseCh2: "Algorithms" });
   const n1 = await service.call("note.qa.add", {
     deckId: "deck-ch1",
@@ -368,16 +370,11 @@ test("noteBadges marks separate open drafts for colliding cardIds across decks a
     language: "en",
   });
   const snap = await service.call("snapshot");
-  const badges = snap.noteBadges.q1;
-  assert.equal(badges.length, 2);
-  const b1 = badges.find((b) => b.noteId === n1.note.id);
-  const b2 = badges.find((b) => b.noteId === n2.note.id);
-  assert.equal(b1.qa, true);
-  assert.deepEqual(b1.followupIds, ["f-ch1"]);
-  assert.equal(b2.qa, true);
-  assert.deepEqual(b2.followupIds, ["f-ch2"]);
+  const ch1 = cardRef("deck-ch1", "q1"), ch2 = cardRef("deck-ch2", "q1");
+  assert.deepEqual(snap.noteBadges[ch1].map(b => [b.noteId, b.qa, b.followupIds]), [[n1.note.id, true, ["f-ch1"]]]);
+  assert.deepEqual(snap.noteBadges[ch2].map(b => [b.noteId, b.qa, b.followupIds]), [[n2.note.id, true, ["f-ch2"]]]);
 
-  // Single same-course daily note holding both deck-ch1/q1 and deck-ch2/q1 merges to one badge entry per noteId
+  // The shared note appears once per card with just that card's saved Q&A.
   const sameCourse = await collidingDecksService(t);
   await sameCourse.call("note.qa.add", {
     deckId: "deck-ch1",
@@ -393,23 +390,44 @@ test("noteBadges marks separate open drafts for colliding cardIds across decks a
     day: "2026-11-28",
     language: "en",
   });
-  const combinedBadges = (await sameCourse.call("snapshot")).noteBadges.q1;
-  assert.equal(combinedBadges.length, 1);
-  assert.equal(combinedBadges[0].noteId, combined.note.id);
-  assert.equal(combinedBadges[0].qa, true);
-  assert.deepEqual(combinedBadges[0].followupIds, ["f-ch1", "f-ch2"]);
+  const combinedBadges = (await sameCourse.call("snapshot")).noteBadges;
+  assert.deepEqual(combinedBadges[ch1].map(b => [b.noteId, b.qa, b.followupIds]), [[combined.note.id, true, ["f-ch1"]]]);
+  assert.deepEqual(combinedBadges[ch2].map(b => [b.noteId, b.qa, b.followupIds]), [[combined.note.id, true, ["f-ch2"]]]);
+});
+
+test("note badges resolve unique legacy refs and keep ambiguous, stale, and special IDs from crossing decks", () => {
+  const state = {
+    decks: [
+      { id: "d", cards: ["q1", "__proto__", "x:y"].map(id => ({ id })) },
+      { id: "d:x", cards: ["q1", "y"].map(id => ({ id })) },
+    ],
+    notes: [
+      { id: "legacy", status: "draft", cards: [{ cardId: "__proto__" }, { cardId: "q1" }] },
+      { id: "stale", status: "published", cards: [{ deckId: "deleted", cardId: "__proto__" }] },
+      { id: "first", status: "draft", cards: [{ deckId: "d", cardId: "x:y" }, { cardId: "x:y" }] },
+      { id: "second", status: "published", cards: [{ deckId: "d:x", cardId: "y" }] },
+    ],
+  };
+  const badges = noteBadges(state);
+  assert.deepEqual(badges[cardRef("d", "__proto__")].map(b => [b.noteId, b.qa]), [["legacy", true]]);
+  assert.equal(badges[cardRef("d", "q1")], undefined);
+  assert.equal(badges[cardRef("d:x", "q1")], undefined);
+  assert.deepEqual(badges[cardRef("d", "x:y")].map(b => b.noteId), ["first"]);
+  assert.deepEqual(badges[cardRef("d:x", "y")].map(b => b.noteId), ["second"]);
 });
 
 test("legacy card refs without deckId remain backward-compatible, upgrade on reconcile, and never shadow explicit deckId drafts", () => {
   const state = {
+    decks: [{ id: "deck-ch2", cards: [{ id: "q1" }, { id: "unique" }] }, { id: "deck-ch1", cards: [{ id: "q1" }] }],
     notes: [
-      { id: "n-legacy", status: "draft", origin: "question", cards: [{ cardId: "q1" }] },
+      { id: "n-legacy", status: "draft", origin: "question", cards: [{ cardId: "q1" }, { cardId: "unique" }] },
       { id: "n-explicit", status: "draft", origin: "question", cards: [{ deckId: "deck-ch2", cardId: "q1" }] },
     ],
   };
-  assert.equal(openQuestionDraftForCard(state, "q1")?.id, "n-legacy");
+  assert.equal(openQuestionDraftForCard(state, "unique")?.id, "n-legacy");
+  assert.equal(openQuestionDraftForCard(state, "q1"), undefined);
   assert.equal(openQuestionDraftForCard(state, "q1", "deck-ch2")?.id, "n-explicit");
-  assert.equal(openQuestionDraftForCard(state, "q1", "deck-ch1")?.id, "n-legacy");
+  assert.equal(openQuestionDraftForCard(state, "q1", "deck-ch1"), undefined);
 
   const coalesceState = {
     decks: [
@@ -441,4 +459,14 @@ test("legacy card refs without deckId remain backward-compatible, upgrade on rec
     coalesceState.notes[0].cards.map((c) => `${c.deckId || ""}/${c.cardId}`),
     ["deck-ch1/q1"],
   );
+
+  const ambiguous = {
+    decks: state.decks.map(d => ({ ...d, course: d.id, cards: [{ id: "q1" }] })),
+    notes: [
+      { ...state.notes[0], title: "2026-11-28 · Study notes", cards: [{ cardId: "q1" }] },
+      { ...state.notes[1], title: "2026-11-28 · deck-ch2 · Study notes" },
+    ],
+  };
+  assert.equal(reconcileQuestionNotes(ambiguous), false);
+  assert.deepEqual(ambiguous.notes.map(note => note.cards[0].deckId), [undefined, "deck-ch2"]);
 });

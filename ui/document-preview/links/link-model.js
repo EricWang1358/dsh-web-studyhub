@@ -2,6 +2,7 @@
    Input: the groups of `groupPassageLinks` (one per selected passage, all its links). Output: the passages that
    can be underlined and the ones that must be selected again. */
 import { summarizeLinked } from '../../../lib/material-summary.js';
+import { cardRef } from '../../../lib/mastery.js';
 
 /** What kind of look a link gets: a question card, a Q&A card saved from an answer, an annotation (kept questions and answers, 批注 mode) or (when notes carry a passage) a note. */
 export const linkKind = link => (link?.kind === 'note' ? 'note' : link?.kind === 'annotation' ? 'annotation' : link?.sourceQa ? 'qa' : 'question');
@@ -29,12 +30,16 @@ const lookupCard = (cardMastery, link) => {
 /** Notes written from any of the passage's cards, once each: a note is made of cards, so it follows its cards. */
 function notesOf(links, noteBadges) {
   const notes = new Map();
-  for (const link of links) for (const note of noteBadges?.[link.cardId] || []) if (!notes.has(note.noteId)) notes.set(note.noteId, note);
+  for (const link of links) {
+    for (const note of noteBadges?.[cardRef(link.deckId, link.cardId)] || []) {
+      if (!notes.has(note.noteId)) notes.set(note.noteId, note);
+    }
+  }
   return [...notes.values()];
 }
 
 /**
- * `groups` from groupPassageLinks; `noteBadges` is the snapshot's card -> notes map; `cardMastery` is an optional
+ * `groups` from groupPassageLinks; `noteBadges` is the snapshot's cardRef -> notes map; `cardMastery` is an optional
  * `${deckId}:${cardId}` -> `{ level, due, inactive }` map from `materials.pages.cards` so underlines and link rows reflect mastery.
  * A passage is underlined only when its position resolves in the current revision; anything else is listed with the reason.
  */

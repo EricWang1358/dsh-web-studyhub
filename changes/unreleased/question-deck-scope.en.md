@@ -1,0 +1,1 @@
+- **Questions with the same ID in different decks keep their own notes and coach updates.** Practice and source links show each question’s saved Q&A, coach rewrites and undo follow the selected question, and session look-back distinguishes new questions from reused ones. Blog drafts count direct practice. Not verified: the installed desktop interface.

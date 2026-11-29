@@ -10,6 +10,7 @@ import CitationDisclosure from "../CitationDisclosure.jsx";
 import FigurePageLink from "../document-preview/practice/FigurePageLink.jsx";
 import ExplanationFollowup from "../ExplanationFollowup.jsx";
 import { asksWhatTheSourceSays, SOURCE_VOICE_FIX } from "../../lib/question-voice.js";
+import { cardRef } from "../../lib/mastery.js";
 import ChoiceFeedback from "../ChoiceFeedback.jsx";
 import { fixedOptionLabel } from "../option-label.js";
 import OptionMark from "../OptionMark.jsx";
@@ -240,7 +241,7 @@ export default function QuestionRun({ session, data, coachProps, links = {}, con
   const roundSteps = useRoundSteps({ session: liveSession, run, sources: data?.sources, openModal, onNote: onMakeNote, toggleFocus: toggleCardFocus, toggleSocratic: socratic.toggle, voiceKeys: voice.keys,
     focusCloze: isCloze && !run.feedback && !busy ? () => setClozeFocusTick((n) => n + 1) : undefined });
   const { caseSource, caseHighlights, saveHighlights } = useCaseHighlights({ run, data, call });
-  const cardNotes = data?.noteBadges?.[run.card?.id] || [];
+  const cardNotes = data?.noteBadges?.[cardRef(run.deckId, run.card?.id)] || [];
   const companionTarget = React.useMemo(() => (run.mode !== "exam" && run.revealed
     ? resolveCompanionTarget({
       card: run.card,
