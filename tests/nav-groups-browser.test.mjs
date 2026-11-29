@@ -338,7 +338,7 @@ test('expanding 「更多」 or 「帮助」 hides its toggle tooltip so no sect
           assert.equal(await more.getAttribute('aria-expanded'), 'false');
           await page.mouse.move(cfg.width - 10, 10);
           await openTip.waitFor({ state: 'detached', timeout: 5000 });
-          await page.locator('[data-nav-id="dashboard"]').focus();
+          await page.locator('[data-nav-group="main"] [data-nav-id]').last().focus();
           await page.keyboard.press('Tab');
           assert.equal(await page.evaluate(() => document.activeElement?.getAttribute('data-tour')), 'nav-more', 'Tab moves keyboard focus onto collapsed 「更多」');
           await openTip.waitFor({ timeout: 5000 });

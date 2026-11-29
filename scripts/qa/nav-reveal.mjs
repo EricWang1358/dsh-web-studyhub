@@ -46,3 +46,17 @@ export function revealExamStep(page, step, options) {
   const oldPage = { coach: 'examcoach', prep: 'examprep', mock: 'exam' }[step];
   return revealGroupedEntry(page, 'examhub', oldPage, `examhub.${step}`, options);
 }
+
+/** Open the measured page through the controls present in this build and confirm the route before sampling. */
+export async function openQaPage(page, id) {
+  const step = { exam: 'mock', examprep: 'prep', examcoach: 'coach' }[id];
+  const control = step ? await revealExamStep(page, step)
+    : ['book', 'skeleton', 'graph'].includes(id) ? await revealCourseView(page, id) : await revealNavRow(page, id);
+  // The former book row opens the outline until the course has a written book.
+  const legacyBook = id === 'book' && await control.getAttribute('data-tour') === 'nav-book';
+  await control.click();
+  const destination = page.locator(legacyBook ? '.study-app:is([data-usage-area="book"], [data-usage-area="outline"])'
+    : `.study-app[data-usage-area="${id}"]`);
+  await destination.waitFor();
+  return destination.getAttribute('data-usage-area');
+}
