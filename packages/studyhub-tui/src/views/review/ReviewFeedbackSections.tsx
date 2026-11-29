@@ -346,6 +346,8 @@ export interface ReviewPostAnswerFooterProps {
   citation: CardSourceLocation | null;
   citationUrl: string;
   needsRating: boolean;
+  canSelfReport: boolean;
+  onSelfReport: () => void;
   canRubricGrade: boolean;
   activeRubric: RubricSummaryShape | null;
   intervals: Array<number | null | undefined> | null;
@@ -368,6 +370,8 @@ export function ReviewPostAnswerFooter({
   citation,
   citationUrl,
   needsRating,
+  canSelfReport,
+  onSelfReport,
   canRubricGrade,
   activeRubric,
   intervals,
@@ -412,6 +416,23 @@ export function ReviewPostAnswerFooter({
             {t(lang, '[o] 跳转原文', '[o] Open Source')}
           </Text>
         </ClickableBox>
+      ) : null}
+
+      {canSelfReport && revealed ? (
+        <Box flexDirection="column" marginTop={1} width={innerW}>
+          <ClickableBox clickActive={cardScopeActive} onClick={onSelfReport}>
+            <Text color={theme.accent} bold>
+              {t(lang, '[P] 写完了（自报，未验收）', '[P] Done (self-report, unverified)')}
+            </Text>
+          </ClickableBox>
+          {canRubricGrade && !activeRubric ? (
+            <ClickableBox clickActive={cardScopeActive} onClick={onRubricGrade}>
+              <Text color={theme.ai} bold>
+                {t(lang, '[G] AI 按标准评分', '[G] AI Rubric Grade')}
+              </Text>
+            </ClickableBox>
+          ) : null}
+        </Box>
       ) : null}
 
       {needsRating ? (

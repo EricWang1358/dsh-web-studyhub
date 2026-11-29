@@ -42,6 +42,7 @@ export interface UseReviewRoundActionsParams {
   cardId: string | null;
   isRubricEligibleKind: boolean;
   isSelfGraded: boolean;
+  canSelfReport: boolean;
   revealed: boolean;
   feedback: CardFeedbackShape | null;
   busy: boolean;
@@ -77,6 +78,7 @@ export function useReviewRoundActions(p: UseReviewRoundActionsParams) {
     cardId,
     isRubricEligibleKind,
     isSelfGraded,
+    canSelfReport,
     revealed,
     feedback,
     busy,
@@ -451,6 +453,20 @@ export function useReviewRoundActions(p: UseReviewRoundActionsParams) {
     ],
   );
 
+  const handleSelfReport = useCallback(() => {
+    if (!run?.id || !cardId || busyRef.current || busy || !canSelfReport) return;
+    clearDraftTimer();
+    void runAction(() =>
+      answerReview(host, {
+        runId: run.id,
+        cardId,
+        selfReport: true,
+        ...(openDraft.length > 0 ? { draft: { text: openDraft } } : {}),
+        queueVersion: run.queueVersion ?? 0,
+      }),
+    );
+  }, [run, cardId, busyRef, busy, canSelfReport, clearDraftTimer, openDraft, runAction, host]);
+
   const handleMove = useCallback(
     (direction: -1 | 1) => {
       if (!run?.id || busyRef.current || busy) return;
@@ -459,13 +475,18 @@ export function useReviewRoundActions(p: UseReviewRoundActionsParams) {
         return;
       }
       if (direction === 1 && revealed && !feedback && isSelfGraded) {
-        notify(t(lang, '请先用 [0-5] 评分', 'Rate with [0-5] first'), 'info');
+        notify(
+          canSelfReport
+            ? t(lang, '请先按 [P] 记为写完了（自报），或输入作答后按 [G] AI 评分', 'First press [P] to self-report, or type an answer and press [G] for AI grading')
+            : t(lang, '请先用 [0-5] 评分', 'Rate with [0-5] first'),
+          'info',
+        );
         return;
       }
       clearDraftTimer();
       void runAction(() => moveReview(host, run.id, { direction }));
     },
-    [run, busyRef, busy, feedback, revealed, isSelfGraded, clearDraftTimer, runAction, host, notify, lang],
+    [run, busyRef, busy, feedback, revealed, isSelfGraded, canSelfReport, clearDraftTimer, runAction, host, notify, lang],
   );
 
   const handleSkip = useCallback(() => {
@@ -569,6 +590,7 @@ export function useReviewRoundActions(p: UseReviewRoundActionsParams) {
     handleSubmitChoice,
     handleSubmitCloze,
     handleFsrsGrade,
+    handleSelfReport,
     handleMove,
     handleSkip,
     handleUndo,

@@ -61,6 +61,7 @@ export function featureShortcuts(lang: 'zh' | 'en'): ShortcutSection[] {
         { key: 'F', label: t(lang, '费曼复述评估 (用自己的话讲一遍)', 'Feynman Retell (explain in own words)') },
         { key: '*', label: t(lang, '标记重点', 'Toggle focus') },
         { key: 'G', label: t(lang, 'AI 评分标准批改', 'AI rubric grade') },
+        { key: 'P', label: t(lang, '动手任务：写完了（自报，未验收）', 'Hands-on task: self-report (unverified)') },
         { key: 'A', label: t(lang, '答题卡 / 案例强化', 'Answer card & drills') },
         { key: 'W', label: t(lang, '翻译题目', 'Translate') },
         { key: 'S', label: t(lang, '同类题', 'Similar cards') },

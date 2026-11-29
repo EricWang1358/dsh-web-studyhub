@@ -45,6 +45,7 @@ import { STUCK_NUDGE_DELAY_MS } from './stuck-nudge.js';
 import {
   EMPTY_CLAIMED_KEYS,
   buildCardClaimedKeys,
+  canReportTask,
   buildPostAnswerMarkdown,
   buildReviewFooterHints,
   buildReviewStemMarkdown,
@@ -162,7 +163,8 @@ export const ReviewView: React.FC<ViewProps & { stuckNudgeDelayMs?: number }> = 
   const hasActiveRound = Boolean(run && !isFinished);
   const revealed = Boolean(run?.revealed || feedback);
   const isSelfGraded = kind === 'flashcard' || isRubricEligibleKind;
-  const needsRating = Boolean(run && !isFinished && revealed && !feedback && !gradeResult && isSelfGraded);
+  const canSelfReport = !gradeResult && canReportTask(run, feedback, isFinished);
+  const needsRating = Boolean(run && !isFinished && revealed && !feedback && !gradeResult && isSelfGraded && !canSelfReport);
   const canUndo = Boolean(run && run.mode !== 'exam' && (run as { undoable?: unknown }).undoable);
   const canAdjustGrade = canAdjustAiGrade(run, run ? (run.entry ?? { retry: Boolean(run.retry) }) : null, feedback);
   const canAckCorrection = Boolean(run && !isFinished && run.mode !== 'exam' && feedback?.correctionPending);
@@ -216,7 +218,7 @@ export const ReviewView: React.FC<ViewProps & { stuckNudgeDelayMs?: number }> = 
 
   const roundActions = useReviewRoundActions({
     host, lang, navContext, activeRunId, snapshot, setActiveRunId, notify, refresh,
-    run, cardId, isRubricEligibleKind, isSelfGraded, revealed, feedback, busy, openDraft, endedRestoreFrame,
+    run, cardId, isRubricEligibleKind, isSelfGraded, canSelfReport, revealed, feedback, busy, openDraft, endedRestoreFrame,
     mountedRef, busyRef, runRef, selectedIdsRef, clozeInputsRef, openDraftRef,
     pendingDraftRestoreRef, skipUnmountPushRef, draftTimerRef,
     setRun, setLoading, setBusy, setLoadError, setEndedRestoreFrame,
@@ -298,20 +300,21 @@ export const ReviewView: React.FC<ViewProps & { stuckNudgeDelayMs?: number }> = 
         isRubricEligibleKind,
         canAdjustGrade,
         canAckCorrection,
+        canSelfReport,
         kind,
       }),
-    [isActive, run, isFinished, isRubricEligibleKind, canAdjustGrade, canAckCorrection, kind],
+    [isActive, run, isFinished, isRubricEligibleKind, canAdjustGrade, canAckCorrection, canSelfReport, kind],
   );
 
   const hints: KeyHint[] = useMemo(
     () =>
       buildReviewFooterHints({
-        loading, run, isFinished, revealed, feedback, kind, isRubricEligibleKind, needsRating,
+        loading, run, isFinished, revealed, feedback, kind, isRubricEligibleKind, needsRating, canSelfReport,
         canRubricGrade, activeRubric, canAdjustGrade, canAckCorrection, canCoachNudge, canRedo,
         canUndo, mathUnicode, hasCitation: Boolean(citation), lang,
       }),
     [
-      loading, run, isFinished, revealed, feedback, kind, isRubricEligibleKind, needsRating,
+      loading, run, isFinished, revealed, feedback, kind, isRubricEligibleKind, needsRating, canSelfReport,
       canRubricGrade, activeRubric, canAdjustGrade, canAckCorrection, canCoachNudge, canRedo,
       canUndo, mathUnicode, citation, lang,
     ],
@@ -323,7 +326,7 @@ export const ReviewView: React.FC<ViewProps & { stuckNudgeDelayMs?: number }> = 
     keys: cardClaimedKeys,
     onKey: (input, key) =>
       handleReviewCardKey(input, key, {
-        run, busy, lang, mathUnicode, kind, isRubricEligibleKind, needsRating, feedback,
+        run, busy, lang, mathUnicode, kind, isRubricEligibleKind, needsRating, canSelfReport, feedback,
         canAdjustGrade, canAckCorrection, canCoachNudge, citation, options, cursorOpt, selectedIds,
         stuckNudgeVisible, setStuckNudgeVisible,
         bumpStuckActivity: () => setStuckActivityTick((v) => v + 1),
@@ -343,6 +346,7 @@ export const ReviewView: React.FC<ViewProps & { stuckNudgeDelayMs?: number }> = 
         handleSkip: roundActions.handleSkip,
         handleMove: roundActions.handleMove,
         handleFsrsGrade: roundActions.handleFsrsGrade,
+        handleSelfReport: roundActions.handleSelfReport,
         handleReveal: roundActions.handleReveal,
         handleSubmitChoice: roundActions.handleSubmitChoice,
       }),
@@ -616,6 +620,7 @@ export const ReviewView: React.FC<ViewProps & { stuckNudgeDelayMs?: number }> = 
                 innerW={innerW} lang={lang} asciiMode={asciiMode} cardScopeActive={cardScopeActive}
                 proactiveHints={proactiveHints} wrongStreakBanner={wrongStreakBanner} fatigueBanner={fatigueBanner}
                 revealed={revealed} citation={citation} citationUrl={citationUrl} needsRating={needsRating}
+                canSelfReport={canSelfReport} onSelfReport={roundActions.handleSelfReport}
                 canRubricGrade={canRubricGrade} activeRubric={activeRubric} intervals={intervals}
                 onClickWrongStreak={() => {
                   setWrongStreakBanner(null);
