@@ -632,7 +632,7 @@ test('recapGroups drops a submitted open answer whose graded attempt is excluded
   const service = await fixture(t);
   const timestamp = new Date().toISOString();
   await service.store.update(state => {
-    const entries = ['d-20', 'd-21', 'd-22'].map(id => {
+    const entries = ['d-20', 'd-21', 'd-22', 'd-23'].map(id => {
       const card = state.decks[0].cards.find(item => item.id === id);
       Object.assign(card, { kind: 'open' });
       return { deckId: 'd', card: structuredClone(card), response: `answer for ${id}` };
@@ -641,12 +641,14 @@ test('recapGroups drops a submitted open answer whose graded attempt is excluded
     state.attempts.push(
       { id: 'open-voided', runId: 'submitted-open', deckId: 'd', quiz_id: 'd-20', timestamp, grade: 4, assessment: 'graded', voidedAt: timestamp },
       { id: 'open-updated', runId: 'submitted-open', deckId: 'd', cardId: 'd-21', timestamp, grade: 4, assessment: 'graded', updatedAfterOpening: true },
+      // A prerequisite credit in the same run is not an answer to d-23: its submitted answer stays, as unassessed.
+      { id: 'open-prereq', runId: 'submitted-open', deckId: 'd', quiz_id: 'd-23', timestamp, grade: 4, assessment: 'prerequisite', implicit: true },
     );
   });
   const group = recapGroups(await service.store.read(), { course: '数学 / 第一章' }).groups[0];
-  assert.deepEqual(group.questions.map(question => question.cardId), ['d-22']);
-  assert.equal(group.unassessedCount, 1);
-  assert.equal(group.answeredCount, 1);
+  assert.deepEqual(group.questions.map(question => question.cardId), ['d-22', 'd-23']);
+  assert.equal(group.unassessedCount, 2);
+  assert.equal(group.answeredCount, 2);
 });
 
 test('recapRunDays and note.daily.status exclude non-live yesterday attempts on cross-midnight runs', async t => {
