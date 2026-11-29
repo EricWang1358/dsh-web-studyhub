@@ -2,9 +2,9 @@
 // question in `prompt`, and 修题 could save a new stem into `prompt` alone: the letter showed it and the card did not change.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { writeRewrite } from '../lib/coach.js';
 import { clozeContext } from '../lib/cloze-text.js';
 import { translateSource } from '../lib/translation-source.js';
 import { patchContent } from '../lib/card-content.js';
@@ -89,9 +89,16 @@ test('the translation of the background is sent only when it gives no answer awa
   assert.equal(translated('The first step sends a synchronise packet.').contextTranslation, undefined, 'the translated answer');
 });
 
-test('the coach is told to keep a separate background', () => {
-  const source = readFileSync(new URL('../lib/coach.js', import.meta.url), 'utf8');
-  assert.doesNotMatch(source, /sync prompt to the same sentence|prompt 同步为同一句/);
+/* 陪学改题 writes both fields at once and what it writes is kept, so what the model is asked decides whether a background survives. */
+test('the coach rewrite asks its model to keep a separate background, in both languages', async () => {
+  for (const [language, keep, overwrite] of [['zh', /另外的背景说明时原样保留/, /同步为同一句/], ['en', /keep a prompt that is separate background as it is/, /sync prompt to the same sentence/]]) {
+    let asked;
+    await writeRewrite(async (_system, request) => { asked = JSON.parse(request); return '{"patch":{},"summary":"ok"}'; },
+      { card: cloze(), deck: { title: 'TCP' }, tags: ['stem-vague'], evidence: [], learner: { levels: {} }, language });
+    assert.equal(asked.card.prompt, BACKGROUND, 'the model sees the background it is asked to keep');
+    assert.match(asked.task, keep);
+    assert.doesNotMatch(asked.task, overwrite);
+  }
 });
 
 test('a new stem written into prompt alone is refused when the card would not show it', () => {
