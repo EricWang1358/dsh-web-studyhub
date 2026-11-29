@@ -23,6 +23,7 @@ lib/contexts/generation/presets.js
 lib/contexts/jobs/contracts.js
 lib/contexts/materials/material-folders.js
 lib/contexts/materials/material-practice.js
+lib/contexts/materials/unread-visuals.js
 lib/contexts/notes/markdown-fences.js
 lib/contexts/notes/note-links.js
 lib/converted-document.js
@@ -116,5 +117,4 @@ lib/study-image-policy.js
 lib/study-progress.js
 lib/symbolic-proof.js
 lib/token-usage.js
-lib/unread-visuals.js
 lib/usage-registry.js

@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { VISUAL_ORDER, normalizePages, normalizeVisuals, activeVersion, isFigurePlaceholder } from '../lib/unread-visuals.js';
+import { VISUAL_ORDER, normalizePages, normalizeVisuals, activeVersion, isFigurePlaceholder } from '../lib/contexts/materials/unread-visuals.js';
 
-/* The unread-visuals rules (#1457) have one owner each: lib/unread-visuals.js for the kinds, page lists, the current version and the
+/* The unread-visuals rules (#1457) have one owner each: lib/contexts/materials/unread-visuals.js for the kinds, page lists, the current version and the
    figure marker; ui/unread-visuals.js for the names the screens and prompts give them. */
 
 test('normalizePages keeps page numbers only, sorted, once', () => {
@@ -36,12 +36,12 @@ const tracked = ['lib', 'ui'].flatMap(dir => readdirSync(dir, { recursive: true 
 
 const copiesOf = (pattern, owner) => tracked.filter(path => path !== owner && pattern.test(readFileSync(path, 'utf8')));
 
-test('the visual kind order is written once (lib/unread-visuals.js)', () => {
-  assert.deepEqual(copiesOf(/\[\s*'image',\s*'chart',\s*'smartart'\s*\]/, 'lib/unread-visuals.js'), []);
+test('the visual kind order is written once (lib/contexts/materials/unread-visuals.js)', () => {
+  assert.deepEqual(copiesOf(/\[\s*'image',\s*'chart',\s*'smartart'\s*\]/, 'lib/contexts/materials/unread-visuals.js'), []);
 });
 
-test('the figure marker words are written once (lib/unread-visuals.js)', () => {
-  assert.deepEqual(copiesOf(/\(\?:Figure\|图\|图片\)/, 'lib/unread-visuals.js'), []);
+test('the figure marker words are written once (lib/contexts/materials/unread-visuals.js)', () => {
+  assert.deepEqual(copiesOf(/\(\?:Figure\|图\|图片\)/, 'lib/contexts/materials/unread-visuals.js'), []);
 });
 
 test('the current-version lookup is written once among the unread-visuals readers', () => {

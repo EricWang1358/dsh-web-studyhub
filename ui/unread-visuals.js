@@ -1,10 +1,10 @@
 import { ui, uiFormat } from './i18n.js';
-import { normalizeVisuals } from '../lib/unread-visuals.js';
+import { normalizeVisuals } from '../lib/contexts/materials/unread-visuals.js';
 
 /* How the screens and the page prompt name what StudyHub did not read in (#1457): the kinds of visual and the page numbers. One table and
    one list format, so the import toast, the conversion card, the reader's notice and the message to the main chat say the same. */
 
-/** The words for each unread visual kind (lib/unread-visuals.js VISUAL_ORDER), as Chinese i18n keys: ui() or say() turns them into the shown language. */
+/** The words for each unread visual kind (lib/contexts/materials/unread-visuals.js VISUAL_ORDER), as Chinese i18n keys: ui() or say() turns them into the shown language. */
 export const VISUAL_NAMES = Object.freeze({ image: '图片', chart: '图表', smartart: 'SmartArt 图形' });
 
 /** The kinds of a list that have a name here, without repeats, in VISUAL_ORDER. */
