@@ -8,6 +8,7 @@ import {
   normalizeFocusTerm,
   parseFocusText,
   focusMatcher,
+  cardFocusSource,
   isFocusCard,
   courseFocusTopics,
   escalateFocusDifficulty,
@@ -221,4 +222,93 @@ test("planPath, focusOnly mode, courseBatch, snapshot, and crunch/period plans a
   assert.equal(period.order.learn[0], "p-foc");
   assert.equal(isFocusCard(makeQuiz("x", "银行家算法"), { focusTopics: ["银行家算法"] }), true);
   assert.equal(planPath(exported.decks, () => undefined, { focusOnly: true, isFocus: (_d, c) => !!c.focus }).size, 1);
+});
+
+test("cardFocusSource matches cloze.text instead of stale card.prompt or raw {{id}} blank markers (#1869)", async (t) => {
+  const editedCloze = {
+    id: "clz-edited",
+    kind: "cloze",
+    topic: "通用概念",
+    objective: "理解调度基础",
+    prompt: "Old {{b1}} about stale_topic",
+    answer: "stale_answer",
+    cloze: {
+      text: "Updated {{b1}} about 银行家算法",
+      answers: [{ id: "b1", value: "安全性检查" }],
+    },
+  };
+  const pureCloze = {
+    id: "clz-pure",
+    kind: "cloze",
+    topic: "通用概念",
+    objective: "理解内核概念",
+    prompt: "",
+    answer: "",
+    cloze: {
+      text: "Pure {{b1}} covers OS kernel mode",
+      answers: [{ id: "b1", value: "trap" }],
+    },
+  };
+  assert.equal(cardFocusSource(editedCloze, { focusTopics: ["银行家算法"] }), "course");
+  assert.equal(cardFocusSource(editedCloze, { focusTopics: ["stale_topic"] }), null);
+  assert.equal(cardFocusSource(editedCloze, { focusTopics: ["b1"] }), null);
+  assert.equal(cardFocusSource(pureCloze, { focusTopics: ["OS"] }), "course");
+  assert.equal(cardFocusSource(pureCloze, { focusTopics: ["b1"] }), null);
+
+  const study = await makeService(t);
+  await study.call("source.add", {
+    id: "src-1",
+    title: "OS Notes",
+    text: "Deadlock requires four conditions.",
+    courses: ["OS"],
+  });
+  await study.call("course.save", { name: "OS", focusTopics: ["死锁"] });
+  await study.store.update((s) => {
+    s.decks.push({
+      id: "clz-deck",
+      title: "Cloze Deck",
+      course: "OS",
+      cards: [
+        {
+          id: "c-clz",
+          kind: "cloze",
+          topic: "进程管理",
+          objective: "理解并发概念",
+          prompt: "Old {{b1}} about 死锁",
+          answer: "互斥",
+          hint: "考虑资源分配",
+          explanation: "旧解释",
+          misconception: "旧误区",
+          citations: [{ sourceId: "src-1", quote: "Deadlock requires four conditions." }],
+          cloze: {
+            text: "Old {{b1}} about 死锁",
+            answers: [{ id: "b1", value: "互斥" }],
+          },
+          review: initialReview(s.settings),
+        },
+      ],
+    });
+    s.focus = { mode: "class", course: "OS" };
+  });
+  await study.call("card.update", {
+    deckId: "clz-deck",
+    cardId: "c-clz",
+    reason: "revise to paging",
+    patch: {
+      cloze: {
+        text: "Updated {{b1}} about 页面置换",
+        answers: [{ id: "b1", value: "LRU" }],
+      },
+    },
+  });
+  await assert.rejects(
+    () => study.call("review.start", { mode: "path", course: "OS", focusOnly: true, fresh: true }),
+    /没有标记为重点或命中重点知识点的题目/,
+    "updated cloze no longer matches removed stale prompt topic",
+  );
+  const exported = await study.call("export");
+  const updatedCard = exported.decks.find((d) => d.id === "clz-deck").cards[0];
+  assert.equal(updatedCard.prompt, "Old {{b1}} about 死锁");
+  assert.equal(cardFocusSource(updatedCard, { focusTopics: ["死锁"] }), null);
+  assert.equal(cardFocusSource(updatedCard, { focusTopics: ["页面置换"] }), "course");
 });
