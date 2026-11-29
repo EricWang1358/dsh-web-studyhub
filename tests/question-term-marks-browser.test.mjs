@@ -380,9 +380,11 @@ test("term marking flows cleanly across 1280/420 widths and zh/en languages (#11
         assert.equal(await prerequisites.getAttribute("aria-expanded"), "true");
         assert.equal(
           await page.locator(".prereq-strip .prereq-item").count(),
-          3,
-          `${tag}: 3 layer-1 prerequisite check cards linked directly`,
+          4,
+          `${tag}: the 3 marked words' check cards and the foundation under them are all listed`,
         );
+        assert.match(await page.locator(".prereq-strip__label").innerText(), lang === "en" ? /^Prerequisites 4 / : /^前置题 4 /,
+          `${tag}: the strip's number is the number of rows it lists`);
         if (width === 420) {
           const overflow = await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1);
           assert.ok(overflow, `${tag}: no horizontal overflow after ladder`);
@@ -434,8 +436,8 @@ test("term marking flows cleanly across 1280/420 widths and zh/en languages (#11
         await prerequisites.click();
         assert.equal(
           await page.locator(".prereq-strip .prereq-item").count(),
-          2,
-          `${tag}: 2 marked words created 2 direct prerequisite check cards on Card 2`,
+          3,
+          `${tag}: on Card 2 the 2 marked words' check cards and the shared foundation under them are listed`,
         );
         await page.waitForFunction(() => document.querySelectorAll(".term-strip:not([data-term-marking-bar])").length === 0, { timeout: 10000 });
 
