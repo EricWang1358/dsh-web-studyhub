@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { autofixDeck, wrapBareMath } from '../lib/card-autofix.js';
 import { generateDeck, authorPrompts } from '../lib/generation.js';
-import { blueprintPrompts, blueprintAssessment, formulaIssues, answerLeakIssues } from '../lib/assessment-quality.js';
-import { validateDeck } from '../lib/domain.js';
+import { blueprintPrompts, blueprintAssessment, formulaIssues, answerLeakIssues, codeCommentLeakIssues } from '../lib/assessment-quality.js';
+import { publicCard, validateDeck } from '../lib/domain.js';
 import { qualityPlan, qualityReview } from './helpers/assessment.mjs';
 import { requestData } from './helpers/request-data.mjs';
 
@@ -237,4 +237,86 @@ test('the autofix never stacks or escapes a delimiter: what it writes is read ba
   // A dollar sign or an escaped one right before a bare formula is left for the gate; it must not become "$$…$" or "\$$…\$$".
   for (const text of ['单价 $3\times 2 元。', 'Price $5\nu and more.', '答案是 \\$x\neq 1\\$ 。']) assert.equal(wrapBareMath(text), text, text);
   assert.equal(wrapBareMath('速度是 v^{2} 米'), '速度是 $v^{2}$ 米', 'an ordinary bare formula is still wrapped');
+});
+
+test('#1821-6: expectedKind === cloze switches kind and copies item.cloze.text before stripping leaking comments', () => {
+  const leakingClozeText = 'Fill in the shallow-copy output:\n```python\n# prints [[1, 2, 3]] because inner list is shared\nresult = {{b1}}\n```';
+  const blankAnswer = '[[1, 2, 3]] because inner list is shared';
+  const clozeObj = { text: leakingClozeText, answers: [{ id: 'b1', value: blankAnswer }] };
+  const wrongKindCard = {
+    ...goodCard({
+      kind: 'flashcard',
+      prompt: 'Wrong-kind draft prompt before cloze sync.',
+      answer: blankAnswer,
+      cloze: structuredClone(clozeObj),
+    }),
+    options: undefined,
+  };
+  const bp = {
+    items: [{
+      ...blueprint('cloze').items[0],
+      answer: blankAnswer,
+      cloze: clozeObj,
+    }],
+  };
+  const { deck, fixes } = autofixDeck(
+    { title: 'Python Cloze', cards: [wrongKindCard] },
+    { assessmentPlan: plan('cloze'), answerBlueprint: bp, expectedKind: 'cloze', language: 'English', notation: 'text' },
+  );
+  const [repaired] = deck.cards;
+  assert.equal(repaired.kind, 'cloze');
+  assert.equal(/inner list is shared/i.test(repaired.prompt), false, 'prompt copied from item.cloze.text must be stripped after kind fix');
+  assert.equal(/inner list is shared/i.test(repaired.cloze.text), false, 'cloze.text must also be stripped');
+  assert.equal(repaired.prompt, repaired.cloze.text);
+  assert.ok(repaired.cloze.text.includes('result = {{b1}}'));
+  assert.deepEqual(codeCommentLeakIssues({ cards: [repaired] }), []);
+  assert.deepEqual(fixes.filter((fix) => fix.rule === 'codeComment'), [
+    { cardId: 'q1', field: 'prompt', rule: 'codeComment' },
+    { cardId: 'q1', field: 'cloze.text', rule: 'codeComment' },
+  ]);
+});
+
+test('#1821-8: generateDeck(kind: cloze) cleans leaking code comments from blueprint cloze.text and publicCard with zero extra model calls', async () => {
+  const codeSource = {
+    id: 's-sql',
+    title: 'SQL Isolation Notes',
+    text: 'In PostgreSQL, repeatable_read guarantees a stable snapshot across multiple SELECT statements within the same transaction.',
+  };
+  const leakingClozeText = 'Set the SQL isolation level that keeps a stable snapshot across reads:\n```sql\n-- repeatable_read guarantees a stable snapshot\nSET TRANSACTION ISOLATION LEVEL {{b1}};\n```';
+  const req = { count: 1, kind: 'cloze', language: 'English', notation: 'text', sources: [codeSource] };
+  const planned = qualityPlan(req);
+  const bpItem = {
+    targetId: planned.targets[0].targetId,
+    answer: 'repeatable_read',
+    reasoning: 'repeatable_read maintains one transaction snapshot across repeated SELECT queries.',
+    scenario: { kind: 'none', facts: [], decisiveConditions: [] },
+    comparisonAxis: 'Transaction isolation guarantee',
+    cloze: { text: leakingClozeText, answers: [{ id: 'b1', value: 'repeatable_read' }] },
+  };
+  const authoredCard = {
+    id: 'cz-e2e-1',
+    targetId: planned.targets[0].targetId,
+    topic: 'SQL transaction isolation',
+    hint: 'Consider which isolation level fixes the transaction snapshot.',
+    explanation: 'repeatable_read keeps the snapshot fixed so repeated reads see identical rows.',
+    misconception: 'Assuming read_committed keeps a transaction-wide snapshot.',
+  };
+  const calls = [];
+  const result = await generateDeck(async (system, prompt) => {
+    if (system.startsWith('Plan')) { calls.push('plan'); return JSON.stringify(planned); }
+    if (system.startsWith('Prepare supported answers')) { calls.push('blueprint'); return JSON.stringify({ items: [bpItem] }); }
+    if (system.startsWith('You author')) { calls.push('author'); return JSON.stringify({ deck: { title: 'SQL Cloze', cards: [authoredCard] }, changes: [] }); }
+    calls.push('review');
+    return JSON.stringify(qualityReview(requestData(prompt).candidate));
+  }, req);
+
+  assert.deepEqual(calls, ['plan', 'blueprint', 'author', 'review'], 'no extra repair or model call');
+  assert.equal(result.cards.length, 1);
+  const [card] = result.cards;
+  assert.equal(/repeatable_read/i.test(card.prompt), false, 'prompt has no leaking comment');
+  assert.equal(/repeatable_read/i.test(card.cloze.text), false, 'cloze.text has no leaking comment');
+  assert.equal(/repeatable_read/i.test(publicCard(card).cloze.text), false, 'learner-visible publicCard.cloze.text has no leaking comment');
+  assert.ok(publicCard(card).cloze.text.includes('SET TRANSACTION ISOLATION LEVEL {{b1}};'));
+  assert.deepEqual(codeCommentLeakIssues({ cards: [card] }), []);
+  assert.deepEqual(validateDeck({ title: 'SQL Cloze', cards: [card] }, [codeSource]).errors, []);
 });
