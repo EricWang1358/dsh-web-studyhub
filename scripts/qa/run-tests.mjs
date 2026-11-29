@@ -23,8 +23,9 @@ import { once } from 'node:events';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { compose, PassThrough } from 'node:stream';
 import { pathToFileURL } from 'node:url';
-import { classifyQuarantineFiles, durationsFile, listTestFiles, mergeDurations, orderLongestFirst, parseQuarantineArgs, parseShard, quarantineWarningAnnotations, readDurations, readSlowList, readWeights, repoRoot, selectRootTestPlan, suiteDir } from './test-schedule.mjs';
+import { classifyQuarantineFiles, durationsFile, listTestFiles, mergeDurations, orderLongestFirst, parseQuarantineArgs, parseShard, quarantineWarningAnnotations, readDurations, recordableDurations, readSlowList, readWeights, repoRoot, selectRootTestPlan, suiteDir } from './test-schedule.mjs';
 import { planBatches } from './test-batch.mjs';
+import { wrapperMap } from './test-weights.mjs';
 import { runWithTimingFiles } from './test-phases.mjs';
 import { buildReverseDependencyGraph, selectSmartTests } from './test-smart.mjs';
 import { detectChangedPaths } from './test-smart-git.mjs';
@@ -260,6 +261,12 @@ function noteFileTimeout(file) {
 }
 
 const measured = {}, fileWall = {};
+const counts = new Map(); // key -> { ran, skipped } tests, so that a skipped run is not recorded as what the file takes
+function count(key, add) {
+  const was = counts.get(key) || { ran: 0, skipped: 0 };
+  counts.set(key, { ran: was.ran + (add.ran || 0), skipped: was.skipped + (add.skipped || 0) });
+}
+const nameFilters = [...values('--test-name-pattern'), ...values('--test-skip-pattern')];
 let failed = false;
 try {
   // This regression asserts an actual 100 ms Chromium scroll budget. Other workers competing for the same CPU
@@ -289,6 +296,10 @@ try {
     }
     if (type === 'test:fail') failed = true;
     if (!data?.file) continue;
+    if ((type === 'test:pass' || type === 'test:fail') && !isFileEvent(data)) {
+      if (data.skip !== undefined) count(keyOf(data.file), { skipped: 1 });
+      else if (data.details?.type !== 'suite') count(keyOf(data.file), { ran: 1 });
+    }
     if (inContainer) {
       if (isFileEvent(data) && type === 'test:complete') {
         if (data.details?.error?.failureType === 'testTimeoutFailure') noteFileTimeout(activeBatchFile(data.file));
@@ -355,8 +366,13 @@ for (const [key, wall] of Object.entries(fileWall)) {
   if (!byKey.has(key)) continue;
   if (!isBatchedMember(byKey.get(key)) || !(key in measured) || wall - measured[key] >= 400) measured[key] = wall;
 }
-if (!abort.signal.aborted) {
+// A filter leaves tests out without reporting them, so such a run says nothing about what a whole file takes.
+if (!abort.signal.aborted && !nameFilters.length) {
+  // The tests of a wrapper (it only imports another test file) are reported under the imported file: its skips are the wrapper's too.
+  if ([...counts.values()].some(entry => entry.skipped)) {
+    for (const [wrapper, base] of await wrapperMap([...all.keys()])) if (counts.has(base)) count(wrapper, counts.get(base));
+  }
   const validDurations = Object.fromEntries(Object.entries(measured).filter(([key]) => byKey.has(key)).map(([key, ms]) => [key, Math.round(ms)]));
-  await mergeDurations(durationsFile(), validDurations);
+  await mergeDurations(durationsFile(), recordableDurations(validDurations, { counts, known: timings }));
 }
 process.exitCode = failed || timeouts.size || abort.signal.aborted ? 1 : 0;
