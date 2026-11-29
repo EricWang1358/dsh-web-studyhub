@@ -3,6 +3,7 @@ import { Box, Text } from 'ink';
 import { KeyScope, useKeyScope } from '../../input/hooks.js';
 import type { StudySnapshot, ViewProps } from '../../types/contracts.js';
 import { t, useTuiStore } from '../../state/store.js';
+import { cardLevelLabel } from '../../grade-scale.js';
 import { atomicWriteExportText, defaultBackupFilePath, todayLocalYmd } from '../../host/atomic-write.js';
 import { tryAction } from '../../host/sample-actions.js';
 import { currentCourse } from '../../shell/data.js';
@@ -878,7 +879,7 @@ export const DashboardView: React.FC<ViewProps> = ({ host, width, height, isActi
     const labelW = wide ? 14 : 11;
     const barW = Math.max(8, rightW - labelW - 12);
     const items = [
-      { label: wide ? t(lang, '新题 New', 'New') : t(lang, '新题', 'New'), count: fsrsBuckets.newCount, color: theme.info },
+      { label: cardLevelLabel('new', lang), count: fsrsBuckets.newCount, color: theme.info },
       { label: wide ? t(lang, '学习 Learning', 'Learning') : t(lang, '学习', 'Learn'), count: fsrsBuckets.learningCount, color: theme.warning },
       { label: wide ? t(lang, '复习 Review', 'Review') : t(lang, '复习', 'Review'), count: fsrsBuckets.reviewCount, color: theme.success },
       { label: wide ? t(lang, '重学 Relearn', 'Relearn') : t(lang, '重学', 'Relearn'), count: fsrsBuckets.relearningCount, color: theme.error },
