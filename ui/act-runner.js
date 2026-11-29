@@ -13,7 +13,8 @@ export const REFRESH_HOLD_MS = 800;
  * `afterNavigation` keeps essential follow-up work running; its UI still uses the supplied `isCurrent` guard. */
 export function createActRunner(read) {
   let current = null;
-  async function act(action, args = {}, after, { refreshAfter = true, rethrow = false, afterNavigation = false } = {}) {
+  async function act(action, args = {}, after, options = {}) {
+    const { refreshAfter = true, rethrow = false, afterNavigation = false } = options;
     if (current) return;
     const deps = read(), operation = {}, epoch = deps.epoch(), navigation = deps.navigation?.();
     const isCurrent = () => epoch === deps.epoch() && navigation === deps.navigation?.();
@@ -38,10 +39,15 @@ export function createActRunner(read) {
     } catch (error) {
       if (epoch !== deps.epoch()) return;
       if (rethrow) throw error;
-      if (isCurrent()) deps.setError(failureText(error));
+      if (isCurrent()) deps.setError(error?.recovery ? offered(error.recovery, action, after, options) : failureText(error));
     } finally {
       if (current === operation) { current = null; deps.setBusy(false); }
     }
+  }
+  /* An error that knows how to go on ({ text, label, action, args }) is shown with that one button, which runs the refused call. The page's follow-up is kept
+     only when it was this very call: a refusal from a later step must not run the earlier step again. */
+  function offered({ text, label, action: retried, args }, action, after, options) {
+    return { text, action: { label, run: () => act(retried, args, retried === action ? after : undefined, options) } };
   }
   return {
     act,

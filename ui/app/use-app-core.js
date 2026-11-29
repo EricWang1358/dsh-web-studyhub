@@ -5,9 +5,18 @@ import { createActRunner } from '../act-runner.js';
 import { createBusyStore } from '../study-context.jsx';
 import { useQuickActionsController } from '../quick-actions.js';
 import { createToastApi } from '../components/Feedback.jsx';
-import { deliverToChat } from '../hand-off/use-hand-off.js';
+import { deliverToChat, hasChatHost } from '../hand-off/use-hand-off.js';
 import { withLearnerFence } from '../agent-prompts/message.js';
 import { libraryRootOf } from './library-root.js';
+
+/* A reference sample a draft names is deleted or archived. DSH can ask the main chat to go on without it; a host with no chat has no other way (a draft's
+   sample list cannot be edited), so there the error carries the one button that repeats the refused call without the missing samples. */
+const MAY_SKIP_SAMPLES = Object.freeze(['generate', 'draft.repair']);
+function offerWithoutSamples(failure, action, args, host) {
+  if (hasChatHost(host) || failure?.code !== 'reference-material-missing' || !MAY_SKIP_SAMPLES.includes(action)) return;
+  failure.recovery = { text: ui('所选的参考样题有的已删除或归档，这次没有继续。归档的样题可以先到「资料」页恢复；也可以不参考缺失的样题，直接继续。'),
+    label: ui('不用缺失的样题继续'), action, args: { ...args, allowMissingReferences: true } };
+}
 
 /* What every other app hook leans on: the refs that fence late answers (library epoch, navigation request), the host call that
    honours them, the single-flight act(), the quick-action controller and the feedback slots. One place, so a hook never has
@@ -26,7 +35,7 @@ export function useAppCore(transportCall, host, warm = null) {
     const started = epoch.current;
     let result;
     try { result = await transportCall(action, { ...args, uiLanguage: getUiLanguage() }); }
-    catch (failure) { failure.message = uiMessage(failure.message); throw failure; }
+    catch (failure) { failure.message = uiMessage(failure.message); offerWithoutSamples(failure, action, args, hostRef.current); throw failure; }
     if (started !== epoch.current) throw new Error(ui('学习库已切换，请在当前学习库重试'));
     return localizeRunResponse(result);
   }, [transportCall]);
