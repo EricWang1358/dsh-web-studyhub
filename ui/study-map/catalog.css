@@ -411,7 +411,10 @@
         border-color var(--dur-fast) var(--ease-out),
         background var(--dur-fast) var(--ease-out);
     }
-    .nb-row:hover:not(:disabled) {
+    .nb-row.nb-row--static {
+      cursor: default;
+    }
+    .nb-row:hover:not(:disabled):not(.nb-row--static) {
       border-color: var(--line-strong);
       background: var(--bg-hover);
     }

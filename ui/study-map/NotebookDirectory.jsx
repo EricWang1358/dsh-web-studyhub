@@ -5,16 +5,32 @@ import { EMPTY_NOTEBOOKS } from './map-model.js';
 import { readText, writeText } from '../storage.js';
 import { joinMeta } from '../format.js';
 import { useStudy } from '../study-context.jsx';
+import { hasChatHost } from '../hand-off/use-hand-off.js';
+import { hostWords } from '../host-copy.js';
 
 const OPEN_KEY = 'study-nb-dir-open';
 const listOf = (notebooks) => (Array.isArray(notebooks) ? notebooks : notebooks?.notebooks) || EMPTY_NOTEBOOKS;
 const hasOtherOrPublished = (rows) => rows.some((n) => !n.current || n.publishedAt);
 
+/* A row is a link only where the host can open that workspace (`onOpen`); elsewhere it is a line to read, never a button that does nothing. */
+function NotebookRow({ onOpen, className = '', disabled, title, onPick, children }) {
+  if (!onOpen) return <div className={`nb-row nb-row--static${className}`}>{children}</div>;
+  return (
+    <button className={`nb-row${className}`} disabled={disabled} title={title} onClick={onPick}>
+      {children}
+      <Icon name="arrow-right" className="nb-go sh-icon--inline" />
+    </button>
+  );
+}
+
 /* Cross-workspace notebook directory. Entries are links, not copies: each
    published notebook's study data stays in its own workspace, and clicking a
-   foreign entry opens a fresh conversation there. */
+   foreign entry opens a fresh conversation there (DSH). The desktop has no
+   workspaces or conversations: its rows are read only and say how to switch. */
 export default function NotebookDirectory({ notebooks, error, onPublish, onUnpublish, onOpen, refresh, onSearch, folded = false }) {
-  const { busy } = useStudy();
+  const { busy, host } = useStudy();
+  const canChat = hasChatHost(host);
+  const said = (chat, copy) => ui(hostWords(canChat, chat, copy));
   const savedOpen = readText(OPEN_KEY, null);
   // `folded` (简洁版) starts it as its heading line; a single-workspace library with no other or published notebooks also folds by default unless the learner chose otherwise.
   const [open, setOpen] = useState(() => !folded && (savedOpen !== null ? savedOpen !== '0' : hasOtherOrPublished(listOf(notebooks))));
@@ -83,23 +99,23 @@ export default function NotebookDirectory({ notebooks, error, onPublish, onUnpub
           <Button size="sm" onClick={refresh} lock={busy} title={ui('重新读取全局目录')}>{ui('刷新')}</Button>
           {!error && (current?.publishedAt
             ? <Button size="sm" onClick={onUnpublish} lock={busy}>{ui('取消发布')}</Button>
-            : <Button size="sm" onClick={onPublish} lock={busy} title={ui('把本工作区的学习笔记本登记到 ~/.dsh 全局目录，其他工作区可一键跳转到这里')}>{ui('发布到全局目录')}</Button>)}
+            : <Button size="sm" onClick={onPublish} lock={busy} title={said('把本工作区的学习笔记本登记到 ~/.dsh 全局目录，其他工作区可一键跳转到这里', '把当前学习库记进本机的笔记本目录；换到别的学习库后，这里还能看到它有几道题到期')}>{ui('发布到全局目录')}</Button>)}
         </div>
       </div>
       {error && <InlineMessage tone="error">{ui('没能刷新目录，下面仍是上次读到的内容：')}{error}</InlineMessage>}
       {open && (
         <>
+          {!onOpen && (others.length > 0 || dueRows.length > 0) && <Hint>{ui('这些行只能看，点不开。要练别的学习库里的题，到「设置 › 学习库与模型」点「更换目录…」，选那一行写着的文件夹。')}</Hint>}
           {dueRows.length > 0 && (
             <div className="nb-due">
-              <div className="eyebrow nb-due__eyebrow">{ui('全局到期 · 跨工作区')}</div>
+              <div className="eyebrow nb-due__eyebrow">{said('全局到期 · 跨工作区', '到期题目 · 各学习库')}</div>
               <ul className="nb-list">
                 {dueRows.map(({ n, d }) => (
                   <li key={`${n.root}:${d.id}`}>
-                    <button className="nb-row due" disabled={busy || !n.exists} title={n.exists ? uiFormat('在新对话中打开：{0}', [n.workspace]) : n.workspace} onClick={() => onOpen?.(n)}>
-                      <span className="nb-main"><strong>{n.title}</strong><small className="nb-path">{d.title}</small></span>
+                    <NotebookRow onOpen={onOpen} className=" due" disabled={busy || !n.exists} title={n.exists ? uiFormat('在新对话中打开：{0}', [n.workspace]) : n.workspace} onPick={() => onOpen(n)}>
+                      <span className="nb-main"><strong>{n.title}</strong><small className="nb-path">{onOpen ? d.title : joinMeta([d.title, n.workspace])}</small></span>
                       <span className="nb-stats">{uiFormat('{0} 道到期', [d.due])}</span>
-                      <Icon name="arrow-right" className="nb-go sh-icon--inline" />
-                    </button>
+                    </NotebookRow>
                   </li>
                 ))}
               </ul>
@@ -114,11 +130,10 @@ export default function NotebookDirectory({ notebooks, error, onPublish, onUnpub
             <ul className="nb-list nb-results">
               {results.items.map((r, i) => (
                 <li key={`${r.root}:${r.cardId || r.deckId}:${i}`}>
-                  <button className="nb-row" disabled={busy} title={r.workspace} onClick={() => onOpen?.({ workspace: r.workspace })}>
+                  <NotebookRow onOpen={onOpen} disabled={busy} title={r.workspace} onPick={() => onOpen({ workspace: r.workspace })}>
                     <span className="nb-main"><strong>{r.deckTitle}{r.topic ? ` › ${r.topic}` : ''}</strong><small className="nb-path">{r.prompt || r.cardId || ''}</small></span>
                     <span className="nb-stats">{r.title}</span>
-                    <Icon name="arrow-right" className="nb-go sh-icon--inline" />
-                  </button>
+                  </NotebookRow>
                 </li>
               ))}
             </ul>
@@ -127,24 +142,23 @@ export default function NotebookDirectory({ notebooks, error, onPublish, onUnpub
             <ul className="nb-list">
               {current?.publishedAt && (
                 <li className="nb-row nb-row--current">
-                  <Badge tone="info">{ui('本工作区')}</Badge>
+                  <Badge tone="info">{said('本工作区', '当前学习库')}</Badge>
                   <Tooltip layer content={current.workspace} anchorClassName="nb-main"><span tabIndex={0}><strong>{current.title}</strong><small>{topics(current) || stats(current)}</small></span></Tooltip>
                   <span className="nb-stats">{stats(current)}</span>
                 </li>
               )}
               {others.map((n) => (
                 <li key={n.root}>
-                  <button className={`nb-row${n.exists ? '' : ' missing'}`} disabled={busy || !n.exists || !onOpen}
-                    title={n.exists ? uiFormat('在新对话中打开：{0}', [n.workspace]) : n.workspace} onClick={() => onOpen?.(n)}>
+                  <NotebookRow onOpen={onOpen} className={n.exists ? '' : ' missing'} disabled={busy || !n.exists}
+                    title={n.exists ? uiFormat('在新对话中打开：{0}', [n.workspace]) : n.workspace} onPick={() => onOpen(n)}>
                     <span className="nb-main"><strong>{n.title}</strong><small className="nb-path">{n.workspace}</small></span>
                     <span className="nb-stats">{stats(n)}</span>
-                    <Icon name="arrow-right" className="nb-go sh-icon--inline" />
-                  </button>
+                  </NotebookRow>
                 </li>
               ))}
             </ul>
           ) : (
-            <Hint className="nb-empty">{ui('还没有发布的笔记本。在某个工作区的学习库点「发布到全局目录」后，可以在这里跨工作区跳转：点击会新建该工作区的对话。')}</Hint>
+            <Hint className="nb-empty">{said('还没有发布的笔记本。在某个工作区的学习库点「发布到全局目录」后，可以在这里跨工作区跳转：点击会新建该工作区的对话。', '还没有记下的学习库。点「发布到全局目录」记下当前这个；换到别的学习库后，可以在这里看到它有几道题到期。要换学习库，到「设置 › 学习库与模型」点「更换目录…」。')}</Hint>
           )}
         </>
       )}

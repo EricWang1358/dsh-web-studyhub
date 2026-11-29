@@ -1,4 +1,9 @@
 {
+  "把当前学习库记进本机的笔记本目录；换到别的学习库后，这里还能看到它有几道题到期": "Records the current library in this computer’s notebook directory; after you switch to another library you can still see here how many of its questions are due",
+  "这些行只能看，点不开。要练别的学习库里的题，到「设置 › 学习库与模型」点「更换目录…」，选那一行写着的文件夹。": "These lines are read only. To practise questions in another library, go to “Settings › Library & model”, choose “Change folder…” and pick the folder written on that line.",
+  "到期题目 · 各学习库": "Due questions · by library",
+  "当前学习库": "Current library",
+  "还没有记下的学习库。点「发布到全局目录」记下当前这个；换到别的学习库后，可以在这里看到它有几道题到期。要换学习库，到「设置 › 学习库与模型」点「更换目录…」。": "No library is recorded yet. Choose “Publish to global directory” to record this one; after switching to another library you can see here how many of its questions are due. To switch, go to “Settings › Library & model” and choose “Change folder…”.",
   "所选的参考样题有的已删除或归档，这次没有继续。归档的样题可以先到「资料」页恢复；也可以不参考缺失的样题，直接继续。": "Some of the chosen reference samples were deleted or archived, so nothing was continued. Archived samples can be restored on the Materials page first, or you can go on without the missing ones.",
   "不用缺失的样题继续": "Continue without the missing samples",
   "备份：退出 StudyHub（还有别的程序在用这个学习库的话，也一起退出），复制文件夹 {0}。恢复：同样先退出，用复制的那份换回原来的文件夹。3.5 以下的版本里不要点「更新全书」：它读不懂按页整理的知识点，会写出空的讲解。": "Back up: quit StudyHub (and any other program using this library), then copy the folder {0}. Restore: quit them first, then put the copy back in place of the original folder. In a release before 3.5 do not press Update the book: it cannot read points organised by pages and writes empty explanations.",

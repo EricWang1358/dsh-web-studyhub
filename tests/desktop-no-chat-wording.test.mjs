@@ -12,6 +12,8 @@ const m = await loadUi(`
   export { TOUR_STEPS, availableTourSteps, tourStepCopy } from './ui/tour/steps.js';
   export { default as FocusIntakeDialog } from './ui/FocusIntakeDialog.jsx';
   export { default as BookBackupHint } from './ui/study-map/BookBackupHint.jsx';
+  export { default as NotebookDirectory } from './ui/study-map/NotebookDirectory.jsx';
+  export { useNotebooks } from './ui/app/use-notebooks.js';
   export { default as Skeleton, SkeletonHandOffs } from './ui/Skeleton.jsx';
   export { ExtendBox } from './ui/SkeletonCanvas.jsx';
   export { default as TaskCardRun } from './ui/TaskCardRun.jsx';
@@ -428,6 +430,47 @@ test('复习全书的备份说明 on the desktop says to quit StudyHub, never DS
 
 test('复习全书的备份说明 in DSH keeps its words', () => {
   assert.match(render(withHost(DSH_HOST, backupHint())), /备份：关掉 DSH，复制文件夹 lib。恢复：关掉 DSH，用复制的那份换回原来的文件夹。/);
+});
+
+/* ── 8. 全局笔记本: the desktop cannot open another library from a row, so a row is not a button ────────────────────── */
+
+const notebook = (extra) => ({ root: 'n1', workspace: 'D:\notes', title: '笔记本一', exists: true, current: false, publishedAt: '2026-01-01', deckCount: 2, dueToday: 3,
+  decks: [{ id: 'd1', title: '题组一', due: 3, archived: false }], ...extra });
+const shelf = (host, list, onOpen) => withHost(host, h(m.NotebookDirectory, { notebooks: list, onOpen, onPublish: noop, onUnpublish: noop, refresh: noop, onSearch: noop }));
+const elsewhere = [notebook({ root: 'here', title: '这里', current: true }), notebook({})];
+const alone = [notebook({ root: 'here', title: '这里', current: true, publishedAt: null, decks: [] })];
+/* Rows are only drawn when the section is open, and with another notebook it opens by itself. */
+const ROW_BUTTON = /<button[^>]*class="nb-row/;
+
+function Opener({ host, onValue }) {
+  const core = { call: async () => ({}), act: noop, setError: noop, refs: { notebookRequest: { current: 0 } } };
+  onValue(m.useNotebooks({ core, lib: { set: { setNotebooks: noop, setNotebookError: noop }, state: {} }, nav: { page: 'settings' }, host, root: 'lib' }));
+  return null;
+}
+const notebooksOn = (host) => { let value; render(h(Opener, { host, onValue: (next) => { value = next; } })); return value; };
+
+test('全局笔记本: a host that cannot open another workspace gives no open(), so no row pretends to be a link', () => {
+  assert.equal(notebooksOn(DESKTOP_HOST).open, undefined);
+  assert.equal(typeof notebooksOn({ ...DSH_HOST, openWorkspaceNotebook: async () => 'id' }).open, 'function');
+});
+
+test('全局笔记本 on the desktop: rows are read only, say where to change the library, and name no workspace, new chat or ~/.dsh', () => {
+  const html = desktopClean(() => h(m.NotebookDirectory, { notebooks: elsewhere, onPublish: noop, onUnpublish: noop, refresh: noop, onSearch: noop }), 'NotebookDirectory');
+  assert.doesNotMatch(html.zh, ROW_BUTTON);
+  assert.match(html.zh, /D:\notes/);
+  assert.match(html.zh, /这些行只能看，点不开。要练别的学习库里的题，到「设置 › 学习库与模型」点「更换目录…」，选那一行写着的文件夹。/);
+  assert.match(html.zh, />当前学习库</);
+  for (const language of ['zh', 'en']) assert.doesNotMatch(html[language], language === 'zh' ? /工作区|新对话|新建|~\/\.dsh/ : /workspace(?!-)|new conversation|~\/\.dsh/i);
+  const empty = desktopClean(() => h(m.NotebookDirectory, { notebooks: alone, folded: false, onPublish: noop, refresh: noop }), 'NotebookDirectory empty');
+  assert.doesNotMatch(empty.zh, /工作区|~\/\.dsh/);
+  assert.match(empty.zh, /把当前学习库记进本机的笔记本目录/);
+});
+
+test('全局笔记本 in DSH keeps its rows as buttons and its words', () => {
+  const html = render(shelf(DSH_HOST, elsewhere, noop));
+  assert.match(html, ROW_BUTTON);
+  for (const text of ['title="在新对话中打开：D:\notes"', '全局到期 · 跨工作区', '>本工作区<']) assert.ok(html.includes(text), text);
+  assert.doesNotMatch(html, /点不开/);
 });
 
 /* ── the guard ───────────────────────────────────────────────────────────────────────────────────────────────────────── */
