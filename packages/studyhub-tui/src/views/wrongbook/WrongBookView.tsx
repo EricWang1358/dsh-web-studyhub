@@ -23,6 +23,15 @@ import { useInputCapture } from '../../components/focus.js';
 import { LAYOUT_BP, computeFilterBarLayout } from '../../layout/breakpoints.js';
 import { useFooterHints } from '../../components/hooks.js';
 import { displayWidth, truncateDisplay } from '../../render/cjk.js';
+import {
+  filterRenderableOptions,
+  firstNonEmptyText,
+  formatClozeAnswers,
+  formatCorrectOptionsAnswer,
+  formatOptionTag,
+  resolveCardPromptText,
+  resolveExportReferenceAnswer,
+} from '../../render/card-text.js';
 import { renderProgressBar } from '../../render/charts.js';
 import { gradeShortLabel } from '../../grade-scale.js';
 import { buildFileHyperlinkUrl, formatOsc8Link } from '../../render/osc8.js';
@@ -96,33 +105,55 @@ function formatGeneratedDate(generatedAt?: Date | string): string {
   return `${todayLocalYmd(d)} ${hh}:${mm}`;
 }
 
-function optionMarker(opt: WrongBookExportOption, idx: number): string {
-  const rawId = String(opt.id ?? '').trim();
-  if (rawId) {
-    return /^[a-z]$/i.test(rawId) ? rawId.toUpperCase() : rawId;
-  }
-  return String.fromCharCode(65 + (idx % 26));
+export interface WrongBookExportCardSnapshot {
+  kind?: string;
+  prompt?: string;
+  options?: readonly WrongBookExportOption[];
+  answer?: string;
+  explanation?: string;
+  misconception?: string;
+  hint?: string;
+  cloze?: { text?: string; answers?: Array<{ id?: string; value?: string }> };
+}
+
+export function mergeWrongBookExportItem(
+  item: WrongBookItem,
+  itemDetail: WrongBookDetail | null,
+  card?: WrongBookExportCardSnapshot,
+): WrongBookExportItem {
+  const liveOptions = Array.isArray(card?.options) ? card.options : undefined;
+  const hasLiveStructuredAnswer = Boolean(
+    formatCorrectOptionsAnswer(liveOptions) || formatClozeAnswers(card?.cloze?.answers),
+  );
+  const livePrompt = firstNonEmptyText(card?.prompt, item.prompt);
+  const liveKind = firstNonEmptyText(card?.kind, item.kind);
+  return {
+    ...item,
+    ...(liveKind ? { kind: liveKind } : {}),
+    ...(livePrompt ? { prompt: livePrompt } : {}),
+    options: liveOptions,
+    answer: card?.answer,
+    explanation: firstNonEmptyText(card?.explanation, itemDetail?.explanation) || undefined,
+    misconception: firstNonEmptyText(card?.misconception, itemDetail?.misconception) || undefined,
+    hint: card?.hint,
+    cloze: card?.cloze ?? itemDetail?.cloze,
+    correctAnswer: hasLiveStructuredAnswer
+      ? undefined
+      : firstNonEmptyText(card?.answer, itemDetail?.correctAnswer) || undefined,
+    yourAnswer: itemDetail?.yourAnswer,
+    detail: itemDetail,
+  };
 }
 
 function resolveExportAnswer(item: WrongBookExportItem): string {
-  if (item.correctAnswer && item.correctAnswer.trim()) return item.correctAnswer.trim();
-  if (item.detail?.correctAnswer && item.detail.correctAnswer.trim()) return item.detail.correctAnswer.trim();
-  if (Array.isArray(item.options) && item.options.some((o) => o?.correct)) {
-    return item.options
-      .filter((o) => o?.correct)
-      .map((o, idx) => {
-        const label = optionMarker(o, idx);
-        const text = String(o.text ?? '').trim();
-        return text ? `${label}. ${text}` : label;
-      })
-      .join('; ');
-  }
-  const clozeAnswers = item.cloze?.answers ?? item.detail?.cloze?.answers;
-  if (Array.isArray(clozeAnswers) && clozeAnswers.length > 0) {
-    return clozeAnswers.map((a) => String(a?.value ?? '').trim()).filter(Boolean).join('; ');
-  }
-  if (typeof item.answer === 'string' && item.answer.trim()) return item.answer.trim();
-  return '';
+  return resolveExportReferenceAnswer({
+    kind: item.kind || item.detail?.kind,
+    explicitCorrectAnswer: item.correctAnswer,
+    options: item.options,
+    clozeAnswers: item.cloze?.answers ?? item.detail?.cloze?.answers,
+    fallbackCorrectAnswer: item.detail?.correctAnswer,
+    answer: item.answer,
+  });
 }
 
 /** Format wrong-book cards into a printable Markdown study sheet with collapsible answers. */
@@ -171,23 +202,22 @@ export function formatWrongBookMarkdown({
     if (topic) metaParts.unshift(`${t(lang, '主题', 'Topic')}: ${topic}`);
     if (reasonText) metaParts.push(`${t(lang, '错因', 'Reason')}: ${reasonText}`);
 
-    const promptText = (
-      detail?.prompt ||
-      item.prompt ||
-      item.cloze?.text ||
-      detail?.cloze?.text ||
-      t(lang, '（无题干）', '(No prompt)')
-    ).trim();
+    const promptText = resolveCardPromptText({
+      kind: item.kind || detail?.kind,
+      clozeText: item.cloze?.text,
+      fallbackClozeText: detail?.cloze?.text,
+      prompt: item.prompt,
+      fallbackPrompt: detail?.prompt,
+      emptyLabel: t(lang, '（无题干）', '(No prompt)'),
+    });
 
     lines.push('', `## ${headingTitle}`, '', `> ${metaParts.join(' | ')}`, '', promptText);
 
-    const rawOptions: readonly WrongBookExportOption[] = Array.isArray(item.options) ? item.options : [];
-    const options = rawOptions.filter((o) => Boolean(o && (o.text || o.id)));
+    const options = filterRenderableOptions(item.options);
     if (options.length > 0) {
       lines.push('');
       options.forEach((opt, optIdx) => {
-        const marker = optionMarker(opt, optIdx);
-        lines.push(`- **${marker}.** ${String(opt.text ?? '').trim()}`);
+        lines.push(`- **${formatOptionTag(opt.id, optIdx)}.** ${String(opt.text ?? '').trim()}`);
       });
     }
 
@@ -730,16 +760,7 @@ export const WrongBookView: React.FC<ViewProps> = memo(function WrongBookView({
                     cardId: item.cardId,
                     view: item._view,
                   }),
-              tryAction<{
-                card?: {
-                  options?: WrongBookExportOption[];
-                  answer?: string;
-                  explanation?: string;
-                  misconception?: string;
-                  hint?: string;
-                  cloze?: { text?: string; answers?: Array<{ id?: string; value?: string }> };
-                };
-              }>(host, 'card.get', {
+              tryAction<{ card?: WrongBookExportCardSnapshot }>(host, 'card.get', {
                 deckId: item.deckId,
                 cardId: item.cardId,
               }),
@@ -751,18 +772,7 @@ export const WrongBookView: React.FC<ViewProps> = memo(function WrongBookView({
               }
             }
             const card = cardRes.ok ? cardRes.value?.card : undefined;
-            return {
-              ...item,
-              options: Array.isArray(card?.options) ? card.options : undefined,
-              answer: card?.answer,
-              explanation: itemDetail?.explanation || card?.explanation,
-              misconception: itemDetail?.misconception || card?.misconception,
-              hint: card?.hint,
-              cloze: card?.cloze ?? itemDetail?.cloze,
-              correctAnswer: itemDetail?.correctAnswer,
-              yourAnswer: itemDetail?.yourAnswer,
-              detail: itemDetail,
-            };
+            return mergeWrongBookExportItem(item, itemDetail, card);
           }),
         );
         enriched.push(...chunkRes);
