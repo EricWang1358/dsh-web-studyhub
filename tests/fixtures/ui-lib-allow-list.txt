@@ -11,6 +11,7 @@ lib/ask-prompt.js
 lib/assist-contract.js
 lib/audio-formats.js
 lib/audio-providers.js
+lib/audio-text-concurrency.js
 lib/board-model.js
 lib/book-flip.js
 lib/book-settings.js
