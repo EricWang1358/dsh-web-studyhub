@@ -628,7 +628,7 @@ test('recapGroups and note.daily.status exclude voided, updatedAfterOpening, and
   assert.equal(selfGradeQuestion.attempts.length, 2);
 });
 
-test('recapGroups drops a submitted open answer whose graded attempt is excluded, instead of showing it as unassessed', async t => {
+test('recapGroups drops a submitted open answer whose graded attempt is excluded, but a prerequisite credit leaves it unassessed', async t => {
   const service = await fixture(t);
   const timestamp = new Date().toISOString();
   await service.store.update(state => {
@@ -642,7 +642,7 @@ test('recapGroups drops a submitted open answer whose graded attempt is excluded
       { id: 'open-voided', runId: 'submitted-open', deckId: 'd', quiz_id: 'd-20', timestamp, grade: 4, assessment: 'graded', voidedAt: timestamp },
       { id: 'open-updated', runId: 'submitted-open', deckId: 'd', cardId: 'd-21', timestamp, grade: 4, assessment: 'graded', updatedAfterOpening: true },
       // A prerequisite credit in the same run is not an answer to d-23: its submitted answer stays, as unassessed.
-      { id: 'open-prereq', runId: 'submitted-open', deckId: 'd', quiz_id: 'd-23', timestamp, grade: 4, assessment: 'prerequisite', implicit: true },
+      { id: 'open-prereq', runId: 'submitted-open', deckId: 'd', quiz_id: 'd-23', timestamp, grade: 4, implicit: true, via: { deckId: 'd', cardId: 'd-22' } },
     );
   });
   const group = recapGroups(await service.store.read(), { course: '数学 / 第一章' }).groups[0];
