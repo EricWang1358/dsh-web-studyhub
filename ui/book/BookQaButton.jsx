@@ -3,25 +3,30 @@ import { ui, errorMessage } from '../i18n.js';
 import { Button, InlineMessage, Switch, Tooltip } from '../components/index.js';
 import { useStudy } from '../study-context.jsx';
 import { useLiveEffect } from '../use-async.js';
+import { bookQaKey } from '../../lib/course-book-qa-text.js';
 export { hasCourseBook } from './qa-auto.js';
 
 /* 「加入复习全书」 (M3, docs/plans/review-book.md) on a follow-up of a question: one button, the same on the practice page and in a point's 本节问答. It
    calls book.qa.add / book.qa.remove (lib/course-book-qa.js); the card keeps its follow-up either way. Added, it reads 已加入 · 撤回. */
 
-/** What the books hold (book.qa.list): { ids: Set of follow-up ids, cards: Set of question ids whose answer card is in (M5), courses: Set of courses
-    with a book, ready }, and add / remove (addCard / removeCard for an answer card) that keep it current. */
+/** What the books hold, with add and remove actions for exact card references. */
 export function useBookQa() {
   const { call } = useStudy();
-  const [state, setState] = useState({ ids: new Set(), cards: new Set(), courses: new Set(), ready: false });
+  const [state, setState] = useState({ followups: new Set(), cards: new Set(), courses: new Set(), ready: false });
+  const hasFollowup = useCallback(ref => state.followups.has(bookQaKey(ref)), [state.followups]);
+  const hasAnswerCard = useCallback(ref => state.cards.has(bookQaKey(ref)), [state.cards]);
   useLiveEffect(isLive => {
-    call('book.qa.list', {}).then(answer => { if (isLive()) setState({ ids: new Set(answer.followupIds), cards: new Set(answer.answerCardIds || []), courses: new Set(answer.courses || []), ready: true }); }, () => {});
+    call('book.qa.list', {}).then(answer => {
+      if (isLive()) setState({ followups: new Set((answer.followups || []).map(bookQaKey)), cards: new Set((answer.answerCards || []).map(bookQaKey)),
+        courses: new Set(answer.courses || []), ready: true });
+    }, () => {});
   }, [call]);
   const mark = useCallback((key, id, on) => setState(current => { const next = new Set(current[key]); if (on) next.add(id); else next.delete(id); return { ...current, [key]: next }; }), []);
-  const add = useCallback(async ref => { await call('book.qa.add', ref); mark('ids', ref.followupId, true); }, [call, mark]);
-  const remove = useCallback(async followupId => { await call('book.qa.remove', { followupId }); mark('ids', followupId, false); }, [call, mark]);
-  const addCard = useCallback(async ref => { await call('book.qa.add', { ...ref, answerCard: true }); mark('cards', ref.cardId, true); }, [call, mark]);
-  const removeCard = useCallback(async cardId => { await call('book.qa.remove', { cardId, answerCard: true }); mark('cards', cardId, false); }, [call, mark]);
-  return { ...state, add, remove, addCard, removeCard };
+  const add = useCallback(async ref => { await call('book.qa.add', ref); mark('followups', bookQaKey(ref), true); }, [call, mark]);
+  const remove = useCallback(async ref => { await call('book.qa.remove', ref); mark('followups', bookQaKey(ref), false); }, [call, mark]);
+  const addCard = useCallback(async ref => { await call('book.qa.add', { ...ref, answerCard: true }); mark('cards', bookQaKey(ref), true); }, [call, mark]);
+  const removeCard = useCallback(async ref => { await call('book.qa.remove', { ...ref, answerCard: true }); mark('cards', bookQaKey(ref), false); }, [call, mark]);
+  return { ready: state.ready, courses: state.courses, hasFollowup, hasAnswerCard, add, remove, addCard, removeCard };
 }
 
 /** What a failed add says: while a rebuilt outline waits for an answer, plain words (the refusal's own text is written for the main chat, lib/course-book-rebuild.js). */
@@ -30,10 +35,10 @@ export const qaAddFailureText = failure => (failure?.code === 'course-book-rebui
 /** refOf: { deckId, cardId, followupId }; book: useBookQa(); onChanged() after an add or a remove (the book page reads the book again). */
 export default function BookQaButton({ refOf, book, onChanged }) {
   const [working, setWorking] = useState(false), [error, setError] = useState('');
-  const added = book.ids.has(refOf.followupId);
+  const added = book.hasFollowup(refOf);
   const run = async () => {
     setWorking(true); setError('');
-    try { if (added) await book.remove(refOf.followupId); else await book.add(refOf); onChanged?.(); } catch (failure) { setError(qaAddFailureText(failure)); } finally { setWorking(false); }
+    try { if (added) await book.remove(refOf); else await book.add(refOf); onChanged?.(); } catch (failure) { setError(qaAddFailureText(failure)); } finally { setWorking(false); }
   };
   return (
     <span className="book-qa-button">

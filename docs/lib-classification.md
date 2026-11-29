@@ -30,7 +30,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/card-kinds.js`: 14 ui files; contexts generation, library, recording, study; 27 other lib files
 - `lib/case-study.js`: 7 ui files; contexts bank, generation, library, study; 18 other lib files
 - `lib/chemistry-balance.js`: 1 ui file
-- `lib/cloze-text.js`: 4 ui files; contexts bank, courses, generation, notes, recording, study; 23 other lib files
+- `lib/cloze-text.js`: 4 ui files; contexts bank, courses, generation, notes, recording, study; 25 other lib files
 - `lib/converted-document.js`: 1 ui file; contexts audio, materials; 3 other lib files
 - `lib/course-book-ai-anchor.js`: 1 ui file
 - `lib/course-book-ai-text.js`: 5 ui files; context generation; 5 other lib files
@@ -38,7 +38,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/course-book-links.js`: 2 ui files; context notes; 13 other lib files
 - `lib/course-book-lookup.js`: 6 ui files; 3 other lib files
 - `lib/course-book-own-titles.js`: 2 ui files; 5 other lib files
-- `lib/course-book-qa-text.js`: 2 ui files; contexts generation, notes, study; 5 other lib files
+- `lib/course-book-qa-text.js`: 4 ui files; contexts generation, notes, study; 7 other lib files
 - `lib/course-method-gate.js`: 1 ui file; contexts courses, library; 1 other lib file
 - `lib/course-method-progress.js`: 1 ui file; contexts courses, library, study; 7 other lib files
 - `lib/course-method-schedule.js`: 1 ui file; contexts courses, library
@@ -64,7 +64,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/fix-phrases.js`: 2 ui files; 2 other lib files
 - `lib/focus-points.js`: 1 ui file; contexts generation, study; 20 other lib files
 - `lib/footnote-html.js`: 3 ui files; 3 other lib files
-- `lib/footnote-syntax.js`: 2 ui files; 1 other lib file
+- `lib/footnote-syntax.js`: 6 ui files; 4 other lib files
 - `lib/generation-failure.js`: 2 ui files; context generation; 7 other lib files
 - `lib/generation-modules.js`: 2 ui files; contexts authoring, generation; 8 other lib files
 - `lib/generation-path.js`: 3 ui files; context generation
@@ -356,7 +356,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/board.js`: 3 other lib files
 - `lib/book-agent-view.js`: 3 other lib files
 - `lib/book-footnote-binding.js`: 2 other lib files
-- `lib/book-footnotes.js`: 4 other lib files
+- `lib/book-footnotes.js`: 2 other lib files
 - `lib/book-parked-text.js`: 4 other lib files
 - `lib/calculation-check.js`: 2 other lib files
 - `lib/calculation-teaching.js`: 1 other lib file

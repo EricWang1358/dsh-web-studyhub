@@ -55,7 +55,7 @@ test('加入复习全书: the rendered card once, in the point\'s Q&A file under
   const added = await study.call('book.qa.add', { deckId: deck.id, cardId: card.id, answerCard: true });
   assert.equal(added.write, 'added');
   const qa = leaves(added.nodes)[0].qa;
-  assert.match(qa, new RegExp(`^- \\[练习：[^\\]]+\\]\\(studyhub://card/${deck.id}/${card.id}\\)\\n\\n<!-- sh:card card=${card.id} -->\\n\\*\\*Answer card\\*\\*\\n\\n\\*\\*Question type\\*\\*: Availability`));
+  assert.match(qa, new RegExp(`^- \\[练习：[^\\]]+\\]\\(studyhub://card/${deck.id}/${card.id}\\)\\n\\n<!-- sh:card card=${card.id} deck=${deck.id} -->\\n\\*\\*Answer card\\*\\*\\n\\n\\*\\*Question type\\*\\*: Availability`));
   const [block] = cardBlocks(qa);
   assert.equal(block.cardId, card.id);
   assert.ok(block.raw.includes(renderAnswerCard(card.answerCard)), 'the rendered Markdown, as it is');
@@ -82,7 +82,7 @@ test('加入复习全书: the rendered card once, in the point\'s Q&A file under
 test('a case question of no point goes to 未归位 with its link; an editor save that met the add keeps both', async t => {
   const { study, deck, card } = await service(t);
   const unplaced = (await study.call('book.qa.add', { deckId: 'case1', cardId: 'q1', answerCard: true })).unplaced.text;
-  assert.match(unplaced, /^- \[练习：Does the booking service[^\]]*\]\(studyhub:\/\/card\/case1\/q1\)\n\n<!-- sh:card card=q1 -->/);
+  assert.match(unplaced, /^- \[练习：Does the booking service[^\]]*\]\(studyhub:\/\/card\/case1\/q1\)\n\n<!-- sh:card card=q1 deck=case1 -->/);
   const opened = await study.call('book.qa.add', { deckId: deck.id, cardId: card.id, followupId: (await study.call('card.followup.add', { deckId: deck.id, cardId: card.id, question: 'First?', answer: 'One.' })).item.id });
   const point = leaves(opened.nodes)[0], version = opened.files[point.files.qa].version;
   await study.call('book.qa.add', { deckId: deck.id, cardId: card.id, answerCard: true });
@@ -91,4 +91,40 @@ test('a case question of no point goes to 未归位 with its link; an editor sav
   assert.match(qa, /My note\./);
   assert.deepEqual(cardBlocks(qa).map(block => block.cardId), [card.id], 'the card added meanwhile came along');
   assert.deepEqual(saved.files[point.files.qa].suggestions, []);
+});
+
+test('#1831: same-id cards keep their own link, saved answer and scoped withdraw across concurrent edits', async t => {
+  const { study } = await service(t);
+  const a = { deckId: 'case1', cardId: 'q1' }, b = { deckId: 'case / copy', cardId: 'q1' };
+  await study.store.update(state => {
+    const copy = structuredClone(state.decks.find(deck => deck.id === a.deckId));
+    copy.id = b.deckId;
+    copy.cards[0] = { ...copy.cards[0], kind: 'cloze', prompt: 'Stale sentence.', cloze: { text: 'New sentence has {{c1::one}} blank.' } };
+    state.decks.push(copy);
+  });
+  const first = await study.call('book.qa.add', { ...a, answerCard: true });
+  const file = 'unplaced.md';
+  const open = await study.call('course.book.save', { file, text: first.unplaced.text.replace(' deck=case1 -->', ' -->'), version: first.files[file].version });
+  const list = async () => study.call('book.qa.list');
+  assert.deepEqual((await list()).answerCards, [a]);
+  const added = await study.call('book.qa.add', { ...b, answerCard: true });
+  assert.equal(added.write, 'added');
+  const saved = await study.call('course.book.save', { file, text: `${open.unplaced.text}\n\nMy note.`, version: open.files[file].version });
+  assert.match(saved.unplaced.text, /My note\./);
+  assert.match(saved.unplaced.text, /New sentence has ＿＿ blank\./);
+  assert.doesNotMatch(saved.unplaced.text, /Stale sentence/);
+  assert.deepEqual(cardBlocks(saved.unplaced.text).map(({ deckId, cardId }) => ({ deckId, cardId })).sort((left, right) => left.deckId.localeCompare(right.deckId)),
+    [a, b].sort((left, right) => left.deckId.localeCompare(right.deckId)));
+  assert.ok(saved.answerCards.some(card => card.deckId === b.deckId && card.prompt.includes('New sentence')));
+  const followup = await study.call('card.followup.add', { ...b, question: 'Only for B?', answer: 'Yes.' });
+  const both = await study.call('book.qa.add', { ...b, followupId: followup.item.id });
+  assert.match(both.unplaced.text, /studyhub:\/\/card\/case%20%2F%20copy\/q1\)[\s\S]*Only for B\?/);
+  assert.equal(qaBlocks(both.unplaced.text)[0].deckId, b.deckId);
+  assert.equal((await study.call('book.qa.remove', { cardId: 'q1', answerCard: true })).write, 'unchanged', 'an unscoped call cannot pick between decks');
+  const left = await study.call('book.qa.remove', { ...b, answerCard: true });
+  assert.equal(left.write, 'removed');
+  assert.deepEqual((await list()).answerCards, [a]);
+  assert.deepEqual((await list()).answerCardIds, ['q1'], 'existing callers can still list bare ids');
+  assert.deepEqual(cardBlocks(left.unplaced.text).map(block => block.deckId), [a.deckId]);
+  assert.equal(qaBlocks(left.unplaced.text).length, 1, 'withdraw only the answer card');
 });

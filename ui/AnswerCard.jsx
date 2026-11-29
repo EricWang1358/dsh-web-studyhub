@@ -101,14 +101,14 @@ function BookButton({ deckId, cardId, course = '', book }) {
   const working = status.key === itemKey && status.working;
   const error = status.key === itemKey ? status.error : '';
   if (!book.ready || !(book.courses.has(course ?? '') || hasCourseBook(book.courses, course ?? ''))) return null;
-  const added = book.cards.has(cardId);
+  const ref = { deckId, cardId }, added = book.hasAnswerCard(ref);
   const run = async () => {
     const originKey = itemKey;
     const seq = ++reqSeqRef.current;
     setStatus({ key: originKey, working: true, error: '' });
     try {
-      if (added) await book.removeCard(cardId);
-      else await book.addCard({ deckId, cardId });
+      if (added) await book.removeCard(ref);
+      else await book.addCard(ref);
       if (mountedRef.current && activeKeyRef.current === originKey && reqSeqRef.current === seq) {
         setStatus({ key: originKey, working: false, error: '' });
       }
