@@ -148,6 +148,49 @@ test('carryover stays bounded, reacceptance reuses tasks and removed tasks are n
   assert.equal((await boardAction('board.get')).archived.length,1);
 }));
 
+test('undoing a board deletion restores the task in both its original and carried-over plans', () => isolated(async service => {
+  await service.store.update(state => {
+    state.sources.push({ id: 'second-source', title: 'Exercises', text: 'Extra exercises', courses: ['Math'] });
+  });
+  service.light = async (_system, prompt) => JSON.stringify({ items: JSON.parse(prompt).candidates
+    .filter(candidate => candidate.kind === 'reading').map(candidate => ({ candidateId: candidate.candidateId })) });
+  const tomorrow = '2026-10-06';
+  const { proposal } = await service.call('daily.plan.suggest', { date, minutes: 20 });
+  const original = await service.call('daily.plan.accept', { date, proposalId: proposal.id });
+  assert.equal(original.tasks.length, 2);
+  const next = await service.call('daily.plan.suggest', { date: tomorrow, minutes: 10 });
+  const carried = await service.call('daily.plan.accept', { date: tomorrow, proposalId: next.proposal.id });
+  const taskId = carried.tasks[0].id;
+  assert.ok(original.tasks.some(task => task.id === taskId));
+
+  const board = await boardAction('board.get');
+  const card = board.cards[taskId];
+  const removed = await boardAction('board.card.remove', { revision: board.revision, id: taskId });
+  assert.deepEqual((await service.call('daily.plan.get', { date })).tasks, original.tasks.filter(task => task.id !== taskId));
+  assert.deepEqual((await service.call('daily.plan.get', { date: tomorrow })).tasks, []);
+  await boardAction('board.card.undelete', { revision: removed.revision, card, column: 'todo', index: 0 });
+
+  assert.deepEqual((await service.call('daily.plan.get', { date })).tasks, original.tasks, 'undo restores the original plan task and allocation');
+  assert.deepEqual((await service.call('daily.plan.get', { date: tomorrow })).tasks, carried.tasks, 'undo restores the carried-over task and allocation');
+  assert.deepEqual((await service.call('daily.plan.start', { date, taskId })).studyRef, carried.tasks[0].studyRef);
+  assert.equal((await service.call('daily.plan.complete', { date: tomorrow, taskId, minutes: 8 })).tasks[0].status, 'done');
+}));
+
+test('undoing a board deletion leaves a replacement plan free of the old task', () => isolated(async service => {
+  const { proposal } = await service.call('daily.plan.suggest', { date, minutes: 10, local: true });
+  const { tasks: [{ id: taskId }] } = await service.call('daily.plan.accept', { date, proposalId: proposal.id });
+  const board = await boardAction('board.get');
+  await boardAction('board.card.remove', { revision: board.revision, id: taskId });
+  const replacement = await service.call('daily.plan.suggest', { date, minutes: 0, local: true });
+  await service.call('daily.plan.accept', { date, proposalId: replacement.proposal.id });
+
+  const latest = await boardAction('board.get');
+  const restored = await boardAction('board.card.undelete', { revision: latest.revision, card: board.cards[taskId] });
+  assert.ok(restored.cards[taskId]);
+  assert.deepEqual((await service.call('daily.plan.get', { date })).tasks, []);
+  await assert.rejects(service.call('daily.plan.start', { date, taskId }), /任务已移除/);
+}));
+
 test('stale proposals and stale content fail without partial acceptance', () => isolated(async service => {
   const old=await service.call('daily.plan.suggest',{date,minutes:20});
   const next=await service.call('daily.plan.suggest',{date,minutes:10,proposalId:old.proposal.id});

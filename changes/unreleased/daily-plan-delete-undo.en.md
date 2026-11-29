@@ -1,0 +1,1 @@
+- **Undoing a board deletion restores the task to your study plan.** You can start or finish the restored task from the plan again. Not verified: the undo toast in the desktop app.
