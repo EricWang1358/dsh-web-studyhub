@@ -14,7 +14,7 @@ export function useAudioPreflight({ call, files, paidOnly, initialReadiness = nu
   const refreshReadiness = async () => {
     if (!call) return null;
     try {
-      const result = await call('audio.preflight', {});
+      const result = await call('audio.preflight', paidOnly ? { paidOnly: true } : {});
       if (!result || typeof result !== 'object') return null;
       const status = withoutFiles(result);
       setReadiness(status);
@@ -24,7 +24,7 @@ export function useAudioPreflight({ call, files, paidOnly, initialReadiness = nu
   useEffect(() => {
     if (!initialReadiness) void refreshReadiness();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [call]);
+  }, [call, paidOnly]);
   const audioFiles = files.filter(file => file.kind !== 'subtitle');
   const signature = audioFiles.map(file => file.key).join('|');
   useEffect(() => {
@@ -32,8 +32,9 @@ export function useAudioPreflight({ call, files, paidOnly, initialReadiness = nu
     const mine = ++round.current;
     setChecks(current => Object.fromEntries(audioFiles.map(file => [file.key, current[file.key] || { checking: true }])));
     const timer = setTimeout(() => {
-      void checkFiles(call, audioFiles, { paidOnly }).then(({ checks: next }) => {
+      void checkFiles(call, audioFiles, { paidOnly }).then(({ checks: next, status }) => {
         if (mine === round.current && next) setChecks(next);
+        if (mine === round.current && status) setReadiness(status);
       }, () => { if (mine === round.current) setChecks({}); });
     }, 150);
     return () => clearTimeout(timer);
@@ -41,7 +42,8 @@ export function useAudioPreflight({ call, files, paidOnly, initialReadiness = nu
   }, [call, signature, paidOnly]);
   async function recheck(list) {
     const answer = await checkFiles(call, list, { paidOnly });
-    if (answer.checks) { setChecks(answer.checks); setReadiness(answer.status); }
+    if (answer.checks) setChecks(answer.checks);
+    if (answer.status) setReadiness(answer.status);
     return answer;
   }
   return { readiness, checks, setChecks, refreshReadiness, recheck, audioFiles };
