@@ -259,10 +259,7 @@ test("a stem that asks what the source says leads to its one-click fix in 修题
   assert.doesNotMatch(good, /review\.voice-fix|改成概念或情景题/, "a normal question gets no fix");
   const exam = toolbar("资料说了什么？", { mode: "exam" });
   assert.doesNotMatch(exam, /review\.voice-fix|改成概念或情景题/, "no fix in an exam");
-  // And the page offers it from the same check, in the same menu.
-  const questionRunSrc = readFileSync(new URL("../ui/review/QuestionRun.jsx", import.meta.url), "utf8");
-  assert.match(questionRunSrc, /onImproveVoice=\{!runningTask && asksWhatTheSourceSays\(run\.card\?\.prompt\)/);
-  assert.doesNotMatch(questionRunSrc, /voice-hint/, "the sentence under the card is gone");
+  // The page hands the same check to the toolbar; the browser flow (practice-assist-and-tips) presses it end to end.
 });
 
 test("multi-choice shows selection count and 清空 link; multi-blank cloze counts filled blanks; open shows char hint (#1, #31, #32, #33)", () => {
