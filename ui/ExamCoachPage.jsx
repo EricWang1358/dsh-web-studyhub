@@ -35,7 +35,7 @@ const FORMAT_LABELS = {
 
 const ORIGIN_LABELS = {
   'source-fact': '资料事实',
-  'reference-observed': '样卷观察',
+  'reference-observed': '样卷来源未核实',
   'model-suggested': '模型建议',
   'user-defined': '自定义',
   'built-in-template': '通用模板',
