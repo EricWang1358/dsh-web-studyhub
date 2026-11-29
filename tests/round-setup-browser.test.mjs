@@ -52,15 +52,21 @@ const geometry = (page) => page.evaluate(() => {
   const box = document.querySelector('.round-setup__panel')?.getBoundingClientRect();
   return { overflow: document.documentElement.scrollWidth - innerWidth, inside: box ? box.left >= -1 && box.right <= innerWidth + 1 : null };
 });
-/* Pick an option of the popover's chapter list. Right after a load the list's code may still be on its way (a Select draws a closed stand-in until then) and the
-   home page is still filling in, so a click can land on the stand-in or a redraw can close a list that was just opened
-   (the CI Windows runner saw it: the option was found, then hidden for two minutes): wait for the page's calls to end, and open the list again if it closed. */
+/* Pick an option of the popover's chapter list. On main's Windows runner the option was found, then stayed "not stable" and "not visible" for two minutes while the
+   home page was still filling in: the list was open but drawn in a moving or empty box. Each try gives the option ten seconds, then closes the list and opens it
+   again; the last failure says where the trigger and the list were drawn. */
 async function pickChapter(page, name) {
-  await page.waitForLoadState('networkidle').catch(() => {});
   const list = panel(page).getByRole('combobox');
   for (let attempt = 1; ; attempt++) {
     if (await list.getAttribute('aria-expanded') !== 'true') await list.click();
-    try { await page.getByRole('option', { name }).click({ timeout: 10000 }); return; } catch (error) { if (attempt === 3) throw error; }
+    try { await page.getByRole('option', { name }).click({ timeout: 10000 }); return; } catch (error) {
+      if (attempt === 3) {
+        const boxes = await page.evaluate(() => [...document.querySelectorAll('.round-setup__panel [role="combobox"], [role="listbox"]')]
+          .map((element) => `${element.getAttribute('role')} ${JSON.stringify(element.getBoundingClientRect())}`).join('; '));
+        throw new Error(`the chapter option could not be picked after ${attempt} tries (${boxes}): ${error.message}`, { cause: error });
+      }
+      if (await list.getAttribute('aria-expanded') === 'true') await list.click();
+    }
   }
 }
 async function chooseMore(page, name) {
