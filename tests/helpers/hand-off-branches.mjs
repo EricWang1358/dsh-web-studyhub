@@ -61,6 +61,8 @@ export function handOffBranches({ toolRepairs, importPurposes, guidedExamples, i
     'guide.start': [{}],
     'course.plan': [null, '2026-12-01'].flatMap(examDate => [false, true].map(hasPlan => ({ course: 'SA', examDate, hasPlan }))),
     'guided.start': guidedExamples.map(example => ({ example })),
+    'guided.ask': [{ answered: false }, { answered: true, correct: true }, { answered: true, correct: false }, { answered: true }]
+      .map(state => ({ sessionId: 's1', runId: 'r1', deckId: 'd1', cardId: 'c1', stem: 'What is tree height?', ...state })),
     'reader.page': readerPages(),
     'reader.map': [{ title: 'Macro', chapter: 'Ch 11', from: 1, to: 9, outline: '11 A' }, { title: 'Macro', chapter: 'Ch 11', outline: '11 A' }],
     'custom.start': [false, true].flatMap(hasCustom => [{ course: 'SA', document: 'doc-1', pages: 512 }, { course: 'SA' }, { document: 'doc-1', pages: 512 }, { document: 'doc-1' }, {}].map(input => ({ ...input, hasCustom }))),

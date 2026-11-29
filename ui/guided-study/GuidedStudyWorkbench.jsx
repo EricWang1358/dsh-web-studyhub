@@ -13,6 +13,7 @@ import { StudyProgressPanel } from './StudyProgressPanel.jsx';
 import { buildAskTutorPrompt, applyAskTutorMessage } from '../agent-prompts/guided-study.js';
 import { hasChatHost, hostWords } from '../host-copy.js';
 import { HandOff, HandOffButton } from '../hand-off/HandOff.jsx';
+import { useHandOff } from '../hand-off/use-hand-off.js';
 import { useStudy } from '../study-context.jsx';
 import { useInjectCss } from '../shared.js';
 import css from './guided-study.css';
@@ -152,6 +153,7 @@ export default function GuidedStudyWorkbench({
   const effectiveBusy = busy || Boolean(study?.busy);
   const effectiveHost = host || study?.host;
   const canChat = hasChatHost(effectiveHost);
+  const { send } = useHandOff();
   const [tutorMessage, setTutorMessage] = useState('');
 
   const isArtifactFocus = session?.focus?.kind === 'artifact' || session?.focus?.kind === 'source';
@@ -215,7 +217,7 @@ export default function GuidedStudyWorkbench({
     // Asking is help the answer got whether or not the chat ever answers, so it is on record first (as assistCard does).
     onBeforeAskTutor?.();
     const card = currentCard;
-    const prompt = buildAskTutorPrompt({
+    const asked = {
       sessionId: session?.id,
       runId: run?.id,
       deckId: run?.deckId || card?.deckId,
@@ -223,29 +225,14 @@ export default function GuidedStudyWorkbench({
       stem: card?.prompt || '',
       answered: hasFeedback,
       correct: hasFeedback ? Boolean(currentFeedback?.correct) : null,
-      language: getUiLanguage(),
-    });
-    const result = await applyAskTutorMessage(effectiveHost, prompt, getUiLanguage());
-    if (result?.status === 'copied_to_clipboard') {
-      let copied = false;
-      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-        try {
-          await navigator.clipboard.writeText(prompt);
-          copied = true;
-        } catch { /* no clipboard permission: the textarea copy below is tried next */ }
-      }
-      if (!copied && typeof document !== 'undefined') {
-        try {
-          const textarea = document.createElement('textarea');
-          textarea.value = prompt;
-          textarea.style.position = 'fixed';
-          textarea.style.opacity = '0';
-          document.body.appendChild(textarea);
-          textarea.select();
-          document.execCommand('copy');
-          document.body.removeChild(textarea);
-        } catch { /* nothing could copy it: `copied` stays false */ }
-      }
+    };
+    const language = getUiLanguage();
+    const result = await applyAskTutorMessage(effectiveHost, buildAskTutorPrompt({ ...asked, language }), language);
+    if (result.status !== 'filled') {
+      // The one delivery copies, or opens the full-text card, and says which: nothing is said over its receipt here.
+      setTutorMessage('');
+      await send('guided.ask', asked);
+      return;
     }
     if (onAskTutor) {
       setTutorMessage('');

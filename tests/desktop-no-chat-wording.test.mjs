@@ -72,6 +72,7 @@ const m = await loadUi(`
   export { default as GuidedStudyWorkbench } from './ui/guided-study/GuidedStudyWorkbench.jsx';
   export { StudyProgressPanel } from './ui/guided-study/StudyProgressPanel.jsx';
   export { applyAskTutorMessage } from './ui/agent-prompts/guided-study.js';
+  export { deliverToChat } from './ui/hand-off/use-hand-off.js';
   export { setUiLanguage, ui } from './ui/i18n.js';
 `);
 
@@ -915,16 +916,25 @@ test('what the guided session cost names no main chat or DSH panel on a chat-les
   assert.match(render(panel(true)), /主会话的用量，见 DSH 的用量面板[\s\S]*（不含主会话）/);
 });
 
-test('the receipt of 请教 on a chat-less host says where the copied prompt goes', async () => {
+test('请教 on a chat-less host: nothing is said before the delivery, and neither its receipt nor the copy names the main chat', async () => {
+  assert.deepEqual(await m.applyAskTutorMessage(DESKTOP_HOST, 'x', 'zh'), { status: 'not_filled' });
+  const question = { sessionId: 's1', runId: 'r1', deckId: 'd1', cardId: 'c1', stem: 'What is tree height?', answered: false };
   for (const language of ['zh', 'en']) {
-    const { status, message } = await m.applyAskTutorMessage(DESKTOP_HOST, 'x', language);
-    assert.equal(status, 'copied_to_clipboard');
-    clean(message, language, 'ask-tutor receipt');
+    for (const works of [true, false]) {
+      const said = [];
+      let copied = '';
+      m.setUiLanguage(language);
+      try {
+        await m.deliverToChat({ host: DESKTOP_HOST, prompt: m.handOffText('guided.ask', { ...question, host: 'desktop' }, language), notify: (notice) => said.push(notice),
+          openSheet: (sheet) => { copied = sheet.text; },
+          clipboard: { writeText: async (text) => { if (!works) throw new Error('refused'); copied = text; } } });
+      } finally { m.setUiLanguage('zh'); }
+      clean(copied, language, 'guided.ask copy');
+      for (const notice of said) if (notice) clean(`${notice.title} ${notice.text}`, language, 'guided.ask receipt');
+      if (works) assert.match(said.at(-1).text, language === 'zh' ? /已复制提示词，可粘贴到任意 AI 对话/ : /\S/);
+      else assert.equal(said.filter(Boolean).length, 0, 'a refused clipboard opens the card and says nothing was copied');
+    }
   }
-  assert.equal((await m.applyAskTutorMessage(DESKTOP_HOST, 'x', 'zh')).message, '已复制请教内容到剪贴板，请粘贴到外部 AI 对话里发送');
-  // A DSH host that could not fill the box keeps its words.
-  assert.equal((await m.applyAskTutorMessage(DSH_HOST, 'x', 'zh')).message, '已复制请教内容到剪贴板，请在主会话中粘贴发送');
-  assert.equal((await m.applyAskTutorMessage(DSH_HOST, 'x', 'en')).message, 'Copied prompt to clipboard, please paste and send in main chat');
 });
 
 /* ── the guard ───────────────────────────────────────────────────────────────────────────────────────────────────────── */

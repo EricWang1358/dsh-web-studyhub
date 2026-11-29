@@ -431,5 +431,12 @@
   "画：让 archify 挑最合适的图类型；前置（prerequisite）画成带方向的箭头，对比（contrasts）、因果（causes）等画成带文字标注的关系；整张图写成一个自包含的 HTML 文件，存到学习库目录的 diagrams/ 下（学习库目录就是下面「外部调用」命令里 --root 后面的文件夹，挂图只收这个目录里的文件），文件名用骨架名。": "Draw: let archify pick the best diagram type; prerequisites as directed arrows, contrasts, causes and the rest as labelled relations; the whole diagram as one self-contained HTML file under diagrams/ in the library directory (the folder after --root in the “External CLI” command below; only files inside it can be attached), named after the outline.",
   "文件（写完整路径）：": "File (write the full path):",
   "这一页的截图（AI 能看图片时，粘贴在这里）：": "Screenshot of the page (paste it here if your AI takes pictures):",
-  "这几页的截图（AI 能看图片时，粘贴在这里）：": "Screenshots of the pages (paste them here if your AI takes pictures):"
+  "这几页的截图（AI 能看图片时，粘贴在这里）：": "Screenshots of the pages (paste them here if your AI takes pictures):",
+  "我在这道题卡住了，想请教一下思路。": "I’m stuck on this question and would like some guidance on how to think about it.",
+  "状态：还没作答。": "State: not answered yet.",
+  "状态：已作答，答对了。": "State: answered, correct.",
+  "状态：已作答，答错了。": "State: answered, wrong.",
+  "状态：已作答。": "State: answered.",
+  "做法：先用 study.scene.get {0} 读我的作答，再讲；不要直接告诉我答案。": "How: read my answer with study.scene.get {0} first, then explain; do not just give me the answer.",
+  "定位：sessionId={0} runId={1} deckId={2} cardId={3}。": "Target: sessionId={0} runId={1} deckId={2} cardId={3}."
 }
