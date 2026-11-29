@@ -23,8 +23,8 @@ import ModelSetupGate from './ModelSetupGate.jsx';
 import { freshGeneration, generationFormDefaults, modelReadiness } from './generation-status.js';
 import { startGeneration } from './generate-start.js';
 import GenerateAssist from './GenerateAssist.jsx';
-import { TokenEstimate, TokenEstimateView, useUsageEstimate } from './TokenUsage.jsx';
-import { callsText } from './token-usage.js';
+import { TokenEstimateView, useUsageEstimate } from './TokenUsage.jsx';
+import { callsText, totalEstimateSummary } from './token-usage.js';
 import { useStickyRoom } from './use-sticky-room.js';
 import CoverageStrength, { MaterialsForecast, PlanCaps } from './coverage/CoverageStrength.jsx';
 import { autoLine } from './coverage/copy.js';
@@ -355,8 +355,6 @@ export default function Generate({
                       placeholder={ui("例如：区分相似模式，重点练习工程场景中的取舍")} />
                     {(pathMode || retrievalMode) && <FocusHelp mode={mode} />}
                     <GenerateAssist ready={model.ready} phase={assist.phase} result={assist.result} applied={assist.applied} focus={gen.focus} disabled={busy}
-                      estimate={<TokenEstimate pieces enabled={model.ready && selectedSources.length > 0}
-                        request={{ feature: 'suggest', sourceIds: selectedSources, course: generationCourse, ...(goal ? { goal } : {}) }} />}
                       onAsk={askAssist} onSettings={openSettings}
                       onPick={(item) => setGen({ ...gen, focus: appendFocus(gen.focus, item) })}
                       onApply={() => { setGen(applySuggestion(gen, assist.result)); setAssist({ ...assist, applied: true }); }} />
@@ -433,7 +431,7 @@ export default function Generate({
                 {summary ? <p className="generate-summary" role="status">{summary.split(' · ').map((piece, at) => <React.Fragment key={at}>{at ? ' ' : ''}<span className="generate-summary__piece">{at ? `· ${piece}` : piece}</span></React.Fragment>)}</p>
                   : <p className="muted generate-submit__note" role="status">{model.ready && !validSelectedSources.length ? ui("先在「01 / 选择资料」勾选资料。") : ""}</p>}
                 {!pathMode && <div className="generate-submit__cost" data-generate-estimate>
-                  {estimating && <TokenEstimateView state={planned} totalOnly pieces />}
+                  {estimating && <TokenEstimateView state={planned} summary={totalEstimateSummary} detailsInDialog warn={false} pieces />}
                 </div>}
               </div>
               {!model.ready ? (
@@ -472,7 +470,7 @@ export default function Generate({
               {/* The rest of the plan, said once: how much it covers, in how many rounds and model calls (the ⓘ has the stages), and whether the rest goes on by
                   itself (the count and the tokens are the bar's). */}
               {estimating && <div className="generate-estimate" data-generate-coverage>
-                <TokenEstimateView state={planned} lead={coverageStructure(plannedCoverage)} summary={estimate => callsText(estimate.calls)} warn={false} tight />
+                {planned.status === 'ready' && <p className="generate-note">{coverageStructure(plannedCoverage)}{callsText(planned.estimate.calls)}</p>}
                 <MaterialsForecast coverage={plannedCoverage} />
                 <PlanCaps coverage={plannedCoverage} />
                 {plannedCoverage?.rounds > 1 && <p className="generate-note" data-coverage-auto-note>{autoLine(autoOf({ ...gen, coverageLevel: level }), plannedCoverage.rounds,
