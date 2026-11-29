@@ -10,6 +10,7 @@ import { StudyService } from '../lib/service.js';
 import { buildPreview } from '../scripts/build.mjs';
 import { launchChromium, skipMissingChromium } from '../scripts/qa/browser.mjs';
 import { openPage, settleAnimations, startLateServer } from '../scripts/qa/layout-late.mjs';
+import { openTodayBoard } from '../scripts/qa/nav-reveal.mjs';
 import { COURSE, library as crunchLibrary } from './helpers/crunch-library.mjs';
 
 test('Browser E2E (#1753): Today keeps board tasks and focus while the duplicated study plan stays off the board', { timeout: 300000 }, async (t) => {
@@ -77,6 +78,7 @@ test('Browser E2E (#1753): Today keeps board tasks and focus while the duplicate
     try {
       await page.clock.setFixedTime(now);
       await page.goto(running.server.url);
+      await openTodayBoard(page);
       const board = page.locator('.board-today');
       await board.getByText('复盘系统架构关键决策题', { exact: true }).first().waitFor({ timeout: 30000 });
       await settleAnimations(page);

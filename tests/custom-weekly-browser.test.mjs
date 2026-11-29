@@ -63,8 +63,13 @@ test('a weekly plan with no exam date: 「本周：第 1 章」 on the home and 
       await home.locator('[data-usage="home.weekly"]').click();
       const section = page.locator('.book-plan[data-plan="plan"]');
       await section.waitFor({ timeout: 30000 });
+      // The plan is one summary line above the book (#1753): it already says the week, and opens in one press.
+      assert.equal(await section.getAttribute('open'), null, `${width}px: the book's plan starts folded`);
+      assert.ok((await section.innerText()).includes(line), `${width}px folded plan line: ${await section.innerText()}`);
+      await section.locator(':scope > summary').press('Enter');
+      await section.locator('.book-plan__weekline').waitFor({ timeout: 30000 });
       const book = await section.innerText();
-      assert.ok(book.includes(line), `${width}px book section: ${book}`);
+      assert.equal(book.split(line).length - 1, 1, `${width}px: the open section says the week once: ${book}`);
       assert.equal(await section.locator('.book-plan__weekline').count(), 1);
       assert.equal(await section.locator('.crunch-day').count(), 1, "today's day once");
       assert.equal(await section.locator('.book-plan__handover').count(), 0, 'no hand-over to the final week: there is no exam');

@@ -64,7 +64,8 @@ test('browser calculation flow preserves corrections, mode drafts, reload and ed
     await menu.or(resumeButton).first().waitFor();
     if (await menu.isVisible()) await menu.click();
     await resumeButton.click();
-    const more = page.locator('.post-answer-more');
+    // The calculation guide is one of the 「其他巩固方式」 under the answer (#1752), a fold of its own beside the solution's.
+    const more = page.locator('details.post-answer-more').filter({ has: page.locator('summary', { hasText: /^(Other ways to practise|其他巩固方式)$/ }) });
     await more.waitFor();
     if (!await more.evaluate(element => element.open)) await more.locator('summary').click();
   };

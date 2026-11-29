@@ -184,15 +184,16 @@ test('time limit on the exam card, a weak topic and a chapter each start practic
       assert.equal(await rows.nth(2).getByRole('button', { name: '从这一章出题' }).count(), 1);
       assert.ok(await overflow(page) <= 0, `${width}px: no sideways scroll on the chapter rows`);
       await shot(page, `chapters-${width}`);
-      const lastRun = async () => (await previewCall(running.server, 'snapshot', {})).lastRun;
-      const earlier = (await lastRun())?.id;
+      // Like every round started from a page, it picks an unfinished round of the same questions up again (ui/app/practise-round.js), so what is checked is the
+      // run this press was answered with, new or resumed.
+      const answered = page.waitForResponse(response => response.url().includes('/api/call') && /"action":"review\.start"/.test(response.request().postData() || ''), { timeout: 30000 });
       await rows.nth(0).getByRole('button', { name: '练这一章' }).click();
-      await until(async () => (await lastRun())?.id !== earlier, 'the practice run');
-      const started = await previewCall(running.server, 'review.get', { runId: (await lastRun()).id });
+      const started = (await (await answered).json()).value;
       assert.equal(started.mode, 'path');
       assert.equal(started.total, 4, 'the four questions made from the first chapter, not the other chapter');
       assert.match(started.card.topic, /Indexes/);
       await until(async () => (await page.locator('body').innerText()).includes('Question i'), 'the first practice question');
+      await page.locator('.review-return', { hasText: '返回资料' }).waitFor({ timeout: 30000 });
       await shot(page, `practice-from-chapter-${width}`);
       assert.deepEqual(errors, [], 'no page errors');
       await context.close();

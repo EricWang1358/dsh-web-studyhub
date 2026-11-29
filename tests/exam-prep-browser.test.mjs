@@ -135,8 +135,8 @@ test('turned off in Settings the exam entry omits prep and one switch brings it 
       await page.locator('.sources-page').waitFor({ timeout: 30000 });
       assert.match(await page.locator('.sources-page').innerText(), /传输层/, 'the slides are materials');
       await page.locator('aside').getByText('设置', { exact: true }).first().click();
-      await page.getByText('备考补习', { exact: true }).last().waitFor({ timeout: 30000 });
-      await page.getByText('备考补习', { exact: true }).last().click();
+      // The switch is a part of the 课程管理 category (#1753).
+      await page.locator('.settings-nav__item[data-category="courses"]').click();
       const switchOn = page.getByLabel('开启备考补习');
       await switchOn.waitFor({ timeout: 30000 });
       assert.equal(await switchOn.isChecked(), false, 'the switch shows it is off');
