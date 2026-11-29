@@ -1,5 +1,6 @@
 import { ui, uiFormat, errorMessage, getUiLanguage } from "./i18n.js";
 import React, { memo, useCallback, useContext, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from "react";
+import CardTriageAction from "./review/CardTriageAction.jsx";
 import css from "./views.css";
 import wrongCss from "./wrongbook.css";
 import overlayCss from "./components/overlays.css";
@@ -240,13 +241,13 @@ function LeechRescue({ item, course, detail, companionTarget, experimentState, d
     try { await onOpenConfusable(rec.triage, item, rec.triage.course || course); } finally { setConfusableBusy(false); }
   };
   const experimentBtn = (variant) => (readyCompanion && onOpenExperiment ? (
-    <Button variant={variant} size="sm" iconEnd="arrow-right" data-rescue="experiment-open" disabled={disabled}
-      onClick={() => onOpenExperiment(readyCompanion)}>{ui("打开 4 页交互实验")}</Button>
+    <CardTriageAction route="rescue_companion" surface="wrongbook" variant={variant} ready disabled={disabled}
+      onClick={() => onOpenExperiment(readyCompanion)} />
   ) : (
     <Tooltip layer content={rescueTip('experiment')}>
-      <Button variant={variant} size="sm" icon="sparkle" data-rescue="experiment" busy={experimentRunning}
+      <CardTriageAction route="rescue_companion" surface="wrongbook" variant={variant} busy={experimentRunning}
         disabled={disabled || experimentRunning} lock={rescuing}
-        onClick={() => onStartExperiment?.(item, hasDetail ? detail : null)}>{ui("做一个 4 页交互实验")}</Button>
+        onClick={() => onStartExperiment?.(item, hasDetail ? detail : null)} />
     </Tooltip>
   ));
   const prereqRefs = rec.triage.prereqRefs?.length ? rec.triage.prereqRefs : (rec.triage.prereq ? [rec.triage.prereq] : []);
@@ -257,22 +258,22 @@ function LeechRescue({ item, course, detail, companionTarget, experimentState, d
       {retellNote && <p className="muted wb-leech__retell" data-retell-signal={retellNote.signal}>{retellNote.text}</p>}
       <div className="wb-leech__primary">
         {rec.route === 'confusable_contrast' && (
-          <Button variant="secondary" size="sm" iconEnd="arrow-right" data-rescue="confusable" busy={confusableBusy}
+          <CardTriageAction route={rec.route} surface="wrongbook" variant="secondary" label={rec.actionLabel} busy={confusableBusy}
             disabled={disabled || !onOpenConfusable}
-            onClick={runConfusable}>{rec.actionLabel}</Button>
+            onClick={runConfusable} />
         )}
         {rec.route === 'book_retell' && (
-          <Button variant="secondary" size="sm" iconEnd="arrow-right" data-rescue="book-retell" disabled={disabled || !onOpenBook}
-            onClick={() => onOpenBook?.({ course: rec.triage.course || course, hid: rec.triage.hid || item.hid || '' })}>{rec.actionLabel}</Button>
+          <CardTriageAction route={rec.route} surface="wrongbook" variant="secondary" label={rec.actionLabel} disabled={disabled || !onOpenBook}
+            onClick={() => onOpenBook?.({ course: rec.triage.course || course, hid: rec.triage.hid || item.hid || '' })} />
         )}
         {rec.route === 'prereq_branch' && (
-          <Button variant="secondary" size="sm" iconEnd="arrow-right" data-rescue="prereq" disabled={disabled || !prereqRefs.length || !onPracticePrereq}
-            onClick={() => onPracticePrereq?.(prereqRefs, item)}>{rec.actionLabel}</Button>
+          <CardTriageAction route={rec.route} surface="wrongbook" variant="secondary" label={rec.actionLabel} disabled={disabled || !prereqRefs.length || !onPracticePrereq}
+            onClick={() => onPracticePrereq?.(prereqRefs, item)} />
         )}
         {rec.route === 'fix_question' && (
           <Tooltip layer content={rescueTip('fix')}>
-            <Button variant="secondary" size="sm" data-rescue="fix" disabled={disabled} lock={rescuing}
-              onClick={() => onRescue('fix', item)}>{rec.actionLabel}</Button>
+            <CardTriageAction route={rec.route} surface="wrongbook" variant="secondary" label={rec.actionLabel} disabled={disabled} lock={rescuing}
+              onClick={() => onRescue('fix', item)} />
           </Tooltip>
         )}
         {rec.route === 'rescue_companion' && experimentBtn('secondary')}
