@@ -11,8 +11,8 @@ The report moves nothing (#902): it is the data for deciding what could later go
 | --- | ---: |
 | Used by ui | 107 |
 | Used by several contexts | 74 |
-| Used by exactly one context | 135 |
-| Used by none of these (other lib files, entry points, scripts and tests only) | 109 |
+| Used by exactly one context | 134 |
+| Used by none of these (other lib files, entry points, scripts and tests only) | 110 |
 
 ## Used by ui (107)
 
@@ -201,7 +201,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/usage-scope.js`: contexts authoring, coach, generation, materials, study, workflows; 9 other lib files
 - `lib/util.js`: contexts audio, authoring, bank, coach, generation, jobs, library, materials, notes, recording, skeleton, study; 47 other lib files
 
-## Used by exactly one context (135)
+## Used by exactly one context (134)
 
 - `lib/answer-card-materials.js`: context generation
 - `lib/answer-time.js`: context study
@@ -322,7 +322,6 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/snapshot-time.js`: context library
 - `lib/source-archive.js`: context materials; 2 other lib files
 - `lib/stem-similarity.js`: context authoring; 1 other lib file
-- `lib/store.js`: context system; 3 other lib files
 - `lib/stored-version.js`: context audio; 3 other lib files
 - `lib/study-branch.js`: context study
 - `lib/study-resume.js`: context study; 1 other lib file
@@ -339,7 +338,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/wrong-book-evidence.js`: context study; 1 other lib file
 - `lib/wrong-detail.js`: context library
 
-## Used by none of these (other lib files, entry points, scripts and tests only) (109)
+## Used by none of these (other lib files, entry points, scripts and tests only) (110)
 
 - `lib/assigned-plan.js`: 6 other lib files
 - `lib/assist-child.js`: 1 other lib file
@@ -431,6 +430,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/session-reply.js`: 1 other lib file
 - `lib/short-text-list.js`: 2 other lib files
 - `lib/siliconflow.js`: 3 other lib files
+- `lib/store.js`: 4 other lib files
 - `lib/study-contracts.js`: 2 other lib files
 - `lib/study-session-cost.js`: 1 other lib file
 - `lib/study-skills.js`: 1 other lib file

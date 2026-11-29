@@ -54,6 +54,7 @@ import { useWarmEntry, useWarmSync } from './app/use-warm-session.js';
 import { useReviewSession } from './review/useReviewSession.js';
 import { shellTitleOf, useTabTitle } from './app/shell-title.js';
 import { isActiveJob } from './job-visibility.js';
+import { practiseRound } from './app/practise-round.js';
 import AppSidebar from './app/AppSidebar.jsx';
 import { UpdateWatch } from './UpdateCenter.jsx';
 import AppTopbar from './app/AppTopbar.jsx';

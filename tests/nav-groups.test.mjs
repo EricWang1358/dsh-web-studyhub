@@ -129,7 +129,11 @@ test('「更多」 is a row with aria-expanded over a native fold, so the finder
   const child = h(NavItem, { glyph: 'book', label: '复习全书', 'data-tour': 'nav-book' });
   const closed = html(h(NavFold, { id: 'more', glyph: 'more', label: '更多', purpose: '其余的功能', open: false, onToggle() {}, 'data-tour': 'nav-more' }, child));
   assert.match(closed, /<div class="nav-fold" data-nav-fold="more" data-open="false">/);
-  assert.match(closed, /<button type="button" data-tour="nav-more" aria-expanded="false" aria-controls="nav-fold-more"[^>]*class="nav nav-fold__toggle"/);
+  const moreButton = closed.match(/<button[^>]*data-tour="nav-more"[^>]*>/)?.[0] || '';
+  assert.match(moreButton, /aria-expanded="false"/, 'the row says it is folded');
+  assert.match(moreButton, /aria-controls="nav-fold-more"/, 'the row points at its native fold');
+  assert.match(moreButton, /class="nav nav-fold__toggle"/, 'it is the fold\'s own row');
+  assert.match(moreButton, /type="button"/, 'it is a button, not a summary');
   assert.match(closed, /<details class="nav-fold__items" id="nav-fold-more"><summary hidden="">更多<\/summary>.*data-tour="nav-book"/s, 'the rows are there, in a closed <details>');
   const open = html(h(NavFold, { id: 'more', glyph: 'more', label: '更多', open: true, onToggle() {} }, child));
   assert.match(open, /aria-expanded="true"/);
