@@ -132,7 +132,6 @@
       padding: var(--space-6) 0 var(--space-7);
       min-width: 0;
     }
-    .desk > .course-header { grid-area: heading; min-width: 0; }
     .desk > .today-stack { grid-area: card; }
     .desk > .desk-intro {
       grid-area: intro;
@@ -142,7 +141,7 @@
       gap: var(--space-5);
       min-width: 0;
     }
-    .desk > .desk-intro > :is(.course-parked-line, .course-route, .course-method-line, .focus-progress, .desk-mastery, .desk-also, .desk-more, .resume-list) {
+    .desk > .desk-intro > :is(.desk-parked-line, .course-route, .course-method-line, .focus-progress, .desk-mastery, .desk-also, .desk-more, .resume-list) {
       width: 100%; max-width: 32.5rem; margin: 0;
     }
     .desk-mastery {
@@ -367,7 +366,7 @@
       overflow-wrap: anywhere;
     }
     .today-dismiss { margin: var(--space-2) 0 0; }
-    .today-dismiss > button { color: var(--paper-dim); }
+    .today-dismiss__button { color: var(--paper-dim); }
     .home-book-plans { border-block: 1px solid var(--line-soft); margin-bottom: var(--space-5); }
     .home-book-plans > summary {
       padding-block: var(--space-3);

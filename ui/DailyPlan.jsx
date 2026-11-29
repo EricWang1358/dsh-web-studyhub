@@ -2,6 +2,7 @@ import React, { useEffect, useId, useRef, useState } from 'react';
 import { ui, uiFormat } from './i18n.js';
 import { useInjectCss } from './shared.js';
 import { Button } from './components/Button.jsx';
+import Tooltip from './components/Tooltip.jsx';
 import { AddSourceButton } from './components/AddSourceButton.jsx';
 import { DisclosureToggle, foldLabel } from './components/DisclosureToggle.jsx';
 import { Disclosure } from './components/Panel.jsx';
@@ -226,11 +227,13 @@ export function HomeDailyProgress({ plan, onBoard }) {
   useInjectCss(css, 'study-daily-plan');
   const state = plan.state;
   const spent = Math.max(0, state?.spentMinutes || 0), budget = state?.budgetMinutes || 0;
-  const progress = state ? (budget ? uiFormat('已投入约 {0} / {1} 分钟', [spent, budget]) : ui('今天休息'))
-    : (plan.error || ui('正在读取学习安排…'));
+  // The chip is one line of text: while the plan has not arrived it holds the shared spinner, inline (or the failure it got), never bare loading words.
+  const progress = state ? (budget ? uiFormat('已投入约 {0} / {1} 分钟', [spent, budget]) : ui('今天休息')) : plan.error || null;
   return <div className="home-daily-progress" data-tour="home-daily-plan">
     <strong>{ui('今日学习进度')}</strong>
-    <span className="home-daily-progress__value" title={progress}>{progress}</span>
+    <Tooltip layer content={progress}><span className="home-daily-progress__value" tabIndex={0}>
+      {progress ?? <LoadingState inline label={ui('正在读取学习安排…')} />}
+    </span></Tooltip>
     {onBoard && <Button iconEnd="arrow-right" variant="quiet" size="sm" className="daily-plan__board-link" onClick={onBoard}>{ui('去今日')}</Button>}
   </div>;
 }

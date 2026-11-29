@@ -426,7 +426,8 @@ test('#49: opened RowDetail renders 打开出处 from card citations/source and 
   internals.H = baseDispatcher;
   let tree;
   try { tree = WrongBookView(props); } finally { internals.H = prev; }
-  const openBtns = [];
+  // The rows' own detail: other components take a source opener too (the 靶向清零处方 clinic), so the row's offer is read from RowDetail's props, keyed by its card.
+  const rowDetails = [];
   const walk = (node) => {
     if (!node || typeof node !== 'object') return;
     if (Array.isArray(node)) { node.forEach(walk); return; }
@@ -446,11 +447,13 @@ test('#49: opened RowDetail renders 打开出处 from card citations/source and 
       walk(rowTree);
       return;
     }
-    if (typeof node.type === 'function' && node.props?.onOpenSource) openBtns.push(node.props.onOpenSource);
+    if (typeof node.type === 'function' && node.props?.item && 'onOpenSource' in node.props) rowDetails.push({ cardId: node.props.item.cardId, open: node.props.onOpenSource });
     if (node.props?.render && Array.isArray(node.props?.items)) node.props.items.forEach((it) => walk(node.props.render(it)));
     walk(node.props?.children);
   };
   walk(tree);
+  assert.deepEqual(rowDetails.map((row) => [row.cardId, typeof row.open]), [['c1', 'function'], ['c2', 'undefined']], 'only the row with a resolvable source offers 打开出处');
+  const openBtns = rowDetails.filter((row) => typeof row.open === 'function').map((row) => row.open);
   assert.equal(openBtns.length, 1);
   openBtns[0]();
   assert.equal(modals.length, 1);

@@ -95,7 +95,7 @@ export default function TodayCard({ plan, todayLabel, guidance, onDismiss, daily
             </div>}
           </>}
           {!loading && (guidance || showingProposal) && <div className="today-dismiss">
-            <Button variant="quiet" size="sm" lock={busy || !!planBusy} data-usage="home.next-later" data-next-dismiss onClick={restoreAfter(onDismiss)}>{ui('今天先不')}</Button>
+            <Button variant="quiet" size="sm" className="today-dismiss__button" lock={busy || !!planBusy} data-usage="home.next-later" data-next-dismiss onClick={restoreAfter(onDismiss)}>{ui('今天先不')}</Button>
           </div>}
         </div>
       </section>

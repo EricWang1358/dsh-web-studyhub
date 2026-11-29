@@ -188,7 +188,7 @@ const INLINE_ASK_CHIPS = HELP_CHOICES.filter((c) => ["plain", "example", "steps"
 function AskModeSwitch({ onOpenSocratic }) {
   return <div className="assist-drawer-mode">
     <SegmentedControl size="sm" label={ui("助学方式")} value="ask" onChange={next => { if (next === "socratic") onOpenSocratic(); }}
-      options={[{ value: "ask", label: ui("AI 帮我理解") }, { value: "socratic", label: ui("苏格拉底带学") }]} />
+      options={[{ value: "ask", label: ui("AI 帮我理解") }, { value: "socratic", label: ui("苏格拉底带学"), attrs: { "data-usage": "review.socratic" } }]} />
   </div>;
 }
 

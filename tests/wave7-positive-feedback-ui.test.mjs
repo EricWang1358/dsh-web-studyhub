@@ -327,7 +327,9 @@ test('Wave 7 U31-U34 CSS polish guardrails remain owned and cleanly scoped', asy
     readFile('ui/board/board.css', 'utf8'),
     readFile('ui/components/components.css', 'utf8'),
   ]);
-  assert.match(resultsCss, /\.result-page \.result-mastery\s*\{[^}]*border:\s*1px solid var\(--line\);[^}]*background:\s*var\(--bg-raised\);/s);
+  // #1752 (result card clutter): the 掌握度 summary is no longer a framed card. Inside the summary hero it is an inline section — no box, one hairline
+  // on top, no raised background — and .reading-result gets the same treatment in its own stylesheet (practice.css).
+  assert.match(resultsCss, /\.result-hero--summary > \.result-mastery\s*\{\s*border:\s*0;\s*border-top:\s*1px solid var\(--line-soft\);[^}]*background:\s*none;/s);
   assert.match(practiceCss, /\.result-mastery \.reading-result__rail\s*\{\s*max-width:\s*none;\s*\}/);
   assert.match(boardCss, /\.board-today__lane-cards:empty\s*\{\s*min-height:\s*0;\s*\}/);
   assert.match(componentsCss, /\.sh-empty\[data-tone="success"\] \.sh-empty__icon\s*\{/);

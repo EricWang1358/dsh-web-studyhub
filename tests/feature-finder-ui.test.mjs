@@ -198,7 +198,7 @@ test("the toast says the path, then what is left to do: nothing when the control
   const entry = (id) => m.FINDER_ENTRIES.find((item) => item.id === id);
   assert.equal(m.tripNotice(entry("budget"), 0), null);
   assert.equal(m.tripNotice(entry("update"), 0), null);
-  assert.equal(m.tripNotice(entry("update"), -1).text, "在「设置 › 关于与更新」里。");
+  assert.equal(m.tripNotice(entry("update"), -1).text, "在「设置 › 备份导入与更新 › 关于与更新」里。");
   assert.equal(m.tripNotice(entry("budget"), -1).text, "在「创建题组 › 更多选项 › 高级 › 花费上限」里。先在「资料」里添加资料，这一项才会出现。");
   assert.equal(m.tripNotice(entry("budget"), 1).text, "在「创建题组 › 更多选项 › 高级 › 花费上限」里。先在「资料」里添加资料，这一项才会出现。", "only the first tab of the page was lit: there are no materials yet");
   assert.equal(m.tripNotice(entry("translation"), -1).text, "在「资料 › 打开一份资料 › 工具栏 › 更多 › 翻译…」里。先在「资料」里打开一份资料。");

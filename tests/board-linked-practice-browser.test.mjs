@@ -8,6 +8,7 @@ import { StudyService } from '../lib/service.js';
 import { buildPreview } from '../scripts/build.mjs';
 import { launchChromium, skipMissingChromium } from '../scripts/qa/browser.mjs';
 import { openPage, startLateServer } from '../scripts/qa/layout-late.mjs';
+import { revealNavRow } from '../scripts/qa/nav-reveal.mjs';
 
 const deckTitle = '梯度下降';
 const cardTitle = '复习梯度下降';
@@ -66,6 +67,8 @@ test('board detail confirms a local binding, returns from practice and offers a 
     studyRef: { root: join(running.base, 'other-library'), kind: 'deck', id: 'grad' } });
   const { page, errors } = await openPage(browser, running, { lang: 'zh', theme: 'light' });
   await page.goto(running.server.url);
+  // The app opens on the library desk (ui/DESIGN.md); 待办 is one press away and 今日 is its default view.
+  await (await revealNavRow(page, 'board')).click();
   const today = page.locator('.board-today');
   const row = today.locator(`[data-card-id="${card.id}"]`);
   const dialog = page.getByRole('dialog', { name: '编辑待办' });

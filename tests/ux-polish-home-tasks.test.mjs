@@ -5,7 +5,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { loadUi } from './helpers/ui-module.mjs';
 import { inApp } from './helpers/fake-app.mjs';
-import { loadInteractiveUi, withBrowserGlobals } from './helpers/react-harness.mjs';
+import { click, loadInteractiveUi, withBrowserGlobals } from './helpers/react-harness.mjs';
 
 const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
 const h = React.createElement;
@@ -200,7 +200,7 @@ test('notebook directory search shows note titles, deck titles and masked questi
       assert.deepEqual(rows.map(row => view.text(view.find(node => node.type === 'strong', row))),
         ['Cache notes', 'Cache policies', 'Memory › Eviction']);
       assert.equal(view.text(view.find(node => node.type === 'small', rows[2])), 'A cache evicts ＿＿.');
-      await view.act(() => rows[0].props.onClick());
+      await view.act(() => click(rows[0]));
       assert.deepEqual(opened, [{ workspace: '/notes' }]);
     } finally {
       view.unmount();

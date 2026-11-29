@@ -417,7 +417,7 @@ export default function Review({ session, data, shellTitle, feedback, coachProps
           {call && <DailyRecap root={data.root} runId={run.id} saved={data.settings?.dailyRecap}
             poll primary={!nextStep && !backHere && !practiseWrong} onOpenNote={onOpenNote} onSettings={onRecapSettings} onModelSettings={onModelSettings} />}
           {run.weakTopics?.length > 0 && (
-            <div className="summary-topics">
+            <div className="summary-topics sh-paper-card">
               <h3>{ui("接下来重点复习 · 最多 3 个主题")}</h3>
               {run.weakTopics.slice(0, 3).map((t) => run.weakScopes?.[t]?.length
                 ? <Button key={t} size="sm" className="summary-topic" iconEnd="arrow-right" lock={busy} title={ui("练这个主题")} aria-label={uiFormat("练这个主题：{0}", [t])}

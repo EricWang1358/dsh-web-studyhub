@@ -21,8 +21,8 @@
     .result-hero--summary { grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-4); }
     .result-hero--summary > .result-headline { grid-area: 1 / 1; }
     .result-hero--summary > .result-hero__stamp { grid-area: 1 / 2; align-self: start; }
-    .result-hero--summary > :is(.result-breakdown, .result-mastery, .reading-result) { grid-column: 1 / -1; }
-    .result-hero--summary > :is(.result-mastery, .reading-result) {
+    .result-hero--summary > :is(.result-breakdown, .result-mastery) { grid-column: 1 / -1; }
+    .result-hero--summary > .result-mastery {
       border: 0;
       border-top: 1px solid var(--line-soft);
       border-radius: 0;

@@ -67,7 +67,9 @@ import LiteViewLine from "./study-map/LiteViewLine.jsx";
      firstRun       until the learner's first own deck is published, the first-run line (ui/first-run): { form: 'page' | 'compact', on, plan } where `on` adds the
                     line's own verbs to the ones taken from `actions` (see FirstRunLine). 'page' is the whole home (the line, with the runs of its third step);
                     'compact' puts the line's card in the today slot; `plan` is the third step's summary and estimate (useFirstDeck). Left out, the line is the
-                    compact card. */
+                    compact card.
+     daily          the home's today plan (ui/DailyPlan.jsx), as the page composes it: { plan (useDailyPlan), showProposal, modelReady, openModelSettings, onBoard }.
+                    Left out, the desk shows no daily card; the page builds it (ui/app/page-views.jsx) because the tour step and the settings entry decide it. */
 export default function StudyMap({ data, actions = {}, setupHandlers, notebooks, reveal, onRevealed, firstRun, daily, children }) {
   const { call, act, host, openModal } = useStudy();
   const app = useContext(AppContext) || {};

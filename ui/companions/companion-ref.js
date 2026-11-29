@@ -1,5 +1,8 @@
 import { ui, uiFormat } from '../i18n.js';
-import { refKey } from '../wrongbook-model.js';
+import { cardRef } from '../../lib/mastery.js';
+
+/* The key of a question (a card of a deck): lib/mastery.js owns it, so this module needs no page model for one key. */
+const refKey = ({ deckId, cardId }) => cardRef(deckId, cardId);
 
 function parsePositiveSlide(rawSlide, rawAnchor = '') {
   const num = Math.floor(Number(rawSlide) || 0);

@@ -119,8 +119,8 @@ test("选择题笔试 setup: 怎么考 steps, compact decks, 题型, 题数 pres
   assert.match(html, /aria-pressed="true"[^>]*>30</, "the default limit is the pressed preset");
   assert.match(html, /默认 30 分钟 · 到时自动交卷/, "and the card says why, and that the paper is handed in at the limit");
   assert.match(html, /Final paper 05[\s\S]*单选 18 · 多选 18/);
-  assert.doesNotMatch(html, />CS5224 · Final paper 05</, "the shared prefix is dropped from the visible deck name");
-  assert.match(html, /title="CS5224 · Final paper 05"/, "the full title stays as a tooltip");
+  assert.doesNotMatch(html, /<strong[^>]*>CS5224 · Final paper 05<\/strong>/, "the shared prefix is dropped from the visible deck name");
+  assert.match(html, /role="tooltip"[^>]*>CS5224 · Final paper 05</, "the full title stays as a tooltip");
   assert.match(html, /exam-type-settings/);
   assert.match(html, /aria-label="题数"/);
   for (const preset of ["5", "10", "20"]) assert.match(html, new RegExp(`aria-pressed="(true|false)"[^>]*>${preset}<`));

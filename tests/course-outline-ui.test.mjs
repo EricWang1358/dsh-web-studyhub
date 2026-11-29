@@ -85,14 +85,15 @@ test('the page: title, mastery in the 资料 list\'s words, the rows with 练这
   assert.match(text, /返回学习库/);
   assert.match(text, /掌握 40% · 5 题/, 'the course line: MasteryLine, the 资料 list\'s words');
   assert.match(text, /2 份资料 · 草稿里另有 2 题（发布后计入）/);
-  assert.match(text, /Indexes 掌握 40% · 3 题/);
+  assert.match(text, /Indexes：学习中 · 掌握 40% · 3 题/, 'the row names its title, status and mastery');
   assert.match(text, /练这一节/);
   assert.match(text, /接着练 2\/2/, 'a row with an unfinished round of its questions goes on with it');
-  assert.match(text, /Unused slides 还没出题/);
+  assert.match(text, /Unused slides：还没出题/);
   assert.match(text, /What does a B-tree index speed up\? Indexes deck/);
   assert.match(text, /学习中 到期/);
   assert.match(text, /也列在别处/);
-  assert.match(text, /未归位 未学 · 2 题/);
+  assert.match(text, /未归位：未学 · 2 道题/);
+  assert.match(text, /未学 · 2 题/);
   assert.match(text, /A question with no source Indexes deck · 没有引用资料/);
   assert.match(text, /A question on a loose note Indexes deck · 引用的资料没有归入这门课/);
   assert.match(text, /把这些资料归入这门课后，引用它们的题会出现在总纲里：loose-note 去资料页归入课程/, 'the 未归位 group names the material to file and links to the 资料 page');
@@ -149,9 +150,10 @@ test('in English the page has no Chinese of its own', () => {
   });
 });
 
-test('the page is in the registry, reached from the home, not in the sidebar, and the way back from a round names it', async () => {
-  assert.deepEqual({ ...ui.PAGES.outline }, { label: '总纲', title: '总纲', glyph: null, group: null, needs: ['bank', 'study', 'materials'], back: '回到总纲' });
-  assert.equal(ui.navLabelOf('outline'), undefined);
+test('the page is in the registry, grouped in the sidebar, reached from the home, and the way back from a round names it', async () => {
+  assert.deepEqual({ ...ui.PAGES.outline }, { label: '总纲', title: '总纲', glyph: 'book', group: 'practice', needs: ['bank', 'study', 'materials'], back: '回到总纲',
+    purpose: '按章节看这门课的资料、题目和掌握情况' });
+  assert.equal(ui.navLabelOf('outline'), '总纲', 'its grouped tools hang off the sidebar row (#1198)');
   assert.equal(ui.backLabelOf('outline'), '回到总纲');
   assert.equal(ui.backLabelOf('graph'), undefined, 'the other pages keep their way back');
 
@@ -246,7 +248,7 @@ test('the page is in the registry, reached from the home, not in the sidebar, an
     try {
       assert.equal(navHook.current.contextLabel({ page: 'outline' }), '回到总纲');
       assert.equal(navHook.current.contextLabel({ page: 'library' }), '返回学习库');
-      assert.equal(navHook.current.contextLabel({ page: 'graph' }), '返回原位置');
+      assert.equal(navHook.current.contextLabel({ page: 'graph' }), '返回知识图谱', 'a page grouped under 总纲 knows its own name (#1198)');
     } finally {
       navHook.unmount();
     }

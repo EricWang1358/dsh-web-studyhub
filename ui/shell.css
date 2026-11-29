@@ -277,7 +277,9 @@
   }
   /* The compact dot still opens the capsule's details and keeps its accessible name. */
   @container study (max-width: 340px) {
-    :where(.study-app, .study-seat) :is(.environment-status__label, .environment-status__arrow) { display: none; }
+    :where(.study-app, .study-seat) {
+      :is(.environment-status__label, .environment-status__arrow) { display: none; }
+    }
   }
   :where(.study-app, .study-seat) {
     /* ── Top-bar mailbox ────────────────────────────────────────────────── */

@@ -424,9 +424,9 @@ export function CourseOutlineView({ course, outline, details = {}, error = null,
         <Tooltip layer content={outline.book ? bookWhatText(outline.limit) : whatText(outline.limit)}><span className="outline-what" tabIndex={0}>{ui('总纲是什么？')}</span></Tooltip>
       </p>}
       {(actions.onOpenBook || actions.onOpenSkeleton || actions.onOpenGraph) && <nav className="outline-view-links" aria-label={ui('课程视图')}>
-        {actions.onOpenBook && <Button size="sm" variant="link" data-usage="outline.open-book" onClick={() => actions.onOpenBook()}>{ui('复习全书')}</Button>}
-        {actions.onOpenSkeleton && <Button size="sm" variant="link" data-usage="outline.open-skeleton" onClick={actions.onOpenSkeleton}>{ui('知识骨架')}</Button>}
-        {actions.onOpenGraph && <Button size="sm" variant="link" data-usage="outline.open-graph" onClick={actions.onOpenGraph}>{ui('知识图谱')}</Button>}
+        {actions.onOpenBook && <Button size="sm" variant="link" className="outline-view-link" iconEnd="arrow-right" data-usage="outline.open-book" onClick={() => actions.onOpenBook()}>{ui('复习全书')}</Button>}
+        {actions.onOpenSkeleton && <Button size="sm" variant="link" className="outline-view-link" iconEnd="arrow-right" data-usage="outline.open-skeleton" onClick={actions.onOpenSkeleton}>{ui('知识骨架')}</Button>}
+        {actions.onOpenGraph && <Button size="sm" variant="link" className="outline-view-link" iconEnd="arrow-right" data-usage="outline.open-graph" onClick={actions.onOpenGraph}>{ui('知识图谱')}</Button>}
       </nav>}
     </PageHeader>
   );

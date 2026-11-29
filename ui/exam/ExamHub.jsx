@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Button, PageHeader } from '../components/index.js';
+import { Button, LoadingState, PageHeader } from '../components/index.js';
 import { ui, uiFormat } from '../i18n.js';
 import { joinMeta } from '../format.js';
 import { pageAvailable } from '../capabilities.js';
@@ -30,7 +30,7 @@ function useCalibration(data, course, enabled) {
       if (live()) setResult({ course, root, counts: calibrationCounts(response) });
     }, () => { if (live()) setResult({ course, root, counts: null }); });
   }, [call, root, course, enabled]);
-  if (!enabled || result?.course !== course || result.root !== root) return { status: ui('正在读取…') };
+  if (!enabled || result?.course !== course || result.root !== root) return { status: <LoadingState inline label={ui('正在读取…')} /> };
   if (!result.counts) return { status: ui('没能读取校准记录') };
   const { confirmed, total } = result.counts;
   return { done: total > 0 && confirmed === total, status: total ? uiFormat('已核对 {0}/{1} 项考法', [confirmed, total]) : ui('还没有校准记录') };

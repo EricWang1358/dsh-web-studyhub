@@ -9,6 +9,7 @@ import { ui, uiFormat, useUiLanguage, uiMessage } from './i18n.js';
 import { formatClock } from './format.js';
 import { usePolling } from './use-polling.js';
 import { providerOf } from '../lib/audio-providers.js';
+import { JOB_STATUS } from '../lib/job-status.js';
 import { LIVE_EXCERPT_MIN_CHARS, LIVE_EXCERPT_MAX_SEGMENTS, liveExcerptSelection } from '../lib/live-excerpt-selection.js';
 import { Button, Checkbox, CheckboxInput, IconButton, InlineMessage, PageHeader, Select, SetupRequired, Tooltip, useToast } from './components/index.js';
 import LiveLocalCard from './LiveLocalCard.jsx';
@@ -32,7 +33,7 @@ const statusText = (status) => ({
   reconnecting: ui('正在重连'), ending: ui('正在结束'), ended: ui('已结束'), error: ui('连接中断'),
 })[status] || status;
 const NO_MARKS = new Set();
-const SAVE_WORKING = new Set(['queued', 'running', 'cancelling']);
+const SAVE_WORKING = new Set([JOB_STATUS.QUEUED, JOB_STATUS.RUNNING, JOB_STATUS.CANCELLING]);
 const savedStatus = (status) => status === 'done' || status === 'complete';
 
 /**

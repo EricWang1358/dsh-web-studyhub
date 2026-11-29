@@ -22,7 +22,7 @@ test('W3-14: CoachDebrief pauses autopilot on focus, cancels on non-modifier key
 
 test('W3-15: CardEditor syncs board revision on reload after conflict and Board awaits archive before closing editor', () => {
   const edSrc = read('ui/board/CardEditor.jsx');
-  assert.match(edSrc, /setDraft\(fromCard\(latest\)\); setBase\(board\.revision\); onReloadRevision\?\.\(board\.revision\);/);
+  assert.match(edSrc, /setDraft\(fromCard\(latest\)\); setChoice\(null\); setBase\(board\.revision\); onReloadRevision\?\.\(board\.revision\);/);
 
   const boardSrc = read('ui/Board.jsx');
   assert.match(boardSrc, /onReloadRevision=\{\(rev\) => \{ setEditing\(\(cur\) => \(cur \? \{ \.\.\.cur, revision: rev \} : cur\)\); clearError\?\.\(\); \}\}/);

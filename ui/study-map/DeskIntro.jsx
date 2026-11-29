@@ -70,7 +70,7 @@ export default function DeskIntro({ data, home, mastery, start, resume, endRun, 
     : null;
   return (
     <div className="desk-intro">
-      {isParked(currentEntry) && <p className="course-parked-line"><ParkedChip course={currentEntry} />
+      {isParked(currentEntry) && <p className="course-parked-line desk-parked-line"><ParkedChip course={currentEntry} />
         <small>{ui('未激活的课程不进入到期复习和推荐；随时可以再激活')}</small></p>}
       {extras && <>
         {route && <CourseRoute route={route} />}

@@ -276,6 +276,11 @@ test('PracticeTip and QuestionRun scope DOM lookups to their own enclosing .revi
       try {
         const askMoreBtn = mounted.find(n => n.type === 'button' && mounted.text(n) === '继续追问');
         assert.ok(askMoreBtn, 'QuestionRun renders 继续追问 button for existing follow-ups');
+        // The page scrolls the composer inside its own .review-body (reviewBodyRef), not the event's closest one: point that ref at QR-B,
+        // the body this question is drawn in, so the sibling QR-A can never be the one queried or scrolled.
+        const ownBody = mounted.find(n => n.type === 'div' && String(n.props?.className || '').includes('review-body'));
+        assert.ok(ownBody?.ref, 'QuestionRun renders its own .review-body with a ref');
+        ownBody.ref.current = qrBodyB;
 
         await mounted.act(() => {
           click(askMoreBtn, { currentTarget: { closest: sel => (sel === '.review-body' ? qrBodyB : null) } });

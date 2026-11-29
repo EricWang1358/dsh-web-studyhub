@@ -33,7 +33,7 @@ export const SETTINGS_CATEGORIES = Object.freeze([
   ], '语言、外观、公式和图片的显示，以及本地计算工具', ['公式、图片与计算工具']),
   category('model', 'common', '学习库与模型', [
     section('model', ['settings-model'], () => import('./settings/ModelPane.jsx')),
-  ], '选择学习库文件夹和用于出题的 AI 模型'),
+  ], '选择学习库文件夹和用于出题的 AI 模型；模型的密钥在 DSH 的「设置 › 模型」里填'),
   category('practice', 'common', '练习与复习节奏', [
     section('practice', ['settings-practice'], () => import('./settings/PracticePane.jsx')),
     section('schedule', ['settings-data', 'settings-exam-alignment'], () => import('./settings/SchedulePane.jsx')),

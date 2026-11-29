@@ -21,7 +21,7 @@
     }
     .topbar-return-slot:empty { display: none; }
     .topbar-return-slot .practice-return-anchor { margin-inline-start: 0; }
-    .topbar-return-slot > .sh-btn,
+    .topbar-return-slot > *,
     .practice-return-btn {
       max-width: 100%;
     }

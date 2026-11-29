@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ui, uiFormat } from '../i18n.js';
+import { errorMessage, ui, uiFormat } from '../i18n.js';
 import { Button, InlineMessage, LoadingState } from '../components/index.js';
 import { useStudy } from '../study-context.jsx';
 import { useInjectCss } from '../shared.js';
@@ -61,7 +61,7 @@ function Plans({ exams, weekly, revision, actions }) {
   }, [call, key, revision]);
   if (answer?.key !== key) return <LoadingState label={ui('正在读取学习安排…')} />;
   return <>
-    {answer.error && <InlineMessage tone="error">{answer.error.message || String(answer.error)}</InlineMessage>}
+    {answer.error && <InlineMessage tone="error">{errorMessage(answer.error)}</InlineMessage>}
     {answer.exams.map(entry => <ExamPlan key={entry.course} entry={entry} {...actions} />)}
     {answer.weeks.map(entry => <WeeklyPlan key={entry.course} entry={entry} {...actions} />)}
     {!answer.error && !answer.exams.length && !answer.weeks.length && <p className="muted">{ui('没有到期复习或待学内容')}</p>}

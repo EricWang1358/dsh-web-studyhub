@@ -132,8 +132,8 @@ test("an entry the host cannot take you to carries its reason; the others carry 
   const audio = FINDER_ENTRIES.find((entry) => entry.id === "page-audio");
   assert.match(finderAvailability(audio, { ...off, contexts: ["bank", "study"] }), /audio/, "a page whose host component is off says which one");
   assert.equal(finderAvailability(audio, off), "");
-  const setting = FINDER_ENTRIES.find((entry) => entry.id === "setting-audio");
-  assert.match(finderAvailability(setting, { ...off, contexts: ["bank"] }), /audio/);
+  const setting = FINDER_ENTRIES.find((entry) => entry.id === "setting-advanced");
+  assert.match(finderAvailability(setting, { ...off, contexts: ["bank"] }), /system/);
   assert.equal(finderAvailability(setting, off), "");
   const term = FINDER_ENTRIES.find((entry) => entry.kind === "term");
   assert.equal(finderAvailability(term, { contexts: [] }), "", "a term is never unavailable: it has nowhere to go");
