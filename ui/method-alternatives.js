@@ -2,7 +2,7 @@ import { useCallback, useContext } from 'react';
 import { ui } from './i18n.js';
 import { DAILY_FEATURES, pageEntries } from './finder/entries-base.js';
 import { finderAvailability } from './finder/availability.js';
-import { forHost } from './host-copy.js';
+import { forHost, hasChatHost } from './host-copy.js';
 import { USAGE_REGISTRY_BY_KEY } from './usage/registry.js';
 import { modelReadiness } from './generation-status.js';
 import { browserSession, browserStorage, readJSON, writeJSON } from './storage.js';
@@ -205,8 +205,8 @@ export function resolveRoundCourse(data, run) {
 
 /**
  * Evaluate `stage.alternatives` against host capabilities, model readiness, course prerequisites, and usage history.
- * `canChat` decides what is offered; the words are the host's own (`wordsCanChat`, by default the same, ui/host-copy.js), so a caller that must not change
- * which items appear says only which host reads them.
+ * `canChat` decides what is offered. The words are the host's own (ui/host-copy.js): of `wordsHost` when it is given, else as `canChat` says, so a caller
+ * that must not change which items appear (the home card) hands over only the host that reads them.
  * Returns up to 2 items: `{ activity, entryId, page, title, detail, blocked, used, needsModel, practiceReady }`.
  */
 export function stageAlternatives(data, course, stage, options = {}) {
@@ -227,7 +227,7 @@ export function stageAlternatives(data, course, stage, options = {}) {
     if (needsModel && !modelReady) continue;
     const blocked = prerequisiteBlock(activity, counts);
     const used = !blocked && isAlternativeUsed(data, name, activity, counts, options.storage, options);
-    const words = forHost(entry, options.wordsCanChat ?? options.canChat);
+    const words = forHost(entry, options.wordsHost ? hasChatHost(options.wordsHost) : options.canChat);
     const title = practiceReady ? ui('按批练习') : ui(words.title);
     items.push({ activity, entryId: entry.id, page: entry.page, title, detail: ui(words.what), blocked, used, needsModel, practiceReady });
   }

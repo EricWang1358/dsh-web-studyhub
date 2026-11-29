@@ -395,21 +395,21 @@ const explainData = () => ({
 });
 const CHAT_EXPLAIN = '把这一阶段的资料交给主会话一步步讲清楚、边讲边问，不懂的地方当场追问。';
 const DESKTOP_EXPLAIN = '把这一阶段的资料一步步讲清楚、边讲边问，不懂的地方当场追问。';
-const explainPlan = (canChat) => {
+const explainPlan = (host) => {
   const data = explainData();
-  return m.buildHomePlan({ data, today: data.today, runs: [], runFor: () => null, activeJobs: [], inFocus: () => true, canChat,
+  return m.buildHomePlan({ data, today: data.today, runs: [], runFor: () => null, activeJobs: [], inFocus: () => true, host,
     actions: { start: noop, resume: noop, openDraft: noop, addSource: noop } }).plan;
 };
 
 test('the stage card’s 「也可以」 on the desktop reads the desktop words, and is offered on both hosts as before', () => {
-  const desktop = explainPlan(false).methodAlt, dsh = explainPlan(true).methodAlt;
+  const desktop = explainPlan(DESKTOP_HOST).methodAlt, dsh = explainPlan(DSH_HOST).methodAlt;
   assert.equal(desktop?.activity, 'explain');
   assert.equal(dsh?.activity, 'explain');
   assert.equal(desktop.detail, DESKTOP_EXPLAIN);
   assert.equal(dsh.detail, CHAT_EXPLAIN);
   assert.equal(desktop.title, dsh.title);
   for (const language of ['zh', 'en']) {
-    const { methodAlt } = inLanguage(language, () => explainPlan(false));
+    const { methodAlt } = inLanguage(language, () => explainPlan(DESKTOP_HOST));
     clean(`${methodAlt.title} ${methodAlt.detail}`, language, 'home 也可以');
     if (language === 'en') assert.doesNotMatch(methodAlt.detail, /[㐀-鿿]/);
   }

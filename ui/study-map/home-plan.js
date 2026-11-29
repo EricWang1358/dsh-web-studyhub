@@ -54,7 +54,7 @@ export const dailyPathArgs = (today) => practiceArgs(undefined, { fresh: false, 
  * `more` (the empty card's) waits under 其他开始方式: the home keeps one hand-off to the main chat on its surface (#1696). A handOff entry is drawn by the
  * shared 「发给主会话」 unit (ui/hand-off/), never as a link of its own; `copyLabel` is what its button says where there is no main chat and it copies.
  */
-export function buildHomePlan({ data, today, runs, runFor, activeJobs, inFocus, actions, revealActivity, revealDrafts, guidedSession, canChat = true }) {
+export function buildHomePlan({ data, today, runs, runFor, activeJobs, inFocus, actions, revealActivity, revealDrafts, guidedSession, host }) {
   const { start, resume, openDraft, addSource, importLibrary, generateFromSources, onCoachPractice, onWeakPoints, onCourseSettings, onAdvanceStage, onPickPages } = actions;
   const todayRun = runFor(today.scope ?? []);
   const interview = false;
@@ -253,7 +253,7 @@ export function buildHomePlan({ data, today, runs, runFor, activeJobs, inFocus, 
   ];
   // Cards visible behind the top one: the stack is as thick as the day.
   plan.depth = plan.kind === 'empty' ? 0 : Math.min(2, Math.max(0, (plan.count || 0) - 1));
-  plan.methodAlt = !starter && !shownRun && Boolean(today.ahead) && methodCourse ? roundEndAlternative(data, methodCourse, { guidedSession, wordsCanChat: canChat }) : null;
+  plan.methodAlt = !starter && !shownRun && Boolean(today.ahead) && methodCourse ? roundEndAlternative(data, methodCourse, { guidedSession, wordsHost: host }) : null;
   plan.pickPages = !starter && !today.ahead && today.new > 0 && pickPagesItems.length > 0 && typeof onPickPages === 'function'
     ? {
       note: ui('还没学完全文？'),
