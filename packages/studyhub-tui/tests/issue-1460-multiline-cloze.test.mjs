@@ -470,7 +470,7 @@ describe('#1460 — Multi-line code-block cloze detection, display, input & grad
     }
   });
 
-  test('10. Real host data shape: publicCard sends blanks as {id} only and the fence in cloze.text alone puts the blank in multi-line mode', () => {
+  test('10. A fenced blank without an explicit code flag enters multi-line mode with only its ID from publicCard', () => {
     const stored = {
       id: 'c1', kind: 'cloze', topic: 't', prompt: 'p', hint: 'h',
       cloze: {
@@ -479,13 +479,30 @@ describe('#1460 — Multi-line code-block cloze detection, display, input & grad
       },
     };
     const pub = publicCard(stored);
-    assert.deepEqual(pub.cloze.blanks, [{ id: 'b1' }, { id: 'b2' }], 'host strips everything but the id; the TUI must not rely on a code flag');
+    assert.deepEqual(pub.cloze.blanks, [{ id: 'b1' }, { id: 'b2' }]);
     const { blanks } = resolveClozeBlanks(pub);
     assert.equal(blanks[0].inCodeBlock, true);
     assert.equal(blanks[0].codeLang, 'python');
     assert.equal(blanks[1].inCodeBlock, undefined);
     // Same ids the host's own fence scan finds, so TUI and grader agree on which blanks are code.
     assert.deepEqual([...libCodeBlockBlankLangs(pub.cloze.text).keys()], blanks.filter((b) => b.inCodeBlock).map((b) => b.id));
+  });
+
+  test('A host-marked code blank outside a fence enters multi-line mode without exposing its answer', () => {
+    const stored = { kind: 'cloze', cloze: {
+      text: 'Set the variable with {{b1}}, then explain {{b2}}.',
+      answers: [{ id: 'b1', code: true, value: 'label=`date`\r\nexport label' }, { id: 'b2', value: 'why' }],
+    } };
+    const pub = publicCard(stored);
+    assert.deepEqual(pub.cloze.blanks, [{ id: 'b1', code: true }, { id: 'b2' }]);
+    const { blanks } = resolveClozeBlanks(pub);
+    assert.deepEqual(blanks, [{ id: 'b1', inCodeBlock: true, codeLang: '' }, { id: 'b2' }]);
+    const given = { b1: 'label=date\nexport label', b2: 'why' };
+    const grade = gradeCloze(stored, given);
+    const diffs = buildClozeBlankDiffs(blanks, given, grade, { cloze: stored.cloze });
+    assert.equal(grade.correct, false);
+    assert.equal(diffs[0].matched, false);
+    assert.equal(diffs[0].expected, 'label=`date`\nexport label');
   });
 
   test('11. Wrapped multi-line diff lines keep their indentation', async () => {

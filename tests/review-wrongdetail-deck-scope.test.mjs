@@ -82,7 +82,8 @@ test('wrongDetail scopes run entries by deckId in multi-deck runs, keeps legacy 
     kind: 'cloze',
     topic: 'DB',
     prompt: 'Old pre-edit prompt',
-    cloze: { text: 'Updated {{b1}} prompt text.', answers: [{ id: 'b1', value: 'MVCC' }] },
+    answer: 'Old pre-edit answer',
+    cloze: { text: 'Updated {{b1}} prompt text.', answers: [{ id: 'b1', text: 'MVCC' }] },
   };
   const clozeState = {
     decks: [{ id: 'deckA', cards: [clozeCard] }],
@@ -95,6 +96,7 @@ test('wrongDetail scopes run entries by deckId in multi-deck runs, keeps legacy 
   };
   const clozeDetail = wrongDetail(clozeState, { deckId: 'deckA', cardId: 'c-cloze' });
   assert.equal(clozeDetail.prompt, 'Updated {{b1}} prompt text.');
+  assert.equal(clozeDetail.correctAnswer, 'MVCC');
 });
 
 test('review.similar respects active run entry and explicit deckId in multi-deck runs', async () => {

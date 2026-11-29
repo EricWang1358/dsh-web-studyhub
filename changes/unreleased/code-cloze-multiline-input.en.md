@@ -1,0 +1,1 @@
+- **Code blanks can take multiple lines outside fenced code blocks.** Questions saved with a blank marked as code now open a multiline field, so learners can enter literal backticks, dollar signs, escapes and line breaks. Not verified: the installed host.

@@ -480,6 +480,23 @@ test('search.content indexes cloze.text and cloze.answers (value + accept), upda
           answer: 'Mutual exclusion, hold and wait, no preemption, circular wait.',
           rubric: 'Must state all four necessary conditions.',
         },
+        {
+          id: 'c-legacy-cloze',
+          kind: 'cloze',
+          prompt: 'Obsolete observatory {{telescope}}.',
+          answer: 'Obsolete instrument',
+          cloze: {
+            text: 'The lens of the {{ telescope }} magnifies distant objects.',
+            answers: [' Refractor ', { id: 'other', text: 'Catadioptric', accept: ['Schmidt-Cassegrain', 'Catadioptric'] }],
+          },
+        },
+        {
+          id: 'c-legacy-choice',
+          kind: 'quiz',
+          front: 'Which planet is farthest from the Sun?',
+          back: 'Neptune',
+          options: [{ label: 'Mars' }],
+        },
       ],
     });
   });
@@ -495,7 +512,8 @@ test('search.content indexes cloze.text and cloze.answers (value + accept), upda
   const minimalStemHits = await service.call('search.content', { query: '保管快照' });
   const minimalHit = minimalStemHits.groups.cards.find((h) => h.cardId === 'c-cloze-minimal');
   assert.ok(minimalHit, 'matches cloze.text when card.prompt is absent');
-  assert.equal(minimalHit.prompt, '备忘录模式中的{{b1}}负责保存状态，{{b2}}负责保管快照。');
+  assert.equal(minimalHit.prompt, '备忘录模式中的＿＿负责保存状态，＿＿负责保管快照。');
+  assert.doesNotMatch(minimalHit.snippet, /\{\{/);
 
   const minimalAcceptHits = await service.call('search.content', { query: '原发器' });
   const minimalAnsHit = minimalAcceptHits.groups.cards.find((h) => h.cardId === 'c-cloze-minimal');
@@ -504,7 +522,7 @@ test('search.content indexes cloze.text and cloze.answers (value + accept), upda
   // Duplicate 'Caretaker' in value & accept should be deduplicated in snippet
   assert.equal(minimalAnsHit.snippet.split('Caretaker').length - 1, 1, 'deduplicates repeated cloze answer value/accept');
 
-  // 3) Update cloze via card.update (leaves card.prompt / card.answer stale on disk)
+  // 3) Update the current sentence and answers through card.update.
   await service.call('card.update', {
     deckId: 'deck-os',
     cardId: 'c-cloze-valid',
@@ -522,7 +540,7 @@ test('search.content indexes cloze.text and cloze.answers (value + accept), upda
     const res = await service.call('search.content', { query: stemQuery });
     const hit = res.groups.cards.find((h) => h.cardId === 'c-cloze-valid');
     assert.ok(hit, `updated cloze.text should match query "${stemQuery}"`);
-    assert.equal(hit.prompt, '使用{{b1}}实现临界区互斥，即 Use {{b1}} mutual exclusion for critical sections.');
+    assert.equal(hit.prompt, '使用＿＿实现临界区互斥，即 Use ＿＿ mutual exclusion for critical sections.');
   }
 
   // New cloze.answers[].value & accept match & hit.snippet reflects updated cloze.answers (not stale 'Semaphore')
@@ -530,12 +548,12 @@ test('search.content indexes cloze.text and cloze.answers (value + accept), upda
     const res = await service.call('search.content', { query: ansQuery });
     const hit = res.groups.cards.find((h) => h.cardId === 'c-cloze-valid');
     assert.ok(hit, `updated cloze.answers should match query "${ansQuery}"`);
-    assert.equal(hit.prompt, '使用{{b1}}实现临界区互斥，即 Use {{b1}} mutual exclusion for critical sections.');
+    assert.equal(hit.prompt, '使用＿＿实现临界区互斥，即 Use ＿＿ mutual exclusion for critical sections.');
     assert.equal(hit.snippet, 'Peterson · 彼得森算法');
   }
 
   // Replaced old card.prompt and old card.answer NO LONGER match c-cloze-valid
-  for (const staleQuery of ['shared resource', 'Semaphore', '信号量']) {
+  for (const staleQuery of ['shared resource', 'Semaphore', '信号量', 'b1']) {
     const res = await service.call('search.content', { query: staleQuery });
     assert.equal(
       res.groups.cards.some((h) => h.cardId === 'c-cloze-valid'),
@@ -551,4 +569,19 @@ test('search.content indexes cloze.text and cloze.answers (value + accept), upda
   assert.ok(quizOptRes.groups.cards.some((h) => h.cardId === 'c-quiz'));
   const openRes = await service.call('search.content', { query: 'Coffman' });
   assert.ok(openRes.groups.cards.some((h) => h.cardId === 'c-open'));
+
+  for (const query of ['Refractor', 'Catadioptric', 'Schmidt-Cassegrain']) {
+    const res = await service.call('search.content', { query });
+    const hit = res.groups.cards.find((h) => h.cardId === 'c-legacy-cloze');
+    assert.equal(hit.prompt, 'The lens of the ＿＿ magnifies distant objects.');
+    assert.equal(hit.snippet, 'Refractor · Catadioptric · Schmidt-Cassegrain');
+  }
+  for (const query of ['obsolete', 'telescope']) {
+    const res = await service.call('search.content', { query });
+    assert.ok(!res.groups.cards.some((h) => h.cardId === 'c-legacy-cloze'));
+  }
+  for (const query of ['farthest', 'Neptune', 'Mars']) {
+    const res = await service.call('search.content', { query });
+    assert.equal(res.groups.cards.find((h) => h.cardId === 'c-legacy-choice')?.prompt, 'Which planet is farthest from the Sun?');
+  }
 });

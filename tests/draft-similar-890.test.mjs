@@ -69,6 +69,27 @@ test("a question is never similar to itself: not in its own draft, not as the pu
   assert.deepEqual((await service.call("draft.similar", { id: "d1" })).similar, []);
 });
 
+test("reused card IDs only exclude the published copy in the deck being edited", async (t) => {
+  const sentence = 'Explain why the window changes when the network detects {{ blank }}.';
+  const stored = (id, text) => ({ ...cloze(id, text), prompt: 'An older question about DNS' });
+  const cards = [stored('q1', sentence)];
+  const decks = [
+    { id: 'a', title: 'Transport A', course: 'Net', cards },
+    { id: 'b', title: 'Transport B', course: 'Net', cards: [stored('q1', sentence.replace('blank', 'other'))] },
+  ];
+  const newDraft = { id: 'new', title: 'New', course: 'Net', cards };
+  const editDraft = { ...newDraft, id: 'edit', editingDeckId: 'a' };
+  const service = await library(t, { drafts: [newDraft, editDraft], decks });
+
+  for (const [id, deckId] of [['new', 'a'], ['edit', 'b']]) {
+    const read = await service.call('draft.similar', { id });
+    assert.equal(read.similar.length, 1);
+    assert.equal(read.similar[0].other.deckId, deckId);
+    assert.equal(read.similar[0].other.cardId, 'q1');
+    assert.equal(read.similar[0].other.prompt, 'Explain why the window changes when the network detects ＿＿.');
+  }
+});
+
 test("draft.similar reads without writing, is declared read only and is described in the cards area for the main chat", async (t) => {
   const draft = { id: "d1", title: "草稿", course: "信息论", draftVersion: 1, cards: [quiz("a", ENTROPY), quiz("c", ENTROPY_AGAIN)] };
   const service = await library(t, { drafts: [draft] });

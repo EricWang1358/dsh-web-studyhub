@@ -1,4 +1,5 @@
 import { reviewEntryKey } from './async.js';
+import { cardStemText, CLOZE_MARK } from '../lib/cloze-text.js';
 
 export const MAX_PRACTICE_STACK_DEPTH = 20;
 const STORAGE_PREFIX = 'studyhub:last-practice:';
@@ -39,7 +40,8 @@ function cloneDraft(entry, run) {
 }
 
 function shortPrompt(card) {
-  const raw = String(card?.prompt ?? card?.front ?? '').replace(/\{\{[^{}]+\}\}/g, '＿＿').replace(/\s+/g, ' ').trim();
+  const stem = cardStemText(card) || String(card?.prompt ?? card?.front ?? '');
+  const raw = stem.replace(CLOZE_MARK, '＿＿').replace(/\s+/g, ' ').trim();
   return raw.length > 96 ? `${raw.slice(0, 95)}…` : raw;
 }
 
