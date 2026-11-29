@@ -191,7 +191,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/solution-exposure.js`: contexts jobs, study; 5 other lib files
 - `lib/source-query.js`: contexts bank, library
 - `lib/store-lock.js`: contexts library, materials; 8 other lib files
-- `lib/study-state.js`: contexts authoring, library, recording, study; 1 other lib file
+- `lib/study-state.js`: contexts authoring, library, recording, study; 2 other lib files
 - `lib/teaching.js`: contexts library, study; 1 other lib file
 - `lib/token-estimate.js`: contexts generation, library, materials; 5 other lib files
 - `lib/translation-source.js`: contexts authoring, study; 4 other lib files
