@@ -1,1 +1,0 @@
-- **About 370 KB less to load at first.** The plugin and the desktop app ship their stylesheets as strings, and used to send them with every comment and layout space; the build now takes those out and the style rules are unchanged. Not verified: the figure is measured bytes shipped and opening speed was not timed; neither the DSH host nor the desktop window was opened.

@@ -1,2 +1,0 @@
-- **资料关联题卡列表（`materials.links.list`）现改读实时填空与选择项，不再丢题干或回显过期答案。** `lib/contexts/materials/operations.js` 现对填空卡展示掩码 `cloze.text` 与实时 `cloze.answers`（含去重 `accept` 同义词及中英分隔符），对 `quiz`/`multi`/`truefalse` 读取实时 `correct` 选项文本，空值时平滑回退 `card.prompt`/`card.answer`/`card.explanation`，并隔离非对应题型的杂散 `cloze`/`options` 字段（Fixes #1881）。
-  未验证：自定义主题下的阅读器关联抽屉视觉排版（已通过 `createMaterialsOperations`、`StudyService` `card.update` + `materials.links.list` 及既有资料单测验证）。

@@ -1,1 +1,0 @@
-- **The home page no longer shows a pile of legend explanations.** The five mastery-legend tips were drawn on top of each other near the bottom of a tall window without being asked for; they now open only on hover or keyboard focus. Not verified: inside DSH or the desktop app.
