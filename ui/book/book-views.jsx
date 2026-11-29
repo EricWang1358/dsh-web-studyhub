@@ -4,6 +4,7 @@ import { Button, Dialog, InlineConfirm, LoadingState } from '../components/index
 import BookFlip from './BookFlip.jsx';
 import BookHistory from './BookHistory.jsx';
 import BookLookup from './BookLookup.jsx';
+import BookConfusables from './BookConfusables.jsx';
 import BookExamKit from './BookExamKit.jsx';
 import BookCheatSheet from './BookCheatSheet.jsx';
 import CrunchDay from './CrunchDay.jsx';
@@ -95,12 +96,17 @@ export function TodayPanel({ course, crunch, day, points, onRead, onPractice, on
 
 /** 速查页 in a dialog (without its 目录, which the page has): a code opens the reading surface at that point (a 术语卡's number: at that card) and closes the dialog.
     `parts`: the parts the course's 定制方案 asks for (./book-parts.js; null: every part). */
-export function LookupDialog({ book, parts = null, confusableDrill = false, onGo, onCard, onCompileLab, onMarkStuck, stuckHids = null, onClose }) {
-  const lookup = useMemo(() => plannedLookup(bookLookup(book, book), parts), [book, parts]);
+export function LookupDialog({ book, parts = null, pair = null, confusableDrill = false, onGo, onCard, onCompileLab, onMarkStuck, onPracticePair, stuckHids = null, onClose }) {
+  const lookup = useMemo(() => pair ? null : plannedLookup(bookLookup(book, book), parts), [book, parts, pair]);
+  const selected = useMemo(() => pair ? [pair] : [], [pair]);
+  const go = hid => { onClose(); onGo(hid); };
+  const card = onCard && ((hid, code) => { onClose(); onCard(hid, code); });
   return (
-    <Dialog title={ui('速查页')} size="lg" className="book-lookup-dialog" onClose={onClose}>
-      {lookup && <BookLookup lookup={lookup} toc={false} confusableDrill={confusableDrill} onCompileLab={onCompileLab} onMarkStuck={onMarkStuck} stuckHids={stuckHids}
-        onGo={hid => { onClose(); onGo(hid); }} onCard={onCard && ((hid, code) => { onClose(); onCard(hid, code); })} />}
+    <Dialog title={ui(pair ? '对照自测' : '速查页')} size="lg" className="book-lookup-dialog" onClose={onClose}>
+      {pair ? <BookConfusables confusables={selected} drill={confusableDrill} initialMode="match" onGo={go} onCard={card}
+        onCompileLab={onCompileLab} onMarkStuck={onMarkStuck} onPracticePair={onPracticePair} stuckHids={stuckHids} />
+        : lookup && <BookLookup lookup={lookup} toc={false} confusableDrill={confusableDrill} onCompileLab={onCompileLab} onMarkStuck={onMarkStuck}
+          onPracticePair={onPracticePair} stuckHids={stuckHids} onGo={go} onCard={card} />}
     </Dialog>
   );
 }

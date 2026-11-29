@@ -19,11 +19,13 @@ const compiled = await build({
   stdin: {
     contents: `export { default as BookToc } from './ui/book/BookToc.jsx';
       export { default as PointBody } from './ui/book/PointBody.jsx';
+      export { default as PointToolbar } from './ui/book/PointToolbar.jsx';
       export { default as BookConfusables } from './ui/book/BookConfusables.jsx';
       export { default as InlineRun } from './ui/review/InlineRun.jsx';
       export { default as PracticePane } from './ui/settings/PracticePane.jsx';
       export { filterWeakTocEntries, isWeakCrunchPoint } from './ui/book/book-weak-lens.js';
-      export { maskConceptNames } from './ui/book/confusable-drill.js';
+      export { confusableCue, maskConceptNames } from './ui/book/confusable-drill.js';
+      export { useBookHandlers } from './ui/book/use-book-actions.js';
       export { StudyServicesContext } from './ui/study-context.jsx';
       export { ENGLISH_SOURCES, mergeCatalogues, setUiLanguage, ui, uiCatalogue, uiFormat } from './ui/i18n.js';`,
     resolveDir: process.cwd(),
@@ -440,4 +442,69 @@ test('maskConceptNames and BookConfusables self-check mask headers, data-head, a
     assert.doesNotMatch(textOf(enHtml), han);
     assert.match(textOf(enHtml), /Self-check/);
   });
+});
+
+test('#1141: hiding an explanation keeps the current quiz mounted and ordinary reading opens again', () => {
+  const node = { hid: 'h2', key: 'bk:p1', title: 'Deadlock', gen: 'A checked definition.', questionTotal: 1, questions: [] };
+  let run = { started: { id: 'review1' }, label: 'Deadlock' };
+  const Inline = () => null;
+  const handlers = { gone: new Set(), qaOpen: () => false, inlineRunFor: () => run, InlineRun: Inline, refreshInlineRun: noop };
+  const harness = renderWithHooks();
+  const draw = () => harness.render(live => live.PointBody({ node, course: 'OS', handlers }));
+  let tree = draw();
+  const hide = collectNodes(tree, item => item.props?.children === '合上讲解专注自测')[0];
+  assert.ok(hide);
+  assert.equal(tree.props['data-book-inline-closed'], undefined);
+  hide.props.onClick();
+  tree = draw();
+  assert.equal(tree.props['data-book-inline-closed'], '');
+  const mounted = collectNodes(tree, item => item.type === Inline)[0];
+  assert.equal(mounted.props.started.id, 'review1');
+  assert.equal(mounted.props.onComplete, noop);
+  assert.ok(collectNodes(tree, item => item.props?.children === '展开讲解').length);
+  run = null;
+  assert.equal(draw().props['data-book-inline-closed'], undefined);
+  run = { started: { id: 'review1' }, label: 'Deadlock' };
+  assert.equal(draw().props['data-book-inline-closed'], undefined, 'explicitly close the explanation for each opening');
+});
+
+test('#1141: a zero-question section prefills its cited sources and title without starting generation', () => {
+  const node = { hid: 'h2', key: 'bk:p1', title: 'Deadlock', questionTotal: 0,
+    gen: '[^h2g-注]： [「First quote」](studyhub://source/a)\n[^2]: [「Next quote」](studyhub://source/b)',
+    mine: '[^1]: [「Extra quote」](studyhub://source/a)' };
+  const started = [], calls = [];
+  const harness = renderWithHooks();
+  const handlers = harness.render(live => live.useBookHandlers({ course: 'OS', book: {}, ai: {}, onCreateFromPoint: args => started.push(args),
+    call: (...args) => { calls.push(args); return Promise.resolve({}); } }));
+  const toolbar = renderWithHooks().render(live => live.PointToolbar({ node, course: 'OS', handlers }));
+  const create = collectNodes(toolbar, item => item.props?.['data-book-link'] === 'create-from-point')[0];
+  assert.ok(create);
+  create.props.onClick();
+  assert.deepEqual(started, [{ sourceIds: ['a', 'b'], title: 'Deadlock', course: 'OS' }]);
+  assert.deepEqual(calls, []);
+});
+
+test('#1141: a linked concept pair asks for a choice before revealing both sections and their real practice', () => {
+  const pair = { id: 'C001', names: ['Mutex', 'Semaphore'], items: ['K001', 'K002'], hids: ['h2', 'h3'],
+    rows: [{ aspect: 'when', cells: ['Mutex guards one critical section.', 'Semaphore counts permits.'] }] };
+  const cues = ssr.confusableCue(pair);
+  assert.doesNotMatch(cues.text, /Mutex|Semaphore/);
+  const practice = [], open = [];
+  const node = { hid: 'h2', key: 'bk:p1', title: 'Locks', gen: '', questionTotal: 1, questions: [] };
+  const point = renderWithHooks().render(live => live.PointBody({ node, course: 'OS',
+    handlers: { gone: new Set(), qaOpen: () => false, pairsByPoint: new Map([['h2', [pair]]]), openConfusable: item => open.push(item) } }));
+  collectNodes(point, item => item.props?.['data-book-confusable'] === pair.id)[0].props.onClick();
+  assert.deepEqual(open, [pair]);
+  const harness = renderWithHooks(), props = { confusables: [pair], drill: true, initialMode: 'match', onPracticePair: item => practice.push(item) };
+  const draw = () => harness.render(live => live.BookConfusables.type(props));
+  const initial = draw();
+  const html = renderToStaticMarkup(initial);
+  assert.doesNotMatch(html, /<table|练这两节实题/);
+  assert.match(html, /book-conf__question/);
+  collectNodes(initial, item => item.props?.children === pair.names[cues.answer] && item.props.onClick)[0].props.onClick();
+  const revealed = draw();
+  assert.match(renderToStaticMarkup(revealed), /判断正确/);
+  assert.ok(collectNodes(revealed, item => item.type === 'table').length);
+  collectNodes(revealed, item => item.props?.children === '练这两节实题')[0].props.onClick();
+  assert.deepEqual(practice, [pair]);
 });

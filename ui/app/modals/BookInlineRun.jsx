@@ -17,7 +17,7 @@ const NO_HOST = Object.freeze({});
  * Keeps a calm veil over the point's own explanation prose while the learner is answering
  * (`data-book-inline-answering`) and lifts as soon as the card is revealed, answered, or completed.
  */
-export default function BookInlineRun({ started, origin = null, label, onClose, shown = true }) {
+export default function BookInlineRun({ started, origin = null, label, onClose, onComplete, shown = true }) {
   const { core, nav, intents, lib, set, data, settingsEntry, learn } = useApp();
   const study = useStudy();
   const rootRef = useRef(null), late = useRef({});
@@ -59,6 +59,12 @@ export default function BookInlineRun({ started, origin = null, label, onClose, 
     onOpenNote: (noteId) => { learn.openLearningTarget({ kind: 'note', id: noteId }); },
   }), [settingsEntry, core, learn, decks]);
   const activeRun = session.run || started;
+  const completedId = useRef(null);
+  useEffect(() => {
+    if (!activeRun?.complete || activeRun.id === completedId.current) return;
+    completedId.current = activeRun.id;
+    onComplete?.();
+  }, [activeRun?.complete, activeRun?.id, onComplete]);
   const answering = Boolean(shown && activeRun && !activeRun.complete && !session.showBack && !activeRun.revealed && !activeRun.feedback);
   return (
     <div className="book-point__inline-run" data-book-inline-answering={answering ? '' : undefined}>

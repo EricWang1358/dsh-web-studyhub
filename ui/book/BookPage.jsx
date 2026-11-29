@@ -42,7 +42,9 @@ import { useMoreActions } from './more-actions.js';
 import useIndexCoverage from '../use-index-coverage.js';
 import { hintDocOf, indexHintFor, INDEX_HINT_PAGES } from '../index-hint.js';
 import { groupSourcesByDocument } from '../../lib/source-groups.js';
+import { bookLookup } from '../../lib/course-book-lookup.js';
 import { bookParts, showsPart } from './book-parts.js';
+import { confusableCue } from './confusable-drill.js';
 import { bookConfusableDrill, bookCoverage, bookInlinePractice, crunchWindow, resolveBookSettings } from '../../lib/book-settings.js';
 import { bookRows, crunchDateHint, keepBook, rowOf, tocEntries } from './model.js';
 import css from './book.css';
@@ -72,7 +74,7 @@ export function handleBookFindShortcut(event, { view, ready, inOverlay, onOpen }
 
 /** data: the snapshot; onBack() (the 总纲); onPractice(scope, { resume, place }); onOpenSource(sourceId, quote); onCreate() (出题); onOpenTask(jobId);
     onExamRun(run): enters a mock exam started here (M7); onCourseSettings(courseId); theme: 'light' | 'dark' (the editor's); holdLeave(ask): the app's leave gate, held while the editor has unsaved text. */
-export default function BookPage({ data, onBack, backLabel = '', onReturnBack = null, onPractice, inlinePractice = null, onOpenSource, onCreate, onOpenTask, onExamRun, onCourseSettings, onBuildIndex, theme, holdLeave, paragraphIndex = null, searchQuery = '' }) {
+export default function BookPage({ data, onBack, backLabel = '', onReturnBack = null, onPractice, inlinePractice = null, onOpenSource, onCreate, onCreateFromPoint, onOpenTask, onExamRun, onCourseSettings, onBuildIndex, theme, holdLeave, paragraphIndex = null, searchQuery = '' }) {
   useInjectCss(css, 'study-book');
   useInjectCss(aiCss, 'study-book-ai');
   const { call, act, busy, notify, openModal, openSettings, host } = useStudy();
@@ -123,6 +125,28 @@ export default function BookPage({ data, onBack, backLabel = '', onReturnBack = 
   const pages = useBookPages({ call, course, book }), pageLimit = resolveBookSettings(data?.settings?.book).pageLimit;
   const inlinePracticeOn = bookInlinePractice(data?.settings?.book);
   const confusableDrillOn = bookConfusableDrill(data?.settings?.book);
+  const pairsByPoint = useMemo(() => {
+    const points = new Map();
+    if (confusableDrillOn && book?.confusables?.length) {
+      for (const pair of bookLookup(book, book).confusables) {
+        if (!confusableCue(pair)) continue;
+        for (const hid of new Set(pair.hids.filter(Boolean))) points.set(hid, [...(points.get(hid) || []), pair]);
+      }
+    }
+    return points;
+  }, [book, confusableDrillOn]);
+  const openConfusable = useCallback(pair => setDialog({ pair }), []);
+  const practiceConfusable = async pair => {
+    const keys = [...new Set(pair.hids.map(hid => rowOf(rows, hid)?.key).filter(Boolean))];
+    if (keys.length < 2 || !onPractice) return;
+    try {
+      const { practice } = await call('course.outline', { course, pick: { keys } });
+      if (!practice?.scope?.length) { notify(ui('这两节还没有可练的题。')); return; }
+      const from = where.remember(where.here || pair.hids[0]);
+      setDialog(null);
+      onPractice(practice.scope, { resume: true, place: from });
+    } catch (failure) { notify({ text: errorMessage(failure), tone: 'error' }); }
+  };
   const [tocWide, setTocWide] = usePersistentState(`study-book-toc:${root}:${course}`, true, { parse: value => value !== 'closed', serialize: value => (value ? 'open' : 'closed') });
   const [tocOver, setTocOver] = useState(false), closeToc = useCallback(() => setTocOver(false), []);
   const [tocLens, setTocLens] = useState('all');
@@ -133,14 +157,17 @@ export default function BookPage({ data, onBack, backLabel = '', onReturnBack = 
   const [inlineState, setInlineState] = useState(null);
   const inlineHidRef = useRef(null);
   inlineHidRef.current = inlineState?.hid ?? null;
-  const clearInlineRun = useCallback(() => {
-    if (!inlineHidRef.current) return;
-    inlineHidRef.current = null;
-    setInlineState(null);
+  const refreshPracticeProgress = useCallback(() => {
     plan.refresh?.();
     period.refresh?.();
     evidence.refresh?.();
   }, [plan, period, evidence]);
+  const clearInlineRun = useCallback(() => {
+    if (!inlineHidRef.current) return;
+    inlineHidRef.current = null;
+    setInlineState(null);
+    refreshPracticeProgress();
+  }, [refreshPracticeProgress]);
   // The 问 AI panel belongs to the point it was opened on: in 逐节读 another point closes it, and so does another view or reading mode. In 整章连着读 the place
   // read (the top heading on screen) changes with every scroll, so scrolling keeps the panel (and what is typed in it); it closes there only when its point is folded or no longer drawn.
   useEffect(() => { ai.closeAsk(); clearInlineRun(); }, [reading.mode === 'step' ? where.current : -1, reading.mode, view]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -164,8 +191,9 @@ export default function BookPage({ data, onBack, backLabel = '', onReturnBack = 
         setInlineState({ hid: node.hid, started, origin, label: uiFormat('{0} · {1} 道题', [node.title, started?.total || scope.length]) });
       }),
       close: clearInlineRun,
+      refresh: refreshPracticeProgress,
     };
-  }, [inlinePracticeOn, inlinePractice, inlineShown, inlineState, clearInlineRun]);
+  }, [inlinePracticeOn, inlinePractice, inlineShown, inlineState, clearInlineRun, refreshPracticeProgress]);
   const courseName = course === '' ? ui('未分类课程') : course || '';
   const fillingJob = useMemo(() => (data?.jobs || []).find(job => (
     job && (!job.type || job.type === 'generation') && job.course === course && job.coverage && (job.status === 'running' || job.status === 'queued')
@@ -183,6 +211,8 @@ export default function BookPage({ data, onBack, backLabel = '', onReturnBack = 
   const onTopUpPoints = useCallback((pointIds, options = {}) => startCoursePointTopUp({ act, course, courseName, pointIds, notify, options }),
     [act, course, courseName, notify]);
   const handlers = useBookHandlers({ call, act, course, notify, book, setBook, rows, reload, remember: where.remember, onPractice, onCreate, onOpenSource,
+    onCreateFromPoint: inlinePracticeOn ? onCreateFromPoint : null,
+    pairsByPoint, openConfusable,
     modelReady: model.ready, model, onBack, ai: ai.actions, foldAi: aiFold.fold, onPlace: placeSection, goTo: where.goTo, inlinePractice: inlineController,
     evidenceByHid: evidence.byHid, onEvidenceChanged: evidence.refresh, courses: data?.courses, decks: data?.decks, sources: data?.sources,
     openModal, openModel, canChat, rescueJobs: rescue.jobs, onStartRescue: rescue.start,
@@ -362,7 +392,9 @@ export default function BookPage({ data, onBack, backLabel = '', onReturnBack = 
     kit={!!book.examKit?.types?.length} cheat={offerCheat} cardPass={cardPass} index={needsIndex} />;
   const dialogs = <>
     {dialog === 'export' && <BookExport course={course} pageLimit={pageLimit} book={offerCheat ? book : null} onClose={() => setDialog(null)} />}
-    {dialog === 'lookup' && <LookupDialog book={book} parts={parts} confusableDrill={confusableDrillOn} onCompileLab={compileConfusableLab} onMarkStuck={markStuck} stuckHids={stuckHids} onGo={where.goTo} onCard={handlers.goCard} onClose={() => setDialog(null)} />}
+    {(dialog === 'lookup' || dialog?.pair) && <LookupDialog book={book} parts={parts} pair={dialog?.pair} confusableDrill={confusableDrillOn}
+      onCompileLab={compileConfusableLab} onMarkStuck={markStuck} onPracticePair={practiceConfusable} stuckHids={stuckHids}
+      onGo={where.goTo} onCard={handlers.goCard} onClose={() => setDialog(null)} />}
     {dialog === 'kit' && book.examKit && <KitDialog book={book} drill={confusableDrillOn} onMarkStuck={markStuck} stuckHids={stuckHids} onGo={where.goTo} onClose={() => setDialog(null)} />}
     {dialog === 'history' && <HistoryDialog book={book} step={step} onChanged={setBook} onClose={() => setDialog(null)} />}
     {dialog === 'mock' && <MockDialog course={course} pointIds={plan.day ? plan.points.map(point => point.id) : undefined} onStarted={onExamRun} onClose={() => setDialog(null)} />}
