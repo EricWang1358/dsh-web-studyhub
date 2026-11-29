@@ -499,6 +499,16 @@ test('对照栏: quote inside a tall Markdown block lands in view with top breat
   // (179 -> 235 on Windows CI, #1618), which is not a scroll this code made. Anchoring is turned off here, so any movement left
   // comes from a script: what this test guards is that the quote jump scrolls only the reader, never the page around it.
   await page.addStyleTag({ content: '* { overflow-anchor: none !important; }' });
+  // The practice page's pin (usePinQuestion) stands in for that anchoring while the page header fills in, until the learner scrolls:
+  // when no scroll came between the pin and the click, it takes up the header's growth as the 对照栏 re-wraps it (155 -> 215 on
+  // Linux CI). The learner scrolls a little first, so the page is theirs and that stand-in is off too, whatever the timing.
+  const scrolledTo = await page.locator('.study-app').evaluate(app => {
+    const from = app.scrollTop;
+    app.scrollTop = from >= 40 ? from - 40 : from + 40;
+    return app.scrollTop === from ? null : app.scrollTop;
+  });
+  assert.ok(scrolledTo !== null, 'the learner could scroll the practice page before opening the 对照栏');
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
   const sourceButton = page.locator('.reading-source');
   // A real pointer click may scroll the button past the sticky answer bar. Measure when the reader action is activated.
   await sourceButton.evaluate(button => {
