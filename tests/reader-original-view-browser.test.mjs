@@ -12,6 +12,7 @@ import { createStudyRuntime } from '../lib/runtime/builtins.js';
 import { revealNavRow } from '../scripts/qa/nav-reveal.mjs';
 import { Store } from '../lib/store.js';
 import { backToQuestion } from './helpers/source-column.mjs';
+import { pressHomeStart } from './helpers/home-start.mjs';
 
 /* #1001 in the real page. A PDF with its original file has a 文字 | 原始 PDF switch on the toolbar (in 更多 only when the reader is narrow, so the toolbar
    stays one row): read to page 5, switch, and the original shows page 5; closed and opened again from its row it is still the original at that page
@@ -152,7 +153,7 @@ test('文字 | 原始 PDF: the original opens at the page being read and is reme
   await page.evaluate(() => document.activeElement?.blur()); // Esc in the page field is the field's own
   await closeReader();
   await page.goto(running.server.url);
-  await page.getByRole('button', { name: '开始今日学习' }).first().click();
+  await pressHomeStart(page, '开始今日学习');
   await page.locator('.review-page').waitFor({ timeout: 30000 });
   await page.locator('.review-more-trigger').click();
   await page.getByRole('menuitem', { name: '去资料选页做题' }).click();
