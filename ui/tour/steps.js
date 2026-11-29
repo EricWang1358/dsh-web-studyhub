@@ -62,7 +62,7 @@ export const TOUR_STEPS = [
     body: "每门课可以记下考试形式、总分、作答和阅读时间、考试日期，课程标题旁会显示距考试还有几天。在这个标题的下拉菜单最后选「课程设置…」，还能放入老师的考试说明和重点知识点，出案例题、批改和模拟考试都会按它来。" },
   { id: "appearance", chapter: "前置", page: "settings", anchor: "settings-appearance",
     title: "界面按你的习惯调",
-    body: "「设置 › 界面」换语言、深色或护眼纸色、整体大小。嫌首页和侧栏太满，打开最上面的「简洁版」，只留练题常用的部分，随时能切回。" },
+    body: "「设置 › 界面」换语言、深色或护眼纸色、整体大小。嫌首页和侧栏太满，在最上面的「界面模式」里选「简洁」，只留练题常用的部分，随时能切回。" },
   { id: "sources", chapter: "备料", core: true, page: "sources", anchor: ["sources-add", "sources-list"],
     title: "资料：先把讲义添加进来",
     body: "点「添加资料」：PDF、Word、PowerPoint、Markdown、保存下来的网页文件（.html）和文本都可以，原文件会完整保留；也可以直接粘贴文字。一份文档就是一项资料，多页 PDF 也不会被拆散；上百页的大教材会提示先转换成带页码的文字。" },

@@ -121,7 +121,7 @@
   "练习时点「写笔记」存下的笔记，和每日讲解合集，都收在这里。笔记可以跳回对应的题，也可以存入资料库，再用资料页的阅读功能打开。": "Notes you save with “Write a note” while practising, and the daily recap collections, are kept here. A note can jump back to its question, and can also be saved to the library to open with the reader on the Sources page.",
   "设置：学习库与 AI 模型": "Settings: library and AI model",
   "界面按你的习惯调": "Make the interface yours",
-  "「设置 › 界面」换语言、深色或护眼纸色、整体大小。嫌首页和侧栏太满，打开最上面的「简洁版」，只留练题常用的部分，随时能切回。": "Settings › Interface changes the language, a dark or paper look, and the overall size. If the home page and sidebar feel crowded, turn on “Lite view” at the top: it keeps what you use to practise, and you can switch back at any time.",
+  "「设置 › 界面」换语言、深色或护眼纸色、整体大小。嫌首页和侧栏太满，在最上面的「界面模式」里选「简洁」，只留练题常用的部分，随时能切回。": "Settings › Interface changes the language, a dark or paper look, and the overall size. If the home page and sidebar feel crowded, choose “Lite” under “Interface mode” at the top: it keeps what you use to practise, and you can switch back at any time.",
   "出题、讲解和提问需要一个 AI 模型；复习练习和这次导览都不需要。这里选学习库放在哪个文件夹，也选用哪个模型出题；模型的密钥在 DSH 的「设置 › 模型」里填，不在这里填。": "Making questions, explanations and answers need an AI model; reviewing and this tour do not. Here you choose the folder the library lives in and which model makes the questions. The model’s key is entered in DSH under “Settings › Models”, not here.",
   "还没有可用的模型：先在 DSH 的「设置 › 模型」里填好密钥，再回到这里选用它。": "No model is available yet: enter the key in DSH under “Settings › Models” first, then come back here to choose it.",
   "点「添加资料」就能开始。示例数据可以随时在这里移除，你自己的资料和记录不受影响。": "Choose “Add source” to begin. You can remove the sample data here at any time; your own sources and records are not affected.",
