@@ -51,6 +51,7 @@ const m = await loadUi(`
   export { useCustomLink } from './ui/custom-convert-link.js';
   export { SETUP_FAILED_WHAT } from './ui/install/install-diagnostics.js';
   export { default as PageAsk, pageWords, pageReasons } from './ui/document-preview/PageAsk.jsx';
+  export { UnreadImageNotice } from './ui/document-preview/reader/ReadingSections.jsx';
   export { FINDER_ENTRIES, entryTags } from './ui/finder/entries.js';
   export { withAvailability } from './ui/finder/availability.js';
   export { guidanceItemsFor } from './ui/guidance/registry.js';
@@ -249,6 +250,16 @@ test('the shared unit keeps a neutral sentence and a place’s own copy words on
 });
 
 const pageAsk = (empty) => () => h(m.PageAsk, { scope: { page: 2, empty, chars: 10 }, handOff: { title: '讲义', page: 2 }, thread: { nodes: [] }, askReady: true, modelReady: true, total: 9 });
+
+test('阅读器: no hover text of the desktop’s “复制给 agy CLI” speaks of a workspace', () => {
+  const unread = skipped => () => h(m.UnreadImageNotice, { page: 2, text: '一页文字', skipped, unreadImages: { title: '讲义', format: 'pdf', canRenderImage: true } });
+  for (const [name, view] of [['PageAsk with text', pageAsk(false)], ['PageAsk without text', pageAsk(true)], ['unread page', unread(false)], ['skipped page', unread(true)]]) {
+    const shown = desktopClean(view, name);
+    assert.match(shown.zh, /复制给 agy CLI/, `${name}: the control is drawn`);
+    assert.doesNotMatch(shown.zh, /工作区/, name);
+    assert.doesNotMatch(shown.en, /workspace/i, name);
+  }
+});
 
 test('阅读器按页提问: the forward line, lead, first hint and refusal name no main chat on the desktop', () => {
   assert.match(desktopClean(pageAsk(false), 'PageAsk with text').zh, /想让外部 AI 接着讲（连这一页的截图路径一起复制）：/);
