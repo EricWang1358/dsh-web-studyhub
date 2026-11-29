@@ -8,7 +8,7 @@ import LiveLocalCard from './LiveLocalCard.jsx';
 import LiveLoopbackCard from './LiveLoopbackCard.jsx';
 import { KEY_FIELDS, providerOf, providersFor } from '../lib/audio-providers.js';
 import { REQUEST_LIMIT_MINUTES } from '../lib/audio-formats.js';
-import { TEXT_CONCURRENCY, textConcurrencyLimits } from '../lib/audio-text-concurrency.js';
+import { TEXT_CONCURRENCY, textLimitsUnder } from '../lib/contexts/audio/text-concurrency.js';
 import { audioFocusPending, audioFocusTarget, requestAudioSettingsFocus, takeAudioSettingsFocus } from './audio-focus.js';
 import { useInjectCss } from './shared.js';
 import css from './audio-settings.css';
@@ -80,7 +80,7 @@ function KeyCard({ provider, state, onSaved, recommended }) {
  * runs and says so; the saved number is left as it is, and applies again where there is no cap.
  */
 function TextConcurrencyField({ view, host, disabled, onChange }) {
-  const { max } = textConcurrencyLimits(view, host?.maxConcurrency !== undefined ? { maxConcurrency: host.maxConcurrency } : undefined);
+  const { max } = textLimitsUnder(view, host?.maxConcurrency);
   const saved = view.textConcurrency ?? TEXT_CONCURRENCY.default, standard = Math.min(TEXT_CONCURRENCY.default, max);
   const capped = max < TEXT_CONCURRENCY.max;
   const hint = [

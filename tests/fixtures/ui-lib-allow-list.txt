@@ -11,7 +11,6 @@ lib/ask-prompt.js
 lib/assist-contract.js
 lib/audio-formats.js
 lib/audio-providers.js
-lib/audio-text-concurrency.js
 lib/board-model.js
 lib/book-flip.js
 lib/book-settings.js
@@ -20,6 +19,7 @@ lib/case-study.js
 lib/chemistry-balance.js
 lib/cloze-text.js
 lib/contexts/audio/live-excerpt-selection.js
+lib/contexts/audio/text-concurrency.js
 lib/contexts/generation/book/plan-parts.js
 lib/contexts/generation/paper-selection.js
 lib/contexts/generation/presets.js
