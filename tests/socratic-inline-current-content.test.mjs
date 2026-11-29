@@ -28,20 +28,20 @@ const revealed = async (service, cardId, language) => (await service.call('socra
 test('a cloze with no prompt: the drawer shows its sentence with blanks, and the reference answer lists the blanks in the interface language', async (t) => {
   const service = await setup(t, [pureCloze('c1'), pureCloze('c2')]);
   assert.equal((await service.call('socratic.get', { ...ref('c1'), language: 'en' })).prompt, 'The ＿＿ restores ＿＿.');
-  assert.equal(await revealed(service, 'c1', 'en'), '**Reference answer**: Originator; snapshots');
-  assert.equal(await revealed(service, 'c2', 'zh'), '**参考答案**：Originator；snapshots');
+  assert.equal(await revealed(service, 'c1', 'en'), '**Reference answer**: Originator; snapshots (saved checkpoints)');
+  assert.equal(await revealed(service, 'c2', 'zh'), '**参考答案**：Originator；snapshots (saved checkpoints)');
 });
 
 test('edit the cloze, then read again: the stem, the reference answer and the tutor payload are the new ones', async (t) => {
   const model = tutor({ reply: 'What do you see?', understood: false, help: 'none' });
   const service = await setup(t, [pureCloze('c1', { prompt: 'STALE_PROMPT {{b1}}', answer: 'STALE_ANS' })], model.complete);
-  await service.call('card.update', { ...ref('c1'), reason: 'reword', patch: { cloze: { text: 'Updated {{b1}} text.', answers: [{ id: 'b1', value: 'NewVal' }] } } });
+  await service.call('card.update', { ...ref('c1'), reason: 'reword', patch: { cloze: { text: 'Updated {{b1}} text.', answers: [{ id: 'b1', value: 'NewVal', accept: ['New synonym'] }] } } });
   const view = await service.call('socratic.get', ref('c1'));
   assert.equal(view.prompt, 'Updated ＿＿ text.', 'the stem is the new sentence');
-  assert.equal(await revealed(service, 'c1', 'en'), '**Reference answer**: NewVal');
+  assert.equal(await revealed(service, 'c1', 'en'), '**Reference answer**: NewVal (New synonym)');
   await service.call('socratic.step', { ...ref('c1'), text: 'I think it is about restoring' });
   assert.equal(model.calls[0].card.question, 'Updated ＿＿ text.');
-  assert.equal(model.calls[0].card.referenceAnswer, 'NewVal');
+  assert.equal(model.calls[0].card.referenceAnswer, 'NewVal (New synonym)');
 });
 
 test('edit the options of a choice question: the reference answer and the tutor payload follow the options marked right', async (t) => {
