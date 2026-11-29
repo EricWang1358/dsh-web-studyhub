@@ -276,6 +276,29 @@ test('legacy rescue links require an unambiguous card in the lesson course', () 
     targetCardRefs: [{ deckId: 'missing', cardId: 'unique' }, { deckId: 'foreign', cardId: 'unique' }] }).cardsLinked, 0);
 });
 
+test('rescue plans keep the latest wrong answer across voice, rubric, legacy and oral attempts', () => {
+  const source = { id: 'source', title: 'Sequences', text: 'Uniform convergence lets us interchange a limit and an integral on a closed interval.', courses: ['Analysis'] };
+  const kinds = { voice: 'cloze', open: 'open', legacy: 'case', oral: 'flashcard' };
+  const cards = Object.entries(kinds).map(([id, kind]) => ({ id, kind, topic: 'Sequences', prompt: `Explain ${id}`, answer: 'Uniform convergence', citations: [{ sourceId: source.id, quote: source.text }] }));
+  const miss = (quiz_id, fields) => ({ deckId: 'deck', quiz_id, grade: 1, timestamp: '2026-10-03T10:00:00Z', ...fields });
+  const state = {
+    decks: [{ id: 'deck', title: 'Sequences', course: 'Analysis', cards }], sources: [source],
+    attempts: [
+      miss('voice', { assessment: 'coach-sync', learnerAnswer: 'I said pointwise convergence', reason: 'The condition was missing' }),
+      miss('open', { assessment: 'rubric', runId: 'review', learnerAnswer: 'old attempt copy' }),
+      miss('legacy', { assessment: 'rubric', answer: 'I used the wrong interval' }),
+      miss('oral', { assessment: 'oral', runId: 'oral-run' }),
+    ],
+    runs: [{ id: 'review', deckId: 'deck', entries: [{ card: cards[1], feedback: { answer: 'I omitted the uniform bound' } }] }],
+    oralRuns: [{ id: 'oral-run', deckId: 'deck', entries: [{ card: cards[3], answer: 'I claimed continuity was sufficient' }] }],
+  };
+  const plan = planCompanionBuild(state, { mode: 'rescue', deckId: 'deck', cardIds: cards.map(card => card.id), language: 'en' });
+  assert.deepEqual(plan.rescueContext.cards.map(card => card.chosenWrongAnswer), [
+    'I said pointwise convergence', 'I omitted the uniform bound', 'I used the wrong interval', 'I claimed continuity was sufficient',
+  ]);
+  assert.equal(plan.rescueContext.cards[0].feedbackReason, 'The condition was missing');
+});
+
 test('2. End-to-end fake-model pipeline: Stubborn card -> rescue build -> compile/mount -> card.companionRef & hid -> progress recorded', async (t) => {
   const tmp = await mkdtemp(join(tmpdir(), 'study-rescue-e2e-'));
   const storeDir = join(tmp, 'library');

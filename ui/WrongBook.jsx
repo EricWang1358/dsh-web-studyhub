@@ -532,10 +532,13 @@ function RowDetail({ id, item, course, detail, variants, recs, shortName, rescue
               <dl className="wb-facts">
                 <DetailLine label={ui("上次答错")}>{detail.missedAt ? formatDateTime(detail.missedAt, "stamp") : ""}</DetailLine>
                 {hasClozeContext ? (
-                  <DetailLine label={ui("填空上下文")}>
-                    <Cloze card={{ kind: "cloze", cloze: detail.cloze }} values={detail.clozeAnswers || {}} onChange={() => {}} disabled
-                      details={detail.clozeDetails || null} solution={{ cloze: detail.cloze }} />
-                  </DetailLine>
+                  <>
+                    {yourAnswerText && !Object.keys(detail.clozeAnswers || {}).length && <DetailLine label={ui("你的答案")} plain>{yourAnswerText}</DetailLine>}
+                    <DetailLine label={ui("填空上下文")}>
+                      <Cloze card={{ kind: "cloze", cloze: detail.cloze }} values={detail.clozeAnswers || {}} onChange={() => {}} disabled
+                        details={detail.clozeDetails || null} solution={{ cloze: detail.cloze }} />
+                    </DetailLine>
+                  </>
                 ) : hasCompare ? (
                   <div className="wb-compare">
                     <DetailLine label={ui("你的答案")} plain>{yourAnswerText}</DetailLine>
@@ -570,6 +573,7 @@ function RowDetail({ id, item, course, detail, variants, recs, shortName, rescue
                 {detail.oralFeedback?.reason && (
                   <DetailLine label={ui("口头评估反馈")}>{detail.oralFeedback.reason}</DetailLine>
                 )}
+                <DetailLine label={ui("带学反馈")} plain>{detail.reason}</DetailLine>
                 {showExplanation && <DetailLine label={ui("解析")}>{detail.explanation}</DetailLine>}
                 <DetailLine label={ui("易错点")} collapseAt={LONG_MISCONCEPTION_CHARS}>{detail.misconception}</DetailLine>
               </dl>
