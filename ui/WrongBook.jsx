@@ -18,6 +18,7 @@ import { Badge, Banner, Button, ChunkedRows, Combobox, DisclosureToggle, foldLab
 import { scrollToAnchor } from './tour/anchor.js';
 import { HandOff } from './hand-off/HandOff.jsx';
 import { hasChatHost } from './hand-off/use-hand-off.js';
+import { hostWords } from './host-copy.js';
 import { leechLimits } from '../lib/leech.js';
 import { wrongbookClinic } from '../lib/practice-settings.js';
 import { isJsonCardSource } from '../lib/source-provenance.js';
@@ -212,8 +213,8 @@ function LeechMark({ limits }) {
 }
 
 /** What each rescue action does, said where its button is. */
-const rescueTip = (kind) => kind === 'experiment'
-  ? tip(ui('围绕你上次选错的点做一个 3–4 页交互实验（约 15–30 秒，1–2 次模型调用）；没配生成模型时可走主会话零密钥编译。'), ui('做完关闭窗口后会直接回到这道题。'))
+const rescueTip = (kind, canChat = true) => kind === 'experiment'
+  ? tip(ui(hostWords(canChat, '围绕你上次选错的点做一个 3–4 页交互实验（约 15–30 秒，1–2 次模型调用）；没配生成模型时可走主会话零密钥编译。', '围绕你上次选错的点做一个 3–4 页交互实验（约 15–30 秒，1–2 次模型调用）；要先配好生成模型。')), ui('做完关闭窗口后会直接回到这道题。'))
   : kind === 'fix'
     ? tip(ui('记下「这题有问题」，由后台助教检查并修这道题；没有可用模型时会提示先配好模型。有模型时会调用轻量模型，出错时最多再试 2 次。'), ui('会直接改这张卡；完成时信箱会提醒你，在信箱里可以一步撤销。'))
     : kind === 'easier'
@@ -243,7 +244,7 @@ function LeechRescue({ item, course, detail, companionTarget, experimentState, d
     <Button variant={variant} size="sm" iconEnd="arrow-right" data-rescue="experiment-open" disabled={disabled}
       onClick={() => onOpenExperiment(readyCompanion)}>{ui("打开 4 页交互实验")}</Button>
   ) : (
-    <Tooltip layer content={rescueTip('experiment')}>
+    <Tooltip layer content={rescueTip('experiment', canChat)}>
       <Button variant={variant} size="sm" icon="sparkle" data-rescue="experiment" busy={experimentRunning}
         disabled={disabled || experimentRunning} lock={rescuing}
         onClick={() => onStartExperiment?.(item, hasDetail ? detail : null)}>{ui("做一个 4 页交互实验")}</Button>
@@ -821,7 +822,7 @@ function WrongBookClinic({
                     <Button variant="secondary" size="sm" wrap iconEnd="arrow-right" data-clinic-rescue="open"
                       onClick={() => onOpenCompanion?.(readyCompanion)}>{ui("打开 4 页交互实验")}</Button>
                   ) : (
-                    <Tooltip layer content={rescueTip('experiment')}>
+                    <Tooltip layer content={rescueTip('experiment', canChat)}>
                       <Button variant="secondary" size="sm" wrap icon="sparkle" data-clinic-rescue="start"
                         busy={expRunning} disabled={busy || loading || expRunning}
                         onClick={() => onRescueCluster(lane, jobKey)}>

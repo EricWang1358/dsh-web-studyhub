@@ -12,6 +12,10 @@ const m = await loadUi(`
   export { TOUR_STEPS, availableTourSteps, tourStepCopy } from './ui/tour/steps.js';
   export { default as FocusIntakeDialog } from './ui/FocusIntakeDialog.jsx';
   export { default as BookBackupHint } from './ui/study-map/BookBackupHint.jsx';
+  export { WrongBookView } from './ui/WrongBook.jsx';
+  export { rescueGate } from './ui/wrongbook-model.js';
+  export { IngestBanner } from './ui/app/AppBanners.jsx';
+  export { StatsView } from './ui/Dashboard.jsx';
   export { handOffText } from './ui/agent-prompts/index.js';
   export { TOOL_REPAIRS } from './ui/agent-prompts/setup-repairs.js';
   export { default as NotebookDirectory } from './ui/study-map/NotebookDirectory.jsx';
@@ -540,6 +544,50 @@ test('用 Archify 画骨架 on the desktop gives the outside AI the project page
     assert.match(text, /https:\/\/github\.com\/tt-a1i\/archify/);
   }
   assert.match(await handedOver(DSH_HOST, 'skeleton.archify', input), /给我这条安装命令（命令里的 web 换成我在用的 profile，桌面版通常是 desktop），不要自己画别的图代替：`dsh plugin --profile web add /);
+});
+
+/* ── 11. sentences outside the hand-off buttons: 错题本, the recording banner, the old study-flow records ─────────────── */
+
+const leechRow = { deckId: 'd1', deckTitle: '题组', cardId: 'c1', topic: '主题', prompt: '第一题？', assessment: 'graded', lastGrade: 1, lastAt: '2026-10-01T10:00:00Z', kind: 'quiz', leech: true };
+const wrongBook = () => h(m.WrongBookView, {
+  data: { root: 'r', decks: [{ id: 'd1', course: 'C', title: '题组' }], focus: { course: 'C', courses: [{ name: 'C' }] }, model: { ready: true }, settings: {} },
+  course: 'C', items: [leechRow], counts: { total: 1, graded: 1, self: 0, oral: 0, rubric: 0 }, loading: false, err: '', page: 0, pageSize: 100, hasMore: false, recs: null,
+  coach: { enabled: true, consent: true, ready: 0, preparing: false, preparingCards: [], readyCards: [], failedCards: [], tasks: [] },
+  details: { c1: { deckId: 'd1', cardId: 'c1', correctAnswer: 'A', explanation: '因为…', yourAnswer: 'B', missedAt: '2026-10-01T10:00:00Z' } },
+  initial: { expanded: ['c1'] }, onCourse: noop, onReload: noop, onPage: noop, onLoadDetail: noop, onPractice: noop, onPracticePrepared: noop,
+  onGenerate: async () => ({}), onOpenSettings: noop, onRescue: noop, onStartExperiment: noop });
+
+test('错题本: the experiment button’s hover on the desktop offers no main-chat way; DSH keeps it', () => {
+  const desktop = desktopClean(wrongBook, 'WrongBookView with an opened 顽固题');
+  assert.match(desktop.zh, /约 15–30 秒，1–2 次模型调用）；要先配好生成模型。/);
+  assert.match(render(withHost(DSH_HOST, wrongBook())), /1–2 次模型调用）；没配生成模型时可走主会话零密钥编译。/);
+});
+
+test('错题本 and 复习全书: a host with no main chat is never given the main-chat hand-off box for the experiment', () => {
+  assert.equal(m.rescueGate('experiment', { modelReady: false, canChat: false }).type, 'no-model');
+});
+
+const ingestBanner = (host) => inApp(m, h(m.IngestBanner), { host, data: { ingest: { deckTitle: '错题', added: 2 } } });
+
+test('录题中 on the desktop does not send the learner to the main chat; DSH keeps the line', () => {
+  for (const language of ['zh', 'en']) clean(render(ingestBanner(DESKTOP_HOST), language), language, 'IngestBanner');
+  assert.match(render(ingestBanner(DESKTOP_HOST)), /桌面版里没有对话可以贴题；用不到时点「停止录题」。/);
+  assert.match(render(ingestBanner(DSH_HOST)), /在主会话里直接贴题目或截图即可/);
+});
+
+const statsPage = () => h(m.StatsView, { course: '*', onOpenWorkflowSession: noop, onStartScope: noop,
+  data: { decks: [], courses: [], attempts: [], workflowSessions: [{ id: 'w1', title: '一次学习记录', course: '', updatedAt: '2026-09-01T00:00:00Z' }] },
+  stats: { today: '2026-10-01', streak: 0, totalAttempts: 0, rates: {}, heatmap: [], trend: [], forecast: [], mastery: { total: 0, counts: { mastered: 0, familiar: 0, learning: 0, weak: 0, new: 0 } }, weak: [], rubricSkills: [] } });
+
+test('历史学习流记录 on the desktop says the course’s 学法 took over, without the main chat; DSH keeps the line', () => {
+  const desktop = desktopClean(statsPage, 'StatsView with old study-flow records');
+  assert.match(desktop.zh, /学习流已退役，现由每门课的「学法」替代；此前的学习记录保留供随时查阅。/);
+  assert.match(render(withHost(DSH_HOST, statsPage())), /现由每门课的「学法」与主会话带学替代/);
+});
+
+test('创建题组 on the desktop has no 在主会话里录题 way in, so its page is not reachable', () => {
+  assert.doesNotMatch(render(withHost(DESKTOP_HOST, generatePage(false))), /在主会话里录题/);
+  assert.match(render(withHost(DSH_HOST, generatePage(true))), /在主会话里录题/);
 });
 
 /* ── the guard ───────────────────────────────────────────────────────────────────────────────────────────────────────── */

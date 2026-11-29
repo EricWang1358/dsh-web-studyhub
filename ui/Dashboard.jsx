@@ -14,6 +14,8 @@ import { joinMeta, META_DOT } from "./format.js";
 import { ModelUsage } from "./TokenUsage.jsx";
 import { Badge, Button, EmptyState, ErrorState, Icon, LoadingState, PageHeader, Tooltip } from "./components/index.js";
 import { useStudy } from "./study-context.jsx";
+import { hasChatHost } from './hand-off/use-hand-off.js';
+import { hostWords } from './host-copy.js';
 import { MEASURES, THIN_DATA, enoughAnswers } from "./mastery-terms.js";
 import LazySealAlbumTrigger from "./seal-press/LazySealAlbumTrigger.jsx";
 
@@ -86,7 +88,8 @@ export function StatsView({
   onEditTimeLog, onRemoveTimeLog, onOpenToday,
   onStartScope, onLibrary, onCreate, onSources, onManageCourses, onOpenWorkflowSession, onOpenWorkflowArchive,
 }) {
-  const { busy } = useStudy();
+  const { busy, host } = useStudy();
+  const canChat = hasChatHost(host);
   const decks = localDecks ?? decksInCourse(data, course);
   const scopedAttempts = useMemo(() => scopedAttemptsOf(data, course, decks), [data, decks, course]);
   const historicalFlows = useMemo(() => {
@@ -311,7 +314,7 @@ export function StatsView({
                   </span>
                 </summary>
                 <div className="dash-fold__body">
-                  <p className="muted small">{ui("学习流已退役，现由每门课的「学法」与主会话带学替代；此前的学习记录保留供随时查阅。")}</p>
+                  <p className="muted small">{ui(hostWords(canChat, "学习流已退役，现由每门课的「学法」与主会话带学替代；此前的学习记录保留供随时查阅。", "学习流已退役，现由每门课的「学法」替代；此前的学习记录保留供随时查阅。"))}</p>
                   {historicalFlows.length > 0 ? (
                     <ul className="dash-weak">
                       {historicalFlows.map((item) => (
