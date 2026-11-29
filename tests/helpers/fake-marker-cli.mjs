@@ -29,18 +29,27 @@ const TRACEBACKS = {
     '    return forward_call(*args, **kwargs)',
     '           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^',
     'torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 2.00 GiB. GPU 0 has a total capacity of 4.00 GiB'],
+  import: ["ModuleNotFoundError: No module named 'surya'"],
 };
-if (state.failStart === start) {
-  if (state.traceback) {
+function crash(traceback) {
+  if (traceback) {
     const frames = Array.from({ length: 30 }, (_, index) => `  File "C:\\Users\\Learner Name\\marker-env\\Lib\\site-packages\\marker\\step${index}.py", line ${index + 1}, in call\n    value = run(${index})\n            ^^^^^^^^^`);
-    console.error(['Traceback (most recent call last):', ...frames, ...TRACEBACKS[state.traceback]].join('\n'));
+    console.error(['Traceback (most recent call last):', ...frames, ...TRACEBACKS[traceback]].join('\n'));
   } else console.error('OCR backend unavailable');
   process.exit(1);
 }
+if (state.failStart === start) crash(state.traceback);
 if (state.delayStart === start) await wait(60_000);
+// A window the machine cannot do whole: more than `over` pages, or any window that holds `page` (zero-based). `how`: 'hang', 'empty' (ends well, writes nothing),
+// 'partial' (the last page is missing), else a crash with the `how` traceback.
+const { over = Infinity, page, how } = state.tooBig || {};
+const hard = end - start + 1 > over || (start <= page && page <= end) ? how : null;
+if (hard === 'hang') await wait(60_000);
+if (hard === 'empty') process.exit(0);
+if (hard && hard !== 'partial') crash(hard);
 const stem = basename(args[0], '.pdf'), folder = join(at('--output_dir'), stem);
 await mkdir(folder, { recursive: true });
-const text = Array.from({ length: end - start + 1 }, (_, index) => {
+const text = Array.from({ length: end - start + (hard === 'partial' ? 0 : 1) }, (_, index) => {
   const page = start + index;
   return `{${page}}${'-'.repeat(48)}\n\n${state.blank?.includes(page) ? '' : `Marker page ${page + 1} text`}`;
 }).join('\n\n');

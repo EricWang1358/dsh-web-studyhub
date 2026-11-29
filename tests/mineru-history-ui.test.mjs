@@ -131,6 +131,12 @@ test('a failed row: the stage and the reason in plain words, and a retry that do
   assert.match(html, /用时 10 分钟/);
 });
 
+test('a row that failed while saving names that stage as a step in progress in English, not as the Live Class save button', () => {
+  const failedSave = failed({ phase: 'save', failure: { stage: 'save', reason: 'MinerU 没能转换这一段文件（可能是文件受保护或内容异常）。' } });
+  assert.match(render(view([failedSave])), /在「存为资料」阶段没能完成/);
+  assert.match(render(view([failedSave]), 'en'), /Did not finish at the “Saving as material” stage/);
+});
+
 test('a failed row that cannot resume says why and how to go on', () => {
   const html = render(view([failed({ canRetry: false })]));
   assert.doesNotMatch(html, />接着做/);

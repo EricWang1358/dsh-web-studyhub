@@ -321,7 +321,7 @@ const dayHeading = group => {
 const STATUS_TEXT = { running: () => ui('进行中'), complete: () => ui('已完成'), failed: () => ui('没有完成'), cancelled: () => ui('已取消'), interrupted: () => ui('被中断'), held: () => ui('等你导入') };
 const STATUS_TONE = { running: 'info', complete: 'success', failed: 'error', cancelled: 'neutral', interrupted: 'warning', held: 'info' };
 const STAGE_TEXT = { start: () => ui('启动'), 'start-service': () => ui('启动本机服务'), queued: () => ui('排队'), split: () => ui('切分 PDF'), upload: () => ui('上传'), parse: () => ui('云端解析'), local: () => ui('本地解析'),
-  download: () => ui('下载结果'), merge: () => ui('合并各段'), save: () => ui('保存为资料') };
+  download: () => ui('下载结果'), merge: () => ui('合并各段'), save: () => ui('存为资料') };
 
 function HistoryRow({ row, now, working, onOpen, onShowJob, onEditHeld, onRetry, onRemove, onOpenSettings, onRestored }) {
   const canChat = hasChatHost(useStudy().host);

@@ -222,6 +222,14 @@ test('after the class both save buttons are always usable: no disabled button wh
   assert.doesNotMatch(footer, /aria-busy/);
 });
 
+test('English: the save button reads as an action, and the lines that send the learner to it name that same label', () => {
+  const footer = render(page({ ...ENGLISH, ...ENDED }), 'en').match(/<footer class="live-footer">[\s\S]*?<\/footer>/)[0];
+  const label = footer.match(/<button[^>]*>(?:<[^>]+>)*([^<]+)</)?.[1];
+  assert.equal(label, 'Save as source', 'the primary footer button is an action, not a progress line');
+  assert.match(textOf(footer), /“Save as source” is usually enough/, 'the proofread tooltip names the button');
+  assert.match(textOf(render(page(ENGLISH), 'en')), /choose “Save as source”/, 'the line under the end button names the button');
+});
+
 test('the one primary save says what it does, and the proofread one says how it differs (a Tooltip, never title=)', () => {
   const footer = render(page(ENDED)).match(/<footer class="live-footer">[\s\S]*?<\/footer>/)[0];
   assert.match(textOf(footer), /保存时会先补完润色和译文/);

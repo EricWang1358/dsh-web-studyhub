@@ -115,6 +115,11 @@ export function isRubricEligibleCardKind(kind: NormalizedKind, rawCardKind: stri
   );
 }
 
+/** A hands-on task outside a flashcard round (#1449): the library takes the check ([G], or task.check in the main chat) or a self-report, never a 0-5. */
+export function canReportTask(run: ReviewRun | null, feedback: CardFeedbackShape | null, isFinished: boolean): boolean {
+  return Boolean(run && !isFinished && !feedback && run.mode !== 'flashcard' && run.mode !== 'exam' && run.card?.kind === 'task');
+}
+
 export function resolvePracticeReturnOrigin(destPage: PageId): PracticeOriginKind {
   if (destPage === 'sources') return 'source';
   if (destPage === 'wrongbook') return 'wrongbook';
@@ -191,9 +196,10 @@ export function buildCardClaimedKeys(params: {
   isRubricEligibleKind: boolean;
   canAdjustGrade: boolean;
   canAckCorrection: boolean;
+  canSelfReport: boolean;
   kind: NormalizedKind;
 }): readonly string[] {
-  const { isActive, hasRun, isFinished, isRubricEligibleKind, canAdjustGrade, canAckCorrection, kind } = params;
+  const { isActive, hasRun, isFinished, isRubricEligibleKind, canAdjustGrade, canAckCorrection, canSelfReport, kind } = params;
   if (!isActive || !hasRun || isFinished) return [];
   const baseUtil = [
     ...CARD_UTIL_KEYS,
@@ -201,6 +207,7 @@ export function buildCardClaimedKeys(params: {
     ...(isRubricEligibleKind ? ['G'] : []),
     ...(canAdjustGrade ? ['J'] : []),
     ...(canAckCorrection ? ['K'] : []),
+    ...(canSelfReport ? ['P'] : []),
   ];
   // Claim option letters a-f for the entire lifecycle of choice cards (before AND after reveal/feedback)
   // so pressing b/c while reviewing the explanation never unexpectedly jumps to Board or CoursePicker (#1350).
@@ -219,6 +226,7 @@ export function buildReviewFooterHints(params: {
   kind: NormalizedKind;
   isRubricEligibleKind: boolean;
   needsRating: boolean;
+  canSelfReport: boolean;
   canRubricGrade: boolean;
   activeRubric: RubricSummaryShape | null;
   canAdjustGrade: boolean;
@@ -239,6 +247,7 @@ export function buildReviewFooterHints(params: {
     kind,
     isRubricEligibleKind,
     needsRating,
+    canSelfReport,
     canRubricGrade,
     activeRubric,
     canAdjustGrade,
@@ -270,8 +279,11 @@ export function buildReviewFooterHints(params: {
     }
   } else if (needsRating) {
     base.push({ key: '0-5', label: t(lang, 'FSRS评分', 'Rate 0-5') });
-  } else {
+  } else if (!canSelfReport) {
     base.push({ key: 'Enter / .', label: t(lang, '下一题', 'Next') });
+  }
+  if (canSelfReport) {
+    base.push({ key: 'P', label: t(lang, '自报写完', 'Self-report') });
   }
   if (canRubricGrade && !activeRubric) {
     base.push({ key: 'G', label: t(lang, 'AI评分', 'Grade') });
