@@ -116,6 +116,9 @@ if (coreOnly || smart) {
       ? `[test:core] running ${picked.coreCount} core guardrail suites (${concurrency || 'auto'} workers)\n`
       : `[test:smart] base=${baseRef} · ${changedPaths.length} changed path(s) -> ${picked.coreCount} core + ${picked.affectedCount} affected = ${picked.selected.length} suites (${concurrency || 'auto'} workers)\n`,
   );
+  // --fast was asked for, so slow files stay out; a changed one is named instead of disappearing without a word.
+  const leftOut = fast ? changedPaths.filter(path => slowList.has(path)) : [];
+  if (leftOut.length) process.stderr.write(`${['[test:smart] NOT run, because --fast leaves out slow files, although changed:', ...leftOut].join('\n  ')}\n`);
   if (explain) {
     for (const key of picked.selected) process.stderr.write(`  ${key}  [${picked.reasons.get(key) || 'core'}]\n`);
   }

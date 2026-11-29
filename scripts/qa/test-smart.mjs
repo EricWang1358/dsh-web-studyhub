@@ -204,7 +204,8 @@ export function selectSmartTests({
   const normalizedChanges = [...new Set(changedPaths.map(normalizeRelPath).filter(Boolean))];
   const candidates = new Map(); // testKey -> { priority, reason }
   const record = (testKey, priority, reason) => {
-    if (!allowedAffected(testKey)) return;
+    // Priority 0 is a test file that was itself changed: it runs even when it is slow.
+    if (priority === 0 ? !availableTests.has(testKey) : !allowedAffected(testKey)) return;
     const prev = candidates.get(testKey);
     if (!prev || priority < prev.priority) candidates.set(testKey, { priority, reason });
   };
