@@ -6,6 +6,7 @@
    esbuild cannot glob, so a new fragment must be imported and listed here; tests/wp1-i18n-fragments fails when a file in ui/locales is missing
    from ENGLISH_SOURCES. */
 import base from './locales/en.json';
+import desktopWords from './locales/en.desktop-words.json';
 import components from './locales/en.components.json';
 import importCopy from './locales/en.import.json';
 import generate from './locales/en.generate.json';
@@ -211,6 +212,7 @@ export const ENGLISH_SOURCES = {
   'en.desk-play.json': deskPlayCopy,
   'en.mastery-map.json': masteryMapCopy,
   'en.pace.json': paceCopy,
+  'en.desktop-words.json': desktopWords,
   'en.lite-view.json': liteViewCopy,
 };
 

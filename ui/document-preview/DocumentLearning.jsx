@@ -10,7 +10,9 @@ import { usePolling } from '../use-polling.js';
 import { selectionRequest } from './selection.js';
 import { SelectionJobList } from './SelectionJobs.jsx';
 import QuickIntents from './QuickIntents.jsx';
-import PageAsk, { PAGE_REFUSED, pageReasons } from './PageAsk.jsx';
+import PageAsk, { pageReasonOf } from './PageAsk.jsx';
+import { hasChatHost } from '../hand-off/use-hand-off.js';
+import { useStudy } from '../study-context.jsx';
 import { pageKey, pageSelection, pagesLabel, pagesOf, pagesText } from './page-scope.js';
 import { handOffOriginal } from './original-file.js';
 import { askRequest, pageDraftKey, retryOf } from './ask-request.js';
@@ -153,6 +155,7 @@ export function LearningPanel({ capture, scope = null, jobsOnly = false, pageHan
 
 /** One resolved selection feeds both grounded questions and reviewed, incremental publication (a background job). */
 export default function DocumentLearning({ call, document, capture, scope = null, jobsOnly = false, pageTotal = 0, onPage, onRange, pageImages, data, annotation, usedBy, primary = true, onPublished, onOpenCard, onOpenDeck, onPractice, onStarted, isCurrent = () => true }) {
+  const canChat = hasChatHost(useStudy().host);
   const toast = useToast();
   const [resolution, setResolution] = useState(null), [resolving, setResolving] = useState(false);
   const [question, setQuestion] = useState(''), [questionLabel, setQuestionLabel] = useState(''), [thread, setThread] = useState(emptyThread), [refused, setRefused] = useState(''), [refusedWhy, setRefusedWhy] = useState(''), [keepBusy, setKeepBusy] = useState(false), [keepError, setKeepError] = useState(''), [savedLocal, setSavedLocal] = useState(() => new Set()), [focusId, setFocusId] = useState('');
@@ -306,7 +309,7 @@ export default function DocumentLearning({ call, document, capture, scope = null
       ensureCurrent();
       if (value.status !== 'answered') {
         if (nodeOf(threadRef.current, id)) { if (page) setPageRefusal(value); else setResolution(value); }
-        settle(current => failNode(current, id, ui((page ? pageReasons : statusLabels)[value.status] || (page ? PAGE_REFUSED : '这段文字暂时无法提问。'))));
+        settle(current => failNode(current, id, ui(page ? pageReasonOf(value.status, canChat) : statusLabels[value.status] || '这段文字暂时无法提问。')));
       } else {
         settle(current => answerNode(current, id, value.answer));
         // A page cut at the evidence cap is said under the box, with the question 接着读 goes on with; only a first-level question moves it (a question inside an answer reads that answer's part).

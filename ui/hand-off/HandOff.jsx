@@ -4,6 +4,7 @@ import { Button, TextArea, Tooltip } from '../components/index.js';
 import { useInjectCss } from '../shared.js';
 import { useStudy } from '../study-context.jsx';
 import { COPY_PROMPT_LABEL, HAND_OFF_LABEL, handOffTip, hasChatHost, useHandOff } from './use-hand-off.js';
+import { hostWords } from '../host-copy.js';
 import css from './hand-off.css';
 
 /* 「发给主会话」 as drawn (the hand-off plan, section 1.2; ui/hand-off/use-hand-off.js does the work). One label everywhere, its rule on hover and focus
@@ -24,17 +25,15 @@ export function HandOffButton({ shape = 'link', size = 'sm', what = '', copyWhat
   useInjectCss(css, 'study-hand-off');
   const { host } = useStudy();
   const canChat = hasChatHost(host);
-  const effectiveLabel = !canChat
-    ? (copyLabel || (label === HAND_OFF_LABEL || String(label).includes('主会话') ? COPY_PROMPT_LABEL : label))
-    : label;
-  const effectiveWhat = !canChat && copyWhat ? copyWhat : what;
+  // A label that names the chat, with no copy words of the place's own, becomes 复制提示词.
+  const effectiveLabel = hostWords(canChat, label, copyLabel) || COPY_PROMPT_LABEL;
   const variant = VARIANT[shape] || 'link', text = ui(effectiveLabel);
   const chatButton = shape === 'icon'
     ? <Button variant={variant} size={size} icon="chat" className="sh-btn--icon sh-handoff__btn" data-tour="hand-off" aria-label={text} aria-busy={busy || undefined} disabled={disabled || busy} onClick={onClick} {...rest} />
     : <Button variant={variant} size={size} icon="external" className="sh-handoff__btn" data-tour="hand-off" aria-busy={busy || undefined} disabled={disabled || busy} onClick={onClick} {...rest}>{text}</Button>;
   const waiting = { 'aria-busy': busy || undefined, disabled: disabled || busy };
   const button = canChat ? chatButton : <CopyPromptButton iconOnly={shape === 'icon'} variant={variant} size={size} text={text} onClick={onClick} rest={{ ...waiting, ...rest }} />;
-  return <Tooltip layer content={handOffTip(effectiveWhat, canChat)} anchorClassName={anchorClassName}>{button}</Tooltip>;
+  return <Tooltip layer content={handOffTip(what, canChat, copyWhat)} anchorClassName={anchorClassName}>{button}</Tooltip>;
 }
 
 /* A host with no main chat (the desktop edition) has no window to hand anything to: the same control copies the prompt and the learner stays,
@@ -64,7 +63,7 @@ export function HandOff({ id, input, what = '', copyWhat = '', lead = '', copyLe
     try { const outcome = await send(id, input, { said }); onSent?.(outcome); } finally { flight.current = false; setSending(false); }
   };
   const button = <HandOffButton shape={shape} label={label} copyLabel={copyLabel} what={what} copyWhat={copyWhat} busy={sending} disabled={disabled} onClick={go} data-hand-off={id} {...rest} />;
-  const effectiveLead = !canChat && copyLead ? copyLead : lead;
+  const effectiveLead = hostWords(canChat, lead, copyLead);
   if (!effectiveLead) return className ? <span className={className}>{button}</span> : button;
   return (
     <span className={['sh-handoff', shape === 'quiet' && 'sh-handoff--quiet', className].filter(Boolean).join(' ')}>
@@ -79,12 +78,14 @@ export function HandOff({ id, input, what = '', copyWhat = '', lead = '', copyLe
  * fills the box; input(text, prepared): the entry's input made from what was typed (the entry's builder puts it in a request fence) and what prepare returned;
  * prepare(text): the write before the hand-off (a flow saved, notes saved), resolving to what input needs, or `false` to stop (the place said why itself);
  * submitLabel: 「保存并发给主会话」 when a write comes first; needsText: the button waits for a word; disabled: the place's own reasons; rows: the box's height;
- * children: a control above the box (the extension's intent). The box empties once it was handed over.
+ * children: a control above the box (the extension's intent). The box empties once it was handed over. copyWhat, copyPlaceholder: the same where there is no
+ * main chat (ui/host-copy.js).
  */
-export function HandOffForm({ id, input, prepare, chips = [], placeholder = '', label = '', what = '', said = '', submitLabel = HAND_OFF_LABEL, needsText = false, disabled = false, rows = 3,
-  onSent, maxLength = 600, className, children }) {
+export function HandOffForm({ id, input, prepare, chips = [], placeholder = '', copyPlaceholder = '', label = '', what = '', copyWhat = '', said = '', submitLabel = HAND_OFF_LABEL,
+  needsText = false, disabled = false, rows = 3, onSent, maxLength = 600, className, children }) {
   useInjectCss(css, 'study-hand-off');
-  const { send } = useHandOff();
+  const { send, canChat } = useHandOff();
+  const boxName = hostWords(canChat, label || HAND_OFF_LABEL) || COPY_PROMPT_LABEL, boxHint = hostWords(canChat, placeholder, copyPlaceholder);
   const [text, setText] = useState(''), [sending, setSending] = useState(false), flight = useRef(false);
   const waiting = disabled || (needsText && !text.trim());
   const go = async () => {
@@ -106,10 +107,10 @@ export function HandOffForm({ id, input, prepare, chips = [], placeholder = '', 
       </div>}
       {children}
       <TextArea className="sh-handoff-form__box" rows={rows} maxLength={maxLength} value={text} disabled={disabled} onChange={event => setText(event.target.value)}
-        aria-label={label ? ui(label) : ui(HAND_OFF_LABEL)} placeholder={placeholder ? ui(placeholder) : undefined}
+        aria-label={ui(boxName)} placeholder={boxHint ? ui(boxHint) : undefined}
         onKeyDown={event => { if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); go(); } }} />
       <div className="sh-handoff-form__send">
-        <HandOffButton shape="secondary" what={what} label={submitLabel} busy={sending} disabled={waiting} type="submit" data-hand-off={id} />
+        <HandOffButton shape="secondary" what={what} copyWhat={copyWhat} label={submitLabel} busy={sending} disabled={waiting} type="submit" data-hand-off={id} />
       </div>
     </form>
   );

@@ -4,6 +4,7 @@ import { useStudy } from '../study-context.jsx';
 import { handOffText, isHandOff } from '../agent-prompts/index.js';
 import { withExternalCliNote } from '../agent-prompts/message.js';
 import { hasLanguageTail, languageTail } from '../agent-prompts/say.js';
+import { hostWords } from '../host-copy.js';
 
 /* 「发给主会话」, the one shared unit (the hand-off plan, section 1): every page that hands work to the main chat goes through here, with an id of the
    registry (ui/agent-prompts/index.js). It only ever fills the chat's input box (the learner presses send), never over what the learner already typed,
@@ -50,6 +51,7 @@ export function pictureLine(picture, attached) {
 }
 /** The input of a hand-off could not be read: the app's error toast, no seal. */
 export const HAND_OFF_FAILED = '没能发给主会话：{0}';
+export const COPY_PROMPT_FAILED = '没能复制提示词：{0}';
 
 /* Sentences one after another: one that does not end a sentence yet gets the language's full stop (a place's `what` may be a bare phrase), then a space
    after one that ends in a Latin character (English), none after a Chinese one. A closing quote or bracket after the end mark still counts as ended. */
@@ -61,8 +63,11 @@ export const joinSentences = parts => parts.filter(Boolean).reduce((text, part) 
   return `${ended}${/[!-~]$/.test(ended) ? ' ' : ''}${part}`;
 }, '');
 
-/** The Tooltip text: this place's `what` (optional, a catalogue key) and the fixed rule. */
-export const handOffTip = (what = '', canChat = true) => joinSentences([what ? ui(what) : '', ui(canChat ? HAND_OFF_RULE : COPY_PROMPT_RULE)]);
+/** The Tooltip text: this place's `what` (optional, a catalogue key; `copyWhat` where there is no main chat, ui/host-copy.js) and the fixed rule. */
+export const handOffTip = (what = '', canChat = true, copyWhat = '') => {
+  const own = hostWords(canChat, what, copyWhat);
+  return joinSentences([own ? ui(own) : '', ui(canChat ? HAND_OFF_RULE : COPY_PROMPT_RULE)]);
+};
 
 /** A prompt that does not say which language to answer in yet gets the one language sentence (a registered hand-off already ends with it). */
 export const withLanguageTail = text => (hasLanguageTail(text) ? text : `${String(text).trimEnd()}\n${languageTail(getUiLanguage())}`);
@@ -129,7 +134,8 @@ export async function deliverToChat({ host, prompt, said = '', picture, notify =
  *   send(id, input, { said }) -> Promise<'filled'|'kept'|'copied'|'shown'|'failed'>: `input` may be an async function (read what the message needs first); `picture` in
  *     the input (reader.page, pictureLine) travels beside the text;
  *     a write before the hand-off stays at the call site (await act(..., { rethrow: true }), then send with `said`). 'failed': the input could not be read.
- *   action(id, input, { what, said }) -> { label, icon: 'external', onClick, tip }: for a Feedback action/secondary, a CompactJobCard link, a FileDrop rejectAction.
+ *   action(id, input, { what, copyWhat, label, copyLabel, said }) -> { label, icon, onClick, tip }: for a Feedback action/secondary, a CompactJobCard link, a FileDrop
+ *     rejectAction, and the places that keep their own primary Button (`label`: their own words; `copyLabel`: the same where the host copies).
  *   item(id, input) -> { id, label, hint (the short rule), run }: a Menu item; Menu runs it when chosen (it does not reach onSelect; no dialog of its own).
  * An id the registry does not have throws at once.
  */
@@ -144,18 +150,18 @@ export function useHandOff() {
       text = handOffText(id, value ?? {}, getUiLanguage());
       picture = value?.picture;
     } catch (failure) {
-      notify({ text: uiFormat(HAND_OFF_FAILED, [errorMessage(failure)]), tone: 'error' });
+      notify({ text: uiFormat(canChat ? HAND_OFF_FAILED : COPY_PROMPT_FAILED, [errorMessage(failure)]), tone: 'error' });
       return 'failed';
     }
     return (await askInChat(text, { said, ...(picture ? { picture } : {}) })) || 'failed';
-  }, [askInChat, notify]);
-  const action = useCallback((id, input, { what = '', said = '' } = {}) => {
+  }, [askInChat, notify, canChat]);
+  const action = useCallback((id, input, { what = '', copyWhat = '', label = HAND_OFF_LABEL, copyLabel = '', said = '' } = {}) => {
     if (!isHandOff(id)) throw new Error(`Unknown hand-off: ${id}`);
     return {
-      label: ui(canChat ? HAND_OFF_LABEL : COPY_PROMPT_LABEL),
+      label: ui(hostWords(canChat, label, copyLabel) || COPY_PROMPT_LABEL),
       icon: canChat ? 'external' : 'copy',
       onClick: () => send(id, input, { said }),
-      tip: handOffTip(what, canChat),
+      tip: handOffTip(what, canChat, copyWhat),
     };
   }, [canChat, send]);
   const item = useCallback((id, input) => {

@@ -1,0 +1,11 @@
+{
+  "想让外部 AI 直接编排这节伴学课：": "Want an outside AI to put this companion lesson together directly:",
+  "复制生成这节交互伴学课的提示词，带上课程、主题与交互母版": "Copy the prompt that builds this interactive companion lesson, with the course, topic and interaction template",
+  "这一页没有能核对的文字：换一页再问，或用「复制给 agy CLI」交给能读本机图片的 AI。": "This page has no text that can be checked: turn to another page, or use “Copy for agy CLI” to give it to an AI that can read pictures on this computer.",
+  "点「复制给 agy CLI」：提示词里带上存好的页面截图路径，贴给能读这台电脑图片的 AI。": "Press “Copy for agy CLI”: the prompt carries the path of the saved page picture; paste it into an AI that can read pictures on this computer.",
+  "想让外部 AI 接着讲（连这一页的截图路径一起复制）：": "To have an outside AI go on (the page picture’s path is copied too):",
+  "点一个预设就直接提问；图表或扫描页可以点「复制给 agy CLI」，交给能读本机图片的 AI。": "Press a preset to ask at once; for a chart or a scanned page, press “Copy for agy CLI” and give it to an AI that can read pictures on this computer.",
+  "第 {0} 页没有保存文字（多半是扫描页或图片页）：换一页再问，或点下面的「复制给 agy CLI」交给能读本机图片的 AI。": "Page {0} has no saved text (most likely a scanned or picture page): turn to another page, or press “Copy for agy CLI” below to give it to an AI that can read pictures on this computer.",
+  "不再提示：预设和复制提示词": "Don’t show again: presets and Copy prompt",
+  "没能复制提示词：{0}": "Could not copy the prompt: {0}"
+}

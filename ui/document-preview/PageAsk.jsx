@@ -5,6 +5,7 @@ import { READER_HINTS, useReaderHint } from './reader/hints.js';
 import { usePagePresets, visiblePagePresets } from './reader/page-presets.js';
 import { HandOff } from '../hand-off/HandOff.jsx';
 import { hasChatHost } from '../hand-off/use-hand-off.js';
+import { forHost, hostWords } from '../host-copy.js';
 import { stageImageFiles } from '../hand-off/stage-images.js';
 import { StudyServicesContext } from '../study-context.jsx';
 import { useLiveEffect } from '../use-async.js';
@@ -25,6 +26,9 @@ export const pageReasons = {
   unavailable: '现在没有可用的模型：先在设置里连上模型，再回来问。',
 };
 export const PAGE_REFUSED = '这一页暂时问不了：稍后再试一次。';
+/* Where there is no main chat the page is copied for an AI that can read this computer's pictures (the 复制给 agy CLI button below). */
+const COPY_PAGE_REASONS = { missing: '这一页没有能核对的文字：换一页再问，或用「复制给 agy CLI」交给能读本机图片的 AI。' };
+export const pageReasonOf = (status, canChat = true) => hostWords(canChat, pageReasons[status] || '', COPY_PAGE_REASONS[status] || '') || PAGE_REFUSED;
 
 /** The control after a hint in the panel (else the one before it): closing a hint must not drop the keyboard onto the page. */
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -65,8 +69,15 @@ function FirstHint({ id, dismiss, children }) {
 const HAND_OFF_WHAT = '把这一页的文字和你在上面写的问题发给主会话。先点这里，再截图：没有主会话时这段话会占用剪贴板。当前模型看不了图片时，带截图的消息发不出去';
 const HAND_OFF_WHAT_EMPTY = '把资料名和页码发给主会话。先点这里，再截图：没有主会话时这段话会占用剪贴板。当前模型看不了图片时，带截图的消息发不出去';
 
+/* With no main chat the page's picture is saved to disk and its path goes in the copied prompt (pagePicture), so nobody takes a screenshot either. */
+const COPY_PAGE_WORDS = {
+  forward: '点「复制给 agy CLI」：提示词里带上存好的页面截图路径，贴给能读这台电脑图片的 AI。',
+  lead: '想让外部 AI 接着讲（连这一页的截图路径一起复制）：',
+  hint: '点一个预设就直接提问；图表或扫描页可以点「复制给 agy CLI」，交给能读本机图片的 AI。',
+};
+
 /** The words of the way to the main chat: with the model the host says takes images the picture goes along (#488) and nobody takes a screenshot; otherwise the screenshot is the learner's. */
-export const pageWords = picture => (picture ? {
+export const pageWords = (picture, canChat = true) => forHost({ ...(picture ? {
   what: '把这一页的文字、这一页的图和你在上面写的问题放进主会话的输入框，由你按发送',
   whatEmpty: '把资料名、页码和这一页的图放进主会话的输入框，由你按发送',
   forward: '点按钮，这一页的图会放进主会话的输入框，由你按发送。',
@@ -78,7 +89,7 @@ export const pageWords = picture => (picture ? {
   forward: '先点按钮，再截这一页的图；主会话能看图片时，把截图粘贴到消息最后。',
   lead: '想让主会话接着讲（主会话能看图片时可附截图）：',
   hint: '点一个预设就直接提问；图表或扫描页可以「发给主会话」，截图只在主会话能看图片时有用。',
-});
+}), desktop: COPY_PAGE_WORDS }, canChat);
 
 /** 4-state vision capability of the DSH main chat model: 'supported' | 'unsupported' | 'unknown' | 'none'. */
 export function visionStateOf(takes) {
@@ -159,7 +170,9 @@ export default function PageAsk({ scope, handOff = null, onQuick, resolution, re
   const picture = visionState === 'supported';
   const visionUnsupported = canHandOff && hasChatHost(host) && visionState === 'unsupported';
   const [drawing, setDrawing] = useState(false);
-  const words = pageWords(picture);
+  // The bare preview of the reader has no services: it keeps the chat's words, as before.
+  const canChat = hasChatHost(host);
+  const words = pageWords(picture, canChat);
   // The presets of this browser (#485): visiblePagePresets puts the built-ins not hidden before the learner's own; the dialog that adds and
   // changes them is outside the section, so it never nests a form inside the question form.
   const [presets, updatePresets] = usePagePresets(), [managing, setManaging] = useState(false);
@@ -183,7 +196,8 @@ export default function PageAsk({ scope, handOff = null, onQuick, resolution, re
       <FirstHint id={READER_HINTS.page} dismiss="不再提示：问的是哪一页">{uiFormat('这里问的是第 {0} 页：用翻页按钮换页，在 PDF 里滚动不会改变要问的页。', [label])}</FirstHint>
       {scope.empty ? <>
         <InlineMessage tone="info">{picture ? uiFormat('第 {0} 页没有保存文字（多半是扫描页或图片页）：换一页再问，或发给主会话。', [label])
-          : canHandOff ? uiFormat('第 {0} 页没有保存文字（多半是扫描页或图片页）：换一页再问，或发给主会话，截图只在主会话能看图片时有用。', [label])
+          : canHandOff ? uiFormat(canChat ? '第 {0} 页没有保存文字（多半是扫描页或图片页）：换一页再问，或发给主会话，截图只在主会话能看图片时有用。'
+            : '第 {0} 页没有保存文字（多半是扫描页或图片页）：换一页再问，或点下面的「复制给 agy CLI」交给能读本机图片的 AI。', [label])
           : uiFormat('第 {0} 页没有保存文字（多半是扫描页或图片页）：换一页再问，或在「阅读」里点「看原页」看这一页的图。', [label])}</InlineMessage>
         {/* The page is only a picture: the main chat can read the screenshot the learner pastes; here it is the way forward, not a side link. */}
         {canHandOff && <div className="study-page-ask__forward">
@@ -192,14 +206,14 @@ export default function PageAsk({ scope, handOff = null, onQuick, resolution, re
           <HandOff id="reader.page" shape="secondary" copyLabel="复制给 agy CLI" what={words.whatEmpty} copyWhat="把资料名、页码和已存到工作区的页面截图路径复制到剪贴板，贴进 agy CLI 即可看图" input={handOffEmptyInput} />
         </div>}
       </> : <>
-        {refused && <InlineMessage tone="warning">{ui(pageReasons[refused.status] || PAGE_REFUSED)}</InlineMessage>}
+        {refused && <InlineMessage tone="warning">{ui(pageReasonOf(refused.status, canChat))}</InlineMessage>}
         {error && <InlineMessage tone="error">{error}</InlineMessage>}
         {!modelReady && <ReaderModelGate feature="passage" />}
         <form onSubmit={onAsk}>
           <label className="study-learning-label">{ui(range ? '针对这几页提问' : '针对这一页提问')}<TextArea className="study-learning-control" value={question} required rows={3} disabled={asking}
             onChange={event => onQuestion?.(event.target.value, '')} placeholder={ui('输入或粘贴问题，例如：这一页的主要结论是什么？')} /></label>
           <QuickIntents chips={visiblePagePresets(presets, range ? PAGE_RANGE_INTENTS : PAGE_INTENTS)} disabled={locked} onAsk={(text, label, intent) => onQuick?.(text, label, intent)} onCustom={() => setManaging(true)} />
-          <FirstHint id={READER_HINTS.presets} dismiss="不再提示：预设和发给主会话">{ui(words.hint)}</FirstHint>
+          <FirstHint id={READER_HINTS.presets} dismiss={canChat ? '不再提示：预设和发给主会话' : '不再提示：预设和复制提示词'}>{ui(words.hint)}</FirstHint>
           <Button type="submit" className="study-learning-submit" busy={asking} busyLabel={ui('正在回答…')} disabled={!askReady || !question.trim() || !!refused}>{ui(range ? '依据这几页回答' : '依据这一页回答')}</Button>
         </form>
         {cut?.truncated && <CutNote cut={cut} range={range} disabled={locked} onContinue={onContinue} />}
