@@ -1,1 +1,0 @@
-- **StudyHub loads about 370 KB less when it first opens.** The plugin and the desktop app used to send their style sheets along with every comment and layout space; the build now strips those out, and how pages look is unchanged. Not verified: the figure is measured bytes sent, opening speed was not timed, and neither the DSH host nor the desktop window was opened.

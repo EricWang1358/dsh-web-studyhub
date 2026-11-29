@@ -1,1 +1,0 @@
-- **The README (English and Chinese) now shows screenshots of the main screens, in light and dark.** The images are not part of the plugin package. Not verified: how they render on github.com after the push.
