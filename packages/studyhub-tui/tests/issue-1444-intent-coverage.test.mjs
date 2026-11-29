@@ -144,7 +144,9 @@ describe('#1444 Intent Coverage Matrix (意图覆盖表)', () => {
         assert.equal(intent.params.runId, 'run-1');
         assert.equal(intent.params.cardId, 'card-tlb');
         assert.equal(intent.params.grade, 5);
-        assert.match(intent.previewMessage, /掌握/);
+        // The preview says what the grade means for this one answer (#1459), and never calls one answer card mastery.
+        assert.match(intent.previewMessage, /改判为 5 分（完整，本题达标）/);
+        assert.doesNotMatch(intent.previewMessage, /掌握/);
       },
     },
     // 9. 确认订正

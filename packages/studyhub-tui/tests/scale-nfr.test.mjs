@@ -449,7 +449,9 @@ describe('StudyHub TUI Large-Library Scale NFR Budgets (5,000 cards / 2,000 sour
     );
 
     assert.equal(written.length, 241, 'written: 1 aggregate choice + 240 non-case decks');
-    assert.equal(oral.length, 251, 'oral: 1 aggregate choice + 250 active decks');
+    // The interview only asks what it can (#1496): the 10 case-study decks are the case mode's, so the oral list leaves them out too.
+    assert.equal(oral.length, 241, 'oral: 1 aggregate choice + 240 decks with questions the interview can ask');
+    assert.deepEqual(oral.filter((choice) => caseChoices.some((other) => other.id === choice.id)), [], 'no case-study deck is offered for the interview');
     assert.equal(caseChoices.length, 10, 'case: 10 case-study decks');
   });
 
