@@ -130,15 +130,16 @@ function isSseResponse(response) {
   return contentType.includes('text/event-stream');
 }
 
-function assertNonEmptyText(text, finishReason) {
-  if (typeof text === 'string' && text.trim()) return text;
+/** Why a reply with no text failed, or null when it has text. */
+function emptyTextFailure(text, finishReason) {
+  if (typeof text === 'string' && text.trim()) return null;
   if (finishReason === 'length') {
-    throw Object.assign(
+    return Object.assign(
       new Error('Model returned no text: it reached its output limit before answering'),
       { code: 'MAX_TOKENS', modelFailure: true },
     );
   }
-  throw Object.assign(new Error('模型没有返回文字'), { code: 'EMPTY_RESPONSE', modelFailure: true });
+  return Object.assign(new Error('模型没有返回文字'), { code: 'EMPTY_RESPONSE', modelFailure: true });
 }
 
 const say = (language, zh, en) => (language === 'en' ? en : zh);
@@ -174,6 +175,10 @@ function streamEndFailure(streamed, context) {
   );
 }
 
+/**
+ * Read a 200 reply: { text, usage, alreadyEmitted, failure }. `failure` is how a reply the provider did send still failed (an error in its stream, a
+ * stream that stopped, no text); it is returned, not thrown, so that what the provider billed for it is recorded first.
+ */
 async function decodeOpenAiResponse(response, { apiKey, language, onOutput, onReasoning }) {
   if (!response.ok) {
     const rawErr = await response.text().catch(() => '');
@@ -181,12 +186,11 @@ async function decodeOpenAiResponse(response, { apiKey, language, onOutput, onRe
   }
   if (isSseResponse(response)) {
     const streamed = await readOpenAiSseStream(response, { onOutput, onReasoning });
-    const failure = streamEndFailure(streamed, { apiKey, language });
-    if (failure) throw failure;
     return {
-      text: assertNonEmptyText(streamed.text, streamed.finishReason),
+      text: streamed.text,
       usage: streamed.usage,
       alreadyEmitted: true,
+      failure: streamEndFailure(streamed, { apiKey, language }) ?? emptyTextFailure(streamed.text, streamed.finishReason),
     };
   }
   const rawBody = await response.text();
@@ -199,11 +203,7 @@ async function decodeOpenAiResponse(response, { apiKey, language, onOutput, onRe
   }
   const { text, finishReason, reasoning } = extractJsonCompletion(data);
   if (reasoning) onReasoning?.(reasoning.length);
-  return {
-    text: assertNonEmptyText(text, finishReason),
-    usage: data?.usage,
-    alreadyEmitted: false,
-  };
+  return { text, usage: data?.usage, alreadyEmitted: false, failure: emptyTextFailure(text, finishReason) };
 }
 
 function readEndpointConfig(config) {
@@ -228,7 +228,8 @@ function buildRequestSignal(effectiveTimeoutMs, callerSignal) {
   return { deadline, signal: deadline || callerSignal || undefined };
 }
 
-async function sendAndDecode({ httpFetch, endpoint, body, signal, timeoutCtx, callbacks }) {
+/** One request: its reply, after recording what the provider billed for it (`recordUsage`), answered or not, as DSH does for every attempt. */
+async function sendAndDecode({ httpFetch, endpoint, body, signal, timeoutCtx, callbacks, recordUsage }) {
   try {
     const response = await httpFetch(chatCompletionsUrl(endpoint.baseUrl), {
       method: 'POST',
@@ -239,7 +240,10 @@ async function sendAndDecode({ httpFetch, endpoint, body, signal, timeoutCtx, ca
       },
       body,
     });
-    return await decodeOpenAiResponse(response, { apiKey: endpoint.apiKey, ...callbacks });
+    const decoded = await decodeOpenAiResponse(response, { apiKey: endpoint.apiKey, ...callbacks });
+    recordUsage(decoded.usage);
+    if (decoded.failure) throw decoded.failure;
+    return decoded;
   } catch (error) {
     if (error?.modelFailure) throw error;
     throw normalizeTransportError(error, { ...timeoutCtx, apiKey: endpoint.apiKey });
@@ -302,6 +306,10 @@ export function createOpenAiCompleteAdapter(config, {
     const onOutput = execution?.onOutput || execution?.onChunk;
     const timeoutCtx = { callerSignal, deadline, timeoutMs: effectiveTimeoutMs };
     const callbacks = { language, onOutput, onReasoning: execution?.onReasoning };
+    const recordUsage = (raw) => {
+      const usage = mapOpenAiUsage(raw);
+      try { if (usage && report) report(usage, execution); } catch { /* recording must never break the call */ }
+    };
 
     const executeAttempt = (includeStreamOptions, effort) => sendAndDecode({
       httpFetch,
@@ -319,12 +327,11 @@ export function createOpenAiCompleteAdapter(config, {
       signal,
       timeoutCtx,
       callbacks,
+      recordUsage,
     });
 
     const executeLevel = (effort) => executeWithStreamFallback((includeStreamOptions) => executeAttempt(includeStreamOptions, effort), stream);
     const result = await executeWithEffortFallback(executeLevel, endpoint, resolveEffort(endpoint, execution));
-    const usage = mapOpenAiUsage(result.usage);
-    if (usage && report) report(usage, execution);
     if (!result.alreadyEmitted && onOutput) onOutput(result.text);
     return result.text;
   };

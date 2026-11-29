@@ -183,3 +183,45 @@ test('a provider that ends its stream with only a finish reason, or only [DONE],
   assert.equal(await streamAdapter([delta('a'), delta('b', 'stop')])('s', 'p'), 'ab');
   assert.equal(await streamAdapter([delta('a'), delta('b'), '[DONE]'])('s', 'p'), 'ab');
 });
+
+test('what a provider billed for an API call that failed is recorded once, as DSH records every attempt', async () => {
+  const billed = { prompt_tokens: 1200, completion_tokens: 450 };
+  const cases = [
+    ['cut at its output cap, streamed', () => sseResponse([{ choices: [{ delta: { reasoning_content: 'hmm' }, finish_reason: 'length' }] }, { choices: [], usage: billed }, '[DONE]'])],
+    ['cut at its output cap, one JSON reply', () => jsonResponse({ choices: [{ message: { content: '' }, finish_reason: 'length' }], usage: billed })],
+    ['an error inside the stream', () => sseResponse([delta('part'), { choices: [], usage: billed }, { error: { message: 'internal error', code: 500 } }])],
+  ];
+  for (const [name, respond] of cases) {
+    const reported = [];
+    const complete = createOpenAiCompleteAdapter(OPENAI, { report: (usage) => reported.push(usage), fetch: async () => respond() });
+    await assert.rejects(() => complete('s', 'p'), (error) => error.modelFailure === true, name);
+    assert.deepEqual(reported.map((usage) => [usage.inputTokens, usage.outputTokens]), [[1200, 450]], `${name}: recorded once`);
+  }
+});
+
+test('an API call that succeeds is still recorded exactly once, also when it was asked again without stream options', async () => {
+  const reported = [];
+  let calls = 0;
+  const complete = createOpenAiCompleteAdapter(OPENAI, {
+    report: (usage) => reported.push(usage),
+    fetch: async () => (++calls === 1
+      ? jsonResponse({ error: { message: 'Unknown parameter: stream_options' } }, 400)
+      : jsonResponse({ choices: [{ message: { content: 'ok' }, finish_reason: 'stop' }], usage: { prompt_tokens: 10, completion_tokens: 2 } })),
+  });
+  assert.equal(await complete('s', 'p'), 'ok');
+  assert.equal(reported.length, 1);
+});
+
+test('what a CLI billed for a call that gave no answer is recorded once', async () => {
+  const codexReported = [];
+  const codexEmpty = [JSON.stringify({ type: 'thread.started', thread_id: 't' }), JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 900, output_tokens: 300 } })];
+  const codex = createCodexCompleteAdapter({ executablePath: 'codex' }, { runner: cliRunner(codexEmpty), report: (usage) => codexReported.push(usage) });
+  await assert.rejects(() => codex('s', 'p'), (error) => error.code === 'EMPTY_RESPONSE');
+  assert.deepEqual(codexReported.map((usage) => usage.outputTokens), [300]);
+
+  const agyReported = [];
+  const agyFailed = [JSON.stringify({ event: 'result', result: { status: 'ERROR', error: 'model overloaded', usage: { input_tokens: 800, output_tokens: 120 } } })];
+  const agy = createAgyCompleteAdapter({ executablePath: 'agy' }, { runner: cliRunner(agyFailed), report: (usage) => agyReported.push(usage) });
+  await assert.rejects(() => agy('s', 'p'), /model overloaded/);
+  assert.deepEqual(agyReported.map((usage) => usage.outputTokens), [120]);
+});

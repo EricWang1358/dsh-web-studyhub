@@ -209,6 +209,8 @@ export function createCodexCompleteAdapter(codexConfig, {
       try {
         parsed = parseCodexJsonlOutput(result.stdout, { language });
       } catch (error) {
+        // A turn that completed without an answer was still billed.
+        if (error?.usage) report?.(error.usage, execution);
         if (result.truncated) {
           const msg = language === 'en'
             ? 'Codex CLI output exceeded buffer cap and was truncated'

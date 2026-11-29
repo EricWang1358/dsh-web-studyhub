@@ -291,21 +291,31 @@ export function parseCodexJsonlOutput(rawOutput, options = {}) {
     throw localizedCodexFailure('Codex CLI 没有返回输出', 'Codex CLI returned no output', isEn);
   }
   const state = collectCodexEvents(trimmed);
-  if (state.fatalError) {
-    throw localizedCodexFailure(`Codex CLI 执行失败：${state.fatalError}`, `Codex CLI failed: ${state.fatalError}`, isEn);
-  }
   const text = state.messages.join('\n');
-  if (text.trim()) {
+  if (!state.fatalError && text.trim()) {
     return { text, usage: state.usage, threadId: state.threadId };
+  }
+  // A turn that completed with no answer was still billed (`turn.completed.usage`): the failure carries it for the caller to record.
+  throw Object.assign(codexOutputFailure(state, isEn), state.usage ? { usage: state.usage } : {});
+}
+
+/**
+ * Why output with no usable answer failed.
+ * @param {ReturnType<typeof collectCodexEvents>} state
+ * @param {boolean} isEn
+ */
+function codexOutputFailure(state, isEn) {
+  if (state.fatalError) {
+    return localizedCodexFailure(`Codex CLI 执行失败：${state.fatalError}`, `Codex CLI failed: ${state.fatalError}`, isEn);
   }
   const lastItemErr = state.itemErrors[state.itemErrors.length - 1];
   if (lastItemErr) {
-    throw localizedCodexFailure(`Codex CLI 执行失败：${lastItemErr}`, `Codex CLI failed: ${lastItemErr}`, isEn);
+    return localizedCodexFailure(`Codex CLI 执行失败：${lastItemErr}`, `Codex CLI failed: ${lastItemErr}`, isEn);
   }
   if (!state.sawEvent) {
-    throw localizedCodexFailure('无法解析 Codex CLI 输出', 'Could not parse Codex CLI output', isEn);
+    return localizedCodexFailure('无法解析 Codex CLI 输出', 'Could not parse Codex CLI output', isEn);
   }
-  throw localizedCodexFailure('Codex CLI 没有返回文字', 'Codex CLI returned no text', isEn, 'EMPTY_RESPONSE');
+  return localizedCodexFailure('Codex CLI 没有返回文字', 'Codex CLI returned no text', isEn, 'EMPTY_RESPONSE');
 }
 
 /**

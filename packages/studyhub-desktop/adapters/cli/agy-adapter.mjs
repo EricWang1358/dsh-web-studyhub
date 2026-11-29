@@ -200,10 +200,12 @@ async function runAgyCall(call, { runner, warm }) {
   }
 }
 
-function parseAgyRun(result) {
+function parseAgyRun(result, recordUsage) {
   try {
     return parseAgyStreamOutput(result.stdout);
   } catch (error) {
+    // A result that failed or came back empty may still say what it was billed (agy-protocol.js puts it on the failure).
+    if (error?.usage) recordUsage(error.usage);
     if (result.truncated) {
       throw Object.assign(new Error('Antigravity CLI 输出超出上限被截断，未能读取最终结果'), { modelFailure: true });
     }
@@ -231,7 +233,7 @@ export function createAgyCompleteAdapter(agyConfig, {
     try {
       result = await runAgyCall(call, { runner, warm });
       assertAgyRunOk(result, execution, call.spec.timeoutMs);
-      const parsed = parseAgyRun(result);
+      const parsed = parseAgyRun(result, (usage) => report?.(usage, execution));
       report?.(parsed.usage, execution);
       return parsed.text;
     } catch (error) {

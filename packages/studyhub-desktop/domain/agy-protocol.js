@@ -135,15 +135,22 @@ export function parseAgyJsonResult(payload) {
     throw agyFailure('Antigravity CLI 返回了无效的 JSON 结果');
   }
   const data = /** @type {Record<string, unknown>} */ (payload);
-  assertAgySuccessStatus(data);
+  const usage = mapAgyUsageToBuckets(data.usage);
+  // A result that failed, or came back empty, may still say what it was billed: the failure carries it for the caller to record.
+  const billed = (/** @type {Error} */ error) => Object.assign(error, usage ? { usage } : {});
+  try {
+    assertAgySuccessStatus(data);
+  } catch (error) {
+    throw billed(/** @type {Error} */ (error));
+  }
   const text = typeof data.response === 'string' ? data.response : '';
-  if (!text.trim()) throw agyFailure('Antigravity CLI 没有返回文字', 'EMPTY_RESPONSE');
+  if (!text.trim()) throw billed(agyFailure('Antigravity CLI 没有返回文字', 'EMPTY_RESPONSE'));
   const durationSeconds = typeof data.duration_seconds === 'number' && Number.isFinite(data.duration_seconds)
     ? data.duration_seconds
     : null;
   return {
     text,
-    usage: mapAgyUsageToBuckets(data.usage),
+    usage,
     conversationId: typeof data.conversation_id === 'string' ? data.conversation_id : '',
     durationSeconds,
   };
