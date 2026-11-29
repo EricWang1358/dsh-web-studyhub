@@ -18,7 +18,7 @@ export default function PageHeader({ eyebrow, title, description, actions, scope
   useComponentCss(css);
   const heading = <h1 {...titleProps} className={cx('sh-page-header__title', titleProps?.className)}>{title}</h1>;
   return (
-    <header className={cx('sh-page-header', compact && 'sh-page-header--compact', className)} {...rest}>
+    <header className={cx('sh-page-header', compact && 'sh-page-header--compact', className)} data-led={back || eyebrow ? '' : undefined} {...rest}>
       <div className={cx('sh-page-header__text', textClassName)}>
         {back && <Button variant="link" size="sm" icon="arrow-left" className="sh-page-header__back" onClick={back.onClick}>{back.label}</Button>}
         {eyebrow && <p className="sh-page-header__eyebrow">{eyebrow}</p>}
