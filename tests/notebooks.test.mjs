@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm, readFile, writeFile, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { publishNotebook, unpublishNotebook, listNotebooks } from "../lib/notebooks.js";
+import { publishNotebook, unpublishNotebook, listNotebooks, searchNotebooks } from "../lib/notebooks.js";
 import { workspaceLibrary } from "../lib/host.js";
 import { Store } from "../lib/store.js";
 
@@ -95,5 +95,86 @@ test("global notebook registry publishes, lists and unpublishes workspaces", asy
     await rm(home, { recursive: true, force: true });
     await rm(wsA, { recursive: true, force: true });
     await rm(wsB, { recursive: true, force: true });
+  }
+});
+
+test("searchNotebooks searches cloze.text and cloze.answers (value & accept), ignores stale prompt/answer and {{id}} markers (#1869)", async () => {
+  const home = await mkdtemp(join(tmpdir(), "study-nb-cloze-home-"));
+  const ws = await mkdtemp(join(tmpdir(), "study-nb-cloze-ws-"));
+  const previous = process.env.DSH_HOME;
+  process.env.DSH_HOME = home;
+  try {
+    const root = await workspaceLibrary(ws);
+    await new Store(root).update((s) => {
+      s.decks.push({
+        id: "d-cloze",
+        title: "Cloze Deck",
+        folder: "",
+        archived: false,
+        cards: [
+          {
+            id: "clz-edited",
+            kind: "cloze",
+            topic: "OS",
+            objective: "Memory",
+            prompt: "Stale {{b1}} removed_prompt_word",
+            answer: "stale_removed_answer",
+            suspended: false,
+            cloze: {
+              text: "Paging uses a {{b1}} table for translation.",
+              answers: [{ id: "b1", value: "page_table_val", accept: ["inverted_alias"] }],
+            },
+            review: { due_at: new Date(Date.now() - 1000).toISOString() },
+          },
+          {
+            id: "clz-pure",
+            kind: "cloze",
+            topic: "Net",
+            objective: "Transport",
+            prompt: "",
+            answer: "",
+            suspended: false,
+            cloze: {
+              text: "Congestion control uses {{c1}} window.",
+              answers: [{ id: "c1", value: "cwnd_value", accept: ["congestion_window_alias"] }],
+            },
+            review: { due_at: new Date(Date.now() - 1000).toISOString() },
+          },
+        ],
+      });
+      return s;
+    });
+    await publishNotebook(ws, root);
+
+    const byStem = await searchNotebooks("translation");
+    assert.equal(byStem.items.length, 1);
+    assert.equal(byStem.items[0].cardId, "clz-edited");
+    assert.equal(byStem.items[0].prompt, "Paging uses a ＿＿ table for translation.");
+
+    const byAnswer = await searchNotebooks("page_table_val");
+    assert.equal(byAnswer.items.length, 1);
+    assert.equal(byAnswer.items[0].cardId, "clz-edited");
+    assert.equal(byAnswer.items[0].prompt, "Paging uses a ＿＿ table for translation.");
+
+    const byAccept = await searchNotebooks("inverted_alias");
+    assert.equal(byAccept.items.length, 1);
+    assert.equal(byAccept.items[0].cardId, "clz-edited");
+
+    assert.deepEqual((await searchNotebooks("removed_prompt_word")).items, []);
+    assert.deepEqual((await searchNotebooks("stale_removed_answer")).items, []);
+    assert.deepEqual((await searchNotebooks("b1")).items, []);
+
+    const pureByStem = await searchNotebooks("congestion control");
+    assert.equal(pureByStem.items.length, 1);
+    assert.equal(pureByStem.items[0].cardId, "clz-pure");
+    assert.equal(pureByStem.items[0].prompt, "Congestion control uses ＿＿ window.");
+
+    assert.equal((await searchNotebooks("cwnd_value")).items.length, 1);
+    assert.equal((await searchNotebooks("congestion_window_alias")).items.length, 1);
+    assert.deepEqual((await searchNotebooks("c1")).items, []);
+  } finally {
+    if (previous === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = previous;
+    await rm(home, { recursive: true, force: true });
+    await rm(ws, { recursive: true, force: true });
   }
 });

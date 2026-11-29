@@ -867,3 +867,58 @@ test("nudgeFor does not emit duplicate inbox notification when another nudge lan
   assert.equal(st.coach.filter((n) => n.type === "nudge" && n.runId === run.id && n.entryIndex === run.index).length, 1);
   assert.equal(st.inbox.filter((item) => item.kind === "coach" && item.cardId === run.card.id).length, 0, "skipped duplicate nudge must not push a duplicate coach inbox notification");
 });
+
+test("coach.consent deduplicates recent misses by (deckId, cardId) and skips voided attempts", async (t) => {
+  const { service } = await setup(t);
+  await service.call("draft.save", { deck: { id: "d2", title: "Patterns 2", cards: [quiz(1, "Deck 2 q1 prompt")] } });
+  await publishFixture(service, "d2");
+  await service.store.update((s) => {
+    s.attempts.push(
+      { id: "voided-miss", deckId: "d", quiz_id: "q2", grade: 1, voidedAt: "2026-10-01T12:00:00.000Z", timestamp: "2026-10-01T11:59:00.000Z" },
+      { id: "miss-d-q1", deckId: "d", quiz_id: "q1", grade: 1, timestamp: "2026-10-01T12:01:00.000Z" },
+      { id: "miss-d2-q1", deckId: "d2", quiz_id: "q1", grade: 1, timestamp: "2026-10-01T12:02:00.000Z" },
+    );
+  });
+
+  await service.call("coach.consent", { prep: true });
+  await service.call("coach.prepare");
+  const prepared = (await service.call("export")).prepared;
+  const origins = prepared.map((p) => `${p.originDeckId}/${p.originCardId}`).sort();
+  assert.deepEqual(origins, ["d/q1", "d2/q1"], "both d/q1 and d2/q1 must be prepared, while voided d/q2 is skipped");
+});
+
+test("coach.rewrite.retry matches failed rewrite tasks by (deckId, cardId) without hijacking another deck", async (t) => {
+  const { root } = await setup(t, { coach: false });
+  let shouldFail = true;
+  const rewriteCalls = [];
+  const model = async (_system, prompt) => {
+    const data = JSON.parse(prompt);
+    if (!data.task?.includes("反馈标签")) return "{}";
+    rewriteCalls.push(data);
+    if (shouldFail) throw new Error("temporary rewrite outage");
+    return JSON.stringify({ patch: { prompt: `${data.card.prompt}（已改写）` }, summary: "改写完成" });
+  };
+  const service = new StudyService(root, { complete: model, completeLight: model, coach: true, ...switchOptions(SWITCH_MODE, { complete: model, paths: ["coach"] }) });
+  t.after(() => service.dispose());
+  await service.call("draft.save", { deck: { id: "d2", title: "Patterns 2", cards: [quiz(1, "Deck 2 q1 prompt")] } });
+  await publishFixture(service, "d2");
+
+  // Only d2/q1 has a failed rewrite: retrying d/q1 must refuse instead of stealing d2/q1's task.
+  await service.call("coach.feedback", { deckId: "d2", cardId: "q1", vote: "down", tags: ["wrong-answer"] });
+  await service.call("coach.prepare");
+  await assert.rejects(service.call("coach.rewrite.retry", { deckId: "d", cardId: "q1" }), /没有待重试的改题/);
+
+  // Now fail d/q1 with stem-vague, then fail d2/q1 again (latest overall is d2/q1): retrying d/q1 must use d/q1's stem-vague tag.
+  await service.call("coach.feedback", { deckId: "d", cardId: "q1", vote: "down", tags: ["stem-vague"] });
+  await service.call("coach.prepare");
+  await service.call("coach.rewrite.retry", { deckId: "d2", cardId: "q1" });
+  await service.call("coach.prepare");
+
+  shouldFail = false;
+  rewriteCalls.length = 0;
+  await service.call("coach.rewrite.retry", { deckId: "d", cardId: "q1" });
+  await service.call("coach.prepare");
+  assert.equal(rewriteCalls.length, 1);
+  assert.equal(rewriteCalls[0].card.prompt, prompts[0]);
+  assert.deepEqual(rewriteCalls[0].tags, ["题干太空"]);
+});

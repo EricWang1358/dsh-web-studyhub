@@ -129,3 +129,21 @@ test('nextDayDueCount is the cards of this session whose latest answer scheduled
   ];
   assert.equal(computeSessionProgress(session, attempts).nextDayDueCount, 2, 'a and c; b came back in ten minutes, d was before this session');
 });
+
+test('nextDayDueCount distinguishes identical card ids across different decks', () => {
+  const DAY = 86400000;
+  const createdAt = Date.parse('2026-11-01T00:00:00.000Z');
+  const session = { createdAt, goal: { checkItems: [{ id: 'i', title: 'I', targetCardIds: ['q1'] }] } };
+
+  const bothDue = [
+    dueAttempt('a1', 'q1', createdAt + 1000, 2 * DAY, { deckId: 'deckA' }),
+    dueAttempt('b1', 'q1', createdAt + 2000, 2 * DAY, { deckId: 'deckB' }),
+  ];
+  assert.equal(computeSessionProgress(session, bothDue).nextDayDueCount, 2, 'deckA/q1 and deckB/q1 are two distinct cards due on a later day');
+
+  const mixedDue = [
+    dueAttempt('a2', 'q1', createdAt + 1000, 2 * DAY, { deckId: 'deckA' }),
+    dueAttempt('b2', 'q1', createdAt + 2000, 10 * 60000, { deckId: 'deckB', grade: 1, correct: false }),
+  ];
+  assert.equal(computeSessionProgress(session, mixedDue).nextDayDueCount, 1, 'a miss on deckB/q1 must not erase deckA/q1 next-day due credit');
+});

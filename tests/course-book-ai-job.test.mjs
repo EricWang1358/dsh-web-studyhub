@@ -12,7 +12,9 @@ import { courseOutlineMaterial, materialsFingerprint } from '../lib/course-outli
 import { courseNotesMaterial } from '../lib/course-book.js';
 import { buildOutlineIndex } from '../lib/course-outline-index.js';
 import { groupSourcesByDocument } from '../lib/source-groups.js';
-import { aiBlock, aiBlocks, anchorIn, weaveBlocks, withoutAiBlocks } from '../lib/course-book-ai-text.js';
+import { aiBlock, aiBlocks, anchorIn, shortHash, weaveBlocks, withoutAiBlocks } from '../lib/course-book-ai-text.js';
+import { answerCardBlock, qaBlock, withoutQaMarkers } from '../lib/course-book-qa-text.js';
+import { planAi } from '../lib/contexts/generation/book-ai/plan.js';
 import { plainBook, stitchBook } from '../lib/course-book-links.js';
 import { assertMaterials, isLibraryListSource } from '../lib/exam-point-list.js';
 import { COURSE, outlineLibrary } from './helpers/course-outline-library.mjs';
@@ -213,4 +215,80 @@ test('an editor save of the own file that met a new block carries the block into
   assert.deepEqual(aiBlocks(mineOf(twice)).map(block => block.id), [run.blockId, next.blockId]);
   assert.match(mineOf(twice), /One more line of mine\./);
   assert.deepEqual(twice.files[w.point.files.mine].suggestions, []);
+});
+
+test('planAi anchors and extracts clean passage from qa.md (sh:qa and sh:card) while ignoring existing sh:ai blocks in mine.md', async t => {
+  const w = await world(t);
+  const qaText = [
+    '- [练习：串联题](studyhub://card/deck-l1/q1)',
+    '',
+    qaBlock({ cardId: 'q1', followupId: 'f1', question: '为什么架构决策要落盘？', answer: '因为决策上下文会随团队更迭而丢失。' }, 'zh'),
+    '',
+    answerCardBlock({ cardId: 'q2', markdown: '核心结论：双机热备显著降低单点故障风险。' }, 'zh'),
+  ].join('\n');
+  const existingAi = aiBlock({ id: 'ai-old', at: 'deadbeef', about: 'decisions', body: '已有 AI 块里的专属措辞用于测试隔离。' }, 'zh');
+  await w.service.store.update(own => {
+    const record = own.sources.find(source => source.provenance === 'course-book-doc');
+    const leaf = record.bookDoc.manifest.nodes[0].children[0];
+    record.bookDoc.files[`${leaf.id}.mine.md`] = { text: `我的笔记提到了容错设计。\n\n${existingAi}`, version: 2, by: 'learner' };
+    record.bookDoc.files[`${leaf.id}.qa.md`] = { text: qaText, version: 1, by: 'program' };
+  });
+  const state = await w.service.store.read();
+  const cleanQa = withoutQaMarkers(qaText);
+
+  // 1) Selecting words inside <!-- sh:qa ... --> follow-up block
+  const qaWords = '决策上下文会随团队更迭而丢失';
+  const qaPlan = planAi(state, { course: COURSE, heading: w.point.hid, mode: 'explain', words: qaWords, language: 'zh' });
+  const expectedQaAnchor = anchorIn(cleanQa, qaWords);
+  assert.ok(expectedQaAnchor);
+  assert.equal(qaPlan.at, expectedQaAnchor.hash, 'at uses anchorIn(withoutQaMarkers(qa), words).hash');
+  assert.notEqual(qaPlan.at, shortHash(qaWords), 'at does not degrade to bare shortHash(words)');
+  assert.ok(qaPlan.passage.includes('为什么架构决策要落盘') && qaPlan.passage.includes(qaWords), 'passage carries Q&A context');
+  assert.doesNotMatch(qaPlan.passage, /<!--\s*\/?sh:(?:qa|card|ai)/, 'passage leaks no internal markers');
+
+  // 2) Selecting words inside <!-- sh:card ... --> answer card block
+  const cardWords = '双机热备显著降低单点故障风险';
+  const cardPlan = planAi(state, { course: COURSE, heading: w.point.hid, mode: 'explain', words: cardWords, language: 'zh' });
+  const expectedCardAnchor = anchorIn(cleanQa, cardWords);
+  assert.ok(expectedCardAnchor);
+  assert.equal(cardPlan.at, expectedCardAnchor.hash, 'at uses anchorIn(withoutQaMarkers(qa), words).hash for sh:card');
+  assert.notEqual(cardPlan.at, shortHash(cardWords), 'at does not degrade to bare shortHash(words) for sh:card');
+  assert.ok(cardPlan.passage.includes('分析题答案卡') && cardPlan.passage.includes(cardWords), 'passage carries answer-card context');
+  assert.doesNotMatch(cardPlan.passage, /<!--\s*\/?sh:(?:qa|card|ai)/, 'card passage leaks no internal markers');
+
+  // 3) Existing <!-- sh:ai --> block in mine.md is ignored for anchoring and never leaked into passage
+  const aiWords = '已有 AI 块里的专属措辞用于测试隔离';
+  const aiPlan = planAi(state, { course: COURSE, heading: w.point.hid, mode: 'explain', words: aiWords, language: 'zh' });
+  assert.equal(aiPlan.passage, '', 'existing AI block text in mine.md is not anchored into passage');
+  assert.equal(aiPlan.at, shortHash(aiWords), 'existing AI block text falls back to bare hash instead of anchoring inside sh:ai');
+  assert.doesNotMatch(aiPlan.passage, /sh:ai/, 'no sh:ai marker leaked');
+
+  const minePlan = planAi(state, { course: COURSE, heading: w.point.hid, mode: 'explain', words: '容错设计', language: 'zh' });
+  assert.ok(minePlan.passage.includes('我的笔记提到了容错设计'), 'normal learner note in mine.md still anchors');
+  assert.doesNotMatch(minePlan.passage, /<!--\s*\/?sh:ai|已有 AI 块里的专属措辞/, 'adjacent sh:ai block in mine.md does not leak into learner note passage');
+});
+
+test('stitchBook weaves a qa-anchored AI block right after its Q&A paragraph (not lost) and plainBook strips all markers', () => {
+  const gen = 'Generated explanation paragraph.';
+  const qa = [
+    '- [练习：问答一](studyhub://card/d1/q1)',
+    '',
+    qaBlock({ cardId: 'q1', followupId: 'f1', question: '为什么要记录取舍？', answer: '便于后续审视约束变化。' }, 'zh'),
+    '',
+    answerCardBlock({ cardId: 'q2', markdown: '分析题答案卡第二段。' }, 'zh'),
+  ].join('\n');
+  const words = '便于后续审视约束变化';
+  const anchor = anchorIn(withoutQaMarkers(qa), words);
+  const block = aiBlock({ id: 'ai-qa', at: anchor.hash, about: words, body: '原位编织到问答后的 AI 补充。', mode: 'explain', state: 'kept' }, 'zh');
+  const stitched = stitchBook({
+    title: 'T',
+    nodes: [{ hid: 'h1', number: '1', title: 'A', leaf: true, gen, mine: `My note.\n\n${block}`, qa, children: [] }],
+    unplaced: { title: 'U', text: '' },
+  });
+  const qaPos = stitched.indexOf('便于后续审视约束变化。');
+  const aiPos = stitched.indexOf('原位编织到问答后的 AI 补充。');
+  const cardPos = stitched.indexOf('分析题答案卡第二段。');
+  assert.ok(qaPos >= 0 && aiPos > qaPos && cardPos > aiPos, `expected AI block woven right after Q&A paragraph and before card: ${JSON.stringify({ qaPos, aiPos, cardPos })}`);
+  const plain = plainBook(stitched);
+  assert.doesNotMatch(plain, /<!--\s*\/?sh:(?:qa|card|ai|id)/, 'plainBook has no internal markers');
 });
