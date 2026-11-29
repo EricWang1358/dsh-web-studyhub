@@ -4,6 +4,8 @@ import { partOf, nextPartOf, partsOf, partsSummary, nextPartOfSummary, draftPart
 import { coverageForDraft, coverageForDocument, documentTopUp } from '../lib/coverage-state.js';
 import { contentKey } from '../lib/card-content.js';
 import { sectionKey } from '../lib/coverage.js';
+import { sourcesWithCourses } from '../lib/source-courses.js';
+import { suggestDeck } from '../ui/document-preview/supplement-defaults.js';
 import { transcriptFixture } from './helpers/coverage-fixture.mjs';
 
 /* The parts of a deck (the owner's decision of 2026-10-06): a published deck is never topped up in place; 为没覆盖的部分补题 of its material makes a NEW draft whose targets are exactly
@@ -63,6 +65,18 @@ test('archived decks, suspended questions and copies of a published deck are lef
   const found = documentTopUp(state, { sourceId: fx.sources[0].id });
   assert.equal(found.coverage.covered, 2);
   assert.deepEqual(found.candidates.map(item => item.id), ['D'], 'an archived deck and a deck whose only question is suspended are not candidates');
+});
+
+test('an ordinary deck with only paused cards remains a reader suggestion and contributes zero active coverage', () => {
+  const paused = deck('S', [{ ...fx.card(fx.leaves[0]), suspended: true }]);
+  const state = { sources: fx.sources, decks: [paused], drafts: [] };
+  const source = sourcesWithCourses(state).find(item => item.id === fx.leaves[0].sourceId);
+  assert.deepEqual(suggestDeck({ usedBy: source.usedBy, decks: state.decks }), { deckId: 'S', reason: 'material' });
+
+  const found = documentTopUp(state, { sourceId: source.id });
+  assert.equal(found.coverage.covered, 0);
+  assert.deepEqual(found.candidates, []);
+  assert.equal(found.canTopUp, false);
 });
 
 test('no published deck holds the material: nothing is offered (the draft page has its own top-up)', () => {

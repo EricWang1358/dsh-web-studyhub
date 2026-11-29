@@ -42,8 +42,9 @@ export async function startCoursePointTopUp({ act, course, courseName, pointIds,
   }
 }
 
-/** 期末一周 (M7, book.crunch): the plan of the course's last days, asked again when the book changes or a mark is set. -> { crunch, day, points, mark }. */
-export function useBookCrunch({ call, course, book, notify }) {
+/** 期末一周 (M7, book.crunch): the plan of the course's last days, asked again when the book changes or a mark is set. -> { crunch, day, points, mark }.
+    `onMarked` runs after a mark was kept: a mark does not move the book's revision, so whatever else is drawn from the marks (备考计划's day) asks again there. */
+export function useBookCrunch({ call, course, book, notify, onMarked }) {
   const [crunch, setCrunch] = useState(null);
   const [ticket, setTicket] = useState(0);
   useLiveEffect(isLive => {
@@ -55,8 +56,8 @@ export function useBookCrunch({ call, course, book, notify }) {
   const points = useMemo(() => { const byId = new Map((crunch?.points || []).map(point => [point.id, point])); return (day?.points || []).map(id => byId.get(id)).filter(Boolean); }, [crunch, day]);
   // 读完了 / 已看 (book.crunch.mark): kept per course in the book's record; the answer is the plan again.
   const mark = useCallback(async (hid, kind, on) => {
-    try { setCrunch(await call('book.crunch.mark', { course, hid, kind, on, date: localDate() })); } catch (failure) { notify({ text: errorMessage(failure), tone: 'error' }); }
-  }, [call, course, notify]);
+    try { setCrunch(await call('book.crunch.mark', { course, hid, kind, on, date: localDate() })); onMarked?.(); } catch (failure) { notify({ text: errorMessage(failure), tone: 'error' }); }
+  }, [call, course, notify, onMarked]);
   return { crunch, day, points, mark, refresh };
 }
 

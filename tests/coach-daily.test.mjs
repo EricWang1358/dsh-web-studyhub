@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { StudyService } from '../lib/service.js';
 import { createFakeModel } from '../scripts/fake-model.mjs';
 import { SWITCH_MODE, switchOptions } from './helpers/runtime-switch.mjs';
-import { dayOf, coachDailyLedger, DAILY } from '../lib/coach-daily.js';
+import { dayOf, coachDailyLedger, DAILY, practiceByDay, extractDailyAtomicFacts } from '../lib/coach-daily.js';
 
 // #234 為你定制: the day's variant preparation is ONE row of the 任务 console per day (not one per batch): its batches, its metrics (cards written and passed,
 // practised and how well, what was skipped, the tokens in, out and from cache), a 7-day history, and the controls that make sense for it (pause today, limits, reasoning).
@@ -45,6 +45,25 @@ const today = () => dayOf(Date.now());
 const rowOf = async (service) => (await service.call('snapshot', {})).jobs.filter((job) => job.type === 'coach-daily');
 const batchesOf = (log) => log.filter((x) => x.prompt.includes('为每个 target')).length;
 const prepare = async (service, refs) => { await service.call('coach.variants', { cards: refs, consent: true }); return service.call('coach.prepare'); };
+
+test('daily variant metrics count only valid direct answers', () => {
+  const timestamp = '2026-11-20T08:00:00Z', day = dayOf(timestamp);
+  const ordinary = { deckId: 'd', quiz_id: 'q', timestamp, assessment: 'graded', grade: 4 };
+  const state = { decks: [{ id: 'd', systemKind: 'coach' }], attempts: [ordinary, { ...ordinary, grade: 1 }, ...[
+    { retry: true }, { voidedAt: timestamp }, { updatedAfterOpening: true }, { implicit: true }, { credited: true },
+    { selfReported: true }, { unverified: true }, { assessment: 'self-report' }, { imported: 'mistake' },
+  ].map(flags => ({ ...ordinary, ...flags }))] };
+  assert.deepEqual(practiceByDay(state, day).get(day), { practised: 2, correct: 1 });
+});
+
+test('daily atomic facts keep colon-containing deck/card references distinct', () => {
+  const timestamp = '2026-11-20T08:00:00Z';
+  const state = { decks: [
+    { id: 'a:b', title: 'First', course: 'Test course', cards: [{ id: 'c', topic: 'First topic' }] },
+    { id: 'a', title: 'Second', course: 'Test course', cards: [{ id: 'b:c', topic: 'Second topic' }] },
+  ], attempts: Array.from({ length: 2 }, () => ({ deckId: 'a:b', quiz_id: 'c', timestamp, grade: 1 })) };
+  assert.deepEqual(extractDailyAtomicFacts(state, { now: Date.parse(timestamp) }).map(fact => fact.topic), ['First topic']);
+});
 
 test('a day with one batch is one row: its batches, what was written and kept, and the tokens in, out and from cache', async (t) => {
   const { service } = await setup(t);

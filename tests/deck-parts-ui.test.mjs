@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { loadUi } from './helpers/ui-module.mjs';
 import { inApp } from './helpers/fake-app.mjs';
 import { documentTopUp, plainCoverage } from '../lib/coverage-state.js';
+import { coverageDigest } from '../lib/coverage.js';
 import { stampPart } from '../lib/deck-parts.js';
 import { shortfallOf } from '../lib/shortfall.js';
 import { transcriptFixture } from './helpers/coverage-fixture.mjs';
@@ -59,12 +60,26 @@ test('several decks hold the material: the learner chooses which one; every sect
   assert.ok(!said.includes('为没覆盖的部分补题'));
 });
 
+test('an open top-up panel reports when its last eligible deck is gone in both languages', () => {
+  const unavailable = { ...view, topUp: { ...view.topUp, canTopUp: false, candidates: [] } };
+  const full = { ...unavailable, coverage: { ...view.coverage, covered: view.coverage.leaves } };
+  for (const language of ['zh', 'en']) {
+    const out = render(React.createElement(m.DocumentTopUpBody, { view: unavailable, onStart: noop }), { language });
+    assert.match(text(out), language === 'zh' ? /这份资料没有可补题的题组/ : /No deck is available for this material/);
+    assert.doesNotMatch(out, /data-coverage-complete|data-coverage-start/);
+    const complete = render(React.createElement(m.DocumentTopUpBody, { view: full, onStart: noop }), { language });
+    assert.match(complete, /data-coverage-complete/);
+  }
+});
+
 test('the button is offered only when a section has no question, a published deck holds the material, a model is ready and no top-up of it runs', () => {
-  const digest = [2, 0, fx.leaves.length - 2, 1, 'part'];
-  assert.equal(m.offersDocumentTopUp({ item, coverage: digest }), true);
-  assert.equal(m.offersDocumentTopUp({ item, coverage: [fx.leaves.length, 0, 0, 1, 'part'] }), false, 'nothing uncovered: no button');
-  assert.equal(m.offersDocumentTopUp({ item: { ...item, usedBy: [{ kind: 'draft', id: 'd' }] }, coverage: digest }), false, 'only drafts: the draft page has its top-up');
-  assert.equal(m.offersDocumentTopUp({ item: { ...item, usedBy: [{ kind: 'deck', id: 'D', archived: true }] }, coverage: digest }), false);
+  const digest = coverageDigest(offer.coverage, { hasTopUpTarget: true });
+  const full = coverageDigest({ ...offer.coverage, covered: fx.leaves.length, neverPlanned: 0 }, { hasTopUpTarget: true });
+  assert.equal(m.offersDocumentTopUp({ item: { ...item, usedBy: [] }, coverage: digest }), true);
+  assert.equal(m.offersDocumentTopUp({ item, coverage: full }), false, 'nothing uncovered: no button');
+  assert.equal(m.offersDocumentTopUp({ item, coverage: coverageDigest(offer.coverage) }), false, 'direct citations alone do not make a deck eligible');
+  assert.equal(m.offersDocumentTopUp({ item, coverage: view.coverage, hasTopUpTarget: true }), true, 'the reader uses the offer from coverage.get');
+  assert.equal(m.offersDocumentTopUp({ item, coverage: view.coverage, hasTopUpTarget: false }), false);
   assert.equal(m.offersDocumentTopUp({ item, coverage: digest, modelReady: false }), false);
   assert.equal(m.offersDocumentTopUp({ item, coverage: digest, jobs: [{ id: 'j', status: 'running', part: { deckId: 'D', deckTitle: '期中复习', n: 2, documentKey: item.key } }] }), false);
   assert.match(render(React.createElement(m.DocumentTopUp, { item })), /为没覆盖的部分补题/);

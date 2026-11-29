@@ -1,0 +1,1 @@
+- **The voice tutoring pack now includes older fill-in-the-blank answers saved as plain text.** It lists accepted spellings, shows answers from the correct options for choice questions, and uses the card’s saved prompt or answer when its cloze data is empty. Not verified: the full hand-off through a live voice client.

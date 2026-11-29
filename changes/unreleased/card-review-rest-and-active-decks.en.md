@@ -1,0 +1,1 @@
+- **Card reviews in chapter decks respect the parent course's days off and study weekdays.** The chapter's own settings take precedence when set. Archived and slain decks are excluded when spreading out reviews and related cards. Not verified: review scheduling in the desktop host with a real library.

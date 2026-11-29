@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { StudyService } from '../lib/service.js';
 import { followupDigest } from '../lib/followup.js';
+import { cardRef } from '../lib/mastery.js';
 import { renderNoteMarkdown } from '../ui/note-markdown.js';
 
 /* 写笔记 / 存进笔记 from a question (#1017): the note starts with what the learner just worked through (stem and answer, the misconception and the
@@ -88,7 +89,7 @@ test('存进笔记 makes the note when there is none, adds a new Q&A once, and a
   const text = (await service.call('note.get', { id: first.note.id })).markdown;
   assert.equal(text.split('What does the originator need?').length, 2, 'the Q&A is in the note once');
   assert.equal(text.split('Why can the caretaker not read it?').length, 2);
-  assert.deepEqual((await service.call('snapshot')).noteBadges.c1[0].followupIds, ['f1', 'f2'], 'the practice page knows what is saved');
+  assert.deepEqual((await service.call('snapshot')).noteBadges[cardRef('deck', 'c1')][0].followupIds, ['f1', 'f2'], 'the practice page knows what is saved');
   await assert.rejects(service.call('note.qa.add', { ...ref, followupId: 'gone' }), /问答/);
 });
 
@@ -156,7 +157,7 @@ test('a Q&A counts as saved only while its question is still in the note: delete
   // The learner deletes the section (or a recovered local draft, saved over the current revision, never had it).
   const without = first.note.markdown.split('> **Follow-up:**')[0];
   const saved = await service.call('note.save', { id: first.note.id, expectedRevision: first.note.revision, markdown: without });
-  assert.deepEqual((await service.call('snapshot')).noteBadges.c1[0].followupIds, [], 'the practice page no longer says 已存进笔记');
+  assert.deepEqual((await service.call('snapshot')).noteBadges[cardRef('deck', 'c1')][0].followupIds, [], 'the practice page no longer says 已存进笔记');
   const again = await service.call('note.qa.add', { ...ref, followupId: 'f1' });
   assert.equal(again.status, 'added');
   assert.equal(again.note.revision, saved.revision + 1);
@@ -210,7 +211,7 @@ test('a 挑题成文 draft of the same question is not the question\'s note: 写
   assert.notEqual(created.note.id, article.id, 'the public-article draft is left alone');
   const reused = await service.call('note.create', { title: 'Study note', cards: [{ deckId: 'deck', cardId: 'c1' }], reuse: true, prefill: true, language: 'en' });
   assert.equal(reused.id, created.note.id);
-  const badges = (await service.call('snapshot')).noteBadges.c1;
+  const badges = (await service.call('snapshot')).noteBadges[cardRef('deck', 'c1')];
   assert.deepEqual(badges.find(badge => badge.noteId === article.id).followupIds, []);
   assert.deepEqual(badges.find(badge => badge.noteId === created.note.id).followupIds, ['f1']);
   assert.equal(badges.filter(badge => badge.qa).length, 1, 'one badge is the note 存进笔记 writes to');

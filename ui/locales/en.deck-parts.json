@@ -39,6 +39,8 @@
   "发布到": "Publish to",
   "补到哪个题组": "Which deck it is a part of",
   "没覆盖的小节正在另一份草稿里补题，请到那份草稿继续。": "The sections without a question are already being topped up in another draft; continue that draft.",
+  "这份资料没有可补题的题组。": "No deck is available for this material's top-up.",
+  "现在无法为这份资料补题。": "Questions can't be added for this material right now.",
   "正在读取这份资料的覆盖…": "Reading the coverage of this material…",
   "按部分查看": "Show by part"
 }

@@ -61,7 +61,9 @@ export default function ReviewToolbar({ run, expanded, revealed, onToggleHelp, o
     onTask && { id: "task", label: ui("记待办"), disabled: busy, run: onTask },
     onDerive && { id: "derive", label: ui("出前置题…"), attrs: { "data-usage": "review.derive" }, run: onDerive },
     !exam && onTermList && { id: "term-list", label: ui("生词表…"), attrs: { "data-usage": "review.term-list" }, run: onTermList },
-    { id: "slay", label: ui("斩掉此题"), disabled: busy, danger: true, run: onSlay },
+    // Not while its grade is on the way, nor in a running exam: both look the question up in its deck when they land (the backend refuses the same two, lib/slay.js).
+    { id: "slay", label: ui("斩掉此题"), disabled: busy || !!run.grading || exam, danger: true, run: onSlay,
+      tip: exam ? ui("进行中的模拟考试里的题不能斩，交卷之后再斩") : run.grading ? ui("这道题正在批改，等结果出来再斩") : undefined },
   ].filter(Boolean);
   const handleToggleMarkTerms = (event) => {
     if (event?.detail > 0) {

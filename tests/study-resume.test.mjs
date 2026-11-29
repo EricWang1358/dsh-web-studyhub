@@ -188,6 +188,7 @@ test('studySessionReadout counts reused cards per (deckId, cardId) and scopes ge
     usage: [
       { kind: 'generation', at: 5, jobId: 'j1', deckId: 'deckA', cardId: 'q1', tokens: 1000 },
       { kind: 'generation', at: 6, jobId: 'j2', cardId: 'gen-legacy', tokens: 500 },
+      { kind: 'generation', at: 7, jobId: 'j3', cardId: 'q1', tokens: 300 },
     ],
   };
   const attempts = [
@@ -198,7 +199,13 @@ test('studySessionReadout counts reused cards per (deckId, cardId) and scopes ge
   ];
 
   const { cost } = studySessionReadout({ attempts, runs: [] }, session);
-  assert.equal(cost.breakdown.reusedQuestions.count, 2, 'deckB/q1 and deckC/q1 are two distinct reused cards while deckA/q1 and gen-legacy were generated');
+  assert.equal(cost.breakdown.reusedQuestions.count, 2, 'the ambiguous old record cannot claim deckB/q1 or deckC/q1; gen-legacy is still recognized');
+  assert.equal(cost.breakdown.generation.tokens, 1800, 'all jobs retain their recorded cost');
+  const { cost: withLiveCollision } = studySessionReadout({
+    attempts,
+    decks: [{ id: 'deckB', cards: [{ id: 'gen-legacy' }] }],
+  }, session);
+  assert.equal(withLiveCollision.breakdown.reusedQuestions.count, 3, 'the second live copy makes gen-legacy ambiguous even without an attempt');
 });
 
 test('resumeStudySession resolves focus, returnPath, targetCards, scope and currentCard strictly by (deckId, cardId)', () => {

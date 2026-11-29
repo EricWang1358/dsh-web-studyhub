@@ -228,6 +228,12 @@ test('#1323-9: deck.merge and deck.split relocate 复习全书 card links, oralR
       version: 1,
       scope: [{ kind: 'deck', id: 'd-from' }, { kind: 'card', deckId: 'd-from', cardId: 'c1' }],
       focus: { kind: 'card', deckId: 'd-from', cardId: 'c1' },
+      usage: [
+        { kind: 'generation', jobId: 'moved', deckId: 'd-from', cardId: 'c1', tokens: 25 },
+        { kind: 'generation', jobId: 'same-deck', deckId: 'd-from', cardId: 'c2' },
+        { kind: 'generation', jobId: 'same-id', deckId: 'other-deck', cardId: 'c1' },
+        { kind: 'generation', jobId: 'legacy', cardId: 'c1' },
+      ],
     }];
   });
 
@@ -245,6 +251,8 @@ test('#1323-9: deck.merge and deck.split relocate 复习全书 card links, oralR
   assert.ok(afterSplit.studySessions[0].scope.some((item) => item.kind === 'deck' && item.id === splitDeckId), 'studySession scope appends split deck');
   assert.ok(afterSplit.studySessions[0].scope.some((item) => item.kind === 'deck' && item.id === 'd-from'), 'studySession scope keeps remaining source deck');
   assert.equal(afterSplit.studySessions[0].focus.deckId, splitDeckId, 'studySession focus relocated to split deck');
+  assert.deepEqual(afterSplit.studySessions[0].usage.map(record => record.deckId),
+    [splitDeckId, 'd-from', 'other-deck', undefined], 'only the exact generation receipt follows the card');
 
   // 2) deck.merge: merge splitDeckId into d-target
   await service.call('deck.merge', { sourceIds: [splitDeckId], targetId: 'd-target' });
@@ -253,6 +261,8 @@ test('#1323-9: deck.merge and deck.split relocate 复习全书 card links, oralR
   assert.match(bookAfterMerge.bookDoc.files['n1.qa.md'].text, new RegExp(bookLinks.card('d-target', 'c1').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   assert.equal(afterMerge.oralRuns[0].entries[0].deckId, 'd-target', 'oralRuns entry relocated on merge');
   assert.equal(afterMerge.studySessions[0].focus.deckId, 'd-target', 'studySession focus relocated on merge');
+  assert.deepEqual(afterMerge.studySessions[0].usage.map(record => record.deckId), ['d-target', 'd-from', 'other-deck', undefined]);
+  assert.equal(afterMerge.studySessions[0].usage[0].tokens, 25);
   assert.ok(afterMerge.studySessions[0].scope.some((item) => item.kind === 'deck' && item.id === 'd-target'));
   assert.ok(!afterMerge.studySessions[0].scope.some((item) => item.kind === 'deck' && item.id === splitDeckId));
 });

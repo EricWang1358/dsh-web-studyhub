@@ -1,0 +1,1 @@
+- **Mock exams and case papers now record each question’s own time.** Written exams add up the time you spend on each question within the exam limit. Case papers use the time measured on the paper page, including for past papers with saved question times. Older written exams retain their original durations. Not verified: timing a full exam in an installed desktop build.

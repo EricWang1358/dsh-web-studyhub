@@ -18,6 +18,9 @@ import { hasOptions } from '../../lib/card-kinds.js';
 import { fixedOptionLabel } from '../option-label.js';
 import { rubricAttemptPassed } from '../../lib/course-method.js';
 import { playSound } from '../sound-effects.js';
+import { ClozeQuestion } from '../review/QuestionParts.jsx';
+import TaskCardRun from '../TaskCardRun.jsx';
+import { inGuidedBranch } from './use-guided-branch.js';
 
 /* How the session's status reads to the learner (never the raw value). */
 const STATUS_WORD = { active: '带学进行中', paused: '带学已暂停', ended: '带学已结束' };
@@ -28,6 +31,7 @@ export function handleGuidedWorkbenchKeyDown(event, {
   isPreparing = false,
   busy = false,
   choice = false,
+  selfGraded = false,
   selected = [],
   setSelected,
   isRevealed = false,
@@ -75,6 +79,8 @@ export function handleGuidedWorkbenchKeyDown(event, {
       }
       return false;
     }
+    // A fill-in-the-blank or a hands-on task has its own way to be answered (inputs, the criteria, 自报): no key reveals or self-rates it.
+    if (selfGraded) return false;
     if (!isRevealed) {
       if ((event.key === ' ' || event.key === 'Enter') && !onInteractiveControl && onReveal) {
         event.preventDefault();
@@ -117,12 +123,15 @@ export default function GuidedStudyWorkbench({
   estimate = null,
   cost = null,
   host = null,
+  data = null,
   onPause,
   onResume,
   onTogglePause = onResume,
   onEnd,
   onAnswer,
   onReveal,
+  onReviewAct,
+  onBackToOriginal,
   onAnchorClick,
   onCancelPrep,
   onFallbackToExisting,
@@ -153,7 +162,9 @@ export default function GuidedStudyWorkbench({
   const currentSolution = run?.solution || (run?.entries ? run.entries[run.index]?.solution : null);
   const isRevealed = Boolean(run?.revealed ?? (run?.entries ? run.entries[run.index]?.revealed : false));
   const hasFeedback = Boolean(currentFeedback);
-  const currentMissed = Boolean(hasFeedback && (currentFeedback.rubric
+  const isCloze = run?.mode !== 'flashcard' && currentCard?.kind === 'cloze';
+  const isTask = run?.mode !== 'flashcard' && currentCard?.kind === 'task';
+  const currentMissed = Boolean(hasFeedback && !(isTask && (currentFeedback.selfReported || currentFeedback.assessment === 'self-report')) && (currentFeedback.rubric
     ? !rubricAttemptPassed({
       assessment: 'rubric',
       score: currentFeedback.rubric.total,
@@ -163,14 +174,23 @@ export default function GuidedStudyWorkbench({
     : currentFeedback.correct === false));
 
   const choice = hasOptions(currentCard?.kind) && Array.isArray(currentCard?.options) && currentCard.options.length > 0;
-  const revealedAnswer = !choice ? (currentSolution?.answer ?? currentCard?.answer ?? '') : '';
+  // A fill-in-the-blank question shows its right values inside the blanks, and a task its own reference solution (TaskCardRun): no second answer block.
+  const revealedAnswer = !choice && !isCloze && !isTask ? (currentSolution?.answer ?? currentCard?.answer ?? '') : '';
   const revealedExplanation = currentSolution?.explanation ?? currentCard?.explanation ?? '';
-  const isGradedCard = choice || Boolean(currentFeedback?.rubric);
+  const isGradedCard = choice || isCloze || Boolean(currentFeedback?.rubric);
   const verdictText = !hasFeedback ? '' : isGradedCard
     ? (currentMissed ? ui('这道题还没过关，先看下方解析或带回主会话讲透') : ui('回答正确'))
     : (currentMissed ? ui('已记入待巩固，先看解析或带回主会话') : ui('已记录掌握，会计入检验与复习排期'));
   const [selected, setSelected] = useState([]);
-  useEffect(() => { setSelected([]); setTutorMessage(''); }, [currentCard?.id, run?.id, session?.id]);
+  const [clozeValues, setClozeValues] = useState({});
+  const [taskText, setTaskText] = useState('');
+  useEffect(() => { setSelected([]); setClozeValues({}); setTaskText(''); setTutorMessage(''); }, [currentCard?.id, run?.id, session?.id]);
+  // The round the practice page draws its fill-in-the-blank and task parts from: the card, its feedback and solution at the top level.
+  const questionRun = run?.card ? run : { ...run, card: currentCard, feedback: currentFeedback, solution: currentSolution, revealed: isRevealed };
+  const inBranch = inGuidedBranch(session, run);
+  // 回到原题 leaves a side question for the one it came from; everywhere else the way on is 下一题.
+  const returning = inBranch && typeof onBackToOriginal === 'function';
+  const advance = returning ? onBackToOriginal : onNext ? () => onNext(run?.id) : null;
   const effectiveSelected = hasFeedback && Array.isArray(currentFeedback?.selected) ? currentFeedback.selected : selected;
 
   const isPreparing = (prepState && prepState.status) || session?.focus?.kind === 'preparing-card';
@@ -241,6 +261,7 @@ export default function GuidedStudyWorkbench({
         isPreparing,
         busy: effectiveBusy,
         choice,
+        selfGraded: isCloze || isTask,
         selected,
         setSelected,
         isRevealed,
@@ -248,7 +269,7 @@ export default function GuidedStudyWorkbench({
         run,
         onAnswer,
         onReveal,
-        onNext,
+        onNext: advance ? () => advance() : undefined,
       })}
     >
       {/* 1. 顶部紧凑目标栏 */}
@@ -325,9 +346,37 @@ export default function GuidedStudyWorkbench({
             />
           ) : currentCard ? (
             <div className="guided-study-card-view sh-paper-card sh-paper-card--snug" tabIndex={-1}>
-              <div className="guided-study-card-prompt">
-                <Markdown text={currentCard.prompt} />
-              </div>
+              {/* A fill-in-the-blank question carries its stem inside the blanks and a task draws its own stem: the practice page's parts, not a second copy. */}
+              {!isCloze && !isTask && (
+                <div className="guided-study-card-prompt">
+                  <Markdown text={currentCard.prompt} />
+                </div>
+              )}
+
+              {isCloze && (
+                <ClozeQuestion
+                  run={questionRun}
+                  clozeValues={clozeValues}
+                  clozeFocusTick={0}
+                  enOn={false}
+                  actions={{
+                    setClozeValue: (id, value) => setClozeValues((values) => ({ ...values, [id]: value })),
+                    reviewAct: (action, args) => (action === 'review.answer' ? onAnswer?.(args) : onReviewAct?.(action, args)),
+                  }}
+                />
+              )}
+
+              {isTask && (
+                <TaskCardRun
+                  key={`task:${run?.id}:${run?.index}:${currentCard.id}`}
+                  run={questionRun}
+                  data={data}
+                  value={taskText}
+                  onChange={setTaskText}
+                  onReveal={() => onReveal?.(run?.id)}
+                  onSelfReport={(note) => onAnswer?.({ selfReport: true, ...(note ? { note } : {}) })}
+                />
+              )}
 
               {/* A choice question is answered on its options and graded by the card (#547): never a self-report of 我掌握了. */}
               {choice && (
@@ -361,7 +410,7 @@ export default function GuidedStudyWorkbench({
                 </fieldset>
               )}
 
-              {hasFeedback && (
+              {hasFeedback && !isTask && (
                 <div
                   className="guided-study-card-verdict"
                   data-testid="guided-card-verdict"
@@ -388,12 +437,16 @@ export default function GuidedStudyWorkbench({
 
               <div className="guided-study-card-actions">
                 {hasFeedback ? (
-                  onNext ? (
+                  returning ? (
+                    <Button variant="primary" size="sm" icon="arrow-left" className="guided-study-btn" lock={effectiveBusy} onClick={onBackToOriginal}>
+                      {ui('回到原题')}
+                    </Button>
+                  ) : onNext ? (
                     <Button variant="primary" size="sm" iconEnd="arrow-right" className="guided-study-btn" lock={effectiveBusy} onClick={() => onNext?.(run?.id)}>
                       {ui('下一题')}
                     </Button>
                   ) : null
-                ) : choice ? (
+                ) : isCloze || isTask ? null : choice ? (
                   <Button variant="primary" size="sm" className="guided-study-btn" lock={effectiveBusy} disabled={!selected.length || !onAnswer}
                     onClick={() => onAnswer?.({ selected })}>
                     {ui('提交答案')}
@@ -412,6 +465,12 @@ export default function GuidedStudyWorkbench({
                     </Button>
                   </>
                 ) : null}
+                {/* A side question not answered yet can still be left: the way back is never behind an answer the learner cannot give. */}
+                {!hasFeedback && returning && (
+                  <Button variant="secondary" size="sm" icon="arrow-left" className="guided-study-btn" lock={effectiveBusy} onClick={onBackToOriginal}>
+                    {ui('回到原题')}
+                  </Button>
+                )}
                 {currentMissed ? (
                   <HandOff
                     id="method.missed"

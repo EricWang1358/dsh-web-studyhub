@@ -148,6 +148,49 @@ test('carryover stays bounded, reacceptance reuses tasks and removed tasks are n
   assert.equal((await boardAction('board.get')).archived.length,1);
 }));
 
+test('undoing a board deletion restores the task in both its original and carried-over plans', () => isolated(async service => {
+  await service.store.update(state => {
+    state.sources.push({ id: 'second-source', title: 'Exercises', text: 'Extra exercises', courses: ['Math'] });
+  });
+  service.light = async (_system, prompt) => JSON.stringify({ items: JSON.parse(prompt).candidates
+    .filter(candidate => candidate.kind === 'reading').map(candidate => ({ candidateId: candidate.candidateId })) });
+  const tomorrow = '2026-10-06';
+  const { proposal } = await service.call('daily.plan.suggest', { date, minutes: 20 });
+  const original = await service.call('daily.plan.accept', { date, proposalId: proposal.id });
+  assert.equal(original.tasks.length, 2);
+  const next = await service.call('daily.plan.suggest', { date: tomorrow, minutes: 10 });
+  const carried = await service.call('daily.plan.accept', { date: tomorrow, proposalId: next.proposal.id });
+  const taskId = carried.tasks[0].id;
+  assert.ok(original.tasks.some(task => task.id === taskId));
+
+  const board = await boardAction('board.get');
+  const card = board.cards[taskId];
+  const removed = await boardAction('board.card.remove', { revision: board.revision, id: taskId });
+  assert.deepEqual((await service.call('daily.plan.get', { date })).tasks, original.tasks.filter(task => task.id !== taskId));
+  assert.deepEqual((await service.call('daily.plan.get', { date: tomorrow })).tasks, []);
+  await boardAction('board.card.undelete', { revision: removed.revision, card, column: 'todo', index: 0 });
+
+  assert.deepEqual((await service.call('daily.plan.get', { date })).tasks, original.tasks, 'undo restores the original plan task and allocation');
+  assert.deepEqual((await service.call('daily.plan.get', { date: tomorrow })).tasks, carried.tasks, 'undo restores the carried-over task and allocation');
+  assert.deepEqual((await service.call('daily.plan.start', { date, taskId })).studyRef, carried.tasks[0].studyRef);
+  assert.equal((await service.call('daily.plan.complete', { date: tomorrow, taskId, minutes: 8 })).tasks[0].status, 'done');
+}));
+
+test('undoing a board deletion leaves a replacement plan free of the old task', () => isolated(async service => {
+  const { proposal } = await service.call('daily.plan.suggest', { date, minutes: 10, local: true });
+  const { tasks: [{ id: taskId }] } = await service.call('daily.plan.accept', { date, proposalId: proposal.id });
+  const board = await boardAction('board.get');
+  await boardAction('board.card.remove', { revision: board.revision, id: taskId });
+  const replacement = await service.call('daily.plan.suggest', { date, minutes: 0, local: true });
+  await service.call('daily.plan.accept', { date, proposalId: replacement.proposal.id });
+
+  const latest = await boardAction('board.get');
+  const restored = await boardAction('board.card.undelete', { revision: latest.revision, card: board.cards[taskId] });
+  assert.ok(restored.cards[taskId]);
+  assert.deepEqual((await service.call('daily.plan.get', { date })).tasks, []);
+  await assert.rejects(service.call('daily.plan.start', { date, taskId }), /任务已移除/);
+}));
+
 test('stale proposals and stale content fail without partial acceptance', () => isolated(async service => {
   const old=await service.call('daily.plan.suggest',{date,minutes:20});
   const next=await service.call('daily.plan.suggest',{date,minutes:10,proposalId:old.proposal.id});
@@ -427,6 +470,27 @@ test('restored slain questions rejoin exact daily queue while prior answers pers
   assert.equal(resumed.run.card.id,'q1');
   const state=await service.call('export');
   assert.deepEqual(state.runs.find(item=>item.id===run.id).entries.filter(entry=>!entry.retry).map(entry=>entry.card.id),['q0','q1','q2','q3','q4']);
+}));
+
+test('a rejoined daily practice question with only synthetic or stale history is still unanswered', () => isolated(async service => {
+  const suggestion = await service.call('daily.plan.suggest', { date, minutes: 10 });
+  const accepted = await service.call('daily.plan.accept', { date, proposalId: suggestion.proposal.id });
+  const taskId = accepted.tasks[0].id;
+  const { run } = await service.call('daily.plan.start', { date, taskId });
+  await service.call('review.end', { runId: run.id });
+  await service.store.update(state => {
+    const saved = state.runs.find(item => item.id === run.id);
+    saved.entries = saved.entries.filter(entry => !['q0', 'q1'].includes(entry.card.id));
+    const base = { deckId: 'deck', runId: run.id, timestamp: `${date}T10:00:00Z`, grade: 4 };
+    state.attempts.push({ ...base, id: 'credit-q0', quiz_id: 'q0', implicit: true },
+      { ...base, id: 'past-q1', quiz_id: 'q1', updatedAfterOpening: true });
+  });
+  assert.equal((await service.call('daily.plan.get', { date })).tasks[0].progress.done, 0);
+  const resumed = (await service.call('daily.plan.start', { date, taskId })).run;
+  assert.equal(resumed.id, run.id);
+  assert.equal(resumed.card.id, 'q0');
+  assert.equal(resumed.answered, 0);
+  assert.equal(resumed.revealed, false);
 }));
 
 test('varied actual days use a robust median even after archive or delete', () => isolated(async service=> {

@@ -1,14 +1,16 @@
-/* global localStorage, document, innerWidth */
+/* global localStorage, document, innerWidth, getComputedStyle */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
+import { build } from 'esbuild';
 import { StudyService } from '../lib/service.js';
 import { emptyState } from '../lib/store.js';
 import { ROUND_SIZE_LIMITS } from '../lib/practice-settings.js';
 import { createPreviewServer, previewCall } from '../scripts/preview-server.mjs';
 import { buildPreview } from '../scripts/build.mjs';
+import { shimJsxRuntime } from '../scripts/host-react.mjs';
 import { launchChromium } from '../scripts/qa/browser.mjs';
 
 /* #1010 in a real browser, at 1280 and 420 px, in zh and en: never opened, the home start button sends the same review.start as ever (one click); opened, the
@@ -25,8 +27,10 @@ const WORDS = {
   en: { noDue: /are due now/, setup: 'This round', mixed: 'Mixed', due: 'Due', fresh: 'New', wrong: 'Mistakes', chapter: 'One chapter only', whole: 'The whole range', start: 'Start this round', makeDefault: 'Make default', end: /Stop here…/, confirm: 'Stop and see the result' },
 };
 
-async function serve(t) {
+async function serve(t, { split = false } = {}) {
   const root = await mkdtemp(join(tmpdir(), 'round-setup-browser-'));
+  let browser, server;
+  t.after(async () => { await browser?.close(); await server?.close(); await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
   const service = new StudyService(join(root, 'library'));
   const attempts = [], cards = [];
   for (let n = 0; n < 12; n++) { cards.push(make(`weak${n}`, 'Weak chapter')); attempts.push({ deckId: 'rs', quiz_id: `weak${n}`, grade: 1, timestamp: PAST }); }
@@ -34,12 +38,11 @@ async function serve(t) {
   for (let n = 0; n < 15; n++) cards.push(make(`new${n}`, 'New chapter'));
   await service.store.update((s) => { Object.assign(s, { ...emptyState(), decks: [{ id: 'rs', title: 'Round setup', course: 'Course', cards }], attempts, focus: { mode: 'class', course: 'Course' } }); });
   await service.dispose();
-  const distDir = join(root, 'dist'); await buildPreview({ outdir: distDir });
-  const server = await createPreviewServer({ libraryRoot: join(root, 'library'), home: join(root, 'home'), port: 0, model: null, distDir });
-  let browser;
-  t.after(async () => { await browser?.close(); await server.close(); await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
+  const distDir = join(root, 'dist');
+  if (!split) await buildPreview({ outdir: distDir });
+  server = await createPreviewServer({ libraryRoot: join(root, 'library'), home: join(root, 'home'), port: 0, model: null, distDir });
   try { browser = await launchChromium(); } catch (error) { t.skip(`no Chromium to look with: ${String(error.message).split('\n')[0]}`); return null; }
-  return { server, browser };
+  return { server, browser, distDir };
 }
 
 const starts = (page) => { const list = []; page.on('request', (request) => { if (request.method() === 'POST' && request.url().endsWith('/api/call')) { const body = JSON.parse(request.postData() || '{}'); if (body.action === 'review.start') { const { uiLanguage: _language, ...args } = body.args; list.push(args); } } }); return list; };
@@ -52,6 +55,62 @@ const geometry = (page) => page.evaluate(() => {
   const box = document.querySelector('.round-setup__panel')?.getBoundingClientRect();
   return { overflow: document.documentElement.scrollWidth - innerWidth, inside: box ? box.left >= -1 && box.right <= innerWidth + 1 : null };
 });
+const chapterGeometry = (page) => page.evaluate(() => {
+  const trigger = document.querySelector('.round-setup__panel [role="combobox"]');
+  const popup = document.querySelector('.sh-pop__popup:not([data-closed])');
+  const list = popup?.querySelector('[role="listbox"]');
+  return { trigger: trigger?.getBoundingClientRect().toJSON() ?? null, list: list?.getBoundingClientRect().toJSON() ?? null,
+    anchorWidth: popup ? getComputedStyle(popup).getPropertyValue('--anchor-width') : null };
+});
+
+test('the first chapter-picker click opens the list while lazy Select code is delayed (#1901)', async (t) => {
+  const served = await serve(t, { split: true });
+  if (!served) return;
+  const { server, browser, distDir } = served;
+  // The normal preview is one script. Serve a split bundle of the same entry to delay the optional Select chunk independently.
+  const { outputFiles } = await build({ entryPoints: ['ui/dev.jsx'], outdir: distDir, entryNames: 'app', format: 'esm', splitting: true,
+    platform: 'browser', bundle: true, write: false, plugins: [shimJsxRuntime] });
+  const files = new Map(outputFiles.map(file => [basename(file.path), file.text]));
+  const context = await browser.newContext({ viewport: { width: 420, height: 900 }, locale: 'en-US' });
+  const page = await context.newPage();
+  const cdp = await context.newCDPSession(page);
+  const chunk = Promise.withResolvers();
+  const trace = process.env.STUDYHUB_ROUND_TRACE;
+  try {
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 });
+    if (trace) await context.tracing.start({ screenshots: true, snapshots: true });
+    await page.addInitScript(() => localStorage.setItem('study-ui-language', 'en'));
+    await page.route('**/app.js', route => route.fulfill({ contentType: 'text/javascript', body: 'import("/split/app.js")' }));
+    await page.route('**/app.css', route => route.fulfill({ contentType: 'text/css', body: files.get('app.css') }));
+    await page.route('**/split/*.js', async route => {
+      const name = basename(new URL(route.request().url()).pathname);
+      if (name.startsWith('select-impl-')) await chunk.promise;
+      await route.fulfill({ contentType: 'text/javascript', body: files.get(name) });
+    });
+
+    await page.goto(server.url);
+    await openPopover(page);
+    const trigger = panel(page).getByRole('combobox', { name: WORDS.en.chapter });
+    await trigger.click({ timeout: 10000 });
+    assert.equal(await trigger.getAttribute('aria-busy'), 'true', 'the loading trigger held onto the first click');
+    chunk.resolve();
+    const option = page.getByRole('option', { name: 'New chapter' });
+    await option.waitFor({ timeout: 5000 });
+    const boxes = await chapterGeometry(page);
+    if (trace) t.diagnostic(`Open chapter picker geometry: ${JSON.stringify(boxes)}`);
+    assert.ok(boxes.list?.width > 0 && parseFloat(boxes.anchorWidth) > 0, `the list has a measured anchor and width (${JSON.stringify(boxes)})`);
+    await option.click({ timeout: 5000 });
+    assert.match(await trigger.textContent(), /New chapter/);
+  } catch (error) {
+    t.diagnostic(`Chapter picker geometry: ${JSON.stringify(await chapterGeometry(page).catch(() => null))}`);
+    throw error;
+  } finally {
+    chunk.resolve();
+    try { if (trace) await context.tracing.stop({ path: trace }); }
+    finally { await context.close(); }
+  }
+});
+
 /* Pick an option of the popover's chapter list. On main's Windows runner the option was found, then stayed "not stable" and "not visible" for two minutes while the
    home page was still filling in: the list was open but drawn in a moving or empty box. Each try gives the option ten seconds, then closes the list and opens it
    again; the last failure says where the trigger and the list were drawn. */
@@ -61,9 +120,8 @@ async function pickChapter(page, name) {
     if (await list.getAttribute('aria-expanded') !== 'true') await list.click();
     try { await page.getByRole('option', { name }).click({ timeout: 10000 }); return; } catch (error) {
       if (attempt === 3) {
-        const boxes = await page.evaluate(() => [...document.querySelectorAll('.round-setup__panel [role="combobox"], [role="listbox"]')]
-          .map((element) => `${element.getAttribute('role')} ${JSON.stringify(element.getBoundingClientRect())}`).join('; ')).catch(() => 'boxes not read');
-        throw new Error(`the chapter option could not be picked after ${attempt} tries (${boxes}): ${error.message}`, { cause: error });
+        const boxes = await chapterGeometry(page).catch(() => null);
+        throw new Error(`the chapter option could not be picked after ${attempt} tries (${JSON.stringify(boxes)}): ${error.message}`, { cause: error });
       }
       if (await list.getAttribute('aria-expanded') === 'true') await list.click();
     }
