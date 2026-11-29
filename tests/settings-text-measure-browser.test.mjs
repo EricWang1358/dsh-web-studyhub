@@ -17,6 +17,7 @@ import { revealNavRow } from '../scripts/qa/nav-reveal.mjs';
    into the page that carries their styles and measure that. */
 
 const MEASURE = 36 * 16 + 1;
+const PYTHONS = ['3.12.10', '3.13.17', '3.14.10'].map((version) => ({ version, path: ['C:', 'hostedtoolcache', 'windows', 'Python', version, 'x64', 'python.exe'].join('\\') }));
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
 /** Resolve once no request to the app has been open for `quietMs`; a page fills in from several of them. After `limitMs` it goes on with what is drawn. */
@@ -37,14 +38,14 @@ function trackCalls(page) {
   };
 }
 
-/** Blocks of words in the pane that are drawn wider than the measure (paths and commands are not sentences), how many blocks were looked at, and how far the
-    pane's content runs past its own right edge. */
+/** Blocks of words in the pane that are drawn wider than the measure (paths and commands are not sentences, nor is the name of a choice, which may hold a
+    path; what a choice says about itself is measured), how many blocks were looked at, and how far the pane's content runs past its own right edge. */
 const readPane = (page, limit) => page.evaluate((measure) => {
   const pane = document.querySelector('.settings-pane');
   const blocks = new Map();
   const walker = document.createTreeWalker(pane, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    if (!node.nodeValue.trim() || !node.parentElement.checkVisibility() || node.parentElement.closest('code, pre')) continue;
+    if (!node.nodeValue.trim() || !node.parentElement.checkVisibility() || node.parentElement.closest('code, pre, .sh-radio-card__title')) continue;
     let block = node.parentElement;
     while (block !== pane && /^(inline|contents)/.test(getComputedStyle(block).display)) block = block.parentElement;
     const range = document.createRange();
@@ -125,6 +126,15 @@ test('设置: explanations keep a readable line and stay inside their pane (#180
     await previewCall(server, 'sample.load', { language: lang, uiLanguage: lang });
     const opened = await openPage(browser, { server }, { lang, width, height: 900, theme: 'light' });
     const quiet = trackCalls(opened.page);
+    // A computer with Pythons of its own offers one choice for each, named by its full path (the CI Windows runner has three). Every machine that runs this
+    // draws that state, so what the pages show does not depend on what is installed.
+    await opened.page.route('**/api/call', async (route) => {
+      if (!route.request().postData()?.includes('"mineru.install.plan"')) return route.fallback();
+      const response = await route.fetch();
+      const body = await response.json();
+      if (body.value) body.value.pythons = PYTHONS;
+      return route.fulfill({ response, json: body });
+    });
     await opened.page.goto(server.url);
     await opened.page.locator('aside, nav').first().waitFor({ timeout: 30000 });
     const later = opened.page.getByText(lang === 'zh' ? '以后再说' : /^(Not now|Maybe later|Later)$/, { exact: true });
@@ -158,6 +168,9 @@ test('设置: explanations keep a readable line and stay inside their pane (#180
         let looked = 0;
         for (const category of categories) {
           await show(category);
+          if (category === 'mineru') {
+            assert.equal(await page.locator('.sh-radio-card__title', { hasText: 'hostedtoolcache' }).count(), PYTHONS.length, 'one choice for each Python found on the computer is drawn');
+          }
           const read = await readPane(page, MEASURE);
           looked += read.looked;
           wide.push(...read.wide.map((line) => `${category}: ${line}`));

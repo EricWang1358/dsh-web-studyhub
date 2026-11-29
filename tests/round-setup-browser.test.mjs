@@ -52,6 +52,17 @@ const geometry = (page) => page.evaluate(() => {
   const box = document.querySelector('.round-setup__panel')?.getBoundingClientRect();
   return { overflow: document.documentElement.scrollWidth - innerWidth, inside: box ? box.left >= -1 && box.right <= innerWidth + 1 : null };
 });
+/* Pick an option of the popover's chapter list. Right after a load the list's code may still be on its way (a Select draws a closed stand-in until then) and the
+   home page is still filling in, so a click can land on the stand-in or a redraw can close a list that was just opened
+   (the CI Windows runner saw it: the option was found, then hidden for two minutes): wait for the page's calls to end, and open the list again if it closed. */
+async function pickChapter(page, name) {
+  await page.waitForLoadState('networkidle').catch(() => {});
+  const list = panel(page).getByRole('combobox');
+  for (let attempt = 1; ; attempt++) {
+    if (await list.getAttribute('aria-expanded') !== 'true') await list.click();
+    try { await page.getByRole('option', { name }).click({ timeout: 10000 }); return; } catch (error) { if (attempt === 3) throw error; }
+  }
+}
 async function chooseMore(page, name) {
   await page.locator('.review-more-trigger').click();
   await page.getByRole('menuitem', { name }).click();
@@ -142,8 +153,7 @@ test('本轮设置: never opened it changes nothing; opened, a 10-question 错�
     await openPopover(page);
     assert.equal(await pressed(page, words.due), 'true', `${where}: prefilled with the last choice`);
     assert.equal(await panel(page).locator('input[name="round-size"]').inputValue(), '10');
-    await panel(page).getByRole('combobox').click();
-    await page.getByRole('option', { name: 'New chapter' }).click();
+    await pickChapter(page, 'New chapter');
     assert.equal(await panel(page).isVisible(), true, `${where}: choosing a chapter does not close the popover`);
     // 到期 inside a chapter with nothing due: the refusal is said in the open popover, nothing is remembered, and a second press is not needed to see it.
     await panel(page).getByRole('button', { name: words.due, exact: true }).waitFor();
