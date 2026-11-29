@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { liveExcerptSelection } from '../lib/live-excerpt-selection.js';
+import { liveExcerptSelection } from '../lib/contexts/audio/live-excerpt-selection.js';
 import { StudyService } from '../lib/service.js';
 
 test('#1161 prepare marks expands short sentences with nearby text and merges shared context', () => {
