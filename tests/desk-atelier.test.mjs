@@ -121,6 +121,44 @@ function memoryStorage(initial = {}) {
   };
 }
 
+/** A gain AudioParam that behaves like the browser's where it matters: it starts at 1, and a scheduled
+    event does not change what `.value` reads until the audio thread renders. Only a direct write does. */
+function createFakeGainParam(ctx, onSchedule) {
+  let current = 1;
+  let base = 1;
+  let events = [];
+  const schedule = (type, value, time) => {
+    events.push({ type, value, time });
+    onSchedule(value);
+  };
+  const valueAt = (time) => {
+    let from = { value: base, time: null };
+    for (const event of [...events].sort((a, b) => a.time - b.time)) {
+      if (event.time <= time) {
+        from = event;
+      } else if (event.type === 'ramp' && from.time !== null) {
+        return from.value + ((event.value - from.value) * (time - from.time)) / (event.time - from.time);
+      } else {
+        break;
+      }
+    }
+    return from.value;
+  };
+  return {
+    valueAt,
+    render: (time) => { current = valueAt(time); },
+    get value() { return current; },
+    set value(next) {
+      current = next;
+      base = next;
+      schedule('set', next, ctx.currentTime);
+    },
+    cancelScheduledValues: (time) => { events = events.filter((event) => event.time < time); },
+    setValueAtTime: (value, time) => schedule('set', value, time),
+    linearRampToValueAtTime: (value, time) => schedule('ramp', value, time),
+  };
+}
+
 function createFakeAudioEnv() {
   const contexts = [];
   const origAudioContext = Object.getOwnPropertyDescriptor(globalThis, 'AudioContext');
@@ -181,22 +219,22 @@ function createFakeAudioEnv() {
       this.sources.push(src);
       return src;
     }
+    /** Test-only clock: let the "audio thread" render up to `time`, which is when `.value` catches up. */
+    renderTo(time) {
+      this.currentTime = time;
+      for (const node of this.gains) node.gain.render(time);
+    }
     createGain() {
-      const gain = {
+      const node = {
         lastValue: 0,
-        gain: {
-          value: 0,
-          cancelScheduledValues: () => {},
-          setValueAtTime: (v) => { gain.lastValue = v; gain.gain.value = v; },
-          linearRampToValueAtTime: (v) => { gain.lastValue = v; gain.gain.value = v; },
-        },
+        gain: createFakeGainParam(this, (v) => { node.lastValue = v; }),
         connectedTo: null,
         disconnected: 0,
-        connect: (target) => { gain.connectedTo = target; return target; },
-        disconnect: () => { gain.disconnected += 1; gain.connectedTo = null; },
+        connect: (target) => { node.connectedTo = target; return target; },
+        disconnect: () => { node.disconnected += 1; node.connectedTo = null; },
       };
-      this.gains.push(gain);
-      return gain;
+      this.gains.push(node);
+      return node;
     }
     createBiquadFilter() {
       const filter = {
@@ -1065,6 +1103,88 @@ test('CC0 baked soundscape assets, LAME 50ms trim + 1.6s seamless fold, and deco
   } finally {
     globalThis.setInterval = origSetInterval;
     resetSoundscapeEngineForTests();
+    env.restore();
+  }
+});
+
+// The speakers get master × channel, so that product is what "starts quietly" has to hold for.
+function loudnessAt(ctx, time) {
+  const [master, ...rest] = ctx.gains;
+  return rest
+    .filter((node) => node.connectedTo === master)
+    .reduce((sum, node) => sum + master.gain.valueAt(time) * node.gain.valueAt(time), 0);
+}
+
+function assertRisesFromSilence(ctx, from, label) {
+  const steady = loudnessAt(ctx, from + 10);
+  assert.ok(steady > 0, `${label}: settles at an audible level`);
+  let previous = 0;
+  for (let step = 0; step <= 300; step += 1) {
+    const level = loudnessAt(ctx, from + step / 100);
+    assert.ok(level <= steady + 1e-9, `${label}: at +${step / 100}s plays ${(level / steady).toFixed(1)}× the chosen volume`);
+    assert.ok(level >= previous - 1e-9, `${label}: volume only rises while fading in (+${step / 100}s)`);
+    previous = level;
+  }
+  assert.equal(loudnessAt(ctx, from), 0, `${label}: the first instant is silent`);
+  assert.ok(loudnessAt(ctx, from + 0.5) <= steady * 0.25 + 1e-9, `${label}: half a second in, at most a quarter (-12 dB)`);
+  assert.ok(Math.abs(loudnessAt(ctx, from + 2.5) - steady) < 1e-9, `${label}: reaches the chosen volume within 2.5s`);
+}
+
+test('playback fades in from silence and never bursts above the chosen volume (first start, replay, slow first decode)', async () => {
+  const env = createFakeAudioEnv();
+  try {
+    // 1. First start with the synchronous procedural fallback, then stop and play again.
+    resetSoundscapeEngineForTests();
+    startSoundscape();
+    const ctx = env.contexts[0];
+    assertRisesFromSilence(ctx, ctx.currentTime, 'first start');
+
+    ctx.renderTo(ctx.currentTime + 5);
+    stopSoundscape({ immediate: true });
+    ctx.renderTo(ctx.currentTime + 1);
+    const retired = new Set(ctx.gains.slice(1));
+    startSoundscape();
+    for (const node of retired) node.connectedTo = null;
+    assertRisesFromSilence(ctx, ctx.currentTime, 'play again');
+
+    // 2. Once the fade is over, a slider still answers at once.
+    ctx.renderTo(ctx.currentTime + 5);
+    setSoundscapeMaster(0.9);
+    const master = ctx.gains[0];
+    assert.ok(Math.abs(master.gain.valueAt(ctx.currentTime + 0.15) - master.lastValue) < 1e-9, 'slider change lands within 150ms');
+    stopSoundscape({ immediate: true });
+
+    // 3. First launch on a slow machine: the MP3s finish decoding after the master has already come up.
+    resetSoundscapeEngineForTests();
+    const releases = [];
+    const decoded = {
+      sampleRate: 22050,
+      numberOfChannels: 1,
+      length: 22050,
+      getChannelData: () => new Float32Array(22050),
+    };
+    const Base = globalThis.AudioContext;
+    Object.defineProperty(globalThis, 'AudioContext', {
+      configurable: true,
+      value: class SlowDecodeAudioContext extends Base {
+        decodeAudioData() {
+          return new Promise((resolve) => releases.push(() => resolve(decoded)));
+        }
+      },
+    });
+    startSoundscape();
+    const slow = env.contexts[env.contexts.length - 1];
+    const wanted = Object.values(sharedAtelierStore.get().channels).filter((level) => level > 0.005).length;
+    for (let tries = 0; tries < 500 && releases.length < wanted; tries += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    assert.equal(releases.length, wanted, 'every audible channel is waiting on its decode');
+    slow.renderTo(slow.currentTime + 4);
+    for (const release of releases) release();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assertRisesFromSilence(slow, slow.currentTime, 'slow first decode');
+    stopSoundscape({ immediate: true });
+  } finally {
     env.restore();
   }
 });
