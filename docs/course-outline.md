@@ -8,7 +8,7 @@ Step 1 lays the course out by the materials' own chapters, with no AI text. Step
 
 ## Open it
 
-On the **Study library** home page, the course area (under the course name and its progress bar) has a **Course outline** link. It opens the outline of the current course (including the **Interactive Companions** bar at the top for generating or mounting cross-discipline HTML lessons; see [Interactive Companions and external tools](companions.md)). **Back to library** returns to the home page. The page has no sidebar entry.
+On the **Study library** home page, the course area (under the course name and its progress bar) has a **Course outline** link. It opens the outline of the current course (including the **Interactive Companions** bar at the top for generating or mounting cross-discipline HTML lessons; see [Interactive Companions and external tools](companions.md)). **Back to library** returns to the home page. The sidebar also opens the current course at **More › Practice and review › Course outline**. Use the links in the outline header to open the review book, knowledge outline, or knowledge graph. Each view has a way back to the outline.
 
 The home page keeps one main card and its one continue button. The folded **Course route** list that used to sit under the progress bar is gone; the outline replaces it. The progress bar and **Continue course** still follow the deck order.
 

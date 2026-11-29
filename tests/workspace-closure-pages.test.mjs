@@ -15,7 +15,7 @@ const CEILING_BYTES = 3_630_000;
 // 3,876,258 shipped bytes on 2026-11-29 (4,252,721 before the stylesheets were minified), with about 104,000 bytes for routine changes.
 const MAX_SHIPPED_BYTES = 3_980_000;
 const MAX_WAVES = 6;
-const ON_DEMAND = ['ui/Exam.jsx', 'ui/Board.jsx', 'ui/Dashboard.jsx', 'ui/book/BookPage.jsx', 'ui/outline/CourseOutline.jsx', 'ui/exam-prep/ExamPrep.jsx',
+const ON_DEMAND = ['ui/Exam.jsx', 'ui/exam/ExamHub.jsx', 'ui/Board.jsx', 'ui/Dashboard.jsx', 'ui/book/BookPage.jsx', 'ui/outline/CourseOutline.jsx', 'ui/exam-prep/ExamPrep.jsx',
   'ui/LiveClass.jsx', 'ui/AudioDashboard.jsx', 'ui/BlogNotes.jsx', 'ui/Skeleton.jsx', 'ui/Workflows.jsx', 'ui/Graph.jsx', 'ui/tasks/TaskConsole.jsx',
   'ui/guided-study/GuidedStudyWorkbench.jsx',
   // The chapter picker accepts input through its lightweight trigger while the Select popup loads (#1901).

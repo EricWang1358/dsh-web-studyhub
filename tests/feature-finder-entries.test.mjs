@@ -27,9 +27,9 @@ test("every page with a sidebar group or a purpose has a page entry made from it
     assert.equal(entry.what, page.purpose, `${id}: the sentence is the page's purpose`);
     assert.equal(entry.page, id);
     // The sidebar row first; in a narrow window the sidebar is a drawer, so the top bar's menu button stands in for it (#657).
-    assert.deepEqual(entry.anchors, [`nav-${id}`, "nav-menu"], `${id}: the sidebar row, then the menu button`);
+    assert.deepEqual(entry.anchors, page.parent ? [page.anchor] : [`nav-${id}`, "nav-menu"], `${id}: the sidebar row, then the menu button`);
     // A page folded into 「更多」 says so: 更多 › its section › its label (#654).
-    assert.deepEqual(entry.path, page.main || !page.group ? [page.label] : ["更多", sectionLabelOf(page.group), page.label], `${id}: the path`);
+    assert.deepEqual(entry.path, page.parent ? [PAGES[page.parent].label, page.label] : page.main || !page.group ? [page.label] : ["更多", sectionLabelOf(page.group), page.label], `${id}: the path`);
     assert.ok(areaIds.includes(entry.area), `${id}: area ${entry.area}`);
   }
 });

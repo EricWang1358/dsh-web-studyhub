@@ -88,7 +88,7 @@ export const REBUILD_OUTLINE = Object.freeze({ rebuildOutline: true, confirm: tr
 /** 生成其余 of a waiting sample (#710): the build keeps the sample's points and writes the rest in their style. */
 export const SAMPLE_CONFIRM = Object.freeze({ sample: 'confirm' });
 
-export default function CourseOutline({ data, backLabel = '', onBack, onCreate, onGoGenerateTopic, onOpenMasteryMap, onOpenSources, onPractice, onOpenTask, onOpenSource, onOpenBook }) {
+export default function CourseOutline({ data, backLabel = '', onBack, onCreate, onGoGenerateTopic, onOpenMasteryMap, onOpenSources, onPractice, onOpenTask, onOpenSource, onOpenBook, onOpenSkeleton, onOpenGraph }) {
   const { call, act, notify } = useStudy();
   const course = data?.focus?.course ?? null, root = data?.root || '';
   const kept = keptView(root, course);
@@ -259,7 +259,7 @@ export default function CourseOutline({ data, backLabel = '', onBack, onCreate, 
     running={runningBuild(data?.jobs, course)} writing={runningBuild(data?.jobs, course, BOOK_BUILD_KIND)} model={modelReadiness(data)} coverage={coverage} gate={gate} bookScale={bookScale}
     pageRef={pageRef}
     companionsSlot={<CourseCompanionsBar course={course || data?.focus?.course || ''} data={data} />}
-    actions={{ backLabel, onBack, onCreate, onOpenSources, onOpenTask, onOpenSource, onOpenBook, onOpenMasteryMap, organise, writeBook, readMore, setCoverage, pickScale, startCustom, gateScale, retry, toggle, onPick, onPickCard, onPracticeRow, onGapHint,
+    actions={{ backLabel, onBack, onCreate, onOpenSources, onOpenTask, onOpenSource, onOpenBook, onOpenSkeleton, onOpenGraph, onOpenMasteryMap, organise, writeBook, readMore, setCoverage, pickScale, startCustom, gateScale, retry, toggle, onPick, onPickCard, onPracticeRow, onGapHint,
       onPracticeWeakDue: keys => practise({ keys }),
       onGoGenerateRow: row => (onGoGenerateTopic ? onGoGenerateTopic(rowTitle(row)) : onCreate?.()),
       clearPick: () => setPick(emptyPick()), practisePicked: () => practise(pickArgs(pick)),
@@ -423,6 +423,11 @@ export function CourseOutlineView({ course, outline, details = {}, error = null,
         <span className="outline-summary__line">{courseLine(outline)}</span>
         <Tooltip layer content={outline.book ? bookWhatText(outline.limit) : whatText(outline.limit)}><span className="outline-what" tabIndex={0}>{ui('总纲是什么？')}</span></Tooltip>
       </p>}
+      {(actions.onOpenBook || actions.onOpenSkeleton || actions.onOpenGraph) && <nav className="outline-view-links" aria-label={ui('课程视图')}>
+        {actions.onOpenBook && <Button size="sm" variant="link" data-usage="outline.open-book" onClick={() => actions.onOpenBook()}>{ui('复习全书')}</Button>}
+        {actions.onOpenSkeleton && <Button size="sm" variant="link" data-usage="outline.open-skeleton" onClick={actions.onOpenSkeleton}>{ui('知识骨架')}</Button>}
+        {actions.onOpenGraph && <Button size="sm" variant="link" data-usage="outline.open-graph" onClick={actions.onOpenGraph}>{ui('知识图谱')}</Button>}
+      </nav>}
     </PageHeader>
   );
   if (error && !outline) return <section className="page outline-page">{header}<ErrorState error={error} title={ui('没能打开总纲')} onRetry={actions.retry} /></section>;

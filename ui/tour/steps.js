@@ -48,7 +48,7 @@ export const TOUR_STEPS = [
   // that introduces a page lights that page's own heading instead (#1712).
   { id: "nav", chapter: "开始", page: "library", anchor: ["nav", "nav-menu"], placement: "right",
     title: "左侧是全部功能",
-    body: "上面是最常用的几项：学习库、资料、创建题组、错题与待巩固、模拟考试、统计。其余的按内容收在「更多」里：资料与出题、练习与复习、考试与统计、任务、笔记与待办；按住一项拖到上方，就放进常用的几项。底部是「找功能」（Ctrl K，选中后直接带你过去）、「帮助」（导览、快捷键、名词解释）和「设置」，语言和外观在「设置 › 界面」。窗口窄或收起侧栏时，点左上角的菜单按钮打开导航。" },
+    body: "默认主导航有三项：学习库、资料、创建题组。其余的按内容收在「更多」里：资料与出题、练习与复习、考试与统计、任务、笔记与待办；按住一项拖到上方，就放进常用的几项。底部是「找功能」（Ctrl K，选中后直接带你过去）、「帮助」（导览、快捷键、名词解释）和「设置」，语言和外观在「设置 › 界面」。窗口窄或收起侧栏时，点左上角的菜单按钮打开导航。" },
   { id: "finder", chapter: "开始", page: "library", anchor: ["nav-finder", "nav-menu"], placement: "right",
     title: "记不住入口？找功能",
     body: "按 Ctrl K（或点侧栏「找功能」）输入关键词，选中后直接带你过去。任何页面按 ? 看这一页的快捷键，按 S 继续上一轮或开始今日学习。" },
@@ -133,9 +133,9 @@ export const TOUR_STEPS = [
     body: "资料按章节排成树，每一节能看掌握情况、直接练这一节；看到哪节没题，就回去补。这样看不花 token；「生成总纲」和「生成复习全书」要用模型，整本书比较费。" },
   { id: "exam", chapter: "考试", page: "exam", anchor: "exam-case",
     title: "模拟考试：三种考试形式",
-    body: "在这里切换选择题笔试、案例分析卷和口头面试，都是限时作答。交卷后给出成绩单和逐题解析；案例卷按评分标准逐项批改，示例里有一套已经批改好的案例。",
+    body: "在「更多 › 考试与统计 › 考试」可以先校准考法、补缺口，再做整套模拟。模拟考试有选择题笔试、案例分析卷和口头面试，都是限时作答。交卷后给出成绩单和逐题解析；案例卷按评分标准逐项批改，示例里有一套已经批改好的案例。",
     modelNote: "批改需要 AI 模型；示例里的批改结果不需要。" },
-  { id: "examprep", chapter: "考试", page: "examprep", anchor: ["nav-examprep", "examprep-head"], placement: "right",
+  { id: "examprep", chapter: "考试", page: "examprep", anchor: "examprep-head", placement: "right",
     title: "备考补习：考前补漏",
     body: "把课件和样卷整理成一份考点清单：哪些样卷考过，哪些是补充，每个考点出自课件的哪一页。整理在后台进行，进度在「任务」里看。",
     modelNote: "整理考点清单需要 AI 模型。" },
@@ -148,10 +148,10 @@ export const TOUR_STEPS = [
   { id: "skeleton", chapter: "更多", page: "skeleton", prepare: "openSampleSkeleton", anchor: "skeleton-main",
     title: "知识骨架：把题连成一张图",
     body: "骨架用概念和关系把零散的题串起来，点一个概念就能看到相关题目，也可以切换成知识图谱。" },
-  // The sidebar's 复习全书 opens the 总纲 page until a book is written; the tour stays there, since opening a book page could write the book's files.
+  // The tour shows the book from the outline, where its generation options live.
   { id: "book", chapter: "更多", page: "outline", anchor: "outline-book", needsDeck: true,
     title: "复习全书：能读的一本书",
-    body: "把一门课的讲解和题串成一本书，读到哪一节就能练哪一节，速查表适合考前翻。写书要用模型，整本书比较费：先生成总纲就能看到预计用量，也可以只挑几章写。还没写书时，「更多 › 复习全书」打开的就是这个总纲页。" },
+    body: "把一门课的讲解和题串成一本书，读到哪一节就能练哪一节，速查表适合考前翻。写书要用模型，整本书比较费：先生成总纲就能看到预计用量，也可以只挑几章写。从「更多 › 练习与复习 › 总纲」可以打开复习全书、知识骨架和知识图谱。" },
   { id: "board", chapter: "更多", page: "board", prepare: "openBoardToday", anchor: "board-today-head",
     title: "待办与专注计时",
     body: "「待办」的今日页列出今天要做的事。「今天先做什么」按到期和薄弱题给一份安排（也可以请 AI 重排），接受后才建待办；点「开始专注」用番茄钟计时。" },

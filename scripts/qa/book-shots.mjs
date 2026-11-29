@@ -38,7 +38,7 @@ import { StudyService } from '../../lib/service.js';
 import { createFakeModel } from '../fake-model.mjs';
 import { switchOptions } from '../../tests/helpers/runtime-switch.mjs';
 import { settleJob } from '../../tests/helpers/wait.mjs';
-import { revealNavRow } from './nav-reveal.mjs';
+import { revealCourseView, revealNavRow } from './nav-reveal.mjs';
 import { COURSE as OUTLINE_COURSE, outlineLibrary } from '../../tests/helpers/course-outline-library.mjs';
 import { bookModel } from '../../tests/helpers/course-book-model.mjs';
 
@@ -87,7 +87,7 @@ async function whole(page, width, path) {
 /** The book page of the focused course, its first point drawn (also scripts/qa/book-kit-shots.mjs). */
 export async function openBook(page, running) {
   await page.goto(running.server.url);
-  await (await revealNavRow(page, 'book')).click({ timeout: 30000 });
+  await (await revealCourseView(page, 'book')).click({ timeout: 30000 });
   await page.locator('[data-book-point]').first().waitFor({ timeout: 30000 });
   // The pointer is left over the page, not over the sidebar entry it pressed (that tooltip would be in every picture).
   await page.mouse.move(900, 500);

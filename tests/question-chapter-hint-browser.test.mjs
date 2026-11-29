@@ -13,7 +13,7 @@ import { createPreviewServer, previewCall } from '../scripts/preview-server.mjs'
 import { createFakeModel } from '../scripts/fake-model.mjs';
 import { launchChromium, skipMissingChromium } from '../scripts/qa/browser.mjs';
 import { scrubProcessEnv } from '../scripts/qa/env.mjs';
-import { revealNavRow } from '../scripts/qa/nav-reveal.mjs';
+import { revealNavRow, revealExamStep } from '../scripts/qa/nav-reveal.mjs';
 import { holdActions, openPage, settleAnimations, startLateServer, until } from '../scripts/qa/layout-late.mjs';
 
 const SHOTS = process.env.CHAPTER_HINT_SHOTS || '';
@@ -460,7 +460,7 @@ test('chapter basics hint (#1191, #1193): deeper trigger, source dock/dialog, ha
           [`study-page-scope:v1:${JSON.stringify([snapshot.root, 'exam'])}`, COURSE]);
         await page.goto(server.url);
         await page.locator('aside, nav').first().waitFor({ timeout: 30000 });
-        const examEntry = await revealNavRow(page, 'exam');
+        const examEntry = await revealExamStep(page, 'mock');
         await examEntry.dispatchEvent('click');
         await page.locator('.es-sheet').waitFor({ timeout: 30000 });
         await page.getByRole('button', { name: '开始考试' }).click();

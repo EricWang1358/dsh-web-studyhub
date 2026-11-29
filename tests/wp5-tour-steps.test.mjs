@@ -18,7 +18,7 @@ const catalogue = Object.assign({}, ...await Promise.all((await readdir("ui/loca
 /* Anchors another work package still has to add to its own pages (plan §5).
    WP3 and WP4 have merged, so every anchor must exist now. */
 const PARALLEL = {};
-const PLAN_ANCHORS = ["nav", "nav-library", "nav-sources", "nav-generate", "nav-wrongbook", "nav-exam", "nav-dashboard", "nav-skeleton",
+const PLAN_ANCHORS = ["nav", "nav-library", "nav-sources", "nav-generate", "nav-wrongbook", "nav-examhub", "nav-dashboard", "nav-outline",
   "nav-settings", "tour-reopen", "home-hero", "home-today", "home-catalog", "sources-list", "sources-add", "import-drop",
   "generate-from-sources", "generate-submit", "review-question", "review-help", "wrongbook-list", "exam-start", "dashboard-summary",
   "skeleton-main", "settings-model", "settings-audio", "settings-sample",
@@ -31,19 +31,19 @@ const PAGES = new Set(["library", "sources", "generate", "draft", "review", "wro
 
 test("navigation is a main list of at most 6 pages and 「更多」 grouped by what the pages are about (#654)", () => {
   assert.deepEqual(NAV_DEFAULTS, {
-    main: ["library", "sources", "generate", "wrongbook", "exam", "dashboard"],
+    main: ["library", "sources", "generate"],
     material: ["audio", "live"],
-    practice: ["book", "skeleton"],
-    exam: ["examprep", "examcoach"],
+    practice: ["wrongbook", "outline"],
+    exam: ["examhub", "dashboard"],
     notes: ["tasks", "notes", "board"],
   });
   // A learner's saved order still applies; pages it does not mention join at the end of their group.
   const saved = { main: ["dashboard", "library"], notes: ["board", "tasks"] };
   assert.deepEqual(mergeOrder(saved, NAV_DEFAULTS), {
-    main: ["dashboard", "library", "sources", "generate", "wrongbook", "exam"],
+    main: ["dashboard", "library", "sources", "generate"],
     material: ["audio", "live"],
-    practice: ["book", "skeleton"],
-    exam: ["examprep", "examcoach"],
+    practice: ["wrongbook", "outline"],
+    exam: ["examhub"],
     notes: ["board", "tasks", "notes"],
   });
   // An order saved before the regrouping (每天 / 阶段性 / 课程准备与管理, or main / upkeep) keeps the learner's sequence inside the new groups.
@@ -108,11 +108,11 @@ test("the full tour is the explicit extra: every step but the short-tour-only on
   assert.equal(new Set(TOUR_STEPS.map((step) => step.id)).size, TOUR_STEPS.length, "unique ids");
   assert.equal(TOUR_STEPS[0].anchor, undefined, "the welcome step is centred");
   const anchors = new Set(TOUR_STEPS.flatMap((step) => [step.anchor].flat()).filter(Boolean));
-  for (const anchor of ["reader-practice", "reader-more", "nav-tasks", "nav-notes", "nav-examprep"]) assert.ok(anchors.has(anchor), `${anchor} is toured`);
+  for (const anchor of ["reader-practice", "reader-more", "nav-tasks", "nav-notes", "examprep-head"]) assert.ok(anchors.has(anchor), `${anchor} is toured`);
   for (const step of TOUR_STEPS) {
     if (step.page) assert.ok(PAGES.has(step.page), `${step.id}: unknown page ${step.page}`);
     for (const anchor of [step.anchor].flat().filter(Boolean)) assert.ok(PLAN_ANCHORS.includes(anchor) || ["source-tools", "reader-more", "draft-publish", "exam-case", "home-course",
-      "reader-practice", "nav-tasks", "nav-notes", "nav-examprep", "tasks-head", "notes-head", "examprep-head", "first-run-material", "nav-finder", "settings-appearance", "draft-question", "home-mastery", "outline-tree", "outline-book", "board-today-head", "settings-backup"].includes(anchor), `${step.id}: anchor ${anchor} is not in the plan's list`);
+      "reader-practice", "nav-tasks", "nav-notes", "tasks-head", "notes-head", "examprep-head", "first-run-material", "nav-finder", "settings-appearance", "draft-question", "home-mastery", "outline-tree", "outline-book", "board-today-head", "settings-backup"].includes(anchor), `${step.id}: anchor ${anchor} is not in the plan's list`);
   }
 });
 
@@ -173,7 +173,7 @@ test("the reader's 原始 PDF page bar and page panel carry their tour anchors (
 
 test("#1712: a step that lights a sidebar entry for its page falls back to that page's own heading, not to the menu button", () => {
   const entries = TOUR_STEPS.filter((step) => step.page && [step.anchor].flat()[0] === `nav-${step.page}`);
-  assert.deepEqual(entries.map((step) => step.id).filter((id) => ["tasks", "examprep", "notes"].includes(id)).sort(), ["examprep", "notes", "tasks"]);
+  assert.deepEqual(entries.map((step) => step.id).filter((id) => ["tasks", "examprep", "notes"].includes(id)).sort(), ["notes", "tasks"]);
   for (const step of entries) {
     assert.deepEqual(step.anchor, [`nav-${step.page}`, `${step.page}-head`], step.id);
     assert.equal(opensFromNav(step), true, `${step.id}: its card keeps off the page's first block`);

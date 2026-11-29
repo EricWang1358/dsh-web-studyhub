@@ -69,7 +69,7 @@ function NodeTree({ skeleton, onPractice }) {
   return <ul className="sk-tree sk-root">{render("", 0)}</ul>;
 }
 
-export default function Skeleton({ data, onPractice, focusId, onFocus }) {
+export default function Skeleton({ data, onPractice, focusId, onFocus, onOpenOutline }) {
   const { call, busy } = useStudy();
   const { send } = useHandOff();
   useInjectCss(css, "study-skeleton");
@@ -261,6 +261,7 @@ export default function Skeleton({ data, onPractice, focusId, onFocus }) {
   return (
     <section className="page skeleton-page">
       <PageHeader title={ui("知识骨架")} description={ui("同一个主题常常散在好几个题组里。选好主题，先做质量检测，再发给主会话把名词串成结构、修掉只能死记的题。")}
+        actions={onOpenOutline && <Button size="sm" variant="link" icon="arrow-left" data-usage="skeleton.open-outline" onClick={onOpenOutline}>{ui("回到总纲")}</Button>}
         scope={<PageScope courses={data?.focus?.courses} value={course} onChange={chooseCourse} />} />
       {error && (
         <InlineMessage tone="error" boxed className="sk-msg" action={{ label: ui("重试"), onClick: () => { setError(""); setReload((n) => n + 1); } }}>{error}</InlineMessage>

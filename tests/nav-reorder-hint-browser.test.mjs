@@ -51,7 +51,7 @@ test('the reorder line is said once, the label only where it is not on screen', 
         assert.ok(first.some((line) => line.startsWith('每次打开先看这里')), 'and what the page is for');
         assert.ok(!first.includes('学习库'), `the label is on screen beside it, so not in the tooltip: ${JSON.stringify(first)}`);
         assert.equal(await page.evaluate(() => localStorage.getItem('study-nav-reorder-hint:v1')), 'true');
-        for (const id of ['sources', 'wrongbook', 'library']) {
+        for (const id of ['sources', 'generate', 'library']) {
           const lines = await hover(page, id);
           assert.ok(!lines.includes(LINE), `${id}: said once is enough: ${JSON.stringify(lines)}`);
           assert.ok(lines.length >= 1, `${id}: still says what it is for`);

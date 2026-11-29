@@ -9,7 +9,7 @@ import { createPreviewServer } from '../scripts/preview-server.mjs';
 import { createFakeModel } from '../scripts/fake-model.mjs';
 import { launchChromium } from '../scripts/qa/browser.mjs';
 import { scrubProcessEnv } from '../scripts/qa/env.mjs';
-import { revealNavRow } from '../scripts/qa/nav-reveal.mjs';
+import { revealCourseView } from '../scripts/qa/nav-reveal.mjs';
 import { StudyService } from '../lib/service.js';
 import { sampleAction } from '../lib/sample-library.js';
 import { confirmStartIfAsked } from '../scripts/qa/confirm-start.mjs';
@@ -265,7 +265,7 @@ test('round 4 in the browser: answer marks as heavy as their label, the station 
     await t.test(`4 / 1: the skeleton station keeps the Button's gap before its arrow, and every 练 N 题 ends in one`, async () => {
       const { page, context } = await open(browser, zh, { lang: 'zh', width: 1440 });
       await later(page, 'zh');
-      await (await revealNavRow(page, 'skeleton')).click();
+      await (await revealCourseView(page, 'skeleton')).click();
       await page.getByText(/示例 · 设计模式/).first().click();
       await page.locator('.spine-station-practice').first().waitFor({ timeout: 30000 });
       await page.waitForTimeout(600);

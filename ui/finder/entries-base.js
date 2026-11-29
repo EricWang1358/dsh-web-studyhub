@@ -29,8 +29,7 @@ export const PREPARE_STEPS = Object.freeze({
   task: { text: '先在「任务」里点开一个任务，这一项在任务的详情里。' },
   'add-dialog': { text: '点「添加资料」，在弹出的窗口里就有这一项。' },
   'live-class': { text: '先在「课堂实录」里开始或打开一场实录，这一项才会出现。' },
-  // `part`: the directions go through this part of the home (ui/lite-view.js); where 简洁版 left it out, the notice says so first (`hidden`) and offers the full view.
-  outline: { text: '先在首页点「总纲」，打开这门课的总纲页。', part: 'home.course-extras', hidden: '现在是简洁版，首页的「总纲」按钮收起了。切回完整版后：' },
+  outline: { text: '在「更多 › 练习与复习 › 总纲」打开当前课程的章节树。' },
   'tool-failed': { text: '本地工具（MinerU、Marker、本地转写、电脑声音组件、检索扩展）安装或启动失败时，出错的那张卡片上才有这一项；没出错时这里没有它。' },
 });
 
@@ -55,9 +54,9 @@ export const DAILY_FEATURES = Object.freeze([GUIDED_STUDY, ORAL_EXAM]);
 /** One entry per page of the registry that has a sidebar group or a purpose. */
 export function pageEntries(pages) {
   return Object.entries(pages).filter(([, page]) => page.group || page.purpose).map(([id, page]) => ({
-    id: `page-${id}`, kind: 'page', area: PAGE_AREA[id] || GROUP_AREA[page.group] || 'daily', title: page.label, aliases: [], what: page.purpose || '',
-    path: page.main || !page.group ? [page.label] : [SIDEBAR_MORE, sectionLabelOf(page.group), page.label],
-    page: id, anchors: [`nav-${id}`, NAV_MENU],
+    id: `page-${id}`, kind: 'page', area: PAGE_AREA[id] || GROUP_AREA[pages[page.parent]?.group || page.group] || 'daily', title: page.label, aliases: [], what: page.purpose || '',
+    path: page.parent ? [pages[page.parent].label, page.label] : page.main || !page.group ? [page.label] : [SIDEBAR_MORE, sectionLabelOf(page.group), page.label],
+    page: id, anchors: page.anchor ? [page.anchor] : [`nav-${id}`, NAV_MENU],
     needs: { ...(page.needs?.length ? { capability: page.needs } : {}), ...(page.flag ? { flag: page.flag } : {}) },
   }));
 }

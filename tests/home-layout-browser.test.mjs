@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { buildPreview } from '../scripts/build.mjs';
 import { createPreviewServer, previewCall } from '../scripts/preview-server.mjs';
 import { createFakeModel } from '../scripts/fake-model.mjs';
+import { revealNavRow } from '../scripts/qa/nav-reveal.mjs';
 import { launchChromium } from '../scripts/qa/browser.mjs';
 import { scrubProcessEnv } from '../scripts/qa/env.mjs';
 
@@ -98,7 +99,7 @@ test('the sample course\'s home and 统计 in a real browser', { timeout: 900000
     await t.test('#1703: no 需要补强 row of 统计 leaves a single character on a line or splits the count from its unit, at 1280 and 1440', async () => {
       for (const width of [1280, 1440]) {
         const { context, page } = await open(browser, server, { width });
-        await page.locator('[data-tour="nav-dashboard"]').first().click();
+        await (await revealNavRow(page, 'dashboard')).click();
         await page.locator('.dash-weak-row').first().waitFor({ timeout: 30000 });
         await page.waitForTimeout(800);
         const rows = () => page.evaluate(() => [...document.querySelector('.dash-weak').querySelectorAll('.dash-weak-row')].map((row) => {

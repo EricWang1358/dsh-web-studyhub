@@ -10,7 +10,7 @@ import { createPreviewServer, previewCall } from '../scripts/preview-server.mjs'
 import { createFakeModel } from '../scripts/fake-model.mjs';
 import { focusByKeyboard, launchChromium } from '../scripts/qa/browser.mjs';
 import { seedBookFixture } from './helpers/book-fixtures.mjs';
-import { revealNavRow } from '../scripts/qa/nav-reveal.mjs';
+import { revealCourseView } from '../scripts/qa/nav-reveal.mjs';
 
 /* 「发给主会话」 in Chromium through the REAL host adapter (ui/host/workspace.jsx) and the REAL App on a real library with a 复习全书 (the hand-off plan, S2a):
    only DSH is faked, and its conversation is wrapped in a Proxy whose submit throws. From the book's 问 AI panel, with direction B's receipts:
@@ -153,7 +153,9 @@ test('发给主会话 from the book through the real host adapter: the four rece
     await page.goto('http://hand-off.test/');
     await page.addScriptTag({ content: host.outputFiles[0].text });
     await page.evaluate(() => { window.installDsh(); window.mountPage(); });
-    await (await revealNavRow(page, 'book', { timeout: 60000 })).click({ timeout: 60000 });
+    await page.waitForTimeout(100);
+    await page.evaluate(() => { window.dshReady = true; });
+    await (await revealCourseView(page, 'book', { timeout: 60000 })).click({ timeout: 60000 });
     await page.locator('[data-book-point]').first().waitFor({ timeout: 60000 });
     await page.evaluate(() => { window.dshReady = true; });
     const tag = `${language}-${width}-${theme}`;

@@ -12,6 +12,7 @@ import { assertCpuBudget } from './helpers/perf-gate.mjs';
    state whose behaviour is not obvious: each one is a Tooltip tied to an anchor the keyboard can reach. Fakes only. */
 
 const ui = await loadUi(`
+  export { default as ExamHub } from './ui/exam/ExamHub.jsx';
   export { default as ExamPrep } from './ui/exam-prep/ExamPrep.jsx';
   export { default as ExamPrepList } from './ui/exam-prep/ExamPrepList.jsx';
   export { ExamPrepDetailView } from './ui/exam-prep/ExamPrepDetail.jsx';
@@ -61,11 +62,15 @@ const row = source => ui.listRow(examPointListSummary(source));
 
 /* ---------- registration ---------- */
 
-test('the sidebar entry and the page exist only while the switch is on', () => {
-  const entries = data => [...ui.NAV_DEFAULTS.main, ...ui.NAV_DEFAULTS.exam].filter(id => ui.pageAvailable(data, id));
-  assert.ok(entries(dataWith([mine], { on: true })).includes('examprep'));
-  assert.ok(!entries(dataWith([mine], { on: false })).includes('examprep'));
-  assert.deepEqual(entries(dataWith([mine], { on: false })), ['library', 'sources', 'generate', 'wrongbook', 'exam', 'dashboard', 'examcoach'], 'nothing else changes');
+test('the sidebar keeps the Exam entry and its prep step follows the switch', () => {
+  for (const on of [true, false]) {
+    const data = dataWith([mine], { on });
+    const entries = ui.NAV_DEFAULTS.exam.filter(id => ui.pageAvailable(data, id));
+    assert.deepEqual(entries, ['examhub', 'dashboard']);
+    const html = render(h(ui.ExamHub, { data, onOpen: noop }));
+    assert.equal(html.includes('data-usage="examhub.prep"'), on);
+    assert.equal(ui.pageAvailable(data, 'examprep'), on);
+  }
   assert.equal(ui.PAGES.examprep.glyph, 'examprep');
 });
 

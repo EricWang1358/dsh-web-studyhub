@@ -1,6 +1,7 @@
 /* Browser integration test for in-page unknown-word marking (#1192).
    Registered in tests/slow-tests.json. Pass QUESTION_TERM_MARKS_SHOTS=<dir> to save screenshots. */
 /* global document, window, NodeFilter, CSS */
+import { revealExamStep } from '../scripts/qa/nav-reveal.mjs';
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
@@ -2452,12 +2453,7 @@ test("candidate terms behavioral guards: flashcard 1/4, right quiz, cache revisi
       assert.equal(cardTermsCalls, 0, "S6 setup: 0 card.terms calls before exam");
 
       // Navigate to Exam page and start a written mock exam.
-      const examNav = page.locator('[data-tour="nav-exam"]');
-      if (!(await examNav.isVisible())) {
-        await page.locator('[data-tour="nav-more"]').click();
-      }
-      await examNav.waitFor({ state: "visible", timeout: 10000 });
-      await examNav.click();
+      await (await revealExamStep(page, 'mock')).click();
       const startExamBtn = page.locator('[data-tour="exam-start"] button.sh-btn--primary');
       await startExamBtn.waitFor({ state: "visible", timeout: 15000 });
       await startExamBtn.click();

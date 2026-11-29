@@ -11,7 +11,7 @@ import { launchChromium } from '../scripts/qa/browser.mjs';
 import { scrubProcessEnv } from '../scripts/qa/env.mjs';
 import { openPage, settleAnimations, until } from '../scripts/qa/layout-late.mjs';
 import { StudyService } from '../lib/service.js';
-import { revealNavRow } from '../scripts/qa/nav-reveal.mjs';
+import { revealNavRow, revealExamStep } from '../scripts/qa/nav-reveal.mjs';
 
 /* Closing the feedback loop, in the real app on a seeded temporary library: the mock exam shows its time limit (the course's own 作答时间) and keeps the one
    chosen, the report's weak topics and a chapter row's 练这一章 each start practice in one click, and the dashboard names its rates apart from 掌握度.
@@ -107,7 +107,7 @@ test('time limit on the exam card, a weak topic and a chapter each start practic
     for (const width of [1280, 420]) {
       // 模拟考试: the course's own time on the card, folded 怎么考, one click to change the limit; the run keeps it.
       const { page, context, errors } = await openApp(browser, running, { width, scope: 'Databases' });
-      await go(page, 'exam');
+      await (await revealExamStep(page, 'mock')).click();
       await page.locator('.es-sheet').waitFor({ timeout: 30000 });
       await settleAnimations(page);
       assert.equal(await page.locator('details.es-how').evaluate(element => element.open), false, `${width}px: 怎么考 is folded`);

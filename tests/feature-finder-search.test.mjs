@@ -30,6 +30,19 @@ test("翻译 / 译 / translate / Translation all rank the translation entry firs
   } finally { setUiLanguage("zh"); }
 });
 
+test("each grouped tool remains searchable by its old Chinese and English name", () => {
+  try {
+    for (const lang of ['zh', 'en']) {
+      setUiLanguage(lang);
+      for (const page of ['exam', 'examcoach', 'examprep', 'outline', 'book', 'skeleton', 'graph']) {
+        const entry = FINDER_ENTRIES.find(item => item.id === 'page-' + page);
+        assert.equal(entry.page, page);
+        assert.ok(ids(ui(entry.title), english).includes(entry.id), lang + ': ' + entry.title);
+      }
+    }
+  } finally { setUiLanguage('zh'); }
+});
+
 test("花费 finds 花费上限 first, and an English UI user can type the English name", () => {
   assert.equal(ids("花费")[0], "budget");
   assert.equal(ids("花费上限")[0], "budget");
