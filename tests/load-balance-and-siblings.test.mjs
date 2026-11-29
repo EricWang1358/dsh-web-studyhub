@@ -13,7 +13,8 @@ import {
   spreadBalancedDays,
 } from '../lib/contexts/study/load-balance.js';
 import { schedule, initialReview } from '../lib/sm2.js';
-import { balanceCardReview, loadBalanceOn, siblingDispersalOn } from '../lib/card-schedule.js';
+import { balanceCardReview, courseRestRules, loadBalanceOn, siblingDispersalOn } from '../lib/card-schedule.js';
+import { checkedPlan } from '../lib/courses.js';
 import { alignDueDates, disperseLibrarySiblings } from '../lib/exam-alignment.js';
 import { weeklyChunks, weeksOf } from '../lib/plan-weekly.js';
 
@@ -88,6 +89,38 @@ test('balanceCardReview is opt-in, keeps FSRS memory pure, respects exam ceiling
   assert.equal(balanced.stability, review10.stability, 'FSRS stability untouched');
   assert.equal(balanced.difficulty, review10.difficulty, 'FSRS difficulty untouched');
   assert.equal(balanced.interval_days, review10.interval_days, 'FSRS interval_days untouched');
+});
+
+test('child decks inherit the nearest rest dates and study weekdays independently', () => {
+  const deck = { id: 'd', course: 'Scheduling / Section / Detail', cards: [] };
+  const parent = { id: 'p', name: 'Scheduling', plan: checkedPlan({ version: 1, restDates: [dateStr(10)], studyWeekdays: [3, 4] }) };
+  const section = { id: 's', name: 'Scheduling / Section', plan: checkedPlan({ version: 1, studyWeekdays: [3, 4, 5] }) };
+  const child = { id: 'c', name: deck.course, plan: checkedPlan({ version: 1, minutesPerDay: 30 }) };
+  const state = { courses: [parent, section, child], decks: [deck] };
+  assert.deepEqual(courseRestRules({ ...state, courses: [parent] }, deck), { restDaySet: new Set([dayNumberOfDate(dateStr(10))]), studyWeekdays: new Set([3, 4]) });
+  assert.deepEqual(courseRestRules(state, deck), { restDaySet: new Set([dayNumberOfDate(dateStr(10))]), studyWeekdays: new Set([3, 4, 5]) });
+  const review = { interval_days: 10, due_at: atDay(10) }; // Thursday is normally a study day but was explicitly excluded.
+  for (const [offset, expected] of [[10, 9], [8, 9]]) {
+    const adjusted = balanceCardReview(state, deck, { id: 'q' }, { ...review, due_at: atDay(offset) }, { now: NOW, loadBalance: true });
+    assert.equal(dayNumberOf(Date.parse(adjusted.due_at)), dayNumberOfDate(dateStr(expected)));
+  }
+  child.plan = checkedPlan({ version: 1, restDates: [dateStr(11)], studyWeekdays: [4] });
+  assert.deepEqual(courseRestRules(state, deck), { restDaySet: new Set([dayNumberOfDate(dateStr(11))]), studyWeekdays: new Set([4]) });
+  assert.deepEqual(courseRestRules(state, { ...deck, systemKind: 'slain' }), normalizeRestRules());
+});
+
+test('single-card load balancing and sibling dispersal ignore system and archived decks', () => {
+  const card = { id: 'q' };
+  const deck = { id: 'current', cards: [card] };
+  const review = { interval_days: 10, due_at: atDay(10) };
+  const other = { id: 'other', cards: [{ id: 'variant', origin: { deckId: deck.id, cardId: card.id }, review }] };
+  for (const options of [{ loadBalance: true }, { disperseSiblings: true }]) {
+    const run = candidate => balanceCardReview({ decks: [deck, candidate] }, deck, card, review, { now: NOW, ...options });
+    const feature = Object.keys(options)[0];
+    assert.notEqual(run(other).due_at, review.due_at, `${feature}: an active sibling can move the review`);
+    assert.equal(run({ ...other, systemKind: 'slain' }), review, `${feature}: a slain sibling cannot move the review`);
+    assert.equal(run({ ...other, archived: true }), review, `${feature}: an archived sibling cannot move the review`);
+  }
 });
 
 test('alignDueDates with loadBalance + disperseSiblings avoids rest/heavy days and separates siblings', () => {
