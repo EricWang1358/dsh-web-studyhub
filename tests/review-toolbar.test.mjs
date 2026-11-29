@@ -185,29 +185,24 @@ test("autopilot countdown renders a progress bar on 下一题 and freezes with .
   assert.match(paused, /--autopilot-ms:900ms/);
 });
 
-const termsButton = (html) => html.match(/<button[^>]*data-usage="review\.terms"[^>]*>(?:(?!<\/button>).)*<\/button>/)?.[0] || "";
-
-test("标生词 sits after 修题, reflects aria-pressed and W shortcut, and stays hidden in exam or complete runs (#1192)", () => {
+test("#1752: six regular controls keep the term action and its shortcut in More", () => {
   setUiLanguage("zh");
-  const idle = render({ feedback: null });
-  const btn = termsButton(idle);
-  assert.match(btn, />标生词<\/button>$/);
+  const props = { onToggleMarkTerms() {}, onToggleSocratic() {} };
+  const idle = render({ feedback: null }, props);
+  assert.equal([...idle.matchAll(/<button\b/g)].length, 6);
+  assert.doesNotMatch(idle, /data-usage="review\.(?:terms|socratic)"/);
+  const btn = item(menuOf({ feedback: null }, props), "标生词");
   assert.match(btn, /data-tour="review-terms"/);
-  assert.match(btn, /class="[^"]*sh-btn--quiet[^"]*tool-action/);
-  assert.match(btn, /aria-pressed="false"/);
+  assert.match(btn, /role="menuitemcheckbox"/);
+  assert.match(btn, /aria-checked="false"/);
   assert.match(btn, /aria-keyshortcuts="W"/);
-  assert.doesNotMatch(btn, /arrow-right/);
-  assert.ok(idle.indexOf('data-usage="review.improve"') < idle.indexOf('data-usage="review.terms"') && idle.indexOf('data-usage="review.terms"') < idle.indexOf("review-more"));
-
-  const pressed = render({ feedback: null }, { markingTerms: true });
-  assert.match(termsButton(pressed), /aria-pressed="true"/);
-
-  assert.equal(termsButton(render({ mode: "exam", feedback: null })), "");
-  assert.equal(termsButton(render({ complete: true, feedback: null })), "");
+  assert.match(item(menuOf({ feedback: null }, { ...props, markingTerms: true }), "标生词"), /aria-checked="true"/);
+  assert.doesNotMatch(menuOf({ mode: "exam", feedback: null }, props), /data-usage="review\.terms"/);
+  assert.doesNotMatch(menuOf({ complete: true, feedback: null }, props), /data-usage="review\.terms"/);
 
   setUiLanguage("en");
   try {
-    assert.match(termsButton(render({ feedback: null })), />Mark words<\/button>$/);
+    assert.match(item(menuOf({ feedback: null }, props), "Mark words"), /review\.terms/);
   } finally { setUiLanguage("zh"); }
 });
 
@@ -355,4 +350,11 @@ test("斩掉此题 is disabled while the question is graded in the background an
     assert.match(grading, /This question is being graded\. Retire it once the result is in/);
     assert.doesNotMatch(grading.replace(/data-usage="[^"]*"/g, ""), han);
   } finally { setUiLanguage("zh"); }
+});
+
+test("#1752: an item of 更多 that is still working shows it on 更多, which is what stays on screen after the menu closes", () => {
+  setUiLanguage("zh");
+  const trigger = (resourceActions) => render({ feedback: null }, { resourceActions }).match(/<button[^>]*review-more-trigger[^>]*>/)?.[0] || "";
+  assert.match(trigger([{ id: "sidebar-run", label: "在右栏打开", busy: true, disabled: true, run() {} }]), /aria-busy="true"/);
+  assert.doesNotMatch(trigger([{ id: "sidebar-run", label: "在右栏打开", busy: false, run() {} }]), /aria-busy/);
 });

@@ -1,4 +1,5 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { cardLevelLabel } from '../../grade-scale.js';
 import { Box, Text } from 'ink';
 import { useStableWindowSize } from '../../components/resize.js';
 import { useScopedInput as useInput } from '../../components/key-dispatcher.js';
@@ -222,21 +223,6 @@ function levelBadgeTone(level: ReviewLevel): Tone {
       return 'error';
     default:
       return 'muted';
-  }
-}
-
-function levelBadgeLabel(level: ReviewLevel, lang: 'zh' | 'en'): string {
-  switch (level) {
-    case 'mastered':
-      return t(lang, '掌握', 'mastered');
-    case 'familiar':
-      return t(lang, '熟悉', 'familiar');
-    case 'learning':
-      return t(lang, '学习', 'learning');
-    case 'weak':
-      return t(lang, '薄弱', 'weak');
-    default:
-      return t(lang, '新题', 'new');
   }
 }
 
@@ -773,7 +759,7 @@ export const SourceCoverageModal = memo(function SourceCoverageModal({
   const renderLinkedCardRow = useCallback(
     (row: LinkedCardRow, ctx: VirtualListRenderContext) => {
       const cursor = ctx.selected ? (asciiMode ? '> ' : '▸ ') : '  ';
-      const stateLabel = levelBadgeLabel(row.level, lang);
+      const stateLabel = cardLevelLabel(row.level, lang);
       const stateTone = levelBadgeTone(row.level);
       const dueStr = row.due ? t(lang, ' [到期]', ' [due]') : '';
 

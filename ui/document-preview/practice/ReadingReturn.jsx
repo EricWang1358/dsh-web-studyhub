@@ -87,7 +87,7 @@ export function ReturnPrimary({ label, place, onReturn, disabled, lock, arrow = 
 }
 
 /** On the result page of a run that started from reading: the mastery change and 回到阅读 as the next step. */
-export function ReadingResult({ run, onReturn, busy }) {
+export function ReadingResult({ run, onReturn, busy, showReturn = true }) {
   useInjectCss(css, 'study-reading-loop');
   const reading = run?.reading;
   if (!reading) return null;
@@ -96,7 +96,7 @@ export function ReadingResult({ run, onReturn, busy }) {
   return <section className="reading-result" aria-label={ui('这几页的掌握度')} data-rose={rose || undefined} data-mastered={mastered ? 'true' : undefined}>
     <MasteryChange change={reading} />
     <p className="reading-result__meaning muted">{scopeLabel(reading.scope)} · {meaningLine()}</p>
-    <ReturnPrimary arrow label={ui('回到阅读')} place={placeText(reading)} lock={busy} onReturn={() => onReturn(reading)} />
+    {showReturn && <ReturnPrimary arrow label={ui('回到阅读')} place={placeText(reading)} lock={busy} onReturn={() => onReturn(reading)} />}
   </section>;
 }
 

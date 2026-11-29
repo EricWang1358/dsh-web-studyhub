@@ -2,9 +2,9 @@ import { GENERATION_TIMEOUT_MS } from '../../../../lib/generation-limits.js';
 import { usageFromTokenUsage } from '../../../../lib/token-usage.js';
 import { reportUsage } from '../../../../lib/usage-scope.js';
 import { clipDetail, redactSecret } from '../../domain/redact.js';
+import { isOpenAiReasoningModel } from '../../domain/openai-model-policy.js';
 import {
   extractJsonCompletion,
-  isReasoningModel,
   longStreamFetch,
   normalizeReasoningEffort,
   readOpenAiSseStream,
@@ -68,7 +68,14 @@ function resolveEffort(config, execution) {
   return normalizeReasoningEffort(raw);
 }
 
-function buildChatBody({ model, system, prompt, messages, maxTokens, effort, stream, includeStreamOptions }) {
+function optionalChatFields(stream, effort) {
+  return {
+    ...(stream ? { stream_options: { include_usage: true } } : {}),
+    ...(effort ? { reasoning_effort: effort } : {}),
+  };
+}
+
+function buildChatBody({ model, system, prompt, messages, maxTokens, stream, fields }) {
   const normalizedMessages =
     Array.isArray(messages) && messages.length > 0
       ? [
@@ -85,16 +92,11 @@ function buildChatBody({ model, system, prompt, messages, maxTokens, effort, str
     model,
     stream,
     messages: normalizedMessages,
+    ...fields,
   };
-  if (stream && includeStreamOptions) {
-    payload.stream_options = { include_usage: true };
-  }
   if (Number.isSafeInteger(maxTokens) && maxTokens > 0) {
-    if (isReasoningModel(model)) payload.max_completion_tokens = maxTokens;
+    if (isOpenAiReasoningModel(model)) payload.max_completion_tokens = maxTokens;
     else payload.max_tokens = maxTokens;
-  }
-  if (effort) {
-    payload.reasoning_effort = effort;
   }
   return JSON.stringify(payload);
 }
@@ -118,10 +120,21 @@ function normalizeTransportError(error, { callerSignal, deadline, timeoutMs, api
 function buildHttpStatusError(status, rawText, apiKey) {
   const detail = clipDetail(redactSecret(rawText, apiKey));
   const code = statusErrorCode(status);
+  const rejected = status === 400 ? rejectedOptionalFields(rawText) : [];
   return Object.assign(
     new Error(`模型服务回复 HTTP ${status}（${statusHint(status)}）：${detail || '没有返回原因'}`),
-    { modelFailure: true, status, ...(code ? { code } : {}) },
+    { modelFailure: true, status, ...(code ? { code } : {}), ...(rejected.length ? { rejectedOptionalFields: rejected } : {}) },
   );
+}
+
+function rejectedOptionalFields(detail) {
+  const rejected = [];
+  if (/\bstream_options\b/i.test(detail)) rejected.push('stream_options');
+  if (/\breasoning_effort\b/i.test(detail)
+    && /unsupported|not support|unknown|unrecognized|not (?:allowed|permitted)|unexpected|extra inputs|不支持/i.test(detail)) {
+    rejected.push('reasoning_effort');
+  }
+  return rejected;
 }
 
 function isSseResponse(response) {
@@ -129,18 +142,20 @@ function isSseResponse(response) {
   return contentType.includes('text/event-stream');
 }
 
-function assertNonEmptyText(text, finishReason) {
+function assertNonEmptyText(text, finishReason, language) {
   if (typeof text === 'string' && text.trim()) return text;
   if (finishReason === 'length') {
     throw Object.assign(
-      new Error('Model returned no text: it reached its output limit before answering'),
+      new Error(language === 'en'
+        ? 'Model returned no text: it reached its output limit before answering'
+        : '模型在回答前达到了输出上限，没有返回内容'),
       { code: 'MAX_TOKENS', modelFailure: true },
     );
   }
   throw Object.assign(new Error('模型没有返回文字'), { code: 'EMPTY_RESPONSE', modelFailure: true });
 }
 
-async function decodeOpenAiResponse(response, { apiKey, onOutput, onReasoning }) {
+async function decodeOpenAiResponse(response, { apiKey, onOutput, onReasoning, language }) {
   if (!response.ok) {
     const rawErr = await response.text().catch(() => '');
     throw buildHttpStatusError(response.status, rawErr, apiKey);
@@ -148,7 +163,7 @@ async function decodeOpenAiResponse(response, { apiKey, onOutput, onReasoning })
   if (isSseResponse(response)) {
     const streamed = await readOpenAiSseStream(response, { onOutput, onReasoning });
     return {
-      text: assertNonEmptyText(streamed.text, streamed.finishReason),
+      text: assertNonEmptyText(streamed.text, streamed.finishReason, language),
       usage: streamed.usage,
       alreadyEmitted: true,
     };
@@ -164,7 +179,7 @@ async function decodeOpenAiResponse(response, { apiKey, onOutput, onReasoning })
   const { text, finishReason, reasoning } = extractJsonCompletion(data);
   if (reasoning) onReasoning?.(reasoning.length);
   return {
-    text: assertNonEmptyText(text, finishReason),
+    text: assertNonEmptyText(text, finishReason, language),
     usage: data?.usage,
     alreadyEmitted: false,
   };
@@ -210,16 +225,18 @@ async function sendAndDecode({ httpFetch, endpoint, body, signal, timeoutCtx, ca
   }
 }
 
-function shouldRetryWithoutStreamOptions(error, stream, includeStreamOptions) {
-  return Boolean(stream && includeStreamOptions && error?.status === 400 && /stream_options/i.test(String(error?.message || '')));
-}
-
-async function executeWithStreamFallback(executeAttempt, stream) {
-  try {
-    return await executeAttempt(stream);
-  } catch (error) {
-    if (!shouldRetryWithoutStreamOptions(error, stream, true)) throw error;
-    return executeAttempt(false);
+async function executeWithOptionalFieldFallback(executeAttempt, initialFields, signal) {
+  let fields = initialFields;
+  for (;;) {
+    try {
+      return await executeAttempt(fields);
+    } catch (error) {
+      if (signal?.aborted || !error?.rejectedOptionalFields) throw error;
+      const entries = Object.entries(fields);
+      const retained = entries.filter(([key]) => !error.rejectedOptionalFields.includes(key));
+      if (retained.length === entries.length) throw error;
+      fields = Object.fromEntries(retained);
+    }
   }
 }
 
@@ -230,6 +247,7 @@ export function createOpenAiCompleteAdapter(config, {
   fetch: injectedFetch,
   report = defaultReport,
   timeoutMs = GENERATION_TIMEOUT_MS,
+  language = 'zh',
 } = {}) {
   const endpoint = readEndpointConfig(config);
   if (!endpoint) return undefined;
@@ -240,12 +258,12 @@ export function createOpenAiCompleteAdapter(config, {
     const callerSignal = execution?.signal;
     const { deadline, signal } = buildRequestSignal(effectiveTimeoutMs, callerSignal);
     const stream = execution?.stream !== false;
-    const effort = resolveEffort(endpoint, execution);
+    const fields = optionalChatFields(stream, resolveEffort(endpoint, execution));
     const onOutput = execution?.onOutput || execution?.onChunk;
     const timeoutCtx = { callerSignal, deadline, timeoutMs: effectiveTimeoutMs };
-    const callbacks = { onOutput, onReasoning: execution?.onReasoning };
+    const callbacks = { onOutput, onReasoning: execution?.onReasoning, language };
 
-    const executeAttempt = (includeStreamOptions) => sendAndDecode({
+    const executeAttempt = (requestFields) => sendAndDecode({
       httpFetch,
       endpoint,
       body: buildChatBody({
@@ -254,16 +272,15 @@ export function createOpenAiCompleteAdapter(config, {
         prompt,
         messages: execution?.messages,
         maxTokens: execution?.maxTokens,
-        effort,
         stream,
-        includeStreamOptions,
+        fields: requestFields,
       }),
       signal,
       timeoutCtx,
       callbacks,
     });
 
-    const result = await executeWithStreamFallback(executeAttempt, stream);
+    const result = await executeWithOptionalFieldFallback(executeAttempt, fields, signal);
     const usage = mapOpenAiUsage(result.usage);
     if (usage && report) report(usage, execution);
     if (!result.alreadyEmitted && onOutput) onOutput(result.text);

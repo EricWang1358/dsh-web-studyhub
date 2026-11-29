@@ -10,6 +10,7 @@ import { clozeBlankIds, splitSpokenBlanks } from "../voice/cloze-split.js";
 import { suggestedGrade } from "../voice/suggest-grade.js";
 import CorrectionCard from "./CorrectionCard.jsx";
 import CorrectionsPending from "./CorrectionsPending.jsx";
+import { correctionActions } from "./session-logic.js";
 import { courseProfileFromState } from "../../lib/case-study.js";
 
 /* Voice answering on the practice page (#1031). Voice is an input method: the text goes into the inputs typing uses and is submitted by the paths
@@ -85,15 +86,15 @@ export function useVoiceAnswer({ session, data, model, rubricCard, setAssistMode
     "voice-ask": () => { setAssistMode("ask"); if (model.ready) ask.toggle(); },
   };
   const gradeTask = (data?.assist || []).filter((task) => task.cardId === run.card?.id && task.mode === "grade").at(-1);
-  const canAdjust = !!run.feedback?.rubric && !run.feedback.taskCheck && run.mode !== "exam" && !run.retry && !run.complete;
+  const currentCorrection = { entryIndex: run.index, cardId: run.card?.id, deckId: run.deckId, retry: run.retry, feedback: run.feedback };
   return {
     keys, suggested, aiFlash,
     answer: voiceable || said.text ? <VoiceAnswer voice={answer} kind={kind} said={said} run={run} entry={entry} actions={actions} root={root}
       aiOpen={aiOpen && !rubricCard} aiFlash={aiFlash} gradeTask={gradeTask} model={model} /> : null,
     askButton: run.mode !== "exam" ? <VoiceButton voice={ask} label="语音提问" shortcut="Shift+V" /> : null,
     correction: run.feedback ? <CorrectionCard feedback={run.feedback} withRubric={!rubricCard && !!run.feedback.rubric}
-      onAdjust={canAdjust ? (grade) => actions.reviewAct("review.grade.adjust", { entryIndex: run.index, grade }) : undefined} /> : null,
-    pending: run.correctionsPending > 0 && run.mode !== "exam" ? <CorrectionsPending run={run} onAck={(row) => actions.reviewAct("review.correction.ack", { entryIndex: row.entryIndex, cardId: row.cardId })} /> : null,
+      {...correctionActions(run, currentCorrection, actions.reviewAct)} /> : null,
+    pending: run.mode !== "exam" ? <CorrectionsPending key={run.id} run={run} reviewAct={actions.reviewAct} /> : null,
   };
 }
 

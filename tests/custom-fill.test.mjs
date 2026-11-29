@@ -131,6 +131,34 @@ test('a course with no review book or no plan to read says why and starts nothin
   assert.equal(w.jobs().length, 0);
 });
 
+test('adding material leaves a saved outline scope readable and only blocks the chapter book build', async t => {
+  const w = await world(t, { custom: planOf({ scope: { kind: 'exam', resolvedChapters: ['c1', 'c2', 'c3'] } }) });
+  const readiness = () => w.study.call('course.custom.readiness', { course: COURSE });
+  const before = await readiness();
+  await w.study.call('source.add', { title: 'New lecture', text: 'A supplementary lecture on architecture decisions.', course: COURSE });
+  const preview = await w.study.call('course.custom.preview', { course: COURSE });
+  assert.equal(preview.skeleton.basis, 'documents', 'new picks still use the current materials');
+  assert.equal(preview.skeleton.outline.stale, true);
+  const after = await readiness();
+  assert.equal(after.basis, 'outline');
+  assert.deepEqual(after.unknownChapters, []);
+  assert.deepEqual(after.chapters, before.chapters, 'the question, attempt and explanation evidence survives');
+  const estimate = await w.fill({ estimate: true });
+  assert.match(estimate.book.error, /最新的总纲|current outline/);
+  assert.equal(estimate.book.code, 'course-book-part-outline');
+  assert.deepEqual(estimate.book.chapters, ['c3']);
+  assert.equal(estimate.questions.points, 3);
+  assert.equal(estimate.variants.cards, 1);
+  assert.equal(w.jobs().length, 0);
+  assert.equal(w.model.calls.length, 0);
+  const fill = await w.fill();
+  assert.match(fill.started.book.error, /最新的总纲|current outline/);
+  assert.ok(fill.started.questions.jobId);
+  assert.deepEqual([...w.jobs()[0].sourceIds].sort(), pages(2));
+  assert.equal(fill.started.variants.needsConsent, true);
+  assert.equal(w.jobs().length, 1, 'there is no full-book rebuild');
+});
+
 test('the op writes no record of its own and the chat\'s contract tells it', () => {
   assert.deepEqual(writesFor('library', 'course.custom.fill'), []);
   assert.match(libraryContracts.custom, /course\.custom\.fill \{course\?,chapters\?,estimate\?\}/);
@@ -162,5 +190,5 @@ test('the book build is asked at the detail level of the plan, with the sample s
   const call = async (name, args) => { asked.push({ name, args }); return { jobId: 'job-x' }; };
   await fillCourse(await w.study.store.read(), { course: COURSE, chapters: ['c3'] }, { call, busy: () => new Set() });
   const build = asked.find(item => item.name === 'courseBook.build');
-  assert.deepEqual(build.args, { course: COURSE, chapters: ['c3'], coverage: 'brief', sample: 'skip' });
+  assert.deepEqual(build.args, { course: COURSE, chapters: ['c3'], language: 'zh', coverage: 'brief', sample: 'skip' });
 });

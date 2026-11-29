@@ -37,3 +37,6 @@ export function readableQualityIssue(issue) {
   };
   return `第 ${index} 题：${known[detail] || detail}`;
 }
+
+/** For a list that already labels the question. */
+export const cardIssueDetail = issue => readableQualityIssue(issue).replace(/^(?:第 \d+ 题：|Card \d+: )/, '');

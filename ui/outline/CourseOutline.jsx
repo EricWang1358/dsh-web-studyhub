@@ -11,7 +11,6 @@ import { modelReadiness } from '../generation-status.js';
 import { displayTitle } from '../../lib/document-title.js';
 import { canonicalSourceItemKey, groupSourcesByDocument } from '../../lib/source-groups.js';
 import { COVERAGE_DEFAULT, bookCoverage } from '../../lib/book-settings.js';
-import { outlineGapLens } from '../../lib/practice-settings.js';
 import OutlineTree from './OutlineTree.jsx';
 import BookSample from '../book/BookSample.jsx';
 import BookPick, { hasUnbuiltParts, unbuiltText } from './BookPick.jsx';
@@ -20,7 +19,7 @@ import { customGateOf } from '../custom-entry.js';
 import { courseNamesOf } from '../PageScope.jsx';
 import { scopeFilter } from '../SourcePicker.jsx';
 import { useHandOff } from '../hand-off/use-hand-off.js';
-import { BOOK_BUILD_KIND, bookDefaultOpen, clearOutlineTarget, emptyPick, filterOutline, isPicked, keepView, keptOutlineTarget, keptView, mainAction, outlineRows, outlineTargetExpandKeys, paperChoices, pickArgs, pickCard, pickRow, resolveOutlineDeckFilter, runningBuild } from './model.js';
+import { BOOK_BUILD_KIND, bookDefaultOpen, clearOutlineTarget, emptyPick, isPicked, keepView, keptOutlineTarget, keptView, mainAction, outlineRows, outlineTargetExpandKeys, paperChoices, pickArgs, pickCard, pickRow, resolveOutlineDeckFilter, runningBuild } from './model.js';
 import { collectOutlineGapStats, filterOutlineWithLens } from './gap-lens.js';
 import CourseCompanionsBar from '../companions/CourseCompanionsBar.jsx';
 import { basisText, bookCostTipText, bookCoverageText, bookIntroText, bookScalePointsText, bookScaleTokensText, bookStartedText, bookWhatText, cappedText, courseLine, levelOptions,
@@ -89,7 +88,7 @@ export const REBUILD_OUTLINE = Object.freeze({ rebuildOutline: true, confirm: tr
 /** 生成其余 of a waiting sample (#710): the build keeps the sample's points and writes the rest in their style. */
 export const SAMPLE_CONFIRM = Object.freeze({ sample: 'confirm' });
 
-export default function CourseOutline({ data, backLabel = '', onBack, onCreate, onGoGenerateTopic, onOpenMasteryMap, onOpenSources, onPractice, onOpenTask, onOpenSource, onOpenBook }) {
+export default function CourseOutline({ data, backLabel = '', onBack, onCreate, onGoGenerateTopic, onOpenMasteryMap, onOpenSources, onPractice, onOpenTask, onOpenSource, onOpenBook, onOpenSkeleton, onOpenGraph }) {
   const { call, act, notify } = useStudy();
   const course = data?.focus?.course ?? null, root = data?.root || '';
   const kept = keptView(root, course);
@@ -256,12 +255,11 @@ export default function CourseOutline({ data, backLabel = '', onBack, onCreate, 
     notify(ui('这个知识点还没有题，也没有生成复习全书。'));
   }, [bookReady, notify, onOpenBook, onPracticeRow, practise]);
 
-  const gapLensEnabled = outlineGapLens(data?.settings?.practice);
   return <CourseOutlineView course={course} outline={outline} details={details} error={error} open={open} deckId={deckId} filterQuery={filterQuery} pick={pick} picked={picked}
     running={runningBuild(data?.jobs, course)} writing={runningBuild(data?.jobs, course, BOOK_BUILD_KIND)} model={modelReadiness(data)} coverage={coverage} gate={gate} bookScale={bookScale}
-    gapLensEnabled={gapLensEnabled} pageRef={pageRef}
+    pageRef={pageRef}
     companionsSlot={<CourseCompanionsBar course={course || data?.focus?.course || ''} data={data} />}
-    actions={{ backLabel, onBack, onCreate, onOpenSources, onOpenTask, onOpenSource, onOpenBook, onOpenMasteryMap, organise, writeBook, readMore, setCoverage, pickScale, startCustom, gateScale, retry, toggle, onPick, onPickCard, onPracticeRow, onGapHint,
+    actions={{ backLabel, onBack, onCreate, onOpenSources, onOpenTask, onOpenSource, onOpenBook, onOpenSkeleton, onOpenGraph, onOpenMasteryMap, organise, writeBook, readMore, setCoverage, pickScale, startCustom, gateScale, retry, toggle, onPick, onPickCard, onPracticeRow, onGapHint,
       onPracticeWeakDue: keys => practise({ keys }),
       onGoGenerateRow: row => (onGoGenerateTopic ? onGoGenerateTopic(rowTitle(row)) : onCreate?.()),
       clearPick: () => setPick(emptyPick()), practisePicked: () => practise(pickArgs(pick)),
@@ -371,7 +369,7 @@ function Organise({ book, documents, running, writing, model, quiet, coverage, g
  * onOpenSource(sourceId, quote), organise(papers), writeBook(papers), retry, toggle(key, open), onPick, onPickCard, onPracticeRow(row), clearPick, practisePicked,
  * chooseDeck(id).
  */
-export function CourseOutlineView({ course, outline, details = {}, error = null, open, deckId = '', filterQuery, gapLensEnabled = false, gapFilter, pick, picked = null, running = null, writing = null, model = { ready: true },
+export function CourseOutlineView({ course, outline, details = {}, error = null, open, deckId = '', filterQuery, gapFilter, pick, picked = null, running = null, writing = null, model = { ready: true },
   coverage = COVERAGE_DEFAULT, gate = null, bookScale = null, companionsSlot = null, pageRef = null, actions }) {
   useInjectCss(css, 'study-outline');
   const { busy } = useStudy();
@@ -379,7 +377,7 @@ export function CourseOutlineView({ course, outline, details = {}, error = null,
   const [localGapFilter, setLocalGapFilter] = useState('all');
   const activeQuery = filterQuery !== undefined ? filterQuery : localQuery;
   const setQuery = actions?.onFilterChange || setLocalQuery;
-  const activeGapFilter = gapLensEnabled ? (gapFilter !== undefined ? gapFilter : localGapFilter) : 'all';
+  const activeGapFilter = gapFilter ?? localGapFilter;
   const setGapFilter = actions?.onGapFilterChange || setLocalGapFilter;
   useEffect(() => { setLocalGapFilter('all'); }, [course]);
   const filterBarRef = useRef(null);
@@ -403,12 +401,10 @@ export function CourseOutlineView({ course, outline, details = {}, error = null,
     };
   }, [outline?.status]);
   const allRows = useMemo(() => outlineRows(outline, details, open), [outline, details, open]);
-  const gapStats = useMemo(() => (gapLensEnabled ? collectOutlineGapStats(outline, details) : null), [gapLensEnabled, outline, details]);
+  const gapStats = useMemo(() => collectOutlineGapStats(outline, details), [outline, details]);
   const filtered = useMemo(
-    () => (gapLensEnabled
-      ? filterOutlineWithLens(outline, details, open, activeQuery, activeGapFilter, gapStats)
-      : filterOutline(outline, details, open, activeQuery)),
-    [gapLensEnabled, outline, details, open, activeQuery, activeGapFilter, gapStats],
+    () => filterOutlineWithLens(outline, details, open, activeQuery, activeGapFilter, gapStats),
+    [outline, details, open, activeQuery, activeGapFilter, gapStats],
   );
   const rows = filtered.rows;
   // The chapters of a book of some chapters not built yet (#708): their rows say 未生成.
@@ -427,6 +423,11 @@ export function CourseOutlineView({ course, outline, details = {}, error = null,
         <span className="outline-summary__line">{courseLine(outline)}</span>
         <Tooltip layer content={outline.book ? bookWhatText(outline.limit) : whatText(outline.limit)}><span className="outline-what" tabIndex={0}>{ui('总纲是什么？')}</span></Tooltip>
       </p>}
+      {(actions.onOpenBook || actions.onOpenSkeleton || actions.onOpenGraph) && <nav className="outline-view-links" aria-label={ui('课程视图')}>
+        {actions.onOpenBook && <Button size="sm" variant="link" className="outline-view-link" iconEnd="arrow-right" data-usage="outline.open-book" onClick={() => actions.onOpenBook()}>{ui('复习全书')}</Button>}
+        {actions.onOpenSkeleton && <Button size="sm" variant="link" className="outline-view-link" iconEnd="arrow-right" data-usage="outline.open-skeleton" onClick={actions.onOpenSkeleton}>{ui('知识骨架')}</Button>}
+        {actions.onOpenGraph && <Button size="sm" variant="link" className="outline-view-link" iconEnd="arrow-right" data-usage="outline.open-graph" onClick={actions.onOpenGraph}>{ui('知识图谱')}</Button>}
+      </nav>}
     </PageHeader>
   );
   if (error && !outline) return <section className="page outline-page">{header}<ErrorState error={error} title={ui('没能打开总纲')} onRetry={actions.retry} /></section>;
@@ -479,7 +480,7 @@ export function CourseOutlineView({ course, outline, details = {}, error = null,
           <span className="outline-filter-bar__meta" aria-live="polite">{uiFormat('共 {0} 项匹配', [filtered.matchCount])}</span>
           <Button size="sm" variant="quiet" onClick={() => setQuery('')}>{ui('清除筛选')}</Button>
         </>}
-        {gapLensEnabled && gapStats && (allRows.length > 0 || activeGapFilter !== 'all') && <div className="outline-gap-bar">
+        {(allRows.length > 0 || activeGapFilter !== 'all') && <div className="outline-gap-bar" data-tour="outline-gap-lens">
           <SegmentedControl size="sm" label={ui('缺口筛选')} value={activeGapFilter} onChange={setGapFilter} options={[
             { value: 'all', label: ui('全部') },
             { value: 'weak-due', label: uiFormat('薄弱与到期 ({0})', [gapStats.weakOrDueCount]) },
@@ -501,7 +502,7 @@ export function CourseOutlineView({ course, outline, details = {}, error = null,
       )}
       {rows.length === 0 && activeGapFilter === 'all' && filtered.filtering && <p className="outline-filter-empty" role="status">{ui('没有匹配的章节或题目。')}</p>}
       {rows.length > 0 && <OutlineTree rows={rows} details={details} pick={pick} papers={book?.papers || 0} unbuilt={unbuilt} modelReady={model.ready} onToggle={actions.toggle} onPick={actions.onPick} onPickCard={actions.onPickCard}
-        onPractice={actions.onPracticeRow} onGapHint={actions.onGapHint} onGoGenerateRow={gapLensEnabled ? actions.onGoGenerateRow : undefined}
+        onPractice={actions.onPracticeRow} onGapHint={actions.onGapHint} onGoGenerateRow={actions.onGoGenerateRow}
         onOpenSources={actions.onOpenSources} onOpenSource={actions.onOpenSource} onOpenBook={book?.notes ? actions.onOpenBook : undefined}
         onReadMore={actions.readMore} label={ui('总纲')} />}
       {isPicked(pick) && <div className="outline-bar" role="region" aria-label={ui('已选的题')}>

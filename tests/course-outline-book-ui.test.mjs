@@ -67,14 +67,22 @@ test('the rows of the AI outline: 章 › 节 › 知识点 › the rows a point
 
 test('the page reads like a book: numbered chapters with their introduction, sections and points with counts and practice, the order\'s basis, one quiet 重新整理', () => {
   const html = page(), text = textOf(html);
-  assert.match(text, /第 1 章 Introduction to Solution Architecture 掌握 40% · 30 题 练这一节 What architects do and for whom\./);
-  assert.match(text, /1\.1 Foundations 掌握 40% · 22 题 练这一节 The ideas first\./);
-  assert.match(text, /1\.1\.1 What architects do 掌握 40% · 14 题 练这一节 Roles and decisions\./);
-  assert.match(text, /01\. Introduction to Solution Architecture v2\.1 · What architects do 掌握 40% · 12 题/, 'a point\'s chapter row names its material');
-  assert.match(text, /补充笔记 · Reintroduction 掌握 40% · 1 题/);
+  // Each row carries its mastery in a Tooltip (the mark's accessible name, "title：state · mastery"), then the drawn line.
+  assert.match(text, /第 1 章 Introduction to Solution Architecture/);
+  assert.match(text, /Introduction to Solution Architecture：学习中 · 掌握 40% · 30 题/);
+  assert.match(text, /练这一节 What architects do and for whom\./);
+  assert.match(text, /1\.1 Foundations/);
+  assert.match(text, /Foundations：学习中 · 掌握 40% · 22 题/);
+  assert.match(text, /练这一节 The ideas first\./);
+  assert.match(text, /1\.1\.1 What architects do/);
+  assert.match(text, /What architects do：学习中 · 掌握 40% · 14 题/);
+  assert.match(text, /练这一节 Roles and decisions\./);
+  assert.match(text, /01\. Introduction to Solution Architecture v2\.1 · What architects do：学习中 · 掌握 40% · 12 题/, 'a point\'s chapter row names its material');
+  assert.match(text, /补充笔记 · Reintroduction：学习中 · 掌握 40% · 1 题/);
   assert.match(text, /Who are the stakeholders\? Lecture deck/, 'a one-row point opens to its questions');
   assert.match(text, /第 2 章 Architecture Patterns/);
-  assert.match(text, /其他 掌握 40% · 3 题 练这一节 2 处资料没有归入上面的章节/);
+  assert.match(text, /其他：学习中 · 掌握 40% · 3 题/);
+  assert.match(text, /练这一节 2 处资料没有归入上面的章节/);
   assert.match(text, /未归位/);
   assert.match(text, /学习顺序依据：讲义大纲《SA 讲义大纲》的顺序 · 资料标题里的编号/);
   assert.match(text, /重新整理/);

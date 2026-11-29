@@ -125,11 +125,11 @@ export function updateErrorText(update, { manual = false } = {}) {
   if (code === 'rate-limited') {
     const when = formatDateTime(update.retryAt, 'time');
     return when ? uiFormat('GitHub 对你所在网络的匿名查询次数用完了（每小时 60 次，很多人共用同一个出口地址时会这样），约 {0} 恢复。', [when])
-      : ui('GitHub 对你所在网络的匿名查询次数用完了（每小时 60 次，很多人共用同一个出口地址时会这样），稍后会恢复。');
+      : ui('你所在网络已用完 GitHub 每小时 60 次的匿名查询额度，可以在下一小时重试。');
   }
-  if (code.startsWith('http-')) return uiFormat('GitHub 回复了 HTTP {0}，没能取得新版本信息，稍后会自动重试。', [code.slice(5)]);
-  if (code === 'invalid') return ui('GitHub 的回复无法识别，没能取得新版本信息，稍后会自动重试。');
-  return manual ? ui('暂时无法连接 GitHub 检查更新。请检查网络后重试。') : ui('暂时无法连接 GitHub 检查更新，稍后会自动重试。');
+  if (code.startsWith('http-')) return uiFormat('GitHub 回复了 HTTP {0}，没能取得新版本信息。可以点「重试」。', [code.slice(5)]);
+  if (code === 'invalid') return ui('没能读懂 GitHub 返回的版本信息，可以点「重试」。');
+  return manual ? ui('没能连接 GitHub 检查更新。检查网络后可以重试。') : ui('没能连接 GitHub 检查更新。可以点「重试」，或等下次自动检查。');
 }
 
 /** Plain-language reasons for the refusals update.install answers with. */
@@ -147,7 +147,7 @@ export function failureMessage(code, extra = {}) {
           : ui('从 GitHub 下载安装包时连接中断了；已收到的部分会保留，点「重试升级」会接着下载。');
       if (extra?.detail === 'timeout')
         return ui('连接 GitHub 下载安装包超时了，可以点「重试升级」，或改用手动升级。');
-      return ui('无法从 GitHub 下载安装包，可能是网络暂时不可用。');
+      return ui('没能从 GitHub 下载安装包，可以检查网络后点「重试升级」。');
     case 'UPDATE_CHECKSUM': return ui('下载的安装包没有通过 SHA-256 校验，已停止升级，没有做任何改动。');
     case 'UPDATE_INSTALL': return ui('DSH 没能安装新版本，原来的版本保持不变。');
     default: return ui('升级没有完成。');
@@ -192,9 +192,9 @@ export function UpdateChip({ update, onOpen, compact = false }) {
   const icon = state === 'restart' ? 'info' : state === 'stuck' ? 'warning' : 'sparkle';
   return (
     <Tooltip layer content={tip} placement="top-start" anchorClassName="update-chip-anchor">
-      <button type="button" className={`update-chip update-chip--${state}${compact ? ' is-compact' : ''}`} onClick={onOpen} aria-label={compact ? label : undefined}>
+      <Button variant="surface" className={`update-chip update-chip--${state}${compact ? ' is-compact' : ''}`} onClick={onOpen} aria-label={compact ? label : undefined}>
         <Badge className="update-chip__badge" tone={state === 'stuck' ? 'warning' : 'info'} icon={icon}>{!compact && <span className="update-chip__label">{label}</span>}</Badge>
-      </button>
+      </Button>
     </Tooltip>
   );
 }
@@ -414,7 +414,7 @@ export function UpdateSettings({ update, onOpen, checking = false, extension, re
         <Button size="sm" busy={checking} onClick={checkUpdates}>{ui('检查更新')}</Button>
         <Checkbox checked={update?.autoCheck !== false} disabled={saving || !update} onChange={toggle} label={ui('自动检查更新')} />
       </div>
-      <p className="settings-section__lead">{ui('自动检查通常间隔 6 小时，失败后稍后重试；手动检查立即查询，不自动安装，也不发送学习数据。')}</p>
+      <p className="settings-section__lead">{ui('自动检查通常间隔 6 小时，失败后会缩短间隔。手动检查立即查询，不自动安装，也不发送学习数据。')}</p>
       {diagnostic && <div className="update-settings__diagnostic" data-tour="settings-diagnostic">
         <CopyDiagnosticsButton describe={diagnostic} variant="secondary" />
         <Hint className="update-settings__hint">{host?.capabilities?.edition === 'desktop'

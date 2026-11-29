@@ -13,9 +13,10 @@ import { groupSourcesByDocument } from '../lib/source-groups.js';
 import { buildPreview } from '../scripts/build.mjs';
 import { createPreviewServer, previewCall } from '../scripts/preview-server.mjs';
 import { launchChromium } from '../scripts/qa/browser.mjs';
-import { revealNavRow } from '../scripts/qa/nav-reveal.mjs';
+import { revealCourseView, revealNavRow } from '../scripts/qa/nav-reveal.mjs';
 import { scrubProcessEnv } from '../scripts/qa/env.mjs';
 import { openPage, settleAnimations } from '../scripts/qa/layout-late.mjs';
+import { homeStartButton, pressHomeStart } from './helpers/home-start.mjs';
 
 const SHOTS = process.env.QUESTION_BOOK_SECTION_SHOTS || '';
 const COURSE = 'Arch';
@@ -268,7 +269,7 @@ async function openFirstRound(browser, running, { lang, width, height }) {
     try { localStorage.setItem('study-autopilot', 'off'); } catch { /* blocked */ }
   });
   await page.goto(running.server.url);
-  await page.locator('[data-usage="home.start"]').first().click({ timeout: 30000 });
+  await pressHomeStart(page);
   await page.locator('.question-card').waitFor({ timeout: 30000 });
   await page.locator('[data-review-place=""]').waitFor({ timeout: 15000 });
   return { ...opened, counts };
@@ -338,8 +339,8 @@ test('built review book links from wrong feedback and Q&A jump to the section an
 
         // Entering the book from the library (not from a question) keeps the normal 回到总纲 back button and no .context-return banner.
         await (await revealNavRow(page, 'library')).click();
-        await page.locator('[data-usage="home.start"]').first().waitFor({ state: 'visible', timeout: 30000 });
-        await (await revealNavRow(page, 'book')).click();
+        await homeStartButton(page);
+        await (await revealCourseView(page, 'book')).click();
         await page.locator('.book-header').waitFor({ timeout: 30000 });
         assert.equal(await page.locator('.context-return').count(), 0, 'normal book entry from library has no .context-return banner');
         assert.match(await page.locator('.book-header .sh-page-header__back').innerText(), /回到总纲/);

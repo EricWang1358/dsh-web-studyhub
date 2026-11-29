@@ -66,7 +66,7 @@ test('1: what the wiring does beats the name of the prop: `onCreate` wired to in
 });
 
 test('1/2: on the frequent screens, the controls that leave through a prop end in →', async () => {
-  for (const [file, label] of [['ui/study-map/CatalogHeading.jsx', /^查看图谱$/], ['ui/study-map/SelectionBar.jsx', /^查看图谱$/], ['ui/first-run/FirstRunLine.jsx', /^改题型和题数$/],
+  for (const [file, label] of [['ui/study-map/CatalogHeading.jsx', /^图谱$/], ['ui/study-map/SelectionBar.jsx', /^查看图谱$/], ['ui/first-run/FirstRunLine.jsx', /^改题型和题数$/],
     ['ui/Sources.jsx', /^从这份资料出题$/], ['ui/ArchivedDeckRow.jsx', /^管理题组$/], ['ui/EmptyStudyActions.jsx', /^创建题组$/], ['ui/charts/DashboardCharts.jsx', /^管理课程$/]]) {
     for (const { open, does } of await wiredClick(file, label)) {
       if (/\sicon=/.test(open)) continue; // the row's own 从这份资料出题 leads with its sparkle: a Button with its own leading icon takes no arrow

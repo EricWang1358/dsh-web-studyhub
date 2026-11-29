@@ -199,19 +199,19 @@ test('collectOutlineGapStats & filterOutlineWithLens target lowest semantic gap 
   assert.equal(ui.canGenerateRow({ kind: 'point', node: { total: 0, summary: { draftCards: 0 } } }), true);
 });
 
-test('CourseOutlineView renders zero extra DOM when gapLensEnabled is false, and renders gap bar + 去出题 cleanly when enabled (ZH & EN)', () => {
-  const disabledHtml = renderWithServices(h(ui.CourseOutlineView, {
+test('CourseOutlineView offers contextual gap filters on populated outlines (ZH & EN)', () => {
+  const emptyHtml = renderWithServices(h(ui.CourseOutlineView, {
+    course: 'Physics', outline: { status: 'empty', total: 0, decks: [], documents: [] }, open: new Set(), pick: ui.emptyPick(),
+    actions: { ...baseActions, onPracticeWeakDue: noop, onGoGenerateRow: noop },
+  }));
+  assert.doesNotMatch(emptyHtml, /outline-gap-bar/);
+  assert.doesNotMatch(textOf(emptyHtml), /去出题|专练薄弱与到期|薄弱与到期|尚无题目/);
+
+  const populatedHtml = renderWithServices(h(ui.CourseOutlineView, {
     course: 'Physics', outline: bookOutline, details: {}, open: new Set(['bk:c1']), pick: ui.emptyPick(),
     actions: { ...baseActions, onPracticeWeakDue: noop, onGoGenerateRow: noop },
   }));
-  assert.doesNotMatch(disabledHtml, /outline-gap-bar/);
-  assert.doesNotMatch(textOf(disabledHtml), /去出题|专练薄弱与到期|薄弱与到期|尚无题目/);
-
-  const enabledHtml = renderWithServices(h(ui.CourseOutlineView, {
-    course: 'Physics', outline: bookOutline, details: {}, open: new Set(['bk:c1']), pick: ui.emptyPick(), gapLensEnabled: true,
-    actions: { ...baseActions, onPracticeWeakDue: noop, onGoGenerateRow: noop },
-  }));
-  const enabledText = textOf(enabledHtml);
+  const enabledText = textOf(populatedHtml);
   assert.match(enabledText, /全部/);
   assert.match(enabledText, /薄弱与到期 \(2\)/);
   assert.match(enabledText, /尚无题目 \(1\)/);
@@ -219,12 +219,12 @@ test('CourseOutlineView renders zero extra DOM when gapLensEnabled is false, and
   assert.match(enabledText, /Acceleration.*去出题/);
   assert.doesNotMatch(enabledText, /Optics.*去出题/);
   assert.doesNotMatch(enabledText, /Drafted Jerk.*去出题/);
-  assert.equal(dom(enabledHtml).all.filter(node => (node.getAttribute('class') || '').includes('sh-btn--primary')).length, 1);
+  assert.equal(dom(populatedHtml).all.filter(node => (node.getAttribute('class') || '').includes('sh-btn--primary')).length, 1);
 
   ui.setUiLanguage('en');
   try {
     const enHtml = renderWithServices(h(ui.CourseOutlineView, {
-      course: 'Physics', outline: bookOutline, details: {}, open: new Set(['bk:c1']), pick: ui.emptyPick(), gapLensEnabled: true,
+      course: 'Physics', outline: bookOutline, details: {}, open: new Set(['bk:c1']), pick: ui.emptyPick(),
       actions: { ...baseActions, onPracticeWeakDue: noop, onGoGenerateRow: noop },
     }));
     const enText = textOf(enHtml);
@@ -239,7 +239,7 @@ test('CourseOutlineView renders zero extra DOM when gapLensEnabled is false, and
   }
 });
 
-test('interactive lens switching, 专练薄弱与到期, 去出题, and PracticePane toggle persistence', async () => {
+test('interactive lens switching, 专练薄弱与到期 and 去出题 work directly on the outline', () => {
   const calls = [];
   const viewActions = {
     ...baseActions,
@@ -250,7 +250,7 @@ test('interactive lens switching, 专练薄弱与到期, 去出题, and Practice
   ui.setUiLanguage('en');
   try {
     mounted = mountSync(h(ui.CourseOutlineView, {
-      course: 'Physics', outline: bookOutline, details: {}, open: new Set(), pick: ui.emptyPick(), gapLensEnabled: true, actions: viewActions,
+      course: 'Physics', outline: bookOutline, details: {}, open: new Set(), pick: ui.emptyPick(), actions: viewActions,
     }));
     const segs = findElements(mounted.getTree(), el => el.type?.name === 'SegmentedControl');
     assert.equal(segs.length, 1);
@@ -282,7 +282,7 @@ test('interactive lens switching, 专练薄弱与到期, 去出题, and Practice
 
     // Filter with matching query that misses all untested rows recovers via Show all without trap
     mounted = mountSync(h(ui.CourseOutlineView, {
-      course: 'Physics', outline: bookOutline, details: {}, open: new Set(['bk:c1']), pick: ui.emptyPick(), gapLensEnabled: true,
+      course: 'Physics', outline: bookOutline, details: {}, open: new Set(['bk:c1']), pick: ui.emptyPick(),
       filterQuery: 'Velocity', gapFilter: 'untested',
       actions: { ...viewActions, onGapFilterChange: (next) => calls.push(['lens', next]) },
     }));
@@ -293,19 +293,9 @@ test('interactive lens switching, 专练薄弱与到期, 去出题, and Practice
     ui.setUiLanguage('zh');
   }
 
-  // PracticePane switch dispatches true/null without altering PRACTICE_DEFAULTS reset check
-  const actionsSent = [];
-  const pane = mountSync(h(ui.PracticePane, {
-    data: { settings: {} },
-    busy: false,
-    act: async (action, args) => { actionsSent.push([action, args]); },
-  }));
-  const gapSwitch = findElements(pane.getTree(), el => el.props?.name === 'outlineGapLens')[0];
-  assert.equal(gapSwitch.props.checked, false);
-  await gapSwitch.props.onChange(true);
-  await gapSwitch.props.onChange(false);
-  assert.deepEqual(actionsSent, [
-    ['settings.practice.set', { patch: { outlineGapLens: true } }],
-    ['settings.practice.set', { patch: { outlineGapLens: null } }],
-  ]);
+});
+
+test('PracticePane omits the retired outline switch even when a legacy value is present', () => {
+  const html = renderWithServices(h(ui.PracticePane, { data: { settings: { practice: { outlineGapLens: true } } }, busy: false, act: noop }));
+  assert.doesNotMatch(html, /name="outlineGapLens"/);
 });

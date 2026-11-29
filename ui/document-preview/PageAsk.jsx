@@ -24,7 +24,7 @@ export const pageReasons = {
   ambiguous: '这一页对应了好几段文字：切换到「阅读」，选中要问的那一段。',
   unavailable: '现在没有可用的模型：先在设置里连上模型，再回来问。',
 };
-export const PAGE_REFUSED = '这一页暂时问不了：稍后再试一次。';
+export const PAGE_REFUSED = '这次没能提交关于这一页的问题。';
 
 /** The control after a hint in the panel (else the one before it): closing a hint must not drop the keyboard onto the page. */
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';

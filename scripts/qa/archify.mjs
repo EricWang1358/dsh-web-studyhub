@@ -6,6 +6,7 @@
      not navigate anything, Esc closes) → the skeleton changes: 骨架已更新，图可能过期 → 删除 (the shared confirmation) → the file is gone.
    Every claim is checked against the page and the library, not just photographed. Fake model, Chromium, every key/token/base-url variable removed. One screenshot per step and <out>/summary.json. */
 /* global document, localStorage */
+import { revealCourseView } from './nav-reveal.mjs';
 import { access, mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -101,11 +102,10 @@ export async function runArchifyQa(options) {
       const { skeletonId, workspace } = options, facts = {};
       summary.facts = facts;
       const noOverflow = async (label) => { const probe = await page.evaluate(overflowProbe); assert.ok(probe.scrollWidth <= probe.clientWidth + 1, `horizontal overflow on ${label}: ${JSON.stringify(probe)}`); };
-      const goto = async (nav) => { const entry = page.locator(`[data-tour="nav-${nav}"]`).first(); await entry.waitFor({ state: "attached" }); await entry.dispatchEvent("click"); await sleep(900); };
       const card = page.locator("[data-archify-card]");
 
       await step("skeleton-page-card", async () => {
-        await goto("skeleton");
+        await (await revealCourseView(page, 'skeleton')).click();
         await page.locator(".sk-saved-item").first().waitFor({ timeout: 20000 });
         await card.waitFor();
         await card.scrollIntoViewIfNeeded();
@@ -241,7 +241,7 @@ export async function runArchifyQa(options) {
         facts.stored = await page.evaluate(() => Object.entries(localStorage).filter(([key]) => key.startsWith("study-archify")));
         await page.reload();
         await page.locator("aside, nav").first().waitFor();
-        await goto("skeleton");
+        await (await revealCourseView(page, 'skeleton')).click();
         await page.locator('[data-tour="skeleton-main"]').waitFor({ timeout: 20000 });
         assert.equal(await card.count(), 0, "and stays away after a reload");
         await noOverflow("the page without the card");

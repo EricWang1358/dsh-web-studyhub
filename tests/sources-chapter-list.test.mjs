@@ -120,6 +120,11 @@ test('the page list rows carry the same row class, and the class gives the old l
         assert.match(cls, /\bsh-btn--block\b/);
         assert.match(cls, /\bsh-btn--start\b/);
         assert.match(cls, /\bsource-doc__row\b/);
+        const mark = mounted.find(node => node.props?.role === 'img', pageRow);
+        const tip = mounted.find(node => node.props?.role === 'tooltip', pageRow);
+        assert.ok(mark && tip, 'the page row contains its mastery description');
+        assert.equal(mark.props.tabIndex, undefined, 'Tab stays on the page button');
+        assert.equal(pageRow.props['aria-describedby'], tip.props.id);
       }
       await mounted.act(() => click(pageRows[1]));
       assert.deepEqual(opened, ['p2']);

@@ -497,7 +497,7 @@ test('generateDeck: strips bogus rewritten badge when preReview only alters blue
   assert.equal(resultA.cards[0].answer, 'Answer c1', 'blueprint answer is restored');
   assert.equal(resultA.editorial.jev.signals[resultA.cards[0].id].rewritten, undefined, 'bogus rewritten flag is stripped when content matches pre-review');
 
-  // Case B: createPreReview quiz where rewrite only tampers with the correct option text (reverted by bindSupportedAnswers).
+  // Case B: a rewrite changes both the correct option and a distractor. The whole set must revert.
   const quizPrompt = 'Which choice defines software architecture?';
   const h = await harness(t, { answer: byCard({ [quizPrompt]: { oneDefensible: 0.05 } }) });
   await h.open();
@@ -517,13 +517,32 @@ test('generateDeck: strips bogus rewritten badge when preReview only alters blue
       const sentCard = JSON.parse(prompt).cards[0];
       const tampered = structuredClone(sentCard);
       tampered.options[0].text = 'Tampered correct option text';
+      tampered.options[1].text = 'New distractor from the rejected rewrite';
       return JSON.stringify({ cards: [tampered] });
     }
     if (system.startsWith('Act as a strict assessment editor')) return JSON.stringify(qualityReview(requestData(prompt).candidate));
     return JSON.stringify(authored({ title: 'Q', cards: [baseQuiz] }));
   }), reqB);
-  assert.equal(resultB.cards[0].options[0].text, 'Guiding design principles', 'tampered correct option is reverted to blueprint');
+  assert.deepEqual(resultB.cards[0].options, baseQuiz.options, 'changing the correct option also invalidates its companion distractor rewrite');
   assert.equal(resultB.editorial.jev.signals[resultB.cards[0].id].rewritten, undefined, 'reverted quiz rewrite must not leave rewritten badge');
+});
+
+test('generateDeck keeps a valid distractor rewrite for the default quiz when the hook changes its kind', async () => {
+  const card = quiz('default', 'Which element guides the design and evolution of a system?');
+  card.answer = card.options[0].text;
+  const newDistractor = 'Transient network latency';
+  const req = { count: 1, sources: [source], preReview: async ({ draft }) => {
+    draft.cards[0].kind = 'truefalse';
+    draft.cards[0].options[1].text = newDistractor;
+    return { draft };
+  } };
+  const result = await generateDeck(withQualityStages(async (system, prompt) => {
+    if (system.startsWith('Plan a source-grounded assessment')) return JSON.stringify(qualityPlan(req));
+    if (system.startsWith('Act as a strict assessment editor')) return JSON.stringify(qualityReview(requestData(prompt).candidate));
+    return JSON.stringify(authored({ title: 'Default quiz', cards: [card] }));
+  }), req);
+  assert.equal(result.cards[0].kind, 'quiz');
+  assert.equal(result.cards[0].options[1].text, newDistractor);
 });
 
 test('generateDeck: preReview cannot bypass truefalse fixed options by mutating kind to quiz, and rejects backtick-only blank distractors', async () => {

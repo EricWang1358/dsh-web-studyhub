@@ -145,7 +145,7 @@ export default function RequestTracePanel({ jobId, selectedCallId = null, callCo
         <p className="tc-empty">
           {state.trace?.unavailableReason === 'deleted-by-user'
             ? ui('该任务的实际请求文本已手动清理。')
-            : ui('暂无已记录的阶段请求（任务尚未发起模型调用，或早于内存保留窗口）。')}
+            : ui('这里没有请求记录。任务可能还没调用模型，较早的记录也可能已过期。')}
         </p>
       ) : (
         <>

@@ -1,4 +1,4 @@
-import React, { useId, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { ui, uiFormat } from '../i18n.js';
 import css from './secret-key.css';
 import { useComponentCss, cx } from './css.js';
@@ -57,11 +57,25 @@ export default function SecretKeyForm({ name, label, placeholder, saved, onSave,
   };
   const verify = () => { setResult(null); void run('verify', async () => { setResult(await onVerify()); }); };
   const clear = () => { setResult(null); void run('clear', () => clearSecret({ saved, onClear, canClear })); };
+  // The voice button's setup guide puts this form inside a form of the page's own. The browser stops an inner form's submit at the outer form, so React,
+  // which listens at the root, never hears it: nothing is saved and the page is sent away with the key in its address. The form listens itself there.
+  const formRef = useRef(null), saveRef = useRef(save);
+  saveRef.current = save;
+  useEffect(() => {
+    const form = formRef.current;
+    if (!form?.parentElement?.closest('form')) return undefined;
+    const submitted = (event) => {
+      event.stopPropagation();
+      saveRef.current(event);
+    };
+    form.addEventListener('submit', submitted);
+    return () => form.removeEventListener('submit', submitted);
+  }, []);
   const text = result && (resultText ? resultText(result) : result.message);
   const showClear = hasKey && !!onClear && canClear !== false && !fromEnv;
   const note = hasKey && fromEnv && !!onClear && envNote !== false ? (envNote || ui('这个密钥来自环境变量，不能在这里清除；要换掉它，请改系统的环境变量。')) : null;
   return (
-    <form className={cx('sh-secret', className)} onSubmit={save} {...rest}>
+    <form ref={formRef} className={cx('sh-secret', className)} onSubmit={save} {...rest}>
       <input name={name} className="sh-secret__input" type="password" autoComplete="off" spellCheck={false} value={value} disabled={locked}
         aria-label={label} aria-describedby={result || error ? messageId : undefined}
         placeholder={hasHint ? uiFormat('已保存 {0}；粘贴新的会替换它', [saved.hint]) : placeholder}

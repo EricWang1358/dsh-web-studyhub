@@ -33,7 +33,7 @@ export default function ModelStatus({ data, host, refresh }) {
   if (model.ready)
     return <InlineMessage tone="info" boxed data-model-status="unverified" title={model.label ? uiFormat('已选择模型：{0}', [model.label]) : ui('已选择模型')}>
       {isDesktop
-        ? ui('当前暂时无法提前确认模型可用，第一次用到时才会知道。')
+        ? ui('模型能否使用，要到第一次调用时才能确认。')
         : ui('这个 DSH 没有告诉 StudyHub 密钥是否已配置，所以还不能确认可用；第一次用到时才会知道。')}</InlineMessage>;
   return (
     <ModelSetupGate variant="block" feature="settings" model={model} data-model-status="missing" onRecheck={recheck} checking={checking}

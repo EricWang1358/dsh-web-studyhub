@@ -23,9 +23,9 @@ const fresh = () => { stored.clear(); written.length = 0; };
 
 /* Parts that load themselves after mount (or read the library in an effect) draw nothing in a static render: each is replaced by a marker, so a test sees
    whether the home mounts it at all. */
-const STUBS = { 'LazyDeskPlayStrip.jsx': 'desk-play', 'CrunchCard.jsx': 'crunch', 'WeeklyCard.jsx': 'weekly' };
+const STUBS = { 'LazyDeskPlayStrip.jsx': 'desk-play' };
 const stubs = { name: 'lite-stubs', setup(builder) {
-  builder.onLoad({ filter: /(LazyDeskPlayStrip|CrunchCard|WeeklyCard)\.jsx$/ }, (args) => {
+  builder.onLoad({ filter: /(LazyDeskPlayStrip)\.jsx$/ }, (args) => {
     const name = STUBS[args.path.split(/[\\/]/).at(-1)];
     return { contents: `import React from 'react'; export default function Stub() { return <i data-stub="${name}" />; }`, loader: 'jsx' };
   });
@@ -79,7 +79,7 @@ const rowsOf = (html, group) => {
 
 /** Each block the lite home leaves out, by what only that block draws. */
 const HIDDEN_BLOCKS = {
-  '下一步 card': /class="next-card"/,
+  '下一步 card': /data-next="/,
   '课程准备': /data-setup-checklist/,
   '总纲 buttons': /outline-entry/,
   '课程进度': /class="course-route"/,
@@ -87,7 +87,6 @@ const HIDDEN_BLOCKS = {
   '重点 line': /class="focus-progress"/,
   '掌握度 and 掌握图谱': /class="desk-mastery"/,
   'pace line': /data-pace-meta="course"/,
-  '推荐下一步': /推荐下一步/,
   '只学这个主题': /只学这个主题/,
   'desk-play strip': /data-stub="desk-play"/,
   'topic-group reminder': /个主题，还没按知识域归并/,
@@ -116,17 +115,17 @@ const KEPT_BLOCKS = {
   'deck rows': /data-deck-id="d1"/,
 };
 
-test('the rule: OFF answers the learner\'s own order and shows every part; ON keeps four main pages and draws the rest in their 更多 section, without touching the order', () => {
+test('the rule: OFF answers the learner\'s own order and shows every part; ON keeps eligible main pages and draws the rest in their 更多 section, without touching the order', () => {
   const order = structuredClone(NAV_DEFAULTS), before = structuredClone(order);
   assert.equal(rules.liteNavOrder(order, false), order, 'the same object: nothing is recomputed');
   const lite = rules.liteNavOrder(order, true);
-  assert.deepEqual(lite.main, ['library', 'sources', 'generate', 'wrongbook']);
-  assert.ok(lite.exam.includes('exam') && lite.exam.includes('dashboard'), '模拟考试 and 统计 are in 考试与统计');
+  assert.deepEqual(lite.main, ['library', 'sources', 'generate']);
+  assert.ok(lite.exam.includes('examhub') && lite.exam.includes('dashboard'), '模拟考试 and 统计 are in 考试与统计');
   assert.deepEqual(Object.values(lite).flat().sort(), Object.values(before).flat().sort(), 'no page is lost');
   assert.deepEqual(order, before, 'the order handed in is not changed');
   // The learner's own choices: a kept page they moved to 更多 stays there, a page they dragged into the main list is drawn in 更多.
-  const own = { ...before, main: ['book', 'sources', 'library', 'tasks'], practice: before.practice.filter((id) => id !== 'book').concat('wrongbook'),
-    notes: before.notes.filter((id) => id !== 'tasks'), material: before.material.concat('generate'), exam: before.exam.concat('exam', 'dashboard') };
+  const own = { ...before, main: ['book', 'sources', 'library', 'tasks'], practice: before.practice,
+    notes: before.notes.filter((id) => id !== 'tasks'), material: before.material.concat('generate'), exam: before.exam };
   const shown = rules.liteNavOrder(own, true);
   assert.deepEqual(shown.main, ['sources', 'library'], 'only the kept pages the learner has in the main list, in their order');
   assert.ok(shown.practice.includes('book') && shown.notes.includes('tasks') && shown.practice.includes('wrongbook'));
@@ -207,14 +206,14 @@ test('OFF: the sidebar and the home draw every part, and no line about 简洁版
   for (const [name, pattern] of Object.entries({ ...HIDDEN_BLOCKS, ...KEPT_BLOCKS })) assert.match(html, pattern, name);
   assert.doesNotMatch(html, /简洁版/);
   const page = libraryPage();
-  for (const [name, pattern] of [['今天先做什么', /class="daily-plan/], ['期末一周', /data-stub="crunch"/], ['本周', /data-stub="weekly"/]]) assert.match(page, pattern, name);
+  for (const [name, pattern] of [['今日学习进度', /data-tour="home-daily-plan"/], ['期末一周', /<summary>期末一周/], ['本周', /本周<\/summary>/]]) assert.match(page, pattern, name);
 });
 
-test('ON: the main list is 学习库, 资料, 创建题组 and 错题与待巩固; every other page is in a closed 更多; no 为你定制 row and no reordering', () => {
+test('ON: the default main list is 学习库, 资料 and 创建题组; every other page is in a closed 更多; no 为你定制 row and no reordering', () => {
   app.setUiLanguage('zh');
   const html = withLite(true, () => sidebar());
-  assert.deepEqual(rowsOf(html, 'main'), ['library', 'sources', 'generate', 'wrongbook']);
-  assert.ok(rowsOf(html, 'exam').includes('exam') && rowsOf(html, 'exam').includes('dashboard'));
+  assert.deepEqual(rowsOf(html, 'main'), ['library', 'sources', 'generate']);
+  assert.ok(rowsOf(html, 'exam').includes('examhub') && rowsOf(html, 'exam').includes('dashboard'));
   assert.deepEqual(['main', 'material', 'practice', 'exam', 'notes'].flatMap((group) => rowsOf(html, group)).sort(), Object.values(NAV_DEFAULTS).flat().sort(), 'every page keeps a row');
   assert.match(html, /data-nav-fold="more" data-open="false"/);
   assert.match(html, /data-tour="nav-resume"|resume-nav/);
@@ -222,15 +221,16 @@ test('ON: the main list is 学习库, 资料, 创建题组 and 错题与待巩�
   assert.doesNotMatch(html, /aria-keyshortcuts="Alt/);
   // On a page that moved into 更多 the fold opens, as for any other page of it; the dot of a row folded away is carried by 更多.
   assert.match(withLite(true, () => sidebar({ context: sidebarApp({ page: 'dashboard' }) })), /data-nav-fold="more" data-open="true"/);
-  const dotted = withLite(true, () => sidebar({ alert: { id: 'exam' } }));
+  const dotted = withLite(true, () => sidebar({ alert: { id: 'examhub' } }));
   assert.match(dotted, /class="nav nav-fold__toggle has-alert"/);
 });
 
 test('ON never writes the saved sidebar order: a mounted sidebar keeps the learner\'s own, offers no drag, key move or reset, and the 更多 words invite no dragging', async () => {
-  const own = { ...NAV_DEFAULTS, main: ['wrongbook', 'exam', 'library', 'dashboard', 'sources', 'generate'] };
+  const own = { ...NAV_DEFAULTS, main: ['wrongbook', 'exam', 'library', 'dashboard', 'sources', 'generate'],
+    practice: ['skeleton', 'book'], exam: ['examcoach', 'examprep'] };
   const run = async (lite) => {
     fresh();
-    stored.set(NAV_ORDER_KEY, JSON.stringify(own));
+    stored.set(NAV_ORDER_KEY, JSON.stringify(own, null, 2));
     if (lite) stored.set(rules.LITE_VIEW_KEY, 'on');
     const ui = await loadInteractiveUi(`export { default as SidebarNav } from './ui/app/SidebarNav.jsx'; export { AppContext } from './ui/app/app-context.js';
       export { NavFold, NavItem } from './ui/SideNav.jsx';`);
@@ -248,6 +248,7 @@ test('ON never writes the saved sidebar order: a mounted sidebar keeps the learn
     return result;
   };
   const off = await run(false), on = await run(true);
+  assert.equal(off.saved, JSON.stringify(own, null, 2), 'opening the grouped sidebar preserves old section order and bytes for rollback');
   assert.equal(on.saved, off.saved, 'the saved order is exactly what the full sidebar keeps');
   assert.deepEqual(JSON.parse(on.saved).main, own.main);
   assert.deepEqual(on.rows.map((row) => row.props['data-nav-id']).slice(0, 4), ['wrongbook', 'library', 'sources', 'generate']);
@@ -272,14 +273,14 @@ test('ON: the home leaves each listed block out and keeps each kept one; DailyPl
   assert.equal((html.match(/sh-btn--primary[^"]*today-go/g) || []).length, 1, 'the Today card keeps the one primary button');
   const page = withLite(true, () => libraryPage());
   assert.doesNotMatch(page, /daily-plan|今天先做什么/, 'DailyPlan is not mounted, so it asks for no proposal');
-  assert.doesNotMatch(page, /data-stub="(weekly|desk-play)"/);
+  assert.doesNotMatch(page, /本周<\/summary>|data-stub="desk-play"/);
   // The only thing on the home that says, unasked, that another course's exam is near: it draws itself only inside a course's final weeks.
-  assert.match(page, /data-stub="crunch"/);
+  assert.match(page, /<summary>期末一周<\/summary>/);
   assert.deepEqual(written.filter((key) => key !== rules.LITE_VIEW_KEY), [], 'no dismissal or other key is written');
   // The 学习目录 heading's 查看图谱 is drawn only while the desk has no 掌握图谱 of its own (#1695): lite leaves it out then too.
   const unmapped = () => { const props = homeElementProps(mapProps, richLibrary()); delete props.actions.onOpenMasteryMap; return renderToStaticMarkup(provided(null, h(app.StudyMap, props))); };
-  assert.match(withLite(false, unmapped), /查看图谱/);
-  assert.doesNotMatch(withLite(true, unmapped), /查看图谱/);
+  assert.match(withLite(false, unmapped), /data-tour="home-graph"/);
+  assert.doesNotMatch(withLite(true, unmapped), /data-tour="home-graph"/);
 });
 
 test('ON keeps the door to the main chat that only the 下一步 card had: it moves into 其他开始方式', () => {
@@ -304,7 +305,7 @@ const bookProps = (data, actions = {}) => {
 };
 const bookHome = (data) => renderToStaticMarkup(provided(null, h(app.StudyMap, bookProps(data))));
 const doorsOf = (html) => (html.match(/data-hand-off="guide\.start"/g) || []).length;
-const foldOf = (html) => html.slice(html.indexOf('class="desk-more"'), html.indexOf('data-tour="home-today"'));
+const foldOf = (html) => html.match(/<details class="desk-more">[\s\S]*?<\/details>/)?.[0] || '';
 
 /** What only the 下一步 card tells the learner unasked, by the state that says it. */
 const CARD_ONLY = {
@@ -319,11 +320,11 @@ test('ON keeps the 下一步 card for the reminder nothing else gives: a new mat
   for (const [name, { id, data, says }] of Object.entries(CARD_ONLY)) {
     const off = bookHome(data()), on = withLite(true, () => bookHome(data()));
     for (const html of [off, on]) {
-      assert.match(html, new RegExp(`class="next-card" data-next="${id}"`), name);
+      assert.match(html, new RegExp(`class="today-card sh-paper-card" data-next="${id}"`), name);
       for (const pattern of says) assert.match(html, pattern, name);
     }
     assert.equal((on.match(/sh-btn--primary/g) || []).length, 1, `${name}: the card holds the one primary button`);
-    assert.equal(doorsOf(on), 1, `${name}: 「不知道从哪开始？」 is said once, on the card`);
+    assert.equal(doorsOf(on), 1, `${name}: 「不知道从哪开始？」 is said once, in the fold`);
     assert.match(on, /现在是简洁版/, name);
     assert.match(on, /距考试 5 天/, `${name}: the countdown stays`);
   }
@@ -333,8 +334,8 @@ test('ON leaves a coming exam to 期末一周, which has the book and covers eve
   app.setUiLanguage('zh');
   fresh();
   const off = bookHome(quietDay()), on = withLite(true, () => bookHome(quietDay()));
-  assert.match(off, /class="next-card" data-next="exam"/);
-  assert.doesNotMatch(on, /class="next-card"/);
+  assert.match(off, /class="today-card sh-paper-card" data-next="exam"/);
+  assert.doesNotMatch(on, /data-next="/);
   assert.match(on, /距考试 5 天/, 'the countdown stays');
   assert.equal(doorsOf(on), 1);
   assert.match(foldOf(on), /data-hand-off="guide\.start"/);
@@ -348,7 +349,7 @@ test('ON draws the 下一步 card for that state alone', () => {
   app.setUiLanguage('zh');
   // Wrong answers waiting: the deck rows and 错题与待巩固 in the sidebar say so, and the door waits under 其他开始方式.
   const wrong = withLite(true, () => bookHome(quietDay({ decks: richLibrary().decks, courses: [] })));
-  assert.doesNotMatch(wrong, /class="next-card"/);
+  assert.doesNotMatch(wrong, /data-next="/);
   assert.equal(doorsOf(wrong), 1);
   assert.match(foldOf(wrong), /data-hand-off="guide\.start"/);
 });
@@ -356,7 +357,7 @@ test('ON draws the 下一步 card for that state alone', () => {
 test('ON: the kept card\'s button does what it does in the full view, and 今天先不 moves 「不知道从哪开始？」 under 其他开始方式', async () => {
   app.setUiLanguage('zh');
   const ui = await loadInteractiveUi(`export { default as StudyMap } from './ui/StudyMap.jsx'; export { StudyServicesContext } from './ui/study-context.jsx';
-    export { liteViewStore } from './ui/use-lite-view.js'; export { default as NextStepCard } from './ui/study-map/NextStepCard.jsx';
+    export { liteViewStore } from './ui/use-lite-view.js';
     export { HandOff } from './ui/hand-off/HandOff.jsx'; export { default as DeskIntro } from './ui/study-map/DeskIntro.jsx';`, { plugins: [stubs] });
   const pressed = [];
   const actions = { generateFromSources: (ids) => pressed.push(['generate', ids]) };
@@ -367,11 +368,11 @@ test('ON: the kept card\'s button does what it does in the full view, and 今天
     await withBrowserGlobals(async () => {
       const view = ui.mount(ui.React.createElement(ui.exports.StudyServicesContext.Provider, { value: services() },
         ui.React.createElement(ui.exports.StudyMap, bookProps(CARD_ONLY[key].data(), actions))));
-      const card = () => view.find((node) => node.type === ui.exports.NextStepCard);
+      const card = () => view.find((node) => node.type === 'section' && node.props['data-next'] === 'new-source');
       const foldDoor = () => view.find((node) => node.type === 'details' && node.props.className === 'desk-more');
       const doorsInFold = () => (foldDoor() ? view.findAll((node) => node.type === ui.exports.HandOff, foldDoor()).length : 0);
       assert.ok(card(), key);
-      assert.equal(doorsInFold(), 0, `${key}: the card has the door`);
+      assert.equal(doorsInFold(), 1, `${key}: the fold has the door`);
       await view.act(() => click(view.find((node) => node.type === 'button' && node.props['data-usage'] === 'home.next')));
       await view.act(() => click(view.find((node) => node.type === 'button' && node.props['data-usage'] === 'home.next-later')));
       assert.equal(card(), null, `${key}: put off for today`);
@@ -389,9 +390,9 @@ test('ON with an empty library after 以后再说 keeps the explanation of the n
   const empty = richLibrary({ decks: [], progress: {}, drafts: [], jobs: [], runs: [], next: undefined, coach: { ready: 0 }, courses: [], bookCourses: [], topicGrouping: undefined,
     today: { due: 0, weak: 0, new: 0, size: 0 }, focus: { mode: 'class', course: '', courses: [], fresh: [] }, paceForecast: undefined });
   const off = home({ data: empty }), on = withLite(true, () => home({ data: empty }));
-  const next = (html) => html.match(/<p class="desk-next">.*?<\/p>/)?.[0];
-  assert.ok(next(off));
-  assert.equal(next(on), next(off));
+  const paper = (html) => html.slice(html.indexOf('data-tour="home-today"'), html.indexOf('class="desk-intro"'));
+  assert.match(paper(off), /first-run-card/);
+  assert.equal(paper(on), paper(off));
 });
 
 test('ON leaves the first screen of a new learner as it was', () => {
@@ -414,7 +415,7 @@ test('one click on the quiet line turns it off and the screen from before return
     const view = ui.mount(ui.React.createElement(ui.exports.StudyServicesContext.Provider, { value: services() },
       ui.React.createElement(ui.exports.StudyMap, homeElementProps(mapProps, richLibrary()))));
     const present = () => ({
-      next: !!view.find((node) => node.props?.className === 'next-card'),
+      next: !!view.find((node) => node.type === 'section' && !!node.props?.['data-next']),
       deskPlay: !!view.find((node) => node.props?.['data-stub'] === 'desk-play'),
       line: !!view.find((node) => node.type === 'button' && node.props['data-usage'] === 'home.lite-off'),
       drafts: /待发布/.test(textOf(view.tree)),
@@ -461,33 +462,32 @@ test('找功能 finds the switch by the words a learner would type, and it leads
   }
 });
 
-test('找功能 stays honest: no control it lights sits only on a hidden part, and directions through a hidden home button say so and offer the full view', () => {
+test('找功能 stays honest: no control it lights sits only on a hidden part, and the course outline is reachable in either view', () => {
   app.setUiLanguage('zh');
   const anchors = (html) => new Set([...html.matchAll(/data-tour="([a-z0-9-]+)"/g)].map((match) => match[1]));
   const full = anchors(home() + sidebar() + libraryPage());
   const lite = anchors(withLite(true, () => home() + sidebar() + libraryPage()));
   const gone = [...full].filter((anchor) => !lite.has(anchor));
-  assert.deepEqual(FINDER_ENTRIES.filter((entry) => gone.includes(entry.anchors[0])).map((entry) => entry.id), [], `anchors the lite view removes: ${gone}`);
+  const hidden = FINDER_ENTRIES.filter(entry => gone.includes(entry.anchors[0]));
+  assert.deepEqual(hidden.map(entry => entry.id).sort(), ['home-daily-plan', 'home-graph']);
+  for (const entry of hidden) {
+    const fallback = entry.anchors.findIndex(anchor => lite.has(anchor));
+    assert.ok(fallback > 0, `${entry.id} has a visible fallback`);
+    assert.equal(tripNotice(entry, fallback, { lite: true }).action?.label, '切回完整版');
+  }
 
   const gate = FINDER_ENTRIES.find((item) => item.id === 'custom-book-gate');
   const plain = tripNotice(gate, -1);
-  assert.match(plain.text, /先在首页点「总纲」/);
+  assert.ok(plain.text.includes(PREPARE_STEPS.outline.text));
+  assert.match(plain.text, /更多 › 练习与复习 › 总纲/);
   assert.equal(plain.action, undefined);
-  assert.deepEqual(tripNotice(gate, -1, { lite: false, showFull() {} }), plain);
-  let shown = 0;
-  const told = tripNotice(gate, -1, { lite: true, showFull: () => { shown += 1; } });
-  assert.match(told.text, /现在是简洁版，首页的「总纲」按钮收起了/);
-  assert.ok(told.text.includes(PREPARE_STEPS.outline.text), 'then the same directions');
-  assert.equal(told.action.label, '切回完整版');
-  told.action.run();
-  assert.equal(shown, 1);
   // A trip that needs nothing hidden says what it always said.
   const hint = FINDER_ENTRIES.find((item) => item.id === 'hint');
   assert.deepEqual(tripNotice(hint, -1, { lite: true, showFull() {} }), tripNotice(hint, -1));
   assert.equal(tripNotice(gate, 0, { lite: true, showFull() {} }), null, 'found where it says: nothing to explain');
 });
 
-test('带我去 with 简洁版 on: the notice offers the full view, and its button turns the setting off', async () => {
+test('带我去 with 简洁版 on: the outline directions preserve the saved display preference', async () => {
   fresh();
   stored.set(rules.LITE_VIEW_KEY, 'on');
   const ui = await loadInteractiveUi(`export { useFinder } from './ui/finder/use-finder.js'; export { liteViewStore } from './ui/use-lite-view.js';`);
@@ -497,10 +497,9 @@ test('带我去 with 简洁版 on: the notice offers the full view, and its butt
     core: { notify: (value) => notices.push(value) }, tour: {}, rootRef: { current: { querySelector: () => null } }, learn: {} }));
   await hook.current.go(FINDER_ENTRIES.find((item) => item.id === 'custom-book-gate'));
   assert.equal(notices.length, 1);
-  assert.equal(notices[0].action.label, '切回完整版');
+  assert.equal(notices[0].action, undefined);
+  assert.match(notices[0].text, /更多 › 练习与复习 › 总纲/);
   assert.equal(stored.get(rules.LITE_VIEW_KEY), 'on', 'going somewhere changes nothing');
-  notices[0].action.run();
-  assert.equal(stored.get(rules.LITE_VIEW_KEY), 'off');
   hook.unmount();
   fresh();
 });

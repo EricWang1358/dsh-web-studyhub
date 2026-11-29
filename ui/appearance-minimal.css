@@ -88,10 +88,6 @@
   }
 
   /* 4. 去除状态点光晕脉冲、装饰径向渐变与引导外光晕 */
-  .study-app[data-minimal='on'] .top-status .dot.is-online,
-  .study-seat[data-minimal='on'] .top-status .dot.is-online,
-  .study-app[data-minimal='on'] .top-status .dot.busy,
-  .study-seat[data-minimal='on'] .top-status .dot.busy,
   .study-app[data-minimal='on'] .live-state.ok i,
   .study-seat[data-minimal='on'] .live-state.ok i,
   .study-app[data-minimal='on'] .voice-input__dot,

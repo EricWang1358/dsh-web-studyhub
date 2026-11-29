@@ -20,6 +20,7 @@ import { useFooterHints } from '../../components/hooks.js';
 import { displayWidth, truncateDisplay } from '../../render/cjk.js';
 import { buildRoundNextStepSuggestion } from './round-next-step.js';
 import { dueToday } from '../../shell/data.js';
+import { FSRS_GRADES } from './review-helpers.js';
 
 interface LookBackOption {
   id?: string;
@@ -362,12 +363,8 @@ function formatRowRatingTag(row: LookBackRow, lang: UiLanguage): string {
   }
   const grade = row.feedback?.grade;
   if (typeof grade === 'number') {
-    if (grade === 1) return t(lang, '重来', 'Again');
-    if (grade === 2) return t(lang, '较难', 'Miss');
-    if (grade === 3) return t(lang, '困难', 'Hard');
-    if (grade === 4) return t(lang, '良好', 'Good');
-    if (grade === 5) return t(lang, '简单', 'Easy');
-    return `${grade}/5`;
+    const spec = FSRS_GRADES.find(item => item.grade === grade);
+    return spec ? t(lang, spec.compactZh, spec.compactEn) : `${grade}/5`;
   }
   return row.status === 'right' ? t(lang, '对', 'OK') : t(lang, '错', 'Miss');
 }

@@ -26,17 +26,18 @@ const input = (html, name) => html.match(new RegExp(`<input[^>]*name="${name}"[^
 
 /* ---------- the registry ---------- */
 
-test('备考补习 is a category of the once group with its own anchor, gated by the generation component', async () => {
-  const entry = ssr.SETTINGS_CATEGORIES.find(category => category.id === 'exam-prep');
+test('备考补习 is a section of the once group (inside 课程管理) with its own anchor, gated by the generation component', async () => {
+  const entry = ssr.SETTINGS_CATEGORIES.find(category => category.sections.some(section => section.id === 'exam-prep'));
   assert.ok(entry);
   assert.equal(entry.group, 'once');
-  assert.equal(entry.title, '备考补习');
-  assert.deepEqual(entry.anchors, ['settings-exam-prep']);
-  assert.equal(entry.needs, 'generation');
-  assert.equal(ssr.categoryForAnchor('settings-exam-prep'), 'exam-prep');
-  assert.ok(ssr.categoriesFor({ generation: true }).some(category => category.id === 'exam-prep'));
-  assert.ok(!ssr.categoriesFor({}).some(category => category.id === 'exam-prep'));
-  assert.equal(typeof (await entry.load()).default, 'function');
+  assert.equal(entry.title, '课程管理');
+  const section = entry.sections.find(item => item.id === 'exam-prep');
+  assert.deepEqual(section.anchors, ['settings-exam-prep']);
+  assert.equal(section.needs, 'generation');
+  assert.equal(ssr.categoryForAnchor('settings-exam-prep'), 'courses');
+  assert.ok(ssr.categoriesFor({}).some(category => category.id === 'courses'), 'the category stays reachable for 课程管理');
+  assert.equal(entry.sections.filter(item => item.needs === 'generation').length, 1, 'only 备考补习 waits for the generation component');
+  assert.equal(typeof (await section.load()).default, 'function');
 });
 
 /* ---------- what the pane draws ---------- */

@@ -1,4 +1,4 @@
-/* global document, innerWidth */
+/* global document, innerWidth, localStorage */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -12,7 +12,7 @@ import { createFakeModel } from '../scripts/fake-model.mjs';
 import { launchChromium, skipMissingChromium } from '../scripts/qa/browser.mjs';
 
 /* #1709 / #1710 / #1711, measured in the app: the list of 学习笔记 is as wide as the other pages and centred like them (the owner saw it from a 2000px dark
-   window with the sidebar put away), its rows are one height, today's recap is offered once (by the card), and a sidebar page has no way back. */
+   window with the sidebar put away), its rows are one height, today's recap is offered in the list, and a sidebar page has no way back. */
 
 const bundle = await build({ stdin: { contents: `
   import React from 'react';
@@ -20,7 +20,7 @@ const bundle = await build({ stdin: { contents: `
   import App from './ui/App.jsx';
   import { setUiLanguage } from './ui/i18n.js';
   import css from './ui/styles.js';
-  setUiLanguage('zh');
+  setUiLanguage(localStorage.getItem('study-ui-language') || 'zh');
   const style = document.createElement('style'); style.textContent = css; document.head.append(style);
   window.callStudy = async (action, args) => {
     const reply = await window.invokeStudy(action, args);
@@ -51,7 +51,7 @@ const box = (page, selector) => page.evaluate((value) => {
   return { left: Math.round(rect.left), right: Math.round(rect.right), width: Math.round(rect.width) };
 }, selector);
 
-test('学习笔记: the list shares the width of every page, its rows are even, today\'s recap is offered once, and the sidebar page has no way back', { timeout: 600000 }, async (t) => {
+test('学习笔记: the list shares the width of every page, its rows are even, today\'s recap is listed once, and the sidebar page has no way back', { timeout: 600000 }, async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'notes-page-'));
   let server, browser;
   t.after(async () => { await browser?.close(); await server?.close(); await rm(root, { recursive: true, force: true, maxRetries: 3 }); });
@@ -98,7 +98,8 @@ test('学习笔记: the list shares the width of every page, its rows are even, 
   }
   await page.setViewportSize({ width: 2000, height: 1088 });
   await go('notes');
-  await page.getByRole('button', { name: '阅读今日合集' }).waitFor({ timeout: 20000 });
+  await page.locator('.note-list-item').first().waitFor({ timeout: 20000 });
+  assert.equal(await page.locator('.daily-recap').count(), 0);
   for (const [width, height] of widths) {
     await page.setViewportSize({ width, height });
     const list = await box(page, '.blog-notes-page');
@@ -108,19 +109,33 @@ test('学习笔记: the list shares the width of every page, its rows are even, 
     assert.ok(inner.width > list.width - 100, `${width}px: the list fills the column (${inner.width} of ${list.width})`);
   }
 
-  // Today's recap is the card's; the rows are the other three, each as high as the next, at a wide and at a narrow window.
+  // Today's recap is a normal row. The layout stays aligned at both widths.
   const rows = () => page.locator('.note-list-item').evaluateAll((items) => items.map((item) => ({ height: Math.round(item.getBoundingClientRect().height), text: item.innerText })));
-  await page.waitForFunction(() => document.querySelectorAll('.note-list-item').length === 3);
+  await page.waitForFunction(() => document.querySelectorAll('.note-list-item').length === 4);
   for (const [width, height] of [[2000, 1088], [420, 860]]) {
     await page.setViewportSize({ width, height });
     const seen = await rows();
     assert.equal(new Set(seen.map((row) => row.height)).size, 1, `${width}px: one height: ${JSON.stringify(seen)}`);
-    assert.ok(!seen.some((row) => row.text.includes(dayBack(0))), 'today\'s recap is not listed again');
+    assert.equal(seen.filter((row) => row.text.includes(dayBack(0))).length, 1, 'today\'s recap is listed once');
     assert.equal(seen.filter((row) => row.text.includes(dayBack(1))).length, 1);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${width}px: nothing runs off the side`);
   }
   await page.setViewportSize({ width: 2000, height: 1088 });
   assert.equal(await page.getByRole('button', { name: /返回学习库/ }).count(), 0, 'from the sidebar there is no way back');
+
+  const noteRows = page.locator('.note-list-item');
+  await page.getByRole('button', { name: '每日总结', exact: true }).click();
+  assert.equal(await noteRows.count(), 3);
+  const todayRecap = page.getByRole('button', { name: '今日学习总结', exact: true });
+  await todayRecap.click();
+  const recapDialog = page.getByRole('dialog', { name: '每日总结' });
+  await recapDialog.getByRole('button', { name: '阅读今日合集' }).waitFor();
+  await page.keyboard.press('Escape');
+  await recapDialog.waitFor({ state: 'detached' });
+  assert.equal(await todayRecap.evaluate(element => element === document.activeElement), true);
+  await page.getByRole('button', { name: '专题笔记', exact: true }).click();
+  assert.equal(await noteRows.count(), 1);
+  assert.match(await noteRows.first().innerText(), /一篇标题很长的笔记/);
 
   // 挑题成文: a button above the rows that opens its form and closes it again.
   const compose = page.getByRole('button', { name: '挑题成文', exact: true });
@@ -136,7 +151,37 @@ test('学习笔记: the list shares the width of every page, its rows are even, 
   await page.locator('.blog-notes-page[data-note-open]').waitFor();
   const main = await box(page, '.study-app main'), open = await box(page, '.blog-notes-page');
   assert.ok(open.width >= main.width - 24, `an open note takes the window (${open.width} of ${main.width})`);
+  const publishText = '公开成文与 CSDN 发布';
+  assert.equal(await page.getByRole('button', { name: publishText }).count(), 0, 'an unconfigured CSDN home has no header shortcut');
+  const more = page.getByRole('button', { name: '更多操作', exact: true });
+  await more.focus();
+  await more.press('ArrowDown');
+  await page.getByRole('menuitem', { name: publishText }).press('Enter');
+  const publish = page.getByRole('dialog', { name: publishText });
+  await publish.getByRole('button', { name: '复制内容并打开 CSDN' }).waitFor();
+  await publish.getByRole('textbox', { name: 'https://blog.csdn.net/用户名' }).fill('https://blog.csdn.net/studyhub_fixture');
+  await publish.getByRole('button', { name: '保存主页' }).click();
+  await page.waitForFunction(() => !document.querySelector('dialog[open] [aria-busy="true"]'));
+  await page.keyboard.press('Escape');
+  await publish.waitFor({ state: 'detached' });
+  assert.equal(await more.evaluate(element => element === document.activeElement), true);
+  await page.getByRole('button', { name: publishText, exact: true }).click();
+  await publish.waitFor();
+  await page.keyboard.press('Escape');
   await page.getByRole('button', { name: '全部笔记', exact: true }).click();
   await page.locator('.note-list').waitFor();
+  await page.evaluate(() => localStorage.setItem('study-ui-language', 'en'));
+  await page.reload();
+  await page.addScriptTag({ content: bundle.outputFiles[0].text });
+  await page.setViewportSize({ width: 420, height: 860 });
+  await go('notes');
+  await page.getByRole('button', { name: 'Daily summaries', exact: true }).click();
+  assert.equal(await noteRows.count(), 3);
+  await page.getByRole('button', { name: 'Topic notes', exact: true }).click();
+  assert.equal(await noteRows.count(), 1);
+  await noteRows.first().click();
+  await page.getByRole('button', { name: 'Public article and CSDN publishing', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Public article and CSDN publishing' }).waitFor();
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'English publishing dialog fits the narrow viewport');
   assert.deepEqual(errors, []);
 });

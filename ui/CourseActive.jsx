@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useId, useState } from 'react';
 import { ui, uiFormat, errorMessage } from './i18n.js';
 import { useInjectCss } from './shared.js';
-import { Badge, Button, InlineMessage, Tooltip } from './components/index.js';
+import { Badge, Button, InlineMessage, Switch, Tooltip } from './components/index.js';
 import { courseScope } from '../lib/course-tree.js';
 import css from './course-active.css';
 
@@ -61,7 +61,7 @@ export function ActiveSwitch({ course, courses = [], disabled = false, compact =
   useInjectCss(css, 'study-course-active');
   const api = useCourseActive();
   const [state, setState] = useState({ confirm: defaultConfirm, working: false, text: '', error: '' });
-  const id = useId();
+  const tipId = useId();
   if (!course || !api) return null;
   const parked = isParked(course), subs = liveSubCourses(courses, course);
   const set = async (active, options = {}) => {
@@ -74,17 +74,15 @@ export function ActiveSwitch({ course, courses = [], disabled = false, compact =
     }
   };
   const toggle = () => parked ? set(true) : subs.length ? setState(current => ({ ...current, confirm: true })) : set(false);
+  const control = <Switch checked={!parked} disabled={disabled} aria-disabled={state.working || undefined} aria-busy={state.working || undefined}
+    className={state.working ? 'is-disabled' : undefined} onChange={state.working ? undefined : toggle}
+    label={compact ? <span className="course-active__state">{parked ? ui('未激活') : ui('有效')}</span> : ui('有效课程')}
+    hint={compact ? undefined : sentence(course)} aria-label={compact ? `${ui('有效课程')} · ${nameOf(course)}` : ui('有效课程')}
+    aria-describedby={compact ? tipId : undefined}
+    onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.click(); } }} />;
   return <div className={`course-active${compact ? ' is-compact' : ''}${parked ? ' is-parked' : ''}`}>
     <div className="course-active__row">
-      <Tooltip layer content={compact ? sentence(course) : ''}>
-        <button type="button" role="switch" className="course-active__switch" aria-checked={!parked} id={id}
-          aria-label={compact ? `${ui('有效课程')} · ${nameOf(course)}` : ui('有效课程')} disabled={disabled || state.working} onClick={toggle} />
-      </Tooltip>
-      {!compact && <label className="course-active__text" htmlFor={id}>
-        <strong>{ui('有效课程')}</strong>
-        <small>{sentence(course)}</small>
-      </label>}
-      {compact && <span className="course-active__state">{parked ? ui('未激活') : ui('有效')}</span>}
+      {compact ? <Tooltip layer id={tipId} content={sentence(course)}><span>{control}</span></Tooltip> : control}
     </div>
     {state.confirm && !parked && <InlineMessage tone="warning" boxed title={uiFormat('「{0}」含 {1} 门子课程，要一起设为未激活吗？', [nameOf(course), subs.length])}>
       <div className="course-active__confirm">

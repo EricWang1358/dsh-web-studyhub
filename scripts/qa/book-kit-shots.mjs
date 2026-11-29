@@ -2,7 +2,7 @@
    复习全书 S4 (#710): the exam answer kit in the real page. A temporary library is seeded with the synthetic 134-material course of
    tests/helpers/course-outline-library.mjs and two sample papers (its SA 2025 样卷 and a SA 2024 样卷 whose questions test the same points), and the review
    book is BUILT through the real Job with the fake book model (tests/helpers/course-book-model.mjs): the kit is the stage's own output, not a hand-made record.
-   Then, in Chinese and light, at 1440 and 420 px, it opens 更多 › 答题模板… and saves <width>-kit-top.png (the dialog as it opens), <width>-kit-card.png (a
+   Then, in Chinese and light, at 1440 and 420 px, it opens 更多 › 整本书工具… › 答题模板… and saves <width>-kit-top.png (the dialog as it opens), <width>-kit-card.png (a
    card with two past questions), <width>-kit-matrix.png (the signal matrix) and <width>-kit-tip.png (a past question's words on hover). It prints the dialog's
    numbers (cards, rows, slots, horizontal overflow) as one JSON line per width. Seeded temporary library, fake model, no network, no key. */
 /* global document */
@@ -54,7 +54,8 @@ async function lookAt(browser, running, { width, shots }) {
   try {
     await openBook(page, running);
     await page.locator('.book-bar__more').click();
-    await page.getByRole('menuitem', { name: '答题模板…' }).click();
+    await page.getByRole('menuitem', { name: '整本书工具…' }).click();
+    await page.getByRole('dialog', { name: '整本书工具…' }).getByRole('button', { name: '答题模板…' }).click();
     await page.locator('dialog.book-kit-dialog .book-kit').waitFor({ timeout: 30000 });
     await page.mouse.move(width - 10, 890);
     await save('top');

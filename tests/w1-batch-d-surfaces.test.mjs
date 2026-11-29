@@ -354,7 +354,7 @@ test('W1-16: TeachingPanel renders busy submit button and inline TeachingStatus;
     onModelSettings: noop,
     openModal: noop,
   })));
-  assert.doesNotMatch(actionsHtml, /模型超时/, 'LearningActions should not duplicate TeachingStatus while TeachingPanel is open');
+  assert.equal((actionsHtml.match(/模型超时/g) || []).length, 1, 'LearningActions shows the TeachingStatus once, inside TeachingPanel, not a second copy');
 });
 
 /* ---------- W1-24: OralExam action-scoped busy states and consistent answered count ---------- */

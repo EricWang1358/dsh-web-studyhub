@@ -9,7 +9,7 @@ import SaveAnswerAsCard from './links/SaveAnswerAsCard.jsx';
 import css from './doubt-ledger.css';
 
 /**
- * Opt-in ledger rendered inside `DocumentLearning` when no passage is selected (`settings.practice.readerDoubtLedger`).
+ * Ledger rendered inside `DocumentLearning` when no passage is selected.
  * Shows unsaved session answers + kept passage annotations with a zero-token recall veil and 1-click flashcard save.
  */
 export default function DoubtLedger({ doubts = [], deckId = '', decks = [], saveReady = false, saveCall = null, onSaved, onOpenCard, onSelectDoubt, isCurrent = () => true }) {
@@ -37,7 +37,7 @@ export default function DoubtLedger({ doubts = [], deckId = '', decks = [], save
   });
 
   return (
-    <div className="study-doubt-ledger" data-doubt-ledger="">
+    <div className="study-doubt-ledger" data-doubt-ledger="" data-tour="reader-doubt-ledger">
       <div className="study-doubt-ledger__head">
         <h4 className="study-doubt-ledger__title">{uiFormat('本文疑问 ({0})', [doubts.length])}</h4>
         <Button size="sm" variant="secondary" wrap aria-pressed={veilOn} onClick={toggleVeil}>

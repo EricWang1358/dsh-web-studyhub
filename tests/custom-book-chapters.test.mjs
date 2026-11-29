@@ -47,6 +47,9 @@ test('chapters 3 and 4 with no outline: only their pages are read, the outline h
   assert.deepEqual(shown.parts.filter(part => part.pending).map(part => part.id), ids.filter((_, at) => at !== 2 && at !== 3), '未生成, named by the chapter ids of the material');
   assert.deepEqual(shown.nodes.map(node => node.title), shown.parts.map(part => part.title), 'the outline page lists every chapter in the book\'s order');
   assert.deepEqual((await w.service.call('course.custom.preview', { course: BIG_COURSE })).unknownChapters, [], 'the saved 定制方案 still names its chapters');
+  const readiness = await w.service.call('course.custom.readiness', { course: BIG_COURSE });
+  assert.equal(readiness.basis, 'outline');
+  assert.deepEqual(readiness.chapters.map(({ title, built }) => [title, built]), [[chapterTitle(3), true], [chapterTitle(4), true]]);
 
   const before = new Map(written(notes).map(leaf => [leaf.id, leaf])), nodes = structuredClone(outline.courseOutline.nodes);
   const mark = w.fake.calls.length;
@@ -64,6 +67,43 @@ test('chapters 3 and 4 with no outline: only their pages are read, the outline h
   const job = await w.ask({ chapters: [ids[2]] });
   if (job.jobId) await settleJob(w.service, job.jobId);
   assert.deepEqual(w.since(again).map(call => call.stage), [], 'no call');
+});
+
+test('a confirmed exam scope reads the built chapter and can fill only the selected pending chapter', async t => {
+  const w = await world(t);
+  const ids = (await w.service.call('course.custom.preview', { course: BIG_COURSE })).skeleton.documents[0].chapters.map(chapter => chapter.id);
+  const custom = { version: 1, purpose: 'follow', scope: { kind: 'exam', resolvedChapters: [ids[2], ids[4]] },
+    book: { make: true, coverage: 'standard', parts: ['explain'] }, questions: { make: false, kinds: [], strength: 'standard', variants: false },
+    plan: { make: false, by: 'weekly' }, sampleFirst: false };
+  await w.service.call('course.save', { name: BIG_COURSE, custom });
+  await w.build({ chapters: [ids[2]] });
+  const outline = await w.outline();
+  const [first] = outline.courseOutline.nodes;
+  const prior = written(await w.notes());
+  const readiness = () => w.service.call('course.custom.readiness', { course: BIG_COURSE });
+  const fill = args => w.service.call('course.custom.fill', { course: BIG_COURSE, ...args });
+  const before = await readiness();
+  assert.equal(before.basis, 'outline');
+  assert.deepEqual(before.unknownChapters, []);
+  assert.deepEqual(before.chapters.map(({ id, built, points }) => [id, built, points]), [[first.id, true, prior.length], [ids[4], false, 0]]);
+  const alias = await fill({ chapters: [ids[2], first.id, ids[3]], estimate: true });
+  assert.deepEqual(alias.chapters, [first.id], 'the material and outline keys name the same built chapter');
+  assert.deepEqual(alias.unknownChapters, [ids[3]]);
+  const mark = w.fake.calls.length;
+  const estimate = await fill({ estimate: true });
+  assert.deepEqual(estimate.book.chapters, [ids[4]]);
+  assert.equal(estimate.book.unbuiltChapters, 1);
+  assert.ok(estimate.book.calls.low > 0);
+  assert.equal(w.fake.calls.length, mark, 'the estimate starts nothing');
+  const started = await fill({ chapters: [ids[4]] });
+  assert.ok(started.started.book.jobId, JSON.stringify(started.started));
+  assert.equal((await settleJob(w.service, started.started.book.jobId)).status, 'complete');
+  assert.deepEqual(pointTitles(w.since(mark)), topicsOf([5]));
+  assert.deepEqual((await readiness()).chapters.map(({ title, built }) => [title, built]), [[chapterTitle(3), true], [chapterTitle(5), true]]);
+  const extended = await w.notes();
+  assert.equal(extended.courseNotes.language, 'en', 'filling retains the original book language');
+  const after = written(extended);
+  for (const leaf of prior) assert.deepEqual(after.find(item => item.id === leaf.id), leaf);
 });
 
 test('the scale of a pick with no outline counts the inventory of those chapters only, and the preview the same calls', async t => {

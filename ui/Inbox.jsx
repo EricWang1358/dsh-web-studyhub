@@ -42,11 +42,11 @@ function Letter({ m, now, onOpen, onToggleRead, onUndo, close }) {
   return (
     <>
       <Tooltip layer interactive group="mailbox" outside=".mailbox__panel" placement="left-start" anchorClassName="mailbox__tip" className="mailbox-preview" content={<Preview m={m} />}>
-      <button
+      <Button variant="surface"
         type="button"
         className={"mailbox__item" + (m.read ? "" : " is-unread")}
         data-letter-id={m.id}
-        disabled={busy}
+        lock={busy}
         aria-disabled={m.missing || undefined}
         onClick={() => {
           if (busy || m.missing) return;
@@ -63,7 +63,7 @@ function Letter({ m, now, onOpen, onToggleRead, onUndo, close }) {
         </span>
         <span className="mailbox__prompt">{m.missing ? ui(inboxMissingPrompt(m.kind)) : m.prompt}</span>
         {m.detail && <span className="mailbox__detail">{m.detail}</span>}
-      </button>
+      </Button>
       </Tooltip>
       <div className="mailbox__row-actions">
         <Button size="sm" variant="quiet" className="mailbox__read-toggle" lock={busy}

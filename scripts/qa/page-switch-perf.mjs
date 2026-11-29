@@ -1,21 +1,22 @@
 /* node scripts/qa/page-switch-perf.mjs [--widths 1440,1050] [--rounds 3] [--production true] [--readable true] [--sources 300] [--trace true] [--out <dir>]   (build first: node scripts/build.mjs)
    How smooth switching pages is, measured on a library shaped like a heavy user's (scripts/qa/perf-seed.mjs), fake model, no network.
-   For every sidebar page (学习库, 资料, 创建题组, 错题与待巩固, 模拟考试, 统计, and 任务 and 复习全书 under 「更多」) and for opening and closing 「更多」:
+   For the same destinations across builds (including mock exams and review books through their grouped entries) and for opening and closing 「更多」:
    frame times from requestAnimationFrame (p50 / p95 / worst, the share over 24 ms), long tasks (> 50 ms), and from the DevTools protocol the
    layout, style-recalc and script time and counts. With --trace a Chrome performance trace of the whole run is read for forced (synchronous)
    layouts and style recalcs, grouped by the script frame that asked for them, so the code that causes them is named.
    Headless Chromium has no GPU compositor, so absolute numbers are pessimistic; compare before and after on the same machine.
    Writes page-switch-perf.json (and trace-summary.json) under --out/<width>. */
-/* global window, document, performance, PerformanceObserver, requestAnimationFrame */
+/* global window, performance, PerformanceObserver, requestAnimationFrame */
 import { join } from "node:path";
 import { writeFile } from "node:fs/promises";
 import { seedLibrary } from "./perf-seed.mjs";
+import { openQaPage } from "./nav-reveal.mjs";
 import { finishCli, parseQaArgs, runQa, sleep } from "./harness.mjs";
 
-/** The pages switched between; `more`: the row sits in 「更多」, which is opened first. */
+/** Destination ids stay comparable when the UI changes how to reach them. */
 export const SWITCH_PAGES = [
   { id: "library" }, { id: "sources" }, { id: "generate" }, { id: "wrongbook" }, { id: "exam" }, { id: "dashboard" },
-  { id: "tasks", more: true }, { id: "book", more: true },
+  { id: "tasks" }, { id: "book" },
 ];
 const SETTLE_MS = 700; // the leave delay (90 ms) plus the enter motion and the highlight's glide (420 ms), with room to spare
 
@@ -114,18 +115,11 @@ export async function runPageSwitch(options) {
       const cdp = await browserContext.newCDPSession(page);
       await cdp.send("Performance.enable");
       await page.evaluate(recorder);
-      const row = (id) => page.locator(`[data-tour="nav-${id}"]`).first();
       // An older build without 「更多」 (to compare against) lists every row: there is nothing to open.
       const hasMore = async () => (await page.locator('[data-nav-fold="more"]').count()) > 0;
       const moreOpen = () => page.locator('[data-nav-fold="more"]').getAttribute("data-open").then((value) => value === "true");
       const setMore = async (open) => { if (await hasMore() && (await moreOpen()) !== open) { await page.locator('[data-tour="nav-more"]').first().click(); await sleep(SETTLE_MS); } };
-      const go = async (target) => {
-        if (target.more) await setMore(true);
-        // Arrived: the page that was on screen is gone and main is not leaving (复习全书 may open the 总纲 page, whose row is another one).
-        await page.evaluate(() => { window.__switch.old = document.querySelector("main > :is(.page, .review-page, .board-page):not([hidden])"); });
-        await row(target.id).click();
-        await page.waitForFunction(() => !window.__switch.old?.isConnected && !document.querySelector("main.is-leaving"), null, { timeout: 20000 }).catch(() => {});
-      };
+      const go = (target) => openQaPage(page, target.id);
       const measure = async (label, repeats, action) => {
         const before = await metrics(cdp);
         await page.evaluate(() => { Object.assign(window.__switch, { frames: [], longTasks: [], presses: [], last: 0, recording: true }); });
@@ -138,7 +132,8 @@ export async function runPageSwitch(options) {
         return result;
       };
       // Warm every page once, so first-visit code loading is not counted as switching.
-      for (const target of SWITCH_PAGES) { await go(target); await sleep(SETTLE_MS); }
+      const destinations = new Map();
+      for (const target of SWITCH_PAGES) { destinations.set(target.id, await go(target)); await sleep(SETTLE_MS); }
       await setMore(false);
       await go(SWITCH_PAGES[0]); await sleep(SETTLE_MS);
       if (options.trace === "true") await cdp.send("Tracing.start", { transferMode: "ReturnAsStream",
@@ -147,7 +142,8 @@ export async function runPageSwitch(options) {
           ...(options.selectors === "true" ? ["disabled-by-default-blink.debug"] : [])] } });
       const rounds = Number(options.rounds);
       for (const target of SWITCH_PAGES.slice(1)) {
-        await measure(`to ${target.id}`, rounds, async () => {
+        const actual = destinations.get(target.id);
+        await measure(actual === target.id ? `to ${actual}` : `to ${actual} via ${target.id}`, rounds, async () => {
           for (let i = 0; i < rounds; i += 1) {
             await go(target); await sleep(SETTLE_MS);
             await go(SWITCH_PAGES[0]); await sleep(SETTLE_MS);

@@ -8,6 +8,7 @@ import { Store } from '../lib/store.js';
 import { createMaterialsOperations } from '../lib/contexts/materials/operations.js';
 import { exportAttachments, importAttachments, formatFor, mimeFor } from '../lib/contexts/materials/files.js';
 import { extractLatex } from '../lib/contexts/materials/latex.js';
+import { assertCpuBudget } from './helpers/perf-gate.mjs';
 import { groupSourcesByDocument, sourceFormat } from '../lib/source-groups.js';
 import { materialRelations } from '../lib/source-relations.js';
 import { displayTitle } from '../lib/document-title.js';
@@ -164,9 +165,10 @@ test('extractLatex supports Beamer frames with overlays, chapterless input files
 \end{enumerate}
 \end{frame}
 \end{document}`;
-  const started = performance.now();
-  const slideOut = extractLatex(beamer, { filename: 'dp-slides.tex' });
-  assert.ok(performance.now() - started < 500, 'bounded macro expansion finishes quickly');
+  const { value: slideOut } = assertCpuBudget(() => extractLatex(beamer, { filename: 'dp-slides.tex' }), {
+    maxMedianMs: 500,
+    label: 'bounded Beamer macro expansion',
+  });
   assert.match(slideOut.text, /^## Bellman Optimality — Finite Horizon$/m);
   assert.doesNotMatch(slideOut.text, /\\pause|<1->|<2->|\\only/);
   assert.match(slideOut.text, /^1\. Base case \$V_T\(s\) = 0\$/m);

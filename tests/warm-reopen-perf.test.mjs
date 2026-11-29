@@ -49,6 +49,9 @@ test('warm-session store caches per session root, ignores ephemeral views and si
   assert.equal(cached.notebooks, notebooksA);
   assert.deepEqual(cached.views, { page: { page: 'sources', boardView: 'today' } });
 
+  warm.writeWarmView('s1', '/lib/a', 'page', { page: 'examhub' });
+  assert.equal(warm.readWarmSession('s1').views.page.page, 'examhub', 'returning from chat reopens exam preparation');
+
   // Switching library root drops cached data/board/dailyPlan/notebooks/views for the old root.
   warm.writeWarmBinding('s1', { root: '/lib/b', provider: '', model: '' });
   assert.equal(warm.readWarmSession('s1'), null);

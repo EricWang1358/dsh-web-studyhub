@@ -1,2 +1,0 @@
-- **Retiring or skipping the last question no longer ends the round while questions you set aside with "Skip for now" are waiting.** The round goes back to them first; it ends only when none is left. A question that is being graded, or that belongs to a running mock exam, can no longer be retired: the menu item is greyed out with the reason, and "Manage decks" says so too.
-  - Not verified: in a real browser; with a real model grading; retiring from the voice hand-off while a grade runs.

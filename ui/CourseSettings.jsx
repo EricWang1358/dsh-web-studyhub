@@ -8,6 +8,7 @@ import FocusProgressList from './FocusProgressList.jsx';
 import CustomPlanCard from './CustomPlanCard.jsx';
 import CourseMethodCard from './CourseMethodCard.jsx';
 import CourseRulesEditor from './course-rules/CourseRulesEditor.jsx';
+import CoursePaperRules from './course-rules/CoursePaperRules.jsx';
 import CourseNotationEditor from './course-rules/CourseNotationEditor.jsx';
 import GuidanceSuggestions, { guidanceSuggestions } from './GuidanceSuggestions.jsx';
 import { splitTopics } from './course-topics.js';
@@ -354,13 +355,13 @@ export function CourseList({ courses = [], onOpen, onMerge, onCreate, currentId,
     const meta = [uiFormat('{0} 个章节', [entry.chapters.length]), sources ? uiFormat('含子课程共 {0} 份资料', [sources]) : ''].filter(Boolean).join(' · ');
     return <div className="course-list__group">
       <div className="course-list__group-head">
-        <button type="button" className="course-list__toggle" aria-expanded={expanded} onClick={() => toggle(entry.name)}>
+        <Button variant="surface" className="course-list__toggle" aria-expanded={expanded} onClick={() => toggle(entry.name)}>
           <Icon className="course-list__toggle-icon" name="chevron" size={16} />
           <span className="course-list__text">
             <Tooltip layer content={entry.name}><strong>{entry.name}</strong></Tooltip>
             <small>{meta}{flagged ? <span className="course-list__flag">{' · '}{uiFormat('{0} 处可能重复', [flagged])}</span> : null}</small>
           </span>
-        </button>
+        </Button>
         {/* A parent nobody filed a deck under has no record yet: it is active until parked, and parking it creates its record. */}
         <ActiveSwitch course={entry.parent.id ? entry.parent : { ...entry.parent, active: true }} courses={courses} compact disabled={busy} />
         {entry.parent.id && <Button size="sm" variant="secondary" lock={busy} onClick={() => onOpen?.(entry.parent.id)}>{ui('设置')}</Button>}
@@ -626,6 +627,7 @@ export default function CourseSettings({ data, courseId, onClose: closePanel, me
         <Disclosure className="course-settings__disclosure" bodyClassName="course-settings__disclosure-body" summary={ui('出题守则')}
           meta={draft.generationRules.length ? uiFormat('{0} 条守则', [draft.generationRules.length]) : ui('未设置')} defaultOpen={draft.generationRules.length > 0}>
           <CourseRulesEditor value={draft.generationRules} disabled={disabled} draftRef={ruleDraftRef} onChange={generationRules => change({ generationRules })} />
+          <CoursePaperRules data={data} course={course.name} value={draft.generationRules} disabled={disabled} onChange={generationRules => change({ generationRules })} />
         </Disclosure>
 
         <Disclosure className="course-settings__disclosure" bodyClassName="course-settings__disclosure-body" summary={ui('符号与术语口径')}

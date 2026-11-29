@@ -1,7 +1,8 @@
-import { isExamPointListSource } from '../../lib/exam-point-list.js';
+import { isExamPointListSource, isExamPointPlace } from '../../lib/exam-point-list.js';
 import { sourceMatchesCourse } from '../../lib/source-courses.js';
 import { groupSourcesByDocument } from '../../lib/source-groups.js';
 import { contractOf, isRunningTask, taskId } from '../tasks/task-model.js';
+import { ROLES } from './input-roles.js';
 
 /* 备考补习: what the page reads from the snapshot, as plain data and predicates (no React, no ui(); the words are in ./words.js).
    A 考点清单 is a source record of the library (lib/exam-blueprint-material.js: `provenance: 'exam-blueprint'` and a `blueprint` field),
@@ -128,10 +129,9 @@ export function treeKey(rows, current, key, open) {
 
 /** The places a point comes from: slides (and the syllabus) and sample-paper questions; a textbook is never evidence. */
 export function placesOf(point) {
-  return placesOfPoint(point).flatMap(place => {
-    const kind = isSlideRole(place.role) ? 'slide' : place.role === 'past-paper' ? 'paper' : null;
-    return kind ? [{ kind, role: place.role, sourceId: place.sourceId, quote: place.quote, page: place.page }] : [];
-  });
+  return placesOfPoint(point).filter(isExamPointPlace).map(({ role, sourceId, quote, page }) => ({
+    kind: role === 'past-paper' ? 'paper' : 'slide', role, sourceId, quote, page,
+  }));
 }
 
 /** Sample-paper questions that matched no point: the ones the build listed, else the questions of the shape that reach no point. */
@@ -208,7 +208,7 @@ export function pointLists(data, { scope = '*', known = [], history = false } = 
 
 /* ---------- the create form ---------- */
 
-export const ROLES = Object.freeze(['lecture', 'past-paper', 'syllabus']);
+export { ROLES };
 
 /** The languages a build can write in (the request names one; anything else is the default). Data for the request, not a choice of interface wording. */
 const REQUEST_LANGUAGES = ['en', 'zh'];
@@ -245,7 +245,9 @@ export function formProblems(form, request) {
 /** The form of a new version of a list: the same name, course, scope, inputs and note (from its summary `row` and its whole `blueprint`), to be checked and asked again. */
 export function formFromList(row, blueprint = {}) {
   const book = blueprint.recommendedReading || {};
-  const idsOf = role => [...new Set((blueprint.inputs || []).filter(input => input.role === role).flatMap(input => input.sourceIds || []))];
+  const inputs = blueprint.inputs || [];
+  const idsOf = role => [...new Set(inputs.filter(input => input.role === role).flatMap(input => input.sourceIds || []))];
   return { title: row.title, supersedes: row.id, course: row.course || '', scope: row.scope || '',
-    picks: Object.fromEntries(ROLES.map(role => [role, idsOf(role)])), reading: { title: book.title || '', author: book.author || '', url: book.url || '', note: book.note || '' } };
+    inputs, picks: Object.fromEntries(ROLES.map(role => [role, idsOf(role)])),
+    reading: { title: book.title || '', author: book.author || '', url: book.url || '', note: book.note || '' } };
 }

@@ -9,6 +9,12 @@
       top: 64px;
       max-height: calc(100dvh - 80px);
     }
+    /* The voice setup guide is taller than a capped drawer: capped, it is cut off, and bringing it into view scrolls the title and 收起 away for good.
+       While it is open the drawer takes its full height and the page scrolls. */
+    .has-socratic > .socratic-inline-drawer[data-voice-setup] {
+      position: static;
+      max-height: none;
+    }
     /* Paired with session.css: when source dock is mounted, place drawer in column 1 below the question (#1436). */
     .review-page.has-source > .review-body.has-socratic > .socratic-inline-drawer {
       grid-column: 1;
@@ -114,6 +120,15 @@
       word-break: break-word;
     }
 
+    .socratic-inline__uncounted {
+      margin: 0;
+      padding-top: var(--space-1-5);
+      border-top: 1px solid var(--line);
+      font-size: var(--fs-xs);
+      line-height: var(--lh-snug);
+      color: var(--text-dim);
+    }
+
     .socratic-inline__body .md > :first-child { margin-top: 0; }
     .socratic-inline__body .md > :last-child { margin-bottom: 0; }
 
@@ -212,10 +227,17 @@
       gap: var(--space-1-5);
     }
 
+    /* The box takes the drawer's width; under it voice stands on the left and 发送 on the right (ui/voice/voice.css owns how voice grows). */
     .socratic-inline__entry {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) auto;
-      align-items: end;
+      gap: var(--space-2);
+    }
+
+    .socratic-inline__send {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: flex-end;
       gap: var(--space-2);
     }
 

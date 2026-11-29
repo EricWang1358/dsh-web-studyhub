@@ -134,6 +134,13 @@ test('editing cloze.text keeps the two copies together and keeps a separate back
   assert.equal(both.prompt, BACKGROUND, 'a caller that writes both keeps both');
 });
 
+test('an answer-only edit does not turn a filled-in copy of the sentence into a background', () => {
+  const card = cloze('客户端发送 SYN 报文。', { answer: '第一步的报文名称' });
+  const patch = patchContent(card, { cloze: { answers: [{ id: 'a', value: 'ACK' }] } });
+  assert.equal(patch.prompt, SENTENCE);
+  assert.equal(clozeContext({ ...card, ...patch }), '');
+});
+
 test('turning another question into a cloze keeps its own checks', async (t) => {
   const service = new StudyService(await privateRoot(t, 'cloze-convert-'));
   t.after(() => service.dispose());

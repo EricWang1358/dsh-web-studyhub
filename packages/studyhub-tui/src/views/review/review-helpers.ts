@@ -1,5 +1,6 @@
 import { buildUnifiedAiSystemPrompt } from '../../host/ai-dialogue.js';
-import type { ReviewRun } from '../../host/sample-actions.js';
+import { currentCardId, type ReviewRun } from '../../host/sample-actions.js';
+import { cardRefKey } from '../../state/card-ref.js';
 import type { UiLanguage } from '../../types/contracts.js';
 import { t } from '../../state/store.js';
 import { expandTabs, wrapCode } from '../../render/cjk.js';
@@ -19,7 +20,7 @@ export interface CardOptionItem {
 
 export interface ClozeBlankItem {
   id: string;
-  /** True when the blank sits inside a fenced code block of `cloze.text`. The host's public card sends blanks as `{ id }` only, so the fence is the signal; a `code: true` flag on a blank is honoured too but no host sends it today (#1460). */
+  /** True when the blank sits inside a fenced code block of `cloze.text` or the host marks the blank `code: true`. */
   inCodeBlock?: boolean;
   /** Lowercased fence language tag ('' if untagged). */
   codeLang?: string;
@@ -114,32 +115,7 @@ export interface SimilarCardItem {
   [k: string]: unknown;
 }
 
-export interface FsrsGradeSpec {
-  key: '0' | '1' | '2' | '3' | '4' | '5';
-  grade: number;
-  intervalIndex: number;
-  labelZh: string;
-  labelEn: string;
-  tone: 'error' | 'warning' | 'success' | 'primary';
-}
-
-/**
- * FSRS-6 6-grade selector aligned 1:1 with StudyHub web & backend 0-5 grade scale:
- * - 0 (Forgot) -> backend grade 0 (fails < 3, triggers tail retry)
- * - 1 (Again)  -> backend grade 1 (fails < 3, triggers tail retry)
- * - 2 (Fuzzy)  -> backend grade 2 (fails < 3, stays on card without tail retry)
- * - 3 (Hard)   -> backend grade 3 (passes >= 3)
- * - 4 (Good)   -> backend grade 4 (passes >= 3)
- * - 5 (Easy)   -> backend grade 5 (passes >= 3)
- */
-export const FSRS_GRADES: readonly FsrsGradeSpec[] = Object.freeze([
-  { key: '0', grade: 0, intervalIndex: 0, labelZh: '忘了', labelEn: 'Forgot', tone: 'error' },
-  { key: '1', grade: 1, intervalIndex: 1, labelZh: '重来', labelEn: 'Again', tone: 'error' },
-  { key: '2', grade: 2, intervalIndex: 2, labelZh: '模糊', labelEn: 'Fuzzy', tone: 'warning' },
-  { key: '3', grade: 3, intervalIndex: 3, labelZh: '困难', labelEn: 'Hard', tone: 'warning' },
-  { key: '4', grade: 4, intervalIndex: 4, labelZh: '良好', labelEn: 'Good', tone: 'success' },
-  { key: '5', grade: 5, intervalIndex: 5, labelZh: '简单', labelEn: 'Easy', tone: 'primary' },
-]);
+export { FSRS_GRADES, type FsrsGradeSpec } from '../../grade-scale.js';
 
 export function normalizeCardKind(run: ReviewRun | null | undefined): NormalizedKind {
   if (!run?.card) return 'flashcard';
@@ -706,6 +682,8 @@ export function skipTargetIndex(run: ReviewRun | null | undefined): number | nul
 export function currentDeckIdOf(run: ReviewRun | null | undefined): string | null {
   if (!run) return null;
   if (typeof run.deckId === 'string' && run.deckId) return run.deckId;
+  if (typeof run.card?.deckId === 'string' && run.card.deckId) return run.card.deckId;
+  if (typeof run.entry?.deckId === 'string' && run.entry.deckId) return run.entry.deckId;
   const nav = run.navigation?.find((item) => item.index === run.index);
   if (nav?.deckId) return nav.deckId;
   const rawScope = (run as Record<string, unknown>).scope;
@@ -713,6 +691,11 @@ export function currentDeckIdOf(run: ReviewRun | null | undefined): string | nul
     ? ((rawScope as Array<{ deckId?: string }>)[0]?.deckId ?? null)
     : null;
   return firstScope || null;
+}
+
+/** The current occurrence of a card: retries and a new run have their own transient state. */
+export function reviewEntryKey(run: ReviewRun | null, cardId = currentCardId(run)): string {
+  return JSON.stringify([run?.id, run?.index, cardId ? cardRefKey(currentDeckIdOf(run), cardId) : null]);
 }
 
 /** Build the daily course study-note title expected by `note.qa.save` / `note.qa.add` (mirrors `ui/review/question-note.js`). */

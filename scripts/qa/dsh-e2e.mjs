@@ -22,6 +22,7 @@ import { fileURLToPath } from "node:url";
 import YAML from "yaml";
 import { scrubSecrets, scrubProcessEnv } from "./env.mjs";
 import { launchChromium } from "./browser.mjs";
+import { revealNavRow } from "./nav-reveal.mjs";
 import { createFakeOpenAI, FAKE_OPENAI_MODEL, FAKE_VISION_MODEL } from "./fake-openai.mjs";
 
 // The host release the harness pins by default; `--dsh-version <x>` / DSH_QA_VERSION tests another release (see resolveDshVersion).
@@ -340,7 +341,7 @@ export async function runDshE2e(options) {
     // popups' placement, focus and Escape. Mouse and keyboard; once more inside an open modal dialog (the settings field is moved into one).
     await step("select-and-combobox", async () => {
       const popup = page.locator(".sh-pop__popup:not([data-closed])");
-      const nav = async (id) => { await page.locator(`[data-tour="nav-${id}"]`).first().click({ force: true }); await sleep(1200); };
+      const nav = async (id) => { await (await revealNavRow(page.locator('.study-app:visible').first(), id)).click(); await sleep(1200); };
       const focused = async (locator, message) => {
         const handle = await locator.elementHandle();
         await page.waitForFunction((element) => document.activeElement === element, handle, { timeout: 4000 }).catch(() => {});

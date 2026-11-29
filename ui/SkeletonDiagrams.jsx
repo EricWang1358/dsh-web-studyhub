@@ -32,7 +32,7 @@ function DiagramViewer({ skeletonId, row, onClose }) {
     setState({ status: 'loading' });
     call('skeleton.diagram.get', { id: skeletonId, diagramId: row.id })
       .then((result) => { if (live) setState({ status: 'ready', html: result.html, file: result.file }); })
-      .catch((failure) => { if (live) setState({ status: 'failed', text: errorMessage(failure) || ui('这张图暂时读不出来。') }); });
+      .catch((failure) => { if (live) setState({ status: 'failed', text: errorMessage(failure) || ui('没能读取这张图。') }); });
     return () => { live = false; };
   }, [call, skeletonId, row.id, attempt]);
   const copy = useCopyFeedback(() => state.file || '');

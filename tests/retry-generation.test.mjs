@@ -32,7 +32,7 @@ test('按原资料重新设置 puts the whole request back: kinds, the typed num
   const { patch, lost } = m.retryForm(job);
   assert.deepEqual(lost, []);
   assert.deepEqual(patch, { course: undefined, kind: 'quiz', kinds: ['quiz', 'open'], coverageLevel: 'full', customCount: '40', focus: '区分相似模式', difficulty: 'advanced',
-    language: 'English', notation: 'latex', role: 'Architect', referenceSourceIds: ['ref-1'], referenceFormat: 'strict', referenceLimits: { sources: 4, chars: 20000 },
+    language: 'English', notation: 'latex', learnerLevel: '', role: 'Architect', referenceSourceIds: ['ref-1'], referenceFormat: 'strict', referenceLimits: { sources: 4, chars: 20000 },
     tokenBudget: '800K', autoComplete: true, kindCounts: undefined, moduleOverrides: undefined, title: 'Week 3' });
   // Merging onto a form that currently holds another run's sample questions overwrites them cleanly (#851 B).
   const dirtyForm = { ...formOf({}), referenceSourceIds: ['different-current-sample'], referenceFormat: 'flexible', role: 'Stale role' };
@@ -55,10 +55,12 @@ test('按原资料重新设置 puts the whole request back: kinds, the typed num
 test('按原资料重新设置 puts the learner level back, and a job that was asked none leaves the form without one', () => {
   const base = { kind: 'quiz', kinds: ['quiz'], sourceIds: ['a'], coveragePlan: { level: 'standard', goal: 10, rounds: 1 } };
   const asked = { focus: '', difficulty: 'mixed', language: '中文', notation: 'auto', referenceSourceIds: [], referenceFormat: 'balanced', coverageLevel: 'standard' };
-  const withLevel = m.retryForm({ ...base, asked: { ...asked, learnerLevel: 'zero' } }).patch;
-  assert.equal(withLevel.learnerLevel, 'zero');
-  assert.equal(m.generationRequest({ ...formOf({}), ...withLevel }, { course: '', sourceIds: ['a'] }).learnerLevel, 'zero');
-  assert.equal('learnerLevel' in m.retryForm({ ...base, asked }).patch, false);
+  const dirty = formOf({ learnerLevel: 'zero' });
+  for (const [recorded, expected] of [[undefined, ''], [asked, ''], [{ ...asked, learnerLevel: 'unknown' }, ''],
+    [{ ...asked, learnerLevel: '' }, ''], [{ ...asked, learnerLevel: 'zero' }, 'zero'], [{ ...asked, learnerLevel: 'sprint' }, 'sprint']]) {
+    const { patch } = m.retryForm({ ...base, asked: recorded });
+    assert.equal(m.generationRequest({ ...dirty, ...patch }, { course: '', sourceIds: ['a'] }).learnerLevel, expected);
+  }
 });
 
 test('a request that only named a level comes back as that level, and explicit empty references clear stale form references', () => {

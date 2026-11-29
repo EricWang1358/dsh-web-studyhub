@@ -111,15 +111,16 @@ test('DataPane, LegacyImportSection, ScheduleSection, and BackupSection polish h
   };
 
   const paneZh = render(withHost(DESKTOP_HOST, h(m.DataPane, { data, settings: { ...defaults }, setSettings: noop, legacy: '', setLegacy: noop, exportData: noop, onRestored: noop })));
-  assert.ok(paneZh.indexOf('间隔复习 · FSRS-6') < paneZh.indexOf('数据备份与恢复'), 'Schedule before Backup');
+  assert.doesNotMatch(paneZh, /间隔复习 · FSRS-6/, 'the review schedule is its own section of 练习与复习节奏 now, not part of the data pane');
   assert.ok(paneZh.indexOf('数据备份与恢复') < paneZh.indexOf('从旧版 study-lib-spar 导入'), 'Legacy import at bottom of DataPane');
   assert.match(paneZh, /<details[^>]*class="[^"]*legacy-import-disclosure[^"]*"(?![^>]*\bopen\b)/, 'Legacy import collapsed by default');
   assert.match(paneZh, /仅限早期 study-lib-spar 工具老用户；导入会合并进当前库，不覆盖现有内容/);
   assert.match(paneZh, /placeholder="例如：D:\\study-lib-spar 或 ~\/study-lib-spar"/);
 
-  // ScheduleSection visible hints
-  assert.match(paneZh, /默认 90%（70%–97%），超过 93% 每日题量会明显增加/);
-  assert.match(paneZh, /默认不设上限，仅影响之后作答；备考请在「课程」填考试日期，无需调小这里/);
+  // ScheduleSection visible hints (its own pane since #1753)
+  const scheduleZh = render(withHost(DESKTOP_HOST, h(m.ScheduleSection, { root: data.root, settings: { ...defaults }, saved: data.settings, setSettings: noop })));
+  assert.match(scheduleZh, /默认 90%（70%–97%），超过 93% 每日题量会明显增加/);
+  assert.match(scheduleZh, /默认不设上限，仅影响之后作答；备考请在「课程」填考试日期，无需调小这里/);
 
   // BackupSection Desktop vs DSH & no title attribute
   const backupDesktop = render(withHost(DESKTOP_HOST, h(m.BackupSection, { root: 'D:\\Study\\lib', exportData: noop, onRestored: noop, initialRestorePoints: samplePoints })));

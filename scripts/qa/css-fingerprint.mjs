@@ -11,12 +11,15 @@ import { mkdir, rm, writeFile, readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { tmpdir } from 'node:os';
-import { createPreviewServer } from '../preview-server.mjs';
+import { createPreviewServer, previewCall } from '../preview-server.mjs';
 import { createFakeModel } from '../fake-model.mjs';
 import { launchChromium } from './browser.mjs';
 import { scrubProcessEnv } from './env.mjs';
 import { seedLibrary } from './perf-seed.mjs';
 import { confirmStartIfAsked } from './confirm-start.mjs';
+import { openQaPage, revealNavRow } from './nav-reveal.mjs';
+import { PAGES } from '../../ui/pages.js';
+import { pageAvailable } from '../../ui/capabilities.js';
 
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
@@ -103,7 +106,7 @@ export async function capture({ dist, out, lang = 'zh', theme = 'dark', width = 
     const page = await context.newPage();
     page.on('pageerror', (error) => errors.push(String(error)));
     await page.goto(server.url);
-    await page.locator('aside, nav').first().waitFor({ timeout: 30000 });
+    await page.locator('.study-app[data-usage-area="library"]').waitFor({ timeout: 30000 });
     await page.addStyleTag({ content: KILL_MOTION });
     await sleep(900);
     const snap = async (name) => {
@@ -161,24 +164,33 @@ export async function capture({ dist, out, lang = 'zh', theme = 'dark', width = 
         await page.keyboard.press('Escape'); await sleep(250);
       }
     };
-    const navIds = await page.locator('[data-tour^="nav-"]').evaluateAll((items) => items.map((item) => item.getAttribute('data-tour').slice(4)));
+    const go = async (id) => {
+      await closeOverlays();
+      const actual = await openQaPage(page, id);
+      await settle();
+      return actual;
+    };
     await snap('home');
+    await revealNavRow(page, 'library');
+    const anchors = await page.locator('.sidebar [data-tour^="nav-"]').evaluateAll(items => items.map(item => item.dataset.tour.slice(4)));
+    const navIds = new Set(anchors.filter(id => Object.hasOwn(PAGES, id)));
+    const data = await previewCall(server, 'snapshot');
+    for (const [id, meta] of Object.entries(PAGES)) if (navIds.has(meta.parent) && pageAvailable(data, id)) navIds.add(id);
     for (const id of navIds) {
-      const go = async () => { await closeOverlays(); await page.locator(`[data-tour="nav-${id}"]`).first().click({ timeout: 5000 }).catch(() => {}); await settle(); };
-      await go();
-      await snap(`page-${id}`);
-      await hoverPass(`page-${id}`, 'main button, main a[href], main [role="tab"], main summary, main input, main select, main textarea, .sidebar button');
+      const actual = await go(id);
+      await snap(`page-${actual}`);
+      await hoverPass(`page-${actual}`, 'main button, main a[href], main [role="tab"], main summary, main input, main select, main textarea, .sidebar button');
       /* Reach what the page hides: tabs, disclosures, segmented controls, menus. */
       const probes = await page.locator('main [role="tab"][aria-selected="false"], main summary, main [aria-expanded="false"]:not([data-tour^="nav-"]), main .sh-seg button[aria-pressed="false"], main .sh-seg button[aria-checked="false"], .settings-nav__item').evaluateAll((items) => items.slice(0, 40).map((_, index) => index)).catch(() => []);
       const sel = 'main [role="tab"][aria-selected="false"], main summary, main [aria-expanded="false"]:not([data-tour^="nav-"]), main .sh-seg button[aria-pressed="false"], main .sh-seg button[aria-checked="false"], .settings-nav__item';
       for (const index of probes.slice(0, id === 'settings' ? 40 : 10)) {
-        await go();
+        await go(id);
         const target = page.locator(sel).nth(index);
         if (!await target.count() || !await target.isVisible().catch(() => false)) continue;
         const label = await target.evaluate((el) => (el.getAttribute('data-category') || el.getAttribute('aria-label') || el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 24));
         await target.click({ timeout: 3000 }).catch(() => {});
         await settle(300);
-        await snap(`page-${id}-probe-${index}-${label}`);
+        await snap(`page-${actual}-probe-${index}-${label}`);
       }
       await closeOverlays();
     }
@@ -190,11 +202,11 @@ export async function capture({ dist, out, lang = 'zh', theme = 'dark', width = 
       ['library', 'home-catalog', 'home-catalog'],
     ];
     for (const [pageId, anchor, name] of flows) {
-      await closeOverlays();
-      await page.locator(`[data-tour="nav-${pageId}"]`).first().click({ timeout: 5000 }).catch(() => {});
-      await settle();
+      await go(pageId);
       const target = page.locator(`[data-tour="${anchor}"]`).first();
-      if (await target.count()) { await target.scrollIntoViewIfNeeded().catch(() => {}); await target.click({ timeout: 3000 }).catch(() => {}); await settle(); }
+      if (!await target.count()) continue;
+      await target.click();
+      await settle();
       await snap(`flow-${name}`);
     }
     /* Click each button of a region one after another (popovers close with Escape) and record what it shows. */
@@ -211,9 +223,7 @@ export async function capture({ dist, out, lang = 'zh', theme = 'dark', width = 
       }
     };
     /* A practice run: every card kind, before and after the answer, with the toolbar's popovers. */
-    await closeOverlays();
-    await page.locator('[data-tour="nav-library"]').first().click({ timeout: 5000 }).catch(() => {});
-    await settle();
+    await go('library');
     if (await page.locator('.map-play').count()) {
       await page.locator('.map-play').first().click({ timeout: 3000 }).catch(() => {});
       await confirmStartIfAsked(page, page.locator('.question-card, .flash-area'), { timeout: 3000 }).catch(() => {});
@@ -243,9 +253,7 @@ export async function capture({ dist, out, lang = 'zh', theme = 'dark', width = 
       await probe('.question-toolbar button, .review-toolbar button, main .tool-action, main .tool-icon', 'review-tool', 10);
     }
     /* A source in the reader: its toolbar and menus. */
-    await closeOverlays();
-    await page.locator('[data-tour="nav-sources"]').first().click({ timeout: 5000 }).catch(() => {});
-    await settle();
+    await go('sources');
     await page.locator('.source-group-head').first().click({ timeout: 3000 }).catch(() => {});
     await settle(300);
     if (await page.locator('.source-main').count()) {
@@ -255,9 +263,7 @@ export async function capture({ dist, out, lang = 'zh', theme = 'dark', width = 
       await probe('.study-document-viewer button, [class*="reader"] button, .source-actions button', 'reader-tool', 14);
     }
     /* A draft: the editor and its row controls. */
-    await closeOverlays();
-    await page.locator('[data-tour="nav-library"]').first().click({ timeout: 5000 }).catch(() => {});
-    await settle();
+    await go('library');
     if (await page.locator('.draft-row .draft-open').count()) {
       await page.locator('.draft-row .draft-open').first().click({ timeout: 3000 }).catch(() => {});
       await settle(900);
@@ -266,9 +272,7 @@ export async function capture({ dist, out, lang = 'zh', theme = 'dark', width = 
     }
     /* Open the first row of the lists (a source in the reader, a deck, a draft, a run) one level deep. */
     for (const [pageId, rowSel, name] of [['sources', '.source-row, .source-item, [data-source-id], main li button', 'source-open'], ['library', '.map-deck, .map-row, .deck-row', 'deck-open'], ['wrongbook', 'main li button, main .wrong-item', 'wrong-open']]) {
-      await closeOverlays();
-      await page.locator(`[data-tour="nav-${pageId}"]`).first().click({ timeout: 5000 }).catch(() => {});
-      await settle();
+      await go(pageId);
       const rows = page.locator(rowSel);
       if (await rows.count()) { await rows.first().click({ timeout: 3000 }).catch(() => {}); await settle(700); await snap(`flow-${name}`); }
     }

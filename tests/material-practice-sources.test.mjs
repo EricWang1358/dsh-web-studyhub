@@ -233,7 +233,7 @@ test('Sources renders 待巩固优先 sort, 只看待巩固 chip, neutral urgenc
     cardsToReturn = [];
     events.length = 0;
     await urgentBtn.props.onClick({ currentTarget: { closest: () => null } });
-    assert.equal(events.at(-1)?.msg, '这份资料暂时没有薄弱或到期题，可以在菜单里选「练整份资料」。');
+    assert.equal(events.at(-1)?.msg, '这份资料没有薄弱或到期题，可以在菜单里选「练整份资料」。');
 
     events.length = 0;
     await wholeBtn.props.onClick({ currentTarget: { closest: () => null } });

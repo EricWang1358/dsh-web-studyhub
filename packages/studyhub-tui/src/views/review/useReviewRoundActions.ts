@@ -23,6 +23,7 @@ import {
   currentDeckIdOf,
   extractFeedback,
   resolveClozeBlanks,
+  reviewEntryKey,
   skipTargetIndex,
   type CardFeedbackShape,
 } from './review-helpers.js';
@@ -49,7 +50,6 @@ export interface UseReviewRoundActionsParams {
   mountedRef: MutableRefObject<boolean>;
   busyRef: MutableRefObject<boolean>;
   runRef: MutableRefObject<ReviewRun | null>;
-  currentCardIdRef: MutableRefObject<string | null>;
   selectedIdsRef: MutableRefObject<string[]>;
   clozeInputsRef: MutableRefObject<Record<string, string>>;
   openDraftRef: MutableRefObject<string>;
@@ -85,7 +85,6 @@ export function useReviewRoundActions(p: UseReviewRoundActionsParams) {
     mountedRef,
     busyRef,
     runRef,
-    currentCardIdRef,
     selectedIdsRef,
     clozeInputsRef,
     openDraftRef,
@@ -164,7 +163,7 @@ export function useReviewRoundActions(p: UseReviewRoundActionsParams) {
     (draftPatch: { text?: string; stepInputs?: Record<string, string>; selected?: string[] }) => {
       clearDraftTimer();
       const activeRun = runRef.current;
-      const targetCardId = currentCardIdRef.current;
+      const targetCardId = currentCardId(activeRun);
       if (
         !activeRun?.id ||
         !targetCardId ||
@@ -177,15 +176,14 @@ export function useReviewRoundActions(p: UseReviewRoundActionsParams) {
       }
       const targetRunId = activeRun.id;
       const targetIndex = activeRun.index;
+      const entryKey = reviewEntryKey(activeRun, targetCardId);
       draftTimerRef.current = setTimeout(() => {
         draftTimerRef.current = null;
         if (!mountedRef.current) return;
         const latestRun = runRef.current;
         if (
           !latestRun ||
-          latestRun.id !== targetRunId ||
-          latestRun.index !== targetIndex ||
-          currentCardIdRef.current !== targetCardId ||
+          reviewEntryKey(latestRun) !== entryKey ||
           latestRun.complete ||
           latestRun.closed ||
           latestRun.feedback
@@ -200,13 +198,18 @@ export function useReviewRoundActions(p: UseReviewRoundActionsParams) {
         }).catch(() => undefined);
       }, DRAFT_SAVE_DEBOUNCE_MS);
     },
-    [clearDraftTimer, host, draftTimerRef, mountedRef, runRef, currentCardIdRef],
+    [clearDraftTimer, host, draftTimerRef, mountedRef, runRef],
   );
+
+  const setReviewRun = useCallback((next: ReviewRun | null) => {
+    runRef.current = next;
+    setRun(next);
+  }, [runRef, setRun]);
 
   const applyRun = useCallback(
     (next: ReviewRun | null, shouldRefreshSnapshot = false) => {
       if (!mountedRef.current) return;
-      setRun(next);
+      setReviewRun(next);
       setLoadError(null);
       if (next?.id && !next.complete && !next.closed) {
         setActiveRunId(next.id);
@@ -215,7 +218,7 @@ export function useReviewRoundActions(p: UseReviewRoundActionsParams) {
       }
       if (shouldRefreshSnapshot) void refresh();
     },
-    [mountedRef, setRun, setLoadError, setActiveRunId, refresh],
+    [mountedRef, setReviewRun, setLoadError, setActiveRunId, refresh],
   );
 
   const loadInitialRun = useCallback(
@@ -265,7 +268,7 @@ export function useReviewRoundActions(p: UseReviewRoundActionsParams) {
         if (restoredRun) {
           if (pendingRestore && (restoredRun.complete || restoredRun.closed)) {
             setLoading(false);
-            setRun(null);
+            setReviewRun(null);
             setEndedRestoreFrame(pendingRestore);
             return;
           }
@@ -282,7 +285,7 @@ export function useReviewRoundActions(p: UseReviewRoundActionsParams) {
         }
         if (pendingRestore) {
           setLoading(false);
-          setRun(null);
+          setReviewRun(null);
           setEndedRestoreFrame(pendingRestore);
           return;
         }
@@ -304,7 +307,7 @@ export function useReviewRoundActions(p: UseReviewRoundActionsParams) {
       if (startRes.ok && startRes.value) {
         applyRun(startRes.value);
       } else {
-        setRun(null);
+        setReviewRun(null);
         setLoadError(startRes.error?.message || t(lang, '当前没有待复习题目', 'No questions due right now'));
       }
     },
@@ -324,7 +327,7 @@ export function useReviewRoundActions(p: UseReviewRoundActionsParams) {
       setLoading,
       setLoadError,
       setEndedRestoreFrame,
-      setRun,
+      setReviewRun,
     ],
   );
 

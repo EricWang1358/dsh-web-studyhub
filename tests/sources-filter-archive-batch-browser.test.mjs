@@ -8,7 +8,7 @@ import { StudyService } from '../lib/service.js';
 import { createPreviewServer } from '../scripts/preview-server.mjs';
 import { buildPreview } from '../scripts/build.mjs';
 import { launchChromium } from '../scripts/qa/browser.mjs';
-import { openSourcesTools } from './helpers/sources-tools.mjs';
+import { openSourcesOrganize, openSourcesTools } from './helpers/sources-tools.mjs';
 
 test('Sources filter bar, collapsed-day auto-open, and archived batch restore + permanent delete work end-to-end in browser', { timeout: 120000 }, async t => {
   const root = await mkdtemp(join(tmpdir(), 'sources-filter-batch-'));
@@ -79,7 +79,7 @@ test('Sources filter bar, collapsed-day auto-open, and archived batch restore + 
 
   // Switch to Archived view (3 archived materials).
   await openArchived();
-  await page.locator('.source-organize > summary').click();
+  await openSourcesOrganize(page);
 
   // Select all 3 -> Permanent delete dialog is blocked because Archived Cited C is referenced by OS Deck.
   await page.getByRole('button', { name: 'Select this scope' }).click();
@@ -113,7 +113,7 @@ test('Sources filter bar, collapsed-day auto-open, and archived batch restore + 
   await openArchived();
   const expandAll = page.getByRole('button', { name: 'Expand all', exact: true });
   if (await expandAll.isVisible()) await expandAll.click();
-  await page.locator('.source-organize > summary').click();
+  await openSourcesOrganize(page);
   await page.getByRole('checkbox', { name: 'Select source: Archived Draft Alpha' }).check();
   await page.getByRole('checkbox', { name: 'Select source: Archived Draft Beta' }).check();
   assert.match(await deleteSelected.innerText(), /Permanently delete selected \(2\)/);

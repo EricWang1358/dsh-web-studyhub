@@ -1,1 +1,0 @@
-- **Oral exams use the saved fill-in-the-blank questions and choice answers.** The question, follow-up, and assessment reflect edits. The report includes accepted wordings for each blank. Not verified: the browser and a live model.

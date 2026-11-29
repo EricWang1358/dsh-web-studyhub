@@ -242,10 +242,10 @@ test("the footer's 帮助 holds 快捷键 and 名词解释, and 快捷键 opens 
     }
 
     let openedShortcuts = 0;
-    let canChat = true;
+    let openedGlossary = 0;
     const renderFooter = () => interactive.React.createElement(
       interactive.exports.StudyServicesContext.Provider,
-      { value: { call: async () => null, act: async () => null, busy: false, host: { capabilities: { chat: canChat } } } },
+      { value: { call: async () => null, act: async () => null, busy: false, host: { capabilities: { chat: true } } } },
       interactive.React.createElement(
         interactive.exports.AppContext.Provider,
         {
@@ -253,8 +253,8 @@ test("the footer's 帮助 holds 快捷键 and 名词解释, and 快捷键 opens 
             nav: { navPage: "home", navigate: noop },
             session: { actions: { openShortcutHelp: () => { openedShortcuts += 1; } } },
             tour: { tourStep: null, tourResume: null, sampleBusy: false, startTour: noop },
-            finder: { openFinder: noop },
-            host: { capabilities: { chat: canChat } },
+            finder: { openFinder: noop, openGlossary: () => { openedGlossary += 1; } },
+            host: { capabilities: { chat: true } },
           },
         },
         interactive.React.createElement(interactive.exports.SidebarFooter),
@@ -288,23 +288,10 @@ test("the footer's 帮助 holds 快捷键 and 名词解释, and 快捷键 opens 
       await mounted.act(() => click(shortcutBtn));
       assert.equal(openedShortcuts, 1, "clicking 快捷键 invokes session.actions.openShortcutHelp");
 
-      const glossaryTipWithChat = mounted.find(
-        (n) => n.props?.role === "tooltip" && interactive.textOf(n).includes("界面里这些词的意思："),
-        foldItems,
-      );
-      assert.ok(glossaryTipWithChat, "名词解释 renders its glossary words in a Tooltip");
-      assert.match(interactive.textOf(glossaryTipWithChat), /主会话/, "chat-capable edition includes 主会话 in the glossary tooltip");
-
-      // canChat === false: an edition with no main chat (the desktop one) leaves 主会话 out of the words.
-      canChat = false;
-      mounted.rerender(renderFooter);
-      const foldItemsNoChat = mounted.find((n) => n.type === "details" && n.props?.id === "nav-fold-help");
-      const glossaryTipNoChat = mounted.find(
-        (n) => n.props?.role === "tooltip" && interactive.textOf(n).includes("界面里这些词的意思："),
-        foldItemsNoChat,
-      );
-      assert.ok(glossaryTipNoChat, "名词解释 tooltip remains rendered when canChat is false");
-      assert.doesNotMatch(interactive.textOf(glossaryTipNoChat), /主会话/, "edition without main chat omits 主会话");
+      const glossary = mounted.find((n) => n.type === "button" && n.props?.["data-tour"] === "nav-glossary", foldItems);
+      assert.equal(glossary.props["aria-haspopup"], "dialog");
+      await mounted.act(() => click(glossary));
+      assert.equal(openedGlossary, 1, "名词解释 opens the terms view directly");
     } finally {
       mounted.unmount();
     }

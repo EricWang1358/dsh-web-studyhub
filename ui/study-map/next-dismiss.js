@@ -3,7 +3,7 @@ import { browserStorage, readText, removeKey, writeText } from '../storage.js';
 import { localDay } from '../guidance/budget.js';
 import { clearCount } from '../guidance/cleared.js';
 
-/* 「今天先不」 on the home's 下一步 card (ui/study-map/NextStepCard.jsx): the card is hidden for the rest of the LOCAL calendar day, in this browser, in this
+/* 「今天先不」 on the home's 下一步 card (ui/study-map/TodayCard.jsx): the card is hidden for the rest of the LOCAL calendar day, in this browser, in this
    library, and is back the next day. One key per library holds the day it was put off (study-next-card:<root> = "2026-10-28"); 设置 › 引导 lists it as `home.next`
    (ui/guidance/registry.js, which imports the prefix from here) and 再显示一次 removes the key. A mark of an earlier day means nothing: it is shown as if there
    were none and removed, so Settings does not call the card seen on the strength of yesterday. A browser that cannot store keeps the dismissal for the visit only,

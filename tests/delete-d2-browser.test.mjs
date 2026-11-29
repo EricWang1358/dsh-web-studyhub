@@ -8,7 +8,7 @@ import { StudyService } from '../lib/service.js';
 import { createPreviewServer } from '../scripts/preview-server.mjs';
 import { buildPreview } from '../scripts/build.mjs';
 import { launchChromium } from '../scripts/qa/browser.mjs';
-import { openSourcesTools } from './helpers/sources-tools.mjs';
+import { openSourcesOrganize } from './helpers/sources-tools.mjs';
 
 // 3.7.x delete track, D2 in the real app: 归档 from a deck row's ⋯ menu (notice with 撤销 and 永久删除…, which opens the one permanent-delete dialog), and 归档所选 on the
 // Sources page (several documents, one call, one notice). Archive-first stays: nothing is deleted for good without that dialog.
@@ -100,13 +100,14 @@ test('archive from the deck row menu and from the checked materials, each with �
 
   // Sources: check two documents, 归档所选: one call, one notice with the count and Undo, and no single permanent-delete dialog for several.
   await page.locator('[data-tour="nav-sources"]').click();
-  await openSourcesTools(page);
-  await page.locator('.source-organize > summary').click();
+  await openSourcesOrganize(page);
   const archiveChosen = page.locator('[data-archive-selected]');
-  assert.equal(await archiveChosen.isDisabled(), true, 'nothing checked: nothing to archive');
+  assert.equal(await archiveChosen.count(), 0, 'nothing checked: no batch actions yet');
   await page.getByRole('checkbox', { name: 'Select source: Lecture 1' }).check();
   await page.getByRole('checkbox', { name: 'Select source: Lecture 2' }).check();
   assert.match(await archiveChosen.innerText(), /Archive selected \(2\)/);
+  assert.equal(await page.locator('[data-organize-ai]').isDisabled(), true, 'a missing model disables AI suggestions');
+  assert.equal(await page.locator('.source-organize [data-model-gate="compact"]').isVisible(), true, 'the bulk bar explains how to connect a model');
   await archiveChosen.click();
   const several = notice.filter({ hasText: 'Archived 2 sources' });
   await several.waitFor();
@@ -153,8 +154,7 @@ test('archive selected leaves out a checked document the course scope now hides'
   await page.addInitScript(() => { localStorage.setItem('study-ui-language', 'en'); localStorage.setItem('study-autopilot', 'off'); });
   await page.goto(server.url);
   await page.locator('[data-tour="nav-sources"]').click();
-  await openSourcesTools(page);
-  await page.locator('.source-organize > summary').click();
+  await openSourcesOrganize(page);
   // The page follows the current course (Math) at first: show every course, check both documents, then narrow to Math again.
   await page.locator('.page-scope').getByRole('combobox').first().click();
   await page.getByRole('option', { name: 'All courses', exact: true }).click();

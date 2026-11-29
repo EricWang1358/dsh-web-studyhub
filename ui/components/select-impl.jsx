@@ -7,7 +7,7 @@ import { TriggerTip, TriggerValue, chosenOption, indexOfValue, mergeRefs, popupH
 
 /* Select on Base UI (loaded lazily by Select.jsx). Options carry their position in the flat list as their Base UI value, so '' / numbers /
    duplicates in the caller's values need no special case; the caller's value is looked up on the way in and out. */
-const SelectImpl = forwardRef(function SelectImpl({ options = [], value, onChange, placeholder, valueLabel, disabled, invalid, required, className, name, openOnLoad, setOpenOnLoad, ...rest }, ref) {
+const SelectImpl = forwardRef(function SelectImpl({ options = [], value, onChange, placeholder, valueLabel, disabled, invalid, required, className, name, sticky, openOnLoad, setOpenOnLoad, ...rest }, ref) {
   const trigger = useRef(null);
   // Wait until the trigger exists so a requested open uses the correct popup host and anchor.
   const [open, setOpen] = useState(false);
@@ -43,7 +43,7 @@ const SelectImpl = forwardRef(function SelectImpl({ options = [], value, onChang
         </Base.Trigger>
       </TriggerTip>
       <Base.Portal container={popupHost(trigger.current)}>
-        <Base.Positioner className="sh-pop" side="bottom" align="start" sideOffset={4} collisionPadding={8} alignItemWithTrigger={false}>
+        <Base.Positioner className="sh-pop" side="bottom" align="start" sideOffset={4} collisionPadding={8} alignItemWithTrigger={false} sticky={sticky}>
           <Base.Popup className={cx('sh-pop__popup', wrapsLabels(flat) ? 'sh-pop__popup--fit' : 'sh-pop__popup--match')}>
             <Base.List className="sh-pop__list">{content}</Base.List>
           </Base.Popup>

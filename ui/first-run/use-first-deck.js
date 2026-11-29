@@ -31,7 +31,7 @@ export function firstDeckBlock({ sources = [], sourceIds = [], gen = {} } = {}) 
 export function firstDeckSummary({ data, gen, sourceIds, goal = null, low = null }) {
   if (!sourceIds.length) return '';
   const stats = selectionStats(data?.sources || [], sourceIds);
-  const sentence = summaryLine({ ...stats, count: goal, low, difficulty: gen.difficulty, language: gen.language, minutes: goal ? estimateMinutes(data?.jobs, goal) : null });
+  const sentence = summaryLine({ ...stats, count: goal, low, difficulty: gen.difficulty, learnerLevel: gen.learnerLevel, language: gen.language, minutes: goal ? estimateMinutes(data?.jobs, goal) : null });
   return [sentence, kindsLabel(kindsOfForm(gen))].filter(Boolean).join(META_DOT);
 }
 

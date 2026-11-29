@@ -6,7 +6,7 @@ import { pageAvailable } from '../capabilities.js';
 import { countDocuments } from '../../lib/source-groups.js';
 import { NavItem, ResumeNavItem, CoachNavItem, NavGroup, NavFold, resumeProgress } from '../SideNav.jsx';
 import { bookEntryPage } from '../book/model.js';
-import { NAV_DEFAULTS, NAV_GROUPS, NAV_MORE_KEY, groupOf, moreIsOpen, useNavOrder } from '../nav-order.js';
+import { NAV_DEFAULTS, NAV_GROUPS, NAV_MORE_KEY, availableNavOrder, groupOf, moreIsOpen, useNavOrder } from '../nav-order.js';
 import { useReorderHint } from '../nav-reorder-hint.js';
 import { liteNavOrder, liteShows } from '../lite-view.js';
 import { useLiteView } from '../use-lite-view.js';
@@ -50,17 +50,19 @@ export default function SidebarNav({ alert, reason, tasks }) {
   const { order } = navOrder;
   // The order as drawn: the learner's own, or in 简洁版 a view of it (more pages under 「更多」). Moving rows is off then, so what is drawn is never saved.
   const lite = useLiteView();
-  const drawn = useMemo(() => liteNavOrder(order, lite), [order, lite]);
+  const contexts = data?.contexts, features = data?.features;
+  const drawn = useMemo(() => availableNavOrder(liteNavOrder(order, lite), { contexts, features }), [order, lite, contexts, features]);
   const canReorder = liteShows(lite, 'nav.reorder');
   /* 「更多」: open when the learner opened it (remembered), and while the page on screen is one of its pages, unless they closed it right there. */
   const [moreOpen, setMoreOpen] = usePersistentState(NAV_MORE_KEY, false, moreCodec);
   const [closedOn, setClosedOn] = useState(null);
-  const more = moreIsOpen({ open: moreOpen, activePage: navPage, order: drawn, closedOn });
-  const toggleMore = (next) => { setMoreOpen(next); setClosedOn(next ? null : navPage); };
+  const parent = PAGES[navPage]?.parent;
+  const entryPage = groupOf(drawn, navPage) ? navPage : parent || navPage;
+  const more = moreIsOpen({ open: moreOpen, activePage: entryPage, order: drawn, closedOn });
+  const toggleMore = (next) => { setMoreOpen(next); setClosedOn(next ? null : entryPage); };
   /* How to reorder is said once, in the first row tooltip the learner opens, not in all of them (ui/nav-reorder-hint.js); a learner who has
      lifted or moved a row has found it. */
   const savedHint = useReorderHint();
-  const reorderHint = canReorder ? savedHint : NO_REORDER_HINT;
   const { learned } = savedHint;
   useEffect(() => { if (navOrder.lifted || navOrder.announce) learned(); }, [navOrder.lifted, navOrder.announce, learned]);
   /* A full main list says why on screen too (a drop or Alt+↑ that cannot land would otherwise look like nothing happened); the sentence is the one
@@ -97,16 +99,17 @@ export default function SidebarNav({ alert, reason, tasks }) {
     try { target = bookEntryPage(await core.call('course.book.open', { course: data?.focus?.course ?? null })); } catch { /* the book page shows the failure, with a retry */ }
     gotoPage(nav, target);
   };
-  const shown = (group) => drawn[group].filter((id) => pageAvailable(data, id));
   /* The number on 资料. Counting groups every page of every material into its document, so it is done once per snapshot of the library:
      the sidebar renders several times on each page change, and with 300 资料 each count took a few milliseconds of it. */
   const sources = data?.sources;
   const documentCount = useMemo(() => (sources ? countDocuments(sources) : 0), [sources]);
   const row = (id) => {
+    const movable = canReorder && !!groupOf(order, id);
+    const reorderHint = movable ? savedHint : NO_REORDER_HINT;
     const news = id === 'tasks' ? tasks : null;
     return (
-      <NavItem key={id} {...(canReorder ? navOrder.bind(id) : { 'data-nav-id': id })} data-tour={`nav-${id}`} data-usage={`nav.${id}`}
-        className={navOrder.lifted === id ? 'is-dragging' : ''} active={navPage === id}
+      <NavItem key={id} {...(movable ? navOrder.bind(id) : { 'data-nav-id': id })} data-tour={`nav-${id}`} data-usage={`nav.${id}`}
+        className={navOrder.lifted === id ? 'is-dragging' : ''} active={entryPage === id}
         glyph={PAGES[id].glyph} label={ui(PAGES[id].label)} purpose={ui(PAGES[id].purpose)} alert={alert?.id === id ? reason : undefined}
         tail={reorderHint.show ? ui('长按并拖动可调整顺序（键盘：Alt+↑/↓）') : undefined} onTipChange={reorderHint.tipChange}
         onClick={() => (id === 'book' ? openBookEntry() : gotoPage(nav, id))} disabled={!data && id !== 'board'}
@@ -115,7 +118,7 @@ export default function SidebarNav({ alert, reason, tasks }) {
         hintTitle={news?.total > 0 ? taskBadgeTitle(news) : undefined} />
     );
   };
-  const sections = NAV_GROUPS.filter((group) => group.more && shown(group.id).length);
+  const sections = NAV_GROUPS.filter((group) => group.more && drawn[group.id].length);
   // The dot of a row folded away in 「更多」 is carried by 「更多」 itself, with the same reason.
   const alertInMore = alert && alert.id !== 'review' && groupOf(drawn, alert.id) !== 'main' && !more;
   return (
@@ -125,12 +128,12 @@ export default function SidebarNav({ alert, reason, tasks }) {
         <ResumeNavItem lastRun={lastRun} hasDecks={!!data?.decks.length} ready={!!data} active={navPage === 'review'} alert={alert?.id === 'review' ? reason : undefined}
           disabled={!data || busy || !pageAvailable(data, 'review')} onClick={intents.resumeOrStart} />
         {liteShows(lite, 'nav.coach') && data?.coach?.ready > 0 && pageAvailable(data, 'review') && <CoachNavItem ready={data.coach.ready} disabled={busy} onClick={session.onCoachPractice} />}
-        {shown('main').map(row)}
+        {drawn.main.map(row)}
       </NavGroup>
       {sections.length > 0 && (
         <NavFold id="more" glyph="more" label={ui('更多')} purpose={canReorder ? uiFormat('其余的功能按内容分组收在这里；按住一项拖到上方，就放进主导航（最多 {0} 项，满了先把其中一项拖下来）', [MAIN_LIMIT]) : ui('其余的功能按内容分组收在这里')}
           alert={alertInMore ? reason : undefined} open={more} onToggle={toggleMore} data-tour="nav-more" data-usage="nav.more">
-          {sections.map((group) => <NavGroup key={group.id} id={group.id} label={group.label}>{shown(group.id).map(row)}</NavGroup>)}
+          {sections.map((group) => <NavGroup key={group.id} id={group.id} label={group.label}>{drawn[group.id].map(row)}</NavGroup>)}
         </NavFold>
       )}
       {canReorder && navOrder.customized && <Button variant="link" size="sm" className="nav-reset" onClick={navOrder.reset}>{ui('恢复默认顺序')}</Button>}

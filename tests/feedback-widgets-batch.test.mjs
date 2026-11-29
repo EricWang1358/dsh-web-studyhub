@@ -278,7 +278,8 @@ test('ThumbFeedback does not auto-close/submit general-quality without tags, pau
     const app = mountSync(services);
     let tree = app.render(mod.ThumbFeedback, props);
     let downBtn = null;
-    walkTree(tree, (n) => { if (!downBtn && n.type === 'button' && n.props['aria-label'] === '这题有问题') downBtn = n; });
+    // The vote is an IconButton (ui/components/Button.jsx) whose label becomes the button's accessible name.
+    walkTree(tree, (n) => { if (!downBtn && (n.props['aria-label'] === '这题有问题' || n.props.label === '这题有问题')) downBtn = n; });
     assert.ok(downBtn);
 
     // Clicking 👎 opens tray with ZERO auto-close timer
@@ -374,7 +375,8 @@ test('#1275: ThumbFeedback tag tray closes on outside pointerdown so learners wi
     let tree = app.render(mod.ThumbFeedback, props);
     if (tree.props?.ref && typeof tree.props.ref === 'object') tree.props.ref.current = fakeRoot;
     let downBtn = null;
-    walkTree(tree, (n) => { if (!downBtn && n.type === 'button' && n.props['aria-label'] === '这题有问题') downBtn = n; });
+    // The vote is an IconButton (ui/components/Button.jsx) whose label becomes the button's accessible name.
+    walkTree(tree, (n) => { if (!downBtn && (n.props['aria-label'] === '这题有问题' || n.props.label === '这题有问题')) downBtn = n; });
     downBtn.props.onClick();
     tree = app.render(mod.ThumbFeedback, props);
     if (tree.props?.ref && typeof tree.props.ref === 'object') tree.props.ref.current = fakeRoot;
@@ -548,18 +550,34 @@ test('RoundLookBack renders ChoiceFeedback + multi-select AnswerState, in-page b
     const props = { run, onAsk: (row) => asked.push(row.cardId) };
     let tree = app.render(mod.RoundLookBack, props);
 
-    // Even with setting off, in-page 先遮答案自测 toggle is available and starts aria-pressed=false
+    // #1753: the veil is on by default (blind recall first); the in-page toggle turns it off without touching the saved setting.
     let veilBtn = null;
     let rowLine = null;
-    walkTree(tree, (n) => {
-      if (!veilBtn && typeof n.props?.onClick === 'function' && textOf(n).trim() === '先遮答案自测') veilBtn = n;
-      if (!rowLine && n.props?.className === 'look-back__line') rowLine = n;
-    });
+    const findVeil = (node) => { let found = null; walkTree(node, (n) => {
+      if (!found && typeof n.props?.onClick === 'function' && textOf(n).trim() === '先遮答案自测') found = n;
+    }); return found; };
+    walkTree(tree, (n) => { if (!rowLine && n.props?.className === 'look-back__line') rowLine = n; });
+    veilBtn = findVeil(tree);
     assert.ok(veilBtn, 'in-page blind recall toggle is shown when wrong >= 1');
-    assert.equal(veilBtn.props['aria-pressed'], false);
+    assert.equal(veilBtn.props['aria-pressed'], true, 'the veil starts on');
 
-    // Expand row 1 -> ChoiceFeedback + multi-select AnswerState + onAsk trigger
+    // Expand row 1 while veiled: the answer and explanation stay hidden until 揭晓.
     rowLine.props.onClick();
+    tree = app.render(mod.RoundLookBack, props);
+    const veiledHtml = htmlOf(tree, services);
+    assert.match(veiledHtml, /揭晓答案与解析/);
+    assert.doesNotMatch(veiledHtml, /2 and 3 are prime/);
+    let reveal = null;
+    walkTree(tree, (n) => { if (!reveal && typeof n.props?.onReveal === 'function') reveal = n.props.onReveal; });
+    assert.ok(reveal, 'the veiled row offers its reveal');
+    reveal();
+    tree = app.render(mod.RoundLookBack, props);
+    assert.match(htmlOf(tree, services), /2 and 3 are prime/, 'one click reveals this row');
+
+    // Turning the veil off in place shows the full read-back: ChoiceFeedback + multi-select AnswerState + onAsk trigger
+    veilBtn = findVeil(tree);
+    assert.equal(veilBtn.props['aria-pressed'], true);
+    veilBtn.props.onClick();
     tree = app.render(mod.RoundLookBack, props);
     const expandedHtml = htmlOf(tree, services);
     assert.match(expandedHtml, /choice-feedback/);
@@ -569,17 +587,24 @@ test('RoundLookBack renders ChoiceFeedback + multi-select AnswerState, in-page b
     assert.match(expandedHtml, /已选 · 错选/);
     assert.match(expandedHtml, />追问</);
 
-    // Toggle blind recall ON in-place -> row becomes veiled
+    // Back on: the row is veiled again, and no answer leaks
+    veilBtn = findVeil(tree);
+    assert.equal(veilBtn.props['aria-pressed'], false);
     veilBtn.props.onClick();
     tree = app.render(mod.RoundLookBack, props);
-    const veiledHtml = htmlOf(tree, services);
-    assert.match(veiledHtml, /揭晓答案与解析/);
-    assert.doesNotMatch(veiledHtml, /2 and 3 are prime/);
+    const reVeiledHtml = htmlOf(tree, services);
+    assert.match(reVeiledHtml, /揭晓答案与解析/);
+    assert.doesNotMatch(reVeiledHtml, /2 and 3 are prime/);
     app.unmount();
 
     // Without external onAsk, live services.call renders in-place ExplanationFollowup (追问？ / 重新讲清楚)
     const app2 = mountSync(services);
     let tree2 = app2.render(mod.RoundLookBack, { run });
+    let veilBtn2 = null;
+    walkTree(tree2, (n) => { if (!veilBtn2 && typeof n.props?.onClick === 'function' && textOf(n).trim() === '先遮答案自测') veilBtn2 = n; });
+    assert.ok(veilBtn2);
+    veilBtn2.props.onClick();
+    tree2 = app2.render(mod.RoundLookBack, { run });
     let rowLine2 = null;
     walkTree(tree2, (n) => { if (!rowLine2 && n.props?.className === 'look-back__line') rowLine2 = n; });
     rowLine2.props.onClick();

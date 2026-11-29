@@ -31,6 +31,7 @@ export const variantTask = (tasks, run) => (tasks || []).filter((task) => task.m
 export function SimilarQuestionsList({
   originCard = null,
   items = [],
+  activeDeckId = "",
   activeCardId = "",
   onSelectItem,
   onRestoreOriginal,
@@ -80,7 +81,7 @@ export function SimilarQuestionsList({
           </li>
         )}
         {items.map((item) => {
-          const isCurrent = Boolean(activeCardId && item.cardId === activeCardId);
+          const isCurrent = item.deckId === activeDeckId && item.cardId === activeCardId;
           return (
             <li key={`${item.deckId}:${item.cardId}`} className={`similar-list__item${isCurrent ? " is-current" : ""}`} data-similar-item={item.cardId}>
               <div className="similar-list__meta">
@@ -103,7 +104,7 @@ export function SimilarQuestionsList({
 }
 
 /** session: useReviewSession(); data: the snapshot (assist tasks); model: modelReadiness(data); onModelSettings: the way to the model settings. */
-export default function SimilarTry({ session, data, model, onModelSettings }) {
+export default function SimilarTry({ session, data, model, onModelSettings, onActivate, hideReturn = false, showDetails = true }) {
   useInjectCss(css, "study-learning-loop");
   const { call, busy } = useStudy();
   const app = useContext(AppContext);
@@ -136,7 +137,7 @@ export default function SimilarTry({ session, data, model, onModelSettings }) {
     learn?.pushPracticeContext?.({ originKind: "similar" });
     return actions.studyPrerequisites([{ deckId, cardId }], { similarFor: origin });
   };
-  const canRestoreOriginal = Boolean(inSimilarDetour && (learn?.practiceOrigin || run.returnTo));
+  const canRestoreOriginal = !hideReturn && Boolean(inSimilarDetour && (learn?.practiceOrigin || run.returnTo));
   const restoreOriginal = () => (learn?.practiceOrigin ? learn.returnToOriginalPractice() : actions.returnToOrigin?.());
   const variant = variantTask(data?.assist, run);
   // A variant that failed, or ended without a new question (the assistant found nothing to write), is not the end: 生成一道变式 is offered again.
@@ -144,6 +145,7 @@ export default function SimilarTry({ session, data, model, onModelSettings }) {
   const variantMissed = !!variant && !variantReady && !variantRunning;
 
   async function find() {
+    onActivate?.();
     const originKey = key;
     const reqId = ++reqIdRef.current;
     setState({ key: originKey, kind: "finding", message: "", items: here.items || [], listOpen: false });
@@ -160,6 +162,7 @@ export default function SimilarTry({ session, data, model, onModelSettings }) {
     }
   }
   async function toggleSimilarList() {
+    onActivate?.();
     const originKey = key;
     if (here.listOpen) {
       setState((prev) => ({ ...prev, key: originKey, listOpen: false }));
@@ -208,18 +211,19 @@ export default function SimilarTry({ session, data, model, onModelSettings }) {
       <Button size="sm" variant="quiet" data-usage="review.similar-list" lock={busy} busy={here.kind === "finding"} onClick={toggleSimilarList}>
         {ui("同类题列表")}
       </Button>
-      {here.listOpen && (
+      {showDetails && here.listOpen && (
         <SimilarQuestionsList
           originCard={originCardInfo}
           items={here.items}
+          activeDeckId={run.deckId}
           activeCardId={run.card?.id || ""}
           onSelectItem={(item) => detour(item.cardId, item.deckId)}
           onRestoreOriginal={canRestoreOriginal ? restoreOriginal : undefined}
           onClose={() => setState((prev) => ({ ...prev, key, listOpen: false }))}
         />
       )}
-      {variantRunning && <span className="similar-try__note" role="status"><Spinner size="sm" />{ui("正在出一道变式题，写好后这里会出现「做这道变式题」。")}</span>}
-      {here.kind === "none" && (!variant || variantMissed) && (
+      {showDetails && variantRunning && <span className="similar-try__note" role="status"><Spinner size="sm" />{ui("正在出一道变式题，写好后这里会出现「做这道变式题」。")}</span>}
+      {showDetails && here.kind === "none" && (!variant || variantMissed) && (
         <span className="similar-try__note" role="status">
           {variantMissed ? ui("上一次没有出成变式题。") : ui("题库里没有这一轮之外的同类题。")}{" "}
           <Tooltip layer content={ui("后台助教按这道题的知识点出一道新题，放进同一题组：约 1 次模型调用。")}>
@@ -227,8 +231,8 @@ export default function SimilarTry({ session, data, model, onModelSettings }) {
           </Tooltip>
         </span>
       )}
-      {here.kind === "gate" && !model?.ready && <ModelSetupGate variant="inline" feature="generate" model={model} onOpenSettings={onModelSettings} />}
-      {here.kind === "failed" && <InlineMessage tone="error" className="similar-try__note" action={{ label: ui("再试一次"), onClick: find }}>{here.message}</InlineMessage>}
+      {showDetails && here.kind === "gate" && !model?.ready && <ModelSetupGate variant="inline" feature="generate" model={model} onOpenSettings={onModelSettings} />}
+      {showDetails && here.kind === "failed" && <InlineMessage tone="error" className="similar-try__note" action={{ label: ui("再试一次"), onClick: find }}>{here.message}</InlineMessage>}
     </div>
   );
 }

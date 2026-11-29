@@ -74,6 +74,7 @@ export function useBoardTimer({ mutate, today: todayProp, say, onBoardChanged } 
     const title = snap?.cardTitle || '';
     const date = todayProp || localDate();
     const ok = await run('board.timer.complete', {
+      ...(snap?.id ? { timerId: snap.id } : {}),
       ...(isWork && Number.isInteger(mins) ? { minutes: mins, date } : {}),
     }, { optimistic: false });
     if (ok) {

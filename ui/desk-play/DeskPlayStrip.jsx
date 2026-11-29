@@ -110,11 +110,11 @@ export default function DeskPlayStrip({ data, onPracticeDeck, initialSlip = null
         setSlip(chosenSlip);
         setRevealed(false);
       } else {
-        setDrawError(ui('这组里暂时没有可抽的卡，换一组再试。'));
+        setDrawError(ui('这组里没有可抽的卡，换一组再试。'));
       }
     } catch (failure) {
       if (seq !== drawSeqRef.current || rootRef.current !== originRoot || failure?.stale) return;
-      setDrawError(ui('没能读取这张卡，稍后再试。'));
+      setDrawError(ui('没能读取这张卡，可以再抽一次。'));
     } finally {
       if (seq === drawSeqRef.current && rootRef.current === originRoot) setDrawing(false);
     }
@@ -231,7 +231,7 @@ export default function DeskPlayStrip({ data, onPracticeDeck, initialSlip = null
               <div className="desk-play-slip__answer-body">
                 {slip.answer
                   ? <Markdown text={slip.answer} links={false} className="md-compact" />
-                  : <p>{ui('这道题暂无简短答案，直接练这一组看完整解析。')}</p>}
+                  : <p>{ui('这道题没有简短答案，练这一组可以看完整解析。')}</p>}
               </div>
               {slip.explanation && (
                 <div className="desk-play-slip__explanation">

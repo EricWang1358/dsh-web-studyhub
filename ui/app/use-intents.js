@@ -2,6 +2,8 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { practiceArgs, readingPracticeArgs } from '../learning-navigation.js';
 import { dailyPathArgs } from '../study-map/home-plan.js';
 import { sameScope } from '../study-map/map-model.js';
+import { isSamePracticeLocation, savedPracticeDraft } from '../practice-context-stack.js';
+import { browserStorage } from '../storage.js';
 
 /** If a poll brought an open round for this confirmation while it was on screen, return that run so confirm resumes it instead of starting another. */
 export function resumableRunForStart(ask, data) {
@@ -17,6 +19,7 @@ export function resumableRunForStart(ask, data) {
    Every button that means one of these calls it here, so a change such as "always keep the way back" is made in one place. */
 export function useIntents({ core, lib, nav, session, learn }) {
   const { act, setError, refs } = core;
+  const { enterRun } = session;
   const { setSelectedSources, setGen, setCaseInitial, setModal, setStartConfirm, setFocusRequest } = lib.set;
   // 创建题组 opens on generating from materials; JSON import is the second tab, a case paper the third.
   const [genSource, setGenSource] = useState('files');
@@ -52,8 +55,13 @@ export function useIntents({ core, lib, nav, session, learn }) {
 
   /** Any other review.start (the library map picks its own mode and scope), a resume, a run by id. */
   const startReview = useCallback((args, options) => act('review.start', args, session.enterRun, options), [act, session.enterRun]);
-  // Opening an existing run reads it directly; holding the busy lock behind a full library refresh blocks the first shortcut press.
-  const openRun = useCallback((runId) => act('review.get', { runId }, session.enterRun, { refreshAfter: false }), [act, session.enterRun]);
+  // Prefer the live or server draft; a reload can recover a saved local answer for the same question.
+  const openRun = useCallback((runId) => act('review.get', { runId }, (run) => {
+    const current = latest.current.run;
+    const alreadyOpen = isSamePracticeLocation({ runId: current?.id, index: current?.index, cardId: current?.card?.id }, run);
+    const localDraft = alreadyOpen ? undefined : savedPracticeDraft(browserStorage(), refs.dataRef.current?.root, run);
+    enterRun(run, localDraft);
+  }, { refreshAfter: false }), [act, refs, enterRun]);
 
   /**
    * Ask before a start that one mis-click could make: the round would take over the home's card, 回到题目 and the deck row. `ask` is { kind: 'deck' |

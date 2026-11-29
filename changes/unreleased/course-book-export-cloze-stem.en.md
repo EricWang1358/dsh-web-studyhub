@@ -1,5 +1,0 @@
-- **The exported review book prints each fill-in-the-blank question once, as the card shows it.** Before, every export (Markdown, folder, web page) printed the sentence twice, or put the sentence from before your last edit in front of the new one.
-  - A question's background, when it has one, still comes first, then the sentence with its blanks. The two stay on one line, as before. A background that gives the answer away is no longer printed.
-  - The answer list falls back to the question's stored answer when a fill-in-the-blank has no blank values, or a choice question has no option marked right, instead of showing a dash.
-  - Questions with a code block now keep it inside their list entry (the lines under the first are indented two columns), so the list of questions is no longer cut in two by the code.
-  - Not verified: printing the exported file in Pandoc or a word processor with real code questions; an export of a large real library.

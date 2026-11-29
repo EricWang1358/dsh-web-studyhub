@@ -198,24 +198,26 @@ describe('#1765 MinerU modal follows the cloud route', () => {
     }
   });
 
-  test('a failed cloud record offers 改用本机: [l] calls mineru.retry {jobId, route: local}', async () => {
-    useTuiStore.setState({ preferences: { ...DEFAULT_PREFERENCES, language: 'zh', asciiMode: false } });
-    const record = { id: 'j-cloud-1', filename: 'Book.pdf', pages: 10, route: 'cloud', status: 'failed', canRetry: true, live: false, failure: { reason: '云端密钥无效', code: 'invalid-token' } };
-    const { host, calls } = fakeHost({ records: [record] });
-    const io = streams();
-    const inst = mount(host, io);
-    try {
-      await wait(250);
-      io.stdin.write('\u0014'); // Ctrl+T: history tab
-      await wait(250);
-      assert.match(io.frame(), /\[l\] 改用本机/, io.frame());
-      io.stdin.write('l');
-      await wait(300);
-      assert.deepEqual(named(calls, 'mineru.retry'), [['mineru.retry', { jobId: 'j-cloud-1', route: 'local' }]]);
-    } finally {
-      inst.unmount();
-    }
-  });
+  for (const retryFields of [{ canRetry: true }, {}]) {
+    test(`a failed cloud record with canRetry ${retryFields.canRetry ?? 'omitted'} offers 改用本机 and retries locally`, async () => {
+      useTuiStore.setState({ preferences: { ...DEFAULT_PREFERENCES, language: 'zh', asciiMode: false } });
+      const record = { id: 'j-cloud-1', filename: 'Book.pdf', pages: 10, route: 'cloud', status: 'failed', ...retryFields, live: false, failure: { reason: '云端密钥无效', code: 'invalid-token' } };
+      const { host, calls } = fakeHost({ records: [record] });
+      const io = streams();
+      const inst = mount(host, io);
+      try {
+        await wait(250);
+        io.stdin.write('\u0014'); // Ctrl+T: history tab
+        await wait(250);
+        assert.match(io.frame(), /\[l\] 改用本机/, io.frame());
+        io.stdin.write('l');
+        await wait(300);
+        assert.deepEqual(named(calls, 'mineru.retry'), [['mineru.retry', { jobId: 'j-cloud-1', route: 'local' }]]);
+      } finally {
+        inst.unmount();
+      }
+    });
+  }
 
   for (const canRetry of [false, true]) {
     test(`a cloud page-too-large record (canRetry: ${canRetry}) offers only 改用本机: [l] sends route local, [r] sends nothing`, async () => {

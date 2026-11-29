@@ -40,7 +40,7 @@ export default function LiveAudioMonitor({ health, visible, recording, compact =
       : state.kind === 'tab' ? ui('请确认课程正在播放，并已勾选共享音频；检查播放器是否静音。')
         : ui('对着麦克风说话，观察音量条。如果一直不动，请检查系统输入设备、静音开关和麦克风距离。')
     : status === 'clipping' ? ui('请调低系统输入音量或离麦克风远一点，避免声音失真。')
-      : state.kind === 'system' ? ui('暂时没有收到系统声音数据。请检查播放设备是否正常，必要时结束后重新开始。')
+      : state.kind === 'system' ? ui('没有收到系统声音。检查播放设备后，可以结束录制并重新开始。')
         : ui('浏览器没有持续送来音频。请检查设备或共享状态，必要时结束后重新开始。'));
   const meter = <div className={`live-audio-meter${compact ? ' slim' : ''}`} role="meter" aria-label={ui('输入音量')}
     aria-valuemin={0} aria-valuemax={100} aria-valuenow={level} aria-valuetext={labels[status]}>

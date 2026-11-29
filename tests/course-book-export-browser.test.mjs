@@ -81,7 +81,8 @@ test('复习全书: 查找 from the book, a code opens its heading; 导出 with 
       // 复制编号: the lowercase hid the book tools match, the number and title, the course.
       await page.evaluate(() => { window.copied = ''; navigator.clipboard.writeText = text => { window.copied = text; return Promise.resolve(); }; });
       await page.locator('.book-bar__more').click();
-      await page.getByRole('menuitem', { name: /^复制编号/ }).click();
+      await page.getByRole('menuitem', { name: '整本书工具…' }).click();
+      await page.getByRole('dialog', { name: '整本书工具…' }).getByRole('button', { name: '复制编号' }).click();
       await page.waitForFunction(() => window.copied, null, { timeout: 5000 });
       assert.equal(await page.evaluate(() => window.copied), `${hidShown.toLowerCase()} · 1.1 What architects do · ${COURSE}`, `${width}px: 复制编号`);
 

@@ -5,7 +5,6 @@ import { useStudy } from '../study-context.jsx';
 import { useInjectCss } from '../shared.js';
 import { useUndoable } from '../use-undoable.js';
 import { AppContext } from '../app/app-context.js';
-import { companionSlideCheck } from '../../lib/practice-settings.js';
 import { courseScope } from '../../lib/course-tree.js';
 import { companionDeckRefsMap } from './companion-cards.js';
 import { Badge, Button, SegmentedControl, TextInput } from '../components/index.js';
@@ -16,10 +15,9 @@ export default function CourseCompanionsBar({ course, data }) {
   const { busy, call, openModal } = useStudy();
   const app = useContext(AppContext);
   const refresh = app?.core?.refresh;
-  const slideCheckOn = companionSlideCheck(data?.settings?.practice);
   const deckRefsByCompanion = useMemo(
-    () => (slideCheckOn && app?.intents?.practice ? companionDeckRefsMap(data?.decks, data?.sources, data?.courses) : new Map()),
-    [app?.intents?.practice, data?.courses, data?.decks, data?.sources, slideCheckOn],
+    () => (app?.intents?.practice ? companionDeckRefsMap(data?.decks, data?.sources, data?.courses) : new Map()),
+    [app?.intents?.practice, data?.courses, data?.decks, data?.sources],
   );
   const undoable = useUndoable();
   const [expanded, setExpanded] = useState(false);
@@ -184,7 +182,7 @@ export default function CourseCompanionsBar({ course, data }) {
               </div>
               <div className="sh-comp-bar__btns">
                 {(() => {
-                  const cardRefs = slideCheckOn ? deckRefsByCompanion.get(item.id) || [] : [];
+                  const cardRefs = deckRefsByCompanion.get(item.id) || [];
                   if (!cardRefs.length || !app?.intents?.practice) return null;
                   return (
                     <Button iconEnd="arrow-right" size="sm" variant="quiet" wrap lock={busy} onClick={() => app.intents.practice(cardRefs.slice(0, 200))}>

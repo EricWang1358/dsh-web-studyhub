@@ -15,6 +15,7 @@ import { createPreviewServer } from "../preview-server.mjs";
 import { createFakeModel } from "../fake-model.mjs";
 import { launchChromium } from "./browser.mjs";
 import { pick } from "./pick.mjs";
+import { openQaPage } from "./nav-reveal.mjs";
 import { scrubProcessEnv } from "./env.mjs";
 
 const repoRoot = fileURLToPath(new URL("../../", import.meta.url));
@@ -77,8 +78,7 @@ async function runCombo({ browser, lang, theme, width, out, dist }) {
   };
   const expect = (ok, message) => { if (!ok) failures.push(`${label}: ${message}`); };
   const nav = async (id) => {
-    // Narrow windows keep the rail collapsed; its buttons stay in the page.
-    await page.locator(`[data-tour="nav-${id}"]`).first().click({ force: true });
+    await openQaPage(page, id);
     await settle(900);
   };
   const text = async (selector) => (await page.locator(selector).first().innerText().catch(() => "")).replace(/\s+/g, " ");

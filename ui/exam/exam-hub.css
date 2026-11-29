@@ -1,0 +1,25 @@
+@layer study.reset, study.tokens, study.components, study.features, study.overrides;
+
+@layer study.features {
+  :where(.study-app, .study-seat) {
+    .exam-hub__steps {
+      margin: var(--space-5) 0 0;
+      padding: 0;
+      border-top: var(--hairline) solid var(--line-strong);
+      list-style: none;
+    }
+    .exam-hub__step {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-3) var(--space-6);
+      padding-block: var(--space-5);
+      border-bottom: var(--hairline) solid var(--line-soft);
+    }
+    .exam-hub__copy { flex: 1 1 24rem; min-width: 0; overflow-wrap: anywhere; }
+    .exam-hub__copy h2 { margin: 0; font: var(--fw-strong) var(--fs-xl)/var(--lh-tight) var(--font-display); }
+    .exam-hub__copy p { margin: var(--space-1) 0; color: var(--text-dim); font-size: var(--fs-md); }
+    .exam-hub__copy small { color: var(--text-muted); font-size: var(--fs-sm); }
+  }
+}

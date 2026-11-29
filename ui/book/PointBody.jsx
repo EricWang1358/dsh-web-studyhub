@@ -57,6 +57,9 @@ export default function PointBody({ node, course, handlers, level = 4 }) {
   // Which blocks have their words marked (each text says so once drawn).
   const [marked, setMarked] = useState({});
   const [cites, setCites] = useState(false);
+  const [closedFor, setClosedFor] = useState(null);
+  const inlineRun = handlers.inlineRunFor?.(node.hid), Inline = handlers.InlineRun;
+  const explanationClosed = !!inlineRun && closedFor === inlineRun;
   // 讲清楚过 (#1016): the aggregate of the last check made here, until the book is read again (node.retold).
   const [retold, setRetold] = useState(null);
   const onAnchored = (key, ids) => setMarked(current => (String(current[key]) === String(ids) ? current : { ...current, [key]: ids }));
@@ -85,7 +88,7 @@ export default function PointBody({ node, course, handlers, level = 4 }) {
     {view.blocks.filter(item => item.part === part.name).map(renderBlock)}
   </React.Fragment>;
   return (
-    <div className="book-point" data-book-point={node.hid}>
+    <div className="book-point" data-book-point={node.hid} data-book-inline-closed={explanationClosed ? '' : undefined}>
       {node.movedFrom && <p className="book-point__bridge" data-moved-from="">{uiFormat('来自原知识点「{0}」', [node.movedFrom])}</p>}
       {node.bridge?.in && <p className="book-point__bridge">{node.bridge.in}</p>}
       {view.story.map(part => (part.name === 'takeaway'
@@ -96,6 +99,8 @@ export default function PointBody({ node, course, handlers, level = 4 }) {
       {folded(view.points)}
       {folded(view.extra)}
       <TermCards cards={node.cards} onCard={handlers.goCard} />
+      {handlers.pairsByPoint?.get(node.hid)?.map(pair => <Button key={pair.id} size="sm" variant="quiet" wrap data-book-confusable={pair.id}
+        onClick={() => handlers.openConfusableDialog(pair)}>{uiFormat('对照自测：{0}', [pair.names.join(' / ')])}</Button>)}
       {node.bridge?.out && <p className="book-point__bridge">{node.bridge.out}</p>}
       {node.short && handlers.fillGaps && <p className="book-point__short"><Tooltip content={fillGapsTip()}>
         <Button variant="link" size="sm" icon="sparkle" lock={handlers.busy} onClick={() => handlers.fillGaps(node)}>{ui('补漏')}</Button></Tooltip></p>}
@@ -111,12 +116,13 @@ export default function PointBody({ node, course, handlers, level = 4 }) {
       {handlers.retellOpen?.(node.hid) && <RetellPanel op="book.retell" args={{ course, hid: node.hid }} draftKey={`point:${course}:${node.hid}`} model={handlers.model}
         onSource={view.citeCount > 0 ? () => setCites(true) : undefined} onDone={answer => { setRetold(answer.record); handlers.onRetold?.(node.hid, answer.record); handlers.onEvidenceChanged?.(); }} onClose={() => handlers.toggleRetell(node.hid)} />}
       {cites && view.citeCount > 0 && <BookFile text={view.cites} citeText={node.gen} hid={node.hid} handlers={handlers} className="book-file book-point__cite-list" />}
-      {(() => {
-        const inlineRun = handlers.inlineRunFor?.(node.hid);
-        const Inline = handlers.InlineRun;
-        if (!inlineRun || !Inline) return null;
-        return <Inline key={inlineRun.started?.id || node.hid} started={inlineRun.started} origin={inlineRun.origin} label={inlineRun.label} shown={handlers.inlineShown ?? true} onClose={handlers.closeInlineRun} />;
-      })()}
+      {inlineRun && Inline && <div className="book-point__inline">
+        <Button variant="quiet" size="sm" aria-expanded={!explanationClosed} onClick={() => setClosedFor(explanationClosed ? null : inlineRun)}>
+          {explanationClosed ? ui('展开讲解') : ui('合上讲解专注自测')}
+        </Button>
+        <Inline key={inlineRun.started?.id || node.hid} started={inlineRun.started} origin={inlineRun.origin} label={inlineRun.label}
+          shown={handlers.inlineShown ?? true} onClose={handlers.closeInlineRun} onComplete={handlers.refreshInlineRun} />
+      </div>}
       {handlers.qaOpen(node.hid) && <BookQa course={course} nodeKey={node.key} onCard={ref => handlers.card(ref, node.hid)} onSource={handlers.source} onBookChanged={handlers.reload} />}
     </div>
   );
