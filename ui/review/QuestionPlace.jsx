@@ -6,6 +6,7 @@ import { reviewEntryKey } from '../async.js';
 import { createFlightSet } from './session-logic.js';
 import { pageAvailable } from '../capabilities.js';
 import { displayTitle } from '../../lib/document-title.js';
+import { sourcePageLabel } from './QuestionSourcePage.jsx';
 
 const MAX_ROUND_CACHE = 200;
 const CALL_CACHES = new WeakMap();
@@ -101,10 +102,13 @@ export default function QuestionPlace({ data, run, place: placeProp, source, onO
   const docTitle = displayTitle(place?.document?.title || source?.title || '');
   const chapterTitle = place?.chapter?.title || '';
   const sourceClick = source && onOpenSource;
-  const fullPath = docTitle ? [docTitle, chapterTitle].filter(Boolean).join(' › ') : (place?.leaf?.title || '');
-  if (!fullPath) return null;
+  const placePath = docTitle ? [docTitle, chapterTitle].filter(Boolean).join(' › ') : (place?.leaf?.title || '');
+  if (!placePath) return null;
+  // With the heading's own source the page badge is not drawn (ui/review/QuestionParts.jsx), so the page rides here, in the line and in the hover.
+  const page = source && Number.isInteger(run.cardSource?.page) ? sourcePageLabel(run.cardSource) : '';
+  const fullPath = page ? `${placePath} · ${page}` : placePath;
   // The heading's own source (#1752) names the chapter alone; the hover keeps the whole path, since a long chapter name is cut on the line.
-  const pathText = sourceClick && chapterTitle && docTitle ? chapterTitle : fullPath;
+  const pathText = sourceClick && chapterTitle && docTitle ? (page ? `${chapterTitle} · ${page}` : chapterTitle) : fullPath;
 
   const targetKey = place?.chapter?.key || place?.document?.key || place?.leaf?.key || '';
   const clickable = !!sourceClick || Boolean(

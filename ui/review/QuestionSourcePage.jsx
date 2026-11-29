@@ -12,13 +12,18 @@ export function questionSourceOpener(run, sources, openModal) {
   return source ? () => openModal({ type: "source", source, pickPages: !run.reading, back: true }) : null;
 }
 
+/** The page badge's words: 第 N 页 / 张 / 节, by the unit of the material (also the heading's, ui/review/QuestionPlace.jsx). */
+export function sourcePageLabel(cardSource) {
+  return cardSource.unit === "slide" ? uiFormat("第 {0} 张", [cardSource.page])
+    : cardSource.unit === "part" ? uiFormat("第 {0} 节", [cardSource.page])
+    : uiFormat("第 {0} 页", [cardSource.page]);
+}
+
 /** Answer-safe page/slide/section badge in `.question-meta`; opens the material reader on click. */
 export default function QuestionSourcePage({ run, sources }) {
   const { openModal } = useStudy();
   if (run?.mode === "exam" || !Number.isInteger(run?.cardSource?.page)) return null;
-  const pageLabel = run.cardSource.unit === "slide" ? uiFormat("第 {0} 张", [run.cardSource.page])
-    : run.cardSource.unit === "part" ? uiFormat("第 {0} 节", [run.cardSource.page])
-    : uiFormat("第 {0} 页", [run.cardSource.page]);
+  const pageLabel = sourcePageLabel(run.cardSource);
   const open = questionSourceOpener(run, sources, openModal);
   if (!open) return <Badge size="sm" className="origin-note">{pageLabel}</Badge>;
   const tip = run.cardSource.title
