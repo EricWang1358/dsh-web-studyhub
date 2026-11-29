@@ -10,6 +10,7 @@ import { StudyService } from '../lib/service.js';
 import { buildPreview } from '../scripts/build.mjs';
 import { launchChromium, skipMissingChromium } from '../scripts/qa/browser.mjs';
 import { openPage, settleAnimations, startLateServer } from '../scripts/qa/layout-late.mjs';
+import { revealNavRow } from '../scripts/qa/nav-reveal.mjs';
 import { COURSE, library as crunchLibrary } from './helpers/crunch-library.mjs';
 
 test('Browser E2E (#1753): Today keeps board tasks and focus while the duplicated study plan stays off the board', { timeout: 300000 }, async (t) => {
@@ -77,10 +78,17 @@ test('Browser E2E (#1753): Today keeps board tasks and focus while the duplicate
     try {
       await page.clock.setFixedTime(now);
       await page.goto(running.server.url);
+      // The home is the library now: 今日 opens from the sidebar's 待办 row (#1190).
+      await (await revealNavRow(page, 'board')).click();
       const board = page.locator('.board-today');
       await board.getByText('复盘系统架构关键决策题', { exact: true }).first().waitFor({ timeout: 30000 });
       await settleAnimations(page);
-      assert.equal(await board.locator('.board-today__plan, .board-today__focus-strip, .board-upcoming').count(), 0);
+      // #1753 removed the aggregate focus strip and the duplicated week plan from Today: the day is the board's own
+      // morning/afternoon lanes, and the focus minutes are the side timer's own summary (#1190 put Today behind the sidebar).
+      assert.equal(await board.locator('.board-upcoming').count(), 0, 'the duplicated week plan stays off Today');
+      assert.equal(await board.locator('.board-today__lane').count(), 2, 'the day splits into morning and afternoon lanes');
+      assert.match(await board.locator('.board-timer__summary').innerText(),
+        lang === 'zh' ? /今日已专注 \d+ 分钟/ : /Focused \d+ min today/, "the side timer sums today's focus minutes");
       assert.equal(await board.locator('.board-today__quick-input').isVisible(), true);
       assert.equal(await board.locator('.board-timer').isVisible(), true);
       assert.ok((await sideways(page)) <= 0, `${lang} ${width}px: no horizontal overflow`);

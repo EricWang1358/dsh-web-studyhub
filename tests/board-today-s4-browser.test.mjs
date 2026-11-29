@@ -10,6 +10,7 @@ import { StudyService } from '../lib/service.js';
 import { buildPreview } from '../scripts/build.mjs';
 import { launchChromium } from '../scripts/qa/browser.mjs';
 import { openPage, settleAnimations, startLateServer } from '../scripts/qa/layout-late.mjs';
+import { revealNavRow } from '../scripts/qa/nav-reveal.mjs';
 import { COURSE, library as crunchLibrary } from './helpers/crunch-library.mjs';
 
 test('Browser E2E (#858): Today focus timer desktop side panel, reload recovery, Fullscreen Focus, manual log, and narrow sticky bottom bar', { timeout: 300000 }, async (t) => {
@@ -67,6 +68,8 @@ test('Browser E2E (#858): Today focus timer desktop side panel, reload recovery,
 
   const { page, errors, context } = await openPage(browser, running, { lang: 'zh', theme: 'dark', width: 1280, height: 900 });
   await page.goto(running.server.url);
+  // The home is the library now: 今日 opens from the sidebar's 待办 row (#1190).
+  await (await revealNavRow(page, 'board')).click();
 
   const timerPanel = page.locator('.board-timer');
   await timerPanel.waitFor({ timeout: 30000 });
@@ -87,6 +90,7 @@ test('Browser E2E (#858): Today focus timer desktop side panel, reload recovery,
   await timerPanel.getByRole('button', { name: '暂停', exact: true }).click();
   await timerPanel.locator('.board-timer__clock[data-timer-state="paused"]').waitFor({ timeout: 5000 });
   await page.reload();
+  await (await revealNavRow(page, 'board')).click();
   await timerPanel.locator('.board-timer__clock[data-timer-state="paused"]').waitFor({ timeout: 20000 });
   await timerPanel.getByRole('button', { name: '继续', exact: true }).click();
   await timerPanel.locator('.board-timer__clock[data-timer-state="running"]').waitFor({ timeout: 5000 });
@@ -120,6 +124,7 @@ test('Browser E2E (#858): Today focus timer desktop side panel, reload recovery,
   // Narrow viewport (390x844, light theme): start timer and verify sticky bottom bar
   const narrow = await openPage(browser, running, { lang: 'zh', theme: 'light', width: 390, height: 844 });
   await narrow.page.goto(running.server.url);
+  await (await revealNavRow(narrow.page, 'board')).click();
   const narrowCard = narrow.page.locator('.board-card', { hasText: '手写推导死锁银行家安全性序列' });
   await narrowCard.waitFor({ timeout: 30000 });
   await narrowCard.getByRole('button', { name: /开始专注/ }).click();

@@ -156,19 +156,20 @@ test('复习全书: 打开书页 from the 总纲, the 目录 and the heading bei
       assert.equal(await page.locator('.review-return').getAttribute('aria-label'), '回到复习全书', `${width}px: the header's return button names the book`);
       assert.equal(await page.locator('.review-return', { hasText: '返回学习库' }).count(), 0, `${width}px: not 返回学习库`);
       if (width === 420) {
-        // The focus timer can share the action row with the arrow and its return label.
+        // The way back is in the app's top bar (#1751), sharing its row with the page's crumbs and the top-right controls: it keeps its own room, and the arrow and
+        // the whole short label stay inside the button and the window.
         const layout = await back.evaluate(button => {
-          const title = button.closest('header').querySelector('h1').getBoundingClientRect(), actions = button.parentElement;
+          const topbar = button.closest('header.topbar'), slot = button.closest('[data-topbar-return-slot]');
+          const crumbs = topbar?.querySelector('.crumbs')?.getBoundingClientRect(), right = topbar?.querySelector('.top-right')?.getBoundingClientRect();
           const box = button.getBoundingClientRect(), label = button.querySelector('.review-return-short').getBoundingClientRect(), arrow = button.querySelector('svg').getBoundingClientRect();
-          const row = [...actions.children].map(control => control.getBoundingClientRect()).filter(peer => peer.width && peer.top < box.bottom - 1 && peer.bottom > box.top + 1);
-          row.sort((a, b) => a.left - b.left);
-          return { below: actions.getBoundingClientRect().top > title.bottom - 2, title: title.left, first: row[0].left,
-            overlaps: row.some((peer, i) => i > 0 && row[i - 1].right > peer.left + 1),
+          const hits = rect => Boolean(rect) && box.left < rect.right - 1 && box.right > rect.left + 1 && box.top < rect.bottom - 1 && box.bottom > rect.top + 1;
+          return { inTopbar: Boolean(topbar && slot && topbar.contains(slot)), overlapsCrumbs: hits(crumbs), overlapsRight: hits(right),
             readable: arrow.width > 0 && label.width > 0 && arrow.left >= box.left - 1 && arrow.right <= label.left + 1
               && label.right <= box.right + 1 && box.left >= 0 && box.right <= window.innerWidth + 1 };
         });
-        if (layout.below) assert.ok(Math.abs(layout.first - layout.title) <= 2, `420px: the action row lines up with the title: ${JSON.stringify(layout)}`);
-        assert.equal(layout.overlaps, false, '420px: the return action has its own space beside other controls');
+        assert.equal(layout.inTopbar, true, '420px: the way back is the one in the top bar');
+        assert.equal(layout.overlapsCrumbs, false, '420px: the way back does not cover the crumbs');
+        assert.equal(layout.overlapsRight, false, '420px: the way back has its own space beside the top-right controls');
         assert.ok(layout.readable, '420px: the return arrow and the full short label are visible inside the button');
       }
       assert.equal(await page.locator('.review-detour').count(), 0, `${width}px: no second 回到复习全书 under the card`);
@@ -256,9 +257,11 @@ test('复习全书: 打开书页 from the 总纲, the 目录 and the heading bei
       await page.unroute('**/api/call');
       await page.locator('.reading-result').waitFor({ timeout: 10000 });
       assert.equal(await page.locator('.result-page .sh-btn--primary').count(), 1, `${width}px: a reader round has exactly one filled button`);
-      assert.equal((await page.locator('.reading-result .sh-btn--primary .reading-result__label').innerText()).trim(), '回到阅读', `${width}px: and it is the reader's way back`);
+      assert.equal((await page.locator('.result-next .sh-btn--primary .reading-result__label').innerText()).trim(), '回到阅读', `${width}px: and it is the reader's way back`);
       assert.equal(await page.getByRole('button', { name: /回到复习全书|回到学习路径|返回学习库首页/ }).count(), 0, `${width}px: no second way back beside it`);
-      assert.equal(await page.locator('.result-next .sh-btn--primary').count(), 0, `${width}px: the page's own next step is a plain button`);
+      // The reader's way back is the row's one filled button; the page's own next step, when there is one, is the plain button after it.
+      assert.equal(await page.locator('.result-next .sh-btn--primary').count(), 1, `${width}px: the reader's way back is the row's only filled button`);
+      assert.equal(await page.locator('.result-next .sh-btn--primary .reading-result__label').count(), 1, `${width}px: the filled one is 回到阅读, not the page's own next step`);
       overflow = await page.evaluate(() => ({ doc: document.documentElement.scrollWidth - window.innerWidth }));
       assert.equal(overflow.doc <= 0, true, `${width}px: the reader round's result page does not scroll sideways`);
       await settleAnimations(page);

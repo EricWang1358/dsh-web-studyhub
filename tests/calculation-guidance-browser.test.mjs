@@ -64,7 +64,9 @@ test('browser calculation flow preserves corrections, mode drafts, reload and ed
     await menu.or(resumeButton).first().waitFor();
     if (await menu.isVisible()) await menu.click();
     await resumeButton.click();
-    const more = page.locator('.post-answer-more');
+    // After #1752 the guided ways sit under their own 其他巩固方式 disclosure, beside 更多解析与巩固方式.
+    // Both are .post-answer-more; the guided one is the details whose body is the action row itself.
+    const more = page.locator('.post-answer-more:has(> .assist-actions)');
     await more.waitFor();
     if (!await more.evaluate(element => element.open)) await more.locator('summary').click();
   };

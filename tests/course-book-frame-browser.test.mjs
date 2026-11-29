@@ -32,6 +32,15 @@ const more = async (page, name) => {
   await page.locator('.book-bar__more').evaluate(element => element.click());
   await page.getByRole('menuitem', { name }).click();
 };
+/** 更多 › 整本书工具… › an item (#1753 moved the point's AI folds and the other low-frequency tools into that dialog). */
+const tool = async (page, name) => {
+  await page.locator('.book-bar__more').evaluate(element => element.click());
+  await page.getByRole('menuitem', { name: '整本书工具…' }).click();
+  const dialog = page.locator('dialog.book-more__dialog');
+  await dialog.waitFor();
+  await dialog.getByRole('button', { name }).click();
+  await dialog.waitFor({ state: 'detached' });
+};
 
 test('复习全书 frame: the sticky bar, no mode switch, 更多 › 翻看 and back, the place kept across a reload, an entry wins, the re-read on return, the narrow 目录 (1280 and 420 px)', { timeout: 480000 }, async t => {
   let browser;
@@ -87,10 +96,10 @@ test('复习全书 frame: the sticky bar, no mode switch, 更多 › 翻看 and 
       assert.equal(check, 'false', `${width}px: 整章连着读 is reached by ↓ and is off`);
       await page.keyboard.press('Escape');
       await page.locator('[role="menu"]').waitFor({ state: 'detached' });
-      // 更多 › 展开 / 收起这个知识点的 AI 段落 (the point's long block starts folded), the same words as 我的's link.
-      await more(page, '展开这个知识点的 AI 段落');
+      // 更多 › 整本书工具… › 展开 / 收起这个知识点的 AI 段落 (the point's long block starts folded), the same words as 我的's link.
+      await tool(page, '展开这个知识点的 AI 段落');
       await page.waitForFunction(() => document.querySelectorAll('[data-book-point] .book-ai:not([data-ai-folded])').length > 0);
-      await more(page, '收起这个知识点的 AI 段落');
+      await tool(page, '收起这个知识点的 AI 段落');
       await page.waitForFunction(() => document.querySelectorAll('[data-book-point] .book-ai:not([data-ai-folded])').length === 0);
       // 更多 › 出一套模拟卷… asks at once in a dialog; this book has no single or multiple choice question, and 知道了 closes it.
       await more(page, /^出一套模拟卷/);
