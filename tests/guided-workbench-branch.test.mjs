@@ -96,6 +96,25 @@ test('a workbench opened with nothing on screen takes the session round', async 
   hook.unmount();
 });
 
+test('refreshing the request while a round is loading follows the current reply', async () => {
+  const oldRead = Promise.withResolvers(), currentRead = Promise.withResolvers(), entered = [];
+  const props = { session: session(), run: null, call: () => oldRead.promise, enterRun: (next) => entered.push(next.card.id) };
+  const hook = branchHook(props);
+  try {
+    await hook.flush(5);
+    hook.rerender({ ...props, call: () => currentRead.promise });
+    await hook.flush(5);
+    oldRead.resolve({ id: 'branch', card: { id: 'obsolete' } });
+    currentRead.resolve({ id: 'branch', card: { id: 'current' } });
+    await flush(hook);
+    assert.deepEqual(entered, ['current']);
+  } finally {
+    oldRead.resolve(null);
+    currentRead.resolve(null);
+    hook.unmount();
+  }
+});
+
 test('the way back returns the session to the original round and shows it; an ended original is opened afresh from its question', async () => {
   const entered = [], sessions = [], started = [];
   let originalClosed = false;

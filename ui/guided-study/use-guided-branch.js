@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useRef } from 'react';
+import { useLiveEffect } from '../use-async.js';
 
 /* A side question (支线题) of a guided session: the main chat opens it (study.branch.open) and the session's focus moves to its round (#1449).
    The workbench follows that focus, so the question shows up without the learner doing anything, and it hands the learner the way back to the
@@ -26,19 +27,23 @@ export function useGuidedBranch({ session, run, call, act, enterRun, setSession,
 
   // The session's focus moved to another round (the main chat opened a side question, or left it): show that round. What is on screen when the
   // workbench first reads a session is the learner's own pick (改用已有题练习) and stays; later moves of the focus are the session's.
-  useEffect(() => {
+  useLiveEffect((isLive) => {
     if (!sessionId || !focusRunId || typeof call !== 'function') return;
     const before = followed.current;
     if (before.sessionId === sessionId && before.runId === focusRunId) return;
-    followed.current = { sessionId, runId: focusRunId };
+    const acknowledge = () => { followed.current = { sessionId, runId: focusRunId }; };
     const current = shown.current;
-    if (current?.id === focusRunId) return;
-    if (before.sessionId !== sessionId && current) return;
-    let alive = true;
+    if (current?.id === focusRunId || (before.sessionId !== sessionId && current)) {
+      acknowledge();
+      return;
+    }
     call('review.get', { runId: focusRunId })
-      .then((next) => { if (alive && next && !next.closed) enterRun(next, undefined, false, ON_GUIDED); })
-      .catch(() => { /* the round is gone: the panel keeps what it shows */ });
-    return () => { alive = false; };
+      .then((next) => {
+        if (!isLive()) return;
+        acknowledge();
+        if (next && !next.closed) enterRun(next, undefined, false, ON_GUIDED);
+      })
+      .catch(() => { if (isLive()) acknowledge(); });
   }, [sessionId, focusRunId, call, enterRun]);
 
   /* The way back. The round the learner left is read again (their draft and answers as they were); one that has ended, or that never had a round,
