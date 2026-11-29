@@ -1,17 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { basename } from 'node:path';
+import { readdir, readFile } from 'node:fs/promises';
+import { basename, join } from 'node:path';
 import { buildHostClient } from '../scripts/build.mjs';
+import { ROOT } from '../scripts/qa/css-tools.mjs';
 
 /* #562: the study workspace's first load carries the daily path only. The DSH loader fetches the workspace chunk after every chunk it
    imports statically, one depth level (wave) at a time, so whatever sits in that static closure delays the first screen. The pages the
    learner opens now and then arrive with their own chunk through deferredView (ui/workspace-views.jsx) the first time they are opened. */
 
 // Measured with this file's closure() on the change that made these pages lazy: 4,839,744 bytes (79 chunks, 6 waves) before, 3,858,173 bytes (96 chunks, 6 waves) after.
-const CEILING_BYTES = 3_950_000;
+// Stylesheets stopped being shipped with their comments and layout white space on 2026-11-29: 3,905,327 -> 3,528,869 bytes (156 chunks).
+const CEILING_BYTES = 3_630_000;
 // Final DSH modules include the loader registration and chunk-loading code added after esbuild.
-// 4,193,489 shipped bytes on 2026-11-26, with 106,511 bytes for routine changes.
-const MAX_SHIPPED_BYTES = 4_300_000;
+// 3,876,258 shipped bytes on 2026-11-29 (4,252,721 before the stylesheets were minified), with about 104,000 bytes for routine changes.
+const MAX_SHIPPED_BYTES = 3_980_000;
 const MAX_WAVES = 6;
 const ON_DEMAND = ['ui/Exam.jsx', 'ui/Board.jsx', 'ui/Dashboard.jsx', 'ui/book/BookPage.jsx', 'ui/outline/CourseOutline.jsx', 'ui/exam-prep/ExamPrep.jsx',
   'ui/LiveClass.jsx', 'ui/AudioDashboard.jsx', 'ui/BlogNotes.jsx', 'ui/Skeleton.jsx', 'ui/Workflows.jsx', 'ui/Graph.jsx', 'ui/tasks/TaskConsole.jsx',
@@ -84,3 +87,31 @@ test('the shipped budget counts shared static files once and excludes deferred b
   assert.equal(measure(), MAX_SHIPPED_BYTES + 1);
   assert.throws(() => assertShippedBudget(measure()), /opening the workspace loads/);
 });
+
+/** Every stylesheet under `dir`. */
+async function stylesheets(dir) {
+  const found = [];
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) found.push(...await stylesheets(path));
+    else if (entry.name.endsWith('.css')) found.push(path);
+  }
+  return found;
+}
+
+test('no stylesheet comment is shipped with the client: the stylesheets travel as strings, and their comments were 223 KB of them', async () => {
+  const { outputFiles } = await buildHostClient({ write: false });
+  const shipped = outputFiles.map(file => file.text).join('\n');
+  // Each comment is looked for by the opening words of its first line. Plain ASCII without quotes or backslashes: the build escapes anything else in a string.
+  const openings = [];
+  for (const file of await stylesheets(join(ROOT, 'ui'))) {
+    for (const [, body] of (await readFile(file, 'utf8')).matchAll(/\/\*([\s\S]*?)\*\//g)) {
+      const words = body.trim().split(/\r?\n/)[0].slice(0, 60);
+      if (words.length >= 30 && /^[\x20-\x7e]+$/.test(words) && !/["'`\\]/.test(words)) openings.push({ file: basename(file), words });
+    }
+  }
+  assert.ok(openings.length > 200, `the stylesheets still hold comments to look for (${openings.length})`);
+  const left = openings.filter(({ words }) => shipped.includes(words));
+  assert.deepEqual(left.slice(0, 5), [], `${left.length} stylesheet comments are shipped`);
+});
+

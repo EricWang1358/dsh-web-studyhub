@@ -12,7 +12,7 @@
     .live-local-card__about { margin-inline-start: auto; color: var(--text-dim); font-size: var(--fs-sm); border-radius: var(--radius-xs);
       text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; }
     .live-local-card__tipped:focus-visible, .live-local-card__about:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-    .live-local-card__line { min-height: calc(var(--lh-snug) * var(--fs-sm)); margin: 0; color: var(--text-dim); font-size: var(--fs-sm); line-height: var(--lh-snug);
+    .live-local-card__line { min-height: calc(var(--lh-snug) * var(--fs-sm)); max-width: var(--hint-measure, none); margin: 0; color: var(--text-dim); font-size: var(--fs-sm); line-height: var(--lh-snug);
       overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
     .live-local-card[data-state="ready"] .live-local-card__line { color: var(--ok-ink); }
   }

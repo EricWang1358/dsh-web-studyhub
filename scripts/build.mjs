@@ -69,6 +69,24 @@ export const englishOnDemand = {
   },
 };
 
+/** A stylesheet as the client ships it: without its comments and layout white space. esbuild's own CSS parser reads it, so comment marks inside strings and
+ * url()s are left alone, and a /*! licence comment stays. tests/shipped-css-same-rules-browser.test.mjs checks that the browser reads the same rules. */
+export async function stylesheetText(source, file) {
+  const { code, warnings } = await transform(source, { loader: 'css', minifyWhitespace: true, sourcefile: file });
+  // A stylesheet the parser does not fully understand might not come out as it went in: stop the build instead of shipping it.
+  if (warnings.length) throw new Error(`${file}: ${warnings.map(warning => warning.text).join('; ')}`);
+  return code;
+}
+
+/** The DSH client and the desktop app import stylesheets as strings and put them in <style> elements, where nothing else minifies them: the comments alone
+ * were 223 KB of the source, most of it in the first load. */
+export const stylesheetsAsText = {
+  name: 'stylesheets-as-text',
+  setup(build) {
+    build.onLoad({ filter: /\.css$/ }, async args => ({ loader: 'text', contents: await stylesheetText(await readFile(args.path, 'utf8'), args.path), watchFiles: [args.path] }));
+  },
+};
+
 /* Inline browserStorage from ui/storage.js into client.js (#630, #115) so ui/host.jsx uses the single storage module without
    creating a shared static chunk import on client.js. */
 const hostEntry = resolve(root, 'ui/host.jsx'), storageModule = resolve(root, 'ui/storage.js');
@@ -117,7 +135,7 @@ export async function buildHostClient({ outdir = resolve(root, 'lib'), write = t
     absWorkingDir: root, entryPoints: { client: 'ui/host.jsx' }, outdir: targetDir,
     chunkNames: 'client.[name]-[hash]', bundle: true, splitting: true,
     write: false, metafile: true, format: 'esm', platform: 'browser',
-    plugins: [hostReact, englishOnDemand, entryStorageInline], loader: { '.css': 'text' }, jsx: 'transform',
+    plugins: [hostReact, englishOnDemand, entryStorageInline, stylesheetsAsText], jsx: 'transform',
     define: uiBuildDefine(version),
     minify: true, logLevel: 'silent',
   });
