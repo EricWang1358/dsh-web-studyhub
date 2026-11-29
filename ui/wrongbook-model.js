@@ -33,7 +33,8 @@ export function readSignature(res) {
   if (!res) return '';
   const first = res.items?.[0];
   return JSON.stringify([res.view, res.total, res.counts?.weak, res.counts?.history, res.gradedTotal, res.selfTotal, res.oralTotal, res.rubricTotal,
-    first?.cardId ?? null, first?.recoveredAt ?? first?.lastAt ?? null, res.rubricSkills]);
+    res.recheck?.total, res.recheck?.ready, first?.deckId ?? null, first?.cardId ?? null, first?.recoveredAt ?? first?.lastAt ?? null,
+    first?.recheck ?? null, res.rubricSkills]);
 }
 
 /** Short deck names, trimmed per course so "课程｜卷名｜90题" reads as "卷名". */

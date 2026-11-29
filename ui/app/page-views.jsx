@@ -240,6 +240,7 @@ function WrongBookView() {
   return (
     <WrongBook data={data} onPracticePrepared={(args) => core.act('coach.practice', args || {}, session.enterRun)}
       onOpenSettings={settingsEntry.openModelSettings} onPractice={(scope) => intents.practice(scope)} onStart={() => intents.practice(undefined, { fresh: false })}
+      onPracticeRecheck={(scope) => practiseRound({ intents, learn, session }, undefined, { extra: { ...scope, recheck: true } })}
       onLibrary={() => nav.navigate('library')} onCreate={() => intents.goGenerate()} onSources={() => nav.navigate('sources')} onOpenBook={onOpenBook} />
   );
 }
@@ -310,7 +311,7 @@ function SourcesView() {
       highlight={sourceHighlight} openAgent={host.openAgent} onOpenSources={learn.openAudioSources}
       onLegacyRetry={(job) => { set.setLegacyAudioJobId(job.id); nav.navigate('audio'); }}
       onOpenSettings={(section) => settingsEntry.openSettings(section === 'settings-marker' ? section : 'settings-mineru')} onBuildIndex={(course) => openIndexBuilder(settingsEntry.openSettings, course)} onGenerate={sources.generateFromSources}
-      onPractice={(scope, origin) => practiseRound({ intents, learn, session }, scope, origin)} />
+      onPractice={(scope, origin) => practiseRound({ intents, learn, session }, scope, { originDetails: origin })} />
   );
 }
 
@@ -433,7 +434,7 @@ function ExamPrepView() {
   return (
     <ExamPrep key={data.root} data={data} openSettings={openSettings} openImport={openImport}
       onOpenSource={(id, quote) => learn.openLearningTarget({ kind: 'source', id, quote })} onOpenTask={nav.show.task}
-      onPractice={pageAvailable(data, 'review') ? (scope, origin) => practiseRound(app, scope, origin) : undefined}
+      onPractice={pageAvailable(data, 'review') ? (scope, origin) => practiseRound(app, scope, { originDetails: origin }) : undefined}
       onGenerate={pageAvailable(data, 'generate') ? ({ course, sourceIds, topic }, origin) => {
         learn.rememberContext(learn.captureContext(origin));
         intents.goGenerate({ sourceIds, genPatch: { course, focus: topic } });

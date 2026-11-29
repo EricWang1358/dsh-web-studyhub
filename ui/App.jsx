@@ -170,6 +170,11 @@ export default function App({ call: transportCall, host = NO_HOST }) {
                     <ContextReturn />
                     {data && pageAvailable(data, 'live') && liveReady && <LiveClass key={connection.binding.root} data={data} visible={page === 'live'}
                       onSettings={() => nav.navigate('settings')} onSources={() => nav.navigate('sources')}
+                      onGenerateSaved={pageAvailable(data, 'generate') ? async (sourceIds, course) => {
+                        await core.refresh();
+                        intents.goGenerate({ sourceIds, genPatch: { course }, remember: true });
+                      } : undefined}
+                      onWarmup={pageAvailable(data, 'review') ? (course) => practiseRound(app, undefined, { course, classWarmup: true }) : undefined}
                       onQueued={() => { void core.refresh().catch((failure) => core.setError(failure.message)); }} />}
                     {page === 'board' ? (
                       <Board state={boardState} library={data} view={lib.boardView} onViewChange={set.setBoardView}
