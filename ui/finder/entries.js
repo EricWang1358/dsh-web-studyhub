@@ -55,6 +55,7 @@ export const FEATURES = Object.freeze([
     path: ['资料', '打开一份资料', '目录'],
     what: '长资料一次只显示一章，打开更快：有章节的书按它自己的章（和「资料」页「查看 N 章」里的一样），没有章节的每 20 页一段。「目录」列出所有章，点一章就换过去，展开能看到其中的页；正文末尾有「上一章」「下一章」，阅读时也可以按 [ 和 ]。一章读到快结尾就记为已读：「目录」里那一章旁边有对勾，顶上写着「已读 7/24 章」，点对勾可以标回未读；已读记在学习库里，换电脑或浏览器也在。从引用、练习或「查看 N 章」去某一页时，会自己换到那一章；「在文中查找」也会列出其他章节里的结果。' }),
   feature({ id: 'original-file', area: 'material', title: '补全原文件', page: 'sources', anchors: ['reader-more', 'reader-original-notice', 'sources-list'], prepare: 'document',
+    desktop: { what: '只保存了提取出的文字的资料，可以补上原文件：打开工具栏最右边的「更多」，PDF 资料的「原始 PDF」一行写着「没有原文件」，点它就是补全（别的格式是「补全原文件…」）：指给它文件的位置（只记路径，不占空间，文件再大也行），或复制一份进资料库（最多 40 MB）；已保存的文字、引用和题目不会变。从本机路径转换的 PDF 会自动记住原文件的位置；之后在阅读器里复制某一页的提示词时，会带上原文件的路径和页码。原文件找不到或被改动时，阅读器上方会有提示。' },
     aliases: ['原文件', '补原文件', '附上原文件', '原始文件', '重新指定', '没有原文件', 'attach original', 'original file'],
     path: ['资料', '打开一份资料', '工具栏', '更多', '补全原文件…'],
     what: '只保存了提取出的文字的资料，可以补上原文件：打开工具栏最右边的「更多」，PDF 资料的「原始 PDF」一行写着「没有原文件」，点它就是补全（别的格式是「补全原文件…」）：指给它文件的位置（只记路径，不占空间，文件再大也行），或复制一份进资料库（最多 40 MB）；已保存的文字、引用和题目不会变。从本机路径转换的 PDF 会自动记住原文件的位置；之后在阅读器里把某一页发给主会话，会带上原文件的路径和页码。原文件找不到或被改动时，阅读器上方会有提示。' }),
@@ -86,6 +87,7 @@ export const FEATURES = Object.freeze([
     path: ['资料', '打开一份资料', '工具栏', '错题'],
     what: '列出这份资料里你答错或还没巩固的题（和「错题与待巩固」页是同一批记录），当前章节的在前，其余的在后；每道题可以「去练」（练完回到这里）或「看原文」跳到它问的那一段。没有时会写一句「没有待巩固的题」。' }),
   feature({ id: 'reader-mind-map', area: 'material', title: '思维导图', page: 'sources', anchors: ['reader-map', 'sources-list'], prepare: 'document',
+    desktop: { what: '把当前这一章按它的标题画成一棵树（章 › 节 › 小节），不用模型、不花 token；点一个节点跳到那里，点箭头折叠一枝。想让它更细，点「复制导图细化提示词」，把这张图的大纲贴给外部 AI 让它补全。' },
     aliases: ['导图', '脑图', '章节结构', '标题树', 'mind map', 'chapter map'],
     path: ['资料', '打开一份资料', '工具栏', '思维导图'],
     what: '把当前这一章按它的标题画成一棵树（章 › 节 › 小节），不用模型、不花 token；点一个节点跳到那里，点箭头折叠一枝。想让它更细，点「交给主会话细化」，主会话会照这一章的页面补全。' }),
@@ -259,6 +261,7 @@ export const FEATURES = Object.freeze([
     path: ['练习', '题目下方', '读全书这一节'],
     what: '只在复习全书里这一节已经写好时才出现，位置在答错后的反馈下面和每条问答下面；点一下直接跳到复习全书的这一节，全书页头的「回到这道题」可以回到当前题目并保留作答和反馈。模拟考试或这一节还没写好时不显示。' }),
   feature({ id: 'task-check', area: 'practice', title: '动手任务与静态检查', page: 'review', anchors: ['task-practice', 'review-more'], prepare: 'run',
+    desktop: { path: ['练习', '动手任务', '复制检查提示词'], what: '动手任务不在应用内提供编辑器、也不运行测试：你在本地写完代码、SQL、推导或方案后，点「复制检查提示词」，贴给能读你本机文件的 AI：提示词要求它只读你指定的文件，按验收标准逐条判满足、缺失或有问题（最多指出 3 处问题，不替你改文件）；能运行本机命令的 AI（比如本机 CLI）才能把结果写回练习记录。也可以点「看参考实现」（记为看过答案）或「写完了（自报）」（记为自报，未验收）。' },
     aliases: ['动手任务', '动手', '在主会话里检查', '静态检查', '看参考实现', '写完了', '自报', '不跑测试', 'hands-on task', 'static check', 'check in main chat', 'reference solution', 'self-report'],
     path: ['练习', '动手任务', '在主会话里检查'],
     what: '动手任务不在应用内提供编辑器、也不运行测试：你在本地写完代码、SQL、推导或方案后，点「在主会话里检查」，主会话只读你指定的文件，按验收标准逐条判满足、缺失或有问题（最多指出 3 处问题，不替你改文件），并写回练习记录；也可以点「看参考实现」（记为看过答案）或「写完了（自报）」（记为自报，未验收）。' }),
@@ -286,6 +289,7 @@ export const FEATURES = Object.freeze([
     path: ['练习', '题目下方', '更多', '生词表…'],
     what: '按课程记住标过的词：以前标过但还没学透的词再遇到时会淡色标出，讲解时也会避开生词；在题目下方的「更多」里点「生词表…」（或生词行里的「生词表」）能按「不认识」「学过」「会了」查看、单条移除或清空。' }),
   feature({ id: 'chapter-basics-hint', area: 'practice', title: '补词到底时提示「先读这一章」', page: 'settings', anchors: ['settings-guidance'],
+    desktop: { what: '在同一道题上补词仍引出更底层概念、或第二次点「补齐」时，题目下方会提示先在旁边读原文，或复制讲解提示词请外部 AI 从基础讲起；可在「设置 › 引导」关掉或重新开启。' },
     aliases: ['先别急着做题', '先读这一章', '补词到底', '更底层', '这类不再提示', 'chapter basics hint', 'read this chapter first', 'deeper prerequisites'],
     path: ['设置', '引导', '补词到底时提示「先读这一章」'],
     what: '在同一道题上补词仍引出更底层概念、或第二次点「补齐」时，题目下方会提示先在旁边读原文或发给主会话从基础讲起；可在「设置 › 引导」关掉或重新开启。' }),
@@ -369,6 +373,7 @@ export const FEATURES = Object.freeze([
     path: ['错题与待巩固', '列表上方的筛选栏'],
     what: '错题满 10 道，列表上方才出现这一排：按主题或按题组分组、全部展开 / 全部收起、按题组 / 状态 / 文字筛选，每个题组旁还有「只看这个题组」。少于 10 道时一眼就能看完，所以没有这一排。' }),
   feature({ id: 'leech', area: 'practice', title: '顽固题', page: 'wrongbook', anchors: ['wrongbook-list', 'wrongbook-filter'], prepare: 'mistakes',
+    desktop: { what: '一道题答错累计达到设定次数，或最近几次里答错的占比够高，错题本里这一行就带「顽固」标记（待巩固和已订正两个视图都有）。点开这一行，有这几个办法：交给后台修题、太难了补一张前置小卡、复制提示词去问外部 AI、暂停此题。收起时的这一行不多出任何按钮；列表上方的「顽固」可以只看这些题；一轮练完，结果页会提一句。识别只看作答记录，不调用模型。' },
     aliases: ['顽固', '总是答错', '反复答错', '一直答错', '老是错', '答错很多次', '修题', '暂停此题', 'leech', 'leeches', 'stubborn', 'keeps failing'],
     path: ['错题与待巩固', '带「顽固」标记的题', '点开这一行'],
     what: '一道题答错累计达到设定次数，或最近几次里答错的占比够高，错题本里这一行就带「顽固」标记（待巩固和已订正两个视图都有）。点开这一行，有这几个办法：交给后台修题、太难了补一张前置小卡、发给主会话、暂停此题。收起时的这一行不多出任何按钮；列表上方的「顽固」可以只看这些题；一轮练完，结果页会提一句。识别只看作答记录，不调用模型。' }),
@@ -405,18 +410,22 @@ export const FEATURES = Object.freeze([
     path: ['复习全书', '更多', '导出…'],
     what: '「更多 › 导出…」把整本书存成三种：一个 Markdown 文件（给 Pandoc 用）、分文件的 zip，或「整本书（.html）」，一个能离线打开、也能打印的页面：每章另起一页，出处在章末，手机上也能看，按钮上写着约多少页 A4。发给别人时勾「整本书页面不含原文引文」：脚注和答案册概念里逐字摘自资料的原文去掉，只留出处（资料名）；这个选项只对整本书页面起作用。印哪些题、含不含答案册，三种都一样。' }),
   feature({ id: 'custom-book-menu', area: 'practice', title: '深度定制', page: 'book', anchors: ['book-more', 'nav-book'], prepare: 'book',
+    desktop: { what: '点它复制一段深度定制提示词，贴给能在这台电脑上运行命令的 AI（比如本机 CLI）：提示词让它问你几个选项（这本书用来做什么、要学哪些章、复习全书要哪些部分、要不要出题、要不要学习计划），确认之后才生成，选了什么就只做什么，答案存成这门课的定制方案。StudyHub 只复制提示词，不替你发送。' },
     aliases: ['深度定制', '定制', '定制方案', '定制这本书', '只学考试范围', '挑几章', '复习全书要哪些部分', '要不要出题', 'customize', 'customise', 'custom plan', 'customize in depth'],
     path: ['复习全书', '更多', '深度定制…'],
     what: '让主会话问你几个选项：这本书用来做什么、要学哪些章、复习全书要哪些部分、要不要出题、要不要学习计划；确认之后才生成，选了什么就只做什么，答案存成这门课的定制方案。只填进主会话的输入框，由你按发送。' }),
   feature({ id: 'custom-book-import', area: 'material', title: '深度定制这本书', page: 'sources', anchors: ['custom-book', 'import-mineru', 'sources-add'], prepare: 'add-dialog',
+    desktop: { what: '导入或解析完一份 150 页以上的资料后，它出现在解析完成的任务卡片上（「用它出题」旁边）、「添加资料」的文件列表和「解析历史」里的那一行，点过一次就不再出现：点它复制一段提示词，让能在这台电脑上运行命令的 AI 先问你几个选项，再决定这本书做什么。短资料不出现；以后随时可以在「资料」页那本书的那一行（「查看 N 章」旁边）或复习全书的「更多」里找到「深度定制」。' },
     aliases: ['深度定制', '定制', '定制这本书', '大书', '整本教材', '五百页', 'customize this book', 'customize', 'custom plan'],
     path: ['资料', '添加资料', '解析历史', '深度定制这本书'],
     what: '导入或解析完一份 150 页以上的资料后，它出现在解析完成的任务卡片上（「用它出题」旁边）、「添加资料」的文件列表和「解析历史」里的那一行，点过一次就不再出现：让主会话先问你几个选项，再决定这本书做什么。短资料不出现；以后随时可以在「资料」页那本书的那一行（「查看 N 章」旁边）或复习全书的「更多」里找到「深度定制」。' }),
   feature({ id: 'custom-book-row', area: 'material', title: '深度定制（资料那一行）', page: 'sources', anchors: ['custom-book-row', 'sources-list'], prepare: 'materials',
+    desktop: { what: '150 页以上的资料，在「资料」页它那一行的「查看 N 章」旁边一直有「深度定制」，不是只出现一次：点它复制一段提示词，让能在这台电脑上运行命令的 AI 问你几个选项，再决定这本书做什么；提示词要求确认之前不生成任何东西。这门课已经有定制方案时它写成「查看/修改定制」，提示词让 AI 只问你想改的地方。' },
     aliases: ['深度定制', '定制', '查看定制', '修改定制', '定制方案', '大书', '整本教材', '五百页', 'customize', 'custom plan', 'view custom plan'],
     path: ['资料', '150 页以上的资料那一行', '深度定制'],
     what: '150 页以上的资料，在「资料」页它那一行的「查看 N 章」旁边一直有「深度定制」，不是只出现一次：让主会话问你几个选项，再决定这本书做什么；确认之前不生成任何东西。这门课已经有定制方案时它写成「查看/修改定制」，主会话只问你想改的地方。只填进主会话的输入框，由你按发送。' }),
   feature({ id: 'custom-book-gate', area: 'practice', title: '生成总纲前先问要不要深度定制', page: 'outline', anchors: ['outline-organise'], prepare: 'outline',
+    desktop: { title: '生成总纲前先确认整本生成', path: ['总纲', '生成总纲', '整本生成'], what: '课程里有 150 页以上的资料、又还没有定制方案时，在总纲页点「生成总纲」或第一次点「生成复习全书」不会马上开始：先问你「整本生成」还是「取消」，并按这次生成自己的估算写出大约要几次模型调用、读多少 token（只是估计，不含价格，不调用模型）。选「整本生成」马上开始；已有定制方案或资料都不到 150 页时，点一下就开始。' },
     aliases: ['生成总纲', '生成复习全书', '整本生成', '先深度定制', '整本书', '大书', '确认', '估算', '用量', 'generate outline', 'generate review book', 'whole book', 'confirm'],
     path: ['总纲', '生成总纲', '深度定制这本书（推荐）'],
     what: '课程里有 150 页以上的资料、又还没有定制方案时，在总纲页点「生成总纲」或第一次点「生成复习全书」不会马上开始：先问你「深度定制这本书（推荐）」「整本生成」还是「取消」，并按这次生成自己的估算写出大约要几次模型调用、读多少 token（只是估计，不含价格，不调用模型）。选「整本生成」和以前一样马上开始；已有定制方案或资料都不到 150 页时，点一下就开始。' }),
@@ -464,6 +473,7 @@ export const FEATURES = Object.freeze([
     path: ['学习库', '课程标题', '课程设置…'],
     what: '每门课可以记下考试形式、总分、作答和阅读时间、考试日期，也能放入老师的考试说明、重点知识点，以及可选的岗位方向与 JD（供笔试或口头面试准备使用）；课程标题旁会显示距考试还有几天。在课程标题的下拉菜单最后选「课程设置…」，或到「设置 › 课程」。' }),
   feature({ id: 'course-method', area: 'course', title: '学法', page: 'library', anchors: ['course-method', 'home-course'],
+    desktop: { what: '每门课按哪几个阶段学、过关宽严怎么算，以及当前阶段「也可以」用哪些功能；默认是课堂跟学，不改也照常学，随时可以轻改，或复制改学法提示词和外部 AI 一起改。' },
     aliases: ['学法', '学法卡', '阶段', '课堂跟学', '学习流', '自定义流程', '笔试 / 面试准备', '过关宽严', '也可以', '改学法', '和主会话改学法', 'study method', 'learning method', 'course method', 'stages', 'learning flow', 'workflow'],
     path: ['学习库', '课程标题', '课程设置…', '学法'],
     what: '每门课按哪几个阶段学、过关宽严怎么算，以及当前阶段「也可以」用哪些功能；默认是课堂跟学，不改也照常学，随时可以轻改或和主会话一起改。' }),
@@ -507,6 +517,7 @@ export const FEATURES = Object.freeze([
     path: ['设置', '学习库与模型'],
     what: '学习库是你电脑上的一个文件夹，资料、题组和复习记录都保存在里面；在这里选它放在哪个文件夹。' }),
   feature({ id: 'choose-model', area: 'settings', title: '选择模型', page: 'settings', anchors: ['settings-model'],
+    desktop: { what: '出题、讲解和提问需要一个 AI 模型，在这里配置：启用本机已登录的 CLI，或填 API Key 并保存。' },
     aliases: ['模型', 'ai 模型', '换模型', '密钥', 'api key', 'model', 'deepseek'],
     path: ['设置', '学习库与模型'],
     what: '出题、讲解和提问需要一个 AI 模型，在这里选用哪个；模型的密钥在 DSH 的「设置 › 模型」里填，不在这里填。' }),
@@ -603,6 +614,7 @@ export const FEATURES = Object.freeze([
     path: ['侧栏', '帮助', '功能导览'],
     what: '切到每个关键功能，边走边看怎么用。先走主线（模型、资料、出题、草稿、练习），看完还可以看完整导览；随时可以暂停，之后接着看。' }),
   feature({ id: 'glossary', area: 'settings', title: '名词解释', page: null, anchors: ['nav-glossary', 'nav-help', NAV_MENU],
+    desktop: { what: '把鼠标放上去（或用键盘聚焦），会列出界面里这些词的意思：总纲、覆盖强度、前置题、学习库、题组。' },
     aliases: ['术语', '名词', '词汇', '是什么意思', 'glossary', 'terms', 'what does it mean'],
     path: ['侧栏', '帮助', '名词解释'],
     what: '把鼠标放上去（或用键盘聚焦），会列出界面里这些词的意思：主会话、总纲、覆盖强度、前置题、学习库、题组。' }),
@@ -623,10 +635,12 @@ export const FEATURES = Object.freeze([
     path: ['设置', '导入、计划与备份', '间隔复习 · FSRS-6', '考前对齐'],
     what: '给课程填了考试日期后，这门课每次作答的下次复习不晚于考试日（当天 0 点起出现）；保存考试日期时，这门课已经排到考试之后的题会分散提前到考试前、最容易忘的先回来，这个版本之前填的考试日期要在开关旁点「现在对齐」（课程设置的考试日期下会写还有几道题在等）。只改复习日期，不改记忆估计和掌握程度。考试当天作答的题只能排到考试之后；删掉考试日期或关掉开关，恢复原来的日期。考试日过后，新的作答照常安排；提前了还没作答的题仍然到期，直到作答，或在这里点「恢复原来的日期」。开关旁写着打开或关掉后未来 14 天每天大约多几道、少几道。只有课程有将来的考试日期时才显示开关，默认打开。' }),
   feature({ id: 'update', area: 'settings', title: '检查更新', page: 'settings', anchors: ['settings-update'],
+    desktop: { what: '看当前版本、已安装版本和最新已知版本，检查更新；有新版本时，侧栏底部也会提示。' },
     aliases: ['更新', '升级', '版本', '新版本', 'update', 'upgrade', 'version', 'check for updates'],
     path: ['设置', '关于与更新'],
     what: '看当前版本、已安装版本和最新已知版本，检查更新；有新版本时，侧栏底部也会提示。升级后重启 DSH 仍没生效时，侧栏和这里会说明原因，并可以重新安装或改用手动升级。' }),
   feature({ id: 'diagnostics', area: 'settings', title: '复制诊断信息', page: 'settings', anchors: ['settings-diagnostic'],
+    desktop: { what: '报问题时用：复制一段文字，里面只有版本、界面语言、页面、出错类型、程序自带的报错短句、出错位置的函数名、任务类型和状态、资料/题组/题目的数量、实验性功能是否开启，以及本次打开期间换页的快慢、卡顿次数和数据更新的耗时（只存在内存里，关掉就没了）；别的报错内容只写字数，不复制。复制前可以先读一遍。某个页面出错时，出错页上也有同名按钮。' },
     aliases: ['诊断信息', '诊断', '报问题', '反馈问题', '报错', '出错', '崩溃', 'diagnostic', 'diagnostics', 'diagnostic info', 'bug report', 'crash', 'error report'],
     path: ['设置', '关于与更新'],
     what: '报问题时用：复制一段文字，里面只有版本、界面语言、页面、出错类型、程序自带的报错短句、出错位置的函数名、任务类型和状态、资料/题组/题目的数量、实验性功能是否开启，以及本次打开期间换页的快慢、卡顿次数和数据更新的耗时（只存在内存里，关掉就没了）；别的报错内容只写字数，不复制。复制前可以先读一遍，DSH 版本要自己补上。某个页面出错时，出错页上也有同名按钮。' }),
@@ -641,10 +655,12 @@ export const FEATURES = Object.freeze([
     what: '显示实验性功能的总开关，默认关闭；关掉后它们全部隐藏并停止，里面已有的选择会保留。',
     needs: { capability: 'system' } }),
   feature({ id: 'hand-off', area: 'settings', title: '发给主会话', page: null, anchors: ['hand-off'],
+    desktop: { title: '复制提示词', path: ['许多页面', '复制提示词'], what: '内置功能做不了的事，点「复制提示词」：StudyHub 把写好的话复制到剪贴板，由你贴到外部 AI 对话里发送。' },
     aliases: ['主会话', '交给主会话', '让主会话做', '发给 agent', 'hand off', 'main chat', 'send to chat', 'agent'],
     path: ['许多页面', '发给主会话'],
     what: '内置功能做不了的事，点「发给主会话」：StudyHub 把写好的话填进主会话的输入框，由你按发送；没有主会话时，复制到剪贴板。' }),
   feature({ id: 'repair-local-tool', area: 'settings', title: '让主会话修复本地工具', page: null, anchors: ['hand-off'], prepare: 'tool-failed',
+    desktop: { title: '复制提示词修复本地工具', path: ['设置', '出错的工具卡片', '复制提示词'], what: '本地工具（MinerU、Marker、本地转写、电脑声音组件、检索扩展）安装或启动失败时，它出错的卡片上才有「复制提示词」：把它贴给能在这台电脑上运行命令的 AI（比如本机 CLI）。提示词要求它先查清真正的原因，结束进程、删除文件或改权限之前先问你；安装和卸载仍然只能你自己点。' },
     aliases: ['本地工具出错', '安装失败', '启动失败', '修复权限', '完全权限', '权限菜单', '主会话修复', 'MinerU 出错', 'Marker 出错', 'repair local tool', 'tool failed', 'full access', 'permission menu', 'main chat repair'],
     path: ['设置', '出错的工具卡片', '发给主会话'],
     what: '本地工具（MinerU、Marker、本地转写、电脑声音组件、检索扩展）安装或启动失败时，它出错的卡片上才有「发给主会话」：主会话先查清真正的原因，再一步步修这台电脑上的环境，结束进程、删除文件或改权限之前先问你。要改文件或权限的修复，要在 StudyHub 文件夹以外动手，所以卡片上会提示：发送前先在主会话输入框左下角的权限菜单里选「完全权限」，修完换回原来的选项（StudyHub 切换不了这个权限）。主会话不会启动或停止工具的服务，也不会改系统设置；修好后它会告诉你回卡片点哪个按钮，安装和卸载仍然只能你自己点。' }),
@@ -676,6 +692,7 @@ function settingEntries(categories) {
   return categories.map((category) => ({
     id: `setting-${category.id}`, kind: 'setting', area: 'settings', title: category.title, aliases: [], path: ['设置', category.title], what: category.purpose || '',
     page: 'settings', anchors: [category.anchors[0]], needs: category.needs ? { capability: category.needs } : {},
+    ...(category.desktop ? { desktop: { what: category.desktop.purpose } } : {}),
   }));
 }
 
@@ -683,6 +700,7 @@ function settingEntries(categories) {
 function termEntries(glossary) {
   return Object.entries(glossary).map(([key, term]) => ({
     id: `term-${key}`, kind: 'term', area: 'terms', title: term.label, aliases: [], path: ['名词解释'], what: term.hint, anchors: [], needs: {},
+    ...(term.chatOnly ? { chatOnly: true } : {}),
   }));
 }
 
@@ -701,12 +719,12 @@ export const FINDER_ENTRIES = Object.freeze(buildEntries());
 const flagWord = (flag) => Object.values(PAGES).find((page) => page.flag === flag)?.label || flag;
 
 /** The words of the tags: each is a template, so the English of a tag is one translation, not one per name. */
-export const TAG_TEMPLATES = Object.freeze({ model: '需要 AI 模型', flag: '需要 DSH 开启{0}', install: '需要先安装 {0}' });
+export const TAG_TEMPLATES = Object.freeze({ model: '需要 AI 模型', flag: '需要 DSH 开启{0}', flagWithoutDsh: '需要开启{0}', install: '需要先安装 {0}' });
 
 /** The tags under an entry: what it needs, said and never hidden. `translate` is ui() where the tags are shown; the names in them (a page, an install) are translated too. */
-export function entryTags(entry, translate = (text) => text) {
+export function entryTags(entry, translate = (text) => text, { canChat = true } = {}) {
   const needs = entry?.needs || {}, fill = (template, name) => translate(template).replace('{0}', translate(name));
-  return [needs.model && translate(TAG_TEMPLATES.model), needs.flag && fill(TAG_TEMPLATES.flag, flagWord(needs.flag)), needs.install && fill(TAG_TEMPLATES.install, needs.install)].filter(Boolean);
+  return [needs.model && translate(TAG_TEMPLATES.model), needs.flag && fill(canChat ? TAG_TEMPLATES.flag : TAG_TEMPLATES.flagWithoutDsh, flagWord(needs.flag)), needs.install && fill(TAG_TEMPLATES.install, needs.install)].filter(Boolean);
 }
 
 /** Every Chinese source string an entry can show (the title, the crumbs, the sentence, the tags), for the English-coverage test. The aliases are only searched. */
@@ -714,9 +732,12 @@ export function finderCopy(entries) {
   const seen = new Set();
   const add = (text) => { if (text && /[㐀-鿿]/.test(text)) seen.add(text); };
   for (const entry of entries) {
-    add(entry.title);
-    add(entry.what);
-    entry.path.forEach(add);
+    // What a chat-less host reads instead is shown too.
+    for (const shown of [entry, entry.desktop || {}]) {
+      add(shown.title);
+      add(shown.what);
+      (shown.path || []).forEach(add);
+    }
     add(entry.needs?.install);
     if (entry.needs?.flag) add(flagWord(entry.needs.flag));
   }

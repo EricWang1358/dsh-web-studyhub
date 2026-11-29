@@ -28,7 +28,8 @@ export const LEVEL_HINT = Object.freeze({ mastered: TERMS.mastered.hint, familia
    The labels are the interface's own words (the same strings the buttons and headings use); the hints are Chinese source text,
    read through ui() like every other sentence. */
 export const GLOSSARY = Object.freeze({
-  mainChat: { label: '主会话', hint: 'DSH 里和你对话的那个窗口。练习、导入和出题，都可以回到那里说一声。' },
+  // chatOnly: a word for something only a host with a main chat has; a chat-less host leaves it out (名词解释 and 找功能).
+  mainChat: { chatOnly: true, label: '主会话', hint: 'DSH 里和你对话的那个窗口。练习、导入和出题，都可以回到那里说一声。' },
   outline: { label: '总纲', hint: '一门课的资料按章节排成的树，题放在它们指向的位置；复习全书按总纲来排。' },
   coverage: { label: '覆盖强度', hint: '出题时资料要覆盖到什么程度：精简、标准、完整。选得越完整，题越多，也花得越多。' },
   prerequisite: { label: '前置题', hint: '先补基础的题：按这道题用到的知识出一道更基础的题，练完可以回到原题。' },

@@ -62,10 +62,10 @@ function HighlightedSnippet({ snippet, query }) {
 }
 
 /** One result row. The 「带我去」 button is drawn for every reachable row and only shown on the selected one and on hover (a per-row action, DESIGN.md Restraint). */
-function Row({ entry, domId, active, query = '', onSelect, onGo }) {
+function Row({ entry, domId, active, query = '', canChat = true, onSelect, onGo }) {
   const isLibrary = entry.kind === 'library';
   const isContent = entry.kind === 'content';
-  const tags = (isLibrary || isContent) ? [] : entryTags(entry, ui);
+  const tags = (isLibrary || isContent) ? [] : entryTags(entry, ui, { canChat });
   const crumbs = isContent
     ? contentCrumbs(entry)
     : isLibrary
@@ -199,7 +199,7 @@ export default function FinderSheet({ data, entries = FINDER_ENTRIES, initialQue
     input.current?.focus();
   };
   const row = (entry, slotKey = entry.id) => (
-    <Row key={slotKey} entry={entry} domId={domId(slotKey)} active={slotKey === active} query={query} onSelect={() => setSelected(slotKey)} onGo={go} />
+    <Row key={slotKey} entry={entry} domId={domId(slotKey)} active={slotKey === active} query={query} canChat={canChat} onSelect={() => setSelected(slotKey)} onGo={go} />
   );
   const totalMatches = found.length + libraryHits.length + shownContentHits.length;
   return (

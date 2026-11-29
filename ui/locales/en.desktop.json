@@ -121,7 +121,6 @@
   "复制提示词到剪贴板，可粘贴到外部 AI 对话使用。": "Copies the prompt to your clipboard so you can paste it into any external AI chat.",
   "复制提示词到剪贴板": "Copy prompt to clipboard",
   "已复制提示词，可粘贴到任意 AI 对话": "Prompt copied; paste it into any AI chat",
-  "当前版本没有主会话，不支持此功能": "This edition has no main chat, so this feature is unavailable",
   "已选择「{0}」，但还没有填写 API Key。": "“{0}” is selected, but no API key has been entered yet.",
   "已选择模型，但还没有填写 API Key。": "A model is selected, but no API key has been entered yet.",
   "已选择「{0}」，但当前配置里没有这个服务商。": "“{0}” is selected, but this provider is not configured.",

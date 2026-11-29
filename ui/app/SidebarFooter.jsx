@@ -14,7 +14,7 @@ import { useApp } from './app-context.js';
 
 /** The one line the glossary entry shows on hover/focus: every word the interface assumes, with what it means (ui/mastery-terms.js). */
 const glossaryText = (canChat = true) => [ui('界面里这些词的意思：'), ...Object.entries(GLOSSARY)
-  .filter(([key]) => canChat !== false || key !== 'mainChat')
+  .filter(([, term]) => canChat !== false || !term.chatOnly)
   .map(([, term]) => `${ui(term.label)} — ${ui(term.hint)}`)].join('\n');
 
 export default function SidebarFooter() {
