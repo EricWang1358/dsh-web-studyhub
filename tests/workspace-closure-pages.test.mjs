@@ -17,7 +17,10 @@ const ON_DEMAND = ['ui/Exam.jsx', 'ui/Board.jsx', 'ui/Dashboard.jsx', 'ui/book/B
   'ui/LiveClass.jsx', 'ui/AudioDashboard.jsx', 'ui/BlogNotes.jsx', 'ui/Skeleton.jsx', 'ui/Workflows.jsx', 'ui/Graph.jsx', 'ui/tasks/TaskConsole.jsx',
   'ui/guided-study/GuidedStudyWorkbench.jsx',
   // #1778's manual-conversion guide: shown under a failed PDF conversion (ui/pdf-external-guide-lazy.jsx), in the PDF panel and in Settings, never on the daily path.
-  'ui/PdfExternalConvertGuide.jsx'];
+  'ui/PdfExternalConvertGuide.jsx',
+  // The 're-segment with AI' dialog of a row on the sources page (ui/document-preview/reader/outline-dialog-lazy.jsx): with it went OutlineAssist, its segment dialog and
+  // the reader's reader.css (40,604 bytes). Measured with this file's closure(): 3,965,627 bytes (4,312,223 shipped) before, 3,903,804 (4,250,550 shipped) after.
+  'ui/document-preview/reader/OutlineDialog.jsx'];
 const DAILY = ['ui/StudyMap.jsx', 'ui/Sources.jsx', 'ui/Generate.jsx', 'ui/Draft.jsx', 'ui/Review.jsx', 'ui/WrongBook.jsx', 'ui/Settings.jsx'];
 
 function closure({ metafile, outputFiles }) {
