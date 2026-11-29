@@ -249,6 +249,7 @@
     "tests/desktop-agy-prewarm.test.mjs",
     "tests/desktop-architecture-boundaries.test.mjs",
     "tests/desktop-backend.test.mjs",
+    "tests/desktop-copied-prompts.test.mjs",
     "tests/desktop-release-pipeline.test.mjs",
     "tests/doc-drift.test.mjs",
     "tests/documents.test.mjs",

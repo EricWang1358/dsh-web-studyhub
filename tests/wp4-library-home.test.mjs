@@ -53,12 +53,14 @@ test("an empty library asks for a first material, with JSON import as the second
   assert.equal(primaryLabel(html), "添加资料");
   assert.match(html, /<button[^>]*class="sh-btn sh-btn--link[^"]*"[^>]*>已有题目？导入 JSON 题组<\/button>/);
   assert.doesNotMatch(html, /还没有卡片/);
-  // A workspace file through the main chat (the shared 「发给主会话」, hand-off S3): offered with or without a chat (without one the message is copied), never primary.
-  for (const shown of [html, render({}, { canChat: true })]) {
-    assert.match(shown, /用工作区里的文件出题：/);
+  // A file handed over (the shared 「发给主会话」, hand-off S3): offered with or without a chat (without one the message is copied), never primary.
+  // Each host's lead says where the file is: DSH has a workspace; the desktop, with no chat, has neither, so it speaks of this computer's files.
+  for (const [shown, lead] of [[html, /用这台电脑上的文件出题：/], [render({ model: MODEL }, { canChat: true }), /用工作区里的文件出题：/]]) {
+    assert.match(shown, lead);
     assert.match(shown, /data-hand-off="import\.file"/);
     assert.doesNotMatch(shown, /在对话中用工作区文件出题/);
   }
+  assert.doesNotMatch(html, /工作区|主会话/);
   assert.equal(primaries(html), 1, "still one primary button");
 });
 
