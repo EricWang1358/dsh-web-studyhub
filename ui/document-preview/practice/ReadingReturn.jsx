@@ -114,5 +114,5 @@ export function WrongAnswerSource({ run, sources, onOpen }) {
   if (!run?.feedback || !run.solution) return null;
   const found = firstCitation(run.solution, sources || []);
   if (!found) return null;
-  return <Button iconEnd="arrow-right" size="sm" className="reading-source" onClick={() => onOpen(found.source, found.quote)}>{ui('看这题的原文')}</Button>;
+  return <Button variant="quiet" iconEnd="arrow-right" size="sm" className="reading-source sh-btn--flush-start" onClick={() => onOpen(found.source, found.quote)}>{ui('看这题的原文')}</Button>;
 }

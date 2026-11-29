@@ -300,6 +300,10 @@
       box-shadow: var(--ring);
       outline: none;
     }
+    /* A native slider takes the ink a ticked box takes, not the browser's blue (#1807). */
+    & input:where(:not([class^="sh-"], [class*=" sh-"]))[type="range"] {
+      accent-color: var(--text);
+    }
     & input:where(:not([class^="sh-"], [class*=" sh-"]))[type="checkbox"] {
       width: 17px;
       height: 17px;
