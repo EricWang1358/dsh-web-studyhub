@@ -15,10 +15,11 @@ const cacheEnabled = () => process.env.STUDY_BUILD_CACHE !== '0';
 
 export const UI_MODULE_EXTRA_FILES = ['tests/helpers/ui-module.mjs', 'tests/helpers/native-selects.mjs', 'tests/helpers/native-select-stub.jsx'];
 
-/** Fast nanosecond-resolution fingerprint of every source file that can affect UI/client bundles, excluding emitted lib/client*.js chunks. */
-export async function sourceTreeDigest(extraFiles = []) {
-  if (!extraFiles.length && process.env.STUDY_SOURCE_TREE_DIGEST) return process.env.STUDY_SOURCE_TREE_DIGEST;
+/** One walk of ui/ and lib/: the hash of every source file that can affect UI/client bundles (emitted lib/client*.js chunks left out), still
+ *  open so that more files can be added to a copy of it, and the files of lib/ it met (paths relative to lib/). */
+async function scanSources(base) {
   const hash = createHash('sha256');
+  const libFiles = [], libDir = resolve(base, 'lib');
   async function walk(dir, topLib = false) {
     const entries = (await readdir(dir, { withFileTypes: true })).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     for (const entry of entries) {
@@ -26,19 +27,41 @@ export async function sourceTreeDigest(extraFiles = []) {
       const full = resolve(dir, entry.name);
       if (entry.isDirectory()) await walk(full, false);
       else if (entry.isFile()) {
-        const info = await stat(full, { bigint: true });
-        hash.update(`${relative(root, full).split(sep).join('/')}\0${info.size}\0${info.mtimeNs}\n`);
+        await hashFile(hash, base, full);
+        if (full.startsWith(libDir + sep)) libFiles.push(relative(libDir, full).split(sep).join('/'));
       }
     }
   }
-  await walk(resolve(root, 'ui'), false);
-  await walk(resolve(root, 'lib'), true);
-  for (const file of ['scripts/build.mjs', 'scripts/host-react.mjs', 'scripts/ui-build-marker.mjs', 'package.json', 'package-lock.json', ...extraFiles]) {
-    const full = resolve(root, file);
-    const info = await stat(full, { bigint: true }).catch(() => null);
-    if (info) hash.update(`${relative(root, full).split(sep).join('/')}\0${info.size}\0${info.mtimeNs}\n`);
+  await walk(resolve(base, 'ui'), false);
+  await walk(libDir, true);
+  for (const file of ['scripts/build.mjs', 'scripts/host-react.mjs', 'scripts/ui-build-marker.mjs', 'package.json', 'package-lock.json']) {
+    await hashFile(hash, base, resolve(base, file), { optional: true });
   }
+  return { hash, libFiles };
+}
+
+async function hashFile(hash, base, full, { optional = false } = {}) {
+  const info = await stat(full, { bigint: true }).catch(error => { if (optional) return null; throw error; });
+  if (info) hash.update(`${relative(base, full).split(sep).join('/')}\0${info.size}\0${info.mtimeNs}\n`);
+}
+
+async function digestWith(scanned, base, extraFiles) {
+  const hash = scanned.copy();
+  for (const file of extraFiles) await hashFile(hash, base, resolve(base, file), { optional: true });
   return hash.digest('hex').slice(0, 32);
+}
+
+/** Fast nanosecond-resolution fingerprint of every source file that can affect UI/client bundles, excluding emitted lib/client*.js chunks. */
+export async function sourceTreeDigest(extraFiles = []) {
+  if (!extraFiles.length && process.env.STUDY_SOURCE_TREE_DIGEST) return process.env.STUDY_SOURCE_TREE_DIGEST;
+  return digestWith((await scanSources(root)).hash, root, extraFiles);
+}
+
+/** Both cache keys of a test run from one walk: `source` is sourceTreeDigest() and `ui` is sourceTreeDigest(UI_MODULE_EXTRA_FILES). */
+export async function sourceTreeDigests({ base = root } = {}) {
+  const { hash, libFiles } = await scanSources(base);
+  const [source, ui] = await Promise.all([digestWith(hash, base, []), digestWith(hash, base, UI_MODULE_EXTRA_FILES)]);
+  return { source, ui, libFiles };
 }
 
 export async function writeCacheAtomically(file, contents) {

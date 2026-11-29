@@ -17,7 +17,7 @@ export const suiteDir = () => process.env.STUDY_TEST_SUITE_DIR || join(repoRoot,
 // Options the ordered runner understands; their values are never file names. Anything else (or a file) stays with `node --test`.
 // --test-timeout there is a limit per test (node --test applies it to each whole file when files run in their own processes).
 const ORDERED_FLAGS = new Set(['--core', '--smart', '--changed', '--include-slow', '--explain', '--list', '--quarantine', '--include-quarantined']);
-const ORDERED_OPTIONS = new Set(['--test-reporter', '--test-reporter-destination', '--test-concurrency', '--test-name-pattern', '--test-skip-pattern', '--shard', '--test-timeout', '--since']);
+const ORDERED_OPTIONS = new Set(['--test-reporter', '--test-reporter-destination', '--test-concurrency', '--test-name-pattern', '--test-skip-pattern', '--shard', '--test-timeout', '--since', '--plugin']);
 const QUARANTINE_DIRECTIVE_RE = /^\/\/\s*@(quarantine|flaky)(?=$|[\s:])(.*)$/i;
 // Every Node test option that takes a value, so that the value is not taken for a file.
 const VALUE_OPTIONS = new Set([...ORDERED_OPTIONS, '--test-shard', '--test-coverage-exclude', '--test-coverage-include',
@@ -98,6 +98,18 @@ export async function readDurations(file = durationsFile()) {
 
 /** The committed weights of tests/test-weights.json (a missing or damaged file is just empty, and every file then weighs the same). */
 export const readWeights = (file = weightsFile()) => readDurations(file);
+
+/**
+ * Which of a run's times may replace what is known about a file (#1929). A run in which tests were skipped did less than the file's work (without
+ * ffmpeg, minutes of decoding become a fraction of a second), so it never makes a file look shorter, and a file in which nothing ran records nothing.
+ * `counts`: key -> { ran, skipped } tests of this run; `known`: what this machine, or else the committed weights, say about each file.
+ */
+export function recordableDurations(measured, { counts = new Map(), known = {} } = {}) {
+  return Object.fromEntries(Object.entries(measured).filter(([key, ms]) => {
+    const { ran = 0, skipped = 0 } = counts.get(key) || {};
+    return !skipped || (ran > 0 && !(known[key] >= ms));
+  }));
+}
 
 /** Add `update` to the recorded durations (files not in it keep their old figure). Never throws: this is only a cache. */
 export async function mergeDurations(file, update) {

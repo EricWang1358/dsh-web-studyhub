@@ -7,17 +7,21 @@ import { useAsyncAction } from '../use-async.js';
 import { coursePaperDocuments } from '../../lib/contexts/generation/paper-selection.js';
 import { GENERATION_RULE_LIMITS, addGenerationRule, canAddGenerationRule } from '../../lib/course-rules.js';
 import { displayTitle } from '../../lib/document-title.js';
+import { useInjectCss } from '../shared.js';
+import css from './course-rules.css';
 
 const ACTION = 'generation.courseRules.extract';
 const NONE = { value: '', label: '—' };
 
-export default function CoursePaperRules({ data, course, value, onChange, disabled }) {
+/** `saveHint`: which button of the form around it saves what is added (课程设置's by default). */
+export default function CoursePaperRules({ data, course, value, onChange, disabled, saveHint }) {
+  useInjectCss(css, 'study-course-rules');
   return <Disclosure summary={ui('从样卷提炼守则')} lazy>
-    <PaperRuleForm key={`${data.root}\0${course}`} data={data} course={course} value={value} onChange={onChange} disabled={disabled} />
+    <PaperRuleForm key={`${data.root}\0${course}`} data={data} course={course} value={value} onChange={onChange} disabled={disabled} saveHint={saveHint} />
   </Disclosure>;
 }
 
-function PaperRuleForm({ data, course, value, onChange, disabled }) {
+function PaperRuleForm({ data, course, value, onChange, disabled, saveHint }) {
   const { call } = useStudy();
   const [first, setFirst] = useState(''), [second, setSecond] = useState('');
   const [preview, setPreview] = useState(null), [candidates, setCandidates] = useState(null);
@@ -84,7 +88,7 @@ function PaperRuleForm({ data, course, value, onChange, disabled }) {
         })}
       </ol>
       <Button size="sm" variant="secondary" disabled={locked || !selectedPapersExist || !selected.length} onClick={add}>{ui('添加勾选的守则')}</Button>
-      <Hint>{ui('加入后可以编辑。点击「保存课程信息」后才会用于出题。')}</Hint>
+      <Hint>{saveHint ?? ui('加入后可以编辑。点击「保存课程信息」后才会用于出题。')}</Hint>
     </>}
   </div>;
 }

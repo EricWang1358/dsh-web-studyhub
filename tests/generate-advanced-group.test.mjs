@@ -4,8 +4,8 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { loadUi } from './helpers/ui-module.mjs';
 
-/* 创建题组 (#1082, #1084): the engineering-looking group (题型配额与模块化规则) is a student's 「额外要求（可选）」, shut inside 「高级」 next to 花费上限 and open only when the form carries a value
-   of it; the words of the old group (业务规则模板名称, 启用此模块, 系统基础安全约束 …, 预览生效要求与阶段规则（零模型调用）) are gone from the page in both languages. Every picker row
+/* 创建题组 (#1082, #1084): the engineering-looking group (题型配额与模块化规则) is a student's 「额外要求（可选）」, shut inside 「定制 › 只这一次」 (#1642; 高级 keeps 花费上限) and open only when the form carries a
+   sentence of it; the words of the old group (业务规则模板名称, 启用此模块, 系统基础安全约束 …, 预览生效要求与阶段规则（零模型调用）) are gone from the page in both languages. Every picker row
    keeps a slot of fixed size for its index badge at the end of its facts line. */
 
 const m = await loadUi(`
@@ -29,21 +29,21 @@ const text = html => html.replace(/<[^>]+>/g, ' ').replace(/&quot;/g, '"').repla
 const EXTRA = /<details class="sh-disclosure[^"]*generate-extra"([^>]*)>/;
 const ENGINEERING = ['业务规则模板名称', '启用此模块', '系统基础安全约束', 'JSON 协议校验', '零模型调用', '题型配额与模块化规则', '预览生效要求与阶段规则', '独立审阅闭环', '规格版本', '请求最前'];
 
-test('the extra requirements are one fold inside 高级, next to 花费上限, shut by default', () => {
+test('the extra requirements are one fold inside 定制 › 只这一次, shut by default; 高级 keeps the spending limit', () => {
   const html = render(), fold = html.slice(html.indexOf('<details class="sh-disclosure generate-more'));
   const extra = EXTRA.exec(fold);
   assert.ok(extra, '额外要求 is its own fold');
   assert.doesNotMatch(extra[1], /\sopen/, 'shut with the defaults');
   assert.match(extra[1], /data-tour="generate-extra"/, 'the anchor 找功能 lights');
   assert.ok(text(fold).includes('额外要求（可选）'), 'named for a student');
-  const advanced = fold.indexOf('aria-label="高级"');
-  assert.ok(advanced > 0, 'the group is 高级');
-  assert.ok(fold.indexOf('data-tour="generate-budget"') > advanced && fold.indexOf('generate-extra') > advanced, '花费上限 and 额外要求 are both under 高级');
+  const once = fold.indexOf('aria-label="只这一次"'), advanced = fold.indexOf('aria-label="高级"');
+  assert.ok(once > fold.indexOf('data-tour="generate-custom"') && extra.index > once && extra.index < advanced, '额外要求 is under 定制 › 只这一次');
+  assert.ok(advanced > 0 && fold.indexOf('data-tour="generate-budget"') > advanced, '花费上限 is under 高级');
   assert.doesNotMatch(text(fold), /花费 /, 'no separate 花费 group');
 });
 
-test('a quota or a module of the form opens the fold, so nothing the learner set is hidden', () => {
-  assert.match(EXTRA.exec(render({ kinds: ['quiz', 'open'], kind: 'quiz', kindCounts: { quiz: 3, open: 1 } }))[1], /\sopen/);
+test('a module of the form opens the fold, so nothing the learner set is hidden; a count per type stands outside it, in 考察方式', () => {
+  assert.doesNotMatch(EXTRA.exec(render({ kinds: ['quiz', 'open'], kind: 'quiz', kindCounts: { quiz: 3, open: 1 } }))[1], /\sopen/);
   assert.match(EXTRA.exec(render({ moduleOverrides: { reasoning: { enabled: true, instruction: '多考边界条件' } } }))[1], /\sopen/);
   assert.doesNotMatch(EXTRA.exec(render({ kinds: ['quiz', 'open'], kind: 'quiz' }))[1], /\sopen/, 'two types on their own are not a quota');
   assert.equal(m.form.extraValuesOf({ ...gen }), false);

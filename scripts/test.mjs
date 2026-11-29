@@ -1,5 +1,5 @@
 /* Every test run has a fresh machine-settings home and no inherited provider credentials.
-   node scripts/test.mjs [--fast] [node --test options] [test files]
+   node scripts/test.mjs [--fast] [--plugin=NAME [--list --explain]] [node --test options] [test files]
    A plain full run measures the reader's scroll budget alone, then starts the longest remaining files first
    (scripts/qa/run-tests.mjs also limits how long one test or one file may take)
    and takes turns with other full runs on the machine
@@ -10,7 +10,7 @@ import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { availableParallelism, constants, tmpdir } from 'node:os';
 import { join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildPreview, sourceTreeDigest, UI_MODULE_EXTRA_FILES } from './build.mjs';
+import { buildPreview, sourceTreeDigests } from './build.mjs';
 import { scrubSecrets } from './qa/env.mjs';
 import { startTestChromium } from './qa/browser.mjs';
 import { writeTestSources } from './qa/test-source-cache.mjs';
@@ -52,10 +52,12 @@ try {
   const env = { STUDY_QA_ACTION_TIMEOUT_MS: '120000', ...scrubSecrets(process.env), DSH_HOME: home, STUDY_NO_CALIBRATION: '1',
     ...(report ? { STUDY_TEST_NETWORK_REPORT_FILE: reportFile } : {}) };
   const guard = new URL('./qa/test-preload.mjs', import.meta.url).href;
+  // --list only prints what would run: it queues behind nothing and builds nothing. A --plugin run may turn out to be the full suite, so it queues like one.
+  const listing = args.includes('--list');
   // Full runs queue behind each other; a targeted or fast run does not queue but takes fewer workers while a full run is going.
   let reduced = false;
   if (process.env.STUDY_TEST_NO_LOCK !== '1') {
-    if (files || subset) reduced = !!await fullRunHolder();
+    if (files || subset || listing) reduced = !!await fullRunHolder();
     else {
       lock = await acquireFullRunLock({ signal: abort.signal, log: line => console.error(line),
         pollMs: Number(process.env.STUDY_TEST_LOCK_POLL_MS) || POLL_MS, maxWaitMs: Number(process.env.STUDY_TEST_LOCK_WAIT_MS) || MAX_WAIT_MS });
@@ -63,29 +65,27 @@ try {
     }
   }
   if (!receivedSignal) {
-    if (process.platform === 'win32' && ordered && (!subset || fast) && !args.includes('--list') && !process.env.STUDY_TEST_SUITE_DIR) {
-      if (!subset) {
-        // Without an available server, the existing per-test launch still reports missing browser or system dependencies.
-        browserServer = await startTestChromium().catch(() => null);
-        if (browserServer) env.STUDY_TEST_BROWSER_ENDPOINT = browserServer.wsEndpoint();
-      }
+    const isolatedWorkers = process.platform === 'win32' && ordered && (!subset || fast) && !args.includes('--list') && !process.env.STUDY_TEST_SUITE_DIR;
+    if (isolatedWorkers && !subset) {
+      // Without an available server, the existing per-test launch still reports missing browser or system dependencies.
+      browserServer = await startTestChromium().catch(() => null);
+      if (browserServer) env.STUDY_TEST_BROWSER_ENDPOINT = browserServer.wsEndpoint();
+    }
+    if (!process.env.STUDY_TEST_SUITE_DIR && process.env.STUDY_BUILD_CACHE !== '0') {
+      // One walk of ui/ and lib/ gives both cache keys and the list of library files for the source archive below.
+      const scan = env.STUDY_SOURCE_TREE_DIGEST && env.STUDY_UI_TREE_DIGEST ? null : await sourceTreeDigests();
+      const srcDigest = env.STUDY_SOURCE_TREE_DIGEST || scan.source;
+      env.STUDY_SOURCE_TREE_DIGEST = srcDigest;
+      env.STUDY_UI_TREE_DIGEST ||= scan.ui;
       // Fast and full launch the same isolated Node workers. Both can read their verified library sources from one file.
-      if (env.STUDY_BUILD_CACHE !== '0') {
+      if (isolatedWorkers) {
         const sourceCache = join(runDir, 'sources.bin');
         try {
-          writeTestSources(join(repoRoot, 'lib'), sourceCache);
+          writeTestSources(join(repoRoot, 'lib'), sourceCache, scan?.libFiles);
           env.STUDY_TEST_SOURCE_CACHE = sourceCache;
         } catch { /* A source can move while starting a run. Use the native loader for that run. */ }
       }
-    }
-    if (!process.env.STUDY_TEST_SUITE_DIR && process.env.STUDY_BUILD_CACHE !== '0') {
-      const [srcDigest, uiDigest] = await Promise.all([
-        env.STUDY_SOURCE_TREE_DIGEST || sourceTreeDigest(),
-        env.STUDY_UI_TREE_DIGEST || sourceTreeDigest(UI_MODULE_EXTRA_FILES),
-      ]);
-      env.STUDY_SOURCE_TREE_DIGEST = srcDigest;
-      env.STUDY_UI_TREE_DIGEST = uiDigest;
-      if (ordered && (!subset || process.argv.includes('--include-slow'))) {
+      if (ordered && !listing && (!subset || process.argv.includes('--include-slow'))) {
         const previewDir = join(runDir, 'test-preview', srcDigest);
         await buildPreview({ outdir: previewDir, sourceDigest: srcDigest });
         env.STUDY_TEST_PREVIEW_DIR = previewDir;

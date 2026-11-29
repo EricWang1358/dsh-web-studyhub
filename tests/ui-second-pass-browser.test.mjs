@@ -481,6 +481,7 @@ test('the second UI pass: what a learner sees', { timeout: 900000 }, async (t) =
     try {
       await goTo(page, 'generate');
       await page.locator('.generate-more > summary').first().click();
+      await page.locator('.generate-custom > summary').first().click();
       await page.locator('[data-tour="generate-reference"] summary').first().click();
       await page.locator('input[type="range"]').first().waitFor({ timeout: 15000 });
       const drawn = await page.evaluate(() => {

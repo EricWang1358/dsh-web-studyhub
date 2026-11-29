@@ -36,7 +36,7 @@ import { useRetrievalStatus } from './retrieval-status.js';
 import { joinMeta } from './format.js';
 import {
   DIFFICULTIES, LANGUAGES, LEARNER_LEVELS, appendFocus, applySuggestion, autoOf, customCountOf, courseHasCaseExam, coverageStructure,
-  NOTATION_CHOICES, caseEvidence, chosenOptions, difficultyNote, estimateMinutes, estimateRequestOf, importDialog, kindNote, kindsOfForm, kindsPatch, extraValuesOf, learnerLevelLabel, learnerLevelNote, moreValuesOf, notationNote, roleOpenByDefault, selectionStats, summaryLine,
+  NOTATION_CHOICES, caseEvidence, chosenOptions, customValuesOf, difficultyNote, estimateMinutes, estimateRequestOf, importDialog, kindNote, kindsOfForm, kindsPatch, learnerLevelLabel, learnerLevelNote, moreValuesOf, notationNote, roleOpenByDefault, selectionStats, summaryLine,
 } from './generate-form.js';
 import { DEFAULT_LEVEL, levelOf } from '../lib/coverage-strength.js';
 import { writesInOnePass } from '../lib/one-pass/route.js';
@@ -50,8 +50,9 @@ import homeCss from './generate-home.css';
 import formCss from './generate-form.css';
 import focusIntakeCss from './focus-intake.css';
 import CaseCreate from './CaseCreate.jsx';
-import ReferenceQuestions from './ReferenceQuestions.jsx';
-import GenerationTransparency, { EffectiveRequirementsStrip } from './GenerationTransparency.jsx';
+import GenerateCustom from './GenerateCustom.jsx';
+import { clearGenerateCustom, peekGenerateCustom } from './generate-custom-focus.js';
+import { EffectiveRequirementsStrip } from './GenerationTransparency.jsx';
 import { FormGroup, FormRow } from './generate-rows.jsx';
 import { referenceSelection } from './reference-questions.js';
 import { useLiveEffect } from './use-async.js';
@@ -148,15 +149,23 @@ export default function Generate({
   // Shut, it still says the choices a run will use that are not the plain defaults (a difficulty, a language, a formula style), saved ones included (#1082).
   const chosen = chosenOptions(gen, generationFormDefaults());
   const [moreChoice, setMoreChoice] = React.useState(null);
+  // A link that asked for 定制 (考试教练, #1642): the page opens with it open and in view.
+  const [customAsked] = React.useState(peekGenerateCustom);
+  const pageRef = React.useRef(null);
+  React.useEffect(() => {
+    clearGenerateCustom();
+    if (!customAsked) return undefined;
+    const timer = setTimeout(() => pageRef.current?.querySelector('[data-tour="generate-custom"]')?.scrollIntoView({ block: 'start' }), 0);
+    return () => clearTimeout(timer);
+  }, [customAsked]);
   const [courseOpen, setCourseOpen] = React.useState(false);
 
   const activeCourseRecord = (data.courses || []).find((course) => course?.name === generationCourse);
-  const foldOpen = moreChoice ?? (moreValuesOf(gen, saved) || roleOpenByDefault({ goal, focus: data.focus, course: activeCourseRecord, role: gen.role }));
+  const foldOpen = moreChoice ?? (customAsked || moreValuesOf(gen, saved) || roleOpenByDefault({ goal, focus: data.focus, course: activeCourseRecord, role: gen.role }));
   const setMoreOpen = (open) => setMoreChoice(open);
-  // 额外要求 inside it: shut unless a quota or a module is already set, so nothing set is hidden.
-  const [extraChoice, setExtraChoice] = React.useState(null);
-  const extraOpen = extraChoice ?? extraValuesOf(gen);
-  const setExtraOpen = (open) => setExtraChoice(open);
+  // 定制 inside it: shut unless this run carries a value of it (or a link asked for it). An unsaved 出题守则 in it is said beside the button.
+  const [customChoice, setCustomChoice] = React.useState(null);
+  const [rulesDirty, setRulesDirty] = React.useState(false);
   // The steps' buttons: 只出这一步 narrows the selection to the step and goes back to the ordinary form with the step's own count.
   const narrowToStep = (step) => { setSelectedSources(step.sourceIds); setGen({ ...gen, customCount: String(step.count), ...(step.focus ? { focus: step.focus } : {}) }); setChosenMode(MODES.single); };
   const focusBox = React.useRef(null);
@@ -247,7 +256,7 @@ export default function Generate({
   const estimating = !pathMode && !formBlocked && validSelectedSources.length > 0;
   const barRoom = useStickyRoom('--generate-bar-room');
   return (
-    <section className="page generate-page">
+    <section className="page generate-page" ref={pageRef}>
       <PageHeader className="generate-header" title={ui("出一组新题")}
         description={ui("用你的资料让 AI 出题；已经有现成的题目，也可以直接导入。")}
         actions={pageAvailable(data, 'examcoach') ? <Button iconEnd="arrow-right" variant="quiet" className="sh-btn--flush-start sh-btn--flush-end" onClick={() => setPage?.('examcoach')}>{ui("去教练先校准考法")}</Button> : undefined} />
@@ -336,8 +345,8 @@ export default function Generate({
               {/* Shut, its summary says the choices that are not the defaults, each whole (they wrap after a 「·」, ui/generate-form.css); open, its hint on one line,
                   as with none chosen, and the choices are not drawn: a choice picked inside the open fold moves nothing (round 7). */}
               <Disclosure className="generate-more" bodyClassName="generate-more__body" data-tour="generate-more" summary={ui("更多选项")} open={foldOpen} onToggle={setMoreOpen}
-                meta={chosen.length ? <span className="generate-more__meta"><span className="generate-more__hint">{ui("题量、想练什么、难度、花费、额外要求")}</span><span className="generate-more__choices">{chosen.map((choice, at) => <React.Fragment key={at}>{at ? " " : ""}<span className="generate-more__choice">{at < chosen.length - 1 ? `${choice} ·` : choice}</span></React.Fragment>)}</span></span>
-                  : ui("题量、想练什么、难度、花费、额外要求")}>
+                meta={chosen.length ? <span className="generate-more__meta"><span className="generate-more__hint">{ui("题量、想练什么、难度、花费、定制")}</span><span className="generate-more__choices">{chosen.map((choice, at) => <React.Fragment key={at}>{at ? " " : ""}<span className="generate-more__choice">{at < chosen.length - 1 ? `${choice} ·` : choice}</span></React.Fragment>)}</span></span>
+                  : ui("题量、想练什么、难度、花费、定制")}>
                 {/* The matrix of 出题方式: the 覆盖强度 (with 自定义 and 自动补到完整), the depth, and the rough cost of every combination. */}
                 {!pathMode && <FormGroup title={ui("出题方式与题量")}>
                   <FormRow label={ui("覆盖强度")} data-tour="generate-coverage">
@@ -371,11 +380,6 @@ export default function Generate({
                       {activeFocusCount > 0 ? ui("修改重点") : ui("录入重点…")}
                     </Button>
                   </div>
-                  <ReferenceQuestions sources={data.sources} selected={referenceSourceIds} evidenceIds={selectedSources}
-                    limits={gen.referenceLimits} onLimitsChange={referenceLimits => setGen({ ...gen, referenceLimits })}
-                    format={gen.referenceFormat} onFormatChange={referenceFormat => setGen({ ...gen, referenceFormat })}
-                    onChange={ids => setGen({ ...gen, referenceSourceIds: ids })} onImport={() => openReferenceImport()}
-                    courses={data.focus?.courses} />
                 </FormGroup>
                 <FormGroup title={ui("难度与语言")}>
                   <FormRow label={ui("难度")} data-tour="generate-difficulty">
@@ -400,6 +404,9 @@ export default function Generate({
                     <p className="generate-note">{notationNote()}</p>
                   </FormRow>
                 </FormGroup>
+                {/* How the run is asked to write (#1642): the course's rules, this run's own words and 考察方式, one fold; the default needs none of it. */}
+                <GenerateCustom data={data} course={generationCourse} gen={gen} setGen={setGen} selectedSources={selectedSources} plannedGoal={plannedGoal} focusCount={activeFocusCount}
+                  pathMode={pathMode} open={customChoice ?? (customAsked || customValuesOf(gen))} onToggle={setCustomChoice} onImportReference={() => openReferenceImport()} onRulesDirty={setRulesDirty} />
                 <FormGroup title={ui("题组信息")}>
                   <FormRow label={ui("题组名称（可选）")} htmlFor="generate-title">
                     <input id="generate-title" className="generate-row__input" value={gen.title || ""} onChange={(e) => setGen({ ...gen, title: e.target.value })} placeholder={ui("例如：数据库 · 索引与事务")} />
@@ -414,11 +421,6 @@ export default function Generate({
                 {!pathMode && <FormGroup title={ui("高级")}>
                   <CoverageStrength compact part="spend" level={level} customCount={gen.customCount ?? ''} state={planned} stats={stats} enabled={selectedSources.length > 0 && !referenceState.reason} disabled={busy}
                     budget={gen.tokenBudget ?? ''} onBudget={(tokenBudget) => setGen({ ...gen, tokenBudget })} />
-                  {/* Quotas per question type and the learner's own wording for how to ask (lib/generation-modules.js): shut unless the form carries one. */}
-                  <Disclosure className="generate-extra" bodyClassName="generate-fold__body" data-tour="generate-extra" summary={ui("额外要求（可选）")} meta={ui("各题型题数、补充要求")} open={extraOpen} onToggle={setExtraOpen}>
-                    <GenerationTransparency gen={gen} setGen={setGen} sourceIds={selectedSources} sources={data.sources} plannedGoal={plannedGoal}
-                      focusCount={activeFocusCount} rules={generationRulesOf(data, generationCourse)} />
-                  </Disclosure>
                 </FormGroup>}
               </Disclosure>
               {!pathMode && custom && selectedPdfPages > custom && <InlineMessage tone="warning">{uiFormat("已选 {0} 页 PDF，计划生成 {1} 题。题数少于页数，不能保证逐页考察；可缩小页码范围、取消自定义题数，或按覆盖强度出题。", [selectedPdfPages, custom])}</InlineMessage>}
@@ -456,8 +458,9 @@ export default function Generate({
               {model.ready && blocked && (retrievalMode ? <Hint>{ui("写下主题后才能生成。")}</Hint>
                 : <InlineMessage tone="warning">{ui("所选资料超过一次生成的上限。请按章节缩小选择，或按上面的建议用检索工具。")}</InlineMessage>)}
               {model.ready && !blocked && !pathMode && invalidQuota && (
-                <InlineMessage tone="warning">{ui("请到「更多选项 › 额外要求」为至少一种题型分配 1 道题。")}</InlineMessage>
+                <InlineMessage tone="warning">{ui("请到「更多选项 › 定制 › 考察方式」为至少一种题型分配 1 道题。")}</InlineMessage>
               )}
+              {model.ready && rulesDirty && <InlineMessage tone="warning">{ui("本课守则有改动还没保存（在「更多选项 › 定制」里保存）。")}</InlineMessage>}
               {model.ready && !blocked && referenceState.reason && (
                 <InlineMessage tone="warning">{referenceState.reason}</InlineMessage>
               )}

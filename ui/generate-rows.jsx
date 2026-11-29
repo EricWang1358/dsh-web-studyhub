@@ -4,9 +4,9 @@ import React from 'react';
    (generate-form.css: the label column on wide panes, stacked on narrow ones). */
 
 /** A purpose in 更多选项: a small title over its rows. */
-export function FormGroup({ title, children }) {
+export function FormGroup({ title, children, ...rest }) {
   return (
-    <div className="generate-group" role="group" aria-label={title}>
+    <div className="generate-group" role="group" aria-label={title} {...rest}>
       <p className="generate-group__title">{title}</p>
       {children}
     </div>
