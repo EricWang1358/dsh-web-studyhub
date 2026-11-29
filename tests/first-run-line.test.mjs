@@ -561,6 +561,7 @@ test('the line\'s summary is 创建题组\'s summary sentence plus the types, an
   const data = library({ sources: [{ ...mine, text: '进程是资源分配的单位。'.repeat(40) }] });
   const sentence = m.summaryLine({ ...m.selectionStats(data.sources, ['s1']), count: 12, difficulty: gen.difficulty, language: gen.language });
   assert.equal(m.firstDeckSummary({ data, gen, sourceIds: ['s1'], goal: 12 }), `${sentence} · 单选测验`);
+  assert.equal(m.firstDeckSummary({ data, gen: { ...gen, learnerLevel: 'zero' }, sourceIds: ['s1'], goal: 12 }), `${sentence} · 零基础 · 单选测验`);
   assert.match(m.firstDeckSummary({ data, gen, sourceIds: ['s1'] }), /^将从 1 份资料出题/, 'before the estimate: no number made up');
   assert.equal(m.firstDeckSummary({ data, gen, sourceIds: [] }), '');
   // The estimate request is the one 创建题组 asks with (estimateRequestOf), and 创建题组 uses it too.
@@ -583,7 +584,7 @@ test('出第一组题 sends 创建题组\'s request, says so, and starts the nex
   m.setUiLanguage('zh');
   const sent = [], notices = [], gens = [];
   const act = async (action, args, then) => { sent.push({ action, args }); then?.({ id: 'job-1', status: 'running' }); };
-  const gen = { ...m.generationFormDefaults({}), title: '我的题组' };
+  const gen = { ...m.generationFormDefaults({}), title: '我的题组', learnerLevel: 'zero' };
   let started = null;
   await m.startGeneration({ act, notify: (notice) => notices.push(notice), setGen: (next) => gens.push(next(gen)), data: library({ sources: [mine] }), gen, course: '',
     sourceIds: ['s1'], then: (job) => { started = job; } });
@@ -592,6 +593,7 @@ test('出第一组题 sends 创建题组\'s request, says so, and starts the nex
   assert.deepEqual(sent[0].args, m.generationRequest(gen, { course: '', sourceIds: ['s1'] }));
   assert.deepEqual(notices, [], 'the card the learner lands on says the deck is running: no toast that says it again (#677)');
   assert.equal(gens[0].title, '', 'the form is clean for the next deck');
+  assert.equal(gens[0].learnerLevel, '', 'a one-run choice is cleared for the next deck');
   assert.equal(started.id, 'job-1');
 });
 

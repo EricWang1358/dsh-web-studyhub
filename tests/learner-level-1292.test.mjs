@@ -18,6 +18,7 @@ import {
   runPrereqGapScan,
 } from '../lib/contexts/generation/generate/prereq-gap-scan.js';
 import { loadUi } from './helpers/ui-module.mjs';
+import { queueSteps } from '../ui/generation-path-flow.js';
 
 const CJK_RE = /[\u4e00-\u9fff]/;
 
@@ -182,25 +183,40 @@ test('#1292-4: Generate form helpers and Generate.jsx expose learnerLevel with T
   const ui = await loadUi(`
     export { setUiLanguage } from './ui/i18n.js';
     export { LEARNER_LEVELS, learnerLevelNote, chosenOptions, moreValuesOf, generationRequest, estimateRequestOf } from './ui/generate-form.js';
+    export { freshGeneration, generationFormDefaults } from './ui/generation-status.js';
+    export { previewRows } from './ui/generation-preview.js';
     export { default as Generate } from './ui/Generate.jsx';
     export { StudyServicesContext } from './ui/study-context.jsx';
   `);
 
   assert.deepEqual(ui.LEARNER_LEVELS.map(x => x.value), ['', 'zero', 'rusty', 'sprint']);
 
-  // Default empty learnerLevel stays absent from requests & chosenOptions
+  // A form without a learner level inherits the library default. A deliberate empty choice overrides it.
+  const inheritedReq = ui.generationRequest({ kind: 'quiz', kinds: ['quiz'], difficulty: 'mixed', language: '中文' }, { course: 'DB', sourceIds: ['s1'] });
+  assert.equal('learnerLevel' in inheritedReq, false);
   const defaultReq = ui.generationRequest({ kind: 'quiz', kinds: ['quiz'], difficulty: 'mixed', language: '中文', learnerLevel: '' }, { course: 'DB', sourceIds: ['s1'] });
-  assert.equal('learnerLevel' in defaultReq, false);
+  assert.equal(defaultReq.learnerLevel, '');
   const zeroReq = ui.generationRequest({ kind: 'quiz', kinds: ['quiz'], difficulty: 'mixed', language: '中文', learnerLevel: 'zero' }, { course: 'DB', sourceIds: ['s1'] });
   assert.equal(zeroReq.learnerLevel, 'zero');
 
   const zeroEstReq = ui.estimateRequestOf({ kind: 'quiz', kinds: ['quiz'], difficulty: 'mixed', language: '中文', learnerLevel: 'zero' }, { course: 'DB', sourceIds: ['s1'] });
   assert.equal(zeroEstReq.learnerLevel, 'zero');
   const defaultEstReq = ui.estimateRequestOf({ kind: 'quiz', kinds: ['quiz'], difficulty: 'mixed', language: '中文', learnerLevel: '' }, { course: 'DB', sourceIds: ['s1'] });
-  assert.equal('learnerLevel' in defaultEstReq, false);
+  assert.equal(defaultEstReq.learnerLevel, '');
 
   assert.equal(ui.moreValuesOf({ difficulty: 'mixed', language: '中文', learnerLevel: 'zero' }, { difficulty: 'mixed', language: '中文', learnerLevel: '' }), true);
   assert.equal(ui.chosenOptions({ difficulty: 'mixed', language: '中文', learnerLevel: 'zero' }, { difficulty: 'mixed', language: '中文', learnerLevel: '' }).length, 1);
+
+  const ordinary = ui.generationFormDefaults({});
+  const beginner = { ...ordinary, learnerLevel: 'zero' };
+  const steps = [{ count: 1, sourceIds: ['s1'] }, { count: 2, sourceIds: ['s2'] }];
+  const calls = [];
+  const call = async (_action, args) => { calls.push(args.learnerLevel); return {}; };
+  await queueSteps(call, steps, beginner);
+  await queueSteps(call, steps, ui.freshGeneration(beginner, {}));
+  assert.deepEqual(calls, ['zero', 'zero', '', '']);
+  assert.equal(ui.previewRows({ gen: beginner }).find(row => row.key === 'learnerLevel')?.value, '零基础');
+  assert.ok(ui.previewRows({ gen: ordinary }).every(row => row.key !== 'learnerLevel'));
 
   ui.setUiLanguage('en');
   try {
