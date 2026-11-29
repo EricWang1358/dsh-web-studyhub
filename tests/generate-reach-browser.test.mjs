@@ -176,6 +176,18 @@ test('#1082: with five materials ticked, 生成并检查题组 is on the first s
       assert.equal(first.primaries, 1, `${tag}: one primary in view`);
       assert.equal(first.countInView, true, `${tag}: the one-line count is in view with it`);
 
+      const info = page.locator('[data-generate-estimate]').getByRole('button');
+      assert.equal(await page.locator('.generate-page [data-token-estimate]').count(), 1, `${tag}: one estimate for generation`);
+      const beforeDetails = await barBox(page);
+      await info.press('Enter');
+      const details = page.getByRole('dialog').filter({ has: page.locator('.token-estimate__stages') });
+      await details.waitFor();
+      assert.ok(await details.locator('.token-estimate__stages li').count() > 0, `${tag}: the stages are in the estimate details`);
+      await page.keyboard.press('Escape');
+      await details.waitFor({ state: 'detached' });
+      assert.ok(await info.evaluate(button => button === document.activeElement), `${tag}: focus returns to the estimate button`);
+      assert.deepEqual(await barBox(page), beforeDetails, `${tag}: opening details leaves the sticky bar in place`);
+
       // Tab from the first material to the button: every control on the way is in view and not under the bar
       await boxes.first().focus();
       const covered = [];

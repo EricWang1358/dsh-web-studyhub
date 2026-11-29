@@ -1,9 +1,11 @@
+import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { spawnPipeProcess } from '../adapters/cli/process-runner.mjs';
+import { importExample } from '../../../lib/deck-format.js';
+import { runProcess, spawnPipeProcess } from '../adapters/cli/process-runner.mjs';
 import { stageRuntime } from './stage-runtime.mjs';
 
 const HANDSHAKE_TIMEOUT_MS = 15_000;
@@ -82,6 +84,75 @@ async function verifyUnauthenticatedRejected(baseUrl) {
   }
 }
 
+async function callStagedCli({ nodeBin, cliPath, libraryDir, tempRoot }, action, args = {}) {
+  const res = await runProcess({
+    command: nodeBin,
+    args: [cliPath, 'call', action, '--stdin', '--root', libraryDir],
+    stdinText: JSON.stringify(args),
+    cwd: tempRoot,
+    env: { ...process.env, NODE_PATH: '', DSH_HOME: join(tempRoot, 'home') },
+    timeoutMs: 45_000,
+  });
+  if (res.code !== 0) {
+    throw new Error(`Staged study-cli.mjs ${action} failed (code=${res.code}, timedOut=${res.timedOut}): ${res.stderr}`);
+  }
+  return JSON.parse(res.stdout);
+}
+
+async function verifyStagedStudyCli(paths) {
+  const context = await callStagedCli(paths, 'library.context', { area: 'bankMaintenance' });
+  assert.equal(context.library, paths.libraryDir);
+  assert.match(context.contract, /draft\.check/);
+  const imported = await callStagedCli(paths, 'deck.import', { text: importExample('flashcard'), draft: true });
+  assert.equal(imported.drafted, 1);
+  const { draftId: id, draftVersion } = imported.results[0];
+  const checked = await callStagedCli(paths, 'draft.check', { id, draftVersion });
+  assert.equal(checked.id, id);
+  assert.equal(checked.draftVersion, draftVersion);
+  assert.equal(checked.destination, null);
+  assert.deepEqual(checked.rejectedIssues, {});
+  assert.equal(checked.uncheckedIds.length, 1, 'a freshly imported card still needs independent review');
+  const snapshot = await callStagedCli(paths, 'snapshot');
+  assert.deepEqual(snapshot.drafts.map((draft) => draft.id), [id]);
+  assert.deepEqual(snapshot.decks, [], 'the offline check keeps the bank in drafts');
+}
+
+const samePath = (a, b) => resolve(String(a || '')).toLowerCase() === resolve(String(b || '')).toLowerCase();
+
+function verifyStagedStudyPaths({ cfg, binding, runtimeDir, stagedNode }) {
+  const expectedCliPath = join(runtimeDir, 'scripts', 'study-cli.mjs');
+  const reported = [cfg, binding];
+  if (reported.some((view) => view?.studyCliPath !== expectedCliPath)) {
+    throw new Error(`Expected staged studyCliPath ${expectedCliPath}, got config=${cfg?.studyCliPath} binding=${binding?.studyCliPath}`);
+  }
+  // the hand-off command runs this node: the portable one the app ships, not a node from PATH
+  if (reported.some((view) => !view?.studyNodePath || !samePath(view.studyNodePath, stagedNode))) {
+    throw new Error(`Expected staged studyNodePath ${stagedNode}, got config=${cfg?.studyNodePath} binding=${binding?.studyNodePath}`);
+  }
+  return expectedCliPath;
+}
+
+async function verifyStagedSidecarRpc({ baseUrl, token, runtimeDir, stagedNode, libraryDir, tempRoot }) {
+  await verifyUnauthenticatedRejected(baseUrl);
+  await rpcCall(baseUrl, token, 'snapshot');
+  const cfg = await rpcCall(baseUrl, token, 'desktop.config.get', { uiLanguage: 'zh' });
+  const binding = await rpcCall(baseUrl, token, 'binding.get');
+  const expectedCliPath = verifyStagedStudyPaths({ cfg, binding, runtimeDir, stagedNode });
+  await verifyStagedStudyCli({ nodeBin: stagedNode, cliPath: expectedCliPath, libraryDir, tempRoot });
+  await rpcCall(baseUrl, token, 'desktop.providers.scan', { uiLanguage: 'en' });
+  await rpcCall(baseUrl, token, 'retrieval.status');
+}
+
+async function closeAndWaitForExit(proc) {
+  const exitStart = Date.now();
+  proc.stdin.end();
+  const exitResult = await waitForExit(proc, EXIT_TIMEOUT_MS);
+  if (exitResult.code !== 0) {
+    throw new Error(`Expected staged sidecar clean exit code 0, got code=${exitResult.code} signal=${exitResult.signal}`);
+  }
+  return Date.now() - exitStart;
+}
+
 export async function runStagedRuntimeSmoke() {
   const started = Date.now();
   const tempRoot = await mkdtemp(join(tmpdir(), 'studyhub-staged-smoke-'));
@@ -113,11 +184,11 @@ export async function runStagedRuntimeSmoke() {
         LOCALAPPDATA: localAppData,
       },
     });
-    proc.stderr?.on('data', (chunk) => stderrChunks.push(Buffer.from(chunk)));
-    proc.stdin?.on('error', () => {});
+    proc.stderr.on('data', (chunk) => stderrChunks.push(Buffer.from(chunk)));
+    proc.stdin.on('error', () => {});
 
     const handshakeLinePromise = readFirstStdoutLine(proc, stderrChunks, HANDSHAKE_TIMEOUT_MS);
-    proc.stdin?.write(`${JSON.stringify({ token })}\n`, 'utf8');
+    proc.stdin.write(`${JSON.stringify({ token })}\n`, 'utf8');
     const handshakeLine = await handshakeLinePromise;
     const parsed = JSON.parse(handshakeLine);
     if (!Number.isInteger(parsed?.port) || parsed.port <= 0) {
@@ -125,29 +196,22 @@ export async function runStagedRuntimeSmoke() {
     }
 
     const baseUrl = `http://127.0.0.1:${parsed.port}`;
-    await verifyUnauthenticatedRejected(baseUrl);
-    await rpcCall(baseUrl, token, 'snapshot');
-    await rpcCall(baseUrl, token, 'desktop.config.get', { uiLanguage: 'zh' });
-    await rpcCall(baseUrl, token, 'desktop.providers.scan', { uiLanguage: 'en' });
-    await rpcCall(baseUrl, token, 'retrieval.status');
-
-    const exitStart = Date.now();
-    proc.stdin?.end();
-    const exitResult = await waitForExit(proc, EXIT_TIMEOUT_MS);
+    await verifyStagedSidecarRpc({ baseUrl, token, runtimeDir, stagedNode, libraryDir, tempRoot });
+    const eofExitMs = await closeAndWaitForExit(proc);
     proc = null;
-    if (exitResult.code !== 0) {
-      throw new Error(`Expected staged sidecar clean exit code 0, got code=${exitResult.code} signal=${exitResult.signal}`);
-    }
 
     return {
       version: staged.version,
       productionPackages: staged.productionPackages,
       port: parsed.port,
-      eofExitMs: Date.now() - exitStart,
+      eofExitMs,
       totalMs: Date.now() - started,
     };
   } finally {
-    if (proc) proc.kill();
+    if (proc) {
+      await proc.kill();
+      await waitForExit(proc, EXIT_TIMEOUT_MS);
+    }
     await rm(tempRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 }

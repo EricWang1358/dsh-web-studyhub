@@ -1,7 +1,7 @@
 import { ui, uiFormat } from "./i18n.js";
 import React, { useState } from "react";
 import CourseField from './CourseField.jsx';
-import { Button, Combobox, SegmentedControl, Tooltip } from './components/index.js';
+import { Button, Combobox, Field, SegmentedControl, TextInput, Tooltip } from './components/index.js';
 import { handOffTip } from './hand-off/use-hand-off.js';
 import { useInjectCss } from './shared.js';
 import handOffCss from './hand-off/hand-off.css';
@@ -9,6 +9,7 @@ import ModelSetupGate from './ModelSetupGate.jsx';
 import { modelReadiness } from './generation-status.js';
 import { INGEST_KINDS, INGEST_MISTAKES } from './agent-prompts/ingest.js';
 import { deckChoices, deckEntries } from './deck-picker-entries.js';
+import { isDeckMergeTarget } from './deck-destinations.js';
 import { HandOff } from './hand-off/HandOff.jsx';
 import { useStudy } from './study-context.jsx';
 
@@ -16,7 +17,7 @@ import { useStudy } from './study-context.jsx';
 export default function Ingest({ data, start, onOpenSettings }) {
   const { busy } = useStudy();
   useInjectCss(handOffCss, 'study-hand-off');
-  const decks = data.decks.filter(d => !d.archived && !d.systemKind);
+  const decks = data.decks.filter(isDeckMergeTarget);
   const currentCourse = data.focus?.course ?? '';
   const [target, setTarget] = useState(() => decks.find(d => (d.course ?? d.folder ?? '') === currentCourse)?.id || 'new'),
     [title, setTitle] = useState(""),
@@ -25,7 +26,7 @@ export default function Ingest({ data, start, onOpenSettings }) {
     [kind, setKind] = useState("auto"),
     [mistakes, setMistakes] = useState("auto");
   const selectedDeck = decks.find(deck => deck.id === target);
-  const newDeck = target === "new";
+  const newDeck = !selectedDeck;
   // Decks under their course (the current course first, ui/deck-picker-entries.js); 新建题组 is a footer action of the picker, not a row in it.
   const deckOptions = deckEntries(deckChoices(decks, data));
   return (
@@ -51,20 +52,13 @@ export default function Ingest({ data, start, onOpenSettings }) {
         {!newDeck && selectedDeck && <p className="muted">{ui('课程归属')} · {(selectedDeck.course ?? selectedDeck.folder) || ui('未分类')}</p>}
         {newDeck && <CourseField value={course} onChange={setCourse} courses={data.focus?.courses || []} />}
         {newDeck && (
-          <div className="two-col">
-            <label>{ui("题组名称")}<input
-                required
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder={ui("例如：数据结构 · 错题")}
-              />
-            </label>
-            <label>{ui("所在目录（可选）")}<input
-                value={folder}
-                onChange={(e) => setFolder(e.target.value)}
-                placeholder={ui("例如：数据结构 / 第 3 章")}
-              />
-            </label>
+          <div className="sh-field-pair">
+            <Field width="full" required label={ui("题组名称")}>
+              <TextInput value={title} onChange={event => setTitle(event.target.value)} placeholder={ui("例如：数据结构 · 错题")} />
+            </Field>
+            <Field width="full" label={ui("所在目录（可选）")}>
+              <TextInput value={folder} onChange={event => setFolder(event.target.value)} placeholder={ui("例如：数据结构 / 第 3 章")} />
+            </Field>
           </div>
         )}
       </fieldset>

@@ -25,6 +25,7 @@ const bandName = { strong: "回答扎实", developing: "有待补充", weak: "�
 const bandTone = { strong: "success", developing: "warning", weak: "error" };
 const FIELDS = ['answer', 'followupAnswer'];
 const ORAL_DRAFT_DEBOUNCE_MS = 500;
+const oralDeckCount = deck => deck.oralCount ?? (deck.format === 'case-study' ? 0 : (deck.available ?? deck.cards?.length ?? 0));
 
 export default function OralExam({ data, onExit, onStartRun, initialRunId, onLocation, header, recent, onSetupModel, course = '*', selection = { course } }) {
   useInjectCss(css, "study-oral-exam");
@@ -72,8 +73,6 @@ export default function OralExam({ data, onExit, onStartRun, initialRunId, onLoc
   }, [flushDraft]);
   React.useEffect(() => { setConfirmSubmitOpen(false); }, [run?.id]);
   React.useEffect(() => { setWeakOnly(false); }, [report?.runId]);
-  const availableDecks = decksInCourse(data, course, selection.includeInactive === true).filter(deck => deck.available &&
-    (!selection.scope || selection.scope.some(ref => ref.deckId === deck.id)));
 
   /** Put a run on screen with the answers the browser still holds for its question (else what the server saved). */
   function showRun(next) {
@@ -215,7 +214,7 @@ export default function OralExam({ data, onExit, onStartRun, initialRunId, onLoc
     {!loading && (run || report) ? heading : header || heading}
     {loading && <LoadingState label={ui("正在恢复口头模拟…")} />}
     {!loading && !run && !report && <>
-      <OralSetup data={data} course={course} decks={availableDecks} selection={selection} count={count} onCount={setCount} onStart={start} busy={busy} canStart={availableDecks.length > 0}
+      <OralSetup data={data} course={course} selection={selection} count={count} onCount={setCount} onStart={start} busy={busy}
         scopeNote={scopeNote} onSetupModel={onSetupModel} />
       {recent}
     </>}
@@ -325,18 +324,18 @@ export default function OralExam({ data, onExit, onStartRun, initialRunId, onLoc
 }
 
 /** The oral interview's setup card: how it works, how many questions, what is sent to the model. */
-export function OralSetup({ data, course, decks, selection, count, onCount, onStart, busy = false, canStart = true, scopeNote = "", onSetupModel }) {
+export function OralSetup({ data, course, decks, selection, count, onCount, onStart, busy = false, canStart, scopeNote = "", onSetupModel }) {
   useInjectCss(css, "study-oral-exam");
   const model = modelReadiness(data);
+  const selected = decks ?? decksInCourse(data, course, selection?.includeInactive === true)
+    .filter(deck => !selection?.scope || selection.scope.some(ref => ref.deckId === deck.id));
+  const eligible = selected.reduce((sum, deck) => sum + oralDeckCount(deck), 0);
+  const ready = (canStart ?? true) && eligible > 0;
+  const questionCount = Math.min(count, eligible);
   const targetCourse = typeof course === 'string' && course !== '*'
     ? course
     : course === '*'
       ? (() => {
-        const selected = Array.isArray(decks)
-          ? decks
-          : decksInCourse(data, '*', selection?.includeInactive === true).filter((deck) =>
-            (deck.available !== undefined ? deck.available > 0 : (deck.cards ? deck.cards.length > 0 : true)) &&
-            (!selection?.scope || selection.scope.some((ref) => ref.deckId === deck.id)));
         const uniqueCourses = new Set(selected.map((deck) => (deck?.course ?? deck?.folder ?? '') || ''));
         return uniqueCourses.size === 1 ? [...uniqueCourses][0] : '';
       })()
@@ -351,12 +350,11 @@ export function OralSetup({ data, course, decks, selection, count, onCount, onSt
       ui("点「保存并继续」进入下一题；回答保存在本地学习库。"),
       ui("整场结束后一次性给出每题反馈，中途不显示对错。"),
     ]}
-    summary={uiFormat("{0} 题 · 约 {1}–{2} 分钟 · 结束后看反馈", [count, count * 2, count * 3])}
-    action={<Button iconEnd="arrow-right" variant="primary" busy={busy} disabled={!canStart} onClick={onStart}>{busy ? ui("正在准备…") : ui("开始口头模拟")}</Button>}>
+    summary={ready ? uiFormat("{0} 题 · 约 {1}–{2} 分钟 · 结束后看反馈", [questionCount, questionCount * 2, questionCount * 3]) : ui("当前范围没有可用于口头模拟的题目")}
+    action={<Button iconEnd="arrow-right" variant="primary" busy={busy} disabled={!ready} onClick={onStart}>{busy ? ui("正在准备…") : ui("开始口头模拟")}</Button>}>
     <CountField value={count} presets={[3, 5, 8]} min={1} max={10} onChange={onCount}
       hint={ui("1–10 题 · 每个主题先出一题，薄弱和没考过的主题优先。")} />
     {scopeNote && <p className="es-hint">{scopeNote}</p>}
-    {!canStart && <p className="es-warning">{ui("学习库里还没有可用于口头模拟的题；先出题再来。")}</p>}
     <p className="es-note"><Icon className="sh-icon--inline" name="info" /><span>{ui("发给 AI 模型的内容：追问时是当前题目和你的回答；结束评估时是题目、参考答案和你的全部回答。学习库的其他内容不会发送。")}</span></p>
     <ModelSetupGate variant="inline" feature="grade" model={model} onOpenSettings={onSetupModel} />
     {!model.ready && <Hint>{ui("没有模型时：追问会用固定问题，结束后只保存回答、不评估。")}</Hint>}

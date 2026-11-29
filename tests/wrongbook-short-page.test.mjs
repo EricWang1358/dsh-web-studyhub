@@ -302,3 +302,13 @@ test('what the page folded away stays findable: the filter bar and the old refre
   assert.ok(byId.get('recommend').aliases.includes('练这几道'), 'the old button name still finds it');
   assert.ok(byId.get('retrain').aliases.includes('练这一组'));
 });
+
+test('clinic suggestions appear with relevant mistakes and batch generation stays a secondary button', () => {
+  setUiLanguage('zh');
+  const mistakes = many(3).map(item => ({ ...item, wrongCount: 1 }));
+  const html = render(mistakes);
+  assert.match(text(html), /靶向清零处方/);
+  assert.doesNotMatch(text(html), /显示靶向清零处方|开启专项清零建议|关闭清零处方/);
+  const batch = buttons(html).find(tag => /为全部错题生成变式/.test(text(tag)));
+  assert.match(batch, /sh-btn--secondary/);
+});

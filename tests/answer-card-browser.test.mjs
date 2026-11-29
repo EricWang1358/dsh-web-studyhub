@@ -127,7 +127,7 @@ test('分析题答案卡: 生成答题卡 → the card with its badges → 加�
       await card.locator('[data-answer-card-book="add"]').click();
       await card.locator('[data-answer-card-book="added"]').waitFor({ timeout: 30000 });
       const book = await running.api('course.book.open', { course: COURSE });
-      assert.match(book.unplaced.text, /<!-- sh:card card=q1 -->\n\*\*Answer card\*\*/, `${width}px: in the book`);
+      assert.match(book.unplaced.text, /<!-- sh:card card=q1 deck=case1 -->\n\*\*Answer card\*\*/, `${width}px: in the book`);
       assert.deepEqual((await running.api('book.qa.list', {})).answerCardIds, ['q1']);
 
       // And it reads as part of the book page.

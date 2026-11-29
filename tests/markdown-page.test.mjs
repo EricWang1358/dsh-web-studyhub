@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { renderMarkdown, contentsList, MARKDOWN_CSS } from '../ui/markdown-page.js';
 import { BASE_CSS, staticPage } from '../ui/static-page.js';
+import { stitchBook } from '../lib/course-book-links.js';
 
 const DOC = [
   '# The Book {#book}', '', 'Front words.', '',
@@ -56,6 +57,27 @@ test('a definition with a full-width colon is a definition (the one pattern of l
   const { html } = renderMarkdown(['## A', '', 'Word [^x].', '', '[^x]：Full width note'].join('\n'));
   assert.match(html, /<li id="fn-x">Full width note/);
   assert.doesNotMatch(html, /\[\^/);
+});
+
+test('#1846: stitching namespaces relabelled and Chinese footnotes separately for each file', () => {
+  const text = stitchBook({ title: '复习全书', nodes: [{ hid: 'h1', number: '1', title: '一', gen: '第一节[^h5m-注]\n\n[^h5m-注]：第一段' }],
+    unplaced: { title: '未归位', text: '迁移的段落[^h5m-注]\n\n[^h5m-注]: 第二段' } });
+  assert.match(text, /\[\^h1g-h5m-注\]/);
+  assert.match(text, /\[\^unplaced-h5m-注\]/);
+  const { html } = renderMarkdown(text);
+  assert.doesNotMatch(html, /\[\^/);
+  assert.match(html, /第一节<sup[\s\S]*第一段/);
+  assert.match(html, /迁移的段落<sup[\s\S]*第二段/);
+  assert.equal([...html.matchAll(/class="fnref"/g)].length, 2);
+});
+
+test('#1846: stitching leaves footnote syntax inside code examples intact', () => {
+  const literal = '`[^术语]`\n\n~~~md\n[^术语]: 样例\n~~~';
+  const text = stitchBook({ title: '复习全书', unplaced: { title: '未归位', text: literal } });
+  assert.ok(text.includes(literal));
+  const { html } = renderMarkdown(text);
+  assert.match(html, /<code>\[\^术语\]<\/code>/);
+  assert.match(html, /\[\^术语\]: 样例/);
 });
 
 test('ids: a footnote label cannot make another chapter\'s ids collide, a heading cannot take a footnote\'s id', () => {

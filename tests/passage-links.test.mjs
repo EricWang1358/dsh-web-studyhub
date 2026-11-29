@@ -6,6 +6,8 @@ import assert from 'node:assert/strict';
 import { groupPassageLinks } from '../ui/document-preview/selection.js';
 import { buildLinkModel, groupKey, linkKind, groupTitle } from '../ui/document-preview/links/link-model.js';
 import { locateGroups, paintLinkHighlights, hitTest, overText, HIGHLIGHT_NAMES } from '../ui/document-preview/links/link-ranges.js';
+import { assertCpuBudget } from './helpers/perf-gate.mjs';
+import { cardRef } from '../lib/mastery.js';
 
 const sel = (quote, extra = {}) => ({ documentId: 'doc', revision: 'r1', sourceId: 's1', quote, prefix: '', suffix: '', start: 0, end: quote.length, ...extra });
 const link = (cardId, selection, extra = {}) => ({ deckId: 'd1', deckTitle: 'Deck one', cardId, prompt: `Prompt ${cardId}`, answer: 'A', selection, status: 'resolved', kind: 'quiz', followups: [], ...extra });
@@ -41,9 +43,16 @@ test('one passage with a question and a Q&A card is one underline, looks like a 
 
 test('notes written from the linked cards belong to the passage, once each, newest information from the snapshot', () => {
   const s = sel('noted passage text');
-  const badges = { q1: [{ noteId: 'n1', title: 'My note', status: 'draft', url: null }], q2: [{ noteId: 'n1', title: 'My note', status: 'draft', url: null }, { noteId: 'n2', title: 'Published', status: 'published', url: 'https://example.com/a' }] };
-  const model = buildLinkModel(groupPassageLinks([link('q1', s), link('q2', s), link('q3', s)]), { noteBadges: badges });
-  assert.deepEqual(model.groups[0].notes.map(note => note.noteId), ['n1', 'n2']);
+  const other = sel('different deck passage', { start: 31 });
+  const shared = { noteId: 'n1', title: 'My note', status: 'draft', url: null };
+  const badges = {
+    [cardRef('d1', 'q1')]: [shared],
+    [cardRef('d1', 'q2')]: [shared, { noteId: 'n2', title: 'Published', status: 'published', url: 'https://example.com/a' }],
+    [cardRef('d2', 'q1')]: [{ noteId: 'n3', title: 'Other deck note', status: 'draft', url: null }],
+  };
+  const links = [link('q1', s), link('q2', s), link('q3', s), link('q1', other, { deckId: 'd2' })];
+  const model = buildLinkModel(groupPassageLinks(links), { noteBadges: badges });
+  assert.deepEqual(model.groups.map(group => group.notes.map(note => note.noteId)), [['n1', 'n2'], ['n3']]);
   assert.deepEqual(buildLinkModel(groupPassageLinks([link('q1', s)])).groups[0].notes, []);
 });
 
@@ -123,15 +132,16 @@ test('on a paged document a passage is only looked for on its own page, and ever
 
 test('hundreds of links in a long document are located in one pass and well under a second', () => {
   const texts = Array.from({ length: 600 }, (_, index) => `Paragraph ${index} opens a long stretch of ordinary words to read. `.repeat(2) + `Unique-claim-${index} is the point of this paragraph. ` + 'Followed by filler words to make it long. '.repeat(3));
-  const dom = fakeDom(texts);
   assert.ok(texts.join('').length > 150000);
   const groups = Array.from({ length: 400 }, (_, index) => group(sel(`Unique-claim-${index * 1} is the point of this paragraph`, { start: index })));
-  const started = performance.now();
-  const entries = locateGroups(dom.container, groups);
-  const elapsed = performance.now() - started;
-  assert.equal(entries.length, 400);
-  assert.equal(dom.stats.walks, 1);
-  assert.ok(elapsed < 1000, `took ${Math.round(elapsed)} ms`);
+  // Measure process CPU time (median across warmed batches) rather than single-shot wall clock so sibling-worker OS preemption never causes false failures.
+  assertCpuBudget(() => {
+    const dom = fakeDom(texts);
+    const entries = locateGroups(dom.container, groups);
+    assert.equal(entries.length, 400);
+    assert.equal(dom.stats.walks, 1);
+    return entries;
+  }, { maxMedianMs: 1000, warmup: 1, samples: 3, batch: 1, label: 'locateGroups 400 links over 600 paragraphs' });
 });
 
 /* ---------- painting and hitting ---------- */

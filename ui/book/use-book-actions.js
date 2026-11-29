@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom';
 import { ui, uiFormat, errorMessage } from '../i18n.js';
 import { useLiveEffect } from '../use-async.js';
 import { localDate } from '../../lib/board-model.js';
-import { goneSet, rowOf } from './model.js';
+import { citesOf, goneSet, rowOf } from './model.js';
 import { STRUCTURE_DONE, structureFailureText } from './book-structure.js';
 import { STRUCTURE_FILE } from '../../lib/course-book-own-titles.js';
 import { UNDO_TIMEOUT } from '../undoable.js';
@@ -42,21 +42,22 @@ export async function startCoursePointTopUp({ act, course, courseName, pointIds,
   }
 }
 
-/** 期末一周 (M7, book.crunch): the plan of the course's last days, asked again when the book changes or a mark is set. -> { crunch, day, points, mark }. */
-export function useBookCrunch({ call, course, book, notify }) {
+/** 期末一周 (M7, book.crunch): the plan of the course's last days, asked again when the book changes or a mark is set. -> { crunch, day, points, mark }.
+    `onMarked` runs after a mark was kept: a mark does not move the book's revision, so whatever else is drawn from the marks (备考计划's day) asks again there. */
+export function useBookCrunch({ call, course, book, revision, notify, onMarked }) {
   const [crunch, setCrunch] = useState(null);
   const [ticket, setTicket] = useState(0);
   useLiveEffect(isLive => {
     if (book?.status !== 'ok' || !book.notes) return;
     call('book.crunch', { course, date: localDate() }).then(next => { if (isLive()) setCrunch(next); }, () => { if (isLive()) setCrunch({ status: 'error' }); });
-  }, [call, course, book?.revision, book?.status, book?.notes, ticket]);
+  }, [call, course, book?.revision, book?.status, book?.notes, revision, ticket]);
   const refresh = useCallback(() => setTicket(value => value + 1), []);
   const day = crunch?.status === 'ok' ? crunch.plan.today : null;
   const points = useMemo(() => { const byId = new Map((crunch?.points || []).map(point => [point.id, point])); return (day?.points || []).map(id => byId.get(id)).filter(Boolean); }, [crunch, day]);
   // 读完了 / 已看 (book.crunch.mark): kept per course in the book's record; the answer is the plan again.
   const mark = useCallback(async (hid, kind, on) => {
-    try { setCrunch(await call('book.crunch.mark', { course, hid, kind, on, date: localDate() })); } catch (failure) { notify({ text: errorMessage(failure), tone: 'error' }); }
-  }, [call, course, notify]);
+    try { setCrunch(await call('book.crunch.mark', { course, hid, kind, on, date: localDate() })); onMarked?.(); } catch (failure) { notify({ text: errorMessage(failure), tone: 'error' }); }
+  }, [call, course, notify, onMarked]);
   return { crunch, day, points, mark, refresh };
 }
 
@@ -106,7 +107,7 @@ async function copyText(text) {
 /** The handlers every point reads (ui/book/PointBody.jsx and below). ai: the stable ctions of ui/book/use-book-ai.js (the lines themselves reach the points
     through BookAiContext, so a line or the 问 AI panel never gives every point new handlers). */
 export function useBookHandlers({
-  call, act, course, notify, book, setBook, rows, reload, remember, onPractice, onCreate, onOpenSource,
+  call, act, course, notify, book, setBook, rows, reload, remember, onPractice, onCreate, onCreateFromPoint, onOpenSource, pairsByPoint, openConfusableDialog,
   modelReady = true, model, onBack, ai, foldAi, onPlace, goTo, inlinePractice = null, evidenceByHid = null, onEvidenceChanged = null,
   courses = null, decks = null, sources = null, openModal = null, openModel = null, canChat = true, rescueJobs = null, onStartRescue = null,
   onTopUpPoints = null, pointGapBusy = false,
@@ -210,6 +211,7 @@ export function useBookHandlers({
     inlineShown: inlinePractice?.shown ?? true,
     inlineRunFor: inlinePractice?.runFor,
     closeInlineRun: inlinePractice?.close,
+    refreshInlineRun: inlinePractice?.refresh,
     InlineRun: inlinePractice?.Run,
     inlineCheck: inlinePractice ? async (node, element) => {
       if (inlinePractice.isOpen(node.hid)) { inlinePractice.close(); return; }
@@ -237,6 +239,12 @@ export function useBookHandlers({
       } catch (failure) { notify({ text: errorMessage(failure), tone: 'error' }); }
     },
     create: onCreate,
+    goToPointGeneration: onCreateFromPoint ? node => {
+      const sourceIds = [...new Set([node.gen, node.mine].flatMap(text => [...citesOf(text).values()].map(cite => cite.sourceId)))];
+      onCreateFromPoint({ sourceIds, title: node.title, course });
+    } : null,
+    pairsByPoint,
+    openConfusableDialog,
     reload,
     files: book?.files,
     busy: choosing,
@@ -315,5 +323,5 @@ export function useBookHandlers({
     aiWords: id => showWords(id),
     // A 术语卡's link (#710): its point opened when the card is not drawn, then the card shown (ui/book/term-card-go.js).
     goCard: (hid, code) => { if (!cardShown(code)) goTo?.(hid, { hold: false }); showCard(code); },
-  }); }, [book, qa, retell, retoldByHid, rows, call, course, notify, onCreate, onOpenSource, onPractice, remember, choosing, setBook, modelReady, model, onBack, ai, foldAi, reload, act, onPlace, goTo, inlinePractice, evidenceByHid, onEvidenceChanged, courses, decks, sources, openModal, openModel, canChat, rescueJobs, onStartRescue, activeRescuePrompt, onTopUpPoints, pointGapBusy]);
+  }); }, [book, qa, retell, retoldByHid, rows, call, course, notify, onCreate, onCreateFromPoint, onOpenSource, pairsByPoint, openConfusableDialog, onPractice, remember, choosing, setBook, modelReady, model, onBack, ai, foldAi, reload, act, onPlace, goTo, inlinePractice, evidenceByHid, onEvidenceChanged, courses, decks, sources, openModal, openModel, canChat, rescueJobs, onStartRescue, activeRescuePrompt, onTopUpPoints, pointGapBusy]);
 }

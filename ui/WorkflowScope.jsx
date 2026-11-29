@@ -58,7 +58,7 @@ export function ScopeBar({ session, resources, disabled, onRescope, onStartNew }
         <span tabIndex={decksTip ? 0 : undefined}>{session.pickedBy === "course" ? ui("先从这些主题学起：") : ""}{topicLine}</span>
       </Tooltip>
     </p>}
-    {session.aiFailed && <p className="wf-scope-note">{ui("模型暂时不可用，已按名称匹配主题")}</p>}
+    {session.aiFailed && <p className="wf-scope-note">{ui("这次没能使用模型，已按名称匹配主题")}</p>}
     {canSwitch && !disabled && <div className="wf-scope-actions">
       <div className="wf-course-switch"><span>{ui("换课程")}</span>
         <Combobox label={ui("换课程")} value={course} onChange={choose} options={courseEntries({ courses, current: course })} searchPlaceholder={ui("搜索课程或章节")}

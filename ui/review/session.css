@@ -39,7 +39,7 @@
     }
     .review-return { white-space: nowrap; }
     .review-return-short { display: none; }
-    /* The line under the title: 查看 N 份资料, then the course and how its chapter and the whole course stand (RunContext). It wraps, never scrolls. */
+    /* A question's source and the course progress share the line under the title. */
     .review-heading-links {
       display: flex;
       flex-wrap: wrap;
@@ -60,6 +60,23 @@
     .review-context__where { display: inline-flex; align-items: baseline; gap: var(--space-1); min-width: 0; }
     .review-context__more { flex: none; color: var(--text-muted); font-size: var(--fs-sm); }
     .review-context__label { color: var(--text-muted); }
+    .review-context__figure { min-width: 0; }
+    .review-context__figure .review-context__part[data-mastery-measure] {
+      display: grid;
+      font-variant-numeric: tabular-nums;
+    }
+    /* Size from the full percentage before the snapshot arrives so the question does not move when the figure updates. */
+    .review-context__part[data-mastery-measure]::after {
+      content: attr(data-mastery-measure);
+      visibility: hidden;
+    }
+    .review-context__part[data-mastery-measure] > span,
+    .review-context__part[data-mastery-measure]::after {
+      grid-area: 1 / 1;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
     .review-place__anchor,
     .review-place {
       min-width: 0;
@@ -69,6 +86,10 @@
       display: inline-flex;
       align-items: baseline;
     }
+    /* In the practice header's hanging row the link is drawn left by its own padding; its tooltip is placed from the anchor, so the anchor moves instead and
+       the link stays inside it (#1797). */
+    .sh-hang-row span.review-place__anchor--link { position: relative; inset-inline-start: calc((var(--space-2) + var(--hairline)) * -1); }
+    .sh-hang-row .review-place__anchor--link .review-place-link { inset-inline-start: 0; }
     .review-place-link {
       color: var(--text-dim);
       --sh-btn-px: var(--space-2);
@@ -241,30 +262,6 @@
     .review-page.has-source > .review-body.has-socratic {
       grid-template-columns: minmax(0, 1fr);
       padding-right: 0;
-    }
-    .socratic-nudge {
-      display: flex;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: var(--space-2);
-      margin-top: var(--space-2);
-      padding: var(--space-2) var(--space-3);
-      border: 1px solid var(--line-soft);
-      border-radius: var(--radius-sm);
-      background: var(--bg-sunken);
-      font-size: var(--fs-sm);
-      color: var(--text-dim);
-    }
-    .socratic-nudge__text {
-      flex: 1 1 auto;
-      min-width: 0;
-      overflow-wrap: anywhere;
-    }
-    .socratic-nudge__actions {
-      display: inline-flex;
-      align-items: center;
-      gap: var(--space-1);
-      flex-shrink: 0;
     }
   }
   @container study (max-width: 959px) {

@@ -64,13 +64,14 @@ test('课程准备 and 今天先做什么 wait until the learner has published a
   const own = { focus: course, courses: [{ id: 'course-1', name: 'Cloud Native' }], skeletons: [], sources: [note], decks: [deck('d1', { course: 'Cloud Native', archived: false })],
     progress: { d1: { counts: { mastered: 0, familiar: 0, learning: 1, weak: 0, new: 2 }, total: 3, mastery: 20, due: 0, status: 'active', topics: [] } } };
   const mine = home(own);
-  assert.match(mine, /class="daily-plan/, 'with a deck of their own the day plan is on the home');
+  // The plan reads as the today card / its progress chip now (ui/StudyMap.jsx, ui/DailyPlan.jsx HomeDailyProgress), not a .daily-plan block.
+  assert.match(mine, /data-tour="home-daily-plan"/, 'with a deck of their own the day plan is on the home');
   assert.match(mine, /data-setup-checklist/, 'and so is the checklist');
   const waiting = { ...own, decks: [], progress: {}, drafts: [{ id: 'dr', title: '草稿', cards: [{ id: 1 }] }] };
   for (const [what, patch] of [['a material and a draft, nothing published', waiting], ['nothing at all', { ...waiting, sources: [], drafts: [] }],
     ['only the sample deck', { ...waiting, decks: [deck('sample-deck-patterns', { sample: true })], sample: { loaded: true, deckId: 'sample-deck-patterns' } }]]) {
     const html = home(patch);
-    assert.doesNotMatch(html, /class="daily-plan/, `${what}: no 今天先做什么`);
+    assert.doesNotMatch(html, /data-tour="home-daily-plan"/, `${what}: no 今天先做什么`);
     assert.doesNotMatch(html, /data-setup-checklist/, `${what}: no 课程准备`);
   }
 });

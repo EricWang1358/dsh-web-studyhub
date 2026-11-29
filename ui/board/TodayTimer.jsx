@@ -55,15 +55,44 @@ function timerStateLabel(snap) {
   return snap.paused ? ui('已暂停') : ui('正在专注');
 }
 
+function WorkCompletionActions({ breakMinutes, onStartBreak, selfCheck }) {
+  return (
+    <>
+      {onStartBreak && (
+        <Button variant="secondary" size="sm" icon="clock" onClick={() => onStartBreak(breakMinutes)}>
+          {uiFormat('休息 {0} 分钟', [breakMinutes])}
+        </Button>
+      )}
+      {selfCheck && (
+        <Button variant="quiet" size="sm" iconEnd={selfCheck.iconEnd} onClick={selfCheck.onClick}>
+          {selfCheck.label}
+        </Button>
+      )}
+    </>
+  );
+}
+
 /** Narrow-viewport sticky bottom bar for an active focus/break timer (#858). */
 export function TodayTimerBar({
   board, readOnly = false, nowMs: nowProp, onPause, onResume, onCancel, onComplete, onOpenFullscreen,
+  completedWork, selfCheck, dismissCompletion, onStartBreak,
 }) {
   const timer = board?.timer || null;
   const liveNow = useNow(1000, { enabled: Boolean(timer && !timer.pausedAt) && nowProp === undefined });
   const nowMs = nowProp ?? liveNow;
   const snap = useMemo(() => timerSnapshot(timer, nowMs), [timer, nowMs]);
-  if (!snap) return null;
+  if (!snap) {
+    if (readOnly || !selfCheck || completedWork?.surface !== 'bar') return null;
+    const { breakMinutes } = resolveTimerPrefs(board);
+    return (
+      <aside className="board-timer-bar board-timer-bar--completed" aria-label={ui('专注计时')}>
+        <div className="board-timer__break-offer">
+          <WorkCompletionActions breakMinutes={breakMinutes} onStartBreak={onStartBreak} selfCheck={selfCheck} />
+        </div>
+        <IconButton icon={<Icon name="close" size={16} />} size="sm" label={ui('关闭')} onClick={dismissCompletion} />
+      </aside>
+    );
+  }
   const title = snap.mode === 'break' ? ui('休息片刻') : snap.cardTitle;
   return (
     <aside className="board-timer-bar" aria-label={ui('专注计时')}>
@@ -73,7 +102,7 @@ export function TodayTimerBar({
       </div>
       <div className="board-timer-bar__actions">
         {snap.finished ? (
-          <Button variant="primary" size="sm" icon="check" disabled={readOnly} onClick={() => onComplete?.(snap)}>
+          <Button variant="primary" size="sm" icon="check" disabled={readOnly} onClick={() => onComplete?.(snap, 'bar')}>
             {snap.mode === 'break' ? ui('结束休息') : uiFormat('记 {0} 分钟', [snap.loggedMinutes])}
           </Button>
         ) : snap.paused ? (
@@ -107,6 +136,7 @@ export function TodayTimerBar({
 export default function TodayTimer({
   board, today, todayCards = [], readOnly = false, nowMs: nowProp,
   fullscreen = false, onFullscreenChange,
+  completedWork, selfCheck,
   onStartFreeFocus, onStartBreak, onPause, onResume, onCancel, onComplete, onSavePrefs, onAddLog, onEditLog, onRemoveLog,
 }) {
   const toast = useToast();
@@ -120,7 +150,7 @@ export default function TodayTimer({
   const snap = useMemo(() => timerSnapshot(timer, nowMs), [timer, nowMs]);
 
   const [panelMode, setPanelMode] = useState('');
-  const [offerBreak, setOfferBreak] = useState(false);
+  const offerBreak = completedWork?.surface === 'panel';
   const [breathOpen, setBreathOpen] = useState(false);
   const [chimeOpen, setChimeOpen] = useState(false);
   const [ChimeDialog, setChimeDialog] = useState(() => cachedChimeDialog);
@@ -191,7 +221,6 @@ export default function TodayTimer({
   }, [snap, prefs.sound, prefs.notify, minimal, toast]);
 
   useEffect(() => {
-    if (timer) setOfferBreak(false);
     if (timer?.mode === 'work') setBreathOpen(false);
   }, [timer]);
 
@@ -313,12 +342,8 @@ export default function TodayTimer({
 
   const handleComplete = async (currentSnap) => {
     if (!currentSnap || readOnly) return;
-    const wasWork = currentSnap.mode === 'work';
     const ok = await onComplete?.(currentSnap);
-    if (ok) {
-      onFullscreenChange?.(false);
-      if (wasWork) setOfferBreak(true);
-    }
+    if (ok) onFullscreenChange?.(false);
   };
 
   const handleCancel = async () => {
@@ -329,7 +354,6 @@ export default function TodayTimer({
 
   const handleFreeFocus = async (openFullscreen = false) => {
     if (readOnly || !onStartFreeFocus) return;
-    setOfferBreak(false);
     const ok = await onStartFreeFocus(ui('自由专注'));
     if (ok && openFullscreen) onFullscreenChange?.(true);
   };
@@ -525,14 +549,7 @@ export default function TodayTimer({
             </p>
             {offerBreak && !readOnly && (
               <div className="board-timer__break-offer">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  icon="clock"
-                  onClick={() => onStartBreak?.(prefs.breakMinutes)}
-                >
-                  {uiFormat('休息 {0} 分钟', [prefs.breakMinutes])}
-                </Button>
+                <WorkCompletionActions breakMinutes={prefs.breakMinutes} onStartBreak={onStartBreak} selfCheck={selfCheck} />
                 {!minimal && (
                   <>
                     <Button

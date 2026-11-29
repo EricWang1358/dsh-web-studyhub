@@ -21,6 +21,7 @@ const m = await loadUi(`
   export { shortcutKeyFor } from './ui/usage/capture.js';
   export { USAGE_REGISTRY_BY_KEY } from './ui/usage/registry.js';
   export { setUiLanguage } from './ui/i18n.js';
+  export { StudyServicesContext } from './ui/study-context.jsx';
 `);
 const han = /[㐀-鿿]/;
 const noop = () => {};
@@ -69,6 +70,20 @@ test("an entry this host cannot take you to is greyed with its reason and has no
   const termRow = term.slice(term.indexOf("term-mainChat"));
   assert.match(text(termRow.slice(0, 700)), /主会话 .*DSH 里和你对话的那个窗口/);
   assert.doesNotMatch(termRow.slice(0, termRow.indexOf("</div></div>") > 0 ? termRow.indexOf("</div></div>") : 700), /带我去/);
+});
+
+test("the glossary opens a searchable terms view and omits the main chat term on hosts without chat", () => {
+  const props = { data: HOST, initialView: 'terms', onGo: noop, onClose: noop, onTour: noop };
+  assert.match(sheet(props), /data-entry="term-mainChat"/);
+  const withoutChat = React.createElement(m.StudyServicesContext.Provider, { value: { host: { capabilities: { chat: false } } } },
+    React.createElement(m.FinderSheet, props));
+  const html = inLanguage('en', () => renderToStaticMarkup(withoutChat));
+  assert.match(html, /data-mode="terms"/);
+  assert.match(html, /Search terms/);
+  assert.equal(rows(html).length, 5);
+  assert.match(html, /data-entry="term-outline"/);
+  assert.doesNotMatch(html, /data-entry="term-mainChat"|data-entry="page-|finder-row__go|[㐀-鿿]/);
+  assert.match(inLanguage('en', () => sheet({ ...props, initialQuery: 'zzqx' })), /No matching terms\./);
 });
 
 test("nothing found: one line that names the query, and a button that starts the tour", () => {
@@ -172,6 +187,7 @@ test("where 带我去 stands: on the page already, on the page of the entry, on 
   assert.deepEqual(m.planTrip(entry("hint"), { page: "review" }), { here: true, land: null, settings: null });
   assert.deepEqual(m.planTrip(entry("update"), { page: "library" }), { here: false, land: "settings", settings: "settings-update" });
   assert.deepEqual(m.planTrip(entry("mailbox"), { page: "dashboard" }), { here: true, land: null, settings: null }, "the top bar is on every page");
+  assert.deepEqual(m.planTrip(entry("model-in-use"), { page: "dashboard" }), { here: true, land: null, settings: "settings-model" }, "look for the capsule before opening settings");
   assert.deepEqual(m.planTrip(entry("question-place"), { page: "library" }), { here: false, land: "library", settings: null });
   assert.deepEqual(m.planTrip(entry("question-place"), { page: "review" }), { here: true, land: null, settings: null });
   assert.deepEqual(m.planTrip(entry("read-book-section"), { page: "library" }), { here: false, land: "library", settings: null });
@@ -182,7 +198,7 @@ test("the toast says the path, then what is left to do: nothing when the control
   const entry = (id) => m.FINDER_ENTRIES.find((item) => item.id === id);
   assert.equal(m.tripNotice(entry("budget"), 0), null);
   assert.equal(m.tripNotice(entry("update"), 0), null);
-  assert.equal(m.tripNotice(entry("update"), -1).text, "在「设置 › 关于与更新」里。");
+  assert.equal(m.tripNotice(entry("update"), -1).text, "在「设置 › 备份导入与更新 › 关于与更新」里。");
   assert.equal(m.tripNotice(entry("budget"), -1).text, "在「创建题组 › 更多选项 › 高级 › 花费上限」里。先在「资料」里添加资料，这一项才会出现。");
   assert.equal(m.tripNotice(entry("budget"), 1).text, "在「创建题组 › 更多选项 › 高级 › 花费上限」里。先在「资料」里添加资料，这一项才会出现。", "only the first tab of the page was lit: there are no materials yet");
   assert.equal(m.tripNotice(entry("translation"), -1).text, "在「资料 › 打开一份资料 › 工具栏 › 更多 › 翻译…」里。先在「资料」里打开一份资料。");

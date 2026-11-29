@@ -1,7 +1,7 @@
 import { ui, uiFormat, errorMessage } from "./i18n.js";
 import React, { forwardRef, useEffect, useId, useImperativeHandle, useRef, useState } from "react";
 import { asksWhatTheSourceSays } from "../lib/question-voice.js";
-import { Button, Chip, Icon, InlineMessage, useDismiss, useToast } from "./components/index.js";
+import { Button, Chip, IconButton, InlineMessage, useDismiss, useToast } from "./components/index.js";
 import { feedbackOutcome } from "./card-fix.js";
 import { useComponentCss } from "./components/css.js";
 import { hasVisibleOverlayOutside } from "./components/use-dismiss.js";
@@ -49,7 +49,7 @@ export default forwardRef(function ThumbFeedback({ run, canShortcut, onSent, onF
     pending = useRef(Promise.resolve()),
     timer = useRef(null),
     flushRef = useRef(null),
-    cardKey = `${run.id}:${run.card?.id}`;
+    cardKey = `${run.id}:${run.deckId}:${run.card?.id}`;
   const activeKey = useRef(cardKey);
   const cardMeta = useRef({ deckId: run.deckId, cardId: run.card?.id, key: cardKey });
   // Each card starts from its own recorded vote.
@@ -241,8 +241,8 @@ export default forwardRef(function ThumbFeedback({ run, canShortcut, onSent, onF
       // Keyboard activation retains normal button focus and accessibility.
       e.currentTarget.closest(".study-app")?.focus({ preventScroll: true });
     }}>
-      {buttons && <button className="tool-icon thumbs__button" aria-label={ui("这题不错")} aria-pressed={vote === "up"} aria-keyshortcuts="G" title={ui("这题不错（G）")} onClick={() => thumb("up")}><Icon name="thumb-up" /></button>}
-      {buttons && <button className="tool-icon thumbs__button" aria-label={ui("这题有问题")} data-vote={vote === "down" ? "on" : undefined} aria-expanded={open} aria-controls={open ? trayId : undefined} aria-describedby={vote === "down" ? voteId : undefined} aria-keyshortcuts="B" title={ui("这题有问题（B），选标签说明哪里不好")} onClick={() => (open ? closeTray() : thumb("down"))}><Icon name="thumb-down" /></button>}
+      {buttons && <IconButton className="tool-icon thumbs__button" icon="thumb-up" label={ui("这题不错")} aria-pressed={vote === "up"} aria-keyshortcuts="G" title={ui("这题不错（G）")} onClick={() => thumb("up")} />}
+      {buttons && <IconButton className="tool-icon thumbs__button" icon="thumb-down" label={ui("这题有问题")} data-vote={vote === "down" ? "on" : undefined} aria-expanded={open} aria-controls={open ? trayId : undefined} aria-describedby={vote === "down" ? voteId : undefined} aria-keyshortcuts="B" title={ui("这题有问题（B），选标签说明哪里不好")} onClick={() => (open ? closeTray() : thumb("down"))} />}
       {vote === "down" && <span id={voteId} className="sh-visually-hidden">{ui("已标记这题有问题")}</span>}
       {error && <InlineMessage tone="error" className="thumbs__error">{error}</InlineMessage>}
       {open && (

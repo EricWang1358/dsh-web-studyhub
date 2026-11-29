@@ -95,60 +95,15 @@ test('examPostmortemBridge setting defaults off, round-trips through mergePracti
   assert.throws(() => mergePracticeSettings(undefined, { examPostmortemBridge: 'on' }), /examPostmortemBridge/);
 });
 
-test('PracticePane and Finder expose opt-in examPostmortemBridge toggle cleanly in Chinese and English', async () => {
-  ssr.setUiLanguage('zh');
-  const input = (html, name) => html.match(new RegExp(`<input[^>]*name="${name}"[^>]*>`))?.[0] ?? '';
-  const offHtml = renderToStaticMarkup(h(ssr.PracticePane, { data: { settings: {} }, busy: false, act: noop }));
-  assert.doesNotMatch(input(offHtml, 'examPostmortemBridge'), /checked/);
-
-  const onHtml = renderToStaticMarkup(h(ssr.PracticePane, {
-    data: { settings: { practice: { examPostmortemBridge: true } } },
-    busy: false,
-    act: noop,
-  }));
-  assert.match(input(onHtml, 'examPostmortemBridge'), /checked/);
-
+test('Finder leads to written exam reports and the retired control is absent for legacy settings', () => {
   const entry = ssr.FINDER_ENTRIES.find((item) => item.id === 'exam-report-bridge');
-  assert.ok(entry);
-  assert.equal(entry.area, 'practice');
-
-  const interactive = await loadInteractiveUi(`
-    export { default as PracticePane } from './ui/settings/PracticePane.jsx';
-    export { StudyServicesContext } from './ui/study-context.jsx';
-  `);
-  const actions = [];
-  const recordAct = async (action, args) => {
-    actions.push({ action, args });
-    return { ok: true };
-  };
-  const paneProps = { data: { settings: {} }, busy: false, act: recordAct };
-  const mounted = interactive.mount(() => interactive.React.createElement(
-    interactive.exports.StudyServicesContext.Provider,
-    { value: { openSettings: noop, host: {} } },
-    interactive.React.createElement(interactive.exports.PracticePane, paneProps),
-  ));
-  try {
-    const toggleInput = () => mounted.find((n) => n.type === 'input' && n.props?.name === 'examPostmortemBridge');
-    assert.equal(toggleInput()?.props?.checked, false);
-    await mounted.act(() => toggleInput().props.onChange({ target: { checked: true } }));
-    assert.deepEqual(actions[0], { action: 'settings.practice.set', args: { patch: { examPostmortemBridge: true } } });
-
-    paneProps.data = { settings: { practice: { examPostmortemBridge: true } } };
-    mounted.rerender();
-    assert.equal(toggleInput()?.props?.checked, true);
-    await mounted.act(() => toggleInput().props.onChange({ target: { checked: false } }));
-    assert.deepEqual(actions[1], { action: 'settings.practice.set', args: { patch: { examPostmortemBridge: null } } });
-  } finally {
-    mounted.unmount();
+  assert.equal(entry.page, 'exam');
+  assert.equal(entry.anchors[0], 'written-exam-report');
+  for (const value of [undefined, false, true]) {
+    const html = renderToStaticMarkup(h(ssr.PracticePane, { data: { settings: { practice: { examPostmortemBridge: value } } }, busy: false, act: noop }));
+    assert.doesNotMatch(html, /name="examPostmortemBridge"/);
   }
-
-  english(() => {
-    const enHtml = renderToStaticMarkup(h(ssr.PracticePane, { data: { settings: {} }, busy: false, act: noop }));
-    assert.doesNotMatch(textOf(enHtml), han);
-    assert.match(enHtml, /Split wrong &amp; skipped in written exam report with source links/);
-    assert.doesNotMatch(textOf(ssr.ui(entry.title)), han);
-    assert.doesNotMatch(textOf(ssr.ui(entry.what)), han);
-  });
+  english(() => assert.doesNotMatch(textOf(ssr.ui(entry.what)), han));
 });
 
 test('buildExamPostmortem separates attempted accuracy, deduplicates wrong vs skipped scopes, and filters live sources', () => {
@@ -190,7 +145,7 @@ test('buildExamPostmortem separates attempted accuracy, deduplicates wrong vs sk
   assert.equal(buildExamPostmortem({ answered: 0, correct: 0 }).answeredAccuracyPct, null);
 });
 
-test('WrittenReport keeps default-off parity and enables split remediation + source links in Chinese and English', () => {
+test('WrittenReport offers split remediation and source links in Chinese and English', () => {
   const report = {
     runId: 'exam-1',
     total: 6,
@@ -217,28 +172,12 @@ test('WrittenReport keeps default-off parity and enables split remediation + sou
   const sources = [{ id: 's1', title: 'OS Ch5' }];
 
   ssr.setUiLanguage('zh');
-  const offHtml = renderToStaticMarkup(h(ssr.WrittenReport, {
-    report,
-    busy: false,
-    pathNote: '',
-    decks,
-    sources,
-    onQueueWeak: noop,
-    onPracticeTopic: noop,
-    onPracticeScope: noop,
-    onOpenSource: noop,
-    onExit: noop,
-    onAgain: noop,
-  }));
-  assert.doesNotMatch(offHtml, /data-exam-postmortem-pacing|data-exam-weak-split|打开出处|去练这道题/);
-
   const practiced = [];
   const opened = [];
   const onProps = {
     report,
     busy: false,
     pathNote: '',
-    practiceSettings: { examPostmortemBridge: true },
     decks,
     sources,
     onQueueWeak: noop,
@@ -336,7 +275,6 @@ test('examReport + snapshot-shaped decks (without cards) still resolve usable ci
     report,
     busy: false,
     pathNote: '',
-    practiceSettings: { examPostmortemBridge: true },
     decks: snapshotDecks,
     sources,
     onQueueWeak: noop,
@@ -447,4 +385,31 @@ test('examReport + snapshot-shaped decks (without cards) still resolve usable ci
       mounted.unmount();
     }
   });
+});
+
+const missReport = { runId: 'exam-2', total: 3, answered: 1, unanswered: 2, correct: 0, scorePct: 0, durationMs: 1000,
+  byTopic: [{ deckId: 'd1', deckTitle: 'OS', topic: 'Locks', correct: 0, total: 3 }],
+  wrong: [{ deckId: 'd1', cardId: 'c1', topic: 'Locks', prompt: 'a?', kind: 'quiz' }],
+  skipped: [{ deckId: 'd1', cardId: 'c2', topic: 'Locks', prompt: 'b?', kind: 'quiz' }, { deckId: 'd1', cardId: 'c3', topic: 'Locks', prompt: 'c?', kind: 'quiz' }],
+  weakScope: [{ deckId: 'd1', cardId: 'c1' }, { deckId: 'd1', cardId: 'c2' }, { deckId: 'd1', cardId: 'c3' }] };
+const missProps = { report: missReport, busy: false, pathNote: '', onQueueWeak: noop, onPracticeTopic: noop, onPracticeScope: noop, onExit: noop, onAgain: noop };
+const reportButtons = (html) => [...html.matchAll(/<button[^>]*class="([^"]*)"[^>]*>([\s\S]*?)<\/button>/g)].map(([, cls, inner]) => ({ cls, text: textOf(inner) }));
+const filledOf = (props) => reportButtons(renderToStaticMarkup(h(ssr.WrittenReport, props))).filter((button) => /sh-btn--primary/.test(button.cls)).map((button) => button.text);
+
+test('#1687: with wrong or unanswered questions the one filled button practises them; going back is plain', () => {
+  ssr.setUiLanguage('zh');
+  assert.deepEqual(filledOf(missProps), ['练习答错与未答的 3 道'], 'one filled button, and it practises the misses');
+  assert.match(reportButtons(renderToStaticMarkup(h(ssr.WrittenReport, missProps))).find((button) => button.text === '回学习库').cls, /sh-btn--secondary/);
+  // All right: going back stays the filled button.
+  const clean = { ...missReport, correct: 3, answered: 3, unanswered: 0, scorePct: 100, wrong: [], skipped: [], weakScope: [], byTopic: [{ ...missReport.byTopic[0], correct: 3 }] };
+  assert.deepEqual(filledOf({ ...missProps, report: clean }), ['回学习库']);
+  // A practice that cannot start now (pathNote) does not take the filled button either.
+  assert.deepEqual(filledOf({ ...missProps, pathNote: '先完成学习路径' }), ['回学习库']);
+});
+
+test('wrong and unanswered groups appear without a display switch', () => {
+  ssr.setUiLanguage('zh');
+  const html = renderToStaticMarkup(h(ssr.WrittenReport, missProps));
+  assert.match(html, /data-exam-weak-split/);
+  assert.doesNotMatch(html, /role="switch"|data-exam-postmortem-toggle/);
 });

@@ -1,6 +1,7 @@
 import React, { useId } from 'react';
 import { ui, uiFormat } from './i18n.js';
 import { useInjectCss } from './shared.js';
+import { RadioInput } from './components/Choice.jsx';
 import { Button } from './components/Button.jsx';
 import { ProgressBar } from './components/Progress.jsx';
 import { LoadingState, Spinner } from './components/Loading.jsx';
@@ -25,6 +26,7 @@ function presentation(group) {
   if (group.hasContent) return group.stale ? 'update' : 'ready';
   return group.eligible ? 'available' : 'locked';
 }
+const readable = group => !!(group.noteId && group.hasContent);
 const stateLabels = { running: '整理中', protected: '你的版本', failed: '待重试', paused: '已停止', update: '有新作答', ready: '已留存', available: '可以生成', locked: '今日进度' };
 
 export function DailyRecapPanel(props) {
@@ -42,8 +44,8 @@ export function DailyRecapPanel(props) {
     <fieldset className="daily-recap-tone" aria-label={uiFormat('{0}的讲解口吻', [group.course])} disabled={busy || !!working}>
       <legend>{ui('讲解口吻')}</legend>
       {['friendly', 'professional'].map(tone => <label key={tone} className="daily-recap-tone__option">
-        <input type="radio" className="daily-recap-tone__radio" name={prefix + '-' + recapGroupKey(group)} value={tone} checked={recap.toneFor(group) === tone}
-          onChange={() => recap.setTone(group, tone)} />{ui(tone === 'friendly' ? '亲切' : '专业')}
+        <RadioInput className="daily-recap-tone__radio" name={prefix + '-' + recapGroupKey(group)} value={tone} checked={recap.toneFor(group) === tone}
+          onSelect={next => recap.setTone(group, next)} />{ui(tone === 'friendly' ? '亲切' : '专业')}
       </label>)}
     </fieldset>
   </details>;
@@ -95,7 +97,7 @@ export function DailyRecapPanel(props) {
         <div className="daily-recap-actions">
           {canGenerate && toneControl(group)}
           <div className="daily-recap-buttons">
-            {group.noteId && group.hasContent && <Button iconEnd="arrow-right" className="daily-recap-buttons__btn" variant={primary ? 'primary' : 'secondary'} disabled={!onOpenNote} lock={busy} onClick={() => onOpenNote(group.noteId)}>{ui('阅读今日合集')}</Button>}
+            {readable(group) && <Button iconEnd="arrow-right" className="daily-recap-buttons__btn" variant={primary ? 'primary' : 'secondary'} disabled={!onOpenNote} lock={busy} onClick={() => onOpenNote(group.noteId)}>{ui('阅读今日合集')}</Button>}
             {canGenerate && <Button className="daily-recap-buttons__btn" variant={group.hasContent || !primary ? 'secondary' : 'primary'} busy={working === recapGroupKey(group)} disabled={busy || !!working || !group.eligible || !modelReady}
               onClick={() => recap.generate(group)}>{ui(retry ? '重试生成合集' : group.hasContent ? '更新今日合集' : '生成今日合集')}</Button>}
             {running && <Button className="daily-recap-buttons__btn" size="sm" variant="quiet" disabled={!!working} lock={busy} onClick={() => recap.cancel(group)}>{ui('停止生成')}</Button>}

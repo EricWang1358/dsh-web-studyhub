@@ -31,11 +31,6 @@
     .course-settings__alias { padding: var(--space-half) var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-pill); color: var(--text-dim); background: var(--bg-sunken); }
     .course-settings__subhead { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); font-size: var(--fs-sm); color: var(--text-dim); }
     .course-settings__sections { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
-    /* 出题守则 (#889): one editable line per rule, its delete beside it; the add line below. */
-    .course-rules { display: grid; gap: var(--space-2); }
-    .course-rules__list { margin: 0; padding-left: var(--space-5); display: grid; gap: var(--space-1); }
-    .course-rules__row, .course-rules__add { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
-    .course-rules__input { flex: 1; min-width: 0; }
     /* 符号与术语口径 (5.0.0 Evolution 2 #6): compact two-column override rows, stacking on narrow screens. */
     .course-notation { display: grid; gap: var(--space-2); min-width: 0; }
     .course-notation__list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }

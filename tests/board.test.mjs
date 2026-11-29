@@ -4,6 +4,8 @@ import { mkdtemp, mkdir, readFile, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { boardAction } from "../lib/board.js";
+import { Store } from "../lib/store.js";
+import { boardStudySuggestions } from "../ui/board/study-suggestions.js";
 
 async function isolated(run) {
   const home = await mkdtemp(join(tmpdir(), "study-board-"));
@@ -47,6 +49,55 @@ test("a manually captured study reference keeps exact IDs across the global boar
     { root: "https://example.com", kind: "source", id: "s1" },
   ]) await assert.rejects(boardAction("board.card.add", { revision: board.revision, title: "Invalid", studyRef }));
   assert.equal((await boardAction("board.get")).revision, board.revision);
+}));
+
+test("suggesting a link uses names in the loaded snapshot and caps the visible choices", () => {
+  const library = { root: "/open", decks: [
+    { id: "small", title: "Stat" },
+    { id: "c3", title: "Chapter 3" },
+    { id: "c30", title: "Chapter 30" },
+    { id: "gone", title: "梯度下降", archived: true },
+    { id: "parked", title: "梯度下降", inactive: true },
+    { id: "system", title: "梯度下降", systemKind: "mistakes" },
+    { id: "topic", title: "微积分", topics: ["梯度下降"] },
+  ], sources: [{ id: "s", title: "梯度下降" }, { id: "old", title: "梯度下降", historical: true }] };
+  const results = boardStudySuggestions(library, "Review station at Chapter 30，过一遍梯度下降易错点");
+  assert.deepEqual(results.map(x => x.ref), [
+    { root: "/open", kind: "deck", id: "c30" },
+    { root: "/open", kind: "source", id: "s" },
+    { root: "/open", kind: "deck", id: "topic" },
+  ]);
+  assert.deepEqual(boardStudySuggestions(null, "梯度下降"), []);
+  assert.deepEqual(boardStudySuggestions(library, "Water plants"), []);
+  assert.deepEqual(boardStudySuggestions(library, "Water plants", "ＣＨＡＰＴＥＲ").map(x => x.ref.id), ["c3", "c30"]);
+  const decks = Array.from({ length: 20 }, (_, i) => ({ id: String(i), title: "A matching title" }));
+  assert.equal(boardStudySuggestions({ root: "/open", decks }, "A matching title").length, 5);
+});
+
+test("binding edits only the chosen task in the currently loaded library and preserves manual links", () => isolated(async (home) => {
+  const root = join(home, "bound-library"), workspace = join(home, "other-workspace");
+  const store = new Store(root);
+  await store.update(state => {
+    state.sources.push({ id: "s", title: "Read this", text: "Practice text", courses: [] });
+    state.sources.push({ id: "other", title: "Another live source", text: "Other text", courses: [] });
+    state.sources.push({ id: "archived", title: "Old", text: "Old text", archived: true });
+  });
+  let board = await boardAction("board.card.add", { revision: 0, title: "Read this", note: "keep me" }, workspace);
+  const [id] = board.columns[0].cardIds;
+  const ref = { root, kind: "source", id: "s" };
+  const save = (studyRef, activeRoot = root) => boardAction("board.card.edit", { id, revision: board.revision, studyRef }, workspace, () => activeRoot);
+  await assert.rejects(save({ ...ref, root: workspace }), /学习库已切换/);
+  await assert.rejects(save(ref, workspace), /学习库已切换/);
+  await assert.rejects(save({ ...ref, id: "missing" }), /已不可用/);
+  await assert.rejects(save({ ...ref, id: "archived" }), /已不可用/);
+  assert.deepEqual(await boardAction("board.get"), board);
+  board = await save(ref);
+  assert.deepEqual(Object.keys(board.cards), [id]);
+  assert.deepEqual(board.cards[id].studyRef, ref);
+  assert.equal(board.cards[id].origin.workspace, workspace);
+  assert.equal(board.cards[id].note, "keep me");
+  await assert.rejects(save({ ...ref, id: "other" }), /尚未关联的待办/);
+  assert.deepEqual(await boardAction("board.get"), board);
 }));
 
 test("board supports ordering, edits, archive, restore, deletion and stable completion", () => isolated(async () => {

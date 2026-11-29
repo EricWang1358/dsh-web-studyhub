@@ -77,6 +77,20 @@ test('what Jev cannot judge is not sent: multi-answer cards, a card without evid
   assert.equal(buildReviewRequest({ ...DECK[0], prompt: '' }), null);
 });
 
+test('Jev reviews current cloze text and answers against evidence even without redundant legacy fields', () => {
+  const cloze = { ...DECK[0], kind: 'cloze',
+    cloze: { text: 'Bridge separates abstraction from {{b1}}.', answers: [{ id: 'b1', value: 'implementation', accept: ['its implementation'] }] } };
+  for (const input of [cloze, { ...cloze, prompt: undefined, answer: undefined }]) {
+    const request = buildReviewRequest(input);
+    assert.equal(request?.state.question, 'Bridge separates abstraction from ＿＿.');
+    assert.equal(request.state.answer, 'implementation (its implementation)');
+    assert.ok(request.questions.sourceSupport);
+  }
+  const changed = quiz('changed', 'Which is correct?', 'Choose Adapter');
+  changed.options.forEach(option => { option.correct = option.id === 'c'; });
+  assert.equal(buildReviewRequest(changed).state.answer, 'Wrap one interface');
+});
+
 test('reading the answers: all confident passes accept, one confident failure rejects, anything else is left to the model; the line is the learner’s', () => {
   const answers = (p, over = {}) => Object.fromEntries(Object.keys(buildReviewRequest(DECK[0]).questions).map(id => [id, { type: 'noul', noul: over[id] ?? p }]));
   const accept = readReview(DECK[0], answers(0.95), { threshold: 0.8 });

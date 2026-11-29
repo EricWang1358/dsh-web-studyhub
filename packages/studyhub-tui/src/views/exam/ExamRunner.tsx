@@ -13,6 +13,7 @@ import { LAYOUT_BP } from '../../layout/breakpoints.js';
 import { truncateDisplay, wrapDisplay } from '../../render/cjk.js';
 import { buildExamWindowTitle, writeTerminalTitle } from '../../render/terminal-title.js';
 import { t, useTuiStore } from '../../state/store.js';
+import { cardRefKey, createDeckScopedCardIndex, normalizeDeckId } from '../../state/card-ref.js';
 import { getColorLevel, makeChalk, useTheme } from '../../theme/tokens.js';
 import type { CaseHighlight, ExamCard, OralView, RunView } from './types.js';
 import { computeRemainingMs, formatDurationMs } from './utils.js';
@@ -43,6 +44,29 @@ export interface ExamRunnerProps {
 const BASE_CLAIMED = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'n', 'a', 'b'];
 const CASE_CLAIMED = [...BASE_CLAIMED, 's', 'H', 'j', 'k', '[', ']'];
 const WIDE_CASE_BREAKPOINT = LAYOUT_BP.AI_DRAWER_SIDE;
+
+function resolveWrittenDeckId(run: RunView | null | undefined, card: ExamCard | null | undefined): string | undefined {
+  const cardDeck = normalizeDeckId(card?.deckId);
+  if (cardDeck) return cardDeck;
+  if (run && typeof run.index === 'number') {
+    const pickAtIdx = run.picks?.[run.index];
+    if (pickAtIdx && (!card || pickAtIdx.cardId === card.id)) {
+      const pickDeck = normalizeDeckId(pickAtIdx.deckId);
+      if (pickDeck) return pickDeck;
+    }
+    const entries = (run as { entries?: Array<{ deckId?: string; cardId?: string; card?: { id?: string } }> }).entries;
+    const entryAtIdx = Array.isArray(entries) ? entries[run.index] : undefined;
+    if (entryAtIdx && (!card || entryAtIdx.cardId === card.id || entryAtIdx.card?.id === card.id)) {
+      const entryDeck = normalizeDeckId(entryAtIdx.deckId);
+      if (entryDeck) return entryDeck;
+    }
+  }
+  return normalizeDeckId(run?.deckId);
+}
+
+function savedCaseResponses(run: RunView | null): Map<string, string> {
+  return new Map(run?.responses?.map(({ cardId, response }) => [cardId, response]));
+}
 
 export const ExamRunner = memo(function ExamRunner({
   kind,
@@ -77,7 +101,7 @@ export const ExamRunner = memo(function ExamRunner({
   const [editingField, setEditingField] = useState<'none' | 'case' | 'oral-main' | 'oral-followup'>('none');
   const [draftText, setDraftText] = useState('');
   const [caseIdx, setCaseIdx] = useState(0);
-  const [caseDrafts, setCaseDrafts] = useState<Record<string, string>>({});
+  const [caseDrafts, setCaseDrafts] = useState(() => savedCaseResponses(run));
   const [scenarioOpenNarrow, setScenarioOpenNarrow] = useState(false);
   const [scenarioOpenWide, setScenarioOpenWide] = useState(true);
   const [scenarioScrollTop, setScenarioScrollTop] = useState(0);
@@ -101,13 +125,7 @@ export const ExamRunner = memo(function ExamRunner({
     setScenarioScrollTop(0);
     setSelectedParaIdx(0);
     setFallbackScenarioText(null);
-    if (currentRun?.examKinds === 'case' && Array.isArray(currentRun.responses)) {
-      const map: Record<string, string> = {};
-      for (const r of currentRun.responses) map[r.cardId] = r.response || '';
-      setCaseDrafts(map);
-    } else {
-      setCaseDrafts({});
-    }
+    setCaseDrafts(savedCaseResponses(currentRun));
     setLocalHighlights(Array.isArray(currentRun?.highlights) ? currentRun.highlights : []);
   }, [run?.id, oral?.id]);
 
@@ -159,7 +177,7 @@ export const ExamRunner = memo(function ExamRunner({
     if (kind === 'oral' || !run || busy || autoSubmittedRef.current) return;
     if (remainingMs !== null && remainingMs <= 0) {
       autoSubmittedRef.current = true;
-      onSubmitWritten(kind === 'case' ? caseDrafts : undefined);
+      onSubmitWritten(kind === 'case' ? Object.fromEntries(caseDrafts) : undefined);
     }
   }, [kind, run, remainingMs, busy, caseDrafts, onSubmitWritten]);
 
@@ -194,6 +212,7 @@ export const ExamRunner = memo(function ExamRunner({
   );
   const safeCaseIdx = Math.max(0, Math.min(caseIdx, Math.max(0, caseCards.length - 1)));
   const currentCaseCard = caseCards[safeCaseIdx] ?? null;
+  const currentCaseDraft = currentCaseCard ? caseDrafts.get(currentCaseCard.id) ?? '' : '';
 
   // Resolve case scenario source & paragraphs
   const caseDeckId = run?.paper?.deckId ?? currentCaseCard?.deckId;
@@ -339,18 +358,25 @@ export const ExamRunner = memo(function ExamRunner({
   const currentIdx =
     kind === 'oral' ? (oral?.index ?? 0) : kind === 'case' ? safeCaseIdx : (run?.index ?? 0);
 
-  // Selected picks map for written MCQ
-  const picksMap = useMemo(() => {
-    const map = new Map<string, string[]>();
-    for (const p of run?.picks ?? []) {
-      if (p.cardId && Array.isArray(p.selected) && p.selected.length > 0) {
-        map.set(p.cardId, p.selected);
-      }
-    }
-    return map;
-  }, [run?.picks]);
+  const currentWrittenDeckId = useMemo(
+    () => (kind === 'written' ? resolveWrittenDeckId(run, currentWrittenCard) : undefined),
+    [kind, run, currentWrittenCard],
+  );
+  const currentWrittenFlagKey = currentWrittenCard ? cardRefKey(currentWrittenDeckId, currentWrittenCard.id) : null;
 
-  const currentSelected = currentWrittenCard ? (picksMap.get(currentWrittenCard.id) ?? []) : [];
+  // Selected picks index for written MCQ (deck-scoped with unambiguous legacy fallback)
+  const picksIndex = useMemo(
+    () =>
+      createDeckScopedCardIndex(
+        run?.picks ?? [],
+        (p) => ({ deckId: p.deckId, cardId: p.cardId }),
+      ),
+    [run?.picks],
+  );
+
+  const currentSelected = currentWrittenCard
+    ? (picksIndex.get(currentWrittenDeckId, currentWrittenCard.id)?.selected ?? [])
+    : [];
 
   const pageActive = useKeyScope({
     id: 'ExamRunner:main',
@@ -383,11 +409,11 @@ export const ExamRunner = memo(function ExamRunner({
           }
           return true;
         }
-        if (input === 'f') {
+        if (input === 'f' && currentWrittenFlagKey) {
           setFlagged((prev) => {
             const next = new Set(prev);
-            if (next.has(currentWrittenCard.id)) next.delete(currentWrittenCard.id);
-            else next.add(currentWrittenCard.id);
+            if (next.has(currentWrittenFlagKey)) next.delete(currentWrittenFlagKey);
+            else next.add(currentWrittenFlagKey);
             return next;
           });
           return true;
@@ -438,7 +464,7 @@ export const ExamRunner = memo(function ExamRunner({
           return false;
         }
         if (input === 'e' || key.return) {
-          setDraftText(caseDrafts[currentCaseCard.id] ?? '');
+          setDraftText(currentCaseDraft);
           setEditingField('case');
           return true;
         }
@@ -499,7 +525,7 @@ export const ExamRunner = memo(function ExamRunner({
     kind === 'oral'
       ? (oral?.answered ?? 0)
       : kind === 'case'
-        ? caseCards.filter((c) => (caseDrafts[c.id] ?? '').trim().length > 0).length
+        ? caseCards.filter((c) => caseDrafts.get(c.id)?.trim()).length
         : (run?.picks ?? []).filter((p) => Array.isArray(p.selected) && p.selected.length > 0).length;
 
   const timerText =
@@ -536,7 +562,7 @@ export const ExamRunner = memo(function ExamRunner({
           n: i + 1,
           current: i === currentIdx,
           answered: Boolean(p && Array.isArray(p.selected) && p.selected.length > 0),
-          flag: Boolean(p && flagged.has(p.cardId)),
+          flag: Boolean(p && flagged.has(cardRefKey(p.deckId ?? run?.deckId, p.cardId))),
         });
       }
     } else if (kind === 'case') {
@@ -544,7 +570,7 @@ export const ExamRunner = memo(function ExamRunner({
         items.push({
           n: i + 1,
           current: i === currentIdx,
-          answered: Boolean((caseDrafts[c.id] ?? '').trim()),
+          answered: Boolean(caseDrafts.get(c.id)?.trim()),
           flag: flagged.has(c.id),
         });
       });
@@ -559,7 +585,7 @@ export const ExamRunner = memo(function ExamRunner({
       }
     }
     return items;
-  }, [kind, run?.picks, totalCount, currentIdx, flagged, caseCards, caseDrafts, oral]);
+  }, [kind, run, totalCount, currentIdx, flagged, caseCards, caseDrafts, oral]);
 
   const bodyH = Math.max(6, height - 6);
   const hlCount = new Set(localHighlights.map((h) => h.paragraph)).size;
@@ -695,7 +721,7 @@ export const ExamRunner = memo(function ExamRunner({
             {currentWrittenCard.topic ? (
               <Badge label={currentWrittenCard.topic} tone="accent" variant="soft" />
             ) : null}
-            {flagged.has(currentWrittenCard.id) ? (
+            {currentWrittenFlagKey && flagged.has(currentWrittenFlagKey) ? (
               <Badge label={t(lang, '已标记', 'Flagged')} tone="warning" />
             ) : null}
           </Box>
@@ -782,7 +808,7 @@ export const ExamRunner = memo(function ExamRunner({
                   width={innerW}
                   isActive={isActive}
                   onSubmit={(val) => {
-                    setCaseDrafts((prev) => ({ ...prev, [currentCaseCard.id]: val }));
+                    setCaseDrafts((prev) => new Map(prev).set(currentCaseCard.id, val));
                     onSaveCaseResponse(currentCaseCard.id, val);
                     setEditingField('none');
                   }}
@@ -790,8 +816,8 @@ export const ExamRunner = memo(function ExamRunner({
                 />
               </KeyScope>
             ) : (
-              <Text color={(caseDrafts[currentCaseCard.id] ?? '').trim() ? theme.text : theme.dim}>
-                {(caseDrafts[currentCaseCard.id] ?? '').trim() ||
+              <Text color={currentCaseDraft.trim() ? theme.text : theme.dim}>
+                {currentCaseDraft.trim() ||
                   t(lang, '（尚未填写，按 e 开始作答）', '(Empty — press e to type response)')}
               </Text>
             )}
@@ -919,7 +945,7 @@ export const ExamRunner = memo(function ExamRunner({
             onConfirm={() => {
               setConfirmSubmit(false);
               if (kind === 'oral') onSubmitOral();
-              else onSubmitWritten(kind === 'case' ? caseDrafts : undefined);
+              else onSubmitWritten(kind === 'case' ? Object.fromEntries(caseDrafts) : undefined);
             }}
             onCancel={() => setConfirmSubmit(false)}
           />

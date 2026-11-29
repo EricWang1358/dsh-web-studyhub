@@ -7,6 +7,7 @@ import { fenceMask, fenceOpening, closesFence, markdownHeadings } from '../lib/c
 import { relabelFootnotes } from '../lib/book-parked-text.js';
 import { Worker } from 'node:worker_threads';
 import { loadUi } from './helpers/ui-module.mjs';
+import { assertCpuBudget } from './helpers/perf-gate.mjs';
 
 /* #1038 re-gate: a line that is the book's own (a footnote definition, a link reference definition, a math block) is never the text of an underlined title;
    the lines over an underline are read once; a fence the book closes is closed the way the reader reads it, and the reader, the book's HTML and the
@@ -31,9 +32,11 @@ test('a footnote definition, a link reference definition or a math block over --
 test('lines over an underline are read once, whichever underline: = or ---', () => {
   for (const underline of ['=', '---']) {
     const lines = ['- item', ...Array.from({ length: 20000 }, (_, at) => (at % 2 ? underline : 'x'))];
-    const started = Date.now();
-    assert.deepEqual(markdownHeadings(lines), []);
-    assert.ok(Date.now() - started < 500, `${underline}: ${Date.now() - started} ms`);
+    const { value } = assertCpuBudget(() => markdownHeadings(lines), {
+      maxMedianMs: 500,
+      label: `find headings above ${underline} underlines`,
+    });
+    assert.deepEqual(value, []);
   }
 });
 
@@ -90,13 +93,23 @@ test('the footnote tools do not relabel what a mixed fence holds', () => {
    an ordinary paragraph line, and a render never stands still on it. A worker gives up after a time. */
 async function renderWithin(text, ms = 30000) {
   const worker = new Worker(new URL('./helpers/render-markdown-worker.mjs', import.meta.url));
+  let timer;
   try {
     return await new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error(`the reader does not finish ${JSON.stringify(text)}`)), ms);
-      worker.on('error', reject);
-      worker.on('message', message => { if (message === 'ready') worker.postMessage(text); else { clearTimeout(timer); resolve(message); } });
+      worker.once('error', reject);
+      worker.once('exit', code => reject(new Error(`Markdown worker exited with code ${code} before replying`)));
+      worker.once('message', ready => {
+        if (ready !== 'ready') return reject(new Error('expected the Markdown worker to signal ready'));
+        // Loading the UI bundle is setup. Time only the render that could loop forever.
+        timer = setTimeout(() => reject(new Error(`the reader does not finish ${JSON.stringify(text)}`)), ms);
+        worker.once('message', resolve);
+        worker.postMessage(text);
+      });
     });
-  } finally { await worker.terminate(); }
+  } finally {
+    clearTimeout(timer);
+    await worker.terminate();
+  }
 }
 
 test('a line that starts with ``` and is no fence is a paragraph line, never an endless render', async () => {

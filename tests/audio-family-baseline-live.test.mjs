@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { admitSlot } from '../lib/jobs/scheduler.js';
 import { writeSaved } from '../lib/live.js';
 import { reportUsage } from '../lib/usage-scope.js';
+import { createFakeModel } from '../scripts/fake-model.mjs';
 import { REPORTED, hostModel, letters, library } from './helpers/audio-family.mjs';
 import { settleJob, until } from './helpers/wait.mjs';
 import { SWITCH_MODE } from './helpers/audio-switch.mjs';
@@ -27,6 +28,32 @@ async function savedClass(t, { sentences = SENTENCES, polished = false, ...optio
   return { ...lib, log, notices };
 }
 
+test('#1161 failed question generation leaves no excerpt material', async t => {
+  const lib = await savedClass(t, {
+    library: { complete: async () => { throw Object.assign(new Error('Generation model refused'), { code: 'AUTH' }); } },
+  });
+  const queued = await lib.service.call('live.generate', { id: ID, segmentIds: [1, 2], count: 1 });
+  assert.ok(queued.jobId);
+  const stopped = await settleJob(lib.service, queued.jobId);
+  assert.equal(stopped.status, 'failed');
+  const state = await lib.state();
+  assert.ok(!state.sources.some((source) => source.id === queued.sourceId));
+  assert.ok(!(state.audioResults || []).some((source) => source.id === queued.sourceId));
+});
+
+test('#1161 keeps a live excerpt once a draft contains questions', async t => {
+  const lib = await savedClass(t, { library: { complete: createFakeModel() } });
+  const queued = await lib.service.call('live.generate', { id: ID, segmentIds: [1, 2], count: 1 });
+  const done = await settleJob(lib.service, queued.jobId);
+  assert.equal(done.status, 'complete', done.stage);
+  const state = await lib.state();
+  const source = state.sources.find((item) => item.id === queued.sourceId);
+  assert.deepEqual(source.live, { sessionId: ID, segmentIds: [1, 2] });
+  const draft = state.drafts.find((item) => item.id === done.draftId);
+  assert.ok(draft.cards.length);
+  assert.ok(draft.cards.some((card) => card.citations?.some((citation) => citation.sourceId === source.id)));
+});
+
 test('a live class that cannot be saved is refused before any job record, model request, inbox letter or ledger row', async t => {
   const empty = await savedClass(t, { sentences: [] });
   await assert.rejects(empty.service.call('live.save', { id: ID }), /这场实录没有内容/);
@@ -35,7 +62,7 @@ test('a live class that cannot be saved is refused before any job record, model 
   await writeSaved(empty.root, { id: ID, title: 'Databases week 5', segments: [{ id: 1, t: 0, en: SENTENCES[0], zh: '译', zhState: 'done' }] });
   empty.service.runtime.liveSessions.unregister(empty.root, ID);
   const noModel = await empty.open({ complete: undefined });
-  await assert.rejects(noModel.call('live.save', { id: ID, proofread: true }), /当前没有可用的对话模型/);
+  await assert.rejects(noModel.call('live.save', { id: ID, proofread: true }), /当前没有可用的生成模型/);
   await noModel.call('audio.settings.set', { textProvider: 'gemini' });
   await assert.rejects(noModel.call('live.save', { id: ID, proofread: true }), /还没有配置 Gemini API 密钥/);
   assert.deepEqual([empty.log, (await noModel.call('snapshot')).jobs, (await empty.state()).inbox, await empty.ledger()], [[], [], [], null]);

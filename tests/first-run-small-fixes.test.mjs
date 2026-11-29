@@ -3,7 +3,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';
-import { readFile } from 'node:fs/promises';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { loadUi } from './helpers/ui-module.mjs';
 import { inApp } from './helpers/fake-app.mjs';
@@ -11,7 +10,7 @@ import { inApp } from './helpers/fake-app.mjs';
 const m = await loadUi(`
   export { AppContext } from './ui/app/app-context.js';
   export { StudyServicesContext } from './ui/study-context.jsx';
-  export { default as AppTopbar, ModelChip, openLibrarySettings } from './ui/app/AppTopbar.jsx';
+  export { default as AppTopbar, openLibrarySettings } from './ui/app/AppTopbar.jsx';
   export { registerHostParts } from './ui/host-parts.js';
   export { firstRunLine } from './ui/first-run/line.js';
   export { stepSentence } from './ui/first-run/FirstRunLine.jsx';
@@ -31,7 +30,7 @@ const bar = ({ data = { root: '/lib', inbox: [] }, connection = {}, busy = false
     return renderToStaticMarkup(inApp(m, React.createElement(m.AppTopbar, { title: '学习库' }), { data: data || {}, app: { ...app, data } }));
   } finally { m.setUiLanguage('zh'); }
 };
-const label = (html) => /top-status-label"[^>]*>([^<]*)</.exec(html)?.[1]?.replaceAll('&#x27;', "'");
+const label = (html) => /environment-status__label"[^>]*>([^<]*)</.exec(html)?.[1]?.replaceAll('&#x27;', "'");
 
 test('with no usable model the top bar says 还没配模型, not 已连接; with a model nothing changes', () => {
   assert.equal(label(bar({ data: { root: '/lib', inbox: [], model: { ready: false, reason: 'no-route' } } })), '还没配模型');
@@ -41,12 +40,10 @@ test('with no usable model the top bar says 还没配模型, not 已连接; with
   assert.equal(label(bar({ data: null })), '没有连上学习库');
 });
 
-test('the words keep their place in a narrow pane (not the steady state) and the dot is not the green one', () => {
+test('only the connected state shows the online dot', () => {
   const none = bar({ data: { root: '/lib', inbox: [], model: { ready: false } } }), ready = bar({ data: { root: '/lib', inbox: [], model: { ready: true } } });
-  assert.doesNotMatch(none, /top-status idle/, 'the label is not folded into its dot');
-  assert.match(ready, /top-status idle/, 'the steady state still is');
-  assert.doesNotMatch(none, /dot is-online/);
-  assert.match(ready, /dot is-online/);
+  assert.doesNotMatch(none, /environment-status__dot is-online/);
+  assert.match(ready, /environment-status__dot is-online/);
 });
 
 test('a failing library keeps its own words before the model is mentioned, busy work too', () => {
@@ -65,9 +62,9 @@ test('any running job (PDF, audio, index, translation, not only questions) is a 
   assert.doesNotMatch(label(bar({ data, busy: true })), /保存/, 'every action takes the bar, not only a save');
 });
 
-/* The long sentence is the project Tooltip's (the status is its focusable anchor), never a title attribute: the words reach keyboard and touch too. */
-const tip = (html) => /<span[^>]*role="tooltip"[^>]*>([^<]*)<\/span>/.exec(html)?.[1];
-const anchor = (html) => /<span[^>]*class="top-status[^"]*"[^>]*>/.exec(html)?.[0] || '';
+const capsule = (html) => /<button[^>]*data-tour="topbar-environment"[\s\S]*?<\/button>/.exec(html)?.[0] || '';
+const details = (html) => /<span[^>]*class="[^"]*environment-status-tip"[^>]*>([^<]*)<\/span>/.exec(html)?.[1] || '';
+const tip = (html) => details(html).split('\n')[0];
 const TRANSIENT = 'Failed to fetch';
 
 test('the labels are short enough to fit a narrow pane; the long sentence is the Tooltip', () => {
@@ -75,15 +72,14 @@ test('the labels are short enough to fit a narrow pane; the long sentence is the
   const failed = bar({ data, connection: { syncIssue: '读取失败' } }), running = bar({ data, connection: { running: true } });
   assert.equal(tip(failed), '学习库读不出来，正在重试：读取失败');
   assert.equal(tip(running), '有后台任务在进行（转换、转写、出题等）');
-  assert.ok(!tip(bar({ data })), 'a steady bar has no Tooltip words');
-  assert.doesNotMatch(anchor(bar({ data })), /tabindex/, 'and nothing to focus');
+  assert.equal(tip(bar({ data })), '已连接');
   for (const html of [failed, running]) {
-    assert.match(anchor(html), /tabindex="0"/, 'the status with words is focusable');
-    assert.match(anchor(html), /aria-describedby=/);
-    assert.doesNotMatch(html, /top-status[^>]*\stitle=/, 'no title attribute on the status');
+    assert.match(capsule(html), /^<button type="button"/, 'the status is keyboard accessible');
+    assert.match(capsule(html), /aria-describedby=/);
+    assert.doesNotMatch(capsule(html), /\stitle=/, 'the shared Tooltip reaches keyboard and touch');
   }
   assert.equal(tip(bar({ data, connection: { syncIssue: TRANSIENT } })), '连接中断，正在重试…');
-  assert.ok(!tip(bar({ data, busy: true })), '正在处理… says it all');
+  assert.equal(tip(bar({ data, busy: true })), '正在处理…');
 });
 
 test('every status label stays at seven characters or fewer in Chinese and at most 18 in English, the transient one included', () => {
@@ -127,14 +123,12 @@ test('a host that is not up yet (the poll says so by the error\'s code) reads �
   assert.equal(tip(bar({ data, connection: { syncIssue: restart, syncTransient: true }, language: 'en' })), 'Connection interrupted; retrying…');
 });
 
-test('the focusable status has an accessible name (its label), and an English Tooltip drops a Chinese host error it cannot translate', () => {
+test('the capsule names its purpose and a live region reports the connection state in English', () => {
   const data = { root: '/lib', inbox: [], model: { ready: true } };
-  const failed = bar({ data, connection: { syncIssue: '读取失败' } });
-  const labelled = /aria-labelledby="([^"]+)"/.exec(anchor(failed))?.[1];
-  assert.ok(labelled, 'aria-labelledby on the focusable status');
-  assert.match(failed, new RegExp(`id="${labelled.replace(/:/g, '\\:')}"[^>]*>读不出学习库<`), 'it points at the label');
-  assert.doesNotMatch(anchor(bar({ data })), /aria-labelledby/, 'a steady status has nothing to name');
-  const words = tip(bar({ data, connection: { syncIssue: '读取失败' }, language: 'en' }));
+  const failed = bar({ data, connection: { syncIssue: '读取失败' }, language: 'en' });
+  assert.match(capsule(failed), /aria-label="Library error\. Open Library &amp; model settings"/);
+  assert.match(failed, /role="status">Library error</);
+  const words = tip(failed);
   assert.equal(words, 'Cannot read the library, retrying');
   assert.doesNotMatch(words, han);
 });
@@ -156,99 +150,56 @@ test('a way back to the page the learner is on is dropped; any other stays, and 
   assert.deepEqual(m.withoutSelfReturn([], 'library'), []);
 });
 
-/* Step 2 of the guidance plan: with no model the status area is the way to Settings › 学习库与模型. It is a real button, it is still the live
-   region it was, and it is drawn as the plain words it replaces (no box, no padding, the same gap), so the bar does not move by a pixel. */
-const fixButton = (html) => /<button[^>]*class="[^"]*top-status__fix"[^>]*>/.exec(html)?.[0] || '';
-const ready = { root: '/lib', inbox: [], model: { ready: true } };
-const withoutModel = { root: '/lib', inbox: [], model: { ready: false } };
-
-test('with no model the status area is a button to Settings › 学习库与模型; with a model, a failing read or running work it is not', () => {
-  const none = bar({ data: withoutModel });
-  assert.match(none, /<span[^>]*class="top-status"[^>]*role="status"/, 'still a live region');
-  const button = fixButton(none);
-  assert.match(button, /type="button"/);
-  assert.match(button, /aria-label="还没配模型。打开「学习库与模型」设置"/, 'the accessible name says what the click does');
-  assert.doesNotMatch(none, /top-status[^>]*\stitle=/, 'no title attribute');
-  assert.equal(fixButton(bar({ data: ready })), '', 'a connected bar is plain words');
-  assert.equal(fixButton(bar({ data: withoutModel, connection: { syncIssue: '读取失败' } })), '', 'the words are about the library, and the click would not fix it');
-  assert.equal(fixButton(bar({ data: withoutModel, busy: true })), '');
-  assert.equal(fixButton(bar({ data: withoutModel, connection: { running: true } })), '');
-});
-
-test('the button is the words it replaces: same label and dot inside, same span outside, and a CSS reset so nothing moves', async () => {
-  const none = bar({ data: withoutModel });
-  assert.match(none, /top-status-label"[^>]*>还没配模型</, 'the label keeps its own element and words');
-  assert.match(none, /<i class="dot[^"]*" aria-hidden="true"><\/i>/, 'the dot is unchanged');
-  const css = await readFile('ui/app/app-shell.css', 'utf8');
-  const rule = /\.top-status__fix \{([^}]*)\}/.exec(css)?.[1] || '';
-  for (const decl of ['display: inline-flex', 'gap: var(--space-2)', 'margin: 0', 'padding: 0', 'border: 0', 'background: none', 'font: inherit', 'color: inherit', 'min-height: 0']) {
-    assert.ok(rule.includes(decl), `no layout shift: .top-status__fix needs ${decl}`);
-  }
-});
-
-test('the status and the library chip share one way to Settings › 学习库与模型', () => {
-  const calls = [];
-  m.openLibrarySettings({ setSettingsFocus: (id) => calls.push(id) }, { navigate: (page, how) => calls.push([page, how]) });
-  assert.deepEqual(calls, ['settings-model', ['settings', { animate: true, keepTrail: false }]]);
-});
-
-test('in English the button names its destination in English', () => {
-  const button = fixButton(bar({ data: withoutModel, language: 'en' }));
-  assert.match(button, /aria-label="No model yet\. Open Library &amp; model settings"/);
-  assert.doesNotMatch(button, han);
-});
-
-/* The top bar names the model every question, explanation and grading goes to (ModelChip), so nobody spends on a model by accident: a quiet button beside the
-   library chip, with the shared Tooltip (never a title) for what it means. */
-const chipOf = (html) => /<button[^>]*\bmodel-in-use\b[\s\S]*?<\/button>/.exec(html)?.[0] || '';
-const tipsOf = (html) => [...html.matchAll(/<span[^>]*role="tooltip"[^>]*>([^<]*)<\/span>/g)].map((hit) => hit[1].replaceAll('&#x27;', "'"));
 const LABEL = 'agy · gemini-4-hydrogen-high';
 const modelData = { root: '/lib', inbox: [], model: { ready: true, label: LABEL } };
 
-test('the model chip shows only for a ready model with a label, says 模型：<label>, and opens Settings like the library chip', () => {
-  const html = bar({ data: modelData });
-  const chip = chipOf(html);
-  assert.match(chip, /^<button type="button" class="[^"]*\blibrary-location\b[^"]*\bmodel-in-use\b/, 'it is a library-chip look-alike, so the narrow-pane rules are the same');
-  assert.match(chip, /模型：agy · gemini-4-hydrogen-high</);
-  assert.match(chip, /aria-label="当前模型：agy · gemini-4-hydrogen-high。打开设置可更换"/);
-  assert.doesNotMatch(chip, /\stitle=/, 'the full text is the Tooltip, never a title attribute');
-  assert.ok(html.indexOf('library-location') < html.indexOf('model-in-use'), 'it sits beside the library chip, after it');
-  for (const data of [{ root: '/lib', inbox: [], model: { ready: true } }, { root: '/lib', inbox: [], model: { ready: false, label: LABEL } },
-    { root: '/lib', inbox: [], modelReady: true }, { root: '/lib', inbox: [] }, null]) {
-    assert.equal(chipOf(bar({ data })), '', JSON.stringify(data));
+test('the environment capsule is a single entry point to Settings › 学习库与模型 in every status', () => {
+  const calls = [];
+  m.openLibrarySettings({ setSettingsFocus: (id) => calls.push(id) }, { navigate: (page, how) => calls.push([page, how]) });
+  assert.deepEqual(calls, ['settings-model', ['settings', { animate: true, keepTrail: false }]]);
+
+  const noModel = { root: '/lib', inbox: [], model: { ready: false, label: LABEL } };
+  for (const state of [{ data: modelData }, { data: noModel }, { data: noModel, busy: true },
+    { data: noModel, connection: { syncIssue: '读取失败' } }, { data: noModel, connection: { running: true } }]) {
+    const html = bar(state);
+    assert.equal([...html.matchAll(/data-tour="topbar-environment"/g)].length, 1);
+    assert.match(capsule(html), /aria-label="[^"]+。打开「学习库与模型」设置"/);
+    assert.doesNotMatch(html, /library-location|model-in-use|top-status__fix/);
   }
-  assert.equal(label(bar({ data: { root: '/lib', inbox: [], model: { ready: false, label: LABEL } } })), '还没配模型', 'the status of a missing model is unchanged');
-  let opened = 0;
-  m.ModelChip({ label: LABEL, onOpen: () => opened++ }).props.children.props.onClick();
-  assert.equal(opened, 1);
+  assert.doesNotMatch(capsule(bar({ data: noModel })), /environment-status__model/);
+  assert.equal(label(bar({ data: noModel })), '还没配模型');
+  const offline = capsule(bar({ data: null }));
+  assert.match(offline, /aria-disabled="true"/);
+  assert.match(offline, /aria-label="没有连上学习库"/, 'Settings is unavailable before the library loads');
 });
 
-test('the model chip explains itself in the Tooltip: DSH says the first sentence only, a host with a cost note adds its sentence', () => {
-  assert.deepEqual(tipsOf(bar({ data: modelData })).filter(Boolean), ['出题、讲解和批改都会调用这个模型。']);
+test('the capsule names the bound library and model and explains the actual host billing', () => {
+  const root = '/home/workspaces/Algorithms/.dsh-study';
+  const connection = { binding: { root, modelVia: { kind: 'cli', name: 'agy' } } };
   m.registerHostParts({ modelCostNote: (binding) => (binding.modelVia?.kind === 'cli' ? '通过本机 agy 调用。' : '按用量计费。') });
   try {
-    const cli = bar({ data: modelData, connection: { binding: { root: '/lib', modelVia: { kind: 'cli', name: 'agy' } } } });
-    assert.deepEqual(tipsOf(cli).filter(Boolean), ['出题、讲解和批改都会调用这个模型。通过本机 agy 调用。']);
+    const html = bar({ data: modelData, connection });
+    assert.match(capsule(html), /学习库：Algorithms/);
+    assert.match(capsule(html), /模型：agy · gemini-4-hydrogen-high/);
+    assert.equal(details(html).split('\n').at(-1), '通过本机 agy 调用。');
+    assert.ok(details(html).includes(root), 'the full path is available with the keyboard');
+    assert.ok(details(html).includes('出题、讲解和批改都会调用这个模型。'));
   } finally { m.registerHostParts({ modelCostNote: undefined }); }
+  const en = bar({ data: modelData, language: 'en' });
+  assert.match(capsule(en), /Model: agy · gemini-4-hydrogen-high/);
+  assert.match(details(en), /Questions, explanations and grading all call this model\./);
+  assert.doesNotMatch(capsule(en) + details(en), han);
 });
 
-test('in English the model chip has no Chinese', () => {
-  const html = bar({ data: modelData, language: 'en' });
-  const chip = chipOf(html);
-  assert.match(chip, /Model: agy · gemini-4-hydrogen-high</);
-  assert.match(chip, /aria-label="Current model: agy · gemini-4-hydrogen-high\. Open Settings to change it"/);
-  assert.doesNotMatch(chip, han);
-  assert.deepEqual(tipsOf(html).filter(Boolean), ['Questions, explanations and grading all call this model.']);
-});
 test('the English chip names the model in English: the host\'s Chinese provider names are translated, and the home says the same words', () => {
   const named = (label) => ({ root: '/lib', inbox: [], sources: [], decks: [], model: { ready: true, reason: 'ok', label } });
   for (const [label, english] of [['智谱 GLM · glm-4-flash', 'Zhipu GLM · glm-4-flash'], ['硅基流动 · deepseek-ai/DeepSeek-V3', 'SiliconFlow · deepseek-ai/DeepSeek-V3'],
     ['OpenAI 兼容接口 · my-model', 'OpenAI-compatible · my-model'], ['DeepSeek · deepseek-chat', 'DeepSeek · deepseek-chat'], ['agy · default', 'agy · default']]) {
     const data = named(label);
-    const chip = chipOf(bar({ data, language: 'en' }));
+    const chip = capsule(bar({ data, language: 'en' }));
     assert.ok(chip.includes(`>Model: ${english}<`), `${label}: ${chip}`);
     assert.doesNotMatch(chip, han, `${label}: no Chinese in an English chip`);
-    assert.ok(chipOf(bar({ data })).includes(`>模型：${label}<`), `${label}: the Chinese page keeps the host's words`);
+    assert.ok(capsule(bar({ data })).includes(`>模型：${label}<`), `${label}: the Chinese page keeps the host's words`);
     // The home's 已连接 line takes its label from the same place, so the two name the model in the same words.
     m.setUiLanguage('en');
     try {

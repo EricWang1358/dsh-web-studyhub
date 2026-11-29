@@ -14,6 +14,7 @@ import { bookLinks } from '../lib/course-book-links.js';
 import { courseNotesOf } from '../lib/course-book-view.js';
 import { renameCourse, setCourseActive } from '../lib/courses.js';
 import { focusView } from '../lib/focus.js';
+import { relocateReferences, transferMarks } from '../lib/mastery.js';
 
 function seedBookSources(course, prefix) {
   return [
@@ -227,6 +228,12 @@ test('#1323-9: deck.merge and deck.split relocate 复习全书 card links, oralR
       version: 1,
       scope: [{ kind: 'deck', id: 'd-from' }, { kind: 'card', deckId: 'd-from', cardId: 'c1' }],
       focus: { kind: 'card', deckId: 'd-from', cardId: 'c1' },
+      usage: [
+        { kind: 'generation', jobId: 'moved', deckId: 'd-from', cardId: 'c1', tokens: 25 },
+        { kind: 'generation', jobId: 'same-deck', deckId: 'd-from', cardId: 'c2' },
+        { kind: 'generation', jobId: 'same-id', deckId: 'other-deck', cardId: 'c1' },
+        { kind: 'generation', jobId: 'legacy', cardId: 'c1' },
+      ],
     }];
   });
 
@@ -244,6 +251,8 @@ test('#1323-9: deck.merge and deck.split relocate 复习全书 card links, oralR
   assert.ok(afterSplit.studySessions[0].scope.some((item) => item.kind === 'deck' && item.id === splitDeckId), 'studySession scope appends split deck');
   assert.ok(afterSplit.studySessions[0].scope.some((item) => item.kind === 'deck' && item.id === 'd-from'), 'studySession scope keeps remaining source deck');
   assert.equal(afterSplit.studySessions[0].focus.deckId, splitDeckId, 'studySession focus relocated to split deck');
+  assert.deepEqual(afterSplit.studySessions[0].usage.map(record => record.deckId),
+    [splitDeckId, 'd-from', 'other-deck', undefined], 'only the exact generation receipt follows the card');
 
   // 2) deck.merge: merge splitDeckId into d-target
   await service.call('deck.merge', { sourceIds: [splitDeckId], targetId: 'd-target' });
@@ -252,6 +261,211 @@ test('#1323-9: deck.merge and deck.split relocate 复习全书 card links, oralR
   assert.match(bookAfterMerge.bookDoc.files['n1.qa.md'].text, new RegExp(bookLinks.card('d-target', 'c1').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
   assert.equal(afterMerge.oralRuns[0].entries[0].deckId, 'd-target', 'oralRuns entry relocated on merge');
   assert.equal(afterMerge.studySessions[0].focus.deckId, 'd-target', 'studySession focus relocated on merge');
+  assert.deepEqual(afterMerge.studySessions[0].usage.map(record => record.deckId), ['d-target', 'd-from', 'other-deck', undefined]);
+  assert.equal(afterMerge.studySessions[0].usage[0].tokens, 25);
   assert.ok(afterMerge.studySessions[0].scope.some((item) => item.kind === 'deck' && item.id === 'd-target'));
   assert.ok(!afterMerge.studySessions[0].scope.some((item) => item.kind === 'deck' && item.id === splitDeckId));
+});
+
+test('#1855: relocateReferences only closes unclosed runs for the moved card in fromId and remaps colliding card IDs via idMap across all state carriers', () => {
+  const state = {
+    decks: [
+      {
+        id: 'deck-a',
+        title: 'From Deck',
+        cards: [{ id: 'c1', kind: 'quiz', topic: 'T1', prompt: 'From Q1?', answer: 'A1' }],
+        editorial: { reviewedCards: { c1: { status: 'reviewed', at: '2026-10-01T00:00:00Z', by: 'donor' } } },
+      },
+      {
+        id: 'deck-b',
+        title: 'To Deck',
+        cards: [{ id: 'c1', kind: 'quiz', topic: 'T1', prompt: 'To Q1?', answer: 'B1' }],
+        editorial: { reviewedCards: { c1: { status: 'reviewed', at: '2026-09-01T00:00:00Z', by: 'primary' } } },
+      },
+      {
+        id: 'deck-other',
+        title: 'Other Deck',
+        cards: [{ id: 'c1', kind: 'quiz', topic: 'T2', prompt: 'Other Q1?', answer: 'O1' }],
+      },
+    ],
+    attempts: [
+      { id: 'att-from', deckId: 'deck-a', cardId: 'c1', quiz_id: 'c1', grade: 4 },
+      { id: 'att-to', deckId: 'deck-b', cardId: 'c1', quiz_id: 'c1', grade: 2 },
+    ],
+    runs: [
+      {
+        id: 'run-from-inherited',
+        mode: 'quiz',
+        deckId: 'deck-a',
+        scope: [{ deckId: 'deck-a', cardId: 'c1' }],
+        entries: [{ cardId: 'c1', quiz_id: 'c1', card: { id: 'c1', prompt: 'From Q1?' } }],
+      },
+      {
+        id: 'run-to-colliding',
+        mode: 'quiz',
+        deckId: 'deck-b',
+        entries: [{ deckId: 'deck-b', cardId: 'c1', card: { id: 'c1', prompt: 'To Q1?' } }],
+      },
+      {
+        id: 'run-other-colliding',
+        mode: 'quiz',
+        deckId: 'deck-other',
+        entries: [{ card: { id: 'c1', prompt: 'Other Q1?' } }],
+      },
+    ],
+    oralRuns: [
+      {
+        id: 'oral-from-inherited',
+        deckId: 'deck-a',
+        scope: [{ deckId: 'deck-a', cardId: 'c1' }],
+        entries: [{ cardId: 'c1', card: { id: 'c1', prompt: 'From Q1?' } }],
+      },
+    ],
+    drafts: [
+      { id: 'dr-1', originDeckId: 'deck-a', originCardId: 'c1', slain: { deckId: 'deck-a', cardId: 'c1' } },
+    ],
+    notes: [
+      { id: 'note-from', deckId: 'deck-a', cardId: 'c1', text: 'donor note' },
+      { id: 'note-to', deckId: 'deck-b', cardId: 'c1', text: 'primary note' },
+    ],
+    sources: [{
+      id: 'book-1',
+      title: '复习全书',
+      text: 'book',
+      courses: ['CS'],
+      provenance: COURSE_BOOK_DOC_PROVENANCE,
+      bookDoc: {
+        version: 1,
+        course: 'CS',
+        language: 'zh',
+        revision: 1,
+        manifest: { nodes: [] },
+        files: {
+          'n1.qa.md': {
+            text: `See [card](${bookLinks.card('deck-a', 'c1')}) and [stay](${bookLinks.card('deck-b', 'c1')})`,
+            generated: `Gen [card](${bookLinks.card('deck-a', 'c1')})`,
+            version: 1,
+            suggestions: [{ id: 's1', text: `Sug [card](${bookLinks.card('deck-a', 'c1')})` }],
+          },
+        },
+      },
+    }],
+    studySessions: [{
+      id: 'ss-1',
+      courseId: 'CS',
+      status: 'active',
+      version: 1,
+      scope: [
+        { kind: 'card', deckId: 'deck-a', cardId: 'c1' },
+        { kind: 'card', deckId: 'deck-a', id: 'c1' },
+        { kind: 'card', deckId: 'deck-b', cardId: 'c1' },
+        { kind: 'card', deckId: 'deck-b', id: 'c1' },
+      ],
+      focus: { kind: 'card', deckId: 'deck-a', id: 'c1' },
+      returnPath: [
+        { kind: 'card', deckId: 'deck-a', cardId: 'c1' },
+        { kind: 'card', deckId: 'deck-a', id: 'c1' },
+        { kind: 'card', deckId: 'deck-b', cardId: 'c1' },
+      ],
+    }],
+    workflowSessions: [{
+      id: 'wf-1',
+      version: 1,
+      scope: [{ deckId: 'deck-a' }],
+    }],
+  };
+
+  const idMap = new Map([['c1', 'c1-new']]);
+  relocateReferences(state, new Set(['c1']), 'deck-a', 'deck-b', true, new Set(), idMap);
+  transferMarks(state.decks[0], state.decks[1], state.decks[0].cards, idMap);
+
+  // 1) Only the unclosed run from deck-a is closed; deck-b and deck-other runs with colliding card id 'c1' stay open
+  assert.ok(state.runs.find((r) => r.id === 'run-from-inherited').closedAt, 'run in fromId containing moved card must be closed');
+  assert.equal(state.runs.find((r) => r.id === 'run-to-colliding').closedAt, undefined, 'run in toId with colliding cardId must NOT be closed');
+  assert.equal(state.runs.find((r) => r.id === 'run-other-colliding').closedAt, undefined, 'run in unrelated deck with colliding cardId must NOT be closed');
+
+  // 2) All (deck-a, c1) references are remapped to (deck-b, c1-new), while existing (deck-b, c1) references stay untouched
+  assert.deepEqual(
+    state.attempts.map((a) => [a.id, a.deckId, a.cardId, a.quiz_id]),
+    [
+      ['att-from', 'deck-b', 'c1-new', 'c1-new'],
+      ['att-to', 'deck-b', 'c1', 'c1'],
+    ],
+  );
+  const fromRunEntry = state.runs.find((r) => r.id === 'run-from-inherited').entries[0];
+  assert.equal(fromRunEntry.cardId, 'c1-new');
+  assert.equal(fromRunEntry.quiz_id, 'c1-new');
+  assert.equal(fromRunEntry.card.id, 'c1-new');
+  assert.deepEqual(state.runs.find((r) => r.id === 'run-from-inherited').scope, [{ deckId: 'deck-b', cardId: 'c1-new' }]);
+  assert.equal(state.runs.find((r) => r.id === 'run-to-colliding').entries[0].card.id, 'c1');
+
+  const oralEntry = state.oralRuns[0].entries[0];
+  assert.equal(state.oralRuns[0].deckId, 'deck-b');
+  assert.equal(oralEntry.cardId, 'c1-new');
+  assert.equal(oralEntry.card.id, 'c1-new');
+  assert.deepEqual(state.oralRuns[0].scope, [{ deckId: 'deck-b', cardId: 'c1-new' }]);
+
+  assert.equal(state.drafts[0].originDeckId, 'deck-b');
+  assert.equal(state.drafts[0].originCardId, 'c1-new');
+  assert.deepEqual(state.drafts[0].slain, { deckId: 'deck-b', cardId: 'c1-new' });
+
+  assert.deepEqual(
+    state.notes.map((n) => [n.id, n.deckId, n.cardId]),
+    [
+      ['note-from', 'deck-b', 'c1-new'],
+      ['note-to', 'deck-b', 'c1'],
+    ],
+  );
+
+  const qaFile = state.sources[0].bookDoc.files['n1.qa.md'];
+  assert.ok(qaFile.text.includes(bookLinks.card('deck-b', 'c1-new')));
+  assert.ok(qaFile.text.includes(bookLinks.card('deck-b', 'c1')));
+  assert.ok(qaFile.generated.includes(bookLinks.card('deck-b', 'c1-new')));
+  assert.ok(qaFile.suggestions[0].text.includes(bookLinks.card('deck-b', 'c1-new')));
+
+  assert.deepEqual(state.studySessions[0].scope, [
+    { kind: 'card', deckId: 'deck-b', cardId: 'c1-new' },
+    { kind: 'card', deckId: 'deck-b', id: 'c1-new' },
+    { kind: 'card', deckId: 'deck-b', cardId: 'c1' },
+    { kind: 'card', deckId: 'deck-b', id: 'c1' },
+  ]);
+  assert.deepEqual(state.studySessions[0].focus, { kind: 'card', deckId: 'deck-b', id: 'c1-new' });
+  assert.deepEqual(state.studySessions[0].returnPath, [
+    { kind: 'card', deckId: 'deck-b', cardId: 'c1-new' },
+    { kind: 'card', deckId: 'deck-b', id: 'c1-new' },
+    { kind: 'card', deckId: 'deck-b', cardId: 'c1' },
+  ]);
+  assert.deepEqual(state.workflowSessions[0].scope, [{ deckId: 'deck-b', cardId: 'c1-new' }]);
+
+  // 3) transferMarks remaps donor c1 -> c1-new without overwriting primary c1 mark
+  assert.equal(state.decks[0].editorial.reviewedCards.c1, undefined);
+  assert.equal(state.decks[1].editorial.reviewedCards.c1.by, 'primary');
+  assert.equal(state.decks[1].editorial.reviewedCards['c1-new']?.by, 'donor');
+
+  // 4) Partial move (wholeDeck: false, e.g. deck.split): relocates only moved card across focus.id, scope[].id, and returnPath
+  const partialState = {
+    studySessions: [{
+      id: 'ss-partial',
+      version: 1,
+      scope: [
+        { kind: 'card', deckId: 'deck-from', id: 'c-move' },
+        { kind: 'card', deckId: 'deck-from', id: 'c-stay' },
+      ],
+      focus: { kind: 'card', deckId: 'deck-from', id: 'c-move' },
+      returnPath: [
+        { kind: 'card', deckId: 'deck-from', cardId: 'c-move' },
+        { kind: 'card', deckId: 'deck-from', cardId: 'c-stay' },
+      ],
+    }],
+  };
+  relocateReferences(partialState, new Set(['c-move']), 'deck-from', 'deck-split', false);
+  assert.deepEqual(partialState.studySessions[0].scope, [
+    { kind: 'card', deckId: 'deck-split', id: 'c-move' },
+    { kind: 'card', deckId: 'deck-from', id: 'c-stay' },
+  ]);
+  assert.deepEqual(partialState.studySessions[0].focus, { kind: 'card', deckId: 'deck-split', id: 'c-move' });
+  assert.deepEqual(partialState.studySessions[0].returnPath, [
+    { kind: 'card', deckId: 'deck-split', cardId: 'c-move' },
+    { kind: 'card', deckId: 'deck-from', cardId: 'c-stay' },
+  ]);
 });

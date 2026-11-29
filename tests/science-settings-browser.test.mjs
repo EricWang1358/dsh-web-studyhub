@@ -37,7 +37,11 @@ test('science settings apply, persist and run exact local tools in the real app'
   await page.addInitScript(() => { localStorage.setItem('study-ui-language', 'en'); localStorage.setItem('study-autopilot', 'off'); });
   await page.goto(server.url);
   await page.locator('[data-usage="nav.settings"]').click();
-  const open = () => page.getByRole('button', { name: 'Formulas, images and calculation tools', exact: true }).click();
+  // 公式、图片与计算工具 is a section of the 界面 category (ui/settings-groups.js).
+  const open = async () => {
+    await page.locator('.settings-nav__item[data-category="appearance"]').click();
+    await page.getByText('Formulas, images and calculation tools', { exact: true }).first().waitFor({ timeout: 30000 });
+  };
   await open();
   await page.locator('.science-preview .katex-html').waitFor();
   await pick(page, page.getByRole('combobox', { name: 'Formula size', exact: true }), '150%');
@@ -76,7 +80,7 @@ test('science settings apply, persist and run exact local tools in the real app'
   await draftsFold.waitFor({ state: 'attached', timeout: 30000 });
   if (!await draftsFold.evaluate(el => el.open)) await draftsFold.locator('summary').first().click();
   await page.locator('.draft-open').filter({ hasText: 'Image draft' }).click();
-  await page.locator('.draft-card summary').click();
+  await page.locator('.draft-card > summary.draft-card__row').click();
   await page.locator('.draft-card input[type="file"]').first().setInputFiles({
     name: 'diagram.png', mimeType: 'image/png',
     buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jN1kAAAAASUVORK5CYII=', 'base64'),
@@ -84,7 +88,7 @@ test('science settings apply, persist and run exact local tools in the real app'
   const prompt = page.locator('.draft-card textarea').first();
   await page.waitForFunction(() => [...globalThis.document.querySelectorAll('.draft-card textarea')].some(el => el.value.includes('data:image/png;base64,')));
   assert.match(await prompt.inputValue(), /Expand.*data:image\/png;base64,/s);
-  assert.doesNotMatch(await page.locator('.draft-card summary').innerText(), /iVBOR/);
+  assert.doesNotMatch(await page.locator('.draft-card > summary.draft-card__row').innerText(), /iVBOR/);
   const savedResponse = page.waitForResponse(response => response.request().postData()?.includes('"draft.save"'));
   await page.getByRole('button', { name: 'Save & validate', exact: true }).click();
   await savedResponse;

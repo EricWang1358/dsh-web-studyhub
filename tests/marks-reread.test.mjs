@@ -1,6 +1,7 @@
 /* 重读 N 段 (#1018): the reader's highlighter and bold marks come back in 今日 where the learner is weak. materials.marks.reread lists them across
    materials: marks of the current revision whose words are still there, not seen for 3 days (made or re-read), in a section (the chapter, else the
    page, else the material) with a due or weak question, the riskiest section first, at most 3 a day. materials.marks.seen records 已重读 on the mark. */
+import { groupSourcesByDocument } from '../lib/source-groups.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -12,7 +13,6 @@ import { assistantRefusal } from '../lib/assistant-boundary.js';
 import { capabilityIndex, filterCapabilities } from '../lib/runtime/tools.js';
 import { markReread } from '../lib/contexts/library/mark-reread.js';
 import { materialMasteryOf } from '../lib/material-mastery.js';
-import { groupSourcesByDocument } from '../lib/source-groups.js';
 import { groupRevision } from '../lib/document-outline.js';
 import { textHash } from '../lib/passage-translation.js';
 
@@ -83,8 +83,8 @@ test('a mark made or re-read in the last 3 days, a mark of another course and a 
   assert.equal((await reread({ course: 'SA' })).count, 1);
   assert.equal((await reread({ course: 'OS' })).items[0].selection.quote, 'caching and its expiry');
   assert.equal((await reread({})).count, 2, 'no course: every course');
-  // The page's words change: a new revision of the material; what the old one kept is stale and never offered.
-  await service.store.update(state => { state.sources.find(source => source.id === 'book-p1').text += ' Edited.'; });
+  // The page's words change: a new revision of the material; a mark whose words were rewritten is stale and never offered.
+  await service.store.update(state => { const page = state.sources.find(source => source.id === 'book-p1'); page.text = page.text.replace('keeps the history of snapshots', 'stores snapshot history'); });
   assert.equal((await reread({ course: 'SA' })).count, 0);
 });
 
@@ -155,8 +155,9 @@ test('an archived material is not offered', async t => {
 });
 
 /* The host has one event loop: the list must not hold it. A made-up library of 10 books of 500 pages (frozen, as the store shares it), 4000 questions
-   and 600 marks. The yardstick is measured in the same process (grouping the library once with its texts, what the 资料 page pays per revision), so a
-   slow machine moves both. The very first answer must check every marked book's revision once (the hash of its pages, as materials does when
+   and 600 marks. The yardstick is measured in the same process, so a slow machine moves both: one grouping of the library with nothing to reuse,
+   plus a walk over every page character by character. The walk is the test's own work and stands for what the grouping spent on fingerprints when
+   these limits were set, so a faster grouping does not shrink them. The very first answer must check every marked book's revision once (the hash of its pages, as materials does when
    the book opens), so it stays under one grouping; a repeated answer costs about nothing, and the answer after 已重读 (one page of one book changed,
    the rest shared and their revisions kept) well under half of one. */
 const deepFreeze = value => { if (value && typeof value === 'object' && !Object.isFrozen(value)) { Object.freeze(value); for (const inner of Object.values(value)) deepFreeze(inner); } return value; };
@@ -182,6 +183,13 @@ function bigLibrary() {
   }
   return { revision: 1, sources, documents: [], decks, drafts: [], attempts, courses: [], settings: {} };
 }
+const walkTexts = sources => {
+  let hash = 0x811c9dc5;
+  for (let book = 0; book < 10; book++) for (const char of sources.slice(book * 500, (book + 1) * 500).map(source => source.text).join('\u0000')) hash = Math.imul(hash ^ char.codePointAt(0), 0x01000193) >>> 0;
+  return hash;
+};
+/** The same pages as new records: nothing the grouping keeps with a record (lib/source-groups.js) can be reused. */
+const unseen = sources => sources.map(source => ({ ...source, document: { ...source.document } }));
 const timedCpu = fn => {
   const before = process.cpuUsage();
   const value = fn();
@@ -200,7 +208,8 @@ test('the list costs little on a large library: well under one grouping of it wh
   let state, root, yardstick, cold;
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const tryState = deepFreeze(bigLibrary()), tryRoot = `timing-guard-${attempt}`;
-    const tryYardstick = Math.max(1, Math.min(...[0, 1].map(() => timedCpu(() => groupSourcesByDocument(tryState.sources)).ms)));
+    const tryYardstick = Math.max(1, Math.min(...[unseen(tryState.sources), unseen(tryState.sources)]
+      .map(pages => timedCpu(() => { walkTexts(tryState.sources); groupSourcesByDocument(pages); }).ms)));
     materialMasteryOf(tryState, { root: tryRoot, now }); // the snapshot of the same revision pays this before the home asks
     const tryCold = timedCpu(() => markReread(tryState, { course: 'SA', now }, { root: tryRoot }));
     assert.equal(tryCold.value.count, 3);

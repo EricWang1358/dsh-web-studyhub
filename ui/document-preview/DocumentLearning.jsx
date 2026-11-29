@@ -27,7 +27,6 @@ import { JOB_STATUS } from '../../lib/job-status.js';
 import { useUndoable } from '../use-undoable.js';
 import { deleteKeptThread, restoreKeptThread } from './annotation/delete-thread.js';
 import { GENERATE_KIND_IDS } from '../../lib/card-kinds.js';
-import { readerDoubtLedger } from '../../lib/practice-settings.js';
 import { collectReaderDoubts } from './doubt-ledger.js';
 import DoubtLedger from './DoubtLedger.jsx';
 
@@ -82,7 +81,7 @@ export function ModeSwitch({ mode, onMode }) {
  */
 export function LearningPanel({ capture, scope = null, jobsOnly = false, pageHandOff = null, pageCut = null, pageRefusal = null, pageTotal = 0, onPage, onRange, onContinue, resolution, resolving = false, error = '', question = '', thread = emptyThread(), notice = '', noticeWhy = '', mode = 'read', onMode, annotateReady = false, savedIds, keepBusy = false, keepError = '', onKeep, onDeleteThread, deckId = '', deckNote = '', count = 3, kind = 'quiz',
   decks = [], askReady = false, generateReady = false, modelReady = false, starting = false, primary = true, jobs = [], now = Date.now(), call, sectionRef,
-  onQuestion, onAsk, onQuick, onAskInside, onRetryNode, onToggleNode, onDeck, onCount, onKind, onStart, saveReady = false, onSaved, isCurrent, doubtLedgerOn = false, doubts = [], onSelectDoubt, ...jobHandlers }) {
+  onQuestion, onAsk, onQuick, onAskInside, onRetryNode, onToggleNode, onDeck, onCount, onKind, onStart, saveReady = false, onSaved, isCurrent, doubts = [], onSelectDoubt, ...jobHandlers }) {
   const resolved = resolution?.status === 'resolved';
   const asking = thread.nodes.some(node => node.parentId === null && node.status === 'asking');
   const area = useRef(null), supplement = useRef(null);
@@ -101,14 +100,14 @@ export function LearningPanel({ capture, scope = null, jobsOnly = false, pageHan
     {error && <InlineMessage tone="error">{error}</InlineMessage>}
     {modeSwitch}
     <p className="muted">{ui('选中原文中的一段文字，再提问或补充题目。')}</p>
-    {doubtLedgerOn && doubts.length > 0 && <DoubtLedger doubts={doubts} deckId={deckId} decks={decks} saveReady={saveReady} saveCall={call} onSaved={onSaved} onOpenCard={jobHandlers.onOpenCard} onSelectDoubt={onSelectDoubt} isCurrent={isCurrent} />}
+    {doubts.length > 0 && <DoubtLedger doubts={doubts} deckId={deckId} decks={decks} saveReady={saveReady} saveCall={call} onSaved={onSaved} onOpenCard={jobHandlers.onOpenCard} onSelectDoubt={onSelectDoubt} isCurrent={isCurrent} />}
   </section>;
   return <section className="study-document-learning" aria-label={ui('选段学习')} ref={sectionRef}>
     {list}
     {modeSwitch}
     <PassageQuote key={capture.quote} quote={capture.quote} />
     {resolving && <p role="status">{ui('正在核实原文位置…')}</p>}
-    {resolution && !resolved && <InlineMessage tone="warning">{ui(statusLabels[resolution.status] || '这段文字暂时无法使用。')}</InlineMessage>}
+    {resolution && !resolved && <InlineMessage tone="warning">{ui(statusLabels[resolution.status] || '没能读取这段文字，可以重新选择。')}</InlineMessage>}
     {error && <InlineMessage tone="error">{error}</InlineMessage>}
     {resolved && <>
       {!modelReady && <ReaderModelGate feature="passage" />}
@@ -306,7 +305,7 @@ export default function DocumentLearning({ call, document, capture, scope = null
       ensureCurrent();
       if (value.status !== 'answered') {
         if (nodeOf(threadRef.current, id)) { if (page) setPageRefusal(value); else setResolution(value); }
-        settle(current => failNode(current, id, ui((page ? pageReasons : statusLabels)[value.status] || (page ? PAGE_REFUSED : '这段文字暂时无法提问。'))));
+        settle(current => failNode(current, id, ui((page ? pageReasons : statusLabels)[value.status] || (page ? PAGE_REFUSED : '没能提交关于这段文字的问题。'))));
       } else {
         settle(current => answerNode(current, id, value.answer));
         // A page cut at the evidence cap is said under the box, with the question 接着读 goes on with; only a first-level question moves it (a question inside an answer reads that answer's part).
@@ -331,7 +330,7 @@ export default function DocumentLearning({ call, document, capture, scope = null
       ensureCurrent();
       const saved = await call('materials.annotation.save', { documentId, revision: document.revision, selection: resolution.selection,
         nodes: nodes.map(node => ({ ...node, language: uiLanguageName() })) });
-      if (saved.status !== 'saved') setKeepError(saved.message || ui('暂时无法保存为批注。'));
+      if (saved.status !== 'saved') setKeepError(saved.message || ui('这次没能保存为批注。'));
       else { setSavedLocal(current => new Set([...current, ...nodes.map(node => node.id)])); await annotation.onChanged?.(); }
     } catch (e) { setKeepError(e.message); }
     finally { setKeepBusy(false); }
@@ -473,11 +472,10 @@ export default function DocumentLearning({ call, document, capture, scope = null
     finally { markOpBusy(key, false); }
   }
   const shown = jobs.filter(job => !dismissed.has(job.operationId));
-  const doubtLedgerOn = readerDoubtLedger(snapshot?.settings?.practice);
   const doubts = useMemo(
-    () => (doubtLedgerOn && !capture?.quote ? collectReaderDoubts({ annotationItems: annotation?.items, heldEntries: memory.current.entries() }) : []),
+    () => (!capture?.quote ? collectReaderDoubts({ annotationItems: annotation?.items, heldEntries: memory.current.entries() }) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `thread`, `savedIds`, `memoryScope`, and `memoryRev` mirror updates held in `memory.current`
-    [doubtLedgerOn, capture?.quote, annotation?.items, thread, savedIds, memoryScope, memoryRev],
+    [capture?.quote, annotation?.items, thread, savedIds, memoryScope, memoryRev],
   );
   const selectDoubt = annotation?.onSelect ? (selection, item) => {
     if (item && !item.kept && modeRef.current === 'annotate') annotation?.onMode?.('read');
@@ -488,7 +486,7 @@ export default function DocumentLearning({ call, document, capture, scope = null
     onAskInside={onAskInside} onRetryNode={onRetryNode} onToggleNode={onToggleNode} onQuick={askFirst}
     deckId={deckId} deckNote={deckNote} count={count} kind={kind} decks={decks} askReady={askReady} generateReady={generateReady} modelReady={modelReady}
     starting={starting} primary={primary} jobs={shown} now={now} call={call} sectionRef={sectionRef} canPractice={typeof onPractice === 'function'}
-    saveReady={available('generation', 'selection.saveAnswer')} onSaved={onPublished} isCurrent={isCurrent} doubtLedgerOn={doubtLedgerOn} doubts={doubts} onSelectDoubt={selectDoubt}
+    saveReady={available('generation', 'selection.saveAnswer')} onSaved={onPublished} isCurrent={isCurrent} doubts={doubts} onSelectDoubt={selectDoubt}
     onQuestion={(text, label = '') => { setQuestion(text); setQuestionLabel(label); if (draftKey) drafts.current.set(draftKey, text); }} onAsk={ask} onDeck={setPickedDeck} onCount={setPickedCount} onKind={setPickedKind} onStart={start}
     onCancel={cancel} onRetry={retry} busyOps={busyOps} onDismiss={job => setDismissed(current => new Set(current).add(job.operationId))}
     onPractice={onPractice} onOpenDeck={onOpenDeck} onOpenCard={onOpenCard} />;

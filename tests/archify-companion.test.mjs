@@ -193,6 +193,11 @@ test('the page never puts the file into its own DOM and only the isolated frame 
           0,
           'no mounted node uses dangerouslySetInnerHTML',
         );
+        assert.equal(
+          allNodes.filter((n) => n.type === 'script').length,
+          0,
+          'no <script> element is mounted into host DOM',
+        );
 
         const iframes = diagramMount.findAll((n) => n.type === 'iframe');
         assert.equal(iframes.length, 1, 'exactly one iframe is mounted');
@@ -208,14 +213,18 @@ test('the page never puts the file into its own DOM and only the isolated frame 
         assert.equal(diagramMount.text().includes('UNSAFE_HOST_INJECTION'), false, 'canary text never leaks into host DOM text');
         assert.equal(diagramMount.text().includes('__archify_pwned'), false, 'canary script never leaks into host DOM text');
         for (const node of allNodes) {
-          if (typeof node.type !== 'string' || node.type === 'iframe' || !node.props) continue;
+          if (typeof node.type !== 'string' || node.type === 'iframe') continue;
+          if (node.ref && typeof node.ref === 'object' && node.ref.current) {
+            assert.equal(node.ref.current.innerHTML, undefined, `host <${node.type}> ref must not write innerHTML`);
+            assert.equal(node.ref.current.outerHTML, undefined, `host <${node.type}> ref must not write outerHTML`);
+          }
+          if (!node.props) continue;
           for (const [propName, value] of Object.entries(node.props)) {
             if (propName === 'children' || typeof value !== 'string') continue;
             assert.doesNotMatch(value, /UNSAFE_HOST_INJECTION|archify-canary|__archify_pwned/, `host <${node.type}> prop ${propName} must not carry canary HTML`);
           }
         }
-        assert.deepEqual(unsafeCalls, [], 'opening diagram never invokes window.open, URL.createObjectURL, or document.write');
-        assert.equal(globalThis.window.__archify_pwned, undefined, 'canary script never executes on host window');
+        assert.deepEqual(unsafeCalls, [], 'opening diagram never invokes window.open, URL.createObjectURL, document.write, or host DOM HTML injection');
       } finally {
         diagramMount.unmount();
       }
@@ -260,6 +269,7 @@ test('the page never puts the file into its own DOM and only the isolated frame 
 
         const cardA = libA.find((n) => n.type === ArchifyCard);
         assert.ok(cardA, 'ArchifyCard is shown initially for /lib-a');
+        assert.equal(cardA.props.hasSkeletons, true, 'Skeleton tells ArchifyCard when a saved skeleton is listed (#1705)');
         await libA.act(() => cardA.props.onLater());
         assert.equal(libA.find((n) => n.type === ArchifyCard), null, 'dismissing ArchifyCard hides it immediately');
       } finally {
@@ -309,6 +319,12 @@ test('the recommendation card: neutral credit, both links, one install command w
   assert.match(markup, />复制</);
   assert.match(markup, /web[^<]*profile[^<]*desktop/, 'web is the profile name and desktop is the usual one for the desktop app');
   assert.match(markup, />以后再说</);
+  // #1705: one quiet line until the learner opens it. The fold is closed, its line is the question alone, and the command is inside it.
+  assert.match(markup, /<details class="sh-disclosure[^"]*"(?![^>]*\sopen=)[^>]*>/, 'closed by default');
+  const line = /<summary[^>]*>(.*?)<\/summary>/s.exec(markup)[1].replace(/<[^>]+>/g, '');
+  assert.equal(line, '想要更漂亮、可以交互的图？推荐开源插件 Archify', 'nothing else is on the line');
+  assert.doesNotMatch(markup.slice(0, markup.indexOf('</summary>')), /dsh plugin/, 'no command before the fold is opened');
+  assert.doesNotMatch(markup, /sh-panel--sunken/, 'not the darkest block of the page');
   assert.doesNotMatch(markup, /官方|赞助|合作伙伴|联合出品|认证/, 'no claim of partnership or endorsement by them');
   assert.match(markup, /与 StudyHub 没有合作关系|没有关联/);
   assert.doesNotMatch(markup, /\stitle="/, 'no title attribute on plain text');
@@ -319,6 +335,44 @@ test('the recommendation card: neutral credit, both links, one install command w
   assert.match(en, />Copy</);
   assert.match(en, />Maybe later</);
   m.setUiLanguage('zh');
+});
+
+test('an open recommendation folds again when the first skeleton appears, and only then (#1705)', async () => {
+  const interactive = await loadInteractiveUi(`
+    export { default as ArchifyCard } from './ui/ArchifyCard.jsx';
+    export { setUiLanguage } from './ui/i18n.js';
+  `);
+  const { ArchifyCard, setUiLanguage } = interactive.exports;
+  const hi = interactive.React.createElement;
+  await withBrowserGlobals(async () => {
+    setUiLanguage('zh');
+    let setHas;
+    function Harness() {
+      const [has, set] = interactive.React.useState(false);
+      setHas = set;
+      return hi(ArchifyCard, { hasSkeletons: has, onLater() {} });
+    }
+    const card = interactive.mount(() => hi(Harness));
+    try {
+      const fold = () => card.find((n) => n.type === 'details');
+      const openFold = (open) => card.act(() => fold().props.onToggle({ currentTarget: { open } }));
+      assert.equal(!!fold().props.open, false, 'closed to begin with');
+      await openFold(true);
+      assert.equal(fold().props.open, true, 'the learner opened it');
+      await card.act(() => setHas(true));
+      assert.equal(!!fold().props.open, false, 'a skeleton appeared: folded again');
+      // Opened afterwards, it stays open: only the change from none to some folds it.
+      await openFold(true);
+      await card.act(() => setHas(true));
+      assert.equal(fold().props.open, true, 'no change in whether there are skeletons: left as the learner has it');
+      await card.act(() => setHas(false));
+      assert.equal(fold().props.open, true, 'the last skeleton gone does not fold it');
+      await openFold(false);
+      assert.equal(!!fold().props.open, false, 'the learner can close it');
+    } finally {
+      card.unmount();
+    }
+  });
 });
 
 test('the list of attached diagrams: title, date, size, a stale note, open and delete', () => {

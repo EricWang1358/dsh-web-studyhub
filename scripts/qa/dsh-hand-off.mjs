@@ -6,6 +6,7 @@
        去主会话, as this host can show the chat), the clipboard holds the message, and back in the conversation the typed words are still there; then, with
        the box emptied, the same hand-off fills it (the learner's sentence on the first line, no tool name in it) and reveals the conversation. The model must get no request at all, and the box is emptied at the end. Returns what it saw. */
 /* global document, navigator */
+import { revealCourseView, revealNavRow } from './nav-reveal.mjs';
 import { StudyService } from '../../lib/service.js';
 import { workspaceLibrary } from '../../lib/host.js';
 import { seedBookFixture } from '../../tests/helpers/book-fixtures.mjs';
@@ -13,6 +14,7 @@ import { createStudyRuntime } from '../../lib/runtime/builtins.js';
 import { makeTextPdf } from '../../tests/helpers/text-pdf.mjs';
 
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+export const NEW_SESSION_LABEL = /^(新会话|New (chat|session))$/i;
 
 /** Seed the book into the library DSH's default workspace opens (once: a library that already has a book is left alone). Machine settings go to `home`. */
 export async function seedHandOffBook(workspace, home) {
@@ -61,7 +63,7 @@ export async function handOffStep(page, { lang = 'zh', model, shot = async () =>
   // The top-level StudyHub page (DSH's sidebar entry), on the book.
   const openBook = async () => {
     await page.getByRole('button', { name: /^StudyHub$/ }).first().click();
-    await page.locator('[data-tour="nav-book"]').first().dispatchEvent('click'); // 复习全书 is folded in 「更多」 (#654)
+    await (await revealCourseView(page.locator('.study-app:visible').first(), 'book')).click();
     await page.locator('[data-book-point]:visible').first().waitFor({ timeout: 60000 });
     await sleep(800);
   };
@@ -75,7 +77,7 @@ export async function handOffStep(page, { lang = 'zh', model, shot = async () =>
   };
   const requestsBefore = model.log.length;
   // 1. A new conversation with the learner's own words in its box (not sent).
-  await page.getByText(/^(新会话|New (chat|session))$/).first().click();
+  await page.getByText(NEW_SESSION_LABEL).first().click();
   await needComposer('in a new conversation');
   const typed = en ? 'my own words, typed first' : '我自己先打的字';
   await clear();
@@ -93,7 +95,7 @@ export async function handOffStep(page, { lang = 'zh', model, shot = async () =>
   await shot('13-hand-off-kept-notice');
   const clipboard = await page.evaluate(() => navigator.clipboard.readText().catch((error) => `!${error.message}`));
   // 3. Back in the conversation (its entry in DSH's list): the words are as typed.
-  await page.getByText(/^(新会话|New (chat|session))$/).last().click();
+  await page.getByText(NEW_SESSION_LABEL).last().click();
   await needComposer('back in the conversation');
   result.kept = { text: await composerText(), clipboardHasPrompt: /study-book/.test(clipboard), clipboardHead: clipboard.slice(0, 60) };
   await shot('13-hand-off-kept-box');
@@ -124,10 +126,10 @@ export async function pagePictureStep(page, { lang = 'zh', model, shot = async (
   const en = lang === 'en', result = { text: {}, vision: {} };
   const composer = page.locator('[data-qa-composer]');
   const pictures = () => page.evaluate(() => [...document.querySelectorAll('img[src^="blob:"]')].filter((image) => !image.closest('.study-app, .study-seat') && image.getClientRects().length).length);
-  const newChat = async () => { await page.getByText(/^(新会话|New (chat|session))$/).first().click(); await sleep(800); };
+  const newChat = async () => { await page.getByText(NEW_SESSION_LABEL).first().click(); await sleep(800); };
   const handOver = async () => {
     await page.getByRole('button', { name: /^StudyHub$/ }).first().click();
-    await page.locator('[data-tour="nav-sources"]:visible').first().click({ force: true });
+    await (await revealNavRow(page.locator('.study-app:visible').first(), 'sources')).click();
     await sleep(1500);
     if (!await page.locator('.study-document-viewer:visible').count()) {
       await page.locator('.source-doc:visible', { hasText: 'picture-qa' }).first().locator('.source-main').click({ timeout: 15000 });

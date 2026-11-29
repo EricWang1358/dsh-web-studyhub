@@ -70,10 +70,28 @@ test('a draft written without a level records none, and its continuation stays u
   assert.equal((await settleJob(service, first.jobId)).status, 'complete');
   const draft = (await service.call('export')).drafts[0];
   assert.equal('learnerLevel' in draft.editorial.generation, false);
+  await service.call('settings', { generation: { learnerLevel: 'zero' } });
   prompts.length = 0;
   const next = await service.call('generate', { resumeDraftId: draft.id, draftVersion: draft.draftVersion, extraSourceIds: [more.id], count: 1 });
   const done = await settleJob(service, next.jobId);
   assert.equal(done.status, 'complete', done.stage);
+  assert.ok(prompts.length && prompts.every(item => !/learnerLevel/.test(item.prompt)));
+});
+
+test('#1496: no adjustment overrides the saved beginner level in usage estimates, jobs, and model requests', async t => {
+  const { service, prompts, lesson } = await recordingService(t);
+  const args = { sourceIds: [lesson.id], count: 1, kind: 'flashcard', coverageLevel: 'lean' };
+  await service.call('settings', { generation: { learnerLevel: 'zero' } });
+  const estimate = await service.call('usage.estimate', { feature: 'generate', ...args });
+  const unadjusted = await service.call('usage.estimate', { feature: 'generate', ...args, learnerLevel: '' });
+  assert.ok(estimate.stages.some(stage => stage.id === 'prereqGapScan'));
+  assert.ok(unadjusted.stages.every(stage => stage.id !== 'prereqGapScan'));
+  const started = await service.call('generate', { ...args, learnerLevel: '' });
+  const done = await settleJob(service, started.jobId);
+  assert.equal(done.status, 'complete', done.stage);
+  assert.equal(Object.hasOwn(done.asked, 'learnerLevel'), false);
+  assert.equal(Object.hasOwn(done.estimate.stageTotals, 'prereqGapScan'), false);
+  assert.deepEqual(done.coverageRun.estimate.tokens, unadjusted.totalTokens);
   assert.ok(prompts.length && prompts.every(item => !/learnerLevel/.test(item.prompt)));
 });
 

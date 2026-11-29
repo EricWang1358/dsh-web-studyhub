@@ -4,7 +4,9 @@ import type { StudySnapshot, UiLanguage } from '../../types/contracts.js';
 import { useTuiStore } from '../../state/store.js';
 import { buildReviewWindowTitle, writeTerminalTitle } from '../../render/terminal-title.js';
 import {
+  currentDeckIdOf,
   extractUserAnswerText,
+  reviewEntryKey,
   type CardFeedbackShape,
   type CardSolutionShape,
   type NormalizedKind,
@@ -23,7 +25,8 @@ import { buildAssistantCardContextPayload } from './review-view-model.js';
 export interface UseReviewEffectsParams {
   run: ReviewRun | null;
   cardId: string | null;
-  cardKey: string;
+  cardKey: string | null;
+  entryKey: string;
   kind: NormalizedKind;
   isFinished: boolean;
   hasActiveRound: boolean;
@@ -48,7 +51,7 @@ export interface UseReviewEffectsParams {
   stuckNudgeDelayMs: number;
   sources?: StudySnapshot['sources'];
   mountedRef: MutableRefObject<boolean>;
-  currentCardIdRef: MutableRefObject<string | null>;
+  runRef: MutableRefObject<ReviewRun | null>;
   setStuckNudgeVisible: Dispatch<SetStateAction<boolean>>;
   setWrongStreakBanner: Dispatch<SetStateAction<string | null>>;
   setFatigueBanner: Dispatch<SetStateAction<string | null>>;
@@ -59,6 +62,7 @@ export function useReviewEffects(p: UseReviewEffectsParams): void {
     run,
     cardId,
     cardKey,
+    entryKey,
     kind,
     isFinished,
     hasActiveRound,
@@ -83,13 +87,13 @@ export function useReviewEffects(p: UseReviewEffectsParams): void {
     stuckNudgeDelayMs,
     sources,
     mountedRef,
-    currentCardIdRef,
+    runRef,
     setStuckNudgeVisible,
     setWrongStreakBanner,
     setFatigueBanner,
   } = p;
 
-  const nudgedCardIdsRef = useRef<Set<string>>(new Set());
+  const nudgedCardKeysRef = useRef<Set<string>>(new Set());
   const roundNudgeCountRef = useRef(0);
   const lastNudgeAtRef = useRef<number | null>(null);
   const wrongStreakRef = useRef<WrongStreakState>(createWrongStreakState());
@@ -116,7 +120,7 @@ export function useReviewEffects(p: UseReviewEffectsParams): void {
     setStuckNudgeVisible(false);
     setWrongStreakBanner(null);
     setFatigueBanner(null);
-  }, [cardKey, setStuckNudgeVisible, setWrongStreakBanner, setFatigueBanner]);
+  }, [entryKey, setStuckNudgeVisible, setWrongStreakBanner, setFatigueBanner]);
 
   // Round 95 Track D9: Proactive pacing fatigue rest suggestion (>= 25 answered, max 1/round)
   useEffect(() => {
@@ -139,7 +143,15 @@ export function useReviewEffects(p: UseReviewEffectsParams): void {
   // Round 86 Track D3: Proactive 3-wrong streak attribution banner
   useEffect(() => {
     if (!cardId || !feedback) return;
+    const rawCardDeckId = (run?.card as { deckId?: unknown } | null | undefined)?.deckId;
+    const rawEntryDeckId = (run?.entry as { deckId?: unknown } | null | undefined)?.deckId;
+    const deckId =
+      (typeof rawCardDeckId === 'string' && rawCardDeckId ? rawCardDeckId : undefined) ??
+      (typeof rawEntryDeckId === 'string' && rawEntryDeckId ? rawEntryDeckId : undefined) ??
+      currentDeckIdOf(run) ??
+      undefined;
     const next = recordReviewOutcome(wrongStreakRef.current, {
+      ...(deckId ? { deckId } : {}),
       cardId,
       prompt: String(run?.card?.prompt || ''),
       userAnswer: extractUserAnswerText(run, kind, selectedIds, clozeInputs, openDraft, lang),
@@ -185,6 +197,7 @@ export function useReviewEffects(p: UseReviewEffectsParams): void {
   // Round 83 Track D1: Proactive 20s stuck nudge (one-shot, never interrupts typing)
   useEffect(() => {
     if (
+      !cardKey || isFinished ||
       !shouldScheduleStuckNudge({
         enabled: proactiveHints,
         isActive,
@@ -192,18 +205,18 @@ export function useReviewEffects(p: UseReviewEffectsParams): void {
         hasFeedback: Boolean(feedback),
         isEditing: clozeEditing || openEditing,
         anyModalOpen: !cardScopeActive,
-        cardId,
-        nudgedCardIds: nudgedCardIdsRef.current,
+        cardId: cardKey,
+        nudgedCardIds: nudgedCardKeysRef.current,
         roundNudgeCount: roundNudgeCountRef.current,
         lastNudgeAt: lastNudgeAtRef.current,
       })
     ) {
       return undefined;
     }
-    const targetCardId = cardId!;
     const timer = setTimeout(() => {
-      if (!mountedRef.current || currentCardIdRef.current !== targetCardId) return;
-      nudgedCardIdsRef.current.add(targetCardId);
+      const latestRun = runRef.current;
+      if (!mountedRef.current || latestRun?.complete || latestRun?.closed || reviewEntryKey(latestRun) !== entryKey) return;
+      nudgedCardKeysRef.current.add(cardKey);
       roundNudgeCountRef.current += 1;
       lastNudgeAtRef.current = Date.now();
       setStuckNudgeVisible(true);
@@ -217,11 +230,13 @@ export function useReviewEffects(p: UseReviewEffectsParams): void {
     clozeEditing,
     openEditing,
     cardScopeActive,
-    cardId,
+    isFinished,
+    cardKey,
+    entryKey,
     stuckActivityTick,
     stuckNudgeDelayMs,
     mountedRef,
-    currentCardIdRef,
+    runRef,
     setStuckNudgeVisible,
   ]);
 

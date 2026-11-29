@@ -71,17 +71,18 @@ export default function ExplanationFollowup({ run, readOnly = false, onDerive, o
     lock.current = true;
     setPending("answer");
     setError("");
-    if (cleanNote) {
-      Promise.resolve(call("attempt.errorReason.set", {
-        ...ref,
-        ...(run.id ? { runId: run.id } : {}),
-        thinkingNote: cleanNote,
-      })).catch(() => {});
-    }
     const mergedQuestion = cleanNote
       ? (cleanText ? `${cleanText}\n\n${uiFormat("刚才卡住的思路：{0}", [cleanNote])}` : cleanNote)
       : cleanText;
     try {
+      if (cleanNote) {
+        const saved = await call("attempt.errorReason.set", {
+          ...ref,
+          ...(run.id ? { runId: run.id } : {}),
+          thinkingNote: cleanNote,
+        });
+        if (run.id && saved?.ok === false) throw new Error(ui("这次没有提交成功，也没有拿到具体原因。可以再提交一次。"));
+      }
       const result = await call("card.followup", { ...ref, question: mergedQuestion.slice(0, 1000) });
       setAdded((previous) => [...previous.filter((item) => item.id !== result.item.id), result.item]);
       setQuestions([]);
@@ -117,6 +118,8 @@ export default function ExplanationFollowup({ run, readOnly = false, onDerive, o
           <summary><Badge size="sm" tone="accent" className="en-mark">Q&amp;A</Badge><span className="followup-item__title">{title}</span>
             <span className="followup-state" aria-hidden="true">{openIds.has(item.id) ? ui("收起") : ui("展开")}</span></summary>
           <Markdown text={item.answer} />
+          {/* Both groups stand in one block: on one line where they fit, and wrapping as whole groups where they do not (#1794). */}
+          {(withBook || noteQa || canReadBookSection || onDerive) && <div className="followup-tools">
           {(withBook || noteQa || canReadBookSection) && (
             <div className="followup-actions">
               {withBook && <BookQaButton refOf={{ ...ref, followupId: item.id }} book={book} />}
@@ -133,6 +136,7 @@ export default function ExplanationFollowup({ run, readOnly = false, onDerive, o
           {onDerive && <div className="followup-derive" role="group" aria-label={ui("用这个问答出题")}>
             <Button variant="link" size="sm" data-usage="review.derive-prereq" disabled={deriving} onClick={() => onDerive(item.id, "prerequisite")}>{ui("出成前置题")}</Button>
             <Button variant="link" size="sm" data-usage="review.derive-standalone" disabled={deriving} onClick={() => onDerive(item.id, "standalone")}>{ui("出成独立题")}</Button>
+          </div>}
           </div>}
           {item === tipItem && deriveTip}
           <Button variant="link" size="sm" className="followup-fold" onClick={(event) => {

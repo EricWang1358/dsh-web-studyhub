@@ -2,8 +2,13 @@
    functions over the library state; the number is the Dashboard's own (lib/mastery.js), so the two can never disagree. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { deckProgress, latestOutcomes } from '../lib/mastery.js';
 import { MATERIAL_STATES, summarizeLinked, linkedCardIndex, materialMasteryIndex, documentCards, chapterIndexOf, dueNewWeakLine } from '../lib/material-mastery.js';
+import { StudyService } from '../lib/service.js';
+import { library as examMaterials, pointList } from './helpers/exam-prep-fixtures.mjs';
 
 const NOW = Date.parse('2026-10-01T12:00:00.000Z');
 const day = 86400000;
@@ -46,6 +51,42 @@ test('the percentage is the dashboard weighting; mastered needs 80% and no weak 
 test('due, new, weak and inactive are counted; a new card is never "due"', () => {
   const summary = summarizeLinked([{ level: 'weak', due: true }, { level: 'learning', due: true }, { level: 'new' }, { level: 'mastered', inactive: true }]);
   assert.deepEqual([summary.total, summary.due, summary.counts.new, summary.counts.weak, summary.inactive], [4, 2, 1, 1, 1]);
+});
+
+test('exam point practice uses exact active pages and course, deduplicates links and caps the weakest first', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'exam-point-cards-'));
+  const study = new StudyService(root);
+  t.after(async () => { await study.dispose(); await rm(root, { recursive: true, force: true }); });
+  const list = pointList(), first = examMaterials().find(source => source.id === '传输层-1');
+  const retained = { ...first, id: 'older-page' };
+  list.blueprint.points.find(point => point.id === 'p2').evidence.push({ sourceId: retained.id, role: 'lecture', quote: '三次握手建立连接' });
+  await study.store.update(state => {
+    state.sources.push(...examMaterials(), retained, list);
+    state.documents = [{ id: 'transports', currentRevision: 'now', versions: [{ revision: 'old', sourceIds: [retained.id] }, { revision: 'now', sourceIds: [first.id] }] }];
+    state.decks.push({ id: 'leading', course: '网络 / 传输层', cards: [
+      card('weak', 'weak', [cite(first.id), cite('paper-1')], { dueInDays: -20 }),
+      card('suspended', 'new', [cite(first.id)], { suspended: true }), card('historical', 'new', [cite(retained.id)]),
+    ] });
+    state.attempts.push(attemptsFor('leading')('weak'));
+    for (const [index, count] of [100, 100, 5].entries()) state.decks.push({ id: `many-${index}`, course: '网络', cards: Array.from({ length: count }, (_, id) => card(`new-${index}-${id}`, 'new', [cite(first.id)])) });
+    state.decks.push({ id: 'foreign', course: '网络之外', cards: [card('weak', 'new', [cite(first.id)])] },
+      { id: 'archived', course: '网络', archived: true, cards: [card('hidden', 'new', [cite(first.id)])] });
+  });
+  const all = await study.call('materials.pages.cards', { pointListId: list.id });
+  assert.equal(all.status, 'ok');
+  assert.equal(all.points.p2.summary.total, 206);
+  assert.equal(all.points.p2.summary.weak, 1);
+  assert.equal(all.points.p2.summary.due, 1);
+  assert.deepEqual(all.points.p4.sourceIds, ['传输层-2', 'paper-1']);
+  assert.equal(all.points.p5.summary.state, 'none');
+  const selected = await study.call('materials.pages.cards', { pointListId: list.id, pointId: 'p2' });
+  assert.deepEqual(selected.sourceIds, ['传输层-1', 'paper-1']);
+  assert.equal(selected.refs.length, 200);
+  assert.equal(selected.capped, true);
+  assert.deepEqual(selected.refs[0], { deckId: 'leading', cardId: 'weak' });
+  assert.equal(selected.refs.filter(ref => ref.cardId === 'weak').length, 1);
+  await study.call('source.archive', { sourceIds: [list.id], archived: true });
+  assert.deepEqual(await study.call('materials.pages.cards', { pointListId: list.id }), { status: 'missing' });
 });
 
 test('the same number as the dashboard for the same cards', () => {

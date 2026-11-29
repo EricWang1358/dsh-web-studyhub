@@ -8,7 +8,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { loadUi } from './helpers/ui-module.mjs';
 
 const ui = await loadUi(`
-  export { moreItems } from './ui/book/BookMore.jsx';
+  export { bookToolItems } from './ui/book/BookMore.jsx';
   export { default as BookExamKit } from './ui/book/BookExamKit.jsx';
   export { fillParts, templateParts } from './ui/book/exam-kit-model.js';
   export { setUiLanguage } from './ui/i18n.js';`);
@@ -26,11 +26,11 @@ const BOOK = { status: 'ok', examKit: KIT, nodes: [{ hid: 'h1', number: '2', tit
   { hid: 'h3', number: '2.2.1', title: 'Views and viewpoints', leaf: true, children: [] },
   { hid: 'h7', number: '2.3', title: 'Platform seeds', leaf: true, children: [] }] }] };
 
-test('更多 › 答题模板… stands next to 速查页… only when the book has an answer kit', () => {
-  assert.ok(!ids(ui.moreItems({})).includes('kit'), 'no kit: no item');
-  const list = ids(ui.moreItems({ kit: true }));
-  assert.equal(list[list.indexOf('lookup') + 1], 'kit');
-  assert.equal(ui.moreItems({ kit: true }).find(item => item.id === 'kit').label, '答题模板…');
+test('Book tools offers 答题模板… only when the book has an answer kit', () => {
+  assert.ok(!ids(ui.bookToolItems({})).includes('kit'), 'no kit: no item');
+  const list = ids(ui.bookToolItems({ kit: true }));
+  assert.ok(list.includes('kit'), 'offered in Book tools');
+  assert.equal(ui.bookToolItems({ kit: true }).find(item => item.id === 'kit').label, '答题模板…');
 });
 
 test('a template\'s slots and a fill\'s slot names are told apart from the words around them', () => {
@@ -76,6 +76,6 @@ test('the kit page in English', () => {
     assert.match(html, /Templates by question type/);
     assert.match(html, /Question signals/);
     assert.doesNotMatch(html.replace(/平台四要素 \+ 闭环交互链/g, ''),/[㐀-鿿]/, 'no Chinese but the kit\'s own words');
-    assert.equal(ui.moreItems({ kit: true }).find(item => item.id === 'kit').label, 'Answer templates…');
+    assert.equal(ui.bookToolItems({ kit: true }).find(item => item.id === 'kit').label, 'Answer templates…');
   } finally { ui.setUiLanguage('zh'); }
 });

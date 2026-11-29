@@ -90,7 +90,10 @@ test('deck deletion protects editing drafts, prerequisite links and slain-card r
   await service.store.update(s => { s.decks.find(d => d.id === 'peer').cards[0].requires = [{ cardId: 'q' }]; });
   await assert.rejects(service.call('deck.remove', { id: 'd', confirm: true }), /前置题/);
   await service.store.update(s => { s.decks.find(d => d.id === 'peer').cards[0].requires = []; });
+  // An archived deck's questions cannot be slain (lib/slay.js): restore it to take the question, then archive it again so the delete still has to refuse it.
+  await service.call('deck.archive', { id: 'd', archived: false });
   await service.call('card.slay', { deckId: 'd', cardId: 'q' });
+  await service.call('deck.archive', { id: 'd', archived: true });
   await assert.rejects(service.call('deck.remove', { id: 'd', confirm: true }), /斩题组/);
   const slain = (await service.call('export')).decks.find(d => d.systemKind === 'slain');
   await assert.rejects(service.call('deck.remove', { id: slain.id, confirm: true }), /系统题组/);

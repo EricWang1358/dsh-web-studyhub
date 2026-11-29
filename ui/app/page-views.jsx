@@ -9,8 +9,9 @@ import { pageFlag } from '../pages.js';
 import { exportAppearance, importAppearance } from '../appearance-prefs.js';
 import { normalizeScienceSettings } from '../science-settings.js';
 import { parseDraft } from '../draft-editor.js';
-import { Skeleton, Workflows, Graph, AudioDashboard, BlogNotes, TaskConsole, GuidedStudy, Dashboard, Exam, ExamPrep, ExamCoach, CourseOutline, BookPage } from '../workspace-views.jsx';
+import { Skeleton, Workflows, Graph, AudioDashboard, BlogNotes, TaskConsole, GuidedStudy, Dashboard, Exam, ExamHub, ExamPrep, ExamCoach, CourseOutline, BookPage } from '../workspace-views.jsx';
 import { useGuidedQuestion } from '../guided-study/use-guided-question.js';
+import { useGuidedBranch } from '../guided-study/use-guided-branch.js';
 import { practiceArgs } from '../learning-navigation.js';
 import { materialOpener, resultOpener } from '../tasks/task-actions.js';
 import StudyMap from '../StudyMap.jsx';
@@ -19,15 +20,16 @@ import { SampleBanner } from '../Welcome.jsx';
 import { firstRunLine } from '../first-run/line.js';
 import { useFirstDeck } from '../first-run/use-first-deck.js';
 import WrongBook from '../WrongBook.jsx';
-import DailyPlan, { RelatedTasks } from '../DailyPlan.jsx';
+import { refKey } from '../wrongbook-model.js';
+import { RelatedTasks } from '../DailyPlan.jsx';
 import Sources from '../Sources.jsx';
 import { keepBook } from '../book/model.js';
 import { keepOutline } from '../outline/model.js';
-import CrunchCard from '../book/CrunchCard.jsx';
-import WeeklyCard from '../book/WeeklyCard.jsx';
+import HomeBookPlans from '../book/HomeBookPlans.jsx';
 import BookInlineRun from './modals/BookInlineRun.jsx';
 import Manage from '../Manage.jsx';
 import Settings, { backupFileName } from '../Settings.jsx';
+import { restoredNotice } from '../settings/backup-name.js';
 import Generate from '../Generate.jsx';
 import Draft from '../Draft.jsx';
 import Review from '../Review.jsx';
@@ -49,6 +51,7 @@ import { useLiteView } from '../use-lite-view.js';
 import { retryForm, retryNotice } from './retry-generation.js';
 import { practiseRound } from './practise-round.js';
 import { openCompanionTarget } from '../companions/companion-ref.js';
+import { requestGenerateCustom } from '../generate-custom-focus.js';
 
 /* One adapter per page: the registry (ui/pages.js) names the page, this file maps it to the component and says which of the app's
    state and verbs the component is given. A page owned by someone else keeps its props; the adapter is the only place that knows them. */
@@ -89,11 +92,14 @@ function LibraryView() {
     generate: firstDeck.start, tune: (sourceIds) => intents.goGenerate({ sourceIds, remember: true }),
     recheck: core.refresh, openModelSettings: settingsEntry.openModelSettings,
     startSample: tour.loadSampleAndTour, later: tour.hideWelcome } } : undefined;
+  const showDaily = liteShows(lite, 'home.daily-plan') && !linePage && pageAvailable(data, 'review') && hasOwnDeck(data);
+  const daily = showDaily ? { plan: dailyPlan, showProposal: !tour.tourStep, modelReady: data.model?.ready !== false, openModelSettings: settingsEntry.openModelSettings,
+    onBoard: pageAvailable(data, 'board') ? () => { set.setBoardView('today'); nav.navigate('board'); } : undefined } : null;
   return (
     <>
       {/* While 载入示例并开始导览 loads the sample, the banner waits: the tour's home replaces the line as a whole, nothing slides in above the line first. */}
       {data.sample?.loaded && !(linePage && tour.sampleForTour) && <SampleBanner sample={data.sample} busy={busy || tour.sampleBusy} onTour={() => tour.startTour({ restart: true })} onRemove={() => tour.setRemovingSample(true)} />}
-      <StudyMap data={data} setupHandlers={createSetupHandlers({ data, nav, set, intents, drafts, settingsEntry })} notebooks={notebooks} firstRun={firstRun}
+      <StudyMap data={data} daily={daily} setupHandlers={createSetupHandlers({ data, nav, set, intents, drafts, settingsEntry })} notebooks={notebooks} firstRun={firstRun}
         reveal={intents.revealHome} onRevealed={() => intents.setRevealHome(0)}
         actions={{
           start: intents.startReview, confirmStart: intents.confirmStart, resume: intents.openRun, manage: intents.openDeck, removeDeck: (id, options) => set.setRemovingDeck({ id, root: data.root, ...options }),
@@ -121,11 +127,8 @@ function LibraryView() {
           onGenerateFocus: (topics, course) => intents.goGenerate({ genPatch: (cur) => ({ ...cur, ...(course ? { course } : {}), focus: appendFocus(cur.focus, topics) }), remember: true }),
           onShowOutline: pageAvailable(data, 'outline') ? () => nav.navigate('outline') : undefined,
         }}>
-        {liteShows(lite, 'home.daily-plan') && !linePage && pageAvailable(data, 'review') && hasOwnDeck(data) && <DailyPlan key={`${data.root}:${dailyPlan.date}`} plan={dailyPlan} primaryAction={false}
-          onBoard={() => { set.setBoardView('today'); nav.navigate('board'); }}
-          modelReady={data.model?.ready !== false} openModelSettings={settingsEntry.openModelSettings} />}
-        {!linePage && pageAvailable(data, 'book') && <CrunchCard data={data} onOpenBook={openCrunchBook} onPractice={practiseCrunch} onExamRun={startMock} />}
-        {liteShows(lite, 'home.weekly-card') && !linePage && pageAvailable(data, 'book') && <WeeklyCard data={data} onOpenBook={openCrunchBook} onPractice={practiseCrunch} onExamRun={startMock} />}
+        {!linePage && pageAvailable(data, 'book') && <HomeBookPlans data={data} showWeekly={liteShows(lite, 'home.weekly-card')}
+          key={data.root} onOpenBook={openCrunchBook} onPractice={practiseCrunch} onExamRun={startMock} />}
         <RecoveryBanner />
       </StudyMap>
     </>
@@ -143,14 +146,15 @@ function WorkflowsView() {
 }
 
 function SkeletonView() {
-  const { data, lib, set, session, learn, intents } = useApp();
+  const { data, nav, lib, set, session, learn, intents } = useApp();
   const run = session.run;
   const fromActiveRun = Boolean(run && !run.complete && learn.trailPage === 'review');
   return (
-    <Skeleton data={data} focusId={lib.skeletonFocus} onFocus={set.setSkeletonFocus}
+    <Skeleton data={data} onOpenOutline={!learn.hasTrail && pageAvailable(data, 'outline') ? () => nav.navigate('outline') : undefined}
+      focusId={lib.skeletonFocus} onFocus={set.setSkeletonFocus}
       onPractice={(cards) => {
         const origin = fromActiveRun ? null : learn.captureContext();
-        intents.practice([...new Map(cards.map((card) => [card.cardId, { deckId: card.deckId, cardId: card.cardId }])).values()],
+        intents.practice([...new Map(cards.map((card) => [refKey(card), { deckId: card.deckId, cardId: card.cardId }])).values()],
           { returnTo: fromActiveRun ? run.id : undefined, then: (nextRun) => { if (origin) learn.rememberContext(origin); session.enterRun(nextRun); } });
       }} />
   );
@@ -214,6 +218,15 @@ function DashboardView() {
   );
 }
 
+function ExamHubView() {
+  const { data, nav, learn } = useApp();
+  const open = (id) => {
+    learn.rememberContext(learn.captureContext());
+    nav.navigate(id, { enter: 'user' });
+  };
+  return <ExamHub data={data} onOpen={open} />;
+}
+
 function ExamView() {
   const { data, core, nav, lib, session, learn, intents, settingsEntry } = useApp();
   return (
@@ -238,6 +251,7 @@ function WrongBookView() {
   return (
     <WrongBook data={data} onPracticePrepared={(args) => core.act('coach.practice', args || {}, session.enterRun)}
       onOpenSettings={settingsEntry.openModelSettings} onPractice={(scope) => intents.practice(scope)} onStart={() => intents.practice(undefined, { fresh: false })}
+      onPracticeRecheck={(scope) => practiseRound({ intents, learn, session }, undefined, { extra: { ...scope, recheck: true } })}
       onLibrary={() => nav.navigate('library')} onCreate={() => intents.goGenerate()} onSources={() => nav.navigate('sources')} onOpenBook={onOpenBook} />
   );
 }
@@ -301,33 +315,37 @@ function SourcesView() {
   const learn = useAppSelector((s) => s.learn);
   const sources = useAppSelector((s) => s.sources);
   const intents = useAppSelector((s) => s.intents);
+  const session = useAppSelector((s) => s.session);
   const settingsEntry = useAppSelector((s) => s.settingsEntry);
   return (
     <Sources key={data.root} data={data} setModal={set.setModal} sourceForm={<SourceForm />}
       highlight={sourceHighlight} openAgent={host.openAgent} onOpenSources={learn.openAudioSources}
       onLegacyRetry={(job) => { set.setLegacyAudioJobId(job.id); nav.navigate('audio'); }}
       onOpenSettings={(section) => settingsEntry.openSettings(section === 'settings-marker' ? section : 'settings-mineru')} onBuildIndex={(course) => openIndexBuilder(settingsEntry.openSettings, course)} onGenerate={sources.generateFromSources}
-      onPractice={(scope) => intents.practice(scope)} />
+      onPractice={(scope, origin) => practiseRound({ intents, learn, session }, scope, { originDetails: origin })} />
   );
 }
 
-/** The 音频转写 page's header: the shared PageHeader, its two links to neighbouring pages as quiet Buttons. */
-export function AudioHeader({ onSettings, onSources }) {
+/** The 音频转写 page's header: the shared PageHeader, its two links to neighbouring pages as quiet Buttons. While the setup card is on the page
+    (`setupShown`), the card is the one way to the audio settings (#1708). */
+export function AudioHeader({ onSettings, onSources, setupShown = false }) {
+  const settings = !setupShown && onSettings, sources = !!onSources;
   return (
     <PageHeader title={ui('音频转写')} description={ui('导入录音文件，后台完成转录、校对和翻译；实时进度在本页和「任务」查看，转好后存入「资料」，完成时信箱会提醒你。')}
-      actions={<>
-        <Button iconEnd="arrow-right" variant="quiet" onClick={onSettings}>{ui('音频设置')}</Button>
-        <Button iconEnd="arrow-right" variant="quiet" onClick={onSources}>{ui('查看资料')}</Button>
-      </>} />
+      actions={settings || sources ? <>
+        {settings && <Button iconEnd="arrow-right" variant="quiet" onClick={onSettings}>{ui('音频设置')}</Button>}
+        {sources && <Button iconEnd="arrow-right" variant="quiet" onClick={onSources}>{ui('查看资料')}</Button>}
+      </> : undefined} />
   );
 }
 
 export function AudioView() {
   const { data, host, nav, lib, set, learn, sources } = useApp();
+  const [setupShown, setSetupShown] = React.useState(false);
   return (
     <section className="page">
-      <AudioHeader onSettings={openAudioSettings(() => nav.navigate('settings'))} onSources={() => nav.navigate('sources')} />
-      <AudioImport data={data}
+      <AudioHeader onSettings={openAudioSettings(() => nav.navigate('settings'))} onSources={() => nav.navigate('sources')} setupShown={setupShown} />
+      <AudioImport data={data} onSetupShown={setSetupShown}
         openAgent={host.openAgent} onOpenSources={learn.openAudioSources} onOpenSettings={() => nav.show.page('settings')} onGenerate={sources.generateFromSources}
         recoveryJobId={lib.legacyAudioJobId} onRecoveryChange={set.setLegacyAudioJobId} />
       <AudioDashboard />
@@ -351,12 +369,13 @@ function OutlineView() {
   };
   // 打开书页: the 复习全书 of the course, at the point the learner opened (its 总纲 key), or where they were in it.
   const onOpenBook = (key) => { keepBook(data.root, data.focus?.course ?? null, { target: key || null }); nav.navigate('book'); };
-  const onOpenMasteryMap = pageAvailable(data, 'graph') ? () => {
+  const openGraph = (mode) => {
     set.setGraphScope(null);
     set.setGraphCanvas(false);
-    set.setGraphMode('mastery');
+    set.setGraphMode(mode);
     nav.navigate('graph');
-  } : undefined;
+  };
+  const hasGraph = pageAvailable(data, 'graph');
   const onGoGenerateTopic = (topic) => {
     const course = data.focus?.course;
     intents.goGenerate({
@@ -374,9 +393,11 @@ function OutlineView() {
     onBack={fromReview ? learn.returnFromContext : () => nav.navigate('library')}
     onCreate={() => intents.goGenerate()}
     onGoGenerateTopic={onGoGenerateTopic}
-    onOpenMasteryMap={onOpenMasteryMap}
+    onOpenMasteryMap={hasGraph ? () => openGraph('mastery') : undefined}
+    onOpenGraph={hasGraph ? () => openGraph('structure') : undefined}
+    onOpenSkeleton={pageAvailable(data, 'skeleton') ? () => nav.show.skeleton(null) : undefined}
     onOpenSources={pageAvailable(data, 'sources') ? () => nav.navigate('sources') : undefined} onPractice={onPractice} onOpenTask={nav.show.task}
-    onOpenSource={(id, quote) => learn.openLearningTarget({ kind: 'source', id, quote })} onOpenBook={onOpenBook} />;
+    onOpenSource={(id, quote) => learn.openLearningTarget({ kind: 'source', id, quote })} onOpenBook={pageAvailable(data, 'book') ? onOpenBook : undefined} />;
 }
 
 /** 复习全书: the book of the current course, read only (M1). A question link starts the ordinary practice round with the way back (回到复习全书), which shows
@@ -403,10 +424,16 @@ function BookView() {
   }, [data.root, data.focus?.course, intents, learn]);
   // A mock paper started in the book (M7) is the ordinary exam; its way back is the book.
   const onExamRun = (run) => { learn.rememberContext(learn.captureContext()); session.enterRun(run); };
+  const onCreateFromPoint = ({ sourceIds, title, course }) => intents.goGenerate({
+    sourceIds,
+    genPatch: cur => ({ ...(typeof course === 'string' ? { course } : {}), focus: appendFocus(cur.focus, title) }),
+    remember: true,
+  });
   const hasReturnTrail = learn.hasTrail && (learn.trailPage === 'review' || learn.trailPage === 'wrongbook');
   return <BookPage key={`${data.root}:${data.focus?.course}`} data={data} theme={shell.resolvedTheme} onBack={() => nav.navigate('outline')}
     backLabel={hasReturnTrail ? learn.trailLabel : ''} onReturnBack={hasReturnTrail ? learn.returnFromContext : undefined}
     onPractice={onPractice} inlinePractice={inlinePractice} onOpenTask={nav.show.task}
+    onCreateFromPoint={onCreateFromPoint}
     onCreate={() => intents.goGenerate()} onOpenSource={(id, quote) => learn.openLearningTarget({ kind: 'source', id, quote })} onExamRun={onExamRun}
     onCourseSettings={settingsEntry.setCourseSettings} onBuildIndex={(name) => openIndexBuilder(settingsEntry.openSettings, name)} holdLeave={nav.holdLeave} />;
 }
@@ -415,12 +442,17 @@ function BookView() {
     openImport opens the add-materials dialog for a course and hands back the ids it made; openSettings(section) goes to a Settings section, and with no section
     (the model setup gate passes a click) to the model settings. */
 function ExamPrepView() {
-  const { data, nav, set, learn, settingsEntry } = useApp();
+  const app = useApp(), { data, nav, set, learn, settingsEntry, intents } = app;
   const openImport = ({ course, onImported } = {}) => set.setModal({ type: 'add', course: course ?? '', onImported });
   const openSettings = (section) => (typeof section === 'string' && section ? settingsEntry.openSettings(section) : settingsEntry.openModelSettings());
   return (
     <ExamPrep key={data.root} data={data} openSettings={openSettings} openImport={openImport}
-      onOpenSource={(id, quote) => learn.openLearningTarget({ kind: 'source', id, quote })} onOpenTask={nav.show.task} />
+      onOpenSource={(id, quote) => learn.openLearningTarget({ kind: 'source', id, quote })} onOpenTask={nav.show.task}
+      onPractice={pageAvailable(data, 'review') ? (scope, origin) => practiseRound(app, scope, { originDetails: origin }) : undefined}
+      onGenerate={pageAvailable(data, 'generate') ? ({ course, sourceIds, topic }, origin) => {
+        learn.rememberContext(learn.captureContext(origin));
+        intents.goGenerate({ sourceIds, genPatch: { course, focus: topic } });
+      } : undefined} />
   );
 }
 
@@ -449,7 +481,23 @@ function ExamCoachView() {
       key={data.root}
       data={data}
       onGoGenerate={() => intents.goGenerate()}
+      onGoCase={(req) => intents.goGenerate({
+        source: 'case',
+        ...(req?.sourceIds?.length ? { sourceIds: req.sourceIds } : {}),
+        ...(req?.course ? { genPatch: (cur) => ({ ...cur, course: req.course }) } : {}),
+        caseInitial: {
+          ...(typeof req?.course === 'string' ? { course: req.course } : {}),
+          ...(req?.sourceIds?.length ? { sourceIds: req.sourceIds, broughtOver: req.sourceIds.length } : {}),
+          ...(req?.referenceSourceIds?.length ? { referenceSourceIds: req.referenceSourceIds } : {}),
+          nonce: Date.now(),
+        },
+        remember: true,
+      })}
       onApplyToGenerate={onApplyToGenerate}
+      onOpenCourseRules={pageAvailable(data, 'generate') ? (course) => {
+        requestGenerateCustom();
+        intents.goGenerate({ genPatch: (cur) => ({ ...cur, course }), remember: true });
+      } : undefined}
       onOpenSettings={settingsEntry.openModelSettings}
       onOpenTasks={() => nav.navigate('tasks')}
     />
@@ -485,7 +533,7 @@ function DraftView() {
   return (
     <Draft data={data} draft={draft} draftLoaded={draftLoaded} setDraft={set.setDraft}
       draftText={draftText} setDraftText={set.setDraftText} jsonMode={jsonMode} setJsonMode={set.setJsonMode} openDraft={drafts.openDraft}
-      topUpDraft={drafts.topUpDraft} openSourceAt={openSourceAt} onOpenPublished={openDeck} onStartPublished={enterRun} clearRecovery={drafts.clearRecovery}
+      topUpDraft={drafts.topUpDraft} openSourceAt={openSourceAt} onOpenPublished={openDeck} onStartPublished={enterRun} onOpenTask={nav.show.task} clearRecovery={drafts.clearRecovery}
       setPage={nav.navigate} setModal={set.setModal}
       blankCard={drafts.blankCard} patchCard={drafts.patchCard} parseDraft={parseDraft} />
   );
@@ -577,8 +625,7 @@ function SettingsView() {
       tourActive={!!tour.tourStep} focusSection={settingsEntry.settingsFocus} onFocused={() => settingsEntry.setSettingsFocus('')}
       onRestored={(restored) => {
         resetLibraryState('restore');
-        notify({ text: restored?.backupPath ? uiFormat('学习库已恢复。原数据已保存到 {0}', [restored.backupPath])
-          : ui('学习库已恢复。原数据已自动保存到当前学习库的 backups 文件夹。'), tone: 'success', persistent: true });
+        notify({ text: restoredNotice(restored), tone: 'success', persistent: true });
       }} />
   );
 }
@@ -646,7 +693,7 @@ function ReviewView({ feedback }) {
   ), [data, run, sessionCoach, continueTo, dailyPlan]);
   const context = useMemo(() => ({
     label: learn.trailLabel,
-    onReturn: learn.returnFromContext,
+    onReturn: learn.trailLabel ? learn.returnFromContext : undefined,
     detour,
     onReturnFromDetour: learn.returnFromDetour,
     kind: learn.trailPage,
@@ -672,7 +719,7 @@ function NotesView() {
       initialId={lib.noteInitialId} onSelect={set.setNoteInitialId} onOpenCard={(reference) => learn.openLearningTarget({ kind: 'card', ...reference })}
       onOpenSource={(id, quote) => learn.openLearningTarget({ kind: 'source', id, quote })}
       onPracticeCards={pageAvailable(data, 'review') ? (scope) => practiseRound({ intents, learn, session }, scope) : undefined}
-      backLabel={learn.trailLabel} onBack={learn.hasTrail ? learn.returnFromContext : () => { set.setNoteInitialId(''); nav.navigate('library'); }} />
+      backLabel={learn.trailLabel} onBack={learn.hasTrail ? learn.returnFromContext : undefined} />
   );
 }
 
@@ -684,6 +731,9 @@ function GuidedStudyView() {
     onReady: (result) => { if (result.run) session.enterRun(result.run, undefined, false, { stayOnGuided: true }); core.refresh(); } });
   const run = session.run;
   const currentCard = run?.card || (run?.entries ? run.entries[run.index]?.card : null);
+  // A side question the main chat opens shows here, and answering it brings the learner back to the question they came from (#1449).
+  const { returnToOriginal } = useGuidedBranch({ session: guidedSession, run, call: core.call, act: core.act, enterRun: session.enterRun,
+    setSession: lib?.set?.setGuidedSession, refresh: readGuidedSession, clearRun: session.clearRun });
 
   const handleReveal = (runId) => {
     if (session.actions?.flipCard) return session.actions.flipCard();
@@ -753,6 +803,9 @@ function GuidedStudyView() {
       onEnd={handleEnd}
       onReveal={handleReveal}
       onAnswer={handleAnswer}
+      onReviewAct={session.actions?.reviewAct}
+      onBackToOriginal={returnToOriginal}
+      data={data}
       onNext={handleNext}
       onCancelPrep={handleCancelPrep}
       onFallbackToExisting={handleFallbackToExisting}
@@ -764,7 +817,7 @@ function GuidedStudyView() {
 
 /** The component of each page that shows through <PageView>. Board and live class are drawn by the shell itself (they keep running or load without a snapshot). */
 export const PAGE_VIEWS = {
-  library: LibraryView, workflows: WorkflowsView, skeleton: SkeletonView, dashboard: DashboardView, exam: ExamView, wrongbook: WrongBookView, graph: GraphView,
+  library: LibraryView, workflows: WorkflowsView, skeleton: SkeletonView, dashboard: DashboardView, examhub: ExamHubView, exam: ExamView, wrongbook: WrongBookView, graph: GraphView,
   manage: ManageView, sources: SourcesView, audio: AudioView, tasks: TasksView, generate: GenerateView, draft: DraftView, settings: SettingsView, review: ReviewView, notes: NotesView,
   examprep: ExamPrepView, examcoach: ExamCoachView, outline: OutlineView, book: BookView, guided: GuidedStudyView,
 };

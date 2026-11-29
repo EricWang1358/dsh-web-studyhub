@@ -75,7 +75,7 @@ const BASELINE = {
   'ui/shell.css': { strong: 3, xs: 0 },
   'ui/skeleton.css': { strong: 6, xs: 0 },
   'ui/study-map/catalog.css': { strong: 2, xs: 0 },
-  'ui/study-map/next-step.css': { strong: 1, xs: 0 },
+  'ui/study-map/desk.css': { strong: 1, xs: 0 },
   'ui/task-card.css': { strong: 1, xs: 0 },
   'ui/tasks/compact-card.css': { strong: 1, xs: 0 },
   'ui/tasks/plan-table.css': { strong: 1, xs: 0 },

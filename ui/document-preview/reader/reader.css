@@ -144,18 +144,19 @@
       text-overflow: ellipsis;
       white-space: nowrap;
     }
-    /* 正在打开资料… while the material is read (DocumentViewer.jsx): over the top of the text and out of the flow, so its going moves nothing. */
+    /* 正在打开资料… while the material is read (DocumentViewer.jsx): docked at the bottom of the layout and out of the flow, below narrow overlays, so it never covers the first page header or moves anything when it goes. */
     .reader-loading {
       position: absolute;
-      top: var(--space-4);
+      bottom: var(--space-4);
       left: 50%;
-      z-index: var(--z-popover, 40);
+      z-index: var(--z-raised);
       max-width: calc(100% - var(--space-6));
       padding: var(--space-2) var(--space-4);
       border: 1px solid var(--line);
       border-radius: var(--radius-pill);
       background: var(--bg-raised);
       transform: translateX(-50%);
+      pointer-events: none;
     }
     /* A control whose place is held while the material opens (目录, 看原页): it takes its room and is not drawn. */
     .study-document-viewer [data-reserved] { visibility: hidden; }
@@ -168,7 +169,8 @@
       background: var(--bg-surface);
     }
     .reader-scroll:focus-visible { outline: 2px solid var(--accent-soft); outline-offset: -2px; }
-    .reader-outline, .reader-tools { display: flex; flex: none; flex-direction: column; min-height: 0; background: var(--bg-raised); }
+    /* --scroll-surface: what is stuck to the bottom while it scrolls in here (a flipped flashcard's grade row, question.css) is painted in this colour. */
+    .reader-outline, .reader-tools { display: flex; flex: none; flex-direction: column; min-height: 0; --scroll-surface: var(--bg-raised); background: var(--scroll-surface); }
     .reader-outline[hidden], .reader-tools[hidden] { display: none; }
     .reader-outline { width: 272px; border-right: 1px solid var(--line); }
     .reader-tools { position: static; width: 360px; gap: var(--space-3); padding: var(--space-4); overflow-y: auto; border-left: 1px solid var(--line); }
@@ -425,6 +427,56 @@
       white-space: pre;
     }
     .reader-p--heading { margin: 1.6em 0 0.5em; font-family: var(--font-display); font-size: 1.18em; font-weight: var(--fw-strong); line-height: 1.35; text-wrap: balance; }
+    /* Unread-image / skipped-page inline notice + quick handoff (#1457) */
+    .reader-unread {
+      display: grid;
+      gap: var(--space-2);
+      margin-top: var(--space-3);
+      padding: var(--space-2-5) var(--space-3);
+      border: 1px solid var(--warn-line);
+      border-radius: var(--radius-sm);
+      background: var(--warn-bg);
+      font-family: var(--font-ui);
+      font-size: var(--fs-sm);
+      line-height: var(--lh-snug);
+    }
+    .reader-unread__head {
+      display: flex;
+      align-items: flex-start;
+      gap: var(--space-1-5);
+    }
+    .reader-unread__icon {
+      flex: none;
+      margin-top: var(--space-half);
+      color: var(--warn-ink);
+    }
+    .reader-unread__text {
+      margin: 0;
+      color: var(--text);
+    }
+    .reader-unread__warn {
+      margin: 0;
+      color: var(--warn-ink);
+      font-size: var(--fs-sm);
+    }
+    .reader-unread__controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-2);
+    }
+    .reader-unread__input {
+      flex: 1 1 12rem;
+      min-width: 0;
+    }
+    .reader-unread__drawing {
+      margin: 0;
+      color: var(--text-muted);
+      font-size: var(--fs-sm);
+    }
+    .reader-section--skipped .reader-unread {
+      margin-top: 0;
+    }
     /* 原文: the stored text exactly, in the reader's size and typeface */
     .study-document-viewer .source-text--reading { max-width: 44em; margin: 0; color: var(--text); font-family: var(--font-ui); font-size: var(--fs-lg);
       line-height: 1.8; white-space: pre-wrap; overflow-wrap: anywhere; word-break: normal; tab-size: 4; }

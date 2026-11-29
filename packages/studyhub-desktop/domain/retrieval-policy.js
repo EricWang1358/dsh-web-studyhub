@@ -82,8 +82,8 @@ export const RETRIEVAL_ERROR_MESSAGES = Object.freeze({
     en: 'One-click download of the standalone search extension is not supported on this platform yet.',
   },
   'retrieval-index-locked': {
-    zh: '检索索引正被另一个进程占用（例如 DSH 正在建立索引），请稍后再试。',
-    en: 'The search index is currently locked by another process (for example DSH indexing). Please try again shortly.',
+    zh: '另一项建索引一直没写完（可能是 DSH 里的 StudyHub，或另一个学习库），这次没能开始。等它结束后再试。',
+    en: 'Another index build kept writing (it may be StudyHub in DSH, or another library), so this one could not start. Try again after it ends.',
   },
   'retrieval-start-failed': {
     zh: '检索服务未能启动，可以尝试修复索引后重试。',

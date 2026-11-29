@@ -873,7 +873,8 @@ test('Review passes session.skippedIndices to ReviewNavigator so skipped unanswe
     ));
     const navMatch = html.match(/<nav class="review-navigator"[\s\S]*?<\/nav>/);
     assert.ok(navMatch, 'Review renders ReviewNavigator rail for an active round');
-    return [...navMatch[0].matchAll(/<button class="review-tick"[^>]*>/g)].map((m) => m[0]);
+    // The tick is a Button: its class list carries review-tick among the shared button classes.
+    return [...navMatch[0].matchAll(/<button[^>]*class="[^"]*\breview-tick\b[^"]*"[^>]*>/g)].map((m) => m[0]);
   };
 
   try {
@@ -896,4 +897,61 @@ test('Review passes session.skippedIndices to ReviewNavigator so skipped unanswe
   } finally {
     setUiLanguage('zh');
   }
+});
+
+test('review.lookBack keeps attempt metadata deck-scoped when two decks share card ids and supports legacy attempts without deckId', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'lookback-cross-deck-'));
+  const service = new StudyService(join(root, 'library'));
+  t.after(async () => { await service.dispose(); await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
+  const cardA = { ...quiz('q1'), prompt: 'Deck A q1?' };
+  const cardB = { ...quiz('q1'), prompt: 'Deck B q1?' };
+  await service.store.update((s) => {
+    s.decks.push(
+      { id: 'deckA', title: 'Deck A', course: 'C', cards: [cardA] },
+      { id: 'deckB', title: 'Deck B', course: 'C', cards: [cardB] },
+    );
+    s.runs.push(
+      {
+        id: 'r-cross',
+        mode: 'path',
+        index: 2,
+        closedAt: '2026-10-01T12:05:00.000Z',
+        entries: [
+          { deckId: 'deckA', card: cardA, feedback: { grade: 1, selected: ['b'], correct: false } },
+          { deckId: 'deckB', card: cardB, feedback: { grade: 1, selected: ['b'], correct: false } },
+        ],
+      },
+      {
+        id: 'r-legacy',
+        mode: 'path',
+        deckId: 'deckA',
+        index: 1,
+        closedAt: '2026-10-01T12:10:00.000Z',
+        entries: [
+          { deckId: 'deckA', card: cardA, feedback: { grade: 4, selected: ['a'], correct: true } },
+        ],
+      },
+    );
+    s.attempts.push(
+      { id: 'att-a', runId: 'r-cross', deckId: 'deckA', quiz_id: 'q1', grade: 1, elapsed_ms: 1200, errorReason: 'concept', thinkingNote: 'note from deckA', timestamp: '2026-10-01T12:01:00.000Z' },
+      { id: 'att-b', runId: 'r-cross', deckId: 'deckB', quiz_id: 'q1', grade: 1, elapsed_ms: 9500, errorReason: 'careless', thinkingNote: 'note from deckB', timestamp: '2026-10-01T12:02:00.000Z' },
+      { id: 'att-leg', runId: 'r-legacy', quiz_id: 'q1', grade: 4, elapsed_ms: 3300, thinkingNote: 'legacy note without deckId', timestamp: '2026-10-01T12:09:00.000Z' },
+    );
+  });
+
+  const { rows } = await service.call('review.lookBack', { runId: 'r-cross' });
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].deckId, 'deckA');
+  assert.equal(rows[0].elapsedMs, 1200);
+  assert.equal(rows[0].errorReason, 'concept');
+  assert.equal(rows[0].thinkingNote, 'note from deckA');
+  assert.equal(rows[1].deckId, 'deckB');
+  assert.equal(rows[1].elapsedMs, 9500);
+  assert.equal(rows[1].errorReason, 'careless');
+  assert.equal(rows[1].thinkingNote, 'note from deckB');
+
+  const legacy = await service.call('review.lookBack', { runId: 'r-legacy' });
+  assert.equal(legacy.rows.length, 1);
+  assert.equal(legacy.rows[0].elapsedMs, 3300);
+  assert.equal(legacy.rows[0].thinkingNote, 'legacy note without deckId');
 });

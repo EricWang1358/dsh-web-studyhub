@@ -121,23 +121,29 @@
     }
     .jobs-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
     .jobs-actions:empty { display: none; }
-    /* ── Desk: the library's opening view ──────────────────────────────────
-       Left, the course as a large statement; right, today's cards as the only
-       physical object on the page. Everything else is type. */
+    /* The heading sets the left column, the paper sets the right. The narrow grid follows DOM order. */
     .desk {
       display: grid;
+      grid-template-areas: 'heading card' 'intro card';
       grid-template-columns: minmax(0, 1fr) minmax(min(270px, 100%), 340px);
+      grid-template-rows: auto 1fr;
       align-items: start;
-      gap: calc(var(--space-8) - var(--space-1)) calc(var(--space-9) + var(--space-4));
-      padding: calc(var(--space-7) + var(--space-half)) 0 calc(var(--space-9) - var(--space-1));
-      margin-bottom: var(--space-8);
-      border-bottom: 1px solid var(--line-soft);
+      gap: var(--space-5) calc(var(--space-9) + var(--space-4));
+      padding: var(--space-6) 0 var(--space-7);
       min-width: 0;
     }
-    .desk-intro { min-width: 0; }
-    /* 简洁版 leaves the left column a heading and one fold beside a card several times as tall. The column is set down by a fixed step, not centred:
-       opening 其他开始方式 must not move the heading above it. A narrow pane stacks the parts, so there is no step there. */
-    @container study (min-width: 761px) { .desk.is-lite:not(.is-empty) > .desk-intro { padding-top: calc(var(--space-9) * 2); } }
+    .desk > .today-stack { grid-area: card; }
+    .desk > .desk-intro {
+      grid-area: intro;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: var(--space-5);
+      min-width: 0;
+    }
+    .desk > .desk-intro > :is(.desk-parked-line, .course-route, .course-method-line, .focus-progress, .desk-mastery, .desk-also, .desk-more, .resume-list) {
+      width: 100%; max-width: 32.5rem; margin: 0;
+    }
     .desk-mastery {
       display: grid;
       grid-template-columns: auto 1fr;
@@ -177,22 +183,6 @@
       color: var(--text-dim);
       font-variant-numeric: tabular-nums;
     }
-    .desk-next {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: baseline;
-      gap: var(--space-1-5) var(--space-3-5);
-      margin: var(--space-7-less) 0 0;
-      font-size: var(--fs-md);
-      line-height: 1.6;
-      color: var(--text-dim);
-    }
-    .desk-next-label {
-      font-size: var(--fs-md);
-      color: var(--text-faint);
-    }
-    .desk-next-topic strong { color: var(--text); font-weight: var(--fw-medium); }
-    .desk-next-topic small { color: var(--text-muted); font-size: var(--fs-md); }
     .desk-also {
       display: flex;
       flex-wrap: wrap;
@@ -242,7 +232,11 @@
       display: flex;
       flex-direction: column;
       --paper-pad-top: var(--space-4-5);
-      /* Index-card ruling under the cinnabar header rule. */
+      transition: transform 0.5s var(--ease-out);
+      animation: card-deal 0.55s var(--ease-out) backwards;
+    }
+    /* Index-card ruling under the cinnabar header rule, on the day's card. The first-run card in the same slot rules only its rows (ui/first-run/first-run.css). */
+    .today-card:not([data-proposal]):has(> .today-card-main) {
       background-image: repeating-linear-gradient(
         to bottom,
         transparent 0 31px,
@@ -252,18 +246,14 @@
       background-size: 100% calc(100% - 52px);
       background-repeat: no-repeat;
       background-origin: border-box;
-      transition: transform 0.5s var(--ease-out);
-      animation: card-deal 0.55s var(--ease-out) backwards;
     }
     .today-stack:hover .today-card { transform: translateY(-4px) rotate(-0.6deg); }
-    /* The card's body holds the card's height (330px with its padding), so the line under the action (重读 N 段) adds to the card instead of
-       taking the action's room: the action never moves when it comes. */
+    /* The pending read and closed proposal share a minimum that fits the longer English labels. Expanding details is explicit. */
     .today-card-main {
       display: flex;
       flex: 1 0 auto;
       flex-direction: column;
-      /* The card's 330px less its paddings and its 1px top and bottom borders, so the card is as tall as before the reread line. */
-      min-height: calc(330px - var(--paper-pad-top, var(--paper-pad-y)) - var(--paper-pad-bottom, var(--paper-pad-y)) - 2px);
+      min-height: calc(350px - var(--paper-pad-top, var(--paper-pad-y)) - var(--paper-pad-bottom, var(--paper-pad-y)) - 2px);
     }
     .today-card-head {
       display: flex;
@@ -286,8 +276,8 @@
     .today-detail:has(+ :is(.today-stage-advance, .today-method-alt, .today-pick-pages)) { margin-bottom: var(--space-2); }
     .today-stage-advance:has(+ :is(.today-method-alt, .today-pick-pages)),
     .today-method-alt:has(+ .today-pick-pages), .today-pick-pages:has(+ .today-pick-pages) { margin-bottom: var(--space-2); }
-    .today-stage-advance, .today-method-alt, .today-pick-pages, .today-reread { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1-5); margin: 0 0 var(--space-5-5); font-size: var(--fs-sm); line-height: var(--lh-snug); color: var(--paper-dim); }
-    .today-reread { margin: var(--space-3) 0 0; }
+    .today-stage-advance, .today-method-alt, .today-pick-pages { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1-5); margin: 0 0 var(--space-5-5); font-size: var(--fs-sm); line-height: var(--lh-snug); color: var(--paper-dim); }
+    .today-reread { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-1-5); margin: var(--space-3) 0 0; color: var(--text-muted); font-size: var(--fs-sm); }
     /* The start button and, beside it, the 本轮设置 popover's button (ui/review/RoundSetup.jsx): the row takes the card's bottom, the button the room. */
     .today-go-row { display: flex; align-items: stretch; gap: var(--space-2); margin-top: auto; }
     .today-go-row .today-setup .round-setup__trigger { height: 100%; min-height: 44px; }
@@ -328,17 +318,6 @@
     .course-method-line__stage { min-width: 0; overflow-wrap: anywhere; color: var(--text); }
     .course-method-line__ready { color: var(--text-muted); font-size: var(--fs-sm); }
   }
-  @container study (max-width: 760px) {
-    :where(.study-app, .study-seat) {
-      .desk {
-        grid-template-columns: minmax(0, 1fr);
-        padding-top: var(--space-4-5);
-        gap: 0;
-      }
-      /* Narrow: tabs, heading, the card, then the details (the order of every part: ui/home-tiers.css). */
-      .today-card-main { min-height: 0; }
-    }
-  }
   :where(.study-app, .study-seat) {
     /* Other open runs: a short list inside the desk, under its links. */
     .desk .resume-list {
@@ -376,48 +355,37 @@
 @layer study.features {
   :is(.study-app, .study-seat) {
     .desk-more .desk-also { margin-top: var(--space-2); }
-    .desk > .desk-intro { --desk-measure: 32.5rem; display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-5); min-width: 0; }
-    .desk > .desk-intro > :is(.course-route, .course-method-line, .focus-progress, .desk-mastery, .desk-next, .desk-also, .desk-more, .resume-list) { width: 100%; max-width: var(--desk-measure); margin: 0; }
-    .desk > .desk-intro > .desk-next { margin-top: var(--space-2); }
+    .desk-topic { align-items: center; overflow-wrap: anywhere; font-size: var(--fs-md); color: var(--text-dim); }
     .today-card-head { align-items: baseline; }
-      .desk-more {
-      max-width: 560px;
-      margin: var(--space-3) 0 0;
+    .today-headline {
+      margin: var(--space-5) 0 var(--space-2);
+      font-size: var(--fs-2xl);
+      font-weight: var(--fw-strong);
+      line-height: var(--lh-tight);
+      color: var(--paper-ink);
+      overflow-wrap: anywhere;
     }
-}
-}
-
-@layer study.features {
+    .today-dismiss { margin: var(--space-2) 0 0; }
+    .today-dismiss__button { color: var(--paper-dim); }
+    .home-book-plans { border-block: 1px solid var(--line-soft); margin-bottom: var(--space-5); }
+    .home-book-plans > summary {
+      padding-block: var(--space-3);
+      color: var(--text-muted);
+      font-size: var(--fs-md);
+      cursor: pointer;
+    }
+    .home-book-plans > summary:hover { color: var(--text); }
+  }
   @container study (max-width: 760px) {
     :is(.study-app, .study-seat) {
-      .desk[data-tour="home-hero"] { gap: var(--space-5) 0; padding-top: var(--space-4); }
-      .desk > .desk-intro { display: contents; }
-      .desk > .today-stack { order: 11; justify-self: stretch; width: auto; max-width: none; margin: 0 var(--space-3-5) var(--space-2) 0; }
-      .desk > .desk-intro > .desk-mastery { order: 6; }
-      .desk > .desk-intro > .desk-next { order: 7; margin-top: 0; }
-      .desk > .desk-intro > .desk-also { order: 8; }
-      .desk > .desk-intro > .resume-list { order: 10; }
-      .today-card-head { flex-wrap: wrap; column-gap: var(--space-3); }
-        .desk > .desk-intro > .desk-more { order: 9; }
-        .desk > .desk-intro > .course-route { order: 5; }
-        .desk > .desk-intro > .focus-progress { order: 5; }
-        .desk > .desk-intro > .course-method-line { order: 5; }
-
-}
-  }
-  @media (max-width: 760px) {
-    :where(.study-app, .study-seat) {
       .desk {
+        grid-template-areas: 'heading' 'card' 'intro';
         grid-template-columns: minmax(0, 1fr);
-        padding-top: var(--space-4-5);
-        gap: 0;
+        grid-template-rows: auto;
+        padding-top: var(--space-4);
       }
-      .today-card-main { min-height: 0; }
-    }
-    :is(.study-app, .study-seat) {
-      .desk[data-tour="home-hero"] { gap: var(--space-5) 0; padding-top: var(--space-4); }
-      .desk > .desk-intro { display: contents; }
-      .desk > .today-stack { order: 11; justify-self: stretch; width: auto; max-width: none; margin: 0 var(--space-3-5) var(--space-2) 0; }
+      .desk > .today-stack { justify-self: stretch; width: auto; max-width: none; margin: 0 var(--space-3-5) var(--space-2) 0; }
+      .today-card-head { flex-wrap: wrap; }
     }
   }
 }

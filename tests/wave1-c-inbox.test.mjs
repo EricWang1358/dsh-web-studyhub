@@ -209,13 +209,14 @@ test('inbox styles live in ui/inbox.css with tokens only', async () => {
   assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b/);
 });
 
-test('every inbox row has a quiet read/unread toggle button outside .mailbox__item and keeps raw <button> count at 1', async () => {
+test('every inbox row has a quiet read/unread toggle button outside .mailbox__item, and no control is a raw <button>', async () => {
   setUiLanguage('zh');
   const out = panel();
   const toggles = [...out.matchAll(/<button[^>]*class="[^"]*sh-btn--quiet[^"]*sh-btn--sm[^"]*mailbox__read-toggle[^"]*"[^>]*>([^<]+)<\/button>/g)].map((m) => m[1]);
   assert.deepEqual(toggles, ['标为已读', '标为未读', '标为已读', '标为未读']);
   const source = await read('ui/Inbox.jsx');
-  assert.equal((source.match(/<button[\s>]/g) || []).length, 1, 'Inbox.jsx raw <button> count remains 1');
+  // The letter row was the last raw <button>; #1754 made it the shared Button, so the count is now zero (it was pinned at 1) and stays there.
+  assert.equal((source.match(/<button[\s>]/g) || []).length, 0, 'Inbox.jsx has no raw <button>: every control is the shared Button');
 });
 
 test('moveMailboxFocus moves focus across .mailbox__item rows via ArrowDown, ArrowUp, Home, and End', () => {

@@ -29,6 +29,19 @@ export function cssFiles(root = ROOT, { frozen = true } = {}) {
     .filter((file) => frozen || !FROZEN_FILES.includes(file));
 }
 
+/** Opening words of removable comments that survive JS string encoding unchanged. */
+export function stylesheetCommentOpenings() {
+  const openings = [];
+  for (const file of cssFiles()) {
+    for (const [token] of readText(file).matchAll(/\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g)) {
+      if (!token.startsWith('/*') || /^\/\*!|@license|@preserve/.test(token)) continue;
+      const words = token.slice(2, -2).trim().split(/\r?\n/)[0].slice(0, 60);
+      if (words.length >= 30 && /^[\x20-\x7e]+$/.test(words) && !/["'`\\]/.test(words)) openings.push({ file, words });
+    }
+  }
+  return openings;
+}
+
 /**
  * Parse a stylesheet into a tree.
  * node: { kind: 'rule' | 'at' | 'comment' | 'statement', prelude, start, end, bodyStart, bodyEnd, line, children, decls, parent }

@@ -17,6 +17,7 @@ import { launchChromium } from '../scripts/qa/browser.mjs';
 import { revealNavRow } from '../scripts/qa/nav-reveal.mjs';
 import { withStudy } from './helpers/study-services.mjs';
 import { nativeSelects } from './helpers/native-selects.mjs';
+import { openSourcesOrganize, openSourcesTools } from './helpers/sources-tools.mjs';
 
 const require = createRequire(import.meta.url);
 const compiled = await build({
@@ -203,7 +204,7 @@ test('TaskConsole models, step labels, subagent/direct method details, AgentLink
   assert.equal(organizeOpener.label, '查看归属建议');
   organizeOpener.run();
   assert.equal(navigated.at(-1), 'sources');
-  assert.equal(consumeOpenSourcesOrganize(), true, 'sets open signal for <details class="source-organize">');
+  assert.equal(consumeOpenSourcesOrganize(), true, 'sets the open signal for the bulk organizer');
 
   // Render TaskConsole SSR for completed material-classify job (shows step trace, 查看后台助手, 在 DSH 中打开完整会话, 查看分类建议)
   const dataDone = { root: 'r1', jobs: [rawClassifyDone], archivedJobs: [], sources: [], drafts: [], decks: [] };
@@ -309,7 +310,7 @@ test('Sources and Generate hydrate running jobs (taxonomy vs batch) and durable 
   assert.match(sourcesRunningZh, /正在归纳主题目录（共 125 份资料）…/);
   assert.match(sourcesRunningZh, /data-open-classify-task/);
   assert.match(sourcesRunningZh, /data-stop-classify/);
-  assert.match(sourcesRunningZh, /<details[^>]*class="source-organize"[^>]*open=""/);
+  assert.match(sourcesRunningZh, /<section[^>]*class="source-organize"[^>]*data-tour="sources-organize"/);
   assert.match(sourcesRunningZh, /正在整理课程归属（50 \/ 125）…/);
   assert.match(sourcesRunningZh, /data-open-organize-task/);
   assert.match(sourcesRunningZh, /data-stop-organize/);
@@ -648,6 +649,7 @@ test('Browser E2E: AI 智能分类 & 整理课程归属 (>100 items) survive pag
   await page.goto(server.url);
   await page.locator('aside, nav').first().waitFor();
   await (await revealNavRow(page, 'sources')).click();
+  await openSourcesTools(page);
   await page.locator('[data-material-category-bar]').waitFor();
 
   // 1. Click AI 智能分类 on 110 items -> shows taxonomy progress + 查看任务 + 停止
@@ -728,21 +730,21 @@ test('Browser E2E: AI 智能分类 & 整理课程归属 (>100 items) survive pag
   await page.locator('.sources-page [data-classify-phase="review"]').waitFor({ state: 'detached' });
 
   // 4. Open 整理课程归属, select all 110 items (> 100!), verify 请 AI 建议 is enabled, start organize job, switch away & jump back via 查看归属建议, then 放弃建议
-  await page.locator('details.source-organize > summary').click();
-  await page.locator('details.source-organize button', { hasText: '选择当前范围' }).click();
-  assert.match(await page.locator('details.source-organize').innerText(), /已选择 110 份资料/);
-  const aiOrganizeBtn = page.locator('details.source-organize [data-organize-ai]');
+  await openSourcesOrganize(page);
+  await page.locator('.source-organize button', { hasText: '选择当前范围' }).click();
+  assert.match(await page.locator('.source-organize').innerText(), /已选择 110 份资料/);
+  const aiOrganizeBtn = page.locator('.source-organize [data-organize-ai]');
   assert.equal(await aiOrganizeBtn.isDisabled(), false, '请 AI 建议 is enabled for 110 items (>100 cap removed!)');
 
   await aiOrganizeBtn.click();
-  await page.locator('details.source-organize [data-organize-phase="review"]').waitFor();
+  await page.locator('.source-organize [data-organize-phase="review"]').waitFor();
   assert.equal(organizeStartArgs.sourceIds.length, 110);
 
-  // Jump to 任务, click 查看归属建议 -> lands on 资料 with details.source-organize automatically open and durable proposal intact!
+  // Jump to 任务, click 查看归属建议 -> lands on 资料 with .source-organize automatically open and durable proposal intact!
   await (await revealNavRow(page, 'tasks')).click();
   await page.locator('button', { hasText: '查看归属建议' }).click();
-  await page.locator('details.source-organize[open] [data-organize-phase="review"]').waitFor();
-  assert.match(await page.locator('details.source-organize').innerText(), /计算机网络专修|网络协议专题资料/);
+  await page.locator('.source-organize [data-organize-phase="review"]').waitFor();
+  assert.match(await page.locator('.source-organize').innerText(), /计算机网络专修|网络协议专题资料/);
 
   // Discard course suggestions -> calls source.organize.dismiss and removes review panel
   await page.locator('[data-discard-organize]').click();

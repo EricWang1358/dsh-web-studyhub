@@ -32,7 +32,7 @@ test('invalid subtitle input is refused before any job record, model request, in
   ];
   for (const [args, message] of bad) await assert.rejects(lib.service.call('audio.subtitles.import', args), message);
   const noHost = await lib.open({ complete: undefined });
-  await assert.rejects(noHost.call('audio.subtitles.import', { filename: 'a.txt', text: subtitleText }), /当前没有可用的对话模型/);
+  await assert.rejects(noHost.call('audio.subtitles.import', { filename: 'a.txt', text: subtitleText }), /当前没有可用的生成模型/);
   await noHost.call('audio.settings.set', { textProvider: 'gemini' });
   await assert.rejects(noHost.call('audio.subtitles.import', { filename: 'a.txt', text: subtitleText }), /还没有配置 Gemini API 密钥/);
   assert.deepEqual([log, (await lib.service.call('snapshot')).jobs, (await lib.state()).inbox, await lib.ledger()], [[], [], [], null]);

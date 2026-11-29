@@ -201,7 +201,7 @@ export const JOURNEY_STEPS = [
   } },
   { name: "audio-settings", run: async (j) => {
     await j.nav("settings");
-    await j.page.locator('.settings-nav__item[data-category="audio"]').click();
+    await j.page.locator('.settings-nav__item[data-category="materials"]').click();
     const section = j.anchor("settings-audio");
     await section.waitFor({ timeout: 15000 });
     await section.scrollIntoViewIfNeeded();
@@ -434,7 +434,8 @@ export const CASE_STEPS = [
     await j.shot("graded-full", { fullPage: true });
   } },
   { name: "case-paper", needs: ["caseDeck"], run: async (j) => {
-    await j.nav("exam");
+    await j.nav("examhub");
+    await j.page.locator('[data-usage="examhub.mock"]').click();
     await j.anchor("exam-case").first().getByRole("button", { name: j.t("案例分析卷") }).click();
     await j.page.getByRole("button", { name: j.t("开始考试") }).waitFor({ timeout: 15000 });
     await j.page.getByLabel(j.t("阅读时间（分钟）")).fill("2");

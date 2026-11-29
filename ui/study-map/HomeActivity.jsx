@@ -47,7 +47,7 @@ function DraftRow({ draft: d, data, modelReady, openDraft, topUpDraft }) {
   const clean = shortfall.ready || (shortfall.state === 'done' && shortfall.questionsMissing === 0), status = clean ? pending || tag : joinMeta([tag, pending]);
   return (
     <div className="draft-row" ref={rowRef}>
-      <button type="button" className="draft-open" onClick={() => openDraft(d)}>
+      <Button variant="surface" className="draft-open" onClick={() => openDraft(d)}>
         <span>
           {/* A draft that will be the next part of a deck says so: 「期中复习 · 第二部分」 (ui/DraftPart.jsx). */}
           <strong>{draftPartTitle(partTargets(d, data)) || d.title}</strong>
@@ -60,7 +60,7 @@ function DraftRow({ draft: d, data, modelReady, openDraft, topUpDraft }) {
           </small>
         </span>
         <span className="row-end">{ui('打开')}<Icon name="arrow-right" className="sh-icon--inline" /></span>
-      </button>
+      </Button>
       {/* 删除 opens the same question as the draft page's 删除草稿 (ui/DeleteDraftDialog.jsx): the unpublished questions go for good, the materials stay. */}
       <Button variant="quiet" size="sm" className="draft-delete" lock={busy} aria-label={uiFormat('删除草稿「{0}」', [d.title || ui('未命名草稿')])} onClick={() => setDeleting(true)}>{ui('删除')}</Button>
       <CoverageTopUp variant="compact" draft={d} view={view} jobs={data.jobs} modelReady={modelReady} onTopUp={topUpDraft} />

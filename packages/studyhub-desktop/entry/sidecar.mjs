@@ -1,12 +1,13 @@
 import { randomBytes } from 'node:crypto';
-import { mkdir } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { access, mkdir } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
 import { StringDecoder } from 'node:string_decoder';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createDesktopHost } from '../application/desktop-host.js';
 import { createProviderDiscovery } from '../application/provider-discovery.js';
 import { createRetrievalRuntime } from '../application/retrieval-runtime.js';
 import { createAgyCompleteAdapter, probeAgyModels, probeCliVersion } from '../adapters/cli/agy-adapter.mjs';
+import { createAgyWarm } from '../adapters/cli/agy-spare.mjs';
 import { createCodexCompleteAdapter, probeCodexAuth, probeCodexModels } from '../adapters/cli/codex-adapter.mjs';
 import { listCandidatePaths } from '../adapters/cli/candidate-paths.mjs';
 import { createProcessRunner } from '../adapters/cli/process-runner.mjs';
@@ -22,6 +23,26 @@ import { createDesktopLibraryEvents } from '../adapters/storage/library-watcher.
 const desktopRoot = fileURLToPath(new URL('../', import.meta.url));
 const HANDSHAKE_TIMEOUT_MS = 15_000;
 const HANDSHAKE_MAX_BYTES = 4096;
+
+async function resolveStudyCliPath(env = process.env) {
+  const candidates = [
+    env.STUDYHUB_DESKTOP_RUNTIME_ROOT ? join(resolve(env.STUDYHUB_DESKTOP_RUNTIME_ROOT), 'scripts', 'study-cli.mjs') : '',
+    join(resolve(desktopRoot, '../..'), 'scripts', 'study-cli.mjs'),
+  ].filter(Boolean);
+  for (const candidate of candidates) {
+    if (await access(candidate).then(() => true, () => false)) return candidate;
+  }
+  return '';
+}
+
+/**
+ * The node this sidecar runs on (the desktop app ships its own portable node, so `process.execPath` is the bundled one), for the hand-off command an
+ * outside agent runs: desktop users have no Node.js of their own. Empty when the executable is not a node binary, so the command falls back to `node`.
+ */
+export function resolveStudyNodePath(execPath = process.execPath) {
+  const name = String(execPath ?? '').match(/[^\\/]*$/)[0];
+  return /^node(\.exe)?$/i.test(name) ? String(execPath) : '';
+}
 
 function parseCliArgs(argv) {
   const dev = argv.includes('--dev');
@@ -98,29 +119,23 @@ function readHandshakeToken(stdin, timeoutMs = HANDSHAKE_TIMEOUT_MS) {
   });
 }
 
-/**
- * Sole Composition Root wiring domain policies, application use-cases, and Node adapters.
- */
-export async function composeDesktopSidecar({
-  token,
-  port = 0,
-  serveUiDir = '',
-  injectDevToken = false,
-  env = process.env,
-  injectedComplete = null,
-  retrievalRuntime: injectedRetrievalRuntime = null,
-  libraryEvents: injectedLibraryEvents = null,
-} = {}) {
-  const configStore = createConfigStore({ env });
-  const runner = createProcessRunner();
-  const jobExecutor = createInProcessJobExecutor();
-  const currentCustomPaths = { agy: '', codex: '' };
-  const retrievalRuntime = injectedRetrievalRuntime || createRetrievalRuntime(
-    createRetrievalRuntimePorts({ env, dshHome: configStore.dshHome, runner })
-  );
-  const libraryEvents = injectedLibraryEvents || createDesktopLibraryEvents();
+function normalizeSidecarOptions(options = {}) {
+  return {
+    token: options.token,
+    port: options.port ?? 0,
+    serveUiDir: options.serveUiDir ?? '',
+    injectDevToken: options.injectDevToken ?? false,
+    env: options.env ?? process.env,
+    injectedComplete: options.injectedComplete ?? null,
+    retrievalRuntime: options.retrievalRuntime ?? null,
+    libraryEvents: options.libraryEvents ?? null,
+    studyCliPath: options.studyCliPath ?? '',
+    studyNodePath: options.studyNodePath ?? resolveStudyNodePath(),
+  };
+}
 
-  const providerDiscovery = createProviderDiscovery({
+function createSidecarDiscovery(runner, env, currentCustomPaths) {
+  return createProviderDiscovery({
     listCandidates: (id, opts) => listCandidatePaths(id, { ...opts, env }),
     probeVersion: (_id, executablePath) => probeCliVersion(runner, executablePath),
     listAgyModels: (executablePath) => probeAgyModels(runner, executablePath),
@@ -128,32 +143,68 @@ export async function composeDesktopSidecar({
     listCodexModels: (executablePath) => probeCodexModels(runner, executablePath),
     getCustomPath: (id) => currentCustomPaths[id] || '',
   });
+}
 
-  const host = await createDesktopHost({
-    configStore,
-    providerDiscovery,
-    openaiComplete: (config, opts) => createOpenAiCompleteAdapter(config, opts),
-    agyComplete: (config, opts) => createAgyCompleteAdapter(config, { ...opts, runner }),
-    codexComplete: (config, opts) => createCodexCompleteAdapter(config, { ...opts, runner }),
-    jobExecutor,
+function buildSidecarHostOptions(opts) {
+  return {
+    configStore: opts.configStore,
+    providerDiscovery: opts.providerDiscovery,
+    openaiComplete: (config, callOpts) => createOpenAiCompleteAdapter(config, callOpts),
+    agyComplete: (config, callOpts) => createAgyCompleteAdapter(config, { ...callOpts, runner: opts.runner, warm: callOpts?.fresh ? null : opts.agyWarm }),
+    codexComplete: (config, callOpts) => createCodexCompleteAdapter(config, { ...callOpts, runner: opts.runner }),
+    jobExecutor: opts.jobExecutor,
     openExternal: (url) => openExternalUrl(url),
-    openCliTerminal: (request) => openCliTerminal(request, { env }),
+    openCliTerminal: (request) => openCliTerminal(request, { env: opts.env }),
     ensureDir: (dirPath) => mkdir(dirPath, { recursive: true }),
-    injectedComplete,
-    retrievalRuntime,
-    libraryEvents,
+    injectedComplete: opts.injectedComplete,
+    retrievalRuntime: opts.retrievalRuntime,
+    libraryEvents: opts.libraryEvents,
     // The drive Windows is installed on; the default is the usual one when the variable is missing.
-    systemDrive: env.SystemDrive || 'C:',
+    systemDrive: opts.env.SystemDrive || 'C:',
+    studyCliPath: opts.resolvedStudyCliPath,
+    studyNodePath: opts.studyNodePath,
+  };
+}
+
+/**
+ * Sole Composition Root wiring domain policies, application use-cases, and Node adapters.
+ */
+export async function composeDesktopSidecar(rawOptions) {
+  const options = normalizeSidecarOptions(rawOptions);
+  const { token, port, serveUiDir, injectDevToken, env, injectedComplete, studyCliPath, studyNodePath } = options;
+  const configStore = createConfigStore({ env });
+  const runner = createProcessRunner();
+  const jobExecutor = createInProcessJobExecutor();
+  const currentCustomPaths = { agy: '', codex: '' };
+  const retrievalRuntime = options.retrievalRuntime || createRetrievalRuntime(
+    createRetrievalRuntimePorts({ env, dshHome: configStore.dshHome, runner })
+  );
+  const libraryEvents = options.libraryEvents || createDesktopLibraryEvents();
+  const providerDiscovery = createSidecarDiscovery(runner, env, currentCustomPaths);
+  const resolvedStudyCliPath = studyCliPath || await resolveStudyCliPath(env);
+
+  let host = null;
+  // A stub model needs no agy; otherwise one spare may wait for the next call, as the settings say.
+  const agyWarm = injectedComplete ? null : createAgyWarm({
+    runner,
+    getConfig: () => host?.config ?? null,
+    findExecutablePath: () => providerDiscovery.findReadyAgyPath(),
   });
-  const syncCustomPaths = () => {
+  host = await createDesktopHost(buildSidecarHostOptions({
+    configStore, providerDiscovery, runner, jobExecutor, retrievalRuntime,
+    libraryEvents, env, injectedComplete, resolvedStudyCliPath, studyNodePath, agyWarm,
+  }));
+  // What lives outside the host follows the settings as they are after each answer.
+  const syncAfterCall = () => {
     currentCustomPaths.agy = host.config.agy.executablePath;
     currentCustomPaths.codex = host.config.codex.executablePath;
+    agyWarm?.sync();
   };
-  syncCustomPaths();
+  syncAfterCall();
 
   const onCall = async (action, args) => {
     const result = await host.call(action, args);
-    syncCustomPaths();
+    syncAfterCall();
     return result;
   };
 
@@ -170,7 +221,7 @@ export async function composeDesktopSidecar({
   async function shutdown() {
     if (closed) return;
     closed = true;
-    await Promise.allSettled([server.close(), host.dispose()]);
+    await Promise.allSettled([server.close(), host.dispose(), agyWarm?.dispose()]);
   }
 
   return Object.freeze({

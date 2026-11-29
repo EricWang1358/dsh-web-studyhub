@@ -9,6 +9,7 @@ import { loadUi } from './helpers/ui-module.mjs';
 
 const ui = await loadUi(`
   export * from './ui/book/point-parts.js';
+  export { aiSummary } from './ui/book/ai-summary.js';
   export { bookSteps, stepIndexOf } from './ui/book/reading.js';
   export { tocEntries, bookRows } from './ui/book/model.js';
   export { aiBlock } from './lib/course-book-ai-text.js';`);
@@ -19,6 +20,18 @@ const zh = ['**考情** 样卷考过。', '', '**知识梳理**', '', '- 熵度�
 const en = ['**Key points**', '', '- Entropy measures disorder', '', '**Explanation**', '', 'Entropy is a measure of disorder, e.g. in a gas at 3.5 K. It never decreases.', '',
   '**Example**', '', 'Ice melts.', '', '**Sources**', '', '[^1]: [“Entropy”](studyhub://source/tb-p3)', '',
   '[Practise 5: Entropy](studyhub://practice?heading=h2&n=5) · [Questions and answers: Entropy](studyhub://qa?heading=h2)'].join('\n');
+
+test('#1846: relabelled footnotes stay with the point and are omitted from plain summaries', () => {
+  const sentence = '熵是系统无序程度的度量。[^h5g-1][^1-f1]';
+  const definitions = '[^h5g-1]: 第一项\n[^1-f1]：第二项\n[^h5m-注]: 第三项';
+  const text = `**讲解**\n${sentence}后面。\n\n**出处**\n${definitions}\n\n自写补充。`;
+  const parts = ui.splitPoint(text);
+  assert.equal(parts.parts.cites, definitions);
+  assert.equal(parts.tail, '自写补充。');
+  assert.equal(ui.citeCount(parts.parts.cites), 3);
+  assert.deepEqual(ui.firstSentence(parts.parts.explain), { text: sentence, rest: '后面。' });
+  assert.equal(ui.aiSummary('1. 熵度量无序。[^h5m-注]'), '熵度量无序。');
+});
 
 test('a generated file is cut into its labelled parts; the footer of links is off; a file without labels is one untitled part', () => {
   const parts = ui.splitPoint(zh);
@@ -108,6 +121,47 @@ test('a block about words goes right after the paragraph that holds them (讲解
   assert.deepEqual(kept.here.map(item => item.block.id), ['b1', 'b2']);
   assert.equal(kept.lost.length, 0);
   assert.deepEqual(ui.pointView(node(`${block('c1', 'nowhere', 'A.', { mode: 'follow' })}`)).lost.map(item => item.block.id), ['c1'], 'a follow-up with no block before it and no words found is lost');
+});
+
+test('a block anchored to words in node.qa (follow-up or answer card) is woven in place in qa without markers and never marked lost', () => {
+  const qaRaw = [
+    '- [练习：串联可用性](studyhub://card/d1/q1)',
+    '',
+    '<!-- sh:qa card=q1 fid=f1 -->',
+    '> **追问：** 为什么串联节点必须逐项相乘？',
+    '>',
+    '> **答：** 因为任一串联节点故障都会导致整体不可用。',
+    '<!-- /sh:qa -->',
+    '',
+    '<!-- sh:card card=q2 -->',
+    '**分析题答案卡**',
+    '',
+    '双机热备把单点风险降到最低。',
+    '<!-- /sh:card -->',
+  ].join('\n');
+  const inFollowup = block('qai1', '任一串联节点故障', '关于串联故障的解释。', { mode: 'explain' });
+  const inCard = block('qai2', '双机热备把单点风险', '关于热备的解释。', { mode: 'explain' });
+  const view = ui.pointView({ hid: 'h2', gen: zh, mine: `${inFollowup}\n\n${inCard}`, qa: qaRaw });
+  assert.equal(view.lost.length, 0, 'qa-anchored blocks are never lost');
+  assert.deepEqual(view.blocks.map(item => [item.block.id, item.status, item.part]), [
+    ['qai1', 'same', 'qa'],
+    ['qai2', 'same', 'qa'],
+  ]);
+  assert.deepEqual(view.anchors.get('qa'), [
+    { id: 'qai1', quote: '任一串联节点故障' },
+    { id: 'qai2', quote: '双机热备把单点风险' },
+  ]);
+  assert.doesNotMatch(view.qa, /<!--\s*\/?sh:(?:qa|card)/, 'view.qa strips internal qa/card markers');
+  const woven = view.weave.get('qa');
+  assert.ok(Array.isArray(woven) && woven.length >= 4, 'qa is woven with AI blocks in place');
+  const sequence = woven.map(piece => piece.item?.block.id ?? piece.text);
+  const idxQ1 = sequence.findIndex(item => typeof item === 'string' && item.includes('任一串联节点故障'));
+  const idxAi1 = sequence.indexOf('qai1');
+  const idxCard = sequence.findIndex(item => typeof item === 'string' && item.includes('双机热备把单点风险'));
+  const idxAi2 = sequence.indexOf('qai2');
+  assert.ok(idxQ1 >= 0 && idxAi1 === idxQ1 + 1 && idxCard > idxAi1 && idxAi2 === idxCard + 1, `unexpected qa weave order: ${JSON.stringify(sequence)}`);
+  assert.deepEqual(woven[idxQ1].anchors, [{ id: 'qai1', quote: '任一串联节点故障' }]);
+  assert.deepEqual(woven[idxCard].anchors, [{ id: 'qai2', quote: '双机热备把单点风险' }]);
 });
 
 test('an AI block starts folded when it is longer than 1,500 characters and not kept; every other block starts open', () => {

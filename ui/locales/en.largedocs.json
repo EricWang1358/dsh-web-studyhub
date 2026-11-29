@@ -198,6 +198,7 @@
   "保存下载地址": "Save download address",
   "正在准备检索模型（首次需要下载，可能要一两分钟）…": "Preparing the search model (the first time it is downloaded, which may take a minute or two)…",
   "正在建立索引 {0} / {1} 页": "Building the index {0} / {1} pages",
+  "正在等另一项建索引写完，写完就开始…": "Waiting for another index build to finish; this one starts right after…",
   "检索扩展需要更新": "The search extension needs updating",
   "这一版 StudyHub 带了更新过的检索扩展（已安装 {0}，新版 {1}）。更新后要重启 DSH。": "This StudyHub comes with an updated search extension (installed: {0}, new: {1}). Restart DSH after updating.",
   "更新检索扩展": "Update the search extension",
@@ -280,5 +281,7 @@
   "paddleocr.ai（国内直连）": "paddleocr.ai (reachable in mainland China)",
   "其他导入方式": "Other import options",
   "在线解析、发给主会话、高级工具": "Online parsing, main chat, advanced tools",
-  "转换工具与高级方式": "Converters and advanced options"
+  "转换工具与高级方式": "Converters and advanced options",
+  "MinerU 在线解析（网页版）": "MinerU online parser (web)",
+  "网页端（需登录 OpenXLab 账号）": "Web (OpenXLab sign-in required)"
 }

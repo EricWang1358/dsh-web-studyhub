@@ -1,11 +1,12 @@
 /* global document, window, localStorage -- page.evaluate callbacks run in the browser */
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { cp, mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildPreview } from '../scripts/build.mjs';
 import { StudyService } from '../lib/service.js';
+import { localDate } from '../lib/board-model.js';
 import { createPreviewServer, previewCall } from '../scripts/preview-server.mjs';
 import { createFakeModel } from '../scripts/fake-model.mjs';
 import { launchChromium, skipMissingChromium } from '../scripts/qa/browser.mjs';
@@ -13,13 +14,11 @@ import { scrubProcessEnv } from '../scripts/qa/env.mjs';
 import { seedDailyBoard, seedDailyLibrary } from '../scripts/qa/tiers.mjs';
 import { seedBookFixture } from './helpers/book-fixtures.mjs';
 import { drainLayoutStability } from '../scripts/qa/layout-stability.mjs';
-import { frames, openPage, settleAnimations, until } from '../scripts/qa/layout-late.mjs';
+import { frames, holdActions, openPage, settleAnimations, until } from '../scripts/qa/layout-late.mjs';
 import { revealNavRow } from '../scripts/qa/nav-reveal.mjs';
 
-/* 3.7 guidance step 3 in the browser preview: the home's one 下一步 card, on a temporary library with a deck of the learner's own. States walked: a round left open
-   (接着做, and 今天先不 hides it for the day, across a reload), no model (the settings), a new material without questions (创建题组 with it ticked), an exam in three days (the review book), everything done (no
-   button on the card; the day's card keeps the primary). In each: the card is the page's only primary button, the day's card takes a secondary one, nothing sticks out
-   sideways, and the card itself never moves while the page settles. 1280 px zh dark, 390 px zh dark, 390 and 320 px en light. NEXT_CARD_SHOTS=<dir> keeps a screenshot of each state. */
+/* One home paper card in the real Chromium preview at 420px and 1440px in both languages (#1751).
+   NEXT_CARD_SHOTS=<dir> keeps representative states for review. */
 
 const SHOTS = process.env.NEXT_CARD_SHOTS || '';
 const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: join(SHOTS, `${name}.png`), fullPage: false }); };
@@ -65,30 +64,35 @@ async function seed(api, state) {
   }
 }
 
-/** The home, reached the way a learner reaches it. Since 4.6.0 a library with an open to-do for today opens on 待办 → 今日 (#855), and the daily seed has one, so the home is one press of 学习库 away. */
+/** Library is the default, and the sidebar remains an entry point. */
 async function openHome(page) {
   await (await revealNavRow(page, 'library')).click();
   await page.locator('.desk').waitFor({ timeout: 30000 });
 }
 
-const views = [['zh', 'dark', 1280], ['zh', 'dark', 390], ['en', 'light', 390], ['en', 'light', 320]];
-const card = page => page.locator('.next-card');
+const views = [['zh', 'dark', 1440], ['zh', 'dark', 420], ['en', 'light', 1440], ['en', 'light', 420]];
+const card = page => page.locator('.today-card[data-next]');
 const todayButton = page => page.locator('.today-go');
+
+let browser, bundle;
+after(async () => {
+  await browser?.close();
+  if (bundle) await rm(bundle, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+});
 
 function homeScenario(state, check) {
   return async t => {
-    let browser;
-    try { browser = await launchChromium(); } catch (error) { skipMissingChromium(t, error); return; }
-    scrubProcessEnv();
+    if (!browser) {
+      try { browser = await launchChromium(); } catch (error) { skipMissingChromium(t, error); return; }
+      scrubProcessEnv();
+      bundle = await mkdtemp(join(tmpdir(), 'study-next-card-bundle-'));
+      await buildPreview({ outdir: bundle });
+    }
     const base = await mkdtemp(join(tmpdir(), 'study-next-card-'));
-    t.after(async () => {
-      await browser.close();
-      await rm(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-    });
-    const template = join(base, 'template'), dist = join(base, 'dist');
+    t.after(() => rm(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
+    const template = join(base, 'template');
     await mkdir(template);
-    await buildPreview({ outdir: dist });
-    if (state === 'exam') await seedBookFixture(template, 'questions');
+    if (state === 'exam' || state === 'proposal') await seedBookFixture(template, 'questions');
     else {
       const service = new StudyService(template);
       try {
@@ -101,19 +105,35 @@ function homeScenario(state, check) {
       const libraryRoot = join(dir, 'library');
       await cp(template, libraryRoot, { recursive: true });
       const server = await createPreviewServer({ libraryRoot, home: join(dir, 'home'), port: 0,
-        model: state === 'model' ? null : createFakeModel({ latencyMs: 20 }), distDir: dist });
-      let context;
+        model: state === 'model' ? null : createFakeModel({ latencyMs: 20 }), distDir: bundle });
+      let context, hold;
+      const api = (action, args) => previewCall(server, action, args);
+      const now = new Date(), date = localDate(now);
+      const held = ['daily.plan.get', 'book.crunch', 'course.plan'];
       try {
-        if (state !== 'exam' && state !== 'learn') await seedDailyBoard((action, args) => previewCall(server, action, args));
+        if (state === 'proposal') {
+          await api('course.save', { name: 'ArchSS', plan: { version: 1, by: 'weekly', chaptersPerWeek: 2, minutesPerDay: 60 } });
+          const plan = await api('daily.plan.suggest', { date, local: true });
+          assert.ok(plan.proposal?.items.length, 'the fixture has a real unaccepted plan');
+        } else if (state !== 'exam' && state !== 'learn') await seedDailyBoard(api);
         const opened = await openPage(browser, { server }, { lang, theme, width, height: width < 700 ? 844 : 800 });
         context = opened.context;
         const { page, errors } = opened;
+        if (state === 'proposal') {
+          await page.clock.setFixedTime(now);
+          hold = await holdActions(page, held);
+        }
         await page.goto(server.url);
-        await openHome(page);
+        if (hold) await page.locator('.desk').waitFor({ timeout: 30000 });
+        else await openHome(page);
         await settleAnimations(page);
-        await check(page, { lang, width, tag: `${width}px ${lang}`, words: TEXT[lang] });
+        await check(page, { lang, width, tag: `${width}px ${lang}`, words: TEXT[lang], hold, api, date });
         assert.deepEqual(errors.filter(error => !/favicon|Failed to load resource/.test(error)), [], `${state} ${width}px: no page errors`);
-      } finally { await context?.close(); await server.close(); }
+      } finally {
+        if (hold) for (const action of held) hold.release(action);
+        await context?.close();
+        await server.close();
+      }
     }
   };
 }
@@ -121,8 +141,8 @@ function homeScenario(state, check) {
 /** Every control and line of the card sits inside the card (a long English label wraps; it does not run out of it). */
 async function assertInsideCard(page, label) {
   const outside = await page.evaluate(() => {
-    const box = document.querySelector('.next-card').getBoundingClientRect();
-    return [...document.querySelectorAll('.next-card button, .next-card p, .next-card [data-hand-off]')].filter((element) => {
+    const box = document.querySelector('.today-card').getBoundingClientRect();
+    return [...document.querySelectorAll('.today-card button, .today-card p')].filter((element) => {
       const rect = element.getBoundingClientRect();
       return rect.width > 0 && (rect.right > box.right + 0.5 || rect.left < box.left - 0.5);
     }).map((element) => (element.textContent || '').trim().slice(0, 40));
@@ -136,7 +156,7 @@ async function assertCardStays(page, label) {
   await frames(page, 6);
   await page.waitForTimeout(1500);
   const log = await drainLayoutStability(page);
-  const moved = log.shifts.filter((shift) => shift.sources.some((source) => /next-card/.test(source.element)));
+  const moved = log.shifts.filter((shift) => shift.sources.some((source) => /today-card|today-stack|course-header/.test(source.element)));
   assert.deepEqual(moved, [], `${label}: the 下一步 card moved while the home settled`);
 }
 
@@ -144,19 +164,19 @@ test('the home next step resumes or snoozes an open round', homeScenario('resume
   await card(page).waitFor({ timeout: 30000 });
   assert.equal(await card(page).count(), 1, `${tag}: one card`);
   assert.equal(await card(page).getAttribute('data-next'), 'resume');
-  assert.match(await card(page).innerText(), new RegExp(words.next));
-  assert.match(await card(page).innerText(), new RegExp(words.resume));
   assert.equal(await primaries(page), 1, `${tag}: the card holds the page's one primary button`);
   assert.equal(await card(page).locator('.sh-btn--primary').count(), 1);
-  assert.match(await todayButton(page).getAttribute('class'), /sh-btn--secondary/, `${tag}: the day's card takes a secondary button`);
-  assert.ok(await page.evaluate(() => document.querySelector('.next-card').getBoundingClientRect().top < document.querySelector('.desk').getBoundingClientRect().top), 'the card is above the desk and the other modules');
+  assert.equal(await page.locator('.desk > .today-stack .today-card').count(), 1);
   assert.ok(await overflow(page) <= 0, `${tag}: no sideways scroll`);
   await assertInsideCard(page, `${tag} resume`);
   await assertCardStays(page, `${tag} resume`);
   await settleAnimations(page);
   await shot(page, `01-resume-${width}-${lang}`);
   // 今天先不: hidden for the local day, remembered across a reload; the day's button is the primary again.
-  await card(page).getByRole('button', { name: words.later }).click();
+  const dismiss = card(page).getByRole('button', { name: words.later });
+  await dismiss.focus();
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.activeElement === document.querySelector('.today-go'));
   await card(page).waitFor({ state: 'detached', timeout: 10000 });
   assert.match(await todayButton(page).getAttribute('class'), /sh-btn--primary/, `${tag}: with the card put off, the day's card has the primary`);
   assert.equal(await primaries(page), 1);
@@ -192,10 +212,9 @@ test('the home next step leads to settings when no model is ready', homeScenario
 test('the home next step opens the new material in the question picker', homeScenario('fresh', async (page, { lang, width, tag, words }) => {
   await card(page).waitFor({ timeout: 30000 });
   assert.equal(await card(page).getAttribute('data-next'), 'new-source');
-  assert.equal((await card(page).locator('.next-card__headline').innerText()).trim(), words.fresh);
+  assert.equal((await card(page).locator('.today-headline').innerText()).trim(), words.fresh);
   assert.equal(await primaries(page), 1, `${tag} new material: one primary`);
   assert.equal((await card(page).locator('.sh-btn--primary').innerText()).trim(), words.makeFresh);
-  assert.match(await todayButton(page).getAttribute('class'), /sh-btn--secondary/);
   await assertInsideCard(page, `${tag} new material`);
   await assertCardStays(page, `${tag} new material`);
   await shot(page, `03-new-material-${width}-${lang}`);
@@ -208,7 +227,7 @@ test('the home next step opens the new material in the question picker', homeSce
 test('the home next step opens the review book for an upcoming exam', homeScenario('exam', async (page, { lang, width, tag }) => {
   await card(page).waitFor({ timeout: 30000 });
   assert.equal(await card(page).getAttribute('data-next'), 'exam');
-  assert.match(await card(page).locator('.next-card__headline').innerText(), lang === 'zh' ? /「ArchSS」5 天后考试/ : /“ArchSS” exam in 5 days/);
+  assert.match(await card(page).locator('.today-headline').innerText(), lang === 'zh' ? /「ArchSS」5 天后考试/ : /“ArchSS” exam in 5 days/);
   assert.equal(await primaries(page), 1, `${tag} exam: one primary`);
   await assertInsideCard(page, `${tag} exam`);
   await shot(page, `05-exam-${width}-${lang}`);
@@ -231,11 +250,10 @@ test('the home next step offers the first questions after publishing a deck', ho
   await card(page).waitFor({ timeout: 30000 });
   assert.equal(await card(page).getAttribute('data-next'), 'learn');
   const text = await card(page).innerText();
-  assert.match(text, lang === 'zh' ? /今天有 [0-9]+ 题待学/ : /[0-9]+ to study today/);
+  assert.ok(await card(page).locator('.today-count').isVisible());
   assert.doesNotMatch(text, /今天没有要做的复习|No review is waiting today/);
   assert.equal(await primaries(page), 1, `${tag} learn: one primary`);
   assert.equal(await card(page).locator('.sh-btn--primary').count(), 1, `${tag}: the card holds the primary button`);
-  assert.match(await todayButton(page).getAttribute('class'), /sh-btn--secondary/);
   // The card's number is the day's card number.
   const count = (text.match(/[0-9]+/) || [])[0];
   assert.match(await page.locator('.today-card').innerText(), new RegExp(`(^|[^0-9])${count}([^0-9]|$)`),`${tag}: the card and the day's card say the same number`);
@@ -249,12 +267,63 @@ test('the home next step leaves the primary action to the daily card when all wo
   await card(page).waitFor({ timeout: 30000 });
   assert.equal(await card(page).getAttribute('data-next'), 'done');
   assert.match(await card(page).innerText(), new RegExp(words.done.replace(/[’']/g, '.')));
-  assert.equal(await card(page).locator('.sh-btn--primary').count(), 0, `${tag}: the done card has no primary button`);
+  assert.equal(await card(page).locator('.sh-btn--primary').count(), 1, `${tag}: optional early practice uses the same slot`);
   assert.match(await todayButton(page).getAttribute('class'), /sh-btn--primary/, `${tag}: so the day's card keeps it`);
   assert.equal(await primaries(page), 1);
   await assertInsideCard(page, `${tag} done`);
   await assertCardStays(page, `${tag} done`);
   await shot(page, `04-done-${width}-${lang}`);
   assert.ok(await overflow(page) <= 0, `${tag}: no sideways scroll`);
-  assert.equal(await card(page).locator('[data-hand-off="guide.start"]').count(), 1, 'the way to the main chat stays one click away');
+  assert.equal(await page.locator('.desk-more [data-hand-off="guide.start"]').count(), 1, 'the way to the main chat stays one click away');
+}));
+
+const paperGeometry = page => page.evaluate(() => {
+  const desk = document.querySelector('.desk'), top = desk.getBoundingClientRect().top;
+  return [...desk.children].map(element => {
+    const box = element.getBoundingClientRect();
+    return [Math.round(box.top - top), Math.round(box.height)];
+  });
+});
+
+test('late plan reads keep the one paper slot stable and consent restores keyboard focus', homeScenario('proposal', async (page, { hold, api, date, lang, width, tag }) => {
+  const paper = page.locator('.today-card');
+  const summary = page.locator('[data-tour="home-study-plans"] > summary');
+  const proposal = paper.locator('.daily-plan__proposal');
+  await until(() => hold.seen('daily.plan.get'), 'the saved proposal request is held');
+  await paper.and(page.locator('[aria-busy="true"]')).waitFor();
+  assert.equal(await primaries(page), 0, 'no action is replaced under the pointer while the saved plan loads');
+  assert.equal(hold.count('book.crunch') + hold.count('course.plan'), 0, 'closed exam and weekly details do not fetch');
+  assert.match(await summary.innerText(), lang === 'zh' ? /期末一周.*本周/ : /Final week.*This week/);
+  const pending = await paperGeometry(page);
+  hold.release('daily.plan.get');
+  await proposal.waitFor();
+  await frames(page, 2);
+  await shot(page, `07-proposal-${width}-${lang}`);
+  assert.deepEqual(await paperGeometry(page), pending, `${tag}: the late proposal fits the reserved slot`);
+  assert.equal(await primaries(page), 1, 'consent is the only primary while the proposal occupies the card');
+  const accept = proposal.locator('.sh-btn--primary');
+  await page.locator('.course-header button').first().focus();
+  for (let index = 0; index < 12 && !await accept.evaluate(element => element === document.activeElement); index++) {
+    await page.keyboard.press('Tab');
+    assert.ok(await page.evaluate(() => !document.activeElement.closest('.desk-intro')), 'Tab reaches the paper action before course details');
+  }
+  assert.ok(await accept.evaluate(element => element === document.activeElement), 'Tab reaches consent in DOM order');
+  await page.keyboard.press('Enter');
+  await proposal.waitFor({ state: 'detached' });
+  await page.waitForFunction(() => document.activeElement === document.querySelector('.today-go'));
+  assert.ok((await api('daily.plan.get', { date })).tasks.length > 0, 'acceptance added the persisted tasks');
+  assert.equal(await page.locator('[data-tour="home-daily-plan"]').count(), 1);
+  const before = await paperGeometry(page);
+  await summary.focus();
+  await page.keyboard.press('Enter');
+  await until(() => hold.seen('book.crunch') && hold.seen('course.plan'), 'both plan requests are held in the open fold');
+  await drainLayoutStability(page);
+  hold.release('book.crunch');
+  hold.release('course.plan');
+  await page.locator('[data-usage="home.crunch"]').first().waitFor();
+  await frames(page, 2);
+  assert.deepEqual(await paperGeometry(page), before, `${tag}: late book plans leave the desk in place`);
+  assert.ok(await summary.evaluate(element => element === document.activeElement), 'focus stays on the disclosure');
+  assert.equal(await page.locator('.practice-return-btn').count(), 0, 'the root route does not draw a practice-return chip');
+  assert.ok(await overflow(page) <= 0, `${tag}: no sideways scroll`);
 }));

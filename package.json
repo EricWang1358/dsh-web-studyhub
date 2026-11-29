@@ -1,6 +1,6 @@
 {
   "name": "@ericwang1358/dsh-daily-flashcard",
-  "version": "5.4.0",
+  "version": "5.5.1",
   "description": "StudyHub: turn your lecture slides into questions that each link back to their page, plus cross-discipline Interactive Companions (offline MathML & sandboxes), review books, mock exams, and FSRS-6 spaced review.",
   "repository": {
     "type": "git",
@@ -199,6 +199,7 @@
     "changelog:preview": "node scripts/changelog.mjs --preview",
     "changelog:release": "node scripts/changelog.mjs --release",
     "changelog:seal": "node scripts/changelog.mjs --seal",
+    "doc:drift": "node scripts/doc-drift.mjs",
     "sync:main": "node scripts/sync-main.mjs",
     "release:check": "node scripts/qa/release-artifacts.mjs",
     "site:build": "node scripts/site-build.mjs",

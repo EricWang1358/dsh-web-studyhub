@@ -30,6 +30,19 @@ test("翻译 / 译 / translate / Translation all rank the translation entry firs
   } finally { setUiLanguage("zh"); }
 });
 
+test("each grouped tool remains searchable by its old Chinese and English name", () => {
+  try {
+    for (const lang of ['zh', 'en']) {
+      setUiLanguage(lang);
+      for (const page of ['exam', 'examcoach', 'examprep', 'outline', 'book', 'skeleton', 'graph']) {
+        const entry = FINDER_ENTRIES.find(item => item.id === 'page-' + page);
+        assert.equal(entry.page, page);
+        assert.ok(ids(ui(entry.title), english).includes(entry.id), lang + ': ' + entry.title);
+      }
+    }
+  } finally { setUiLanguage('zh'); }
+});
+
 test("花费 finds 花费上限 first, and an English UI user can type the English name", () => {
   assert.equal(ids("花费")[0], "budget");
   assert.equal(ids("花费上限")[0], "budget");
@@ -40,6 +53,27 @@ test("花费 finds 花费上限 first, and an English UI user can type the Engli
     assert.notEqual(title, "花费上限", "the English title exists");
     assert.equal(ids(title, english)[0], "budget", title);
     assert.equal(ids(title.toUpperCase(), english)[0], "budget");
+  } finally { setUiLanguage("zh"); }
+});
+
+test("出题深度 became 写法: the old name and the new options still find it (#1686)", () => {
+  setUiLanguage("zh");
+  assert.equal(FINDER_ENTRIES.find((entry) => entry.id === "generation-depth").title, "写法");
+  for (const word of ["出题深度", "写法", "直接问", "短情境", "先设计再写"]) assert.equal(ids(word)[0], "generation-depth", word);
+  assert.equal(ids("快问")[0], "generation-preset", "the presets keep their names");
+});
+
+test("资料's type and category filters are said to be where they are, behind its 「筛选与分组」 button (#1694)", () => {
+  const { what } = FINDER_ENTRIES.find((entry) => entry.id === "material-facets");
+  try {
+    for (const language of ["zh", "en"]) {
+      setUiLanguage(language);
+      // 找功能 answers 类型 with this entry and with the 资料 page's own one: both name the button the filters are behind.
+      for (const id of ["material-facets", "material-view"]) assert.ok(ids("类型", english).concat(ids("内容分类", english)).includes(id), `${language}: ${id}`);
+      const said = ui(what).split(language === "zh" ? "。" : /\. /).filter((sentence) => sentence.includes(language === "zh" ? "「资料」页" : "Sources page"));
+      assert.equal(said.length, 1, `${language}: one sentence about the 资料 page`);
+      assert.ok(said[0].includes(ui("筛选与分组")), `${language}: it names ${ui("筛选与分组")}: ${said[0]}`);
+    }
   } finally { setUiLanguage("zh"); }
 });
 
@@ -98,8 +132,8 @@ test("an entry the host cannot take you to carries its reason; the others carry 
   const audio = FINDER_ENTRIES.find((entry) => entry.id === "page-audio");
   assert.match(finderAvailability(audio, { ...off, contexts: ["bank", "study"] }), /audio/, "a page whose host component is off says which one");
   assert.equal(finderAvailability(audio, off), "");
-  const setting = FINDER_ENTRIES.find((entry) => entry.id === "setting-audio");
-  assert.match(finderAvailability(setting, { ...off, contexts: ["bank"] }), /audio/);
+  const setting = FINDER_ENTRIES.find((entry) => entry.id === "setting-advanced");
+  assert.match(finderAvailability(setting, { ...off, contexts: ["bank"] }), /system/);
   assert.equal(finderAvailability(setting, off), "");
   const term = FINDER_ENTRIES.find((entry) => entry.kind === "term");
   assert.equal(finderAvailability(term, { contexts: [] }), "", "a term is never unavailable: it has nowhere to go");

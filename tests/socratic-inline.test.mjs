@@ -927,3 +927,265 @@ test('36) 抽屉第一步把它显示的开场白带给后端', async () => {
   assert.equal(steps[0].args.opening, shown, 'an unsaved conversation names the line it showed');
   assert.equal(steps[1].args.opening, undefined, 'a saved conversation has its own');
 });
+
+test('Socratic answer exposure after a task self-report remains visible to verification', async (t) => {
+  const service = await createSeededService(t);
+  const ref = { deckId: 'deck-os', cardId: 'card-deadlock' };
+  await service.store.update((state) => {
+    const card = state.decks[0].cards[0];
+    card.kind = 'task';
+    delete card.options;
+  });
+  const run = await service.call('review.start', { mode: 'path', scope: [ref], fresh: true });
+  await service.store.update((state) => {
+    state.runs.find((item) => item.id === run.id).entries[0].feedback = { selfReported: true, assessment: 'self-report' };
+  });
+  await service.call('socratic.step', { ...ref, runId: run.id, action: 'reveal' });
+  const entry = (await service.store.read()).runs.find((item) => item.id === run.id).entries[0];
+  assert.equal(entry.assistance.revealedBeforeAnswer, true);
+  assert.equal(entry.feedback.revealedBeforeAnswer, true);
+});
+
+test('Socratic reset retains previous hint evidence, and the last hint level cannot call the model during grading', async (t) => {
+  const tutor = deadlockTutor();
+  const service = await createSeededService(t, { complete: tutor.complete });
+  const ref = { deckId: 'deck-os', cardId: 'card-deadlock' };
+  const run = await service.call('review.start', { mode: 'path', scope: [ref], fresh: true });
+  const args = { ...ref, runId: run.id };
+  await service.call('socratic.step', { ...args, action: 'hint', offline: true });
+  await service.call('socratic.step', { ...args, action: 'hint', offline: true });
+  await service.store.update((state) => claimGrading(state.runs.find((item) => item.id === run.id).entries[0], 'held-grade'));
+  await assert.rejects(service.call('socratic.step', { ...args, action: 'answer', text: OWN_WORDS }), new RegExp(GRADING_BUSY));
+  assert.equal(tutor.calls.length, 0);
+  await service.call('socratic.step', { ...args, action: 'reset' });
+  const result = await service.call('socratic.step', { ...args, action: 'answer', text: OWN_WORDS });
+  assert.equal(result.state.retellPassed, true);
+  assert.equal(result.state.summary.mastered, false);
+  assert.equal(result.state.summary.maxHintLevelUsed, 2);
+});
+
+/* 带学里的「用自己的话讲一遍」：看过答案以后能接着讲给老师听。 */
+
+test('37) 复述会告诉老师这是复述（request 为 retell，提示词里有对应规矩）；普通回答仍是 reply', async (t) => {
+  const tutor = scriptedTutor(() => ({ reply: '顺序这点说对了，还差一句环为什么接不起来。', understood: false, help: 'none' }));
+  const service = await createSeededService(t, { complete: tutor.complete });
+  await service.call('socratic.step', { ...ref, action: 'reveal' });
+  assert.equal(tutor.calls.length, 0);
+
+  const retold = await service.call('socratic.step', { ...ref, action: 'retell', text: '大家按号从小到大拿资源' });
+  assert.equal(tutor.calls[0].payload.request, 'retell');
+  assert.equal(tutor.calls[0].payload.message, '大家按号从小到大拿资源');
+  assert.match(tutor.calls[0].system, /request 为 "retell"/);
+  assert.equal(retold.state.turns.at(-2).text, '大家按号从小到大拿资源', 'the retelling stays in the conversation as the learner\'s line');
+  assert.equal(retold.state.turns.at(-2).uncounted, undefined, 'a reply that does not claim it is explained marks nothing');
+
+  await service.call('socratic.step', { ...ref, text: '那为什么' });
+  assert.equal(tutor.calls[1].payload.request, 'reply');
+
+  await service.call('socratic.step', { ...ref, language: 'en', action: 'retell', text: 'everyone takes the lower number first' });
+  assert.match(tutor.calls[2].system, /request "retell"/);
+});
+
+test('38) 看过答案后复述：自己的话照样收尾但记作用过提示；照抄或只说懂了不算，并记在那句话上', async (t) => {
+  const tutor = confirmingTutor();
+  const service = await createSeededService(t, { complete: tutor.complete });
+  await service.call('socratic.step', { ...ref, action: 'reveal' });
+  const retell = (text) => service.call('socratic.step', { ...ref, action: 'retell', text });
+  const lastSaid = (view) => view.state.turns.findLast((turn) => turn.role === 'learner');
+
+  for (const text of ['死锁需要互斥、占有且等待、不可剥夺、循环等待四个必要条件同时成立', '懂了，谢谢']) {
+    const view = await retell(text);
+    assert.equal(view.state.stage, 'answer', text);
+    assert.equal(view.state.retellPassed, false, text);
+    assert.equal(lastSaid(view).uncounted, true, text);
+  }
+  assert.equal((await liveCardOf(service)).socratic.turns.filter((turn) => turn.uncounted).length, 2, 'kept with the saved conversation');
+
+  const closed = await retell(OWN_WORDS);
+  assert.equal(closed.state.stage, 'summary');
+  assert.equal(closed.state.summary.mastered, false, 'the answer was shown first');
+  assert.equal(lastSaid(closed).uncounted, undefined);
+
+  const after = await service.call('socratic.step', { ...ref, text: '懂了，谢谢' });
+  assert.equal(lastSaid(after).uncounted, undefined, 'a closed conversation has nothing left to count');
+});
+
+const RETELL_BUTTON = /<button[^>]*>(?:(?!<\/button>).)*用自己的话讲一遍/;
+
+test('39) 抽屉：答案露出、没收尾、接了模型才有复述按钮；没算数的那句下面说明原因；接了模型就能语音输入', async (t) => {
+  const service = await createSeededService(t, { complete: confirmingTutor().complete });
+  const render = (view, extra = {}) => renderToStaticMarkup(h(uiMod.SocraticInlineDrawer, { ...ref, initialView: view, modelReady: true, ...extra }));
+
+  const fresh = await service.call('socratic.get', ref);
+  assert.doesNotMatch(render(fresh), RETELL_BUTTON, 'nothing has been shown yet: the box already asks for the learner\'s own thinking');
+  assert.match(render(fresh), /语音输入/);
+  assert.doesNotMatch(render(fresh), /语音作答/, 'tutoring is never an answer, so its voice button does not say one');
+  assert.doesNotMatch(render(fresh, { modelReady: false }), /语音输入/);
+
+  const revealed = await service.call('socratic.step', { ...ref, action: 'reveal' });
+  assert.match(render(revealed), RETELL_BUTTON);
+  assert.match(render(revealed), /没听懂/);
+  assert.doesNotMatch(render(revealed, { modelReady: false }), RETELL_BUTTON);
+  assert.doesNotMatch(render(revealed), /这句没记成/);
+
+  const copied = await service.call('socratic.step', { ...ref, action: 'retell', text: '懂了，谢谢' });
+  assert.match(render(copied), /这句没记成「讲清楚了」/);
+
+  const closed = await service.call('socratic.step', { ...ref, action: 'retell', text: OWN_WORDS });
+  assert.doesNotMatch(render(closed), RETELL_BUTTON);
+});
+
+const shownAnswerView = () => ({ deckId: 'deck-os', cardId: 'card-deadlock', prompt: '题', topic: '', hasHint: false, persisted: true,
+  state: { stage: 'answer', hintLevel: 2, revealed: true, turns: [
+    { id: 'o', role: 'tutor', kind: 'question', text: '说说看' },
+    { id: 'r', role: 'tutor', kind: 'reveal', text: '参考答案：按序申请。' },
+  ] } });
+
+/** The drawer on a conversation whose answer is already shown, with the handles a test presses. */
+async function withShownAnswerDrawer(services, run, { plugins = [] } = {}) {
+  const ui = await loadInteractiveUi(`
+    export { default as SocraticInlineDrawer } from './ui/review/SocraticInlineDrawer.jsx';
+    export { StudyServicesContext } from './ui/study-context.jsx';
+  `, { plugins });
+  await withBrowserGlobals(async () => {
+    const mounted = ui.mount(() => ui.React.createElement(ui.exports.StudyServicesContext.Provider, { value: services },
+      ui.React.createElement(ui.exports.SocraticInlineDrawer, { ...ref, modelReady: true, initialView: shownAnswerView() })));
+    const box = () => mounted.find((node) => node.type === 'textarea');
+    const button = (label) => mounted.find((node) => node.type === 'button' && ui.textOf(node).includes(label));
+    const settle = async () => {
+      for (let i = 0; i < 3; i += 1) {
+        await new Promise((done) => setTimeout(done, 0));
+        await mounted.flush(8);
+      }
+    };
+    const press = async (label) => {
+      const target = button(label);
+      assert.ok(target, `button on screen: ${label}`);
+      await mounted.act(() => target.props.onClick({ preventDefault() {}, stopPropagation() {}, currentTarget: {}, target: {} }));
+      await settle();
+    };
+    const type = (value) => mounted.act(() => box().props.onChange({ target: { value } }));
+    const submit = async () => {
+      await mounted.act(() => mounted.find((node) => node.type === 'form').props.onSubmit({ preventDefault() {} }));
+      await settle();
+    };
+    try {
+      await settle();
+      await run({ box, button, press, type, submit });
+    } finally {
+      mounted.unmount();
+    }
+  });
+}
+
+test('40) 点复述按钮不调模型；发出去的按复述算，成功后回到普通对话，失败时保留、重试仍按复述', async () => {
+  const sent = [];
+  let failNext = false;
+  const services = { call: async (name, args) => {
+    if (name !== 'socratic.step') return null;
+    sent.push(args);
+    if (failNext) { failNext = false; throw new Error('boom'); }
+    return shownAnswerView();
+  } };
+  await withShownAnswerDrawer(services, async ({ box, button, press, type, submit }) => {
+    const retellPressed = () => button('用自己的话讲一遍').props['aria-pressed'];
+    const plain = box().props.placeholder;
+    assert.equal(retellPressed(), false);
+
+    await press('用自己的话讲一遍');
+    assert.equal(sent.length, 0, 'entering the mode calls nothing');
+    assert.equal(retellPressed(), true);
+    assert.match(box().props.placeholder, /别照抄/);
+    assert.equal(globalThis.document.activeElement?.tagName, 'TEXTAREA', 'the cursor is in the box');
+
+    failNext = true;
+    await type('大家按号拿');
+    await submit();
+    assert.equal(sent.at(-1).action, 'retell');
+    assert.equal(box().props.value, '大家按号拿', 'the words come back');
+    assert.equal(retellPressed(), true);
+    await press('重试');
+    assert.equal(sent.at(-1).action, 'retell');
+    assert.equal(sent.at(-1).text, '大家按号拿');
+    assert.equal(retellPressed(), false);
+    assert.equal(box().props.placeholder, plain);
+
+    await type('那为什么');
+    await submit();
+    assert.equal(sent.at(-1).action, 'answer');
+
+    await press('用自己的话讲一遍');
+    await press('没听懂');
+    assert.equal(sent.at(-1).action, 'answer', '「没听懂」 is not a retelling');
+    assert.equal(retellPressed(), false);
+
+    await press('用自己的话讲一遍');
+    await press('用自己的话讲一遍');
+    assert.equal(retellPressed(), false, 'pressing it again leaves the mode');
+    assert.equal(box().props.placeholder, plain);
+  });
+});
+
+test('40b) 复述没算数时复述状态留着，下一句仍按复述发；普通回答没算数不会自己进复述状态', async () => {
+  const sent = [];
+  const uncountedView = () => {
+    const view = shownAnswerView();
+    view.state.turns.push({ id: 'l', role: 'learner', kind: 'answer', text: '懂了，谢谢', uncounted: true }, { id: 't', role: 'tutor', kind: 'reply', text: '好。' });
+    return view;
+  };
+  const services = { call: async (name, args) => {
+    if (name !== 'socratic.step') return null;
+    sent.push(args);
+    return uncountedView();
+  } };
+  await withShownAnswerDrawer(services, async ({ button, press, type, submit }) => {
+    const retellPressed = () => button('用自己的话讲一遍').props['aria-pressed'];
+    await type('懂了，谢谢');
+    await submit();
+    assert.equal(retellPressed(), false, 'an ordinary message that did not count leaves the mode off');
+
+    await press('用自己的话讲一遍');
+    await type('懂了，谢谢');
+    await submit();
+    assert.equal(retellPressed(), true, 'the note asks for another try in their own words');
+    await type('大家按号拿');
+    await submit();
+    assert.deepEqual(sent.map((step) => step.action), ['answer', 'retell', 'retell']);
+  });
+});
+
+/** ui/voice/mic.js without a microphone: one press starts, the next returns what was "said". */
+const spokenMic = (said) => ({
+  name: 'study-test-spoken-mic',
+  setup(builder) {
+    builder.onResolve({ filter: /\/mic\.js$/ }, () => ({ path: 'mic', namespace: 'study-test-mic' }));
+    builder.onLoad({ filter: /.*/, namespace: 'study-test-mic' }, () => ({ loader: 'js', contents: `
+      export function createVoiceRecorder({ onState }) {
+        let phase = 'idle';
+        const to = (next) => { phase = next; onState({ phase, left: 60 }); };
+        return {
+          get phase() { return phase; },
+          async start() { to('recording'); return true; },
+          async finish() { to('idle'); return ${JSON.stringify(said)}; },
+          cancel() { phase = 'idle'; },
+          async moved() {},
+        };
+      }` }));
+  },
+});
+
+test('41) 抽屉里说的话接在输入框已有的字后面，不自动发送', async () => {
+  const sent = [];
+  const services = { call: async (name, args) => {
+    if (name === 'audio.preflight') return { transcription: true };
+    if (name === 'socratic.step') sent.push(args);
+    return null;
+  } };
+  await withShownAnswerDrawer(services, async ({ box, press, type }) => {
+    await type('因为');
+    await press('语音输入');
+    await press('说完了');
+    assert.equal(box().props.value, '因为 大家按号从小到大拿');
+    assert.equal(sent.length, 0);
+  }, { plugins: [spokenMic('大家按号从小到大拿')] });
+});

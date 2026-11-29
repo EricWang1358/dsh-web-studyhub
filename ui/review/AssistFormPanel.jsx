@@ -118,20 +118,7 @@ export function AssistFormPanelView({
         await submitAssist();
       }}
     >
-      {mode === "ask" && onOpenSocratic && run.mode !== "exam" && (
-        <div className="assist-drawer-mode">
-          <SegmentedControl
-            size="sm"
-            label={ui("助学方式")}
-            value="ask"
-            onChange={(next) => { if (next === "socratic") onOpenSocratic(); }}
-            options={[
-              { value: "ask", label: ui("AI 帮我理解") },
-              { value: "socratic", label: ui("苏格拉底带学") },
-            ]}
-          />
-        </div>
-      )}
+      {mode === "ask" && onOpenSocratic && run.mode !== "exam" && <AskModeSwitch onOpenSocratic={onOpenSocratic} />}
       {mode === "ask" && <>
         <strong>{ui("想从哪里弄懂？可多选")}</strong>
         <div className="assist-quick-choices" role="group" aria-label={ui("帮助方式")}>
@@ -198,9 +185,16 @@ export function AssistFormPanelView({
 
 const INLINE_ASK_CHIPS = HELP_CHOICES.filter((c) => ["plain", "example", "steps", "mistake"].includes(c.id));
 
+function AskModeSwitch({ onOpenSocratic }) {
+  return <div className="assist-drawer-mode">
+    <SegmentedControl size="sm" label={ui("助学方式")} value="ask" onChange={next => { if (next === "socratic") onOpenSocratic(); }}
+      options={[{ value: "ask", label: ui("AI 帮我理解") }, { value: "socratic", label: ui("苏格拉底带学"), attrs: { "data-usage": "review.socratic" } }]} />
+  </div>;
+}
+
 /** In-place follow-up composer at the bottom of the explanation so learners never need to scroll back up to ask why. */
 export function InlineExplanationAskView({
-  open, hasFollowups, hasFeedback, entryKey, activeEntryKeyRef, model, modelSettings, assistAct, onExpand, onClose,
+  open, hasFollowups, hasFeedback, entryKey, activeEntryKeyRef, model, modelSettings, assistAct, onExpand, onClose, onOpenSocratic,
 }) {
   const { call } = useStudyServices();
   const [text, setText] = React.useState("");
@@ -236,6 +230,7 @@ export function InlineExplanationAskView({
   if (!model.ready) {
     return (
       <div className="explanation-inline-ask explanation-inline-ask--open">
+        {onOpenSocratic && <AskModeSwitch onOpenSocratic={onOpenSocratic} />}
         <ModelSetupGate variant="inline" feature="welcome" model={model} onOpenSettings={modelSettings} />
         <div className="assist-actions">
           <Button size="sm" variant="quiet" onClick={onClose}>{ui("取消")}</Button>
@@ -263,6 +258,7 @@ export function InlineExplanationAskView({
   };
   return (
     <form className="explanation-inline-ask explanation-inline-ask--open" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
+      {onOpenSocratic && <AskModeSwitch onOpenSocratic={onOpenSocratic} />}
       <div className="assist-quick-choices" role="group" aria-label={ui("追问方向")}>
         {INLINE_ASK_CHIPS.filter((c) => c.id !== "mistake" || hasFeedback).map((c) => (
           <Chip key={c.id} selected={choices.includes(c.id)}

@@ -14,6 +14,7 @@ import { StudyService } from '../lib/service.js';
 import { buildPreview } from '../scripts/build.mjs';
 import { launchChromium } from '../scripts/qa/browser.mjs';
 import { openPage, startLateServer, until } from '../scripts/qa/layout-late.mjs';
+import { openTodayBoard } from '../scripts/qa/nav-reveal.mjs';
 import { COURSE, library as crunchLibrary } from './helpers/crunch-library.mjs';
 
 test('Browser (#855): a quick-add on 今日 sent while the daily plan has just written the board still adds the card', { timeout: 300000 }, async (t) => {
@@ -79,6 +80,7 @@ test('Browser (#855): a quick-add on 今日 sent while the daily plan has just w
 
   try {
     await page.goto(running.server.url);
+    await openTodayBoard(page);
     const todayRoot = page.locator('.board-today');
     await todayRoot.waitFor({ timeout: 30000 });
     await until(() => seen.written, 'the daily plan to write the board', { timeoutMs: 30000 });

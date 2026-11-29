@@ -7,12 +7,14 @@
 // guard + receipts), --ascii purity at 120x36 & 80x24, and unmount async race safety.
 // Run: node --test tests/p4-tasks-view-split-regression.test.mjs
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import fsPromises, { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { after, describe, test } from 'node:test';
-import { Box, render } from 'ink';
+import { setImmediate } from 'node:timers/promises';
+import { Box, Text, render } from 'ink';
 import React from 'react';
 import stripAnsi from 'strip-ansi';
 import { register } from 'tsx/esm/api';
@@ -786,6 +788,8 @@ describe('P4 (#1354 D12): TasksView Split Guardrail & Behavioral Regression Suit
       await h.waitFor((f) => f.includes('Add edge cases'), 4000, 'message typed');
       h.dispatchKey('', { return: true });
       h.dispatchKey('', { return: true });
+      // Escape can arrive before the pending state has rendered.
+      h.dispatchKey('', { escape: true });
       await waitCondition(() => calls.filter((c) => c.name === 'job.message').length >= 1, 2000, 'message RPC sent');
       assert.equal(calls.filter((c) => c.name === 'job.message').length, 1, 'submittingRef must block duplicate submit');
       assert.deepEqual(calls.find((c) => c.name === 'job.message')?.args, {
@@ -793,6 +797,7 @@ describe('P4 (#1354 D12): TasksView Split Guardrail & Behavioral Regression Suit
         message: 'Add edge cases',
       });
 
+      await h.waitFor((f) => f.includes('Delivering message'), 4000, 'Esc keeps the pending message open');
       msgGate.resolve();
       await waitCondition(
         () => useTuiStore.getState().toasts.some((toast) => toast.text.includes('Partially delivered')),
@@ -802,6 +807,7 @@ describe('P4 (#1354 D12): TasksView Split Guardrail & Behavioral Regression Suit
       await h.waitFor((f) => !f.includes('Send Refinement Message'), 4000, 'message modal closed');
     } finally {
       h.cleanup();
+      msgGate.resolve();
     }
   });
 
@@ -1180,6 +1186,610 @@ describe('P4 (#1354 D12): TasksView Split Guardrail & Behavioral Regression Suit
       } finally {
         h.cleanup();
       }
+    }
+  });
+});
+
+// #1623 follow-ups to the TasksView split review: late results, error paths, and behaviour the split moved.
+describe('#1623 TasksView: late delete/purge results, pause/concurrency override cleanup, and moved behaviour', () => {
+  function twoFinishedJobsSnapshot() {
+    return {
+      root: '',
+      courses: [],
+      decks: [],
+      sources: [],
+      drafts: [],
+      archivedJobs: [],
+      jobs: [
+        { id: 'job-beta', title: 'Beta Done Job', type: 'generate', status: 'complete', progress: 1, calls: [] },
+        { id: 'job-alpha', title: 'Alpha Done Job', type: 'generate', status: 'complete', progress: 1, calls: [] },
+      ],
+    };
+  }
+
+  const STILL_RUNNING_EN = 'The previous action is still running';
+  const hasToast = (needle) => useTuiStore.getState().toasts.some((toast) => toast.text.includes(needle));
+
+  const confirmationCases = [
+    { key: 'd', rpc: 'job.dismiss', dialog: 'Remove job record', result: ({ jobId }) => ({ jobId }) },
+    { key: 'd', rpc: 'job.delete', dialog: 'Remove job record', result: ({ jobIds }) => ({ deleted: jobIds }) },
+    { key: 'D', rpc: 'job.trace.delete', dialog: 'Purge saved request traces for', result: ({ jobId }) => ({ jobId, removed: 1 }) },
+  ];
+
+  for (const { key, rpc, dialog, result } of confirmationCases) {
+    for (const nextTitle of ['Alpha Done Job', 'Beta Done Job']) {
+      test(`12. Late ${rpc} results leave a newer confirmation for ${nextTitle} open`, async () => {
+        resetStore({ language: 'en', asciiMode: false, snapshot: twoFinishedJobsSnapshot() });
+        const gate = deferred();
+        const rpcCalls = () => calls.filter((c) => c.name === rpc);
+        const { calls, host } = makeHost(async (name, args) => {
+          if (rpc === 'job.delete' && name === 'job.dismiss') {
+            return { ok: false, error: { code: 'UNSUPPORTED', message: 'Dismiss unavailable' } };
+          }
+          if (name === rpc) {
+            if (rpcCalls().length === 1) await gate.promise;
+            return { ok: true, value: result(args) };
+          }
+          return { ok: true, value: { calls: [], text: '' } };
+        });
+        const refresh = async () => {
+          const { snapshot, setSnapshot } = useTuiStore.getState();
+          setSnapshot({
+            ...snapshot,
+            jobs: snapshot.jobs.map((job) => job.id === 'job-alpha' ? { ...job, title: 'Alpha Refreshed Job' } : job),
+          });
+        };
+        const firstPrompt = `${dialog} "Alpha Done Job"`;
+        const nextPrompt = `${dialog} "${nextTitle}"`;
+        const h = createHarness(
+          React.createElement(TasksView, { host, width: 120, height: 34, isActive: true }),
+          { cols: 120, rows: 34, shellActions: makeShellActions(refresh) },
+        );
+        try {
+          await h.waitFor((f) => f.includes('Alpha Done Job') && f.includes('Beta Done Job'), 4000, 'both jobs listed');
+          h.dispatchKey(key, {});
+          await h.waitFor((f) => f.includes(firstPrompt), 4000, 'first confirmation opened');
+          h.dispatchKey('y', {});
+          await waitCondition(() => rpcCalls().length === 1, 2000, 'first action held');
+          const firstArgs = rpc === 'job.delete' ? { jobIds: ['job-alpha'] } : { jobId: 'job-alpha' };
+          assert.deepEqual(rpcCalls()[0].args, firstArgs);
+
+          h.dispatchKey('', { escape: true });
+          await h.waitFor((f) => !f.includes(firstPrompt), 4000, 'first confirmation closed by Esc');
+          if (nextTitle === 'Beta Done Job') {
+            h.dispatchKey('', { downArrow: true });
+            await h.waitFor((f) => /▸\s+•\s+Beta Done Job/.test(f), 4000, 'next job selected');
+          }
+          h.dispatchKey(key, {});
+          await h.waitFor((f) => f.includes(nextPrompt), 4000, 'next confirmation opened');
+
+          h.dispatchKey('y', {});
+          await waitCondition(() => hasToast(STILL_RUNNING_EN), 2000, 'busy confirmation explains the wait');
+          assert.equal(rpcCalls().length, 1, 'a second request must wait for the first one');
+
+          gate.resolve();
+          const afterRefresh = await h.waitFor((f) => f.includes('Alpha Refreshed Job'), 4000, 'first action refreshed jobs');
+          assert.ok(afterRefresh.includes(nextPrompt), `the late result must leave the new confirmation for ${nextTitle} open`);
+          h.dispatchKey('y', {});
+          await h.waitFor((f) => !f.includes(nextPrompt), 4000, 'new confirmation completed and closed');
+          const nextId = nextTitle === 'Alpha Done Job' ? 'job-alpha' : 'job-beta';
+          const nextArgs = rpc === 'job.delete' ? { jobIds: [nextId] } : { jobId: nextId };
+          assert.equal(rpcCalls().length, 2);
+          assert.deepEqual(rpcCalls()[1].args, nextArgs);
+        } finally {
+          h.cleanup();
+          gate.resolve();
+        }
+      });
+    }
+  }
+
+  const controlCases = [
+    { key: 'p', action: 'pause', pending: 'Paused', done: 'Job queue paused', reply: { status: 'paused' } },
+    { key: '+', action: 'set', pending: '3x', done: 'Concurrency updated to 3x', reply: { values: { concurrency: 3 } } },
+  ];
+
+  for (const { key, action, pending, done, reply } of controlCases) {
+    test(`13. Queue action ${action} clears its override after a successful or rejected refresh`, async () => {
+      resetStore({ language: 'en', asciiMode: false, snapshot: makeSampleSnapshot() });
+      let refreshGate = deferred();
+      let refreshCalls = 0;
+      const refresh = async () => {
+        refreshCalls += 1;
+        await refreshGate.promise;
+      };
+      const { calls, host } = makeHost(async (name, args) => {
+        if (name === 'job.live.list') return { ok: true, value: { jobs: [] } };
+        if (name === 'job.control' && args.action === action) return { ok: true, value: reply };
+        return { ok: true, value: { calls: [], text: '' } };
+      });
+      const h = createHarness(
+        React.createElement(TasksView, { host, width: 120, height: 34, isActive: true }),
+        { cols: 120, rows: 34, shellActions: makeShellActions(refresh) },
+      );
+      const settled = (frame) => frame.includes('2x') && frame.includes('Active') && !frame.includes(pending);
+      const successCount = () => useTuiStore.getState().toasts.filter((toast) => toast.text.includes(done)).length;
+      const failure = 'refresh exploded';
+      try {
+        await h.waitFor((f) => f.includes('OS Scheduling Generation') && settled(f), 4000, 'initial running job');
+        for (const [index, rejects] of [false, true, false].entries()) {
+          h.dispatchKey(key, {});
+          await waitCondition(() => refreshCalls === index + 1, 2000, 'refresh started');
+          await h.waitFor((f) => f.includes(pending), 4000, 'override displayed while refresh is held');
+          if (rejects) {
+            refreshGate.reject(new Error(failure));
+            await waitCondition(() => hasToast(failure), 2000, 'error toast for rejected refresh');
+            const errorToast = useTuiStore.getState().toasts.find((toast) => toast.text.includes(failure));
+            assert.equal(errorToast?.tone, 'error');
+          } else {
+            refreshGate.resolve();
+            await waitCondition(() => successCount() === (index === 0 ? 1 : 2), 2000, 'success toast after refresh');
+          }
+          await h.waitFor(settled, 4000, 'override cleared back to host data');
+          refreshGate = deferred();
+        }
+        const args = { jobId: 'contract-run-1', action, ...(action === 'set' ? { patch: { concurrency: 3 } } : {}) };
+        assert.deepEqual(calls.filter((call) => call.name === 'job.control').map((call) => call.args), [args, args, args]);
+      } finally {
+        h.cleanup();
+        refreshGate.resolve();
+      }
+    });
+  }
+
+  test('14. Moved behaviour: a failed output fetch drops the previous job\'s lines instead of keeping them', async () => {
+    resetStore({
+      language: 'en',
+      asciiMode: false,
+      snapshot: {
+        root: '',
+        courses: [],
+        decks: [],
+        sources: [],
+        drafts: [],
+        archivedJobs: [],
+        jobs: [
+          { id: 'job-b', title: 'Output Beta', type: 'generate', status: 'complete', progress: 1, calls: [{ id: 'call-b', status: 'complete' }] },
+          { id: 'job-a', title: 'Output Alpha', type: 'generate', status: 'complete', progress: 1, calls: [{ id: 'call-a', status: 'complete' }] },
+        ],
+      },
+    });
+    const { host } = makeHost(async (name, args) => {
+      if (name === 'job.output') {
+        if (args.jobId === 'job-a') return { ok: true, value: { text: 'alpha stale log line' } };
+        return { ok: false, error: { code: 'E', message: 'output unavailable' } };
+      }
+      return { ok: true, value: { calls: [] } };
+    });
+    const h = createHarness(
+      React.createElement(TasksView, { host, width: 120, height: 34, isActive: true }),
+      { cols: 120, rows: 34, shellActions: makeShellActions() },
+    );
+    try {
+      await h.waitFor((f) => f.includes('alpha stale log line'), 4000, 'job A output shown');
+      h.dispatchKey('', { downArrow: true });
+      const after = await h.waitFor((f) => f.includes('No live output text yet'), 4000, 'job B with failed output');
+      assert.equal(after.includes('alpha stale log line'), false, "job A's lines must not stay under job B");
+    } finally {
+      h.cleanup();
+    }
+  });
+
+  test('15. Moved behaviour: purge stays pinned to the job it was opened for when a live poll reorders the list', async () => {
+    const liveGate = deferred();
+    const { calls, host } = makeHost(async (name, args) => {
+      if (name === 'job.live.list') {
+        await liveGate.promise;
+        return {
+          ok: true,
+          value: {
+            jobs: [
+              { id: 'job-old', title: 'Old Target Job', type: 'generate', status: 'running', progress: 0.5, calls: [] },
+              { id: 'job-new', title: 'New Arriving Job', type: 'generate', status: 'running', progress: 0.1, phase: 'newly selected', calls: [] },
+            ],
+          },
+        };
+      }
+      if (name === 'job.trace.delete') return { ok: true, value: { jobId: args.jobId, removed: 0 } };
+      return { ok: true, value: { calls: [], text: '' } };
+    });
+    resetStore({
+      language: 'en',
+      asciiMode: false,
+      snapshot: {
+        root: '',
+        courses: [],
+        decks: [],
+        sources: [],
+        drafts: [],
+        archivedJobs: [],
+        jobs: [{ id: 'job-old', title: 'Old Target Job', type: 'generate', status: 'running', progress: 0.5, calls: [] }],
+      },
+    });
+    const h = createHarness(
+      React.createElement(TasksView, { host, width: 120, height: 34, isActive: true }),
+      { cols: 120, rows: 34, shellActions: makeShellActions() },
+    );
+    try {
+      await h.waitFor((f) => f.includes('Old Target Job'), 4000, 'initial single job');
+      h.dispatchKey('D', {});
+      await h.waitFor((f) => f.includes('Purge saved request traces for "Old Target Job"'), 4000, 'purge dialog for the old job');
+      liveGate.resolve();
+      await h.waitFor((f) => f.includes('Phase: newly selected'), 4000, 'new job becomes selected behind the dialog');
+      h.dispatchKey('y', {});
+      await waitCondition(() => calls.some((c) => c.name === 'job.trace.delete'), 2000, 'purge called');
+      assert.deepEqual(calls.find((c) => c.name === 'job.trace.delete')?.args, { jobId: 'job-old' });
+    } finally {
+      liveGate.resolve();
+      h.cleanup();
+    }
+  });
+
+  test('16. Moved behaviour: a same-tick double X writes the jobs summary once', async (t) => {
+    const libRoot = await makeTempDir('studyhub-tasks-double-x-');
+    resetStore({ language: 'en', asciiMode: false, snapshot: makeSampleSnapshot(libRoot) });
+    const { host } = makeHost(async () => ({ ok: true, value: { calls: [], jobs: [], text: '' } }), { libraryRoot: libRoot });
+    // The export resolves its destination synchronously before any filesystem work.
+    const getLibraryRoot = t.mock.method(host, 'getLibraryRoot');
+    const h = createHarness(
+      React.createElement(TasksView, { host, width: 120, height: 34, isActive: true }),
+      { cols: 120, rows: 34, shellActions: makeShellActions() },
+    );
+    const exportToasts = () => useTuiStore.getState().toastHistory.filter(
+      (item) => item.text.includes('job(s) summary') || item.text.includes('Failed to export jobs summary'),
+    );
+    try {
+      await h.waitFor((f) => f.includes('OS Scheduling Generation'), 4000, 'jobs listed');
+      const before = exportToasts().length;
+      h.dispatchKey('X', {});
+      h.dispatchKey('X', {});
+      const started = getLibraryRoot.mock.callCount();
+      assert.ok(started > 0, 'one export starts');
+      await waitCondition(() => exportToasts().length === before + started, 3000, 'export work settles');
+      assert.equal(started, 1, 'only one export may resolve its destination');
+      assert.equal(exportToasts().length - before, 1, 'a same-tick double X must export once');
+      assert.equal(exportToasts().at(-1).tone, 'success', 'the summary is exported');
+    } finally {
+      h.cleanup();
+    }
+  });
+
+  test('17. Moved behaviour: a status change of the selected job re-fetches its output', async () => {
+    const liveGate = deferred();
+    let outputText = 'first pass log';
+    const { calls, host } = makeHost(async (name) => {
+      if (name === 'job.live.list') {
+        await liveGate.promise;
+        return {
+          ok: true,
+          value: {
+            jobs: [
+              { id: 'job-flip', title: 'Status Flip Job', type: 'generate', status: 'complete', progress: 1, calls: [{ id: 'call-flip', status: 'complete' }] },
+            ],
+          },
+        };
+      }
+      if (name === 'job.output') return { ok: true, value: { text: outputText } };
+      return { ok: true, value: { calls: [] } };
+    });
+    resetStore({
+      language: 'en',
+      asciiMode: false,
+      snapshot: {
+        root: '',
+        courses: [],
+        decks: [],
+        sources: [],
+        drafts: [],
+        archivedJobs: [],
+        jobs: [
+          { id: 'job-flip', title: 'Status Flip Job', type: 'generate', status: 'running', progress: 0.5, calls: [{ id: 'call-flip', status: 'complete' }] },
+        ],
+      },
+    });
+    const h = createHarness(
+      React.createElement(TasksView, { host, width: 120, height: 34, isActive: true }),
+      { cols: 120, rows: 34, shellActions: makeShellActions() },
+    );
+    try {
+      const beforeFrame = await h.waitFor((f) => f.includes('first pass log'), 4000, 'first output');
+      const initialOutputCalls = calls.filter((c) => c.name === 'job.output' && c.args?.jobId === 'job-flip').length;
+      assert.match(beforeFrame, /first pass log/, 'initial output rendered before status flip');
+      assert.doesNotMatch(beforeFrame, /second pass log/, 'updated output has not rendered before status flip');
+      assert.ok(initialOutputCalls >= 1, 'initial job.output fetch occurred for job-flip');
+
+      outputText = 'second pass log';
+      liveGate.resolve();
+      const afterFrame = await h.waitFor((f) => f.includes('second pass log'), 4000, 'output re-fetched after the status change');
+      const totalOutputCalls = calls.filter((c) => c.name === 'job.output' && c.args?.jobId === 'job-flip').length;
+      assert.match(afterFrame, /second pass log/, 'settled frame displays refreshed job output');
+      assert.doesNotMatch(afterFrame, /first pass log/, 'stale output text is replaced after status flip');
+      assert.ok(totalOutputCalls > initialOutputCalls, 'job.output was re-fetched after status changed');
+    } finally {
+      liveGate.resolve();
+      h.cleanup();
+    }
+  });
+
+  test('18. Moved behaviour: navContext.jobId preselects that job, so controls act on it', async () => {
+    resetStore({ language: 'en', asciiMode: false, snapshot: makeSampleSnapshot(), navContext: { jobId: 'job-queued' } });
+    const { calls, host } = makeHost(async (name) => {
+      if (name === 'job.live.list') return { ok: true, value: { jobs: [] } };
+      if (name === 'job.parallel') return { ok: true, value: { parallel: true, note: 'Started in parallel' } };
+      return { ok: true, value: { calls: [], text: '' } };
+    });
+    const h = createHarness(
+      React.createElement(TasksView, { host, width: 120, height: 34, isActive: true }),
+      { cols: 120, rows: 34, shellActions: makeShellActions() },
+    );
+    try {
+      await h.waitFor((f) => f.includes('Phase: waiting'), 4000, 'queued job selected by navigation context');
+      h.dispatchKey('P', {});
+      await waitCondition(() => calls.some((c) => c.name === 'job.parallel'), 2000, 'parallel requested');
+      assert.deepEqual(calls.find((c) => c.name === 'job.parallel')?.args, { jobId: 'contract-queued-1' });
+    } finally {
+      h.cleanup();
+    }
+  });
+  test('19. Moved behaviour: the open output modal follows the live record of its job', async () => {
+    const liveGate = deferred();
+    const { host } = makeHost(async (name) => {
+      if (name === 'job.live.list') {
+        await liveGate.promise;
+        return {
+          ok: true,
+          value: {
+            jobs: [
+              {
+                id: 'job-live-modal',
+                title: 'Live Modal Job',
+                type: 'generate',
+                status: 'running',
+                progress: 0.6,
+                calls: [
+                  { id: 'call-1', status: 'complete', stage: 'outline' },
+                  { id: 'call-2', status: 'running', stage: 'drafting' },
+                ],
+              },
+            ],
+          },
+        };
+      }
+      if (name === 'job.output') return { ok: true, value: { text: 'modal text', supported: true } };
+      return { ok: true, value: { calls: [] } };
+    });
+    resetStore({
+      language: 'en',
+      asciiMode: false,
+      snapshot: {
+        root: '',
+        courses: [],
+        decks: [],
+        sources: [],
+        drafts: [],
+        archivedJobs: [],
+        jobs: [
+          {
+            id: 'job-live-modal',
+            title: 'Live Modal Job',
+            type: 'generate',
+            status: 'running',
+            progress: 0.3,
+            calls: [{ id: 'call-1', status: 'running', stage: 'outline' }],
+          },
+        ],
+      },
+    });
+    const h = createHarness(
+      React.createElement(TasksView, { host, width: 120, height: 34, isActive: true }),
+      { cols: 120, rows: 34, shellActions: makeShellActions() },
+    );
+    try {
+      await h.waitFor((f) => f.includes('Live Modal Job'), 4000, 'job listed');
+      h.dispatchKey('o', {});
+      const beforeModal = await h.waitFor((f) => f.includes('Job Output: Live Modal Job') && f.includes('(1/1)'), 4000, 'output modal on the snapshot record');
+      assert.match(beforeModal, /Job Output: Live Modal Job/, 'modal opens with job title');
+      assert.match(beforeModal, /\(1\/1\)/, 'modal shows initial snapshot call count (1/1)');
+      assert.doesNotMatch(beforeModal, /\(2\/2\)/, 'modal has not yet switched to live record');
+
+      liveGate.resolve();
+      const afterModal = await h.waitFor((f) => f.includes('Job Output: Live Modal Job') && f.includes('(2/2)'), 4000, 'output modal switched to the live record');
+      assert.match(afterModal, /Job Output: Live Modal Job/, 'modal remains open on the same job');
+      assert.match(afterModal, /\(2\/2\)/, 'modal updates to live record call count (2/2)');
+      assert.doesNotMatch(afterModal, /\(1\/1\)/, 'stale snapshot call count (1/1) is replaced');
+    } finally {
+      liveGate.resolve();
+      h.cleanup();
+    }
+  });
+
+  test('20. Unmounting the message modal discards a late delivery receipt', async () => {
+    resetStore({ language: 'en', snapshot: makeSampleSnapshot() });
+    const message = deferred();
+    const { host, calls } = makeHost(async (name) => {
+      if (name === 'job.message') return message.promise;
+      return { ok: true, value: { calls: [], jobs: [] } };
+    });
+    const h = createHarness(
+      React.createElement(TasksView, { host, width: 120, height: 34, isActive: true }),
+      { cols: 120, rows: 34, shellActions: makeShellActions() },
+    );
+    const delivered = { ok: true, value: { jobId: 'job-run', delivery: 'delivered' } };
+    try {
+      await h.waitFor((f) => f.includes('Phase: drafting'), 4000, 'running job selected');
+      h.dispatchKey('m', {});
+      await h.waitFor((f) => f.includes('Send Refinement Message'), 4000, 'message modal opens');
+      h.dispatchKey('Please add edge cases', {});
+      await h.waitFor((f) => f.includes('Please add edge cases'), 4000, 'message entered');
+      h.dispatchKey('', { return: true });
+      await h.waitFor((f) => f.includes('Delivering message'), 4000, 'message is in flight');
+      assert.deepEqual(calls.find((call) => call.name === 'job.message')?.args, {
+        jobId: 'job-run',
+        message: 'Please add edge cases',
+      });
+
+      h.rerender(React.createElement(Text, null, 'Tasks view closed'));
+      await h.waitFor((f) => f.includes('Tasks view closed'), 4000, 'message modal unmounted');
+      message.resolve(delivered);
+      await setImmediate();
+      assert.equal(hasToast('Refinement delivered'), false, 'the discarded modal must not publish its receipt');
+    } finally {
+      h.cleanup();
+      message.resolve(delivered);
+    }
+  });
+
+  test('21. Deactivating a mounted task view cancels its outstanding live poll', async () => {
+    const snapshot = makeSampleSnapshot();
+    resetStore({ language: 'en', snapshot });
+    const poll = deferred();
+    const lateJob = { id: 'late-poll', title: 'Late Poll Job', type: 'generate', status: 'running' };
+    const lateResult = { ok: true, value: { jobs: [lateJob] } };
+    const { host, calls } = makeHost(async (name) => {
+      if (name === 'job.live.list') return poll.promise;
+      if (name === 'job.output') return { ok: true, value: { text: 'Active task output' } };
+      return { ok: true, value: { calls: [] } };
+    });
+    const view = (isActive) => React.createElement(TasksView, { host, width: 120, height: 34, isActive });
+    const h = createHarness(view(true), { cols: 120, rows: 34, shellActions: makeShellActions() });
+    try {
+      await h.waitFor((f) => f.includes('Active task output'), 4000, 'view is active');
+      await waitCondition(() => calls.some((call) => call.name === 'job.live.list'), 2000, 'live poll is in flight');
+      h.rerender(view(false));
+      await h.waitFor((f) => f.includes('No live output text yet'), 4000, 'deactivated without unmounting');
+
+      poll.resolve(lateResult);
+      await setImmediate();
+      useTuiStore.setState({
+        snapshot: {
+          ...snapshot,
+          jobs: [...snapshot.jobs, { id: 'checkpoint', title: 'Poll Frame Checkpoint', type: 'generate', status: 'complete' }],
+        },
+      });
+      const frame = await h.waitFor((f) => f.includes('Poll Frame Checkpoint'), 4000, 'frame rendered after late poll');
+      assert.doesNotMatch(frame, /Late Poll Job/);
+    } finally {
+      h.cleanup();
+      poll.resolve(lateResult);
+    }
+  });
+
+  test('22. A trace export response arriving after unmount never starts a file write', async (t) => {
+    const root = await makeTempDir('studyhub-late-trace-');
+    resetStore({ language: 'en', snapshot: makeSampleSnapshot(root) });
+    const trace = deferred();
+    const payload = { ok: true, value: { calls: [{ callId: 'call-run-1', retained: true }] } };
+    const { host, calls } = makeHost(async (name) => {
+      if (name === 'job.trace.export') return trace.promise;
+      return { ok: true, value: { calls: [], jobs: [] } };
+    }, { libraryRoot: root });
+    const getLibraryRoot = t.mock.method(host, 'getLibraryRoot', () => {
+      throw new Error('Unexpected export destination lookup after unmount');
+    });
+    const h = createHarness(
+      React.createElement(TasksView, { host, width: 120, height: 34, isActive: true }),
+      { cols: 120, rows: 34, shellActions: makeShellActions() },
+    );
+    try {
+      await h.waitFor((f) => f.includes('Phase: drafting'), 4000, 'running job selected');
+      h.dispatchKey('e', {});
+      await waitCondition(() => calls.some((call) => call.name === 'job.trace.export'), 2000, 'trace export in flight');
+      h.rerender(React.createElement(Text, null, 'Tasks view closed'));
+      await h.waitFor((f) => f.includes('Tasks view closed'), 4000, 'tasks view unmounted');
+      trace.resolve(payload);
+      await setImmediate();
+      assert.equal(getLibraryRoot.mock.callCount(), 0, 'a late response must not resolve an export destination');
+      assert.equal(hasToast('Trace exported'), false);
+    } finally {
+      h.cleanup();
+      trace.resolve(payload);
+    }
+  });
+
+  test('23. A trace export already writing at unmount completes without a late toast', async (t) => {
+    const root = await makeTempDir('studyhub-writing-trace-');
+    resetStore({ language: 'en', snapshot: makeSampleSnapshot(root) });
+    const payload = { calls: [{ callId: 'call-run-1', retained: true }] };
+    const { host } = makeHost(async (name) => ({
+      ok: true,
+      value: name === 'job.trace.export' ? payload : { calls: [], jobs: [] },
+    }), { libraryRoot: root });
+    const finishWrite = deferred();
+    const writeSettled = deferred();
+    let exportPath;
+    const rename = fsPromises.rename;
+    const gatedRename = t.mock.method(fsPromises, 'rename', async (from, to) => {
+      if (dirname(to) !== join(root, 'exports')) return rename(from, to);
+      exportPath = to;
+      await finishWrite.promise;
+      try {
+        await rename(from, to);
+      } finally {
+        writeSettled.resolve();
+      }
+    });
+    syncBuiltinESMExports();
+    let h;
+    try {
+      h = createHarness(
+        React.createElement(TasksView, { host, width: 120, height: 34, isActive: true }),
+        { cols: 120, rows: 34, shellActions: makeShellActions() },
+      );
+      await h.waitFor((f) => f.includes('Phase: drafting'), 4000, 'running job selected');
+      h.dispatchKey('e', {});
+      await waitCondition(() => Boolean(exportPath), 2000, 'trace file write reached rename');
+      h.rerender(React.createElement(Text, null, 'Tasks view closed'));
+      await h.waitFor((f) => f.includes('Tasks view closed'), 4000, 'tasks view unmounted');
+      finishWrite.resolve();
+      await writeSettled.promise;
+      await setImmediate();
+
+      assert.deepEqual(JSON.parse(await readFile(exportPath, 'utf8')), payload);
+      assert.equal(hasToast('Trace exported'), false, 'the removed view must not publish a success toast');
+    } finally {
+      h?.cleanup();
+      finishWrite.resolve();
+      if (exportPath) await writeSettled.promise;
+      gatedRename.mock.restore();
+      syncBuiltinESMExports();
+    }
+  });
+
+  test('24. Unmounting the tasks view restores the terminal title', async (t) => {
+    const oldForceTitle = process.env.STUDYHUB_TUI_OSC_TITLE;
+    const oldNoColor = process.env.NO_COLOR;
+    process.env.STUDYHUB_TUI_OSC_TITLE = '1';
+    delete process.env.NO_COLOR;
+    const titles = [];
+    const originalWrite = process.stdout.write;
+    const write = t.mock.method(process.stdout, 'write', function captureTitle(chunk, ...args) {
+      if (typeof chunk === 'string' && chunk.startsWith('\x1b]2;')) {
+        titles.push(chunk);
+        return true;
+      }
+      return originalWrite.call(this, chunk, ...args);
+    });
+    resetStore({ language: 'en', snapshot: makeSampleSnapshot() });
+    const { host } = makeHost(async () => ({ ok: true, value: { calls: [], jobs: [] } }));
+    let h;
+    try {
+      h = createHarness(
+        React.createElement(TasksView, { host, width: 120, height: 34, isActive: true }),
+        { cols: 120, rows: 34, shellActions: makeShellActions() },
+      );
+      const activeTitle = '\x1b]2;StudyHub · 2 running · OS Scheduling Generation\x07';
+      await waitCondition(() => titles.includes(activeTitle), 2000, 'running progress written as an OSC 2 title');
+      assert.equal(titles.at(-1), activeTitle);
+      h.rerender(React.createElement(Text, null, 'Tasks view closed'));
+      await h.waitFor((f) => f.includes('Tasks view closed'), 4000, 'tasks view unmounted');
+      assert.equal(titles.at(-1), '\x1b]2;StudyHub\x07');
+    } finally {
+      h?.cleanup();
+      write.mock.restore();
+      if (oldForceTitle === undefined) delete process.env.STUDYHUB_TUI_OSC_TITLE;
+      else process.env.STUDYHUB_TUI_OSC_TITLE = oldForceTitle;
+      if (oldNoColor === undefined) delete process.env.NO_COLOR;
+      else process.env.NO_COLOR = oldNoColor;
     }
   });
 });

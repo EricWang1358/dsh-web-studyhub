@@ -153,6 +153,71 @@ test('the compact card offers no button that belongs to another step than the on
   }
 });
 
+test('#1680: material archived after its draft was made leaves the third step\'s button; while the card marks step 2 it is still 添加资料', () => {
+  m.setUiLanguage('zh');
+  const archived = m.firstRunLine(library({ sources: [{ ...mine, archived: true }], drafts: [draft] }), { publishAtOnce: true });
+  assert.equal(archived.steps[1].status, 'todo');
+  assert.equal(m.compactAction(archived, on).label, '发布并开始练');
+  const first = m.firstRunLine(library({ sample: SAMPLE, sources: [{ id: 'sample-src', sample: true, title: '示例讲义' }] }));
+  assert.equal(first.step, 1);
+  assert.equal(m.compactAction(first, on).label, '添加资料');
+});
+
+test('#1681: with the sample loaded and no deck of their own, one visible secondary button starts a round of the sample deck', () => {
+  m.setUiLanguage('zh');
+  const decks = [{ id: 'sample-deck', sample: true }];
+  const sampled = library({ sample: SAMPLE, decks, sources: [{ id: 'sample-src', sample: true, title: '示例讲义' }] });
+  const line = m.firstRunLine(sampled);
+  assert.equal(line.sampleDeckId, 'sample-deck');
+  const started = [];
+  const handlers = { ...on, practiseSample: (deckId) => started.push(deckId) };
+  for (const [form, draw] of [['compact', compact], ['page', page]]) {
+    const markup = draw(line, { on: handlers, sample: SAMPLE });
+    const button = markup.match(/<button[^>]*data-first-run="practise-sample"[^>]*>(.*?)<\/button>/);
+    assert.ok(button, `${form}: the sample round is offered without opening a fold`);
+    assert.match(button[0], /sh-btn--secondary/, `${form}: secondary`);
+    assert.match(text(button[1]), /练一轮示例题/, form);
+    assert.equal(primaries(markup), form === 'compact' ? 1 : 0, `${form}: 添加资料 stays the one primary (the page form's is secondary beside the sample banner)`);
+    assert.doesNotMatch(draw(line, { on, sample: SAMPLE }), /practise-sample/, `${form}: no handler, no dead button`);
+  }
+  // Gone once the sample is removed, when its deck is archived or deleted, and with a deck of the learner's own (the whole line goes).
+  for (const [why, data] of [
+    ['removed', library()],
+    ['not loaded', library({ sample: { ...SAMPLE, loaded: false }, decks })],
+    ['deck deleted', library({ sample: { ...SAMPLE, deckId: null }, decks: [] })],
+    ['deck archived', library({ sample: SAMPLE, decks: [{ id: 'sample-deck', sample: true, archived: true }] })],
+  ]) {
+    assert.equal(m.firstRunLine(data).sampleDeckId, '', why);
+    assert.doesNotMatch(compact(m.firstRunLine(data), { on: handlers }), /practise-sample/, why);
+  }
+  assert.equal(m.firstRunLine(library({ sample: SAMPLE, decks: [...decks, { id: 'own' }] })).show, false);
+  m.setUiLanguage('en');
+  try { assert.doesNotMatch(text(compact(line, { on: handlers, todayLabel: 'Thu 22 Oct' })), han); } finally { m.setUiLanguage('zh'); }
+});
+
+test('#1681: the home starts the sample round through the start path of the app', async () => {
+  const app = await loadInteractiveUi(`
+    export { default as StudyMap } from './ui/StudyMap.jsx';
+    export { StudyServicesContext } from './ui/study-context.jsx';
+    export { setUiLanguage } from './ui/i18n.js';
+  `);
+  const { StudyMap, StudyServicesContext, setUiLanguage } = app.exports;
+  setUiLanguage('zh');
+  const started = [];
+  const data = library({ root: '/lib-sample-round', sample: SAMPLE, decks: [{ id: 'sample-deck', sample: true, title: '示例题组', cards: [] }],
+    runs: [], today: { due: 0, weak: 0, new: 0, size: 0 }, focus: { mode: 'all', course: '*', courses: [], fresh: [] } });
+  await withBrowserGlobals(async () => {
+    const mounted = app.mount(() => app.React.createElement(StudyServicesContext.Provider, { value: { busy: false, call: async () => ({}), act: async () => ({}), host: {} } },
+      app.React.createElement(StudyMap, { data, actions: { start: (args) => started.push(args) }, firstRun: { form: 'compact', on: {} } })));
+    try {
+      const button = mounted.find((node) => node.props?.['data-first-run'] === 'practise-sample');
+      assert.ok(button, 'the compact card on the home draws the button');
+      await mounted.act(() => button.props.onClick());
+      assert.deepEqual(started, [{ mode: 'path', scope: [{ deckId: 'sample-deck' }] }]);
+    } finally { mounted.unmount(); }
+  });
+});
+
 test('the sample course never counts, and the line is gone once a deck of the learner\'s own is published', () => {
   const sampleOnly = library({ sample: SAMPLE, decks: [{ id: 'sample-deck', sample: true }], sources: [{ id: 'sample-src', sample: true, title: '示例讲义' }],
     drafts: [{ id: 'sample-draft', sample: true, cards: [] }], jobs: [job('running', { draftId: 'sample-draft' })] });
@@ -496,6 +561,7 @@ test('the line\'s summary is 创建题组\'s summary sentence plus the types, an
   const data = library({ sources: [{ ...mine, text: '进程是资源分配的单位。'.repeat(40) }] });
   const sentence = m.summaryLine({ ...m.selectionStats(data.sources, ['s1']), count: 12, difficulty: gen.difficulty, language: gen.language });
   assert.equal(m.firstDeckSummary({ data, gen, sourceIds: ['s1'], goal: 12 }), `${sentence} · 单选测验`);
+  assert.equal(m.firstDeckSummary({ data, gen: { ...gen, learnerLevel: 'zero' }, sourceIds: ['s1'], goal: 12 }), `${sentence} · 零基础 · 单选测验`);
   assert.match(m.firstDeckSummary({ data, gen, sourceIds: ['s1'] }), /^将从 1 份资料出题/, 'before the estimate: no number made up');
   assert.equal(m.firstDeckSummary({ data, gen, sourceIds: [] }), '');
   // The estimate request is the one 创建题组 asks with (estimateRequestOf), and 创建题组 uses it too.
@@ -518,7 +584,7 @@ test('出第一组题 sends 创建题组\'s request, says so, and starts the nex
   m.setUiLanguage('zh');
   const sent = [], notices = [], gens = [];
   const act = async (action, args, then) => { sent.push({ action, args }); then?.({ id: 'job-1', status: 'running' }); };
-  const gen = { ...m.generationFormDefaults({}), title: '我的题组' };
+  const gen = { ...m.generationFormDefaults({}), title: '我的题组', learnerLevel: 'zero' };
   let started = null;
   await m.startGeneration({ act, notify: (notice) => notices.push(notice), setGen: (next) => gens.push(next(gen)), data: library({ sources: [mine] }), gen, course: '',
     sourceIds: ['s1'], then: (job) => { started = job; } });
@@ -527,6 +593,7 @@ test('出第一组题 sends 创建题组\'s request, says so, and starts the nex
   assert.deepEqual(sent[0].args, m.generationRequest(gen, { course: '', sourceIds: ['s1'] }));
   assert.deepEqual(notices, [], 'the card the learner lands on says the deck is running: no toast that says it again (#677)');
   assert.equal(gens[0].title, '', 'the form is clean for the next deck');
+  assert.equal(gens[0].learnerLevel, '', 'a one-run choice is cleared for the next deck');
   assert.equal(started.id, 'job-1');
 });
 
@@ -748,4 +815,29 @@ test('#1087: with the sample loaded, step 2 says the sample is there and what st
   assert.equal(primaries(plain), 1);
   m.setUiLanguage('en');
   try { assert.doesNotMatch(text(page(line, { sample: SAMPLE })), han); } finally { m.setUiLanguage('zh'); }
+});
+
+test('#1759: useTour.hideWelcome ignores React SyntheticEvent args (onClick={on.later}) and persists data.root', async () => {
+  const root = '/lib-tour-later';
+  await withTourHook({ data: library({ root }) }, async ({ hook }) => {
+    assert.equal(hook.current.lineLater, false, 'first-run line starts as full page');
+    assert.equal(tourMod.exports.welcomeDismissed(root), false);
+
+    // FirstRunLine passes onClick={on.later} directly to hideWelcome, so React invokes it with a SyntheticMouseEvent.
+    const syntheticMouseEvent = { type: 'click', nativeEvent: { type: 'click' }, preventDefault: noop };
+    await hook.act(() => hook.current.hideWelcome(syntheticMouseEvent));
+
+    assert.equal(hook.current.lineLater, true, 'clicking 以后再说 dismisses the full-page first-run line');
+    assert.equal(tourMod.exports.welcomeDismissed(root), true, 'dismissal persists under data.root');
+    assert.equal(globalThis.localStorage.getItem(`study-welcome:${root}`), 'dismissed');
+    assert.equal(globalThis.localStorage.getItem('study-welcome:[object Object]'), null, 'event object is never coerced into a storage key');
+  });
+
+  // Explicit string root argument (used by closeTour / finishTour with snapshot.root) still takes precedence.
+  const otherRoot = '/lib-tour-snapshot';
+  await withTourHook({ data: library({ root: '/lib-stale' }) }, async ({ hook }) => {
+    await hook.act(() => hook.current.hideWelcome(otherRoot));
+    assert.equal(tourMod.exports.welcomeDismissed(otherRoot), true, 'explicit string root is persisted');
+    assert.equal(tourMod.exports.welcomeDismissed('/lib-stale'), false, 'stale data.root is left untouched when explicit root is passed');
+  });
 });

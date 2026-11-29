@@ -10,6 +10,7 @@ import { clozeBlankIds, splitSpokenBlanks } from "../voice/cloze-split.js";
 import { suggestedGrade } from "../voice/suggest-grade.js";
 import CorrectionCard from "./CorrectionCard.jsx";
 import CorrectionsPending from "./CorrectionsPending.jsx";
+import { correctionActions } from "./session-logic.js";
 import { courseProfileFromState } from "../../lib/case-study.js";
 
 /* Voice answering on the practice page (#1031). Voice is an input method: the text goes into the inputs typing uses and is submitted by the paths
@@ -19,7 +20,11 @@ import { courseProfileFromState } from "../../lib/case-study.js";
    is submitted once it is in the box — a cloze through review.answer, an open question through the background grade — and the round moves on; the
    grade lands on the question later (run.grading). Its correction, 改分 and 我看懂了 · 加入重练 are CorrectionCard. QuestionRun keeps one line per place. */
 
-const kindOf = (run, isCloze) => (isCloze ? "cloze" : run.mode === "flashcard" || run.card?.kind === "flashcard" ? "flash" : run.card?.kind === "open" ? "open" : "");
+const kindOf = (run, isCloze) => (isCloze ? "cloze" : run.card?.kind === "open" ? "open" : run.mode === "flashcard" || run.card?.kind === "flashcard" ? "flash" : "");
+
+/** Does the assistant grade what is written or said for this card? A flashcard whose course asked for it (课程设置 › 练习, 闪卡也可以用 AI 批改), with a model to ask.
+    Never a choice, a cloze or a task shown as a card in 闪卡翻看: the grader has no rubric for them (lib/rubric-grading.js) and refuses. */
+export const aiGradesFlashcard = ({ run, kind, modelReady, enabled }) => kind === "flash" && run.card?.kind === "flashcard" && !!modelReady && !!enabled;
 
 /**
  * The voice of one question. Returns the pieces QuestionRun places: `answer` (the button and what it says, per kind), `askButton` (in the 帮我弄懂 box),
@@ -34,8 +39,8 @@ export function useVoiceAnswer({ session, data, model, rubricCard, setAssistMode
   const [pending, setPending] = React.useState(null);
   const said = spoken.key === key ? spoken : { text: "", mismatch: false };
   const deck = data?.decks?.find((item) => item.id === run.deckId);
-  const aiFlash = kind === "flash" && model.ready && !!courseProfileFromState(data, deck?.course ?? deck?.folder ?? "").practice?.aiGradeFlashcards;
-  const aiOpen = kind === "open" && (rubricCard || model.ready);
+  const aiFlash = aiGradesFlashcard({ run, kind, modelReady: model.ready, enabled: courseProfileFromState(data, deck?.course ?? deck?.folder ?? "").practice?.aiGradeFlashcards });
+  const aiOpen = kind === "open" && model.ready;
   // `scope`: a transcript that comes back after the learner moved to another question is dropped, never put into (or graded on) that one; moving on while
   // recording stops the microphone. The question's identity, not reviewEntryKey: a queue edit or a resync leaves the same question on screen.
   const scope = voiceScopeKey(run);
@@ -53,7 +58,8 @@ export function useVoiceAnswer({ session, data, model, rubricCard, setAssistMode
       setSpoken({ key, text, mismatch: false });
       if (autopilot && aiOpen) setPending({ key, kind: "grade", text: next });
     } else if (kind === "flash") {
-      actions.setResponse(text);
+      // With the assistant grading it the words go into the box, after what is written there; without, they are shown and the card turns over.
+      actions.setResponse(aiFlash && entry.response.trim() ? `${entry.response.trimEnd()}\n${text}` : text);
       setSpoken({ key, text, mismatch: false });
       if (!aiFlash && !run.revealed) actions.flipCard();
     }
@@ -80,15 +86,15 @@ export function useVoiceAnswer({ session, data, model, rubricCard, setAssistMode
     "voice-ask": () => { setAssistMode("ask"); if (model.ready) ask.toggle(); },
   };
   const gradeTask = (data?.assist || []).filter((task) => task.cardId === run.card?.id && task.mode === "grade").at(-1);
-  const canAdjust = !!run.feedback?.rubric && !run.feedback.taskCheck && run.mode !== "exam" && !run.retry && !run.complete;
+  const currentCorrection = { entryIndex: run.index, cardId: run.card?.id, deckId: run.deckId, retry: run.retry, feedback: run.feedback };
   return {
-    keys, suggested,
+    keys, suggested, aiFlash,
     answer: voiceable || said.text ? <VoiceAnswer voice={answer} kind={kind} said={said} run={run} entry={entry} actions={actions} root={root}
       aiOpen={aiOpen && !rubricCard} aiFlash={aiFlash} gradeTask={gradeTask} model={model} /> : null,
     askButton: run.mode !== "exam" ? <VoiceButton voice={ask} label="语音提问" shortcut="Shift+V" /> : null,
     correction: run.feedback ? <CorrectionCard feedback={run.feedback} withRubric={!rubricCard && !!run.feedback.rubric}
-      onAdjust={canAdjust ? (grade) => actions.reviewAct("review.grade.adjust", { entryIndex: run.index, grade }) : undefined} /> : null,
-    pending: run.correctionsPending > 0 && run.mode !== "exam" ? <CorrectionsPending run={run} onAck={(row) => actions.reviewAct("review.correction.ack", { entryIndex: row.entryIndex, cardId: row.cardId })} /> : null,
+      {...correctionActions(run, currentCorrection, actions.reviewAct)} /> : null,
+    pending: run.mode !== "exam" ? <CorrectionsPending key={run.id} run={run} reviewAct={actions.reviewAct} /> : null,
   };
 }
 
@@ -97,16 +103,16 @@ function VoiceAnswer({ voice, kind, said, run, entry, actions, root, aiOpen, aiF
   const { busy } = useStudy();
   const grading = !!run.grading;
   const failed = !grading && !run.feedback && gradeTask?.status === "failed";
-  const text = kind === "flash" ? said.text : entry.response;
-  const offerGrade = !run.feedback && !grading && !!text.trim() && ((aiOpen && !run.revealed) || (aiFlash && !!said.text && !run.revealed));
+  const text = entry.response;
+  const offerGrade = !run.feedback && !grading && !run.revealed && !!text.trim() && (aiOpen || aiFlash);
   return (
     <div ref={root} className="voice-answer" data-tour="review-voice">
       {!run.feedback && !grading && !(kind === "flash" && run.revealed) && <VoiceButton voice={voice} shortcut="V" />}
       {said.mismatch && <InlineMessage tone="info">{uiFormat("没对上每一个空，没有替你填。你说的是：「{0}」。可以照着填，或者按「第一空 …，第二空 …」再说一次。", [said.text])}</InlineMessage>}
-      {kind === "flash" && said.text && <p className="voice-said"><span className="voice-said__label">{ui("你说的")}</span>{said.text}</p>}
+      {kind === "flash" && said.text && !(aiFlash && !run.revealed) && <p className="voice-said"><span className="voice-said__label">{ui("你说的")}</span>{said.text}</p>}
       {kind === "flash" && run.revealed && !run.feedback && said.text && <p className="muted small">{ui("已按你说的和参考答案的重合，预选了一个分数：按 Enter 确认，或点别的分。")}</p>}
       {offerGrade && <div className="voice-grade">
-        <Button size="sm" variant={kind === "flash" ? "primary" : "secondary"} icon="sparkle" lock={busy} onClick={() => actions.assistCard("grade", text, [], undefined, { quiet: true })}>{ui("AI 批改")}</Button>
+        <Button size="sm" variant="secondary" icon="sparkle" lock={busy} onClick={() => actions.assistCard("grade", text, [], undefined, { quiet: true })}>{ui("AI 批改")}</Button>
         {kind === "flash" && <Button size="sm" lock={busy} onClick={actions.flipCard}>{ui("翻面自评")}</Button>}
         <small className="muted">{ui("AI 按参考答案定 2–4 个评分维度逐项打分，并给出订正；也可以照常翻面自评。")}</small>
       </div>}

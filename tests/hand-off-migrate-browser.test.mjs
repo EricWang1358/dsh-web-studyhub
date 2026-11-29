@@ -9,7 +9,7 @@ import { StudyService } from '../lib/service.js';
 import { createPreviewServer, previewCall } from '../scripts/preview-server.mjs';
 import { createFakeModel } from '../scripts/fake-model.mjs';
 import { launchChromium, skipMissingChromium } from '../scripts/qa/browser.mjs';
-import { revealNavRow } from '../scripts/qa/nav-reveal.mjs';
+import { revealCourseView, revealNavRow } from '../scripts/qa/nav-reveal.mjs';
 
 /* 「发给主会话」 on every place that handed over before the shared unit existed (the hand-off plan, S2b), in Chromium through the REAL host adapter
    (ui/host/workspace.jsx) and the REAL App on a real library; only DSH is faked and its conversation is wrapped in a Proxy whose submit throws.
@@ -198,7 +198,7 @@ test('发给主会话 on the places that handed over before: the shared control,
 
     // ---------------- 创建题组 › 在主会话里录题: the page's own primary button ----------------
     await go('generate');
-    await page.getByRole('tab', { name: /在主会话里录题/ }).click();
+    await page.getByRole('group', { name: '创建方式' }).getByRole('button', { name: '在主会话里录题' }).click();
     const start = page.getByRole('button', { name: '开始录题并发给主会话' });
     await start.waitFor({ timeout: 30000 });
     assert.equal(await start.getAttribute('title'), null);
@@ -219,7 +219,7 @@ test('发给主会话 on the places that handed over before: the shared control,
     }
 
     // ---------------- 知识骨架 ----------------
-    await go('skeleton');
+    await (await revealCourseView(page, 'skeleton')).click();
     await page.locator('.skeleton-page').waitFor({ timeout: 30000 });
     const group = page.locator('.sk-group-bar [data-hand-off="topics.group"]');
     await group.waitFor({ timeout: 30000 });
@@ -236,7 +236,7 @@ test('发给主会话 on the places that handed over before: the shared control,
     assert.equal(await page.locator('.sk-note').count(), 0, `${tag}: no line of the page's own about it`);
     await shot('skeleton-primary');
     await page.locator('.sk-saved-item').first().click();
-    await page.locator('details.skeleton-extend-fold summary').click();
+    await page.locator('details.skeleton-extend-fold > summary.skeleton-extend-fold__summary').click();
     const update = page.locator('.skeleton-extend-fold [data-hand-off="skeleton.design"]');
     await update.waitFor({ timeout: 30000 });
     text = await handOver(update, { shotName: 'skeleton-update' });
@@ -300,7 +300,7 @@ test('发给主会话 on the places that handed over before: the shared control,
 
     // ---------------- 分步出题 and 音频 ----------------
     await go('generate');
-    await page.getByRole('tab', { name: /用资料出题/ }).click();
+    await page.getByRole('group', { name: '创建方式' }).getByRole('button', { name: '用资料出题' }).click();
     // The book is long: the page asks how to go on; 分步出题 draws the plan of steps (and its 发给主会话).
     const way = page.locator('.too-big').getByText('分步出题', { exact: true }).first();
     await way.click({ timeout: 30000 });

@@ -19,6 +19,7 @@ import { snapshotJob } from '../lib/job-contract.js';
 import { createRuntimeWork } from '../lib/runtime/work.js';
 import { seedLibrary } from '../scripts/qa/perf-seed.mjs';
 import { validateStoredJob as acceptedByRelease271 } from './fixtures/release-2.7.1/store.js';
+import { assertAsyncCpuBudget } from './helpers/perf-gate.mjs';
 
 let forceGc = null;
 function settledMemory() {
@@ -337,44 +338,49 @@ test('100 / 1,000 / 5,000 long-job calls bound retained history, sub-quadratic c
     const manifestBytes = (await stat(manifestFile)).size;
     const mem = await settledHeap();
 
-    // Measure cold-start restore into a brand-new lifecycle instance.
-    const coldWork = createRuntimeWork();
-    const coldLifecycle = createJobLifecycle(dir, coldWork);
-    coldLifecycle.register(ctx, 'gen.v1', {
-      kind: 'generation',
-      version: 1,
-      capabilities: { cancel: true, pauseMode: 'checkpoint', recoveryMode: 'resume-checkpoint', retry: true, set: false, executionModes: ['direct'] },
-      persistence: {
-        open: async () => ({
-          store,
-          inputRef: { id: `in-${callCount}`, hash: 'sha256:abc', size: callCount },
-          validateInput: async () => {},
-          validateCheckpoint: async () => {},
-          reconcileCommit: async commit => commit.receipt || { ok: true },
-          replayCall: async () => {},
-        }),
-      },
-      run: async () => ({ refs: [], completeness: 'complete' }),
-    });
-    const coldPort = coldLifecycle.scoped({ owner, domain: 'gen.v1', executor: dshJobExecutor(host, agent) });
-    const restoreProbe = new Probe({ sizeClones: true }).install();
-    const restoreStarted = performance.now();
-    const { value: restored, counts: restoreCounts } = await restoreProbe.measure(() => coldPort.restore('generation', { count: callCount }));
-    const restoreMs = +(performance.now() - restoreStarted).toFixed(2);
-    restoreProbe.uninstall();
+    // Each sample restores the persisted job into a brand-new lifecycle instance.
+    const withColdPort = async run => {
+      const coldLifecycle = createJobLifecycle(dir, createRuntimeWork());
+      coldLifecycle.register(ctx, 'gen.v1', {
+        kind: 'generation',
+        version: 1,
+        capabilities: { cancel: true, pauseMode: 'checkpoint', recoveryMode: 'resume-checkpoint', retry: true, set: false, executionModes: ['direct'] },
+        persistence: {
+          open: async () => ({
+            store,
+            inputRef: { id: `in-${callCount}`, hash: 'sha256:abc', size: callCount },
+            validateInput: async () => {},
+            validateCheckpoint: async () => {},
+            reconcileCommit: async commit => commit.receipt || { ok: true },
+            replayCall: async () => {},
+          }),
+        },
+        run: async () => ({ refs: [], completeness: 'complete' }),
+      });
+      const coldPort = coldLifecycle.scoped({ owner, domain: 'gen.v1', executor: dshJobExecutor(host, agent) });
+      const restoreProbe = new Probe({ sizeClones: true }).install();
+      try { return await restoreProbe.measure(() => run(coldPort)); }
+      finally { restoreProbe.uninstall(); await coldLifecycle.dispose(); }
+    };
 
-    await coldLifecycle.dispose();
-    await lifecycle.dispose();
-    await ctx.fiber.dispose();
+    let restoreStats;
+    try {
+      restoreStats = await assertAsyncCpuBudget(port => port.restore('generation', { count: callCount }), {
+        withFixture: withColdPort, maxMedianMs: 5000, label: `cold restore after ${callCount} calls`,
+      });
+    } finally {
+      await lifecycle.dispose();
+      await ctx.fiber.dispose();
+    }
 
     return {
       callCount,
       ended,
-      restored,
+      restored: restoreStats.value.value,
       persisted,
       manifestBytes,
-      restoreMs,
-      restoreParsedChars: restoreCounts.jsonParseChars,
+      restoreCpuMs: +restoreStats.median.toFixed(2),
+      restoreParsedChars: restoreStats.value.counts.jsonParseChars,
       heapUsedMb: +mem.heapUsed.toFixed(2),
       clonedCharsPerCall: Math.round(counts.structuredCloneChars / callCount),
       stringifiedCharsPerCall: Math.round(counts.jsonStringifyChars / callCount),
@@ -387,9 +393,9 @@ test('100 / 1,000 / 5,000 long-job calls bound retained history, sub-quadratic c
   const r5000 = await runDurableScaledJob(5000);
 
   t.diagnostic(`long-job scaling (100 / 1000 / 5000): ${JSON.stringify({
-    100: { retainedCalls: r100.ended.calls.length, retainedSteps: r100.ended.runtime.steps.length, manifestBytes: r100.manifestBytes, clonedPerCall: r100.clonedCharsPerCall, restoreParsedChars: r100.restoreParsedChars, restoreMs: r100.restoreMs, heapMb: r100.heapUsedMb },
-    1000: { retainedCalls: r1000.ended.calls.length, retainedSteps: r1000.ended.runtime.steps.length, manifestBytes: r1000.manifestBytes, clonedPerCall: r1000.clonedCharsPerCall, restoreParsedChars: r1000.restoreParsedChars, restoreMs: r1000.restoreMs, heapMb: r1000.heapUsedMb },
-    5000: { retainedCalls: r5000.ended.calls.length, retainedSteps: r5000.ended.runtime.steps.length, manifestBytes: r5000.manifestBytes, clonedPerCall: r5000.clonedCharsPerCall, restoreParsedChars: r5000.restoreParsedChars, restoreMs: r5000.restoreMs, heapMb: r5000.heapUsedMb },
+    100: { retainedCalls: r100.ended.calls.length, retainedSteps: r100.ended.runtime.steps.length, manifestBytes: r100.manifestBytes, clonedPerCall: r100.clonedCharsPerCall, restoreParsedChars: r100.restoreParsedChars, restoreCpuMs: r100.restoreCpuMs, heapMb: r100.heapUsedMb },
+    1000: { retainedCalls: r1000.ended.calls.length, retainedSteps: r1000.ended.runtime.steps.length, manifestBytes: r1000.manifestBytes, clonedPerCall: r1000.clonedCharsPerCall, restoreParsedChars: r1000.restoreParsedChars, restoreCpuMs: r1000.restoreCpuMs, heapMb: r1000.heapUsedMb },
+    5000: { retainedCalls: r5000.ended.calls.length, retainedSteps: r5000.ended.runtime.steps.length, manifestBytes: r5000.manifestBytes, clonedPerCall: r5000.clonedCharsPerCall, restoreParsedChars: r5000.restoreParsedChars, restoreCpuMs: r5000.restoreCpuMs, heapMb: r5000.heapUsedMb },
   })}`);
 
   for (const r of [r100, r1000, r5000]) {
@@ -403,7 +409,6 @@ test('100 / 1,000 / 5,000 long-job calls bound retained history, sub-quadratic c
     assert.equal(r.restored.usage.tokens, r.callCount * 135, `cold restore preserves exact token usage at ${r.callCount}`);
     assert.ok(r.manifestBytes <= 320_000, `persisted manifest at ${r.callCount} calls stays bounded (${r.manifestBytes} bytes <= 320 KB)`);
     assert.ok(r.restoreParsedChars <= 960_000, `cold-start restore at ${r.callCount} calls parses bounded JSON (${r.restoreParsedChars} chars <= 960 KB)`);
-    assert.ok(r.restoreMs < 5000, `cold-start restore at ${r.callCount} calls completed in ${r.restoreMs} ms (< 5000 ms ceiling)`);
   }
   // Without history compaction, manifestBytes, restoreParsedChars, and clonedCharsPerCall at 5,000 calls would be ~16.6x larger than at 300 calls;
   // with bounded 300-entry sliding window, 5,000-call manifest & cold-restore size stay within 1.25x of 1,000-call size!
@@ -559,9 +564,7 @@ test('polling snapshot during a 100-call and 600-call active job stays within st
   assert.ok(poll600.counts.structuredCloneChars <= 160_000, `600-call unchanged snapshot poll cloned ${poll600.counts.structuredCloneChars} chars; budget <= 160,000`);
 });
 
-test('cancellation teardown budget: queued, running, cancelOwner, late-write fence, refused stop, and redacted diagnostics', async t => {
-  const base = await createTempRoot(t, 'cancel-teardown-budget-');
-  const root = join(base, 'cancel-lib');
+async function runCancellationTeardown(t, root, cancelOwner) {
   await seedLibrary(root, { sources: 8, decks: 2, cardsPerDeck: 8, runs: 1, attempts: 10, courses: 1 });
 
   const owner = Symbol('session-owner');
@@ -611,150 +614,172 @@ test('cancellation teardown budget: queued, running, cancelOwner, late-write fen
     apiKey: secretToken,
   });
   const runtime = service.runtime;
-  t.after(async () => { await service.dispose(); await ctx.fiber.dispose(); });
-
   const releaseRunning = Promise.withResolvers();
   const enteredRunning = Promise.withResolvers();
-  let lateWriteError = null;
-
-  runtime.register({
-    id: 'benchprobe',
-    collections: [{ name: 'benchItems', mode: 'item' }],
-    operations: {
-      submit: (_args, context) => context.jobs.submit('work', { prompt: sensitivePrompt }),
-      writeItem: (_args, context) => context.state.update(state => {
-        state.benchItems.push({ id: 'late-1', text: 'should never land' });
-        return { ok: true };
-      }),
-    },
-  });
-  runtime.registerJob(ctx, 'benchprobe.v1', {
-    kind: 'work',
-    version: 1,
-    title: sensitivePrompt,
-    run: async context => {
-      enteredRunning.resolve(context);
-      await releaseRunning.promise;
-      // Attempt a late write to Store after owner cancellation was requested!
-      try {
-        await runtime.call('benchprobe.writeItem', {}, { workOwner: owner });
-      } catch (err) {
-        lateWriteError = err;
-      }
-      context.signal.throwIfAborted();
-      return { refs: [] };
-    },
-  });
-
-  // 1. Submit a running job (with executionTimeoutMs timer) AND a queued job (held in external queue with queueTimeoutMs timer),
-  // plus a pending prep timer on runtime.work.prepPending.
-  const runningSubmitted = await runtime.call('benchprobe.submit', {}, {
-    workOwner: owner,
-    jobExecutor: dshJobExecutor(host, agent),
-  });
-  await enteredRunning.promise;
-
-  queueHold = true;
-  const queuedSubmitted = await runtime.call('benchprobe.submit', {}, {
-    workOwner: owner,
-    jobExecutor: dshJobExecutor(host, agent),
-  });
-  queueHold = false;
-  assert.equal(queuedSubmitted.status, 'queued');
-
-  const prepTimer = setTimeout(() => {}, 60_000);
-  const { ownWork } = await import('../lib/runtime/work-ownership.js');
-  runtime.work.prepPending.set('prep-1', ownWork({ timer: prepTimer }, owner));
-
-  const revBeforeCancel = (await service.store.read()).revision;
-  const probe = new Probe().install();
-  t.after(() => probe.uninstall());
-
-  // 2. Trigger cancelOwner(owner): distinguish immediate "cancel requested" (`cancelling`, not yet settled)
-  // from "actual resource release" (`settled === true` after producer cleanup finishes)!
-  let cancelSettled = false;
-  const cancelStarted = performance.now();
-  const cancellingPromise = runtime.cancelOwner(owner).then(() => { cancelSettled = true; });
-
-  const midDiag = runtime.diagnostics();
-  assert.equal(cancelSettled, false, 'cancelOwner waits for in-flight producer cleanup before resolving');
-  assert.equal(midDiag.prepTimers, 0, 'prepPending timer cleared immediately on cancelOwner');
-  const queuedMid = midDiag.jobs.jobs.find(j => j.jobId === queuedSubmitted.jobId);
-  assert.equal(queuedMid.status, 'cancelled', 'queued unstarted job cancelled immediately without hanging');
-  assert.equal(queuedMid.activeTimers, 0, 'queued job left zero timers behind');
-  const runningMid = midDiag.jobs.jobs.find(j => j.jobId === runningSubmitted.jobId);
-  assert.equal(runningMid.status, 'cancelling', 'running job reports cancelling until physical cleanup finishes');
-  assert.ok(runningMid.cancelRequestedAt, 'cancelRequestedAt timestamp recorded');
-
-  // Release the running producer after 15ms; it tries a late Store write, which must be fenced!
-  await new Promise(resolve => setTimeout(resolve, 15));
-  const { counts: lateCounts } = await probe.measure(async () => {
-    releaseRunning.resolve();
-    await cancellingPromise;
-  });
-  probe.uninstall();
-  const cancelElapsedMs = performance.now() - cancelStarted;
-
-  assert.equal(cancelSettled, true);
-  assert.ok(cancelElapsedMs < 500, `cancelOwner settled within teardown budget (${cancelElapsedMs.toFixed(1)} ms < 500 ms)`);
-  assert.match(String(lateWriteError?.message || ''), /Work owner unloaded/, 'late Store write after cancelOwner was fenced');
-  assert.equal(lateCounts.shardWrites, 0, 'zero shard writes occurred after cancelOwner');
-  assert.equal(lateCounts.manifestWrites, 0, 'zero manifest writes occurred after cancelOwner');
-  assert.equal((await service.store.read()).revision, revBeforeCancel, 'Store revision stayed unchanged after cancelOwner');
-
-  const settledDiag = runtime.diagnostics();
-  t.diagnostic(`settled cancellation diagnostics: ${JSON.stringify(settledDiag)}`);
-  assert.equal(settledDiag.jobs.activeJobs, 0, 'zero active jobs after settlement');
-  assert.equal(settledDiag.jobs.activeTimers, 0, 'zero active job timers after settlement');
-  assert.equal(settledDiag.settledWaiters, 0, 'zero stranded settled waiters');
-  assert.ok(settledDiag.lastCancelMs >= 0);
-  const runningAfter = settledDiag.jobs.jobs.find(j => j.jobId === runningSubmitted.jobId);
-  assert.equal(runningAfter.status, 'cancelled');
-  assert.ok(runningAfter.cancelSettleMs >= 5, `cancelSettleMs distinguishes request from actual release (${runningAfter.cancelSettleMs} ms)`);
-
-  // Redaction check (#845 AC5): diagnostics must NEVER leak credentials, prompts, titles, or filesystem paths!
-  const diagJson = JSON.stringify(settledDiag);
-  assert.ok(!diagJson.includes(secretToken), 'diagnostics never include credentials');
-  assert.ok(!diagJson.includes(sensitivePrompt), 'diagnostics never include prompts or user prose');
-  assert.ok(!diagJson.includes(root), 'diagnostics never include library filesystem paths');
-
-  // 3. Refused-stop state (#845 AC4): when executor.kill throws, stopConfirmation === 'unknown' is surfaced until producer exits cleanly.
-  const owner2 = Symbol('refused-stop-owner');
   const heldRefused = Promise.withResolvers(), startedRefused = Promise.withResolvers();
-  runtime.register({
-    id: 'refuseprobe',
-    operations: {
-      submit: (_args, context) => context.jobs.submit('refusable', {}),
-      control: (args, context) => context.jobs.control(args.jobId, 'cancel'),
-    },
-  });
-  runtime.registerJob(ctx, 'refuseprobe.v1', {
-    kind: 'refusable',
-    version: 1,
-    run: async context => {
-      startedRefused.resolve(context);
-      await heldRefused.promise;
-      context.signal.throwIfAborted();
-      return { refs: [] };
-    },
-  });
-  const refusedJob = await runtime.call('refuseprobe.submit', {}, { workOwner: owner2, jobExecutor: dshJobExecutor(host, agent) });
-  await startedRefused.promise;
-  refuseKill = true;
-  await runtime.call('refuseprobe.control', { jobId: refusedJob.jobId }, { workOwner: owner2, jobExecutor: dshJobExecutor(host, agent) });
-  refuseKill = false;
+  let prepTimer;
+  try {
+    let lateWriteError = null;
 
-  const refusedMid = runtime.diagnostics();
-  assert.equal(refusedMid.jobs.stopRefusedJobs, 1, 'diagnostics flags refused-stop job while cancelling');
-  const refusedEntry = refusedMid.jobs.jobs.find(j => j.jobId === refusedJob.jobId);
-  assert.equal(refusedEntry.status, 'cancelling');
-  assert.equal(refusedEntry.stopConfirmation, 'unknown');
+    runtime.register({
+      id: 'benchprobe',
+      collections: [{ name: 'benchItems', mode: 'item' }],
+      operations: {
+        submit: (_args, context) => context.jobs.submit('work', { prompt: sensitivePrompt }),
+        writeItem: (_args, context) => context.state.update(state => {
+          state.benchItems.push({ id: 'late-1', text: 'should never land' });
+          return { ok: true };
+        }),
+      },
+    });
+    runtime.registerJob(ctx, 'benchprobe.v1', {
+      kind: 'work',
+      version: 1,
+      title: sensitivePrompt,
+      run: async context => {
+        enteredRunning.resolve(context);
+        await releaseRunning.promise;
+        // Attempt a late write to Store after owner cancellation was requested!
+        try {
+          await runtime.call('benchprobe.writeItem', {}, { workOwner: owner });
+        } catch (err) {
+          lateWriteError = err;
+        }
+        context.signal.throwIfAborted();
+        return { refs: [] };
+      },
+    });
 
-  heldRefused.resolve();
-  await runtime.cancelOwner(owner2);
-  const afterRefused = runtime.diagnostics();
-  assert.equal(afterRefused.jobs.activeJobs, 0);
-  assert.equal(afterRefused.jobs.activeTimers, 0);
-  assert.equal(afterRefused.settledWaiters, 0);
-  void hostJobExecutor;
+    // 1. Submit a running job (with executionTimeoutMs timer) AND a queued job (held in external queue with queueTimeoutMs timer),
+    // plus a pending prep timer on runtime.work.prepPending.
+    const runningSubmitted = await runtime.call('benchprobe.submit', {}, {
+      workOwner: owner,
+      jobExecutor: dshJobExecutor(host, agent),
+    });
+    await enteredRunning.promise;
+
+    queueHold = true;
+    const queuedSubmitted = await runtime.call('benchprobe.submit', {}, {
+      workOwner: owner,
+      jobExecutor: dshJobExecutor(host, agent),
+    });
+    queueHold = false;
+    assert.equal(queuedSubmitted.status, 'queued');
+
+    prepTimer = setTimeout(() => {}, 60_000);
+    const { ownWork } = await import('../lib/runtime/work-ownership.js');
+    runtime.work.prepPending.set('prep-1', ownWork({ timer: prepTimer }, owner));
+
+    const revBeforeCancel = (await service.store.read()).revision;
+    const probe = new Probe().install();
+    // 2. Trigger cancelOwner(owner): distinguish immediate "cancel requested" (`cancelling`, not yet settled)
+    // from "actual resource release" (`settled === true` after producer cleanup finishes)!
+    let cancelSettled = false;
+    let now = performance.now();
+    const clock = t.mock.method(performance, 'now', () => now);
+    let cancellingPromise, lateCounts;
+    try {
+      cancellingPromise = cancelOwner(runtime, owner).then(() => { cancelSettled = true; });
+      void cancellingPromise.catch(() => {});
+      const midDiag = runtime.diagnostics();
+      assert.equal(midDiag.prepTimers, 0, 'prepPending timer cleared immediately on cancelOwner');
+      const queuedMid = midDiag.jobs.jobs.find(j => j.jobId === queuedSubmitted.jobId);
+      assert.equal(queuedMid.status, 'cancelled', 'queued unstarted job cancelled immediately without hanging');
+      assert.equal(queuedMid.activeTimers, 0, 'queued job left zero timers behind');
+      const runningMid = midDiag.jobs.jobs.find(j => j.jobId === runningSubmitted.jobId);
+      assert.equal(runningMid.status, 'cancelling', 'running job reports cancelling until physical cleanup finishes');
+      assert.ok(runningMid.cancelRequestedAt, 'cancelRequestedAt timestamp recorded');
+
+      await flushTurn();
+      assert.equal(cancelSettled, false, 'cancelOwner waits for in-flight producer cleanup before resolving');
+      // Release the held producer after 15 ms on the diagnostic clock. Its late Store write must be fenced.
+      now += 15;
+      ({ counts: lateCounts } = await probe.measure(async () => {
+        releaseRunning.resolve();
+        await cancellingPromise;
+      }));
+    } finally {
+      releaseRunning.resolve();
+      await cancellingPromise?.catch(() => {});
+      clock.mock.restore();
+      probe.uninstall();
+    }
+
+    assert.equal(cancelSettled, true);
+    assert.match(String(lateWriteError?.message || ''), /Work owner unloaded/, 'late Store write after cancelOwner was fenced');
+    assert.equal(lateCounts.shardWrites, 0, 'zero shard writes occurred after cancelOwner');
+    assert.equal(lateCounts.manifestWrites, 0, 'zero manifest writes occurred after cancelOwner');
+    assert.equal((await service.store.read()).revision, revBeforeCancel, 'Store revision stayed unchanged after cancelOwner');
+
+    const settledDiag = runtime.diagnostics();
+    assert.equal(settledDiag.jobs.activeJobs, 0, 'zero active jobs after settlement');
+    assert.equal(settledDiag.jobs.activeTimers, 0, 'zero active job timers after settlement');
+    assert.equal(settledDiag.settledWaiters, 0, 'zero stranded settled waiters');
+    assert.ok(settledDiag.lastCancelMs >= 0);
+    const runningAfter = settledDiag.jobs.jobs.find(j => j.jobId === runningSubmitted.jobId);
+    assert.equal(runningAfter.status, 'cancelled');
+    assert.ok(runningAfter.cancelSettleMs >= 5, `cancelSettleMs distinguishes request from actual release (${runningAfter.cancelSettleMs} ms)`);
+
+    // Redaction check (#845 AC5): diagnostics must NEVER leak credentials, prompts, titles, or filesystem paths!
+    const diagJson = JSON.stringify(settledDiag);
+    assert.ok(!diagJson.includes(secretToken), 'diagnostics never include credentials');
+    assert.ok(!diagJson.includes(sensitivePrompt), 'diagnostics never include prompts or user prose');
+    assert.ok(!diagJson.includes(root), 'diagnostics never include library filesystem paths');
+
+    // 3. Refused-stop state (#845 AC4): when executor.kill throws, stopConfirmation === 'unknown' is surfaced until producer exits cleanly.
+    const owner2 = Symbol('refused-stop-owner');
+    runtime.register({
+      id: 'refuseprobe',
+      operations: {
+        submit: (_args, context) => context.jobs.submit('refusable', {}),
+        control: (args, context) => context.jobs.control(args.jobId, 'cancel'),
+      },
+    });
+    runtime.registerJob(ctx, 'refuseprobe.v1', {
+      kind: 'refusable',
+      version: 1,
+      run: async context => {
+        startedRefused.resolve(context);
+        await heldRefused.promise;
+        context.signal.throwIfAborted();
+        return { refs: [] };
+      },
+    });
+    const refusedJob = await runtime.call('refuseprobe.submit', {}, { workOwner: owner2, jobExecutor: dshJobExecutor(host, agent) });
+    await startedRefused.promise;
+    refuseKill = true;
+    await runtime.call('refuseprobe.control', { jobId: refusedJob.jobId }, { workOwner: owner2, jobExecutor: dshJobExecutor(host, agent) });
+    refuseKill = false;
+
+    const refusedMid = runtime.diagnostics();
+    assert.equal(refusedMid.jobs.stopRefusedJobs, 1, 'diagnostics flags refused-stop job while cancelling');
+    const refusedEntry = refusedMid.jobs.jobs.find(j => j.jobId === refusedJob.jobId);
+    assert.equal(refusedEntry.status, 'cancelling');
+    assert.equal(refusedEntry.stopConfirmation, 'unknown');
+
+    heldRefused.resolve();
+    await runtime.cancelOwner(owner2);
+    const afterRefused = runtime.diagnostics();
+    assert.equal(afterRefused.jobs.activeJobs, 0);
+    assert.equal(afterRefused.jobs.activeTimers, 0);
+    assert.equal(afterRefused.settledWaiters, 0);
+    void hostJobExecutor;
+    return settledDiag;
+  } finally {
+    releaseRunning.resolve();
+    heldRefused.resolve();
+    clearTimeout(prepTimer);
+    await service.dispose();
+    await ctx.fiber.dispose();
+  }
+}
+
+test('cancellation teardown budget: queued, running, cancelOwner, late-write fence, refused stop, and redacted diagnostics', async t => {
+  const base = await createTempRoot(t, 'cancel-teardown-budget-');
+  let sample = 0;
+  const { value, median } = await assertAsyncCpuBudget((runtime, owner) => runtime.cancelOwner(owner), {
+    withFixture: run => runCancellationTeardown(t, join(base, `cancel-lib-${sample++}`), run),
+    maxMedianMs: 500, label: 'owner cancellation teardown with held jobs',
+  });
+  t.diagnostic(`settled cancellation diagnostics (${median.toFixed(1)} ms median CPU): ${JSON.stringify(value)}`);
 });

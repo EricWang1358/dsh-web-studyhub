@@ -85,9 +85,10 @@ export async function walkFinder({ browser, running, lang = "zh", theme = "light
     // 2. the sheet: from the keyboard, the index
     await openSheet(narrow ? "click" : "key");
     expect(await page.evaluate(() => document.activeElement?.getAttribute("role") === "combobox"), "the search field has the focus");
-    const groups = await page.locator("dialog[open] details.finder-group").count();
+    // (The 学习场景向导 above the index are folds of their own, ui/finder/chain-recipes.js: the areas are the ones that name an area.)
+    const groups = await page.locator("dialog[open] details.finder-group[data-area]").count();
     expect(groups === 8, `the index has eight areas (${groups})`);
-    expect(await page.locator("dialog[open] details.finder-group[open]").count() === 1, "one area is open");
+    expect(await page.locator("dialog[open] details.finder-group[data-area][open]").count() === 1, "one area is open");
     await shot("index");
 
     // 3. a query, the arrow keys, Esc
@@ -162,7 +163,7 @@ export async function walkFinder({ browser, running, lang = "zh", theme = "light
     await openSheet("click");
     expect(await page.locator("dialog[open] .finder-recent").count() === 1, "最近去过 shows after visiting entries");
     expect(await page.locator("dialog[open] .finder-recent .finder-row").count() === 4, "最近去过 keeps up to 4 recent entries");
-    expect(await page.locator("dialog[open] details.finder-group").count() === 8, "still eight area groups");
+    expect(await page.locator("dialog[open] details.finder-group[data-area]").count() === 8, "still eight area groups");
     expect(await page.locator('dialog[open] [aria-selected="true"]').count() === 1, "only one row is selected");
     await page.locator("dialog[open] .finder-recent button", { hasText: word("清除记录", "Clear") }).click();
     expect(await page.locator("dialog[open] .finder-recent").count() === 0, "清除记录 removes 最近去过");
@@ -177,6 +178,26 @@ export async function walkFinder({ browser, running, lang = "zh", theme = "light
     await sleep(250);
     // In the drawer the row went away with the drawer: the focus goes back to the menu button that opened it (#657).
     expect(await page.evaluate((sel) => !!document.activeElement?.closest(sel), narrow ? '[data-tour="nav-menu"]' : '[data-tour="nav-finder"]'), "Esc gives the focus back to what opened the sheet");
+
+    // 8. The sidebar glossary opens a search with just terms and returns to its opener.
+    await drawer();
+    await page.locator('[data-tour="nav-help"]').click();
+    await page.locator('[data-tour="nav-glossary"]').press("Enter");
+    const terms = page.locator('dialog[open] [data-mode="terms"]');
+    await terms.waitFor();
+    expect(await page.locator('dialog[open] h2').innerText() === word("名词解释", "Glossary"), "the glossary opens directly");
+    expect(await field.getAttribute("aria-label") === word("搜索名词", "Search terms"), "the search names its scope");
+    expect(await field.evaluate((input) => input === document.activeElement), "the glossary search has focus");
+    const termIds = await terms.getByRole("option").evaluateAll((rows) => rows.map((row) => row.dataset.entry));
+    expect(termIds.length > 0 && termIds.every((id) => id.startsWith("term-")), "only terms are shown");
+    await field.fill(word("覆盖强度", "coverage strength"));
+    expect(await terms.locator('[data-entry="term-coverage"]').count() === 1, "the term can be found in both languages");
+    expect(await terms.getByRole("button").count() === 0, "a term is an explanation");
+    await field.fill("zzqx");
+    expect(await terms.locator(".finder-empty").innerText() === word("没有找到匹配的名词。", "No matching terms."), "unmatched terms have a glossary-specific empty state");
+    await page.keyboard.press("Escape");
+    await terms.waitFor({ state: "detached" });
+    expect(await focusedOn(page, narrow ? "nav-menu" : "nav-glossary"), "Esc restores the glossary opener");
   } catch (error) {
     problems.push(`${label}: ${error?.stack || error}`);
     await shot("failure").catch(() => {});

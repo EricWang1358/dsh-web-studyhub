@@ -32,7 +32,7 @@ function render(patch = {}, firstRun) {
   })));
 }
 const primaries = (html) => (html.match(/class="[^"]*sh-btn--primary[^"]*"/g) || []).length;
-const count = (html) => html.match(/<div class="today-count"><strong>(\d+)<\/strong><span>([^<]*)<\/span>/)?.slice(1);
+const count = (html) => html.match(/<div class="today-count(?: today-count--brief)?"><strong>(\d+)<\/strong><span>([^<]*)<\/span>/)?.slice(1);
 
 test("the home card offers exactly one primary action in every state", () => {
   const states = {
@@ -54,7 +54,7 @@ test("the home card offers exactly one primary action in every state", () => {
   assert.match(states.fresh, /只学当前课程新题 · 10 题/, "the other start stays reachable as a link");
   assert.doesNotMatch(states.fresh, /到期复习与巩固/);
   assert.match(states.clear, /这里还没有可以学的题/);
-  assert.match(states.clear, /class="sh-btn sh-btn--primary sh-btn--md today-go" disabled/);
+  assert.match(states.clear, /class="sh-btn sh-btn--primary sh-btn--md sh-btn--wrap today-go" disabled/);
   assert.match(states.empty, /导入 JSON 题组/);
   assert.doesNotMatch(states.empty, /today-count/);
 });
@@ -67,7 +67,8 @@ test("the run the learner was last inside takes the card, and a new start stays 
   const html = render({ runs, lastRun: { id: "deck-run", index: 4, total: 10, title: "行为型模式" } });
   assert.equal(primaries(html), 1);
   assert.deepEqual(count(html), ["6", "题未完成"]);
-  assert.match(html, /行为型模式 · 已做到第 5 \/ 10 题/);
+  assert.match(html, /<h2 class="today-headline">行为型模式<\/h2>/, 'the card names the run it resumes');
+  assert.match(html, /<p class="today-detail">已做到第 5 \/ 10 题<\/p>/);
   assert.match(html, /接着做<svg/);
   assert.match(html, /今日学习 · 3 题/, "what the card would have started becomes a link");
   assert.match(html, /<summary>另有 1 组练习未完成<\/summary>/, "the card's run is not listed again in the fold");
@@ -81,7 +82,8 @@ test("a half-done run from another course still takes the card, and says which c
   ];
   const html = render({ decks: [deck, redis], progress: { ...progress, d2: progress.d1 }, runs,
     lastRun: { id: "redis-run", index: 2, total: 10, title: "Redis 与缓存" } });
-  assert.match(html, /后端面试八股 › Redis 与缓存 · 已做到第 3 \/ 10 题/);
+  assert.match(html, /<h2 class="today-headline">后端面试八股 › Redis 与缓存<\/h2>/, 'the card names the other course, then the run');
+  assert.match(html, /<p class="today-detail">已做到第 3 \/ 10 题<\/p>/);
   assert.match(html, /<span class="eyebrow resume__eyebrow">继续上次学习<\/span><strong>行为型模式<\/strong>/,
     "a run inside the heading's course needs no label");
 });
@@ -100,7 +102,7 @@ test("show-all lives inside an open course, and a lone course can never be stuck
   const patch = { decks: five, progress: Object.fromEntries(five.map((d) => [d.id, progress.d1])) };
   const open = render(patch);
   assert.equal((open.match(/class="map-deck/g) || []).length, 3, "the current course shows its three newest decks");
-  assert.match(open, /<ul class="map-children">(?:(?!<\/ul>).)*<li class="map-more"><button class="show-other-courses" aria-expanded="false">查看全部题组 · 5/s);
+  assert.match(open, /<ul class="map-children">(?:(?!<\/ul>).)*<li class="map-more"><button type="button" class="show-other-courses" aria-expanded="false"[^>]*>查看全部题组 · 5</s);
   // A saved "collapsed" state used to hide the decks behind a header that is not shown.
   globalThis.localStorage = { getItem: () => "[]", setItem() {} };
   try {

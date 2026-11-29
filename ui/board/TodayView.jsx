@@ -1,31 +1,27 @@
+import { useTimerCompletion } from './use-timer-completion.js';
 import React, { useMemo, useRef, useState } from 'react';
 import { ui, uiFormat } from '../i18n.js';
 import { joinMeta } from '../format.js';
 import { Button, Icon, SegmentedControl } from '../components/index.js';
 import {
-  TODAY_LANES, cardActualMinutes, cardTodaySource, isMeaningfulTitle, locateCard, selectTodayBoard, selectTodayMemos, selectTodayTimeLog, splitMemoDraft, todayBudgetMinutes,
+  TODAY_LANES, cardActualMinutes, cardTodaySource, isMeaningfulTitle, locateCard, selectTodayBoard, selectTodayMemos, splitMemoDraft,
 } from '../../lib/board-model.js';
 import { useAppearance } from '../use-appearance.js';
 import BoardCard from './Card.jsx';
-import TodayFocusStrip from './TodayFocusStrip.jsx';
 import TodayMemos from './TodayMemos.jsx';
 import TodayTimer, { TodayTimerBar } from './TodayTimer.jsx';
-import TodayUpcomingPlan from './TodayUpcomingPlan.jsx';
-import { selectTodayUpcomingPlan } from './today-upcoming-plan.js';
-import { formatTodayHeading, todayPlanLine } from './today-header.js';
-import { useTodayCoursePlan } from './use-today-course-plan.js';
+import { formatTodayHeading } from './today-header.js';
 
 export default function TodayView({
   board, today, library, readOnly = false, hasDone = true, dailyPlan = null, dailyTaskIds,
-  dailyBudgetMinutes, planAnswer, focusedMinutes = null, nowMs, minimal: minimalProp,
+  dailyBudgetMinutes, nowMs, minimal: minimalProp,
   onToggleDone, onEdit, onAction, onTodayAction, onMoveToday, onQuickAdd, onScheduleToday, onOrigin, onStudyRef,
-  onStartTimer, onStartFreeFocus, onStartBreak, onPauseTimer, onResumeTimer, onCancelTimer, onCompleteTimer, onSaveTimerPrefs,
+  onStartTimer, onStartFreeFocus, onStartBreak, onPauseTimer, onResumeTimer, onCancelTimer, onCompleteTimer, onSaveTimerPrefs, getSelfCheck,
   onAddTimeLog, onEditTimeLog, onRemoveTimeLog,
-  onAddMemo, onEditMemo, onArchiveMemo, onDeleteMemo, onOpenPlan, onPracticeScope,
+  onAddMemo, onEditMemo, onArchiveMemo, onDeleteMemo,
 }) {
   const [appearance] = useAppearance();
   const minimal = minimalProp ?? (appearance.minimal === 'on');
-  const effectivePlan = useTodayCoursePlan(library, today, planAnswer);
   const [quickTitle, setQuickTitle] = useState('');
   const [quickKind, setQuickKind] = useState('task');
   const [adding, setAdding] = useState(false);
@@ -34,6 +30,7 @@ export default function TodayView({
   const [drag, setDrag] = useState(null);
   const [drop, setDrop] = useState(null);
   const [timerFullscreen, setTimerFullscreen] = useState(false);
+  const timerCompletion = useTimerCompletion({ board, onComplete: onCompleteTimer, getSelfCheck });
   const dragRef = useRef(null);
   const dropRef = useRef(null);
   const quickInputRef = useRef(null);
@@ -45,33 +42,16 @@ export default function TodayView({
     () => selectTodayBoard(board, { today, dailyTaskIds, budgetMinutes: dailyBudgetMinutes }),
     [board, today, dailyTaskIds, dailyBudgetMinutes],
   );
-  const resolvedBudgetMinutes = useMemo(
-    () => todayBudgetMinutes(board, today, dailyBudgetMinutes),
-    [board, today, dailyBudgetMinutes],
-  );
   const columns = useMemo(
     () => board.columns.map((entry) => ({ id: entry.id, title: entry.title, done: entry.done })),
     [board.columns],
   );
-  const todayLog = useMemo(
-    () => selectTodayTimeLog(board, today),
-    [board, today],
-  );
-  const effectiveFocusedMinutes = focusedMinutes !== null && focusedMinutes !== undefined
-    ? focusedMinutes
-    : (todayLog.totalMinutes > 0 ? todayLog.totalMinutes : null);
   const todayCardsForLog = useMemo(() => [...open, ...done], [open, done]);
   const todayMemos = useMemo(
     () => (minimal ? selectTodayMemos(board, { today }) : []),
     [minimal, board, today],
   );
-  const upcomingPlan = useMemo(
-    () => (minimal ? selectTodayUpcomingPlan({ library, planAnswer: effectivePlan }) : null),
-    [minimal, library, effectivePlan],
-  );
-  const showUpcomingMinimal = Boolean(upcomingPlan?.visible && upcomingPlan.kind === 'plan');
   const heading = formatTodayHeading(today);
-  const planLine = todayPlanLine(library, today);
   const todayEmpty = open.length === 0 && done.length === 0;
   const allDoneToday = open.length === 0 && done.length > 0;
   const canAdd = !readOnly && board.columns.length > 0;
@@ -276,11 +256,8 @@ export default function TodayView({
 
   return (
     <div className="board-today" data-today-date={today} data-minimal={minimal ? 'on' : undefined}>
-      <header className="board-today__head">
-        <div className="board-today__titles">
-          <h2 className="board-today__date">{heading}</h2>
-          {planLine && <p className="board-today__plan">{planLine}</p>}
-        </div>
+      <header className="board-today__head" data-tour="board-today-head">
+        <h2 className="board-today__date">{heading}</h2>
         <form className="board-today__quick" onSubmit={submitQuick}>
           {onAddMemo && (
             <SegmentedControl
@@ -322,18 +299,9 @@ export default function TodayView({
         </form>
       </header>
 
-      <TodayFocusStrip
-        library={library}
-        today={today}
-        budgetMinutes={resolvedBudgetMinutes}
-        planAnswer={effectivePlan}
-        focusedMinutes={effectiveFocusedMinutes}
-        onPracticeScope={onPracticeScope}
-      />
-
       <div className="board-today__workspace">
         <div className="board-today__main">
-          {!minimal && dailyPlan && <div className="board-today__daily">{dailyPlan}</div>}
+          {dailyPlan && <div className="board-today__daily">{dailyPlan}</div>}
 
           <section
             className={`board-today__list${minimal && drop?.lane === 'daily' && open.length === 0 ? ' is-over' : ''}`}
@@ -551,27 +519,17 @@ export default function TodayView({
         </div>
 
         {minimal ? (
-          (todayMemos.length > 0 || showUpcomingMinimal) && (
+          todayMemos.length > 0 && (
             <div className="board-today__extras">
-              {todayMemos.length > 0 && (
-                <TodayMemos
-                  board={board}
-                  today={today}
-                  readOnly={readOnly}
-                  onAddMemo={onAddMemo}
-                  onEditMemo={onEditMemo}
-                  onArchiveMemo={onArchiveMemo}
-                  onDeleteMemo={onDeleteMemo}
-                />
-              )}
-              {showUpcomingMinimal && (
-                <TodayUpcomingPlan
-                  library={library}
-                  today={today}
-                  planAnswer={effectivePlan}
-                  onOpenPlan={onOpenPlan}
-                />
-              )}
+              <TodayMemos
+                board={board}
+                today={today}
+                readOnly={readOnly}
+                onAddMemo={onAddMemo}
+                onEditMemo={onEditMemo}
+                onArchiveMemo={onArchiveMemo}
+                onDeleteMemo={onDeleteMemo}
+              />
             </div>
           )
         ) : (
@@ -589,7 +547,7 @@ export default function TodayView({
               onPause={onPauseTimer}
               onResume={onResumeTimer}
               onCancel={onCancelTimer}
-              onComplete={onCompleteTimer}
+              {...timerCompletion}
               onSavePrefs={onSaveTimerPrefs}
               onAddLog={onAddTimeLog}
               onEditLog={onEditTimeLog}
@@ -604,17 +562,11 @@ export default function TodayView({
               onArchiveMemo={onArchiveMemo}
               onDeleteMemo={onDeleteMemo}
             />
-            <TodayUpcomingPlan
-              library={library}
-              today={today}
-              planAnswer={effectivePlan}
-              onOpenPlan={onOpenPlan}
-            />
           </aside>
         )}
       </div>
 
-      {(!minimal || Boolean(board?.timer)) && (
+      {(!minimal || board?.timer || timerCompletion.selfCheck) && (
         <TodayTimerBar
           board={board}
           readOnly={readOnly}
@@ -622,7 +574,8 @@ export default function TodayView({
           onPause={onPauseTimer}
           onResume={onResumeTimer}
           onCancel={minimal ? onCancelTimer : undefined}
-          onComplete={onCompleteTimer}
+          onStartBreak={onStartBreak}
+          {...timerCompletion}
           onOpenFullscreen={minimal ? undefined : () => setTimerFullscreen(true)}
         />
       )}

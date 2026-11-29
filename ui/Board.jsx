@@ -16,7 +16,6 @@ import { useBoardTimer } from "./board/use-board-timer.js";
 import { boardColumnLabel, cardsText, stamp, studyRefLabel } from "./board/meta.js";
 import css from "./board/board.css";
 import { useScrollEdges } from "./components/use-scroll-edges.js";
-import { useMinimalMode } from "./use-appearance.js";
 
 export { boardColumnLabel };
 
@@ -225,10 +224,9 @@ function ArchiveList({ board, readOnly, library, onRestore, onDelete, onBack }) 
 }
 
 export default function Board({ state, library, today: todayProp, view: viewProp, defaultView = "all", onViewChange, onOrigin, onStudyRef, studyRef, onClearStudyRef,
-  composeOnArrive = false, onComposeOpened, dailyPlan, dailyTaskIds, dailyBudgetMinutes, planAnswer, nowMs, onBoardChanged, onOpenPlan, onPracticeScope }) {
+  composeOnArrive = false, onComposeOpened, dailyPlan, dailyTaskIds, dailyBudgetMinutes, nowMs, onBoardChanged }) {
   useInjectCss(css, "study-board");
-  const minimal = useMinimalMode();
-  const { board, error, conflict, busy, mutate, refresh, clearError } = state;
+  const { board, error, conflict, busy, mutate, refresh, clearError, getPracticeAction } = state;
   const today = todayProp || localDate();
   const [ownView, setOwnView] = useState(() => (composeOnArrive && studyRef ? "all" : defaultView));
   const activeTab = viewProp ?? ownView;
@@ -687,7 +685,6 @@ export default function Board({ state, library, today: todayProp, view: viewProp
           dailyPlan={dailyPlan}
           dailyTaskIds={dailyTaskIds}
           dailyBudgetMinutes={dailyBudgetMinutes}
-          planAnswer={planAnswer}
           nowMs={nowMs}
           onToggleDone={toggleDone}
           onEdit={(card) => onAction("edit", card)}
@@ -705,6 +702,7 @@ export default function Board({ state, library, today: todayProp, view: viewProp
           onResumeTimer={resumeTimer}
           onCancelTimer={cancelTimer}
           onCompleteTimer={completeTimer}
+          getSelfCheck={getPracticeAction && ((card) => getPracticeAction(card, { selfCheck: true }))}
           onSaveTimerPrefs={saveTimerPrefs}
           onAddTimeLog={addTimeLog}
           onEditTimeLog={editTimeLog}
@@ -713,12 +711,10 @@ export default function Board({ state, library, today: todayProp, view: viewProp
           onEditMemo={editMemo}
           onArchiveMemo={archiveCard}
           onDeleteMemo={deleteCard}
-          onOpenPlan={onOpenPlan}
-          onPracticeScope={onPracticeScope}
         />
       </TabPanel>
       <TabPanel id={tabsId} value="all" selected={activeTab} tabIndex={undefined} className="board-panel">
-        {!minimal && dailyPlan}
+        {dailyPlan}
         {(total > 0 || filtering) && <FilterBar query={query} labels={labels} onChange={setQuery} open={filterOpen} onToggle={() => setFilterOpen(!filterOpen)} matched={matched} total={total} />}
         {empty && !showColumns && <EmptyState icon="check" title={ui("还没有待办")} className="board-empty"
           description={ui("把想做的事记在这里。在复习、题目或学习流里点「加入待办」，会把当前内容一起记下来。")}
@@ -744,6 +740,7 @@ export default function Board({ state, library, today: todayProp, view: viewProp
       </TabPanel>
     </>}
     {editingCard && <CardEditor key={editing.id} card={editingCard} board={board} baseRevision={editing.revision} library={library} today={today}
+      practiceAction={getPracticeAction?.(editingCard)}
       labelSuggestions={labels.map((entry) => entry.label)} saving={saving} error={message} conflict={conflict} onClose={() => { setEditing(null); clearError?.(); }}
       onReloadRevision={(rev) => { setEditing((cur) => (cur ? { ...cur, revision: rev } : cur)); clearError?.(); }}
       onSave={async (fields) => { setSaving(true); try { const ok = await run("board.card.edit", { id: editingCard.id, revision: editing.revision, ...fields }, { optimistic: false }); if (ok) onBoardChanged?.(); return ok; } finally { setSaving(false); } }}

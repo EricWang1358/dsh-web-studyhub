@@ -79,7 +79,6 @@ test('layers by path: tokens and element defaults low, components, features, hos
   assert.equal(layerOf('ui/base.css'), 'reset');
   assert.equal(layerOf('ui/motion.css'), 'reset', 'its !important rules must win, and !important inverts the layer order');
   assert.equal(layerOf('ui/components/components.css'), 'components');
-  assert.equal(layerOf('ui/legacy.css'), 'features', 'the old button rules fight the element states by specificity, so they sit in the same layer');
   assert.equal(layerOf('ui/review/question.css'), 'features');
   assert.equal(layerOf('ui/host/studyhub.css'), 'overrides');
 });

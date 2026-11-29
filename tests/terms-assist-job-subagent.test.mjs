@@ -8,7 +8,7 @@ import { readActions, readCard } from './helpers/console-card.mjs';
 import { until } from './helpers/wait.mjs';
 import { gate, privateRoot } from './helpers/model-family-baseline.mjs';
 import { managedRuntimeOptions } from './helpers/runtime-switch.mjs';
-import { card, ended, evidence, nativeHost, reply as askReply } from './helpers/assist-library.mjs';
+import { card, ended, evidence, nativeHost, reply as askReply, request } from './helpers/assist-library.mjs';
 
 const taskUi = await loadUi(`
   export { taskKindOf } from './ui/tasks/task-model.js';
@@ -44,7 +44,9 @@ const TERMS_REPLY = JSON.stringify({
   skipped: [],
 });
 
-async function seedLibrary(t, { complete, host = null, pilot = { assist: false }, withExecutor = true } = {}) {
+const hy4Route = { provider: 'opencode-go', model: 'hy4-flash-free' };
+
+async function seedLibrary(t, { complete, host = null, route, pilot = { assist: false }, withExecutor = true } = {}) {
   const root = await privateRoot(t, 'terms-subagent-job-');
   const runtimeOpts = withExecutor
     ? (() => {
@@ -52,7 +54,7 @@ async function seedLibrary(t, { complete, host = null, pilot = { assist: false }
         return {
           workOwner: managed.workOwner,
           jobExecutor: managed.jobExecutor,
-          jobModelHost: managed.jobModelHost,
+          jobModelHost: { ...managed.jobModelHost, route: route ?? managed.jobModelHost.route },
           runtimePilot: pilot,
         };
       })()
@@ -97,6 +99,7 @@ test('mode=terms enters snapshot.jobs by default (even with runtimePilot.assist=
   const f = await seedLibrary(t, {
     complete: async () => { directCalls++; return askReply; },
     host: native,
+    route: hy4Route,
     pilot: { assist: false },
   });
 
@@ -111,7 +114,7 @@ test('mode=terms enters snapshot.jobs by default (even with runtimePilot.assist=
   assert.equal(directCalls, 1);
 
   // 2. `mode: 'terms'` enters work.jobs / snapshot.jobs by default and uses a bounded DSH subagent.
-  const started = await f.assist.startAssist(native.ctx, termsRequest(f.service, f.root));
+  const started = await f.assist.startAssist(native.ctx, termsRequest(f.service, f.root, { route: hy4Route }));
   assert.equal(started.runtime, 'subagent');
   await ended(f.assist, f.root);
 
@@ -120,6 +123,7 @@ test('mode=terms enters snapshot.jobs by default (even with runtimePilot.assist=
   assert.equal(directCalls, 1, 'terms subagent call bypassed direct service.complete');
   assert.equal(native.calls.started.length, 1);
   assert.deepEqual(native.calls.started[0].toolFilter, { allow: [] });
+  assert.equal(native.calls.started[0].agentOptions.maxTokens, 16_000);
   assert.equal(native.calls.disposed.length, 1);
 
   assert.equal(contract.kind, 'assist');
@@ -147,11 +151,12 @@ test('mode=terms enters snapshot.jobs by default (even with runtimePilot.assist=
 });
 
 test('mode=terms falls back to direct inside the runtime Job when no native subagent exists, streams live output, and supports one repair step', async t => {
-  let attempt = 0;
+  const budgets = [];
   const f = await seedLibrary(t, {
+    route: hy4Route,
     complete: async (_sys, _prompt, options) => {
-      attempt++;
-      if (attempt === 1) {
+      budgets.push(options.maxTokens);
+      if (budgets.length === 1) {
         options?.onOutput?.('{"ladder":');
         return '{"ladder":';
       }
@@ -161,7 +166,7 @@ test('mode=terms falls back to direct inside the runtime Job when no native suba
     pilot: { assist: false },
   });
 
-  const started = await f.assist.startAssist({}, termsRequest(f.service, f.root));
+  const started = await f.assist.startAssist({}, termsRequest(f.service, f.root, { route: hy4Route }));
   assert.equal(started.runtime, 'direct');
   await ended(f.assist, f.root);
 
@@ -169,6 +174,7 @@ test('mode=terms falls back to direct inside the runtime Job when no native suba
   const { contract } = job;
   assert.equal(contract.status, 'complete');
   assert.equal(contract.execution.mode, 'direct');
+  assert.deepEqual(budgets, [16_000, 10_000], 'normal term fill and its single repair');
   assert.deepEqual(
     contract.calls.map(c => [c.stepKey, c.stage, c.kind, c.runner, c.fallbackReason]),
     [
@@ -184,6 +190,28 @@ test('mode=terms falls back to direct inside the runtime Job when no native suba
   assert.equal(termsTask.status, 'done');
   assert.equal(termsTask.repaired, true);
   assert.equal(termsTask.outcome, 'linked');
+});
+
+test('other models, providers and assist modes keep 10000 tokens for the initial reply and repair', async t => {
+  for (const [route, modes] of [
+    [hy4Route, ['ask', 'improve', 'derive', 'grade']],
+    [{ ...hy4Route, model: 'fixture' }, ['terms']],
+    [{ ...hy4Route, provider: 'fixture' }, ['terms']],
+  ]) {
+    const budgets = [];
+    const f = await seedLibrary(t, { route, pilot: { assist: true }, complete: async (_system, _payload, options) => {
+      budgets.push(options.maxTokens);
+      return '{'; // Exercise the validator's single repair for each mode.
+    } });
+    await f.service.store.update(state => { state.decks[0].cards[0].kind = 'open'; });
+    for (const mode of modes) {
+      const input = mode === 'terms' ? termsRequest(f.service, f.root, { route })
+        : request(f.service, f.root, { mode, route, helpChoices: [] });
+      await f.assist.startAssist({}, input);
+      await ended(f.assist, f.root);
+      assert.deepEqual(budgets.splice(0), [10_000, 10_000], `${route.provider}/${route.model} ${mode}`);
+    }
+  }
 });
 
 test('cancelling a running mode=terms Job via job.control stops the subagent cleanly', async t => {

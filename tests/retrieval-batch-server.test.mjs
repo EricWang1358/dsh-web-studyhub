@@ -215,6 +215,7 @@ test('query_documents optionally filters by sourcePrefix with oversampling and s
           // Simulate 45 foreign hits followed by 5 hits from target library
           const allHits = [
             ...Array.from({ length: 45 }, (_, i) => ({ text: `foreign ${i}`, filePath: `studyhub://lib/other/source/p${i}`, score: 0.99 - i * 0.001 })),
+            { text: 'legacy page', filePath: 'studyhub://source/legacy', score: 0.6 },
             ...Array.from({ length: 5 }, (_, i) => ({ text: `mine ${i}`, filePath: `studyhub://lib/libA/source/p${i}`, score: 0.5 - i * 0.01 })),
           ];
           return { content: [{ type: 'text', text: JSON.stringify(allHits.slice(0, args.limit || 10)) }] };
@@ -231,6 +232,7 @@ test('query_documents optionally filters by sourcePrefix with oversampling and s
   const listed = await server.handlers.get('tools/list')();
   const queryTool = listed.tools.find(t => t.name === 'query_documents');
   assert.equal(queryTool.inputSchema.properties.sourcePrefix.type, 'string');
+  assert.equal(queryTool.inputSchema.properties.includeLegacy.type, 'boolean');
   assert.deepEqual(queryTool.inputSchema.required, ['query'], 'sourcePrefix remains optional');
 
   const reply = await server.call('query_documents', { query: 'deadlock', limit: 3, sourcePrefix: 'studyhub://lib/libA/source/' });
@@ -239,6 +241,12 @@ test('query_documents optionally filters by sourcePrefix with oversampling and s
   assert.ok(hits.every(h => h.filePath.startsWith('studyhub://lib/libA/source/')));
   assert.equal(seenArgs.length, 2, 'oversampled a second pass when first 40 were all foreign');
   assert.ok(seenArgs.every(a => !('sourcePrefix' in a)), 'sourcePrefix is stripped before upstream handler');
+
+  const migration = await server.call('query_documents', { query: 'deadlock', limit: 3, sourcePrefix: 'studyhub://lib/libA/source/', includeLegacy: true });
+  assert.deepEqual(JSON.parse(migration.content[0].text).map(hit => hit.filePath), [
+    'studyhub://source/legacy', 'studyhub://lib/libA/source/p0', 'studyhub://lib/libA/source/p1',
+  ]);
+  assert.ok(seenArgs.every(args => !('includeLegacy' in args)));
 });
 
 test('sourcePrefix matches the page URI in source, not the raw filePath returned by a real reply', async () => {

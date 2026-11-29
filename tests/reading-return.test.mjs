@@ -48,10 +48,10 @@ test('before is fixed when the run starts and after follows the live cards', () 
   assert.equal(normalizeReading({ sectionId: 'x' }), null);
 });
 
-test('a reader round stored before 3.6 kept its before in the reading context: it is still shown', () => {
+test('a reader round stored before 3.6 kept its before in the reading context: it is no longer compared, the pages still show where they stand', () => {
   const scope = [{ deckId: 'd', cardId: 'n' }, { deckId: 'd', cardId: 'm' }];
   const old = { scope, reading: { ...normalizeReading(valid), before: { percent: 20, total: 2, state: 'learning', due: 0, weak: 0, fresh: 1 } } };
   const view = readingView(state, old, NOW);
-  assert.equal(view.before.percent, 20);
+  assert.equal(view.before, undefined, 'its 20% was measured by an earlier rule');
   assert.equal(view.after.percent, 50);
 });

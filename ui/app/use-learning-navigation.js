@@ -1,15 +1,17 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { ui, uiFormat, errorMessage } from '../i18n.js';
 import { browserStorage } from '../storage.js';
+import { normalizeBoardRoot } from '../../lib/board-model.js';
 import { backLabelOf, navLabelOf } from '../pages.js';
 import { trailKindOf } from '../review/way-back.js';
 import {
   ABORT, captureContext as captureOrigin, currentStudyReference as referenceOf, leavesTrail, loadLearningTarget, loadReturnTarget,
   openLearningTarget as openTarget, openReturnTarget, practiceArgs, returnTargetFor, withoutSelfReturn,
 } from '../learning-navigation.js';
+import { ARRIVAL_WAIT_MS, focusOnArrival } from './arrival-focus.js';
 import {
   capturePracticeFrame, clearLastPracticePosition, originKindForDestination, peekPracticeFrame, popPracticeFrame, popToOriginalFrame,
-  pushPracticeFrame, readLastPracticePosition, restorePracticeFrame, rootPracticeFrame, saveLastPracticePosition,
+  pushPracticeFrame, restorePracticeFrame, rootPracticeFrame, saveLastPracticePosition,
 } from '../practice-context-stack.js';
 
 const restoreFallbackText = () => ui('已回到原位置，但没能切回之前的课程。可以在学习库重新切换当前课程。');
@@ -104,9 +106,6 @@ export function useLearningNavigation({ core, lib, nav, session, rootRef }) {
     showWorkflow: nav.show.workflow, showExam: nav.show.exam, showLibrary: nav.show.library, showPage: nav.show.page,
   }), [session.enterRun, session.enterMovedRun, nav.show, setModal]);
 
-  const [lastPracticeVersion, setLastPracticeVersion] = useState(0);
-  const bumpLastPractice = useCallback(() => setLastPracticeVersion((v) => v + 1), []);
-
   const pushPracticeContext = useCallback((overrides = {}) => {
     const { run, state, getLive } = latest.current;
     const entry = getLive?.()?.entry ?? latest.current.entry;
@@ -123,9 +122,8 @@ export function useLearningNavigation({ core, lib, nav, session, rootRef }) {
     setPracticeStack((previous) => pushPracticeFrame(previous, frame));
     setPracticeEnded(null);
     saveLastPracticePosition(safeStorage(), root, frame);
-    bumpLastPractice();
     return frame;
-  }, [bumpLastPractice, refs, setPracticeEnded, setPracticeStack]);
+  }, [refs, setPracticeEnded, setPracticeStack]);
 
   if (nav.leaveReviewRef) {
     nav.leaveReviewRef.current = (nextPage) => {
@@ -146,7 +144,6 @@ export function useLearningNavigation({ core, lib, nav, session, rootRef }) {
     if (!currentRoot || !activeRunId || !activeCardId) return;
     if (activeRunComplete) {
       clearLastPracticePosition(safeStorage(), currentRoot);
-      bumpLastPractice();
       return;
     }
     const { run: currentRun, getLive, entry: fallbackEntry } = latest.current;
@@ -159,9 +156,8 @@ export function useLearningNavigation({ core, lib, nav, session, rootRef }) {
     });
     if (frame) {
       saveLastPracticePosition(safeStorage(), currentRoot, frame);
-      bumpLastPractice();
     }
-  }, [currentRoot, activeRunId, activeRunIndex, activeCardId, activeRunComplete, bumpLastPractice, refs]);
+  }, [currentRoot, activeRunId, activeRunIndex, activeCardId, activeRunComplete, refs]);
 
   const captureContext = useCallback((overrides = {}) => {
     const { page, run, state, getLive } = latest.current;
@@ -230,9 +226,8 @@ export function useLearningNavigation({ core, lib, nav, session, rootRef }) {
   }, [refs]);
   nav.referenceRef.current = currentStudyReference;
 
-  const sameRoot = (value) => String(value || '').replaceAll('\\', '/').toLowerCase();
   const openBoardReference = useCallback(async (reference) => {
-    if (sameRoot(reference.root) !== sameRoot(refs.dataRef.current?.root))
+    if (!reference?.root || normalizeBoardRoot(reference.root) !== normalizeBoardRoot(refs.dataRef.current?.root))
       throw new Error(ui('这条待办来自另一个学习库。请先在设置中切换到其学习库，再打开关联内容。'));
     if (reference?.kind === 'companion' && reference.id) {
       await refresh();
@@ -361,11 +356,10 @@ export function useLearningNavigation({ core, lib, nav, session, rootRef }) {
     if (result.status === 'ended') {
       setPracticeStack(nextStack);
       clearLastPracticePosition(safeStorage(), refs.dataRef.current?.root || '');
-      bumpLastPractice();
       return false;
     }
     return false;
-  }, [bumpLastPractice, call, guard, refresh, refs, session, setContextTrail, setError, setFocusRequest, setModal, setPracticeEnded, setPracticeStack]);
+  }, [call, guard, refresh, refs, session, setContextTrail, setError, setFocusRequest, setModal, setPracticeEnded, setPracticeStack]);
 
   const returnFromPracticeStack = useCallback(async () => {
     if (!(await draftSaved())) return false;
@@ -388,17 +382,6 @@ export function useLearningNavigation({ core, lib, nav, session, rootRef }) {
     });
     return outcome;
   }, [draftSaved, nav, restoreFromFrame]);
-
-  const resumeLastPractice = useCallback(async () => {
-    let outcome = false;
-    nav.leaving(() => {
-      const root = refs.dataRef.current?.root || '';
-      const saved = readLastPracticePosition(safeStorage(), root);
-      if (!saved) return;
-      outcome = restoreFromFrame(saved, []);
-    });
-    return outcome;
-  }, [nav, refs, restoreFromFrame]);
 
   const dismissPracticeEnded = useCallback(() => setPracticeEnded(null), [setPracticeEnded]);
 
@@ -427,37 +410,43 @@ export function useLearningNavigation({ core, lib, nav, session, rootRef }) {
     setModal({ type: 'source', source, resume: { at: Math.max(0, Number(offset) || 0), sectionOffset: 0, scrollTop: 0, progress: 0, nonce: Date.now() } });
   }, [notify, refs, setModal]);
 
-  // After an arrival, the heading (or the control the learner came from) takes focus.
+  // After an arrival, the heading (or the control the learner came from) takes focus. On a page with a question run it is the question card, where the
+  // practice page keeps its focus (Esc comes back to it, and it keeps the focus through a flashcard's flip): also when the arrival did not change the page
+  // (#1679: 回到题目 from the drawer while the question is on screen, where the focus would otherwise stay on the drawer's button and Space reopen it).
+  // Not while the page on screen is still lifting away (nav.pageTarget): its heading would take the focus and drop it to the body as it goes.
   const focusRequest = lib.state.focusRequest;
+  // A request is for one arrival: it stays in the state, so a page change long after it must not start the wait again (it took the focus from the tour).
+  const asked = useRef({ request: null, at: 0 });
   useEffect(() => {
-    if (!focusRequest) return undefined;
-    const frame = requestAnimationFrame(() => {
-      // A page that put the learner back at a place of its own (the review book: the point they left) names its heading; that one takes the focus, where it is.
+    if (focusRequest && asked.current.request !== focusRequest) asked.current = { request: focusRequest, at: Date.now() };
+    if (!focusRequest || nav.pageTarget || Date.now() - asked.current.at > ARRIVAL_WAIT_MS) return undefined;
+    // A page that put the learner back at a place of its own (the review book: the point they left) names its heading; that one takes the focus, where it is.
+    const placedHeading = () => {
       const placed = rootRef.current?.querySelector('[data-return-focus]');
-      const target = focusRequest.element?.isConnected && focusRequest.element.getClientRects().length ? focusRequest.element
-        : placed?.getClientRects().length ? placed
-          : [...(rootRef.current?.querySelectorAll('dialog[open] h2, .question[role="heading"], [data-context-heading], main .page h1, main .page h2') || [])]
-            .find((element) => element.getClientRects().length);
-      if (target) {
-        if (!target.matches('button,a,input,select,textarea,[tabindex]')) target.setAttribute('tabindex', '-1');
-        target.focus(target === placed ? { preventScroll: true } : undefined);
-      }
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [focusRequest, nav.page]); // eslint-disable-line react-hooks/exhaustive-deps
+      return placed?.getClientRects().length ? placed : null;
+    };
+    const shown = (selector) => [...(rootRef.current?.querySelectorAll(selector) || [])].find((element) => element.getClientRects().length);
+    return focusOnArrival(rootRef.current, () => (focusRequest.element?.isConnected && focusRequest.element.getClientRects().length ? focusRequest.element
+      // 快捷键 from the drawer opens its sheet over the page: that is where the row led (the closing drawer hands the focus back to its button first).
+      : shown('.shortcut-sheet') || placedHeading()
+        || shown('dialog[open] h2, .review-body .question-card, .question[role="heading"], [data-context-heading], main .page h1, main .page h2')
+        // A page whose root is not a .page (任务) has only the shared page title. Not on the practice page: its title is there before its question is.
+        || (!rootRef.current?.querySelector('main .review-page') && shown('main .sh-page-header__title'))), (target) => {
+      if (!target.matches('button,a,input,select,textarea,[tabindex]')) target.setAttribute('tabindex', '-1');
+      target.focus(target === placedHeading() ? { preventScroll: true } : undefined);
+    }, { taken: () => {
+      const doc = rootRef.current?.ownerDocument;
+      // The tour keeps the focus on its card, and so does a layer that is not a modal <dialog> (快捷键, 信箱, a popover): the browser guards only modal ones.
+      return !!doc?.querySelector('.tour-layer') || !!doc?.activeElement?.closest('[role="dialog"]:not(dialog)');
+    } });
+  }, [focusRequest, nav.page, nav.pageTarget]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const trail = lib.state.contextTrail;
   const practiceStack = lib.state.practiceStack || [];
-  // Always read from storage (the one source of truth), never from a copy kept in state: another library or tab can change it while this root is not current.
-  // The version says "storage was written, read it again"; a change of root or of the stack says the same.
-  const lastPractice = useMemo(() => {
-    void lastPracticeVersion;
-    return practiceStack.length === 0 && currentRoot ? readLastPracticePosition(safeStorage(), currentRoot) : null;
-  }, [currentRoot, practiceStack.length, lastPracticeVersion]);
   return { captureContext, rememberContext, contextLabel, openLearningTarget, currentStudyReference, openBoardReference, openBoardWithContext,
     returnFromContext, returnFromDetour, returnToReading, openAudioSources, openSourceAt, verbs,
     practiceStack, practiceTop: peekPracticeFrame(practiceStack), practiceOrigin: rootPracticeFrame(practiceStack),
-    practiceEnded: lib.state.practiceEnded, lastPractice,
-    pushPracticeContext, returnFromPracticeStack, returnToOriginalPractice, resumeLastPractice, dismissPracticeEnded, practiceEndedAgain,
+    practiceEnded: lib.state.practiceEnded,
+    pushPracticeContext, returnFromPracticeStack, returnToOriginalPractice, dismissPracticeEnded, practiceEndedAgain,
     trailLabel: trail.length ? contextLabel(trail.at(-1)) : '', trailPage: trailKindOf(trail.at(-1)), trailPlace: trail.at(-1)?.place || '', hasTrail: trail.length > 0 };
 }

@@ -80,7 +80,7 @@
     /* A long line (the 覆盖强度 one) wraps inside its own width and the info button stays at its end instead of dropping under it. */
     .token-estimate--tight .token-estimate__line { flex-wrap: nowrap; align-items: flex-start; }
     .token-estimate--tight .token-estimate__line > :first-child { flex: 1 1 auto; min-width: 0; padding-top: var(--space-1); overflow-wrap: anywhere; }
-    /* A line of one line's room (`pieces`: 创建题组's bar, the estimate under 帮我想想): each piece (the range, its 「（含思考）」, 「· 1 次模型调用」) is drawn whole or
+    /* A line of one line's room (`pieces`: 创建题组's bar): each piece (the range, its 「（含思考）」, 「· 1 次模型调用」) is drawn whole or
        goes to the hidden next line whole with its 「·」, never cut inside a word (#1082, round 5); while estimating, 「正在估算…」 stands on the first line. The
        text clips to the one line, so the line is as tall estimating as answered at any width (round 7: the ghost took two lines at 320 and the answer one). */
     .token-estimate--pieces .token-estimate__line > :first-child { white-space: normal; height: calc(var(--fs-sm) * var(--lh-snug)); overflow: hidden; }
@@ -106,6 +106,9 @@
     }
     .token-estimate__info:hover { background: var(--bg-hover); color: var(--text); }
     .token-estimate__info[aria-expanded='true'] { background: var(--bg-sunken); color: var(--accent-text); }
+    /* The ⓘ (the stages, in a dialog) is taller than the tokens line and takes none of its height: it hangs half above and half below, so the bar is as tall
+       as its two lines and the list keeps its rows (#1082, #1753). */
+    .generate-page .generate-submit__cost .token-estimate__info { margin-block: calc((var(--fs-sm) * var(--lh-snug) - var(--space-6-5)) / 2); height: var(--space-6-5); }
     .token-estimate__warn { margin: 0; color: var(--warn-text, var(--text)); font-size: var(--fs-sm); line-height: var(--lh-snug); }
     .token-estimate__panel {
       display: grid;

@@ -58,57 +58,18 @@ test('lib/practice-settings keeps PRACTICE_DEFAULTS intact and manages optional 
   assert.throws(() => mergePracticeSettings(undefined, { companionSlideCheck: 'yes' }), /companionSlideCheck/);
 });
 
-test('PracticePane and Finder expose companionSlideCheck opt-in switch (off by default) with full English copy', async () => {
-  ssr.setUiLanguage('zh');
-  const offHtml = renderToStaticMarkup(h(ssr.PracticePane, { data: { settings: {} }, busy: false, act: noop }));
-  const input = (html, name) => html.match(new RegExp(`<input[^>]*name="${name}"[^>]*>`))?.[0] ?? '';
-  assert.doesNotMatch(input(offHtml, 'companionSlideCheck'), /checked/);
-
-  const onHtml = renderToStaticMarkup(h(ssr.PracticePane, {
-    data: { settings: { practice: { companionSlideCheck: true } } },
-    busy: false,
-    act: noop,
-  }));
-  assert.match(input(onHtml, 'companionSlideCheck'), /checked/);
-
-  const finderEntry = ssr.FINDER_ENTRIES.find((entry) => entry.id === 'companion-slide-check');
-  assert.ok(finderEntry);
-  assert.equal(finderEntry.area, 'practice');
-
-  const interactive = await loadInteractiveUi(`
-    export { default as PracticePane } from './ui/settings/PracticePane.jsx';
-    export { StudyServicesContext } from './ui/study-context.jsx';
-  `);
-  const actions = [];
-  const recordAct = async (action, args) => {
-    actions.push({ action, args });
-    return { ok: true };
-  };
-  const paneProps = { data: { settings: {} }, busy: false, act: recordAct };
-  const mounted = interactive.mount(() => interactive.React.createElement(
-    interactive.exports.StudyServicesContext.Provider,
-    { value: { openSettings: noop, host: {} } },
-    interactive.React.createElement(interactive.exports.PracticePane, paneProps),
-  ));
-  try {
-    const toggleInput = () => mounted.find((n) => n.type === 'input' && n.props?.name === 'companionSlideCheck');
-    assert.equal(toggleInput()?.props?.checked, false);
-    await mounted.act(() => toggleInput().props.onChange({ target: { checked: true } }));
-    assert.deepEqual(actions[0], { action: 'settings.practice.set', args: { patch: { companionSlideCheck: true } } });
-
-    paneProps.data = { settings: { practice: { companionSlideCheck: true } } };
-    mounted.rerender();
-    assert.equal(toggleInput()?.props?.checked, true);
-    await mounted.act(() => toggleInput().props.onChange({ target: { checked: false } }));
-    assert.deepEqual(actions[1], { action: 'settings.practice.set', args: { patch: { companionSlideCheck: null } } });
-  } finally {
-    mounted.unmount();
+test('PracticePane leaves the retired switch out and Finder points to the contextual self-check', () => {
+  const pane = (practice) => renderToStaticMarkup(h(ssr.PracticePane, { data: { settings: { practice } }, busy: false, act: noop }));
+  for (const practice of [undefined, { companionSlideCheck: true }, { companionSlideCheck: false }]) {
+    assert.doesNotMatch(pane(practice), /name="companionSlideCheck"/);
   }
 
+  const finderEntry = ssr.FINDER_ENTRIES.find((entry) => entry.id === 'companion-slide-check');
+  assert.equal(finderEntry?.area, 'practice');
+  assert.equal(finderEntry.page, 'sources');
+  assert.equal(finderEntry.path.at(-1), '当页自测');
   english(() => {
-    const enHtml = renderToStaticMarkup(h(ssr.PracticePane, { data: { settings: {} }, busy: false, act: noop }));
-    assert.doesNotMatch(textOf(enHtml), han);
-    assert.match(enHtml, /Turn on slide inline self-check in Interactive Companions/);
+    assert.doesNotMatch(textOf(pane(undefined)), han);
     assert.doesNotMatch(textOf(ssr.ui(finderEntry.title)), han);
     assert.doesNotMatch(textOf(ssr.ui(finderEntry.what)), han);
   });
@@ -224,7 +185,7 @@ test('companion.get enriches courseCards with mastery level & slide metadata and
   }
 });
 
-test('CourseCompanionsBar, CompanionViewer, and CompanionInlineRun keep default-off parity and localize English cleanly when enabled', async () => {
+test('CourseCompanionsBar, CompanionViewer, and CompanionInlineRun offer checks where linked questions exist and localize English cleanly', async () => {
   const readyState = {
     status: 'ready',
     companion: { id: 'comp-os', lessonId: 'os-1', title: 'Deadlock', course: 'OS', slideCount: 4, linkedRoot: '/lab' },
@@ -263,12 +224,12 @@ test('CourseCompanionsBar, CompanionViewer, and CompanionInlineRun keep default-
   const fakeStudy = { busy: false, call: () => new Promise(() => {}), act: async () => ({}), notify: noop, openModal: noop };
   const fakeInline = { Run: () => h('div', null, 'Inline'), load: noop };
 
-  const renderBar = (practiceSettings) => {
+  const renderBar = (practiceSettings, decks = sharedDecks) => {
     const barData = {
       settings: { practice: practiceSettings },
       courses: [{ id: 'course-os', name: 'OS', companions: [{ id: 'comp-os', title: 'Deadlock', slideCount: 4 }] }],
       sources: [],
-      decks: sharedDecks,
+      decks,
     };
     return renderToStaticMarkup(
       h(ssr.StudyServicesContext.Provider, { value: fakeStudy },
@@ -284,7 +245,7 @@ test('CourseCompanionsBar, CompanionViewer, and CompanionInlineRun keep default-
     );
   };
 
-  const renderViewer = (practiceSettings, slide = 1) => renderToStaticMarkup(
+  const renderViewer = (practiceSettings, slide = 1, relatedCards = readyState.relatedCards) => renderToStaticMarkup(
     h(ssr.StudyServicesContext.Provider, { value: fakeStudy },
       h(ssr.AppContext.Provider, {
         value: {
@@ -298,7 +259,7 @@ test('CourseCompanionsBar, CompanionViewer, and CompanionInlineRun keep default-
           openDrawer: true,
           slide,
           initialSlide: slide,
-          initialState: { ...readyState, bootConfig: { ...readyState.bootConfig, initialSlide: slide, initialAnchor: `#${slide}` } },
+          initialState: { ...readyState, relatedCards, bootConfig: { ...readyState.bootConfig, initialSlide: slide, initialAnchor: `#${slide}` } },
         },
         onClose: noop,
         inlinePractice: fakeInline,
@@ -307,32 +268,30 @@ test('CourseCompanionsBar, CompanionViewer, and CompanionInlineRun keep default-
   );
 
   ssr.setUiLanguage('zh');
-  const barOff = renderBar(undefined);
-  assert.doesNotMatch(barOff, /练配套题/);
-  const viewerOff = renderViewer(undefined, 1);
-  assert.doesNotMatch(viewerOff, /当页自测|本课自测|data-companion-drill/);
+  assert.doesNotMatch(renderBar(undefined, []), /练配套题/);
+  assert.doesNotMatch(renderViewer(undefined, 1, []), /当页自测|本课自测|data-companion-drill/);
+  assert.match(textOf(renderBar()), /练配套题 \(2\)/);
+  assert.match(textOf(renderBar({ companionSlideCheck: false })), /练配套题 \(2\)/);
+  assert.match(textOf(renderViewer({ companionSlideCheck: false })), /当页自测 \(1\)/);
 
-  const barOn = renderBar({ companionSlideCheck: true });
-  assert.match(textOf(barOn), /练配套题 \(2\)/);
-
-  const viewerSlide1 = renderViewer({ companionSlideCheck: true }, 1);
+  const viewerSlide1 = renderViewer();
   assert.match(textOf(viewerSlide1), /当页自测 \(1\)/);
   assert.match(textOf(viewerSlide1), /当页配套自测/);
   assert.match(textOf(viewerSlide1), /抽屉自测 \(1\)/);
   assert.match(textOf(viewerSlide1), /随堂自测/);
 
   // Slide 2 has no direct card, so footer/drawer cleanly fall back to 本课自测 (2) / 本课配套自测
-  const viewerSlide2 = renderViewer({ companionSlideCheck: true }, 2);
+  const viewerSlide2 = renderViewer(undefined, 2);
   assert.match(textOf(viewerSlide2), /本课自测 \(2\)/);
   assert.match(textOf(viewerSlide2), /本课配套自测/);
   assert.match(textOf(viewerSlide2), /抽屉自测 \(2\)/);
 
   english(() => {
-    const enBar = renderBar({ companionSlideCheck: true });
+    const enBar = renderBar();
     assert.doesNotMatch(textOf(enBar), han);
     assert.match(textOf(enBar), /Practise linked \(2\)/);
 
-    const enViewer1 = renderViewer({ companionSlideCheck: true }, 1);
+    const enViewer1 = renderViewer();
     assert.doesNotMatch(textOf(enViewer1), han);
     assert.match(textOf(enViewer1), /Quiz slide \(1\)/);
     assert.match(textOf(enViewer1), /Slide self-check/);
@@ -510,4 +469,24 @@ test('CourseCompanionsBar, CompanionViewer, and CompanionInlineRun keep default-
     if (prevElement === undefined) delete globalThis.Element;
     else globalThis.Element = prevElement;
   }
+});
+
+test('companion.get lists a linked question with its edited fill-in-the-blank sentence, blank answer and right option (#1838)', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'study-companion-live-card-'));
+  const svc = new StudyService(join(dir, 'library'));
+  t.after(async () => { await svc.dispose(); await rm(dir, { recursive: true, force: true }); });
+  const htmlFile = join(dir, 'lesson.html');
+  await writeFile(htmlFile, '<!doctype html><html><head><title>Lesson</title></head><body>Lesson</body></html>', 'utf8');
+  const attached = await svc.call('companion.attach', { path: htmlFile, course: 'OS', workspace: dir, allowRememberTrusted: true });
+  await svc.store.update((state) => {
+    state.decks.push({ id: 'edited', title: 'Edited', course: 'OS', cards: [
+      { id: 'blank', kind: 'cloze', topic: 't', prompt: 'Old stem', answer: 'Old answer',
+        cloze: { text: 'A page fault loads a {{b1}}.', answers: [{ id: 'b1', value: 'page' }] } },
+      { id: 'choice', kind: 'quiz', topic: 't', prompt: 'Which one?', answer: 'Old right',
+        options: [{ id: 'a', text: 'Old right', correct: false }, { id: 'b', text: 'New right', correct: true }] },
+    ] });
+  });
+  const fetched = await svc.call('companion.get', { id: attached.companion.id, course: 'OS' });
+  assert.deepEqual(fetched.relatedCards.map((card) => [card.cardId, card.prompt, card.answer]),
+    [['blank', 'A page fault loads a ＿＿.', 'page'], ['choice', 'Which one?', 'New right']]);
 });

@@ -2,9 +2,7 @@
 
 @layer study.features {
   :is(.study-app, .study-seat) {
-    /* The shell's own parts built from components (ui-consistency #87 #108): the banner strip under the top bar, and the sidebar and
-       top-bar controls that used to be raw buttons. They keep the look of the rules in style.css and library-location.css, which they
-       outrank now that the buttons carry .sh-btn. Tokens only. */
+    /* Shell-specific placement for the shared banners and buttons. */
     /* Messages that stay until their cause is gone: one Banner each, never accent-coloured. */
     .app-banner {
       width: auto;
@@ -14,16 +12,22 @@
     .app-banner .app-banner__hint { color: var(--text-muted); font-size: var(--fs-sm); }
     .app-banner ul { margin: var(--space-1) 0 0; padding-left: 1.1em; }
     .context-return { margin: var(--space-3) var(--space-6) 0; }
+    .topbar-return-slot:not(:empty),
     .practice-return-anchor {
       display: inline-flex;
       align-items: center;
-      margin-left: var(--space-2);
-      flex-shrink: 0;
+      margin-inline-start: var(--space-2);
+      min-width: 0;
     }
-    .practice-return-btn,
-    .practice-resume-btn {
-      white-space: nowrap;
-      flex-shrink: 0;
+    .topbar-return-slot:empty { display: none; }
+    .topbar-return-slot .practice-return-anchor { margin-inline-start: 0; }
+    .topbar-return-slot > *,
+    .practice-return-btn {
+      max-width: 100%;
+    }
+    .practice-return__label {
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     .collapse-toggle {
       display: inline-flex;
@@ -59,27 +63,6 @@
       text-align: left;
     }
     .nav-reset:hover:not(:disabled) { color: var(--text-dim); background: none; }
-    /* Top bar: with no model the status area is the way to Settings › 学习库与模型 (AppTopbar.jsx). It is a Button drawn as the plain words it
-       replaces — no box, no padding, the same gap — so the bar does not move by a pixel when it becomes clickable; hover and keyboard focus
-       underline the words, and the focus ring of a Button adds no size. */
-    .top-status__fix {
-      display: inline-flex;
-      align-items: center;
-      gap: var(--space-2);
-      min-width: 0;
-      min-height: 0;
-      margin: 0;
-      padding: 0;
-      border: 0;
-      border-radius: 0;
-      background: none;
-      color: inherit;
-      font: inherit;
-      line-height: inherit;
-      transition: none;
-    }
-    .top-status__fix:hover:not(:disabled) { background: none; border: 0; color: inherit; }
-    .top-status__fix:hover, .top-status__fix:focus-visible { text-decoration: underline; text-underline-offset: 2px; }
   }
   @container study (max-width: 720px) {
     :is(.study-app, .study-seat) {

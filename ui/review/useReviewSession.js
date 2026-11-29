@@ -11,6 +11,7 @@ import { CANDIDATE_TERMS_KEY, EN_KEY, flag } from '../app/use-app-shell.js';
 import { resolvePracticeSettings } from '../../lib/practice-settings.js';
 import { describeModelError, modelReadiness } from '../generation-status.js';
 import { practiceArgs } from '../learning-navigation.js';
+import { invalidate } from '../host-query.js';
 import {
   AUTO_ADVANCE_MS, SELF_GRADE_ADVANCE_KEY, advanceKeyOf, assistRunningOn, autopilotPlan, gradeRunning, gradesOutstanding, isSelfGradedRun, keepAutopilotHold, continueDestination, createFlightSet, emptyEntry, entryForRun, isCurrentEntry, isPassed, pressedGradeOf, reviewChoiceKind,
   keysElsewhere, mergeReviewPollWithFollowups, shouldAdvanceOnSelfGrade, shortcutAction, shortcutGate, shouldResetEntry, skipTarget,
@@ -265,7 +266,8 @@ export function useReviewSession({ core, nav, modalOpen, host, rootRef, late, em
     if (!next) return;
     const root = refs.dataRef.current?.root;
     // The same open question handed back (a reveal's answer, the conversation opening it again): what is on screen is newer than what the library had when it answered.
-    const same = !input && draftable(next) && draftKey(root, next) === draftKey(root, runRef.current);
+    // Both ends open: an answered question handed back open (an undo in place) has typed nothing yet, and what the library gives back is not older than the box.
+    const same = !input && draftable(next) && draftable(runRef.current) && draftKey(root, next) === draftKey(root, runRef.current);
     syncDraft();
     runRef.current = next;
     if (next.mode === 'exam') { nav.show.exam('exam', next.id); return; }
@@ -413,6 +415,10 @@ export function useReviewSession({ core, nav, modalOpen, host, rootRef, late, em
           playSound('flip');
         }
         clearPending();
+        if (action === 'review.correction.ack' || (action === 'review.grade.adjust' && !resolvedArgs.clozeEquivalent)) {
+          invalidate('review.lookBack', { runId: latest.id });
+          invalidate('review.lookBack', { runId: latest.id, pending: true });
+        }
         enterRun(result, undefined, action === 'review.move' || !!result?.selfGradeAdvanced || action === 'review.undo', { stayOnGuided: pageRef.current === 'guided' });
         if (action === 'review.answer' && result?.selfGradeAdvanced && result?.gradedFeedback && latest?.mode !== 'exam') {
           const gap = nextDueGap(result.gradedFeedback);
@@ -748,21 +754,23 @@ export function useReviewSession({ core, nav, modalOpen, host, rootRef, late, em
       if (!(await flushDraft())) return false;
       if (!isCurrentEntry(runRef.current, originKey)) return false;
     }
-    // Persist optional 1-sentence thinkingNote onto the underlying attempt (narrow `attempts` lock; ignores missing attempt cleanly).
-    if (rawNote) {
-      Promise.resolve(call('attempt.errorReason.set', {
-        deckId: current.deckId,
-        cardId: current.card.id,
-        runId: current.id,
-        thinkingNote: rawNote,
-      })).catch(() => {});
-    }
     const mergedAskText = mode === 'ask' && rawNote
       ? (trimmedText ? `${trimmedText}\n\n${uiFormat('刚才卡住的思路：{0}', [rawNote])}` : rawNote)
       : trimmedText;
     try {
+      if (rawNote) {
+        const note = { deckId: current.deckId, cardId: current.card.id, runId: current.id, thinkingNote: rawNote };
+        let saved;
+        if (current.feedback) saved = await call('attempt.errorReason.set', note);
+        else {
+          saved = await call('review.draft.save', { ...note, index: current.index });
+          // An answer may have committed while the note save was waiting for the run.
+          if (saved?.stale === 'answered') saved = await call('attempt.errorReason.set', { ...note, entryIndex: current.index });
+        }
+        if (saved?.ok === false) throw new Error(ui('这次没有提交成功，也没有拿到具体原因。可以再提交一次。'));
+      }
       await submitAssist(call, { deckId: current.deckId, cardId: current.card.id, runId: current.id,
-        mode, text: mergedAskText.slice(0, 1000), helpChoices,
+        mode, text: mode === 'grade' ? trimmedText : mergedAskText.slice(0, 1000), helpChoices,
         ...(mode === 'derive' && extra ? { derive: extra } : {}),
         ...(mode === 'terms' && extra?.terms ? { terms: extra.terms } : {}),
         uiLanguage: getUiLanguage() });
@@ -791,7 +799,7 @@ export function useReviewSession({ core, nav, modalOpen, host, rootRef, late, em
     const next = await reviewActRef.current('card.slay', { deckId: ref.deckId });
     if (!next) return;
     const scope = reviewNoticeScope(refs.bindingRoot.current, 'review', next);
-    notify({ text: ui('已斩这道题：移入斩题组，不再复习。'), scope, action: { label: ui('撤销'), run: () => act('card.restore', ref, () =>
+    notify({ text: ui('已斩这道题：移入斩题组，不再复习。'), scope, action: { label: ui('撤销'), run: () => act('card.restore', { ...ref, originDeckId: ref.deckId }, () =>
       notify({ text: ui('已恢复到原题组，复习进度不变；本轮练习不再出现这道题。'), scope })) } });
   }, [act, notify, refs]);
   // Practise the given prerequisites (learned ones included), then offer a way back to this question.
@@ -823,7 +831,7 @@ export function useReviewSession({ core, nav, modalOpen, host, rootRef, late, em
       autoHold.current = advanceKeyOf(result);
       setHoldTick((tick) => tick + 1);
       enterRun(result, undefined, true);
-      setShowBack(true);
+      setShowBack(!!result?.revealed);
     }, { refreshAfter: true });
   }, [act, enterRun]);
 

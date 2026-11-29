@@ -3,9 +3,11 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { readFile } from "node:fs/promises";
 import { build } from "esbuild";
+import { NO_HOST_MODEL, NO_PAID_KEY, NO_TEXT_KEY, textModelProblem } from "../lib/audio-settings.js";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { nativeSelects } from './helpers/native-selects.mjs';
+import { click, loadInteractiveUi, withBrowserGlobals } from './helpers/react-harness.mjs';
 
 /* Audio onboarding in the panel (P44–P49): a setup gate instead of the drop zone, per-file pre-flight with one-click
    fixes, plain errors where the learner looks, one card per provider in settings, a usage console that waits for the
@@ -66,6 +68,177 @@ test("once a provider is ready the drop zone is back", () => {
   const page = html(AudioImport, { data, busy: false, act: noop, call: noop, setNotice: noop, initialReadiness: READY });
   assert.match(page, /把音频文件拖到这里，或点击选择/);
   assert.doesNotMatch(page, /转写服务还没配置/);
+});
+
+const SF_NO_TEXT = { transcription: true, text: false, live: false, reason: null, first: "siliconflow", textProvider: "gemini",
+  providers: { free: false, siliconflow: true, groq: false, paid: false } };
+
+test("when transcription is ready but text processing is not, AudioImport shows clear guidance and disables audio submit in zh and en", () => {
+  const page = html(AudioImport, { data, busy: false, act: noop, call: noop, setNotice: noop, initialReadiness: SF_NO_TEXT, onOpenSettings: noop });
+  assert.match(page, /硅基流动只用于转写/);
+  assert.match(page, /打开音频设置/);
+  assert.doesNotMatch(page, /带时间戳字幕/, "subtitle hint is hidden when text processing is unavailable");
+  const withAudio = html(AudioImport, { data, busy: false, act: noop, call: noop, setNotice: noop, initialReadiness: SF_NO_TEXT,
+    initialFiles: [{ key: "a", kind: "path", path: "/lecture.mp3", name: "lecture.mp3", size: 1024 }], onOpenSettings: noop });
+  assert.match(withAudio, /<button[^>]*type="submit"[^>]*disabled=""/);
+  const withSub = html(AudioImport, { data, busy: false, act: noop, call: noop, setNotice: noop, initialReadiness: SF_NO_TEXT,
+    initialFiles: [{ key: "s1", kind: "subtitle", name: "lecture.srt", size: 120, text: "1\n00:00:01,000 --> 00:00:03,000\nHello.\n" }], onOpenSettings: noop });
+  assert.match(withSub, /<button[^>]*type="submit"[^>]*disabled=""/);
+  inLanguage("en", () => {
+    const english = html(AudioImport, { data, busy: false, act: noop, call: noop, setNotice: noop, initialReadiness: SF_NO_TEXT, onOpenSettings: noop });
+    assert.match(english, /SiliconFlow only transcribes/);
+    assert.match(english, /Open audio settings/);
+    assert.doesNotMatch(english, HAN);
+  });
+});
+
+test("AudioImport interactively blocks audio upload, path pick, and submit when status.text is false, while allowing text=true and subtitles", async () => {
+  const interactive = await loadInteractiveUi(`
+    export { default as AudioImport } from './ui/AudioImport.jsx';
+    export { StudyServicesContext } from './ui/study-context.jsx';
+    export { resetHostQueries } from './ui/host-query.js';
+    export { setUiLanguage } from './ui/i18n.js';
+  `);
+  const h = interactive.React.createElement;
+  const { AudioImport: InteractiveAudioImport, StudyServicesContext, resetHostQueries, setUiLanguage: setInteractiveLanguage } = interactive.exports;
+  await withBrowserGlobals(async () => {
+    setInteractiveLanguage("zh");
+    resetHostQueries();
+
+    // 1. text === false blocks audio file selection BEFORE upload, blocks path pick, and blocks form submit.
+    const calls = [], acts = [];
+    const callBlocked = async (action, args) => {
+      calls.push([action, args]);
+      if (action === "audio.preflight") return { ...SF_NO_TEXT, files: (args.files || []).map((f) => ({ name: f.path || f.uploadId || "a.mp3", blocked: false, issue: null })) };
+      return {};
+    };
+    const actBlocked = async (action, args) => { acts.push([action, args]); };
+    const mountedBlocked = interactive.mount(() => h(
+      StudyServicesContext.Provider,
+      { value: { call: callBlocked, busy: false, act: actBlocked } },
+      h(InteractiveAudioImport, { data, initialReadiness: SF_NO_TEXT, onOpenSettings: noop }),
+    ));
+    try {
+      await mountedBlocked.flush(3);
+      const fileInput = mountedBlocked.find((node) => node.type === "input" && node.props?.type === "file");
+      const fakeAudio = { name: "lecture.mp3", size: 2048, slice: () => ({ arrayBuffer: async () => new ArrayBuffer(16) }) };
+      await mountedBlocked.act(async () => {
+        fileInput.props.onChange({ target: { files: [fakeAudio], value: "lecture.mp3" } });
+      });
+      await mountedBlocked.flush(3);
+      assert.equal(calls.some(([action]) => action === "audio.upload.start"), false, "no upload started when text === false");
+      assert.match(mountedBlocked.text(), /硅基流动只用于转写/);
+      assert.match(mountedBlocked.text(), /打开音频设置/);
+
+      // Path pick is also blocked.
+      const pathInput = mountedBlocked.find((node) => node.type === "input" && node.props?.className === "audio-path-input");
+      await mountedBlocked.act(async () => { pathInput.props.onChange({ target: { value: "/tmp/lecture.mp3" } }); });
+      await mountedBlocked.flush(2);
+      const pickBtn = mountedBlocked.find((node) => node.type === "button" && /\baudio-path-pick\b/.test(String(node.props?.className || "")));
+      await mountedBlocked.act(async () => { click(pickBtn); });
+      await mountedBlocked.flush(2);
+      assert.equal(mountedBlocked.findAll((node) => node.type === "form").length, 0, "path pick did not add blocked audio file");
+
+      // Subtitle selection is also blocked when text === false.
+      const fakeSub = { name: "lecture.srt", size: 120, text: async () => "1\n00:00:01,000 --> 00:00:03,000\nHello.\n" };
+      await mountedBlocked.act(async () => {
+        fileInput.props.onChange({ target: { files: [fakeSub], value: "lecture.srt" } });
+      });
+      await mountedBlocked.flush(3);
+      assert.equal(mountedBlocked.findAll((node) => node.type === "form").length, 0, "subtitle pick blocked when text === false");
+    } finally { mountedBlocked.unmount(); }
+
+    // 1b. refreshReadiness forwards paidOnly=true when paidOnlyByDefault is set, preventing upload when paid key is missing.
+    calls.length = 0; acts.length = 0;
+    const callPaidDefault = async (action, args) => {
+      calls.push([action, args]);
+      if (action === "audio.settings.get") return { paidOnlyByDefault: true };
+      if (action === "audio.preflight") return args?.paidOnly
+        ? { transcription: false, text: false, reason: "paid-missing", providers: { siliconflow: true } }
+        : { ...READY };
+      return {};
+    };
+    const mountedPaid = interactive.mount(() => h(
+      StudyServicesContext.Provider,
+      { value: { call: callPaidDefault, busy: false, act: async () => {} } },
+      h(InteractiveAudioImport, { data, onOpenSettings: noop }),
+    ));
+    try {
+      await mountedPaid.flush(5);
+      assert.ok(calls.some(([action, args]) => action === "audio.preflight" && args?.paidOnly === true), "refreshReadiness passed paidOnly: true");
+    } finally { mountedPaid.unmount(); }
+
+    // 2. Submit recheck catching status.text === false (e.g. readiness became text=false on recheck) blocks audio.import and shows submitError + 打开音频设置.
+    calls.length = 0; acts.length = 0;
+    const mountedSubmit = interactive.mount(() => h(
+      StudyServicesContext.Provider,
+      { value: { call: callBlocked, busy: false, act: actBlocked } },
+      h(InteractiveAudioImport, {
+        data,
+        initialReadiness: READY,
+        initialFiles: [{ key: "k1", kind: "path", path: "/tmp/lecture.mp3", name: "lecture.mp3", size: 2048 }],
+        initialChecks: { k1: { name: "lecture.mp3", blocked: false, issue: null, seconds: 60, parts: 1, requests: 1 } },
+        onOpenSettings: noop,
+      }),
+    ));
+    try {
+      await mountedSubmit.flush(3);
+      const form = mountedSubmit.find((node) => node.type === "form");
+      await mountedSubmit.act(async () => { await form.props.onSubmit({ preventDefault() {} }); });
+      await mountedSubmit.flush(3);
+      assert.equal(acts.length, 0, "audio.import must not be called when recheck reports text === false");
+      assert.match(mountedSubmit.text(), /硅基流动只用于转写/);
+      assert.match(mountedSubmit.text(), /打开音频设置/);
+    } finally { mountedSubmit.unmount(); }
+
+    // 3. When status.text === true, audio submit proceeds normally to audio.import.
+    calls.length = 0; acts.length = 0;
+    const callReady = async (action, args) => {
+      calls.push([action, args]);
+      if (action === "audio.preflight") return { ...READY, files: (args.files || []).map((f) => ({ name: f.path || "lecture.mp3", blocked: false, issue: null, seconds: 60, parts: 1, requests: 1 })) };
+      return {};
+    };
+    const mountedReady = interactive.mount(() => h(
+      StudyServicesContext.Provider,
+      { value: { call: callReady, busy: false, act: async (action, args) => { acts.push([action, args]); } } },
+      h(InteractiveAudioImport, {
+        data,
+        initialReadiness: READY,
+        initialFiles: [{ key: "k1", kind: "path", path: "/tmp/lecture.mp3", name: "lecture.mp3", size: 2048 }],
+        initialChecks: { k1: { name: "lecture.mp3", blocked: false, issue: null, seconds: 60, parts: 1, requests: 1 } },
+        onOpenSettings: noop,
+      }),
+    ));
+    try {
+      await mountedReady.flush(3);
+      const form = mountedReady.find((node) => node.type === "form");
+      await mountedReady.act(async () => { await form.props.onSubmit({ preventDefault() {} }); });
+      await mountedReady.flush(3);
+      assert.equal(acts.length, 1);
+      assert.equal(acts[0][0], "audio.import");
+    } finally { mountedReady.unmount(); }
+
+    // 4. Subtitle import remains preserved (even when transcription === false, text === true).
+    acts.length = 0;
+    const mountedSub = interactive.mount(() => h(
+      StudyServicesContext.Provider,
+      { value: { call: async () => NOT_READY, busy: false, act: async (action, args) => { acts.push([action, args]); } } },
+      h(InteractiveAudioImport, {
+        data,
+        initialReadiness: NOT_READY,
+        initialFiles: [{ key: "s1", kind: "subtitle", name: "lecture.srt", size: 120, text: "1\n00:00:01,000 --> 00:00:03,000\nHello.\n" }],
+        onOpenSettings: noop,
+      }),
+    ));
+    try {
+      await mountedSub.flush(3);
+      const form = mountedSub.find((node) => node.type === "form");
+      await mountedSub.act(async () => { await form.props.onSubmit({ preventDefault() {} }); });
+      await mountedSub.flush(3);
+      assert.equal(acts.length, 1);
+      assert.equal(acts[0][0], "audio.subtitles.import");
+    } finally { mountedSub.unmount(); }
+  });
 });
 
 const files = [{ key: "pe1", kind: "upload", uploadId: "u1", name: "PE1.m4a", size: 70e6 }, { key: "a", kind: "upload", uploadId: "u2", name: "A.mp3", size: 9e6 }, { key: "b", kind: "upload", uploadId: "u3", name: "B.mp3", size: 9e6 }];
@@ -248,5 +421,26 @@ test("microphone and tab-sharing failures become localized guidance", async () =
   } finally {
     if (saved) Object.defineProperty(globalThis, "navigator", saved); else delete globalThis.navigator;
     if (savedContext) globalThis.AudioContext = savedContext; else delete globalThis.AudioContext;
+  }
+});
+
+test("the text-model problem the host reports is what the audio tab says, in zh and en, in one word: 生成模型", () => {
+  const blocked = problem => ({ transcription: true, text: false, textProblem: problem, textProvider: "host", live: false, reason: null, first: "siliconflow",
+    providers: { free: false, siliconflow: true, groq: false, paid: false } });
+  const file = { key: "a", kind: "path", path: "/lecture.mp3", name: "lecture.mp3", size: 1024 };
+  const problems = [textModelProblem({ textProvider: "host" }, { hostModel: false }), textModelProblem({ textProvider: "gemini", siliconflowKey: "sk-x" }),
+    textModelProblem({ textProvider: "gemini", freeKey: "k" }, { paidOnly: true })];
+  assert.deepEqual(problems, [NO_HOST_MODEL, NO_TEXT_KEY, NO_PAID_KEY]);
+  for (const problem of problems) {
+    const zh = html(AudioImport, { data, busy: false, act: noop, call: noop, setNotice: noop, initialReadiness: blocked(problem), initialFiles: [file], onOpenSettings: noop });
+    assert.ok(zh.includes(problem.replaceAll("&", "&amp;")), `zh says what the host reported: ${problem}`);
+    assert.doesNotMatch(zh, /对话模型/);
+    assert.match(zh, /<button[^>]*type="submit"[^>]*disabled=""/, "nothing can be submitted");
+    inLanguage("en", () => {
+      const english = html(AudioImport, { data, busy: false, act: noop, call: noop, setNotice: noop, initialReadiness: blocked(problem), initialFiles: [file], onOpenSettings: noop });
+      assert.doesNotMatch(english, HAN, `en is complete: ${problem}`);
+      assert.doesNotMatch(english, /conversation model/i);
+      if (problem !== NO_PAID_KEY) assert.match(english, /generation model|SiliconFlow only transcribes/);
+    });
   }
 });

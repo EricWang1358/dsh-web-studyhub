@@ -1,5 +1,5 @@
 /* The 总纲 page drawn (zh and en) from a course.outline answer, its rows and keys (pure), the registry row that reaches it, and the home:
-   the folded 课程路线 list is gone, the 总纲 is a visible secondary button beside the course title and in the 学习目录 heading. Fakes only. */
+   the folded 课程路线 list is gone and the 总纲 is a visible secondary button beside the course title. Fakes only. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';
@@ -14,6 +14,7 @@ const ui = await loadUi(`
   export { default as CourseRoute } from './ui/CourseRoute.jsx';
   export { default as DeskIntro } from './ui/study-map/DeskIntro.jsx';
   export { default as CatalogHeading } from './ui/study-map/CatalogHeading.jsx';
+  export { default as StudyMap } from './ui/StudyMap.jsx';
   export { StudyServicesContext } from './ui/study-context.jsx';
   export { setUiLanguage } from './ui/i18n.js';
   export { PAGES, backLabelOf, navLabelOf } from './ui/pages.js';
@@ -84,14 +85,15 @@ test('the page: title, mastery in the 资料 list\'s words, the rows with 练这
   assert.match(text, /返回学习库/);
   assert.match(text, /掌握 40% · 5 题/, 'the course line: MasteryLine, the 资料 list\'s words');
   assert.match(text, /2 份资料 · 草稿里另有 2 题（发布后计入）/);
-  assert.match(text, /Indexes 掌握 40% · 3 题/);
+  assert.match(text, /Indexes：学习中 · 掌握 40% · 3 题/, 'the row names its title, status and mastery');
   assert.match(text, /练这一节/);
   assert.match(text, /接着练 2\/2/, 'a row with an unfinished round of its questions goes on with it');
-  assert.match(text, /Unused slides 还没出题/);
+  assert.match(text, /Unused slides：还没出题/);
   assert.match(text, /What does a B-tree index speed up\? Indexes deck/);
   assert.match(text, /学习中 到期/);
   assert.match(text, /也列在别处/);
-  assert.match(text, /未归位 未学 · 2 题/);
+  assert.match(text, /未归位：未学 · 2 道题/);
+  assert.match(text, /未学 · 2 题/);
   assert.match(text, /A question with no source Indexes deck · 没有引用资料/);
   assert.match(text, /A question on a loose note Indexes deck · 引用的资料没有归入这门课/);
   assert.match(text, /把这些资料归入这门课后，引用它们的题会出现在总纲里：loose-note 去资料页归入课程/, 'the 未归位 group names the material to file and links to the 资料 page');
@@ -148,9 +150,10 @@ test('in English the page has no Chinese of its own', () => {
   });
 });
 
-test('the page is in the registry, reached from the home, not in the sidebar, and the way back from a round names it', async () => {
-  assert.deepEqual({ ...ui.PAGES.outline }, { label: '总纲', title: '总纲', glyph: null, group: null, needs: ['bank', 'study', 'materials'], back: '回到总纲' });
-  assert.equal(ui.navLabelOf('outline'), undefined);
+test('the page is in the registry, grouped in the sidebar, reached from the home, and the way back from a round names it', async () => {
+  assert.deepEqual({ ...ui.PAGES.outline }, { label: '总纲', title: '总纲', glyph: 'book', group: 'practice', needs: ['bank', 'study', 'materials'], back: '回到总纲',
+    purpose: '按章节看这门课的资料、题目和掌握情况' });
+  assert.equal(ui.navLabelOf('outline'), '总纲', 'its grouped tools hang off the sidebar row (#1198)');
   assert.equal(ui.backLabelOf('outline'), '回到总纲');
   assert.equal(ui.backLabelOf('graph'), undefined, 'the other pages keep their way back');
 
@@ -245,7 +248,7 @@ test('the page is in the registry, reached from the home, not in the sidebar, an
     try {
       assert.equal(navHook.current.contextLabel({ page: 'outline' }), '回到总纲');
       assert.equal(navHook.current.contextLabel({ page: 'library' }), '返回学习库');
-      assert.equal(navHook.current.contextLabel({ page: 'graph' }), '返回原位置');
+      assert.equal(navHook.current.contextLabel({ page: 'graph' }), '返回知识图谱', 'a page grouped under 总纲 knows its own name (#1198)');
     } finally {
       navHook.unmount();
     }
@@ -278,15 +281,16 @@ test('the home: the folded 课程路线 list is gone, the course area links to t
 
 const buttons = html => [...html.matchAll(/<button\b[^>]*>/g)].map(match => match[0]);
 const outlineButtons = html => buttons(html).filter(tag => /outline-entry/.test(tag));
+const graphButtons = html => buttons(html).filter(tag => /data-tour="home-graph"/.test(tag));
+const homeRoute = { course: 'Databases', cards: 10, learned: 4, mastered: 1, weak: 0, current: 0, next: null,
+  chapters: [{ deckId: 'd1', title: 'Indexes deck', total: 6, learned: 4, weak: 1, mastered: 1, status: 'current' }] };
+const homeDeck = { id: 'd1', title: 'Indexes deck', course: 'Databases', folder: 'Databases', topics: [], available: 6, count: 6, createdAt: '2026-09-01T00:00:00Z' };
+const home = ({ progress = {}, actions = {}, route = homeRoute } = {}) => render(h(ui.StudyMap, { data: { root: '/one-entry', decks: [homeDeck], progress, sources: [{ id: 's' }], drafts: [], jobs: [], runs: [],
+  today: { due: 0, weak: 0, new: 0, size: 0 }, focus: { mode: 'class', course: 'Databases', courses: [{ name: 'Databases' }], route, fresh: [] } },
+actions: { onShowOutline: noop, onShowGraph: noop, onOpenMasteryMap: noop, ...actions } }));
 
-test('the home: the 总纲 is a real secondary button beside the course title, and in the 学习目录 heading before 查看图谱', () => {
-  const route = { course: 'Databases', cards: 10, learned: 4, mastered: 1, weak: 0, current: 0, next: null,
-    chapters: [{ deckId: 'd1', title: 'Indexes deck', total: 6, learned: 4, weak: 0, mastered: 1, status: 'current' }] };
-  const data = { decks: [{ id: 'd1' }], focus: { mode: 'class', course: 'Databases', courses: [{ name: 'Databases' }], route } };
-  const home = { interview: false, route, starter: null, headline: 'Databases', plan: { kind: 'path', also: [] }, alternatives: [], otherRuns: [], otherCourse: noop };
-  const mastery = { primary: null };
-  const desk = (onShowOutline, over = {}) => render(h(ui.DeskIntro, { data, home: { ...home, ...over }, mastery, role: { draft: '', setDraft: noop }, busy: false, start: noop, resume: noop, endRun: noop, onShowOutline }));
-  const withIt = desk(noop), tags = outlineButtons(withIt);
+test('the home: the 总纲 is one real secondary button, beside the course title (the 学习目录 heading does not repeat it, #1695)', () => {
+  const withIt = home(), tags = outlineButtons(withIt);
   assert.equal(tags.length, 1, 'one 总纲 button beside the course title');
   assert.match(tags[0], /^<button type="button" class="sh-btn sh-btn--secondary sh-btn--md outline-entry"/, 'a secondary button, not the primary one');
   assert.doesNotMatch(tags[0], /sh-btn--primary|sh-btn--link/);
@@ -295,23 +299,37 @@ test('the home: the 总纲 is a real secondary button beside the course title, a
   assert.match(textOf(withIt), /总纲/);
   assert.match(withIt, /role="tooltip"[^>]*>按资料的章节找题、挑题练</, 'the explanation is a Tooltip, not a title attribute');
   assert.doesNotMatch(tags[0], /title=/);
-  assert.equal(outlineButtons(desk(undefined)).length, 0, 'without the page, no button');
-  assert.equal(outlineButtons(desk(noop, { route: null })).length, 0, 'no course route, no button');
-  assert.equal(outlineButtons(desk(noop, { route: { ...route, chapters: [] } })).length, 0, 'a route without chapters, no button');
+  assert.equal(outlineButtons(home({ actions: { onShowOutline: undefined } })).length, 0, 'without the page, no button');
+  assert.equal(outlineButtons(home({ route: null })).length, 0, 'no course route, no button');
+  assert.equal(outlineButtons(home({ route: { ...homeRoute, chapters: [] } })).length, 0, 'a route without chapters, no button');
 
-  const heading = onShowOutline => render(h(ui.CatalogHeading, { count: 2, showArchived: false, hasDecks: true, hasSources: true, course: 'Databases', merge: { busy: false, run: noop }, busy: false, slain: null,
-    addSource: noop, createManual: noop, importLibrary: noop, manage: noop, onShowGraph: noop, onShowOutline }));
-  const catalog = heading(noop);
-  assert.equal(outlineButtons(catalog).length, 1, 'one 总纲 button in the 学习目录 heading');
-  assert.match(outlineButtons(catalog)[0], /^<button type="button" class="sh-btn sh-btn--secondary sh-btn--sm outline-entry"/);
-  assert.equal(buttons(catalog).findIndex(tag => /outline-entry/.test(tag)), 0, 'the first of the heading buttons');
-  assert.ok(catalog.indexOf('outline-entry') < catalog.indexOf('查看图谱'), '总纲 before 查看图谱');
-  assert.equal(outlineButtons(heading(undefined)).length, 0, 'hidden when it cannot work');
-  assert.doesNotMatch(catalog + withIt, /sh-btn--primary/, 'neither entry is a primary button');
+  const heading = over => render(h(ui.CatalogHeading, { count: 2, showArchived: false, hasDecks: true, hasSources: true, course: 'Databases', merge: { busy: false, run: noop }, busy: false, slain: null,
+    addSource: noop, createManual: noop, importLibrary: noop, manage: noop, onShowGraph: noop, onShowOutline: noop, ...over }));
+  const catalog = heading();
+  assert.equal(outlineButtons(catalog).length, 0, 'no second 总纲 in the 学习目录 heading');
+  assert.match(textOf(catalog), /图谱/);
+  assert.equal(graphButtons(heading({ onShowGraph: undefined })).length, 0, 'no graph handler, no button');
+  assert.doesNotMatch(catalog, /sh-btn--primary/, 'the catalogue graph is secondary');
 
-  const wording = english(() => desk(noop) + heading(noop));
+  const wording = english(() => home() + heading());
   assert.doesNotMatch(textOf(wording), han, textOf(wording).match(/.{0,30}[㐀-鿿].{0,30}/)?.[0]);
   assert.match(textOf(wording), /Course outline Find questions by the chapters of your materials/);
+});
+
+test('#1695: the home draws one 总纲 and one 图谱 under mastery or on the 学习目录 heading', () => {
+  const measured = { d1: { counts: { mastered: 1, familiar: 1, learning: 1, weak: 1, new: 2 }, total: 6, mastery: 40, due: 0, status: 'active', topics: [] } };
+  const full = home({ progress: measured });
+  assert.equal(outlineButtons(full).length, 1, 'one 总纲');
+  assert.ok(full.indexOf('data-tour="home-mastery"') < full.indexOf('data-tour="home-graph"'));
+  assert.ok(full.indexOf('data-tour="home-graph"') < full.indexOf('data-tour="home-catalog"'), 'mastery keeps the graph when it can open it');
+  for (const catalogGraph of [home(), home({ progress: measured, actions: { onOpenMasteryMap: undefined } })]) {
+    assert.ok(catalogGraph.indexOf('data-tour="home-catalog"') < catalogGraph.indexOf('data-tour="home-graph"'), 'the catalogue keeps the fallback');
+    assert.equal(graphButtons(catalogGraph).length, 1);
+    assert.match(catalogGraph, />图谱</);
+  }
+  assert.equal(graphButtons(full).length, 1);
+  assert.match(full, />图谱</);
+  assert.match(english(() => home({ progress: measured })), />Graph</);
 });
 
 function mountOutlineSync(Component, initialProps, overrideServices = services) {

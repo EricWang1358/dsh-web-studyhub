@@ -18,7 +18,8 @@ import {
   writeManifest,
 } from '../lib/retrieval-index.js';
 import { normalizeHits, resolveHits, retrieveFromPort } from '../lib/retrieval.js';
-import { retrievalRootId } from '../lib/retrieval-settings.js';
+import { retrievalRootId, saveRetrievalSettings } from '../lib/retrieval-settings.js';
+import { createRetrievalHandlers, narrowSelection } from '../lib/contexts/generation/retrieval-operations.js';
 
 const page = (id, text) => ({ id, title: `Page ${id}`, text, courses: ['OS'] });
 
@@ -188,8 +189,67 @@ test('retrieveFromPort forwards sourcePrefix when the MCP tool advertises it (se
   const result = await retrieveFromPort(port, { provider: `mcp:${INDEX_TOOLS.query}` }, { query: 'paging', sources: sourcesA, libraryId: libA, limit: 5 });
   assert.equal(seen.length, 1);
   assert.equal(seen[0].sourcePrefix, `studyhub://lib/${libA}/source/`);
+  assert.equal(seen[0].includeLegacy, undefined);
   assert.equal(result.diagnostics.serverFiltered, true);
   assert.equal(result.diagnostics.oversampled, false);
+});
+
+test('generation, preview and test retrieval use only verified legacy passages while the index is migrating', async t => {
+  const folder = await mkdtemp(join(tmpdir(), 'study-rag-legacy-query-'));
+  const home = join(folder, 'home'), root = join(folder, 'library');
+  const before = process.env.DSH_HOME;
+  process.env.DSH_HOME = home;
+  t.after(async () => {
+    if (before === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = before;
+    await rm(folder, { recursive: true, force: true });
+  });
+  const libraryId = retrievalRootId(root);
+  const older = page('older', 'The target lecture describes virtual memory and page tables.');
+  const updated = page('updated', 'The next lecture covers segmentation and paging.');
+  const stale = page('stale', 'The learner updated this source after its last indexing.');
+  const entries = {
+    older: { hash: contentHash(older.text), at: '2026-10-01T00:00:00.000Z', v: 1 },
+    updated: { hash: contentHash(updated.text), at: '2026-10-01T00:00:00.000Z', v: 2 },
+    stale: { hash: contentHash('Old text'), at: '2026-10-01T00:00:00.000Z', v: 1 },
+  };
+  await saveRetrievalSettings({ provider: `mcp:${INDEX_TOOLS.query}` });
+  await writeManifest(root, { libraryId, sources: entries });
+  const seen = [];
+  const port = {
+    // The installed 5.3.4 query handler understands includeLegacy even though its schema did not advertise it.
+    tools: () => [{ name: INDEX_TOOLS.query, parameters: { type: 'object', properties: { query: { type: 'string' }, limit: { type: 'integer' }, sourcePrefix: { type: 'string' } } } }],
+    async call(_name, args) {
+      seen.push(args);
+      const rows = [{ source: sourceKey(updated.id, libraryId), text: updated.text, score: .8 }];
+      if (args.includeLegacy) rows.push(
+        { source: `studyhub://source/${older.id}`, text: 'A different library uses the same id with private text.', score: .99 },
+        { source: `studyhub://source/${older.id}`, text: older.text, score: .9 },
+        { source: `studyhub://source/${stale.id}`, text: stale.text, score: .98 },
+      );
+      return { content: [{ type: 'text', text: JSON.stringify(rows) }] };
+    },
+  };
+  const handlers = createRetrievalHandlers({ state: { root, read: async () => ({ sources: [older, updated, stale] }) }, retrieval: port });
+  const narrowed = await narrowSelection({ root, port, sources: [older], limit: 20, request: { focus: 'memory', retrieval: true } });
+  assert.deepEqual(narrowed.sources.map(source => source.id), ['older']);
+  assert.equal(narrowed.retrieval.diagnostics.legacyMatched, 1);
+  assert.equal(seen.at(-1).includeLegacy, true);
+  assert.equal(seen.at(-1).sourcePrefix, scopedSourcePrefix(libraryId));
+
+  const preview = await handlers['retrieval.preview']({ query: 'memory', sourceIds: [older.id, updated.id, stale.id] });
+  assert.deepEqual(preview.pages.map(item => [item.sourceId, item.snippet]), [[older.id, older.text], [updated.id, updated.text]]);
+  assert.equal(preview.diagnostics.foreignLibraryHits, 2);
+  await handlers['retrieval.preview']({ query: 'paging', sourceIds: [updated.id, stale.id] });
+  assert.equal(seen.at(-1).includeLegacy, undefined);
+
+  const tested = await handlers['retrieval.test']({ query: 'memory' });
+  assert.equal(tested.ok, true);
+  assert.equal(tested.matched, 2);
+  assert.equal(seen.at(-1).includeLegacy, true);
+
+  await writeManifest(root, { libraryId, sources: { older: { ...entries.older, v: 2 }, updated: entries.updated } });
+  await handlers['retrieval.test']({ query: 'memory' });
+  assert.equal(seen.at(-1).includeLegacy, undefined);
 });
 
 test('legacy v1 manifests are automatically detected, scheduled for safe v2 migration, and never delete shared legacy keys', async t => {

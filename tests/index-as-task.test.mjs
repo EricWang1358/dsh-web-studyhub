@@ -232,6 +232,33 @@ test('the consecutive-failures stop is the job\'s failure, with its real cause, 
   assert.equal(job.contract.detail.index.failedCount, 5);
 });
 
+/* A thrown value may carry a number as its `code` (a DOMException's TimeoutError is 23, a JSON-RPC error -32603). The job record keeps `code` as a word,
+   so such a failure could not be saved and the console showed the record's own schema complaint instead of what had happened (2026-11-29). */
+for (const [what, thrown, code] of [
+  ['a DOMException timeout (code 23)', () => new DOMException('The operation was aborted due to timeout', 'TimeoutError'), undefined],
+  ['a JSON-RPC error (code -32603)', () => Object.assign(new Error('internal server error'), { code: -32603 }), undefined],
+  ['a worded code', () => Object.assign(new Error('refused'), { code: 'retrieval-index-batch' }), 'retrieval-index-batch'],
+]) {
+  test(`a build that fails with ${what} keeps its own message`, async t => {
+    await home(t);
+    const fake = fakeIndexPort(), lib = await open(t, await newRoot(t), fake);
+    // The batch tool is offered, so the failure is the whole call's and ends the job, as a transport failure does.
+    const tools = fake.port.tools;
+    fake.port.tools = () => [...tools(), { name: 'mcp__studyhub__ingest_data_batch', description: 'batch', parameters: { type: 'object', properties: {} } }];
+    fake.port.call = async () => { throw thrown(); };
+    await lib.service.call('retrieval.index.start', { course: 'OS' });
+    const failed = await lib.finished('the failed build');
+    assert.equal(failed.status, 'failed');
+    assert.equal(failed.error, thrown().message);
+    assert.equal(failed.errorCode, code);
+    const [job] = await lib.jobs();
+    assert.deepEqual([job.contract.status, job.contract.error.message, job.contract.error.code], ['failed', thrown().message, code]);
+    assert.equal(job.contract.stage.text, thrown().message);
+    // The build's one call is this computer's own work: its log line says what happened too, not that a model call failed.
+    assert.equal(job.contract.calls.at(-1).error, thrown().message);
+  });
+}
+
 test('the build\'s title has its English form', () => {
   assert.equal(INDEX_TEXT.title('OS'), '建立检索索引 · OS');
   assert.equal(localizeAppMessage(INDEX_TEXT.title()), 'Build search index');

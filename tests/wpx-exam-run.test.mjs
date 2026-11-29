@@ -319,11 +319,10 @@ test('the pages use PageHeader, Panel and the shared model gate with their exist
   for (const file of MINE) assert.doesNotMatch(await code(file), /先配置一个 AI 模型|还没有可用的 AI 模型["，。]|没有可用模型/, `${file}: the gate copy table is ModelSetupGate.jsx`);
 });
 
-test('the pages hold no raw buttons or legacy button classes except the answer cards and the highlighter (#135 #153)', async () => {
-  const allowed = { 'ui/Exam.jsx': 1, 'ui/CaseWorkspace.jsx': 4 };
+test('the exam pages use shared buttons, including answer cards and the highlighter (#135 #153)', async () => {
   for (const file of MINE) {
     const source = await code(file);
-    assert.equal((source.match(/<button(?![\w-])/g) || []).length, allowed[file] || 0, `${file}: raw <button>`);
+    assert.doesNotMatch(source, /<button(?![\w-])/, `${file}: raw <button>`);
     assert.doesNotMatch(source, /className="[^"]*\b(primary|link-btn|ghost-btn|pill|danger-text)\b/, `${file}: legacy button class`);
     assert.doesNotMatch(source, />\s*[×✕−＋↑↓▸▾▶‹›✓♫✧♧]\s*</, `${file}: glyph as icon`);
   }

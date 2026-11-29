@@ -1,5 +1,6 @@
 import { ui, uiFormat, errorMessage, getUiLanguage } from "./i18n.js";
 import React, { memo, useCallback, useContext, useDeferredValue, useEffect, useId, useMemo, useRef, useState } from "react";
+import CardTriageAction from "./review/CardTriageAction.jsx";
 import css from "./views.css";
 import wrongCss from "./wrongbook.css";
 import overlayCss from "./components/overlays.css";
@@ -19,7 +20,6 @@ import { scrollToAnchor } from './tour/anchor.js';
 import { HandOff } from './hand-off/HandOff.jsx';
 import { hasChatHost } from './hand-off/use-hand-off.js';
 import { leechLimits } from '../lib/leech.js';
-import { wrongbookClinic } from '../lib/practice-settings.js';
 import { isJsonCardSource } from '../lib/source-provenance.js';
 import { firstCitation, usableCitations } from './document-preview/practice/citations.js';
 import ModelSetupGate from './ModelSetupGate.jsx';
@@ -195,7 +195,7 @@ const historyTip = () => tip(ui('这是这道题最近一次答错时的类型�
 
 /** The one fold control of the page (a group header, a question row, a recommendation): a whole row is the target. */
 function FoldButton({ className, open, controls, onClick, children, ...rest }) {
-  return <button type="button" className={className} aria-expanded={open} aria-controls={controls} onClick={onClick} {...rest}>{children}</button>;
+  return <Button variant="surface" className={className} aria-expanded={open} aria-controls={controls} onClick={onClick} {...rest}>{children}</Button>;
 }
 
 const PROMPT_TIP_MIN = 48;
@@ -240,13 +240,13 @@ function LeechRescue({ item, course, detail, companionTarget, experimentState, d
     try { await onOpenConfusable(rec.triage, item, rec.triage.course || course); } finally { setConfusableBusy(false); }
   };
   const experimentBtn = (variant) => (readyCompanion && onOpenExperiment ? (
-    <Button variant={variant} size="sm" iconEnd="arrow-right" data-rescue="experiment-open" disabled={disabled}
-      onClick={() => onOpenExperiment(readyCompanion)}>{ui("打开 4 页交互实验")}</Button>
+    <CardTriageAction route="rescue_companion" surface="wrongbook" variant={variant} ready disabled={disabled}
+      onClick={() => onOpenExperiment(readyCompanion)} />
   ) : (
     <Tooltip layer content={rescueTip('experiment')}>
-      <Button variant={variant} size="sm" icon="sparkle" data-rescue="experiment" busy={experimentRunning}
+      <CardTriageAction route="rescue_companion" surface="wrongbook" variant={variant} busy={experimentRunning}
         disabled={disabled || experimentRunning} lock={rescuing}
-        onClick={() => onStartExperiment?.(item, hasDetail ? detail : null)}>{ui("做一个 4 页交互实验")}</Button>
+        onClick={() => onStartExperiment?.(item, hasDetail ? detail : null)} />
     </Tooltip>
   ));
   const prereqRefs = rec.triage.prereqRefs?.length ? rec.triage.prereqRefs : (rec.triage.prereq ? [rec.triage.prereq] : []);
@@ -257,22 +257,22 @@ function LeechRescue({ item, course, detail, companionTarget, experimentState, d
       {retellNote && <p className="muted wb-leech__retell" data-retell-signal={retellNote.signal}>{retellNote.text}</p>}
       <div className="wb-leech__primary">
         {rec.route === 'confusable_contrast' && (
-          <Button variant="secondary" size="sm" iconEnd="arrow-right" data-rescue="confusable" busy={confusableBusy}
+          <CardTriageAction route={rec.route} surface="wrongbook" variant="secondary" label={rec.actionLabel} busy={confusableBusy}
             disabled={disabled || !onOpenConfusable}
-            onClick={runConfusable}>{rec.actionLabel}</Button>
+            onClick={runConfusable} />
         )}
         {rec.route === 'book_retell' && (
-          <Button variant="secondary" size="sm" iconEnd="arrow-right" data-rescue="book-retell" disabled={disabled || !onOpenBook}
-            onClick={() => onOpenBook?.({ course: rec.triage.course || course, hid: rec.triage.hid || item.hid || '' })}>{rec.actionLabel}</Button>
+          <CardTriageAction route={rec.route} surface="wrongbook" variant="secondary" label={rec.actionLabel} disabled={disabled || !onOpenBook}
+            onClick={() => onOpenBook?.({ course: rec.triage.course || course, hid: rec.triage.hid || item.hid || '' })} />
         )}
         {rec.route === 'prereq_branch' && (
-          <Button variant="secondary" size="sm" iconEnd="arrow-right" data-rescue="prereq" disabled={disabled || !prereqRefs.length || !onPracticePrereq}
-            onClick={() => onPracticePrereq?.(prereqRefs, item)}>{rec.actionLabel}</Button>
+          <CardTriageAction route={rec.route} surface="wrongbook" variant="secondary" label={rec.actionLabel} disabled={disabled || !prereqRefs.length || !onPracticePrereq}
+            onClick={() => onPracticePrereq?.(prereqRefs, item)} />
         )}
         {rec.route === 'fix_question' && (
           <Tooltip layer content={rescueTip('fix')}>
-            <Button variant="secondary" size="sm" data-rescue="fix" disabled={disabled} lock={rescuing}
-              onClick={() => onRescue('fix', item)}>{rec.actionLabel}</Button>
+            <CardTriageAction route={rec.route} surface="wrongbook" variant="secondary" label={rec.actionLabel} disabled={disabled} lock={rescuing}
+              onClick={() => onRescue('fix', item)} />
           </Tooltip>
         )}
         {rec.route === 'rescue_companion' && experimentBtn('secondary')}
@@ -532,10 +532,13 @@ function RowDetail({ id, item, course, detail, variants, recs, shortName, rescue
               <dl className="wb-facts">
                 <DetailLine label={ui("上次答错")}>{detail.missedAt ? formatDateTime(detail.missedAt, "stamp") : ""}</DetailLine>
                 {hasClozeContext ? (
-                  <DetailLine label={ui("填空上下文")}>
-                    <Cloze card={{ kind: "cloze", cloze: detail.cloze }} values={detail.clozeAnswers || {}} onChange={() => {}} disabled
-                      details={detail.clozeDetails || null} solution={{ cloze: detail.cloze }} />
-                  </DetailLine>
+                  <>
+                    {yourAnswerText && !Object.keys(detail.clozeAnswers || {}).length && <DetailLine label={ui("你的答案")} plain>{yourAnswerText}</DetailLine>}
+                    <DetailLine label={ui("填空上下文")}>
+                      <Cloze card={{ kind: "cloze", cloze: detail.cloze }} values={detail.clozeAnswers || {}} onChange={() => {}} disabled
+                        details={detail.clozeDetails || null} solution={{ cloze: detail.cloze }} />
+                    </DetailLine>
+                  </>
                 ) : hasCompare ? (
                   <div className="wb-compare">
                     <DetailLine label={ui("你的答案")} plain>{yourAnswerText}</DetailLine>
@@ -570,6 +573,7 @@ function RowDetail({ id, item, course, detail, variants, recs, shortName, rescue
                 {detail.oralFeedback?.reason && (
                   <DetailLine label={ui("口头评估反馈")}>{detail.oralFeedback.reason}</DetailLine>
                 )}
+                <DetailLine label={ui("带学反馈")} plain>{detail.reason}</DetailLine>
                 {showExplanation && <DetailLine label={ui("解析")}>{detail.explanation}</DetailLine>}
                 <DetailLine label={ui("易错点")} collapseAt={LONG_MISCONCEPTION_CHARS}>{detail.misconception}</DetailLine>
               </dl>
@@ -655,7 +659,9 @@ const Row = memo(function Row({ it, metaText, query = "", isOpen, state, detail,
         {it.leech && <LeechMark limits={limits} />}
         {history && (
           <span className="wb-fixed">
-            <Badge tone="success" size="sm" icon="success" className="wb-fixed-mark">{ui("已订正")}</Badge>
+            {it.fragileFix
+              ? <Badge tone="warning" size="sm" className="wb-fixed-mark">{it.recheck === "ready" ? ui("可以复验") : ui("隔日后可复验")}</Badge>
+              : <Badge tone="success" size="sm" icon="success" className="wb-fixed-mark">{ui("已订正")}</Badge>}
             <span className="wb-fixed-meta">{mistake}</span>
           </span>
         )}
@@ -751,7 +757,7 @@ function HeadItem({ first, children }) {
 function WrongBookClinic({
   lanes, filterLeech, loading, canOpenSource, canPractice, course = '', canChat = true, canOpenModel = false,
   experimentJobs = {}, rescuePrompt = null, onOpenSource, onOpenCompanion, onPracticeScope, onToggleLeech,
-  onRescueCluster, onDismissRescue, onOpenModel, onHideClinic = null, togglingClinic = false,
+  onRescueCluster, onDismissRescue, onOpenModel,
 }) {
   const { busy } = useStudy();
   if (!lanes.length) return null;
@@ -787,11 +793,6 @@ function WrongBookClinic({
       <div className="wb-clinic-head">
         <h2 id="wb-clinic-title">{ui("靶向清零处方")}<span className="wb-free">{ui("不消耗模型")}</span></h2>
         <span className="muted wb-clinic-lead">{ui("按引用位置与作答记录整理，可回看原文或直接专项重练。")}</span>
-        {onHideClinic && (
-          <Button variant="quiet" size="sm" className="wb-clinic-hide" aria-pressed={true} lock={togglingClinic || busy} onClick={onHideClinic}>
-            {ui("关闭清零处方")}
-          </Button>
-        )}
       </div>
       <ul className="wb-clinic-list">
         {lanes.map((lane) => {
@@ -931,7 +932,7 @@ export function wrongBookHeadline({ isHistory, counts, historyCount = 0, status 
     { kind: "graded", count: counts.graded, text: uiFormat("客观答错 {0} 题", [counts.graded]) },
     { kind: "self", count: counts.self, text: uiFormat("未掌握 {0} 题", [counts.self]) },
     { kind: "oral", count: counts.oral, text: uiFormat("口头评估待巩固 {0} 题", [counts.oral]) },
-    ...(isHistory ? [] : [{ kind: "rubric", count: counts.rubric, text: uiFormat("按评分标准批改未达标 {0} 题", [counts.rubric]) }]),
+    { kind: "rubric", count: counts.rubric, text: uiFormat("按评分标准批改未达标 {0} 题", [counts.rubric]) },
   ].filter((part) => part.count > 0 || (!isHistory && status === part.kind));
   const kept = !isHistory && historyCount > 0 ? uiFormat("已订正 {0} 题，记录保留", [historyCount]) : "";
   if (isHistory) {
@@ -957,8 +958,8 @@ export function wrongBookHeadline({ isHistory, counts, historyCount = 0, status 
 }
 
 export function WrongBookView({
-  data, course, onCourse, showInactive, onShowInactive, items, counts, view = "weak", onView, viewCounts, loading, err, page = 0, pageSize = PAGE_SIZE, hasMore, onReload, onPage,
-  recs, recsLoading = false, coach, details = {}, onLoadDetail, onPractice, onPracticePrepared, onGenerate, onOpenSettings, onSettings,
+  data, course, onCourse, showInactive, onShowInactive, items, counts, skills, view = "weak", onView, viewCounts, loading, err, page = 0, pageSize = PAGE_SIZE, hasMore, onReload, onPage,
+  recs, recsLoading = false, coach, details = {}, onLoadDetail, onPractice, onPracticePrepared, onPracticeRecheck, onGenerate, onOpenSettings, onSettings,
   onLibrary, onCreate, onSources, onOpenBook, onRescue, onStartExperiment, onStartClusterExperiment, onOpenConfusable, experimentJobs = null, onNotify, onToggleClinic = null, arrival, openKey, initial = {}, filterMin = FILTER_MIN,
 }) {
   const { busy, call, openModal, host } = useStudy();
@@ -969,8 +970,11 @@ export function WrongBookView({
   useInjectCss(overlayCss, "study-overlays");
   // 待巩固 is the page; 已订正 is its history. The switch shows both counts and is only offered once there is a history; while the history is open it
   // stays (even at 0) so the learner can always come back.
-  const isHistory = view === "history";
+  const isRecheck = view === "recheck";
+  const isHistory = view !== "weak";
   const historyCount = viewCounts?.history ?? 0;
+  const recheckCount = viewCounts?.recheck ?? 0;
+  const recheckReady = viewCounts?.recheckReady ?? 0;
   const weakCount = viewCounts?.weak ?? counts.total;
   const showViews = typeof onView === "function" && (historyCount > 0 || isHistory);
   const [groupBy, setGroupBy] = useState(() => initial.groupBy || readGroupBy());
@@ -1106,27 +1110,9 @@ export function WrongBookView({
   const canGenerate = hasCoach && coach.enabled && !!onGenerate;
   const rowIds = new Set(rows.map((row) => row.cardId));
   const readyHere = (coach?.readyCards || []).filter((variant) => rowIds.has(variant.originCardId));
-  const settingClinicOn = wrongbookClinic(data?.settings?.practice);
-  const [clinicOverride, setClinicOverride] = useState(null);
-  const [togglingClinic, setTogglingClinic] = useState(false);
-  useEffect(() => { setClinicOverride(null); }, [settingClinicOn]);
-  const clinicOn = clinicOverride ?? settingClinicOn;
-  const handleToggleClinic = async (next) => {
-    if (typeof onToggleClinic !== "function" || togglingClinic) return;
-    setClinicOverride(next);
-    setTogglingClinic(true);
-    try {
-      const ok = await onToggleClinic(next);
-      if (ok === false) setClinicOverride(null);
-    } catch {
-      setClinicOverride(null);
-    } finally {
-      setTogglingClinic(false);
-    }
-  };
   const focusedOnly = Array.isArray(applied.only) && applied.only.length > 0 && shown.length > 0;
   const clinicLanes = useMemo(() => {
-    if (!clinicOn || isHistory || focusedOnly || rows.length < 2) return [];
+    if (isHistory || focusedOnly || rows.length < 2) return [];
     const sourceTargetByCard = new Map();
     const companionTargetByCard = new Map();
     const hidTargetByCard = new Map();
@@ -1140,7 +1126,7 @@ export function WrongBookView({
       if (hid) hidTargetByCard.set(item.cardId, { hid, title: String(card?.pointTitle || item?.pointTitle || item?.topic || '').trim() });
     }
     return buildWrongbookClinic({ rows, sourceTargetByCard, companionTargetByCard, hidTargetByCard, wrongCounts });
-  }, [clinicOn, isHistory, focusedOnly, rows, resolveSourceForRow, resolveCompanionForRow, cardByRef, wrongCounts]);
+  }, [isHistory, focusedOnly, rows, resolveSourceForRow, resolveCompanionForRow, cardByRef, wrongCounts]);
   const stateOf = (cardId) => variantState(coach, cardId, pending);
   const eligible = (list) => list.filter((row) => stateOf(row.cardId).kind === "none" || stateOf(row.cardId).kind === "failed");
   const toggle = (set, setter, key) => setter((previous) => {
@@ -1245,10 +1231,10 @@ export function WrongBookView({
   const recsShown = recsAll ? recItems : recItems.slice(0, RECS_PREVIEW);
   // One folded line from the first paint, so the answer never inserts a block above the list (#206).
   const showRecs = !isHistory && total > 0 && (!!recs || recsLoading);
-  const hasRubricSkills = useMemo(() => !isHistory && rubricSkills(scopedAttempts).length > 0, [isHistory, scopedAttempts]);
-  const showClinicOffer = !isHistory && !clinicOn && rows.length >= 2 && typeof onToggleClinic === "function";
+  const caseSkills = useMemo(() => isHistory ? [] : skills ?? rubricSkills(scopedAttempts), [isHistory, skills, scopedAttempts]);
+  const canToggleClinic = !isHistory && rows.length >= 2 && typeof onToggleClinic === "function";
   const showWeaknessBar = !isHistory && total >= filterMin;
-  const hasDiagnostics = !isHistory && (hasRubricSkills || clinicLanes.length > 0 || showClinicOffer || showRecs || showWeaknessBar);
+  const hasDiagnostics = !isHistory && (caseSkills.length > 0 || clinicLanes.length > 0 || canToggleClinic || showRecs || showWeaknessBar);
   const diagnosticsMeta = joinMeta([
     clinicLanes.length > 0 && uiFormat("{0} 条清零建议", [clinicLanes.length]),
     recItems.length > 0 && uiFormat("同类题 {0} 道", [recItems.length]),
@@ -1271,7 +1257,7 @@ export function WrongBookView({
   const batchButton = (
     <div className="wb-batch">
       <Tooltip layer content={generateTip()}>
-        <Button variant="quiet" size="sm" icon="sparkle" data-tour="wrongbook-batch" busy={working} disabled={busy || !batch.length} onClick={() => generate(batch)}>
+        <Button size="sm" icon="sparkle" data-tour="wrongbook-batch" busy={working} disabled={busy || !batch.length} onClick={() => generate(batch)}>
           {filtering ? uiFormat("为当前筛选的 {0} 题生成变式", [shown.length]) : ui("为全部错题生成变式")}
         </Button>
       </Tooltip>
@@ -1469,11 +1455,22 @@ export function WrongBookView({
       {showViews && (
         <div className="wb-views">
           <SegmentedControl className="wb-views__seg" itemClassName="wb-views__seg-item" label={ui("错题视图")} value={view} size="sm" onChange={onView}
-            options={[{ value: "weak", label: uiFormat("待巩固 {0}", [weakCount]) }, { value: "history", label: uiFormat("已订正 {0}", [historyCount]) }]} />
+            options={[
+              { value: "weak", label: uiFormat("待巩固 {0}", [weakCount]) },
+              { value: "history", label: uiFormat("已订正 {0}", [historyCount]) },
+              ...(recheckCount || isRecheck ? [{ value: "recheck", label: uiFormat("待复验 {0}", [recheckCount]) }] : []),
+            ]} />
         </div>
       )}
-      <p className="wb-headline">{wrongBookHeadline({ isHistory, counts, historyCount, status: filter.status,
-        onToggle: (kind) => patchFilter({ status: filter.status === kind ? "all" : kind }) })}</p>
+      {isRecheck ? (
+        <div className="wb-headline">
+          <p>{ui("隔日独立答对后完成复验。当天用过提示或看过答案，请等到下一天再试。")}</p>
+          {recheckReady > 0 && onPracticeRecheck && <Button size="sm" iconEnd="arrow-right" lock={busy || loading} onClick={onPracticeRecheck}>
+            {uiFormat("复验今天可练的 {0} 道题", [recheckReady])}
+          </Button>}
+        </div>
+      ) : <p className="wb-headline">{wrongBookHeadline({ isHistory, counts, historyCount, status: filter.status,
+        onToggle: (kind) => patchFilter({ status: filter.status === kind ? "all" : kind }) })}</p>}
 
       {!isHistory && hasCoach && onPracticePrepared && coach.ready > 0 && (
         <Banner tone="success" icon="sparkle" title={uiFormat("已为你备好 {0} 道变式题", [coach.ready])}
@@ -1539,7 +1536,7 @@ export function WrongBookView({
           </summary>
           <div className="wb-diagnostics-fold__body">
             {/* Weak rubric criteria as skills (WP12): case linkage, assumptions, justification… */}
-            <RubricSkills attempts={scopedAttempts} practiceLabel={ui("练案例题")}
+            <RubricSkills skills={caseSkills} practiceLabel={ui("练案例题")}
               onPractice={scopedCaseDecks.length
                 ? () => onPractice(scopedCaseDecks.map((deck) => ({ deckId: deck.id }))) : undefined} />
 
@@ -1552,17 +1549,7 @@ export function WrongBookView({
                 onPracticeScope={(refs) => practiceScope(refs)}
                 onToggleLeech={() => patchFilter({ leech: !filter.leech })}
                 onRescueCluster={(onStartClusterExperiment || onStartExperiment) ? triggerClusterExperiment : undefined}
-                onDismissRescue={dismissRescue} onOpenModel={openModel}
-                onHideClinic={typeof onToggleClinic === "function" ? () => handleToggleClinic(false) : null}
-                togglingClinic={togglingClinic} />
-            )}
-            {showClinicOffer && (
-              <div className="wb-plan-offer" data-wrongbook-plan-toggle="">
-                <Button variant="quiet" size="sm" aria-pressed={false} lock={togglingClinic || busy} onClick={() => handleToggleClinic(true)}>
-                  {ui("开启专项清零建议")}
-                </Button>
-                <span className="muted wb-plan-offer__hint">{ui("按同页出处、顽固题与单次失误整理（不消耗模型）")}</span>
-              </div>
+                onDismissRescue={dismissRescue} onOpenModel={openModel} />
             )}
 
             {showRecs && (
@@ -1604,8 +1591,8 @@ export function WrongBookView({
       )}
 
       {items && !counts.total && (isHistory ? (
-        <EmptyState data-tour="wrongbook-list" icon="success" title={ui("还没有已订正的错题")}
-          description={ui("答对一次后，错题会移到这里，作为历史保留，随时可以再练。")} />
+        <EmptyState data-tour="wrongbook-list" icon="success" title={isRecheck ? ui("没有待复验的错题") : ui("还没有已订正的错题")}
+          description={isRecheck ? undefined : ui("答对一次后，错题会移到这里，作为历史保留，随时可以再练。")} />
       ) : (
         <EmptyState data-tour="wrongbook-list" icon="success"
           data-tone={historyCount > 0 ? "success" : undefined}
@@ -1849,7 +1836,7 @@ export function resolveArrivalScope(refs, data, pinnedCourse, pinnedInactive) {
   return { course: '*', showInactive: anyInactive ? true : pinnedInactive };
 }
 
-export default function WrongBook({ data, onPractice, onPracticePrepared, onOpenSettings, onLibrary, onCreate, onSources, onOpenBook }) {
+export default function WrongBook({ data, onPractice, onPracticePrepared, onPracticeRecheck, onOpenSettings, onLibrary, onCreate, onSources, onOpenBook }) {
   const { call, act, openSettings, busy } = useStudy();
   const app = useContext(AppContext);
   const [pinnedCourse, setCourse] = usePageScope(data?.root, 'wrongbook', data?.focus?.course ?? '*');
@@ -1884,16 +1871,9 @@ export default function WrongBook({ data, onPractice, onPracticePrepared, onOpen
   const coachQuery = useHostQuery("coach.status", {}, { call, enabled: false });
   const coachLive = coachQuery.data ?? null;
   const setCoachLive = (value) => setQueryData("coach.status", {}, value);
-  const lastOverviewCoach = useRef(data?.coach);
   useEffect(() => {
     if (peekQuery("coach.status", {})) void refreshQuery(call, "coach.status", {});
   }, [call]);
-  useEffect(() => {
-    if (data?.coach && data.coach !== lastOverviewCoach.current) {
-      lastOverviewCoach.current = data.coach;
-      setCoachLive(data.coach);
-    }
-  }, [data?.coach]);
   const seq = useRef(0);
   // What the list looked like at the last full read, whether a read is going on, and the page the learner is on: the watch below compares and reloads from these.
   const signature = useRef('');
@@ -1909,7 +1889,7 @@ export default function WrongBook({ data, onPractice, onPracticePrepared, onOpen
   busyRef.current = !!busy;
   const current = result?.key === key ? result : null;
   const items = current?.items;
-  const counts = current?.counts || { total: 0, graded: 0, self: 0, oral: 0 };
+  const counts = current?.counts || { total: 0, graded: 0, self: 0, oral: 0, rubric: 0 };
   // Both views' counts, as last read in this scope: the switch keeps its numbers while the other view loads, and the header stops at the scope edge.
   const knownViewCounts = viewCounts.scope === scopeKey ? viewCounts : null;
   const coach = coachLive || data?.coach || null;
@@ -1965,21 +1945,23 @@ export default function WrongBook({ data, onPractice, onPracticePrepared, onOpen
       signature.current = readSignature(res);
       setErr("");
       // An older service returns no view: read its answer as the weak list, with no history to offer.
-      const answerView = res?.view === "history" || res?.view === "weak" ? res.view : "weak";
+      const knownView = ["weak", "history", "recheck"].includes(res?.view);
+      const answerView = knownView ? res.view : "weak";
       const viewTotal = res?.total ?? res?.items?.length ?? 0;
       const numberOf = (value, fallback) => (Number.isFinite(value) ? value : fallback);
-      const both = res?.view === "weak" || res?.view === "history"
-        ? { weak: numberOf(res?.counts?.weak, answerView === "weak" ? viewTotal : 0), history: numberOf(res?.counts?.history, 0) }
+      const both = knownView
+        ? { weak: numberOf(res?.counts?.weak, answerView === "weak" ? viewTotal : 0), history: numberOf(res?.counts?.history, 0),
+            recheck: numberOf(res?.recheck?.total, 0), recheckReady: numberOf(res?.recheck?.ready, 0) }
         : { weak: viewTotal, history: 0 };
       const storedKey = JSON.stringify([scopeKey, answerView]);
       setViewCounts({ scope: scopeKey, ...both });
-      setResult({ key: storedKey, view: answerView, viewCounts: both,
-        counts: { total: viewTotal,
-          graded: res?.gradedTotal ?? res?.items?.filter((item) => item.assessment === "graded").length ?? 0,
-          self: res?.selfTotal ?? res?.items?.filter((item) => item.assessment === "self").length ?? 0,
-          oral: res?.oralTotal ?? 0, rubric: res?.rubricTotal ?? 0 },
+      const raw = res?.items || [];
+      const fb = statusCounts(raw);
+      const nextCounts = { total: viewTotal };
+      for (const k of STATUS_KINDS) nextCounts[k] = res?.[`${k}Total`] ?? fb[k];
+      setResult({ key: storedKey, view: answerView, viewCounts: both, counts: nextCounts, skills: res?.rubricSkills,
       // Keep this guard for older service versions that still return suspended cards.
-        items: (res?.items || []).filter((it) => it && it.deckId && it.cardId && !it.suspended) });
+        items: raw.filter((it) => it && it.deckId && it.cardId && !it.suspended) });
       setPage(targetPage);
       if (!quiet) {
         asked.current = new Set();
@@ -2067,7 +2049,7 @@ export default function WrongBook({ data, onPractice, onPracticePrepared, onOpen
     try {
       if (kind === 'pause') {
         const done = await act(action, args, undefined, { rethrow: true });
-        if (done === undefined) { toast.info(ui('刚才还有操作在进行，请稍后再点一次。')); return; }
+        if (done === undefined) { toast.info(ui('上一个操作还没结束，等它完成后再点一次。')); return; }
         pageCacheRef.current.clear();
         await load(pageRef.current, { quiet: true, force: true });
         // The row is gone from the page at once, so the way back is here, not only on the manage page.
@@ -2076,7 +2058,7 @@ export default function WrongBook({ data, onPractice, onPracticePrepared, onOpen
             const back = undoPauseCall({ deckId: item.deckId, cardId: item.cardId });
             try {
               const restored = await act(back.action, back.args, undefined, { rethrow: true });
-              if (restored === undefined) { toast.info(ui('刚才还有操作在进行，请稍后再点一次。')); return; }
+              if (restored === undefined) { toast.info(ui('上一个操作还没结束，等它完成后再点一次。')); return; }
               toast.dismiss();
               pageCacheRef.current.clear();
               await load(pageRef.current, { quiet: true, force: true });
@@ -2089,7 +2071,7 @@ export default function WrongBook({ data, onPractice, onPracticePrepared, onOpen
         ? await act(action, args, undefined, { rethrow: true })
         : await call(action, args);
       if (options.consent && done === undefined) {
-        toast.info(ui('刚才还有操作在进行，请稍后再点一次。'));
+        toast.info(ui('上一个操作还没结束，等它完成后再点一次。'));
         return;
       }
       if (done?.status) setCoachLive(done.status);
@@ -2117,7 +2099,7 @@ export default function WrongBook({ data, onPractice, onPracticePrepared, onOpen
     }
     setDetails((known) => ({ ...known, [ref.cardId]: "loading" }));
     // A history row opens on the answer that was wrong, so the detail is asked in the same view as the list.
-    loader.load(cacheKey, { ...ref, ...(view === "history" ? { view: "history" } : {}) })
+    loader.load(cacheKey, { ...ref, ...(view !== "weak" ? { view } : {}) })
       .then((detail) => setDetails((now) => ({ ...now, [ref.cardId]: detail })))
       .catch((e) => {
         asked.current.delete(ref.cardId);
@@ -2127,18 +2109,13 @@ export default function WrongBook({ data, onPractice, onPracticePrepared, onOpen
 
   const reloadPage = useCallback((requestedPage = 0) => load(requestedPage, { force: true }), [load]);
 
-  const toggleClinic = useCallback(async (next) => {
-    if (typeof act !== "function") return false;
-    const res = await act("settings.practice.set", { patch: { wrongbookClinic: next ? true : null } });
-    return res !== undefined;
-  }, [act]);
-
   return (
-    <WrongBookView data={data} course={course} onCourse={chooseCourse} showInactive={showInactive} onShowInactive={chooseInactive} items={items} counts={counts}
+    <WrongBookView data={data} course={course} onCourse={chooseCourse} showInactive={showInactive} onShowInactive={chooseInactive} items={items} counts={counts} skills={current?.skills}
       view={view} onView={setView} viewCounts={current?.viewCounts || knownViewCounts} loading={loading} err={err}
       page={page} pageSize={PAGE_SIZE} hasMore={counts.total > PAGE_SIZE} onReload={reloadPage} onPage={load}
       recs={recs?.key === key ? recs : null} recsLoading={view === "weak" && !!items?.length && recs?.key !== key} coach={coach} details={details} onLoadDetail={loadDetail}
       onPractice={onPractice} onPracticePrepared={onPracticePrepared} onGenerate={generate} onOpenSettings={onOpenSettings} onSettings={openSettings}
-      onLibrary={onLibrary} onCreate={onCreate} onSources={onSources} onOpenBook={onOpenBook} onRescue={rescue} onStartExperiment={startExperiment} onStartClusterExperiment={startClusterExperiment} experimentJobs={experimentJobs} onNotify={(text) => toast.info(text)} onToggleClinic={toggleClinic} arrival={arrived ? arrival : null} openKey={`study-wrongbook-open:v1:${data?.root || ""}`} />
+      onPracticeRecheck={onPracticeRecheck ? () => onPracticeRecheck(scopeArgs(course, showInactive)) : undefined}
+      onLibrary={onLibrary} onCreate={onCreate} onSources={onSources} onOpenBook={onOpenBook} onRescue={rescue} onStartExperiment={startExperiment} onStartClusterExperiment={startClusterExperiment} experimentJobs={experimentJobs} onNotify={(text) => toast.info(text)} arrival={arrived ? arrival : null} openKey={`study-wrongbook-open:v1:${data?.root || ""}`} />
   );
 }

@@ -209,6 +209,14 @@ The transition container and the legacy authority are removed.
 
 Shared pure functions remain ordinary modules; splitting every helper is not a goal. Mutable work belongs to one runtime, which supplies named service projections to the domains that need them.
 
+### Cloze text readers
+
+- `cardStemText` in `lib/cloze-text.js` reads the current `cloze.text`, with `prompt` as the fallback. It masks blank IDs by default. Pass `{ maskBlanks: false }` when a consumer needs to align `{{id}}` markers with structured answers. Use `clozeContext` separately for a background that the practice card can show, or `cardStemWithContext` to include it in a text projection.
+- `clozePrimaryAnswers` reads the values in stored order, including older string and `text` entries. `clozeBlanks` keeps IDs and deduplicates accepted spellings per blank. `cardCurrentAnswers` also handles correct choice options. Callers choose any answer fallback and keep their own display separator. `cardClozeAnswerText` is the slash-separated projection with an `answer` fallback.
+- `cardAnswerSearchTexts` reads live cloze values and aliases or an ordinary answer and all options for scoped card search and Finder. Finder also reads legacy flashcard fields and option labels. The published notebook directory returns up to 50 matches across libraries, in order of note titles, deck titles, then questions matching by topic, objective or current stem.
+- `cardPromptKey` in `lib/domain.js` is the normalized exact duplicate key. Near-duplicate checks mask blank IDs and convert embedded images to alt text. Excluding a published copy of a draft card requires both `editingDeckId` and the matching card ID.
+- Before reveal, `publicCard` projects blank IDs and an optional `code: true` input hint. Practice uses a multiline field when a blank is marked as code or belongs to a parsed fence, without sending its expected value to the client.
+
 ### Action aliases
 
 A public action can name a higher-priority alias for an installed aggregate provider. Qualified domain operations keep their own implementations. Equal-priority aliases are registration conflicts.
@@ -333,7 +341,7 @@ The search extension is a companion bundle (`packages/studyhub-retrieval`), publ
 - `lib/retrieval-extension.js` installs and removes it through `ctx.pluginManager.installBundle` and `removeBundle`. The asset is checked against the release's SHA-256 list, and dependency builds need `approvedBuilds` confirmation.
 - Every release repacks the extension under its own version. `EXTENSION_BUILD` records the first release that shipped the current extension (`since`) and a fingerprint of its shipped files. Only an installed extension older than `since` is reported as `outdated`. When the extension changes, `tests/retrieval-extension-build.test.mjs` and the release pack refuse the old record (`scripts/extension-fingerprint.mjs`).
 - `lib/retrieval-index.js` indexes a course page by page under library-isolated v2 URIs `studyhub://lib/<libraryId>/source/<id>` (`INDEX_KEY_VERSION = 2`; legacy `studyhub://source/<id>` remains readable). `packages/studyhub-retrieval/batch-server.js` enforces `sourcePrefix` isolation on `query_documents` so libraries sharing one LanceDB store never cross-contaminate results, and supports `ingest_data_batch` (up to 8 pages per batch) with maintenance-failure cooldown recovery.
-- Concurrent LanceDB index writes between DSH (`lib/retrieval-index.js`) and StudyHub Desktop (`packages/studyhub-desktop/adapters/retrieval/index-lock.mjs`) are serialized symmetrically via a cross-process `.index.lock` (`proper-lockfile`).
+- Writers of the LanceDB index (DSH, StudyHub Desktop) take turns through one cross-process `.index.lock` (`proper-lockfile`). `lib/contexts/generation/retrieval/index-lock.js` is its only implementation, reached through `withIndexLock` in `lib/retrieval-index.js`: it is re-entrant along one call chain (a build holds it while the desktop host takes it again for each write), a wait for another writer is announced and can be stopped, and a build that waited reads the manifest again before it plans. A host must not keep a lock of its own over the same file: it cannot tell that the caller already holds it, and waits for itself.
 - The host handler adds `retrieval.extension.*` and the `extension` field of `retrieval.status`.
 
 See [large documents](large-documents.md) for the formats, limits and recommended tools.
@@ -480,7 +488,7 @@ Self-contained interactive HTML lessons (`studyhub-lesson/1`) are compiled by `l
 
 - **MCP stdio protocol & cancellation propagation.** `domain/mcp-protocol.js`, `adapters/retrieval/mcp-stdio-client.mjs` and `adapters/retrieval/mcp-stdio-transport.mjs` implement MCP lifecycle version negotiation (`2025-03-26` / `2024-11-05`) and emit standard JSON-RPC 2.0 `notifications/cancelled` notices when in-flight requests abort or time out (never cancelling `initialize`, per spec).
 - **Rust sidecar self-healing & update lock.** `src-tauri/src/sidecar.rs` supervises the Node sidecar with a sliding-window restart policy (up to 3 automatic restarts within a 60-second window, exponential backoff 250 ms–4 s, 250 ms watchdog polling), surfacing `Restarted` / `RestartExhausted` health events. `src-tauri/src/lib.rs` guards signed NSIS update installation with an atomic RAII re-entrancy lock (`UpdateInstallGuard` over `UPDATE_INSTALL_IN_PROGRESS`).
-- **Streaming ZIP extraction & symmetric index lock.** `adapters/retrieval/zip-extract.mjs` extracts retrieval bundles asynchronously via Node streams and `zlib.createInflateRaw` with entry-count (`120,000`) and uncompressed-size (`1536 MB`) caps plus path-traversal validation (`validateZipEntryPath`). `adapters/retrieval/index-lock.mjs` shares the same `.index.lock` protocol (`proper-lockfile`) as DSH's `lib/retrieval-index.js` to serialize concurrent LanceDB writes.
+- **Streaming ZIP extraction & the index lock.** `adapters/retrieval/zip-extract.mjs` extracts retrieval bundles asynchronously via Node streams and `zlib.createInflateRaw` with entry-count (`120,000`) and uncompressed-size (`1536 MB`) caps plus path-traversal validation (`validateZipEntryPath`). `adapters/retrieval/runtime-ports.mjs` takes the index's lock for every write through `withIndexLock` of `lib/retrieval-index.js`; the desktop has no lock code of its own.
 
 ## Frontend modules
 

@@ -177,7 +177,7 @@ export function useTermMarking({ session, reviewBodyRef, notify, call, courseNam
   const seenSpansRef = React.useRef([]);
   const candidateSpansRef = React.useRef([]);
   const pointerDownRef = React.useRef(null);
-  const suppressClickUntilRef = React.useRef(0);
+  const suppressNextClickRef = React.useRef(false);
   const markingRef = React.useRef(marking);
   markingRef.current = marking;
   const handlersRef = React.useRef({});
@@ -391,7 +391,7 @@ export function useTermMarking({ session, reviewBodyRef, notify, call, courseNam
               return next.length === prev.length ? prev : next;
             });
           }
-          notify?.({ text: errorMessage(failure) || ui("生词保存失败，请稍后重试。"), tone: "warning" });
+          notify?.({ text: errorMessage(failure) || ui("这个生词没有保存，可以重新标记。"), tone: "warning" });
         });
     }
   }, [notify, updateCourseCache]);
@@ -450,7 +450,7 @@ export function useTermMarking({ session, reviewBodyRef, notify, call, courseNam
               return restore.length ? [...prev, ...restore] : prev;
             });
           }
-          notify?.({ text: errorMessage(failure) || ui("取消标生词失败，请稍后重试。"), tone: "warning" });
+          notify?.({ text: errorMessage(failure) || ui("没能取消生词标记，可以再试一次。"), tone: "warning" });
         });
     }
   }, [loadCourseTerms, notify, updateCourseCache]);
@@ -739,7 +739,33 @@ export function useTermMarking({ session, reviewBodyRef, notify, call, courseNam
     if (!body) return undefined;
 
     const doc = body.ownerDocument;
+    // After pointerup marks a word, the click the browser fires for the same gesture must not toggle it again.
+    // That click is "paired" and must be swallowed whenever it arrives: a mouse click comes right after pointerup,
+    // but Chromium synthesizes the click of a touch or pen tap in a later task, after a delay we do not control
+    // (a slow machine, a heavy render). So the flag is NOT tied to a short timer. It is released by, in order:
+    // the paired click itself, the next pointerdown (a new gesture), or this long backstop. The backstop only
+    // exists so that a drag that ended outside .review-body, whose click never reaches us, cannot make us swallow
+    // an unrelated click much later; it has to be far longer than any realistic click delay.
+    const CLICK_SUPPRESSION_BACKSTOP_MS = 1000;
+    let clearSuppressTimer = 0;
+    const armClickSuppression = () => {
+      suppressNextClickRef.current = true;
+      if (clearSuppressTimer) clearTimeout(clearSuppressTimer);
+      clearSuppressTimer = setTimeout(() => {
+        clearSuppressTimer = 0;
+        suppressNextClickRef.current = false;
+      }, CLICK_SUPPRESSION_BACKSTOP_MS);
+    };
+    const clearClickSuppression = () => {
+      suppressNextClickRef.current = false;
+      if (clearSuppressTimer) {
+        clearTimeout(clearSuppressTimer);
+        clearSuppressTimer = 0;
+      }
+    };
+
     const onPointerDown = (event) => {
+      clearClickSuppression();
       if (!markingRef.current || event.button !== 0 || isExcludedElement(event.target, body)) {
         pointerDownRef.current = null;
         return;
@@ -782,8 +808,8 @@ export function useTermMarking({ session, reviewBodyRef, notify, call, courseNam
             while (end > start && /\s/.test(text[end - 1])) end -= 1;
             if (end > start) singleNodeRange = { node: range.startContainer, start, end };
           }
+          armClickSuppression();
           handlersRef.current.applySelectedText(raw, singleNodeRange);
-          suppressClickUntilRef.current = Date.now() + 250;
           return;
         }
       }
@@ -791,7 +817,7 @@ export function useTermMarking({ session, reviewBodyRef, notify, call, courseNam
       if (excludedTarget || moved > 6) return;
       const pointHit = charOffsetAtPoint(doc, event.clientX, event.clientY, body);
       if (!pointHit) return;
-      suppressClickUntilRef.current = Date.now() + 250;
+      armClickSuppression();
       handlersRef.current.applyPointHit(pointHit);
     };
 
@@ -801,8 +827,13 @@ export function useTermMarking({ session, reviewBodyRef, notify, call, courseNam
         event.preventDefault();
         event.stopPropagation();
       }
-      if (Date.now() <= suppressClickUntilRef.current) return;
+      // A click with no coordinates (keyboard Enter, el.click()) is never used for marking. It is checked first so it
+      // cannot use up the flag that a tap's own late paired click still needs.
       if (event.clientX === 0 && event.clientY === 0) return;
+      if (suppressNextClickRef.current) {
+        clearClickSuppression();
+        return;
+      }
       const pointHit = charOffsetAtPoint(body.ownerDocument, event.clientX, event.clientY, body);
       if (pointHit) handlersRef.current.applyPointHit(pointHit);
     };
@@ -815,6 +846,7 @@ export function useTermMarking({ session, reviewBodyRef, notify, call, courseNam
       doc.removeEventListener("pointerup", onPointerUp, true);
       body.removeEventListener("click", onClickCapture, true);
       pointerDownRef.current = null;
+      clearClickSuppression();
     };
   }, [reviewBodyRef]);
 

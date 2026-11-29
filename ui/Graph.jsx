@@ -495,7 +495,8 @@ export default function Graph({
       aria-label={ui("知识图谱画布")}
       onKeyDown={onKeyDown}
     >
-      <div className="graph-toolbar">
+      <div className="graph-toolbar" data-tour="graph-head">
+        {onOpenOutline && <Button size="sm" variant="link" icon="arrow-left" data-usage="graph.open-outline" onClick={() => onOpenOutline()}>{ui("回到总纲")}</Button>}
         <SegmentedControl size="sm" label={ui("视图模式")} value={mode} disabled={busy} onChange={setMode}
           options={[
             { value: "structure", label: ui("知识结构") },

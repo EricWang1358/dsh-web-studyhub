@@ -312,6 +312,23 @@ test('#1240: pre-upgrade sessions with legacy origin_snapshot continue when ques
   );
 });
 
+test('sessions saved before the companion lesson link left the question content continue when the question is unchanged', async t => {
+  const { service, run } = await setupQuizTeaching(t);
+  const session = await service.call('teach.start', { runId: run.id });
+  await service.store.update(s => {
+    const card = s.runs[0].entries[0].card;
+    card.companionRef = { companionId: 'comp-1', anchor: '#2', slide: 2, label: 'Slide 2' };
+    // What the previous release saved: the question content with the companion link still counted in.
+    const notQuestion = new Set(NON_CONTENT_CARD_FIELDS.filter(field => field !== 'companionRef'));
+    const before = Object.fromEntries(Object.entries(card).filter(([key]) => !notQuestion.has(key)));
+    s.teaching[0].origin_snapshot = createHash('sha256').update(JSON.stringify(before)).digest('hex');
+  });
+  service.complete = async () => { throw new Error('Cache must reuse the saved session'); };
+  assert.equal((await service.call('teach.start', { runId: run.id })).id, session.id);
+  service.complete = async () => JSON.stringify({ passed: true, feedback: '继续' });
+  assert.equal((await service.call('teach.answer', { id: session.id, stepIndex: 0, answer: '正交基' })).index, 1);
+});
+
 test('#1240: teach.start sends stripped question content without terms, translation, followups or other non-content fields', async t => {
   let capturedPrompt = null;
   const { service } = await setupQuizTeaching(t, {

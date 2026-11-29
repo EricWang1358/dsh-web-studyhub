@@ -23,6 +23,7 @@ import {
   currentDeckIdOf,
   extractFeedback,
   resolveClozeBlanks,
+  reviewEntryKey,
   skipTargetIndex,
   type CardFeedbackShape,
 } from './review-helpers.js';
@@ -41,6 +42,7 @@ export interface UseReviewRoundActionsParams {
   cardId: string | null;
   isRubricEligibleKind: boolean;
   isSelfGraded: boolean;
+  canSelfReport: boolean;
   revealed: boolean;
   feedback: CardFeedbackShape | null;
   busy: boolean;
@@ -49,7 +51,6 @@ export interface UseReviewRoundActionsParams {
   mountedRef: MutableRefObject<boolean>;
   busyRef: MutableRefObject<boolean>;
   runRef: MutableRefObject<ReviewRun | null>;
-  currentCardIdRef: MutableRefObject<string | null>;
   selectedIdsRef: MutableRefObject<string[]>;
   clozeInputsRef: MutableRefObject<Record<string, string>>;
   openDraftRef: MutableRefObject<string>;
@@ -77,6 +78,7 @@ export function useReviewRoundActions(p: UseReviewRoundActionsParams) {
     cardId,
     isRubricEligibleKind,
     isSelfGraded,
+    canSelfReport,
     revealed,
     feedback,
     busy,
@@ -85,7 +87,6 @@ export function useReviewRoundActions(p: UseReviewRoundActionsParams) {
     mountedRef,
     busyRef,
     runRef,
-    currentCardIdRef,
     selectedIdsRef,
     clozeInputsRef,
     openDraftRef,
@@ -164,7 +165,7 @@ export function useReviewRoundActions(p: UseReviewRoundActionsParams) {
     (draftPatch: { text?: string; stepInputs?: Record<string, string>; selected?: string[] }) => {
       clearDraftTimer();
       const activeRun = runRef.current;
-      const targetCardId = currentCardIdRef.current;
+      const targetCardId = currentCardId(activeRun);
       if (
         !activeRun?.id ||
         !targetCardId ||
@@ -177,15 +178,14 @@ export function useReviewRoundActions(p: UseReviewRoundActionsParams) {
       }
       const targetRunId = activeRun.id;
       const targetIndex = activeRun.index;
+      const entryKey = reviewEntryKey(activeRun, targetCardId);
       draftTimerRef.current = setTimeout(() => {
         draftTimerRef.current = null;
         if (!mountedRef.current) return;
         const latestRun = runRef.current;
         if (
           !latestRun ||
-          latestRun.id !== targetRunId ||
-          latestRun.index !== targetIndex ||
-          currentCardIdRef.current !== targetCardId ||
+          reviewEntryKey(latestRun) !== entryKey ||
           latestRun.complete ||
           latestRun.closed ||
           latestRun.feedback
@@ -200,13 +200,18 @@ export function useReviewRoundActions(p: UseReviewRoundActionsParams) {
         }).catch(() => undefined);
       }, DRAFT_SAVE_DEBOUNCE_MS);
     },
-    [clearDraftTimer, host, draftTimerRef, mountedRef, runRef, currentCardIdRef],
+    [clearDraftTimer, host, draftTimerRef, mountedRef, runRef],
   );
+
+  const setReviewRun = useCallback((next: ReviewRun | null) => {
+    runRef.current = next;
+    setRun(next);
+  }, [runRef, setRun]);
 
   const applyRun = useCallback(
     (next: ReviewRun | null, shouldRefreshSnapshot = false) => {
       if (!mountedRef.current) return;
-      setRun(next);
+      setReviewRun(next);
       setLoadError(null);
       if (next?.id && !next.complete && !next.closed) {
         setActiveRunId(next.id);
@@ -215,7 +220,7 @@ export function useReviewRoundActions(p: UseReviewRoundActionsParams) {
       }
       if (shouldRefreshSnapshot) void refresh();
     },
-    [mountedRef, setRun, setLoadError, setActiveRunId, refresh],
+    [mountedRef, setReviewRun, setLoadError, setActiveRunId, refresh],
   );
 
   const loadInitialRun = useCallback(
@@ -265,7 +270,7 @@ export function useReviewRoundActions(p: UseReviewRoundActionsParams) {
         if (restoredRun) {
           if (pendingRestore && (restoredRun.complete || restoredRun.closed)) {
             setLoading(false);
-            setRun(null);
+            setReviewRun(null);
             setEndedRestoreFrame(pendingRestore);
             return;
           }
@@ -282,7 +287,7 @@ export function useReviewRoundActions(p: UseReviewRoundActionsParams) {
         }
         if (pendingRestore) {
           setLoading(false);
-          setRun(null);
+          setReviewRun(null);
           setEndedRestoreFrame(pendingRestore);
           return;
         }
@@ -304,7 +309,7 @@ export function useReviewRoundActions(p: UseReviewRoundActionsParams) {
       if (startRes.ok && startRes.value) {
         applyRun(startRes.value);
       } else {
-        setRun(null);
+        setReviewRun(null);
         setLoadError(startRes.error?.message || t(lang, '当前没有待复习题目', 'No questions due right now'));
       }
     },
@@ -324,7 +329,7 @@ export function useReviewRoundActions(p: UseReviewRoundActionsParams) {
       setLoading,
       setLoadError,
       setEndedRestoreFrame,
-      setRun,
+      setReviewRun,
     ],
   );
 
@@ -448,6 +453,20 @@ export function useReviewRoundActions(p: UseReviewRoundActionsParams) {
     ],
   );
 
+  const handleSelfReport = useCallback(() => {
+    if (!run?.id || !cardId || busyRef.current || busy || !canSelfReport) return;
+    clearDraftTimer();
+    void runAction(() =>
+      answerReview(host, {
+        runId: run.id,
+        cardId,
+        selfReport: true,
+        ...(openDraft.length > 0 ? { draft: { text: openDraft } } : {}),
+        queueVersion: run.queueVersion ?? 0,
+      }),
+    );
+  }, [run, cardId, busyRef, busy, canSelfReport, clearDraftTimer, openDraft, runAction, host]);
+
   const handleMove = useCallback(
     (direction: -1 | 1) => {
       if (!run?.id || busyRef.current || busy) return;
@@ -456,13 +475,18 @@ export function useReviewRoundActions(p: UseReviewRoundActionsParams) {
         return;
       }
       if (direction === 1 && revealed && !feedback && isSelfGraded) {
-        notify(t(lang, '请先用 [0-5] 评分', 'Rate with [0-5] first'), 'info');
+        notify(
+          canSelfReport
+            ? t(lang, '请先按 [P] 记为写完了（自报），或输入作答后按 [G] AI 评分', 'First press [P] to self-report, or type an answer and press [G] for AI grading')
+            : t(lang, '请先用 [0-5] 评分', 'Rate with [0-5] first'),
+          'info',
+        );
         return;
       }
       clearDraftTimer();
       void runAction(() => moveReview(host, run.id, { direction }));
     },
-    [run, busyRef, busy, feedback, revealed, isSelfGraded, clearDraftTimer, runAction, host, notify, lang],
+    [run, busyRef, busy, feedback, revealed, isSelfGraded, canSelfReport, clearDraftTimer, runAction, host, notify, lang],
   );
 
   const handleSkip = useCallback(() => {
@@ -566,6 +590,7 @@ export function useReviewRoundActions(p: UseReviewRoundActionsParams) {
     handleSubmitChoice,
     handleSubmitCloze,
     handleFsrsGrade,
+    handleSelfReport,
     handleMove,
     handleSkip,
     handleUndo,

@@ -3,7 +3,7 @@
    request (stages, prompt order, protocol checks) is the task console's 实际请求, not this page. */
 import { ui, uiFormat } from './i18n.js';
 import { kinds as kindNames } from './shared.js';
-import { customCountOf, DIFFICULTIES, languageLabel, NOTATION_CHOICES, kindsOfForm } from './generate-form.js';
+import { customCountOf, DIFFICULTIES, languageLabel, learnerLevelLabel, NOTATION_CHOICES, kindsOfForm } from './generate-form.js';
 import { splitCount } from '../lib/generation-settings.js';
 import { groupSourcesByDocument } from '../lib/source-groups.js';
 import { displayTitle } from '../lib/document-title.js';
@@ -42,6 +42,8 @@ export function previewRows({ gen = {}, sources = [], sourceIds = [], plannedGoa
     rows.push({ key: 'questions', label: ui('题型与题数'), value: uiFormat('{0}（题数按覆盖强度定）', [kinds.map((kind) => kindNames[kind]).join(' · ')]) });
   }
   rows.push({ key: 'difficulty', label: ui('难度'), value: DIFFICULTIES.find((item) => item.value === gen.difficulty)?.label || DIFFICULTIES[0].label });
+  const learnerLevel = gen.learnerLevel && learnerLevelLabel(gen.learnerLevel);
+  if (learnerLevel) rows.push({ key: 'learnerLevel', label: ui('学习者基础'), value: learnerLevel });
   rows.push({ key: 'language', label: ui('语言'), value: languageLabel(gen.language) });
   rows.push({ key: 'notation', label: ui('公式写法'), value: NOTATION_CHOICES.find((item) => item.value === (gen.notation ?? 'auto'))?.label || NOTATION_CHOICES[0].label });
   if (String(gen.focus ?? '').trim()) rows.push({ key: 'focus', label: ui('这次想练'), value: String(gen.focus).trim() });

@@ -1064,7 +1064,7 @@ describe('Domain Sources Operations: Pins, Reread, Links, Batch, Original File &
           s.includes('8%') &&
           s.includes('[薄弱]') &&
           s.includes('[到期]') &&
-          s.includes('[新题]') &&
+          s.includes('[未学]') &&
           s.includes('split votes') &&
           s.includes('When is a Raft log entry'),
         { label: 'Tab 2 Linked Cards rendered in zh 120x36' },
@@ -1072,7 +1072,7 @@ describe('Domain Sources Operations: Pins, Reread, Links, Batch, Original File &
       tty.assertHealthyScreen(tab2Wide, 120, 36, 'SourceCoverageModal Tab 2 zh 120x36');
       assert.ok(tab2Wide.includes('[薄弱]'));
       assert.ok(tab2Wide.includes('[到期]'));
-      assert.ok(tab2Wide.includes('[新题]'));
+      assert.ok(tab2Wide.includes('[未学]'));
 
       tty.resize(80, 24);
       const tab2Narrow = await tty.waitFor(
@@ -1144,17 +1144,17 @@ describe('Domain Sources Operations: Pins, Reread, Links, Batch, Original File &
       const tab2WideEn = await tty.waitFor(
         (s) =>
           s.includes('Mastery') &&
-          s.includes('[weak]') &&
+          s.includes('[Needs practice]') &&
           s.includes('[due]') &&
-          s.includes('[new]') &&
-          s.includes('split votes'),
+          s.includes('[New]') &&
+          s.includes('How does Raft prevent'),
         { label: 'SourceCoverageModal Tab 2 rendered (en ascii 120x36)' },
       );
       tty.assertHealthyScreen(tab2WideEn, 120, 36, 'SourceCoverageModal Tab 2 en ascii 120x36');
       tty.assertAsciiPure(tab2WideEn, 'SourceCoverageModal Tab 2 en ascii 120x36 pure');
-      assert.ok(tab2WideEn.includes('[weak]'));
+      assert.ok(tab2WideEn.includes('[Needs practice]'));
       assert.ok(tab2WideEn.includes('[due]'));
-      assert.ok(tab2WideEn.includes('[new]'));
+      assert.ok(tab2WideEn.includes('[New]'));
 
       tty.send('\x1b');
       const closedEn = await tty.waitFor(
@@ -1167,7 +1167,7 @@ describe('Domain Sources Operations: Pins, Reread, Links, Batch, Original File &
       tty.send('V');
       await tty.waitFor((s) => s.includes('2:Linked Cards'), { label: 'SourceCoverageModal reopened (en)' });
       tty.send('2');
-      await tty.waitFor((s) => s.includes('split votes'), { label: 'Tab 2 loaded again (en)' });
+      await tty.waitFor((s) => s.includes('[Needs practice] How does Raft prevent'), { label: 'Tab 2 loaded again (en)' });
       tty.send('p');
       const reviewScreen = await tty.waitFor(
         (s) =>

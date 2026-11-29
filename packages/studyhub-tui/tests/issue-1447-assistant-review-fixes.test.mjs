@@ -184,8 +184,8 @@ describe('#1447 · 2) 改判分数 only uses the grade the learner named', () =>
   });
 
   test('the preview follows the backend rule (grade >= 3 counts as correct)', () => {
-    assert.match(parseAssistantIntent('改判为2分', ctx).previewMessage, /未掌握/);
-    assert.match(parseAssistantIntent('改判为5分', ctx).previewMessage, /掌握/);
+    assert.match(parseAssistantIntent('改判为2分', ctx).previewMessage, /本题未达标/);
+    assert.match(parseAssistantIntent('改判为5分', ctx).previewMessage, /本题达标/);
   });
 
   test('the parsed grade drives the real review.grade.adjust handler', async (t) => {

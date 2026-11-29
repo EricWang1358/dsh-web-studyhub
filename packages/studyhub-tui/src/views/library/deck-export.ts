@@ -1,6 +1,12 @@
 import type { UiLanguage } from '../../types/contracts.js';
 import { t } from '../../state/store.js';
 import { atomicWriteExportText, defaultBackupFilePath } from '../../host/atomic-write.js';
+import {
+  filterRenderableOptions,
+  formatOptionTag,
+  resolveCardPromptText,
+  resolveExportReferenceAnswer,
+} from '../../render/card-text.js';
 
 export interface DeckExportOption {
   id?: string;
@@ -34,11 +40,6 @@ function localDayKey(value: Date | string | number): string {
   const d = value instanceof Date ? value : new Date(value);
   if (Number.isNaN(d.getTime())) return '';
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-
-function optTag(id: string | undefined, idx: number): string {
-  const s = (id ?? '').trim();
-  return s ? (/^[a-z]$/i.test(s) ? s.toUpperCase() : s) : String.fromCharCode(65 + (idx % 26));
 }
 
 /** Format a deck and its cards into a printable Markdown study sheet with collapsible answers. */
@@ -76,22 +77,26 @@ export function formatDeckMarkdown({
     const kind = String(c.kind || 'card').trim();
     const topic = String(c.topic || '').trim();
     const badges = [`\`${kind}\``, ...(topic ? [`\`${topic}\``] : [])].join(' ');
-    const prompt = String(c.cloze?.text || c.prompt || t(lang, '（无题干）', '(No prompt)')).trim();
+    const prompt = resolveCardPromptText({
+      kind: c.kind,
+      clozeText: c.cloze?.text,
+      prompt: c.prompt,
+      emptyLabel: t(lang, '（无题干）', '(No prompt)'),
+    });
     lines.push('', `## ${i + 1}. ${topic || t(lang, `第 ${i + 1} 题`, `Card ${i + 1}`)}`, '', badges, '', prompt);
-    const opts: readonly DeckExportOption[] = Array.isArray(c.options)
-      ? c.options.filter((o): o is DeckExportOption => Boolean(o && (o.text || o.id)))
-      : [];
+    const opts = filterRenderableOptions(c.options);
     if (opts.length > 0) {
       lines.push('');
-      opts.forEach((o, oi) => lines.push(`- **${optTag(o.id, oi)}.** ${String(o.text ?? '').trim()}`));
+      opts.forEach((o, oi) => lines.push(`- **${formatOptionTag(o.id, oi)}.** ${String(o.text ?? '').trim()}`));
     }
-    const optAns = opts
-      .map((o, oi) => (o.correct ? `${optTag(o.id, oi)}. ${String(o.text ?? '').trim()}` : ''))
-      .filter(Boolean)
-      .join('; ');
-    const clozeAnswers: readonly { id?: string; value?: string }[] = Array.isArray(c.cloze?.answers) ? c.cloze.answers : [];
-    const clozeAns = clozeAnswers.map((a) => String(a?.value ?? '').trim()).filter(Boolean).join('; ');
-    const ans = String(c.correctAnswer || c.answer || optAns || clozeAns || c.rubric || '').trim();
+    const ans = resolveExportReferenceAnswer({
+      kind: c.kind,
+      options: opts,
+      clozeAnswers: c.cloze?.answers,
+      fallbackCorrectAnswer: c.correctAnswer,
+      answer: c.answer,
+      rubric: c.rubric,
+    });
     const hint = String(c.hint || '').trim();
     const expl = String(c.explanation || '').trim();
     lines.push('', '<details>', '<summary>参考答案与解析 / Answer & Explanation</summary>', '');

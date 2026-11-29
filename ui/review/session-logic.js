@@ -106,6 +106,19 @@ export function finishedTask(watched, tasks, cardId) {
 export const pendingCount = (run) => (run?.mode === 'exam' ? 0 : (run?.navigation || []).filter((item) => !item.answered && !item.retry).length);
 /** A grade job of the round is still running (#1031): its result page keeps asking the host until the grade lands. */
 export const gradeRunning = (run) => !!run && run.mode !== 'exam' && (run.navigation || []).some((item) => item.grading);
+/** The three correction surfaces act on the same entry, even if it isn't on screen. */
+export function correctionActions(run, row, reviewAct) {
+  if (!reviewAct || run.mode === 'exam') return {};
+  const target = { entryIndex: row.entryIndex, cardId: row.cardId, deckId: row.deckId };
+  const { feedback } = row;
+  return {
+    onAck: feedback?.correctionPending ? () => reviewAct('review.correction.ack', target) : undefined,
+    onAdjust: !run.closed && !row.retry && feedback?.rubric && !feedback.taskCheck
+      ? (grade) => reviewAct('review.grade.adjust', { ...target, grade }) : undefined,
+    ackQueuesRetry: !run.closed,
+  };
+}
+
 /** A finished round whose AI grades are not all read (#1031): one still running, or a miss graded after the learner left it waiting under 待看订正.
     Its result page stays put: the autopilot does not carry on. */
 export const gradesOutstanding = (run) => !!run && run.mode !== 'exam' && (run.correctionsPending > 0 || gradeRunning(run));
@@ -209,7 +222,7 @@ export function shortcutAction(event, ctx) {
   const taskCard = run.mode !== 'flashcard' && run.card.kind === 'task';
   const flipsOnly = !choice && !isCloze && !rubricCard && !taskCard;
   const revealedNow = !!(run.revealed || ctx.showBack);
-  if (!choice && !isCloze && !taskCard && revealedNow && !run.feedback && /^[0-5]$/.test(event.key)) return result({ type: 'answer', args: { grade: Number(event.key) } }, true);
+  if (!choice && !isCloze && !rubricCard && !taskCard && revealedNow && !run.feedback && /^[0-5]$/.test(event.key)) return result({ type: 'answer', args: { grade: Number(event.key) } }, true);
   if (event.key === 'Enter') {
     if (run.feedback || run.grading) return result({ type: 'move', direction: 1 }, true);
     if (choice && run.card.multiple && ctx.selected.length) return result({ type: 'answer', args: { selected: ctx.selected } }, true);

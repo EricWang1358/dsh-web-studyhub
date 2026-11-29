@@ -31,9 +31,17 @@
     gap: var(--space-1);
     font-size: var(--fs-sm);
   }
-  .study-app[data-craft='refined'] :where(.sh-btn--flush-start, .sh-btn--flush-end),
-  .study-seat[data-craft='refined'] :where(.sh-btn--flush-start, .sh-btn--flush-end) {
+  .study-app[data-craft='refined'] :where(.sh-btn--flush-start, .sh-btn--flush-end, .sh-btn--tight, .sh-flush-row .sh-btn),
+  .study-seat[data-craft='refined'] :where(.sh-btn--flush-start, .sh-btn--flush-end, .sh-btn--tight, .sh-flush-row .sh-btn) {
     --sh-btn-px: var(--space-2);
+  }
+  /* A hung tooltip anchor moves by a small button's padding (components.css .sh-hang-anchor): this look's small padding is the smaller one. */
+  .study-app[data-craft='refined'] {
+    --hang-anchor-px: var(--space-2-5);
+  }
+  .study-app[data-craft='refined'] :where(.sh-btn--snug),
+  .study-seat[data-craft='refined'] :where(.sh-btn--snug) {
+    --sh-btn-px: var(--space-3);
   }
   .study-app[data-craft='refined'] :where(.sh-btn--link),
   .study-seat[data-craft='refined'] :where(.sh-btn--link) {
@@ -131,7 +139,7 @@
   }
   .study-app[data-craft='refined'] .brand small,
   .study-app[data-craft='refined'] .nav-count,
-  .study-app[data-craft='refined'] .top-status,
+  .study-app[data-craft='refined'] .environment-status,
   .study-app[data-craft='refined'] .section-heading h2 span,
   .study-app[data-craft='refined'] .map-legend,
   .study-app[data-craft='refined'] .mastery-value,
@@ -142,8 +150,6 @@
   .study-app[data-craft='refined'] .resume > span:last-child,
   .study-app[data-craft='refined'] .desk-mastery-label,
   .study-app[data-craft='refined'] .desk-mastery-all,
-  .study-app[data-craft='refined'] .desk-next-label,
-  .study-app[data-craft='refined'] .desk-next-topic small,
   .study-app[data-craft='refined'] .today-card-head,
   .study-app[data-craft='refined'] .wb-filter-result,
   .study-app[data-craft='refined'] .question-toolbar .tool-icon {

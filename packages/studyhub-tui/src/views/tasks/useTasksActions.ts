@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useRef } from 'react';
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import { tmpdir } from 'node:os';
 import type { HostClient, ToastItem, UiLanguage } from '../../types/contracts.js';
@@ -12,6 +12,10 @@ import {
   type JobRecord,
 } from './tasks-model.js';
 
+export interface JobConfirmation {
+  readonly job: JobRecord;
+}
+
 export interface UseTasksActionsParams {
   host: HostClient;
   lang: UiLanguage;
@@ -22,23 +26,29 @@ export interface UseTasksActionsParams {
   mountedRef: MutableRefObject<boolean>;
   setLiveJobs: Dispatch<SetStateAction<Array<Record<string, unknown>> | null>>;
   setControlOverrides: Dispatch<SetStateAction<Record<string, ControlOverride>>>;
-  setConfirmDeleteTarget: Dispatch<SetStateAction<JobRecord | null>>;
-  setConfirmPurgeTraceTarget: Dispatch<SetStateAction<JobRecord | null>>;
+  setConfirmDeleteTarget: Dispatch<SetStateAction<JobConfirmation | null>>;
+  setConfirmPurgeTraceTarget: Dispatch<SetStateAction<JobConfirmation | null>>;
   setTraceReloadTick: Dispatch<SetStateAction<number>>;
 }
 
 export interface TasksActions {
-  busy: boolean;
-  syncLiveAndRefresh: () => Promise<void>;
   handleCancel: () => Promise<void>;
   handleArchive: () => Promise<void>;
-  handleDeleteConfirm: (explicitJob?: JobRecord | null) => Promise<void>;
+  handleDeleteConfirm: (confirmation: JobConfirmation) => Promise<void>;
   handleExportTrace: () => Promise<void>;
-  handlePurgeTraceConfirm: (explicitJob?: JobRecord | null) => Promise<void>;
+  handlePurgeTraceConfirm: (confirmation: JobConfirmation) => Promise<void>;
   handleTogglePause: () => Promise<void>;
   handleStartParallel: () => Promise<void>;
   handleAdjustConcurrency: (delta: -1 | 1) => Promise<void>;
   handleRecoverInterrupted: () => Promise<void>;
+}
+
+function closeConfirmation(
+  setTarget: Dispatch<SetStateAction<JobConfirmation | null>>,
+  confirmation: JobConfirmation,
+): void {
+  // A user can dismiss this confirmation and reopen one for the same job while the request runs.
+  setTarget((current) => (current === confirmation ? null : current));
 }
 
 export function useTasksActions({
@@ -55,23 +65,34 @@ export function useTasksActions({
   setConfirmPurgeTraceTarget,
   setTraceReloadTick,
 }: UseTasksActionsParams): TasksActions {
-  const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
 
   const runBusy = useCallback(
     async (task: () => Promise<void>) => {
       if (busyRef.current) return;
       busyRef.current = true;
-      setBusy(true);
       try {
         await task();
+      } catch (err) {
+        // Callers fire these with `void`, so a throw here (e.g. a failing refresh) would be an unhandled rejection
+        // with no feedback (#1623). Report it instead.
+        if (mountedRef.current) {
+          const msg = err instanceof Error ? err.message : String(err);
+          notify(t(lang, `操作失败：${msg}`, `Action failed: ${msg}`), 'error');
+        }
       } finally {
         busyRef.current = false;
-        if (mountedRef.current) setBusy(false);
       }
     },
-    [mountedRef],
+    [lang, mountedRef, notify],
   );
+
+  /** A confirm pressed while another action runs is refused with a reason, not silently (#1623). */
+  const refuseWhileBusy = useCallback((): boolean => {
+    if (!busyRef.current) return false;
+    notify(t(lang, '上一个操作还在进行', 'The previous action is still running'), 'info');
+    return true;
+  }, [lang, notify]);
 
   const resolveLibraryRoot = useCallback((): string => {
     const hostWithInfo = host as HostClient & { getInfo?: () => { libraryRoot?: string } | null };
@@ -95,7 +116,7 @@ export function useTasksActions({
 
   const handleCancel = useCallback(async () => {
     const targetJob = selectedJob;
-    if (!targetJob || busy || busyRef.current) return;
+    if (!targetJob || busyRef.current) return;
     if (!ACTIVE_STATUSES.has(targetJob.status)) {
       notify(t(lang, '该任务已结束，无需取消', 'Job is already finished'), 'info');
       return;
@@ -112,11 +133,11 @@ export function useTasksActions({
         notify(t(lang, '已请求取消任务', 'Job cancel requested'), 'success');
       }
     });
-  }, [busy, host, lang, mountedRef, notify, refresh, runBusy, selectedJob]);
+  }, [host, lang, mountedRef, notify, refresh, runBusy, selectedJob]);
 
   const handleArchive = useCallback(async () => {
     const targetJob = selectedJob;
-    if (!targetJob || busy || busyRef.current) return;
+    if (!targetJob || busyRef.current) return;
     if (ACTIVE_STATUSES.has(targetJob.status)) {
       notify(t(lang, '运行中的任务无法归档', 'Running jobs cannot be archived'), 'info');
       return;
@@ -159,17 +180,17 @@ export function useTasksActions({
         notify(t(lang, '任务已归档', 'Job archived'), 'success');
       }
     });
-  }, [busy, host, lang, mountedRef, notify, refresh, runBusy, selectedJob]);
+  }, [host, lang, mountedRef, notify, refresh, runBusy, selectedJob]);
 
   const handleDeleteConfirm = useCallback(
-    async (explicitJob?: JobRecord | null) => {
-      const targetJob = explicitJob ?? selectedJob;
-      if (!targetJob || busy || busyRef.current) return;
+    async (confirmation: JobConfirmation) => {
+      if (refuseWhileBusy()) return;
+      const targetJob = confirmation.job;
       await runBusy(async () => {
         const dismissRes = await tryAction(host, 'job.dismiss', { jobId: targetJob.id });
         if (!mountedRef.current) return;
         if (dismissRes.ok) {
-          setConfirmDeleteTarget(null);
+          closeConfirmation(setConfirmDeleteTarget, confirmation);
           await refresh();
           if (mountedRef.current) {
             notify(t(lang, '任务记录已移除', 'Job removed'), 'success');
@@ -182,7 +203,7 @@ export function useTasksActions({
           missing?: string[];
         }>(host, 'job.delete', { jobIds: [targetJob.id] });
         if (!mountedRef.current) return;
-        setConfirmDeleteTarget(null);
+        closeConfirmation(setConfirmDeleteTarget, confirmation);
         if (!delRes.ok) {
           notify(delRes.error?.message || t(lang, '删除任务失败', 'Delete failed'), 'error');
           return;
@@ -214,12 +235,12 @@ export function useTasksActions({
         }
       });
     },
-    [busy, host, lang, mountedRef, notify, refresh, runBusy, selectedJob, setConfirmDeleteTarget],
+    [host, lang, mountedRef, notify, refresh, refuseWhileBusy, runBusy, setConfirmDeleteTarget],
   );
 
   const handleExportTrace = useCallback(async () => {
     const targetJob = selectedJob;
-    if (!targetJob || busy || busyRef.current) return;
+    if (!targetJob || busyRef.current) return;
     await runBusy(async () => {
       try {
         const res = await tryAction<{
@@ -255,18 +276,18 @@ export function useTasksActions({
         }
       }
     });
-  }, [busy, host, lang, mountedRef, notify, resolveLibraryRoot, runBusy, selectedJob]);
+  }, [host, lang, mountedRef, notify, resolveLibraryRoot, runBusy, selectedJob]);
 
   const handlePurgeTraceConfirm = useCallback(
-    async (explicitJob?: JobRecord | null) => {
-      const targetJob = explicitJob ?? selectedJob;
-      if (!targetJob || busy || busyRef.current) return;
+    async (confirmation: JobConfirmation) => {
+      if (refuseWhileBusy()) return;
+      const targetJob = confirmation.job;
       await runBusy(async () => {
         const res = await tryAction<{ jobId?: string; removed?: number }>(host, 'job.trace.delete', {
           jobId: targetJob.id,
         });
         if (!mountedRef.current) return;
-        setConfirmPurgeTraceTarget(null);
+        closeConfirmation(setConfirmPurgeTraceTarget, confirmation);
         if (!res.ok) {
           notify(res.error?.message || t(lang, '清空调用轨迹失败', 'Failed to purge traces'), 'error');
           return;
@@ -288,11 +309,21 @@ export function useTasksActions({
         }
       });
     },
-    [busy, host, lang, mountedRef, notify, refresh, runBusy, selectedJob, setConfirmPurgeTraceTarget, setTraceReloadTick],
+    [
+      host,
+      lang,
+      mountedRef,
+      notify,
+      refresh,
+      refuseWhileBusy,
+      runBusy,
+      setConfirmPurgeTraceTarget,
+      setTraceReloadTick,
+    ],
   );
 
   const handleTogglePause = useCallback(async () => {
-    if (busy || busyRef.current) return;
+    if (busyRef.current) return;
     const targetJob = selectedJob;
     if (!targetJob) {
       notify(t(lang, '请先选择一个任务', 'Select a job first'), 'info');
@@ -362,10 +393,10 @@ export function useTasksActions({
         'success',
       );
     });
-  }, [busy, host, lang, mountedRef, notify, runBusy, selectedJob, setControlOverrides, syncLiveAndRefresh]);
+  }, [host, lang, mountedRef, notify, runBusy, selectedJob, setControlOverrides, syncLiveAndRefresh]);
 
   const handleStartParallel = useCallback(async () => {
-    if (busy || busyRef.current) return;
+    if (busyRef.current) return;
     const targetJob = selectedJob;
     if (!targetJob) {
       notify(t(lang, '请先选择一个排队中的任务', 'Select a queued job first'), 'info');
@@ -396,11 +427,11 @@ export function useTasksActions({
       if (!mountedRef.current) return;
       notify(res.value?.note || t(lang, '已要求并行启动该任务', 'Job promoted to run in parallel'), 'success');
     });
-  }, [busy, host, lang, mountedRef, notify, runBusy, selectedJob, syncLiveAndRefresh]);
+  }, [host, lang, mountedRef, notify, runBusy, selectedJob, syncLiveAndRefresh]);
 
   const handleAdjustConcurrency = useCallback(
     async (delta: -1 | 1) => {
-      if (busy || busyRef.current) return;
+      if (busyRef.current) return;
       const targetJob = selectedJob;
       if (!targetJob) {
         notify(t(lang, '请先选择一个任务', 'Select a job first'), 'info');
@@ -470,11 +501,11 @@ export function useTasksActions({
         notify(t(lang, `并发数已调整为 ${confirmed}x`, `Concurrency updated to ${confirmed}x`), 'success');
       });
     },
-    [busy, host, lang, mountedRef, notify, runBusy, selectedJob, setControlOverrides, syncLiveAndRefresh],
+    [host, lang, mountedRef, notify, runBusy, selectedJob, setControlOverrides, syncLiveAndRefresh],
   );
 
   const handleRecoverInterrupted = useCallback(async () => {
-    if (busy || busyRef.current) return;
+    if (busyRef.current) return;
     await runBusy(async () => {
       const res = await tryAction<{ recovered?: number }>(host, 'coverage.recover', {});
       if (!mountedRef.current) return;
@@ -494,11 +525,9 @@ export function useTasksActions({
         notify(t(lang, '当前没有可恢复的中断任务', 'No interrupted jobs to recover'), 'info');
       }
     });
-  }, [busy, host, lang, mountedRef, notify, runBusy, syncLiveAndRefresh]);
+  }, [host, lang, mountedRef, notify, runBusy, syncLiveAndRefresh]);
 
   return {
-    busy,
-    syncLiveAndRefresh,
     handleCancel,
     handleArchive,
     handleDeleteConfirm,

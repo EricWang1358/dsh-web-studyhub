@@ -40,7 +40,7 @@ const bandUnderSummary = page => page.evaluate(() => {
 
 test('#1082: 更多选项 open says its hint on one line whatever is chosen (no empty band under it), shut says the chosen pieces, and no line of pieces starts with 「·」', { timeout: 600000 }, async t => {
   if (state.skip) { t.skip(state.skip); return; }
-  const hints = { en: 'Count, focus, difficulty, cost, extras', zh: '题量、想练什么、难度、花费、额外要求' };
+  const hints = { en: 'Count, focus, difficulty, cost, custom', zh: '题量、想练什么、难度、花费、定制' };
   for (const [lang, width] of [['en', 420], ['en', 320], ['zh', 420], ['zh', 320]]) {
     const tag = `${lang} ${width}`;
     const { page, errors, context } = await openGenerate({ lang, width });
@@ -131,38 +131,47 @@ test('#1082: at 320 and 360, with nothing ticked, the bar says why whole, and ke
   }
 });
 
-test('#1082: the estimate under 帮我想想 is as tall while it is coming as when it is in, so the controls under it in 更多选项 do not move when it lands', { timeout: 300000 }, async t => {
+test('#1082: the one estimate, in the bar (#1753): the bar is as tall while it is coming as when it is in, and neither its button nor the controls of 更多选项 move when it lands', { timeout: 300000 }, async t => {
   if (state.skip) { t.skip(state.skip); return; }
   for (const [lang, width] of [['en', 320], ['en', 420], ['zh', 320], ['zh', 420], ['en', 1440]]) {
     const tag = `${lang} ${width}`;
     const { page, errors, context } = await openGenerate({ lang, width, height: 1400 });
     let release; const held = new Promise(done => { release = done; });
+    // Every estimate the form asks for is held: the bar's one comes for the first time, as on a fresh visit (#1753 keeps ONE estimate, in the bar).
     await page.route('**/api/call', async route => {
       let body = {};
       try { body = JSON.parse(route.request().postData() || '{}'); } catch { /* not JSON */ }
-      if (body.action === 'usage.estimate' && JSON.stringify(body).includes('"suggest"')) await held;
+      if (body.action === 'usage.estimate') await held;
       return route.fallback();
     });
-    // the page again, with the estimate held: it is coming for the first time, as on a fresh visit
+    // the page again, with the estimate held
     await page.reload();
     await page.locator('aside, nav').first().waitFor({ timeout: 30000 });
     await (await revealNavRow(page, 'generate')).dispatchEvent('click');
     await page.locator('[data-tour="generate-sources"] .source-picker__item').first().waitFor({ timeout: 30000 });
     const fold = page.locator('.generate-more').first();
     if (!await fold.evaluate(element => element.open)) await fold.locator(':scope > summary').click();
-    const estimate = page.locator('.generate-more__body [data-token-estimate]').first();
-    await until(async () => (await estimate.getAttribute('data-status')) === 'loading', `${tag}: the estimate is coming`);
+    const box = page.locator('[data-generate-sources], [data-tour="generate-sources"]').first().locator('.source-picker__item input[type="checkbox"]').first();
+    if (!await box.isChecked()) await box.check();
+    const estimate = page.locator('[data-generate-estimate] [data-token-estimate]');
+    await until(async () => (await estimate.count()) === 1 && (await estimate.getAttribute('data-status')) === 'loading', `${tag}: the estimate is coming`);
+    assert.equal(await page.locator('.generate-more__body [data-token-estimate]').count(), 0, `${tag}: 更多选项 repeats no estimate`);
+    await settleAnimations(page);
     await frames(page, 3);
-    const read = () => page.evaluate(() => ({ box: document.querySelector('.generate-more__body [data-token-estimate]').getBoundingClientRect().height,
-      control: document.querySelector('[data-tour="generate-difficulty"] button').getBoundingClientRect().top }));
+    const read = () => page.evaluate(() => ({ bar: document.querySelector('[data-generate-bar]').getBoundingClientRect().height,
+      estimate: document.querySelector('[data-generate-estimate]').getBoundingClientRect().height,
+      control: document.querySelector('[data-tour="generate-difficulty"] button').getBoundingClientRect().top,
+      button: document.querySelector('[data-tour="generate-submit"]').getBoundingClientRect().top }));
     const coming = await read();
     release();
     await until(async () => (await estimate.getAttribute('data-status')) === 'ready', `${tag}: the estimate is in`);
     await frames(page, 3);
     const landed = await read();
-    t.diagnostic(`${tag}: estimate ${coming.box} → ${landed.box}`);
-    assert.ok(Math.abs(landed.box - coming.box) <= 0.5, `${tag}: the estimate keeps its height when it lands (${coming.box} → ${landed.box})`);
+    t.diagnostic(`${tag}: bar ${coming.bar} → ${landed.bar}`);
+    assert.ok(Math.abs(landed.bar - coming.bar) <= 0.5, `${tag}: the bar keeps its height when the estimate lands (${coming.bar} → ${landed.bar})`);
+    assert.ok(Math.abs(landed.estimate - coming.estimate) <= 0.5, `${tag}: the estimate keeps its height when it lands (${coming.estimate} → ${landed.estimate})`);
     assert.ok(Math.abs(landed.control - coming.control) <= 0.5, `${tag}: 难度 stays where it is (${coming.control} → ${landed.control})`);
+    assert.ok(Math.abs(landed.button - coming.button) <= 0.5, `${tag}: the button stays where it is (${coming.button} → ${landed.button})`);
     assert.deepEqual(errors, []);
     await context.close();
   }

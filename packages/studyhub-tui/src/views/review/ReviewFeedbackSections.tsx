@@ -8,11 +8,13 @@ import { Badge, Spinner } from '../../components/Badge.js';
 import { ChromeLabel, LAYOUT_BP, Prose } from '../../layout/index.js';
 import { ClickableBox } from '../../components/mouse.js';
 import { displayWidth, truncateDisplay, wrapDisplay } from '../../render/cjk.js';
+import { cardLevelLabel } from '../../grade-scale.js';
 import { formatOsc8Link } from '../../render/osc8.js';
 import { buildReviewQuickActions } from './quick-actions.js';
 import {
   FSRS_GRADES,
   formatGapDays,
+  wrapIndentedCodeLines,
   type CardSourceLocation,
   type CardFeedbackShape,
   type CardTranslation,
@@ -76,10 +78,11 @@ export function ReviewFeedbackHeader({
           : asciiMode
             ? t(lang, 'x 回答有误', 'x Incorrect')
             : t(lang, '✕ 回答有误', '✕ Incorrect');
+      const level = feedback.level ? cardLevelLabel(String(feedback.level), lang) : '';
       const usedW =
         displayWidth(statusLabel) +
         2 +
-        (feedback.level ? displayWidth(String(feedback.level)) + 3 : 0) +
+        (level ? displayWidth(level) + 3 : 0) +
         (canUndo ? displayWidth(undoLabel) + 3 : 0);
       const fitsInline = Boolean(yoursFull) && usedW + 1 + displayWidth(yoursFull) <= innerW;
       return (
@@ -89,7 +92,7 @@ export function ReviewFeedbackHeader({
               label={statusLabel}
               tone={feedback.correct ? 'success' : feedback.selfReported ? 'neutral' : 'error'}
             />
-            {feedback.level ? <Badge label={String(feedback.level)} tone="accent" variant="soft" /> : null}
+            {level ? <Badge label={level} tone="accent" variant="soft" /> : null}
             {canUndo ? <Badge label={undoLabel} tone="info" variant="soft" /> : null}
             {fitsInline ? <Text color={theme.muted}>{yoursFull}</Text> : null}
           </Box>
@@ -202,6 +205,40 @@ export function ReviewFeedbackHeader({
                 : diff.matched === false
                   ? theme.error
                   : theme.text;
+            const isMultilineDiff = diff.userValue.includes('\n') || diff.expected.includes('\n');
+            if (isMultilineDiff) {
+              // Wrapped pieces keep each line's own indentation; 4 columns are the fixed left gutter below.
+              const userLines = wrapIndentedCodeLines(rawUser.split('\n'), innerW - 4);
+              const expectedLines = diff.expected ? wrapIndentedCodeLines(diff.expected.split('\n'), innerW - 4) : [];
+              return (
+                <Box key={diff.id} flexDirection="column" width={innerW}>
+                  <Box flexDirection="row" width={innerW}>
+                    <Text color={theme.muted}>{`#${diff.index} `}</Text>
+                    <Text color={statusColor} bold>{`${icon} `}</Text>
+                    <Text color={theme.muted}>
+                      {diff.matched === true
+                        ? t(lang, '回答正确', 'Correct')
+                        : t(lang, '你的作答:', 'Yours:')}
+                    </Text>
+                  </Box>
+                  {userLines.map((ln, lineIdx) => (
+                    <Text key={`u-${lineIdx}`} color={userColor}>
+                      {`    ${ln}`}
+                    </Text>
+                  ))}
+                  {showMismatch ? (
+                    <>
+                      <Text color={theme.muted}>{`  ${arrowText.trim()} ${t(lang, '参考答案:', 'Expected:')}`}</Text>
+                      {expectedLines.map((ln, lineIdx) => (
+                        <Text key={`e-${lineIdx}`} color={theme.success} bold>
+                          {`    ${ln}`}
+                        </Text>
+                      ))}
+                    </>
+                  ) : null}
+                </Box>
+              );
+            }
             return (
               <Box key={diff.id} flexDirection="row" width={innerW}>
                 <Box flexShrink={0}>
@@ -309,6 +346,8 @@ export interface ReviewPostAnswerFooterProps {
   citation: CardSourceLocation | null;
   citationUrl: string;
   needsRating: boolean;
+  canSelfReport: boolean;
+  onSelfReport: () => void;
   canRubricGrade: boolean;
   activeRubric: RubricSummaryShape | null;
   intervals: Array<number | null | undefined> | null;
@@ -331,6 +370,8 @@ export function ReviewPostAnswerFooter({
   citation,
   citationUrl,
   needsRating,
+  canSelfReport,
+  onSelfReport,
   canRubricGrade,
   activeRubric,
   intervals,
@@ -377,6 +418,23 @@ export function ReviewPostAnswerFooter({
         </ClickableBox>
       ) : null}
 
+      {canSelfReport && revealed ? (
+        <Box flexDirection="column" marginTop={1} width={innerW}>
+          <ClickableBox clickActive={cardScopeActive} onClick={onSelfReport}>
+            <Text color={theme.accent} bold>
+              {t(lang, '[P] 写完了（自报，未验收）', '[P] Done (self-report, unverified)')}
+            </Text>
+          </ClickableBox>
+          {canRubricGrade && !activeRubric ? (
+            <ClickableBox clickActive={cardScopeActive} onClick={onRubricGrade}>
+              <Text color={theme.ai} bold>
+                {t(lang, '[G] AI 按标准评分', '[G] AI Rubric Grade')}
+              </Text>
+            </ClickableBox>
+          ) : null}
+        </Box>
+      ) : null}
+
       {needsRating ? (
         <Box flexDirection="column" marginTop={1} width={innerW}>
           <Box flexDirection="row" justifyContent="space-between" width={innerW} overflow="hidden">
@@ -396,7 +454,7 @@ export function ReviewPostAnswerFooter({
           <Box flexDirection="row" gap={1} marginTop={0} width={innerW} overflow="hidden">
             {FSRS_GRADES.map((g) => {
               const gap = innerW >= LAYOUT_BP.WIDE && intervals ? formatGapDays(intervals[g.intervalIndex], lang) : '';
-              const textLabel = lang === 'en' ? g.labelEn : g.labelZh;
+              const textLabel = t(lang, g.compactZh, g.compactEn);
               const label =
                 innerW < LAYOUT_BP.SPLIT_COMPACT
                   ? `${g.key}${lang === 'en' ? `:${textLabel}` : textLabel}`

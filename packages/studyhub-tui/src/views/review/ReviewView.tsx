@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Box, Text } from 'ink';
 import { useKeyScope } from '../../input/hooks.js';
 import type { KeyHint, ViewProps } from '../../types/contracts.js';
@@ -14,6 +14,7 @@ import { useFooterHints } from '../../components/hooks.js';
 import { ClickableBox } from '../../components/mouse.js';
 import { saveTuiPreferences } from '../../host/tui-prefs.js';
 import type { PracticeContextFrame } from '../../state/practice-stack.js';
+import { cardRefKey } from '../../state/card-ref.js';
 import { LruCache } from '../../render/lru.js';
 import { renderMarkdownLines } from '../../render/markdown.js';
 import { displayWidth } from '../../render/cjk.js';
@@ -22,6 +23,7 @@ import {
   MAX_TRANSLATION_CACHE,
   buildClozeBlankDiffs,
   canAdjustAiGrade,
+  currentDeckIdOf,
   extractCitation,
   extractFeedback,
   extractReferenceAnswer,
@@ -31,6 +33,7 @@ import {
   normalizeCardKind,
   resolveClozeBlanks,
   resolveOptions,
+  reviewEntryKey,
   type AiTurn,
   type CardFeedbackShape,
   type CardOptionItem,
@@ -42,6 +45,7 @@ import { STUCK_NUDGE_DELAY_MS } from './stuck-nudge.js';
 import {
   EMPTY_CLAIMED_KEYS,
   buildCardClaimedKeys,
+  canReportTask,
   buildPostAnswerMarkdown,
   buildReviewFooterHints,
   buildReviewStemMarkdown,
@@ -126,7 +130,6 @@ export const ReviewView: React.FC<ViewProps & { stuckNudgeDelayMs?: number }> = 
   const [gradeError, setGradeError] = useState<string | null>(null);
   const [showTranslation, setShowTranslation] = useState(false);
   const [translating, setTranslating] = useState(false);
-  const [translationTick, setTranslationTick] = useState(0);
   const [stuckNudgeVisible, setStuckNudgeVisible] = useState(false);
   const [stuckActivityTick, setStuckActivityTick] = useState(0);
   const [wrongStreakBanner, setWrongStreakBanner] = useState<string | null>(null);
@@ -136,9 +139,7 @@ export const ReviewView: React.FC<ViewProps & { stuckNudgeDelayMs?: number }> = 
   const busyRef = useRef(false);
   const translationCacheRef = useRef(new LruCache<string, CardTranslation>(MAX_TRANSLATION_CACHE));
   const nudgeCacheRef = useRef<Map<string, CoachNudgeNote>>(new Map());
-  const currentCardIdRef = useRef<string | null>(null);
   const runRef = useRef<ReviewRun | null>(null);
-  runRef.current = run;
   const selectedIdsRef = useRef<string[]>(selectedIds);
   selectedIdsRef.current = selectedIds;
   const clozeInputsRef = useRef<Record<string, string>>(clozeInputs);
@@ -150,8 +151,9 @@ export const ReviewView: React.FC<ViewProps & { stuckNudgeDelayMs?: number }> = 
   const draftTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const cardId = currentCardId(run);
-  currentCardIdRef.current = cardId;
-  const cardKey = `${run?.id ?? ''}:${run?.index ?? -1}:${cardId ?? ''}`;
+  const deckId = currentDeckIdOf(run);
+  const cardKey = cardId ? cardRefKey(deckId, cardId) : null;
+  const entryKey = reviewEntryKey(run, cardId);
 
   const kind = normalizeCardKind(run);
   const isRubricEligibleKind = isRubricEligibleCardKind(kind, String(run?.card?.kind || ''));
@@ -161,7 +163,8 @@ export const ReviewView: React.FC<ViewProps & { stuckNudgeDelayMs?: number }> = 
   const hasActiveRound = Boolean(run && !isFinished);
   const revealed = Boolean(run?.revealed || feedback);
   const isSelfGraded = kind === 'flashcard' || isRubricEligibleKind;
-  const needsRating = Boolean(run && !isFinished && revealed && !feedback && !gradeResult && isSelfGraded);
+  const canSelfReport = !gradeResult && canReportTask(run, feedback, isFinished);
+  const needsRating = Boolean(run && !isFinished && revealed && !feedback && !gradeResult && isSelfGraded && !canSelfReport);
   const canUndo = Boolean(run && run.mode !== 'exam' && (run as { undoable?: unknown }).undoable);
   const canAdjustGrade = canAdjustAiGrade(run, run ? (run.entry ?? { retry: Boolean(run.retry) }) : null, feedback);
   const canAckCorrection = Boolean(run && !isFinished && run.mode !== 'exam' && feedback?.correctionPending);
@@ -169,7 +172,7 @@ export const ReviewView: React.FC<ViewProps & { stuckNudgeDelayMs?: number }> = 
     run && !isFinished && run.mode !== 'exam' && feedback && typeof feedback.grade === 'number' && feedback.grade < 3,
   );
   const canRedo = Boolean(run && cardId && (revealed || feedback));
-  const nudgeCacheKey = `${run?.id ?? ''}:${run?.index ?? -1}:${cardId ?? ''}:${feedback?.grade ?? ''}:${feedback?.correct ?? ''}`;
+  const nudgeCacheKey = `${entryKey}:${feedback?.grade ?? ''}:${feedback?.correct ?? ''}`;
 
   const options: CardOptionItem[] = useMemo(
     () => resolveOptions(run?.card as Record<string, unknown> | undefined, kind, lang),
@@ -215,8 +218,8 @@ export const ReviewView: React.FC<ViewProps & { stuckNudgeDelayMs?: number }> = 
 
   const roundActions = useReviewRoundActions({
     host, lang, navContext, activeRunId, snapshot, setActiveRunId, notify, refresh,
-    run, cardId, isRubricEligibleKind, isSelfGraded, revealed, feedback, busy, openDraft, endedRestoreFrame,
-    mountedRef, busyRef, runRef, currentCardIdRef, selectedIdsRef, clozeInputsRef, openDraftRef,
+    run, cardId, isRubricEligibleKind, isSelfGraded, canSelfReport, revealed, feedback, busy, openDraft, endedRestoreFrame,
+    mountedRef, busyRef, runRef, selectedIdsRef, clozeInputsRef, openDraftRef,
     pendingDraftRestoreRef, skipUnmountPushRef, draftTimerRef,
     setRun, setLoading, setBusy, setLoadError, setEndedRestoreFrame,
   });
@@ -225,13 +228,13 @@ export const ReviewView: React.FC<ViewProps & { stuckNudgeDelayMs?: number }> = 
 
   const cardActions = useReviewCardActions({
     host, lang, notify, refresh, applyRun, clearDraftTimer,
-    run, cardId, cardKey, kind, isRubricEligibleKind, revealed, feedback,
+    run, cardId, deckId, cardKey, entryKey, kind, isRubricEligibleKind, revealed, feedback,
     busy, gradingBusy, focusBusy, translating, showTranslation,
     userAnswerText, gradeAnswerText, flagReason, focusOverrideByCard, canAdjustGrade, canAckCorrection,
-    mountedRef, busyRef, runRef, currentCardIdRef, translationCacheRef,
+    mountedRef, busyRef, runRef, translationCacheRef,
     setBusy, setFlagModalOpen, setFlagReason, setGradeAdjustModalOpen, setOpenEditing,
     setFocusOverrideByCard, setFocusBusy, setGradingBusy, setGradeResult, setGradeError,
-    setShowTranslation, setTranslating, setTranslationTick,
+    setShowTranslation, setTranslating,
   });
 
   useEffect(() => {
@@ -248,7 +251,7 @@ export const ReviewView: React.FC<ViewProps & { stuckNudgeDelayMs?: number }> = 
     };
   }, [clearDraftTimer, pushCurrentToPracticeStack]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     clearDraftTimer();
     const restored = resolveInitialCardDraft({
       run: runRef.current,
@@ -270,7 +273,7 @@ export const ReviewView: React.FC<ViewProps & { stuckNudgeDelayMs?: number }> = 
     setShowTranslation(false);
     setTranslating(false);
     return () => clearDraftTimer();
-  }, [cardKey, clearDraftTimer]);
+  }, [entryKey, clearDraftTimer]);
 
   useEffect(() => {
     if (!pendingReviewRunSeq) return;
@@ -297,20 +300,21 @@ export const ReviewView: React.FC<ViewProps & { stuckNudgeDelayMs?: number }> = 
         isRubricEligibleKind,
         canAdjustGrade,
         canAckCorrection,
+        canSelfReport,
         kind,
       }),
-    [isActive, run, isFinished, isRubricEligibleKind, canAdjustGrade, canAckCorrection, kind],
+    [isActive, run, isFinished, isRubricEligibleKind, canAdjustGrade, canAckCorrection, canSelfReport, kind],
   );
 
   const hints: KeyHint[] = useMemo(
     () =>
       buildReviewFooterHints({
-        loading, run, isFinished, revealed, feedback, kind, isRubricEligibleKind, needsRating,
+        loading, run, isFinished, revealed, feedback, kind, isRubricEligibleKind, needsRating, canSelfReport,
         canRubricGrade, activeRubric, canAdjustGrade, canAckCorrection, canCoachNudge, canRedo,
         canUndo, mathUnicode, hasCitation: Boolean(citation), lang,
       }),
     [
-      loading, run, isFinished, revealed, feedback, kind, isRubricEligibleKind, needsRating,
+      loading, run, isFinished, revealed, feedback, kind, isRubricEligibleKind, needsRating, canSelfReport,
       canRubricGrade, activeRubric, canAdjustGrade, canAckCorrection, canCoachNudge, canRedo,
       canUndo, mathUnicode, citation, lang,
     ],
@@ -322,7 +326,7 @@ export const ReviewView: React.FC<ViewProps & { stuckNudgeDelayMs?: number }> = 
     keys: cardClaimedKeys,
     onKey: (input, key) =>
       handleReviewCardKey(input, key, {
-        run, busy, lang, mathUnicode, kind, isRubricEligibleKind, needsRating, feedback,
+        run, busy, lang, mathUnicode, kind, isRubricEligibleKind, needsRating, canSelfReport, feedback,
         canAdjustGrade, canAckCorrection, canCoachNudge, citation, options, cursorOpt, selectedIds,
         stuckNudgeVisible, setStuckNudgeVisible,
         bumpStuckActivity: () => setStuckActivityTick((v) => v + 1),
@@ -342,6 +346,7 @@ export const ReviewView: React.FC<ViewProps & { stuckNudgeDelayMs?: number }> = 
         handleSkip: roundActions.handleSkip,
         handleMove: roundActions.handleMove,
         handleFsrsGrade: roundActions.handleFsrsGrade,
+        handleSelfReport: roundActions.handleSelfReport,
         handleReveal: roundActions.handleReveal,
         handleSubmitChoice: roundActions.handleSubmitChoice,
       }),
@@ -364,19 +369,18 @@ export const ReviewView: React.FC<ViewProps & { stuckNudgeDelayMs?: number }> = 
   });
 
   useReviewEffects({
-    run, cardId, cardKey, kind, isFinished, hasActiveRound, revealed, feedback, solution,
+    run, cardId, cardKey, entryKey, kind, isFinished, hasActiveRound, revealed, feedback, solution,
     hasCitation: Boolean(citation), canCoachNudge, nudgeModalOpen, setNudgeModalOpen,
     proactiveHints, isActive, clozeEditing, openEditing, cardScopeActive,
     selectedIds, clozeInputs, openDraft, lang, asciiMode, stuckActivityTick, stuckNudgeDelayMs,
-    sources: snapshot?.sources, mountedRef, currentCardIdRef,
+    sources: snapshot?.sources, mountedRef, runRef,
     setStuckNudgeVisible, setWrongStreakBanner, setFatigueBanner,
   });
 
   const activeTranslation = useMemo<CardTranslation | null>(() => {
-    if (!showTranslation || !cardId) return null;
-    void translationTick;
-    return translationCacheRef.current.get(cardId) ?? null;
-  }, [showTranslation, cardId, translationTick]);
+    if (!showTranslation || !cardKey) return null;
+    return translationCacheRef.current.get(cardKey) ?? null;
+  }, [showTranslation, cardKey]);
 
   const citationUrl = useMemo(() => {
     if (!citation) return '';
@@ -390,28 +394,28 @@ export const ReviewView: React.FC<ViewProps & { stuckNudgeDelayMs?: number }> = 
     return rawPath ? buildFileHyperlinkUrl(rawPath, citation.pageNumber) : '';
   }, [citation, snapshot?.sources]);
 
-  const handleAiHistoryChange = useCallback((targetCardId: string, nextTurns: AiTurn[]) => {
-    setAiHistoryByCard((prev) => ({ ...prev, [targetCardId]: nextTurns }));
+  const handleAiHistoryChange = useCallback((targetCardKey: string, nextTurns: AiTurn[]) => {
+    setAiHistoryByCard((prev) => ({ ...prev, [targetCardKey]: nextTurns }));
   }, []);
 
-  const handleSavedFollowup = useCallback((targetCardId: string, item: SavedFollowupItem) => {
+  const handleSavedFollowup = useCallback((targetCardKey: string, item: SavedFollowupItem) => {
     setSavedFollowupsByCard((prev) => {
-      const existing = prev[targetCardId] ?? [];
+      const existing = prev[targetCardKey] ?? [];
       const idx = existing.findIndex(
         (x) => (item.id && x.id === item.id) || (item.question && x.question === item.question),
       );
       if (idx >= 0) {
         const next = [...existing];
         next[idx] = item;
-        return { ...prev, [targetCardId]: next };
+        return { ...prev, [targetCardKey]: next };
       }
-      return { ...prev, [targetCardId]: [...existing, item] };
+      return { ...prev, [targetCardKey]: [...existing, item] };
     });
   }, []);
 
   const savedFollowupCount = useMemo(
-    () => countSavedFollowups(run, cardId ? savedFollowupsByCard[cardId] ?? [] : []),
-    [run, cardId, savedFollowupsByCard],
+    () => countSavedFollowups(run, cardKey ? savedFollowupsByCard[cardKey] ?? [] : []),
+    [run, cardKey, savedFollowupsByCard],
   );
 
   const stemMarkdown = useMemo(
@@ -462,8 +466,7 @@ export const ReviewView: React.FC<ViewProps & { stuckNudgeDelayMs?: number }> = 
   const atNum = Math.min(totalCount, Number(run.position?.at ?? run.index + 1) || 1);
   const answeredCount = Number(run.answered ?? 0) || 0;
   const topicName = typeof run.card?.topic === 'string' && run.card.topic ? run.card.topic : '';
-  const isCardFocused =
-    cardId && cardId in focusOverrideByCard ? focusOverrideByCard[cardId] : Boolean(run.card?.focus);
+  const isCardFocused = (cardKey ? focusOverrideByCard[cardKey] : undefined) ?? Boolean(run.card?.focus);
 
   const innerW = Math.max(20, cardPaneW - 4);
   const postAnswerMaxH = Math.max(3, height - (innerW < LAYOUT_BP.COMPACT ? 22 : 18));
@@ -617,6 +620,7 @@ export const ReviewView: React.FC<ViewProps & { stuckNudgeDelayMs?: number }> = 
                 innerW={innerW} lang={lang} asciiMode={asciiMode} cardScopeActive={cardScopeActive}
                 proactiveHints={proactiveHints} wrongStreakBanner={wrongStreakBanner} fatigueBanner={fatigueBanner}
                 revealed={revealed} citation={citation} citationUrl={citationUrl} needsRating={needsRating}
+                canSelfReport={canSelfReport} onSelfReport={roundActions.handleSelfReport}
                 canRubricGrade={canRubricGrade} activeRubric={activeRubric} intervals={intervals}
                 onClickWrongStreak={() => {
                   setWrongStreakBanner(null);
@@ -665,7 +669,7 @@ export const ReviewView: React.FC<ViewProps & { stuckNudgeDelayMs?: number }> = 
       {sideBySideAi ? <Box width={1} /> : null}
 
       <ReviewOverlays
-        host={host} run={run} cardId={cardId} kind={kind} userAnswerText={userAnswerText}
+        host={host} run={run} cardId={cardId} cardKey={cardKey} kind={kind} userAnswerText={userAnswerText}
         width={width} height={height} aiPaneW={aiPaneW} isActive={isActive}
         lang={lang} asciiMode={asciiMode} mathUnicode={mathUnicode} busy={busy} busyRef={busyRef}
         feedback={feedback} answeredCount={answeredCount} totalCount={totalCount}
@@ -687,8 +691,15 @@ export const ReviewView: React.FC<ViewProps & { stuckNudgeDelayMs?: number }> = 
         onStartSimilarRun={(nextRun) => { pushCurrentToPracticeStack('similar'); applyRun(nextRun, true); }}
         onCloseCardTools={() => setCardToolsModalOpen(false)}
         onRunUpdated={(nextRun) => applyRun(nextRun, true)}
-        onCardEdited={(editedId) => { translationCacheRef.current.delete(editedId); setShowTranslation(false); }}
-        onFocusChanged={(cid, focused) => setFocusOverrideByCard((prev) => ({ ...prev, [cid]: focused }))}
+        onCardEdited={(editedId) => {
+          const editedKey = cardRefKey(deckId, editedId);
+          translationCacheRef.current.delete(editedKey);
+          if (reviewEntryKey(runRef.current) === entryKey) setShowTranslation(false);
+        }}
+        onFocusChanged={(cid, focused) => {
+          const focusedKey = cardRefKey(deckId, cid);
+          setFocusOverrideByCard((prev) => ({ ...prev, [focusedKey]: focused }));
+        }}
         onRefreshSnapshot={() => void refresh()}
         onCloseQueue={() => setQueueModalOpen(false)} onCloseAnswerCard={() => setAnswerCardModalOpen(false)}
         onNudgeNoteUpdate={(note) => { nudgeCacheRef.current.set(nudgeCacheKey, note); }}

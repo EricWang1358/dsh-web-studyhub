@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { recommendSimilar, normalizeTopic, promptTokens, deckShortTitles } from '../lib/recommend.js';
+import { recommendSimilar, similarWins, normalizeTopic, promptTokens, deckShortTitles } from '../lib/recommend.js';
 
 // WP26: "为你推荐" — similar EXISTING questions for the current mistakes, with no model call.
 const NOW = Date.parse('2026-10-02T10:00:00Z');
@@ -149,4 +149,167 @@ test('deck titles lose the repeated course prefix and the question-count suffix'
   assert.equal(deckShortTitles(['Memento notes']).get('Memento notes'), 'Memento notes', 'a single title is never emptied');
   assert.equal(deckShortTitles(['A｜B', 'A｜B']).get('A｜B'), 'A｜B', 'identical titles keep their text');
   assert.equal(deckShortTitles(['Networking 101', 'Networking 202'], 'Networking').get('Networking 101'), '101');
+});
+
+test('versioned documents (materialId, source-<id>, legacy-<hash>, document-<hash64>-pdf, state.documents) support near/page/source without awarding source to distant pages', () => {
+  const hash = 'a'.repeat(64);
+  const s = {
+    sources: [
+      { id: 'v1-p5', title: '06 Concurrency.pptx · p.5', text: 'x', document: { materialId: 'mat-slides', filename: '06 Concurrency.pptx', page: 5, totalPages: 20 } },
+      { id: 'v1-p6', title: '06 Concurrency.pptx · p.6', text: 'x', document: { materialId: 'mat-slides', filename: '06 Concurrency.pptx', page: 6, totalPages: 20 } },
+      { id: 'v1-p18', title: '06 Concurrency.pptx · p.18', text: 'x', document: { materialId: 'mat-slides', filename: '06 Concurrency.pptx', page: 18, totalPages: 20 } },
+      { id: 'v2-p5', title: '06 Concurrency.pptx · p.5', text: 'x', document: { materialId: 'mat-slides', filename: '06 Concurrency.pptx', page: 5, totalPages: 20 } },
+      // Plain source upgraded via materials.document.attach (old source lacks document; new source has materialId: source-<oldId>)
+      { id: 'plain-v1', title: 'Concurrency Notes.md', text: 'x' },
+      { id: 'plain-v2', title: 'Concurrency Notes.md', text: 'x', document: { materialId: 'source-plain-v1', filename: 'Concurrency Notes.md' } },
+      // Legacy PDF (<hash64>) vs upgraded PDF (legacy-<hash64> and document-<hash64>-pdf)
+      { id: 'pdf-old-p2', title: 'Handbook.pdf · p.2', text: 'x', document: { id: hash, filename: 'Handbook.pdf', page: 2, totalPages: 30 } },
+      { id: 'pdf-imp-p3', title: 'Handbook.pdf · p.3', text: 'x', document: { materialId: `document-${hash}-pdf`, filename: 'Handbook.pdf', page: 3, totalPages: 30 } },
+      { id: 'pdf-leg-p2', title: 'Handbook.pdf · p.2', text: 'x', document: { materialId: `legacy-${hash}`, filename: 'Handbook.pdf', page: 2, totalPages: 30 } },
+      // Authoritative state.documents membership linking a historical source whose metadata was stripped
+      { id: 'doc-mem-v1', title: 'Owned.md', text: 'x' },
+      { id: 'doc-mem-v2', title: 'Owned.md', text: 'x', document: { materialId: 'mat-owned', filename: 'Owned.md' } },
+    ],
+    documents: [
+      { id: 'mat-owned', currentRevision: 'v2', versions: [{ revision: 'v1', sourceIds: ['doc-mem-v1'] }, { revision: 'v2', sourceIds: ['doc-mem-v2'] }] },
+    ],
+    decks: [
+      { id: 'd4', title: 'OS｜卷01', course: 'PE', cards: [
+        card('m1', '线程', 'Alpha', { citations: [{ sourceId: 'v1-p5', quote: 'q' }] }),
+        card('m2', '锁', 'Beta', { citations: [{ sourceId: 'plain-v1', quote: 'q' }] }),
+        card('m3', '调度', 'Gamma', { citations: [{ sourceId: 'pdf-old-p2', quote: 'q' }] }),
+        card('m4', '死锁', 'Delta', { citations: [{ sourceId: 'doc-mem-v1', quote: 'q' }] }),
+      ] },
+      { id: 'd2', title: 'OS｜卷02', course: 'PE', cards: [
+        card('adj', '其它1', 'A1', { citations: [{ sourceId: 'v1-p6', quote: 'q' }] }),
+        card('rev2', '其它2', 'A2', { citations: [{ sourceId: 'v2-p5', quote: 'q' }] }),
+        card('far-same-topic', '线程', 'A3', { citations: [{ sourceId: 'v1-p18', quote: 'q' }] }),
+        card('same-plain', '锁', 'B1', { citations: [{ sourceId: 'plain-v2', quote: 'q' }] }),
+        card('pdf-near', '其它3', 'C1', { citations: [{ sourceId: 'pdf-imp-p3', quote: 'q' }] }),
+        card('pdf-same', '其它4', 'C2', { citations: [{ sourceId: 'pdf-leg-p2', quote: 'q' }] }),
+        card('doc-owned', '死锁', 'D1', { citations: [{ sourceId: 'doc-mem-v2', quote: 'q' }] }),
+      ] },
+    ],
+    attempts: [],
+    runs: [],
+  };
+  const result = recommendSimilar(s, {
+    mistakes: [{ deckId: 'd4', cardId: 'm1' }, { deckId: 'd4', cardId: 'm2' }, { deckId: 'd4', cardId: 'm3' }, { deckId: 'd4', cardId: 'm4' }],
+    course: 'PE',
+    now: NOW,
+  });
+  assert.deepEqual(result.items.find((x) => x.cardId === 'adj')?.reasons.find((r) => r.type === 'near'),
+    { type: 'near', sourceTitle: '06 Concurrency.pptx', page: 6 });
+  assert.deepEqual(result.items.find((x) => x.cardId === 'rev2')?.reasons.find((r) => r.type === 'page'),
+    { type: 'page', sourceTitle: '06 Concurrency.pptx', page: 5 });
+  assert.equal(result.items.find((x) => x.cardId === 'far-same-topic')?.reasons.find((r) => r.type === 'source'), undefined,
+    'distant pages of a paged document must not receive a non-paged source bonus');
+  assert.deepEqual(result.items.find((x) => x.cardId === 'same-plain')?.reasons.find((r) => r.type === 'source'),
+    { type: 'source', sourceTitle: 'Concurrency Notes.md' });
+  assert.deepEqual(result.items.find((x) => x.cardId === 'pdf-near')?.reasons.find((r) => r.type === 'near'),
+    { type: 'near', sourceTitle: 'Handbook.pdf', page: 3 });
+  assert.deepEqual(result.items.find((x) => x.cardId === 'pdf-same')?.reasons.find((r) => r.type === 'page'),
+    { type: 'page', sourceTitle: 'Handbook.pdf', page: 2 });
+  assert.deepEqual(result.items.find((x) => x.cardId === 'doc-owned')?.reasons.find((r) => r.type === 'source'),
+    { type: 'source', sourceTitle: 'Owned.md' });
+});
+
+test('unverified self-report attempts do not clear stillWrong, exclude as recentCorrect, or flip attempted tie-breaking', () => {
+  const s = state({ attempts: [
+    // Outside days: 7 so ONLY stillWrong can exclude 'same-page' (non-tautological!)
+    attempt('d2', 'same-page', 1, daysAgo(20)),
+    attempt('d2', 'same-page', 3, daysAgo(10), { correct: false, assessment: 'self-report', selfReported: true, unverified: true }),
+    attempt('d2', 'same-topic', 3, daysAgo(1), { correct: false, assessment: 'self-report', selfReported: true, unverified: true }),
+  ] });
+  const result = recommendSimilar(s, { mistakes, course: 'PE', days: 7, now: NOW });
+  assert.ok(!ids(result).includes('same-page'), 'stillWrong excludes failed card even after an older unverified self-report');
+  assert.ok(ids(result).includes('same-topic'), 'unverified self-report never excludes candidate as recentCorrect');
+
+  // Equal-score tie-break: an unverified self-report on 't1' must not push it behind unattempted 't2'
+  const tieState = {
+    sources: [],
+    decks: [
+      { id: 'd4', title: 'OS｜卷01', course: 'PE', cards: [card('m1', '保护状态', 'Alpha')] },
+      { id: 'd2', title: 'OS｜卷02', course: 'PE', cards: [
+        card('t1', '保护状态', 'Beta'),
+        card('t2', '保护状态', 'Gamma'),
+      ] },
+    ],
+    attempts: [attempt('d2', 't1', 3, daysAgo(20), { correct: false, assessment: 'self-report', selfReported: true, unverified: true })],
+    runs: [],
+  };
+  assert.deepEqual(ids(recommendSimilar(tieState, { mistakes: [{ deckId: 'd4', cardId: 'm1' }], course: 'PE', days: 7, now: NOW })), ['t1', 't2']);
+});
+
+test('cloze cards use cloze.text for item.prompt and term matching while stripping {{id}} markers (including fallback prompt and CJK)', () => {
+  const s = {
+    sources: [],
+    decks: [
+      { id: 'd4', title: 'OS｜卷01', course: 'PE', cards: [
+        card('mc', '杂项1', 'Old stale prompt about Semaphore', {
+          kind: 'cloze',
+          cloze: { text: '信号量在{{blank1}}处防止 Peterson starvation。', answers: [{ id: 'blank1', value: 'turn' }] },
+        }),
+      ] },
+      { id: 'd2', title: 'OS｜卷02', course: 'PE', cards: [
+        card('c-new', '杂项2', 'Outdated unrelated stem', {
+          kind: 'cloze',
+          cloze: { text: 'How does {{blank2}} avoid Peterson starvation?', answers: [{ id: 'blank2', value: 'flag' }] },
+        }),
+        card('c-stale', '杂项3', 'Semaphore wait queue behavior?'),
+        card('c-placeholder', '杂项4', 'Unrelated biology question', {
+          kind: 'cloze',
+          cloze: { text: 'Chloroplasts perform {{blank1}} in sunlight.', answers: [{ id: 'blank1', value: 'photosynthesis' }] },
+        }),
+        card('c-empty-cloze', '杂项5', 'Mitosis splits {{blank1}} cells.', {
+          kind: 'cloze',
+          cloze: { text: '   ', answers: [{ id: 'blank1', value: 'two' }] },
+        }),
+        card('c-non-cloze-leftover', '杂项6', 'Unrelated quiz stem', {
+          kind: 'quiz',
+          cloze: { text: 'Peterson starvation leftover field', answers: [] },
+        }),
+      ] },
+    ],
+    attempts: [],
+    runs: [],
+  };
+  const result = recommendSimilar(s, { mistakes: [{ deckId: 'd4', cardId: 'mc' }], course: 'PE', now: NOW });
+  const item = result.items.find((x) => x.cardId === 'c-new');
+  assert.ok(item);
+  assert.equal(item.prompt, 'How does {{blank2}} avoid Peterson starvation?');
+  assert.ok(!ids(result).includes('c-stale'));
+  assert.ok(!ids(result).includes('c-placeholder'));
+  assert.ok(!ids(result).includes('c-empty-cloze'), 'cloze fallback to card.prompt still strips {{blank1}}');
+  assert.ok(!ids(result).includes('c-non-cloze-leftover'), 'non-cloze card ignores leftover card.cloze');
+});
+
+test('implicit prerequisite credit after a miss does not clear stillWrong (consistent with wrongBook)', () => {
+  const s = state({ attempts: [
+    // Outside days: 7 so ONLY stillWrong can exclude 'same-page'
+    attempt('d2', 'same-page', 1, daysAgo(20)),
+    attempt('d2', 'same-page', 3, daysAgo(10), { implicit: true }),
+  ] });
+  const result = recommendSimilar(s, { mistakes, course: 'PE', days: 7, now: NOW });
+  assert.ok(!ids(result).includes('same-page'), 'implicit prerequisite credit must not remove a card still in wrongBook from stillWrong');
+});
+
+test('similarWins ignores unverified self-report, retry, and updatedAfterOpening entries', () => {
+  const mkRun = (id, entry) => ({
+    id,
+    returnTo: 'orig-run',
+    similarFor: { deckId: 'd4', cardId: 'm1' },
+    startedAt: '2026-10-01T10:00:00.000Z',
+    entries: [entry],
+  });
+  assert.equal(similarWins([
+    mkRun('r-self', { card: { id: 'c1' }, feedback: { grade: 3, assessment: 'self-report', selfReported: true, unverified: true } }),
+    mkRun('r-retry', { card: { id: 'c2' }, retry: true, feedback: { grade: 4 } }),
+    mkRun('r-stale', { card: { id: 'c3' }, feedback: { grade: 4, updatedAfterOpening: true } }),
+  ]).size, 0);
+  const wins = similarWins([
+    mkRun('r-valid', { card: { id: 'c4' }, feedback: { grade: 3 } }),
+  ]);
+  assert.equal(wins.size, 1);
+  assert.deepEqual(wins.get(JSON.stringify(['d4', 'm1'])), { at: '2026-10-01T10:00:00.000Z', runId: 'orig-run' });
 });

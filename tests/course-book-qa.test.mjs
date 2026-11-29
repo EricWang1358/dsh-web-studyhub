@@ -61,7 +61,7 @@ test('manual: a follow-up stays on the card and nothing goes into the book by it
   assert.equal(added.write, 'added');
   const point = leaves(added.nodes)[0];
   assert.ok(point.files.qa.endsWith('.qa.md'), 'the Q&A file is made on the first add');
-  assert.match(point.qa, new RegExp(`^- \\[练习：[^\\]]+\\]\\(studyhub://card/${deck.id}/${card.id}\\)\\n\\n<!-- sh:qa card=${card.id} fid=${asked.item.id} -->\\n> \\*\\*追问：\\*\\* Why number 1\\?\\n>\\n> \\*\\*答：\\*\\* Because 1\\.\\n> A second line\\.\\n<!-- /sh:qa -->`));
+  assert.match(point.qa, new RegExp(`^- \\[练习：[^\\]]+\\]\\(studyhub://card/${deck.id}/${card.id}\\)\\n\\n<!-- sh:qa card=${card.id} fid=${asked.item.id} deck=${deck.id} -->\\n> \\*\\*追问：\\*\\* Why number 1\\?\\n>\\n> \\*\\*答：\\*\\* Because 1\\.\\n> A second line\\.\\n<!-- /sh:qa -->`));
   assert.ok((await cardOf(study, deck.id, card.id)).followups.some(item => item.id === asked.item.id), 'the card keeps it');
   assert.equal((await study.call('book.qa.add', { deckId: deck.id, cardId: card.id, followupId: asked.item.id })).write, 'unchanged', 'a second add is nothing');
   const twice = await study.call('course.book.open');
@@ -99,7 +99,7 @@ test('a card already linked under its point gets only the block; a card of no po
   assert.equal(qaBlocks(qa).length, 1);
   const away = await study.call('card.followup.add', { deckId: 'deck-l6', cardId: other.id, question: 'Placed?', answer: 'No.' });
   const unplaced = (await study.call('book.qa.add', { deckId: 'deck-l6', cardId: other.id, followupId: away.item.id })).unplaced.text;
-  assert.match(unplaced, new RegExp(`^- \\[练习：[^\\]]+\\]\\(studyhub://card/deck-l6/${other.id}\\)\\n\\n<!-- sh:qa card=${other.id} fid=${away.item.id} -->`));
+  assert.match(unplaced, new RegExp(`^- \\[练习：[^\\]]+\\]\\(studyhub://card/deck-l6/${other.id}\\)\\n\\n<!-- sh:qa card=${other.id} fid=${away.item.id} deck=deck-l6 -->`));
   await assert.rejects(study.call('book.qa.add', { deckId: deck.id, cardId: card.id, followupId: 'nope' }), error => error.code === 'book-qa-missing');
 });
 

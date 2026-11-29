@@ -92,7 +92,9 @@ test('#852 browser: non-uniform quotas, modular rules, zero-call preview, and Ta
 
     // Open 更多选项 and enable custom non-uniform quotas (including explicit 0)
     await page.locator('.generate-more > summary').click();
-    // 额外要求 is shut inside 高级 until it is asked for (#1082)
+    // 定制 is shut until it is asked for (#1642), and so is 额外要求 inside it (#1082)
+    assert.equal(await page.locator('.generate-custom').evaluate((element) => element.open), false, '定制 is shut by default');
+    await page.locator('.generate-custom > summary').click();
     assert.equal(await page.locator('.generate-extra').evaluate((element) => element.open), false, '额外要求 is shut by default');
     await page.locator('.generate-extra > summary').click();
     await page.locator('[data-toggle-custom-quota]').waitFor({ state: 'visible', timeout: 10000 });
@@ -120,7 +122,7 @@ test('#852 browser: non-uniform quotas, modular rules, zero-call preview, and Ta
     // the rows of 额外要求 are the rows of the form: label | control, one gap
     const layout = await page.locator('.gen-trans-modules > .generate-row').evaluateAll((rows) => rows.map((row) => { const label = row.querySelector('.generate-row__label').getBoundingClientRect(), control = row.querySelector('.generate-row__control').getBoundingClientRect(), box = row.getBoundingClientRect();
       return { top: box.top, bottom: box.bottom, twoColumns: label.right <= control.left + 1 }; }));
-    assert.ok(layout.length >= 4, 'quota, three requirements, name, preview');
+    assert.ok(layout.length >= 4, 'three requirements, name, preview');
     assert.ok(layout.every((row) => row.twoColumns), 'every row has its label beside its control');
     const gaps = layout.slice(1, -1).map((row, at) => Math.round(row.top - layout[at].bottom)); // (a notice between the name and the preview takes its own room)
     assert.ok(Math.max(...gaps) - Math.min(...gaps) <= 1, `one gap between the rows: ${gaps}`);
@@ -150,6 +152,8 @@ test('#852 browser: non-uniform quotas, modular rules, zero-call preview, and Ta
     await nav(page, 'tasks');
     await page.locator(`.tc-row[data-task-id="${finishedJob.id}"]`).click();
 
+    // The run has ended, so its requests are behind the closed 运行记录 (#1691).
+    await page.locator('.tc-record:not([open]) > summary').click();
     await page.getByRole('tab', { name: '发送内容' }).click();
     const trace = await previewCall(running.server, 'job.trace', { jobId: finishedJob.id, revealSolutions: false });
     const plan = trace.calls.find(call => call.purpose === 'plan' && !call.mechanical);

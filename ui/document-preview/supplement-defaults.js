@@ -1,5 +1,6 @@
 import { normalizeGenerationSettings } from '../../lib/generation-settings.js';
 import { browserStorage, readJSON, writeJSON } from '../storage.js';
+import { isDeckMergeTarget } from '../deck-destinations.js';
 
 /* What the reader's top-up form ("补充到现有题组") starts with, so a passage to questions takes a select and one press: the deck, the kind and the
    number. Plain data and predicates (no React), so a DOM-free test can read it.
@@ -10,7 +11,7 @@ export const LAST_DECK_KEY = 'study-reader-supplement-deck';
 /** A top-up writes between 1 and this many questions (lib/contexts/generation/selection.js). */
 export const SUPPLEMENT_MAX = 20;
 
-const offered = (decks, id) => (decks || []).some(deck => deck.id === id && !deck.archived && !deck.systemKind);
+const offered = (decks, id) => (decks || []).some(deck => deck?.id === id && isDeckMergeTarget(deck));
 
 /**
  * The deck to start with: `{ deckId, reason }`, reason 'material' (the only deck that uses this material), 'last' (the deck last topped up) or '' (no guess).

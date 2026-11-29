@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ui, uiFormat, errorMessage } from '../i18n.js';
-import { Button, Checkbox, Combobox, Disclosure, EmptyState, ErrorState, LoadingState, PageHeader, SegmentedControl, Select, TextInput, Tooltip } from '../components/index.js';
+import { Button, Checkbox, Combobox, Disclosure, EmptyState, ErrorState, Field, LoadingState, PageHeader, SegmentedControl, Select, TextInput, Tooltip } from '../components/index.js';
 import { useStudy } from '../study-context.jsx';
 import { useInjectCss } from '../shared.js';
 import { drawnScale } from '../drawn-scale.js';
@@ -9,9 +9,8 @@ import { MasteryLine } from '../document-preview/practice/MasteryMark.jsx';
 import ModelSetupGate from '../ModelSetupGate.jsx';
 import { modelReadiness } from '../generation-status.js';
 import { displayTitle } from '../../lib/document-title.js';
-import { groupSourcesByDocument } from '../../lib/source-groups.js';
+import { canonicalSourceItemKey, groupSourcesByDocument } from '../../lib/source-groups.js';
 import { COVERAGE_DEFAULT, bookCoverage } from '../../lib/book-settings.js';
-import { outlineGapLens } from '../../lib/practice-settings.js';
 import OutlineTree from './OutlineTree.jsx';
 import BookSample from '../book/BookSample.jsx';
 import BookPick, { hasUnbuiltParts, unbuiltText } from './BookPick.jsx';
@@ -20,7 +19,7 @@ import { customGateOf } from '../custom-entry.js';
 import { courseNamesOf } from '../PageScope.jsx';
 import { scopeFilter } from '../SourcePicker.jsx';
 import { useHandOff } from '../hand-off/use-hand-off.js';
-import { BOOK_BUILD_KIND, bookDefaultOpen, clearOutlineTarget, emptyPick, filterOutline, isPicked, keepView, keptOutlineTarget, keptView, mainAction, outlineRows, outlineTargetExpandKeys, paperChoices, pickArgs, pickCard, pickRow, resolveOutlineDeckFilter, runningBuild } from './model.js';
+import { BOOK_BUILD_KIND, bookDefaultOpen, clearOutlineTarget, emptyPick, isPicked, keepView, keptOutlineTarget, keptView, mainAction, outlineRows, outlineTargetExpandKeys, paperChoices, pickArgs, pickCard, pickRow, resolveOutlineDeckFilter, runningBuild } from './model.js';
 import { collectOutlineGapStats, filterOutlineWithLens } from './gap-lens.js';
 import CourseCompanionsBar from '../companions/CourseCompanionsBar.jsx';
 import { basisText, bookCostTipText, bookCoverageText, bookIntroText, bookScalePointsText, bookScaleTokensText, bookStartedText, bookWhatText, cappedText, courseLine, levelOptions,
@@ -89,7 +88,7 @@ export const REBUILD_OUTLINE = Object.freeze({ rebuildOutline: true, confirm: tr
 /** 生成其余 of a waiting sample (#710): the build keeps the sample's points and writes the rest in their style. */
 export const SAMPLE_CONFIRM = Object.freeze({ sample: 'confirm' });
 
-export default function CourseOutline({ data, backLabel = '', onBack, onCreate, onGoGenerateTopic, onOpenMasteryMap, onOpenSources, onPractice, onOpenTask, onOpenSource, onOpenBook }) {
+export default function CourseOutline({ data, backLabel = '', onBack, onCreate, onGoGenerateTopic, onOpenMasteryMap, onOpenSources, onPractice, onOpenTask, onOpenSource, onOpenBook, onOpenSkeleton, onOpenGraph }) {
   const { call, act, notify } = useStudy();
   const course = data?.focus?.course ?? null, root = data?.root || '';
   const kept = keptView(root, course);
@@ -256,12 +255,11 @@ export default function CourseOutline({ data, backLabel = '', onBack, onCreate, 
     notify(ui('这个知识点还没有题，也没有生成复习全书。'));
   }, [bookReady, notify, onOpenBook, onPracticeRow, practise]);
 
-  const gapLensEnabled = outlineGapLens(data?.settings?.practice);
   return <CourseOutlineView course={course} outline={outline} details={details} error={error} open={open} deckId={deckId} filterQuery={filterQuery} pick={pick} picked={picked}
     running={runningBuild(data?.jobs, course)} writing={runningBuild(data?.jobs, course, BOOK_BUILD_KIND)} model={modelReadiness(data)} coverage={coverage} gate={gate} bookScale={bookScale}
-    gapLensEnabled={gapLensEnabled} pageRef={pageRef}
+    pageRef={pageRef}
     companionsSlot={<CourseCompanionsBar course={course || data?.focus?.course || ''} data={data} />}
-    actions={{ backLabel, onBack, onCreate, onOpenSources, onOpenTask, onOpenSource, onOpenBook, onOpenMasteryMap, organise, writeBook, readMore, setCoverage, pickScale, startCustom, gateScale, retry, toggle, onPick, onPickCard, onPracticeRow, onGapHint,
+    actions={{ backLabel, onBack, onCreate, onOpenSources, onOpenTask, onOpenSource, onOpenBook, onOpenSkeleton, onOpenGraph, onOpenMasteryMap, organise, writeBook, readMore, setCoverage, pickScale, startCustom, gateScale, retry, toggle, onPick, onPickCard, onPracticeRow, onGapHint,
       onPracticeWeakDue: keys => practise({ keys }),
       onGoGenerateRow: row => (onGoGenerateTopic ? onGoGenerateTopic(rowTitle(row)) : onCreate?.()),
       clearPick: () => setPick(emptyPick()), practisePicked: () => practise(pickArgs(pick)),
@@ -292,9 +290,9 @@ function Organise({ book, documents, running, writing, model, quiet, coverage, g
   const choices = useMemo(() => paperChoices(documents), [documents]);
   // The papers used by default: the outline's, else the ones recognised by name (the build finds the same); the learner changes them here, and only then are they sent.
   const used = useMemo(() => (book ? book.paperList || [] : choices.filter(choice => choice.silent)), [book, choices]);
-  const [papers, setPapers] = useState(() => new Set(used.map(paper => paper.key)));
+  const [papers, setPapers] = useState(() => new Set(used.map(paper => canonicalSourceItemKey(paper.key))));
   const [changed, setChanged] = useState(false);
-  useEffect(() => { if (!changed) setPapers(new Set(used.map(paper => paper.key))); }, [used, changed]);
+  useEffect(() => { if (!changed) setPapers(new Set(used.map(paper => canonicalSourceItemKey(paper.key)))); }, [used, changed]);
   const chosen = () => (changed ? [...papers] : null);
 
   const sample = book?.notes?.sample ?? null, rest = !!book?.notes && hasUnbuiltParts(book.parts) && !book.stale;
@@ -305,7 +303,11 @@ function Organise({ book, documents, running, writing, model, quiet, coverage, g
       {actions.onOpenTask && <Button iconEnd="arrow-right" variant="link" size="sm" onClick={() => actions.onOpenTask(run.jobId)}>{ui('看进度')}</Button>}
     </p>
   );
-  const flip = (key, on) => { setChanged(true); setPapers(current => { const next = new Set(current); if (on) next.add(key); else next.delete(key); return next; }); };
+  const flip = (key, on) => {
+    const canonical = canonicalSourceItemKey(key);
+    setChanged(true);
+    setPapers(current => { const next = new Set(current); if (on) next.add(canonical); else next.delete(canonical); return next; });
+  };
   const main = quiet ? null : mainAction(book), off = busy || !model.ready;
   const bookMain = main === 'book' || main === 'update';
   // The book's sample waits (#710): its card holds the way on (生成其余, 重做样例 with the papers chosen here), so 更新全书 is not offered beside it.
@@ -329,20 +331,22 @@ function Organise({ book, documents, running, writing, model, quiet, coverage, g
     {asking && <CustomGate kind={asking} gate={gate} scale={scale} onCustom={customBook} onWhole={wholeBook} onClose={closeAsk} busy={sending} />}
     {sample && <BookSample sample={sample} coverage={coverage} off={off} quiet={quiet} onRest={() => actions.writeBook(chosen(), SAMPLE_CONFIRM)}
       onRedo={() => actions.writeBook(chosen())} onOpen={actions.onOpenBook ? point => actions.onOpenBook(`bk:${point.id}`) : undefined} />}
-    <div className="outline-organise__actions">
+    <div className="outline-organise__actions" data-tour="outline-book">
       {!book && <Button variant={main === 'outline' ? 'primary' : 'quiet'} size={main === 'outline' ? undefined : 'sm'} icon="sparkle" disabled={off}
         onClick={ask ? () => setAsking('outline') : startOutline}>{ui('生成总纲')}</Button>}
       {!sample && <Button variant={bookMain ? 'primary' : book ? 'quiet' : 'secondary'} size={bookMain || !book ? undefined : 'sm'} icon="book" disabled={off}
         onClick={ask && !book?.notes ? () => setAsking('book') : startBook}>{rest ? ui('生成全部其余章节') : book?.notes ? ui('更新全书') : ui('生成复习全书')}</Button>}
-      {actions.setCoverage && <Select className="outline-organise__level" aria-label={ui('讲解详尽程度')} value={coverage} options={levelOptions()} disabled={off}
-        onChange={value => actions.setCoverage(value)} />}
+      {actions.setCoverage && <Field inline className="outline-organise__level-field" label={ui('讲解详尽程度')}>
+        <Select className="outline-organise__level" value={coverage} options={levelOptions()} disabled={off} onChange={value => actions.setCoverage(value)} />
+      </Field>}
       {book && <Tooltip layer content={rebuildTipText()}><Button variant="quiet" size="sm" icon="refresh" disabled={off} onClick={() => actions.organise(chosen())}>{ui('重新整理')}</Button></Tooltip>}
       {pickable && <BookPick key={book.id} parts={book.parts} built={!!book.notes} off={off} showTip={!showTip} onScale={actions.pickScale} onBuild={chapters => actions.writeBook(chosen(), { chapters })} />}
       {choices.length > 0 && <Disclosure className="outline-papers" summary={used.length ? ui('更改样卷') : ui('提供了试卷？')} meta={papers.size ? uiFormat('已选 {0} 份', [papers.size]) : null}>
         <p className="outline-papers__note">{ui('勾选的资料当作样卷：总纲会标出样卷考过的知识点。像样卷的资料默认就用上；全部不勾选就不标。')}</p>
         {book && !sample && !rest && <p className="outline-papers__note">{ui('已有复习全书时点「更新全书」：只重新对照样卷、改写考情，讲解不变。')}</p>}
         <ul className="outline-papers__list">
-          {choices.map(choice => <li key={choice.key}><Checkbox label={displayTitle(choice.title)} hint={choice.likely ? ui('像样卷') : undefined} checked={papers.has(choice.key)}
+          {choices.map(choice => <li key={choice.key}><Checkbox label={displayTitle(choice.title)} hint={choice.likely ? ui('像样卷') : undefined}
+            checked={papers.has(choice.key) || papers.has(canonicalSourceItemKey(choice.key))}
             onChange={on => flip(choice.key, on)} /></li>)}
         </ul>
       </Disclosure>}
@@ -365,7 +369,7 @@ function Organise({ book, documents, running, writing, model, quiet, coverage, g
  * onOpenSource(sourceId, quote), organise(papers), writeBook(papers), retry, toggle(key, open), onPick, onPickCard, onPracticeRow(row), clearPick, practisePicked,
  * chooseDeck(id).
  */
-export function CourseOutlineView({ course, outline, details = {}, error = null, open, deckId = '', filterQuery, gapLensEnabled = false, gapFilter, pick, picked = null, running = null, writing = null, model = { ready: true },
+export function CourseOutlineView({ course, outline, details = {}, error = null, open, deckId = '', filterQuery, gapFilter, pick, picked = null, running = null, writing = null, model = { ready: true },
   coverage = COVERAGE_DEFAULT, gate = null, bookScale = null, companionsSlot = null, pageRef = null, actions }) {
   useInjectCss(css, 'study-outline');
   const { busy } = useStudy();
@@ -373,7 +377,7 @@ export function CourseOutlineView({ course, outline, details = {}, error = null,
   const [localGapFilter, setLocalGapFilter] = useState('all');
   const activeQuery = filterQuery !== undefined ? filterQuery : localQuery;
   const setQuery = actions?.onFilterChange || setLocalQuery;
-  const activeGapFilter = gapLensEnabled ? (gapFilter !== undefined ? gapFilter : localGapFilter) : 'all';
+  const activeGapFilter = gapFilter ?? localGapFilter;
   const setGapFilter = actions?.onGapFilterChange || setLocalGapFilter;
   useEffect(() => { setLocalGapFilter('all'); }, [course]);
   const filterBarRef = useRef(null);
@@ -397,12 +401,10 @@ export function CourseOutlineView({ course, outline, details = {}, error = null,
     };
   }, [outline?.status]);
   const allRows = useMemo(() => outlineRows(outline, details, open), [outline, details, open]);
-  const gapStats = useMemo(() => (gapLensEnabled ? collectOutlineGapStats(outline, details) : null), [gapLensEnabled, outline, details]);
+  const gapStats = useMemo(() => collectOutlineGapStats(outline, details), [outline, details]);
   const filtered = useMemo(
-    () => (gapLensEnabled
-      ? filterOutlineWithLens(outline, details, open, activeQuery, activeGapFilter, gapStats)
-      : filterOutline(outline, details, open, activeQuery)),
-    [gapLensEnabled, outline, details, open, activeQuery, activeGapFilter, gapStats],
+    () => filterOutlineWithLens(outline, details, open, activeQuery, activeGapFilter, gapStats),
+    [outline, details, open, activeQuery, activeGapFilter, gapStats],
   );
   const rows = filtered.rows;
   // The chapters of a book of some chapters not built yet (#708): their rows say 未生成.
@@ -421,6 +423,11 @@ export function CourseOutlineView({ course, outline, details = {}, error = null,
         <span className="outline-summary__line">{courseLine(outline)}</span>
         <Tooltip layer content={outline.book ? bookWhatText(outline.limit) : whatText(outline.limit)}><span className="outline-what" tabIndex={0}>{ui('总纲是什么？')}</span></Tooltip>
       </p>}
+      {(actions.onOpenBook || actions.onOpenSkeleton || actions.onOpenGraph) && <nav className="outline-view-links" aria-label={ui('课程视图')}>
+        {actions.onOpenBook && <Button size="sm" variant="link" className="outline-view-link" iconEnd="arrow-right" data-usage="outline.open-book" onClick={() => actions.onOpenBook()}>{ui('复习全书')}</Button>}
+        {actions.onOpenSkeleton && <Button size="sm" variant="link" className="outline-view-link" iconEnd="arrow-right" data-usage="outline.open-skeleton" onClick={actions.onOpenSkeleton}>{ui('知识骨架')}</Button>}
+        {actions.onOpenGraph && <Button size="sm" variant="link" className="outline-view-link" iconEnd="arrow-right" data-usage="outline.open-graph" onClick={actions.onOpenGraph}>{ui('知识图谱')}</Button>}
+      </nav>}
     </PageHeader>
   );
   if (error && !outline) return <section className="page outline-page">{header}<ErrorState error={error} title={ui('没能打开总纲')} onRetry={actions.retry} /></section>;
@@ -436,11 +443,14 @@ export function CourseOutlineView({ course, outline, details = {}, error = null,
   const stale = book?.notes ? (book.notes.stale && !book.notes.sample ? ui('资料有更新，建议更新全书') : null) : book?.stale ? ui('资料有更新，建议重新整理') : null;
   // With an outline the book is the main action, so 创建题组 of a course without questions is the quiet one.
   const create = { label: ui('创建题组'), iconEnd: 'arrow-right', onClick: actions.onCreate };
+  // While no 复习全书 is written, one line says what it is: inside the offer's box when there is no outline yet, else above the outline's line.
+  const offer = !book && outline.status === 'ok' && outline.documents.length > 0;
+  const bookIntro = !book?.notes && outline.status === 'ok' && outline.documents.length > 0 && <p className="outline-book-intro">{bookIntroText()}</p>;
   return (
     <section ref={pageRef} className="page outline-page">
       {header}
       {companionsSlot}
-      {!book?.notes && outline.status === 'ok' && outline.documents.length > 0 && <p className="outline-book-intro">{bookIntroText()}</p>}
+      {!offer && bookIntro}
       {book && <div className="outline-book-line">
         <p className="outline-book-line__basis">{basisText(book.orderBasis)}</p>
         {book.notes && actions.onOpenBook && <Button size={openMain ? undefined : 'sm'} variant={openMain ? 'primary' : 'secondary'} iconEnd="arrow-right" className="outline-book-line__open" onClick={() => actions.onOpenBook()}>{ui('打开书页')}</Button>}
@@ -455,7 +465,8 @@ export function CourseOutlineView({ course, outline, details = {}, error = null,
         {book.notes && unbuiltText(book.parts) && <p className="outline-book-line__coverage" data-book-unbuilt="">{unbuiltText(book.parts)}</p>}
         {organise}
       </div>}
-      {!book && outline.status === 'ok' && outline.documents.length > 0 && <section className="outline-organise" aria-label={ui('生成总纲')} data-tour="outline-organise">
+      {offer && <section className="outline-organise" aria-label={ui('生成总纲')} data-tour="outline-organise">
+        {bookIntro}
         <p className="outline-organise__text">{offerText(outline.documents.length)}</p>
         {organise}
       </section>}
@@ -469,7 +480,7 @@ export function CourseOutlineView({ course, outline, details = {}, error = null,
           <span className="outline-filter-bar__meta" aria-live="polite">{uiFormat('共 {0} 项匹配', [filtered.matchCount])}</span>
           <Button size="sm" variant="quiet" onClick={() => setQuery('')}>{ui('清除筛选')}</Button>
         </>}
-        {gapLensEnabled && gapStats && (allRows.length > 0 || activeGapFilter !== 'all') && <div className="outline-gap-bar">
+        {(allRows.length > 0 || activeGapFilter !== 'all') && <div className="outline-gap-bar" data-tour="outline-gap-lens">
           <SegmentedControl size="sm" label={ui('缺口筛选')} value={activeGapFilter} onChange={setGapFilter} options={[
             { value: 'all', label: ui('全部') },
             { value: 'weak-due', label: uiFormat('薄弱与到期 ({0})', [gapStats.weakOrDueCount]) },
@@ -491,7 +502,7 @@ export function CourseOutlineView({ course, outline, details = {}, error = null,
       )}
       {rows.length === 0 && activeGapFilter === 'all' && filtered.filtering && <p className="outline-filter-empty" role="status">{ui('没有匹配的章节或题目。')}</p>}
       {rows.length > 0 && <OutlineTree rows={rows} details={details} pick={pick} papers={book?.papers || 0} unbuilt={unbuilt} modelReady={model.ready} onToggle={actions.toggle} onPick={actions.onPick} onPickCard={actions.onPickCard}
-        onPractice={actions.onPracticeRow} onGapHint={actions.onGapHint} onGoGenerateRow={gapLensEnabled ? actions.onGoGenerateRow : undefined}
+        onPractice={actions.onPracticeRow} onGapHint={actions.onGapHint} onGoGenerateRow={actions.onGoGenerateRow}
         onOpenSources={actions.onOpenSources} onOpenSource={actions.onOpenSource} onOpenBook={book?.notes ? actions.onOpenBook : undefined}
         onReadMore={actions.readMore} label={ui('总纲')} />}
       {isPicked(pick) && <div className="outline-bar" role="region" aria-label={ui('已选的题')}>

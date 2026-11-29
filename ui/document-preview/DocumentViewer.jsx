@@ -9,7 +9,7 @@ import DocumentLearning from './DocumentLearning.jsx';
 import { ReaderModelContext } from './ReaderModelGate.jsx';
 import { OriginalNotice, OriginalDialog } from './OriginalFile.jsx';
 import { isPagedUrl, originalBytes, pagedFileUrl } from './peek/paged-original.js';
-import { canSyncReferencedText, issueOf } from './original-file.js';
+import { canSyncReferencedText, handOffOriginal, issueOf } from './original-file.js';
 import { peekStatus } from './peek/peek-logic.js';
 import { renderPageImages } from './peek/page-image.js';
 import { captureSelection, fuzzyPassageRange, groupPassageLinks, isPlaced, locateQuote, renderedPassageRange, resolveQuote } from './selection.js';
@@ -420,16 +420,17 @@ function DocumentReader({ source, quote, call, data, host, onOpenCard, onOpenDec
   const collectDomHeadings = reading && (html || (!paged && !textOutline.length));
   const autoOutline = collectDomHeadings ? headings : chapterEntries || textOutline;
   // The labels of a bilingual Markdown transcript (### 英文原句, ### 中文对照) stay in the text; they are not sections of it.
-  useEffect(() => { setHeadings(collectDomHeadings ? withoutLabels(collectHeadings(body.current, { markedOnly: !html })) : []); }, [collectDomHeadings, html, sections]);
-  // A kept AI outline (materials.outline.*) replaces the automatic one wherever its entries can be placed in what is drawn.
-  useEffect(() => { setAiOutline(document?.outline ?? null); }, [document]);
+  // Set the outline before the first paint of the headings it lists, including when a Markdown original arrives later.
+  useIsoLayoutEffect(() => { setHeadings(collectDomHeadings ? withoutLabels(collectHeadings(body.current, { markedOnly: !html })) : []); }, [collectDomHeadings, html, sections]);
+  // Place a kept outline against the text as it is drawn. Original bytes and backlinks can still be pending.
+  useIsoLayoutEffect(() => { setAiOutline(document?.outline ?? null); }, [document]);
   useIsoLayoutEffect(() => {
     const drawn = body.current;
-    if (localMode || !aiOutline || view === 'original' || loading) { clearOutlineTags(drawn); setAiItems(items => items.length ? [] : items); return; }
+    if (!document || !aiOutline || view === 'original') { clearOutlineTags(drawn); setAiItems(items => items.length ? [] : items); return; }
     const placed = applyOutline(drawn, aiOutline.entries);
     // One chapter is drawn: the entries of the others stay listed, and a click opens their chapter (reader/chapters.js withElsewhere).
     setAiItems(chaptered ? withElsewhere(aiOutline.entries, placed, { drawn: new Set(sections.map(section => section.sourceId)), known: new Set(allSections.map(section => section.sourceId)) }) : placed);
-  }, [aiOutline, view, html, sections, allSections, chaptered, content, document, loading, localMode]);
+  }, [aiOutline, view, html, sections, allSections, chaptered, content, document]);
   const aiOn = !localMode && view !== 'original' && aiItems.length > 0;
   const outlineItems = aiOn ? aiItems : autoOutline;
   // The chapters of the reader fold their pages themselves (outline.js defaultExpanded); a page heading met in many chapters is no label.
@@ -512,6 +513,8 @@ function DocumentReader({ source, quote, call, data, host, onOpenCard, onOpenDec
   // The panel is also there when no headings were found, so "让 AI 帮你" can be asked for (it then opens only on request).
   const canOutline = outline.length > 0 || (!!assistTarget && view !== 'original' && !loading && !!call);
   const outlineOn = canOutline && (narrow ? overlay === 'outline' : outline.length > 0 ? settings.outline : emptyOpen);
+  // The snapshot already knows how many page sources were retained. Only those become outline entries, even if the original had more pages.
+  const reserveOutline = loading && !document && !outlineOn && !narrow && settings.outline && paged && documentItem?.sourceIds.length > 1;
   const toolsOn = !localMode && (narrow ? overlay === 'tools' : settings.tools);
   const toggle = panel => narrow ? setOverlay(current => current === panel ? null : panel)
     : panel === 'outline' && outline.length === 0 ? setEmptyOpen(open => !open) : updateSettings({ [panel]: !settings[panel] });
@@ -905,6 +908,51 @@ function DocumentReader({ source, quote, call, data, host, onOpenCard, onOpenDec
   const peekOnOpen = useRef(peekPage);
   useEffect(() => { if (canPeek && peekOnOpen.current) { openPeek(peekOnOpen.current, { figure: true }); peekOnOpen.current = 0; } }, [canPeek, openPeek]);
   const peekBytes = async () => fileUrl ? originalBytes(fileUrl) : null;
+  // Unread-image / skipped-page inline notice + quick handoff in 阅读 mode (#1457).
+  const documentSkippedPages = useMemo(() => {
+    const list = Array.isArray(document?.skippedPages) ? document.skippedPages
+      : Array.isArray(documentItem?.skippedPages) ? documentItem.skippedPages : [];
+    const existing = new Set(sources.map(item => item?.document?.page).filter(Number.isInteger));
+    return [...new Set(list.filter(page => Number.isInteger(page) && page > 0 && !existing.has(page)))].sort((a, b) => a - b);
+  }, [document?.skippedPages, documentItem?.skippedPages, sources]);
+  const chapterIndex = chapter.index, chapterCount = chapter.chapters.length;
+  const visibleSkippedPages = useMemo(() => {
+    if (!documentSkippedPages.length) return [];
+    if (!chaptered || !drawnChapter) return documentSkippedPages;
+    const { startPage, endPage } = drawnChapter;
+    const isFirst = chapterIndex === 0;
+    const isLast = chapterIndex === chapterCount - 1;
+    return documentSkippedPages.filter(page => (
+      (page >= startPage && page <= endPage)
+      || (isFirst && page < startPage)
+      || (isLast && page > endPage)
+    ));
+  }, [documentSkippedPages, chaptered, drawnChapter, chapterIndex, chapterCount]);
+  const loadOnePageImage = useCallback(page => pageImages([page]), [pageImages]);
+  const readerOriginal = useMemo(() => handOffOriginal(document), [document]);
+  const unreadImages = useMemo(() => {
+    if (localMode || !paged) return null;
+    const imageSet = new Set(Array.isArray(document?.imagePages) ? document.imagePages : Array.isArray(documentItem?.imagePages) ? documentItem.imagePages : []);
+    const bySourceId = new Map();
+    for (const item of sources) {
+      if (!item?.id) continue;
+      const docMeta = item.document || {};
+      bySourceId.set(item.id, {
+        hasImages: Boolean(docMeta.hasImages || imageSet.has(docMeta.page)),
+        omittedVisuals: Array.isArray(docMeta.omittedVisuals) ? docMeta.omittedVisuals : [],
+        text: item.text ?? '',
+      });
+    }
+    return {
+      title: materialName || document?.title || document?.filename || source.title || '',
+      format,
+      original: readerOriginal,
+      canRenderImage: format === 'pdf' && !!fileUrl,
+      loadPageImages: format === 'pdf' && fileUrl ? loadOnePageImage : null,
+      bySourceId,
+      skippedPages: visibleSkippedPages,
+    };
+  }, [localMode, paged, sources, document?.imagePages, documentItem?.imagePages, document?.title, document?.filename, materialName, source.title, format, readerOriginal, fileUrl, loadOnePageImage, visibleSkippedPages]);
 
   // 思维导图: the current chapter drawn from its headings, no model (reader/mind-map.js). Built lazily when the popover opens.
   const chapterPages = chapter.current ? { from: chapter.current.startPage, to: chapter.current.endPage } : null;
@@ -1019,7 +1067,7 @@ function DocumentReader({ source, quote, call, data, host, onOpenCard, onOpenDec
         {marks.chip}
       </div>
       <p className="reader-toolbar__where">{where ? <Tooltip layer content={where}><span tabIndex={0}>{where}</span></Tooltip> : null}</p>
-      {view === 'original' && !localMode && <HelpTip label={ui('在原始 PDF 里怎么提问')} placement="bottom-end">{ui('在原始 PDF 里按页提问（「学习工具」）；要问选中的一段，请切换到「阅读」。')}</HelpTip>}
+      {view === 'original' && <HelpTip label={ui('在原始 PDF 里怎么提问')} placement="bottom-end">{ui('在原始 PDF 里按页提问（「学习工具」）；要问选中的一段，请切换到「阅读」。')}</HelpTip>}
       {!localMode && loop.returnDelta > 0 && <span className="reader-toolbar__delta" role="status">{uiFormat('本轮 +{0}%', [loop.returnDelta])}</span>}
       <div className="reader-toolbar__group reader-toolbar__group--end">
         {/* 文字 | 原始 PDF (#1001): for a PDF whose original file is here; in a narrow reader the views stay in 更多 only, so the toolbar keeps one row. */}
@@ -1042,14 +1090,13 @@ function DocumentReader({ source, quote, call, data, host, onOpenCard, onOpenDec
         onDismissAnnotation={dismissStaleAnnotation} onDismissMark={marks.dismissStaleMark} onClearMarks={marks.clearStaleMarks} />}
     </div>
     <div className="reader-layout" data-outline={outlineOn ? 'on' : 'off'} data-tools={toolsOn ? 'on' : 'off'}>
-      {narrow && (outlineOn || toolsOn) && <button type="button" className="reader-scrim" aria-label={ui('关闭面板')} onClick={() => setOverlay(null)} />}
-      {/* While the material opens, the 目录 column it will open in keeps its width, so the text does not slide right when it comes. */}
-      {loading && !narrow && settings.outline && !outlineOn && <div className="reader-outline" aria-hidden="true" />}
-      {/* 正在打开资料… floats over the top of the text instead of taking a line above it: when the material comes, nothing on screen moves up. */}
+      {narrow && (outlineOn || toolsOn) && <Button variant="surface" className="reader-scrim" aria-label={ui('关闭面板')} onClick={() => setOverlay(null)} />}
+      {reserveOutline && <div className="reader-outline" aria-hidden="true" />}
+      {/* 正在打开资料… floats at the bottom of the layout instead of taking a line above the text: when the material comes, nothing on screen moves up. */}
       {loading && <LoadingState className="reader-loading" label={ui('正在打开资料…')} />}
       {outlineOn && <OutlinePanel id={outlineId} data-tour="reader-outline" items={outline} activeId={activeId} labelOf={itemLabel} onJump={jumpTo} meters={meters} upgradedIds={loop.upgradedIds} reads={outlineReads}
         coverage={!localMode && view !== 'original' && loop.coverage?.cards > 0 ? loop.outlineCoverage : null} coverageTotals={loop.coverage}
-        coverageAction={!localMode && data && canQueueGenerate && offersDocumentTopUp({ item: documentItem, coverage: loop.coverage, jobs: data.jobs, modelReady: modelReadiness(data).ready })
+        coverageAction={!localMode && data && canQueueGenerate && offersDocumentTopUp({ item: documentItem, coverage: loop.coverage, hasTopUpTarget: loop.hasTopUpTarget, jobs: data.jobs, modelReady: modelReadiness(data).ready })
           ? <DocumentTopUp item={documentItem} revision={data.revision} placement="bottom-start" block /> : null}
         footer={assistTarget && call && view !== 'original' ? <OutlineAssist call={call} target={assistTarget} current={outline} saved={aiOutline} stale={document?.outlineStale}
           missing={aiOutline ? Math.max(0, aiOutline.entries.length - aiItems.length) : 0} onSaved={setAiOutline} onCleared={() => setAiOutline(null)} onChanged={() => onPublished?.()} /> : null} />}
@@ -1065,7 +1112,7 @@ function DocumentReader({ source, quote, call, data, host, onOpenCard, onOpenDec
               ? <PdfOriginal fileUrl={fileUrl} title={source.title || ui('原始 PDF')} page={pdfPage} total={totalPages} onPage={goToPage} settings={pdfView} onSettings={change => setPdfView(current => ({ ...current, ...change }))} />
               : reading
                 ? html ? <div className="reader-html source-md" data-study-text="true" dangerouslySetInnerHTML={{ __html: html }} />
-                  : <ReadingSections key={chapter.current?.id} sections={sections} labelOf={labelOf} onPeek={canPeek ? openPeek : undefined} peekHeld={holdPeek} scrollRoot={scroller} />
+                  : <ReadingSections key={chapter.current?.id} sections={sections} labelOf={labelOf} onPeek={canPeek ? openPeek : undefined} peekHeld={holdPeek} scrollRoot={scroller} unreadImages={unreadImages} />
                 : paged ? sections.map(section => <section key={section.id} className="study-document-page reader-section reader-section--page"
                   data-outline-id={section.id} data-study-page={section.page} data-study-source={section.sourceId}>
                   <span className="reader-section__label" data-find-skip="true">{labelOf(section)}</span>
@@ -1076,10 +1123,10 @@ function DocumentReader({ source, quote, call, data, host, onOpenCard, onOpenDec
                   : <QuotedText format={format} text={content || sources[0]?.text || ''} quote={quote} anchor={source.selection} scroller={scroller} />}
           </div>
           {view !== 'original' && (pager.previous || pager.next) && <nav className="reader-pager" data-pager={chaptered ? 'chapter' : 'section'} aria-label={pager.label}>
-            {pager.previous ? <button type="button" className="reader-pager__link" data-direction="previous" aria-keyshortcuts={chaptered ? '[' : undefined} onClick={pager.previous.go}>
-              <small>{pager.previous.word}{pagerKey('previous')}</small><span>{pager.previous.title}</span></button> : <span />}
-            {pager.next ? <button type="button" className="reader-pager__link" data-direction="next" aria-keyshortcuts={chaptered ? ']' : undefined} onClick={pager.next.go}>
-              <small>{pager.next.word}{pagerKey('next')}</small><span>{pager.next.title}</span></button> : <span />}
+            {pager.previous ? <Button variant="surface" className="reader-pager__link" data-direction="previous" aria-keyshortcuts={chaptered ? '[' : undefined} onClick={pager.previous.go}>
+              <small>{pager.previous.word}{pagerKey('previous')}</small><span>{pager.previous.title}</span></Button> : <span />}
+            {pager.next ? <Button variant="surface" className="reader-pager__link" data-direction="next" aria-keyshortcuts={chaptered ? ']' : undefined} onClick={pager.next.go}>
+              <small>{pager.next.word}{pagerKey('next')}</small><span>{pager.next.title}</span></Button> : <span />}
           </nav>}
         </div>
       </div>

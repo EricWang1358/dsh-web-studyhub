@@ -16,7 +16,7 @@ import { StudyService } from '../lib/service.js';
 import { modelCompletion } from '../lib/runtime/host-model.js';
 import { withUsageSink } from '../lib/usage-scope.js';
 import { wavBytes } from '../ui/voice/wav.js';
-import { createIndexLock, INDEX_LOCK_DEFAULTS } from '../packages/studyhub-desktop/adapters/retrieval/index-lock.mjs';
+import { INDEX_LOCK_DEFAULTS } from '../lib/retrieval-index.js';
 import { extractZipArchive } from '../packages/studyhub-desktop/adapters/retrieval/zip-extract.mjs';
 import { createRetrievalInstaller } from '../packages/studyhub-desktop/adapters/retrieval/installer.mjs';
 import { retrievalAssetName, retrievalChecksumsName } from '../packages/studyhub-desktop/domain/retrieval-policy.js';
@@ -348,37 +348,13 @@ test('host-model audio() forwards resolved choice.id, honors timeoutMs=0, and re
   assert.equal(reported[0]?.meta?.task, 'materials.classify');
 });
 
-/* ---------- 5. StudyHub Desktop: index-lock, async streaming zip-extract (+x & symlink) & installer ---------- */
+/* ---------- 5. StudyHub Desktop: index lock budget, async streaming zip-extract (+x & symlink) & installer ---------- */
 
-test('desktop index-lock defaults align with 15-min indexing and abort promptly on AbortSignal', async (t) => {
+test('the index lock waits for another writer as long as a first build can take', () => {
   assert.equal(INDEX_LOCK_DEFAULTS.stale, 30_000);
   assert.equal(INDEX_LOCK_DEFAULTS.update, 10_000);
   assert.ok(INDEX_LOCK_DEFAULTS.retries.maxRetryTime >= 15 * 60 * 1000, 'lock wait budget aligns with 15-min indexing');
   assert.ok(INDEX_LOCK_DEFAULTS.retries.retries >= 150);
-
-  const dir = await mkdtemp(join(tmpdir(), 'desk-lock-abort-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
-  const lockA = createIndexLock({ retrievalDir: dir });
-  const lockB = createIndexLock({ retrievalDir: dir });
-
-  const held = Promise.withResolvers();
-  const entered = Promise.withResolvers();
-  const holding = lockA.withLock(async () => {
-    entered.resolve();
-    await held.promise;
-  });
-  await entered.promise;
-
-  const ac = new AbortController();
-  const started = Date.now();
-  setTimeout(() => ac.abort(new Error('cancelled-wait')), 40);
-  await assert.rejects(
-    lockB.withLock(async () => 'never', { signal: ac.signal }),
-    /cancelled-wait/,
-  );
-  assert.ok(Date.now() - started < 2000, 'aborted immediately instead of blocking for 15 minutes');
-  held.resolve();
-  await holding;
 });
 
 test('desktop zip-extract streams from disk asynchronously, restores Unix +x permissions, and blocks symlinks', async (t) => {

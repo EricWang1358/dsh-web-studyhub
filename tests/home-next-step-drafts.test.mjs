@@ -378,12 +378,12 @@ test('TodayCard (buildHomePlan) and StudyMap HomeDrafts surface pending drafts a
     assert.deepEqual(revealed, ['drafts']);
   }
 
-  // 2) Full StudyMap SSR when 1st deck is done and 25-question 2nd draft exists: NextStepCard shows draft, HomeDrafts is open, 1 primary button.
+  // 2) Full StudyMap SSR when 1st deck is done and 25-question 2nd draft exists: the paper card shows draft, HomeDrafts is open, 1 primary button.
   const htmlDoneWithDraft = renderMap({
     drafts: [dr25],
     today: { due: 0, weak: 0, new: 0, size: 10, ahead: true },
   });
-  assert.match(htmlDoneWithDraft, /data-next="draft"/, 'NextStepCard surfaces the pending draft');
+  assert.match(htmlDoneWithDraft, /data-next="draft"/, 'The paper card surfaces the pending draft');
   assert.match(htmlDoneWithDraft, /<details class="sh-disclosure home-drafts"[^>]*\sopen(?:=|\s|>)/, 'HomeDrafts auto-expands so the 25-question draft is visible');
   assert.match(htmlDoneWithDraft, /事务隔离级别 25 题/);
   assert.doesNotMatch(htmlDoneWithDraft, /今天没有要做的复习|今天的任务都完成了|这里还没有可以学的题/);
@@ -421,7 +421,7 @@ test('TodayCard (buildHomePlan) and StudyMap HomeDrafts surface pending drafts a
   assert.match(htmlWithDue, /<details class="sh-disclosure home-drafts"(?![^>]*\sopen)/);
   assert.equal(primaryCount(htmlWithDue), 1);
 
-  // 4b) When due === 0 but unlearned cards exist (today.new > 0, today.size > 0), NextStepCard is 'draft' and HomeDrafts also auto-opens.
+  // 4b) When due === 0 but unlearned cards exist (today.new > 0, today.size > 0), the guidance state is 'draft' and HomeDrafts also auto-opens.
   const htmlNewOnlyWithDrafts = renderMap({
     drafts: [dr25, dr15],
     today: { due: 0, weak: 0, new: 3, size: 3, ahead: false },

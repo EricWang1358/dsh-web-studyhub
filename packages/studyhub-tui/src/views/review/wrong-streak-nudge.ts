@@ -7,6 +7,7 @@
  *   2. Rate limit (triggers on streak >= 3, max 2 per round, 90s cooldown, reset on correct)
  *   3. Non-interrupting (never fires during typing or modals; zero idle polling)
  */
+import { normalizeDeckId, sameCardRef } from '../../state/card-ref.js';
 import type { UiLanguage } from '../../types/contracts.js';
 
 export const WRONG_STREAK_THRESHOLD = 3;
@@ -14,6 +15,7 @@ export const WRONG_STREAK_MAX_PER_ROUND = 2;
 export const WRONG_STREAK_COOLDOWN_MS = 90_000;
 
 export interface WrongStreakItem {
+  deckId?: string;
   cardId: string;
   prompt: string;
   userAnswer?: string;
@@ -37,7 +39,7 @@ export function isWrongOutcome(outcome: { correct?: boolean; grade?: number } | 
   return false;
 }
 
-/** Pure transition: record an answered card's outcome (dedupes same cardId; resets streak on pass). */
+/** Pure transition: record an answered card's outcome (dedupes same (deckId, cardId); resets streak on pass). */
 export function recordReviewOutcome(
   state: WrongStreakState,
   item: WrongStreakItem & { correct?: boolean; grade?: number },
@@ -46,12 +48,19 @@ export function recordReviewOutcome(
   if (!isWrongOutcome(item)) {
     return state.recentWrong.length === 0 ? state : { ...state, recentWrong: [] };
   }
-  if (state.recentWrong.some((x) => x.cardId === item.cardId)) return state;
+  if (state.recentWrong.some((x) => sameCardRef(x, item))) return state;
+  const deckId = normalizeDeckId(item.deckId);
   return {
     ...state,
     recentWrong: [
       ...state.recentWrong.slice(-(WRONG_STREAK_THRESHOLD - 1)),
-      { cardId: item.cardId, prompt: item.prompt, userAnswer: item.userAnswer, topic: item.topic },
+      {
+        ...(deckId ? { deckId } : {}),
+        cardId: item.cardId,
+        prompt: item.prompt,
+        userAnswer: item.userAnswer,
+        topic: item.topic,
+      },
     ],
   };
 }

@@ -7,6 +7,7 @@ import { exportBook as runExport } from '../lib/course-book-export.js';
 import { markdownHeadings } from '../lib/contexts/notes/markdown-fences.js';
 import { cardOf, exportBook } from './helpers/course-book-export-book.mjs';
 import { loadUi } from './helpers/ui-module.mjs';
+import { assertCpuBudget } from './helpers/perf-gate.mjs';
 
 /* #1038 gate review: the reader, the 目录 and the export know ATX headings only, so a setext heading ("Some text." over "---") is written as an ATX heading
    wherever the book takes it in (assignHeadingIds, stitching, export): the id marker then sits on a line the reader reads, the 目录 target exists, and the
@@ -67,7 +68,8 @@ test('the export prints a setext heading with its anchor and code and keeps it u
 
 test('many alternating list lines and --- lines are read in linear time', () => {
   const lines = Array.from({ length: 20000 }, (_, at) => (at % 2 ? '---' : '- item'));
-  const started = Date.now();
-  assert.deepEqual(markdownHeadings(lines), []);
-  assert.ok(Date.now() - started < 500, `took ${Date.now() - started} ms`);
+  const { value } = assertCpuBudget(() => markdownHeadings(lines), {
+    maxMedianMs: 500, batch: 1, maxBatch: 16, warmup: 1, samples: 3, label: 'scan 20,000 alternating setext lines',
+  });
+  assert.deepEqual(value, []);
 });

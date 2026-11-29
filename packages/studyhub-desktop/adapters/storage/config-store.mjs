@@ -5,6 +5,7 @@ import { homedir as osHomedir } from 'node:os';
 import { isAbsolute, join, resolve, sep } from 'node:path';
 import { newerVersion, parseJsonObject } from '../../../../lib/atomic-json.js';
 import { workspaceLibrary } from '../../../../lib/host.js';
+import { preserveUnknownKeys } from '../../../../lib/contexts/system/preserve-unknown-keys.js';
 import { defaultDesktopConfig, normalizeDesktopConfig } from '../../domain/config-policy.js';
 
 function resolveStudyHubHome(env, home) {
@@ -199,9 +200,12 @@ async function resolveLibraryRoot({ config, env, defaultRoot, fallbackRoot, conf
 }
 
 /** Copy the corrupt file aside. A copy that fails stops the caller: the original is the only record of the learner's folder and model settings. */
-async function backupCorruptConfig(configPath) {
-  const backupPath = `${configPath}.corrupt-${Date.now()}.bak`;
+async function backupCorruptConfig(configPath, stamps) {
+  // Two backups in one millisecond (a forced save, then a recover) must not share a name: COPYFILE_EXCL would refuse the second.
+  const stamp = Math.max(Date.now(), stamps.last + 1);
+  const backupPath = `${configPath}.corrupt-${stamp}.bak`;
   try { await copyFile(configPath, backupPath, constants.COPYFILE_EXCL); } catch (error) { throw backupFailedError(configPath, error); }
+  stamps.last = stamp;
   return backupPath;
 }
 
@@ -209,15 +213,26 @@ async function backupCorruptConfig(configPath) {
  * Back up a corrupted desktop.json and reset it to clean defaults. The file is read again first: one that reads fine (or is absent) is left
  * alone, a read error or newer schema version stops here, and a backup that fails stops the reset.
  */
-async function recoverStoredConfig(configPath) {
+async function recoverStoredConfig(configPath, stamps) {
   const found = await inspectStoredConfig(configPath);
   if (found.kind === 'unreadable') throw unreadableConfigError(configPath, found.error);
   if (found.kind === 'unsupported-version') throw unsupportedVersionConfigError(configPath, found.version);
   if (found.kind !== 'corrupt') return { recovered: false, reason: found.kind === 'ok' ? 'readable' : 'missing', backupPath: '' };
-  const backupPath = await backupCorruptConfig(configPath);
+  const backupPath = await backupCorruptConfig(configPath, stamps);
   const clean = defaultDesktopConfig();
   await atomicWriteJson(configPath, clean);
   return { recovered: true, backupPath, config: clean };
+}
+
+/** A key another writer (a newer build, another tool) left in the stored file, top level or inside openai/agy/codex, survives a save from a config that lacks it. */
+function keepStoredUnknownKeys(existing, normalized) {
+  if (!existing) return normalized;
+  return preserveUnknownKeys(existing, {
+    ...normalized,
+    openai: preserveUnknownKeys(existing.openai, normalized.openai),
+    agy: preserveUnknownKeys(existing.agy, normalized.agy),
+    codex: preserveUnknownKeys(existing.codex, normalized.codex),
+  });
 }
 
 /**
@@ -238,6 +253,7 @@ export function createConfigStore({
   const defaultRoot = resolve(documentsDir, 'StudyHub');
   const fallbackRoot = join(studyHome, 'library');
 
+  const backupStamps = { last: 0 };
   let writeQueue = Promise.resolve();
   const serializeWrite = (work) => {
     const next = writeQueue.then(work);
@@ -253,19 +269,21 @@ export function createConfigStore({
 
   function save(nextConfig, opts) {
     return serializeWrite(async () => {
-      try { await readStoredConfig(configPath, { strictIo: true }); } catch (error) {
+      let existing = null;
+      try { existing = await readStoredConfig(configPath, { strictIo: true }); } catch (error) {
         // `force` resets a corrupt file (after its backup); a file that is only unreadable right now is never overwritten.
         if (!opts?.force || error?.code !== 'config-corrupt') throw error;
-        await backupCorruptConfig(configPath);
+        await backupCorruptConfig(configPath, backupStamps);
       }
       const normalized = normalizeDesktopConfig(nextConfig);
-      await atomicWriteJson(configPath, normalized);
-      return normalized;
+      const merged = keepStoredUnknownKeys(existing, normalized);
+      await atomicWriteJson(configPath, merged);
+      return merged;
     });
   }
 
   /** Explicitly back up a corrupted desktop.json and reset it to clean defaults (#1436 Item 8); see recoverStoredConfig. */
-  const recover = () => serializeWrite(() => recoverStoredConfig(configPath));
+  const recover = () => serializeWrite(() => recoverStoredConfig(configPath, backupStamps));
 
   function saveLibraryRoot(rawRoot) {
     return serializeWrite(async () => {

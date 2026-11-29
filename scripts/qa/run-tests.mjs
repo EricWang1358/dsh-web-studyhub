@@ -1,4 +1,4 @@
-/* node scripts/qa/run-tests.mjs [--fast] [--shard=I/N [--list]] [--test-concurrency=N] [--test-timeout=MS] [--test-reporter=X [--test-reporter-destination=Y]]... [--test-name-pattern=P]... [--test-skip-pattern=P]...
+/* node scripts/qa/run-tests.mjs [--plugin=NAME [--since=REF] [--explain]] [--fast] [--quarantine|--include-quarantined] [--shard=I/N [--list]] [--test-concurrency=N] [--test-timeout=MS] [--test-reporter=X [--test-reporter-destination=Y]]... [--test-name-pattern=P]... [--test-skip-pattern=P]...
    The whole suite, with real scroll measurements alone before the longest-first worker pool (scripts/test.mjs sets up the environment).
 
    `node --test` sorts its files by name, so the slowest ones start whenever their name comes up and the run ends with whatever is
@@ -7,6 +7,8 @@
    (node_modules/.cache/studyhub-tests/durations.json, never committed). Reports are node's own: TAP when piped, spec on a terminal;
    any reporter node --test takes (spec, tap, dot, junit, lcov, a module) is wired the way node --test wires it.
    --fast leaves out the files of tests/slow-tests.json (browsers, ffmpeg, other programs).
+   --plugin=NAME runs what the changes since the merge base with origin/main (or --since) need when NAME owns them (scripts/qa/test-plugins.mjs,
+   tests/plugin-tests.json): the plugin's tests, its consumers' too for a change of its public surface, the full suite for anything else.
    --shard=I/N runs shard I of N: the suite is cut by the committed weights of tests/test-weights.json (the same cut on every machine, shards of about equal weight),
    so N machines can each run one shard. --list prints the files that would run and stops. A fresh machine has no timings of its own and orders by the weights.
 
@@ -18,16 +20,18 @@
    When a limit trips, or the run is stopped (SIGINT, SIGTERM, or a { stop } message from scripts/test.mjs), the test files that had
    started and not finished are printed on stderr, with the tests in them that had started and not finished where they are known. */
 import * as builtInReporters from 'node:test/reporters';
-import { createWriteStream } from 'node:fs';
+import { createWriteStream, existsSync } from 'node:fs';
 import { once } from 'node:events';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { compose, PassThrough } from 'node:stream';
 import { pathToFileURL } from 'node:url';
-import { durationsFile, listTestFiles, mergeDurations, orderLongestFirst, parseShard, readDurations, readSlowList, readWeights, repoRoot, shardKeys, suiteDir } from './test-schedule.mjs';
+import { classifyQuarantineFiles, durationsFile, listTestFiles, mergeDurations, orderLongestFirst, parseQuarantineArgs, parseShard, quarantineWarningAnnotations, readDurations, recordableDurations, readSlowList, readWeights, repoRoot, selectRootTestPlan, suiteDir } from './test-schedule.mjs';
 import { planBatches } from './test-batch.mjs';
+import { wrapperMap } from './test-weights.mjs';
 import { runWithTimingFiles } from './test-phases.mjs';
 import { buildReverseDependencyGraph, selectSmartTests } from './test-smart.mjs';
-import { detectChangedPaths } from './test-smart-git.mjs';
+import { detectChangedPaths, detectPluginChanges } from './test-smart-git.mjs';
+import { readPluginManifest, readTestSideFiles, selectPluginTests } from './test-plugins.mjs';
 import { FILE_TIMEOUT_MARK, TIMEOUT_MARK } from './test-timeout.mjs';
 
 /* Measured on a full local run on a busy machine (Windows, 12 workers next to other test runs, 2026-10-22; 11.5 minutes where CI's
@@ -64,42 +68,131 @@ const fileMs = fileLimit && testMs ? Math.max(fileLimit, testMs) : fileLimit;
 const shardText = values('--shard').at(-1), shard = shardText === undefined ? null : parseShard(shardText);
 if (shardText !== undefined && !shard) { console.error(`--shard needs index/count, for example 2/5 (got "${shardText}")`); process.exit(2); }
 
+const quarantineArgs = parseQuarantineArgs(args);
+if (quarantineArgs.error) { console.error(quarantineArgs.error); process.exit(2); }
+const { quarantineOnly, includeQuarantined } = quarantineArgs;
+
+const pluginAsked = args.some(arg => arg === '--plugin' || arg.startsWith('--plugin='));
+const plugin = values('--plugin').at(-1);
+// --plugin chooses what a change needs; anything that would leave some of that out cannot go with it.
+const narrowing = [['--fast', fast], ['--core', coreOnly], ['--smart/--changed', smart], ['--shard', shard], ['--quarantine', quarantineOnly]].filter(([, on]) => on).map(([name]) => name);
+if (pluginAsked && (!plugin || plugin.startsWith('-') || narrowing.length)) {
+  console.error(narrowing.length ? `--plugin cannot be combined with ${narrowing.join(', ')}` : '--plugin needs a name, for example --plugin=audio');
+  process.exit(2);
+}
+
 const slowList = await readSlowList();
 const slow = fast ? slowList : new Set();
 const durations = await readDurations(), weights = await readWeights();
-const all = new Map((await listTestFiles()).map(file => [keyOf(file), file]));
-// A shard is cut from the whole suite, not from what --fast leaves, so a shard names the same files either way.
-const mine = shard ? shardKeys([...all.keys()], weights, shard) : [...all.keys()];
-let candidateKeys = mine.filter(key => !slow.has(key));
+const discovered = await listTestFiles();
+const classified = await classifyQuarantineFiles(discovered, { keyOf });
+if (classified.malformedMarkers.length > 0) {
+  for (const bad of classified.malformedMarkers) {
+    console.error(`[quarantine] ${bad.key}:${bad.line} — ${bad.error}`);
+  }
+  process.exit(2);
+}
+
+const all = new Map(discovered.map(file => [keyOf(file), file]));
+const quarantineByKey = new Map(classified.quarantinedFiles.map(entry => [entry.key, entry]));
+// A shard is cut from the whole active suite (or quarantined/combined pool per flag), not from what --fast leaves, so a shard names the same files either way.
+const plan = selectRootTestPlan({
+  activeKeys: classified.activeFiles.map(entry => entry.key),
+  quarantinedFiles: classified.quarantinedFiles,
+  weights,
+  shard,
+  slow,
+  quarantineOnly,
+  includeQuarantined,
+});
+let activeKeys = plan.activeKeys;
+let quarantinedKeys = plan.quarantinedKeys;
 if (coreOnly || smart) {
   const sinceOpt = values('--since').at(-1) || '';
   const { baseRef, changedPaths } = coreOnly ? { baseRef: 'core', changedPaths: [] } : detectChangedPaths({ root: repoRoot, since: sinceOpt });
   const reverseGraph = coreOnly ? new Map() : await buildReverseDependencyGraph(repoRoot);
+  const fullPool = [...plan.activeKeys, ...plan.quarantinedKeys];
   const picked = selectSmartTests({
     mode: coreOnly ? 'core' : 'smart',
     changedPaths,
-    allTestKeys: fast ? candidateKeys : mine,
+    allTestKeys: fullPool,
     reverseGraph,
     slowSet: slowList,
     includeSlow,
     weights,
     durations,
   });
-  candidateKeys = picked.selected;
+  activeKeys = picked.selected.filter(key => !quarantineByKey.has(key));
+  quarantinedKeys = picked.selected.filter(key => quarantineByKey.has(key));
   process.stderr.write(
     coreOnly
       ? `[test:core] running ${picked.coreCount} core guardrail suites (${concurrency || 'auto'} workers)\n`
-      : `[test:smart] base=${baseRef} · ${changedPaths.length} changed path(s) -> ${picked.coreCount} core + ${picked.affectedCount} affected = ${candidateKeys.length} suites (${concurrency || 'auto'} workers)\n`,
+      : `[test:smart] base=${baseRef} · ${changedPaths.length} changed path(s) -> ${picked.coreCount} core + ${picked.affectedCount} affected = ${picked.selected.length} suites (${concurrency || 'auto'} workers)\n`,
   );
+  // --fast was asked for, so slow files stay out; a changed one is named instead of disappearing without a word.
+  const leftOut = fast ? changedPaths.filter(path => slowList.has(path)) : [];
+  if (leftOut.length) process.stderr.write(`${['[test:smart] NOT run, because --fast leaves out slow files, although changed:', ...leftOut].join('\n  ')}\n`);
   if (explain) {
-    for (const key of candidateKeys) process.stderr.write(`  ${key}  [${picked.reasons.get(key) || 'core'}]\n`);
+    for (const key of picked.selected) process.stderr.write(`  ${key}  [${picked.reasons.get(key) || 'core'}]\n`);
   }
 }
-const byKey = new Map(candidateKeys.map(key => [key, all.get(key)]).filter(([, abs]) => Boolean(abs)));
+if (pluginAsked) {
+  const { baseRef, changedPaths, error: changeError } = detectPluginChanges({ root: repoRoot, since: values('--since').at(-1) || '' });
+  let picked;
+  try {
+    picked = selectPluginTests({ plugin, manifest: await readPluginManifest(), changedPaths, changeError, allTestKeys: [...all.keys()],
+      reverseGraph: await buildReverseDependencyGraph(repoRoot), testSide: await readTestSideFiles(repoRoot), exists: path => existsSync(resolve(repoRoot, path)) });
+  } catch (error) { console.error(error.message); process.exit(2); }
+  // The full suite is the plain run's plan, untouched.
+  if (!picked.full) {
+    const wanted = new Set(picked.selected);
+    activeKeys = activeKeys.filter(key => wanted.has(key));
+    quarantinedKeys = quarantinedKeys.filter(key => wanted.has(key));
+  }
+  const lines = [`[test:plugin=${plugin}] base=${baseRef} · ${changedPaths ? `${changedPaths.length} changed path(s)` : 'changed paths unknown'}`,
+    ...picked.changes.map(change => `  ${change.kind.padEnd(8)} ${change.path}`),
+    ...(picked.full ? [`[test:plugin=${plugin}] FULL root suite (${activeKeys.length} files), because:`, ...picked.fullReasons.map(reason => `  ${reason}`)]
+      : [`[test:plugin=${plugin}] ${activeKeys.length} of ${all.size} test files`]),
+    ...picked.notes.map(note => `[test:plugin=${plugin}] ${note}`),
+    ...(explain && !picked.full ? activeKeys.map(key => `  ${key}  [${picked.reasons.get(key)}]`) : [])];
+  process.stderr.write(`${lines.join('\n')}\n`);
+}
+const activeByKey = new Map(activeKeys.map(key => [key, all.get(key)]).filter(([, abs]) => Boolean(abs)));
+const quarantinedRunEntries = quarantinedKeys.map(key => quarantineByKey.get(key)).filter(Boolean);
+const byKey = new Map([
+  ...activeByKey.entries(),
+  ...quarantinedRunEntries.map(entry => [entry.key, entry.file]),
+]);
 // This machine's own timings first, else the committed weights: a fresh machine starts the longest files first too.
 const timings = { ...weights, ...durations };
-const files = orderLongestFirst([...byKey.keys()], timings).map(key => byKey.get(key));
-if (args.includes('--list')) { console.log(files.map(keyOf).join('\n')); process.exit(0); }
+const activeFiles = orderLongestFirst([...activeByKey.keys()], timings).map(key => activeByKey.get(key));
+const quarantineFiles = orderLongestFirst(quarantinedRunEntries.map(entry => entry.key), timings).map(key => quarantineByKey.get(key).file);
+const files = [...activeFiles, ...quarantineFiles];
+if (args.includes('--list')) {
+  if (files.length) console.log(files.map(keyOf).join('\n'));
+  process.exit(0);
+}
+
+for (const line of quarantineWarningAnnotations([...quarantinedRunEntries, ...plan.skippedQuarantined], process.env)) {
+  console.log(line);
+}
+if (quarantinedRunEntries.length > 0) {
+  process.stderr.write(`[quarantine] Running ${quarantinedRunEntries.length} quarantined suite(s) (isolated, concurrency=1):\n`);
+  for (const entry of quarantinedRunEntries) {
+    process.stderr.write(`  - ${entry.key} (@${entry.quarantine.tag}: ${entry.quarantine.reason})\n`);
+  }
+} else if (quarantineOnly) {
+  process.stderr.write('[quarantine] No quarantined suites matched.\n');
+}
+if (plan.skippedQuarantined.length > 0) {
+  process.stderr.write(`[quarantine] Isolated ${plan.skippedQuarantined.length} quarantined suite(s) (pass --quarantine or --include-quarantined to run):\n`);
+  for (const entry of plan.skippedQuarantined) {
+    process.stderr.write(`  - ${entry.key} (@${entry.quarantine.tag}: ${entry.quarantine.reason})\n`);
+  }
+}
+if (!files.length) {
+  process.exit(0);
+}
 
 /** A reporter from `--test-reporter`, read the way node --test reads one: node's own by name, else a module (a path, a URL or a package)
     whose default export is a reporter; a class (or node's spec, a factory) is constructed, a generator function or a stream is used as it is. */
@@ -125,9 +218,11 @@ const sinks = await Promise.all(reporterNames.map(async (name, i) => {
   return { input, done: standard ? once(output, 'end') : once(target, 'finish') };
 }));
 
-const { runFiles, batchMembers, memberBatch, cleanup } = await planBatches(files, {
+const { runFiles: activeRunFiles, batchMembers, memberBatch, cleanup } = await planBatches(activeFiles, {
   keyOf, timings, weights, slow: slowList, suiteRoot: suiteDir(), concurrency,
 });
+// Quarantined suites always run unbatched in their own isolated concurrency=1 phase.
+const runFiles = [...activeRunFiles, ...quarantineFiles];
 const isBatchContainer = file => Boolean(file && batchMembers.has(resolve(file)));
 const isBatchedMember = file => Boolean(file && memberBatch.has(resolve(file)));
 
@@ -199,15 +294,21 @@ function noteFileTimeout(file) {
 }
 
 const measured = {}, fileWall = {};
+const counts = new Map(); // key -> { ran, skipped } tests, so that a skipped run is not recorded as what the file takes
+function count(key, add) {
+  const was = counts.get(key) || { ran: 0, skipped: 0 };
+  counts.set(key, { ran: was.ran + (add.ran || 0), skipped: was.skipped + (add.skipped || 0) });
+}
+const nameFilters = [...values('--test-name-pattern'), ...values('--test-skip-pattern')];
 let failed = false;
 try {
   // This regression asserts an actual 100 ms Chromium scroll budget. Other workers competing for the same CPU
   // can turn a 54 ms scroll into a 179 ms one despite all formulas being painted. Keep its full assertions intact.
-  const timingFiles = runFiles.filter(file => keyOf(file) === 'tests/reader-formula-scroll-browser.test.mjs');
+  const timingFiles = activeRunFiles.filter(file => keyOf(file) === 'tests/reader-formula-scroll-browser.test.mjs');
   const stream = runWithTimingFiles({ files: runFiles, concurrency, cwd: repoRoot, signal: abort.signal, ...(fileMs ? { timeout: fileMs } : {}),
     execArgv: ['--import', guard, ...((testMs || fileMs) ? ['--import', `${new URL('./test-timeout.mjs', import.meta.url).href}?ms=${testMs}&fileMs=${fileMs}`] : [])],
     ...(values('--test-name-pattern').length ? { testNamePatterns: values('--test-name-pattern') } : {}),
-    ...(values('--test-skip-pattern').length ? { testSkipPatterns: values('--test-skip-pattern') } : {}) }, timingFiles);
+    ...(values('--test-skip-pattern').length ? { testSkipPatterns: values('--test-skip-pattern') } : {}) }, timingFiles, quarantineFiles);
 
   for await (const event of stream) {
     for (const { input } of sinks) if (!input.write(event)) await once(input, 'drain');
@@ -228,6 +329,10 @@ try {
     }
     if (type === 'test:fail') failed = true;
     if (!data?.file) continue;
+    if ((type === 'test:pass' || type === 'test:fail') && !isFileEvent(data)) {
+      if (data.skip !== undefined) count(keyOf(data.file), { skipped: 1 });
+      else if (data.details?.type !== 'suite') count(keyOf(data.file), { ran: 1 });
+    }
     if (inContainer) {
       if (isFileEvent(data) && type === 'test:complete') {
         if (data.details?.error?.failureType === 'testTimeoutFailure') noteFileTimeout(activeBatchFile(data.file));
@@ -294,8 +399,13 @@ for (const [key, wall] of Object.entries(fileWall)) {
   if (!byKey.has(key)) continue;
   if (!isBatchedMember(byKey.get(key)) || !(key in measured) || wall - measured[key] >= 400) measured[key] = wall;
 }
-if (!abort.signal.aborted) {
+// A filter leaves tests out without reporting them, so such a run says nothing about what a whole file takes.
+if (!abort.signal.aborted && !nameFilters.length) {
+  // The tests of a wrapper (it only imports another test file) are reported under the imported file: its skips are the wrapper's too.
+  if ([...counts.values()].some(entry => entry.skipped)) {
+    for (const [wrapper, base] of await wrapperMap([...all.keys()])) if (counts.has(base)) count(wrapper, counts.get(base));
+  }
   const validDurations = Object.fromEntries(Object.entries(measured).filter(([key]) => byKey.has(key)).map(([key, ms]) => [key, Math.round(ms)]));
-  await mergeDurations(durationsFile(), validDurations);
+  await mergeDurations(durationsFile(), recordableDurations(validDurations, { counts, known: timings }));
 }
 process.exitCode = failed || timeouts.size || abort.signal.aborted ? 1 : 0;

@@ -15,10 +15,10 @@ import css from './practice.css';
 /* The words of a mastery change, by what was measured: the pages a reader round was started on, or the questions of any other round. */
 const CHANGE_WORDS = {
   pages: ['这几页的掌握度 {0}%（这一轮没有变化）', '这几页的掌握度 {0}% → {1}%'],
-  round: ['这组题掌握度 {0}%（这一轮没有变化）', '这组题掌握度 {0}% → {1}%'],
+  round: ['本组掌握度 {0}%（这一轮没有变化）', '本组掌握度 {0}% → {1}%'],
 };
 
-/** "这几页的掌握度 41% → 58%" (kind 'pages') or "这组题掌握度 41% → 58%" (kind 'round'): the same cards, before the first answer and now
+/** "这几页的掌握度 41% → 58%" (kind 'pages') or "本组掌握度 41% → 58%" (kind 'round'; 本组 is the deck's one name, #1684): the same cards, before the first answer and now
     (`change` is { before, after }: run.reading or run.mastery, lib/run-mastery.js). Empty when either side has no questions. */
 export function masteryChangeText(change, kind = 'pages') {
   const before = change?.before, after = change?.after;
@@ -87,7 +87,7 @@ export function ReturnPrimary({ label, place, onReturn, disabled, lock, arrow = 
 }
 
 /** On the result page of a run that started from reading: the mastery change and 回到阅读 as the next step. */
-export function ReadingResult({ run, onReturn, busy }) {
+export function ReadingResult({ run, onReturn, busy, showReturn = true }) {
   useInjectCss(css, 'study-reading-loop');
   const reading = run?.reading;
   if (!reading) return null;
@@ -96,7 +96,7 @@ export function ReadingResult({ run, onReturn, busy }) {
   return <section className="reading-result" aria-label={ui('这几页的掌握度')} data-rose={rose || undefined} data-mastered={mastered ? 'true' : undefined}>
     <MasteryChange change={reading} />
     <p className="reading-result__meaning muted">{scopeLabel(reading.scope)} · {meaningLine()}</p>
-    <ReturnPrimary arrow label={ui('回到阅读')} place={placeText(reading)} lock={busy} onReturn={() => onReturn(reading)} />
+    {showReturn && <ReturnPrimary arrow label={ui('回到阅读')} place={placeText(reading)} lock={busy} onReturn={() => onReturn(reading)} />}
   </section>;
 }
 
@@ -114,5 +114,5 @@ export function WrongAnswerSource({ run, sources, onOpen }) {
   if (!run?.feedback || !run.solution) return null;
   const found = firstCitation(run.solution, sources || []);
   if (!found) return null;
-  return <Button iconEnd="arrow-right" size="sm" className="reading-source" onClick={() => onOpen(found.source, found.quote)}>{ui('看这题的原文')}</Button>;
+  return <Button variant="quiet" iconEnd="arrow-right" size="sm" className="reading-source sh-btn--flush-start" onClick={() => onOpen(found.source, found.quote)}>{ui('看这题的原文')}</Button>;
 }

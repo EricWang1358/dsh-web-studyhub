@@ -16,7 +16,7 @@ import AudioWorkspace from './audio/AudioWorkspace.jsx';
 import { AUDIO_ACCEPT, audioFileProblem, audioFormatNames, audioLimitLabel, isSubtitleName, pathsFromDrop, subtitleFormatNames, subtitleProblem } from './audio/formats.js';
 import AudioMoreSettings from './audio/AudioMoreSettings.jsx';
 import AudioSubtitleLine from './audio/AudioSubtitleLine.jsx';
-import { inputOf, preflightNotes } from './audio/preflight.js';
+import { inputOf, preflightNotes, textBlockedMessage } from './audio/preflight.js';
 import { estimateRequest, startLabel } from './audio/run-plan.js';
 import { useAudioPreflight } from './audio/useAudioPreflight.js';
 import { useAudioUpload } from './audio/useAudioUpload.js';
@@ -58,6 +58,7 @@ export default function AudioImport({
   recoveryJobId = '',
   onRecoveryChange,
   onOpenSettings,
+  onSetupShown,
   initialReadiness = null,
   initialChecks,
 }) {
@@ -87,6 +88,10 @@ export default function AudioImport({
   const courses = data.focus?.courses?.map(item => item.name) || [...new Set((data.decks || []).map((deck) => deck.course).filter(Boolean))];
   const openSettings = openAudioSettings(onOpenSettings);
   const gated = !!readiness && !readiness.transcription && !files.length && !upload && !recoveryJobId;
+  const textBlocked = !!readiness && readiness.text === false;
+  const textNotice = textBlocked ? textBlockedMessage(readiness) : '';
+  // While the setup card is up it is the page's one way to the audio settings (#1708): the page's header and the job cards leave theirs out.
+  useEffect(() => { onSetupShown?.(gated); }, [gated, onSetupShown]);
 
   // Recordings and subtitles dropped on the Files tab of the dialog arrive here (their own confirmation, with the estimate, is below).
   useEffect(() => {
@@ -112,6 +117,8 @@ export default function AudioImport({
       if (subtitles.length !== chosenFiles.length || chosenFiles.length !== 1 || files.length || recoveryJobId) return void reject(subtitleAlone());
       const tooBig = subtitleProblem(subtitles[0].size);
       if (tooBig) return void reject(tooBig);
+      const ready = readiness || await refreshReadiness();
+      if (ready && ready.text === false) return void reject(textBlockedMessage(ready));
       await uploads.run(async (cancelled) => {
         try {
           const text = await subtitles[0].text();
@@ -122,15 +129,18 @@ export default function AudioImport({
     }
     if (files.some(file => file.kind === 'subtitle')) { setProblem(subtitleAlone()); return; }
     if (!call || !chosenFiles.length || !chosenFiles.every(chosen => check(chosen.name, chosen.size))) return;
-    // No upload starts before a transcription provider is configured: a big file would travel for nothing.
+    // No upload starts before transcription and text processing are configured: a big file would travel for nothing.
     const ready = readiness || await refreshReadiness();
     if (ready && !ready.transcription) { setProblem(ui("请先配置转写服务，再选择录音：文件还没有上传。")); return; }
+    if (ready && ready.text === false) { setProblem(textBlockedMessage(ready)); return; }
     await uploads.sendFiles(chosenFiles);
   }
   function pickPath(path, size) {
     if (uploads.isBusy()) return;
     if (files.some(file => file.kind === 'subtitle')) return void reject(subtitleAlone());
     if (!check(path, size)) return;
+    if (readiness && !readiness.transcription) return void reject(ui("请先配置转写服务，再选择录音：文件还没有上传。"));
+    if (readiness && readiness.text === false) return void reject(textBlockedMessage(readiness));
     append({ kind: "path", path, name: baseName(path), size });
     setPathText('');
   }
@@ -180,6 +190,8 @@ export default function AudioImport({
       ...(paidOnly ? { paidOnly: true } : {}),
     };
     if (list[0].kind === 'subtitle') {
+      const ready = readiness || await refreshReadiness();
+      if (ready && ready.text === false) return void failed(textBlockedMessage(ready));
       try {
         await act("audio.subtitles.import", { filename: list[0].name, text: list[0].text, ...settings }, () => {
           setFiles([]);
@@ -196,14 +208,17 @@ export default function AudioImport({
       setStarting(true);
       try {
         const answer = await recheck(list);
-        if (answer.checks) {
-          current = answer.checks;
+        if (answer.checks) current = answer.checks;
+        if (answer.status) {
           if (!answer.status.transcription) return void failed(answer.status.reason === 'paid-missing'
             ? ui("选择了「只用付费密钥」，但还没有配置 Gemini 付费密钥：去掉这个勾选，或在音频设置的「高级」里填写。")
             : ui("还没有配置转写服务：请先在音频设置里填一个密钥。"));
+          if (answer.status.text === false) return void failed(textBlockedMessage(answer.status));
         }
       } catch (error) { return void failed(error); }
       finally { setStarting(false); }
+    } else if (readiness?.text === false) {
+      return void failed(textBlockedMessage(readiness));
     }
     const notes = preflightNotes(list, current, accepted);
     if (list.some(file => ['blocked', 'split'].includes(notes[file.key]?.kind))) return void failed(ui("有文件需要先处理：见上面每个文件下的提示。"));
@@ -244,7 +259,7 @@ export default function AudioImport({
       {!gated && <Hint>{ui("先把录音转写成文字（用你在音频设置里配置的服务），再校对识别错误的词、翻译，保存为一份资料。出题仍在「创建题组」里另选。")}</Hint>}
       <input ref={picker} type="file" hidden multiple accept={`audio/*,${AUDIO_ACCEPT.join(',')}`}
         onChange={event => { const chosen = Array.from(event.target.files || []); event.target.value = ''; if (chosen.length) void send(chosen); }} />
-      <AudioJobs data={data} openAgent={openAgent} onOpenSources={onOpenSources} onOpenSettings={openSettings} onGenerate={onGenerate}
+      <AudioJobs data={data} openAgent={openAgent} onOpenSources={onOpenSources} onOpenSettings={gated ? undefined : openSettings} onGenerate={onGenerate}
         onLegacyRetry={job => { onRecoveryChange?.(job.id); picker.current?.click(); }} />
       {gated && <>
         <AudioSetupGate language={language} onOpenSettings={openSettings} reason={readiness.reason}
@@ -258,10 +273,14 @@ export default function AudioImport({
         <FileDrop multiple accept={AUDIO_ACCEPT} disabled={busy}
           label={ui("把音频文件拖到这里，或点击选择")} hint={`${audioFormatNames().join(' · ')} · ${audioLimitLabel()}`} rejectAction={rejectAction}
           onFiles={(accepted) => { if (accepted.length) void send(accepted); }} />
-        <Hint as="small">{uiFormat("也可以放 B 站等网站下载的带时间戳字幕（{0}）：跳过转写，直接校对和翻译，时间戳会保留。", [subtitleFormatNames().join(' · ')])}</Hint>
+        {!textBlocked && <Hint as="small">{uiFormat("也可以放 B 站等网站下载的带时间戳字幕（{0}）：跳过转写，直接校对和翻译，时间戳会保留。", [subtitleFormatNames().join(' · ')])}</Hint>}
       </div>}
-      {problem && <InlineMessage tone="warning" secondary={problemState.files.length ? handOff.action('import.file', { purpose: 'audio', files: problemState.files, error: problem }, { what: AUDIO_WHAT })
-        : undefined}>{problem}</InlineMessage>}
+      {!gated && textBlocked && problem !== textNotice && submitError !== textNotice && <InlineMessage tone="warning"
+        action={openSettings ? { label: ui('打开音频设置'), iconEnd: 'arrow-right', onClick: openSettings } : undefined}>{textNotice}</InlineMessage>}
+      {problem && <InlineMessage tone="warning"
+        action={openSettings && aboutSettings(problem) ? { label: ui('打开音频设置'), iconEnd: 'arrow-right', onClick: openSettings } : undefined}
+        secondary={problemState.files.length ? handOff.action('import.file', { purpose: 'audio', files: problemState.files, error: problem }, { what: AUDIO_WHAT })
+          : undefined}>{problem}</InlineMessage>}
       {!upload && !gated && <>
         {files.length > 0 && <div className="audio-add" onDragOver={event => event.preventDefault()} onDrop={drop}>
           <Button size="sm" lock={busy} onClick={() => picker.current?.click()}>{ui('添加音频')}</Button>
@@ -318,7 +337,7 @@ export default function AudioImport({
           open={moreOpen} onToggle={setMoreOpen} onChange={patch => setMore(current => ({ ...current, ...patch }))} onSettings={openSettings} />
         <TokenEstimate enabled={estimate.enabled} request={estimate.request} />
         <div className="audio-submit">
-          <Button type="submit" variant="primary" wrap busy={starting} disabled={busy || !!upload || audioFiles.some(file => checks[file.key]?.checking)}>{starting ? ui("正在检查…") : startLabel(files, checks)}</Button>
+          <Button type="submit" variant="primary" wrap busy={starting} disabled={busy || !!upload || audioFiles.some(file => checks[file.key]?.checking) || textBlocked}>{starting ? ui("正在检查…") : startLabel(files, checks)}</Button>
           {submitError && <InlineMessage className="audio-submit__inline" action={openSettings && aboutSettings(submitError) ? { label: ui('打开音频设置'), iconEnd: 'arrow-right', onClick: openSettings } : undefined}
             onDismiss={() => setSubmitError('')}>{uiMessage(submitError)}</InlineMessage>}
         </div>

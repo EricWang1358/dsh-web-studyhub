@@ -32,7 +32,9 @@ import {
   scopeCompanionArgs,
 } from '../lib/companion/companions.js';
 import { localizeAppMessage } from '../lib/application-messages.js';
+import { bookLinks } from '../lib/course-book-links.js';
 import { mergeCourses } from '../lib/courses.js';
+import { COURSE_BOOK_DOC_PROVENANCE } from '../lib/exam-point-list.js';
 import { assistantRefusal } from '../lib/assistant-boundary.js';
 import { estimateCalls, extractStructuredSourceExcerpt, planCompanionBuild } from '../lib/contexts/generation/companion/plan.js';
 import { estimateOfCompanionPlan } from '../lib/contexts/generation/companion/start.js';
@@ -708,6 +710,17 @@ test('Wave 1 Stage Engine: university STEM & modal logic MathML, sandbox crossha
     slides: [{ beat: 'open', title: 'Cost', blocks: [{ t: 'text', md: 'From $100 to $250 when $x > 0$.' }] }],
   });
   assert.match(multiCurr.slides[0].blocks[0].md, /\$100 to \$250 when @@SHM_0@@\./);
+
+  // A closed $...$ pair around a bare number is math, not currency: "decays to $0$", "crosses $1.0$."
+  const bareNumbers = compileMathInLesson({
+    format: 'studyhub-lesson/1',
+    id: 'bare-number-math',
+    title: 'Numbers',
+    slides: [{ beat: 'open', title: 'Limits', blocks: [{ t: 'text', md: 'It decays to $0$ as $\\zeta$ crosses $1.0$. Budget $100 to $250.' }] }],
+  });
+  const bareMd = bareNumbers.slides[0].blocks[0].md;
+  assert.equal(bareMd, 'It decays to @@SHM_0@@ as @@SHM_1@@ crosses @@SHM_2@@. Budget $100 to $250.');
+  assert.deepEqual(bareNumbers._math.map(entry => entry.tex), ['0', '\\zeta', '1.0']);
 
   // 2. Expanded safe AST functions + sandbox threshold + schematic node detail & feedback edge validation
   assert.ok(Math.abs(compileMathExpression('hypot(3, 4)').evaluate({}) - 5) < 1e-9);
@@ -2065,4 +2078,146 @@ test('Wave 7 Polish: detokenized glossary & slide titles in companion.get, 15 MB
     ),
     '@media (max-width: 860px) must stack .sh-comp-viewer--split rows as minmax(0, 1fr) minmax(0, 44%)',
   );
+});
+
+test('#1855: mergeCourses preserves colliding card IDs in companion supplement/catchup decks and relocates empty donor deck references', () => {
+  const state = {
+    courses: [
+      { id: 'c-primary', name: 'Controls A', aliases: [], guidanceSourceIds: [], focusTopics: [] },
+      { id: 'c-donor', name: 'Controls B', aliases: [], guidanceSourceIds: [], focusTopics: [] },
+    ],
+    decks: [
+      {
+        id: 'sup-primary',
+        title: 'Controls A · 伴学补充',
+        course: 'Controls A',
+        courseId: 'c-primary',
+        companionDeck: true,
+        companionSupplementFor: 'c-primary',
+        cards: [{ id: 'q1', kind: 'open', prompt: 'Primary Q1?', answer: 'Primary A1' }],
+        editorial: { reviewedCards: { q1: { status: 'reviewed', by: 'primary-editor' } } },
+      },
+      {
+        id: 'sup-donor',
+        title: 'Controls B · 伴学补充',
+        course: 'Controls B',
+        courseId: 'c-donor',
+        companionDeck: true,
+        companionSupplementFor: 'c-donor',
+        cards: [{ id: 'q1', kind: 'open', prompt: 'Donor Q1?', answer: 'Donor A1' }],
+        editorial: { reviewedCards: { q1: { status: 'reviewed', by: 'donor-editor' } } },
+      },
+      {
+        id: 'catchup-primary',
+        title: 'Controls A · 补齐',
+        course: 'Controls A',
+        courseId: 'c-primary',
+        companionCatchup: true,
+        cards: [{ id: 'k1', kind: 'open', prompt: 'Primary Catchup?', answer: 'PC1' }],
+      },
+      {
+        id: 'catchup-donor-colliding',
+        title: 'Controls B · 补齐 1',
+        course: 'Controls B',
+        courseId: 'c-donor',
+        companionCatchup: true,
+        cards: [{ id: 'k1', kind: 'open', prompt: 'Donor Catchup?', answer: 'DC1' }],
+      },
+      {
+        id: 'catchup-donor-empty',
+        title: 'Controls B · 补齐 2',
+        course: 'Controls B',
+        courseId: 'c-donor',
+        companionCatchup: true,
+        cards: [],
+      },
+    ],
+    attempts: [
+      { id: 'att-p', deckId: 'sup-primary', cardId: 'q1', quiz_id: 'q1', grade: 4 },
+      { id: 'att-d', deckId: 'sup-donor', cardId: 'q1', quiz_id: 'q1', grade: 1 },
+    ],
+    runs: [
+      {
+        id: 'run-donor',
+        mode: 'quiz',
+        deckId: 'sup-donor',
+        entries: [{ cardId: 'q1', quiz_id: 'q1', card: { id: 'q1', prompt: 'Donor Q1?' } }],
+      },
+    ],
+    notes: [
+      { id: 'note-d', deckId: 'sup-donor', cardId: 'q1', text: 'donor card note' },
+    ],
+    sources: [{
+      id: 'book-controls',
+      title: '复习全书 · Controls A',
+      text: 'book',
+      courses: ['Controls A'],
+      provenance: COURSE_BOOK_DOC_PROVENANCE,
+      bookDoc: {
+        version: 1,
+        course: 'Controls A',
+        language: 'zh',
+        revision: 1,
+        manifest: { nodes: [] },
+        files: {
+          'n1.qa.md': {
+            text: `Donor link: [q](${bookLinks.card('sup-donor', 'q1')})`,
+            version: 1,
+          },
+        },
+      },
+    }],
+    studySessions: [
+      {
+        id: 'ss-sup',
+        courseId: 'c-donor',
+        status: 'active',
+        version: 1,
+        scope: [{ kind: 'card', deckId: 'sup-donor', id: 'q1' }],
+        focus: { kind: 'card', deckId: 'sup-donor', id: 'q1' },
+        returnPath: [{ kind: 'card', deckId: 'sup-donor', cardId: 'q1' }],
+      },
+      {
+        id: 'ss-empty-catchup',
+        courseId: 'c-donor',
+        status: 'active',
+        version: 1,
+        scope: [{ kind: 'deck', id: 'catchup-donor-empty' }],
+        focus: { kind: 'deck', deckId: 'catchup-donor-empty' },
+      },
+    ],
+  };
+
+  mergeCourses(state, { into: 'c-primary', from: ['c-donor'] });
+
+  const supDeck = state.decks.find((d) => d.id === 'sup-primary');
+  assert.ok(supDeck);
+  assert.equal(supDeck.cards.length, 2, 'colliding card ID in donor companion deck must not be dropped');
+  const primaryCard = supDeck.cards.find((c) => c.prompt === 'Primary Q1?');
+  const donorCard = supDeck.cards.find((c) => c.prompt === 'Donor Q1?');
+  assert.equal(primaryCard?.id, 'q1');
+  assert.ok(donorCard && donorCard.id !== 'q1', 'donor colliding card must be assigned a new unique ID');
+  const newId = donorCard.id;
+
+  // Donor references remapped to (sup-primary, newId); primary references kept on (sup-primary, q1)
+  assert.deepEqual(state.attempts.find((a) => a.id === 'att-p'), { id: 'att-p', deckId: 'sup-primary', cardId: 'q1', quiz_id: 'q1', grade: 4 });
+  assert.deepEqual(state.attempts.find((a) => a.id === 'att-d'), { id: 'att-d', deckId: 'sup-primary', cardId: newId, quiz_id: newId, grade: 1 });
+  assert.equal(state.runs[0].deckId, 'sup-primary');
+  assert.equal(state.runs[0].entries[0].cardId, newId);
+  assert.equal(state.runs[0].entries[0].card.id, newId);
+  assert.equal(state.notes[0].deckId, 'sup-primary');
+  assert.equal(state.notes[0].cardId, newId);
+  assert.ok(state.sources[0].bookDoc.files['n1.qa.md'].text.includes(bookLinks.card('sup-primary', newId)));
+  assert.deepEqual(state.studySessions[0].scope, [{ kind: 'card', deckId: 'sup-primary', id: newId }]);
+  assert.deepEqual(state.studySessions[0].focus, { kind: 'card', deckId: 'sup-primary', id: newId });
+  assert.deepEqual(state.studySessions[0].returnPath, [{ kind: 'card', deckId: 'sup-primary', cardId: newId }]);
+  assert.equal(supDeck.editorial.reviewedCards.q1?.by, 'primary-editor');
+  assert.equal(supDeck.editorial.reviewedCards[newId]?.by, 'donor-editor');
+
+  // Empty donor catchup deck still has its whole-deck references relocated to catchup-primary, and colliding catchup card is preserved
+  const catchupDeck = state.decks.find((d) => d.id === 'catchup-primary');
+  assert.equal(catchupDeck?.cards.length, 2, 'colliding card ID in donor catchup deck must also be preserved with a new ID');
+  assert.ok(catchupDeck.cards.some((c) => c.prompt === 'Donor Catchup?' && c.id !== 'k1'));
+  assert.deepEqual(state.studySessions[1].scope, [{ kind: 'deck', id: 'catchup-primary' }]);
+  assert.deepEqual(state.studySessions[1].focus, { kind: 'deck', deckId: 'catchup-primary' });
 });

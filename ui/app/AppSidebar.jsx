@@ -9,21 +9,20 @@ import { useNavAlert } from './use-nav-alert.js';
 import { useDrawerFrame } from './use-drawer-frame.js';
 import SidebarNav from './SidebarNav.jsx';
 import SidebarFooter from './SidebarFooter.jsx';
-import { useMinimalView } from '../use-lite-view.js';
 
 /* The sidebar, in one of two forms (ui/app/use-app-shell.js):
    - docked: the column on the left, with a button that puts it away;
    - a drawer (#657): when the learner put it away, and whenever the workspace is narrow (a DSH panel is often 420 px wide). It opens inside
      StudyHub's own page (use-drawer-frame.js), never along the edge of the whole DSH window. The top bar's
      menu button (AppTopbar.jsx, data-tour="nav-menu") opens it; it is the shared Dialog, so it holds the focus, closes on Esc, on its close
-     button and on the backdrop, and gives the focus back to the menu button. It has every label: there is no row of bare icons.
-   Both forms draw the same rows (SidebarNav, SidebarFooter). In the drawer, choosing a page closes it. */
+     button and on the backdrop, and then gives the focus back to the menu button. It has every label: there is no row of bare icons.
+   Both forms draw the same rows (SidebarNav, SidebarFooter). In the drawer, choosing a page closes it and the focus goes to that page. */
 
-function Brand({ onCollapse, minimal = false }) {
+function Brand({ onCollapse }) {
   return (
     <div className="brand">
       <span className="brand-mark" aria-hidden="true"><Icon name="brand" size={30} /></span>
-      <div>{ui('StudyHub')}{!minimal && <small>{ui('每道题都点得回原页')}</small>}</div>
+      <div>{ui('StudyHub')}<small>{ui('每道题都点得回原页')}</small></div>
       {onCollapse && (
         <Button variant="quiet" size="sm" className="collapse-toggle" data-tour="nav-collapse" data-usage="nav.collapse" aria-label={ui('收起侧边栏')}
           title={ui('收起侧边栏')} onClick={onCollapse}>
@@ -38,17 +37,23 @@ const AppSidebar = React.memo(function AppSidebar() {
   useInjectCss(css, 'study-app-shell');
   useInjectCss(drawerCss, 'study-nav-drawer');
   const shell = useAppSelector((s) => s.shell);
-  const minimalView = useMinimalView();
+  const setFocusRequest = useAppSelector((s) => s.set?.setFocusRequest);
   const { alert, reason, tasks } = useNavAlert();
   useDrawerFrame(shell.rootRef, shell.navDrawer && shell.navOpen);
   const body = (<><SidebarNav alert={alert} reason={reason} tasks={tasks} /><SidebarFooter /></>);
   if (!shell.navDrawer) {
-    return <aside className="sidebar"><Brand onCollapse={() => shell.setSidebarCollapsed(true)} minimal={minimalView} />{body}</aside>;
+    return <aside className="sidebar"><Brand onCollapse={() => shell.setSidebarCollapsed(true)} />{body}</aside>;
   }
   if (!shell.navOpen) return null;
   const close = () => shell.setNavOpen(false);
-  // A row that leads somewhere closes the drawer once it has done its work; a fold (更多, 帮助) and the glossary keep it open.
-  const leave = (event) => { if (event.target.closest?.('button.nav:not([aria-expanded]):not([data-keep-open])')) close(); };
+  /* A row that leads somewhere closes the drawer. Focus follows the row's destination (#1679).
+     The glossary dialog takes focus itself and restores the menu button when dismissed. */
+  const leave = (event) => {
+    const row = event.target.closest?.('button.nav:not([aria-expanded]):not([data-keep-open])');
+    if (!row) return;
+    close();
+    if (row.dataset.tour !== 'nav-glossary') setFocusRequest?.({});
+  };
   return (
     <Dialog className="nav-drawer" headerClassName="nav-drawer__header" titleClassName="nav-drawer__title" bodyClassName="nav-drawer__body" contentClassName="nav-drawer__content" size="full" title={ui('导航')} closeLabel={ui('关闭导航')} onClose={close}>
       <div className="sidebar is-drawer" onClick={leave}>

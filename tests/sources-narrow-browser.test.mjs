@@ -19,6 +19,7 @@ import { buildPreview } from '../scripts/build.mjs';
 import { launchChromium } from '../scripts/qa/browser.mjs';
 import { holdActions, until } from '../scripts/qa/layout-late.mjs';
 import { revealNavRow } from '../scripts/qa/nav-reveal.mjs';
+import { openSourcesTools } from './helpers/sources-tools.mjs';
 
 // 580 is the narrowest window with the sidebar docked (a 318px column), 600 a 338px one; 960–1340 is the docked band where the header used to wrap under
 // its description.
@@ -63,6 +64,7 @@ test('资料 holds still and tidy at every width in zh and en: header, controls,
     await page.goto(server.url);
     await (await revealNavRow(page, 'sources')).click();
     await page.locator('.source-doc').first().waitFor();
+    await openSourcesTools(page);
     await page.locator('.sources-view-bar').getByText(lang === 'en' ? 'By import date' : '按导入日期').click();
     await page.locator('.source-group').nth(1).waitFor();
     await page.mouse.move(1, 1);
@@ -168,7 +170,18 @@ test('资料 holds still and tidy at every width in zh and en: header, controls,
       assert.ok(before.headerOnTitleRow, `${at}: the header's actions sit on the title's own row`);
       assert.ok(near(before.add[1], before.column), `${at}: 添加资料 ends at ${before.add[1]}, the header's right edge is ${before.column}`);
       assert.ok(before.header.every(b => near(b[2], before.add[2])), `${at}: the header's actions share one line: ${JSON.stringify(before.header)}`);
-      assert.ok(before.header.every(b => b[0] >= before.title[1]), `${at}: no action starts left of the title's end`);
+      assert.ok(before.header.every(b => b[0] >= before.title[1]), `${at}: no action starts left of the title's end (title ${JSON.stringify(before.title)}, header ${JSON.stringify(before.header)})`);
+
+      // 批量整理 is on the title row where it fits beside 更多 and 添加资料, else the first thing of 更多 that is not a view of the list (#1753, #1083).
+      if (!await page.locator('.sources-page__header .sh-page-header__title-row [data-tour="sources-organize-toggle"]').count()) {
+        await page.locator('.sources-page__header .sh-page-header__actions [aria-haspopup="menu"]').click();
+        await page.getByRole('menuitemcheckbox', { name: lang === 'zh' ? '批量整理' : 'Batch organize' }).click();
+        await page.locator('.source-organize').waitFor();
+        await page.locator('.sources-page__header .sh-page-header__actions [aria-haspopup="menu"]').click();
+        await page.getByRole('menuitemcheckbox', { name: lang === 'zh' ? '批量整理' : 'Batch organize', checked: true }).click();
+        await page.locator('.source-organize').waitFor({ state: 'detached' });
+        await page.evaluate(() => document.activeElement?.blur());
+      }
 
       // (d) the follow mark is inside the content box.
       if (before.follow) assert.ok(before.follow[1] <= before.column + 0.5, `${at}: the follow mark ends at ${before.follow[1]}, past the column (${before.column})`);

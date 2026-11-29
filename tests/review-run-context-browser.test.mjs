@@ -9,6 +9,7 @@ import { createPreviewServer, previewCall } from '../scripts/preview-server.mjs'
 import { buildPreview } from '../scripts/build.mjs';
 import { launchChromium } from '../scripts/qa/browser.mjs';
 import { confirmStart } from '../scripts/qa/confirm-start.mjs';
+import { pressHomeStart } from './helpers/home-start.mjs';
 
 /* The line under the title of the practice page (查看 N 份资料) also says the course, how this chapter (the deck) stands and how the whole course stands, in the
    words of the lists. In a real browser, in both languages at 1280 and 420 px: the figures are there and say what the library says, the line sits inside the
@@ -43,8 +44,8 @@ async function library(t, { mixed = false } = {}) {
 }
 
 const WORDS = {
-  zh: { start: (title) => `开始学习 ${title}`, chapter: '本章', whole: '整课程', fresh: '未学 · 5 题', learned: /^掌握 \d+% · 3 题$/, course: /^掌握 \d+% · 8 题$/, tip: /这道题所在的题组/ },
-  en: { start: (title) => `Start studying ${title}`, chapter: 'This chapter', whole: 'Whole course', fresh: 'New · 5 questions', learned: /^Mastery \d+% · 3 questions$/, course: /^Mastery \d+% · 8 questions$/, tip: /The deck this question is in/ },
+  zh: { start: (title) => `开始学习 ${title}`, chapter: '本组', whole: '整课程', fresh: '未学 · 5 题', learned: /^掌握 \d+% · 3 题$/, course: /^掌握 \d+% · 8 题$/, tip: /这道题所在的题组/ },
+  en: { start: (title) => `Start studying ${title}`, chapter: 'This set', whole: 'Whole course', fresh: 'New · 5 questions', learned: /^Mastery \d+% · 3 questions$/, course: /^Mastery \d+% · 8 questions$/, tip: /The deck this question is in/ },
 };
 
 async function serve(t, root) {
@@ -83,8 +84,10 @@ test('the practice page names the course and how this chapter and the whole cour
             const label = part.querySelector('.review-context__label').textContent;
             return { label, text: part.textContent.replace(label, '').trim(), box: box(part) };
           });
+          const source = links.querySelector('button[data-review-place]');
           return { viewport: innerWidth, scrollWidth: document.documentElement.scrollWidth, course: context.querySelector('.review-context__course').textContent, more: context.querySelector('.review-context__more'), parts,
-            courseBox: box(context.querySelector('.review-context__course')), header: box(header), button: box(links.querySelector('button')), cut: links.scrollWidth > links.clientWidth + 1, titleAttribute: !!context.querySelector('[title]') };
+            courseBox: box(context.querySelector('.review-context__course')), header: box(header), button: source ? box(source) : null,
+            cut: links.scrollWidth > links.clientWidth + 1, titleAttribute: !!context.querySelector('[title]') };
         });
         assert.equal(read.course, COURSE, `${where}: the course`);
         assert.equal(read.more, null, `${where}: a run inside one course has no +N`);
@@ -97,7 +100,7 @@ test('the practice page names the course and how this chapter and the whole cour
         assert.equal(read.cut, false, `${where}: nothing hidden beyond the edge of the row`);
         for (const [name, inner] of [['the course', read.courseBox], ...read.parts.map((part) => [part.label, part.box])])
           assert.ok(inner.left >= read.header.left - 0.75 && inner.right <= Math.min(read.header.right, read.viewport) + 0.75, `${where}: ${name} is inside the heading and the window (${Math.round(inner.left)}-${Math.round(inner.right)} of ${Math.round(read.header.left)}-${Math.round(read.header.right)})`);
-        assert.ok(read.courseBox.top >= read.button.bottom - 1 || read.courseBox.left >= read.button.right - 1, `${where}: the course sits beside or below the button, never over it`);
+        if (read.button) assert.ok(read.courseBox.top >= read.button.bottom - 1 || read.courseBox.left >= read.button.right - 1, `${where}: the course sits beside or below the source`);
         // the hover of a part carries its words
         await page.locator('.review-context__part').first().hover();
         const tip = page.locator('.review-context .sh-tooltip').first();
@@ -147,7 +150,7 @@ test('a run over several courses shows +N after the course, and the hover names 
         page.on('pageerror', (error) => errors.push(error.message));
         await page.addInitScript((language) => { localStorage.setItem('study-ui-language', language); localStorage.setItem('study-autopilot', 'off'); }, lang);
         await page.goto(server.url);
-        await page.getByRole('button', { name: lang === 'zh' ? '接着做' : 'Continue' }).first().click();
+        await pressHomeStart(page, lang === 'zh' ? '接着做' : 'Continue', { exact: true });
         const line = page.locator('[data-review-context]');
         await line.waitFor({ timeout: 30000 });
         const read = await page.evaluate(() => {

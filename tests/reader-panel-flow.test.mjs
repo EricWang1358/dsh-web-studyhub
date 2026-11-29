@@ -446,7 +446,7 @@ test('refusals and empty states say what to do next, in one sentence each', () =
   assert.match(said('missing'), /这一页没有能核对的文字：换一页再问，或用「发给主会话」，截图只在主会话能看图片时有用。/);
   assert.match(said('ambiguous'), /这一页对应了好几段文字：切换到「阅读」，选中要问的那一段。/);
   assert.match(said('unavailable'), /现在没有可用的模型：先在设置里连上模型，再回来问。/);
-  assert.match(said('other'), /这一页暂时问不了：稍后再试一次。/);
+  assert.match(said('other'), /这次没能提交关于这一页的问题。/);
   // without an app around the reader there is no hand-off, so the empty page does not point to one
   const bare = text(render(React.createElement(lib.LearningPanel, pagePanel({ scope: pageScope({ empty: true }), resolution: null }))));
   assert.match(bare, /第 3 页没有保存文字（多半是扫描页或图片页）：换一页再问，或在「阅读」里点「看原页」看这一页的图。/);
