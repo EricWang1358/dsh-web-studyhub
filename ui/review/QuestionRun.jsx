@@ -286,7 +286,7 @@ export default function QuestionRun({ session, data, coachProps, links = {}, con
         <ul id={prereqListId}>
           {run.prerequisites.map((p) => (
             <li key={p.deckId + p.cardId}>
-              <button className="prereq-item" disabled={busy} title={ui("只练这一道，做完回到这道题")} onClick={() => studyPrerequisites([p])}>
+              <button className="prereq-item" disabled={busy} title={ui("只练这一道，做完回到这道题")} onClick={() => studyPrerequisites([p], { scopeOnly: true })}>
                 <span className={"map-dot lv-" + p.level} />
                 <Markdown className="md-compact" links={false} text={p.prompt} />
                 <Icon name="arrow-right" className="prereq-go sh-icon--inline" />
