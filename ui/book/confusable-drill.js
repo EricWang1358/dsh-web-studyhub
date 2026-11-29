@@ -31,7 +31,19 @@ export function maskConceptNames(text, names, placeholder = '___') {
 }
 
 /** Supported self-check mask modes on C001 confusable tables (`settings.book.confusableDrill`). */
-export const CONFUSABLE_MASK_MODES = Object.freeze(['names', 'difference', 'mistake']);
+export const CONFUSABLE_MASK_MODES = Object.freeze(['names', 'difference', 'mistake', 'match']);
+
+/** Pick one distinguishable clue that still has something to say after masking. */
+export function confusableCue(pair) {
+  if (pair?.names?.length !== 2) return null;
+  const candidates = (pair.rows || []).filter(row => ['when', 'difference', 'mistake'].includes(row.aspect)).flatMap(row => {
+    const clues = row.cells.map(cell => maskConceptNames(cell, pair.names).trim());
+    if (clues[0] === clues[1]) return [];
+    return clues.slice(0, 2).flatMap((text, answer) => /[\p{L}\p{N}]/u.test(text) ? [{ aspect: row.aspect, text, answer }] : []);
+  });
+  const seed = [...String(pair.id)].reduce((sum, char) => sum + char.charCodeAt(0), 0);
+  return candidates.length ? candidates[seed % candidates.length] : null;
+}
 
 /** True when at least one confusable pair contains a row for `aspect`. */
 export const hasConfusableAspect = (confusables, aspect) => Array.isArray(confusables)

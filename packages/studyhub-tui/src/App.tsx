@@ -1,6 +1,7 @@
 import React, { Component, Suspense, lazy, useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { Box, Text } from 'ink';
-import { useScopedInput as useInput } from './components/key-dispatcher.js';
+import { useKeyScope } from './components/key-dispatcher.js';
+import { isPlainKey } from './input/global-router.js';
 import type { CommandPaletteItem, PageId, ThemeId, UiLanguage, ViewProps } from './types/contracts.js';
 import { t, useTuiStore } from './state/store.js';
 import { computeSnapshotFingerprint } from './state/snapshot-fingerprint.js';
@@ -12,6 +13,7 @@ import { useTheme } from './theme/tokens.js';
 import { nextThemeId } from './theme/index.js';
 import { AppShell } from './shell/AppShell.js';
 import { createDefaultShellActions, type ShellActions } from './shell/actions.js';
+import { loadTuiUsage, type TuiUsageData } from './host/tui-usage.js';
 
 // Lazy-load all views & voice pack modal for fast cold start, tiny App.mjs (~51 KB), and lower idle RSS.
 const LibraryView = lazy(() => import('./views/library/LibraryView.js').then((m) => ({ default: m.LibraryView })));
@@ -100,13 +102,22 @@ function ViewCrashFallback({
 }) {
   const theme = useTheme();
   const asciiMode = useTuiStore((s) => Boolean(s.preferences.asciiMode));
-  useInput(
-    (input) => {
-      if (input === 'r' || input === 'R') onRetry();
-      else if (input === '1') onGoLibrary();
+  useKeyScope({
+    id: 'App:crash-fallback',
+    active: isActive,
+    onKey: (input, key) => {
+      if (!isPlainKey(input, key)) return false;
+      if (input === 'r' || input === 'R') {
+        onRetry();
+        return true;
+      }
+      if (input === '1') {
+        onGoLibrary();
+        return true;
+      }
+      return false;
     },
-    { isActive },
-  );
+  });
   const clean = message.replace(/\s+/g, ' ').trim();
   const ellipsis = asciiMode ? '...' : '…';
   const summary = clean
@@ -240,12 +251,27 @@ export function StudyHubTuiApp({
   useEffect(() => {
     let alive = true;
 
+    // Apply `initialPage` synchronously before async preference reads so user navigation
+    // performed during startup (e.g. `,` to Settings) is never clobbered when disk I/O settles.
+    if (initialPage) {
+      const store = useTuiStore.getState();
+      if (store.page !== initialPage) {
+        store.navigate(initialPage);
+      }
+    }
+
     const boot = async () => {
       try {
-        const savedPrefs = await loadTuiPreferences({ env: { DSH_HOME: host.dshHome } });
+        const location = { env: { DSH_HOME: host.dshHome } };
+        const [savedPrefs, savedUsage] = await Promise.all([
+          loadTuiPreferences(location),
+          loadTuiUsage(location).catch((): TuiUsageData => ({})),
+        ]);
         if (!alive) return;
         const merged = {
           ...savedPrefs,
+          ...(savedUsage.assistantChipStats ? { assistantCommandStats: savedUsage.assistantChipStats } : {}),
+          ...(savedUsage.lastPracticeContext ? { lastPracticeContext: savedUsage.lastPracticeContext } : {}),
           ...(initialTheme ? { theme: initialTheme } : {}),
           ...(initialLanguage ? { language: initialLanguage } : {}),
           ...(initialAsciiMode !== undefined ? { asciiMode: initialAsciiMode } : {}),
@@ -253,9 +279,6 @@ export function StudyHubTuiApp({
         const store = useTuiStore.getState();
         store.setPreferences(merged);
         host.setLanguage(merged.language);
-        if (initialPage) {
-          store.navigate(initialPage);
-        }
       } catch {
         // Fallback to defaults if prefs read fails
       }
@@ -307,12 +330,13 @@ export function StudyHubTuiApp({
   }, [host, initialAsciiMode, initialLanguage, initialPage, initialTheme, syncFromHost]);
 
   const shellActions = useMemo<Partial<ShellActions>>(() => {
-    const base = createDefaultShellActions(host, () => onExit?.());
+    const syncRefresh = async () => {
+      await syncFromHost(false);
+    };
+    const base = createDefaultShellActions(host, () => onExit?.(), syncRefresh);
     return {
       ...base,
-      refresh: async () => {
-        await syncFromHost(false);
-      },
+      refresh: syncRefresh,
       cycleTheme: () => {
         const cur = useTuiStore.getState().preferences.theme;
         const next = nextThemeId(cur);

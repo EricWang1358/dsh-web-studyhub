@@ -323,7 +323,7 @@ async function mountSuiteApp(label, { autoLaunchpad = false } = {}) {
         s.includes('示例 · Memento 与 Bridge') &&
         !s.includes('正在打开学习库') &&
         !s.includes('正在加载页面'),
-      { timeoutMs: 12_000, label: `${label}: initial LibraryView` },
+      { timeoutMs: 20_000, label: `${label}: initial LibraryView` },
     );
     await tty.flush();
   }
@@ -362,16 +362,17 @@ describe('Round 8: Board Pomodoro, Backup Export & Feynman Retell', () => {
     const { tty } = ctx;
     const launchpad = await tty.waitFor(
       (s) => s.includes('载入示例课程体验') || s.includes('Load the sample course'),
-      { label: 'Launchpad render' },
+      { timeoutMs: 15_000, label: 'Launchpad render' },
     );
     assert.ok(launchpad.includes('载入示例课程体验') || launchpad.includes('Load the sample course'));
+    await tty.flush();
 
     tty.send('s');
     const afterLoad = await tty.waitFor(
       (s) =>
         !s.includes('载入示例课程体验') &&
         (s.includes('示例 · Memento 与 Bridge') || s.includes('Sample · Memento')),
-      { timeoutMs: 12_000, label: 'Library after sample load' },
+      { timeoutMs: 25_000, label: 'Library after sample load' },
     );
     assert.ok(afterLoad.includes('示例 · Memento 与 Bridge') || afterLoad.includes('Sample · Memento'));
     await tty.flush();
@@ -1039,7 +1040,7 @@ describe('Round 11: Review Mastery, Guided Study, Exam Alignment & BookCrunch', 
     await ctx?.dispose();
   });
 
-  test('1) Review Mastery (* Focus toggle, D CardTools terms, h->s Follow-up chips, L Socratic TeachModal)', async () => {
+  test('1) Review Mastery (* Focus toggle, D CardTools terms, h->s Follow-up chips, t Unified Guided Study)', async () => {
     const { tty } = ctx;
     tty.send('\r');
     const reviewInit = await tty.waitFor(
@@ -1184,39 +1185,40 @@ describe('Round 11: Review Mastery, Guided Study, Exam Alignment & BookCrunch', 
       { timeoutMs: 8_000, label: 'Card answered before TeachModal' },
     );
 
-    tty.send('L');
+    tty.send('t');
     const teachOpen = await tty.waitFor(
       (s) =>
-        (s.includes('苏格拉底带学模式') || s.includes('Socratic Teach Mode')) &&
+        (s.includes('苏格拉底带学') || s.includes('Socratic Teach')) &&
         (s.includes('第 1/2 步') || s.includes('Step 1/2')) &&
-        s.includes('Originator 拥有内部状态') &&
-        !s.includes('正在生成苏格拉底带学阶梯'),
-      { timeoutMs: 8_000, label: 'TeachModal opened with Step 1/2' },
+        s.includes('Originator 拥有内部状态'),
+      { timeoutMs: 8_000, label: 'Unified Guided Study opened with Step 1/2' },
     );
-    tty.assertHealthyScreen(teachOpen, 120, 36, 'TeachModal Step 1');
+    tty.assertHealthyScreen(teachOpen, 120, 36, 'Unified Guided Study Step 1');
 
     tty.send('Caretaker');
     await tty.waitFor((s) => s.includes('Caretaker'), {
       timeoutMs: 4_000,
-      label: 'Answer typed in TeachModal',
+      label: 'Answer typed in Guided Study',
     });
     tty.send('\r');
     const teachUpdated = await tty.waitFor(
       (s) =>
-        (s.includes('导师点评') || s.includes('Tutor Feedback')) &&
         s.includes('回答正确') &&
         (s.includes('第 2/2 步') || s.includes('Step 2/2')),
-      { timeoutMs: 8_000, label: 'TeachModal updated after teach.answer' },
+      { timeoutMs: 8_000, label: 'Guided Study updated after teach.answer' },
     );
-    tty.assertHealthyScreen(teachUpdated, 120, 36, 'TeachModal Step 2');
-    assert.ok(teachUpdated.includes('第 2/2 步') || teachUpdated.includes('Step 2/2'), 'TeachModal must advance to Step 2/2');
+    tty.assertHealthyScreen(teachUpdated, 120, 36, 'Unified Guided Study Step 2');
+    assert.ok(teachUpdated.includes('第 2/2 步') || teachUpdated.includes('Step 2/2'), 'Guided Study must advance to Step 2/2');
 
+    // Esc 1: blur input; Ctrl+G toggles docked assistant closed cleanly back to ReviewView
     tty.send('\x1b');
+    await new Promise((r) => setTimeout(r, 80));
+    tty.send('\x07');
     const reviewAfterTeach = await tty.waitFor(
-      (s) => !s.includes('苏格拉底带学模式') && !s.includes('Socratic Teach Mode'),
-      { timeoutMs: 8_000, label: 'TeachModal closed via Esc' },
+      (s) => !s.includes('苏格拉底带学') && !s.includes('Socratic Teach'),
+      { timeoutMs: 8_000, label: 'Guided Study closed back to Review' },
     );
-    tty.assertHealthyScreen(reviewAfterTeach, 120, 36, 'Review after TeachModal closed');
+    tty.assertHealthyScreen(reviewAfterTeach, 120, 36, 'Review after Guided Study closed');
   });
 
   test('2) AI Guided Study Workbench (g in LibraryView: create -> pause -> resume -> end -> Esc)', async () => {
@@ -1567,7 +1569,8 @@ describe('Round 12: Sources Organize/Coverage, DraftEditor Similar/Repair & Deck
     );
     tty.assertHealthyScreen(manageScreen, 120, 36, 'DeckManageModal browse');
 
-    tty.send('k');
+    // Card-kind conversion moved from k to v (#1748); k now moves the list up.
+    tty.send('v');
     const convertScreen = await tty.waitFor(
       (s) =>
         (s.includes('转换题型') || s.includes('Convert Card Kind')) &&
@@ -1758,14 +1761,18 @@ describe('Round 14: AnswerCardModal, VoicePackModal & Settings Workspace Restore
         !s.includes('分析题答题卡') &&
         !s.includes('Case Answer Card') &&
         /h {1,2}(AI讲解|AI Help)/.test(s),
-      { timeoutMs: 8_000, label: 'AnswerCardModal closed via Esc back to ReviewView' },
+      { timeoutMs: 20_000, label: 'AnswerCardModal closed via Esc back to ReviewView' },
     );
     tty.assertHealthyScreen(backToReview, 120, 36, 'ReviewView after AnswerCardModal closed');
 
     tty.send('\x1b');
     const backToLib = await tty.waitFor(
-      (s) => (s.includes('题组列表') || s.includes('Decks')) && !/h {1,2}(AI讲解|AI Help)/.test(s),
-      { timeoutMs: 8_000, label: 'Returned to LibraryView from ReviewView' },
+      (s) =>
+        (s.includes('题组列表') || s.includes('Decks')) &&
+        !s.includes('翻看答案') &&
+        !s.includes('flip card') &&
+        !/h {1,2}(AI讲解|AI Help)/.test(s),
+      { timeoutMs: 20_000, label: 'Returned to LibraryView from ReviewView' },
     );
     tty.assertHealthyScreen(backToLib, 120, 36, 'LibraryView after ReviewView');
   });

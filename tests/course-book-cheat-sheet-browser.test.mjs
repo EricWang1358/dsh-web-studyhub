@@ -1,7 +1,8 @@
 /* global window document */
+import { text as streamText } from 'node:stream/consumers';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -64,7 +65,7 @@ function withSheetParts(value) {
     { aspect: 'difference', cells: ['It is about the system', 'It is about people'] }, { aspect: 'mistake', cells: ['Writing it without a reason', 'Listing only users'] }] }];
 }
 
-test('复习全书: 更多 › 速查表 shows the one page, a code goes back to the book, 导出 saves it as an offline .html that prints in two columns (1440 and 420 px)', { timeout: 420000 }, async (t) => {
+test('复习全书: 更多 › 整本书工具… › 速查表 shows the one page, a code goes back to the book, 导出 saves it as an offline .html that prints in two columns (1440 and 420 px)', { timeout: 420000 }, async (t) => {
   let browser;
   try { browser = await launchChromium(); } catch (error) { t.skip(`no Chromium to look with: ${String(error.message).split('\n')[0]}`); return; }
   const dist = await mkdtemp(join(tmpdir(), 'study-book-cheat-dist-'));
@@ -94,8 +95,10 @@ test('复习全书: 更多 › 速查表 shows the one page, a code goes back to
       assert.equal(await page.locator('[data-tour="book-more"]').count(), 1, `${width}px: 更多 is where the finder's 速查表 entry points`);
       // 更多 › 速查表: the view takes the page's place.
       await page.locator('.book-bar__more').click();
-      assert.match(await page.getByRole('menuitem', { name: /^速查表/ }).innerText(), /可打印/);
-      await page.getByRole('menuitem', { name: /^速查表/ }).click();
+      await page.getByRole('menuitem', { name: '整本书工具…' }).click();
+      const tools = page.getByRole('dialog', { name: '整本书工具…' });
+      assert.match(await tools.innerText(), /可打印/);
+      await tools.getByRole('button', { name: '速查表' }).click();
       const frame = page.locator('.book-cheat__frame');
       await frame.waitFor({ timeout: 30000 });
       const inside = page.frameLocator('.book-cheat__frame');
@@ -128,7 +131,7 @@ test('复习全书: 更多 › 速查表 shows the one page, a code goes back to
       await page.getByRole('button', { name: '下载 .html' }).click();
       const saved = await fromView, name = saved.suggestedFilename();
       assert.equal(name, '复习全书 · SA 速查表.html');
-      const html = await readFile(await saved.path(), 'utf8');
+      const html = await streamText(await saved.createReadStream());
       assert.doesNotMatch(html, /https?:\/\/|<script|<link|<img|data-go=/, `${width}px: the file names no address, runs no script and has no link back into the app`);
       assert.match(html, /@media print/);
 
@@ -145,7 +148,7 @@ test('复习全书: 更多 › 速查表 shows the one page, a code goes back to
       await page.locator('.book-export').getByRole('button', { name: '速查表（.html）' }).click();
       const second = await fromExport;
       assert.equal(second.suggestedFilename(), name);
-      assert.equal(await readFile(await second.path(), 'utf8'), html, `${width}px: the same page from both`);
+      assert.equal(await streamText(await second.createReadStream()), html, `${width}px: the same page from both`);
       // The frame is sandboxed without scripts, and the init scripts the harness puts into every frame (storage, layout observer) are what Chrome refuses there.
       assert.deepEqual(errors.filter(message => !/^Blocked script execution in 'about:srcdoc'/.test(message)), [], `${width}px: no page errors`);
       await context.close();

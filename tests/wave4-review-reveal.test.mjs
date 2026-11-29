@@ -8,7 +8,8 @@ import { StudyService } from '../lib/service.js';
 import { notify } from '../lib/inbox.js';
 import { createPreviewServer } from '../scripts/preview-server.mjs';
 import { buildPreview } from '../scripts/build.mjs';
-import { launchChromium } from '../scripts/qa/browser.mjs';
+import { launchChromium, skipMissingChromium } from '../scripts/qa/browser.mjs';
+import { confirmStart } from '../scripts/qa/confirm-start.mjs';
 
 // #182: a flashcard opens on its question unless it was already answered or revealed in the run being shown.
 const flash = (id, n) => ({ id, kind: 'flashcard', topic: 'Topic', objective: 'Recall', prompt: `Question ${n}?`, answer: `Answer ${n}`, hint: '', explanation: 'Because.', misconception: '', citations: [] });
@@ -95,12 +96,13 @@ test('in the browser: next after a reveal shows the question, inside an inbox de
   let browser;
   t.after(async () => { await browser?.close(); await server.close(); });
   try { browser = await launchChromium(); }
-  catch (error) { if (!/Executable doesn't exist/.test(error.message)) throw error; t.skip('Chromium unavailable'); return; }
+  catch (error) { skipMissingChromium(t, error); return; }
   const page = await browser.newPage({ viewport: { width: 1100, height: 900 } }), errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.addInitScript(() => { localStorage.setItem('study-ui-language', 'en'); localStorage.setItem('study-autopilot', 'off'); });
   await page.goto(server.url);
   await page.getByRole('button', { name: 'Start studying First' }).first().click();
+  await confirmStart(page);
   const card = page.locator('.flashcard');
   await card.waitFor();
   const flipped = () => card.evaluate((element) => element.classList.contains('flipped'));
@@ -140,7 +142,8 @@ test('in the browser: next after a reveal shows the question, inside an inbox de
   // The inbox detour: jump to card 5, answer it (which advances directly to card 6).
   await page.locator('.mailbox__toggle').click();
   await page.locator('.mailbox__item').filter({ hasText: 'Question 5' }).first().click();
-  await page.locator('.review-detour').waitFor();
+  // The way back from the detour is the one return in the top bar (#1751).
+  await page.locator('.topbar-return-slot').getByRole('button', { name: /Return to previous question/ }).waitFor();
   assert.match(await card.innerText(), /Question 5\?/);
   assert.equal(await flipped(), false, 'a card reached from the inbox opens on its question');
   await afterPoll(); // the review poll fires

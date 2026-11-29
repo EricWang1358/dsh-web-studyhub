@@ -296,6 +296,11 @@ test('#14 & #57 outline shows weak-question read hints, 只看未读 filter chip
     default: null,
     Fragment: Symbol('Fragment'),
     createElement: hLocal,
+    cloneElement(element, props, ...children) {
+      const merged = { ...(element?.props || {}), ...(props || {}) };
+      if (children.length) merged.children = children.length === 1 ? children[0] : children;
+      return { $type: element?.$type, props: merged };
+    },
     memo: c => c,
     forwardRef: r => r,
     useState(init) { const i = cursor++; if (!(i in hooks)) hooks[i] = typeof init === 'function' ? init() : init; return [hooks[i], v => { hooks[i] = typeof v === 'function' ? v(hooks[i]) : v; }]; },
@@ -319,9 +324,11 @@ test('#14 & #57 outline shows weak-question read hints, 只看未读 filter chip
         setup(builder) {
           builder.onResolve({ filter: /^react$|^react\/jsx-runtime$/ }, () => ({ path: 'react', namespace: 'sr' }));
           builder.onLoad({ filter: /.*/, namespace: 'sr' }, () => ({
-            contents: `const R = globalThis.__OUTLINE_UI_REACT__; export default R; export const { Fragment, createElement, memo, forwardRef, useState, useRef, useMemo, useEffect, useLayoutEffect, useInsertionEffect, useId, useCallback, useSyncExternalStore } = R; export const jsx = (t, p) => R.createElement(t, p); export const jsxs = jsx; export const jsxDEV = jsx;`,
+            contents: `const R = globalThis.__OUTLINE_UI_REACT__; export default R; export const { Fragment, createElement, cloneElement, memo, forwardRef, useState, useRef, useMemo, useEffect, useLayoutEffect, useInsertionEffect, useId, useCallback, useSyncExternalStore } = R; export const jsx = (t, p) => R.createElement(t, p); export const jsxs = jsx; export const jsxDEV = jsx;`,
             loader: 'js',
           }));
+          builder.onResolve({ filter: /components\/Tooltip\.jsx$/ }, () => ({ path: 'tooltip', namespace: 'st' }));
+          builder.onLoad({ filter: /.*/, namespace: 'st' }, () => ({ contents: `const R = globalThis.__OUTLINE_UI_REACT__; const Tooltip = p => R.createElement('span', { 'data-tooltip': p.content }, p.children); export default Tooltip; export { Tooltip }; export const focusQuietly = () => {};`, loader: 'js' }));
           builder.onResolve({ filter: /components\/index\.js$/ }, () => ({ path: 'comp', namespace: 'sc' }));
           builder.onLoad({ filter: /.*/, namespace: 'sc' }, () => ({
             contents: `

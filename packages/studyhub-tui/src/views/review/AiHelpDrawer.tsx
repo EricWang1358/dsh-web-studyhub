@@ -3,10 +3,14 @@ import { Box, Text } from 'ink';
 import { useScopedInput as useInput } from '../../components/key-dispatcher.js';
 import type { HostClient, KeyHint } from '../../types/contracts.js';
 import { t, useTuiStore } from '../../state/store.js';
-import { tryAction, errorMessage, type ReviewRun } from '../../host/sample-actions.js';
+import { cardRefKey } from '../../state/card-ref.js';
+import { tryAction, type ReviewRun } from '../../host/sample-actions.js';
 import {
+  aiStreamUnavailableMessage,
   buildInitialExplainPrompt,
   canExposeReferenceAnswer,
+  describeAiDialogueError,
+  isAiStreamingAvailable,
   persistCardQaToFollowupAndNote,
 } from '../../host/ai-dialogue.js';
 import { useTheme } from '../../theme/tokens.js';
@@ -16,6 +20,7 @@ import { Panel } from '../../components/Panel.js';
 import { TextInput } from '../../components/TextInput.js';
 import { useInputCapture, useModalFooterHints } from '../../components/focus.js';
 import { ClickableBox } from '../../components/mouse.js';
+import { useAiConversation } from '../../components/useAiConversation.js';
 import { useStreamingBuffer } from '../../components/useStreamingBuffer.js';
 import { truncateDisplay, wrapDisplay } from '../../render/cjk.js';
 import {
@@ -28,6 +33,7 @@ import {
   extractCitation,
   extractRunFollowups,
   extractSolution,
+  reviewEntryKey,
   type AiTurn,
   type NormalizedKind,
 } from './review-helpers.js';
@@ -93,6 +99,9 @@ export const AiHelpDrawer = memo(function AiHelpDrawer({
   const asciiMode = useTuiStore((s) => Boolean(s.preferences.asciiMode));
   const ell = asciiMode ? '...' : '…';
   const notify = useTuiStore((s) => s.notify);
+  const deckId = currentDeckIdOf(run);
+  const cardKey = cardRefKey(deckId, cardId);
+  const entryKey = reviewEntryKey(run, cardId);
 
   // Local fallback history when rendered standalone without lifted history props.
   const [localHistoryByCard, setLocalHistoryByCard] = useState<Record<string, AiTurn[]>>({});
@@ -113,10 +122,14 @@ export const AiHelpDrawer = memo(function AiHelpDrawer({
   const [suggestLoading, setSuggestLoading] = useState(false);
   const [suggestError, setSuggestError] = useState<string | null>(null);
 
-  const abortRef = useRef<AbortController | null>(null);
+  const { send: sendAiTurn, abort: abortAiTurn } = useAiConversation(host, lang);
   const mountedRef = useRef(true);
-  const cardIdRef = useRef(cardId);
-  cardIdRef.current = cardId;
+  // Invalidates a turn whose source excerpt was still being fetched when the card changed or a
+  // newer question started (the transport must not then start a request for the old card).
+  const askSeqRef = useRef(0);
+  const entryKeyRef = useRef(entryKey);
+  entryKeyRef.current = entryKey;
+  const entryVersionRef = useRef(0);
   const autoAskedRef = useRef<Set<string>>(new Set());
   const sourceExcerptCacheRef = useRef<Map<string, string>>(new Map());
 
@@ -127,24 +140,28 @@ export const AiHelpDrawer = memo(function AiHelpDrawer({
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
-      abortRef.current?.abort();
-      abortRef.current = null;
+      askSeqRef.current += 1;
+      abortAiTurn();
     };
-  }, []);
+  }, [abortAiTurn]);
 
   // Abort any in-flight stream and reset card-specific suggestions when card changes.
   useEffect(() => {
-    abortRef.current?.abort();
-    abortRef.current = null;
+    entryVersionRef.current += 1;
+    askSeqRef.current += 1;
+    abortAiTurn();
     setStreaming(false);
     resetStreaming();
     setReasoningChars(0);
     setErrorText(null);
+    setInputValue('');
+    setInputFocused(false);
+    setSavingNote(false);
     setSavedLatest(false);
     setSuggestions([]);
     setSuggestLoading(false);
     setSuggestError(null);
-  }, [cardId, resetStreaming]);
+  }, [entryKey, resetStreaming, abortAiTurn]);
 
   const savedTurns = useMemo(() => {
     const solFollowups = extractRunFollowups(run);
@@ -163,11 +180,11 @@ export const AiHelpDrawer = memo(function AiHelpDrawer({
 
   const turns = useMemo<AiTurn[]>(() => {
     if (liftedHistory && liftedHistory.length > 0) return [...liftedHistory];
-    const local = localHistoryByCard[cardId];
+    const local = localHistoryByCard[cardKey];
     if (local && local.length > 0) return local;
     if (savedTurns.length > 0) return savedTurns;
     return [];
-  }, [liftedHistory, localHistoryByCard, cardId, savedTurns]);
+  }, [liftedHistory, localHistoryByCard, cardKey, savedTurns]);
 
   const turnsRef = useRef<AiTurn[]>(turns);
   turnsRef.current = turns;
@@ -176,20 +193,20 @@ export const AiHelpDrawer = memo(function AiHelpDrawer({
     () =>
       savedTurns.length > 0 &&
       !(liftedHistory && liftedHistory.length > savedTurns.length) &&
-      !(localHistoryByCard[cardId] && localHistoryByCard[cardId].length > savedTurns.length),
-    [savedTurns.length, liftedHistory, localHistoryByCard, cardId],
+      !(localHistoryByCard[cardKey] && localHistoryByCard[cardKey].length > savedTurns.length),
+    [savedTurns.length, liftedHistory, localHistoryByCard, cardKey],
   );
 
   const commitTurns = useCallback(
-    (targetCardId: string, nextTurns: AiTurn[]) => {
+    (nextTurns: AiTurn[]) => {
       const capped = nextTurns.slice(-MAX_AI_TURNS);
       if (onHistoryChange) {
-        onHistoryChange(targetCardId, capped);
+        onHistoryChange(cardId, capped);
       } else {
-        setLocalHistoryByCard((prev) => ({ ...prev, [targetCardId]: capped }));
+        setLocalHistoryByCard((prev) => ({ ...prev, [cardKey]: capped }));
       }
     },
-    [onHistoryChange],
+    [onHistoryChange, cardId, cardKey],
   );
 
   const buildInitialPrompt = useCallback(
@@ -249,20 +266,19 @@ export const AiHelpDrawer = memo(function AiHelpDrawer({
     async (question: string) => {
       const q = question.trim();
       if (!q) return;
-      if (typeof host.streamComplete !== 'function') {
-        setErrorText(t(lang, '当前 Host 未提供流式 AI 接口', 'Streaming AI completion is unavailable on this host'));
+      if (!isAiStreamingAvailable(host)) {
+        setErrorText(aiStreamUnavailableMessage(lang));
         return;
       }
-      abortRef.current?.abort();
-      const ctrl = new AbortController();
-      abortRef.current = ctrl;
+      const seq = ++askSeqRef.current;
+      const isCurrentTurn = () => mountedRef.current && askSeqRef.current === seq && entryKeyRef.current === entryKey;
 
       const priorTurns = turnsRef.current;
       const isFollowup = priorTurns.length > 0;
       const userTurn: AiTurn = { role: 'user', text: q };
       const withUser = [...priorTurns, userTurn].slice(-MAX_AI_TURNS);
       turnsRef.current = withUser;
-      commitTurns(cardId, withUser);
+      commitTurns(withUser);
       setStreaming(true);
       setSavedLatest(false);
       resetStreaming();
@@ -271,7 +287,8 @@ export const AiHelpDrawer = memo(function AiHelpDrawer({
 
       try {
         const sourceExcerpt = await resolveSourceExcerpt();
-        if (!mountedRef.current || ctrl.signal.aborted) return;
+        // A card switch or a newer question invalidated this turn while the excerpt was loading.
+        if (!isCurrentTurn()) return;
         const messages = buildCardHelpMessages({
           run,
           kind,
@@ -281,7 +298,7 @@ export const AiHelpDrawer = memo(function AiHelpDrawer({
           question: q,
           lang,
         });
-        const finalText = await host.streamComplete({
+        const outcome = await sendAiTurn({
           system: buildCardHelpSystemPrompt(lang, isFollowup),
           prompt: buildCardHelpUserPrompt({
             run,
@@ -293,83 +310,95 @@ export const AiHelpDrawer = memo(function AiHelpDrawer({
             lang,
           }),
           messages,
-          signal: ctrl.signal,
           onChunk: (delta) => {
-            if (!mountedRef.current || ctrl.signal.aborted) return;
+            if (!isCurrentTurn()) return;
             pushStreamingChunk(delta);
           },
           onReasoning: (chars) => {
-            if (!mountedRef.current || ctrl.signal.aborted) return;
+            if (!isCurrentTurn()) return;
             setReasoningChars(chars);
           },
         });
-        if (!mountedRef.current || ctrl.signal.aborted) return;
+        if (!isCurrentTurn() || outcome.status === 'superseded') return;
+        // User closed/aborted: the unanswered user turn stays (same as before), no partial reply.
+        if (outcome.status === 'aborted') {
+          resetStreaming();
+          setStreaming(false);
+          return;
+        }
         const flushed = finishStreaming();
-        const reply = (finalText || flushed).trim();
+        setStreaming(false);
+        if (outcome.status === 'error' || outcome.status === 'unavailable') {
+          const partial = flushed.trim();
+          if (partial) {
+            const partialTurn: AiTurn = { role: 'assistant', text: partial };
+            const next = [...withUser, partialTurn].slice(-MAX_AI_TURNS);
+            turnsRef.current = next;
+            commitTurns(next);
+            resetStreaming();
+          } else {
+            // A failed request produced nothing at all: drop the unanswered user turn (see the success path).
+            turnsRef.current = priorTurns;
+            commitTurns(priorTurns);
+          }
+          setErrorText(outcome.error);
+          return;
+        }
+        const reply = (outcome.text || flushed).trim();
         if (reply) {
           const assistantTurn: AiTurn = { role: 'assistant', text: reply };
           const next = [...withUser, assistantTurn].slice(-MAX_AI_TURNS);
           turnsRef.current = next;
-          commitTurns(cardId, next);
+          commitTurns(next);
         } else {
           // Nothing came back: drop the unanswered user turn so the next request never sends two `user` messages in a row.
           turnsRef.current = priorTurns;
-          commitTurns(cardId, priorTurns);
+          commitTurns(priorTurns);
         }
         resetStreaming();
-        setStreaming(false);
       } catch (err) {
-        if (!mountedRef.current || ctrl.signal.aborted) return;
-        const flushed = finishStreaming();
+        // Defensive: `resolveSourceExcerpt` swallows its own errors and the transport never throws.
+        if (!isCurrentTurn()) return;
         setStreaming(false);
-        const partial = flushed.trim();
-        if (partial) {
-          const partialTurn: AiTurn = { role: 'assistant', text: partial };
-          const next = [...withUser, partialTurn].slice(-MAX_AI_TURNS);
-          turnsRef.current = next;
-          commitTurns(cardId, next);
-          resetStreaming();
-        } else {
-          // A failed request produced nothing at all: drop the unanswered user turn (see the success path).
-          turnsRef.current = priorTurns;
-          commitTurns(cardId, priorTurns);
-        }
-        setErrorText(errorMessage(err));
-      } finally {
-        if (abortRef.current === ctrl) {
-          abortRef.current = null;
-          if (!mountedRef.current || ctrl.signal.aborted) {
-            resetStreaming();
-            if (mountedRef.current) setStreaming(false);
-          } else {
-            finishStreaming();
-          }
-        }
+        resetStreaming();
+        setErrorText(describeAiDialogueError(err, lang));
       }
     },
-    [host, lang, cardId, run, kind, userAnswer, commitTurns, pushStreamingChunk, finishStreaming, resetStreaming, resolveSourceExcerpt],
+    [
+      host,
+      lang,
+      entryKey,
+      run,
+      kind,
+      userAnswer,
+      commitTurns,
+      pushStreamingChunk,
+      finishStreaming,
+      resetStreaming,
+      resolveSourceExcerpt,
+      sendAiTurn,
+    ],
   );
 
   // Auto-explain ONLY when opened for a card with neither lifted history nor saved follow-ups.
   useEffect(() => {
     if (!isActive || !cardId) return;
-    if (turns.length === 0 && savedTurns.length === 0 && !autoAskedRef.current.has(cardId)) {
-      autoAskedRef.current.add(cardId);
+    if (turns.length === 0 && savedTurns.length === 0 && !autoAskedRef.current.has(cardKey)) {
+      autoAskedRef.current.add(cardKey);
       void askAi(buildInitialPrompt());
     }
-  }, [isActive, cardId, turns.length, savedTurns.length, buildInitialPrompt, askAi]);
+  }, [isActive, cardId, cardKey, turns.length, savedTurns.length, buildInitialPrompt, askAi]);
 
   const fetchSuggestions = useCallback(async () => {
     if (suggestLoading || !cardId) return;
-    const deckId = currentDeckIdOf(run);
-    const targetCardId = cardId;
+    const entryVersion = entryVersionRef.current;
     setSuggestLoading(true);
     setSuggestError(null);
     const res = await tryAction<{ questions?: unknown }>(host, 'card.followup.suggest', {
       ...(deckId ? { deckId } : {}),
-      cardId: targetCardId,
+      cardId,
     });
-    if (!mountedRef.current || cardIdRef.current !== targetCardId) return;
+    if (!mountedRef.current || entryKeyRef.current !== entryKey || entryVersionRef.current !== entryVersion) return;
     setSuggestLoading(false);
     if (!res.ok || !res.value) {
       setSuggestError(res.error?.message || t(lang, '获取推荐追问失败', 'Failed to suggest follow-up questions'));
@@ -386,11 +415,10 @@ export const AiHelpDrawer = memo(function AiHelpDrawer({
       return;
     }
     setSuggestions(items);
-  }, [suggestLoading, cardId, run, host, lang]);
+  }, [suggestLoading, cardId, deckId, entryKey, host, lang]);
 
   const saveLatestQaToNotes = useCallback(async () => {
     if (savingNote) return;
-    const deckId = currentDeckIdOf(run);
     if (!deckId) {
       notify(t(lang, '未找到题组 ID，无法保存笔记', 'Missing deck ID; cannot save note'), 'warning');
       return;
@@ -405,6 +433,7 @@ export const AiHelpDrawer = memo(function AiHelpDrawer({
     const prevUser = turns.slice(0, realIdx).reverse().find((x) => x.role === 'user');
     const questionText = prevUser?.text || t(lang, '帮我理解这道题', 'Help me understand this question');
 
+    const entryVersion = entryVersionRef.current;
     setSavingNote(true);
     const noteTitle = buildDailyQuestionNoteTitle(run, useTuiStore.getState().snapshot?.decks, lang);
     const saved = await persistCardQaToFollowupAndNote({
@@ -417,19 +446,16 @@ export const AiHelpDrawer = memo(function AiHelpDrawer({
       lang,
     });
     if (!mountedRef.current) return;
+    if (saved.ok && saved.savedItem) onSavedFollowup?.(cardId, saved.savedItem);
+    if (entryKeyRef.current !== entryKey || entryVersionRef.current !== entryVersion) return;
     setSavingNote(false);
     if (!saved.ok || !saved.savedItem) {
       notify(saved.error || t(lang, '保存追问失败', 'Failed to save follow-up'), 'error');
       return;
     }
     setSavedLatest(true);
-    onSavedFollowup?.(cardId, saved.savedItem);
-    if (!saved.noteSaved && saved.warning) {
-      notify(saved.warning, 'warning');
-      return;
-    }
     notify(t(lang, '已保存到本题讲解与学习笔记，下次打开将直接复用', 'Saved Q&A to notes (reused next time)'), 'success');
-  }, [savingNote, run, turns, host, lang, cardId, notify, onSavedFollowup]);
+  }, [savingNote, run, turns, host, lang, cardId, deckId, entryKey, notify, onSavedFollowup]);
 
   const drawerHints: KeyHint[] = useMemo(
     () =>
@@ -457,7 +483,7 @@ export const AiHelpDrawer = memo(function AiHelpDrawer({
     (input, key) => {
       if (inputFocused) return;
       if (key.escape || input === 'h') {
-        abortRef.current?.abort();
+        abortAiTurn();
         resetStreaming();
         setStreaming(false);
         onClose();

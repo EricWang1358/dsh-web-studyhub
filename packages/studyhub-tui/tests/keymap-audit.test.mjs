@@ -20,6 +20,7 @@ await build({
   stdin: {
     contents: [
       `export { PAGE_REGISTRY } from './src/types/contracts.ts';`,
+      `export { GLOBAL_SINGLE_KEY_ROUTES, GLOBAL_PAGE_SHORTCUTS, resolveGlobalKeyRoute, resolveSystemKeyRoute } from './src/input/global-router.ts';`,
       `export { globalShortcuts, featureShortcuts } from './src/shell/HelpOverlay.tsx';`,
       `export { DIGIT_KEYS } from './src/components/focus.ts';`,
       `export { pageStep, nextScrollOffset, scrollbarThumb } from './src/components/VirtualList.tsx';`,
@@ -80,56 +81,6 @@ function listPrimaryViews() {
     }
   }
   return files;
-}
-
-function extractAppShellGlobalKeys(sf) {
-  const switchCases = [];
-  const ctrlKeys = [];
-  let hasBackspace = false;
-  let usesPageRegistryMap = false;
-
-  function visit(node) {
-    if (
-      ts.isNewExpression(node) &&
-      ts.isIdentifier(node.expression) &&
-      node.expression.text === 'Map' &&
-      node.getText(sf).includes('PAGE_REGISTRY')
-    ) {
-      usesPageRegistryMap = true;
-    }
-    if (
-      ts.isCallExpression(node) &&
-      ts.isIdentifier(node.expression) &&
-      (node.expression.text === 'useInput' || node.expression.text === 'useScopedInput')
-    ) {
-      function scanInputFn(n) {
-        if (ts.isSwitchStatement(n) && ts.isIdentifier(n.expression) && n.expression.text === 'input') {
-          for (const clause of n.caseBlock.clauses) {
-            if (ts.isCaseClause(clause) && (ts.isStringLiteral(clause.expression) || ts.isNoSubstitutionTemplateLiteral(clause.expression))) {
-              switchCases.push(clause.expression.text);
-            }
-          }
-        }
-        if (ts.isPropertyAccessExpression(n) && n.expression.getText(sf) === 'key' && n.name.text === 'backspace') {
-          hasBackspace = true;
-        }
-        if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken) {
-          const left = n.left.getText(sf);
-          const right = n.right.getText(sf);
-          if (left === 'key.ctrl') {
-            const m = /^input\s*===\s*['"]([a-zA-Z])['"]$/.exec(right);
-            if (m) ctrlKeys.push(m[1]);
-          }
-        }
-        ts.forEachChild(n, scanInputFn);
-      }
-      if (node.arguments[0]) scanInputFn(node.arguments[0]);
-    }
-    ts.forEachChild(node, visit);
-  }
-  visit(sf);
-
-  return { switchCases, ctrlKeys, hasBackspace, usesPageRegistryMap };
 }
 
 function collectStringArrayBindings(sf) {
@@ -318,6 +269,26 @@ function auditViewGlobalClaims(filePath) {
       if (fnName === 'useClaimKeys' && node.arguments[0]) {
         for (const k of resolveArrayExpr(node.arguments[0])) claimed.add(k);
       }
+      if (fnName === 'useKeyScope' && node.arguments[0] && ts.isObjectLiteralExpression(node.arguments[0])) {
+        let onKeyExpr = null;
+        let isModalOnlyScope = false;
+        for (const prop of node.arguments[0].properties) {
+          if (!ts.isPropertyAssignment(prop) || !ts.isIdentifier(prop.name)) continue;
+          if (prop.name.text === 'keys') {
+            for (const k of resolveArrayExpr(prop.initializer)) claimed.add(k);
+          } else if (prop.name.text === 'onKey') {
+            onKeyExpr = prop.initializer;
+          } else if (prop.name.text === 'id' || prop.name.text === 'active') {
+            const text = prop.initializer.getText(sf);
+            if (/\b(overlays|lintOpen|noteModalOpen|editModalOpen)\b/.test(text) && !/!\s*(lintOpen|noteModalOpen|editModalOpen)/.test(text)) {
+              isModalOnlyScope = true;
+            }
+          }
+        }
+        if (onKeyExpr && !isModalOnlyScope) {
+          walkInputCallback(onKeyExpr);
+        }
+      }
       if (fnName === 'useInput' && node.arguments[0]) {
         const optsText = node.arguments[1]?.getText(sf) ?? '';
         const isModalOnlyHook =
@@ -348,13 +319,33 @@ function auditViewGlobalClaims(filePath) {
 }
 
 test('AppShell global shortcuts match PAGE_REGISTRY & HelpOverlay.globalShortcuts with zero undocumented or duplicate keys', () => {
-  const appShellPath = path.join(srcRoot, 'shell/AppShell.tsx');
-  const appShellSf = parseTsx(appShellPath);
-  const { switchCases, ctrlKeys, hasBackspace, usesPageRegistryMap } = extractAppShellGlobalKeys(appShellSf);
-
-  assert.equal(usesPageRegistryMap, true, 'AppShell must build SHORTCUTS from PAGE_REGISTRY');
-  assert.equal(hasBackspace, true, 'AppShell must handle Backspace goBack');
-  assert.ok(ctrlKeys.includes('k') && ctrlKeys.includes('r'), 'AppShell must handle Ctrl+K and Ctrl+R');
+  const switchCases = Object.keys(Bundle.GLOBAL_SINGLE_KEY_ROUTES);
+  const baseCtx = {
+    overlayOpen: false,
+    inputCaptured: false,
+    showLaunchpad: false,
+    page: 'library',
+    passiveAssistantOpen: false,
+    isKeyClaimed: () => false,
+  };
+  const emptyKey = {
+    upArrow: false, downArrow: false, leftArrow: false, rightArrow: false,
+    pageDown: false, pageUp: false, home: false, end: false,
+    return: false, escape: false, ctrl: false, shift: false, tab: false,
+    backspace: false, delete: false, meta: false,
+  };
+  assert.equal(Bundle.GLOBAL_PAGE_SHORTCUTS.size, Bundle.PAGE_REGISTRY.length, 'GLOBAL_PAGE_SHORTCUTS must mirror PAGE_REGISTRY');
+  assert.deepEqual(
+    Bundle.resolveGlobalKeyRoute('', { ...emptyKey, backspace: true }, baseCtx),
+    { action: 'go-back' },
+    'global-router must handle Backspace goBack',
+  );
+  const sysCtx = {
+    blockedByScope: false, tooSmall: false, quitConfirmOpen: false, commandPaletteOpen: false,
+    assistantOpen: false, assistantFocused: false, assistantFullscreen: false,
+  };
+  assert.equal(Bundle.resolveSystemKeyRoute('k', { ...emptyKey, ctrl: true }, sysCtx)?.action, 'palette-open', 'global-router must handle Ctrl+K');
+  assert.equal(Bundle.resolveSystemKeyRoute('r', { ...emptyKey, ctrl: true }, sysCtx)?.action, 'refresh', 'global-router must handle Ctrl+R');
 
   const pageShortcuts = Bundle.PAGE_REGISTRY.map((p) => p.shortcut);
   assert.equal(new Set(pageShortcuts).size, pageShortcuts.length, 'Duplicate shortcut in PAGE_REGISTRY');
@@ -744,11 +735,11 @@ test('featureShortcuts documents Rounds 5-26 & PR #1297 shortcuts cleanly in zh 
     }
 
     const allKeys = sections.flatMap((s) => s.items.map((i) => i.key));
-    for (const k of ['p', 'g', 'C', 'o', 'R', 'm: + / k', 'm: Space/F/S', '0-5', 'T', 'S', 'D', 'F', 'G', 'L', 'A', 'Q', '*', 'u', 'X', 'i', 'S / R', 'Ctrl+S/J', 'w', 'P', 'e', 'x', 'Space / B', 'Enter/p', 'f', 's', 'H', 'E', 'V', 'm', 'M', 'O', 'B', 'P / Space', '+/-', 'R', 'w / o / m', '/#?@:']) {
+    for (const k of ['p', 'g', 'C', 'o', 'R', 'm: + / v', 'm: Space/F/S', '0-5', 'T', 'S', 'D', 'F', 'G', 'L', 'A', 'Q', '*', 'u', 'X', 'i', 'S / R', 'Ctrl+S/J', 'w', 'P', 'e', 'x', 'Space / B', 'Enter/p', 'f', 's', 'H', 'E', 'V', 'm', 'M', 'O', 'B', 'P / Space', '+/-', 'R', 'w / o / m', '/#?@:']) {
       assert.ok(allKeys.includes(k), `missing feature shortcut ${k} in ${lang}`);
     }
     const keysJoined = allKeys.join('\n');
-    for (const token of ['o', 'g', '+', 'k', 'L', 'A', 'Q', '*', 'u', 'i', 'w', 'P', 'p', 'f', 's', 'H', 'F', 'G', 'V', 'M', 'S', 'R', 'x', 'B', '/#?@:']) {
+    for (const token of ['o', 'g', '+', 'v', 'L', 'A', 'Q', '*', 'u', 'i', 'w', 'P', 'p', 'f', 's', 'H', 'F', 'G', 'V', 'M', 'S', 'R', 'x', 'B', '/#?@:']) {
       assert.ok(keysJoined.includes(token), `missing token ${token} in ${lang}`);
     }
 
@@ -768,7 +759,7 @@ test('featureShortcuts documents Rounds 5-26 & PR #1297 shortcuts cleanly in zh 
     const paletteSec = sections.find((s) => s.title.includes('Palette'));
     assert.ok(librarySec?.items.some((i) => i.key === 'g' && (i.label.includes('带学') || i.label.includes('Guided Study'))), `missing Library [g] label in ${lang}`);
     assert.ok(librarySec?.items.some((i) => i.key === 'R' && (i.label.includes('定制本轮') || i.label.includes('Custom round'))), `missing Library [R] label in ${lang}`);
-    assert.ok(librarySec?.items.some((i) => i.key === 'm: + / k' && (i.label.includes('补题') || i.label.includes('supplement'))), `missing Library [m: + / k] label in ${lang}`);
+    assert.ok(librarySec?.items.some((i) => i.key === 'm: + / v' && (i.label.includes('补题') || i.label.includes('supplement'))), `missing Library [m: + / v] label in ${lang}`);
     assert.ok(librarySec?.items.some((i) => i.key === 'm: Space/F/S' && (i.label.includes('批量') || i.label.includes('batch'))), `missing Library [m: Space/F/S] label in ${lang}`);
     assert.ok(reviewSec?.items.some((i) => i.key === '0-5' && (i.label.includes('六级') || i.label.includes('six-grade'))), `missing Review [0-5] label in ${lang}`);
     assert.ok(!reviewSec?.items.some((i) => i.key.includes('1-4') || i.label.includes('1-4')), `stale [1-4] rating text in Review (${lang})`);

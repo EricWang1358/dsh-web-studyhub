@@ -9,7 +9,7 @@ import { createPreviewServer, previewCall } from '../scripts/preview-server.mjs'
 import { createFakeModel } from '../scripts/fake-model.mjs';
 import { launchChromium } from '../scripts/qa/browser.mjs';
 import { scrubProcessEnv } from '../scripts/qa/env.mjs';
-import { frames, openPage, settleAnimations, until } from '../scripts/qa/layout-late.mjs';
+import { openPage, settleAnimations, until } from '../scripts/qa/layout-late.mjs';
 import { StudyService } from '../lib/service.js';
 import { revealNavRow } from '../scripts/qa/nav-reveal.mjs';
 
@@ -92,7 +92,9 @@ test('#852 browser: non-uniform quotas, modular rules, zero-call preview, and Ta
 
     // Open 更多选项 and enable custom non-uniform quotas (including explicit 0)
     await page.locator('.generate-more > summary').click();
-    // 额外要求 is shut inside 高级 until it is asked for (#1082)
+    // 定制 is shut until it is asked for (#1642), and so is 额外要求 inside it (#1082)
+    assert.equal(await page.locator('.generate-custom').evaluate((element) => element.open), false, '定制 is shut by default');
+    await page.locator('.generate-custom > summary').click();
     assert.equal(await page.locator('.generate-extra').evaluate((element) => element.open), false, '额外要求 is shut by default');
     await page.locator('.generate-extra > summary').click();
     await page.locator('[data-toggle-custom-quota]').waitFor({ state: 'visible', timeout: 10000 });
@@ -120,7 +122,7 @@ test('#852 browser: non-uniform quotas, modular rules, zero-call preview, and Ta
     // the rows of 额外要求 are the rows of the form: label | control, one gap
     const layout = await page.locator('.gen-trans-modules > .generate-row').evaluateAll((rows) => rows.map((row) => { const label = row.querySelector('.generate-row__label').getBoundingClientRect(), control = row.querySelector('.generate-row__control').getBoundingClientRect(), box = row.getBoundingClientRect();
       return { top: box.top, bottom: box.bottom, twoColumns: label.right <= control.left + 1 }; }));
-    assert.ok(layout.length >= 4, 'quota, three requirements, name, preview');
+    assert.ok(layout.length >= 4, 'three requirements, name, preview');
     assert.ok(layout.every((row) => row.twoColumns), 'every row has its label beside its control');
     const gaps = layout.slice(1, -1).map((row, at) => Math.round(row.top - layout[at].bottom)); // (a notice between the name and the preview takes its own room)
     assert.ok(Math.max(...gaps) - Math.min(...gaps) <= 1, `one gap between the rows: ${gaps}`);
@@ -146,20 +148,24 @@ test('#852 browser: non-uniform quotas, modular rules, zero-call preview, and Ta
     assert.equal(finishedJob.status, 'complete', `expected job complete, got ${finishedJob.status}: ${finishedJob.error || finishedJob.stage}`);
     await settleAnimations(page);
 
-    // Open TaskConsole -> select job -> click 实际请求 tab
+    // Open TaskConsole -> select job -> click 发送内容 tab
     await nav(page, 'tasks');
-    await page.locator('.tc-row').first().waitFor({ timeout: 30000 });
-    await page.locator('.tc-row').first().dispatchEvent('click');
-    await frames(page, 4);
+    await page.locator(`.tc-row[data-task-id="${finishedJob.id}"]`).click();
 
-    await page.getByRole('tab', { name: '实际请求' }).click();
-    await until(async () => (await page.locator('[data-trace-call]').count()) >= 2, 'trace calls loaded');
-
-    // Stage 1 (plan) does not contain solution blueprints -> visible immediately
-    assert.ok(await page.locator('[data-trace-prompt]').isVisible(), 'Stage 1 plan prompt is visible without redaction');
-
-    // Click a solution-bearing stage (含解法) -> redacted by default
-    const solutionCallBtn = page.locator('[data-trace-call]', { hasText: '含解法' }).first();
+    // The run has ended, so its requests are behind the closed 运行记录 (#1691).
+    await page.locator('.tc-record:not([open]) > summary').click();
+    await page.getByRole('tab', { name: '发送内容' }).click();
+    const trace = await previewCall(running.server, 'job.trace', { jobId: finishedJob.id, revealSolutions: false });
+    const plan = trace.calls.find(call => call.purpose === 'plan' && !call.mechanical);
+    const blueprint = trace.calls.find(call => call.purpose === 'blueprint');
+    assert.ok(plan?.prompt && blueprint?.redacted, 'the job recorded a readable plan and a protected blueprint');
+    const planButton = page.locator(`[data-trace-call="${plan.callId}"]`);
+    await planButton.click();
+    await page.locator('[data-trace-prompt]').waitFor({ state: 'visible' });
+    assert.equal(await planButton.getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.locator('[data-trace-prompt]').textContent(), plan.prompt, 'selecting the plan shows its actual prompt');
+    const solutionCallBtn = page.locator(`[data-trace-call="${blueprint.callId}"]`);
+    assert.match(await solutionCallBtn.innerText(), /含解法/);
     await solutionCallBtn.click();
     await page.locator('[data-solution-guard]').waitFor({ state: 'visible', timeout: 10000 });
     assert.equal(await page.locator('[data-trace-prompt]').count(), 0, 'solution-bearing prompt is collapsed by default');

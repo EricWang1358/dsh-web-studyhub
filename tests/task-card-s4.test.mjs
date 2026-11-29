@@ -15,13 +15,14 @@ import { importExample } from '../lib/deck-format.js';
 import { TASK_RULE, blueprintPrompts, qualityCriteriaFor } from '../lib/assessment-quality.js';
 import { authorPrompts, reviewPrompts } from '../lib/generation.js';
 import { generateBatched } from '../lib/batch.js';
-import { MAX_TASK_ISSUES, normalizeTaskStaticCheck, publicTaskRubric, renderRubric } from '../lib/case-study.js';
+import { normalizeTaskStaticCheck, publicTaskRubric, renderRubric } from '../lib/case-study.js';
 import { gradeTaskStatic } from '../lib/rubric-grading.js';
 import { stageGate } from '../lib/course-method-gate.js';
 import { methodProgress } from '../lib/course-method-progress.js';
 import { deriveItemStatus } from '../lib/study-progress.js';
 import { libraryContracts } from '../lib/study-contracts.js';
 import { createFakeModel } from '../scripts/fake-model.mjs';
+import { parseCss } from '../scripts/qa/guardrail-baseline.mjs';
 import { reviewChoiceKind, shortcutAction } from '../ui/review/session-logic.js';
 import { daysAgo, service as readinessService } from './helpers/readiness-library.mjs';
 import { loadUi } from './helpers/ui-module.mjs';
@@ -351,21 +352,55 @@ test('card.grade writes per-criterion static check back to run & attempts, advan
     /satisfied.*missing.*issue/,
   );
 
-  // Submit 5 concrete issues: must strictly truncate concrete issues to MAX_TASK_ISSUES (3)!
-  assert.equal(MAX_TASK_ISSUES, 3);
+  // Exact cap-boundary checks on normalizeTaskStaticCheck: 3 issues are all kept without truncation, while 4 issues truncate strictly at 3.
+  const fiveIssueChecks = [
+    { id: 'c1', status: 'issue', line: 12, feedback: 'GET and DECRBY are split across two client calls instead of one Lua script.', evidence: 'const cur = await redis.get(key)' },
+    { id: 'c2', status: 'issue', line: '19-21', feedback: 'Zero quantity passes through without early rejection.' },
+    { id: 'c3', status: 'issue', line: 27, feedback: 'tonumber(nil) is not defaulted to 0 before comparison.' },
+    { id: 'c4', status: 'issue', line: 34, feedback: 'Comparison uses <= instead of <, blocking exact-stock purchase.' },
+    { id: 'c5', status: 'issue', line: 41, feedback: 'Returns boolean true instead of remaining integer stock.' },
+  ];
+  const exactThree = normalizeTaskStaticCheck({
+    files: ['src/stock.lua'],
+    checks: [
+      ...fiveIssueChecks.slice(0, 3),
+      { id: 'c4', status: 'satisfied', feedback: 'Underflow guard ok.' },
+      { id: 'c5', status: 'satisfied', feedback: 'Return contract ok.' },
+    ],
+  }, fiveCriteriaCard);
+  assert.equal(exactThree.taskCheck.issues.length, 3, 'exact 3 concrete issues are all retained');
+  assert.equal(exactThree.taskCheck.issueCount, 3);
+  assert.equal(exactThree.taskCheck.totalIssuesFound, 3);
+  assert.equal(exactThree.taskCheck.omittedIssueCount, 0);
+  assert.equal(exactThree.taskCheck.issuesTruncated, false);
+  assert.equal(exactThree.taskCheck.checks.some((item) => item.issueTruncated), false, 'no check is truncated at exact cap of 3');
+  assert.ok(exactThree.taskCheck.checks[2].detail, '3rd issue detail is preserved');
+
+  const fourIssues = normalizeTaskStaticCheck({
+    files: ['src/stock.lua'],
+    checks: [
+      ...fiveIssueChecks.slice(0, 4),
+      { id: 'c5', status: 'satisfied', feedback: 'Return contract ok.' },
+    ],
+  }, fiveCriteriaCard);
+  assert.equal(fourIssues.taskCheck.issues.length, 3, '4 concrete issues truncate strictly at 3');
+  assert.equal(fourIssues.taskCheck.issueCount, 3);
+  assert.equal(fourIssues.taskCheck.totalIssuesFound, 4);
+  assert.equal(fourIssues.taskCheck.omittedIssueCount, 1);
+  assert.equal(fourIssues.taskCheck.issuesTruncated, true);
+  assert.equal(fourIssues.taskCheck.checks[2].issueTruncated, undefined);
+  assert.ok(fourIssues.taskCheck.checks[2].detail);
+  assert.equal(fourIssues.taskCheck.checks[3].issueTruncated, true, '4th issue is truncated');
+  assert.equal(fourIssues.taskCheck.checks[3].detail, undefined);
+
+  // Submit 5 concrete issues via card.grade: must also strictly truncate concrete issues at 3.
   const graded = await service.call('card.grade', {
     deckId: 'd-tasks',
     cardId: 'task-5c',
     runId: run.id,
     files: ['src/stock.lua'],
     summary: 'Found several concurrency and boundary issues in src/stock.lua.',
-    checks: [
-      { id: 'c1', status: 'issue', line: 12, feedback: 'GET and DECRBY are split across two client calls instead of one Lua script.', evidence: 'const cur = await redis.get(key)' },
-      { id: 'c2', status: 'issue', line: '19-21', feedback: 'Zero quantity passes through without early rejection.' },
-      { id: 'c3', status: 'issue', line: 27, feedback: 'tonumber(nil) is not defaulted to 0 before comparison.' },
-      { id: 'c4', status: 'issue', line: 34, feedback: 'Comparison uses <= instead of <, blocking exact-stock purchase.' },
-      { id: 'c5', status: 'issue', line: 41, feedback: 'Returns boolean true instead of remaining integer stock.' },
-    ],
+    checks: fiveIssueChecks,
   });
 
   assert.equal(graded.taskCheck.issues.length, 3, 'concrete issue list strictly capped at 3');
@@ -667,12 +702,33 @@ test('UI rendering: bilingual zh/en (zero Han leakage), hand-off dispatch, Draft
   uiMod.setUiLanguage('zh');
 
   // CSS craftsmanship & 420px / 1280px responsive layout contract check on ui/task-card.css.
-  const cssText = await readFile(new URL('../ui/task-card.css', import.meta.url), 'utf8');
-  assert.match(cssText, /@layer\s+study\.features/);
-  assert.doesNotMatch(cssText, /--bg-glass|backdrop-filter|#[0-9a-fA-F]{3,8}|rgba?\(|hsla?\(/, 'uses Ink-desk semantic tokens only');
-  assert.match(cssText, /flex-wrap:\s*wrap/, 'actions and metadata wrap cleanly at 420px narrow width');
-  assert.match(cssText, /overflow-wrap:\s*anywhere/, 'long file paths and identifiers wrap without horizontal overflow at 420px and 1280px');
-  assert.match(cssText, /@media\s*\(max-width:\s*480px\)/, 'narrow-screen adaptation rule is present for 420px viewports');
+  // Repo-wide @layer scoping and raw hex/rgb/hsl color guards are enforced across all ui/**/*.css by
+  // tests/css-layers.test.mjs, tests/css-token-guard.test.mjs, and tests/ui-guardrails.test.mjs.
+  const { declarations, blocks } = parseCss(await readFile(new URL('../ui/task-card.css', import.meta.url), 'utf8'));
+  assert.equal(blocks.some((b) => b.prelude === '@layer study.features'), true, 'task-card.css belongs to @layer study.features');
+  assert.equal(
+    declarations.some((d) => d.prop === 'backdrop-filter' || d.prop === '-webkit-backdrop-filter' || d.prop === '--bg-glass' || /--bg-glass\b/.test(d.value)),
+    false,
+    'uses Ink-desk semantic tokens only (no --bg-glass or backdrop-filter)',
+  );
+  assert.equal(
+    declarations.some((d) => d.ctx.at(-1) === '.task-run__actions' && d.prop === 'flex-wrap' && d.value === 'wrap')
+      && declarations.some((d) => d.ctx.at(-1) === '.task-run__meta' && d.prop === 'flex-wrap' && d.value === 'wrap'),
+    true,
+    'actions and metadata wrap cleanly at 420px narrow width',
+  );
+  assert.equal(
+    declarations.some((d) => d.ctx.at(-1) === '.task-run__files' && d.prop === 'overflow-wrap' && d.value === 'anywhere')
+      && declarations.some((d) => d.ctx.at(-1) === '.task-run__evidence' && d.prop === 'overflow-wrap' && d.value === 'anywhere'),
+    true,
+    'long file paths and identifiers wrap without horizontal overflow at 420px and 1280px',
+  );
+  assert.equal(
+    blocks.some((b) => /^@media\s*\(max-width:\s*480px\)$/.test(b.prelude))
+      && declarations.some((d) => d.ctx.at(-1) === '.task-run__actions' && d.prop === 'align-items' && d.value === 'stretch' && d.ctx.some((c) => /^@media\s*\(max-width:\s*480px\)$/.test(c))),
+    true,
+    'narrow-screen adaptation rule is present for 420px viewports',
+  );
 });
 
 test('re-checking an active task run after fixing issues updates checks, keeps UI re-check controls visible, normalizes blank runId, localizes en output, and increments FSRS reps once', async (t) => {

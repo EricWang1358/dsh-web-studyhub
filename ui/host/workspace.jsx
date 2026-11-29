@@ -1,5 +1,5 @@
 import StudyBoundary from "./StudyBoundary.jsx";
-import { Dialog, InlineMessage } from "../components/index.js";
+import { Button, Dialog, InlineMessage } from "../components/index.js";
 import { getUiLanguage, ui, uiFormat } from "../i18n.js";
 // ui/host.jsx awaits this inside its lazy workspace loader: an English interface renders only once its catalogue is loaded.
 export { uiLanguageReady } from "../i18n.js";
@@ -9,6 +9,7 @@ import App from "../App.jsx";
 import css from "../styles.js";
 import themesCss from "../appearance-themes.css";
 import craftCss from "../appearance-craft.css";
+import minimalCss from "../appearance-minimal.css";
 import accentCss from "../accent.css";
 import bridgeCss from "../panel-bridge.css";
 import audioDashboardCss from '../audio-dashboard.css';
@@ -71,7 +72,7 @@ function awaitHandoff(sessionId, runId) {
       if (handoff.get(sessionId) === runId) handoff.delete(sessionId);
       reject(failure);
     };
-    timer = setTimeout(() => settle(new Error(ui("右栏没有接收这道题，可以稍后再点一次。"))), HANDOFF_WAIT_MS);
+    timer = setTimeout(() => settle(new Error(ui("右栏没有接收这道题，可以再点一次。"))), HANDOFF_WAIT_MS);
     handoffWaits.set(sessionId, { runId, settle });
   });
 }
@@ -128,7 +129,7 @@ export function createWorkspaceHost(ctx, { effect = (fn, label) => ctx.effect(fn
   };
   effect(() => {
     const el = document.createElement("style");
-    el.textContent = css + "\n" + accentCss + "\n" + themesCss + "\n" + craftCss + "\n" + bridgeCss + '\n' + audioDashboardCss + '\n' + hostCss;
+    el.textContent = css + "\n" + accentCss + "\n" + themesCss + "\n" + craftCss + "\n" + minimalCss + "\n" + bridgeCss + '\n' + audioDashboardCss + '\n' + hostCss;
     document.head.appendChild(el);
     return () => el.remove();
   }, "study styles");
@@ -406,10 +407,10 @@ export function createWorkspaceHost(ctx, { effect = (fn, label) => ctx.effect(fn
             {candidateError && <InlineMessage tone="error">{candidateError}</InlineMessage>}
             <div className="study-panel-candidates">
               {candidateIntent.candidates.map((item) =>
-                <button type="button" className="study-panel-candidates__choice" key={`${item.deckId}:${item.cardId}`} onClick={() => chooseCandidate(item)}>
+                <Button variant="surface" className="study-panel-candidates__choice" key={`${item.deckId}:${item.cardId}`} onClick={() => chooseCandidate(item)}>
                   <small>{item.deckTitle} · {item.topic || ui("未分类")}</small>
                   <span>{item.prompt}</span>
-                </button>)}
+                </Button>)}
             </div>
           </Dialog>}
         <App key={sessionId || "empty"} call={call} host={host} />

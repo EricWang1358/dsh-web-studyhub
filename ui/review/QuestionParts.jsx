@@ -8,8 +8,8 @@ import { useStudyBusy } from "../study-context.jsx";
 import { MasteryMark } from "../document-preview/practice/MasteryMark.jsx";
 import { fixedOptionLabel, optionMark } from "../option-label.js";
 import QuestionSourcePage from "./QuestionSourcePage.jsx";
-import LearningActions from "./LearningActions.jsx";
 import { clozeBlankIds } from "../../lib/cloze-text.js";
+import { CASE_LIMITS } from "../../lib/case-study.js";
 import { reviewEntryKey } from "../async.js";
 
 export const MAX_QUESTION_META_BADGES = 2;
@@ -32,7 +32,7 @@ export function QuestionLiveMastery({ run }) {
 }
 
 /** Origin, focus, note links, source page badge, and topic tag on the right side of the question meta bar, capped at 2 inline badges. */
-export function QuestionMetaBadges({ run, sources, cardNotes = [], onOpenNote }) {
+export function QuestionMetaBadges({ run, sources, cardNotes = [], onOpenNote, sourceInHeading = false }) {
   const reason = run.origin?.reason === "too-hard" ? ui("前置台阶") : run.origin?.reason === "followup" ? ui("追问巩固") : ui("变式");
   const items = [];
   if (run.card?.focus) {
@@ -42,7 +42,7 @@ export function QuestionMetaBadges({ run, sources, cardNotes = [], onOpenNote })
       node: <Badge key="focus" size="sm" tone="accent" className="origin-note">{ui("重点")}</Badge>,
     });
   }
-  if (run?.mode !== "exam" && Number.isInteger(run?.cardSource?.page)) {
+  if (!sourceInHeading && run?.mode !== "exam" && Number.isInteger(run?.cardSource?.page)) {
     const pageLabel = run.cardSource.unit === "slide" ? uiFormat("第 {0} 张", [run.cardSource.page])
       : run.cardSource.unit === "part" ? uiFormat("第 {0} 节", [run.cardSource.page])
       : uiFormat("第 {0} 页", [run.cardSource.page]);
@@ -109,7 +109,7 @@ export function QuestionMetaBadges({ run, sources, cardNotes = [], onOpenNote })
 }
 
 /** Secondary post-answer disclosure: schedule details, non-picked option notes, misconception/rubric, and guided learning actions. */
-export function PostAnswerDetails({ session, data, model, onModelSettings, openModal, showSolution, verdict = false, enOn = false, enAnswer = null, defaultOpen = false, nextDueNode = null, misconceptionShownAbove = false, similarShownAbove = false }) {
+export function PostAnswerDetails({ session, showSolution, verdict = false, enOn = false, enAnswer = null, defaultOpen = false, nextDueNode = null, misconceptionShownAbove = false, children }) {
   const { run, choice } = session;
   const key = reviewEntryKey(run);
   const [openState, setOpenState] = React.useState({ key, open: !!defaultOpen });
@@ -166,7 +166,7 @@ export function PostAnswerDetails({ session, data, model, onModelSettings, openM
             <Markdown text={run.solution.rubric} />
           </div>
         )}
-        <LearningActions session={session} data={data} model={model} onModelSettings={onModelSettings} openModal={openModal} hideSimilar={similarShownAbove} />
+        {children}
       </div>
     </details>
   );
@@ -194,6 +194,7 @@ export function ClozeQuestion({ run, clozeValues, clozeFocusTick, enOn, enStem, 
         onMarkEquivalent={canMarkEquivalent ? () => reviewAct("review.grade.adjust", { entryIndex: run.index, clozeEquivalent: true }) : undefined}
         equivalentBusy={busy}
       />
+      {enOn && run.card?.cloze?.contextTranslation && <EnBlock text={run.card.cloze.contextTranslation} />}
       {enOn && (enStem?.clozeText || enStem?.prompt) && (
         <EnBlock text={String(enStem.clozeText || enStem.prompt).replace(/\{\{[^{}]+\}\}/g, "＿＿")} />
       )}
@@ -217,7 +218,7 @@ export function ClozeQuestion({ run, clozeValues, clozeFocusTick, enOn, enStem, 
 /** Scratchpad textarea shown on open flashcards before revealing the back, with Ctrl+Enter / Esc support. */
 export function OpenResponseField({ grading, value, onChange, onFlip }) {
   return (
-    <label className="response-label">{ui("先组织你的回答")}<textarea rows={3} value={value} readOnly={!!grading} className={grading ? "response-sent" : undefined}
+    <label className="response-label">{ui("先组织你的回答")}<textarea rows={3} value={value} readOnly={!!grading} maxLength={CASE_LIMITS.answerChars} className={grading ? "response-sent" : undefined}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => {
           if (e.nativeEvent?.isComposing || e.isComposing || e.keyCode === 229) return;

@@ -1,11 +1,12 @@
 import { isRateLimitError, withModelRetry } from '../../../lib/model-retry.js';
 import { stageRequest } from '../../../lib/prompt-order.js';
 import { normalizeBaseUrl } from '../domain/config-policy.js';
+import { skipsConnectionTokenCap } from '../domain/openai-model-policy.js';
 
 const OPENAI_TEST_TIMEOUT_MS = 30_000;
-const AGY_TEST_TIMEOUT_MS = 45_000;
+// A healthy agy answers a one-word test in about 40 s when one of the CLI's own plugins is slow to connect (measured 39.9-43.4 s), so 45 s called a working CLI broken.
+const AGY_TEST_TIMEOUT_MS = 90_000;
 const CODEX_TEST_TIMEOUT_MS = 60_000;
-const REASONING_MODEL_RE = /^(?:o[134](?:$|[-.])|gpt-5(?:$|[-.]))/i;
 
 function pickStr(overrideVal, fallback) {
   return overrideVal !== undefined ? String(overrideVal).trim() : fallback;
@@ -71,6 +72,21 @@ function testTimeoutForMode(mode) {
   if (mode === 'codex') return CODEX_TEST_TIMEOUT_MS;
   if (mode === 'agy') return AGY_TEST_TIMEOUT_MS;
   return OPENAI_TEST_TIMEOUT_MS;
+}
+
+async function probeConnection(runner, draft, timeoutMs) {
+  const system = 'Reply with the single word OK.', prompt = 'OK?';
+  const execution = { task: 'test' };
+  const openAi = draft.mode === 'openai';
+  if (openAi && skipsConnectionTokenCap(draft.openai.model)) return runner(system, prompt, execution);
+  const started = Date.now();
+  try {
+    return await runner(system, prompt, { ...execution, maxTokens: 16 });
+  } catch (error) {
+    const remainingMs = timeoutMs - (Date.now() - started);
+    if (!openAi || error?.code !== 'MAX_TOKENS' || remainingMs <= 0) throw error;
+    return runner(system, prompt, { ...execution, timeoutMs: remainingMs });
+  }
 }
 
 function effectiveEffortFor(config, execution, light) {
@@ -169,14 +185,13 @@ export function createDesktopCompletePort({
     const started = Date.now();
     const draft = resolveDraftConfig(getConfig(), override);
     const timeoutMs = testTimeoutForMode(draft.mode);
-    const runner = buildForConfig(draft, { timeoutMs, language });
+    // `fresh`: the test must start the CLI now; a process started ahead of time would not show that it can still start and sign in.
+    const runner = buildForConfig(draft, { timeoutMs, language, fresh: true });
     if (!runner) {
       return { ok: false, message: formatMissingRunnerMessage(draft.mode, language), latencyMs: Date.now() - started };
     }
-    const isOpenAiReasoning = draft.mode === 'openai' && REASONING_MODEL_RE.test(draft.openai.model || '');
-    const testExec = { task: 'test', ...(isOpenAiReasoning ? {} : { maxTokens: 16 }) };
     try {
-      const reply = await runner('Reply with the single word OK.', 'OK?', testExec);
+      const reply = await probeConnection(runner, draft, timeoutMs);
       return { ok: true, message: formatTestSuccessMessage(reply, language), latencyMs: Date.now() - started };
     } catch (error) {
       return { ok: false, message: error?.message || String(error), latencyMs: Date.now() - started };

@@ -132,6 +132,42 @@ test('a point is learnt when at least five of its questions were answered on a d
   assert.equal((await study.call('book.crunch.mark', { hid: what.hid, kind: 'read', date: TODAY })).write, 'unchanged');
 });
 
+test('crunch progress skips synthetic attempts and accepts the legacy cardId of a direct answer', async t => {
+  const { study, deck, what } = await service(t);
+  await examIn(study, 7);
+  const timestamp = `${TODAY}T12:00:00`;
+  await study.store.update(state => {
+    const flags = [{}, { updatedAfterOpening: true }, { retry: true }, { implicit: true }, { selfReported: true }];
+    state.attempts.push(...deck.cards.slice(0, 5).map((card, index) => ({
+      id: `a-${card.id}`, deckId: deck.id, quiz_id: card.id, timestamp, grade: 4, assessment: 'graded', ...flags[index],
+    })));
+    state.attempts.push(...deck.cards.slice(1, 4).map(card => ({
+      id: `direct-${card.id}`, deckId: deck.id, quiz_id: card.id, timestamp, grade: 4, assessment: 'graded',
+    })));
+  });
+  const point = async () => (await study.call('book.crunch', { date: TODAY })).points.find(item => item.id === what.hid);
+  assert.equal((await point()).done, null);
+  await study.store.update(state => state.attempts.push({
+    id: 'legacy-direct', deckId: deck.id, cardId: deck.cards[4].id, timestamp, grade: 4, assessment: 'graded',
+  }));
+  assert.equal((await point()).done, TODAY);
+});
+
+test('mock planning keeps distinct deck/card pairs with pipes in their IDs', async t => {
+  const { study, deck, what } = await service(t);
+  await study.store.update(state => {
+    const original = state.decks.find(item => item.id === deck.id);
+    const card = original.cards[0];
+    original.id = 'a';
+    card.id = 'b|c';
+    state.decks.push({ id: 'a|b', title: 'Other questions', course: original.course,
+      cards: [{ ...structuredClone(card), id: 'c', prompt: 'An independent question' }] });
+  });
+  const plan = await study.call('book.mock.plan', { pointIds: [what.hid] });
+  assert.equal(plan.eligible, 8);
+  assert.equal(plan.count, 8);
+});
+
 test('已看 is kept in the book\'s record per point, cleared on request; an unknown point is refused; the book\'s files and its export do not change', async t => {
   const { study, what } = await service(t);
   const before = await study.call('course.book.export', {});

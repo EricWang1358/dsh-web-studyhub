@@ -11,23 +11,28 @@
       text-transform: uppercase;
     }
     .result-page .result-title { margin: var(--space-2-5) 0 var(--space-1-5); font-size: clamp(var(--fs-3xl), 4cqi, var(--fs-5xl)); }
-    .result-page .result-subtitle { margin: 0 0 calc(var(--space-6) + var(--space-half)); color: var(--text-muted); }
-    /* 这组题掌握度 a% → b%: one framed card between the subtitle and the score, visually consistent with ReadingResult. */
-    .result-page .result-mastery {
-      margin: 0 0 var(--space-4-5);
-      padding: var(--space-3-5) var(--space-5);
-      border: 1px solid var(--line);
-      border-radius: var(--radius);
-      background: var(--bg-raised);
-    }
-    .result-page .result-mastery[data-rose="true"] {
-      border-color: var(--ok-line);
-    }
+    .result-page .result-subtitle { margin: 0 0 var(--space-4); color: var(--text-muted); }
     .result-hero {
       display: grid;
       grid-template-columns: minmax(190px, .75fr) 1.4fr;
       gap: var(--space-6);
       align-items: center;
+    }
+    /* One card holds the score, the split and the mastery change, so its rows sit close: the first row of 本轮题目 keeps its place on the first screen at 1440×900 (#1688). */
+    .result-hero--summary { grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2-5); }
+    .result-hero--summary > .result-headline { grid-area: 1 / 1; }
+    .result-hero--summary .result-headline span { margin-top: var(--space-1-5); }
+    .result-hero--summary .result-headline small { margin-top: var(--space-1); }
+    .result-hero--summary .result-breakdown-legend { margin-top: var(--space-2-5); }
+    .result-hero--summary > .result-hero__stamp { grid-area: 1 / 2; align-self: start; }
+    .result-hero--summary > :is(.result-breakdown, .result-mastery) { grid-column: 1 / -1; }
+    .result-hero--summary > .result-mastery {
+      border: 0;
+      border-top: 1px solid var(--line-soft);
+      border-radius: 0;
+      background: none;
+      padding: var(--space-3) 0 0;
+      margin: 0;
     }
     .result-hero[data-all-correct="true"] {
       border-color: var(--ok-line);
@@ -68,7 +73,7 @@
     .result-legend-item[aria-pressed="true"] { background: var(--bg-selected); border-color: var(--line-strong); color: var(--text); }
     .result-legend-item strong { color: var(--text); font-variant-numeric: tabular-nums; }
     .result-legend-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; }
-    .result-page .result-next { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin: var(--space-5) 0 var(--space-4); }
+    .result-page .result-next { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin: var(--space-3) 0 var(--space-4); }
     .result-page .summary-topics h3 { margin: 0 0 var(--space-3); font-size: var(--fs-lg); }
     .result-page .summary-method-alt, .result-page .summary-leech { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1-5); margin: var(--space-3) 0; color: var(--text-muted); font-size: var(--fs-md); }
     .result-page .summary-course { margin: var(--space-3) 0; color: var(--text-dim); font-size: var(--fs-md); }
@@ -90,6 +95,12 @@
     .round-look-back__lead { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-3); min-width: 0; }
     .round-look-back__tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1-5); margin-inline-start: auto; }
     .round-look-back__head h3 { margin: 0; font-size: var(--fs-lg); }
+    /* The list's quieter row (#1688): its toggles and actions in muted, regular-weight words under the header, which keeps only 重练错题. */
+    .round-look-back__more { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1-5); margin-top: var(--space-2); }
+    .round-look-back__hint { margin-inline-end: auto; }
+    /* The reading settings (Aa) stand beside the kicker instead of on a line of their own (#1688). */
+    .result-page .result-page__reading { float: inline-end; margin: 0; }
+    .round-look-back__more .round-look-back__tool:not([aria-pressed="true"]) { color: var(--text-muted); font-weight: var(--fw-regular); }
     .look-back__rows { margin: var(--space-3) 0 0; padding: 0; list-style: none; }
     .look-back__row { border-top: 1px solid var(--line-soft); }
     .look-back__line { display: flex; width: 100%; min-width: 0; gap: var(--space-2-5); align-items: center; text-align: left; padding-block: var(--space-2-5); }
@@ -148,9 +159,10 @@
     .result-note-link { font-size: var(--fs-md); text-decoration: none; }
     .oral-report .result-weak { padding: var(--space-4-5); border: 1px solid var(--line); border-radius: var(--radius); }
     .oral-report .result-details { border: 1px solid var(--line); border-radius: var(--radius); padding: var(--space-4); }
+    /* Room above the score is kept small (#1688): at 1440×900 the score, the next step and the first row of 本轮题目 share the first screen. */
     .result-page.result-page {
       max-width: 760px;
-      margin: calc(var(--space-8) + var(--space-2)) auto calc(var(--space-9) + var(--space-4));
+      margin: var(--space-4) auto calc(var(--space-9) + var(--space-4));
       text-align: left;
       padding: 0 var(--space-6);
     }
@@ -158,6 +170,7 @@
   @container study (max-width: 640px) {
     :where(.study-app, .study-seat) {
       .result-hero { grid-template-columns: 1fr; padding: var(--space-5-5); gap: var(--space-6); }
+      .result-hero--summary { grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-3); }
       .round-look-back__tools { margin-inline-start: 0; }
       .look-back__veil { flex-direction: column; align-items: stretch; }
       .result-page.result-page { margin-top: var(--space-6-5); padding: 0 var(--space-3-5); }

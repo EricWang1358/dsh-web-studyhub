@@ -10,13 +10,14 @@ import { makePdf } from './pdf.mjs';
    (so ~/.dsh, ~/.mineru and ~/.local/bin are folders of this run), TEMP, PATH (no real marker_single or mineru can be found) and MINERU_HOME;
    credential variables are removed and SSH_TTY=audit keeps any folder picker in the browser. Programs are the Node binary with
    tests/helpers/spawn-probe.cjs preloaded: `program` is an absolute path that really runs, and `spawns()` lists every start of it.
-   MINERU_BIN names that same binary, so a local MinerU is "installed" and answers from the fake MinerU state (`mineru`, written as given). */
+   MINERU_BIN names that same binary, so a local MinerU is "installed" and answers from the fake MinerU state (`mineru`, written as given).
+   `config` is the plugin Config the assistant's door is applied with (for example runtime.pilot switches). */
 
 const PROBE = fileURLToPath(new URL('./spawn-probe.cjs', import.meta.url));
 const CREDENTIAL = /(_API_KEY|_TOKEN|_SECRET|BASE_URL)$/i;
 const lines = async file => (await readFile(file, 'utf8').catch(() => '')).split('\n').filter(Boolean).map(line => JSON.parse(line));
 
-export async function assistantDoors(t, { mineru = { version: '4.0.10', total: 3, running: true, mode: 'disabled', tier: 'basic', modelsReady: true } } = {}) {
+export async function assistantDoors(t, { mineru = { version: '4.0.10', total: 3, running: true, mode: 'disabled', tier: 'basic', modelsReady: true }, config = {} } = {}) {
   const base = await mkdtemp(join(tmpdir(), 'assistant-doors-'));
   const dirs = Object.fromEntries(['dshHome', 'user', 'temp', 'bin', 'mineruHome', 'work', 'fake'].map(name => [name, join(base, name)]));
   for (const dir of Object.values(dirs)) await mkdir(dir, { recursive: true });
@@ -44,7 +45,7 @@ export async function assistantDoors(t, { mineru = { version: '4.0.10', total: 3
   const tools = [];
   const ctx = { tools: { register: tool => tools.push(tool) }, commands: { register: () => {} }, llm: {}, systemPrompt: { section: () => {} }, sessions: { get: () => undefined },
     get: name => name === 'connection' ? { fetch: { register: () => () => {} } } : undefined, inject: (_dependencies, fn) => fn(ctx), effect: fn => fn() };
-  await plugin.apply(ctx, {});
+  await plugin.apply(ctx, config);
   const workspace = tools.find(tool => tool.name === 'study_workspace');
   const agent = { id: 'assistant', session: { header: { cwd: dirs.work } } };
   const disposers = [];

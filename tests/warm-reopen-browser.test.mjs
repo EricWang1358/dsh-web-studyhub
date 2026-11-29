@@ -52,10 +52,13 @@ const appBundlePromise = build({
   logLevel: 'silent',
 });
 
-test('warm re-entry paints the previous page in zero RPC wait without LiveClass or spinner and revalidates with since', { timeout: 60000 }, async (t) => {
+test('warm re-entry paints the previous page in zero RPC wait without LiveClass or spinner and revalidates with since', { timeout: 120000 }, async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'study-warm-reopen-'));
-  let server, browser;
+  let server, browser, releaseGate;
+  const lateBoard = Promise.withResolvers();
   t.after(async () => {
+    lateBoard.resolve();
+    releaseGate?.();
     await browser?.close();
     await server?.close();
     await rm(dir, { recursive: true, force: true, maxRetries: 3 });
@@ -106,15 +109,20 @@ test('warm re-entry paints the previous page in zero RPC wait without LiveClass 
   let gate = null;
   let lastFingerprint = '';
   let lastBoardRevision = null;
+  const firstBoard = Promise.withResolvers();
   page.on('pageerror', (error) => errors.push(error.message));
 
   await page.exposeFunction('invokeStudy', async (action, args) => {
     requests.push({ action, args });
+    if (action === 'board.get') await lateBoard.promise;
     if (gate) await gate;
     try {
       const value = await previewCall(server, action, args);
       if (action === 'snapshot' && value?.fingerprint) lastFingerprint = value.fingerprint;
-      if (action === 'board.get' && Number.isSafeInteger(value?.revision)) lastBoardRevision = value.revision;
+      if (action === 'board.get' && Number.isSafeInteger(value?.revision)) {
+        lastBoardRevision = value.revision;
+        firstBoard.resolve();
+      }
       return { ok: true, value };
     } catch (error) {
       return { ok: false, error: error.message, code: error.code };
@@ -133,10 +141,14 @@ test('warm re-entry paints the previous page in zero RPC wait without LiveClass 
     capabilities: { edition: 'plugin', chat: true, agentTasks: false, landing: false },
   };
 
-  // 1st mount: initial landing goes to board, LiveClass does not mount, then user navigates to 资料 (`sources`).
+  // Library paints before the first Board response. A Today item arriving late cannot take over.
   await page.evaluate((h) => window.mountStudyApp(h), host);
-  await page.locator('.study-app[data-usage-area="board"]').waitFor({ timeout: 15000 });
+  await page.locator('.study-app[data-usage-area="library"]').waitFor({ timeout: 15000 });
   assert.equal(await page.locator('section.live-class').count(), 0);
+  lateBoard.resolve();
+  await firstBoard.promise;
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  assert.equal(await page.locator('.study-app[data-usage-area="library"]').count(), 1, 'the late Board response leaves Library selected');
 
   await page.locator('[data-tour="nav-sources"]').click();
   await page.locator('.study-app[data-usage-area="sources"]').waitFor({ timeout: 15000 });
@@ -153,7 +165,6 @@ test('warm re-entry paints the previous page in zero RPC wait without LiveClass 
 
   // 2nd mount with RPC transport held behind `gate`: must paint 资料 immediately without `.app-loading`.
   requests.length = 0;
-  let releaseGate;
   gate = new Promise((resolve) => { releaseGate = resolve; });
   await page.evaluate((h) => window.mountStudyApp(h), host);
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));

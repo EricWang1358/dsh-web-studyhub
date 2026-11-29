@@ -6,6 +6,7 @@ import { MasteryMark } from '../practice/MasteryMark.jsx';
 import MathText from '../../MathText.jsx';
 import { CoverageMark } from '../../coverage/Coverage.jsx';
 import { useInjectCss } from '../../shared.js';
+import { drawnScale } from '../../drawn-scale.js';
 import coverageCss from '../../coverage/coverage.css';
 import { coverageOutlineHead, rangeCoverageText, neverPlannedText, plannedFailedText } from '../../coverage/copy.js';
 import { joinMeta } from '../../format.js';
@@ -81,9 +82,9 @@ export default function OutlinePanel({ items, activeId, onJump, labelOf = () => 
   useEffect(() => {
     const panel = list.current, mark = panel?.querySelector('[aria-current="location"]');
     if (!panel || !mark) return;
-    const box = panel.getBoundingClientRect(), rect = mark.getBoundingClientRect();
-    if (rect.top < box.top + 8) panel.scrollTop -= box.top + 8 - rect.top;
-    else if (rect.bottom > box.bottom - 8) panel.scrollTop += rect.bottom - box.bottom + 8;
+    const box = panel.getBoundingClientRect(), rect = mark.getBoundingClientRect(), scale = drawnScale(panel, box);
+    if (rect.top < box.top + 8) panel.scrollTop -= (box.top + 8 - rect.top) / scale;
+    else if (rect.bottom > box.bottom - 8) panel.scrollTop += (rect.bottom - box.bottom + 8) / scale;
   }, [current, items, expanded]);
   const toggle = item => setToggled(previous => new Map(previous).set(item.id, !expanded.has(item.id)));
   const onFilterKey = event => {
@@ -122,12 +123,12 @@ export default function OutlinePanel({ items, activeId, onJump, labelOf = () => 
               ? <DisclosureToggle className="reader-outline__twisty" open={open}
                 label={open ? uiFormat('收起「{0}」', [name(item) || ui('此节')]) : uiFormat('展开「{0}」', [name(item) || ui('此节')])} onToggle={() => toggle(item)} />
               : <span className="reader-outline__twisty reader-outline__twisty--none" aria-hidden="true" />}
-            <button type="button" className="reader-outline__link" aria-current={item.id === current ? 'location' : undefined}
+            <Button variant="surface" className="reader-outline__link" aria-current={item.id === current ? 'location' : undefined}
               title={[name(item), filtering && item.trail?.length ? item.trail.join(' › ') : ''].filter(Boolean).join('\n')} onClick={() => onJump(item)}>
               {label && <span className="reader-outline__label">{label}</span>}
               {item.title && <span className="reader-outline__title"><MathText text={item.title} /></span>}
               {filtering && item.trail?.length > 0 && <small className="reader-outline__trail">{item.trail.at(-1)}</small>}
-            </button>
+            </Button>
             {(() => {
               const markId = reads?.marks ? reads.marks.get(item.id) : (item.kind === 'chapter' ? item.id : null);
               if (!markId || !reads?.read.has(markId)) return null;

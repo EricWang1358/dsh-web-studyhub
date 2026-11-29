@@ -2,7 +2,7 @@
 
 [English](install.md) · 中文
 
-StudyHub 是 DeepSeek Harness（DSH）的学习插件。DSH 可以装成桌面应用，也可以在浏览器里以网页版运行。先装好 DSH，再在 DSH 的插件管理里添加 StudyHub，最后配一个模型用来出题。想在浏览器里对照着装，可以下载[浏览器安装引导](https://github.com/EricWang1358/dsh-web-studyhub/releases/download/v5.3.3/StudyHub-5.3.3-Setup.zh-CN.html)。
+StudyHub 是 DeepSeek Harness（DSH）的学习插件。DSH 可以装成桌面应用，也可以在浏览器里以网页版运行。先装好 DSH，再在 DSH 的插件管理里添加 StudyHub，最后配一个模型用来出题。想在浏览器里对照着装，可以下载[浏览器安装引导](https://github.com/EricWang1358/dsh-web-studyhub/releases/download/v5.5.1/StudyHub-5.5.1-Setup.zh-CN.html)。
 
 **三个名字，一个产品，最新版本只有一个地方。** 产品叫 **StudyHub**；DSH 装的是名为 `@ericwang1358/dsh-daily-flashcard` 的包；代码、问题和发布说明在仓库 `dsh-web-studyhub`。版本号会出现两个地方，其中 **GitHub 发布页永远是最新的**：npm 上的 `latest` 可能落后于它，所以按下面的步骤从发布页安装 `.tgz`。
 
@@ -20,8 +20,8 @@ StudyHub 是 DeepSeek Harness（DSH）的学习插件。DSH 可以装成桌面�
 
 **需要准备**
 
-- **DSH 0.2**：StudyHub 5.3.3 要求 DSH `>=0.2.0-rc.2 <0.3`。DSH 和 StudyHub 的版本号各自独立。
-- **测试过的 DSH 版本**：StudyHub 3.7.3 在隔离的 DSH 0.2.0-rc.2 和 0.2.1-rc.2 宿主里测试过；4.0.0 在 DSH 0.2.1-rc.2 中复测；4.0.1–4.3.5 发布前没有在 DSH 宿主里复测；4.4.4 发布前在 DSH 0.2.0-rc.2 和 0.2.1-rc.2 里跑过端到端检查（`npm run qa:dsh`，模拟模型）；4.4.5–5.3.3 发布前没有在 DSH 宿主里复测。DSH 0.2.1-rc.2 请用 StudyHub 4.0.1 或更新版本：3.5.0–3.5.5 在「学习模式」里发任何消息都会报 `unknown prompt variable "{{cwd}}"`。
+- **DSH 0.2**：StudyHub 5.5.1 要求 DSH `>=0.2.0-rc.2 <0.3`。DSH 和 StudyHub 的版本号各自独立。
+- **测试过的 DSH 版本**：StudyHub 3.7.3 在隔离的 DSH 0.2.0-rc.2 和 0.2.1-rc.2 宿主里测试过；4.0.0 在 DSH 0.2.1-rc.2 中复测；4.0.1–4.3.5 发布前没有在 DSH 宿主里复测；4.4.4 发布前在 DSH 0.2.0-rc.2 和 0.2.1-rc.2 里跑过端到端检查（`npm run qa:dsh`，模拟模型）；4.4.5–5.4.0 发布前没有在 DSH 宿主里复测；5.4.1 和 5.4.2 发布前在 DSH 0.2.2-rc.5 里跑过端到端检查（`npm run qa:dsh`，模拟模型）并通过；5.5.0 发布前没有在 DSH 宿主里检查；5.5.1 发布前在 DSH 0.2.2-rc.5 里跑过端到端检查（`npm run qa:dsh`，模拟模型）并通过。DSH 0.2.1-rc.2 请用 StudyHub 4.0.1 或更新版本：3.5.0–3.5.5 在「学习模式」里发任何消息都会报 `unknown prompt variable "{{cwd}}"`。
 - **能装 DSH 的电脑**：本文提供的桌面安装器适用于 Windows x64 和 Apple 芯片（M 系列）的 Mac。其他电脑先查看 DSH 官网，或用 DSH 网页版（需要 Node.js 22.19 或以上）。
 - **模型，只在用 AI 功能时需要**：出题和讲解要用模型，见[配置模型服务商](#配置模型服务商)。安装、示例导览、浏览资料和练习已有题组都不需要模型。
 
@@ -49,16 +49,16 @@ DSH 默认在 `http://127.0.0.1:3080` 打开。使用期间保持这个进程运
 
 以下步骤桌面版和网页版通用。网页版不用下载客户端，也不用新建配置。
 
-**常规安装只需一个完整主包**：`ericwang1358-dsh-daily-flashcard-5.3.3.tgz`。它包含 StudyHub 主入口和 6 个组件，共 7 项。安装时使用包地址或原始 `.tgz` 文件，不用解压，也不用合并发布页上的其他组件包。
+**常规安装只需一个完整主包**：`ericwang1358-dsh-daily-flashcard-5.5.1.tgz`。它包含 StudyHub 主入口和 6 个组件，共 7 项。安装时使用包地址或原始 `.tgz` 文件，不用解压，也不用合并发布页上的其他组件包。
 
 1. 在 DSH 打开「插件」页，点「添加插件」。
 2. 粘贴完整安装包地址：
 
    ```text
-   https://github.com/EricWang1358/dsh-web-studyhub/releases/download/v5.3.3/ericwang1358-dsh-daily-flashcard-5.3.3.tgz
+   https://github.com/EricWang1358/dsh-web-studyhub/releases/download/v5.5.1/ericwang1358-dsh-daily-flashcard-5.5.1.tgz
    ```
 
-3. 安装完成后，确认包名是 `@ericwang1358/dsh-daily-flashcard`，版本是 5.3.3。
+3. 安装完成后，确认包名是 `@ericwang1358/dsh-daily-flashcard`，版本是 5.5.1。
 4. 为 StudyHub 和你需要的组件点「启用」。如果 DSH 提示重新加载，先等后台任务完成或取消它们。
 5. 第一次启用后，StudyHub 会自动打开。之后从 DSH 左栏的「StudyHub」进入，不用先发消息。每个会话里和 DSH 右侧栏也有「StudyHub」标签。
 
@@ -70,16 +70,16 @@ StudyHub 的学习库放在当前 DSH 会话的工作区文件夹里。如果看
 
 下载地址装不上，或出现 `unable to get local issuer certificate` 时，可以先用浏览器下载，再从本地文件安装：
 
-1. [下载 5.3.3 完整主包](https://github.com/EricWang1358/dsh-web-studyhub/releases/download/v5.3.3/ericwang1358-dsh-daily-flashcard-5.3.3.tgz)，文件名应为 `ericwang1358-dsh-daily-flashcard-5.3.3.tgz`。[发布页](https://github.com/EricWang1358/dsh-web-studyhub/releases/tag/v5.3.3)的 `SHA256SUMS-5.3.3.txt` 可用于核对校验值。
+1. [下载 5.5.1 完整主包](https://github.com/EricWang1358/dsh-web-studyhub/releases/download/v5.5.1/ericwang1358-dsh-daily-flashcard-5.5.1.tgz)，文件名应为 `ericwang1358-dsh-daily-flashcard-5.5.1.tgz`。[发布页](https://github.com/EricWang1358/dsh-web-studyhub/releases/tag/v5.5.1)的 `SHA256SUMS-5.5.1.txt` 可用于核对校验值。
 2. **保留原始 `.tgz` 文件，不用解压。** 无需下载或合并其他组件包；GitHub 的「Source code」源码压缩包也不是这里的安装包。
 3. 在 DSH 打开「插件 › 添加插件」，填入**这个 `.tgz` 文件本身的绝对路径**。路径末尾应包含完整文件名和 `.tgz` 后缀，例如下面的 Windows 路径（请替换为实际保存路径）：
 
    ```text
-   C:\Users\你的用户名\Downloads\ericwang1358-dsh-daily-flashcard-5.3.3.tgz
+   C:\Users\你的用户名\Downloads\ericwang1358-dsh-daily-flashcard-5.5.1.tgz
    ```
 
    填文件本身的路径，不要只填下载目录或解压后的 `package` 目录。Windows 可在文件上右键选择「复制文件地址」，粘贴时去掉路径最外层的双引号。
-4. 安装完成后，确认包名为 `@ericwang1358/dsh-daily-flashcard`、版本为 5.3.3，再点「启用」。
+4. 安装完成后，确认包名为 `@ericwang1358/dsh-daily-flashcard`、版本为 5.5.1，再点「启用」。
 
 文件必须放在**运行 DSH 的电脑或服务器上**。访问远程网页版时，你自己电脑上的下载路径在服务器上并不存在：先把文件传到服务器，或者直接用上面的 HTTPS 地址。
 
@@ -132,7 +132,7 @@ DSH 目前的模型设置不支持 Codex 这类 OAuth 订阅登录。Claude Pro�
 - **硅基流动 SenseVoice**：支持录音转写。
 - **Gemini**、**Groq**：也受支持；可用地区、额度和收费以各服务商的当前说明为准。
 
-「课堂实录」的实时转写只支持 Gemini。转写之后的校对和翻译，默认使用你在 DSH 会话里选的模型，按服务商计费。详见[音频导入](audio-import.zh-CN.md)和[课堂实录](live-class.zh-CN.md)。
+「课堂实录」的实时转写支持 **Google Gemini**，或**离线本地引擎**（SenseVoice / Whisper，本地安装，无需转写密钥）。转写之后的校对和翻译，默认使用你在 DSH 会话里选的模型，按服务商计费。详见[音频导入](audio-import.zh-CN.md)和[课堂实录](live-class.zh-CN.md)。
 
 ### 不要把密钥放进学习文件
 
@@ -143,9 +143,9 @@ DSH 目前的模型设置不支持 Codex 这类 OAuth 订阅登录。Claude Pro�
 ## 选择中文或英文界面
 
 - 第一次打开时，StudyHub 跟随浏览器：首选语言是中文就显示中文，否则显示英文。
-- 在 StudyHub 侧栏底部的「语言」切换。这个浏览器会记住你的选择。
+- 在「设置 › 界面」的「界面语言」切换。这个浏览器会记住你的选择。
 - 切换界面语言不会翻译已保存的资料、题目、笔记或文件名。之后新生成的讲解和反馈会使用当前界面语言。
-- 新建题组时，在「创建题组」的「语言」里设定题目语言。练习时想在中文题目下方看到英文，点练习工具栏的「EN」（[详细说明](translate-en.zh-CN.md)）。
+- 新建题组时，在「创建题组」的「语言」里设定题目语言。练习时想在中文题目下方看到英文，点练习工具栏「更多 › 显示英文」（[详细说明](translate-en.zh-CN.md)）。
 
 ## 更新 StudyHub
 
@@ -159,12 +159,15 @@ DSH 插件不会自动更新，只重启 DSH 也不会换成新版本。每次�
 
 1. 点这个提示，再点「一键升级到 x.y.z」和「确认升级」。
 2. 如果有后台任务在运行，StudyHub 会提示有几个。点「停止任务并升级」会先停止这些任务，已完成的部分会保留；也可以等任务结束后再升级。
-3. StudyHub 从 GitHub 发布页下载安装包，按 `SHA256SUMS-x.y.z.txt` 核对 SHA-256，再交给 DSH 插件管理安装。重启之前可以继续学习。
-4. 重启 DSH：
+3. StudyHub 从 GitHub 发布页下载安装包，按 `SHA256SUMS-x.y.z.txt` 核对 SHA-256，再交给 DSH 插件管理安装。
+4. 装好以后分两种，升级前分不出你的 DSH 属于哪一种：
+   - **当场换上新版本**（在 DSH 0.2.2-rc.5 上实测如此）：不用重启。升级窗口的标题是「StudyHub x.y.z 已升级」，并写着「不用重启 DSH」。DSH 可能在安装时关掉 StudyHub 页面，过一会儿重新打开 StudyHub 即可，打开的就是新版本。
+   - **需要重启 DSH**：升级窗口的标题是「StudyHub x.y.z 等待重启」，侧栏出现「重启 DSH 完成升级」。重启之前可以继续学习。
+5. 需要重启时：
    - **桌面版**：完全退出 DSH（包括托盘图标），再重新打开。
    - **网页版**：停止 DSH 服务，按原来的方式（同一个配置）重新启动，再刷新页面。
 
-只刷新浏览器不会加载新的插件代码。
+两种情况下，新版本第一次打开时都会提示一次「已升级到 x.y.z」。需要重启的情况下，只刷新浏览器不会加载新的插件代码。
 
 如果重启后侧栏仍写着「重启 DSH 完成升级」，先确认 DSH 是真的退出过（桌面版要从托盘图标退出）再打开：只是关到托盘的 DSH 还留着旧进程，StudyHub 看不出来。如果安装之后 DSH 重新启动过、运行的仍是旧版本（比如这台电脑上另一个配置的 StudyHub 拿到了升级），提示会改写成「升级没有生效」。点开的窗口和「设置 › 关于与更新」会说明可能的原因，已知有更新的版本时提供「重新安装 x.y.z」，也可以按下面的手动步骤升级。上一次安装的记录会保留，因为另一个配置可能确实还在等它的重启。
 
@@ -177,9 +180,9 @@ DSH 插件不会自动更新，只重启 DSH 也不会换成新版本。每次�
 1. 从升级对话框或发布页复制新版本的安装包地址。
 2. 打开 DSH 的「插件」页，找到 StudyHub，点「卸载」。
 3. 在同一页点「添加插件」，粘贴地址，安装完成后点「启用」。
-4. 按上面的方法重启 DSH。
+4. 按上面第 5 步的方法重启 DSH。
 
-装过检索扩展的话，多数升级不用管它：只有某一版改了检索扩展本身，它才需要更新。那时「设置 › 关于与更新」会提示，并提供「更新检索扩展」按钮。更新检索扩展后同样要重启 DSH。
+装过检索扩展的话，多数升级不用管它：只有某一版改了检索扩展本身，它才需要更新。那时「设置 › 关于与更新」会提示，并提供「更新检索扩展」按钮。更新后要不要重启 DSH，以那里的提示为准。
 
 <a id="高级自定义与后续启停"></a>
 

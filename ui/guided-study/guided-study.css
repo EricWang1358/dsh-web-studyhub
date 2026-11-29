@@ -191,6 +191,7 @@
     .guided-study-card-option[data-verdict="correct"] { border-color: var(--ok-line); background: var(--ok-bg); color: var(--ok-ink); }
     .guided-study-card-option[data-verdict="wrong"] { border-color: var(--bad-line); background: var(--bad-bg); color: var(--bad-ink); }
     .guided-study-card-options:disabled .guided-study-card-option { cursor: default; }
+    .guided-study-option-mark { min-inline-size: 1.5em; font-variant-numeric: tabular-nums; color: var(--text-dim); }
     .guided-study-card-option-body { display: grid; gap: var(--space-1); min-width: 0; flex: 1 1 auto; }
     .guided-study-card-option-note { font-size: var(--fs-sm); color: var(--text-dim); line-height: var(--lh-snug); }
 

@@ -4,7 +4,7 @@ import variantsCss from './button-variants.css';
 import { useComponentCss, cx } from './css.js';
 import Icon from './Icon.jsx';
 
-const VARIANTS = new Set(['primary', 'secondary', 'quiet', 'link', 'danger']);
+const VARIANTS = new Set(['primary', 'secondary', 'quiet', 'link', 'danger', 'surface']);
 const ALIGNS = new Set(['start', 'center']);
 const glyph = (icon, size, className) => typeof icon === 'string' ? <Icon name={icon} size={size} className={className} /> : icon || null;
 
@@ -19,7 +19,9 @@ export const holdWidth = element => element?.style?.setProperty('--sh-held-width
  * `busyLabel` replaces the label while busy. `wrap` lets a long label run over
  * several lines (start-aligned), `block` makes the button full width, `align`
  * (start | center) places the content. `shape="pill"` is for toggle buttons
- * only (it needs aria-pressed).
+ * only (it needs aria-pressed). The surface variant is for a whole pressable
+ * row, swatch or diagram node. Its feature owns the shape and selected look,
+ * while Button still provides focus, locking and busy feedback.
  *
  * `lock` takes the flag of a single-flight action (the app's `busy`, a page's
  * `saving`). While it is up the button is disabled; the spinner, aria-busy and
@@ -68,9 +70,9 @@ export const Button = forwardRef(function Button({ variant = 'secondary', size =
   }
   return (
     <button ref={ref} type={type} onClick={press}
-      className={cx('sh-btn', `sh-btn--${kind}`, `sh-btn--${scale}`, wrap && 'sh-btn--wrap', block && 'sh-btn--block',
+      className={cx(kind !== 'surface' && `sh-btn sh-btn--${kind} sh-btn--${scale}`, wrap && 'sh-btn--wrap', block && 'sh-btn--block',
         ALIGNS.has(align) && `sh-btn--${align}`, pill && 'sh-btn--pill', spinOver && 'sh-btn--spin-over', className)}
-      disabled={disabled || busy || !!lock} aria-busy={working || undefined} {...rest}>
+      disabled={disabled || busy || !!lock} aria-busy={working || undefined} {...rest} data-button-surface={kind === 'surface' || undefined}>
       {working && !replaceEnd ? <span className="sh-spinner" aria-hidden="true" /> : glyph(icon, iconSize, iconClassName)}
       {body}
       {trailing}

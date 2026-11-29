@@ -47,7 +47,7 @@ function DraftRow({ draft: d, data, modelReady, openDraft, topUpDraft }) {
   const clean = shortfall.ready || (shortfall.state === 'done' && shortfall.questionsMissing === 0), status = clean ? pending || tag : joinMeta([tag, pending]);
   return (
     <div className="draft-row" ref={rowRef}>
-      <button type="button" className="draft-open" onClick={() => openDraft(d)}>
+      <Button variant="surface" className="draft-open" onClick={() => openDraft(d)}>
         <span>
           {/* A draft that will be the next part of a deck says so: 「期中复习 · 第二部分」 (ui/DraftPart.jsx). */}
           <strong>{draftPartTitle(partTargets(d, data)) || d.title}</strong>
@@ -60,7 +60,7 @@ function DraftRow({ draft: d, data, modelReady, openDraft, topUpDraft }) {
           </small>
         </span>
         <span className="row-end">{ui('打开')}<Icon name="arrow-right" className="sh-icon--inline" /></span>
-      </button>
+      </Button>
       {/* 删除 opens the same question as the draft page's 删除草稿 (ui/DeleteDraftDialog.jsx): the unpublished questions go for good, the materials stay. */}
       <Button variant="quiet" size="sm" className="draft-delete" lock={busy} aria-label={uiFormat('删除草稿「{0}」', [d.title || ui('未命名草稿')])} onClick={() => setDeleting(true)}>{ui('删除')}</Button>
       <CoverageTopUp variant="compact" draft={d} view={view} jobs={data.jobs} modelReady={modelReady} onTopUp={topUpDraft} />
@@ -72,8 +72,9 @@ function DraftRow({ draft: d, data, modelReady, openDraft, topUpDraft }) {
 /* Generation progress and drafts waiting for review sit at the top of the
    home (P26): a job started from 创建题组 is in view when the learner lands
    here, and a failure shows up where they are looking (P15). `jobs` are the
-   ones to show, running first. */
-export default function HomeActivity({ sectionRef, jobs, drafts, data, modelReady, start, manage, openDraft, cancelJob, dismissJob, retryGeneration, openModelSettings, topUpDraft }) {
+   ones to show, running first. `draftLink`: no 待发布 list is on this screen, so
+   each card keeps its own way to its draft (ui/study-map/JobCard.jsx). */
+export default function HomeActivity({ sectionRef, jobs, drafts, data, modelReady, start, manage, openDraft, cancelJob, dismissJob, retryGeneration, openModelSettings, topUpDraft, draftLink }) {
   const quick = useQuickActions(), toast = useToast();
   if (!jobs.length) return null;
   // One card per deck: the older jobs of a draft fold into its newest job's card.
@@ -85,7 +86,7 @@ export default function HomeActivity({ sectionRef, jobs, drafts, data, modelRead
   return (
     <section className="home-activity" ref={sectionRef} aria-label={ui('出题进度与待发布草稿')}>
       {jobs.length > 0 && <div className="jobs generation-jobs cjc-list">
-        {cards.map(({ job, earlier }) => <JobCard key={job.id} job={job} jobs={jobs} drafts={drafts} data={data} modelReady={modelReady} topUpDraft={topUpDraft} openDraft={openDraft}
+        {cards.map(({ job, earlier }) => <JobCard key={job.id} job={job} jobs={jobs} drafts={drafts} data={data} modelReady={modelReady} topUpDraft={topUpDraft} openDraft={openDraft} draftLink={draftLink}
           cancelJob={cancelJob} dismissJob={dismissJob && ((jobId) => {
             const older = earlier.filter((old) => !isActiveJob(old));
             // Every run the card stands for goes under 已归档 together; their names travel back so the card's 撤销 brings all of them back.

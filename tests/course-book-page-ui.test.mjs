@@ -7,6 +7,8 @@ import assert from 'node:assert/strict';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { loadUi } from './helpers/ui-module.mjs';
+import { loadInteractiveUi, withBrowserGlobals } from './helpers/react-harness.mjs';
+import { periodPlan } from '../lib/plan-schedule.js';
 
 const ui = await loadUi(`
   export { default as BookChapter } from './ui/book/BookChapter.jsx';
@@ -37,6 +39,76 @@ const book = { status: 'ok', title: '复习全书 · SA', notes: true, papers: 0
   { hid: 'h4', key: 'bk:c2', title: 'Kinetics', number: '2', depth: 1, leaf: true, gen: 'Rates.', mine: '', questionTotal: 1, questions: [{ deckId: 'd1', cardId: 'k1', prompt: 'Rate?' }], children: [] }] };
 const handlers = { gone: ui.goneSet(book.missing), qaOpen: () => false, toggleQa: noop, source: noop, card: noop, practice: noop, create: noop };
 const chapter = (node, open) => render(h(ui.BookChapter, { node, open, onToggle: noop, course: 'SA', handlers }));
+
+test('book seen, stuck and read actions refresh the study plan after saving with the same snapshot revision', async t => {
+  const interactive = await loadInteractiveUi(`
+    export { default as BookPage } from './ui/book/BookPage.jsx';
+    export { default as PlanSection } from './ui/book/PlanSection.jsx';
+    export { FlipView, TodayPanel } from './ui/book/book-views.jsx';
+    export { StudyServicesContext } from './ui/study-context.jsx';
+    export { setUiLanguage } from './ui/i18n.js';
+  `);
+  const { BookPage, PlanSection, FlipView, TodayPanel, StudyServicesContext, setUiLanguage } = interactive.exports;
+  setUiLanguage('zh');
+  const css = globalThis.CSS;
+  globalThis.CSS = { escape: value => value };
+  t.after(() => { if (css) globalThis.CSS = css; else delete globalThis.CSS; });
+  const create = interactive.React.createElement;
+  const date = '2026-11-12', startDate = '2026-11-10', examDate = '2026-12-10';
+  const point = { id: 'h3', title: 'Enthalpy', questions: 0 };
+  const plan = { version: 1, startDate, reviewCycleDays: 3 };
+  const seen = {}, notices = [], events = [];
+  const crunch = { status: 'ok', plan: { today: { mode: 'learn', points: [point.id] } }, points: [point] };
+  let refuse = false;
+  const call = async (op, args) => {
+    if (op === 'course.book.open') return book;
+    if (op === 'book.crunch') return crunch;
+    if (op === 'book.crunch.mark') {
+      events.push(`mark ${args.kind}`);
+      if (refuse) throw new Error('write refused');
+      if (args.kind === 'seen') seen[args.hid] = date;
+      return crunch;
+    }
+    if (op === 'course.plan') {
+      events.push('plan');
+      const schedule = periodPlan({ points: [point], today: date, examDate, plan, done: { [point.id]: startDate }, seen });
+      return { status: schedule.status, course: 'SA', examDate, today: date, plan, schedule, points: [point] };
+    }
+    return {};
+  };
+  await withBrowserGlobals(async () => {
+    const value = { ...services, call, notify: notice => notices.push(notice) };
+    const data = { root: 'study-plan-mark-test', revision: 1, focus: { course: 'SA' } };
+    const mounted = interactive.mount(create(StudyServicesContext.Provider, { value }, create(BookPage, { data })));
+    const props = component => mounted.find(node => node.type === component)?.props;
+    try {
+      await mounted.flush();
+      assert.deepEqual(props(PlanSection).plan.schedule.today.done, []);
+      await mounted.act(() => props(PlanSection).onFlip());
+      const check = async (kind, handler) => {
+        events.length = 0;
+        await mounted.act(handler);
+        await mounted.flush();
+        assert.deepEqual(events, [`mark ${kind}`, 'plan']);
+      };
+      await check('seen', () => props(FlipView).onMark(point.id, true));
+      await check('stuck', () => props(FlipView).onMarkStuck(point.id, true));
+      await mounted.act(() => props(FlipView).onDone());
+      assert.deepEqual(props(PlanSection).plan.schedule.today.points, [point.id]);
+      assert.deepEqual(props(PlanSection).plan.schedule.today.done, [point.id]);
+      await mounted.act(() => props(PlanSection).onToday());
+      await check('read', () => props(TodayPanel).onMarkRead(point, true));
+      await check('read', () => props(PlanSection).onMarkRead(point, true));
+      refuse = true;
+      events.length = 0;
+      await mounted.act(() => props(TodayPanel).onMarkRead(point, false));
+      assert.deepEqual(events, ['mark read']);
+      assert.deepEqual(notices.map(notice => notice.tone), ['error']);
+    } finally {
+      mounted.unmount();
+    }
+  }, { document: { getElementById: () => null } });
+});
 
 test('a closed chapter is its heading only; an open one renders its points with the book\'s links (I5, I8)', () => {
   const closed = chapter(book.nodes[0], false);
@@ -148,6 +220,27 @@ test('BookFile citePreviewFor formats two-line quote + source preview for citati
 
   const fileHtml = render(h(ui.BookFile, { text: 'Entropy measures disorder [^1]', citeText: gen, hid: 'h2', handlers }));
   assert.match(fileHtml, /class="[^"]*\bmd-cite__mark\b[^"]*"/);
+});
+
+test('#1846: parked book text keeps its AI explanation and opens both numeric and relabelled citations', () => {
+  const text = [
+    '普通出处[^1]和迁移出处[^h5m-注]。',
+    '',
+    '<!-- sh:ai id=a1 at=h:h5 state=kept -->',
+    '这是保留的解释。[^1-f1]',
+    '<!-- /sh:ai -->',
+    '',
+    '[^1]: [「第一段」](studyhub://source/s1) · 课件',
+    '[^h5m-注]： [「第二段」](studyhub://source/s2) · 讲义',
+    '[^1-f1]: [「第三段」](studyhub://source/s3)',
+  ].join('\n');
+  assert.deepEqual([...ui.citesOf(text).keys()], [1, 'h5m-注', '1-f1']);
+  assert.equal(ui.citeTitlesOf(text).get('h5m-注'), '讲义');
+  const fileHtml = render(h(ui.BookFile, { text, hid: 'unplaced', handlers }));
+  assert.match(fileHtml, /这是保留的解释/);
+  assert.doesNotMatch(fileHtml, /sh:ai/);
+  assert.match(fileHtml, /看原文 h5m-注/);
+  assert.match(fileHtml, /看原文 1-f1/);
 });
 
 test('BookPage Ctrl/Cmd+F shortcut selection prefill and BookToc two-stage Escape (#23)', () => {

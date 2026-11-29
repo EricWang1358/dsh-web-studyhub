@@ -37,6 +37,10 @@ test('1: a handler of the same file is read through its body, also through `x.cu
 });
 
 test('1: the rule reads every Button with words, whatever they say: one that leaves wants the arrow, one that acts in place has none', () => {
+  assert.equal(goOnProblems('<Button variant="surface" onClick={onOpen}><strong>{deck.title}</strong><small>{ui("未分类")}</small></Button>').length, 0, 'translated row metadata does not name the action');
+  assert.equal(goOnProblems('<Button variant="surface" onClick={onOpen}><strong>{deck.title}</strong><span>{ui("打开")}</span></Button>').length, 1, 'a record with an explicit open action needs its arrow');
+  assert.equal(goOnProblems('<Button variant="surface" onClick={onOpen}><strong>{deck.title}</strong><span>{ui("打开")}<Icon name="arrow-right" /></span></Button>').length, 0, 'an inline arrow at the end of the row marks that action');
+  assert.equal(goOnProblems('<Button variant="surface" onClick={onOpen}>{ui("去设置")}</Button>').length, 1, 'an ordinary action still wants its arrow');
   assert.equal(goOnProblems('<Button variant="quiet" onClick={onGoGenerate}>{ui("直接去创建题组")}</Button>').length, 1);
   assert.equal(goOnProblems('<Button size="sm" variant="link" onClick={onOpenSettings}>{ui("查看检索设置")}</Button>').length, 1, '查看 is not a go-on word, the click leaves');
   assert.equal(goOnProblems('<Button size="sm" onClick={() => onPractice(cards)}>{ui("只练这些题")}</Button>').length, 1);

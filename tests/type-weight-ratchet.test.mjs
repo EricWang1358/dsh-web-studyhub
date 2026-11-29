@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseCss } from '../scripts/qa/guardrail-baseline.mjs';
+import { parseTree, walkTree } from '../scripts/qa/css-tools.mjs';
 import { typeCounts } from '../scripts/qa/type-weight-counts.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -73,7 +75,7 @@ const BASELINE = {
   'ui/shell.css': { strong: 3, xs: 0 },
   'ui/skeleton.css': { strong: 6, xs: 0 },
   'ui/study-map/catalog.css': { strong: 2, xs: 0 },
-  'ui/study-map/next-step.css': { strong: 1, xs: 0 },
+  'ui/study-map/desk.css': { strong: 1, xs: 0 },
   'ui/task-card.css': { strong: 1, xs: 0 },
   'ui/tasks/compact-card.css': { strong: 1, xs: 0 },
   'ui/tasks/plan-table.css': { strong: 1, xs: 0 },
@@ -88,9 +90,21 @@ const BASELINE = {
 
 test('--fw-medium is 500, not 550: the Han fallback fonts only have 400 and 700, and 550 rounds up to bold (#1079)', async () => {
   const tokens = await readFile(join(root, 'ui/tokens.css'), 'utf8');
-  assert.match(tokens, /--fw-medium:\s*500;/, 'a medium of 500 is a real medium in Inter and the regular face in Microsoft YaHei; 550 draws every Han label as full bold');
-  assert.match(tokens, /--fw-strong:\s*650;/);
-  assert.match(tokens, /#1079/, 'the token says why (a comment that names #1079)');
+  const { declarations } = parseCss(tokens);
+  const fwMedium = declarations.filter((d) => d.prop === '--fw-medium');
+  const fwStrong = declarations.filter((d) => d.prop === '--fw-strong');
+  assert.deepEqual(fwMedium.map((d) => d.value), ['500'], 'a medium of 500 is a real medium in Inter and the regular face in Microsoft YaHei; 550 draws every Han label as full bold');
+  assert.deepEqual(fwStrong.map((d) => d.value), ['650']);
+  const tree = parseTree(tokens, { comments: true });
+  const mediumComments = [];
+  walkTree(tree, (node) => {
+    if (node.kind === 'rule' && node.decls.some((d) => d.prop === '--fw-medium')) {
+      for (const child of node.children) {
+        if (child.kind === 'comment') mediumComments.push(child.prelude);
+      }
+    }
+  });
+  assert.ok(mediumComments.some((comment) => /#1079/.test(comment)), 'the token says why (a comment next to --fw-medium that names #1079)');
 });
 
 test('strong weight and small type may only fall, file by file (#1079)', async (t) => {

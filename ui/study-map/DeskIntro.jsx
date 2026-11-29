@@ -1,30 +1,29 @@
 import React from 'react';
 import { ui, uiFormat } from '../i18n.js';
-import { AddSourceButton, Badge, Button, Icon, Tooltip } from '../components/index.js';
+import { AddSourceButton, Button, Icon, Tooltip } from '../components/index.js';
 import { ParkedChip, isParked } from '../CourseActive.jsx';
 import CourseRoute from '../CourseRoute.jsx';
 import FocusProgressLine from './FocusProgressLine.jsx';
 import MethodLine from './MethodLine.jsx';
 import { TERMS } from '../mastery-terms.js';
-import CourseHeading from './CourseHeading.jsx';
-import OutlineEntry from './OutlineEntry.jsx';
 import MasteryBar from './MasteryBar.jsx';
 import { HandOff } from '../hand-off/HandOff.jsx';
-import { META_DOT } from '../format.js';
+import FrontDoor from './FrontDoor.jsx';
 import { useStudy } from '../study-context.jsx';
 import LetterpressNumber from '../letterpress/LetterpressNumber.jsx';
 import PaceMeta from '../pace/PaceMeta.jsx';
+import { liteShows } from '../lite-view.js';
 
 /** The mastery of the current course (and the whole library when it differs), with what the words mean on hover. */
 function DeskMastery({ mastery, onOpenMasteryMap }) {
   const { primary, course, whole, name, others } = mastery;
   const title = `${course ? uiFormat('「{0}」的掌握度 {1}%（{2} 题）', [name || ui('未分类课程'), course.value, course.cards]) : uiFormat('所有课程的掌握度 {0}%', [primary.value])}\n${ui(TERMS.mastery.hint)}\n${ui(TERMS.mastered.hint)}`;
   return (
-    <div className="desk-mastery" title={title}>
+    <div className="desk-mastery" data-tour="home-mastery">
       <span className="desk-mastery-value">{typeof primary.value === 'number' && Number.isFinite(primary.value) ? <LetterpressNumber value={primary.value} /> : primary.value}<small>%</small></span>
-      <span className="desk-mastery-label">{ui(TERMS.mastery.label)}</span>
+      <Tooltip layer content={title}><span className="desk-mastery-label" tabIndex={0}>{ui(TERMS.mastery.label)}</span></Tooltip>
       <MasteryBar node={primary.node} />
-      {onOpenMasteryMap && <Button variant="link" size="sm" iconEnd="arrow-right" onClick={onOpenMasteryMap}>{ui('掌握图谱')}</Button>}
+      {onOpenMasteryMap && <Button variant="link" size="sm" iconEnd="arrow-right" data-tour="home-graph" onClick={onOpenMasteryMap}>{ui('图谱')}</Button>}
       {others && whole && <span className="desk-mastery-all"><Tooltip layer content={uiFormat('全部课程合计 {0} 题', [whole.cards])}><span tabIndex={0}>{ui('所有课程')}{' '}<strong>{whole.value}%</strong></span></Tooltip></span>}
     </div>
   );
@@ -38,13 +37,13 @@ function OtherRuns({ runs, otherCourse, resume, endRun }) {
       <summary>{uiFormat('另有 {0} 组练习未完成', [runs.length])}</summary>
       {runs.map((r) => (
         <div className="resume-row" key={r.id}>
-          <button className="resume" disabled={busy} onClick={() => resume(r.id)}>
+          <Button variant="surface" className="resume" lock={busy} onClick={() => resume(r.id)}>
             <span>
               <span className="eyebrow resume__eyebrow">{[otherCourse(r) || ui('继续上次学习'), r.inactive ? ui('未激活') : ''].filter(Boolean).join(' · ')}</span>
               <strong>{r.title}</strong>
             </span>
             <span className="row-end">{r.index + 1} / {r.total}<Icon name="arrow-right" className="sh-icon--inline" /></span>
-          </button>
+          </Button>
           <Button variant="quiet" size="sm" lock={busy} onClick={() => endRun(r.id)} title={ui('结束此轮，保留已答记录')}>{ui('结束')}</Button>
         </div>
       ))}
@@ -52,13 +51,18 @@ function OtherRuns({ runs, otherCourse, resume, endRun }) {
   );
 }
 
-/** The left of the home desk: the course heading, the way to the 总纲 beside the course title, the course route, method, mastery, the next step and the other ways to start. */
-export default function DeskIntro({ data, home, mastery, start, resume, endRun, onFocus, onCourseSettings, onGenerateFocus, onShowOutline, onOpenMasteryMap }) {
+/** Course progress and optional starts, after the desk's primary action in DOM order. */
+export default function DeskIntro({ data, home, mastery, start, resume, endRun, onCourseSettings, onGenerateFocus, onOpenMasteryMap, lite = false, alternateAction, reread }) {
   const { busy } = useStudy();
-  const { route, starter, headline, plan, alternatives, otherRuns, otherCourse } = home;
+  const { route, plan, alternatives, otherRuns, otherCourse } = home;
   const currentEntry = (data.focus?.courses || []).find((course) => course.name === data.focus?.course);
   const paceForecast = data?.paceForecast;
   const focusedCourse = data.focus?.course;
+  const extras = liteShows(lite, 'home.course-extras');
+  const folded = plan.kind === 'empty' ? plan.more || [] : [];
+  const topic = extras && data.next;
+  const topicHint = topic && uiFormat('课程里下一个没掌握的主题 · 掌握 {0}%', [topic.mastery]);
+  const offers = plan.kind !== 'empty';
   const coursePace = paceForecast
     ? (focusedCourse != null && focusedCourse !== '*'
       ? (paceForecast.courses?.[focusedCourse] || null)
@@ -66,43 +70,47 @@ export default function DeskIntro({ data, home, mastery, start, resume, endRun, 
     : null;
   return (
     <div className="desk-intro">
-      <CourseHeading data={data} headline={headline} onFocus={onFocus} onCourseSettings={onCourseSettings}
-        aside={route?.chapters?.length && onShowOutline ? <OutlineEntry onShowOutline={onShowOutline} /> : undefined} />
-      {isParked(currentEntry) && <p className="course-parked-line"><ParkedChip course={currentEntry} />
+      {isParked(currentEntry) && <p className="course-parked-line desk-parked-line"><ParkedChip course={currentEntry} />
         <small>{ui('未激活的课程不进入到期复习和推荐；随时可以再激活')}</small></p>}
-      {route && <CourseRoute route={route} />}
-      <MethodLine method={data.focus?.method} courseId={data.focus?.courseId} onCourseSettings={onCourseSettings} />
-      <FocusProgressLine progress={data.focus?.progress} courseId={data.focus?.courseId} lock={busy} start={start} onCourseSettings={onCourseSettings} onGenerateFocus={onGenerateFocus} />
-      {mastery.primary && <DeskMastery mastery={mastery} onOpenMasteryMap={onOpenMasteryMap} />}
-      {coursePace && <PaceMeta variant="course" forecast={coursePace} pace={paceForecast?.pace} asOf={paceForecast?.asOf} />}
-      <p className="desk-next">
-        {data.next ? (
-          <>
-            <span className="desk-next-label">{ui('推荐下一步')}</span>
-            <span className="desk-next-topic">{data.next.deckTitle} › <strong>{data.next.topic}</strong>{data.next.focus ? <> <Badge size="sm" tone="accent">{ui('重点')}</Badge></> : null}
-              <Tooltip layer content={ui('按课程里题组和主题的顺序，这是第一个还没掌握的主题。')}><small tabIndex={0}>{META_DOT}{uiFormat('课程里下一个没掌握的主题 · 掌握 {0}%', [data.next.mastery])}</small></Tooltip></span>
-            <Button variant="link" iconEnd="arrow-right" lock={busy} onClick={() => start({ mode: 'path', scope: [{ deckId: data.next.deckId, topic: data.next.topic }] })}>{ui('只学这个主题')}</Button>
-          </>
-        ) : starter ? starter.next : ui('现在没有未掌握的主题，可以提前巩固。')}
-      </p>
+      {extras && <>
+        {route && <CourseRoute route={route} />}
+        <MethodLine method={data.focus?.method} courseId={data.focus?.courseId} onCourseSettings={onCourseSettings} />
+        <FocusProgressLine progress={data.focus?.progress} courseId={data.focus?.courseId} lock={busy} start={start} onCourseSettings={onCourseSettings} onGenerateFocus={onGenerateFocus} />
+        {mastery.primary && <DeskMastery mastery={mastery} onOpenMasteryMap={onOpenMasteryMap} />}
+        {coursePace && <PaceMeta className="desk-pace" variant="course" forecast={coursePace} pace={paceForecast?.pace} asOf={paceForecast?.asOf} />}
+      </>}
       {plan.kind === 'empty' && plan.also.length > 0 && (
         <p className="desk-also">
           {/* The other ways in beside 再添加资料 are text actions like it, so they are ink too (sh-btn--ink; the hand-off link by .desk-also in desk.css) and one size: one row, one system (#1074). */}
           {plan.also.map((entry) => (Array.isArray(entry) ? <Button key={entry[0]} variant="link" className="sh-btn--ink" icon={entry[2]} lock={busy} onClick={entry[1]}>{entry[0]}</Button>
-            : entry.onClick ? <AddSourceButton key={entry.label} more variant="link" lock={busy} onClick={entry.onClick} />
-              : <HandOff key={entry.handOff.id} id={entry.handOff.id} input={entry.handOff.input} lead={entry.handOff.lead} what={entry.handOff.what} size="md" disabled={busy} />))}
+            : <AddSourceButton key={entry.label} more variant="link" lock={busy} onClick={entry.onClick} />))}
         </p>
       )}
-      {plan.kind === 'empty' && <p className="desk-also"><HandOff id="guide.start" lead={ui('不知道从哪开始？')} what={ui('让主会话看一眼你的学习库，再说两三条能马上开始的路。')} disabled={busy} /></p>}
-      {plan.kind !== 'empty' && alternatives.length > 0 && (
+      {plan.kind === 'empty' && <p className="desk-also"><FrontDoor /></p>}
+      {(offers || folded.length > 0) && (
         <details className="desk-more">
           <summary>{ui('其他开始方式')}</summary>
-          <p className="desk-also">
+          {folded.length > 0 && <p className="desk-also">
+            {folded.map(({ handOff }) => <HandOff key={handOff.id} id={handOff.id} input={handOff.input} lead={handOff.lead} what={handOff.what} copyLabel={handOff.copyLabel} size="md" disabled={busy} />)}
+          </p>}
+          {offers && topic && <p className="desk-also desk-topic">
+            <span>{topic.deckTitle} › <strong>{topic.topic}</strong></span>
+            <Tooltip layer content={`${topicHint}
+${ui('按课程里题组和主题的顺序，这是第一个还没掌握的主题。')}`}>
+              <Button variant="link" iconEnd="arrow-right" lock={busy} onClick={() => start({ mode: 'path', scope: [{ deckId: topic.deckId, topic: topic.topic }] })}>{ui('只学这个主题')}</Button>
+            </Tooltip>
+          </p>}
+          {offers && <p className="desk-also">
+            {/* The day's own start, moved here while the card says something else first (a missing model, a saved day plan): the same action, so it keeps the
+                card button's usage id, and telemetry, the feature finder and the browser checks still find it (#1201, #1752). */}
+            {alternateAction && <Button variant="link" wrap icon={alternateAction.icon} iconEnd={alternateAction.icon ? undefined : 'arrow-right'} lock={busy} data-usage="home.start" onClick={alternateAction.run}>{alternateAction.label}</Button>}
             {alternatives.map(([label, run, hint]) => {
               const btn = <Button key={label} variant="link" lock={busy} onClick={run}>{label}</Button>;
               return hint ? <Tooltip key={label} layer content={hint}>{btn}</Tooltip> : btn;
             })}
-          </p>
+          </p>}
+          {offers && <p className="desk-also"><FrontDoor /></p>}
+          {reread}
         </details>
       )}
       {otherRuns.length > 0 && <OtherRuns runs={otherRuns} otherCourse={otherCourse} resume={resume} endRun={endRun} />}

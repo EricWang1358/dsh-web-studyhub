@@ -1,5 +1,4 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
-import { hasActiveCoursePlan, shouldLandOnToday } from '../../lib/board-model.js';
 import { pageAvailable } from '../capabilities.js';
 import { PAGES, PAGE_IDS } from '../pages.js';
 
@@ -13,34 +12,14 @@ export function fallbackLandingPage(data) {
     || 'settings';
 }
 
-/**
- * Decision 1 (#854 / #855): when StudyHub opens, land on 「待办 → 今日」 if the learner has an active 备考计划
- * or open items for today on the board; otherwise stay on 学习库 (or the first available page such as 资料 when
- * 学习库's contexts are disabled). Evaluated once on initial open so explicit navigation is never overridden.
- */
-export function useInitialLanding({ loading, data, boardState, nav, setBoardView, navigationCount, restoredPage = false }) {
-  const decided = useRef(Boolean(restoredPage)), redirectedFromLibrary = useRef(false);
+/** A fresh open starts at Library. Explicit navigation and restored warm views own their routes. */
+export function useInitialLanding({ loading, data, nav, navigationCount, restoredPage = false }) {
+  const decided = useRef(Boolean(restoredPage));
   useInitialEffect(() => {
     if (decided.current || loading || !data) return;
-    if (navigationCount() === 0 && nav.page === 'library' && !pageAvailable(data, 'library')) {
-      if (hasActiveCoursePlan(data)) {
-        decided.current = true;
-        setBoardView('today');
-        nav.forcePage('board');
-        return;
-      }
-      const fallback = fallbackLandingPage(data);
-      if (fallback !== 'library') {
-        redirectedFromLibrary.current = true;
-        nav.forcePage(fallback);
-      }
-    }
-    if (!hasActiveCoursePlan(data) && !boardState.board && !boardState.error) return;
     decided.current = true;
-    if (navigationCount() > 0 || (nav.page !== 'library' && !redirectedFromLibrary.current)) return;
-    if (shouldLandOnToday({ data, board: boardState.board })) {
-      setBoardView('today');
-      nav.forcePage('board');
+    if (navigationCount() === 0 && nav.page === 'library' && !pageAvailable(data, 'library')) {
+      nav.forcePage(fallbackLandingPage(data));
     }
-  }, [loading, data, boardState.board, boardState.error, nav, setBoardView, navigationCount]);
+  }, [loading, data, nav, navigationCount]);
 }

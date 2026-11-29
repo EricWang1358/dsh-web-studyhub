@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { StudyService } from '../lib/service.js';
 import { settleJob } from './helpers/wait.mjs';
+import { assertCpuBudget } from './helpers/perf-gate.mjs';
 import { privateRoot } from './helpers/model-family-baseline.mjs';
 import { switchOptions } from './helpers/runtime-switch.mjs';
 import { isCourseOutlineSource } from '../lib/exam-point-list.js';
@@ -89,9 +90,11 @@ test('the limit counts only materials of the course: ids that name none are refu
   refusedWith(() => planOutline(state, { course: COURSE, papers: ['blank-1'] }), /「blank-1」.*没有归到这门课「SA」（现在归在：Other course）/);
   refusedWith(() => planOutline(state, { course: COURSE, papers: [42], language: 'en' }), /Each item of papers must be the id of a material \(text\); got 42/);
   // Thousands of ids are matched at once, not one by one.
-  const started = Date.now();
-  refusedWith(() => planOutline(state, { course: COURSE, papers: [...Array.from({ length: 20000 }, (_, at) => `nowhere-${at}`)] }), /「nowhere-0」在资料库里找不到/);
-  assert.ok(Date.now() - started < 3000, `${Date.now() - started} ms`);
+  const papers = Array.from({ length: 20000 }, (_, at) => `nowhere-${at}`);
+  assertCpuBudget(
+    () => refusedWith(() => planOutline(state, { course: COURSE, papers }), /「nowhere-0」在资料库里找不到/),
+    { maxMedianMs: 3000, batch: 1, label: 'match 20,000 requested material ids' },
+  );
 });
 
 test('a papers-only build with no papers re-reads the outline\'s own; one of them that left the course is named as the saved paper, not as the papers field', () => {

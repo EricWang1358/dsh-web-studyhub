@@ -15,6 +15,7 @@ import { validateDeck, quoteFound } from "../lib/domain.js";
 import { visibleHtmlText } from "../lib/contexts/materials/files.js";
 import en from "../lib/sample/en.js";
 import zh from "../lib/sample/zh.js";
+import { SAMPLE_IDS } from "../lib/sample-library.js";
 
 const repo = fileURLToPath(new URL("../", import.meta.url));
 const savedHome = process.env.DSH_HOME;
@@ -245,6 +246,32 @@ test("a snapshot taken while the sample is loading says which decks are the samp
   assert.equal(Object.hasOwn(snapshot.decks.find((deck) => deck.id === "user-graphs"), "sample"), false, "a deck of the learner's own carries no sample flag");
 });
 
+test("a snapshot taken between writing a sample material and tagging it still says the material is the sample's", async (t) => {
+  const { call, libraryRoot } = await start(t);
+  const store = new Store(libraryRoot);
+  const own = await call("source.add", { title: "My notes", text: "Graphs: a vertex and an edge." });
+  // The two windows of a real load (lib/sample-library.js buildSample): the lecture imported, its sources not tagged yet; the case scenario added, not tagged yet.
+  await store.update((state) => { state.sampleLibrary = { version: 1, status: "loading", language: "zh", course: zh.course }; });
+  const imported = await call("materials.document.import", { dataBase64: Buffer.from(zh.document.markdown, "utf8").toString("base64"),
+    filename: zh.document.filename, format: "md", title: zh.document.title, courses: [zh.course] });
+  await call("source.add", { id: SAMPLE_IDS.caseSource, title: zh.caseStudy.scenario.title, text: zh.caseStudy.scenario.paragraphs.join("\n\n"), courses: [zh.course] });
+  assert.ok((await store.read()).sources.every((source) => !source.sample), "nothing is tagged yet, as in the middle of a load");
+  const snapshot = await call("snapshot");
+  assert.equal(snapshot.sample.loaded, false);
+  const flagged = (id) => snapshot.sources.find((source) => source.id === id)?.sample === true;
+  for (const id of imported.sourceIds) assert.ok(flagged(id), `the lecture's ${id} says it is the sample's`);
+  assert.ok(flagged(SAMPLE_IDS.caseSource), "the case scenario says it is the sample's");
+  assert.equal(Object.hasOwn(snapshot.sources.find((source) => source.id === own.id), "sample"), false, "a material of the learner's own carries no sample flag");
+});
+
+test("without a sample marker, the same lecture imported by the learner is the learner's own", async (t) => {
+  const { call } = await start(t);
+  const imported = await call("materials.document.import", { dataBase64: Buffer.from(zh.document.markdown, "utf8").toString("base64"),
+    filename: zh.document.filename, format: "md", title: zh.document.title });
+  const snapshot = await call("snapshot");
+  for (const id of imported.sourceIds) assert.equal(Object.hasOwn(snapshot.sources.find((source) => source.id === id), "sample"), false);
+});
+
 test("a load interrupted half-way is cleaned up by the next load", async (t) => {
   const { call, libraryRoot } = await start(t);
   const store = new Store(libraryRoot);
@@ -258,4 +285,47 @@ test("a load interrupted half-way is cleaned up by the next load", async (t) => 
   assert.equal(state.sources.filter((source) => source.id === "sample-orphan").length, 0);
   // The lecture and the case scenario (WP12).
   assert.equal(state.sources.filter((source) => source.sample === true).length, 2);
+});
+
+test("sample.load keeps today's slips and yesterday's history on their intended local calendar days near midnight", async (t) => {
+  const localDay = (value) => {
+    const d = new Date(value);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  };
+  // A long-past date and the date this was first written for, so no pass can come from the machine's own date.
+  const cases = [
+    ["2024-06-15 after midnight", 2024, 5, 15, 0, 5],
+    ["2024-06-15 before midnight", 2024, 5, 15, 23, 55],
+    ["2026-11-27 after midnight", 2026, 10, 27, 0, 5],
+    ["2026-11-27 before midnight", 2026, 10, 27, 23, 55],
+  ];
+  for (const [label, year, month, day, hour, minute] of cases) {
+    const { call, libraryRoot } = await start(t);
+    const fixed = new Date(year, month, day, hour, minute, 0, 0).getTime();
+    // The host passes sample.load only its language, so the clock is set for the whole process: the server runs in it.
+    // Only Date is mocked; timers and I/O run as usual.
+    t.mock.timers.enable({ apis: ["Date"], now: fixed });
+    try {
+      await call("sample.load", { language: "zh" });
+    } finally {
+      t.mock.timers.reset();
+    }
+    const state = await new Store(libraryRoot).read();
+    assert.equal(state.sampleLibrary.loadedAt, new Date(fixed).toISOString(), `${label}: the load ran on the test's clock, not the machine's`);
+    const todayKey = localDay(fixed);
+    const yesterdayKey = localDay(new Date(year, month, day - 1, 12, 0, 0, 0));
+    const todayAttempts = state.attempts.filter((a) => a.sample && localDay(a.timestamp) === todayKey);
+    assert.equal(todayAttempts.length, zh.weak.length, `${label}: only today's ${zh.weak.length} slips fall on ${todayKey}`);
+    assert.ok(todayAttempts.every((a) => a.runId === "sample-round-today"), `${label}: yesterday's attempts never spill into today`);
+    assert.ok(todayAttempts.every((a) => Date.parse(a.timestamp) <= fixed), `${label}: today's slips are never in the future`);
+    const yesterdayAttempts = state.attempts.filter((a) => a.sample && a.runId === "sample-round-1");
+    assert.ok(yesterdayAttempts.length >= 1, `${label}: yesterday's history attempts exist`);
+    assert.ok(yesterdayAttempts.every((a) => localDay(a.timestamp) === yesterdayKey), `${label}: yesterday's attempts stay on ${yesterdayKey}`);
+    // The sample's lesson session is dated like the rest of the sample: one moment, today, for itself and everything in it.
+    const session = state.workflowSessions.find((item) => item.sample === true);
+    const moments = [session.createdAt, session.updatedAt, ...Object.values(session.records).map((record) => record.updatedAt),
+      ...(session.history || []).map((entry) => entry.at)];
+    assert.deepEqual([...new Set(moments)], [session.createdAt], `${label}: the sample session carries one moment`);
+    assert.equal(localDay(session.createdAt), todayKey, `${label}: and it is on ${todayKey}`);
+  }
 });

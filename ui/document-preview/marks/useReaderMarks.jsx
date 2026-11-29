@@ -169,7 +169,7 @@ export function useReaderMarks({ call, document, data, body, rendered, enabled, 
       }
     }
     const result = await marksCall('save', { selection: selectionRequest(document, capture), style });
-    if (!READY.has(result.status)) { say(REFUSED(queueLimit)[result.status] || result.message || ui('暂时无法保存这个标记。'), 'warning'); return; }
+    if (!READY.has(result.status)) { say(REFUSED(queueLimit)[result.status] || result.message || ui('这个标记没有保存。'), 'warning'); return; }
     if (style === 'queue' && result.status === 'saved') say(uiFormat('已加入待出题（共 {0} 段），继续读吧。', [queue.length + 1]), 'success');
     setReload(count => count + 1);
   };
@@ -190,10 +190,10 @@ export function useReaderMarks({ call, document, data, body, rendered, enabled, 
     setPending(list => [...list, drawn]);
     try {
       const resolved = await call('materials.selection.resolve', selectionRequest(document, capture));
-      if (resolved.status !== 'resolved') throw new Error(REFUSED(queueLimit)[resolved.status] || ui('这段文字暂时无法解释。'));
+      if (resolved.status !== 'resolved') throw new Error(REFUSED(queueLimit)[resolved.status] || ui('没能取得这段文字的解释。'));
       const term = clipText(capture.quote, 80), question = explainQuestion(term), language = uiLanguageName();
       const answer = await call('materials.selection.ask', askRequest({ selection: resolved.selection, question, term, language }));
-      if (answer.status !== 'answered') throw new Error(REFUSED(queueLimit)[answer.status] || ui('这段文字暂时无法解释。'));
+      if (answer.status !== 'answered') throw new Error(REFUSED(queueLimit)[answer.status] || ui('没能取得这段文字的解释。'));
       const kept = await call('materials.annotation.save', { documentId, revision, selection: resolved.selection,
         nodes: [{ id, parentId: null, question, term, label: ui('词解'), answer: answer.answer, language, kind: 'explain' }] });
       if (kept.status !== 'saved') throw new Error(kept.message || ui('词解没能保存。'));

@@ -152,14 +152,23 @@ test('复习全书: 打开书页 from the 总纲, the 目录 and the heading bei
       assert.equal(args.scope.length, 1, `${width}px: the round is the linked question`);
       const back = page.locator('.review-return', { hasText: '回到复习全书' });
       await back.waitFor({ timeout: 30000 });
-      // During the round the header's return button names the book, and that is the only way back on the page: the card has no copy of it.
-      assert.equal(await page.locator('.review-return').getAttribute('aria-label'), '回到复习全书', `${width}px: the header's return button names the book`);
+      // During the round the return button in the top bar (#1751) names the book, and that is the only way back on the page: the card has no copy of it.
+      assert.equal(await page.locator('.review-return').getAttribute('aria-label'), '回到复习全书', `${width}px: the return button names the book`);
+      assert.equal(await page.locator('.topbar .review-return').count(), 1, `${width}px: it stands in the top bar`);
       assert.equal(await page.locator('.review-return', { hasText: '返回学习库' }).count(), 0, `${width}px: not 返回学习库`);
       if (width === 420) {
-        // On its own row the label lines up with the title above it.
-        const lines = await page.evaluate(() => { const title = document.querySelector('.review-heading h1').getBoundingClientRect(), label = document.querySelector('.review-return-short').getBoundingClientRect();
-          return { own: label.top > title.bottom - 2, title: title.left, label: label.left }; });
-        if (lines.own) assert.ok(Math.abs(lines.label - lines.title) <= 2, `420px: the header's return label lines up with the title: ${JSON.stringify(lines)}`);
+        // The top bar shares one row with the arrow and its return label.
+        await settleAnimations(page);
+        const layout = await back.evaluate(button => {
+          const box = button.getBoundingClientRect(), label = button.querySelector('.review-return-short').getBoundingClientRect(), arrow = button.querySelector('svg').getBoundingClientRect();
+          const peers = [...button.closest('.topbar').querySelectorAll('button, [aria-current="page"]')].filter(peer => peer !== button && window.getComputedStyle(peer).visibility !== 'hidden');
+          const overlapping = peers.filter(peer => { const rect = peer.getBoundingClientRect();
+            return rect.width > 1 && rect.left < box.right - 1 && rect.right > box.left + 1 && rect.top < box.bottom - 1 && rect.bottom > box.top + 1; }).map(peer => peer.outerHTML.slice(0, 120));
+          return { overlapping, readable: arrow.width > 0 && label.width > 0 && arrow.left >= box.left - 1 && arrow.right <= label.left + 1
+              && label.right <= box.right + 1 && box.left >= 0 && box.right <= window.innerWidth + 1 };
+        });
+        assert.deepEqual(layout.overlapping, [], '420px: the return action has its own space beside other controls');
+        assert.ok(layout.readable, '420px: the return arrow and the full short label are visible inside the button');
       }
       assert.equal(await page.locator('.review-detour').count(), 0, `${width}px: no second 回到复习全书 under the card`);
       assert.equal(await page.getByRole('button', { name: '回到复习全书' }).count(), 1, `${width}px: exactly one way back to the book on the page`);
@@ -246,9 +255,11 @@ test('复习全书: 打开书页 from the 总纲, the 目录 and the heading bei
       await page.unroute('**/api/call');
       await page.locator('.reading-result').waitFor({ timeout: 10000 });
       assert.equal(await page.locator('.result-page .sh-btn--primary').count(), 1, `${width}px: a reader round has exactly one filled button`);
-      assert.equal((await page.locator('.reading-result .sh-btn--primary .reading-result__label').innerText()).trim(), '回到阅读', `${width}px: and it is the reader's way back`);
+      // It stands in the one row under the score card, like every other way back (#1752), and anything else on that row is a plain step on.
+      assert.equal((await page.locator('.result-next .sh-btn--primary .reading-result__label').innerText()).trim(), '回到阅读', `${width}px: and it is the reader's way back`);
+      assert.equal(await page.getByRole('button', { name: /回到阅读/ }).count(), 1, `${width}px: said once`);
       assert.equal(await page.getByRole('button', { name: /回到复习全书|回到学习路径|返回学习库首页/ }).count(), 0, `${width}px: no second way back beside it`);
-      assert.equal(await page.locator('.result-next .sh-btn--primary').count(), 0, `${width}px: the page's own next step is a plain button`);
+      for (const text of await page.locator('.result-next button:not(.sh-btn--primary)').allInnerTexts()) assert.doesNotMatch(text, /回到|返回/, `${width}px: nothing else on the row goes back`);
       overflow = await page.evaluate(() => ({ doc: document.documentElement.scrollWidth - window.innerWidth }));
       assert.equal(overflow.doc <= 0, true, `${width}px: the reader round's result page does not scroll sideways`);
       await settleAnimations(page);

@@ -7,14 +7,34 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { globalCss } from "./helpers/global-css.mjs";
 import { reviewElement } from "./helpers/review-render.mjs";
 
-const compiled = await build({ stdin: { contents: "export { default } from './ui/Review.jsx'; export { StudyServicesContext } from './ui/study-context.jsx'; export { formatAssistTaskSummary } from './ui/review/QuestionRun.jsx'; export { setUiLanguage } from './ui/i18n.js';", resolveDir: process.cwd() }, bundle: true,
+const compiled = await build({ stdin: { contents: "export { default } from './ui/Review.jsx'; export { StudyServicesContext } from './ui/study-context.jsx'; export { formatAssistTaskSummary } from './ui/review/QuestionRun.jsx'; export { default as ReviewToolbar } from './ui/ReviewToolbar.jsx'; export { asksWhatTheSourceSays } from './lib/question-voice.js'; export { setUiLanguage } from './ui/i18n.js';", resolveDir: process.cwd() }, bundle: true,
   write: false, platform: "node", format: "cjs", external: ["react"],
   loader: { ".css": "text" }, logLevel: "silent" });
 const module = { exports: {} };
 new Function("require", "module", "exports", compiled.outputFiles[0].text)(createRequire(import.meta.url), module, module.exports);
 const Review = module.exports.default;
-const { formatAssistTaskSummary, setUiLanguage } = module.exports;
+const { formatAssistTaskSummary, ReviewToolbar, asksWhatTheSourceSays, setUiLanguage } = module.exports;
 const reviewEl = (old) => reviewElement(Review, module.exports.StudyServicesContext, old);
+
+/* The same page with its toolbar's 更多 already open, so a static render shows what the page itself puts in the menu. Only the practice page's import of
+   the toolbar is swapped, for the real toolbar with moreDefaultOpen; every prop is the page's own. */
+let openMorePage;
+async function renderWithMoreOpen(old) {
+  openMorePage ??= (async () => {
+    const out = await build({ stdin: { contents: "export { default } from './ui/Review.jsx'; export { StudyServicesContext } from './ui/study-context.jsx';", resolveDir: process.cwd() },
+      bundle: true, write: false, platform: "node", format: "cjs", external: ["react"], loader: { ".css": "text" }, logLevel: "silent",
+      plugins: [{ name: "open-review-more", setup(builder) {
+        builder.onResolve({ filter: /\/ReviewToolbar\.jsx$/ }, (args) => /QuestionRun\.jsx$/.test(args.importer) ? { path: "open-more", namespace: "open-more" } : undefined);
+        builder.onLoad({ filter: /.*/, namespace: "open-more" }, () => ({ resolveDir: process.cwd(), loader: "js",
+          contents: "import React from 'react'; import Toolbar from './ui/ReviewToolbar.jsx'; export default (props) => React.createElement(Toolbar, { ...props, moreDefaultOpen: true });" }));
+      } }] });
+    const loaded = { exports: {} };
+    new Function("require", "module", "exports", out.outputFiles[0].text)(createRequire(import.meta.url), loaded, loaded.exports);
+    return loaded.exports;
+  })();
+  const page = await openMorePage;
+  return renderToStaticMarkup(reviewElement(page.default, page.StudyServicesContext, old));
+}
 function render(kind, revealed, runPatch = {}, dataPatch = {}) {
   const card = { id: "q", kind, topic: "Context", prompt: "Who processes payments?",
     options: [{ id: "a", text: "Payment System" }],
@@ -159,13 +179,13 @@ test("a question reached from the inbox offers the way back to where the learner
     detour: { runId: "course", index: 4, title: "课程 · Cloud Native" }, onReturnFromDetour: () => {},
     data: { sources: [] }, host: {}, choice: false, isCloze: false, selected: [], clozeValues: {}, shellTitle: "信箱", busy: false,
   }));
-  // The pill is the page's quiet Button with the arrow icon, in a Tooltip (not a title=) that says what the way back is.
-  assert.match(html, /<span class="[^"]*\breview-detour\b[^"]*"[^>]*><button[^>]*><svg[^>]*>.*?<\/svg>回到之前的第 5 题<\/button>/s);
-  assert.match(html, /role="tooltip"[^>]*>回到从信箱跳过来之前正在做的题</);
+  // The header carries the one way back during a round (ui/Review.jsx headerBack), and it names the question the detour left.
+  assert.match(html, /<button[^>]*review-return[^>]*aria-label="回到之前的第 5 题"[^>]*>\s*<svg[^>]*>.*?<\/svg><span class="review-return-full">回到之前的第 5 题<\/span>/s, 'a way back leads with arrow-left and says where it goes');
+  assert.doesNotMatch(html, /review-detour/, 'no second way back under the card');
   assert.doesNotMatch(html, /title="回到从信箱跳过来之前正在做的题"/);
 });
 
-test("during a round started in the book or on the 总纲 the header's return button names that page and it is not said again under the card; other trails keep 返回学习库 and their pill with the arrow icon", () => {
+test("during a round started in the book or on the 总纲 the header's return button names that page and it is not said again under the card; every other trail's return is the header's too", () => {
   const run = { id: "from-book", index: 0, total: 1, card: { id: "q", kind: "flashcard", topic: "T", prompt: "Q?" }, revealed: false, feedback: null };
   const page = (extra) => renderToStaticMarkup(reviewEl({ run, data: { sources: [] }, host: {}, choice: false, isCloze: false, selected: [], clozeValues: {}, shellTitle: "今日学习", busy: false,
     onReturnContext: () => {}, ...extra }));
@@ -178,8 +198,9 @@ test("during a round started in the book or on the 总纲 the header's return bu
   assert.match(outline, /review-return[^>]*aria-label="回到总纲"/);
   assert.doesNotMatch(outline, /review-detour/);
   const other = page({ contextKind: "library", contextReturnLabel: "返回学习库首页" });
-  assert.match(other, /review-return[^>]*aria-label="返回学习库"/);
-  assert.match(other, /<button[^>]*class="sh-btn [^"]*review-detour"[^>]*><svg[^>]*>.*?<\/svg>返回学习库首页<\/button>/s, "the pill is the page's Button, with the Phosphor arrow");
+  assert.match(other, /review-return[^>]*aria-label="返回学习库首页"/, "the header names the trail's own place");
+  assert.match(other, /<span class="review-return-full">返回学习库首页<\/span>/);
+  assert.doesNotMatch(other, /review-detour/, "no second way back under the card");
   assert.match(page({}), /review-return[^>]*aria-label="返回学习库"/);
 });
 
@@ -241,20 +262,36 @@ test("each Q&A of a card offers 出成前置题 and 出成独立题; a failed �
   }));
   assert.match(typed, /<button[^>]*>改一改再提交<\/button>/, "a typed knowledge point can be edited first");
 });
-
-test("a stem that asks what the source says is called out with a one-click fix, and 修题 offers the usual problems as choices", () => {
-  const make = (prompt, assistMode, extra = {}) => renderToStaticMarkup(reviewEl({
-    run: { id: "r", index: 0, total: 2, card: { id: "q", kind: "flashcard", topic: "API", prompt, options: [] }, revealed: false, feedback: null, solution: null },
-    data: { sources: [] }, host: {}, choice: false, isCloze: false, selected: [], clozeValues: {}, shellTitle: "Review", busy: false, assistCard() {}, ...extra }));
-  const bad = make("API 返回 4xx 与 5xx 时，资料用什么基本区别帮助开发者定位问题？");
-  assert.match(bad, /这道题在问「资料怎么说」/);
-  assert.match(bad, /data-usage="review\.voice-fix"[^>]*>改成概念或情景题</);
-  const good = make("4xx 与 5xx 有什么基本区别？");
-  assert.doesNotMatch(good, /在问「资料怎么说」/, "a normal question gets no hint");
-  const exam = renderToStaticMarkup(reviewEl({
-    run: { id: "r", mode: "exam", index: 0, total: 2, card: { id: "q", kind: "flashcard", topic: "API", prompt: "资料说了什么？", options: [] }, revealed: false, feedback: null, solution: null },
-    data: { sources: [] }, host: {}, choice: false, isCloze: false, selected: [], clozeValues: {}, shellTitle: "Review", busy: false, assistCard() {} }));
-  assert.doesNotMatch(exam, /在问「资料怎么说」/, "no hint in an exam");
+test("a stem that asks what the source says leads to its one-click fix in 修题's menu, and a normal question does not", async () => {
+  const run = { id: "r", index: 0, total: 2, mode: "path", card: { id: "q", kind: "flashcard", topic: "API", prompt: "", options: [] }, feedback: null };
+  // The fix is one item of 更多 (#1752 took the sentence under the card away), offered only when the stem asks what the source says.
+  const toolbar = (prompt, patch = {}) => renderToStaticMarkup(React.createElement(module.exports.StudyServicesContext.Provider, { value: { busy: false } },
+    React.createElement(ReviewToolbar, {
+      run: { ...run, card: { ...run.card, prompt }, ...patch },
+      onToggleHelp() {}, onAsk() {}, onImprove() {}, onSlay() {}, onReviewAction() {}, moreDefaultOpen: true,
+      onImproveVoice: asksWhatTheSourceSays(prompt) ? () => {} : undefined,
+    })));
+  const bad = toolbar("API 返回 4xx 与 5xx 时，资料用什么基本区别帮助开发者定位问题？");
+  assert.match(bad, /data-usage="review\.voice-fix"/);
+  assert.match(bad, /<span class="sh-menu__label">改成概念或情景题<\/span>/);
+  const good = toolbar("4xx 与 5xx 有什么基本区别？");
+  assert.doesNotMatch(good, /review\.voice-fix|改成概念或情景题/, "a normal question gets no fix");
+  const exam = toolbar("资料说了什么？", { mode: "exam" });
+  assert.doesNotMatch(exam, /review\.voice-fix|改成概念或情景题/, "no fix in an exam");
+  // And the page offers it from the same check, in the same menu.
+  const page = (prompt, patch = {}) => renderWithMoreOpen({
+    run: { ...run, card: { ...run.card, prompt }, revealed: false, solution: null }, data: { sources: [] }, host: {}, choice: false, isCloze: false,
+    selected: [], clozeValues: {}, shellTitle: "Review", busy: false, assistCard() {}, ...patch,
+  });
+  const badPrompt = "API 返回 4xx 与 5xx 时，资料用什么基本区别帮助开发者定位问题？";
+  const badPage = await page(badPrompt);
+  assert.match(badPage, /data-usage="review\.voice-fix"/);
+  assert.match(badPage, /<span class="sh-menu__label">改成概念或情景题<\/span>/);
+  assert.doesNotMatch(badPage, /voice-hint/, "the sentence under the card is gone");
+  assert.doesNotMatch(await page("4xx 与 5xx 有什么基本区别？"), /review\.voice-fix|改成概念或情景题/, "a normal question gets no fix");
+  const fixing = await page(badPrompt, { assistTasks: [{ id: "t", cardId: "q", mode: "improve", status: "running", message: "" }] });
+  assert.match(fixing, /<span class="sh-menu__label">写笔记<\/span>/, "the menu itself is drawn");
+  assert.doesNotMatch(fixing, /review\.voice-fix/, "no second fix while one is already running on this card");
 });
 
 test("multi-choice shows selection count and 清空 link; multi-blank cloze counts filled blanks; open shows char hint (#1, #31, #32, #33)", () => {
@@ -286,16 +323,16 @@ test("multi-choice shows selection count and 清空 link; multi-blank cloze coun
   assert.match(openHtml, /5 字 · Ctrl\+Enter 看答案/);
 });
 
-test("flashcard grading shows side cue and keeps 0-5 buttons; long explanations add collapse/next footer (#35, #39)", () => {
+test("flashcard grading keeps 0-5 buttons on either side without a Space cue (#1697); long explanations add collapse/next footer (#35, #39)", () => {
   const flashFront = render("flashcard", true, { feedback: null });
-  assert.match(flashFront, /grading-side-cue[^>]*>正在看正面题干 · 按 Space 回背面</);
+  assert.doesNotMatch(flashFront, /grading-side-cue|按 Space/);
   assert.match(flashFront, /data-usage="review\.grade"/);
 
   const flashBack = renderToStaticMarkup(reviewEl({
     run: { id: "r", index: 0, total: 2, card: { id: "q", kind: "flashcard", topic: "Context", prompt: "Q?" }, revealed: true, feedback: null, solution: { answer: "A", explanation: "E" } },
     data: { sources: [] }, host: {}, choice: false, isCloze: false, selected: [], clozeValues: {}, showBack: true, shellTitle: "Review", busy: false,
   }));
-  assert.match(flashBack, /grading-side-cue[^>]*>按 Space 可翻回正面核对题干</);
+  assert.doesNotMatch(flashBack, /grading-side-cue|按 Space/);
   assert.match(flashBack, /data-usage="review\.grade"/);
 
   const longExplanation = "X".repeat(290);
@@ -576,15 +613,19 @@ test("QuestionPlace shows source document/chapter in normal mode, hides in exam/
   }));
   assert.doesNotMatch(completeHtml, /data-review-place/);
 
-  // Coexists with 知识骨架 button when both are present.
-  const bothHtml = renderToStaticMarkup(reviewEl({
+  // Coexists with 知识骨架: it is one entry of the toolbar's 更多 now (#1752), so the place row is not crowded by a second control.
+  const bothParts = {
     run: { id: "r-both", index: 0, total: 2, card: { id: "q-b", kind: "quiz", topic: "Arch", prompt: "Prompt?", options: [{ id: "a", text: "A" }] }, cardPlace },
     data: { sources: [docSource], skeletons: [{ id: "sk-1", title: "Arch Skeleton", cardIds: ["q-b"] }] },
     host: {}, choice: true, selected: [], clozeValues: {}, shellTitle: "Arch", busy: false,
     onOpenOutline: () => {}, openSkeleton: () => {},
-  }));
+  };
+  const bothHtml = renderToStaticMarkup(reviewEl(bothParts));
   assert.match(bothHtml, /data-review-place=""/);
-  assert.match(bothHtml, /知识骨架/);
+  assert.match(bothHtml, /data-tour="review-more"/, 'the 更多 trigger is there to hold it');
+  assert.doesNotMatch(bothHtml, /<button[^>]*>知识骨架<\/button>/, 'and no second skeleton button stands in the place row');
+  assert.match(await renderWithMoreOpen(bothParts), /<span class="sh-menu__label">知识骨架<\/span>/, 'the skeleton stays one entry of 更多 when the card is in one');
+  assert.doesNotMatch(await renderWithMoreOpen({ ...bothParts, data: { sources: [docSource], skeletons: [] } }), /知识骨架/, 'and there is no such entry when the card is in none');
 
   // One-shot outline target helpers in ui/outline/model.js
   keepOutline("/lib", "Arch", { target: "pdf:doc-1#1", leafKey: "bk:leaf-1" });

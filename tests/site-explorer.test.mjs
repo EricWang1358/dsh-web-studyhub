@@ -42,6 +42,13 @@ test('site-build emits explorer.html and explorer-en.html with Ink-desk tokens, 
     assert.match(indexZh, /href="explorer\.html">技术栈与架构<\/a>/);
     assert.match(indexEn, /href="explorer-en\.html">Architecture<\/a>/);
 
+    // One version on the landing page: hero label, install note, footer and meta description all follow package.json (#1798).
+    const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
+    for (const page of [indexZh, indexEn]) {
+      assert.doesNotMatch(page, /\b(?:2\.5\.10|4\.9\.2|4\.11\.0)\b/);
+      assert.ok(page.includes(version), 'the landing page names the package.json version');
+    }
+
     // Exact Ink-desk dark & light tokens from ui/tokens.css; never --bg-glass or backdrop-filter.
     for (const token of [
       '--bg-canvas: #161412',
@@ -113,9 +120,19 @@ test('explorer metadata matches live StudyRuntime contexts, generation stages, t
 
   const demo = globalThis.STUDY_DEMO;
   assert.ok(demo && demo.FSRS6_WEIGHTS.length === 21);
-  assert.equal(demo.FAMILIAR_DAYS, 6);
-  assert.equal(demo.MASTERED_DAYS, 21);
-  assert.equal(demo.MASTERED_STREAK, 2);
+  assert.equal(demo.cardLevel({ review: { interval_days: 5, spaced_reps: 1 } }, 4), 'learning');
+  assert.equal(demo.cardLevel({ review: { interval_days: 6, spaced_reps: 1 } }, 4), 'familiar');
+  assert.equal(demo.cardLevel({ review: { interval_days: 20, spaced_reps: 2 } }, 4), 'familiar');
+  assert.equal(demo.cardLevel({ review: { interval_days: 21, spaced_reps: 1 } }, 4), 'familiar');
+  assert.equal(demo.cardLevel({ review: { interval_days: 21, spaced_reps: 2 } }, 4), 'mastered');
+  // explorer.html colours its preview timeline from the thresholds STUDY_DEMO exposes, not from cardLevel; the same rule fed with those
+  // values must give the level cardLevel gives at every boundary, so a threshold missing from STUDY_DEMO or out of step shows here.
+  const timelineTone = (interval, review) => (interval >= demo.MASTERED_DAYS && review >= demo.MASTERED_STREAK
+    ? 'mastered'
+    : (interval >= demo.FAMILIAR_DAYS ? 'familiar' : 'learning'));
+  for (const [interval, review] of [[5, 1], [6, 1], [20, 2], [21, 1], [21, 2]]) {
+    assert.equal(timelineTone(interval, review), demo.cardLevel({ review: { interval_days: interval, spaced_reps: review } }, 4), `timeline tone at ${interval} days, ${review} reviews`);
+  }
   const boosted = demo.focusScheduleSettings(demo.defaults, { isFocus: true });
   assert.equal(boosted.request_retention, 0.94);
 });

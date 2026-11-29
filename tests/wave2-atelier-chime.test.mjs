@@ -1,16 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { loadUi } from './helpers/ui-module.mjs';
+import { loadInteractiveUi, withBrowserGlobals } from './helpers/react-harness.mjs';
+import { parseCss } from '../scripts/qa/guardrail-baseline.mjs';
 
 const mod = await loadUi(`
   export { setUiLanguage } from './ui/i18n.js';
   export { holdAudioCapture, isAudioCaptureActive } from './ui/audio-capture-state.js';
   export {
     CHIME_ARPEGGIO_IDS,
-    CHIME_ARPEGGIO_STEP_MS,
     CHIME_BARS,
     CHIME_KEY_MAP,
     BREEZE_MIN_MS,
@@ -27,7 +28,6 @@ const mod = await loadUi(`
   export {
     default as FocusAmbientCanvas,
     FocusAmbientControls,
-    FOCUS_AMBIENT_KEY,
     FOCUS_AMBIENT_MODES,
     normalizeAmbientMode,
     loadAmbientMode,
@@ -43,7 +43,6 @@ const {
   holdAudioCapture,
   isAudioCaptureActive,
   CHIME_ARPEGGIO_IDS,
-  CHIME_ARPEGGIO_STEP_MS,
   CHIME_BARS,
   CHIME_KEY_MAP,
   BREEZE_MIN_MS,
@@ -58,7 +57,6 @@ const {
   DeskAtelierPanel,
   FocusAmbientCanvas,
   FocusAmbientControls,
-  FOCUS_AMBIENT_KEY,
   FOCUS_AMBIENT_MODES,
   normalizeAmbientMode,
   loadAmbientMode,
@@ -166,13 +164,13 @@ function createFakeAudioEnv() {
     }
   }
 
-  const fakeDoc = { hidden: false };
-  Object.defineProperty(globalThis, 'AudioContext', { configurable: true, value: FakeAudioContext });
-  Object.defineProperty(globalThis, 'document', { configurable: true, value: fakeDoc });
+  const document = { hidden: false };
+  Object.defineProperty(globalThis, 'AudioContext', { configurable: true, writable: true, value: FakeAudioContext });
+  Object.defineProperty(globalThis, 'document', { configurable: true, writable: true, value: document });
 
   return {
     contexts,
-    fakeDoc,
+    document,
     restore() {
       resetChimeSynthForTests();
       if (origAudioContext) Object.defineProperty(globalThis, 'AudioContext', origAudioContext);
@@ -260,10 +258,10 @@ test('DeskChime audio stays silent by default, auto-mutes on capture/hidden tab,
     release();
 
     // Hidden tab -> muted, zero AudioContext constructed.
-    env.fakeDoc.hidden = true;
+    env.document.hidden = true;
     assert.equal(strikeChimeBar('A4'), false);
     assert.equal(env.contexts.length, 0);
-    env.fakeDoc.hidden = false;
+    env.document.hidden = false;
 
     // Explicit strike -> creates AudioContext, routes through airBus, disconnects cleanly on ended.
     assert.equal(strikeChimeBar('D4', { velocity: 0.9 }), true);
@@ -298,15 +296,16 @@ test('DeskChime audio stays silent by default, auto-mutes on capture/hidden tab,
 
 test('FocusAmbientCanvas defaults to off, persists via study-focus-ambient, and evolves particles smoothly', () => {
   assert.deepEqual(FOCUS_AMBIENT_MODES.map((m) => m.id), ['off', 'rain-ripples', 'ink-ripples', 'lamp-dust']);
-  assert.equal(FOCUS_AMBIENT_KEY, 'study-focus-ambient');
   assert.equal(normalizeAmbientMode('bogus'), 'off');
   assert.equal(normalizeAmbientMode('ink-ripples'), 'ink-ripples');
 
   const storage = memoryStorage();
   assert.equal(loadAmbientMode(storage), 'off');
   saveAmbientMode('rain-ripples', storage);
+  assert.equal(storage.getItem('study-focus-ambient'), 'rain-ripples', 'persists ambient mode under study-focus-ambient');
   assert.equal(loadAmbientMode(storage), 'rain-ripples');
   saveAmbientMode('invalid', storage);
+  assert.equal(storage.getItem('study-focus-ambient'), 'off', 'normalizes invalid mode to off under study-focus-ambient');
   assert.equal(loadAmbientMode(storage), 'off');
 
   // Default 'off' renders zero canvas markup.
@@ -358,7 +357,6 @@ test('DeskChimeDialog, FocusAmbientControls, DeskAtelierPanel and TodayTimer ren
     assert.match(zhChime, /A5/);
     assert.match(zhChime, /desk-chime__bar/);
     assert.deepEqual(CHIME_ARPEGGIO_IDS, ['D4', 'Fs4', 'A4', 'B4', 'D5']);
-    assert.equal(CHIME_ARPEGGIO_STEP_MS, 160);
 
     const zhPanel = renderToStaticMarkup(React.createElement(DeskAtelierPanel));
     assert.match(zhPanel, /五声风铃/);
@@ -404,27 +402,132 @@ test('DeskChimeDialog, FocusAmbientControls, DeskAtelierPanel and TodayTimer ren
   }
 });
 
-test('desk-chime.css and Wave 2 sources satisfy StudyHub opacity, contrast, motion, layer and architecture guardrails', async () => {
-  const css = await readFile(new URL('../ui/desk-atelier/desk-chime.css', import.meta.url), 'utf8');
-  assert.match(css, /@layer study\.features/);
-  assert.doesNotMatch(css, /:has\(/);
-  assert.doesNotMatch(css, /var\(--fw-strong\)/);
-  assert.doesNotMatch(css, /var\(--paper\)|var\(--shadow-card\)|var\(--shadow-sm\)/);
-  assert.match(css, /@keyframes sh-desk-chime-sway/);
-  assert.match(css, /@keyframes sh-desk-chime-ring/);
-  assert.match(css, /\[data-contrast="high"\][\s\S]*?\.desk-ambient-canvas[\s\S]*?display:\s*none/);
-  assert.match(css, /@media \(forced-colors: active\)[\s\S]*?\.desk-ambient-canvas[\s\S]*?display:\s*none/);
-  assert.match(css, /@media \(prefers-reduced-motion: reduce\)/);
-  assert.match(css, /\[data-motion="reduced"\]/);
-  assert.match(css, /\[data-motion="off"\]/);
-  const opacityMatch = css.match(/\.desk-ambient-canvas\s*\{[^}]*opacity:\s*([0-9.]+)/);
-  assert.ok(opacityMatch, 'ambient canvas declares explicit opacity');
-  assert.ok(Number(opacityMatch[1]) <= 0.18, `ambient canvas opacity (${opacityMatch[1]}) must stay <= 0.18`);
+test('DeskChimeDialog arpeggio button schedules the 5 pentatonic bars at 0, 160, 320, 480, 640 ms and clears timers on unmount', async () => {
+  const ui = await loadInteractiveUi(`
+    export { setUiLanguage } from './ui/i18n.js';
+    export { resetChimeSynthForTests } from './ui/desk-atelier/chime-synth.js';
+    export { default as DeskChimeDialog } from './ui/desk-atelier/DeskChimeDialog.jsx';
+  `);
+  const env = createFakeAudioEnv();
+  const origSetTimeout = globalThis.setTimeout;
+  const origClearTimeout = globalThis.clearTimeout;
+  const scheduled = [];
+  let nextTimerId = 1;
+  globalThis.setTimeout = (fn, delay = 0) => {
+    const handle = { id: nextTimerId++, fn, delay, cleared: false, unref() {} };
+    scheduled.push(handle);
+    return handle;
+  };
+  globalThis.clearTimeout = (handle) => {
+    if (handle && typeof handle === 'object') handle.cleared = true;
+  };
 
-  for (const file of ['DeskChimeDialog.jsx', 'chime-synth.js', 'FocusAmbientCanvas.jsx']) {
-    const src = await readFile(new URL(`../ui/desk-atelier/${file}`, import.meta.url), 'utf8');
-    assert.doesNotMatch(src, /\bsetInterval\s*\(/, `${file} must not use setInterval`);
-    assert.doesNotMatch(src, /React\.lazy/, `${file} must not use React.lazy`);
-    assert.doesNotMatch(src, /\blocalStorage\b|\bsessionStorage\b/, `${file} must use ui/storage.js`);
+  try {
+    await withBrowserGlobals(async () => {
+      ui.exports.setUiLanguage('zh');
+      ui.exports.resetChimeSynthForTests();
+      const mounted = ui.mount(() => ui.React.createElement(ui.exports.DeskChimeDialog, { onClose: () => {} }));
+      try {
+        const arpeggioButton = mounted.find(
+          (node) => node.type === 'button' && mounted.text(node).includes('清风一曲'),
+        );
+        assert.ok(arpeggioButton, 'found arpeggio button in mounted DeskChimeDialog');
+
+        const clickEvent = { currentTarget: null, preventDefault() {} };
+        await mounted.act(() => { arpeggioButton.props.onClick(clickEvent); });
+        const arpeggioTimers = scheduled.slice();
+        assert.deepEqual(
+          arpeggioTimers.map((t) => t.delay),
+          [0, 160, 320, 480, 640],
+          'arpeggio schedules 5 stepped notes at 160ms intervals',
+        );
+
+        await mounted.act(() => {
+          for (const timer of arpeggioTimers) timer.fn();
+        });
+        assert.equal(env.contexts.length, 1, 'arpeggio creates one AudioContext when notes fire');
+        assert.equal(env.contexts[0].sources.length, 5, 'all 5 arpeggio bars strike cleanly');
+        assert.match(mounted.text(), /D4 · F#4 · A4 · B4 · D5/, 'note trail records the D-major arpeggio sequence');
+
+        // Clicking arpeggio again and unmounting clears all pending arpeggio timers.
+        const beforeSecond = scheduled.length;
+        await mounted.act(() => { arpeggioButton.props.onClick(clickEvent); });
+        const secondBatch = scheduled.slice(beforeSecond);
+        assert.deepEqual(secondBatch.map((t) => t.delay), [0, 160, 320, 480, 640]);
+
+        mounted.unmount();
+        assert.ok(secondBatch.every((t) => t.cleared), 'unmounting DeskChimeDialog clears pending arpeggio timers');
+      } finally {
+        mounted.unmount();
+      }
+    });
+  } finally {
+    ui.exports.resetChimeSynthForTests();
+    ui.exports.setUiLanguage('zh');
+    globalThis.setTimeout = origSetTimeout;
+    globalThis.clearTimeout = origClearTimeout;
+    env.restore();
+  }
+});
+
+test('desk-chime.css and Wave 2 runtime satisfy StudyHub opacity, contrast, motion, timer and storage guardrails', () => {
+  // Repo-wide @layer, :has(), and undefined CSS custom-property rules are already enforced by
+  // tests/css-layers.test.mjs, tests/page-switch-jank.test.mjs, and tests/ui-guardrails.test.mjs.
+  // Here we parse desk-chime.css for feature-specific motion/contrast/opacity contracts.
+  const { declarations, blocks } = parseCss(readFileSync(new URL('../ui/desk-atelier/desk-chime.css', import.meta.url), 'utf8'));
+  const keyframeNames = blocks
+    .map((b) => b.prelude.match(/^@keyframes\s+([\w-]+)/)?.[1])
+    .filter(Boolean);
+  assert.ok(keyframeNames.includes('sh-desk-chime-sway'), 'sh-desk-chime-sway keyframes declared');
+  assert.ok(keyframeNames.includes('sh-desk-chime-ring'), 'sh-desk-chime-ring keyframes declared');
+  assert.equal(declarations.some((d) => /var\(--fw-strong\)/.test(d.value)), false, 'desk-chime.css must not use var(--fw-strong)');
+
+  const hasHiddenAmbient = (ctxPattern) => declarations.some(
+    (d) => d.prop === 'display' && d.value === 'none'
+      && /\.desk-ambient-canvas\b/.test(d.ctx.at(-1))
+      && ctxPattern.test(d.ctx.join(' | ')),
+  );
+  assert.equal(hasHiddenAmbient(/\[data-contrast="high"\]/), true, 'ambient canvas hides in high contrast');
+  assert.equal(hasHiddenAmbient(/@media \(forced-colors: active\)/), true, 'ambient canvas hides in forced-colors');
+  assert.equal(hasHiddenAmbient(/@media \(prefers-reduced-motion: reduce\)/), true, 'ambient canvas hides under prefers-reduced-motion');
+  assert.equal(hasHiddenAmbient(/\[data-motion="reduced"\]/), true, 'ambient canvas hides under data-motion="reduced"');
+  assert.equal(hasHiddenAmbient(/\[data-motion="off"\]/), true, 'ambient canvas hides under data-motion="off"');
+
+  const opacityDecl = declarations.find((d) => d.ctx.at(-1) === '.desk-ambient-canvas' && d.prop === 'opacity');
+  assert.ok(opacityDecl, 'ambient canvas declares explicit opacity');
+  assert.ok(Number(opacityDecl.value) <= 0.18, `ambient canvas opacity (${opacityDecl.value}) must stay <= 0.18`);
+
+  // Runtime behavior: zero setInterval usage during render/strike/stop, synchronous SSR (no React.lazy),
+  // and safe storage fallback via ui/storage.js even if host localStorage/sessionStorage throws.
+  const origSetInterval = globalThis.setInterval;
+  const origLocalStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const origSessionStorage = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage');
+  const env = createFakeAudioEnv();
+  let intervalCalls = 0;
+  try {
+    globalThis.setInterval = (...args) => { intervalCalls += 1; return origSetInterval(...args); };
+    const throwStorage = {
+      configurable: true,
+      get() { throw new Error('storage blocked'); },
+    };
+    Object.defineProperty(globalThis, 'localStorage', throwStorage);
+    Object.defineProperty(globalThis, 'sessionStorage', throwStorage);
+
+    assert.equal(loadAmbientMode(), 'off', 'loadAmbientMode tolerates blocked browser storage via ui/storage.js');
+    assert.equal(saveAmbientMode('rain-ripples'), 'rain-ripples', 'saveAmbientMode tolerates blocked browser storage via ui/storage.js');
+
+    assert.match(renderToStaticMarkup(React.createElement(DeskChimeDialog, { onClose: () => {} })), /desk-chime/, 'DeskChimeDialog renders synchronously without React.lazy');
+    assert.match(renderToStaticMarkup(React.createElement(FocusAmbientCanvas, { mode: 'rain-ripples' })), /desk-ambient-canvas/, 'FocusAmbientCanvas renders synchronously without React.lazy');
+
+    assert.equal(strikeChimeBar('D4'), true);
+    stopAllChimes();
+    assert.equal(intervalCalls, 0, 'chime synth and ambient components never register setInterval');
+  } finally {
+    globalThis.setInterval = origSetInterval;
+    if (origLocalStorage) Object.defineProperty(globalThis, 'localStorage', origLocalStorage);
+    else delete globalThis.localStorage;
+    if (origSessionStorage) Object.defineProperty(globalThis, 'sessionStorage', origSessionStorage);
+    else delete globalThis.sessionStorage;
+    env.restore();
   }
 });

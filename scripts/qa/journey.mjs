@@ -23,20 +23,21 @@
 import { mkdir, rm, writeFile, readFile, readdir, access } from "node:fs/promises";
 import { join, resolve, basename } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createPreviewServer, previewCall } from "../preview-server.mjs";
-import { createFakeModel } from "../fake-model.mjs";
 import { launchChromium } from "./browser.mjs";
 import { pick } from "./pick.mjs";
 import { scrubProcessEnv } from "./env.mjs";
 import { sampleMaterial, sampleMarkdown, samplePdfHtml } from "./fixtures.mjs";
 import { FAKE_SILICONFLOW_KEY, fakeSiliconflow, longM4a, toneWav } from "./audio-fixtures.mjs";
 import { DEFAULT_CLS_MAX, drainLayoutStability, emptyLayoutLog, installLayoutObserver, judgeLayoutStability, mergeLayoutLog } from "./layout-stability.mjs";
+import { seedGeneration } from "./journey-seed.mjs";
 
 const repoRoot = fileURLToPath(new URL("../../", import.meta.url));
 const escapeRe = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
 import { controlName } from "./control-name.mjs";
+import { confirmStartIfAsked } from "./confirm-start.mjs";
+import { createJourneyNav } from "./journey-nav.mjs";
 export { controlName };
 
 /* ---------- layout offenders that are known and not fixed yet (#208) ---------- */
@@ -96,14 +97,15 @@ export const JOURNEY_STEPS = [
     await j.nav("generate");
     await j.clickIfPresent(j.anchor("generate-from-sources").or(j.page.getByRole("tab", { name: j.t("从资料补题") })));
     await j.clickIfPresent(j.page.getByRole("button", { name: j.t("选择当前范围") }));
-    // The question types (单选测验 is the default) and the 覆盖强度 with 自定义 as its fourth choice are on the main path; the deck name is under 更多选项.
+    // The question types (单选测验 is the default) and 出题方式 (its three presets) are on the main path. A number of questions of one's own is
+    // 更多选项 › 覆盖强度 › 自定义 (#1281), and the deck name is under the same 更多选项.
     const quiz = j.page.locator('[data-tour="generate-kinds"]').getByRole("checkbox", { name: j.t("单选测验"), exact: true });
     if (!await quiz.isChecked()) await quiz.check();
+    const more = j.page.locator(".generate-more").first();
+    if (!await more.evaluate((element) => element.open)) await more.locator("summary").first().click();
     const count = j.page.locator("#generate-count");
     if (!await count.isVisible()) await j.page.locator(".cov-strength__levels .sh-seg__item", { hasText: j.t("自定义") }).first().click();
     await count.fill("4");
-    const more = j.page.locator(".generate-more").first();
-    if (!await more.evaluate((element) => element.open)) await more.locator("summary").first().click();
     await j.page.getByLabel(j.t("题组名称（可选）")).fill(j.lang === "en" ? "QA journey deck" : "QA 旅程题组");
     await j.shot("form", { fullPage: true });
     const before = (await j.snapshot()).jobs.length;
@@ -155,6 +157,7 @@ export const JOURNEY_STEPS = [
     if (!await j.page.locator(".options .option").count()) {
       await j.openDrawer();
       await j.page.getByRole("button", { name: j.t("回到题目") }).first().click();
+      await confirmStartIfAsked(j.page, j.page.locator(".options .option"), { timeout: 15000 });
       await j.page.locator(".options .option").first().waitFor({ timeout: 15000 });
     }
     // The first answer is wrong (it feeds the mistakes page), the second right.
@@ -198,7 +201,7 @@ export const JOURNEY_STEPS = [
   } },
   { name: "audio-settings", run: async (j) => {
     await j.nav("settings");
-    await j.page.locator('.settings-nav__item[data-category="audio"]').click();
+    await j.page.locator('.settings-nav__item[data-category="materials"]').click();
     const section = j.anchor("settings-audio");
     await section.waitFor({ timeout: 15000 });
     await section.scrollIntoViewIfNeeded();
@@ -297,7 +300,9 @@ export const JOURNEY_STEPS = [
     await j.settle();
     await j.shot("merge-confirm");
     await j.dialog().getByRole("button", { name: j.t("取消"), exact: true }).first().click();
-    await j.dialog().getByRole("button", { name: j.t("保存课程信息") }).click();
+    // The merge was called off but its course stays ticked: the first press only says that saving will not merge, and the button then reads 仍保存课程信息 (#1259).
+    await j.dialog().getByRole("button", { name: j.t("保存课程信息"), exact: true }).click();
+    await j.dialog().getByRole("button", { name: j.t("仍保存课程信息"), exact: true }).click();
     await j.until(async () => (await j.snapshot()).courses?.some((course) => course.name === name && course.exam?.date === date), "the exam profile is saved");
     await j.until(async () => !(await j.page.locator("dialog[open]").count()), "the panel closes after saving");
     await j.page.locator(".course-heading-exam").first().waitFor({ timeout: 15000 });
@@ -429,7 +434,8 @@ export const CASE_STEPS = [
     await j.shot("graded-full", { fullPage: true });
   } },
   { name: "case-paper", needs: ["caseDeck"], run: async (j) => {
-    await j.nav("exam");
+    await j.nav("examhub");
+    await j.page.locator('[data-usage="examhub.mock"]').click();
     await j.anchor("exam-case").first().getByRole("button", { name: j.t("案例分析卷") }).click();
     await j.page.getByRole("button", { name: j.t("开始考试") }).waitFor({ timeout: 15000 });
     await j.page.getByLabel(j.t("阅读时间（分钟）")).fill("2");
@@ -491,7 +497,7 @@ const SEED = {
     if (j.state.jobId) return;
     await SEED.material(j);
     const sourceIds = (await j.snapshot()).sources.map((source) => source.id);
-    j.state.jobId = (await j.api("generate", { sourceIds, count: 4, kind: "quiz", title: "QA seed", language: j.lang === "en" ? "English" : "中文" })).jobId;
+    j.state.jobId = (await j.api("generate", seedGeneration(j.lang, sourceIds))).jobId;
     await j.nav("library");
   },
   async draft(j) {
@@ -598,6 +604,7 @@ async function writeFixtures(browser, lang, dir) {
 /* ---------- runner ---------- */
 
 export async function runJourney(options) {
+  const [{ createPreviewServer, previewCall }, { createFakeModel }] = await Promise.all([import("../preview-server.mjs"), import("../fake-model.mjs")]);
   const removed = scrubProcessEnv();
   await access(resolve(repoRoot, "dist/app.js")).catch(() => { throw new Error("dist/app.js is missing: run `npm run build` first"); });
   await rm(options.out, { recursive: true, force: true });
@@ -629,7 +636,7 @@ export async function runJourney(options) {
       const body = await response.json().catch(() => ({}));
       summary.apiErrors.push({ step: current, action, status: response.status(), error: body.error || "" });
     });
-    const j = journeyContext({ page, server, options, english, fixtures, step: () => current });
+    const j = journeyContext({ page, server, previewCall, options, english, fixtures, step: () => current });
     j.cleanups = cleanups;
     await page.goto(server.url);
     await j.ready();
@@ -689,17 +696,17 @@ export async function runJourney(options) {
   return summary;
 }
 
-function journeyContext({ page, server, options, english, fixtures, step }) {
+export function journeyContext({ page, server, previewCall, options, english, fixtures, step }) {
   const index = () => String([...JOURNEY_STEPS, ...TOUR_STEPS, ...CASE_STEPS].findIndex((item) => item.name === step()) + 1).padStart(2, "0");
   const t = (zh) => options.lang === "en" && Object.hasOwn(english, zh) ? english[zh] : zh;
   const named = (zh) => controlName(t, zh);
-  const NAV = { library: "学习库", sources: "资料", generate: "创建题组", wrongbook: "错题与待巩固", exam: "模拟考试",
-    dashboard: "统计", skeleton: "知识骨架", workflows: "学习流", settings: "设置", audio: "音频转录", live: "课堂实录" };
+  const anchor = (id) => page.locator(`[data-tour="${id}"]`);
+  const { openDrawer, nav } = createJourneyNav({ page, t, anchor, settle: () => j.settle() });
   const j = {
     page, server, fixtures, lang: options.lang, state: {}, record: null, t, named,
     api: (action, args = {}) => previewCall(server, action, { ...args, uiLanguage: options.lang }),
     snapshot: () => previewCall(server, "snapshot", { uiLanguage: options.lang }),
-    anchor: (id) => page.locator(`[data-tour="${id}"]`),
+    anchor,
     dialog: () => page.locator("dialog[open], [role=dialog], .modal").last(),
     async ready() {
       await page.locator("aside, nav").first().waitFor({ timeout: 30000 });
@@ -734,34 +741,8 @@ function journeyContext({ page, server, options, english, fixtures, step }) {
       if (await locator.count() && await locator.first().isVisible()) { await locator.first().click(); await j.settle(300); return true; }
       return false;
     },
-    /** Go to a page. The click is dispatched, not a real input event: Chromium drops layout shifts within 500 ms of real input
-     *  (hadRecentInput), and data that arrives right after opening a page is exactly what the layout check must see (#208).
-     *  Clicks on controls inside a page stay real input, so a result the learner asked for is not counted against the page. */
-    /** A narrow window (or a learner who put the sidebar away) shows the sidebar as a drawer behind 「打开导航」 in the top bar (#657, #1088): open it. */
-    async openDrawer() {
-      const opener = page.getByRole("button", { name: t("打开导航"), exact: true }).first();
-      if (!await opener.count() || !await opener.isVisible()) return;
-      await opener.click();
-      await page.locator('[data-tour="nav"]').first().waitFor({ state: "visible", timeout: 10000 });
-      await sleep(250);
-    },
-    async nav(id) {
-      await j.openDrawer();
-      const anchor = j.anchor(`nav-${id}`);
-      const target = await anchor.count() ? anchor.first()
-        : id === "settings" ? page.getByRole("button", { name: t(NAV.settings), exact: true }).first()
-          : page.locator("nav").getByRole("button", { name: new RegExp(`^\\s*${escapeRe(t(NAV[id] || id))}`) }).first();
-      if (!await target.count()) throw new Error(`the sidebar has no entry for "${id}" (no [data-tour="nav-${id}"] and no button named ${NAV[id] || id}); was it moved or renamed?`);
-      // An entry folded away in 「更多」 is in the page but hidden until the fold opens.
-      if (!await target.isVisible()) {
-        const fold = target.locator("xpath=ancestor::*[@data-nav-fold][1]").locator(".nav-fold__toggle").first();
-        if (await fold.count() && await fold.getAttribute("aria-expanded") !== "true") await fold.click();
-      }
-      await target.waitFor({ state: "visible", timeout: 10000 })
-        .catch(() => { throw new Error(`the sidebar entry "${id}" stays hidden after opening the drawer and the 「更多」 fold`); });
-      await target.dispatchEvent("click");
-      await j.settle();
-    },
+    openDrawer,
+    nav,
     async openAddSource() {
       await j.nav("sources");
       const add = j.anchor("sources-add").or(page.getByRole("button", { name: named("添加资料") }));

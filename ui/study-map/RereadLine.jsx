@@ -7,11 +7,10 @@ import { resolvePracticeSettings } from '../../lib/practice-settings.js';
 import { localDate } from '../../lib/board-model.js';
 
 /* 今日 「重读 N 段」 (#1018): the highlighter and bold marks of the reader that are worth re-reading today (materials.marks.reread: not looked at for
-   3 days, in a chapter or page with due or weak questions, at most 3 a day). One quiet line in the today card; nothing at all when there is
+   3 days, in a chapter or page with due or weak questions, at most 3 a day). One quiet line under 其他开始方式; nothing at all when there is
    nothing to re-read, or when 设置 › 练习 turned it off. Asked after the home is drawn, once per library revision, course and day (the answer
    is kept here, so coming back to the home asks nothing); while a newer revision's answer is on its way the last one of the same course and day
-   stays, so the line does not blink after each answer. A click opens the reader at the first passage, the way a citation opens it. The line sits
-   under the day's button (TodayCard's `extra`), so it coming or going never moves that button. */
+   stays, so the line does not blink after each answer. A click opens the reader at the first passage, the way a citation opens it. The line is inside the fold, so a late read does not move the day's button. */
 const kept = new Map();
 const KEPT_MAX = 8;
 const keyOf = (data, course, day) => JSON.stringify([data?.root ?? '', data?.revision ?? '', course, day]);

@@ -198,7 +198,9 @@ test('发给主会话 at the dead ends of adding files and of jobs: only once th
       await go('library');
       // Since 3.6 an empty library opens on the first-run line; 以后再说 puts it away and the home's desk (with its quiet other ways) is there.
       await page.getByRole('button', { name: '以后再说' }).first().click({ timeout: 30000 });
-      const link = page.locator('.desk-also [data-hand-off="import.file"]');
+      // The workspace file is one of the other ways to start: folded, so the surface has one hand-off (#1696).
+      await page.locator('.desk-more > summary').click();
+      const link = page.locator('.desk-more .desk-also [data-hand-off="import.file"]');
       const text = await handOver(link, { name: 'home-empty', first: '我在 StudyHub 的「学习库」想用工作区里的一个文件出第一组题' });
       assert.match(text, /- 出题：导入后用 generate 出 10 道题，存成草稿给我检查。/);
       assert.equal(await page.getByText('在对话中用工作区文件出题').count(), 0);
@@ -212,25 +214,29 @@ test('发给主会话 at the dead ends of adding files and of jobs: only once th
 
     // ---------------- N1 录题: under the page's own button ----------------
     await go('generate');
-    const chatTab = page.getByRole('tab', { name: /在主会话里录题/ });
-    assert.match(await chatTab.innerText(), /题册、刷题软件、错题或截图/, `${tag}: the tab says 题册 first`);
-    await chatTab.click();
+    const ways = page.getByRole('group', { name: '创建方式' });
+    await ways.getByRole('button', { name: '在主会话里录题' }).click();
+    assert.match(await page.locator('#generate-way-note').textContent(), /题册、刷题软件、错题或截图/, `${tag}: the way says 题册 first`);
     let text = await handOver(page.locator('.ingest-file [data-hand-off="import.file"]'), { name: 'n1-ingest', first: '我在 StudyHub 的「在主会话里录题」想把文件里已有的题目原样录进题组' });
     assert.match(text, /```data 情况\ncourse: 操作系统/);
     assert.match(text, /draft:true/);
 
     // ---------------- N4, N2, N5 JSON 导入 ----------------
-    await page.getByRole('tab', { name: /导入 JSON 题组/ }).click();
+    await ways.getByRole('button', { name: '导入 JSON 题组' }).click();
     const panel = page.locator('.generate-panel');
     const before = await panel.locator('[data-hand-off="import.file"]').count();
     assert.equal(before, 1, `${tag}: before anything failed, only the line under the prompts`);
-    text = await handOver(panel.locator('fieldset').first().locator('[data-hand-off="import.file"]'), { name: 'n4-json-word', first: '我在 StudyHub 的「导入 JSON 题组」想把文件里已有的题目原样录进题组' });
+    const promptFold = panel.locator('details.json-prompt-fold');
+    if (await promptFold.count() && !(await promptFold.evaluate((el) => el.open))) {
+      await promptFold.locator('> summary').click();
+    }
+    text = await handOver(panel.locator('details.json-prompt-fold [data-hand-off="import.file"]'), { name: 'n4-json-word', first: '我在 StudyHub 的「导入 JSON 题组」想把文件里已有的题目原样录进题组' });
     await panel.locator('input[type=file]').first().setInputFiles({ name: '错题本.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from('x') });
     await roomy(panel.locator('.sh-drop__rejects'), 'n2-json-reject');
     assert.equal(await panel.locator('.sh-drop__rejects .sh-inline__text .sh-inline__actions .sh-inline__secondary').count(), 1, `${tag}: under the list`);
     text = await handOver(panel.locator('.sh-drop__rejects [data-hand-off], .sh-drop__rejects .sh-inline__secondary').first(), { name: 'n2-json-reject', first: '我在 StudyHub 的「导入 JSON 题组」' });
     assert.match(text, /```data 文件\n错题本\.xlsx\n```/);
-    await panel.locator('textarea').last().fill('{"title":"错题","cards":[{"kind":1}');
+    await panel.locator('form textarea').fill('{"title":"错题","cards":[{"kind":1}');
     await panel.getByRole('button', { name: /检查并建议归类/ }).click();
     const invalid = panel.locator('.sh-inline--error .sh-inline__secondary, [role="alert"] .sh-inline__secondary').first();
     text = await handOver(invalid, { name: 'n5-json-invalid', first: '我在 StudyHub 的「导入 JSON 题组」想把文件里已有的题目原样录进题组' });
@@ -298,6 +304,9 @@ test('发给主会话 at the dead ends of adding files and of jobs: only once th
     text = await handOver(summary.locator('.sh-inline__secondary'), { name: 'n3-hub-summary', first: '我在 StudyHub 的「添加资料」想把这些 StudyHub 不收的文件导入进来' });
     assert.match(text, /旧讲义\.doc: 暂不支持旧版 \.doc/);
     await hubInput.setInputFiles({ name: '整本教材.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(9 * 1024 * 1024, 32) });
+    const altFold = hub.locator('.large-doc .large-doc__alternatives');
+    await altFold.waitFor({ timeout: 30000 });
+    if (!(await altFold.evaluate((el) => el.open))) await altFold.locator('> summary').click();
     const large = hub.locator('.large-doc [data-hand-off="import.file"]').first();
     text = await handOver(large, { name: 'n10-large-pdf', first: '我在 StudyHub 的「添加资料」想把这份文件导入成学习资料' });
     assert.match(text, /整本教材\.pdf/);

@@ -123,3 +123,110 @@ test('the text cap applies to the whole deck', async () => {
   const slides = Array.from({ length: 700 }, (_, index) => ({ shapes: [shape([apara(`${index} ${'x'.repeat(1000)}`)], { ph: 'title' })] }));
   await assert.rejects(extract(slides), /Extracted text exceeds 600,000 characters/);
 });
+
+const chartFrame = (uri = 'http://schemas.openxmlformats.org/drawingml/2006/chart') =>
+  `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="11" name="Chart 1"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm/><a:graphic><a:graphicData uri="${uri}"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="rId2"/></a:graphicData></a:graphic></p:graphicFrame>`;
+const diagramFrame = (uri = 'http://schemas.openxmlformats.org/drawingml/2006/diagram') =>
+  `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="12" name="Diagram 1"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm/><a:graphic><a:graphicData uri="${uri}"><dgm:relIds xmlns:dgm="http://schemas.openxmlformats.org/drawingml/2006/diagram" r:dm="rId3"/></a:graphicData></a:graphic></p:graphicFrame>`;
+const visualPlaceholder = (type, id = 15, { filled = false } = {}) =>
+  `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="ph-${type}"/><p:cNvSpPr/><p:nvPr><p:ph type="${type}"/></p:nvPr></p:nvSpPr><p:spPr>${filled ? '<a:blipFill><a:blip r:embed="rId9"/><a:stretch><a:fillRect/></a:stretch></a:blipFill>' : ''}</p:spPr></p:sp>`;
+
+test('omitted visuals (pictures, charts, SmartArt) are flagged per slide and aggregated; empty visual placeholders are not', async () => {
+  const result = await extract([
+    { shapes: [shape([apara('Intro')], { ph: 'title' })] },
+    { shapes: [shape([apara('Photos')], { ph: 'title' }), picture(), group(picture()), visualPlaceholder('clipArt', 16)] },
+    { shapes: [shape([apara('Metrics')], { ph: 'title' }), chartFrame(), diagramFrame()] },
+    { shapes: [picture(), chartFrame()] },
+    { shapes: [shape([apara('Placeholders')], { ph: 'title' }), visualPlaceholder('chart', 17), visualPlaceholder('dgm', 18), visualPlaceholder('pic', 19)] },
+  ]);
+  assert.deepEqual(result.sources.map(source => source.document.page), [1, 2, 3, 5]);
+  assert.deepEqual(result.skippedPages, [4]);
+  // Slide 5 holds only the layout's empty "click to add" picture, chart and SmartArt placeholders: nothing is there to read.
+  assert.deepEqual(result.imagePages, [2, 3]);
+  assert.deepEqual(result.omittedVisuals, ['image', 'chart', 'smartart']);
+
+  assert.equal(result.sources[0].document.hasImages, undefined);
+  assert.equal(result.sources[0].document.omittedVisuals, undefined);
+
+  assert.equal(result.sources[1].document.hasImages, true);
+  assert.deepEqual(result.sources[1].document.omittedVisuals, ['image']);
+
+  assert.equal(result.sources[2].document.hasImages, true);
+  assert.deepEqual(result.sources[2].document.omittedVisuals, ['chart', 'smartart']);
+
+  assert.equal(result.sources[3].document.hasImages, undefined);
+  assert.equal(result.sources[3].document.omittedVisuals, undefined);
+});
+
+test('a picture placeholder filled with a picture (a:blipFill in p:spPr) is an unread image; an empty one beside it is not', async () => {
+  const result = await extract([
+    { shapes: [shape([apara('Filled')], { ph: 'title' }), visualPlaceholder('pic', 21, { filled: true })] },
+    { shapes: [shape([apara('Empty')], { ph: 'title' }), visualPlaceholder('pic', 22), visualPlaceholder('clipArt', 23)] },
+  ]);
+  assert.deepEqual(result.imagePages, [1]);
+  assert.deepEqual(result.omittedVisuals, ['image']);
+  assert.equal(result.sources[0].document.hasImages, true);
+  assert.deepEqual(result.sources[0].document.omittedVisuals, ['image']);
+  assert.equal(result.sources[1].document.hasImages, undefined);
+});
+
+test('tables and slides without visuals do not report omittedVisuals or imagePages', async () => {
+  const result = await extract([
+    { shapes: [shape([apara('Data')], { ph: 'title' }), slideTable([['A', 'B'], ['1', '2']])] },
+  ]);
+  assert.deepEqual(result.imagePages, []);
+  assert.deepEqual(result.omittedVisuals, []);
+  assert.equal(result.sources[0].document.hasImages, undefined);
+  assert.equal(result.sources[0].document.omittedVisuals, undefined);
+});
+
+// As Microsoft PowerPoint 16 stores them (2026-11-29): an embedded object, a picture-filled shape and a background picture are unread too.
+const oleFrame = () => '<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="13" name="Object"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm/><a:graphic>'
+  + '<a:graphicData uri="http://schemas.openxmlformats.org/presentationml/2006/ole"><mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">'
+  + '<mc:Choice xmlns:v="urn:schemas-microsoft-com:vml" Requires="v"><p:oleObj name="Equation" r:id="rId2" progId="Equation.DSMT4"><p:embed/></p:oleObj></mc:Choice>'
+  + '<mc:Fallback><p:oleObj name="Equation" r:id="rId2" progId="Equation.DSMT4"><p:embed/><p:pic><p:blipFill><a:blip r:embed="rId3"/></p:blipFill></p:pic></p:oleObj></mc:Fallback>'
+  + '</mc:AlternateContent></a:graphicData></a:graphic></p:graphicFrame>';
+const BLIP = '<a:blipFill><a:blip r:embed="rId9"/><a:stretch><a:fillRect/></a:stretch></a:blipFill>';
+const filledShape = (fill, text) => `<p:sp><p:nvSpPr><p:cNvPr id="14" name="Rectangle"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr>${fill}</p:spPr>${text ? `<p:txBody><a:bodyPr/>${apara(text)}</p:txBody>` : ''}</p:sp>`;
+const courseName = () => shape([apara('数字信号处理')]);
+const unreadOf = result => result.sources.map(source => source.document.omittedVisuals ?? []);
+
+test('an embedded object (MathType, Visio, a Word part) and any other frame that is not a table are flagged as unread objects', async () => {
+  const unknownFrame = chartFrame('http://example.com/some/new/frame').replace(/<c:chart [^>]*\/>/, '');
+  const result = await extract([{ shapes: [courseName(), oleFrame()] }, { shapes: [courseName(), unknownFrame] }, { shapes: [courseName(), slideTable([['']])] }]);
+  assert.deepEqual(unreadOf(result), [['object'], ['object'], []]);
+  assert.deepEqual(result.imagePages, [1, 2]);
+  assert.deepEqual(result.omittedVisuals, ['object']);
+  assert.equal(result.sources[0].text, '## 第 1 页\n\n数字信号处理');
+});
+
+test('a picture used as the fill of a shape, a group or a table cell is an unread picture; a plain fill is not', async () => {
+  const cellFill = slideTable([['A']]).replace('</a:tc>', `<a:tcPr>${BLIP}</a:tcPr></a:tc>`);
+  const result = await extract([
+    { shapes: [courseName(), filledShape(BLIP)] },
+    { shapes: [courseName(), filledShape(BLIP, '写在图上的字')] },
+    { shapes: [courseName(), group(shape([apara('组内文字')], { id: 31 })).replace('<p:grpSpPr/>', `<p:grpSpPr>${BLIP}</p:grpSpPr>`)] },
+    { shapes: [courseName(), cellFill] },
+    { shapes: [courseName(), filledShape('<a:solidFill><a:srgbClr val="FF0000"/></a:solidFill>', '纯色')] },
+  ]);
+  assert.deepEqual(unreadOf(result), [['image'], ['image'], ['image'], ['image'], []]);
+  assert.match(result.sources[1].text, /写在图上的字/);
+});
+
+test("a slide's own background picture is unread content; one picture behind several slides is the deck's decoration", async () => {
+  const result = await extract([
+    { shapes: [courseName()], background: 'page-a.png' },
+    { shapes: [courseName()], background: 'theme.png' },
+    { shapes: [courseName()], background: 'theme.png' },
+    { shapes: [courseName()], background: 'page-b.png' },
+    { shapes: [courseName()] },
+  ]);
+  assert.deepEqual(unreadOf(result), [['image'], [], [], ['image'], []]);
+  assert.deepEqual(result.imagePages, [1, 4]);
+});
+
+test('a slide that holds only a background picture is still skipped as having no text', async () => {
+  const result = await extract([{ shapes: [courseName()] }, { shapes: [], background: 'scan.png' }]);
+  assert.deepEqual(result.skippedPages, [2]);
+  assert.deepEqual(result.imagePages, []);
+});

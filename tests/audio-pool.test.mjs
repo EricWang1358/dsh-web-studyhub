@@ -70,7 +70,7 @@ test('a slow window never idles the other slots: a finished window is replaced a
   assert.ok(!f.timeline.some(item => item.event === 'start' && item.key.startsWith('translate')), 'translation waits for all corrected text');
   assert.equal(f.maximum, 3);
   // Release the rest: translation then runs on the same pool.
-  const finish = (async () => { for (let i = 0; i < 200 && f.timeline.filter(x => x.event === 'end').length < 18; i++) { settle(f); await new Promise(r => setTimeout(r, 2)); } })();
+  const finish = (async () => { for (const pollUntil = Date.now() + 10_000; Date.now() < pollUntil && f.timeline.filter(x => x.event === 'end').length < 18;) { settle(f); await new Promise(r => setTimeout(r, 2)); } })();
   const result = await work; await finish;
   assert.equal(f.maximum, 3);
   assert.equal(f.active, 0);
@@ -226,7 +226,11 @@ test('file 2 and 3 are transcribed while file 1 is still being proofread', async
 
 test('the DSH/text model is limited by the text pool across all files of a batch', async t => {
   const f = await batch(t, { textConcurrency: 2 });
+  // Hold the first text call until a second enters the pool so slow disk writes cannot serialize the batch into 1-at-a-time.
+  f.holdFirstProofread();
   const started = await f.service.call('audio.import', { files: f.members });
+  await until(() => f.text.maximum >= 2, 'a second text call to share the pool while the first is held');
+  f.held.get('first')?.();
   const job = await settleJob(f.service, started.jobId);
   assert.equal(job.status, 'complete', job.stage);
   assert.ok(f.text.maximum >= 2, 'the pool is used');

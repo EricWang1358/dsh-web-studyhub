@@ -34,7 +34,20 @@ import { TextInput } from '../components/TextInput.js';
 import { ClickableBox } from '../components/mouse.js';
 import { useModalFooterHints } from '../components/focus.js';
 import { useStreamingBuffer } from '../components/useStreamingBuffer.js';
-import { formatRetellVerdictLines, submitRetellEvaluation } from '../host/ai-dialogue.js';
+import { useAiConversation } from '../components/useAiConversation.js';
+import {
+  describeAiDialogueError,
+  formatRetellVerdictLines,
+  formatTeachCompletionMarkdown,
+  formatTeachStepMarkdown,
+  getTeachSession,
+  isAiStreamingAvailable,
+  loadTeachSession,
+  skipTeachStep,
+  submitRetellEvaluation,
+  submitTeachAnswer,
+  type TeachingSessionView,
+} from '../host/ai-dialogue.js';
 import { saveTuiPreferences } from '../host/tui-prefs.js';
 import {
   copyTextWithFallback,
@@ -44,7 +57,8 @@ import {
   type GuidedStageId,
 } from '../render/clipboard.js';
 import { displayWidth, truncateDisplay, wrapDisplay } from '../render/cjk.js';
-import { buildContextChips, recordCommandStat, type AssistantChip } from './assistant-chips.js';
+import { buildContextChips, type AssistantChip } from './assistant-chips.js';
+import { recordAssistantCommandUsage } from './assistant-usage.js';
 import {
   buildFallbackPrompt,
   errorReasonWriteIntent,
@@ -140,6 +154,11 @@ export function resolveAssistantPanelSize(
   return { width, height };
 }
 
+type TeachRetryTarget =
+  | { kind: 'start'; mode: 'understanding' | 'calculation' }
+  | { kind: 'answer'; text: string }
+  | { kind: 'skip'; all: boolean };
+
 interface PersistentSessionMemory {
   turns: AssistantTurn[];
   retellRecords: Array<{
@@ -151,7 +170,13 @@ interface PersistentSessionMemory {
     at: number;
   }>;
   lastUndo: AssistantUndoEntry | null;
-  lastFallback: { reason: string; altLabel: string; altCommand: string; instruction: string } | null;
+  lastFallback: {
+    reason: string;
+    altLabel: string;
+    altCommand: string;
+    instruction: string;
+    retryTeach?: TeachRetryTarget;
+  } | null;
 }
 
 const sessionMemory: PersistentSessionMemory = {
@@ -216,7 +241,6 @@ export const AssistantPanel = memo(function AssistantPanel({
   const setStage = useTuiStore((s) => s.setAssistantStage);
   const setFullscreen = useTuiStore((s) => s.setAssistantFullscreen);
   const setFocused = useTuiStore((s) => s.setAssistantFocused);
-  const setPreferences = useTuiStore((s) => s.setPreferences);
   const notify = useTuiStore((s) => s.notify);
   const navigate = useTuiStore((s) => s.navigate);
 
@@ -252,12 +276,35 @@ export const AssistantPanel = memo(function AssistantPanel({
   const [pendingConfirm, setPendingConfirm] = useState<Extract<AssistantIntent, { kind: 'write_confirm' }> | null>(null);
   // #1439: the card whose mistake reason the learner is choosing; the reason list is open while set.
   const [reasonPickFor, setReasonPickFor] = useState<ErrorReasonTarget | null>(null);
+  // #1354 P3-c: backend `teach.*` guided-study session owned directly by AssistantPanel Guided tab.
+  const [teachSession, setTeachSession] = useState<TeachingSessionView | null>(null);
+  // The mode comes from the card's saved session; a learner's [M] switch holds only for the card it was made on.
+  // Derived during render so the auto-start effect never sees the previous card's mode (it used to start a stray
+  // understanding plan before resuming a saved calculation session).
+  const teachCardKey = `${cardCtx?.runId ?? ''}:${cardCtx?.cardId ?? ''}:${cardCtx?.teachingMode ?? ''}`;
+  const [teachModeChoice, setTeachModeChoice] = useState<{ cardKey: string; mode: 'understanding' | 'calculation' } | null>(null);
+  const teachMode: 'understanding' | 'calculation' =
+    teachModeChoice?.cardKey === teachCardKey
+      ? teachModeChoice.mode
+      : cardCtx?.teachingMode === 'calculation'
+        ? 'calculation'
+        : 'understanding';
+  const teachReqSeqRef = useRef(0);
+  const teachLoadedKeyRef = useRef<string | null>(null);
+  // Whether the card is answered as far as `teach.start` cares (revealed / graded). ReviewView re-syncs the card on
+  // every keystroke of the learner's answer, so the auto-start keys on this, never on the answer text (#1504).
+  const teachAnswerState = `${cardCtx?.revealed ? 1 : 0}${cardCtx?.answered ? 1 : 0}`;
+  // The load a `teach.start` 「请先作答原题」 refusal answered, and the answer state it was sent with: the
+  // auto-start tries again only once that state changes.
+  const [teachRefused, setTeachRefused] = useState<{ key: string; answerState: string } | null>(null);
 
   const stream = useStreamingBuffer();
-  const abortRef = useRef<AbortController | null>(null);
+  const { send: sendAiTurn, abort: abortAiTurn } = useAiConversation(host, lang);
   const slowTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingWorkflowRef = useRef<AssistantWorkflowPlan | null>(null);
   const mountedRef = useRef(true);
+  /** The instruction that started the current run, so a failure can offer 「按 [A] 重试」 (#1354). */
+  const lastCommandRef = useRef('');
 
   const clearSlowTimer = useCallback(() => {
     if (slowTimerRef.current !== null) {
@@ -295,13 +342,13 @@ export const AssistantPanel = memo(function AssistantPanel({
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
-      abortRef.current?.abort();
+      abortAiTurn();
       if (slowTimerRef.current !== null) {
         clearTimeout(slowTimerRef.current);
         slowTimerRef.current = null;
       }
     };
-  }, []);
+  }, [abortAiTurn]);
 
   // Context-aware chips (2–4 items) placed ABOVE input box (#1315 UX Gate #3 & #9)
   const chips = useMemo(
@@ -318,15 +365,10 @@ export const AssistantPanel = memo(function AssistantPanel({
 
   const recordUsage = useCallback(
     (cmdText: string) => {
-      const nextStats = recordCommandStat(useTuiStore.getState().preferences.assistantCommandStats, page, cmdText);
-      setPreferences({ assistantCommandStats: nextStats });
-      const dshHome = (host as { dshHome?: string }).dshHome;
-      void saveTuiPreferences(
-        { assistantCommandStats: nextStats },
-        dshHome ? { env: { DSH_HOME: dshHome } } : undefined,
-      ).catch(() => {});
+      // Guided retell returns before this call: learner prose is an answer, not a command (#1406/#1469).
+      recordAssistantCommandUsage({ host, page, text: cmdText, kind: 'command' });
     },
-    [page, setPreferences, host],
+    [page, host],
   );
 
   const appendTurn = useCallback((turn: Omit<AssistantTurn, 'id' | 'at'>) => {
@@ -344,6 +386,43 @@ export const AssistantPanel = memo(function AssistantPanel({
     sessionMemory.lastUndo = entry;
     if (mountedRef.current) setLastUndo(entry);
   }, []);
+
+  /**
+   * A failed action says why in plain Chinese/English and offers the same instruction again (#1354):
+   * `[A]` re-submits it, `[P]` still copies the contextual prompt. It never labels itself 「已完成」.
+   */
+  /** Point `[A]` at the instruction that just failed, so the learner can retry it as-is (#1354). */
+  const offerRetry = useCallback(
+    (reason: string) => {
+      const command = lastCommandRef.current.trim();
+      if (!command) return false;
+      const fb = {
+        reason,
+        altLabel: t(lang, '按 [A] 重试这条指令', 'Press [A] to retry'),
+        altCommand: command,
+        instruction: command,
+      };
+      sessionMemory.lastFallback = fb;
+      if (mountedRef.current) setLastFallback(fb);
+      return true;
+    },
+    [lang],
+  );
+
+  const reportFailure = useCallback(
+    (reason: string, label: string) => {
+      const retryable = offerRetry(reason);
+      appendTurn({
+        role: 'system',
+        stage: tab === 'guided' ? stage : undefined,
+        actionSummary: t(lang, `执行失败：${label}`, `Failed: ${label}`),
+        text: retryable
+          ? `${reason}\n${t(lang, '按 [A] 重试这条指令，或按 [P] 复制带上下文的提示词。', 'Press [A] to retry, or [P] to copy the prompt.')}`
+          : reason,
+      });
+    },
+    [appendTurn, offerRetry, tab, stage, lang],
+  );
 
   /** Hand a run the backend returned to Review, so an assistant edit is visible there at once (#1447). */
   const applyRunFromAssistant = useCallback((run: unknown) => {
@@ -485,7 +564,7 @@ export const AssistantPanel = memo(function AssistantPanel({
           plan = markWorkflowStepResult(
             plan,
             'done',
-            t(lang, `到期 ${dueToday(snapshot)} / 错题 ${wrongCount(snapshot)}`, `Due ${dueToday(snapshot)} / Wrong ${wrongCount(snapshot)}`),
+            t(lang, `到期 ${dueToday(snapshot, courseName)} / 错题 ${wrongCount(snapshot, courseName)}`, `Due ${dueToday(snapshot, courseName)} / Wrong ${wrongCount(snapshot, courseName)}`),
           );
         } else {
           plan = markWorkflowStepResult(plan, 'skipped', t(lang, '请单步继续', 'Continue individually'));
@@ -499,7 +578,7 @@ export const AssistantPanel = memo(function AssistantPanel({
         text: formatWorkflowChecklist(plan, lang, asciiMode),
       });
     },
-    [tab, stage, lang, asciiMode, snapshot, navigate, setTab, setStage, appendTurn],
+    [tab, stage, lang, asciiMode, snapshot, courseName, navigate, setTab, setStage, appendTurn],
   );
 
   const executeConfirmedWrite = useCallback(
@@ -535,12 +614,18 @@ export const AssistantPanel = memo(function AssistantPanel({
         if (!mountedRef.current) return;
         succeeded = outcome.succeeded;
         if (outcome.undo) registerUndo(outcome.undo);
-        appendTurn({
-          role: 'system',
-          stage: tab === 'guided' ? stage : undefined,
-          actionSummary: outcome.actionSummary,
-          text: outcome.text,
-        });
+        // Only a real backend side effect may be labelled 「已完成」; a failure states why + how to retry (#1354).
+        const inWorkflow = Boolean(pendingWorkflowRef.current);
+        if (succeeded || inWorkflow) {
+          appendTurn({
+            role: 'system',
+            stage: tab === 'guided' ? stage : undefined,
+            actionSummary: outcome.actionSummary,
+            text: outcome.text,
+          });
+        } else {
+          reportFailure(outcome.text, outcome.actionSummary);
+        }
         if (outcome.toast) notify(outcome.toast.message, outcome.toast.tone);
         // Resume remaining steps in a multi-step workflow after confirmation (#1339)
         const wf = pendingWorkflowRef.current;
@@ -554,6 +639,8 @@ export const AssistantPanel = memo(function AssistantPanel({
           if (succeeded && !isWorkflowComplete(nextPlan)) {
             runWorkflowSteps(nextPlan);
           } else {
+            // The stopped plan keeps its failed step and still offers the same retry entry (#1354).
+            if (!succeeded) offerRetry(outcome.text);
             appendTurn({
               role: 'assistant',
               stage: tab === 'guided' ? stage : undefined,
@@ -568,7 +655,7 @@ export const AssistantPanel = memo(function AssistantPanel({
         endExecution();
       }
     },
-    [host, snapshot, cardCtx, tab, stage, lang, asciiMode, navigate, beginExecution, endExecution, appendTurn, registerUndo, notify, runWorkflowSteps, applyRunFromAssistant],
+    [host, snapshot, cardCtx, tab, stage, lang, asciiMode, navigate, beginExecution, endExecution, appendTurn, registerUndo, reportFailure, offerRetry, notify, runWorkflowSteps, applyRunFromAssistant],
   );
 
   const handleSkipRetell = useCallback(() => {
@@ -593,6 +680,247 @@ export const AssistantPanel = memo(function AssistantPanel({
     notify(t(lang, '已跳过复述并记录', 'Retell skipped'), 'info');
   }, [cardCtx?.cardId, appendTurn, setStage, notify, lang]);
 
+  // Reset backend teach session whenever the active card or run changes (#1354 P3-c).
+  useEffect(() => {
+    teachReqSeqRef.current += 1;
+    teachLoadedKeyRef.current = null;
+    setTeachSession(null);
+    setTeachRefused(null);
+  }, [cardCtx?.runId, cardCtx?.cardId, cardCtx?.teachingMode]);
+
+  const startBackendTeach = useCallback(
+    async (targetMode: 'understanding' | 'calculation', allowGetExisting: boolean) => {
+      if (!cardCtx?.runId || !cardCtx?.cardId) return;
+      const seq = ++teachReqSeqRef.current;
+      const requestKey = `${cardCtx.runId}:${cardCtx.cardId}:${targetMode}`;
+      const requestAnswerState = teachAnswerState;
+      beginExecution(t(lang, '加载苏格拉底带学', 'Loading Socratic teaching'));
+      try {
+        const res = await loadTeachSession(host, {
+          runId: cardCtx.runId,
+          cardId: cardCtx.cardId,
+          index: cardCtx.cardIndex ?? 0,
+          queueVersion: cardCtx.queueVersion ?? 0,
+          mode: targetMode,
+          language: lang,
+          existingId: allowGetExisting ? cardCtx.teachingId : undefined,
+          existingMode: allowGetExisting ? cardCtx.teachingMode : undefined,
+        });
+        if (!mountedRef.current || teachReqSeqRef.current !== seq) return;
+        if (!res.ok) {
+          // The load key stays set: a failed start is retried by [A], [M], a new card or (after the refusal
+          // below) a change of the card's answer state, never by a re-render such as a keystroke (#1504).
+          setTeachSession(null);
+          if (res.needsAnswerFirst) {
+            setTeachRefused({ key: requestKey, answerState: requestAnswerState });
+            appendTurn({
+              role: 'system',
+              stage: 'question',
+              actionSummary: t(lang, '需先完成本题作答', 'Answer card first'),
+              text: t(
+                lang,
+                '请先在刷题页完成本题作答（或翻看并评分），作答后这里会自动开始苏格拉底带学。',
+                'Answer (or reveal and rate) this card in Review first; Socratic guided study starts here once you have.',
+              ),
+            });
+          } else {
+            // [A] always retries the start: the load key stays set, so nothing else would (a timeout is a
+            // model-class error too, and a learner who connects a model in Settings comes back to this panel).
+            const fb = {
+              reason: res.error,
+              altLabel: res.isModelError
+                ? t(lang, '先在设置里配置模型，再按 [A] 重试；或按 [P] 复制提示词到外部模型', 'Configure a model in Settings, then press [A] to retry; or [P] to copy prompt')
+                : t(lang, '按 [A] 重试开启带学，或按 [P] 复制提示词', 'Press [A] to retry guided study, or [P] to copy prompt'),
+              altCommand: '',
+              instruction: t(lang, '苏格拉底带学', 'Socratic guided study'),
+              retryTeach: { kind: 'start' as const, mode: targetMode },
+            };
+            sessionMemory.lastFallback = fb;
+            setLastFallback(fb);
+            setInputFocused(false);
+            appendTurn({
+              role: 'system',
+              stage: 'question',
+              actionSummary: res.isModelError ? t(lang, '模型暂不可用', 'Model unavailable') : t(lang, '带学启动失败', 'Guided study failed'),
+              text: `${res.error}（${fb.altLabel}）`,
+            });
+          }
+          return;
+        }
+        const loaded = res.session;
+        setTeachRefused(null);
+        setTeachSession(loaded);
+        const stepSummary = loaded.complete
+          ? t(lang, '带学已完成', 'Teaching complete')
+          : t(
+              lang,
+              `苏格拉底带学 · 第 ${Math.min(loaded.total || 1, (loaded.index ?? 0) + 1)}/${Math.max(1, loaded.total || 1)} 步`,
+              `Socratic Teach · Step ${Math.min(loaded.total || 1, (loaded.index ?? 0) + 1)}/${Math.max(1, loaded.total || 1)}`,
+            );
+        const body = loaded.complete
+          ? formatTeachCompletionMarkdown(loaded, lang)
+          : formatTeachStepMarkdown(loaded, lang);
+        const combined = loaded.feedback ? `${loaded.feedback}\n\n${body}` : body;
+        appendTurn({
+          role: 'assistant',
+          stage: loaded.complete ? 'summary' : 'question',
+          actionSummary: stepSummary,
+          text: combined,
+        });
+        if (loaded.complete) {
+          setStage('summary');
+          setInputFocused(false);
+        } else if (isActive) {
+          setInputFocused(true);
+        }
+      } finally {
+        endExecution();
+      }
+    },
+    [cardCtx, teachAnswerState, host, lang, isActive, beginExecution, endExecution, appendTurn, setStage],
+  );
+
+  // Auto-load backend `teach.*` when entering Guided Study on a Review card (non-retell/non-summary stages).
+  // After a `needsAnswerFirst` refusal it re-runs once per change of the card's answer state (revealed / graded),
+  // so typing the answer in Review sends nothing (#1504).
+  useEffect(() => {
+    if (tab !== 'guided' || stage === 'retell' || stage === 'summary') return;
+    if (!cardCtx?.runId || !cardCtx?.cardId) return;
+    const key = `${cardCtx.runId}:${cardCtx.cardId}:${teachMode}`;
+    const answerStateChanged = teachRefused?.key === key && teachRefused.answerState !== teachAnswerState;
+    if (teachLoadedKeyRef.current === key && !answerStateChanged) return;
+    teachLoadedKeyRef.current = key;
+    setTeachRefused(null);
+    void startBackendTeach(teachMode, true);
+  }, [tab, stage, cardCtx?.runId, cardCtx?.cardId, teachAnswerState, teachRefused, teachMode, startBackendTeach]);
+
+  // A `teach.answer` / `teach.skip` refused as stale (the backend already moved on: a reply dropped by Esc, or the
+  // main chat advanced the session) re-reads the session; retrying would only resend the same old step (#1504).
+  const resyncTeachSession = useCallback(
+    async (id: string, seq: number) => {
+      const res = await getTeachSession(host, { id, language: lang });
+      if (!mountedRef.current || teachReqSeqRef.current !== seq) return;
+      if (!res.ok) {
+        const fb = {
+          reason: res.error,
+          altLabel: t(lang, '按 [A] 重新读取带学进度', 'Press [A] to reload guided study'),
+          altCommand: '',
+          instruction: t(lang, '苏格拉底带学', 'Socratic guided study'),
+          retryTeach: { kind: 'start' as const, mode: teachMode },
+        };
+        sessionMemory.lastFallback = fb;
+        setLastFallback(fb);
+        setInputFocused(false);
+        appendTurn({
+          role: 'system',
+          stage: 'question',
+          actionSummary: t(lang, '带学进度同步失败', 'Guided study sync failed'),
+          text: `${res.error}（${fb.altLabel}）`,
+        });
+        return;
+      }
+      const fresh = res.session;
+      setTeachSession(fresh);
+      const note = fresh.complete
+        ? t(lang, '带学进度已在别处更新：本题带学已经完成。', 'Guided study moved on elsewhere: this card is already complete.')
+        : t(
+            lang,
+            '带学进度已在别处更新（中止后上一条回答仍被判完，或主会话推进了带学），已同步到最新一步，请回答这一步的检验提问。',
+            'Guided study moved on elsewhere (a stopped answer was still checked, or the main chat advanced it); showing the current step — answer its check.',
+          );
+      const body = fresh.complete ? formatTeachCompletionMarkdown(fresh, lang) : formatTeachStepMarkdown(fresh, lang);
+      appendTurn({
+        role: 'system',
+        stage: fresh.complete ? 'summary' : 'question',
+        actionSummary: t(lang, '已同步带学进度', 'Guided study resynced'),
+        text: `${note}\n\n${body}`,
+      });
+      if (fresh.complete) {
+        setStage('summary');
+        setInputFocused(false);
+      } else {
+        setInputFocused(true);
+      }
+    },
+    [host, lang, teachMode, appendTurn, setStage],
+  );
+
+  const handleSkipTeachStep = useCallback(
+    async (all = false) => {
+      if (busy || !teachSession || teachSession.complete) return;
+      const seq = teachReqSeqRef.current;
+      const prevIndex = teachSession.index;
+      appendTurn({
+        role: 'user',
+        stage: 'answer',
+        text: all
+          ? t(lang, '剩下的直接讲给我听', 'Show all remaining key points')
+          : t(lang, '跳过这一步', 'Skip this step'),
+      });
+      beginExecution(all ? t(lang, '展示剩余带学要点', 'Skipping remaining steps') : t(lang, '跳过当前带学步骤', 'Skipping teaching step'));
+      try {
+        const res = await skipTeachStep(host, {
+          id: teachSession.id,
+          stepIndex: prevIndex,
+          all,
+          language: lang,
+        });
+        if (!mountedRef.current || teachReqSeqRef.current !== seq) return;
+        if (!res.ok && res.stale) {
+          await resyncTeachSession(teachSession.id, seq);
+          return;
+        }
+        if (!res.ok) {
+          const fb = {
+            reason: res.error,
+            altLabel: t(lang, '重试跳过当前带学步骤', 'Retry skipping teaching step'),
+            altCommand: '',
+            instruction: all ? t(lang, '跳过剩余带学步骤', 'Skip remaining teaching steps') : t(lang, '跳过当前带学步骤', 'Skip teaching step'),
+            retryTeach: { kind: 'skip' as const, all },
+          };
+          sessionMemory.lastFallback = fb;
+          setLastFallback(fb);
+          setInputFocused(false);
+          notify(res.error, 'error');
+          appendTurn({
+            role: 'system',
+            stage: 'answer',
+            actionSummary: t(lang, '跳过步骤失败', 'Skip step failed'),
+            text: `${res.error}（${t(lang, '按 [A] 可重试', 'Press [A] to retry')}）`,
+          });
+          return;
+        }
+        const next = res.session;
+        setTeachSession(next);
+        const body = next.complete
+          ? formatTeachCompletionMarkdown(next, lang)
+          : next.index > prevIndex
+            ? formatTeachStepMarkdown(next, lang)
+            : '';
+        const textOut = [next.feedback, body].filter(Boolean).join('\n\n') || t(lang, '已跳过当前步骤。', 'Skipped step.');
+        appendTurn({
+          role: 'assistant',
+          stage: next.complete ? 'summary' : 'question',
+          actionSummary: next.complete
+            ? t(lang, '带学已完成', 'Teaching complete')
+            : t(
+                lang,
+                `已跳过 · 第 ${Math.min(next.total || 1, (next.index ?? 0) + 1)}/${Math.max(1, next.total || 1)} 步`,
+                `Skipped · Step ${Math.min(next.total || 1, (next.index ?? 0) + 1)}/${Math.max(1, next.total || 1)}`,
+              ),
+          text: textOut,
+        });
+        if (next.complete) {
+          setStage('summary');
+          setInputFocused(false);
+        }
+      } finally {
+        endExecution();
+      }
+    },
+    [busy, teachSession, host, lang, appendTurn, beginExecution, endExecution, notify, setStage, resyncTeachSession],
+  );
+
   const handleSubmitInput = useCallback(
     async (raw: string, opts?: { viaCommand?: boolean }) => {
       const text = raw.trim();
@@ -601,6 +929,8 @@ export const AssistantPanel = memo(function AssistantPanel({
       setInputFocused(false);
       setLastFallback(null);
       sessionMemory.lastFallback = null;
+      // Remembered so a failed action can offer 「按 [A] 重试这条指令」 (#1354).
+      lastCommandRef.current = text;
       // Always show what was asked, so every answer below has its question above it (#1410).
       const userTurn = appendTurn({ role: 'user', stage: tab === 'guided' ? stage : undefined, text });
 
@@ -678,6 +1008,89 @@ export const AssistantPanel = memo(function AssistantPanel({
             verdict: { passed: v.passed, right: v.right, missed: v.missed, wrong: v.wrong, gap: v.gap },
           });
           setStage('summary');
+        } finally {
+          endExecution();
+        }
+        return;
+      }
+
+      // Unified Guided Study step submission via backend `teach.answer` (#1354 P3-c).
+      // Learner responses are study answers, never counted into command chip usage (#1406/#1469).
+      if (tab === 'guided' && stage !== 'retell' && !opts?.viaCommand && teachSession && !teachSession.complete) {
+        const seq = teachReqSeqRef.current;
+        const prevIndex = teachSession.index;
+        beginExecution(t(lang, '提交带学回答', 'Checking guided answer'));
+        try {
+          const res = await submitTeachAnswer(host, {
+            id: teachSession.id,
+            answer: text,
+            stepIndex: prevIndex,
+            language: lang,
+          });
+          if (!mountedRef.current || teachReqSeqRef.current !== seq) return;
+          if (!res.ok && res.stale) {
+            await resyncTeachSession(teachSession.id, seq);
+            return;
+          }
+          if (!res.ok) {
+            const fb = {
+              reason: res.error,
+              altLabel: res.isModelError
+                ? t(lang, '前往设置配置模型，或按 [P] 复制提示词', 'Configure a model in Settings or press [P] to copy prompt')
+                : t(lang, '按 [A] 重试提交这条回答，或按 [S] 跳过此步', 'Press [A] to retry submitting this answer, or [S] to skip'),
+              altCommand: res.isModelError ? '跳到设置' : '',
+              instruction: text,
+              ...(!res.isModelError ? { retryTeach: { kind: 'answer' as const, text } } : {}),
+            };
+            sessionMemory.lastFallback = fb;
+            setLastFallback(fb);
+            setInputFocused(false);
+            appendTurn({
+              role: 'system',
+              stage: 'answer',
+              actionSummary: res.isModelError ? t(lang, '模型暂不可用', 'Model unavailable') : t(lang, '带学回答提交失败', 'Guided answer failed'),
+              text: `${res.error}（${fb.altLabel}）`,
+            });
+            return;
+          }
+          const next = res.session;
+          setTeachSession(next);
+          const body = next.complete
+            ? formatTeachCompletionMarkdown(next, lang)
+            : next.index > prevIndex
+              ? formatTeachStepMarkdown(next, lang)
+              : '';
+          const wrongNudge =
+            !next.complete && (next.wrongTries ?? 0) >= 2
+              ? t(
+                  lang,
+                  '提示：这一步已经试过两次了，按 Ctrl+N 跳过单步；或先按 Esc 离开输入框，再按 [X] 直接展示剩余要点。',
+                  'Tip: 2 tries on this step — press Ctrl+N to skip this step, or Esc then [X] to reveal remaining points.',
+                )
+              : '';
+          const textOut =
+            [next.feedback, body, wrongNudge].filter(Boolean).join('\n\n') ||
+            t(lang, '已更新带学进度。', 'Updated guided teaching progress.');
+          const stepNum = Math.min(next.total || 1, (next.index ?? 0) + 1);
+          const totalSteps = Math.max(1, next.total || 1);
+          appendTurn({
+            role: 'assistant',
+            stage: next.complete ? 'summary' : 'judge',
+            actionSummary: next.complete
+              ? t(lang, '带学已完成', 'Teaching complete')
+              : next.skipped
+                ? t(lang, `已跳过 · 第 ${stepNum}/${totalSteps} 步`, `Skipped · Step ${stepNum}/${totalSteps}`)
+                : next.index > prevIndex
+                  ? t(lang, `已过关 · 第 ${stepNum}/${totalSteps} 步`, `Passed · Step ${stepNum}/${totalSteps}`)
+                  : t(lang, `继续第 ${stepNum}/${totalSteps} 步`, `Step ${stepNum}/${totalSteps}`),
+            text: textOut,
+          });
+          if (next.complete) {
+            setStage('summary');
+            setInputFocused(false);
+          } else {
+            setInputFocused(true);
+          }
         } finally {
           endExecution();
         }
@@ -792,12 +1205,17 @@ export const AssistantPanel = memo(function AssistantPanel({
           });
           if (!mountedRef.current) return;
           if (outcome.undo) registerUndo(outcome.undo);
-          appendTurn({
-            role: 'assistant',
-            stage: tab === 'guided' ? stage : undefined,
-            actionSummary: outcome.actionSummary,
-            text: outcome.text,
-          });
+          if (outcome.succeeded) {
+            appendTurn({
+              role: 'assistant',
+              stage: tab === 'guided' ? stage : undefined,
+              actionSummary: outcome.actionSummary,
+              text: outcome.text,
+            });
+          } else {
+            // A read/queue action that the backend refused shows the reason and a retry entry (#1354).
+            reportFailure(outcome.text, outcome.actionSummary);
+          }
           if (outcome.toast) notify(outcome.toast.message, outcome.toast.tone);
         } finally {
           endExecution();
@@ -838,7 +1256,9 @@ export const AssistantPanel = memo(function AssistantPanel({
         appendTurn({
           role: 'system',
           stage: tab === 'guided' ? stage : undefined,
-          actionSummary: `已完成：${intent.actionName}（${intent.paramsSummary}）`,
+          // Navigation really switched the page, but "已完成" belongs to study actions (#1354):
+          // say where the learner now is, never leak the internal action name.
+          actionSummary: t(lang, `已跳转：${intent.paramsSummary}`, `Navigated: ${intent.paramsSummary}`),
           text: t(
             lang,
             `已定位至 ${intent.page}${intent.pageNumber ? ` 第 ${intent.pageNumber} 页` : ''}。按 [z] 可撤销。`,
@@ -857,22 +1277,42 @@ export const AssistantPanel = memo(function AssistantPanel({
         if (intent.patch.compactMode !== undefined) prevPatch.compactMode = curPrefs.compactMode;
         if (intent.patch.proactiveHints !== undefined) prevPatch.proactiveHints = curPrefs.proactiveHints;
         const dshHome = (host as { dshHome?: string } | undefined)?.dshHome;
-        const persist = (patch: Partial<typeof curPrefs>) => {
+        // Persisting can fail (unreadable/corrupt tui.json, read-only home): report it instead of
+        // claiming 「已完成 … 并持久化」 for a write that never reached disk (#1354).
+        const persist = async (patch: Partial<typeof curPrefs>): Promise<{ ok: boolean; error?: string }> => {
           useTuiStore.getState().setPreferences(patch);
-          void saveTuiPreferences(patch, dshHome ? { env: { DSH_HOME: dshHome } } : undefined).catch(() => {});
+          try {
+            await saveTuiPreferences(patch, dshHome ? { env: { DSH_HOME: dshHome } } : undefined);
+            return { ok: true };
+          } catch (err) {
+            return { ok: false, error: err instanceof Error ? err.message : String(err) };
+          }
         };
-        persist(intent.patch);
+        const applied = await persist(intent.patch);
+        if (!applied.ok) {
+          reportFailure(
+            t(
+              lang,
+              `偏好已在本次会话生效，但写入 tui.json 失败：${applied.error ?? '未知原因'}`,
+              `Applied for this session, but writing tui.json failed: ${applied.error ?? 'unknown reason'}`,
+            ),
+            t(lang, `保存偏好 ${intent.paramsSummary}`, `Saving preference ${intent.paramsSummary}`),
+          );
+          notify(t(lang, '偏好未保存', 'Preference not saved'), 'warning');
+          return;
+        }
         registerUndo({
           label: t(lang, '恢复原偏好', 'Restore previous preference'),
           run: async () => {
-            persist(prevPatch);
+            const back = await persist(prevPatch);
+            if (!back.ok) throw new Error(back.error ?? t(lang, '恢复偏好失败', 'Could not restore preferences'));
             return t(lang, '已撤销：偏好设置已恢复。', 'Undone: preferences restored.');
           },
         });
         appendTurn({
           role: 'system',
           stage: tab === 'guided' ? stage : undefined,
-          actionSummary: `已完成：${intent.actionName}（${intent.paramsSummary}）`,
+          actionSummary: t(lang, `已应用并保存：${intent.paramsSummary}`, `Applied and saved: ${intent.paramsSummary}`),
           text: t(
             lang,
             `已应用偏好（${intent.paramsSummary}）并持久化。按 [z] 可撤销。`,
@@ -885,14 +1325,15 @@ export const AssistantPanel = memo(function AssistantPanel({
 
       // 4) Read-only stats summary
       if (intent.kind === 'readonly_stats') {
-        const due = dueToday(snapshot);
-        const wrong = wrongCount(snapshot);
+        const due = dueToday(snapshot, courseName);
+        const wrong = wrongCount(snapshot, courseName);
         const decks = Array.isArray(snapshot?.decks) ? snapshot.decks.filter((d) => !d.archived).length : 0;
         const sources = Array.isArray(snapshot?.sources) ? snapshot.sources.length : 0;
         appendTurn({
           role: 'assistant',
           stage: tab === 'guided' ? stage : undefined,
-          actionSummary: '已完成：只读统计（0 模型调用）',
+          // Read-only: no side effect, so it never pretends to have completed an action (#1354).
+          actionSummary: t(lang, '只读统计（0 模型调用，无改动）', 'Read-only stats (0 model calls, nothing changed)'),
           text: t(
             lang,
             `活跃题组 ${decks} 个 · 资料 ${sources} 份 · 今日到期 ${due} 题 · 待巩固错题 ${wrong} 题。`,
@@ -903,7 +1344,7 @@ export const AssistantPanel = memo(function AssistantPanel({
       }
 
       // 5) Streaming AI generation (offline fallback with [P] Copy Prompt if model unavailable)
-      if (!host.streamComplete || !modelReady) {
+      if (!isAiStreamingAvailable(host) || !modelReady) {
         const fb = {
           reason: t(lang, '当前未配置可用模型。', 'No AI model configured.'),
           altLabel: t(lang, '改为：按 , → 1 配模型，或按 [P] 复制提示词', 'Alternative: Settings (, -> 1) or [P] copy prompt'),
@@ -925,8 +1366,6 @@ export const AssistantPanel = memo(function AssistantPanel({
       const isExplainRequest = isPlainExplain || intent.kind === 'explain_card';
       beginExecution(isPlainExplain ? '生成通俗讲解' : isExplainRequest ? '生成讲解' : '生成回答');
       stream.reset();
-      const ctrl = new AbortController();
-      abortRef.current = ctrl;
       const scopedPriorTurns = turnsInScope(sessionMemory.turns, turnScopeRef.current).current.filter(
         (x) => x.id !== userTurn.id,
       );
@@ -950,16 +1389,25 @@ export const AssistantPanel = memo(function AssistantPanel({
       }
 
       try {
-        const reply = await host.streamComplete({
+        const outcome = await sendAiTurn({
           system: conversation.system,
           prompt: conversation.fallbackPrompt,
           messages: conversation.messages,
-          signal: ctrl.signal,
           onChunk: (delta) => stream.push(delta),
         });
+        if (!mountedRef.current || outcome.status === 'superseded') return;
+        if (outcome.status === 'aborted') return;
+        if (outcome.status === 'error' || outcome.status === 'unavailable') {
+          appendTurn({
+            role: 'system',
+            stage: tab === 'guided' ? stage : undefined,
+            actionSummary: '执行失败',
+            text: `${outcome.error}（按 [P] 可复制提示词兜底）`,
+          });
+          return;
+        }
         stream.finish();
-        if (!mountedRef.current) return;
-        const cleanReply = (reply || stream.text).trim();
+        const cleanReply = (outcome.text || stream.text).trim();
 
         // #1444: Chat replies NEVER claim "已完成" (no action was executed, only text was generated).
         const actionSummary = isExplainRequest
@@ -1001,12 +1449,13 @@ export const AssistantPanel = memo(function AssistantPanel({
           else if (stage === 'judge') setStage('retell');
         }
       } catch (err) {
-        if (!mountedRef.current || ctrl.signal.aborted) return;
+        // Defensive: the shared transport never throws.
+        if (!mountedRef.current) return;
         appendTurn({
           role: 'system',
           stage: tab === 'guided' ? stage : undefined,
           actionSummary: '执行失败',
-          text: `${err instanceof Error ? err.message : String(err)}（按 [P] 可复制提示词兜底）`,
+          text: `${describeAiDialogueError(err, lang)}（按 [P] 可复制提示词兜底）`,
         });
       } finally {
         stream.reset();
@@ -1020,6 +1469,7 @@ export const AssistantPanel = memo(function AssistantPanel({
       cardCtx,
       host,
       snapshot,
+      courseName,
       lang,
       modelReady,
       stream,
@@ -1029,11 +1479,15 @@ export const AssistantPanel = memo(function AssistantPanel({
       navigate,
       appendTurn,
       registerUndo,
+      reportFailure,
       setTab,
       setStage,
       notify,
       runWorkflowSteps,
       applyRunFromAssistant,
+      sendAiTurn,
+      teachSession,
+      resyncTeachSession,
     ],
   );
 
@@ -1089,7 +1543,11 @@ export const AssistantPanel = memo(function AssistantPanel({
   const escKeepsDock = Boolean(docked);
   const handleEscape = useCallback(() => {
     if (busy) {
-      abortRef.current?.abort();
+      abortAiTurn();
+      // Invalidate any in-flight backend `teach.*` request and release the load lock so a late
+      // response cannot overwrite state after Esc and retrying works cleanly (#1354 P3-c).
+      teachReqSeqRef.current += 1;
+      if (!teachSession) teachLoadedKeyRef.current = null;
       endExecution();
       notify(t(lang, '已中止当前操作', 'Cancelled'), 'info');
       return;
@@ -1109,13 +1567,38 @@ export const AssistantPanel = memo(function AssistantPanel({
       return;
     }
     onClose();
-  }, [busy, endExecution, notify, lang, inputFocused, fullscreen, setFullscreen, escKeepsDock, setFocused, onClose]);
+  }, [busy, abortAiTurn, teachSession, endExecution, notify, lang, inputFocused, fullscreen, setFullscreen, escKeepsDock, setFocused, onClose]);
+
+  const runFallbackAction = useCallback(() => {
+    if (!lastFallback) return;
+    const retryTeach = lastFallback.retryTeach;
+    if (retryTeach) {
+      sessionMemory.lastFallback = null;
+      setLastFallback(null);
+      if (retryTeach.kind === 'start') {
+        if (cardCtx?.runId && cardCtx?.cardId) {
+          teachLoadedKeyRef.current = `${cardCtx.runId}:${cardCtx.cardId}:${retryTeach.mode}`;
+        }
+        void startBackendTeach(retryTeach.mode, true);
+      } else if (retryTeach.kind === 'answer') {
+        void handleSubmitInput(retryTeach.text);
+      } else {
+        void handleSkipTeachStep(retryTeach.all);
+      }
+      return;
+    }
+    void handleSubmitInput(lastFallback.altCommand, { viaCommand: true });
+  }, [lastFallback, cardCtx?.runId, cardCtx?.cardId, startBackendTeach, handleSubmitInput, handleSkipTeachStep]);
 
   useInput(
     (input, key) => {
       if (pendingConfirm) return false;
       if (key.escape) {
         handleEscape();
+        return true;
+      }
+      if (key.ctrl && input === 'n' && tab === 'guided' && stage !== 'retell' && teachSession && !teachSession.complete) {
+        void handleSkipTeachStep(false);
         return true;
       }
       if (inputFocused) return false;
@@ -1154,7 +1637,7 @@ export const AssistantPanel = memo(function AssistantPanel({
         return true;
       }
       if (input === 'A' && lastFallback) {
-        void handleSubmitInput(lastFallback.altCommand, { viaCommand: true });
+        runFallbackAction();
         return true;
       }
       if (input === 'c') {
@@ -1170,8 +1653,25 @@ export const AssistantPanel = memo(function AssistantPanel({
         return true;
       }
       if (tab === 'guided') {
-        if (input === 'S' && stage === 'retell') {
-          handleSkipRetell();
+        if (input === 'S') {
+          if (stage === 'retell') {
+            handleSkipRetell();
+            return true;
+          }
+          if (teachSession && !teachSession.complete) {
+            void handleSkipTeachStep(false);
+            return true;
+          }
+        }
+        if (input === 'X' && stage !== 'retell' && teachSession && !teachSession.complete) {
+          void handleSkipTeachStep(true);
+          return true;
+        }
+        if (input === 'M' && !busy && stage !== 'retell' && cardCtx?.runId && cardCtx?.cardId) {
+          const nextMode = teachMode === 'understanding' ? 'calculation' : 'understanding';
+          setTeachModeChoice({ cardKey: teachCardKey, mode: nextMode });
+          teachLoadedKeyRef.current = `${cardCtx.runId}:${cardCtx.cardId}:${nextMode}`;
+          void startBackendTeach(nextMode, false);
           return true;
         }
         if (input === 'n') {
@@ -1403,11 +1903,36 @@ export const AssistantPanel = memo(function AssistantPanel({
           </Box>
         ))}
 
-        {/* Guided Study 5-stage progress strip */}
+        {/* Guided Study progress strip (backend teach.* step or retell stage) */}
         {tab === 'guided' ? (
           <SectionHeader
-            title={formatStageStrip(stage, lang, asciiMode)}
-            meta={stage === 'retell' ? t(lang, '[S]跳过', '[S]Skip') : t(lang, '[p/n]阶段', '[p/n]Stage')}
+            title={
+              stage !== 'retell' && teachSession
+                ? teachSession.complete
+                  ? t(
+                      lang,
+                      `苏格拉底带学 · 已完成 (${teachSession.total}/${teachSession.total} 步)`,
+                      `Socratic Teach · Complete (${teachSession.total}/${teachSession.total})`,
+                    )
+                  : t(
+                      lang,
+                      `苏格拉底带学 · 第 ${Math.min(teachSession.total || 1, (teachSession.index ?? 0) + 1)}/${Math.max(1, teachSession.total || 1)} 步 (${teachMode === 'calculation' ? '计算推导' : '概念理解'})`,
+                      `Socratic Teach · Step ${Math.min(teachSession.total || 1, (teachSession.index ?? 0) + 1)}/${Math.max(1, teachSession.total || 1)} (${teachMode})`,
+                    )
+                : formatStageStrip(stage, lang, asciiMode)
+            }
+            meta={
+              // While the answer box has the keyboard, letters are text: name the keys that still work there.
+              stage === 'retell'
+                ? inputFocused
+                  ? t(lang, 'Esc后[S]跳过', 'Esc then [S]Skip')
+                  : t(lang, '[S]跳过', '[S]Skip')
+                : teachSession && !teachSession.complete
+                  ? inputFocused
+                    ? t(lang, 'Ctrl+N跳过 · Esc后[X]全跳 [M]模式', 'Ctrl+N Skip · Esc then [X]All [M]Mode')
+                    : t(lang, '[S/Ctrl+N]跳过 [X]全跳 [M]模式', '[S/Ctrl+N]Skip [X]All [M]Mode')
+                  : t(lang, '[p/n]阶段', '[p/n]Stage')
+            }
             width={innerW}
             ascii={asciiMode}
             focused={isActive}
@@ -1432,7 +1957,7 @@ export const AssistantPanel = memo(function AssistantPanel({
               clickActive
               onClick={() => {
                 setFocused(true);
-                void handleSubmitInput(lastFallback.altCommand, { viaCommand: true });
+                runFallbackAction();
               }}
             >
               <Text color={theme.accent} bold>

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import React from 'react';
@@ -15,6 +15,7 @@ import {
 } from '../lib/practice-settings.js';
 import { StudyService } from '../lib/service.js';
 import { loadUi } from './helpers/ui-module.mjs';
+import { loadInteractiveUi, withBrowserGlobals } from './helpers/react-harness.mjs';
 
 const ssr = await loadUi(`
   export { default as PracticePane } from './ui/settings/PracticePane.jsx';
@@ -57,30 +58,18 @@ test('lib/practice-settings keeps PRACTICE_DEFAULTS intact and manages optional 
   assert.throws(() => mergePracticeSettings(undefined, { companionSlideCheck: 'yes' }), /companionSlideCheck/);
 });
 
-test('PracticePane and Finder expose companionSlideCheck opt-in switch (off by default) with full English copy', async () => {
-  ssr.setUiLanguage('zh');
-  const offHtml = renderToStaticMarkup(h(ssr.PracticePane, { data: { settings: {} }, busy: false, act: noop }));
-  const input = (html, name) => html.match(new RegExp(`<input[^>]*name="${name}"[^>]*>`))?.[0] ?? '';
-  assert.doesNotMatch(input(offHtml, 'companionSlideCheck'), /checked/);
-
-  const onHtml = renderToStaticMarkup(h(ssr.PracticePane, {
-    data: { settings: { practice: { companionSlideCheck: true } } },
-    busy: false,
-    act: noop,
-  }));
-  assert.match(input(onHtml, 'companionSlideCheck'), /checked/);
+test('PracticePane leaves the retired switch out and Finder points to the contextual self-check', () => {
+  const pane = (practice) => renderToStaticMarkup(h(ssr.PracticePane, { data: { settings: { practice } }, busy: false, act: noop }));
+  for (const practice of [undefined, { companionSlideCheck: true }, { companionSlideCheck: false }]) {
+    assert.doesNotMatch(pane(practice), /name="companionSlideCheck"/);
+  }
 
   const finderEntry = ssr.FINDER_ENTRIES.find((entry) => entry.id === 'companion-slide-check');
-  assert.ok(finderEntry);
-  assert.equal(finderEntry.area, 'practice');
-
-  const paneSrc = await readFile(new URL('../ui/settings/PracticePane.jsx', import.meta.url), 'utf8');
-  assert.match(paneSrc, /companionSlideCheck:\s*on\s*\?\s*true\s*:\s*null/);
-
+  assert.equal(finderEntry?.area, 'practice');
+  assert.equal(finderEntry.page, 'sources');
+  assert.equal(finderEntry.path.at(-1), '当页自测');
   english(() => {
-    const enHtml = renderToStaticMarkup(h(ssr.PracticePane, { data: { settings: {} }, busy: false, act: noop }));
-    assert.doesNotMatch(textOf(enHtml), han);
-    assert.match(enHtml, /Turn on slide inline self-check in Interactive Companions/);
+    assert.doesNotMatch(textOf(pane(undefined)), han);
     assert.doesNotMatch(textOf(ssr.ui(finderEntry.title)), han);
     assert.doesNotMatch(textOf(ssr.ui(finderEntry.what)), han);
   });
@@ -196,7 +185,7 @@ test('companion.get enriches courseCards with mastery level & slide metadata and
   }
 });
 
-test('CourseCompanionsBar, CompanionViewer, and CompanionInlineRun keep default-off parity and localize English cleanly when enabled', async () => {
+test('CourseCompanionsBar, CompanionViewer, and CompanionInlineRun offer checks where linked questions exist and localize English cleanly', async () => {
   const readyState = {
     status: 'ready',
     companion: { id: 'comp-os', lessonId: 'os-1', title: 'Deadlock', course: 'OS', slideCount: 4, linkedRoot: '/lab' },
@@ -235,12 +224,12 @@ test('CourseCompanionsBar, CompanionViewer, and CompanionInlineRun keep default-
   const fakeStudy = { busy: false, call: () => new Promise(() => {}), act: async () => ({}), notify: noop, openModal: noop };
   const fakeInline = { Run: () => h('div', null, 'Inline'), load: noop };
 
-  const renderBar = (practiceSettings) => {
+  const renderBar = (practiceSettings, decks = sharedDecks) => {
     const barData = {
       settings: { practice: practiceSettings },
       courses: [{ id: 'course-os', name: 'OS', companions: [{ id: 'comp-os', title: 'Deadlock', slideCount: 4 }] }],
       sources: [],
-      decks: sharedDecks,
+      decks,
     };
     return renderToStaticMarkup(
       h(ssr.StudyServicesContext.Provider, { value: fakeStudy },
@@ -256,7 +245,7 @@ test('CourseCompanionsBar, CompanionViewer, and CompanionInlineRun keep default-
     );
   };
 
-  const renderViewer = (practiceSettings, slide = 1) => renderToStaticMarkup(
+  const renderViewer = (practiceSettings, slide = 1, relatedCards = readyState.relatedCards) => renderToStaticMarkup(
     h(ssr.StudyServicesContext.Provider, { value: fakeStudy },
       h(ssr.AppContext.Provider, {
         value: {
@@ -270,7 +259,7 @@ test('CourseCompanionsBar, CompanionViewer, and CompanionInlineRun keep default-
           openDrawer: true,
           slide,
           initialSlide: slide,
-          initialState: { ...readyState, bootConfig: { ...readyState.bootConfig, initialSlide: slide, initialAnchor: `#${slide}` } },
+          initialState: { ...readyState, relatedCards, bootConfig: { ...readyState.bootConfig, initialSlide: slide, initialAnchor: `#${slide}` } },
         },
         onClose: noop,
         inlinePractice: fakeInline,
@@ -279,32 +268,30 @@ test('CourseCompanionsBar, CompanionViewer, and CompanionInlineRun keep default-
   );
 
   ssr.setUiLanguage('zh');
-  const barOff = renderBar(undefined);
-  assert.doesNotMatch(barOff, /练配套题/);
-  const viewerOff = renderViewer(undefined, 1);
-  assert.doesNotMatch(viewerOff, /当页自测|本课自测|data-companion-drill/);
+  assert.doesNotMatch(renderBar(undefined, []), /练配套题/);
+  assert.doesNotMatch(renderViewer(undefined, 1, []), /当页自测|本课自测|data-companion-drill/);
+  assert.match(textOf(renderBar()), /练配套题 \(2\)/);
+  assert.match(textOf(renderBar({ companionSlideCheck: false })), /练配套题 \(2\)/);
+  assert.match(textOf(renderViewer({ companionSlideCheck: false })), /当页自测 \(1\)/);
 
-  const barOn = renderBar({ companionSlideCheck: true });
-  assert.match(textOf(barOn), /练配套题 \(2\)/);
-
-  const viewerSlide1 = renderViewer({ companionSlideCheck: true }, 1);
+  const viewerSlide1 = renderViewer();
   assert.match(textOf(viewerSlide1), /当页自测 \(1\)/);
   assert.match(textOf(viewerSlide1), /当页配套自测/);
   assert.match(textOf(viewerSlide1), /抽屉自测 \(1\)/);
   assert.match(textOf(viewerSlide1), /随堂自测/);
 
   // Slide 2 has no direct card, so footer/drawer cleanly fall back to 本课自测 (2) / 本课配套自测
-  const viewerSlide2 = renderViewer({ companionSlideCheck: true }, 2);
+  const viewerSlide2 = renderViewer(undefined, 2);
   assert.match(textOf(viewerSlide2), /本课自测 \(2\)/);
   assert.match(textOf(viewerSlide2), /本课配套自测/);
   assert.match(textOf(viewerSlide2), /抽屉自测 \(2\)/);
 
   english(() => {
-    const enBar = renderBar({ companionSlideCheck: true });
+    const enBar = renderBar();
     assert.doesNotMatch(textOf(enBar), han);
     assert.match(textOf(enBar), /Practise linked \(2\)/);
 
-    const enViewer1 = renderViewer({ companionSlideCheck: true }, 1);
+    const enViewer1 = renderViewer();
     assert.doesNotMatch(textOf(enViewer1), han);
     assert.match(textOf(enViewer1), /Quiz slide \(1\)/);
     assert.match(textOf(enViewer1), /Slide self-check/);
@@ -322,10 +309,184 @@ test('CourseCompanionsBar, CompanionViewer, and CompanionInlineRun keep default-
     assert.match(textOf(enInline), /Slide 1 · 1 question/);
   });
 
-  const inlineSrc = await readFile(new URL('../ui/app/modals/CompanionInlineRun.jsx', import.meta.url), 'utf8');
-  assert.match(inlineSrc, /document\.activeElement\?\.tagName === 'IFRAME'/);
-  assert.match(inlineSrc, /event\.key !== 'Escape'/);
-  assert.match(inlineSrc, /if \(!study\?\.host\?\.openModelSettings\) set\.setModal\(null\)/);
-  assert.match(inlineSrc, /useCompanionInlinePractice/);
-  assert.match(inlineSrc, /backLabel=\{ui\('回到解惑栏'\)\}/);
+  const inlineMod = await loadInteractiveUi(`
+    export { default as CompanionInlineRun, useCompanionInlinePractice } from './ui/app/modals/CompanionInlineRun.jsx';
+    export { default as InlineRun } from './ui/review/InlineRun.jsx';
+    export { AppContext } from './ui/app/app-context.js';
+    export { StudyServicesContext } from './ui/study-context.jsx';
+    export { setUiLanguage } from './ui/i18n.js';
+  `);
+  const { CompanionInlineRun, useCompanionInlinePractice, InlineRun, AppContext, StudyServicesContext } = inlineMod.exports;
+
+  // 1. useCompanionInlinePractice builds { Run, load } and delegates load(scope, then) with fresh: true
+  const practiceCalls = [];
+  const hookWrap = (el) => inlineMod.React.createElement(
+    AppContext.Provider,
+    { value: { intents: { practice: (scope, opts) => { practiceCalls.push({ scope, opts }); } } } },
+    el,
+  );
+  const hook = inlineMod.mountHook(() => useCompanionInlinePractice(), undefined, hookWrap);
+  try {
+    assert.equal(hook.current.Run, CompanionInlineRun);
+    const cb = () => {};
+    hook.current.load([{ deckId: 'd-os', cardId: 'q-s1' }], cb);
+    assert.equal(practiceCalls.length, 1);
+    assert.deepEqual(practiceCalls[0].scope, [{ deckId: 'd-os', cardId: 'q-s1' }]);
+    assert.equal(practiceCalls[0].opts.fresh, true);
+    assert.equal(practiceCalls[0].opts.then, cb);
+  } finally {
+    hook.unmount();
+  }
+
+  // 2. CompanionInlineRun blurs focused iframe on mount, intercepts Escape, passes localized backLabel, and gates modal close on host.openModelSettings
+  const keyListeners = [];
+  let iframeBlurred = 0;
+  let closedCount = 0;
+  const modalChanges = [];
+  let openedModelSettings = 0;
+  class StubElement {
+    constructor(tag, selectorMatches = []) {
+      this.tagName = tag;
+      this._matches = new Set(selectorMatches);
+    }
+    closest(sel) {
+      return sel.split(',').some((part) => this._matches.has(part.trim())) ? this : null;
+    }
+  }
+  const prevElement = globalThis.Element;
+  globalThis.Element = StubElement;
+  try {
+    await withBrowserGlobals(async () => {
+      const startedRun = {
+        id: 'run-inline-1',
+        mode: 'path',
+        index: 0,
+        total: 1,
+        complete: false,
+        card: { id: 'q-s1', deckId: 'd-os', kind: 'open', prompt: 'Slide 1 card?' },
+      };
+      const studyValue = {
+        busy: false,
+        call: async () => ({}),
+        act: async () => ({}),
+        notify: noop,
+        openModal: noop,
+        host: {},
+      };
+      const inlineData = { root: 'r', settings: {}, decks: sharedDecks, courses: [], sources: [] };
+      const appValue = {
+        core: { call: async () => ({}), act: async () => ({}), refresh: noop, notify: noop, refs: { dataRef: { current: inlineData } } },
+        nav: { show: { page: noop, source: noop, task: noop, note: noop } },
+        intents: { openRun: async () => true, practice: noop },
+        set: { setModal: (m) => modalChanges.push(m) },
+        data: inlineData,
+        settingsEntry: { openModelSettings: () => { openedModelSettings += 1; } },
+        learn: { openLearningTarget: noop },
+      };
+      inlineMod.exports.setUiLanguage('zh');
+      const mounted = inlineMod.mount(() => inlineMod.React.createElement(
+        StudyServicesContext.Provider,
+        { value: studyValue },
+        inlineMod.React.createElement(
+          AppContext.Provider,
+          { value: appValue },
+          inlineMod.React.createElement(CompanionInlineRun, {
+            started: startedRun,
+            label: '第 1 页 · 1 道题',
+            companionId: 'comp-os',
+            onJumpSlide: noop,
+            onClose: () => { closedCount += 1; },
+            shown: true,
+          }),
+        ),
+      ));
+      try {
+        assert.equal(iframeBlurred, 1, 'mounting CompanionInlineRun must blur a focused stage IFRAME');
+
+        const inlineNode = mounted.find((n) => n.type === InlineRun);
+        assert.ok(inlineNode, 'CompanionInlineRun must render InlineRun');
+        assert.equal(inlineNode.props.backLabel, '回到解惑栏');
+
+        // Verify Escape handling: non-Escape ignored, Escape in an input inside rootRef keeps round open, Escape on body closes round
+        const bodyTarget = new StubElement('BODY');
+        globalThis.document.body = bodyTarget;
+        const inputTarget = new StubElement('INPUT', ['input']);
+        inlineNode.props.rootRef.current = { contains: (node) => node === inputTarget };
+
+        const dispatchKey = (key, target) => {
+          const ev = {
+            key,
+            target,
+            defaultPrevented: false,
+            stopped: false,
+            preventDefault() { this.defaultPrevented = true; },
+            stopPropagation() { this.stopped = true; },
+          };
+          for (const listener of [...keyListeners]) listener(ev);
+          return ev;
+        };
+
+        const enterEv = dispatchKey('Enter', bodyTarget);
+        assert.equal(enterEv.defaultPrevented, false);
+        assert.equal(closedCount, 0);
+
+        const inputEsc = dispatchKey('Escape', inputTarget);
+        assert.equal(inputEsc.defaultPrevented, true, 'Escape inside inline input calls preventDefault to keep outer dialog open');
+        assert.equal(closedCount, 0, 'Escape inside inline input must not close the inline round');
+
+        const bodyEsc = dispatchKey('Escape', bodyTarget);
+        assert.equal(bodyEsc.defaultPrevented, true);
+        assert.equal(bodyEsc.stopped, true);
+        assert.equal(closedCount, 1, 'Escape outside inputs closes the inline round instead of outer companion dialog');
+
+        // Verify onModelSettings closes companion modal only when host has no native openModelSettings
+        inlineNode.props.links.onModelSettings();
+        assert.deepEqual(modalChanges, [null]);
+        assert.equal(openedModelSettings, 1);
+
+        studyValue.host = { openModelSettings: noop };
+        mounted.rerender();
+        const inlineNodeWithHost = mounted.find((n) => n.type === InlineRun);
+        inlineNodeWithHost.props.links.onModelSettings();
+        assert.deepEqual(modalChanges, [null], 'must keep companion modal open when host provides native openModelSettings');
+        assert.equal(openedModelSettings, 2);
+      } finally {
+        mounted.unmount();
+      }
+    }, {
+      document: {
+        activeElement: { tagName: 'IFRAME', blur: () => { iframeBlurred += 1; } },
+      },
+      window: {
+        addEventListener: (type, fn) => { if (type === 'keydown') keyListeners.push(fn); },
+        removeEventListener: (type, fn) => {
+          const idx = keyListeners.indexOf(fn);
+          if (idx >= 0) keyListeners.splice(idx, 1);
+        },
+      },
+    });
+  } finally {
+    if (prevElement === undefined) delete globalThis.Element;
+    else globalThis.Element = prevElement;
+  }
+});
+
+test('companion.get lists a linked question with its edited fill-in-the-blank sentence, blank answer and right option (#1838)', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'study-companion-live-card-'));
+  const svc = new StudyService(join(dir, 'library'));
+  t.after(async () => { await svc.dispose(); await rm(dir, { recursive: true, force: true }); });
+  const htmlFile = join(dir, 'lesson.html');
+  await writeFile(htmlFile, '<!doctype html><html><head><title>Lesson</title></head><body>Lesson</body></html>', 'utf8');
+  const attached = await svc.call('companion.attach', { path: htmlFile, course: 'OS', workspace: dir, allowRememberTrusted: true });
+  await svc.store.update((state) => {
+    state.decks.push({ id: 'edited', title: 'Edited', course: 'OS', cards: [
+      { id: 'blank', kind: 'cloze', topic: 't', prompt: 'Old stem', answer: 'Old answer',
+        cloze: { text: 'A page fault loads a {{b1}}.', answers: [{ id: 'b1', value: 'page' }] } },
+      { id: 'choice', kind: 'quiz', topic: 't', prompt: 'Which one?', answer: 'Old right',
+        options: [{ id: 'a', text: 'Old right', correct: false }, { id: 'b', text: 'New right', correct: true }] },
+    ] });
+  });
+  const fetched = await svc.call('companion.get', { id: attached.companion.id, course: 'OS' });
+  assert.deepEqual(fetched.relatedCards.map((card) => [card.cardId, card.prompt, card.answer]),
+    [['blank', 'A page fault loads a ＿＿.', 'page'], ['choice', 'Which one?', 'New right']]);
 });

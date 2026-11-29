@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { ui, uiFormat } from '../i18n.js';
-import { Badge, Button, Field, Hint, Icon, InlineMessage, ProviderCard, SegmentedControl, Select, TextInput } from '../components/index.js';
+import { Badge, Button, Field, Hint, Icon, InlineMessage, ProviderCard, SegmentedControl, Select, TextArea, TextInput } from '../components/index.js';
+import AgyPrewarmField from './AgyPrewarmField.jsx';
+import { cliDraftOf, cliDraftState } from './cli-draft.js';
 
 const EFFORT_OPTIONS = Object.freeze([
   { value: '', label: 'CLI 默认' },
@@ -96,6 +98,7 @@ function CliControls({ provider, draft, setDraft, locked }) {
           options={EFFORT_OPTIONS.map((item) => ({ value: item.value, label: ui(item.label) }))}
           onChange={(value) => setDraft({ ...draft, effort: value })} />
       </Field>
+      {provider.id === 'agy' && <AgyPrewarmField value={draft.prewarm} disabled={locked} onChange={(prewarm) => setDraft({ ...draft, prewarm })} />}
     </div>
   );
 }
@@ -132,14 +135,21 @@ function CliActionBar({ providerId, active, dirty, working, onActivate, onTest, 
   );
 }
 
+/** What the card keeps of an open: the backend's answer (with the opening note) as it came, { ok: true } when the action only says it worked, null on a refusal. */
+export async function cliOpenResult(openCli, providerId) {
+  const result = await openCli(providerId);
+  if (!result) return null;
+  return typeof result === 'object' ? result : { ok: true };
+}
+
 /* 「在学习库里打开 CLI」: the desktop edition has no main chat, so the local CLI in a command-line window of its own is the chat beside StudyHub.
    Settings only (the first-run and gate cards stay short). The page sends the CLI's name; the program and the folder are the backend's to decide. */
 function CliChatRow({ provider, working, openCli }) {
-  const [opened, setOpened] = useState(false);
+  const [opened, setOpened] = useState(null);
   const tag = `open-${provider.id}`;
   const open = async () => {
-    setOpened(false);
-    if (await openCli(provider.id)) setOpened(true);
+    setOpened(null);
+    setOpened(await cliOpenResult(openCli, provider.id));
   };
   return (
     <div className="desktop-cli__chat" data-desktop-cli-open={provider.id}>
@@ -149,9 +159,31 @@ function CliChatRow({ provider, working, openCli }) {
         </Button>
       </div>
       <Hint>
-        {ui('另开一个命令行窗口和它对话，可以和 StudyHub 左右并排（Win + ← / →）。它能直接读写学习库里的文件，这些改动不经过 StudyHub 的检查。')}
+        {ui('把开场提示粘贴到新窗口，再告诉它要维护哪个题组。例如「把这份试卷录成草稿，检查后把问题列给我」。提示中附有当前学习库的 study-cli 命令。直接改文件不经过 StudyHub 的检查。')}
       </Hint>
-      {opened && <InlineMessage tone="success">{uiFormat('已在学习库目录打开 {0}，在新窗口里和它对话。', [provider.id])}</InlineMessage>}
+      <CliOpenedNote providerId={provider.id} result={opened} />
+    </div>
+  );
+}
+
+/** What 「在学习库里打开 CLI」 did: the window is open, and the opening note is on the clipboard, or shown here to select when the clipboard refused. */
+export function CliOpenedNote({ providerId, result }) {
+  if (!result) return null;
+  if (!result.opening) return <InlineMessage tone="success">{uiFormat('已在学习库目录打开 {0}，在新窗口里和它对话。', [providerId])}</InlineMessage>;
+  if (result.copied) {
+    return (
+      <InlineMessage tone="success">
+        {uiFormat('已在学习库目录打开 {0}；开场提示已复制：先在新窗口里粘贴（右键或 Ctrl + V）并回车，{0} 就知道用 study-cli 读写学习库。', [providerId])}
+      </InlineMessage>
+    );
+  }
+  return (
+    <div className="desktop-cli__opening" data-desktop-cli-opening="">
+      <InlineMessage tone="success">
+        {uiFormat('已在学习库目录打开 {0}，但没能复制开场提示：把下面这段复制下来，粘贴进新窗口并回车，{0} 就知道用 study-cli 读写学习库。', [providerId])}
+      </InlineMessage>
+      <TextArea readOnly rows={6} value={result.opening} aria-label={ui('开场提示')}
+        onFocus={(event) => event.currentTarget.select()} />
     </div>
   );
 }
@@ -185,27 +217,13 @@ function cliConfigMap({ agy, codex }) {
 }
 
 function initialDrafts(configs) {
-  return Object.fromEntries(
-    Object.entries(configs).map(([id, cfg]) => [id, { model: cfg?.model || '', effort: cfg?.effort || '' }]),
-  );
+  return Object.fromEntries(Object.entries(configs).map(([id, cfg]) => [id, cliDraftOf(id, cfg)]));
 }
 
 function pickSelectedProvider(readyProviders, selectedId, mode) {
   return readyProviders.find((item) => item.id === selectedId)
     || readyProviders.find((item) => item.id === mode)
     || readyProviders[0];
-}
-
-function cliDraftState(provider, savedConfig, draft) {
-  const savedModel = savedConfig?.model || '';
-  const savedEffort = savedConfig?.effort || '';
-  const dirty = draft.model !== savedModel || draft.effort !== savedEffort;
-  const payload = {
-    executablePath: provider.executablePath || savedConfig?.executablePath || '',
-    model: draft.model.trim(),
-    effort: draft.effort,
-  };
-  return { dirty, payload };
 }
 
 function ReadyCliFooter({ compact, otherProviders }) {
@@ -227,7 +245,7 @@ function ReadyCliCard({ readyProviders, otherProviders, mode, configs, actions, 
 
   const selected = pickSelectedProvider(readyProviders, selectedId, mode);
   const saved = configs[selected.id] || {};
-  const draft = drafts[selected.id] || { model: saved.model || '', effort: saved.effort || '' };
+  const draft = drafts[selected.id] || cliDraftOf(selected.id, saved);
   const setDraft = (next) => setDrafts((prev) => ({ ...prev, [selected.id]: next }));
   const active = mode === selected.id;
   const { dirty, payload } = cliDraftState(selected, saved, draft);
@@ -241,7 +259,7 @@ function ReadyCliCard({ readyProviders, otherProviders, mode, configs, actions, 
   const activate = async () => {
     setTestResults((prev) => ({ ...prev, [selected.id]: null }));
     const updated = await actions.saveCli(selected.id, payload);
-    if (updated) setDraft({ model: payload.model, effort: payload.effort });
+    if (updated) setDraft(cliDraftOf(selected.id, payload));
   };
   const testCli = async () => {
     setTestResults((prev) => ({ ...prev, [selected.id]: null }));

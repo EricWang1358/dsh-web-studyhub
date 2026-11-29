@@ -36,8 +36,8 @@
     .large-doc__online-steps li::marker { color: var(--accent-text); font-weight: var(--fw-medium); }
     .large-doc__online-steps a { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--accent-text); font-weight: var(--fw-medium); }
     .large-doc__online-steps code { font-family: var(--font-stack-mono); font-size: 0.92em; font-variant-ligatures: none; }
-    .large-doc__summary { margin: 0; font-size: var(--fs-sm); line-height: var(--lh-snug); color: var(--text); }
-    .large-doc__meta { margin: 0; font-size: var(--fs-sm); line-height: var(--lh-snug); color: var(--text-muted); overflow-wrap: anywhere; }
+    .large-doc__summary { margin: 0; font-size: var(--fs-sm); line-height: var(--lh-snug); color: var(--text); max-width: var(--hint-measure, none); }
+    .large-doc__meta { margin: 0; font-size: var(--fs-sm); line-height: var(--lh-snug); color: var(--text-muted); overflow-wrap: anywhere; max-width: var(--hint-measure, none); }
     .large-doc__channels { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-half); }
     .large-doc__channels li { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); font-size: var(--fs-sm); }
     .large-doc__channels a { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--accent-text); overflow-wrap: anywhere; }
@@ -46,9 +46,10 @@
       border: 1px solid var(--line-soft); border-radius: var(--radius-sm); background: var(--bg-sunken);
       font-size: var(--fs-xs); line-height: var(--lh-snug); white-space: pre;
     }
-    .large-doc__detect { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); margin: 0; font-size: var(--fs-sm); color: var(--text-dim); }
+    .large-doc__detect { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); margin: 0; font-size: var(--fs-sm); color: var(--text-dim); max-width: var(--hint-measure, none); }
     .large-doc__detect .large-doc__detect-icon { flex: 0 0 auto; color: var(--info); }
     .large-doc__detect--on .large-doc__detect-icon { color: var(--ok); }
+    .large-doc__alternatives-body { display: grid; gap: var(--space-4); min-width: 0; }
     .large-doc__verified { margin: 0; font-size: var(--fs-sm); color: var(--text-muted); }
     /* Settings: extensions */
     .extensions-settings { display: grid; gap: var(--space-3); }
@@ -62,7 +63,7 @@
     .extensions-settings__endpoint .extensions-settings__endpoint-field { margin: 0; width: 100%; }
     /* The one-click path: install the search extension, build the index of a course */
     .extension-panel { display: grid; gap: var(--space-3); min-width: 0; }
-    .extension-panel__lead { margin: 0; color: var(--text-dim); font-size: var(--fs-sm); line-height: var(--lh-snug); }
+    .extension-panel__lead { margin: 0; color: var(--text-dim); font-size: var(--fs-sm); line-height: var(--lh-snug); max-width: var(--hint-measure, none); }
     .extension-panel__lead--ok { color: var(--text); font-weight: var(--fw-medium); }
     .extension-panel__index { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); min-width: 0; padding: var(--space-3) var(--space-4); border: 1px solid var(--line-soft); border-radius: var(--radius-sm); background: var(--bg-surface); }
     .extension-panel__course .extension-panel__course-label { margin: 0; }

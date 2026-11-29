@@ -4,21 +4,23 @@
 //
 // Run: node --test tests/issue-1459-grade-scale-semantics.test.mjs
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
 import { register } from 'tsx/esm/api';
 import { StudyService } from '../../../lib/service.js';
 import { importExample } from '../../../ui/json-prompts.js';
+import { LEVEL_WORDS } from '../../../ui/mastery-terms.js';
 import { createFakeModel } from '../../../scripts/fake-model.mjs';
 
 const unregisterTsx = register();
 after(() => unregisterTsx?.());
 
-const [{ parseAssistantIntent }, scale] = await Promise.all([
+const [{ parseAssistantIntent }, scale, { FSRS_GRADES }] = await Promise.all([
   import('../src/shell/assistant-intent.ts'),
   import('../src/grade-scale.ts'),
+  import('../src/views/review/review-helpers.ts'),
 ]);
 
 const SOURCE_TEXT = 'Bridge separates an abstraction from its implementation so the two can vary independently.';
@@ -59,10 +61,27 @@ const gradeCtx = (lang = 'zh') => ({
 const previewFor = (grade) => parseAssistantIntent(`把这道题改判为${grade}分`, gradeCtx()).previewMessage;
 
 describe('#1459 · 1) one place describes 0–5, and it keeps the backend pass line', () => {
+  test('the TUI uses the Web self-assessment scale, in both languages', async () => {
+    const web = new URL('../../../ui/', import.meta.url);
+    const [view, english] = await Promise.all([
+      readFile(new URL('review/QuestionRun.jsx', web), 'utf8'),
+      readFile(new URL('locales/en.json', web), 'utf8').then(JSON.parse),
+    ]);
+    const choices = [...view.matchAll(/grade: (\d), label: ui\("([^"]+)"\)/g)]
+      .map(([, grade, label]) => [Number(grade), label, english[label]]);
+    assert.deepEqual(choices, FSRS_GRADES.map(g => [g.grade, g.labelZh, g.labelEn]));
+    for (const [level, zh] of Object.entries(LEVEL_WORDS)) {
+      assert.equal(scale.cardLevelLabel(level, 'zh'), zh);
+      assert.equal(scale.cardLevelLabel(level, 'en'), english[zh]);
+    }
+    assert.equal(scale.cardLevelLabel('older-custom-level', 'en'), 'older-custom-level');
+  });
+
   test('all six grades have words, and only 3–5 count as correct', () => {
     assert.deepEqual(scale.GRADE_SEMANTICS.map((item) => item.grade), [0, 1, 2, 3, 4, 5]);
     assert.deepEqual(scale.GRADE_SEMANTICS.map((item) => item.countsCorrect), [false, false, false, true, true, true]);
-    assert.equal(scale.GRADE_PASS_LINE, 3);
+    assert.equal(scale.countsAsCorrect(2), false);
+    assert.equal(scale.countsAsCorrect(3), true);
   });
 
   test('0 and 1 say different things in both languages', () => {
@@ -85,7 +104,7 @@ describe('#1459 · 1) one place describes 0–5, and it keeps the backend pass l
 });
 
 describe('#1459 · 2) the adjustment preview says what the grade means', () => {
-  test('0, 1 and 2 are three different previews, all still “not mastered”', () => {
+  test('0, 1 and 2 are three different previews, all below the pass line', () => {
     const zero = previewFor(0);
     const one = previewFor(1);
     const two = previewFor(2);
@@ -94,14 +113,14 @@ describe('#1459 · 2) the adjustment preview says what the grade means', () => {
     assert.match(two, /接近正确/);
     assert.notEqual(zero, one);
     assert.notEqual(one, two);
-    for (const message of [zero, one, two]) assert.match(message, /仍算未掌握/);
+    for (const message of [zero, one, two]) assert.match(message, /本题未达标/);
   });
 
-  test('3–5 read as correct and keep the existing “掌握” wording', () => {
+  test('3–5 pass this answer without promising card mastery', () => {
     for (const grade of [3, 4, 5]) {
       const message = previewFor(grade);
-      assert.match(message, /判定为掌握/, String(grade));
-      assert.doesNotMatch(message, /仍算未掌握/, String(grade));
+      assert.match(message, /本题达标/, String(grade));
+      assert.doesNotMatch(message, /本题未达标/, String(grade));
     }
     assert.match(previewFor(3), /正确（及格）/);
     assert.match(previewFor(4), /良好/);
@@ -114,7 +133,7 @@ describe('#1459 · 2) the adjustment preview says what the grade means', () => {
     const one = parseAssistantIntent('把这道题改判为1分', gradeCtx('en')).previewMessage;
     assert.match(zero, /No answer/);
     assert.match(one, /small part/);
-    assert.match(zero, /still not mastered/);
+    assert.match(zero, /did not pass/);
     assert.notEqual(zero, one);
   });
 });

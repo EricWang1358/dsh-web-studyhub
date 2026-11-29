@@ -4,7 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { StudyService } from '../lib/service.js';
-import { blogGenerationSystem } from '../lib/blog-generation.js';
+import { blogGenerationInput, blogGenerationSystem } from '../lib/blog-generation.js';
 
 /* 写笔记 from a question: asking again for the same question opens the note that is already there instead of adding another with the same title; and the AI draft
    says what it is expected to use before it is started (usage.estimate, feature note). */
@@ -73,4 +73,100 @@ test('the AI draft has an estimate of its own, from the same prompt the draft se
   const two = await service.call('usage.estimate', { feature: 'note', id: bigger.id });
   assert.ok(two.totalTokens.high > estimate.totalTokens.high, 'more questions, a longer article');
   await assert.rejects(service.call('usage.estimate', { feature: 'note', id: 'gone' }), /note/i);
+});
+
+test('#1825: blogGenerationInput scopes attempts by deckId, excludes invalid/unverified attempts, and reads updated cloze content', () => {
+  const state = {
+    decks: [
+      {
+        id: 'deck-a',
+        title: 'Deck A',
+        cards: [
+          { id: 'q1', kind: 'flashcard', topic: 'Net', prompt: 'Deck A q1', answer: 'Answer A' },
+        ],
+      },
+      {
+        id: 'deck-b',
+        title: 'Deck B',
+        cards: [
+          { id: 'q1', kind: 'flashcard', topic: 'OS', prompt: 'Deck B q1', answer: 'Answer B' },
+          { id: 'q-fail-then-noise', kind: 'task', topic: 'OS', prompt: 'Implement mutex', answer: 'Use lock' },
+          { id: 'q-self-only', kind: 'task', topic: 'OS', prompt: 'Implement semaphore', answer: 'Use counter' },
+          { id: 'q-legacy', kind: 'flashcard', topic: 'OS', prompt: 'Legacy card', answer: 'Legacy answer' },
+          {
+            id: 'q-cloze',
+            kind: 'cloze',
+            topic: 'Memory',
+            prompt: 'STALE_BLOG_PROMPT',
+            answer: 'STALE_BLOG_ANSWER',
+            explanation: 'Updated explanation',
+            cloze: {
+              text: 'Virtual memory maps {{b1}} to {{b2}}.',
+              answers: [
+                { id: 'b1', value: 'VPN', accept: ['virtual page number'] },
+                { id: 'b2', value: 'PFN' },
+              ],
+            },
+          },
+          {
+            id: 'q-cloze-fallback',
+            kind: 'cloze',
+            topic: 'Memory',
+            prompt: 'Fallback cloze stem',
+            answer: 'Fallback cloze value',
+            cloze: { text: '', answers: [] },
+          },
+        ],
+      },
+    ],
+    attempts: [
+      // Deck A was directly practised; Deck B received only implicit prerequisite credit and an ambiguous legacy record.
+      { id: 'a1', deckId: 'deck-a', quiz_id: 'q1', grade: 4, correct: true, timestamp: '2026-11-28T01:00:00Z' },
+      { id: 'ambiguous', quiz_id: 'q1', grade: 4, correct: true, timestamp: '2026-11-28T01:00:01Z' },
+      { id: 'implicit', deckId: 'deck-b', quiz_id: 'q1', grade: 4, correct: true, implicit: true, timestamp: '2026-11-28T01:00:02Z' },
+      // Real failure on q-fail-then-noise, followed by voided, updatedAfterOpening, retry, and unverified self-report attempts
+      { id: 'f1', deckId: 'deck-b', quiz_id: 'q-fail-then-noise', grade: 1, correct: false, timestamp: '2026-11-28T01:01:00Z' },
+      { id: 'f2', deckId: 'deck-b', quiz_id: 'q-fail-then-noise', grade: 4, correct: true, voidedAt: '2026-11-28T01:02:00Z', timestamp: '2026-11-28T01:02:00Z' },
+      { id: 'f3', deckId: 'deck-b', quiz_id: 'q-fail-then-noise', grade: 4, correct: true, updatedAfterOpening: true, timestamp: '2026-11-28T01:03:00Z' },
+      { id: 'f4', deckId: 'deck-b', quiz_id: 'q-fail-then-noise', grade: 4, correct: true, retry: true, timestamp: '2026-11-28T01:04:00Z' },
+      { id: 'f5', deckId: 'deck-b', quiz_id: 'q-fail-then-noise', grade: 4, correct: true, selfReported: true, unverified: true, assessment: 'self-report', timestamp: '2026-11-28T01:05:00Z' },
+      // Only an unverified self-report on q-self-only
+      { id: 's1', deckId: 'deck-b', quiz_id: 'q-self-only', grade: 4, correct: true, assessment: 'self-report', timestamp: '2026-11-28T01:06:00Z' },
+      // Legacy attempt without deckId on q-legacy still matches
+      { id: 'l1', quiz_id: 'q-legacy', grade: 4, correct: true, timestamp: '2026-11-28T01:07:00Z' },
+    ],
+  };
+
+  const note = {
+    cards: [
+      { deckId: 'deck-b', cardId: 'q1' },
+      { deckId: 'deck-b', cardId: 'q-fail-then-noise' },
+      { deckId: 'deck-b', cardId: 'q-self-only' },
+      { deckId: 'deck-b', cardId: 'q-legacy' },
+      { deckId: 'deck-b', cardId: 'q-cloze' },
+      { deckId: 'deck-b', cardId: 'q-cloze-fallback' },
+    ],
+  };
+
+  const zh = blogGenerationInput(state, note, 'zh');
+  assert.equal(zh[0].latestResult, '未练习', 'Deck B q1 has no direct practice with known ownership');
+  assert.equal(blogGenerationInput(state, { cards: [{ deckId: 'deck-a', cardId: 'q1' }] }, 'zh')[0].latestResult, '已练习');
+  assert.equal(zh[1].latestResult, '需要巩固', 'voided/updatedAfterOpening/retry/self-report must not mask prior failure');
+  assert.equal(zh[2].latestResult, '未练习', 'unverified self-report alone must not mark card as practised');
+  assert.equal(zh[3].latestResult, '已练习', 'legacy attempt without deckId still matches');
+  assert.equal(zh[4].question, 'Virtual memory maps {{b1}} to {{b2}}.');
+  assert.equal(zh[4].answer, 'VPN (virtual page number)；PFN');
+  assert.ok(!zh[4].answer.includes('STALE_BLOG_ANSWER'));
+  assert.equal(zh[5].question, 'Fallback cloze stem');
+  assert.equal(zh[5].answer, 'Fallback cloze value');
+
+  const en = blogGenerationInput(state, note, 'en');
+  assert.equal(en[0].latestResult, 'Unpractised');
+  assert.equal(en[1].latestResult, 'Needs reinforcement');
+  assert.equal(en[2].latestResult, 'Unpractised');
+  assert.equal(en[3].latestResult, 'Practised');
+  assert.equal(en[4].question, 'Virtual memory maps {{b1}} to {{b2}}.');
+  assert.equal(en[4].answer, 'VPN (virtual page number); PFN');
+  assert.equal(en[5].question, 'Fallback cloze stem');
+  assert.equal(en[5].answer, 'Fallback cloze value');
 });

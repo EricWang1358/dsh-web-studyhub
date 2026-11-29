@@ -1,4 +1,4 @@
-/* 这组题掌握度 a% → b% (lib/run-mastery.js): every round that starts stores the mastery of its own questions before the first answer, and its
+/* 本组掌握度 a% → b% (lib/run-mastery.js): every round that starts stores the mastery of its own questions before the first answer, and its
    finished projection carries { before, after } on the same cards. Reader rounds keep their pages' numbers (run.scope); runs stored before 3.6
    (no `run.mastery`) show nothing, except a reader round, whose `before` was kept in `run.reading`. The real runtime runs here; no model, no network. */
 import test from 'node:test';
@@ -7,7 +7,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { StudyService } from '../lib/service.js';
-import { masteryAtStart, masteryBefore, masteryCards, masteryView, scopeSummary } from '../lib/run-mastery.js';
+import { MASTERY_RULE, masteryAtStart, masteryBefore, masteryCards, masteryView, scopeSummary } from '../lib/run-mastery.js';
 import { readingView, scopeSummary as readingScopeSummary } from '../lib/reading-return.js';
 import { startPracticeRun } from '../lib/daily-plan/practice-run.js';
 
@@ -35,7 +35,7 @@ async function fixture(t) {
 /** The stored `before` is the mastery, at the start, of exactly the run's cards (its questions; a reader round's pages). */
 async function assertStoredBefore(f, run, what) {
   const kept = await f.stored(run.id);
-  assert.equal(kept.mastery?.v, 1, `${what}: run.mastery is stored`);
+  assert.equal(kept.mastery?.v, MASTERY_RULE, `${what}: run.mastery is stored under the current rule`);
   const expected = scopeSummary(await f.service.store.read(), masteryCards(kept));
   assert.deepEqual(kept.mastery.before, expected, `${what}: before is the mastery of its own cards`);
   assert.ok(kept.mastery.before.total > 0, `${what}: some questions were measured`);
@@ -173,7 +173,7 @@ test('a daily-plan task whose scope changes after the first answer keeps measuri
   assert.deepEqual(run.mastery.after, scopeSummary(await f.service.store.read(), started.cards));
 });
 
-test('runs stored before 3.6: without the value there is no change to show; an old reader round keeps its own before', async t => {
+test('runs stored before 3.6 or under an earlier rule: there is no change to show, not even for an old reader round', async t => {
   const f = await fixture(t);
   const run = await f.service.call('review.start', { mode: 'path', scope: [{ deckId: 'd', cardId: 'q3' }], fresh: true });
   await f.service.store.update(s => { delete s.runs.find(item => item.id === run.id).mastery; });
@@ -184,9 +184,11 @@ test('runs stored before 3.6: without the value there is no change to show; an o
   const state = await f.service.store.read();
   const legacy = { scope: [{ deckId: 'd', cardId: 'q2' }, { deckId: 'd', cardId: 'q3' }], entries: [],
     reading: { v: 1, documentId: 'doc', sourceId: 'doc-p1', before: { percent: 12, total: 2, state: 'learning', due: 0, weak: 0, fresh: 1 } } };
-  assert.deepEqual(masteryBefore(legacy), legacy.reading.before);
-  assert.equal(readingView(state, legacy).before.percent, 12, 'an old reader round still shows what it stored');
-  assert.equal(masteryView(state, legacy).after.percent, 50);
+  // Its 12% was measured by a rule that counted self-reported tasks: it is not compared with what the same cards read now.
+  assert.equal(masteryBefore(legacy), null);
+  assert.equal(readingView(state, legacy).before, undefined);
+  assert.equal(readingView(state, legacy).after.percent, 50, 'the page still shows where its cards stand');
+  assert.equal(masteryView(state, legacy), null);
   assert.equal(masteryView(state, { entries: [{ deckId: 'd', card: { id: 'q3' } }] }), null);
 });
 
@@ -194,11 +196,12 @@ test('pure: the cards of a round are its questions once each, tail retries left 
   const run = { deckId: 'd', entries: [{ card: { id: 'a' } }, { deckId: 'e', card: { id: 'b' } }, { card: { id: 'a' }, retry: true }] };
   assert.deepEqual(masteryCards(run), [{ deckId: 'd', cardId: 'a' }, { deckId: 'e', cardId: 'b' }]);
   const state = { attempts: [], decks: [{ id: 'd', cards: [{ id: 'a', review: mastered }] }, { id: 'e', cards: [{ id: 'b' }] }] };
-  assert.deepEqual(masteryAtStart(state, run), { v: 1, before: scopeSummary(state, masteryCards(run)), cards: masteryCards(run) });
+  assert.deepEqual(masteryAtStart(state, run), { v: MASTERY_RULE, before: scopeSummary(state, masteryCards(run)), cards: masteryCards(run) });
   // A reader round's measured cards are its own stored page scope: not copied.
   const reader = { ...run, reading: { v: 1 }, scope: [{ deckId: 'e', cardId: 'b' }] };
-  assert.deepEqual(masteryAtStart(state, reader), { v: 1, before: scopeSummary(state, reader.scope) });
-  // A 3.6 run stored before the cards were kept ({ v: 1, before } only) is measured on its questions, as it was.
-  assert.deepEqual(masteryView(state, { ...run, mastery: { v: 1, before: masteryAtStart(state, run).before } }).after, scopeSummary(state, masteryCards(run)));
+  assert.deepEqual(masteryAtStart(state, reader), { v: MASTERY_RULE, before: scopeSummary(state, reader.scope) });
+  // A run stored before the cards were kept ({ v, before } only) is measured on its questions, as it was; a v 1 value is not compared at all.
+  assert.deepEqual(masteryView(state, { ...run, mastery: { v: MASTERY_RULE, before: masteryAtStart(state, run).before } }).after, scopeSummary(state, masteryCards(run)));
+  assert.equal(masteryView(state, { ...run, mastery: { v: 1, before: masteryAtStart(state, run).before } }), null);
   assert.equal(masteryAtStart(state, run).before.percent, 50);
 });

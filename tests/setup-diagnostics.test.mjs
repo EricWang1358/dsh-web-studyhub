@@ -8,6 +8,7 @@ import { classifyFailure } from '../lib/tool-install.js';
 import { LIVE_LOCAL_MESSAGES } from '../lib/live-local-install-text.js';
 import { LIVE_LOOPBACK_MESSAGES } from '../lib/live-loopback-install-text.js';
 import { loadUi } from './helpers/ui-module.mjs';
+import { assertCpuBudget } from './helpers/perf-gate.mjs';
 
 const uiMod = await loadUi(`
   export { default as DiagnosticActions, DiagnosticBar } from './ui/install/DiagnosticActions.jsx';
@@ -142,6 +143,12 @@ test('DiagnosticBar copies through the one CopyDiagnosticsButton: text read when
   shown = draw();
   assert.equal(reads, 1, 'opening the fold reads the text');
   assert.equal(textareaOf(shown).props.value, 'report-1');
+  // While the preview fold is open, copying uses the displayed preview value so async telemetry updates cannot drift between preview and clipboard.
+  textareaOf(shown).props.ref.current = { value: textareaOf(shown).props.value, focus() {} };
+  await find(shown, node => typeof node.props?.onClick === 'function').props.onClick();
+  await flush();
+  assert.deepEqual([reads, written], [1, 'report-1'], 'copy while fold is open preserves what was shown');
+  textareaOf(shown).props.ref.current = null;
   foldOf(shown).props.onToggle(false);
   shown = draw();
   assert.equal(reads, 1, 'a closed fold reads nothing again');
@@ -254,9 +261,11 @@ test('redactSecrets keeps a path its drive and depth and a model URL whole, stil
   assert.equal(redactSecrets(`cookie value ${token} end`), 'cookie value *** end');
   assert.equal(redactSecrets('id eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl end'), 'id *** end');
   const line = 'a-'.repeat(30_000);
-  const started = performance.now();
-  redactSecrets(line);
-  assert.ok(performance.now() - started < 200, `a 60 KB line took ${Math.round(performance.now() - started)} ms`);
+  const { value } = assertCpuBudget(() => redactSecrets(line), {
+    maxMedianMs: 200,
+    label: 'scan a 60 KB diagnostic line',
+  });
+  assert.equal(value, line);
 });
 
 test('one redactor (lib/plain-reason.js redactSecrets) for the copied report, the hand-off and the MinerU daemon log: no secret survives, an ordinary line does', async t => {

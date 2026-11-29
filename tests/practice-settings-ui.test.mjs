@@ -2,7 +2,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { readFile } from 'node:fs/promises';
 import { build } from 'esbuild';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -28,8 +27,8 @@ test('练习 is a category of the common group with its own anchor, available on
   const entry = ssr.SETTINGS_CATEGORIES.find(category => category.id === 'practice');
   assert.ok(entry);
   assert.equal(entry.group, 'common');
-  assert.equal(entry.title, '练习');
-  assert.deepEqual(entry.anchors, ['settings-practice']);
+  assert.equal(entry.title, '练习与复习节奏');
+  assert.deepEqual(entry.anchors, ['settings-practice', 'settings-data', 'settings-exam-alignment']);
   assert.equal(entry.needs, undefined);
   assert.equal(ssr.categoryForAnchor('settings-practice'), 'practice');
   assert.ok(ssr.categoriesFor({}).some(category => category.id === 'practice'));
@@ -45,7 +44,7 @@ test('nothing saved: the defaults show as the contract says, and there is nothin
   assert.doesNotMatch(input(html, 'autopilot'), /checked/);
   assert.match(input(html, 'debrief'), /checked/);
   assert.match(input(html, 'rereadMarks'), /checked/, '今日 「重读 N 段」 is on by default');
-  assert.doesNotMatch(input(html, 'wrongbookClinic'), /checked/, '错题页靶向清零处方 is off by default');
+  assert.equal(input(html, 'wrongbookClinic'), '', 'the contextual clinic has no setting');
   assert.match(html, /<option[^>]*value="20"[^>]*selected|<option[^>]*selected[^>]*value="20"/);
   assert.match(words(html), /每轮题数/);
   assert.match(words(html), /当前是 20 题一轮，新题最多 10 道/);
@@ -71,10 +70,29 @@ test('saved choices are shown, a size outside the list is kept, and 恢复默认
   assert.doesNotMatch(html.match(/<button[^>]*>(?:(?!<\/button>).)*恢复默认/)[0], /disabled/);
 });
 
-test('the pane is one section of the shared settings primitives, with no raw colours', async () => {
-  const source = await readFile(new URL('../ui/settings/PracticePane.jsx', import.meta.url), 'utf8');
-  assert.match(source, /SettingsSection/);
-  assert.doesNotMatch(source, /#[0-9a-fA-F]{3,8}\b|rgb\(|hsl\(|style=\{\{/);
+test('PracticePane renders inside one shared SettingsSection with no inline styles or raw colours', () => {
+  const states = [
+    { lang: 'zh', data: { settings: {} } },
+    { lang: 'zh', data: { settings: { practice: { autopilot: true, roundSize: 30, debrief: false, wrongbookClinic: true } } } },
+    { lang: 'en', data: { settings: {} } },
+  ];
+  try {
+    for (const { lang, data } of states) {
+      ssr.setUiLanguage(lang);
+      const html = pane({ data });
+      assert.equal((html.match(/<fieldset\b[^>]*class="settings-section"/g) || []).length, 1, 'exactly one shared SettingsSection fieldset');
+      assert.match(html, /<fieldset\b[^>]*class="settings-section"[^>]*data-tour="settings-practice"/);
+      assert.match(html, /<legend class="settings-section__title">/);
+      assert.match(html, /<p class="settings-section__lead">/);
+      assert.doesNotMatch(html, /<style\b/i, 'no embedded raw <style> blocks in rendered PracticePane markup');
+      for (const tag of html.match(/<[^>]+>/g) || []) {
+        assert.doesNotMatch(tag, /\sstyle\s*=/i, `no inline styles in rendered PracticePane tag: ${tag}`);
+        assert.doesNotMatch(tag, /\s(?:style|color|bgcolor|fill|stroke)\s*=\s*"[^"]*(?:#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\()/i, `no raw colour attributes in rendered PracticePane tag: ${tag}`);
+      }
+    }
+  } finally {
+    ssr.setUiLanguage('zh');
+  }
 });
 
 test('English: every word of the pane is translated', () => {
@@ -125,7 +143,7 @@ const paneView = (extra = {}) => {
   return { view, calls };
 };
 
-test('a switch saves just its own field at once and shows the choice without waiting for the library', async () => {
+test('PracticePane switches save just their own practice field at once without waiting for the library', async () => {
   const { view, calls } = paneView();
   await named(view, 'autopilot').props.onChange(true);
   assert.deepEqual(calls.map(call => call.slice(0, 2)), [['settings.practice.set', { patch: { autopilot: true } }]]);
@@ -136,12 +154,6 @@ test('a switch saves just its own field at once and shows the choice without wai
   assert.equal(named(view, 'debrief').props.checked, false);
   await named(view, 'rereadMarks').props.onChange(false);
   assert.deepEqual(calls[2].slice(0, 2), ['settings.practice.set', { patch: { rereadMarks: false } }]);
-  await named(view, 'wrongbookClinic').props.onChange(true);
-  assert.deepEqual(calls[3].slice(0, 2), ['settings.practice.set', { patch: { wrongbookClinic: true } }]);
-  assert.equal(named(view, 'wrongbookClinic').props.checked, true);
-  await named(view, 'wrongbookClinic').props.onChange(false);
-  assert.deepEqual(calls[4].slice(0, 2), ['settings.practice.set', { patch: { wrongbookClinic: null } }]);
-  assert.equal(named(view, 'wrongbookClinic').props.checked, false);
   assert.equal(named(view, 'autopilot').props.checked, true, 'the earlier choice stays');
 });
 

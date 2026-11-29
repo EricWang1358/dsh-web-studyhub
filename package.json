@@ -1,6 +1,6 @@
 {
   "name": "@ericwang1358/dsh-daily-flashcard",
-  "version": "5.3.3",
+  "version": "5.5.1",
   "description": "StudyHub: turn your lecture slides into questions that each link back to their page, plus cross-discipline Interactive Companions (offline MathML & sandboxes), review books, mock exams, and FSRS-6 spaced review.",
   "repository": {
     "type": "git",
@@ -167,7 +167,7 @@
     "test:smart": "node scripts/test.mjs --smart",
     "test:fast": "node scripts/test.mjs --fast",
     "case-study": "node scripts/case-study/build.mjs --out docs/case-study/studyhub-case-study.pdf --write-facts",
-    "lint": "eslint --cache --cache-location node_modules/.cache/eslint/ lib scripts tests ui packages eslint.config.js",
+    "lint": "eslint --cache --cache-location node_modules/.cache/eslint/ --max-warnings=0 lib scripts tests ui packages eslint.config.js",
     "lib-graph": "node scripts/qa/lib-graph.mjs",
     "typecheck": "tsc -p .",
     "dev": "node scripts/dev.mjs",
@@ -199,6 +199,7 @@
     "changelog:preview": "node scripts/changelog.mjs --preview",
     "changelog:release": "node scripts/changelog.mjs --release",
     "changelog:seal": "node scripts/changelog.mjs --seal",
+    "doc:drift": "node scripts/doc-drift.mjs",
     "sync:main": "node scripts/sync-main.mjs",
     "release:check": "node scripts/qa/release-artifacts.mjs",
     "site:build": "node scripts/site-build.mjs",

@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import { build } from "esbuild";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { loadInteractiveUi, click, withBrowserGlobals } from "./helpers/react-harness.mjs";
 
 const compiled = await build({
   stdin: { contents: "export { default as ReviewToolbar } from './ui/ReviewToolbar.jsx'; export { StudyServicesContext } from './ui/study-context.jsx'; export { setUiLanguage } from './ui/i18n.js';", resolveDir: process.cwd() },
@@ -184,29 +185,24 @@ test("autopilot countdown renders a progress bar on 下一题 and freezes with .
   assert.match(paused, /--autopilot-ms:900ms/);
 });
 
-const termsButton = (html) => html.match(/<button[^>]*data-usage="review\.terms"[^>]*>(?:(?!<\/button>).)*<\/button>/)?.[0] || "";
-
-test("标生词 sits after 修题, reflects aria-pressed and W shortcut, and stays hidden in exam or complete runs (#1192)", () => {
+test("#1752: six regular controls keep the term action and its shortcut in More", () => {
   setUiLanguage("zh");
-  const idle = render({ feedback: null });
-  const btn = termsButton(idle);
-  assert.match(btn, />标生词<\/button>$/);
+  const props = { onToggleMarkTerms() {}, onToggleSocratic() {} };
+  const idle = render({ feedback: null }, props);
+  assert.equal([...idle.matchAll(/<button\b/g)].length, 6);
+  assert.doesNotMatch(idle, /data-usage="review\.(?:terms|socratic)"/);
+  const btn = item(menuOf({ feedback: null }, props), "标生词");
   assert.match(btn, /data-tour="review-terms"/);
-  assert.match(btn, /class="[^"]*sh-btn--quiet[^"]*tool-action/);
-  assert.match(btn, /aria-pressed="false"/);
+  assert.match(btn, /role="menuitemcheckbox"/);
+  assert.match(btn, /aria-checked="false"/);
   assert.match(btn, /aria-keyshortcuts="W"/);
-  assert.doesNotMatch(btn, /arrow-right/);
-  assert.ok(idle.indexOf('data-usage="review.improve"') < idle.indexOf('data-usage="review.terms"') && idle.indexOf('data-usage="review.terms"') < idle.indexOf("review-more"));
-
-  const pressed = render({ feedback: null }, { markingTerms: true });
-  assert.match(termsButton(pressed), /aria-pressed="true"/);
-
-  assert.equal(termsButton(render({ mode: "exam", feedback: null })), "");
-  assert.equal(termsButton(render({ complete: true, feedback: null })), "");
+  assert.match(item(menuOf({ feedback: null }, { ...props, markingTerms: true }), "标生词"), /aria-checked="true"/);
+  assert.doesNotMatch(menuOf({ mode: "exam", feedback: null }, props), /data-usage="review\.terms"/);
+  assert.doesNotMatch(menuOf({ complete: true, feedback: null }, props), /data-usage="review\.terms"/);
 
   setUiLanguage("en");
   try {
-    assert.match(termsButton(render({ feedback: null })), />Mark words<\/button>$/);
+    assert.match(item(menuOf({ feedback: null }, props), "Mark words"), /review\.terms/);
   } finally { setUiLanguage("zh"); }
 });
 
@@ -256,4 +252,109 @@ test("the More menu has 生词表… beside 出前置题… (only for non-exam r
     assert.match(english, />Word list…</);
     assert.doesNotMatch(english.replace(/data-usage="[^"]*"/g, ""), han);
   } finally { setUiLanguage("zh"); }
+});
+
+const undoButton = (html) => html.match(/<button[^>]*data-usage="review\.undo"[^>]*>(?:(?!<\/button>).)*<\/button>/)?.[0] || "";
+
+test("on a question not yet answered, the undo says it is the previous question's grade, in the quiet ink of its neighbours (#1685)", () => {
+  setUiLanguage("zh");
+  const html = render({ feedback: null, undoable: { attemptId: "a1" } }, { onUndo() {} });
+  const undo = undoButton(html);
+  assert.match(undo, />撤销上一题评分 \(Z\)<\/button>$/, "it names the previous question, not 已记分 (which read as this question being graded)");
+  assert.match(undo, /aria-keyshortcuts="Z"/);
+  const classes = (button) => button.match(/class="([^"]*)"/)?.[1];
+  assert.equal(classes(undo), classes(improveButton(html)), "the same quiet tool as 修题: no accent class of its own");
+  assert.equal(undoButton(render({ feedback: { correct: true }, undoable: { attemptId: "a1" } }, { onUndo() {} })), "", "an answered question has no undo here");
+  setUiLanguage("en");
+  try {
+    assert.match(undoButton(render({ feedback: null, undoable: { attemptId: "a1" } }, { onUndo() {} })), />Undo last grade \(Z\)<\/button>$/);
+  } finally { setUiLanguage("zh"); }
+});
+
+test("the undo of an unanswered question sits in the navigation beside 上一题, gates on state, and clicks through (#1685)", async () => {
+  setUiLanguage("zh");
+  const undoable = { attemptId: "a1", cardId: "q0", entryIndex: 0 };
+  const html = render({ index: 1, feedback: null, undoable }, { onUndo() {} });
+  const navIdx = html.indexOf('class="question-navigation"');
+  const moreIdx = html.indexOf("review-more-trigger");
+  const undoIdx = html.indexOf('data-usage="review.undo"');
+  const prevIdx = html.indexOf('data-usage="review.prev"');
+  const nextIdx = html.indexOf('data-usage="review.next"');
+  assert.ok(navIdx > 0 && moreIdx > navIdx && undoIdx > moreIdx && undoIdx < prevIdx && prevIdx < nextIdx,
+    "undo sits inside .question-navigation right before 上一题");
+  const tools = html.slice(html.indexOf('class="question-tools"'), navIdx);
+  assert.doesNotMatch(tools, /review\.undo/, "no longer in the tool row");
+  // Gating: hidden once answered, when not undoable, in a mock exam, and without the handler.
+  assert.equal(undoButton(render({ index: 1, feedback: { correct: true }, undoable }, { onUndo() {} })), "", "answered");
+  assert.equal(undoButton(render({ index: 1, feedback: null, undoable: null }, { onUndo() {} })), "", "not undoable");
+  assert.equal(undoButton(render({ index: 1, mode: "exam", feedback: null, undoable }, { onUndo() {} })), "", "mock exam");
+  assert.equal(undoButton(render({ index: 1, feedback: null, undoable })), "", "no handler");
+  setUiLanguage("en");
+  try {
+    const english = render({ index: 1, feedback: null, undoable }, { onUndo() {} });
+    assert.match(undoButton(english), />Undo last grade \(Z\)<\/button>$/);
+    assert.ok(english.indexOf('class="question-navigation"') < english.indexOf('data-usage="review.undo"')
+      && english.indexOf('data-usage="review.undo"') < english.indexOf('data-usage="review.prev"'), "en: same place");
+    assert.doesNotMatch(english.replace(/data-usage="[^"]*"/g, ""), han);
+  } finally { setUiLanguage("zh"); }
+
+  // Click calls onUndo; a busy page locks it.
+  const ui = await loadInteractiveUi(`
+    export { default as ReviewToolbar } from './ui/ReviewToolbar.jsx';
+    export { StudyServicesContext } from './ui/study-context.jsx';
+    export { setUiLanguage } from './ui/i18n.js';
+  `);
+  await withBrowserGlobals(async () => {
+    ui.exports.setUiLanguage("zh");
+    let undoCalls = 0;
+    const mountToolbar = (busy) => ui.mount(() => ui.React.createElement(
+      ui.exports.StudyServicesContext.Provider,
+      { value: { busy } },
+      ui.React.createElement(ui.exports.ReviewToolbar, {
+        run: { ...baseRun, index: 1, feedback: null, undoable },
+        onToggleHelp() {}, onAsk() {}, onImprove() {}, onSlay() {}, onNote() {}, onReviewAction() {},
+        onUndo: () => { undoCalls += 1; },
+      }),
+    ));
+    const idle = mountToolbar(false);
+    try {
+      const target = idle.find((n) => n.type === "button" && n.props?.["data-usage"] === "review.undo");
+      assert.ok(target, "the undo button mounts");
+      assert.equal(target.props["aria-keyshortcuts"], "Z");
+      await idle.act(() => click(target));
+      assert.equal(undoCalls, 1, "clicking calls onUndo");
+    } finally { idle.unmount(); }
+    const locked = mountToolbar(true);
+    try {
+      const target = locked.find((n) => n.type === "button" && n.props?.["data-usage"] === "review.undo");
+      assert.ok(target, "the locked undo button mounts");
+      assert.equal(target.props.disabled || target.props["aria-disabled"] === "true", true, "busy locks it");
+    } finally { locked.unmount(); }
+  });
+});
+
+// Issue #1449 item 12: a question being graded or sitting in a running exam is not slain; the control says so, in both languages.
+const slayButton = (html) => html.match(/<button[^>]*role="menuitem"[^>]*>(?:(?!<\/button>).)*(?:斩掉此题|Retire question)<\/span><\/button>/)?.[0] || "";
+
+test("斩掉此题 is disabled while the question is graded in the background and in a running exam, and enabled otherwise", () => {
+  setUiLanguage("zh");
+  assert.doesNotMatch(slayButton(menuOf({ feedback: null })), /disabled/);
+  assert.match(slayButton(menuOf({ feedback: null, grading: true })), /disabled/);
+  assert.match(slayButton(menuOf({ feedback: null, mode: "exam" })), /disabled/);
+  assert.match(menuOf({ feedback: null, grading: true }), /这道题正在批改，等结果出来再斩/);
+  assert.match(menuOf({ feedback: null, mode: "exam" }), /模拟考试里的题不能斩/);
+  setUiLanguage("en");
+  try {
+    const grading = menuOf({ feedback: null, grading: true });
+    assert.match(slayButton(grading), /disabled/);
+    assert.match(grading, /This question is being graded\. Retire it once the result is in/);
+    assert.doesNotMatch(grading.replace(/data-usage="[^"]*"/g, ""), han);
+  } finally { setUiLanguage("zh"); }
+});
+
+test("#1752: an item of 更多 that is still working shows it on 更多, which is what stays on screen after the menu closes", () => {
+  setUiLanguage("zh");
+  const trigger = (resourceActions) => render({ feedback: null }, { resourceActions }).match(/<button[^>]*review-more-trigger[^>]*>/)?.[0] || "";
+  assert.match(trigger([{ id: "sidebar-run", label: "在右栏打开", busy: true, disabled: true, run() {} }]), /aria-busy="true"/);
+  assert.doesNotMatch(trigger([{ id: "sidebar-run", label: "在右栏打开", busy: false, run() {} }]), /aria-busy/);
 });

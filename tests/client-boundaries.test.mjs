@@ -18,11 +18,9 @@ const packageId = '@ericwang1358/dsh-daily-flashcard';
 // caches and stylesheet ownership with the parent plugin, not another plugin.
 
 test('generated native modules resolve through classic chunk factories and share host React', async () => {
-  // Assert before importing: the old script ran shared builds on import and had
-  // no isolated build face. This witnesses the missing distribution boundary.
-  const source = await readFile(new URL('../scripts/build.mjs', import.meta.url), 'utf8');
-  assert.match(source, /export async function buildHostClient/);
   const { buildHostClient, buildPreview } = await import('../scripts/build.mjs');
+  assert.equal(typeof buildHostClient, 'function');
+  assert.equal(typeof buildPreview, 'function');
   const result = await buildHostClient({ write: false });
   const files = new Map(result.outputFiles.map(file => [basename(file.path), file.text]));
   assert.ok(files.size > 5, 'features and shared dependencies must be separate emitted modules');
@@ -129,8 +127,10 @@ test('generated native modules resolve through classic chunk factories and share
   }
   const notesEntry = Object.entries(result.metafile.outputs).find(([, record]) => record.entryPoint === 'ui/BlogNotes.jsx');
   assert.ok(notesEntry);
-  const settingsPanes = (await readFile('ui/settings-groups.js', 'utf8')).match(/^  category\(\{ id:/gm).length;
-  assert.equal(lazyLoads.length, 27 + settingsPanes, 'the sixteen views (notes, skeleton, workflows, graph, audio usage, reader, live class, tasks, guided study, statistics, mock exam, exam prep, exam coach, outline, review book, board; the review-book editor loads inside the review book), 看原页 (pdf.js), the Select and Combobox popups (Base UI), the audio setup guide of the voice button, the depth and cost matrix in the more options of 创建题组 and the line of rough costs beside its presets (both ui/presets/PresetsFold.jsx), 知识点查缺 on the draft page (ui/coverage/PointGaps.jsx), the local PDF converter of 添加资料 and of the large-document card (ui/PdfConversion.jsx), the post-answer learning loop panels (SimilarTry and RetellPanel), 找功能 (the sheet and its index, ui/finder/FinderSheet.jsx) and one pane per settings category');
+  // #1753 (settings navigation consolidation) writes a category as position arguments — `category('appearance', 'common', …)` — instead of one object literal.
+  const settingsPanes = (await readFile('ui/settings-groups.js', 'utf8')).match(/^  category\(/gm).length;
+  // #1198 added the exam hub as a seventeenth deferred view (ui/workspace-views.jsx) and the settings consolidation (#1753) kept one lazy pane per category.
+  assert.equal(lazyLoads.length, 30 + settingsPanes, 'the seventeen views (notes, skeleton, workflows, graph, audio usage, reader, live class, tasks, guided study, statistics, mock exam, exam prep, exam coach, outline, review book, board, exam hub; the review-book editor loads inside the review book), 看原页 (pdf.js), the Select and Combobox popups (Base UI), the audio setup guide of the voice button, the depth and cost matrix in the more options of 创建题组 and the line of rough costs beside its presets (both ui/presets/PresetsFold.jsx), 知识点查缺 on the draft page (ui/coverage/PointGaps.jsx), the local PDF converter of 添加资料 and of the large-document card (ui/PdfConversion.jsx), the PDF conversion cards and history on 资料 (ui/PdfConvertJob.jsx, which in turn lazy-loads ui/PdfExternalConvertGuide.jsx), AI 重新分段… on a row of the 资料 page (ui/document-preview/reader/OutlineDialog.jsx), the post-answer learning loop panels (SimilarTry and RetellPanel), 找功能 (the sheet and its index, ui/finder/FinderSheet.jsx) and one pane per settings category');
   // A lazily loaded view may declare its own (the review-book editor inside the review book): load until no new boundary appears.
   for (let loaded = 0; loaded < lazyLoads.length;) { const batch = lazyLoads.slice(loaded); loaded = lazyLoads.length; await Promise.all(batch.map(load => load())); }
   // 看原页 asks pdf.js's wasm decoders, CMaps and fonts from its own lazily loaded chunks (assets/*.js); load each the way the peek does.
@@ -216,6 +216,12 @@ test('generated native modules resolve through classic chunk factories and share
   for (const [entryPoint, verify] of [
     ['ui/desk-atelier/DeskAtelierPanel.jsx', module => assert.equal(typeof module.default, 'function')],
     ['ui/desk-atelier/DeskChimeDialog.jsx', module => assert.equal(typeof module.default, 'function')],
+    // 极简模式 stops a playing soundscape through a dynamic import of the engine (ui/desk-atelier/DeskAtelierButton.jsx).
+    ['ui/desk-atelier/soundscape-engine.js', module => {
+      assert.equal(typeof module.startSoundscape, 'function');
+      assert.equal(typeof module.stopSoundscape, 'function');
+      assert.equal(typeof module.toggleSoundscape, 'function');
+    }],
     ['ui/desk-atelier/soundscape-assets.js', module => {
       assert.equal(Object.keys(module.SOUNDSCAPE_DATA_URIS || {}).length, 5, 'all 5 CC0 ambient channels are present');
       assert.equal(Object.keys(module.SOUNDSCAPE_CHANNEL_GAINS || {}).length, 5, 'all 5 ambient channel gains are present');

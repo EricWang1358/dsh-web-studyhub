@@ -48,9 +48,10 @@ test('only sidebar pages have a navigation label (a return from settings says �
   assert.equal(navLabelOf('live'), '课堂实录');
   assert.equal(navLabelOf('audio'), '音频转写');
   assert.equal(navLabelOf('book'), '复习全书', 'the review book has a sidebar entry (3.4.1)');
-  assert.equal(pageOf('book').group, 'practice', '更多 › 练习与复习 since #654');
+  assert.equal(pageOf('book').parent, 'outline', '复习全书 is grouped under 总纲');
   assert.equal(pageOf('book').glyph, 'book');
-  for (const id of ['settings', 'review', 'draft', 'manage', 'graph', 'outline', 'nope']) assert.equal(navLabelOf(id), undefined, id);
+  assert.equal(navLabelOf('outline'), '总纲');
+  for (const id of ['settings', 'review', 'draft', 'manage', 'nope']) assert.equal(navLabelOf(id), undefined, id);
 });
 
 test('availability reads the registry and matches the table it replaced', () => {
@@ -73,6 +74,9 @@ test('availability reads the registry and matches the table it replaced', () => 
   const data = { contexts: ['bank', 'study'] };
   assert.equal(pageAvailable(data, 'library'), true);
   assert.equal(pageAvailable(data, 'generate'), false);
+  assert.equal(pageAvailable(data, 'examhub'), true);
+  assert.equal(pageAvailable({ contexts: ['materials', 'generation'], features: { examBlueprint: true } }, 'examhub'), true);
+  assert.equal(pageAvailable({ contexts: ['materials', 'generation'] }, 'examhub'), false);
   assert.equal(pageAvailable({}, 'generate'), true, 'an older host without a capability list offers everything');
   assert.equal(pageAvailable(data, 'board'), true);
   assert.equal(hasContext(data, 'audio'), false);

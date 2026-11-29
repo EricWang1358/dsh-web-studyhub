@@ -25,6 +25,43 @@
     .wb-retrain .wb-retrain__seg { flex-wrap: wrap; max-width: 100%; }
     /* The tooltip anchor that says why a choice is disabled: it holds the choices, so it must not shrink them. */
     .wb-retrain-pick { display: flex; max-width: 100%; }
+    /* Secondary diagnostics fold: keeps clinic, rubric skills, recommendations and distribution behind one quiet disclosure so wrong questions sit above the fold. */
+    .wb-diagnostics-fold {
+      border-top: 1px solid var(--line-soft);
+      border-bottom: 1px solid var(--line-soft);
+      padding-block: var(--space-2);
+    }
+    .wb-diagnostics-fold__summary {
+      display: flex;
+      align-items: baseline;
+      flex-wrap: nowrap;
+      gap: var(--space-2);
+      min-width: 0;
+      --sh-summary-marker-gap: 0;
+      cursor: pointer;
+      color: var(--text-dim);
+      font-size: var(--fs-md);
+      font-weight: var(--fw-medium);
+    }
+    .wb-diagnostics-fold__summary:hover { color: var(--text); }
+    .wb-diagnostics-fold__title { flex: none; white-space: nowrap; color: inherit; }
+    .wb-diagnostics-fold__meta {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: var(--fs-sm);
+      font-weight: var(--fw-regular);
+      font-variant-numeric: tabular-nums;
+    }
+    .wb-diagnostics-fold__body {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--space-3);
+      min-width: 0;
+      padding-top: var(--space-3);
+    }
+    .wb-diagnostics-fold__body .wb-dist { margin-bottom: 0; }
     /* recommendations — one line from the first paint (#206): loading, empty and found all fit it, so the answer never moves the list below. */
     .wb-recs {
       display: grid;
@@ -51,7 +88,7 @@
       font-family: var(--font-display);
       font-size: var(--fs-lg);
     }
-    .wb-recs-spacer { flex: none; width: 32px; height: 32px; }
+    .wb-recs-spacer { width: var(--control-h-sm, 32px); height: var(--control-h-sm, 32px); }
     .wb-recs-status { grid-column: 2; min-width: 0; margin: 0; font-size: var(--fs-sm); }
     .wb-recs-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); min-width: 0; }
     .wb-recs-body > p { margin: 0; font-size: var(--fs-md); }
@@ -322,7 +359,7 @@
       background: var(--ok-bg);
     }
     .wb-cleared-history { display: flex; justify-content: center; margin-top: var(--space-2-5); font-variant-numeric: tabular-nums; }
-    /* ── 靶向清零处方 (opt-in via settings.practice.wrongbookClinic) ── */
+    /* ── 靶向清零处方 ── */
     .wb-clinic {
       display: grid;
       grid-template-columns: minmax(0, 1fr);
@@ -349,14 +386,6 @@
       font-weight: var(--fw-medium);
     }
     .wb-clinic-lead { font-size: var(--fs-sm); }
-    .wb-clinic-hide { margin-inline-start: auto; }
-    .wb-plan-offer {
-      display: flex;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: var(--space-2);
-    }
-    .wb-plan-offer__hint { font-size: var(--fs-sm); }
     .wb-clinic-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
     .wb-clinic-item {
       display: flex;
@@ -384,7 +413,6 @@
       .wb-retrain > .wb-retrain__btn { width: 100%; }
       .wb-retrain .wb-retrain__seg, .wb-retrain-pick { width: 100%; }
       .wb-retrain .wb-retrain__seg-item { flex: 1 1 100%; min-width: 0; justify-content: flex-start; white-space: normal; text-align: left; }
-      .wb-recs-spacer { display: none; }
       .wb-meta { width: auto; max-width: 9em; }
       .wb-row-line .wb-prompt, .wb-rec-line .wb-prompt { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
       .wb-row.is-open .wb-row-line .wb-prompt { display: block; -webkit-line-clamp: unset; overflow: visible; }

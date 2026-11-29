@@ -9,17 +9,35 @@ import { createPreviewServer, previewCall } from '../scripts/preview-server.mjs'
 import { buildPreview } from '../scripts/build.mjs';
 import { build } from 'esbuild';
 import { launchChromium } from '../scripts/qa/browser.mjs';
-import { revealNavRow } from '../scripts/qa/nav-reveal.mjs';
+import { revealNavRow, revealExamStep } from '../scripts/qa/nav-reveal.mjs';
+import { confirmStart } from '../scripts/qa/confirm-start.mjs';
 
-/* #1197 browser acceptance:
+/* #1197 browser acceptance, with the one source of the page heading (#1752):
    A course with chaptered PDF materials and NO skeleton:
-   1. On the practice page at 1280 and 420 px (zh and en), `.review-heading-links` shows `出处 · {资料名} › {章名}` / `Source · ...`,
-      truncates long titles inside a single line without overflowing horizontally or squeezing other links, carries the full path in Tooltip
-      (never `title=`), and stays absent in exam mode.
-   2. Clicking `出处` opens the course outline with the cited document and chapter expanded and scrolled into view, and the outline header
-      back button returns directly to the same question. */
+   1. On the practice page at 1280 and 420 px (zh and en), `.review-heading-links` shows `出处 · {章名}` / `Source · {章名}` (the material's name
+      when it has no chapter), truncates long titles inside a single line without overflowing horizontally or squeezing other links, carries the
+      full path 资料名 › 章名 in Tooltip (never `title=`), and stays absent in exam mode.
+   2. Clicking 出处 opens the material at the cited page (the 对照栏 beside a wide question, the reader over a narrow one); the question stays behind
+      it and its own way back returns to the same question.
+   3. 更多 › 在总纲中查看 opens the course outline with the cited document and chapter expanded and scrolled into view, and the page's one return
+      (in the top bar) goes directly back to the same question. */
+
+/* The way back from a source opened by a link of the question, in both languages: the 对照栏 beside a wide page (关闭资料栏), the reader over a narrow one
+   (回到这道题). tests/helpers/source-column.mjs does this in Chinese only. */
+async function leaveSource(page) {
+  const column = page.locator('.source-column');
+  if (await column.count()) {
+    await column.getByRole('button', { name: /^(关闭资料栏|Close the source column)$/ }).click();
+    await column.waitFor({ state: 'detached', timeout: 15000 });
+    return;
+  }
+  await page.locator('.study-document-viewer').getByRole('button', { name: /^(回到这道题|Back to this question)$/ }).click();
+}
 
 const COURSE = 'Distributed Systems';
+/* The header's links are drawn left by their own padding so their words line up with the title (.sh-hang-row, #1797): a small button's box may start that far
+   outside the header (12px and its hairline, and a pixel of rounding), inside the page's gutter, never outside the window. */
+const HANG = 14;
 const DOC_TITLE = 'Distributed Systems Lecture Notes';
 const DECK_TITLE = 'Consensus & Replication';
 const CHAPTERS = [
@@ -31,6 +49,12 @@ const CHAPTERS = [
   'Two-Phase Commit',
 ];
 const at = '2026-10-05T08:00:00.000Z';
+/** 更多 › 在总纲中查看. The item is there once the question's place is read, which is when the heading names the chapter. */
+async function openOutlineFromQuestion(page, chapter) {
+  await page.locator('[data-review-place]', { hasText: chapter.slice(0, 12) }).waitFor({ state: 'visible', timeout: 30000 });
+  await page.locator('.review-more-trigger').click();
+  await page.getByRole('menuitem', { name: /在总纲中查看|View in course outline/ }).click();
+}
 const quoteOf = (index) => `Chapter ${index + 1} (${CHAPTERS[index]}) guarantees monotonic safety across replicas.`;
 
 async function seedLibrary(t) {
@@ -102,12 +126,14 @@ const WORDS = {
   zh: {
     start: `开始学习 ${DECK_TITLE}`,
     prefix: '出处 ·',
+    tooltip: '打开出处：',
     outlineHeading: new RegExp(`总纲 · ${COURSE}`),
     backToQuestion: /回到之前的第 1 题/,
   },
   en: {
     start: `Start studying ${DECK_TITLE}`,
     prefix: 'Source ·',
+    tooltip: 'Open source:',
     outlineHeading: new RegExp(`Course outline · ${COURSE}`),
     backToQuestion: /Return to previous question \(1\)/,
   },
@@ -141,9 +167,12 @@ test('question source place renders cleanly at 1280 and 420 px, hides in exam mo
 
       await page.goto(server.url);
       await page.getByRole('button', { name: words.start }).first().click();
+      await confirmStart(page);
 
       const placeLocator = page.locator('[data-review-place]');
       await placeLocator.waitFor({ state: 'visible', timeout: 30000 });
+      // The line first shows the material and page; the chapter replaces it once the outline is read, which a slow machine does after this button is up.
+      await placeLocator.filter({ hasText: CHAPTERS[2] }).waitFor({ state: 'visible', timeout: 30000 });
 
       const metrics = await page.evaluate(() => {
         const box = (el) => {
@@ -168,21 +197,21 @@ test('question source place renders cleanly at 1280 and 420 px, hides in exam mo
         };
       });
 
-      assert.equal(metrics.placeTag, 'BUTTON', `${where}: clickable outline button when course has materials`);
-      assert.ok(metrics.placeText.startsWith(`${words.prefix} ${DOC_TITLE} › ${CHAPTERS[2].slice(0, 12)}`), `${where}: shows doc › chapter (${metrics.placeText})`);
+      assert.equal(metrics.placeTag, 'BUTTON', `${where}: the source is a button`);
+      assert.equal(metrics.placeText, `${words.prefix} ${CHAPTERS[2]}`, `${where}: the place names the chapter it opens (${metrics.placeText})`);
       assert.equal(metrics.hasTitleAttr, false, `${where}: uses Tooltip, never HTML title=`);
       assert.equal(metrics.hasSkeleton, false, `${where}: test course has no skeleton`);
       assert.ok(metrics.scrollWidth <= metrics.viewport, `${where}: no horizontal overflow (${metrics.scrollWidth} > ${metrics.viewport})`);
       assert.equal(metrics.linksCut, false, `${where}: review-heading-links does not overflow horizontally`);
       assert.ok(metrics.placeBox.height <= 44, `${where}: place button stays single-line (${metrics.placeBox.height}px)`);
       assert.ok(
-        metrics.placeBox.left >= metrics.headerBox.left - 1 && metrics.placeBox.right <= Math.min(metrics.headerBox.right, metrics.viewport) + 1,
+        metrics.placeBox.left >= Math.max(0, metrics.headerBox.left - HANG) && metrics.placeBox.right <= Math.min(metrics.headerBox.right, metrics.viewport) + 1,
         `${where}: place fits inside heading bounds`,
       );
       for (const child of metrics.children) {
         if (child.box.width === 0) continue;
         assert.ok(
-          child.box.left >= metrics.headerBox.left - 1 && child.box.right <= Math.min(metrics.headerBox.right, metrics.viewport) + 1,
+          child.box.left >= Math.max(0, metrics.headerBox.left - HANG) && child.box.right <= Math.min(metrics.headerBox.right, metrics.viewport) + 1,
           `${where}: link child (${child.cls}) fits within header/viewport`,
         );
       }
@@ -194,11 +223,28 @@ test('question source place renders cleanly at 1280 and 420 px, hides in exam mo
       }
 
       await placeLocator.hover();
-      const tooltip = page.locator('[role="tooltip"]', { hasText: CHAPTERS[2] }).first();
+      const tooltip = page.locator('[role="tooltip"]', { hasText: `${DOC_TITLE} › ${CHAPTERS[2]}` }).first();
       await tooltip.waitFor({ state: 'visible', timeout: 10000 });
+      assert.match(await tooltip.innerText(), new RegExp(`^${words.tooltip}`), `${where}: the tip says it opens the source`);
 
-      // Click 出处 -> navigates to course outline, expands target document & chapter #2, scrolls into view, and returns cleanly.
+      // Click 出处 -> opens the material at the cited page (对照栏 beside a wide question, the reader over a narrow one); the question stays behind it
+      // (#1752: the place opens the source, and 更多 › 在总纲中查看 opens the outline).
       await placeLocator.click();
+      const viewer = page.locator('.study-document-viewer');
+      await viewer.waitFor({ timeout: 30000 });
+      await viewer.locator('.reader-section[data-study-page="3"]').waitFor({ timeout: 30000 });
+      assert.match(await viewer.innerText(), /Consensus, Paxos/, `${where}: the reader shows the cited chapter`);
+      const citedInView = await viewer.locator('.reader-section[data-study-page="3"]').evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        return box.bottom > 0 && box.top < window.innerHeight;
+      });
+      assert.ok(citedInView, `${where}: the reader opens at the cited page`);
+      assert.match(await page.locator('.question').innerText(), /leader election safety/i, `${where}: the question stands behind the source`);
+      await leaveSource(page);
+
+      // 更多 › 在总纲中查看 -> course outline, expands target document & chapter #2, scrolls into view, and returns cleanly.
+      await page.mouse.move(0, 0);
+      await openOutlineFromQuestion(page, CHAPTERS[2]);
       await page.locator('.outline-tree').waitFor({ timeout: 30000 });
       assert.match(await page.locator('.outline-page h1').innerText(), words.outlineHeading, `${where}: navigated to course outline`);
 
@@ -228,6 +274,10 @@ test('question source place renders cleanly at 1280 and 420 px, hides in exam mo
       await page.locator('[data-review-place]').waitFor({ state: 'visible', timeout: 30000 });
       assert.match(await page.locator('.question').innerText(), /leader election safety/i, `${where}: returned to the same question`);
 
+      // The heading's own click is the material, at the cited page.
+      await page.locator('[data-review-place]').click();
+      await page.locator('.study-document-viewer .reader-section[data-study-page="3"]').waitFor({ state: 'visible', timeout: 60000 });
+
       assert.deepEqual(errors, [], `${where}: zero page errors`);
 
       for (const openRun of (await previewCall(server, 'snapshot', {})).runs || []) {
@@ -243,6 +293,7 @@ test('question source place renders cleanly at 1280 and 420 px, hides in exam mo
   await examPage.addInitScript(() => { localStorage.setItem('study-ui-language', 'zh'); localStorage.setItem('study-autopilot', 'off'); });
   await examPage.goto(server.url);
   await examPage.getByRole('button', { name: WORDS.zh.start }).first().click();
+  await confirmStart(examPage);
   await examPage.locator('[data-review-place]').waitFor({ state: 'visible', timeout: 30000 });
   // Answer Q1 -> Next -> Q2 shows Replication Logs -> Answer Q2 -> Finish -> round complete hides 出处.
   await examPage.locator('.option', { hasText: 'Majority quorum' }).click();
@@ -253,7 +304,7 @@ test('question source place renders cleanly at 1280 and 420 px, hides in exam mo
   await examPage.locator('.result-page').waitFor({ state: 'visible', timeout: 15000 });
   assert.equal(await examPage.locator('[data-review-place]').count(), 0, 'completed round hides 出处');
 
-  const entry = await revealNavRow(examPage, 'exam');
+  const entry = await revealExamStep(examPage, 'mock');
   await entry.dispatchEvent('click');
   await examPage.locator('.es-sheet').waitFor({ timeout: 30000 });
   await examPage.getByRole('button', { name: '开始考试' }).click();
@@ -417,9 +468,10 @@ test('outline target resets stale deck filter, restores filter without target, c
     // Return to library, practise Deck B, and click 出处 -> filter resets to all decks and Deck B chapter #2 expands into viewport.
     await page.locator('.outline-header').getByRole('button', { name: '返回学习库' }).click();
     await page.getByRole('button', { name: '开始学习 Replication Deck' }).first().click();
+    await confirmStart(page);
     const place = page.locator('[data-review-place]');
     await place.waitFor({ state: 'visible', timeout: 30000 });
-    await place.click();
+    await openOutlineFromQuestion(page, BOOK2_CHAPTERS[2]);
 
     await page.locator('.outline-tree').waitFor({ timeout: 30000 });
     assert.equal(await page.locator('.context-return').count(), 0, 'outline from review hides duplicate .context-return banner');
@@ -441,11 +493,11 @@ test('outline target resets stale deck filter, restores filter without target, c
     // Missing target row in Outline notifies instead of failing silently.
     await page.locator('.outline-header').getByRole('button', { name: /回到之前的第 1 题/ }).click();
     await place.waitFor({ state: 'visible', timeout: 30000 });
-    let stripNextOutline = true;
+    // Every course.outline answer leaves the document out while the route is on, not only the first: the return above (review.move) bumps the
+    // library revision, and when the poll brings it in while the outline is loading, the page reads the outline again and drops the first answer.
     const stripHandler = async (route) => {
       const body = route.request().postData() || '';
-      if (stripNextOutline && /"action":"course\.outline"/.test(body)) {
-        stripNextOutline = false;
+      if (/"action":"course\.outline"/.test(body)) {
         const response = await route.fetch();
         const json = await response.json();
         if (json?.value) {
@@ -462,10 +514,11 @@ test('outline target resets stale deck filter, restores filter without target, c
       await route.continue();
     };
     await page.route('**/api/call', stripHandler);
-    await place.click();
+    await openOutlineFromQuestion(page, BOOK2_CHAPTERS[2]);
     await page.locator('.outline-tree').waitFor({ timeout: 30000 });
     await page.locator('.sh-toasts .sh-toast', { hasText: '没有在总纲里找到这道题的出处' }).waitFor({ state: 'visible', timeout: 15000 });
-    await page.unroute('**/api/call', stripHandler);
+    // Waits for a handler still fetching (a poll's second read of the outline): unroute would let it fulfil a route already let go of.
+    await page.unrouteAll({ behavior: 'wait' });
 
     assert.deepEqual(errors, []);
     await endRuns();
@@ -486,21 +539,26 @@ test('outline target resets stale deck filter, restores filter without target, c
     // 2a. Abort while loading (back before course.outline settles).
     await page.goto(server.url);
     await page.getByRole('button', { name: '开始学习 Consensus Deck' }).first().click();
+    await confirmStart(page);
     const place = page.locator('[data-review-place]');
     await place.waitFor({ state: 'visible', timeout: 30000 });
 
+    // Every course.outline is held while the route is on, not only the first: starting the round bumps the library revision, and when the
+    // poll brings it in while the outline is loading, the page reads the outline again; an unheld second read would end the loading state early.
     let markRequested;
     const outlineRequested = new Promise((resolve) => { markRequested = resolve; });
-    let releaseOutline;
-    let markDone;
-    const outlineDone = new Promise((resolve) => { markDone = resolve; });
-    let holdNext = true;
+    let released = false;
+    let markReleased;
+    const releasedOutline = new Promise((resolve) => { markReleased = resolve; });
+    const releaseOutline = () => { released = true; markReleased(); };
+    const heldDone = [];
     const holdHandler = async (route) => {
       const body = route.request().postData() || '';
-      if (holdNext && /"action":"course\.outline"/.test(body)) {
-        holdNext = false;
+      if (!released && /"action":"course\.outline"/.test(body)) {
+        let markDone;
+        heldDone.push(new Promise((resolve) => { markDone = resolve; }));
         markRequested();
-        await new Promise((resolve) => { releaseOutline = resolve; });
+        await releasedOutline;
         await route.continue().catch(() => {});
         markDone();
         return;
@@ -508,13 +566,13 @@ test('outline target resets stale deck filter, restores filter without target, c
       await route.continue();
     };
     await page.route('**/api/call', holdHandler);
-    await place.click();
+    await openOutlineFromQuestion(page, CHAPTERS[0]);
     await outlineRequested;
     await page.locator('text=正在读取总纲…').waitFor({ state: 'visible', timeout: 15000 });
     await page.locator('.outline-header').getByRole('button', { name: /回到之前的第 1 题/ }).click();
     await page.locator('.question').waitFor({ state: 'visible', timeout: 15000 });
     releaseOutline();
-    await outlineDone;
+    await Promise.all(heldDone);
     await page.unroute('**/api/call', holdHandler);
 
     await (await revealNavRow(page, 'library')).click();
@@ -527,20 +585,20 @@ test('outline target resets stale deck filter, restores filter without target, c
     await endRuns();
     await page.goto(server.url);
     await page.getByRole('button', { name: '开始学习 Consensus Deck' }).first().click();
+    await confirmStart(page);
     await place.waitFor({ state: 'visible', timeout: 30000 });
 
-    let failNext = true;
+    // Every course.outline fails while the route is on, for the same reason as 2a: a second read brought in by the poll would replace the error.
     const failHandler = async (route) => {
       const body = route.request().postData() || '';
-      if (failNext && /"action":"course\.outline"/.test(body)) {
-        failNext = false;
+      if (/"action":"course\.outline"/.test(body)) {
         await route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ ok: false, error: 'Simulated outline failure' }) });
         return;
       }
       await route.continue();
     };
     await page.route('**/api/call', failHandler);
-    await place.click();
+    await openOutlineFromQuestion(page, CHAPTERS[0]);
     await page.locator('.sh-error-state', { hasText: '没能打开总纲' }).waitFor({ state: 'visible', timeout: 15000 });
     await page.unroute('**/api/call', failHandler);
 
@@ -692,6 +750,8 @@ test('cross-course 出处 switches focus course to card course, restores previou
             topic: 'Consensus',
             prompt: 'Which mechanism ensures leader election safety during a network partition in Raft?',
             answer: 'Majority quorum and term numbers.',
+            // A mixed path puts due reviews before new questions, independently of the order of the scope array.
+            review: { repetitions: 1, interval_days: 1, last_review: '2000-01-01T00:00:00Z', due_at: '2000-01-02T00:00:00Z' },
             options: [
               { id: 'a', text: 'Majority quorum and up-to-date log term checks', correct: true },
               { id: 'b', text: 'Static priority configured by node IP', correct: false },
@@ -718,6 +778,7 @@ test('cross-course 出处 switches focus course to card course, restores previou
     ordered: true,
     fresh: true,
   });
+  assert.equal(mixedRun.card.id, 'c-raft', 'the resumed question belongs to the course outside the current focus');
   assert.equal((await previewCall(server, 'snapshot', {})).focus.course, COURSE_A);
 
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
@@ -736,10 +797,10 @@ test('cross-course 出处 switches focus course to card course, restores previou
   await page.locator('[data-usage="nav.resume"]').click();
   const place = page.locator('[data-review-place]');
   await place.waitFor({ state: 'visible', timeout: 30000 });
-  assert.equal(await place.evaluate((el) => el.tagName), 'BUTTON', '出处 is clickable even when current focus course has no materials');
+  assert.equal(await place.evaluate((el) => el.tagName), 'BUTTON', '出处 is a button even when current focus course has no materials');
   assert.match(await place.innerText(), new RegExp(CHAPTERS[2].slice(0, 12)));
 
-  await place.click();
+  await openOutlineFromQuestion(page, CHAPTERS[2]);
   await page.locator('.outline-tree').waitFor({ timeout: 30000 });
   assert.equal(await page.locator('.context-return').count(), 0, 'cross-course outline from review hides duplicate .context-return banner');
   assert.equal(await page.getByRole('button', { name: /回到之前的第 1 题/ }).count(), 1, 'cross-course outline renders only one return-to-question control');
@@ -761,7 +822,7 @@ test('cross-course 出处 switches focus course to card course, restores previou
   for (const mode of ['throw', 'falsy']) {
     await page.locator('[data-usage="nav.resume"]').click();
     await place.waitFor({ state: 'visible', timeout: 30000 });
-    await place.click();
+    await openOutlineFromQuestion(page, CHAPTERS[2]);
     await page.locator('.outline-tree').waitFor({ timeout: 30000 });
 
     const failRestore = async (route) => {

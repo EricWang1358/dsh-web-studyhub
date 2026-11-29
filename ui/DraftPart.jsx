@@ -3,6 +3,7 @@ import { ui } from './i18n.js';
 import { RadioCard, RadioCardGroup } from './components/index.js';
 import { draftPart, nextPartOfSummary } from '../lib/deck-parts.js';
 import { asNewDeckLabel, intoDeckLabel, partDraftLine, partTitle } from './deck-parts.js';
+import { isDeckMergeTarget } from './deck-destinations.js';
 
 /* A draft made as the next part of a published deck (lib/deck-parts.js): the draft page says whose part it is before anything is published, and when it is published the learner chooses
    where it goes: into the deck (the default, its next part) or into any other deck that holds the same material's questions, or a deck of its own. Nothing touches a deck before that. */
@@ -17,7 +18,7 @@ export function partTargets(draft, data) {
   const part = draftPart(draft);
   // What a publication left of a part (a repair of the deck it went into) goes back to that deck: there is nothing to choose.
   if (!part || draft.editingDeckId || draft.editorial?.repairOfDeckId) return null;
-  const decks = new Map((data?.decks || []).filter((deck) => !deck.archived && !deck.systemKind).map((deck) => [deck.id, deck]));
+  const decks = new Map((data?.decks || []).filter(isDeckMergeTarget).map((deck) => [deck.id, deck]));
   const wanted = new Set(draft.editorial?.generation?.sourceIds || []), ids = [part.deckId];
   for (const source of data?.sources || []) if (wanted.has(source.id)) for (const ref of source.usedBy || []) if (ref.kind === 'deck' && !ref.archived && !ids.includes(ref.id)) ids.push(ref.id);
   const candidates = ids.filter((id) => decks.has(id)).map((id) => ({ id, title: decks.get(id).title, n: nextPartOfSummary(decks.get(id)) }));

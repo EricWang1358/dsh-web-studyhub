@@ -9,7 +9,7 @@ import DocumentLearning from './DocumentLearning.jsx';
 import { ReaderModelContext } from './ReaderModelGate.jsx';
 import { OriginalNotice, OriginalDialog } from './OriginalFile.jsx';
 import { isPagedUrl, originalBytes, pagedFileUrl } from './peek/paged-original.js';
-import { canSyncReferencedText, issueOf } from './original-file.js';
+import { canSyncReferencedText, handOffOriginal, issueOf } from './original-file.js';
 import { peekStatus } from './peek/peek-logic.js';
 import { renderPageImages } from './peek/page-image.js';
 import { captureSelection, fuzzyPassageRange, groupPassageLinks, isPlaced, locateQuote, renderedPassageRange, resolveQuote } from './selection.js';
@@ -192,7 +192,7 @@ export default function DocumentViewer(props) {
 
 function DocumentReader({ source, quote, call, data, host, onOpenCard, onOpenDeck, onPractice, onStarted, onPublished, onCaseFromPassage, onGenerate, onGenerateStarted, generateDisabled = false, initialMode = 'read',
   onPracticePages, onGeneratePages, onOpenDraftPages, resume: resumeProp, backLabel, onBack, localContent, moreItems: extraItems, peekPage, pickPages = false, onReconvert, inlinePractice = null, reread = null,
-  fromQuestion = false, seek = null, onSeekMissed, strip = null, onAppendQuestionNote, onOpenCompanion }) {
+  fromQuestion = false, docked = false, seek = null, onSeekMissed, strip = null, onAppendQuestionNote, onOpenCompanion }) {
   const language = useUiLanguage();
   const study = useStudy();
   const localMode = localContent != null;
@@ -213,6 +213,7 @@ function DocumentReader({ source, quote, call, data, host, onOpenCard, onOpenDec
   useInjectCss(translationCss, 'study-reader-translation');
   const [loadedDocument, setDocument] = useState(null), [loadedContent, setContent] = useState(''), [fileUrl, setFileUrl] = useState('');
   const [error, setError] = useState(''), [fetching, setLoading] = useState(true), [mode, setMode] = useState(initialMode);
+  const [pendingOriginal, setPendingOriginal] = useState(false);
   // The text view the 文字 | 原始 PDF switch goes back to (阅读 or 原文: the one last chosen).
   const [textView, setTextView] = useState(initialMode === 'original' ? 'read' : initialMode);
   // Local writing is authoritative on every render, including edits and a switch from an open material.
@@ -242,7 +243,7 @@ function DocumentReader({ source, quote, call, data, host, onOpenCard, onOpenDec
   const outlineId = useId(), toolsId = useId();
   useEffect(() => {
     let current = true, objectUrl = '';
-    setLoading(true); setError(''); setDocument(null); setContent(''); setFileUrl(''); setCapture(null);
+    setLoading(true); setError(''); setDocument(null); setContent(''); setFileUrl(''); setCapture(null); setPendingOriginal(false);
     setPdfView(previous => previous.slow || previous.keepSinglePage ? { zoom: previous.zoom, native: false, slow: false, keepSinglePage: false } : previous);
     setLinks([]);
     if (localMode) { setLoading(false); return undefined; }
@@ -419,16 +420,17 @@ function DocumentReader({ source, quote, call, data, host, onOpenCard, onOpenDec
   const collectDomHeadings = reading && (html || (!paged && !textOutline.length));
   const autoOutline = collectDomHeadings ? headings : chapterEntries || textOutline;
   // The labels of a bilingual Markdown transcript (### 英文原句, ### 中文对照) stay in the text; they are not sections of it.
-  useEffect(() => { setHeadings(collectDomHeadings ? withoutLabels(collectHeadings(body.current, { markedOnly: !html })) : []); }, [collectDomHeadings, html, sections]);
-  // A kept AI outline (materials.outline.*) replaces the automatic one wherever its entries can be placed in what is drawn.
-  useEffect(() => { setAiOutline(document?.outline ?? null); }, [document]);
+  // Set the outline before the first paint of the headings it lists, including when a Markdown original arrives later.
+  useIsoLayoutEffect(() => { setHeadings(collectDomHeadings ? withoutLabels(collectHeadings(body.current, { markedOnly: !html })) : []); }, [collectDomHeadings, html, sections]);
+  // Place a kept outline against the text as it is drawn. Original bytes and backlinks can still be pending.
+  useIsoLayoutEffect(() => { setAiOutline(document?.outline ?? null); }, [document]);
   useIsoLayoutEffect(() => {
     const drawn = body.current;
-    if (localMode || !aiOutline || view === 'original' || loading) { clearOutlineTags(drawn); setAiItems(items => items.length ? [] : items); return; }
+    if (!document || !aiOutline || view === 'original') { clearOutlineTags(drawn); setAiItems(items => items.length ? [] : items); return; }
     const placed = applyOutline(drawn, aiOutline.entries);
     // One chapter is drawn: the entries of the others stay listed, and a click opens their chapter (reader/chapters.js withElsewhere).
     setAiItems(chaptered ? withElsewhere(aiOutline.entries, placed, { drawn: new Set(sections.map(section => section.sourceId)), known: new Set(allSections.map(section => section.sourceId)) }) : placed);
-  }, [aiOutline, view, html, sections, allSections, chaptered, content, document, loading, localMode]);
+  }, [aiOutline, view, html, sections, allSections, chaptered, content, document]);
   const aiOn = !localMode && view !== 'original' && aiItems.length > 0;
   const outlineItems = aiOn ? aiItems : autoOutline;
   // The chapters of the reader fold their pages themselves (outline.js defaultExpanded); a page heading met in many chapters is no label.
@@ -511,6 +513,8 @@ function DocumentReader({ source, quote, call, data, host, onOpenCard, onOpenDec
   // The panel is also there when no headings were found, so "让 AI 帮你" can be asked for (it then opens only on request).
   const canOutline = outline.length > 0 || (!!assistTarget && view !== 'original' && !loading && !!call);
   const outlineOn = canOutline && (narrow ? overlay === 'outline' : outline.length > 0 ? settings.outline : emptyOpen);
+  // The snapshot already knows how many page sources were retained. Only those become outline entries, even if the original had more pages.
+  const reserveOutline = loading && !document && !outlineOn && !narrow && settings.outline && paged && documentItem?.sourceIds.length > 1;
   const toolsOn = !localMode && (narrow ? overlay === 'tools' : settings.tools);
   const toggle = panel => narrow ? setOverlay(current => current === panel ? null : panel)
     : panel === 'outline' && outline.length === 0 ? setEmptyOpen(open => !open) : updateSettings({ [panel]: !settings[panel] });
@@ -801,11 +805,28 @@ function DocumentReader({ source, quote, call, data, host, onOpenCard, onOpenDec
     }
   };
 
+  const loadingOriginalPdf = !localMode && fetching && format === 'pdf' && (!document || originalHandling(document) === 'pdf');
+  useEffect(() => {
+    if (!pendingOriginal || loading) return;
+    setPendingOriginal(false);
+    if (!fileUrl) {
+      setMode(textView);
+      if (document && !error) setAttaching(issueOf(document.original)?.kind === 'none' ? 'attach' : 'relink');
+    }
+  }, [pendingOriginal, loading, fileUrl, document, error, textView]);
+
   // The 原始 PDF tab without a file is not dead: it explains and offers 补全原文件.
   const chooseView = value => {
-    if (value === 'original' && !fileUrl) { if (document) setAttaching(issueOf(document.original)?.kind === 'none' ? 'attach' : 'relink'); return; }
+    if (value !== 'original') setPendingOriginal(false);
+    if (value === 'original' && !fileUrl) {
+      if (!loadingOriginalPdf) {
+        if (document) setAttaching(issueOf(document.original)?.kind === 'none' ? 'attach' : 'relink');
+        return;
+      }
+      setPendingOriginal(true);
+    }
     // To 原始 PDF, it opens at the page being read (#1001); the text place of this moment is kept with the view (上次读到), before the text goes.
-    if (value === 'original' && view !== 'original') {
+    if (value === 'original' && view !== 'original' && mode !== 'original') {
       const place = loop.here();
       if (Number.isInteger(place?.page)) goToPage(place.page);
       switchPlace.current = place;
@@ -841,7 +862,6 @@ function DocumentReader({ source, quote, call, data, host, onOpenCard, onOpenDec
   const originalNone = originalIssue?.kind === 'none', originalFault = !!originalIssue && !originalNone;
   if (document) attachTarget.current = { documentId: document.documentId || document.id, revision: document.revision, title: document.filename || document.title || source.title, format };
   const notices = [
-    loading && <LoadingState key="loading" label={ui('正在打开资料…')} />,
     !localMode && pickPagesGuide && view !== 'original' && onPracticePages && (
       <InlineMessage key="pick-pages" tone="info" onDismiss={() => setPickPagesGuide(false)}
         action={{ label: ui('做这几页的题'), disabled: generateDisabled, onClick: () => loop.setOpen(!loop.open) }}>
@@ -879,13 +899,60 @@ function DocumentReader({ source, quote, call, data, host, onOpenCard, onOpenDec
     : { label: ui('上一节与下一节'), previous: pagerLink(around.previous, ui('上一节')), next: pagerLink(around.next, ui('下一节')) };
   const pageText = section => textBySource.get(section.sourceId) ?? '';
   // 看原页: one page of the attached original PDF in a small panel, from the text views of a page-based document (never in the PDF tab).
-  const canPeek = paged && format === 'pdf' && view !== 'original' && !loading && !!document;
+  const peekable = paged && format === 'pdf' && view !== 'original', canPeek = peekable && !loading && !!document;
+  // While the material opens, each page's 看原页 holds its place (hidden, not offered): a page does not grow a line when the material is there.
+  const holdPeek = peekable && loading;
   const openPeek = useCallback((page, { figure = false } = {}) => setPeek({ page, figure }), []);
   useEffect(() => { if (!canPeek) setPeek(null); }, [canPeek]);
   // Opened from a question's 看原页图: the original page is up as soon as the document can show it, once (closing it does not bring it back).
   const peekOnOpen = useRef(peekPage);
   useEffect(() => { if (canPeek && peekOnOpen.current) { openPeek(peekOnOpen.current, { figure: true }); peekOnOpen.current = 0; } }, [canPeek, openPeek]);
   const peekBytes = async () => fileUrl ? originalBytes(fileUrl) : null;
+  // Unread-image / skipped-page inline notice + quick handoff in 阅读 mode (#1457).
+  const documentSkippedPages = useMemo(() => {
+    const list = Array.isArray(document?.skippedPages) ? document.skippedPages
+      : Array.isArray(documentItem?.skippedPages) ? documentItem.skippedPages : [];
+    const existing = new Set(sources.map(item => item?.document?.page).filter(Number.isInteger));
+    return [...new Set(list.filter(page => Number.isInteger(page) && page > 0 && !existing.has(page)))].sort((a, b) => a - b);
+  }, [document?.skippedPages, documentItem?.skippedPages, sources]);
+  const chapterIndex = chapter.index, chapterCount = chapter.chapters.length;
+  const visibleSkippedPages = useMemo(() => {
+    if (!documentSkippedPages.length) return [];
+    if (!chaptered || !drawnChapter) return documentSkippedPages;
+    const { startPage, endPage } = drawnChapter;
+    const isFirst = chapterIndex === 0;
+    const isLast = chapterIndex === chapterCount - 1;
+    return documentSkippedPages.filter(page => (
+      (page >= startPage && page <= endPage)
+      || (isFirst && page < startPage)
+      || (isLast && page > endPage)
+    ));
+  }, [documentSkippedPages, chaptered, drawnChapter, chapterIndex, chapterCount]);
+  const loadOnePageImage = useCallback(page => pageImages([page]), [pageImages]);
+  const readerOriginal = useMemo(() => handOffOriginal(document), [document]);
+  const unreadImages = useMemo(() => {
+    if (localMode || !paged) return null;
+    const imageSet = new Set(Array.isArray(document?.imagePages) ? document.imagePages : Array.isArray(documentItem?.imagePages) ? documentItem.imagePages : []);
+    const bySourceId = new Map();
+    for (const item of sources) {
+      if (!item?.id) continue;
+      const docMeta = item.document || {};
+      bySourceId.set(item.id, {
+        hasImages: Boolean(docMeta.hasImages || imageSet.has(docMeta.page)),
+        omittedVisuals: Array.isArray(docMeta.omittedVisuals) ? docMeta.omittedVisuals : [],
+        text: item.text ?? '',
+      });
+    }
+    return {
+      title: materialName || document?.title || document?.filename || source.title || '',
+      format,
+      original: readerOriginal,
+      canRenderImage: format === 'pdf' && !!fileUrl,
+      loadPageImages: format === 'pdf' && fileUrl ? loadOnePageImage : null,
+      bySourceId,
+      skippedPages: visibleSkippedPages,
+    };
+  }, [localMode, paged, sources, document?.imagePages, documentItem?.imagePages, document?.title, document?.filename, materialName, source.title, format, readerOriginal, fileUrl, loadOnePageImage, visibleSkippedPages]);
 
   // 思维导图: the current chapter drawn from its headings, no model (reader/mind-map.js). Built lazily when the popover opens.
   const chapterPages = chapter.current ? { from: chapter.current.startPage, to: chapter.current.endPage } : null;
@@ -950,39 +1017,57 @@ function DocumentReader({ source, quote, call, data, host, onOpenCard, onOpenDec
       run: syncExternalOriginal,
     }] : []),
   ];
-  const menu = moreItems({ view, format, fileUrl: !!fileUrl, localMode, translate: bilingual.supported, display: true, tools: localMode ? null : { on: toolsOn, count: groups.length },
+  const dockedMoreItems = docked && !localMode ? [
+    ...(onGenerate ? [{
+      id: 'generate',
+      icon: 'sparkle',
+      label: ui('AI 出题'),
+      disabled: generateDisabled,
+      run: onGenerate,
+    }] : []),
+    ...(openCompanion ? [{
+      id: 'companion',
+      icon: 'book',
+      label: ui('交互伴学页'),
+      run: openCompanion,
+    }] : []),
+  ] : [];
+  const menu = moreItems({ view, format, fileUrl: !!fileUrl, originalLoading: loadingOriginalPdf, localMode, translate: bilingual.supported, display: true, tools: localMode ? null : { on: toolsOn, count: groups.length },
     quality: qualityText && canOutline ? { text: qualityText } : null, assist: !!(assistTarget && call && view !== 'original'), download: originalHandling(document) === 'download',
-    hostPreview: !!(document?.preview?.kind === 'file' && host?.openDocument), attach: !localMode && format !== 'pdf' && originalNone, extra: [...lifecycleMoreItems, ...marks.moreItems, ...(extraItems || [])] },
+    hostPreview: !!(document?.preview?.kind === 'file' && host?.openDocument), attach: !localMode && format !== 'pdf' && originalNone, extra: [...dockedMoreItems, ...lifecycleMoreItems, ...marks.moreItems, ...(extraItems || [])] },
   { setView: chooseView, find: openFind, translate: bilingual.openDialog, display: () => setDisplayOpen(true), tools: () => toggle('tools'), quality: () => openOutlineAnd(),
     assist: () => openOutlineAnd('.reader-outline__foot button'), download: downloadOriginal, hostPreview: () => host.openDocument(document.preview.path), attach: () => setAttaching('attach') });
 
   return <div className="study-document-viewer reader" ref={root} data-usage-area="reader" data-mode={view} data-tone={settings.tone} data-face={settings.face}
-    data-narrow={narrow || undefined} style={readerVars(settings)} onKeyDown={onKeyDown}>
+    data-narrow={narrow || undefined} data-docked={docked || undefined} style={readerVars(settings)} onKeyDown={onKeyDown}>
     <div className="reader-toolbar">
       <div className="reader-toolbar__group">
         {onBack && <Button size="sm" variant="secondary" icon="arrow-left" className="reader-back-to-question" onClick={onBack}>{backLabel}</Button>}
         {canOutline && <IconButton icon="list" className="reader-toolbar__icon-btn" label={ui('目录')} aria-pressed={outlineOn} aria-controls={outlineOn ? outlineId : undefined}
           onClick={() => toggle('outline')} />}
+        {/* While the material opens, 目录's place is held (hidden, not offered), so the toolbar does not grow or move when 目录 comes with the material. */}
+        {!canOutline && loading && <IconButton icon="list" className="reader-toolbar__icon-btn" label={ui('目录')} data-reserved="" aria-hidden="true" tabIndex={-1} disabled />}
       </div>
-      {/* 出题 is the one primary control; the arrow beside it opens 做这几页的题 (shortcut P). 错题 and 思维导图 are panels. */}
+      {/* 出题 is the one primary control; the arrow beside it opens 做这几页的题 (shortcut P). 错题 and 思维导图 are panels.
+          When docked beside a question, heavy authoring controls (AI 出题, 伴学页, 思维导图) fold out of the toolbar so the split pane stays calm. */}
       <div className="reader-toolbar__actions">
-        {!localMode && openCompanion && (
+        {!localMode && !docked && openCompanion && (
           <Button size="sm" variant="secondary" iconEnd="arrow-right" onClick={openCompanion}>
             {ui('打开交互伴学页')}
           </Button>
         )}
-        {!localMode && onGenerate && <span className="reader-split" data-tour="reader-generate">
+        {!localMode && !docked && onGenerate && <span className="reader-split" data-tour="reader-generate">
           <Tooltip layer content={ui('从这份资料出题')}><Button variant="primary" size="sm" icon="sparkle" className="reader-split__main" disabled={generateDisabled} onClick={onGenerate}>{ui('AI 出题')}</Button></Tooltip>
           {view !== 'original' && onPracticePages && <ReadingPractice split loop={loop} unit={unit} busy={generateDisabled} onStart={practise} onStartHere={inlinePractice ? practiseHere : undefined} onGenerate={generatePages} onOpenDraft={onOpenDraftPages ? openDraftPages : undefined} />}
         </span>}
-        {!localMode && !onGenerate && view !== 'original' && onPracticePages && <ReadingPractice loop={loop} unit={unit} busy={generateDisabled} onStart={practise} onStartHere={inlinePractice ? practiseHere : undefined} onGenerate={generatePages} onOpenDraft={onOpenDraftPages ? openDraftPages : undefined} />}
+        {!localMode && (docked || !onGenerate) && view !== 'original' && onPracticePages && <ReadingPractice loop={loop} unit={unit} busy={generateDisabled} onStart={practise} onStartHere={inlinePractice ? practiseHere : undefined} onGenerate={generatePages} onOpenDraft={onOpenDraftPages ? openDraftPages : undefined} />}
         {!localMode && document && call && canStudyBank && <WrongPanel read={readWrong} cards={loop.cards} entryOf={loop.entryOf} drawn={drawnIds} chapterTitle={chapter.current ? chapterTitle(chapter.current) : ''}
           disabled={loop.status !== 'ready'} onPractice={practiseRow} onSeek={seekRow} openRequest={wrongRequest} onOpenRequested={() => setWrongRequest(false)} />}
-        {!loading && <MindMapPanel buildMap={buildCurrentMindMap} document={materialName} pages={chapterPages} onJump={jumpMap} />}
+        {!loading && !docked && <MindMapPanel buildMap={buildCurrentMindMap} document={materialName} pages={chapterPages} onJump={jumpMap} />}
         {marks.chip}
       </div>
       <p className="reader-toolbar__where">{where ? <Tooltip layer content={where}><span tabIndex={0}>{where}</span></Tooltip> : null}</p>
-      {view === 'original' && !localMode && <HelpTip label={ui('在原始 PDF 里怎么提问')} placement="bottom-end">{ui('在原始 PDF 里按页提问（「学习工具」）；要问选中的一段，请切换到「阅读」。')}</HelpTip>}
+      {view === 'original' && <HelpTip label={ui('在原始 PDF 里怎么提问')} placement="bottom-end">{ui('在原始 PDF 里按页提问（「学习工具」）；要问选中的一段，请切换到「阅读」。')}</HelpTip>}
       {!localMode && loop.returnDelta > 0 && <span className="reader-toolbar__delta" role="status">{uiFormat('本轮 +{0}%', [loop.returnDelta])}</span>}
       <div className="reader-toolbar__group reader-toolbar__group--end">
         {/* 文字 | 原始 PDF (#1001): for a PDF whose original file is here; in a narrow reader the views stay in 更多 only, so the toolbar keeps one row. */}
@@ -1005,10 +1090,13 @@ function DocumentReader({ source, quote, call, data, host, onOpenCard, onOpenDec
         onDismissAnnotation={dismissStaleAnnotation} onDismissMark={marks.dismissStaleMark} onClearMarks={marks.clearStaleMarks} />}
     </div>
     <div className="reader-layout" data-outline={outlineOn ? 'on' : 'off'} data-tools={toolsOn ? 'on' : 'off'}>
-      {narrow && (outlineOn || toolsOn) && <button type="button" className="reader-scrim" aria-label={ui('关闭面板')} onClick={() => setOverlay(null)} />}
+      {narrow && (outlineOn || toolsOn) && <Button variant="surface" className="reader-scrim" aria-label={ui('关闭面板')} onClick={() => setOverlay(null)} />}
+      {reserveOutline && <div className="reader-outline" aria-hidden="true" />}
+      {/* 正在打开资料… floats at the bottom of the layout instead of taking a line above the text: when the material comes, nothing on screen moves up. */}
+      {loading && <LoadingState className="reader-loading" label={ui('正在打开资料…')} />}
       {outlineOn && <OutlinePanel id={outlineId} data-tour="reader-outline" items={outline} activeId={activeId} labelOf={itemLabel} onJump={jumpTo} meters={meters} upgradedIds={loop.upgradedIds} reads={outlineReads}
         coverage={!localMode && view !== 'original' && loop.coverage?.cards > 0 ? loop.outlineCoverage : null} coverageTotals={loop.coverage}
-        coverageAction={!localMode && data && canQueueGenerate && offersDocumentTopUp({ item: documentItem, coverage: loop.coverage, jobs: data.jobs, modelReady: modelReadiness(data).ready })
+        coverageAction={!localMode && data && canQueueGenerate && offersDocumentTopUp({ item: documentItem, coverage: loop.coverage, hasTopUpTarget: loop.hasTopUpTarget, jobs: data.jobs, modelReady: modelReadiness(data).ready })
           ? <DocumentTopUp item={documentItem} revision={data.revision} placement="bottom-start" block /> : null}
         footer={assistTarget && call && view !== 'original' ? <OutlineAssist call={call} target={assistTarget} current={outline} saved={aiOutline} stale={document?.outlineStale}
           missing={aiOutline ? Math.max(0, aiOutline.entries.length - aiItems.length) : 0} onSaved={setAiOutline} onCleared={() => setAiOutline(null)} onChanged={() => onPublished?.()} /> : null} />}
@@ -1024,20 +1112,21 @@ function DocumentReader({ source, quote, call, data, host, onOpenCard, onOpenDec
               ? <PdfOriginal fileUrl={fileUrl} title={source.title || ui('原始 PDF')} page={pdfPage} total={totalPages} onPage={goToPage} settings={pdfView} onSettings={change => setPdfView(current => ({ ...current, ...change }))} />
               : reading
                 ? html ? <div className="reader-html source-md" data-study-text="true" dangerouslySetInnerHTML={{ __html: html }} />
-                  : <ReadingSections key={chapter.current?.id} sections={sections} labelOf={labelOf} onPeek={canPeek ? openPeek : undefined} scrollRoot={scroller} />
+                  : <ReadingSections key={chapter.current?.id} sections={sections} labelOf={labelOf} onPeek={canPeek ? openPeek : undefined} peekHeld={holdPeek} scrollRoot={scroller} unreadImages={unreadImages} />
                 : paged ? sections.map(section => <section key={section.id} className="study-document-page reader-section reader-section--page"
                   data-outline-id={section.id} data-study-page={section.page} data-study-source={section.sourceId}>
                   <span className="reader-section__label" data-find-skip="true">{labelOf(section)}</span>
-                  {canPeek && <Button variant="quiet" size="sm" className="reader-peek" data-find-skip="true" data-peek-page={section.page} title={ui('看原页')} onClick={() => openPeek(section.page)}>{ui('看原页')}</Button>}
+                  {canPeek ? <Button variant="quiet" size="sm" className="reader-peek" data-find-skip="true" data-peek-page={section.page} title={ui('看原页')} onClick={() => openPeek(section.page)}>{ui('看原页')}</Button>
+                    : holdPeek && <Button variant="quiet" size="sm" className="reader-peek" data-find-skip="true" data-reserved="" aria-hidden="true" tabIndex={-1} disabled>{ui('看原页')}</Button>}
                   <QuotedText format={format} text={pageText(section)} quote={section.sourceId === source.id ? quote : ''} anchor={source.selection} scroller={scroller} />
                 </section>)
                   : <QuotedText format={format} text={content || sources[0]?.text || ''} quote={quote} anchor={source.selection} scroller={scroller} />}
           </div>
           {view !== 'original' && (pager.previous || pager.next) && <nav className="reader-pager" data-pager={chaptered ? 'chapter' : 'section'} aria-label={pager.label}>
-            {pager.previous ? <button type="button" className="reader-pager__link" data-direction="previous" aria-keyshortcuts={chaptered ? '[' : undefined} onClick={pager.previous.go}>
-              <small>{pager.previous.word}{pagerKey('previous')}</small><span>{pager.previous.title}</span></button> : <span />}
-            {pager.next ? <button type="button" className="reader-pager__link" data-direction="next" aria-keyshortcuts={chaptered ? ']' : undefined} onClick={pager.next.go}>
-              <small>{pager.next.word}{pagerKey('next')}</small><span>{pager.next.title}</span></button> : <span />}
+            {pager.previous ? <Button variant="surface" className="reader-pager__link" data-direction="previous" aria-keyshortcuts={chaptered ? '[' : undefined} onClick={pager.previous.go}>
+              <small>{pager.previous.word}{pagerKey('previous')}</small><span>{pager.previous.title}</span></Button> : <span />}
+            {pager.next ? <Button variant="surface" className="reader-pager__link" data-direction="next" aria-keyshortcuts={chaptered ? ']' : undefined} onClick={pager.next.go}>
+              <small>{pager.next.word}{pagerKey('next')}</small><span>{pager.next.title}</span></Button> : <span />}
           </nav>}
         </div>
       </div>

@@ -10,13 +10,14 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 const compiled = await build({ stdin: { contents: `export * from './ui/exam-format.js';
+  export { default as ExamHub, calibrationCounts } from './ui/exam/ExamHub.jsx';
   export { default as Exam } from './ui/Exam.jsx'; export { OralSetup } from './ui/OralExam.jsx';
-  export { CasePaper } from './ui/CaseWorkspace.jsx'; export { RecentExams } from './ui/ExamShell.jsx';
+  export { CasePaper } from './ui/CaseWorkspace.jsx'; export { RecentExams, ExamHeader } from './ui/ExamShell.jsx'; export { ICON_PATHS } from './ui/components/icon-paths.js';
   export { setUiLanguage } from './ui/i18n.js';`, resolveDir: process.cwd() },
   bundle: true, write: false, platform: "node", format: "cjs", external: ["react"], plugins: [nativeSelects], loader: { ".css": "text" }, logLevel: "silent" });
 const module = { exports: {} };
 new Function("require", "module", "exports", compiled.outputFiles[0].text)(createRequire(import.meta.url), module, module.exports);
-const { defaultExamFormat, recentExams, filterRecent, shortDeckTitles, Exam, OralSetup, CasePaper, RecentExams, setUiLanguage } = module.exports;
+const { defaultExamFormat, recentExams, filterRecent, shortDeckTitles, Exam, OralSetup, CasePaper, RecentExams, ExamHeader, ICON_PATHS, setUiLanguage } = module.exports;
 const han = /[㐀-鿿]/;
 const noop = () => {};
 const render = (type, props, language = "zh") => { setUiLanguage(language); try { return renderToStaticMarkup(React.createElement(type, props)); } finally { setUiLanguage("zh"); } };
@@ -71,6 +72,30 @@ test("recent exams of all three formats share one list: tagged, newest first, wi
   assert.deepEqual(recentExams({}), []);
 });
 
+test("the exam hub distinguishes an unsupported calibration read from a course with no saved calibration", () => {
+  const { calibrationCounts } = module.exports;
+  for (const reply of [undefined, null, {}, { spec: {} }]) assert.equal(calibrationCounts(reply), null);
+  assert.deepEqual(calibrationCounts({ spec: null }), { confirmed: 0, total: 0 });
+  assert.deepEqual(calibrationCounts({ spec: { taskFamilies: [{ calibrated: true }, { calibrated: false }] } }), { confirmed: 1, total: 2 });
+});
+
+test("the exam entry only shows a score attributable to the chosen course and only offers available tools", () => {
+  const { ExamHub } = module.exports;
+  const duplicate = { ...decks[0], id: "other-course", course: "Databases" };
+  const focused = { ...data, focus: { ...data.focus, course: "CS5224" }, decks: [...decks, duplicate], contexts: ["bank", "study"] };
+  const html = render(ExamHub, { data: focused }, "en");
+  assert.match(html, /Last mock exam score: 70%/);
+  assert.doesNotMatch(html, /80%|examhub\.coach|examhub\.prep/);
+  assert.equal((html.match(/sh-btn--primary/g) || []).length, 1);
+  const all = render(ExamHub, { data: { ...focused, focus: { course: "*" } } }, "en");
+  assert.match(all, /Last mock exam score: 80%/);
+  const prepOnly = render(ExamHub, { data: { ...focused, contexts: ["materials", "generation"], features: { examBlueprint: true },
+    examPointLists: [{ id: "mine", title: "In scope", courses: ["CS5224"] }, { id: "theirs", title: "Elsewhere", courses: ["Databases"] }] } }, "en");
+  assert.match(prepOnly, /1 exam-point list ready/);
+  assert.match(prepOnly, /data-usage="examhub\.prep"/);
+  assert.doesNotMatch(prepOnly, /examhub\.mock|examhub\.coach/);
+});
+
 test("模拟考试 is one page with one 考试形式 switch of three formats; the old corner links are gone", () => withStorage({}, () => {
   const html = render(Exam, { call: noop, data, onExit: noop });
   assert.match(html, /<h1[^>]*>模拟考试<\/h1>/);
@@ -94,8 +119,8 @@ test("选择题笔试 setup: 怎么考 steps, compact decks, 题型, 题数 pres
   assert.match(html, /aria-pressed="true"[^>]*>30</, "the default limit is the pressed preset");
   assert.match(html, /默认 30 分钟 · 到时自动交卷/, "and the card says why, and that the paper is handed in at the limit");
   assert.match(html, /Final paper 05[\s\S]*单选 18 · 多选 18/);
-  assert.doesNotMatch(html, />CS5224 · Final paper 05</, "the shared prefix is dropped from the visible deck name");
-  assert.match(html, /title="CS5224 · Final paper 05"/, "the full title stays as a tooltip");
+  assert.doesNotMatch(html, /<strong[^>]*>CS5224 · Final paper 05<\/strong>/, "the shared prefix is dropped from the visible deck name");
+  assert.match(html, /role="tooltip"[^>]*>CS5224 · Final paper 05</, "the full title stays as a tooltip");
   assert.match(html, /exam-type-settings/);
   assert.match(html, /aria-label="题数"/);
   for (const preset of ["5", "10", "20"]) assert.match(html, new RegExp(`aria-pressed="(true|false)"[^>]*>${preset}<`));
@@ -204,6 +229,23 @@ test("口头面试 setup explains itself plainly, with 3/5/8 presets and voice a
   assert.match(none, /disabled=""[^>]*>[^<]*开始口头模拟|disabled=""[^>]*>[\s\S]*?先出一些题/);
 });
 
+test('oral setup presents the selected scope’s eligible count, including an explicit zero', () => {
+  const decks = [
+    { id: 'case', course: 'CS5224', format: 'case-study', available: 4, oralCount: 0 },
+    { id: 'tasks', course: 'CS5224', available: 6, oralCount: 0 },
+    { id: 'mixed', course: 'CS5224', available: 8, oralCount: 2 },
+  ];
+  const props = { data: { ...data, decks }, course: 'CS5224', count: 5, onCount: noop, onStart: noop };
+  const ready = render(OralSetup, props, 'en');
+  assert.match(ready, /2 questions · about 4–6 minutes/);
+  assert.match(ready, /<button[^>]*>Start oral interview/);
+  assert.doesNotMatch(ready, /disabled=""[^>]*>Start oral interview/);
+  const empty = render(OralSetup, { ...props, selection: { scope: [{ deckId: 'case' }, { deckId: 'tasks' }] } }, 'en');
+  assert.match(empty, /No oral interview questions in the selected scope/);
+  assert.match(empty, /disabled=""[^>]*>Start oral interview/);
+  assert.doesNotMatch(empty, /about .* minutes/);
+});
+
 test("recent exams: format tag, score or status, date, course and 查看报告; filtered to the current format with a 全部 toggle", () => {
   const items = recentExams(data);
   const written = render(RecentExams, { items, format: "written", onOpen: noop });
@@ -250,3 +292,15 @@ test("English: every format's setup and the recent list are fully translated", (
   assert.match(pages[0], /How it works/);
   assert.match(pages[3], /Speak or type the key points/);
 }));
+
+test("考试形式: no tab carries a check mark, so an unselected 选择题笔试 never looks chosen; 口头面试 shows a microphone (#1683)", () => {
+  const pathOf = (name) => [].concat(ICON_PATHS[name]).join("");
+  for (const format of ["written", "case", "oral"]) {
+    const html = render(ExamHeader, { courses, course: "CS5224", onCourse: noop, format, onFormat: noop });
+    const tabs = [...html.matchAll(/<button[^>]*class="sh-seg__item[^"]*"[^>]*>(?:(?!<\/button>).)*<\/button>/g)].map((match) => match[0]);
+    assert.equal(tabs.length, 3, `${format}: three formats`);
+    for (const tab of tabs) assert.ok(!tab.includes(pathOf("check")), `${format}: no check mark on ${tab.replace(/<[^>]*>/g, "")}`);
+    const oral = tabs.find((tab) => tab.includes("口头面试"));
+    assert.ok(oral.includes(pathOf("microphone")) && !oral.includes(pathOf("audio")), `${format}: 口头面试 is a microphone, not a music note`);
+  }
+});

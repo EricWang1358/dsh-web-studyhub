@@ -89,7 +89,9 @@ test('the experiment entry needs both the experiments switch and the system comp
   assert.ok(!ids({ experimental: true }).includes('jev.guide'), 'no system component: no 实验性功能 category, so no entry');
   assert.ok(!ids({ system: true }).includes('jev.guide'));
   assert.ok(ids({ experimental: true, system: true }).includes('jev.guide'));
-  assert.equal(guidanceItemsFor({ experimental: true, system: true }).length, GUIDANCE_ITEMS.length);
+  assert.equal(guidanceItemsFor({ experimental: true, system: true, needsBookBackup: true }).length, GUIDANCE_ITEMS.length);
+  assert.ok(ids({ needsBookBackup: true }).includes('book.backup'));
+  assert.ok(!ids().includes('book.backup'), 'a current library does not list the migration reminder');
   assert.equal(canComeBack(guidanceItem('first-run.later'), { ownDeck: true }), false);
   assert.equal(canComeBack(guidanceItem('first-run.later'), { ownDeck: false }), true);
   assert.ok(GUIDANCE_ITEMS.filter(item => item.id !== 'first-run.later').every(item => canComeBack(item, { ownDeck: true })));

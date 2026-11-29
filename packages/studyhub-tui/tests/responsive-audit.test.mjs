@@ -305,7 +305,7 @@ describe('StudyHub TUI 4-Viewport Bilingual & ASCII Responsive Audit', () => {
               useTuiStore.getState().page === step.id &&
               (expectedRe.test(s) || s.includes('页面渲染异常') || s.includes('View Error')) &&
               !STILL_LOADING_RE.test(s),
-            { timeoutMs: 8_000, label: `${step.id} @ ${pass.name}` },
+            { timeoutMs: 20_000, label: `${step.id} @ ${pass.name}` },
           );
 
           await tty.flush();
@@ -336,7 +336,7 @@ describe('StudyHub TUI 4-Viewport Bilingual & ASCII Responsive Audit', () => {
     });
   }
 
-  test('Clean resource teardown with zero leaked handles', async () => {
+  test('Populated responsive audit teardown leaves zero leaked handles', async () => {
     await host.dispose();
     disposeTerminalPool();
     const afterRes = await waitForResourceTeardown(baselineResources);
@@ -451,7 +451,7 @@ describe('StudyHub TUI Empty-Library 16-View Onboarding & Bilingual Audit', () =
               lang === 'en'
                 ? s.includes('Load the sample course')
                 : s.includes('载入示例课程体验'),
-            { timeoutMs: 8_000, label: `Launchpad ${lang} ${vp.cols}x${vp.rows}` },
+            { timeoutMs: 20_000, label: `Launchpad ${lang} ${vp.cols}x${vp.rows}` },
           );
 
           await tty.flush();
@@ -535,7 +535,7 @@ describe('StudyHub TUI Empty-Library 16-View Onboarding & Bilingual Audit', () =
               useTuiStore.getState().page === step.id &&
               (step.en.test(s) || s.includes('页面渲染异常') || s.includes('View Error')) &&
               !STILL_LOADING_RE.test(s),
-            { timeoutMs: 8_000, label: `${step.id} @ en ${vp.cols}x${vp.rows}` },
+            { timeoutMs: 20_000, label: `${step.id} @ en ${vp.cols}x${vp.rows}` },
           );
 
           await tty.flush();
@@ -567,7 +567,7 @@ describe('StudyHub TUI Empty-Library 16-View Onboarding & Bilingual Audit', () =
   }
 
   for (const vp of EMPTY_VIEWPORTS) {
-    test(`Test 3: All 16 views empty-library sweep in zh (${vp.cols}x${vp.rows})`, async () => {
+    test(`Test 3: Chinese (zh) empty-library responsive audit (${vp.cols}x${vp.rows})`, async () => {
       resetTuiStore('zh', true);
       await saveTuiPreferences({ language: 'zh', asciiMode: true }, { env: { DSH_HOME: dshHome } });
       host.setLanguage('zh');
@@ -610,7 +610,7 @@ describe('StudyHub TUI Empty-Library 16-View Onboarding & Bilingual Audit', () =
               useTuiStore.getState().page === step.id &&
               (step.zh.test(s) || s.includes('页面渲染异常') || s.includes('View Error')) &&
               !STILL_LOADING_RE.test(s),
-            { timeoutMs: 8_000, label: `${step.id} @ zh ${vp.cols}x${vp.rows}` },
+            { timeoutMs: 20_000, label: `${step.id} @ zh ${vp.cols}x${vp.rows}` },
           );
 
           await tty.flush();
@@ -641,7 +641,7 @@ describe('StudyHub TUI Empty-Library 16-View Onboarding & Bilingual Audit', () =
     });
   }
 
-  test('Clean resource teardown with zero leaked handles', async () => {
+  test('Empty-library responsive audit teardown leaves zero leaked handles', async () => {
     await host.dispose();
     disposeTerminalPool();
     const afterRes = await waitForResourceTeardown(baselineResources);

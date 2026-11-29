@@ -4,6 +4,7 @@ import { Banner, Button } from '../components/index.js';
 import { useAppSelector } from './app-context.js';
 import { useStudyBusy } from '../study-context.jsx';
 import { PracticeEndedBanner } from './PracticeReturnChip.jsx';
+import { useTopbarReturnClaimed } from './topbar-return.jsx';
 
 /* The messages that stay until their cause is gone, all as the one Banner (ui-consistency #87): a recording in progress,
    files the library could not read, and the stashed edit of this window. None of them is accent-coloured: cinnabar is for the
@@ -67,7 +68,8 @@ export function ContextReturn() {
   const page = useAppSelector((s) => s.nav?.page);
   const learn = useAppSelector((s) => s.learn);
   const busy = useStudyBusy();
-  if (!learn.hasTrail || ['review', 'notes'].includes(page)) return null;
+  const returnClaimed = useTopbarReturnClaimed();
+  if (returnClaimed || !learn.hasTrail || ['review', 'notes'].includes(page)) return null;
   if (['book', 'outline'].includes(page) && learn.trailPage === 'review') return null;
   if (learn.trailPage === 'review' && (learn.practiceStack?.length || 0) > 0) return null;
   return (

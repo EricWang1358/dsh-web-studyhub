@@ -62,7 +62,9 @@ test('the same material has the same name on the 资料 page, in the picker, in 
   const data = { root: 'lib', sources, decks: [], drafts: [], jobs: [], focus: { course: '*', courses: [] }, modelReady: true };
   const sourcesPage = withStudy(ui.StudyServicesContext, React.createElement(ui.Sources, { data, setModal: noop, onGenerate: noop }), { call: undefined });
   const page = renderToStaticMarkup(sourcesPage);
-  const pageNames = [...page.matchAll(/<strong class="source-title"[^>]*>([^<]*)/g)].map((match) => match[1]);
+  // The title carries its full file name in a Tooltip popover (not drawn); the visible name is the span before it.
+  const pageNames = [...page.matchAll(/<strong class="source-title"[^>]*>([\s\S]*?)<\/strong>/g)]
+    .map((match) => match[1].replace(/<span[^>]*role="tooltip"[\s\S]*?<\/span>/g, '').replace(/<[^>]+>/g, ''));
   const picker = renderToStaticMarkup(React.createElement(ui.SourcePicker, { sources, selected: [], onChange: noop }));
   const pickerNames = [...picker.matchAll(/<strong(?: id="[^"]*")? title="[^"]*">([^<]*)<\/strong>/g)].map((match) => match[1]);
   const coverage = ui.coverageGroups(sources.map((source) => ({ id: source.id, title: source.title, planned: 1, accepted: 1 })), sources).map((group) => group.title);
@@ -71,7 +73,7 @@ test('the same material has the same name on the 资料 page, in the picker, in 
   assert.deepEqual([...pickerNames].sort(), [...pageNames].sort(), 'the picker');
   assert.deepEqual([...coverage].sort(), [...pageNames].sort(), 'the coverage list');
   assert.equal(reader.trim(), CLEAN, 'the reader header');
-  assert.doesNotMatch(page.replace(/title="[^"]*"/g, ''), /z-library|1lib/, 'no site noise in what is drawn (a tooltip may keep the file\'s own name)');
+  assert.doesNotMatch(page.replace(/title="[^"]*"/g, '').replace(/<span[^>]*role="tooltip"[\s\S]*?<\/span>/g, ''), /z-library|1lib/, 'no site noise in what is drawn (a tooltip may keep the file\'s own name)');
 });
 
 test('the 资料 page says how materials made from one file belong together (#207 for the 资料 page)', async () => {

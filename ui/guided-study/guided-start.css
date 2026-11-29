@@ -8,7 +8,7 @@
     .guided-start__example { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); min-width: 0; }
     .guided-start__text { flex: 1 1 16em; min-width: 0; overflow-wrap: anywhere; color: var(--text); }
     .guided-start__note { flex-basis: 100%; color: var(--text-muted); font-size: var(--fs-sm); order: 2; }
-    .guided-start__defaults { padding-inline-start: var(--space-4); list-style: disc; color: var(--text-dim); font-size: var(--fs-sm); }
+    .guided-start__defaults { padding-inline-start: var(--space-4); list-style: disc; color: var(--text-dim); font-size: var(--fs-sm); max-width: var(--hint-measure, none); }
     .guided-start--compact .guided-start__text { font-size: var(--fs-sm); }
   }
 }

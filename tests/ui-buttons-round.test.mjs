@@ -102,7 +102,8 @@ test("#1074: the compact first-run card offers 添加资料 as the shared upload
   assert.match(source, /icon=\{action\.icon\}/, "the compact button draws the action's own icon");
   assert.match(source, /iconEnd=\{action\.icon \? undefined : ["']arrow-right["']\}/, "and the arrow only when the action has no icon of its own");
   // The same plan / step actions elsewhere: the home's today card (home-plan.js) and the setup checklist's step button.
-  assert.match(read("ui/study-map/TodayCard.jsx"), /icon=\{plan\.action\.icon\} iconEnd=\{plan\.action\.icon \? undefined/);
+  // The card builds its Button props once (actionProps): the action's own icon, and the arrow only when the action has no icon of its own.
+  assert.match(read("ui/study-map/TodayCard.jsx"), /icon: action\.icon, iconEnd: action\.icon \? undefined : 'arrow-right'/);
   assert.match(read("ui/study-map/home-plan.js"), /addSourceAction\(addSource\)/);
   assert.match(read("ui/SetupChecklist.jsx"), /icon: ADD_SOURCE_ICON/);
   assert.match(read("ui/SetupChecklist.jsx"), /icon=\{action\.icon\}/);

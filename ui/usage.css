@@ -5,8 +5,8 @@
     /* Settings › Advanced › Usage frequency record and My usage report (ui/UsageSettings.jsx). Quiet by design: the section's own tokens only,
        no motion, nothing floating. Injected as <style data-study-usage>. The bars are decoration: every number is also text. */
     .usage-settings { display: grid; gap: var(--space-3); }
-    .usage-promises { display: grid; gap: var(--space-1); max-width: 72ch; margin: 0; padding-left: var(--space-5); color: var(--text-dim); font-size: var(--fs-sm); line-height: var(--lh-snug); }
-    .usage-status { margin: 0; color: var(--text); font-size: var(--fs-sm); line-height: var(--lh-snug); overflow-wrap: anywhere; }
+    .usage-promises { display: grid; gap: var(--space-1); max-width: var(--hint-measure, 72ch); margin: 0; padding-left: var(--space-5); color: var(--text-dim); font-size: var(--fs-sm); line-height: var(--lh-snug); }
+    .usage-status { margin: 0; color: var(--text); font-size: var(--fs-sm); line-height: var(--lh-snug); overflow-wrap: anywhere; max-width: var(--hint-measure, none); }
     .usage-settings[data-state="off"] .usage-status,
     .usage-settings[data-state="off-data"] .usage-status { color: var(--text-muted); }
     .usage-settings[data-state="paused"] .usage-status { color: var(--warn-ink); }
@@ -42,7 +42,7 @@
     .usage-never > summary { color: var(--text); font-size: var(--fs-md); font-weight: var(--fw-medium); cursor: pointer; padding: var(--space-1) 0; }
     .usage-never p { margin: var(--space-2) 0 0; font-size: var(--fs-sm); line-height: var(--lh-snug); overflow-wrap: anywhere; }
     .usage-never__group { color: var(--text-dim); }
-    .usage-hints__list { display: grid; gap: var(--space-3); margin: 0; padding: 0; list-style: none; max-width: 72ch; }
+    .usage-hints__list { display: grid; gap: var(--space-3); margin: 0; padding: 0; list-style: none; max-width: var(--hint-measure, 72ch); }
     .usage-hints__list li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-2); align-items: start; color: var(--text-dim); font-size: var(--fs-sm); line-height: var(--lh-snug); }
     .usage-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
     .usage-file { overflow-wrap: anywhere; }

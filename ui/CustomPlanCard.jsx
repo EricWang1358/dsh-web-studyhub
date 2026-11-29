@@ -84,10 +84,11 @@ export default function CustomPlanCard({ course, data = null, onClose, initialPr
   const focusKey = JSON.stringify(course?.focusTopics || []);
   const guidanceKey = JSON.stringify(course?.guidanceSourceIds || []);
   const [preview, setPreview] = useState(initialPreview), [error, setError] = useState(''), [working, setWorking] = useState(false);
+  const [readinessScope, setReadinessScope] = useState(null);
   useLiveEffect(live => {
     if (!custom) return;
     Promise.resolve().then(() => call('course.custom.preview', { course: course.name })).then(value => { if (live()) setPreview(value ?? null); }).catch(() => {});
-  }, [call, course?.name, custom?.updatedAt, focusKey, guidanceKey]);
+  }, [call, course?.name, custom?.updatedAt, focusKey, guidanceKey, data?.sources]);
   if (!custom) return null;
   const disabled = busy || working, locked = lockedPartIds(custom), examPending = isExamScopeUnconfirmed(custom.scope);
   const lockedNames = BOOK_PARTS.filter(id => custom.book.parts.includes(id) && locked.has(id)).map(partWord);
@@ -95,7 +96,9 @@ export default function CustomPlanCard({ course, data = null, onClose, initialPr
     setWorking(true); setError('');
     try { await act('course.save', saveArgs(course, next), undefined, { rethrow: true }); } catch (caught) { setError(errorMessage(caught)); } finally { setWorking(false); }
   };
-  const line = estimateLine(preview?.estimate), unknown = unknownChaptersText(preview);
+  const existingOutline = !examPending && preview?.skeleton?.outline && preview?.skeleton?.basis === 'documents';
+  const currentReadinessScope = readinessScope && readinessScope.course === course.name && readinessScope.updatedAt === custom.updatedAt ? readinessScope : null;
+  const line = estimateLine(preview?.estimate), unknown = unknownChaptersText(existingOutline ? currentReadinessScope : preview);
   return <section className="course-settings__block custom-card" aria-labelledby="custom-card-title">
     <h3 id="custom-card-title">{ui('你的定制')}</h3>
     <p className="custom-card__summary">{customSummary(custom)}</p>
@@ -125,6 +128,6 @@ export default function CustomPlanCard({ course, data = null, onClose, initialPr
         onChange={make => save(setPlan(custom, make))} />
     </div>
     {error && <InlineMessage tone="error">{error}</InlineMessage>}
-    {!examPending && <CustomReadiness course={course} data={data} onClose={onClose} />}
+    {!examPending && <CustomReadiness course={course} data={data} onClose={onClose} onScope={setReadinessScope} />}
   </section>;
 }

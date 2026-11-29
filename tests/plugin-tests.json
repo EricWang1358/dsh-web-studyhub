@@ -1,0 +1,43 @@
+{
+  "audio": {
+    "sources": ["lib/audio-*.js", "lib/contexts/audio/", "lib/plugins/audio.js"],
+    "contracts": [
+      "lib/plugins/audio.js",
+      "lib/contexts/audio/index.js",
+      "lib/contexts/audio/api.js",
+      "lib/contexts/audio/operations.js",
+      "lib/contexts/audio/worker.js",
+      "lib/contexts/audio/convert.js",
+      "lib/contexts/audio/jobs/notifications.js",
+      "lib/contexts/audio/jobs/view.js",
+      "lib/contexts/audio/jobs/batch-view.js",
+      "lib/contexts/audio/jobs/single-view.js",
+      "lib/contexts/audio/jobs/live-save-view.js",
+      "lib/contexts/audio/jobs/review-view.js",
+      "lib/contexts/audio/jobs/subtitle-view.js",
+      "lib/contexts/audio/install/install-view.js",
+      "lib/contexts/audio/install/marker-install-view.js",
+      "lib/contexts/audio/pdf/pdf-convert-view.js",
+      "lib/audio-runtime-store.js",
+      "lib/audio-batch-runtime-store.js",
+      "lib/audio-runtime-artifacts.js"
+    ],
+    "composition": ["lib/runtime/builtins.js"],
+    "tests": [
+      "tests/audio.test.mjs",
+      "tests/audio-*.test.mjs",
+      "tests/job-control-audio*.test.mjs",
+      "tests/job-output-audio.test.mjs",
+      "tests/unified-runtime-audio-*.test.mjs"
+    ],
+    "actions": ["audio.", "live.", "mineru.", "marker."],
+    "records": ["audioResults"],
+    "contractActions": ["job."],
+    "scenarios": {
+      "tests/generation-lifecycle.test.mjs": "installs bank, audio and materials as separate plugins and removes them again",
+      "tests/plugin-composition.test.mjs": "composes the plugins, audio among them",
+      "tests/context-standalone.test.mjs": "runs a context without the others"
+    },
+    "alsoRun": ["npm run tui:test (packages/studyhub-tui shows audio results and jobs)"]
+  }
+}

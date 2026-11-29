@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { atomicCopyFile, atomicWriteJsonFile, todayLocalYmd } from '../../host/atomic-write.js';
+import { atomicCopyFile, atomicUpdateJson, todayLocalYmd } from '../../host/atomic-write.js';
 import type { UiLanguage } from '../../types/contracts.js';
 import { t } from '../../state/store.js';
+import { selectBoardColumnBuckets, selectBoardDueStatus, selectTodayFocusStats } from '../../selectors/board-metrics.js';
 
 export { todayLocalYmd };
 
@@ -238,42 +239,44 @@ export async function loadBoard(libraryRoot: string): Promise<BoardDocument> {
   return res.doc;
 }
 
-const writeQueues = new Map<string, Promise<unknown>>();
-
+/**
+ * Persist the board as a single atomic read-modify-write (#1354 P3-b): the previous file is read
+ * under the same per-path queue as the rename, so overlapping saves never lose the last write, and a
+ * failed save leaves the previous bytes untouched. Corrupt/unreadable content is never replaced
+ * unless `force` is set, and then the old file is backed up first.
+ */
 export async function saveBoard(
   libraryRoot: string,
   doc: BoardDocument,
   opts?: { force?: boolean },
 ): Promise<BoardDocument> {
   const target = boardFilePath(libraryRoot);
-  const prev = writeQueues.get(target) ?? Promise.resolve();
-  const run = prev.then(async () => {
-    const existing = await loadBoardSafe(libraryRoot);
-    if (!existing.ok) {
-      if (!opts?.force) {
-        throw new Error(
-          `Existing tui-board.json could not be read (${existing.error}); refusing to overwrite with defaults`,
-        );
-      }
-      const backupPath = `${target}.corrupt-${Date.now()}.bak`;
-      await atomicCopyFile(target, backupPath).catch(() => {});
-    }
-    const normalized = parseBoardDocument({
-      ...doc,
-      version: 1,
-      updatedAt: new Date().toISOString(),
-    });
-    await atomicWriteJsonFile(target, normalized);
-    return normalized;
-  });
-  const tail = run.catch(() => {});
-  writeQueues.set(target, tail);
-  void tail.finally(() => {
-    if (writeQueues.get(target) === tail) {
-      writeQueues.delete(target);
-    }
-  });
-  return run;
+  const recoverExisting = async (): Promise<{ recover: BoardDocument }> => {
+    const backupPath = `${target}.corrupt-${Date.now()}.bak`;
+    await atomicCopyFile(target, backupPath).catch(() => {});
+    return { recover: emptyBoard() };
+  };
+  const res = await atomicUpdateJson<BoardDocument>(
+    target,
+    () =>
+      parseBoardDocument({
+        ...doc,
+        version: 1,
+        updatedAt: new Date().toISOString(),
+      }),
+    {
+      parse: (text) => {
+        const raw: unknown = JSON.parse(text);
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+          throw new Error('Invalid board JSON: root value must be an object');
+        }
+        return parseBoardDocument(raw);
+      },
+      onReadError: async () => (opts?.force ? recoverExisting() : { abort: true }),
+      onCorrupt: async () => (opts?.force ? recoverExisting() : { abort: true }),
+    },
+  );
+  return res.value as BoardDocument;
 }
 
 /**
@@ -377,30 +380,15 @@ export function adjacentColumn(col: BoardColumnId, dir: -1 | 1, wrap = false): B
 }
 
 export function cardsInColumn(cards: readonly BoardCard[], col: BoardColumnId): BoardCard[] {
-  return cards.filter((c) => c.column === col);
+  return selectBoardColumnBuckets(cards)[col];
 }
 
 export function dueStatus(dueDate: string | undefined, column: BoardColumnId): 'none' | 'done' | 'overdue' | 'today' | 'upcoming' {
-  if (!dueDate) return 'none';
-  if (column === 'done') return 'done';
-  const norm = dueDate.trim();
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(norm)) return 'upcoming';
-  const today = todayLocalYmd();
-  if (norm < today) return 'overdue';
-  if (norm === today) return 'today';
-  return 'upcoming';
+  return selectBoardDueStatus(dueDate, column, todayLocalYmd());
 }
 
 export function todayFocusStats(stats?: FocusStats): FocusStats {
-  const today = todayLocalYmd();
-  if (stats && stats.date === today) {
-    return {
-      date: today,
-      completedPomodoros: Math.max(0, Math.floor(stats.completedPomodoros)),
-      focusedMinutes: Math.max(0, Math.floor(stats.focusedMinutes)),
-    };
-  }
-  return { date: today, completedPomodoros: 0, focusedMinutes: 0 };
+  return selectTodayFocusStats(stats, todayLocalYmd());
 }
 
 export function addCompletedPomodoro(stats: FocusStats | undefined, minutes: number): FocusStats {

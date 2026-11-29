@@ -9,7 +9,8 @@ import { createRequire } from 'node:module';
 import { build } from 'esbuild';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
+import { inApp } from './helpers/fake-app.mjs';
 
 const require = createRequire(import.meta.url);
 const compiled = await build({ stdin: { contents: `
@@ -20,12 +21,16 @@ const compiled = await build({ stdin: { contents: `
   export { default as SourcePicker } from './ui/SourcePicker.jsx';
   export { default as DocumentViewer, sourceTextClass, originalHandling, viewerFormat } from './ui/document-preview/DocumentViewer.jsx';
   export { sourceFormatLabel, SOURCE_PICKER_FIRST_ROWS } from './ui/SourcePicker.jsx';
+  export { default as AppearanceSection } from './ui/settings/AppearanceSection.jsx';
+  export { default as AppSidebar } from './ui/app/AppSidebar.jsx';
+  export { AppContext } from './ui/app/app-context.js';
+  export { StudyServicesContext } from './ui/study-context.jsx';
   export { setUiLanguage } from './ui/i18n.js';`, resolveDir: process.cwd() },
-bundle: true, write: false, platform: 'node', format: 'cjs', external: ['react', 'react-dom'], loader: { '.css': 'text' }, logLevel: 'silent' });
+bundle: true, write: false, platform: 'node', format: 'cjs', external: ['react', 'react-dom', '@base-ui/*'], loader: { '.css': 'text' }, logLevel: 'silent' });
 const module = { exports: {} };
 new Function('require', 'module', 'exports', compiled.outputFiles[0].text)(require, module, module.exports);
 const { ScrollWindow, filterItems, scrollEdges, edgeTracker, CourseField, courseQuery, pickCourse, rankCourses, CourseList, CourseSettings, groupCourseNames, findDuplicateCourses, courseNameKey,
-  splitCourseName, SourcePicker, DocumentViewer, sourceTextClass, originalHandling, viewerFormat, sourceFormatLabel, SOURCE_PICKER_FIRST_ROWS, setUiLanguage } = module.exports;
+  splitCourseName, SourcePicker, DocumentViewer, sourceTextClass, originalHandling, viewerFormat, sourceFormatLabel, SOURCE_PICKER_FIRST_ROWS, AppearanceSection, AppSidebar, setUiLanguage } = module.exports;
 const han = /[㐀-鿿]/;
 const render = (element, language = 'zh') => { setUiLanguage(language); try { return renderToStaticMarkup(element); } finally { setUiLanguage('zh'); } };
 const h = React.createElement;
@@ -83,8 +88,16 @@ test('a hard line break inside Chinese text stays in the text but is drawn witho
 test('the reader toolbar is slim: AI 出题 (the one primary button, with the arrow of 做这几页的题) and 更多; find, views, display and study tools are in 更多, not on the toolbar', () => {
   const html = viewer(transcript, { onGenerate() {}, onPracticePages() {} });
   const toolbar = html.match(/<div class="reader-toolbar">([\s\S]*?)<div class="reader-progress"/)?.[1] || '';
-  const names = [...toolbar.matchAll(/<button[^>]*>/g)].map(match => match[0].match(/aria-label="([^"]*)"/)?.[1] || '(text)');
-  assert.deepEqual(names, ['(text)', '做这几页的题', '更多'], 'three buttons: 出题, the arrow beside it, and 更多 (目录, 错题 and 思维导图 appear once the material has loaded)');
+  const buttons = [...toolbar.matchAll(/<button[^>]*>/g)].map(match => match[0]);
+  // 目录's place is held while the material loads (hidden, unfocusable, out of the accessibility tree), so the toolbar does not move when it comes: not a button offered.
+  const reserved = buttons.filter(tag => /data-reserved/.test(tag));
+  assert.equal(reserved.length, 1, 'one held place, for 目录');
+  assert.match(reserved[0], /aria-hidden="true"/);
+  assert.match(reserved[0], /tabindex="-1"/);
+  assert.match(reserved[0], /\sdisabled=""/, 'the held place cannot be pressed');
+  assert.match(reserved[0], /aria-label="目录"/, 'the held place is 目录, the button it keeps room for');
+  const names = buttons.filter(tag => !reserved.includes(tag)).map(tag => tag.match(/aria-label="([^"]*)"/)?.[1] || '(text)');
+  assert.deepEqual(names, ['(text)', '做这几页的题', '更多'], 'three buttons: 出题, the arrow beside it, and 更多 (错题 and 思维导图 appear once the material has loaded; 目录 holds its place until then)');
   assert.match(toolbar, /class="sh-btn sh-btn--primary[^"]*"[^>]*>[\s\S]*?AI 出题/, 'generate is the primary button inside the toolbar');
   assert.equal((toolbar.match(/sh-btn--primary/g) || []).length, 2, 'the primary button and its attached arrow');
   assert.match(toolbar, /class="reader-split"/, 'one control: the button and its arrow');
@@ -412,9 +425,51 @@ test('SourcePicker lists documents inside a filterable scroll window', () => {
 // the language follows the browser on first run and is rarely changed after, so it does not need a control on every page.
 test('the interface language has one place: 设置 › 界面, and no switch in the sidebar', () => {
   assert.equal(existsSync('ui/LanguageSwitch.jsx'), false, 'the sidebar switch is deleted');
-  const settings = readFileSync('ui/settings/AppearanceSection.jsx', 'utf8');
-  assert.match(settings, /label=\{ui\('界面语言'\)\}[^>]*data-tour="settings-appearance-language"/);
-  for (const file of ['ui/app/SidebarNav.jsx', 'ui/app/SidebarFooter.jsx', 'ui/app/AppSidebar.jsx']) assert.doesNotMatch(readFileSync(file, 'utf8'), /LanguageSwitch|study-language-switch|setUiLanguage/, file);
+
+  const appearanceHtml = render(h(AppearanceSection, {
+    appearance: {
+      language: 'zh',
+      theme: 'light',
+      onLanguage() {},
+      onTheme() {},
+    },
+  }));
+  const langField = appearanceHtml.match(/<[^>]*data-tour="settings-appearance-language"[^>]*>[\s\S]*?<\/div>\s*<\/div>|<[^>]*data-tour="settings-appearance-language"[^>]*>[\s\S]*?English[\s\S]*?<\/div>/)?.[0] || '';
+  assert.ok(langField, 'AppearanceSection renders the data-tour="settings-appearance-language" control');
+  assert.match(langField, /界面语言/);
+  assert.match(langField, /中文/);
+  assert.match(langField, /English/);
+
+  const noop = () => {};
+  const renderSidebar = (shellOverrides) => render(inApp(module.exports, h(AppSidebar), {
+    data: { root: '/library', decks: [], sources: [], today: { due: 0 } },
+    app: {
+      shell: {
+        rootRef: { current: null },
+        navDrawer: false,
+        navOpen: false,
+        narrowWindow: false,
+        setSidebarCollapsed: noop,
+        setNavOpen: noop,
+        ...shellOverrides,
+      },
+      nav: { navPage: 'library', page: 'library', pageTarget: null, navigate: noop },
+      session: { run: null, onCoachPractice: noop, actions: { openShortcutHelp: noop } },
+      intents: { resumeOrStart: noop },
+      board: { count: 0, due: { overdue: 0, today: 0 } },
+      finder: { openFinder: noop },
+    },
+  }));
+
+  for (const [label, html] of [
+    ['docked sidebar', renderSidebar({ navDrawer: false })],
+    ['drawer sidebar', renderSidebar({ navDrawer: true, navOpen: true })],
+  ]) {
+    assert.match(html, /class="side-nav/, `${label} renders SidebarNav`);
+    assert.match(html, /class="sidebar-bottom"/, `${label} renders SidebarFooter`);
+    assert.match(html, /data-tour="nav-settings"/, `${label} includes 设置`);
+    assert.doesNotMatch(html, /study-language-switch|settings-appearance-language|界面语言/, `${label} renders no language switcher`);
+  }
 });
 
 /* ---------- Word and PowerPoint (WP22) in the viewer and the picker ---------- */

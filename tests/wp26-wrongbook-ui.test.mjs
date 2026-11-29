@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 import { build } from 'esbuild';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { parseCss } from '../scripts/qa/guardrail-baseline.mjs';
 
 // WP26: the wrong-book page groups by topic, recommends similar questions, offers
 // variants per topic/row, and splits "重练" into three scopes.
@@ -168,7 +169,16 @@ test('an opened row shows your answer, the correct answer, the explanation and i
   assert.match(self, /自评 2 分/);
 });
 
-test('formulas in an opened row, its prompt line and its variants are formulas, and the facts cannot push the panel wider', async () => {
+test('a voice answer and coaching feedback stay visible beside cloze context without per-blank answers', () => {
+  const details = { c1: { yourAnswer: '我口头答了桥接模式', reason: '混淆了两个结构型模式', selfGrade: null,
+    cloze: { text: '分离抽象与实现的是 {{a}}。', answers: [{ id: 'a', value: '桥接模式' }] } } };
+  const html = text(render({ initial: { expanded: ['c1'], groups: 'all' }, details }));
+  assert.match(html, /你的答案 我口头答了桥接模式/);
+  assert.match(html, /填空上下文/);
+  assert.match(html, /带学反馈 混淆了两个结构型模式/);
+});
+
+test('formulas in an opened row, its prompt line and its variants are formulas, and the facts cannot push the panel wider', () => {
   const math = String.raw`逐年转存：$20220\times1.1\%=222.42$元，$ F = ma $，质量为5$kg$。`;
   const hard = { ...row('c1', 'd4', '保护状态', String.raw`年利率为$1.1\%$，存$20000$元`) };
   const html = render({ items: [hard], initial: { expanded: ['c1'], groups: 'all' },
@@ -177,10 +187,21 @@ test('formulas in an opened row, its prompt line and its variants are formulas, 
   assert.equal(drawn >= 10, true, `the prompt line and every fact draw their formulas through the one formula unit (${drawn})`);
   assert.match(html, /<span class="wb-prompt"[^>]*>[^<]*<span class="md-math"/, 'the prompt line keeps one line, its formulas inline');
   // An auto grid track takes the longest unbroken line as its minimum width: the panel must use minmax(0, 1fr).
-  const { readFile } = await import('node:fs/promises');
-  const css = await readFile(new URL('../ui/wrongbook.css', import.meta.url), 'utf8');
-  assert.match(css, /\.wb-detail \{[^}]*grid-template-columns: minmax\(0, 1fr\)/);
-  assert.match(css, /\.wb-facts \{[^}]*grid-template-columns: minmax\(0, 1fr\)/);
+  const { declarations } = parseCss(readFileSync(new URL('../ui/wrongbook.css', import.meta.url), 'utf8'));
+  const splitSelectors = (sel) => sel.split(/,(?![^(]*\))/).map((s) => s.trim());
+  const baseRuleDecls = (selector) => declarations.filter(
+    (d) => splitSelectors(d.ctx.at(-1) || '').includes(selector) && !d.ctx.some((c) => c.startsWith('@container') || c.startsWith('@media')),
+  );
+  assert.equal(
+    baseRuleDecls('.wb-detail').some((d) => d.prop === 'grid-template-columns' && d.value === 'minmax(0, 1fr)'),
+    true,
+    '.wb-detail constrains its grid track to minmax(0, 1fr)',
+  );
+  assert.equal(
+    baseRuleDecls('.wb-facts').some((d) => d.prop === 'grid-template-columns' && d.value === 'minmax(0, 1fr)'),
+    true,
+    '.wb-facts constrains its grid track to minmax(0, 1fr)',
+  );
 });
 
 test('an opened row lists similar questions with the reason that fits that row', () => {
@@ -405,7 +426,8 @@ test('#49: opened RowDetail renders 打开出处 from card citations/source and 
   internals.H = baseDispatcher;
   let tree;
   try { tree = WrongBookView(props); } finally { internals.H = prev; }
-  const openBtns = [];
+  // The rows' own detail: other components take a source opener too (the 靶向清零处方 clinic), so the row's offer is read from RowDetail's props, keyed by its card.
+  const rowDetails = [];
   const walk = (node) => {
     if (!node || typeof node !== 'object') return;
     if (Array.isArray(node)) { node.forEach(walk); return; }
@@ -425,11 +447,13 @@ test('#49: opened RowDetail renders 打开出处 from card citations/source and 
       walk(rowTree);
       return;
     }
-    if (typeof node.type === 'function' && node.props?.onOpenSource) openBtns.push(node.props.onOpenSource);
+    if (typeof node.type === 'function' && node.props?.item && 'onOpenSource' in node.props) rowDetails.push({ cardId: node.props.item.cardId, open: node.props.onOpenSource });
     if (node.props?.render && Array.isArray(node.props?.items)) node.props.items.forEach((it) => walk(node.props.render(it)));
     walk(node.props?.children);
   };
   walk(tree);
+  assert.deepEqual(rowDetails.map((row) => [row.cardId, typeof row.open]), [['c1', 'function'], ['c2', 'undefined']], 'only the row with a resolvable source offers 打开出处');
+  const openBtns = rowDetails.filter((row) => typeof row.open === 'function').map((row) => row.open);
   assert.equal(openBtns.length, 1);
   openBtns[0]();
   assert.equal(modals.length, 1);

@@ -3,9 +3,9 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { readFile } from "node:fs/promises";
 import { StudyService } from "../lib/service.js";
-import { taskProgress } from "../lib/daily-plan/tasks.js";
+import * as mastery from "../lib/mastery.js";
+import { observedPracticeMinutes, taskProgress } from "../lib/daily-plan/tasks.js";
 import { deriveItemStatus, computeSessionProgress } from "../lib/study-progress.js";
 import { buildCompactScene } from "../lib/study-scene.js";
 import { computeCoachEvidence, normalizeCoachSpec } from "../lib/exam-coach.js";
@@ -18,6 +18,7 @@ import { exportCompanionFiles } from "../lib/companion/companions.js";
 import { exportAttachments, retainOriginal } from "../lib/contexts/materials/files.js";
 import { hasCourseBook } from "../ui/book/qa-auto.js";
 import { loadUi } from "./helpers/ui-module.mjs";
+import { loadInteractiveUi, withBrowserGlobals, click, textOf, syntheticEvent } from "./helpers/react-harness.mjs";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { MAX_BACKUP_UPLOAD_BYTES } from "../lib/audio-upload.js";
@@ -27,89 +28,118 @@ const uiMod = await loadUi(`
   export { putDraftStash, pickRecoveryFor, dropDraftStash } from "./ui/app/use-drafts.js";
   export { default as TeachingPanel } from "./ui/review/TeachingPanel.jsx";
 `);
+const interactiveMod = await loadInteractiveUi(`
+  export { default as Draft } from "./ui/Draft.jsx";
+  export { default as CourseSettings } from "./ui/CourseSettings.jsx";
+  export { StudyServicesContext } from "./ui/study-context.jsx";
+  export { ToastContext } from "./ui/components/index.js";
+  export { setUiLanguage } from "./ui/i18n.js";
+`);
 const { putDraftStash, pickRecoveryFor, dropDraftStash } = uiMod;
 const h = React.createElement;
+const hi = interactiveMod.React.createElement;
 
 function tempRoot(tag = "1367") {
   return fs.mkdtempSync(path.join(os.tmpdir(), `studyhub-${tag}-`));
 }
 
-test("#1367-1: Socratic attempts excluded from daily-plan, study-progress, study-scene, and exam-coach formal counts", () => {
-  const socraticAtt = {
-    id: "att-soc-1",
-    runId: "run-1",
-    deckId: "d1",
-    quiz_id: "c1",
-    topic: "Paging",
-    assessment: "socratic",
-    grade: 4,
-    correct: true,
-    timestamp: "2026-11-24T01:00:00.000Z",
-    elapsed_ms: 15000,
-  };
-  const card = {
-    id: "task-1",
-    learningTask: { kind: "practice", scope: [{ deckId: "d1", cardId: "c1" }] },
-  };
-  const state = {
-    decks: [{ id: "d1", cards: [{ id: "c1" }] }],
-    runs: [{ id: "run-1", dailyPlanTaskId: "task-1", deckId: "d1", entries: [{ deckId: "d1", card: { id: "c1" }, feedback: null }] }],
-    attempts: [socraticAtt],
-  };
-  assert.deepEqual(taskProgress(state, card), { done: 0, total: 1 });
-
-  const itemStatus = deriveItemStatus({ id: "ci1", targetCardIds: ["c1"] }, [socraticAtt]);
-  assert.equal(itemStatus.status, "pending");
-
-  const session = { id: "sess-1", createdAt: "2026-11-24T00:00:00.000Z", goal: { checkItems: [{ id: "ci1", title: "Paging", targetCardIds: ["c1"] }] } };
-  const sessProg = computeSessionProgress(session, [socraticAtt]);
-  assert.equal(sessProg.independentPassedCount, 0);
-  assert.equal(sessProg.pendingCount, 1);
-
-  const scene = buildCompactScene(
-    { decks: [{ id: "d1", cards: [{ id: "c1", kind: "open", topic: "Paging", prompt: "What is TLB?" }] }], runs: [], attempts: [socraticAtt] },
-    { session: { id: "sess-1", focus: { kind: "card", deckId: "d1", cardId: "c1" } } },
+test("#1462 (#1367-1): Socratic tutoring never writes to attempts; dead Socratic attempt filter is gone from mastery", async () => {
+  // 1) Dead Socratic attempt predicate is no longer exported by lib/mastery.js (#1462)
+  assert.deepEqual(
+    Object.keys(mastery).filter((name) => /socratic/i.test(name)),
+    [],
+    "lib/mastery.js must not export dead Socratic attempt filters",
   );
-  assert.equal(scene.recentAttempts.length, 0);
 
-  // Exam coach: socratic-only card is NOT practiced/passed, and formal pass AFTER socratic is assistedOrExposedCount (not unseenIndependentPassCount)
+  // 2) isMasteryAttempt still keeps real formal answers and rejects voided, retry, post-open, and null records
+  assert.equal(mastery.isMasteryAttempt({ id: "a1", grade: 4, assessment: "graded" }), true);
+  assert.equal(mastery.isMasteryAttempt({ id: "a2", grade: 4, assessment: "self" }), true);
+  assert.equal(mastery.isMasteryAttempt({ id: "a3", grade: 4, voidedAt: "2026-11-28T00:00:00.000Z" }), false);
+  assert.equal(mastery.isMasteryAttempt({ id: "a4", grade: 4, retry: true }), false);
+  assert.equal(mastery.isMasteryAttempt({ id: "a5", grade: 4, updatedAfterOpening: true }), false);
+  assert.equal(mastery.isMasteryAttempt(null), false);
+
+  // 3) Real Socratic tutoring steps write only to card.socratic, never to state.attempts, so every downstream engine stays at 0 formal answers
   const spec = normalizeCoachSpec({
-    taskFamilies: [{ id: "f1", title: "Paging", primaryFormat: "open", quota: 1, questionsPerUnit: 1, priority: "core", topics: ["Paging"] }],
+    taskFamilies: [{ id: "f1", title: "Paging", primaryFormat: "quiz", quota: 1, questionsPerUnit: 1, priority: "core", topics: ["Paging"] }],
   }, "OS");
-  const openCard = {
-    id: "c1", kind: "open", topic: "Paging", prompt: "Explain TLB hit ratio.", answer: "Hit rate * access time.",
-    explanation: "TLB caches page table entries.", objective: "Compute EAT", hint: "Consider hit and miss.",
+  const quizCard = {
+    id: "c1", kind: "quiz", topic: "Paging", prompt: "What determines effective access time with a TLB?",
+    answer: "TLB hit ratio and memory access time",
+    citations: [], importedFromJson: true,
+    options: [
+      { id: "a", text: "TLB hit ratio and memory access time", correct: true, explanation: "Hits avoid the extra page-table read." },
+      { id: "b", text: "Only disk swap latency", correct: false, explanation: "TLB misses read page tables in memory first." },
+      { id: "c", text: "Only CPU clock speed", correct: false, explanation: "Memory access latency dominates EAT." },
+    ],
+    explanation: "TLB caches page table entries to avoid extra memory accesses.", objective: "Compute EAT", hint: "Consider hit and miss.",
     misconception: "Forgetting memory access.", coachSpecVersion: spec.specVersion,
   };
-  const coachStateOnlySoc = {
-    courses: [{ id: "co1", name: "OS" }],
-    sources: [],
-    decks: [{ id: "d1", title: "OS", course: "OS", cards: [openCard] }],
-    attempts: [socraticAtt],
-    feedback: [],
-    learner: { solutionExposures: [] },
-  };
-  const r1 = computeCoachEvidence(coachStateOnlySoc, { course: "OS", spec });
-  assert.equal(r1.trainingCoverage.practiced, 0);
-  assert.equal(r1.capabilityEvidence.unseenIndependentPassCount, 0);
+  const root = tempRoot("1462-1367-1");
+  const service = new StudyService(root);
+  try {
+    await service.store.update((s) => {
+      s.courses = [{ id: "co1", name: "OS" }];
+      s.decks = [{ id: "d1", title: "OS", course: "OS", cards: [quizCard] }];
+    });
+    const ref = { deckId: "d1", cardId: "c1" };
+    const run = await service.call("review.start", { mode: "path", scope: [ref] });
+    await service.store.update((s) => {
+      const storedRun = s.runs.find((item) => item.id === run.id);
+      storedRun.dailyPlanTaskId = "task-1";
+    });
 
-  const formalAfterSoc = {
-    id: "att-real-1",
-    deckId: "d1",
-    quiz_id: "c1",
-    topic: "Paging",
-    assessment: "rubric",
-    score: 10,
-    maxScore: 10,
-    grade: 4,
-    correct: true,
-    timestamp: "2026-11-24T01:05:00.000Z",
-  };
-  const r2 = computeCoachEvidence({ ...coachStateOnlySoc, attempts: [socraticAtt, formalAfterSoc] }, { course: "OS", spec });
-  // A Socratic step never enters the answer log as an answer, and the log alone cannot prove a hint or the answer was shown:
-  // the formal answer is judged on its own assistance (#1367-1, corrected by the #1395 review).
-  assert.equal(r2.capabilityEvidence.unseenIndependentPassCount, 1);
-  assert.equal(r2.capabilityEvidence.assistedOrExposedCount, 0);
+    await service.call("socratic.step", { ...ref, runId: run.id, action: "hint", offline: true });
+    await service.call("socratic.step", { ...ref, runId: run.id, action: "reveal", offline: true });
+
+    const afterSocratic = await service.store.read();
+    assert.equal(afterSocratic.attempts.length, 0, "real Socratic tutoring never appends to state.attempts");
+    assert.equal(afterSocratic.decks[0].cards[0].socratic?.revealed, true);
+    assert.equal(afterSocratic.decks[0].cards[0].socratic?.helpRunId, run.id);
+
+    const taskCard = {
+      id: "task-1",
+      learningTask: { kind: "practice", scope: [ref] },
+    };
+    assert.equal(mastery.latestOutcomes(afterSocratic.attempts)("d1", "c1"), undefined);
+    assert.deepEqual(taskProgress(afterSocratic, taskCard), { done: 0, total: 1 });
+    assert.equal(observedPracticeMinutes(afterSocratic, taskCard), undefined);
+
+    const itemStatus = deriveItemStatus({ id: "ci1", targetCardIds: ["c1"] }, afterSocratic.attempts);
+    assert.equal(itemStatus.status, "pending");
+
+    const session = { id: "sess-1", createdAt: "2026-11-24T00:00:00.000Z", goal: { checkItems: [{ id: "ci1", title: "Paging", targetCardIds: ["c1"] }] } };
+    const sessProg = computeSessionProgress(session, afterSocratic.attempts);
+    assert.equal(sessProg.independentPassedCount, 0);
+    assert.equal(sessProg.pendingCount, 1);
+
+    const scene = buildCompactScene(
+      afterSocratic,
+      { session: { id: "sess-1", focus: { kind: "card", deckId: "d1", cardId: "c1" } } },
+    );
+    assert.equal(scene.recentAttempts.length, 0);
+
+    const coachBeforeAnswer = computeCoachEvidence(afterSocratic, { course: "OS", spec });
+    assert.equal(coachBeforeAnswer.trainingCoverage.practiced, 0);
+    assert.equal(coachBeforeAnswer.capabilityEvidence.unseenIndependentPassCount, 0);
+    assert.equal(coachBeforeAnswer.capabilityEvidence.assistedOrExposedCount, 0);
+
+    // 4) Once a real formal answer is recorded in the same round, downstream engines count it and socraticHelpAt marks it assisted
+    await service.call("review.answer", { runId: run.id, cardId: "c1", selected: ["a"] });
+    const afterFormal = await service.store.read();
+    assert.equal(afterFormal.attempts.length, 1);
+    assert.equal(afterFormal.attempts[0].assessment, "graded");
+    assert.deepEqual(taskProgress(afterFormal, taskCard), { done: 1, total: 1 });
+    assert.equal(deriveItemStatus({ id: "ci1", targetCardIds: ["c1"] }, afterFormal.attempts).status, "assisted");
+    assert.equal(buildCompactScene(afterFormal, { session: { id: "sess-1", focus: { kind: "card", deckId: "d1", cardId: "c1" } } }).recentAttempts.length, 1);
+    const coachAfterAnswer = computeCoachEvidence(afterFormal, { course: "OS", spec });
+    assert.equal(coachAfterAnswer.trainingCoverage.practiced, 1);
+    assert.equal(coachAfterAnswer.capabilityEvidence.assistedOrExposedCount, 1);
+    assert.equal(coachAfterAnswer.capabilityEvidence.unseenIndependentPassCount, 0);
+  } finally {
+    await service.dispose();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test("#1367-1b: open-and-close never disqualifies a later independent pass; a hint or the answer counts only in its own round", async () => {
@@ -163,6 +193,17 @@ test("#1367-1b: open-and-close never disqualifies a later independent pass; a hi
     const sameRound = computeCoachEvidence(coachState([hinted], [{ ...formal, runId: run.id, timestamp: answeredAt }]), { course: "OS", spec });
     assert.equal(sameRound.capabilityEvidence.assistedOrExposedCount, 1);
     assert.equal(sameRound.capabilityEvidence.unseenIndependentPassCount, 0);
+
+    // 「重新开始」 clears the talk, not the help: the round it was given in, when, and how far it went all stay (#1662 review).
+    await service.call("socratic.step", { ...ref, runId: run.id, action: "reset" });
+    const restarted = (await service.store.read()).decks[0].cards[0];
+    assert.equal(restarted.socratic.turns.length, 1, "the conversation starts over");
+    assert.equal(restarted.socratic.hintLevel, 0);
+    assert.equal(restarted.socratic.maxHintLevelUsed, 1, "the highest hint used is kept");
+    assert.equal(restarted.socratic.helpRunId, run.id, "the round of the help is kept");
+    assert.equal(restarted.socratic.helpAt, hinted.socratic.helpAt, "the time of the help is kept");
+    const afterRestart = computeCoachEvidence(coachState([restarted], [{ ...formal, runId: run.id, timestamp: answeredAt }]), { course: "OS", spec });
+    assert.equal(afterRestart.capabilityEvidence.assistedOrExposedCount, 1, "the same round's answer is still assisted");
 
     // A later round with the same record still counts as independent: the old hint does not follow the question forever.
     const laterRound = computeCoachEvidence(coachState([hinted], [{ ...formal, runId: "run-later" }]), { course: "OS", spec });
@@ -318,28 +359,211 @@ test("#1367-6: companion.progress grants first-pass credit after returning from 
 });
 
 test("#1367-7, #1367-8, #1367-9: draft stash clearing, CourseSettings live dirty check, and TeachingPanel completed status", async () => {
-  // #1367-7: sessionStorage stash drop + source verification
+  // #1367-7: sessionStorage stash drop + mounted Draft save / stale-reload skipStash behavior
   const store = new Map();
   const mockStorage = {
     getItem: (k) => (store.has(k) ? store.get(k) : null),
     setItem: (k, v) => { store.set(k, String(v)); },
     removeItem: (k) => { store.delete(k); },
   };
-  const draft = { id: "dr1", title: "Edited", draftVersion: 1, cards: [] };
-  const loaded = JSON.stringify({ id: "dr1", title: "Original", draftVersion: 1, cards: [] });
-  putDraftStash("/tmp/root", { draft, draftText: JSON.stringify(draft), jsonMode: false, draftLoaded: loaded }, mockStorage);
+  const baseCard = { id: "c1", kind: "flashcard", topic: "T1", objective: "O1", prompt: "Q1", answer: "A1", hint: "", explanation: "", misconception: "", citations: [] };
+  const origDraft = { id: "dr1", title: "Original", draftVersion: 1, cards: [baseCard] };
+  const editedDraft = { id: "dr1", title: "Edited", draftVersion: 1, cards: [baseCard] };
+  const loaded = JSON.stringify(origDraft);
+  putDraftStash("/tmp/root", { draft: editedDraft, draftText: JSON.stringify(editedDraft), jsonMode: false, draftLoaded: loaded }, mockStorage);
   assert.ok(pickRecoveryFor("/tmp/root", { id: "dr1" }, mockStorage), "unsaved edit is recoverable on passive reopen");
   dropDraftStash("/tmp/root", "dr1", mockStorage);
   assert.equal(pickRecoveryFor("/tmp/root", { id: "dr1" }, mockStorage), null, "skipStash clears stash cleanly");
 
-  const draftSrc = await readFile(path.resolve("ui/Draft.jsx"), "utf8");
-  assert.ok(draftSrc.includes("openDraft(next, { skipStash: true })"));
-  assert.ok(draftSrc.includes("openDraft(latestDraft, { skipStash: true })"));
+  await withBrowserGlobals(async () => {
+    interactiveMod.exports.setUiLanguage("zh");
+    const noop = () => {};
+    const toastApi = { success: noop, info: noop, warning: noop, error: noop, show: noop, dismiss: noop };
 
-  // #1367-8: live child-ref dirty check + guardLeave in CourseSettings
-  const csSrc = await readFile(path.resolve("ui/CourseSettings.jsx"), "utf8");
-  assert.ok(csSrc.includes("if (draftDirty || ruleDraftRef.current?.hasDraft || notationDraftRef.current?.hasDraft)"));
-  assert.ok(csSrc.includes("leavePrompt?.kind === 'leave'"));
+    // 7a. Saving a dirty draft calls openDraft(saved, { skipStash: true }) and clears stashed edits so stale edits cannot re-apply.
+    putDraftStash("/tmp/root", { draft: editedDraft, draftText: JSON.stringify(editedDraft), jsonMode: false, draftLoaded: loaded }, mockStorage);
+    const openCalls = [];
+    const savedV2 = { ...editedDraft, draftVersion: 2 };
+    const handleOpenDraft = (next, opts = {}) => {
+      openCalls.push({ next, opts });
+      if (opts.skipStash) dropDraftStash("/tmp/root", next.id, mockStorage);
+    };
+    const saveServices = {
+      call: async () => ({ status: "ok" }),
+      act: async (action, args, after) => {
+        if (action === "draft.save") {
+          await after?.(savedV2);
+          return savedV2;
+        }
+        return undefined;
+      },
+      busy: false,
+      notify: noop,
+      askInChat: noop,
+      host: {},
+      openSettings: noop,
+      navigate: noop,
+      openModal: noop,
+    };
+    const mountDraft = (draftProp, draftLoadedProp, draftsList, servicesOverride = saveServices) => interactiveMod.mount(() => hi(
+      interactiveMod.exports.StudyServicesContext.Provider,
+      { value: servicesOverride },
+      hi(
+        interactiveMod.exports.ToastContext.Provider,
+        { value: toastApi },
+        hi(interactiveMod.exports.Draft, {
+          data: { root: "/tmp/root", revision: 1, sources: [], decks: [], drafts: draftsList, jobs: [], runs: [], settings: {} },
+          draft: draftProp,
+          draftLoaded: draftLoadedProp,
+          setDraft: noop,
+          draftText: JSON.stringify(draftProp, null, 2),
+          setDraftText: noop,
+          jsonMode: false,
+          setJsonMode: noop,
+          openDraft: handleOpenDraft,
+          topUpDraft: noop,
+          openSourceAt: noop,
+          onOpenPublished: noop,
+          onStartPublished: noop,
+          clearRecovery: noop,
+          setPage: noop,
+          setModal: noop,
+          blankCard: () => baseCard,
+          patchCard: noop,
+          parseDraft: (t) => JSON.parse(t),
+        }),
+      ),
+    ));
+
+    const saveMounted = mountDraft(editedDraft, loaded, [origDraft]);
+    try {
+      const pageEl = saveMounted.find((node) => node.type === "section" && String(node.props?.className || "").includes("draft-page"));
+      assert.ok(pageEl?.props?.onKeyDown, "Draft page attaches Ctrl+S shortcut");
+      await saveMounted.act(() => pageEl.props.onKeyDown(syntheticEvent({ ctrlKey: true, key: "s" })));
+      assert.equal(openCalls.length, 1);
+      assert.equal(openCalls[0].next.draftVersion, 2);
+      assert.equal(openCalls[0].opts?.skipStash, true, "saving a draft reloads with skipStash: true");
+      assert.equal(pickRecoveryFor("/tmp/root", { id: "dr1" }, mockStorage), null, "saving a draft drops its local stash");
+    } finally {
+      saveMounted.unmount();
+    }
+
+    // 7b. Stale draft banner "载入最新草稿" reloads latestDraft with skipStash: true and drops stale stash.
+    openCalls.length = 0;
+    const latestV2 = { ...origDraft, title: "Repaired Latest", draftVersion: 2 };
+    putDraftStash("/tmp/root", { draft: editedDraft, draftText: JSON.stringify(editedDraft), jsonMode: false, draftLoaded: loaded }, mockStorage);
+    const staleDirtyMounted = mountDraft(editedDraft, loaded, [latestV2]);
+    try {
+      const reloadBtn = staleDirtyMounted.find((node) => node.type === "button" && textOf(node).includes("载入最新草稿"));
+      assert.ok(reloadBtn, "stale dirty draft displays 载入最新草稿 action");
+      await staleDirtyMounted.act(() => click(reloadBtn));
+      assert.equal(openCalls.length, 1);
+      assert.equal(openCalls[0].next.title, "Repaired Latest");
+      assert.equal(openCalls[0].opts?.skipStash, true, "manual stale reload passes skipStash: true");
+      assert.equal(pickRecoveryFor("/tmp/root", { id: "dr1" }, mockStorage), null, "manual stale reload drops stale stash");
+    } finally {
+      staleDirtyMounted.unmount();
+    }
+
+    // 7c. Clean stale draft auto-reloads latestDraft via effect with skipStash: true.
+    openCalls.length = 0;
+    putDraftStash("/tmp/root", { draft: editedDraft, draftText: JSON.stringify(editedDraft), jsonMode: false, draftLoaded: loaded }, mockStorage);
+    const staleCleanMounted = mountDraft(origDraft, loaded, [latestV2]);
+    try {
+      await staleCleanMounted.flush();
+      assert.equal(openCalls.length, 1);
+      assert.equal(openCalls[0].next.title, "Repaired Latest");
+      assert.equal(openCalls[0].opts?.skipStash, true, "auto-reload of clean stale draft passes skipStash: true");
+      assert.equal(pickRecoveryFor("/tmp/root", { id: "dr1" }, mockStorage), null);
+    } finally {
+      staleCleanMounted.unmount();
+    }
+
+    // #1367-8: CourseSettings live child-ref dirty checks (ruleDraftRef / notationDraftRef) + leavePrompt (close & leave)
+    const course = { id: "co1", name: "OS", exam: { date: "2099-12-31" }, generationRules: [], notationOverrides: [] };
+    const closeCalls = [];
+    const settingsCalls = [];
+    const csServices = {
+      call: async (action) => {
+        if (action === "course.examAlignment.preview") return { enabled: true, courses: [{ name: "OS", pending: 3 }] };
+        if (action === "generate.weakTopics") return { topics: [] };
+        return {};
+      },
+      act: async () => undefined,
+      busy: false,
+      notify: noop,
+      askInChat: noop,
+      host: {},
+      openSettings: (section) => settingsCalls.push(section),
+      navigate: noop,
+      openModal: noop,
+    };
+    const mountCourseSettings = () => interactiveMod.mount(() => hi(
+      interactiveMod.exports.StudyServicesContext.Provider,
+      { value: csServices },
+      hi(
+        interactiveMod.exports.ToastContext.Provider,
+        { value: toastApi },
+        hi(interactiveMod.exports.CourseSettings, {
+          data: { root: "/tmp/cs", courses: [course], sources: [], focus: { course: "OS", courseId: "co1" } },
+          courseId: "co1",
+          onClose: (reason) => closeCalls.push(reason),
+        }),
+      ),
+    ));
+
+    // 8a. Unsaved ruleDraftRef input (while draftDirty is false) blocks closing until confirmed.
+    const csRule = mountCourseSettings();
+    try {
+      await csRule.flush();
+      const ruleInput = csRule.find((node) => node.type === "input" && node.props?.["aria-label"] === "新守则");
+      assert.ok(ruleInput, "CourseRulesEditor new-rule input is mounted");
+      await csRule.act(() => ruleInput.props.onChange({ target: { value: "题干必须给出边界条件" } }));
+      const closeBtn = csRule.find((node) => node.type === "button" && textOf(node).trim() === "关闭");
+      assert.ok(closeBtn);
+      await csRule.act(() => click(closeBtn));
+      assert.equal(closeCalls.length, 0, "unsaved ruleDraftRef blocks immediate close");
+      assert.match(csRule.text(), /放弃未保存的改动？/);
+      const stayBtn = csRule.find((node) => node.type === "button" && textOf(node).trim() === "继续编辑");
+      assert.ok(stayBtn);
+      await csRule.act(() => click(stayBtn));
+      assert.doesNotMatch(csRule.text(), /放弃未保存的改动？/);
+      assert.equal(closeCalls.length, 0, "cancelling leave prompt keeps panel open");
+      await csRule.act(() => click(csRule.find((node) => node.type === "button" && textOf(node).trim() === "关闭")));
+      const discardBtn = csRule.find((node) => node.type === "button" && textOf(node).trim() === "放弃改动");
+      assert.ok(discardBtn);
+      await csRule.act(() => click(discardBtn));
+      assert.deepEqual(closeCalls, ["cancel"], "confirming discard closes CourseSettings");
+    } finally {
+      csRule.unmount();
+    }
+
+    // 8b. Unsaved notationDraftRef input triggers guardLeave -> leavePrompt.kind === 'leave', blocking navigation until confirmed.
+    closeCalls.length = 0;
+    settingsCalls.length = 0;
+    const csNotation = mountCourseSettings();
+    try {
+      await csNotation.flush();
+      const notationInput = csNotation.find((node) => node.type === "input" && node.props?.["aria-label"] === "新规范名称");
+      assert.ok(notationInput, "CourseNotationEditor canonical input is mounted");
+      await csNotation.act(() => notationInput.props.onChange({ target: { value: "一致收敛" } }));
+      const alignBtn = csNotation.find((node) => node.type === "button" && textOf(node).includes("设置 · 考前对齐"));
+      assert.ok(alignBtn, "ExamAlignmentPointer leave button is rendered");
+      await csNotation.act(() => click(alignBtn));
+      assert.equal(settingsCalls.length, 0, "unsaved notationDraftRef blocks navigation");
+      assert.equal(closeCalls.length, 0, "unsaved notationDraftRef blocks panel close before leave");
+      assert.match(csNotation.text(), /放弃未保存的改动？/);
+      await csNotation.act(() => click(csNotation.find((node) => node.type === "button" && textOf(node).trim() === "继续编辑")));
+      assert.doesNotMatch(csNotation.text(), /放弃未保存的改动？/);
+      assert.equal(settingsCalls.length, 0);
+      await csNotation.act(() => click(csNotation.find((node) => node.type === "button" && textOf(node).includes("设置 · 考前对齐"))));
+      await csNotation.act(() => click(csNotation.find((node) => node.type === "button" && textOf(node).trim() === "放弃改动")));
+      assert.deepEqual(closeCalls, ["dismiss"], "confirming leave closes panel");
+      assert.deepEqual(settingsCalls, ["settings-exam-alignment"], "confirming leave proceeds with navigation");
+    } finally {
+      csNotation.unmount();
+    }
+  });
 
   // #1367-9: rendered behaviour — the busy label belongs to teach.answer alone, and the status outlives the complete ternary.
   const panel = (session) => renderToStaticMarkup(h(uiMod.TeachingPanel, {

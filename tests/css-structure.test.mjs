@@ -23,8 +23,8 @@ const FEATURE_PREFIXES = new Set([
 /* The page frame animates and aligns the roots of the pages it hosts, so it names them. */
 const FRAME_NAMES = new Set(['review-page', 'board-page', 'section-heading-actions']);
 
-test('ui/style.css is gone: tokens, base and shell are small, the features have their own files', () => {
-  assert.equal(existsSync(join(ROOT, 'ui/style.css')), false, 'split into tokens.css, base.css, shell.css and the feature sheets');
+test('retired global sheets stay gone and each feature owns its CSS', () => {
+  for (const retired of ['ui/style.css', 'ui/legacy.css']) assert.equal(existsSync(join(ROOT, retired)), false, `${retired} has been split into its owning sheets`);
   for (const file of GLOBAL_FRAME) assert.ok(read(file).split('\n').length < 600, `${file} stays under 600 lines`);
   for (const file of GLOBAL_CSS_FILES) assert.ok(existsSync(join(ROOT, file)), `${file} is listed in tests/helpers/global-css.mjs and ui/styles.js`);
   const styles = read('ui/styles.js');

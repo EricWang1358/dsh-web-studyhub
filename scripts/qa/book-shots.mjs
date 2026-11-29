@@ -38,7 +38,7 @@ import { StudyService } from '../../lib/service.js';
 import { createFakeModel } from '../fake-model.mjs';
 import { switchOptions } from '../../tests/helpers/runtime-switch.mjs';
 import { settleJob } from '../../tests/helpers/wait.mjs';
-import { revealNavRow } from './nav-reveal.mjs';
+import { revealCourseView, revealNavRow } from './nav-reveal.mjs';
 import { COURSE as OUTLINE_COURSE, outlineLibrary } from '../../tests/helpers/course-outline-library.mjs';
 import { bookModel } from '../../tests/helpers/course-book-model.mjs';
 
@@ -87,7 +87,7 @@ async function whole(page, width, path) {
 /** The book page of the focused course, its first point drawn (also scripts/qa/book-kit-shots.mjs). */
 export async function openBook(page, running) {
   await page.goto(running.server.url);
-  await (await revealNavRow(page, 'book')).click({ timeout: 30000 });
+  await (await revealCourseView(page, 'book')).click({ timeout: 30000 });
   await page.locator('[data-book-point]').first().waitFor({ timeout: 30000 });
   // The pointer is left over the page, not over the sidebar entry it pressed (that tooltip would be in every picture).
   await page.mouse.move(900, 500);
@@ -331,7 +331,8 @@ async function lookAtCardPass(browser, running, { width, theme, shots, after }) 
     await openBook(page, running);
     if (!after) {
       await page.locator('.book-bar__more').click();
-      const item = page.getByRole('menuitem', { name: '补术语卡' });
+      await page.getByRole('menuitem', { name: '整本书工具…' }).click();
+      const item = page.getByRole('dialog', { name: '整本书工具…' }).getByRole('button', { name: '补术语卡' });
       await item.waitFor({ timeout: 30000 });
       await item.hover();
       await page.locator('.sh-tooltip:popover-open').waitFor({ timeout: 10000 });
@@ -344,8 +345,10 @@ async function lookAtCardPass(browser, running, { width, theme, shots, after }) 
     await page.mouse.move(width - 10, 890);
     await save('cards');
     await page.locator('.book-bar__more').click();
-    await page.getByRole('menuitem', { name: '速查页…' }).waitFor({ timeout: 30000 });
-    if (await page.getByRole('menuitem', { name: '补术语卡' }).count()) console.error('old: 补术语卡 is still offered after the pass');
+    await page.getByRole('menuitem', { name: '整本书工具…' }).click();
+    const tools = page.getByRole('dialog', { name: '整本书工具…' });
+    await tools.waitFor({ timeout: 30000 });
+    if (await tools.getByRole('button', { name: '补术语卡' }).count()) console.error('old: 补术语卡 is still offered after the pass');
     await save('more-after');
     return errors;
   } finally { await context.close(); }

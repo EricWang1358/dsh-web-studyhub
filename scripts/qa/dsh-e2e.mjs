@@ -8,9 +8,10 @@
       SSH_TTY=audit (in-browser folder picker, never a native dialog), a local
       fake OpenAI-compatible model (scripts/qa/fake-openai.mjs) as the default
       model, and the default workspace under output/qa/dsh-documents;
-   4. opens Study with Playwright, screenshots it, checks that 发给主会话 from the 复习全书 (seeded into the workspace's library) never overwrites what
+   4. fails at once, with the host's reason, if it cannot compose a StudyHub preset; opens Study with Playwright, screenshots it, checks that 发给主会话 from the 复习全书 (seeded into the workspace's library) never overwrites what
       was typed into the chat's input box and never sends, chats in the standard preset and in 学习模式 (the same command,
-      sandbox-leaving command and file turns in both: same tools, same approvals, same outcome), then stops everything.
+      sandbox-leaving command and file turns in both: same tools, same approvals, same outcome), then stops everything
+      (stopTree, also used by qa:dsh-runtime and dsh-upgrade: a host that is still running afterwards fails the run, PID printed).
    It never reads or writes ~/.dsh or the owner's Documents folder.
    Output: output/qa/dsh-e2e/*.png and summary.json. Not part of npm test. */
 /* global document, window, getComputedStyle -- callbacks passed to page.evaluate / waitForFunction run in the browser */
@@ -21,8 +22,8 @@ import { fileURLToPath } from "node:url";
 import YAML from "yaml";
 import { scrubSecrets, scrubProcessEnv } from "./env.mjs";
 import { launchChromium } from "./browser.mjs";
+import { revealNavRow } from "./nav-reveal.mjs";
 import { createFakeOpenAI, FAKE_OPENAI_MODEL, FAKE_VISION_MODEL } from "./fake-openai.mjs";
-import { handOffStep, pagePictureStep, seedHandOffBook } from "./dsh-hand-off.mjs";
 
 // The host release the harness pins by default; `--dsh-version <x>` / DSH_QA_VERSION tests another release (see resolveDshVersion).
 // StudyHub supports 0.2.0-rc.2 and 0.2.1-rc.2: run both before a release (`npm run qa:dsh -- --dsh-version 0.2.0-rc.2`).
@@ -100,31 +101,142 @@ export async function ensureDsh(options, env) {
   return join(cli, "node_modules/@deepseek-ai/dsh/lib/bin.js");
 }
 
-export function stopTree(child) {
-  if (!child || child.exitCode !== null) return;
-  if (process.platform === "win32") spawnSync("taskkill", ["/PID", String(child.pid), "/T", "/F"], { windowsHide: true });
-  else child.kill("SIGTERM");
+/** A signalled child has exitCode null and signalCode set; child.killed only says a signal was sent. */
+const hasExited = (child) => child.exitCode !== null || child.signalCode !== null;
+/** Resolves true once `done()` holds (checked at once and on each `event`), or with `done()` after `ms`. */
+const waitFor = (emitter, event, ms, done) => new Promise((resolve) => {
+  if (done()) return resolve(true);
+  const timer = setTimeout(() => { emitter.off(event, on); resolve(done()); }, ms);
+  const on = () => { clearTimeout(timer); resolve(true); };
+  emitter.once(event, on);
+});
+const pipesClosed = (child) => [child.stdin, child.stdout, child.stderr].every((stream) => !stream || stream.destroyed || stream.closed);
+
+/** `taskkill /T /F` on the tree, answered with { status, output, error }; a taskkill that gives no answer within `timeoutMs` is ended. */
+function runTaskkill(pid, { timeoutMs }) {
+  return new Promise((resolve) => {
+    let killer, output = "", settled = false, timer;
+    const finish = (answer) => {
+      if (settled) return;
+      settled = true; clearTimeout(timer);
+      if (killer) { killer.stdout?.destroy(); killer.stderr?.destroy(); killer.unref(); }
+      resolve({ output: output.trim(), ...answer });
+    };
+    try { killer = spawn("taskkill", ["/PID", String(pid), "/T", "/F"], { windowsHide: true, stdio: ["ignore", "pipe", "pipe"] }); }
+    catch (error) { return finish({ status: null, error }); }
+    timer = setTimeout(() => { try { killer.kill(); } catch { /* reported below */ } finish({ status: null, error: new Error(`no answer within ${timeoutMs} ms`) }); }, timeoutMs);
+    killer.stdout.on("data", (chunk) => { output += chunk; });
+    killer.stderr.on("data", (chunk) => { output += chunk; });
+    killer.once("error", (error) => finish({ status: null, error }));
+    killer.once("close", (status) => finish({ status }));
+  });
 }
 
-export async function bootDsh(bin, { env, cwd, patch, port }) {
+/** Stops a host started with piped stdio and resolves { pid, stopped, fallback } only once it has exited or the bounded waits have passed.
+    Windows: taskkill /T /F, which needs WMI; when it errors, hangs or leaves the host running, child.kill() (TerminateProcess, the host
+    alone: its descendants may remain). POSIX: SIGTERM, then SIGKILL if it is ignored. Either way the parent's ends of the child's pipes are
+    released and the child unref'd, so the script can exit even if a descendant still holds them. `stopped: false` means the host is still
+    running: callers fail the run. Options (tests): platform, taskkill(pid, { timeoutMs }), taskkillTimeoutMs, exitWaitMs, closeWaitMs, log. */
+export async function stopTree(child, { platform = process.platform, taskkill = runTaskkill, taskkillTimeoutMs = 20000,
+  exitWaitMs = 15000, closeWaitMs = 2000, log = (line) => console.warn(line) } = {}) {
+  if (!child) return { pid: null, stopped: true, fallback: false };
+  const pid = child.pid ?? null, exited = () => hasExited(child);
+  let fallback = false;
+  const kill = (signal) => { try { child.kill(signal); } catch { /* not exiting is caught by the wait */ } };
+  if (!exited() && pid !== null) {
+    if (platform === "win32") {
+      let timer;
+      const answer = await Promise.race([
+        Promise.resolve().then(() => taskkill(pid, { timeoutMs: taskkillTimeoutMs })).catch((error) => ({ status: null, error })),
+        new Promise((resolve) => { timer = setTimeout(() => resolve({ status: null, error: new Error(`no answer within ${taskkillTimeoutMs} ms`) }), taskkillTimeoutMs); }),
+      ]);
+      clearTimeout(timer);
+      const ok = !answer?.error && answer?.status === 0;
+      // taskkill /T /F may end the host and still answer non-zero (a descendant could not be ended or was gone): wait a moment
+      // for the host's exit to be handled, so a host taskkill did end is not reported as a fallback.
+      if (ok || (answer?.status !== null && answer?.status !== undefined)) await waitFor(child, "exit", ok ? exitWaitMs : Math.min(exitWaitMs, 3000), exited);
+      if (!exited()) {
+        fallback = true;
+        const why = !ok ? (answer?.error?.message || `exit ${answer?.status}${answer?.output ? `: ${answer.output.split(/\r?\n/)[0]}` : ""}`) : "it reported success, but the host kept running";
+        log(`stopTree: taskkill could not stop PID ${pid} (${why}); ended it with child.kill() instead, so its descendants may still be running.`);
+        kill();
+        await waitFor(child, "exit", exitWaitMs, exited);
+      }
+    } else {
+      kill("SIGTERM");
+      if (!await waitFor(child, "exit", exitWaitMs, exited)) {
+        log(`stopTree: PID ${pid} did not stop on SIGTERM within ${exitWaitMs} ms; sent SIGKILL.`);
+        kill("SIGKILL");
+        await waitFor(child, "exit", exitWaitMs, exited);
+      }
+    }
+  }
+  const stopped = exited();
+  // Let the last output arrive, but a descendant holding the pipes must not keep the script alive.
+  if (stopped) await waitFor(child, "close", closeWaitMs, () => pipesClosed(child));
+  for (const stream of [child.stdin, child.stdout, child.stderr]) stream?.destroy();
+  child.unref?.();
+  if (!stopped) log(`stopTree: PID ${pid} is still running after stopTree; end it by hand (its descendants may remain too).`);
+  return { pid, stopped, fallback };
+}
+
+/** Starts the host and resolves once it prints its URL. A host that fails to get there is stopped here (stopTree) before the
+    rejection: the caller never gets it back, and its piped stdio would otherwise keep the script alive. `readyTimeoutMs`: tests. */
+export async function bootDsh(bin, { env, cwd, patch, port, readyTimeoutMs = 180000 }) {
   const child = spawn(process.execPath, [bin, "--profile", DSH_PROFILE, "--patch", patch, "--port", String(port), "--no-open"],
     { cwd, env, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
   let output = "";
-  const url = await new Promise((done, fail) => {
-    const timer = setTimeout(() => fail(new Error(`DSH did not print its URL within 180 s:\n${output.slice(-2000)}`)), 180000);
-    const read = (chunk) => {
-      output += chunk;
-      const match = output.match(/http:\/\/127\.0\.0\.1:\d+\/\?token=\S+/);
-      if (match) { clearTimeout(timer); done(match[0]); }
-    };
-    child.stdout.on("data", read);
-    child.stderr.on("data", read);
-    child.once("exit", (code) => { clearTimeout(timer); fail(new Error(`DSH exited (${code}) before it was ready:\n${output.slice(-2000)}`)); });
+  try {
+    const url = await new Promise((done, fail) => {
+      const timer = setTimeout(() => fail(new Error(`DSH did not print its URL within ${readyTimeoutMs / 1000} s:\n${output.slice(-2000)}`)), readyTimeoutMs);
+      const read = (chunk) => {
+        output += chunk;
+        const match = output.match(/http:\/\/127\.0\.0\.1:\d+\/\?token=\S+/);
+        if (match) { clearTimeout(timer); done(match[0]); }
+      };
+      child.stdout.on("data", read);
+      child.stderr.on("data", read);
+      child.once("exit", (code) => { clearTimeout(timer); fail(new Error(`DSH exited (${code}) before it was ready:\n${output.slice(-2000)}`)); });
+    });
+    return { child, url, output: () => output };
+  } catch (error) {
+    const stopped = await stopTree(child);
+    if (!stopped.stopped) error.message += `\n(the host, PID ${stopped.pid}, is still running)`;
+    throw error;
+  }
+}
+
+/** A button of the host's first-run screens, in either language. */
+const ONBOARDING = /^(继续|稍后配置|跳过|Continue|Configure later|Skip)$/;
+
+/** Loads the host's page and waits for something to act on. `networkidle` is no sign of that here: the plugin long-polls
+    (library.events.wait, panel.intent.next stay open), so a working host could still run into the load timeout. */
+export async function openDsh(page, url) {
+  await page.goto(url, { waitUntil: "domcontentloaded" });
+  await page.locator(".study-app").or(page.getByRole("textbox")).or(page.getByRole("button", { name: ONBOARDING })).first().waitFor({ state: "visible", timeout: 90000 });
+}
+
+/** The sub-agents' preset (presets/study-worker.patch.yml) as the host's preset picker names it. */
+export const WORKER_PICKER_LABEL = /StudyHub.*勿选/;
+
+/** What the host's roster (the `result` of its `agentPresets/list`) says about StudyHub's two presets. One the host cannot
+    compose is only marked `broken` there, and the picker leaves it out without saying why. From DSH 0.2.2 the roster is
+    known to answer, so not reading it is a problem too; older hosts have never been asked this way. */
+export function studyPresetProblems(result, version = DSH_VERSION) {
+  const presets = result?.ok ? result.value?.presets : null;
+  if (!Array.isArray(presets)) {
+    const untried = /^0\.2\.[01](?!\d)/.test(version);
+    return { readable: false, problems: untried ? [] : [`the preset roster could not be read: ${result?.error?.message || "no preset list in the answer"}`] };
+  }
+  const problems = ["study", "study-worker"].flatMap((id) => {
+    const preset = presets.find((item) => item.id === id);
+    return !preset ? [`${id}: not registered`] : preset.broken ? [`${id}: ${preset.broken}`] : [];
   });
-  return { child, url, output: () => output };
+  return { readable: true, problems };
 }
 
 export async function runDshE2e(options) {
+  const { handOffStep, pagePictureStep, seedHandOffBook, NEW_SESSION_LABEL } = await import("./dsh-hand-off.mjs");
   const removed = scrubProcessEnv();
   const home = join(qaRoot, "dsh-home"), documents = join(qaRoot, "dsh-documents"), packDir = join(qaRoot, "dsh-pack");
   // DSH's own default workspace under documentsDirectory; also the launch directory.
@@ -175,10 +287,10 @@ export async function runDshE2e(options) {
     page.on("pageerror", (error) => summary.pageErrors.push(String(error?.message || error)));
     const shot = (name) => page.screenshot({ path: join(options.out, `${name}.png`) });
     await step("open-dsh", async () => {
-      await page.goto(dsh.url, { waitUntil: "networkidle" });
+      await openDsh(page, dsh.url);
       await sleep(1500);
       for (let i = 0; i < 4; i++) {
-        const next = page.getByRole("button", { name: /^(继续|稍后配置|跳过|Continue|Configure later|Skip)$/ });
+        const next = page.getByRole("button", { name: ONBOARDING });
         if (!await next.count()) break;
         const clicked = await next.first().elementHandle();
         await clicked.click();
@@ -187,6 +299,20 @@ export async function runDshE2e(options) {
         await clicked.dispose();
       }
       await shot("01-dsh-home");
+    });
+    await step("studyhub-presets", async () => {
+      const result = await page.evaluate(async () => {
+        let status = "no response";
+        try {
+          const response = await fetch("/api/agentPresets/list", { method: "POST", headers: { "content-type": "application/json" },
+            body: JSON.stringify({ type: "client-request", rpcId: crypto.randomUUID(), method: "agentPresets/list", payload: { args: {} } }) });
+          status = `HTTP ${response.status}`;
+          return (await response.json()).result;
+        } catch (error) { return { ok: false, error: { message: `${status}: ${error?.message || error}` } }; }
+      });
+      const { readable, problems } = studyPresetProblems(result, wantedVersion);
+      summary.studyPresets = { readable, problems };
+      if (problems.length) throw new Error(["the StudyHub preset check failed:", ...problems].join("\n"));
     });
     await step("first-message", async () => {
       // DSH 0.2.0-rc.2 opens straight on the Study plugin page (its only plugin tab): there is no composer to type in then.
@@ -215,7 +341,7 @@ export async function runDshE2e(options) {
     // popups' placement, focus and Escape. Mouse and keyboard; once more inside an open modal dialog (the settings field is moved into one).
     await step("select-and-combobox", async () => {
       const popup = page.locator(".sh-pop__popup:not([data-closed])");
-      const nav = async (id) => { await page.locator(`[data-tour="nav-${id}"]`).first().click({ force: true }); await sleep(1200); };
+      const nav = async (id) => { await (await revealNavRow(page.locator('.study-app:visible').first(), id)).click(); await sleep(1200); };
       const focused = async (locator, message) => {
         const handle = await locator.elementHandle();
         await page.waitForFunction((element) => document.activeElement === element, handle, { timeout: 4000 }).catch(() => {});
@@ -348,7 +474,7 @@ export async function runDshE2e(options) {
       for (const { key, pick } of presets) {
         const result = summary.presetChat[key] = { reply: false, error: "" };
         const requestsBefore = model.log.length;
-        await page.getByText(/^(新会话|New (chat|session))$/).first().click();
+        await page.getByText(NEW_SESSION_LABEL).first().click();
         const box = page.getByRole("textbox").last();
         await box.waitFor({ timeout: 30000 });
         if (pick) {
@@ -458,7 +584,7 @@ export async function runDshE2e(options) {
       const sameTools = JSON.stringify(study.tools || []) === JSON.stringify([...new Set([...(standard.tools || []), ...studyOwn])].sort());
       const problem = (key, value) => value.error || (!value.reply && "no reply") || (key === "study" && !value.personaSent && "the preset's persona never reached the model")
         || Object.entries(value.toolTurns || {}).map(([name, turn]) => !(turn.called && turn.resultSeen && turn.reply) && `the ${name} tool turn did not complete: ${JSON.stringify(turn)}`).find(Boolean);
-      const workerAt = (summary.presetPicker || []).findIndex((text) => /StudyHub 后台|StudyHub background/.test(text));
+      const workerAt = (summary.presetPicker || []).findIndex((text) => WORKER_PICKER_LABEL.test(text));
       if (workerAt < 0) throw new Error(`the worker preset is missing from the picker: ${JSON.stringify(summary.presetPicker || [])}`);
       if (workerAt !== summary.presetPicker.length - 1) throw new Error(`the worker preset is not last in the picker: ${JSON.stringify(summary.presetPicker)}`);
       const bad = Object.entries(summary.presetChat).map(([key, value]) => [key, problem(key, value)]).filter(([, text]) => text);
@@ -485,9 +611,10 @@ export async function runDshE2e(options) {
     const known = host021 ? [] : ["subagent"];
     const askTwice = async (sessionId, label) => {
       const call = async (action, args = {}) => { const result = await rpc("study-workspace/call", { sessionId, action, args }); if (!result.ok) throw new Error(`${action}: ${result.error?.message || "refused"}`); return result.value; };
-      const query = options.lang === "en" ? "snapshot" : "快照";
-      let [card] = (await call("card.search", { query, limit: 1 })).results;
-      if (!card) { await call("sample.load", { language: options.lang }); [card] = (await call("card.search", { query, limit: 1 })).results; }
+      // The QA library outlives each run and may hold the sample in the other interface language.
+      const current = await call("sample.status");
+      const sample = current.loaded ? current : await call("sample.load", { language: options.lang });
+      const [card] = sample.practice || [];
       if (!card) throw new Error("the sample library has no card to ask about");
       const followups = async () => ((await call("card.locate", { deckId: card.deckId, cardId: card.cardId })).card.followups || []).length;
       const asks = [];
@@ -548,11 +675,11 @@ export async function runDshE2e(options) {
     await step("studyhub-child-cold", async () => {
       // leave the page first, so the stopped host does not show up as the page's connection errors
       await page.goto("about:blank");
-      stopTree(dsh.child);
-      await new Promise((done) => { if (dsh.child.exitCode !== null) done(); else { dsh.child.once("exit", done); setTimeout(done, 15000); } });
+      const stopped = await stopTree(dsh.child);
+      if (!stopped.stopped) { summary.hostStillRunning = stopped.pid; throw new Error(`the host (PID ${stopped.pid}) did not stop, so it cannot be restarted on port ${options.port}`); }
       await writeFile(join(options.out, "dsh-first-boot.log"), dsh.output().replace(/token=\S+/g, "token=…"));
       dsh = await bootDsh(bin, { env: { ...baseEnv, [FAKE_KEY_ENV]: "not-a-real-key" }, cwd: workspace, patch, port: options.port });
-      await page.goto(dsh.url, { waitUntil: "networkidle" });
+      await openDsh(page, dsh.url);
       await sleep(1500);
       const items = (await rpc("session/list", { args: { _request: {} } })).value.items;
       const cold = items.filter((item) => item.projections?.kind === "cached");
@@ -574,11 +701,12 @@ export async function runDshE2e(options) {
     summary.error = String(error?.message || error).slice(0, 4000);
   } finally {
     await browser?.close().catch(() => {});
-    stopTree(dsh?.child);
+    const stopped = await stopTree(dsh?.child);
+    if (!stopped.stopped) summary.hostStillRunning = stopped.pid;
     await model?.close();
     if (dsh) await writeFile(join(options.out, "dsh.log"), dsh.output().replace(/token=\S+/g, "token=…"));
     summary.finishedAt = new Date().toISOString();
-    summary.ok = !summary.error && !summary.pageErrors.length && summary.steps.every((item) => item.status === "ok");
+    summary.ok = !summary.error && !summary.pageErrors.length && summary.steps.every((item) => item.status === "ok") && summary.hostStillRunning === undefined;
     await writeFile(join(options.out, "summary.json"), JSON.stringify(summary, null, 2) + "\n");
   }
   return summary;

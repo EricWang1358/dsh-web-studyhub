@@ -1,16 +1,17 @@
-/* global document, WheelEvent */
+/* global document, WheelEvent, window */
 /* Images in question cards: a Markdown image in a stem, an option or an explanation is drawn as an
    image; an address that is unsafe or cannot be loaded is drawn as a readable fallback, never as
    active markup and never as an error in the card. The same Markdown component draws every card
    surface (review, flashcard, mock exam), so these cases cover all of them. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { build } from 'esbuild';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { launchChromium } from '../scripts/qa/browser.mjs';
+import { click, loadInteractiveUi, withBrowserGlobals } from './helpers/react-harness.mjs';
+import { until } from './helpers/wait.mjs';
 
 const require = createRequire(import.meta.url);
 const compile = (contents, options) => build({ stdin: { contents, resolveDir: process.cwd(), loader: 'jsx' }, bundle: true, write: false,
@@ -122,11 +123,61 @@ test('an image that cannot be loaded is replaced by the fallback and the card ke
   assert.ok(requested.length >= 2 && requested.every(url => url.startsWith('https://example.org/')), requested.join());
 });
 
-test('StudyImage lightbox provides zoom toolbar, keyboard +/=/-/0 & Ctrl+Wheel zoom, and restores focus to trigger', { timeout: 60000 }, async t => {
-  const source = readFileSync(new URL('../ui/StudyImage.jsx', import.meta.url), 'utf8');
-  assert.equal((source.match(/<button\b/g) || []).length, 1, 'StudyImage keeps exactly one raw <button>');
-  assert.match(source, /triggerRef/);
+const interactiveImage = await loadInteractiveUi(`
+  export { default as StudyImage } from './ui/StudyImage.jsx';
+  export { default as Dialog } from './ui/components/Dialog.jsx';
+  export { setUiLanguage } from './ui/i18n.js';
+`);
 
+test('StudyImage opens the media dialog with its trigger as opener and supplies zoom controls', async () => {
+  const { React, mount, exports: { StudyImage, Dialog, setUiLanguage } } = interactiveImage;
+  setUiLanguage('zh');
+  await withBrowserGlobals(async () => {
+    const mounted = mount(() => React.createElement(StudyImage, {
+      src: 'https://example.org/diagram.png',
+      alt: '图解',
+      interactive: true,
+    }));
+    try {
+      const closedButtons = mounted.findAll((node) => node.type === 'button');
+      assert.equal(closedButtons.length, 1, 'StudyImage renders exactly one trigger <button> when closed');
+      const openBtn = closedButtons[0];
+      assert.equal(openBtn.props.className, 'md-image-open');
+      assert.equal(mounted.find((node) => node.type === Dialog), null, 'no dialog while closed');
+
+      const focusCalls = [];
+      await mounted.act(() => click(openBtn, { currentTarget: { focus: (opts) => focusCalls.push(opts) } }));
+      assert.deepEqual(focusCalls, [{ preventScroll: true }], 'the dialog can capture the activating button as its opener');
+      const dialogNode = mounted.find((node) => node.type === Dialog);
+      assert.ok(dialogNode, 'clicking the image trigger opens Dialog');
+      assert.equal(dialogNode.props.size, 'media');
+      assert.equal(dialogNode.props.title, '图解');
+
+      const toolbarButton = (label) => mounted.find((node) => node.type === 'button' && mounted.text(node).trim() === label);
+      const resetBtn = () => mounted.find((node) => node.type === 'button' && node.props?.['aria-label'] === '重设缩放');
+      assert.equal(toolbarButton('缩小').props.disabled, true);
+      assert.equal(mounted.text(resetBtn()).trim(), '100%');
+      assert.ok(!toolbarButton('放大').props.disabled);
+
+      await mounted.act(() => click(toolbarButton('放大')));
+      assert.equal(mounted.text(resetBtn()).trim(), '125%');
+      assert.ok(!toolbarButton('缩小').props.disabled);
+      const canvasImg = mounted.find((node) => node.type === 'img' && node.props?.style?.transform);
+      assert.equal(canvasImg.props.style.transform, 'scale(1.25)');
+
+      await mounted.act(() => click(resetBtn()));
+      assert.equal(mounted.text(resetBtn()).trim(), '100%');
+      assert.equal(toolbarButton('缩小').props.disabled, true);
+
+      await mounted.act(() => dialogNode.props.onClose());
+      assert.equal(mounted.find((node) => node.type === Dialog), null, 'onClose closes the lightbox');
+    } finally {
+      mounted.unmount();
+    }
+  });
+});
+
+for (const width of [1280, 420]) test(`StudyImage lightbox provides zoom and restores focus to its trigger at ${width}px`, { timeout: 60000 }, async t => {
   const bundle = await compile(`
     import React from 'react';
     import { createRoot } from 'react-dom/client';
@@ -144,7 +195,7 @@ test('StudyImage lightbox provides zoom toolbar, keyboard +/=/-/0 & Ctrl+Wheel z
     t.skip('Chromium unavailable'); return;
   }
   t.after(() => browser.close());
-  const page = await browser.newPage({ locale: 'zh-CN', viewport: { width: 800, height: 700 } });
+  const page = await browser.newPage({ locale: 'zh-CN', viewport: { width, height: 700 } });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWZkAAAAASUVORK5CYII=', 'base64');
@@ -153,7 +204,7 @@ test('StudyImage lightbox provides zoom toolbar, keyboard +/=/-/0 & Ctrl+Wheel z
     if (url.startsWith('about:') || url.startsWith('data:')) return route.continue();
     return route.fulfill({ contentType: 'image/png', body: PNG });
   });
-  await page.setContent('<main id="root"></main>');
+  await page.setContent('<button id="before-image">Previous control</button><main id="root"></main>');
   await page.addScriptTag({ content: bundle.outputFiles[0].text });
 
   const openBtn = page.locator('.md-image-open');
@@ -194,23 +245,36 @@ test('StudyImage lightbox provides zoom toolbar, keyboard +/=/-/0 & Ctrl+Wheel z
   await resetBtn.click();
   assert.equal(await resetBtn.innerText(), '100%');
 
+  // A wheel's update is drawn a moment after the event (React batches continuous input, unlike a key press or a click), so the label is waited for.
+  const zoomShows = percent => until(async () => (await resetBtn.innerText()) === percent, `the zoom to show ${percent}`, { timeoutMs: 10_000 });
   await dialog.locator('.md-image-dialog-canvas').evaluate(el => {
     el.dispatchEvent(new WheelEvent('wheel', { ctrlKey: true, deltaY: -100, bubbles: true, cancelable: true }));
   });
-  assert.equal(await resetBtn.innerText(), '125%');
+  await zoomShows('125%');
   await dialog.locator('.md-image-dialog-canvas').evaluate(el => {
     el.dispatchEvent(new WheelEvent('wheel', { ctrlKey: true, deltaY: 100, bubbles: true, cancelable: true }));
   });
-  assert.equal(await resetBtn.innerText(), '100%');
+  await zoomShows('100%');
 
   await dialog.locator('.sh-dialog__close').click();
   await page.waitForFunction(() => !document.querySelector('dialog.sh-dialog--media'));
   assert.equal(await page.evaluate(() => document.activeElement?.classList.contains('md-image-open')), true);
 
+  // Some hosts do not focus a button on a pointer press. Keep the close frame
+  // pending to check focus when React unmounts the dialog.
+  await page.locator('#before-image').focus();
+  await openBtn.evaluate(element => element.addEventListener('mousedown', event => event.preventDefault(), { once: true }));
   await openBtn.click();
   await dialog.waitFor();
-  await page.keyboard.press('Escape');
-  await page.waitForFunction(() => !document.querySelector('dialog.sh-dialog--media'));
-  assert.equal(await page.evaluate(() => document.activeElement?.classList.contains('md-image-open')), true);
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 });
+  await page.evaluate(() => { window.savedAnimationFrame = window.requestAnimationFrame; window.requestAnimationFrame = () => 0; });
+  try {
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'detached' });
+    assert.equal(await openBtn.evaluate(element => element === document.activeElement), true, 'focus returns with the close commit');
+  } finally {
+    await page.evaluate(() => { window.requestAnimationFrame = window.savedAnimationFrame; delete window.savedAnimationFrame; });
+  }
   assert.deepEqual(errors, []);
 });

@@ -6,6 +6,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { loadUi } from './helpers/ui-module.mjs';
+import { loadInteractiveUi } from './helpers/react-harness.mjs';
 import { StudyService } from '../lib/service.js';
 import { parseDraft } from '../lib/review-draft.js';
 import { entryForRun } from '../ui/review/session-logic.js';
@@ -22,6 +23,7 @@ import {
   restorePracticeFrame,
   rootPracticeFrame,
   saveLastPracticePosition,
+  savedPracticeDraft,
 } from '../ui/practice-context-stack.js';
 
 let uiCache;
@@ -40,6 +42,46 @@ function makeMemoryStorage() {
     removeItem: (k) => map.delete(k),
   };
 }
+
+test('returning to a library reads the resume position after another tab clears it', async t => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const storage = makeMemoryStorage();
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: storage });
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, 'localStorage', original);
+    else delete globalThis.localStorage;
+  });
+  const ui = await loadInteractiveUi("export { useIntents } from './ui/app/use-intents.js';");
+  const refs = { dataRef: { current: { root: 'library-A' } } };
+  const run = { id: 'run-A', deckId: 'deck-A', card: { id: 'card-A', kind: 'open' }, index: 0, total: 1 };
+  const frame = capturePracticeFrame({ root: 'library-A', run, entry: { response: 'unsent answer' } });
+  saveLastPracticePosition(storage, 'library-A', frame);
+  const opened = [];
+  const hook = ui.mountHook(ui.exports.useIntents, {
+    core: {
+      refs,
+      act: async (action, args, after) => {
+        assert.equal(action, 'review.get');
+        assert.deepEqual(args, { runId: run.id });
+        after(run);
+      },
+    },
+    lib: { set: {} }, nav: { page: 'library', show: {} }, learn: {},
+    session: { run: null, enterRun: (_, draft) => opened.push(draft) },
+  });
+  t.after(() => hook.unmount());
+  await hook.act(() => hook.current.openRun(run.id));
+  assert.deepEqual(opened.at(-1), frame.draft, 'the saved answer comes back in Library A');
+
+  refs.dataRef.current = { root: 'library-B' };
+  await hook.act(() => hook.current.openRun(run.id));
+  assert.equal(opened.at(-1), undefined, 'an identical run id in Library B cannot read Library A’s draft');
+
+  clearLastPracticePosition(storage, 'library-A');
+  refs.dataRef.current = { root: 'library-A' };
+  await hook.act(() => hook.current.openRun(run.id));
+  assert.deepEqual(opened, [frame.draft, undefined, undefined], 'ordinary resume rereads storage after another tab clears it');
+});
 
 test('#1319-1: multi-hop stack push (原题 -> 原文 -> 同类题 -> 错题本 -> 统计) pops layer by layer back to original and persists last position', () => {
   const root = '/tmp/lib-demo';
@@ -179,6 +221,7 @@ test('#1319-3: SimilarQuestionsList highlights original question with one-click 
       { deckId: 'd1', cardId: 'c-sim-1', topic: 'TCP', prompt: 'Similar question 1' },
       { deckId: 'd1', cardId: 'c-sim-2', topic: 'TCP', prompt: 'Similar question 2' },
     ],
+    activeDeckId: 'd1',
     activeCardId: 'c-sim-1',
     onSelectItem: () => {},
     onRestoreOriginal: () => {},
@@ -248,7 +291,7 @@ test('#1319-4: ended original run returns explicit notice and 重新练这道题
   assert.match(bannerHtml, /重新练这道题/);
 });
 
-test('#1319-5: top-bar chip 回到第 N 题 is visible on every page when stack is non-empty and resumes last on startup', async () => {
+test('#1319-5: top-bar chip 回到第 N 题 is visible only during a detour', async () => {
   const { PracticeReturnChip } = await loadUiComponents();
   const frame = capturePracticeFrame({
     root: '/tmp/lib-chip',
@@ -288,15 +331,30 @@ test('#1319-5: top-bar chip 回到第 N 题 is visible on every page when stack 
   }));
   assert.equal(sameHtml, '', 'chip hides when already on the exact same question without modal');
 
-  // Startup "继续上次（第 N 题）" chip when stack is empty and localStorage has lastPractice
+  // A saved run belongs to the normal resume controls when there is no detour.
   const resumeHtml = renderToStaticMarkup(React.createElement(PracticeReturnChip, {
     stack: [],
     page: 'library',
     lastPractice: { runId: 'r1', cardId: 'c3', index: 2, runComplete: false },
     onPracticeResume: () => {},
   }));
-  assert.match(resumeHtml, /data-practice-resume-chip/);
-  assert.match(resumeHtml, /继续上次（第 3 题）/);
+  assert.equal(resumeHtml, '');
+});
+
+test('ordinary resume restores a local draft only for its exact unanswered card without a server draft', () => {
+  const root = '/tmp/saved-practice';
+  const storage = makeMemoryStorage();
+  const card = { id: 'c2', kind: 'open', prompt: 'Explain TCP' };
+  const run = { id: 'r1', deckId: 'd1', index: 1, total: 3, card };
+  const frame = capturePracticeFrame({ root, run, entry: { response: 'unsent draft' } });
+  saveLastPracticePosition(storage, root, frame);
+  assert.deepEqual(savedPracticeDraft(storage, root, run), frame.draft);
+  for (const changed of [{ id: 'r2' }, { index: 2 }, { card: { ...card, id: 'c3' } }, { feedback: { grade: 5 } },
+    { draft: { text: '' } }, { mode: 'exam' }, { complete: true }]) {
+    assert.equal(savedPracticeDraft(storage, root, { ...run, ...changed }), undefined, JSON.stringify(changed));
+  }
+  assert.equal(savedPracticeDraft(storage, '/tmp/other-library', run), undefined);
+  assert.equal(savedPracticeDraft(storage, '', run), undefined);
 });
 
 test('#1319-6: returning never triggers re-grading or model/billing calls', async () => {

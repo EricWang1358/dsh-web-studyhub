@@ -13,6 +13,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import * as shared from '../ui/reading-settings/settings.js';
 import * as reader from '../ui/document-preview/reader/settings.js';
 import { createReadingStore } from '../ui/reading-settings/store.js';
+import { parseCss, targetsFormElement } from '../scripts/qa/guardrail-baseline.mjs';
 import { nativeSelects } from './helpers/native-selects.mjs';
 
 const han = /[㐀-鿿]/;
@@ -27,7 +28,14 @@ test('the reader keeps its names, its storage key and its defaults: they are the
   for (const name of ['SIZES', 'WIDTHS', 'FACES', 'TONES', 'UNDERLINES', 'READER_DEFAULTS', 'READER_STORAGE_KEY', 'normalizeReaderSettings', 'underlineShown',
     'resetReaderSettings', 'stepSize', 'readerVars', 'loadReaderSettings', 'saveReaderSettings'])
     assert.equal(reader[name], shared[name], name);
-  assert.equal(shared.READER_STORAGE_KEY, 'study-reader-settings', 'the key the reader always used');
+  const persisted = memory({ 'study-reader-settings': JSON.stringify({ size: 18, width: 'wide', face: 'serif', tone: 'paper', outline: false }) });
+  const expectedLoaded = { ...shared.READER_DEFAULTS, size: 18, width: 'wide', face: 'serif', tone: 'paper', outline: false };
+  assert.deepEqual(shared.loadReaderSettings(persisted), expectedLoaded, 'shared loads from the literal study-reader-settings key');
+  assert.deepEqual(reader.loadReaderSettings(persisted), expectedLoaded, 'reader loads from the literal study-reader-settings key');
+  const freshStorage = memory();
+  shared.saveReaderSettings({ size: 20, tone: 'paper' }, freshStorage);
+  assert.equal(freshStorage.data.has('study-reader-settings'), true, 'saveReaderSettings writes to the literal study-reader-settings key');
+  assert.deepEqual(JSON.parse(freshStorage.data.get('study-reader-settings')), { ...shared.READER_DEFAULTS, size: 20, tone: 'paper' });
   assert.deepEqual({ ...shared.READER_DEFAULTS }, { size: 16, width: 'standard', face: 'sans', tone: 'auto', underline: 'show', outline: true, tools: true, weight: 'normal', leading: 'standard', gap: 'standard' });
 });
 
@@ -160,11 +168,34 @@ test('a reading block is a class, a face, a tone and variables on the long-form 
 });
 
 test('the shared stylesheet scopes everything to .study-reading, never touches controls, and keeps 15px as the floor', async () => {
-  const css = await readFile(new URL('../ui/reading-settings/reading.css', import.meta.url), 'utf8');
-  assert.match(css, /\.study-reading/);
-  assert.doesNotMatch(css, /(^|[,{}\s])(button|input|textarea|select)\s*[,{]/m, 'no bare control selectors');
-  assert.doesNotMatch(css, /font-size:\s*(?:1[0-4]|[0-9])px/, 'no size under 15px is ever written');
-  for (const rule of css.match(/\.study-reading[^{}]*\{/g) || []) assert.doesNotMatch(rule, /\b(?:button|input|select|textarea)\b/, rule);
+  // Repo-wide bare form-control and px font-size guards also run in tests/ui-guardrails.test.mjs.
+  const { declarations } = parseCss(await readFile(new URL('../ui/reading-settings/reading.css', import.meta.url), 'utf8'));
+  const selectors = [...new Set(declarations.map((d) => d.ctx.at(-1) || '').filter((s) => s && !s.startsWith('@')))];
+  const readingSelectors = selectors.filter((s) => /\.study-reading\b/.test(s));
+  assert.ok(readingSelectors.length > 0, 'reading.css defines .study-reading rules');
+  assert.equal(
+    declarations
+      .filter((d) => /--read(?:er|ing)-/.test(d.prop) || /var\(--read(?:er|ing)-/.test(d.value))
+      .every((d) => /\.study-reading\b/.test(d.ctx.at(-1) || '')),
+    true,
+    'every reading-variable rule is scoped to .study-reading',
+  );
+  assert.deepEqual(
+    selectors.filter((s) => targetsFormElement(s)),
+    [],
+    'no bare control selectors',
+  );
+  assert.deepEqual(
+    readingSelectors.filter((s) => /\b(?:button|input|select|textarea)\b/.test(s)),
+    [],
+    'no .study-reading selector targets form controls',
+  );
+  assert.deepEqual(
+    declarations.filter((d) => (d.prop === 'font-size' || d.prop === 'font')
+      && (d.value.match(/(?<![\w.-])\d*\.?\d+px\b/gi) || []).some((px) => parseFloat(px) < 15)),
+    [],
+    'no size under 15px is ever written',
+  );
 });
 
 test('an `extra` row (the reader\'s 译文显示 choice) is drawn between the rows and 恢复默认', () => {
@@ -176,14 +207,37 @@ test('an `extra` row (the reader\'s 译文显示 choice) is drawn between the ro
 });
 
 test('the serif face is drawn a little heavier than regular so thin CJK strokes do not look blurry on a dark page', async () => {
-  const { readFile: read } = await import('node:fs/promises');
-  const shared = await read(new URL('../ui/reading-settings/reading.css', import.meta.url), 'utf8');
-  const reader = await read(new URL('../ui/document-preview/reader/reader.css', import.meta.url), 'utf8');
-  assert.match(shared, /\[data-face='serif'\]\s*\{[^}]*--reader-weight:\s*450/, 'the study content reading blocks');
-  assert.match(reader, /\[data-face='serif'\]\s*\{[^}]*--reader-weight:\s*450/, 'the source reader');
+  const sharedSheet = parseCss(await readFile(new URL('../ui/reading-settings/reading.css', import.meta.url), 'utf8'));
+  const readerSheet = parseCss(await readFile(new URL('../ui/document-preview/reader/reader.css', import.meta.url), 'utf8'));
+  // The weight must be set on the face block itself: a rule on a descendant (`[data-face='serif'] p`) would weigh only that element, not the rest of the block.
+  const splitSelectors = (sel) => sel.split(/,(?![^(]*\))/).map((s) => s.trim());
+  const endsOnSerifBlock = (selector) => /\[data-face=['"]serif['"]\]/.test(selector.split(/\s*[\s>+~]\s*/).pop() || '');
+  const setsSerifWeight = (sheet) => sheet.declarations.some((d) => d.prop === '--reader-weight' && d.value === '450'
+    && splitSelectors(d.ctx.at(-1) || '').some(endsOnSerifBlock));
+  assert.equal(
+    setsSerifWeight(sharedSheet),
+    true,
+    'the study content reading blocks',
+  );
+  assert.equal(
+    setsSerifWeight(readerSheet),
+    true,
+    'the source reader',
+  );
   // every text rule that takes the face also takes the weight, so the two cannot drift apart
-  for (const [name, css] of [['reading.css', shared], ['reader.css', reader]]) {
-    const faces = css.match(/font-family:\s*var\(--reader-face\);/g)?.length ?? 0, weights = css.match(/font-weight:\s*var\(--reader-weight,\s*400\);/g)?.length ?? 0;
-    assert.ok(faces > 0 && weights >= faces, `${name}: ${faces} face rules, ${weights} weight rules`);
+  for (const [name, sheet] of [['reading.css', sharedSheet], ['reader.css', readerSheet]]) {
+    const faceRules = new Set(
+      sheet.declarations
+        .filter((d) => d.prop === 'font-family' && d.value === 'var(--reader-face)')
+        .map((d) => d.ctx.join(' | ')),
+    );
+    const weightRules = new Set(
+      sheet.declarations
+        .filter((d) => d.prop === 'font-weight' && /^var\(--reader-weight,\s*400\)$/.test(d.value))
+        .map((d) => d.ctx.join(' | ')),
+    );
+    assert.ok(faceRules.size > 0, `${name}: expected at least one var(--reader-face) rule`);
+    const missing = [...faceRules].filter((rule) => !weightRules.has(rule));
+    assert.deepEqual(missing, [], `${name}: every var(--reader-face) rule must also declare font-weight: var(--reader-weight, 400)`);
   }
 });

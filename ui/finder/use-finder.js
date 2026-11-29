@@ -3,6 +3,7 @@ import { ANCHOR_WAIT_MS, findAnchor, locateAnchor, scrollToAnchor } from '../tou
 import { keepBook } from '../book/model.js';
 import { opensFinder } from './keys.js';
 import { planTrip, tripNotice } from './trip.js';
+import { liteViewStore } from '../use-lite-view.js';
 
 /* 找功能 (#653): opening the finder and what 「带我去」 does. The sheet (FinderSheet.jsx) only asks; this hook moves.
 
@@ -47,16 +48,29 @@ const waitFor = (look, timeout, aborted) => new Promise((resolve) => {
 });
 
 export function useFinder({ nav, settingsEntry, core, tour, rootRef, learn }) {
-  const [open, setOpen] = useState(false);
+  const [view, setView] = useState(null);
+  const open = view !== null;
   const trip = useRef(0), latest = useRef({});
   latest.current = { page: nav.page, touring: !!tour.tourStep, open, openTarget: learn?.openLearningTarget, openSourceAt: learn?.openSourceAt, core };
   const { notify } = core, { navigate } = nav, { openSettings } = settingsEntry, { startTour } = tour;
 
-  const openFinder = useCallback(() => {
+  const drawerOpener = useRef(null);
+  const openView = useCallback((event, next) => {
     if (latest.current.touring) return;
-    setOpen(true);
+    // Choosing a row dismisses the narrow navigation drawer together with its focused button.
+    drawerOpener.current = event?.currentTarget?.closest('.nav-drawer')
+      ? rootRef.current?.querySelector('[data-tour="nav-menu"]') : null;
+    setView(next);
+  }, [rootRef]);
+  const openFinder = useCallback((event) => openView(event, 'features'), [openView]);
+  const openGlossary = useCallback((event) => openView(event, 'terms'), [openView]);
+  const closeFinder = useCallback(() => {
+    setView(null);
+    const opener = drawerOpener.current;
+    if (opener) requestAnimationFrame(() => {
+      if (opener.isConnected && document.activeElement === document.body) opener.focus({ preventScroll: true });
+    });
   }, []);
-  const closeFinder = useCallback(() => setOpen(false), []);
 
   /** The root's key handler. */
   const onKeyDown = useCallback((event) => {
@@ -71,7 +85,7 @@ export function useFinder({ nav, settingsEntry, core, tour, rootRef, learn }) {
 
   /** 带我去. */
   const go = useCallback(async (entry) => {
-    setOpen(false);
+    setView(null);
     if ((entry?.kind === 'library' || entry?.kind === 'content') && entry.target) {
       ++trip.current;
       const target = entry.target;
@@ -116,7 +130,8 @@ export function useFinder({ nav, settingsEntry, core, tour, rootRef, learn }) {
       hit = await waitFor(() => locateAnchor(root, entry.anchors), ANCHOR_WAIT_MS, aborted);
     }
     if (aborted()) return;
-    const notice = tripNotice(entry, hit ? hit.index : -1);
+    // A trip never starts during a tour, so the saved choice is what is on screen.
+    const notice = tripNotice(entry, hit ? hit.index : -1, { lite: liteViewStore.get(), showFull: () => liteViewStore.set(false) });
     if (hit) {
       // The fold we opened has told its page by now (its toggle event); the page draws what it holds. Settings scrolls to its own anchor (unless the control sat in a fold we opened).
       await frames(2);
@@ -135,7 +150,7 @@ export function useFinder({ nav, settingsEntry, core, tour, rootRef, learn }) {
   }, [rootRef, navigate, openSettings, notify]);
 
   /** The empty state's way on: the feature tour. */
-  const startFinderTour = useCallback(() => { setOpen(false); startTour(); }, [startTour]);
+  const startFinderTour = useCallback(() => { setView(null); startTour(); }, [startTour]);
 
-  return { open, openFinder, closeFinder, onKeyDown, go, startTour: startFinderTour };
+  return { view, open, openFinder, openGlossary, closeFinder, onKeyDown, go, startTour: startFinderTour };
 }

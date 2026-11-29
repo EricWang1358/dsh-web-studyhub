@@ -6,9 +6,16 @@ import { join } from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { loadUi } from './helpers/ui-module.mjs';
+import { withStudy } from './helpers/study-services.mjs';
+import { parseCss } from '../scripts/qa/guardrail-baseline.mjs';
 
 // UI wave 3 · WP-P: the one page header with a scope slot (#142) and the Panel tones (#143).
-const m = await loadUi(`export * from './ui/components/index.js'; export { setUiLanguage } from './ui/i18n.js';`);
+const m = await loadUi(`
+  export * from './ui/components/index.js';
+  export { default as Draft } from './ui/Draft.jsx';
+  export { StudyServicesContext } from './ui/study-context.jsx';
+  export { setUiLanguage } from './ui/i18n.js';
+`);
 const h = React.createElement;
 const html = (type, props = {}, ...children) => renderToStaticMarkup(h(type, props, ...children));
 
@@ -54,10 +61,34 @@ test('Panel tones, density and element', () => {
 });
 
 test('the tones live in a new stylesheet that uses tokens only', () => {
-  const css = readFileSync('ui/components/panel-tones.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-  for (const tone of ['sunken', 'accent', 'dashed', 'compact']) assert.match(css, new RegExp(`\\.sh-panel--${tone}\\b`), tone);
-  assert.doesNotMatch(css, /--radius-card|--paper-radius/, 'desktop surfaces use --radius; the paper card (ui/paper.css) owns the card corner');
-  assert.doesNotMatch(css, /#[0-9a-f]{3,8}\b|\d+px/i, 'no raw colours or px sizes');
+  // Repo-wide raw colour and px guards also run in tests/css-token-guard.test.mjs and tests/ui-guardrails.test.mjs.
+  const { declarations, blocks } = parseCss(readFileSync('ui/components/panel-tones.css', 'utf8'));
+  const splitSelectors = (sel) => sel.split(/,(?![^(]*\))/).map((s) => s.trim());
+  assert.ok(declarations.length > 0, 'panel-tones.css declares styles');
+  for (const tone of ['sunken', 'accent', 'dashed', 'compact']) {
+    const toneRe = new RegExp(`\\.sh-panel--${tone}\\b`);
+    assert.equal(
+      declarations.some((d) => splitSelectors(d.ctx.at(-1) || '').some((sel) => toneRe.test(sel))),
+      true,
+      tone,
+    );
+  }
+  assert.deepEqual(
+    declarations.filter((d) => /--radius-card\b|--paper-radius\b/.test(`${d.prop} ${d.value}`)),
+    [],
+    'desktop surfaces use --radius; the paper card (ui/paper.css) owns the card corner',
+  );
+  assert.deepEqual(
+    declarations.filter((d) => /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?)\(|\d+(?:\.\d+)?px\b/i.test(d.value)),
+    [],
+    'no raw colours or px sizes',
+  );
+  // The repo-wide guards read declaration values only; a breakpoint such as @media (max-width: 640px) has to use rem or a token here too.
+  assert.deepEqual(
+    blocks.filter((b) => /#[0-9a-f]{3,8}\b|\d+(?:\.\d+)?px\b/i.test(b.prelude)).map((b) => b.prelude),
+    [],
+    'no raw colours or px sizes in @media / @container / @supports conditions either',
+  );
 });
 
 const walk = (dir, out = []) => {
@@ -84,6 +115,27 @@ test('<h1 appears only in PageHeader and the allow-listed frames (#142)', () => 
 
 test('no hard-coded English eyebrows and no AudioPageHeader wrapper', () => {
   assert.equal(existsSync('ui/AudioPageHeader.jsx'), false, 'AudioPageHeader.jsx is deleted; the audio page renders PageHeader itself');
-  const draft = readFileSync('ui/Draft.jsx', 'utf8');
-  assert.doesNotMatch(draft, /PUBLISH YOUR DRAFT/, 'the Draft eyebrow goes through ui()');
+  const han = /[\u3400-\u9fff]/;
+  const draft = { id: 'draft-1', title: 'Sample Draft', cards: [], quality: { errors: [], warnings: [] } };
+  const data = { root: '/tmp/lib', sources: [], decks: [], drafts: [draft], jobs: [], courses: [], settings: {} };
+  const renderDraft = (language) => {
+    m.setUiLanguage(language);
+    const out = renderToStaticMarkup(withStudy(m.StudyServicesContext, h(m.Draft, { draft, data })));
+    const eyebrowMatch = out.match(/<p class="sh-page-header__eyebrow">([^<]+)<\/p>/);
+    assert.ok(eyebrowMatch, `Draft renders .sh-page-header__eyebrow in ${language}`);
+    return { out, eyebrow: eyebrowMatch[1].trim() };
+  };
+  try {
+    const zh = renderDraft('zh');
+    assert.equal(zh.eyebrow, '发布草稿', 'the Draft eyebrow renders localized Chinese through ui()');
+    assert.doesNotMatch(zh.out, /PUBLISH YOUR DRAFT/, 'Draft never emits hardcoded PUBLISH YOUR DRAFT in zh');
+
+    const en = renderDraft('en');
+    assert.ok(en.eyebrow.length > 0, 'the Draft eyebrow renders localized English');
+    assert.doesNotMatch(en.eyebrow, han, 'the Draft eyebrow has no untranslated Han characters in en');
+    assert.notEqual(en.eyebrow, 'PUBLISH YOUR DRAFT', 'the Draft eyebrow is not hardcoded uppercase PUBLISH YOUR DRAFT');
+    assert.doesNotMatch(en.out, /PUBLISH YOUR DRAFT/, 'Draft never emits hardcoded PUBLISH YOUR DRAFT in en');
+  } finally {
+    m.setUiLanguage('zh');
+  }
 });

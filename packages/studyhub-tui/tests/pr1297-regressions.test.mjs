@@ -288,7 +288,7 @@ describe('PR #1297 P0, P1 & P2 regression suite', () => {
 
     tty.send(' ');
     await tty.waitFor(
-      (s) => s.includes('答案与解析') && (s.includes('重来') || s.includes('Again')),
+      (s) => s.includes('答案与解析') && (s.includes('一点') || s.includes('Little')),
       { timeoutMs: 8_000, label: 'ReviewView card 1 revealed' },
     );
 

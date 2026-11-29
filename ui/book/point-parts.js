@@ -5,6 +5,8 @@
    checks of the AI blocks of the learner's own file: which part holds a block's words (the block goes right after that paragraph, ui/book/PointBody.jsx),
    whether a whole-point block mostly restates the notes, and whether a block starts folded. Pure, no React, no DOM; nothing here changes a file. */
 import { aiBlocks, anchorIn, weaveBlocks, withoutAiBlocks } from '../../lib/course-book-ai-text.js';
+import { withoutQaMarkers } from '../../lib/course-book-qa-text.js';
+import { DEFINITION, MARK_SOURCE, MARKS } from '../../lib/footnote-syntax.js';
 import { withLines } from './ai-lines.js';
 
 const LABELS = {
@@ -47,7 +49,7 @@ export function splitPoint(text) {
       continue;
     }
     // 出处 holds its footnotes only: what the learner wrote after them (at the end of the file) is text of its own, shown, never hidden behind the chip.
-    if (current?.kind === 'cites' && line.trim() && !/^\[\^\d+\]:/.test(line)) { tail.push(line); continue; }
+    if (current?.kind === 'cites' && line.trim() && !DEFINITION.test(line)) { tail.push(line); continue; }
     if (current?.kind === 'cites' && !line.trim() && tail.length) { tail.push(line); continue; }
     lines.push(line);
   }
@@ -57,9 +59,10 @@ export function splitPoint(text) {
 }
 
 /** How many 出处 a cites part lists. */
-export const citeCount = text => (String(text ?? '').match(/^\[\^\d+\]:/gm) || []).length;
+export const citeCount = text => String(text ?? '').split(/\r?\n/).filter(line => DEFINITION.test(line)).length;
 
-const OPEN = '[(（「“『【', CLOSE = '])）」”』】', TRAIL = /^(?:[”」』）)\]]|\[\^\d+\])+/;
+const OPEN = '[(（「“『【', CLOSE = '])）」”』】';
+const TRAIL = new RegExp(`^(?:${/[”」』）)\]]/.source}|${MARK_SOURCE})+`, 'u');
 const ABBREVIATION = /(?:^|[\s(（])(?:e\.g|i\.e|etc|vs|cf|fig|eq|no|dr|mr|mrs|st)$/i;
 const NOT_A_SENTENCE = /^\s*(?:[-*+]\s|\d+[.)]\s|#|>|\||\$\$|```|~~~|<)/;
 /** The first sentence of a text's first paragraph -> { text, rest } (rest: the text after it), or null when that paragraph is a list, a table, a display
@@ -74,7 +77,7 @@ export function firstSentence(text) {
     if (math) continue;
     if (OPEN.includes(char)) depth += 1;
     else if (CLOSE.includes(char)) depth = Math.max(0, depth - 1);
-    else if (depth === 0 && ('。！？'.includes(char) || ('.!?'.includes(char) && (next === undefined || /\s/.test(next)) && !(char === '.' && ABBREVIATION.test(paragraph.slice(0, at)))))) {
+    else if (depth === 0 && ('。！？'.includes(char) || ('.!?'.includes(char) && (next === undefined || /\s/.test(next) || paragraph.startsWith('[^', at + 1)) && !(char === '.' && ABBREVIATION.test(paragraph.slice(0, at)))))) {
       end = at + 1 + (TRAIL.exec(paragraph.slice(at + 1))?.[0].length ?? 0);
       break;
     }
@@ -92,7 +95,7 @@ export function takeawayOf(split) {
 }
 
 /** A line of Markdown as plain words (marks, footnote marks and link targets off). */
-export const plainLine = text => String(text ?? '').replace(/<!--.*?-->/g, '').replace(/\[\^\d+\]/g, '').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+export const plainLine = text => String(text ?? '').replace(/<!--.*?-->/g, '').replace(MARKS, '').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
   .replace(/\[\[([^\]]+)\]\]/g, '$1').replace(/[*_`~#>]+/g, '').replace(/\s+/g, ' ').trim();
 
 /** A takeaway as it is shown: its own label (「一句话：」 / 「In one sentence:」, also in bold) is the page's, not the learner's reading, so it is left off. The file keeps it. */
@@ -145,8 +148,8 @@ export function pointView(node, lines = []) {
   split.other.forEach((part, at) => add(`other-${at}`, part.text, part.label));
   add('tail', split.tail);
   const part = kind => (split.parts[kind] ? { name: kind, text: split.parts[kind], label: split.labels[kind] } : null);
-  const points = part('points'), extra = part('extra'), mine = withoutAiBlocks(node.mine);
-  const texts = [...story, points, extra, { name: 'mine', text: mine }].filter(item => item?.text);
+  const points = part('points'), extra = part('extra'), mine = withoutAiBlocks(node.mine), qa = withoutQaMarkers(node.qa).trim();
+  const texts = [...story, points, extra, { name: 'mine', text: mine }, { name: 'qa', text: qa }].filter(item => item?.text);
   const anchors = new Map(), notes = [take?.text, split.parts.explain, split.parts.example, split.parts.points, split.lead].filter(Boolean).join('\n');
   const blocks = [], placed = withLines(aiBlocks(node.mine), lines);
   for (const block of placed.blocks) {
@@ -174,6 +177,6 @@ export function pointView(node, lines = []) {
   const explainLength = (split.parts.explain || split.lead || '').length;
   const repeats = new Set(blocks.filter(({ block }) => block.mode === 'here' && block.body.length > explainLength && repeatShare(block.body, notes) >= REPEAT_SHARE)
     .map(({ block }) => block.id));
-  return { story, takeaway: take, points, extra, cites: split.parts.cites || '', citeCount: citeCount(split.parts.cites), mine, blocks, anchors, repeats, weave,
+  return { story, takeaway: take, points, extra, cites: split.parts.cites || '', citeCount: citeCount(split.parts.cites), mine, qa, blocks, anchors, repeats, weave,
     here: blocks.filter(item => item.part === null && item.status === 'same'), lost: blocks.filter(item => item.status === 'gone'), rewriting: placed.rewriting, landed: placed.landed };
 }

@@ -186,7 +186,7 @@ test('对照栏: open before answering, keys stay apart, answer, the column foll
   assert.match(await promptOf(page), /Question a of the split\?/);
 
   // 1. Before answering, the page badge: the book beside the question, at page 2; no dialog.
-  await page.locator('.question-source-page').click();
+  await page.locator('[data-review-place]').click();
   await viewer.locator('.reader-section[data-study-page="2"]').waitFor({ timeout: 60000 });
   assert.equal(await page.locator('dialog.source-preview').count(), 0, 'no reader dialog over the question');
   assert.equal(await page.locator('.study-document-viewer').count(), 1, 'one reader');
@@ -303,7 +303,7 @@ test('对照栏: open before answering, keys stay apart, answer, the column foll
   await column.getByRole('button', { name: words.close }).click();
   await until(async () => !(await column.count()), 'the column to close');
   await page.setViewportSize({ width: 900, height: 860 });
-  await page.locator('.question-source-page').click();
+  await page.locator('[data-review-place]').click();
   const dialog = page.locator('dialog.source-preview');
   await dialog.waitFor({ timeout: 30000 });
   assert.equal(await column.count(), 0, 'no column on a narrow page');
@@ -332,7 +332,7 @@ test('对照栏 and 题干条 at 1280 / 1100 / 900 / 420 px in zh and en (#1012)
   for (const lang of ['zh', 'en']) for (const width of [1280, 1100, 900, 420]) {
     const where = `${lang} ${width}px`, words = WORDS[lang];
     const { context, page, errors } = await openRound(browser, server, { lang, width, height: width === 420 ? 860 : 820 });
-    await page.locator('.question-source-page').click();
+    await page.locator('[data-review-place]').click();
     const docked = width >= 1280;
     const reader = docked ? page.locator('.source-column') : page.locator('dialog.source-preview');
     await reader.locator('.reader-section[data-study-page]').first().waitFor({ timeout: 60000 });
@@ -414,7 +414,7 @@ test('对照栏: typing an answer beside it does not draw the reader again (#101
   const { server, browser } = served;
   const { context, page, errors } = await openRound(browser, server, { lang: 'zh', width: 1280, deck: { id: 'd3', title: 'Typed' }, renders: true });
   t.after(() => context.close());
-  await page.locator('.question-source-page').click();
+  await page.locator('[data-review-place]').click();
   await page.locator('.source-column .reader-section[data-study-page="2"]').waitFor({ timeout: 60000 });
   await page.waitForTimeout(1000); // the reader's own loading (marks, links) is done
   assert.ok(await page.evaluate(() => window.__readerRenders.start()), 'the reader is found among React\'s commits');
@@ -444,7 +444,7 @@ test('对照栏: one reader at a time: a narrower window hands it to the dialog,
   t.after(() => context.close());
   const column = page.locator('.source-column'), dialog = page.locator('dialog.source-preview');
   const dock = async () => {
-    await page.locator('.question-source-page').click();
+    await page.locator('[data-review-place]').click();
     await column.locator('.reader-section[data-study-source]').first().waitFor({ timeout: 60000 });
   };
   // Narrower while docked: the column goes and the reader is the dialog (with the 题干条), at the column's place.
@@ -461,13 +461,15 @@ test('对照栏: one reader at a time: a narrower window hands it to the dialog,
   await page.setViewportSize({ width: 1280, height: 860 });
   // Another dialog of the practice page (查看资料) is a dialog, as before.
   await dock();
-  await page.getByRole('button', { name: /查看 \d+ 份资料/ }).click();
+  await page.locator('.review-more-trigger').click();
+   await page.getByRole('menuitem', { name: /查看 \d+ 份资料/ }).click();
   await page.locator('dialog[open]').filter({ hasNot: page.locator('.study-document-viewer') }).first().waitFor({ timeout: 10000 });
   await page.keyboard.press('Escape');
   await until(async () => !(await page.locator('dialog[open]').count()), 'the list to close');
   // 去资料选页做题 is the reader dialog with its guide, as before, and the column gives way to it.
   if (!(await column.count())) await dock();
-  await page.getByRole('button', { name: '去资料选页做题' }).click();
+  await page.locator('.review-more-trigger').click();
+   await page.getByRole('menuitem', { name: '去资料选页做题' }).click();
   await dialog.waitFor({ timeout: 30000 });
   await dialog.getByText(/先翻到正在看的那一章或那几页/).waitFor({ timeout: 30000 });
   await until(async () => !(await column.count()), 'the column to give way to the reader dialog');
@@ -495,9 +497,27 @@ test('对照栏: quote inside a tall Markdown block lands in view with top breat
   t.after(() => context.close());
 
   await answerWrong(page);
-  await page.locator('.reading-source').scrollIntoViewIfNeeded();
-  const appScrollBefore = await page.evaluate(() => document.querySelector('.study-app')?.scrollTop ?? 0);
-  await page.locator('.reading-source').click();
+  // Opening the 对照栏 re-wraps the question column. On a slow run the browser's scroll anchoring then moves .study-app by itself
+  // (179 -> 235 on Windows CI, #1618), which is not a scroll this code made. Anchoring is turned off here, so any movement left
+  // comes from a script: what this test guards is that the quote jump scrolls only the reader, never the page around it.
+  await page.addStyleTag({ content: '* { overflow-anchor: none !important; }' });
+  // The practice page's pin (usePinQuestion) stands in for that anchoring while the page header fills in, until the learner scrolls:
+  // when no scroll came between the pin and the click, it takes up the header's growth as the 对照栏 re-wraps it (155 -> 215 on
+  // Linux CI). The learner scrolls a little first, so the page is theirs and that stand-in is off too, whatever the timing.
+  const scrolledTo = await page.locator('.study-app').evaluate(app => {
+    const from = app.scrollTop;
+    app.scrollTop = from >= 40 ? from - 40 : from + 40;
+    return app.scrollTop === from ? null : app.scrollTop;
+  });
+  assert.ok(scrolledTo !== null, 'the learner could scroll the practice page before opening the 对照栏');
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+  const sourceButton = page.locator('.reading-source');
+  // A real pointer click may scroll the button past the sticky answer bar. Measure when the reader action is activated.
+  await sourceButton.evaluate(button => {
+    button.addEventListener('click', () => { window.scrollAtSourceOpen = button.closest('.study-app').scrollTop; }, { capture: true, once: true });
+  });
+  await sourceButton.click();
+  const appScrollBefore = await page.evaluate(() => window.scrollAtSourceOpen);
   await page.locator('.source-column .reader-aux__quote').waitFor({ timeout: 30000 });
   await until(async () => (await quoteShown(page)).mark, 'the quote highlighted in the tall block');
   await page.waitForTimeout(300);

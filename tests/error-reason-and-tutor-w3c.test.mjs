@@ -17,7 +17,7 @@ import { StudyService } from '../lib/service.js';
 import { writesFor } from '../lib/runtime/domain-contracts.js';
 import {
   ERROR_REASONS,
-  THINKING_NOTE_MAX_CHARS,
+  findTargetAttempt,
   normalizeErrorReason,
   normalizeThinkingNote,
 } from '../lib/contexts/study/error-reason.js';
@@ -135,7 +135,6 @@ test('domain contract narrows attempt.errorReason.set write lock strictly to att
   assert.deepEqual([...ERROR_REASONS], ['concept', 'condition', 'derivation', 'slip', 'prerequisite', 'bad_question']);
   assert.equal(ERROR_REASONS, TRIAGE_REASONS);
   assert.equal(TRAP_ERROR_REASONS, TRIAGE_REASONS);
-  assert.equal(THINKING_NOTE_MAX_CHARS, 200);
   assert.equal(normalizeErrorReason('condition'), 'condition');
   assert.equal(normalizeErrorReason('prerequisite'), 'prerequisite');
   assert.equal(normalizeErrorReason('bad_question'), 'bad_question');
@@ -143,8 +142,13 @@ test('domain contract narrows attempt.errorReason.set write lock strictly to att
   assert.equal(normalizeErrorReason(null), null);
   assert.throws(() => normalizeErrorReason('bogus'), { code: 'invalid-error-reason' });
   assert.equal(normalizeThinkingNote('  missed   edge\ncase  '), 'missed edge case');
+  const exact200 = `${'a'.repeat(199)}Z`;
+  assert.equal(normalizeThinkingNote(exact200), exact200);
+  assert.equal(normalizeThinkingNote(`${exact200}!`), exact200);
   assert.equal(normalizeThinkingNote('x'.repeat(250)).length, 200);
   assert.equal(normalizeThinkingNote('   '), null);
+  assert.equal(normalizeThinkingNote(null), null);
+  assert.throws(() => normalizeThinkingNote(123), { code: 'invalid-thinking-note' });
 });
 
 test('StudyService attempt.errorReason.set persists errorReason + thinkingNote without touching FSRS and projects through review.lookBack', async (t) => {
@@ -308,6 +312,7 @@ test('RoundLookBack restores persisted errorReason tags, persists toggles via at
 
     let lookBackRow = findNodes(tree1, (n) => typeof n.type === 'function' && n.type.name === 'LookBack')[0];
     assert.ok(lookBackRow, 'LookBack row rendered');
+    assert.equal(lookBackRow.props.runId, 'run-lb-w3c', 'inline follow-up gets the finished round id');
     assert.equal(lookBackRow.props.reasonId, 'derivation', 'persisted derivation tag is restored on open');
     lookBackRow.props.onReveal();
     tree1 = host.render(uiMod.RoundLookBack, props);
@@ -340,6 +345,70 @@ test('RoundLookBack restores persisted errorReason tags, persists toggles via at
     host.unmount();
     uiMod.setUiLanguage(prevLang);
   }
+});
+
+test('#1455-1 pre-answer thinking notes and choice history belong to the same round', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'studyhub-round-note-'));
+  const study = new StudyService(dir);
+  t.after(async () => {
+    await study.dispose?.();
+    await rm(dir, { recursive: true, force: true });
+  });
+  await study.call('deck.import', { text: JSON.stringify({
+    title: 'Round notes',
+    cards: [{
+      id: 'q1', kind: 'quiz', topic: 'Counting', objective: 'Count both objects', prompt: 'How many objects are in the pair?', answer: 'Two',
+      options: [
+        { id: 'one', text: 'One', correct: false, explanation: 'Count both.' },
+        { id: 'two', text: 'Two', correct: true, explanation: 'Both are present.' },
+        { id: 'three', text: 'Three', correct: false, explanation: 'There is no third object.' },
+      ],
+      explanation: 'Count both objects.',
+      misconception: 'Counting only the first object.',
+    }],
+  }) });
+  const deck = (await study.store.read()).decks[0];
+  const ref = { deckId: deck.id, cardId: deck.cards[0].id };
+  const first = await study.call('review.start', { deckId: deck.id, mode: 'quiz' });
+  await study.call('review.answer', { runId: first.id, ...ref, selected: ['two'] });
+  await study.call('review.end', { runId: first.id });
+
+  const second = await study.call('review.start', { deckId: deck.id, mode: 'quiz' });
+  const noAttempt = await study.call('attempt.errorReason.set', { ...ref, runId: second.id, thinkingNote: 'Do not attach to the old round' });
+  assert.equal(noAttempt.reason, 'attempt-not-found');
+  await study.call('review.draft.save', { ...ref, runId: second.id, index: second.index, thinkingNote: '  Counted only the first   object  ' });
+  await study.call('review.answer', { runId: second.id, ...ref, selected: ['one'] });
+  const retry = await study.call('review.move', { runId: second.id, direction: 1 });
+  assert.equal(retry.retry, true);
+  await study.call('review.answer', { runId: second.id, ...ref, selected: ['two'] });
+  await study.call('review.end', { runId: second.id });
+
+  let state = await study.store.read();
+  const firstAttempt = state.attempts.find((attempt) => attempt.runId === first.id);
+  const secondAttempt = state.attempts.find((attempt) => attempt.runId === second.id && !attempt.retry);
+  assert.deepEqual(firstAttempt.selected, ['two']);
+  assert.equal(firstAttempt.thinkingNote, undefined);
+  assert.deepEqual(secondAttempt.selected, ['one']);
+  assert.equal(secondAttempt.thinkingNote, 'Counted only the first object');
+  assert.equal(state.runs.find((run) => run.id === second.id).entries[0].thinkingNote, undefined);
+
+  await study.call('attempt.errorReason.set', { ...ref, runId: second.id, thinkingNote: 'I forgot to count both objects' });
+  const rows = (await study.call('review.lookBack', { runId: second.id })).rows;
+  assert.equal(rows[0].thinkingNote, 'I forgot to count both objects');
+  await study.call('attempt.errorReason.set', { ...ref, errorReason: 'condition' });
+  assert.equal((await study.store.read()).attempts.find((attempt) => attempt.id === secondAttempt.id).errorReason, 'condition');
+  await study.call('attempt.errorReason.set', { ...ref, errorReason: null });
+  state = await study.store.read();
+  assert.equal(state.attempts.find((attempt) => attempt.id === secondAttempt.id).errorReason, undefined);
+  const retryAttempt = state.attempts.find((attempt) => attempt.runId === second.id && attempt.retry);
+  assert.equal(retryAttempt.thinkingNote, undefined);
+  assert.equal(findTargetAttempt(state.attempts, { ...ref, runId: second.id, entryIndex: retry.index }).id, retryAttempt.id);
+
+  const exam = await study.call('review.start', { deckId: deck.id, mode: 'exam', count: 1 });
+  await study.call('review.answer', { ...ref, runId: exam.id, selected: ['one'] });
+  assert.ok(!(await study.store.read()).attempts.some((attempt) => attempt.runId === exam.id));
+  await study.call('exam.submit', { runId: exam.id });
+  assert.deepEqual((await study.store.read()).attempts.find((attempt) => attempt.runId === exam.id).selected, ['one']);
 });
 
 test('ExplanationFollowup custom follow-up exposes optional thinkingNote, persists via attempt.errorReason.set, and stays clean in English', async () => {

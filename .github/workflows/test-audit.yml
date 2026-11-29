@@ -1,0 +1,42 @@
+name: test-audit
+
+# Pull requests and main pushes run the advisory baseline comparison in verify.yml.
+# Weekly and on-demand runs also publish the full reports for triage.
+on:
+  schedule:
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-audit-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Compare test audit against docs/test-audit-baseline.json (advisory)
+        continue-on-error: true
+        run: node scripts/test-audit.mjs --compare-baseline=docs/test-audit-baseline.json --annotations
+      - name: Generate full test audit reports
+        run: |
+          node scripts/test-audit.mjs --write
+          cp docs/test-audit.md "$RUNNER_TEMP/test-audit.md"
+          node scripts/test-audit.mjs --json > "$RUNNER_TEMP/test-audit.json"
+      - name: Upload full test audit reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-audit
+          path: |
+            ${{ runner.temp }}/test-audit.md
+            ${{ runner.temp }}/test-audit.json
+          if-no-files-found: error
+          retention-days: 14

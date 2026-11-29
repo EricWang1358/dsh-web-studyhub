@@ -21,6 +21,7 @@ export default function PostcardStudioDialog({
   initialSealStyle,
   initialTab = 'studio',
   onAlbumChange,
+  onSealStyleChange,
   onClose,
 }) {
   useInjectCss(studioCss, 'study-seal-press-studio');
@@ -170,7 +171,7 @@ export default function PostcardStudioDialog({
                     size="sm"
                     label={ui('选择印章风格')}
                     value={sealStyle}
-                    onChange={(next) => { setSealStyle(next); setSavedNotice(''); }}
+                    onChange={(next) => { setSealStyle(next); onSealStyleChange?.(next); setSavedNotice(''); }}
                     options={sealStyleOptions}
                   />
                 </Field>

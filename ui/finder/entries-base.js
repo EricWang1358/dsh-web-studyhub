@@ -22,13 +22,17 @@ export const PREPARE_STEPS = Object.freeze({
   'run-book-section': { land: 'library', text: '先开始一轮非考试练习；当复习全书这一节已经写好时，答错反馈下方和每条问答下面才会出现这一项。' },
   book: { text: '先在「复习全书」里打开一本书。' },
   'run-more': { land: 'library', after: true, text: '先开始一轮练习，点题目下方的「更多」，菜单里就有这一项。' },
+  'run-result': { land: 'library', text: '练完一轮后，在结果页点开「本轮题目」。' },
   draft: { land: 'library', text: '先在学习库里打开一份待发布的草稿。' },
   materials: { text: '先在「资料」里添加资料，这一项才会出现。' },
   mistakes: { text: '答错过题以后，这一项才会出现。' },
   task: { text: '先在「任务」里点开一个任务，这一项在任务的详情里。' },
   'add-dialog': { text: '点「添加资料」，在弹出的窗口里就有这一项。' },
   'live-class': { text: '先在「课堂实录」里开始或打开一场实录，这一项才会出现。' },
-  outline: { text: '先在首页点「总纲」，打开这门课的总纲页。' },
+  // The outline is a section of the sidebar's 「更多」 (#1198), reachable in 简洁版 too: the directions name that row rather than the home's shortcut.
+  outline: { text: '在「更多 › 练习与复习 › 总纲」打开当前课程的章节树。' },
+  'home-graph': { text: '有题组时，可在掌握度或学习目录旁打开「图谱」。', part: 'home.catalog-maps', hidden: '简洁版收起了首页的图谱入口。切回完整版即可查看。' },
+  'home-daily-plan': { text: '有自己的题组时，今日学习进度在纸卡下方。', part: 'home.daily-plan', hidden: '简洁版收起了首页的今日学习进度。切回完整版即可查看。' },
   'tool-failed': { text: '本地工具（MinerU、Marker、本地转写、电脑声音组件、检索扩展）安装或启动失败时，出错的那张卡片上才有这一项；没出错时这里没有它。' },
 });
 
@@ -53,9 +57,9 @@ export const DAILY_FEATURES = Object.freeze([GUIDED_STUDY, ORAL_EXAM]);
 /** One entry per page of the registry that has a sidebar group or a purpose. */
 export function pageEntries(pages) {
   return Object.entries(pages).filter(([, page]) => page.group || page.purpose).map(([id, page]) => ({
-    id: `page-${id}`, kind: 'page', area: PAGE_AREA[id] || GROUP_AREA[page.group] || 'daily', title: page.label, aliases: [], what: page.purpose || '',
-    path: page.main || !page.group ? [page.label] : [SIDEBAR_MORE, sectionLabelOf(page.group), page.label],
-    page: id, anchors: [`nav-${id}`, NAV_MENU],
+    id: `page-${id}`, kind: 'page', area: PAGE_AREA[id] || GROUP_AREA[pages[page.parent]?.group || page.group] || 'daily', title: page.label, aliases: [], what: page.purpose || '',
+    path: page.parent ? [pages[page.parent].label, page.label] : page.main || !page.group ? [page.label] : [SIDEBAR_MORE, sectionLabelOf(page.group), page.label],
+    page: id, anchors: page.anchor ? [page.anchor] : [`nav-${id}`, NAV_MENU],
     needs: { ...(page.needs?.length ? { capability: page.needs } : {}), ...(page.flag ? { flag: page.flag } : {}) },
   }));
 }

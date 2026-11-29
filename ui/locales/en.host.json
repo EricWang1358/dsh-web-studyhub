@@ -3,9 +3,7 @@
   "StudyHub 的学习库存放在会话的工作区里。新建或打开一个会话后，这里会直接显示你的学习库。": "StudyHub keeps its library in a session's workspace folder. Start or open a session and your library appears right here.",
   "新建会话": "New session",
   "学习库：{0}": "Library: {0}",
-  "学习库位置：{0}。打开设置可更改": "Library location: {0}. Open Settings to change it",
   "模型：{0}": "Model: {0}",
-  "当前模型：{0}。打开设置可更换": "Current model: {0}. Open Settings to change it",
   "出题、讲解和批改都会调用这个模型。": "Questions, explanations and grading all call this model.",
   "这一步没有可打开的后台助手。": "This step has no background assistant to open.",
   "当前 DSH 版本不能从这里打开后台助手。": "This DSH version cannot open background assistants from here.",
@@ -15,9 +13,9 @@
   "正在打开…": "Opening…",
   "后台助手已打开，但没能把它自己的对话窗口切到前面：{0}": "The assistant opened, but its own chat window could not be brought to the front: {0}",
   "从会话列表打开它。": "Open it from the session list.",
-  "题目放到右栏，主区域回到主会话。在右栏里接着刚才做到的这一题继续。": "Moves this round into the right panel and returns the main area to the main chat. In the panel it continues on the question you stopped at.",
   "没能放进右栏：{0}": "Could not move it to the right panel: {0}",
   "当前 DSH 没有右栏，题目留在这里。": "This DSH has no right panel, so the questions stay here.",
   "右栏没有打开。先回到主会话并打开右栏，再回来点「在右栏打开」。": "The right panel did not open. Go back to the main chat, open the right panel, then come back and press Open in right panel.",
-  "右栏没有接收这道题，可以稍后再点一次。": "The right panel did not take the questions. Try again in a moment."
+  "右栏没有接收这道题，可以再点一次。": "The right panel did not receive the question. Try sending it again.",
+  "题目放到右栏，主区域回到主会话。在右栏里接着刚才做到的这一题继续。": "Moves this round into the right panel and returns the main area to the main chat. In the panel it continues on the question you stopped at."
 }

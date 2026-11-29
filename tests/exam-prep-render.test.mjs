@@ -6,11 +6,13 @@ import { loadUi } from './helpers/ui-module.mjs';
 import { dom } from './helpers/usage-dom.mjs';
 import { examPointListSummary } from '../lib/exam-point-list.js';
 import { library, pointList, buildJob, snapshot } from './helpers/exam-prep-fixtures.mjs';
+import { assertCpuBudget } from './helpers/perf-gate.mjs';
 
 /* 备考补习 drawn: the list, one list, the create form, in both languages, with the hover explanations the owner asked for on every control or
    state whose behaviour is not obvious: each one is a Tooltip tied to an anchor the keyboard can reach. Fakes only. */
 
 const ui = await loadUi(`
+  export { default as ExamHub } from './ui/exam/ExamHub.jsx';
   export { default as ExamPrep } from './ui/exam-prep/ExamPrep.jsx';
   export { default as ExamPrepList } from './ui/exam-prep/ExamPrepList.jsx';
   export { ExamPrepDetailView } from './ui/exam-prep/ExamPrepDetail.jsx';
@@ -60,11 +62,15 @@ const row = source => ui.listRow(examPointListSummary(source));
 
 /* ---------- registration ---------- */
 
-test('the sidebar entry and the page exist only while the switch is on', () => {
-  const entries = data => [...ui.NAV_DEFAULTS.main, ...ui.NAV_DEFAULTS.exam].filter(id => ui.pageAvailable(data, id));
-  assert.ok(entries(dataWith([mine], { on: true })).includes('examprep'));
-  assert.ok(!entries(dataWith([mine], { on: false })).includes('examprep'));
-  assert.deepEqual(entries(dataWith([mine], { on: false })), ['library', 'sources', 'generate', 'wrongbook', 'exam', 'dashboard', 'examcoach'], 'nothing else changes');
+test('the sidebar keeps the Exam entry and its prep step follows the switch', () => {
+  for (const on of [true, false]) {
+    const data = dataWith([mine], { on });
+    const entries = ui.NAV_DEFAULTS.exam.filter(id => ui.pageAvailable(data, id));
+    assert.deepEqual(entries, ['examhub', 'dashboard']);
+    const html = render(h(ui.ExamHub, { data, onOpen: noop }));
+    assert.equal(html.includes('data-usage="examhub.prep"'), on);
+    assert.equal(ui.pageAvailable(data, 'examprep'), on);
+  }
   assert.equal(ui.PAGES.examprep.glyph, 'examprep');
 });
 
@@ -271,12 +277,12 @@ test('the places of a point open on 看原页, one button each, with the quote; 
 test('a long list (300 points) draws fast, closed big points cost one row each', () => {
   const big = pointList({ many: 295 });
   const tree = ui.buildTree(big.blueprint.points);
-  const started = performance.now();
-  const html = render(h(ui.PointTree, { roots: tree.roots, onOpenSource: noop, label: '考点' }));
-  const elapsed = performance.now() - started;
+  const { value: html } = assertCpuBudget(
+    () => render(h(ui.PointTree, { roots: tree.roots, onOpenSource: noop, label: '考点' })),
+    { maxMedianMs: 1500, batch: 1, label: 'render 300 points with big points closed' },
+  );
   const rows = (html.match(/data-point="/g) || []).length;
   assert.equal(rows, tree.roots.length);
-  assert.ok(elapsed < 1500, `${Math.round(elapsed)} ms for ${rows} rows`);
   const opened = render(h(ui.PointTree, { roots: tree.roots, forceOpen: true, onOpenSource: noop, label: '考点' }));
   assert.equal((opened.match(/data-point="/g) || []).length, 300, 'a search opens every big point');
 });

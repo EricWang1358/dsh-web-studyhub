@@ -40,15 +40,25 @@ test('one continue card and one recommendation, however many ways there are to s
   for (const html of [render(), render({ runs: [{ id: 'r', mode: 'path', scope: [], index: 1, total: 4, title: 'Today' }] }),
     render({ focus: { mode: 'class', course: 'CS3219', courses: [{ name: 'CS3219' }], fresh: [] }, today: { due: 0, weak: 0, new: 0, size: 0 }, coach: { ready: 0 } })]) {
     assert.equal(count(html, /class="today-card sh-paper-card"/g), 1, 'one card');
-    assert.equal(count(html, /class="desk-next"/g), 1, 'one recommendation');
-    assert.equal(count(html, /class="sh-btn sh-btn--primary sh-btn--md today-go"/g), 1, 'one primary button');
+    assert.doesNotMatch(html, /class="(?:desk-next|next-card)"/, 'no second recommendation surface');
+    assert.equal(count(html, /class="sh-btn sh-btn--primary sh-btn--md[^"]*today-go/gi), 1, 'one primary button');
   }
 });
 
-test('the recommendation says why: it is the first topic of the course that is not mastered yet', () => {
+test('while the card says something else first, the start of the day stays the first link under 其他开始方式 and is still recorded as the home start', () => {
+  setUiLanguage('zh');
+  // A draft waiting to be published takes the card (no reviews are due here); the day's round is still there to start.
+  const html = render({ model: { ready: true }, today: { due: 0, weak: 2, new: 1, size: 3 }, drafts: [{ id: 'dr', title: 'Draft', course: 'CS3219', cards: [{ id: 'c' }] }] });
+  assert.match(html, /data-next="draft"/);
+  const more = html.slice(html.indexOf('<details class="desk-more">'), html.indexOf('</details>', html.indexOf('<details class="desk-more">')));
+  assert.match(more, /<button[^>]*data-usage="home\.start"[^>]*>(?:(?!<\/button>)[\s\S])*开始今日学习/);
+  assert.equal(count(html, /data-usage="home\.start"/g), 1, 'one home start on the page');
+});
+
+test('the scoped topic is an optional start with its course-order explanation', () => {
   setUiLanguage('zh');
   const html = render();
-  assert.match(html, /推荐下一步/);
+  assert.doesNotMatch(html, /推荐下一步/);
   assert.match(html, /课程里下一个没掌握的主题/);
   assert.match(html, /课程里下一个没掌握的主题 · 掌握 23%/);
   assert.match(html, /只学这个主题/);
@@ -68,7 +78,7 @@ test('the other ways to start sit under one folded line: new questions, due revi
   assert.match(html, /<div class="today-count"><strong>4<\/strong><span>题待学<\/span>/, 'the card itself is the day\'s path, one number');
   assert.equal(count(html, /class="coach-offer"/g), 0, 'the personalised questions are a link here, not a third card');
   // Nothing to fold: no line.
-  assert.doesNotMatch(render({ coach: { ready: 0 }, today: { due: 0, weak: 0, new: 0, size: 0 }, focus: { mode: 'class', course: 'CS3219', courses: [{ name: 'CS3219' }], fresh: [] } }), /desk-more/);
+  assert.match(more, /data-hand-off="guide.start"|只学这个主题/);
 });
 
 test('a library with no questions yet keeps its way-ins in plain sight: JSON import is never hidden behind a fold', () => {
@@ -84,8 +94,8 @@ test('every number has one plain label and a hover that says what it counts', ()
   const html = render();
   // Today's plan when nothing else leads: the breakdown names each count.
   assert.match(render({ focus: { mode: 'class', course: 'CS3219', courses: [{ name: 'CS3219' }], fresh: [] } }), /1 题到期 · 2 题薄弱 · 1 题未学/);
-  assert.match(html, /<span class="desk-mastery-label">掌握度<\/span>/);
-  assert.match(html, /title="[^"]*间隔复习累积[^"]*"/, 'what mastered means');
+  assert.match(html, /<span class="desk-mastery-label"[^>]*>掌握度<\/span>/);
+  assert.match(html, /role="tooltip"[^>]*>[^<]*间隔复习累积/, 'what mastered means');
   assert.match(html, /学过 3 \/ 5 题/);
   for (const key of ['due', 'learned', 'mastered', 'weak', 'new', 'mastery']) {
     assert.ok(TERMS[key]?.label && TERMS[key]?.hint, `${key} has a label and a hint`);
@@ -94,7 +104,7 @@ test('every number has one plain label and a hover that says what it counts', ()
   assert.match(TERMS.due.label, /到期/);
   assert.match(TERMS.learned.label, /学过/);
   // The legend carries the hints, so a colour is never the only explanation.
-  assert.match(html, /<span title="[^"]*"><i class="lv-mastered"><\/i>已掌握<\/span>/);
+  assert.match(html, /<span[^>]*><i class="lv-mastered"><\/i>已掌握<\/span><span[^>]*role="tooltip"[^>]*>[^<]*间隔复习累积/);
 });
 
 test('English renders without Han outside the learner\'s own names', () => {

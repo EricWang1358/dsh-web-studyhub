@@ -8,9 +8,25 @@ Free and open source, your sources stay on your computer; pick your own model an
 
 StudyHub is a plugin for [DeepSeek Harness (DSH)](https://www.deepseek.com/en/harness/), an AI agent app. DSH runs as a desktop app or as a web page served from your own computer, and StudyHub opens inside it. From 5.0.0 there is also **StudyHub Desktop** for Windows — shipping a zero-UAC `Setup.exe` with signed one-click in-app auto-updates, built-in voice input, and standalone large-document retrieval without DSH: see the [desktop guide](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/desktop.md).
 
-[Try the demo](https://daily-flashcard-demo.ziangw1358.chatgpt.site) · [Install guide](docs/install.md) · [Release 5.3.3](https://github.com/EricWang1358/dsh-web-studyhub/releases/tag/v5.3.3) · [Changelog](CHANGELOG.md)
+[Try the demo](https://daily-flashcard-demo.ziangw1358.chatgpt.site) · [Install guide](docs/install.md) · [Release 5.5.1](https://github.com/EricWang1358/dsh-web-studyhub/releases/tag/v5.5.1) · [Changelog](CHANGELOG.md)
 
 The demo runs in your browser with sample questions, playable **Interactive Companions**, and prepared AI replies. It needs no install and no key, and your progress there stays in that browser.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/hero-en-dark.webp">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/hero-en-light.webp">
+    <img src="docs/assets/readme/hero-en-light.webp" alt="StudyHub overview: turn lecture slides into source-linked questions" width="100%">
+  </picture>
+</p>
+
+## Interface & workflow showcase
+
+| | |
+| --- | --- |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/desk-en-dark.webp"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/desk-en-light.webp"><img src="docs/assets/readme/desk-en-light.webp" alt="StudyHub study library and Today's study card"></picture><br>**Study library & today's round** — Course mastery overview, due queue, and warm-paper Today card ready to launch practice. | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/reader-en-dark.webp"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/reader-en-light.webp"><img src="docs/assets/readme/reader-en-light.webp" alt="StudyHub source reader with bidirectional passage citation highlight"></picture><br>**Source reader & linked citations** — Every question's citation opens the exact passage highlighted beside the question explanation. |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/practice-en-dark.webp"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/practice-en-light.webp"><img src="docs/assets/readme/practice-en-light.webp" alt="StudyHub practice view with per-option feedback and AI tutor"></picture><br>**Practice, per-option feedback & tutor** — Immediate correctness cues per option, prerequisite strips, and one-click **Help me understand**. | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/companion-en-dark.webp"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/companion-en-light.webp"><img src="docs/assets/readme/companion-en-light.webp" alt="StudyHub Interactive Companions parametric 2D phase-plane sandbox"></picture><br>**Interactive Companions sandbox** — Self-contained interactive stages with live parameter sliders, 2D phase portraits, and offline MathML formulas. |
+| <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/exam-en-dark.webp"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/exam-en-light.webp"><img src="docs/assets/readme/exam-en-light.webp" alt="StudyHub timed mock exam paper"></picture><br>**Timed mock exams** — Focused paper mode with question navigator, countdown clock, and post-submission mastery breakdown. | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/explorer-en-dark.webp"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/explorer-en-light.webp"><img src="docs/assets/readme/explorer-en-light.webp" alt="StudyHub open learning architecture explorer page"></picture><br>**Open learning architecture explorer** — Interactive breakdown of Cordis contexts, 5-stage grounded generation, FSRS-6, and offline LPT tests. |
 
 ## At a glance
 
@@ -47,10 +63,10 @@ The demo runs in your browser with sample questions, playable **Interactive Comp
 2. **Install StudyHub.** In DSH, open **Plugins**, click **Add plugin**, paste this address and click **Enable**:
 
    ```text
-   https://github.com/EricWang1358/dsh-web-studyhub/releases/download/v5.3.3/ericwang1358-dsh-daily-flashcard-5.3.3.tgz
+   https://github.com/EricWang1358/dsh-web-studyhub/releases/download/v5.5.1/ericwang1358-dsh-daily-flashcard-5.5.1.tgz
    ```
 
-   Check that the package is `@ericwang1358/dsh-daily-flashcard`, version **5.3.3**. The [release page](https://github.com/EricWang1358/dsh-web-studyhub/releases) is the newest channel: npm's `latest` tag can lag behind it, so install the `.tgz` from the release page. StudyHub then opens by itself. Later, open it from **StudyHub** in DSH's left sidebar (the session tab and the right sidebar also work); you do not need to send a chat message first.
+   Check that the package is `@ericwang1358/dsh-daily-flashcard`, version **5.5.1**. The [release page](https://github.com/EricWang1358/dsh-web-studyhub/releases) is the newest channel: npm's `latest` tag can lag behind it, so install the `.tgz` from the release page. StudyHub then opens by itself. Later, open it from **StudyHub** in DSH's left sidebar (the session tab and the right sidebar also work); you do not need to send a chat message first.
 3. **Take the tour (optional, a minute or two).** On the welcome page, click **Load the sample and start the tour**. The 7-step tour follows the first-run line's order (where the model is set up, add a source, make questions, check the draft, practise), pointing at the real controls, and ends on the line's step 2. A full tour of every page, Jobs included, is offered at its end. The sample makes no model calls and can be removed with one click.
 4. **Add a model.** Paste a key in DSH **Settings › Models** and choose a model in your session. Until then, StudyHub says so wherever a step needs a model, with a **Go to settings** link, instead of letting the step fail later; **Settings › Library & model** shows **Model connected** or **Model not connected** and the steps.
 5. **Start with your own material.** Click **Add source** and drop several PDFs, slides or notes at once. Then use **Generate from sources**, review the draft, publish it and practise.
@@ -58,9 +74,9 @@ The demo runs in your browser with sample questions, playable **Interactive Comp
 Notes on installing:
 
 - **Already use DSH?** Install only the plugin. Keep your current desktop app or web server, profile, model settings and workspace.
-- **GitHub address fails, or says `unable to get local issuer certificate`?** Use your browser to [download the complete 5.3.3 package](https://github.com/EricWang1358/dsh-web-studyhub/releases/download/v5.3.3/ericwang1358-dsh-daily-flashcard-5.3.3.tgz). **Keep the original `.tgz` file; do not extract it.** In **Add plugin**, enter the absolute path to the file itself, for example `C:\Users\your-name\Downloads\ericwang1358-dsh-daily-flashcard-5.3.3.tgz`, replacing it with your actual saved path. The file must be on the computer or server that runs DSH. See the [local-file install steps](docs/install.md#if-dsh-cannot-download-from-github).
+- **GitHub address fails, or says `unable to get local issuer certificate`?** Use your browser to [download the complete 5.5.1 package](https://github.com/EricWang1358/dsh-web-studyhub/releases/download/v5.5.1/ericwang1358-dsh-daily-flashcard-5.5.1.tgz). **Keep the original `.tgz` file; do not extract it.** In **Add plugin**, enter the absolute path to the file itself, for example `C:\Users\your-name\Downloads\ericwang1358-dsh-daily-flashcard-5.5.1.tgz`, replacing it with your actual saved path. The file must be on the computer or server that runs DSH. See the [local-file install steps](docs/install.md#if-dsh-cannot-download-from-github).
 - **Which file on the release page?** A standard install needs only that complete package. It includes the main entry and six components, seven entries in total; there is no need to download, extract or merge the separate component packages. StudyHub installs the optional search extension when you click **Install the search extension**. The checksum list and two setup guides are there for reference.
-- More options, including the command line: [installation and model setup guide](docs/install.md). Setup guides you can open in a browser: [English](https://github.com/EricWang1358/dsh-web-studyhub/releases/download/v5.3.3/StudyHub-5.3.3-Setup.html) · [Chinese](https://github.com/EricWang1358/dsh-web-studyhub/releases/download/v5.3.3/StudyHub-5.3.3-Setup.zh-CN.html). DSH itself comes only from the official sources in step 1.
+- More options, including the command line: [installation and model setup guide](docs/install.md). Setup guides you can open in a browser: [English](https://github.com/EricWang1358/dsh-web-studyhub/releases/download/v5.5.1/StudyHub-5.5.1-Setup.html) · [Chinese](https://github.com/EricWang1358/dsh-web-studyhub/releases/download/v5.5.1/StudyHub-5.5.1-Setup.zh-CN.html). DSH itself comes only from the official sources in step 1.
 
 ## Use StudyHub
 
@@ -71,7 +87,7 @@ Click **Add source**, choose the course, then drop several files at once or past
 | Format | Limit | Notes |
 | --- | --- | --- |
 | PDF | 8 MB, 200 pages | Kept as one document that you expand to pages. For bigger books, see below |
-| Word (.docx), PowerPoint (.pptx, and the old .ppt) | 40 MB | Only text is read. Pictures, charts and SmartArt are skipped, and so are Word text boxes, headers and footers. A presentation keeps one page per slide, with its speaker notes. In an old .ppt, bullet indent levels are not kept |
+| Word (.docx), PowerPoint (.pptx, and the old .ppt) | 40 MB | Only text is read. Pictures, charts, SmartArt and embedded objects (formula editor objects, Visio drawings) are skipped, and so are Word text boxes, headers and footers; a presentation says which slides hold them. A presentation keeps one page per slide, with its speaker notes. In an old .ppt, bullet indent levels are not kept |
 | Markdown, HTML, TXT | 8 MB | |
 | JSON deck | 2 MB | Questions you already have, or ones written elsewhere ([format](docs/json-import.md)) |
 | Subtitles (.srt, .vtt) | 8 MB | Needs the audio component |
@@ -82,7 +98,7 @@ Old .doc files (and .wps, .key, .pages) are not read. Save them as .docx or PDF 
 **Large textbooks** (over 8 MB or 200 pages):
 
 - Click **Convert with MinerU** in the import window. StudyHub converts PDFs up to 800 MB and imports the result as one paged book that you can choose by chapter.
-- MinerU runs on this computer. Click **One-click install** in **Settings › PDF conversion** (or right in the import window): StudyHub puts the program, Python and the models into one folder, not on the system drive by default, with no admin rights and nothing to install beforehand. The PDF stays on your computer and no token is needed. The cloud route was removed in 3.5.5 ([details](docs/mineru-conversion.md)).
+- MinerU runs on this computer. Click **One-click install** in **Settings › PDF conversion** (or right in the import window): StudyHub puts the program, Python and the models into one folder, not on the system drive by default, with no admin rights and nothing to install beforehand. The PDF stays on your computer and no token is needed. If you would rather not install it, the MinerU official API is an optional route with your own token: it uploads the PDF, and only after you turn it on in Settings and confirm the first upload ([details](docs/mineru-conversion.md#optional-the-mineru-official-api-uploads-the-pdf)).
 - To practise across a whole book, use the search extension or the **Step-by-step path** on **Create deck**.
 
 See [large textbooks](docs/large-documents.md) and [MinerU conversion](docs/mineru-conversion.md).
@@ -168,9 +184,9 @@ Only transcription uses these keys. Proofreading and translation use your DSH mo
 <summary>More about audio</summary>
 
 - With several keys, StudyHub tries Gemini free, then SiliconFlow, Groq and Gemini paid. A single import can be set to use paid keys only.
-- M4A recordings over 1 hour can be split losslessly with one click.
-- Recordings are processed one at a time; within a recording, 2–3 proofreading and translation windows run in parallel. Finished windows are checkpointed, and a retry reuses them.
-- The **Proofreading & translation** panel sets the reasoning level for each step: Low, Medium, High or Model default. Higher levels take longer and do not guarantee better accuracy. A level the model does not support falls back to its default. Only high-confidence corrections that pass the source-location check rewrite the text; the rest are left as suggestions for you to check.
+- MP3, WAV, M4A and Ogg recordings over 45 minutes are split losslessly on import.
+- Recordings are processed one at a time; within a recording, up to 3 proofreading and translation windows run in parallel by default (configurable 1–6, stepping down automatically on rate limits). Finished windows are checkpointed, and a retry reuses them.
+- The **Reasoning strength of proofreading and translation** panel sets the reasoning level for each step from the levels the current model offers plus **Model default**. Higher levels take longer and do not guarantee better accuracy. When a model lacks a saved level, StudyHub uses the nearest level it offers (or **Model default** when the model has no adjustable levels). Only high-confidence corrections that pass the source-location check rewrite the text; the rest are left as suggestions for you to check.
 - The **Usage console** on the audio page records this plugin's requests to the transcription providers (failures and retries included), tokens and audio minutes. It shows free and paid keys separately, with a 7-day trend, and keeps 31 days. Groq's remaining daily quota comes from its responses; for Gemini, you can enter the daily limit shown in AI Studio to get an estimate. Requests from other apps, live-class streams and DSH model tokens are not counted there.
 - Keys are stored in `study/audio.json` in your DSH home (by default `~/.dsh/study/audio.json`), outside the library. The interface shows only whether a key is set and its last 4 characters. Keys never enter library exports or chats. The environment variables `GEMINI_FREE_API_KEY`, `GEMINI_PAID_API_KEY`, `GROQ_API_KEY` and `SILICONFLOW_API_KEY` fill in a key that is not saved.
 
@@ -189,23 +205,23 @@ See [audio import](docs/audio-import.md) and [live class](docs/live-class.md).
 
 DSH plugins do not update themselves, and restarting DSH alone keeps the old version.
 
-- **2.1.2 and later:** StudyHub asks GitHub for a new release at most every 6 hours. When there is one, a **Version x.y.z available** chip appears in its sidebar, where x.y.z is the new version. Click it, then **Upgrade to x.y.z** and **Upgrade now**. StudyHub downloads the package, checks it against the release's `SHA256SUMS-x.y.z.txt` and hands it to DSH's plugin manager. If background tasks are running, **Stop tasks and upgrade** stops them and keeps their finished parts. The check sends no study data; switch it off in **Settings › About & updates**.
+- **2.1.2 and later:** StudyHub asks GitHub for a new release at most every 6 hours. When there is one, a **Version x.y.z available** chip appears in its sidebar, where x.y.z is the new version. Click it, then **Upgrade to x.y.z** and **Upgrade now**. StudyHub downloads the package, checks it against the release's `SHA256SUMS-x.y.z.txt` and hands it to DSH's plugin manager. If background tasks are running, **Stop tasks and upgrade** stops them and keeps their finished parts. DSH may close the StudyHub page while it installs: open StudyHub again after a moment. The first time the new version opens, it says **Upgraded to x.y.z**, once. The check sends no study data; switch it off in **Settings › About & updates**.
 - **Older versions, or a DSH that cannot install from inside the app:** finish or cancel background tasks, open **Plugins**, uninstall StudyHub, then use **Add plugin** with the new release's package address.
 
-Then restart DSH. Quit the desktop app fully (including the tray icon) and reopen it, or restart the web service with its original profile and reload the page. A browser refresh alone does not load new plugin code. Your library and settings are kept.
+Some DSH versions (as seen on 0.2.2-rc.5) load the new version at once after a one-click upgrade. StudyHub asks for a restart when the upgrade window is titled **StudyHub x.y.z is waiting for a restart** (the sidebar chip then says **Restart DSH to finish the upgrade**); a window titled **StudyHub x.y.z has been upgraded** needs none. After a manual upgrade, and when StudyHub asks, restart DSH: quit the desktop app fully (including the tray icon) and reopen it, or restart the web service with its original profile and reload the page. A browser refresh alone does not load new plugin code. Your library and settings are kept.
 
 ## Data and privacy
 
 **Stays on your computer**
 
 - The library: sources and their original files, decks, answers and review schedules, saved in shards. By default it is in the DSH session's workspace folder; choose another folder in **Settings › Library & model**.
-- Transcription keys, in `study/` in your DSH home (by default `~/.dsh/study/`). They never enter the library, exports or backups. DSH keeps the model keys. (A MinerU token saved by a version before 3.5.5 stays in `study/mineru.json`; nothing reads it any more, and you can delete it.)
+- Transcription keys, in `study/` in your DSH home (by default `~/.dsh/study/`). They never enter the library, exports or backups. DSH keeps the model keys. The MinerU token, if you use the optional MinerU official API, is kept the same way in `study/mineru.json`.
 - The usage frequency record, if you turn it on in **Settings › Usage frequency record**. It is off by default, and StudyHub never sends it anywhere ([details](docs/usage-frequency.md)).
 
 **Leaves your computer only when you use the feature**
 
 - Generating questions or asking for help sends the selected source text to your model provider through DSH. **Suggest a focus** sends only titles and headings.
-- Recordings go to your transcription provider. PDF conversion with MinerU runs on this computer; installing it downloads the program and its models (from mainland mirrors or the official sources) and uploads nothing.
+- Recordings go to your transcription provider. PDF conversion with MinerU runs on this computer by default; installing it downloads the program and its models (from mainland mirrors or the official sources) and uploads nothing. Only if you turn on the optional MinerU official API (with your own token, after confirming the first upload) is the PDF uploaded, to the endpoint that dialog names (mineru.net unless you set another).
 - The update check asks GitHub for the latest version and sends no study data.
 
 **Backups and older libraries**
@@ -218,9 +234,9 @@ Then restart DSH. Quit the desktop app fully (including the tray icon) and reope
 
 ## Interface language
 
-The interface starts in Chinese when your browser's first preferred language is Chinese, and in English otherwise. Switch it with **Language** at the bottom of the sidebar; StudyHub remembers your choice. Buttons, errors, background progress, notifications, messages handed to the chat and new AI explanations follow it.
+The interface starts in Chinese when your browser's first preferred language is Chinese, and in English otherwise. Switch it in **Settings › Interface**; StudyHub remembers your choice. Buttons, errors, background progress, notifications, messages handed to the chat and new AI explanations follow it.
 
-Switching does not translate what you saved: sources, file names, questions, notes and provider replies stay in their original language. New questions use the interface language unless you choose another in the **Language** field of **Create deck**. To read English under a Chinese question while you practise, click **EN** on the practice toolbar ([details](docs/translate-en.md)). Audio transcripts keep their own source and translation languages.
+Switching does not translate what you saved: sources, file names, questions, notes and provider replies stay in their original language. New questions use the interface language unless you choose another in the **Language** field of **Create deck**. To read English under a Chinese question while you practise, open **More › Show English** on the practice toolbar ([details](docs/translate-en.md)). Audio transcripts keep their own source and translation languages.
 
 ## Choose components
 
@@ -250,8 +266,9 @@ npm run release:pack   # release packages and SHA256SUMS-<version>.txt in output
 - `npm run release:pack` does not build; run `npm run verify` first.
 - `npm test` (and so `npm run verify` and CI) always runs every test file, starting the longest first from the durations of the last run (cached in `node_modules/.cache/studyhub-tests/`; a machine with no timings of its own, such as a CI runner, orders by `tests/test-weights.json`). Full runs on one machine take turns through a lock file in `~/.cache/studyhub-tests/`: a second run prints one line and waits (at most 20 minutes, then it goes ahead with fewer workers); set `STUDY_TEST_NO_LOCK=1` to skip the queue. `npm test -- tests/<file>.test.mjs` runs just those files without queueing.
 - `npm run test:fast` skips the files named in `tests/slow-tests.json`: those that launch a browser, run ffmpeg or start another program. `tests/slow-tests-list.test.mjs` fails when a new test file does one of these and is not listed, so the fast tier stays fast; run `npm run verify` before a pull request.
+- `npm test -- --plugin=audio` (add `--list --explain` to see the choice and why) runs what the changes since the merge base with `origin/main` need when the audio plugin owns them: its tests, slow ones included, also the consumers' tests for a change of its public surface, and the full suite for any shared or unknown path. Ownership is in `tests/plugin-tests.json`. It does not run the tests under `packages/`, and CI still runs everything.
 - The host supplies the DSH SDKs `@deepseek-ai/dsh-tools` and `@deepseek-ai/dsh-llm` (optional peers, `>=0.2.0-rc.2 <0.3`). Tests that need a missing SDK report an explicit skip.
-- CI runs on Node 22, on Ubuntu and Windows, for every pull request: lint and the build once (Ubuntu), and the tests cut into shards of about equal weight (3 on Ubuntu, 5 on Windows), each shard on its own machine, with one `verify` check that is green only when lint and every shard are. A new push to a pull request replaces the checks still running for it. `node scripts/test.mjs --shard=2/5` runs one shard locally (`--list` with `node scripts/qa/run-tests.mjs` names its files). `tests/test-weights.json` says roughly how long each test file takes, so that every machine cuts the suite the same way and a fresh machine starts the longest files first; refresh it with `node scripts/qa/test-weights.mjs --write <durations.json>` (the shards of a CI run upload theirs as `durations-*` artifacts; add `--sum` for the files of one run). A separate, non-blocking `browser-smoke` job (`.github/workflows/browser-smoke.yml`, Ubuntu) installs Playwright's Chromium and runs four real-browser test files (shell, review reveal, mistakes page, right-sidebar hand-off) that otherwise skip in the shards for want of a browser; it stays green when they fail, so open its run to see the result. To make it blocking, remove its `continue-on-error` and require it in the branch protection.
+- Every PR runs the full root suite on Linux with Chromium, Windows smoke and affected fast tests, the terminal suites, browser smoke, lint, builds, and the applicable Spring checks. Pushes to main also run the full Windows suite. The aggregate verify check also measures total wall time including queueing against a 10-minute target (report-only warning). The shard matrix is in [.github/workflows/verify.yml](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/.github/workflows/verify.yml). To reproduce a shard, use the fraction from its job name with `node scripts/test.mjs --shard=2/12`. The durations artifacts supply the per-file weights for subsequent runs.
 - The [static demo](docs/static-demo.md) runs the real interface with public examples and prepared replies instead of a live model.
 
 ## Documentation

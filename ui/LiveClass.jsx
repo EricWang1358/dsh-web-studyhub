@@ -9,6 +9,8 @@ import { ui, uiFormat, useUiLanguage, uiMessage } from './i18n.js';
 import { formatClock } from './format.js';
 import { usePolling } from './use-polling.js';
 import { providerOf } from '../lib/audio-providers.js';
+import { JOB_STATUS } from '../lib/job-status.js';
+import { LIVE_EXCERPT_MIN_CHARS, LIVE_EXCERPT_MAX_SEGMENTS, liveExcerptSelection } from '../lib/contexts/audio/live-excerpt-selection.js';
 import { Button, Checkbox, CheckboxInput, IconButton, InlineMessage, PageHeader, Select, SetupRequired, Tooltip, useToast } from './components/index.js';
 import LiveLocalCard from './LiveLocalCard.jsx';
 import LiveLoopbackCard from './LiveLoopbackCard.jsx';
@@ -23,13 +25,16 @@ import { usePageScope } from './PageScope.jsx';
 import { useLiveEffect } from './use-async.js';
 import { useUndoable } from './use-undoable.js';
 import { useStudy } from './study-context.jsx';
+import { modelReadiness } from './generation-status.js';
 
 const active = (session) => session && !['ended', 'error'].includes(session.status);
 const statusText = (status) => ({
   live: ui('正在实录'), paused: ui('已暂停'), connecting: ui('正在连接'),
   reconnecting: ui('正在重连'), ending: ui('正在结束'), ended: ui('已结束'), error: ui('连接中断'),
 })[status] || status;
-const MIN_CHARS = 120;
+const NO_MARKS = new Set();
+const SAVE_WORKING = new Set([JOB_STATUS.QUEUED, JOB_STATUS.RUNNING, JOB_STATUS.CANCELLING]);
+const savedStatus = (status) => status === 'done' || status === 'complete';
 
 /**
  * The mark at the far right of a sentence, so the context correction can be told apart and tested:
@@ -38,11 +43,11 @@ const MIN_CHARS = 120;
 export function SentenceMark({ segment, checked }) {
   if (segment.correctedAt) {
     const label = `${ui('已由 AI 润色（上下文校正）')}${segment.correctionReason ? ` · ${segment.correctionReason}` : ''}`;
-    return <span className="live-marks"><span className="live-dot polished" data-mark="polished" role="img" tabIndex={0} aria-label={label} title={label} /></span>;
+    return <Tooltip layer content={label} anchorClassName="live-marks"><span className="live-dot polished" data-mark="polished" role="img" tabIndex={0} aria-label={label} /></Tooltip>;
   }
   if (checked) {
     const label = ui('已检查，无需修改');
-    return <span className="live-marks"><span className="live-dot checked" data-mark="checked" role="img" aria-label={label} title={label} /></span>;
+    return <Tooltip layer content={label} anchorClassName="live-marks"><span className="live-dot checked" data-mark="checked" role="img" tabIndex={0} aria-label={label} /></Tooltip>;
   }
   return <span className="live-marks" aria-hidden="true" />;
 }
@@ -51,16 +56,20 @@ export function SentenceMark({ segment, checked }) {
  * One sentence. A sentence that is Chinese already is shown once (the polished text when it was corrected, with the recognised original behind 查看识别原稿);
  * an English one has its translation under it. Spacing and punctuation are tidied for display only. `skipReason` is why the polish gave up on it, if it did.
  */
-export const Sentence = memo(function Sentence({ segment, selected, generated, checked, skipReason, onToggle }) {
+export const Sentence = memo(function Sentence({ segment, selected, generated, checked, skipReason, onToggle, marked = false, onMark }) {
   const chinese = isChinese(segment);
   return <article className={`live-sentence${selected ? ' live-sentence--selected' : ''}${segment.correctedAt ? ' polished' : ''}`} data-segment-id={segment.id} tabIndex={-1}>
-    <label className="live-select"><CheckboxInput checked={selected} onChange={() => onToggle(segment.id)}
-      aria-label={uiFormat('选择句子 {0}', [segment.id])} />
-      <time>{formatClock(segment.t)}</time></label>
+    <div>
+      <label className="live-select"><CheckboxInput checked={selected} onChange={() => onToggle(segment.id)}
+        aria-label={uiFormat('选择句子 {0}', [segment.id])} />
+        <time>{formatClock(segment.t)}</time></label>
+      {onMark && <IconButton icon="flag" variant="quiet" size="sm" className={marked ? 'is-active' : undefined}
+        label={uiFormat('标记句子 {0} 为卡点', [segment.id])} aria-pressed={marked} onClick={() => onMark(segment.id)} />}
+    </div>
     <div className={`live-words${chinese ? ' live-words--chinese' : ''}`}><p lang={chinese ? 'zh-Hans' : segment.zhState === 'none' ? undefined : 'en'}>{tidyCjk(segment.en)}</p>
       {/* No second line where the sentence is Chinese already, or nothing is translated (the local engine wrote Chinese, or a class without a text model). */}
       {showsTranslation(segment) && (segment.zh ? <p className="live-chinese" lang="zh-Hans">{tidyCjk(segment.zh)}</p>
-        : <small className="live-zh-state" data-zh-state={segment.zhState === 'error' ? 'error' : 'pending'}>{segment.zhState === 'error' ? ui('译文暂时没有') : ui('正在翻译…')}</small>)}
+        : <small className="live-zh-state" data-zh-state={segment.zhState === 'error' ? 'error' : 'pending'}>{segment.zhState === 'error' ? ui('这段没能翻译') : ui('正在翻译…')}</small>)}
       {segment.correctedAt && <details className="live-correction-original"><summary>{ui('查看识别原稿')}</summary>
         <p>{tidyCjk(segment.originalEn)}</p>{segment.correctionReason && <small>{segment.correctionReason}</small>}
       </details>}
@@ -180,7 +189,7 @@ export function CaptureHelp({ kind, facts, disabled, activeOp = '', lock = false
   </div>;
 }
 
-export default function LiveClass({ data, visible, onQueued, onSettings, onSources, initialReadiness = null, initialLocal = null, initialLoopback = null, initialAppHost, initialKind = 'microphone', initialSession = null }) {
+export default function LiveClass({ data, visible, onQueued, onSettings, onSources, onGenerateSaved, onWarmup, initialReadiness = null, initialLocal = null, initialLoopback = null, initialAppHost, initialKind = 'microphone', initialSession = null }) {
   const { call } = useStudy();
   const language = useUiLanguage();
   useInjectCss(css, 'study-live-class');
@@ -191,6 +200,9 @@ export default function LiveClass({ data, visible, onQueued, onSettings, onSourc
   const [sessions, setSessions] = useState([]), [title, setTitle] = useState(''), [subject, setSubject] = useState('');
   const [terms, setTerms] = useState(''), [kind, setKind] = useState(initialKind), [paidOnly, setPaidOnly] = useState(false);
   const [selected, setSelected] = useState(new Set()), [count, setCount] = useState(5), [activeOp, setActiveOp] = useState('');
+  const [marks, setMarks] = useState(() => new Map());
+  const [preparedMarks, setPreparedMarks] = useState(false);
+  const [saveReceipt, setSaveReceipt] = useState(null);
   const working = activeOp !== '';
   const toast = useToast();
   // 删除 of an archived class asks nothing (a recording is not a source or a question): the row leaves and the notice offers 撤销 (ui/undoable.js).
@@ -258,8 +270,34 @@ export default function LiveClass({ data, visible, onQueued, onSettings, onSourc
   const toggle = useCallback((id) => setSelected((previous) => {
     const next = new Set(previous); if (next.has(id)) next.delete(id); else next.add(id); return next;
   }), []);
+  const sessionId = session?.id;
+  const marked = marks.get(sessionId) || NO_MARKS;
+  const toggleMark = useCallback((id) => setMarks((previous) => {
+    const picked = new Set(previous.get(sessionId));
+    if (picked.has(id)) picked.delete(id); else picked.add(id);
+    const next = new Map(previous);
+    next.set(sessionId, picked);
+    return next;
+  }), [sessionId]);
+  const retainSave = (saved) => {
+    if (saved?.jobId || saved?.sourceIds?.length) setSaveReceipt({ ...saved, sessionId });
+    onQueued?.(saved);
+  };
+  const receipt = saveReceipt?.sessionId === sessionId ? saveReceipt : null;
+  const job = receipt?.jobId ? data?.jobs?.find((item) => item.id === receipt.jobId || item.jobId === receipt.jobId) : null;
+  const savedSources = receipt?.sourceIds ?? (savedStatus(job?.status) ? job.sourceIds : undefined);
+  const pendingSaveId = receipt?.jobId && !savedSources && (!job?.status || SAVE_WORKING.has(job.status))
+    && (!receipt.status || SAVE_WORKING.has(receipt.status)) ? receipt.jobId : null;
+  usePolling(async () => {
+    const result = await call('job.status', { jobId: pendingSaveId });
+    if (result?.status && !SAVE_WORKING.has(result.status)) {
+      setSaveReceipt((current) => current?.jobId === pendingSaveId
+        ? { ...current, status: result.status, ...(savedStatus(result.status) ? { sourceIds: result.sourceIds || [] } : {}) }
+        : current);
+    }
+  }, { intervalMs: 4000, enabled: visible && !!pendingSaveId });
   const begin = (source, op = 'start') => perform(op, async () => {
-    setSelected(new Set());
+    setSelected(new Set()); setPreparedMarks(false);
     await client.start(source, { title, course, subject, terms, paidOnly: engine !== 'local' && paidOnly, ...(readiness?.liveProvider ? { provider: engine } : {}) });
     await refresh();
   });
@@ -272,11 +310,16 @@ export default function LiveClass({ data, visible, onQueued, onSettings, onSourc
   const chosen = segments.filter((segment) => selected.has(segment.id));
   const selectedChars = chosen.reduce((n, segment) => n + segment.en.length, 0);
   const disabled = busy || working;
+  const modelKnown = data?.model !== undefined || data?.modelReady !== undefined;
+  const canUseModel = !modelKnown || modelReadiness(data).ready;
   const total = session?.total || segments.length;
-  const canGenerate = !disabled && selectedChars >= MIN_CHARS && chosen.length <= 400 && Number.isInteger(count) && count >= 1 && count <= 15;
+  const showPaidEstimate = !!session && session.engine !== 'local' && session.tier !== 'local'
+    && (session.tier === 'paid' || (Number(session.usage?.estimatedPaidUsd) || 0) > 0);
+  const showFeedLegend = !!(correction?.enabled || polished > 0 || checkedThrough > 0);
+  const canGenerate = !disabled && canUseModel && selectedChars >= LIVE_EXCERPT_MIN_CHARS && chosen.length <= LIVE_EXCERPT_MAX_SEGMENTS && Number.isInteger(count) && count >= 1 && count <= 15;
   // Why 选中内容出题 is off (nothing while a request is running: that is just waiting).
-  const generateWhy = canGenerate || disabled ? '' : chosen.length > 400 ? ui('一次最多选 400 句') : !chosen.length ? ui('先选几句话；至少约 120 个原文字符才能出题')
-    : uiFormat('至少约 {0} 个原文字符，目前 {1}', [MIN_CHARS, selectedChars]);
+  const generateWhy = canGenerate || disabled ? '' : !canUseModel ? ui('需要 AI 模型') : chosen.length > LIVE_EXCERPT_MAX_SEGMENTS ? ui('一次最多选 400 句') : !chosen.length ? ui('先选几句话；至少约 120 个原文字符才能出题')
+    : uiFormat('至少约 {0} 个原文字符，目前 {1}', [LIVE_EXCERPT_MIN_CHARS, selectedChars]);
   const tone = !session ? 'idle' : session.status === 'live' ? 'ok' : session.status === 'error' ? 'bad'
     : ['paused', 'connecting', 'reconnecting', 'ending'].includes(session.status) ? 'warn' : 'idle';
   function selectText() {
@@ -286,10 +329,12 @@ export default function LiveClass({ data, visible, onQueued, onSettings, onSourc
     const ids = [...feed.current.querySelectorAll('[data-segment-id]')].filter((node) => range.intersectsNode(node)).map((node) => Number(node.dataset.segmentId));
     if (ids.length) { setSelected(new Set(ids)); setFollow(false); }
   }
+  // The setup card (no live engine can run) carries its own way to the audio settings, and then it is the only one on the page (#1708).
+  const setupShown = !active(session) && !!readiness && readiness.live === false;
   return <section className="page live-class" hidden={!visible} aria-label={ui('课堂实录')}>
     <PageHeader title={ui('课堂实录')}
       description={session ? undefined : ui('边听边看简体中文，选中重点就能出题。')}
-      actions={<Button iconEnd="arrow-right" variant="quiet" onClick={openAudio}>{ui('音频设置')}</Button>} />
+      actions={setupShown || !openAudio ? undefined : <Button iconEnd="arrow-right" variant="quiet" onClick={openAudio}>{ui('音频设置')}</Button>} />
     {error && <InlineMessage tone="error" boxed>{uiMessage(error)}</InlineMessage>}
     {error && !active(session) && <CaptureHelp kind={errorKind} facts={errorFacts} activeOp={activeOp} lock={disabled}
       liveLoopback={readiness?.liveLoopback || null} initialLoopback={initialLoopback}
@@ -297,9 +342,9 @@ export default function LiveClass({ data, visible, onQueued, onSettings, onSourc
       onLoopbackReady={() => { setKind('system'); setChecked((value) => value + 1); }}
       onMicrophone={() => { setKind('microphone'); void begin('microphone', 'start-mic'); }}
       onRetry={() => void begin('tab', 'start-tab')} />}
-    {!active(session) && readiness && readiness.live === false && <LiveSetup readiness={readiness} onSettings={openAudio} initialLocal={initialLocal}
+    {setupShown && <LiveSetup readiness={readiness} onSettings={openAudio} initialLocal={initialLocal}
       onReady={() => setChecked((value) => value + 1)} />}
-    {!active(session) && !(readiness && readiness.live === false) && <form className="live-setup" onSubmit={(event) => {
+    {!active(session) && !setupShown && <form className="live-setup" onSubmit={(event) => {
       event.preventDefault(); if (!needsLoopbackInstall) void begin(effectiveKind, 'start');
     }}>
       <div className="live-fields"><label className="live-field">{ui('课堂名称')}<input className="live-input" value={title} maxLength={200} onChange={(event) => setTitle(event.target.value)} placeholder={ui('例如：数据库 · 分区与索引')} /></label>
@@ -330,17 +375,21 @@ export default function LiveClass({ data, visible, onQueued, onSettings, onSourc
         <div className="live-actions">{capturing && <Button busy={activeOp === 'pause'} lock={disabled} onClick={() => void perform('pause', () => client.pause())}>{session.status === 'paused' ? ui('继续') : ui('暂停')}</Button>}
           {active(session) && <Button busy={activeOp === 'stop'} lock={disabled} onClick={() => void perform('stop', async () => { await client.stop(); await refresh(); })}>{ui('结束实录')}</Button>}
           {!active(session) && !session.archivedAt && <ResumeControl session={session} readiness={readiness} busy={activeOp === 'resume'} lock={disabled}
-            onResume={(onEngine) => void perform('resume', async () => { await client.start(effectiveKind, { resumeId: session.id, paidOnly: onEngine !== 'local' && paidOnly, ...(onEngine ? { provider: onEngine } : {}) }); })} />}</div>
+            onResume={(onEngine) => void perform('resume', async () => { await client.start(effectiveKind, { resumeId: session.id, ...(onEngine ? { provider: onEngine } : {}) }); })} />}</div>
         {active(session) && <small className="muted live-after" data-live-after>{ui('结束后点「保存为资料」，会先补完润色和译文，再存下文字稿和课堂笔记。')}</small>}</div>
       <LiveAudioMonitor compact health={client.health} visible={visible} recording={capturing} sentences={total} />
-      {correction && <LiveCorrectionLine correction={correction} total={total} polished={polished} active={active(session)} busy={activeOp === 'correct'} lock={disabled} onSettings={openAudio}
+      {correction && <LiveCorrectionLine correction={correction} total={total} polished={polished} active={active(session)} busy={activeOp === 'correct'} lock={disabled} onSettings={setupShown ? undefined : openAudio}
         onRetry={() => void perform('correct', async () => { client.accept(await call('live.correct', { id: session.id })); })} />}
       {session.message && <p role="status" className="muted">{session.message}</p>}
       {session.warnings?.length > 0 && <details><summary>{ui('连接与额度提示')}</summary>{session.warnings.map((warning, index) => <p key={index}>{warning}</p>)}</details>}
       <div className="live-stage">
         <div className="live-feed-head">
-          <span className="muted">{everyChinese ? ui('勾选句子或划选文字即可出题。') : ui('原文在上，简体中文在下；勾选句子或划选文字即可出题。')}</span>
+          <span className="muted">{everyChinese ? ui('勾选句子或划选文字即可出题。') : ui('原文在上，简体中文在下；勾选句子或划选文字即可出题。')} {ui('用旗标记卡点，结束后可以补齐上下文再出题。')}</span>
           <div className="live-actions">
+            {showFeedLegend && <span className="live-feed-legend" aria-label={ui('右侧标记说明')}>
+              <span><i className="live-dot polished" aria-hidden="true" />{ui('AI 润色')}</span>
+              <span><i className="live-dot checked" aria-hidden="true" />{ui('已检查')}</span>
+            </span>}
             {segments.some((segment) => showsTranslation(segment) && segment.zhState === 'error') && <Button busy={activeOp === 'retry-zh'} lock={disabled} onClick={() => void perform('retry-zh', async () => { await call('live.retry', { id: session.id }); await client.poll(); })}>{ui('重试失败的翻译')}</Button>}
             <Button variant="link" size="sm" className="live-follow" onClick={() => setFollow(!follow)} aria-pressed={follow}>{follow ? ui('正在跟随最新') : ui('回到最新')}</Button></div>
         </div>
@@ -351,16 +400,21 @@ export default function LiveClass({ data, visible, onQueued, onSettings, onSourc
         }} aria-label={ui('课堂原文与译文')}>
           {!segments.length && !session.interim && <p className="live-empty">{active(session) ? ui('开始说话后，原文和译文会出现在这里。') : ui('这场实录还没有文字。')}</p>}
           {segments.map((segment) => <Sentence key={segment.id} segment={segment} selected={selected.has(segment.id)} generated={generated.has(segment.id)}
-            checked={checkedThrough >= segment.id && !segment.correctedAt && !skippedWhy.has(segment.id)} skipReason={skippedWhy.get(segment.id)} onToggle={toggle} language={language} />)}
+            checked={checkedThrough >= segment.id && !segment.correctedAt && !skippedWhy.has(segment.id)} skipReason={skippedWhy.get(segment.id)} onToggle={toggle}
+            marked={marked.has(segment.id)} onMark={toggleMark} language={language} />)}
           {session.interim && <div className="live-interim" data-live-interim><small className="live-interim__label">{ui('正在听写，句子说完后会定稿')}</small>
             <p>{tidyCjk(session.interim)}<span aria-hidden="true"> …</span></p></div>}
         </div>
         <div className="live-selection" data-tour="live-selection">
           <div className="live-selection-info"><strong>{uiFormat('已选 {0} 句', [chosen.length])}</strong>
-            <span className="muted live-selection-info__note" data-blocking={chosen.length > 0 && selectedChars < MIN_CHARS ? 'true' : undefined} data-ok={selectedChars >= MIN_CHARS ? 'true' : undefined}>{chosen.length ? (selectedChars >= MIN_CHARS ? uiFormat('约 {0} 个原文字符', [selectedChars])
-              : uiFormat('再多选约 {0} 个字符才能出题', [MIN_CHARS - selectedChars]))
+            <span className="muted live-selection-info__note" data-blocking={chosen.length > 0 && selectedChars < LIVE_EXCERPT_MIN_CHARS ? 'true' : undefined} data-ok={selectedChars >= LIVE_EXCERPT_MIN_CHARS ? 'true' : undefined}>{chosen.length ? (selectedChars >= LIVE_EXCERPT_MIN_CHARS ? uiFormat('约 {0} 个原文字符', [selectedChars])
+              : uiFormat('再多选约 {0} 个字符才能出题', [LIVE_EXCERPT_MIN_CHARS - selectedChars]))
               : ui('至少选约 120 个原文字符')}</span></div>
           <div className="live-actions">
+            {!active(session) && marked.size > 0 && <Button className="live-selection-btn" lock={disabled} onClick={() => {
+              setSelected(new Set(liveExcerptSelection(segments, marked)));
+              setPreparedMarks(true);
+            }}>{uiFormat('准备 {0} 个卡点的出题内容', [marked.size])}</Button>}
             <Why off={!segments.length} reason={segments.length ? uiFormat('选中最近约 {0} 个原文字符的内容', [RECENT_CHARS]) : ui('还没有句子可选')}>
               <Button className="live-selection-btn" disabled={!segments.length} onClick={() => setSelected(new Set(recentWindow(segments).map((segment) => segment.id)))}>{ui('最近一段')}</Button></Why>
             <Why off={!selected.size} reason={selected.size ? '' : ui('还没有选中的句子')}>
@@ -374,15 +428,20 @@ export default function LiveClass({ data, visible, onQueued, onSettings, onSourc
               onClick={() => void perform('generate', async () => {
                 const result = await call('live.generate', { id: session.id, segmentIds: chosen.map((segment) => segment.id), count });
                 toast.success(ui('已加入出题任务；课堂实录会继续。草稿会出现在「学习库 › 待发布草稿」，进度在「任务」。'));
-                setSelected(new Set()); await client.poll(); onQueued?.(result);
+                setSelected(new Set()); setPreparedMarks(false); await client.poll(); onQueued?.(result);
               })}>{ui('选中内容出题')}</Button></Why></div></div>
+        {preparedMarks && chosen.length > 0 && <details className="live-mark-preview" open>
+          <summary>{ui('预览卡点和补入的上下文')}</summary>
+          <div>{chosen.map((row) => <p key={row.id}>{tidyCjk(row.en)}</p>)}</div>
+        </details>}
       </div>
       {correction && <LiveNotes correction={correction} disabled={disabled} onSentence={id => {
         setFollow(false);
         const node = feed.current?.querySelector(`[data-segment-id="${id}"]`);
         node?.scrollIntoView({ block: 'center' }); node?.focus({ preventScroll: true });
       }} onRetry={() => void perform('notes-retry', async () => { client.accept(await call('live.correct.background', { id: session.id })); })} />}
-      <footer className="live-footer"><p className="muted">{ui('付费转写估算')} ${session.usage?.estimatedPaidUsd || 0} · {ui('不含翻译费用')}</p>
+      {(showPaidEstimate || (!active(session) && segments.length > 0)) && <footer className="live-footer">
+        {showPaidEstimate && <p className="muted live-paid-estimate">{ui('付费转写估算')} ${session.usage?.estimatedPaidUsd || 0} · {ui('不含翻译费用')}</p>}
         {!active(session) && segments.length > 0 && <div className="live-actions" data-tour="live-save">
           {/* Never off for what the polish or the translations are doing: the save finishes what is missing first (one job in 任务) and says what it could not. */}
           <Why reason={ui('保存时会先补完润色和译文，再存下文字稿和课堂笔记；没能做完的，会在任务里说明。')}>
@@ -391,17 +450,30 @@ export default function LiveClass({ data, visible, onQueued, onSettings, onSourc
               if (saved?.jobId) toast.success(ui('已加入保存任务：先补完润色和译文，再保存。进度在任务里，完成后在资料里打开。'));
               // Said plainly either way: the notes are saved, or they are not (no model, or the model gave nothing usable).
               else if (saved?.noteSourceId) toast.success(ui('已保存文字稿和课堂笔记。'));
+              else if (saved?.notesProblem) toast.warning(uiFormat('已保存文字稿，但没有保存课堂笔记：{0}', [uiMessage(saved.notesProblem)]));
               else toast.warning(ui('已保存文字稿，但没有保存课堂笔记：没有可用的文字模型，或模型没有给出可用的笔记。'));
-              onQueued?.(saved?.jobId ? saved : undefined);
+              retainSave(saved);
             })}>{ui('保存为资料')}</Button></Why>
-          <Why reason={ui('再校对一遍整份文字、按段翻译并起标题，需要文字模型，比较慢；一般点「保存为资料」就够了。')}>
-            <Button variant="quiet" busy={activeOp === 'save-proofread'} lock={disabled} onClick={() => void perform('save-proofread', async () => {
-              await call('live.save', { id: session.id, proofread: true, paidOnly }); toast.success(ui('已加入校对任务，完成后会保存为资料。')); onQueued?.();
-            })}>{ui('校对后保存')}</Button></Why>
-          <Button iconEnd="arrow-right" variant="link" size="sm" onClick={onSources}>{ui('打开资料')}</Button></div>}</footer>
+          {savedSources?.length > 0 && onGenerateSaved && modelReadiness(data).ready && <Button size="sm" iconEnd="arrow-right" busy={activeOp === 'saved-generate'} lock={disabled}
+            onClick={() => void perform('saved-generate', () => onGenerateSaved(savedSources, session.course))}>{ui('用刚保存的资料出题')}</Button>}
+          {onWarmup && <Button size="sm" iconEnd="arrow-right" busy={activeOp === 'warmup'} lock={disabled}
+            onClick={() => void perform('warmup', () => onWarmup(session.course ?? ''))}>{ui('课后热身')}</Button>}
+          <Button iconEnd="arrow-right" variant="link" size="sm" onClick={onSources}>{ui('打开资料')}</Button>
+          <details className="live-save-more">
+            <summary>{ui('其他保存方式')}</summary>
+            <div className="live-save-more__body">
+              <Why reason={ui('再校对一遍整份文字、按段翻译并起标题，需要文字模型，比较慢；一般点「保存为资料」就够了。')}>
+                <Button variant="quiet" busy={activeOp === 'save-proofread'} lock={disabled} onClick={() => void perform('save-proofread', async () => {
+                  const saved = await call('live.save', { id: session.id, proofread: true });
+                  toast.success(ui('已加入校对任务，完成后会保存为资料。')); retainSave(saved);
+                })}>{ui('校对后保存')}</Button></Why>
+            </div>
+          </details>
+        </div>}
+      </footer>}
     </>}
     <LiveHistory sessions={sessions.filter(item => !undoable.hidden(`live:${item.id}`))} disabled={disabled} capturing={capturing}
-      onOpen={id => void perform('history-open', async () => { setSelected(new Set()); await client.open(id); })}
+      onOpen={id => void perform('history-open', async () => { setSelected(new Set()); setPreparedMarks(false); await client.open(id); })}
       onArchive={(id, archived) => void perform('history-archive', async () => {
         const result = await call('live.archive', { id, archived });
         if (client.getSnapshot().session?.id === id) client.accept(result);

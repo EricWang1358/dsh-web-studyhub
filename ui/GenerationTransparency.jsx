@@ -52,32 +52,22 @@ export function EffectivePreview({ rows }) {
   );
 }
 
-export default function GenerationTransparency({ gen, setGen, sourceIds = [], sources = [], plannedGoal = null, focusCount = 0, rules = [] }) {
+const useReferenceDocs = (gen, sources) => React.useMemo(() => {
+  const refIds = new Set(gen.referenceSourceIds || []);
+  return (sources || []).filter((s) => refIds.has(s.id));
+}, [sources, gen.referenceSourceIds]);
+
+/** 考察方式 (#1642): how many questions of each ticked type this run asks for; nothing to set with one type. */
+export function KindQuotas({ gen, setGen, plannedGoal = null }) {
   useInjectCss(transparencyCss, 'study-generation-transparency');
   const { busy: studyBusy } = useStudy();
   const disabled = Boolean(studyBusy);
   const kinds = kindsOfForm(gen);
   const hasCustomQuota = Boolean(gen.kindCounts && typeof gen.kindCounts === 'object' && !Array.isArray(gen.kindCounts));
   const targetTotal = customCountOf(gen) || plannedGoal || 10;
-  const overrides = gen.moduleOverrides && typeof gen.moduleOverrides === 'object' ? gen.moduleOverrides : {};
-  const [previewOpen, setPreviewOpen] = React.useState(false);
   const [quotaDrafts, setQuotaDrafts] = React.useState({});
-  const [moduleDrafts, setModuleDrafts] = React.useState({});
-  const [templateDraft, setTemplateDraft] = React.useState(null);
-
-  const referenceDocs = React.useMemo(() => {
-    const refIds = new Set(gen.referenceSourceIds || []);
-    return (sources || []).filter((s) => refIds.has(s.id));
-  }, [sources, gen.referenceSourceIds]);
-
-  const conflicts = React.useMemo(() => detectRequirementConflicts({
-    kinds,
-    kindCounts: gen.kindCounts,
-    referenceFormat: gen.referenceFormat,
-    questionReferences: referenceDocs,
-    count: customCountOf(gen) || plannedGoal || undefined,
-    language: uiIsEnglish() ? 'en' : 'zh',
-  }), [kinds, referenceDocs, gen, plannedGoal]);
+  const quotaSum = hasCustomQuota ? kinds.reduce((sum, k) => sum + (Number(gen.kindCounts?.[k]) || 0), 0) : 0;
+  if (kinds.length < 2) return null;
 
   const enableCustomQuota = () => {
     const initial = Object.fromEntries(splitCount(kinds, Math.max(1, targetTotal)));
@@ -107,6 +97,85 @@ export default function GenerationTransparency({ gen, setGen, sourceIds = [], so
     });
   };
 
+  return (
+    <FormRow label={ui('各题型题数')} data-quota-editor data-tour="generate-quota">
+      <div className="gen-trans-quota__bar">
+        <span className="generate-note">
+          {hasCustomQuota
+            ? uiFormat('按独立题目数分配（合计 {0} 题；设为 0 的已勾题型在本次与补题中均不出题）', [quotaSum])
+            : ui('默认将总题数在已勾选题型间平均分配。')}
+        </span>
+        <Button variant="secondary" size="sm" disabled={disabled} data-toggle-custom-quota
+          onClick={hasCustomQuota ? resetUniformQuota : enableCustomQuota}>
+          {hasCustomQuota ? ui('恢复均分') : ui('自定义各题型题数')}
+        </Button>
+      </div>
+      {hasCustomQuota && (
+        <>
+          <div className="gen-trans-quota__grid">
+            {kinds.map((k) => (
+              <label key={k} className="gen-trans-quota__cell">
+                <span>{kindNames[k]}</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={500}
+                  step={1}
+                  disabled={disabled}
+                  data-quota-kind={k}
+                  className="generate-row__input gen-trans-quota__input"
+                  value={quotaDrafts[k] ?? String(Number.isInteger(gen.kindCounts?.[k]) ? gen.kindCounts[k] : 0)}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    setQuotaDrafts((cur) => ({ ...cur, [k]: raw }));
+                    if (raw !== '') updateKindQuota(k, raw);
+                  }}
+                  onBlur={() => {
+                    if (!(k in quotaDrafts)) return;
+                    updateKindQuota(k, quotaDrafts[k]);
+                    setQuotaDrafts((cur) => { const next = { ...cur }; delete next[k]; return next; });
+                  }}
+                />
+              </label>
+            ))}
+          </div>
+          {quotaSum < 1 && <InlineMessage tone="warning">{ui('请至少为一种题型分配 1 道题。')}</InlineMessage>}
+        </>
+      )}
+    </FormRow>
+  );
+}
+
+/** What of 考察方式 and the run's types do not go together (a flashcard beside a strict sample, a type set to 0). */
+export function RequirementConflicts({ gen, sources = [], plannedGoal = null }) {
+  const referenceDocs = useReferenceDocs(gen, sources);
+  const conflicts = detectRequirementConflicts({
+    kinds: kindsOfForm(gen),
+    kindCounts: gen.kindCounts,
+    referenceFormat: gen.referenceFormat,
+    questionReferences: referenceDocs,
+    count: customCountOf(gen) || plannedGoal || undefined,
+    language: uiIsEnglish() ? 'en' : 'zh',
+  });
+  return conflicts.map((item) => (
+    <InlineMessage key={item.code} tone={item.severity === 'warn' ? 'warning' : 'info'}>
+      {item.message}
+    </InlineMessage>
+  ));
+}
+
+/** 只这一次 (#1642): the sentences of this run only (lib/generation-modules.js), their name, and the preview of everything the run asks for. */
+export default function GenerationTransparency({ gen, setGen, sourceIds = [], sources = [], plannedGoal = null, focusCount = 0, rules = [] }) {
+  useInjectCss(transparencyCss, 'study-generation-transparency');
+  const { busy: studyBusy } = useStudy();
+  const disabled = Boolean(studyBusy);
+  const overrides = gen.moduleOverrides && typeof gen.moduleOverrides === 'object' ? gen.moduleOverrides : {};
+  const [previewOpen, setPreviewOpen] = React.useState(false);
+  const [moduleDrafts, setModuleDrafts] = React.useState({});
+  const [templateDraft, setTemplateDraft] = React.useState(null);
+
+  const referenceDocs = useReferenceDocs(gen, sources);
+
   const updateModule = (moduleKey, patch) => {
     const currentEntry = overrides[moduleKey] && typeof overrides[moduleKey] === 'object'
       ? overrides[moduleKey]
@@ -128,60 +197,11 @@ export default function GenerationTransparency({ gen, setGen, sourceIds = [], so
     setGen(next);
   };
 
-  const quotaSum = hasCustomQuota ? kinds.reduce((sum, k) => sum + (Number(gen.kindCounts?.[k]) || 0), 0) : 0;
   const rows = previewOpen ? previewRows({ gen, sources, sourceIds, plannedGoal, focusCount, referenceCount: referenceDocs.length, rules }) : [];
 
   return (
     <div className="gen-trans-modules" data-generation-transparency>
       <p className="generate-note">{ui('想让题目更贴近你的考法，可以在这里写；不写就按默认来。')}</p>
-      {kinds.length >= 2 && (
-        <FormRow label={ui('各题型题数')} data-quota-editor>
-          <div className="gen-trans-quota__bar">
-            <span className="generate-note">
-              {hasCustomQuota
-                ? uiFormat('按独立题目数分配（合计 {0} 题；设为 0 的已勾题型在本次与补题中均不出题）', [quotaSum])
-                : ui('默认将总题数在已勾选题型间平均分配。')}
-            </span>
-            <Button variant="secondary" size="sm" disabled={disabled} data-toggle-custom-quota
-              onClick={hasCustomQuota ? resetUniformQuota : enableCustomQuota}>
-              {hasCustomQuota ? ui('恢复均分') : ui('自定义各题型题数')}
-            </Button>
-          </div>
-          {hasCustomQuota && (
-            <>
-              <div className="gen-trans-quota__grid">
-                {kinds.map((k) => (
-                  <label key={k} className="gen-trans-quota__cell">
-                    <span>{kindNames[k]}</span>
-                    <input
-                      type="number"
-                      min={0}
-                      max={500}
-                      step={1}
-                      disabled={disabled}
-                      data-quota-kind={k}
-                      className="generate-row__input gen-trans-quota__input"
-                      value={quotaDrafts[k] ?? String(Number.isInteger(gen.kindCounts?.[k]) ? gen.kindCounts[k] : 0)}
-                      onChange={(e) => {
-                        const raw = e.target.value;
-                        setQuotaDrafts((cur) => ({ ...cur, [k]: raw }));
-                        if (raw !== '') updateKindQuota(k, raw);
-                      }}
-                      onBlur={() => {
-                        if (!(k in quotaDrafts)) return;
-                        updateKindQuota(k, quotaDrafts[k]);
-                        setQuotaDrafts((cur) => { const next = { ...cur }; delete next[k]; return next; });
-                      }}
-                    />
-                  </label>
-                ))}
-              </div>
-              {quotaSum < 1 && <InlineMessage tone="warning">{ui('请至少为一种题型分配 1 道题。')}</InlineMessage>}
-            </>
-          )}
-        </FormRow>
-      )}
-
       {EXTRA_REQUIREMENTS.map(({ key, label, placeholder }) => {
         const entry = overrides[key] && typeof overrides[key] === 'object' ? overrides[key] : { enabled: true, instruction: '' };
         const enabled = entry.enabled !== false;
@@ -240,12 +260,6 @@ export default function GenerationTransparency({ gen, setGen, sourceIds = [], so
           placeholder={ui('例如：期末辨析强化')}
         />
       </FormRow>
-
-      {conflicts.map((item) => (
-        <InlineMessage key={item.code} tone={item.severity === 'warn' ? 'warning' : 'info'}>
-          {item.message}
-        </InlineMessage>
-      ))}
 
       {/* No label: the button already says what it shows; the empty label column keeps it on the controls' edge. */}
       <FormRow label={null}>

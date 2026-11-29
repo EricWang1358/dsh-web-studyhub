@@ -470,7 +470,6 @@ export const WAY_BACK = /^(?:返回|回到|回学习库)/u;
 export const LEAVES_WITHOUT_ARROW = [
   { file: 'ui/review/RoundPending.jsx', label: /^再练$/, why: 'a cell of the round\'s question grid: its words are the question it jumps to (its number, or 再练 for a retry), an entry of a list like a page number' },
   { file: 'ui/tasks/PlanTable.jsx', label: /^第 \{0\} 页$/, why: 'a page number of the plan table: an entry of a list, its words are the page it opens' },
-  { file: 'ui/Sources.jsx', label: /前言与目录|第 \{0\}|^\{0\} 字符$/, why: 'a chapter or document row of the 资料 page: its words are the part it opens (前言与目录, 第 N 页, its title and size), an entry of a list' },
   { file: 'ui/book/BookToc.jsx', label: /^\{0\} 处$/, why: 'a hit of the book\'s search: its words are the point and the number of hits it opens, an entry of a list (it moves inside the same book)' },
   { file: 'ui/study-map/MethodLine.jsx', label: /^学法 · /, why: 'a status, not an action: the course’s 学法 stage, which opens the whole 学法 (its aria-label says so)' },
   { file: 'ui/CourseSettings.jsx', label: /^设置$/, why: 'opens the course’s panel inside the 设置 page (setCourseSettings): the page stays, the panel is its detail' },
@@ -509,9 +508,16 @@ export function goOnProblems(source, { file = '', helpers = new Map(), used = nu
   for (const { open, children, at } of buttonElements(source)) {
     const labels = labelsOf(children, helpers, vars);
     count('buttons');
-    if (!labels.length) { count('data'); continue; }
+    // A pressable record contains the learner's title, prompt or deck plus translated metadata. Those facts are not its action label.
+    const record = /\bvariant="surface"/.test(open) && /<(?:strong|small)\b/.test(children) && /\{\s*[\w$]+\.[\w$]+/.test(children)
+      && !labels.some(label => GO_ON.test(label) || WAY_BACK.test(label));
+    if (!labels.length || record) { count('data'); continue; }
+    // A held place is not a control: it keeps the room of one not offered yet, so nothing moves when it comes (data-reserved, hidden, disabled, out of the tab order).
+    if (/\sdata-reserved(?:=|\s|>|\/)/.test(open) && /\saria-hidden="true"/.test(open) && /\sdisabled(?:=|\s|>|\/)/.test(open)) { count('reserved'); continue; }
     // Its own leading icon is the `icon` prop, or an <Icon> its words start with (drawn inside its first span).
-    const click = propOf(open, 'onClick') || submitOf(source, at, open), arrow = isArrow(open);
+    const click = propOf(open, 'onClick') || submitOf(source, at, open);
+    // A surface row can end in an inline arrow after its metadata (the draft and resume lists).
+    const arrow = isArrow(open) || (/\bvariant="surface"/.test(open) && /<Icon\b[^>]*\bname="arrow-right"[^>]*\/>\s*(?:<\/span>\s*)*$/.test(children));
     const icon = leadIcon(open) || (/^\s*(?:<span\b[^>]*>\s*)?<Icon\b[^>]*\bname="([^"]+)"/.exec(children)?.[1] ?? '');
     // A toggle says so itself (aria-pressed / aria-expanded: 今天读哪几节 opens its list where it stands).
     const toggle = /\saria-(?:pressed|expanded)=/.test(open), does = toggle ? 'here' : clickDoes(click, locals, new Set(), traced(at));

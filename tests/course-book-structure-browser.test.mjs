@@ -13,9 +13,9 @@ import { courseNotesMaterial } from '../lib/course-book.js';
 import { buildOutlineIndex } from '../lib/course-outline-index.js';
 import { groupSourcesByDocument } from '../lib/source-groups.js';
 import { COURSE, outlineLibrary } from './helpers/course-outline-library.mjs';
-import { revealNavRow } from '../scripts/qa/nav-reveal.mjs';
+import { revealCourseView } from '../scripts/qa/nav-reveal.mjs';
 
-/* 复习全书 structure from the page (#470, docs/review-book.md "Structure"): 更多 › 改名… / 移动到… / 删除这个知识点… change the book without the
+/* 复习全书 structure from the page (#470, docs/review-book.md "Structure"): 编辑 › 知识点结构 › 改名… / 移动到… / 删除这个知识点… change the book without the
    main chat and without the outline. Rename keeps the point's number, files and questions; 上移 / 下移 reorder it among its siblings; 放到 moves it
    under another chapter; 删除 asks once and puts what the learner wrote into 未归位. Every call carries the book's structureVersion: a stale one is
    said, the book is read again and what was typed stays. Real page at 1280 and 420 px. */
@@ -54,6 +54,7 @@ async function watchCalls(page, mode = {}) {
     let body = {};
     try { body = route.request().postDataJSON() || {}; } catch { body = {}; }
     sent.push({ action: body.action, args: body.args || {} });
+    if (body.action === 'course.book.open' && mode.holdOpen) await mode.holdOpen;
     if (mode.noModel && body.action === 'snapshot') {
       const response = await route.fetch();
       const json = await response.json();
@@ -77,7 +78,7 @@ async function sideways(page) {
   });
 }
 
-test('复习全书 structure: 更多 › 改名 / 移动到 / 删除 change the book, a stale version is read again, 未归位 keeps the text (1280 and 420 px)', { timeout: 600000 }, async (t) => {
+test('复习全书 structure: 编辑 › 知识点结构 › 改名 / 移动到 / 删除 change the book, a stale version is read again, 未归位 keeps the text (1280 and 420 px)', { timeout: 600000 }, async (t) => {
   let browser;
   try { browser = await launchChromium(); } catch (error) { t.skip(`no Chromium to look with: ${String(error.message).split('\n')[0]}`); return; }
   const dist = await mkdtemp(join(tmpdir(), 'study-book-structure-dist-'));
@@ -89,7 +90,14 @@ test('复习全书 structure: 更多 › 改名 / 移动到 / 删除 change the 
         await running.api('focus.set', { course: COURSE });
         const { page, errors, context } = await openPage(browser, running, { width, height: 900 });
         try {
-          const sent = await watchCalls(page);
+          const mode = {};
+          const sent = await watchCalls(page, mode);
+          // Each refused request by its action and answer, so a failure of the log check below names it (the console line has neither).
+          const refused = [];
+          page.on('response', response => {
+            if (response.status() < 400) return;
+            response.text().catch(() => '').then(text => refused.push(`${response.status()} ${response.request().postData() || response.url()} -> ${text.slice(0, 200)}`));
+          });
           const openBook = async () => {
             await page.goto(running.server.url);
             await page.locator('.course-header .outline-entry').first().click({ timeout: 30000 });
@@ -100,9 +108,19 @@ test('复习全书 structure: 更多 › 改名 / 移动到 / 删除 change the 
           await openBook();
           const open = await running.api('course.book.open', {});
           const [chapterOne, chapterTwo] = open.nodes, first = chapterOne.children[0], second = chapterOne.children[1];
+          const more = page.locator('.book-bar__more');
+          const editorStructure = page.locator('[data-book-structure-menu]');
+          const doneEditing = page.locator('.book-mode__done');
+          const editPoint = async () => {
+            await more.click();
+            assert.equal(await page.getByRole('menuitem', { name: '改名…' }).count(), 0, 'structure lives in editing');
+            await page.getByRole('menuitem', { name: '编辑这个知识点…' }).click();
+            await editorStructure.waitFor({ timeout: 30000 });
+          };
 
-          // 改名… from the keyboard (更多 opens with ArrowDown, Enter presses the focused item): what the book shows changes, nothing else moves.
-          await page.locator('.book-bar__more').focus();
+          // The editor's Point structure menu opens from the keyboard.
+          await editPoint();
+          await editorStructure.focus();
           await page.keyboard.press('ArrowDown');
           const renameItem = page.getByRole('menuitem', { name: '改名…' });
           await renameItem.waitFor({ timeout: 30000 });
@@ -113,8 +131,9 @@ test('复习全书 structure: 更多 › 改名 / 移动到 / 删除 change the 
           assert.equal(await renamed.getByLabel('名称').inputValue(), first.title, `${width}px: the field starts with the title the book shows`);
           await renamed.getByLabel('名称').fill(`改名 ${width}`);
           await renamed.getByLabel('名称').press('Enter');
-          await page.locator('.book-step__heading', { hasText: `改名 ${width}` }).waitFor({ timeout: 30000 });
           await renamed.waitFor({ state: 'detached', timeout: 30000 });
+          await doneEditing.click();
+          await page.locator('.book-step__heading', { hasText: `改名 ${width}` }).waitFor({ timeout: 30000 });
           const renameCall = lastCall(sent, 'course.book.rename', args => args.title === `改名 ${width}`);
           assert.ok(renameCall, `${width}px: 保存 sent course.book.rename`);
           assert.equal(renameCall.args.hid, first.hid);
@@ -128,7 +147,8 @@ test('复习全书 structure: 更多 › 改名 / 移动到 / 删除 change the 
 
           // A stale version: another change lands while the dialog is open; 保存 is refused, said in the dialog, the book is read again, and what
           // was typed stays. 保存 once more (with the new version) goes through.
-          await page.locator('.book-bar__more').click();
+          await editPoint();
+          await editorStructure.click();
           await page.getByRole('menuitem', { name: '改名…' }).click();
           const stale = page.getByRole('dialog');
           await stale.waitFor({ timeout: 30000 });
@@ -136,25 +156,33 @@ test('复习全书 structure: 更多 › 改名 / 移动到 / 删除 change the 
           const before = await running.api('course.book.open', {});
           await running.api('course.book.rename', { hid: second.hid, title: `别处改名 ${width}`, version: before.structureVersion });
           const opens = () => sent.filter(call => call.action === 'course.book.open').length, opensBefore = opens();
-          await stale.getByLabel('名称').press('Enter');
+          let release;
+          mode.holdOpen = new Promise(resolve => { release = resolve; });
+          try {
+            await stale.getByLabel('名称').press('Enter');
+            await until(() => opens() > opensBefore, 'the conflict starts a fresh book read');
+            assert.equal(await stale.getByRole('button', { name: '保存' }).isDisabled(), true, 'retry waits for the current version');
+          } finally { release(); }
           const refusal = stale.locator('.sh-inline--error');
           await refusal.waitFor({ timeout: 30000 });
           assert.match(await refusal.innerText(), /这本书的结构刚被改过/, `${width}px: the stale version is said`);
           assert.equal(await stale.getByLabel('名称').inputValue(), `再来 ${width}`, `${width}px: what was typed is still there`);
           const staleCall = lastCall(sent, 'course.book.rename', args => args.title === `再来 ${width}`);
           assert.equal(staleCall.args.version, before.structureVersion, 'the stale version was the one sent');
-          await until(() => opens() > opensBefore, 'the book read again after the conflict');
-          if (width === 1280) await page.locator('.book-toc__go', { hasText: `别处改名 ${width}` }).waitFor({ timeout: 30000 });
+          // Wait for the fresh book read to re-enable 保存 before submitting the retry.
+          await until(async () => !(await stale.getByRole('button', { name: '保存' }).isDisabled()), 'retry enabled after fresh book read', { timeoutMs: 30000 });
           await stale.getByLabel('名称').press('Enter');
-          await page.locator('.book-step__heading', { hasText: `再来 ${width}` }).waitFor({ timeout: 30000 });
           await stale.waitFor({ state: 'detached', timeout: 30000 });
+          await doneEditing.click();
+          await page.locator('.book-step__heading', { hasText: `再来 ${width}` }).waitFor({ timeout: 30000 });
           const retried = lastCall(sent, 'course.book.rename', args => args.title === `再来 ${width}`);
           assert.equal(retried.args.version, before.structureVersion + 1, `${width}px: the retry carries the version the book has now`);
 
           // 移动到…: the next point goes up among its siblings (afterHid of the one above), then under the other chapter (toParent).
           await page.locator('.book-step__next').click();
           await page.locator('.book-step__heading', { hasText: `别处改名 ${width}` }).waitFor({ timeout: 30000 });
-          await page.locator('.book-bar__more').click();
+          await editPoint();
+          await editorStructure.click();
           await page.getByRole('menuitem', { name: '移动到…' }).click();
           const moved = page.getByRole('dialog');
           await moved.waitFor({ timeout: 30000 });
@@ -177,10 +205,11 @@ test('复习全书 structure: 更多 › 改名 / 移动到 / 删除 change the 
           assert.equal(underCall.args.hid, second.hid);
           assert.equal(underCall.args.toParent, chapterTwo.hid);
           assert.equal('afterHid' in underCall.args, false, 'toParent alone: it goes last in that chapter');
-          await page.locator('.book-step__path', { hasText: chapterTwo.title }).waitFor({ timeout: 30000 });
-          assert.equal(await moved.getByRole('button', { name: '完成' }).isEnabled(), true);
-          await moved.getByRole('button', { name: '完成' }).click();
+          // The store can show the move before the response unlocks the dialog. Click waits for its enabled state.
+          await moved.getByRole('button', { name: '完成' }).click({ timeout: 30000 });
           await moved.waitFor({ state: 'detached', timeout: 30000 });
+          await doneEditing.click();
+          await page.locator('.book-step__path', { hasText: chapterTwo.title }).waitFor({ timeout: 30000 });
 
           // 删除这个知识点…: one confirmation that says where what you wrote goes; the point goes, its text waits in 未归位, and the next point shows.
           const beforeDelete = await running.api('course.book.open', {});
@@ -188,7 +217,8 @@ test('复习全书 structure: 更多 › 改名 / 移动到 / 删除 change the 
           assert.ok(target, `${width}px: the moved point is in the second chapter`);
           const mine = target.files.mine;
           await running.api('course.book.save', { file: mine, text: `### 我的笔记 ${width}\n\n留给未归位的句子 ${width}。`, version: beforeDelete.files[mine].version });
-          await page.locator('.book-bar__more').click();
+          await editPoint();
+          await editorStructure.click();
           await page.getByRole('menuitem', { name: '删除这个知识点…' }).click();
           const deleted = page.getByRole('dialog');
           await deleted.waitFor({ timeout: 30000 });
@@ -211,11 +241,11 @@ test('复习全书 structure: 更多 › 改名 / 移动到 / 删除 change the 
 
           // The stale version is refused as an HTTP 400 (course-book-conflict), which the browser logs as a failed resource load: it is deliberate.
           const failed = errors.filter(text => /Failed to load resource/.test(text));
-          assert.deepEqual(failed.map(text => /status of 400/.test(text)), [true], `${width}px: only the conflict's refusal is logged`);
+          assert.deepEqual(failed.map(text => /status of 400/.test(text)), [true], `${width}px: only the conflict's refusal is logged; refused: ${refused.join(' | ')}`);
           assert.deepEqual(errors.filter(text => !/Failed to load resource: the server responded with a status of 400/.test(text)), [], `${width}px: no page errors`);
           overflow = await sideways(page);
           assert.equal(overflow.doc <= 0 && overflow.wide.length === 0, true, `${width}px: nothing scrolls sideways: ${JSON.stringify(overflow)}`);
-        } finally { await context.close(); }
+        } finally { await page.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {}); await context.close(); }
       } finally { await running.close(); }
     }
   } finally { await browser.close(); await rm(dist, { recursive: true, force: true }); }
@@ -236,7 +266,7 @@ test('复习全书 未归位: 放回… picks a point, the text moves, 撤销 br
     for (const width of [1280, 420]) {
       const { page, errors, context } = await openPage(browser, running, { width, height: 900 });
       await page.goto(running.server.url);
-      await (await revealNavRow(page, 'book')).dispatchEvent('click');
+      await (await revealCourseView(page, 'book')).click();
       await page.locator('[data-book-point]').first().waitFor({ timeout: 60000 });
       if (!await page.locator('.book-toc').count()) await page.locator('.book-bar__toc').click();
       await page.locator('.book-toc__go', { hasText: '未归位' }).click();
@@ -264,7 +294,7 @@ test('复习全书 未归位: 放回… picks a point, the text moves, 撤销 br
       assert.doesNotMatch(back.nodes[0].children[0].mine, /Parked words/);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth) <= 0, `${width}px: nothing runs sideways`);
       assert.deepEqual(errors, [], `${width}px: no page errors`);
-      await context.close();
+      await page.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {}); await context.close();
     }
   } finally { await browser.close(); await running.close(); await rm(dist, { recursive: true, force: true }); }
 });
@@ -289,7 +319,7 @@ test('复习全书 upkeep: 更新全书 when the materials changed, 补漏 on a 
       const sent = await watchCalls(page, mode);
       const open = async () => {
         await page.goto(running.server.url);
-        await (await revealNavRow(page, 'book')).dispatchEvent('click');
+        await (await revealCourseView(page, 'book')).click();
         await page.locator('[data-book-point]').first().waitFor({ timeout: 60000 });
       };
       // Without a model, 补漏 (like 更新全书) leads to the 总纲 page where the model gate stands, without starting a build.
@@ -314,11 +344,12 @@ test('复习全书 upkeep: 更新全书 when the materials changed, 补漏 on a 
       await line.getByRole('button', { name: '更新全书' }).click();
       await until(() => sent.some(call => call.action === 'generation.courseBook.build' && call.args.point === undefined), '更新全书 asks for the whole book');
       await page.locator('.book-bar__more').evaluate(element => element.click());
-      await page.getByRole('menuitem', { name: /^回到总纲/ }).click();
+      await page.getByRole('menuitem', { name: '整本书工具…' }).click();
+      await page.getByRole('dialog', { name: '整本书工具…' }).getByRole('button', { name: '回到总纲' }).click();
       await page.locator('.book-page').waitFor({ state: 'detached', timeout: 30000 });
       // The preview has no task runner, so the build's own refusal is a failed request here; nothing else may fail.
       assert.deepEqual(errors.filter(text => !/Failed to load resource/.test(text)), [], `${width}px: no page errors`);
-      await context.close();
+      await page.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {}); await context.close();
     }
   } finally { await browser.close(); await running.close(); await rm(dist, { recursive: true, force: true }); }
 });

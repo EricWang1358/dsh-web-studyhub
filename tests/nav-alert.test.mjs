@@ -8,6 +8,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { loadUi } from './helpers/ui-module.mjs';
 
 const m = await loadUi(`export * from './ui/nav-alert.js'; export { NavItem, NavFold, ResumeNavItem } from './ui/SideNav.jsx';
+  export { nearestUpcomingExam } from './ui/exam-soon.js';
   export { NAV_DEFAULTS, groupOf } from './ui/nav-order.js'; export { setUiLanguage, ui } from './ui/i18n.js';`);
 const han = /[㐀-鿿]/;
 const html = (type, props) => renderToStaticMarkup(React.createElement(type, props));
@@ -54,5 +55,30 @@ test('every reason has its English', () => {
   m.setUiLanguage('en');
   try {
     for (const alert of [{ kind: 'failed', count: 2 }, { kind: 'due', count: 7 }, { kind: 'board', count: 3 }]) assert.doesNotMatch(m.navAlertText(alert), han, alert.kind);
+    for (const [days, when] of [[0, 'is today'], [1, 'is tomorrow'], [7, 'in 7 days']]) {
+      assert.equal(m.navAlertText({ kind: 'exam', course: 'Databases', days }), `“Databases” exam ${when}`);
+    }
   } finally { m.setUiLanguage('zh'); }
+});
+
+test('the nearest active exam through day seven alerts without a review book, after every more urgent reason', () => {
+  const now = new Date(2026, 10, 29, 23, 59);
+  const course = (name, date, active = true) => ({ name, exam: { date }, active });
+  const outside = [course('Past', '2026-11-28'), course('Later', '2026-12-07'), course('Inactive', '2026-11-29', false), { name: 'Undated' }];
+  assert.equal(m.nearestUpcomingExam(outside, now), null);
+  const week = course('数据库', '2026-12-06');
+  const data = { courses: [...outside, week, course('Databases', '2026-11-30')], focus: { course: '数据库' } };
+  const examSoon = m.navExamSoon(data, now);
+  assert.deepEqual(examSoon, { course: '数据库', days: 7 });
+  assert.deepEqual(m.navExamSoon({ ...data, focus: { course: '*' } }, now), { course: 'Databases', days: 1 });
+  assert.equal(m.navExamSoon({ ...data, focus: { course: '' } }, now), null, 'uncategorized is its own scope');
+  assert.equal(m.navExamSoon({ ...data, contexts: ['materials'] }, now), null, 'the mock is unavailable here');
+  const alert = m.navAlert({ examSoon, page: 'library' });
+  assert.deepEqual(alert, { id: 'examhub', kind: 'exam', course: '数据库', days: 7 });
+  assert.equal(m.navAlertText(alert), '「数据库」7 天后考试');
+  assert.deepEqual(m.nearestUpcomingExam([week, course('Today', '2026-11-29')], now), { course: 'Today', days: 0 });
+  for (const page of ['examhub', 'exam', 'examcoach', 'examprep']) assert.equal(m.navAlert({ examSoon, page }), null, page);
+  for (const [counts, kind] of [[{ failedTasks: 1 }, 'failed'], [{ due: 2 }, 'due'], [{ boardDue: 3 }, 'board']]) {
+    assert.equal(m.navAlert({ examSoon, ...counts }).kind, kind);
+  }
 });

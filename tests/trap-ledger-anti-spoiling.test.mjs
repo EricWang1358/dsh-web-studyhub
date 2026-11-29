@@ -8,6 +8,7 @@ import { StudyService } from '../lib/service.js';
 import { createOperations } from '../lib/contexts/study/operations.js';
 import { buildCompactScene, MAX_SCENE_BYTES } from '../lib/study-scene.js';
 import { projectTrapLedger } from '../lib/contexts/study/trap-projection.js';
+import { collectConfusableTraps } from '../lib/contexts/study/trap-sources.js';
 import { pointEvidenceForCard } from '../lib/evidence/course-evidence.js';
 import {
   COURSE_NOTES_PROVENANCE,
@@ -627,4 +628,105 @@ test('study.scene.get fails closed to cue_only when review.draft.save returns no
   const directFull = buildCompactScene(f.state, { sessionId: f.session.id, releaseAnswer: true });
   assert.equal(directFull.focusObject.disclosureTier, 'full');
   assert.equal(directFull.focusObject.answer, CANARIES.refAnswer);
+});
+
+test('#1825/#1835: study.scene.get uses the exact deck and skips ambiguous legacy attempts', async () => {
+  const mkCard = (prompt) => ({
+    id: 'q1',
+    kind: 'quiz',
+    topic: 'OS',
+    prompt,
+    options: [
+      { id: 'opt-a', text: 'Right', correct: true },
+      { id: 'opt-b', text: 'Wrong A-only choice', correct: false },
+    ],
+  });
+  const cardA = mkCard('Deck A q1');
+  const cardB = mkCard('Deck B q1');
+  const deckA = { id: 'deck-a', title: 'A', course: 'OS', cards: [cardA] };
+  const deckB = { id: 'deck-b', title: 'B', course: 'OS', cards: [cardB] };
+  const run = {
+    id: 'run-b', deckId: 'deck-b', mode: 'path', index: 0, queueVersion: 1,
+    entries: [{ deckId: 'deck-b', card: cardB, revealed: false, feedback: null, selected: null }],
+  };
+  const session = {
+    id: 'sess-b', courseId: 'OS', version: 1, status: 'active',
+    focus: { kind: 'card', id: 'q1', deckId: 'deck-b', runId: 'run-b' },
+  };
+  const attemptA = {
+    id: 'att-a', deckId: 'deck-a', quiz_id: 'q1', timestamp: 1000, correct: false, grade: 1,
+    selected: ['opt-b'], feedback: { selected: ['opt-b'] }, errorReason: 'condition',
+    thinkingNote: 'DECK A NOTE LEAK', assistance: { used: false },
+  };
+  const legacy = {
+    id: 'att-legacy', quiz_id: 'q1', timestamp: 2000, correct: false, grade: 1,
+    thinkingNote: 'legacy note kept', assistance: { used: false },
+  };
+  const runScene = async (attempts, decks = [deckA, deckB]) => {
+    const state = { sources: [], documents: [], decks, runs: [run], attempts, studySessions: [session], learner: {} };
+    const ops = createOperations({
+      state: { view: async () => state, read: async () => state },
+      call: async () => { throw new Error('unexpected call'); },
+    });
+    return ops.handlers['study.scene.get']({ sessionId: 'sess-b' });
+  };
+
+  const scene = await runScene([attemptA]);
+  assert.equal(scene.focusObject.deckId, 'deck-b');
+  assert.equal(scene.trapLedger.failedCount, 0);
+  assert.equal(scene.trapLedger.thinkingNotes, undefined);
+  assert.equal(scene.trapLedger.wrongChoices, undefined);
+  assert.ok(!JSON.stringify(scene).includes('DECK A NOTE LEAK'));
+
+  // Older attempts count when the library can attribute them to one card.
+  const withLegacy = await runScene([attemptA, legacy]);
+  assert.equal(withLegacy.trapLedger.failedCount, 0);
+  const withUniqueLegacy = await runScene([legacy], [deckB]);
+  assert.equal(withUniqueLegacy.trapLedger.failedCount, 1);
+  assert.deepEqual(withUniqueLegacy.trapLedger.thinkingNotes, ['legacy note kept']);
+});
+
+test('#1835: the trap scene reads edited options and skips prerequisite credits', async () => {
+  const f = buildRichFixture();
+  f.run.entries[0].card = structuredClone(f.card);
+  f.card.hint = 'Live question hint';
+  f.card.options[1].correct = true;
+  f.card.options[2].text = 'Current distractor';
+  f.attempts.push({ ...f.attempts[2], grade: 4, implicit: true, elapsed_ms: 120_000 });
+  const ops = createOperations({ state: { view: async () => f.state, read: async () => f.state }, call: async () => ({ ok: true }) });
+  const scene = await ops.handlers['study.scene.get']({ sessionId: f.session.id, disclosureTier: 'hint' });
+  assert.deepEqual(scene.trapLedger.wrongChoices, ['Current distractor']);
+  assert.equal(scene.trapLedger.slowCorrectCount, 1);
+  assert.ok(JSON.stringify(scene).includes('Live question hint'));
+});
+
+test('#1835: catch-up and doubts follow the material across versions without leaking cloze answers', () => {
+  const f = buildRichFixture();
+  const oldSourceId = 'old-material', answer = 'SECRET_CLOZE_CATCHUP_090';
+  f.state.documents = [{ versions: [{ sourceIds: [oldSourceId], annotations: { items: [
+    { id: 'old-note', sourceId: oldSourceId, question: 'Versioned doubt', answer: 'Old annotation answer' },
+    { id: 'stale-note', sourceId: oldSourceId, question: 'Removed doubt', status: 'stale' },
+  ] } }, { sourceIds: [f.source.id] }] }];
+  const revised = { id: f.card.id, kind: 'cloze', prompt: 'Stale prompt', answer: 'Stale answer', topic: 'Other catch-up topic', citations: [{ sourceId: oldSourceId }],
+    cloze: { text: 'The rationale is {{hidden}} here', answers: [{ id: 'hidden', value: answer }] } };
+  f.catchupDeck.cards = [revised, { ...revised, id: 'paused', suspended: true }, { ...revised, id: 'slain', slain: { deckId: 'old' } }];
+  const ledger = projectTrapLedger(f.state, { card: f.card, deckId: f.deck.id, course: f.course });
+  assert.equal(ledger.cue.catchupCount, 1);
+  assert.deepEqual(ledger.cue.catchupCues, ['The rationale is ＿＿ here']);
+  assert.ok(ledger.cue.doubtCues.includes('Versioned doubt'));
+  assert.ok(!ledger.cue.doubtCues.includes('Removed doubt'));
+  assert.equal(ledger.full.catchupAnswers[0].answer, answer);
+  assert.ok(!JSON.stringify([ledger.cue, ledger.hint]).includes(answer));
+});
+
+test('#1835: confusables recalculate when an outline arrives for the same frozen notes', () => {
+  const f = buildRichFixture();
+  const notesSrc = Object.freeze(f.notes);
+  const first = collectConfusableTraps({ notesSrc, outlineSrc: null, hid: 'h1' });
+  assert.equal(first.confusableIds.length, 1);
+  const cards = notesSrc.courseNotes.leaves[0].body.units[0].cards;
+  const outlineSrc = Object.freeze({ courseOutline: { nodes: [{ id: 'new-leaf', title: 'New leaf', cards }] } });
+  const second = collectConfusableTraps({ notesSrc, outlineSrc, hid: 'new-leaf' });
+  assert.deepEqual(second.confusableIds, first.confusableIds);
+  assert.deepEqual(collectConfusableTraps({ notesSrc, outlineSrc, hid: 'h1' }).confusableIds, []);
 });

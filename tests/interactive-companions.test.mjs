@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rm, stat, truncate, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import vm from 'node:vm';
@@ -25,19 +25,25 @@ import {
 import {
   MAX_COMPANION_BYTES,
   extractResilientLesson,
+  readCheckedHtmlFile,
+  readCompanionDocument,
   resolveUnbuiltLessonSources,
   sanitizeWindowsFilename,
   scopeCompanionArgs,
 } from '../lib/companion/companions.js';
 import { localizeAppMessage } from '../lib/application-messages.js';
+import { bookLinks } from '../lib/course-book-links.js';
 import { mergeCourses } from '../lib/courses.js';
+import { COURSE_BOOK_DOC_PROVENANCE } from '../lib/exam-point-list.js';
 import { assistantRefusal } from '../lib/assistant-boundary.js';
 import { estimateCalls, extractStructuredSourceExcerpt, planCompanionBuild } from '../lib/contexts/generation/companion/plan.js';
 import { estimateOfCompanionPlan } from '../lib/contexts/generation/companion/start.js';
 import { preRepairLessonSpec, preRepairLessonWithReport } from '../lib/contexts/generation/companion/jobs/companion-lesson-build.js';
 import { StudyService } from '../lib/service.js';
+import { parseCss } from '../scripts/qa/guardrail-baseline.mjs';
 import { switchOptions } from './helpers/runtime-switch.mjs';
 import { loadUi } from './helpers/ui-module.mjs';
+import { loadInteractiveUi, withBrowserGlobals } from './helpers/react-harness.mjs';
 
 const uiMod = await loadUi(`
   export { framedDocument, DiagramFrame } from './ui/diagram-frame.js';
@@ -458,8 +464,9 @@ test('Layer 3: 4-stage generation.companion.build Job (estimate, Stage 3 auto-re
 
     const modelCalls = [];
     const mockComplete = async (system, prompt) => {
-      modelCalls.push({ system: system.slice(0, 80), promptLen: prompt.length });
       if (system.includes('curriculum architect')) {
+        assert.ok(prompt.length > 0, 'Blueprint stage must receive a non-empty prompt');
+        modelCalls.push('blueprint');
         return JSON.stringify({
           id: 'four-bar-dead-point',
           archetype: 'mechanism',
@@ -473,9 +480,21 @@ test('Layer 3: 4-stage generation.companion.build Job (estimate, Stage 3 auto-re
           act2Slides: act2Slides.map((s, i) => ({ slide: i + 9, beat: s.beat, title: s.title })),
         });
       }
-      if (prompt.includes('You are authoring Act I ')) return JSON.stringify({ slides: act1Slides });
-      if (prompt.includes('You are authoring Act II ')) return JSON.stringify({ slides: act2Slides });
-      if (prompt.includes('repairing specific validation errors')) return JSON.stringify(fixedFull);
+      if (prompt.includes('You are authoring Act I ')) {
+        assert.ok(prompt.length > 0, 'Act I stage must receive a non-empty prompt');
+        modelCalls.push('act1');
+        return JSON.stringify({ slides: act1Slides });
+      }
+      if (prompt.includes('You are authoring Act II ')) {
+        assert.ok(prompt.length > 0, 'Act II stage must receive a non-empty prompt');
+        modelCalls.push('act2');
+        return JSON.stringify({ slides: act2Slides });
+      }
+      if (prompt.includes('repairing specific validation errors')) {
+        assert.ok(prompt.length > 0, 'Repair stage must receive a non-empty prompt');
+        modelCalls.push('repair');
+        return JSON.stringify(fixedFull);
+      }
       throw new Error(`Unexpected prompt: ${system.slice(0, 60)}`);
     };
 
@@ -511,7 +530,7 @@ test('Layer 3: 4-stage generation.companion.build Job (estimate, Stage 3 auto-re
 
     // Poll until Job completes
     let finalJob = null;
-    for (let i = 0; i < 80; i++) {
+    for (const pollUntil = Date.now() + 10_000; Date.now() < pollUntil;) {
       const snap = await coordinator.call('snapshot', {});
       const found = snap.jobs.find(j => j.id === started.jobId);
       if (found && (found.status === 'complete' || found.status === 'failed')) {
@@ -522,7 +541,7 @@ test('Layer 3: 4-stage generation.companion.build Job (estimate, Stage 3 auto-re
     }
     assert.ok(finalJob, 'Companion build job did not settle');
     assert.equal(finalJob.status, 'complete', `Job failed: ${finalJob.error?.message || JSON.stringify(finalJob)}`);
-    assert.equal(modelCalls.length, 4, 'Should execute Blueprint + Act I + Act II + Stage 3 Repair');
+    assert.deepEqual(modelCalls, ['blueprint', 'act1', 'act2', 'repair'], 'Should execute Blueprint + Act I + Act II + Stage 3 Repair in order');
     assert.equal(finalJob.contract.detail.repaired, true);
 
     // Verify resultOpener wires Task Console directly to CompanionViewer modal
@@ -692,6 +711,17 @@ test('Wave 1 Stage Engine: university STEM & modal logic MathML, sandbox crossha
   });
   assert.match(multiCurr.slides[0].blocks[0].md, /\$100 to \$250 when @@SHM_0@@\./);
 
+  // A closed $...$ pair around a bare number is math, not currency: "decays to $0$", "crosses $1.0$."
+  const bareNumbers = compileMathInLesson({
+    format: 'studyhub-lesson/1',
+    id: 'bare-number-math',
+    title: 'Numbers',
+    slides: [{ beat: 'open', title: 'Limits', blocks: [{ t: 'text', md: 'It decays to $0$ as $\\zeta$ crosses $1.0$. Budget $100 to $250.' }] }],
+  });
+  const bareMd = bareNumbers.slides[0].blocks[0].md;
+  assert.equal(bareMd, 'It decays to @@SHM_0@@ as @@SHM_1@@ crosses @@SHM_2@@. Budget $100 to $250.');
+  assert.deepEqual(bareNumbers._math.map(entry => entry.tex), ['0', '\\zeta', '1.0']);
+
   // 2. Expanded safe AST functions + sandbox threshold + schematic node detail & feedback edge validation
   assert.ok(Math.abs(compileMathExpression('hypot(3, 4)').evaluate({}) - 5) < 1e-9);
   assert.equal(compileMathExpression('heaviside(2) - heaviside(-2)').evaluate({}), 1);
@@ -820,12 +850,13 @@ test('Wave 1 Companion Core: smart high-signal source chunking, deterministic pr
       workspace: join(tmp, 'ws'),
     });
     let settled = null;
-    for (let i = 0; i < 80; i++) {
+    const pollDeadline = Date.now() + 10_000; // a deadline, not a count of short polls: a busy CI machine outran the count
+    do {
       const snap = await svc.call('snapshot', {});
       const job = snap.jobs.find(j => j.id === started.jobId);
       if (job && (job.status === 'complete' || job.status === 'failed')) { settled = job; break; }
       await new Promise(r => setTimeout(r, 25));
-    }
+    } while (Date.now() < pollDeadline);
     assert.equal(settled?.status, 'complete');
     assert.equal(calls, 3, 'Deterministic pre-repair must save the 4th LLM repair call');
     assert.equal(settled.contract.detail.preRepaired, true);
@@ -1781,12 +1812,34 @@ test('Wave 7 Polish: detokenized glossary & slide titles in companion.get, 15 MB
     const detok = detokenizeLesson(tokenized);
     assert.doesNotMatch(JSON.stringify(detok.terms), /@@SHM_\d+@@/);
 
-    // 15 MB limit constant & localized error message check
+    // 15 MB limit runtime enforcement across HTML, JSON attach, and managed companion document reads + localized message
     assert.equal(MAX_COMPANION_BYTES, 15 * 1024 * 1024);
     assert.equal(localizeAppMessage('伴学 HTML 文件超过 15 MB 上限', 'en'), 'The companion HTML file exceeds the 15 MB limit');
-    const compJsText = await readFile(new URL('../lib/companion/companions.js', import.meta.url), 'utf8');
-    assert.doesNotMatch(compJsText, /\b5 MB 上限/, 'companions.js must not contain stale 5 MB message');
-    assert.equal((compJsText.match(/伴学 HTML 文件超过 15 MB 上限/g) || []).length, 5);
+    const oversizedHtml = join(wsDir, 'oversized.html');
+    await writeFile(oversizedHtml, '<!doctype html>', 'utf8');
+    await truncate(oversizedHtml, MAX_COMPANION_BYTES + 1);
+    await assert.rejects(
+      () => readCheckedHtmlFile(oversizedHtml),
+      (err) => /伴学 HTML 文件超过 15 MB 上限/.test(err.message) && !/\b5 MB 上限/.test(err.message),
+      'oversized HTML must fail with the 15 MB message',
+    );
+    const oversizedJson = join(wsDir, 'oversized.json');
+    await writeFile(oversizedJson, '{}', 'utf8');
+    await truncate(oversizedJson, MAX_COMPANION_BYTES + 1);
+    await assert.rejects(
+      () => svc.call('companion.attach', { path: oversizedJson, course: 'Vibrations', workspace: wsDir, allowRememberTrusted: true }),
+      (err) => /伴学 HTML 文件超过 15 MB 上限/.test(err.message) && !/\b5 MB 上限/.test(err.message),
+      'oversized JSON companion must fail with the 15 MB message',
+    );
+    const managedOversized = join(storeDir, 'companions', 'files', 'comp-oversized.html');
+    await mkdir(join(storeDir, 'companions', 'files'), { recursive: true });
+    await writeFile(managedOversized, '<!doctype html>', 'utf8');
+    await truncate(managedOversized, MAX_COMPANION_BYTES + 1);
+    await assert.rejects(
+      () => readCompanionDocument({ root: storeDir, record: { id: 'comp-oversized', mode: 'managed' } }),
+      (err) => /伴学 HTML 文件超过 15 MB 上限/.test(err.message) && !/\b5 MB 上限/.test(err.message),
+      'oversized managed companion document must fail with the 15 MB message',
+    );
 
     svc.dispose();
   } finally {
@@ -1874,15 +1927,104 @@ test('Wave 7 Polish: detokenized glossary & slide titles in companion.get, 15 MB
     assert.ok(seededViewerHtml.includes('Slide 1/1'), 'Single-slide badge must also use unified Slide 1/1');
     assert.ok(!seededViewerHtml.includes('questions.json'));
     assert.ok(!CJK_RE.test(seededViewerHtml), `English seeded CompanionViewer leaked Han chars: ${seededViewerHtml}`);
+    // Case C: Partial cardDraft (either prompt alone OR answer alone) still opens the catch-up form
+    for (const partialDraft of [
+      { prompt: 'Only prompt filled', answer: '', misconception: '' },
+      { prompt: '', answer: 'Only answer filled', misconception: '' },
+    ]) {
+      const partialHtml = renderToStaticMarkup(
+        React.createElement(StudyServicesContext.Provider, { value: fakeStudy },
+          React.createElement(AppContext.Provider, { value: fakeApp },
+            React.createElement(CompanionViewer, {
+              modal: {
+                id: 'comp-ethics',
+                course: 'Moral Philosophy',
+                openDrawer: true,
+                initialState: readyState,
+                initialCardDraft: partialDraft,
+              },
+              onClose: () => {},
+            }),
+          ),
+        ),
+      );
+      assert.ok(partialHtml.includes('Save to Companion Catch-ups'), 'Partial cardDraft (prompt || answer) must render catch-up form');
+    }
   } finally {
     setUiLanguage('zh');
   }
 
-  // 3. Verify CompanionViewer flushes pending debounced `companion.progress` on unmount instead of dropping it
+  // 3. Runtime unmount flush: debounced `companion.progress` is flushed immediately when CompanionViewer unmounts
   {
-    const viewerSrc = await readFile(new URL('../ui/companions/CompanionViewer.jsx', import.meta.url), 'utf8');
-    assert.match(viewerSrc, /flushPendingProgress/, 'CompanionViewer must define and invoke flushPendingProgress on cleanup');
-    assert.match(viewerSrc, /Boolean\(cardDraft\.prompt \|\| cardDraft\.answer\)/, 'Catch-up section must gate on cardDraft.prompt || cardDraft.answer');
+    const messageListeners = [];
+    const progressCalls = [];
+    await withBrowserGlobals(async () => {
+      const viewerUi = await loadInteractiveUi(`
+        export { default as CompanionViewer } from './ui/companions/CompanionViewer.jsx';
+        export { StudyServicesContext } from './ui/study-context.jsx';
+        export { AppContext } from './ui/app/app-context.js';
+      `);
+      const frameWin = { postMessage() {} };
+      const studySvc = {
+        busy: false,
+        call: async (name, args) => {
+          if (name === 'companion.get') return readyState;
+          if (name === 'companion.feedback.list') return { total: 0, open: 0, items: [] };
+          if (name === 'companion.progress') {
+            progressCalls.push(args);
+            return { ok: true };
+          }
+          return {};
+        },
+        act: async () => ({}),
+        notify: () => {},
+        openModal: () => {},
+      };
+      const mounted = viewerUi.mount(() => viewerUi.React.createElement(
+        viewerUi.exports.StudyServicesContext.Provider,
+        { value: studySvc },
+        viewerUi.React.createElement(
+          viewerUi.exports.AppContext.Provider,
+          { value: { data: { courses: [], sources: [], decks: [] }, core: { refresh: () => {} } } },
+          viewerUi.React.createElement(viewerUi.exports.CompanionViewer, {
+            modal: { id: 'comp-ethics', course: 'Moral Philosophy' },
+            onClose: () => {},
+          }),
+        ),
+      ));
+      try {
+        await mounted.flush(6);
+        const frameEl = mounted.find((n) => typeof n.props?.companion?.channelToken === 'string');
+        assert.ok(frameEl?.props?.companion?.channelToken, 'DiagramFrame must receive bootConfig.channelToken');
+        const iframeHost = mounted.find((n) => n.type === 'iframe' && n.ref?.current);
+        assert.ok(iframeHost, 'DiagramFrame must mount an iframe host ref');
+        iframeHost.ref.current.contentWindow = frameWin;
+
+        const token = frameEl.props.companion.channelToken;
+        for (const listener of [...messageListeners]) {
+          listener({
+            source: frameWin,
+            data: { protocol: 'studyhub-companion/1', token, kind: 'progress', slide: 4, slideTotal: 16, completed: false },
+          });
+        }
+        assert.equal(progressCalls.length, 0, 'non-completed progress is debounced before unmount');
+      } finally {
+        mounted.unmount();
+      }
+      assert.equal(progressCalls.length, 1, 'unmounting CompanionViewer must flush pending debounced companion.progress');
+      assert.equal(progressCalls[0].id, 'comp-ethics');
+      assert.equal(progressCalls[0].course, 'Moral Philosophy');
+      assert.equal(progressCalls[0].slide, 4);
+      assert.equal(progressCalls[0].slideTotal, 16);
+    }, {
+      window: {
+        addEventListener: (type, fn) => { if (type === 'message') messageListeners.push(fn); },
+        removeEventListener: (type, fn) => {
+          const idx = messageListeners.indexOf(fn);
+          if (idx >= 0) messageListeners.splice(idx, 1);
+        },
+      },
+    });
   }
 
   // 4. Mobile 390px popover bounds, dark `--s4` >= 6:1 contrast, selection pill border & container-query split row
@@ -1908,7 +2050,174 @@ test('Wave 7 Polish: detokenized glossary & slide titles in companion.get, 15 MB
   assert.match(shimBooted, /border:1px solid var\(--rule-strong,rgba\(255,241,220,\.42\)\)/);
   assert.doesNotMatch(shimBooted, /border:1px solid #1e1a15/);
 
-  const companionsCss = await readFile(new URL('../ui/companions/companions.css', import.meta.url), 'utf8');
-  assert.match(companionsCss, /container-type:\s*inline-size/);
-  assert.match(companionsCss, /minmax\(0,\s*1fr\)\s+minmax\(0,\s*44%\)/);
+  // Static CSS layout contract: Node has no CSS container-query/grid layout engine, so verify companions.css via CSS AST declarations.
+  const { declarations: compDecls } = parseCss(await readFile(new URL('../ui/companions/companions.css', import.meta.url), 'utf8'));
+  assert.ok(
+    compDecls.some(d => d.ctx.at(-1) === '.sh-comp-drawer' && d.prop === 'container-type' && d.value === 'inline-size'),
+    '.sh-comp-drawer must declare container-type: inline-size',
+  );
+  assert.ok(
+    compDecls.some(d => d.ctx.at(-1) === '.sh-comp-bar' && d.prop === 'container-type' && d.value === 'inline-size'),
+    '.sh-comp-bar must declare container-type: inline-size',
+  );
+  assert.ok(
+    compDecls.some(
+      d => d.ctx.some(c => /@container\s*\(max-width:\s*860px\)/.test(c))
+        && d.ctx.at(-1) === '.sh-comp-viewer--split'
+        && d.prop === 'grid-template-rows'
+        && d.value === 'minmax(0, 1fr) minmax(0, 44%)',
+    ),
+    '@container (max-width: 860px) must stack .sh-comp-viewer--split rows as minmax(0, 1fr) minmax(0, 44%)',
+  );
+  assert.ok(
+    compDecls.some(
+      d => d.ctx.some(c => /@media\s*\(max-width:\s*860px\)/.test(c))
+        && d.ctx.at(-1) === '.sh-comp-viewer--split'
+        && d.prop === 'grid-template-rows'
+        && d.value === 'minmax(0, 1fr) minmax(0, 44%)',
+    ),
+    '@media (max-width: 860px) must stack .sh-comp-viewer--split rows as minmax(0, 1fr) minmax(0, 44%)',
+  );
+});
+
+test('#1855: mergeCourses preserves colliding card IDs in companion supplement/catchup decks and relocates empty donor deck references', () => {
+  const state = {
+    courses: [
+      { id: 'c-primary', name: 'Controls A', aliases: [], guidanceSourceIds: [], focusTopics: [] },
+      { id: 'c-donor', name: 'Controls B', aliases: [], guidanceSourceIds: [], focusTopics: [] },
+    ],
+    decks: [
+      {
+        id: 'sup-primary',
+        title: 'Controls A · 伴学补充',
+        course: 'Controls A',
+        courseId: 'c-primary',
+        companionDeck: true,
+        companionSupplementFor: 'c-primary',
+        cards: [{ id: 'q1', kind: 'open', prompt: 'Primary Q1?', answer: 'Primary A1' }],
+        editorial: { reviewedCards: { q1: { status: 'reviewed', by: 'primary-editor' } } },
+      },
+      {
+        id: 'sup-donor',
+        title: 'Controls B · 伴学补充',
+        course: 'Controls B',
+        courseId: 'c-donor',
+        companionDeck: true,
+        companionSupplementFor: 'c-donor',
+        cards: [{ id: 'q1', kind: 'open', prompt: 'Donor Q1?', answer: 'Donor A1' }],
+        editorial: { reviewedCards: { q1: { status: 'reviewed', by: 'donor-editor' } } },
+      },
+      {
+        id: 'catchup-primary',
+        title: 'Controls A · 补齐',
+        course: 'Controls A',
+        courseId: 'c-primary',
+        companionCatchup: true,
+        cards: [{ id: 'k1', kind: 'open', prompt: 'Primary Catchup?', answer: 'PC1' }],
+      },
+      {
+        id: 'catchup-donor-colliding',
+        title: 'Controls B · 补齐 1',
+        course: 'Controls B',
+        courseId: 'c-donor',
+        companionCatchup: true,
+        cards: [{ id: 'k1', kind: 'open', prompt: 'Donor Catchup?', answer: 'DC1' }],
+      },
+      {
+        id: 'catchup-donor-empty',
+        title: 'Controls B · 补齐 2',
+        course: 'Controls B',
+        courseId: 'c-donor',
+        companionCatchup: true,
+        cards: [],
+      },
+    ],
+    attempts: [
+      { id: 'att-p', deckId: 'sup-primary', cardId: 'q1', quiz_id: 'q1', grade: 4 },
+      { id: 'att-d', deckId: 'sup-donor', cardId: 'q1', quiz_id: 'q1', grade: 1 },
+    ],
+    runs: [
+      {
+        id: 'run-donor',
+        mode: 'quiz',
+        deckId: 'sup-donor',
+        entries: [{ cardId: 'q1', quiz_id: 'q1', card: { id: 'q1', prompt: 'Donor Q1?' } }],
+      },
+    ],
+    notes: [
+      { id: 'note-d', deckId: 'sup-donor', cardId: 'q1', text: 'donor card note' },
+    ],
+    sources: [{
+      id: 'book-controls',
+      title: '复习全书 · Controls A',
+      text: 'book',
+      courses: ['Controls A'],
+      provenance: COURSE_BOOK_DOC_PROVENANCE,
+      bookDoc: {
+        version: 1,
+        course: 'Controls A',
+        language: 'zh',
+        revision: 1,
+        manifest: { nodes: [] },
+        files: {
+          'n1.qa.md': {
+            text: `Donor link: [q](${bookLinks.card('sup-donor', 'q1')})`,
+            version: 1,
+          },
+        },
+      },
+    }],
+    studySessions: [
+      {
+        id: 'ss-sup',
+        courseId: 'c-donor',
+        status: 'active',
+        version: 1,
+        scope: [{ kind: 'card', deckId: 'sup-donor', id: 'q1' }],
+        focus: { kind: 'card', deckId: 'sup-donor', id: 'q1' },
+        returnPath: [{ kind: 'card', deckId: 'sup-donor', cardId: 'q1' }],
+      },
+      {
+        id: 'ss-empty-catchup',
+        courseId: 'c-donor',
+        status: 'active',
+        version: 1,
+        scope: [{ kind: 'deck', id: 'catchup-donor-empty' }],
+        focus: { kind: 'deck', deckId: 'catchup-donor-empty' },
+      },
+    ],
+  };
+
+  mergeCourses(state, { into: 'c-primary', from: ['c-donor'] });
+
+  const supDeck = state.decks.find((d) => d.id === 'sup-primary');
+  assert.ok(supDeck);
+  assert.equal(supDeck.cards.length, 2, 'colliding card ID in donor companion deck must not be dropped');
+  const primaryCard = supDeck.cards.find((c) => c.prompt === 'Primary Q1?');
+  const donorCard = supDeck.cards.find((c) => c.prompt === 'Donor Q1?');
+  assert.equal(primaryCard?.id, 'q1');
+  assert.ok(donorCard && donorCard.id !== 'q1', 'donor colliding card must be assigned a new unique ID');
+  const newId = donorCard.id;
+
+  // Donor references remapped to (sup-primary, newId); primary references kept on (sup-primary, q1)
+  assert.deepEqual(state.attempts.find((a) => a.id === 'att-p'), { id: 'att-p', deckId: 'sup-primary', cardId: 'q1', quiz_id: 'q1', grade: 4 });
+  assert.deepEqual(state.attempts.find((a) => a.id === 'att-d'), { id: 'att-d', deckId: 'sup-primary', cardId: newId, quiz_id: newId, grade: 1 });
+  assert.equal(state.runs[0].deckId, 'sup-primary');
+  assert.equal(state.runs[0].entries[0].cardId, newId);
+  assert.equal(state.runs[0].entries[0].card.id, newId);
+  assert.equal(state.notes[0].deckId, 'sup-primary');
+  assert.equal(state.notes[0].cardId, newId);
+  assert.ok(state.sources[0].bookDoc.files['n1.qa.md'].text.includes(bookLinks.card('sup-primary', newId)));
+  assert.deepEqual(state.studySessions[0].scope, [{ kind: 'card', deckId: 'sup-primary', id: newId }]);
+  assert.deepEqual(state.studySessions[0].focus, { kind: 'card', deckId: 'sup-primary', id: newId });
+  assert.deepEqual(state.studySessions[0].returnPath, [{ kind: 'card', deckId: 'sup-primary', cardId: newId }]);
+  assert.equal(supDeck.editorial.reviewedCards.q1?.by, 'primary-editor');
+  assert.equal(supDeck.editorial.reviewedCards[newId]?.by, 'donor-editor');
+
+  // Empty donor catchup deck still has its whole-deck references relocated to catchup-primary, and colliding catchup card is preserved
+  const catchupDeck = state.decks.find((d) => d.id === 'catchup-primary');
+  assert.equal(catchupDeck?.cards.length, 2, 'colliding card ID in donor catchup deck must also be preserved with a new ID');
+  assert.ok(catchupDeck.cards.some((c) => c.prompt === 'Donor Catchup?' && c.id !== 'k1'));
+  assert.deepEqual(state.studySessions[1].scope, [{ kind: 'deck', id: 'catchup-primary' }]);
+  assert.deepEqual(state.studySessions[1].focus, { kind: 'deck', deckId: 'catchup-primary' });
 });

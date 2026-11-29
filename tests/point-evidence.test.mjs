@@ -19,6 +19,7 @@ import {
   computeOverall,
   derivePointGapHint,
   evaluatePointEvidence,
+  fallbackCourseEvidence,
   questionSolidity,
   resolvePrereqGaps,
 } from '../lib/evidence/point-evidence.js';
@@ -33,11 +34,49 @@ import { localDate } from '../lib/board-model.js';
 import { addDays } from '../lib/crunch-plan.js';
 import { expandOrder, orderPrompt } from '../lib/contexts/generation/outline/order.js';
 import { readReduce } from '../lib/contexts/generation/outline/read.js';
-import { MAX_PREREQ_IDS, sanitizePrereqIds } from '../lib/contexts/generation/outline/inventory-tree.js';
+import { sanitizePrereqIds } from '../lib/contexts/generation/outline/inventory-tree.js';
 import { COURSE, outlineLibrary } from './helpers/course-outline-library.mjs';
 import { loadUi } from './helpers/ui-module.mjs';
 
 const TODAY = localDate();
+
+test('an offline self-report preserves earlier checked work and delimiter-containing identities stay distinct (#1854)', () => {
+  const times = ['2026-11-01T10:00:00Z', '2026-11-03T10:00:00Z', '2026-11-05T10:00:00Z'];
+  const old = [0, 1].map(at => ({ deckId: 'a|b', quiz_id: 'c', timestamp: times[at], assessment: 'task-static', grade: 5,
+    taskCheck: { counts: { satisfied: 2, missing: 0, issue: 0 } } }));
+  const report = { deckId: 'a|b', quiz_id: 'c', timestamp: times[2], assessment: 'self-report', selfReported: true, grade: 3 };
+  const other = { ...report, deckId: 'a', quiz_id: 'b|c' };
+  const same = lookup => lookup({ deckId: 'a|b', cardId: 'c', level: 'mastered', card: { kind: 'task' } });
+  assert.equal(same(questionSolidity(old)).solid, true);
+  assert.equal(same(questionSolidity([...old, report])).unverified, false);
+  const lookup = questionSolidity([...old, report, other]);
+  assert.equal(same(lookup).solid, true);
+  assert.equal(same(lookup).unseenTransferPassed, true);
+  const isolated = lookup({ deckId: 'a', cardId: 'b|c', level: 'new', card: { kind: 'task' } });
+  assert.equal(isolated.unverified, true);
+  assert.equal(isolated.unseenTransferPassed, false);
+});
+
+test('companion completion credits their linked question in one deck and ignores suspended links (#1854)', () => {
+  const progress = { completed: true, slide: 4, slideTotal: 4, checkResults: { 'check:1': true } };
+  const state = {
+    courses: [{ id: 'cs', name: 'CS', companions: [{ id: 'comp-a', progress, targetCardIds: ['shared'] }, { id: 'comp-paused', progress }] }],
+    decks: [
+      { id: 'A', course: 'CS', cards: [{ id: 'shared', topic: 'Linked', kind: 'quiz', companionRef: { companionId: 'comp-a' } },
+        { id: 'paused', topic: 'Paused source', suspended: true, companionRef: { companionId: 'comp-paused' } }] },
+      { id: 'B', course: 'CS', cards: [{ id: 'shared', topic: 'Unrelated', kind: 'quiz' }, { id: 'paused', topic: 'Other active', kind: 'quiz' }] },
+    ],
+    sources: [], attempts: [],
+  };
+  for (const project of [fallbackCourseEvidence, courseEvidenceSummary]) {
+    const byTitle = new Map(project(state, { course: 'CS', date: '2026-11-20' }).points.map(point => [point.title, point]));
+    assert.equal(byTitle.get('Linked')?.facets.comprehension, 'verified');
+    for (const topic of ['Unrelated', 'Other active']) {
+      assert.equal(byTitle.get(topic)?.facets.comprehension, 'unverified', topic);
+      assert.equal(byTitle.get(topic)?.signals.companionChecksPassed, 0, topic);
+    }
+  }
+});
 
 const uiHelpers = await loadUi(`
   export { gapHintLabel } from './ui/evidence-hint.js';
@@ -201,7 +240,6 @@ test('outline prereqIds: orderPrompt/readReduce/expandOrder preserve prereqIds; 
   assert.deepEqual(expanded.chapters[0].leaves[1].prereqIds, ['p1']);
 
   // Direct cycle, 3-cycle, self-loop, out-of-bounds, duplicates, and >3 cap stripping.
-  assert.equal(MAX_PREREQ_IDS, 3);
   const tree = [
     {
       id: 'ch1',
@@ -209,16 +247,17 @@ test('outline prereqIds: orderPrompt/readReduce/expandOrder preserve prereqIds; 
       children: [
         { id: 'a', title: 'A', anchors: ['doc#0'], prereqIds: ['a', 'missing', 'b'] },
         { id: 'b', title: 'B', anchors: ['doc#1'], prereqIds: ['a', 'c'] },
-        { id: 'c', title: 'C', anchors: ['doc#2'], prereqIds: ['b', 'a', 'd', 'e', 'f'] },
+        { id: 'c', title: 'C', anchors: ['doc#2'], prereqIds: ['b', 'a', 'd', 'e', 'f', 'g'] },
         { id: 'd', title: 'D', anchors: ['doc#3'] },
         { id: 'e', title: 'E', anchors: ['doc#4'] },
         { id: 'f', title: 'F', anchors: ['doc#5'] },
+        { id: 'g', title: 'G', anchors: ['doc#6'] },
       ],
     },
   ];
   sanitizePrereqIds(tree);
   const [a, b, c] = tree[0].children;
-  // a keeps b (self & missing dropped); b drops a (would cycle with a->b) and keeps c; c drops b & a (would cycle with b->c and a->b->c) and keeps at most 3 valid leaves (d, e, f).
+  // a keeps b (self & missing dropped); b drops a (would cycle with a->b) and keeps c; c drops b & a (would cycle with b->c and a->b->c) and keeps at most 3 valid leaves (d, e, f), dropping excess g.
   assert.deepEqual(a.prereqIds, ['b']);
   assert.deepEqual(b.prereqIds, ['c']);
   assert.deepEqual(c.prereqIds, ['d', 'e', 'f']);

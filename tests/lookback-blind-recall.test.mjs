@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { build } from 'esbuild';
 import React from 'react';
@@ -162,39 +161,17 @@ test('lib/practice-settings keeps PRACTICE_DEFAULTS intact and manages opt-in lo
   assert.throws(() => mergePracticeSettings(undefined, { lookBackBlindRecall: 'yes' }), /lookBackBlindRecall/);
 });
 
-test('PracticePane and Finder entries expose opt-in lookBackBlindRecall in Chinese and English', async () => {
-  uiMod.setUiLanguage('zh');
-  try {
-    const input = (html, name) => html.match(new RegExp(`<input[^>]*name="${name}"[^>]*>`))?.[0] ?? '';
-    const offHtml = renderToStaticMarkup(h(uiMod.PracticePane, { data: { settings: {} }, busy: false, act: noop }));
-    assert.doesNotMatch(input(offHtml, 'lookBackBlindRecall'), /checked/);
-
-    const onHtml = renderToStaticMarkup(h(uiMod.PracticePane, {
-      data: { settings: { practice: { lookBackBlindRecall: true } } },
-      busy: false,
-      act: noop,
-    }));
-    assert.match(input(onHtml, 'lookBackBlindRecall'), /checked/);
-
-    const entry = uiMod.FINDER_ENTRIES.find((item) => item.id === 'lookback-blind-recall');
-    assert.ok(entry);
-    assert.equal(entry.area, 'practice');
-    assert.equal(entry.page, 'settings');
-    assert.deepEqual(entry.anchors, ['settings-practice']);
-
-    const paneSrc = await readFile(new URL('../ui/settings/PracticePane.jsx', import.meta.url), 'utf8');
-    assert.match(paneSrc, /lookBackBlindRecall:\s*on\s*\?\s*true\s*:\s*null/);
-
-    uiMod.setUiLanguage('en');
-    const enHtml = renderToStaticMarkup(h(uiMod.PracticePane, { data: { settings: {} }, busy: false, act: noop }));
-    const plain = enHtml.replace(/<style[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-    assert.doesNotMatch(plain, han);
-    assert.match(enHtml, /Hide answers first and tag mistake reasons on round results/);
-    assert.doesNotMatch(uiMod.ui(entry.title), han);
-    assert.doesNotMatch(uiMod.ui(entry.what), han);
-  } finally {
-    uiMod.setUiLanguage('zh');
-  }
+test('Finder leads to the round result and the retired setting stays hidden', () => {
+  const entry = uiMod.FINDER_ENTRIES.find((item) => item.id === 'lookback-blind-recall');
+  assert.equal(entry.page, 'review');
+  assert.equal(entry.anchors[0], 'review-lookback');
+  const html = renderToStaticMarkup(h(uiMod.PracticePane, {
+    data: { settings: { practice: { lookBackBlindRecall: true } } }, busy: false, act: noop,
+  }));
+  assert.doesNotMatch(html, /name="lookBackBlindRecall"/);
+  uiMod.setUiLanguage('en');
+  try { assert.doesNotMatch(uiMod.ui(entry.what), han); }
+  finally { uiMod.setUiLanguage('zh'); }
 });
 
 test('lookback-recall pure helpers mask cloze prompts and aggregate mistake reasons safely', () => {
@@ -210,7 +187,7 @@ test('lookback-recall pure helpers mask cloze prompts and aggregate mistake reas
     card: {
       kind: 'cloze',
       prompt: 'Complete {{theorem}} identity.',
-      cloze: { text: 'Bayes links {{posterior}} to prior.', blanks: [{ id: 'posterior' }] },
+      cloze: { text: 'Bayes links {{posterior}} to prior.', blanks: [{ id: 'posterior' }], context: 'Complete {{theorem}} identity.' },
     },
   };
   assert.equal(maskedPromptOf(clozeRow), 'Complete ＿＿ identity.');
@@ -241,7 +218,7 @@ test('lookback-recall pure helpers mask cloze prompts and aggregate mistake reas
   );
 });
 
-test('RoundLookBack keeps baseline untouched when off, and enables blind recall + error reasons when on', () => {
+test('RoundLookBack starts with blind recall and gives a local reveal and mistake reasons', () => {
   const sampleRows = [
     {
       number: 1,
@@ -295,48 +272,15 @@ test('RoundLookBack keeps baseline untouched when off, and enables blind recall 
   ];
   const practiced = [];
   const services = { call: async () => ({ rows: sampleRows }), act: noop, busy: false, notify: noop, openModal: noop };
-  const runOff = { id: 'run-off', mode: 'path', navigation: [{ answered: true }, { answered: true }, { answered: true }], correctionsPending: 0 };
   const runOn = { id: 'run-on', mode: 'path', navigation: [{ answered: true }, { answered: true }, { answered: true }], correctionsPending: 0 };
 
   uiMod.setUiLanguage('zh');
   try {
-    // 1. Default OFF: answers stay directly visible with no veil/reason pills, while an in-page 先遮答案自测 toggle lets learners opt in
-    uiMod.setQueryData('review.lookBack', { runId: runOff.id }, { rows: sampleRows });
-    const appOff = mountSync(services);
-    const propsOff = { run: runOff, onPracticeWrong: (refs) => practiced.push(refs) };
-    let tree = appOff.render(uiMod.RoundLookBack, propsOff);
-    let expandBtn = null;
-    let offVeilToggle = null;
-    walkTree(tree, (n) => {
-      if (typeof n.type === 'string' || typeof n.props?.onClick !== 'function') return;
-      const label = textOf(n).trim();
-      if (!expandBtn && label === '全部展开') expandBtn = n;
-      if (!offVeilToggle && label === '先遮答案自测') offVeilToggle = n;
-    });
-    assert.ok(expandBtn);
-    assert.ok(offVeilToggle, 'in-page blind recall toggle is discoverable even when setting defaults off');
-    assert.equal(offVeilToggle.props['aria-pressed'], false);
-    expandBtn.props.onClick();
-    tree = appOff.render(uiMod.RoundLookBack, propsOff);
-    const offHtml = htmlOfElement(tree, services, null);
-    assert.match(offHtml, /aria-pressed="false"[^>]*>先遮答案自测/);
-    assert.doesNotMatch(offHtml, /揭晓答案与解析|错因归类/);
-    assert.match(offHtml, /Hidden explanation secret/);
-    // Clicking the in-page toggle activates blind recall without changing global settings
-    offVeilToggle.props.onClick();
-    tree = appOff.render(uiMod.RoundLookBack, propsOff);
-    const triedOnHtml = htmlOfElement(tree, services, null);
-    assert.match(triedOnHtml, /aria-pressed="true"[^>]*>先遮答案自测/);
-    assert.match(triedOnHtml, /揭晓答案与解析/);
-    assert.doesNotMatch(triedOnHtml, /Hidden explanation secret/);
-    appOff.unmount();
-
-    // 2. Opt-in ON via settings.practice.lookBackBlindRecall
     uiMod.setQueryData('review.lookBack', { runId: runOn.id }, { rows: sampleRows });
-    const onSettings = { settings: { practice: { lookBackBlindRecall: true } } };
+    const onSettings = { settings: { practice: { lookBackBlindRecall: false } } };
     const appOn = mountSync(services, onSettings);
-    const propsOn = { run: runOn, onPracticeWrong: (refs) => practiced.push(refs), practiceSettings: { lookBackBlindRecall: true } };
-    tree = appOn.render(uiMod.RoundLookBack, propsOn);
+    const propsOn = { run: runOn, onPracticeWrong: (refs) => practiced.push(refs) };
+    let tree = appOn.render(uiMod.RoundLookBack, propsOn);
 
     // Toggle 先遮答案自测 starts active & expand all rows
     let veilToggle = null;

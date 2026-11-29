@@ -208,7 +208,11 @@ export default [
     languageOptions: {
       ecmaVersion: 2024,
       sourceType: "module",
-      globals: { ...globals.browser },
+      globals: {
+        ...globals.browser,
+        // Build-time StudyHub UI marker (`studyhub-ui@<version>`) injected by esbuild in scripts/build.mjs, scripts/build-demo.mjs, and packages/studyhub-desktop/scripts/build-ui.mjs (#1782).
+        __STUDYHUB_UI_BUILD__: "readonly",
+      },
       parserOptions: { ecmaFeatures: { jsx: true } },
     },
     plugins: { react, "react-hooks": reactHooks },
@@ -219,7 +223,7 @@ export default [
       "react/jsx-uses-react": "error",
       "react/jsx-uses-vars": "error",
       "react-hooks/rules-of-hooks": "error",
-      "react-hooks/exhaustive-deps": "warn",
+      "react-hooks/exhaustive-deps": "error",
       "react/jsx-key": "error",
       "react/react-in-jsx-scope": "off",
       "react/prop-types": "off",
@@ -261,7 +265,6 @@ export default [
     files: ["packages/studyhub-tui/src/**/*.{ts,tsx}"],
     ignores: [
       "packages/studyhub-tui/src/input/hooks.ts",
-      "packages/studyhub-tui/src/components/mouse.tsx",
       "packages/studyhub-tui/src/components/resize.ts",
       "packages/studyhub-tui/src/host/atomic-write.ts",
     ],
@@ -289,10 +292,7 @@ export default [
     },
   },
   {
-    files: [
-      "packages/studyhub-tui/src/input/hooks.ts",
-      "packages/studyhub-tui/src/components/mouse.tsx",
-    ],
+    files: ["packages/studyhub-tui/src/input/hooks.ts"],
     rules: {
       "no-restricted-imports": ["error", {
         paths: [

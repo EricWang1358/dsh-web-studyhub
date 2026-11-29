@@ -99,7 +99,7 @@ function Form({ data, context, chapterRefs, onStart, close }) {
     </Field>
     {chapters.length > 0 && (
       <Field label={ui('只练某章')} width="full">
-        <Select name="round-chapter" value={picked.chapter ? JSON.stringify([picked.chapter.deckId, picked.chapter.topic]) : ''}
+        <Select name="round-chapter" sticky value={picked.chapter ? JSON.stringify([picked.chapter.deckId, picked.chapter.topic]) : ''}
           onChange={(value) => setChoice((current) => ({ ...current, chapter: chapters.find((item) => item.value === value)?.ref ?? null }))}
           options={[{ value: '', label: ui('整个范围') }, ...chapters.map((item) => ({ value: item.value, label: item.label }))]} />
       </Field>

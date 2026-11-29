@@ -1,27 +1,29 @@
 import { ui, uiFormat, uiLocale, errorMessage } from "./i18n.js";
 import { formatNumber, formatDay } from "./format.js";
 import React, { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { AudioJobs } from "./audio/AudioJobs.jsx";
-import { PdfConvertHistory, PdfConvertJobs } from './PdfConvertJob.jsx';
+import { PdfConvertSection } from './pdf-conversion-lazy.jsx';
 import CourseField, { parseCourses } from './CourseField.jsx';
 import PageScope, { courseNamesOf, usePageScope } from './PageScope.jsx';
-import MaterialCategoryBar from './MaterialCategoryBar.jsx';
+import MaterialCategoryBar, { FacetsOnLine } from './MaterialCategoryBar.jsx';
 import { LIVE_MATERIAL_JOB_STATUSES, consumeOpenSourcesOrganize } from './use-material-classify.js';
 import {
   ALL_FACET,
   buildMaterialCategoryOptions,
   buildMaterialTypeOptions,
   buildSourceFlags,
+  facetNames,
   filterMaterialsByFacets,
   hasFacetOption,
 } from './material-facets.js';
 import { useInjectCss } from "./shared.js";
-import { AddSourceButton, Badge, Button, Checkbox, CheckboxInput, Chip, ChunkedRows, ConfirmDialog, Dialog, Disclosure, Field, Icon, InlineMessage, Menu, PageHeader, ProgressBar, SegmentedControl, Select, TextInput, Tooltip, filterItems, scrollWindowCount, useToast } from "./components/index.js";
+import { AddSourceButton, Badge, Button, Checkbox, CheckboxInput, ChunkedRows, ConfirmDialog, Dialog, Disclosure, Field, Icon, IconButton, InlineMessage, Menu, PageHeader, ProgressBar, SegmentedControl, Select, TextInput, Tooltip, filterItems, scrollWindowCount, useToast } from "./components/index.js";
 import { browserStorage, readJSON, writeJSON } from "./storage.js";
 import { useNarrow } from "./use-narrow.js";
 import { useRowFit } from "./use-row-fit.js";
 import { useCut } from "./use-cut.js";
-import { scrollToAnchor } from "./tour/anchor.js";
+import { REVEAL_ANCHORS_EVENT, scrollToAnchor } from "./tour/anchor.js";
 import { groupSourcesByDocument } from '../lib/source-groups.js';
 import {
   UNASSIGNED_COURSE,
@@ -41,7 +43,7 @@ import { materialRelations } from '../lib/source-relations.js';
 import { compareMaterialReview, pickPracticeRefs, reviewUrgencyOf } from '../lib/contexts/materials/material-practice.js';
 import { dropRequest, pinnedKeys, splitPinned, stepRequest } from '../lib/material-pins.js';
 import { JOB_STATUS } from '../lib/job-status.js';
-import { MasteryLine } from './document-preview/practice/MasteryMark.jsx';
+import { MasteryLine, useMasteryOwner } from './document-preview/practice/MasteryMark.jsx';
 import { CoverageChip } from './coverage/Coverage.jsx';
 import DocumentTopUp, { offersDocumentTopUp } from './coverage/DocumentTopUp.jsx';
 import { modelReadiness } from './generation-status.js';
@@ -56,7 +58,7 @@ import { JevDecidedBadge } from './JevBadge.jsx';
 import { experimentalShown } from './experimental-flag.js';
 import { noteText, startsIncluded } from './jev-flow.js';
 import { OriginalMenuEntry } from './document-preview/OriginalFile.jsx';
-import OutlineDialog from './document-preview/reader/OutlineDialog.jsx';
+import OutlineDialog from './document-preview/reader/outline-dialog-lazy.jsx';
 import { RenameField } from './document-preview/RenameTitle.jsx';
 import { originalNote, renameDocument, startsEditing } from './document-preview/rename.js';
 import css from "./sources.css";
@@ -93,6 +95,8 @@ const VALID_SORTS = new Set(["recent", "title", "review"]);
 const groupModeKey = root => `study-sources-group-mode:v1:${root || ""}`;
 const sortModeKey = root => `study-sources-sort-mode:v1:${root || ""}`;
 const closedGroupsKey = (root, mode) => `study-sources-group-closed:v1:${root || ""}:${mode}`;
+const toolsOpenKey = root => `study-sources-tools-open:v1:${root || ""}`;
+const readToolsOpen = root => readJSON(toolsOpenKey(root), false, browserStorage()) === true;
 const readGroupMode = root => {
   const saved = readJSON(groupModeKey(root), "course", browserStorage());
   return VALID_GROUP_MODES.has(saved) ? saved : "course";
@@ -201,6 +205,14 @@ const pageLabel = (item, page) => item.format === 'pdf'
   ? uiFormat('第 {0} 页', [page.page]) + (page.legacy ? ` · ${ui('旧版提取')}` : '')
   : item.format === 'audio' ? uiFormat('第 {0} 部分', [page.page]) : displayTitle(page.title);
 
+function SourcePageButton({ title, summary, onClick, children }) {
+  const mastery = useMasteryOwner();
+  return <Button variant="quiet" block align="start" className="source-doc__row" onClick={onClick} {...mastery.control}>
+    <span>{title}</span><small>{children}</small>
+    <MasteryLine className="source-doc__mastery" summary={summary} title={title} owner={mastery.tooltip} />
+  </Button>;
+}
+
 /**
  * The chapters of one document, each with where it lies and its own 练这一章 / 出题 button. A chapter that starts and ends inside one page holds
  * no whole page, so generation cannot be scoped to it (the button is off); it still opens the document at its start.
@@ -213,12 +225,11 @@ export function ChapterList({ item, onOpen, onGenerate, onPractice, listId, mast
       const inside = chapter.sourceIds.length === 0, partial = chapter.partial && item.chapterUnit !== 'text';
       const practisable = !!onPractice && mastery?.chapters?.[chapter.index]?.total > 0;
       return <li key={chapter.index} data-chapter-index={chapter.index}>
-        <Button variant="quiet" block align="start" className="source-doc__row" onClick={() => onOpen(chapter.startSourceId || chapter.sourceIds[0])}>
-          <span>{chapterLabel(chapter, item.chapterUnit)}</span>
-          <small>{[partial && (item.chapterUnit === 'part' ? ui('从文件中间开始') : ui('从页中间开始')),
-            item.chapterUnit === 'text' ? '' : uiFormat(item.chapterUnit === 'part' ? '{0} 部分 · {1} 字符' : '{0} 页 · {1} 字符', [chapter.sourceIds.length, formatNumber(chapter.chars)])].filter(Boolean).join(' · ')}</small>
-          <MasteryLine className="source-doc__mastery" summary={mastery?.chapters?.[chapter.index] ?? null} title={chapterLabel(chapter, item.chapterUnit)} />
-        </Button>
+        <SourcePageButton title={chapterLabel(chapter, item.chapterUnit)} summary={mastery?.chapters?.[chapter.index]}
+          onClick={() => onOpen(chapter.startSourceId || chapter.sourceIds[0])}>
+          {[partial && (item.chapterUnit === 'part' ? ui('从文件中间开始') : ui('从页中间开始')),
+            item.chapterUnit === 'text' ? '' : uiFormat(item.chapterUnit === 'part' ? '{0} 部分 · {1} 字符' : '{0} 页 · {1} 字符', [chapter.sourceIds.length, formatNumber(chapter.chars)])].filter(Boolean).join(' · ')}
+        </SourcePageButton>
         {practisable && <Button size="sm" variant="secondary" iconEnd="arrow-right" className="source-doc__chapter-btn" lock={busy} onClick={() => onPractice(item, chapter)}>{ui('练这一章')}</Button>}
         {onGenerate && <Button size="sm" variant={onPractice && !practisable ? 'secondary' : 'quiet'} iconEnd="arrow-right" className="source-doc__chapter-btn" disabled={inside} lock={busy}
           title={inside ? (item.chapterUnit === 'text' ? ui('这份资料是一整段文字，出题仍以整份资料为单位') : ui('这一章在同一页内，不能单独出题')) : undefined}
@@ -270,6 +281,9 @@ const sameCompanionTarget = (a, b) => a === b || (!!a && !!b
  * carries `.is-narrow` and ui/sources.css follows it.
  */
 export const ROWS_NARROW = 681;
+/** Below this width of the column, 「筛选与分组」 beside the search box is its icon: its words would leave the course and the box too little room. One width
+    for both languages, with room to spare: how wide the words are depends on the fonts of the machine (a narrower line cut the course on Linux). */
+const TOOLS_TIGHT = 440;
 const ROW_PROPS = ['item', 'source', 'isNew', 'organizing', 'selected', 'mastery', 'coverage', 'topUp', 'canIndex', 'indexLink', 'slot', 'advice', 'retrieval', 'courses', 'defaultCourse', 'canGenerate', 'canPractice', 'canSegment', 'canRename', 'actions', 'pinned', 'pinFirst', 'pinLast', 'dragging', 'dropMark', 'custom', 'showExtraCourseBadges', 'folderDrag', 'canMoveFolder'];
 
 /**
@@ -308,14 +322,25 @@ export const DocumentRow = memo(function DocumentRow({ item, source, companionTa
     if (!isNew || !row.current) return undefined;
     // In one scroll, not an animation, and re-checked once frames settle in case an open chunked group right above appended a batch (#900, #930).
     const jump = scrollToAnchor(row.current, { block: "center" });
-    row.current.querySelector(".source-main")?.focus({ preventScroll: true });
-    return jump.cancel;
+    const focusRow = () => main.current?.focus({ preventScroll: true });
+    // The refreshed list can render before the import dialog closes. Outside
+    // buttons are inert until the native dialog releases focus.
+    const dialog = row.current.ownerDocument.querySelector('dialog:modal');
+    if (dialog) dialog.addEventListener('close', focusRow, { once: true });
+    else focusRow();
+    return () => {
+      dialog?.removeEventListener('close', focusRow);
+      jump.cancel();
+    };
   }, [isNew]);
   // The courses and 用于 piece of the facts ellipsises on its own; once it is cut, a hover tip says all of it.
   const coursesRef = useRef(null);
   const coursesText = [item.courses.join(' · ') || ui('未分类'), item.coursesInferred ? ui('推断归属') : '',
     item.usedBy.length ? uiFormat('用于 {0}', [item.usedBy.map(deck => deck.title).join(' · ')]) : ''].filter(Boolean).join(' · ');
   const coursesCut = useCut(coursesRef, coursesText);
+  const fullName = name !== item.title ? item.title : '';
+  const fullNameId = fullName ? `${listId}-full-name` : undefined;
+  const factsTip = coursesCut ? [coursesText, titleFocus && fullName].filter(Boolean).join('\n') : '';
   const corrections = source?.audio ? uiFormat("校对 {0} 处", [source.audio.corrections?.appliedCount ?? 0]) : "";
   // The facts only (#676): what it is, how big, and how it relates to the others. What the learner has to check is a Badge beside the title (below), the start of the text is not in the row.
   const details = [uiFormat("{0} 字符", [formatNumber(item.chars)]), corrections, relationNote(relation)].filter(Boolean);
@@ -340,20 +365,25 @@ export const DocumentRow = memo(function DocumentRow({ item, source, companionTa
           <Icon name={item.format === "audio" ? "audio" : "file"} size={20} className="source-doc__icon" />
           <RenameField title={item.title} original={item.renamedFrom} label={uiFormat('重命名「{0}」', [name])}
             onSave={async title => { await editor.save(title); setEditing(false); }} onRestore={async () => { await editor.restore(); setEditing(false); }} onCancel={() => setEditing(false)} />
-        </div> : <button ref={main} className="source-main" onClick={openRow} aria-keyshortcuts={editor ? 'F2' : undefined}
+        </div> : <Button variant="surface" ref={main} className="source-main" onClick={openRow} aria-describedby={fullNameId} aria-keyshortcuts={editor ? 'F2' : undefined}
           onFocus={event => setTitleFocus(event.currentTarget.matches(':focus-visible'))} onBlur={() => setTitleFocus(false)}
           onKeyDown={event => { if (event.key === 'Escape') setTitleFocus(false); if (editor && startsEditing(event)) { event.preventDefault(); startEditing(); } }}>
           <Icon name={item.format === "audio" ? "audio" : "file"} size={20} className="source-doc__icon" />
           <span>
-            <strong className="source-title" title={item.title}>{pinned && <span className="source-pin" role="img" aria-label={ui('已置顶')}><Icon className="sh-icon--inline" name="pin" /></span>}{name}{isNew && <Badge size="sm" className="source-new">{ui("刚导入")}</Badge>}{notes.map(note => <Badge key={note} tone="warning" size="sm" icon wrap className="source-note">{note}</Badge>)}</strong>
+            <strong className="source-title">
+              {pinned && <span className="source-pin" role="img" aria-label={ui('已置顶')}><Icon className="sh-icon--inline" name="pin" /></span>}
+              {fullName ? <Tooltip layer group="source-facts" id={fullNameId} content={fullName} forceOpen={titleFocus && !coursesCut}><span>{name}</span></Tooltip> : name}
+              {isNew && <Badge size="sm" className="source-new">{ui("刚导入")}</Badge>}
+              {notes.map(note => <Badge key={note} tone="warning" size="sm" icon wrap className="source-note">{note}</Badge>)}
+            </strong>
             {/* One line of facts under the title (#570): where it belongs, then what it is and how big; each part ellipsises on its own. */}
             <span className="source-doc__meta">
-              <small ref={coursesRef}><Tooltip layer group="source-facts" anchorClassName="source-doc__facts-tip" content={coursesCut ? coursesText : ''} forceOpen={titleFocus}><span>{coursesText}</span></Tooltip>{showExtraCourseBadges && item.courses.length > 1 && item.courses.slice(1).map(extra => <Badge key={extra} size="sm" className="source-course-extra">{extra}</Badge>)}</small>
+              <small ref={coursesRef}><Tooltip layer group="source-facts" anchorClassName="source-doc__facts-tip" content={factsTip} forceOpen={titleFocus}><span>{coursesText}</span></Tooltip>{showExtraCourseBadges && item.courses.length > 1 && item.courses.slice(1).map(extra => <Badge key={extra} size="sm" className="source-course-extra">{extra}</Badge>)}</small>
               <small className={gap ? "source-doc__facts--gap" : undefined}>{sourceFormatLabel(item)}{gap &&<>{" · "}<Tooltip layer content={pageGapHint(item)}><span className="source-doc__gap" tabIndex={0}>{gap}</span></Tooltip></>}{details.length > 0 && ` · ${details.join(" · ")}`}</small>
             </span>
-            {item.renamedFrom && <small className="source-original" title={item.renamedFrom}>{originalNote(item)}</small>}
+            {item.renamedFrom && <small className="source-original">{originalNote(item)}</small>}
           </span>
-        </button>}
+        </Button>}
         {/* The row's actions, beside the title (line 1) on a wide row: before the status line in the DOM too, so Tab goes title, actions, then the index link under them. */}
         <div className="source-doc__actions">
           {/* ONE action beside the title (#1083): 为没覆盖的部分补题 where a published deck leaves part of the material without questions (a NEW draft, the deck's
@@ -400,10 +430,9 @@ export const DocumentRow = memo(function DocumentRow({ item, source, companionTa
           onPractice={canPractice ? actions.practiceChapter : undefined} listId={listId} mastery={mastery} />}
         {pagesOpen && !chaptered && <ul id={listId} className="source-doc__page-list" role="region" aria-label={ui('页面列表')} tabIndex={0}>
           {item.pages.map(page => <li key={page.sourceId}>
-            <Button variant="quiet" block align="start" className="source-doc__row" onClick={() => actions.open(page.sourceId)}>
-              <span>{pageLabel(item, page)}</span><small>{uiFormat("{0} 字符", [formatNumber(page.chars)])}</small>
-              <MasteryLine className="source-doc__mastery" summary={mastery?.pages?.[page.sourceId] ?? null} title={pageLabel(item, page)} />
-            </Button>
+            <SourcePageButton title={pageLabel(item, page)} summary={mastery?.pages?.[page.sourceId]} onClick={() => actions.open(page.sourceId)}>
+              {page.hasImages ? `${uiFormat("{0} 字符", [formatNumber(page.chars)])} · ${ui('含未识别图片')}` : uiFormat("{0} 字符", [formatNumber(page.chars)])}
+            </SourcePageButton>
           </li>)}
         </ul>}
       </div>}
@@ -470,10 +499,10 @@ export function BatchRemoveDialog({ items, onClose, onRemoved, canRemove: canRem
 
 /** The head of a group of rows (a course, folder, day, or the pinned ones): one button that opens and closes it. */
 function GroupHead({ expanded, onToggle, className = '', children }) {
-  return <button className={className ? `source-group-head ${className}` : "source-group-head"} aria-expanded={expanded} onClick={onToggle}>
+  return <Button variant="surface" className={className ? `source-group-head ${className}` : "source-group-head"} aria-expanded={expanded} onClick={onToggle}>
     <Icon name="caret" size={14} className="sh-caret" />
     {children}
-  </button>;
+  </Button>;
 }
 
 export default function Sources({ data, setModal, sourceForm, openAgent, onGenerate, onPractice, onOpenSources, onLegacyRetry, onOpenSettings, onBuildIndex, highlight }) {
@@ -504,6 +533,7 @@ export default function Sources({ data, setModal, sourceForm, openAgent, onGener
   // One measure for the page: the width of the study container, which is what the container queries of ui/sources.css read.
   const pageRef = useRef(null);
   const narrow = useNarrow(pageRef, ROWS_NARROW, { content: true });
+  const tight = useNarrow(pageRef, TOOLS_TIGHT, { content: true });
   const allItems = useMemo(() => groupSourcesByDocument(data.sources), [data.sources]);
   const sourceFlags = useMemo(() => buildSourceFlags(data.sources), [data.sources]);
   const items = useMemo(() => allItems.filter(item => item.archived === showArchived), [allItems, showArchived]);
@@ -680,6 +710,17 @@ export default function Sources({ data, setModal, sourceForm, openAgent, onGener
   const activeOrganizeJob = snapshotOrganizeJob || (optimisticOrganizeJob && LIVE_MATERIAL_JOB_STATUSES.has(optimisticOrganizeJob.contract?.status || optimisticOrganizeJob.status) ? optimisticOrganizeJob : null);
   const pendingOrganizeKey = pendingOrganize ? String(pendingOrganize.jobId || pendingOrganize.createdAt || 'pending') : '';
   const [organizing, setOrganizing] = useState(() => Boolean(activeOrganizeJob || pendingOrganize || consumeOpenSourcesOrganize()));
+  // The filter fold remembers the learner’s choice independently of the bulk organizer.
+  const [toolsState, setToolsState] = useState(() => ({ root: data.root, open: readToolsOpen(data.root) }));
+  const toolsOpen = toolsState.root === data.root ? toolsState.open : readToolsOpen(data.root);
+  const chooseTools = open => { writeJSON(toolsOpenKey(data.root), open, browserStorage()); setToolsState({ root: data.root, open }); };
+  const toolsId = useId(), organizerId = useId();
+  useEffect(() => {
+    if (typeof document === 'undefined') return undefined;
+    const reveal = event => { if (event.detail?.anchors?.includes('sources-organize')) flushSync(() => setOrganizing(true)); };
+    document.addEventListener(REVEAL_ANCHORS_EVENT, reveal);
+    return () => document.removeEventListener(REVEAL_ANCHORS_EVENT, reveal);
+  }, []);
   const [selected, setSelected] = useState([]);
   const [courseText, setCourseText] = useState(''), [proposals, setProposals] = useState(null);
   const [organizeStartingCount, setOrganizeStartingCount] = useState(0);
@@ -883,20 +924,23 @@ export default function Sources({ data, setModal, sourceForm, openAgent, onGener
   // One document (its row) or the checked ones (整理 panel) go through the same notice (ui/archive-entries.js); several have no single dialog, so permanent delete stays per document.
   const offerArchived = items => offerDocumentsArchived({ toast, items, onRemove: setRemoving,
     restore: async () => { await call('source.archive', { sourceIds: idsOfDocuments(items), archived: false }); Promise.resolve(refresh?.()).catch(() => {}); return true; },
-    focus: items.length === 1 ? rowMenu(items[0].key) : () => document.querySelector('.source-organize > summary') });
+    // Batch archive returns focus to the button that opened the organizer — or, where a docked column keeps it inside 更多, to that 更多. Asked for in that
+    // order: one combined selector answers with whichever stands first in the header, which is 更多 even while the organizer's own button is beside it.
+    focus: items.length === 1 ? rowMenu(items[0].key)
+      : () => document.querySelector('[data-tour="sources-organize-toggle"]') || document.querySelector('[data-sources-more]') });
   const closeRemoving = () => {
     const was = removing;
     setRemoving(null);
     if (was?.fromNotice) setTimeout(() => { (rowMenu(was.key)() || document.querySelector('[data-archive-toggle]'))?.focus?.(); }, 30);
   };
   latest.current = { offerArchived, setModal, byId, act, onGenerate, onPractice, toast, onOpenSettings, onBuildIndex, renameFor, drag, pinKeys: pins, shownPins: pinned.map(item => item.key) };
-  const practiceMaterialCards = async ({ item, params, only, empty, capped }) => {
+  const practiceMaterialCards = async ({ item, params, only, place = displayTitle(item.title), empty, capped }) => {
     const { act, onPractice: startPractice, toast: say } = latest.current;
     const view = await act('materials.pages.cards', { documentId: item.documentId || item.key, ...(item.sourceIds?.[0] ? { sourceId: item.sourceIds[0] } : {}), ...params }, undefined, { refreshAfter: false });
     if (!view) return;
     const { refs, totalUnique, capped: truncated } = pickPracticeRefs(view.cards || [], { only });
     if (!refs.length) { say.info(empty); return; }
-    const result = startPractice?.(refs);
+    const result = startPractice?.(refs, { place });
     if (!truncated) return result;
     const notice = uiFormat(capped, [refs.length, totalUnique]);
     if (result && typeof result.then === 'function') {
@@ -916,6 +960,7 @@ export default function Sources({ data, setModal, sourceForm, openAgent, onGener
     // 练这一章 / 练整份资料 / 练待巩固的题: ask which questions the chapter or whole document owns (materials.pages.cards), prioritize urgency, and cap at 200.
     practiceChapter: (item, chapter) => practiceMaterialCards({
       item,
+      place: chapter.title || displayTitle(item.title),
       params: { chapter: chapter.index },
       only: 'all',
       empty: ui('这一章现在没有可练的题（已斩或已归档的不算）。可以先用这份资料出题。'),
@@ -932,7 +977,7 @@ export default function Sources({ data, setModal, sourceForm, openAgent, onGener
       item,
       params: {},
       only: 'urgent',
-      empty: ui('这份资料暂时没有薄弱或到期题，可以在菜单里选「练整份资料」。'),
+      empty: ui('这份资料没有薄弱或到期题，可以在菜单里选「练整份资料」。'),
       capped: '这份资料可练题目较多，本次先练最需巩固的 {0} 道（共 {1} 道）。',
     }),
     archive: async item => {
@@ -1021,6 +1066,9 @@ export default function Sources({ data, setModal, sourceForm, openAgent, onGener
   };
   const openCompanions = () => setModal({ type: "companionBuild", course: scope === '*' ? (data.focus?.course || '') : scope });
   const archiveLabels = [uiFormat('已归档（{0}）', [archivedCount]), ui('返回资料')], archiveLabel = archiveLabels[showArchived ? 1 : 0];
+  // What hides rows while 「筛选与分组」 is shut is said under the search box, with one way back. Grouping and sorting hide nothing.
+  const facetsSaid = [...facetNames([[typeOptions, activeTypeScope], [categoryOptions, activeCategoryScope]]), ...(activeReviewFilter ? [ui('待巩固')] : [])];
+  const clearFacets = () => { setTypeScope(ALL_FACET); setCategoryScope(ALL_FACET); setReviewOnly(false); };
   const requestDeleteFolder = (folder, count) => {
     if (count > 0) { setDeletingFolder({ folder, count }); return; }
     act('source.folder.delete', { folder });
@@ -1032,10 +1080,11 @@ export default function Sources({ data, setModal, sourceForm, openAgent, onGener
     return dayLabel(key);
   };
   // The header's actions sit on the title's row: all of them when they fit beside the title in this language and width, else 添加资料 with one 更多 before it
-  // (#1083). Either way 添加资料 is last, at the right edge; whether they fit is measured (ui/use-row-fit.js) on a hidden copy of the full set, not guessed
-  // from the page's width, and never by drawing the visible set again.
+  // (#1083), with 批量整理 between the two where that fits too, else inside 更多 (#1753). Either way 添加资料 is last, at the right edge; whether a set fits is
+  // measured (ui/use-row-fit.js) on a hidden copy of it, not guessed from the page's width, and never by drawing the visible set again.
   const groupsLabels = [ui("全部展开"), ui("全部收起")], groupsLabel = groupsLabels[allOpen ? 1 : 0], manyGroups = scopeView.groupKeys.length > 1;
-  const fullHeader = useRowFit(pageRef, '.sources-page__header .sh-page-header__title-row', '.sources-page__fit > .sh-page-header__actions');
+  const fullHeader = useRowFit(pageRef, '.sources-page__header .sh-page-header__title-row', '.sources-page__fit:not(.sources-page__fit--compact) > .sh-page-header__actions');
+  const organizeBeside = useRowFit(pageRef, '.sources-page__header .sh-page-header__title-row', '.sources-page__fit--compact > .sh-page-header__actions');
   // The full set: `live` on the title row; otherwise the copy it is measured on, without handlers or the anchors 找功能 and the tour look for. In the copy a
   // button that changes its words is as wide as the wider of them, and 全部展开 is there when either view of the archive has it, so a choice in 更多
   // (opening or leaving the archive, expanding every group) never swaps the header under the focus (#1083, round 5).
@@ -1045,28 +1094,49 @@ export default function Sources({ data, setModal, sourceForm, openAgent, onGener
       {...(live && { 'data-archive-toggle': '', 'data-tour': 'sources-archived', onClick: toggleArchived })}>{live ? archiveLabel : either(archiveLabels)}</Button>
     {(live ? manyGroups : scopeView.groupsInEither) && <Button variant="quiet" icon="list" onClick={live ? toggleGroups : undefined}>{live ? groupsLabel : either(groupsLabels)}</Button>}
     <Button variant="secondary" icon="play" onClick={live ? openCompanions : undefined}>{ui("交互伴学")}</Button>
+    {organizeToggle(live)}
     {live ? addButton : <AddSourceButton variant="primary" />}
   </>;
+  const organizeLabel = ui('批量整理');
+  const organizeToggle = live => {
+    if (!(live ? items.length : allItems.length)) return null;
+    const props = live ? {
+      'data-tour': 'sources-organize-toggle', 'aria-expanded': organizing,
+      'aria-controls': organizing ? organizerId : undefined, onClick: () => setOrganizing(open => !open),
+    } : {};
+    return tight ? <IconButton icon="checklist" label={organizeLabel} {...props} />
+      : <Button variant="quiet" icon="checklist" {...props}>{organizeLabel}</Button>;
+  };
+  const organizeInMenu = !organizeBeside && items.length > 0;
+  const menuActions = { archived: toggleArchived, groups: toggleGroups, companions: openCompanions, organize: () => setOrganizing(open => !open) };
+  // One 更多 for the compact header and for its measured copy (closed and without the anchor 找功能 looks for).
+  const moreMenu = live => <Menu label={ui('更多')} data-tour={live ? 'sources-archived' : undefined}
+    items={[{ id: 'archived', icon: showArchived ? 'arrow-left' : 'archive', label: archiveLabel, attrs: { 'data-archive-toggle': '' } },
+      ...(manyGroups ? [{ id: 'groups', icon: 'list', label: groupsLabel }] : []),
+      { id: 'companions', icon: 'play', label: ui("交互伴学") },
+      ...(organizeInMenu ? [{ id: 'organize', label: organizeLabel, checked: organizing, attrs: { 'data-tour': 'sources-organize-toggle' } }] : [])]}
+    onSelect={id => menuActions[id]?.()}
+    trigger={({ props, ref }) => <Button ref={ref} variant="quiet" data-sources-more={live ? '' : undefined} {...props}>{ui('更多')}</Button>} />;
   const headerActions = fullHeader
     ? fullActions(true)
     : <>
-      <Menu label={ui('更多')} data-tour="sources-archived"
-        items={[{ id: 'archived', icon: showArchived ? 'arrow-left' : 'archive', label: archiveLabel, attrs: { 'data-archive-toggle': '' } },
-          ...(manyGroups ? [{ id: 'groups', icon: 'list', label: groupsLabel }] : []),
-          { id: 'companions', icon: 'play', label: ui("交互伴学") }]}
-        onSelect={id => (id === 'archived' ? toggleArchived : id === 'groups' ? toggleGroups : openCompanions)()}
-        trigger={({ props, ref }) => <Button ref={ref} variant="quiet" {...props}>{ui('更多')}</Button>} />
+      {moreMenu(true)}
+      {!organizeInMenu && organizeToggle(true)}
       {addButton}
     </>;
   return (
-    <section ref={pageRef} className={`page sources-page${narrow ? ' is-narrow' : ''}`}>
+    <section ref={pageRef} className={`page sources-page${narrow ? ' is-narrow' : ''}${tight ? ' is-tight' : ''}`}>
       <PageHeader className={`sources-page__header sh-page-header--measured${fullHeader ? '' : ' sh-page-header--compact-actions'}`} title={ui("资料")}
         description={joinSummary(ui("题目从这里生长。原文与引用一直保留。"), items.length > 0 ? groupSummaryDescription({ mode: groupMode, summary: scopeSummary }) : "")}
         actions={headerActions} actionsOnTitleRow />
       <div className="sources-page__fit" aria-hidden="true" inert><div className="sh-page-header__actions">{fullActions(false)}</div></div>
+      <div className="sources-page__fit sources-page__fit--compact" aria-hidden="true" inert><div className="sh-page-header__actions">
+        {moreMenu(false)}{organizeToggle(false)}<AddSourceButton variant="primary" />
+      </div></div>
       {gap && <IndexGapLine count={gap.count} canIndex={indexCoverage?.canIndex} onGo={() => onBuildIndex(gap.course)} />}
       {(items.length > 0 || (groupMode === 'folder' && !showArchived && materialFolders.folders.length > 0)) && <>
-        {/* 课程范围 and 筛选资料 are one small form: the label in one column, both controls in the next, at one left edge and one width (#1085). */}
+        {/* 课程范围 and 筛选资料 are one small form: the label in one column, both controls in the next, at one left edge and one width (#1085). They are all that
+            stands over the list by default (#1694): everything else is behind 「筛选与分组」, on the line of the search box. */}
         <div className="page-scope-form sources-toolbar">
         <PageScope value={scope} onChange={setScope} courses={data.focus?.courses} />
         <div className="sources-filter">
@@ -1089,16 +1159,24 @@ export default function Sources({ data, setModal, sourceForm, openAgent, onGener
             <Button variant="quiet" size="sm" icon="close" aria-label={ui('清除筛选')} title={ui('清除筛选')} onClick={() => setQuery('')} />
           </span>}
         </div>
+          <Tooltip layer anchorClassName="sources-tools-anchor" content={tight ? ui('筛选与分组') : ''}>
+            <Button variant="quiet" size="sm" icon="filter" className={`material-facets-toggle sources-tools-toggle${facetsSaid.length ? ' is-on' : ''}`}
+              aria-expanded={toolsOpen} aria-controls={toolsId} data-tour="sources-tools" onClick={() => chooseTools(!toolsOpen)}>
+              <span className="sources-tools-toggle__label">{ui('筛选与分组')}</span>
+            </Button>
+          </Tooltip>
         </div>
-        {showCategoryBar && <MaterialCategoryBar className="sources-facets" items={courseScoped} targetItems={scoped}
+        {!toolsOpen && facetsSaid.length > 0 && <FacetsOnLine className="sources-tools-said" names={facetsSaid} onClear={clearFacets} />}
+        <div id={toolsId} className="sources-tools">
+        {showCategoryBar && <MaterialCategoryBar open={toolsOpen} className="sources-facets" items={courseScoped} targetItems={scoped}
           course={scope === '*' || scope === '' ? '' : scope}
           materialFolders={materialFolders} sourceFlags={sourceFlags}
           typeOptions={typeOptions} categoryOptions={categoryOptions}
           typeScope={activeTypeScope} onTypeScopeChange={setTypeScope}
           categoryScope={activeCategoryScope} onCategoryScopeChange={setCategoryScope}
           modelReady={modelReadiness(data).ready} />}
-        <div className="sources-view-bar">
-          <SegmentedControl size="sm" wrap label={ui('分组方式')} value={groupMode} onChange={chooseGroupMode} options={[
+        {toolsOpen && <div className="sources-view-bar">
+          <SegmentedControl size="sm" wrap className="sources-view-bar__group" label={ui('分组方式')} value={groupMode} onChange={chooseGroupMode} options={[
             { value: 'course', label: ui('按课程') },
             { value: 'folder', label: ui('按文件夹') },
             { value: 'day', label: ui('按导入日期') },
@@ -1110,37 +1188,39 @@ export default function Sources({ data, setModal, sourceForm, openAgent, onGener
             { value: 'review', label: ui('待巩固优先') },
           ]} />
           {!showArchived && (urgentScopedCount > 0 || reviewOnly) && (
-            <Chip size="sm" className="sources-view-bar__review" selected={reviewOnly} onClick={() => setReviewOnly(current => !current)}>
+            <Button aria-pressed={reviewOnly} className="sources-view-bar__review" onClick={() => setReviewOnly(current => !current)}>
               {uiFormat('只看待巩固（{0}）', [urgentScopedCount])}
-            </Chip>
+            </Button>
           )}
           {groupMode === 'folder' && !showArchived && !!(act || call) && (
-            <Button size="sm" variant="secondary" icon="plus" lock={busy} onClick={() => setCreatingFolder(true)}>{ui('新建文件夹')}</Button>
+            <Button variant="secondary" icon="plus" lock={busy} onClick={() => setCreatingFolder(true)}>{ui('新建文件夹')}</Button>
           )}
+        </div>}
         </div>
-        {items.length > 0 && <details className="source-organize" data-tour="sources-organize" open={organizing || undefined} onToggle={event => setOrganizing(event.currentTarget.open)}>
-          <summary>{showArchived ? ui('批量管理已归档资料') : ui('整理课程归属')}</summary>
-          <p className="muted">{showArchived ? ui('勾选已归档资料后，可批量恢复、统一永久删除，或整理课程归属。') : ui('勾选资料后统一整理。改课程归属时，原文与引用保持不变。')}</p>
-          <p>{uiFormat('已选择 {0} 份资料', [chosen.length])}{' '}
-            <Button disabled={!filtered.length} onClick={() => { setSelected(filtered.map(item => item.key)); setProposals(null); }}>{narrowing ? ui('选择筛选结果') : ui('选择当前范围')}</Button>{' '}
-            {selected.length > 0 && <Button onClick={finish}>{ui('清空选择')}</Button>}
-          </p>
-          <CourseField value={courseText} onChange={setCourseText} courses={data.focus?.courses} multiple disabled={busy} />
-          <div className="source-organization-actions">
-            <Button disabled={!chosen.length} lock={busy} onClick={() => act('source.courses.set', {
-              assignments: courseAssignments(chosen, chosen.map(item => item.key), parseCourses(courseText), byId),
-            }, finish)}>{ui('应用课程归属')}</Button>
-            <Button busy={organizeRunning} disabled={!modelReadiness(data).ready || !chosen.length} lock={busy}
-              data-organize-ai onClick={loadOrganizeSuggestions}>{ui('请 AI 建议')}</Button>
-            <JevSuggestButton enabled={jevOn} disabled={busy || !chosen.length || chosen.length > 100}
-              onClick={() => { setJevNote(''); act('source.organize.jev', { sourceIds: chosen.map(item => item.sourceIds[0]) }, result => {
-                setJevNote(noteText(result));
-                if (result.proposals.length) setProposals(result.proposals.map(proposal => {
-                  const item = items.find(entry => entry.sourceIds.includes(proposal.id));
-                  return { ...proposal, key: item?.key, title: item?.title ?? proposal.title, include: startsIncluded(proposal), courseText: proposal.courses.join('; ') };
-                }));
-              }); }} />
+        {items.length > 0 && organizing && <section className="source-organize" id={organizerId} aria-label={showArchived ? ui('批量管理已归档资料') : organizeLabel} data-tour="sources-organize">
+          <div className="source-organization-actions source-organize__selection">
+            <span aria-live="polite">{uiFormat('已选择 {0} 份资料', [chosen.length])}</span>
+            <Button size="sm" variant="quiet" disabled={!filtered.length} onClick={() => { setSelected(filtered.map(item => item.key)); setProposals(null); }}>{narrowing ? ui('选择筛选结果') : ui('选择当前范围')}</Button>
+            {selected.length > 0 && <Button size="sm" variant="quiet" onClick={finish}>{ui('清空选择')}</Button>}
           </div>
+          {!!chosen.length && <>
+            <CourseField value={courseText} onChange={setCourseText} courses={data.focus?.courses} multiple disabled={busy} />
+            <div className="source-organization-actions">
+              <Button lock={busy} onClick={() => act('source.courses.set', {
+                assignments: courseAssignments(chosen, chosen.map(item => item.key), parseCourses(courseText), byId),
+              }, finish)}>{ui('应用课程归属')}</Button>
+              <Button busy={organizeRunning} disabled={!modelReadiness(data).ready} lock={busy}
+                data-organize-ai onClick={loadOrganizeSuggestions}>{ui('请 AI 建议')}</Button>
+              <JevSuggestButton enabled={jevOn} disabled={busy || chosen.length > 100}
+                onClick={() => { setJevNote(''); act('source.organize.jev', { sourceIds: chosen.map(item => item.sourceIds[0]) }, result => {
+                  setJevNote(noteText(result));
+                  if (result.proposals.length) setProposals(result.proposals.map(proposal => {
+                    const item = items.find(entry => entry.sourceIds.includes(proposal.id));
+                    return { ...proposal, key: item?.key, title: item?.title ?? proposal.title, include: startsIncluded(proposal), courseText: proposal.courses.join('; ') };
+                  }));
+                }); }} />
+            </div>
+          </>}
           {organizeRunning && (
             <div className="source-organize-progress" role="status" aria-live="polite" data-organize-phase="running">
               <div className="source-organize-progress__head">
@@ -1164,26 +1244,28 @@ export default function Sources({ data, setModal, sourceForm, openAgent, onGener
               <Button size="sm" variant="link" onClick={() => setOrganizeError('')}>{ui('关闭')}</Button>
             </InlineMessage>
           )}
-          {!showArchived && <div className="source-folder-actions">
-            <Select className="source-folder-actions__select" aria-label={ui('目标文件夹')} value={batchFolder} onChange={setBatchFolder}
-              options={[{ value: '', label: ui('未归入文件夹') }, ...materialFolders.folders.map(folder => ({ value: folder, label: folder }))]} disabled={busy} />
-            <Button disabled={!chosen.length} lock={busy} onClick={() => act('source.folder.set', {
-              keys: chosen.map(item => item.key),
-              folder: batchFolder || null,
-            }, finish)}>{ui('移入文件夹')}</Button>
-          </div>}
-          <ModelSetupGate variant="compact" feature="organize" model={modelReadiness(data)} />
+          {!!chosen.length && <>
+            {!showArchived && <div className="source-folder-actions">
+              <Select className="source-folder-actions__select" aria-label={ui('目标文件夹')} value={batchFolder} onChange={setBatchFolder}
+                options={[{ value: '', label: ui('未归入文件夹') }, ...materialFolders.folders.map(folder => ({ value: folder, label: folder }))]} disabled={busy} />
+              <Button lock={busy} onClick={() => act('source.folder.set', {
+                keys: chosen.map(item => item.key),
+                folder: batchFolder || null,
+              }, finish)}>{ui('移入文件夹')}</Button>
+            </div>}
+            <ModelSetupGate variant="compact" feature="organize" model={modelReadiness(data)} />
+            {/* 归档所选: the checked documents in one go (a material is archived before it can be deleted; in 已归档, checked ones can be restored or permanently deleted together). */}
+            {!showArchived ? <div className="source-organization-actions source-archive-actions">
+              <Button lock={busy} data-archive-selected onClick={archiveChosen}>{uiFormat('归档所选（{0}）', [chosen.length])}</Button>
+              <span className="muted">{ui('归档会把它们从这个列表收起，可以在「已归档」里恢复。')}</span>
+            </div> : <div className="source-organization-actions source-archive-actions">
+              <Button lock={busy} data-restore-selected onClick={restoreChosen}>{uiFormat('恢复所选（{0}）', [chosen.length])}</Button>
+              <Button variant="danger" lock={busy} data-delete-selected onClick={() => setRemovingBatch(chosen)}>{uiFormat('永久删除所选（{0}）', [chosen.length])}</Button>
+              <span className="muted">{ui('恢复会把它们放回资料列表；永久删除不可撤销。')}</span>
+            </div>}
+          </>}
           {experimental && <JevNote note={jevNote} />}
           {experimental && <JevRunNote jev={shownJevRun} />}
-          {/* 归档所选: the checked documents in one go (a material is archived before it can be deleted; in 已归档, checked ones can be restored or permanently deleted together). */}
-          {!showArchived ? <div className="source-organization-actions source-archive-actions">
-            <Button disabled={!chosen.length} lock={busy} data-archive-selected onClick={archiveChosen}>{chosen.length ? uiFormat('归档所选（{0}）', [chosen.length]) : ui('归档所选')}</Button>
-            <span className="muted">{ui('归档会把它们从这个列表收起，可以在「已归档」里恢复。')}</span>
-          </div> : <div className="source-organization-actions source-archive-actions">
-            <Button disabled={!chosen.length} lock={busy} data-restore-selected onClick={restoreChosen}>{chosen.length ? uiFormat('恢复所选（{0}）', [chosen.length]) : ui('恢复所选')}</Button>
-            <Button variant="danger" disabled={!chosen.length} lock={busy} data-delete-selected onClick={() => setRemovingBatch(chosen)}>{chosen.length ? uiFormat('永久删除所选（{0}）', [chosen.length]) : ui('永久删除所选')}</Button>
-            <span className="muted">{ui('恢复会把它们放回资料列表；永久删除不可撤销。')}</span>
-          </div>}
           {shownProposals && <div className="source-course-proposals" data-organize-phase="review">
             <p className="muted">{ui('建议尚未保存，可先修改课程，再确认应用。')}</p>
             {shownProposals.map(proposal => <div key={proposal.id}>
@@ -1199,7 +1281,7 @@ export default function Sources({ data, setModal, sourceForm, openAgent, onGener
               <Button variant="quiet" lock={busy} data-discard-organize onClick={dismissOrganizeProposals}>{ui('放弃建议')}</Button>
             </div>
           </div>}
-        </details>}
+        </section>}
         {items.length > 0 && !courseScoped.length && <p className="muted">{ui('这个范围还没有资料。可切换到全部课程查看。')}</p>}
         {items.length > 0 && courseScoped.length > 0 && !scoped.length && <p className="muted">{ui('当前类型与分类组合下没有匹配的资料，可调整筛选条件。')}</p>}
         {items.length > 0 && scoped.length > 0 && !filtered.length && (
@@ -1209,8 +1291,7 @@ export default function Sources({ data, setModal, sourceForm, openAgent, onGener
         )}
       </>}
       <AudioJobs data={data} openAgent={openAgent} onOpenSources={onOpenSources} onLegacyRetry={onLegacyRetry} onGenerate={onGenerate} />
-      <PdfConvertJobs data={data} act={act} onOpenSources={onOpenSources} onOpenSettings={onOpenSettings} onGenerate={onGenerate} />
-      <PdfConvertHistory data={data} act={act} onOpenSources={onOpenSources} onOpenSettings={onOpenSettings} collapsible hideWhenEmpty />
+      <PdfConvertSection data={data} onOpenSources={onOpenSources} onOpenSettings={onOpenSettings} onGenerate={onGenerate} />
       {!items.length && !(groupMode === 'folder' && !showArchived && materialFolders.folders.length > 0) ? (
         <section className="sources-empty" data-tour="sources-list">
           <div className="sources-empty__intro">
@@ -1273,7 +1354,7 @@ export default function Sources({ data, setModal, sourceForm, openAgent, onGener
                 ) : head}
                 {expanded && (g.rows.length > 0
                   ? <ChunkedRows items={g.rows} resetKey={chunkKey} reveal={rowOf(g.rows, fresh)} anchors={anchorsOf(g.rows)} render={item => renderRow(item)} />
-                  : <p className="source-group__empty muted">{ui('暂无资料。可将资料拖拽到此，或从行菜单移入。')}</p>)}
+                  : <p className="source-group__empty muted">{ui('这里没有资料。可以把资料拖到这里，或从行菜单移入。')}</p>)}
               </div>
             );
           })}

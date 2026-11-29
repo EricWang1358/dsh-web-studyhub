@@ -7,7 +7,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { loadUi } from './helpers/ui-module.mjs';
 
 const ui = await loadUi(`
-  export { moreItems } from './ui/book/BookMore.jsx';
+  export { bookToolItems } from './ui/book/BookMore.jsx';
   export { CheatView } from './ui/book/book-views.jsx';
   export { StudyServicesContext } from './ui/study-context.jsx';
   export { cheatSheetPage } from './ui/book/cheat-sheet-file.js';
@@ -22,10 +22,10 @@ const BOOK = { status: 'ok', title: '体系结构', language: 'zh', unplaced: { 
   nodes: [{ hid: 'h2', title: '什么是架构', number: '1', depth: 1, leaf: true, gen: '', mine: '', qa: '', children: [],
     cards: [{ item: 'i00000000001', name: '架构', plain: '骨架', code: 'K001', hid: 'h2' }] }] };
 
-test('更多 › 速查表 is in 整本书 next to 速查页…, and only when the book has a sheet', () => {
-  assert.ok(!ids(ui.moreItems({})).includes('cheat'));
-  const items = ui.moreItems({ cheat: true }), list = ids(items);
-  assert.ok(list.indexOf('cheat') > list.indexOf('lookup') && list.indexOf('cheat') < list.indexOf('export'), 'between 速查页… and 导出…');
+test('Book tools offers 速查表 only when the book has a sheet', () => {
+  assert.ok(!ids(ui.bookToolItems({})).includes('cheat'));
+  const items = ui.bookToolItems({ cheat: true }), list = ids(items);
+  assert.ok(list.includes('cheat'), 'offered in Book tools');
   assert.equal(items.find(item => item.id === 'cheat').label, '速查表');
   assert.ok(!items.find(item => item.id === 'cheat').label.endsWith('…'), 'it opens no dialog first, it takes the page');
 });

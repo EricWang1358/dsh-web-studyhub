@@ -360,6 +360,7 @@ describe('#1309 text truncation & code wrapping regressions', () => {
       );
       try {
         const frame = await h80.waitFor((s) => s.includes(answerPrefix));
+        assert.ok(frame.includes(language === 'en' ? 'Needs practice' : '薄弱'), frame);
         const compact = frame.replace(/[│|\r\n\s]+/g, '');
         assert.ok(compact.includes('结尾完整可见'), `Long userAnswer was truncated at 80 cols (${language}, ascii=${asciiMode}):\n${frame}`);
         assert.ok(compact.includes('舍入策略详解'), `Full panel subtitle should remain readable at 80 cols (${language}, ascii=${asciiMode}):\n${frame}`);

@@ -4,9 +4,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { StudyService } from "../lib/service.js";
-import { cognitiveLevel, debriefRules, evidenceWindows, runMetrics, learnerAnswer, writeNudge, writeDebrief } from "../lib/coach.js";
+import { cognitiveLevel, threadView, debriefRules, evidenceWindows, runMetrics, learnerAnswer, writeNudge, writeDebrief } from "../lib/coach.js";
 import { emptyLearner, normalizeLearner, LEARNER_PREFERENCES_MAX, LEARNER_PREFERENCE_MAX_CHARS } from "../lib/learner.js";
-import { LATEST_VERSION } from "../lib/store.js";
 import { writesFor } from "../lib/runtime/domain-contracts.js";
 import { assistantRefusal } from "../lib/assistant-boundary.js";
 import { libraryContracts } from "../lib/study-contracts.js";
@@ -16,6 +15,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { loadUi } from "./helpers/ui-module.mjs";
 import { inApp } from "./helpers/fake-app.mjs";
+import { until } from "./helpers/wait.mjs";
 
 const source = {
   id: "src",
@@ -697,6 +697,83 @@ async function flakySetup(t, wrap) {
 }
 const isRewrite = (prompt) => prompt.includes("反馈标签");
 
+test("a coach rewrite is not re-asked if its question is slain during the model call", async (t) => {
+  let calls = 0;
+  const { service } = await flakySetup(t, (base) => async (system, prompt, options) => {
+    if (!isRewrite(prompt)) return base(system, prompt, options);
+    if (++calls === 1) await service.call("card.slay", { deckId: "d", cardId: "q2" });
+    return JSON.stringify({ patch: { hint: "Think about what manages the history." }, summary: "Refined the hint" });
+  });
+  await service.call("coach.feedback", { deckId: "d", cardId: "q2", vote: "down", tags: ["stem-vague"] });
+  const status = await service.call("coach.prepare");
+  assert.equal(calls, 1);
+  const task = status.tasks.findLast((entry) => entry.kind === "rewrite");
+  assert.equal(task.status, "failed");
+  assert.match(task.message, /恢复/);
+});
+
+test("a delayed rewrite cannot follow a card after its deck is merged", async (t) => {
+  const held = Promise.withResolvers();
+  const newHint = "Use the distinction between storage and restoration.";
+  let calls = 0;
+  const { service } = await flakySetup(t, base => async (system, prompt, options) => {
+    if (!isRewrite(prompt)) return base(system, prompt, options);
+    const first = ++calls === 1;
+    if (first) await held.promise;
+    const hint = first ? "The answer from the old deck." : newHint;
+    return JSON.stringify({ patch: { hint }, summary: hint });
+  });
+  const ref = (deckId) => ({ deckId, cardId: "q1" });
+  const feedback = (deckId, tag) => service.call("coach.feedback", { ...ref(deckId), vote: "down", tags: [tag] });
+  try {
+    await service.call("draft.save", { deck: { id: "d2", title: "Patterns 2", cards: [quiz(6, "Destination starter question")] } });
+    await publishFixture(service, "d2");
+    await feedback("d", "stem-vague");
+    await until(() => calls === 1, "the rewrite on the original deck");
+    await service.call("deck.merge", { sourceIds: ["d"], targetId: "d2" });
+    await feedback("d2", "bad-options");
+    await until(async () => (await service.call("card.get", ref("d2"))).card.hint === newHint, "the rewrite in the merged deck");
+  } finally {
+    held.resolve();
+    await service.coachIdle();
+  }
+  const state = await service.store.read();
+  assert.equal(calls, 2, "a stale result does not send another request");
+  assert.equal(state.decks[0].cards.find(card => card.id === "q1").hint, newHint);
+  assert.deepEqual(state.coach.filter(note => note.type === "update").map(note => note.deckId), ["d2"]);
+  assert.deepEqual(state.inbox.filter(note => note.kind === "rewrite").map(note => note.deckId), ["d2"]);
+});
+
+test("a coach rewrite keeps a learner edit made during its model call", async (t) => {
+  const ref = { deckId: "d", cardId: "q1" };
+  const learnerHint = "Think of the caretaker’s responsibility.";
+  let calls = 0;
+  const { service } = await flakySetup(t, base => async (system, prompt, options) => {
+    if (!isRewrite(prompt)) return base(system, prompt, options);
+    if (++calls === 1) await service.call("card.update", { ...ref, patch: { hint: learnerHint }, reason: "learner edit" });
+    return JSON.stringify({ patch: { hint: "An outdated hint from the model." }, summary: "Refined the hint" });
+  });
+  await service.call("coach.feedback", { ...ref, vote: "down", tags: ["stem-vague"] });
+  const status = await service.call("coach.prepare");
+  assert.equal(calls, 1);
+  assert.match(status.tasks.findLast(task => task.kind === "rewrite").message, /改写已丢弃/);
+  assert.equal((await service.call("card.get", ref)).card.hint, learnerHint);
+});
+
+test("an unreadable rewrite response does not retry after the card has changed", async (t) => {
+  const ref = { deckId: "d", cardId: "q1" };
+  let calls = 0;
+  const { service } = await flakySetup(t, base => async (system, prompt, options) => {
+    if (!isRewrite(prompt)) return base(system, prompt, options);
+    if (++calls === 1) await service.call("card.update", { ...ref, patch: { hint: "Use the learner’s own reminder." }, reason: "learner edit" });
+    return "This is not the requested JSON.";
+  });
+  await service.call("coach.feedback", { ...ref, vote: "down", tags: ["stem-vague"] });
+  const status = await service.call("coach.prepare");
+  assert.equal(calls, 1);
+  assert.match(status.tasks.findLast(task => task.kind === "rewrite").message, /改写已丢弃/);
+});
+
 test("an empty model reply during a feedback rewrite is retried instead of failing the task", async (t) => {
   let empties = 1;
   const { service } = await flakySetup(t, (base) => async (system, prompt, options) => {
@@ -757,7 +834,6 @@ test("feedback rewrites for different cards run in parallel, capped at three", a
 
 
 test("learner.preferences stores deduplicated free-form preferences, clears on coach.forget, and documents the explicit consent rule", async (t) => {
-  assert.equal(LATEST_VERSION, 5);
   assert.deepEqual(emptyLearner().preferences, []);
   const normalized = normalizeLearner({
     preferences: ["  先给直觉例子再推导  ", "", "先给直觉例子再推导", 42, "a".repeat(200), ...Array.from({ length: 20 }, (_, i) => `pref-${i}`)],
@@ -773,6 +849,7 @@ test("learner.preferences stores deduplicated free-form preferences, clears on c
   assert.ok(libraryContracts.learning.length < 6000, `libraryContracts.learning is ${libraryContracts.learning.length} chars`);
 
   const { service } = await setup(t, { coach: false });
+  assert.equal((await service.store.read()).version, 5);
   assert.deepEqual((await service.call("coach.profile")).preferences, []);
 
   const saved = await service.call("coach.preferences", {
@@ -868,3 +945,233 @@ test("nudgeFor does not emit duplicate inbox notification when another nudge lan
   assert.equal(st.coach.filter((n) => n.type === "nudge" && n.runId === run.id && n.entryIndex === run.index).length, 1);
   assert.equal(st.inbox.filter((item) => item.kind === "coach" && item.cardId === run.card.id).length, 0, "skipped duplicate nudge must not push a duplicate coach inbox notification");
 });
+
+test("coach.consent deduplicates recent misses by (deckId, cardId) and skips voided attempts", async (t) => {
+  const { service } = await setup(t);
+  await service.call("draft.save", { deck: { id: "d2", title: "Patterns 2", cards: [quiz(1, "Deck 2 q1 prompt")] } });
+  await publishFixture(service, "d2");
+  await service.store.update((s) => {
+    s.attempts.push(
+      { id: "voided-miss", deckId: "d", quiz_id: "q2", grade: 1, voidedAt: "2026-10-01T12:00:00.000Z", timestamp: "2026-10-01T11:59:00.000Z" },
+      { id: "miss-d-q1", deckId: "d", quiz_id: "q1", grade: 1, timestamp: "2026-10-01T12:01:00.000Z" },
+      { id: "miss-d2-q1", deckId: "d2", quiz_id: "q1", grade: 1, timestamp: "2026-10-01T12:02:00.000Z" },
+    );
+  });
+
+  await service.call("coach.consent", { prep: true });
+  await service.call("coach.prepare");
+  const prepared = (await service.call("export")).prepared;
+  const origins = prepared.map((p) => `${p.originDeckId}/${p.originCardId}`).sort();
+  assert.deepEqual(origins, ["d/q1", "d2/q1"], "both d/q1 and d2/q1 must be prepared, while voided d/q2 is skipped");
+});
+
+test("coach.revert clears the selected deck's update and preserves same-ID and ambiguous legacy updates", async (t) => {
+  const { service } = await setup(t);
+  const a = { deckId: "d", cardId: "q1" }, b = { deckId: "d2", cardId: "q1" };
+  await service.call("draft.save", { deck: { id: "d2", title: "Patterns 2", cards: [quiz(1, "Deck 2 q1 prompt")] } });
+  await publishFixture(service, "d2");
+  await service.call("coach.feedback", { ...a, vote: "down", tags: ["bad-options"] });
+  await service.call("coach.feedback", { ...b, vote: "down", tags: ["bad-options"] });
+  await service.call("coach.prepare");
+  await service.store.update(s => {
+    s.coach.push({ id: "ambiguous", type: "update", cardId: "q1", revertable: true });
+    s.coach.push({ id: "unique", type: "update", cardId: "q2", revertable: true });
+  });
+  await service.call("coach.revert", a);
+  let state = await service.store.read();
+  assert.equal(state.coach.find(n => n.deckId === "d" && n.cardId === "q1").revertable, false);
+  assert.equal(state.coach.find(n => n.deckId === "d2" && n.cardId === "q1").revertable, true);
+  assert.equal(state.coach.find(n => n.id === "ambiguous").revertable, true);
+  assert.deepEqual(state.decks.map(d => d.cards[0].revisions?.length || 0), [0, 1]);
+
+  await service.call("coach.feedback", { deckId: "d", cardId: "q2", vote: "down", tags: ["bad-options"] });
+  await service.call("coach.prepare");
+  await service.call("coach.revert", { deckId: "d", cardId: "q2" });
+  state = await service.store.read();
+  assert.equal(state.coach.find(n => n.id === "unique").revertable, false);
+});
+
+test("same-ID rewrites in different decks run independently; prep waits and successive rewrites of one card stay ordered", async (t) => {
+  const calls = [], first = Promise.withResolvers(), other = Promise.withResolvers(), prep = Promise.withResolvers();
+  const waitFor = (condition, label) => until(condition, label, { timeoutMs: 5000 });
+  let prepStarted = false, drained = false, draining;
+  const { service } = await flakySetup(t, base => async (system, prompt, options) => {
+    if (prompt.includes("为每个 target")) { prepStarted = true; await prep.promise; }
+    if (!isRewrite(prompt)) return base(system, prompt, options);
+    const { card } = JSON.parse(prompt);
+    calls.push(card.prompt);
+    if (card.prompt === prompts[0]) await first.promise;
+    if (card.prompt === "Deck 2 q1 prompt") await other.promise;
+    return JSON.stringify({ patch: { prompt: `${card.prompt}（已改写）` }, summary: "改写完成" });
+  });
+  try {
+    await service.call("draft.save", { deck: { id: "d2", title: "Patterns 2", cards: [quiz(1, "Deck 2 q1 prompt")] } });
+    await publishFixture(service, "d2");
+    await service.call("coach.consent", { prep: true });
+    const feedback = (deckId, tag) => service.call("coach.feedback", { deckId, cardId: "q1", vote: "down", tags: [tag] });
+    await feedback("d", "stem-vague");
+    await waitFor(() => calls.includes(prompts[0]), "the first rewrite");
+    await feedback("d", "bad-options");
+    await feedback("d2", "stem-vague");
+    service.queuePrep({ deckId: "d", cardId: "q2", reason: "wrong" });
+    draining = service.call("coach.prepare");
+    draining.then(() => { drained = true; }, () => { drained = true; });
+    await waitFor(() => prepStarted, "the prep batch to start while rewrites are held");
+    await waitFor(() => calls.includes("Deck 2 q1 prompt"), "the other deck's rewrite before releasing the first");
+    assert.deepEqual(calls, [prompts[0], "Deck 2 q1 prompt"]);
+    assert.equal(drained, false);
+    first.resolve();
+    other.resolve();
+    await waitFor(() => calls.includes(`${prompts[0]}（已改写）`), "the second rewrite to see the first rewrite's saved prompt");
+    assert.equal(drained, false, "coach.prepare still waits for the held prep batch");
+  } finally {
+    first.resolve();
+    other.resolve();
+    prep.resolve();
+    if (draining) await waitFor(() => drained, "coach.prepare to drain after all model calls are released");
+    else await service.coachIdle();
+  }
+  const status = await draining;
+  assert.equal(status.ready, 1);
+  assert.deepEqual(status.tasks.filter(task => task.kind === "rewrite").map(task => task.status), ["done", "done", "done"]);
+  assert.equal((await service.store.read()).decks[0].cards[0].prompt, `${prompts[0]}（已改写）（已改写）`);
+  await service.coachIdle();
+});
+
+test("prep worker skips an already ready origin in its own deck and still writes a same-ID origin from another deck", async (t) => {
+  const { service, log } = await setup(t);
+  await service.call("draft.save", { deck: { id: "d2", title: "Patterns 2", cards: [quiz(1, "Deck 2 q1 prompt")] } });
+  await publishFixture(service, "d2");
+  await service.call("coach.consent", { prep: true });
+  const queue = deckId => service.queuePrep({ deckId, cardId: "q1", reason: "wrong" });
+  queue("d");
+  assert.equal((await service.call("coach.prepare")).ready, 1);
+  queue("d");
+  queue("d2");
+  assert.equal((await service.call("coach.prepare")).ready, 2);
+  const prepared = (await service.store.read()).prepared.filter(p => p.status === "ready");
+  assert.deepEqual(prepared.map(p => [p.originDeckId, p.originCardId]), [["d", "q1"], ["d2", "q1"]]);
+  assert.equal(tasks(log, "为每个 target"), 2);
+  queue("d2");
+  assert.equal((await service.call("coach.prepare")).ready, 2);
+  assert.equal(tasks(log, "为每个 target"), 2, "repeating an already ready origin does not ask the model");
+});
+
+test("prep worker uses only unambiguous ready variants from before origin decks were recorded", async (t) => {
+  const { service, log } = await setup(t);
+  await service.call("draft.save", { deck: { id: "d2", title: "Patterns 2", cards: [quiz(1, "Deck 2 q1 prompt")] } });
+  await publishFixture(service, "d2");
+  await service.call("coach.consent", { prep: true });
+  const queue = (deckId, cardId) => service.queuePrep({ deckId, cardId, reason: "wrong" });
+  queue("d", "q1");
+  queue("d", "q2");
+  assert.equal((await service.call("coach.prepare")).ready, 2);
+  await service.store.update(s => { for (const p of s.prepared) delete p.originDeckId; });
+  queue("d2", "q1");
+  queue("d", "q2");
+  assert.equal((await service.call("coach.prepare")).ready, 3);
+  const added = (await service.store.read()).prepared.filter(p => p.originDeckId);
+  assert.deepEqual(added.map(p => [p.originDeckId, p.originCardId]), [["d2", "q1"]]);
+  assert.equal(tasks(log, "为每个 target"), 2);
+});
+
+test("coach.rewrite.retry matches failed rewrite tasks by (deckId, cardId) without hijacking another deck", async (t) => {
+  const { root } = await setup(t, { coach: false });
+  let shouldFail = true;
+  const rewriteCalls = [];
+  const model = async (_system, prompt) => {
+    const data = JSON.parse(prompt);
+    if (!data.task?.includes("反馈标签")) return "{}";
+    rewriteCalls.push(data);
+    if (shouldFail) throw new Error("temporary rewrite outage");
+    return JSON.stringify({ patch: { prompt: `${data.card.prompt}（已改写）` }, summary: "改写完成" });
+  };
+  const service = new StudyService(root, { complete: model, completeLight: model, coach: true, ...switchOptions(SWITCH_MODE, { complete: model, paths: ["coach"] }) });
+  t.after(() => service.dispose());
+  await service.call("draft.save", { deck: { id: "d2", title: "Patterns 2", cards: [quiz(1, "Deck 2 q1 prompt")] } });
+  await publishFixture(service, "d2");
+
+  // Only d2/q1 has a failed rewrite: retrying d/q1 must refuse instead of stealing d2/q1's task.
+  await service.call("coach.feedback", { deckId: "d2", cardId: "q1", vote: "down", tags: ["wrong-answer"] });
+  await service.call("coach.prepare");
+  await assert.rejects(service.call("coach.rewrite.retry", { deckId: "d", cardId: "q1" }), /没有待重试的改题/);
+
+  // Now fail d/q1 with stem-vague, then fail d2/q1 again (latest overall is d2/q1): retrying d/q1 must use d/q1's stem-vague tag.
+  await service.call("coach.feedback", { deckId: "d", cardId: "q1", vote: "down", tags: ["stem-vague"] });
+  await service.call("coach.prepare");
+  await service.call("coach.rewrite.retry", { deckId: "d2", cardId: "q1" });
+  await service.call("coach.prepare");
+
+  shouldFail = false;
+  rewriteCalls.length = 0;
+  await service.call("coach.rewrite.retry", { deckId: "d", cardId: "q1" });
+  await service.call("coach.prepare");
+  assert.equal(rewriteCalls.length, 1);
+  assert.equal(rewriteCalls[0].card.prompt, prompts[0]);
+  assert.deepEqual(rewriteCalls[0].tags, ["题干太空"]);
+});
+
+test("the coach thread and the nudge's earlier points follow the question's deck when two decks share a question ID", async (t) => {
+  const { service, log } = await setup(t);
+  await service.call("draft.save", { deck: { id: "d2", title: "Patterns 2", cards: [quiz(1, "Deck 2 q1 prompt")] } });
+  await publishFixture(service, "d2");
+  const startQ1 = deckId => service.call("review.start", { mode: "path", scope: [{ deckId, cardId: "q1" }], scopeOnly: true });
+  const wrongAndNudge = async (deckId) => {
+    const run = await startQ1(deckId);
+    await service.call("review.answer", { runId: run.id, cardId: run.card.id, selected: ["b"] });
+    return { run, nudge: await service.call("coach.nudge", { runId: run.id, index: run.index }) };
+  };
+  const first = await wrongAndNudge("d");
+  const mark = log.length;
+  const second = await wrongAndNudge("d2");
+  assert.deepEqual(second.nudge.thread.map(n => n.deckId), ["d2"], "the thread the nudge returns holds only this deck's note");
+  assert.ok(!log.slice(mark).some(call => call.prompt.includes('"earlier"')), "the model is not shown the other deck's earlier point");
+  const state = await service.store.read();
+  assert.equal(state.coach.filter(n => n.type === "nudge").length, 2);
+  const again = await startQ1("d");
+  assert.equal(again.card.id, "q1");
+  assert.deepEqual(again.coach.map(n => n.deckId), ["d"], "the practice screen of deck d lists deck d's note only");
+  assert.equal(first.nudge.thread.length, 1);
+});
+
+test("a coach note from before notes recorded their deck follows its question only while the ID belongs to one deck", async (t) => {
+  const { service } = await setup(t);
+  await service.call("draft.save", { deck: { id: "d2", title: "Patterns 2", cards: [quiz(1, "Deck 2 q1 prompt")] } });
+  await publishFixture(service, "d2");
+  await service.store.update(s => {
+    s.coach.push({ id: "old-q1", type: "nudge", cardId: "q1", point: "old shared", createdAt: "2026-11-01" });
+    s.coach.push({ id: "old-q2", type: "nudge", cardId: "q2", point: "old unique", createdAt: "2026-11-01" });
+  });
+  const state = await service.store.read();
+  assert.deepEqual(threadView(state, "d", "q1").map(n => n.id), [], "an old note of a shared ID is shown for neither deck");
+  assert.deepEqual(threadView(state, "d2", "q1").map(n => n.id), []);
+  assert.deepEqual(threadView(state, "d", "q2").map(n => n.id), ["old-q2"], "an old note of an ID only one deck holds is still shown there");
+  assert.deepEqual(threadView(state, "d2", "q2").map(n => n.id), [], "and not for a deck that does not hold the ID");
+  // A reply to an old note of a shared ID cannot name its deck (uniqueCardDecks answers null): it gets no thread, not both decks' old notes.
+  for (const unnamed of [null, undefined]) assert.deepEqual(threadView(state, unnamed, "q1").map(n => n.id), [], `no deck named (${unnamed}): nothing is shown`);
+  const practise = cardId => service.call("review.start", { mode: "path", scope: [{ deckId: "d", cardId }], scopeOnly: true });
+  assert.deepEqual((await practise("q1")).coach.map(n => n.id), [], "the practice screen follows the same rule");
+  assert.deepEqual((await practise("q2")).coach.map(n => n.id), ["old-q2"]);
+});
+
+for (const [what, mark] of [
+  ["a companion lesson attaching its link", (card) => { card.companionRef = { companionId: "comp-1", anchor: "#2", slide: 2, label: "Slide 2" }; }],
+  ["a publication check marking the question", (card) => { card.publicationIssues = ["Citation 1 no longer matches its source"]; card.publicationUngrable = false; }],
+]) {
+  test(`a coach rewrite is kept when ${what} lands during its model call, since the question is the same`, async (t) => {
+    const ref = { deckId: "d", cardId: "q1" };
+    const newHint = "Think about who keeps the history, not who restores it.";
+    let calls = 0;
+    const { service } = await flakySetup(t, base => async (system, prompt, options) => {
+      if (!isRewrite(prompt)) return base(system, prompt, options);
+      if (++calls === 1) await service.store.update((s) => mark(s.decks.find((d) => d.id === "d").cards.find((c) => c.id === "q1")));
+      return JSON.stringify({ patch: { hint: newHint }, summary: "Refined the hint" });
+    });
+    await service.call("coach.feedback", { ...ref, vote: "down", tags: ["stem-vague"] });
+    const status = await service.call("coach.prepare");
+    assert.equal(calls, 1);
+    assert.equal(status.tasks.findLast(task => task.kind === "rewrite").status, "done", "the paid rewrite is applied, not thrown away");
+    assert.equal((await service.call("card.get", ref)).card.hint, newHint);
+    if (what.includes("companion")) assert.ok((await service.store.read()).decks[0].cards[0].companionRef, "the link that landed during the call is still on the card");
+  });
+}

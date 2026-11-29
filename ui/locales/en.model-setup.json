@@ -60,7 +60,7 @@
   "已选择模型：{0}": "Model selected: {0}",
   "已选择模型": "Model selected",
   "这个 DSH 没有告诉 StudyHub 密钥是否已配置，所以还不能确认可用；第一次用到时才会知道。": "This DSH does not tell StudyHub whether the key is set, so the model cannot be confirmed yet; you will know the first time it is used.",
-  "当前暂时无法提前确认模型可用，第一次用到时才会知道。": "Availability cannot be confirmed in advance right now; you will know the first time it is used.",
+  "模型能否使用，要到第一次调用时才能确认。": "Model availability can only be confirmed on the first call.",
   "更换目录只切换读取位置，不会搬动原文件夹里的内容；需要迁移请手动移动文件夹后再选择。": "Changing the folder only switches where StudyHub reads from and does not move existing files; to migrate, move the folder manually and select it again.",
   "已重新检查，还没有读到可用的模型。在 DSH 里配好后，再点一次「重新检查」。": "Checked again, but no usable model was found. Set one up in DSH, then press \"Check again\" once more.",
   "去哪拿 Key、要不要充值：看": "Where to get a key and whether to top up: see the ",

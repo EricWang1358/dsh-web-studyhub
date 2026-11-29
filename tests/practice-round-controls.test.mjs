@@ -794,9 +794,164 @@ test('#6, #41, #42, #43, #44: ResultBreakdown legend filtering, RoundLookBack ex
   assert.equal(fireKey('O', 0, { ctrlKey: true }), false, 'modified O does not trigger source jump');
 
   app.unmount();
+});
 
-  // Verify Review.jsx passes skippedIndices to ReviewNavigator (regression check)
-  const { readFileSync } = await import('node:fs');
-  const reviewSrc = readFileSync(new URL('../ui/Review.jsx', import.meta.url), 'utf8');
-  assert.match(reviewSrc, /skippedIndices=\{session\.skippedIndices\}/);
+test('Review passes session.skippedIndices to ReviewNavigator so skipped unanswered items show skipped indicators', async () => {
+  const { Review, StudyServicesContext, setUiLanguage } = await loadUi(`
+    export { default as Review } from './ui/Review.jsx';
+    export { StudyServicesContext } from './ui/study-context.jsx';
+    export { setUiLanguage } from './ui/i18n.js';
+  `);
+  setUiLanguage('zh');
+  const noop = () => {};
+  const run = {
+    id: 'run-skip-ui',
+    mode: 'path',
+    index: 1,
+    total: 3,
+    questions: 3,
+    complete: false,
+    deckId: 'd',
+    card: quiz('q2'),
+    navigation: [
+      { index: 0, answered: false, level: 0, topic: 'T-q1' },
+      { index: 1, answered: false, level: 0, topic: 'T-q2' },
+      { index: 2, answered: true, passed: true, level: 1, topic: 'T-q3' },
+    ],
+    position: { total: 3, at: 2, retries: 0, retryAt: 0, last: false },
+  };
+  const emptyEntry = { selected: [], response: '', clozeValues: {}, hint: false, explain: false, teaching: null, teachAnswer: '', assistance: {} };
+  const makeSession = (skippedIndices) => ({
+    run,
+    choice: true,
+    isCloze: false,
+    rubricCard: false,
+    entry: emptyEntry,
+    skippedIndices,
+    subscribeLive: () => () => {},
+    getLive: () => ({ entry: emptyEntry, keyGrade: null, autoAdvancePaused: false, explainHidden: false, pendingAnswer: null }),
+    enterRun: noop,
+    flushDraft: async () => true,
+    questionKeys: { current: {} },
+    actions: {
+      reviewAct: async () => undefined,
+      choose: noop,
+      clearChoice: noop,
+      flipCard: noop,
+      toggleHelp: noop,
+      toggleEn: noop,
+      toggleAutoTerms: noop,
+      toggleAutopilot: noop,
+      toggleSelfGradeAdvance: noop,
+      skipQuestion: noop,
+      askEnd: noop,
+      cancelEnd: noop,
+      endRound: noop,
+      setAutoAdvancePaused: noop,
+      setResponse: noop,
+      setClozeValue: noop,
+      setTeachAnswer: noop,
+      noteAssistance: noop,
+    },
+  });
+  const data = { root: 'r', decks: [{ id: 'd', title: 'D', course: 'C', cards: [] }], sources: [], settings: {} };
+  const services = {
+    call: async () => ({}),
+    act: async () => undefined,
+    busy: false,
+    host: { capabilities: {} },
+    navigate: noop,
+    openSettings: noop,
+    notify: noop,
+    openModal: noop,
+  };
+  const renderTicks = (skippedIndices) => {
+    const html = renderToStaticMarkup(React.createElement(
+      StudyServicesContext.Provider,
+      { value: services },
+      React.createElement(Review, { session: makeSession(skippedIndices), data, shellTitle: 'D' }),
+    ));
+    const navMatch = html.match(/<nav class="review-navigator"[\s\S]*?<\/nav>/);
+    assert.ok(navMatch, 'Review renders ReviewNavigator rail for an active round');
+    // The tick is a Button: its class list carries review-tick among the shared button classes.
+    return [...navMatch[0].matchAll(/<button[^>]*class="[^"]*\breview-tick\b[^"]*"[^>]*>/g)].map((m) => m[0]);
+  };
+
+  try {
+    const ticksWithSkip = renderTicks(new Set([0, 2]));
+    assert.equal(ticksWithSkip.length, 3, 'ReviewNavigator renders one tick per question');
+    assert.match(ticksWithSkip[0], /data-skipped="true"/, 'unanswered skipped index carries data-skipped="true"');
+    assert.match(ticksWithSkip[0], /aria-label="[^"]*先跳过待答"/, 'unanswered skipped tick announces 先跳过待答');
+    assert.doesNotMatch(ticksWithSkip[1], /data-skipped="true"/, 'current unskipped index is not marked skipped');
+    assert.doesNotMatch(ticksWithSkip[1], /先跳过待答/);
+    assert.match(ticksWithSkip[1], /aria-current="step"/);
+    assert.doesNotMatch(ticksWithSkip[2], /data-skipped="true"/, 'answered index is not marked skipped even if present in skippedIndices');
+    assert.doesNotMatch(ticksWithSkip[2], /先跳过待答/);
+
+    const ticksNoSkip = renderTicks(new Set());
+    assert.equal(ticksNoSkip.length, 3);
+    for (const tick of ticksNoSkip) {
+      assert.doesNotMatch(tick, /data-skipped="true"/, 'empty skippedIndices marks no tick as skipped');
+      assert.doesNotMatch(tick, /先跳过待答/);
+    }
+  } finally {
+    setUiLanguage('zh');
+  }
+});
+
+test('review.lookBack keeps attempt metadata deck-scoped when two decks share card ids and supports legacy attempts without deckId', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'lookback-cross-deck-'));
+  const service = new StudyService(join(root, 'library'));
+  t.after(async () => { await service.dispose(); await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
+  const cardA = { ...quiz('q1'), prompt: 'Deck A q1?' };
+  const cardB = { ...quiz('q1'), prompt: 'Deck B q1?' };
+  await service.store.update((s) => {
+    s.decks.push(
+      { id: 'deckA', title: 'Deck A', course: 'C', cards: [cardA] },
+      { id: 'deckB', title: 'Deck B', course: 'C', cards: [cardB] },
+    );
+    s.runs.push(
+      {
+        id: 'r-cross',
+        mode: 'path',
+        index: 2,
+        closedAt: '2026-10-01T12:05:00.000Z',
+        entries: [
+          { deckId: 'deckA', card: cardA, feedback: { grade: 1, selected: ['b'], correct: false } },
+          { deckId: 'deckB', card: cardB, feedback: { grade: 1, selected: ['b'], correct: false } },
+        ],
+      },
+      {
+        id: 'r-legacy',
+        mode: 'path',
+        deckId: 'deckA',
+        index: 1,
+        closedAt: '2026-10-01T12:10:00.000Z',
+        entries: [
+          { deckId: 'deckA', card: cardA, feedback: { grade: 4, selected: ['a'], correct: true } },
+        ],
+      },
+    );
+    s.attempts.push(
+      { id: 'att-a', runId: 'r-cross', deckId: 'deckA', quiz_id: 'q1', grade: 1, elapsed_ms: 1200, errorReason: 'concept', thinkingNote: 'note from deckA', timestamp: '2026-10-01T12:01:00.000Z' },
+      { id: 'att-b', runId: 'r-cross', deckId: 'deckB', quiz_id: 'q1', grade: 1, elapsed_ms: 9500, errorReason: 'careless', thinkingNote: 'note from deckB', timestamp: '2026-10-01T12:02:00.000Z' },
+      { id: 'att-leg', runId: 'r-legacy', quiz_id: 'q1', grade: 4, elapsed_ms: 3300, thinkingNote: 'legacy note without deckId', timestamp: '2026-10-01T12:09:00.000Z' },
+    );
+  });
+
+  const { rows } = await service.call('review.lookBack', { runId: 'r-cross' });
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].deckId, 'deckA');
+  assert.equal(rows[0].elapsedMs, 1200);
+  assert.equal(rows[0].errorReason, 'concept');
+  assert.equal(rows[0].thinkingNote, 'note from deckA');
+  assert.equal(rows[1].deckId, 'deckB');
+  assert.equal(rows[1].elapsedMs, 9500);
+  assert.equal(rows[1].errorReason, 'careless');
+  assert.equal(rows[1].thinkingNote, 'note from deckB');
+
+  const legacy = await service.call('review.lookBack', { runId: 'r-legacy' });
+  assert.equal(legacy.rows.length, 1);
+  assert.equal(legacy.rows[0].elapsedMs, 3300);
+  assert.equal(legacy.rows[0].thinkingNote, 'legacy note without deckId');
 });

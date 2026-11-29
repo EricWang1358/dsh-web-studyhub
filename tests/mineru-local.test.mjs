@@ -233,6 +233,120 @@ test('page headers and footers MinerU leaves in the text are kept, not silently 
   assert.equal(parsed.warnings.length, 0, 'the job adds one note for the whole book, not one per window');
 });
 
+/* #182: a code fence or a display-math block of a local MinerU page is one text item as written (lib/contexts/notes/markdown-fences.js
+   codeAndMathBlocks): none of its lines becomes a heading, a list item or a figure, and the book's outline leaves its # lines out. */
+const readPage = lines => parseLocalMarkdown([marker(1, 1), ...lines].join('\n'), { startPage: 1, endPage: 1, totalPages: 1 }).content;
+const bookOf = (content, totalPages = 1) => parseConvertedDocument(JSON.stringify(mergeChunkResults({ totalPages, chunks: [{ index: 0, startPage: 1, endPage: totalPages, format: 'v1', content }] }).content));
+const afterBlock = ['', '## Real Heading', '', '+ real bullet'];
+const afterItems = [{ type: 'text', text: 'Real Heading', text_level: 1, page_idx: 0 }, { type: 'list', list_items: ['real bullet'], page_idx: 0 }];
+
+const blockCases = [
+  ['a ``` fence with its language tag, indentation, + * |, a blank line, ~~~, an indented ```js line, image syntax and $$',
+    ['```python', '# compute sum', 'total = (a', '    + b', '    * c', '    | mask)', '', '~~~', '    ```js', '![not a figure](x.png)', '$$', '```']],
+  ['a 3-space indented ~~~ fence with indented + and * lines', ['   ~~~js', 'const total = 0', '  + 1', '  * 2;', '   ~~~']],
+  ['a ```` fence that a shorter ``` line inside does not close', ['````markdown', '```', '# Not A Heading', '+ kept inside nested fence', '````']],
+  ['a multi-line $$ block with +, *, |x|, a blank line, # 1, ```, escaped \\$$, closed by \\\\$$',
+    ['$$', '\\begin{aligned}', '  S &= a \\\\', '    + b \\\\', '    * c \\\\', '  |x| &\\ge 0', '', '# 1', '```', '  \\text{# 1}', '  \\$\\$', '  \\$$', '    + d', '\\end{aligned}', '  \\\\$$']],
+  ['a $$ block with content on its opening and closing lines', ['$$ f(x) = a', '  + b', '  * c $$']],
+  ['display math opened after text on its line (解：$$)', ['解：$$', '  + prefixedTerm', '$$']],
+  ['a \\[ … \\] block that an escaped \\\\] does not close and \\\\\\] does', ['\\[', '  y = x', '    + term', '    * factor', '  \\\\]', '    + afterLinebreak', '  \\\\\\]']],
+];
+for (const [name, block] of blockCases) {
+  test(`#182: ${name} stays one block as written`, () => {
+    const content = readPage([...block, ...afterBlock]);
+    assert.deepEqual(content, [{ type: 'text', text: block.join('\n'), page_idx: 0 }, ...afterItems]);
+    const book = bookOf(content);
+    assert.ok(book.pages[0].text.includes(block.join('\n').trim()), 'the block reaches the book as written');
+    assert.ok(book.pages[0].text.includes('- real bullet'), 'a real bullet after the block is still a list item');
+    assert.ok(!book.pages[0].text.includes('[Figure]'), 'image syntax inside the block is no figure');
+    assert.deepEqual(book.outline.map(entry => entry.title), ['Real Heading'], 'no # line inside the block is in the outline');
+  });
+}
+
+test('#182: the blocks one after another on a page each stay one block: none shifts where the next one opens or closes', () => {
+  const content = readPage([...blockCases.flatMap(([, block]) => [...block, '']), ...afterBlock]);
+  assert.deepEqual(content, [...blockCases.map(([, block]) => ({ type: 'text', text: block.join('\n'), page_idx: 0 })), ...afterItems]);
+});
+
+const lineCases = [
+  ['an inline ```inline``` span opens no fence', '```inline```'],
+  ['single-line $$ math', '$$a + b = c$$'],
+  ['single-line \\[ \\] math', '\\[x + y = z\\]'],
+  ['$$ inside inline code', '$$a = 1$$ (`$$`)'],
+  ['a \\[1] citation', '\\[1] Cormen et al.'],
+];
+for (const [name, line] of lineCases) {
+  test(`#182: ${name} is one line of text and opens no block`, () => {
+    const content = readPage([line, ...afterBlock]);
+    assert.deepEqual(content, [{ type: 'text', text: line, page_idx: 0 }, ...afterItems]);
+    assert.deepEqual(bookOf(content).outline.map(entry => entry.title), ['Real Heading']);
+  });
+}
+
+test('#182: an unclosed $$ at the end of a page is text, an unclosed fence runs to its page end, and neither reaches the next page', () => {
+  const unclosedCode = ['```python', '# unclosed comment', '  + unclosedCode'];
+  const parsed = parseLocalMarkdown([marker(1, 3), '## After Math Heading', '', '$$', '  + unclosedMath',
+    marker(2, 3), '## Page 2 Heading', '• page 2 bullet', '', ...unclosedCode, '', marker(3, 3), '## Page 3 Heading', '• page 3 bullet'].join('\n'), { startPage: 1, endPage: 3, totalPages: 3 });
+  assert.deepEqual(parsed.content, [
+    { type: 'text', text: 'After Math Heading', text_level: 1, page_idx: 0 },
+    { type: 'text', text: '$$', page_idx: 0 },
+    { type: 'list', list_items: ['unclosedMath'], page_idx: 0 },
+    { type: 'text', text: 'Page 2 Heading', text_level: 1, page_idx: 1 },
+    { type: 'list', list_items: ['page 2 bullet'], page_idx: 1 },
+    { type: 'text', text: unclosedCode.join('\n'), page_idx: 1 },
+    { type: 'text', text: 'Page 3 Heading', text_level: 1, page_idx: 2 },
+    { type: 'list', list_items: ['page 3 bullet'], page_idx: 2 },
+  ], 'a $$ never closed on its page opens no block; a fence left open loses its trailing blank line');
+  const book = bookOf(parsed.content, 3);
+  assert.equal(book.pages.length, 3);
+  assert.ok(book.pages[1].text.includes('- page 2 bullet'), 'the unclosed $$ on page 1 does not reach page 2');
+  assert.ok(book.pages[1].text.includes(unclosedCode.join('\n')), 'the unclosed fence stays on page 2');
+  assert.ok(book.pages[2].text.includes('- page 3 bullet'), 'the unclosed fence on page 2 does not reach page 3');
+  assert.deepEqual(book.outline.map(entry => entry.title), ['After Math Heading', 'Page 2 Heading', 'Page 3 Heading']);
+});
+
+// A `$$` or `\[` in prose or a shell line opens display math only when a closing line follows on the same page; otherwise the page reads on as it did.
+const strayMathLines = ['echo $$ prints the PID.', '    kill -9 $$', 'Let $a$$b$ hold.', 'Cost: $$5', '\\[', 'See note \\['];
+for (const stray of strayMathLines) {
+  test(`#182: a math delimiter that is never closed opens no block: ${JSON.stringify(stray)} keeps the heading and the list after it`, () => {
+    const parsed = parseLocalMarkdown([marker(1, 2), 'Intro.', '', stray, '', '## Heading', '', '- item', marker(2, 2), '## Next'].join('\n'), { startPage: 1, endPage: 2, totalPages: 2 });
+    assert.ok(parsed.content.some(item => item.text === 'Heading' && item.text_level === 1 && item.page_idx === 0), 'the heading stays a heading');
+    assert.ok(parsed.content.some(item => item.type === 'list' && item.list_items.join('|') === 'item' && item.page_idx === 0), 'the list stays a list');
+    const merged = mergeChunkResults({ totalPages: 2, chunks: [{ index: 0, startPage: 1, endPage: 2, format: 'v1', content: parsed.content }] });
+    assert.deepEqual(parseConvertedDocument(JSON.stringify(merged.content)).outline.map(entry => entry.title), ['Heading', 'Next']);
+    const generic = parseConvertedDocument(['<!-- page: 1 -->', 'Intro.', '', stray, '', '## Heading', '', '- item', '<!-- page: 2 -->', '## Next', 'Body.'].join('\n'));
+    assert.deepEqual(generic.outline.map(entry => entry.title), ['Heading', 'Next'], 'every converter\'s outline (here generic Markdown) keeps the heading too');
+  });
+}
+
+test('#182: a prose $$ does not close inside a later code block that holds $$: the fence, the heading and the list after it stay', () => {
+  const page = ['The variable $$ holds the PID.', '', '```bash', 'echo $$', '```', '', '## Next Heading', '', '- item'];
+  const parsed = parseLocalMarkdown([marker(1, 1), ...page].join('\n'), { startPage: 1, endPage: 1, totalPages: 1 });
+  assert.ok(parsed.content.some(item => item.type === 'text' && item.text === '```bash\necho $$\n```'), 'the code block is one block of its own');
+  assert.ok(parsed.content.some(item => item.text === 'Next Heading' && item.text_level === 1), 'the heading stays a heading');
+  assert.ok(parsed.content.some(item => item.type === 'list' && item.list_items.join('|') === 'item'), 'the list stays a list');
+  const generic = parseConvertedDocument(['<!-- page: 1 -->', ...page].join('\n'));
+  assert.deepEqual(generic.outline.map(entry => entry.title), ['Next Heading']);
+});
+
+test('#182: a closed display-math block still hides the # lines inside it from the outline of every converter', () => {
+  const generic = parseConvertedDocument(['<!-- page: 1 -->', '## Before', 'Body.', '解：$$', '# not a heading', '$$', '\\[', '# also not', '\\]', '## After', 'Body.'].join('\n'));
+  assert.deepEqual(generic.outline.map(entry => entry.title), ['Before', 'After']);
+});
+
+test('two stray shell dollar signs on one converted page preserve its heading and list', () => {
+  const page = ['Print the PID with $$', '', '## Shell variables', '', '- the shell sets $$'];
+  const parsed = readPage(page);
+  assert.ok(parsed.some(item => item.text === 'Shell variables' && item.text_level === 1));
+  assert.ok(parsed.some(item => item.type === 'list' && item.list_items[0] === 'the shell sets $$'));
+  assert.deepEqual(parseConvertedDocument(['<!-- page: 1 -->', ...page].join('\n')).outline.map(item => item.title), ['Shell variables']);
+});
+
+test('#182: trailing spaces inside a fenced code block are kept', () => {
+  const parsed = parseLocalMarkdown([marker(1, 1), '```text', 'line with two spaces  ', '```'].join('\n'), { startPage: 1, endPage: 1, totalPages: 1 });
+  assert.deepEqual(parsed.content, [{ type: 'text', text: '```text\nline with two spaces  \n```', page_idx: 0 }]);
+});
+
 /* ---------- running a window ---------- */
 
 test('a window is parsed with --pages always given (the CLI\'s default is only the first 10 pages), the tier, a bounded wait, and locally', async t => {

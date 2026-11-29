@@ -138,7 +138,7 @@ test('a day with nothing to do, and an ahead-of-time round never says 题待学 
   }
 });
 
-test('NextStepCard and TodayCard share one priority truth: open runs (resume) outrank due reviews across both surfaces', () => {
+test('next-step guidance and the paper card share the same priority for an open round', () => {
   m.setUiLanguage('zh');
   const openRun = { id: 'r-open', mode: 'quiz', scope: [{ deckId: 'd1' }], index: 2, total: 8, title: '并发控制' };
   const snapshot = {
@@ -160,7 +160,7 @@ test('NextStepCard and TodayCard share one priority truth: open runs (resume) ou
   assert.equal(step.id, 'resume');
   assert.equal(home.headline, '有一组练习没做完');
   const topView = m.nextCardView(step.id, facts, { plan: home.plan, today: home.todayAction });
-  assert.equal(topView.action.label, home.plan.action.label, 'top NextStepCard and TodayCard offer the same primary resume action');
+  assert.equal(topView.action.label, home.plan.action.label, 'guidance preserves the paper card’s resume action');
   assert.ok(m.NEXT_STEP_IDS.indexOf('resume') < m.NEXT_STEP_IDS.indexOf('due'));
 });
 
@@ -214,10 +214,10 @@ test('an own deck is one the learner published: not the sample\'s, not one the a
   assert.equal(m.hasOwnDeck({ decks: [deck('mine', { archived: true })] }), true);
 });
 
-test('课程准备 and 今天先做什么 wait for the first deck of their own, on the library home', async () => {
+test('课程准备 and 今日学习进度 wait for the first deck of their own on the library home', async () => {
   const { readFile } = await import('node:fs/promises');
-  assert.match(await readFile('ui/StudyMap.jsx', 'utf8'), /\{hasOwnDeck\(data\) && <SetupChecklist /);
-  assert.match(await readFile('ui/app/page-views.jsx', 'utf8'), /pageAvailable\(data, 'review'\) && hasOwnDeck\(data\) && <DailyPlan /);
+  assert.match(await readFile('ui/StudyMap.jsx', 'utf8'), /hasOwnDeck\(data\) && <SetupChecklist /);
+  assert.match(await readFile('ui/app/page-views.jsx', 'utf8'), /const showDaily = [^\n]+pageAvailable\(data, 'review'\) && hasOwnDeck\(data\)/);
 });
 
 test('S3 catch-up hint (#881) uses full roundSize when dueTotal >= roundSize * 3 and not ahead', () => {

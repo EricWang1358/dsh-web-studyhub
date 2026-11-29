@@ -133,8 +133,9 @@ export async function indexShortcutScenario({ browser, dist, width, lang = "zh",
     // The request was taken: a later visit to Settings starts on the current course again.
     await open("sources");
     await (await revealNavRow(page, "settings")).click();
-    await page.locator('[data-tour="settings-extensions"]').waitFor({ state: "visible", timeout: 15000 }).catch(() => {});
-    if (await page.locator('[data-category="retrieval"]').count()) await page.locator('[data-category="retrieval"]').click();
+    // 检索扩展 is a part of the 资料解析与检索扩展 category (#1753).
+    await page.locator('.settings-nav__item[data-category="materials"]').click();
+    await page.locator('[data-tour="settings-extensions"]').waitFor({ state: "visible", timeout: 15000 });
     await page.locator(".extension-panel__course").waitFor({ timeout: 20000 });
     facts.laterCourse = (await page.locator(".extension-panel__course").innerText()).replace(/\s+/g, " ").trim();
     if (!facts.laterCourse.includes(facts.focusCourse)) throw new Error(`a later visit to Settings should start on the current course "${facts.focusCourse}", not "${facts.laterCourse}"`);
@@ -147,11 +148,11 @@ export async function indexShortcutScenario({ browser, dist, width, lang = "zh",
     await picker.locator(".source-picker__item").first().waitFor({ timeout: 30000 });
     await allCourses(picker);
     await picker.locator(".index-badge").first().waitFor({ timeout: 20000 });
-    const pickerAction = picker.locator("[data-index-action]");
+    const pickerAction = picker.locator("[data-index-gap]").getByRole("button");
     await pickerAction.first().waitFor({ timeout: 5000 });
     facts.pickerActions = await pickerAction.count();
     facts.pickerGap = (await picker.locator(".index-gap").innerText()).replace(/\s+/g, " ").trim();
-    if (facts.pickerActions !== 1 || !/有 1 份资料的索引还没建完|The index of 1 material\(s\) is not finished/.test(facts.pickerGap)) throw new Error(`picker: ${facts.pickerActions} actions, line "${facts.pickerGap}"`);
+    if (facts.pickerActions !== 1 || !/1 份资料未建完索引|有 1 份资料的索引还没建完|1 material/i.test(facts.pickerGap)) throw new Error(`picker: ${facts.pickerActions} actions, line "${facts.pickerGap}"`);
     await noOverflow("the picker");
     await picker.scrollIntoViewIfNeeded();
     await shot("5-picker");

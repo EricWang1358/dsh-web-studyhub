@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { build } from 'esbuild';
 import React from 'react';
@@ -124,7 +123,7 @@ function nodeText(node) {
   return node.props ? nodeText(node.props.children) : '';
 }
 
-test('lib/practice-settings keeps PRACTICE_DEFAULTS intact and manages opt-in notesPracticeBridge', () => {
+test('Study notes practice bridge flag (notesPracticeBridge) merges, normalizes, and validates strictly', () => {
   const baselineKeys = ['autopilot', 'roundSize', 'newCardOrder', 'debrief', 'rereadMarks', 'leechFailures', 'leechWindow', 'leechRate'];
   assert.deepEqual(Object.keys(PRACTICE_DEFAULTS), baselineKeys);
   assert.deepEqual(Object.keys(resolvePracticeSettings(undefined)), baselineKeys);
@@ -143,38 +142,18 @@ test('lib/practice-settings keeps PRACTICE_DEFAULTS intact and manages opt-in no
   assert.throws(() => mergePracticeSettings(undefined, { notesPracticeBridge: 1 }), /notesPracticeBridge/);
 });
 
-test('PracticePane and Finder entries expose opt-in notesPracticeBridge in Chinese and English', async () => {
-  uiMod.setUiLanguage('zh');
-  try {
-    const input = (html, name) => html.match(new RegExp(`<input[^>]*name="${name}"[^>]*>`))?.[0] ?? '';
-    const offHtml = renderToStaticMarkup(h(uiMod.PracticePane, { data: { settings: {} }, busy: false, act: noop }));
-    assert.doesNotMatch(input(offHtml, 'notesPracticeBridge'), /checked/);
-
-    const onHtml = renderToStaticMarkup(h(uiMod.PracticePane, {
-      data: { settings: { practice: { notesPracticeBridge: true } } },
-      busy: false,
-      act: noop,
+test('the legacy notes switch is absent and Finder leads to Study notes', () => {
+  const entry = uiMod.FINDER_ENTRIES.find(item => item.id === 'notes-practice-bridge');
+  assert.equal(entry.page, 'notes');
+  for (const language of ['zh', 'en']) {
+    uiMod.setUiLanguage(language);
+    const html = renderToStaticMarkup(h(uiMod.PracticePane, {
+      data: { settings: { practice: { notesPracticeBridge: true } } }, busy: false, act: noop,
     }));
-    assert.match(input(onHtml, 'notesPracticeBridge'), /checked/);
-
-    const entry = uiMod.FINDER_ENTRIES.find((item) => item.id === 'notes-practice-bridge');
-    assert.ok(entry);
-    assert.equal(entry.area, 'practice');
-    assert.equal(entry.page, 'settings');
-    assert.deepEqual(entry.anchors, ['settings-practice']);
-
-    const paneSrc = await readFile(new URL('../ui/settings/PracticePane.jsx', import.meta.url), 'utf8');
-    assert.match(paneSrc, /notesPracticeBridge:\s*on\s*\?\s*true\s*:\s*null/);
-
-    uiMod.setUiLanguage('en');
-    const enHtml = renderToStaticMarkup(h(uiMod.PracticePane, { data: { settings: {} }, busy: false, act: noop }));
-    assert.doesNotMatch(textOf(enHtml), han);
-    assert.match(enHtml, /Practise linked questions straight from Study notes/);
-    assert.doesNotMatch(uiMod.ui(entry.title), han);
-    assert.doesNotMatch(uiMod.ui(entry.what), han);
-  } finally {
-    uiMod.setUiLanguage('zh');
+    assert.doesNotMatch(html, /name="notesPracticeBridge"/);
+    if (language === 'en') assert.doesNotMatch(uiMod.ui(entry.what), han);
   }
+  uiMod.setUiLanguage('zh');
 });
 
 test('buildNotePracticeScope deduplicates refs, skips missing & archived decks, and filters list items', () => {
@@ -207,7 +186,7 @@ test('buildNotePracticeScope deduplicates refs, skips missing & archived decks, 
   assert.equal(filterNotesWithCards(list, false).length, 3);
 });
 
-test('BlogNotes keeps baseline unchanged when off, and shows filter +整套开练 bar when enabled', () => {
+test('BlogNotes shows linked-note controls on demand with or without the saved legacy flag', () => {
   const services = { call: async () => ({}), act: noop, busy: false, notify: noop, askInChat: noop, host: {}, openSettings: noop, navigate: noop, openModal: noop };
   const notesList = [
     { id: 'n-linked', title: 'Linked note', status: 'draft', cardCount: 2, courses: ['Physics'], updatedAt: '2026-11-18T02:00:00Z' },
@@ -231,16 +210,17 @@ test('BlogNotes keeps baseline unchanged when off, and shows filter +整套开�
 
   uiMod.setUiLanguage('zh');
   try {
-    // 1. Default OFF: no filter toggle & no practice bar
+    // A library with the defaults has the same context-sensitive controls.
     const offListHtml = renderToStaticMarkup(h(uiMod.StudyServicesContext.Provider, { value: services },
       h(hooklessSsr.BlogNotes, { data: offData })));
-    assert.doesNotMatch(offListHtml, /只看含关联题/);
+    assert.match(offListHtml, /只看含关联题/);
 
     const offDetailHtml = renderToStaticMarkup(h(uiMod.StudyServicesContext.Provider, { value: services },
       h(uiMod.BlogNotes, { data: offData, initialId: openNote.id, initialNote: openNote, onPracticeCards: noop })));
-    assert.doesNotMatch(offDetailHtml, /note-practice-bar|练这 2 道关联题/);
+    assert.match(offDetailHtml, /note-practice-bar/);
+    assert.equal((offDetailHtml.match(/练这 2 道关联题/g) || []).length, 1);
 
-    // 2. Opt-in ON: list shows filter toggle and switches visible list
+    // A library with a legacy true flag can filter the same rows.
     const listApp = mountSync(services);
     let tree = listApp.render(uiMod.BlogNotes, { data: onData });
     let filterBtn = null;
@@ -260,7 +240,7 @@ test('BlogNotes keeps baseline unchanged when off, and shows filter +整套开�
     assert.doesNotMatch(onListHtmlFiltered, /Plain reflection/);
     listApp.unmount();
 
-    // 3. Opt-in ON: note reader renders .note-practice-bar, skips archived card, and launches practise round on click
+    // The reader skips the archived card and starts a round with both remaining cards.
     const startedScopes = [];
     const detailApp = mountSync(services);
     const detailTree = detailApp.render(uiMod.BlogNotes, {

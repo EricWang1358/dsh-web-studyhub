@@ -74,6 +74,59 @@ test("topics merge by name across decks and lint flags loose vocabulary cards", 
   assert.equal(lintCard({ kind: "cloze", prompt: "{{a}} 是什么", explanation: "" }, { linked: true }).includes("isolated-recall"), false);
 });
 
+test("skeleton scopes, lint links, saves, patches and removal distinguish the same card ID in two decks", async (t) => {
+  const service = await setup(t);
+  const a = { deckId: "d1", cardId: "q1" }, b = { deckId: "d2", cardId: "q1" };
+  await service.store.update(state => {
+    state.decks[0].cards.push({ ...goodCard("q1", "Network"), kind: "cloze", objective: "Recall the access mechanism", prompt: "Listed on slide 18?", answer: "Old answer",
+      cloze: { text: "The access mechanism is {{b1}}.", answers: [{ id: "b1", value: "Content-addressable storage", accept: ["Content addressed storage"] }] },
+      explanation: "Content addressed storage", options: undefined });
+    state.decks[1].cards.push({ ...goodCard("q1", "Network"), objective: "Cache definition", prompt: "What is a cache?", answer: "Old option",
+      requires: [{ deckId: "d2", cardId: "b2" }] });
+    state.decks[1].cards[0].requires = [b];
+  });
+  const lint = await service.call("skeleton.lint", { scope: [{ deckId: "d1", topic: "Network" }, { deckId: "d2", topic: "Network" }] });
+  assert.deepEqual(lint.cards.map(({ deckId, cardId }) => ({ deckId, cardId })), [a, b]);
+  assert.equal(lint.cards[0].prompt, "The access mechanism is ＿＿.");
+  assert.deepEqual(lint.cards[0].issues, ["thin-explanation", "isolated-recall"]);
+  assert.ok(!lint.cards[1].issues.includes("isolated-recall"));
+  const context = await service.call("skeleton.context", { scope: [a, b] });
+  assert.deepEqual(context.cards[1].requiresRefs, [{ deckId: "d2", cardId: "b2" }]);
+  assert.deepEqual(context.cards.map(({ prompt, answer }) => [prompt, answer]), [
+    ["The access mechanism is ＿＿.", "Content-addressable storage (Content addressed storage)"],
+    ["What is a cache?", "Retry spikes"],
+  ]);
+
+  const legacy = { deckId: "d2", cardId: "b2" };
+  const skeleton = { title: "Network", scope: [a, b], nodes: [{ id: "root", term: "Storage", meaning: "Storage is addressable.", cards: [a, b, a, "b2"] }] };
+  await assert.rejects(service.call("skeleton.save", { skeleton: { ...skeleton, scope: [{ ...legacy, deckId: "missing" }] } }), /unknown card b2/);
+  await assert.rejects(service.call("skeleton.save", { skeleton: { ...skeleton, nodes: [{ ...skeleton.nodes[0], cards: ["q1"] }] } }), /ambiguous.*q1/);
+  const saved = await service.call("skeleton.save", { skeleton });
+  assert.deepEqual(saved.nodes[0].cards, [a, b, legacy]);
+  assert.deepEqual((await service.call("snapshot")).skeletons.find(row => row.id === saved.id).cardRefs, [a, b, legacy]);
+  const op = { op: "node.cards", id: "root" };
+  const patch = args => service.call("skeleton.patch", { id: saved.id, ops: [{ ...op, ...args }] });
+  assert.deepEqual((await patch({ remove: [a] })).skeleton.nodes[0].cards, [b, legacy]);
+  assert.deepEqual((await patch({ add: [a] })).skeleton.nodes[0].cards, [b, legacy, a]);
+  const updateNode = fn => service.store.update(state => fn(state.skeletons.find(row => row.id === saved.id).nodes[0]));
+  await updateNode(node => node.cards.push({ cardId: "q1" }));
+  await assert.rejects(service.call("skeleton.patch", { id: saved.id, ops: [{ op: "set", title: "Renamed" }] }), /Existing skeleton: ambiguous card q1/);
+  assert.deepEqual((await service.store.read()).skeletons.find(row => row.id === saved.id).nodes[0].cards.at(-1), { cardId: "q1" });
+  await updateNode(node => node.cards.pop());
+  await service.call("card.suspend", { ...a, suspended: true });
+  const read = () => service.call("skeleton.get", { id: saved.id });
+  assert.deepEqual((await read()).nodes[0].cards, [b, legacy]);
+  await service.call("card.suspend", { ...a, suspended: false });
+  assert.deepEqual((await read()).nodes[0].cards, [b, legacy, a]);
+  await service.call("deck.archive", { id: "d1", archived: true });
+  assert.deepEqual((await read()).nodes[0].cards, [b, legacy]);
+  await service.call("deck.remove", { id: "d1", confirm: true });
+  assert.deepEqual((await read()).nodes[0].cards, [b, legacy]);
+  const stored = (await service.store.read()).skeletons.find(row => row.id === saved.id);
+  assert.deepEqual(stored.scope, [b, legacy]);
+  assert.deepEqual(stored.nodes[0].cards, [b, legacy]);
+});
+
 test("a skeleton saves with UML attributes and sequences, validates refs, and summarizes in the snapshot", async (t) => {
   const service = await setup(t);
   const scope = [{ deckId: "d1", topic: "Cloud Downtime Causes" }, { deckId: "d2", topic: "cloud downtime causes" }];
@@ -125,6 +178,21 @@ test("a skeleton saves with UML attributes and sequences, validates refs, and su
   assert.deepEqual((await service.call("snapshot")).skeletons, []);
   const reopened = new StudyService(service.store.root);
   assert.deepEqual((await reopened.call("skeleton.list")).skeletons, []);
+});
+
+// A library with a second skeleton did not open at all: the snapshot handed `.map`'s index to skeletonSummary as the library state.
+test("a library with several skeletons opens, and the snapshot summarizes each one as skeleton.list does", async (t) => {
+  const service = await setup(t);
+  for (const deckId of ["d1", "d2", "d1"]) {
+    await service.call("skeleton.save", { skeleton: { title: `骨架 ${deckId}`, scope: [{ deckId }],
+      nodes: [{ id: "n", term: "Retry spikes", meaning: "失败后同时重试放大负载。", cards: [deckId === "d1" ? "a1" : "b1"] }] } });
+  }
+  // An archived deck is where a summary built without the library and one built with it differ, in the first row too.
+  await service.call("deck.archive", { id: "d2", archived: true });
+  const { skeletons } = await service.call("snapshot");
+  assert.equal(skeletons.length, 3);
+  assert.deepEqual(skeletons, (await service.call("skeleton.list")).skeletons);
+  assert.deepEqual(skeletons.map((row) => row.deckIds), [["d1"], [], ["d1"]]);
 });
 
 test("class layout puts parents above children and parts below wholes; sequence rows go down in order", () => {

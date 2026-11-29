@@ -164,7 +164,7 @@ test("background rubric help also grades the open snapshot and leaves the curren
   const snapshot = before.runs.find(item => item.id === run.id).entries[0].card;
   await assist.startAssist({}, { root, service, sessionId: "panel", mode: "grade", ref, runId: run.id,
     text: answer, card: snapshot, deckTitle: "Orchard case", language: "en" });
-  for (let i = 0; i < 200 && assist.assistView(root).tasks.at(-1).status === "running"; i++) await new Promise(resolve => setTimeout(resolve, 10));
+  for (const pollUntil = Date.now() + 10_000; Date.now() < pollUntil && assist.assistView(root).tasks.at(-1).status === "running";) await new Promise(resolve => setTimeout(resolve, 10));
   const done = assist.assistView(root).tasks.at(-1);
   assert.equal(done.status, "done", done.message);
   assert.equal(payloads[0].questions[0].prompt, prompt);
@@ -310,7 +310,7 @@ test("background help grades in mode 'grade' through the same commit", async (t)
   const task = await assist.startAssist({}, { root, service, sessionId: "panel", mode: "grade", ref: { deckId: "orchard", cardId: "q1" },
     runId: run.id, text: answer, card: state.decks[0].cards[0], deckTitle: "Orchard case", language: "en" });
   assert.equal(task.mode, "grade");
-  for (let i = 0; i < 200 && assist.assistView(root).tasks.at(-1).status === "running"; i++) await new Promise((resolve) => setTimeout(resolve, 10));
+  for (const pollUntil = Date.now() + 10_000; Date.now() < pollUntil && assist.assistView(root).tasks.at(-1).status === "running";) await new Promise((resolve) => setTimeout(resolve, 10));
   const done = assist.assistView(root).tasks.at(-1);
   assert.equal(done.status, "done", done.message);
   const after = await service.call("review.get", { runId: run.id });
@@ -387,6 +387,40 @@ test("rubric skills over time feed 错题与待巩固 and 统计", () => {
   assert.equal(skills[0].ratio, 0.375);
   assert.deepEqual(skills[0].trend, [0.25, 0.5]);
   assert.equal(skills[1].latest, 0);
+});
+
+test("rubric diagnostics survive a busy quiz history and ignore retries, edits and other scopes", async (t) => {
+  const { service } = await library(t);
+  await service.store.update((state) => {
+    const orchard = state.decks.find((deck) => deck.id === "orchard");
+    orchard.cards[1].suspended = true;
+    state.decks.push({ ...structuredClone(orchard), id: "other", course: "Another Course" });
+    const put = (id, deckId, quiz_id, label, score, flags = {}) => state.attempts.push({
+      id, deckId, quiz_id, runId: "paper", timestamp: "2026-10-05T10:00:00.000Z", grade: 1,
+      assessment: "rubric", score, rubric: { criteria: [{ id: "c1", label, score, max: 3, missing: [] }] }, ...flags,
+    });
+    put("first", "orchard", "q1", "Case linkage", 1);
+    put("retry", "orchard", "q1", "Case linkage", 3, { retry: true });
+    put("old", "orchard", "q1", "Case linkage", 3, { updatedAfterOpening: true });
+    put("undone", "orchard", "q1", "Case linkage", 3, { voidedAt: "2026-10-05T10:01:00.000Z" });
+    put("paused", "orchard", "q2", "Paused criterion", 0);
+    put("other", "other", "q1", "Other course criterion", 0);
+    for (let index = 0; index < 101; index++) state.attempts.push({
+      id: `quiz-${index}`, deckId: "orchard", quiz_id: "q1", grade: 4, assessment: "graded",
+      timestamp: new Date(Date.UTC(2026, 9, 6, 9, index)).toISOString(),
+    });
+  });
+
+  const snapshot = await service.call("snapshot");
+  assert.equal(snapshot.attempts.length, 100, "the compact snapshot remains bounded");
+  assert.ok(snapshot.attempts.every((item) => item.assessment === "graded"));
+  const course = "Cloud Native";
+  const expected = [{ label: "Case linkage", ratio: 1 / 3, count: 1, latest: 1 / 3, trend: [1 / 3] }];
+  assert.deepEqual((await service.call("stats", { course })).rubricSkills, expected);
+  assert.deepEqual((await service.call("wrongbook", { course })).rubricSkills, expected);
+  assert.deepEqual(snapshot.decks.find((deck) => deck.id === "orchard").caseBest, { total: 1, max: 10 });
+  const drills = await service.call("case.drills", { deckId: "orchard" });
+  assert.equal(drills.criteria, 1, "the latest eligible mark is still weak, even after a full-mark retry");
 });
 
 test("RubricAnswer renders checkable criterion items with live count summary (#34)", async () => {
@@ -491,15 +525,23 @@ test("RubricAnswer persists checkedIds per question key and submits on IME-safe 
     el.dispatchEvent(legacy);
   });
   assert.equal(await page.evaluate(() => window.__submits.length), 0, 'IME Enter ignored');
+  const submit = page.getByRole('button', { name: '提交批改', exact: true });
   await page.evaluate(() => window.__setCfg({ busy: true }));
-  await page.keyboard.press('Control+Enter');
+  await submit.and(page.locator(':disabled')).waitFor();
+  await input.press('Control+Enter');
+  assert.equal(await page.evaluate(() => window.__submits.length), 0, 'busy ignored');
   await page.evaluate(() => window.__setCfg({ busy: false, running: true }));
-  await page.keyboard.press('Control+Enter');
+  await input.and(page.locator('[readonly]')).waitFor();
+  await input.press('Control+Enter');
+  assert.equal(await page.evaluate(() => window.__submits.length), 0, 'grading ignored');
   await page.evaluate(() => window.__setCfg({ running: false, ready: false }));
-  assert.equal(await page.evaluate(() => window.__submits.length), 0, 'busy / grading / unready guarded');
+  await input.and(page.locator(':read-write')).waitFor();
+  await submit.waitFor({ state: 'hidden' });
+  await input.press('Control+Enter');
+  assert.equal(await page.evaluate(() => window.__submits.length), 0, 'unready model ignored');
   await page.evaluate(() => window.__setCfg({ ready: true }));
-  await input.focus();
-  await page.keyboard.press('Control+Enter');
+  await submit.and(page.locator(':enabled')).waitFor();
+  await input.press('Control+Enter');
   assert.deepEqual(await page.evaluate(() => window.__submits), ['Use alerting on missing telemetry.']);
   assert.deepEqual(errors, []);
 });

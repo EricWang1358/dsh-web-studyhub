@@ -74,7 +74,7 @@ Every runtime and UI dependency in `package.json` is pure JavaScript (zero C++ n
 
 The package also exports `./runtime` (`StudyRuntime`), `./service` (`StudyService`) and `./client` (the generated DSH client entry).
 
-The workbench's config is `libraryRoot`, `provider`, `model`, `modular` and `contexts`.
+The workbench's config is `libraryRoot`, `provider`, `model`, `modular`, `contexts` and `runtime`.
 
 ### Full install
 
@@ -165,7 +165,7 @@ Materials, bank, study, authoring, generation and audio are the optional context
 | Runtime | `StudyRuntime` / `studyRuntime` | – | Registration, owned persistence ports, request services, transactions, capability discovery and disposal |
 | Materials | `materials.v1` | `sources`, `documents` | Original files, versioned text projections, exact selections, grounded questions (`selection.ask`), outlines, document titles and page translations |
 | Bank | `bank.v1` | `decks`, `drafts` | JSON decks and drafts, card content, idempotent additions (`append`), material associations and a narrow schedule update port (`schedule.update`) |
-| Study | `study.v1` | `runs`, `attempts`, `oralRuns`, `teaching` | Practice runs, grading, attempts, scheduling policy, exams, oral exams and guided teaching |
+| Study | `study.v1` | `runs`, `attempts`, `oralRuns`, `teaching`, `studySessions` | Practice runs, grading, attempts, scheduling policy, exams, oral exams and guided teaching |
 | Authoring | `authoring.v1` | – | Publication (`draft.publish`, `draft.publish.quick`), deck import, merge and split, and validation, as transactions across content and study records |
 | Generation | `generation.v1` | `selectionJobs` | Generation, supplement and repair jobs, independent review, publication through authoring, passage supplementation, retrieval providers and page-translation jobs |
 | Audio | `audio.v1` | `audioResults` | Transcription, subtitle import, transcript corrections, live class recording (on Gemini Live, or on the optional local engine of `lib/live-local.js`, installed on demand by `lib/live-local-install.js` through the shared `lib/tool-install.js` engine and never a package dependency) and MinerU PDF conversion, with their jobs; publishes through materials and generation when they are installed |
@@ -202,12 +202,20 @@ The transition container and the legacy authority are removed.
 ### Dependencies, grants and transactions
 
 - The dependency graph is acyclic. Settings, notifications and the data-only contexts form the bottom layer. Bank reads material evidence and study reads bank data. Authoring coordinates content and referential updates, generation publishes through authoring, and audio can invoke generation. Library supplies presentation joins.
-- `lib/runtime/domain-contracts.js` declares each context's owned fields, reads, exact operation grants and per-action write sets. A few extra dependencies live in `builtins.js` (generation on authoring, audio on generation, jobs on audio, library on coach and jobs).
+- `lib/runtime/domain-contracts.js` declares each context's owned fields, reads, exact operation grants and per-action write sets. A few extra dependencies live in `builtins.js` (generation on authoring, audio on generation, jobs on audio and generation, library on coach and jobs).
 - A context can call another only through a declared dependency and, for built-ins, a granted operation. Domains never receive the `StudyService` facade or the unrestricted store.
 - Cross-context transactions use named participants under one storage lock.
 - ESLint (`eslint.config.js`, for `lib/contexts/**`) and `tests/architecture-boundaries.test.mjs` check actual imports and runtime declarations, not an illustrative graph.
 
 Shared pure functions remain ordinary modules; splitting every helper is not a goal. Mutable work belongs to one runtime, which supplies named service projections to the domains that need them.
+
+### Cloze text readers
+
+- `cardStemText` in `lib/cloze-text.js` reads the current `cloze.text`, with `prompt` as the fallback. It masks blank IDs by default. Pass `{ maskBlanks: false }` when a consumer needs to align `{{id}}` markers with structured answers. Use `clozeContext` separately for a background that the practice card can show, or `cardStemWithContext` to include it in a text projection.
+- `clozePrimaryAnswers` reads the values in stored order, including older string and `text` entries. `clozeBlanks` keeps IDs and deduplicates accepted spellings per blank. `cardCurrentAnswers` also handles correct choice options. Callers choose any answer fallback and keep their own display separator. `cardClozeAnswerText` is the slash-separated projection with an `answer` fallback.
+- `cardAnswerSearchTexts` reads live cloze values and aliases or an ordinary answer and all options for scoped card search and Finder. Finder also reads legacy flashcard fields and option labels. The published notebook directory returns up to 50 matches across libraries, in order of note titles, deck titles, then questions matching by topic, objective or current stem.
+- `cardPromptKey` in `lib/domain.js` is the normalized exact duplicate key. Near-duplicate checks mask blank IDs and convert embedded images to alt text. Excluding a published copy of a draft card requires both `editingDeckId` and the matching card ID.
+- Before reveal, `publicCard` projects blank IDs and an optional `code: true` input hint. Practice uses a multiline field when a blank is marked as code or belongs to a parsed fence, without sending its expected value to the client.
 
 ### Action aliases
 
@@ -228,7 +236,7 @@ StudyHub registers these tools on DSH's tool registry. The five per-context tool
 | `study_capabilities` | Any StudyHub plugin | Discovery: without arguments a compact index of installed contexts and operation names; `{context}` or `{operation}` returns exact schemas and model availability; a field at its default is left out (`description` `""`, `output` `{}`, `requiresModel` `false`, `available` `true`), so `requiresModel: true`, `available: false` and `reason` are the only ones written |
 | `study_materials` | The materials context | `document.import`, `document.get`, `document.list`, `document.attach`, `original.*`, `selection.resolve`, `selection.ask`, `outline.*`, `links.list`, `pages.cards`, `enrich` |
 | `study_bank` | The bank context | `list`, `get`, `cards`, `append` |
-| `study_practice` | The study context | `review.start`, `review.get`, `review.reveal`, `review.answer`, `review.move`, `review.end`, `exam.report` |
+| `study_practice` | The study context | `review.start`, `review.get`, `review.reveal`, `review.answer`, `review.move`, `review.end`, `exam.report`, `teach.start`, `teach.get`, `teach.answer`, `teach.skip` |
 | `study_generate_selection` | The generation context | `selection.supplement`, `selection.get`, `selection.commit`, `selection.review` |
 | `study_audio` | The audio context | Results, jobs, audio settings, import, retry, subtitle import, correction review and live recordings |
 | `study_workspace` | The workbench | The transition entry: any study action by name, with `payload_json`. It refuses `usage.frequency.*`, which belongs to the learner's panel only |
@@ -325,7 +333,7 @@ How the choice is used:
 - The choice is stored in `$DSH_HOME/study/retrieval.json`, with no secrets. It is managed with the generation context's `retrieval.status`, `retrieval.set`, `retrieval.test` and `retrieval.preview`. The `retrieval.index.*` operations plan, build, report on and cancel an index.
 - Contexts reach the host through `ports.retrieval` (`{ tools(), call(), service() }`), never through `ctx` itself.
 - The jobs context reads a finished DSH sub-agent's final reply through `ports.sessions.lastReply(childId)` (`lib/session-reply.js`, over `ctx.get('sessionQuery')`, passed to the runtime as the request service `sessionQuery`); it never throws and answers `null` when the session cannot be read.
-- `generate` narrows a selection to the retrieved pages (`narrowSelection`) when it is above 150,000 characters or the request asks for retrieval, and a provider and a topic (`focus`) are set. It records `job.retrieval`.
+- `generate` narrows a selection to the retrieved pages (`narrowSelection`) when it is above 150,000 characters (3,000,000 characters for coverage runs) or the request asks for retrieval, and a provider and a topic (`focus`) are set. It records `job.retrieval`.
 
 The search extension is a companion bundle (`packages/studyhub-retrieval`), published as a release asset by `npm run release:pack`:
 
@@ -333,7 +341,7 @@ The search extension is a companion bundle (`packages/studyhub-retrieval`), publ
 - `lib/retrieval-extension.js` installs and removes it through `ctx.pluginManager.installBundle` and `removeBundle`. The asset is checked against the release's SHA-256 list, and dependency builds need `approvedBuilds` confirmation.
 - Every release repacks the extension under its own version. `EXTENSION_BUILD` records the first release that shipped the current extension (`since`) and a fingerprint of its shipped files. Only an installed extension older than `since` is reported as `outdated`. When the extension changes, `tests/retrieval-extension-build.test.mjs` and the release pack refuse the old record (`scripts/extension-fingerprint.mjs`).
 - `lib/retrieval-index.js` indexes a course page by page under library-isolated v2 URIs `studyhub://lib/<libraryId>/source/<id>` (`INDEX_KEY_VERSION = 2`; legacy `studyhub://source/<id>` remains readable). `packages/studyhub-retrieval/batch-server.js` enforces `sourcePrefix` isolation on `query_documents` so libraries sharing one LanceDB store never cross-contaminate results, and supports `ingest_data_batch` (up to 8 pages per batch) with maintenance-failure cooldown recovery.
-- Concurrent LanceDB index writes between DSH (`lib/retrieval-index.js`) and StudyHub Desktop (`packages/studyhub-desktop/adapters/retrieval/index-lock.mjs`) are serialized symmetrically via a cross-process `.index.lock` (`proper-lockfile`).
+- Writers of the LanceDB index (DSH, StudyHub Desktop) take turns through one cross-process `.index.lock` (`proper-lockfile`). `lib/contexts/generation/retrieval/index-lock.js` is its only implementation, reached through `withIndexLock` in `lib/retrieval-index.js`: it is re-entrant along one call chain (a build holds it while the desktop host takes it again for each write), a wait for another writer is announced and can be stopped, and a build that waited reads the manifest again before it plans. A host must not keep a lock of its own over the same file: it cannot tell that the caller already holds it, and waits for itself.
 - The host handler adds `retrieval.extension.*` and the `extension` field of `retrieval.status`.
 
 See [large documents](large-documents.md) for the formats, limits and recommended tools.
@@ -480,13 +488,13 @@ Self-contained interactive HTML lessons (`studyhub-lesson/1`) are compiled by `l
 
 - **MCP stdio protocol & cancellation propagation.** `domain/mcp-protocol.js`, `adapters/retrieval/mcp-stdio-client.mjs` and `adapters/retrieval/mcp-stdio-transport.mjs` implement MCP lifecycle version negotiation (`2025-03-26` / `2024-11-05`) and emit standard JSON-RPC 2.0 `notifications/cancelled` notices when in-flight requests abort or time out (never cancelling `initialize`, per spec).
 - **Rust sidecar self-healing & update lock.** `src-tauri/src/sidecar.rs` supervises the Node sidecar with a sliding-window restart policy (up to 3 automatic restarts within a 60-second window, exponential backoff 250 ms–4 s, 250 ms watchdog polling), surfacing `Restarted` / `RestartExhausted` health events. `src-tauri/src/lib.rs` guards signed NSIS update installation with an atomic RAII re-entrancy lock (`UpdateInstallGuard` over `UPDATE_INSTALL_IN_PROGRESS`).
-- **Streaming ZIP extraction & symmetric index lock.** `adapters/retrieval/zip-extract.mjs` extracts retrieval bundles asynchronously via Node streams and `zlib.createInflateRaw` with entry-count (`120,000`) and uncompressed-size (`1536 MB`) caps plus path-traversal validation (`validateZipEntryPath`). `adapters/retrieval/index-lock.mjs` shares the same `.index.lock` protocol (`proper-lockfile`) as DSH's `lib/retrieval-index.js` to serialize concurrent LanceDB writes.
+- **Streaming ZIP extraction & the index lock.** `adapters/retrieval/zip-extract.mjs` extracts retrieval bundles asynchronously via Node streams and `zlib.createInflateRaw` with entry-count (`120,000`) and uncompressed-size (`1536 MB`) caps plus path-traversal validation (`validateZipEntryPath`). `adapters/retrieval/runtime-ports.mjs` takes the index's lock for every write through `withIndexLock` of `lib/retrieval-index.js`; the desktop has no lock code of its own.
 
 ## Frontend modules
 
 - **Entry.** The native entry (`ui/host.jsx`) loads the workspace seat (`ui/host/workspace.jsx`) and the document contributions (`ui/document-preview/native.jsx`).
 - **Fine-grained shell store.** `ui/app/store.js` backs the workbench with a per-`<App>` Zustand store (`useAppSelector` / `useAppSlice`), staging slice updates synchronously (`stageSlices`) during render so newly mounted subtrees never read a stale `data: null` on boot, and flushing subscriber notifications in `useLayoutEffect` (`flushPending`).
-- **Lazy views.** Optional views use eight lazy-loading boundaries in `ui/workspace-views.jsx`: `BlogNotes`, `Skeleton`, `Workflows`, `Graph`, `TaskConsole`, `AudioDashboard`, `DocumentViewer` and `LiveClass`. The document viewer loads its page peek (`PagePeek`) lazily as well; interaction sound assets (`ui/sound-effects-assets.js`, ~40 KB) load dynamically on first sound playback.
+- **Lazy views.** Optional views use 16 lazy-loading boundaries in `ui/workspace-views.jsx`: `BlogNotes`, `Skeleton`, `Workflows`, `Graph`, `TaskConsole`, `AudioDashboard`, `DocumentViewer`, `LiveClass`, `GuidedStudy`, `Dashboard`, `Exam`, `ExamPrep`, `ExamCoach`, `CourseOutline`, `BookPage` and `Board`. The document viewer loads its page peek (`PagePeek`) lazily as well; interaction sound assets (`ui/sound-effects-assets.js`, ~40 KB) load dynamically on first sound playback.
 - **Page peek assets.** DSH serves a plugin's `client.*.js` chunks and no other file, so the page peek cannot point pdf.js at wasm, CMap or font URLs. `ui/document-preview/peek/assets/*.js` (made by `node scripts/pdf-assets.mjs --write` from `pdfjs-dist`; a test fails when they drift) are base64 modules that the build splits into chunks of their own, and `pdf-assets.js` hands them to pdf.js through its `BinaryDataFactory` when it asks: `jbig2.wasm` (JBIG2 and CCITT scans), `openjpeg.wasm` (JPX scans), the Symbol/ZapfDingbats fonts and the CMaps of four scripts. Nothing loads for a page without scans, and the reader and the start-up bundle do not contain them. A page whose images still fail to decode says so and offers the **Original PDF** tab instead of looking blank.
 - **Live class.** `LiveClass` stays mounted when you navigate between views, so a recording keeps running.
 - **Chunks.** `scripts/build.mjs` emits sibling `lib/client.<name>.js` classic factories through DSH's official `require.async` chunk protocol. All chunks use the host's React instance. Generated chunks are packaged and ignored by git; the authored boundaries live under `ui/`.

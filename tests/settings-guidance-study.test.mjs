@@ -198,6 +198,22 @@ test('kindNote branches task description by canChat, and KindPicker replaces nat
   assert.match(plain(pickerZh), /至少保留一种题型/);
 });
 
+test('the last ticked question type looks like every ticked one, says it cannot be unticked to a screen reader, and a click on it unticks nothing (#1701)', () => {
+  const only = renderToStaticMarkup(h(m.KindPicker, { value: ['quiz'], onChange: noop }));
+  const last = /<input[^>]*name="kinds-quiz"[^>]*>/.exec(only)[0];
+  assert.doesNotMatch(last, /\sdisabled(=|\s|\/|>)/, 'not drawn as unusable: the default type is not grey');
+  assert.match(last, /aria-disabled="true"/);
+  assert.match(last, /checked=""/);
+  assert.doesNotMatch(only, /sh-check[^"]*is-disabled/, 'no disabled look on any row');
+  const card = /aria-describedby="([^"]+)"/.exec(last)?.[1];
+  assert.ok(card, 'the box is described by the reason');
+  assert.match(only, new RegExp(`<span id="${card}" role="tooltip"[^>]*>至少保留一种题型</span>`));
+  const two = renderToStaticMarkup(h(m.KindPicker, { value: ['quiz', 'multi'], onChange: noop }));
+  assert.doesNotMatch(two, /aria-disabled|至少保留一种题型/, 'with two ticked, either can be unticked and nothing is said');
+  const busy = renderToStaticMarkup(h(m.KindPicker, { value: ['quiz', 'multi'], onChange: noop, disabled: true }));
+  assert.match(/<input[^>]*name="kinds-multi"[^>]*>/.exec(busy)[0], /\sdisabled=""/, 'a form that is busy still disables the whole group');
+});
+
 /* ---------- 2. DailyRecapSettings ---------- */
 
 test('DailyRecapSettings unifies title, explains 10-question trigger + model cost, handles matching timezone, and shows unsaved hint in zh & en', () => {
@@ -228,16 +244,17 @@ test('DailyRecapSettings unifies title, explains 10-question trigger + model cos
 
 /* ---------- 3. PracticePane (reset bug fix, canChat, subheadings, Disclosure) & outline/words.js ---------- */
 
-test('PracticePane: fixes reset bug for settings.book fields while preserving unrelated pageLimit, branches stubborn-question copy, and organizes with subheadings + Disclosure', async () => {
+test('PracticePane: fixes reset bug for settings.book fields while preserving unrelated pageLimit, branches stubborn-question copy, and organizes with subheadings (the per-page extras are contextual now)', async () => {
   // Desktop vs DSH stubborn-question hint + structure + visible levelTip
   const desktopHtml = renderToStaticMarkup(inApp(m, h(m.PracticePane, { data: { settings: { book: { coverage: 'full' } } }, busy: false, act: noop }), { host: DESKTOP_HOST }));
   const desktopText = plain(desktopHtml);
   assert.doesNotMatch(desktopText, /发给主会话/, 'Desktop PracticePane never mentions 发给主会话');
   assert.match(desktopText, /复制提示词/);
-  for (const heading of ['每日练习', '顽固题判定', '复习全书与考前冲刺', '各页面增强功能']) {
-    assert.ok(desktopText.includes(heading), `PracticePane shows heading/disclosure: ${heading}`);
+  for (const heading of ['每日练习', '顽固题判定', '复习全书与考前冲刺']) {
+    assert.ok(desktopText.includes(heading), `PracticePane shows heading: ${heading}`);
   }
-  assert.match(desktopText, /默认关闭，不调用模型/);
+  // #1753: the per-page extras are surfaced where they are used; PracticePane no longer repeats them in a disclosure.
+  assert.doesNotMatch(desktopText, /各页面增强功能|找功能里显示学习场景向导/);
   assert.match(desktopText, /考前冲刺计划提前几天出现/);
   assert.match(desktopText, /期末一周/);
   assert.match(desktopText, /错满 3 次即标为顽固（总作答不满 5 次时只要错满 3 次同样生效）/);
@@ -284,8 +301,9 @@ test('PracticePane: fixes reset bug for settings.book fields while preserving un
   for (const host of [DESKTOP_HOST, DSH_HOST]) {
     const enHtml = withLang('en', () => renderToStaticMarkup(inApp(m, h(m.PracticePane, { data: { settings: { practice: { studyChainRecipes: true }, book: { coverage: 'brief' } } }, busy: false, act: noop }), { host })));
     assert.doesNotMatch(plain(enHtml), HAN, `English PracticePane (${host.capabilities.edition}) has zero Han`);
-    assert.match(plain(enHtml), /Per-page enhancements/);
+    assert.match(plain(enHtml), /Stubborn-question thresholds/);
     assert.match(plain(enHtml), /When the exam crunch plan begins/);
+    assert.doesNotMatch(plain(enHtml), /Per-page enhancements/);
   }
 });
 

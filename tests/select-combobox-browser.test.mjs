@@ -6,7 +6,7 @@ import { build } from 'esbuild';
 import { launchChromium } from '../scripts/qa/browser.mjs';
 
 // WP-4 in a real browser: Select and Combobox on Base UI: aria wiring through Field, keyboard, search, footer actions, the popup's
-// place under the interface zoom (90% and 125%), flipping, a narrow pane, inside a Dialog, and reduced motion.
+// place under the interface zoom (50%, 70%, 90% and 125%), flipping, a narrow pane, inside a Dialog, and reduced motion.
 const bundle = await build({ entryPoints: ['tests/helpers/select-harness.jsx'], bundle: true, write: false, format: 'iife', platform: 'browser',
   loader: { '.css': 'text', '.jsx': 'jsx' }, define: { 'process.env.NODE_ENV': '"production"' }, logLevel: 'silent' });
 const script = bundle.outputFiles[0].text;
@@ -85,7 +85,7 @@ test('Select keyboard: ArrowDown opens, arrows and Home/End move, Enter chooses,
   const grouped = page.getByRole('combobox', { name: '分组' });
   await grouped.focus();
   await page.keyboard.press('ArrowDown');
-  await popup(page).waitFor();
+  await popup(page).locator('[role="option"]:focus').waitFor();
   assert.equal(await grouped.getAttribute('aria-expanded'), 'true');
   assert.deepEqual((await page.getByRole('group').allTextContents()).length, 2, 'two groups');
   await page.keyboard.press('Home');
@@ -95,19 +95,20 @@ test('Select keyboard: ArrowDown opens, arrows and Home/End move, Enter chooses,
   assert.deepEqual((await calls(page)).select.at(-1), ['b', 'grouped']);
   await focusedOn(grouped);
   await grouped.press('Enter');
-  await popup(page).waitFor();
+  await popup(page).locator('[role="option"]:focus').waitFor();
   await page.keyboard.press('Escape');
   await popup(page).waitFor({ state: 'hidden' });
   await focusedOn(grouped, 'Escape returns focus to the trigger');
   assert.equal((await calls(page)).select.length, 1, 'Escape chooses nothing');
   await grouped.press('Enter');
-  await popup(page).waitFor();
+  await popup(page).locator('[role="option"]:focus').waitFor();
   await page.keyboard.press('End');
+  await focusedOn(page.getByRole('option', { name: '不选' }), 'End focuses the empty option');
   await page.keyboard.press('Enter');
   await popup(page).waitFor({ state: 'hidden' });
   assert.deepEqual((await calls(page)).select.at(-1), ['', 'grouped'], 'End goes to the last option, an empty value is a real choice');
   await grouped.press('Enter');
-  await popup(page).waitFor();
+  await popup(page).locator('[role="option"]:focus').waitFor();
   await page.keyboard.type('g');
   await page.keyboard.press('Enter');
   await popup(page).waitFor({ state: 'hidden' });
@@ -235,7 +236,7 @@ test('the heading variant keeps the heading size, shows only a caret, and choose
   assert.deepEqual(errors, []);
 });
 
-for (const scale of ['90', '125']) {
+for (const scale of ['50', '70', '90', '125']) {
   test(`at ${scale}% interface size the popup sits flush under its trigger and matches its width`, { skip: unavailable }, async t => {
     const { page, errors } = await open(t, { scale });
     for (const name of ['讲解口吻', '换课程']) {

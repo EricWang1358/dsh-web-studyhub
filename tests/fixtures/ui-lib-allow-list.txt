@@ -18,13 +18,17 @@ lib/card-kinds.js
 lib/case-study.js
 lib/chemistry-balance.js
 lib/cloze-text.js
+lib/contexts/audio/live-excerpt-selection.js
 lib/contexts/generation/book/plan-parts.js
+lib/contexts/generation/paper-selection.js
 lib/contexts/generation/presets.js
 lib/contexts/jobs/contracts.js
 lib/contexts/materials/material-folders.js
 lib/contexts/materials/material-practice.js
+lib/contexts/materials/unread-visuals.js
 lib/contexts/notes/markdown-fences.js
 lib/contexts/notes/note-links.js
+lib/contexts/system/board-study-targets.js
 lib/converted-document.js
 lib/course-book-ai-anchor.js
 lib/course-book-ai-text.js
@@ -80,6 +84,7 @@ lib/live-local-install-text.js
 lib/live-local-models.js
 lib/live-loopback-install-text.js
 lib/marker-external.js
+lib/mastery.js
 lib/material-pins.js
 lib/material-summary.js
 lib/math-scan.js

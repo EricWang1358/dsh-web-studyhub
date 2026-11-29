@@ -14,6 +14,7 @@
    With --all it runs zh and en x dark and light x 1440 and 420 and checks that both languages recorded the same keys.
    Writes <out>/summary.json and one screenshot per step; exits non-zero when a step fails or the page throws. */
 /* global document, window, EventTarget -- page.evaluate callbacks run in the browser */
+import { text as streamText } from 'node:stream/consumers';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -125,7 +126,7 @@ export async function runUsageQa(options) {
     const openAdvanced = async () => {
       if (!(await page.locator('.usage-settings').count())) await goNav('settings');
       // The usage record is the 使用频率记录 category of Settings (a list on the left, one category on the right).
-      const item = page.locator('[data-category="usage"]');
+      const item = page.locator('[data-category="advanced"]');
       await item.waitFor({ timeout: 15000 });
       if ((await item.getAttribute('aria-current')) !== 'page') await item.click();
       await page.locator('.usage-settings').waitFor({ timeout: 15000 });
@@ -177,7 +178,7 @@ export async function runUsageQa(options) {
 
     // ---- 3. use controls ----
     await step('use-controls', async () => {
-      for (const id of ['library', 'wrongbook', 'workflows', 'notes', 'board', 'exam', 'dashboard', 'sources', 'generate', 'skeleton', 'audio']) await goNav(id);
+      for (const id of ['library', 'wrongbook', 'workflows', 'notes', 'board', 'examhub', 'dashboard', 'sources', 'generate', 'outline', 'audio']) await goNav(id);
       await goNav('live');
       await hit('nav.theme', page.locator('[data-usage="nav.theme"]')); await hit('nav.theme', page.locator('[data-usage="nav.theme"]')); await hit('nav.theme', page.locator('[data-usage="nav.theme"]'));
       await hit('nav.group', page.locator('[data-usage="nav.group"]').first()); await hit('nav.group', page.locator('[data-usage="nav.group"]').first());
@@ -272,8 +273,7 @@ export async function runUsageQa(options) {
       const exported = [];
       for (const [label, ext] of [[t('导出 Markdown', 'Export Markdown'), 'md'], [t('导出 JSON', 'Export JSON'), 'json']]) {
         const [download] = await Promise.all([page.waitForEvent('download'), section.getByRole('button', { name: label, exact: true }).click()]);
-        const path = await download.path();
-        const content = await readFile(path, 'utf8');
+        const content = await streamText(await download.createReadStream());
         if (!download.suggestedFilename().endsWith(`.${ext}`)) throw new Error(`file name ${download.suggestedFilename()}`);
         exported.push(content); scanned.push(content);
         if (options.lang === 'en' && ext === 'md' && han.test(content)) throw new Error(`Han in the English Markdown: ${content.match(/.{0,24}[㐀-鿿]+.{0,24}/)?.[0]}`);

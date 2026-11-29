@@ -4,7 +4,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { readFile } from 'node:fs/promises';
 import { build } from 'esbuild';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -39,16 +38,17 @@ const SEEN = { 'study-welcome:/lib': 'dismissed', 'study-reader-hints': JSON.str
 const OWN_DECK = { decks: [{ id: 'mine', title: 'Mine' }] };
 const OFF = { [ssr.GUIDANCE_KEY]: JSON.stringify({ off: true }) };
 
-test('引导 is a category of the once group with its own anchor, on every host', async () => {
-  const entry = ssr.SETTINGS_CATEGORIES.find(category => category.id === 'guidance');
+test('引导 is a section of the once group (inside 学习画像与引导) with its own anchor, on every host', async () => {
+  const entry = ssr.SETTINGS_CATEGORIES.find(category => category.sections.some(section => section.id === 'guidance'));
   assert.ok(entry);
   assert.equal(entry.group, 'once');
-  assert.equal(entry.title, '引导');
-  assert.deepEqual(entry.anchors, ['settings-guidance']);
-  assert.equal(entry.needs, undefined);
-  assert.equal(ssr.categoryForAnchor('settings-guidance'), 'guidance');
-  assert.ok(ssr.categoriesFor({}).some(category => category.id === 'guidance'));
-  assert.equal(typeof (await entry.load()).default, 'function');
+  assert.equal(entry.title, '学习画像与引导');
+  const section = entry.sections.find(item => item.id === 'guidance');
+  assert.deepEqual(section.anchors, ['settings-guidance']);
+  assert.equal(section.needs, undefined, '引导 shows on every host');
+  assert.equal(ssr.categoryForAnchor('settings-guidance'), 'profile');
+  assert.ok(ssr.categoriesFor({}).some(category => category.id === 'profile'));
+  assert.equal(typeof (await section.load()).default, 'function');
 });
 
 test('nothing seen: the master switch is on and says exactly what it hides and leaves; one primary button (disabled); a row per item', () => {
@@ -133,7 +133,7 @@ test('master switch off: the reason sits right under it and each disabled item s
   const note = html.match(/<p[^>]*data-guidance="master-off"[^>]*>/)[0];
   const id = note.match(/id="([^"]+)"/)[1];
   assert.ok(html.indexOf(note) < html.indexOf('data-guidance="reset-all"'), 'the reason is under the master switch, above the list');
-  assert.match(words(html), /下面每一项的开关暂时不起作用/);
+  assert.match(words(html), /下面每一项才按自己的开关显示/);
   for (const item of ssr.guidanceItemsFor().filter(entry => entry.proactive)) {
     const input = html.match(new RegExp(`<input[^>]*name="guidance-${esc(item.id)}"[^>]*>`))[0];
     assert.doesNotMatch(input, /checked/);
@@ -149,7 +149,7 @@ test('a browser without storage: the page renders, warns that nothing is kept, a
   assert.match(html.match(/<input[^>]*name="guidanceOn"[^>]*>/)[0], /checked/, 'the default stays');
 });
 
-test('English: every word of the pane is translated', () => {
+test('GuidancePane in English: every word of the guidance settings pane is translated', () => {
   ssr.setUiLanguage('en');
   try {
     for (const initial of [{}, SEEN, OFF]) assert.doesNotMatch(words(pane(storagesOf(initial))), han);
@@ -160,14 +160,30 @@ test('English: every word of the pane is translated', () => {
   } finally { ssr.setUiLanguage('zh'); }
 });
 
-test('the pane uses the shared settings primitives, the Tooltip for its one explanation, and no title= or raw colours', async () => {
-  const source = await readFile(new URL('../ui/settings/GuidancePane.jsx', import.meta.url), 'utf8');
-  assert.match(source, /SettingsSection/);
-  assert.match(source, /<Switch /);
-  assert.match(source, /<Tooltip layer content=/);
-  assert.doesNotMatch(source, /<(?!SettingsSection\b)[A-Za-z][^>]*\stitle=/, 'no native title tooltip (a section title is a heading, not a tooltip)');
-  assert.doesNotMatch(source, /#[0-9a-fA-F]{3,8}\b|rgb\(|hsl\(|style=\{\{/);
-  assert.doesNotMatch(source, /主对话/);
+test('the pane renders shared SettingsSection, Switch, and Tooltip primitives with no native title= or inline styles', () => {
+  ssr.setUiLanguage('zh');
+  const html = pane(storagesOf(SEEN));
+  // SettingsSection renders <fieldset class="settings-section"> with <legend class="settings-section__title">.
+  const sections = [...html.matchAll(/<fieldset[^>]*class="[^"]*settings-section[^"]*"[^>]*>[\s\S]*?<legend[^>]*class="[^"]*settings-section__title[^"]*"[^>]*>([^<]+)<\/legend>/g)];
+  assert.deepEqual(sections.map(match => match[1]), ['引导', 'AI 带学', '每一项提示']);
+  // Switch renders role="switch" checkbox inputs for the master switch and every proactive item.
+  const switches = [...html.matchAll(/<input\b[^>]*role="switch"[^>]*>/g)].map(match => match[0]);
+  const proactiveCount = ssr.guidanceItemsFor().filter(item => item.proactive).length;
+  assert.equal(switches.length, 1 + proactiveCount, 'master switch + one switch per proactive item');
+  for (const tag of switches) assert.match(tag, /type="checkbox"/);
+  // Tooltip renders role="tooltip" with the proactive explanation and links its keyboard-focusable anchor via aria-describedby.
+  const tooltips = [...html.matchAll(/<[^>]*role="tooltip"[^>]*>([^<]*)<\/[^>]+>/g)].map(match => ({
+    tag: match[0],
+    id: match[0].match(/id="([^"]+)"/)?.[1] || '',
+    text: match[1],
+  }));
+  const proactiveTip = tooltips.find(tip => /没有点它也会出现/.test(tip.text));
+  assert.ok(proactiveTip && proactiveTip.id, 'proactive badge carries a rendered Tooltip with an id');
+  assert.match(html, new RegExp(`aria-describedby="[^"]*${esc(proactiveTip.id)}[^"]*"`));
+  // No native title tooltips, no inline style attributes, and no legacy 主对话 wording.
+  assert.doesNotMatch(html, /\stitle="/, 'no native title tooltip on rendered controls');
+  assert.doesNotMatch(html, /\sstyle="/, 'no inline style attributes on rendered pane');
+  assert.doesNotMatch(words(html), /主对话/);
 });
 
 /* ---------- the clicks ---------- */

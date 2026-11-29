@@ -9,6 +9,7 @@ import { buildPreview } from '../scripts/build.mjs';
 import { launchChromium } from '../scripts/qa/browser.mjs';
 import { openPage, settleAnimations, frames, until } from '../scripts/qa/layout-late.mjs';
 import { startConsole } from '../scripts/qa/task-console.mjs';
+import { previewCall } from '../scripts/preview-server.mjs';
 import { StudyService } from '../lib/service.js';
 import { makePdf } from './helpers/pdf.mjs';
 import { revealNavRow } from '../scripts/qa/nav-reveal.mjs';
@@ -48,40 +49,69 @@ async function convert(service, name, pages) {
 test('the editor of a conversion waiting before its import, at 1280 and 420 px', { timeout: 600000 }, async (t) => {
   let browser;
   try { browser = await launchChromium(); } catch (error) { t.skip(`no Chromium: ${String(error.message).split('\n')[0]}`); return; }
-  const service = await realService(t), shots = process.env.CONVERT_EDIT_SHOTS;
-  if (shots) await mkdir(shots, { recursive: true });
-  const dist = await mkdtemp(join(tmpdir(), 'study-convert-edit-dist-'));
-  await buildPreview({ outdir: dist });
-  const preview = await startConsole({ distDir: dist });
-  const ids = {
-    zh: { 1280: await convert(service, '有识别错误的教材.pdf', 6), 420: await convert(service, '窄屏教材.pdf', 6) },
-    en: { 1280: await convert(service, 'Book with junk.pdf', 6) },
-  };
-  const inHub = await convert(service, '入口教材.pdf', 6);
+  let preview, dist;
   try {
+    const service = await realService(t), shots = process.env.CONVERT_EDIT_SHOTS;
+    if (shots) await mkdir(shots, { recursive: true });
+    dist = await mkdtemp(join(tmpdir(), 'study-convert-edit-dist-'));
+    await buildPreview({ outdir: dist });
+    preview = await startConsole({ distDir: dist });
+    const ids = {
+      zh: { 1280: await convert(service, '有识别错误的教材.pdf', 6), 420: await convert(service, '窄屏教材.pdf', 6) },
+      en: { 1280: await convert(service, 'Book with junk.pdf', 6) },
+    };
+    const inHub = await convert(service, '入口教材.pdf', 6);
     for (const [lang, width] of [['zh', 1280], ['zh', 420], ['en', 1280]]) {
       const jobId = ids[lang][width];
       const { page, errors, context } = await openPage(browser, preview, { lang, theme: 'light', width, height: 900 });
+      const cdp = await context.newCDPSession(page);
+      await cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 });
       const started = [];
+      const firstSnapshot = Promise.withResolvers();
+      let snapshotSeen = false;
       await page.route('**/api/call', async (route) => {
         let body = {};
         try { body = JSON.parse(route.request().postData() || '{}'); } catch { /* not JSON */ }
         if (String(body.action).startsWith('mineru.') || String(body.action).startsWith('marker.') || ['job.delete', 'job.unarchive'].includes(body.action)) {
-          if (String(body.action).endsWith('.import') && !body.action.includes('edit')) started.push(body);
-          try { return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: true, value: await service.call(body.action, body.args ?? {}) }) }); }
-          catch (error) { return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: false, error: { message: error.message } }) }); }
+          let reply;
+          try { reply = { ok: true, value: await service.call(body.action, body.args ?? {}) }; }
+          catch (error) { reply = { ok: false, error: error.message, code: error.code }; }
+          await route.fulfill({ json: reply });
+          if (String(body.action).endsWith('.import') && !body.action.includes('edit')) started.push({ ...body, reply });
+          return undefined;
         }
         if (body.action !== 'snapshot') return route.continue();
-        // A poll still in flight when the page closes has nobody to answer.
-        const fetched = await route.fetch().catch(() => null);
-        if (!fetched) return undefined;
-        const answer = await fetched.json();
-        if (answer.ok) answer.value.jobs = [...(await service.call('snapshot', { uiLanguage: lang })).jobs.filter(job => job.id === jobId), ...(answer.value.jobs || [])];
-        return route.fulfill({ contentType: 'application/json', body: JSON.stringify(answer) }).catch(() => {});
+        snapshotSeen = true;
+        await firstSnapshot.promise;
+        let reply;
+        try {
+          const [value, converted] = await Promise.all([
+            previewCall(preview.server, 'snapshot', body.args),
+            service.call('snapshot', { uiLanguage: lang }),
+          ]);
+          if (Array.isArray(value.jobs)) value.jobs.unshift(...converted.jobs.filter(job => job.id === jobId));
+          reply = { ok: true, value };
+        } catch (error) {
+          errors.push(`snapshot: ${error.message}`);
+          reply = { ok: false, error: error.message, code: error.code };
+        }
+        return route.fulfill({ json: reply });
       });
-      await page.goto(preview.server.url);
-      // The card on the 资料 page: it says it waits, and the one way on leads to the editor.
-      await (await revealNavRow(page, 'sources')).dispatchEvent('click');
+      try {
+        await page.goto(preview.server.url);
+        await page.locator('.app-loading').waitFor({ timeout: 30000 });
+        await until(() => snapshotSeen, 'the conversion fixture to request its initial snapshot', { timeoutMs: 30000 });
+      } finally {
+        firstSnapshot.resolve();
+      }
+      // Wait for the shell after both startup calls answer, then use its visible navigation.
+      const sourcesNav = await revealNavRow(page, 'sources').catch(async (error) => {
+        const screen = await page.locator('body').innerText({ timeout: 3000 });
+        if (shots) await page.screenshot({ path: join(shots, `convert-edit-shell-${lang}-${width}.png`), timeout: 3000 }).catch(() => {});
+        throw new Error(`${lang} ${width}: conversion shell unavailable, page=${screen.slice(0, 800)}, errors=${errors.join(' | ').slice(0, 800)}`, { cause: error });
+      });
+      await sourcesNav.click();
+      await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
       const card = page.locator(`.cjc[data-job-id="${jobId}"]`);
       await card.waitFor({ timeout: 30000 });
       await settleAnimations(page);
@@ -170,15 +200,24 @@ test('the editor of a conversion waiting before its import, at 1280 and 420 px',
         await box.waitFor({ state: 'attached', timeout: 5000 });
         assert.equal(await box.isChecked(), false, 'off by default');
         if (shots) await page.screenshot({ path: join(shots, 'convert-edit-switch-zh-1280.png') });
-        await box.check({ force: true });
+        await more.getByText('导入前先让我改', { exact: true }).click();
+        assert.equal(await box.isChecked(), true, 'the labelled option enables review before import');
         assert.match(await page.locator('.mineru-route-panel__head').innerText(), /转换好后先等你改/, 'the panel does not promise an automatic save');
         await page.locator('.mineru-start button').first().click();
         await until(async () => started.length > 0, 'the conversion to start');
         assert.equal(started[0].action, 'marker.import');
         assert.equal(started[0].args.reviewBeforeImport, true);
+        assert.equal(started[0].reply.ok, true, started[0].reply.error?.message);
+        const { jobId: startedJobId } = started[0].reply.value;
+        await until(async () => (await service.call('snapshot')).jobs.some(job => job.id === startedJobId && job.held), 'the selected file to wait for review');
       }
       assert.deepEqual(errors, []);
+      await page.unrouteAll({ behavior: 'wait' });
       await context.close();
     }
-  } finally { await browser.close(); await preview.close(); await rm(dist, { recursive: true, force: true }); }
+  } finally {
+    await browser.close();
+    await preview?.close();
+    if (dist) await rm(dist, { recursive: true, force: true });
+  }
 });

@@ -17,7 +17,6 @@ const m = await loadUi(`
   export { default as AiHelperNote } from './ui/AiHelperNote.jsx';
   export { default as ModelPane } from './ui/settings/ModelPane.jsx';
   export { default as Generate } from './ui/Generate.jsx';
-  export { default as Sources } from './ui/Sources.jsx';
   export { default as MergeSuggestions } from './ui/study-map/MergeSuggestions.jsx';
   export { default as FirstRunLine } from './ui/first-run/FirstRunLine.jsx';
   export { firstRunLine } from './ui/first-run/line.js';
@@ -183,16 +182,11 @@ test('创建题组 shows the gate on top as a banner, like 备考补习, and the
   assert.doesNotMatch(render(h(m.Generate, generateProps(library({ model: NO_ROUTE, modelReady: false }))), { language: 'en' }), /先配置|模型/);
 });
 
-const organize = data => render(h(m.Sources, { data, setModal: noop, onGenerate: noop }), { call: noop, act: noop });
-const sourceData = over => ({ root: 'lib', sources: [{ id: 'n1', title: '笔记', text: '内容内容内容', createdAt: '2025-03-04T09:00:00.000Z', courses: ['DB'], usedBy: [] }],
-  decks: [], drafts: [], jobs: [], focus: { course: '*', courses: [{ name: 'DB' }] }, ...over });
-
 test('资料 › 请 AI 建议: the disabled button says why and links to the settings', () => {
-  const off = organize(sourceData({ model: NO_ROUTE, modelReady: false }));
+  const off = gate({ variant: 'compact', feature: 'organize', model: NO_ROUTE });
   assert.match(off, /data-model-gate="compact"/);
   assert.match(text(off), /请 AI 建议课程归属需要先配置模型；手动选择课程不需要。/);
-  assert.match(off.match(/<button[^>]*>请 AI 建议<\/button>/)?.[0] || '', /disabled/);
-  assert.doesNotMatch(organize(sourceData({ model: READY, modelReady: true })), /data-model-gate/, 'a ready model: nothing to say');
+  assert.doesNotMatch(gate({ variant: 'compact', feature: 'organize', model: READY }), /data-model-gate/, 'a ready model: nothing to say');
 });
 
 test('合并建议 without a model is the compact gate, not plain text', () => {

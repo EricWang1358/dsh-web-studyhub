@@ -16,6 +16,7 @@ export const LiveClass = deferredView(() => import("./LiveClass.jsx"));
 export const GuidedStudy = deferredView(() => import("./guided-study/GuidedStudyWorkbench.jsx"));
 export const Dashboard = deferredView(() => import("./Dashboard.jsx"));
 export const Exam = deferredView(() => import("./Exam.jsx"));
+export const ExamHub = deferredView(() => import("./exam/ExamHub.jsx"));
 export const ExamPrep = deferredView(() => import("./exam-prep/ExamPrep.jsx"));
 export const ExamCoach = deferredView(() => import("./ExamCoachPage.jsx"));
 export const CourseOutline = deferredView(() => import("./outline/CourseOutline.jsx"));

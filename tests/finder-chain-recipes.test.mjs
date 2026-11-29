@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { build } from 'esbuild';
 import React from 'react';
@@ -70,7 +69,7 @@ const english = (fn) => {
   try { return fn(); } finally { ssr.setUiLanguage('zh'); }
 };
 
-test('lib/practice-settings keeps PRACTICE_DEFAULTS intact and manages optional studyChainRecipes', () => {
+test('Finder scenario guides setting (studyChainRecipes) stays out of PRACTICE_DEFAULTS until enabled', () => {
   const baselineKeys = ['autopilot', 'roundSize', 'newCardOrder', 'debrief', 'rereadMarks', 'leechFailures', 'leechWindow', 'leechRate'];
   assert.deepEqual(Object.keys(PRACTICE_DEFAULTS), baselineKeys);
   assert.deepEqual(Object.keys(resolvePracticeSettings(undefined)), baselineKeys);
@@ -88,30 +87,16 @@ test('lib/practice-settings keeps PRACTICE_DEFAULTS intact and manages optional 
   assert.throws(() => mergePracticeSettings(undefined, { studyChainRecipes: 'on' }), /studyChainRecipes/);
 });
 
-test('PracticePane and Finder entries expose opt-in studyChainRecipes cleanly in Chinese and English', async () => {
-  ssr.setUiLanguage('zh');
-  const input = (html, name) => html.match(new RegExp(`<input[^>]*name="${name}"[^>]*>`))?.[0] ?? '';
-  const offHtml = renderToStaticMarkup(h(ssr.PracticePane, { data: { settings: {} }, busy: false, act: noop }));
-  assert.doesNotMatch(input(offHtml, 'studyChainRecipes'), /checked/);
-
-  const onHtml = renderToStaticMarkup(h(ssr.PracticePane, {
-    data: { settings: { practice: { studyChainRecipes: true } } },
-    busy: false,
-    act: noop,
-  }));
-  assert.match(input(onHtml, 'studyChainRecipes'), /checked/);
-
-  const entry = ssr.FINDER_ENTRIES.find((item) => item.id === 'finder-chain-recipes');
-  assert.ok(entry);
-  assert.equal(entry.area, 'settings');
-
-  const paneSrc = await readFile(new URL('../ui/settings/PracticePane.jsx', import.meta.url), 'utf8');
-  assert.match(paneSrc, /studyChainRecipes:\s*on\s*\?\s*true\s*:\s*null/);
-
+test('Finder scenario guides are discoverable without their old practice switch', () => {
+  const entry = ssr.FINDER_ENTRIES.find(item => item.id === 'finder-chain-recipes');
+  assert.deepEqual(entry.path, ['找功能', '学习场景向导']);
+  assert.equal(entry.anchors[0], 'nav-finder');
+  const pane = { data: { settings: { practice: { studyChainRecipes: true } } }, busy: false, act: noop };
+  for (const language of ['zh', 'en']) {
+    ssr.setUiLanguage(language);
+    assert.doesNotMatch(renderToStaticMarkup(h(ssr.PracticePane, pane)), /name="studyChainRecipes"/);
+  }
   english(() => {
-    const enHtml = renderToStaticMarkup(h(ssr.PracticePane, { data: { settings: {} }, busy: false, act: noop }));
-    assert.doesNotMatch(textOf(enHtml), han);
-    assert.match(enHtml, /Show learning situation guides in Find a feature/);
     assert.doesNotMatch(textOf(ssr.ui(entry.title)), han);
     assert.doesNotMatch(textOf(ssr.ui(entry.what)), han);
   });
@@ -149,30 +134,26 @@ test('summarizeChainState and buildChainRecipes adapt to all four library situat
   assert.equal(subset[0].steps.length, 2);
 });
 
-test('FinderSheet keeps default-off parity and enables keyboard-navigable scenario guides when opted in', () => {
-  const dataOn = {
+test('FinderSheet renders keyboard-navigable scenario guides while browsing', () => {
+  const data = {
     ...HOST,
     sources: [{ id: 's1', documentId: 'doc-1', title: 'Week 1' }],
     decks: [{ id: 'd1', available: 10, wrong: 2 }],
-    settings: { practice: { studyChainRecipes: true } },
   };
 
   ssr.setUiLanguage('zh');
-  const offHtml = renderToStaticMarkup(h(ssr.FinderSheet, { data: HOST, onGo: noop, onClose: noop, onTour: noop }));
-  assert.doesNotMatch(offHtml, /data-finder-recipes/);
-
-  const onHtml = renderToStaticMarkup(h(ssr.FinderSheet, { data: dataOn, initialRecentIds: [], onGo: noop, onClose: noop, onTour: noop }));
-  assert.match(onHtml, /data-finder-recipes/);
-  const recipeTags = [...onHtml.matchAll(/<details[^>]*class="finder-group finder-recipe"[^>]*>/g)].map((m) => m[0]);
+  const browseHtml = renderToStaticMarkup(h(ssr.FinderSheet, { data, initialRecentIds: [], onGo: noop, onClose: noop, onTour: noop }));
+  assert.match(browseHtml, /data-finder-recipes/);
+  const recipeTags = [...browseHtml.matchAll(/<details[^>]*class="finder-group finder-recipe"[^>]*>/g)].map((m) => m[0]);
   assert.equal(recipeTags.length, 4);
   assert.equal(recipeTags.filter((tag) => /\sopen=""/.test(tag)).length, 1);
   assert.match(recipeTags[0], /data-recipe="clear-mistakes"/);
 
-  const searchHtml = renderToStaticMarkup(h(ssr.FinderSheet, { data: dataOn, initialQuery: '翻译', initialRecentIds: [], onGo: noop, onClose: noop, onTour: noop }));
+  const searchHtml = renderToStaticMarkup(h(ssr.FinderSheet, { data, initialQuery: '翻译', initialRecentIds: [], onGo: noop, onClose: noop, onTour: noop }));
   assert.doesNotMatch(searchHtml, /data-finder-recipes/);
 
   const went = [];
-  const tree = hooklessSsr.FinderSheet({ data: dataOn, initialRecentIds: [], onGo: (entry) => went.push(entry.id), onClose: noop, onTour: noop });
+  const tree = hooklessSsr.FinderSheet({ data, initialRecentIds: [], onGo: (entry) => went.push(entry.id), onClose: noop, onTour: noop });
   const stack = [tree];
   let inputNode = null;
   while (stack.length) {
@@ -190,8 +171,9 @@ test('FinderSheet keeps default-off parity and enables keyboard-navigable scenar
   assert.deepEqual(went, ['retrain']);
 
   english(() => {
-    const enOn = renderToStaticMarkup(h(ssr.FinderSheet, { data: dataOn, initialRecentIds: [], onGo: noop, onClose: noop, onTour: noop }));
-    assert.doesNotMatch(textOf(enOn), han);
+    const enOn = renderToStaticMarkup(h(ssr.FinderSheet, { data, initialRecentIds: [], onGo: noop, onClose: noop, onTour: noop }));
+    const untranslated = textOf(enOn).match(/\p{Script=Han}[\p{Script=Han}\p{Punctuation}\s]*/gu) || [];
+    assert.deepEqual(untranslated, []);
     assert.match(textOf(enOn), /Learning situation guides/);
     assert.match(textOf(enOn), /After practice: clear weak points together/);
     assert.match(textOf(enOn), /Mistakes to review/);

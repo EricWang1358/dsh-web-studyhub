@@ -10,7 +10,7 @@ import BookQaButton, { BookQaAuto, hasCourseBook } from "./book/BookQaButton.jsx
    the practice page (ui/review/QuestionRun.jsx), which is on screen even while this list is folded away; `note` says when one failed.
    noteQa (optional): { savedIn(followupId) -> noteId | '', onSave(followupId), onOpen(noteId) } — 「存进笔记」 under each Q&A (#1017): into this question's
    learning note once (note.qa.add); saved, it reads 已存进笔记 · 打开. Needs no review book. */
-export default function ExplanationFollowup({ run, readOnly = false, onDerive, onAskMore = null, deriving = false, bookQa = null, noteQa = null, cardNotes = [], onOpenBookSection = null }) {
+export default function ExplanationFollowup({ run, readOnly = false, onDerive, onAskMore = null, deriving = false, deriveTip = null, bookQa = null, noteQa = null, cardNotes = [], onOpenBookSection = null }) {
   const { call } = useStudy();
   const book = bookQa?.book;
   const withBook = !!book && book.ready && hasCourseBook(book.courses, bookQa.course ?? "");
@@ -48,6 +48,7 @@ export default function ExplanationFollowup({ run, readOnly = false, onDerive, o
     return next;
   });
   const allOpen = items.length > 0 && items.every((item) => openIds.has(item.id));
+  const tipItem = deriveTip && items.find(item => openIds.has(item.id));
   if (readOnly && !items.length) return null;
 
   async function suggest() {
@@ -70,17 +71,18 @@ export default function ExplanationFollowup({ run, readOnly = false, onDerive, o
     lock.current = true;
     setPending("answer");
     setError("");
-    if (cleanNote) {
-      Promise.resolve(call("attempt.errorReason.set", {
-        ...ref,
-        ...(run.id ? { runId: run.id } : {}),
-        thinkingNote: cleanNote,
-      })).catch(() => {});
-    }
     const mergedQuestion = cleanNote
       ? (cleanText ? `${cleanText}\n\n${uiFormat("刚才卡住的思路：{0}", [cleanNote])}` : cleanNote)
       : cleanText;
     try {
+      if (cleanNote) {
+        const saved = await call("attempt.errorReason.set", {
+          ...ref,
+          ...(run.id ? { runId: run.id } : {}),
+          thinkingNote: cleanNote,
+        });
+        if (run.id && saved?.ok === false) throw new Error(ui("这次没有提交成功，也没有拿到具体原因。可以再提交一次。"));
+      }
       const result = await call("card.followup", { ...ref, question: mergedQuestion.slice(0, 1000) });
       setAdded((previous) => [...previous.filter((item) => item.id !== result.item.id), result.item]);
       setQuestions([]);
@@ -116,6 +118,8 @@ export default function ExplanationFollowup({ run, readOnly = false, onDerive, o
           <summary><Badge size="sm" tone="accent" className="en-mark">Q&amp;A</Badge><span className="followup-item__title">{title}</span>
             <span className="followup-state" aria-hidden="true">{openIds.has(item.id) ? ui("收起") : ui("展开")}</span></summary>
           <Markdown text={item.answer} />
+          {/* Both groups stand in one block: on one line where they fit, and wrapping as whole groups where they do not (#1794). */}
+          {(withBook || noteQa || canReadBookSection || onDerive) && <div className="followup-tools">
           {(withBook || noteQa || canReadBookSection) && (
             <div className="followup-actions">
               {withBook && <BookQaButton refOf={{ ...ref, followupId: item.id }} book={book} />}
@@ -133,6 +137,8 @@ export default function ExplanationFollowup({ run, readOnly = false, onDerive, o
             <Button variant="link" size="sm" data-usage="review.derive-prereq" disabled={deriving} onClick={() => onDerive(item.id, "prerequisite")}>{ui("出成前置题")}</Button>
             <Button variant="link" size="sm" data-usage="review.derive-standalone" disabled={deriving} onClick={() => onDerive(item.id, "standalone")}>{ui("出成独立题")}</Button>
           </div>}
+          </div>}
+          {item === tipItem && deriveTip}
           <Button variant="link" size="sm" className="followup-fold" onClick={(event) => {
             const summary = event.currentTarget.closest("details")?.querySelector("summary");
             toggle(item.id, false);

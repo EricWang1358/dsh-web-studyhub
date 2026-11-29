@@ -62,7 +62,8 @@ async function lookAt(browser, running, { lang, theme, width, shots }) {
     await page.keyboard.press('Escape');
     // The 总纲 from 更多 › 回到总纲.
     await more();
-    await page.getByRole('menuitem', { name: /回到总纲|Back to the outline/ }).click();
+    await page.getByRole('menuitem', { name: /整本书工具|Book tools/ }).click();
+    await page.getByRole('dialog', { name: /整本书工具|Book tools/ }).getByRole('button', { name: /回到总纲|Back to the outline/ }).click();
     const fold = page.locator('.outline-book-line .book-pick');
     await fold.waitFor({ timeout: 30000 });
     await fold.locator('summary').click();

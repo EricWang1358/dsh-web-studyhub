@@ -22,7 +22,7 @@ function seeded() {
   const controls = {
     'nav.library': control(every(9, 0, 5)),                  // 10 days x 5 = 50, every day, daily tier
     'review.grade': control({ 0: 10, 1: 10, 2: 10, 3: 10 }), // 40
-    'nav.skeleton': control(every(6, 0, 4)),                 // 7 days x 4 = 28 in the quiet group 课程准备与管理
+    'nav.skeleton': control(every(6, 0, 4)),                 // 7 days x 4 = 28 on a saved direct pin
     'nav.exam': control({ 40: 3 }),                          // last used 40 days ago
     'nav.resume': control({ 0: 2, 1: 2, 2: 2, 3: 2, 4: 2, 5: 2 }), // 12 clicks
     'shortcut.resume': control({ 0: 1 }),
@@ -112,13 +112,15 @@ test('"available but never used" lists registry controls with no use at all, wit
 
 test('observations are rule-based and each explains itself: a busy control in a quiet group, one idle for 30 days, a shortcut that exists', () => {
   const state = seeded();
+  state.controls['nav.outline'] = control(every(6, 0, 4));
   const report = buildReport(state, { period: 30, today: TODAY, language: 'en' });
   const byId = Object.fromEntries(report.observations.map(item => [item.id, item]));
   assert.ok(report.observations.length >= 3 && report.observations.length <= 6, `${report.observations.length} observations`);
   // #654: a busy page folded into 「更多」 can be dragged into the main list (the groups are by content now, not by how often).
-  assert.ok(byId['quiet-busy'], 'Knowledge outline is used about every day but sits in 「更多」');
-  assert.equal(byId['quiet-busy'].key, 'nav.skeleton');
-  assert.match(byId['quiet-busy'].text, /Knowledge outline/);
+  assert.ok(byId['quiet-busy'], 'Course outline is used about every day but sits in 「更多」');
+  assert.equal(byId['quiet-busy'].key, 'nav.outline');
+  assert.ok(!report.observations.some(item => item.id === 'quiet-busy' && item.key === 'nav.skeleton'), 'an old direct pin has no default sidebar row to promote');
+  assert.match(byId['quiet-busy'].text, /Course outline/);
   assert.match(byId['quiet-busy'].text, /More › Practice and review/);
   assert.match(byId['quiet-busy'].text, /main list/);
   assert.ok(byId['idle-fold'], 'Mock exam was last used 40 days ago');
@@ -133,7 +135,7 @@ test('observations are rule-based and each explains itself: a busy control in a 
     assert.ok(!/score|index|metric|coefficient|z-?value/i.test(item.text), 'no scoring jargon');
   }
   const zh = buildReport(state, { period: 30, today: TODAY, language: 'zh' });
-  assert.match(zh.observations.find(item => item.id === 'quiet-busy').text, /知识骨架.*更多 › 练习与复习.*主导航/);
+  assert.match(zh.observations.find(item => item.id === 'quiet-busy').text, /总纲.*更多 › 练习与复习.*主导航/);
   assert.deepEqual(zh.observations.map(item => item.id), report.observations.map(item => item.id), 'the same observations in both languages');
 });
 

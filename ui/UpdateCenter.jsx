@@ -1,10 +1,10 @@
-/* WP15 · update check and upgrade. One shared store per page: the first App
-   that mounts asks `update.check` (cached on the host for 6 h); the sidebar
-   chip, the 关于与更新 settings section and the upgrade dialog read it.
+/* WP15 · update check and upgrade. One shared store per page: each opening of
+   StudyHub asks `update.check` (<UpdateWatch>; cached on the host for 6 h); the
+   sidebar chip, the 关于与更新 settings section and the upgrade dialog read it.
    An automatic check that fails is silent; a manual one says so, with a retry. The dialog upgrades in one click when the host
    reports DSH's plugin manager (`update.install`), otherwise it guides a
    reinstall from the exact package address. */
-import React, { useEffect, useState, useSyncExternalStore } from 'react';
+import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ui, uiFormat, errorMessage, useUiLanguage } from './i18n.js';
 import { useInjectCss } from './shared.js';
 import { Badge, Banner, Button, Checkbox, CopyDiagnosticsButton, Dialog, Hint, Icon, InlineMessage, Tooltip, useToast } from './components/index.js';
@@ -17,8 +17,10 @@ import { selectReleaseNotes } from '../lib/release-notes.js';
 import css from './update.css';
 import { setRetrievalStatus, useRetrievalStatus } from './retrieval-status.js';
 import { useStudy } from './study-context.jsx';
+import { ANY_PAGE } from './ActionFeedback.jsx';
 import { useDiagnostics } from './diagnostics.js';
 import { hostPart } from './host-parts.js';
+import { version as builtVersion } from '../package.json';
 
 let snapshot = { update: null, checking: false };
 const listeners = new Set();
@@ -35,7 +37,6 @@ export function upgradeMarkerOf(update) {
 }
 export const currentUpgradeMarker = () => upgradeMarkerOf(snapshot.update);
 
-let started = false;
 /**
  * Ask the host. A failure leaves the last answer in place. An automatic check stays silent about it (null); a forced one (the
  * learner pressed 检查更新) answers `{ error }` so the page can say so. The host's own answer may also carry `error` (GitHub
@@ -48,7 +49,6 @@ export async function refreshUpdate(call, { force = false } = {}) {
     if (update && typeof update === 'object') setStore({ update });
     return update;
   } catch (error) {
-    started = false;
     return force ? { error: errorMessage(error) } : null;
   } finally { setStore({ checking: false }); }
 }
@@ -56,6 +56,46 @@ async function savePreferences(call, preferences) {
   const update = await call('update.preferences', preferences);
   if (update && typeof update === 'object') setStore({ update: { ...snapshot.update, ...update } });
   return update;
+}
+
+/* 「已升级到 X」. DSH may close StudyHub's page while it installs, so the page that asked cannot say how it ended: the first page of the new code does.
+   The host names the version (update.check's `upgraded`); this says it once and tells the host, so no later start repeats it. */
+const UPGRADE_NOTICE_MS = 12000;
+const announced = new Set();
+const UI_BUILD_MARKER_PREFIX = 'studyhub-ui@';
+/** Dedicated StudyHub UI build marker (`studyhub-ui@<version>`). Injected at build time via esbuild `define` (`__STUDYHUB_UI_BUILD__`) so `release:check` verifies StudyHub's own compiled UI bundle rather than incidental dependency version literals (#1782). */
+export const UI_BUILD_MARKER = typeof __STUDYHUB_UI_BUILD__ === 'string'
+  ? __STUDYHUB_UI_BUILD__
+  : `${UI_BUILD_MARKER_PREFIX}${builtVersion}`;
+/** The version this page's own code was built from, derived directly from `UI_BUILD_MARKER` (backed by package.json, the same file the host reads for the version it runs in lib/update-check.js). */
+export const UI_BUILD_VERSION = UI_BUILD_MARKER.startsWith(UI_BUILD_MARKER_PREFIX)
+  ? UI_BUILD_MARKER.slice(UI_BUILD_MARKER_PREFIX.length)
+  : builtVersion;
+/* Only the code of X says it. On a host that loads the new code at once (DSH 0.2.2) old code still hears update.check say `upgraded`: the page that asked
+   for the install (DSH closes it around the time the install answers, before or just after), another StudyHub window or tab, an <UpdateWatch> mounted again
+   in the old module. A notice there would be the old code's, and reporting it would leave nothing for the new code when it is on screen. `running`: for tests. */
+export async function announceUpgrade(update, { call, toast, said = announced, running = UI_BUILD_VERSION }) {
+  const version = update?.upgraded;
+  if (!version || version !== running || said.has(version)) return;
+  said.add(version);
+  toast.success(uiFormat('已升级到 {0}', [version]), { scope: ANY_PAGE, timeout: UPGRADE_NOTICE_MS });
+  try { await savePreferences(call, { upgradeTold: version }); } catch { /* all that is lost: the next start says it once more */ }
+}
+
+/** Mounted once by App, outside the sidebar: a narrow panel mounts that (and its chip) only while its drawer is open. Every opening asks again, because DSH
+    can open StudyHub anew in a browser page that kept this module, and its answer, from before an upgrade. */
+export function UpdateWatch() {
+  const { call } = useStudy();
+  const toast = useToast();
+  const { update } = useUpdateStore();
+  const asked = useRef(false);
+  useEffect(() => {
+    if (asked.current) return;
+    asked.current = true;
+    refreshUpdate(call);
+  }, [call]);
+  useEffect(() => { announceUpgrade(update, { call, toast }); }, [update, call, toast]);
+  return null;
 }
 
 // Accept older hosts' views too, while avoiding reinstalling a pending release.
@@ -85,11 +125,11 @@ export function updateErrorText(update, { manual = false } = {}) {
   if (code === 'rate-limited') {
     const when = formatDateTime(update.retryAt, 'time');
     return when ? uiFormat('GitHub 对你所在网络的匿名查询次数用完了（每小时 60 次，很多人共用同一个出口地址时会这样），约 {0} 恢复。', [when])
-      : ui('GitHub 对你所在网络的匿名查询次数用完了（每小时 60 次，很多人共用同一个出口地址时会这样），稍后会恢复。');
+      : ui('你所在网络已用完 GitHub 每小时 60 次的匿名查询额度，可以在下一小时重试。');
   }
-  if (code.startsWith('http-')) return uiFormat('GitHub 回复了 HTTP {0}，没能取得新版本信息，稍后会自动重试。', [code.slice(5)]);
-  if (code === 'invalid') return ui('GitHub 的回复无法识别，没能取得新版本信息，稍后会自动重试。');
-  return manual ? ui('暂时无法连接 GitHub 检查更新。请检查网络后重试。') : ui('暂时无法连接 GitHub 检查更新，稍后会自动重试。');
+  if (code.startsWith('http-')) return uiFormat('GitHub 回复了 HTTP {0}，没能取得新版本信息。可以点「重试」。', [code.slice(5)]);
+  if (code === 'invalid') return ui('没能读懂 GitHub 返回的版本信息，可以点「重试」。');
+  return manual ? ui('没能连接 GitHub 检查更新。检查网络后可以重试。') : ui('没能连接 GitHub 检查更新。可以点「重试」，或等下次自动检查。');
 }
 
 /** Plain-language reasons for the refusals update.install answers with. */
@@ -107,7 +147,7 @@ export function failureMessage(code, extra = {}) {
           : ui('从 GitHub 下载安装包时连接中断了；已收到的部分会保留，点「重试升级」会接着下载。');
       if (extra?.detail === 'timeout')
         return ui('连接 GitHub 下载安装包超时了，可以点「重试升级」，或改用手动升级。');
-      return ui('无法从 GitHub 下载安装包，可能是网络暂时不可用。');
+      return ui('没能从 GitHub 下载安装包，可以检查网络后点「重试升级」。');
     case 'UPDATE_CHECKSUM': return ui('下载的安装包没有通过 SHA-256 校验，已停止升级，没有做任何改动。');
     case 'UPDATE_INSTALL': return ui('DSH 没能安装新版本，原来的版本保持不变。');
     default: return ui('升级没有完成。');
@@ -152,9 +192,9 @@ export function UpdateChip({ update, onOpen, compact = false }) {
   const icon = state === 'restart' ? 'info' : state === 'stuck' ? 'warning' : 'sparkle';
   return (
     <Tooltip layer content={tip} placement="top-start" anchorClassName="update-chip-anchor">
-      <button type="button" className={`update-chip update-chip--${state}${compact ? ' is-compact' : ''}`} onClick={onOpen} aria-label={compact ? label : undefined}>
+      <Button variant="surface" className={`update-chip update-chip--${state}${compact ? ' is-compact' : ''}`} onClick={onOpen} aria-label={compact ? label : undefined}>
         <Badge className="update-chip__badge" tone={state === 'stuck' ? 'warning' : 'info'} icon={icon}>{!compact && <span className="update-chip__label">{label}</span>}</Badge>
-      </button>
+      </Button>
     </Tooltip>
   );
 }
@@ -193,7 +233,19 @@ function GuidedUpgrade({ update, host, address = update.assetUrl || update.url, 
   );
 }
 
+/** The install answered and DSH loaded the new code at once (restartRequired false). Only an answer that says so is "no restart": the page that asked is the old code, so opening StudyHub again is what shows the new version. */
+const appliedAtOnce = phase => phase.restartRequired === false;
+
 function Installed({ phase, host, onGuided }) {
+  if (appliedAtOnce(phase)) return (
+    <div className="update-done">
+      <InlineMessage tone="success" boxed title={uiFormat('已升级到 {0}', [phase.version])}>
+        {ui('新版本已经在运行，不用重启 DSH。')}
+      </InlineMessage>
+      <p className="update-note">{ui('这个页面可能还是旧版本的画面：重新打开 StudyHub，看到的就是新版本。学习库和设置不受影响。')}</p>
+      {host?.openPluginManager && <Button variant="quiet" size="sm" icon="external" onClick={() => host.openPluginManager()}>{ui('在插件管理中查看')}</Button>}
+    </div>
+  );
   return (
     <div className="update-done">
       <InlineMessage tone="success" boxed title={uiFormat('已安装 {0}', [phase.version])}>
@@ -274,7 +326,7 @@ export function UpdateDialog({ update, onClose, initialPhase = null }) {
     </div>
   );
   return (
-    <Dialog title={phase.phase === 'installed' ? uiFormat('StudyHub {0} 等待重启', [phase.version]) : stuck ? uiFormat('StudyHub {0} 没有生效', [stuck.pending]) : uiFormat('StudyHub {0} 可以升级了', [update.latest])} description={description} size="md" busy={busy} onClose={onClose} footer={footer}
+    <Dialog title={phase.phase === 'installed' ? (appliedAtOnce(phase) ? uiFormat('StudyHub {0} 已升级', [phase.version]) : uiFormat('StudyHub {0} 等待重启', [phase.version])) : stuck ? uiFormat('StudyHub {0} 没有生效', [stuck.pending]) : uiFormat('StudyHub {0} 可以升级了', [update.latest])} description={description} size="md" busy={busy} onClose={onClose} footer={footer}
       className="update-dialog" bodyLabel={ui('升级说明')}>
       {phase.phase === 'installed' ? <><Installed phase={phase} host={host} onGuided={guided ? undefined : () => setGuided(true)} />{guided && <GuidedUpgrade update={update} host={host} onBusyChange={setHostWorking} />}</> : <>
         {stuck && <InlineMessage tone="warning" boxed actionsBelow className="update-stuck" action={inApp ? { label: ui('改用手动升级'), onClick: () => { setGuided(true); setPhase({ phase: 'idle' }); } } : undefined}>
@@ -288,11 +340,12 @@ export function UpdateDialog({ update, onClose, initialPhase = null }) {
           <h3>{ui('更新内容')}</h3>
           <div className="update-notes"><Markdown links={false} text={notes} /></div>
         </section> : update.source === 'fallback' && (!stuck || available) && <p className="update-note">{ui('这次没能取得更新内容，请点「查看发布页」阅读。')}</p>}
-        {inApp && phase.phase === 'idle' && <p className="update-lead">{ui('StudyHub 会从 GitHub 发布页下载安装包，核对 SHA256 校验值后交给 DSH 插件管理安装；安装后重启 DSH 即可使用新版本。')}</p>}
+        {inApp && phase.phase === 'idle' && <p className="update-lead">{ui('StudyHub 会从 GitHub 发布页下载安装包，核对 SHA256 校验值后交给 DSH 插件管理安装。')}</p>}
+        {/* Whether this DSH loads the new code at once (and closes this page) or waits for a restart is known only afterwards, so both are covered. */}
         {inApp && phase.phase === 'confirm' && <InlineMessage tone="info" boxed title={ui('确认升级？')}>
-          {ui('升级需要几十秒。安装完成后要重启 DSH，重启前可以继续学习。')}
+          {uiFormat('升级需要几十秒。DSH 可能在安装时关掉本页：过一会儿重新打开 StudyHub，装好了会提示「已升级到 {0}」；需要重启 DSH 的话也会告诉你。', [update.latest])}
         </InlineMessage>}
-        {inApp && phase.phase === 'working' && <p className="update-lead" role="status">{ui('正在下载并校验安装包，然后交给 DSH 安装…')}</p>}
+        {inApp && phase.phase === 'working' && <p className="update-lead" role="status">{ui('正在下载并校验安装包，然后交给 DSH 安装…')}<br />{ui('本页被关掉也不影响安装，过一会儿重新打开 StudyHub 即可。')}</p>}
         {inApp && phase.phase === 'jobs' && <InlineMessage tone="warning" boxed title={uiFormat('有 {0} 个后台任务正在运行', [phase.jobs])}>
           {ui('升级会先停止这些任务；已完成的部分会保留。也可以等任务结束后再升级。')}
         </InlineMessage>}
@@ -361,7 +414,7 @@ export function UpdateSettings({ update, onOpen, checking = false, extension, re
         <Button size="sm" busy={checking} onClick={checkUpdates}>{ui('检查更新')}</Button>
         <Checkbox checked={update?.autoCheck !== false} disabled={saving || !update} onChange={toggle} label={ui('自动检查更新')} />
       </div>
-      <p className="settings-section__lead">{ui('自动检查通常间隔 6 小时，失败后稍后重试；手动检查立即查询，不自动安装，也不发送学习数据。')}</p>
+      <p className="settings-section__lead">{ui('自动检查通常间隔 6 小时，失败后会缩短间隔。手动检查立即查询，不自动安装，也不发送学习数据。')}</p>
       {diagnostic && <div className="update-settings__diagnostic" data-tour="settings-diagnostic">
         <CopyDiagnosticsButton describe={diagnostic} variant="secondary" />
         <Hint className="update-settings__hint">{host?.capabilities?.edition === 'desktop'
@@ -392,16 +445,10 @@ export function UpdateSettingsPanel() {
   </>;
 }
 
-/** Sidebar chip and its dialog. The first mounted App asks once per page load. */
+/** Sidebar chip and its dialog. */
 export default function UpdateCenter({ compact = false }) {
-  const { call } = useStudy();
   const { update } = useUpdateStore();
   const [open, setOpen] = useState(false);
-  useEffect(() => {
-    if (started) return;
-    started = true;
-    refreshUpdate(call);
-  }, [call]);
   return <>
     <UpdateChip update={update} compact={compact} onOpen={() => setOpen(true)} />
     {open && update && <UpdateDialog update={update} onClose={() => setOpen(false)} />}

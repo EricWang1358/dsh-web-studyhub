@@ -14,6 +14,7 @@ export const RESTORABLE_PAGES = new Set([
   'workflows',
   'notes',
   'board',
+  'examhub',
   'exam',
   'examprep',
   'examcoach',

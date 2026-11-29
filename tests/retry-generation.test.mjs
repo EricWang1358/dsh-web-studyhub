@@ -32,7 +32,7 @@ test('按原资料重新设置 puts the whole request back: kinds, the typed num
   const { patch, lost } = m.retryForm(job);
   assert.deepEqual(lost, []);
   assert.deepEqual(patch, { course: undefined, kind: 'quiz', kinds: ['quiz', 'open'], coverageLevel: 'full', customCount: '40', focus: '区分相似模式', difficulty: 'advanced',
-    language: 'English', notation: 'latex', role: 'Architect', referenceSourceIds: ['ref-1'], referenceFormat: 'strict', referenceLimits: { sources: 4, chars: 20000 },
+    language: 'English', notation: 'latex', learnerLevel: '', role: 'Architect', referenceSourceIds: ['ref-1'], referenceFormat: 'strict', referenceLimits: { sources: 4, chars: 20000 },
     tokenBudget: '800K', autoComplete: true, kindCounts: undefined, moduleOverrides: undefined, title: 'Week 3' });
   // Merging onto a form that currently holds another run's sample questions overwrites them cleanly (#851 B).
   const dirtyForm = { ...formOf({}), referenceSourceIds: ['different-current-sample'], referenceFormat: 'flexible', role: 'Stale role' };
@@ -55,10 +55,12 @@ test('按原资料重新设置 puts the whole request back: kinds, the typed num
 test('按原资料重新设置 puts the learner level back, and a job that was asked none leaves the form without one', () => {
   const base = { kind: 'quiz', kinds: ['quiz'], sourceIds: ['a'], coveragePlan: { level: 'standard', goal: 10, rounds: 1 } };
   const asked = { focus: '', difficulty: 'mixed', language: '中文', notation: 'auto', referenceSourceIds: [], referenceFormat: 'balanced', coverageLevel: 'standard' };
-  const withLevel = m.retryForm({ ...base, asked: { ...asked, learnerLevel: 'zero' } }).patch;
-  assert.equal(withLevel.learnerLevel, 'zero');
-  assert.equal(m.generationRequest({ ...formOf({}), ...withLevel }, { course: '', sourceIds: ['a'] }).learnerLevel, 'zero');
-  assert.equal('learnerLevel' in m.retryForm({ ...base, asked }).patch, false);
+  const dirty = formOf({ learnerLevel: 'zero' });
+  for (const [recorded, expected] of [[undefined, ''], [asked, ''], [{ ...asked, learnerLevel: 'unknown' }, ''],
+    [{ ...asked, learnerLevel: '' }, ''], [{ ...asked, learnerLevel: 'zero' }, 'zero'], [{ ...asked, learnerLevel: 'sprint' }, 'sprint']]) {
+    const { patch } = m.retryForm({ ...base, asked: recorded });
+    assert.equal(m.generationRequest({ ...dirty, ...patch }, { course: '', sourceIds: ['a'] }).learnerLevel, expected);
+  }
 });
 
 test('a request that only named a level comes back as that level, and explicit empty references clear stale form references', () => {
@@ -139,7 +141,7 @@ test('the generation job keeps what the learner asked beyond what its card carri
   assert.equal(patch.difficulty, 'advanced');
 });
 
-test('按原资料重新设置 puts back the 出题深度 the run was asked with; a single-choice job that did not record one says so', () => {
+test('按原资料重新设置 puts back the 写法 the run was asked with; a single-choice job that did not record one says so', () => {
   const quiz = (asked) => ({ kind: 'quiz', kinds: ['quiz'], sourceIds: ['a'], coveragePlan: { level: 'lean', goal: 20, rounds: 1 },
     asked: { focus: '', difficulty: 'mixed', language: '中文', notation: 'auto', referenceSourceIds: [], referenceFormat: 'balanced', coverageLevel: 'lean', ...asked } });
   for (const depth of ['quick', 'scenario', 'blueprint']) {
@@ -151,8 +153,8 @@ test('按原资料重新设置 puts back the 出题深度 the run was asked with
   // From before the depth was recorded: the form's own depth is cleared (the saved one applies) and the notice names what was not put back.
   const old = m.retryForm(quiz({}));
   assert.ok('depth' in old.patch && old.patch.depth === undefined, 'the form does not keep a depth of its own');
-  assert.deepEqual(old.lost, ['出题深度']);
-  assert.match(m.retryNotice({ lost: old.lost }), /出题深度当时没有记录/);
+  assert.deepEqual(old.lost, ['写法']);
+  assert.match(m.retryNotice({ lost: old.lost }), /写法当时没有记录/);
   // Where the depth means nothing (another question type), nothing is said about it.
   const mixed = m.retryForm({ ...quiz({}), kinds: ['quiz', 'open'] });
   assert.deepEqual(mixed.lost, []);

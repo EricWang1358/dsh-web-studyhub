@@ -9,6 +9,7 @@ import AddSourceDialog from './modals/AddSourceDialog.jsx';
 import FlagDialog from './modals/FlagDialog.jsx';
 import SourceListDialog from './modals/SourceListDialog.jsx';
 import SourceReaderDialog from './modals/SourceReaderDialog.jsx';
+import StartConfirmDialog from './modals/StartConfirmDialog.jsx';
 import CompanionViewer from '../companions/CompanionViewer.jsx';
 import { useCompanionInlinePractice } from './modals/CompanionInlineRun.jsx';
 import CompanionBuildDialog from '../companions/CompanionBuildDialog.jsx';
@@ -51,13 +52,19 @@ const DIALOGS = {
 /** Is the reader the open dialog? (ui/app/app-context.js, where the practice page reads it too.) */
 export { readerOpen } from './app-context.js';
 
-/** ModalRouter: the one open dialog of the library state. */
+/** ModalRouter: the open library dialog, plus any stacked start confirmation above it. */
 export function ModalRouter() {
   const app = useApp();
   const modal = app.lib.modal;
-  if (!modal) return null;
-  const render = DIALOGS[modal.type] || DIALOGS.source;
-  return render({ modal, app, onClose: () => app.set.setModal(null) });
+  const confirm = app.lib.startConfirm;
+  const render = modal ? (DIALOGS[modal.type] || DIALOGS.source) : null;
+  if (!render && !confirm) return null;
+  return (
+    <>
+      {render ? render({ modal, app, onClose: () => app.set.setModal(null) }) : null}
+      {confirm ? <StartConfirmDialog confirm={confirm} onClose={() => app.set.setStartConfirm(null)} data={app.data} /> : null}
+    </>
+  );
 }
 
 const AppModalHost = React.memo(function AppModalHost() {

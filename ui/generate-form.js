@@ -10,9 +10,9 @@ import { parseTokenBudget } from '../lib/coverage-run.js';
 import { GOAL_QUESTIONS_MAX } from '../lib/limits.js';
 import { nonEvidenceRanges } from '../lib/sections.js';
 import { countOf, levelLabel } from './coverage/copy.js';
-import { META_DOT } from './format.js';
+import { META_DOT, joinMeta } from './format.js';
 import { kinds as kindNames } from './shared.js';
-import { BASIC_KINDS, kindsOfLegacyKind, legacyKindOf, requestKinds, splitCount } from '../lib/generation-settings.js';
+import { BASIC_KINDS, GENERATION_LEARNER_LEVELS, kindsOfLegacyKind, legacyKindOf, requestKinds, splitCount } from '../lib/generation-settings.js';
 import { isGenerationRun } from '../lib/job-status.js';
 import { DEPTHS, performanceOfDepth } from '../lib/contexts/generation/presets.js';
 
@@ -101,6 +101,7 @@ export const LEARNER_LEVELS = Object.freeze([
   { value: 'rusty', get label() { return ui('遗忘复健'); } },
   { value: 'sprint', get label() { return ui('冲刺刷题'); } },
 ]);
+export const learnerLevelLabel = (value) => LEARNER_LEVELS.find((item) => item.value === value)?.label || '';
 export function learnerLevelNote(value) {
   return ({
     '': ui('默认：按资料本身内容和所选难度出题，不额外补前置卡。'),
@@ -155,27 +156,28 @@ export function coverageChoicePatch(choice, { suggested } = {}) {
   return { coverageLevel: levelOf(choice), customCount: '' };
 }
 
-/** The performance keys of the form's 出题深度 (`gen.depth`, lib/contexts/generation/presets.js): sent with this run only, over the saved settings; nothing for a form without one. */
+/** The performance keys of the form's 写法 (`gen.depth`, lib/contexts/generation/presets.js): sent with this run only, over the saved settings; nothing for a form without one. */
 const depthPerformance = (gen) => (DEPTHS.includes(gen?.depth) ? { performance: performanceOfDepth(gen.depth) } : {});
 
-/** The generation request the form sends: the form as typed, the 覆盖强度, the 出题深度 and, only when the learner typed one, a total number of questions. A request without a count is planned by its level. */
+// An explicit empty selection disables adjustment for this run, even when the library has saved a learner level.
+const learnerLevelChoice = (value) => GENERATION_LEARNER_LEVELS.includes(value) ? { learnerLevel: value } : {};
+
+/** The generation request the form sends: the form as typed, the 覆盖强度, the 写法 and, only when the learner typed one, a total number of questions. A request without a count is planned by its level. */
 export function generationRequest(gen, { course, sourceIds }) {
-  const { count: _saved, customCount: _typed, autoComplete: _chosen, tokenBudget: _budget, kindCounts: _kc, depth: _depth, learnerLevel: _learnerLevel, ...rest } = gen, custom = customCountOf(gen), budget = parseTokenBudget(gen.tokenBudget);
+  const { count: _saved, customCount: _typed, autoComplete: _chosen, tokenBudget: _budget, kindCounts: _kc, depth: _depth, learnerLevel, ...rest } = gen, custom = customCountOf(gen), budget = parseTokenBudget(gen.tokenBudget);
   const patchedKinds = kindsPatch(kindsOfForm(gen), gen.kindCounts);
   const cleanedKinds = patchedKinds.kindCounts ? patchedKinds : { kind: patchedKinds.kind, kinds: patchedKinds.kinds };
-  const learnerLevel = typeof gen.learnerLevel === 'string' && gen.learnerLevel ? gen.learnerLevel : '';
-  return { ...rest, ...cleanedKinds, course, sourceIds, notation: normalizeNotation(gen.notation), coverageLevel: levelOf(gen.coverageLevel), autoComplete: autoOf(gen), ...depthPerformance(gen), ...(learnerLevel ? { learnerLevel } : {}), ...(budget ? { tokenBudget: budget } : {}), ...(custom ? { count: custom } : {}) };
+  return { ...rest, ...cleanedKinds, course, sourceIds, notation: normalizeNotation(gen.notation), coverageLevel: levelOf(gen.coverageLevel), autoComplete: autoOf(gen), ...depthPerformance(gen), ...learnerLevelChoice(learnerLevel), ...(budget ? { tokenBudget: budget } : {}), ...(custom ? { count: custom } : {}) };
 }
 
 /** What `usage.estimate` is asked for the same form and materials: the plan of the chosen 覆盖强度 (or the typed number), priced from the real prompts. The
     form's estimate line and the first-run line's third step ask with this one request, so both say the same before anything is spent. */
 export function estimateRequestOf(gen, { course, sourceIds, reasoningEffort = '' }) {
   const custom = customCountOf(gen);
-  const learnerLevel = typeof gen.learnerLevel === 'string' && gen.learnerLevel ? gen.learnerLevel : '';
   return { feature: 'generate', sourceIds, referenceSourceIds: gen.referenceSourceIds || [], referenceLimits: gen.referenceLimits, referenceFormat: gen.referenceFormat,
     coverageLevel: levelOf(gen.coverageLevel ?? DEFAULT_LEVEL), ...(custom ? { count: custom } : {}), kind: gen.kind, kinds: kindsOfForm(gen),
     ...(gen.kindCounts ? { kindCounts: gen.kindCounts } : {}), ...(gen.moduleOverrides ? { moduleOverrides: gen.moduleOverrides } : {}), ...depthPerformance(gen),
-    difficulty: gen.difficulty, ...(learnerLevel ? { learnerLevel } : {}), language: gen.language, course, ...(reasoningEffort ? { reasoningEffort } : {}) };
+    difficulty: gen.difficulty, ...learnerLevelChoice(gen.learnerLevel), language: gen.language, course, ...(reasoningEffort ? { reasoningEffort } : {}) };
 }
 
 /** Whether the run goes on by itself (「自动补到完整」): what the learner chose, else what the level's row of the table says (lib/coverage-strength.js: 精简 waits for the learner, 标准 and 完整 go on). */
@@ -285,7 +287,7 @@ export function chosenOptions(gen = {}, plain = {}) {
   const label = (list, value) => list.find((item) => item.value === value)?.label || '';
   return [
     gen.difficulty && gen.difficulty !== (plain.difficulty ?? 'mixed') && label(DIFFICULTIES, gen.difficulty),
-    (gen.learnerLevel ?? '') !== (plain.learnerLevel ?? '') && label(LEARNER_LEVELS, gen.learnerLevel ?? ''),
+    (gen.learnerLevel ?? '') !== (plain.learnerLevel ?? '') && learnerLevelLabel(gen.learnerLevel ?? ''),
     gen.language && gen.language !== plain.language && languageLabel(gen.language),
     (gen.notation ?? 'auto') !== (plain.notation ?? 'auto') && label(NOTATION_CHOICES, gen.notation),
   ].filter(Boolean);
@@ -294,7 +296,7 @@ export function chosenOptions(gen = {}, plain = {}) {
 /** The sentence above the submit button: what will be made, from what, and about how long it takes. `count` is the number of questions the plan makes (the estimate's goal); without it the sentence leaves the number out.
  *  `low`: the lower end of a one-pass run's range (the estimate's goalLow): the sentence then says 「出 8–10 题」.
  *  `choices: false` leaves out the difficulty and the language: 创建题组's bar says the count, and those two are the form's own settings (#1082). The pieces are joined by 「 · 」. */
-export function summaryLine({ materials = 0, pages = 0, count = null, low = null, difficulty = 'mixed', language = '中文', minutes = null } = {}, { choices = true } = {}) {
+export function summaryLine({ materials = 0, pages = 0, count = null, low = null, difficulty = 'mixed', learnerLevel, language = '中文', minutes = null } = {}, { choices = true } = {}) {
   if (!(materials > 0)) return '';
   const sources = materials === 1 ? ui('1 份资料') : uiFormat('{0} 份资料', [materials]);
   const total = Number.isFinite(Number(count)) && Number(count) >= 1 ? clampCount(count) : null;
@@ -304,7 +306,7 @@ export function summaryLine({ materials = 0, pages = 0, count = null, low = null
     : size ? uiFormat('将从 {0}（{1}）出 {2}', [sources, size, questions]) : uiFormat('将从 {0}出 {1}', [sources, questions]);
   const level = difficulty === 'mixed' ? ui('混合难度') : DIFFICULTIES.find((item) => item.value === difficulty)?.label || '';
   const time = minutes ? (minutes.low >= minutes.high ? uiFormat('约 {0} 分钟', [minutes.high]) : uiFormat('约 {0}–{1} 分钟', [minutes.low, minutes.high])) : '';
-  return [what, choices && level, choices && languageLabel(language), time].filter(Boolean).join(' · ');
+  return joinMeta([what, choices && level, choices && languageLabel(language), learnerLevel && learnerLevelLabel(learnerLevel), time]);
 }
 
 /* ---------- focus text and suggestions ---------- */
@@ -337,30 +339,30 @@ export const hasSettings = (suggestion = {}) => LEVELS.includes(suggestion.cover
 /** The target role is for interview preparation; a role already typed stays visible. */
 export const roleOpenByDefault = ({ goal, focus, course, role } = {}) => goal === 'interview' || !!String(focus?.role || '').trim() || !!String(course?.interview?.role || '').trim() || !!String(course?.interview?.jd || '').trim() || !!course?.interview?.migratedFromFocus || !!String(role || '').trim();
 
-/** The one line of the main path about where the new deck goes: the course it is filed under (the page infers it from the ticked materials and the 课程范围; 更改 edits it). */
-export const courseLine = (course = '') => uiFormat('新题组放进课程：{0}', [course || ui('未分类')]);
-
 /**
  * Does the form carry a choice of its own in the fold (something typed, or a choice that is not the saved default)? Then 更多选项 opens at once, so nothing the learner set is hidden. `defaults` are the
- * form's defaults from Settings (generationFormDefaults). The question types, the preset of 出题方式 and the course stand on the main path; the 覆盖强度 and the 出题深度 of the preset are
+ * form's defaults from Settings (generationFormDefaults). The question types, the preset of 出题方式 and the course stand on the main path; the 覆盖强度 and the 写法 of the preset are
  * in the fold, but the main path says them (the preset, or 自定义 with both), so only a typed number of questions and 自动补到完整 chosen by hand open it.
  */
 export function moreValuesOf(gen = {}, defaults = {}) {
   const typed = key => String(gen[key] ?? '').trim() !== '';
   if (['focus', 'title', 'role', 'tokenBudget', 'customCount'].some(typed) || (gen.referenceSourceIds || []).length > 0) return true;
   // 自动补到完整 ticked or unticked by hand is in the fold (出题方式与题量); the level and the depth are said on the main path by the preset (or 自定义), so they do not open it.
-  if (typeof gen.autoComplete === 'boolean') return true;
+  if (typeof gen.autoComplete === 'boolean' && gen.autoComplete !== defaults.autoComplete) return true;
   if (extraValuesOf(gen)) return true;
   if (['difficulty', 'language'].some(key => defaults[key] !== undefined && gen[key] !== undefined && gen[key] !== defaults[key])) return true;
   if ((gen.learnerLevel ?? '') !== (defaults.learnerLevel ?? '')) return true;
   return (gen.notation ?? 'auto') !== (defaults.notation ?? 'auto');
 }
 
-/** Does the form carry a quota per question type or a module of its own (额外要求)? Then that fold opens with 更多选项, so nothing the learner set is hidden. */
-export function extraValuesOf(gen = {}) {
-  const filled = value => !!value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length > 0;
-  return filled(gen.kindCounts) || filled(gen.moduleOverrides);
-}
+const filled = value => !!value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length > 0;
+
+/** Does the form carry a sentence of this run only (只这一次 › 额外要求)? Then that fold opens, so nothing the learner set is hidden. */
+export const onceValuesOf = (gen = {}) => filled(gen.moduleOverrides);
+/** Does the form carry a quota per question type or a module of its own? */
+export const extraValuesOf = (gen = {}) => filled(gen.kindCounts) || onceValuesOf(gen);
+/** Does 定制 (#1642) hold a value of this run: a quota, a sentence or a sample question? Then it opens with 更多选项. The course's saved 出题守则 do not open it. */
+export const customValuesOf = (gen = {}) => extraValuesOf(gen) || (gen.referenceSourceIds || []).length > 0;
 
 /** The materials a case paper is written from: no reference sample (a style, not evidence) and no case written by an earlier run (案例：…, kept as a source so it can be graded against). */
 export const caseEvidence = (sources = [], referenceSourceIds = []) => sources.filter((source) => !referenceSourceIds.includes(source.id) && !/^(案例：|Case: )/.test(source.title || ''));

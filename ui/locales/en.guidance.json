@@ -1,6 +1,6 @@
 {
   "备份学习库的提醒": "Back up the library",
-  "这个学习库第一次有复习全书时说一次：想退回旧版前，先把学习库文件夹复制一份。": "Said once, the first time this version sees the library with a review book: copy the library folder before going back to an older release.",
+  "学习库保留了 3.5 以前写的复习全书时提醒一次：想退回旧版前，先把学习库文件夹复制一份。": "When the library keeps a review book written before 3.5, StudyHub reminds you once to copy the library folder before going back to an older release.",
   "下次打开学习库首页时": "the next time you open the library home",
   "学习库首页": "Library home",
   "首页的入门三步": "The first three steps on the home page",
@@ -55,7 +55,7 @@
   "第一次用到某个功能时，StudyHub 会给一句提示或一张卡片。这里可以把它们关掉，或让看过的再出现一次。这些选择只保存在这台电脑的本地设置里。": "The first time you use a feature, StudyHub may show a tip or a card. Here you can turn them off, or bring back one you have seen. These choices are saved in local settings on this computer only.",
   "显示引导提示": "Show guidance tips",
   "关掉后，下方标有「主动出现」的提示与提醒都不再自动出现；首页的入门三步、「下一步」卡、模型设置的引导、出错与空页面的说明，以及课程准备「全部完成」照常显示。": "When off, the tips and reminders marked “Appears by itself” below no longer appear automatically; the first three steps on the home page, the “Next step” card, model setup guidance, help on errors and empty pages, and course setup “all done” still show.",
-  "「显示引导提示」关着时，下面每一项的开关暂时不起作用；打开后恢复各自的设置。": "While “Show guidance tips” is off, the switches below do nothing; once it is on, each goes back to its own setting.",
+  "打开「显示引导提示」后，下面每一项才按自己的开关显示。": "Turn on “Show guidance” to use the individual settings below.",
   "重新显示全部提示": "Show all tips again",
   "有 {0} 项可以重新显示。重新显示后，不会马上弹出来，而是在各自该出现的时候再出现。": "{0} can be brought back. Nothing pops up right away; each appears again at its own moment.",
   "现在没有可以重新显示的提示。": "There is no tip to bring back right now.",

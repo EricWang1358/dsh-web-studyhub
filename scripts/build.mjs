@@ -1,22 +1,25 @@
 import { build, transform } from 'esbuild';
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { hostReact, shimJsxRuntime } from './host-react.mjs';
+import { uiBuildDefine } from './ui-build-marker.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const packageId = '@ericwang1358/dsh-daily-flashcard';
 const chunkName = /^client\.[A-Za-z0-9][A-Za-z0-9._-]*\.js$/;
+const readPackageVersion = async () => JSON.parse(await readFile(resolve(root, 'package.json'), 'utf8')).version;
 export const buildCacheDir = resolve(root, 'node_modules', '.cache', 'studyhub-tests', 'bundles');
 const cacheEnabled = () => process.env.STUDY_BUILD_CACHE !== '0';
 
 export const UI_MODULE_EXTRA_FILES = ['tests/helpers/ui-module.mjs', 'tests/helpers/native-selects.mjs', 'tests/helpers/native-select-stub.jsx'];
 
-/** Fast nanosecond-resolution fingerprint of every source file that can affect UI/client bundles, excluding emitted lib/client*.js chunks. */
-export async function sourceTreeDigest(extraFiles = []) {
-  if (!extraFiles.length && process.env.STUDY_SOURCE_TREE_DIGEST) return process.env.STUDY_SOURCE_TREE_DIGEST;
+/** One walk of ui/ and lib/: the hash of every source file that can affect UI/client bundles (emitted lib/client*.js chunks left out), still
+ *  open so that more files can be added to a copy of it, and the files of lib/ it met (paths relative to lib/). */
+async function scanSources(base) {
   const hash = createHash('sha256');
+  const libFiles = [], libDir = resolve(base, 'lib');
   async function walk(dir, topLib = false) {
     const entries = (await readdir(dir, { withFileTypes: true })).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     for (const entry of entries) {
@@ -24,19 +27,41 @@ export async function sourceTreeDigest(extraFiles = []) {
       const full = resolve(dir, entry.name);
       if (entry.isDirectory()) await walk(full, false);
       else if (entry.isFile()) {
-        const info = await stat(full, { bigint: true });
-        hash.update(`${relative(root, full).split(sep).join('/')}\0${info.size}\0${info.mtimeNs}\n`);
+        await hashFile(hash, base, full);
+        if (full.startsWith(libDir + sep)) libFiles.push(relative(libDir, full).split(sep).join('/'));
       }
     }
   }
-  await walk(resolve(root, 'ui'), false);
-  await walk(resolve(root, 'lib'), true);
-  for (const file of ['scripts/build.mjs', 'scripts/host-react.mjs', 'package.json', 'package-lock.json', ...extraFiles]) {
-    const full = resolve(root, file);
-    const info = await stat(full, { bigint: true }).catch(() => null);
-    if (info) hash.update(`${relative(root, full).split(sep).join('/')}\0${info.size}\0${info.mtimeNs}\n`);
+  await walk(resolve(base, 'ui'), false);
+  await walk(libDir, true);
+  for (const file of ['scripts/build.mjs', 'scripts/host-react.mjs', 'scripts/ui-build-marker.mjs', 'package.json', 'package-lock.json']) {
+    await hashFile(hash, base, resolve(base, file), { optional: true });
   }
+  return { hash, libFiles };
+}
+
+async function hashFile(hash, base, full, { optional = false } = {}) {
+  const info = await stat(full, { bigint: true }).catch(error => { if (optional) return null; throw error; });
+  if (info) hash.update(`${relative(base, full).split(sep).join('/')}\0${info.size}\0${info.mtimeNs}\n`);
+}
+
+async function digestWith(scanned, base, extraFiles) {
+  const hash = scanned.copy();
+  for (const file of extraFiles) await hashFile(hash, base, resolve(base, file), { optional: true });
   return hash.digest('hex').slice(0, 32);
+}
+
+/** Fast nanosecond-resolution fingerprint of every source file that can affect UI/client bundles, excluding emitted lib/client*.js chunks. */
+export async function sourceTreeDigest(extraFiles = []) {
+  if (!extraFiles.length && process.env.STUDY_SOURCE_TREE_DIGEST) return process.env.STUDY_SOURCE_TREE_DIGEST;
+  return digestWith((await scanSources(root)).hash, root, extraFiles);
+}
+
+/** Both cache keys of a test run from one walk: `source` is sourceTreeDigest() and `ui` is sourceTreeDigest(UI_MODULE_EXTRA_FILES). */
+export async function sourceTreeDigests({ base = root } = {}) {
+  const { hash, libFiles } = await scanSources(base);
+  const [source, ui] = await Promise.all([digestWith(hash, base, []), digestWith(hash, base, UI_MODULE_EXTRA_FILES)]);
+  return { source, ui, libFiles };
 }
 
 export async function writeCacheAtomically(file, contents) {
@@ -64,6 +89,24 @@ export const englishOnDemand = {
     });
     build.onLoad({ filter: /.*/, namespace: 'english-on-demand' }, args => ({ loader: 'js',
       contents: args.path === 'ui/english-catalogue.js' ? 'export const ENGLISH_SOURCES = null;\n' : 'export default {};\n' }));
+  },
+};
+
+/** A stylesheet as the client ships it: without its comments and layout white space. esbuild's own CSS parser reads it, so comment marks inside strings and
+ * url()s are left alone, and a /*! licence comment stays. tests/shipped-css-same-rules-browser.test.mjs checks that the browser reads the same rules. */
+export async function stylesheetText(source, file) {
+  const { code, warnings } = await transform(source, { loader: 'css', minifyWhitespace: true, sourcefile: file });
+  // A stylesheet the parser does not fully understand might not come out as it went in: stop the build instead of shipping it.
+  if (warnings.length) throw new Error(`${file}: ${warnings.map(warning => warning.text).join('; ')}`);
+  return code;
+}
+
+/** The DSH client and the desktop app import stylesheets as strings and put them in <style> elements, where nothing else minifies them: the comments alone
+ * were 223 KB of the source, most of it in the first load. */
+export const stylesheetsAsText = {
+  name: 'stylesheets-as-text',
+  setup(build) {
+    build.onLoad({ filter: /\.css$/ }, async args => ({ loader: 'text', contents: await stylesheetText(await readFile(args.path, 'utf8'), args.path), watchFiles: [args.path] }));
   },
 };
 
@@ -110,11 +153,13 @@ export async function buildHostClient({ outdir = resolve(root, 'lib'), write = t
       return { errors: [], warnings: [], metafile: cached.metafile, outputFiles };
     }
   }
+  const version = await readPackageVersion();
   const result = await build({
     absWorkingDir: root, entryPoints: { client: 'ui/host.jsx' }, outdir: targetDir,
     chunkNames: 'client.[name]-[hash]', bundle: true, splitting: true,
     write: false, metafile: true, format: 'esm', platform: 'browser',
-    plugins: [hostReact, englishOnDemand, entryStorageInline], loader: { '.css': 'text' }, jsx: 'transform',
+    plugins: [hostReact, englishOnDemand, entryStorageInline, stylesheetsAsText], jsx: 'transform',
+    define: uiBuildDefine(version),
     minify: true, logLevel: 'silent',
   });
   const outputs = new Map(Object.entries(result.metafile.outputs).map(([path, output]) => [basename(path), output]));
@@ -168,18 +213,30 @@ export async function buildHostClient({ outdir = resolve(root, 'lib'), write = t
 }
 
 /** `production`: minified with React's production build, the way the shipped client modules are built. The default stays the readable development build the journeys debug against; `readable` keeps the names of a production build (React's production code, not minified), for a CPU profile a person can read; speed is measured with `production` (scripts/qa/ui-motion.mjs --production). */
-export async function buildPreview({ outdir = resolve(root, 'dist'), write = true, production = false, readable = false } = {}) {
+export async function buildPreview({ outdir = resolve(root, 'dist'), write = true, production = false, readable = false, sourceDigest } = {}) {
   const targetDir = resolve(outdir);
-  const cacheFile = cacheEnabled() ? resolve(buildCacheDir, `preview-${production ? (readable ? 'prod-readable' : 'prod') : 'dev'}-${await sourceTreeDigest()}.json`) : null;
+  // The full test runner prepares one development preview for this source revision. Copy the actual files so each
+  // browser fixture owns its outputs and avoids decoding and re-encoding the same multi-megabyte JSON bundle.
+  const prepared = process.env.STUDY_TEST_PREVIEW_DIR;
+  if (cacheEnabled() && write && !production && prepared && basename(prepared) === process.env.STUDY_SOURCE_TREE_DIGEST) {
+    const names = await readdir(prepared).catch(() => []);
+    if (names.length) {
+      await mkdir(targetDir, { recursive: true });
+      await Promise.all(names.map(name => copyFile(resolve(prepared, name), resolve(targetDir, name))));
+      return { errors: [], warnings: [] };
+    }
+  }
+  const cacheFile = cacheEnabled() ? resolve(buildCacheDir, `preview-${production ? (readable ? 'prod-readable' : 'prod') : 'dev'}-${sourceDigest || await sourceTreeDigest()}.json`) : null;
   let files = cacheFile ? await readFile(cacheFile, 'utf8').then(JSON.parse, () => null) : null;
   if (!Array.isArray(files)) {
     // The local preview server exposes app.js/app.css only. Its single IIFE
     // includes the same authored lazy boundaries without extra HTTP resources.
+    const version = await readPackageVersion();
     const built = await build({
       absWorkingDir: root, entryPoints: ['ui/dev.jsx'], plugins: [shimJsxRuntime],
       bundle: true, outdir: targetDir, write: false, entryNames: 'app', platform: 'browser',
       format: 'iife', loader: { '.css': 'css' }, minify: production && !readable,
-      ...(production ? { define: { 'process.env.NODE_ENV': '"production"' } } : {}),
+      define: { ...uiBuildDefine(version), ...(production ? { 'process.env.NODE_ENV': '"production"' } : {}) },
     });
     files = built.outputFiles.map(file => ({ name: basename(file.path), text: file.text }));
     if (cacheFile) await writeCacheAtomically(cacheFile, JSON.stringify(files)).catch(() => {});

@@ -22,7 +22,7 @@ export default function IndexDetail({ contract }) {
         <li data-state={contract.status === 'complete' ? 'done' : contract.status === 'failed' ? 'failed' : 'active'}>{counts}</li>
         {causes(failed).map(([message, pages]) => <li key={message} data-state="failed">{uiFormat('{0} · {1} 页', [uiMessage(message), pages])}</li>)}
         {index.failedCount > failed.length && <li>{uiFormat('另有 {0} 页没能写入，下次建立时会重试。', [index.failedCount - failed.length])}</li>}
-        {unconfirmed.length > 0 && <li>{uiFormat('停止时有 {0} 页正在写入，不确定是否写进去了；下次建立会重新写它。', [unconfirmed.length])}</li>}
+        {unconfirmed.length > 0 && <li>{uiFormat('中断时有 {0} 页正在写入，不确定是否写进去了；下次建立会重新写它。', [unconfirmed.length])}</li>}
         <li>{ui('在本机把页面写进检索扩展，不调用 AI，不花 token。停止后已写入的页会保留，再次开始只写还没建好的页。')}</li>
       </ul>
     </div>

@@ -281,3 +281,29 @@ test('the op through the service: course.book.export answers the book, writes no
   assert.equal((await study.store.read()).revision, revision, 'nothing written');
   assert.equal((await study.call('course.book.export', {})).text, done.files.slice(0, -1).map(file => file.text).join('\n'), 'the single text is the folder without the key');
 });
+
+test('exportBook weaves an AI block anchored to node.qa right after its Q&A paragraph inside the qa section without markers', async () => {
+  const { aiBlock, anchorIn } = await import('../lib/course-book-ai-text.js');
+  const { withoutQaMarkers } = await import('../lib/course-book-qa-text.js');
+  const qaWithSecond = [
+    exportBook().nodes[0].children[0].qa,
+    '',
+    '<!-- sh:card card=q2 -->',
+    '**分析题答案卡**',
+    '',
+    '后续分析题答案卡正文。',
+    '<!-- /sh:card -->',
+  ].join('\n');
+  const anchor = anchorIn(withoutQaMarkers(qaWithSecond), '因为相互独立');
+  const qaAi = aiBlock({ id: 'aiqa', at: anchor.hash, about: '因为相互独立', body: '问答卡原位编织导出说明。', mode: 'explain', state: 'kept' }, 'zh');
+  const book = exportBook({ mine: `${exportBook().nodes[0].children[0].mine}\n\n${qaAi}`, qa: qaWithSecond });
+  const folder = runExport(book, { cardOf, form: 'folder', questions: 'linked' });
+  const mineFile = folder.files.find(file => file.name.endsWith('-h2.mine.md'));
+  const qaFile = folder.files.find(file => file.name.endsWith('-h2.qa.md'));
+  assert.doesNotMatch(mineFile.text, /问答卡原位编织导出说明/, 'qa-anchored AI block must not fall into lost in mine');
+  assert.doesNotMatch(qaFile.text, /<!--/, 'no internal markers in exported qa');
+  const firstQa = qaFile.text.indexOf('因为相互独立。');
+  const wovenAi = qaFile.text.indexOf('问答卡原位编织导出说明。');
+  const secondQa = qaFile.text.indexOf('后续分析题答案卡正文。');
+  assert.ok(firstQa >= 0 && wovenAi > firstQa && secondQa > wovenAi, `expected AI block woven between qa paragraphs: ${JSON.stringify({ firstQa, wovenAi, secondQa })}`);
+});

@@ -1,5 +1,6 @@
 /* global localStorage, document, innerWidth, window, KeyboardEvent */
 import test from 'node:test';
+import { dismissAfterOverlay } from './helpers/overlay-escape.mjs';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -7,16 +8,17 @@ import { join } from 'node:path';
 import { StudyService } from '../lib/service.js';
 import { createPreviewServer, previewCall } from '../scripts/preview-server.mjs';
 import { buildPreview } from '../scripts/build.mjs';
-import { launchChromium } from '../scripts/qa/browser.mjs';
+import { launchChromium, skipMissingChromium } from '../scripts/qa/browser.mjs';
 import { globalCss } from './helpers/global-css.mjs';
 import { PLAIN_HELP_REQUEST } from '../lib/assist-contract.js';
+import { homeStartButton } from './helpers/home-start.mjs';
 
 /* #1008 / #1009 in a real browser, at 1280 and 420 px: a question set aside (先跳过: K at 1280, 更多 at 420) comes back after the others, 下一题 does not say 完成
    while it waits, the narrow window's 「N 题待答」 list jumps, 到此为止 asks once and opens the result page with the unanswered one counted, the result page lists
    the round's questions and opens a read-only look-back that records nothing, and autopilot does not carry a stopped round on (while it does carry a finished one).
    The toolbar stays one row and nothing scrolls sideways. STUDYHUB_SHOTS=<folder> keeps screenshots. */
 
-const RUNS = [['zh', 1280, 800], ['zh', 420, 900], ['en', 420, 900]];
+const RUNS = [['zh', 1280, 800], ['zh', 420, 900], ['en', 420, 900], ['zh', 1440, 900]];
 const deckOf = (i) => ({ id: `d${i}`, title: `Round controls ${i}`, course: 'Course', cards: [1, 2, 3, 4].map((n) => quiz(`d${i}`, n)) });
 const quiz = (deck, n) => ({ id: `${deck}-q${n}`, kind: 'quiz', topic: `Topic ${n}`, objective: 'Recall', prompt: `Question number ${n}?`, hint: 'Think.', explanation: `Explanation ${n}.`,
   misconception: `Misconception ${n}.`, citations: [], options: [{ id: 'a', text: 'yes', correct: true, explanation: 'Right.' }, { id: 'b', text: 'no', correct: false, explanation: 'Wrong.' }] });
@@ -24,7 +26,7 @@ const WORDS = {
   zh: { skip: /先跳过/, end: /到此为止…/, confirm: '到此为止，看结果', next: '下一题', resume: (title) => `继续 ${title}`, pending: (n) => `${n} 题待答`, closed: '这一轮，已结束。', unanswered: '未答 1',
     lookBack: '本轮题目', showAll: (n) => `显示全部 ${n} 题`, unansweredNote: /这道题这一轮没有作答/, left: (n) => `还有 ${n} 题没答` },
   en: { skip: /Skip for now/, end: /Stop here…/, confirm: 'Stop and see the result', next: 'Next question', resume: (title) => `Resume ${title}`, pending: (n) => `${n} to answer`, closed: 'This session has ended.', unanswered: 'unanswered 1',
-    lookBack: 'Questions in this round', showAll: (n) => `Show all ${n} questions`, unansweredNote: /did not answer this question/, left: (n) => `${n} questions are still unanswered` },
+    lookBack: 'Questions in this round', showAll: (n) => `Show all ${n} questions`, unansweredNote: /did not answer this question/, left: (n) => n === 1 ? '1 question is still unanswered' : `${n} questions are still unanswered` },
 };
 
 async function serve(t, setup) {
@@ -39,7 +41,7 @@ async function serve(t, setup) {
   const server = await createPreviewServer({ libraryRoot: join(root, 'library'), home: join(root, 'home'), port: 0, model: null, distDir });
   let browser;
   t.after(async () => { await browser?.close(); await server.close(); await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
-  try { browser = await launchChromium(); } catch (error) { t.skip(`no Chromium to look with: ${String(error.message).split('\n')[0]}`); return null; }
+  try { browser = await launchChromium(); } catch (error) { skipMissingChromium(t, error); return null; }
   return { server, browser };
 }
 
@@ -51,10 +53,33 @@ async function chooseMore(page, item) {
   await page.getByRole('menuitem', { name: item }).click();
 }
 const layout = (page) => page.evaluate(() => {
-  const box = (el) => { const r = el?.getBoundingClientRect(); return r ? { top: r.top, bottom: r.bottom, height: r.height } : null; };
+  const box = (el) => { const r = el?.getBoundingClientRect(); return r ? { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height } : null; };
   const nav = document.querySelector('.question-navigation');
-  const buttons = [...(nav?.querySelectorAll('button') || [])].map((button) => { const b = box(button); return Math.round(b.top + b.height / 2); });
-  return { overflow: document.documentElement.scrollWidth - innerWidth, navigationTops: buttons };
+  const buttons = [...(nav?.querySelectorAll('.review-more-trigger, [data-usage="review.prev"], [data-usage="review.next"]') || [])].map((button) => { const b = box(button); return Math.round(b.top + b.height / 2); });
+  const undoEl = nav?.querySelector('[data-usage="review.undo"]');
+  const moreEl = nav?.querySelector('.review-more-trigger');
+  const prevEl = nav?.querySelector('[data-usage="review.prev"]');
+  let undo = null;
+  if (undoEl && moreEl && prevEl && nav) {
+    const app = document.querySelector('.study-app') || document.body;
+    const probe = document.createElement('span');
+    probe.style.color = 'var(--accent-text)';
+    app.appendChild(probe);
+    const accentColor = window.getComputedStyle(probe).color;
+    probe.remove();
+    const u = box(undoEl), m = box(moreEl), p = box(prevEl), n = box(nav);
+    undo = {
+      text: undoEl.innerText.trim(),
+      color: window.getComputedStyle(undoEl).color,
+      moreColor: window.getComputedStyle(moreEl).color,
+      accentColor,
+      left: u.left, right: u.right, top: u.top, bottom: u.bottom, width: u.width,
+      midY: Math.round(u.top + u.height / 2),
+      moreRight: m.right, prevLeft: p.left, prevTop: p.top,
+      navWidth: n.width, navRight: n.right,
+    };
+  }
+  return { overflow: document.documentElement.scrollWidth - innerWidth, navigationTops: buttons, undo };
 });
 
 test('先跳过, 「N 题待答」, 到此为止 and the look-back, at 1280 and 420 px', { timeout: 600000 }, async (t) => {
@@ -74,9 +99,14 @@ test('先跳过, 「N 题待答」, 到此为止 and the look-back, at 1280 and 
     page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
     await page.addInitScript((language) => { localStorage.setItem('study-ui-language', language); }, lang);
     await page.goto(server.url);
+    // The map lists three question sets of a course until asked for all (the fourth run's set is past that).
+    await page.locator('.map-tree').waitFor({ timeout: 30000 });
+    const showAll = page.locator('.show-other-courses[aria-expanded="false"]');
+    if (await showAll.count()) await showAll.first().click();
     await page.getByRole('button', { name: words.resume(deck.title) }).first().click();
     await page.locator('.question-card').waitFor({ timeout: 30000 });
     assert.match(await prompt(page), /Question number 1\?/, `${where}: the round opens on question 1`);
+    assert.equal(await page.locator('.question-toolbar button').count(), 6, `${where}: six controls before the first grade`);
     const wide = width >= 1000;
     // Where the column of ticks is drawn the chip is not, and the other way round.
     assert.equal(await page.locator('.review-navigator').isVisible(), wide, `${where}: the column only on a wide page`);
@@ -107,10 +137,27 @@ test('先跳过, 「N 题待答」, 到此为止 and the look-back, at 1280 and 
       await page.locator('.round-pending__item', { hasText: /^1$/ }).click();
       await page.waitForFunction(() => /Question number 1\?/.test(document.querySelector('.question-card .question')?.textContent || ''));
     }
+    await page.waitForFunction(() => {
+      const undo = document.querySelector('.question-navigation [data-usage="review.undo"]');
+      return !!undo && !undo.disabled && undo.getAttribute('aria-disabled') !== 'true'
+        && undo.getAnimations().every((anim) => anim.playState !== 'running');
+    });
     const shape = await layout(page);
     assert.ok(shape.overflow <= 0, `${where}: no sideways scroll (${shape.overflow})`);
     // English labels are longer and the row may wrap there by design (ui/language.css); nothing this change adds sits in that row.
     if (lang === 'zh') assert.ok(shape.navigationTops.length >= 3 && shape.navigationTops.every((top) => Math.abs(top - shape.navigationTops[0]) <= 4), `${where}: 更多 / 上一题 / 下一题 stay one row (${shape.navigationTops})`);
+    assert.ok(shape.undo, `${where}: unanswered Q1 renders undo button for last graded question`);
+    assert.equal(shape.undo.text, lang === 'zh' ? '撤销上一题评分 (Z)' : 'Undo last grade (Z)', `${where}: undo label names last question grade`);
+    assert.equal(shape.undo.color, shape.undo.moreColor, `${where}: undo button matches neighboring quiet tool ink color`);
+    assert.notEqual(shape.undo.color, shape.undo.accentColor, `${where}: undo button must not use accent color`);
+    if (wide) {
+      assert.ok(Math.abs(shape.undo.midY - shape.navigationTops[0]) <= 4, `${where}: undo shares the desktop navigation row`);
+      assert.ok(shape.undo.left >= shape.undo.moreRight - 1 && shape.undo.right <= shape.undo.prevLeft + 1, `${where}: undo sits between 更多 and 上一题`);
+    } else {
+      assert.ok(shape.undo.width < shape.undo.navWidth * 0.75, `${where}: narrow undo keeps intrinsic width (${Math.round(shape.undo.width)}px vs nav ${Math.round(shape.undo.navWidth)}px)`);
+      assert.ok(shape.undo.bottom <= shape.undo.prevTop + 1, `${where}: narrow undo sits cleanly above the navigation row`);
+      assert.ok(Math.abs(shape.undo.right - shape.undo.navRight) <= 2, `${where}: narrow undo stays right-aligned`);
+    }
     const attemptsBefore = (await previewCall(server, 'export', {})).attempts.filter((item) => item.deckId === deck.id).length;
     assert.equal(attemptsBefore, 3, `${where}: three answers, nothing for the skip`);
     // 到此为止 asks once, says what is left, then the result page. Autopilot is on by now: it must not carry the stopped round on.
@@ -124,6 +171,15 @@ test('先跳过, 「N 题待答」, 到此为止 and the look-back, at 1280 and 
     await page.locator('.result-page').waitFor({ timeout: 30000 });
     assert.equal(await page.locator('.result-title').innerText(), words.closed, `${where}: the ended round's title`);
     assert.match(await page.locator('.result-breakdown').getAttribute('aria-label'), new RegExp(words.unanswered), `${where}: the breakdown counts the unanswered one`);
+    const hero = page.locator('.result-hero');
+    const stamp = hero.getByTestId('round-seal-section');
+    await stamp.waitFor({ timeout: 30000 });
+    assert.deepEqual(await page.locator('.result-page .sh-paper-card').evaluateAll(items => items.map(item => item.className)),
+      ['result-hero result-hero--summary sh-paper-card sh-paper-card--roomy'], `${where}: one result paper card`);
+    assert.equal(await hero.locator('[role="radiogroup"]').count(), 0, `${where}: stamp styles live in the postcard studio`);
+    const [cardBox, stampBox] = await Promise.all([hero.boundingBox(), stamp.boundingBox()]);
+    assert.ok(stampBox.x > cardBox.x + cardBox.width / 2 && stampBox.y < cardBox.y + cardBox.height / 2, `${where}: stamp is in the upper-right corner`);
+    if (shots) await page.screenshot({ path: join(shots, `round-controls-${lang}-${width}-score.png`) });
     // The look-back: only the unanswered one at first, then all four; opening rows records nothing.
     const list = page.locator('.round-look-back');
     await list.getByRole('heading', { name: words.lookBack }).waitFor();
@@ -158,27 +214,43 @@ test('先跳过, 「N 题待答」, 到此为止 and the look-back, at 1280 and 
   await previewCall(server, 'review.start', { mode: 'path', fresh: true, scope: [{ deckId: control.id }] });
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
   const page = await context.newPage();
-  await page.addInitScript(() => { localStorage.setItem('study-ui-language', 'zh'); });
-  await page.goto(server.url);
-  await page.getByRole('button', { name: '接着做' }).first().click(); // the home card for the open round
-  const on = (k) => page.waitForFunction((n) => new RegExp(`Question number ${n}\\?`).test(document.querySelector('.question-card .question')?.textContent || ''), k);
-  await on(1);
-  await page.keyboard.press('k');
-  for (const n of [2, 3]) {
-    await on(n);
+  let releaseSnapshot, holdSnapshot = false;
+  const heldSnapshot = new Promise((resolve) => { releaseSnapshot = resolve; });
+  try {
+    await page.addInitScript(() => { localStorage.setItem('study-ui-language', 'zh'); });
+    await page.route('**/api/call', async (route) => {
+      if (holdSnapshot && route.request().postDataJSON()?.action === 'snapshot') await heldSnapshot;
+      return route.fallback();
+    });
+    await page.goto(server.url);
+    const resumeButton = await homeStartButton(page, '接着做', { exact: true });
+    // Hold any post-resume snapshot so openRun cannot mask a busy-lock regression behind a fast local server.
+    holdSnapshot = true;
+    await resumeButton.click(); // the home card for the open round
+    const on = (k) => page.waitForFunction((n) => new RegExp(`Question number ${n}\\?`).test(document.querySelector('.question-card .question')?.textContent || ''), k);
+    await on(1);
+    await page.keyboard.press('k');
+    await on(2);
+    holdSnapshot = false;
+    releaseSnapshot();
+    for (const n of [2, 3]) {
+      await on(n);
+      await answerRight(page);
+      await nextButton(page).click();
+    }
+    await on(1);
     await answerRight(page);
+    assert.equal((await nextButton(page).innerText()).replace('→', '').trim(), '完成', 'the set-aside question was the last one waiting');
+    // The switch goes on only for the last step, so the questions themselves do not move on by the countdown (the step reloads the library).
+    await previewCall(server, 'settings.practice.set', { patch: { autopilot: true } });
     await nextButton(page).click();
+    await page.locator('.result-page').waitFor({ timeout: 30000 });
+    assert.equal(await page.locator('.result-title').innerText(), '这一轮，完成了。');
+    await page.locator('.coach-countdown[role="status"]').waitFor({ timeout: 15000 });
+  } finally {
+    releaseSnapshot?.();
+    await context.close();
   }
-  await on(1);
-  await answerRight(page);
-  assert.equal((await nextButton(page).innerText()).replace('→', '').trim(), '完成', 'the set-aside question was the last one waiting');
-  // The switch goes on only for the last step, so the questions themselves do not move on by the countdown (the step reloads the library).
-  await previewCall(server, 'settings.practice.set', { patch: { autopilot: true } });
-  await nextButton(page).click();
-  await page.locator('.result-page').waitFor({ timeout: 30000 });
-  assert.equal(await page.locator('.result-title').innerText(), '这一轮，完成了。');
-  await page.locator('.coach-countdown[role="status"]').waitFor({ timeout: 15000 });
-  await context.close();
 });
 
 test('Cloze Enter/Esc keyboard flow and RoundLookBack source-page jump in a real browser', { timeout: 600000 }, async (t) => {
@@ -233,8 +305,9 @@ test('Cloze Enter/Esc keyboard flow and RoundLookBack source-page jump in a real
   await page.locator('.cloze-right').first().waitFor({ timeout: 15000 });
   await nextButton(page).click();
   await page.locator('.result-page').waitFor({ timeout: 30000 });
-  const lookBackSummary = page.locator('details.round-look-back > summary');
-  if (await lookBackSummary.count()) await lookBackSummary.click();
+  // All answers are correct, so the result initially folds the look-back.
+  const lookBackSummary = page.locator('details.round-look-back:not([open]) > summary');
+  await lookBackSummary.click();
   const row = page.locator('.round-look-back .look-back__row').first();
   await row.locator('.look-back__line').click();
   const panel = row.locator('.look-back__panel');
@@ -293,8 +366,7 @@ test('Slice 1 practice controls: multi-choice clear, cloze Shift+Enter, open dra
   await page.keyboard.press('b');
   await page.locator('.thumb-tray').waitFor();
   assert.match(await page.locator('.thumb-tray__keys').innerText(), /按 1–7 选标签，Esc 收起/);
-  await page.keyboard.press('Escape');
-  assert.equal(await page.locator('.thumb-tray').count(), 0, 'Esc closes thumb tray');
+  await dismissAfterOverlay(page, page.locator('.thumb-tray'), { externalInput: true });
   assert.equal(await page.evaluate(() => document.activeElement?.classList.contains('question-card')), true, 'Esc restores focus to .question-card');
 
   // Answer multi-choice & check #39 long explanation footer collapse/expand.
@@ -340,11 +412,15 @@ test('Slice 1 practice controls: multi-choice clear, cloze Shift+Enter, open dra
   // #35: Self-grading op1 advances directly to fl1; flashcard front/back cue + 0-5 grading works on front side too!
   await page.waitForFunction(() => /Front side question\?/.test(document.querySelector('.question-card')?.innerText || ''));
   await page.locator('.flip-control').click();
-  await page.locator('.grading-side-cue').waitFor();
-  assert.match(await page.locator('.grading-side-cue').innerText(), /按 Space 可翻回正面核对题干/);
+  await page.locator('.grading .grade').first().waitFor();
+  // The side that is up is said by the card itself (#1697: no Space cue above the grades any more); the grades stay on the front side too.
   await page.locator('.question-card').focus();
   await page.keyboard.press(' ');
-  assert.match(await page.locator('.grading-side-cue').innerText(), /正在看正面题干 · 按 Space 回背面/);
+  await page.waitForFunction(() => !document.querySelector('.flashcard')?.classList.contains('flipped'));
+  assert.equal(await page.locator('.grading .grade').count(), 6, 'the 0–5 grades stay while the front is up');
+  await page.setViewportSize({ width: 720, height: 900 });
+  assert.ok(await page.locator('.grade-scale').evaluate(el => window.getComputedStyle(el).gridTemplateColumns.split(' ').length <= 2),
+    'the two groups use the available width at 720 px');
   await page.keyboard.press('4');
   // Grading fl1 advances directly to the remaining skipped cl2.
   await page.locator('.cloze-blank--input').first().waitFor();
@@ -463,8 +539,7 @@ test('RetellPanel (#3, #4), ExplanationFollowup (#3, #25), and QuestionRun assis
   let browser;
   try { browser = await launchChromium(); }
   catch (error) {
-    if (!/browserType\.launch: Executable doesn't exist/.test(String(error.message))) throw error;
-    t.skip('Chromium unavailable'); return;
+    skipMissingChromium(t, error); return;
   }
   t.after(() => browser.close());
   const page = await browser.newPage({ locale: 'zh-CN', viewport: { width: 1280, height: 900 } });
@@ -486,7 +561,13 @@ test('RetellPanel (#3, #4), ExplanationFollowup (#3, #25), and QuestionRun assis
   const holeHeight = await page.locator('.assist-form .action-feedback-slot').evaluate((el) => el.getBoundingClientRect().height);
   assert.equal(holeHeight, 0, 'empty feedback slot inside assist form collapses to 0px');
   await page.locator('.assist-actions').getByRole('button', { name: '取消' }).focus();
-  await page.keyboard.press('Shift+Tab');
+  const assistInput = page.locator('.assist-form__input');
+  const controls = await page.locator('.assist-form').locator('button, input, textarea, select, a').count();
+  for (let step = 0; step < controls; step++) {
+    await page.keyboard.press('Shift+Tab');
+    if (await assistInput.evaluate(el => document.activeElement === el)) break;
+    assert.ok(await page.locator('.assist-form').evaluate(form => form.contains(document.activeElement)), 'backward keyboard navigation stays in the form until it reaches the answer field');
+  }
   const focusStyle = await page.locator('.assist-form__input').evaluate((el) => ({
     active: document.activeElement === el,
     outlineOffset: window.getComputedStyle(el).outlineOffset,
@@ -540,9 +621,18 @@ test('RetellPanel (#3, #4), ExplanationFollowup (#3, #25), and QuestionRun assis
   await page.keyboard.press('Control+Enter');
   await page.locator('.retell-result__restore').waitFor();
   assert.equal(await retellInput.inputValue(), '');
-  await page.locator('.retell-result__restore').click();
+  // Focus the button as a press does, then click: the draft must hold focus when the click returns, not a frame later (the button unmounts).
+  assert.equal(await page.evaluate(() => {
+    const restore = document.querySelector('.retell-result__restore');
+    restore.focus();
+    restore.click();
+    return document.activeElement?.classList.contains('retell-panel__input');
+  }), true, '对照漏点再补一句 moves focus to the draft within the click');
   assert.equal(await retellInput.inputValue(), 'First retell draft');
-  assert.equal(await page.evaluate(() => document.activeElement?.classList.contains('retell-panel__input')), true);
+  await page.locator('.retell-panel__input:focus').waitFor();
+  await page.keyboard.press('End');
+  await page.keyboard.insertText(' continued');
+  assert.equal(await retellInput.inputValue(), 'First retell draft continued', 'typing continues in the restored draft');
   await retellInput.fill('');
   await page.keyboard.press('Escape');
   assert.equal(await page.evaluate(() => window.__retellClosed), 1);

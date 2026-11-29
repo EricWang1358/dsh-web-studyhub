@@ -5,13 +5,16 @@
    - Layers sparse jittered D-major pentatonic felt-mallet chime accents on the bamboo wind channel.
    - Retains procedural stereo DSP synthesis as synchronous fallback (for mock AudioContext unit tests or decode failure).
    - Default OFF: zero AudioContext constructed until the learner explicitly enables playback.
+   - Playback comes out of silence with a slow fade-in; it never starts louder than the chosen mix.
    - Auto-mutes immediately whenever Live Class or Voice Mic capture is active (ui/audio-capture-state.js). */
+import { getCachedAppearance, onAppearanceCacheChange } from '../appearance-prefs.js';
 import { isAudioCaptureActive } from '../audio-capture-state.js';
 import { ATELIER_CHANNEL_IDS, hasActiveChannel } from './atelier-presets.js';
 import { sharedAtelierStore } from './atelier-storage.js';
 
 const MAX_CHANNEL_PEAK = 0.44;
 const MASTER_HEADROOM = 0.74;
+const FADE_IN_SEC = 2;
 const AIR_BUS_CUTOFF_HZ = 11_500;
 const CAPTURE_POLL_MS = 250;
 const SAMPLE_TRIM_SEC = 0.05;
@@ -595,6 +598,14 @@ function loadBakedSoundscapeAssets() {
   return bakedAssetsPromise;
 }
 
+/** A new GainNode sits at 1.0, and `.value` does not follow a scheduled setValueAtTime() until the audio
+    thread renders. Without this direct write rampParam() reads 1.0 and ramps DOWN from full volume: a burst. */
+function createSilentGain(ctx) {
+  const node = ctx.createGain?.() || null;
+  if (node?.gain) node.gain.value = 0;
+  return node;
+}
+
 function rampParam(param, target, now, rampSec) {
   if (!param) return;
   const clamped = Math.max(0, Math.min(1.5, Number.isFinite(target) ? target : 0));
@@ -659,13 +670,12 @@ function getOrCreateAudioGraph() {
     sampleDecodePromises = new Map();
     cachedBambooNoteBuffers = new Map();
     activeChannels.clear();
-    masterGain = audioCtx.createGain?.() || null;
+    masterGain = createSilentGain(audioCtx);
     if (!masterGain || !audioCtx.destination) {
       audioCtx = null;
       return null;
     }
     const now = audioCtx.currentTime || 0;
-    masterGain.gain?.setValueAtTime?.(0, now);
     if (typeof audioCtx.createBiquadFilter === 'function') {
       airBus = audioCtx.createBiquadFilter();
       airBus.type = 'lowpass';
@@ -851,12 +861,11 @@ function stopChannelNode(channelId, { fadeSec = 0 } = {}) {
 function mountChannelSource(ctx, channelId, buffer, { targetLevel, calGain = 1, isSample = false, rampSec = 0.25 } = {}) {
   if (!buffer || !masterGain || ctx !== audioCtx) return false;
   const source = ctx.createBufferSource?.();
-  const gain = ctx.createGain?.();
+  const gain = createSilentGain(ctx);
   if (!source || !gain) return false;
   const now = ctx.currentTime || 0;
   source.buffer = buffer;
   source.loop = true;
-  gain.gain?.setValueAtTime?.(0, now);
   source.connect(gain);
   gain.connect(masterGain);
   source.start(now);
@@ -939,7 +948,7 @@ function syncChannelsToGraph(ctx, channels, rampSec = 0.12) {
                 targetLevel: liveLevel,
                 calGain: entry.calGain,
                 isSample: true,
-                rampSec: 0.35,
+                rampSec: Math.max(rampSec, 0.35),
               });
             }
             if (id === 'bamboo') syncBambooChimeScheduler(ctx, live.channels);
@@ -948,7 +957,7 @@ function syncChannelsToGraph(ctx, channels, rampSec = 0.12) {
           // Asset/decode failure -> gracefully fall back to offline procedural DSP synthesis.
           if (!activeChannels.has(id)) {
             const fallback = getOrBuildDspBuffer(ctx, id);
-            mountChannelSource(ctx, id, fallback, { targetLevel: liveLevel, calGain: 1, isSample: false, rampSec: 0.25 });
+            mountChannelSource(ctx, id, fallback, { targetLevel: liveLevel, calGain: 1, isSample: false, rampSec: Math.max(rampSec, 0.25) });
           }
         });
         continue;
@@ -1014,13 +1023,35 @@ export function syncSoundscapeCaptureGuard() {
   }
   if (state.captureMuted) {
     sharedAtelierStore.setCaptureMuted(false);
-    engageLiveAudio(sharedAtelierStore.get(), { fadeSec: 0.28 });
+    engageLiveAudio(sharedAtelierStore.get(), { fadeSec: FADE_IN_SEC });
   }
   return false;
 }
 
-/** Start Desk Atelier soundscape (explicit user opt-in). Respects isAudioCaptureActive() guard. */
+let minimalHookInstalled = false;
+
+function isMinimalModeSuppressed() {
+  try {
+    if (getCachedAppearance().minimal === 'on') return true;
+  } catch { /* ignore */ }
+  const root = globalThis.document?.querySelector?.('.study-app, .study-seat');
+  return root?.getAttribute?.('data-minimal') === 'on';
+}
+
+function ensureMinimalHook() {
+  if (minimalHookInstalled) return;
+  minimalHookInstalled = true;
+  onAppearanceCacheChange((next) => {
+    if (next?.minimal === 'on' && sharedAtelierStore.get().playing) {
+      stopSoundscape();
+    }
+  });
+}
+
+/** Start Desk Atelier soundscape (explicit user opt-in). Respects isAudioCaptureActive() and Minimal Mode guards. */
 export function startSoundscape() {
+  ensureMinimalHook();
+  if (isMinimalModeSuppressed()) return false;
   let state = sharedAtelierStore.ensureAudibleMix();
   state = sharedAtelierStore.setPlaying(true);
   if (isAudioCaptureActive()) {
@@ -1029,7 +1060,7 @@ export function startSoundscape() {
     return false;
   }
   sharedAtelierStore.setCaptureMuted(false);
-  return engageLiveAudio(state, { fadeSec: 0.32 });
+  return engageLiveAudio(state, { fadeSec: FADE_IN_SEC });
 }
 
 /** Smoothly fade out and suspend Desk Atelier soundscape. */

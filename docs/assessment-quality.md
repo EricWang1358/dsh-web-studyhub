@@ -13,7 +13,7 @@ In short:
 
 ## How generation works
 
-The pipeline covers **Quiz + flashcards**, **Single choice**, **Multiple choice**, **True/False**, **Flashcard**, **Open response** and **Fill in the blank**, including questions written from converted PDFs. **Case paper** has its own workflow, which this pipeline does not change.
+The pipeline covers **Quiz + flashcards**, **Single choice**, **Multiple choice**, **True/False**, **Flashcard**, **Open response** and **Fill in the blank**, including questions written from converted PDFs. **Case paper** has its own workflow, which this pipeline does not change. For **Single choice** coverage runs, StudyHub defaults to the one-pass strategy (`strategy: 'one-pass'`); other question types, non-coverage runs and staged mode use the four-stage pipeline below.
 
 StudyHub splits a request into batches of up to 5 questions by default. Knowledge extraction runs once for each group of selected pages. After that, up to 4 batches run at the same time by default (you can set 1–8). Adjust [question defaults and generation pace](generation-agents-sidebar.md#what-a-generation-task-does) in **Settings › Question defaults**.
 
@@ -47,9 +47,9 @@ A **True/False** question is one statement the learner judges true or false. It 
 
 A course can keep up to 12 **generation rules** of its own, one sentence of at most 200 characters each. Every generation for that course carries them: knowledge extraction, answer preparation, writing and the independent review receive them in the same requirements brief as the other generation settings. With sources longer than 4,000 characters the brief comes after the sources, so the cached part of the prompt does not change; with shorter sources the brief comes before them, so a change of rules also changes that short cached part. Questions written from a selected passage into a deck take the rules of that deck's course. A rule never overrides the evidence, the JSON protocol or the checks. Case papers do not take rules.
 
-- **See them before a run.** “Preview what this run will ask for” (More options › Advanced › Extra requirements; a local summary, no model call) lists the course rules on a row of their own, they count in the requirements the draft records, and the cost estimate before a run includes them.
+- **See them before a run.** “Preview what this run will ask for” (More options › Customise › This run only › Extra requirements; a local summary, no model call) lists the course rules on a row of their own, they count in the requirements the draft records, and the cost estimate before a run includes them.
 - **Add one while practising.** Type a sentence in the **Improve question** box, or pick tags on the 👎 tray, then press **Make it a course rule**. The confirmation names the course and shows the exact rules before anything is saved. A text that is already a rule, is longer than 200 characters, or would make a 13th rule is not added, and the confirmation says why.
-- **Change or delete them** in the course settings under **More settings › Generation rules**.
+- **Change or delete them** on Create a deck under **More options › Customise › Always for this course** (saved with **Save course rules**), or in the course settings under **More settings › Generation rules**. Both edit the same list.
 - **Which rules a run takes.** The rules of the exact course the run is for, as they are when the run starts. A parent course does not pass its rules to a chapter, and a chapter does not pass its rules to its parent: a rule added while practising a chapter's questions applies to runs for that chapter only.
 - **After a change**, the review of a draft reviewed under the old rules no longer counts, and the draft page says so. Reviewed publication reviews every question again against the rules as they are now. Quick publication asks no model, so it publishes those questions as **Not automatically reviewed**.
 
@@ -93,7 +93,7 @@ The draft page's main button is **Publish and practise**. It reads **Save & upda
 1. saves the draft and checks its structure question by question;
 2. publishes every question, without a model review;
 3. marks questions without a current review record **Not automatically reviewed** (a review made before the course's [generation rules](#course-generation-rules) changed is not current);
-4. opens a practice round of up to 10 new questions from the deck.
+4. opens a practice round of new questions from the deck (up to the new-question limit in **Settings › Practice**, 10 by default).
 
 Questions with structural problems still publish. During practice they carry a **Needs verification** mark that lists the problems and offers **Send for background repair**. A question with nothing to grade can be skipped without recording a result.
 

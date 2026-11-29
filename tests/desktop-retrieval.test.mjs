@@ -34,7 +34,7 @@ import {
 import { extractZipArchive, unixModeOfZipEntry } from '../packages/studyhub-desktop/adapters/retrieval/zip-extract.mjs';
 import { EventEmitter } from 'node:events';
 import { createRetrievalInstaller } from '../packages/studyhub-desktop/adapters/retrieval/installer.mjs';
-import { createIndexLock } from '../packages/studyhub-desktop/adapters/retrieval/index-lock.mjs';
+import { indexLockPath, withIndexLock } from '../lib/retrieval-index.js';
 import { createRetrievalRuntimePorts } from '../packages/studyhub-desktop/adapters/retrieval/runtime-ports.mjs';
 import { createRetrievalRuntime } from '../packages/studyhub-desktop/application/retrieval-runtime.js';
 import { prepareRetrievalForAction } from '../packages/studyhub-desktop/application/retrieval-actions.js';
@@ -371,7 +371,7 @@ test('domain/retrieval-policy shapes desktop extension states and suppresses DSH
   assert.equal(failedStatus.companion.reset.pendingRestart, undefined);
   assert.equal(failedStatus.companion.reset.restartedAfterRepair, true);
   assert.equal(rawAfterFailedRepair.companion.reset.pendingRestart, true, 'input reset object is not mutated');
-  assert.match(formatRetrievalError('retrieval-index-locked', 'en'), /locked by another process/i);
+  assert.match(formatRetrievalError('retrieval-index-locked', 'en'), /another index build kept writing/i);
 });
 
 /* ============================================================================
@@ -380,11 +380,20 @@ test('domain/retrieval-policy shapes desktop extension states and suppresses DSH
 
 test('adapters/retrieval/mcp-stdio-client handshakes, calls tools, handles timeouts/crashes, and terminates child cleanly', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'studyhub-mcp-client-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  const clients = [];
+  const makeClient = options => {
+    const client = createMcpStdioClient(options);
+    clients.push(client);
+    return client;
+  };
+  t.after(async () => {
+    await Promise.all(clients.map(client => client.close()));
+    await rm(dir, { recursive: true, force: true });
+  });
 
   const okServer = join(dir, 'ok-server.mjs');
   await writeFile(okServer, fakeMcpServerSource({ tag: 'ok' }), 'utf8');
-  const client = createMcpStdioClient({
+  const client = makeClient({
     command: process.execPath,
     args: [okServer],
     cwd: dir,
@@ -406,9 +415,9 @@ test('adapters/retrieval/mcp-stdio-client handshakes, calls tools, handles timeo
   // Timeout & AbortSignal
   const slowServer = join(dir, 'slow-server.mjs');
   await writeFile(slowServer, fakeMcpServerSource({ tag: 'slow', slowMs: 5000 }), 'utf8');
-  const slowClient = createMcpStdioClient({ command: process.execPath, args: [slowServer], cwd: dir });
-  t.after(() => slowClient.close());
+  const slowClient = makeClient({ command: process.execPath, args: [slowServer], cwd: dir });
   await slowClient.start();
+  const slowPid = slowClient.pid;
   await assert.rejects(
     slowClient.callTool('query_documents', { query: 'q' }, { timeoutMs: 80 }),
     (err) => err?.code === 'retrieval-call-timeout'
@@ -417,18 +426,18 @@ test('adapters/retrieval/mcp-stdio-client handshakes, calls tools, handles timeo
   setTimeout(() => ac.abort(new Error('user-cancel')), 40);
   await assert.rejects(slowClient.callTool('query_documents', { query: 'q' }, { signal: ac.signal }), /user-cancel/);
   await slowClient.close();
+  assert.equal(pidExists(slowPid), false, 'close waits for the server holding the working directory');
 
   // Unexpected child crash rejects pending call and invokes onExit
   const crashServer = join(dir, 'crash-server.mjs');
   await writeFile(crashServer, fakeMcpServerSource({ tag: 'crash', crashOnCall: true }), 'utf8');
   let exitEvent = null;
-  const crashClient = createMcpStdioClient({
+  const crashClient = makeClient({
     command: process.execPath,
     args: [crashServer],
     cwd: dir,
     onExit: (outcome) => { exitEvent = outcome; },
   });
-  t.after(() => crashClient.close());
   await crashClient.start();
   await assert.rejects(crashClient.callTool('query_documents', { query: 'boom' }), /exited unexpectedly/);
   assert.equal(exitEvent?.code, 42);
@@ -605,16 +614,13 @@ test('adapters/retrieval/installer verifies SHA-256 before extraction, swaps ato
  * 5. Cross-Process Index Lock Tests
  * ============================================================================ */
 
-test('adapters/retrieval/index-lock rejects cleanly when another process holds the lock and succeeds after release', async (t) => {
+test('the index lock rejects cleanly when another process holds it and succeeds after release', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'studyhub-index-lock-'));
   t.after(() => rm(root, { recursive: true, force: true }));
 
   const retrievalDir = join(root, 'retrieval');
   await mkdir(retrievalDir, { recursive: true });
-  const indexLock = createIndexLock({
-    retrievalDir,
-    retries: { retries: 1, minTimeout: 20, maxTimeout: 40 },
-  });
+  const take = (work) => withIndexLock(work, { retrievalDir, retries: { retries: 1, minTimeout: 20, maxTimeout: 40 } });
 
   // Spawn a real second Node process holding the same proper-lockfile lock
   const runner = createProcessRunner();
@@ -635,7 +641,7 @@ test('adapters/retrieval/index-lock rejects cleanly when another process holds t
   await writeFile(holderFile, holderScript, 'utf8');
   const holder = runner.spawnPersistent({
     command: process.execPath,
-    args: [holderFile, retrievalDir, indexLock.lockfilePath],
+    args: [holderFile, retrievalDir, indexLockPath(retrievalDir)],
     cwd: process.cwd(),
   });
   t.after(() => holder.terminate());
@@ -650,7 +656,7 @@ test('adapters/retrieval/index-lock rejects cleanly when another process holds t
   });
 
   await assert.rejects(
-    indexLock.withLock(async () => 'should-not-run'),
+    take(async () => 'should-not-run'),
     (err) => err?.code === 'retrieval-index-locked'
   );
 
@@ -658,7 +664,7 @@ test('adapters/retrieval/index-lock rejects cleanly when another process holds t
   holder.stdin.end();
   await holder.exited;
 
-  const value = await indexLock.withLock(async () => 'acquired-after-release');
+  const value = await take(async () => 'acquired-after-release');
   assert.equal(value, 'acquired-after-release');
 });
 

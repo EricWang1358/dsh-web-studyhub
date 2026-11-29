@@ -5,6 +5,7 @@ import { ReadingBlock, ReadingSettingsButton } from "./reading-settings/ReadingS
 import { Badge, Button, Checkbox, CloseButton, Icon, IconButton, Popover, SegmentedControl, Select, TabPanel, Tabs } from './components/index.js';
 import { FullscreenButton, ZoomBar, useCanvasFullscreen, usePanZoom } from "./canvas/index.js";
 import { readJSON, removeKey, writeJSON } from "./storage.js";
+import { drawnScale } from "./drawn-scale.js";
 import { CLASS, SEQ, classComponents, visibleClasses, routeClassEdge, layoutClasses, layoutFocus, layoutSequence } from "./skeleton-diagrams.js";
 import { usePolling } from './use-polling.js';
 import { HandOffForm } from './hand-off/HandOff.jsx';
@@ -223,14 +224,15 @@ export function ClassCanvas({ skeleton, onPractice, selected, onSelect, fresh })
     onPointerDown: (ev) => {
       if (ev.button !== 0) return;
       ev.stopPropagation();
-      nodeDrag.current = { id: ev.pointerId, node: b.id, x: ev.clientX, y: ev.clientY, bx: b.x, by: b.y, moved: false, focus: focused };
+      nodeDrag.current = { id: ev.pointerId, node: b.id, x: ev.clientX, y: ev.clientY, bx: b.x, by: b.y, moved: false, focus: focused,
+        scale: drawnScale(viewRef.current) };
       ev.currentTarget.setPointerCapture?.(ev.pointerId);
     },
     onPointerMove: (ev) => {
       const d = nodeDrag.current;
       if (!d || d.id !== ev.pointerId) return;
-      const dx = (ev.clientX - d.x) / view.k,
-        dy = (ev.clientY - d.y) / view.k;
+      const dx = (ev.clientX - d.x) / d.scale / view.k,
+        dy = (ev.clientY - d.y) / d.scale / view.k;
       if (!d.moved && Math.hypot(dx, dy) < 3) return;
       if (!d.moved) setDragging(true);
       d.moved = true;
@@ -380,7 +382,7 @@ export function ClassCanvas({ skeleton, onPractice, selected, onSelect, fresh })
               })}
             </svg>
             {visible.boxes.map((b) => (
-              <button
+              <Button variant="surface"
                 key={b.id}
                 type="button"
                 className={
@@ -410,10 +412,10 @@ export function ClassCanvas({ skeleton, onPractice, selected, onSelect, fresh })
                   <span className="skc-class-attrs empty" />
                 ))}
                 {b.node.cards.length > 0 && <span className="skc-class-count">{uiFormat("{0} 题", [b.node.cards.length])}</span>}
-              </button>
+              </Button>
             ))}
           </div>
-          {layout.boxes.length > 12 && <button type="button" className="skc-minimap" aria-label={ui("小地图：点击定位")} onClick={(ev) => {
+          {layout.boxes.length > 12 && <Button variant="surface" className="skc-minimap" aria-label={ui("小地图：点击定位")} onClick={(ev) => {
             const rect = ev.currentTarget.querySelector("svg").getBoundingClientRect();
             moveTo(ev.detail ? (ev.clientX - rect.left) / rect.width * world.w : world.w / 2,
               ev.detail ? (ev.clientY - rect.top) / rect.height * world.h : world.h / 2);
@@ -422,7 +424,7 @@ export function ClassCanvas({ skeleton, onPractice, selected, onSelect, fresh })
               <MinimapNodes boxes={boxes} />
               <rect className="skc-minimap-window" x={-view.x / view.k} y={-view.y / view.k} width={viewport.w / view.k} height={viewport.h / view.k} />
             </svg>
-          </button>}
+          </Button>}
         </div>
         {node && !detailHidden && (
           <ReadingBlock as="aside" className="skc-detail" aria-label={uiFormat("概念：{0}", [node.term])}>
@@ -573,7 +575,7 @@ export function SequenceCanvas({ sequence, nodes, onSelectNode }) {
             })}
           </svg>
           {layout.participants.map((p) => (
-            <button
+            <Button variant="surface"
               key={p.id}
               type="button"
               className={"sqc-actor" + (involved?.has(p.id) ? " lit" : "") + (p.node ? " linked" : "")}
@@ -582,14 +584,14 @@ export function SequenceCanvas({ sequence, nodes, onSelectNode }) {
               onClick={() => p.node && onSelectNode(p.node)}
             >
               {p.label}
-            </button>
+            </Button>
           ))}
           {layout.steps.map((st) => {
             const state = !current ? "" : st.index === current ? " sqc-step--current" : st.index > current ? " future" : " past";
             const left = st.self ? st.x1 + 6 : Math.min(st.x1, st.x2) + 6;
             const width = st.self ? SEQ.colW - 12 : Math.abs(st.x2 - st.x1) - 12;
             return (
-              <button
+              <Button variant="surface"
                 key={st.index}
                 type="button"
                 className={"sqc-label" + state}
@@ -603,7 +605,7 @@ export function SequenceCanvas({ sequence, nodes, onSelectNode }) {
                 <b>{st.index}</b>
                 <span className="sqc-message-text">{st.message}</span>
                 {st.note && <small style={{ top: st.self ? 46 : 30 }}>{st.note}</small>}
-              </button>
+              </Button>
             );
           })}
         </div>

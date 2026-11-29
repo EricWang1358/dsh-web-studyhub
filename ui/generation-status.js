@@ -17,9 +17,10 @@ import { jobPart, partTitle } from './deck-parts.js';
 /** The generate form after a job starts: one source of the defaults (P27). */
 export const GENERATION_DEFAULTS = Object.freeze({ kind: GENERATION_SETTINGS_DEFAULTS.kind, kinds: GENERATION_SETTINGS_DEFAULTS.kinds, count: GENERATION_SETTINGS_DEFAULTS.count,
   difficulty: GENERATION_SETTINGS_DEFAULTS.difficulty, focus: GENERATION_SETTINGS_DEFAULTS.focus, notation: GENERATION_SETTINGS_DEFAULTS.notation, role: '',
+  learnerLevel: GENERATION_SETTINGS_DEFAULTS.learnerLevel,
   // 覆盖强度 (lib/coverage-strength.js): the form plans by level; a number of questions is only sent when the learner types one (`customCount`).
   coverageLevel: GENERATION_SETTINGS_DEFAULTS.coverageLevel, customCount: '',
-  // 出题深度 (lib/contexts/generation/presets.js): the form's depth starts as the saved one; a choice on the form is sent with that run only (generate-form.js generationRequest).
+  // 写法 (lib/contexts/generation/presets.js): the form's depth starts as the saved one; a choice on the form is sent with that run only (generate-form.js generationRequest).
   depth: depthOf(GENERATION_SETTINGS_DEFAULTS),
   // 花费上限 is typed as 800K / 2.5M (lib/coverage-run.js parseTokenBudget) and optional. (自动补到完整 has no default of its own: it follows the level until the learner ticks it, `gen.autoComplete`.)
   tokenBudget: '' });
@@ -48,7 +49,7 @@ export function syncGenerationDefaults(current, before, after) {
 export const freshGeneration = (gen = {}, saved, language = getUiLanguage()) => {
   const { autoComplete: _chosen, referenceSourceIds: _refs, referenceLimits: _rl, referenceFormat: _rf, kindCounts: _kc, moduleOverrides: _mo, ...rest } = gen;
   return { ...rest,
-    ...(saved === undefined ? { kind: GENERATION_DEFAULTS.kind, kinds: GENERATION_DEFAULTS.kinds, count: GENERATION_DEFAULTS.count, focus: '', notation: GENERATION_DEFAULTS.notation, coverageLevel: GENERATION_DEFAULTS.coverageLevel, customCount: '', tokenBudget: '', depth: GENERATION_DEFAULTS.depth }
+    ...(saved === undefined ? { kind: GENERATION_DEFAULTS.kind, kinds: GENERATION_DEFAULTS.kinds, count: GENERATION_DEFAULTS.count, focus: '', notation: GENERATION_DEFAULTS.notation, learnerLevel: GENERATION_DEFAULTS.learnerLevel, coverageLevel: GENERATION_DEFAULTS.coverageLevel, customCount: '', tokenBudget: '', depth: GENERATION_DEFAULTS.depth }
       : generationFormDefaults(saved, language)), role: gen.role ?? '', title: '', course: undefined };
 };
 
@@ -337,7 +338,7 @@ export const FAILURE_COPY = Object.freeze({
   timeout: { action: 'retry', title: '模型长时间没有回应', hint: '可能是网络不稳，或模型服务正忙。等一两分钟再试一次。' },
   network: { action: 'retry', title: '连不上模型服务', hint: '检查网络后重试。' },
   executor: { action: 'retry', title: '后台服务这次没有回应', hint: '等一两分钟再试一次。' },
-  unavailable: { action: 'retry', title: '模型服务暂时不可用', hint: '服务这次不可用。等一两分钟再试一次，或在设置里换一个模型。' },
+  unavailable: { action: 'retry', title: '模型服务这次不可用', hint: '服务这次不可用。等一两分钟再试一次，或在设置里换一个模型。' },
 });
 const copyOf = (kind) => { const entry = FAILURE_COPY[kind]; return { kind, action: entry.action, title: ui(entry.title), ...(entry.cause ? { cause: ui(entry.cause) } : {}), hint: ui(entry.hint) }; };
 

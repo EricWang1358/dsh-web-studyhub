@@ -10,6 +10,7 @@ import { addUsage, requestsOf } from "../lib/audio-usage.js";
 import { audioUsageFetch, summarizeAudioUsage } from "../lib/audio-dashboard.js";
 import { localizeAppMessage } from "../lib/application-messages.js";
 import { StudyService } from "../lib/service.js";
+import { collectCommits } from "../lib/runtime/commit-log.js";
 
 /* SiliconFlow (硅基流动) SenseVoice: a free transcription tier reachable from mainland China. It answers only { text },
    takes at most 50 MB and one hour per file, and is used for transcription only, never for text steps. */
@@ -55,8 +56,7 @@ test("a chunk goes to SiliconFlow as a multipart upload (file + model) and its {
   assert.equal(call.init.method, "POST");
   assert.equal(call.init.headers.authorization, `Bearer ${SF}`);
   assert.match(call.init.headers["content-type"], /^multipart\/form-data; boundary=/);
-  assert.ok(form.includes(`name="model"\r\n\r\n${SILICONFLOW_TRANSCRIBE_MODEL}\r\n`), "the model field");
-  assert.equal(SILICONFLOW_TRANSCRIBE_MODEL, "FunAudioLLM/SenseVoiceSmall");
+  assert.ok(form.includes('name="model"\r\n\r\nFunAudioLLM/SenseVoiceSmall\r\n'), "the model field");
   assert.ok(form.includes('name="file"; filename="audio.wav"') && form.includes("content-type: audio/wav"), "the file field");
   assert.ok(call.init.body.includes(bytes.subarray(44, 1044)), "the audio itself is in the upload");
   assert.deepEqual([tiers.usage.siliconflow.requests, tiers.usage.siliconflow.audioSeconds], [1, 5]);
@@ -109,7 +109,7 @@ test("paid only skips Gemini free, SiliconFlow and Groq", async () => {
   assert.deepEqual(net.order(), ["paid"]);
 });
 
-test("audio over SiliconFlow's file limit goes in pieces, and a wait in the middle resumes at the next piece", async () => {
+test("SiliconFlow chunks audio past fileLimit, honors a 429 retry-after pause on piece 2, and counts only the two successful uploads", async () => {
   let limited = false;
   const net = network({ siliconflow: (call, n) => {
     if (n === 2 && !limited) { limited = true; return json({ message: "rate limited, retry later" }, 429, { "retry-after": "2" }); }
@@ -198,8 +198,12 @@ test("an import with only SiliconFlow transcribes there, proofreads with the DSH
   const complete = async (system, prompt) => textSteps(system, prompt);
   const { service, file } = await serviceOn(t, net, { complete });
   await service.call("audio.settings.set", { siliconflowKey: SF });
-  const job = await service.call("job.wait", { jobId: (await service.call("audio.import", { path: file })).jobId, timeoutSeconds: 30 });
+  const { value: job, commits } = await collectCommits(async () => {
+    const { jobId } = await service.call("audio.import", { path: file });
+    return service.call("job.wait", { jobId, timeoutSeconds: 30 });
+  });
   assert.equal(job.status, "complete", job.stage);
+  assert.deepEqual(commits, [], "the background import's commits are not collected by its caller");
   assert.deepEqual([job.usage.siliconflow.requests, job.usage.free.requests, job.usage.paid.requests], [1, 0, 0]);
   assert.equal(job.usage.siliconflow.audioSeconds, 5);
   assert.equal(net.calls.length, 1, "text steps used the DSH model, not SiliconFlow");

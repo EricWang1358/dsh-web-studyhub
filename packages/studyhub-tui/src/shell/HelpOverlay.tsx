@@ -10,6 +10,7 @@ import { Modal, modalContentWidth } from '../components/Modal.js';
 import { ScrollView } from '../components/ScrollView.js';
 import { ClickableBox } from '../components/mouse.js';
 import { pageIcon } from './data.js';
+import { FSRS_GRADES } from '../grade-scale.js';
 import { buildGlobalHelpShortcuts } from './global-keymap.js';
 
 export interface HelpOverlayProps {
@@ -40,7 +41,7 @@ export function featureShortcuts(lang: 'zh' | 'en'): ShortcutSection[] {
         { key: 'o', label: t(lang, '题组导入/AI建议/合并拆分', 'Deck import/AI suggest/merge') },
         { key: '[ / ]', label: t(lang, '上移/下移题组顺序', 'Reorder deck up/down') },
         { key: 'R', label: t(lang, '定制本轮练习', 'Custom round config') },
-        { key: 'm: + / k', label: t(lang, '题组补题 / 转换题型', 'Deck supplement / convert') },
+        { key: 'm: + / v', label: t(lang, '题组补题 / 转换题型', 'Deck supplement / convert') },
         { key: 'm: Space/F/S', label: t(lang, '题组批量重点/暂停', 'Deck batch focus/suspend') },
         { key: 'm: T', label: t(lang, '题组批量改主题', 'Deck batch retag topic') },
         { key: 'm: L', label: t(lang, '题组批量关联前置', 'Deck batch link prereq') },
@@ -56,9 +57,11 @@ export function featureShortcuts(lang: 'zh' | 'en'): ShortcutSection[] {
         { key: 'Space/Enter', label: t(lang, '翻开答案 / 提交选择', 'Reveal answer / submit') },
         { key: '0-5', label: t(lang, 'FSRS-6 六级记忆自评', 'FSRS-6 six-grade rating') },
         { key: 'h', label: t(lang, 'AI 帮我理解 / 讲解抽屉', 'AI Tutor / explanation drawer') },
-        { key: 't', label: t(lang, '带学（可直接进复述阶段）', 'Guided Study (direct to Retell stage)') },
+        { key: 't', label: t(lang, '苏格拉底带学 (常驻助手逐步引导)', 'Socratic Guided Study (assistant)') },
+        { key: 'F', label: t(lang, '费曼复述评估 (用自己的话讲一遍)', 'Feynman Retell (explain in own words)') },
         { key: '*', label: t(lang, '标记重点', 'Toggle focus') },
         { key: 'G', label: t(lang, 'AI 评分标准批改', 'AI rubric grade') },
+        { key: 'P', label: t(lang, '动手任务：写完了（自报，未验收）', 'Hands-on task: self-report (unverified)') },
         { key: 'A', label: t(lang, '答题卡 / 案例强化', 'Answer card & drills') },
         { key: 'W', label: t(lang, '翻译题目', 'Translate') },
         { key: 'S', label: t(lang, '同类题', 'Similar cards') },
@@ -251,6 +254,7 @@ export function featureShortcuts(lang: 'zh' | 'en'): ShortcutSection[] {
 }
 
 export function buildInAppGuideLines(lang: UiLanguage, width: number, asciiMode = false): string[] {
+  const grades = FSRS_GRADES.map(g => `${g.key} ${t(lang, g.labelZh, g.labelEn)}`).join(lang === 'en' ? ', ' : ' / ');
   const sections: Array<{ heading: string; bullets: string[] }> =
     lang === 'en'
       ? [
@@ -275,9 +279,9 @@ export function buildInAppGuideLines(lang: UiLanguage, width: number, asciiMode 
           {
             heading: '3. Review Page, AI Drawer & Next-Step Instructions',
             bullets: [
-              'Bottom keys: [h] AI Tutor (reuses saved Q&As; [R] regenerates with AI call; [N] saves for reuse), [t] Guided Study/Retell (AI Assistant; standalone modals: [L] Socratic Teach, [F] Feynman Retell), [S] Similar, [*] Focus, [G] Rubric Grade, [A] Answer Card, [W] Translate, [D] Card Tools, [Q] Queue, [E] Flag, [s] Skip, [u] Undo, [,/.] Prev/Next, [o] Source, [X] End Round.',
-              'After any AI tool result (Vocab, Teach, Retell, Answer Card, Similar), press [a] at the bottom bar to give custom follow-up instructions or pick quick presets [1-4], then [N] to save.',
-              'FSRS-6 Rating [0-5]: 0 Blackout, 1 Forgot, 2 Barely, 3 Hard, 4 Good (standard), 5 Easy. Misrated? Press [u] to undo.',
+              'Bottom keys: [h] AI Tutor (reuses saved Q&As; [R] regenerates with AI call; [N] atomically saves to notes), [t] Guided Study (assistant Socratic steps; [S/Ctrl+N] skip), [F] Feynman Retell, [S] Similar, [*] Focus, [G] Rubric Grade, [A] Answer Card, [W] Translate, [D] Card Tools, [Q] Queue, [E] Flag, [s] Skip, [u] Undo, [,/.] Prev/Next, [o] Source, [X] End Round.',
+              'After any AI tool result (Vocab, Retell, Answer Card, Similar), press [a] at the bottom bar to give custom follow-up instructions or pick quick presets [1-4], then [N] to atomically save to notes.',
+              `FSRS-6 Rating [0-5]: ${grades}. A grade of 3 or higher passes. Misrated? Press [u] to undo.`,
             ],
           },
           {
@@ -312,9 +316,9 @@ export function buildInAppGuideLines(lang: UiLanguage, width: number, asciiMode 
           {
             heading: '三、刷题页工具、AI 抽屉、后续指令与自评 0-5',
             bullets: [
-              '底部键：[h]讲解(复用已存讲解，[R]重生成调用模型，[N]保存供下次复用) [t]带学(常驻助手带学/复述；独立弹窗：[L]苏格拉底带学 [F]费曼复述) [S]同类 [*]收藏 [G]评分 [A]答题卡 [W]翻译 [D]工具 [Q]队列 [E]标记 [s]跳过 [u]撤销 [,/.]换题 [o]原文 [X]结束本轮。',
-              'AI 结果页（生词提取/带学/复述/答题卡/同类题）底部统一按 [a] 自由下指令，或选 [1-4] 快捷项，回答后按 [N] 存追问/笔记。',
-              'FSRS-6 自评 [0-5]：0完全不会 / 1看答案才想起 / 2勉强或漏细节 / 3困难但对 / 4正常记住(常用) / 5秒杀。选错马上按 [u] 撤销。',
+              '底部键：[h]讲解(复用已存讲解，[R]重生成调用模型，[N]原子存进笔记) [t]带学(常驻助手苏格拉底逐步引导，[S/Ctrl+N]跳过) [F]费曼复述 [S]同类 [*]收藏 [G]评分 [A]答题卡 [W]翻译 [D]工具 [Q]队列 [E]标记 [s]跳过 [u]撤销 [,/.]换题 [o]原文 [X]结束本轮。',
+              'AI 结果页（生词提取/费曼复述/答题卡/同类题）底部统一按 [a] 自由下指令，或选 [1-4] 快捷项，回答后按 [N] 原子存进笔记。',
+              `FSRS-6 自评 [0-5]：${grades}。3 分及以上算达标。选错马上按 [u] 撤销。`,
             ],
           },
           {
@@ -361,14 +365,21 @@ export const HelpOverlay = memo(function HelpOverlay({ isActive, onClose, pageHi
     (input, key) => {
       if (input === '?' || input === 'q') {
         onClose();
-        return;
+        return true;
       }
       if (key.tab) {
         setHelpTab(helpTab === 'shortcuts' ? 'guide' : 'shortcuts');
-        return;
+        return true;
       }
-      if (input === '1') setHelpTab('shortcuts');
-      else if (input === '2') setHelpTab('guide');
+      if (input === '1') {
+        setHelpTab('shortcuts');
+        return true;
+      }
+      if (input === '2') {
+        setHelpTab('guide');
+        return true;
+      }
+      return false;
     },
     { isActive },
   );

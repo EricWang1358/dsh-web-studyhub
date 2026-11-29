@@ -31,7 +31,8 @@ test('a source-only course starts a new deck with a visible editable course', ()
   // 新建题组 is the picker's footer action, not an option: with no deck of the course the form is the new-deck form (a name and a folder to fill).
   assert.doesNotMatch(html, /<option value="new"/);
   assert.match(html, /data-footer-action="new-deck"/);
-  assert.match(html, /<label>题组名称<input required/);
+  assert.match(html, /<label class="sh-field__label"[^>]*>题组名称/);
+  assert.match(html, /<input[^>]*class="sh-input"[^>]*required=""/);
   assert.match(html, /课程归属/);
   assert.match(html, /value="Sources only"/);
 });

@@ -1,12 +1,14 @@
 /* 备考计划 on the library (docs/review-book.md "备考计划"): the strategy is the course record's `plan`, saved only through course.save {plan} and checked there
    (limits on days, dates, phases and text); course.plan expands it over the review book's points and today's mastery with no model call, and says
-   no-plan / no-book / no-exam / past / ok. The final-week view (book.crunch) is untouched. No real model, no network.
+   no-plan / no-book / no-exam / past / ok. The final-week view (book.crunch) uses the same chapter scope. No real model, no network.
    Ported from BAXUIE's StudyHub for ZCode 0.4.8 (MIT). */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { localDate } from '../lib/board-model.js';
 import { addDays } from '../lib/crunch-plan.js';
 import { PLAN_LIMITS, checkedPlan } from '../lib/courses.js';
+import { customDefaults } from '../lib/custom-plan.js';
+import { groupSourcesByDocument } from '../lib/source-groups.js';
 import { COURSE, service } from './helpers/crunch-library.mjs';
 
 const TODAY = localDate();
@@ -42,6 +44,19 @@ test('course.save {plan}: only what the learner agreed to is kept, tidied; the s
   const removed = await save(study, null);
   assert.equal('plan' in removed, false, 'plan:null removes it');
   assert.equal(removed.exam.date, addDays(TODAY, 20));
+});
+
+test('course.save {plan}: saving the plan again keeps its start date; only a plan with no stored plan, or one that names a date, starts anew', async t => {
+  const { study } = await service(t);
+  const started = addDays(TODAY, -9);
+  await save(study, base({ startDate: started, reviewCycleDays: 3 }));
+  // The learner changes the minutes; the chat sends the plan back without a start date.
+  const resaved = await save(study, base({ minutesPerDay: 60, reviewCycleDays: 3 }));
+  assert.equal(resaved.plan.startDate, started, 'a re-save does not restart the review cycle');
+  assert.equal(resaved.plan.minutesPerDay, 60);
+  assert.equal((await save(study, base({ startDate: addDays(TODAY, 2) }))).plan.startDate, addDays(TODAY, 2), 'a stated date starts the plan anew');
+  await save(study, null);
+  assert.equal((await save(study, base())).plan.startDate, TODAY, 'after the plan was removed a new one starts today');
 });
 
 test('course.save {plan}: every limit is checked, the plan is not stored when one fails', async t => {
@@ -184,6 +199,115 @@ test('course.plan is a read: no model is called and the course record is not wri
   const record = JSON.stringify((await study.store.read()).courses);
   await study.call('course.plan', { date: TODAY });
   assert.equal(JSON.stringify((await study.store.read()).courses), record);
+});
+
+test('course.plan picks up saved seen and stuck marks without a new book revision', async t => {
+  const { study, deck, what } = await service(t);
+  const startDate = '2026-11-10', date = '2026-11-12';
+  await save(study, base({ startDate, reviewCycleDays: 3 }), { exam: { date: '2026-12-10' } });
+  const timestamp = new Date(`${startDate}T12:00:00`).toISOString();
+  await study.store.update(state => {
+    for (const card of deck.cards.slice(0, 5)) state.attempts.push({ id: `a-${card.id}`, quiz_id: card.id, deckId: deck.id, timestamp, grade: 4, assessment: 'graded' });
+  });
+  const ask = () => study.call('course.plan', { date });
+  const before = await ask();
+  assert.deepEqual(before.schedule.today.points, [what.hid]);
+  await study.call('book.crunch.mark', { hid: what.hid, kind: 'seen', date });
+  const seen = await ask();
+  assert.deepEqual(seen.schedule.today.done, [what.hid]);
+  await study.call('book.crunch.mark', { hid: what.hid, kind: 'stuck', date });
+  const stuck = await ask();
+  assert.equal(stuck.revision, before.revision);
+  assert.equal(stuck.points.find(point => point.id === what.hid).stuck, date);
+  assert.equal(stuck.schedule.today.minutes, seen.schedule.today.minutes + 1);
+  await study.call('book.crunch.mark', { hid: what.hid, kind: 'stuck', date, on: false });
+  assert.deepEqual((await ask()).schedule.today, seen.schedule.today);
+});
+
+test('course.plan weekly: excluded chapters do not create unplaced points or count toward progress', async t => {
+  const { study, what, who } = await service(t, { separateChapters: true });
+  const date = '2026-11-12';
+  await save(study, base({ by: 'weekly', chaptersPerWeek: 1, startDate: date }), {
+    custom: { ...customDefaults('follow'), scope: { kind: 'chapters', chapters: ['c1', 'stale'] } },
+  });
+  const before = await study.call('course.plan', { date });
+  assert.deepEqual(before.schedule.coverage, { total: 1, scheduled: 1, unplaced: [] });
+  assert.deepEqual(before.points.map(point => point.id), [what.hid]);
+  assert.equal(before.schedule.weekly.weeks[0].chapters[0].n, 1);
+  await study.call('book.crunch.mark', { hid: who.hid, kind: 'read', date });
+  const after = await study.call('course.plan', { date });
+  assert.deepEqual(after.schedule.progress, { learnt: 0, total: 1, elapsedDays: 1, totalDays: 7 });
+});
+
+test('course.plan by exam: confirmed scope covers learn and exam days, with a whole-book fallback for stale or unconfirmed scopes', async t => {
+  const { study, what, who } = await service(t, { separateChapters: true });
+  const date = '2026-11-12', examDate = '2026-11-15';
+  const saveScope = scope => save(study, base({ by: 'exam', startDate: date }), { exam: { date: examDate }, custom: { ...customDefaults('follow'), scope } });
+  await saveScope({ kind: 'exam', resolvedChapters: ['c2'] });
+  const scoped = await study.call('course.plan', { date });
+  assert.deepEqual(scoped.points.map(point => point.id), [who.hid]);
+  assert.deepEqual(scoped.schedule.coverage, { total: 1, scheduled: 1, unplaced: [] });
+  assert.deepEqual(scoped.schedule.days.filter(day => day.mode === 'learn').flatMap(day => day.points), [who.hid]);
+  assert.deepEqual(scoped.schedule.days.find(day => day.date === examDate).points, [who.hid]);
+  for (const scope of [{ kind: 'chapters', chapters: ['stale'] }, { kind: 'exam' }, { kind: 'all' }]) {
+    await saveScope(scope);
+    const fallback = await study.call('course.plan', { date });
+    assert.deepEqual(fallback.points.map(point => point.id), [what.hid, who.hid]);
+    assert.equal(fallback.schedule.coverage.total, 2);
+  }
+});
+
+test('the final-week handoff keeps the selected chapter in daily plans, progress and default mock papers', async t => {
+  const { study, what, who } = await service(t, { separateChapters: true });
+  const date = '2026-11-12', examDate = '2026-11-15';
+  const saveScope = scope => save(study, base({ by: 'exam', startDate: date }), { exam: { date: examDate }, custom: { ...customDefaults('follow'), scope } });
+  const crunch = args => study.call('book.crunch', { course: COURSE, date, ...args });
+  await saveScope({ kind: 'exam', resolvedChapters: ['c1', 'stale'] });
+  const period = await study.call('course.plan', { course: COURSE, date });
+  const finalWeek = await crunch();
+  assert.deepEqual(finalWeek.points.map(point => point.id), period.points.map(point => point.id));
+  assert.deepEqual(finalWeek.plan.order.flip, [what.hid]);
+  assert.deepEqual(Object.keys(finalWeek.plan.scores), [what.hid]);
+  assert.deepEqual(finalWeek.bookPoints.map(point => point.id), [what.hid, who.hid]);
+  assert.ok(finalWeek.plan.days.every(day => [...day.points, ...day.done].every(id => id === what.hid)));
+  assert.deepEqual((await study.call('book.crunch', { all: true, date })).courses.find(course => course.course === COURSE).points.map(point => point.id), [what.hid]);
+  const defaultMock = await study.call('book.mock.plan', { course: COURSE, date: examDate });
+  assert.deepEqual(defaultMock.points, [what.hid]);
+  assert.ok(defaultMock.count > 0);
+  const explicitMock = await study.call('book.mock.plan', { course: COURSE, date, pointIds: [who.hid] });
+  assert.deepEqual(explicitMock.points, [who.hid], 'the explicitly picked chapter is still in the book');
+  const marked = await study.call('book.crunch.mark', { course: COURSE, date, hid: who.hid, kind: 'stuck' });
+  assert.deepEqual(marked.points.map(point => point.id), [what.hid]);
+  assert.equal(marked.bookPoints.find(point => point.id === who.hid).stuck, date);
+  assert.deepEqual((await crunch({ date: '2026-10-10' })).points.map(point => point.id), [what.hid, who.hid]);
+  await saveScope({ kind: 'chapters', chapters: ['c2'] });
+  assert.deepEqual((await crunch()).points.map(point => point.id), [who.hid], 'the same book picks up a changed course scope');
+  for (const scope of [{ kind: 'chapters', chapters: ['stale'] }, { kind: 'exam' }, { kind: 'all' }]) {
+    await saveScope(scope);
+    const fallback = await crunch();
+    assert.deepEqual(fallback.points.map(point => point.id), [what.hid, who.hid]);
+    assert.equal(fallback.points.find(point => point.id === who.hid).stuck, date);
+  }
+});
+
+test('a saved material chapter still scopes both plans after a partial outline assigns its own IDs', async t => {
+  const { study, who } = await service(t, { separateChapters: true });
+  const date = '2026-11-12', examDate = '2026-11-15';
+  const state = await study.store.read();
+  const lecture = groupSourcesByDocument(state.sources).find(item => item.sourceIds.includes('document-l1-p1')).key;
+  const selected = `${lecture}#1`;
+  await study.store.update(state => {
+    const { courseOutline } = state.sources.find(source => source.provenance === 'course-outline');
+    courseOutline.parts = [{ doc: lecture, key: `${lecture}#0`, node: 'c1' }, { doc: lecture, key: selected, node: 'c2' }];
+  });
+  for (const by of ['weekly', 'exam']) {
+    await save(study, base({ by, startDate: date }), { exam: { date: examDate },
+      custom: { ...customDefaults('follow'), scope: { kind: 'chapters', chapters: [selected] } } });
+    const period = await study.call('course.plan', { course: COURSE, date });
+    assert.deepEqual(period.points.map(point => point.id), [who.hid]);
+    assert.deepEqual(period.schedule.coverage, { total: 1, scheduled: 1, unplaced: [] });
+    assert.deepEqual((await study.call('book.crunch', { course: COURSE, date })).points.map(point => point.id), [who.hid]);
+  }
 });
 
 test('merging courses: the course that had no plan takes the plan of the one merged into it, one that has its own keeps it; saving the exam in the course settings leaves the plan', async t => {

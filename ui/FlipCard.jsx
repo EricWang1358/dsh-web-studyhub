@@ -1,5 +1,6 @@
 import { ui } from "./i18n.js";
 import React from "react";
+import { Button } from "./components/Button.jsx";
 import Markdown from "./Markdown.jsx";
 import EnBlock from "./EnBlock.jsx";
 import { useStudy } from "./study-context.jsx";
@@ -31,8 +32,8 @@ export default function FlipCard({ run, showBack, flipCard, enOn }) {
     <div
       className={"flashcard" + (showBack ? " flipped" : "")}
     >
-      <button type="button" className="flip-control"
-        disabled={(busy || !!run.grading) && !run.revealed} aria-pressed={showBack}
+      <Button variant="surface" className="flip-control"
+        lock={busy && !run.revealed} disabled={!!run.grading && !run.revealed} aria-pressed={showBack}
         data-usage="review.flip" aria-label={showBack ? ui("翻回题目") : ui("翻面查看答案")}
         onClick={flipCard} />
       <div className="flip-inner" style={height == null ? undefined : { height }}>

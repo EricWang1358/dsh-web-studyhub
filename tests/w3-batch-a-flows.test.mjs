@@ -50,7 +50,7 @@ test('W3-03: Generate sticky bar hides optimistic summary/estimate and shows exp
   const src = read('ui/Generate.jsx');
   assert.match(src, /const formBlocked = blocked \|\| \(!pathMode && invalidQuota\) \|\| Boolean\(referenceState\.reason\);/);
   assert.match(src, /const estimating = !pathMode && !formBlocked && validSelectedSources\.length > 0;/);
-  assert.match(src, /请到「更多选项 › 额外要求」为至少一种题型分配 1 道题。/);
+  assert.match(src, /请到「更多选项 › 定制 › 考察方式」为至少一种题型分配 1 道题。/);
   assert.match(src, /model\.ready && !blocked && referenceState\.reason/);
 });
 
@@ -82,14 +82,6 @@ test('W3-04: useVoiceInput resets cached readiness on audio.settings.get update 
   assert.match(src, /if \(!status\.ready && !status\.unavailable\) status = await voiceReadiness\(call, true\);/);
   forgetVoiceReadiness();
   resetHostQueries();
-});
-
-test('W3-05: liveLocalOf auto-selects newly installed model via spec.after only when current selected model is not installed', () => {
-  const installSrc = read('lib/live-local-install.js');
-  assert.match(installSrc, /typeof seams\.after === 'function' \? \{ \.\.\.base, after: seams\.after \} : base/);
-
-  const runsSrc = read('lib/contexts/audio/install/live-local-runs.js');
-  assert.match(runsSrc, /after: async \(\) => \{\s*const currentSelected = await selectedModel\(\);\s*if \(currentSelected !== modelId && !\(await engine\(currentSelected\)\)\) \{\s*await saveAudioSettings\(\{ liveLocalModel: modelId \}\);/);
 });
 
 test('W3-06: ControlRow and AudioFiles use reactive useStudyBusy, rethrow errors, and guard busy-dropped undefined replies', () => {

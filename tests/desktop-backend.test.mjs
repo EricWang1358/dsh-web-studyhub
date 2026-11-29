@@ -6,7 +6,7 @@ import { access, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:f
 import http from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import {
   buildAgyStreamArgs,
@@ -48,6 +48,7 @@ import { createDesktopHost } from '../packages/studyhub-desktop/application/desk
 import { createProviderDiscovery, localizeProviders } from '../packages/studyhub-desktop/application/provider-discovery.js';
 import { desktopUpdateView } from '../packages/studyhub-desktop/application/update-view.js';
 import { buildUpdaterManifest, packPortableZip } from '../packages/studyhub-desktop/scripts/pack-zip.mjs';
+import { stageRuntime } from '../packages/studyhub-desktop/scripts/stage-runtime.mjs';
 import { createAgyCompleteAdapter } from '../packages/studyhub-desktop/adapters/cli/agy-adapter.mjs';
 import { listCandidatePaths } from '../packages/studyhub-desktop/adapters/cli/candidate-paths.mjs';
 import { createCodexCompleteAdapter, probeCodex, probeCodexAuth, probeCodexModels } from '../packages/studyhub-desktop/adapters/cli/codex-adapter.mjs';
@@ -58,6 +59,7 @@ import { createInProcessJobExecutor } from '../packages/studyhub-desktop/adapter
 import { createConfigStore } from '../packages/studyhub-desktop/adapters/storage/config-store.mjs';
 import { effectiveConcurrencyLimit, registerHostConcurrencyCap } from '../lib/generation-settings.js';
 import { callOutcomeOf } from '../lib/jobs/gateway-policy.js';
+import { StudyService } from '../lib/service.js';
 import { totalTokens, usageFromTokenUsage } from '../lib/token-usage.js';
 import { withUsageSink } from '../lib/usage-scope.js';
 
@@ -489,9 +491,9 @@ test('adapters/cli/process-runner handles >40KB stdin, output cap, timeout, Abor
   assert.equal(treeRes.aborted, true);
   const grandchildPid = Number((await readFile(pidFile, 'utf8')).trim());
   assert.ok(grandchildPid > 0);
-  // Give OS a brief moment to reap the killed grandchild
+  // Windows taskkill reports when the tree is stopped. Unix may still be reaping a signalled process.
   let stillAlive = pidExists(grandchildPid);
-  for (let i = 0; i < 20 && stillAlive; i += 1) {
+  for (let i = 0; process.platform !== 'win32' && i < 20 && stillAlive; i += 1) {
     await new Promise((r) => setTimeout(r, 100));
     stillAlive = pidExists(grandchildPid);
   }
@@ -512,6 +514,65 @@ test('adapters/cli/process-runner handles >40KB stdin, output cap, timeout, Abor
   await writeFile(brokenCmd, '@ECHO off\r\n"%_prog%" "%dp0%\\missing-target.js" %*\r\n', 'utf8');
   const brokenRes = await runProcess({ command: brokenCmd, args: ['--version'], timeoutMs: 10_000 });
   assert.equal(brokenRes.errorCode, 'BROKEN_SHIM');
+});
+
+test('adapters/cli/process-runner settles a killed run and terminate() even when an escaped grandchild keeps stdout open', async (t) => {
+  const work = await mkdtemp(join(tmpdir(), 'studyhub-runner-escape-'));
+  const escaped = [];
+  t.after(async () => {
+    for (const pid of escaped) { try { process.kill(pid); } catch { /* already gone */ } }
+    await rm(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  });
+  // The killed child's stdout pipe stays open while a process outside its tree holds it, so 'close' never arrives.
+  // The middle process starts the holder detached (outside the child's process group / job object) and exits, which also
+  // takes the holder out of the tree that `taskkill /T` walks. Only a backstop timer can then settle the caller.
+  const holder = join(work, 'holder.mjs');
+  await writeFile(holder, 'setTimeout(() => {}, 60000);\n', 'utf8');
+  const middle = join(work, 'middle.mjs');
+  await writeFile(middle, [
+    'import { spawn } from "node:child_process";',
+    'import { writeFileSync } from "node:fs";',
+    `const held = spawn(process.execPath, [${JSON.stringify(holder)}], { stdio: ["ignore", "inherit", "inherit"], detached: true, windowsHide: true });`,
+    'writeFileSync(process.argv[2], String(held.pid), "utf8");',
+    'held.unref();',
+  ].join('\n'), 'utf8');
+  const parent = join(work, 'parent.mjs');
+  await writeFile(parent, [
+    'import { spawnSync } from "node:child_process";',
+    `spawnSync(process.execPath, [${JSON.stringify(middle)}, process.argv[2]], { stdio: ["ignore", "inherit", "inherit"], windowsHide: true });`,
+    'console.log("READY");',
+    'setTimeout(() => {}, 60000);',
+  ].join('\n'), 'utf8');
+  const settleWithin = (promise, ms) => Promise.race([
+    promise.then(value => ({ settled: true, value })),
+    new Promise(resolve => { setTimeout(() => resolve({ settled: false }), ms).unref(); }),
+  ]);
+  const holderPid = async file => {
+    const pid = Number((await readFile(file, 'utf8')).trim());
+    escaped.push(pid);
+    return pid;
+  };
+
+  const runPidFile = join(work, 'run-holder.pid');
+  const controller = new AbortController();
+  const run = runProcess({
+    command: parent,
+    args: [runPidFile],
+    signal: controller.signal,
+    timeoutMs: 30_000,
+    onStdoutLine: line => { if (line.trim() === 'READY') controller.abort(new Error('cancel')); },
+  });
+  const ran = await settleWithin(run, 10_000);
+  assert.equal(ran.settled, true, 'runProcess must settle after a kill even though stdout never closes');
+  assert.equal(ran.value.aborted, true);
+  assert.ok(pidExists(await holderPid(runPidFile)), 'the holder really outlived the kill and kept the pipe');
+
+  const persistentPidFile = join(work, 'persistent-holder.pid');
+  const persistent = createProcessRunner().spawnPersistent({ command: process.execPath, args: [parent, persistentPidFile], cwd: work });
+  await new Promise(resolve => persistent.stdout.on('data', chunk => { if (String(chunk).includes('READY')) resolve(); }));
+  const stopped = await settleWithin(persistent.terminate(), 10_000);
+  assert.equal(stopped.settled, true, 'terminate() must settle even though the exit event never arrives');
+  assert.ok(pidExists(await holderPid(persistentPidFile)));
 });
 
 test('adapters/cli/agy-adapter runs stream-json in fresh temp cwd, streams chunks, reports usage, and cleans up cwd', async (t) => {
@@ -1515,6 +1576,9 @@ test('entry/sidecar.mjs performs Tauri stdin/stdout handshake, serves authentica
   const parsed = JSON.parse(auth.text);
   assert.equal(parsed.ok, true);
   assert.deepEqual(parsed.value.host, DESKTOP_CAPABILITIES);
+  assert.equal(parsed.value.studyCliPath, join(REPO_ROOT, 'scripts', 'study-cli.mjs'));
+  // the node this sidecar runs on is reported next to the CLI path, so the hand-off command does not depend on `node` being on PATH
+  assert.equal(parsed.value.studyNodePath, process.execPath);
 
   // Closing stdin triggers graceful shutdown with exit code 0
   const exitCode = await new Promise((resolveExit, rejectExit) => {
@@ -1704,4 +1768,183 @@ test('pack-zip packages NSIS setup.exe, .sig, latest.json updater manifest, .msi
   );
   assert.equal(manifest.platforms['windows-x86_64'].signature, 'dW50cnVzdGVkLXNpZw==');
   assert.equal(manifest.platforms['windows-x86_64-nsis'].url, manifest.platforms['windows-x86_64'].url);
+});
+
+test('stage-runtime bundles runnable scripts/study-cli.mjs, staged sidecar exposes real studyCliPath, and staged CLI executes skeleton.topics / topic.groups.save / snapshot via --file and --root', async (t) => {
+  const work = await mkdtemp(join(tmpdir(), 'studyhub-staged-cli-'));
+  // One cleanup, child first: after-hooks run in the order they are added, and on Windows rm() of the runtime folder fails
+  // while the staged node.exe in it still runs. A failed assertion must stop the sidecar, or node --test hangs on its pipes.
+  let child = null;
+  t.after(async () => {
+    if (child && child.exitCode === null && child.signalCode === null) {
+      const exited = new Promise((done) => child.once('exit', done));
+      child.kill();
+      await Promise.race([exited, new Promise((done) => setTimeout(done, 5_000))]);
+    }
+    await rm(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  });
+
+  const runtimeDir = join(work, 'runtime');
+  const libraryDir = join(work, 'library');
+  const dshHome = join(work, 'dsh-home');
+  await mkdir(libraryDir, { recursive: true });
+  await mkdir(dshHome, { recursive: true });
+
+  // Seed a real temporary library with two ungrouped topics before launching staged runtime tools.
+  const seedService = new StudyService(libraryDir);
+  try {
+    const seeded = await seedService.call('deck.import', {
+      text: JSON.stringify({
+        title: 'Algorithms Quiz',
+        course: 'Algorithms',
+        cards: [
+          { kind: 'flashcard', topic: 'Binary Search', prompt: 'What is the time complexity of binary search?', answer: 'O(log n)' },
+          { kind: 'flashcard', topic: 'Two Pointers', prompt: 'When does the two-pointer technique apply?', answer: 'Monotonic sorted ranges' },
+        ],
+      }),
+    });
+    assert.equal(seeded.added, 2);
+  } finally {
+    await seedService.dispose();
+  }
+
+  const staged = await stageRuntime({ outdir: runtimeDir });
+  assert.ok(staged.cliScripts.includes('study-cli.mjs'));
+  const expectedCliPath = join(runtimeDir, 'scripts', 'study-cli.mjs');
+  await access(expectedCliPath);
+
+  const stagedNode = join(runtimeDir, staged.node.binaryName);
+  const stagedSidecar = join(runtimeDir, 'packages', 'studyhub-desktop', 'entry', 'sidecar.mjs');
+  const token = randomBytes(32).toString('hex');
+  child = spawn(stagedNode, [stagedSidecar], {
+    cwd: runtimeDir,
+    env: {
+      ...process.env,
+      NODE_PATH: '',
+      DSH_HOME: dshHome,
+      STUDYHUB_LIBRARY: libraryDir,
+      STUDYHUB_DESKTOP_RUNTIME_ROOT: runtimeDir,
+    },
+    stdio: ['pipe', 'pipe', 'pipe'],
+    windowsHide: true,
+  });
+
+  let stderr = '';
+  child.stderr.on('data', (chunk) => { stderr += chunk.toString('utf8'); });
+  const portPromise = new Promise((resolvePort, rejectPort) => {
+    let buf = '';
+    const timer = setTimeout(() => rejectPort(new Error(`Staged sidecar handshake timeout. stderr=${stderr}`)), 30_000);
+    child.stdout.on('data', (chunk) => {
+      buf += chunk.toString('utf8');
+      const nl = buf.indexOf('\n');
+      if (nl < 0) return;
+      clearTimeout(timer);
+      try {
+        resolvePort(JSON.parse(buf.slice(0, nl)).port);
+      } catch (err) {
+        rejectPort(err);
+      }
+    });
+    child.once('exit', (code) => {
+      clearTimeout(timer);
+      rejectPort(new Error(`Staged sidecar exited early (${code}). stderr=${stderr}`));
+    });
+  });
+
+  child.stdin.write(`${JSON.stringify({ token })}\n`);
+  const port = await portPromise;
+  const authHeaders = {
+    host: `127.0.0.1:${port}`,
+    origin: 'tauri://localhost',
+    'content-type': 'application/json',
+    'x-study-token': token,
+  };
+
+  const cfgRes = await rawHttpRequest({
+    port,
+    headers: authHeaders,
+    body: JSON.stringify({ action: 'desktop.config.get', args: {} }),
+  });
+  assert.equal(cfgRes.status, 200);
+  const cfgPayload = JSON.parse(cfgRes.text);
+  assert.equal(cfgPayload.ok, true);
+  assert.equal(cfgPayload.value.studyCliPath, expectedCliPath);
+  assert.equal(resolve(cfgPayload.value.studyNodePath).toLowerCase(), resolve(stagedNode).toLowerCase(), 'the bundled portable node, not a node from PATH');
+
+  const bindRes = await rawHttpRequest({
+    port,
+    headers: authHeaders,
+    body: JSON.stringify({ action: 'binding.get', args: {} }),
+  });
+  assert.equal(bindRes.status, 200);
+  const bindPayload = JSON.parse(bindRes.text);
+  assert.equal(bindPayload.ok, true);
+  assert.deepEqual(bindPayload.value.host, DESKTOP_CAPABILITIES);
+  assert.equal(bindPayload.value.studyCliPath, expectedCliPath);
+  assert.equal(resolve(bindPayload.value.studyNodePath).toLowerCase(), resolve(stagedNode).toLowerCase());
+
+  const exitCode = await new Promise((resolveExit, rejectExit) => {
+    const timer = setTimeout(() => {
+      child.kill();
+      rejectExit(new Error(`Staged sidecar did not exit on stdin EOF. stderr=${stderr}`));
+    }, 10_000);
+    child.once('exit', (code) => {
+      clearTimeout(timer);
+      resolveExit(code);
+    });
+    child.stdin.end();
+  });
+  assert.equal(exitCode, 0);
+
+  // Execute the staged study-cli.mjs from outside the repo with NODE_PATH cleared.
+  const runCli = (args) => runProcess({
+    command: stagedNode,
+    args: [bindPayload.value.studyCliPath, ...args],
+    cwd: work,
+    env: { ...process.env, NODE_PATH: '', DSH_HOME: dshHome },
+    timeoutMs: 90_000,
+  });
+  const formatRunFailure = (label, res) => `${label} failed: ${JSON.stringify({
+    code: res.code, signal: res.signal, timedOut: res.timedOut,
+    errorCode: res.errorCode, errorMessage: res.errorMessage,
+    stdout: res.stdout?.slice(0, 300), stderr: res.stderr?.slice(0, 300),
+  })}`;
+
+  const topicsFile = join(work, 'topics-query.json');
+  await writeFile(topicsFile, JSON.stringify({ ungrouped: true, compact: true }), 'utf8');
+  const topicsRun = await runCli(['call', 'skeleton.topics', '--file', topicsFile, '--root', libraryDir]);
+  assert.equal(topicsRun.code, 0, formatRunFailure('skeleton.topics', topicsRun));
+  const topicsOut = JSON.parse(topicsRun.stdout);
+  assert.equal(topicsOut.total, 2);
+  assert.deepEqual(topicsOut.topics.map((item) => item.key).sort(), ['binarysearch', 'twopointers']);
+
+  const groupsFile = join(work, 'groups-save.json');
+  await writeFile(groupsFile, JSON.stringify({
+    mode: 'replace',
+    groups: [{ title: 'Algorithms Core', topics: ['binarysearch', 'twopointers'] }],
+  }), 'utf8');
+  const groupsRun = await runCli(['call', 'topic.groups.save', '--file', groupsFile, '--root', libraryDir]);
+  assert.equal(groupsRun.code, 0, formatRunFailure('topic.groups.save', groupsRun));
+  const groupsOut = JSON.parse(groupsRun.stdout);
+  assert.equal(groupsOut.groups.length, 1);
+  assert.equal(groupsOut.groups[0].title, 'Algorithms Core');
+  assert.equal(groupsOut.groups[0].count, 2);
+  assert.deepEqual(groupsOut.ungrouped, []);
+
+  const snapRun = await runCli(['call', 'snapshot', '--root', libraryDir]);
+  assert.equal(snapRun.code, 0, formatRunFailure('snapshot', snapRun));
+  const snapOut = JSON.parse(snapRun.stdout);
+  assert.equal(snapOut.decks.length, 1);
+  assert.equal(snapOut.decks[0].title, 'Algorithms Quiz');
+  assert.deepEqual(snapOut.topicGrouping, { topics: 2, groups: 1, ungrouped: 0 });
+});
+
+test('the sidecar reports its own executable as studyNodePath only when it really is a node binary (so a hand-off command never runs bun, electron or a shim)', async () => {
+  const { resolveStudyNodePath } = await import(pathToFileURL(SIDECAR_ENTRY).href);
+  assert.equal(resolveStudyNodePath('C:\\StudyHub\\resources\\runtime\\node.exe'), 'C:\\StudyHub\\resources\\runtime\\node.exe');
+  assert.equal(resolveStudyNodePath('/opt/studyhub/runtime/node'), '/opt/studyhub/runtime/node');
+  assert.equal(resolveStudyNodePath('C:\\Apps\\bun.exe'), '');
+  assert.equal(resolveStudyNodePath('/usr/bin/electron'), '');
+  assert.equal(resolveStudyNodePath(''), '');
+  assert.equal(resolveStudyNodePath(undefined), resolveStudyNodePath(process.execPath));
 });

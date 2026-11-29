@@ -1,4 +1,5 @@
 /* global document, window, localStorage, getComputedStyle */
+import { commitPreviewAction } from './helpers/preview-write.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -11,6 +12,8 @@ import { createPreviewServer, previewCall } from '../scripts/preview-server.mjs'
 import { launchChromium } from '../scripts/qa/browser.mjs';
 import { loadUi } from './helpers/ui-module.mjs';
 import { reviewElement } from './helpers/review-render.mjs';
+import { cardRef } from '../lib/mastery.js';
+import { pressHomeStart } from './helpers/home-start.mjs';
 
 const uiMods = await loadUi(`
   export { default as Review } from './ui/Review.jsx';
@@ -66,10 +69,11 @@ test('Post-answer surface & header badge budget: 1 primary 下一题, closed dis
     data: {
       sources: [{ id: 's1', title: 'Lecture 4', format: 'pdf' }],
       noteBadges: {
-        q1: [
+        [cardRef('d1', 'q1')]: [
           { noteId: 'n1', title: 'Quorum Notes', status: 'draft' },
           { noteId: 'n2', title: 'Published Summary', status: 'published', url: 'https://example.com/n2' },
         ],
+        [cardRef('d2', 'q1')]: [{ noteId: 'n3', title: 'Other deck note', status: 'draft' }],
       },
     },
     host: {},
@@ -103,13 +107,19 @@ test('Post-answer surface & header badge budget: 1 primary 下一题, closed dis
   assert.match(insideFold, /Unpicked distractor C explanation/, 'unpicked distractor notes accessible inside disclosure');
   assert.match(insideFold, /逐步理解/, 'LearningActions accessible inside disclosure');
 
-  // (d) Header QuestionMetaBadges capped to MAX_QUESTION_META_BADGES (2) inline even when 7 metadata items exist.
+  // (d) Header QuestionMetaBadges capped to MAX_QUESTION_META_BADGES (2) inline even when several metadata items compete. Since #1752 the source page
+  // badge rides in the heading (QuestionPlace, sourceInHeading) and no longer competes here, so the six remaining items leave four in the overflow.
   const metaStart = html.indexOf('<div class="question-meta">');
   const topicStart = html.indexOf('<span class="question-meta__topic"', metaStart);
   const metaRightBeforeTopic = html.slice(html.indexOf('<div>', metaStart), topicStart);
   const inlineBadgesAndLinks = (metaRightBeforeTopic.match(/class="(?:[^"]*\borigin-note\b|[^"]*\bquestion-source-page\b|[^"]*\bresult-note-link\b)/g) || []).length;
   assert.ok(inlineBadgesAndLinks <= uiMods.MAX_QUESTION_META_BADGES, `inline meta badges (${inlineBadgesAndLinks}) <= ${uiMods.MAX_QUESTION_META_BADGES}`);
-  assert.match(html.slice(topicStart, topicStart + 240), /\+5/, '5 overflow metadata items summarized as +5');
+  // #1752: the source of the question is said once, in the page heading, so the card's own badges no longer count the page: 6 items, 2 inline.
+  assert.match(html.slice(topicStart, topicStart + 240), /\+4/, '4 overflow metadata items summarized as +4');
+  assert.equal((html.match(/data-review-place=""/g) || []).length, 1, 'one source action, in the heading');
+  assert.match(html, /data-usage="review\.place"/, 'the source of the question is in the heading');
+  assert.doesNotMatch(html, /question-source-page/, 'the heading carries the source, so its page badge is not drawn again beside the topic');
+  assert.doesNotMatch(html, /Other deck note/);
 
   // Option badges: clean A/B/C/D without trailing dot clutter.
   const letters = [...outsideFold.matchAll(/<span class="option-letter">([^<]+)<\/span>/g)].map((m) => m[1]);
@@ -236,7 +246,7 @@ test('Browser step budget & zero-wait flip guardrail: flashcard <= 2 steps (even
     });
 
     await page.goto(server.url);
-    await page.getByRole('button', { name: /Flash Budget|接着做/ }).first().click();
+    await pressHomeStart(page, '接着做', { exact: true });
     await page.locator('.flashcard').waitFor({ timeout: 30000 });
     assert.match(await page.locator('.flashcard').innerText(), /Flash Question 1\?/);
 
@@ -254,7 +264,9 @@ test('Browser step budget & zero-wait flip guardrail: flashcard <= 2 steps (even
 
     // Undo ('z'): returns right back to Card 1's revealed back with grade buttons ready!
     await page.keyboard.press('z');
-    await page.waitForFunction(() => /Flash Question 1\?/.test(document.querySelector('.flashcard')?.innerText || '') && document.querySelectorAll('.grade').length === 6, null, { timeout: 15000 });
+    // Undo reloads the library and holds the single-flight lock for up to REFRESH_HOLD_MS (ui/act-runner.js); the grades are drawn but
+    // disabled until then, and a key pressed meanwhile is dropped by design. Ready means drawn and enabled.
+    await page.waitForFunction(() => /Flash Question 1\?/.test(document.querySelector('.flashcard')?.innerText || '') && [...document.querySelectorAll('.grade')].filter((b) => !b.disabled).length === 6, null, { timeout: 15000 });
     assert.equal(await page.locator('.flashcard').evaluate((el) => el.classList.contains('flipped')), true, 'undo returns to revealed back face');
 
     // Re-grade Card 1 (2 steps total) and Card 2 (2 steps total) -> result page with compact RoundLookBack & hidden weakTopics!
@@ -282,7 +294,7 @@ test('Browser step budget & zero-wait flip guardrail: flashcard <= 2 steps (even
     page.on('pageerror', (err) => errors.push(err.message));
     await page.addInitScript(() => { localStorage.setItem('study-ui-language', 'en'); localStorage.setItem('study-theme', 'light'); });
     await page.goto(server.url);
-    await page.getByRole('button', { name: /Choice Budget|Continue/ }).first().click();
+    await pressHomeStart(page, 'Continue', { exact: true });
     await page.locator('.question-card').waitFor({ timeout: 30000 });
 
     // Choice step 1: pick the right option -> sticky bar stays visible at bottom of viewport, 1 Next button, closed disclosure.
@@ -321,7 +333,9 @@ test('Browser step budget & zero-wait flip guardrail: flashcard <= 2 steps (even
 
     // Turn on autopilot ('a') -> picking right option auto-advances in 1 learner step!
     const firstIsTrue = /对|True|Right/i.test(await page.locator('.option').first().innerText());
-    await page.keyboard.press('a');
+    await page.mouse.move(0, 0); // hovering over the explanation intentionally pauses automatic advance
+    await commitPreviewAction(page, 'settings.practice.set', () => page.keyboard.press('a'));
+    assert.equal((await previewCall(server, 'snapshot')).settings.practice.autopilot, true);
     await page.keyboard.press(firstIsTrue ? '1' : '2');
     await page.locator('.result-page').waitFor({ timeout: 15000 });
     assert.deepEqual(errors, []);

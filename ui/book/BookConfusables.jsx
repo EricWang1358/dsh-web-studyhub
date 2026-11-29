@@ -2,7 +2,7 @@ import React, { memo, useEffect, useState } from 'react';
 import { ui, uiFormat } from '../i18n.js';
 import { useInjectCss } from '../shared.js';
 import { Button, SegmentedControl } from '../components/index.js';
-import { hasConfusableAspect, maskConfusableCell } from './confusable-drill.js';
+import { confusableCue, hasConfusableAspect, maskConfusableCell } from './confusable-drill.js';
 import css from './book-confusables.css';
 
 /* 易混概念 of the review book (#710 S3 + 5.0.0 Evolution 2 #1/#2): for each pair of term cards the book calls opposite or parallel (lib/course-book-confusables.js
@@ -20,17 +20,19 @@ function CardLink({ code, hid, onGo, onCard }) {
 }
 
 /** confusables: lookup.confusables, [{ id, items: [K code, K code], names, rows: [{ aspect, cells }], hids }]; onGo(hid) opens the book at a point. */
-export default memo(function BookConfusables({ confusables, drill = false, onGo, onCard, onCompileLab, onMarkStuck, stuckHids = null }) {
+export default memo(function BookConfusables({ confusables, drill = false, initialMode = null, onGo, onCard, onCompileLab, onMarkStuck, onPracticePair, stuckHids = null }) {
   useInjectCss(css, 'study-book-confusables');
-  const [quizOn, setQuizOn] = useState(false);
-  const [maskMode, setMaskMode] = useState('names');
+  const [quizOn, setQuizOn] = useState(() => !!initialMode);
+  const [maskMode, setMaskMode] = useState(initialMode || 'names');
   const [revealed, setRevealed] = useState(() => new Set());
+  const [answers, setAnswers] = useState(() => new Map());
   const [compilingId, setCompilingId] = useState(null);
   useEffect(() => {
-    setQuizOn(false);
-    setMaskMode('names');
+    setQuizOn(!!initialMode);
+    setMaskMode(initialMode || 'names');
     setRevealed(new Set());
-  }, [confusables, drill]);
+    setAnswers(new Map());
+  }, [confusables, drill, initialMode]);
   const togglePair = id => setRevealed(current => {
     const next = new Set(current);
     if (next.has(id)) next.delete(id);
@@ -40,11 +42,19 @@ export default memo(function BookConfusables({ confusables, drill = false, onGo,
   const toggleDrill = () => {
     setQuizOn(value => !value);
     setRevealed(new Set());
+    setAnswers(new Map());
   };
   const changeMode = next => {
     setMaskMode(next);
     setRevealed(new Set());
+    setAnswers(new Map());
   };
+  const choose = (id, answer) => setAnswers(current => {
+    const next = new Map(current);
+    if (answer === null) next.delete(id);
+    else next.set(id, answer);
+    return next;
+  });
   const runCompileLab = async pair => {
     if (!onCompileLab || compilingId) return;
     setCompilingId(pair.id);
@@ -54,6 +64,7 @@ export default memo(function BookConfusables({ confusables, drill = false, onGo,
     { value: 'names', label: ui('遮概念名') },
     ...(hasConfusableAspect(confusables, 'difference') ? [{ value: 'difference', label: ui('遮关键区别') }] : []),
     ...(hasConfusableAspect(confusables, 'mistake') ? [{ value: 'mistake', label: ui('遮常见误区') }] : []),
+    ...(confusables.some(confusableCue) ? [{ value: 'match', label: ui('辨认概念') }] : []),
   ];
   return (
     <div className="book-conf">
@@ -71,9 +82,11 @@ export default memo(function BookConfusables({ confusables, drill = false, onGo,
         )}
       </div>
       {confusables.map(each => {
-        const pairMasked = drill && quizOn && !revealed.has(each.id);
+        const cue = drill && quizOn && maskMode === 'match' ? confusableCue(each) : null;
+        const answer = answers.get(each.id), guessing = cue && answer === undefined;
+        const pairMasked = drill && quizOn && (cue ? guessing : maskMode !== 'match' && !revealed.has(each.id));
         const maskNames = pairMasked && maskMode === 'names';
-        const maskAspect = pairMasked && maskMode !== 'names' ? maskMode : null;
+        const maskAspect = pairMasked && !guessing && maskMode !== 'names' ? maskMode : null;
         const shownNames = each.names.map((name, at) => (maskNames ? maskedLabel(at) : name));
         const anchorHid = each.hids?.find(Boolean) || '';
         const isStuck = Boolean(anchorHid && stuckHids?.has?.(anchorHid));
@@ -82,23 +95,29 @@ export default memo(function BookConfusables({ confusables, drill = false, onGo,
           data-confusable-mask-mode={pairMasked ? maskMode : undefined}>
           <h3 className="book-conf__head">
             <span className="book-conf__id">{each.id}</span>
-            {maskNames ? <span className="book-conf__cue">{ui('先按下方线索分辨这两个概念')}</span>
+            {maskNames || guessing ? <span className="book-conf__cue">{ui('先按下方线索分辨这两个概念')}</span>
               : each.names.map((name, at) => <React.Fragment key={each.items[at]}>
                 {at > 0 && <span className="book-conf__vs" aria-hidden="true">·</span>}
                 <span className="book-conf__name">{name}</span> <CardLink code={each.items[at]} hid={each.hids?.[at]} onGo={onGo} onCard={onCard} />
               </React.Fragment>)}
             <span className="book-conf__actions">
-              {drill && quizOn && (
+              {drill && quizOn && maskMode !== 'match' && (
                 <Button size="sm" variant="quiet" wrap className="book-conf__toggle" onClick={() => togglePair(each.id)}>
                   {pairMasked ? (maskNames ? ui('揭晓名称') : ui('揭晓内容')) : ui('重新遮住')}
                 </Button>
               )}
+              {cue && !guessing && <Button size="sm" variant="quiet" onClick={() => choose(each.id, null)}>{ui('重新遮住')}</Button>}
               {drill && quizOn && anchorHid && onMarkStuck && (
                 <Button size="sm" variant="quiet" wrap aria-pressed={isStuck} data-confusable-stuck={each.id} onClick={() => onMarkStuck(anchorHid, !isStuck)}>
                   {isStuck ? ui('已记卡住') : ui('卡住了')}
                 </Button>
               )}
-              {onCompileLab && !maskNames && (
+              {drill && quizOn && !pairMasked && onPracticePair && new Set(each.hids?.filter(Boolean)).size > 1 && (
+                <Button size="sm" variant="secondary" iconEnd="arrow-right" wrap onClick={() => onPracticePair(each)}>
+                  {ui('练这两节实题')}
+                </Button>
+              )}
+              {onCompileLab && !maskNames && !guessing && (
                 <Button size="sm" variant="secondary" iconEnd="arrow-right" wrap className="book-conf__lab" data-confusable-lab={each.id}
                   disabled={compilingId !== null} onClick={() => runCompileLab(each)}>
                   {compilingId === each.id ? ui('正在生成实验…') : ui('转为辩证对比实验')}
@@ -106,7 +125,13 @@ export default memo(function BookConfusables({ confusables, drill = false, onGo,
               )}
             </span>
           </h3>
-          <table className="book-conf__table">
+          {guessing && <div className="book-conf__question">
+            <p>{aspectLabel(cue.aspect)} · {cue.text}</p>
+            <div className="book-conf__actions">{each.names.map((name, index) => <Button key={each.items[index]} variant="secondary" size="sm" wrap
+              onClick={() => choose(each.id, index)}>{name}</Button>)}</div>
+          </div>}
+          {cue && !guessing && <p role="status">{answer === cue.answer ? ui('判断正确') : uiFormat('这条线索对应 {0}', [each.names[cue.answer]])}</p>}
+          {!guessing && <table className="book-conf__table">
             <thead><tr><td aria-hidden="true" />{each.items.map((item, at) => <th key={item} scope="col">{shownNames[at]}</th>)}</tr></thead>
             <tbody>{each.rows.map(row => <tr key={row.aspect} className="book-conf__row" data-aspect={row.aspect}
               data-aspect-masked={maskAspect === row.aspect ? '' : undefined}>
@@ -115,7 +140,7 @@ export default memo(function BookConfusables({ confusables, drill = false, onGo,
                 {pairMasked ? maskConfusableCell({ aspect: row.aspect, cell, names: each.names, mode: maskMode }) : cell}
               </td>)}
             </tr>)}</tbody>
-          </table>
+          </table>}
         </article>;
       })}
     </div>

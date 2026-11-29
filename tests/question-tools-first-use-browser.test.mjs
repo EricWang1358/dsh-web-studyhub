@@ -14,7 +14,7 @@ import { openPage } from '../scripts/qa/layout-late.mjs';
 
 /* The three first-use tips under a practice question (#948), in the real app on a made-up library (no model is called, no real library is read):
      帮我弄懂  after the first wrong answer;  修题  after the first 「这题有问题」;  出成前置题  once an answer stands under the question.
-   Each shows once, only after the learner acted, never before; it pushes nothing, never covers 下一题 (1280 and 420 px), takes no focus (Enter still means 下一题),
+   Each shows once, only after the learner acted. It floats in free space on desktop and sits beside the tools in a narrow column, takes no focus (Enter still means 下一题),
    closes with 知道了 or Esc, and stays away when the master switch or its own switch of 设置 › 引导 is off. QUESTION_TIPS_SHOTS=<folder> keeps screenshots. */
 
 const SHOTS = process.env.QUESTION_TIPS_SHOTS || '';
@@ -52,7 +52,6 @@ async function openRun(browser, running, { width = 1280, lang = 'zh', storage = 
   await opened.page.goto(running.server.url);
   await opened.page.locator('[data-usage="home.start"]').first().click({ timeout: 30000 });
   await opened.page.locator('.question-toolbar').waitFor({ timeout: 30000 });
-  await opened.page.waitForTimeout(1000);
   return opened;
 }
 const answer = async (page, which) => {
@@ -63,6 +62,14 @@ const answer = async (page, which) => {
 const toTools = (page) => page.evaluate(() => document.querySelector('.question-toolbar').scrollIntoView({ block: 'center' }));
 const tipOf = (page, id) => page.locator(`[data-practice-tip="${id}"]`);
 const anyTip = (page) => page.locator('[data-practice-tip]');
+async function readTip(page, id) {
+  const tip = tipOf(page, id);
+  await tip.waitFor({ state: 'visible', timeout: 10000 });
+  if (await tip.evaluate(element => !element.hasAttribute('popover'))) {
+    await tip.evaluate(element => element.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  }
+  await page.locator('[data-practice-tip-ring]').waitFor({ state: 'visible', timeout: 10000 });
+}
 const stored = (page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key) || '[]'), TIPS_KEY);
 const boxes = (page) => page.evaluate(() => {
   const rect = (element) => { if (!element) return null; const r = element.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom }; };
@@ -105,6 +112,120 @@ const voteDown = async (page, words) => {
   await page.getByRole('menuitemcheckbox', { name: words.thumbDown }).click();
 };
 
+/** #1276: verify real computed styles of .practice-tip[popover], .practice-tip__ok, [data-practice-tip-ring], and keyboard :focus-visible against resolved theme tokens. */
+async function assertPracticeTipStyles(page, where) {
+  await page.waitForFunction(() => {
+    const ring = document.querySelector('[data-practice-tip-ring]');
+    return !!ring && ring.getAnimations().every((anim) => anim.playState !== 'running');
+  }, { timeout: 5000 });
+
+  const styles = await page.evaluate(() => {
+    const tip = document.querySelector('.practice-tip[popover]');
+    const ok = tip?.querySelector('.practice-tip__ok');
+    const ring = document.querySelector('[data-practice-tip-ring]');
+    const host = document.querySelector('.study-app') || document.body;
+    const probe = document.createElement('div');
+    probe.style.position = 'fixed';
+    probe.style.visibility = 'hidden';
+    probe.style.pointerEvents = 'none';
+    host.append(probe);
+    try {
+      const tipCs = tip ? getComputedStyle(tip) : null;
+      const okCs = ok ? getComputedStyle(ok) : null;
+      const ringCs = ring ? getComputedStyle(ring) : null;
+
+      probe.style.padding = 'var(--space-2) var(--space-3-5)';
+      probe.style.fontSize = tipCs?.fontSize || 'var(--fs-sm)';
+      probe.style.lineHeight = 'var(--lh-snug)';
+      probe.style.minHeight = 'var(--control-h-sm, 32px)';
+      probe.style.outline = '2px dashed var(--info-ink)';
+      probe.style.backgroundColor = 'var(--info-bg)';
+      const expectedCs = getComputedStyle(probe);
+      const expected = {
+        paddingTop: expectedCs.paddingTop,
+        paddingBottom: expectedCs.paddingBottom,
+        paddingLeft: expectedCs.paddingLeft,
+        paddingRight: expectedCs.paddingRight,
+        lineHeight: expectedCs.lineHeight,
+        smMinHeight: expectedCs.minHeight,
+        ringOutlineWidth: expectedCs.outlineWidth,
+        ringOutlineStyle: expectedCs.outlineStyle,
+        ringOutlineColor: expectedCs.outlineColor,
+        ringBackgroundColor: expectedCs.backgroundColor,
+      };
+
+      probe.style.outline = '2px solid var(--accent-soft)';
+      const expectedFocusCs = getComputedStyle(probe);
+      expected.focusOutlineWidth = expectedFocusCs.outlineWidth;
+      expected.focusOutlineStyle = expectedFocusCs.outlineStyle;
+      expected.focusOutlineColor = expectedFocusCs.outlineColor;
+
+      return {
+        tip: tipCs && {
+          paddingTop: tipCs.paddingTop,
+          paddingBottom: tipCs.paddingBottom,
+          paddingLeft: tipCs.paddingLeft,
+          paddingRight: tipCs.paddingRight,
+          lineHeight: tipCs.lineHeight,
+        },
+        ok: okCs && {
+          minHeight: okCs.minHeight,
+          height: ok.getBoundingClientRect().height,
+        },
+        ring: ringCs && {
+          outlineWidth: ringCs.outlineWidth,
+          outlineStyle: ringCs.outlineStyle,
+          outlineColor: ringCs.outlineColor,
+          backgroundColor: ringCs.backgroundColor,
+          focusVisible: ring.matches(':focus-visible'),
+        },
+        expected,
+      };
+    } finally {
+      probe.remove();
+    }
+  });
+
+  assert.ok(styles.tip, `${where}: .practice-tip[popover] is mounted`);
+  assert.ok(parseFloat(styles.expected.paddingTop) > 0 && parseFloat(styles.expected.paddingLeft) > parseFloat(styles.expected.paddingTop), `${where}: padding tokens resolved`);
+  assert.equal(styles.tip.paddingTop, styles.expected.paddingTop, `${where}: .practice-tip[popover] top padding matches --space-2`);
+  assert.equal(styles.tip.paddingBottom, styles.expected.paddingBottom, `${where}: .practice-tip[popover] bottom padding matches --space-2`);
+  assert.equal(styles.tip.paddingLeft, styles.expected.paddingLeft, `${where}: .practice-tip[popover] left padding matches --space-3-5`);
+  assert.equal(styles.tip.paddingRight, styles.expected.paddingRight, `${where}: .practice-tip[popover] right padding matches --space-3-5`);
+  assert.equal(styles.tip.lineHeight, styles.expected.lineHeight, `${where}: .practice-tip[popover] line-height matches --lh-snug`);
+
+  assert.ok(styles.ok, `${where}: .practice-tip__ok is mounted`);
+  assert.equal(styles.ok.minHeight, styles.expected.smMinHeight, `${where}: 知道了 keeps normal small-button min-height (not min-height: 0)`);
+  assert.ok(parseFloat(styles.ok.minHeight) > 0 && styles.ok.height >= parseFloat(styles.expected.smMinHeight) - 0.5, `${where}: 知道了 keeps comfortable touch target height (${styles.ok.height}px)`);
+
+  assert.ok(styles.ring, `${where}: [data-practice-tip-ring] is mounted`);
+  assert.equal(styles.ring.focusVisible, false, `${where}: tip ring is measured before keyboard focus`);
+  assert.equal(styles.ring.outlineWidth, styles.expected.ringOutlineWidth, `${where}: tip ring uses 2px outline`);
+  assert.equal(styles.ring.outlineStyle, 'dashed', `${where}: tip ring uses dashed outline (distinct from solid :focus-visible)`);
+  assert.equal(styles.ring.outlineColor, styles.expected.ringOutlineColor, `${where}: tip ring outline color matches --info-ink`);
+  assert.notEqual(styles.ring.outlineColor, styles.expected.focusOutlineColor, `${where}: tip ring color differs from --accent-soft`);
+  assert.equal(styles.ring.backgroundColor, styles.expected.ringBackgroundColor, `${where}: tip ring background matches --info-bg`);
+
+  // Real keyboard Tab focus onto the ringed control must switch the outline to 2px solid --accent-soft.
+  await page.locator('[data-practice-tip-ring]').focus();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  await page.waitForFunction(() => {
+    const ring = document.querySelector('[data-practice-tip-ring]');
+    return !!ring && document.activeElement === ring && ring.matches(':focus-visible')
+      && ring.getAnimations().every((anim) => anim.playState !== 'running');
+  }, { timeout: 5000 });
+  const focused = await page.evaluate(() => {
+    const ring = document.querySelector('[data-practice-tip-ring]');
+    const cs = getComputedStyle(ring);
+    return { outlineWidth: cs.outlineWidth, outlineStyle: cs.outlineStyle, outlineColor: cs.outlineColor, boxShadow: cs.boxShadow };
+  });
+  assert.equal(focused.outlineWidth, styles.expected.focusOutlineWidth, `${where}: [data-practice-tip-ring]:focus-visible uses 2px outline`);
+  assert.equal(focused.outlineStyle, 'solid', `${where}: [data-practice-tip-ring]:focus-visible switches to solid outline`);
+  assert.equal(focused.outlineColor, styles.expected.focusOutlineColor, `${where}: [data-practice-tip-ring]:focus-visible uses --accent-soft`);
+  assert.notEqual(focused.boxShadow, 'none', `${where}: [data-practice-tip-ring]:focus-visible applies --ring box-shadow`);
+}
+
 test('the three first-use tips of the practice page (zh 1280 and 420 px, en 420 px)', { timeout: 1200000 }, async (t) => {
   let browser;
   try { browser = await launchChromium(); } catch (error) { t.skip(`no Chromium to look with: ${String(error.message).split('\n')[0]}`); return; }
@@ -125,7 +246,7 @@ test('the three first-use tips of the practice page (zh 1280 and 420 px, en 420 
       assert.equal(await anyTip(page).count(), 0, `${where}: no tip while the question is unanswered`);
       await answer(page, 'wrong');
       await toTools(page);
-      await tipOf(page, 'practice.help-first').waitFor({ state: 'visible', timeout: 10000 });
+      await readTip(page, 'practice.help-first');
       // #960: a quick advance before the 1500 ms dwell does NOT spend the first-use tip
       await page.keyboard.press('Enter');
       await page.locator('.options .option:not([disabled])').first().waitFor({ timeout: 15000 });
@@ -133,12 +254,12 @@ test('the three first-use tips of the practice page (zh 1280 and 420 px, en 420 
       assert.deepEqual(await stored(page), [], `${where}: a glance shorter than 1500 ms does not spend the tip`);
       await answer(page, 'wrong');
       await toTools(page);
-      await tipOf(page, 'practice.help-first').waitFor({ state: 'visible', timeout: 10000 });
+      await readTip(page, 'practice.help-first');
       assert.deepEqual(await offenders(page), [], `${where}: the 帮我弄懂 tip lies over empty space only`);
       assert.deepEqual(await ringed(page), ['review.help'], `${where}: its control carries the ring while the tip is open`);
       const before = await boxes(page);
-      assert.equal(before.position, 'fixed', `${where}: the tip is an overlay, not in the flow`);
-      assert.ok(before.open, `${where}: in the top layer`);
+      assert.equal(before.position, width === 420 ? 'static' : 'fixed', `${where}: the narrow tip follows the tools in the page`);
+      assert.equal(before.open, width !== 420, `${where}: the floating desktop tip uses the top layer`);
       assert.ok(insideWindow(before.tip, before.viewport), `${where}: inside the window ${JSON.stringify(before.tip)}`);
       for (const [name, control] of [['下一题', before.next], ['上一题', before.prev], ['更多', before.more]]) assert.ok(!covers(before.tip, control), `${where}: the tip does not cover ${name}`);
       assert.ok(!covers(before.tip, before.help) && !covers(before.tip, before.fix), `${where}: nor the controls it is about`);
@@ -173,7 +294,7 @@ test('the three first-use tips of the practice page (zh 1280 and 420 px, en 420 
       await page.locator('.options .option:not([disabled])').first().waitFor({ timeout: 15000 });
       await answer(page, 'wrong');
       await toTools(page);
-      await tipOf(page, 'practice.help-first').waitFor({ state: 'visible', timeout: 10000 });
+      await readTip(page, 'practice.help-first');
       const shown = await boxes(page);
       await page.locator('[data-practice-tip]').getByRole('button', { name: words.ok, exact: true }).click();
       assert.equal(await anyTip(page).count(), 0, `${where}: 知道了 closes it`);
@@ -182,7 +303,11 @@ test('the three first-use tips of the practice page (zh 1280 and 420 px, en 420 
       for (const name of ['toolbar', 'next', 'help', 'fix']) assert.deepEqual(after[name], shown[name], `${where}: ${name} did not move when the tip came or went`);
       assert.deepEqual(await stored(page), ['help-first']);
       await page.reload();
-      await page.locator('[data-usage="home.start"]').first().click({ timeout: 30000 }).catch(() => {});
+      // The app shell mounts before the saved practice or its home entry is ready.
+      await page.locator('.question-toolbar:visible, [data-usage="home.start"]:visible').first().waitFor();
+      const resume = page.locator('[data-usage="home.start"]').first();
+      if (await resume.isVisible()) await resume.click();
+      await page.locator('.question-toolbar').waitFor();
       await page.waitForTimeout(1500);
       assert.equal(await anyTip(page).count(), 0, `${where}: it does not come back after a reload`);
       await context.close();
@@ -192,7 +317,8 @@ test('the three first-use tips of the practice page (zh 1280 and 420 px, en 420 
       const { page, context } = await openRun(browser, running, { width, lang });
       await answer(page, 'wrong');
       await toTools(page);
-      await tipOf(page, 'practice.help-first').waitFor({ state: 'visible', timeout: 10000 });
+      await readTip(page, 'practice.help-first');
+      if (width === 1280) await assertPracticeTipStyles(page, where);
       await page.keyboard.press('Escape');
       await anyTip(page).first().waitFor({ state: 'detached', timeout: 5000 });
       assert.deepEqual(await stored(page), ['help-first'], `${where}: Esc closes it for good`);
@@ -205,7 +331,7 @@ test('the three first-use tips of the practice page (zh 1280 and 420 px, en 420 
       const { page, context } = await openRun(browser, running, { width, lang });
       await answer(page, 'wrong');
       await toTools(page);
-      await tipOf(page, 'practice.help-first').waitFor({ state: 'visible', timeout: 10000 });
+      await readTip(page, 'practice.help-first');
       await page.locator('[data-usage="review.help"]').click();
       await anyTip(page).first().waitFor({ state: 'detached', timeout: 5000 });
       assert.deepEqual(await stored(page), ['help-first'], `${where}: 帮我弄懂 was used`);
@@ -227,7 +353,7 @@ test('the three first-use tips of the practice page (zh 1280 and 420 px, en 420 
       assert.equal(await tipOf(page, 'practice.fix-first').isVisible(), false, `${where}: the 修题 tip yields while the tag tray is open`);
       await page.keyboard.press('Escape');
       await page.locator('.thumb-tray').waitFor({ state: 'detached', timeout: 5000 });
-      await tipOf(page, 'practice.fix-first').waitFor({ state: 'visible', timeout: 15000 });
+      await readTip(page, 'practice.fix-first');
       assert.deepEqual(await offenders(page), [], `${where}: the 修题 tip lies over empty space only`);
       assert.deepEqual(await ringed(page), ['review.improve'], `${where}: its control carries the ring`);
       const fix = await boxes(page);
@@ -250,9 +376,14 @@ test('the three first-use tips of the practice page (zh 1280 and 420 px, en 420 
       await answer(page, 'right');
       await page.waitForTimeout(1500);
       assert.equal(await anyTip(page).count(), 1, `${where}: the tip is drawn, but waits for its link to come on screen`);
-      assert.equal(await page.locator('[data-practice-tip]').isVisible(), (await boxes(page)).derive?.bottom <= 900, `${where}: shown only when the link is on screen`);
+      const beforeScroll = await boxes(page);
+      if (width === 420 && !insideWindow(beforeScroll.tip, beforeScroll.viewport)) {
+        assert.deepEqual(await ringed(page), [], `${where}: the inline tip stays unread below the fold`);
+      } else if (width !== 420) {
+        assert.equal(await anyTip(page).isVisible(), beforeScroll.derive?.bottom <= 900, `${where}: shown only when the link is on screen`);
+      }
       await page.locator('[data-usage="review.derive-prereq"]').first().scrollIntoViewIfNeeded();
-      await tipOf(page, 'practice.prereq-first').waitFor({ state: 'visible', timeout: 10000 });
+      await readTip(page, 'practice.prereq-first');
       assert.deepEqual(await offenders(page), [], `${where}: the 出成前置题 tip lies over empty space only`);
       assert.deepEqual(await ringed(page), ['review.derive-prereq'], `${where}: its link carries the ring`);
       const prereq = await boxes(page);
@@ -271,7 +402,7 @@ test('the three first-use tips of the practice page (zh 1280 and 420 px, en 420 
       const { page, context } = await openRun(browser, running, { width, lang });
       await answer(page, 'wrong');
       await toTools(page);
-      await tipOf(page, 'practice.help-first').waitFor({ state: 'visible', timeout: 10000 });
+      await readTip(page, 'practice.help-first');
       assert.equal(await anyTip(page).count(), 1, `${where}: a wrong answer with an answer under it: one tip, the earlier row`);
       await page.locator('[data-practice-tip]').getByRole('button', { name: words.ok, exact: true }).click();
       await page.waitForTimeout(1500);
@@ -279,6 +410,25 @@ test('the three first-use tips of the practice page (zh 1280 and 420 px, en 420 
       assert.deepEqual(await stored(page), ['help-first']);
       await context.close();
     }
+  }
+
+  // A phone may scroll past the inline guidance without ever seeing it. That question must leave the reminder available for a later visit.
+  {
+    const running = await fresh({ qa: true });
+    const { page, context } = await openRun(browser, running, { width: 420 });
+    await answer(page, 'right');
+    const tip = tipOf(page, 'practice.prereq-first');
+    await tip.waitFor({ state: 'attached' });
+    await page.locator('.question-card').evaluate(card => card.scrollIntoView({ block: 'start', behavior: 'instant' }));
+    await page.waitForFunction(() => {
+      const card = document.querySelector('[data-practice-tip]');
+      return card?.getBoundingClientRect().top >= window.innerHeight && !document.querySelector('[data-practice-tip-ring]');
+    });
+    await page.waitForTimeout(1600);
+    await page.keyboard.press('Enter');
+    await page.locator('.options .option:not([disabled])').first().waitFor({ timeout: 15000 });
+    assert.deepEqual(await stored(page), [], 'an offscreen inline tip is still unread after the dwell period');
+    await context.close();
   }
 
   // ---- the switches of 设置 › 引导, and a seen tip that is brought back ----

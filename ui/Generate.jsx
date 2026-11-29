@@ -18,13 +18,13 @@ import { useGenerationPath } from './use-generation-path.js';
 import { MODES, availableModes, effectiveMode, pathSummary, showsChoice } from './too-big-choice.js';
 import { courseForSources } from '../lib/source-courses.js';
 import { generationRulesOf } from '../lib/courses.js';
-import { Button, Disclosure, EmptyState, Hint, Icon, InlineMessage, PageHeader, SegmentedControl, TabPanel, Tabs, Tooltip, addSourceAction } from './components/index.js';
+import { Button, Disclosure, EmptyState, Hint, Icon, InlineMessage, PageHeader, SegmentedControl, Tooltip, addSourceAction } from './components/index.js';
 import ModelSetupGate from './ModelSetupGate.jsx';
 import { freshGeneration, generationFormDefaults, modelReadiness } from './generation-status.js';
 import { startGeneration } from './generate-start.js';
 import GenerateAssist from './GenerateAssist.jsx';
-import { TokenEstimate, TokenEstimateView, useUsageEstimate } from './TokenUsage.jsx';
-import { callsText } from './token-usage.js';
+import { TokenEstimateView, useUsageEstimate } from './TokenUsage.jsx';
+import { callsText, totalEstimateSummary } from './token-usage.js';
 import { useStickyRoom } from './use-sticky-room.js';
 import CoverageStrength, { MaterialsForecast, PlanCaps } from './coverage/CoverageStrength.jsx';
 import { autoLine } from './coverage/copy.js';
@@ -33,9 +33,10 @@ import LargeDocumentCard from './LargeDocumentCard.jsx';
 import RetrievalPanel from './RetrievalPanel.jsx';
 import { generateAdvice, retrievalReady } from './large-document-advice.js';
 import { useRetrievalStatus } from './retrieval-status.js';
+import { joinMeta } from './format.js';
 import {
   DIFFICULTIES, LANGUAGES, LEARNER_LEVELS, appendFocus, applySuggestion, autoOf, customCountOf, courseHasCaseExam, coverageStructure,
-  NOTATION_CHOICES, caseEvidence, chosenOptions, difficultyNote, estimateMinutes, estimateRequestOf, importDialog, kindNote, kindsOfForm, kindsPatch, extraValuesOf, learnerLevelNote, moreValuesOf, notationNote, courseLine, roleOpenByDefault, selectionStats, summaryLine,
+  NOTATION_CHOICES, caseEvidence, chosenOptions, customValuesOf, difficultyNote, estimateMinutes, estimateRequestOf, importDialog, kindNote, kindsOfForm, kindsPatch, learnerLevelLabel, learnerLevelNote, moreValuesOf, notationNote, roleOpenByDefault, selectionStats, summaryLine,
 } from './generate-form.js';
 import { DEFAULT_LEVEL, levelOf } from '../lib/coverage-strength.js';
 import { writesInOnePass } from '../lib/one-pass/route.js';
@@ -49,14 +50,15 @@ import homeCss from './generate-home.css';
 import formCss from './generate-form.css';
 import focusIntakeCss from './focus-intake.css';
 import CaseCreate from './CaseCreate.jsx';
-import ReferenceQuestions from './ReferenceQuestions.jsx';
-import GenerationTransparency, { EffectiveRequirementsStrip } from './GenerationTransparency.jsx';
+import GenerateCustom from './GenerateCustom.jsx';
+import { clearGenerateCustom, peekGenerateCustom } from './generate-custom-focus.js';
+import { EffectiveRequirementsStrip } from './GenerationTransparency.jsx';
 import { FormGroup, FormRow } from './generate-rows.jsx';
 import { referenceSelection } from './reference-questions.js';
 import { useLiveEffect } from './use-async.js';
 import { settingsSectionOr } from './settings-groups.js';
 
-// 出题深度 and the matrix of rough costs stand in 更多选项, shut when the page opens: they arrive after the first screen, not with the workspace's first load
+// 写法 and the matrix of rough costs stand in 更多选项, shut when the page opens: they arrive after the first screen, not with the workspace's first load
 // (tests/workspace-closure-pages.test.mjs). Nothing holds their place while the chunk comes: the fold is shut by then, or opens on a row that fills in.
 const PresetsFold = deferredView(() => import('./presets/PresetsFold.jsx'), { loading: () => null });
 
@@ -147,15 +149,23 @@ export default function Generate({
   // Shut, it still says the choices a run will use that are not the plain defaults (a difficulty, a language, a formula style), saved ones included (#1082).
   const chosen = chosenOptions(gen, generationFormDefaults());
   const [moreChoice, setMoreChoice] = React.useState(null);
+  // A link that asked for 定制 (考试教练, #1642): the page opens with it open and in view.
+  const [customAsked] = React.useState(peekGenerateCustom);
+  const pageRef = React.useRef(null);
+  React.useEffect(() => {
+    clearGenerateCustom();
+    if (!customAsked) return undefined;
+    const timer = setTimeout(() => pageRef.current?.querySelector('[data-tour="generate-custom"]')?.scrollIntoView({ block: 'start' }), 0);
+    return () => clearTimeout(timer);
+  }, [customAsked]);
   const [courseOpen, setCourseOpen] = React.useState(false);
 
   const activeCourseRecord = (data.courses || []).find((course) => course?.name === generationCourse);
-  const foldOpen = moreChoice ?? (moreValuesOf(gen, saved) || roleOpenByDefault({ goal, focus: data.focus, course: activeCourseRecord, role: gen.role }) || retrievalMode);
+  const foldOpen = moreChoice ?? (customAsked || moreValuesOf(gen, saved) || roleOpenByDefault({ goal, focus: data.focus, course: activeCourseRecord, role: gen.role }));
   const setMoreOpen = (open) => setMoreChoice(open);
-  // 额外要求 inside it: shut unless a quota or a module is already set, so nothing set is hidden.
-  const [extraChoice, setExtraChoice] = React.useState(null);
-  const extraOpen = extraChoice ?? extraValuesOf(gen);
-  const setExtraOpen = (open) => setExtraChoice(open);
+  // 定制 inside it: shut unless this run carries a value of it (or a link asked for it). An unsaved 出题守则 in it is said beside the button.
+  const [customChoice, setCustomChoice] = React.useState(null);
+  const [rulesDirty, setRulesDirty] = React.useState(false);
   // The steps' buttons: 只出这一步 narrows the selection to the step and goes back to the ordinary form with the step's own count.
   const narrowToStep = (step) => { setSelectedSources(step.sourceIds); setGen({ ...gen, customCount: String(step.count), ...(step.focus ? { focus: step.focus } : {}) }); setChosenMode(MODES.single); };
   const focusBox = React.useRef(null);
@@ -194,10 +204,10 @@ export default function Generate({
     setOpening(found);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const tabs = [
-    { id: "files", label: ui("用资料出题"), note: ui("AI 按你的资料出题，并逐题检查"), icon: "sparkle", attrs: { "data-tour": "generate-from-sources" } },
-    { id: "json", label: ui("导入 JSON 题组"), note: ui("已有题目，或外部 AI 生成的题"), icon: "file", attrs: { "data-tour": "generate-json" } },
+    { id: "files", label: ui("用资料出题"), note: ui("AI 按你的资料出题，并逐题检查"), attrs: { "data-tour": "generate-from-sources" } },
+    { id: "json", label: ui("导入 JSON 题组"), note: ui("已有题目，或外部 AI 生成的题"), attrs: { "data-tour": "generate-json" } },
     // Case-study papers (WP12): a long case with open questions, graded criterion by criterion.
-    { id: "case", label: ui("案例分析题"), note: ui("长案例 + 开放题，按评分标准逐项批改"), icon: "file", attrs: { "data-tour": "generate-case" } },
+    { id: "case", label: ui("案例分析题"), note: ui("长案例 + 开放题，按评分标准逐项批改"), attrs: { "data-tour": "generate-case" } },
     // Recording into the conversation needs a chat that can take it (plan C3).
     ...(canChat ? [{ id: "chat", label: ui("在主会话里录题"), note: ui("题册、刷题软件、错题或截图") }] : []),
   ];
@@ -221,7 +231,7 @@ export default function Generate({
   const caseExam = courseHasCaseExam(activeCourseRecord);
   // What the chosen 覆盖强度 means for the chosen materials: the backend's plan, priced from the real prompts (lib/token-estimate.js), asked once the choice settles.
   const level = levelOf(gen.coverageLevel ?? DEFAULT_LEVEL), custom = customCountOf(gen);
-  // 出题方式 (lib/contexts/generation/presets.js): the form's cell is its 覆盖强度 and its 出题深度 (the saved one until the learner picks; a pick is sent with this run only),
+  // 出题方式 (lib/contexts/generation/presets.js): the form's cell is its 覆盖强度 and its 写法 (the depth; the saved one until the learner picks; a pick is sent with this run only),
   // and the typed number of questions when there is one (then it is no preset: 自定义, said with that number).
   const depth = gen.depth ?? depthOf(data.settings?.generation), cell = { density: level, depth, count: custom };
   const applies = depthApplies({ kind: gen.kind, kinds: kindsOfForm(gen) });
@@ -240,23 +250,24 @@ export default function Generate({
   const cellEstimates = useCellEstimates(call, estimateRequest, priced, { enabled: pricing });
   const costs = pricing ? cellCosts(cellEstimates, priced) : null;
   const pickPreset = (id) => { const chosen = presetCell(id); if (chosen) setGen({ ...gen, coverageLevel: chosen.density, customCount: '', depth: chosen.depth }); };
-  const summary = pathMode ? (referenceState.reason ? '' : pathSummary(path.included)) : formBlocked ? '' : summaryLine({ ...stats, count: plannedGoal, low: plannedCoverage?.goalLow ?? null, difficulty: gen.difficulty, language: gen.language, minutes: plannedGoal ? estimateMinutes(data.jobs, plannedGoal) : null }, { choices: false });
+  const stepSummary = pathMode && !referenceState.reason ? joinMeta([pathSummary(path.included), path.included.length > 0 && gen.learnerLevel && learnerLevelLabel(gen.learnerLevel)]) : '';
+  const summary = pathMode ? stepSummary : formBlocked ? '' : summaryLine({ ...stats, count: plannedGoal, low: plannedCoverage?.goalLow ?? null, difficulty: gen.difficulty, learnerLevel: gen.learnerLevel, language: gen.language, minutes: plannedGoal ? estimateMinutes(data.jobs, plannedGoal) : null }, { choices: false });
   // The plan is priced for these materials: the tokens in the bar, the rest of the plan under it.
   const estimating = !pathMode && !formBlocked && validSelectedSources.length > 0;
   const barRoom = useStickyRoom('--generate-bar-room');
   return (
-    <section className="page generate-page">
+    <section className="page generate-page" ref={pageRef}>
       <PageHeader className="generate-header" title={ui("出一组新题")}
         description={ui("用你的资料让 AI 出题；已经有现成的题目，也可以直接导入。")}
         actions={pageAvailable(data, 'examcoach') ? <Button iconEnd="arrow-right" variant="quiet" className="sh-btn--flush-start sh-btn--flush-end" onClick={() => setPage?.('examcoach')}>{ui("去教练先校准考法")}</Button> : undefined} />
-      {/* The row measures its own width (generate-home.css): where the cards no longer fit side by side they become one row of
-          titles and the chosen way's line is said once under it (#575). The tab keeps its note, so a screen reader hears the same name. */}
+      {/* The ways in are the app's one segmented control (#1700), so the chosen one looks chosen. What the chosen way does describes the group; the row measures
+          its own width (generate-home.css) and a narrow one says that line once under it (#575). */}
       <div className="source-mode-frame">
-        <Tabs id="generate" className="source-mode" itemClassName="source-tab" noteClassName="source-tab__note" label={ui("创建方式")} value={current} onChange={setGenSource}
-          items={tabs.map((tab) => ({ value: tab.id, label: tab.label, note: tab.note, attrs: tab.attrs }))} />
-        <p className="source-mode-note" aria-hidden="true">{tabs.find((tab) => tab.id === current)?.note}</p>
+        <SegmentedControl className="source-mode" label={ui("创建方式")} wrap value={current} onChange={setGenSource} aria-describedby="generate-way-note"
+          options={tabs.map((tab) => ({ value: tab.id, label: tab.label, attrs: tab.attrs }))} />
+        <p className="source-mode-note" id="generate-way-note">{tabs.find((tab) => tab.id === current)?.note}</p>
       </div>
-      <TabPanel id="generate" value={current} selected={current} className="generate-panel" tabIndex={undefined}>
+      <div className="generate-panel">
       {current === "json" ? (
         <JsonImport data={data} openDraft={openDraft} />
       ) : current === "case" ? (
@@ -281,7 +292,7 @@ export default function Generate({
           <ModelSetupGate variant="banner" feature="generate" className="generate-gate" model={model} onOpenSettings={openSettings} />
           <form onSubmit={submit}>
             <fieldset data-tour="generate-sources">
-              <legend>{ui("01 / 选择资料")}</legend>
+              <legend><h2 className="generate-step">{ui("01 / 选择资料")}</h2></legend>
               {/* Why these are ticked (only while the ticks are still the ones the page opened with). */}
               {openingStands(opening, validSelectedSources) && <p className="generate-opening muted" data-opening-reason>{openingLine(opening.reason)}</p>}
               {/* One row per document with its pages on demand; counts are in documents (WP3, P18). */}
@@ -293,6 +304,7 @@ export default function Generate({
                 onIndex={(course) => openIndexBuilder(openLargeDocumentSettings, course)} />
               {/* A selection too big for one generation: ONE block with the ways on (steps / pages by topic), only the chosen one drawn; with no search tool the old card is a fold under it. */}
               {choice && <TooBigChoice advice={advice} stats={stats} modes={modes} mode={mode} onMode={setChosenMode} disabled={busy}
+                focus={gen.focus || ''} onFocusChange={(focus) => setGen({ ...gen, focus })}
                 card={advice.tooBig && !retrievalReady(retrieval) ? <LargeDocumentCard reason="selection" detail={{ chars: advice.chars }} retrieval={retrieval} onOpenSettings={openLargeDocumentSettings}
                   runnable courses={data.focus?.courses} defaultCourse={generationCourse} /> : null}>
                 {pathMode && <GenerationPath path={path} disabled={busy || !model.ready || !!referenceState.reason} onSettings={openSettings} onUseStep={narrowToStep} />}
@@ -300,7 +312,7 @@ export default function Generate({
               </TooBigChoice>}
             </fieldset>
             <fieldset className="generate-form" data-tour="generate-options">
-              <legend>{ui("02 / 学习方式")}</legend>
+              <legend><h2 className="generate-step">{ui("02 / 学习方式")}</h2></legend>
               {/* The main path: what to make (题型), how completely (覆盖强度, with 自定义 as its fourth choice, #664) and which course the new deck goes into; everything else is behind 更多选项, in groups. */}
               <div className="generate-rows generate-rows--main">
                 <FormRow label={ui("题型")} data-tour="generate-kinds">
@@ -313,25 +325,28 @@ export default function Generate({
                   })} />
                   <p className="generate-note">{kindNote(kindsOfForm(gen), undefined, gen.kindCounts)}</p>
                 </FormRow>
-                {/* 出题方式: three presets of 覆盖强度 × 出题深度 (lib/contexts/generation/presets.js); the two axes themselves are in 更多选项. */}
+                {/* 出题方式: three presets of 覆盖强度 × 写法 (lib/contexts/generation/presets.js); the two axes themselves are in 更多选项. */}
                 {!pathMode && <FormRow label={ui("出题方式")} data-tour="generate-preset">
                   <PresetPicker cell={cell} applies={applies} costs={costs} disabled={busy} onPick={pickPreset} />
                 </FormRow>}
+                {/* One course field: 课程范围 above only filters the list of materials. Where the new deck goes follows it (and the ticked materials) and is one more row
+                    here (#1702); 更改 opens the field for the rare other choice (#665). Its links are in ink: the accent is the one primary button's. */}
+                <FormRow label={ui("新题组放进的课程")} data-tour="generate-course" data-generate-plan="">
+                  <div className="generate-plan__line">
+                    <span className="generate-plan__course">{generationCourse || ui("未分类")}</span>
+                    <Button variant="link" size="sm" className="sh-btn--ink" aria-expanded={courseOpen} onClick={() => setCourseOpen(open => !open)}>{courseOpen ? ui("收起") : ui("更改")}</Button>
+                    <Button iconEnd="arrow-right" variant="link" size="sm" className="sh-btn--ink" data-open-settings="settings-generation" onClick={openGenerationSettings}>{ui("前往设置")}</Button>
+                  </div>
+                  {courseOpen && <div className="generate-course"><CourseField courses={data.focus?.courses} label={ui("课程名称")} value={generationCourse} onChange={course => setGen({ ...gen, course })} /></div>}
+                  {caseExam && <p className="generate-note generate-plan__hint">{ui("这门课考案例题，可以切到「案例分析题」出题。")}{" "}
+                    <Button variant="link" size="sm" className="sh-btn--ink" onClick={() => setGenSource("case")}>{ui("切到案例分析题")}</Button></p>}
+                </FormRow>
               </div>
-              {/* One course field: 课程范围 above only filters the list of materials. Where the new deck goes follows it (and the ticked materials) and is said here; 更改 opens the field for the rare other choice (#665). */}
-              <div className="generate-plan" data-generate-plan data-tour="generate-course">
-                <p className="generate-plan__line">{courseLine(generationCourse)}</p>
-                <Button variant="link" size="sm" aria-expanded={courseOpen} onClick={() => setCourseOpen(open => !open)}>{courseOpen ? ui("收起") : ui("更改")}</Button>
-                <Button iconEnd="arrow-right" variant="link" size="sm" data-open-settings="settings-generation" onClick={openGenerationSettings}>{ui("前往设置")}</Button>
-                {caseExam && <span className="generate-plan__hint">{ui("这门课考案例题，可以切到「案例分析题」出题。")}{" "}
-                  <Button variant="link" size="sm" onClick={() => setGenSource("case")}>{ui("切到案例分析题")}</Button></span>}
-              </div>
-              {courseOpen && <div className="generate-course"><CourseField courses={data.focus?.courses} label={ui("新题组放进的课程")} value={generationCourse} onChange={course => setGen({ ...gen, course })} /></div>}
               {/* Shut, its summary says the choices that are not the defaults, each whole (they wrap after a 「·」, ui/generate-form.css); open, its hint on one line,
                   as with none chosen, and the choices are not drawn: a choice picked inside the open fold moves nothing (round 7). */}
               <Disclosure className="generate-more" bodyClassName="generate-more__body" data-tour="generate-more" summary={ui("更多选项")} open={foldOpen} onToggle={setMoreOpen}
-                meta={chosen.length ? <span className="generate-more__meta"><span className="generate-more__hint">{ui("题量、想练什么、难度、花费、额外要求")}</span><span className="generate-more__choices">{chosen.map((choice, at) => <React.Fragment key={at}>{at ? " " : ""}<span className="generate-more__choice">{at < chosen.length - 1 ? `${choice} ·` : choice}</span></React.Fragment>)}</span></span>
-                  : ui("题量、想练什么、难度、花费、额外要求")}>
+                meta={chosen.length ? <span className="generate-more__meta"><span className="generate-more__hint">{ui("题量、想练什么、难度、花费、定制")}</span><span className="generate-more__choices">{chosen.map((choice, at) => <React.Fragment key={at}>{at ? " " : ""}<span className="generate-more__choice">{at < chosen.length - 1 ? `${choice} ·` : choice}</span></React.Fragment>)}</span></span>
+                  : ui("题量、想练什么、难度、花费、定制")}>
                 {/* The matrix of 出题方式: the 覆盖强度 (with 自定义 and 自动补到完整), the depth, and the rough cost of every combination. */}
                 {!pathMode && <FormGroup title={ui("出题方式与题量")}>
                   <FormRow label={ui("覆盖强度")} data-tour="generate-coverage">
@@ -339,7 +354,7 @@ export default function Generate({
                       onChoice={(patch) => setGen({ ...gen, ...patch })} onCustom={(customCount) => setGen({ ...gen, customCount })}
                       auto={autoOf({ ...gen, coverageLevel: level })} onAuto={(autoComplete) => setGen({ ...gen, autoComplete })} />
                   </FormRow>
-                  <FormRow label={ui("出题深度")} data-tour="generate-depth">
+                  <FormRow label={ui("写法")} data-tour="generate-depth">
                     <PresetsFold depth={depth} depths={DEPTHS} applies={applies} offReason={depthOffReason()} disabled={busy} onDepth={(value) => setGen({ ...gen, depth: value })}
                       costs={foldOpen ? costs : null} cell={cell} columns={matrixColumns()} />
                   </FormRow>
@@ -351,8 +366,6 @@ export default function Generate({
                       placeholder={ui("例如：区分相似模式，重点练习工程场景中的取舍")} />
                     {(pathMode || retrievalMode) && <FocusHelp mode={mode} />}
                     <GenerateAssist ready={model.ready} phase={assist.phase} result={assist.result} applied={assist.applied} focus={gen.focus} disabled={busy}
-                      estimate={<TokenEstimate pieces enabled={model.ready && selectedSources.length > 0}
-                        request={{ feature: 'suggest', sourceIds: selectedSources, course: generationCourse, ...(goal ? { goal } : {}) }} />}
                       onAsk={askAssist} onSettings={openSettings}
                       onPick={(item) => setGen({ ...gen, focus: appendFocus(gen.focus, item) })}
                       onApply={() => { setGen(applySuggestion(gen, assist.result)); setAssist({ ...assist, applied: true }); }} />
@@ -363,15 +376,10 @@ export default function Generate({
                         ? uiFormat("当前课程已设 {0} 个重点知识点：相关章节自动提高题量配额，重点题加深为应用 / 进阶难度。", [activeFocusCount])
                         : ui("手上有老师划的重点图或范围？先录入重点，出题会自动提高重点占比并加深难度。")}
                     </p>
-                    <Button variant="link" size="sm" lock={busy} onClick={openFocusDialog}>
+                    <Button variant="link" size="sm" className="sh-btn--ink" lock={busy} onClick={openFocusDialog}>
                       {activeFocusCount > 0 ? ui("修改重点") : ui("录入重点…")}
                     </Button>
                   </div>
-                  <ReferenceQuestions sources={data.sources} selected={referenceSourceIds} evidenceIds={selectedSources}
-                    limits={gen.referenceLimits} onLimitsChange={referenceLimits => setGen({ ...gen, referenceLimits })}
-                    format={gen.referenceFormat} onFormatChange={referenceFormat => setGen({ ...gen, referenceFormat })}
-                    onChange={ids => setGen({ ...gen, referenceSourceIds: ids })} onImport={() => openReferenceImport()}
-                    courses={data.focus?.courses} />
                 </FormGroup>
                 <FormGroup title={ui("难度与语言")}>
                   <FormRow label={ui("难度")} data-tour="generate-difficulty">
@@ -396,9 +404,12 @@ export default function Generate({
                     <p className="generate-note">{notationNote()}</p>
                   </FormRow>
                 </FormGroup>
+                {/* How the run is asked to write (#1642): the course's rules, this run's own words and 考察方式, one fold; the default needs none of it. */}
+                <GenerateCustom data={data} course={generationCourse} gen={gen} setGen={setGen} selectedSources={selectedSources} plannedGoal={plannedGoal} focusCount={activeFocusCount}
+                  pathMode={pathMode} open={customChoice ?? (customAsked || customValuesOf(gen))} onToggle={setCustomChoice} onImportReference={() => openReferenceImport()} onRulesDirty={setRulesDirty} />
                 <FormGroup title={ui("题组信息")}>
                   <FormRow label={ui("题组名称（可选）")} htmlFor="generate-title">
-                    <input id="generate-title" className="generate-row__input" value={gen.title || ""} onChange={(e) => setGen({ ...gen, title: e.target.value })} placeholder={ui("例如 SWE5001 · Solution Architecture")} />
+                    <input id="generate-title" className="generate-row__input" value={gen.title || ""} onChange={(e) => setGen({ ...gen, title: e.target.value })} placeholder={ui("例如：数据库 · 索引与事务")} />
                   </FormRow>
                   {/* For interview preparation only: folded away unless the learner's goal is an interview or a role is already typed (#666). */}
                   <Disclosure className="generate-role" bodyClassName="generate-fold__body" summary={ui("面试方向（可选）")} meta={ui("目标岗位")} defaultOpen={roleOpenByDefault({ goal, focus: data.focus, course: activeCourseRecord, role: gen.role })}>
@@ -410,11 +421,6 @@ export default function Generate({
                 {!pathMode && <FormGroup title={ui("高级")}>
                   <CoverageStrength compact part="spend" level={level} customCount={gen.customCount ?? ''} state={planned} stats={stats} enabled={selectedSources.length > 0 && !referenceState.reason} disabled={busy}
                     budget={gen.tokenBudget ?? ''} onBudget={(tokenBudget) => setGen({ ...gen, tokenBudget })} />
-                  {/* Quotas per question type and the learner's own wording for how to ask (lib/generation-modules.js): shut unless the form carries one. */}
-                  <Disclosure className="generate-extra" bodyClassName="generate-fold__body" data-tour="generate-extra" summary={ui("额外要求（可选）")} meta={ui("各题型题数、补充要求")} open={extraOpen} onToggle={setExtraOpen}>
-                    <GenerationTransparency gen={gen} setGen={setGen} sourceIds={selectedSources} sources={data.sources} plannedGoal={plannedGoal}
-                      focusCount={activeFocusCount} rules={generationRulesOf(data, generationCourse)} />
-                  </Disclosure>
                 </FormGroup>}
               </Disclosure>
               {!pathMode && custom && selectedPdfPages > custom && <InlineMessage tone="warning">{uiFormat("已选 {0} 页 PDF，计划生成 {1} 题。题数少于页数，不能保证逐页考察；可缩小页码范围、取消自定义题数，或按覆盖强度出题。", [selectedPdfPages, custom])}</InlineMessage>}
@@ -429,7 +435,7 @@ export default function Generate({
                 {summary ? <p className="generate-summary" role="status">{summary.split(' · ').map((piece, at) => <React.Fragment key={at}>{at ? ' ' : ''}<span className="generate-summary__piece">{at ? `· ${piece}` : piece}</span></React.Fragment>)}</p>
                   : <p className="muted generate-submit__note" role="status">{model.ready && !validSelectedSources.length ? ui("先在「01 / 选择资料」勾选资料。") : ""}</p>}
                 {!pathMode && <div className="generate-submit__cost" data-generate-estimate>
-                  {estimating && <TokenEstimateView state={planned} totalOnly pieces />}
+                  {estimating && <TokenEstimateView state={planned} summary={totalEstimateSummary} detailsInDialog warn={false} pieces />}
                 </div>}
               </div>
               {!model.ready ? (
@@ -452,8 +458,9 @@ export default function Generate({
               {model.ready && blocked && (retrievalMode ? <Hint>{ui("写下主题后才能生成。")}</Hint>
                 : <InlineMessage tone="warning">{ui("所选资料超过一次生成的上限。请按章节缩小选择，或按上面的建议用检索工具。")}</InlineMessage>)}
               {model.ready && !blocked && !pathMode && invalidQuota && (
-                <InlineMessage tone="warning">{ui("请到「更多选项 › 额外要求」为至少一种题型分配 1 道题。")}</InlineMessage>
+                <InlineMessage tone="warning">{ui("请到「更多选项 › 定制 › 考察方式」为至少一种题型分配 1 道题。")}</InlineMessage>
               )}
+              {model.ready && rulesDirty && <InlineMessage tone="warning">{ui("本课守则有改动还没保存（在「更多选项 › 定制」里保存）。")}</InlineMessage>}
               {model.ready && !blocked && referenceState.reason && (
                 <InlineMessage tone="warning">{referenceState.reason}</InlineMessage>
               )}
@@ -468,7 +475,7 @@ export default function Generate({
               {/* The rest of the plan, said once: how much it covers, in how many rounds and model calls (the ⓘ has the stages), and whether the rest goes on by
                   itself (the count and the tokens are the bar's). */}
               {estimating && <div className="generate-estimate" data-generate-coverage>
-                <TokenEstimateView state={planned} lead={coverageStructure(plannedCoverage)} summary={estimate => callsText(estimate.calls)} warn={false} tight />
+                {planned.status === 'ready' && <p className="generate-note">{coverageStructure(plannedCoverage)}{callsText(planned.estimate.calls)}</p>}
                 <MaterialsForecast coverage={plannedCoverage} />
                 <PlanCaps coverage={plannedCoverage} />
                 {plannedCoverage?.rounds > 1 && <p className="generate-note" data-coverage-auto-note>{autoLine(autoOf({ ...gen, coverageLevel: level }), plannedCoverage.rounds,
@@ -484,7 +491,7 @@ export default function Generate({
           </form>
         </>
       )}
-      </TabPanel>
+      </div>
     </section>
   );
 }

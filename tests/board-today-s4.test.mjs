@@ -126,6 +126,11 @@ test('S4 (#858): start, pause, resume, reload recovery, complete, and abandon mi
       mode: 'work',
       now: '2026-11-08T10:00:00.000Z',
     });
+    // The queued write carries the latest revision even when the click belonged to the previous timer.
+    await assert.rejects(boardAction('board.timer.complete', {
+      revision: board.revision, timerId: runningSnap.id, minutes: 18, date: TODAY,
+    }), /计时器已切换/);
+    assert.deepEqual(await boardAction('board.get', {}), board);
     board = await boardAction('board.timer.cancel', {
       revision: board.revision,
       now: '2026-11-08T10:12:00.000Z',
@@ -152,6 +157,7 @@ test('S4 (#858): start, pause, resume, reload recovery, complete, and abandon mi
     assert.equal(board.timer.durationMinutes, 8);
     board = await boardAction('board.timer.complete', {
       revision: board.revision,
+      timerId: board.timer.id,
       now: '2026-11-08T10:23:00.000Z',
     });
     assert.equal(board.timer, undefined);
@@ -356,7 +362,10 @@ test('S4 (#858): Today view SSR renders Start Focus button, active countdown, ac
   assert.match(zhHtml, /专注中/);
   assert.match(zhHtml, /开始专注/);
   assert.match(zhHtml, /实际 25 分钟/);
-  assert.match(zhHtml, /今天计划 50 分钟 \/ 已专注 25 分钟/);
+  // The plan/focus strip that summed the budget is gone with the simplification of the Today board (#1753); the day is still sorted into its
+  // 上午/下午 lanes, which is what the plan's budget decides (lib/board-model.js assignTodaySlots).
+  assert.match(zhHtml, /上午/);
+  assert.match(zhHtml, /下午/);
   assert.match(zhHtml, /今日已专注 25 分钟/);
 
   setUiLanguage('en');
@@ -376,7 +385,8 @@ test('S4 (#858): Today view SSR renders Start Focus button, active countdown, ac
     assert.match(enHtml, /Abandon/);
     assert.match(enHtml, /Start focus/);
     assert.match(enHtml, /Actual: 25 min/);
-    assert.match(enHtml, /Planned 50 min \/ Focused 25 min today/);
+    assert.match(enHtml, /Morning/);
+    assert.match(enHtml, /Afternoon/);
   } finally {
     setUiLanguage('zh-CN');
   }

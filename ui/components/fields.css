@@ -6,6 +6,7 @@
        Tokens only; one label weight (--fw-medium) and one hint size (Hint's --fs-sm). Scoped like the other component sheets so the bare
        element defaults in style.css never need undoing here. */
     /* ── Field ─────────────────────────────────────────────────────────── */
+    .sh-field-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4-5); }
     .sh-field { display: grid; gap: var(--space-1); align-content: start; min-width: 0; margin: 0; }
     .sh-field--sm { max-width: 14rem; }
     .sh-field--md { max-width: 36rem; }
@@ -93,6 +94,7 @@
     /* ── Settings section shell ────────────────────────────────────────── */
     .settings-section { display: grid; gap: var(--space-3); align-content: start; min-width: 0; margin: var(--space-7) 0 0; padding: var(--space-5) 0 0; border: 0; border-top: 1px solid var(--line); }
     .settings-page .settings-pane > :first-child.settings-section,
+    .settings-page .settings-pane > :first-child > .settings-section:first-child,
     .settings-page .settings-pane > .settings-form:first-child > .settings-section { margin-top: 0; padding-top: 0; border-top: 0; }
     /* A floated legend is laid out as ordinary content: the title sits under the rule, at the section's edge. */
     .settings-section__title { float: left; width: 100%; margin: 0; padding: 0; color: var(--text); font-size: var(--fs-lg); font-weight: var(--fw-strong); line-height: var(--lh-tight); }
@@ -107,10 +109,10 @@
     .sh-provider__head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-2); min-width: 0; }
     .sh-provider__title { margin: 0; color: var(--text); font-size: var(--fs-lg); font-weight: var(--fw-strong); line-height: var(--lh-tight); }
     .sh-provider__badges { display: inline-flex; flex-wrap: wrap; gap: var(--space-1); min-width: 0; max-width: 100%; }
-    .sh-provider__status { display: flex; align-items: center; gap: var(--space-2); margin: 0; color: var(--text-muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+    .sh-provider__status { display: flex; align-items: center; gap: var(--space-2); margin: 0; color: var(--text-muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; max-width: var(--hint-measure, none); }
     .sh-provider__status.is-set { color: var(--ok-ink); font-weight: var(--fw-medium); }
     .sh-steps { display: grid; align-content: start; gap: var(--space-2); margin: 0; padding: var(--space-3) 0 0; border-top: 1px solid var(--line-soft); list-style: none; font-size: var(--fs-sm); line-height: var(--lh-snug); }
-    .sh-steps li { display: flex; align-items: baseline; gap: var(--space-2); }
+    .sh-steps li { display: flex; align-items: baseline; gap: var(--space-2); max-width: var(--hint-measure, none); }
     .sh-steps a { color: var(--accent-text); text-underline-offset: 3px; overflow-wrap: anywhere; }
     .sh-steps__num { display: inline-grid; place-items: center; flex: none; width: 1.5em; height: 1.5em; border: 1px solid var(--line-strong); border-radius: 50%; color: var(--text-muted); font-size: var(--fs-xs); font-weight: var(--fw-medium); line-height: 1; }
   }
@@ -120,6 +122,11 @@
          and buttons sit at the same height in every card, whatever wraps above them. A `stack` card keeps its own column. The columns come from
          the grid's own sizing, with no container of its own: one inside a lazily mounted pane made Chromium skip laying out the cards now and then. */
       .sh-provider-grid__items:not(.sh-provider-grid__items--two) > .sh-provider:not(.sh-provider--stack) { display: grid; grid-row: span 6; grid-template-rows: subgrid; }
+    }
+  }
+  @container study (max-width: 720px) {
+    :is(.study-app, .study-seat) {
+      .sh-field-pair { grid-template-columns: minmax(0, 1fr); gap: 0; }
     }
   }
   @container study (max-width: 520px) {

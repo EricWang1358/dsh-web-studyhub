@@ -95,7 +95,7 @@ const WrittenExamClock = React.memo(function WrittenExamClock({ run, limitMs, ac
 });
 
 export default function Exam({ data, onExit, onCreate, onCreateCase, onStartRun, onSetupModel, onOpenSource, initialRunId, initialKind = 'exam', onLocation }) {
-  const { call, act } = useStudy();
+  const { call } = useStudy();
   useInjectCss(css, "study-views");
   useInjectCss(caseCss, "study-case-workspace");
   useInjectCss(examCss, "study-exam");
@@ -365,12 +365,6 @@ export default function Exam({ data, onExit, onCreate, onCreateCase, onStartRun,
     setOpenRun({ kind: item.kind, runId: item.runId }); setPicked(item.kind); setSavedFormat(item.kind);
   }
 
-  const togglePostmortem = useCallback(async (next) => {
-    if (typeof act !== 'function') return false;
-    const res = await act('settings.practice.set', { patch: { examPostmortemBridge: next ? true : null } });
-    return res !== undefined;
-  }, [act]);
-
   // One page, one switch (WP25): the header, the format's own setup card and the shared recent list.
   const recentItems = useMemo(
     () => (examMode !== 'written' || phase === 'setup' ? recentExams(data) : null),
@@ -381,10 +375,23 @@ export default function Exam({ data, onExit, onCreate, onCreateCase, onStartRun,
   const recent = recentItems ? <RecentExams items={recentItems} format={examMode} onOpen={openRecent} busy={busy} /> : null;
   const deepRun = (kind) => openRun?.kind === kind ? openRun.runId : initialKind === kind ? initialRunId : undefined;
   // 案例分析卷 (WP12): a timed case paper on the same exam runs, timer and report.
-  if (examMode === "case") return <CasePaper key={`case:${deepRun("case") || ""}`} data={data} onExit={onExit}
-    header={header} recent={recent} course={course} onCourseChange={chooseCourse} onSetupModel={onSetupModel}
-    onCreate={onCreateCase || onCreate} onStartRun={onStartRun} onLocation={onLocation}
-    initialRunId={deepRun("case")} />;
+  if (examMode === "case") {
+    const createCase = onCreateCase || onCreate;
+    const caseHeader = createCase ? (
+      <div className="es-case-header">
+        {header}
+        <div className="es-case-cta">
+          <Button size="sm" variant="secondary" iconEnd="arrow-right" onClick={onCreateCase || onCreate}>
+            {ui('用当前资料出一套案例卷')}
+          </Button>
+        </div>
+      </div>
+    ) : header;
+    return <CasePaper key={`case:${deepRun("case") || ""}`} data={data} onExit={onExit}
+      header={caseHeader} recent={recent} course={course} onCourseChange={chooseCourse} onSetupModel={onSetupModel}
+      onCreate={createCase} onStartRun={onStartRun} onLocation={onLocation}
+      initialRunId={deepRun("case")} />;
+  }
   if (examMode === "oral") return <OralExam key={`oral:${deepRun("oral") || ""}`} data={data} onExit={onExit}
     initialRunId={deepRun("oral")} onLocation={onLocation} onStartRun={onStartRun} onSetupModel={onSetupModel}
     header={header} recent={recent}
@@ -444,11 +451,11 @@ export default function Exam({ data, onExit, onCreate, onCreateCase, onStartRun,
                 const chosen = curPicks.includes(o.id);
                 // An answer card, not an action button: it carries a letter and a formatted option, and toggles with aria-pressed.
                 return (
-                  <button key={o.id} className="exam-option" aria-pressed={chosen}
-                    disabled={busy || expired} onClick={() => pick(o.id)}>
+                  <Button variant="surface" key={o.id} className="exam-option" aria-pressed={chosen}
+                    lock={busy} disabled={expired} onClick={() => pick(o.id)}>
                     <span className="exam-option-letter"><OptionMark card={run.card} option={o} index={i} /></span>
                     <span className="exam-option-text">{fixedOptionLabel(run.card, o) ?? <Markdown text={o.text} links={false} className="md-compact" />}</span>
-                  </button>
+                  </Button>
                 );
               })}
             </div>
@@ -482,9 +489,8 @@ export default function Exam({ data, onExit, onCreate, onCreateCase, onStartRun,
       )}
 
       {phase === "report" && report && <WrittenReport report={report} busy={busy} pathNote={pathNote} error={err}
-        practiceSettings={data?.settings?.practice} decks={data?.decks} sources={data?.sources}
+        decks={data?.decks} sources={data?.sources}
         onQueueWeak={queueWeak} onPracticeTopic={practiceTopic} onPracticeScope={practiceScope} onOpenSource={onOpenSource}
-        onTogglePostmortem={togglePostmortem}
         onExit={onExit} onAgain={() => { setPathNote(""); exam.leave({ clear: false }); }} />}
     </section>
   );

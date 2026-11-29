@@ -6,6 +6,8 @@ import { build } from 'esbuild';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { loadUi } from './helpers/ui-module.mjs';
+import { draftView } from './helpers/coverage-view.mjs';
+import { click, loadInteractiveUi, syntheticEvent, withBrowserGlobals } from './helpers/react-harness.mjs';
 
 const require = createRequire(import.meta.url);
 
@@ -343,9 +345,174 @@ test('usePanZoom preserves user pan/zoom and ResizeObserver when anchorX/anchorY
     runtime.reset();
     globalThis.ResizeObserver = PrevRO;
   }
+});
 
-  const canvasSrc = await readFile(new URL('../ui/SkeletonCanvas.jsx', import.meta.url), 'utf8');
-  assert.match(canvasSrc, /fitKey:\s*`\$\{skeleton\.id\}:\$\{componentId\}:\$\{focused \|\| ""\}`/, 'ClassCanvas keys refits on structural layout only');
+test('ClassCanvas preserves user pan/zoom across node selection and detail drawer toggles, and refits on focus/component/skeleton switches', async t => {
+  await withBrowserGlobals(async () => {
+    const ui = await loadInteractiveUi(`
+      export { setUiLanguage } from './ui/i18n.js';
+      export { ClassCanvas } from './ui/SkeletonCanvas.jsx';
+      export { StudyServicesContext } from './ui/study-context.jsx';
+    `);
+    const { setUiLanguage, ClassCanvas, StudyServicesContext } = ui.exports;
+    const h = ui.React.createElement;
+    setUiLanguage('zh');
+
+    const skeletonA = {
+      id: 'sk-alpha',
+      nodes: [
+        { id: 'n1', term: 'Process', meaning: 'Execution instance', attributes: ['pid'], cards: [] },
+        { id: 'n2', term: 'Thread', meaning: 'Lightweight unit', attributes: ['tid'], cards: [] },
+        { id: 'n3', term: 'Page Table', meaning: 'Virtual memory map', attributes: ['pte'], cards: [] },
+        { id: 'n4', term: 'TLB', meaning: 'Translation cache', attributes: ['hitRate'], cards: [] },
+      ],
+      relations: [
+        { from: 'n2', to: 'n1', type: 'part-of' },
+        { from: 'n4', to: 'n3', type: 'related' },
+      ],
+      sequences: [],
+    };
+    const skeletonB = {
+      id: 'sk-beta',
+      nodes: [
+        { id: 'b1', term: 'Socket', meaning: 'Network endpoint', attributes: ['fd'], cards: [] },
+        { id: 'b2', term: 'TCP', meaning: 'Reliable stream', attributes: ['cwnd'], cards: [] },
+        { id: 'b3', term: 'UDP', meaning: 'Datagram', attributes: ['port'], cards: [] },
+      ],
+      relations: [
+        { from: 'b2', to: 'b1', type: 'related' },
+        { from: 'b3', to: 'b1', type: 'related' },
+      ],
+      sequences: [],
+    };
+
+    const services = {
+      call: async () => ({}),
+      act: async () => undefined,
+      busy: false,
+      notify() {},
+      askInChat() {},
+      host: {},
+      openSettings() {},
+      navigate() {},
+      openModal() {},
+    };
+    let currentSkeleton = skeletonA;
+    let selected = null;
+    const renderCanvas = () => h(
+      StudyServicesContext.Provider,
+      { value: services },
+      h(ClassCanvas, {
+        skeleton: currentSkeleton,
+        selected,
+        onSelect: (next) => { selected = next; },
+      }),
+    );
+
+    const mounted = ui.mount(renderCanvas);
+    t.after(() => mounted.unmount());
+
+    const worldTransform = () => {
+      const world = mounted.find((n) => n.type === 'div' && String(n.props?.className || '').includes('skc-world'));
+      assert.ok(world, 'renders .skc-world container');
+      return world.props.style.transform;
+    };
+    const panAndZoom = async () => {
+      const viewEl = mounted.find((n) => n.type === 'div' && String(n.props?.className || '').includes('skc-view'));
+      assert.ok(viewEl, 'renders .skc-view container');
+      const target = {};
+      await mounted.act(() => {
+        viewEl.props.onKeyDown(syntheticEvent({ key: '+', target, currentTarget: target }));
+        viewEl.props.onKeyDown(syntheticEvent({ key: 'ArrowRight', target, currentTarget: target }));
+        viewEl.props.onKeyDown(syntheticEvent({ key: 'ArrowDown', target, currentTarget: target }));
+      });
+    };
+
+    const initialTransform = worldTransform();
+    await panAndZoom();
+    const userTransform = worldTransform();
+    assert.notEqual(userTransform, initialTransform, 'pan/zoom changes viewport transform');
+
+    // Non-structural change 1: selecting a concept opens detail drawer (insetRight 0 -> 310, anchor changes) without resetting pan/zoom.
+    selected = 'n1';
+    mounted.rerender();
+    assert.ok(mounted.find((n) => String(n.props?.className || '').includes('skc-detail')), 'detail drawer opens for selected node');
+    assert.equal(worldTransform(), userTransform, 'selecting a concept preserves user pan/zoom');
+
+    // Non-structural change 2: closing detail drawer (insetRight 310 -> 0) preserves user pan/zoom.
+    const closeBtn = mounted.find((n) => n.type === 'button' && String(n.props?.className || '').includes('skc-close'));
+    assert.ok(closeBtn, 'detail drawer renders close button');
+    await mounted.act(() => click(closeBtn));
+    assert.equal(mounted.find((n) => String(n.props?.className || '').includes('skc-detail')), null, 'detail drawer closes');
+    assert.equal(worldTransform(), userTransform, 'closing detail drawer preserves user pan/zoom');
+
+    // Non-structural change 3: selecting another concept preserves user pan/zoom.
+    selected = 'n2';
+    mounted.rerender();
+    assert.equal(worldTransform(), userTransform, 'switching selected concept preserves user pan/zoom');
+
+    // Structural change 1: entering focus mode (focused: "" -> "n2") refits viewport cleanly.
+    const focusBtn = mounted.find((n) => n.type === 'button' && ui.textOf(n).includes('只看邻居'));
+    assert.ok(focusBtn, 'renders focus toggle button when a concept is selected');
+    await mounted.act(() => click(focusBtn));
+    const focusedTransform = worldTransform();
+    assert.notEqual(focusedTransform, userTransform, 'entering focus mode refits viewport');
+
+    // Structural change 2: switching component group (componentId) refits viewport cleanly.
+    await panAndZoom();
+    const beforeComponentSwitch = worldTransform();
+    const groupSelect = mounted.find((n) => typeof n.type === 'function' && n.props?.className === 'skc-search-select');
+    assert.ok(groupSelect, 'renders component selector for multi-component skeleton');
+    const secondGroup = groupSelect.props.options.find((opt) => opt.value);
+    assert.ok(secondGroup, 'component selector offers non-empty component option');
+    await mounted.act(() => groupSelect.props.onChange(secondGroup.value));
+    const afterComponentSwitch = worldTransform();
+    assert.notEqual(afterComponentSwitch, beforeComponentSwitch, 'switching component refits viewport');
+
+    // Structural change 3: switching skeleton.id refits viewport cleanly.
+    await panAndZoom();
+    const beforeSkeletonSwitch = worldTransform();
+    currentSkeleton = skeletonB;
+    selected = null;
+    mounted.rerender();
+    const afterSkeletonSwitch = worldTransform();
+    assert.notEqual(afterSkeletonSwitch, beforeSkeletonSwitch, 'switching skeleton.id refits viewport');
+
+    // Same content in a new object keeps the pan; the same content under a different skeleton.id refits (identical content, so only the id can tell).
+    await panAndZoom();
+    const pannedSecond = worldTransform();
+    assert.notEqual(pannedSecond, afterSkeletonSwitch, 'pan/zoom moved the viewport again');
+    currentSkeleton = { ...skeletonB };
+    mounted.rerender();
+    assert.equal(worldTransform(), pannedSecond, 'equivalent data for the same skeleton preserves the pan');
+    currentSkeleton = { ...skeletonB, id: 'sk-beta-renamed' };
+    mounted.rerender();
+    assert.equal(worldTransform(), afterSkeletonSwitch, 'switching only the skeleton ID resets the viewport to the fitted one');
+
+    // Two components with identical layout bounds: the component choice alone must refit (the drawing size cannot tell).
+    currentSkeleton = {
+      id: 'sk-twins',
+      nodes: [
+        { id: 'a1', term: 'Alpha', meaning: 'one', attributes: ['x'], cards: [] },
+        { id: 'a2', term: 'Bravo', meaning: 'two', attributes: ['y'], cards: [] },
+        { id: 'b1', term: 'Charl', meaning: 'one', attributes: ['x'], cards: [] },
+        { id: 'b2', term: 'Delta', meaning: 'two', attributes: ['y'], cards: [] },
+      ],
+      relations: [{ from: 'a2', to: 'a1', type: 'related' }, { from: 'b2', to: 'b1', type: 'related' }],
+      sequences: [],
+    };
+    selected = null;
+    mounted.rerender();
+    const twinSelect = () => mounted.find((n) => typeof n.type === 'function' && n.props?.className === 'skc-search-select');
+    const [firstTwin, secondTwin] = twinSelect().props.options.filter((opt) => opt.value);
+    assert.ok(firstTwin && secondTwin, 'the twin skeleton offers two components');
+    await mounted.act(() => twinSelect().props.onChange(firstTwin.value));
+    const fittedFirstTwin = worldTransform();
+    await panAndZoom();
+    assert.notEqual(worldTransform(), fittedFirstTwin, 'pan/zoom moved the first twin');
+    await mounted.act(() => twinSelect().props.onChange(secondTwin.value));
+    assert.equal(worldTransform(), fittedFirstTwin, 'switching to an identically sized component refits the viewport');
+  });
 });
 
 /* ---------- 3. ui/WrongBook.jsx: bounded concurrency + cache ---------- */
@@ -700,8 +867,121 @@ test('useDraftDirty avoids synchronous JSON.stringify on every keystroke and rec
     runtime.reset();
     JSON.stringify = origStringify;
   }
+});
 
-  // Verify missing i18n toast strings in ui/Draft.jsx are now localized via uiFormat.
-  const draftSrc = await readFile(new URL('../ui/Draft.jsx', import.meta.url), 'utf8');
-  assert.doesNotMatch(draftSrc, /toast\.error\(\s*["']JSON 格式不正确：["']\s*\+/);
+/* ---------- 7. ui/Draft.jsx: invalid JSON is reported in the learner's language and never saved ---------- */
+
+test('invalid JSON on save, publish, save-as-new, top-up and view switch shows a localized error and never saves', async () => {
+  const invalidJson = '{ invalid json';
+  let expectedParseError = '';
+  try {
+    JSON.parse(invalidJson);
+  } catch (err) {
+    expectedParseError = err.message;
+  }
+  const interactive = await loadInteractiveUi(`
+    export { default as Draft } from './ui/Draft.jsx';
+    export { StudyServicesContext } from './ui/study-context.jsx';
+    export { ToastContext } from './ui/components/index.js';
+    export { setUiLanguage, ui } from './ui/i18n.js';
+  `);
+  const { Draft, StudyServicesContext, ToastContext, setUiLanguage, ui } = interactive.exports;
+  const h = interactive.React.createElement;
+  const noop = () => {};
+
+  // One draft that is saved (version 3, the library holds the same version) with a coverage answer that offers a top-up;
+  // `missing` is the same page after the library lost the draft (deleted or published), which is the only state that shows 另存为新草稿.
+  const draftModel = { id: 'd1', title: 'Algorithms', cards: [{ id: 'c1', prompt: 'What is Dijkstra?' }], draftVersion: 3 };
+  const coverageView = draftView({ draftId: 'd1', draftVersion: 3, covered: ['r1.p1', 'r1.p3', 'r2.p2'], failed: ['r1.p2', 'r3.p1'] });
+  const requested = [];
+  const toastErrors = [];
+  const toastApi = { error: (msg) => toastErrors.push(msg), success: noop, info: noop, warning: noop };
+  const services = {
+    call: async (action) => { requested.push(action); return action === 'coverage.get' ? coverageView : {}; },
+    act: (action) => { requested.push(action); },
+    busy: false,
+    host: {},
+  };
+  const renderDraft = ({ missing = false, onSetDraft = noop, onSetJsonMode = noop } = {}) => () => h(
+    StudyServicesContext.Provider,
+    { value: services },
+    h(
+      ToastContext.Provider,
+      { value: toastApi },
+      h(Draft, {
+        data: { revision: 1, root: '/tmp/lib', jobs: [], decks: [], drafts: missing ? [] : [draftModel], sources: [], runs: [], settings: {}, modelReady: true },
+        draft: draftModel,
+        draftLoaded: JSON.stringify(draftModel),
+        setDraft: onSetDraft,
+        draftText: invalidJson,
+        setDraftText: noop,
+        jsonMode: true,
+        setJsonMode: onSetJsonMode,
+        openDraft: noop,
+        topUpDraft: noop,
+        openSourceAt: noop,
+        onOpenPublished: noop,
+        onStartPublished: noop,
+        clearRecovery: noop,
+        setPage: noop,
+        setModal: noop,
+        blankCard: () => ({}),
+        patchCard: noop,
+        parseDraft: (t) => JSON.parse(t),
+      }),
+    ),
+  );
+  const isButton = (node, matches) => node.type === 'button' && matches(node);
+  const labelled = (label) => (node) => isButton(node, (n) => interactive.textOf(n).includes(label));
+  const barButton = (primary) => (node) => isButton(node, (n) => {
+    const cls = String(n.props?.className || '');
+    return cls.includes('draft-bar__button') && cls.includes('sh-btn--primary') === primary;
+  });
+  // Every place in ui/Draft.jsx that parses the JSON text, with the control that reaches it.
+  const sites = [
+    { name: 'save (保存并校验)', find: barButton(false) },
+    { name: 'publish (onPublish)', find: barButton(true) },
+    { name: 'top-up with unsaved edits (saveThen)', find: (node) => isButton(node, (n) => n.props?.['data-coverage-start'] !== undefined) },
+    { name: 'back to per-question editing (toggleJsonMode)', find: (node) => labelled(ui('返回逐题编辑'))(node) },
+    { name: 'save as new draft (saveAsNewDraft)', missing: true, find: (node) => labelled(ui('另存为新草稿'))(node) },
+  ];
+
+  await withBrowserGlobals(async () => {
+    try {
+      for (const language of ['en', 'zh']) {
+        for (const site of sites) {
+          setUiLanguage(language);
+          const where = `${site.name} (${language})`;
+          const view = renderDraft({ missing: !!site.missing, onSetDraft: () => requested.push('setDraft'), onSetJsonMode: () => requested.push('setJsonMode') });
+          const mounted = interactive.mount(view);
+          try {
+            await mounted.flush(8);
+            toastErrors.length = 0;
+            requested.length = 0;
+            const button = mounted.find(site.find);
+            assert.ok(button, `${where}: the control renders in JSON mode`);
+            await mounted.act(() => click(button));
+            assert.equal(toastErrors.length, 1, `${where}: invalid JSON emits exactly one error toast`);
+            assert.ok(toastErrors[0].includes(expectedParseError), `${where}: toast includes the underlying parse error`);
+            if (language === 'en') {
+              assert.match(toastErrors[0], /^Invalid JSON:/, `${where}: toast uses the localized English prefix`);
+              assert.doesNotMatch(toastErrors[0], /[㐀-鿿]/, `${where}: English toast contains zero Han characters`);
+            } else {
+              assert.match(toastErrors[0], /^JSON 格式不正确：/, `${where}: toast uses the Chinese prefix`);
+            }
+            // Nothing was saved, published, generated or switched: only the coverage question and the estimate may have been asked.
+            assert.deepEqual(
+              requested.filter((name) => name !== 'coverage.get' && !/estimate/i.test(name)),
+              [],
+              `${where}: invalid JSON must not save, publish, top up or leave JSON mode`,
+            );
+          } finally {
+            mounted.unmount();
+          }
+        }
+      }
+    } finally {
+      setUiLanguage('zh');
+    }
+  });
 });

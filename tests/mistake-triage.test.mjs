@@ -6,7 +6,6 @@ import { renderToStaticMarkup } from 'react-dom/server';
 
 import {
   FRAGILE_ROUTES,
-  MAX_PREREQ_BRANCH_DEPTH,
   TRIAGE_REASONS,
   TRIAGE_ROUTES,
   matchConfusablePair,
@@ -140,7 +139,6 @@ function htmlOfElement(el, services, appData) {
 test('mistake-triage engine: explicit errorReason routing table covers all 6 reasons deterministically', () => {
   assert.deepEqual(TRIAGE_REASONS, ['concept', 'condition', 'derivation', 'slip', 'prerequisite', 'bad_question']);
   assert.deepEqual(TRIAGE_ROUTES, ['fsrs_only', 'confusable_contrast', 'book_retell', 'rescue_companion', 'prereq_branch', 'fix_question']);
-  assert.equal(MAX_PREREQ_BRANCH_DEPTH, 5);
 
   // 1. slip -> fsrs_only even when stubborn and matching C001
   const slipRes = triageMistake({
@@ -211,6 +209,34 @@ test('mistake-triage engine: explicit errorReason routing table covers all 6 rea
   });
   assert.equal(depthCapped.route, 'book_retell');
   assert.equal(depthCapped.fallback, true);
+
+  const depthCappedNoBook = triageMistake({
+    errorReason: 'prerequisite',
+    hasBook: false,
+    prereqCards: [{ deckId: 'd1', cardId: 'pre-weak', level: 'weak' }],
+    returnDepth: 5,
+  });
+  assert.equal(depthCappedNoBook.route, 'rescue_companion');
+  assert.equal(depthCappedNoBook.rescueFocus, 'prerequisite');
+  assert.equal(depthCappedNoBook.fallback, true);
+
+  const depthAboveCap = triageMistake({
+    errorReason: 'prerequisite',
+    hid: 'h12',
+    hasBook: true,
+    prereqCards: [{ deckId: 'd1', cardId: 'pre-weak', level: 'weak' }],
+    returnDepth: 6,
+  });
+  assert.equal(depthAboveCap.route, 'book_retell');
+  assert.equal(depthAboveCap.fallback, true);
+
+  const negativeDepth = triageMistake({
+    errorReason: 'prerequisite',
+    prereqCards: [{ deckId: 'd1', cardId: 'pre-weak', level: 'weak' }],
+    returnDepth: -1,
+  });
+  assert.equal(negativeDepth.route, 'prereq_branch');
+  assert.equal(negativeDepth.prereq.cardId, 'pre-weak');
 
   // §6.3 #3 invariant: outline prereqIds / prereqGaps MUST NOT trigger prereq_branch without card.requires
   const prereqIdsIgnored = triageMistake({
@@ -714,9 +740,9 @@ test('RoundLookBack reactive triage: zero remediation UI for fsrs_only, instant 
     tree = app.render(uiMod.RoundLookBack, props);
     assert.match(htmlOfElement(tree, services, appData), /Plain explanation/, 'persisted signature refresh keeps revealed row un-veiled');
 
-    // Click book_retell action
+    // Click book_retell action (ui/review/CardTriageAction.jsx draws the data-triage-route on its Button, so the tree node is read by its route)
     let retellBtn = null;
-    walkTree(tree, n => { if (!retellBtn && n.props?.['data-triage-route'] === 'book_retell') retellBtn = n; });
+    walkTree(tree, n => { if (!retellBtn && typeof n.props?.route === 'string' && n.props.route === 'book_retell' && typeof n.props?.onClick === 'function') retellBtn = n; });
     assert.ok(retellBtn);
     retellBtn.props.onClick();
     assert.deepEqual(bookOpens.at(-1), { course: 'Stats', hid: 'h5' });
@@ -912,12 +938,18 @@ test('mistake-triage P1 regressions: PDF per-page source resolution in wrongBook
   const services = { call: async () => ({ ok: true }), act: noop, busy: false, notify: noop, openModal: noop };
   uiMod.setUiLanguage('zh');
   uiMod.setQueryData('review.lookBack', { runId: runPersisted.id }, { rows: [prereqRow, badQRow] });
-  const mounted = mountSync(services, { settings: { practice: { lookBackBlindRecall: false } } });
+  // The look-back's veil is on until the learner reveals a row (the page's 先遮答案自测 toggle replaced the old setting), and the triage action sits in the revealed panel.
+  const mounted = mountSync(services, {});
   let tree = mounted.render(uiMod.RoundLookBack, { run: runPersisted, onPracticeWrong: noop });
   let expandBtn = null;
   walkTree(tree, n => { if (!expandBtn && typeof n.type !== 'string' && typeof n.props?.onClick === 'function' && textOf(n).trim() === '全部展开') expandBtn = n; });
   assert.ok(expandBtn);
   expandBtn.props.onClick();
+  tree = mounted.render(uiMod.RoundLookBack, { run: runPersisted, onPracticeWrong: noop });
+  const reveals = [];
+  walkTree(tree, n => { if (typeof n.type === 'function' && n.type.name === 'LookBack' && n.props?.onReveal) reveals.push(n.props.onReveal); });
+  assert.equal(reveals.length, 2, 'both rows wait to be revealed');
+  reveals.forEach((reveal) => reveal());
   tree = mounted.render(uiMod.RoundLookBack, { run: runPersisted, onPracticeWrong: noop });
   const persistedHtml = htmlOfElement(tree, services, null);
   assert.match(persistedHtml, /data-triage-route="prereq_branch"/);

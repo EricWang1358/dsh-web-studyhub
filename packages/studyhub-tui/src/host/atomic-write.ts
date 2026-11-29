@@ -10,12 +10,36 @@
  *    backup filenames (rejecting absolute paths, drive letters, UNC paths, and `..` escapes).
  */
 import { randomUUID } from 'node:crypto';
-import { existsSync } from 'node:fs';
-import { mkdir, open, readFile, rename, rm } from 'node:fs/promises';
+import { existsSync, realpathSync } from 'node:fs';
+import { mkdir, open, readFile, rename, rm, stat } from 'node:fs/promises';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
+import { todayLocalYmd } from '../selectors/primitives.js';
 
 const RETRY_CODES = new Set(['EBUSY', 'EPERM', 'EACCES']);
 const IGNORABLE_SYNC_CODES = new Set(['EINVAL', 'ENOSYS', 'ENOTSUP', 'EROFS']);
+
+function resolveExistingAncestorRealpath(dirPath: string): string {
+  let current = resolve(dirPath);
+  const tail: string[] = [];
+  for (;;) {
+    try {
+      const real = realpathSync(current);
+      return tail.length ? join(real, ...tail.reverse()) : real;
+    } catch {
+      const parent = dirname(current);
+      if (parent === current) return resolve(dirPath);
+      tail.push(basename(current));
+      current = parent;
+    }
+  }
+}
+
+function canonicalPathKey(filePath: string): string {
+  const resolved = resolve(filePath);
+  const parent = dirname(resolved);
+  const canonical = parent === resolved ? resolved : join(resolveExistingAncestorRealpath(parent), basename(resolved));
+  return process.platform === 'win32' ? canonical.toLowerCase() : canonical;
+}
 
 export interface AtomicFsOps {
   writeAndSync?: (tempPath: string, data: string | Uint8Array, mode?: number) => Promise<void>;
@@ -31,12 +55,7 @@ export interface AtomicWriteOptions {
   fsOps?: AtomicFsOps;
 }
 
-export function todayLocalYmd(now: Date = new Date()): string {
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
+export { todayLocalYmd };
 
 export function localTimestampCompact(now: Date = new Date()): string {
   const hh = String(now.getHours()).padStart(2, '0');
@@ -197,7 +216,7 @@ async function defaultWriteAndSync(
   data: string | Uint8Array,
   opts?: AtomicWriteOptions,
 ): Promise<void> {
-  const fh = await open(tempPath, 'w', opts?.mode);
+  const fh = await open(tempPath, 'wx', opts?.mode);
   try {
     if (typeof data === 'string') {
       await fh.writeFile(data, 'utf8');
@@ -271,6 +290,240 @@ export async function atomicCopyFile(
   return atomicWritePayload(destPath, bytes, opts);
 }
 
+/** JSON text without a leading UTF-8 BOM (Notepad writes one), so a hand-edited file is not taken for a damaged one. */
+export function stripUtf8Bom(text: string): string {
+  return text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
+}
+
+/** The `version` a newer release wrote into a parsed JSON object ([C38]): such a file is neither read as empty nor rewritten. Null when usable. */
+export function detectUnsupportedSchemaVersion(raw: Record<string, unknown>, supported: number): { version: unknown } | null {
+  if (!Object.hasOwn(raw, 'version') || raw.version === undefined) return null;
+  return raw.version === supported ? null : { version: raw.version };
+}
+
+/** Raised when backing up a corrupt file before recovery fails (#1354 D11). */
+export class AtomicBackupError extends Error {
+  readonly targetPath: string;
+  readonly backupPath: string;
+  constructor(targetPath: string, backupPath: string, cause: unknown) {
+    super(
+      `Existing ${basename(targetPath)} could not be backed up to ${basename(backupPath)} (${errText(cause)}); refusing to overwrite it`,
+      { cause },
+    );
+    this.name = 'AtomicBackupError';
+    this.targetPath = targetPath;
+    this.backupPath = backupPath;
+  }
+}
+
+/**
+ * Atomically copy a corrupt file aside to `<target>.corrupt-<ts>-<rand>.bak` before overwriting it.
+ * Never swallows backup failures: throws {@link AtomicBackupError} so callers abort recovery
+ * instead of destroying the only remaining copy of the user's file (#1354 D11).
+ */
+export async function backupCorruptFile(
+  targetPath: string,
+  opts?: AtomicWriteOptions,
+): Promise<{ backupPath: string; bytes: number }> {
+  const backupPath = `${targetPath}.corrupt-${Date.now()}-${randomUUID().slice(0, 8)}.bak`;
+  try {
+    const { bytes } = await atomicCopyFile(targetPath, backupPath, opts);
+    return { backupPath, bytes };
+  } catch (error) {
+    throw new AtomicBackupError(targetPath, backupPath, error);
+  }
+}
+
+/**
+ * Value returned by an {@link atomicUpdateJson} mutator to report a result WITHOUT touching the
+ * file (e.g. a passive preferences patch over a corrupt file must not clobber it).
+ */
+export class AtomicSkip<T = unknown> {
+  readonly value: T | undefined;
+  constructor(value?: T) {
+    this.value = value;
+  }
+}
+
+/** Outcome of one {@link atomicUpdateJson} read-modify-write (#1354 P3-b). */
+export interface AtomicUpdateJsonResult<T> {
+  path: string;
+  /** False when nothing was written (mutator returned `undefined` or an {@link AtomicSkip}). */
+  updated: boolean;
+  value: T | undefined;
+  bytes: number;
+}
+
+/**
+ * What to do when the existing target cannot be used as the mutation baseline.
+ * `recover` supplies the baseline to mutate (the caller usually backed the file up first),
+ * `skip` leaves the file untouched and reports `value`, `abort` refuses to write and throws.
+ */
+export type AtomicBaselinePolicy<T> = { recover: T } | { skip: T | undefined } | { abort: true };
+
+export interface AtomicUpdateJsonOptions<T> extends AtomicWriteOptions {
+  /** Parse existing file text. Default `JSON.parse`. Throwing routes to `onCorrupt`. */
+  parse?: (text: string, path: string) => T;
+  /** Corrupt / non-object existing content policy. Default: abort (file stays byte-identical). */
+  onCorrupt?: (
+    error: Error,
+    raw: string,
+    path: string,
+  ) => AtomicBaselinePolicy<T> | Promise<AtomicBaselinePolicy<T>>;
+  /** Read failure policy (EACCES/EBUSY/...). ENOENT always means "no previous value". Default: abort. */
+  onReadError?: (error: Error, path: string) => AtomicBaselinePolicy<T> | Promise<AtomicBaselinePolicy<T>>;
+  /** Serialize the mutated value. Default pretty JSON + trailing newline. */
+  stringify?: (value: T) => string;
+  /** Serialize overlapping updates of the same path in-process (default true). */
+  queue?: boolean;
+}
+
+const updateQueues = new Map<string, Promise<unknown>>();
+
+/**
+ * Read -> mutate -> write a JSON file as ONE atomic unit (#1354 P3-b).
+ *
+ * - The mutation is computed from the freshly read content, so overlapping updates never lose data.
+ * - The write goes through {@link atomicWriteTextFile} (temp + fsync + rename): a failure at any
+ *   point leaves the original file byte-identical and no `.tmp` behind.
+ * - A read/parse failure aborts by default instead of clobbering the file with defaults.
+ * - Returning `undefined` (or an {@link AtomicSkip}) skips the write but still reports a value.
+ *
+ * Errors propagate unchanged so callers can surface them; the previous on-disk content is intact.
+ */
+export async function atomicUpdateJson<T>(
+  targetPath: string,
+  mutator: (prev: T | undefined) => T | AtomicSkip<T> | undefined | Promise<T | AtomicSkip<T> | undefined>,
+  opts?: AtomicUpdateJsonOptions<T>,
+): Promise<AtomicUpdateJsonResult<T>> {
+  const run = async (): Promise<AtomicUpdateJsonResult<T>> => {
+    let raw: string | null = null;
+    let prev: T | undefined;
+    try {
+      raw = await readFile(targetPath, 'utf8');
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException | null)?.code;
+      if (code !== 'ENOENT') {
+        const err = error instanceof Error ? error : new Error(errText(error));
+        const policy = await opts?.onReadError?.(err, targetPath);
+        if (!policy || ('abort' in policy && policy.abort) || (!('skip' in policy) && !('recover' in policy))) {
+          throw new Error(
+            `Existing ${basename(targetPath)} could not be read (${code ?? err.message}); refusing to overwrite it`,
+            { cause: err },
+          );
+        }
+        if ('skip' in policy) {
+          return { path: targetPath, updated: false, value: policy.skip, bytes: 0 };
+        }
+        prev = policy.recover;
+      }
+    }
+
+    if (raw !== null) {
+      try {
+        const parse = opts?.parse ?? ((text: string) => JSON.parse(text) as T);
+        prev = parse(raw, targetPath);
+      } catch (error) {
+        const err = error instanceof Error ? error : new Error(errText(error));
+        const policy = await opts?.onCorrupt?.(err, raw, targetPath);
+        if (!policy || ('abort' in policy && policy.abort) || (!('skip' in policy) && !('recover' in policy))) {
+          throw new Error(
+            `Existing ${basename(targetPath)} is not valid JSON (${err.message}); refusing to overwrite it`,
+            { cause: err },
+          );
+        }
+        if ('skip' in policy) {
+          return { path: targetPath, updated: false, value: policy.skip, bytes: 0 };
+        }
+        prev = policy.recover;
+      }
+    }
+
+    const next = await mutator(prev);
+    if (next === undefined) {
+      return { path: targetPath, updated: false, value: prev, bytes: 0 };
+    }
+    if (next instanceof AtomicSkip) {
+      return { path: targetPath, updated: false, value: next.value, bytes: 0 };
+    }
+    const payload = (opts?.stringify ?? ((value: T) => `${JSON.stringify(value, null, 2)}\n`))(next);
+    const { bytes } = await atomicWriteTextFile(targetPath, payload, opts);
+    return { path: targetPath, updated: true, value: next, bytes };
+  };
+
+  if (opts?.queue === false) return run();
+
+  const queueKey = canonicalPathKey(targetPath);
+  const previous = updateQueues.get(queueKey) ?? Promise.resolve();
+  const chained = previous.then(run, run);
+  const tail = chained.catch(() => {});
+  updateQueues.set(queueKey, tail);
+  void tail.finally(() => {
+    if (updateQueues.get(queueKey) === tail) updateQueues.delete(queueKey);
+  });
+  return chained;
+}
+
+/** Raised when `run()` failed AND restoring the pre-write snapshot also failed (#1354 P3-b). */
+export class AtomicRollbackError extends Error {
+  readonly originalError: unknown;
+  readonly rollbackError: unknown;
+  constructor(targetPath: string, originalError: unknown, rollbackError: unknown) {
+    super(
+      `${basename(targetPath)} was not restored after a failed write (${errText(rollbackError)}); ` +
+        `original error: ${errText(originalError)}`,
+    );
+    this.name = 'AtomicRollbackError';
+    this.originalError = originalError;
+    this.rollbackError = rollbackError;
+  }
+}
+
+/**
+ * Run a single logical write against `targetPath` and restore the exact pre-write state if it
+ * throws (#1354 P3-b).
+ *
+ * `run` may perform any write (including several steps on the same path); on failure the previous
+ * bytes are restored atomically, or the file is removed when it did not exist before. A successful
+ * run is returned untouched, and a successful rollback rethrows the original error so callers keep
+ * their existing catch/notice logic.
+ */
+export async function withRollback<R>(
+  targetPath: string,
+  run: () => Promise<R>,
+  opts?: AtomicWriteOptions,
+): Promise<R> {
+  let snapshot: Buffer | null = null;
+  let originalMode: number | undefined;
+  try {
+    snapshot = await readFile(targetPath);
+    if (process.platform !== 'win32') {
+      originalMode = (await stat(targetPath)).mode & 0o777;
+    }
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException | null)?.code;
+    if (code !== 'ENOENT') throw error;
+  }
+
+  try {
+    return await run();
+  } catch (error) {
+    try {
+      if (snapshot === null) {
+        await rm(targetPath, { force: true });
+      } else {
+        await atomicWritePayload(targetPath, snapshot, {
+          ...opts,
+          ...(opts?.mode === undefined && originalMode !== undefined ? { mode: originalMode } : {}),
+        });
+      }
+    } catch (rollbackError) {
+      throw new AtomicRollbackError(targetPath, error, rollbackError);
+    }
+    throw error;
+  }
+}
+
 export interface AtomicBatchEntry {
   path: string;
   content: string | Uint8Array;
@@ -330,6 +583,17 @@ export async function atomicWriteFilesBatch(
 ): Promise<{ count: number; totalBytes: number }> {
   if (entries.length === 0) return { count: 0, totalBytes: 0 };
 
+  const seenTargets = new Set<string>();
+  for (const entry of entries) {
+    const key = canonicalPathKey(entry.path);
+    if (seenTargets.has(key)) {
+      throw new Error(
+        `Duplicate target path in atomicWriteFilesBatch (${entry.path}); each target may appear at most once per batch`,
+      );
+    }
+    seenTargets.add(key);
+  }
+
   const renameImpl = opts?.fsOps?.rename ?? rename;
   const staged: Array<{
     target: string;
@@ -337,6 +601,7 @@ export async function atomicWriteFilesBatch(
     bytes: number;
     hadOriginal: boolean;
     originalBytes: Buffer | null;
+    originalMode: number | undefined;
   }> = [];
 
   try {
@@ -350,6 +615,7 @@ export async function atomicWriteFilesBatch(
         bytes: typeof entry.content === 'string' ? Buffer.byteLength(entry.content, 'utf8') : entry.content.byteLength,
         hadOriginal: false,
         originalBytes: null as Buffer | null,
+        originalMode: undefined as number | undefined,
       };
       staged.push(record);
       if (opts?.fsOps?.writeAndSync) {
@@ -364,11 +630,15 @@ export async function atomicWriteFilesBatch(
       try {
         item.originalBytes = await readFile(item.target);
         item.hadOriginal = true;
+        if (process.platform !== 'win32') {
+          item.originalMode = (await stat(item.target)).mode & 0o777;
+        }
       } catch (err) {
         const code = (err as NodeJS.ErrnoException)?.code;
         if (code !== 'ENOENT') throw err;
         item.hadOriginal = false;
         item.originalBytes = null;
+        item.originalMode = undefined;
       }
     }
 
@@ -385,6 +655,7 @@ export async function atomicWriteFilesBatch(
           try {
             if (prev.hadOriginal && prev.originalBytes !== null) {
               await atomicWritePayload(prev.target, prev.originalBytes, {
+                ...(prev.originalMode !== undefined ? { mode: prev.originalMode } : {}),
                 sync: opts?.sync,
                 fsOps: opts?.fsOps,
               });

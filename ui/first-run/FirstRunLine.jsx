@@ -19,7 +19,7 @@ import css from './first-run.css';
    Each step is one row: its number or ✓ and one sentence. Only the open step has a body, and the body has at most ONE primary (cinnabar) button; the third
    step's body keeps one height through its states (ready, generating, a draft), so a run finishing does not move the page.
    `on` holds what the buttons do: { recheck, openModelSettings, importFirst, importMore(ownIds), generate(sourceIds), tune(sourceIds), publish(draft),
-   openDraft(draft), startSample, later }. A missing handler draws no button. `jobs` is the run card(s) of the third step (the home's compact job cards, moved
+   openDraft(draft), startSample, practiseSample(deckId), later }. A missing handler draws no button. `jobs` is the run card(s) of the third step (the home's compact job cards, moved
    here: they are not drawn anywhere else on the first screen).
    Step 3 makes the first deck from the line (3.6 D4, option A): `plan` ({ summary, estimate, block }, ui/first-run/use-first-deck.js) says what will be made
    and its usage estimate before anything is spent, both 创建题组's own; 「出第一组题」 (on.generate) runs that request and is only ever pressed by the learner
@@ -116,8 +116,8 @@ export function stepSentence(step) {
 export function compactAction(line, on = {}, plan = null) {
   const [, material, deck] = line.steps;
   if (line.step === 0) return null;
+  if (line.step === 1) return material.status === 'todo' && on.importFirst ? { ...addSourceAction(on.importFirst), run: on.importFirst } : null;
   if (deck.status === 'stopped') return !deck.jobIds.length && on.openDraft ? { label: ui('检查草稿'), run: () => on.openDraft(deck.draft) } : null;
-  if (material.status === 'todo' && on.importFirst) return { ...addSourceAction(on.importFirst), run: on.importFirst };
   if (deck.status === 'ready' && on.generate && deck.modelReady) return { label: ui('出第一组题'), run: () => on.generate(deck.sourceIds), blocked: generateBlockReason(deck, plan) };
   if (deck.status === 'draft-clean' && on.publish) return { label: ui('发布并开始练'), run: () => on.publish(deck.draft) };
   if (deck.status === 'draft-review' && on.openDraft) return { label: ui('检查草稿'), run: () => on.openDraft(deck.draft) };
@@ -205,8 +205,8 @@ function DeckPlan({ plan }) {
 function DeckBody({ step, on, jobs, plan }) {
   const { busy } = useStudy();
   const { status, draft } = step;
-  // A run that stands over its draft: its card is the story and carries the one way on (接着做, 去配置模型, 为没覆盖的部分补题, or 检查草稿). Without the card
-  // (it was put away), the draft is the way on; it is not called 「出好了」.
+  // A run that stands over its draft: its card is the story and carries the one way on (接着做, 去配置模型, 为没覆盖的部分补题, or 检查草稿; beside any of the
+  // others, the home gives the card a quiet 检查草稿). Without the card (it was put away), the draft is the way on; it is not called 「出好了」.
   if (status === 'stopped' && !jobs) return (
     <>
       <p className="frl-body__text">{ui('已出的题都在草稿里。打开草稿能看到还差什么，也能从那里接着出。')}</p>
@@ -281,6 +281,13 @@ function CompactBlocked({ reason, sourceIds, on }) {
   );
 }
 
+/** A look at what practice is like while the sample course is loaded (#1681): a round of its deck, beside (never instead of) the line's own primary. */
+function SampleRound({ line, on, ...rest }) {
+  const { busy } = useStudy();
+  if (!line.sampleDeckId || !on.practiseSample) return null;
+  return <Button variant="secondary" iconEnd="arrow-right" lock={busy} data-first-run="practise-sample" onClick={() => on.practiseSample(line.sampleDeckId)} {...rest}>{ui('练一轮示例题')}</Button>;
+}
+
 /** A quiet link on a closed row: the second step is never locked (a material can come before the model), and an added one can have a second. */
 function RowLink({ step, on }) {
   const { busy } = useStudy();
@@ -331,9 +338,13 @@ export default function FirstRunLine({ line, form = 'page', sample, sampleBusy =
           <span>{ui('第一组题')}</span>
           {todayLabel && <time>{todayLabel}</time>}
         </div>
-        <Steps line={line} on={on} compact />
-        {planned && (action?.blocked ? <CompactBlocked reason={action.blocked} sourceIds={deck.sourceIds} on={on} /> : <CompactPlan plan={plan} />)}
+        {/* The index-card ruling is drawn under what is written on it, and ends where the buttons begin. */}
+        <div className="frl-ruled">
+          <Steps line={line} on={on} compact />
+          {planned && (action?.blocked ? <CompactBlocked reason={action.blocked} sourceIds={deck.sourceIds} on={on} /> : <CompactPlan plan={plan} />)}
+        </div>
         {action && <Button variant="primary" className={action.icon ? 'today-go today-go--lead' : 'today-go'} icon={action.icon} iconEnd={action.icon ? undefined : 'arrow-right'} disabled={!!action.blocked} lock={busy} data-usage="home.start" onClick={action.run}>{action.label}</Button>}
+        <SampleRound line={line} on={on} className="frl-sample-round" />
       </div>
     );
   }
@@ -354,6 +365,7 @@ export default function FirstRunLine({ line, form = 'page', sample, sampleBusy =
             <Button variant="link" size="sm" className="first-run__link" busy={sampleBusy} lock={busy} data-first-run="sample" onClick={on.startSample}>{ui('载入示例并开始导览')}</Button>
           </Tooltip>
         </span>}
+        <SampleRound line={line} on={on} />
         {on.later && <Button variant="link" size="sm" className="first-run__link first-run__later" data-first-run="later" onClick={on.later}>{ui('以后再说')}</Button>}
       </footer>
     </div>

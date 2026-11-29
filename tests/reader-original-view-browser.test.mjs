@@ -12,6 +12,7 @@ import { createStudyRuntime } from '../lib/runtime/builtins.js';
 import { revealNavRow } from '../scripts/qa/nav-reveal.mjs';
 import { Store } from '../lib/store.js';
 import { backToQuestion } from './helpers/source-column.mjs';
+import { pressHomeStart } from './helpers/home-start.mjs';
 
 /* #1001 in the real page. A PDF with its original file has a 文字 | 原始 PDF switch on the toolbar (in 更多 only when the reader is narrow, so the toolbar
    stays one row): read to page 5, switch, and the original shows page 5; closed and opened again from its row it is still the original at that page
@@ -45,7 +46,7 @@ test('文字 | 原始 PDF: the original opens at the page being read and is reme
   t.after(() => running.close?.());
   const shots = process.env.READER_ORIGINAL_SHOTS || '';
   if (shots) await mkdir(shots, { recursive: true });
-  const { page, errors } = await openPage(browser, running, { width: 1280, height: 900 });
+  const { page, errors } = await openPage(browser, running, { width: 1280, height: 900, selfGradeAdvance: false });
   const viewer = page.locator('.study-document-viewer'), toolbar = viewer.locator('.reader-toolbar');
   const sw = viewer.locator('.reader-view-switch');
   const shot = async name => { if (shots) await page.screenshot({ path: join(shots, `original-${name}.png`) }); };
@@ -152,9 +153,10 @@ test('文字 | 原始 PDF: the original opens at the page being read and is reme
   await page.evaluate(() => document.activeElement?.blur()); // Esc in the page field is the field's own
   await closeReader();
   await page.goto(running.server.url);
-  await page.getByRole('button', { name: '开始今日学习' }).first().click();
+  await pressHomeStart(page, '开始今日学习');
   await page.locator('.review-page').waitFor({ timeout: 30000 });
-  await page.getByRole('button', { name: '去资料选页做题' }).click();
+  await page.locator('.review-more-trigger').click();
+  await page.getByRole('menuitem', { name: '去资料选页做题' }).click();
   await viewer.waitFor({ timeout: 30000 });
   await viewer.locator('.reader-section[data-study-page]').first().waitFor({ timeout: 30000 });
   await page.waitForTimeout(800);
@@ -166,8 +168,8 @@ test('文字 | 原始 PDF: the original opens at the page being read and is reme
   await page.locator('.review-page').waitFor({ timeout: 30000 });
   const citedPage = /part 9/.test(await page.locator('.review-page').innerText()) ? 9 : 3;
   await page.locator('.review-heading h1').first().click().catch(() => {});
-  await page.keyboard.press('Space'); await page.waitForTimeout(400);
-  await page.keyboard.press('5'); await page.waitForTimeout(400);
+  await page.keyboard.press('Space'); await page.locator('.grade.high').first().waitFor();
+  await page.keyboard.press('5');
   const cited = page.getByRole('button', { name: '看这题的原文' });
   await cited.waitFor({ timeout: 15000 });
   await cited.click();

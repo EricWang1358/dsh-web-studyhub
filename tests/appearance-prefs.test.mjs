@@ -15,7 +15,7 @@ import { readAppSource } from './helpers/app-source.mjs';
 import * as legacy from '../ui/interface-prefs.js';
 import { registerHostParts } from '../ui/host-parts.js';
 
-const { APPEARANCE_DEFAULTS, APPEARANCE_OPTIONS, APPEARANCE_LABELS, THEME_KEY, normalizeAppearance, loadAppearance, saveAppearance, appearanceAttrs,
+const { APPEARANCE_DEFAULTS, APPEARANCE_OPTIONS, APPEARANCE_LABELS, normalizeAppearance, loadAppearance, saveAppearance, appearanceAttrs,
   exportAppearance, importAppearance, createAppearanceStore } = appearance;
 const han = /[㐀-鿿]/;
 const memory = (initial = {}) => { const map = new Map(Object.entries(initial)); return { getItem: key => map.has(key) ? map.get(key) : null, setItem: (key, value) => map.set(key, String(value)), map }; };
@@ -46,19 +46,35 @@ test('界面大小 has 跟随窗口: the size follows the window width, a chosen
   assert.equal(normalizeAppearance(null).scale, 100, 'DSH keeps 100%');
 });
 
+test('界面大小 goes down to 50% and 70%: kept through save, reload, export and 跟随窗口 never picks them by itself', () => {
+  const dark = { light: false, reducedMotion: false, contrast: false };
+  for (const scale of [50, 70]) {
+    assert.equal(normalizeAppearance({ scale }).scale, scale, `${scale}% is one of the sizes`);
+    assert.equal(normalizeAppearance({ scale: String(scale) }).scale, scale, 'a number stored as text still counts');
+    const storage = memory();
+    createAppearanceStore({ storage }).update({ scale });
+    assert.equal(JSON.parse(storage.map.get('study-interface')).scale, scale, 'saved as chosen, not pushed back up');
+    assert.equal(loadAppearance(storage).scale, scale, 'and read back after a reload');
+    assert.equal(importAppearance(exportAppearance({ scale })).scale, scale);
+    assert.equal(appearanceAttrs({ scale }, { ...dark, autoScale: 150 })['data-ui-scale'], scale, 'a chosen percent wins over the window');
+  }
+  assert.deepEqual(APPEARANCE_OPTIONS.scale.slice(1, 4), [50, 70, 90], 'offered in order, below 90%');
+  for (const width of [200, 320, 420, 800, 1280]) assert.equal(appearance.autoScaleFor(width), 100, `跟随窗口 never shrinks the interface (${width}px)`);
+});
+
 /* ---------- one definition ---------- */
 
 test('one list of settings with defaults and the values each one allows; interface-prefs keeps exporting the same constants', () => {
-  assert.deepEqual({ ...APPEARANCE_DEFAULTS }, { theme: 'auto', motion: 'auto', sound: 'off', scale: 100, font: 'system', fontTitle: 'follow', fontCustom: '', accent: 'cinnabar', contrast: 'auto', density: 'standard', radius: 'standard', craft: 'standard' });
+  assert.deepEqual({ ...APPEARANCE_DEFAULTS }, { theme: 'auto', motion: 'auto', sound: 'off', scale: 100, font: 'system', fontTitle: 'follow', fontCustom: '', accent: 'cinnabar', contrast: 'auto', density: 'standard', radius: 'standard', craft: 'standard', minimal: 'off' });
   assert.deepEqual(APPEARANCE_OPTIONS.theme, ['auto', 'dark', 'light', 'oled', 'paper']);
   assert.deepEqual(APPEARANCE_OPTIONS.sound, ['off', 'subtle', 'standard']);
+  assert.deepEqual(APPEARANCE_OPTIONS.minimal, ['off', 'on']);
   assert.equal(APPEARANCE_OPTIONS.motion, legacy.MOTIONS);
   assert.equal(APPEARANCE_OPTIONS.scale, legacy.SCALES);
   assert.equal(APPEARANCE_OPTIONS.font, legacy.FONTS);
   // (a typed setting such as the font name has a gate instead of a list)
   for (const key of Object.keys(APPEARANCE_OPTIONS)) assert.ok(APPEARANCE_OPTIONS[key].includes(APPEARANCE_DEFAULTS[key]), `${key}: the default is one of the choices`);
-  assert.equal(THEME_KEY, 'study-theme');
-  assert.equal(legacy.INTERFACE_KEY, 'study-interface');
+  assert.equal(legacy.INTERFACE_KEY, appearance.INTERFACE_KEY);
   for (const name of ['normalizeInterface', 'loadInterface', 'saveInterface', 'effectiveMotion', 'leaveDelayMs', 'INTERFACE_DEFAULTS'])
     assert.ok(name in legacy, `${name} is still exported`);
 });
@@ -101,6 +117,9 @@ test('saving writes the old keys in the old shapes: an older version reads what 
   delete rest.theme;
   assert.deepEqual(JSON.parse(storage.map.get('study-interface')), rest, 'no theme in the interface object');
   assert.deepEqual(legacy.loadInterface(storage), rest, 'the previous reader still works');
+  legacy.saveInterface({ scale: 150 }, storage);
+  assert.equal(storage.map.get('study-theme'), 'light', 'legacy.saveInterface preserves study-theme');
+  assert.equal(JSON.parse(storage.map.get('study-interface')).scale, 150, 'legacy.saveInterface writes to study-interface');
   // and what an older version wrote, a newer one reads, with a setting this version does not know ignored
   const future = memory({ 'study-interface': JSON.stringify({ motion: 'full', scale: 110, font: 'serif', accent: 'jade', sparkle: 'on' }) });
   assert.deepEqual(loadAppearance(future), { ...APPEARANCE_DEFAULTS, motion: 'full', scale: 110, font: 'serif', accent: 'jade' });
@@ -111,14 +130,14 @@ test('saving writes the old keys in the old shapes: an older version reads what 
 
 test('appearanceAttrs: the four data-* attributes, with auto resolved from the system and an explicit choice winning', () => {
   const dark = { light: false, reducedMotion: false };
-  assert.deepEqual(appearanceAttrs({ ...APPEARANCE_DEFAULTS }, dark), { 'data-theme': 'dark', 'data-palette': 'standard', 'data-motion': 'full', 'data-ui-scale': 100, 'data-ui-font': 'system',
+  assert.deepEqual(appearanceAttrs({ ...APPEARANCE_DEFAULTS }, dark), { 'data-theme': 'dark', 'data-palette': 'standard', 'data-motion': 'full', 'data-minimal': 'off', 'data-ui-scale': 100, 'data-ui-font': 'system',
     'data-contrast': 'standard', 'data-density': 'standard', 'data-radius': 'standard', 'data-craft': 'standard', 'data-accent': 'cinnabar', 'data-ui-title': 'follow' });
   assert.equal(appearanceAttrs({ theme: 'auto' }, { light: true, reducedMotion: false })['data-theme'], 'light');
   assert.equal(appearanceAttrs({ theme: 'dark' }, { light: true, reducedMotion: false })['data-theme'], 'dark');
   assert.equal(appearanceAttrs({ theme: 'light' }, dark)['data-theme'], 'light');
   assert.equal(appearanceAttrs({ motion: 'auto' }, { light: false, reducedMotion: true })['data-motion'], 'reduced');
   assert.equal(appearanceAttrs({ motion: 'full' }, { light: false, reducedMotion: true })['data-motion'], 'full');
-  assert.deepEqual(appearanceAttrs({ scale: 150, font: 'serif', motion: 'off' }, dark), { 'data-theme': 'dark', 'data-palette': 'standard', 'data-motion': 'off', 'data-ui-scale': 150, 'data-ui-font': 'serif',
+  assert.deepEqual(appearanceAttrs({ scale: 150, font: 'serif', motion: 'off' }, dark), { 'data-theme': 'dark', 'data-palette': 'standard', 'data-motion': 'off', 'data-minimal': 'off', 'data-ui-scale': 150, 'data-ui-font': 'serif',
     'data-contrast': 'standard', 'data-density': 'standard', 'data-radius': 'standard', 'data-craft': 'standard', 'data-accent': 'cinnabar', 'data-ui-title': 'follow' });
   assert.equal(appearanceAttrs({ scale: 999, font: 'x' }, dark)['data-ui-scale'], 100, 'an invalid value never reaches the DOM');
 });

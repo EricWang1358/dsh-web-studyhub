@@ -26,6 +26,13 @@ test('with several decks, or none, the last deck topped up is used when it is st
   assert.deepEqual(suggestDeck({ decks: [], last: 'a' }), { deckId: '', reason: '' }, 'no decks at all');
 });
 
+test('a case deck cannot become the suggestion from its material or its last-use record', () => {
+  const rows = [...decks, { id: 'case', title: 'Case text', format: 'case-study' }];
+  const usedBy = [{ kind: 'deck', id: 'case' }];
+  assert.deepEqual(suggestDeck({ usedBy, decks: rows, last: 'case' }), { deckId: '', reason: '' });
+  assert.deepEqual(suggestDeck({ usedBy, decks: rows, last: 'b' }), { deckId: 'b', reason: 'last' });
+});
+
 test('the last deck is remembered in the browser and a blocked storage changes nothing', () => {
   const storage = memory();
   assert.equal(recallDeck(storage), '');

@@ -13,7 +13,7 @@ const m = await loadUi(`
   export { default as LiveClass, Sentence } from './ui/LiveClass.jsx';
   export { default as LiveAudioMonitor } from './ui/LiveAudioMonitor.jsx';
   export { LiveAudioHealth } from './ui/live-audio-health.js';
-  export { RECENT_CHARS, recentWindow, tidyCjk } from './ui/live-display.js';
+  export { recentWindow, tidyCjk } from './ui/live-display.js';
   export { setUiLanguage } from './ui/i18n.js';`);
 const h = React.createElement;
 const noop = () => {};
@@ -59,13 +59,21 @@ test('a Chinese sentence is shown once: the polished text, with the recognised o
   const html = render(page({}));
   const first = html.match(/<article[^>]*data-segment-id="1"[\s\S]*?<\/article>/)[0];
   assert.doesNotMatch(first, /live-chinese/);
-  assert.equal((first.match(/<p/g) || []).length, 2, 'the text, and the original inside the details');
+  assert.equal((first.match(/<p(?:\s|>)/g) || []).length, 2, 'the text, and the original inside the details');
   assert.match(first, /<details class="live-correction-original"><summary>查看识别原稿<\/summary><p>原稿<\/p>/);
   const fifth = html.match(/<article[^>]*data-segment-id="5"[\s\S]*?<\/article>/)[0];
   assert.doesNotMatch(fifth, /live-chinese/, 'a Chinese sentence that also has a (copied) translation is still one text');
   assert.equal((fifth.match(/这一句的译文重复/g) || []).length, 1);
   const fourth = html.match(/<article[^>]*data-segment-id="4"[\s\S]*?<\/article>/)[0];
   assert.match(fourth, /live-chinese/, 'an English sentence keeps its translation under it');
+});
+
+test('#1161 the marker is a pressed-state control and warmup is only offered after class', () => {
+  const item = render(h(m.Sentence, { segment: segment(1, 'A transaction commits'), onToggle: noop, onMark: noop, marked: true }));
+  assert.match(item, /<button[^>]*aria-pressed="true"[^>]*>/);
+  const onWarmup = noop;
+  assert.doesNotMatch(textOf(render(page({ status: 'live' }, { onWarmup }))), /课后热身/);
+  assert.match(textOf(render(page({ status: 'ended' }, { onWarmup }))), /课后热身/);
 });
 
 test('the transcript says one text, not original above and Chinese below, for a class that is all Chinese', () => {
@@ -179,8 +187,9 @@ test('the selection bar: 最近一段 is capped by characters, and a disabled bu
 
 test('recentWindow takes the newest sentences up to a character budget, and always at least the newest', () => {
   const s = (id, length) => ({ id, en: 'a'.repeat(length) });
-  assert.equal(m.RECENT_CHARS, 1200);
   assert.deepEqual(m.recentWindow([s(1, 100), s(2, 100), s(3, 100)]).map(x => x.id), [1, 2, 3]);
+  assert.deepEqual(m.recentWindow([s(1, 600), s(2, 600)]).map(x => x.id), [1, 2], 'exact 1,200-character budget fits');
+  assert.deepEqual(m.recentWindow([s(1, 601), s(2, 600)]).map(x => x.id), [2], '1,201 characters overflows the 1,200 budget');
   assert.deepEqual(m.recentWindow([s(1, 500), s(2, 500), s(3, 500)]).map(x => x.id), [2, 3], 'two fit in 1,200; the third would not');
   assert.deepEqual(m.recentWindow([s(1, 100), s(2, 2000)]).map(x => x.id), [2], 'one 2,000-character sentence is the window by itself');
   assert.deepEqual(m.recentWindow(Array.from({ length: 30 }, (_, i) => s(i + 1, 10))).length, 30, 'thirty short sentences are all recent: not capped at eight');
@@ -213,6 +222,14 @@ test('after the class both save buttons are always usable: no disabled button wh
   assert.doesNotMatch(footer, /aria-busy/);
 });
 
+test('English: the save button reads as an action, and the lines that send the learner to it name that same label', () => {
+  const footer = render(page({ ...ENGLISH, ...ENDED }), 'en').match(/<footer class="live-footer">[\s\S]*?<\/footer>/)[0];
+  const label = footer.match(/<button[^>]*>(?:<[^>]+>)*([^<]+)</)?.[1];
+  assert.equal(label, 'Save as source', 'the primary footer button is an action, not a progress line');
+  assert.match(textOf(footer), /“Save as source” is usually enough/, 'the proofread tooltip names the button');
+  assert.match(textOf(render(page(ENGLISH), 'en')), /choose “Save as source”/, 'the line under the end button names the button');
+});
+
 test('the one primary save says what it does, and the proofread one says how it differs (a Tooltip, never title=)', () => {
   const footer = render(page(ENDED)).match(/<footer class="live-footer">[\s\S]*?<\/footer>/)[0];
   assert.match(textOf(footer), /保存时会先补完润色和译文/);
@@ -228,7 +245,7 @@ test('a translation that failed is a small muted line on its row, never a bold l
   const row = id => html.match(new RegExp(`<article[^>]*data-segment-id="${id}"[\\s\\S]*?</article>`))[0];
   assert.doesNotMatch(html, /译文暂不可用，可重试/);
   assert.doesNotMatch(row(4), /class="live-chinese"/);
-  assert.match(row(4), /<small class="live-zh-state" data-zh-state="error">译文暂时没有<\/small>/);
+  assert.match(row(4), /<small class="live-zh-state" data-zh-state="error">这段没能翻译<\/small>/);
   assert.match(row(6), /<small class="live-zh-state" data-zh-state="pending">正在翻译…<\/small>/);
   for (const id of [2, 3]) assert.doesNotMatch(row(id), /live-zh-state|live-chinese/);
   assert.equal((textOf(html).match(/重试失败的翻译/g) || []).length, 1, 'one page-level retry');
@@ -241,7 +258,7 @@ test('a Chinese class with failed translation states shows no retry for them', (
 
 test('English: the translation line of a row is English', () => {
   const html = render(page({ ...ENGLISH, status: 'ended', segments: [segment(4, 'A partition.', { zh: '', zhState: 'error' })], total: 1, correction: null }), 'en');
-  assert.match(textOf(html), /No translation yet/);
+  assert.match(textOf(html), /This segment could not be translated/);
   assert.doesNotMatch(textOf(html), /译文/);
 });
 

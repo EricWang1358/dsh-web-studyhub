@@ -274,16 +274,22 @@ test('book -> reader -> practise -> result: a round of the reader goes back to t
   assert.equal(primaries(fromReader), 1, 'exactly one filled button on a reader round');
   assert.match(fromReader, /回到阅读/);
   assert.doesNotMatch(fromReader, /回到复习全书/);
+  // Under the score: the reader's way back is the one filled button and the page's own next step is a plain button after it.
   const readerNext = buttonsOf(nextBlock(fromReader));
-  assert.equal(readerNext.length, 1, 'the next step alone: the reader\'s way back is the one way back');
-  assert.equal(readerNext[0].text, '继续学习');
-  assert.match(readerNext[0].cls, /sh-btn--secondary/);
+  assert.equal(readerNext.length, 2, 'the way back and the next step, nothing else');
+  assert.match(readerNext[0].cls, /sh-btn--primary/);
+  assert.match(readerNext[0].text, /^回到阅读/);
+  assert.equal(readerNext[1].text, '继续学习');
+  assert.match(readerNext[1].cls, /sh-btn--secondary/);
   assert.doesNotMatch(fromReader, /返回资料/, 'the generic return button is not drawn beside the reader\'s way back');
   assert.match(fromReader, /coach-debrief/, 'the 点评 card is still there');
   for (const [label, extra] of [['继续这个范围', { kind: 'scope' }], ['继续学习', {}]]) {
     const html = reader({ coach: { destination: destination(label, extra) } });
     assert.equal(primaries(html), 1, label);
-    assert.equal(buttonsOf(nextBlock(html))[0].text, label);
+    const steps = buttonsOf(nextBlock(html));
+    assert.match(steps[0].text, /^回到阅读/, label);
+    assert.equal(steps[1].text, label, label);
+    assert.match(steps[1].cls, /sh-btn--secondary/, label);
   }
   // A next step that is only another place to go back to is dropped, as with the book's way back.
   const backOnly = reader({ coach: { destination: destination('回到学习路径', { reason: 'scope-done' }) } });
@@ -301,14 +307,18 @@ test('book -> reader -> practise -> result: a round of the reader goes back to t
   assert.equal(filled.length, 1);
   assert.match(filled[0].text, /^回到阅读/, 'and it is 回到阅读');
   assert.equal(buttonsOf(nested).filter((button) => /回到复习全书/.test(button.text)).length, 0, 'the book\'s way back is not drawn at all here');
-  assert.doesNotMatch(nested, /reading-result__place">回到/, 'and it has no second line');
-  assert.doesNotMatch(buttonsOf(nextBlock(nested)).map((button) => button.text).join('|'), /←|回到阅读/, 'nothing else goes back beside the reader\'s way back');
+  assert.match(nested, /reading-result__place">回到「Hash indexes」/, 'the second line names the section the reader goes back to');
+  assert.doesNotMatch(nested, /reading-result__place">回到 1\.2\.2/, 'and not the book point behind it');
+  const nestedNext = buttonsOf(nextBlock(nested)).map((button) => button.text);
+  assert.equal(nestedNext.filter((text) => /回到阅读/.test(text)).length, 1, 'one way back under the score');
+  assert.equal(nestedNext.length, 2, 'and only the next step beside it');
+  assert.doesNotMatch(nestedNext.join('|'), /←/, 'no typed arrow');
   assert.doesNotMatch(nested, /review-return/, 'the header does not add a second way back: 回到阅读 below is the main button');
   // A round started from the book page itself still goes back to the book.
   assert.match(result(bookTrail()), /回到复习全书/);
 });
 
-test('during a round started in the book the way back is in the header only, not a second time under the card; the other trails keep theirs', () => {
+test('during a round the way back is in the header only, in the words of the page it leads to, and never a second time under the card', () => {
   setUiLanguage('zh');
   const running = (extra = {}) => result({ run: { complete: false, answered: 1 }, ...bookTrail(extra) });
   const html = running();
@@ -317,12 +327,14 @@ test('during a round started in the book the way back is in the header only, not
   const outline = running({ contextKind: 'outline', contextPlace: '', contextReturnLabel: '回到总纲' });
   assert.doesNotMatch(outline, /review-detour/);
   assert.match(outline, /aria-label="回到总纲"/);
-  // Any other trail keeps its quiet pill under the card.
+  // Any other trail's way back is the header's too, in its own words: a note's.
   const other = result({ run: { complete: false, answered: 1 }, contextKind: 'notes', contextReturnLabel: '返回笔记', onReturnContext: noop });
-  assert.match(other, /review-detour/);
-  // A nested round (a detour from the inbox) keeps its own pill.
+  assert.doesNotMatch(other, /review-detour/);
+  assert.match(other, /aria-label="返回笔记"/);
+  // A nested round (a detour from the inbox) keeps its own words, in the same one place.
   const detour = running({ detour: { runId: 'outer', index: 2, title: '课程' }, onReturnFromDetour: noop, contextReturnLabel: undefined });
-  assert.match(detour, /review-detour/);
+  assert.doesNotMatch(detour, /review-detour/);
+  assert.match(detour, /aria-label="回到之前的第 3 题"/);
 });
 
 test('a round started in the book without a next step to offer still has its way back; the 点评 card keeps its button, plain', () => {
@@ -335,14 +347,14 @@ test('a round started in the book without a next step to offer still has its way
   assert.equal(primaries(html), 1, 'and it is not a second filled button');
 });
 
-test('a round started on the 总纲 says 回到总纲 (no second line); every other trail keeps its next step as the main button and the header\'s 返回学习库', () => {
+test('a round started on the 总纲 says 回到总纲 (no second line); a trail without a way back of its own keeps its next step as the main button and the header\'s 返回学习库', () => {
   setUiLanguage('zh');
   const outline = result(bookTrail({ contextKind: 'outline', contextPlace: '', contextReturnLabel: '回到总纲' }));
   const [back] = buttonsOf(nextBlock(outline));
   assert.equal(back.text, '回到总纲');
   assert.doesNotMatch(outline, /返回学习库/);
   assert.doesNotMatch(outline, /review-return/);
-  for (const kind of ['library', 'notes', 'review', 'sources', '']) {
+  for (const kind of ['library', 'notes', 'review', '']) {
     const html = result({ contextKind: kind, contextReturnLabel: '返回学习库首页', onReturnContext: noop });
     // The gear beside the next-round button (本轮设置, #1010) is not a way anywhere: it is left out of the order of the buttons that are.
     const [first, second] = buttonsOf(nextBlock(html)).filter((button) => !/round-setup__trigger/.test(button.cls));
@@ -356,6 +368,14 @@ test('a round started on the 总纲 says 回到总纲 (no second line); every ot
     assert.doesNotMatch(html, /review-return/, `${kind}: the header does not say it twice`);
   }
   assert.doesNotMatch(result({ contextKind: 'book', contextPlace: 'x' }), /reading-result__return/, 'without a way to go back there is no button for it');
+  // A round started on the materials page goes back there (ui/review/way-back.js LABELS): 返回资料 is its one filled button, the next step plain after it.
+  const sources = result({ contextKind: 'sources', contextReturnLabel: '返回学习库首页', onReturnContext: noop });
+  const [materialsBack, on] = buttonsOf(nextBlock(sources)).filter((button) => !/round-setup__trigger/.test(button.cls));
+  assert.match(materialsBack.cls, /sh-btn--primary/, 'sources');
+  assert.equal(materialsBack.text, '返回资料', 'sources');
+  assert.equal(on.text, '继续学习', 'sources');
+  assert.match(on.cls, /sh-btn--secondary/, 'sources');
+  assert.doesNotMatch(sources, /review-return/, 'sources: the header does not say it twice');
 });
 
 test('English: the way back to the book and the 总纲 and its second line are translated', () => {
@@ -388,3 +408,50 @@ test('a round nested inside a book round (a prerequisite round, a detour from th
 });
 
 /* The autopilot countdown does not take the learner past a way back (the book's or the reader's) either: tests/review-autopilot-way-back.test.mjs runs the real page in Chromium. */
+
+/* ---------- #1687: a round with wrong answers leads with practising them ---------- */
+
+const missed = (n) => Array.from({ length: n }, (_, index) => ({ deckId: 'd1', cardId: `m${index}`, topic: 'Context', prompt: `m${index}?` }));
+
+test('#1687: with wrong answers the one filled button practises them and the next step is a plain button after it; nothing wrong leaves the page as it was', () => {
+  setUiLanguage('zh');
+  const two = result({ run: { missedCards: missed(2) } });
+  const [first, second] = buttonsOf(nextBlock(two)).filter((button) => !/round-setup__trigger/.test(button.cls));
+  assert.equal(primaries(two), 1, 'exactly one filled button on the page');
+  assert.match(first.cls, /sh-btn--primary/);
+  assert.equal(first.text, '重练这 2 道错题');
+  assert.match(second.cls, /sh-btn--secondary/);
+  assert.equal(second.text, '继续学习', 'the next step is still there, plain');
+  assert.equal(buttonsOf(nextBlock(result({ run: { missedCards: missed(1) } })))[0].text, '重练这道错题');
+  // The next course batch and the way back to the path go second too.
+  const course = result({ run: { missedCards: missed(2), course: { name: '网络', next: { label: 'x', fresh: 3 }, learned: 1, cards: 5 } } });
+  assert.deepEqual(buttonsOf(nextBlock(course)).filter((button) => !/round-setup__trigger/.test(button.cls)).map((button) => [button.text, /sh-btn--primary/.test(button.cls)]),
+    [['重练这 2 道错题', true], ['继续课程下一批', false]]);
+  const path = result({ run: { missedCards: missed(2) }, coach: { destination: destination('回到学习路径', { reason: 'scope-done' }) } });
+  assert.equal(buttonsOf(nextBlock(path))[0].text, '重练这 2 道错题');
+  assert.equal(primaries(path), 1);
+  // Without a next step of the page the 点评 card's own button is plain beside it.
+  const none = result({ run: { missedCards: missed(2) }, coach: { destination: undefined } });
+  assert.equal(primaries(none), 1);
+  assert.equal(buttonsOf(nextBlock(none))[0].text, '重练这 2 道错题');
+  // Nothing wrong: unchanged.
+  assert.equal(buttonsOf(nextBlock(result({ run: { missedCards: [] } })))[0].text, '继续学习');
+});
+
+test('#1687: a round with its own way back (book, 总纲, reader, learning flow, detour, original question) keeps that way back as the filled button', () => {
+  setUiLanguage('zh');
+  const reading = { sourceId: 's1', sectionTitle: 'Hash indexes', scope: { kind: 'chapter', count: 4 }, before: { percent: 41, total: 5 }, after: { percent: 58, total: 5 } };
+  const cases = {
+    book: result(bookTrail({ run: { missedCards: missed(2) } })),
+    outline: result(bookTrail({ contextKind: 'outline', contextPlace: '', contextReturnLabel: '回到总纲', run: { missedCards: missed(2) } })),
+    reader: result({ run: { reading, missedCards: missed(2) }, onReturnToReading: noop }),
+    flow: result({ run: { missedCards: missed(2), workflow: { sessionId: 's', stepIndex: 0, stepCount: 3, stepTitle: 'x', current: true } }, onBackToWorkflow: noop }),
+    detour: result({ run: { missedCards: missed(2) }, detour: { runId: 'outer', index: 2, title: '课程' }, onReturnFromDetour: noop }),
+    original: result({ run: { returnTo: 'orig', missedCards: missed(2) }, coach: { destination: destination('回到原题', { kind: 'original', runId: 'orig' }) } }),
+  };
+  for (const [kind, html] of Object.entries(cases)) {
+    assert.equal(primaries(html), 1, kind);
+    const filled = buttonsOf(html).find((button) => /sh-btn--primary/.test(button.cls));
+    assert.doesNotMatch(filled.text, /重练/, `${kind}: the filled button is still the way back`);
+  }
+});

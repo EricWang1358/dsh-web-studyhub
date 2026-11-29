@@ -8,7 +8,7 @@ import { buildPreview } from '../scripts/build.mjs';
 import { launchChromium } from '../scripts/qa/browser.mjs';
 import { openPage, startLateServer } from '../scripts/qa/layout-late.mjs';
 import { BOOK_COURSE, seedBookFixture } from './helpers/book-fixtures.mjs';
-import { revealNavRow } from '../scripts/qa/nav-reveal.mjs';
+import { revealCourseView, revealNavRow } from '../scripts/qa/nav-reveal.mjs';
 
 /* 复习全书 S1, the frame (docs/review-book.md "Open it", "The book bar", "More", "The contents", "Where you were") in the real page at 1280 and 420 px, on the
    ArchSS-like fixture (sixteen points, no questions): no standing mode switch; the bar sticks under the app's top bar while the point scrolls and its line says how
@@ -24,13 +24,20 @@ const headingTop = (page, hid) => page.evaluate(id => Math.round(document.getEle
 const scrollBy = (page, dy) => page.evaluate(by => { document.querySelector('.study-app').scrollTop += by; }, dy);
 /** The sidebar's 复习全书 (at 420 the rail may sit aside: the press is dispatched). */
 const fromSidebar = async page => {
-  await (await revealNavRow(page, 'book')).dispatchEvent('click');
+  await (await revealCourseView(page, 'book')).click();
   await page.locator('[data-book-point]').first().waitFor({ timeout: 30000 });
 };
 /** 更多 › an item (pressed like the learner's click: the menu closes on any scroll). */
 const more = async (page, name) => {
   await page.locator('.book-bar__more').evaluate(element => element.click());
   await page.getByRole('menuitem', { name }).click();
+};
+/** 更多 › 整本书工具… › a tool: the low-frequency ones live in that dialog (#1753), which closes as it acts. */
+const tool = async (page, name) => {
+  await more(page, '整本书工具…');
+  const dialog = page.locator('dialog.book-more__dialog');
+  await dialog.getByRole('button', { name, exact: true }).click();
+  await dialog.waitFor({ state: 'detached' });
 };
 
 test('复习全书 frame: the sticky bar, no mode switch, 更多 › 翻看 and back, the place kept across a reload, an entry wins, the re-read on return, the narrow 目录 (1280 and 420 px)', { timeout: 480000 }, async t => {
@@ -87,10 +94,10 @@ test('复习全书 frame: the sticky bar, no mode switch, 更多 › 翻看 and 
       assert.equal(check, 'false', `${width}px: 整章连着读 is reached by ↓ and is off`);
       await page.keyboard.press('Escape');
       await page.locator('[role="menu"]').waitFor({ state: 'detached' });
-      // 更多 › 展开 / 收起这个知识点的 AI 段落 (the point's long block starts folded), the same words as 我的's link.
-      await more(page, '展开这个知识点的 AI 段落');
+      // 更多 › 整本书工具… › 展开 / 收起这个知识点的 AI 段落 (the point's long block starts folded), the same words as 我的's link.
+      await tool(page, '展开这个知识点的 AI 段落');
       await page.waitForFunction(() => document.querySelectorAll('[data-book-point] .book-ai:not([data-ai-folded])').length > 0);
-      await more(page, '收起这个知识点的 AI 段落');
+      await tool(page, '收起这个知识点的 AI 段落');
       await page.waitForFunction(() => document.querySelectorAll('[data-book-point] .book-ai:not([data-ai-folded])').length === 0);
       // 更多 › 出一套模拟卷… asks at once in a dialog; this book has no single or multiple choice question, and 知道了 closes it.
       await more(page, /^出一套模拟卷/);
@@ -144,11 +151,12 @@ Written by the main chat at ${width}.` });
 
       // An entry's target wins over the kept place: the home's 期末一周 card opens the book at its point.
       await (await revealNavRow(page, 'library')).dispatchEvent('click');
-      const card = page.locator('.crunch-card .crunch-day__point').first();
-      // This library has a book and no deck of the learner's own, so the home opens on the first-run line (3.6), which holds the 期末一周 card back;
-      // 以后再说 folds the line and the home, its 期末一周 card included, is back.
-      await page.locator('.crunch-card .crunch-day__point, [data-first-run="later"]').first().waitFor({ timeout: 30000 });
+      const summary = page.locator('[data-tour="home-study-plans"] > summary');
+      const card = page.locator('[data-tour="home-study-plans"] .crunch-card .crunch-day__point').first();
+      // The library has a book and no deck of the learner's own. Fold the first-run line before opening the home study-plan disclosure.
+      await page.locator('[data-tour="home-study-plans"] > summary, [data-first-run="later"]').first().waitFor({ timeout: 30000 });
       if (await page.locator('[data-first-run="later"]').count()) await page.locator('[data-first-run="later"]').click();
+      await summary.click();
       await card.waitFor({ timeout: 30000 });
       const target = await card.getAttribute('data-point');
       assert.notEqual(target, points[2].hid, 'the card points elsewhere than the kept place');

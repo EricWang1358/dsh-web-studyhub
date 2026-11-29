@@ -11,12 +11,13 @@ import type { HostClient, PageId, StudySnapshot, UiLanguage } from '../types/con
 import type { AssistantCardContext } from '../state/store.js';
 import { t, useTuiStore } from '../state/store.js';
 import { tryAction, type ReviewRun } from '../host/sample-actions.js';
+import { persistCardQaToFollowupAndNote } from '../host/ai-dialogue.js';
 import { atomicWriteExportText, defaultBackupFilePath } from '../host/atomic-write.js';
 import { SET_ERROR_REASON_ACTION, errorReasonArgs, errorReasonName, type ErrorReasonTarget } from './error-reason-intent.js';
 import { reasonLabel } from '../views/wrongbook/helpers.js';
 import { buildDailyQuestionNoteTitle, skipTargetIndex } from '../views/review/review-helpers.js';
 import type { ErrorReasonId } from '../views/wrongbook/types.js';
-import { countsAsCorrect, gradeLabel, gradeShortLabel } from '../grade-scale.js';
+import { askForGrade, countsAsCorrect, gradeLabel, gradeShortLabel, gradeVerdictLabel } from '../grade-scale.js';
 import type { AssistantIntent } from './assistant-intent.js';
 
 export interface AssistantUndoHook {
@@ -100,8 +101,13 @@ export async function executeAssistantReadAction(
     if (items.length === 0) {
       return {
         succeeded: true,
-        actionSummary: t(lang, '已完成：查找同类题', 'Done: similar lookup'),
-        text: t(lang, '当前题库中暂未找到与本题匹配的同类题。', 'No matching similar questions found in the library.'),
+        // A read-only lookup that matched nothing changed no data, so it must not read as 「已完成」 (#1354).
+        actionSummary: t(lang, '未找到同类题（只读查询）', 'No similar questions found (read-only)'),
+        text: t(
+          lang,
+          '当前题库中暂未找到与本题匹配的同类题，未改动任何数据；可以换个说法再试。',
+          'No matching similar questions in the library; nothing changed. Try rephrasing.',
+        ),
       };
     }
     const lines = items.slice(0, 3).map((it, idx) => `${idx + 1}. ${String(it.prompt || '').trim()}${it.topic ? `（${it.topic}）` : ''}`);
@@ -512,10 +518,11 @@ export async function executeAssistantWriteAction(
         const promptText = String(intent.params.prompt || cardCtx?.prompt || '').trim();
         const answerText = String(intent.params.answer || cardCtx?.answer || '').trim();
         const expText = String(intent.params.explanation || cardCtx?.explanation || '').trim();
+        if (!promptText) return needCardOutcome(lang, '导出当前错题', 'export the current wrong card');
         const md = [
           `# ${t(lang, '单题错题导出', 'Wrong Card Export')}`,
           '',
-          `1. ${promptText || t(lang, '当前题目', 'Current question')}`,
+          `1. ${promptText}`,
           ...(answerText ? [`   - ${t(lang, '标准答案', 'Answer')}：${answerText}`] : []),
           ...(expText ? [`   - ${t(lang, '解析', 'Explanation')}：${expText}`] : []),
           '',
@@ -535,9 +542,28 @@ export async function executeAssistantWriteAction(
         'wrongbook',
         { course: intent.params.course ?? '*', view: 'weak', offset: 0, limit },
       );
+      // A failed read must not be written out as an "empty export" and called 「已完成」 (#1354).
+      if (!wb.ok) {
+        return {
+          succeeded: false,
+          actionSummary: t(lang, '读取错题本失败', 'Could not read the wrong-book'),
+          text: wb.error?.message || t(lang, '读取错题本失败，未写出导出文件，请稍后重试。', 'Could not read the wrong-book; no file was written.'),
+        };
+      }
       const items = Array.isArray(wb.value?.items) ? wb.value.items : [];
       const total = typeof wb.value?.total === 'number' ? wb.value.total : items.length;
       const truncated = total > items.length;
+      if (items.length === 0) {
+        return {
+          succeeded: false,
+          actionSummary: t(lang, '没有可导出的错题', 'No wrong cards to export'),
+          text: t(
+            lang,
+            '当前范围内没有错题，未写出导出文件；先做几道题再来导出。',
+            'No wrong cards in this scope; no file was written. Try a few questions first.',
+          ),
+        };
+      }
       const md = [
         `# ${t(lang, '错题本导出', 'Wrong-Book Export')}`,
         ...(truncated
@@ -547,12 +573,10 @@ export async function executeAssistantWriteAction(
             ]
           : []),
         '',
-        ...(items.length > 0
-          ? items.map(
-              (it, idx) =>
-                `${idx + 1}. ${String(it.prompt || '').trim()}${it.errorReason ? t(lang, `（错因：${reasonLabel(it.errorReason, lang)}）`, ` (reason: ${reasonLabel(it.errorReason, lang)})`) : ''}`,
-            )
-          : [t(lang, '当前暂无错题记录。', 'No wrong cards found.')]),
+        ...items.map(
+          (it, idx) =>
+            `${idx + 1}. ${String(it.prompt || '').trim()}${it.errorReason ? t(lang, `（错因：${reasonLabel(it.errorReason, lang)}）`, ` (reason: ${reasonLabel(it.errorReason, lang)})`) : ''}`,
+        ),
         '',
       ].join('\n');
       const outPath = defaultBackupFilePath(root, 'studyhub-wrongbook', 'md');
@@ -562,7 +586,11 @@ export async function executeAssistantWriteAction(
         : '';
       return {
         succeeded: true,
-        actionSummary: `已完成：导出 ${items.length} 道错题${truncated ? `/${total}` : ''}`,
+        actionSummary: t(
+          lang,
+          `已完成：导出 ${items.length} 道错题${truncated ? `/${total}` : ''}`,
+          `Done: exported ${items.length} wrong card(s)${truncated ? `/${total}` : ''}`,
+        ),
         text: t(lang, `已导出 ${items.length} 道错题至 ${saved.path}${truncNote}`, `Exported ${items.length} cards to ${saved.path}${truncNote}`),
         toast: { message: t(lang, `已导出至 ${saved.path}`, `Exported to ${saved.path}`), tone: truncated ? 'warning' : 'success' },
       };
@@ -602,8 +630,6 @@ export async function executeAssistantWriteAction(
 
     case 'note.qa.add': {
       if (!cardId || !deckId) return needCardOutcome(lang, '存到笔记', 'save to notes');
-      // `note.qa.add` looks the Q&A up by `followupId` and throws when it is missing, so the
-      // follow-up is saved first and a failure stops here (#1447, mirrors `AiHelpDrawer`).
       const answerText = String(lastAssistantReply ?? '').trim().slice(0, 8000);
       if (!answerText) {
         return {
@@ -613,44 +639,29 @@ export async function executeAssistantWriteAction(
         };
       }
       const questionText = (String(lastLearnerQuestion ?? '').trim() || t(lang, '帮我理解这道题', 'Help me understand this question')).slice(0, 1000);
-      const fuRes = await tryAction<{ item?: { id?: string } }>(host, 'card.followup.add', {
-        deckId,
-        cardId,
-        question: questionText,
-        answer: answerText,
-        source: 'assistant',
-        silent: true,
-        replace: true,
-      });
-      const followupId = fuRes.ok ? fuRes.value?.item?.id : undefined;
-      if (!followupId) {
-        return {
-          succeeded: false,
-          actionSummary: t(lang, '保存问答失败', 'Failed to save the Q&A'),
-          text: fuRes.error?.message || t(lang, '保存问答到本题失败，未写入笔记。', 'Could not save the Q&A to this card; nothing was written to notes.'),
-        };
-      }
       const decks = Array.isArray(snapshot?.decks) ? snapshot.decks : [];
       const noteTitle = buildDailyQuestionNoteTitle(
         { deckId, index: 0, card: null } as unknown as ReviewRun,
         decks,
         lang,
       );
-      const res = await tryAction<{ status?: string; note?: { title?: string } }>(host, 'note.qa.add', {
-        title: noteTitle,
+      const saved = await persistCardQaToFollowupAndNote({
+        host,
         deckId,
         cardId,
-        followupId,
-        language: lang,
+        question: questionText,
+        answer: answerText,
+        noteTitle,
+        lang,
       });
-      if (!res.ok) {
+      if (!saved.ok || !saved.noteSaved) {
         return {
           succeeded: false,
           actionSummary: t(lang, '写入笔记失败', 'Save to notes failed'),
-          text: res.error?.message || t(lang, '保存到学习笔记失败，请重试。', 'Failed to save to study notes.'),
+          text: saved.error || t(lang, '保存到学习笔记失败，未写入数据，请重试。', 'Failed to save to study notes; nothing written.'),
         };
       }
-      const title = res.value?.note?.title || noteTitle;
+      const title = saved.noteTitle || noteTitle;
       return {
         succeeded: true,
         actionSummary: t(lang, '已存入学习笔记', 'Saved to study notes'),
@@ -701,7 +712,7 @@ export async function executeAssistantWriteAction(
         return {
           succeeded: false,
           actionSummary: t(lang, '未指定分数', 'No grade given'),
-          text: t(lang, '请告诉我改成几分（0–5，3 分及以上算掌握）。', 'Tell me the grade to set (0–5; 3 and above counts as correct).'),
+          text: askForGrade(lang),
         };
       }
       const res = await tryAction<ReviewRun>(host, 'review.grade.adjust', {
@@ -720,18 +731,15 @@ export async function executeAssistantWriteAction(
       // The backend decides: `grade >= 3` is correct (`lib/contexts/study/grading-ops.js`).
       const feedback = res.value?.feedback as { correct?: boolean } | null | undefined;
       const countedCorrect = typeof feedback?.correct === 'boolean' ? feedback.correct : countsAsCorrect(grade);
+      const verdict = gradeVerdictLabel(countedCorrect, lang);
       // The result repeats what the grade means (#1459): 0 and 1 are different answers, not one “wrong”.
       const meaning = gradeLabel(grade, lang);
       const meaningShort = gradeShortLabel(grade, lang);
       if (res.value) deps.applyRun?.(res.value);
       return {
         succeeded: true,
-        actionSummary: countedCorrect
-          ? t(lang, `已改判为 ${grade} 分 · ${meaningShort}（判定为掌握）`, `Adjusted to ${grade} · ${meaningShort} (counts as correct)`)
-          : t(lang, `已改判为 ${grade} 分 · ${meaningShort}（仍算未掌握）`, `Adjusted to ${grade} · ${meaningShort} (still not mastered)`),
-        text: countedCorrect
-          ? t(lang, `已完成：本题评分已改判为 ${grade} 分（${meaning}，判定为掌握）并重算复习计划。`, `Adjusted to ${grade} — ${meaning} (correct) — and rescheduled.`)
-          : t(lang, `已完成：本题评分已改判为 ${grade} 分（${meaning}，仍算未掌握），已安排在后面重练。`, `Adjusted to ${grade} — ${meaning} (still not mastered); it was queued for a retry.`),
+        actionSummary: t(lang, `已改判为 ${grade} 分 · ${meaningShort}（${verdict}）`, `Adjusted to ${grade} · ${meaningShort} (${verdict})`),
+        text: t(lang, `本题评分已改为 ${grade} 分（${meaning}，${verdict}），复习计划已重算。`, `Adjusted to ${grade} — ${meaning} (${verdict}). The review schedule has been recalculated.`),
         toast: { message: t(lang, `评分已改判为 ${grade} 分（${meaningShort}）`, `Grade adjusted to ${grade} (${meaningShort})`), tone: 'success' },
       };
     }
@@ -817,7 +825,8 @@ export async function executeAssistantWriteAction(
           label: t(lang, '恢复斩题', 'Restore slain card'),
           run: async () => {
             // `card.restore` is refused when the original deck is full or archived: say so, never "已撤销" (#1447).
-            const back = await tryAction(host, 'card.restore', { cardId });
+            // `deckId` is the deck the question was slain from: with two slain questions of one id, the undo restores this one.
+            const back = await tryAction(host, 'card.restore', { deckId, cardId });
             checkedUndo(back, lang, '恢复失败，题目仍在斩题组。', 'Restore failed; the card is still in the Slain deck.');
             return t(lang, '已撤销：题目已恢复到原题组。', 'Undone: card restored to original deck.');
           },
@@ -921,70 +930,6 @@ export async function executeAssistantWriteAction(
         actionSummary: t(lang, '已撤销上一题评分', 'Undid last rating'),
         text: t(lang, '已完成：已撤销本轮最近一次作答评分并恢复进度。', 'Undid the last rating in this round.'),
         toast: { message: t(lang, '已撤销上一题评分', 'Undid last rating'), tone: 'success' },
-      };
-    }
-
-    case 'review.queue.edit': {
-      if (!runId || !cardId) return needCardOutcome(lang, '调整本轮题序', 'reorder the queue');
-      // `remove` is refused for an answered (or grading) question while `add` still appends a copy,
-      // so an answered card would silently duplicate. Read the round first and refuse honestly (#1447).
-      const got = await tryAction<ReviewRun>(host, 'review.get', { runId });
-      if (!got.ok || !got.value) {
-        return {
-          succeeded: false,
-          actionSummary: t(lang, '读取本轮失败', 'Could not read the round'),
-          text: got.error?.message || t(lang, '无法读取本轮练习进度，请稍后重试。', 'Could not read this round.'),
-        };
-      }
-      const run = got.value;
-      const runDeckId = run.navigation?.find((item) => item.index === run.index)?.deckId || deckId;
-      const ref = { ...(runDeckId ? { deckId: runDeckId } : {}), cardId };
-      if (run.feedback) {
-        return {
-          succeeded: false,
-          actionSummary: t(lang, '本题已作答，未调整题序', 'Question already answered'),
-          text: t(
-            lang,
-            '这道题已经作答，挪到末尾会在本轮多出一道重复题，所以没有改动。按 [n] 继续下一题即可。',
-            'This question is already answered; moving it would add a duplicate, so nothing changed. Press [n] for the next question.',
-          ),
-        };
-      }
-      const res = await tryAction<ReviewRun & { kept?: Array<{ cardId?: string; reason?: string }> }>(host, 'review.queue.edit', {
-        runId,
-        remove: [ref],
-        add: [ref],
-        position: 'end',
-        allowCurrent: true,
-      });
-      if (!res.ok) {
-        return {
-          succeeded: false,
-          actionSummary: t(lang, '调整题序失败', 'Queue edit failed'),
-          text: res.error?.message || t(lang, '当前题目已作答或无法移动，未调整题序。', 'Could not move this card in the queue.'),
-        };
-      }
-      const kept = Array.isArray(res.value?.kept) ? res.value.kept : [];
-      if (kept.some((item) => item?.cardId === cardId)) {
-        // The backend kept the question (still on screen / being graded) but appended the copy:
-        // take the copy back out so the round is unchanged, and say the move did not happen.
-        await tryAction(host, 'review.queue.edit', { runId, remove: [ref] });
-        return {
-          succeeded: false,
-          actionSummary: t(lang, '未调整题序', 'Not moved'),
-          text: t(
-            lang,
-            '这道题暂时不能挪动（已作答或正在批改），本轮题序未变。',
-            'This question cannot move right now (answered or being graded); the round is unchanged.',
-          ),
-        };
-      }
-      if (res.value) deps.applyRun?.(res.value);
-      return {
-        succeeded: true,
-        actionSummary: t(lang, '已将本题挪到本轮最后', 'Moved card to end'),
-        text: t(lang, '已完成：本题已移至本轮练习队列末尾。', 'Moved this question to the end of the round.'),
-        toast: { message: t(lang, '已挪到本轮最后', 'Moved to end of queue'), tone: 'success' },
       };
     }
   }

@@ -1,7 +1,7 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ui, uiFormat } from './i18n.js';
 import { useInjectCss } from './shared.js';
-import { Field, IconButton, ScrollWindow, TextInput, Tooltip, useDismiss } from './components/index.js';
+import { Button, Field, IconButton, ScrollWindow, TextInput, Tooltip, useDismiss } from './components/index.js';
 import { groupCourseNames, isParkedCourse, rankCourses } from './course-names.js';
 import css from './course-field.css';
 
@@ -131,18 +131,18 @@ export default function CourseField({ courses = [], value = '', onChange, multip
     else if (event.key === 'Enter' && open && activeRow) { event.preventDefault(); activate(activeRow); }
     else if (event.key === 'Escape' && open) { event.preventDefault(); event.stopPropagation(); setOpen(false); }
   };
-  const chip = (course, text = course.name) => <button type="button" key={course.name} className={`course-field__pick${isParkedCourse(course) ? ' is-parked' : ''}`} aria-pressed={chosen.includes(course.name)}
+  const chip = (course, text = course.name) => <Button variant="surface" key={course.name} className={`course-field__pick${isParkedCourse(course) ? ' is-parked' : ''}`} aria-pressed={chosen.includes(course.name)}
     title={course.name} aria-label={text === course.name ? undefined : course.name} disabled={disabled} onClick={() => pick(course.name)}>
-    <span className="course-field__pick-name">{text}</span></button>;
+    <span className="course-field__pick-name">{text}</span></Button>;
   const groupChip = entry => {
     const inside = entry.chapters.some(item => chosen.includes(item.course.name)) || chosen.includes(entry.parent.name);
     const isOpen = expanded === entry.key;
-    return <button type="button" key={`group:${entry.key}`} className={`course-field__pick course-field__pick--group${inside ? ' has-chosen' : ''}`}
+    return <Button variant="surface" key={`group:${entry.key}`} className={`course-field__pick course-field__pick--group${inside ? ' has-chosen' : ''}`}
       aria-expanded={isOpen} aria-controls={isOpen ? chaptersId : undefined} title={entry.name} disabled={disabled}
       onClick={() => { if (!isOpen) pick(entry.parent.name); setExpanded(isOpen ? null : entry.key); }}>
       <span className="course-field__pick-name">{entry.name}</span>
       <span className="course-field__pick-meta">{`· ${uiFormat('{0} 章', [entry.chapters.length])}`}</span>
-    </button>;
+    </Button>;
   };
   const chips = large ? entries.slice(0, MAX_CHIPS) : [];
   const expandedEntry = entries.find(entry => entry.type === 'group' && entry.key === expanded);
@@ -169,9 +169,9 @@ export default function CourseField({ courses = [], value = '', onChange, multip
     </Field>
     {names.length > 0 && <div className="course-field__picks" role="group" aria-label={ui('已有课程')}>
       {large ? chips.map(entry => entry.type === 'group' ? groupChip(entry) : chip(entry.course)) : [...liveList, ...parkedList].map(course => chip(course))}
-      {large && <button type="button" className="course-field__pick course-field__more" aria-expanded={open} aria-controls={panelId} disabled={disabled}
+      {large && <Button variant="surface" className="course-field__pick course-field__more" aria-expanded={open} aria-controls={panelId} disabled={disabled}
         onClick={() => { setOpen(state => !state); input.current?.focus(); }}>
-        {uiFormat('全部课程 ({0})', [names.length])}<span className="course-field__caret" aria-hidden="true" /></button>}
+        {uiFormat('全部课程 ({0})', [names.length])}<span className="course-field__caret" aria-hidden="true" /></Button>}
     </div>}
     {expandedEntry && !open && <div className="course-field__chapters" id={chaptersId} role="group" aria-label={uiFormat('「{0}」的章节', [expandedEntry.name])}>
       {chip(expandedEntry.parent)}

@@ -11,6 +11,7 @@ import { GeminiTiers } from "../lib/gemini.js";
 import { clock, excerptText, quickDocuments } from "../lib/live-save.js";
 import { StudyService } from "../lib/service.js";
 import { localizeAppMessage } from "../lib/application-messages.js";
+import { createFakeModel } from "../scripts/fake-model.mjs";
 
 const FREE = "AIzaLiveFreeKey_00000000000000001", PAID = "AIzaLivePaidKey_00000000000000002";
 const pcm = (ms) => Buffer.alloc(ms * 32);
@@ -81,7 +82,15 @@ test("Chinese speech still goes through Simplified Chinese translation", async (
 
 test("persisted sessions without a translator settle without waiting forever", async () => {
   const live = session(socketClass(healthy), { translate: null, saved: { segments: [{ id: 1, en: 'Pending', zh: '', zhState: 'pending' }] } });
-  await Promise.race([live.settled(), new Promise((_, reject) => setTimeout(() => reject(new Error('settled timed out')), 100))]);
+  let timer;
+  const outcome = await Promise.race([
+    live.settled().then(() => 'settled'),
+    new Promise((resolve) => { timer = setTimeout(() => resolve('timeout'), 1000); }),
+  ]).finally(() => clearTimeout(timer));
+  assert.equal(outcome, 'settled');
+  assert.equal(live.segments[0].zhState, 'error');
+  assert.equal(live.segments[0].zh, '');
+  assert.equal(live.snapshot().translating, 0);
 });
 
 test("disk snapshots serialize writes and expose a storage failure", async () => {
@@ -603,9 +612,10 @@ test("live.* actions: start, stream audio, poll text and translation, stop", asy
 });
 
 test("selected sentences become a source and a generation job while the class continues", async (t) => {
-  const prompts = [];
-  const { service, Socket } = await serviceFixture(t, { complete: async (system, prompt) => { prompts.push(prompt); throw new Error("stop after reading"); } });
-  // This model only stands in for question generation; the live translation is Gemini here, not that model.
+  const prompts = [], fake = createFakeModel();
+  // This model only stands in for question generation; the live translation is Gemini here, not that model. It answers, so the run really writes a draft:
+  // #1161 keeps the excerpt material only once a draft holds questions (tests/audio-family-baseline-live.test.mjs), so a failing model would leave none to read.
+  const { service, Socket } = await serviceFixture(t, { complete: async (system, prompt, options) => { prompts.push(prompt); return fake(system, prompt, options); } });
   await service.call("audio.settings.set", { textProvider: "gemini" });
   const { id } = await service.call("live.start", { title: "Databases week 5", course: 'Databases' });
   for (const text of [

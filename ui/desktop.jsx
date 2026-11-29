@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import baseStylesCss from './styles.js';
 import appearanceThemesCss from './appearance-themes.css';
 import appearanceCraftCss from './appearance-craft.css';
+import appearanceMinimalCss from './appearance-minimal.css';
 import accentCss from './accent.css';
 import audioDashboardCss from './audio-dashboard.css';
 import App from './App.jsx';
@@ -56,11 +57,11 @@ const DESKTOP_SHELL_CSS = `
 }
 `;
 
-const GLOBAL_CSS = [baseStylesCss, appearanceThemesCss, appearanceCraftCss, accentCss, audioDashboardCss, DESKTOP_SHELL_CSS]
+const GLOBAL_CSS = [baseStylesCss, appearanceThemesCss, appearanceCraftCss, appearanceMinimalCss, accentCss, audioDashboardCss, DESKTOP_SHELL_CSS]
   .filter((sheet) => typeof sheet === 'string')
   .join('\n');
 
-const EMPTY_BOOT = Object.freeze({ status: 'loading', rpc: null, subscribeLibraryEvents: null, installFlavor: undefined, error: '' });
+const EMPTY_BOOT = Object.freeze({ status: 'loading', rpc: null, subscribeLibraryEvents: null, installFlavor: undefined, studyCliPath: undefined, studyNodePath: undefined, error: '' });
 
 export function DesktopRoot({ initialBoot = null, initialCrash = null, AppComponent = App } = {}) {
   useUiLanguage();
@@ -129,18 +130,25 @@ export function DesktopRoot({ initialBoot = null, initialCrash = null, AppCompon
         const rpc = createDesktopCall(connection);
         const subscribeLibraryEvents = createDesktopEventSubscription({ connection });
         cleanupLinks = installExternalLinkHandler(rpc);
+        let studyCliPath, studyNodePath;
         try {
           const cfg = await rpc('desktop.config.get', {});
           if (active) syncDesktopConcurrency(cfg?.effective);
+          if (typeof cfg?.studyCliPath === 'string' && cfg.studyCliPath.trim()) {
+            studyCliPath = cfg.studyCliPath.trim();
+          }
+          if (typeof cfg?.studyNodePath === 'string' && cfg.studyNodePath.trim()) {
+            studyNodePath = cfg.studyNodePath.trim();
+          }
         } catch {
           // Sidecar config probe is best-effort during bootstrap.
         }
-        if (active) setBoot({ status: 'ready', rpc, subscribeLibraryEvents, installFlavor: info.installFlavor, error: '' });
+        if (active) setBoot({ status: 'ready', rpc, subscribeLibraryEvents, installFlavor: info.installFlavor, studyCliPath, studyNodePath, error: '' });
       })
       .catch((failure) => {
         if (!active) return;
         const detail = errorMessage(failure);
-        setBoot({ status: 'error', rpc: null, subscribeLibraryEvents: null, installFlavor: undefined, error: detail });
+        setBoot({ ...EMPTY_BOOT, status: 'error', error: detail });
       });
 
     return () => {
@@ -152,8 +160,8 @@ export function DesktopRoot({ initialBoot = null, initialCrash = null, AppCompon
   }, [bootAttempt, initialBoot]);
 
   const host = useMemo(
-    () => createDesktopHost(boot.rpc, concurrency, boot.subscribeLibraryEvents, { installFlavor: boot.installFlavor }),
-    [boot.rpc, concurrency, boot.subscribeLibraryEvents, boot.installFlavor],
+    () => createDesktopHost(boot.rpc, concurrency, boot.subscribeLibraryEvents, { installFlavor: boot.installFlavor, studyCliPath: boot.studyCliPath, studyNodePath: boot.studyNodePath }),
+    [boot.rpc, concurrency, boot.subscribeLibraryEvents, boot.installFlavor, boot.studyCliPath, boot.studyNodePath],
   );
 
   if (boot.status === 'loading') {

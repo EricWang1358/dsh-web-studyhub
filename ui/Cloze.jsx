@@ -4,12 +4,13 @@ import css from "./graph.css";
 import { useInjectCss } from "./shared.js";
 import { Button, Icon, Tooltip } from "./components/index.js";
 import MathText from "./MathText.jsx";
+import Markdown from "./Markdown.jsx";
 import { clozeBlankIds, clozeRuns } from "../lib/cloze-text.js";
 import { clozeBlankKeyAction } from "./review/session-logic.js";
 
 /* Fill-in-the-blank card, display only: grading lives on the server
    (review.answer → feedback.details, contract §5). `card.cloze` is the
-   publicCard form {text, blanks:[{id}]}; `{{id}}` markers in text become
+   publicCard form {text, blanks:[{id, code?}], context?}; `{{id}}` markers in text become
    inline inputs, and the text around them, the expected answers and the
    correct values draw their formulas like every other card's text
    (lib/cloze-text.js splits a formula that holds a blank). CSS shares
@@ -42,7 +43,10 @@ export default function Cloze({ card, values, onChange, onSubmit, focusRequest =
   // keeps spacing/newlines) and draw their formulas, each marker becomes a blank slot in place.
   const parts = useMemo(() => clozeRuns(text), [text]);
   const blankIds = useMemo(() => clozeBlankIds(text), [text]);
-  const hasMultilineBlank = useMemo(() => parts.some((p) => p.t === "code-block" && p.runs.some((r) => r.t === "blank")), [parts]);
+  const hasFencedBlank = useMemo(() => parts.some((p) => p.t === "code-block" && p.runs.some((r) => r.t === "blank")), [parts]);
+  const blanks = cloze?.blanks ?? cloze?.answers;
+  const codeIds = new Set((Array.isArray(blanks) ? blanks : []).filter((blank) => blank?.code === true).map(({ id }) => id));
+  const hasExplicitCodeBlank = parts.some((part) => part.t === "blank" && codeIds.has(part.id));
   const inputRefs = useRef({});
   const latest = useRef({ blankIds, values });
   latest.current = { blankIds, values };
@@ -108,7 +112,7 @@ export default function Cloze({ card, values, onChange, onSubmit, focusRequest =
         </Tooltip>
       );
     }
-    // A blank inside a fenced code block takes lines (#1403): a textarea keeps the newlines a single-line input would swallow.
+    // A textarea preserves newlines in code blanks (#1403).
     const multiline = inCode;
     const keyDown = (e) => {
       const action = clozeBlankKeyAction(
@@ -176,11 +180,13 @@ export default function Cloze({ card, values, onChange, onSubmit, focusRequest =
         <div className="cloze-hint">
           {!onSubmit
             ? ui("把空格补全")
-            : hasMultilineBlank
-              ? ui("把空格补全 · 代码块里的空可填多行：Enter 换行，Ctrl/⌘+Enter 提交 · Esc 退回题目")
-              : blankIds.length > 1
-                ? <>{ui("把空格补全 · 按 Enter 跳到下一空或提交 · Esc 退回题目")}{" · "}{ui("Shift+Enter 回上一空")}</>
-                : ui("把空格补全 · 按 Enter 提交 · Esc 退回题目")}
+            : hasExplicitCodeBlank
+              ? ui("把空格补全 · 代码空可填多行 · Enter 换行，Ctrl/⌘+Enter 提交 · Esc 退回题目")
+              : hasFencedBlank
+                ? ui("把空格补全 · 代码块里的空可填多行：Enter 换行，Ctrl/⌘+Enter 提交 · Esc 退回题目")
+                : blankIds.length > 1
+                  ? <>{ui("把空格补全 · 按 Enter 跳到下一空或提交 · Esc 退回题目")}{" · "}{ui("Shift+Enter 回上一空")}</>
+                  : ui("把空格补全 · 按 Enter 提交 · Esc 退回题目")}
         </div>
       )}
       {showSummary && (
@@ -205,6 +211,7 @@ export default function Cloze({ card, values, onChange, onSubmit, focusRequest =
           )}
         </div>
       )}
+      {cloze.context && <div className="cloze-context"><Markdown text={cloze.context} /></div>}
       <div className="cloze-text">
         {parts.map((p, i) => {
           if (p.t === "text") return <span key={i}><MathText text={p.v} /></span>;
@@ -223,7 +230,7 @@ export default function Cloze({ card, values, onChange, onSubmit, focusRequest =
               </div>
             );
           }
-          return renderBlank(p.id, i, false);
+          return renderBlank(p.id, i, codeIds.has(p.id));
         })}
       </div>
     </div>

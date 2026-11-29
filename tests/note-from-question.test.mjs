@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { StudyService } from '../lib/service.js';
 import { followupDigest } from '../lib/followup.js';
+import { cardRef } from '../lib/mastery.js';
 import { renderNoteMarkdown } from '../ui/note-markdown.js';
 
 /* 写笔记 / 存进笔记 from a question (#1017): the note starts with what the learner just worked through (stem and answer, the misconception and the
@@ -88,7 +89,7 @@ test('存进笔记 makes the note when there is none, adds a new Q&A once, and a
   const text = (await service.call('note.get', { id: first.note.id })).markdown;
   assert.equal(text.split('What does the originator need?').length, 2, 'the Q&A is in the note once');
   assert.equal(text.split('Why can the caretaker not read it?').length, 2);
-  assert.deepEqual((await service.call('snapshot')).noteBadges.c1[0].followupIds, ['f1', 'f2'], 'the practice page knows what is saved');
+  assert.deepEqual((await service.call('snapshot')).noteBadges[cardRef('deck', 'c1')][0].followupIds, ['f1', 'f2'], 'the practice page knows what is saved');
   await assert.rejects(service.call('note.qa.add', { ...ref, followupId: 'gone' }), /问答/);
 });
 
@@ -156,7 +157,7 @@ test('a Q&A counts as saved only while its question is still in the note: delete
   // The learner deletes the section (or a recovered local draft, saved over the current revision, never had it).
   const without = first.note.markdown.split('> **Follow-up:**')[0];
   const saved = await service.call('note.save', { id: first.note.id, expectedRevision: first.note.revision, markdown: without });
-  assert.deepEqual((await service.call('snapshot')).noteBadges.c1[0].followupIds, [], 'the practice page no longer says 已存进笔记');
+  assert.deepEqual((await service.call('snapshot')).noteBadges[cardRef('deck', 'c1')][0].followupIds, [], 'the practice page no longer says 已存进笔记');
   const again = await service.call('note.qa.add', { ...ref, followupId: 'f1' });
   assert.equal(again.status, 'added');
   assert.equal(again.note.revision, saved.revision + 1);
@@ -177,11 +178,12 @@ test('an AI draft that replaces the text forgets the Q&A it held; 存进笔记 d
   await assert.rejects(service.call('note.qa.add', { ...ref, followupId: 'f2' }), /AI/, 'a new Q&A is refused with a plain message while the draft is written');
   release();
   let ready;
-  for (let i = 0; i < 60; i++) {
+  const pollDeadline = Date.now() + 10_000; // a deadline, not a count of short polls: a busy CI machine outran the count
+  do {
     ready = await service.call('note.get', { id: first.note.id });
     if (ready.generation?.status !== 'running') break;
     await new Promise(resolve => setTimeout(resolve, 10));
-  }
+  } while (Date.now() < pollDeadline);
   assert.equal(ready.generation.status, 'done', 'the draft was not superseded');
   assert.equal(ready.markdown.trim(), draft.trim());
   assert.deepEqual(ready.followupIds || [], [], 'the new text holds no Q&A');
@@ -209,7 +211,7 @@ test('a 挑题成文 draft of the same question is not the question\'s note: 写
   assert.notEqual(created.note.id, article.id, 'the public-article draft is left alone');
   const reused = await service.call('note.create', { title: 'Study note', cards: [{ deckId: 'deck', cardId: 'c1' }], reuse: true, prefill: true, language: 'en' });
   assert.equal(reused.id, created.note.id);
-  const badges = (await service.call('snapshot')).noteBadges.c1;
+  const badges = (await service.call('snapshot')).noteBadges[cardRef('deck', 'c1')];
   assert.deepEqual(badges.find(badge => badge.noteId === article.id).followupIds, []);
   assert.deepEqual(badges.find(badge => badge.noteId === created.note.id).followupIds, ['f1']);
   assert.equal(badges.filter(badge => badge.qa).length, 1, 'one badge is the note 存进笔记 writes to');
@@ -234,4 +236,113 @@ test('a draft interrupted by a restart (stored as running, no live job) does not
   await service.store.update(state => { state.notes.find(note => note.id === first.note.id).generation = { id: 'gone', status: 'running', session: 'an-earlier-host', pid: process.pid }; });
   await addFollowup(service, 'f2', 'What does the originator need?', 'Access to its own state.');
   assert.equal((await service.call('note.qa.add', { ...ref, followupId: 'f2' })).status, 'added');
+});
+
+/* ---------- P3 composite atomic action: note.qa.save (#1354 D7) ---------- */
+
+test('note.qa.save writes card follow-up and study note in one atomic call, stays idempotent on repeat, and updates on replace:true', async t => {
+  const { service } = await library(t);
+  const base = {
+    deckId: 'deck',
+    cardId: 'c1',
+    question: 'How does Memento protect encapsulation?',
+    answer: 'Caretaker only holds an opaque token and cannot inspect Originator internals.',
+    title: '2026-11-26 · Patterns · Study Notes',
+    language: 'en',
+  };
+
+  // 1) First composite call creates both the follow-up on the card and the study note in one transaction.
+  const first = await service.call('note.qa.save', base);
+  assert.equal(first.deckId, 'deck');
+  assert.equal(first.cardId, 'c1');
+  assert.ok(first.item?.id, 'returns saved followup item with id');
+  assert.equal(first.status, 'created');
+  assert.ok(first.note?.id, 'returns created note');
+  assert.match(first.note.markdown, /How does Memento protect encapsulation\?/);
+  assert.match(first.note.markdown, /opaque token/);
+
+  // 2) Repeating identical (question, answer) reuses the same followup id and writes nothing duplicate.
+  const repeat = await service.call('note.qa.save', base);
+  assert.equal(repeat.item.id, first.item.id, 'idempotent repeat reuses existing followup id');
+  assert.equal(repeat.status, 'unchanged', 'repeat call does not duplicate Q&A block in note');
+  assert.equal(repeat.note.revision, first.note.revision, 'note revision stays unchanged on repeat');
+  const cardAfterRepeat = (await service.store.read()).decks[0].cards[0];
+  const matchingAfterRepeat = cardAfterRepeat.followups.filter(f => f.originalQuestion === base.question);
+  assert.equal(matchingAfterRepeat.length, 1, 'card.followups has no duplicate entry');
+
+  // 3) Updating the answer with replace:true atomically replaces follow-up and appends updated Q&A to the note.
+  const updated = await service.call('note.qa.save', {
+    ...base,
+    answer: 'Originator creates a private snapshot; Caretaker stores it without reading fields.',
+    replace: true,
+  });
+  assert.equal(updated.replaced, true);
+  assert.notEqual(updated.item.id, first.item.id);
+  assert.equal(updated.status, 'added');
+  assert.match(updated.note.markdown, /Originator creates a private snapshot/);
+  const cardAfterUpdate = (await service.store.read()).decks[0].cards[0];
+  const matchingAfterUpdate = cardAfterUpdate.followups.filter(f => f.originalQuestion === base.question);
+  assert.equal(matchingAfterUpdate.length, 1, 'replace:true keeps a single followup entry for that question');
+});
+
+test('note.qa.save keeps the learner\'s saved follow-up unless replace:true is passed (same default as card.followup.add)', async t => {
+  const { service } = await library(t);
+  const base = { deckId: 'deck', cardId: 'c1', question: 'Why keep a caretaker?', answer: 'The learner wrote this answer.', title: 'Study note', language: 'en' };
+  const first = await service.call('note.qa.save', base);
+  const second = await service.call('note.qa.save', { ...base, answer: 'A main-chat agent answer that must not overwrite it.' });
+  assert.equal(second.item.id, first.item.id, 'without replace the existing follow-up is kept');
+  assert.equal(second.replaced, undefined);
+  const card = (await service.store.read()).decks[0].cards[0];
+  const kept = card.followups.filter(f => f.originalQuestion === base.question);
+  assert.equal(kept.length, 1);
+  assert.equal(kept[0].answer, base.answer, 'the learner\'s saved answer is unchanged');
+});
+
+test('note.qa.save rolls back atomically when note drafting is running: zero half-written follow-ups on card', async t => {
+  let release;
+  const draft = '# Study note\n\n' + 'A generated study note explaining Memento encapsulation in full detail. '.repeat(4);
+  const { service } = await library(t, 'en', { complete: () => new Promise(resolve => { release = () => resolve(draft); }) });
+
+  const initial = await service.call('note.qa.add', { deckId: 'deck', cardId: 'c1', followupId: 'f1', title: 'Study note', language: 'en' });
+  await service.call('note.generate', { id: initial.note.id });
+  while (!release) await new Promise(resolve => setTimeout(resolve, 5));
+
+  const beforeFollowups = (await service.store.read()).decks[0].cards[0].followups.map(f => f.id);
+  await assert.rejects(
+    service.call('note.qa.save', {
+      deckId: 'deck',
+      cardId: 'c1',
+      question: 'Should rollback completely?',
+      answer: 'Yes, neither card followups nor notes may be partially written.',
+      title: 'Study note',
+      language: 'en',
+    }),
+    /AI/,
+    'refused while note AI draft is running',
+  );
+  const afterFollowups = (await service.store.read()).decks[0].cards[0].followups.map(f => f.id);
+  assert.deepEqual(afterFollowups, beforeFollowups, 'atomic rollback: card.followups must remain untouched when note write fails');
+
+  release();
+  const pollDeadline = Date.now() + 10_000; // a deadline, not a count of short polls: a busy CI machine outran the count
+  do {
+    const cur = await service.call('note.get', { id: initial.note.id });
+    if (cur.generation?.status !== 'running') break;
+    await new Promise(resolve => setTimeout(resolve, 10));
+  } while (Date.now() < pollDeadline);
+});
+
+test('note.qa.save rejects empty answer or missing card with zero state changes', async t => {
+  const { service } = await library(t);
+  const before = await service.store.read();
+  await assert.rejects(
+    service.call('note.qa.save', { deckId: 'deck', cardId: 'c1', question: 'Q?', answer: '   ', language: 'en' }),
+    /回答不能为空/,
+  );
+  await assert.rejects(
+    service.call('note.qa.save', { deckId: 'deck', cardId: 'missing-card', question: 'Q?', answer: 'A.', language: 'en' }),
+  );
+  const after = await service.store.read();
+  assert.equal(after.decks[0].cards[0].followups.length, before.decks[0].cards[0].followups.length);
+  assert.equal(after.notes.length, before.notes.length);
 });

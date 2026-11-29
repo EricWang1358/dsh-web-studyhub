@@ -22,7 +22,7 @@ export const hasOwnDeck = (data) => { const sample = sampleIdsOf(data); return (
 /** Whether a draft is an unpublished new question set (or deck part), not an edit or post-publish leftover repair of an already-published deck. */
 export const isFreshDraft = (draft) => Boolean(draft && !draft.editingDeckId && !draft.editorial?.repairOfDeckId && !draft.editorial?.partialEdit);
 
-/** Shared priority truth across NextStepCard (`next-step.js`) and TodayCard (`home-plan.js`): an open practice round (`resume`) outranks `due` reviews and `draft` checks. */
+/** Shared priority truth across next-step guidance (`next-step.js`) and TodayCard (`home-plan.js`): an open practice round (`resume`) outranks `due` reviews and `draft` checks. */
 export const HOME_PRIMARY_ORDER = Object.freeze(['resume', 'due', 'draft', 'learn', 'ahead', 'done']);
 
 export function resolveHomePrimary({ resumeOpen = false, due = 0, drafts = 0, ahead = false, size = 0 } = {}) {
@@ -50,8 +50,9 @@ export const dailyPathArgs = (today) => practiceArgs(undefined, { fresh: false, 
  *
  * Returns { interview, route, starter, headline, plan, todayAction, alternatives, shownRun,
  * otherRuns, otherCourse, todayLabel }. `todayAction` is { label, run, disabled }: start (or continue) today's own round, even when `plan` resumes another. `plan` is { kind, eyebrow, count, unit,
- * detail, action: { label, run, disabled }, also: [[label, run] | { handOff: { id, input, lead, what } }], depth }. A handOff entry is drawn by the shared
- * 「发给主会话」 unit (ui/hand-off/), never as a link of its own.
+ * detail, action: { label, run, disabled }, also: [[label, run] | an addSourceAction], more?: [{ handOff: { id, input, lead, what, copyLabel } }], depth }.
+ * `more` (the empty card's) waits under 其他开始方式: the home keeps one hand-off to the main chat on its surface (#1696). A handOff entry is drawn by the
+ * shared 「发给主会话」 unit (ui/hand-off/), never as a link of its own; `copyLabel` is what its button says where there is no main chat and it copies.
  */
 export function buildHomePlan({ data, today, runs, runFor, activeJobs, inFocus, actions, revealActivity, revealDrafts, guidedSession }) {
   const { start, resume, openDraft, addSource, importLibrary, generateFromSources, onCoachPractice, onWeakPoints, onCourseSettings, onAdvanceStage, onPickPages } = actions;
@@ -105,8 +106,8 @@ export function buildHomePlan({ data, today, runs, runFor, activeJobs, inFocus, 
             action: { ...addSourceAction(addSource), run: addSource },
             // A file already in the workspace: the main chat adds it and makes a first set from it (the hand-off plan item 5; offered with or without a
             // chat: without one the message is copied).
-            also: [jsonLink, { handOff: { id: 'import.file', input: { purpose: 'material', goal: 'generate', area: '学习库' }, lead: '用工作区里的文件出题：',
-              what: '让主会话把工作区里的文件加为资料，再出 10 道题；文件在输入框里用 @ 选' } }] }
+            also: [jsonLink], more: [{ handOff: { id: 'import.file', input: { purpose: 'material', goal: 'generate', area: '学习库' }, lead: '用工作区里的文件出题：',
+              what: '让主会话把工作区里的文件加为资料，再出 10 道题；文件在输入框里用 @ 选', copyLabel: '复制「用文件出题」的话' } }] }
     : null;
   const breakdown = [
     today.due && uiFormat('{0} 题到期', [today.due]),
@@ -189,11 +190,11 @@ export function buildHomePlan({ data, today, runs, runFor, activeJobs, inFocus, 
   const base = starter
     ? starter
     : courseRun
-      ? { kind: 'resume', eyebrow: ui('继续课程'), count: courseRun.total - courseRun.index, unit: ui('题未完成'),
+      ? { kind: 'resume', eyebrow: ui('继续课程'), title: courseRun.title, count: courseRun.total - courseRun.index, unit: ui('题未完成'),
         detail: uiFormat('这一批已做到第 {0} / {1} 题', [courseRun.index + 1, courseRun.total]),
         action: { label: ui('接着学'), run: startCourse }, also: otherStarts.filter(([, run]) => run !== startCourse) }
       : todayRun
-        ? { kind: 'resume', eyebrow: ui('继续今日'), count: todayRun.total - todayRun.index, unit: ui('题未完成'),
+        ? { kind: 'resume', eyebrow: ui('继续今日'), title: todayRun.title, count: todayRun.total - todayRun.index, unit: ui('题未完成'),
           detail: uiFormat('已做到第 {0} / {1} 题', [todayRun.index + 1, todayRun.total]),
           action: { label: ui('继续学习'), run: startPath }, also: otherStarts }
         : stageOneStart && !today.ahead
@@ -229,8 +230,8 @@ export function buildHomePlan({ data, today, runs, runFor, activeJobs, inFocus, 
   const baseLink = base.kind === 'path' ? (stageOneStart ? base.action.label : uiFormat(today.ahead ? '提前巩固 · {0} 题' : '今日学习 · {0} 题', [base.count])) : (stageOneStart || methodNeedsFirstDeck) && base.action && !base.action.disabled ? base.action.label : '';
   const resumeLastOpen = Boolean(lastOpen && lastOpen !== courseRun && lastOpen !== todayRun && !((stageOneStart || methodNeedsFirstDeck) && !inCurrentCourse(lastOpen)));
   const plan = resumeLastOpen
-    ? { kind: 'resume', eyebrow: ui('接着上次'), count: lastOpen.total - lastOpen.index, unit: ui('题未完成'),
-      detail: uiFormat('{0} · 已做到第 {1} / {2} 题', [[otherCourse(lastOpen), lastOpen.title].filter(Boolean).join(' › '), lastOpen.index + 1, lastOpen.total]),
+    ? { kind: 'resume', eyebrow: ui('接着上次'), title: [otherCourse(lastOpen), lastOpen.title].filter(Boolean).join(' › '),
+      count: lastOpen.total - lastOpen.index, unit: ui('题未完成'), detail: uiFormat('已做到第 {0} / {1} 题', [lastOpen.index + 1, lastOpen.total]),
       action: { label: ui('接着做'), run: () => resume(lastOpen.id) },
       also: [...(baseLink ? [[baseLink, base.action.run]] : []), ...base.also.filter(Array.isArray).filter(([label]) => label !== baseLink)] }
     : base;
@@ -243,7 +244,7 @@ export function buildHomePlan({ data, today, runs, runFor, activeJobs, inFocus, 
   /* The other ways to start (new questions, due review, the flow, personalised questions, weak points) sit under one folded
      line: the card is the one thing to continue, the recommendation the one next step. */
   const alternatives = [
-    // (a hand-off entry is drawn by the shared unit on the empty card only, never as a link of the fold)
+    // (only the plain links of `also` become links of the fold)
     ...plan.also.filter(Array.isArray).map(([label, run, hint]) => (hint ? [label, run, hint] : [label, run])),
     ...(data.coach?.ready > 0 && onCoachPractice ? [[uiFormat('刷 {0} 道为你定制的题', [data.coach.ready]), onCoachPractice,
       ui('从你答错、标记太简单/太难和只练了概念的地方出发，换成具体场景再练一遍。')]] : []),
@@ -277,7 +278,7 @@ export function buildHomePlan({ data, today, runs, runFor, activeJobs, inFocus, 
       run: onAdvanceStage ? () => onAdvanceStage({ course: methodCourse, courseId: data.focus?.courseId || '', targetIndex: focusMethod.index + 1 }) : null,
     }
     : null;
-  /* Today's own round (due, weak, then new), whatever else the card above resumes: the 下一步 card's facts are about these questions, so its button starts this. */
+  /* Today's own round (due, weak, then new), whatever else the card resumes: the 下一步 card's facts are about these questions, so its button starts this. */
   const todayAction = { label: todayRun ? ui('继续学习') : stageOneStart && today.size > 0 && !today.ahead ? ui('开始第 ① 阶段') : today.ahead ? ui('提前巩固') : ui('开始今日学习'), run: startPath, disabled: !today.size };
   return { interview, route, starter, headline, plan, todayAction, alternatives, shownRun, otherRuns: runs.filter((r) => r !== shownRun), otherCourse, todayLabel };
 }

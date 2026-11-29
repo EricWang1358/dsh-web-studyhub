@@ -66,6 +66,16 @@
       color: var(--text-muted);
       font-size: var(--fs-sm);
     }
+    .outline-view-links {
+      --sh-link-ink: var(--text);
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-1) var(--space-4);
+      margin-top: var(--space-2);
+    }
+    .outline-view-link {
+      min-height: var(--space-8);
+    }
     .outline-what {
       color: var(--text-dim);
       text-decoration: underline dotted;
@@ -256,6 +266,7 @@
     }
     .outline-organise__text {
       margin: 0;
+      max-width: 36rem;
       color: var(--text-muted);
       font-size: var(--fs-sm);
     }
@@ -274,6 +285,7 @@
     }
     .outline-organise__note {
       margin: 0;
+      max-width: 36rem;
       min-width: 0;
       color: var(--text-muted);
       font-size: var(--fs-sm);
@@ -486,6 +498,11 @@
     }
     .outline-book-line__coverage {
       margin: 0;
+    }
+    /* 讲解详尽程度: its name and its choice are one item of the button row, never split over two lines. */
+    .outline-organise__level-field {
+      flex: 0 0 auto;
+      flex-wrap: nowrap;
     }
     .outline-organise__level {
       width: auto;

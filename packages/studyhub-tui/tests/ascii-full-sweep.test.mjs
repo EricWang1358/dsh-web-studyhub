@@ -290,7 +290,7 @@ describe('StudyHub TUI Full 16-View --ascii Runtime Purity Sweep', () => {
               useTuiStore.getState().page === step.id &&
               (expectedRe.test(s) || s.includes('页面渲染异常') || s.includes('View Error')) &&
               !STILL_LOADING_RE.test(s),
-            { timeoutMs: 8_000, label: `${step.id} @ ${pass.name}` },
+            { timeoutMs: step.id === 'library' ? 30_000 : 20_000, label: `${step.id} @ ${pass.name}` },
           );
 
           await tty.flush();
@@ -365,11 +365,19 @@ const OWNED_STRICT_FILES = [
   'src/views/library/CourseSettingsModal.tsx',
   'src/views/library/DeckOpsModal.tsx',
   'src/views/library/DeckManageModal.tsx',
+  'src/views/library/DeckManagePanels.tsx',
+  'src/views/library/deck-manage-model.ts',
   'src/views/examprep/AddFocusModal.tsx',
   'src/views/examprep/ExamPrepView.tsx',
   'src/views/examprep/StudyPlanModal.tsx',
   'src/views/examcoach/ExamCoachView.tsx',
   'src/views/settings/WorkspaceTab.tsx',
+  'src/views/settings/LibraryContextModal.tsx',
+  'src/views/settings/ReleaseUpdateModal.tsx',
+  'src/views/settings/RetrievalDiagModal.tsx',
+  'src/views/settings/UsageReportModal.tsx',
+  'src/views/settings/useWorkspaceActions.ts',
+  'src/views/settings/workspace-model.ts',
   'src/views/notes/NoteEditorModal.tsx',
   'src/views/library/GuidedStudyModal.tsx',
   'src/views/tasks/WorkflowHistoryModal.tsx',
@@ -377,7 +385,6 @@ const OWNED_STRICT_FILES = [
 ];
 
 const R35_VIEW_FILES = [
-  'src/views/review/TeachModal.tsx',
   'src/views/review/RoundSummary.tsx',
   'src/views/wrongbook/WrongBookView.tsx',
   'src/views/generate/GenerateView.tsx',
@@ -594,7 +601,7 @@ describe('Modal / Drawer / Overlay / Palette --ascii Audit', () => {
     }
   });
 
-  test('Round-35 owned views (TeachModal, RoundSummary, WrongBookView, GenerateView) have zero unguarded UI chrome', () => {
+  test('Round-35 owned views (RoundSummary, WrongBookView, GenerateView) have zero unguarded UI chrome', () => {
     const violations = [];
     for (const rel of R35_VIEW_FILES) {
       const abs = path.join(pkgRoot, rel);

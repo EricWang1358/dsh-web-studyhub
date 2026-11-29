@@ -13,7 +13,7 @@ import { frames, openPage, settleAnimations, until } from '../scripts/qa/layout-
 
 /* The tour's spotlight at a larger 界面大小 (設置 › 界面, CSS zoom on the app). The tour layer lives inside the zoomed app, so screen
    rectangles have to be divided by the zoom before they become its left/top; at 125 % the spotlight used to land to the right of and below
-   the 今天 card (owner's screenshot, 2026-11-05). At 90 %, 100 % and 125 %, the lit box frames the step's anchor. */
+   the 今天 card (owner's screenshot, 2026-11-05). At 50 %, 70 %, 90 %, 100 % and 125 %, the lit box frames the step's anchor. */
 
 const box = (page, selector) => page.evaluate((css) => {
   const rect = document.querySelector(css)?.getBoundingClientRect();
@@ -27,7 +27,7 @@ test('the tour spotlight frames its anchor at every interface size', { timeout: 
   const dist = await mkdtemp(join(tmpdir(), 'study-tour-zoom-dist-'));
   await buildPreview({ outdir: dist });
   try {
-    for (const scale of [90, 100, 125]) {
+    for (const scale of [50, 70, 90, 100, 125]) {
       const base = await mkdtemp(join(tmpdir(), 'study-tour-zoom-'));
       const server = await createPreviewServer({ libraryRoot: join(base, 'library'), home: join(base, 'home'), port: 0,
         model: createFakeModel({ latencyMs: 20 }), distDir: dist });
@@ -39,12 +39,21 @@ test('the tour spotlight frames its anchor at every interface size', { timeout: 
         await page.getByRole('button', { name: '载入示例并开始导览' }).click();
         await page.locator('.tour-pop').waitFor({ timeout: 30000 });
         // The short tour ends on a step that offers the full one, which visits the home's 今天 card.
-        const next = () => page.locator('.tour-pop').getByRole('button', { name: '下一步', exact: true }).click({ timeout: 2000 }).then(() => false, () => false);
+        // A press, then the next step's title before the next press, so a step is never skipped by pressing again before it is shown.
+        const title = () => page.locator('.tour-pop__title').innerText().catch(() => '');
+        const press = (name) => async () => {
+          const before = await title();
+          const pressed = await page.locator('.tour-pop').getByRole('button', { name, exact: true }).click({ timeout: 2000 }).then(() => true, () => false);
+          if (pressed) await page.waitForFunction((shown) => (document.querySelector('.tour-pop__title')?.innerText ?? '') !== shown, before, { timeout: 5000 }).catch(() => {});
+          return false;
+        };
         const full = page.locator('.tour-pop').getByRole('button', { name: '看完整导览' });
-        await until(async () => (await full.count()) > 0 || next(), 'the short tour reaches its last step', { timeoutMs: 60000, intervalMs: 1200 });
+        await until(async () => (await full.count()) > 0 || press('下一步')(), 'the short tour reaches its last step', { timeoutMs: 60000, intervalMs: 100 });
         await full.click();
-        await until(async () => /今天学什么/.test(await page.locator('.tour-pop__title').innerText().catch(() => '')) || next(),
-          'the full tour reaches 学习库：今天学什么', { timeoutMs: 30000, intervalMs: 1200 });
+        // 今天学什么 opens the chapter 练习. The full tour's 跳到下一章 gets there in three presses, however many steps the chapters before it
+        // hold (16 since the 7-chapter tour of 5.4.1: walked one 下一步 at a time they took about 30 s on Linux CI, this wait's whole budget).
+        await until(async () => /今天学什么/.test(await title()) || press('跳到下一章')(),
+          'the full tour reaches 学习库：今天学什么', { timeoutMs: 30000, intervalMs: 100 });
         await page.locator('.tour-spot').waitFor({ timeout: 15000 });
         await settleAnimations(page);
         await frames(page, 4);

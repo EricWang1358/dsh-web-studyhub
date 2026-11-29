@@ -13,7 +13,7 @@
 import type { PageId, StudySnapshot, TuiPreferences, UiLanguage } from '../types/contracts.js';
 import type { AssistantCardContext } from '../state/store.js';
 import type { ErrorReasonId } from '../views/wrongbook/types.js';
-import { gradeLabel, gradeShortLabel, gradeVerdictLabel } from '../grade-scale.js';
+import { askForGrade, countsAsCorrect, gradeLabel, gradeShortLabel, gradeVerdictLabel } from '../grade-scale.js';
 import {
   SET_ERROR_REASON_ACTION,
   errorReasonArgs,
@@ -21,26 +21,13 @@ import {
   errorReasonName,
   type ErrorReasonTarget,
 } from './error-reason-intent.js';
+import {
+  formatAssistantActionLabel,
+  type AssistantWriteActionName,
+} from './assistant-action-registry.js';
 
-export type AssistantWriteActionName =
-  | typeof SET_ERROR_REASON_ACTION
-  | 'export.wrongbook'
-  | 'card.followup.add'
-  | 'assist.start'
-  | 'note.qa.add'
-  | 'card.flag'
-  | 'review.grade.adjust'
-  | 'review.correction.ack'
-  | 'coach.practice'
-  | 'review.start'
-  | 'card.slay'
-  | 'card.suspend'
-  | 'card.focus'
-  | 'review.undo'
-  | 'review.queue.edit'
-  /** Spends model quota and writes a cache, so the learner confirms it (#1447). */
-  | 'card.terms'
-  | 'card.translate';
+/** The write list lives in the action registry; this alias keeps existing imports working. */
+export type { AssistantWriteActionName } from './assistant-action-registry.js';
 
 export type AssistantReadActionName = 'review.similar' | 'review.skip' | 'review.queue.edit';
 
@@ -177,6 +164,7 @@ export function errorReasonWriteIntent(
     kind: 'write_confirm',
     actionName: SET_ERROR_REASON_ACTION,
     params: errorReasonArgs(target, reason),
+    humanLabel: formatAssistantActionLabel(SET_ERROR_REASON_ACTION, lang),
     previewTitle: lang === 'en' ? 'Confirm Mark Wrong Reason' : '确认标记错题原因',
     previewMessage:
       lang === 'en'
@@ -660,7 +648,7 @@ export function parseAssistantIntent(rawInput: string, ctx: ParseIntentContext =
           ...(cardId ? { cardId } : {}),
           language: lang,
         },
-        humanLabel: lang === 'en' ? 'Save Q&A to study notes' : '保存到学习笔记',
+        humanLabel: formatAssistantActionLabel('note.qa.add', lang),
         previewTitle: lang === 'en' ? 'Confirm Save to Notes' : '确认存到学习笔记',
         previewMessage:
           lang === 'en'
@@ -681,7 +669,7 @@ export function parseAssistantIntent(rawInput: string, ctx: ParseIntentContext =
           ...(cardId ? { cardId } : {}),
           reason: text.slice(0, 500),
         },
-        humanLabel: lang === 'en' ? 'Flag question issue' : '标记题目有问题',
+        humanLabel: formatAssistantActionLabel('card.flag', lang),
         previewTitle: lang === 'en' ? 'Confirm Flag Question' : '确认标记题目问题',
         previewMessage:
           lang === 'en'
@@ -697,9 +685,7 @@ export function parseAssistantIntent(rawInput: string, ctx: ParseIntentContext =
       const grade = extractExplicitGrade(text);
       if (grade === undefined) {
         return clarifyIntent(
-          lang === 'en'
-            ? 'Which grade should it be? (0–5; 3 and above counts as correct.)'
-            : '请告诉我改成几分（0–5，3 分及以上算掌握）。',
+          askForGrade(lang),
           lang === 'en' ? 'grade needed' : '待确认分数',
         );
       }
@@ -707,7 +693,7 @@ export function parseAssistantIntent(rawInput: string, ctx: ParseIntentContext =
       // The preview says what the grade means (#1459), so 0 and 1 never read the same.
       const meaning = gradeLabel(grade, lang);
       const meaningShort = gradeShortLabel(grade, lang);
-      const verdict = gradeVerdictLabel(grade, lang);
+      const verdict = gradeVerdictLabel(countsAsCorrect(grade), lang);
       return {
         kind: 'write_confirm',
         actionName: 'review.grade.adjust',
@@ -739,7 +725,7 @@ export function parseAssistantIntent(rawInput: string, ctx: ParseIntentContext =
           ...(cardId ? { cardId } : {}),
           ...(typeof entryIndex === 'number' ? { entryIndex } : {}),
         },
-        humanLabel: lang === 'en' ? 'Acknowledge correction' : '确认订正并加入重练',
+        humanLabel: formatAssistantActionLabel('review.correction.ack', lang),
         previewTitle: lang === 'en' ? 'Confirm Correction Acknowledged' : '确认订正完成',
         previewMessage:
           lang === 'en'
@@ -756,7 +742,7 @@ export function parseAssistantIntent(rawInput: string, ctx: ParseIntentContext =
         kind: 'write_confirm',
         actionName: 'coach.practice',
         params: {},
-        humanLabel: lang === 'en' ? 'Start wrong-card variants practice' : '开始错题变式练习',
+        humanLabel: formatAssistantActionLabel('coach.practice', lang),
         previewTitle: lang === 'en' ? 'Confirm Variant Practice' : '确认开始错题变式练习',
         previewMessage:
           lang === 'en'
@@ -778,7 +764,7 @@ export function parseAssistantIntent(rawInput: string, ctx: ParseIntentContext =
           ...(course ? { course } : {}),
           fresh: true,
         },
-        humanLabel: lang === 'en' ? 'Start wrong-cards practice round' : '开启错题重练轮次',
+        humanLabel: formatAssistantActionLabel('review.start', lang),
         previewTitle: lang === 'en' ? 'Confirm Wrong-Cards Practice' : '确认开始错题重练',
         previewMessage:
           lang === 'en'
@@ -799,7 +785,7 @@ export function parseAssistantIntent(rawInput: string, ctx: ParseIntentContext =
           ...(cardId ? { cardId } : {}),
           ...(runId ? { runId } : {}),
         },
-        humanLabel: lang === 'en' ? 'Slay mastered question' : '斩掉本题（移入斩题组）',
+        humanLabel: formatAssistantActionLabel('card.slay', lang),
         previewTitle: lang === 'en' ? 'Confirm Slay Question' : '确认斩题',
         previewMessage:
           lang === 'en'
@@ -874,7 +860,7 @@ export function parseAssistantIntent(rawInput: string, ctx: ParseIntentContext =
         kind: 'write_confirm',
         actionName: 'review.undo',
         params: { ...(runId ? { runId } : {}) },
-        humanLabel: lang === 'en' ? 'Undo last review rating' : '撤销上一题评分',
+        humanLabel: formatAssistantActionLabel('review.undo', lang),
         previewTitle: lang === 'en' ? 'Confirm Undo Rating' : '确认撤销上一题评分',
         previewMessage:
           lang === 'en'
@@ -899,7 +885,7 @@ export function parseAssistantIntent(rawInput: string, ctx: ParseIntentContext =
           position: 'end',
           allowCurrent: true,
         },
-        humanLabel: lang === 'en' ? 'Move question to end of queue' : '把本题挪到本轮最后',
+        humanLabel: formatAssistantActionLabel('review.queue.edit', lang),
         paramsSummary: lang === 'en' ? 'move to end' : '挪到本轮末尾',
         requiresConfirm: false,
       };
@@ -922,6 +908,7 @@ export function parseAssistantIntent(rawInput: string, ctx: ParseIntentContext =
               explanation: card?.explanation ?? '',
             }
           : { course: exportCourse },
+        humanLabel: formatAssistantActionLabel('export.wrongbook', lang),
         previewTitle: isSingleCard
           ? lang === 'en' ? 'Confirm Export This Wrong Card' : '确认导出当前错题'
           : lang === 'en' ? 'Confirm Export Wrong-Book' : '确认导出错题本',
@@ -961,7 +948,7 @@ export function parseAssistantIntent(rawInput: string, ctx: ParseIntentContext =
           ...(cardId ? { cardId } : {}),
           limit: 6,
         },
-        humanLabel: lang === 'en' ? 'Find similar questions' : '查找同类题',
+        humanLabel: formatAssistantActionLabel('review.similar', lang),
         paramsSummary: lang === 'en' ? 'find similar questions' : '查找同类题',
         requiresConfirm: false,
       };
@@ -976,7 +963,7 @@ export function parseAssistantIntent(rawInput: string, ctx: ParseIntentContext =
           ...(deckId ? { deckId } : {}),
           ...(cardId ? { cardId } : {}),
         },
-        humanLabel: lang === 'en' ? 'Extract key terms' : '提取核心术语',
+        humanLabel: formatAssistantActionLabel('card.terms', lang),
         previewTitle: lang === 'en' ? 'Confirm Term Extraction' : '确认提取核心术语',
         previewMessage:
           lang === 'en'
@@ -995,7 +982,7 @@ export function parseAssistantIntent(rawInput: string, ctx: ParseIntentContext =
           ...(deckId ? { deckId } : {}),
           ...(cardId ? { cardId } : {}),
         },
-        humanLabel: lang === 'en' ? 'Translate current question' : '翻译本题',
+        humanLabel: formatAssistantActionLabel('card.translate', lang),
         previewTitle: lang === 'en' ? 'Confirm Translation' : '确认翻译本题',
         previewMessage:
           lang === 'en'
@@ -1018,7 +1005,7 @@ export function parseAssistantIntent(rawInput: string, ctx: ParseIntentContext =
           ...(runId ? { runId } : {}),
           ...(cardId ? { cardId } : {}),
         },
-        humanLabel: lang === 'en' ? 'Skip to next question' : '跳过本题',
+        humanLabel: formatAssistantActionLabel('review.skip', lang),
         paramsSummary: lang === 'en' ? 'next question' : '跳到下一题',
         requiresConfirm: false,
       };

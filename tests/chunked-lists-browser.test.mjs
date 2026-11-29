@@ -8,7 +8,8 @@ import { buildPreview } from "../scripts/build.mjs";
 import { launchChromium } from "../scripts/qa/browser.mjs";
 import { frames, openPage, settleAnimations, startLateServer, until } from "../scripts/qa/layout-late.mjs";
 import { revealNavRow } from "../scripts/qa/nav-reveal.mjs";
-import { noonZone, seedChunkLibrary, SHORT_DRAFT, SIMILAR_AT } from "../scripts/qa/chunked-lists.mjs";
+import { openSourcesOrganize, openSourcesTools } from "./helpers/sources-tools.mjs";
+import { noonZone, seedChunkLibrary, SENT_BACK_AT, SHORT_DRAFT, SIMILAR_AT } from "../scripts/qa/chunked-lists.mjs";
 
 /* #900: the sources page, the wrong book and a long draft draw their rows in growing chunks, on the fixture of scripts/qa/chunked-lists.mjs (1000 notes and a 160-page book
    in one day group, 1000 wrong answers in two decks, a draft of 500 questions with two near-duplicates far down). What it proves, in a browser: the first paint draws one
@@ -31,19 +32,19 @@ const scrollToEnd = (page) => page.evaluate(() => {
   const scroller = element || document.scrollingElement;
   scroller.scrollTop = scroller.scrollHeight;
 });
-/** Scroll to a hundred pixels from the end of the page (the end of the drawn rows is then within a screen), and say which row is first in sight and where, in the same breath:
+/** Scroll to the given distance from the end of the page, and say which row is first in sight and where, in the same breath:
     the next chunk is drawn after this returns. */
-const scrollNearEnd = (page, selector, attribute) => page.evaluate(([rows, name]) => {
+const scrollNearEnd = (page, selector, attribute, remaining = 100) => page.evaluate(([rows, name, gap]) => {
   let element = document.querySelector(".page");
   while (element && !(element.scrollHeight > element.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(element).overflowY))) element = element.parentElement;
   const scroller = element || document.scrollingElement;
-  scroller.scrollTop = scroller.scrollHeight - scroller.clientHeight - 100;
+  scroller.scrollTop = scroller.scrollHeight - scroller.clientHeight - gap;
   for (const row of document.querySelectorAll(rows)) {
     const box = row.getBoundingClientRect();
     if (box.bottom > 0 && box.top < window.innerHeight) return { key: row.getAttribute(name), top: Math.round(box.top * 10) / 10 };
   }
   return null;
-}, [selector, attribute]);
+}, [selector, attribute, remaining]);
 const topOfKey = (page, attribute, key) => page.evaluate(([name, value]) => { const row = document.querySelector(`[${name}="${value}"]`); return row ? Math.round(row.getBoundingClientRect().top * 10) / 10 : null; }, [attribute, key]);
 const inView = (page, selector) => page.evaluate((query) => {
   const element = document.querySelector(query);
@@ -60,6 +61,15 @@ async function openApp(browser, running, zone, { width = 1280, height = 900 } = 
 }
 async function openNav(page, id) {
   await (await revealNavRow(page, id)).dispatchEvent("click");
+  if (id !== "sources") return;
+  await openSourcesTools(page);
+  await page.locator(".sources-view-bar").getByText("按导入日期", { exact: true }).click();
+  // Start each date scenario with the newest day and any pinned group open. Moving the viewport during setup would load extra chunks.
+  const days = page.locator(".source-group-head").filter({ hasNotText: "已置顶" });
+  await days.first().waitFor();
+  for (const older of (await days.all()).slice(1)) {
+    if (await older.getAttribute("aria-expanded") === "true") await older.dispatchEvent("click");
+  }
 }
 const scrollerTop = (page, to) => page.evaluate((value) => {
   let element = document.querySelector(".page");
@@ -122,6 +132,10 @@ test("the sources page, the wrong book and a long draft draw their rows in chunk
 
       // Near the end: the next chunk is drawn after the first one, and the row that was first in sight has not moved; the same again for the third.
       for (const chunks of [2, 3]) {
+        // Approach the last rows before crossing the growth threshold. Chromium replaces their intrinsic-size estimates when they approach the viewport.
+        await scrollNearEnd(page, rows, "data-document-key", page.viewportSize().height);
+        await frames(page, 4);
+        assert.equal(await count(page, rows), (chunks - 1) * CHUNK, "approaching the last rows has not requested the next chunk yet");
         const sight = await scrollNearEnd(page, rows, "data-document-key");
         await until(async () => (await count(page, rows)) === chunks * CHUNK, `${chunks} chunks drawn after scrolling to the end`, { timeoutMs: 15000 });
         await frames(page, 3);
@@ -131,10 +145,10 @@ test("the sources page, the wrong book and a long draft draw their rows in chunk
       }
 
       // 选择当前范围 selects every row of the page, drawn or not; the header says so.
-      await page.locator(".source-organize > summary").click();
+      await openSourcesOrganize(page);
       await page.getByRole("button", { name: "选择当前范围" }).click();
       assert.match(await page.locator(".source-organize").innerText(), new RegExp(`已选择 ${ALL_DOCUMENTS} 份资料`));
-      await page.locator(".source-organize > summary").click();
+      await page.locator('[data-tour="sources-organize-toggle"]').click();
 
       // Folding the group and opening it again: one chunk.
       const head = page.locator(".source-group-head").first();
@@ -162,7 +176,7 @@ test("the sources page, the wrong book and a long draft draw their rows in chunk
       // The group is drawn up to the new row, and the end of what is drawn is then in sight just below it, so it may draw one more chunk: never the rest of the thousand.
       assert.ok(drawn >= at + 1 && drawn <= at + 1 + CHUNK, `the group draws up to the new row and at most one chunk further: ${drawn} rows for index ${at}`);
       await until(() => inView(page, fresh), "the new row scrolled into view", { timeoutMs: 15000 });
-      assert.equal(await page.evaluate(() => document.activeElement?.closest?.(".source-doc")?.getAttribute("data-new")), "true", "the focus is on the new row");
+      await page.locator(`${fresh} .source-main:focus`).waitFor({ timeout: 5000 });
       assert.deepEqual(errors.filter((error) => !/favicon/.test(error)), []);
       await context.close();
     });
@@ -211,8 +225,8 @@ test("the sources page, the wrong book and a long draft draw their rows in chunk
       // The days, newest first: the notes (450), the four small sources, the book alone. The book is more than half a window below the end of the first day, so the end of
       // that day is not in sight when the book is: only the way down passes it, and a smooth scroll would let the day draw a chunk on that way and move the book.
       await withLibrary({ documents: 450, bookOlderDays: 400 }, async (page) => {
-        await page.locator(".source-group-head").nth(2).dispatchEvent("click");
-        await page.locator(".source-group-head").nth(1).dispatchEvent("click");
+        const olderDays = page.locator('.source-group-head[aria-expanded="false"]');
+        for (const head of (await olderDays.all()).reverse()) await head.dispatchEvent("click");
         await page.locator('[data-tour="custom-book-row"]').first().waitFor({ timeout: 15000 });
         await scrollerTop(page, 0);
         await frames(page, 6);
@@ -262,6 +276,8 @@ test("the sources page, the wrong book and a long draft draw their rows in chunk
       // (Bottom up: a group's end that is in sight draws its next chunk, so opening a group right under an open one would do that.)
       for (const at of [2, 1, 0]) await toggles.nth(at).click();
       await until(async () => (await count(page, rows)) === 3 * CHUNK, "three open groups, one chunk each");
+      const diagFold = page.locator("details.wb-diagnostics-fold");
+      if (await diagFold.count() && !(await diagFold.evaluate((el) => el.open))) await diagFold.locator("> summary").click();
       await page.locator(".wb-dist-seg").nth(5).click();
       await until(async () => (await page.evaluate(() => { const top = document.querySelectorAll(".wb-group")[5].getBoundingClientRect().top; return top >= -2 && top < 250; })), "the sixth group's head at the top of the window", { timeoutMs: 15000 });
       await frames(page, 6);
@@ -327,7 +343,7 @@ test("the sources page, the wrong book and a long draft draw their rows in chunk
       await context.close();
     });
 
-    await t.test("草稿: a question added to a draft of 90 is drawn, and 查看详情 draws every question before it scrolls to the details after them", async () => {
+    await t.test("草稿: 定位待处理题 opens the sent-back question past the first chunk with its reason, its 查看修题办法 reaches 交给后台修题, and a question added to a draft of 90 is drawn", async () => {
       const { page, context, errors } = await openApp(browser, running, zone);
       await openNav(page, "library");
       const fold = page.locator("details.home-drafts").first();
@@ -338,18 +354,55 @@ test("the sources page, the wrong book and a long draft draw their rows in chunk
       await settleAnimations(page);
       assert.equal(await count(page, cards), DRAFT_CHUNK, "ninety questions: one chunk of 80 at first");
 
-      // 查看详情 (a question was sent back) goes to the details that follow the last question: all ninety are drawn first, and the details are in view.
-      await page.getByRole("button", { name: "查看详情" }).click();
+      // 定位待处理题 (a question past the first chunk was sent back, #1750) goes to that question: it is drawn first, its row says 待处理, and it opens on the reason it was
+      // sent back, in view (before, the jump landed on a closed row with no sign of what was wrong, and the reason sat in the closed 生成详情 after the last question).
+      const sentBack = `.draft-card[data-draft-index="${SENT_BACK_AT}"]`;
+      const reason = `${sentBack} .draft-card__issues`;
+      await page.locator(".draft-blocker-summary").getByRole("button", { name: "定位待处理题" }).click();
+      await until(async () => (await count(page, sentBack)) === 1, "the sent-back question drawn", { timeoutMs: 15000 });
+      await until(() => inView(page, reason), "the reason of the sent-back question in view", { timeoutMs: 15000 });
+      await frames(page, 6);
+      assert.ok(await inView(page, `${sentBack} > summary`), "its row still in view");
+      assert.ok(await inView(page, reason), "and its reason");
+      assert.equal(await page.locator(sentBack).evaluate((element) => element.open), true, "the question is open");
+      assert.match(await page.locator(`${sentBack} > summary`).innerText(), /待处理/);
+      assert.match(await page.locator(reason).innerText(), /The answer is not in the cited text\./);
+      // Its 查看修题办法 goes to the sent-back questions' box in the opened 生成详情 after the last question: every question is drawn first, and 交给后台修题 is in view.
+      await page.locator(reason).getByRole("button", { name: "查看修题办法" }).click();
+      const repair = page.locator(".draft-rejected").getByRole("button", { name: "交给后台修题" });
+      await until(async () => (await count(page, cards)) === SHORT_DRAFT, "every question drawn for the details", { timeoutMs: 15000 });
+      await until(() => inView(page, ".draft-rejected .draft-banner__actions"), "交给后台修题 in view", { timeoutMs: 15000 });
+      await frames(page, 6);
+      assert.equal(await page.locator(".draft-generation-details").evaluate((element) => element.open), true);
+      assert.ok(await inView(page, ".draft-rejected .draft-banner__actions"), "and still in view");
+      assert.equal(await repair.count(), 1);
+
+      // 添加闪卡 appends question 91: it is drawn.
+      await page.getByRole("button", { name: /添加闪卡/ }).click();
+      await until(async () => (await count(page, cards)) === SHORT_DRAFT + 1, "the added question drawn", { timeoutMs: 15000 });
+      assert.deepEqual(errors.filter((error) => !/favicon/.test(error)), []);
+      await context.close();
+    });
+
+    await t.test("草稿: with a problem of the whole draft, 查看详情 draws every question before it scrolls to the details after them", async () => {
+      const { page, context, errors } = await openApp(browser, running, zone);
+      await openNav(page, "library");
+      const fold = page.locator("details.home-drafts").first();
+      if (await fold.count() && !await fold.evaluate((element) => element.open)) await fold.locator("summary").first().click();
+      await page.locator(".draft-row").filter({ hasText: "A noted draft of ninety" }).locator(".draft-open").click();
+      const cards = ".draft-card";
+      await page.locator(cards).first().waitFor({ timeout: 30000 });
+      await settleAnimations(page);
+      assert.equal(await count(page, cards), DRAFT_CHUNK, "ninety questions: one chunk of 80 at first");
+
+      // 查看详情 goes to the details that follow the last question: all ninety are drawn first, and the details are in view.
+      await page.locator(".draft-blocker-summary").getByRole("button", { name: "查看详情" }).click();
       await until(async () => (await count(page, cards)) === SHORT_DRAFT, "every question drawn for the details", { timeoutMs: 15000 });
       await until(() => inView(page, ".draft-generation-details"), "the details in view", { timeoutMs: 15000 });
       await frames(page, 6);
       assert.equal(await count(page, cards), SHORT_DRAFT);
       assert.ok(await inView(page, ".draft-generation-details"), "and still in view");
       assert.equal(await page.locator(".draft-generation-details").evaluate((element) => element.open), true);
-
-      // 添加闪卡 appends question 91: it is drawn.
-      await page.getByRole("button", { name: /添加闪卡/ }).click();
-      await until(async () => (await count(page, cards)) === SHORT_DRAFT + 1, "the added question drawn", { timeoutMs: 15000 });
       assert.deepEqual(errors.filter((error) => !/favicon/.test(error)), []);
       await context.close();
     });

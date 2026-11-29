@@ -1,4 +1,4 @@
-import React, { Suspense, forwardRef, lazy, useMemo } from 'react';
+import React, { Suspense, forwardRef, lazy, useMemo, useState } from 'react';
 import css from './select.css';
 import fieldCss from './fields.css';
 import { useComponentCss, cx } from './css.js';
@@ -35,19 +35,38 @@ export const TriggerShell = forwardRef(function TriggerShell({ options, value, p
  * sentence the trigger carries in a hover and focus tooltip while that option is chosen; `wrap` lets the label run over lines in the popup, which is then
  * as wide as the label needs (up to a limit) instead of cutting it. onChange(value, { option }). placeholder: what an empty trigger says. Everything else goes to the trigger: id, name (a hidden input carries the value), required, disabled, invalid
  * (aria-invalid), aria-label, aria-describedby, data-*. As a Field child it takes id / aria-describedby / aria-invalid / required from Field.
+ * `sticky` keeps an open list within the viewport if the trigger moves out of view.
  * Keyboard: Enter/Space/ArrowDown opens, arrows and Home/End move, typing jumps to a match, Enter chooses, Escape closes and
  * returns focus to the trigger. The popup is as wide as the trigger and as tall as the room below (or above) allows.
  */
 export const Select = forwardRef(function Select(props, ref) {
   useComponentCss(css, 'study-select');
   useComponentCss(fieldCss, 'study-fields');
-  // onChange is the popup's; the closed shell has nothing to report.
-  const { options = [], value, placeholder, valueLabel, disabled, invalid, required, className, name, onChange, ...rest } = props;
+  // The loading trigger accepts the first activation so it can open the list when the popup code is ready.
+  const [openOnLoad, setOpenOnLoad] = useState(false);
+  const { options = [], value, placeholder, valueLabel, disabled, invalid, required, className, name, onChange, sticky, ...rest } = props;
+  const requestOpen = (event) => {
+    rest.onClick?.(event);
+    if (!event.defaultPrevented) setOpenOnLoad(true);
+  };
+  const handleKey = (event) => {
+    rest.onKeyDown?.(event);
+    if (event.defaultPrevented) return;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      setOpenOnLoad(true);
+    } else if (event.key === 'Escape' && openOnLoad) {
+      event.preventDefault();
+      event.stopPropagation();
+      setOpenOnLoad(false);
+    }
+  };
   return (
     <>
       <Suspense fallback={<TriggerShell ref={ref} options={options} value={value} placeholder={placeholder} valueLabel={valueLabel} disabled={disabled} invalid={invalid}
-        required={required} className={className} {...rest} />}>
-        <Impl ref={ref} {...props} name={undefined} />
+        required={required} className={className} {...rest} onClick={requestOpen} onKeyDown={handleKey} aria-busy={openOnLoad || rest['aria-busy']}
+        onBlur={(event) => { rest.onBlur?.(event); setOpenOnLoad(false); }} />}>
+        <Impl ref={ref} {...props} name={undefined} openOnLoad={openOnLoad} setOpenOnLoad={setOpenOnLoad} />
       </Suspense>
       {name !== undefined && <input type="hidden" name={name} value={value ?? ''} />}
     </>
