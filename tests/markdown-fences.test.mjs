@@ -125,11 +125,15 @@ test('stray dollar signs in separate prose lines do not swallow the headings bet
   for (const [first, last] of [
     ['The shell uses $$ for the PID.', 'It expands $$ in double quotes.'],
     ['Read the PID using $$', 'The wrapper expands $$'],
+    ['$$ is the PID in a shell.', 'The wrapper expands $$'],
   ]) {
     const lines = [first, '## Normal heading', last];
     assert.deepEqual(codeAndMathBlocks(lines), []);
     assert.deepEqual(markdownHeadings(lines).map(heading => heading.text), ['Normal heading']);
   }
+  const lines = ['Read the PID using $$', '## Normal heading', '$$', 'n + 1', '$$'];
+  assert.deepEqual(codeAndMathBlocks(lines).map(({ at, end }) => [at, end]), [[2, 4]]);
+  assert.deepEqual(markdownHeadings(lines).map(heading => heading.text), ['Normal heading']);
 });
 
 test('book headings and converted pages agree on which lines belong to display math', () => {
@@ -137,4 +141,7 @@ test('book headings and converted pages agree on which lines belong to display m
   assert.deepEqual(codeAndMathBlocks(lines).map(({ at, end }) => [at, end]), [[0, 2], [3, 5]]);
   assert.deepEqual(markdownHeadings(lines).map(heading => heading.text), ['After']);
   assert.deepEqual(markdownHeadings(['$$x = 1$$', '---']), []);
+  assert.deepEqual(codeAndMathBlocks(['Solution: $$', '  + x $$', '## After']).map(({ at, end }) => [at, end]), [[0, 1]]);
+  assert.deepEqual(codeAndMathBlocks(['$$ x =', '+ z $$ (1)', '---']).map(({ at, end }) => [at, end]), [[0, 1]]);
+  assert.deepEqual(markdownHeadings(['$$ x =', '+ z $$ (1)', '---']), []);
 });
