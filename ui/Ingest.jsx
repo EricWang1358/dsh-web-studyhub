@@ -9,6 +9,7 @@ import ModelSetupGate from './ModelSetupGate.jsx';
 import { modelReadiness } from './generation-status.js';
 import { INGEST_KINDS, INGEST_MISTAKES } from './agent-prompts/ingest.js';
 import { deckChoices, deckEntries } from './deck-picker-entries.js';
+import { isDeckMergeTarget } from './deck-destinations.js';
 import { HandOff } from './hand-off/HandOff.jsx';
 import { useStudy } from './study-context.jsx';
 
@@ -16,7 +17,7 @@ import { useStudy } from './study-context.jsx';
 export default function Ingest({ data, start, onOpenSettings }) {
   const { busy } = useStudy();
   useInjectCss(handOffCss, 'study-hand-off');
-  const decks = data.decks.filter(d => !d.archived && !d.systemKind);
+  const decks = data.decks.filter(isDeckMergeTarget);
   const currentCourse = data.focus?.course ?? '';
   const [target, setTarget] = useState(() => decks.find(d => (d.course ?? d.folder ?? '') === currentCourse)?.id || 'new'),
     [title, setTitle] = useState(""),
@@ -25,7 +26,7 @@ export default function Ingest({ data, start, onOpenSettings }) {
     [kind, setKind] = useState("auto"),
     [mistakes, setMistakes] = useState("auto");
   const selectedDeck = decks.find(deck => deck.id === target);
-  const newDeck = target === "new";
+  const newDeck = !selectedDeck;
   // Decks under their course (the current course first, ui/deck-picker-entries.js); 新建题组 is a footer action of the picker, not a row in it.
   const deckOptions = deckEntries(deckChoices(decks, data));
   return (

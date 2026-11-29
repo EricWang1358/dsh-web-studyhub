@@ -28,7 +28,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/book-flip.js`: 1 ui file; 1 other lib file
 - `lib/book-settings.js`: 6 ui files; contexts generation, system; 7 other lib files
 - `lib/card-kinds.js`: 14 ui files; contexts generation, library, recording, study; 26 other lib files
-- `lib/case-study.js`: 7 ui files; contexts generation, library, study; 11 other lib files
+- `lib/case-study.js`: 7 ui files; contexts bank, generation, library, study; 17 other lib files
 - `lib/chemistry-balance.js`: 1 ui file
 - `lib/cloze-text.js`: 4 ui files; contexts bank, study; 19 other lib files
 - `lib/converted-document.js`: 1 ui file; contexts audio, materials; 3 other lib files
@@ -133,7 +133,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/batch.js`: contexts generation, materials; 1 other lib file
 - `lib/blog-notes.js`: contexts library, notes; 1 other lib file
 - `lib/capture.js`: contexts recording, study; 2 other lib files
-- `lib/card-content.js`: contexts authoring, coach, study; 4 other lib files
+- `lib/card-content.js`: contexts authoring, coach, study; 6 other lib files
 - `lib/coach-daily.js`: contexts coach, jobs, library
 - `lib/coach.js`: contexts coach, generation, study; 11 other lib files
 - `lib/converted-edit.js`: contexts audio, materials; 1 other lib file
@@ -147,7 +147,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/coverage-state.js`: contexts generation, library; 2 other lib files
 - `lib/custom-skeleton.js`: contexts courses, generation; 4 other lib files
 - `lib/daily-recap-settings.js`: contexts notes, system; 2 other lib files
-- `lib/deck-organization.js`: contexts authoring, bank
+- `lib/deck-organization.js`: contexts authoring, bank, generation; 2 other lib files
 - `lib/deck-title.js`: contexts bank, library; 3 other lib files
 - `lib/document-outline.js`: contexts generation, library, materials; 3 other lib files
 - `lib/documents.js`: contexts library, materials; 1 other lib file
@@ -187,7 +187,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/rubric-grading.js`: contexts authoring, study; 4 other lib files
 - `lib/skeleton-diagrams.js`: contexts library, skeleton; 3 other lib files
 - `lib/skeleton.js`: contexts authoring, library, skeleton, study; 3 other lib files
-- `lib/slay.js`: contexts bank, coach, study; 1 other lib file
+- `lib/slay.js`: contexts bank, coach, study; 2 other lib files
 - `lib/solution-exposure.js`: contexts jobs, study; 5 other lib files
 - `lib/source-query.js`: contexts bank, library
 - `lib/store-lock.js`: contexts library, materials; 8 other lib files
