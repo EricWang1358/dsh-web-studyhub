@@ -64,6 +64,16 @@ test('daily recap defaults off, counts distinct answered questions, and refuses 
   assert.equal((await service.call('note.list')).notes.length, 0);
 });
 
+test('a deleted deck’s attempt stays out of the daily recap even when a live deck has the same card ID', async t => {
+  const service = await fixture(t);
+  await answers(service, 1);
+  await service.store.update(state => {
+    state.attempts.push({ ...state.attempts[0], id: 'old-attempt', deckId: 'deleted-deck', grade: 0 });
+  });
+  const { groups } = await service.call('note.daily.status');
+  assert.deepEqual(groups.map(group => [group.course, group.answeredCount, group.wrongCount]), [['数学', 1, 0]]);
+});
+
 test('chapters append to one daily course recap, parallel starts deduplicate, and correct answers produce a grounded review summary', async t => {
   let calls = 0, payload, system;
   const service = await fixture(t, { complete: async (s, p) => { calls++; system = s; payload = JSON.parse(p); return writing; } });

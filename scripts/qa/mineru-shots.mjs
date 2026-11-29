@@ -125,7 +125,7 @@ try {
       await tab.goto(server.url); await tab.locator('aside, nav').first().waitFor({ timeout: 30000 }); await settle(800);
       await tab.locator('[data-tour="nav-settings"]').first().click(); await settle();
       // Settings shows one category at a time: open 「PDF 转换」 from its list.
-      await tab.locator('.settings-nav__item[data-category="mineru"]').first().click(); await settle();
+      await tab.locator('.settings-nav__item[data-category="materials"]').first().click(); await settle();
       const section = tab.locator('[data-tour="settings-mineru"]');
       await section.waitFor({ timeout: 15000 });
       await section.evaluate(element => element.scrollIntoView({ block: 'start' })); await settle(600);

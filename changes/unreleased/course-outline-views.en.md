@@ -1,0 +1,1 @@
+- **Open More › Practice and review › Course outline to see the course.** Imported materials appear by chapter. The header opens the review book, knowledge outline, or knowledge graph, and previously pinned shortcuts still work. Not verified: upgrading an existing learner's DSH installation.

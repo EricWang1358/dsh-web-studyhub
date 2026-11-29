@@ -3,6 +3,7 @@
    It prints one JSON object per step: the service's own time and answer size of course.book.open, .save, .export {estimateOnly} and .revision (no browser), then in Chromium at 1280 and 420 px the
    click to the first line, the 目录's rows and the time it takes to open it, ‹ › to the next point, typing, a save, and the main-thread long tasks of each step (their total ms over 50 ms each). */
 /* global document, window, performance, PerformanceObserver */
+import { revealCourseView } from './nav-reveal.mjs';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -78,10 +79,10 @@ async function measureBrowser(browser, running, width) {
   const calls = [];
   page.on('request', request => { const body = request.postData(); if (body?.includes('course.book')) { try { calls.push(JSON.parse(body).action); } catch { /* not an action */ } } });
   await page.goto(running.server.url);
-  const entry = page.locator('[data-tour="nav-book"]').first();
+  const entry = await revealCourseView(page, 'book', { timeout: 60000 });
   await entry.waitFor({ state: 'attached', timeout: 60000 });
   await watchLongTasks(page);
-  out.openBook = await step(page, async () => { await entry.dispatchEvent('click'); await page.locator('[data-book-point]').first().waitFor({ timeout: 120000 }); });
+  out.openBook = await step(page, async () => { await entry.click(); await page.locator('[data-book-point]').first().waitFor({ timeout: 120000 }); });
   out.tocRowsOnOpen = await page.locator('.book-toc__item').count();
   out.domNodes = await page.evaluate(() => document.querySelectorAll('*').length);
   if (width <= 720) {

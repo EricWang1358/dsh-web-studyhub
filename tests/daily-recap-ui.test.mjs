@@ -259,7 +259,9 @@ test('the same course on two days keeps each manually chosen tone separate', asy
     requests.push(args); return { id: 'recap-db', status: 'running' };
   } });
   editor.render(); editor.effects(); await settle();
-  find(editor.render(), node => node.type === 'input' && node.props.value === 'professional' && node.props.name.includes('2026-10-03')).props.onChange();
+  const radio = find(editor.render(), node => node.props?.value === 'professional' && node.props.name?.includes('2026-10-03'));
+  assert.match(renderToStaticMarkup(radio), /<input type="radio"/);
+  radio.props.onSelect(radio.props.value);
   await button(editor, '生成今日合集').props.onClick();
   assert.equal(requests[0].tone, 'friendly', 'the other day retains its original tone');
   const previousDay = find(editor.render(), node => node.type === 'article' && node.key.includes('2026-10-03'));

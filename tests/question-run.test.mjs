@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import { build } from "esbuild";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { click } from "./helpers/react-harness.mjs";
 import { reviewParts } from "./helpers/review-render.mjs";
 
 /* QuestionRun (ui/review/QuestionRun.jsx) is the question body of the practice page, mountable on another page (the 复习全书 node page).
@@ -59,14 +60,14 @@ test("answering through QuestionRun reaches the session's own actions", () => {
   const options = press({ run: { id: "r", index: 0, total: 1, card: choiceCard } }, (actions) => { actions.choose = (id) => picks.push(id); });
   const optionButtons = options.filter((item) => item.props["data-usage"] === "review.option");
   assert.equal(optionButtons.length, 2);
-  optionButtons[1].props.onClick();
+  click(optionButtons[1]);
   assert.deepEqual(picks, ["b"], "a click on the second option chooses it");
 
   const answers = [];
   const grades = press({ run: { id: "r", index: 0, total: 1, mode: "path", revealed: true, card: { id: "f", kind: "flashcard", topic: "Context", prompt: "Term?", answer: "Definition" } },
     reviewAct: (action, args) => answers.push([action, args]) }).filter((item) => item.props["data-usage"] === "review.grade");
   assert.equal(grades.length, 6, "the 0-5 scale");
-  grades[4].props.onClick();
+  click(grades[4]);
   assert.deepEqual(answers, [["review.answer", { grade: 4 }]], "grading is the session's review.answer, not a copy");
 });
 

@@ -11,7 +11,7 @@ import { launchChromium } from '../scripts/qa/browser.mjs';
 import { scrubProcessEnv } from '../scripts/qa/env.mjs';
 import { openPage, settleAnimations, until } from '../scripts/qa/layout-late.mjs';
 import { StudyService } from '../lib/service.js';
-import { revealNavRow } from '../scripts/qa/nav-reveal.mjs';
+import { revealExamStep } from '../scripts/qa/nav-reveal.mjs';
 
 const STAMP = '2026-10-01T08:00:00.000Z';
 
@@ -100,7 +100,6 @@ async function start(distDir) {
 }
 
 const overflow = (page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-const nav = async (page, id) => { await (await revealNavRow(page, id)).dispatchEvent('click'); };
 
 test('#853 browser: Exam Coach 4-stage calibration, sample exposure guard, rule versioning, 3-layer evidence, strict mock check, and English UI', { timeout: 600000 }, async (t) => {
   let browser;
@@ -121,7 +120,7 @@ test('#853 browser: Exam Coach 4-stage calibration, sample exposure guard, rule 
     await page.locator('aside, nav').first().waitFor({ timeout: 30000 });
 
     // Open 更多 › 考试与统计 › 教练
-    await nav(page, 'examcoach');
+    await (await revealExamStep(page, 'coach')).click();
     await page.locator('[data-page="examcoach"]').waitFor({ state: 'visible', timeout: 30000 });
     assert.ok(await overflow(page) <= 0, 'no sideways scroll on initial Exam Coach page');
 
@@ -205,7 +204,7 @@ test('#853 browser: Exam Coach 4-stage calibration, sample exposure guard, rule 
     const openedEn = await openPage(browser, running, { lang: 'en', theme: 'light', width: 1280, height: 900 });
     await openedEn.page.goto(running.server.url);
     await openedEn.page.locator('aside, nav').first().waitFor({ timeout: 30000 });
-    await nav(openedEn.page, 'examcoach');
+    await (await revealExamStep(openedEn.page, 'coach')).click();
     await openedEn.page.locator('[data-page="examcoach"]').waitFor({ state: 'visible', timeout: 30000 });
     await openedEn.page.locator('details.ec-advanced-fold summary').click();
     await openedEn.page.locator('[data-testid="coach-three-layer-evidence"]').waitFor({ state: 'visible', timeout: 15000 });

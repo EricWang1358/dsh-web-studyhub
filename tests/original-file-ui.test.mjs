@@ -250,7 +250,8 @@ test('mismatch: a clear warning, the figures, and an unchecked confirmation that
 
 test('attached: the result and where the original is now', () => {
   const byReference = dialog({ info: ref, phase: 'done', done: { mode: 'reference' } });
-  assert.match(text(byReference), /已附上原文件/); assert.match(text(byReference), /引用/); assert.match(byReference, /title="D:\\Users\\Eric/);
+  assert.match(text(byReference), /已附上原文件/); assert.match(text(byReference), /引用/);
+  assert.match(text(byReference), /D:\\Users\\Eric\\Documents\\courses\\databases\\week3\\Database System Concepts\.pdf/, 'where the original is now');
   const byCopy = dialog({ info: copy, phase: 'done', done: { mode: 'copy' } });
   assert.match(text(byCopy), /已复制到资料库/); assert.match(text(byCopy), /23\.5 MB/);
 });

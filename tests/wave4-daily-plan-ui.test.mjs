@@ -62,6 +62,9 @@ test('a real proposal still offers 接受这份安排 and the folded row says it
   assert.match(html, /有一份安排等你接受/);
 });
 
+/** The whole plan is on 待办 › 今日; the home keeps one line of today's progress with 去今日 beside it (#1751). */
+const openToday = (page) => page.locator('[data-tour="home-daily-plan"]').getByRole('button', { name: '去今日' }).click();
+
 test('in the browser: the empty-proposal buttons act, and the recorded-time row sits on one line (#185 #186)', { timeout: 240000 }, async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'wave4-plan-ui-'));
   const home = join(root, 'home'), old = process.env.DSH_HOME;
@@ -98,6 +101,7 @@ test('in the browser: the empty-proposal buttons act, and the recorded-time row 
     const page = await browser.newPage({ viewport: { width, height: 900 }, timezoneId: tz });
     await page.addInitScript(() => { localStorage.setItem('study-ui-language', 'zh'); localStorage.setItem('study-theme', 'dark'); localStorage.setItem('study-daily-plan:open', 'true'); });
     await page.goto(server.url);
+    await openToday(page);
     return page;
   };
   const shots = process.env.WAVE4_SHOTS;
@@ -183,6 +187,7 @@ test('in the browser: 记录实际用时 opens as one aligned row and saves in p
     const page = await browser.newPage({ viewport: { width, height: 900 }, timezoneId: tz });
     await page.addInitScript(() => { localStorage.setItem('study-ui-language', 'zh'); localStorage.setItem('study-theme', 'dark'); localStorage.setItem('study-daily-plan:open', 'true'); });
     await page.goto(server.url);
+    await openToday(page);
     const plan = page.locator('.daily-plan');
     await plan.getByText('完整安排').first().click();
     const toggle = plan.locator('.daily-plan__actual > summary');

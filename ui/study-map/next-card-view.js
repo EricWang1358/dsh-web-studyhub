@@ -1,7 +1,8 @@
 import { ui, uiFormat } from '../i18n.js';
 import { META_DOT } from '../format.js';
+import { examSoonText } from '../exam-soon.js';
 
-/* What the 「下一步」 card says in each state (ui/study-map/next-step.js names the state; ui/study-map/NextStepCard.jsx draws this). Every card names the situation
+/* What the 「下一步」 card says in each state (ui/study-map/next-step.js names the state; ui/study-map/TodayCard.jsx draws this). Every card names the situation
    with a fact (a count, a title, a day) and offers one action; the words follow docs/voice-and-tone.zh-CN.md: say what is, then the one next step, no guilt,
    no exclamation mark. The first three states (model before a first deck, sources, questions) are drawn by the first-run line, not here.
 
@@ -53,9 +54,8 @@ export function nextCardView(id, facts, handlers = {}) {
       return { id, eyebrow, headline: uiFormat('有 {0} 题待巩固', [facts.wrong]), detail: ui('答错或自评没掌握的题。再答对一次，它就移到「已订正」，记录仍保留。'),
         action: act(ui('看错题与待巩固'), handlers.wrong) };
     case 'exam':
-      return { id, eyebrow, headline: exam.days === 0 ? uiFormat('「{0}」今天考试', [exam.course]) : exam.days === 1 ? uiFormat('「{0}」明天考试', [exam.course])
-        : uiFormat('「{0}」{1} 天后考试', [exam.course, exam.days]), detail: ui('复习全书能按剩下的天数，排好每天读哪几节。'),
-      action: act(ui('打开复习全书'), () => handlers.exam?.(exam.course), !handlers.exam) };
+      return { id, eyebrow, headline: examSoonText(exam), detail: ui('复习全书能按剩下的天数，排好每天读哪几节。'),
+        action: act(ui('打开复习全书'), () => handlers.exam?.(exam.course), !handlers.exam) };
     default:
       return today.ahead
         ? { id: 'done', eyebrow, headline: ui('今天的任务都完成了'),

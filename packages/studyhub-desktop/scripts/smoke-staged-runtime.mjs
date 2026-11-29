@@ -1,8 +1,10 @@
+import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { importExample } from '../../../lib/deck-format.js';
 import { runProcess, spawnPipeProcess } from '../adapters/cli/process-runner.mjs';
 import { stageRuntime } from './stage-runtime.mjs';
 
@@ -82,21 +84,37 @@ async function verifyUnauthenticatedRejected(baseUrl) {
   }
 }
 
-async function verifyStagedStudyCli({ nodeBin, cliPath, libraryDir, tempRoot }) {
+async function callStagedCli({ nodeBin, cliPath, libraryDir, tempRoot }, action, args = {}) {
   const res = await runProcess({
     command: nodeBin,
-    args: [cliPath, 'call', 'snapshot', '--root', libraryDir],
+    args: [cliPath, 'call', action, '--stdin', '--root', libraryDir],
+    stdinText: JSON.stringify(args),
     cwd: tempRoot,
-    env: { ...process.env, NODE_PATH: '' },
+    env: { ...process.env, NODE_PATH: '', DSH_HOME: join(tempRoot, 'home') },
     timeoutMs: 45_000,
   });
   if (res.code !== 0) {
-    throw new Error(`Staged study-cli.mjs failed (code=${res.code}, timedOut=${res.timedOut}): ${res.stderr}`);
+    throw new Error(`Staged study-cli.mjs ${action} failed (code=${res.code}, timedOut=${res.timedOut}): ${res.stderr}`);
   }
-  const parsed = JSON.parse(res.stdout);
-  if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.decks)) {
-    throw new Error(`Unexpected staged study-cli.mjs snapshot output: ${res.stdout.slice(0, 200)}`);
-  }
+  return JSON.parse(res.stdout);
+}
+
+async function verifyStagedStudyCli(paths) {
+  const context = await callStagedCli(paths, 'library.context', { area: 'bankMaintenance' });
+  assert.equal(context.library, paths.libraryDir);
+  assert.match(context.contract, /draft\.check/);
+  const imported = await callStagedCli(paths, 'deck.import', { text: importExample('flashcard'), draft: true });
+  assert.equal(imported.drafted, 1);
+  const { draftId: id, draftVersion } = imported.results[0];
+  const checked = await callStagedCli(paths, 'draft.check', { id, draftVersion });
+  assert.equal(checked.id, id);
+  assert.equal(checked.draftVersion, draftVersion);
+  assert.equal(checked.destination, null);
+  assert.deepEqual(checked.rejectedIssues, {});
+  assert.equal(checked.uncheckedIds.length, 1, 'a freshly imported card still needs independent review');
+  const snapshot = await callStagedCli(paths, 'snapshot');
+  assert.deepEqual(snapshot.drafts.map((draft) => draft.id), [id]);
+  assert.deepEqual(snapshot.decks, [], 'the offline check keeps the bank in drafts');
 }
 
 const samePath = (a, b) => resolve(String(a || '')).toLowerCase() === resolve(String(b || '')).toLowerCase();
@@ -190,7 +208,10 @@ export async function runStagedRuntimeSmoke() {
       totalMs: Date.now() - started,
     };
   } finally {
-    if (proc) proc.kill();
+    if (proc) {
+      await proc.kill();
+      await waitForExit(proc, EXIT_TIMEOUT_MS);
+    }
     await rm(tempRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 }

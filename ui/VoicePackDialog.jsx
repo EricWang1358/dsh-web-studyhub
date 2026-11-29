@@ -193,7 +193,10 @@ export default function VoicePackDialog({ modal, onClose }) {
         </div>
 
         {error && <InlineMessage tone="error" role="alert">{error}</InlineMessage>}
-        {!loading && !error && pack && pack.count === 0 && (
+        {!loading && !error && pack?.skippedTasks > 0 && (
+          <InlineMessage tone="info">{uiFormat('已跳过 {0} 道动手任务。请在 StudyHub 提交所需文件验收。', [pack.skippedTasks])}</InlineMessage>
+        )}
+        {!loading && !error && pack && pack.count === 0 && !pack.skippedTasks && (
           <InlineMessage tone="info">{ui('当前筛选下没有可导出的题目，请切换抽题策略。')}</InlineMessage>
         )}
 

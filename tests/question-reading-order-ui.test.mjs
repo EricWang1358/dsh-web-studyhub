@@ -145,7 +145,7 @@ test('SourceReaderDialog & DocumentViewer: pickPages shows an intuitive quick-ju
   }
 });
 
-test('Review, QuestionRun & ReviewToolbar: shows page badge, header reader quick-jump, and in-round defer of unstudied pages', () => {
+test('Review, QuestionRun & ReviewToolbar: one answer-safe header source and in-round defer of unstudied pages', () => {
   m.setUiLanguage('zh');
   const run = {
     id: 'run-1',
@@ -202,8 +202,8 @@ test('Review, QuestionRun & ReviewToolbar: shows page badge, header reader quick
   };
 
   const reviewHtml = render(withServices(h(m.Review, { session, data, shellTitle: '今日学习' })));
-  assert.match(reviewHtml, /去资料选页做题/, 'header offers direct reader page-picking shortcut');
-  assert.match(reviewHtml, /第 94 页/, 'question meta shows answer-safe page badge');
+  assert.equal([...reviewHtml.matchAll(/data-review-place=""/g)].length, 1, 'one header source action');
+  assert.doesNotMatch(reviewHtml, /class="[^"]*question-source-page/, 'the card does not repeat the header source');
 
   // Toolbar menu opened at render shows the in-round defer item.
   const toolbarHtml = render(withServices(h(m.ReviewToolbar, {

@@ -96,10 +96,10 @@ export const ScenarioPanel = React.memo(function ScenarioPanel({ title, text, hi
       <header className="case-scenario__bar">
         <strong className="case-scenario__title">{title || ui("案例原文")}</strong>
         {editable && <div className="case-highlight-tools" role="toolbar" aria-label={ui("高亮工具")}>
-          <button type="button" className={"case-pen" + (pen ? " is-on" : "")} aria-pressed={pen}
-            title={ui("打开后，选中文字即可高亮")} onClick={() => setPen((value) => !value)}>{ui("荧光笔")}</button>
+          <Button variant="quiet" size="sm" shape="pill" className={"case-pen" + (pen ? " is-on" : "")} aria-pressed={pen}
+            title={ui("打开后，选中文字即可高亮")} onClick={() => setPen((value) => !value)}>{ui("荧光笔")}</Button>
           {HIGHLIGHT_COLORS.map((name) => (
-            <button key={name} type="button" className={`case-swatch hl-${name}`} aria-pressed={color === name} aria-label={ui(COLOR_LABEL[name])}
+            <Button variant="surface" key={name} type="button" className={`case-swatch hl-${name}`} aria-pressed={color === name} aria-label={ui(COLOR_LABEL[name])}
               title={ui("选中文字后点颜色即可高亮")} onMouseDown={(event) => event.preventDefault()}
               onClick={() => { setColor(name); mark(name); }} />
           ))}
@@ -123,7 +123,7 @@ export const ScenarioPanel = React.memo(function ScenarioPanel({ title, text, hi
                 </p>
                 {own.filter((item) => item.note).map((item) => <p key={item.id} className="case-para__note"><span className={`case-dot hl-${item.color}`} />{item.note}</p>)}
                 {editable && current && current.paragraph === n && <div className="case-mark-tools" role="group" aria-label={ui("编辑这处高亮")}>
-                  {HIGHLIGHT_COLORS.map((name) => <button key={name} type="button" className={`case-swatch hl-${name}`} aria-pressed={current.color === name}
+                  {HIGHLIGHT_COLORS.map((name) => <Button variant="surface" key={name} type="button" className={`case-swatch hl-${name}`} aria-pressed={current.color === name}
                     aria-label={ui(COLOR_LABEL[name])} onClick={() => onChange(recolorHighlight(highlights, current.id, name))} />)}
                   <input className="case-mark-tools__note" aria-label={ui("批注")} placeholder={ui("写一句批注（可选）")} value={note} maxLength={500}
                     onFocus={() => { skipNoteBlurRef.current = false; }}
@@ -765,8 +765,8 @@ export function CasePaper({ data, onExit, onCreate, onStartRun, initialRunId, on
               <Markdown text={card.prompt} />
               <p className="case-question__hint">{lengthHintLabel(card.marks)}</p>
               {session.handwriting && currentPhase === "writing" ? (
-                <button type="button" className={"case-paper__write" + (activeId === card.id ? " is-active" : "")} aria-pressed={activeId === card.id}
-                  onClick={() => selectActiveQuestion(card.id)}>{activeId === card.id ? ui("正在纸上写这一题") : ui("切到这一题（计时）")}</button>
+                <Button variant="secondary" size="sm" className={"case-paper__write" + (activeId === card.id ? " is-active" : "")} aria-pressed={activeId === card.id}
+                  onClick={() => selectActiveQuestion(card.id)}>{activeId === card.id ? ui("正在纸上写这一题") : ui("切到这一题（计时）")}</Button>
               ) : (
                 <label className="rubric-editor">
                   <span className="sh-visually-hidden">{uiFormat("第 {0} 题的回答", [index + 1])}</span>

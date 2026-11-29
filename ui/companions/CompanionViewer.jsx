@@ -7,7 +7,6 @@ import { useCopyFeedback } from '../use-copy-feedback.js';
 import { useUndoable } from '../use-undoable.js';
 import { useHandOff } from '../hand-off/use-hand-off.js';
 import { AppContext } from '../app/app-context.js';
-import { companionSlideCheck } from '../../lib/practice-settings.js';
 import { selectCompanionPracticeCards } from './companion-cards.js';
 import { createCompanionChannel, DiagramFrame } from '../diagram-frame.js';
 import Markdown from '../Markdown.jsx';
@@ -566,13 +565,12 @@ export default function CompanionViewer({ modal, onClose, inlinePractice = null 
     });
   }, [companionId, courseName, question, send, slideCtx, state.companion?.title]);
 
-  const slideCheckOn = companionSlideCheck(app?.data?.settings?.practice);
   const InlineRunView = inlinePractice?.Run;
   const hasInlineRunner = Boolean(InlineRunView && inlinePractice?.load);
-  const canInlineRun = Boolean(slideCheckOn && hasInlineRunner);
+  const canInlineRun = Boolean(hasInlineRunner);
   const { slideCards, lessonCards } = useMemo(
-    () => (slideCheckOn ? selectCompanionPracticeCards(state.relatedCards || [], { companionId, slide: slideCtx.slide }) : { slideCards: [], lessonCards: [] }),
-    [companionId, slideCheckOn, slideCtx.slide, state.relatedCards],
+    () => selectCompanionPracticeCards(state.relatedCards || [], { companionId, slide: slideCtx.slide }),
+    [companionId, slideCtx.slide, state.relatedCards],
   );
   const drawerCards = slideCards.length > 0 ? slideCards : lessonCards;
   const startInlineCheck = useCallback((cards, roundLabel) => {

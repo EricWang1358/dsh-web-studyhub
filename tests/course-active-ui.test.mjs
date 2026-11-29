@@ -124,11 +124,11 @@ test('the notice after parking or activating states the real numbers', () => {
 
 test('the switch: one per course with the effect in words; a parent asks about its sub-courses', () => {
   const html = render(provide(h(ActiveSwitch, { course: courses[0], courses })));
-  assert.match(html, /role="switch"[^>]*aria-checked="true"/);
+  assert.match(html, /<input[^>]*role="switch"[^>]*\bchecked=""/);
   assert.match(text(html), /有效课程 未激活的课程不进入到期复习和推荐；随时可以再激活/);
   assert.match(text(render(provide(h(ActiveSwitch, { course: courses[4], courses })))), /已单独设为有效，不受上级课程影响/, 'a chapter kept alive inside a parked parent says so');
   const off = render(provide(h(ActiveSwitch, { course: courses[1], courses })));
-  assert.match(off, /aria-checked="false"/);
+  assert.match(off, /<input(?=[^>]*role="switch")(?![^>]*\bchecked="")[^>]*>/);
   assert.match(text(off), /未激活：不进入到期复习和推荐；复习进度原样保留，激活后恢复/);
   const inherited = render(provide(h(ActiveSwitch, { course: courses[3], courses })));
   assert.match(text(inherited), /随「Cloud Native Solution Design」未激活；可以单独设为有效/);

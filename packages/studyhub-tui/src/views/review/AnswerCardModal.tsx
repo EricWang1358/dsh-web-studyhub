@@ -117,6 +117,7 @@ interface CardGetResponse {
 interface BookQaListResponse {
   followupIds?: string[];
   answerCardIds?: string[];
+  answerCards?: Array<{ deckId: string; cardId: string }>;
   courses?: string[];
 }
 
@@ -441,7 +442,10 @@ export const AnswerCardModal = memo(function AnswerCardModal({
     if (qaRes.ok && qaRes.value) {
       const ids = Array.isArray(qaRes.value.answerCardIds) ? qaRes.value.answerCardIds : [];
       const courses = Array.isArray(qaRes.value.courses) ? qaRes.value.courses : [];
-      setPinnedInBook(ids.includes(targetCardId));
+      const targetDeck = (cardRes.ok && cardRes.value?.deckId) || effectiveDeckId;
+      setPinnedInBook(qaRes.value.answerCards
+        ? qaRes.value.answerCards.some(ref => ref.deckId === targetDeck && ref.cardId === targetCardId)
+        : ids.includes(targetCardId));
       setHasBook(courses.length > 0);
     }
     setLoading(false);
@@ -614,7 +618,7 @@ export const AnswerCardModal = memo(function AnswerCardModal({
     const args: Record<string, unknown> = {
       cardId: targetCardId,
       answerCard: true,
-      ...(effectiveDeckId && !pinnedInBook ? { deckId: effectiveDeckId } : {}),
+      ...(effectiveDeckId ? { deckId: effectiveDeckId } : {}),
       ...(course ? { course } : {}),
     };
     const res = await tryAction<{ status?: string }>(host, action, args);

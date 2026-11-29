@@ -133,7 +133,7 @@ test('buildWrongbookClinic deterministically clusters source pages, companion sl
   assert.equal(capped[0].scope.scope.length, 200);
 });
 
-test('WrongBookView renders 靶向清零处方 only when settings.practice.wrongbookClinic is enabled, wires actions, excludes JSON citations, and handles >200 cap & English', () => {
+test('WrongBookView renders contextual clinic lanes, wires actions, excludes JSON citations, and handles the 200-card cap in both languages', () => {
   const srcPdf = {
     id: 'src-pdf',
     title: 'OS Notes · p. 12',
@@ -174,7 +174,6 @@ test('WrongBookView renders 靶向清零处方 only when settings.practice.wrong
       sources: [srcPdf, srcJson],
       focus: { course: 'OS', courses: [{ name: 'OS' }] },
       model: { ready: true },
-      settings: { practice: { wrongbookClinic: false } },
     },
     course: 'OS',
     onCourse: noop,
@@ -203,34 +202,27 @@ test('WrongBookView renders 靶向清零处方 only when settings.practice.wrong
   };
 
   setUiLanguage('zh');
-  const offHtml = renderToStaticMarkup(React.createElement(
+  const render = (props) => renderToStaticMarkup(React.createElement(
     StudyServicesContext.Provider,
-    { value: { openModal: (m) => modals.push(m), busy: false } },
-    React.createElement(WrongBookView, baseProps),
+    { value: { openModal: (modal) => modals.push(modal), busy: false } },
+    React.createElement(WrongBookView, props),
   ));
-  assert.doesNotMatch(offHtml, /wb-clinic|靶向清零处方/);
-
-  const onProps = {
-    ...baseProps,
-    data: { ...baseProps.data, settings: { practice: { wrongbookClinic: true } } },
-  };
-  const onHtml = renderToStaticMarkup(React.createElement(
-    StudyServicesContext.Provider,
-    { value: { openModal: (m) => modals.push(m), busy: false } },
-    React.createElement(WrongBookView, onProps),
-  ));
-  assert.match(onHtml, /wb-clinic/);
-  assert.match(onHtml, /靶向清零处方/);
-  assert.match(onHtml, /同页错题 · 《OS Notes · p\. 12》第 12 页/);
-  assert.doesNotMatch(onHtml, /Imported JSON Deck/, 'JSON deck citations are never clustered as PDF materials');
-  assert.match(onHtml, /顽固题专项/);
-  assert.match(onHtml, /单次失误速清/);
+  const html = render(baseProps);
+  const legacyHtml = render({ ...baseProps, data: { ...baseProps.data, settings: { practice: { wrongbookClinic: false } } } });
+  assert.match(legacyHtml, /wb-clinic/, 'a saved false value does not suppress contextual suggestions');
+  assert.doesNotMatch(html, /显示靶向清零处方/, 'there is no separate clinic switch');
+  assert.match(html, /wb-clinic/);
+  assert.match(html, /靶向清零处方/);
+  assert.match(html, /同页错题 · 《OS Notes · p\. 12》第 12 页/);
+  assert.doesNotMatch(html, /Imported JSON Deck/, 'JSON deck citations are never clustered as PDF materials');
+  assert.match(html, /顽固题专项/);
+  assert.match(html, /单次失误速清/);
 
   // Single-mistake list never shows clinic
   const singleHtml = renderToStaticMarkup(React.createElement(
     StudyServicesContext.Provider,
     { value: { openModal: () => {}, busy: false } },
-    React.createElement(WrongBookView, { ...onProps, items: [items[2]], counts: { total: 1, graded: 1, self: 0, oral: 0, rubric: 0 } }),
+    React.createElement(WrongBookView, { ...baseProps, items: [items[2]], counts: { total: 1, graded: 1, self: 0, oral: 0, rubric: 0 } }),
   ));
   assert.doesNotMatch(singleHtml, /wb-clinic|靶向清零处方/);
 
@@ -239,7 +231,7 @@ test('WrongBookView renders 靶向清零处方 only when settings.practice.wrong
     StudyServicesContext.Provider,
     { value: { openModal: () => {}, busy: false } },
     React.createElement(WrongBookView, {
-      ...onProps,
+      ...baseProps,
       items: items.slice(0, 2).map((item) => ({ ...item, leech: true })),
       counts: { total: 2, graded: 2, self: 0, oral: 0, rubric: 0 },
     }),
@@ -249,7 +241,7 @@ test('WrongBookView renders 靶向清零处方 only when settings.practice.wrong
   const historyHtml = renderToStaticMarkup(React.createElement(
     StudyServicesContext.Provider,
     { value: { openModal: (m) => modals.push(m), busy: false } },
-    React.createElement(WrongBookView, { ...onProps, view: 'history' }),
+    React.createElement(WrongBookView, { ...baseProps, view: 'history' }),
   ));
   assert.doesNotMatch(historyHtml, /wb-clinic|靶向清零处方/);
 
@@ -280,7 +272,7 @@ test('WrongBookView renders 靶向清零处方 only when settings.practice.wrong
     findClinic(node.props?.children);
   };
   try {
-    findClinic(WrongBookView(onProps));
+    findClinic(WrongBookView(baseProps));
     assert.ok(clinicNode, 'WrongBookClinic element exists');
     clinicTree = clinicNode.type(clinicNode.props);
   } finally {
@@ -349,7 +341,7 @@ test('WrongBookView renders 靶向清零处方 only when settings.practice.wrong
   };
   try {
     findCapClinic(WrongBookView({
-      ...onProps,
+      ...baseProps,
       items: manyItems,
       counts: { total: 205, graded: 205, self: 0, oral: 0, rubric: 0 },
     }));
@@ -368,7 +360,7 @@ test('WrongBookView renders 靶向清零处方 only when settings.practice.wrong
     const enHtml = renderToStaticMarkup(React.createElement(
       StudyServicesContext.Provider,
       { value: { openModal: () => {}, busy: false } },
-      React.createElement(WrongBookView, onProps),
+      React.createElement(WrongBookView, baseProps),
     ));
     assert.doesNotMatch(enHtml, han);
     assert.match(enHtml, /Targeted clear-out plan/);
@@ -378,7 +370,7 @@ test('WrongBookView renders 靶向清零处方 only when settings.practice.wrong
   }
 });
 
-test('wrongbookClinic stays an optional setting outside PRACTICE_DEFAULTS', () => {
+test('the practice codec preserves legacy wrongbookClinic outside PRACTICE_DEFAULTS', () => {
   const baselineKeys = ['autopilot', 'roundSize', 'newCardOrder', 'debrief', 'rereadMarks', 'leechFailures', 'leechWindow', 'leechRate'];
   assert.deepEqual(Object.keys(PRACTICE_DEFAULTS), baselineKeys);
   assert.deepEqual(Object.keys(resolvePracticeSettings(undefined)), baselineKeys);

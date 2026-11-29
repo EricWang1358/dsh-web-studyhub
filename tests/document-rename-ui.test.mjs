@@ -135,11 +135,11 @@ test('the editor in English has no Chinese left', () => {
 
 test('the reader header shows the document name from the library and no 重命名 button (it is in 更多), and F2 / double-click / a rename request edit', () => {
   const html = renderToStaticMarkup(h(lib.ReaderHeading, { data, source: data.sources[1], act: noop, call: noop }));
-  assert.equal(text(html).trim(), 'Databases lecture');
+  assert.match(html, /class="reader-heading__text"[^>]*>Databases lecture<\/span>/);
   assert.doesNotMatch(html, /重命名/, 'the button moved into the reader\'s 更多 menu');
   assert.match(html, /tabindex="0"/);
   assert.match(html, /aria-keyshortcuts="F2"/);
-  assert.match(html, /title="Databases lecture\n原名：lecture5\.pdf"/);
+  assert.match(html, /role="tooltip"[^>]*>原名：lecture5\.pdf<\/span>/);
   assert.doesNotMatch(html, /· p\.2/, 'a page of a PDF is shown as the document');
   const editing = renderToStaticMarkup(h(lib.ReaderHeading, { data, source: data.sources[1], act: noop, call: noop, edit: true }));
   assert.match(editing, /aria-label="重命名「Databases lecture」"/);
@@ -175,8 +175,8 @@ test('a row can be renamed from its menu, F2 and a double-click on the title; a 
   const html = renderSources();
   assert.match(html, /重命名…/);
   assert.match(html, /aria-keyshortcuts="F2"/);
-  assert.match(html, /<strong class="source-title" title="Databases lecture">Databases lecture<\/strong>/);
-  assert.match(html, /<small class="source-original" title="lecture5\.pdf">原名：lecture5\.pdf<\/small>/);
+  assert.match(html, /<strong class="source-title">Databases lecture<\/strong>/);
+  assert.match(html, /<small class="source-original">原名：lecture5\.pdf<\/small>/);
   assert.equal((html.match(/source-original/g) || []).length, 1, 'only the renamed document carries it');
   const plain = renderSources({ act: undefined, call: undefined });
   assert.doesNotMatch(plain, /重命名…|F2/, 'without a way to call the host the row is exactly what it was');

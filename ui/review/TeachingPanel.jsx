@@ -17,7 +17,7 @@ const CALCULATION_STAGE_LABELS = {
 };
 
 /** Step-by-step guided understanding / calculation panel extracted from QuestionRun. */
-export default function TeachingPanel({ session, data, model, onModelSettings }) {
+export default function TeachingPanel({ session, data, model, onModelSettings, hideReturn }) {
   const { openModal } = useStudy();
   const { entry, teachingBusy, teachingAction, teachingError, actions } = session;
   const { teaching, teachAnswer } = entry;
@@ -86,7 +86,7 @@ export default function TeachingPanel({ session, data, model, onModelSettings })
                 </ul>
               </div>
             )}
-            <LazySimilarTry session={session} data={data} model={model} onModelSettings={onModelSettings} />
+            <LazySimilarTry session={session} data={data} model={model} onModelSettings={onModelSettings} hideReturn={hideReturn} />
           </>
         ) : (
           <>

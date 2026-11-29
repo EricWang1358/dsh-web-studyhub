@@ -123,12 +123,12 @@ export default function OutlinePanel({ items, activeId, onJump, labelOf = () => 
               ? <DisclosureToggle className="reader-outline__twisty" open={open}
                 label={open ? uiFormat('收起「{0}」', [name(item) || ui('此节')]) : uiFormat('展开「{0}」', [name(item) || ui('此节')])} onToggle={() => toggle(item)} />
               : <span className="reader-outline__twisty reader-outline__twisty--none" aria-hidden="true" />}
-            <button type="button" className="reader-outline__link" aria-current={item.id === current ? 'location' : undefined}
+            <Button variant="surface" className="reader-outline__link" aria-current={item.id === current ? 'location' : undefined}
               title={[name(item), filtering && item.trail?.length ? item.trail.join(' › ') : ''].filter(Boolean).join('\n')} onClick={() => onJump(item)}>
               {label && <span className="reader-outline__label">{label}</span>}
               {item.title && <span className="reader-outline__title"><MathText text={item.title} /></span>}
               {filtering && item.trail?.length > 0 && <small className="reader-outline__trail">{item.trail.at(-1)}</small>}
-            </button>
+            </Button>
             {(() => {
               const markId = reads?.marks ? reads.marks.get(item.id) : (item.kind === 'chapter' ? item.id : null);
               if (!markId || !reads?.read.has(markId)) return null;

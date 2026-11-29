@@ -21,6 +21,7 @@ import {
   readMaterialFolders,
 } from '../lib/contexts/materials/material-folders.js';
 import { pinnedKeys, splitPinned } from '../lib/material-pins.js';
+import { customDefaults } from '../lib/custom-plan.js';
 import { chosenChapters, courseSkeleton, scopeTitles } from '../lib/custom-skeleton.js';
 import { scopeUnits } from '../lib/custom-sources.js';
 import { materialChapters } from '../lib/contexts/generation/book/pick-pages.js';
@@ -218,6 +219,49 @@ test('end-to-end PDF sync keeps folder assignment and pin intact without schema 
   assert.equal(healedDisk.version, LATEST_VERSION, 'no schema version bump');
   assert.deepEqual(healedDisk.settings.materialFolders.items, { [stableKey]: 'Week 1' });
   assert.deepEqual(healedDisk.settings.materialPins, [stableKey, 'source:extra-note']);
+});
+
+test('a legacy PDF keeps its material identity after first linking the original and syncing it', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'pdf-linked-legacy-key-'));
+  const service = new StudyService(root);
+  t.after(async () => {
+    await service.dispose();
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  });
+  const path = join(root, 'Operating Systems.pdf');
+  const beforeText = 'The original PDF explains paging and memory protection.';
+  const afterText = 'The revised PDF explains paging and protections for virtual memory.';
+  await writeFile(path, pdfBytes(beforeText));
+  const legacy = await service.call('source.import', { path, course: 'OS' });
+  const oldSource = legacy.sourceIds[0], key = `pdf:${legacy.documentId}`;
+  const custom = { ...customDefaults('review'), scope: { kind: 'chapters', chapters: [key] } };
+  assert.equal((await service.call('course.custom.preview', { course: 'OS', custom })).skeleton.documents[0].chapters[0].id, key);
+  await service.call('course.save', { name: 'OS', custom });
+  await service.call('source.folder.set', { key, folder: 'Read next' });
+  await service.call('source.pin', { key, pinned: true });
+
+  const linked = await service.call('materials.original.attach', { sourceId: oldSource, mode: 'reference', path });
+  assert.equal(linked.status, 'attached');
+  assert.equal(linked.documentId, `legacy-${legacy.documentId}`);
+  assert.deepEqual((await service.call('materials.document.get', { documentId: linked.documentId })).sourceIds, [oldSource]);
+  await writeFile(path, pdfBytes(afterText));
+  const synced = await service.call('materials.document.get', { documentId: linked.documentId, refresh: true });
+  assert.equal(synced.documentId, linked.documentId);
+  assert.notEqual(synced.revision, linked.revision);
+  assert.equal(synced.original.mode, 'reference');
+  assert.equal(synced.sources[0].text, afterText);
+  assert.notEqual(synced.sourceIds[0], oldSource);
+
+  const snapshot = await service.call('snapshot');
+  const items = sourceGroups.groupSourcesByDocument(snapshot.sources, { documents: snapshot.documents });
+  assert.deepEqual(items.map(item => [item.key, item.sourceIds]), [[key, synced.sourceIds]]);
+  assert.equal(snapshot.materialFolders.items[key], 'Read next');
+  assert.deepEqual(pinnedKeys(snapshot.settings), [key]);
+  assert.deepEqual((await service.call('course.custom.preview', { course: 'OS' })).unknownChapters, []);
+  const outline = await service.call('generation.courseOutline.build', { course: 'OS', estimate: true, papers: [key] });
+  assert.equal(outline.status, 'estimate');
+  assert.equal(outline.estimate.papers, 1);
+  assert.equal((await service.call('materials.document.get', { documentId: linked.documentId, revision: linked.revision })).sources[0].text, beforeText);
 });
 
 test('custom skeleton, scopeUnits, materialChapters, and scopeTitles resolve synced PDFs and legacy damaged keys without unknownChapters deadlock', () => {

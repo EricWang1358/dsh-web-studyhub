@@ -10,6 +10,7 @@ test('request trace exposure follows its originating deck, draft, or job', () =>
   const other = { cardId: 'shared', deckId: 'deck-b', draftId: 'draft-b', jobId: 'job-b' };
 
   assert.equal(cardExposureStatus([exposure], other).unseenStatus, 'unseen');
+  assert.equal(cardExposureStatus([exposure], { ...other, jobId: 'job-a' }).unseenStatus, 'unseen', 'a shared job cannot override an explicit different deck');
   assert.deepEqual(applyExposureToAssistance({ hintUsed: true }, [exposure], other), { hintUsed: true });
   for (const scope of [{ deckId: 'deck-a' }, { deckId: 'draft-a' }, { draftId: 'deck-a' }, { jobId: 'job-a' }]) {
     assert.equal(cardExposureStatus([exposure], { ...scope, cardId: 'shared' }).unseenStatus, 'exposed');

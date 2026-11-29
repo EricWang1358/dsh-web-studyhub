@@ -1,5 +1,5 @@
 import React from "react";
-import { Icon, IconBox } from "./components/index.js";
+import { Button, Icon, IconBox } from "./components/index.js";
 import Tooltip from "./components/Tooltip.jsx";
 import { ui, uiFormat } from "./i18n.js";
 
@@ -23,11 +23,11 @@ export function NavItem({ glyph, icon, label, hint, hintClass = "nav-count", hin
   tipInteractive = false, tipPlacement = "bottom-start", keepAnchor = false, ...button }) {
   const classes = ["nav", className, upkeep && "nav-upkeep", alert && "has-alert"].filter(Boolean).join(" ");
   const row = (
-    <button type="button" {...button} className={classes} disabled={disabled} aria-current={active && !disabled ? "page" : undefined}>
+    <Button variant="surface" {...button} className={classes} disabled={disabled} aria-current={active && !disabled ? "page" : undefined}>
       <IconBox className={alert ? "nav-dot-icon" : undefined}>{icon || <Icon name={`nav-${glyph}`} />}{alert && <span className="nav-dot" aria-hidden="true" />}</IconBox>
       <span className="nav-label">{label}</span>
       {hint !== undefined && hint !== null && hint !== false && <span className={hintClass}>{hint}</span>}
-    </button>
+    </Button>
   );
   // What the row says beyond its label (why it has a dot, why it is here, a run's title, what the count means, how to reorder) is a Tooltip: it shows on keyboard focus too.
   // A row whose words come and go (`keepAnchor`: a fold) keeps the anchor with no card, so it is never redrawn under the keys.

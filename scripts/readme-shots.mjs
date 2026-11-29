@@ -358,7 +358,8 @@ try {
 
         // (e) Timed Mock Exam paper
         if (want('exam')) {
-          await clickNav(page, 'exam');
+          await clickNav(page, 'examhub');
+          await page.locator('[data-usage="examhub.mock"]').click();
           await page.waitForSelector('[data-tour="exam-start"] button.sh-btn--primary', { timeout: 15000 });
           await page.locator('[data-tour="exam-start"] button.sh-btn--primary').click();
           await page.waitForSelector('.exam-card[data-exam-paper] .exam-options .exam-option', { timeout: 15000 });

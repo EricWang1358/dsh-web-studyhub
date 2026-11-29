@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { sectionsOf, sectionsBySource, sectionsInRange, sectionAt, leavesOf, windowRanges, chaptersOfOutline, isPartHeading, isSectionLabel, zhNumberValue, isLabelTitle, WINDOW_CHARS } from '../lib/sections.js';
 import { chaptersOfOutline as keptChapters } from '../lib/document-outline.js';
 import { mergedTranscript } from './helpers/merged-transcript.mjs';
+import { assertCpuBudget } from './helpers/perf-gate.mjs';
 import { buildDocuments } from '../lib/transcript.js';
 
 // The one definition of a source's sections (lib/sections.js), on the audited merged transcript (80 real parts, two volumes), PDF pages, Markdown, plain text and a kept outline.
@@ -92,10 +93,12 @@ test('a source alone, without its other volume, still finds the carried-on text 
 });
 
 test('a 560k-character, 80-part transcript is divided in well under 100 ms', () => {
-  sectionsOf(world.sources);
-  const times = [];
-  for (let run = 0; run < 5; run += 1) { const t0 = performance.now(); const result = sectionsOf(world.sources); times.push(performance.now() - t0); assert.ok(result.length > 80); }
-  assert.ok(Math.min(...times) < 100, `fastest of five runs: ${Math.min(...times).toFixed(1)} ms`);
+  const { value: result } = assertCpuBudget(() => sectionsOf(world.sources), {
+    maxMedianMs: 100,
+    batch: 1,
+    label: 'divide the 560k-character transcript',
+  });
+  assert.ok(result.length > 80);
 });
 
 test('the English transcript: [Part N: title] lines are the parts, [English original] and [Chinese translation] are labels', () => {

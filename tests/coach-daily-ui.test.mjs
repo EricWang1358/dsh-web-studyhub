@@ -66,7 +66,7 @@ for (const scenario of [
   assert.match(out, /本日记录/);
   assert.doesNotMatch(out, /总进度 · 已完成/);
   if (scenario.batches.some(item => item.status === 'failed')) assert.match(summary.line, /失败 1 批/);
-  if (scenario.state === 'done') assert.match(out, /暂无进行中的批次/);
+  if (scenario.state === 'done') assert.match(out, /没有进行中的批次/);
   if (scenario.paused) assert.match(out, />继续</, 'daily pause/resume controls survive a failed batch');
   else assert.match(out, />暂停</, 'daily limits and pause remain available');
   assert.doesNotMatch(consoleOf([today], 'en'), HAN, 'daily outcome wording is translated');

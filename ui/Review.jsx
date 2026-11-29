@@ -15,10 +15,12 @@ import { cx } from "./components/css.js";
 import { uiRich } from "./i18n-rich.jsx";
 import { StudyServicesContext, useStudyBusy, useStudyServices } from "./study-context.jsx";
 import { AppContext, readerOpen } from "./app/app-context.js";
+import { TopbarReturn, useTopbarReturnTarget } from "./app/topbar-return.jsx";
+import { visiblePracticeReturn } from "./practice-context-stack.js";
 import { HandOff } from "./hand-off/HandOff.jsx";
 import reviewCss from "./review/review.css";
 import { useInjectCss } from "./shared.js";
-import { MasteryChange, ReadingBackButton, ReadingResult, ReturnPrimary } from "./document-preview/practice/ReadingReturn.jsx";
+import { MasteryChange, placeText, ReadingBackButton, ReadingResult, ReturnPrimary } from "./document-preview/practice/ReadingReturn.jsx";
 import { practiceArgs } from "./learning-navigation.js";
 import { isBackDestination, wayBackOf } from "./review/way-back.js";
 import { freshRoundCount, resolvePracticeSettings } from "../lib/practice-settings.js";
@@ -34,6 +36,7 @@ import RoundSetup from "./review/RoundSetup.jsx";
 import { resultTarget } from "./review/round-setup.js";
 import { similarWinsText } from "./review/similar-words.js";
 import { useSourceDock } from "./review/use-source-dock.jsx";
+import { questionPlace as questionSource } from "./review/source-dock.js";
 import InkMark from "./seal-press/InkMark.jsx";
 import LazyRoundSealSection from "./seal-press/LazyRoundSealSection.jsx";
 import LetterpressNumber from "./letterpress/LetterpressNumber.jsx";
@@ -121,6 +124,7 @@ export default function Review({ session, data, shellTitle, feedback, coachProps
   const { label: contextReturnLabel, onReturn: onReturnContext, detour, onReturnFromDetour } = context;
   const enterRun = session.enterRun;
   const app = React.useContext(AppContext);
+  const hasTopbar = Boolean(useTopbarReturnTarget());
   const openAlt = useMethodAlternativeOpen({ data, enterRun });
   // 在右栏打开: busy until the sidebar has the run; when it cannot, say why (never a silent click).
   const [movingToSidebar, setMovingToSidebar] = React.useState(false);
@@ -144,12 +148,20 @@ export default function Review({ session, data, shellTitle, feedback, coachProps
   /* A round started from the reader (run.reading) has the reader's way back, 回到阅读, as the one filled button of the result page, whatever else the trail knows. */
   const readingBack = !!(run.reading && onReturnToReading);
   const backHere = !!wayBack || readingBack;
-  const returnLabel = flow ? ui("回到学习流") : wayBack ? wayBack.label : ui("返回学习库");
+  const returnOriginal = run.similarFor && app?.learn?.practiceOrigin
+    ? () => app.learn.returnToOriginalPractice() : run.returnTo ? actions.returnToOrigin : null;
+  const returnLabel = flow ? ui("回到学习流")
+    : detour ? uiFormat("回到之前的第 {0} 题", [detour.index + 1])
+      : returnOriginal ? ui("回到原题") : contextReturnLabel || wayBack?.label || ui("返回学习库");
+  const returnFromQuestion = flow ? () => onBackToWorkflow(flow.sessionId)
+    : detour ? onReturnFromDetour : returnOriginal || onReturnContext || wayBack?.go || (() => navigate("library"));
   usePinQuestion(pageRef, run);
   // 对照栏 (#1012): on a wide page a source opened from the question docks beside it (ui/review/use-source-dock.jsx); its openModal is the page's.
   const rail = !run.complete && run.navigation?.length > 0;
   const dock = useSourceDock({ pageRef, rail, run, sources: data?.sources, study, readerDialogOpen: readerOpen(app?.lib?.modal), modalOpen: !!(app?.lib?.modal || app?.lib?.startConfirm) });
   const openModal = dock.services.openModal;
+  const headingSource = !run.complete && run.mode !== "exam" ? (questionSource(run, data?.sources)
+    || data?.sources?.find(source => !source.archived && source.id === run.cardSource?.sourceId)) : null;
   const { docked: dockDocked, focusColumn: focusSourceColumn } = dock;
   React.useEffect(() => {
     if (!dockDocked) return undefined;
@@ -174,7 +186,9 @@ export default function Review({ session, data, shellTitle, feedback, coachProps
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [dockDocked, focusSourceColumn]);
   const rubricCard = run.card?.kind === "open" && !!run.card.rubricCriteria?.length;
-  const skeletonHere = run.card ? data?.skeletons?.find((k) => k.cardIds.includes(run.card.id)) : null;
+  const skeletonHere = run.card ? data?.skeletons?.find((k) => k.cardRefs
+    ? k.cardRefs.some(ref => ref.deckId === run.deckId && ref.cardId === run.card.id)
+    : k.cardIds.includes(run.card.id)) : null;
   // A finished round on a case set (WP12): its weak criteria become drills, or another case like it.
   const summaryCase = run.complete ? data?.decks?.find((deck) => deck.id === run.deckId && deck.format === "case-study") : null;
   const [caseNote, setCaseNote] = React.useState("");
@@ -194,6 +208,7 @@ export default function Review({ session, data, shellTitle, feedback, coachProps
     : flow ? { label: ui("回到学习流"), run: () => onBackToWorkflow(flow.sessionId), back: true }
       : detour ? { label: uiFormat("回到之前的第 {0} 题", [detour.index + 1]), run: onReturnFromDetour, back: true }
         : destination?.kind === "original" ? { label: destination.label, run: destination.go, back: true }
+          : returnOriginal ? { label: ui("回到原题"), run: returnOriginal, back: true }
           : run.course?.next ? { label: ui("继续课程下一批"), run: () => act("review.start", { mode: "course", course: run.course.name, fresh: true }, enterRun) }
             : newBatchArgs ? { label: ui("继续下一批新题"), run: () => act("review.start", newBatchArgs, enterRun) }
               : destination ? { label: destination.label, run: destination.go, back: isBackDestination(destination), path: isBackDestination(destination) } : null;
@@ -203,6 +218,16 @@ export default function Review({ session, data, shellTitle, feedback, coachProps
   /* One way back on the result page (#1073 round 8): the main button when it goes back (the book's, 回到学习路径 / 回到学习流 / 回到原题), else the context's way
      back beside a forward step; only when neither stands under the score does the header keep its 返回学习库. The foot's 回到学习目录 went to the same place. */
   const resultBack = run.complete && (backHere || !!onward?.back || !!(onward && contextReturnLabel));
+  const hasContextBack = Boolean(flow || detour || returnOriginal || onReturnContext || wayBack || readingBack);
+  const stackReturn = hasTopbar && visiblePracticeReturn({ stack: app?.learn?.practiceStack, page: 'review', run, modal: app?.lib?.modal });
+  const headerBack = !resultBack && (hasContextBack || !stackReturn)
+    ? !run.complete && readingBack
+      ? <ReadingBackButton run={run} busy={busy} onReturn={onReturnToReading} />
+      : <Button icon="arrow-left" variant="quiet" className="review-return" aria-label={returnLabel} lock={busy} onClick={returnFromQuestion}>
+          <span className="review-return-full">{returnLabel}</span>
+          <span className="review-return-short" aria-hidden="true">{hasContextBack ? returnLabel : ui("返回")}</span>
+        </Button>
+    : null;
   const roundSetup = onward && !backHere && !flow && !detour && !run.course ? resultTarget(run, destination, { newBatch: newBatchArgs }) : null;
   /* What went wrong comes first (#1687): a round with wrong answers has 重练这 N 道错题 as its one filled button and the next step, whatever it is, is the plain
      button after it. A round with a way back of its own keeps that way back as the filled button: the book, the 总纲 and the reader (backHere), a learning
@@ -227,8 +252,20 @@ export default function Review({ session, data, shellTitle, feedback, coachProps
     () => !run.complete && !run.reading && run.mode !== "exam" && readableMaterialItems(data?.sources, run.sourceIds).length > 0,
     [run.complete, run.reading, run.mode, data?.sources, run.sourceIds],
   );
+  const resourceActions = [
+    materialCount > 0 && { id: "round-sources", label: uiFormat("查看 {0} 份资料", [materialCount]), run: () => openModal({ type: "sources" }) },
+    hasReadableMaterials && { id: "reader-pick-pages", label: ui("去资料选页做题"),
+      run: () => openReaderForPages({ sources: data?.sources, sourceIds: run.sourceIds, openModal: study.openModal, back: true }) },
+    headingSource && cardPlace && onOpenOutline && { id: "card-outline", label: ui("在总纲中查看"), run: () => onOpenOutline(cardPlace) },
+    skeletonHere && openSkeleton && { id: "card-skeleton", label: ui("知识骨架"), run: () => openSkeleton(skeletonHere.id) },
+    // In 更多 since #1752: `tip` keeps the words the header button's Tooltip had, so the learner reads what the hand-over does before choosing it. The menu
+    // closes on the pick: `busy` keeps the move in sight on 更多 until the sidebar has the run.
+    host.openInSidebar && !run.complete && { id: "sidebar-run", label: ui("在右栏打开"), tip: ui("题目放到右栏，主区域回到主会话。在右栏里接着刚才做到的这一题继续。"),
+      busy: movingToSidebar, disabled: movingToSidebar, run: moveToSidebar },
+  ].filter(Boolean);
   const onNavigatorJump = React.useCallback((index) => reviewAct("review.move", { index }), [reviewAct]);
-  const questionContext = React.useMemo(() => ({ ...context, inHeader: !!wayBack }), [context, wayBack]);
+  const originalInHeader = Boolean(returnOriginal);
+  const questionContext = React.useMemo(() => ({ ...context, inHeader: true, originalInHeader }), [context, originalInHeader]);
   const leechCount = run.complete && run.mode !== "exam" && pageAvailable(data, "wrongbook") ? (run.leechCards || []).length : 0;
   const methodAlt = run.complete && !flow && run.mode !== "exam" ? roundEndAlternative(data, roundCourse, { guidedSession: app?.lib?.guidedSession, canChat: app?.host?.capabilities?.chat !== false }) : null;
   const roundTotal = run.questions ?? run.total ?? 0;
@@ -287,32 +324,15 @@ export default function Review({ session, data, shellTitle, feedback, coachProps
               onBoardChanged={() => app?.dailyPlan?.refresh?.()}
             />
           )}
-          {host.openInSidebar && !run.complete && (
-            <Tooltip layer content={ui("题目放到右栏，主区域回到主会话。在右栏里接着刚才做到的这一题继续。")}>
-              <Button iconEnd="arrow-right" variant="quiet" busy={movingToSidebar} onClick={moveToSidebar}>{ui("在右栏打开")}</Button>
-            </Tooltip>
-          )}
-          {!run.complete && onReturnToReading && <ReadingBackButton run={run} busy={busy} onReturn={onReturnToReading} />}
-          {/* On the result page the way back below the score (the book, the 总纲, the reading, 回到学习路径 …) is the one way back; the header does not say it twice. */}
-          {!resultBack && <Button icon="arrow-left" variant="quiet" className="review-return" aria-label={returnLabel} onClick={() => flow ? onBackToWorkflow(flow.sessionId) : wayBack ? wayBack.go() : navigate("library")}>
-            <span className="review-return-full">{returnLabel}</span>
-            <span className="review-return-short" aria-hidden="true">{wayBack ? wayBack.label : ui("返回")}</span>
-          </Button>}
+          {/* A completed round keeps its return beside the score. */}
+          {hasContextBack || resultBack
+            ? <TopbarReturn suppressFallback={Boolean(resultBack)}>{headerBack}</TopbarReturn>
+            : headerBack}
         </>}>
         <div className="review-heading-links sh-hang-row">
-          <Button variant="quiet" size="sm" onClick={() => openModal({ type: "sources" })}>{uiFormat("查看 {0} 份资料", [materialCount])}</Button>
-          {hasReadableMaterials && (
-            <Tooltip layer anchorClassName="sh-hang-anchor" content={ui("打开资料阅读器，翻到已学章节或页码后点「做这几页的题」，避开还没学到的后续页。")}>
-              <Button iconEnd="arrow-right" variant="quiet" size="sm" onClick={() => openReaderForPages({ sources: data?.sources, sourceIds: run.sourceIds, openModal: study.openModal, back: true })}>
-                {ui("去资料选页做题")}
-              </Button>
-            </Tooltip>
-          )}
+          <QuestionPlace data={data} run={run} place={cardPlace} source={headingSource}
+            onOpenSource={source => openModal({ type: "source", source, back: true })} onOpenOutline={onOpenOutline} />
           <RunContext data={data} deckId={run.deckId} run={run} />
-          <QuestionPlace data={data} run={run} place={cardPlace} onOpenOutline={onOpenOutline} />
-          {skeletonHere && openSkeleton && (
-            <Button iconEnd="arrow-right" variant="quiet" size="sm" title={uiFormat("这道题在知识骨架「{0}」里", [skeletonHere.title])} onClick={() => openSkeleton(skeletonHere.id)}>{ui("知识骨架")}</Button>
-          )}
         </div>
       </PageHeader>
       {run.complete ? (
@@ -326,11 +346,10 @@ export default function Review({ session, data, shellTitle, feedback, coachProps
           <p className="result-subtitle">{uiFormat("{0} · {1} 道题", [shellTitle, run.questions ?? run.total])}</p>
           {/* The mastery of this round's questions before the first answer and now, in the run itself (lib/run-mastery.js), so it is drawn with the page.
               A reader round says it about its pages, in its own card with the way back. */}
-          {readingBack ? <ReadingResult run={run} busy={busy} onReturn={onReturnToReading} /> : <MasteryChange kind="round" change={run.mastery} className="result-mastery" />}
           {summaryPace && (
             <PaceMeta variant="slice" forecast={summaryPace} pace={data?.paceForecast?.pace} asOf={data?.paceForecast?.asOf} />
           )}
-          <div className="result-hero sh-paper-card sh-paper-card--roomy" data-all-correct={allCorrect ? "true" : undefined}>
+          <div className="result-hero result-hero--summary sh-paper-card sh-paper-card--roomy" data-all-correct={allCorrect ? "true" : undefined}>
             <div className="result-headline">
               <strong>{typeof run.correct === "number" && Number.isFinite(run.correct) ? <LetterpressNumber value={run.correct} animateOnMount mountKey={run.id} /> : run.correct}</strong>
               <span>{uiFormat(scoreWording(run), [run.questions ?? run.total])}</span>
@@ -343,14 +362,17 @@ export default function Review({ session, data, shellTitle, feedback, coachProps
               )}
               {run.retries > 0 && <small>{run.retries === 1 ? ui("另外重练了 1 次") : uiFormat("另外重练了 {0} 次", [run.retries])}</small>}
             </div>
+            <LazyRoundSealSection run={run} title={shellTitle} course={roundCourse} allCorrect={allCorrect} />
             <ResultBreakdown total={run.questions ?? run.total} answered={run.answered} correct={run.correct}
               activeSegment={lookBackSegment ? STATUS_TO_SEGMENT[lookBackSegment] : null}
               onSelectSegment={run.mode !== "exam" ? handleSelectSegment : undefined} />
+            {readingBack ? <ReadingResult run={run} showReturn={false} /> : <MasteryChange kind="round" change={run.mastery} className="result-mastery" />}
           </div>
           {/* The next step comes first (the page decided it with today's plan in view): one filled button, then 本轮题目, the 点评 and the rest. */}
           {/* A round started in the book (or on the 总纲) goes back there first; the page's own next step is then the second button. */}
-          {(onward || wayBack || practiseWrong) && (
-            <div className={cx("result-next", wayBack && "result-next--back")}>
+          {(onward || wayBack || practiseWrong || readingBack) && (
+            <div className={cx("result-next", backHere && "result-next--back")}>
+              {readingBack && <ReturnPrimary arrow oneLine label={ui("回到阅读")} place={placeText(run.reading)} lock={busy} onReturn={() => onReturnToReading(run.reading)} />}
               {wayBack && <ReturnPrimary arrow oneLine label={wayBack.label} place={wayBack.place} disabled={busy} onReturn={wayBack.go} />}
               {practiseWrong && <Button variant="primary" iconEnd="arrow-right" lock={busy} onClick={() => act("review.start", practiceArgs(wrongRefs), enterRun)}>
                 {wrongRefs.length === 1 ? ui("重练这道错题") : uiFormat("重练这 {0} 道错题", [wrongRefs.length])}</Button>}
@@ -367,7 +389,7 @@ export default function Review({ session, data, shellTitle, feedback, coachProps
           <RoundLookBack collapsible key={"look-back-" + run.id} run={run} sources={data?.sources}
             segment={lookBackSegment} onSegmentChange={setLookBackSegment}
             onPracticeWrong={(refs) => act("review.start", practiceArgs(refs), enterRun)}
-            onAck={(row) => actions.reviewAct("review.correction.ack", { entryIndex: row.entryIndex, cardId: row.cardId })}
+            reviewAct={actions.reviewAct}
             onOpenBook={pageAvailable(data, "book") ? ({ course: targetCourse, hid, view } = {}) => {
               const chosen = targetCourse || data?.focus?.course || null;
               app?.learn?.rememberContext?.(app.learn.captureContext());
@@ -394,9 +416,6 @@ export default function Review({ session, data, shellTitle, feedback, coachProps
               debriefModel={practice.debrief}
               onSettings={goPracticeSettings} onProfileSettings={() => openSettings("settings-profile")}
             />
-          )}
-          {run.mode !== "exam" && (
-            <LazyRoundSealSection run={run} title={shellTitle} course={roundCourse} allCorrect={allCorrect} />
           )}
           {call && <DailyRecap root={data.root} runId={run.id} saved={data.settings?.dailyRecap}
             poll primary={!nextStep && !backHere && !practiseWrong} onOpenNote={onOpenNote} onSettings={onRecapSettings} onModelSettings={onModelSettings} />}
@@ -489,7 +508,8 @@ export default function Review({ session, data, shellTitle, feedback, coachProps
           </details>
         </div>
       ) : (
-        <QuestionRun key="body" session={session} data={data} coachProps={coachProps} links={links} place={cardPlace} context={questionContext} feedback={feedback} />
+        <QuestionRun key="body" session={session} data={data} coachProps={coachProps} links={links} place={cardPlace} context={questionContext}
+          feedback={feedback} sourceInHeading={Boolean(headingSource)} resourceActions={resourceActions} />
       )}
       {dock.column}
     </section>

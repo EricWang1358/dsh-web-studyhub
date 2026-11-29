@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { loadUi } from './helpers/ui-module.mjs';
 
 const ui = await loadUi(`
-  export { default as GuidedStudyWorkbench } from './ui/guided-study/GuidedStudyWorkbench.jsx';
+  export { default as GuidedStudyWorkbench, handleGuidedWorkbenchKeyDown } from './ui/guided-study/GuidedStudyWorkbench.jsx';
   export { TeachingArtifactBlock } from './ui/guided-study/TeachingArtifactBlock.jsx';
   export { setUiLanguage } from './ui/i18n.js';
 `);
@@ -263,6 +263,7 @@ test('a choice question on the workbench is answered on its options, drawn as Ma
     session: { id: 's1', courseId: 'CS101', status: 'active' }, run: { id: 'r1', card, revealed: false }, modelReady: true, onAnswer: () => {},
   }));
   assert.match(html, /type="radio"/);
+  assert.match(html, /guided-study-option-mark/);
   assert.match(html, /The square/);
   assert.match(html, /The cube/);
   assert.match(html, /提交答案/);
@@ -309,6 +310,7 @@ test('GuidedStudyWorkbench reads scrubbed publicRun solution for choice verdicts
     onNext: () => {},
   }));
   assert.match(choiceHtml, /data-picked="true" data-verdict="correct"/, 'right choice option is marked correct from run.solution.options');
+  assert.match(choiceHtml, /choice-feedback__verdict--ok/, 'the verdict uses the practice choice summary');
   assert.doesNotMatch(choiceHtml, /data-verdict="wrong"/, 'right choice is never mislabeled wrong');
   assert.match(choiceHtml, /Single root node has zero edges\./, 'per-option explanation renders after feedback');
   assert.match(choiceHtml, /Height counts <strong>edges<\/strong>/, 'overall explanation renders from run.solution');
@@ -339,4 +341,20 @@ test('GuidedStudyWorkbench reads scrubbed publicRun solution for choice verdicts
   } finally {
     ui.setUiLanguage('zh');
   }
+});
+
+test('#1752: a guided branch has one header return and uses the grades printed on its shortcuts', () => {
+  const card = { id: 'f', kind: 'flashcard', prompt: 'Recall the definition.' };
+  const run = { id: 'branch', card, revealed: true };
+  const session = { id: 's', status: 'active', focus: { kind: 'card', runId: run.id }, returnPath: [{ runId: 'origin' }] };
+  const html = renderToStaticMarkup(h(ui.GuidedStudyWorkbench, { session, run, modelReady: true, onBackToOriginal() {}, onAnswer() {} }));
+  assert.equal([...html.matchAll(/data-guided-return=""/g)].length, 1);
+  assert.ok(html.indexOf('data-guided-return') < html.indexOf('guided-study-card-view'));
+  const grades = [];
+  const key = value => ui.handleGuidedWorkbenchKeyDown({ key: value, target: { tagName: 'DIV' }, preventDefault() {} },
+    { currentCard: card, run, isRevealed: true, onAnswer: grade => grades.push(grade) });
+  assert.equal(key('2'), false);
+  assert.equal(key('1'), true);
+  assert.equal(key('3'), true);
+  assert.deepEqual(grades, [1, 3]);
 });

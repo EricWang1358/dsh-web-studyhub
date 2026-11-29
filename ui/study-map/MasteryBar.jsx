@@ -7,7 +7,7 @@ import { BAR_ORDER } from './map-model.js';
 /** The segmented mastery bar and its percentage for a deck, topic or roll-up. */
 export default function MasteryBar({ node }) {
   const total = BAR_ORDER.reduce((n, level) => n + node.counts[level], 0);
-  const label = BAR_ORDER.filter((level) => node.counts[level]).map((level) => `${LEVEL_LABEL[level]} ${node.counts[level]}`).join(' · ') || ui('暂无题目');
+  const label = BAR_ORDER.filter((level) => node.counts[level]).map((level) => `${LEVEL_LABEL[level]} ${node.counts[level]}`).join(' · ') || ui('还没有题目');
   const isMastered = total > 0 && (node.status === 'done' || (node.mastery >= 80 && !node.counts.weak));
   let seen = 0;
   return (

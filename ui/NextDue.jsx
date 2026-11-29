@@ -1,6 +1,7 @@
 import React from 'react';
 import { ui, uiFormat } from './i18n.js';
 import { formatDateTime, formatGap } from './format.js';
+import { LEVEL_WORDS } from './mastery-terms.js';
 import { Disclosure, Icon } from './components/index.js';
 
 /* The line under a practice answer, drawn inside the question's card right after the explanation: what happened to the question and when it comes back,
@@ -13,7 +14,6 @@ const DAY = 24 * 60 * 60 * 1000;
 const date = (value) => (value ? formatDateTime(value, 'stamp') : ui('现在'));
 
 const LEVEL_RANK = { new: 0, weak: 1, learning: 2, familiar: 3, mastered: 4 };
-const LEVEL_WORDS = { new: '未学', weak: '薄弱', learning: '学习中', familiar: '熟悉', mastered: '已掌握' };
 const isUnverifiedFeedback = feedback => !!(feedback?.selfReported || feedback?.unverified || feedback?.assessment === 'self-report');
 
 function stabilitySteps(days) {

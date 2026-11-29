@@ -33,6 +33,29 @@ async function library(t, model) {
 const stateOf = async service => service.call('export');
 const noticesOf = notices => notices.filter(notice => /发布任务|publication task/.test(notice.text));
 
+test('review-only publication keeps unchecked cards at the write boundary when the reviewer is offline', async t => {
+  const { service, args } = await library(t, { complete: async () => { throw new Error('Offline'); } });
+  const invoke = service.runtime.invoke.bind(service.runtime);
+  let decision;
+  service.runtime.invoke = async (api, action, payload, services) => {
+    if (api === 'authoring.v1' && action === 'draft.publish') {
+      // Stop at the real write boundary on both implementations. The older job runs its preflight inside this call.
+      decision = payload.planned ? payload.publishDecision : (await invoke(api, 'draft.publish.plan', payload, services)).decision;
+      throw new Error('Stopped before writing');
+    }
+    return invoke(api, action, payload, services);
+  };
+  await assert.rejects(service.call('draft.publish.start', { ...args, requireReviewed: 'true' }), /requireReviewed/);
+  const started = await service.call('draft.publish.start', { ...args, requireReviewed: true });
+  const done = await settleJob(service, started.jobId);
+  assert.equal(done.status, 'failed');
+  assert.match(done.stage, /Stopped before writing/);
+  assert.deepEqual(decision.acceptedIds, []);
+  assert.deepEqual(decision.uncheckedIds, ['a', 'b']);
+  assert.deepEqual(Object.keys(decision.rejectedIssues), ['a', 'b']);
+  assert.equal((await service.call('draft.get', { id: args.id })).draftVersion, args.draftVersion);
+});
+
 test('both cards pass their review and go into the target deck once; the draft is gone; the job reports what went in; the session is told once', async t => {
   const { service, args, notices } = await library(t, reviewer());
   const started = await service.call('draft.publish.start', args);

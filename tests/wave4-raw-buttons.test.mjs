@@ -7,40 +7,11 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { loadInteractiveUi, click, withBrowserGlobals } from './helpers/react-harness.mjs';
 
-// Wave 4 item 5 (#135): what can be a Button / Chip is one; what is left is a raw <button> for a documented reason, and the list below is
-// the whole of it. A new raw button outside ui/components needs a line here (with its reason) or must be a Button.
-const baseline = JSON.parse(readFileSync('tests/fixtures/ui-guardrail-baseline.json', 'utf8')).metrics.rawButton;
-
-/* file (under ui/) -> why its raw buttons are not a Button / IconButton / Chip. */
-const EXCEPTIONS = {
-  // A whole row or card is the click target (its own geometry, several lines of content inside).
-  'review/QuestionRun.jsx': 'option cards, grade scale cells and prerequisite rows: card-sized targets',
-  'Exam.jsx': 'exam option card', 'FlipCard.jsx': 'the whole card face is the flip control', 'ReviewNavigator.jsx': 'numbered dots of the question rail',
-  'Sources.jsx': 'row title and group header: row-sized targets', 'WrongBook.jsx': 'group header, row and recommendation toggles (one FoldButton): row-sized',
-  'BlogNotes.jsx': 'note list rows', 'CourseSettings.jsx': 'course row toggle', 'document-preview/DocumentViewer.jsx': 'reader scrim and pager links',
-  'host/workspace.jsx': 'candidate list rows in DSH\'s own sidebar', 'study-map/DeckRow.jsx': 'tree rows and play marks', 'study-map/DeckTree.jsx': 'tree rows',
-  'study-map/DeskIntro.jsx': 'resume row', 'study-map/HomeActivity.jsx': 'draft row', 'study-map/NotebookDirectory.jsx': 'notebook rows',
-  'board/Card.jsx': 'card title, tick box and meta links on a board card', 'board/CardEditor.jsx': 'label chips with hue, checklist ticks, meta links',
-  'board/FilterBar.jsx': 'label filter chips with a hue per label',
-  'document-preview/reader/OutlinePanel.jsx': 'outline rows', 'document-preview/reader/ReadingSections.jsx': 'the inline figure peek mark',
-  'document-preview/peek/PagePeekView.jsx': 'resize grips (pointer-drag handles)', 'document-preview/translation/TranslationMenu.jsx': 'the floating selection chip button',
-  'StudyImage.jsx': 'the image itself opens the zoom',
-  // Custom geometry or semantics a Button does not model.
-  'CaseWorkspace.jsx': 'pen toggle, highlight swatches and the paper write rows',
-  'CourseActive.jsx': 'role=switch', 'CourseField.jsx': 'course picks (hue, parked state, group counts)', 'Skeleton.jsx': 'node rows, tabs of the canvas and chapter picks',
-  'SkeletonCanvas.jsx': 'canvas nodes and the minimap', 'ThumbFeedback.jsx': 'the two 17px thumb icon buttons of the question toolbar',
-  'UpdateCenter.jsx': 'the update status chip (state-coloured pill)',
-  'WorkflowPortal.jsx': 'route link (wf-route-link)',
-  // The navigation system itself.
-  'SideNav.jsx': 'the nav rows', 'Settings.jsx': 'settings category rows', 'Inbox.jsx': 'mailbox rows',
-};
-
-test('every file that still has a raw <button> is on the documented list, and no file holds more than the baseline says (#135)', () => {
-  const unlisted = Object.keys(baseline).filter((file) => !EXCEPTIONS[file.replace(/^ui\//, '')]);
-  assert.deepEqual(unlisted, [], 'document why these cannot be a Button, or convert them');
-  const stale = Object.keys(EXCEPTIONS).filter((file) => !baseline[`ui/${file}`]);
-  assert.deepEqual(stale, [], 'these files have no raw <button> any more: delete their exception line');
-  for (const [file, count] of Object.entries(baseline)) assert.equal((readFileSync(file, 'utf8').match(/<button\b/g) || []).length, count, `${file}: the baseline counts the real number`);
+// Per-file regressions are checked by scanUi in ui-guardrails.test.mjs. Keep the last gains locked in (#1754).
+test('feature JSX uses shared buttons and the only native text title is the large source picker exception', () => {
+  const { rawButton, hostTitle } = JSON.parse(readFileSync('tests/fixtures/ui-guardrail-baseline.json', 'utf8')).metrics;
+  assert.deepEqual(rawButton, {});
+  assert.deepEqual(hostTitle, { 'ui/SourcePicker.jsx': 1 }, '#565/#1084: one full file name per row without another tooltip subtree');
 });
 
 test('the converted surfaces have no raw <button> left: coach debrief, generate assist, review toolbar, catalog toolbar (#135)', async () => {

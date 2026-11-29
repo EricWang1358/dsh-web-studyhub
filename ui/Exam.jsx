@@ -95,7 +95,7 @@ const WrittenExamClock = React.memo(function WrittenExamClock({ run, limitMs, ac
 });
 
 export default function Exam({ data, onExit, onCreate, onCreateCase, onStartRun, onSetupModel, onOpenSource, initialRunId, initialKind = 'exam', onLocation }) {
-  const { call, act } = useStudy();
+  const { call } = useStudy();
   useInjectCss(css, "study-views");
   useInjectCss(caseCss, "study-case-workspace");
   useInjectCss(examCss, "study-exam");
@@ -365,12 +365,6 @@ export default function Exam({ data, onExit, onCreate, onCreateCase, onStartRun,
     setOpenRun({ kind: item.kind, runId: item.runId }); setPicked(item.kind); setSavedFormat(item.kind);
   }
 
-  const togglePostmortem = useCallback(async (next) => {
-    if (typeof act !== 'function') return false;
-    const res = await act('settings.practice.set', { patch: { examPostmortemBridge: next ? true : null } });
-    return res !== undefined;
-  }, [act]);
-
   // One page, one switch (WP25): the header, the format's own setup card and the shared recent list.
   const recentItems = useMemo(
     () => (examMode !== 'written' || phase === 'setup' ? recentExams(data) : null),
@@ -457,11 +451,11 @@ export default function Exam({ data, onExit, onCreate, onCreateCase, onStartRun,
                 const chosen = curPicks.includes(o.id);
                 // An answer card, not an action button: it carries a letter and a formatted option, and toggles with aria-pressed.
                 return (
-                  <button key={o.id} className="exam-option" aria-pressed={chosen}
-                    disabled={busy || expired} onClick={() => pick(o.id)}>
+                  <Button variant="surface" key={o.id} className="exam-option" aria-pressed={chosen}
+                    lock={busy} disabled={expired} onClick={() => pick(o.id)}>
                     <span className="exam-option-letter"><OptionMark card={run.card} option={o} index={i} /></span>
                     <span className="exam-option-text">{fixedOptionLabel(run.card, o) ?? <Markdown text={o.text} links={false} className="md-compact" />}</span>
-                  </button>
+                  </Button>
                 );
               })}
             </div>
@@ -495,9 +489,8 @@ export default function Exam({ data, onExit, onCreate, onCreateCase, onStartRun,
       )}
 
       {phase === "report" && report && <WrittenReport report={report} busy={busy} pathNote={pathNote} error={err}
-        practiceSettings={data?.settings?.practice} decks={data?.decks} sources={data?.sources}
+        decks={data?.decks} sources={data?.sources}
         onQueueWeak={queueWeak} onPracticeTopic={practiceTopic} onPracticeScope={practiceScope} onOpenSource={onOpenSource}
-        onTogglePostmortem={togglePostmortem}
         onExit={onExit} onAgain={() => { setPathNote(""); exam.leave({ clear: false }); }} />}
     </section>
   );

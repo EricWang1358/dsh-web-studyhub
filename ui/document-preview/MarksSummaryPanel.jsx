@@ -58,7 +58,7 @@ function useExportActions(summary, onExportMarkdown) {
 
 function SummaryContent({ summary, onJump, onOpenAnnotation }) {
   if (!summary.total) {
-    return <p className="reader-marks-summary__empty" role="status">{ui('暂无划线或批注。')}</p>;
+    return <p className="reader-marks-summary__empty" role="status">{ui('还没有划线或批注。')}</p>;
   }
   return <div className="reader-marks-summary__groups">
     {summary.sections.map(section => <section key={section.heading} className="reader-marks-summary__group">

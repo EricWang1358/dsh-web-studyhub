@@ -1,7 +1,7 @@
 import { createMarkdown } from './note-markdown.js';
 import { renderStudyFormula } from './study-math-render.js';
 import { esc, withoutNamespace } from './static-page.js';
-import { DEFINITION } from '../lib/footnote-syntax.js';
+import { AT_MARK, DEFINITION } from '../lib/footnote-syntax.js';
 
 /* Markdown as the BODY of one self-contained static page (#896): the part every page the app saves as a file from Markdown shares (the whole review book,
    ui/book/book-html.js; the pocket review page, #887). Pure, no React, no script, no address: the page it builds names none.
@@ -23,7 +23,6 @@ import { DEFINITION } from '../lib/footnote-syntax.js';
      isFootnoteLabel(markdown of a paragraph): a paragraph that only announces the definitions that follow it (the book's 出处 line) goes with them.
    contentsList(headings, { label, level = 2 }) -> the contents as a <nav> list of links to the headings of that level ('' when none). */
 
-const MARK = /^\[\^([\w-]{1,44})\]/;
 const ANCHOR = /\s*\{#([^\s{}]+)\}\s*$/;
 const BACK = '↩︎';
 
@@ -49,7 +48,7 @@ function definitionRule(state, startLine, endLine, silent) {
 
 function markRule(state, silent) {
   if (state.src.charCodeAt(state.pos) !== 0x5B || state.src.charCodeAt(state.pos + 1) !== 0x5E) return false;
-  const found = MARK.exec(state.src.slice(state.pos));
+  const found = AT_MARK.exec(state.src.slice(state.pos));
   if (!found) return false;
   if (!silent) {
     const token = state.push('footnote_ref', '', 0);

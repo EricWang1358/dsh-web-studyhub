@@ -330,7 +330,7 @@ export default function ReviewFocusPill({
   ) : null;
 
   return (
-    <div className="rfp" data-testid="review-focus-pill">
+    <div className={snap ? "rfp" : "rfp rfp--idle"} data-testid="review-focus-pill">
       {snap ? (
         <Popover
           label={ui('专注计时与今日目标')}

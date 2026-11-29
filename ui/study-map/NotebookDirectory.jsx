@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ui, uiFormat, errorMessage } from '../i18n.js';
-import { Badge, Button, DisclosureToggle, Hint, Icon, InlineMessage, LoadingState, Tooltip, foldLabel } from '../components/index.js';
+import { Badge, Button, DisclosureToggle, Hint, Icon, InlineMessage, LoadingState, TextInput, Tooltip, foldLabel } from '../components/index.js';
 import { EMPTY_NOTEBOOKS } from './map-model.js';
 import { readText, writeText } from '../storage.js';
 import { joinMeta } from '../format.js';
@@ -95,30 +95,30 @@ export default function NotebookDirectory({ notebooks, error, onPublish, onUnpub
               <ul className="nb-list">
                 {dueRows.map(({ n, d }) => (
                   <li key={`${n.root}:${d.id}`}>
-                    <button className="nb-row due" disabled={busy || !n.exists} title={n.exists ? uiFormat('在新对话中打开：{0}', [n.workspace]) : n.workspace} onClick={() => onOpen?.(n)}>
+                    <Button variant="surface" className="nb-row due" lock={busy} disabled={!n.exists} title={n.exists ? uiFormat('在新对话中打开：{0}', [n.workspace]) : n.workspace} onClick={() => onOpen?.(n)}>
                       <span className="nb-main"><strong>{n.title}</strong><small className="nb-path">{d.title}</small></span>
                       <span className="nb-stats">{uiFormat('{0} 道到期', [d.due])}</span>
                       <Icon name="arrow-right" className="nb-go sh-icon--inline" />
-                    </button>
+                    </Button>
                   </li>
                 ))}
               </ul>
             </div>
           )}
           <form className="nb-search" onSubmit={runSearch}>
-            <input type="search" className="nb-search__input" aria-label={ui('跨笔记本搜索')} placeholder={ui('跨笔记本搜索题组、主题或题目…')} value={query} maxLength={100} onChange={(event) => setQuery(event.target.value)} />
+            <TextInput type="search" className="nb-search__input" aria-label={ui('跨笔记本搜索')} placeholder={ui('搜索笔记或题组标题、主题、学习目标或题干…')} value={query} maxLength={100} onChange={(event) => setQuery(event.target.value)} />
             <Button type="submit" busy={searching} disabled={!query.trim() || !onSearch}>{searching ? ui('搜索中…') : ui('搜索')}</Button>
           </form>
           {searchError && <InlineMessage tone="error">{ui('搜索失败：')}{searchError}</InlineMessage>}
           {results && (results.items?.length ? (
             <ul className="nb-list nb-results">
               {results.items.map((r, i) => (
-                <li key={`${r.root}:${r.cardId || r.deckId}:${i}`}>
-                  <button className="nb-row" disabled={busy} title={r.workspace} onClick={() => onOpen?.({ workspace: r.workspace })}>
-                    <span className="nb-main"><strong>{r.deckTitle}{r.topic ? ` › ${r.topic}` : ''}</strong><small className="nb-path">{r.prompt || r.cardId || ''}</small></span>
+                <li key={`${r.root}:${r.noteId || r.cardId || r.deckId}:${i}`}>
+                  <Button variant="surface" className="nb-row" lock={busy} title={r.workspace} onClick={() => onOpen?.({ workspace: r.workspace })}>
+                    <span className="nb-main"><strong>{r.noteTitle || r.deckTitle}{r.topic ? ` › ${r.topic}` : ''}</strong><small className="nb-path">{r.prompt || r.cardId || ''}</small></span>
                     <span className="nb-stats">{r.title}</span>
                     <Icon name="arrow-right" className="nb-go sh-icon--inline" />
-                  </button>
+                  </Button>
                 </li>
               ))}
             </ul>
@@ -134,12 +134,12 @@ export default function NotebookDirectory({ notebooks, error, onPublish, onUnpub
               )}
               {others.map((n) => (
                 <li key={n.root}>
-                  <button className={`nb-row${n.exists ? '' : ' missing'}`} disabled={busy || !n.exists || !onOpen}
+                  <Button variant="surface" className={`nb-row${n.exists ? '' : ' missing'}`} lock={busy} disabled={!n.exists || !onOpen}
                     title={n.exists ? uiFormat('在新对话中打开：{0}', [n.workspace]) : n.workspace} onClick={() => onOpen?.(n)}>
                     <span className="nb-main"><strong>{n.title}</strong><small className="nb-path">{n.workspace}</small></span>
                     <span className="nb-stats">{stats(n)}</span>
                     <Icon name="arrow-right" className="nb-go sh-icon--inline" />
-                  </button>
+                  </Button>
                 </li>
               ))}
             </ul>

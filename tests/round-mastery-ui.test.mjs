@@ -40,8 +40,11 @@ test('a deck round: one line 本组掌握度 a% → b% between the subtitle and 
   const html = result({ run: { mastery: rose } });
   assert.equal(lines(html), 1);
   assert.match(text(html), /本组掌握度 40% → 58%/);
+  // The score card holds the score, its breakdown and then the mastery line: one block, no separate strip above it (#1752).
   const line = at(html, 'data-testid="mastery-change"');
-  assert.ok(line > at(html, 'class="result-subtitle"') && line < at(html, 'class="result-hero'), 'under the subtitle, above the score');
+  assert.ok(line > at(html, 'class="result-hero'), 'inside the score card, with the score');
+  assert.ok(line > at(html, 'class="result-breakdown'), 'under the score and its breakdown');
+  assert.ok(line < at(html, 'class="daily-recap'), 'the score card closes after it');
   assert.match(html, /class="reading-result__change result-mastery"/);
   assert.match(html, /class="mastery-mark[^"]*" data-state="learning"/, 'the mark of those questions now, as on the reader\'s line');
   const buttons = value => (value.match(/<button/g) || []).length;
@@ -75,10 +78,11 @@ test('English: the line is translated', () => {
   try {
     setUiLanguage('en');
     const html = result({ run: { mastery: rose } });
-    const line = html.slice(at(html, 'data-testid="mastery-change"'), at(html, 'class="result-hero'));
+    const line = html.slice(at(html, 'data-testid="mastery-change"'), at(html, 'class="daily-recap'));
     assert.match(text(line), /Mastery of this set 40% → 58%/);
     assert.doesNotMatch(line.replace(/<[^>]+>/g, ''), han);
     assert.match(text(result({ run: { mastery: { before: summary(50), after: summary(50) } } })), /Mastery of this set 50% \(no change this round\)/);
+  assert.match(text(result({ run: { mastery: rose } })), /Mastery of this set 40% → 58%/, 'and the change itself is in English too');
   } finally { setUiLanguage('zh'); }
 });
 

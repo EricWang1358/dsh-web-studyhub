@@ -121,6 +121,57 @@ test('a chapter (a scope of the course) is capped by the size too, and the range
   assert.equal(ids(all).length, 5, 'every active course: due questions of both courses');
 });
 
+test('a board link resolves against the current library and caps practice inside the confirmed target', async (t) => {
+  const service = await library(t, { a: { fresh: 11 }, b: { fresh: 2 } });
+  const root = service.store.root;
+  await service.store.update(s => {
+    s.sources.push({ id: 'page', title: 'Reading', text: 'quote' }, { id: 'other', title: 'Reading', text: 'quote' });
+    const [deck, outside] = s.decks;
+    for (const [index, card] of deck.cards.entries()) {
+      card.citations = [{ sourceId: index < 8 ? 'page' : 'other', quote: 'quote' }];
+      card.requires = [{ deckId: outside.id, cardId: outside.cards[0].id }];
+    }
+    deck.cards[0].suspended = true;
+    deck.cards[1].publicationUngrable = true;
+    outside.cards[1].id = deck.cards[2].id; // A stale deck/card pair cannot follow a colliding id.
+    s.courses.push({ id: 'course-b', name: 'B', active: false });
+    outside.cards[1].citations = [{ sourceId: 'page', quote: 'quote' }];
+  });
+  const start = (ref, extra = {}) => started(service, { boardStudyRef: { root, ...ref }, ...extra });
+  const deck = { kind: 'deck', id: 'a' }, source = { kind: 'source', id: 'page' };
+  const full = await start(deck, { fresh: false });
+  assert.equal(full.entries.length, 9);
+  assert.equal((await start(deck, { fresh: false })).id, full.id);
+  const capped = await start(deck, { size: ROUND_SIZE_LIMITS.min });
+  assert.equal(capped.entries.length, 5);
+  assert.ok(capped.entries.every(e => e.deckId === 'a' && !e.card.suspended && !e.card.publicationUngrable));
+  assert.equal((await start(deck, { fresh: false })).id, full.id, 'the self-check does not close normal practice');
+  const page = await start(source);
+  assert.deepEqual(ids(page), ['a-new2', 'a-new3', 'a-new4', 'a-new5', 'a-new6', 'a-new7']);
+  assert.ok(page.entries.every(e => e.deckId === 'a'), 'only active cards citing the exact page');
+  const single = await start({ kind: 'card', deckId: 'a', cardId: 'a-new2' }, { size: 5 });
+  assert.deepEqual(ids(single), ['a-new2'], 'a single question stays single even with an external prerequisite');
+  const plain = await started(service, { scope: [{ deckId: 'a', cardId: 'a-new2' }] });
+  assert.ok(ids(plain).includes('b-new0'), 'ordinary path practice keeps its prerequisite behavior');
+  assert.ok(!single.dailyPlanTaskId && !full.dailyPlanTaskId);
+
+  const before = (await service.store.read()).runs.length;
+  await assert.rejects(start({ ...deck, root: join(root, 'different') }), /另一个学习库/);
+  await assert.rejects(start({ kind: 'card', deckId: 'missing', cardId: 'a-new2' }), /没有可练习/);
+  await assert.rejects(start({ kind: 'deck', id: 'b' }), /没有可练习/);
+  await assert.rejects(start({ kind: 'card', deckId: 'a', cardId: 'a-new0' }), /没有可练习/);
+  await assert.rejects(start({ kind: 'note', id: 'n' }), /没有关联可练习/);
+  await service.store.update(s => { s.sources.find(item => item.id === 'page').archived = true; });
+  await assert.rejects(start(source, { fresh: false }), /归档/);
+  assert.equal((await service.store.read()).runs.length, before, 'stale and foreign links create no run');
+
+  await service.store.update(s => { s.decks[0].cards[2].suspended = true; });
+  const updated = await start(deck, { fresh: false });
+  assert.notEqual(updated.id, full.id, 'a stale unfinished queue cannot resume');
+  assert.equal(updated.entries.length, 8);
+  assert.ok(!ids(updated).includes('a-new2'));
+});
+
 test('an empty range says which one, and a settings-only request never resumes the old round', async (t) => {
   const service = await library(t);
   await assert.rejects(service.call('review.start', { mode: 'path', course: 'B', daily: true, only: 'wrong', size: 10 }), /错题/);

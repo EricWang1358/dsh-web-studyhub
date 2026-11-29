@@ -86,3 +86,44 @@ test('a legacy cloze with blank live fields uses the saved prompt and answer', a
   assert.equal(view.entry.prompt, 'Legacy question');
   assert.equal((await service.call('oral.submit', { runId: view.id })).entries[0].expected, 'Legacy answer');
 });
+
+test('oral start and the snapshot count only active cards answerable without a case scenario or a task check', async (t) => {
+  const kinds = ['quiz', 'multi', 'truefalse', 'flashcard', 'open', 'cloze'];
+  const question = (id, kind) => card(id, { kind, prompt: `Question ${id}`, answer: `Answer ${id}` });
+  const caseDeck = { id: 'case', title: 'Case', course: 'Case course', format: 'case-study', case: { sourceId: 'case-source' }, cards: [question('case-q', 'open')] };
+  const service = await setup(t, [...kinds.map(kind => question(kind, kind)), question('task-in-mix', 'task'),
+    { ...question('suspended', 'open'), suspended: true }]);
+  await service.store.update(state => {
+    state.decks.push(caseDeck,
+      { id: 'tasks', title: 'Tasks', course: 'Task course', cards: [question('task-only', 'task')] },
+      { id: 'archived', title: 'Archived', archived: true, cards: [question('archived-q', 'open')] },
+      { id: 'system', title: 'System', systemKind: 'coach', cards: [question('system-q', 'open')] });
+  });
+
+  const snapshot = await service.call('snapshot');
+  assert.deepEqual(Object.fromEntries(snapshot.decks.map(deck => [deck.id, deck.oralCount])), { d: 6, case: 0, tasks: 0, archived: 0, system: 0 });
+  const run = await service.call('oral.start', { course: '*', count: 10 });
+  assert.equal(run.total, kinds.length);
+  assert.deepEqual((await service.call('export')).oralRuns[0].entries.map(entry => entry.card.kind), kinds);
+
+  for (const course of ['Case course', 'Task course']) {
+    await assert.rejects(service.call('oral.start', { course }), /没有可用于口头模拟的题目/);
+  }
+  await assert.rejects(start(service, 'task-in-mix'), /没有可用于口头模拟的题目/);
+});
+
+test('submitting a run that predates the task exclusion cannot update task mastery', async (t) => {
+  const grader = recorder(JSON.stringify({ results: [{ cardId: 'legacy-task', band: 'strong', grade: 5, reason: 'ok' }] }));
+  const service = await setup(t, [card('legacy-task', { kind: 'open', prompt: 'Demonstrate a task', answer: 'An implementation' })], { complete: grader.fn });
+  const run = await start(service, 'legacy-task');
+  await service.store.update(state => {
+    state.decks[0].cards[0].kind = 'task';
+    state.oralRuns[0].entries[0].card.kind = 'task';
+  });
+  await service.call('oral.answer', { runId: run.id, cardId: 'legacy-task', answer: 'I can explain an implementation' });
+  const report = await service.call('oral.submit', { runId: run.id });
+  assert.equal(report.answered, 1);
+  const state = await service.call('export');
+  assert.equal(state.attempts.length, 0);
+  assert.equal(state.decks[0].cards[0].review, undefined);
+});

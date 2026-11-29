@@ -8,6 +8,14 @@
     .rfp__btn[data-timer-mode="break"] { background: var(--ok-bg); border-color: var(--ok-line); color: var(--ok-ink); }
     .rfp__btn[data-timer-state="finished"] { background: var(--info-bg); border-color: var(--info-line); color: var(--info-ink); }
     .rfp__more { border-radius: var(--radius-pill); }
+    .rfp--idle { gap: 0; }
+    .rfp--idle .rfp__btn { border-start-end-radius: 0; border-end-end-radius: 0; }
+    .rfp--idle .rfp__more {
+      border: 1px solid var(--line-soft);
+      border-inline-start: 0;
+      border-start-start-radius: 0;
+      border-end-start-radius: 0;
+    }
     .rfp__dot { display: inline-block; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--accent-text); }
     .rfp__btn[data-timer-state="paused"] .rfp__dot { background: var(--decor-faint); }
     .rfp__btn[data-timer-mode="break"] .rfp__dot { background: var(--ok); }

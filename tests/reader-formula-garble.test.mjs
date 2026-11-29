@@ -3,6 +3,7 @@
    prose (English and Chinese), code, numeric and Markdown tables, formulas written as LaTeX, a page of one short formula. And it is cheap. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { assertCpuBudget } from './helpers/perf-gate.mjs';
 import { formulaGarble, isFragment, looksGarbled } from '../ui/document-preview/reader/formula-garble.js';
 import { FORMULA_HINT_KEY, HINT_LIMIT, formulaHintTold, tellFormulaHint } from '../ui/document-preview/reader/formula-hint.js';
 
@@ -52,17 +53,12 @@ test('the suggestion is told once per material and the store keeps the newest ma
   assert.equal(formulaHintTold('lib|m5', storage), false, 'a broken store reads as nothing');
 });
 
-test('a long chapter is read in well under 5 ms', () => {
+test('a long chapter is checked in under 5 ms of CPU time', () => {
   // A long chapter: 25 pages of converted text, a third of it fallen-apart formulas (the check runs once per chapter, so the bar is per chapter).
   const big = Array.from({ length: 25 }, () => garbledChapter.slice(0, 5000)).join('\n');
   assert.ok(big.length > 100_000);
-  looksGarbled(big); // warm up
-  let best = Infinity;
-  // The best of twenty: a busy machine (parallel CI shards) slows some rounds, not the function.
-  for (let round = 0; round < 20; round += 1) {
-    const started = performance.now();
-    looksGarbled(big);
-    best = Math.min(best, performance.now() - started);
-  }
-  assert.ok(best < 5, `best of twenty: ${best.toFixed(2)} ms`);
+  const { value } = assertCpuBudget(() => looksGarbled(big), {
+    maxMedianMs: 5, label: 'check a 25-page chapter for garbled formulas',
+  });
+  assert.equal(value, true);
 });

@@ -1,4 +1,4 @@
-/* global document, window, localStorage, getComputedStyle */
+/* global document, window, localStorage, getComputedStyle, requestAnimationFrame */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -11,12 +11,21 @@ import { revealNavRow } from '../scripts/qa/nav-reveal.mjs';
 import { createStudyRuntime } from '../lib/runtime/builtins.js';
 import { LECTURE_PAGES, makeTextPdf } from './helpers/text-pdf.mjs';
 
-/* #1609 (items 2 & 3): while a multi-page PDF is still opening (materials.document.get / materials.document.bytes in flight),
+/* #1609: a note with no headings keeps the full reading column while its material opens.
+   While a multi-page PDF is opening (materials.document.get / materials.document.bytes in flight),
    each page's 看原页 placeholder holds its exact box invisibly without shifting layout on arrival, and the 正在打开资料…
    pill stays inside .reader-layout without covering the first page header or floating above the narrow 目录 overlay at 420px. */
 
 const PDF_TITLE = 'Lecture Notes';
 const PDF_FILENAME = `${PDF_TITLE}.pdf`;
+const NOTE_TITLE = 'Plain Reading Note';
+const NOTE_TEXT = 'Replication can keep a file available even if a machine goes offline.';
+const HEADED_NOTE_TITLE = 'Reading Note with Heading';
+const NOTE_HEADING = 'Organizing replicas';
+const HEADED_NOTE_TEXT = 'A primary replica handles requests before the other replicas apply the writes.';
+const OUTLINED_NOTE_TITLE = 'Reading Note with Saved Outline';
+const OUTLINED_NOTE_TEXT = 'Some applications need writes to reach a majority of replicas before they report success.';
+const SAVED_OUTLINE_ENTRY = 'Write quorum';
 
 function rectsIntersect(a, b) {
   return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
@@ -30,7 +39,13 @@ function assertBoxStable(before, after, label) {
   }
 }
 
-async function seedPdf(root) {
+function assertReadingWidthStable(before, after, label) {
+  assert.ok(before && after, `${label}: missing reading column`);
+  assert.equal(after.x, before.x, `${label}: reading column moved horizontally`);
+  assert.equal(after.width, before.width, `${label}: reading column changed width`);
+}
+
+async function seedMaterials(root) {
   const runtime = createStudyRuntime(root);
   try {
     const bytes = await makeTextPdf(LECTURE_PAGES);
@@ -39,8 +54,24 @@ async function seedPdf(root) {
       dataBase64: bytes.toString('base64'),
       courses: ['QA'],
     });
+    await runtime.call('materials.document.import', {
+      filename: `${NOTE_TITLE}.md`,
+      dataBase64: Buffer.from(`${NOTE_TEXT}\n\nEach replica needs to agree on the order of writes.`).toString('base64'),
+      courses: ['QA'],
+    });
+    await runtime.call('materials.document.import', {
+      filename: `${HEADED_NOTE_TITLE}.md`,
+      dataBase64: Buffer.from(`# ${NOTE_HEADING}\n\n${HEADED_NOTE_TEXT}`).toString('base64'),
+      courses: ['QA'],
+    });
+    const outlined = await runtime.call('materials.document.import', {
+      filename: `${OUTLINED_NOTE_TITLE}.md`,
+      dataBase64: Buffer.from(OUTLINED_NOTE_TEXT).toString('base64'),
+      courses: ['QA'],
+    });
+    await runtime.call('materials.outline.save', { documentId: outlined.documentId, entries: [{ title: SAVED_OUTLINE_ENTRY, level: 1, startBlock: 0 }] });
   } finally {
-    runtime.dispose();
+    await runtime.dispose();
   }
 }
 
@@ -228,19 +259,113 @@ async function assertPeekOpensCanvas(page, width) {
   await until(async () => (await page.locator('.page-peek').count()) === 0, `${width}px: .page-peek to close`, { timeoutMs: 15000 });
 }
 
-async function openSourcesList(page, url) {
+async function openSourcesList(page, url, title) {
   await page.goto(url);
   await page.evaluate(() => localStorage.removeItem('studyhub-last-read:v1'));
-  await (await revealNavRow(page, 'sources')).click().catch(() => { /* nav already active */ });
-  const row = page.locator('.source-doc', { hasText: PDF_TITLE }).first();
+  await (await revealNavRow(page, 'sources')).click();
+  const row = page.locator('.source-doc', { hasText: title }).first();
   await row.waitFor({ timeout: 30000 });
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 });
   return row;
 }
 
-async function verifyViewport(browser, running, width) {
+async function closeReader(page, viewer) {
+  await page.keyboard.press('Escape');
+  await viewer.waitFor({ state: 'hidden' });
+}
+
+async function verifyNoteWithOutline(page, viewer, width, { title, prose, entry, saved = false }) {
+  const body = viewer.locator('.study-document-body');
+  const scroll = viewer.locator('.reader-scroll');
+  const loading = viewer.locator('.reader-loading');
+  const held = await holdActions(page, ['materials.document.get', 'materials.document.bytes']);
+  let firstFrame;
+  try {
+    const row = page.locator('.source-doc', { hasText: title });
+    await row.locator('.source-main').click();
+    await until(() => held.seen('materials.document.get'), `${width}px: ${title} metadata in flight`);
+    await loading.waitFor();
+    await settleAnimations(page);
+    assert.equal(await body.getByText(prose).count(), 0, 'Loading pane has no text to move');
+    await page.evaluate((text) => {
+      window.__readerFirstTextFrame = null;
+      const measure = () => {
+        const viewer = document.querySelector('.study-document-viewer');
+        if (!viewer?.querySelector('.study-document-body')?.textContent.includes(text)) {
+          requestAnimationFrame(measure);
+          return;
+        }
+        const { x, width } = viewer.querySelector('.reader-scroll').getBoundingClientRect();
+        window.__readerFirstTextFrame = { x, width, savedOutlinePlaced: !!viewer.querySelector('[data-ai-outline-id]') };
+      };
+      requestAnimationFrame(measure);
+    }, prose);
+    held.release('materials.document.get');
+    await until(() => held.seen('materials.document.bytes'), `${width}px: ${title} original bytes in flight`);
+    firstFrame = await until(() => page.evaluate(() => window.__readerFirstTextFrame), `${width}px: ${title} first text frame`);
+  } finally {
+    held.release('materials.document.get');
+    held.release('materials.document.bytes');
+  }
+
+  await loading.waitFor({ state: 'hidden' });
+  await body.getByText(prose, { exact: true }).waitFor();
+  assertReadingWidthStable(firstFrame, await scroll.boundingBox(), `${width}px ${title} from first text frame`);
+  assert.equal(firstFrame.savedOutlinePlaced, saved, `${width}px ${title}: any saved entry belongs to the first text frame`);
+  const outline = viewer.getByRole('button', { name: '目录', exact: true });
+  assert.equal(await outline.getAttribute('aria-pressed'), String(width > 420), 'The normal outline preference applies when the note has an outline');
+  if (width === 420) await outline.press('Enter');
+  await viewer.locator('.reader-outline').getByRole('button', { name: entry, exact: true }).waitFor();
+  if (width === 420) await outline.press('Enter');
+  await closeReader(page, viewer);
+}
+
+async function verifyNotes(browser, running, width) {
   const { context, page, errors } = await openPage(browser, running, { width, height: 900 });
   try {
-    const row = await openSourcesList(page, running.server.url);
+    const row = await openSourcesList(page, running.server.url, NOTE_TITLE);
+    const viewer = page.locator('.study-document-viewer');
+    const scroll = viewer.locator('.reader-scroll');
+    const loading = viewer.getByRole('status').filter({ hasText: '正在打开资料…' });
+    const held = await holdActions(page, ['materials.document.get']);
+    let before;
+    try {
+      await row.locator('.source-main').click();
+      await until(() => held.seen('materials.document.get'), `${width}px: note metadata in flight`);
+      await loading.waitFor();
+      await settleAnimations(page);
+      before = await scroll.boundingBox();
+    } finally {
+      held.release('materials.document.get');
+    }
+
+    await scroll.getByText(NOTE_TEXT, { exact: true }).waitFor();
+    await loading.waitFor({ state: 'hidden' });
+    await settleAnimations(page);
+    assertReadingWidthStable(before, await scroll.boundingBox(), `${width}px note with no headings`);
+    assert.equal(await viewer.locator('.reader-outline').count(), 0, 'No outline column is used without headings');
+
+    const outline = viewer.getByRole('button', { name: '目录', exact: true });
+    assert.equal(await outline.getAttribute('aria-pressed'), 'false', 'The empty outline is available on request');
+    await outline.press('Enter');
+    await viewer.getByText('没有解析出标题', { exact: true }).waitFor();
+    assert.equal(await outline.getAttribute('aria-pressed'), 'true');
+    await outline.press('Enter');
+    await viewer.locator('.reader-outline').waitFor({ state: 'hidden' });
+    await closeReader(page, viewer);
+    await verifyNoteWithOutline(page, viewer, width, { title: HEADED_NOTE_TITLE, prose: HEADED_NOTE_TEXT, entry: NOTE_HEADING });
+    await verifyNoteWithOutline(page, viewer, width, { title: OUTLINED_NOTE_TITLE, prose: OUTLINED_NOTE_TEXT, entry: SAVED_OUTLINE_ENTRY, saved: true });
+    assert.deepEqual(errors.filter((message) => !/favicon/.test(message)), []);
+  } finally {
+    await context.close();
+  }
+}
+
+async function verifyPdf(browser, running, width) {
+  const { context, page, errors } = await openPage(browser, running, { width, height: 900 });
+  try {
+    const row = await openSourcesList(page, running.server.url, PDF_TITLE);
     const viewer = page.locator('.study-document-viewer');
     const held = await holdActions(page, ['materials.document.get', 'materials.document.bytes']);
     let heldSnapshot;
@@ -255,6 +380,7 @@ async function verifyViewport(browser, running, width) {
 
       await assertHeldPeeks(page, width, 'document.get held', 1);
       await assertLoadingPillPlacement(page, width, 'document.get held');
+      const loadingScroll = await viewer.locator('.reader-scroll').boundingBox();
 
       held.release('materials.document.get');
       await until(() => held.seen('materials.document.bytes'), `${width}px: materials.document.bytes in flight`);
@@ -267,6 +393,7 @@ async function verifyViewport(browser, running, width) {
       await assertLoadingPillPlacement(page, width, 'document.bytes held');
       if (width <= 420) await assertNarrowOverlayAboveLoading(page);
       heldSnapshot = await readLayoutSnapshot(page);
+      assertReadingWidthStable(loadingScroll, heldSnapshot.scroll, `${width}px PDF outline arrival`);
     } finally {
       held.release('materials.document.get');
       held.release('materials.document.bytes');
@@ -289,19 +416,18 @@ async function verifyViewport(browser, running, width) {
   }
 }
 
-test('reader opening placeholders: held 看原页 prevents shift and 正在打开资料… stays clear of header & narrow 目录 (#1609)', { timeout: 600000 }, async (t) => {
+test('reader opening: plain notes keep their width, PDF controls stay in place, and loading stays below the narrow outline (#1609)', { timeout: 600000 }, async (t) => {
   let browser;
   try { browser = await launchChromium(); } catch (error) { t.skip(`no Chromium available: ${String(error.message).split('\n')[0]}`); return; }
   t.after(() => browser.close());
   const dist = await mkdtemp(join(tmpdir(), 'study-reader-opening-dist-'));
   t.after(() => rm(dist, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
   await buildPreview({ outdir: dist });
-  const running = await startLateServer({ distDir: dist, seed: seedPdf });
+  const running = await startLateServer({ distDir: dist, seed: seedMaterials });
   t.after(() => running.close?.());
 
   for (const width of [1280, 420]) {
-    await t.test(`${width}x900`, async () => {
-      await verifyViewport(browser, running, width);
-    });
+    await t.test(`Markdown notes at ${width}x900`, () => verifyNotes(browser, running, width));
+    await t.test(`PDF at ${width}x900`, () => verifyPdf(browser, running, width));
   }
 });

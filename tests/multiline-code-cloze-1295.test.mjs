@@ -10,9 +10,10 @@ import {
   clozeBlankIds,
   stripOuterCodeFence,
 } from '../lib/cloze-text.js';
-import { validateDeck, gradeCloze, normCodeBlank } from '../lib/domain.js';
+import { validateDeck, gradeCloze, normCodeBlank, publicCard } from '../lib/domain.js';
 import { clozeIssues, blueprintAssessment, CLOZE_RULE, CLOZE_SENTENCE } from '../lib/assessment-quality.js';
 import { autofixDeck } from '../lib/card-autofix.js';
+import { prepareJsonImport } from '../lib/json-import.js';
 import { CODE_STYLE } from '../lib/notation.js';
 import { qualityPlan, qualityBlueprint } from './helpers/assessment.mjs';
 import { clozeBlankKeyAction } from '../ui/review/session-logic.js';
@@ -20,6 +21,7 @@ import { clozeBlankIds as voiceClozeBlankIds, splitSpokenBlanks } from '../ui/vo
 import { exportBook } from '../lib/course-book-export.js';
 import { exportBook as fixtureBook } from './helpers/course-book-export-book.mjs';
 import { loadUi } from './helpers/ui-module.mjs';
+import { loadInteractiveUi, syntheticEvent, textOf, withBrowserGlobals } from './helpers/react-harness.mjs';
 
 const PYTHON_SOURCE = {
   id: 'src-py',
@@ -454,4 +456,67 @@ test('#1496-3d: stripOuterCodeFence unwraps a single outer fence without touchin
   assert.equal(stripOuterCodeFence(twoBlocks), twoBlocks, 'two separate fenced blocks are never bridged as one');
   const inlineTriple = '```js\nconst s = "a";\n```\nextra trailing line';
   assert.equal(stripOuterCodeFence(inlineTriple), inlineTriple, 'fenced block with trailing prose is not stripped');
+});
+
+test('practice rerenders a same-ID card as a Windows code cloze imported without blank metadata', async () => {
+  const text = 'Complete the snippet:\r\n```js\r\n{{b1}}\r\n```\r\nUse a template literal.';
+  const expected = 'const label = `Hello ${name}`;\r\nconsole.log(label);';
+  const { deck: { cards: [card] } } = prepareJsonImport(JSON.stringify({ title: 'Windows code', cards: [{
+    ...PYTHON_CLOZE_CARD, prompt: undefined, topic: 'Template literals', answer: expected,
+    cloze: { text, answers: [{ id: 'b1', value: expected, accept: ['const label = `Hi ${name}`;\r\nconsole.log(label);'] }] },
+  }] }, null, 2).replace(/\n/g, '\r\n'));
+  assert.equal(card.cloze.text, text, 'the import preserves the stored CRLF stem');
+  assert.deepEqual(publicCard(card).cloze.blanks, [{ id: 'b1' }]);
+  const ui = await loadInteractiveUi(`export { ClozeQuestion } from './ui/review/QuestionParts.jsx';`);
+
+  await withBrowserGlobals(async () => {
+    let run = { id: 'practice', deckId: 'd1', mode: 'path', index: 0, card: publicCard({ ...card, cloze: { ...card.cloze, text: 'Complete {{b1}}.' } }) };
+    let values = {};
+    const submitted = [];
+    const actions = {
+      reviewAct: (...args) => submitted.push(args),
+      setClozeValue: (id, value) => { values = { ...values, [id]: value }; },
+    };
+    const mounted = ui.mount(() => ui.React.createElement(ui.exports.ClozeQuestion, { run, clozeValues: values, actions }));
+    try {
+      assert.ok(mounted.find((node) => node.type === 'input'));
+      run = { ...run, card: publicCard(card) };
+      mounted.rerender();
+      assert.equal(mounted.find((node) => node.type === 'input'), null);
+      const blank = mounted.find((node) => node.type === 'textarea');
+      assert.ok(blank);
+      assert.match(mounted.text(), /Use a template literal/);
+      assert.doesNotMatch(mounted.text(), /```|Hello|\{\{b1\}\}/);
+      const answer = 'const label = `Hi ${name}`;\nconsole.log(label);';
+      await mounted.act(() => blank.props.onChange({ target: { value: answer } }));
+      const edit = mounted.find((node) => node.type === 'textarea');
+      edit.props.onKeyDown(syntheticEvent({ key: 'Enter' }));
+      assert.deepEqual(submitted, []);
+      edit.props.onKeyDown(syntheticEvent({ key: 'Enter', ctrlKey: true }));
+      assert.deepEqual(submitted, [['review.answer', { answers: { b1: answer } }]]);
+      assert.equal(gradeCloze(card, submitted[0][1].answers).correct, true, 'LF input matches the imported CRLF alias');
+      const wrong = { b1: expected.replaceAll('`', '') };
+      run = { ...run, feedback: { ...gradeCloze(card, wrong), answers: wrong } };
+      mounted.rerender();
+      const revealed = mounted.find((node) => node.type === 'code' && node.props.className?.includes('cloze-expected'));
+      assert.equal(textOf(revealed), expected, 'the miss reveals the literal code, including backticks');
+    } finally { mounted.unmount(); }
+  });
+});
+
+test('explicitly marked code blanks use a multiline practice control without exposing their answers', async () => {
+  const card = { ...MULTILINE_CARD, cloze: { text: 'Write {{b1}} to log the message.', answers: [{
+    id: 'b1', code: true, value: 'const message = `Hello ${name}`;\r\nconsole.log(message);',
+  }] } };
+  const publicQuestion = publicCard(card);
+  assert.deepEqual(publicQuestion.cloze.blanks, [{ id: 'b1', code: true }]);
+  assert.doesNotMatch(JSON.stringify(publicQuestion.cloze), /Hello|console\.log/);
+  const ui = await loadUi(`export { default as Cloze } from './ui/Cloze.jsx';`);
+  const html = renderToStaticMarkup(React.createElement(ui.Cloze, {
+    card: publicQuestion, values: {}, onChange: () => {}, onSubmit: () => {},
+  }));
+  assert.match(html, /<textarea[^>]*cloze-blank--multiline/);
+  assert.doesNotMatch(html, /<input|cloze-code-block|Hello|console\.log/);
+  assert.equal(gradeCloze(card, { b1: card.cloze.answers[0].value }).correct, true);
+  assert.equal(gradeCloze(card, { b1: card.cloze.answers[0].value.replaceAll('`', '') }).correct, false);
 });

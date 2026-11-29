@@ -245,6 +245,33 @@ test('review.grade.adjust keeps the AI grade, reschedules from before the answer
   assert.equal(state.attempts.filter((item) => item.implicit).length, 1, 'a pass again credits again');
 });
 
+test('a grade that arrives after the last question can be changed from results without leaving them', async (t) => {
+  const release = gate();
+  t.after(release.resolve);
+  const f = await library(t, { current: grader({ ratio: 1, hold: () => release.promise }) });
+  const run = await f.start(['o1']);
+  const task = await f.grade(run.id, run.card.id);
+  const done = await f.service.call('review.move', { runId: run.id, direction: 1 });
+  assert.equal(done.complete, true, 'the learner reaches the results while grading is pending');
+  release.resolve();
+  assert.equal((await f.settled(task.id)).status, 'done');
+
+  const target = { runId: run.id, entryIndex: run.index, deckId: run.deckId, cardId: run.card.id };
+  const adjusted = await f.service.call('review.grade.adjust', { ...target, grade: 1 });
+  assert.equal(adjusted.complete, true);
+  assert.equal(adjusted.correctionsPending, 1);
+  const { rows } = await f.service.call('review.lookBack', { runId: run.id });
+  assert.equal(rows[0].cardId, target.cardId);
+  assert.equal(rows[0].feedback.grade, 1);
+  assert.equal(rows[0].feedback.gradeOriginal, 5);
+  assert.ok(rows[0].correctionPending);
+
+  const retry = await f.service.call('review.correction.ack', target);
+  assert.equal(retry.complete, false, 'confirming the correction starts the requested retry');
+  assert.equal(retry.card.id, target.cardId);
+  assert.equal(retry.retry, true);
+});
+
 test('review.grade.adjust refuses a self-grade, a retry, an exam and a closed round', async (t) => {
   const f = await library(t, { current: grader({ ratio: 1 }) });
   const run = await f.start();

@@ -8,7 +8,7 @@ import { useTheme } from '../../theme/tokens.js';
 import { ConfirmDialog } from '../../components/ConfirmDialog.js';
 import { Modal } from '../../components/Modal.js';
 import { TextInput } from '../../components/TextInput.js';
-import type { AiTurn, CardFeedbackShape, NormalizedKind } from './review-helpers.js';
+import { currentDeckIdOf, type AiTurn, type CardFeedbackShape, type NormalizedKind } from './review-helpers.js';
 import type { SavedFollowupItem } from './AiHelpDrawer.js';
 import type { CoachNudgeNote } from './CoachNudgeModal.js';
 import { GradeAdjustModal } from './GradeAdjustModal.js';
@@ -25,6 +25,7 @@ export interface ReviewOverlaysProps {
   host: HostClient;
   run: ReviewRun;
   cardId: string | null;
+  cardKey: string | null;
   kind: NormalizedKind;
   userAnswerText: string;
   width: number;
@@ -55,8 +56,8 @@ export interface ReviewOverlaysProps {
   aiHistoryByCard: Record<string, AiTurn[]>;
   savedFollowupsByCard: Record<string, SavedFollowupItem[]>;
   initialNudgeNote: CoachNudgeNote | null;
-  onAiHistoryChange: (cardId: string, nextTurns: AiTurn[]) => void;
-  onSavedFollowup: (cardId: string, item: SavedFollowupItem) => void;
+  onAiHistoryChange: (cardKey: string, nextTurns: AiTurn[]) => void;
+  onSavedFollowup: (cardKey: string, item: SavedFollowupItem) => void;
   onCloseAiDrawer: () => void;
   onCloseRetell: () => void;
   onNavigateToSource: (loc: { sourceId: string; pageNumber?: number }) => void;
@@ -84,6 +85,7 @@ export function ReviewOverlays({
   host,
   run,
   cardId,
+  cardKey,
   kind,
   userAnswerText,
   width,
@@ -142,7 +144,7 @@ export function ReviewOverlays({
 
   return (
     <>
-      {aiDrawerOpen && cardId ? (
+      {aiDrawerOpen && cardId && cardKey ? (
         <KeyScope id="review:ai-drawer" opaque>
           <Suspense fallback={null}>
             <AiHelpDrawer
@@ -155,10 +157,10 @@ export function ReviewOverlays({
               height={height}
               isActive={isActive}
               mathUnicode={mathUnicode}
-              history={aiHistoryByCard[cardId]}
-              onHistoryChange={onAiHistoryChange}
-              extraSavedFollowups={savedFollowupsByCard[cardId]}
-              onSavedFollowup={onSavedFollowup}
+              history={aiHistoryByCard[cardKey]}
+              onHistoryChange={(_cardId, turns) => onAiHistoryChange(cardKey, turns)}
+              extraSavedFollowups={savedFollowupsByCard[cardKey]}
+              onSavedFollowup={(_cardId, item) => onSavedFollowup(cardKey, item)}
               onClose={onCloseAiDrawer}
             />
           </Suspense>
@@ -244,6 +246,7 @@ export function ReviewOverlays({
         <KeyScope id="review:answer-card" opaque>
           <Suspense fallback={null}>
             <AnswerCardModal
+              key={JSON.stringify([currentDeckIdOf(run), cardId])}
               host={host}
               run={run}
               cardId={cardId}

@@ -2,10 +2,10 @@ import { displayTitle } from '../../lib/document-title.js';
 import { suggestRoles } from '../../lib/exam-prep-roles.js';
 import { resolveExamPrepSettings } from '../../lib/exam-prep-settings.js';
 import { courseForSources, sourceMatchesCourse } from '../../lib/source-courses.js';
-import { groupSourcesByDocument } from '../../lib/source-groups.js';
+import { groupSourcesByDocument, sourceItemKey } from '../../lib/source-groups.js';
 import { isoDay } from '../format.js';
 import { defaultTitleWords } from './form-words.js';
-import { ROLES } from './model.js';
+import { ROLES } from './input-roles.js';
 
 /* 备考补习, the create form's state as plain data (no React): the documents it offers, the role of each, and the opening state that
    fills the form in before the learner has done anything. A role is not stored per document: the form keeps the source ids picked for
@@ -103,7 +103,37 @@ export function openingForm(data, { scope = '*', known = [] } = {}) {
 /** The form of a rebuild (model.js formFromList) with the learner's defaults for what a list does not remember. */
 export function rebuildForm(base, data) {
   const settings = settingsOf(data);
-  return { ...base, language: settings.language, others: settings.showOtherCourses, askCourse: false };
+  const { inputs, ...form } = base;
+  if (inputs?.length) {
+    const sources = data?.sources || [];
+    const byId = new Map(sources.map(source => [source.id, source]));
+    const items = documentsOf(sources);
+    const byDocument = new Map(items.filter(item => item.documentId).map(item => [item.documentId, item]));
+    const byItemKey = new Map(items.map(item => [item.key, item]));
+    const activeIds = new Set(items.flatMap(item => item.sourceIds));
+    const picks = emptyPicks();
+    for (const { documentId, role, sourceIds = [] } of inputs) {
+      if (!ROLES.includes(role)) continue;
+      const document = byDocument.get(documentId);
+      // Whole documents follow their stable ID; explicit active subsets keep the pages selected.
+      if (document && (!sourceIds.length || sourceIds.some(id => !activeIds.has(id))) && sourceIds.every(id => {
+        const source = byId.get(id);
+        return !source || sourceItemKey(source) === document.key;
+      })) {
+        picks[role].push(...document.sourceIds);
+        continue;
+      }
+      for (const id of sourceIds) {
+        const previous = byId.get(id);
+        const page = previous?.document?.page;
+        const current = !documentId && previous?.historical && Number.isInteger(page) ? byItemKey.get(sourceItemKey(previous)) : null;
+        const matches = current?.pages.filter(member => member.page === page);
+        picks[role].push(matches?.length === 1 ? matches[0].sourceId : id);
+      }
+    }
+    form.picks = Object.fromEntries(ROLES.map(role => [role, [...new Set(picks[role])]]));
+  }
+  return { ...form, language: settings.language, others: settings.showOtherCourses, askCourse: false };
 }
 
 /** Does the form carry values of the 更多设置 fold (a name, a scope, a textbook note)? Then the fold opens at once. */

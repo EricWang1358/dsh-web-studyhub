@@ -4,7 +4,6 @@ import { createRequire } from 'node:module';
 import { build } from 'esbuild';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { loadInteractiveUi } from './helpers/react-harness.mjs';
 
 import {
   PRACTICE_DEFAULTS,
@@ -129,64 +128,17 @@ test('lib/practice-settings preserves PRACTICE_DEFAULTS and manages optional rea
   assert.throws(() => mergePracticeSettings(undefined, { readerDoubtLedger: 'on' }), /readerDoubtLedger/);
 });
 
-test('PracticePane and Finder expose opt-in readerDoubtLedger switch with English copy', async () => {
-  ssr.setUiLanguage('zh');
-  const offHtml = renderToStaticMarkup(h(ssr.PracticePane, { data: { settings: {} }, busy: false, act: noop }));
-  const input = (html, name) => html.match(new RegExp(`<input[^>]*name="${name}"[^>]*>`))?.[0] ?? '';
-  assert.doesNotMatch(input(offHtml, 'readerDoubtLedger'), /checked/);
-
-  const onHtml = renderToStaticMarkup(h(ssr.PracticePane, {
-    data: { settings: { practice: { readerDoubtLedger: true } } },
-    busy: false,
-    act: noop,
-  }));
-  assert.match(input(onHtml, 'readerDoubtLedger'), /checked/);
-
-  const entry = ssr.FINDER_ENTRIES.find((item) => item.id === 'reader-doubt-ledger');
-  assert.ok(entry);
-  assert.equal(entry.area, 'material');
-
-  const interactive = await loadInteractiveUi(`
-    export { default as PracticePane } from './ui/settings/PracticePane.jsx';
-    export { StudyServicesContext } from './ui/study-context.jsx';
-    export { setUiLanguage } from './ui/i18n.js';
-  `);
-  interactive.exports.setUiLanguage('zh');
-  const calls = [];
-  const act = async (action, args) => {
-    calls.push([action, args]);
-    return { ok: true };
-  };
-  const mounted = interactive.mount(() => interactive.React.createElement(
-    interactive.exports.StudyServicesContext.Provider,
-    { value: { openSettings: noop, host: { capabilities: { chat: true } } } },
-    interactive.React.createElement(interactive.exports.PracticePane, {
-      data: { settings: {} },
-      busy: false,
-      act,
-    }),
-  ));
-  try {
-    const findSwitch = () => mounted.find((node) => node.type === 'input' && node.props?.name === 'readerDoubtLedger');
-    const initialToggle = findSwitch();
-    assert.ok(initialToggle, 'readerDoubtLedger switch mounts in PracticePane');
-    assert.equal(initialToggle.props.checked, false);
-
-    await mounted.act(() => initialToggle.props.onChange({ target: { checked: true } }));
-    assert.deepEqual(calls[0], ['settings.practice.set', { patch: { readerDoubtLedger: true } }]);
-    assert.equal(findSwitch()?.props.checked, true);
-
-    await mounted.act(() => findSwitch().props.onChange({ target: { checked: false } }));
-    assert.deepEqual(calls[1], ['settings.practice.set', { patch: { readerDoubtLedger: null } }]);
-    assert.equal(findSwitch()?.props.checked, false);
-  } finally {
-    mounted.unmount();
+test('the old doubt ledger switch is absent and Finder leads to the reader', () => {
+  const entry = ssr.FINDER_ENTRIES.find(item => item.id === 'reader-doubt-ledger');
+  assert.equal(entry.page, 'sources');
+  assert.equal(entry.prepare, 'document');
+  assert.equal(entry.anchors[0], 'reader-doubt-ledger');
+  const pane = { data: { settings: { practice: { readerDoubtLedger: true } } }, busy: false, act: noop };
+  for (const language of ['zh', 'en']) {
+    ssr.setUiLanguage(language);
+    assert.doesNotMatch(renderToStaticMarkup(h(ssr.PracticePane, pane)), /name="readerDoubtLedger"/);
   }
-
   english(() => {
-    const enHtml = renderToStaticMarkup(h(ssr.PracticePane, { data: { settings: {} }, busy: false, act: noop }));
-    assert.doesNotMatch(textOf(enHtml), han);
-    assert.match(enHtml, /Show document doubt ledger when no text is selected/);
     assert.doesNotMatch(textOf(ssr.ui(entry.title)), han);
     assert.doesNotMatch(textOf(ssr.ui(entry.what)), han);
   });
@@ -246,7 +198,7 @@ test('thread-memory.entries and collectReaderDoubts merge session Q&As with kept
   assert.equal(richDoubts.find((d) => d.id === 'c2')?.trail, 'When Belady?');
 });
 
-test('LearningPanel keeps off-parity when disabled and DoubtLedger supports veil toggle, reveal, jump, card save, and English UI', () => {
+test('LearningPanel shows the ledger when unselected doubts exist; DoubtLedger supports veil toggle, reveal, jump, card save, and English UI', () => {
   const sel = { sourceId: 's1', start: 0, end: 22, quote: 'Critical section invariant.' };
   const doubts = [
     { id: 'd1', key: 's1:0-22', question: 'Why mutex?', answer: 'Ensures **mutual exclusion** [[mutex|Mutex]].', quote: sel.quote, selection: sel, kept: false },
@@ -264,13 +216,15 @@ test('LearningPanel keeps off-parity when disabled and DoubtLedger supports veil
   };
 
   ssr.setUiLanguage('zh');
-  const offHtml = renderToStaticMarkup(h(ssr.StudyServicesContext.Provider, { value: { call: async () => ({}), busy: false } },
-    h(ssr.LearningPanel, { ...basePanelProps, doubtLedgerOn: false }),
+  const emptyHtml = renderToStaticMarkup(h(ssr.StudyServicesContext.Provider, { value: { call: async () => ({}), busy: false } },
+    h(ssr.LearningPanel, { ...basePanelProps, doubts: [] }),
   ));
-  assert.doesNotMatch(offHtml, /data-doubt-ledger|遮住答案自测/);
+  assert.doesNotMatch(emptyHtml, /data-doubt-ledger|遮住答案自测/);
+  const selectedHtml = renderToStaticMarkup(h(ssr.LearningPanel, { ...basePanelProps, capture: sel }));
+  assert.doesNotMatch(selectedHtml, /data-doubt-ledger|遮住答案自测/);
 
   const onHtml = renderToStaticMarkup(h(ssr.StudyServicesContext.Provider, { value: { call: async () => ({}), busy: false } },
-    h(ssr.LearningPanel, { ...basePanelProps, doubtLedgerOn: true }),
+    h(ssr.LearningPanel, { ...basePanelProps }),
   ));
   assert.match(onHtml, /data-doubt-ledger/);
   assert.match(textOf(onHtml), /本文疑问 \(2\)/);
@@ -315,7 +269,7 @@ test('LearningPanel keeps off-parity when disabled and DoubtLedger supports veil
 
   english(() => {
     const enHtml = renderToStaticMarkup(h(ssr.StudyServicesContext.Provider, { value: { call: async () => ({}), busy: false } },
-      h(ssr.LearningPanel, { ...basePanelProps, doubtLedgerOn: true }),
+      h(ssr.LearningPanel, { ...basePanelProps }),
     ));
     assert.doesNotMatch(textOf(enHtml), han);
     assert.match(textOf(enHtml), /Document questions \(2\)/);
@@ -324,7 +278,7 @@ test('LearningPanel keeps off-parity when disabled and DoubtLedger supports veil
     assert.match(textOf(enHtml), /Save as flashcard/);
 
     const enSingleHtml = renderToStaticMarkup(h(ssr.StudyServicesContext.Provider, { value: { call: async () => ({}), busy: false } },
-      h(ssr.LearningPanel, { ...basePanelProps, doubts: [doubts[0]], doubtLedgerOn: true }),
+      h(ssr.LearningPanel, { ...basePanelProps, doubts: [doubts[0]] }),
     ));
     assert.doesNotMatch(textOf(enSingleHtml), han);
     assert.match(textOf(enSingleHtml), /Document question \(1\)/);

@@ -46,13 +46,13 @@ const AppSidebar = React.memo(function AppSidebar() {
   }
   if (!shell.navOpen) return null;
   const close = () => shell.setNavOpen(false);
-  /* A row that leads somewhere closes the drawer once it has done its work; a fold (更多, 帮助) and the glossary keep it open. The focus then goes
-     where the row led (#1679: the page's heading, the question card on the practice page, also when it was already on screen), not back to the menu button,
-     which Esc, the close button and the backdrop still return it to: a Space meant for the page must not open the drawer again. */
+  /* A row that leads somewhere closes the drawer. Focus follows the row's destination (#1679).
+     The glossary dialog takes focus itself and restores the menu button when dismissed. */
   const leave = (event) => {
-    if (!event.target.closest?.('button.nav:not([aria-expanded]):not([data-keep-open])')) return;
+    const row = event.target.closest?.('button.nav:not([aria-expanded]):not([data-keep-open])');
+    if (!row) return;
     close();
-    setFocusRequest?.({});
+    if (row.dataset.tour !== 'nav-glossary') setFocusRequest?.({});
   };
   return (
     <Dialog className="nav-drawer" headerClassName="nav-drawer__header" titleClassName="nav-drawer__title" bodyClassName="nav-drawer__body" contentClassName="nav-drawer__content" size="full" title={ui('导航')} closeLabel={ui('关闭导航')} onClose={close}>

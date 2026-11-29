@@ -13,9 +13,9 @@ export default function MineruPane({ capabilities }) {
   const routes = partAvailable('mineru', 'routes', capabilities);
   return <>
     {routes && <MineruSettings />}
-    <div data-tour="settings-marker">
+    <div>
       <Disclosure summary={ui('其他本机引擎：Marker')} meta={ui('备选 · 进阶')} defaultOpen={!routes}>
-        <SettingsSection title={ui('Marker：本机解析')}
+        <SettingsSection tour="settings-marker" title={ui('Marker：本机解析')}
           lead={ui('备选方案：与上方 MinerU 二选一即可，适合已有 Python 环境或想对比、替代 MinerU 时使用。')}>
           <MarkerSettings disabled={busy} available={routes} />
         </SettingsSection>

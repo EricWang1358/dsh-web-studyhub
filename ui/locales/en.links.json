@@ -9,7 +9,7 @@
   "将保存到「{0}」": "Saves to “{0}”",
   "将保存到本课程的「原文问答」题组": "Saves to this course’s “Source Q&A” deck",
   "题组已更新，请再点一次保存。": "The deck changed. Save again.",
-  "暂时无法保存为闪卡。": "This could not be saved as a flashcard right now.",
+  "这次没能保存为闪卡。": "The flashcard could not be saved.",
   "需要先启用出题组件，才能存成闪卡。": "Turn on the question-writing component to save flashcards.",
   "问答": "Q&A",
   "追问 {0}": "Follow-ups {0}",

@@ -9,7 +9,7 @@ import { build } from 'esbuild';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { boardAction } from '../lib/board.js';
-import { applyBoardAction, selectTodayBoard, shouldLandOnToday } from '../lib/board-model.js';
+import { applyBoardAction, selectTodayBoard } from '../lib/board-model.js';
 
 const require = createRequire(import.meta.url);
 const compiled = await build({
@@ -19,7 +19,7 @@ const compiled = await build({
       export { default as TodayView } from './ui/board/TodayView.jsx';
       export { default as CardEditor } from './ui/board/CardEditor.jsx';
       export { default as DailyPlan } from './ui/DailyPlan.jsx';
-      export { formatTodayHeading, todayPlanLine } from './ui/board/today-header.js';
+      export { formatTodayHeading } from './ui/board/today-header.js';
       export { setUiLanguage } from './ui/i18n.js';
     `,
     resolveDir: process.cwd(),
@@ -34,7 +34,7 @@ const compiled = await build({
 });
 const uiModule = { exports: {} };
 new Function('require', 'module', 'exports', compiled.outputFiles[0].text)(require, uiModule, uiModule.exports);
-const { Board, CardEditor, DailyPlan, formatTodayHeading, todayPlanLine, setUiLanguage } = uiModule.exports;
+const { Board, CardEditor, DailyPlan, formatTodayHeading, setUiLanguage } = uiModule.exports;
 
 const han = /[㐀-鿿]/;
 const noop = () => {};
@@ -90,7 +90,7 @@ test('boardAction plannedDate: validates YYYY-MM-DD, keeps unscheduled cards lea
   }
 });
 
-test('selectTodayBoard and shouldLandOnToday: merges daily plan, due/overdue, plannedDate, today-only done cards, and Decision 1 landing rules', () => {
+test('selectTodayBoard: merges daily plan, due/overdue, plannedDate, today-only done cards', () => {
   const today = '2026-10-02';
   const todayNoonIso = new Date(2026, 9, 2, 12, 0, 0).toISOString();
   const yesterdayIso = new Date(2026, 9, 1, 12, 0, 0).toISOString();
@@ -139,42 +139,6 @@ test('selectTodayBoard and shouldLandOnToday: merges daily plan, due/overdue, pl
   );
   assert.deepEqual(projected.done.map((c) => c.id), ['doneToday'], 'only cards finished today stay visible with strikethrough');
   assert.deepEqual(projected.unscheduled.map((c) => c.id), ['plannedFuture', 'backlog']);
-
-  // Decision 1 landing checks:
-  const emptyBoard = { ...board, columns: board.columns.map((col) => ({ ...col, cardIds: [] })), cards: {}, dailyPlanner: { plans: {} } };
-  assert.equal(shouldLandOnToday({ data: { courses: [] }, board: emptyBoard, today }), false);
-  assert.equal(
-    shouldLandOnToday({
-      data: { courses: [{ name: 'CS101', active: true, plan: { version: 1, minutesPerDay: 60 } }] },
-      board: emptyBoard,
-      today,
-    }),
-    true,
-    'active course.plan lands on Today even when board is empty',
-  );
-  assert.equal(
-    shouldLandOnToday({
-      data: { courses: [{ name: 'CS101', active: false, plan: { version: 1, minutesPerDay: 60 } }] },
-      board: emptyBoard,
-      today,
-    }),
-    false,
-    'parked course does not trigger Today landing',
-  );
-  assert.equal(
-    shouldLandOnToday({
-      data: { courses: [{ name: 'CS101', active: true, plan: { version: 1, status: 'paused', minutesPerDay: 60 } }] },
-      board: emptyBoard,
-      today,
-    }),
-    false,
-    'paused course.plan does not trigger Today landing',
-  );
-  assert.equal(
-    shouldLandOnToday({ data: { courses: [] }, board, today }),
-    true,
-    'open Today items trigger Today landing without a course.plan',
-  );
 });
 
 test('SSR UI: TodayView header, tabs, empty state, CardEditor plannedDate, DailyPlan 去今日, and English zero-CJK', () => {
@@ -199,10 +163,8 @@ test('SSR UI: TodayView header, tabs, empty state, CardEditor plannedDate, Daily
 
   setUiLanguage('zh');
   assert.match(formatTodayHeading(today), /10/);
-  assert.equal(todayPlanLine(libraryWithPlan, today), 'Operating Systems · 课前：导入资料 · 距考试 18 天');
   setUiLanguage('en');
   assert.doesNotMatch(formatTodayHeading(today), han);
-  assert.equal(todayPlanLine(libraryWithPlan, today), 'Operating Systems · Before class: import the material · Exam in 18 days');
   setUiLanguage('zh');
 
   const populatedBoard = {
@@ -224,7 +186,7 @@ test('SSR UI: TodayView header, tabs, empty state, CardEditor plannedDate, Daily
 
   const todayHtml = render(React.createElement(Board, { state: stateOf(populatedBoard), library: libraryWithPlan, today, view: 'today' }));
   assert.match(todayHtml, /role="tablist"/);
-  for (const text of ['今日', '(1)', '全部待办', '归档', 'Operating Systems · 课前：导入资料 · 距考试 18 天', '记一条', 'Review page tables', '今天已完成 · 1', 'Set up lab VM', '还没排的待办', 'Read scheduling paper']) {
+  for (const text of ['今日', '(1)', '全部待办', '归档', '记一条', 'Review page tables', '今天已完成 · 1', 'Set up lab VM', '还没排的待办', 'Read scheduling paper']) {
     assert.ok(strip(todayHtml).includes(text), `Today view includes "${text}"`);
   }
 

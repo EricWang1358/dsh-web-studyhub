@@ -277,8 +277,10 @@ test('source contracts: AnswerCard race guards, isolated exam clocks, debounced 
   assert.match(examSrc, /tick:\s*false/);
   assert.match(examSrc, /WrittenExamClock/);
   assert.match(examSrc, /phase === 'setup' \? recentExams\(data\)/);
-  assert.match(examSrc, /onTogglePostmortem=\{togglePostmortem\}/);
-  assert.equal((examSrc.match(/<button(?![\w-])/g) || []).length, 1);
+  // The report's postmortem bridge is no longer an opt-in switch (#1753): the page passes no toggle, the report builds it from its own report.
+  assert.doesNotMatch(examSrc, /onTogglePostmortem=/);
+  assert.match(examSrc, /<WrittenReport report=\{report\}/);
+  assert.doesNotMatch(examSrc, /<button(?![\w-])/);
 
   const caseSrc = await readText('ui/CaseWorkspace.jsx');
   assert.match(caseSrc, /tick:\s*false/);
@@ -287,7 +289,7 @@ test('source contracts: AnswerCard race guards, isolated exam clocks, debounced 
   assert.match(caseSrc, /export const ScenarioPanel = React\.memo\(/);
   assert.match(caseSrc, /scheduleLocalSession/);
   assert.match(caseSrc, /window\.addEventListener\?\.\("pagehide"/);
-  assert.equal((caseSrc.match(/<button(?![\w-])/g) || []).length, 4);
+  assert.doesNotMatch(caseSrc, /<button(?![\w-])/);
 
   const oralSrc = await readText('ui/OralExam.jsx');
   assert.match(oralSrc, /tick:\s*false/);
@@ -299,7 +301,9 @@ test('source contracts: AnswerCard race guards, isolated exam clocks, debounced 
   assert.match(reportSrc, /QuestionQaDetail/);
   assert.match(reportSrc, /<ChoiceFeedback\b/);
   assert.match(reportSrc, /<AnswerState\b[^>]*multiple=\{isMulti\}/);
-  assert.match(reportSrc, /onTogglePostmortem/);
+  assert.match(reportSrc, /buildExamPostmortem\(report/);
+  assert.match(reportSrc, /postmortem\.wrongScope/, 'and the scope it splits drives 只练答错');
+  assert.doesNotMatch(reportSrc, /onTogglePostmortem|examPostmortemBridge/, 'no opt-in switch is left in the report');
   assert.equal((reportSrc.match(/<button(?![\w-])/g) || []).length, 0);
 
   const wbSrc = await readText('ui/WrongBook.jsx');

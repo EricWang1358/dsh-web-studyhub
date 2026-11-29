@@ -4,6 +4,7 @@
    default and is only photographed. --defaults-only takes the cinnabar pictures alone, to compare two builds pixel by pixel. Seeded temporary library, fake model, no network. */
 /* global document, localStorage, getComputedStyle, window */
 import { seedLibrary } from "./perf-seed.mjs";
+import { openQaPage } from "./nav-reveal.mjs";
 import { finishCli, overflowProbe, parseQaArgs, runQa, sleep } from "./harness.mjs";
 
 const ACCENTS = [["jade", "青玉", "Jade"], ["ochre", "赭石", "Ochre"], ["graphite", "墨灰", "Graphite"], ["plum", "梅紫", "Plum"]];
@@ -37,7 +38,7 @@ export async function runAccentQa(options) {
     async run({ page, t, step, check }) {
       const root = (attribute) => page.locator(".study-app").first().getAttribute(attribute);
       const token = (name) => page.locator(".study-app").first().evaluate((element, key) => getComputedStyle(element).getPropertyValue(key).trim(), name);
-      const nav = async (id) => { await page.locator(`[data-nav-id="${id}"]`).first().click(); await sleep(700); };
+      const nav = async (id) => { await openQaPage(page, id); await sleep(700); };
       const api = (action, args = {}) => page.evaluate(async ([name, body]) => {
         const response = await fetch("/api/call", { method: "POST", headers: { "content-type": "application/json", "x-study-token": window.STUDY_TOKEN }, body: JSON.stringify({ action: name, args: body }) });
         const json = await response.json();
@@ -45,7 +46,7 @@ export async function runAccentQa(options) {
         return json.value;
       }, [action, args]);
       const openSettings = async () => {
-        await page.getByRole("button", { name: t("设置", "Settings"), exact: true }).first().click();
+        await nav("settings");
         await page.waitForSelector(".settings-nav", { timeout: 15000 });
         if (!(await page.locator(".appearance-settings").first().isVisible().catch(() => false))) await page.locator('[data-category="appearance"]').click();
         await page.locator(".appearance-settings").waitFor({ state: "visible", timeout: 15000 });

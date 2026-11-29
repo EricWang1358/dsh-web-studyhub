@@ -38,7 +38,7 @@ const data = (extra = {}) => ({ root: 'D:\\Study\\library', settings: { ...defau
 const all = { audio: { configured: true }, mineru: { configured: true }, retrieval: { status: { extension: { installed: true, canInstall: true }, companion: { running: true } }, plan: null } };
 
 test('three groups, in this order, each with a plain title (the page draws only the title: nothing else is kept for a group)', () => {
-  assert.deepEqual(SETTINGS_GROUPS.map((group) => [group.id, group.title]), [['common', '常用'], ['once', '一次性设置'], ['advanced', '高级']]);
+  assert.deepEqual(SETTINGS_GROUPS.map((group) => [group.id, group.title]), [['common', '常用'], ['once', '课程与扩展'], ['advanced', '高级']]);
   for (const group of SETTINGS_GROUPS) assert.deepEqual(Object.keys(group), ['id', 'title'], group.id);
 });
 
@@ -55,14 +55,14 @@ test('no AI model: the common group says the model is not set up', () => {
 
 test('what only a feature the library already uses needs is marked: audio for recordings, MinerU for a book, search for a big book', () => {
   const audio = settingsGroupState({ data: data({ sources: [{ id: 'a1', title: 'Lecture', text: 't', courses: ['A'], audio: { fileName: 'l.m4a' } }] }), status: { ...all, audio: { configured: false } } });
-  assert.deepEqual(audio.once, { missing: ['audio'] });
+  assert.deepEqual(audio.once, { missing: ['materials'] });
   const noAudioUse = settingsGroupState({ data: data(), status: { ...all, audio: { configured: false } } });
   assert.deepEqual(noAudioUse.once, { missing: [] }, 'a library with no recordings has no use for a transcription key');
   const book = settingsGroupState({ data: data({ sources: big() }), status: { ...all, mineru: { configured: false } } });
-  assert.deepEqual(book.once.missing, ['mineru']);
+  assert.deepEqual(book.once.missing, ['materials']);
   const search = settingsGroupState({ data: data({ sources: big().map((page) => ({ ...page, document: { ...page.document, origin: 'converted', converter: 'mineru', chapter: { index: 0, title: 'One', level: 1 } } })) }),
     status: { ...all, retrieval: { status: { extension: { installed: false, canInstall: true } }, plan: null } } });
-  assert.deepEqual(search.once.missing, ['retrieval']);
+  assert.deepEqual(search.once.missing, ['materials']);
 });
 
 test('a status that has not arrived yet marks nothing; the state names what is missing and nothing else (groups no longer fold)', () => {
@@ -76,19 +76,19 @@ test('a status that has not arrived yet marks nothing; the state names what is m
 test('the category list sits under the three group headings, marks the selected one and says in words which need attention', () => {
   setUiLanguage('zh');
   const available = categoriesFor({ audio: true, generation: true, system: true });
-  const html = renderToStaticMarkup(h(SettingsNav, { available, active: 'audio', missing: ['model', 'audio'], onSelect: noop }));
+  const html = renderToStaticMarkup(h(SettingsNav, { available, active: 'materials', missing: ['model', 'materials'], onSelect: noop }));
   assert.match(html, /<nav class="[^"]*\bsettings-nav\b[^"]*"[^>]*aria-label="设置分类"/);
   assert.match(html, /<nav class="[^"]*\bsh-fade-x\b/, 'the narrow strip fades its scrolled edge (#747)');
   for (const group of SETTINGS_GROUPS) assert.match(html, new RegExp(`<p class="settings-nav__label">${group.title}</p>`));
   assert.equal((html.match(/class="settings-nav__item"/g) || []).length, available.length);
-  assert.match(html, /data-category="audio"[^>]*aria-current="page"|aria-current="page"[^>]*data-category="audio"/);
+  assert.match(html, /data-category="materials"[^>]*aria-current="page"|aria-current="page"[^>]*data-category="materials"/);
   assert.equal((html.match(/aria-current="page"/g) || []).length, 1);
   assert.equal((html.match(/class="settings-nav__todo">待设置</g) || []).length, 2, 'one marker per category that needs attention, in words');
   setUiLanguage('en');
   try {
     const english = renderToStaticMarkup(h(SettingsNav, { available, active: 'model', missing: ['model'], onSelect: noop }));
     assert.doesNotMatch(english, han);
-    for (const word of ['Everyday', 'Set up once', 'Advanced', 'To set up', 'Settings categories']) assert.match(english, new RegExp(word));
+    for (const word of ['Everyday', 'Courses and extensions', 'Advanced', 'To set up', 'Settings categories']) assert.match(english, new RegExp(word));
   } finally { setUiLanguage('zh'); }
 });
 
@@ -155,13 +155,16 @@ test('every "open settings" link that points at a one-time setting names its sec
   for (const anchor of ['settings-mineru', 'settings-extensions', 'settings-model']) assert.ok(categoryForAnchor(anchor), anchor);
 });
 
-test('Settings keeps the shared-button rule outside the list and never nests a fieldset group', async () => {
+test('Settings uses shared buttons for the category list and never nests a fieldset group', async () => {
   setUiLanguage('zh');
   const html = page({ tourActive: true });
   assert.deepEqual(html.match(/<button(?![^>]*class="sh-)[^>]*>/g) || [], [], 'every button is a shared Button');
   assert.doesNotMatch(html, /<fieldset[^>]*settings-group/);
   const withList = page({});
-  assert.deepEqual((withList.match(/<button(?![^>]*class="sh-)[^>]*>/g) || []).filter((button) => !/class="settings-nav__item"/.test(button)), [], 'only the list items are plain buttons');
+  const rows = withList.match(/<button[^>]*class="settings-nav__item"[^>]*>/g) || [];
+  assert.ok(rows.length);
+  assert.ok(rows.every(row => row.includes('data-button-surface=')), 'category rows retain their shape and use shared button semantics');
+  assert.deepEqual(withList.match(/<button(?![^>]*(?:class="sh-|data-button-surface=))[^>]*>/g) || [], []);
   const source = (await readAppSource()).replace(/\r/g, '');
   assert.match(source, /focusSection=\{settingsEntry\.settingsFocus\}/);
   assert.match(source, /tourActive=\{!!tour\.tourStep\}/);

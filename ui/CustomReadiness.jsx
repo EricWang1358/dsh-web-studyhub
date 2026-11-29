@@ -1,12 +1,12 @@
 import React, { useContext, useState } from 'react';
 import { ui, uiFormat, errorMessage } from './i18n.js';
 import { useInjectCss } from './shared.js';
-import { Badge, Button, InlineConfirm, ProgressBar, Tooltip } from './components/index.js';
+import { Badge, Button, InlineConfirm, InlineMessage, ProgressBar, Tooltip } from './components/index.js';
 import { useStudy } from './study-context.jsx';
 import { AppContext } from './app/app-context.js';
 import { useLiveEffect } from './use-async.js';
 import { keepBook } from './book/model.js';
-import { barName, chapterShare, countsLine, fillCalls, fillParts, hasTodo, isUnbuilt, qualityLine, shareText, solidMeaning, startedNotice } from './custom-readiness-model.js';
+import { barName, chapterShare, countsLine, fillBookError, fillCalls, fillParts, hasTodo, isUnbuilt, qualityLine, shareText, solidMeaning, startedNotice } from './custom-readiness-model.js';
 import { gapHintLabel } from './evidence-hint.js';
 import css from './custom-readiness.css';
 
@@ -14,7 +14,7 @@ import css from './custom-readiness.css';
    sent back on hover, 未生成 where the book has not written it, and 补齐: one button a chapter and one for all, which says what it would start and the rough calls
    (course.custom.fill {estimate: true}), then starts only on 开始 (the app's single-flight write; the work is an ordinary job of 任务). Nothing is shown before the course has
    an outline: the chapters have no points yet. */
-export default function CustomReadiness({ course, data: snapshotData = null, onClose }) {
+export default function CustomReadiness({ course, data: snapshotData = null, onClose, onScope }) {
   useInjectCss(css, 'study-custom-readiness');
   const { call, act, busy, notify, navigate } = useStudy();
   const app = useContext(AppContext);
@@ -46,8 +46,12 @@ export default function CustomReadiness({ course, data: snapshotData = null, onC
     }
   };
   useLiveEffect(live => {
-    Promise.resolve().then(() => call('course.custom.readiness', { course: course.name })).then(value => { if (live()) setData(value); }).catch(() => {});
-  }, [call, course?.name, course?.custom?.updatedAt, stamp]);
+    Promise.resolve().then(() => call('course.custom.readiness', { course: course.name })).then(value => {
+      if (!live()) return;
+      setData(value);
+      onScope?.({ course: course.name, updatedAt: course.custom?.updatedAt, unknownChapters: value?.unknownChapters });
+    }).catch(() => {});
+  }, [call, course?.name, course?.custom?.updatedAt, snapshotData?.sources, onScope, stamp]);
   if (data?.status !== 'ok' || data.basis !== 'outline' || !data.chapters.length) return null;
   const { counted, chapters } = data, locked = busy || working, todo = chapters.filter(hasTodo);
   // `ids` null is every chapter of the plan. The estimate starts nothing; the question comes back as the box below the list.
@@ -55,7 +59,9 @@ export default function CustomReadiness({ course, data: snapshotData = null, onC
     setPending({ ids, name, answer: null });
     try {
       const answer = await call('course.custom.fill', { course: course.name, ...(ids ? { chapters: ids } : {}), estimate: true });
-      setPending(answer?.status === 'ok' ? { ids, name, answer } : null);
+      const blocked = answer?.book?.error && !answer.questions && !answer.variants;
+      if (blocked) notify({ text: fillBookError(answer.book), tone: 'warning' });
+      setPending(answer?.status === 'ok' && !blocked ? { ids, name, answer } : null);
     } catch (caught) { setPending(null); notify({ text: errorMessage(caught), tone: 'error' }); }
   };
   const start = async () => {
@@ -77,12 +83,12 @@ export default function CustomReadiness({ course, data: snapshotData = null, onC
         const gapLabel = gapHintLabel(chapter.gapHint);
         return <li key={chapter.id} className="custom-readiness__row">
           <span className="custom-readiness__title">{chapter.title}</span>
-          <Tooltip content={<>{tip.map((line, at) => <span key={at} className="custom-readiness__tip">{line}</span>)}</>} placement="bottom-start" anchorClassName="custom-readiness__anchor">
+          {chapter.points > 0 && <Tooltip content={<>{tip.map((line, at) => <span key={at} className="custom-readiness__tip">{line}</span>)}</>} placement="bottom-start" anchorClassName="custom-readiness__anchor">
             <span className="custom-readiness__meter" tabIndex={0}>
               <ProgressBar size="sm" value={Math.round(chapterShare(chapter, counted) * 100)} label={barName(chapter, counted)} />
               <span className="custom-readiness__value">{shareText(chapter, counted)}</span>
             </span>
-          </Tooltip>
+          </Tooltip>}
           {isUnbuilt(chapter, counted) && <Badge size="sm" tone="neutral" className="custom-readiness__flag">{ui('未生成')}</Badge>}
           {hasTodo(chapter) && <Button variant="quiet" size="sm" className="custom-readiness__fill" lock={locked} disabled={!!pending} onClick={() => ask([chapter.id], uiFormat('「{0}」', [chapter.title]))}>{ui('补齐')}</Button>}
           {gapLabel && <Button variant="link" size="sm" wrap iconEnd="arrow-right" className="custom-readiness__gap" data-gap-hint={chapter.gapHint.kind} lock={locked} onClick={() => openGapTarget(chapter)}>{gapLabel}</Button>}
@@ -91,6 +97,7 @@ export default function CustomReadiness({ course, data: snapshotData = null, onC
     </ul>
     {pending?.answer && <InlineConfirm tone="primary" title={uiFormat('补齐 {0}', [pending.name])} confirmLabel={ui('开始补齐')} busy={working} onConfirm={start} onCancel={() => setPending(null)}>
       <p className="custom-readiness__plan">{fillParts(pending.answer)}</p>
+      {pending.answer.book?.error && <InlineMessage tone="warning">{fillBookError(pending.answer.book)}</InlineMessage>}
       <p className="custom-readiness__plan">{fillCalls(pending.answer)}</p>
     </InlineConfirm>}
   </div>;

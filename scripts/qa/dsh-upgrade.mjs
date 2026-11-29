@@ -137,7 +137,7 @@ async function openStudy(page, url) {
 /** Settings › 关于与更新, once it has its answer: the section, and the version it names as running (its first fact). */
 async function readSettings(page) {
   await page.locator('[data-tour="nav-settings"]').first().click();
-  await page.locator('.settings-nav [data-category="update"]').click();
+  await page.locator('.settings-nav [data-category="data"]').click();
   const section = page.locator(".update-settings");
   await section.waitFor({ timeout: 30000 });
   const running = section.locator(".update-facts dd").first();

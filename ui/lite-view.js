@@ -3,8 +3,7 @@
    stored value. It is a display filter: no page becomes unavailable, no library data, dismissal, setting or saved sidebar order is read or written.
 
    Where the rule is read: ui/app/SidebarNav.jsx (rows), ui/StudyMap.jsx with ui/study-map/DeskIntro.jsx (home blocks, which it hands to
-   CatalogHeading.jsx and NotebookDirectory.jsx as props), ui/app/page-views.jsx (the app's own home blocks) and ui/finder/trip.js (directions that go
-   through a button the home left out).
+   CatalogHeading.jsx and NotebookDirectory.jsx as props), ui/app/page-views.jsx (the app's own home blocks).
    ui/use-lite-view.js is the React side. */
 import { PAGES } from './pages.js';
 import { browserStorage, readText, writeText } from './storage.js';
@@ -49,7 +48,7 @@ export function liteNavOrder(order, lite) {
   if (!lite) return order;
   const demoted = order.main.filter((id) => !LITE_MAIN.includes(id));
   return Object.fromEntries(Object.entries(order).map(([group, ids]) => [group,
-    group === 'main' ? ids.filter((id) => LITE_MAIN.includes(id)) : [...ids, ...demoted.filter((id) => PAGES[id].group === group)]]));
+    group === 'main' ? ids.filter((id) => LITE_MAIN.includes(id)) : [...ids, ...demoted.filter((id) => (PAGES[id].group || PAGES[PAGES[id].parent]?.group) === group)]]));
 }
 
 /** The one stored value of this browser. `storage` is injectable for tests; only the exact text 'on' turns it on. */

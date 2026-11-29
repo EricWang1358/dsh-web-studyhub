@@ -262,7 +262,7 @@ function ChapterInspector({
         <p className="mm-point__sub">
           {activeFilter !== 'all' || query
             ? ui('本章在当前筛选条件下没有匹配的知识点。')
-            : ui('本章暂无可下钻的子知识点。')}
+            : ui('这一章没有下一级知识点。')}
         </p>
       )}
     </div>
