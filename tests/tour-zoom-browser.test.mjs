@@ -39,12 +39,21 @@ test('the tour spotlight frames its anchor at every interface size', { timeout: 
         await page.getByRole('button', { name: '载入示例并开始导览' }).click();
         await page.locator('.tour-pop').waitFor({ timeout: 30000 });
         // The short tour ends on a step that offers the full one, which visits the home's 今天 card.
-        const next = () => page.locator('.tour-pop').getByRole('button', { name: '下一步', exact: true }).click({ timeout: 2000 }).then(() => false, () => false);
+        // A press, then the next step's title before the next press, so a step is never skipped by pressing again before it is shown.
+        const title = () => page.locator('.tour-pop__title').innerText().catch(() => '');
+        const press = (name) => async () => {
+          const before = await title();
+          const pressed = await page.locator('.tour-pop').getByRole('button', { name, exact: true }).click({ timeout: 2000 }).then(() => true, () => false);
+          if (pressed) await page.waitForFunction((shown) => (document.querySelector('.tour-pop__title')?.innerText ?? '') !== shown, before, { timeout: 5000 }).catch(() => {});
+          return false;
+        };
         const full = page.locator('.tour-pop').getByRole('button', { name: '看完整导览' });
-        await until(async () => (await full.count()) > 0 || next(), 'the short tour reaches its last step', { timeoutMs: 60000, intervalMs: 1200 });
+        await until(async () => (await full.count()) > 0 || press('下一步')(), 'the short tour reaches its last step', { timeoutMs: 60000, intervalMs: 100 });
         await full.click();
-        await until(async () => /今天学什么/.test(await page.locator('.tour-pop__title').innerText().catch(() => '')) || next(),
-          'the full tour reaches 学习库：今天学什么', { timeoutMs: 30000, intervalMs: 1200 });
+        // 今天学什么 opens the chapter 练习. The full tour's 跳到下一章 gets there in three presses, however many steps the chapters before it
+        // hold (16 since the 7-chapter tour of 5.4.1: walked one 下一步 at a time they took about 30 s on Linux CI, this wait's whole budget).
+        await until(async () => /今天学什么/.test(await title()) || press('跳到下一章')(),
+          'the full tour reaches 学习库：今天学什么', { timeoutMs: 30000, intervalMs: 100 });
         await page.locator('.tour-spot').waitFor({ timeout: 15000 });
         await settleAnimations(page);
         await frames(page, 4);
