@@ -95,6 +95,43 @@ test("the list line shows a cloze card's current sentence, and a card without a 
   assert.equal(items.find((item) => item.id === "m2").promptFull, "", "no prompt: an empty line, not a crash");
 });
 
+test("same-ID letters retain their own deck, prompt and permission to revert", () => {
+  const reason = "陪学按反馈修改：提示";
+  const state = {
+    decks: [
+      { id: "a", title: "First deck", cards: [{ ...card("same", "First prompt"), suspended: true, revisions: [{ reason }] }] },
+      { id: "b", title: "Second deck", cards: [{ ...card("same", "Second prompt"), revisions: [{ reason }] }] },
+    ],
+    coach: [{ deckId: "b", cardId: "same", revertable: true }],
+  };
+  const first = notify(state, { kind: "rewrite", deckId: "a", cardId: "same" });
+  const second = notify(state, { kind: "rewrite", deckId: "b", cardId: "same" });
+  const repeated = notify(state, { kind: "rewrite", deckId: "a", cardId: "same", detail: "Updated first letter" });
+
+  assert.notEqual(first.id, second.id);
+  assert.equal(first.id, repeated.id);
+  assert.deepEqual(inboxView(state).items.map(item => [item.deckId, item.promptFull, item.canRevert]), [
+    ["a", "First prompt", false], ["b", "Second prompt", true],
+  ]);
+});
+
+test("legacy letters follow a uniquely moved question and leave an ambiguous question unresolved", () => {
+  const state = {
+    decks: [
+      { id: "a", title: "First deck", cards: [card("same", "First prompt")] },
+      { id: "b", title: "Second deck", cards: [card("same", "Second prompt"), card("moved", "Moved prompt")] },
+    ],
+    inbox: [
+      { id: "m1", kind: "coach", deckId: "old", cardId: "moved" },
+      { id: "m2", kind: "coach", cardId: "same" },
+    ],
+  };
+  const items = inboxView(state).items;
+  assert.equal(items.find(item => item.id === "m1").deckId, "b");
+  assert.equal(items.find(item => item.id === "m1").promptFull, "Moved prompt");
+  assert.equal(items.find(item => item.id === "m2").missing, true);
+});
+
 test("the page says why an unopenable letter did not open, in the interface language, and opens nothing", () => {
   const said = [], other = [];
   const verbs = { say: (message) => said.push(message), remember: () => other.push("remember"), showPage: () => other.push("page"),
