@@ -57,6 +57,8 @@ export default function VoicePackDialog({ modal, onClose }) {
         banter,
         ...(goal.trim() ? { goal: goal.trim() } : {}),
         language,
+        // No main chat: the pack says how the recap gets back by copying (lib/contexts/study/voice-handoff.js).
+        ...(handOff.canChat ? {} : { host: 'desktop' }),
       }))
         .then((res) => {
           if (!isLive()) return;
@@ -71,7 +73,7 @@ export default function VoicePackDialog({ modal, onClose }) {
         });
     }, 120);
     return () => clearTimeout(timer);
-  }, [call, scopeArgs, only, limit, minutes, banter, goal, language]);
+  }, [call, scopeArgs, only, limit, minutes, banter, goal, language, handOff.canChat]);
 
   const scopeTitle = modal?.deckTitle
     ? uiFormat('题组：{0}', [modal.deckTitle])

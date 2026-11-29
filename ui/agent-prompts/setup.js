@@ -19,7 +19,6 @@ import { loopbackFix } from '../live-loopback-flow.js';
 
 const PDF_TAIL = '如果我急着导入 PDF，也可以先帮我把转换结果写到工作区的 studyhub-work/ 下再用 study_materials 的 document.import 导入。';
 const AUDIO_TAIL = '如果我急着处理已有录音，也可以先问我是否改用云端转写，再用 study_audio 的 audio.import 导入。';
-const PDF_TAIL_DESKTOP = '如果我急着导入 PDF，也可以先帮我把转换结果写到学习库文件夹里的 studyhub-work/ 下再用 study_materials 的 document.import 导入。';
 const EXCEPTION = '（读 library.context 和「做法」里导入的备选是仅有的例外）';
 const UNSUPPORTED_PRESS = Object.freeze({
   'live-local': '这台电脑跑不了它，没有按钮可点：课堂实录请用 Gemini，或课后在「音频转写」里导入录音',
@@ -159,13 +158,12 @@ export function setupFailedPrompt({
   const error = [summary, log].filter(Boolean).join('\n\n');
   const writes = needsWrite(key, code, installedBy);
   const failure = { code, status, external, source, attempts, installedBy, desktop };
-  const tail = desktop && spec.tail === PDF_TAIL ? PDF_TAIL_DESKTOP : spec.tail;
   // The notes only name things from the tables above; the failure's own fields (code, stage, log…) stay in the data fence.
   return situationMessage({
     area: spec.area,
     goal: spec.goal,
     context: spec.tail ? 'imports' : '', // only the tools with an import fallback read the library's imports area
-    how: say(language, HOW) + (tail ? say(language, tail) : ''), // (an English tail starts with its space)
+    how: say(language, HOW) + (spec.tail ? say(language, spec.tail) : ''), // (an English tail starts with its space)
     hints: [
       repairsLine(key, spec, failure, language),
       ...(writes ? [say(language, desktop ? PERMISSION_DESKTOP : PERMISSION)] : []),

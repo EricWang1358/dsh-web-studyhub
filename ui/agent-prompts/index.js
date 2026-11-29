@@ -1,5 +1,6 @@
 import { getUiLanguage } from '../i18n.js';
 import { composeMessage } from './message.js';
+import { sayingFor } from './say.js';
 import { bookEditPrompt } from './book.js';
 import { ingestPrompt } from './ingest.js';
 import { importFilePrompt } from './import.js';
@@ -97,7 +98,9 @@ export function handOffText(id, input = {}, language = getUiLanguage()) {
 
 /** One entry's whole message (handOffText of a registered id; the tests compose made-up entries with it). A builder that returns text is its sentence. */
 export function composeHandOff(entry, input = {}, language = getUiLanguage()) {
-  const built = entry.build(input ?? {}, language);
-  const message = typeof built === 'string' ? { ask: built } : built;
-  return composeMessage(message, { skill: entry.skill, tail: entry.tail ?? null, language });
+  return sayingFor(input?.host, () => {
+    const built = entry.build(input ?? {}, language);
+    const message = typeof built === 'string' ? { ask: built } : built;
+    return composeMessage(message, { skill: entry.skill, tail: entry.tail ?? null, language });
+  });
 }
