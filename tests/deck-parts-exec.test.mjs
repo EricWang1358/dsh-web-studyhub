@@ -19,14 +19,14 @@ import { pinStaged } from './helpers/staged-strategy.mjs';
 const world = mergedTranscript({ recordings: 2, parts: 6, paragraphs: 4 });
 const PLAIN = { kind: 'quiz', count: 6, performance: { concurrency: 1, batchSize: 4, jobTimeoutMinutes: 20, fillRounds: 0, effortPlanning: 'follow', effortReview: 'follow', effortWriting: 'low', effortRepair: 'low' } };
 
-async function library(t, { coverage = { roundLimit: 8 } } = {}) {
+async function library(t, { coverage = { roundLimit: 8 }, sources = world.sources } = {}) {
   const root = await mkdtemp(join(tmpdir(), 'study-deck-parts-'));
   const service = new StudyService(root, { coverage });
   await pinStaged(service);
   t.after(async () => { await service.dispose(); await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
   service.complete = clusteringModel().complete;
-  for (const source of world.sources) await service.call('source.add', { id: source.id, title: source.title, text: source.text, audio: source.audio });
-  return { service, ids: world.sources.map(source => source.id) };
+  for (const source of sources) await service.call('source.add', { id: source.id, title: source.title, text: source.text, audio: source.audio });
+  return { service, ids: sources.map(source => source.id) };
 }
 const exported = async service => service.call('export');
 
@@ -159,6 +159,42 @@ test('several decks hold the material: the learner says which one the part is fo
   const started = await service.call('generate', { documentId: view.key, coverage: { autoComplete: false }, partOf: b.id });
   assert.equal(started.part.deckId, b.id);
   await settleJob(service, started.jobId);
+});
+
+test('top-up can estimate and generate for either deck from an older Markdown revision, using the current sections', async (t) => {
+  const { service } = await library(t, { sources: [] });
+  const point = (part, i) => `Recording 1, part ${part}, point ${i}.1: The platform team owns the contract and every consumer must negotiate changes through it.`;
+  const chapter = part => `# Topic ${part}\n\n${[1, 2, 3, 4].map(i => point(part, i)).join(' ')}`;
+  const importMd = (parts, documentId) => service.call('materials.document.import', {
+    filename: 'lecture.md', ...(documentId ? { documentId } : {}), dataBase64: Buffer.from(parts.map(chapter).join('\n\n')).toString('base64'),
+  });
+  const old = await importMd([1, 2]);
+  await service.store.update(state => {
+    for (const part of [1, 2]) state.decks.push({ id: `deck-${part}`, title: `Deck ${part}`, cards: [{
+      id: `card-${part}`, kind: 'flashcard', topic: 'Platform', prompt: `Question ${part}`, answer: 'The platform team.',
+      citations: [{ sourceId: old.sourceIds[0], quote: point(part, 1) }],
+    }] });
+  });
+  const current = await importMd([1, 2, 3, 4], old.documentId);
+  assert.notDeepEqual(current.sourceIds, old.sourceIds);
+  const view = await service.call('coverage.get', { documentId: old.documentId });
+  assert.deepEqual([view.coverage.covered, view.coverage.leaves], [2, 4]);
+  assert.equal(view.topUp.canTopUp, true, 'retained questions make the current document eligible');
+  assert.deepEqual(view.topUp.candidates.map(item => item.id), ['deck-1', 'deck-2']);
+  assert.deepEqual(view.topUp.round.picks.map(pick => pick.title), ['Topic 3', 'Topic 4']);
+  assert.deepEqual([...new Set(view.topUp.round.picks.map(pick => pick.sourceId))], current.sourceIds);
+
+  const args = { documentId: view.key, partOf: 'deck-2', coverage: { sectionIds: view.topUp.round.picks.map(pick => pick.key), autoComplete: true } };
+  const estimate = await service.call('usage.estimate', { feature: 'generate', ...args });
+  assert.ok(estimate.totalTokens?.high > 0);
+  const started = await service.call('generate', args);
+  assert.deepEqual(started.part, { deckId: 'deck-2', deckTitle: 'Deck 2', n: 2 });
+  const job = await settleJob(service, started.jobId);
+  assert.equal(job.status, 'complete');
+  const [draft] = (await exported(service)).drafts;
+  assert.deepEqual(draft.editorial.generation.sourceIds, current.sourceIds, 'the new draft cites only the current material');
+  assert.ok(draft.cards.length > 0);
+  assert.ok(draft.cards.every(card => card.citations.every(citation => current.sourceIds.includes(citation.sourceId))));
 });
 
 test('the draft page goes on with a part like with any draft (its own top-up): the next round, the same draft, still the part of the same deck', async (t) => {
