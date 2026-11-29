@@ -121,3 +121,14 @@ test('the way back returns the session to the original round and shows it; an en
   assert.deepEqual(entered.at(-1), ['fresh', true, { stayOnGuided: true }]);
   hook.unmount();
 });
+
+test('the way back reads in English too', async () => {
+  await withBrowserGlobals(async () => {
+    m.exports.setUiLanguage('en');
+    try {
+      const mounted = mountWorkbench({ session: session(), run: choiceRun({ feedback: { correct: true, selected: ['a'] } }), onNext: noop, onReturnToOriginal: noop });
+      assert.equal(labelled(mounted, 'Return to original question').length, 1);
+      assert.doesNotMatch(mounted.text(), /回到原题/);
+    } finally { m.exports.setUiLanguage('zh'); }
+  });
+});
