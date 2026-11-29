@@ -4,6 +4,7 @@ import { useKeyScope } from '../../components/key-dispatcher.js';
 import { isPlainKey } from '../../input/global-router.js';
 import type { HostClient, KeyHint, UiLanguage } from '../../types/contracts.js';
 import { t, useTuiStore } from '../../state/store.js';
+import { createDeckScopedCardIndex } from '../../state/card-ref.js';
 import { tryAction, type ReviewRun } from '../../host/sample-actions.js';
 import { useTheme } from '../../theme/tokens.js';
 import { Badge, EmptyState, ProgressBar, Spinner } from '../../components/Badge.js';
@@ -290,7 +291,7 @@ function buildFallbackRows(run: ReviewRun): LookBackRow[] {
         cardId: typeof card.id === 'string' ? card.id : typeof entry.cardId === 'string' ? entry.cardId : undefined,
         kind: typeof card.kind === 'string' ? card.kind : typeof entry.kind === 'string' ? entry.kind : undefined,
         status: statusFromEntry(entry),
-        prompt: String(card.prompt ?? entry.prompt ?? ''),
+        prompt: String(card.prompt || (card.cloze as { text?: string } | undefined)?.text || entry.prompt || ''),
         card,
         ...(fb ? { feedback: fb } : {}),
         ...(fallbackSol ? { solution: fallbackSol } : {}),
@@ -301,16 +302,15 @@ function buildFallbackRows(run: ReviewRun): LookBackRow[] {
     });
   }
 
-  const missedList = Array.isArray((run as { missedCards?: unknown }).missedCards)
-    ? ((run as { missedCards?: Array<{ deckId?: string; cardId?: string; topic?: string; prompt?: string }> }).missedCards ?? [])
-    : [];
-  const missedMap = new Map(missedList.map((m) => [m.cardId, m]));
+  const rawMissedCards = (run as { missedCards?: Array<{ deckId?: string; cardId?: string; topic?: string; prompt?: string }> }).missedCards;
+  const missedList = Array.isArray(rawMissedCards) ? rawMissedCards : [];
+  const missedIndex = createDeckScopedCardIndex(missedList, (m) => ({ deckId: m.deckId, cardId: m.cardId }));
 
   if (Array.isArray(run.navigation) && run.navigation.length > 0) {
     const navItems = run.navigation.filter((n) => !n.retry);
     const list = navItems.length > 0 ? navItems : run.navigation;
     return list.map((nav, idx) => {
-      const missed = missedMap.get(nav.cardId);
+      const missed = missedIndex.get(nav.deckId ?? run.deckId, nav.cardId);
       const status: LookBackRow['status'] = nav.grading
         ? 'grading'
         : !nav.answered
@@ -324,7 +324,7 @@ function buildFallbackRows(run: ReviewRun): LookBackRow[] {
                 : 'right';
       return {
         number: idx + 1,
-        deckId: nav.deckId,
+        deckId: nav.deckId ?? run.deckId,
         cardId: nav.cardId,
         status,
         prompt: missed?.prompt || nav.topic || nav.cardId,
@@ -728,7 +728,7 @@ export const RoundSummary = memo(function RoundSummary({
 
   const detailMarkdown = useMemo(() => {
     if (!selectedRow) return '';
-    const prompt = String(selectedRow.card?.prompt ?? selectedRow.prompt ?? '').trim();
+    const prompt = String(selectedRow.card?.prompt || selectedRow.prompt || '').trim();
     const parts: string[] = [];
     if (selectedRow.card?.topic) {
       parts.push(`**${t(lang, '知识点', 'Topic')}**: ${String(selectedRow.card.topic)}`);
@@ -912,7 +912,7 @@ export const RoundSummary = memo(function RoundSummary({
                     }}
                     isActive={isActive && !modalOpen && !(isNarrow && previewExpanded)}
                     ascii={asciiMode}
-                    keyExtractor={(r, i) => `${r.cardId || 'row'}-${i}`}
+                    keyExtractor={(r, i) => `${r.deckId ? `${r.deckId}:` : ''}${r.cardId || 'row'}-${i}`}
                     renderItem={(row, ctx) => {
                       const statusColor =
                         row.status === 'right'
@@ -945,7 +945,7 @@ export const RoundSummary = memo(function RoundSummary({
                       const numTag = `#${row.number ?? ctx.index + 1}`;
                       const fixedPrefix = `${pointer}${icon} ${numTag} ${ratingTag} `;
                       const snippetBudget = Math.max(4, ctx.width - displayWidth(fixedPrefix));
-                      const snippet = cleanPromptSnippet(String(row.card?.prompt ?? row.prompt ?? ''), asciiMode);
+                      const snippet = cleanPromptSnippet(String(row.card?.prompt || row.prompt || ''), asciiMode);
                       return (
                         <Box flexDirection="row" width={ctx.width} height={1} overflow="hidden">
                           <Text color={ctx.selected ? theme.primary : theme.dim} bold={ctx.selected}>
