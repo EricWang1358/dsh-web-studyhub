@@ -18,7 +18,7 @@ import {
   hasFacetOption,
 } from './material-facets.js';
 import { useInjectCss } from "./shared.js";
-import { AddSourceButton, Badge, Button, Checkbox, CheckboxInput, ChunkedRows, ConfirmDialog, Dialog, Disclosure, Field, Icon, InlineMessage, Menu, PageHeader, ProgressBar, SegmentedControl, Select, TextInput, Tooltip, filterItems, scrollWindowCount, useToast } from "./components/index.js";
+import { AddSourceButton, Badge, Button, Checkbox, CheckboxInput, ChunkedRows, ConfirmDialog, Dialog, Disclosure, Field, Icon, IconButton, InlineMessage, Menu, PageHeader, ProgressBar, SegmentedControl, Select, TextInput, Tooltip, filterItems, scrollWindowCount, useToast } from "./components/index.js";
 import { browserStorage, readJSON, writeJSON } from "./storage.js";
 import { useNarrow } from "./use-narrow.js";
 import { useRowFit } from "./use-row-fit.js";
@@ -696,19 +696,17 @@ export default function Sources({ data, setModal, sourceForm, openAgent, onGener
   const activeOrganizeJob = snapshotOrganizeJob || (optimisticOrganizeJob && LIVE_MATERIAL_JOB_STATUSES.has(optimisticOrganizeJob.contract?.status || optimisticOrganizeJob.status) ? optimisticOrganizeJob : null);
   const pendingOrganizeKey = pendingOrganize ? String(pendingOrganize.jobId || pendingOrganize.createdAt || 'pending') : '';
   const [organizing, setOrganizing] = useState(() => Boolean(activeOrganizeJob || pendingOrganize || consumeOpenSourcesOrganize()));
-  // 「筛选与分组」 (#1694): shut unless the learner left it open (kept per library). A job or a request to look at the course suggestions opens it, and so does
-  // 找功能 on its way to 整理课程归属; neither changes what is kept.
-  const [toolsState, setToolsState] = useState(() => ({ root: data.root, open: organizing || readToolsOpen(data.root) }));
+  // The filter fold remembers the learner’s choice independently of the bulk organizer.
+  const [toolsState, setToolsState] = useState(() => ({ root: data.root, open: readToolsOpen(data.root) }));
   const toolsOpen = toolsState.root === data.root ? toolsState.open : readToolsOpen(data.root);
-  const showTools = useCallback(() => setToolsState({ root: data.root, open: true }), [data.root]);
   const chooseTools = open => { writeJSON(toolsOpenKey(data.root), open, browserStorage()); setToolsState({ root: data.root, open }); };
-  const toolsId = useId();
+  const toolsId = useId(), organizerId = useId();
   useEffect(() => {
     if (typeof document === 'undefined') return undefined;
-    const reveal = event => { if (event.detail?.anchors?.includes('sources-organize')) flushSync(showTools); };
+    const reveal = event => { if (event.detail?.anchors?.includes('sources-organize')) flushSync(() => setOrganizing(true)); };
     document.addEventListener(REVEAL_ANCHORS_EVENT, reveal);
     return () => document.removeEventListener(REVEAL_ANCHORS_EVENT, reveal);
-  }, [showTools]);
+  }, []);
   const [selected, setSelected] = useState([]);
   const [courseText, setCourseText] = useState(''), [proposals, setProposals] = useState(null);
   const [organizeStartingCount, setOrganizeStartingCount] = useState(0);
@@ -722,8 +720,8 @@ export default function Sources({ data, setModal, sourceForm, openAgent, onGener
     const newPending = Boolean(pendingOrganizeKey && pendingOrganizeKey !== prevOrganizeSignal.current.pendingKey);
     prevOrganizeSignal.current = { jobId: activeOrganizeJob?.id || '', pendingKey: pendingOrganizeKey };
     if (requested) setShowArchived(false);
-    if (requested || newJob || newPending) { setOrganizing(true); showTools(); }
-  }, [activeOrganizeJob?.id, pendingOrganizeKey, showTools]);
+    if (requested || newJob || newPending) setOrganizing(true);
+  }, [activeOrganizeJob?.id, pendingOrganizeKey]);
   const [batchFolder, setBatchFolder] = useState('');
   // EXPERIMENTAL (hidden unless "Show experimental features" is on, off by default): Jev's course suggestions share the AI suggestions' rows and apply button.
   const experimental = experimentalShown(data), jevOn = useJevCourseSuggest(call, experimental ? undefined : false), [jevNote, setJevNote] = useState(''), [jevRun, setJevRun] = useState(null);
@@ -761,8 +759,6 @@ export default function Sources({ data, setModal, sourceForm, openAgent, onGener
   const shownProposals = proposals || hydratedProposals;
   const shownJevRun = proposals ? jevRun : (pendingOrganize?.jev ?? null);
   const organizeRunning = Boolean(activeOrganizeJob || organizeStartingCount > 0);
-  // The organizer is in 「筛选与分组」; shut, it stays while it has something to show (a run, suggestions to review, why it failed). Without it no row has a box.
-  const organizeShown = toolsOpen || organizeRunning || Boolean(shownProposals) || Boolean(organizeError);
   const organizeDone = activeOrganizeJob ? Number(activeOrganizeJob.contract?.progress?.done ?? activeOrganizeJob.done ?? 0) : 0;
   const organizeTotal = activeOrganizeJob
     ? Number(activeOrganizeJob.contract?.progress?.total ?? activeOrganizeJob.total ?? 0)
@@ -914,8 +910,8 @@ export default function Sources({ data, setModal, sourceForm, openAgent, onGener
   // One document (its row) or the checked ones (整理 panel) go through the same notice (ui/archive-entries.js); several have no single dialog, so permanent delete stays per document.
   const offerArchived = items => offerDocumentsArchived({ toast, items, onRemove: setRemoving,
     restore: async () => { await call('source.archive', { sourceIds: idsOfDocuments(items), archived: false }); Promise.resolve(refresh?.()).catch(() => {}); return true; },
-    // Several: the organizer they were ticked in; put away by then, 「筛选与分组」. (Two queries: one selector list answers with whichever comes first on the page.)
-    focus: items.length === 1 ? rowMenu(items[0].key) : () => document.querySelector('.source-organize > summary') || document.querySelector('[data-tour="sources-tools"]') });
+    // Batch archive returns focus to the button that opened the organizer.
+    focus: items.length === 1 ? rowMenu(items[0].key) : () => document.querySelector('[data-tour="sources-organize-toggle"]') });
   const closeRemoving = () => {
     const was = removing;
     setRemoving(null);
@@ -1035,7 +1031,7 @@ export default function Sources({ data, setModal, sourceForm, openAgent, onGener
   const anchorsOf = rows => ({ 'custom-book-row': rowOf(rows, offers) });
   // One row, in a group or in the pinned group (`pin`: where it stands among the pinned rows).
   const renderRow = (item, pin = {}) => <DocumentRow key={item.key} item={item} source={byId.get(item.sourceIds[0])} companionTarget={companionTargets.get(item.key) ?? null}
-    isNew={fresh.has(item.key)} organizing={organizing && organizeShown} selected={selected.includes(item.key)} actions={actions}
+    isNew={fresh.has(item.key)} organizing={organizing} selected={selected.includes(item.key)} actions={actions}
     canGenerate={!showArchived && !!onGenerate} canPractice={!showArchived && !!onPractice} canSegment={typeof call === 'function'} canRename={!!renameFor}
     canMoveFolder={!!(act || call)} showExtraCourseBadges={groupMode === 'course'} folderDrag={groupMode === 'folder' && !showArchived}
     mastery={data.materialMastery?.[item.key]} coverage={data.materialCoverage?.[item.key]}
@@ -1081,8 +1077,19 @@ export default function Sources({ data, setModal, sourceForm, openAgent, onGener
       {...(live && { 'data-archive-toggle': '', 'data-tour': 'sources-archived', onClick: toggleArchived })}>{live ? archiveLabel : either(archiveLabels)}</Button>
     {(live ? manyGroups : scopeView.groupsInEither) && <Button variant="quiet" icon="list" onClick={live ? toggleGroups : undefined}>{live ? groupsLabel : either(groupsLabels)}</Button>}
     <Button variant="secondary" icon="play" onClick={live ? openCompanions : undefined}>{ui("交互伴学")}</Button>
+    {organizeToggle(live)}
     {live ? addButton : <AddSourceButton variant="primary" />}
   </>;
+  const organizeLabel = ui('批量整理');
+  const organizeToggle = live => {
+    if (!(live ? items.length : allItems.length)) return null;
+    const props = live ? {
+      'data-tour': 'sources-organize-toggle', 'aria-expanded': organizing,
+      'aria-controls': organizing ? organizerId : undefined, onClick: () => setOrganizing(open => !open),
+    } : {};
+    return tight ? <IconButton icon="checklist" label={organizeLabel} {...props} />
+      : <Button variant="quiet" icon="checklist" {...props}>{organizeLabel}</Button>;
+  };
   const headerActions = fullHeader
     ? fullActions(true)
     : <>
@@ -1092,6 +1099,7 @@ export default function Sources({ data, setModal, sourceForm, openAgent, onGener
           { id: 'companions', icon: 'play', label: ui("交互伴学") }]}
         onSelect={id => (id === 'archived' ? toggleArchived : id === 'groups' ? toggleGroups : openCompanions)()}
         trigger={({ props, ref }) => <Button ref={ref} variant="quiet" {...props}>{ui('更多')}</Button>} />
+      {organizeToggle(true)}
       {addButton}
     </>;
   return (
@@ -1163,29 +1171,31 @@ export default function Sources({ data, setModal, sourceForm, openAgent, onGener
             <Button variant="secondary" icon="plus" lock={busy} onClick={() => setCreatingFolder(true)}>{ui('新建文件夹')}</Button>
           )}
         </div>}
-        {items.length > 0 && organizeShown && <details className="source-organize" data-tour="sources-organize" open={organizing || undefined} onToggle={event => setOrganizing(event.currentTarget.open)}>
-          <summary>{showArchived ? ui('批量管理已归档资料') : ui('整理课程归属')}</summary>
-          <p className="muted">{showArchived ? ui('勾选已归档资料后，可批量恢复、统一永久删除，或整理课程归属。') : ui('勾选资料后统一整理。改课程归属时，原文与引用保持不变。')}</p>
-          <p>{uiFormat('已选择 {0} 份资料', [chosen.length])}{' '}
-            <Button disabled={!filtered.length} onClick={() => { setSelected(filtered.map(item => item.key)); setProposals(null); }}>{narrowing ? ui('选择筛选结果') : ui('选择当前范围')}</Button>{' '}
-            {selected.length > 0 && <Button onClick={finish}>{ui('清空选择')}</Button>}
-          </p>
-          <CourseField value={courseText} onChange={setCourseText} courses={data.focus?.courses} multiple disabled={busy} />
-          <div className="source-organization-actions">
-            <Button disabled={!chosen.length} lock={busy} onClick={() => act('source.courses.set', {
-              assignments: courseAssignments(chosen, chosen.map(item => item.key), parseCourses(courseText), byId),
-            }, finish)}>{ui('应用课程归属')}</Button>
-            <Button busy={organizeRunning} disabled={!modelReadiness(data).ready || !chosen.length} lock={busy}
-              data-organize-ai onClick={loadOrganizeSuggestions}>{ui('请 AI 建议')}</Button>
-            <JevSuggestButton enabled={jevOn} disabled={busy || !chosen.length || chosen.length > 100}
-              onClick={() => { setJevNote(''); act('source.organize.jev', { sourceIds: chosen.map(item => item.sourceIds[0]) }, result => {
-                setJevNote(noteText(result));
-                if (result.proposals.length) setProposals(result.proposals.map(proposal => {
-                  const item = items.find(entry => entry.sourceIds.includes(proposal.id));
-                  return { ...proposal, key: item?.key, title: item?.title ?? proposal.title, include: startsIncluded(proposal), courseText: proposal.courses.join('; ') };
-                }));
-              }); }} />
+        </div>
+        {items.length > 0 && organizing && <section className="source-organize" id={organizerId} aria-label={showArchived ? ui('批量管理已归档资料') : organizeLabel} data-tour="sources-organize">
+          <div className="source-organization-actions source-organize__selection">
+            <span aria-live="polite">{uiFormat('已选择 {0} 份资料', [chosen.length])}</span>
+            <Button size="sm" variant="quiet" disabled={!filtered.length} onClick={() => { setSelected(filtered.map(item => item.key)); setProposals(null); }}>{narrowing ? ui('选择筛选结果') : ui('选择当前范围')}</Button>
+            {selected.length > 0 && <Button size="sm" variant="quiet" onClick={finish}>{ui('清空选择')}</Button>}
           </div>
+          {!!chosen.length && <>
+            <CourseField value={courseText} onChange={setCourseText} courses={data.focus?.courses} multiple disabled={busy} />
+            <div className="source-organization-actions">
+              <Button lock={busy} onClick={() => act('source.courses.set', {
+                assignments: courseAssignments(chosen, chosen.map(item => item.key), parseCourses(courseText), byId),
+              }, finish)}>{ui('应用课程归属')}</Button>
+              <Button busy={organizeRunning} disabled={!modelReadiness(data).ready} lock={busy}
+                data-organize-ai onClick={loadOrganizeSuggestions}>{ui('请 AI 建议')}</Button>
+              <JevSuggestButton enabled={jevOn} disabled={busy || chosen.length > 100}
+                onClick={() => { setJevNote(''); act('source.organize.jev', { sourceIds: chosen.map(item => item.sourceIds[0]) }, result => {
+                  setJevNote(noteText(result));
+                  if (result.proposals.length) setProposals(result.proposals.map(proposal => {
+                    const item = items.find(entry => entry.sourceIds.includes(proposal.id));
+                    return { ...proposal, key: item?.key, title: item?.title ?? proposal.title, include: startsIncluded(proposal), courseText: proposal.courses.join('; ') };
+                  }));
+                }); }} />
+            </div>
+          </>}
           {organizeRunning && (
             <div className="source-organize-progress" role="status" aria-live="polite" data-organize-phase="running">
               <div className="source-organize-progress__head">
@@ -1209,26 +1219,28 @@ export default function Sources({ data, setModal, sourceForm, openAgent, onGener
               <Button size="sm" variant="link" onClick={() => setOrganizeError('')}>{ui('关闭')}</Button>
             </InlineMessage>
           )}
-          {!showArchived && <div className="source-folder-actions">
-            <Select className="source-folder-actions__select" aria-label={ui('目标文件夹')} value={batchFolder} onChange={setBatchFolder}
-              options={[{ value: '', label: ui('未归入文件夹') }, ...materialFolders.folders.map(folder => ({ value: folder, label: folder }))]} disabled={busy} />
-            <Button disabled={!chosen.length} lock={busy} onClick={() => act('source.folder.set', {
-              keys: chosen.map(item => item.key),
-              folder: batchFolder || null,
-            }, finish)}>{ui('移入文件夹')}</Button>
-          </div>}
-          <ModelSetupGate variant="compact" feature="organize" model={modelReadiness(data)} />
+          {!!chosen.length && <>
+            {!showArchived && <div className="source-folder-actions">
+              <Select className="source-folder-actions__select" aria-label={ui('目标文件夹')} value={batchFolder} onChange={setBatchFolder}
+                options={[{ value: '', label: ui('未归入文件夹') }, ...materialFolders.folders.map(folder => ({ value: folder, label: folder }))]} disabled={busy} />
+              <Button lock={busy} onClick={() => act('source.folder.set', {
+                keys: chosen.map(item => item.key),
+                folder: batchFolder || null,
+              }, finish)}>{ui('移入文件夹')}</Button>
+            </div>}
+            <ModelSetupGate variant="compact" feature="organize" model={modelReadiness(data)} />
+            {/* 归档所选: the checked documents in one go (a material is archived before it can be deleted; in 已归档, checked ones can be restored or permanently deleted together). */}
+            {!showArchived ? <div className="source-organization-actions source-archive-actions">
+              <Button lock={busy} data-archive-selected onClick={archiveChosen}>{uiFormat('归档所选（{0}）', [chosen.length])}</Button>
+              <span className="muted">{ui('归档会把它们从这个列表收起，可以在「已归档」里恢复。')}</span>
+            </div> : <div className="source-organization-actions source-archive-actions">
+              <Button lock={busy} data-restore-selected onClick={restoreChosen}>{uiFormat('恢复所选（{0}）', [chosen.length])}</Button>
+              <Button variant="danger" lock={busy} data-delete-selected onClick={() => setRemovingBatch(chosen)}>{uiFormat('永久删除所选（{0}）', [chosen.length])}</Button>
+              <span className="muted">{ui('恢复会把它们放回资料列表；永久删除不可撤销。')}</span>
+            </div>}
+          </>}
           {experimental && <JevNote note={jevNote} />}
           {experimental && <JevRunNote jev={shownJevRun} />}
-          {/* 归档所选: the checked documents in one go (a material is archived before it can be deleted; in 已归档, checked ones can be restored or permanently deleted together). */}
-          {!showArchived ? <div className="source-organization-actions source-archive-actions">
-            <Button disabled={!chosen.length} lock={busy} data-archive-selected onClick={archiveChosen}>{chosen.length ? uiFormat('归档所选（{0}）', [chosen.length]) : ui('归档所选')}</Button>
-            <span className="muted">{ui('归档会把它们从这个列表收起，可以在「已归档」里恢复。')}</span>
-          </div> : <div className="source-organization-actions source-archive-actions">
-            <Button disabled={!chosen.length} lock={busy} data-restore-selected onClick={restoreChosen}>{chosen.length ? uiFormat('恢复所选（{0}）', [chosen.length]) : ui('恢复所选')}</Button>
-            <Button variant="danger" disabled={!chosen.length} lock={busy} data-delete-selected onClick={() => setRemovingBatch(chosen)}>{chosen.length ? uiFormat('永久删除所选（{0}）', [chosen.length]) : ui('永久删除所选')}</Button>
-            <span className="muted">{ui('恢复会把它们放回资料列表；永久删除不可撤销。')}</span>
-          </div>}
           {shownProposals && <div className="source-course-proposals" data-organize-phase="review">
             <p className="muted">{ui('建议尚未保存，可先修改课程，再确认应用。')}</p>
             {shownProposals.map(proposal => <div key={proposal.id}>
@@ -1244,8 +1256,7 @@ export default function Sources({ data, setModal, sourceForm, openAgent, onGener
               <Button variant="quiet" lock={busy} data-discard-organize onClick={dismissOrganizeProposals}>{ui('放弃建议')}</Button>
             </div>
           </div>}
-        </details>}
-        </div>
+        </section>}
         {items.length > 0 && !courseScoped.length && <p className="muted">{ui('这个范围还没有资料。可切换到全部课程查看。')}</p>}
         {items.length > 0 && courseScoped.length > 0 && !scoped.length && <p className="muted">{ui('当前类型与分类组合下没有匹配的资料，可调整筛选条件。')}</p>}
         {items.length > 0 && scoped.length > 0 && !filtered.length && (

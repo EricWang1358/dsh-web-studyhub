@@ -99,12 +99,15 @@ export default function BookPage({ data, onBack, backLabel = '', onReturnBack = 
   place.current = where;
   // The home's card can open the page in 翻看 or with 今天读哪几节 open, and says once that it switched the course (one-shots of ui/book/model.js); the old
   // remembered mode `study-book-mode` opens 翻看 once when it was 翻看, and is forgotten.
+  // Keep the user's choice per library and course. New readers start with a summary.
+  const [planOpen, setPlanOpen] = usePersistentState(`study-book-plan:${root}:${course}`, false, { parse: value => value !== 'closed', serialize: value => (value ? 'open' : 'closed') });
   const [switched] = useState(() => !!where.kept?.switched);
   useEffect(() => {
     const legacy = readText(`study-book-mode:${root}:${course}`, null);
     if (legacy !== null) removeKey(`study-book-mode:${root}:${course}`);
     if (where.kept?.view === 'flip' || (legacy === 'flip' && !where.kept?.target)) setView('flip');
     if (where.kept?.view === 'today') setTodayOpen(true);
+    if (where.kept?.view === 'plan') setPlanOpen(true);
     if (where.kept?.view === 'lookup') setDialog('lookup');
     keepBook(root, course, { view: null, switched: false });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -120,8 +123,6 @@ export default function BookPage({ data, onBack, backLabel = '', onReturnBack = 
     onCompleted: onRescueCompleted,
     failMessage: ui('这次没能生成交互实验，可以重试或先做本节的题。'),
   });
-  // 备考计划's fold is kept in this browser per library and course (open at first: it is the page's plan).
-  const [planOpen, setPlanOpen] = usePersistentState(`study-book-plan:${root}:${course}`, true, { parse: value => value !== 'closed', serialize: value => (value ? 'open' : 'closed') });
   const pages = useBookPages({ call, course, book }), pageLimit = resolveBookSettings(data?.settings?.book).pageLimit;
   const inlinePracticeOn = bookInlinePractice(data?.settings?.book);
   const confusableDrillOn = bookConfusableDrill(data?.settings?.book);
@@ -331,7 +332,7 @@ export default function BookPage({ data, onBack, backLabel = '', onReturnBack = 
   const courseDocs = useMemo(() => (onBuildIndex ? groupSourcesByDocument(data?.sources || []).filter(item => !item.archived && (item.courses || []).includes(course)).map(hintDocOf) : []), [data?.sources, course, onBuildIndex]);
   const [indexCoverage] = useIndexCoverage(call, { enabled: courseDocs.some(doc => doc.pages >= INDEX_HINT_PAGES) });
   const needsIndex = !!onBuildIndex && !!indexHintFor(courseDocs, indexCoverage, { once: false });
-  const more = useMoreActions({ step, course, book, notify, aiFold, reading, where, openView, setDialog, setTodayOpen, onCreate, onCourseSettings, courseRecord, onStructure: openStructure, onOutline: onBack,
+  const more = useMoreActions({ step, course, book, notify, aiFold, reading, where, openView, setDialog, setTodayOpen, onCreate, onCourseSettings, courseRecord, onOutline: onBack,
     onCards: () => startCardPass({ act, course, notify }), onBuildIndex });
   const wholeBookPoints = plan.crunch?.bookPoints ?? plan.crunch?.points ?? null;
   const stuckHids = useMemo(() => new Set((wholeBookPoints || []).filter(point => point.stuck).map(point => point.id)), [wholeBookPoints]);
@@ -400,9 +401,13 @@ export default function BookPage({ data, onBack, backLabel = '', onReturnBack = 
     {dialog === 'history' && <HistoryDialog book={book} step={step} onChanged={setBook} onClose={() => setDialog(null)} />}
     {dialog === 'mock' && <MockDialog course={course} pointIds={plan.day ? plan.points.map(point => point.id) : undefined} onStarted={onExamRun} onClose={() => setDialog(null)} />}
   </>;
+  const structureDialog = structure && <BookStructureDialog kind={structure.kind} book={book} node={structure.node} section={structure.section} onRun={handlers.structure}
+    onClose={() => setStructure(null)} onPlaced={(hid, next) => { if (!next?.unplaced?.sections?.length) where.goTo(hid); }}
+    onDeleted={() => { const next = structure.next; setStructure(null); back(); if (next) where.goTo(next); }} />;
   if (view === 'edit') return <section className="page book-page" ref={pageRef}>{header}
-    <EditView book={book} step={step} theme={theme} root={root} onChanged={setBook} onDirty={setDirty} onSaving={onSaving} leaving={!!leaving} onStay={() => setLeaving(null)}
-      onLeave={() => { const then = leaving; back(); then?.(); }} onDone={finishEdit} /></section>;
+    <EditView book={book} step={step} theme={theme} root={root} onChanged={setBook} onDirty={setDirty} onSaving={onSaving} dirty={unsaved}
+      leaving={!!leaving} onStay={() => setLeaving(null)} onStructure={openStructure}
+      onLeave={() => { const then = leaving; back(); then?.(); }} onDone={finishEdit} />{structureDialog}</section>;
   if (view === 'flip') return <section className="page book-page" ref={pageRef}>{header}
     <BookAiContext.Provider value={ai.lines}><FlipView book={book} crunch={plan.crunch} course={course} handlers={handlers} aiFold={aiFold} drill={confusableDrillOn}
       onMark={(hid, on) => plan.mark(hid, 'seen', on)} onMarkStuck={markStuck}
@@ -420,7 +425,7 @@ export default function BookPage({ data, onBack, backLabel = '', onReturnBack = 
       {book.sample && !building && <BookSample sample={book.sample} coverage={bookCoverage(data?.settings?.book)} off={!modelReadiness(data).ready}
         onRest={() => startBookBuild({ act, course, notify, extra: { sample: 'confirm' } })} onRedo={() => startBookBuild({ act, course, notify })}
         onOpen={point => (point.hid ? where.goTo(point.hid) : undefined)} />}
-      <PlanSection plan={period.answer} course={course} windowDays={crunchWindow(data?.settings?.book)} open={planOpen} onToggle={() => setPlanOpen(!planOpen)} onRefresh={period.refresh}
+      <PlanSection plan={period.answer} course={course} windowDays={crunchWindow(data?.settings?.book)} open={planOpen} onToggle={setPlanOpen} onRefresh={period.refresh}
         onExamDate={courseRecord?.id && onCourseSettings ? () => onCourseSettings(courseRecord.id) : null} onToday={plan.day ? () => setTodayOpen(value => !value) : null} todayOpen={todayOpen}
         onRead={point => { if (period.answer?.schedule?.today?.mode === 'review') { openView('flip'); return; } where.goTo(point.id); }}
         onPractice={(point, element) => handlers.practice(point.id, 5, point.id, element)} onMarkRead={(point, on) => plan.mark(point.id, 'read', on)}
@@ -444,9 +449,7 @@ export default function BookPage({ data, onBack, backLabel = '', onReturnBack = 
       </div>
       {askPanel}
       {dialogs}
-      {structure && <BookStructureDialog kind={structure.kind} book={book} node={structure.node} section={structure.section} onRun={handlers.structure} onClose={() => setStructure(null)}
-        onPlaced={(hid, next) => { if (!next?.unplaced?.sections?.length) where.goTo(hid); }}
-        onDeleted={() => { const next = structure.next; setStructure(null); if (next) where.goTo(next); }} />}
+      {structureDialog}
     </section>
   );
 }

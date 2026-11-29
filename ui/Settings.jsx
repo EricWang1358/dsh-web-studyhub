@@ -139,16 +139,6 @@ export default function Settings({
   const missing = state.common.missing.concat(state.once.missing);
   const [active, setActive] = useState(() => initialCategory({ available, focusSection: focusSection || (audioFocusPending() ? 'settings-audio' : ''), missing, last: readCategory() }));
   const select = (id) => { setActive(id); writeCategory(id); };
-  const openSchedule = () => {
-    if (available.some((item) => item.id === 'data')) select('data');
-    let tries = 0;
-    const seek = () => {
-      const target = typeof document !== 'undefined' && (document.querySelector('.sm2-settings') || document.querySelector('[data-tour="settings-data"]'));
-      if (!target && tries++ < 120 && typeof requestAnimationFrame === 'function') { requestAnimationFrame(seek); return; }
-      target?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
-    };
-    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(seek);
-  };
   useEffect(() => {
     if (!focusSection) return undefined;
     const linked = categoryForAnchor(focusSection);
@@ -168,7 +158,7 @@ export default function Settings({
   }, [focusSection]);
   // Everything a pane may need. Panes take what they use and nothing else.
   const services = { data, nav, busy, act, host, settings, setSettings, legacy, setLegacy,
-    exportData, onOpenRef, onRestored, appearance, profile, setProfile, capabilities, status, openSchedule };
+    exportData, onOpenRef, onRestored, appearance, profile, setProfile, capabilities, status };
   const selected = available.find((item) => item.id === active) || available[0];
   return (
     <section className="page settings-page">

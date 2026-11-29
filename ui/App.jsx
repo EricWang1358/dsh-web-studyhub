@@ -30,7 +30,6 @@ import coachCss from './coach.css';
 import libraryChipCss from './library-location.css';
 import localeCss from './language.css';
 import { AppContext, AppStoreContext, useAppStore } from './app/app-context.js';
-import { practiseRound } from './app/practise-round.js';
 import { useAppShell } from './app/use-app-shell.js';
 import { useAppCore } from './app/use-app-core.js';
 import { libraryRootOf } from './app/library-root.js';
@@ -63,8 +62,6 @@ import { ContextReturn, IngestBanner, PracticeEndedNotice, StorageIssuesBanner }
 import { DisabledPage, PageView, StartPage } from './app/page-views.jsx';
 import { useInitialLanding } from './app/use-initial-landing.js';
 import { refuseLeavingPress } from './app/leave-guard.js';
-import { keepBook } from './book/model.js';
-import { writeText } from './storage.js';
 import { installInterFace } from './fonts/inter-face.js';
 
 export { LibraryChip, libraryFolderName } from './app/AppTopbar.jsx';
@@ -183,20 +180,6 @@ export default function App({ call: transportCall, host = NO_HOST }) {
                         dailyTaskIds={dailyPlan.state?.tasks?.map((task) => task.id)}
                         dailyBudgetMinutes={dailyPlan.state?.budgetMinutes}
                         onBoardChanged={() => dailyPlan.refresh?.()}
-                        onPracticeScope={data && pageAvailable(data, 'review') ? (scope) => practiseRound(app, scope) : undefined}
-                        onOpenPlan={data && (pageAvailable(data, 'book') || pageAvailable(data, 'outline')) ? async (courseName) => {
-                          const targetCourse = courseName ?? data.focus?.course ?? null;
-                          const switched = targetCourse !== null && targetCourse !== (data.focus?.course ?? null);
-                          if (switched && !await core.act('focus.set', { course: targetCourse })) return;
-                          const hasBook = targetCourse !== null && Array.isArray(data.bookCourses) && data.bookCourses.includes(targetCourse);
-                          if (hasBook && pageAvailable(data, 'book')) {
-                            writeText(`study-book-plan:${data.root}:${targetCourse}`, 'open');
-                            keepBook(data.root, targetCourse, { switched });
-                            nav.navigate('book');
-                            return;
-                          }
-                          if (pageAvailable(data, 'outline')) nav.navigate('outline');
-                        } : undefined}
                         dailyPlan={data && pageAvailable(data, 'review') ? <DailyPlan key={`${data.root}:${dailyPlan.date}`} plan={dailyPlan}
                           modelReady={data.model?.ready !== false} openModelSettings={settingsEntry.openModelSettings} autoPropose={!tour.tourStep} /> : null}
                         onClearStudyRef={() => set.setBoardStudyRef(null)} onStudyRef={learn.openBoardReference} />

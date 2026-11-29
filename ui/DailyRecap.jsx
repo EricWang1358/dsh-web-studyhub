@@ -1,4 +1,4 @@
-import React, { useEffect, useId } from 'react';
+import React, { useId } from 'react';
 import { ui, uiFormat } from './i18n.js';
 import { useInjectCss } from './shared.js';
 import { Button } from './components/Button.jsx';
@@ -30,14 +30,11 @@ const stateLabels = { running: '整理中', protected: '你的版本', failed: '
 
 export function DailyRecapPanel(props) {
   // `primary` false: the page already has its one filled button (the result page's next step), so this panel's buttons are plain.
-  const { onOpenNote, onOffered, onSettings, onModelSettings, primary = true } = props;
+  const { onOpenNote, onSettings, onModelSettings, primary = true } = props;
   const { busy } = useStudy();
   useInjectCss(css, 'study-daily-recap');
   const recap = useDailyRecap(props), prefix = useId();
   const { status, error, working } = recap;
-  // The recaps with a read button here: a list under the card (学习笔记, onOffered) leaves them out, so one recap is not offered twice (#1711).
-  const offered = JSON.stringify((status?.groups || []).filter(readable).map(group => group.noteId));
-  useEffect(() => { onOffered?.(JSON.parse(offered)); }, [offered, onOffered]);
   // The host says whether a model can write it; an older host that does not say is taken as ready.
   const modelReady = status?.modelReady !== false;
   // The tone has a default in Settings; the choice is folded, named on the fold, and one click inside it.

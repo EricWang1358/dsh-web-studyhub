@@ -5,8 +5,6 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { loadUi } from './helpers/ui-module.mjs';
 
 const m = await loadUi(`
-  export { selectTodayFocusStrip } from './ui/board/today-focus-strip.js';
-  export { default as TodayFocusStrip } from './ui/board/TodayFocusStrip.jsx';
   export { StudyProgressPanel } from './ui/guided-study/StudyProgressPanel.jsx';
   export { default as GuidedStudyWorkbench } from './ui/guided-study/GuidedStudyWorkbench.jsx';
   export { default as WrittenReport } from './ui/exam/WrittenReport.jsx';
@@ -26,38 +24,6 @@ const render = (type, props, language = 'zh') => {
     m.setUiLanguage('zh');
   }
 };
-
-/* U35: Daily focus budget goal-reached positive feedback & EN copy hygiene. */
-test('U35: TodayFocusStrip celebrates focus budget completion calmly when focused >= planned', () => {
-  const libWithWeak = {
-    focus: { progress: { topics: [{ topic: 'Locks', mastery: 40, counts: { weak: 1 }, weakCards: ['q1'] }] } },
-  };
-  const under = m.selectTodayFocusStrip({ library: libWithWeak, budgetMinutes: 45, focusedMinutes: 30 });
-  assert.equal(under.budget.met, false);
-  const exact = m.selectTodayFocusStrip({ library: libWithWeak, budgetMinutes: 45, focusedMinutes: 45 });
-  assert.equal(exact.budget.met, true);
-  const over = m.selectTodayFocusStrip({ library: libWithWeak, budgetMinutes: 45, focusedMinutes: 60 });
-  assert.equal(over.budget.met, true);
-  const noFocus = m.selectTodayFocusStrip({ library: libWithWeak, budgetMinutes: 45, focusedMinutes: null });
-  assert.equal(noFocus.budget.met, false);
-  const emptyHidden = m.selectTodayFocusStrip({ library: {}, budgetMinutes: 45, focusedMinutes: null });
-  assert.equal(emptyHidden.visible, false);
-  assert.equal(emptyHidden.budget, null);
-
-  const htmlUnder = render(m.TodayFocusStrip, { library: libWithWeak, budgetMinutes: 45, focusedMinutes: 30 });
-  assert.doesNotMatch(htmlUnder, /data-testid="focus-budget-met"/);
-  assert.doesNotMatch(htmlUnder, /data-goal-met="true"/);
-
-  const htmlMet = render(m.TodayFocusStrip, { library: { settings: {} }, budgetMinutes: 45, focusedMinutes: 45 });
-  assert.match(htmlMet, /data-goal-met="true"/);
-  assert.match(htmlMet, /data-testid="focus-budget-met"/);
-  assert.match(htmlMet, /已达标/);
-  assert.match(htmlMet, /data-tone="success"/);
-
-  const htmlEn = render(m.TodayFocusStrip, { library: { settings: {} }, budgetMinutes: 45, focusedMinutes: 50 }, 'en');
-  assert.match(htmlEn, /Goal met/);
-  assert.doesNotMatch(htmlEn, han);
-});
 
 /* U36: Guided Study progress bar, all-passed milestone & immediate card verdict strip. */
 test('U36: StudyProgressPanel shows visual progress only after measurement and highlights all-passed state', () => {

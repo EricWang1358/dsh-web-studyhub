@@ -1,6 +1,6 @@
 import React from 'react';
 import { ui, uiFormat } from '../i18n.js';
-import { Badge, Button, Icon, Tooltip } from '../components/index.js';
+import { Badge, Button, Disclosure, Tooltip } from '../components/index.js';
 import { HandOff } from '../hand-off/HandOff.jsx';
 import { hasChatHost } from '../hand-off/use-hand-off.js';
 import { useStudy } from '../study-context.jsx';
@@ -8,7 +8,7 @@ import { useInjectCss } from '../shared.js';
 import CrunchDay from './CrunchDay.jsx';
 import NextDays from './NextDays.jsx';
 import WeeklyDays from './WeeklyDays.jsx';
-import { countdownText } from './crunch-words.js';
+import { countdownText, weekText } from './crunch-words.js';
 import { crunchStartOf, handsToCrunch, planKind, shortDate, upcomingDays } from './plan-model.js';
 import css from './book-plan.css';
 
@@ -46,26 +46,34 @@ function QuietLine({ kind, plan, course, onExamDate }) {
   );
 }
 
-function Head({ answer, schedule, open, onToggle, onRefresh, windowDays }) {
-  const status = answer.plan?.status ?? 'active', { progress, coverage } = schedule;
+function PlanSummary({ answer, schedule, open }) {
+  const status = answer.plan?.status ?? 'active';
+  const { progress, coverage } = schedule;
+  const timing = schedule.weekly ? (open ? '' : weekText(schedule.weekly)) : countdownText(schedule.daysLeft);
+  return <>
+    {timing && <span className="book-plan__countdown">{timing}<span aria-hidden="true"> ·</span></span>}
+    <span className="book-plan__coverage">{uiFormat('已学 {0}/{1} 节 · 已排 {2}/{1} 节', [progress.learnt, progress.total, coverage.scheduled])}</span>
+    {status === 'paused' && <Badge size="sm">{ui('已暂停')}</Badge>}
+    {status === 'done' && <Badge size="sm" tone="success">{ui('已完成')}</Badge>}
+    {coverage.unplaced.length > 0 && <Badge size="sm" tone="warning">{uiFormat('{0} 节没排下', [coverage.unplaced.length])}</Badge>}
+  </>;
+}
+
+function PlanActions({ schedule, onRefresh, windowDays }) {
+  const about = schedule.weekly ? ui('这份计划按每周几章排：一周一周往后走，没有考试日期也能用。')
+    : uiFormat('备考计划管从开始到考试的整段时间；考前 {0} 天起每天读什么由「期末一周」排。', [windowDays]);
+  const counts = ui('已学：一天里答够 5 道题（题不到 5 道就答完）或标了「读完了」的节。已排：已学的，加上计划里有学习日可放的节。');
+  const unplaced = schedule.coverage.unplaced.length > 0
+    ? ui('计划里没有学习日可以放这几节（休息日太多，或离考试太近）。它们仍会出现在考试日的复习里。') : '';
   return (
-    <p className="book-plan__head">
-      <Tooltip layer content={schedule.weekly ? ui('这份计划按每周几章排：一周一周往后走，没有考试日期也能用。') : uiFormat('备考计划管从开始到考试的整段时间；考前 {0} 天起每天读什么由「期末一周」排。', [windowDays])}>
-        <Button variant="quiet" size="sm" icon={<Icon name="caret" size={14} className="book-plan__caret" />} className="book-plan__title" aria-expanded={open} onClick={onToggle}>{ui('备考计划')}</Button>
+    <div className="book-plan__actions">
+      <Tooltip layer content={<>{about}<br />{counts}{unplaced && <><br />{unplaced}</>}</>}>
+        <span className="book-plan__help" tabIndex={0}>{ui('计划说明')}</span>
       </Tooltip>
-      {!schedule.weekly && <span className="book-plan__countdown">{countdownText(schedule.daysLeft)}</span>}
-      {status === 'paused' && <Badge size="sm">{ui('已暂停')}</Badge>}
-      {status === 'done' && <Badge size="sm" tone="success">{ui('已完成')}</Badge>}
-      <Tooltip layer content={ui('已学：一天里答够 5 道题（题不到 5 道就答完）或标了「读完了」的节。已排：已学的，加上计划里有学习日可放的节。')}>
-        <span className="book-plan__coverage" tabIndex={0}>{uiFormat('已学 {0}/{1} 节 · 已排 {2}/{1} 节', [progress.learnt, progress.total, coverage.scheduled])}</span>
-      </Tooltip>
-      {coverage.unplaced.length > 0 && <Tooltip layer content={ui('计划里没有学习日可以放这几节（休息日太多，或离考试太近）。它们仍会出现在考试日的复习里。')}>
-        <Badge size="sm" tone="warning" tabIndex={0}>{uiFormat('{0} 节没排下', [coverage.unplaced.length])}</Badge>
+      {onRefresh && <Tooltip layer content={ui('按现在的做题和标记重新排一遍。')}>
+        <Button variant="quiet" size="sm" onClick={onRefresh}>{ui('刷新')}</Button>
       </Tooltip>}
-      <Tooltip layer content={ui('按现在的做题和标记重新排一遍。')}>
-        <Button variant="quiet" size="sm" className="book-plan__refresh" onClick={onRefresh}>{ui('刷新')}</Button>
-      </Tooltip>
-    </p>
+    </div>
   );
 }
 
@@ -107,20 +115,22 @@ function Days({ answer, schedule, windowDays, course, onToday, todayOpen, ...han
   );
 }
 
-export default function PlanSection({ plan, course, windowDays, open = true, onToggle, onRefresh, onExamDate, onToday, todayOpen = false, ...handlers }) {
+export default function PlanSection({ plan, course, windowDays, open = false, onToggle, onRefresh, onExamDate, onToday, todayOpen = false, ...handlers }) {
   useInjectCss(css, 'study-book-plan');
   const kind = planKind(plan);
   if (!kind || !course) return null;
   if (kind !== 'plan') return <QuietLine kind={kind} plan={plan} course={course} onExamDate={onExamDate} />;
   const { schedule } = plan, active = (plan.plan?.status ?? 'active') === 'active';
   return (
-    <section className="book-plan" aria-label={ui('备考计划')} data-open={open ? '' : undefined} data-plan="plan">
-      <Head answer={plan} schedule={schedule} open={open} onToggle={onToggle} onRefresh={onRefresh} windowDays={windowDays} />
+    <Disclosure className="book-plan" summaryClassName="book-plan__title" bodyClassName="book-plan__body"
+      summary={ui('备考计划')} meta={<PlanSummary answer={plan} schedule={schedule} open={open} />}
+      open={open} onToggle={onToggle} aria-label={ui('备考计划')} data-tour="book-plan" data-plan="plan">
       {open && <>
+        <PlanActions schedule={schedule} onRefresh={onRefresh} windowDays={windowDays} />
         <Phases schedule={schedule} />
         {active && <Days answer={plan} schedule={schedule} windowDays={windowDays} course={course} onToday={onToday} todayOpen={todayOpen} {...handlers} />}
         <p className="book-plan__revise"><HandOff id="course.plan" input={handOffInput(plan, course)} what={HAND_OFF_REVISE} lead="想调整这份计划：" /></p>
       </>}
-    </section>
+    </Disclosure>
   );
 }

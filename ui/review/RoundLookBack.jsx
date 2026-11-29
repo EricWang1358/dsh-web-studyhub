@@ -20,7 +20,6 @@ import { companionSlideButtonLabel, openCompanionTarget, resolveCompanionTarget 
 import { useRescueExperiments } from "../companions/use-rescue-experiments.js";
 import { modelReadiness } from "../generation-status.js";
 import { rescueGate, rescueNote } from "../wrongbook-model.js";
-import { lookBackBlindRecall } from "../../lib/practice-settings.js";
 import { isActionableTriage, LOOKBACK_ERROR_REASONS, maskedClozeTextOf, maskedPromptOf, persistRowReason, reasonGroups, reasonLabelOf, resolveRowTriage, rowReasonKey, seedReasonsFromRows, toggleRowReason } from "./lookback-recall.js";
 
 /* 本轮题目 on the result page (#1009): one row per question of the round, read once when the page opens with review.lookBack {runId}
@@ -231,12 +230,11 @@ function LookBack({ row, runId, mode, sources, onOpenSource, veiled = false, onR
  * props: run (the finished run), sources (optional material list for citations and source jumps),
  * onOpenWrongBook(refs) (optional: the wrong book on these questions, where its rescue is; absent when the page is not available).
  */
-export default function RoundLookBack({ run, sources = [], onOpenWrongBook, onOpenBook, onPracticePrereq, onFixQuestion, reviewAct, onPracticeWrong, onAsk = null, onFollowup = null, segment = null, onSegmentChange, collapsible = false, practiceSettings = null }) {
+export default function RoundLookBack({ run, sources = [], onOpenWrongBook, onOpenBook, onPracticePrereq, onFixQuestion, reviewAct, onPracticeWrong, onAsk = null, onFollowup = null, segment = null, onSegmentChange, collapsible = false }) {
   const study = useStudy();
   const app = React.useContext(AppContext);
   const appData = app?.data;
   const courses = appData?.courses;
-  const settingRecall = lookBackBlindRecall(practiceSettings ?? appData?.settings?.practice);
   const askHandler = onAsk || onFollowup || null;
   const canAskInPlace = !askHandler && typeof study?.call === "function";
   const hasModelField = appData?.model !== undefined || appData?.modelReady !== undefined;
@@ -264,23 +262,20 @@ export default function RoundLookBack({ run, sources = [], onOpenWrongBook, onOp
   const [hesitantOnly, setHesitantOnly] = React.useState(false);
   const view = chosen ?? (corrections.length ? "pending" : needsLook.length ? "some" : "all"), all = view === "all";
   const [open, setOpen] = React.useState(() => new Set());
-  const [veilActive, setVeilActive] = React.useState(settingRecall);
-  const [recallTried, setRecallTried] = React.useState(settingRecall);
+  const [veilActive, setVeilActive] = React.useState(true);
   const [revealedRows, setRevealedRows] = React.useState(() => new Set());
   const [reasonsByKey, setReasonsByKey] = React.useState(() => seedReasonsFromRows(rows));
-  const recallEnabled = settingRecall || recallTried;
   const rowsRef = React.useRef(rows);
   rowsRef.current = rows;
   const rowReasonsSignature = rows.map((row) => `${rowReasonKey(row)}=${row?.errorReason || ""}`).join("|");
-  const veilResetKey = `${run.id}\0${settingRecall ? 1 : 0}`;
+  const veilResetKey = run.id;
   const lastVeilResetKeyRef = React.useRef(veilResetKey);
   React.useEffect(() => {
     if (lastVeilResetKeyRef.current === veilResetKey) return;
     lastVeilResetKeyRef.current = veilResetKey;
-    setVeilActive(settingRecall);
-    setRecallTried(settingRecall);
+    setVeilActive(true);
     setRevealedRows(new Set());
-  }, [veilResetKey, settingRecall]);
+  }, [veilResetKey]);
   const reasonsSyncKey = `${run.id}\0${rowReasonsSignature}`;
   const lastReasonsSyncKeyRef = React.useRef(reasonsSyncKey);
   React.useEffect(() => {
@@ -289,14 +284,8 @@ export default function RoundLookBack({ run, sources = [], onOpenWrongBook, onOp
     setReasonsByKey(seedReasonsFromRows(rowsRef.current));
   }, [reasonsSyncKey]);
   const toggleBlindRecall = () => {
-    setVeilActive((prev) => {
-      const next = !prev;
-      if (next) {
-        setRecallTried(true);
-        setRevealedRows(new Set());
-      }
-      return next;
-    });
+    if (!veilActive) setRevealedRows(new Set());
+    setVeilActive(!veilActive);
   };
   React.useEffect(() => { if (segment) setHesitantOnly(false); }, [segment]);
   const shown = hesitantOnly
@@ -307,7 +296,7 @@ export default function RoundLookBack({ run, sources = [], onOpenWrongBook, onOp
   const withSolution = shown.filter((row) => row.solution);
   const expandedWithSolution = withSolution.filter((row) => open.has(row.number));
   const copyTargets = (expandedWithSolution.length ? expandedWithSolution : withSolution).map((row) => (row.mode ? row : { ...row, mode: run.mode }));
-  const { copied, copy } = useCopyFeedback(() => formatLookBackMarkdown(copyTargets, ui, recallEnabled ? { reasonsByKey } : undefined));
+  const { copied, copy } = useCopyFeedback(() => formatLookBackMarkdown(copyTargets, ui, { reasonsByKey }));
   if (!rows.length) return null;
   const count = (status) => rows.filter((row) => row.status === status).length;
   const wrong = count("wrong"), unanswered = count("unanswered"), grading = count("grading");
@@ -420,12 +409,12 @@ export default function RoundLookBack({ run, sources = [], onOpenWrongBook, onOp
       study?.notify?.({ tone: "error", text: errorMessage(failure) });
     }
   };
-  const taggedReasons = recallEnabled && onPracticeWrong ? reasonGroups(rows, reasonsByKey) : [];
+  const taggedReasons = onPracticeWrong ? reasonGroups(rows, reasonsByKey) : [];
   const render = (row) => {
     const words = STATUS[row.status] || STATUS.unanswered;
     const expanded = open.has(row.number), regionId = `look-back-${run.id}-${row.number}`;
     const rKey = rowReasonKey(row);
-    const isVeiled = recallEnabled && veilActive && row.status === "wrong" && !!row.solution && !revealedRows.has(row.number);
+    const isVeiled = veilActive && row.status === "wrong" && !!row.solution && !revealedRows.has(row.number);
     const revealRow = () => setRevealedRows((previous) => {
       const next = new Set(previous);
       next.add(row.number);
@@ -493,7 +482,7 @@ export default function RoundLookBack({ run, sources = [], onOpenWrongBook, onOp
           <Badge size="sm" tone={words.tone}>{ui(selfGraded(row, run.mode) ? words.self : words.graded)}</Badge>
           {row.hinted && <Badge size="sm">{ui("用了提示")}</Badge>}
           {row.correctionPending && <Badge size="sm" tone="warning">{ui("待看订正")}</Badge>}
-          {recallEnabled && row.status === "wrong" && reasonsByKey[rKey] && (
+          {row.status === "wrong" && reasonsByKey[rKey] && (
             <Badge size="sm">{ui(reasonLabelOf(reasonsByKey[rKey]))}</Badge>
           )}
           {row.hesitant && (
@@ -507,7 +496,7 @@ export default function RoundLookBack({ run, sources = [], onOpenWrongBook, onOp
         {expanded && (
           <div id={regionId} className="look-back__panel" role="region" aria-label={uiFormat("第 {0} 题回看", [row.number])}>
             <LookBack row={row} runId={run.id} mode={run.mode} sources={sources} onOpenSource={openSource}
-              veiled={isVeiled} onReveal={revealRow} showReasons={recallEnabled}
+              veiled={isVeiled} onReveal={revealRow} showReasons
               reasonId={reasonsByKey[rKey] || ""}
               onPickReason={(reasonId) => {
                 const nextReason = reasonsByKey[rKey] === reasonId ? null : reasonId;
@@ -617,7 +606,7 @@ export default function RoundLookBack({ run, sources = [], onOpenWrongBook, onOp
   );
   if (compactFolded) {
     return (
-      <details className="round-look-back round-look-back--compact sh-paper-card" aria-label={ui("本轮题目")} onKeyDown={onKeyDown}>
+      <details data-tour="review-lookback" className="round-look-back round-look-back--compact sh-paper-card" aria-label={ui("本轮题目")} onKeyDown={onKeyDown}>
         <summary className="round-look-back__summary">
           <span className="round-look-back__title">{ui("本轮题目")}</span>
           <span className="muted small">{uiFormat("全部过关 · 共 {0} 题", [rows.length])}</span>
@@ -629,7 +618,7 @@ export default function RoundLookBack({ run, sources = [], onOpenWrongBook, onOp
     );
   }
   return (
-    <section className="round-look-back sh-paper-card" aria-label={ui("本轮题目")} onKeyDown={onKeyDown}>
+    <section data-tour="review-lookback" className="round-look-back sh-paper-card" aria-label={ui("本轮题目")} onKeyDown={onKeyDown}>
       {content}
     </section>
   );

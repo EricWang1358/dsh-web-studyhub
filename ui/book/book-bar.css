@@ -226,6 +226,31 @@
       font-weight: var(--fw-medium);
       overflow-wrap: anywhere;
     }
+    /* Keep routed notices below the tool list so a pending toast cannot cover its actions. */
+    .book-more__dialog .sh-dialog__toasts {
+      height: auto;
+      max-height: 33dvh;
+      overflow: auto;
+    }
+    .book-more__dialog .sh-toasts--dialog {
+      position: static;
+      padding-inline: var(--space-4);
+    }
+    .book-more__tools {
+      display: grid;
+      gap: var(--space-1);
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    .book-more__tool {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: var(--space-1) var(--space-2);
+      color: var(--text-muted);
+      font-size: var(--fs-sm);
+    }
     .book-page[data-narrow] .book-bar__word {
       display: none;
     }

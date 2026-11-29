@@ -331,7 +331,8 @@ async function lookAtCardPass(browser, running, { width, theme, shots, after }) 
     await openBook(page, running);
     if (!after) {
       await page.locator('.book-bar__more').click();
-      const item = page.getByRole('menuitem', { name: '补术语卡' });
+      await page.getByRole('menuitem', { name: '整本书工具…' }).click();
+      const item = page.getByRole('dialog', { name: '整本书工具…' }).getByRole('button', { name: '补术语卡' });
       await item.waitFor({ timeout: 30000 });
       await item.hover();
       await page.locator('.sh-tooltip:popover-open').waitFor({ timeout: 10000 });
@@ -344,8 +345,10 @@ async function lookAtCardPass(browser, running, { width, theme, shots, after }) 
     await page.mouse.move(width - 10, 890);
     await save('cards');
     await page.locator('.book-bar__more').click();
-    await page.getByRole('menuitem', { name: '速查页…' }).waitFor({ timeout: 30000 });
-    if (await page.getByRole('menuitem', { name: '补术语卡' }).count()) console.error('old: 补术语卡 is still offered after the pass');
+    await page.getByRole('menuitem', { name: '整本书工具…' }).click();
+    const tools = page.getByRole('dialog', { name: '整本书工具…' });
+    await tools.waitFor({ timeout: 30000 });
+    if (await tools.getByRole('button', { name: '补术语卡' }).count()) console.error('old: 补术语卡 is still offered after the pass');
     await save('more-after');
     return errors;
   } finally { await context.close(); }

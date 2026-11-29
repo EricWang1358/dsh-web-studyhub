@@ -1,9 +1,8 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import { ui, uiFormat } from '../i18n.js';
 import { plainPrompt, useInjectCss } from '../shared.js';
-import { Badge, Button, ErrorState, PageHeader, ProgressBar, Switch, Tooltip } from '../components/index.js';
+import { Badge, Button, ErrorState, PageHeader, ProgressBar, Tooltip } from '../components/index.js';
 import { formatDuration } from '../format.js';
-import { examPostmortemBridge } from '../../lib/practice-settings.js';
 import { fixedOptionsOf } from '../../lib/card-kinds.js';
 import { fixedOptionLabel } from '../option-label.js';
 import OptionMark from '../OptionMark.jsx';
@@ -132,7 +131,7 @@ function QuestionList({ title, items, empty, sources = null, citationsByCard = n
 /** The name of a topic row: the deck is named only when the same topic name also stands in another deck. */
 const topicLabel = (report, row) => (report.byTopic.filter((other) => other.topic === row.topic).length > 1 ? `${row.deckTitle} · ` : '') + (row.topic || ui('未分类'));
 
-export default function WrittenReport({ report, busy, pathNote, error, practiceSettings = null, decks = null, sources = null, onQueueWeak, onPracticeTopic, onPracticeScope = null, onOpenSource = null, onTogglePostmortem = null, onExit, onAgain }) {
+export default function WrittenReport({ report, busy, pathNote, error, decks = null, sources = null, onQueueWeak, onPracticeTopic, onPracticeScope = null, onOpenSource = null, onExit, onAgain }) {
   useInjectCss(reportCss, 'study-written-report');
   const weakTopicRows = (report.byTopic || [])
     .filter((topic) => topic.total > topic.correct)
@@ -144,35 +143,16 @@ export default function WrittenReport({ report, busy, pathNote, error, practiceS
   const scoreDelta = report.comparison && Number.isFinite(report.comparison.scorePct)
     ? Math.round(report.scorePct ?? 0) - Math.round(report.comparison.scorePct)
     : 0;
-  const settingBridgeOn = examPostmortemBridge(practiceSettings);
-  const [bridgeOverride, setBridgeOverride] = useState(null);
-  const [togglingBridge, setTogglingBridge] = useState(false);
-  useEffect(() => { setBridgeOverride(null); }, [settingBridgeOn]);
-  const bridgeOn = bridgeOverride ?? settingBridgeOn;
-  const handleToggleBridge = async (next) => {
-    if (typeof onTogglePostmortem !== 'function' || togglingBridge) return;
-    setBridgeOverride(next);
-    setTogglingBridge(true);
-    try {
-      const ok = await onTogglePostmortem(next);
-      if (ok === false) setBridgeOverride(null);
-    } catch {
-      setBridgeOverride(null);
-    } finally {
-      setTogglingBridge(false);
-    }
-  };
-  const hasMissedOrSkipped = (report.wrong?.length || 0) > 0 || (report.skipped?.length || 0) > 0;
   // What went wrong comes first (#1687): practising the wrong and unanswered questions is the one filled button when it can start now; else going back is.
   const practiseFirst = report.weakScope?.length > 0 && !pathNote;
   const unansweredCount = Array.isArray(report.skipped) ? report.skipped.length : (Number(report.unanswered) || 0);
   const postmortem = useMemo(
-    () => (bridgeOn ? buildExamPostmortem(report, { decks, sources }) : null),
-    [bridgeOn, report, decks, sources],
+    () => buildExamPostmortem(report, { decks, sources }),
+    [report, decks, sources],
   );
   return (
     <ReadingBlock className="exam-report">
-      <PageHeader title={ui('考试报告')} actions={<ReadingSettingsButton className="exam-reading" />}
+      <PageHeader data-tour="written-exam-report" title={ui('考试报告')} actions={<ReadingSettingsButton className="exam-reading" />}
         description={report.examRole ? uiFormat('{0} · 已判分并计入复习计划。', [report.examRole]) : ui('已判分并计入复习计划。')} />
       <div className="result-hero sh-paper-card sh-paper-card--roomy" data-all-correct={allCorrect ? 'true' : undefined}>
         <div className="result-headline">
@@ -187,7 +167,7 @@ export default function WrittenReport({ report, busy, pathNote, error, practiceS
           <small>{uiFormat('用时：{0}', [formatDuration(report.durationMs || 0)])}</small>
         </div>
         <ResultBreakdown total={report.total ?? 0} answered={report.answered ?? 0} correct={report.correct ?? 0} correctLabel={ui('答对')} />
-        {bridgeOn && postmortem?.answeredAccuracyPct !== null && unansweredCount > 0 && (
+        {postmortem.answeredAccuracyPct !== null && unansweredCount > 0 && (
           <p className="muted small exam-attempted-note" data-exam-postmortem-pacing="">
             {uiFormat('已作答部分正确率 {0}%（{1}/{2}）· 未作答 {3} 题', [
               postmortem.answeredAccuracyPct,
@@ -208,19 +188,12 @@ export default function WrittenReport({ report, busy, pathNote, error, practiceS
             onClick={() => onPracticeTopic(topic)}>{ui('练这个主题')}</Button>}
         </li>)}</ol> : <p className="muted result-weak__empty">{ui('本次已答题全部答对。')}</p>}
         {report.weakScope?.length > 0 && <Button className="exam-weak-queue" variant={practiseFirst ? 'primary' : 'secondary'} iconEnd="arrow-right" busy={busy} disabled={!!pathNote} onClick={onQueueWeak}>{uiFormat('练习答错与未答的 {0} 道', [report.weakScope.length])}</Button>}
-        {bridgeOn && postmortem?.wrongScope.length > 0 && postmortem?.skippedScope.length > 0 && onPracticeScope && (
+        {postmortem.wrongScope.length > 0 && postmortem.skippedScope.length > 0 && onPracticeScope && (
           <div className="exam-weak-split" data-exam-weak-split="">
             <Button size="sm" variant="secondary" iconEnd="arrow-right" lock={busy} disabled={!!pathNote}
               onClick={() => onPracticeScope(postmortem.wrongScope)}>{uiFormat('只练答错（{0}）', [postmortem.wrongScope.length])}</Button>
             <Button size="sm" variant="secondary" iconEnd="arrow-right" lock={busy} disabled={!!pathNote}
               onClick={() => onPracticeScope(postmortem.skippedScope)}>{uiFormat('补做未答（{0}）', [postmortem.skippedScope.length])}</Button>
-          </div>
-        )}
-        {typeof onTogglePostmortem === 'function' && hasMissedOrSkipped && (
-          // A display switch looks like one and shows whether it is on (#1707); the same words either way.
-          <div className="exam-postmortem-toggle" data-exam-postmortem-toggle="">
-            <Switch label={ui('拆分答错与未答')} hint={ui('显示已作答正确率、分练答错/未答与原出处（不消耗模型）')}
-              checked={bridgeOn} disabled={togglingBridge} onChange={handleToggleBridge} />
           </div>
         )}
         {pathNote && <p className="muted exam-path-note">{pathNote}</p>}
@@ -249,10 +222,10 @@ export default function WrittenReport({ report, busy, pathNote, error, practiceS
         </div>}
         <QuestionList title={uiFormat('答错 · {0}', [report.wrong?.length || 0])} items={report.wrong || []} empty={ui('已答的题目没有答错。')}
           sources={sources} citationsByCard={postmortem?.citationsByCard} lock={busy} disabled={!!pathNote}
-          onOpenSource={bridgeOn ? onOpenSource : null} onPracticeItem={bridgeOn ? onPracticeScope : null} onCiteSource={onOpenSource} />
+          onOpenSource={onOpenSource} onPracticeItem={onPracticeScope} onCiteSource={onOpenSource} />
         {report.skipped?.length > 0 && <QuestionList title={uiFormat('未答 · {0}', [report.skipped.length])} items={report.skipped}
           sources={sources} citationsByCard={postmortem?.citationsByCard} lock={busy} disabled={!!pathNote}
-          onOpenSource={bridgeOn ? onOpenSource : null} onPracticeItem={bridgeOn ? onPracticeScope : null} onCiteSource={onOpenSource} />}
+          onOpenSource={onOpenSource} onPracticeItem={onPracticeScope} onCiteSource={onOpenSource} />}
       </details>
       {error && <ErrorState error={error} />}
     </ReadingBlock>

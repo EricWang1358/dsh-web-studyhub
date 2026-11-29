@@ -128,12 +128,5 @@
       font-size: var(--fs-sm);
       font-weight: var(--fw-medium);
     }
-    .exam-postmortem-toggle {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: var(--space-2);
-      margin-top: var(--space-2-5);
-    }
   }
 }

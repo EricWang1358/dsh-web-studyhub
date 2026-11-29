@@ -10,7 +10,6 @@ import { withAvailability } from './availability.js';
 import { moveActive } from './keys.js';
 import { searchLibraryHits } from './library-hits.js';
 import { highlightSnippetParts, shouldSearchContent, toFinderContentEntries } from './content-hits.js';
-import { studyChainRecipes } from '../../lib/practice-settings.js';
 import { buildChainRecipes } from './chain-recipes.js';
 import { clearRecentFinderIds, readRecentFinderIds, recentFinderEntries, recordRecentFinderId } from './recent.js';
 
@@ -118,7 +117,7 @@ export default function FinderSheet({ data, entries = FINDER_ENTRIES, initialQue
   const libraryHits = useMemo(() => (hasQuery ? searchLibraryHits(data, query) : []), [hasQuery, data, query]);
   const shownContentHits = eligibleForContent ? contentHits : [];
   const recentEntries = useMemo(() => (browsing ? recentFinderEntries(marked, recentIds) : []), [browsing, marked, recentIds]);
-  const showRecipes = browsing && studyChainRecipes(data?.settings?.practice);
+  const showRecipes = browsing;
   const recipes = useMemo(() => (showRecipes ? buildChainRecipes(marked, data) : []), [showRecipes, marked, data]);
   const isRecipeOpen = (recipe) => (recipeToggles.has(recipe.id) ? recipeToggles.get(recipe.id) : Boolean(recipe.recommended));
   const toggleRecipe = (id, open) => setRecipeToggles((current) => {
