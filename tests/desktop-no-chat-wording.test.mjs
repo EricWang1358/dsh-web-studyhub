@@ -14,6 +14,8 @@ const m = await loadUi(`
   export { TOUR_STEPS, availableTourSteps, tourStepCopy } from './ui/tour/steps.js';
   export { default as FocusIntakeDialog } from './ui/FocusIntakeDialog.jsx';
   export { default as BookBackupHint } from './ui/study-map/BookBackupHint.jsx';
+  export { SourceHint, liveClientOn } from './ui/LiveClass.jsx';
+  export { uiMessage } from './ui/i18n.js';
   export { default as DeskIntro } from './ui/study-map/DeskIntro.jsx';
   export { default as Board } from './ui/Board.jsx';
   export { StartPage } from './ui/app/page-views.jsx';
@@ -759,6 +761,48 @@ test('待办看板 on the desktop is shared by the libraries; DSH keeps 所有�
   const desktop = bothLanguages(() => withHost(DESKTOP_HOST, board()), 'Board header');
   assert.match(desktop.zh, /所有学习库共用。把想做的事记下来，逐步完成。/);
   assert.match(render(withHost(DSH_HOST, board())), /所有工作区共用。把想做的事记下来，逐步完成。/);
+});
+
+/* ── 14. 课堂实录: the desktop window has no address bar and is not a browser tab ─────────────────────────────────────── */
+
+const BROWSER_ONLY = { zh: /浏览器|地址栏|chrome:\/\/|Chrome|Edge|localhost/, en: /browser|address bar|chrome:\/\/|Chrome|Edge|localhost/i };
+
+/** What the live class says when starting `kind` fails with the DOMException `name` on `host`: the client the page builds, with the capture APIs refusing. */
+async function captureRefusal(host, kind, name) {
+  const refuse = async () => { throw Object.assign(new Error('refused'), { name }); };
+  const before = { devices: Object.getOwnPropertyDescriptor(globalThis.navigator, 'mediaDevices'), AudioContext: globalThis.AudioContext };
+  Object.defineProperty(globalThis.navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: refuse, getDisplayMedia: refuse } });
+  globalThis.AudioContext = class {};
+  try {
+    const client = m.liveClientOn(async () => ({}), host);
+    await client.start(kind, {}).catch(() => {});
+    return client.getSnapshot().error;
+  } finally {
+    if (before.devices) Object.defineProperty(globalThis.navigator, 'mediaDevices', before.devices); else delete globalThis.navigator.mediaDevices;
+    globalThis.AudioContext = before.AudioContext;
+  }
+}
+
+test('课堂实录 refused on the desktop points at the system’s microphone permission and the other ways, never at a browser', async () => {
+  for (const [kind, name] of [['microphone', 'NotAllowedError'], ['microphone', 'SecurityError'], ['microphone', 'NotSupportedError'], ['tab', 'NotAllowedError'], ['tab', 'TypeError']]) {
+    const said = await captureRefusal(DESKTOP_HOST, kind, name);
+    assert.ok(said, `${kind} ${name} says something`);
+    assert.doesNotMatch(said, BROWSER_ONLY.zh, `${kind} ${name}: ${said}`);
+    const english = inLanguage('en', () => m.uiMessage(said));
+    assert.doesNotMatch(english, /[㐀-鿿]{4,}/, english);
+    assert.doesNotMatch(english, BROWSER_ONLY.en, english);
+  }
+  assert.equal(await captureRefusal(DESKTOP_HOST, 'microphone', 'NotAllowedError'), '没有拿到麦克风的使用权限。请在系统的麦克风权限设置里允许应用使用麦克风，然后再试。');
+  assert.match(await captureRefusal(DSH_HOST, 'microphone', 'NotAllowedError'), /点地址栏左侧的锁形图标/);
+  assert.match(await captureRefusal(DSH_HOST, 'tab', 'NotAllowedError'), /浏览器/);
+});
+
+const tabBlocked = () => h(m.SourceHint, { kind: 'tab', tabAllowed: false, onUseMicrophone: noop });
+
+test('课堂实录 note under 声音来源 on the desktop offers the microphone or a later import, not another browser window', () => {
+  for (const language of ['zh', 'en']) assert.doesNotMatch(words(render(withHost(DESKTOP_HOST, tabBlocked()), language)), BROWSER_ONLY[language]);
+  assert.match(render(withHost(DESKTOP_HOST, tabBlocked())), /这个窗口不允许共享标签页，点「开始实录」多半弹不出选择窗口。请改用麦克风；也可以课后在「音频转写」里导入录音。/);
+  assert.match(render(withHost(DSH_HOST, tabBlocked())), /或在独立的浏览器窗口里打开 StudyHub/);
 });
 
 /* ── the guard ───────────────────────────────────────────────────────────────────────────────────────────────────────── */

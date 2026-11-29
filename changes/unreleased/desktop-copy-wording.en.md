@@ -3,4 +3,4 @@
   - “Record course key points” now names the button you have (“Copy prompt”), says that copying saves nothing to the course, and says what to do next.
   - Knowledge skeletons, hands-on tasks, companion lessons, asking about a page in the reader, and the hover text and lead-in sentences of buttons now talk about copying a prompt. Where a result has to be written back to the library, they say it takes an AI that can run commands on this computer.
   - Import and PDF conversion notices about picture pages now offer only agy CLI, and the note on the “Hands-on task” question type is right on the desktop.
-  - Not verified: the real desktop app and screenshots (only component rendering was tested); whether an outside AI following a copied prompt can write the result back to the library. The Archify recommendation card, the global notebook on the home page, the text of the local-tool repair prompts and the DSH wording in jobs and usage are not changed here.
+  - Not verified: the real desktop app and screenshots (only component rendering was tested); whether an outside AI following a copied prompt can write the result back to the library.

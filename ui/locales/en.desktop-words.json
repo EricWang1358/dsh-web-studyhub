@@ -1,4 +1,8 @@
 {
+  "没有拿到麦克风的使用权限。请在系统的麦克风权限设置里允许应用使用麦克风，然后再试。": "The app was not given access to the microphone. Allow apps to use the microphone in the system’s microphone permission settings, then try again.",
+  "没能共享声音。请把「声音来源」改成「麦克风」（外放课程声音，让麦克风收音）；也可以课后在「音频转写」里导入录音。": "The sound could not be shared. Change “Audio source” to “Microphone” (play the lecture out loud so the microphone picks it up); you can also import the recording afterwards under “Audio transcription”.",
+  "这个窗口不能采集声音。可以课后在「音频转写」里导入录音。": "This window cannot capture sound. You can import the recording afterwards under “Audio transcription”.",
+  "这个窗口不允许共享标签页，点「开始实录」多半弹不出选择窗口。请改用麦克风；也可以课后在「音频转写」里导入录音。": "This window does not allow tab sharing, so pressing “Start recording” will most likely show no chooser. Use the microphone instead; you can also import the recording afterwards under “Audio transcription”.",
   "从学习库文件夹里找": "Find in the library folder",
   "无法列出学习库文件夹里的文件：{0}": "Cannot list the files in the library folder: {0}",
   "学习库文件夹里没有找到音频文件。把录音放进学习库文件夹，或用上面的方式选择。": "No audio file was found in the library folder. Put the recording into the library folder, or choose it with one of the ways above.",

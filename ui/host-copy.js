@@ -1,4 +1,5 @@
-/* What a host with no main chat (the desktop edition: `host.capabilities.chat === false`, ui/hand-off/use-hand-off.js hasChatHost) reads, decided here:
+/* What a host with no main chat (the desktop edition: `host.capabilities.chat === false`) reads, decided here:
+     hasChatHost(host)                which of the two this host is.
      forHost(row, canChat)            a row of a static table (the tour, 找功能, the guidance list, the model gate): its `desktop` fields replace the chat's own.
      hostWords(canChat, chat, copy)   one sentence of a hand-off: the place's own copy words; without them the chat's sentence stays only when it names
                                       neither the main chat nor DSH, so a place that has no copy words yet shows nothing rather than a button that is not there. */
