@@ -68,8 +68,8 @@ const selectPassage = (page, { skip = 0, length = 24 } = {}) => page.evaluate(({
 
 async function openReader(page) {
   await (await revealNavRow(page, 'sources')).dispatchEvent('click');
-  await page.locator('.source-doc').first().waitFor({ timeout: 30000 });
-  await page.locator('.source-doc').first().locator('.source-main').click();
+  const lecture = page.locator('.source-doc').filter({ has: page.locator('.source-title', { hasText: '设计模式讲义' }) });
+  await lecture.locator('.source-main').click({ timeout: 30000 });
   await page.locator('.study-document-viewer').waitFor({ timeout: 30000 });
 }
 

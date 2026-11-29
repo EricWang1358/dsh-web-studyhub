@@ -55,8 +55,7 @@ test('a 资料 row with several actions stays tidy at every width in zh and en',
   try { browser = await launchChromium(); }
   catch (error) { if (!/Executable doesn't exist/.test(error.message)) throw error; t.skip('Chromium unavailable'); return; }
 
-  // A model is ready (the fake one), and in the snapshot as the page sees it both sample materials are used by a deck and only partly covered (so each offers 补题), and the
-  // lecture notes have an interactive companion. The two decks of the sample library hold them.
+  // The fake model is ready. Give the lecture notes partial coverage and an interactive companion to exercise all three actions.
   const open = async (lang, width) => {
     const page = await browser.newPage({ viewport: { width, height: 900 } });
     const errors = [];
@@ -69,12 +68,12 @@ test('a 资料 row with several actions stays tidy at every width in zh and en',
       if (!url.pathname.endsWith('/api/call') || action !== 'snapshot') return route.fallback();
       const response = await route.fetch(), body = await response.json();
       const value = body?.value;
-      if (value?.sources) {
-        // Keyed as the page keys a material (the server may not have counted its coverage yet): 1 of 2 sections covered.
-        const used = value.sources.filter(source => /设计模式讲义|墨笺笔记应用/.test(source.title || ''));
-        value.materialCoverage = { ...value.materialCoverage, ...Object.fromEntries(used.map(source => [sourceItemKey(source), [2, 1, 3, 1, 'section']])) };
-        const notes = value.sources.find(source => /设计模式讲义/.test(source.title || ''));
-        if (notes) notes.companionId = 'demo-companion';
+      const notes = value?.sources?.find(source => /设计模式讲义/.test(source.title || ''));
+      if (notes) {
+        const key = sourceItemKey(notes);
+        const eligibility = value.materialCoverage?.[key]?.slice(5) ?? [];
+        value.materialCoverage = { ...value.materialCoverage, [key]: [2, 1, 3, 1, 'section', ...eligibility] };
+        notes.companionId = 'demo-companion';
       }
       return route.fulfill({ response, json: body });
     });
@@ -128,9 +127,11 @@ test('a 资料 row with several actions stays tidy at every width in zh and en',
       const narrow = await page.locator('.sources-page.is-narrow').count() > 0;
       const rows = await rowsLook(page);
       const notes = rows.find(row => /设计模式讲义/.test(row.title)), single = rows.find(row => row.key === 'source:long-en');
-      assert.ok(notes && single, `${at}: the lecture notes and the long English note are on the page`);
+      const scenario = rows.find(row => row.key === 'source:sample-case-scenario');
+      assert.ok(notes && single && scenario, `${at}: the lecture notes, case scenario and long English note are on the page`);
       // (e) the lecture notes still offer the companion, generating and the top-up.
       for (const label of LABELS[lang]) if (!notes.offered.some(text => text.includes(label))) faults.push(`${at}: the lecture notes no longer offer "${label}"`);
+      if (scenario.offered.some(text => text.includes(LABELS[lang][2]))) faults.push(`${at}: the case scenario offers a top-up`);
       for (const row of rows) {
         for (const control of row.controls) {
           // (a)
