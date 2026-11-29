@@ -69,6 +69,10 @@
       display: inline-flex;
       align-items: baseline;
     }
+    /* In the practice header's hanging row the link is drawn left by its own padding; its tooltip is placed from the anchor, so the anchor moves instead and
+       the link stays inside it (#1797). */
+    .sh-hang-row span.review-place__anchor--link { position: relative; inset-inline-start: calc((var(--space-2) + var(--hairline)) * -1); }
+    .sh-hang-row .review-place__anchor--link .review-place-link { inset-inline-start: 0; }
     .review-place-link {
       color: var(--text-dim);
       --sh-btn-px: var(--space-2);

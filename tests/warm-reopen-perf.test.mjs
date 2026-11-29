@@ -7,6 +7,7 @@ import { loadUi } from './helpers/ui-module.mjs';
 import { revisionSnapshot } from '../lib/snapshot-time.js';
 import { StudyService } from '../lib/service.js';
 import { seedLibrary } from '../scripts/qa/perf-seed.mjs';
+import { steadyMinute } from './helpers/steady-minute.mjs';
 
 test('warm-session store caches per session root, ignores ephemeral views and sidebar, and enforces the LRU cap', async (t) => {
   const warm = await loadUi('export * from "./ui/app/warm-session.js";');
@@ -118,6 +119,7 @@ test('revisionSnapshot memoizes per-revision projections and StudyService invali
     await rm(dir, { recursive: true, force: true, maxRetries: 3 });
   });
 
+  steadyMinute(t);
   const first = await service.call('snapshot');
   const second = await service.call('snapshot');
   assert.deepEqual(second, first);

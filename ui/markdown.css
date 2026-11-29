@@ -136,13 +136,14 @@
     .md del {
       color: var(--text-muted);
     }
+    /* Inline code is a word in the sentence: a tint of the ink (seen on the desk, on paper and in the dark), no frame, a little smaller than the words around
+       it, so its box leaves air between the lines (#1793). */
     .md code {
       font-family: var(--font-stack-mono);
-      font-size: 1em;
-      padding: 0.1em 0.38em;
+      font-size: 0.9em;
+      padding: 0.05em 0.3em;
       border-radius: var(--radius-xs);
-      background: var(--bg-sunken);
-      border: 1px solid var(--line);
+      background: color-mix(in srgb, var(--text) 8%, transparent);
     }
     .md-code-block {
       margin: 0.4em 0 0.9em;

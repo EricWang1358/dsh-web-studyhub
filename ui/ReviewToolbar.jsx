@@ -72,15 +72,15 @@ export default function ReviewToolbar({ run, expanded, revealed, onToggleHelp, o
   return (
     <div className="question-toolbar">
       <div className="question-tools">
-        {!run.feedback && <Button variant="quiet" icon="help" className="tool-action" data-tour="review-hint" aria-expanded={!!expanded} onClick={onToggleHelp}>
+        {!run.feedback && <Button variant="quiet" icon="help" className="tool-action sh-btn--tight" data-tour="review-hint" aria-expanded={!!expanded} onClick={onToggleHelp}>
           {(revealed ?? run.revealed) ? ui("讲解") : ui("提示")}
         </Button>}
-        <Button variant="quiet" icon="sparkle" className="tool-action tool-help" data-tour="review-help" data-usage="review.help" aria-expanded={assistMode === "ask"} onClick={onAsk}>{ui("帮我弄懂")}</Button>
+        <Button variant="quiet" icon="sparkle" className="tool-action tool-help sh-btn--tight" data-tour="review-help" data-usage="review.help" aria-expanded={assistMode === "ask"} onClick={onAsk}>{ui("帮我弄懂")}</Button>
         {!exam && !run.complete && onToggleSocratic && (
           <Button
             variant="quiet"
             icon="book"
-            className="tool-action"
+            className="tool-action sh-btn--tight"
             data-usage="review.socratic"
             aria-pressed={!!socraticOpen}
             aria-keyshortcuts="Shift+T"
@@ -89,12 +89,12 @@ export default function ReviewToolbar({ run, expanded, revealed, onToggleHelp, o
             {ui("带学")}
           </Button>
         )}
-        <Button variant="quiet" icon="edit" className="tool-action" data-tour="review-improve" data-usage="review.improve" aria-expanded={assistMode === "improve"} onClick={onImprove}>{ui("修题")}</Button>
+        <Button variant="quiet" icon="edit" className="tool-action sh-btn--tight" data-tour="review-improve" data-usage="review.improve" aria-expanded={assistMode === "improve"} onClick={onImprove}>{ui("修题")}</Button>
         {!exam && !run.complete && (
           <Button
             variant="quiet"
             icon="highlighter"
-            className="tool-action"
+            className="tool-action sh-btn--tight"
             data-tour="review-terms"
             data-usage="review.terms"
             aria-pressed={!!markingTerms}
@@ -112,13 +112,13 @@ export default function ReviewToolbar({ run, expanded, revealed, onToggleHelp, o
       <div className="question-navigation" data-tour="review-more">
         <Menu label={ui("更多")} items={more.map(({ run: _run, ...item }) => item)} defaultOpen={moreDefaultOpen}
           onSelect={(id) => more.find((item) => item.id === id)?.run?.()}
-          trigger={({ props, ref }) => <Button ref={ref} variant="quiet" className="tool-action review-more-trigger" {...props}>{ui("更多")}</Button>} />
+          trigger={({ props, ref }) => <Button ref={ref} variant="quiet" className="tool-action review-more-trigger sh-btn--tight" {...props}>{ui("更多")}</Button>} />
         {/* The grade it takes back is the previous question's, so it says so (#1685), in the ink of the tools beside it, and it sits by 上一题: on a question not yet answered, an accent read as "this one is graded". */}
-        {canUndo && !run.feedback && <Button variant="quiet" className="tool-action" data-usage="review.undo" aria-keyshortcuts="Z" lock={busy} onClick={onUndo}>{ui("撤销上一题评分 (Z)")}</Button>}
-        <Button icon="arrow-left" data-usage="review.prev" disabled={run.index === 0} lock={busy} title={busy ? ui("正在保存上一步，稍等一下") : undefined}
+        {canUndo && !run.feedback && <Button variant="quiet" className="tool-action sh-btn--tight" data-usage="review.undo" aria-keyshortcuts="Z" lock={busy} onClick={onUndo}>{ui("撤销上一题评分 (Z)")}</Button>}
+        <Button icon="arrow-left" className="sh-btn--snug" data-usage="review.prev" disabled={run.index === 0} lock={busy} title={busy ? ui("正在保存上一步，稍等一下") : undefined}
           onClick={() => onReviewAction("review.move", { direction: -1 })}>{ui("上一题")}</Button>
         <Button variant="primary" iconEnd="arrow-right" data-usage="review.next"
-          className={"next-question" + (autoAdvanceActive ? " is-autopilot" + (autoAdvancePaused ? " is-paused" : "") : "")}
+          className={"next-question sh-btn--snug" + (autoAdvanceActive ? " is-autopilot" + (autoAdvancePaused ? " is-paused" : "") : "")}
           disabled={nextBlocked}
           aria-describedby={needsAnswer && !busy ? NEXT_HINT_ID : undefined}
           title={busy ? ui("正在保存上一步，稍等一下") : undefined}
