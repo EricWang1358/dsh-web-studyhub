@@ -312,7 +312,7 @@ export default function Generate({
                     else delete next.kindCounts;
                     return next;
                   })} />
-                  <p className="generate-note">{kindNote(kindsOfForm(gen), undefined, gen.kindCounts)}</p>
+                  <p className="generate-note">{kindNote(kindsOfForm(gen), undefined, gen.kindCounts, { canChat })}</p>
                 </FormRow>
                 {/* 出题方式: three presets of 覆盖强度 × 写法 (lib/contexts/generation/presets.js); the two axes themselves are in 更多选项. */}
                 {!pathMode && <FormRow label={ui("出题方式")} data-tour="generate-preset">

@@ -9,6 +9,7 @@ import { drawnScale } from "./drawn-scale.js";
 import { CLASS, SEQ, classComponents, visibleClasses, routeClassEdge, layoutClasses, layoutFocus, layoutSequence } from "./skeleton-diagrams.js";
 import { usePolling } from './use-polling.js';
 import { HandOffForm } from './hand-off/HandOff.jsx';
+import { useHandOff } from "./hand-off/use-hand-off.js";
 
 /* 知识骨架的两张可交互图：UML 类图（概念结构）+ UML 时序图（动态链路）。
    两张图都能拖动平移、Ctrl/⌘+滚轮或按钮缩放；类图里的概念框可以拖开摆位
@@ -90,12 +91,13 @@ const EXTEND_INTENTS = [
 ];
 
 /** The extension box inside a concept's detail panel: the intent, the learner's words, and 发给主会话 (the shared notice says what happened). */
-function ExtendBox({ node, skeleton }) {
+export function ExtendBox({ node, skeleton }) {
   const [intent, setIntent] = useState("contrast");
   const placeholder = EXTEND_INTENTS.find(([id]) => id === intent)[2];
+  const { canChat } = useHandOff();
   return (
     <div className="skc-extend">
-      <h5>{ui("让主会话扩展")}</h5>
+      <h5>{ui(canChat ? "让主会话扩展" : "扩展这个概念")}</h5>
       <HandOffForm key={node.id} id="skeleton.extend" rows={2} needsText={intent === "contrast"} what="让主会话按你选的做法扩展这个概念；改好后图会自动刷新并高亮变化"
         label={placeholder} placeholder={placeholder} input={(text) => ({ skeleton, nodeId: node.id, term: node.term, intent, text })}>
         <SegmentedControl size="sm" className="skc-extend-intents" label={ui("想做什么")} value={intent} onChange={setIntent}

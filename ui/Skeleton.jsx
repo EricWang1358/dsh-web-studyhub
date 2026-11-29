@@ -12,7 +12,7 @@ import css from "./skeleton.css";
 import companionCss from "./skeleton-companion.css";
 import { useInjectCss } from "./shared.js";
 import { HandOff, HandOffForm } from "./hand-off/HandOff.jsx";
-import { handOffTip, useHandOff } from "./hand-off/use-hand-off.js";
+import { useHandOff } from "./hand-off/use-hand-off.js";
 import PageScope, { usePageScope } from './PageScope.jsx';
 import { Badge, Button, CheckboxInput, Chip, ConfirmDialog, DisclosureToggle, InlineMessage, LoadingState, PageHeader, Panel, SegmentedControl, Tooltip, foldLabel } from "./components/index.js";
 import { courseGroupRows, classifySkeletonError, openSkeleton, focusSurvivesCourse } from "./skeleton-groups.js";
@@ -68,9 +68,26 @@ function NodeTree({ skeleton, onPractice }) {
   return <ul className="sk-tree sk-root">{render("", 0)}</ul>;
 }
 
+/** The hand-offs of a saved skeleton's 调整与扩展 fold: redraw it, draw it with Archify, or say how to extend it. */
+export function SkeletonHandOffs({ viewing }) {
+  return (
+    <>
+      <div className="sk-extend-handoffs">
+        <HandOff id="skeleton.design" lead={ui("更新这份骨架：")} what="让主会话按现在的题目更新这份骨架"
+          input={{ scope: viewing.scope, lint: null, topics: [...new Set(viewing.scope.map((x) => x.topic).filter(Boolean))], update: viewing }} />
+        <HandOff id="skeleton.archify" lead={ui("用 Archify 画这份骨架：")} what="让主会话用 Archify 把这份骨架画成可交互的图" input={{ skeleton: viewing }} />
+      </div>
+      <HandOffForm key={viewing.id} id="skeleton.extend" rows={2} needsText what="让主会话按你写的要求扩展这个骨架"
+        label="怎么扩展这个骨架" placeholder="告诉主会话怎么扩展，例如：加上 CAP 定理，并和 BASE 对比；为 RPO/RTO 补两道计算题"
+        copyPlaceholder="写下想怎么扩展，例如：加上 CAP 定理，并和 BASE 对比；为 RPO/RTO 补两道计算题"
+        input={(text) => ({ skeleton: viewing, text })} />
+    </>
+  );
+}
+
 export default function Skeleton({ data, onPractice, focusId, onFocus }) {
   const { call, busy } = useStudy();
-  const { send } = useHandOff();
+  const handOff = useHandOff(), { canChat } = handOff;
   useInjectCss(css, "study-skeleton");
   useInjectCss(companionCss, "study-skeleton-companion");
   const [course, setCourse] = usePageScope(data?.root, 'skeleton', data?.focus?.course ?? '*');
@@ -256,10 +273,17 @@ export default function Skeleton({ data, onPractice, focusId, onFocus }) {
   };
 
   const lintCards = lint ? lint.cards.filter((c) => (issueFilter ? c.issues.includes(issueFilter) : c.issues.length)) : [];
+  // This page's main action IS the hand-off: its words and hover come from the shared unit, the button stays the page's own.
+  const designing = handOff.action("skeleton.design", { scope, lint, topics: pickedTopics }, {
+    label: "在主会话里生成骨架", copyLabel: "复制骨架设计提示词",
+    what: "让主会话设计骨架并直接改有问题的题卡；保存后骨架出现在下方，改好题卡时信箱会提醒你",
+    copyWhat: "复制设计骨架的提示词。能运行本机命令的 AI（比如本机 CLI）才能把骨架存回这里",
+  });
 
   return (
     <section className="page skeleton-page">
-      <PageHeader title={ui("知识骨架")} description={ui("同一个主题常常散在好几个题组里。选好主题，先做质量检测，再发给主会话把名词串成结构、修掉只能死记的题。")}
+      <PageHeader title={ui("知识骨架")} description={ui(canChat ? "同一个主题常常散在好几个题组里。选好主题，先做质量检测，再发给主会话把名词串成结构、修掉只能死记的题。"
+        : "同一个主题常常散在好几个题组里。选好主题，先做质量检测，再复制提示词让外部 AI 把名词串成结构、修掉只能死记的题。")}
         scope={<PageScope courses={data?.focus?.courses} value={course} onChange={chooseCourse} />} />
       {error && (
         <InlineMessage tone="error" boxed className="sk-msg" action={{ label: ui("重试"), onClick: () => { setError(""); setReload((n) => n + 1); } }}>{error}</InlineMessage>
@@ -378,14 +402,14 @@ export default function Skeleton({ data, onPractice, focusId, onFocus }) {
               {ui("质量检测")}
             </Button>
             {/* This page's main action IS the hand-off: its own primary button; the shared notice says what happened (no line of its own). */}
-            <Tooltip layer content={handOffTip("让主会话设计骨架并直接改有问题的题卡；保存后骨架出现在下方，改好题卡时信箱会提醒你")}>
-              <Button variant="primary"
+            <Tooltip layer content={designing.tip}>
+              <Button variant="primary" icon={canChat ? undefined : designing.icon}
                 disabled={!picked.size || pickedCards > 200}
                 onClick={() => {
                   setStale(false);
-                  send("skeleton.design", { scope, lint, topics: pickedTopics });
+                  designing.onClick();
                 }}
-              >{ui("在主会话里生成骨架")}</Button>
+              >{designing.label}</Button>
             </Tooltip>
           </div>
           {pickedCards > 200 && <p className="sk-warn">{ui("一次最多 200 道题，请少选几个主题。")}</p>}
@@ -432,7 +456,7 @@ export default function Skeleton({ data, onPractice, focusId, onFocus }) {
         </h2>
       </div>
       {!listedSkeletons.length ? (
-        <p className="muted small" data-tour="skeleton-main">{ui("还没有骨架。选好主题后点「在主会话里生成骨架」。")}<span className="sk-empty-note">{ui("有了骨架，还可以用开源插件 Archify 把它画成可交互的图。")}</span></p>
+        <p className="muted small" data-tour="skeleton-main">{ui(canChat ? "还没有骨架。选好主题后点「在主会话里生成骨架」。" : "还没有骨架。选好主题后点「复制骨架设计提示词」，贴给能运行本机命令的 AI（比如本机 CLI）生成并存回来。")}<span className="sk-empty-note">{ui("有了骨架，还可以用开源插件 Archify 把它画成可交互的图。")}</span></p>
       ) : (
         <div className="sk-saved" data-tour="skeleton-main">
           <ul className="sk-saved-list">
@@ -495,14 +519,7 @@ export default function Skeleton({ data, onPractice, focusId, onFocus }) {
               <details className="skeleton-extend-fold">
                 <summary className="skeleton-extend-fold__summary">{ui("调整与扩展骨架")}</summary>
                 <div className="skeleton-extend-fold__body">
-                  <div className="sk-extend-handoffs">
-                    <HandOff id="skeleton.design" lead={ui("更新这份骨架：")} what="让主会话按现在的题目更新这份骨架"
-                      input={{ scope: viewing.scope, lint: null, topics: [...new Set(viewing.scope.map((x) => x.topic).filter(Boolean))], update: viewing }} />
-                    <HandOff id="skeleton.archify" lead={ui("用 Archify 画这份骨架：")} what="让主会话用 Archify 把这份骨架画成可交互的图" input={{ skeleton: viewing }} />
-                  </div>
-                  <HandOffForm key={viewing.id} id="skeleton.extend" rows={2} needsText what="让主会话按你写的要求扩展这个骨架"
-                    label="怎么扩展这个骨架" placeholder="告诉主会话怎么扩展，例如：加上 CAP 定理，并和 BASE 对比；为 RPO/RTO 补两道计算题"
-                    input={(text) => ({ skeleton: viewing, text })} />
+                  <SkeletonHandOffs viewing={viewing} />
                   <details className="sk-text">
                     <summary>{ui("文字版：概念释义与关系")}</summary>
                     <NodeTree skeleton={viewing} onPractice={onPractice} />

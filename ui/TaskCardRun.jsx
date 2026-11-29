@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { ui, uiFormat } from "./i18n.js";
 import Markdown from "./Markdown.jsx";
 import { Badge, Button, Checkbox, Disclosure, Field, InlineMessage, TextInput, Tooltip } from "./components/index.js";
-import { handOffTip, useHandOff } from "./hand-off/use-hand-off.js";
+import { useHandOff } from "./hand-off/use-hand-off.js";
 import { readSession, writeSession } from "./case-session.js";
 import { useStudy } from "./study-context.jsx";
 import { useInjectCss } from "./shared.js";
@@ -68,7 +68,7 @@ export default function TaskCardRun({
 }) {
   useInjectCss(css, "study-task-card");
   const { busy } = useStudy();
-  const { send } = useHandOff();
+  const handOff = useHandOff(), { send, canChat } = handOff;
   const [sending, setSending] = useState(false);
   const flight = useRef(false);
   const [referenceOpen, setReferenceOpen] = useState(() => !!run?.revealed && !run?.feedback);
@@ -130,6 +130,18 @@ export default function TaskCardRun({
       setSending(false);
     }
   };
+
+  // The check is this card's own primary action: its words and hover come from the shared unit, the button stays the card's own.
+  const checking = (label) => handOff.action("task.check", {}, {
+    label, copyLabel: "复制检查提示词",
+    what: "让主会话只读你指定的文件，按验收标准逐条静态检查并把结果写回这张卡",
+    copyWhat: "复制静态检查提示词：只读你指定的文件，按验收标准逐条检查",
+  });
+  const firstCheck = checking("在主会话里检查");
+  const nextCheck = selfReported ? firstCheck : checking("重新在主会话里检查");
+  const scopeHint = ui(canChat ? "主会话只读你指定的文件，不扫整个仓库、不跑测试，最多指出 3 处问题，也不会替你改文件。"
+    : "提示词要求 AI 只读你指定的文件，不扫整个仓库、不跑测试，最多指出 3 处问题，也不替你改文件。能读这台电脑文件、运行本机命令的 AI（比如本机 CLI）才能把结果写回这张卡。");
+  const filePlaceholder = ui(canChat ? "例如：src/stock.lua、queries.sql、proof.md（也可切到主会话再选文件）" : "例如：src/stock.lua、queries.sql、proof.md（也可以在外部 AI 里再指定文件）");
 
   const handleViewReference = async () => {
     if (run.revealed) {
@@ -255,7 +267,7 @@ export default function TaskCardRun({
         <div className="task-run__workspace">
           <Field
             label={ui("文件路径或补充说明（可选）")}
-            hint={ui("主会话只读你指定的文件，不扫整个仓库、不跑测试，最多指出 3 处问题，也不会替你改文件。")}
+            hint={scopeHint}
             width="full"
           >
             <TextInput
@@ -263,7 +275,7 @@ export default function TaskCardRun({
               maxLength={500}
               readOnly={sending}
               data-testid="task-file-input"
-              placeholder={ui("例如：src/stock.lua、queries.sql、proof.md（也可切到主会话再选文件）")}
+              placeholder={filePlaceholder}
               onChange={(event) => onChange?.(event.target.value)}
               onKeyDown={(event) => {
                 if (!event.nativeEvent?.isComposing && !event.isComposing && event.keyCode !== 229 && event.key === "Enter" && !sending && !busy && trimmedInput) {
@@ -274,16 +286,17 @@ export default function TaskCardRun({
             />
           </Field>
           <div className="task-run__actions">
-            <Tooltip layer content={handOffTip("让主会话只读你指定的文件，按验收标准逐条静态检查并把结果写回这张卡")}>
+            <Tooltip layer content={firstCheck.tip}>
               <Button
                 variant="primary"
+                icon={canChat ? undefined : firstCheck.icon}
                 data-testid="task-check-main-chat"
                 data-hand-off="task.check"
                 busy={sending}
                 lock={busy}
                 onClick={handleCheckInMainChat}
               >
-                {ui("在主会话里检查")}
+                {firstCheck.label}
               </Button>
             </Tooltip>
             <Button
@@ -367,7 +380,8 @@ export default function TaskCardRun({
                 <Badge size="sm" tone="warning">{ui("自报，未验收")}</Badge>
               </div>
               <p className="task-run__self-report-text">
-                {ui("本次记录为「自报，未验收」，已排入后续间隔复习，不计入 AI 静态验收通过。想补做验收也可以发给主会话检查。")}
+                {ui(canChat ? "本次记录为「自报，未验收」，已排入后续间隔复习，不计入 AI 静态验收通过。想补做验收也可以发给主会话检查。"
+                  : "本次记录为「自报，未验收」，已排入后续间隔复习，不计入 AI 静态验收通过。想补做验收也可以复制检查提示词交给外部 AI。")}
               </p>
             </section>
           )}
@@ -375,7 +389,7 @@ export default function TaskCardRun({
           <div className="task-run__workspace task-run__workspace--followup">
             <Field
               label={ui("文件路径或补充说明（可选）")}
-              hint={ui("主会话只读你指定的文件，不扫整个仓库、不跑测试，最多指出 3 处问题，也不会替你改文件。")}
+              hint={scopeHint}
               width="full"
             >
               <TextInput
@@ -383,7 +397,7 @@ export default function TaskCardRun({
                 maxLength={500}
                 readOnly={sending}
                 data-testid="task-file-input"
-                placeholder={previousFiles || ui("例如：src/stock.lua、queries.sql、proof.md（也可切到主会话再选文件）")}
+                placeholder={previousFiles || filePlaceholder}
                 onChange={(event) => onChange?.(event.target.value)}
                 onKeyDown={(event) => {
                   if (!event.nativeEvent?.isComposing && !event.isComposing && event.keyCode !== 229 && event.key === "Enter" && !sending && !busy && trimmedInput) {
@@ -394,8 +408,9 @@ export default function TaskCardRun({
               />
             </Field>
             <div className="task-run__actions">
-              <Tooltip layer content={handOffTip("让主会话只读你指定的文件，按验收标准逐条静态检查并把结果写回这张卡")}>
+              <Tooltip layer content={nextCheck.tip}>
                 <Button
+                  icon={canChat ? undefined : nextCheck.icon}
                   variant={!allSatisfied ? "primary" : "secondary"}
                   size={!allSatisfied ? undefined : "sm"}
                   data-testid="task-check-main-chat"
@@ -404,7 +419,7 @@ export default function TaskCardRun({
                   lock={busy}
                   onClick={handleCheckInMainChat}
                 >
-                  {selfReported ? ui("在主会话里检查") : ui("重新在主会话里检查")}
+                  {nextCheck.label}
                 </Button>
               </Tooltip>
               {!run.revealed && (
