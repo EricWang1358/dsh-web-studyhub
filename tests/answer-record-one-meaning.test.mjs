@@ -7,6 +7,8 @@ import { StudyService } from '../lib/service.js';
 import { emptyState } from '../lib/store.js';
 import { initialReview, schedule } from '../lib/domain.js';
 import { studyMap, wrongBook } from '../lib/insights.js';
+import { commitRubricGrade } from '../lib/rubric-grading.js';
+import { PROCESS_BOOT } from '../lib/contexts/study/grading-marker.js';
 import { masteryAtStart, masteryBefore, masteryView, scopeSummary } from '../lib/run-mastery.js';
 import { creditPrerequisites, currentPrerequisites } from '../lib/study-state.js';
 
@@ -148,4 +150,31 @@ test('two questions whose deck and question ids join to the same text are two qu
   s.decks = [{ id: 'a|b', title: 'D1', course: 'C', cards: [card('c')] }, { id: 'a', title: 'D2', course: 'C', cards: [card('b|c')] }];
   const summary = scopeSummary(s, [{ deckId: 'a|b', cardId: 'c' }, { deckId: 'a', cardId: 'b|c' }]);
   assert.equal(summary.total, 2);
+});
+
+/* The time an answer took is the stay on the question; the wait for a background grade is not part of it. */
+function gradingState(entryExtra) {
+  const card = { id: 'o1', kind: 'open', topic: 'T', prompt: 'p', rubricCriteria: [{ id: 'c', text: 'c', points: 2 }] };
+  return { settings: { request_retention: 0.9 }, courses: [], decks: [{ id: 'd', course: 'C', cards: [card] }], inbox: [], sources: [], attempts: [],
+    runs: [{ id: 'r', mode: 'path', deckId: 'd', index: 0, startedAt: 0, entries: [{ deckId: 'd', card, feedback: null, ...entryExtra }] }] };
+}
+const gradedAnswer = { summary: '', questions: [{ cardId: 'o1', total: 2, max: 2, ratio: 1, band: 'full', unanswered: false, criteria: [], unanchored: [], assumptions: [] }] };
+
+test('a practice answer graded in the background takes the time up to the moment grading began', (t) => {
+  const opened = Date.parse('2026-11-20T08:00:00Z');
+  t.mock.timers.enable({ apis: ['Date'], now: opened + 10 * 60000 });
+  const state = gradingState({ startedAt: opened, grading: { taskId: 't1', since: new Date(opened + 40000).toISOString(), boot: PROCESS_BOOT } });
+  commitRubricGrade(state, { ref: { deckId: 'd', cardId: 'o1' }, runId: 'r', answer: 'text', grading: gradedAnswer, timestamp: '2026-11-20T08:10:00.000Z' });
+  assert.equal(state.attempts[0].elapsed_ms, 40000, 'the ten minutes of waiting for the grade are not the answer time');
+});
+
+test('an answer graded with no run entry stores no time, and an unmarked one keeps the time until it was committed', (t) => {
+  const opened = Date.parse('2026-11-20T08:00:00Z');
+  t.mock.timers.enable({ apis: ['Date'], now: opened + 25000 });
+  const bare = gradingState({});
+  commitRubricGrade(bare, { ref: { deckId: 'd', cardId: 'o1' }, answer: 'text', grading: gradedAnswer, timestamp: '2026-11-20T08:00:25.000Z' });
+  assert.equal(Object.hasOwn(bare.attempts[0], 'elapsed_ms'), false, 'no entry, no time (it used to be 0)');
+  const plain = gradingState({ startedAt: opened });
+  commitRubricGrade(plain, { ref: { deckId: 'd', cardId: 'o1' }, runId: 'r', answer: 'text', grading: gradedAnswer, timestamp: '2026-11-20T08:00:25.000Z' });
+  assert.equal(plain.attempts[0].elapsed_ms, 25000);
 });
