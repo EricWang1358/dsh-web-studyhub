@@ -201,7 +201,7 @@ export const JOURNEY_STEPS = [
   } },
   { name: "audio-settings", run: async (j) => {
     await j.nav("settings");
-    await j.page.locator('.settings-nav__item[data-category="audio"]').click();
+    await j.page.locator('.settings-nav__item[data-category="materials"]').click();
     const section = j.anchor("settings-audio");
     await section.waitFor({ timeout: 15000 });
     await section.scrollIntoViewIfNeeded();

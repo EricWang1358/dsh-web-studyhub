@@ -126,7 +126,7 @@ export async function runUsageQa(options) {
     const openAdvanced = async () => {
       if (!(await page.locator('.usage-settings').count())) await goNav('settings');
       // The usage record is the 使用频率记录 category of Settings (a list on the left, one category on the right).
-      const item = page.locator('[data-category="usage"]');
+      const item = page.locator('[data-category="advanced"]');
       await item.waitFor({ timeout: 15000 });
       if ((await item.getAttribute('aria-current')) !== 'page') await item.click();
       await page.locator('.usage-settings').waitFor({ timeout: 15000 });
