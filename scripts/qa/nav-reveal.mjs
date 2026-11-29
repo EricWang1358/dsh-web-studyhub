@@ -38,6 +38,12 @@ async function revealGroupedEntry(page, parent, child, usage, options) {
   return page.locator(`[data-usage="${usage}"]`);
 }
 
+/** A fresh open, a reload too, starts at 学习库 (#1751): 今日 is reached through the sidebar's 待办 row, as a learner gets there. */
+export async function openTodayBoard(page, options = {}) {
+  await page.locator('[data-usage-area="library"]').waitFor({ timeout: options.timeout ?? 30000 });
+  await (await revealNavRow(page, 'board', options)).click();
+}
+
 export function revealCourseView(page, id, options) {
   return revealGroupedEntry(page, 'outline', id, `outline.open-${id}`, options);
 }
