@@ -8,6 +8,7 @@ import { Modal, modalContentWidth } from '../../components/Modal.js';
 import { TextInput } from '../../components/TextInput.js';
 import { truncateDisplay } from '../../render/cjk.js';
 import { t, useTuiStore } from '../../state/store.js';
+import { sameCardRef } from '../../state/card-ref.js';
 import { runIdempotentTwoStep } from '../../host/tx-write.js';
 import type { HostClient, KeyHint, UiLanguage } from '../../types/contracts.js';
 import type { CardSearchOption, NoteItem } from './notes-types.js';
@@ -154,8 +155,8 @@ export const NoteEditorModal = memo(function NoteEditorModal({
 
   const toggleCard = useCallback((opt: CardSearchOption) => {
     setSelectedCards((prev) => {
-      const exists = prev.some((c) => c.cardId === opt.cardId);
-      if (exists) return prev.filter((c) => c.cardId !== opt.cardId);
+      const exists = prev.some((c) => sameCardRef(c, opt));
+      if (exists) return prev.filter((c) => !sameCardRef(c, opt));
       if (prev.length >= 30) return prev;
       return [...prev, { deckId: opt.deckId, cardId: opt.cardId }];
     });
@@ -377,7 +378,7 @@ export const NoteEditorModal = memo(function NoteEditorModal({
                 visibleCards.map((opt, idx) => {
                   const realIdx = windowStart + idx;
                   const active = createField === 'cards' && realIdx === cardCursor;
-                  const picked = selectedCards.some((c) => c.cardId === opt.cardId);
+                  const picked = selectedCards.some((c) => sameCardRef(c, opt));
                   const line = truncateDisplay(opt.prompt || opt.topic || opt.cardId, Math.max(12, innerWidth - 10), asciiMode ? '...' : '…');
                   return (
                     <Text
