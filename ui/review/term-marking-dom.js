@@ -37,7 +37,6 @@ const EXCLUDED_SELECTOR = [
   ".note-qa-button",
   ".question-book-link",
   ".socratic-inline-drawer",
-  ".socratic-nudge",
   '[aria-hidden="true"]',
 ].join(", ");
 

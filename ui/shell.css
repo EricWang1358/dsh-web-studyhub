@@ -270,7 +270,7 @@
   @container study (max-width: 720px) {
     :where(.study-app, .study-seat) {
       .environment-status__model { display: none; }
-      .topbar:has(.practice-return-anchor) :is(.environment-status__label, .environment-status__arrow) {
+      .topbar:has(:is(.practice-return-anchor, .topbar-return-slot:not(:empty))) :is(.environment-status__label, .environment-status__arrow) {
         display: none;
       }
     }

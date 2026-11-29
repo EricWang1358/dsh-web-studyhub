@@ -89,29 +89,30 @@ function hasCourseMaterials(sources, course) {
  * Fetches `card.place` once per question entry in the round (`reviewEntryKey`) when `place` is omitted, reserves no space
  * while loading, hides when unplaced or during exams/results, and navigates to the course outline when available.
  */
-export default function QuestionPlace({ data, run, place: placeProp, onOpenOutline }) {
+export default function QuestionPlace({ data, run, place: placeProp, source, onOpenSource, onOpenOutline }) {
   const { call } = useStudy();
   const fetchedPlace = useCardPlace({ call, run, enabled: placeProp === undefined });
   const place = placeProp !== undefined ? placeProp : fetchedPlace;
   const hidden = !run || run.mode === 'exam' || run.complete || !run.card?.id;
 
-  if (hidden || !place || (!place.document && !place.chapter && !place.leaf)) return null;
+  if (hidden || (!source && !place?.document && !place?.chapter && !place?.leaf)) return null;
 
-  const docTitle = place.document?.title ? displayTitle(place.document.title) : '';
-  const chapterTitle = place.chapter?.title || '';
+  const docTitle = displayTitle(place?.document?.title || source?.title || '');
+  const chapterTitle = place?.chapter?.title || '';
+  const sourceClick = source && onOpenSource;
   const pathText = docTitle
-    ? (chapterTitle ? `${docTitle} › ${chapterTitle}` : docTitle)
-    : (place.leaf?.title || '');
+    ? (chapterTitle ? sourceClick ? chapterTitle : `${docTitle} › ${chapterTitle}` : docTitle)
+    : (place?.leaf?.title || '');
   if (!pathText) return null;
 
-  const targetKey = place.chapter?.key || place.document?.key || place.leaf?.key || '';
-  const clickable = Boolean(
+  const targetKey = place?.chapter?.key || place?.document?.key || place?.leaf?.key || '';
+  const clickable = !!sourceClick || Boolean(
     onOpenOutline
     && pageAvailable(data, 'outline')
     && targetKey
     && hasCourseMaterials(data?.sources, place.course),
   );
-  const fullTip = clickable
+  const fullTip = sourceClick ? uiFormat('打开出处：{0}', [docTitle || pathText]) : clickable
     ? uiFormat('出处：{0}\n点此打开总纲定位到这一处', [pathText])
     : uiFormat('出处：{0}', [pathText]);
 
@@ -143,7 +144,7 @@ export default function QuestionPlace({ data, run, place: placeProp, onOpenOutli
         data-review-place=""
         data-usage="review.place"
         data-tour="review-place"
-        onClick={() => onOpenOutline(place)}
+        onClick={() => sourceClick ? onOpenSource(source) : onOpenOutline(place)}
       >
         {label}
       </Button>

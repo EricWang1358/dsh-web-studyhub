@@ -2,6 +2,7 @@ import { ui, uiFormat, errorMessage, getUiLanguage } from "../i18n.js";
 import React from "react";
 import Markdown from "../Markdown.jsx";
 import ChoiceFeedback from "../ChoiceFeedback.jsx";
+import CardTriageAction from "./CardTriageAction.jsx";
 import Cloze from "../Cloze.jsx";
 import CitationDisclosure from "../CitationDisclosure.jsx";
 import ExplanationFollowup from "../ExplanationFollowup.jsx";
@@ -437,42 +438,30 @@ export default function RoundLookBack({ run, sources = [], onOpenWrongBook, onOp
     const prereqRefs = activeTriage?.prereqRefs?.length ? activeTriage.prereqRefs : (activeTriage?.prereq ? [activeTriage.prereq] : []);
     const triageButton = !showTriage ? null
       : activeTriage.route === "confusable_contrast" ? (
-        <Button variant="quiet" size="sm" iconEnd="arrow-right" data-triage-route="confusable_contrast"
+        <CardTriageAction route="confusable_contrast" pairId={activeTriage.confusable?.id}
           busy={compilingConfusable === rKey} lock={study?.busy} disabled={!study?.call && !onOpenBook}
-          onClick={() => openConfusable(activeTriage, row, rKey)}>
-          {activeTriage.confusable?.id ? uiFormat("对比辨析 {0}", [activeTriage.confusable.id]) : ui("对比辨析易混概念")}
-        </Button>
+          onClick={() => openConfusable(activeTriage, row, rKey)} />
       ) : activeTriage.route === "rescue_companion" ? (
         readyRescue && study?.openModal ? (
-          <Button variant="quiet" size="sm" iconEnd="arrow-right" data-triage-route="rescue_companion"
-            onClick={() => openCompanionTarget(study.openModal, readyRescue, { returnLabel: ui("返回本轮结果"), from: "review" })}>
-            {ui("打开 4 页交互实验")}
-          </Button>
+          <CardTriageAction route="rescue_companion" ready
+            onClick={() => openCompanionTarget(study.openModal, readyRescue, { returnLabel: ui("返回本轮结果"), from: "review" })} />
         ) : (
-          <Button variant="quiet" size="sm" icon="sparkle" data-triage-route="rescue_companion"
+          <CardTriageAction route="rescue_companion"
             busy={rescueRunning} lock={study?.busy}
-            onClick={() => rescueTriageRow(activeTriage, row)}>
-            {ui("做一个 4 页交互实验")}
-          </Button>
+            onClick={() => rescueTriageRow(activeTriage, row)} />
         )
       ) : activeTriage.route === "book_retell" ? (
-        <Button variant="quiet" size="sm" iconEnd="arrow-right" data-triage-route="book_retell"
+        <CardTriageAction route="book_retell"
           lock={study?.busy} disabled={!onOpenBook}
-          onClick={() => onOpenBook?.({ course: activeTriage.course || "", hid: activeTriage.hid || row.hid || "" })}>
-          {ui("去全书讲一遍")}
-        </Button>
+          onClick={() => onOpenBook?.({ course: activeTriage.course || "", hid: activeTriage.hid || row.hid || "" })} />
       ) : activeTriage.route === "prereq_branch" ? (
-        <Button variant="quiet" size="sm" iconEnd="arrow-right" data-triage-route="prereq_branch"
+        <CardTriageAction route="prereq_branch"
           lock={study?.busy} disabled={!prereqRefs.length || !prereqPractice}
-          onClick={() => (onPracticePrereq ? onPracticePrereq(prereqRefs, row) : onPracticeWrong?.(prereqRefs))}>
-          {ui("先练前置题")}
-        </Button>
+          onClick={() => (onPracticePrereq ? onPracticePrereq(prereqRefs, row) : onPracticeWrong?.(prereqRefs))} />
       ) : activeTriage.route === "fix_question" ? (
-        <Button variant="quiet" size="sm" data-triage-route="fix_question"
+        <CardTriageAction route="fix_question"
           lock={study?.busy}
-          onClick={() => fixTriageRow(row)}>
-          {ui("这题有问题，交给后台修")}
-        </Button>
+          onClick={() => fixTriageRow(row)} />
       ) : null;
     const showPlainCompanion = companionTarget && !(showTriage && activeTriage.route === "rescue_companion" && companionTarget.lessonMode === "rescue");
     return (
@@ -606,7 +595,7 @@ export default function RoundLookBack({ run, sources = [], onOpenWrongBook, onOp
   );
   if (compactFolded) {
     return (
-      <details data-tour="review-lookback" className="round-look-back round-look-back--compact sh-paper-card" aria-label={ui("本轮题目")} onKeyDown={onKeyDown}>
+      <details data-tour="review-lookback" className="round-look-back round-look-back--compact" aria-label={ui("本轮题目")} onKeyDown={onKeyDown}>
         <summary className="round-look-back__summary">
           <span className="round-look-back__title">{ui("本轮题目")}</span>
           <span className="muted small">{uiFormat("全部过关 · 共 {0} 题", [rows.length])}</span>
@@ -618,7 +607,7 @@ export default function RoundLookBack({ run, sources = [], onOpenWrongBook, onOp
     );
   }
   return (
-    <section data-tour="review-lookback" className="round-look-back sh-paper-card" aria-label={ui("本轮题目")} onKeyDown={onKeyDown}>
+    <section data-tour="review-lookback" className={collapsible ? "round-look-back" : "round-look-back sh-paper-card"} aria-label={ui("本轮题目")} onKeyDown={onKeyDown}>
       {content}
     </section>
   );

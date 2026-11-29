@@ -83,8 +83,10 @@ test('the practice page names the course and how this chapter and the whole cour
             const label = part.querySelector('.review-context__label').textContent;
             return { label, text: part.textContent.replace(label, '').trim(), box: box(part) };
           });
+          const source = links.querySelector('button[data-review-place]');
           return { viewport: innerWidth, scrollWidth: document.documentElement.scrollWidth, course: context.querySelector('.review-context__course').textContent, more: context.querySelector('.review-context__more'), parts,
-            courseBox: box(context.querySelector('.review-context__course')), header: box(header), button: box(links.querySelector('button')), cut: links.scrollWidth > links.clientWidth + 1, titleAttribute: !!context.querySelector('[title]') };
+            courseBox: box(context.querySelector('.review-context__course')), header: box(header), button: source ? box(source) : null,
+            cut: links.scrollWidth > links.clientWidth + 1, titleAttribute: !!context.querySelector('[title]') };
         });
         assert.equal(read.course, COURSE, `${where}: the course`);
         assert.equal(read.more, null, `${where}: a run inside one course has no +N`);
@@ -97,7 +99,7 @@ test('the practice page names the course and how this chapter and the whole cour
         assert.equal(read.cut, false, `${where}: nothing hidden beyond the edge of the row`);
         for (const [name, inner] of [['the course', read.courseBox], ...read.parts.map((part) => [part.label, part.box])])
           assert.ok(inner.left >= read.header.left - 0.75 && inner.right <= Math.min(read.header.right, read.viewport) + 0.75, `${where}: ${name} is inside the heading and the window (${Math.round(inner.left)}-${Math.round(inner.right)} of ${Math.round(read.header.left)}-${Math.round(read.header.right)})`);
-        assert.ok(read.courseBox.top >= read.button.bottom - 1 || read.courseBox.left >= read.button.right - 1, `${where}: the course sits beside or below the button, never over it`);
+        if (read.button) assert.ok(read.courseBox.top >= read.button.bottom - 1 || read.courseBox.left >= read.button.right - 1, `${where}: the course sits beside or below the source`);
         // the hover of a part carries its words
         await page.locator('.review-context__part').first().hover();
         const tip = page.locator('.review-context .sh-tooltip').first();

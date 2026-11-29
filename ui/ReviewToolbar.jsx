@@ -14,7 +14,7 @@ const NEXT_HINT_ID = "review-next-hint";
  * (mark it, note, task, derive a prerequisite, term list, slay). `moreDefaultOpen` opens the menu at first render.
  * `onThumb('up' | 'down')` and `thumbVote` are the page's 评价: its ThumbFeedback keeps the vote and the keys; `thumbs` is that component (it draws only the tag tray).
  */
-export default function ReviewToolbar({ run, expanded, revealed, onToggleHelp, onAsk, onImprove, onDerive, onTermList, onSlay, onToggleFocus, onDeferUnstudiedPages, onNote, onTask, onReviewAction, thumbs, onThumb, thumbVote, enOn, enBusy, onToggleEn, autoTerms, autoTermsBusy, onToggleAutoTerms, assistMode, socraticOpen = false, onToggleSocratic, markingTerms = false, onToggleMarkTerms, autopilot, onToggleAutopilot, selfGradeAdvance, onToggleSelfGradeAdvance, onUndo, autoAdvanceActive = false, autoAdvancePaused = false, autoAdvanceMs = 0, onSkip, onEndRound, moreDefaultOpen = false }) {
+export default function ReviewToolbar({ run, expanded, revealed, onToggleHelp, onAsk, onImprove, onImproveVoice, onDerive, onTermList, onSlay, onToggleFocus, onDeferUnstudiedPages, onNote, onTask, onReviewAction, thumbs, onThumb, thumbVote, enOn, enBusy, onToggleEn, autoTerms, autoTermsBusy, onToggleAutoTerms, assistMode, socraticOpen = false, markingTerms = false, onToggleMarkTerms, autopilot, onToggleAutopilot, selfGradeAdvance, onToggleSelfGradeAdvance, onUndo, autoAdvanceActive = false, autoAdvancePaused = false, autoAdvanceMs = 0, onSkip, onEndRound, moreDefaultOpen = false, resourceActions = [] }) {
   const busy = useStudyBusy();
   const [readingOpen, setReadingOpen] = React.useState(false);
   // Say why 下一题 is unavailable instead of leaving a dim button: an unanswered question waits for its answer (one whose AI grade is on its way is answered: the grade lands on it later, #1031); a pending step is still saving.
@@ -60,52 +60,23 @@ export default function ReviewToolbar({ run, expanded, revealed, onToggleHelp, o
     { id: "note", label: ui("写笔记"), hint: onNote ? "N" : undefined, attrs: onNote ? { "aria-keyshortcuts": "N" } : undefined, disabled: busy, run: onNote },
     onTask && { id: "task", label: ui("记待办"), disabled: busy, run: onTask },
     onDerive && { id: "derive", label: ui("出前置题…"), attrs: { "data-usage": "review.derive" }, run: onDerive },
+    !exam && onImproveVoice && { id: "voice-fix", label: ui("改成概念或情景题"), attrs: { "data-usage": "review.voice-fix" }, run: onImproveVoice },
+    !exam && !run.complete && onToggleMarkTerms && { id: "mark-terms", label: ui("标生词"), checked: markingTerms, hint: "W",
+      attrs: { "data-tour": "review-terms", "data-usage": "review.terms", "aria-keyshortcuts": "W" }, run: onToggleMarkTerms },
     !exam && onTermList && { id: "term-list", label: ui("生词表…"), attrs: { "data-usage": "review.term-list" }, run: onTermList },
+    ...resourceActions,
     // Not while its grade is on the way, nor in a running exam: both look the question up in its deck when they land (the backend refuses the same two, lib/slay.js).
     { id: "slay", label: ui("斩掉此题"), disabled: busy || !!run.grading || exam, danger: true, run: onSlay,
       tip: exam ? ui("进行中的模拟考试里的题不能斩，交卷之后再斩") : run.grading ? ui("这道题正在批改，等结果出来再斩") : undefined },
   ].filter(Boolean);
-  const handleToggleMarkTerms = (event) => {
-    if (event?.detail > 0) {
-      event.currentTarget.closest(".review-body")?.querySelector(".question-card")?.focus?.({ preventScroll: true });
-    }
-    onToggleMarkTerms?.();
-  };
   return (
     <div className="question-toolbar">
       <div className="question-tools">
         {!run.feedback && <Button variant="quiet" icon="help" className="tool-action sh-btn--tight" data-tour="review-hint" aria-expanded={!!expanded} onClick={onToggleHelp}>
           {(revealed ?? run.revealed) ? ui("讲解") : ui("提示")}
         </Button>}
-        <Button variant="quiet" icon="sparkle" className="tool-action tool-help sh-btn--tight" data-tour="review-help" data-usage="review.help" aria-expanded={assistMode === "ask"} onClick={onAsk}>{ui("帮我弄懂")}</Button>
-        {!exam && !run.complete && onToggleSocratic && (
-          <Button
-            variant="quiet"
-            icon="book"
-            className="tool-action sh-btn--tight"
-            data-usage="review.socratic"
-            aria-pressed={!!socraticOpen}
-            aria-keyshortcuts="Shift+T"
-            onClick={onToggleSocratic}
-          >
-            {ui("带学")}
-          </Button>
-        )}
+        <Button variant="quiet" icon="sparkle" className="tool-action tool-help sh-btn--tight" data-tour="review-help" data-usage="review.help" aria-expanded={assistMode === "ask" || !!socraticOpen} onClick={onAsk}>{ui("帮我弄懂")}</Button>
         <Button variant="quiet" icon="edit" className="tool-action sh-btn--tight" data-tour="review-improve" data-usage="review.improve" aria-expanded={assistMode === "improve"} onClick={onImprove}>{ui("修题")}</Button>
-        {!exam && !run.complete && (
-          <Button
-            variant="quiet"
-            icon="highlighter"
-            className="tool-action sh-btn--tight"
-            data-tour="review-terms"
-            data-usage="review.terms"
-            aria-pressed={!!markingTerms}
-            aria-keyshortcuts="W"
-            onClick={handleToggleMarkTerms}
-          >
-            {ui("标生词")}
-          </Button>
-        )}
         {thumbs}
       </div>
       {run.mode === "exam" && <p className="muted small next-due">{ui("这是进行中的模拟考试：这里可以继续作答，交卷和成绩单在「模拟考试」页。")}</p>}

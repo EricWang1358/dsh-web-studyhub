@@ -27,8 +27,8 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/board-model.js`: 20 ui files; 10 other lib files
 - `lib/book-flip.js`: 1 ui file; 1 other lib file
 - `lib/book-settings.js`: 6 ui files; contexts generation, system; 7 other lib files
-- `lib/card-kinds.js`: 14 ui files; contexts generation, library, recording, study; 28 other lib files
-- `lib/case-study.js`: 7 ui files; contexts bank, generation, library, study; 20 other lib files
+- `lib/card-kinds.js`: 14 ui files; contexts generation, library, recording, study; 27 other lib files
+- `lib/case-study.js`: 7 ui files; contexts bank, generation, library, study; 19 other lib files
 - `lib/chemistry-balance.js`: 1 ui file
 - `lib/cloze-text.js`: 5 ui files; contexts authoring, bank, courses, generation, library, materials, notes, recording, study; 35 other lib files
 - `lib/converted-document.js`: 1 ui file; contexts audio, materials; 3 other lib files
@@ -86,7 +86,7 @@ undefined
 - `lib/live-local-models.js`: 1 ui file; context audio; 3 other lib files
 - `lib/live-loopback-install-text.js`: 1 ui file; context audio; 2 other lib files
 - `lib/marker-external.js`: 1 ui file
-- `lib/mastery.js`: 2 ui files; contexts coach, courses, generation, library, study; 45 other lib files
+- `lib/mastery.js`: 2 ui files; contexts coach, courses, generation, library, study; 41 other lib files
 - `lib/material-pins.js`: 1 ui file; context library
 - `lib/material-summary.js`: 4 ui files; 2 other lib files
 - `lib/math-scan.js`: 1 ui file; 3 other lib files

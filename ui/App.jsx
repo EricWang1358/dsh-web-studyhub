@@ -57,6 +57,7 @@ import { isActiveJob } from './job-visibility.js';
 import AppSidebar from './app/AppSidebar.jsx';
 import { UpdateWatch } from './UpdateCenter.jsx';
 import AppTopbar from './app/AppTopbar.jsx';
+import { TopbarReturnProvider } from './app/topbar-return.jsx';
 import AppModalHost, { readerOpen } from './app/AppModalHost.jsx';
 import { ContextReturn, IngestBanner, PracticeEndedNotice, StorageIssuesBanner } from './app/AppBanners.jsx';
 import { DisabledPage, PageView, StartPage } from './app/page-views.jsx';
@@ -156,6 +157,7 @@ export default function App({ call: transportCall, host = NO_HOST }) {
             <ModelSettingsContext.Provider value={settingsEntry.openModelSettings}>
               <AppStoreContext.Provider value={appStore}>
               <AppContext.Provider value={app}>
+              <TopbarReturnProvider>
                 <div className="study-app" {...shell.appearanceAttrs} style={{ ...scienceVars(shell.sciencePrefs), ...appearanceStyle(shell.appearance) }}
                   lang={LANG_ATTR[language]} ref={shell.attachRoot} data-usage-area={page} tabIndex={-1} onKeyDown={finder.onKeyDown}
                   onPointerDown={(event) => { if (!event.target.closest('button,input,textarea,select,a')) shell.rootRef.current?.focus(); }}>
@@ -205,6 +207,7 @@ export default function App({ call: transportCall, host = NO_HOST }) {
                   <AppModalHost />
                   {core.handOffSheet && <HandOffSheet key={core.handOffSheet.text} sheet={core.handOffSheet} onClose={core.closeHandOffSheet} />}
                 </div>
+              </TopbarReturnProvider>
               </AppContext.Provider>
               </AppStoreContext.Provider>
             </ModelSettingsContext.Provider>

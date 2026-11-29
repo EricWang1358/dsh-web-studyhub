@@ -687,7 +687,7 @@ function ReviewView({ feedback }) {
   ), [data, run, sessionCoach, continueTo, dailyPlan]);
   const context = useMemo(() => ({
     label: learn.trailLabel,
-    onReturn: learn.returnFromContext,
+    onReturn: learn.trailLabel ? learn.returnFromContext : undefined,
     detour,
     onReturnFromDetour: learn.returnFromDetour,
     kind: learn.trailPage,

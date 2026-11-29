@@ -4,6 +4,7 @@ import { Chip } from "../components/index.js";
 import ModelSetupGate from "../ModelSetupGate.jsx";
 import { reviewEntryKey } from "../async.js";
 import TeachingStatus from "./TeachingStatus.jsx";
+import TeachingPanel from "./TeachingPanel.jsx";
 import { LazyRetellPanel as RetellPanel, LazySimilarTry as SimilarTry } from "./LazyLearningLoop.jsx";
 import { companionSlideButtonLabel, openCompanionTarget, resolveCompanionTarget } from "../companions/companion-ref.js";
 
@@ -12,17 +13,22 @@ import { companionSlideButtonLabel, openCompanionTarget, resolveCompanionTarget 
    panel instead, where it is the next step). Each needs the model except 试一道同类题's finder: without one the model gate shows in place of a call. */
 
 /** session: useReviewSession(); data: the snapshot; model: modelReadiness(data); onModelSettings; openModal: the app's modal opener (sources). */
-export default function LearningActions({ session, data, model, onModelSettings, openModal, hideSimilar = false }) {
+export default function LearningActions({ session, data, model, onModelSettings, openModal, hideReturn }) {
   const { run, entry, teachingBusy, teachingError, actions } = session;
   const teaching = entry.teaching;
   const key = reviewEntryKey(run);
   const [gate, setGate] = useState(false);
-  const [retell, setRetell] = useState(false);
-  useEffect(() => { setGate(false); setRetell(false); }, [key]);
+  const [activity, setActivity] = useState(null);
+  const active = activity ?? (teaching ? "teaching" : "");
   useEffect(() => { if (model.ready) setGate(false); }, [model.ready]);
   if (!run.feedback || run.mode === "exam") return null;
   const language = uiLocale().startsWith("en") ? "en" : "zh";
-  const teach = (mode) => { if (!model.ready) setGate(true); else if (!teachingBusy) actions.teachingAct("teach.start", { mode, language }); };
+  const teach = (mode) => {
+    setActivity("teaching");
+    if (teaching?.mode === mode) return;
+    if (!model.ready) setGate(true);
+    else if (!teachingBusy) actions.teachingAct("teach.start", { mode, language });
+  };
   const citations = run.solution?.citations || [];
   const hasCitedSource = citations.some((cite) => cite?.sourceId && (!Array.isArray(data?.sources) || data.sources.some((item) => item.id === cite.sourceId)));
   const calculationAvailable = hasCitedSource || teaching?.mode === "calculation";
@@ -45,20 +51,30 @@ export default function LearningActions({ session, data, model, onModelSettings,
   return (
     <>
       <div className="assist-actions" aria-label={ui("引导学习方式")}>
-        {openCompanion && (
-          <Chip onClick={openCompanion}>
-            {companionTarget.label ? uiFormat("打开伴学页 · {0}", [companionTarget.label]) : companionSlideButtonLabel(companionTarget)}
-          </Chip>
-        )}
-        <Chip selected={teaching?.mode === "understanding"} onClick={() => teach("understanding")}>{ui("逐步理解")}</Chip>
-        <Chip selected={teaching?.mode === "calculation"} disabled={!calculationAvailable} title={!calculationAvailable ? ui("这道题没有关联原文资料，无法使用计算题引导练习") : undefined} onClick={() => { if (calculationAvailable) teach("calculation"); }}>{ui("计算题引导练习")}</Chip>
-        <Chip selected={retell} data-usage="review.retell" onClick={() => setRetell((open) => !open)}>{ui("用自己的话讲一遍")}</Chip>
-        {!teaching && <TeachingStatus busy={teachingBusy} failure={teachingError} onCancel={actions.cancelTeaching} onRetry={actions.retryTeaching} />}
-        {!teaching?.complete && !hideSimilar && <SimilarTry session={session} data={data} model={model} onModelSettings={onModelSettings} />}
+        <Chip selected={active === "teaching" && teaching?.mode === "understanding"} onClick={() => teach("understanding")}>{ui("逐步理解")}</Chip>
+        <Chip selected={active === "retell"} data-usage="review.retell" onClick={() => { setGate(false); setActivity(active === "retell" ? "" : "retell"); }}>
+          {ui("用自己的话讲一遍")}
+        </Chip>
+        {!(active === "teaching" && teaching?.complete) && <SimilarTry session={session} data={data} model={model} onModelSettings={onModelSettings} hideReturn={hideReturn}
+          showDetails={active === "similar" || active === ""}
+          onActivate={() => { setGate(false); setActivity("similar"); }} />}
       </div>
-      {gate && !model.ready && <ModelSetupGate variant="inline" feature="welcome" model={model} onOpenSettings={onModelSettings} />}
-      {retell && <RetellPanel key={key} op="teach.retell" args={{ deckId: run.deckId, cardId: run.card.id }} draftKey={`card:${run.deckId}:${run.card.id}`}
-        model={model} onModelSettings={onModelSettings} onSource={citations.length ? openCite : undefined} onClose={() => setRetell(false)} />}
+      {active === "teaching" && <>
+        {gate && !model.ready && <ModelSetupGate variant="inline" feature="welcome" model={model} onOpenSettings={onModelSettings} />}
+        {!teaching && <TeachingStatus busy={teachingBusy} failure={teachingError} onCancel={actions.cancelTeaching} onRetry={actions.retryTeaching} />}
+        <TeachingPanel session={session} data={data} model={model} onModelSettings={onModelSettings} hideReturn={hideReturn} />
+      </>}
+      {active === "retell" && <RetellPanel key={key} op="teach.retell" args={{ deckId: run.deckId, cardId: run.card.id }} draftKey={`card:${run.deckId}:${run.card.id}`}
+        model={model} onModelSettings={onModelSettings} onSource={citations.length ? openCite : undefined} onClose={() => setActivity("")} />}
+      {(openCompanion || calculationAvailable) && <details className="post-answer-more">
+        <summary className="post-answer-more__summary">{ui("其他巩固方式")}</summary>
+        <div className="assist-actions">
+          {calculationAvailable && <Chip selected={active === "teaching" && teaching?.mode === "calculation"} onClick={() => teach("calculation")}>{ui("计算题引导练习")}</Chip>}
+          {openCompanion && <Chip onClick={openCompanion}>
+            {companionTarget.label ? uiFormat("打开伴学页 · {0}", [companionTarget.label]) : companionSlideButtonLabel(companionTarget)}
+          </Chip>}
+        </div>
+      </details>}
     </>
   );
 }

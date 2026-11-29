@@ -154,7 +154,8 @@ test('文字 | 原始 PDF: the original opens at the page being read and is reme
   await page.goto(running.server.url);
   await page.getByRole('button', { name: '开始今日学习' }).first().click();
   await page.locator('.review-page').waitFor({ timeout: 30000 });
-  await page.getByRole('button', { name: '去资料选页做题' }).click();
+  await page.locator('.review-more-trigger').click();
+  await page.getByRole('menuitem', { name: '去资料选页做题' }).click();
   await viewer.waitFor({ timeout: 30000 });
   await viewer.locator('.reader-section[data-study-page]').first().waitFor({ timeout: 30000 });
   await page.waitForTimeout(800);
