@@ -669,6 +669,8 @@
   "写笔记": "Write a note",
   "修题": "Improve question",
   "斩掉此题": "Retire question",
+  "进行中的模拟考试里的题不能斩，交卷之后再斩": "A question of a running mock exam cannot be retired. Hand the exam in first",
+  "这道题正在批改，等结果出来再斩": "This question is being graded. Retire it once the result is in",
   "上一题": "Previous question",
   "学习库与模型": "Library & model",
   "陪学记住的学习目标和画像只保存在这个学习库文件里，用来让变式题和建议更贴近你。模型调用使用最低思考档位。": "The coach’s learning goal and profile stay in this library and help personalise variations and suggestions. Model calls use the lowest reasoning setting.",

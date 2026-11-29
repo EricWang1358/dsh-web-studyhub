@@ -465,7 +465,7 @@ export default function QuestionRun({ session, data, coachProps, links = {}, con
             <>
               <FlipCard key={`flip:${run.id}:${run.index}:${run.card.id}`} run={run} showBack={showBack} flipCard={flipCard} enOn={enOn} />
               <SmoothHeight className={"flash-follow" + (flashGrading ? " is-grading" : "")} ref={flashGrading ? gradeRow : undefined} key={`follow:${run.id}:${run.index}:${run.card.id}`}>
-              {run.card.kind === "open" && !run.revealed && !showBack && (
+              {(run.card.kind === "open" || voice.aiFlash) && !run.revealed && !showBack && (
                 <OpenResponseField grading={run.grading} value={response} onChange={actions.setResponse} onFlip={flipCard} />
               )}
               {voice.answer}

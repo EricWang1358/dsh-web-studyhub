@@ -209,7 +209,7 @@ export function shortcutAction(event, ctx) {
   const taskCard = run.mode !== 'flashcard' && run.card.kind === 'task';
   const flipsOnly = !choice && !isCloze && !rubricCard && !taskCard;
   const revealedNow = !!(run.revealed || ctx.showBack);
-  if (!choice && !isCloze && !taskCard && revealedNow && !run.feedback && /^[0-5]$/.test(event.key)) return result({ type: 'answer', args: { grade: Number(event.key) } }, true);
+  if (!choice && !isCloze && !rubricCard && !taskCard && revealedNow && !run.feedback && /^[0-5]$/.test(event.key)) return result({ type: 'answer', args: { grade: Number(event.key) } }, true);
   if (event.key === 'Enter') {
     if (run.feedback || run.grading) return result({ type: 'move', direction: 1 }, true);
     if (choice && run.card.multiple && ctx.selected.length) return result({ type: 'answer', args: { selected: ctx.selected } }, true);
