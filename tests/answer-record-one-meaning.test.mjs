@@ -9,6 +9,8 @@ import { initialReview, schedule } from '../lib/domain.js';
 import { studyMap, wrongBook } from '../lib/insights.js';
 import { stageEvidenceCounts } from '../lib/course-method-progress.js';
 import { startPracticeRun } from '../lib/daily-plan/practice-run.js';
+import { extractLearnerPace } from '../lib/pace/forecast.js';
+import { observedPracticeMinutes } from '../lib/daily-plan/tasks.js';
 import { commitRubricGrade } from '../lib/rubric-grading.js';
 import { PROCESS_BOOT } from '../lib/contexts/study/grading-marker.js';
 import { masteryAtStart, masteryBefore, masteryView, scopeSummary } from '../lib/run-mastery.js';
@@ -232,4 +234,17 @@ test('a self-reported task is restored into the daily queue as reported, not as 
   assert.equal(restored.feedback.correct, false, 'a self-report is not a pass');
   assert.equal(restored.feedback.level, 'new', 'it reads at the level the map shows: not learned yet');
   assert.equal(restored.revealed, false, 'the solution was not shown');
+});
+
+/* Every reader of "was this a prerequisite credit" and "was this a self-report" reads the shared rule, so a record carries one meaning. */
+const creditMarkers = [{ implicit: true }, { credited: true }, { assessment: 'prerequisite' }];
+
+test('the pace estimate and the daily-plan practice time leave out a prerequisite credit whichever marker it carries', () => {
+  const NOW = Date.parse('2026-11-20T12:00:00Z');
+  for (const marker of creditMarkers) {
+    const credit = { id: 'c', runId: 'r', deckId: 'd', quiz_id: 'q', grade: 4, assessment: 'graded', timestamp: '2026-11-20T09:00:00Z', elapsed_ms: 60000, ...marker };
+    assert.equal(extractLearnerPace([credit], { now: NOW }).attempts14d, 0, `the pace estimate does not count ${JSON.stringify(marker)}`);
+    const state = { runs: [{ id: 'r', dailyPlanTaskId: 'plan' }], attempts: [credit] };
+    assert.equal(observedPracticeMinutes(state, { id: 'plan', learningTask: { kind: 'practice' } }), undefined, `the practice time does not count ${JSON.stringify(marker)}`);
+  }
 });
