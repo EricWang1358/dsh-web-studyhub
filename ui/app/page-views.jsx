@@ -501,7 +501,7 @@ function DraftView() {
   return (
     <Draft data={data} draft={draft} draftLoaded={draftLoaded} setDraft={set.setDraft}
       draftText={draftText} setDraftText={set.setDraftText} jsonMode={jsonMode} setJsonMode={set.setJsonMode} openDraft={drafts.openDraft}
-      topUpDraft={drafts.topUpDraft} openSourceAt={openSourceAt} onOpenPublished={openDeck} onStartPublished={enterRun} clearRecovery={drafts.clearRecovery}
+      topUpDraft={drafts.topUpDraft} openSourceAt={openSourceAt} onOpenPublished={openDeck} onStartPublished={enterRun} onOpenTask={nav.show.task} clearRecovery={drafts.clearRecovery}
       setPage={nav.navigate} setModal={set.setModal}
       blankCard={drafts.blankCard} patchCard={drafts.patchCard} parseDraft={parseDraft} />
   );

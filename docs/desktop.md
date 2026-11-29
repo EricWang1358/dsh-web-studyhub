@@ -110,8 +110,22 @@ Good to know about CLI backends:
 StudyHub Desktop has no DSH main chat. To talk to an AI, select **Open agy in the library** (or codex) on the local CLI card in **Settings › Library & model**: StudyHub first copies an opening note to the clipboard, then opens a command-line window of its own with the library folder you picked as the current folder and the CLI ready to chat. Paste the note into the new window and press Enter: the CLI then knows the library's path and reads and writes it only through the bundled `study-cli.mjs`, run with the bundled node; if the clipboard refuses, the card shows the note for you to copy. Snap it beside StudyHub with `Win + ←` / `Win + →`; what **Copy prompt** puts on the clipboard automatically appends the current library path and a command that runs StudyHub Desktop's bundled `study-cli.mjs` with the app's own portable node, no Node.js install needed (`resources\runtime\scripts\study-cli.mjs`), so you can paste it straight in and let the external CLI read and update the library through StudyHub's file locks without hand-editing `.dsh-study/`.
 
 - Only a CLI detected as ready has this button; the program opened is the detected one, and the folder is always the current library.
-- The CLI can read and change the files in your library directly, and StudyHub does not check those changes. Back up the library before you let it edit decks or materials.
+- For bank maintenance, use the command in the opening note. Direct file edits bypass StudyHub’s checks and file lock.
 - When the library is on a network drive, or a path contains any of `" % ^ ! & | < >`, the window is not opened; the interface tells you to open a command line yourself, go to the library folder and run the CLI there.
+
+#### Maintain a question bank from chat
+
+Try “Import the questions from this exam as a draft for Biology. Check it and tell me which questions need work.” The opening note directs the agent to `library.context` with `{"area":"bankMaintenance"}`. The same contract is available to the DSH main chat.
+
+| Task | Checked action |
+| --- | --- |
+| Draft existing questions | `deck.import` with `draft:true`. Keep the returned draft ID and version. An existing deck with the same title, folder and course can become the destination. If all questions are duplicates, the receipt reports skips and no new draft. For newly generated questions, use **Generate** in the app with a configured model. |
+| Edit a saved draft | Read `draft.get` and use `draft.save` with its ID and version. |
+| Check without publishing | `draft.check` checks the exact saved version against the current materials and destination. It reports problems by question and identifies questions still awaiting independent review. This works offline. |
+| Publish reviewed questions | Open the saved draft and choose **More → Check before publishing → Publish deck only**. The configured model reviews pending questions. Questions without a passing review stay in a draft. The task reports the result and practice can start later. |
+| Maintain an existing deck | The `cards` contract covers edits and undo. The `organization` contract covers splitting, merging, archiving and confirmed deletion. |
+
+You can close the check and keep editing. An outside agent can publish questions that already passed independent review when you explicitly ask. Its standalone `study-cli` process has no model of its own. Answers, grading and submission remain learner actions in the panel.
 
 ## Library folder and sharing with DSH
 
