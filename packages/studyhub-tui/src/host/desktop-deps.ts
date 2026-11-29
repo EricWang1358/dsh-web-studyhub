@@ -176,7 +176,7 @@ export interface DesktopDeps {
   localizeProviders(providers: ProbeResult[], language?: string): ProbeResult[];
   createAgyCompleteAdapter(config: unknown, opts: { runner: ProcessRunner; timeoutMs?: number }): CompleteFn | undefined;
   createCodexCompleteAdapter(config: unknown, opts: { runner: ProcessRunner; timeoutMs?: number }): CompleteFn | undefined;
-  createOpenAiCompleteAdapter(config: unknown, opts?: { fetch?: typeof fetch; timeoutMs?: number }): CompleteFn | undefined;
+  createOpenAiCompleteAdapter(config: unknown, opts?: { fetch?: typeof fetch; timeoutMs?: number; language?: 'zh' | 'en' }): CompleteFn | undefined;
   probeAgyModels(runner: ProcessRunner, executablePath: string): Promise<unknown>;
   probeCliVersion(runner: ProcessRunner, executablePath: string): Promise<unknown>;
   probeCodexAuth(runner: ProcessRunner, executablePath: string): Promise<unknown>;

@@ -606,7 +606,8 @@ export async function createTuiHost(options: CreateTuiHostOptions = {}): Promise
     }
     return deps.createOpenAiCompleteAdapter(
       { ...config.openai, reasoningEffort: config.reasoningEffort || '' },
-      options.fetch ? { fetch: options.fetch } : undefined,
+      // `language`: the adapter says its own error sentences in the one it was built with.
+      { language, ...(options.fetch ? { fetch: options.fetch } : {}) },
     );
   }
 

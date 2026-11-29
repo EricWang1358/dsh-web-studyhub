@@ -603,6 +603,19 @@ describe('agy-first auto-selection', () => {
     }
   });
 
+  test('a streamed API error is said in the interface language, and follows a language switch', async () => {
+    const box = await sandbox('sse-error-language', { OPENAI_API_KEY: 'sk-openai-sse-0002' });
+    const refuse = async () => new Response(JSON.stringify({ error: { message: 'bad key' } }), { status: 401, headers: { 'content-type': 'application/json' } });
+    const host = await H.createTuiHost({ launchExternal: recordLaunch, env: box.env, home: box.home, libraryRoot: box.libraryRoot, providerDiscovery: fakeDiscovery({ agyReady: false }), awaitAutoProbe: true, fetch: refuse, language: 'en' });
+    try {
+      await assert.rejects(host.streamComplete({ system: 'sys', prompt: 'hi' }), (error) => /The model service replied HTTP 401/.test(error.message) && !/[一-鿿]/.test(error.message));
+      host.setLanguage('zh');
+      await assert.rejects(host.streamComplete({ system: 'sys', prompt: 'hi' }), (error) => /模型服务回复 HTTP 401/.test(error.message));
+    } finally {
+      await host.dispose();
+    }
+  });
+
   test('dispose during a slow probe returns promptly', async () => {
     const box = await sandbox('dispose-probe');
     const host = await H.createTuiHost({ launchExternal: recordLaunch, env: box.env, home: box.home, libraryRoot: box.libraryRoot, providerDiscovery: fakeDiscovery({ delayMs: 150 }) });
