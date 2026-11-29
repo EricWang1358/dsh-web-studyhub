@@ -195,6 +195,7 @@ export function ClozeQuestion({ run, clozeValues, clozeFocusTick, enOn, enStem, 
         onMarkEquivalent={canMarkEquivalent ? () => reviewAct("review.grade.adjust", { entryIndex: run.index, clozeEquivalent: true }) : undefined}
         equivalentBusy={busy}
       />
+      {enOn && run.card?.cloze?.contextTranslation && <EnBlock text={run.card.cloze.contextTranslation} />}
       {enOn && (enStem?.clozeText || enStem?.prompt) && (
         <EnBlock text={String(enStem.clozeText || enStem.prompt).replace(/\{\{[^{}]+\}\}/g, "＿＿")} />
       )}

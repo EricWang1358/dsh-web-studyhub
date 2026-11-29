@@ -242,7 +242,7 @@ test('lookback-recall pure helpers mask cloze prompts and aggregate mistake reas
     card: {
       kind: 'cloze',
       prompt: 'Complete {{theorem}} identity.',
-      cloze: { text: 'Bayes links {{posterior}} to prior.', blanks: [{ id: 'posterior' }] },
+      cloze: { text: 'Bayes links {{posterior}} to prior.', blanks: [{ id: 'posterior' }], context: 'Complete {{theorem}} identity.' },
     },
   };
   assert.equal(maskedPromptOf(clozeRow), 'Complete ＿＿ identity.');

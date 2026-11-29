@@ -24,15 +24,18 @@ export function reasonLabelOf(reasonId) {
 
 const maskBlanks = (text) => String(text ?? '').replace(/\{\{[^{}]+\}\}/g, '＿＿');
 
-/** Prompt text safe for blind recall: strips `{{id}}` cloze markers so answers never leak before reveal. */
+const clozeSentence = (row) => (row?.card?.kind === 'cloze' ? String(row.card.cloze?.text ?? '') : '');
+
+/** Prompt text safe for blind recall: strips `{{id}}` cloze markers so answers never leak before reveal. A cloze card draws its sentence
+ * (maskedClozeTextOf) and besides it only the background the host let through (cloze-text.js clozeContext), never its raw prompt. */
 export function maskedPromptOf(row) {
+  if (clozeSentence(row).trim()) return maskBlanks(row.card.cloze.context ?? '');
   return maskBlanks(row?.card?.prompt ?? row?.prompt ?? '');
 }
 
 /** Masked cloze body for fill-in-the-blank rows when veiled, or '' when absent or identical to prompt. */
 export function maskedClozeTextOf(row) {
-  if (row?.card?.kind !== 'cloze') return '';
-  const text = maskBlanks(row?.card?.cloze?.text ?? '');
+  const text = maskBlanks(clozeSentence(row));
   if (!text.trim() || text === maskedPromptOf(row)) return '';
   return text;
 }
