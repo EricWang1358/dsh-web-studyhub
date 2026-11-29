@@ -1,17 +1,23 @@
-import React, { forwardRef, useMemo, useRef, useState } from 'react';
+import React, { forwardRef, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Select as Base } from '@base-ui/react/select';
 import { cx } from './css.js';
 import Icon from './Icon.jsx';
-import { SelectFrame } from './Select.jsx';
 import { flattenOptions, isGroup } from './option-list.js';
 import { TriggerTip, TriggerValue, chosenOption, indexOfValue, mergeRefs, popupHost, wrapsLabels } from './option-parts.jsx';
 
 /* Select on Base UI (loaded lazily by Select.jsx). Options carry their position in the flat list as their Base UI value, so '' / numbers /
    duplicates in the caller's values need no special case; the caller's value is looked up on the way in and out. */
-const SelectImpl = forwardRef(function SelectImpl({ options = [], value, onChange, placeholder, valueLabel, disabled, invalid, required, className, name, ...rest }, ref) {
+const SelectImpl = forwardRef(function SelectImpl({ options = [], value, onChange, placeholder, valueLabel, disabled, invalid, required, className, name, openOnLoad, setOpenOnLoad, ...rest }, ref) {
   const trigger = useRef(null);
-  // Re-renders when it opens: the popup's host is found from the trigger at that moment (Base UI keeps the open state itself), and the trigger's tooltip steps aside.
+  // Wait until the trigger exists so a requested open uses the correct popup host and anchor.
   const [open, setOpen] = useState(false);
+  useLayoutEffect(() => {
+    if (!openOnLoad) return;
+    setOpenOnLoad(false);
+    if (disabled) return;
+    trigger.current?.focus({ preventScroll: true });
+    setOpen(true);
+  }, [openOnLoad, setOpenOnLoad, disabled]);
   const flat = useMemo(() => flattenOptions(options), [options]);
   const chosen = indexOfValue(flat, value);
   const tree = flat.some((option) => (option.level || 1) > 1);
@@ -29,7 +35,7 @@ const SelectImpl = forwardRef(function SelectImpl({ options = [], value, onChang
     ? <Base.Group key={`g${at}`} className="sh-pop__group"><Base.GroupLabel className="sh-pop__group-label">{entry.group}</Base.GroupLabel>{entry.options.map((option) => item(option, position++))}</Base.Group>
     : item(entry, position++)));
   return (
-    <Base.Root value={chosen >= 0 ? String(chosen) : null} onValueChange={changed} onOpenChange={setOpen} disabled={disabled} required={required} modal={false}>
+    <Base.Root value={chosen >= 0 ? String(chosen) : null} onValueChange={changed} open={open} onOpenChange={setOpen} disabled={disabled} required={required} modal={false}>
       <TriggerTip flat={flat} chosen={chosenOption(flat, value, valueLabel)} open={open}>
         <Base.Trigger ref={mergeRefs(ref, trigger)} aria-invalid={invalid || undefined} {...rest} className={cx('sh-input sh-select__trigger', className)}>
           <Base.Value className="sh-select__valuebox" placeholder={placeholder}>{() => <TriggerValue option={chosenOption(flat, value, valueLabel)} placeholder={placeholder} />}</Base.Value>
@@ -48,8 +54,3 @@ const SelectImpl = forwardRef(function SelectImpl({ options = [], value, onChang
 });
 
 export default SelectImpl;
-
-/** For a surface that needs an interactive trigger on first paint. Import directly so the popup code loads with that surface. */
-export const EagerSelect = forwardRef(function EagerSelect({ name, ...props }, ref) {
-  return <SelectFrame name={name} value={props.value}><SelectImpl ref={ref} {...props} /></SelectFrame>;
-});

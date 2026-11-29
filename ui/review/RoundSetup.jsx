@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ui, uiFormat, errorMessage } from '../i18n.js';
-import { Button, Field, Hint, IconButton, NumberInput, Popover, SegmentedControl, useToast } from '../components/index.js';
-import { EagerSelect } from '../components/select-impl.jsx';
+import { Button, Field, Hint, IconButton, NumberInput, Popover, SegmentedControl, Select, useToast } from '../components/index.js';
 import { cx } from '../components/css.js';
 import { useInjectCss } from '../shared.js';
 import { useStudy } from '../study-context.jsx';
@@ -100,7 +99,7 @@ function Form({ data, context, chapterRefs, onStart, close }) {
     </Field>
     {chapters.length > 0 && (
       <Field label={ui('只练某章')} width="full">
-        <EagerSelect name="round-chapter" value={picked.chapter ? JSON.stringify([picked.chapter.deckId, picked.chapter.topic]) : ''}
+        <Select name="round-chapter" value={picked.chapter ? JSON.stringify([picked.chapter.deckId, picked.chapter.topic]) : ''}
           onChange={(value) => setChoice((current) => ({ ...current, chapter: chapters.find((item) => item.value === value)?.ref ?? null }))}
           options={[{ value: '', label: ui('整个范围') }, ...chapters.map((item) => ({ value: item.value, label: item.label }))]} />
       </Field>

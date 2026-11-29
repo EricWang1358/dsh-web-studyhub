@@ -92,6 +92,7 @@ test('the first chapter-picker click opens the list while lazy Select code is de
     await openPopover(page);
     const trigger = panel(page).getByRole('combobox', { name: WORDS.en.chapter });
     await trigger.click({ timeout: 10000 });
+    assert.equal(await trigger.getAttribute('aria-busy'), 'true', 'the loading trigger held onto the first click');
     chunk.resolve();
     const option = page.getByRole('option', { name: 'New chapter' });
     await option.waitFor({ timeout: 5000 });

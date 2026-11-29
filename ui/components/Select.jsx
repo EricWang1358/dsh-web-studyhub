@@ -1,4 +1,4 @@
-import React, { Suspense, forwardRef, lazy, useMemo } from 'react';
+import React, { Suspense, forwardRef, lazy, useMemo, useState } from 'react';
 import css from './select.css';
 import fieldCss from './fields.css';
 import { useComponentCss, cx } from './css.js';
@@ -10,12 +10,6 @@ import { TriggerTip, TriggerValue, chosenOption } from './option-parts.jsx';
    chunk: the trigger below is drawn at once, in the same look, and is replaced by the real one when the chunk arrives (the first Select
    on a page starts the load). Base UI appears only in select-impl.jsx and combobox-impl.jsx; pages import from ui/components. */
 const Impl = lazy(() => import('./select-impl.jsx'));
-
-export function SelectFrame({ name, value, children }) {
-  useComponentCss(css, 'study-select');
-  useComponentCss(fieldCss, 'study-fields');
-  return <>{children}{name !== undefined && <input type="hidden" name={name} value={value ?? ''} />}</>;
-}
 
 /** A closed trigger without Base UI: what shows until the popup code loads, and what a server render draws. It carries the same id and
     label wiring, so a Field's label already points at it. */
@@ -45,14 +39,35 @@ export const TriggerShell = forwardRef(function TriggerShell({ options, value, p
  * returns focus to the trigger. The popup is as wide as the trigger and as tall as the room below (or above) allows.
  */
 export const Select = forwardRef(function Select(props, ref) {
-  // onChange is the popup's; the closed shell has nothing to report.
+  useComponentCss(css, 'study-select');
+  useComponentCss(fieldCss, 'study-fields');
+  // The loading trigger accepts the first activation so it can open the list when the popup code is ready.
+  const [openOnLoad, setOpenOnLoad] = useState(false);
   const { options = [], value, placeholder, valueLabel, disabled, invalid, required, className, name, onChange, ...rest } = props;
+  const requestOpen = (event) => {
+    rest.onClick?.(event);
+    if (!event.defaultPrevented) setOpenOnLoad(true);
+  };
+  const handleKey = (event) => {
+    rest.onKeyDown?.(event);
+    if (event.defaultPrevented) return;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      setOpenOnLoad(true);
+    } else if (event.key === 'Escape' && openOnLoad) {
+      event.preventDefault();
+      event.stopPropagation();
+      setOpenOnLoad(false);
+    }
+  };
   return (
-    <SelectFrame name={name} value={value}>
+    <>
       <Suspense fallback={<TriggerShell ref={ref} options={options} value={value} placeholder={placeholder} valueLabel={valueLabel} disabled={disabled} invalid={invalid}
-        required={required} className={className} {...rest} />}>
-        <Impl ref={ref} {...props} name={undefined} />
+        required={required} className={className} {...rest} onClick={requestOpen} onKeyDown={handleKey} aria-busy={openOnLoad || rest['aria-busy']}
+        onBlur={(event) => { rest.onBlur?.(event); setOpenOnLoad(false); }} />}>
+        <Impl ref={ref} {...props} name={undefined} openOnLoad={openOnLoad} setOpenOnLoad={setOpenOnLoad} />
       </Suspense>
-    </SelectFrame>
+      {name !== undefined && <input type="hidden" name={name} value={value ?? ''} />}
+    </>
   );
 });

@@ -6,6 +6,6 @@ const stub = fileURLToPath(new URL('./native-select-stub.jsx', import.meta.url))
 export const nativeSelects = {
   name: 'native-selects',
   setup(build) {
-    build.onResolve({ filter: /(^|\/)(Select|Combobox|select-impl)\.jsx$/ }, () => ({ path: stub }));
+    build.onResolve({ filter: /(^|\/)(Select|Combobox)\.jsx$/ }, () => ({ path: stub }));
   },
 };

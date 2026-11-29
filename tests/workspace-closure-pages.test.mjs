@@ -19,6 +19,8 @@ const MAX_WAVES = 6;
 const ON_DEMAND = ['ui/Exam.jsx', 'ui/Board.jsx', 'ui/Dashboard.jsx', 'ui/book/BookPage.jsx', 'ui/outline/CourseOutline.jsx', 'ui/exam-prep/ExamPrep.jsx',
   'ui/LiveClass.jsx', 'ui/AudioDashboard.jsx', 'ui/BlogNotes.jsx', 'ui/Skeleton.jsx', 'ui/Workflows.jsx', 'ui/Graph.jsx', 'ui/tasks/TaskConsole.jsx',
   'ui/guided-study/GuidedStudyWorkbench.jsx',
+  // The chapter picker accepts input through its lightweight trigger while the Select popup loads (#1901).
+  'ui/components/select-impl.jsx',
   // #1778's manual-conversion guide: shown under a failed PDF conversion (ui/pdf-external-guide-lazy.jsx), in the PDF panel and in Settings, never on the daily path.
   'ui/PdfExternalConvertGuide.jsx',
   // The 're-segment with AI' dialog of a row on the sources page (ui/document-preview/reader/outline-dialog-lazy.jsx): with it went OutlineAssist, its segment dialog and
