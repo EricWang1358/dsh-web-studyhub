@@ -136,7 +136,7 @@ export default function BookPage({ data, onBack, backLabel = '', onReturnBack = 
     }
     return points;
   }, [book, confusableDrillOn]);
-  const openConfusable = useCallback(pair => setDialog({ pair }), []);
+  const openConfusableDialog = useCallback(pair => setDialog({ pair }), []);
   const practiceConfusable = async pair => {
     const keys = [...new Set(pair.hids.map(hid => rowOf(rows, hid)?.key).filter(Boolean))];
     if (keys.length < 2 || !onPractice) return;
@@ -213,7 +213,7 @@ export default function BookPage({ data, onBack, backLabel = '', onReturnBack = 
     [act, course, courseName, notify]);
   const handlers = useBookHandlers({ call, act, course, notify, book, setBook, rows, reload, remember: where.remember, onPractice, onCreate, onOpenSource,
     onCreateFromPoint: inlinePracticeOn ? onCreateFromPoint : null,
-    pairsByPoint, openConfusable,
+    pairsByPoint, openConfusableDialog,
     modelReady: model.ready, model, onBack, ai: ai.actions, foldAi: aiFold.fold, onPlace: placeSection, goTo: where.goTo, inlinePractice: inlineController,
     evidenceByHid: evidence.byHid, onEvidenceChanged: evidence.refresh, courses: data?.courses, decks: data?.decks, sources: data?.sources,
     openModal, openModel, canChat, rescueJobs: rescue.jobs, onStartRescue: rescue.start,

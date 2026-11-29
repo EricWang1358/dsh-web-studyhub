@@ -36,13 +36,13 @@ export const qaAddFailureText = failure => (failure?.code === 'course-book-rebui
 export default function BookQaButton({ refOf, book, onChanged }) {
   const [working, setWorking] = useState(false), [error, setError] = useState('');
   const added = book.hasFollowup(refOf);
-  const run = async () => {
+  const toggleFollowup = async () => {
     setWorking(true); setError('');
     try { if (added) await book.remove(refOf); else await book.add(refOf); onChanged?.(); } catch (failure) { setError(qaAddFailureText(failure)); } finally { setWorking(false); }
   };
   return (
     <span className="book-qa-button">
-      <Button variant="link" size="sm" icon={added ? 'check' : 'book'} className="book-qa-button__go" data-book-qa={added ? 'added' : 'add'} busy={working} onClick={run}>
+      <Button variant="link" size="sm" icon={added ? 'check' : 'book'} className="book-qa-button__go" data-book-qa={added ? 'added' : 'add'} busy={working} onClick={toggleFollowup}>
         {added ? ui('已加入 · 撤回') : ui('加入复习全书')}</Button>
       {error && <InlineMessage tone="error">{error}</InlineMessage>}
     </span>
