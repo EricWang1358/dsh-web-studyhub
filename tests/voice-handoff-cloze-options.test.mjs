@@ -48,6 +48,7 @@ test('the pack text shows the same questions and answers, in both languages', ()
     const markdown = pack(cards(), language).markdown;
     assert.doesNotMatch(markdown, /undefined/);
     assert.match(markdown, /REAL_ANSWER/);
+    assert.match(markdown, language === 'en' ? /\(also accepted: the Sun, Sol\)/ : /（也接受：the Sun、Sol）/, language);
     assert.doesNotMatch(markdown, /STRAY_OPT/);
   }
 });
