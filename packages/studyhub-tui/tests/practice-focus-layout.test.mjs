@@ -15,11 +15,14 @@ after(() => {
   unregisterTsx?.();
 });
 
-const [{ AppShell, shellLayout }, { ReviewView }, { useTuiStore, DEFAULT_PREFERENCES }] = await Promise.all([
-  import('../src/shell/AppShell.tsx'),
-  import('../src/views/review/ReviewView.tsx'),
-  import('../src/state/store.ts'),
-]);
+const [{ AppShell, shellLayout }, { ReviewView }, { useTuiStore, DEFAULT_PREFERENCES }, { FSRS_GRADES, cardLevelLabel, cardLevelTag }, { planRatingRow }] =
+  await Promise.all([
+    import('../src/shell/AppShell.tsx'),
+    import('../src/views/review/ReviewView.tsx'),
+    import('../src/state/store.ts'),
+    import('../src/grade-scale.ts'),
+    import('../src/views/review/ReviewCardChrome.tsx'),
+  ]);
 
 const FLASHCARD = { id: 'c1', kind: 'flashcard', topic: '进程', prompt: '进程和线程的区别是什么？', answer: '进程是资源分配单位。' };
 
@@ -173,15 +176,47 @@ test('after the flip the answer and the six rating keys read as plain rows, and 
   );
   assert.match(frame, /参考答案: 进程是资源分配单位。/u);
   assert.match(frame, /记得怎么样/u);
-  assert.match(frame, /0 忘了\s+1 重来\s+2 模糊\s+3 困难\s+4 良好\s+5 简单/u, `rating keys are not one plain row:\n${frame}`);
+  // The words are the shared grade table's, never a second spelling of them.
+  const row = FSRS_GRADES.map((g) => `${g.key} ${g.labelZh}`).join('\\s+');
+  assert.match(frame, new RegExp(row, 'u'), `rating keys are not one plain row:\n${frame}`);
   assert.ok(!frame.includes('FSRS'), `the scheduling algorithm's name is shown to the learner:\n${frame}`);
+});
+
+test('the six rating keys stay on one line at 80 columns, in short words when the long ones do not fit', async (t) => {
+  const ui = mount({ ...FLASHCARD }, { columns: 80 });
+  t.after(() => ui.cleanup());
+  await ui.waitFor((s) => s.includes('翻开答案'), 'flip prompt');
+  ui.write(' ');
+  const frame = await ui.waitFor((s) => s.includes('参考答案') && /记得怎么样/u.test(s), 'rating at 80 columns');
+  const line = frame.split('\n').find((l) => l.includes(FSRS_GRADES[0].compactZh) || l.includes(FSRS_GRADES[0].labelZh));
+  assert.ok(line, `the rating row is missing:\n${frame}`);
+  for (const g of FSRS_GRADES) {
+    assert.ok(line.includes(g.key) && (line.includes(g.labelZh) || line.includes(g.compactZh)), `grade ${g.key} is not on the row:\n${frame}`);
+  }
+});
+
+test('planRatingRow picks the widest wording that fits and gives the next-review gaps only to a wide row', () => {
+  const columnsOf = (text) => [...text].reduce((w, ch) => w + (/[⺀-鿿]/u.test(ch) ? 2 : 1), 0);
+  const widthOf = (plan) =>
+    plan.items.reduce((n, item) => n + item.key.length + (plan.spaced ? 1 : 0) + columnsOf(item.word), 0) + plan.columnGap * 5;
+  const full = planRatingRow('zh', 100, false);
+  assert.deepEqual(full.items.map((i) => i.word), FSRS_GRADES.map((g) => g.labelZh));
+  const short = planRatingRow('zh', 50, false);
+  assert.deepEqual(short.items.map((i) => i.word), FSRS_GRADES.map((g) => g.compactZh));
+  for (const width of [50, 60, 70, 80, 100]) {
+    assert.ok(widthOf(planRatingRow('zh', width, false)) <= width, `zh row overflows at ${width}`);
+  }
+  const withGaps = planRatingRow('zh', 140, false, (index) => `${index + 1}天`);
+  assert.ok(withGaps.items.every((i) => i.gap), 'a wide row names when the card comes back');
+  const noGaps = planRatingRow('zh', 90, false, (index) => `${index + 1}天`);
+  assert.ok(noGaps.items.every((i) => !i.gap), 'a narrower row leaves the gaps out');
 });
 
 test('the mastery level after an answer is named in the reader language, not by its backend id', async (t) => {
   const ui = mount({ ...FLASHCARD, _revealed: true, _feedback: { correct: false, grade: 2, level: 'weak' } });
   t.after(() => ui.cleanup());
   const frame = await ui.waitFor((s) => s.includes('回答有误'), 'feedback line');
-  assert.match(frame, /回答有误\s+薄弱/u);
+  assert.match(frame, new RegExp(`回答有误\\s+${cardLevelLabel('weak', 'zh')}`, 'u'));
   assert.ok(!/\bweak\b/u.test(frame), `the backend id is shown:\n${frame}`);
 });
 
@@ -268,20 +303,15 @@ test('at 120 columns the AI explanation still opens full width, not squeezed bes
   );
 });
 
-test('masteryLevelLabel names every level once for both languages', async () => {
-  const { masteryLevelLabel, masteryLevelWord } = await import('../src/mastery-level.ts');
-  assert.deepEqual(
-    ['mastered', 'familiar', 'learning', 'weak', undefined].map((level) => masteryLevelWord(level, 'en')),
-    ['Mastered', 'Familiar', 'Learning', 'Weak', 'New'],
-  );
-  assert.equal(masteryLevelWord('weak', 'zh'), masteryLevelLabel('weak', 'zh'));
-  assert.deepEqual(
-    ['mastered', 'familiar', 'learning', 'weak', undefined].map((level) => masteryLevelLabel(level, 'zh')),
-    ['掌握', '熟悉', '学习', '薄弱', '新题'],
-  );
-  assert.deepEqual(
-    ['mastered', 'familiar', 'learning', 'weak', undefined].map((level) => masteryLevelLabel(level, 'zh', true)),
-    ['掌', '熟', '学', '弱', '新'],
-  );
-  assert.equal(masteryLevelLabel('weak', 'en'), 'WEAK');
+test('a mastery level has one name: the tags of the study map are built on the words the feedback line uses', () => {
+  const levels = ['mastered', 'familiar', 'learning', 'weak', 'new'];
+  for (const level of levels) {
+    assert.equal(cardLevelTag(level, 'zh'), cardLevelLabel(level, 'zh'), `zh tag of ${level}`);
+    assert.ok(cardLevelTag(level, 'en').length <= 4, `en tag of ${level} fits a tight row`);
+    assert.equal(cardLevelTag(level, 'zh', true).length, 1, `compact zh tag of ${level} is one character`);
+    assert.equal(cardLevelTag(level, 'en', true).length, 1, `compact en tag of ${level} is one letter`);
+  }
+  // A level the backend does not name reads as a new card, as the study map has always shown it.
+  assert.equal(cardLevelTag(undefined, 'zh'), cardLevelLabel('new', 'zh'));
+  assert.equal(cardLevelTag('older-custom-level', 'en'), cardLevelTag('new', 'en'));
 });

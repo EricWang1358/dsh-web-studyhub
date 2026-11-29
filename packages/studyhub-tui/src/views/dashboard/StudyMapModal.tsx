@@ -13,7 +13,7 @@ import { Modal, modalContentWidth } from '../../components/Modal.js';
 import { TextInput } from '../../components/TextInput.js';
 import { VirtualList, type VirtualListRenderContext } from '../../components/VirtualList.js';
 import { displayWidth, padDisplay, truncateDisplay } from '../../render/cjk.js';
-import { masteryLevelLabel } from '../../mastery-level.js';
+import { cardLevelTag } from '../../grade-scale.js';
 
 export interface StudyMapModalProps {
   host: HostClient;
@@ -945,8 +945,8 @@ export const StudyMapModal = memo(function StudyMapModal({
 
       if (row.kind === 'edge') {
         const tag = compact ? t(lang, '[链]', '[E]') : t(lang, '[前置]', '[EDGE]');
-        const preLvl = masteryLevelLabel(row.prereqLevel, lang, true);
-        const depLvl = masteryLevelLabel(row.depLevel, lang, true);
+        const preLvl = cardLevelTag(row.prereqLevel, lang, true);
+        const depLvl = cardLevelTag(row.depLevel, lang, true);
         const rightBadge = ` [${preLvl}${arrow}${depLvl}]`;
         const prefix = `${pointer}${tag} `;
         const midArrow = ` ${arrow} `;
@@ -989,7 +989,7 @@ export const StudyMapModal = memo(function StudyMapModal({
       if (row.kind === 'card') {
         const indent = '    ';
         const tag = compact ? t(lang, '[卡]', '[C]') : t(lang, '[题目]', '[CARD]');
-        const lvl = masteryLevelLabel(row.level, lang, compact);
+        const lvl = cardLevelTag(row.level, lang, compact);
         const badgeStr = `[${lvl}]`;
         const ioParts: string[] = [];
         if (row.inCount > 0) ioParts.push(`${inArrow}${row.inCount}`);

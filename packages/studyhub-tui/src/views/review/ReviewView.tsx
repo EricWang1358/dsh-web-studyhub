@@ -6,10 +6,11 @@ import { t, useTuiStore } from '../../state/store.js';
 import { useShellActions } from '../../shell/actions.js';
 import { currentCardId, type ReviewRun } from '../../host/sample-actions.js';
 import { useTheme } from '../../theme/tokens.js';
-import { Divider } from '../../components/Badge.js';
+import { Badge, Divider, Spinner } from '../../components/Badge.js';
 import { LAYOUT_BP, computeProseLayout } from '../../layout/index.js';
 import { MarkdownView } from '../../components/MarkdownView.js';
-import { Panel } from '../../components/Panel.js';
+import { useStableWindowSize } from '../../components/resize.js';
+import { sideNavWidth } from '../../shell/SideNav.js';
 import { useFooterHints } from '../../components/hooks.js';
 import { ClickableBox } from '../../components/mouse.js';
 import { saveTuiPreferences } from '../../host/tui-prefs.js';
@@ -17,7 +18,7 @@ import type { PracticeContextFrame } from '../../state/practice-stack.js';
 import { cardRefKey } from '../../state/card-ref.js';
 import { LruCache } from '../../render/lru.js';
 import { renderMarkdownLines } from '../../render/markdown.js';
-import { displayWidth } from '../../render/cjk.js';
+import { displayWidth, wrapDisplay } from '../../render/cjk.js';
 import { buildFileHyperlinkUrl } from '../../render/osc8.js';
 import {
   MAX_TRANSLATION_CACHE,
@@ -62,7 +63,7 @@ import { useReviewCardActions } from './useReviewCardActions.js';
 import { useReviewEffects } from './useReviewEffects.js';
 import { handleReviewCardKey, handleReviewEmptyKey } from './review-key-handler.js';
 import { ReviewEmptyStates } from './ReviewEmptyStates.js';
-import { ReviewCardTopBar, ReviewStuckNudgeBanner } from './ReviewCardChrome.js';
+import { CardHeader, ReviewStuckNudgeBanner, cardHeaderStatusWidth, cardHeaderTitleBudget } from './ReviewCardChrome.js';
 import { ReviewAnswerInput } from './ReviewAnswerInput.js';
 import {
   ReviewFeedbackHeader,
@@ -83,6 +84,9 @@ export const ReviewView: React.FC<ViewProps & { stuckNudgeDelayMs?: number }> = 
   const mathUnicode = useTuiStore((s) => s.preferences.mathUnicode);
   const asciiMode = useTuiStore((s) => Boolean(s.preferences.asciiMode));
   const proactiveHints = useTuiStore((s) => s.preferences.proactiveHints !== false);
+  const footerHintsShown = useTuiStore((s) => s.preferences.showKeyHints !== false);
+  const sidebarCollapsed = useTuiStore((s) => s.preferences.sidebarCollapsed);
+  const { columns: terminalColumns } = useStableWindowSize();
   const setPreferences = useTuiStore((s) => s.setPreferences);
   const navContext = useTuiStore((s) => s.navContext);
   const activeRunId = useTuiStore((s) => s.activeRunId);
@@ -161,6 +165,11 @@ export const ReviewView: React.FC<ViewProps & { stuckNudgeDelayMs?: number }> = 
   const solution = extractSolution(run);
   const isFinished = Boolean(run && (run.complete || run.closed));
   const hasActiveRound = Boolean(run && !isFinished);
+  // Tell the shell a card is on screen, so it hides the page list for exactly these screens.
+  useEffect(() => {
+    useTuiStore.getState().setPracticeCardOnScreen(hasActiveRound);
+    return () => useTuiStore.getState().setPracticeCardOnScreen(false);
+  }, [hasActiveRound]);
   const revealed = Boolean(run?.revealed || feedback);
   const isSelfGraded = kind === 'flashcard' || isRubricEligibleKind;
   const canSelfReport = !gradeResult && canReportTask(run, feedback, isFinished);
@@ -458,7 +467,11 @@ export const ReviewView: React.FC<ViewProps & { stuckNudgeDelayMs?: number }> = 
     );
   }
 
-  const sideBySideAi = aiDrawerOpen && width >= LAYOUT_BP.AI_DRAWER_SIDE;
+  // While a round runs the shell hides the page list, so this pane is one rail wider than it used to be.
+  // The split point moves with it: the explanation opens beside the card at the same terminal sizes as
+  // before and stays full width, the comfortable reading size, below them.
+  const railReclaimed = sideNavWidth(terminalColumns, sidebarCollapsed);
+  const sideBySideAi = aiDrawerOpen && width - railReclaimed >= LAYOUT_BP.AI_DRAWER_SIDE;
   const cardPaneW = sideBySideAi ? Math.max(44, Math.floor(width * 0.56)) : width;
   const aiPaneW = sideBySideAi ? Math.max(32, width - cardPaneW - 1) : width;
 
@@ -468,7 +481,11 @@ export const ReviewView: React.FC<ViewProps & { stuckNudgeDelayMs?: number }> = 
   const topicName = typeof run.card?.topic === 'string' && run.card.topic ? run.card.topic : '';
   const isCardFocused = (cardKey ? focusOverrideByCard[cardKey] : undefined) ?? Boolean(run.card?.focus);
 
-  const innerW = Math.max(20, cardPaneW - 4);
+  const paneInnerW = Math.max(20, cardPaneW - 4);
+  // Question, options, answer and rating share one reading column: capped for comfort and centred
+  // on a wide terminal, so nothing under the header starts at a different left edge.
+  const bodyColumn = computeProseLayout(paneInnerW);
+  const innerW = bodyColumn.proseWidth;
   const postAnswerMaxH = Math.max(3, height - (innerW < LAYOUT_BP.COMPACT ? 22 : 18));
   const postAnswerViewH = postAnswerMarkdown
     ? Math.min(
@@ -488,13 +505,18 @@ export const ReviewView: React.FC<ViewProps & { stuckNudgeDelayMs?: number }> = 
   const panelTitleStr = String(run.title || t(lang, 'FSRS-6 间隔复习', 'FSRS-6 Review'));
   const panelBadgeStr = `${atNum}/${totalCount}`;
   const panelSubtitleStr = `${kindLabel(kind, lang)}${topicName ? `${asciiMode ? ' - ' : ' · '}${topicName}` : ''}`;
-  const panelHeaderAvail = Math.max(
-    0,
-    cardPaneW - 4 - 2 - (displayWidth(` ${panelBadgeStr} `) + 1) - (panelSubtitleStr ? 2 : 0) - 1,
-  );
-  const panelHeaderTruncated =
-    displayWidth(`${asciiMode ? '>' : '▶'} ${panelTitleStr}`) + displayWidth(panelSubtitleStr) > panelHeaderAvail;
-  const { proseWidth, marginLeft } = computeProseLayout(innerW);
+  // State badges on the header's right: listed once, so the title budget counts exactly what is drawn.
+  const headerBadges: Array<{ label: string; tone: 'warning' | 'accent' | 'info' | 'neutral'; variant: 'soft' | 'outline' }> = [];
+  if (run.retry) headerBadges.push({ label: t(lang, '再练', 'Retry'), tone: 'warning', variant: 'soft' });
+  if (isCardFocused) {
+    headerBadges.push({ label: `${asciiMode ? '*' : '★'} ${t(lang, '重点', 'Focus')}`, tone: 'accent', variant: 'soft' });
+  }
+  if (activeTranslation) headerBadges.push({ label: 'EN 译', tone: 'info', variant: 'soft' });
+  // Formulas as Unicode is the default and needs no label; only the raw-TeX view is a state worth naming.
+  if (!mathUnicode) headerBadges.push({ label: 'TeX Raw', tone: 'neutral', variant: 'outline' });
+  const headerStatusW = cardHeaderStatusWidth(headerBadges.map((b) => b.label));
+  // The header line cuts a long deck title; the full title then wraps under it.
+  const panelHeaderTruncated = displayWidth(panelTitleStr) > cardHeaderTitleBudget(paneInnerW, panelBadgeStr, headerStatusW);
 
   const quickActionHandlers: Record<string, () => void> = {
     h: () => setAiDrawerOpen((v) => !v),
@@ -522,40 +544,46 @@ export const ReviewView: React.FC<ViewProps & { stuckNudgeDelayMs?: number }> = 
   return (
     <Box flexDirection="row" width={width} height={height}>
       {!(aiDrawerOpen && !sideBySideAi) ? (
-        <Panel
-          title={panelTitleStr}
-          icon={asciiMode ? '>' : '▶'}
-          badge={panelBadgeStr}
-          badgeTone="primary"
-          subtitle={panelSubtitleStr}
-          focused={cardScopeActive}
-          width={cardPaneW}
-          height={height}
-          paddingX={1}
-        >
-          <ReviewCardTopBar
-            innerW={innerW}
-            progressRatio={progressRatio}
-            answeredCount={answeredCount}
-            totalCount={totalCount}
-            retry={Boolean(run.retry)}
-            isCardFocused={isCardFocused}
-            busy={busy}
-            translating={translating}
-            isActive={isActive}
-            hasTranslation={Boolean(activeTranslation)}
-            mathUnicode={mathUnicode}
-            lang={lang}
-            asciiMode={asciiMode}
-            panelHeaderTruncated={panelHeaderTruncated}
-            panelTitleStr={panelTitleStr}
-            panelSubtitleStr={panelSubtitleStr}
-          />
-          <Divider width={innerW} />
+        <Box flexDirection="column" width={cardPaneW} height={height} paddingX={2} overflow="hidden">
+          {/* One quiet header line: deck title on the left, round state and position on the right */}
+          <CardHeader
+            title={panelTitleStr}
+            position={panelBadgeStr}
+            statusWidth={headerStatusW}
+            ratio={progressRatio}
+            width={paneInnerW}
+            focused={cardScopeActive}
+            ascii={asciiMode}
+          >
+            {busy || translating ? <Spinner tone="primary" active={isActive} /> : null}
+            {headerBadges.map((badge) => (
+              <Badge key={badge.label} label={badge.label} tone={badge.tone} variant={badge.variant} />
+            ))}
+          </CardHeader>
+          {panelHeaderTruncated ? (
+            <Box flexDirection="column" flexShrink={0} width={paneInnerW}>
+              {wrapDisplay(panelTitleStr, paneInnerW).map((line, i) => (
+                <Text key={`hdr-${i}`} color={theme.muted}>
+                  {line}
+                </Text>
+              ))}
+            </Box>
+          ) : null}
+
+          <Box flexDirection="column" flexGrow={1} width={paneInnerW} paddingLeft={bodyColumn.marginLeft} overflow="hidden">
+          {/* Equal spacers above and below keep the card in the middle of a tall terminal (#1415). */}
           <Box flexGrow={1} />
 
-          <Box flexDirection="column" flexShrink={0} width={innerW} paddingLeft={marginLeft} marginY={0}>
-            <MarkdownView markdown={stemMarkdown} width={proseWidth} mathUnicode={mathUnicode} />
+          {/* Question stem, with what kind of card it is and which point it tests quietly above it */}
+          <Box flexDirection="column" flexShrink={0} width={innerW} marginY={0}>
+            <Box flexDirection="column" flexShrink={0} marginBottom={1}>
+              {wrapDisplay(panelSubtitleStr, innerW).map((line, i) => (
+                <Text key={`kind-${i}`} color={theme.dim}>
+                  {line}
+                </Text>
+              ))}
+            </Box>
+            <MarkdownView markdown={stemMarkdown} width={innerW} mathUnicode={mathUnicode} />
           </Box>
 
           {stuckNudgeVisible && !revealed && !feedback ? (
@@ -657,13 +685,19 @@ export const ReviewView: React.FC<ViewProps & { stuckNudgeDelayMs?: number }> = 
           ) : null}
 
           <Box flexGrow={1} />
-          <ReviewQuickActionStrip
-            innerW={innerW} lang={lang} asciiMode={asciiMode} cardScopeActive={cardScopeActive}
-            isCardFocused={isCardFocused} canRubricGrade={canRubricGrade} canRedo={canRedo}
-            canAdjustGrade={canAdjustGrade} canAckCorrection={canAckCorrection} canCoachNudge={canCoachNudge}
-            actionHandlers={quickActionHandlers}
-          />
-        </Panel>
+          </Box>
+
+          {/* The shell footer lists the same keys, so this strip shows only when that footer is switched off:
+              one row of key hints per screen. Like the footer it stands in for, it spans the pane, not the reading column. */}
+          {footerHintsShown ? null : (
+            <ReviewQuickActionStrip
+              innerW={paneInnerW} lang={lang} asciiMode={asciiMode} cardScopeActive={cardScopeActive}
+              isCardFocused={isCardFocused} canRubricGrade={canRubricGrade} canRedo={canRedo}
+              canAdjustGrade={canAdjustGrade} canAckCorrection={canAckCorrection} canCoachNudge={canCoachNudge}
+              actionHandlers={quickActionHandlers}
+            />
+          )}
+        </Box>
       ) : null}
 
       {sideBySideAi ? <Box width={1} /> : null}

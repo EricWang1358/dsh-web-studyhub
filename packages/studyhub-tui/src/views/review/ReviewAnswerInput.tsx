@@ -5,7 +5,7 @@ import type { UiLanguage } from '../../types/contracts.js';
 import { t } from '../../state/store.js';
 import { useTheme } from '../../theme/tokens.js';
 import { Badge } from '../../components/Badge.js';
-import { SectionHeader, computeProseLayout } from '../../layout/index.js';
+import { SectionHeader } from '../../layout/index.js';
 import { TextInput } from '../../components/TextInput.js';
 import { ClickableBox } from '../../components/mouse.js';
 import { displayWidth, truncateDisplay } from '../../render/cjk.js';
@@ -403,12 +403,7 @@ export function ReviewAnswerInput({
 
   if (kind === 'flashcard' && !isRubricEligibleKind && !revealed) {
     return (
-      <ClickableBox
-        marginTop={1}
-        marginLeft={computeProseLayout(innerW).marginLeft}
-        clickActive={cardScopeActive}
-        onClick={() => onReveal()}
-      >
+      <ClickableBox marginTop={1} clickActive={cardScopeActive} onClick={() => onReveal()}>
         <Badge
           label={
             cardScopeActive

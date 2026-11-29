@@ -11,8 +11,8 @@ import { displayWidth, truncateDisplay, wrapDisplay } from '../../render/cjk.js'
 import { cardLevelLabel } from '../../grade-scale.js';
 import { formatOsc8Link } from '../../render/osc8.js';
 import { buildReviewQuickActions } from './quick-actions.js';
+import { RatingRow, ReferenceAnswer } from './ReviewCardChrome.js';
 import {
-  FSRS_GRADES,
   formatGapDays,
   wrapIndentedCodeLines,
   type CardSourceLocation,
@@ -92,8 +92,8 @@ export function ReviewFeedbackHeader({
               label={statusLabel}
               tone={feedback.correct ? 'success' : feedback.selfReported ? 'neutral' : 'error'}
             />
-            {level ? <Badge label={level} tone="accent" variant="soft" /> : null}
-            {canUndo ? <Badge label={undoLabel} tone="info" variant="soft" /> : null}
+            {level ? <Badge label={level} tone="neutral" variant="soft" /> : null}
+            {canUndo ? <Text color={theme.dim}>{undoLabel}</Text> : null}
             {fitsInline ? <Text color={theme.muted}>{yoursFull}</Text> : null}
           </Box>
           {yoursFull && !fitsInline ? (
@@ -116,7 +116,7 @@ export function ReviewFeedbackHeader({
         <Box flexDirection="column" flexShrink={0} marginBottom={0} width={innerW}>
           {canUndo || fitsInline ? (
             <Box flexDirection="row" alignItems="center" flexWrap="wrap" flexShrink={0} columnGap={1} width={innerW}>
-              {canUndo ? <Badge label={undoLabel} tone="info" variant="soft" /> : null}
+              {canUndo ? <Text color={theme.dim}>{undoLabel}</Text> : null}
               {fitsInline ? <Text color={theme.muted}>{yoursFull}</Text> : null}
             </Box>
           ) : null}
@@ -323,12 +323,13 @@ export function ReviewFeedbackHeader({
       ) : null}
 
       {revealed ? (
-        <Box flexDirection="column" flexShrink={0} width={innerW}>
-          <Text color={theme.success} bold>
-            {`${t(lang, '参考答案', 'Reference')}: ${referenceAnswer}`}
-          </Text>
-          {activeTranslation?.answer ? <Text color={theme.muted}>{`EN: ${activeTranslation.answer}`}</Text> : null}
-        </Box>
+        <ReferenceAnswer
+          label={t(lang, '参考答案', 'Reference')}
+          answer={referenceAnswer}
+          translated={activeTranslation?.answer}
+          width={innerW}
+          ascii={asciiMode}
+        />
       ) : null}
     </>
   );
@@ -440,8 +441,8 @@ export function ReviewPostAnswerFooter({
           <Box flexDirection="row" justifyContent="space-between" width={innerW} overflow="hidden">
             <Text color={theme.muted} bold wrap="truncate">
               {innerW < LAYOUT_BP.CONTENT_NARROW
-                ? t(lang, 'FSRS评分 [0-5]:', 'Rate [0-5]:')
-                : t(lang, 'FSRS-6 记忆评分（按数字键 0-5）:', 'FSRS-6 Rating (Press 0-5):')}
+                ? t(lang, '记得怎么样？[0-5]', 'How well? [0-5]')
+                : t(lang, '记得怎么样？按数字键 0-5 评分', 'How well did you recall it? Press 0-5')}
             </Text>
             {canRubricGrade && !activeRubric ? (
               <ClickableBox clickActive={cardScopeActive} onClick={onRubricGrade}>
@@ -451,21 +452,14 @@ export function ReviewPostAnswerFooter({
               </ClickableBox>
             ) : null}
           </Box>
-          <Box flexDirection="row" gap={1} marginTop={0} width={innerW} overflow="hidden">
-            {FSRS_GRADES.map((g) => {
-              const gap = innerW >= LAYOUT_BP.WIDE && intervals ? formatGapDays(intervals[g.intervalIndex], lang) : '';
-              const textLabel = t(lang, g.compactZh, g.compactEn);
-              const label =
-                innerW < LAYOUT_BP.SPLIT_COMPACT
-                  ? `${g.key}${lang === 'en' ? `:${textLabel}` : textLabel}`
-                  : `${g.key} ${textLabel}${gap ? `${asciiMode ? ' - ' : ' · '}${gap}` : ''}`;
-              return (
-                <ClickableBox key={g.key} clickActive={cardScopeActive} onClick={() => onFsrsGrade(g.grade)}>
-                  <Badge label={label} tone={g.tone} variant="soft" />
-                </ClickableBox>
-              );
-            })}
-          </Box>
+          <RatingRow
+            lang={lang}
+            width={innerW}
+            ascii={asciiMode}
+            gapOf={intervals ? (index) => formatGapDays(intervals[index], lang) : undefined}
+            clickActive={cardScopeActive}
+            onGrade={onFsrsGrade}
+          />
         </Box>
       ) : null}
     </>
