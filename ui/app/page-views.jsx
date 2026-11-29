@@ -239,6 +239,7 @@ function WrongBookView() {
   return (
     <WrongBook data={data} onPracticePrepared={(args) => core.act('coach.practice', args || {}, session.enterRun)}
       onOpenSettings={settingsEntry.openModelSettings} onPractice={(scope) => intents.practice(scope)} onStart={() => intents.practice(undefined, { fresh: false })}
+      onPracticeRecheck={(scope) => practiseRound({ intents, learn, session }, undefined, { ...scope, recheck: true })}
       onLibrary={() => nav.navigate('library')} onCreate={() => intents.goGenerate()} onSources={() => nav.navigate('sources')} onOpenBook={onOpenBook} />
   );
 }
