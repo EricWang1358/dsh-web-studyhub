@@ -1,0 +1,2 @@
+- **"Try a similar question" shows a fill-in-the-blank question with blanks, not raw markers.** In the similar-question list, the original question row and the "Original: ..." line, a recommended cloze question used to show text like `{{blank2}}`; it now shows a blank, as the wrong-question book does. The original line also shows the question's current sentence, not a wording from before an edit.
+  - Not verified: in a real browser or on a narrow window; the other lists that show a question stem.
