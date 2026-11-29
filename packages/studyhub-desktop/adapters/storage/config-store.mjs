@@ -5,6 +5,7 @@ import { homedir as osHomedir } from 'node:os';
 import { isAbsolute, join, resolve, sep } from 'node:path';
 import { newerVersion, parseJsonObject } from '../../../../lib/atomic-json.js';
 import { workspaceLibrary } from '../../../../lib/host.js';
+import { preserveUnknownKeys } from '../../../../lib/contexts/system/preserve-unknown-keys.js';
 import { defaultDesktopConfig, normalizeDesktopConfig } from '../../domain/config-policy.js';
 
 function resolveStudyHubHome(env, home) {
@@ -223,6 +224,17 @@ async function recoverStoredConfig(configPath, stamps) {
   return { recovered: true, backupPath, config: clean };
 }
 
+/** A key another writer (a newer build, another tool) left in the stored file, top level or inside openai/agy/codex, survives a save from a config that lacks it. */
+function keepStoredUnknownKeys(existing, normalized) {
+  if (!existing) return normalized;
+  return preserveUnknownKeys(existing, {
+    ...normalized,
+    openai: preserveUnknownKeys(existing.openai, normalized.openai),
+    agy: preserveUnknownKeys(existing.agy, normalized.agy),
+    codex: preserveUnknownKeys(existing.codex, normalized.codex),
+  });
+}
+
 /**
  * Create atomic JSON config persistence for StudyHub Desktop.
  * Persists `desktop.json` strictly under StudyHub home (`<DSH_HOME || ~/.dsh>/study/desktop.json`),
@@ -257,14 +269,16 @@ export function createConfigStore({
 
   function save(nextConfig, opts) {
     return serializeWrite(async () => {
-      try { await readStoredConfig(configPath, { strictIo: true }); } catch (error) {
+      let existing = null;
+      try { existing = await readStoredConfig(configPath, { strictIo: true }); } catch (error) {
         // `force` resets a corrupt file (after its backup); a file that is only unreadable right now is never overwritten.
         if (!opts?.force || error?.code !== 'config-corrupt') throw error;
         await backupCorruptConfig(configPath, backupStamps);
       }
       const normalized = normalizeDesktopConfig(nextConfig);
-      await atomicWriteJson(configPath, normalized);
-      return normalized;
+      const merged = keepStoredUnknownKeys(existing, normalized);
+      await atomicWriteJson(configPath, merged);
+      return merged;
     });
   }
 
