@@ -22,8 +22,8 @@ const prepared = (n, originCardId, variant) => ({ id: `p${n}`, card: variant, or
 
 async function setup(t) {
   const root = await mkdtemp(join(tmpdir(), 'study-coach-practice-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
   const service = new StudyService(root);
+  t.after(async () => { await service.dispose(); await rm(root, { recursive: true, force: true }); });
   await service.call('source.add', source);
   await service.call('draft.save', { deck: { id: 'd', title: 'Patterns', cards: [1, 2, 3].map((n) => card(`q${n}`, `原题 ${n}：谁管理历史？`, `origin objective ${n}`)) } });
   await service.call('draft.publish', { id: 'd' });
@@ -69,12 +69,19 @@ test('when no prepared variant can be used, starting fails once and the variants
     prepared(2, 'q2', card('v2', '变式二：谁负责保管快照历史？', 'o2', 'removed-source')),
   ]);
   assert.equal((await service.call('coach.status')).ready, 2);
-  await assert.rejects(service.call('coach.practice', {}), /没有通过校验/);
+  await assert.rejects(service.call('coach.practice', {}), { message: '备好的定制题已经用不了，已清除' });
   const state = await service.call('export');
   assert.deepEqual(state.prepared.map((p) => p.status), ['invalid', 'invalid'], 'the failure is kept, not rolled back');
   assert.equal(state.decks.some((d) => d.systemKind === 'coach'), false, 'no empty 「为你定制」 deck is left behind');
   assert.equal((await service.call('coach.status')).ready, 0, 'the badge no longer offers them');
   await assert.rejects(service.call('coach.practice', {}), /还没有备好/);
+});
+
+test('clearing unusable prepared variants is also reported in English', async (t) => {
+  const { service } = await setup(t);
+  await seed(service, [prepared(1, 'q1', card('v1', 'Who keeps the snapshot history?', 'objective', 'removed-source'))]);
+  await assert.rejects(service.call('coach.practice', { uiLanguage: 'en' }), { message: 'The prepared questions could no longer be used and were removed.' });
+  assert.equal((await service.call('coach.status')).ready, 0);
 });
 
 test('a variant that cannot be used does not stop the usable ones, and is recorded as unusable', async (t) => {
