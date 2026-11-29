@@ -317,7 +317,7 @@ describe('3. OpenAI loopback HTTP & SSE fault modes', () => {
     );
   });
 
-  test('(d) malformed SSE lines are skipped safely & truncated SSE streams finish cleanly', async () => {
+  test('(d) malformed SSE lines are skipped safely & a truncated SSE stream fails cleanly instead of passing half an answer off as whole', async () => {
     mode = 'malformed-sse';
     const chunks = [];
     const text = await host.streamComplete({
@@ -328,15 +328,21 @@ describe('3. OpenAI loopback HTTP & SSE fault modes', () => {
     assert.equal(text, 'Hello world');
     assert.deepEqual(chunks, ['Hello ', 'world']);
 
+    // A stream that stops with neither a finish reason nor [DONE] is a dropped connection, not an answer (#1914): the shared desktop adapter
+    // rejects it as TRANSPORT. What had arrived was still shown as it came, and nothing is left unhandled.
     mode = 'truncated-sse';
     const partialChunks = [];
-    const partialText = await host.streamComplete({
-      system: 'sys',
-      prompt: 'hi',
-      onChunk: (d) => partialChunks.push(d),
-    });
-    assert.equal(partialText, 'Partial');
+    await assert.rejects(
+      host.streamComplete({
+        system: 'sys',
+        prompt: 'hi',
+        onChunk: (d) => partialChunks.push(d),
+      }),
+      (err) => err instanceof Error && err.code === 'TRANSPORT' && err.modelFailure === true,
+    );
     assert.deepEqual(partialChunks, ['Partial']);
+    await settle(40);
+    assert.equal(unhandledRejections.length, 0);
   });
 
   test('(e) mid-stream AbortController.abort() rejects cleanly with zero unhandled rejections', async () => {
