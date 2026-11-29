@@ -157,5 +157,10 @@
   "这些默认值可以在设置里修改": "You can change these defaults in Settings",
   "看得出用途的资料已经分好，其余默认不用；选好课件后开始生成，过程在后台进行，进度在任务页，这里会自动更新。": "Materials whose use can be told are already sorted and the rest are not used by default; choose the slides and start. It runs in the background; progress is on the Jobs page and this page updates by itself.",
   "每份资料有一个用途：课件和大纲用来列考点，样卷用来标出样卷考过的点，「不用」是这次不读它。": "Each material has one use: slides and a syllabus are where the points are listed from, sample papers mark the points tested in them, and \"Not used\" leaves it out this time.",
-  "看得出用途的（PowerPoint、名字里有样卷或大纲）已经分好；看不出的默认不用，要用就点一下选用途。": "Uses that can be told (PowerPoint, or a name with a sample-paper or syllabus word) are already set; the rest are not used by default, so click a use to include one."
+  "看得出用途的（PowerPoint、名字里有样卷或大纲）已经分好；看不出的默认不用，要用就点一下选用途。": "Uses that can be told (PowerPoint, or a name with a sample-paper or syllabus word) are already set; the rest are not used by default, so click a use to include one.",
+  "有些页面几乎没有读到文字，考点清单列不出它们的内容": "Some pages had almost no readable text; the exam-point list cannot include what is on them",
+  "打开添加资料": "Open Add materials",
+  "{0}：共 {2} 张，其中 {1} 张几乎没有文字（张号：{3}）": "{0}: slides with almost no text: {1} of {2} (numbers: {3})",
+  "{0}：共 {2} 页，其中 {1} 页几乎没有文字（页码：{3}）": "{0}: pages with almost no text: {1} of {2} (numbers: {3})",
+  "如果这些页本来有内容，多半是图片、公式对象或扫描页。在添加资料里展开「PDF 解析」读出图里的文字和公式（PPT 先另存为 PDF），再改选解析出来的资料。也可以直接开始。": "If these pages do have content, it is most likely a picture, a formula object or a scan. In Add materials, open “PDF conversion” to read the text and formulas in those images (save a PPT as PDF first), then pick the parsed material instead. You can also start as it is."
 }

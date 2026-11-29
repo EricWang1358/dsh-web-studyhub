@@ -10,8 +10,8 @@ The report moves nothing (#902): it is the data for deciding what could later go
 | Class | Modules |
 | --- | ---: |
 | Used by ui | 105 |
-| Used by several contexts | 73 |
-| Used by exactly one context | 134 |
+| Used by several contexts | 74 |
+| Used by exactly one context | 133 |
 | Used by none of these (other lib files, entry points, scripts and tests only) | 110 |
 
 ## Used by ui (105)
@@ -54,7 +54,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/custom-plan.js`: 2 ui files; contexts courses, generation; 7 other lib files
 - `lib/deck-format.js`: 1 ui file; 1 other lib file
 - `lib/deck-parts.js`: 2 ui files; contexts authoring, generation, library; 1 other lib file
-- `lib/document-title.js`: 20 ui files; contexts generation, materials; 10 other lib files
+- `lib/document-title.js`: 21 ui files; contexts generation, materials; 10 other lib files
 - `lib/draft-continuation.js`: 1 ui file; contexts generation, jobs, library; 3 other lib files
 - `lib/draft-fields.js`: 1 ui file; contexts bank, generation; 4 other lib files
 - `lib/exam-point-list.js`: 4 ui files; contexts generation, library, materials, study; 21 other lib files
@@ -122,7 +122,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/token-usage.js`: 9 ui files; contexts audio, generation, jobs, materials, study; 13 other lib files
 - `lib/usage-registry.js`: 1 ui file; 2 other lib files
 
-## Used by several contexts (73)
+## Used by several contexts (74)
 
 - `lib/assessment-quality.js`: contexts authoring, generation; 9 other lib files
 - `lib/atomic-json.js`: contexts audio, generation, library; 31 other lib files
@@ -183,6 +183,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/query-input.js`: contexts bank, library
 - `lib/recommend.js`: contexts library, study; 2 other lib files
 - `lib/recording-state.js`: contexts library, recording
+- `lib/repeated-lines.js`: contexts generation, materials; 1 other lib file
 - `lib/rubric-grading.js`: contexts authoring, study; 4 other lib files
 - `lib/skeleton-diagrams.js`: contexts library, skeleton; 3 other lib files
 - `lib/skeleton.js`: contexts authoring, library, skeleton, study; 3 other lib files
@@ -198,7 +199,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/usage-scope.js`: contexts authoring, coach, generation, materials, study, workflows; 9 other lib files
 - `lib/util.js`: contexts audio, authoring, bank, coach, generation, jobs, library, materials, notes, recording, skeleton, study; 47 other lib files
 
-## Used by exactly one context (134)
+## Used by exactly one context (133)
 
 - `lib/answer-card-materials.js`: context generation
 - `lib/answer-time.js`: context study
@@ -307,7 +308,6 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/quote-match.js`: context generation; 3 other lib files
 - `lib/rate-limit.js`: context generation; 3 other lib files
 - `lib/reading-return.js`: context study; 1 other lib file
-- `lib/repeated-lines.js`: context materials; 1 other lib file
 - `lib/retrieval-index.js`: context generation; 2 other lib files
 - `lib/retrieval-messages.js`: context generation; 1 other lib file
 - `lib/retrieval-settings.js`: context generation; 2 other lib files

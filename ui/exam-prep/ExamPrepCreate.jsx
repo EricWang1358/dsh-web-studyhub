@@ -11,6 +11,7 @@ import { useLiveEffect } from '../use-async.js';
 import DocTable from './DocTable.jsx';
 import Explain from './Explain.jsx';
 import MoreSettings from './MoreSettings.jsx';
+import UnreadPages from './UnreadPages.jsx';
 import { assignIds, assignRole, defaultTitle, documentsOf, guidanceOf, hasMoreValues, languageOf, picksFor, poolOf, roleCounts, settingsOf, suggestionsOf } from './form.js';
 import { keepForm } from './form-draft.js';
 import { countsLine, noPaperWords } from './form-words.js';
@@ -21,7 +22,7 @@ import { refusalWords } from './words.js';
    is: read the table, press 开始生成. Whatever is optional sits in 更多设置. The estimate and any refusal are shown before anything starts (a refusal costs
    nothing: the operation checks the inputs before any model call), and the build itself runs in the 任务 console. */
 
-/** Ask `generation.blueprint.build` to price the build (estimate: no model, no job): { status: 'idle' | 'loading' | 'ok' | 'refused', error? }. */
+/** Ask `generation.blueprint.build` to price the build (estimate: no model, no job): { status: 'idle' | 'loading' | 'ok' | 'refused', error?, unread? }. */
 export function useBuildCheck(call, request, enabled, delay = 350) {
   const key = JSON.stringify(request);
   const [state, setState] = useState({ status: 'idle' });
@@ -30,7 +31,7 @@ export function useBuildCheck(call, request, enabled, delay = 350) {
     setState(current => current.status === 'ok' ? current : { status: 'loading' });
     const timer = setTimeout(() => {
       Promise.resolve().then(() => call('generation.blueprint.build', { ...request, estimate: true }))
-        .then(() => { if (live()) setState({ status: 'ok' }); }, error => { if (live()) setState({ status: 'refused', error }); });
+        .then(answer => { if (live()) setState({ status: 'ok', unread: answer?.unread }); }, error => { if (live()) setState({ status: 'refused', error }); });
     }, delay);
     return () => clearTimeout(timer);
   }, [key, enabled]);
@@ -137,6 +138,7 @@ export default function ExamPrepCreate({ data, initial, initialMore, onBack, onS
           </div>
           <div className="exam-prep-check" role="status" aria-live="polite">
             {shown && <InlineMessage tone="warning">{shown}</InlineMessage>}
+            {!shown && ready && <UnreadPages unread={check.unread} onImport={openImport ? () => importAs('lecture') : undefined} />}
           </div>
           <Button type="submit" variant="primary" icon="sparkle" busy={busy} data-usage="examprep.start" disabled={!ready || !!shown || check.status === 'loading' || !model.ready}>
             {ui('开始生成')}

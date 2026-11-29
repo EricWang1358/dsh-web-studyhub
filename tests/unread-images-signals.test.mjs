@@ -485,3 +485,22 @@ test('materials.document.import honors totalPages for trailing skipped pages and
   assert.equal(doc.versions[0].warnings, undefined);
   assert.equal(doc.versions[0].totalPages, 4);
 });
+
+test('importing the same presentation again adds the unread marks to pages that were stored without them', async t => {
+  const { store, call } = await fixture(t);
+  const bytes = pptxFile([{ shapes: [shape([apara('数字信号处理')]), picture()] }, { shapes: [shape([apara('数字信号处理')])], background: 'page-two.png' }]);
+  const args = { dataBase64: base64(bytes), filename: 'dsp.pptx' };
+  const first = await call('materials.document.import', args);
+  // What an earlier version stored: the same pages and text, no marks on the pages or on the revision.
+  await store.update(state => {
+    for (const source of state.sources) { delete source.document.hasImages; delete source.document.omittedVisuals; }
+    for (const version of state.documents[0].versions) { delete version.imagePages; delete version.omittedVisuals; }
+  });
+  const again = await call('materials.document.import', args);
+  assert.equal(again.documentId, first.documentId);
+  assert.deepEqual(again.sourceIds, first.sourceIds);
+  assert.deepEqual(again.imagePages, [1, 2]);
+  const state = await store.read();
+  assert.equal(state.sources.length, 2);
+  assert.deepEqual(state.sources.map(source => source.document.omittedVisuals), [['image'], ['image']]);
+});

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { VISUAL_ORDER, normalizePages, normalizeVisuals, activeVersion, isFigurePlaceholder } from '../lib/contexts/materials/unread-visuals.js';
+import { loadUi } from './helpers/ui-module.mjs';
 
 /* The unread-visuals rules (#1457) have one owner each: lib/contexts/materials/unread-visuals.js for the kinds, page lists, the current version and the
    figure marker; ui/unread-visuals.js for the names the screens and prompts give them. */
@@ -12,9 +13,15 @@ test('normalizePages keeps page numbers only, sorted, once', () => {
 });
 
 test('normalizeVisuals names the known kinds in VISUAL_ORDER, then any newer kind alphabetically', () => {
-  assert.deepEqual(VISUAL_ORDER, ['image', 'chart', 'smartart']);
-  assert.deepEqual(normalizeVisuals(['smartart', 'video', 'image', 'image', '', 3, 'audio', 'chart']), ['image', 'chart', 'smartart', 'audio', 'video']);
+  assert.deepEqual(VISUAL_ORDER, ['image', 'chart', 'smartart', 'object']);
+  assert.deepEqual(normalizeVisuals(['smartart', 'video', 'object', 'image', 'image', '', 3, 'audio', 'chart']), ['image', 'chart', 'smartart', 'object', 'audio', 'video']);
   assert.deepEqual(normalizeVisuals(null), []);
+});
+
+test('every kind the readers can report has a name, so no notice drops one silently', async () => {
+  const { VISUAL_NAMES, namedVisuals } = await loadUi("export * from './ui/unread-visuals.js';");
+  assert.deepEqual(Object.keys(VISUAL_NAMES), [...VISUAL_ORDER]);
+  assert.deepEqual(namedVisuals(['object', 'image']), ['image', 'object']);
 });
 
 test('activeVersion is the current revision, else the newest; null without versions', () => {

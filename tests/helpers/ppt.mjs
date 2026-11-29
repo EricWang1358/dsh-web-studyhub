@@ -92,15 +92,31 @@ const textHeader = type => record(0x0f9f, u32(type));
 const textAtom = (text, bytes) => bytes ? record(0x0fa8, Buffer.from(text, 'latin1')) : record(0x0fa0, Buffer.from(text, 'utf16le'));
 const textbox = children => container(0xf00d, children);
 const spContainer = (children) => container(0xf004, children);
-const drawing = shapes => container(0x040c, [container(0xf002, [container(0xf003, [spContainer([]), ...shapes])])]);
+const drawing = (shapes, background) => container(0x040c, [container(0xf002, [container(0xf003, [spContainer([]), ...shapes]), ...(background ? [background] : [])])]);
 const placeholderData = id => container(0xf011, [record(0x0bc3, Buffer.concat([u32(0), Buffer.from([id, 0, 0, 0])]))]);
-const slideAtom = notesId => { const data = Buffer.alloc(24); data.writeUInt32LE(notesId, 16); return record(0x03ef, data, { version: 2 }); };
+// SlideAtom: notesIdRef at 16, slideFlags at 20 (7: the slide follows the master's objects, colours and background; 3: its own background).
+const slideAtom = (notesId, flags = 7) => { const data = Buffer.alloc(24); data.writeUInt32LE(notesId, 16); data.writeUInt16LE(flags, 20); return record(0x03ef, data, { version: 2 }); };
+// OfficeArtFSP (the shape type is the instance; the flags follow the shape id) and OfficeArtFOPT ([property id, value] pairs), as Microsoft PowerPoint 16 writes them.
+const fsp = (shapeType, flags) => record(0xf00a, u32(1025, flags), { instance: shapeType, version: 2 });
+const fopt = properties => record(0xf00b, Buffer.concat(properties.map(([id, value]) => { const out = Buffer.alloc(6); out.writeUInt16LE(id, 0); out.writeUInt32LE(value >>> 0, 2); return out; })),
+  { instance: properties.length, version: 3 });
+const PIB = 0x4104, FILL_TYPE = 0x0180, FILL_BLIP = 0x4186, FILL_FLAGS = 0x01bf;
+const FILLED = 0x100010, UNFILLED = 0x100000, ANCHORED = 0xa00, OLE_SHAPE = 0x10, DELETED = 0x8, BACKGROUND = 0xc00;
+/** One extra shape of a slide: { picture }, { ole: objectId, picture }, { pictureFill, off? }, { deletedPicture } or { solid: true }; the numbers are picture ids. */
+function artShape(spec) {
+  if (spec.ole !== undefined) return spContainer([fsp(75, ANCHORED | OLE_SHAPE), fopt([[PIB, spec.picture], [FILL_FLAGS, UNFILLED]]), container(0xf011, [record(0x0bc1, u32(spec.ole))])]);
+  if (spec.picture !== undefined) return spContainer([fsp(75, ANCHORED), fopt([[PIB, spec.picture], [FILL_FLAGS, UNFILLED]])]);
+  if (spec.deletedPicture !== undefined) return spContainer([fsp(75, ANCHORED | DELETED), fopt([[PIB, spec.deletedPicture], [FILL_FLAGS, UNFILLED]])]);
+  if (spec.pictureFill !== undefined) return spContainer([fsp(1, ANCHORED), fopt([[FILL_TYPE, 3], [FILL_BLIP, spec.pictureFill], [FILL_FLAGS, spec.off ? UNFILLED : FILLED]])]);
+  return spContainer([fsp(1, ANCHORED), fopt([[FILL_FLAGS, FILLED]])]);
+}
+const backgroundShape = picture => spContainer([fsp(1, BACKGROUND), fopt([[FILL_TYPE, 3], [FILL_BLIP, picture], [FILL_FLAGS, FILLED]])]);
 
 /**
  * Build a .ppt. slides: [{ title?, body?: string[], subtitle?, boxes?: string[], grouped?: string, footer?, slideNumber?, notes?, inline? }]:
  * title and body are placeholders whose text lives in the slide list (referenced from the drawing) unless `inline`;
  * boxes are text boxes; grouped is a text box inside a group; footer is a footer placeholder; slideNumber adds the "*"
- * field. Options: order (indexes in presentation order), bytes (TextBytesAtom instead of TextCharsAtom), encrypted
+ * field; art lists picture, object, filled and plain shapes (artShape); background is the slide's own background picture. Options: order (indexes in presentation order), bytes (TextBytesAtom instead of TextCharsAtom), encrypted
  * (the encrypted Current User token), staleTitle (an older edit with this title for slide 1, superseded by the newest),
  * currentUser: false leaves the "Current User" stream out.
  */
@@ -129,7 +145,11 @@ export function pptFile(slides, { order, bytes = false, encrypted = false, stale
     if (slide.grouped) shapes.push(container(0xf003, [spContainer([]), spContainer([textbox([textHeader(TEXT.other), textAtom(slide.grouped, bytes)])])]));
     if (slide.footer) shapes.push(spContainer([placeholderData(0x09), textbox([textHeader(TEXT.other), textAtom(slide.footer, bytes)])]));
     if (slide.slideNumber) shapes.push(spContainer([textbox([textHeader(TEXT.other), textAtom('*', bytes)])]));
-    return container(0x03ee, [slideAtom(slide.notes !== undefined ? notesIdOf(index) : 0), drawing(shapes)]);
+    for (const spec of slide.art || []) shapes.push(artShape(spec));
+    // `background`: the picture of the slide's own background; `inheritedBackground`: the same record on a slide that follows the master, where it is not shown.
+    const picture = slide.background ?? slide.inheritedBackground;
+    return container(0x03ee, [slideAtom(slide.notes !== undefined ? notesIdOf(index) : 0, slide.background !== undefined ? 3 : 7),
+      drawing(shapes, picture !== undefined ? backgroundShape(picture) : undefined)]);
   };
   const notesContainer = (slide, index) => container(0x03f0, [record(0x03f1, Buffer.concat([u32(slideIdOf(index)), Buffer.alloc(4)]), { version: 1 }),
     drawing([spContainer([placeholderData(0x08), textbox([textHeader(TEXT.other), textAtom('*', bytes)])]),

@@ -22,8 +22,8 @@ const RANGE_WORDS = {
 const ORIGINAL_WORDS = {
   page: '原文件：{0}（PDF 的第 {1} 页，按文件的页序，不是书上印的页码）。图表、表格和公式请打开这个 PDF 的这一页来看，不要只信转换出来的文字。',
   range: '原文件：{0}（PDF 的第 {1} 页，按文件的页序，不是书上印的页码）。图表、表格和公式请打开这个 PDF 的这几页来看，不要只信转换出来的文字。',
-  slide: '原文件：{0}（幻灯片的第 {1} 张）。图片、图表和 SmartArt 请打开这份幻灯片的这一张来看，不要只信提取出来的文字。',
-  slideRange: '原文件：{0}（幻灯片的第 {1} 张）。图片、图表和 SmartArt 请打开这份幻灯片的这几张来看，不要只信提取出来的文字。',
+  slide: '原文件：{0}（幻灯片的第 {1} 张）。图片、图表、SmartArt 和嵌入对象请打开这份幻灯片的这一张来看，不要只信提取出来的文字。',
+  slideRange: '原文件：{0}（幻灯片的第 {1} 张）。图片、图表、SmartArt 和嵌入对象请打开这份幻灯片的这几张来看，不要只信提取出来的文字。',
 };
 const originalNote = (original, page, range, slide, language) => {
   if (!original?.path) return '';
@@ -89,7 +89,7 @@ export function pageQuestionPrompt({
     notes: [
       all.trim()
         ? say(language, attached ? '页面：这一张幻灯片保存的文字在 data 围栏里；这条消息带了图的话，图片、图表、SmartArt 和排版以图为准。' : '页面：这一张幻灯片保存的文字在 data 围栏里；图片、图表、SmartArt 和排版只在截图或原文件里，两者不一致时以原图为准。')
-        : say(language, attached ? '页面：这一张幻灯片没有保存的文字（仅含图片或图表）；这条消息没带图、或你看不了图片时，直接告诉我。' : '页面：这一张幻灯片没有保存的文字（仅含图片或图表）；没有截图、或你看不了图片时，直接告诉我。'),
+        : say(language, attached ? '页面：这一张幻灯片没有保存的文字（仅含图片、图表或嵌入对象）；这条消息没带图、或你看不了图片时，直接告诉我。' : '页面：这一张幻灯片没有保存的文字（仅含图片、图表或嵌入对象）；没有截图、或你看不了图片时，直接告诉我。'),
       unreadVisualsNote({ unreadImages, visuals, slide: true }, language),
       stagedImagesNote(stagedPaths, false, language),
       originalNote(original, page, false, true, language),
