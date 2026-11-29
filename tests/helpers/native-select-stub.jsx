@@ -1,6 +1,6 @@
 /* Server-render tests read what a page offers in a dropdown (its options, groups and footer actions). The real Select and Combobox draw only a
    closed trigger until they are opened in a browser (their popup is Base UI, loaded on demand), so these tests bundle this stand-in for
-   Select, EagerSelect and Combobox (tests/helpers/native-selects.mjs): the same props, drawn as a native <select> plus the footer
+   ui/components/Select.jsx and Combobox.jsx (tests/helpers/native-selects.mjs): the same props, drawn as a native <select> plus the footer
    actions as buttons. The real components are exercised in a browser by tests/select-combobox-browser.test.mjs. */
 import React from 'react';
 
@@ -13,8 +13,6 @@ export function Select({ options = [], value, onChange: _onChange, placeholder, 
   return <select className={['sh-input', className].filter(Boolean).join(' ')} value={value ?? ''} aria-invalid={invalid || undefined} onChange={() => {}} {...rest}>
     {placeholder && <option value="">{placeholder}</option>}{groups(options)}</select>;
 }
-
-export { Select as EagerSelect };
 
 export function Combobox({ options = [], value, onChange: _onChange, placeholder, valueLabel: _valueLabel, invalid, className, variant, children, label, actions = [], emptyText: _emptyText, searchPlaceholder: _searchPlaceholder, popupClassName: _popupClassName, ...rest }) {
   return <>
