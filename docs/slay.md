@@ -51,4 +51,5 @@ The Chinese interface calls this action 斩 and the retired deck 斩题组. The 
 - `card.slay {cardId, deckId?, runId?}` retires a question. Call it only when the learner asks.
   - With `runId`, it first checks that the question is still the current one in that practice session, then returns the updated practice view.
   - Without `runId`, it returns the retired deck's ID and the card ID.
-- `card.restore {cardId, deckId?}` restores a retired question to its original deck and returns the deck ID, card ID and deck title.
+- `card.restore {cardId, deckId?, originDeckId?}` restores a retired question to its original deck and returns the deck ID, card ID and deck title.
+  - A retired question keeps its ID, so two decks' `q1` can both be retired. `originDeckId` (the card's `slain.deckId`) names which one; `deckId` does too when it is the original deck. With neither, a shared ID is refused instead of restoring the first one found.

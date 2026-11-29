@@ -39,6 +39,16 @@ test('resolved strokes and waiting passages are drawn, stale ones are not; a pen
   assert.deepEqual(queueOf(items).map(item => item.selection.quote), ['b']);
 });
 
+test('a stale 待出题 passage (its words were rewritten) is not in the waiting list and never goes into the question run', () => {
+  const stale = mark('queue', 'old words', 3, { status: 'stale', id: 'stale|queue|s1|3', key: 'stale|s1|3|12' });
+  const items = [stale, mark('queue', 'still here', 20)];
+  assert.deepEqual(queueOf(items).map(item => item.selection.quote), ['still here']);
+  const request = batchRequest({ queue: queueOf(items), perPassage: 2 });
+  assert.equal(request.count, 2, 'two questions for the one passage that is waiting');
+  assert.doesNotMatch(request.focus || JSON.stringify(request), /old words/, 'the focus names the waiting passage only');
+  assert.deepEqual(marksAt(items, { sourceId: 's1', quote: 'old words', start: 3, end: 12 }), [], 'a stale mark is not "the mark here" either');
+});
+
 test('marks are painted by style into their own highlights, cleared together, and nothing breaks without the API', () => {
   const registry = new Map();
   class Highlight { constructor(...ranges) { this.ranges = ranges; } }

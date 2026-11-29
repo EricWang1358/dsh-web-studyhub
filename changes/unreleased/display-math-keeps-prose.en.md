@@ -1,1 +1,1 @@
-- **A stray pair of dollar signs in prose keeps the headings on the page visible.** Converted materials and the review book use the same rules to find display formulas. Not verified: PDF conversion with an external converter.
+- **A stray pair of dollar signs in prose, also one that follows a colon (`Print the PID: $$`), keeps the headings on the page visible.** Converted materials and the review book use the same rules to find display formulas, and a single very long line of backtick marks no longer makes reading slow. Not verified: PDF conversion with an external converter.

@@ -855,6 +855,7 @@ test("#1241 regression guard: mutating any field in NON_CONTENT_CARD_FIELDS duri
       case "translation": return { lang: "en", at: "2026-11-19T00:00:00.000Z", digest, ...cardTranslationEn };
       case "terms": return { at: "2026-11-19T00:00:00.000Z", digest, items: ["Architecture"] };
       case "focus": return true;
+      case "companionRef": return { companionId: "comp-1", anchor: "#2", slide: 2, label: "Slide 2" };
       case "autoRubric": return { criteria: [{ id: "c1", label: "Core", marks: 2, keyPoints: ["principles"] }], basis: "basis", at: "2026-11-19T00:00:00.000Z" };
       case "addedAt": return "2026-11-19T00:00:00.000Z";
       case "slain": return { deckId: "d", deckTitle: "Architecture", suspended: false, at: "2026-11-19T00:00:00.000Z" };
