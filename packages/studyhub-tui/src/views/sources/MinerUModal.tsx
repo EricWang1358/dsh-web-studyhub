@@ -13,6 +13,7 @@ import { VirtualList } from '../../components/VirtualList.js';
 import { displayWidth, truncateDisplay } from '../../render/cjk.js';
 import { cleanPathInput, errorMessage, tryAction } from '../../host/sample-actions.js';
 import { completeFsPath, expandHomePath } from './path-complete.js';
+import { CLOUD_ACK_ACTION, MinerUCloudLines, cloudGateOf, type MinerUCloudPlan } from './mineru-cloud.js';
 
 export interface MinerUModalProps {
   host: HostClient;
@@ -41,7 +42,7 @@ interface PlanAdaptive {
   maxPages?: number;
 }
 
-interface MinerUPlanResult {
+interface MinerUPlanResult extends MinerUCloudPlan {
   name?: string;
   pages: number;
   bytes: number;
@@ -426,9 +427,24 @@ export const MinerUModal = memo(function MinerUModal({
     }
   }, [courseInput, ell, host, lang, loadHistory, notify, onQueued, planResult]);
 
+  const cloudGate = cloudGateOf(planResult?.data);
+
+  // The upload consent for the address shown (the web panel's confirm dialog makes the same call); the plan then says it was given.
+  const recordConsent = useCallback(async () => {
+    if (busyRef.current || !planResult) return;
+    const res = await tryAction<MinerUCloudPlan>(host, CLOUD_ACK_ACTION, { acknowledge: true });
+    if (!mountedRef.current) return;
+    if (!res.ok || !res.value) {
+      notify(res.error?.message || t(lang, '没能保存上传确认', 'Could not save the upload consent'), 'error');
+      return;
+    }
+    const saved = res.value;
+    setPlanResult((cur) => (cur ? { ...cur, data: { ...cur.data, acknowledged: !!saved.acknowledged, effectiveBaseUrl: saved.effectiveBaseUrl || cur.data.effectiveBaseUrl } } : cur));
+  }, [host, lang, notify, planResult]);
+
   const selectedRecord = historyRecords[selectedHistoryIdx];
 
-  const handleRetrySelected = useCallback(async () => {
+  const handleRetrySelected = useCallback(async (route?: 'local') => {
     if (busyRef.current || !selectedRecord) return;
     if (selectedRecord.live || selectedRecord.status === 'running') {
       notify(t(lang, '该转换正在运行，按 [t] 可前往任务页查看', 'Conversion is running; press [t] to view in Jobs'), 'info');
@@ -446,7 +462,7 @@ export const MinerUModal = memo(function MinerUModal({
     setBusy(true);
     setBusyLabel(t(lang, `正在恢复 MinerU 转换任务${ell}`, `Retrying MinerU conversion${ell}`));
     try {
-      const res = await tryAction<RetryResult>(host, 'mineru.retry', { jobId: selectedRecord.id });
+      const res = await tryAction<RetryResult>(host, 'mineru.retry', route ? { jobId: selectedRecord.id, route } : { jobId: selectedRecord.id });
       if (!mountedRef.current) return;
       if (!res.ok) {
         notify(res.error?.message || t(lang, '重试 MinerU 任务失败', 'Failed to retry MinerU job'), 'error');
@@ -525,7 +541,10 @@ export const MinerUModal = memo(function MinerUModal({
         }
         if (focusField === 'confirm') {
           if (input === 'c' || input === 'C' || key.return) {
-            void submitConvert();
+            if (cloudGate.blocked) notify(cloudGate.blocked === 'no-ack' ? t(lang, '请先按 [a] 确认上传', 'Press [a] to confirm the upload first') : t(lang, '还没有云端密钥，见提示', 'No cloud key yet; see the note'), 'warning');
+            else void submitConvert();
+          } else if ((input === 'a' || input === 'A') && cloudGate.blocked === 'no-ack') {
+            void recordConsent();
           } else if (input === 'e' || input === 'E' || key.upArrow || key.backspace) {
             setFocusField('path');
           }
@@ -535,6 +554,8 @@ export const MinerUModal = memo(function MinerUModal({
         // Tab 2: History
         if (input === 'r') {
           void handleRetrySelected();
+        } else if ((input === 'l' || input === 'L') && selectedRecord?.route === 'cloud' && canRetryRecord(selectedRecord)) {
+          void handleRetrySelected('local');
         } else if (input === 'R') {
           void loadHistory();
         } else if ((input === 't' || input === 'T' || key.return) && selectedRecord) {
@@ -553,6 +574,7 @@ export const MinerUModal = memo(function MinerUModal({
       return [
         { key: '1/2', label: t(lang, '切标签', 'Tabs') },
         { key: 'r', label: t(lang, '重试', 'Retry') },
+        ...(selectedRecord?.route === 'cloud' && canRetryRecord(selectedRecord) ? [{ key: 'l', label: t(lang, '改用本机', 'Switch to local') }] : []),
         { key: 'R', label: t(lang, '刷新', 'Refresh') },
         ...(selectedRecord && (selectedRecord.live || selectedRecord.status === 'running')
           ? [{ key: 't', label: t(lang, '任务页', 'Jobs') }]
@@ -570,7 +592,8 @@ export const MinerUModal = memo(function MinerUModal({
     }
     if (focusField === 'confirm' && planResult) {
       return [
-        { key: 'c/Enter', label: t(lang, '开始转换', 'Convert') },
+        ...(cloudGate.blocked === 'no-ack' ? [{ key: 'a', label: t(lang, '确认上传', 'Confirm upload') }] : []),
+        ...(cloudGate.blocked ? [] : [{ key: 'c/Enter', label: t(lang, '开始转换', 'Convert') }]),
         { key: 'e', label: t(lang, '改路径', 'Edit') },
         { key: '2/Tab', label: t(lang, '历史', 'History') },
         { key: 'Esc', label: t(lang, '取消', 'Cancel') },
@@ -583,7 +606,7 @@ export const MinerUModal = memo(function MinerUModal({
       { key: 'Ctrl+T', label: t(lang, '历史', 'History') },
       { key: 'Esc', label: t(lang, '取消', 'Cancel') },
     ];
-  }, [asciiMode, focusField, lang, planResult, queuedResult, selectedRecord, tab]);
+  }, [asciiMode, cloudGate.blocked, focusField, lang, planResult, queuedResult, selectedRecord, tab]);
 
   const frameWidth = Math.max(46, Math.min(82, columns - 4));
   const frameHeight = Math.max(15, Math.min(28, termRows - 2));
@@ -822,7 +845,9 @@ export const MinerUModal = memo(function MinerUModal({
                     </Text>
                   </Box>
 
-                  <Box width={Math.max(10, innerWidth - 4)}>
+                  <MinerUCloudLines gate={cloudGate} lang={lang} width={Math.max(10, innerWidth - 4)} ell={ell} gt={gt} />
+
+                  {cloudGate.cloud ? null : <Box width={Math.max(10, innerWidth - 4)}>
                     <Text color={theme.muted} wrap="truncate-end">
                       {truncateDisplay(
                         `${t(lang, '本机预计耗时', 'Est. time')}: basic ~${formatDuration(basicSec, lang)} ${sep} standard ~${formatDuration(standardSec, lang)}`,
@@ -830,9 +855,9 @@ export const MinerUModal = memo(function MinerUModal({
                         ell,
                       )}
                     </Text>
-                  </Box>
+                  </Box>}
 
-                  {mineruNotReady ? (
+                  {mineruNotReady && !cloudGate.cloud ? (
                     <Box width={Math.max(10, innerWidth - 4)}>
                       <Text color={theme.warning} wrap="truncate-end">
                         {truncateDisplay(
@@ -850,7 +875,11 @@ export const MinerUModal = memo(function MinerUModal({
 
                   <Box marginTop={0} width={Math.max(10, innerWidth - 4)} flexDirection="row">
                     <Text color={focusField === 'confirm' ? theme.success : theme.accent} bold>
-                      {t(lang, '[c / Enter] 确认加入后台转换队列', '[c / Enter] Confirm & Queue Conversion')}
+                      {cloudGate.blocked === 'no-ack'
+                        ? t(lang, '[a] 确认上传', '[a] Confirm upload')
+                        : cloudGate.blocked
+                          ? ''
+                          : t(lang, '[c / Enter] 确认加入后台转换队列', '[c / Enter] Confirm & Queue Conversion')}
                     </Text>
                     <Box flexGrow={1} />
                     <Text color={theme.dim}>{t(lang, '[e] 改路径', '[e] Edit')}</Text>
@@ -994,6 +1023,7 @@ export const MinerUModal = memo(function MinerUModal({
                           ? formatDuration(selectedRecord.elapsedMs / 1000, lang)
                           : '',
                         canRetryRecord(selectedRecord) ? t(lang, '[r] 可重试', '[r] Retryable') : '',
+                        selectedRecord.route === 'cloud' && canRetryRecord(selectedRecord) ? t(lang, '[l] 改用本机', '[l] Switch to local') : '',
                       ]
                         .filter(Boolean)
                         .join(` ${sep} `),

@@ -78,6 +78,49 @@ test('MineruSettings labels 解析方式：本机（默认）/ 云端（会把�
   assert.match(cloudHtml, /Key|密钥/);
 });
 
+test('Settings records the upload consent itself: with a key and no consent it offers 确认上传至 <full endpoint> and saves acknowledge: true', async () => {
+  await withBrowserGlobals(async () => {
+    const calls = [];
+    const services = {
+      call: async (action, args) => {
+        calls.push([action, args]);
+        if (action === 'mineru.settings.set') return cloudSettings({ acknowledged: true, acknowledgedAt: '2026-11-29T10:00:00Z' });
+        return {};
+      },
+      act: async () => undefined,
+      busy: false,
+    };
+    const mounted = ui.mount(wrap(services, h(MineruSettings, { initialLocal: localMissing, initialSettings: cloudSettings({ acknowledged: false }) })));
+    try {
+      const confirm = mounted.find(n => n.type === 'button' && mounted.text(n).includes('确认上传至'));
+      assert.ok(confirm, 'a consent button is shown where NO_MINERU_ACK and 前往设置 send the learner');
+      assert.match(mounted.text(confirm), /https:\/\/parser\.example\.com\/api\/v4/, 'the button names the full endpoint, not only its host');
+      await mounted.act(async () => { click(confirm); });
+      await mounted.flush(5);
+      assert.deepEqual(calls.filter(([a]) => a === 'mineru.settings.set'), [['mineru.settings.set', { acknowledge: true }]]);
+      assert.match(mounted.text(), /已确认上传至 parser\.example\.com/);
+      assert.ok(!mounted.find(n => n.type === 'button' && mounted.text(n).includes('确认上传至')), 'the consent button goes once consent is saved');
+    } finally {
+      mounted.unmount();
+    }
+  });
+  // No key yet: nothing to consent to; the key comes first.
+  const noKey = render(sh(ssr.MineruSettings, { initialLocal: localMissing, initialSettings: cloudSettings({ token: { set: false, hint: '', source: '' } }) }));
+  assert.doesNotMatch(noKey, /确认上传至/);
+});
+
+test('the official endpoint shown in Settings and on the import panel is the backend defaultBaseUrl, never a copy in the UI', () => {
+  const mirror = 'https://mirror.example.org/api/v4';
+  const settings = render(sh(ssr.MineruSettings, { initialLocal: localMissing, initialSettings: cloudSettings({ baseUrl: '', effectiveBaseUrl: mirror, defaultBaseUrl: mirror }) }));
+  assert.ok(settings.includes(`placeholder="${mirror}"`), 'the empty address box shows the backend default');
+  assert.match(settings, /留空使用 MinerU 官方地址（https:\/\/mirror\.example\.org\/api\/v4）/);
+  assert.doesNotMatch(settings, /mineru\.net\/api\/v4/);
+  // Settings read without an effective address (an older backend): the panel falls back to the backend default, not to mineru.net.
+  const panel = render(sh(ssr.PdfConversion, { file: sampleFile, initialLocal: localMissing, initialSettings: cloudSettings({ acknowledged: true, effectiveBaseUrl: '', defaultBaseUrl: mirror }), initialPlan: samplePlan }));
+  assert.match(panel, /云端解析：文档将上传至 mirror\.example\.org/);
+  assert.doesNotMatch(panel, /上传至 mineru\.net|目标接口：mineru\.net/);
+});
+
 test('first-use upload confirmation dialog gates cloud upload: cancel aborts, confirm saves consent and imports', async () => {
   await withBrowserGlobals(async () => {
     const calls = [];

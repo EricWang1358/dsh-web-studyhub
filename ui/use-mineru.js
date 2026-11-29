@@ -13,8 +13,9 @@ const LOCAL_FAILED = Object.freeze({ state: 'unavailable' });
 const SETTINGS_FAILED = Object.freeze({
   mode: 'local',
   baseUrl: '',
-  effectiveBaseUrl: 'https://mineru.net/api/v4',
-  defaultBaseUrl: 'https://mineru.net/api/v4',
+  // A read that failed names no address: the panel never claims an endpoint the backend did not give.
+  effectiveBaseUrl: '',
+  defaultBaseUrl: '',
   token: Object.freeze({ set: false, hint: '', source: '' }),
   acknowledged: false,
   acknowledgedAt: '',

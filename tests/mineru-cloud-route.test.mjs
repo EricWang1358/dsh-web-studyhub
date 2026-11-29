@@ -319,7 +319,8 @@ for (const runtime of [false, true]) {
     const started = await h.call('mineru.import', { uploadId: await h.upload(await makePdf({ pages: 3 })), route: 'cloud' });
     assert.equal((await h.settled(started.jobId)).errorCode, 'invalid-token');
 
-    await h.call('mineru.settings.set', { mode: 'local', acknowledge: false });
+    // Only the consent is withdrawn (the mode stays cloud): the run itself says so. With the mode back on local, mineru.retry refuses before any run (below).
+    await h.call('mineru.settings.set', { acknowledge: false });
     cloud.state.failAuth = false;
     const before = cloud.requests.length;
     await h.call('mineru.retry', { jobId: started.jobId });
@@ -337,6 +338,29 @@ for (const runtime of [false, true]) {
     const done = await h.settled(started.jobId);
     assert.equal(done.status, 'complete', done.stage);
     assert.equal(cloudCalls(cloud).filter(r => r.method === 'PUT').length, 1);
+  });
+
+  test(`a failed cloud job is not retried in the cloud once the learner set the mode back to local: refused, nothing sent, 改用本机 still works (runtime=${runtime})`, async t => {
+    const cloud = await startFakeCloudServer(t, { failAuth: true });
+    const h = await setup(t, { runtime, localReady: true });
+    await h.call('mineru.settings.set', { mode: 'cloud', baseUrl: cloud.baseUrl, token: 'sk-kept-key-123456', acknowledge: true });
+    const started = await h.call('mineru.import', { uploadId: await h.upload(await makePdf({ pages: 3 })), route: 'cloud' });
+    assert.equal((await h.settled(started.jobId)).errorCode, 'invalid-token');
+
+    // The key and the consent stay saved; only the mode is local again.
+    await h.call('mineru.settings.set', { mode: 'local' });
+    cloud.state.failAuth = false;
+    const before = cloud.requests.length;
+    await assert.rejects(h.call('mineru.retry', { jobId: started.jobId }),
+      error => error.code === 'cloud-off' && error.fix === 'settings' && /改用本机/.test(error.message));
+    assert.deepEqual(cloud.requests.slice(before), [], 'nothing is sent while the cloud is off');
+    assert.equal((await h.jobs()).find(job => job.id === started.jobId)?.status, 'failed', 'the job stays as it was');
+
+    const switched = await h.call('mineru.retry', { jobId: started.jobId, route: 'local' });
+    const done = await h.settled(switched.jobId);
+    assert.equal(done.status, 'complete', done.stage);
+    assert.equal(done.route, 'local');
+    assert.deepEqual(cloud.requests.slice(before), []);
   });
 
   test(`a failed cloud job made for endpoint A, retried after the learner moved to endpoint B with B's key, sends nothing to either (runtime=${runtime})`, async t => {

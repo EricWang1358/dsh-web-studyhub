@@ -21,11 +21,11 @@ import { isActiveJob } from './job-visibility.js';
    upload confirmation dialog showing the destination endpoint before any PDF leaves the computer. */
 
 const ACCEPT = '.pdf,application/pdf';
-const DEFAULT_BASE_URL = 'https://mineru.net/api/v4';
 
+// The address itself when it is not a URL: the endpoint the backend named is never swapped for another one here.
 const hostOf = url => {
-  try { return new URL(url || DEFAULT_BASE_URL).host; }
-  catch { return 'mineru.net'; }
+  try { return new URL(url).host; }
+  catch { return url || ''; }
 };
 
 function RouteCard({ group = 'mineru-converter', id, value, current, title, chips, children, onSelect, disabled }) {
@@ -108,7 +108,8 @@ export default function PdfConversion({ available = true, initialConverter = 'mi
   const pieceCount = adaptiveLocal ? 0 : pieces?.length || 0;
   const tier = local?.tier || local?.install?.tier;
   const estimate = !isMarker && !isCloud && plan && tier ? localEstimate(plan.pages, tier, local.estimates) : null;
-  const effectiveUrl = settings?.effectiveBaseUrl || plan?.effectiveBaseUrl || DEFAULT_BASE_URL;
+  // The backend's addresses (mineru.settings.get / mineru.plan): the official default is its defaultBaseUrl, never a copy written here.
+  const effectiveUrl = settings?.effectiveBaseUrl || plan?.effectiveBaseUrl || settings?.defaultBaseUrl || '';
   // The official limits, as the backend reads them from MINERU (lib/contexts/audio/mineru-api.js): never numbers written into the wording.
   const cloudLimits = plan?.limits || settings?.limits || null;
   const endpoint = hostOf(effectiveUrl);
@@ -212,7 +213,7 @@ export default function PdfConversion({ available = true, initialConverter = 'mi
             <strong>{planHeading(adaptiveLocal, pieceCount)}</strong>
             <span>{uiFormat('共 {0} 页 · {1}', [plan.pages, formatBytes(plan.bytes)])}</span>
           </p>
-          {isCloud && <p className="mineru-plan__estimate">{uiFormat('目标接口：{0}', [endpoint])}</p>}
+          {isCloud && endpoint && <p className="mineru-plan__estimate">{uiFormat('目标接口：{0}', [endpoint])}</p>}
           {isCloud && cloudLimits && plan.pages > cloudLimits.dailyPriorityPages && <p className="mineru-plan__estimate">
             {uiFormat('MinerU 官方接口每个账号每天前 {0} 页优先解析；这本书更长，超出的部分会排队、变慢，但不会失败。', [cloudLimits.dailyPriorityPages])}
           </p>}

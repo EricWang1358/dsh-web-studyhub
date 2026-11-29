@@ -11,7 +11,6 @@ import css from './mineru.css';
    - Default route: local MinerU on this computer (one-click install, zero upload).
    - Optional route: cloud / third-party MinerU-compatible API with custom baseUrl + Key (uploads PDF; requires first-use confirmation). */
 
-const DEFAULT_BASE_URL = 'https://mineru.net/api/v4';
 const TEST_TEXT = {
   valid: () => ui('可用：密钥有效，云端接口连得上'),
   invalid: () => ui('不可用：密钥无效，请检查接口地址并重新粘贴完整的密钥'),
@@ -23,9 +22,10 @@ const TEST_TEXT = {
 };
 const tokenResultText = result => TEST_TEXT[result.state]?.() || uiMessage(result.message || ui('没有返回原因'));
 
+// The address itself when it is not a URL: the endpoint the backend named is never swapped for another one here.
 const hostOf = url => {
-  try { return new URL(url || DEFAULT_BASE_URL).host; }
-  catch { return 'mineru.net'; }
+  try { return new URL(url).host; }
+  catch { return url || ''; }
 };
 
 export default function MineruSettings({ initialLocal = null, initialPlan = null, initialSettings = null, initialMore = false, pickDirectory }) {
@@ -84,6 +84,19 @@ export default function MineruSettings({ initialLocal = null, initialPlan = null
     }
   };
 
+  const confirmAck = async () => {
+    if (typeof call !== 'function') return;
+    setSavingAck(true); setError('');
+    try {
+      const next = await savePatch({ acknowledge: true });
+      toast?.success?.(uiFormat('已确认上传至 {0}。', [hostOf(next?.effectiveBaseUrl || effectiveUrl)]));
+    } catch (failure) {
+      setError(errorMessage(failure));
+    } finally {
+      setSavingAck(false);
+    }
+  };
+
   const resetAck = async () => {
     if (typeof call !== 'function') return;
     setSavingAck(true); setError('');
@@ -97,7 +110,9 @@ export default function MineruSettings({ initialLocal = null, initialPlan = null
     }
   };
 
-  const effectiveUrl = settings?.effectiveBaseUrl || DEFAULT_BASE_URL;
+  // The official address and the effective one are the backend's (lib/contexts/audio/mineru-settings.js): never a copy written here.
+  const defaultUrl = settings?.defaultBaseUrl || '';
+  const effectiveUrl = settings?.effectiveBaseUrl || defaultUrl;
   // The official limits and token facts, as the backend reads them from MINERU (lib/contexts/audio/mineru-api.js).
   const limits = settings?.limits || null;
   const endpoint = hostOf(effectiveUrl);
@@ -135,10 +150,12 @@ export default function MineruSettings({ initialLocal = null, initialPlan = null
 
           <form className="mineru-cloud__url-form" onSubmit={saveBaseUrl}>
             <Field label={ui('接口地址（baseUrl）')} htmlFor={baseUrlId}
-              hint={ui('留空使用 MinerU 官方地址（https://mineru.net/api/v4）；也可填写兼容 MinerU API 的第三方 https:// 地址（本机上的服务也可用 http://127.0.0.1 或 http://localhost）。')}>
+              hint={defaultUrl
+                ? uiFormat('留空使用 MinerU 官方地址（{0}）；也可填写兼容 MinerU API 的第三方 https:// 地址（本机上的服务也可用 http://127.0.0.1 或 http://localhost）。', [defaultUrl])
+                : ui('留空使用 MinerU 官方地址；也可填写兼容 MinerU API 的第三方 https:// 地址（本机上的服务也可用 http://127.0.0.1 或 http://localhost）。')}>
               <div className="mineru-cloud__url-row">
                 <TextInput id={baseUrlId} className="mineru-cloud__url-input" type="url" value={baseUrlInput} disabled={savingUrl || !call}
-                  placeholder={settings?.defaultBaseUrl || DEFAULT_BASE_URL}
+                  placeholder={defaultUrl}
                   onChange={event => { setBaseUrlInput(event.target.value); if (error) setError(''); }} />
                 <Button type="button" variant="secondary" size="sm" busy={savingUrl} disabled={!call || !urlDirty} onClick={saveBaseUrl}>
                   {ui('保存地址')}
@@ -167,6 +184,14 @@ export default function MineruSettings({ initialLocal = null, initialPlan = null
                 <Button variant="quiet" size="sm" busy={savingAck} disabled={!call} onClick={resetAck}>
                   {ui('撤回上传确认')}
                 </Button>
+              </>
+            ) : settings?.token?.set && effectiveUrl ? (
+              <>
+                {/* Where NO_MINERU_ACK and a stopped job's 前往设置 send the learner: the consent is given here too, for the full address it names. */}
+                <Button variant="secondary" size="sm" busy={savingAck} disabled={!call} onClick={confirmAck}>
+                  {uiFormat('确认上传至 {0}', [effectiveUrl])}
+                </Button>
+                <Hint>{ui('确认后，云端解析会把 PDF 上传到这个地址；也可以等第一次开始云端解析时再确认。随时可以在这里撤回。')}</Hint>
               </>
             ) : (
               <Hint>{ui('首次开始云端解析时会弹出确认对话框，确认后才会上传文件。')}</Hint>
