@@ -296,8 +296,8 @@ test('reserved slots: the English facts keep the two lines they wrap to at the s
   const rule = declarations.find((d) => !d.ctx.some((c) => c.startsWith('@media') || c.startsWith('@container')) && d.ctx.at(-1)?.trim() === '.mineru-install__facts:lang(en)' && d.prop === 'min-height');
   assert.ok(rule, 'a wide-page rule for the English facts');
   assert.equal(rule.value, 'calc(2 * var(--lh-snug) * var(--fs-sm))');
-  const css = await readFile(new URL('../ui/mineru-install.css', import.meta.url), 'utf8');
-  assert.match(css, /\.mineru-install__facts \{[^}]*max-width: var\(--hint-measure, none\)/, 'the facts keep the settings measure');
+  const cap = declarations.find((d) => !d.ctx.some((c) => c.startsWith('@media') || c.startsWith('@container')) && d.ctx.at(-1)?.trim() === '.mineru-install__facts' && d.prop === 'max-width');
+  assert.equal(cap?.value, 'var(--hint-measure, none)', 'the facts keep the settings measure');
 });
 
 test('English: no Chinese in any state, in Settings or compact', () => {
