@@ -237,6 +237,29 @@ test('marks: removing a stale mark by the id the list gave it, without stale:tru
   assert.deepEqual((await f.raw('materials.marks.list', f.id)).items.map(item => [item.status, item.selection.quote]), [['resolved', 'the principles']]);
 });
 
+test('marks: after a second review two stale marks sit at one position; each has its own id, and clearing one leaves the other', async t => {
+  const THIRD = FIXED.replace('the principles', 'thy principles');
+  for (const carried of [false, true]) {
+    const f = await fixture(t, TYPO);
+    await f.mark('teh principles', 'underline');
+    await f.review(FIXED);
+    await f.mark('the principles', 'underline');
+    await f.review(THIRD);
+    // carried: a new mark was saved on the third text, so the record is this revision's and the stale ones are in `items`; else they are in `stale`
+    // until the first write (the delete below) carries the record forward. The page shows both lists as one.
+    if (carried) await f.mark('thy principles', 'underline');
+    const staleMarks = list => [...staleOf(list), ...list.stale.flatMap(entry => entry.items)];
+    const quoteOf = item => item.selection?.quote ?? item.quote;
+    const before = staleMarks(await f.raw('materials.marks.list', f.id));
+    assert.deepEqual(before.map(quoteOf).sort(), ['teh principles', 'the principles'], `carried ${carried}: both stale marks are listed`);
+    assert.equal(new Set(before.map(item => item.id)).size, 2, `carried ${carried}: two stale marks, two ids (the page shows one row per id)`);
+    assert.equal(new Set(before.map(item => item.key)).size, 2, `carried ${carried}: and two keys`);
+    const one = before.find(item => quoteOf(item) === 'teh principles');
+    assert.equal((await f.raw('materials.marks.delete', { ...f.id, ids: [one.id], ...(carried ? {} : { stale: true }) })).deleted, 1, `carried ${carried}: its listed id names one mark`);
+    assert.deepEqual(staleMarks(await f.raw('materials.marks.list', f.id)).map(quoteOf), ['the principles'], `carried ${carried}: the other stale mark is still there`);
+  }
+});
+
 test('marks: clearing by style, by passage or all takes the live marks only; a stale one is cleared as a stale one', async t => {
   const f = await fixture(t, TYPO);
   await f.mark('teh principles', 'queue'); await f.mark('teh principles', 'underline');

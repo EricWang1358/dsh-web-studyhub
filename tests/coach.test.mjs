@@ -1147,6 +1147,8 @@ test("a coach note from before notes recorded their deck follows its question on
   assert.deepEqual(threadView(state, "d2", "q1").map(n => n.id), []);
   assert.deepEqual(threadView(state, "d", "q2").map(n => n.id), ["old-q2"], "an old note of an ID only one deck holds is still shown there");
   assert.deepEqual(threadView(state, "d2", "q2").map(n => n.id), [], "and not for a deck that does not hold the ID");
+  // A reply to an old note of a shared ID cannot name its deck (soleDeckOfCard answers null): it gets no thread, not both decks' old notes.
+  for (const unnamed of [null, undefined]) assert.deepEqual(threadView(state, unnamed, "q1").map(n => n.id), [], `no deck named (${unnamed}): nothing is shown`);
   const practise = cardId => service.call("review.start", { mode: "path", scope: [{ deckId: "d", cardId }], scopeOnly: true });
   assert.deepEqual((await practise("q1")).coach.map(n => n.id), [], "the practice screen follows the same rule");
   assert.deepEqual((await practise("q2")).coach.map(n => n.id), ["old-q2"]);

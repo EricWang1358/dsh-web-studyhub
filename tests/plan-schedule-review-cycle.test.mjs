@@ -187,6 +187,18 @@ test('no learnt point comes up twice on cycle review days before every other has
   assert.deepEqual(rotation('2026-11-12', { examDate: '2026-12-31' }).days, long.days, 'the same data and clock give the same plan');
 });
 
+test('a planned point pushed off the list of today by work done outside the plan keeps its turn: it leads the next review day', () => {
+  const planned = rotation('2026-11-12');
+  const [first] = planned.today.points, [nextFirst] = reviewLists(planned)[1].points;
+  const outside = TEN.map(item => item.id).find(id => !reviewLists(planned).slice(0, 2).some(day => day.points.includes(id)));
+  // The learner looked at a point from outside today's list; within the day's minutes it takes the place of a planned one.
+  const worked = rotation('2026-11-12', { seen: { [outside]: '2026-11-12' } });
+  assert.ok(worked.today.points.includes(outside) && !worked.today.points.includes(first), 'set-up: the outside point is on today and pushed a planned one off');
+  const next = reviewLists(worked)[1].points;
+  assert.equal(next[0], first, 'the point that was not shown today is not counted as looked at: it comes first on the next review day');
+  assert.notEqual(next[0], nextFirst);
+});
+
 test('with nothing looked at, the first review day is the weakest-first list it always was', () => {
   const schedule = rotation('2026-11-12');
   assert.deepEqual(schedule.today.points, schedule.order.review.slice(0, schedule.today.points.length));

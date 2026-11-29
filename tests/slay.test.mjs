@@ -147,10 +147,36 @@ test("restoring a slain question by id alone refuses when two slain questions sh
   assert.equal(alone.deckId, bId, "with one slain question left the id alone names it, as before");
 });
 
-test("restoring one of two slain questions with the same id leaves the prerequisite links of the other alone", async (t) => {
-  const { service, slay, aId, cId } = await twoSlainWithOneId(t, { dependent: true });
+const linkOf = (state, deckId) => state.decks.find((d) => d.id === deckId).cards[0].requires[0];
+
+test("two slain questions with the same id: each restore takes back its own prerequisite links, in either order", async (t) => {
+  for (const first of ["a", "b"]) {
+    const { service, slay, aId, bId, cId } = await twoSlainWithOneId(t, { dependent: true });
+    // Deck C's question needs deck B's q1 (a link across decks), so nothing but the note the slay wrote says whose link it is.
+    assert.deepEqual(linkOf(await service.store.read(), cId), { deckId: slay.id, cardId: "q1", slainFrom: bId }, "set-up: the slay noted the deck the question left");
+    const [one, other] = first === "a" ? [aId, bId] : [bId, aId];
+    await service.call("card.restore", { deckId: slay.id, cardId: "q1", originDeckId: one });
+    let ref = linkOf(await service.store.read(), cId);
+    if (one === aId) assert.deepEqual(ref, { deckId: slay.id, cardId: "q1", slainFrom: bId }, "restoring deck A's question leaves the link to deck B's alone");
+    else assert.deepEqual(ref, { deckId: bId, cardId: "q1" }, "restoring deck B's question takes its link back at once, with deck A's still slain");
+    await service.call("card.restore", { deckId: slay.id, cardId: "q1", originDeckId: other });
+    ref = linkOf(await service.store.read(), cId);
+    assert.deepEqual(ref, { deckId: bId, cardId: "q1" }, `restored ${first} first: the link ends on deck B's question, never on deck A's`);
+  }
+});
+
+test("links moved by a slay made before the origin was noted: a deck's own link follows its question, another deck's waits for the last restore", async (t) => {
+  const { service, slay, aId, bId, cId } = await twoSlainWithOneId(t, { dependent: true });
+  await service.store.update((s) => {
+    // As the older code left them: no note on the link. Deck B also holds a question of its own that needs its q1.
+    delete s.decks.find((d) => d.id === cId).cards[0].requires[0].slainFrom;
+    s.decks.find((d) => d.id === bId).cards.push({ ...structuredClone(s.decks.find((d) => d.id === cId).cards[0]), id: "b-own", requires: [{ deckId: slay.id, cardId: "q1" }] });
+  });
+  await service.call("card.restore", { deckId: slay.id, cardId: "q1", originDeckId: bId });
+  let state = await service.store.read();
+  assert.deepEqual(state.decks.find((d) => d.id === bId).cards.find((c) => c.id === "b-own").requires, [{ deckId: bId, cardId: "q1" }], "the link held by deck B's own question follows deck B's q1");
+  assert.deepEqual(linkOf(state, cId), { deckId: slay.id, cardId: "q1" }, "a third deck's link cannot be told apart while deck A's q1 is still slain: it is not guessed");
   await service.call("card.restore", { deckId: slay.id, cardId: "q1", originDeckId: aId });
-  const state = await service.store.read();
-  const ref = state.decks.find((d) => d.id === cId).cards[0].requires[0];
-  assert.equal(ref.deckId, slay.id, "the link that was on deck B's question still points at the slay deck, not at deck A's restored question");
+  state = await service.store.read();
+  assert.equal(linkOf(state, cId).deckId, aId, "with one slain question left, the remaining link goes with it, as it did before");
 });
