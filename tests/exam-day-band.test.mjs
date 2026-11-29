@@ -144,6 +144,19 @@ test('book.crunch: a never-answered point has no band; with no exam date no poin
   assert.ok(none.points.every(point => point.examDay === undefined), 'no exam date: no band anywhere');
 });
 
+test('book.crunch: questions that were only credited as prerequisites are not answered ones, so they give a point no band', async t => {
+  const { study, deck, what } = await service(t);
+  await study.store.update(state => {
+    const now = Date.now(), own = state.decks.find(item => item.id === deck.id);
+    for (const card of own.cards) {
+      card.review = learnt(now);
+      state.attempts.push({ id: `c-${card.id}`, quiz_id: card.id, deckId: deck.id, timestamp: new Date(now - 25 * DAY).toISOString(), grade: 4, implicit: true });
+    }
+  });
+  await examIn(study, 30);
+  assert.equal(await bandOf(study, what.hid), undefined, 'the learner never answered them: the 新 wording stays');
+});
+
 test('book.crunch: the band follows the exam date and comes back fresh from the memo after a review; the slipping point names its questions in order', async t => {
   const { study, deck, what } = await service(t);
   await learnEverything(study, deck);

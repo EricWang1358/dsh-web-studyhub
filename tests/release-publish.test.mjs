@@ -101,16 +101,55 @@ test('both release workflows create the release as a draft and never publish it 
 });
 
 test('release-desktop.yml publishes only after its asset check and the latest.json upload, under the same condition', () => {
-  const build = desktop.jobs['build-release'].steps;
-  const attachAt = build.findIndex(step => /\$hasLatestJson/.test(runOf(step)) && /gh release upload/.test(runOf(step)));
-  const publishAt = build.findIndex(step => runOf(step).includes(PUBLISH_SCRIPT));
-  assert.ok(attachAt >= 0, 'the attach step checks latest.json and uploads');
+  const publish = desktop.jobs.publish.steps;
+  const checkAt = publish.findIndex(step => /\$hasLatestJson/.test(runOf(step)));
+  const attachAt = publish.findIndex(step => /gh release upload/.test(runOf(step)));
+  const publishAt = publish.findIndex(step => runOf(step).includes(PUBLISH_SCRIPT));
+  assert.ok(checkAt >= 0, 'a step checks the desktop asset set, latest.json included');
+  assert.match(runOf(publish[checkAt]), /throw "Expected desktop setup\.exe/, 'a missing desktop asset fails the job');
+  assert.doesNotMatch(runOf(publish[checkAt]), /gh release/, 'the check itself touches no release');
+  assert.equal(publish[checkAt].if, undefined, 'a trial run checks the asset set too');
+  assert.ok(attachAt > checkAt, 'the asset check runs before anything is uploaded');
+  assert.equal(publish[attachAt].if,
+    "(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || (github.event_name == 'workflow_dispatch' && inputs.publish_release && inputs.tag != '')",
+    'only a tag push, or a manual run told to publish an existing tag: a trial run attaches nothing');
   assert.ok(publishAt > attachAt, 'the publish step comes after the attach step');
-  assert.equal(build.filter(step => runOf(step).includes(PUBLISH_SCRIPT)).length, 1);
-  assert.equal(build[publishAt].if, build[attachAt].if, 'no publish when the assets were not attached');
-  assert.match(runOf(build[attachAt]), /throw "Expected desktop setup\.exe/, 'a missing desktop asset still fails before anything is uploaded');
-  assert.ok(runOf(build[attachAt]).indexOf('throw "Expected desktop') < runOf(build[attachAt]).indexOf('gh release'), 'the asset check runs before gh');
-  assert.match(runOf(build[publishAt]), /\$LASTEXITCODE -ne 0/, 'a failed publish fails the job');
+  assert.equal(steps(desktop).filter(step => runOf(step).includes(PUBLISH_SCRIPT)).length, 1);
+  assert.equal(publish[publishAt].if, publish[attachAt].if, 'no publish when the assets were not attached');
+  assert.match(runOf(publish[publishAt]), /\$LASTEXITCODE -ne 0/, 'a failed publish fails the job');
+});
+
+test('release-desktop.yml builds side by side, and touches the release only after every one of those jobs passed', () => {
+  const { publish, ...builds } = desktop.jobs;
+  assert.deepEqual(Object.keys(builds).sort(), ['build-installers', 'build-retrieval', 'verify']);
+  for (const [name, job] of Object.entries(builds)) {
+    assert.equal(job.needs, undefined, `${name} waits for no other job`);
+    assert.equal(job['continue-on-error'], undefined, `${name}: a failed job must not count as passed`);
+    for (const step of job.steps) assert.equal(step['continue-on-error'], undefined, `${name} › ${step.name}`);
+    for (const step of job.steps) assert.doesNotMatch(runOf(step), /gh release|release-publish/, `${name} › ${step.name}`);
+  }
+  assert.deepEqual([...publish.needs].sort(), Object.keys(builds).sort());
+  assert.equal(publish.if, undefined, 'no job condition, such as always(), that could run it after a failed job');
+  for (const step of publish.steps) assert.doesNotMatch(String(step.if || ''), /always\(\)|failure\(\)|cancelled\(\)/, step.name);
+
+  // The one download collects what both build jobs upload.
+  const uploads = Object.values(builds).flatMap(job => job.steps).filter(step => /^actions\/upload-artifact@/.test(step.uses || ''));
+  const download = publish.steps.find(step => /^actions\/download-artifact@/.test(step.uses || ''));
+  assert.equal(uploads.length, 2);
+  const pattern = new RegExp(`^${download.with.pattern.replaceAll('*', '.*')}$`);
+  for (const upload of uploads) {
+    assert.match(upload.with.name, pattern);
+    assert.equal(upload.with.overwrite, true, 're-running a job replaces its artifact instead of failing');
+    assert.equal(upload.with['if-no-files-found'], 'error');
+  }
+  assert.equal(download.with['merge-multiple'], true);
+  assert.equal(download.with.path, 'packages/studyhub-desktop/dist/release');
+
+  // A run for an existing tag builds that tag in every job, never the branch it was started from.
+  for (const [name, job] of Object.entries(desktop.jobs)) {
+    const checkout = job.steps.find(step => /^actions\/checkout@/.test(step.uses || ''));
+    assert.match(String(checkout?.with?.ref), /format\('refs\/tags\/\{0\}'/, name);
+  }
 });
 
 test('release.yml publishes only after uploading and verifying its 11 assets', () => {
