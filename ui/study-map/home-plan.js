@@ -107,7 +107,8 @@ export function buildHomePlan({ data, today, runs, runFor, activeJobs, inFocus, 
             // A file already in the workspace: the main chat adds it and makes a first set from it (the hand-off plan item 5; offered with or without a
             // chat: without one the message is copied).
             also: [jsonLink], more: [{ handOff: { id: 'import.file', input: { purpose: 'material', goal: 'generate', area: '学习库' }, lead: '用工作区里的文件出题：',
-              what: '让主会话把工作区里的文件加为资料，再出 10 道题；文件在输入框里用 @ 选', copyLabel: '复制「用文件出题」的话' } }] }
+              what: '让主会话把工作区里的文件加为资料，再出 10 道题；文件在输入框里用 @ 选', copyLabel: '复制「用文件出题」的话',
+              copyLead: '用这台电脑上的文件出题：', copyWhat: '复制提示词交给能读这台电脑文件的外部 AI：让它把你指定的文件加为资料，再出 10 道题' } }] }
     : null;
   const breakdown = [
     today.due && uiFormat('{0} 题到期', [today.due]),

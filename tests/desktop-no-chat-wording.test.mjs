@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { loadUi } from './helpers/ui-module.mjs';
+import { loadInteractiveUi } from './helpers/react-harness.mjs';
 import { inApp } from './helpers/fake-app.mjs';
 import { jobContract } from '../lib/job-contract.js';
 
@@ -13,6 +14,9 @@ const m = await loadUi(`
   export { TOUR_STEPS, availableTourSteps, tourStepCopy } from './ui/tour/steps.js';
   export { default as FocusIntakeDialog } from './ui/FocusIntakeDialog.jsx';
   export { default as BookBackupHint } from './ui/study-map/BookBackupHint.jsx';
+  export { default as DeskIntro } from './ui/study-map/DeskIntro.jsx';
+  export { default as Board } from './ui/Board.jsx';
+  export { StartPage } from './ui/app/page-views.jsx';
   export { default as TaskConsole } from './ui/tasks/TaskConsole.jsx';
   export { controlItems, appliedText } from './ui/tasks/task-control.js';
   export { logLines } from './ui/tasks/call-model.js';
@@ -669,6 +673,92 @@ test('转换后临时文件没清干净: the library’s sentence names no host 
   assert.equal(m.CONVERT_TEXT.cleanupLeft, '临时文件没能全部清理；它们在本机 StudyHub 的工作文件夹里，不在学习库里，之后会自动清除。');
   const english = m.localizeAppMessage(m.CONVERT_TEXT.cleanupLeft, 'en');
   assert.doesNotMatch(english, /[㐀-鿿]|DSH/);
+});
+
+/* ── 13. there is no 工作区 on the desktop ───────────────────────────────────────────────────────────────────────────── */
+
+const noWorkspace = (html, language, where) => assert.doesNotMatch(words(html), language === 'zh' ? /工作区/ : /workspace(?![-\w])/i, where);
+const bothLanguages = (node, where) => Object.fromEntries(['zh', 'en'].map((language) => {
+  const html = render(node(), language);
+  clean(html, language, where);
+  noWorkspace(html, language, where);
+  return [language, html];
+}));
+
+const audioUi = await loadInteractiveUi(`
+  export { default as AudioWorkspace } from './ui/audio/AudioWorkspace.jsx';
+  export { StudyServicesContext } from './ui/study-context.jsx';
+  export { setUiLanguage } from './ui/i18n.js';
+`);
+
+/** The list opened on `host`, with what `audio.files` answers: everything the fold then says. */
+async function audioSearch(host, answer, language = 'zh') {
+  const { AudioWorkspace, StudyServicesContext, setUiLanguage } = audioUi.exports, R = audioUi.React;
+  setUiLanguage(language);
+  const value = { host, call: async () => answer() };
+  const mounted = audioUi.mount(() => R.createElement(StudyServicesContext.Provider, { value }, R.createElement(AudioWorkspace, { onPick: noop })));
+  try {
+    await mounted.act(() => mounted.find((node) => node.type === 'details').props.onToggle({ currentTarget: { open: true } }));
+    await new Promise((done) => setTimeout(done, 20));
+    await mounted.flush(5);
+    const said = (node) => [node.props?.placeholder, node.props?.['aria-label']].filter((text) => typeof text === 'string');
+    return [mounted.text(), ...mounted.findAll((node) => !!node.props).flatMap(said)].join(' | ');
+  } finally { mounted.unmount(); setUiLanguage('zh'); }
+}
+const noFiles = () => ({ files: [] });
+const oneFile = () => ({ files: [{ path: 'D:\\lib\\talk.mp3', rel: 'talk.mp3', name: 'talk.mp3', size: 10, modified: 0 }] });
+const failing = () => { throw new Error('boom'); };
+
+test('添加音频 on the desktop searches the library folder by that name; DSH keeps 从工作区里找', async () => {
+  for (const answer of [noFiles, oneFile, failing]) {
+    for (const language of ['zh', 'en']) noWorkspace(await audioSearch(DESKTOP_HOST, answer, language), language, `AudioWorkspace ${answer.name}`);
+  }
+  assert.match(await audioSearch(DESKTOP_HOST, noFiles), /从学习库文件夹里找.*学习库文件夹里没有找到音频文件。把录音放进学习库文件夹，或用上面的方式选择。/);
+  assert.match(await audioSearch(DESKTOP_HOST, oneFile), /学习库文件夹根目录/);
+  assert.match(await audioSearch(DESKTOP_HOST, failing), /无法列出学习库文件夹里的文件：boom/);
+  assert.match(await audioSearch(DSH_HOST, noFiles), /从工作区里找.*工作区里没有找到音频文件。把录音放进工作区，或用上面的方式选择。/);
+  assert.match(await audioSearch(DSH_HOST, oneFile), /工作区根目录/);
+  assert.match(await audioSearch(DSH_HOST, failing), /无法列出工作区里的文件：boom/);
+});
+
+const emptyHome = () => {
+  const data = { decks: [], sources: [], drafts: [], focus: {} };
+  const actions = { start: noop, resume: noop, openDraft: noop, addSource: noop };
+  return { data: { ...data, next: null }, home: m.buildHomePlan({ data, today: { due: 0, weak: 0, new: 0, size: 0 }, runs: [], runFor: () => null, activeJobs: [], inFocus: () => true, actions }) };
+};
+const deskIntro = (host) => { const { data, home } = emptyHome(); return inApp(m, h(m.DeskIntro, { data, home, mastery: {}, start: noop, resume: noop, endRun: noop }), { data, host }); };
+
+test('首页「其他开始方式」 on the desktop speaks of a file on this computer; DSH keeps 用工作区里的文件出题', () => {
+  const desktop = bothLanguages(() => deskIntro(DESKTOP_HOST), 'DeskIntro with an empty library');
+  assert.match(desktop.zh, /用这台电脑上的文件出题：/);
+  assert.match(desktop.zh, /复制提示词交给能读这台电脑文件的外部 AI：让它把你指定的文件加为资料，再出 10 道题。/);
+  const dsh = render(deskIntro(DSH_HOST));
+  assert.match(dsh, /用工作区里的文件出题：/);
+  assert.match(dsh, /让主会话把工作区里的文件加为资料，再出 10 道题/);
+});
+
+const startPage = (host) => inApp(m, h(m.StartPage), { host });
+
+/* As the desktop app draws it: with its own host parts (its model setup replaces the session's model choice) and a binding as its sidecar reports one. */
+const desktopStartPage = () => inApp(m, h(m.StartPage), { host: DESKTOP_HOST, app: { connection: { binding: { root: 'D:\\lib', pickedRoot: 'D:\\lib', rootSource: 'default', defaultRoot: 'D:\\lib' },
+  setBinding: noop, updateBinding: noop, running: false } } });
+
+test('学习库打不开时的起始页 on the desktop names no workspace; DSH keeps its words', () => {
+  // (The library notice is the intended DSH migration note, see ALLOWED below, so it is left out here.)
+  m.registerHostParts({ ...m.DESKTOP_PARTS, ModelSetup: () => null, LibraryNotice: () => null });
+  try {
+    const desktop = bothLanguages(desktopStartPage, 'StartPage');
+    assert.match(desktop.zh, /学习库还没有打开。下面写着现在用的学习库文件夹；打不开的话，换一个目录再点「重试」。/);
+  } finally { m.registerHostParts(Object.fromEntries(Object.keys(m.DESKTOP_PARTS).map((name) => [name, undefined]))); }
+  assert.match(render(startPage(DSH_HOST)), /它默认放在当前工作区；打不开的话/);
+});
+
+const board = () => h(m.Board, { state: { board: null }, library: { decks: [] } });
+
+test('待办看板 on the desktop is shared by the libraries; DSH keeps 所有工作区', () => {
+  const desktop = bothLanguages(() => withHost(DESKTOP_HOST, board()), 'Board header');
+  assert.match(desktop.zh, /所有学习库共用。把想做的事记下来，逐步完成。/);
+  assert.match(render(withHost(DSH_HOST, board())), /所有工作区共用。把想做的事记下来，逐步完成。/);
 });
 
 /* ── the guard ───────────────────────────────────────────────────────────────────────────────────────────────────────── */

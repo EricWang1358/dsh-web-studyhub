@@ -1,4 +1,13 @@
 {
+  "从学习库文件夹里找": "Find in the library folder",
+  "无法列出学习库文件夹里的文件：{0}": "Cannot list the files in the library folder: {0}",
+  "学习库文件夹里没有找到音频文件。把录音放进学习库文件夹，或用上面的方式选择。": "No audio file was found in the library folder. Put the recording into the library folder, or choose it with one of the ways above.",
+  "学习库文件夹根目录": "Top of the library folder",
+  "学习库还没有打开。下面写着现在用的学习库文件夹；打不开的话，换一个目录再点「重试」。": "The study library is not open yet. The folder in use is written below; if it cannot be opened, choose another folder and press “Retry”.",
+  "用这台电脑上的文件出题：": "Make questions from a file on this computer: ",
+  "复制提示词交给能读这台电脑文件的外部 AI：让它把你指定的文件加为资料，再出 10 道题": "Copy a prompt for an outside AI that can read files on this computer: it adds the file you name as material and then makes 10 questions",
+  "所有学习库": "All libraries",
+  "所有学习库共用。把想做的事记下来，逐步完成。": "Shared by all study libraries. Note what you want to do and finish it step by step.",
   "校对和翻译由 StudyHub 设置的生成模型完成": "Proofreading and translation were done by the generation model set in StudyHub",
   "文字处理由 StudyHub 设置的生成模型完成": "The text was processed by the generation model set in StudyHub",
   "下限按固定估算；上限按 DeepSeek 公布的换算（中文每字约 0.6 token，英文每字符约 0.3）。": "The lower end uses a fixed estimate; the upper end uses DeepSeek’s published conversion (about 0.6 token per Chinese character, 0.3 per English character).",

@@ -4,6 +4,7 @@ import { useStudyBusy } from '../study-context.jsx';
 import { useDiagnostics } from '../diagnostics.js';
 import { currentStudyHubVersion, currentUpgradeMarker } from '../UpdateCenter.jsx';
 import { ui, uiFormat, setUiLanguage, errorMessage, getUiLanguage } from '../i18n.js';
+import { hasChatHost, hostWords } from '../host-copy.js';
 import { pageAvailable } from '../capabilities.js';
 import { pageFlag } from '../pages.js';
 import { exportAppearance, importAppearance } from '../appearance-prefs.js';
@@ -822,13 +823,13 @@ export function DisabledPage({ page }) {
 
 /** The start page before a library has loaded: which folder and model, and a retry. */
 export function StartPage() {
-  const { core } = useApp();
+  const { core, host } = useApp();
   const busy = useStudyBusy();
   return (
     <section className="onboarding">
       <div className="eyebrow">{ui('你的学习空间')}</div>
       <h1>{ui('把资料变成真正会的知识。')}</h1>
-      <p className="intro">{ui('学习库还没有打开。它默认放在当前工作区；打不开的话，换一个目录再点「重试」。')}</p>
+      <p className="intro">{ui(hostWords(hasChatHost(host), '学习库还没有打开。它默认放在当前工作区；打不开的话，换一个目录再点「重试」。', '学习库还没有打开。下面写着现在用的学习库文件夹；打不开的话，换一个目录再点「重试」。'))}</p>
       <WorkspaceBindingPanel />
       <Button variant="primary" lock={busy} onClick={() => core.refresh().then(() => core.setError(''), (failure) => core.setError(failure.message))}>{ui('重试')}</Button>
     </section>
