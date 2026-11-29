@@ -120,3 +120,21 @@ test('codeAndMathBlocks: fences as fenceOpening/closesFence read them, math only
   assert.deepEqual(blocks(['text', '~~~', 'code']), [[1, 2, 'fence']], 'a fence never closed runs to the last line');
   assert.deepEqual(blocks(['```inline```', '$$a$$', '$$a = 1$$ (`$$`)']), [], 'one-line spans open nothing');
 });
+
+test('stray dollar signs in separate prose lines do not swallow the headings between them', () => {
+  for (const [first, last] of [
+    ['The shell uses $$ for the PID.', 'It expands $$ in double quotes.'],
+    ['Read the PID using $$', 'The wrapper expands $$'],
+  ]) {
+    const lines = [first, '## Normal heading', last];
+    assert.deepEqual(codeAndMathBlocks(lines), []);
+    assert.deepEqual(markdownHeadings(lines).map(heading => heading.text), ['Normal heading']);
+  }
+});
+
+test('book headings and converted pages agree on which lines belong to display math', () => {
+  const lines = ['Solution: $$', '# inside math', '$$', '\\[', '# inside bracket math', '\\]', '## After'];
+  assert.deepEqual(codeAndMathBlocks(lines).map(({ at, end }) => [at, end]), [[0, 2], [3, 5]]);
+  assert.deepEqual(markdownHeadings(lines).map(heading => heading.text), ['After']);
+  assert.deepEqual(markdownHeadings(['$$x = 1$$', '---']), []);
+});

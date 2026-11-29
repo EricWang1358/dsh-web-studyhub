@@ -334,6 +334,14 @@ test('#182: a closed display-math block still hides the # lines inside it from t
   assert.deepEqual(generic.outline.map(entry => entry.title), ['Before', 'After']);
 });
 
+test('two stray shell dollar signs on one converted page preserve its heading and list', () => {
+  const page = ['Print the PID with $$', '', '## Shell variables', '', '- the shell sets $$'];
+  const parsed = readPage(page);
+  assert.ok(parsed.some(item => item.text === 'Shell variables' && item.text_level === 1));
+  assert.ok(parsed.some(item => item.type === 'list' && item.list_items[0] === 'the shell sets $$'));
+  assert.deepEqual(parseConvertedDocument(['<!-- page: 1 -->', ...page].join('\n')).outline.map(item => item.title), ['Shell variables']);
+});
+
 test('#182: trailing spaces inside a fenced code block are kept', () => {
   const parsed = parseLocalMarkdown([marker(1, 1), '```text', 'line with two spaces  ', '```'].join('\n'), { startPage: 1, endPage: 1, totalPages: 1 });
   assert.deepEqual(parsed.content, [{ type: 'text', text: '```text\nline with two spaces  \n```', page_idx: 0 }]);
