@@ -32,7 +32,7 @@ export interface ExamCard {
 }
 
 export interface ExamPick {
-  deckId: string;
+  deckId?: string;
   cardId: string;
   selected: string[] | null;
 }
@@ -49,6 +49,7 @@ export interface CaseHighlight {
 /** `review.start` / `review.get` / `review.move` / `review.answer` projection of an exam run. */
 export interface RunView {
   id: string;
+  deckId?: string;
   startedAt?: string;
   mode?: string;
   examKinds?: string;
@@ -61,7 +62,7 @@ export interface RunView {
   closed?: boolean;
   card?: ExamCard | null;
   picks?: ExamPick[];
-  responses?: Array<{ deckId: string; cardId: string; response: string }>;
+  responses?: Array<{ deckId?: string; cardId: string; response: string }>;
   paperCards?: ExamCard[];
   highlights?: CaseHighlight[];
   paper?: {
