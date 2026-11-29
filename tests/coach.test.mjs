@@ -696,6 +696,21 @@ async function flakySetup(t, wrap) {
 }
 const isRewrite = (prompt) => prompt.includes("反馈标签");
 
+test("a coach rewrite is not re-asked if its question is slain during the model call", async (t) => {
+  let calls = 0;
+  const { service } = await flakySetup(t, (base) => async (system, prompt, options) => {
+    if (!isRewrite(prompt)) return base(system, prompt, options);
+    if (++calls === 1) await service.call("card.slay", { deckId: "d", cardId: "q2" });
+    return JSON.stringify({ patch: { hint: "Think about what manages the history." }, summary: "Refined the hint" });
+  });
+  await service.call("coach.feedback", { deckId: "d", cardId: "q2", vote: "down", tags: ["stem-vague"] });
+  const status = await service.call("coach.prepare");
+  assert.equal(calls, 1);
+  const task = status.tasks.findLast((entry) => entry.kind === "rewrite");
+  assert.equal(task.status, "failed");
+  assert.match(task.message, /恢复/);
+});
+
 test("an empty model reply during a feedback rewrite is retried instead of failing the task", async (t) => {
   let empties = 1;
   const { service } = await flakySetup(t, (base) => async (system, prompt, options) => {

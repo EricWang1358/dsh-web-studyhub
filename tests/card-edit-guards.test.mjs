@@ -3,11 +3,15 @@
    is part of what a question is; a running exam and a case set's paper are not changed underneath their learner. All cases are synthetic. */
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { StudyService } from "../lib/service.js";
 import { renderRubric } from "../lib/case-study.js";
+import { substance, answerKey, applyCardContent } from "../lib/card-content.js";
+import { autoRubricOf } from "../lib/rubric-grading.js";
+import { createAssistService } from "../lib/assist.js";
 import { PROCESS_BOOT } from "../lib/contexts/study/grading-marker.js";
 
 const scenario = ["Orchard Cold Chain stores fresh fruit for supermarkets in three refrigerated warehouses.",
@@ -133,10 +137,145 @@ test("a case set's questions cannot be converted, and keep their rubric", async 
 
 test("a slain question is not edited in place", async (t) => {
   const service = await library(t);
-  await service.call("card.slay", { deckId: "plain", cardId: "f2" }).catch(() => null);
+  await service.call("card.slay", { deckId: "plain", cardId: "f2" });
   const state = await service.store.read();
   const slain = state.decks.find((deck) => deck.systemKind === "slain");
   assert.ok(slain, "the question went to the slain deck");
   await assert.rejects(service.call("card.update", { deckId: slain.id, cardId: "f2", patch: { prompt: "Rewritten while it is slain, is this allowed?" } }), /恢复/);
   assert.equal((await deckOf(service, slain.id)).cards.find((card) => card.id === "f2").prompt.includes("Rewritten"), false);
+});
+
+/* Gate follow-up A: a model that sends null for a field the question does not have is not editing that field. */
+test("a patch that sets rubric, criteria or marks to null on a question without them is not a change of the question", async (t) => {
+  const service = await library(t);
+  await service.store.update((state) => { state.decks.find((deck) => deck.id === "plain").cards[0].review = { repetitions: 3, interval_days: 9, ease_factor: 2.5, due_at: "2026-12-30T00:00:00.000Z" }; });
+  const run = await service.call("review.start", { deckId: "plain", mode: "path", scope: [{ deckId: "plain", cardId: "f1" }, { deckId: "plain", cardId: "f2" }], fresh: true });
+  const cardId = run.card.id;
+  await service.call("review.reveal", { runId: run.id, cardId });
+  await service.call("review.answer", { runId: run.id, cardId, grade: 4 });
+  const answered = (await runOf(service, run.id)).entries.find((entry) => entry.card.id === cardId).feedback;
+  const schedule = (await deckOf(service, "plain")).cards.find((card) => card.id === cardId).review;
+  assert.ok(answered, "the learner answered the first question");
+  const result = await service.call("card.update", { deckId: "plain", cardId, patch: { hint: "A better hint for the same question.", rubric: null, rubricCriteria: null, marks: null } });
+  assert.equal(result.scheduleReset, false, "a null for a field the card does not have changes nothing the schedule depends on");
+  assert.deepEqual((await deckOf(service, "plain")).cards.find((card) => card.id === cardId).review, schedule, "the learner's schedule is kept");
+  const entry = (await runOf(service, run.id)).entries.find((entry) => entry.card.id === cardId);
+  assert.deepEqual(entry.feedback, answered, "and the answer already given in the open round");
+  assert.ok(!entry.contentUpdated);
+});
+
+test("null and absent mean the same for what a question is and for its answer key", () => {
+  const bare = { kind: "quiz", prompt: "p", answer: "a", options: [{ id: "a", text: "x", correct: true }, { id: "b", text: "y", correct: false }] };
+  const nulled = { ...bare, rubric: null, rubricCriteria: null, marks: null };
+  assert.equal(substance(nulled), substance(bare));
+  assert.equal(answerKey(nulled), answerKey(bare));
+  assert.notEqual(substance({ ...bare, marks: 3 }), substance(bare), "a real mark still counts");
+  assert.notEqual(substance({ ...bare, rubric: "Full marks for X." }), substance(nulled), "and so does a real rubric against a null one");
+  assert.notEqual(answerKey({ ...bare, marks: 3 }), answerKey(nulled));
+});
+
+test("adding a question to a finished round does not erase a grade for an earlier version", async (t) => {
+  const service = await library(t);
+  const runId = await finishedRound(service);
+  const finished = await runOf(service, runId);
+  const before = finished.entries.find((entry) => entry.card.id === "f1");
+  await service.call("card.update", { deckId: "plain", cardId: "f1", patch: { prompt: "How can Bridge support independent changes?" } });
+  await service.call("review.queue.edit", { runId, add: [{ deckId: "plain", cardId: "o1" }] });
+  const result = await service.call("review.get", { runId });
+  assert.equal(result.card.id, "o1");
+  const earlier = (await runOf(service, runId)).entries.find((entry) => entry.card.id === "f1");
+  assert.deepEqual(earlier.feedback, before.feedback);
+  assert.equal(earlier.previousVersions, undefined);
+});
+
+test("undoing the last answer or acknowledging a correction keeps the earlier grade in a reopened round", async (t) => {
+  const service = await library(t);
+  const runId = await finishedRound(service);
+  const finished = await runOf(service, runId);
+  const [first, last] = finished.entries;
+  await service.call("card.update", { deckId: "plain", cardId: first.card.id, patch: { prompt: "How does the Bridge pattern allow independent changes?" } });
+  await service.call("review.undo", { runId });
+  await service.call("review.get", { runId });
+  assert.deepEqual((await runOf(service, runId)).entries[0].feedback, first.feedback);
+
+  await service.call("review.answer", { runId, cardId: last.card.id, grade: 4 });
+  await service.call("review.move", { runId, direction: 1 });
+  await service.store.update((state) => { state.runs.find((run) => run.id === runId).entries[1].feedback.correctionPending = true; });
+  await service.call("card.update", { deckId: "plain", cardId: first.card.id, patch: { prompt: "Why should the two parts of Bridge vary independently?" } });
+  await service.call("review.correction.ack", { runId, deckId: "plain", cardId: last.card.id, entryIndex: 1 });
+  const reopened = await service.call("review.get", { runId });
+  assert.equal(reopened.card.id, last.card.id);
+  assert.deepEqual((await runOf(service, runId)).entries[0].feedback, first.feedback);
+});
+
+test("review polling never replaces an unpinned snapshot while the question is being graded", async (t) => {
+  const service = await library(t);
+  const run = await service.call("review.start", { deckId: "plain", mode: "path", scope: [{ deckId: "plain", cardId: "o1" }], fresh: true });
+  const before = (await runOf(service, run.id)).entries[0].card.prompt;
+  await service.call("review.grading", { runId: run.id, deckId: "plain", cardId: "o1", taskId: "grading", entryIndex: 0 });
+  await service.store.update((state) => { state.decks.find((deck) => deck.id === "plain").cards.find((card) => card.id === "o1").prompt = "What happened to Orchard's monitoring?"; });
+  await service.call("review.get", { runId: run.id });
+  assert.equal((await runOf(service, run.id)).entries[0].card.prompt, before);
+});
+
+test("a coach rewrite keeps a grading snapshot after the learner moves away", async (t) => {
+  const service = await library(t);
+  const run = await service.call("review.start", { deckId: "plain", mode: "path", scope: [{ deckId: "plain", cardId: "o1" }, { deckId: "plain", cardId: "f1" }], fresh: true });
+  const stored = await runOf(service, run.id);
+  const entryIndex = stored.entries.findIndex((entry) => entry.card.id === "o1");
+  const before = stored.entries[entryIndex].card.rubric;
+  await service.call("review.grading", { runId: run.id, deckId: "plain", cardId: "o1", taskId: "grading", entryIndex });
+  if (run.card.id === "o1") await service.call("review.move", { runId: run.id, direction: 1 });
+  await service.store.update((state) => applyCardContent(state, { deckId: "plain", cardId: "o1" }, { rubric: "Score how the proposal addresses the monitoring failure." }, "Coach rewrite", { keepAnswered: true }));
+  const patched = (await runOf(service, run.id)).entries[entryIndex];
+  assert.equal(patched.card.rubric, before);
+  assert.equal(patched.keepSnapshot, true);
+});
+
+test("the first derived rubric of a legacy open question retains its recorded basis", () => {
+  const card = { kind: "open", prompt: "What failed?", answer: "The alerting service failed.", rubric: "Names the failed service.", marks: 5 };
+  // Previous releases stored the digest of the five-element substance tuple.
+  const basis = createHash("sha256").update(JSON.stringify(JSON.stringify(["open", card.prompt, card.answer, [], null]))).digest("hex");
+  const old = { ...card, autoRubric: { basis, criteria: criteria("alerting") } };
+  assert.deepEqual(autoRubricOf(old), old.autoRubric.criteria);
+  assert.equal(autoRubricOf(old, { ...card, answer: "The deployment failed." }), null);
+});
+
+test("AI repair refuses an already-grading question before asking the model", async (t) => {
+  const service = await library(t);
+  const assist = createAssistService();
+  t.after(() => assist.dispose());
+  const run = await service.call("review.start", { deckId: "plain", mode: "path", scope: [{ deckId: "plain", cardId: "o1" }], fresh: true });
+  const ref = { deckId: "plain", cardId: "o1" };
+  await service.call("review.grading", { ...ref, runId: run.id, entryIndex: 0, taskId: "grading" });
+  const model = t.mock.fn(async () => JSON.stringify({ patch: { prompt: "Can Orchard recover?" }, reason: "Clearer prompt" }));
+  await assert.rejects(assist.startAssist({}, { root: service.store.root, service: {
+    store: service.store, complete: model, saveAssistResult: (args) => service.saveAssistResult(args),
+  }, mode: "improve", ref, text: "Make it clearer", helpChoices: [], card: (await deckOf(service, "plain")).cards[2], deckTitle: "Bridge" }), /正在批改/);
+  assert.equal(model.mock.callCount(), 0);
+});
+
+test("AI repair does not ask again if a grade starts during the first model call", async (t) => {
+  const service = await library(t);
+  const completed = Promise.withResolvers();
+  const assist = createAssistService({ setTimer: () => undefined, clearTimer: () => completed.resolve() });
+  t.after(() => assist.dispose());
+  const run = await service.call("review.start", { deckId: "plain", mode: "path", scope: [{ deckId: "plain", cardId: "o1" }], fresh: true });
+  const ref = { deckId: "plain", cardId: "o1" };
+  let marked = false;
+  const model = t.mock.fn(async () => {
+    if (!marked) {
+      marked = true;
+      await service.call("review.grading", { ...ref, runId: run.id, entryIndex: 0, taskId: "grading" });
+    }
+    return JSON.stringify({ patch: { prompt: "Can Orchard recover?" }, reason: "Clearer prompt" });
+  });
+  const root = service.store.root;
+  await assist.startAssist({}, { root, service: {
+    store: service.store, complete: model, saveAssistResult: (args) => service.saveAssistResult(args),
+  }, mode: "improve", ref, text: "Make it clearer", helpChoices: [], card: (await deckOf(service, "plain")).cards[2], deckTitle: "Bridge" });
+  await completed.promise;
+  assert.equal(model.mock.callCount(), 1);
+  assert.equal(assist.assistView(root).tasks.at(-1).status, "failed");
+  assert.match(assist.assistView(root).tasks.at(-1).message, /正在批改/);
 });
