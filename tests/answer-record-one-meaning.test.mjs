@@ -7,6 +7,7 @@ import { StudyService } from '../lib/service.js';
 import { emptyState } from '../lib/store.js';
 import { initialReview, schedule } from '../lib/domain.js';
 import { studyMap, wrongBook } from '../lib/insights.js';
+import { masteryAtStart, masteryBefore, masteryView, scopeSummary } from '../lib/run-mastery.js';
 import { creditPrerequisites, currentPrerequisites } from '../lib/study-state.js';
 
 /* One answer record has one meaning on every surface: the same card reads at the same level on the home map, in the statistics and in the
@@ -114,4 +115,37 @@ test('a direct pass clears the weak label, and a self-report or a redo does not'
   assert.equal(stats.totals.weak, 0);
   assert.equal(stats.weakScope, undefined);
   assert.equal((await service.call('snapshot')).decks[0].wrong, 0);
+});
+
+/* 本组掌握度 a% → b%: `before` is stored when a round starts and `after` is read from the live library, so both must be measured by the same rule. */
+test('a round stored under the old rule shows no before-and-after change, and one stored now compares on the same rule', () => {
+  const s = emptyState();
+  const r0 = initialReview({}), reported = schedule(schedule(r0, 4, day(0), {}), 3, day(7), {});
+  s.decks = [{ id: 'd', title: 'D', course: 'C', cards: [{ id: 't', kind: 'task', topic: 'T', prompt: 'p', review: reported }] }];
+  s.attempts = [{ deckId: 'd', quiz_id: 't', grade: 3, assessment: 'self-report', selfReported: true, unverified: true, correct: false, timestamp: day(7) }];
+  const run = { deckId: 'd', entries: [{ deckId: 'd', card: { id: 't' } }] };
+  // Saved by the old rule: a self-reported task counted for 45%.
+  const old = { ...run, mastery: { v: 1, before: { percent: 45, total: 1, state: 'learning', due: 0, weak: 0, fresh: 0 }, cards: [{ deckId: 'd', cardId: 't' }] } };
+  assert.equal(masteryView(s, old), null, 'the 45% is not compared with the 0% the same card reads now');
+  assert.equal(masteryBefore(old), null);
+  const stamped = { ...run, mastery: masteryAtStart(s, run) };
+  const view = masteryView(s, stamped);
+  assert.equal(view.before.percent, 0);
+  assert.equal(view.after.percent, 0, 'no drop with no new answer');
+});
+
+test('a round open across the update still ends and shows no change line', () => {
+  const s = emptyState();
+  s.decks = [{ id: 'd', title: 'D', course: 'C', cards: [{ id: 'q', kind: 'quiz', topic: 'T', prompt: 'p', options: [{ id: 'x', text: 'x', correct: true }, { id: 'y', text: 'y' }] }] }];
+  const run = { id: 'r', mode: 'path', deckId: 'd', startedAt: 1, index: 1, closedAt: '2026-11-10T00:00:00.000Z', entries: [{ deckId: 'd', card: s.decks[0].cards[0] }],
+    mastery: { v: 1, before: { percent: 80, total: 1, state: 'done', due: 0, weak: 0, fresh: 0 }, cards: [{ deckId: 'd', cardId: 'q' }] } };
+  assert.equal(masteryView(s, run), null);
+});
+
+test('two questions whose deck and question ids join to the same text are two questions', () => {
+  const s = emptyState();
+  const card = (id) => ({ id, kind: 'quiz', topic: 'T', prompt: id, options: [{ id: 'x', text: 'x', correct: true }, { id: 'y', text: 'y' }] });
+  s.decks = [{ id: 'a|b', title: 'D1', course: 'C', cards: [card('c')] }, { id: 'a', title: 'D2', course: 'C', cards: [card('b|c')] }];
+  const summary = scopeSummary(s, [{ deckId: 'a|b', cardId: 'c' }, { deckId: 'a', cardId: 'b|c' }]);
+  assert.equal(summary.total, 2);
 });
