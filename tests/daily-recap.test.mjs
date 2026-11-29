@@ -5,7 +5,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { StudyService } from '../lib/service.js';
-import { recapDay } from '../lib/daily-recap.js';
+import { recapDay, recapGroups, recapRunDays } from '../lib/daily-recap.js';
 import { createFakeModel } from '../scripts/fake-model.mjs';
 import { SWITCH_MODE, switchOptions } from './helpers/runtime-switch.mjs';
 
@@ -581,4 +581,207 @@ test('a failed post-commit merge reconciliation recovers from persisted note met
   assert.equal(notes.filter(note => note.kind === 'daily-recap').length, 1);
   assert.equal(notes.filter(note => note.kind === 'daily-recap-history').length, 1);
   assert.ok(notes.every(note => note.daily.course === '数学' && note.markdown === writing));
+});
+
+test('recapGroups and note.daily.status exclude voided, updatedAfterOpening, and unverified self-report attempts while keeping regular self-grade, retry, and unblocked open submissions', async t => {
+  const service = await fixture(t);
+  await answers(service, 9);
+  const timestamp = new Date().toISOString();
+  await service.store.update(state => {
+    const openCard = state.decks[0].cards[9];
+    Object.assign(openCard, { kind: 'open' });
+    state.runs.push({
+      id: 'submitted-open-voided',
+      deckId: 'd',
+      mode: 'exam',
+      submittedAt: timestamp,
+      closedAt: timestamp,
+      index: 0,
+      entries: [{ deckId: 'd', card: structuredClone(openCard), response: 'My submitted answer' }],
+    });
+    state.attempts.push(
+      { id: 'voided-attempt', runId: 'seed', deckId: 'd', quiz_id: 'd-10', timestamp, grade: 4, assessment: 'graded', voidedAt: '2026-10-06T04:01:00Z' },
+      { id: 'updated-after-opening', runId: 'seed', deckId: 'd', quiz_id: 'd-11', timestamp, grade: 4, assessment: 'graded', updatedAfterOpening: true },
+      { id: 'unverified-self-report', runId: 'seed', deckId: 'd', quiz_id: 'd-12', timestamp, grade: 4, assessment: 'self-report', selfReported: true, unverified: true },
+      { id: 'regular-self-grade', runId: 'seed', deckId: 'd', quiz_id: 'd-13', timestamp, grade: 2, assessment: 'self-grade' },
+      { id: 'regular-self-grade-retry', runId: 'seed', deckId: 'd', quiz_id: 'd-13', timestamp, grade: 4, assessment: 'self-grade', retry: true },
+    );
+  });
+
+  const status = await service.call('note.daily.status', { course: '数学 / 第一章' });
+  assert.equal(status.groups[0].answeredCount, 11);
+  assert.equal(status.groups[0].wrongCount, 1);
+  assert.equal(status.groups[0].unassessedCount, 1);
+
+  const grouped = recapGroups(await service.store.read(), { course: '数学 / 第一章' });
+  const group = grouped.groups[0];
+  assert.equal(group.answeredCount, 11);
+  assert.equal(group.wrongCount, 1);
+  assert.equal(group.unassessedCount, 1);
+  assert.equal(group.questions.some(question => ['d-10', 'd-11', 'd-12'].includes(question.cardId)), false);
+
+  const openQuestion = group.questions.find(question => question.cardId === 'd-9');
+  assert.deepEqual(openQuestion.attempts, [{ grade: null, assessment: 'unassessed', retry: false, learnerAnswer: 'My submitted answer' }]);
+
+  const selfGradeQuestion = group.questions.find(question => question.cardId === 'd-13');
+  assert.equal(selfGradeQuestion.wrong, true);
+  assert.equal(selfGradeQuestion.attempts.length, 2);
+});
+
+test('recapGroups drops a submitted open answer whose graded attempt is excluded, but a prerequisite credit leaves it unassessed', async t => {
+  const service = await fixture(t);
+  const timestamp = new Date().toISOString();
+  await service.store.update(state => {
+    const entries = ['d-20', 'd-21', 'd-22', 'd-23'].map(id => {
+      const card = state.decks[0].cards.find(item => item.id === id);
+      Object.assign(card, { kind: 'open' });
+      return { deckId: 'd', card: structuredClone(card), response: `answer for ${id}` };
+    });
+    state.runs.push({ id: 'submitted-open', deckId: 'd', mode: 'exam', submittedAt: timestamp, closedAt: timestamp, index: 0, entries });
+    state.attempts.push(
+      { id: 'open-voided', runId: 'submitted-open', deckId: 'd', quiz_id: 'd-20', timestamp, grade: 4, assessment: 'graded', voidedAt: timestamp },
+      { id: 'open-updated', runId: 'submitted-open', deckId: 'd', cardId: 'd-21', timestamp, grade: 4, assessment: 'graded', updatedAfterOpening: true },
+      // A prerequisite credit in the same run is not an answer to d-23: its submitted answer stays, as unassessed.
+      { id: 'open-prereq', runId: 'submitted-open', deckId: 'd', quiz_id: 'd-23', timestamp, grade: 4, implicit: true, via: { deckId: 'd', cardId: 'd-22' } },
+    );
+  });
+  const group = recapGroups(await service.store.read(), { course: '数学 / 第一章' }).groups[0];
+  assert.deepEqual(group.questions.map(question => question.cardId), ['d-22', 'd-23']);
+  assert.equal(group.unassessedCount, 2);
+  assert.equal(group.answeredCount, 2);
+});
+
+test('recapRunDays and note.daily.status exclude non-live yesterday attempts on cross-midnight runs', async t => {
+  const service = await fixture(t);
+  const today = recapDay(Date.now(), 'Asia/Shanghai');
+  const yesterday = recapDay(Date.now() - 86400000, 'Asia/Shanghai');
+  const yesterdayStamp = `${yesterday}T04:00:00Z`;
+  const todayStamp = new Date().toISOString();
+
+  await service.store.update(state => {
+    state.runs.push({ id: 'run-x', deckId: 'd', index: 0, entries: [{ deckId: 'd', card: state.decks[0].cards[0] }] });
+    state.attempts.push(
+      { id: 'x-today', runId: 'run-x', deckId: 'd', quiz_id: 'd-0', timestamp: todayStamp, grade: 4, assessment: 'graded' },
+      { id: 'x-yest-voided', runId: 'run-x', deckId: 'd', quiz_id: 'd-1', timestamp: yesterdayStamp, grade: 4, assessment: 'graded', voidedAt: `${yesterday}T04:01:00Z` },
+      { id: 'x-yest-updated', runId: 'run-x', deckId: 'd', quiz_id: 'd-2', timestamp: yesterdayStamp, grade: 4, assessment: 'graded', updatedAfterOpening: true },
+      { id: 'x-yest-imported', runId: 'run-x', deckId: 'd', quiz_id: 'd-3', timestamp: yesterdayStamp, grade: 1, assessment: 'graded', imported: 'mistake' },
+      { id: 'x-yest-prereq', runId: 'run-x', deckId: 'd', quiz_id: 'd-4', timestamp: yesterdayStamp, grade: 4, assessment: 'prerequisite' },
+      { id: 'x-yest-credited', runId: 'run-x', deckId: 'd', quiz_id: 'd-5', timestamp: yesterdayStamp, grade: 4, assessment: 'graded', credited: true },
+      { id: 'x-yest-self-report', runId: 'run-x', deckId: 'd', quiz_id: 'd-6', timestamp: yesterdayStamp, grade: 4, assessment: 'graded', selfReported: true },
+    );
+  });
+
+  const days = recapRunDays(await service.store.read(), { runId: 'run-x', timeZone: 'Asia/Shanghai' });
+  assert.deepEqual(days, [today]);
+
+  const status = await service.call('note.daily.status', { runId: 'run-x' });
+  assert.deepEqual(status.groups.map(group => [group.day, group.course, group.answeredCount]), [[today, '数学', 1]]);
+});
+
+test('recapGroups prefers cloze.text and joined cloze.answers over stale or empty prompt and answer, falling back when cloze.answers is empty', async t => {
+  const service = await fixture(t);
+  const timestamp = new Date().toISOString();
+  await service.store.update(state => {
+    const cards = state.decks[0].cards;
+    cards[0] = {
+      id: 'd-0',
+      kind: 'cloze',
+      topic: 'Bayes',
+      prompt: '',
+      answer: '',
+      cloze: {
+        text: 'Bayes uses {{b1}} and {{b2}}',
+        answers: [{ id: 'b1', value: 'prior' }, { id: 'b2', value: 'likelihood' }],
+      },
+    };
+    cards[1] = {
+      id: 'd-1',
+      kind: 'cloze',
+      topic: 'Edited',
+      prompt: 'Old stale stem',
+      answer: 'Old stale ans',
+      cloze: {
+        text: 'Updated {{b1}} stem',
+        answers: [{ id: 'b1', value: 'updated value' }],
+      },
+    };
+    cards[2] = {
+      id: 'd-2',
+      kind: 'cloze',
+      topic: 'Fallback',
+      prompt: '',
+      answer: 'Fallback answer',
+      cloze: {
+        text: 'Fallback {{b1}} stem',
+        answers: [],
+      },
+    };
+    state.attempts.push(
+      { id: 'cloze-pure', runId: 'seed', deckId: 'd', quiz_id: 'd-0', timestamp, grade: 4, assessment: 'graded' },
+      { id: 'cloze-edited', runId: 'seed', deckId: 'd', quiz_id: 'd-1', timestamp, grade: 2, assessment: 'graded' },
+      { id: 'cloze-fallback', runId: 'seed', deckId: 'd', quiz_id: 'd-2', timestamp, grade: 4, assessment: 'graded' },
+    );
+  });
+
+  const { groups } = recapGroups(await service.store.read(), { course: '数学 / 第一章' });
+  const questions = groups[0].questions;
+
+  const pure = questions.find(question => question.cardId === 'd-0');
+  assert.equal(pure.question, 'Bayes uses {{b1}} and {{b2}}');
+  assert.equal(pure.answer, 'prior / likelihood');
+
+  const edited = questions.find(question => question.cardId === 'd-1');
+  assert.equal(edited.question, 'Updated {{b1}} stem');
+  assert.equal(edited.answer, 'updated value');
+
+  const fallback = questions.find(question => question.cardId === 'd-2');
+  assert.equal(fallback.question, 'Fallback {{b1}} stem');
+  assert.equal(fallback.answer, 'Fallback answer');
+});
+
+test('recapGroups preserves attempt-level selected and answers when entry feedback is absent or superseded', async t => {
+  const service = await fixture(t);
+  const timestamp = new Date().toISOString();
+  await service.store.update(state => {
+    state.decks[0].cards[2] = {
+      id: 'd-2',
+      kind: 'cloze',
+      topic: 'Cloze 1',
+      prompt: '',
+      answer: '',
+      cloze: { text: 'First {{b1}}', answers: [{ id: 'b1', value: 'correct' }] },
+    };
+    state.decks[0].cards[3] = {
+      id: 'd-3',
+      kind: 'cloze',
+      topic: 'Cloze 2',
+      prompt: '',
+      answer: '',
+      cloze: { text: 'Second {{b1}}', answers: [{ id: 'b1', value: 'correct 2' }] },
+    };
+    state.runs.push({
+      id: 'superseded-run',
+      deckId: 'd',
+      index: 0,
+      entries: [
+        { deckId: 'd', card: structuredClone(state.decks[0].cards[4]), feedback: { selected: ['a'], grade: 4, gradedAt: '2026-10-06T03:00:00Z' }, retry: false },
+      ],
+    });
+    state.attempts.push(
+      { id: 'quiz-direct', runId: 'archived-run', deckId: 'd', quiz_id: 'd-0', timestamp, grade: 1, assessment: 'graded', selected: ['b'] },
+      { id: 'quiz-feedback', runId: 'archived-run', deckId: 'd', quiz_id: 'd-1', timestamp, grade: 1, assessment: 'graded', feedback: { selected: ['b'] } },
+      { id: 'cloze-direct', runId: 'archived-run', deckId: 'd', quiz_id: 'd-2', timestamp, grade: 1, assessment: 'graded', answers: { b1: 'wrong guess' } },
+      { id: 'cloze-feedback', runId: 'archived-run', deckId: 'd', quiz_id: 'd-3', timestamp, grade: 1, assessment: 'graded', feedback: { answers: { b1: 'guess 2' } } },
+      { id: 'quiz-superseded', runId: 'superseded-run', deckId: 'd', quiz_id: 'd-4', timestamp, grade: 1, assessment: 'graded', selected: ['b'] },
+    );
+  });
+
+  const { groups } = recapGroups(await service.store.read(), { course: '数学 / 第一章' });
+  const questions = groups[0].questions;
+
+  assert.deepEqual(questions.find(question => question.cardId === 'd-0').attempts[0].selected, ['b']);
+  assert.deepEqual(questions.find(question => question.cardId === 'd-1').attempts[0].selected, ['b']);
+  assert.deepEqual(questions.find(question => question.cardId === 'd-2').attempts[0].answers, { b1: 'wrong guess' });
+  assert.deepEqual(questions.find(question => question.cardId === 'd-3').attempts[0].answers, { b1: 'guess 2' });
+  assert.deepEqual(questions.find(question => question.cardId === 'd-4').attempts[0].selected, ['b']);
 });
