@@ -75,7 +75,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/jev-providers.js`: 1 ui file; 3 other lib files
 - `lib/job-contract.js`: 4 ui files; contexts audio, generation, jobs; 3 other lib files
 - `lib/job-model.js`: 3 ui files; contexts generation, materials; 4 other lib files
-- `lib/job-status.js`: 30 ui files; contexts audio, jobs, library; 5 other lib files
+- `lib/job-status.js`: 31 ui files; contexts audio, jobs, library; 5 other lib files
 - `lib/job-timing.js`: 1 ui file
 - `lib/large-documents.js`: 12 ui files; context generation; 6 other lib files
 - `lib/learner.js`: 1 ui file; context coach; 5 other lib files
@@ -87,7 +87,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/live-local-models.js`: 1 ui file; context audio; 3 other lib files
 - `lib/live-loopback-install-text.js`: 1 ui file; context audio; 2 other lib files
 - `lib/marker-external.js`: 1 ui file
-- `lib/mastery.js`: 2 ui files; contexts coach, courses, generation, library, study; 44 other lib files
+- `lib/mastery.js`: 3 ui files; contexts coach, courses, generation, library, study; 45 other lib files
 - `lib/material-pins.js`: 1 ui file; context library
 - `lib/material-summary.js`: 4 ui files; 2 other lib files
 - `lib/math-scan.js`: 1 ui file; 3 other lib files
@@ -137,7 +137,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/capture.js`: contexts recording, study; 2 other lib files
 - `lib/card-content.js`: contexts authoring, coach, study; 6 other lib files
 - `lib/coach-daily.js`: contexts coach, jobs, library
-- `lib/coach.js`: contexts coach, generation, study; 11 other lib files
+- `lib/coach.js`: contexts coach, generation, library, study; 11 other lib files
 - `lib/converted-edit.js`: contexts audio, materials; 1 other lib file
 - `lib/course-active.js`: contexts generation, library, study, system; 12 other lib files
 - `lib/course-book-card-numbers.js`: contexts generation, study; 3 other lib files
@@ -190,7 +190,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/skeleton-diagrams.js`: contexts library, skeleton; 3 other lib files
 - `lib/skeleton.js`: contexts authoring, library, skeleton, study; 3 other lib files
 - `lib/slay.js`: contexts bank, coach, study; 3 other lib files
-- `lib/solution-exposure.js`: contexts jobs, study; 5 other lib files
+- `lib/solution-exposure.js`: contexts authoring, jobs, study; 6 other lib files
 - `lib/source-query.js`: contexts bank, library
 - `lib/store-lock.js`: contexts library, materials, study, system; 8 other lib files
 - `lib/study-state.js`: contexts authoring, library, recording, study; 3 other lib files

@@ -799,7 +799,7 @@ export function useReviewSession({ core, nav, modalOpen, host, rootRef, late, em
     const next = await reviewActRef.current('card.slay', { deckId: ref.deckId });
     if (!next) return;
     const scope = reviewNoticeScope(refs.bindingRoot.current, 'review', next);
-    notify({ text: ui('已斩这道题：移入斩题组，不再复习。'), scope, action: { label: ui('撤销'), run: () => act('card.restore', ref, () =>
+    notify({ text: ui('已斩这道题：移入斩题组，不再复习。'), scope, action: { label: ui('撤销'), run: () => act('card.restore', { ...ref, originDeckId: ref.deckId }, () =>
       notify({ text: ui('已恢复到原题组，复习进度不变；本轮练习不再出现这道题。'), scope })) } });
   }, [act, notify, refs]);
   // Practise the given prerequisites (learned ones included), then offer a way back to this question.

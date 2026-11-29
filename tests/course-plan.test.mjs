@@ -46,6 +46,19 @@ test('course.save {plan}: only what the learner agreed to is kept, tidied; the s
   assert.equal(removed.exam.date, addDays(TODAY, 20));
 });
 
+test('course.save {plan}: saving the plan again keeps its start date; only a plan with no stored plan, or one that names a date, starts anew', async t => {
+  const { study } = await service(t);
+  const started = addDays(TODAY, -9);
+  await save(study, base({ startDate: started, reviewCycleDays: 3 }));
+  // The learner changes the minutes; the chat sends the plan back without a start date.
+  const resaved = await save(study, base({ minutesPerDay: 60, reviewCycleDays: 3 }));
+  assert.equal(resaved.plan.startDate, started, 'a re-save does not restart the review cycle');
+  assert.equal(resaved.plan.minutesPerDay, 60);
+  assert.equal((await save(study, base({ startDate: addDays(TODAY, 2) }))).plan.startDate, addDays(TODAY, 2), 'a stated date starts the plan anew');
+  await save(study, null);
+  assert.equal((await save(study, base())).plan.startDate, TODAY, 'after the plan was removed a new one starts today');
+});
+
 test('course.save {plan}: every limit is checked, the plan is not stored when one fails', async t => {
   const { study } = await service(t);
   const refused = [
