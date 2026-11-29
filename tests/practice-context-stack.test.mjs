@@ -209,6 +209,7 @@ test('#1319-3: SimilarQuestionsList highlights original question with one-click 
       { deckId: 'd1', cardId: 'c-sim-1', topic: 'TCP', prompt: 'Similar question 1' },
       { deckId: 'd1', cardId: 'c-sim-2', topic: 'TCP', prompt: 'Similar question 2' },
     ],
+    activeDeckId: 'd1',
     activeCardId: 'c-sim-1',
     onSelectItem: () => {},
     onRestoreOriginal: () => {},

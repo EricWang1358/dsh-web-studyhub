@@ -31,6 +31,7 @@ export const variantTask = (tasks, run) => (tasks || []).filter((task) => task.m
 export function SimilarQuestionsList({
   originCard = null,
   items = [],
+  activeDeckId = "",
   activeCardId = "",
   onSelectItem,
   onRestoreOriginal,
@@ -80,7 +81,7 @@ export function SimilarQuestionsList({
           </li>
         )}
         {items.map((item) => {
-          const isCurrent = Boolean(activeCardId && item.cardId === activeCardId);
+          const isCurrent = item.deckId === activeDeckId && item.cardId === activeCardId;
           return (
             <li key={`${item.deckId}:${item.cardId}`} className={`similar-list__item${isCurrent ? " is-current" : ""}`} data-similar-item={item.cardId}>
               <div className="similar-list__meta">
@@ -212,6 +213,7 @@ export default function SimilarTry({ session, data, model, onModelSettings }) {
         <SimilarQuestionsList
           originCard={originCardInfo}
           items={here.items}
+          activeDeckId={run.deckId}
           activeCardId={run.card?.id || ""}
           onSelectItem={(item) => detour(item.cardId, item.deckId)}
           onRestoreOriginal={canRestoreOriginal ? restoreOriginal : undefined}

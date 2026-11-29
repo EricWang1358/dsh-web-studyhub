@@ -19,7 +19,7 @@ export interface CardOptionItem {
 
 export interface ClozeBlankItem {
   id: string;
-  /** True when the blank sits inside a fenced code block of `cloze.text`. The host's public card sends blanks as `{ id }` only, so the fence is the signal; a `code: true` flag on a blank is honoured too but no host sends it today (#1460). */
+  /** True when the blank sits inside a fenced code block of `cloze.text` or the host marks the blank `code: true`. */
   inCodeBlock?: boolean;
   /** Lowercased fence language tag ('' if untagged). */
   codeLang?: string;

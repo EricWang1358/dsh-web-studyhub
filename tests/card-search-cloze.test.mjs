@@ -4,6 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { StudyService } from '../lib/service.js';
+import { notify } from '../lib/inbox.js';
 import { privateRoot } from './helpers/model-family-baseline.mjs';
 
 const OLD = '旧版：二分查找要求序列{{order}}才能折半。';
@@ -19,17 +20,22 @@ async function setup(t, decks) {
 }
 const ids = (found) => found.results.map((result) => result.cardId);
 
-test('edit a cloze, then search again: the new sentence, the new answer and its accepted wording are found, the old wording is not', async (t) => {
+test('editing a cloze refreshes card.search, card.find and existing inbox previews under the same card ID', async (t) => {
   const service = await setup(t, [{ id: 'd', title: 'Search', cards: [cloze('c1')] }]);
+  const { id: letterId } = await service.store.update((state) => notify(state, { kind: 'followup', deckId: 'd', cardId: 'c1' }));
+  const letter = async () => (await service.call('inbox')).items.find((item) => item.id === letterId);
+  assert.equal((await letter()).promptFull, OLD.replace('{{order}}', '＿＿'));
   assert.deepEqual(ids(await service.call('card.search', { query: '折半' })), ['c1'], 'before the edit the old sentence is found');
   await service.call('card.update', { deckId: 'd', cardId: 'c1', reason: 'reword',
     patch: { cloze: { text: '新版：检索前先做排序，使序列{{order}}。', answers: [{ id: 'order', value: '单调', accept: ['递增排列'] }] } } });
   assert.deepEqual(ids(await service.call('card.search', { query: '检索前' })), ['c1'], 'the new sentence');
   assert.deepEqual(ids(await service.call('card.search', { query: '单调' })), ['c1'], 'the new answer');
   assert.deepEqual(ids(await service.call('card.search', { query: '递增排列' })), ['c1'], 'an accepted wording');
+  assert.deepEqual(ids(await service.call('card.find', { query: '递增排列' })), ['c1']);
   assert.equal((await service.call('card.search', { query: '折半' })).total, 0, 'the old wording is gone');
   const [hit] = (await service.call('card.search', { query: '检索前' })).results;
   assert.equal(hit.prompt, '新版：检索前先做排序，使序列＿＿。', 'the result shows the current sentence with a blank, not {{order}}');
+  assert.equal((await letter()).promptFull, hit.prompt, 'the same letter previews current question text');
 });
 
 test('a cloze card whose stored prompt is stale and whose answer field disagrees is read by its cloze text and answers', async (t) => {
@@ -45,6 +51,13 @@ test('a cloze without blank answers still falls back to its card.answer and prom
   const service = await setup(t, [{ id: 'd', title: 'Search', cards: [cloze('c1', { prompt: '回退的题干', answer: '回退的答案', cloze: { text: '', answers: [] } })] }]);
   assert.deepEqual(ids(await service.call('card.search', { query: '回退的题干' })), ['c1']);
   assert.deepEqual(ids(await service.call('card.search', { query: '回退的答案' })), ['c1']);
+});
+
+test('a stored cloze without prompt is safe to preview in the inbox', async (t) => {
+  const service = await setup(t, [{ id: 'd', title: 'Search', cards: [cloze('c1', { prompt: undefined })] }]);
+  await service.store.update((state) => { notify(state, { kind: 'link', deckId: 'd', cardId: 'c1' }); });
+  const [letter] = (await service.call('inbox')).items;
+  assert.equal(letter.promptFull, OLD.replace('{{order}}', '＿＿'));
 });
 
 test('answers are searched for every kind: an open question by its answer, a choice question by its options', async (t) => {

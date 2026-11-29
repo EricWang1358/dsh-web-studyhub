@@ -7,8 +7,23 @@ import { StudyService } from "../lib/service.js";
 import { csdnMatches } from "../lib/adapters/csdn-public.js";
 import { followupDigest } from "../lib/followup.js";
 import { noteBadges, openQuestionDraftForCard, reconcileQuestionNotes } from "../lib/blog-notes.js";
+import { blogGenerationInput } from "../lib/blog-generation.js";
 import { cardRef } from "../lib/mastery.js";
 import { SWITCH_MODE, switchOptions } from "./helpers/runtime-switch.mjs";
+
+test("AI note input keeps the current cloze sentence and legacy blank values in both languages", () => {
+  const sentence = "Print the value.\r\n```sh\r\necho {{name}} {{path}}\r\n```";
+  const card = { id: "c", kind: "cloze", prompt: "Old sentence", answer: "Old answer", cloze: {
+    text: sentence, answers: [{ id: "name", text: "$HOME", accept: ["${HOME}"] }, { id: "path", value: "`pwd`" }],
+  } };
+  const state = { decks: [{ id: "d", cards: [card] }], attempts: [] };
+  const note = { cards: [{ deckId: "d", cardId: "c" }] };
+  for (const [language, answer] of [["en", "$HOME (${HOME}); `pwd`"], ["zh", "$HOME (${HOME})；`pwd`"]]) {
+    const [input] = blogGenerationInput(state, note, language);
+    assert.equal(input.question, sentence);
+    assert.equal(input.answer, answer);
+  }
+});
 
 test("notes keep card links through draft, save, and published status", async () => {
   const root = await mkdtemp(join(tmpdir(), "study-notes-"));
