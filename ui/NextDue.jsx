@@ -2,6 +2,7 @@ import React from 'react';
 import { ui, uiFormat } from './i18n.js';
 import { formatDateTime, formatGap } from './format.js';
 import { Disclosure, Icon } from './components/index.js';
+import { isUnverifiedSelfReport } from '../lib/mastery.js';
 
 /* The line under a practice answer, drawn inside the question's card right after the explanation: what happened to the question and when it comes back,
    in plain words ("答对了 · 下次大约 3 天后再见"). The word follows the SAME level function as every mastery view
@@ -26,14 +27,14 @@ function stabilitySteps(days) {
 
 /** 「答对了」 / 「已掌握」 / 「将继续巩固」: what the answer did, by the level the question has now. */
 export function nextDueWord(feedback = {}) {
-  if (feedback.selfReported || feedback.assessment === 'self-report') return ui('自报，未验收');
+  if (isUnverifiedSelfReport(feedback)) return ui('自报，未验收');
   if (!feedback.correct) return ui('将继续巩固');
   return feedback.level === 'mastered' ? ui('已掌握') : ui('答对了');
 }
 
 /** The icon before that word: a tick for 已掌握, the refresh arrow for a question that comes round again. */
 export function nextDueIcon(feedback = {}) {
-  if (feedback.selfReported || feedback.assessment === 'self-report') return null;
+  if (isUnverifiedSelfReport(feedback)) return null;
   if (!feedback.correct) return 'refresh';
   return feedback.level === 'mastered' ? 'check' : null;
 }
@@ -60,7 +61,7 @@ export const nextDueWhen = (feedback = {}, now = Date.now()) => {
 
 /** True when an answer earned a real mastery promotion (never counting first graduation from 'new'). */
 export function isEarnedLevelClimb(feedback, telemetry = null) {
-  if (!feedback?.correct) return false;
+  if (!feedback?.correct || isUnverifiedSelfReport(feedback)) return false;
   const meta = telemetry || feedback;
   const promoted = meta.beforeLevel && feedback.level && (LEVEL_RANK[feedback.level] ?? -1) > (LEVEL_RANK[meta.beforeLevel] ?? -1)
     && LEVEL_WORDS[meta.beforeLevel] && LEVEL_WORDS[feedback.level];
@@ -70,14 +71,14 @@ export function isEarnedLevelClimb(feedback, telemetry = null) {
 export function NextDue({ feedback, telemetry = null, now = Date.now(), hideWhy = false, whyOnly = false, className = '', role }) {
   if (!feedback) return null;
   const meta = telemetry || feedback;
-  const promoted = meta.beforeLevel && feedback.level && (LEVEL_RANK[feedback.level] ?? -1) > (LEVEL_RANK[meta.beforeLevel] ?? -1)
+  const selfReported = isUnverifiedSelfReport(feedback);
+  const promoted = !selfReported && meta.beforeLevel && feedback.level && (LEVEL_RANK[feedback.level] ?? -1) > (LEVEL_RANK[meta.beforeLevel] ?? -1)
     && LEVEL_WORDS[meta.beforeLevel] && LEVEL_WORDS[feedback.level];
   const earnedClimb = isEarnedLevelClimb(feedback, telemetry);
   const climbCopy = earnedClimb
     ? uiFormat(meta.beforeLevel === 'weak' ? '脱离薄弱 · {0} → {1}' : '熟练度进阶 · {0} → {1}',
       [ui(LEVEL_WORDS[meta.beforeLevel]), ui(LEVEL_WORDS[feedback.level])])
     : '';
-  const selfReported = !!(feedback.selfReported || feedback.assessment === 'self-report');
   const hasAfterDays = Number.isFinite(meta.afterDays) && meta.afterDays > 0;
   const beforeDays = Number.isFinite(meta.beforeDays) ? meta.beforeDays : 0;
   // 考前对齐 brought the question back before the exam: the lead line says when it really comes back, so the gap here is the memory
