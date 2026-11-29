@@ -429,6 +429,27 @@ test('restored slain questions rejoin exact daily queue while prior answers pers
   assert.deepEqual(state.runs.find(item=>item.id===run.id).entries.filter(entry=>!entry.retry).map(entry=>entry.card.id),['q0','q1','q2','q3','q4']);
 }));
 
+test('a rejoined daily practice question with only synthetic or stale history is still unanswered', () => isolated(async service => {
+  const suggestion = await service.call('daily.plan.suggest', { date, minutes: 10 });
+  const accepted = await service.call('daily.plan.accept', { date, proposalId: suggestion.proposal.id });
+  const taskId = accepted.tasks[0].id;
+  const { run } = await service.call('daily.plan.start', { date, taskId });
+  await service.call('review.end', { runId: run.id });
+  await service.store.update(state => {
+    const saved = state.runs.find(item => item.id === run.id);
+    saved.entries = saved.entries.filter(entry => !['q0', 'q1'].includes(entry.card.id));
+    const base = { deckId: 'deck', runId: run.id, timestamp: `${date}T10:00:00Z`, grade: 4 };
+    state.attempts.push({ ...base, id: 'credit-q0', quiz_id: 'q0', implicit: true },
+      { ...base, id: 'past-q1', quiz_id: 'q1', updatedAfterOpening: true });
+  });
+  assert.equal((await service.call('daily.plan.get', { date })).tasks[0].progress.done, 0);
+  const resumed = (await service.call('daily.plan.start', { date, taskId })).run;
+  assert.equal(resumed.id, run.id);
+  assert.equal(resumed.card.id, 'q0');
+  assert.equal(resumed.answered, 0);
+  assert.equal(resumed.revealed, false);
+}));
+
 test('varied actual days use a robust median even after archive or delete', () => isolated(async service=> {
   service.light=async(_s,prompt)=>JSON.stringify({items:JSON.parse(prompt).candidates.filter(item=>item.kind==='reading').map(item=>({candidateId:item.candidateId}))});
   for (const [index,actual] of [20,25,30,35,200].entries()) {
