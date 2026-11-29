@@ -828,7 +828,8 @@ export async function executeAssistantWriteAction(
           label: t(lang, '恢复斩题', 'Restore slain card'),
           run: async () => {
             // `card.restore` is refused when the original deck is full or archived: say so, never "已撤销" (#1447).
-            const back = await tryAction(host, 'card.restore', { cardId });
+            // `deckId` is the deck the question was slain from: with two slain questions of one id, the undo restores this one.
+            const back = await tryAction(host, 'card.restore', { deckId, cardId });
             checkedUndo(back, lang, '恢复失败，题目仍在斩题组。', 'Restore failed; the card is still in the Slain deck.');
             return t(lang, '已撤销：题目已恢复到原题组。', 'Undone: card restored to original deck.');
           },

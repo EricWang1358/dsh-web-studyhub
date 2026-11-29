@@ -692,6 +692,8 @@ export function useDeckManageActions(params: UseDeckManageActionsParams) {
       const res = await tryAction<{ deckId?: string; cardId?: string; title?: string }>(host, 'card.restore', {
         deckId: deck.id,
         cardId: selectedCard.id,
+        // Two slain questions can share an id: name the deck this one came from, so the back end restores this one.
+        ...(selectedCard.slain?.deckId ? { originDeckId: selectedCard.slain.deckId } : {}),
       });
       if (!mountedRef.current) return;
       if (!res.ok) {
