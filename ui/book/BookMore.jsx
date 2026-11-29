@@ -47,7 +47,7 @@ export function moreItems({ unplaced = false, scroll = false, pages = null, page
 
 function BookToolsDialog({ items, onSelect, onClose }) {
   return (
-    <Dialog title={ui('整本书工具…')} size="sm" onClose={onClose}>
+    <Dialog title={ui('整本书工具…')} size="sm" className="book-more__dialog" onClose={onClose}>
       <ul className="book-more__tools">
         {items.map(item => {
           const action = <Button variant="quiet" wrap onClick={() => onSelect(item.id)}>{item.label}</Button>;

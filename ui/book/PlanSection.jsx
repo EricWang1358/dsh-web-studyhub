@@ -49,12 +49,12 @@ function QuietLine({ kind, plan, course, onExamDate }) {
 function PlanSummary({ answer, schedule, open }) {
   const status = answer.plan?.status ?? 'active';
   const { progress, coverage } = schedule;
+  const timing = schedule.weekly ? (open ? '' : weekText(schedule.weekly)) : countdownText(schedule.daysLeft);
   return <>
-    {!schedule.weekly && <span className="book-plan__countdown">{countdownText(schedule.daysLeft)}</span>}
-    {schedule.weekly && !open && <span>{weekText(schedule.weekly)}</span>}
+    {timing && <span className="book-plan__countdown">{timing}<span aria-hidden="true"> ·</span></span>}
+    <span className="book-plan__coverage">{uiFormat('已学 {0}/{1} 节 · 已排 {2}/{1} 节', [progress.learnt, progress.total, coverage.scheduled])}</span>
     {status === 'paused' && <Badge size="sm">{ui('已暂停')}</Badge>}
     {status === 'done' && <Badge size="sm" tone="success">{ui('已完成')}</Badge>}
-    <span className="book-plan__coverage">{uiFormat('已学 {0}/{1} 节 · 已排 {2}/{1} 节', [progress.learnt, progress.total, coverage.scheduled])}</span>
     {coverage.unplaced.length > 0 && <Badge size="sm" tone="warning">{uiFormat('{0} 节没排下', [coverage.unplaced.length])}</Badge>}
   </>;
 }

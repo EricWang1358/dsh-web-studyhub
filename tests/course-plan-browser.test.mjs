@@ -59,12 +59,13 @@ async function openBook(page, running, open = '打开书页') {
 }
 
 async function revealPlanFromFinder(page, query) {
-  await page.locator('.book-plan__title').focus();
+  await page.locator('.book-bar__more').focus();
   await page.keyboard.press('Control+k');
   await page.locator('dialog[open] [role="combobox"]').fill(query);
   const result = page.locator('[data-entry="exam-day-band"]');
   await result.hover();
   await result.locator('.finder-row__go').click();
+  await page.waitForFunction(() => document.activeElement?.matches('.book-plan__title'));
 }
 
 test('备考计划: a saved plan (open, folded, kept), the final week handing over, the quiet lines, no horizontal scroll (1280 and 420 px)', { timeout: 480000 }, async (t) => {
@@ -116,6 +117,7 @@ test('备考计划: a saved plan (open, folded, kept), the final week handing ov
       // Folded: one row; the fold is kept after a reload.
       await section.locator('.book-plan__title').click();
       assert.equal(await section.evaluate(element => element.open), false);
+      await section.locator('.book-plan__phases').waitFor({ state: 'detached', timeout: 30000 });
       assert.equal(await page.locator('.book-plan__phases, .book-plan__next, .book-plan .crunch-day').count(), 0, `${width}px: folded, only the head`);
       await settleAnimations(page);
       if (shots) { await section.scrollIntoViewIfNeeded(); await page.screenshot({ path: join(shots, `plan-folded-${width}.png`) }); }
@@ -182,17 +184,23 @@ test('备考计划: a saved plan (open, folded, kept), the final week handing ov
     const english = en.page.locator('.book-plan[data-plan="plan"]');
     await english.waitFor({ timeout: 30000 });
     assert.equal(await english.evaluate(element => element.open), false);
+    const oneSummaryLine = await english.evaluate(section => {
+      const title = section.querySelector('.sh-disclosure__label').getBoundingClientRect();
+      const coverage = section.querySelector('.book-plan__coverage').getBoundingClientRect();
+      return Math.min(title.bottom, coverage.bottom) > Math.max(title.top, coverage.top);
+    });
+    assert.equal(oneSummaryLine, true, 'English 420px: title and coverage share a summary line');
     await revealPlanFromFinder(en.page, 'Will it slip by the exam day');
     await english.locator('.book-plan__phases').waitFor({ timeout: 30000 });
     const said = await english.innerText();
-    for (const part of ['Study plan', 'Exam in 40 days', '1 of 2 learnt · 2 of 2 placed', 'Study day', 'Refresh', 'Send to the main chat']) assert.ok(said.includes(part), `English: ${part}: ${said}`);
+    for (const part of ['Study plan', 'Exam in 40 days', '1/2 learnt · 2/2 placed', 'Study day', 'Refresh', 'Send to the main chat']) assert.ok(said.includes(part), `English: ${part}: ${said}`);
     assert.doesNotMatch(said.replace(/打基础|冲刺|把每一章读一遍，做完每节的 5 道题|只做薄弱点和模拟卷/g, ''), /[㐀-鿿]/, 'English: no Chinese left but the plan own words');
     const overflow = await sideways(en.page);
     assert.ok(flat(overflow), `English 420px: nothing scrolls sideways: ${JSON.stringify(overflow)}`);
     await settleAnimations(en.page);
     if (shots) { await english.scrollIntoViewIfNeeded(); await en.page.screenshot({ path: join(shots, 'plan-open-420-en.png') }); }
     const more = en.page.locator('.book-bar__more');
-    await more.click();
+    await more.press('ArrowDown');
     const menu = en.page.getByRole('menu');
     assert.ok(await menu.getByRole('menuitem').count() <= 12);
     assert.equal(await menu.getByRole('menuitem', { name: 'Rename…' }).count(), 0);
@@ -202,7 +210,7 @@ test('备考计划: a saved plan (open, folded, kept), the final week handing ov
     await en.page.keyboard.press('Escape');
     await tools.waitFor({ state: 'detached', timeout: 30000 });
     assert.equal(await more.evaluate(element => element === document.activeElement), true, 'Escape returns to the book bar');
-    await more.click();
+    await more.press('ArrowDown');
     await menu.getByRole('menuitem', { name: 'Edit this point…' }).click();
     await en.page.getByRole('button', { name: 'Point structure' }).press('ArrowDown');
     for (const name of ['Rename…', 'Move…', 'Delete this point…']) {

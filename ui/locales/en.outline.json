@@ -517,7 +517,7 @@
   "模拟考": "Mock exam",
   "整套模拟卷": "a full mock paper",
   "没有新的节": "No new points",
-  "已学 {0}/{1} 节 · 已排 {2}/{1} 节": "{0} of {1} learnt · {2} of {1} placed",
+  "已学 {0}/{1} 节 · 已排 {2}/{1} 节": "{0}/{1} learnt · {2}/{1} placed",
   "{0} 节没排下": "{0} not placed",
   "{0} 节 · 约 {1} 分钟": "{0} points · about {1} min",
   "{0} 节 · 约 {1} 分钟#one": "{0} point · about {1} min",
