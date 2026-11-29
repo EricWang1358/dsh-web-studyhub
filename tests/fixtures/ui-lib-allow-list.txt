@@ -81,6 +81,7 @@ lib/live-local-install-text.js
 lib/live-local-models.js
 lib/live-loopback-install-text.js
 lib/marker-external.js
+lib/mastery.js
 lib/material-pins.js
 lib/material-summary.js
 lib/math-scan.js
