@@ -106,16 +106,16 @@ export default function NotebookDirectory({ notebooks, error, onPublish, onUnpub
             </div>
           )}
           <form className="nb-search" onSubmit={runSearch}>
-            <input type="search" className="nb-search__input" aria-label={ui('跨笔记本搜索')} placeholder={ui('跨笔记本搜索题组、主题或题目…')} value={query} maxLength={100} onChange={(event) => setQuery(event.target.value)} />
+            <input type="search" className="nb-search__input" aria-label={ui('跨笔记本搜索')} placeholder={ui('搜索笔记或题组标题、主题、学习目标或题干…')} value={query} maxLength={100} onChange={(event) => setQuery(event.target.value)} />
             <Button type="submit" busy={searching} disabled={!query.trim() || !onSearch}>{searching ? ui('搜索中…') : ui('搜索')}</Button>
           </form>
           {searchError && <InlineMessage tone="error">{ui('搜索失败：')}{searchError}</InlineMessage>}
           {results && (results.items?.length ? (
             <ul className="nb-list nb-results">
               {results.items.map((r, i) => (
-                <li key={`${r.root}:${r.cardId || r.deckId}:${i}`}>
+                <li key={`${r.root}:${r.noteId || r.cardId || r.deckId}:${i}`}>
                   <button className="nb-row" disabled={busy} title={r.workspace} onClick={() => onOpen?.({ workspace: r.workspace })}>
-                    <span className="nb-main"><strong>{r.deckTitle}{r.topic ? ` › ${r.topic}` : ''}</strong><small className="nb-path">{r.prompt || r.cardId || ''}</small></span>
+                    <span className="nb-main"><strong>{r.noteTitle || r.deckTitle}{r.topic ? ` › ${r.topic}` : ''}</strong><small className="nb-path">{r.prompt || r.cardId || ''}</small></span>
                     <span className="nb-stats">{r.title}</span>
                     <Icon name="arrow-right" className="nb-go sh-icon--inline" />
                   </button>

@@ -17,6 +17,7 @@ import { useInputCapture } from '../../components/focus.js';
 import { computeFilterBarLayout } from '../../components/layout-tokens.js';
 import { useFooterHints } from '../../components/hooks.js';
 import { useShellActions } from '../../shell/actions.js';
+import { formatOptionTag } from '../../render/card-text.js';
 import { displayWidth, truncateDisplay } from '../../render/cjk.js';
 import { tryAction } from '../../host/sample-actions.js';
 import { runOptimisticWrite } from '../../host/tx-write.js';
@@ -127,11 +128,6 @@ function localDraftDateLabel(value?: Date | string): string {
   return `${y}-${m}-${day} ${hh}:${mm}`;
 }
 
-function draftOptionTag(id: string | undefined, idx: number): string {
-  const s = (id ?? '').trim();
-  return s ? (/^[a-z]$/i.test(s) ? s.toUpperCase() : s) : String.fromCharCode(65 + (idx % 26));
-}
-
 /** Pure helper generating a clean Markdown draft review sheet with collapsible answers (0 LLM tokens). */
 export function formatDraftMarkdown({
   draft,
@@ -192,12 +188,12 @@ export function formatDraftMarkdown({
     if (opts.length > 0) {
       lines.push('');
       opts.forEach((o, oi) => {
-        lines.push(`- **${draftOptionTag(o.id, oi)}.** ${String(o.text ?? '').trim()}`);
+        lines.push(`- **${formatOptionTag(o.id, oi)}.** ${String(o.text ?? '').trim()}`);
       });
     }
 
     const optAns = opts
-      .map((o, oi) => (o.correct ? `${draftOptionTag(o.id, oi)}. ${String(o.text ?? '').trim()}` : ''))
+      .map((o, oi) => (o.correct ? `${formatOptionTag(o.id, oi)}. ${String(o.text ?? '').trim()}` : ''))
       .filter(Boolean)
       .join('; ');
     const clozeAnswers = Array.isArray(c.cloze?.answers) ? c.cloze.answers : [];

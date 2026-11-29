@@ -1,5 +1,5 @@
 // Issue #1856 regression suite: deck-scoped (deckId, cardId) keys across TUI views
-// 1. ExamRunner (written picks, flagging, case responses)
+// 1. ExamRunner (multi-deck written picks and flags, single-deck case answers)
 // 2. NoteEditorModal (toggleCard & picked indicator)
 // 3. RoundSummary (fallback missedCards lookup)
 // 4. wrong-streak-nudge + ReviewView caller (3-wrong consecutive streak across decks)
@@ -89,7 +89,7 @@ function setAsciiPrefs(lang = 'en') {
   });
 }
 
-describe('Issue #1856 — ExamRunner deck-scoped picks, flags, and case responses', () => {
+describe('Issue #1856 — ExamRunner picks, flags, and case responses', () => {
   test('written exam isolates picks for deckA/q1 vs deckB/q1 and preserves legacy unscoped fallback', async () => {
     setAsciiPrefs('en');
     const sharedOptions = [
@@ -225,26 +225,29 @@ describe('Issue #1856 — ExamRunner deck-scoped picks, flags, and case response
     }
   });
 
-  test('case exam isolates responses for deckA/q1 vs deckB/q1', async () => {
+  test('a case paper restores its saved answers and submits them by question ID', async () => {
     setAsciiPrefs('en');
     const caseRun = {
-      id: 'exam-case-multi',
+      id: 'exam-case',
       mode: 'exam',
       examKinds: 'case',
+      paper: { deckId: 'case-deck' },
       index: 0,
       total: 2,
       paperCards: [
-        { id: 'q1', deckId: 'deckA', prompt: 'Case Prompt From Deck A', marks: 10 },
-        { id: 'q1', deckId: 'deckB', prompt: 'Case Prompt From Deck B', marks: 10 },
+        { id: 'q1', deckId: 'case-deck', prompt: 'First case question', marks: 10 },
+        { id: 'q2', deckId: 'case-deck', prompt: 'Second case question', marks: 10 },
       ],
       responses: [
-        { deckId: 'deckA', cardId: 'q1', response: 'Draft_DeckA_Only' },
-        { deckId: 'deckB', cardId: 'q1', response: 'Draft_DeckB_Only' },
+        { deckId: 'case-deck', cardId: 'q2', response: 'Second saved answer' },
+        { deckId: 'case-deck', cardId: 'q1', response: 'First saved answer' },
       ],
     };
 
     const tty = createTtyHarness(120, 32);
     const noop = () => {};
+    let saved;
+    let submitted;
     const inst = render(
       React.createElement(ExamRunner, {
         kind: 'case',
@@ -257,9 +260,9 @@ describe('Issue #1856 — ExamRunner deck-scoped picks, flags, and case response
         busy: false,
         error: null,
         onSelectPick: noop,
-        onSaveCaseResponse: noop,
+        onSaveCaseResponse: (cardId, answer) => { saved = { cardId, answer }; },
         onJumpWritten: noop,
-        onSubmitWritten: noop,
+        onSubmitWritten: (responses) => { submitted = responses; },
         onSaveOralAnswer: noop,
         onOralFollowup: noop,
         onOralNext: noop,
@@ -270,15 +273,29 @@ describe('Issue #1856 — ExamRunner deck-scoped picks, flags, and case response
     );
 
     try {
-      const frameA = await tty.waitFor((s) => s.includes('Case Prompt From Deck A'), 2500, 'case deckA');
-      assert.ok(frameA.includes('Draft_DeckA_Only'), 'deckA/q1 case card must show Deck A draft');
-      assert.ok(!frameA.includes('Draft_DeckB_Only'), 'deckA/q1 case card must NOT show Deck B draft');
+      const frameA = await tty.waitFor((s) => s.includes('First case question'), 2500, 'first question');
+      assert.match(frameA, /First saved answer/);
+      assert.doesNotMatch(frameA, /Second saved answer/);
 
       tty.resetAll();
       tty.stdin.write('n');
-      const frameB = await tty.waitFor((s) => s.includes('Case Prompt From Deck B'), 2500, 'case deckB');
-      assert.ok(frameB.includes('Draft_DeckB_Only'), 'deckB/q1 case card must show Deck B draft');
-      assert.ok(!frameB.includes('Draft_DeckA_Only'), 'deckB/q1 case card must NOT show Deck A draft');
+      const frameB = await tty.waitFor((s) => s.includes('Second case question'), 2500, 'second question');
+      assert.match(frameB, /Second saved answer/);
+      assert.doesNotMatch(frameB, /First saved answer/);
+
+      tty.stdin.write('e');
+      await tty.waitFor((s) => s.includes('Editing answer'), 2500, 'case editor');
+      tty.stdin.write('!');
+      await tty.waitFor((s) => s.includes('Second saved answer!'), 2500, 'edited answer');
+      tty.stdin.write('\u0013');
+      await tty.waitFor(() => saved !== undefined, 2500, 'case answer saved');
+      assert.deepEqual(saved, { cardId: 'q2', answer: 'Second saved answer!' });
+
+      tty.stdin.write('\u0013'); // Ctrl+S opens the submit confirmation.
+      await tty.waitFor((s) => s.includes('Submit paper and grade now?'), 2500, 'submit dialog');
+      tty.stdin.write('y');
+      await tty.waitFor(() => submitted !== undefined, 2500, 'case responses submitted');
+      assert.deepEqual(submitted, { q1: 'First saved answer', q2: 'Second saved answer!' });
     } finally {
       inst.unmount();
     }

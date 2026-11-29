@@ -165,6 +165,49 @@ test('StudyMap deduplicates 总纲 when CourseHeading already renders it, and No
   assert.match(multi, /aria-expanded="true"/, 'published or multi-workspace directory starts open');
 });
 
+test('notebook directory search shows note titles, deck titles and masked questions, and opens the note’s workspace', async () => {
+  const ui = await loadInteractiveUi(`
+    export { default as NotebookDirectory } from './ui/study-map/NotebookDirectory.jsx';
+    export { setUiLanguage } from './ui/i18n.js';
+  `);
+  const notebooks = [{ root: '/here', workspace: '/here', current: true, publishedAt: '2026-10-01', exists: true, deckCount: 0, decks: [] }];
+  const items = [
+    { root: '/notes/lib', workspace: '/notes', title: 'Reading', noteId: 'n1', noteTitle: 'Cache notes' },
+    { root: '/course/lib', workspace: '/course', title: 'Course', deckId: 'd1', deckTitle: 'Cache policies' },
+    { root: '/course/lib', workspace: '/course', title: 'Course', deckId: 'd2', deckTitle: 'Memory', topic: 'Eviction', cardId: 'q1', prompt: 'A cache evicts ＿＿.' },
+  ];
+  for (const [language, placeholder] of [
+    ['zh', '搜索笔记或题组标题、主题、学习目标或题干…'],
+    ['en', 'Search note or deck titles, topics, objectives or question stems…'],
+  ]) {
+    ui.exports.setUiLanguage(language);
+    const queries = [], opened = [];
+    const view = ui.mount(ui.React.createElement(ui.exports.NotebookDirectory, {
+      notebooks,
+      onSearch: async query => { queries.push(query); return { items }; },
+      onOpen: location => opened.push(location),
+    }));
+    try {
+      const input = view.find(node => node.type === 'input' && node.props.type === 'search');
+      assert.equal(input.props.placeholder, placeholder);
+      await view.act(() => input.props.onChange({ target: { value: ' Cache ' } }));
+      await view.act(() => view.find(node => node.type === 'form').props.onSubmit({ preventDefault: noop }));
+      assert.deepEqual(queries, ['Cache']);
+
+      const results = view.find(node => node.props?.className === 'nb-list nb-results');
+      assert.ok(results);
+      const rows = view.findAll(node => node.type === 'button', results);
+      assert.deepEqual(rows.map(row => view.text(view.find(node => node.type === 'strong', row))),
+        ['Cache notes', 'Cache policies', 'Memory › Eviction']);
+      assert.equal(view.text(view.find(node => node.type === 'small', rows[2])), 'A cache evicts ＿＿.');
+      await view.act(() => rows[0].props.onClick());
+      assert.deepEqual(opened, [{ workspace: '/notes' }]);
+    } finally {
+      view.unmount();
+    }
+  }
+});
+
 test('CatalogToolbar and DeskIntro use Tooltip instead of raw host title attributes', () => {
   m.setUiLanguage('zh');
   const toolbar = renderToStaticMarkup(inApp(m, h(m.CatalogToolbar, { search: '', onSearch: noop, showArchived: false, onToggleArchived: noop }), { data: {} }));

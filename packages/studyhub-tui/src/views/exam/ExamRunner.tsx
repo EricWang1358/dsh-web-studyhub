@@ -64,40 +64,8 @@ function resolveWrittenDeckId(run: RunView | null | undefined, card: ExamCard | 
   return normalizeDeckId(run?.deckId);
 }
 
-function resolveCaseCardDeckId(card: ExamCard | null | undefined, run: RunView | null | undefined): string | undefined {
-  return normalizeDeckId(card?.deckId) ?? normalizeDeckId(run?.paper?.deckId) ?? normalizeDeckId(run?.deckId);
-}
-
-function getCaseDraftText(drafts: Record<string, string>, deckId: string | undefined, cardId: string): string {
-  const scoped = drafts[cardRefKey(deckId, cardId)];
-  if (scoped !== undefined) return scoped;
-  if (deckId) {
-    const unscoped = drafts[cardRefKey(undefined, cardId)];
-    if (unscoped !== undefined) return unscoped;
-  }
-  return '';
-}
-
-function buildCaseDraftsMap(run: RunView | null | undefined): Record<string, string> {
-  if (run?.examKinds !== 'case' || !Array.isArray(run.responses)) return {};
-  const map: Record<string, string> = {};
-  const fallbackDeckId = normalizeDeckId(run.paper?.deckId) ?? normalizeDeckId(run.deckId);
-  for (const r of run.responses) {
-    map[cardRefKey(r.deckId ?? fallbackDeckId, r.cardId)] = r.response || '';
-  }
-  return map;
-}
-
-function buildCaseSubmitResponses(
-  cards: readonly ExamCard[],
-  drafts: Record<string, string>,
-  run: RunView | null,
-): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const c of cards) {
-    out[c.id] = getCaseDraftText(drafts, resolveCaseCardDeckId(c, run), c.id);
-  }
-  return out;
+function savedCaseResponses(run: RunView | null): Map<string, string> {
+  return new Map(run?.responses?.map(({ cardId, response }) => [cardId, response]));
 }
 
 export const ExamRunner = memo(function ExamRunner({
@@ -133,7 +101,7 @@ export const ExamRunner = memo(function ExamRunner({
   const [editingField, setEditingField] = useState<'none' | 'case' | 'oral-main' | 'oral-followup'>('none');
   const [draftText, setDraftText] = useState('');
   const [caseIdx, setCaseIdx] = useState(0);
-  const [caseDrafts, setCaseDrafts] = useState<Record<string, string>>(() => buildCaseDraftsMap(run));
+  const [caseDrafts, setCaseDrafts] = useState(() => savedCaseResponses(run));
   const [scenarioOpenNarrow, setScenarioOpenNarrow] = useState(false);
   const [scenarioOpenWide, setScenarioOpenWide] = useState(true);
   const [scenarioScrollTop, setScenarioScrollTop] = useState(0);
@@ -157,7 +125,7 @@ export const ExamRunner = memo(function ExamRunner({
     setScenarioScrollTop(0);
     setSelectedParaIdx(0);
     setFallbackScenarioText(null);
-    setCaseDrafts(buildCaseDraftsMap(currentRun));
+    setCaseDrafts(savedCaseResponses(currentRun));
     setLocalHighlights(Array.isArray(currentRun?.highlights) ? currentRun.highlights : []);
   }, [run?.id, oral?.id]);
 
@@ -209,8 +177,7 @@ export const ExamRunner = memo(function ExamRunner({
     if (kind === 'oral' || !run || busy || autoSubmittedRef.current) return;
     if (remainingMs !== null && remainingMs <= 0) {
       autoSubmittedRef.current = true;
-      const cards = kind === 'case' ? (run.paperCards ?? (run.card ? [run.card] : [])) : [];
-      onSubmitWritten(kind === 'case' ? buildCaseSubmitResponses(cards, caseDrafts, run) : undefined);
+      onSubmitWritten(kind === 'case' ? Object.fromEntries(caseDrafts) : undefined);
     }
   }, [kind, run, remainingMs, busy, caseDrafts, onSubmitWritten]);
 
@@ -245,6 +212,7 @@ export const ExamRunner = memo(function ExamRunner({
   );
   const safeCaseIdx = Math.max(0, Math.min(caseIdx, Math.max(0, caseCards.length - 1)));
   const currentCaseCard = caseCards[safeCaseIdx] ?? null;
+  const currentCaseDraft = currentCaseCard ? caseDrafts.get(currentCaseCard.id) ?? '' : '';
 
   // Resolve case scenario source & paragraphs
   const caseDeckId = run?.paper?.deckId ?? currentCaseCard?.deckId;
@@ -395,8 +363,6 @@ export const ExamRunner = memo(function ExamRunner({
     [kind, run, currentWrittenCard],
   );
   const currentWrittenFlagKey = currentWrittenCard ? cardRefKey(currentWrittenDeckId, currentWrittenCard.id) : null;
-  const currentCaseDeckId = kind === 'case' ? resolveCaseCardDeckId(currentCaseCard, run) : undefined;
-  const currentCaseKey = currentCaseCard ? cardRefKey(currentCaseDeckId, currentCaseCard.id) : null;
 
   // Selected picks index for written MCQ (deck-scoped with unambiguous legacy fallback)
   const picksIndex = useMemo(
@@ -498,15 +464,15 @@ export const ExamRunner = memo(function ExamRunner({
           return false;
         }
         if (input === 'e' || key.return) {
-          setDraftText(getCaseDraftText(caseDrafts, currentCaseDeckId, currentCaseCard.id));
+          setDraftText(currentCaseDraft);
           setEditingField('case');
           return true;
         }
-        if (input === 'f' && currentCaseKey) {
+        if (input === 'f') {
           setFlagged((prev) => {
             const next = new Set(prev);
-            if (next.has(currentCaseKey)) next.delete(currentCaseKey);
-            else next.add(currentCaseKey);
+            if (next.has(currentCaseCard.id)) next.delete(currentCaseCard.id);
+            else next.add(currentCaseCard.id);
             return next;
           });
           return true;
@@ -559,7 +525,7 @@ export const ExamRunner = memo(function ExamRunner({
     kind === 'oral'
       ? (oral?.answered ?? 0)
       : kind === 'case'
-        ? caseCards.filter((c) => getCaseDraftText(caseDrafts, resolveCaseCardDeckId(c, run), c.id).trim().length > 0).length
+        ? caseCards.filter((c) => caseDrafts.get(c.id)?.trim()).length
         : (run?.picks ?? []).filter((p) => Array.isArray(p.selected) && p.selected.length > 0).length;
 
   const timerText =
@@ -601,12 +567,11 @@ export const ExamRunner = memo(function ExamRunner({
       }
     } else if (kind === 'case') {
       caseCards.forEach((c, i) => {
-        const cDeckId = resolveCaseCardDeckId(c, run);
         items.push({
           n: i + 1,
           current: i === currentIdx,
-          answered: Boolean(getCaseDraftText(caseDrafts, cDeckId, c.id).trim()),
-          flag: flagged.has(cardRefKey(cDeckId, c.id)),
+          answered: Boolean(caseDrafts.get(c.id)?.trim()),
+          flag: flagged.has(c.id),
         });
       });
     } else if (oral) {
@@ -813,7 +778,7 @@ export const ExamRunner = memo(function ExamRunner({
                 variant="soft"
               />
             ) : null}
-            {currentCaseKey && flagged.has(currentCaseKey) ? (
+            {flagged.has(currentCaseCard.id) ? (
               <Badge label={t(lang, '已标记', 'Flagged')} tone="warning" />
             ) : null}
           </Box>
@@ -843,7 +808,7 @@ export const ExamRunner = memo(function ExamRunner({
                   width={innerW}
                   isActive={isActive}
                   onSubmit={(val) => {
-                    if (currentCaseKey) setCaseDrafts((prev) => ({ ...prev, [currentCaseKey]: val }));
+                    setCaseDrafts((prev) => new Map(prev).set(currentCaseCard.id, val));
                     onSaveCaseResponse(currentCaseCard.id, val);
                     setEditingField('none');
                   }}
@@ -851,8 +816,8 @@ export const ExamRunner = memo(function ExamRunner({
                 />
               </KeyScope>
             ) : (
-              <Text color={getCaseDraftText(caseDrafts, currentCaseDeckId, currentCaseCard.id).trim() ? theme.text : theme.dim}>
-                {getCaseDraftText(caseDrafts, currentCaseDeckId, currentCaseCard.id).trim() ||
+              <Text color={currentCaseDraft.trim() ? theme.text : theme.dim}>
+                {currentCaseDraft.trim() ||
                   t(lang, '（尚未填写，按 e 开始作答）', '(Empty — press e to type response)')}
               </Text>
             )}
@@ -980,7 +945,7 @@ export const ExamRunner = memo(function ExamRunner({
             onConfirm={() => {
               setConfirmSubmit(false);
               if (kind === 'oral') onSubmitOral();
-              else onSubmitWritten(kind === 'case' ? buildCaseSubmitResponses(caseCards, caseDrafts, run) : undefined);
+              else onSubmitWritten(kind === 'case' ? Object.fromEntries(caseDrafts) : undefined);
             }}
             onCancel={() => setConfirmSubmit(false)}
           />
