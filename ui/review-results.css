@@ -18,8 +18,12 @@
       gap: var(--space-6);
       align-items: center;
     }
-    .result-hero--summary { grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-4); }
+    /* One card holds the score, the split and the mastery change, so its rows sit close: the first row of 本轮题目 keeps its place on the first screen at 1440×900 (#1688). */
+    .result-hero--summary { grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2-5); }
     .result-hero--summary > .result-headline { grid-area: 1 / 1; }
+    .result-hero--summary .result-headline span { margin-top: var(--space-1-5); }
+    .result-hero--summary .result-headline small { margin-top: var(--space-1); }
+    .result-hero--summary .result-breakdown-legend { margin-top: var(--space-2-5); }
     .result-hero--summary > .result-hero__stamp { grid-area: 1 / 2; align-self: start; }
     .result-hero--summary > :is(.result-breakdown, .result-mastery) { grid-column: 1 / -1; }
     .result-hero--summary > .result-mastery {

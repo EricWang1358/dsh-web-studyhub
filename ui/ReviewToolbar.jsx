@@ -85,7 +85,7 @@ export default function ReviewToolbar({ run, expanded, revealed, onToggleHelp, o
       <div className="question-navigation" data-tour="review-more">
         <Menu label={ui("更多")} items={more.map(({ run: _run, ...item }) => item)} defaultOpen={moreDefaultOpen}
           onSelect={(id) => more.find((item) => item.id === id)?.run?.()}
-          trigger={({ props, ref }) => <Button ref={ref} variant="quiet" className="tool-action review-more-trigger sh-btn--tight" {...props}>{ui("更多")}</Button>} />
+          trigger={({ props, ref }) => <Button ref={ref} variant="quiet" className="tool-action review-more-trigger sh-btn--tight" busy={resourceActions.some((item) => item.busy)} {...props}>{ui("更多")}</Button>} />
         {/* The grade it takes back is the previous question's, so it says so (#1685), in the ink of the tools beside it, and it sits by 上一题: on a question not yet answered, an accent read as "this one is graded". */}
         {canUndo && !run.feedback && <Button variant="quiet" className="tool-action sh-btn--tight" data-usage="review.undo" aria-keyshortcuts="Z" lock={busy} onClick={onUndo}>{ui("撤销上一题评分 (Z)")}</Button>}
         <Button icon="arrow-left" className="sh-btn--snug" data-usage="review.prev" disabled={run.index === 0} lock={busy} title={busy ? ui("正在保存上一步，稍等一下") : undefined}

@@ -10,7 +10,7 @@ import { createFakeModel } from '../scripts/fake-model.mjs';
 import { launchChromium, skipMissingChromium } from '../scripts/qa/browser.mjs';
 import { scrubProcessEnv } from '../scripts/qa/env.mjs';
 import { openPage, settleAnimations, startLateServer, until } from '../scripts/qa/layout-late.mjs';
-import { revealCourseView, revealNavRow } from '../scripts/qa/nav-reveal.mjs';
+import { revealNavRow } from '../scripts/qa/nav-reveal.mjs';
 import { seedCourseBook } from './helpers/course-book-seed.mjs';
 
 /* The second pass over the app's looks (2026-11-28), measured in the browser preview with the fake model: the sample course for the pages and a practice
@@ -243,7 +243,8 @@ test('the second UI pass: what a learner sees', { timeout: 900000 }, async (t) =
       const buttons = await wordBoxes(wide.page, '.question-toolbar .question-tools > button, .question-toolbar .question-tools > .sh-popover-anchor > button, .question-toolbar .question-navigation button');
       assert.equal(linesOf(buttons).length, 1, `tools and paging share a row (${JSON.stringify(buttons.map((b) => [b.words, Math.round(b.top), Math.round(b.width)]))})`);
       assert.ok(buttons.every((b) => Math.round(b.height) === 40 && b.fontSize === 15), 'at their standard height and type size');
-      const short = buttons.find((b) => b.words === '带学');
+      assert.ok(!buttons.some((b) => b.words === '带学'), '带学 is reached through 帮我弄懂, not by a button of its own (#1752)');
+      const short = buttons.find((b) => b.words === '修题');
       assert.ok(short.width <= 78, `a two-character tool is not padded out (${short.width}px)`);
       const left = await wideSideways(wide.page);
       assert.equal(left, 0, 'nothing runs sideways');
@@ -343,8 +344,11 @@ test('the second UI pass: what a learner sees', { timeout: 900000 }, async (t) =
       await pause(700);
       await toQuiz(page);
       await answer(page, { wrong: true });
-      await page.locator('[data-testid="socratic-wrong-nudge"]').waitFor({ state: 'visible', timeout: 8000 });
+      await pause(900);
       assert.equal(await page.locator('.practice-tip:visible').count(), 0, 'the first-use tip was already seen');
+      // #1752 took the standing Socratic nudge off the card: the next question's own way to that help is inside 帮我弄懂, and the spent tip leaves it there.
+      await page.locator('.question-toolbar [data-usage="review.help"]').click();
+      await page.locator('[data-usage="review.socratic"]').first().waitFor({ state: 'visible', timeout: 8000 });
       assert.deepEqual(errors, []);
     } finally { await context.close(); }
   });
@@ -430,8 +434,9 @@ test('the second UI pass: what a learner sees', { timeout: 900000 }, async (t) =
         return { title: title.top, actions: actions.top };
       });
       assert.ok(Math.abs(row.actions - row.title) <= 8, `the actions start with the title (${JSON.stringify(row)})`);
-      await (await revealCourseView(page, 'book')).click();
-      await page.locator('main .sh-page-header__back').first().waitFor({ timeout: 15000 });
+      // A page with a back link and a header action: the course outline (its 掌握图谱). The review book keeps its actions in its own sticky bar.
+      await goTo(page, 'outline');
+      await page.locator('main .outline-header .sh-page-header__actions').waitFor({ timeout: 15000 });
       const led = await page.evaluate(() => {
         const header = document.querySelector('main .sh-page-header__back').closest('.sh-page-header');
         return { title: header.querySelector('.sh-page-header__title').getBoundingClientRect().top, actions: header.querySelector('.sh-page-header__actions').getBoundingClientRect().top };

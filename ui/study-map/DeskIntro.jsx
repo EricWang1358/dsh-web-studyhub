@@ -101,7 +101,8 @@ ${ui('按课程里题组和主题的顺序，这是第一个还没掌握的主�
             </Tooltip>
           </p>}
           {offers && <p className="desk-also">
-            {alternateAction && <Button variant="link" wrap icon={alternateAction.icon} iconEnd={alternateAction.icon ? undefined : 'arrow-right'} lock={busy} onClick={alternateAction.run}>{alternateAction.label}</Button>}
+            {/* The day's own start, moved here while the card says something else first: the same action, so it keeps the card button's usage id (#1201). */}
+            {alternateAction && <Button variant="link" wrap icon={alternateAction.icon} iconEnd={alternateAction.icon ? undefined : 'arrow-right'} lock={busy} data-usage="home.start" onClick={alternateAction.run}>{alternateAction.label}</Button>}
             {alternatives.map(([label, run, hint]) => {
               const btn = <Button key={label} variant="link" lock={busy} onClick={run}>{label}</Button>;
               return hint ? <Tooltip key={label} layer content={hint}>{btn}</Tooltip> : btn;

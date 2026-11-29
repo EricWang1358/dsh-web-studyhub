@@ -225,7 +225,7 @@ test('本节题目: answered beside the text with the practice page\'s keys; the
       // Answered, the question's learning actions (#1026: 逐步理解 · 用自己的话讲一遍 · 试一道同类题) are under it in the narrow panel, which still fits.
       const wrongIndex = await round.locator('.options button.option').evaluateAll(nodes => nodes.findIndex(node => node.innerText.includes('Wrong')));
       await until(async () => { await page.keyboard.press(String(wrongIndex + 1)); return (await round.locator('.options button.option.incorrect').count()) > 0; }, 'b answered');
-      const actions = round.locator('.assist-actions');
+      const actions = round.locator('.assist-actions[aria-label="引导学习方式"]'); // the other ways are folded under 其他巩固方式 (#1752)
       await actions.waitFor({ timeout: 15000 });
       await actions.getByRole('button', { name: '用自己的话讲一遍' }).click();
       await page.waitForTimeout(400);

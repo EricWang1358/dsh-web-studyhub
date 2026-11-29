@@ -925,7 +925,7 @@ export default function Sources({ data, setModal, sourceForm, openAgent, onGener
   const offerArchived = items => offerDocumentsArchived({ toast, items, onRemove: setRemoving,
     restore: async () => { await call('source.archive', { sourceIds: idsOfDocuments(items), archived: false }); Promise.resolve(refresh?.()).catch(() => {}); return true; },
     // Batch archive returns focus to the button that opened the organizer.
-    focus: items.length === 1 ? rowMenu(items[0].key) : () => document.querySelector('[data-tour="sources-organize-toggle"]') });
+    focus: items.length === 1 ? rowMenu(items[0].key) : () => document.querySelector('[data-tour="sources-organize-toggle"], [data-sources-more]') });
   const closeRemoving = () => {
     const was = removing;
     setRemoving(null);
@@ -1078,10 +1078,11 @@ export default function Sources({ data, setModal, sourceForm, openAgent, onGener
     return dayLabel(key);
   };
   // The header's actions sit on the title's row: all of them when they fit beside the title in this language and width, else 添加资料 with one 更多 before it
-  // (#1083). Either way 添加资料 is last, at the right edge; whether they fit is measured (ui/use-row-fit.js) on a hidden copy of the full set, not guessed
-  // from the page's width, and never by drawing the visible set again.
+  // (#1083), with 批量整理 between the two where that fits too, else inside 更多 (#1753). Either way 添加资料 is last, at the right edge; whether a set fits is
+  // measured (ui/use-row-fit.js) on a hidden copy of it, not guessed from the page's width, and never by drawing the visible set again.
   const groupsLabels = [ui("全部展开"), ui("全部收起")], groupsLabel = groupsLabels[allOpen ? 1 : 0], manyGroups = scopeView.groupKeys.length > 1;
-  const fullHeader = useRowFit(pageRef, '.sources-page__header .sh-page-header__title-row', '.sources-page__fit > .sh-page-header__actions');
+  const fullHeader = useRowFit(pageRef, '.sources-page__header .sh-page-header__title-row', '.sources-page__fit:not(.sources-page__fit--compact) > .sh-page-header__actions');
+  const organizeBeside = useRowFit(pageRef, '.sources-page__header .sh-page-header__title-row', '.sources-page__fit--compact > .sh-page-header__actions');
   // The full set: `live` on the title row; otherwise the copy it is measured on, without handlers or the anchors 找功能 and the tour look for. In the copy a
   // button that changes its words is as wide as the wider of them, and 全部展开 is there when either view of the archive has it, so a choice in 更多
   // (opening or leaving the archive, expanding every group) never swaps the header under the focus (#1083, round 5).
@@ -1104,16 +1105,21 @@ export default function Sources({ data, setModal, sourceForm, openAgent, onGener
     return tight ? <IconButton icon="checklist" label={organizeLabel} {...props} />
       : <Button variant="quiet" icon="checklist" {...props}>{organizeLabel}</Button>;
   };
+  const organizeInMenu = !organizeBeside && items.length > 0;
+  const menuActions = { archived: toggleArchived, groups: toggleGroups, companions: openCompanions, organize: () => setOrganizing(open => !open) };
+  // One 更多 for the compact header and for its measured copy (closed and without the anchor 找功能 looks for).
+  const moreMenu = live => <Menu label={ui('更多')} data-tour={live ? 'sources-archived' : undefined}
+    items={[{ id: 'archived', icon: showArchived ? 'arrow-left' : 'archive', label: archiveLabel, attrs: { 'data-archive-toggle': '' } },
+      ...(manyGroups ? [{ id: 'groups', icon: 'list', label: groupsLabel }] : []),
+      { id: 'companions', icon: 'play', label: ui("交互伴学") },
+      ...(organizeInMenu ? [{ id: 'organize', label: organizeLabel, checked: organizing, attrs: { 'data-tour': 'sources-organize-toggle' } }] : [])]}
+    onSelect={id => menuActions[id]?.()}
+    trigger={({ props, ref }) => <Button ref={ref} variant="quiet" data-sources-more={live ? '' : undefined} {...props}>{ui('更多')}</Button>} />;
   const headerActions = fullHeader
     ? fullActions(true)
     : <>
-      <Menu label={ui('更多')} data-tour="sources-archived"
-        items={[{ id: 'archived', icon: showArchived ? 'arrow-left' : 'archive', label: archiveLabel, attrs: { 'data-archive-toggle': '' } },
-          ...(manyGroups ? [{ id: 'groups', icon: 'list', label: groupsLabel }] : []),
-          { id: 'companions', icon: 'play', label: ui("交互伴学") }]}
-        onSelect={id => (id === 'archived' ? toggleArchived : id === 'groups' ? toggleGroups : openCompanions)()}
-        trigger={({ props, ref }) => <Button ref={ref} variant="quiet" {...props}>{ui('更多')}</Button>} />
-      {organizeToggle(true)}
+      {moreMenu(true)}
+      {!organizeInMenu && organizeToggle(true)}
       {addButton}
     </>;
   return (
@@ -1122,6 +1128,9 @@ export default function Sources({ data, setModal, sourceForm, openAgent, onGener
         description={joinSummary(ui("题目从这里生长。原文与引用一直保留。"), items.length > 0 ? groupSummaryDescription({ mode: groupMode, summary: scopeSummary }) : "")}
         actions={headerActions} actionsOnTitleRow />
       <div className="sources-page__fit" aria-hidden="true" inert><div className="sh-page-header__actions">{fullActions(false)}</div></div>
+      <div className="sources-page__fit sources-page__fit--compact" aria-hidden="true" inert><div className="sh-page-header__actions">
+        {moreMenu(false)}{organizeToggle(false)}<AddSourceButton variant="primary" />
+      </div></div>
       {gap && <IndexGapLine count={gap.count} canIndex={indexCoverage?.canIndex} onGo={() => onBuildIndex(gap.course)} />}
       {(items.length > 0 || (groupMode === 'folder' && !showArchived && materialFolders.folders.length > 0)) && <>
         {/* 课程范围 and 筛选资料 are one small form: the label in one column, both controls in the next, at one left edge and one width (#1085). They are all that

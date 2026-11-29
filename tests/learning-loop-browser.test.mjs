@@ -16,6 +16,7 @@ import { courseNotesMaterial } from '../lib/course-book.js';
 import { buildOutlineIndex } from '../lib/course-outline-index.js';
 import { groupSourcesByDocument } from '../lib/source-groups.js';
 import { COURSE, outlineLibrary } from './helpers/course-outline-library.mjs';
+import { pressHomeStart } from './helpers/home-start.mjs';
 
 /* The learning loop under a question in a real browser, with the preview's fake model (#1015, #1016), at 1440 and 420 px (and English at 420):
    a wrong answer → 试一道同类题 practises a similar question of the bank as a detour → its result page's 回到原题 is one click back to the question, as it
@@ -86,8 +87,8 @@ const prompt = (page) => page.locator('.question-card .question').first().innerT
 async function openRound(browser, running, { lang, width }) {
   const opened = await openPage(browser, running, { lang, width, height: 900 });
   await opened.page.goto(running.server.url);
-  // 接着做: the next-step card's, or (without a model that card asks for one) the 接着上次 card's.
-  await opened.page.getByRole('button', { name: lang === 'en' ? /^Continue/ : /^接着做/ }).first().click({ timeout: 30000 });
+  // 接着做: on the home's paper card, or (without a model the card asks for one) the first link under 其他开始方式.
+  await pressHomeStart(opened.page, lang === 'en' ? /^Continue/ : /^接着做/);
   await opened.page.locator('.question-card').waitFor({ timeout: 30000 });
   return opened;
 }

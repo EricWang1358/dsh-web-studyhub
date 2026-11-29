@@ -85,9 +85,10 @@ function hasCourseMaterials(sources, course) {
 }
 
 /**
- * Quiet source trail under the practice page heading: `出处 · {资料名} › {章名}` (or `出处 · {资料名}` without a chapter).
+ * Quiet source trail under the practice page heading: `出处 · {资料名} › {章名}` (or `出处 · {资料名}` without a chapter). With `source`, the
+ * question's own material (#1752), it reads `出处 · {章名}`, keeps the whole path in the hover and opens that material.
  * Fetches `card.place` once per question entry in the round (`reviewEntryKey`) when `place` is omitted, reserves no space
- * while loading, hides when unplaced or during exams/results, and navigates to the course outline when available.
+ * while loading and hides when unplaced or during exams/results; without `source` it navigates to the course outline when available.
  */
 export default function QuestionPlace({ data, run, place: placeProp, source, onOpenSource, onOpenOutline }) {
   const { call } = useStudy();
@@ -100,10 +101,10 @@ export default function QuestionPlace({ data, run, place: placeProp, source, onO
   const docTitle = displayTitle(place?.document?.title || source?.title || '');
   const chapterTitle = place?.chapter?.title || '';
   const sourceClick = source && onOpenSource;
-  const pathText = docTitle
-    ? (chapterTitle ? sourceClick ? chapterTitle : `${docTitle} › ${chapterTitle}` : docTitle)
-    : (place?.leaf?.title || '');
-  if (!pathText) return null;
+  const fullPath = docTitle ? [docTitle, chapterTitle].filter(Boolean).join(' › ') : (place?.leaf?.title || '');
+  if (!fullPath) return null;
+  // The heading's own source (#1752) names the chapter alone; the hover keeps the whole path, since a long chapter name is cut on the line.
+  const pathText = sourceClick && chapterTitle && docTitle ? chapterTitle : fullPath;
 
   const targetKey = place?.chapter?.key || place?.document?.key || place?.leaf?.key || '';
   const clickable = !!sourceClick || Boolean(
@@ -112,9 +113,9 @@ export default function QuestionPlace({ data, run, place: placeProp, source, onO
     && targetKey
     && hasCourseMaterials(data?.sources, place.course),
   );
-  const fullTip = sourceClick ? uiFormat('打开出处：{0}', [docTitle || pathText]) : clickable
-    ? uiFormat('出处：{0}\n点此打开总纲定位到这一处', [pathText])
-    : uiFormat('出处：{0}', [pathText]);
+  const fullTip = sourceClick ? uiFormat('打开出处：{0}', [fullPath]) : clickable
+    ? uiFormat('出处：{0}\n点此打开总纲定位到这一处', [fullPath])
+    : uiFormat('出处：{0}', [fullPath]);
 
   const label = (
     <span className="review-place__text">

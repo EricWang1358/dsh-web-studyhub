@@ -135,7 +135,8 @@ export const TOUR_STEPS = [
     title: "模拟考试：三种考试形式",
     body: "在「更多 › 考试与统计 › 考试」可以先校准考法、补缺口，再做整套模拟。模拟考试有选择题笔试、案例分析卷和口头面试，都是限时作答。交卷后给出成绩单和逐题解析；案例卷按评分标准逐项批改，示例里有一套已经批改好的案例。",
     modelNote: "批改需要 AI 模型；示例里的批改结果不需要。" },
-  { id: "examprep", chapter: "考试", page: "examprep", anchor: "examprep-head", placement: "right",
+  // 备考补习 is reached through the sidebar's 考试 (#1199): lit there, else the page's own heading; either way the step came from the sidebar (#1712).
+  { id: "examprep", chapter: "考试", page: "examprep", anchor: ["nav-examhub", "examprep-head"], placement: "right",
     title: "备考补习：考前补漏",
     body: "把课件和样卷整理成一份考点清单：哪些样卷考过，哪些是补充，每个考点出自课件的哪一页。整理在后台进行，进度在「任务」里看。",
     modelNote: "整理考点清单需要 AI 模型。" },

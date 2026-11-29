@@ -9,6 +9,7 @@ import { createPreviewServer, previewCall } from '../scripts/preview-server.mjs'
 import { buildPreview } from '../scripts/build.mjs';
 import { launchChromium } from '../scripts/qa/browser.mjs';
 import { confirmStart } from '../scripts/qa/confirm-start.mjs';
+import { pressHomeStart } from './helpers/home-start.mjs';
 
 /* The line under the title of the practice page (查看 N 份资料) also says the course, how this chapter (the deck) stands and how the whole course stands, in the
    words of the lists. In a real browser, in both languages at 1280 and 420 px: the figures are there and say what the library says, the line sits inside the
@@ -149,7 +150,7 @@ test('a run over several courses shows +N after the course, and the hover names 
         page.on('pageerror', (error) => errors.push(error.message));
         await page.addInitScript((language) => { localStorage.setItem('study-ui-language', language); localStorage.setItem('study-autopilot', 'off'); }, lang);
         await page.goto(server.url);
-        await page.getByRole('button', { name: lang === 'zh' ? '接着做' : 'Continue' }).first().click();
+        await pressHomeStart(page, lang === 'zh' ? '接着做' : 'Continue', { exact: true });
         const line = page.locator('[data-review-context]');
         await line.waitFor({ timeout: 30000 });
         const read = await page.evaluate(() => {
