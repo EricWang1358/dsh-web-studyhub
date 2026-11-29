@@ -19,6 +19,7 @@ export interface ReviewCardKeyContext {
   kind: NormalizedKind;
   isRubricEligibleKind: boolean;
   needsRating: boolean;
+  canSelfReport: boolean;
   feedback: CardFeedbackShape | null;
   canAdjustGrade: boolean;
   canAckCorrection: boolean;
@@ -62,6 +63,7 @@ export interface ReviewCardKeyContext {
   handleSkip: () => void;
   handleMove: (direction: -1 | 1) => void;
   handleFsrsGrade: (grade: number) => void;
+  handleSelfReport: () => void;
   handleReveal: () => void;
   handleSubmitChoice: (ids: string[]) => void;
 }
@@ -109,6 +111,10 @@ export function handleReviewCardKey(input: string, key: Key, ctx: ReviewCardKeyC
   }
   if (input === 'G' && isRubricEligibleKind) {
     void ctx.handleRubricGrade();
+    return true;
+  }
+  if (input === 'P' && ctx.canSelfReport) {
+    ctx.handleSelfReport();
     return true;
   }
   if (input === 'J' && ctx.canAdjustGrade) {

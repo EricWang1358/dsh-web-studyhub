@@ -294,7 +294,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/live.js`: context audio; 1 other lib file
 - `lib/marker-install-text.js`: context audio
 - `lib/marker-install.js`: context audio
-- `lib/marker-local.js`: context audio; 1 other lib file
+- `lib/marker-local.js`: context audio; 2 other lib files
 - `lib/marker-settings.js`: context audio; 1 other lib file
 - `lib/mineru-install.js`: context audio
 - `lib/mineru-local.js`: context audio; 2 other lib files

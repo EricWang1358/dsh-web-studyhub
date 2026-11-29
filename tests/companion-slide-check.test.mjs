@@ -470,3 +470,23 @@ test('CourseCompanionsBar, CompanionViewer, and CompanionInlineRun offer checks 
     else globalThis.Element = prevElement;
   }
 });
+
+test('companion.get lists a linked question with its edited fill-in-the-blank sentence, blank answer and right option (#1838)', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'study-companion-live-card-'));
+  const svc = new StudyService(join(dir, 'library'));
+  t.after(async () => { await svc.dispose(); await rm(dir, { recursive: true, force: true }); });
+  const htmlFile = join(dir, 'lesson.html');
+  await writeFile(htmlFile, '<!doctype html><html><head><title>Lesson</title></head><body>Lesson</body></html>', 'utf8');
+  const attached = await svc.call('companion.attach', { path: htmlFile, course: 'OS', workspace: dir, allowRememberTrusted: true });
+  await svc.store.update((state) => {
+    state.decks.push({ id: 'edited', title: 'Edited', course: 'OS', cards: [
+      { id: 'blank', kind: 'cloze', topic: 't', prompt: 'Old stem', answer: 'Old answer',
+        cloze: { text: 'A page fault loads a {{b1}}.', answers: [{ id: 'b1', value: 'page' }] } },
+      { id: 'choice', kind: 'quiz', topic: 't', prompt: 'Which one?', answer: 'Old right',
+        options: [{ id: 'a', text: 'Old right', correct: false }, { id: 'b', text: 'New right', correct: true }] },
+    ] });
+  });
+  const fetched = await svc.call('companion.get', { id: attached.companion.id, course: 'OS' });
+  assert.deepEqual(fetched.relatedCards.map((card) => [card.cardId, card.prompt, card.answer]),
+    [['blank', 'A page fault loads a ＿＿.', 'page'], ['choice', 'Which one?', 'New right']]);
+});

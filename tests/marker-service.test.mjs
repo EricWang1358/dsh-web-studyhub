@@ -12,13 +12,13 @@ import { makePdf } from './helpers/pdf.mjs';
 import { SWITCH_MODE, switchOptions } from './helpers/runtime-switch.mjs';
 const fake = fileURLToPath(new URL('./helpers/fake-marker-cli.mjs', import.meta.url));
 // `seam: false` leaves out the stand-in CLI, so Marker is looked for the way the app does it (the saved path, StudyHub's own install, PATH).
-async function harness(t, state = {}, limits = { windowPages: 2 }, { seam = true } = {}) {
+async function harness(t, state = {}, limits = { windowPages: 2 }, { seam = true, timeoutMs } = {}) {
   const folder = await mkdtemp(join(tmpdir(), 'marker-service-'));
   const before = process.env.DSH_HOME;
   process.env.DSH_HOME = join(folder, 'home');
   const root = join(folder, 'library'), statePath = join(folder, 'state.json'), log = join(folder, 'log.jsonl');
   await writeFile(statePath, JSON.stringify(state)); await writeFile(log, '');
-  const options = { ...switchOptions(SWITCH_MODE, { paths: ['pdfConvert'] }), marker: { limits, ...(seam ? { local: { cli: { file: process.execPath, prefix: [fake], env: { FAKE_MARKER_STATE: statePath, FAKE_MARKER_LOG: log } } } } : {}) } };
+  const options = { ...switchOptions(SWITCH_MODE, { paths: ['pdfConvert'] }), marker: { limits, ...(seam ? { local: { cli: { file: process.execPath, prefix: [fake], env: { FAKE_MARKER_STATE: statePath, FAKE_MARKER_LOG: log } }, timeoutMs } } : {}) } };
   let service = new StudyService(root, options);
   const pdfs = new Map();
   const h = {
@@ -102,6 +102,45 @@ test('Marker default adaptive plan covers every original page and automatically 
   assert.equal(sources.length, 35);
   assert.ok(sources.every(source => source.document.converter === 'marker' && source.document.totalPages === 35));
 });
+
+/* #1562 (#181): a window of the adaptive plan that is too much for the machine is halved, for Marker as for MinerU. */
+const pagesOf = ranges => ranges.flatMap(([start, end]) => Array.from({ length: end - start + 1 }, (_, i) => start + i));
+for (const [name, how, seam] of [
+  ['runs out of GPU memory', 'cuda', {}],
+  ['writes no result', 'empty', {}],
+  ['returns a result with a page missing', 'partial', {}],
+  // The limit is long enough for a window that does finish on a busy test machine, and short enough for the harness to see the job end.
+  ['runs longer than the time limit', 'hang', { timeoutMs: 8_000 }],
+]) {
+  test(`a Marker window that ${name} is halved, and the book is still converted whole`, async t => {
+    const h = await harness(t, { tooBig: { over: 5, how } }, {}, seam);
+    await h.call('marker.import', { uploadId: await h.upload(20) });
+    const job = await h.terminal(); assert.equal(job.status, 'complete', job.stage);
+    const ranges = (await h.log()).map(args => range(args).split('-').map(Number));
+    assert.deepEqual(ranges.slice(0, 3), [[0, 9], [0, 4], [5, 9]]);
+    assert.deepEqual(pagesOf(ranges.slice(1)), pagesOf([[0, 19]]), 'after the failed window no page is asked for twice');
+    assert.ok(ranges.slice(1).every(([start, end]) => end - start + 1 === 5), 'no later window is larger than half');
+    assert.equal((await h.call('snapshot')).sources.length, 20);
+  });
+}
+test('continuing a Marker conversion that failed after halving starts at the small window, not the large one again', async t => {
+  const h = await harness(t, { tooBig: { page: 7, how: 'cuda' } }, {});
+  await h.call('marker.import', { uploadId: await h.upload(20) });
+  assert.equal((await h.terminal()).status, 'failed');
+  assert.deepEqual((await h.log()).map(range), ['0-9', '0-4', '5-9']);
+  await h.restart(); await h.state({}); await h.call('mineru.retry', { jobId: (await h.job()).id });
+  assert.equal((await h.terminal()).status, 'complete');
+  assert.deepEqual((await h.log()).map(range).slice(3), ['5-9', '10-14', '15-19']);
+});
+for (const [name, how] of [['needs Docker', 'docker'], ['has a broken installation', 'import']]) {
+  test(`a Marker that ${name} is not tried again in smaller windows: the job leads to the settings`, async t => {
+    const h = await harness(t, { tooBig: { over: 0, how } }, {});
+    await h.call('marker.import', { uploadId: await h.upload(20) });
+    const failed = await h.terminal(); assert.equal(failed.status, 'failed');
+    assert.equal(failed.failure.fix, 'settings');
+    assert.deepEqual((await h.log()).map(range), ['0-9']);
+  });
+}
 
 // 检测并保存: marker.local.status {command} checks the path in the box without saving it; without a command it checks what the app would run now.
 function noMarkerOnThisMachine(t, folder) {
