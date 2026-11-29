@@ -75,6 +75,7 @@
   "学习库还有任务在运行，现在还不能恢复。先等任务结束，或到任务页把它停掉。": "A job in this library is still running, so the library cannot be restored now. Wait for it to finish, or stop it on the Jobs page.",
   "查看任务": "View job",
   "学习库已恢复。原数据已保存到 {0}": "Library restored. The previous data was saved to {0}",
+  "这份备份里没有的 {0} 个伴学作答或全书历史文件没有删除，已移到 {1}": "{0} companion progress or review book history files that this backup does not contain were not deleted; they were moved to {1}",
   "换一个文件": "Choose another file",
   "1 周": "1 wk",
   "1 个月": "1 mo",

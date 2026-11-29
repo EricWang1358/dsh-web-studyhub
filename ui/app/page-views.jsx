@@ -29,6 +29,7 @@ import HomeBookPlans from '../book/HomeBookPlans.jsx';
 import BookInlineRun from './modals/BookInlineRun.jsx';
 import Manage from '../Manage.jsx';
 import Settings, { backupFileName } from '../Settings.jsx';
+import { restoredNotice } from '../settings/backup-name.js';
 import Generate from '../Generate.jsx';
 import Draft from '../Draft.jsx';
 import Review from '../Review.jsx';
@@ -619,8 +620,7 @@ function SettingsView() {
       tourActive={!!tour.tourStep} focusSection={settingsEntry.settingsFocus} onFocused={() => settingsEntry.setSettingsFocus('')}
       onRestored={(restored) => {
         resetLibraryState('restore');
-        notify({ text: restored?.backupPath ? uiFormat('学习库已恢复。原数据已保存到 {0}', [restored.backupPath])
-          : ui('学习库已恢复。原数据已自动保存到当前学习库的 backups 文件夹。'), tone: 'success', persistent: true });
+        notify({ text: restoredNotice(restored), tone: 'success', persistent: true });
       }} />
   );
 }
