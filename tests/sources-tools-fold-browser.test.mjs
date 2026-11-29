@@ -13,10 +13,10 @@ import { frames, openPage, settleAnimations, until } from '../scripts/qa/layout-
 import { revealNavRow } from '../scripts/qa/nav-reveal.mjs';
 import { StudyService } from '../lib/service.js';
 import { sampleAction } from '../lib/sample-library.js';
-import { openSourcesTools } from './helpers/sources-tools.mjs';
+import { openSourcesOrganize } from './helpers/sources-tools.mjs';
 
 /* #1694: 资料 with the sample course's two materials. By default only 课程范围 and the search box stand over the list (two rows of controls), so the first
-   material is on the first screen of a narrow pane. Type, category, AI 智能分类, grouping, sort, 只看待巩固 and 整理课程归属 are in 「筛选与分组」, which
+   material is on the first screen of a narrow pane. Type, category, AI 智能分类, grouping, sort and 只看待巩固 are in 「筛选与分组」, which
    remembers being open; a filter in use is said while it is shut; controls in one row are one height; 找功能 still reaches 整理课程归属. */
 
 async function seed(root) {
@@ -55,7 +55,7 @@ const oneHeight = (rows, where) => {
   }
 };
 
-test('资料 keeps filters, grouping and the organizer in 「筛选与分组」', { timeout: 600000 }, async t => {
+test('资料 keeps filters and grouping separate from its on-demand batch organizer', { timeout: 600000 }, async t => {
   let browser;
   try { browser = await launchChromium(); } catch (error) { t.skip(`no Chromium to measure with: ${String(error.message).split('\n')[0]}`); return; }
   scrubProcessEnv();
@@ -105,8 +105,9 @@ test('资料 keeps filters, grouping and the organizer in 「筛选与分组」'
       await settleAnimations(page);
       await frames(page, 4);
       assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
-      for (const part of ['.material-category-bar__select', '[data-ai-classify]', '.sources-view-bar .sh-seg', '.sources-view-bar__sort', '.sources-view-bar__review', '.source-organize > summary'])
+      for (const part of ['.material-category-bar__select', '[data-ai-classify]', '.sources-view-bar .sh-seg', '.sources-view-bar__sort', '.sources-view-bar__review'])
         assert.ok(await page.locator(`.sources-page ${part}`).first().isVisible(), `${where}: ${part} is in the open fold`);
+      assert.equal(await page.locator('.source-organize').count(), 0, `${where}: opening filters does not open the bulk bar`);
       oneHeight(await rowsOfControls(page), `${where} open`);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth) <= 0, `${where}: no sideways scroll when open`);
 
@@ -139,21 +140,34 @@ test('资料 keeps filters, grouping and the organizer in 「筛选与分组」'
         await open();
         assert.equal(await toggle.getAttribute('aria-expanded'), 'false', `${where}: and stays shut after a reload`);
 
-        // 找功能 opens the fold and the organizer in it.
+        // 找功能 opens the organizer independently of the remembered filter fold.
         await page.keyboard.press('Control+k');
         await page.getByRole('dialog').getByRole('combobox').fill('整理课程归属');
         await page.keyboard.press('Enter');
-        await page.locator('.sources-page details.source-organize[open]').waitFor({ timeout: 15000 });
-        assert.equal(await toggle.getAttribute('aria-expanded'), 'true', `${where}: 找功能 opens 筛选与分组`);
-        await toggle.click();
+        await page.locator('.sources-page .source-organize').waitFor({ timeout: 15000 });
+        assert.equal(await toggle.getAttribute('aria-expanded'), 'false', `${where}: 找功能 leaves filters closed`);
+        await page.getByRole('button', { name: '批量整理', exact: true }).click();
         await until(async () => await page.locator('.source-organize').count() === 0, `${where}: shut again`);
         assert.equal(await page.locator('.source-doc__check').count(), 0, `${where}: with the organizer put away, the rows have no boxes to tick`);
       }
+      const bulk = page.getByRole('button', { name: lang === 'zh' ? '批量整理' : 'Batch organize', exact: true });
+      assert.equal(await bulk.getAttribute('aria-expanded'), 'false', `${where}: batch mode starts closed`);
+      await bulk.press('Enter');
+      const bar = page.locator('.source-organize');
+      await bar.waitFor();
+      assert.equal(await page.locator('.source-doc__check').count(), 2, `${where}: selection is available in batch mode`);
+      assert.equal(await bar.locator('.course-field').count(), 0, `${where}: course actions wait for a selection`);
+      await bar.getByRole('button', { name: lang === 'zh' ? '选择当前范围' : 'Select this scope' }).click();
+      assert.equal(await bar.locator('.course-field').count(), 1);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), where + ': selected actions fit without sideways scroll');
+      await bulk.click();
+      await bar.waitFor({ state: 'detached' });
+      assert.equal(await page.locator('.source-doc__check').count(), 0);
       assert.deepEqual(errors, [], `${where}: no errors`);
       await context.close();
     }
 
-    // 撤销 after 归档所选 gives the keyboard focus back to the organizer it was pressed in; put away by then, to the button that opens it again.
+    // 撤销 after 归档所选 gives keyboard focus back to the header’s bulk organizer button.
     // (A third material keeps the toolbar on the page while the two others are in the archive.)
     await previewCall(server, 'source.add', { title: '第三份资料', text: '观察者模式让对象在状态变化时通知订阅者。', course: '示例课程 · 设计模式' });
     const { page, errors, context } = await openPage(browser, { server }, { lang: 'zh', theme: 'light', width: 1440, height: 900 });
@@ -161,12 +175,10 @@ test('资料 keeps filters, grouping and the organizer in 「筛选与分组」'
     await page.locator('aside, nav').first().waitFor({ timeout: 30000 });
     await (await revealNavRow(page, 'sources')).dispatchEvent('click');
     await until(async () => await page.locator('.source-doc').count() === 3, 'three materials');
-    const toggle = page.locator('.sources-page [data-tour="sources-tools"]');
+    const toggle = page.locator('.sources-page [data-tour="sources-organize-toggle"]');
     const focused = selector => page.evaluate(wanted => !!document.activeElement?.matches(wanted), selector);
     const archiveTwo = async () => {
-      await openSourcesTools(page);
-      const organizer = page.locator('.sources-page details.source-organize');
-      if (await organizer.getAttribute('open') === null) await organizer.locator('summary').click();
+      await openSourcesOrganize(page);
       for (const at of [0, 1]) await page.locator('.source-doc__check').nth(at).check();
       await page.locator('[data-archive-selected]').click();
       await until(async () => await page.locator('.source-doc').count() === 1, 'two are archived');
@@ -177,12 +189,12 @@ test('资料 keeps filters, grouping and the organizer in 「筛选与分组」'
     };
     await archiveTwo();
     await undo();
-    await until(() => focused('.source-organize > summary'), 'the focus is on the organizer the learner was working in');
+    await until(() => focused('[data-tour="sources-organize-toggle"]'), 'the focus is on the organizer the learner was working in');
     await archiveTwo();
     await toggle.click();
     await until(async () => await page.locator('.source-organize').count() === 0, 'the organizer is put away');
     await undo();
-    await until(() => focused('[data-tour="sources-tools"]'), 'with the organizer put away, the focus is on 筛选与分组');
+    await until(() => focused('[data-tour="sources-organize-toggle"]'), 'with the organizer put away, focus is on 批量整理');
     assert.deepEqual(errors, [], 'focus: no errors');
     await context.close();
   } finally {

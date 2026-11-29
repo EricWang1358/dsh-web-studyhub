@@ -1,5 +1,4 @@
-/* 资料 keeps its filters, grouping and organizer behind 「筛选与分组」, which remembers being open (#1694). A test of what is in it starts from a learner who
-   left it open (a static render), or presses the button (a browser walk). */
+/* Materials filters remember their open state (#1694). The independent batch organizer opens from its header button. */
 
 const KEY = root => `study-sources-tools-open:v1:${root || ''}`;
 
@@ -16,6 +15,13 @@ export function withOpenSourcesTools(root, draw) {
 /** In a page showing 资料: open 「筛选与分组」 unless it is open already. */
 export async function openSourcesTools(page) {
   const toggle = page.locator('.sources-page [data-tour="sources-tools"]');
+  await toggle.waitFor();
+  if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click();
+}
+
+/** In a page showing 资料: enter bulk organization unless it is open already. */
+export async function openSourcesOrganize(page) {
+  const toggle = page.locator('.sources-page [data-tour="sources-organize-toggle"]');
   await toggle.waitFor();
   if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click();
 }

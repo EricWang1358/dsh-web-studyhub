@@ -293,7 +293,7 @@ The trip (`ui/finder/use-finder.js`): go to the page (a settings anchor is a set
 
 # Materials page (资料)
 
-By default only 课程范围 and the search box stand over the list (#1694). 类型, 内容分类 with AI 智能分类, grouping, sort, 只看待巩固, 新建文件夹 and 整理课程归属 are behind one button on the search box's line, 「筛选与分组」 (its icon alone where the column is too narrow for the words): shut by default, it remembers being open per library. A filter in use is said under the form while shut (「只显示：…」 with 「清除筛选」, `FacetsOnLine`, as in the picker of 创建题组), and the button carries a dot. A classify or course-organizing run, and suggestions waiting for review, stay in view while it is shut. A task's 查看归属建议 and 找功能 open it without changing what is remembered. Controls of one row are one height (`tests/sources-tools-fold-browser.test.mjs`).
+By default only 课程范围 and the search box stand over the list (#1694). 类型, 内容分类 with AI 智能分类, grouping, sort, 只看待巩固 and 新建文件夹 are behind one button on the search box's line, 「筛选与分组」 (its icon alone where the column is too narrow for the words): shut by default, it remembers being open per library. A filter in use is said under the form while shut (「只显示：…」 with 「清除筛选」, `FacetsOnLine`, as in the picker of 创建题组), and the button carries a dot. The header’s 批量整理 opens a separate bar above the list. It shows selection first, then actions once materials are selected. A running organization job, a task’s 查看归属建议 link and 找功能 open this bar without changing the filter preference. A classification run and its pending suggestions stay visible while filters are closed. Controls of one row are one height (`tests/sources-tools-fold-browser.test.mjs`).
 
 # Create deck form (创建题组)
 

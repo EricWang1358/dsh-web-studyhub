@@ -8,7 +8,7 @@ import { buildPreview } from "../scripts/build.mjs";
 import { launchChromium } from "../scripts/qa/browser.mjs";
 import { frames, openPage, settleAnimations, startLateServer, until } from "../scripts/qa/layout-late.mjs";
 import { revealNavRow } from "../scripts/qa/nav-reveal.mjs";
-import { openSourcesTools } from "./helpers/sources-tools.mjs";
+import { openSourcesOrganize, openSourcesTools } from "./helpers/sources-tools.mjs";
 import { noonZone, seedChunkLibrary, SENT_BACK_AT, SHORT_DRAFT, SIMILAR_AT } from "../scripts/qa/chunked-lists.mjs";
 
 /* #900: the sources page, the wrong book and a long draft draw their rows in growing chunks, on the fixture of scripts/qa/chunked-lists.mjs (1000 notes and a 160-page book
@@ -145,10 +145,10 @@ test("the sources page, the wrong book and a long draft draw their rows in chunk
       }
 
       // 选择当前范围 selects every row of the page, drawn or not; the header says so.
-      await page.locator(".source-organize > summary").click();
+      await openSourcesOrganize(page);
       await page.getByRole("button", { name: "选择当前范围" }).click();
       assert.match(await page.locator(".source-organize").innerText(), new RegExp(`已选择 ${ALL_DOCUMENTS} 份资料`));
-      await page.locator(".source-organize > summary").click();
+      await page.locator('[data-tour="sources-organize-toggle"]').click();
 
       // Folding the group and opening it again: one chunk.
       const head = page.locator(".source-group-head").first();
