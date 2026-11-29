@@ -40,7 +40,7 @@ function PointPractice({ point, scope, onPractice, onGenerate, busy }) {
   return <div className="exam-prep-point__practice" data-point-practice={point.id}>
     {scope.sourceIds.length ? <MasteryLine summary={scope.summary} title={ui('关联页掌握度')} /> : <span className="muted">{ui('没有可用的关联资料')}</span>}
     {hasCards && onPractice && <Button variant="secondary" size="sm" iconEnd="arrow-right" lock={busy} onClick={() => onPractice(point)}>{ui('练关联页题目')}</Button>}
-    {!hasCards && onGenerate && <Button variant="secondary" size="sm" iconEnd="arrow-right" lock={busy} onClick={() => onGenerate(point)}>{ui('创建题组')}</Button>}
+    {!hasCards && onGenerate && scope.sourceIds.length > 0 && <Button variant="secondary" size="sm" iconEnd="arrow-right" lock={busy} onClick={() => onGenerate(point)}>{ui('创建题组')}</Button>}
   </div>;
 }
 

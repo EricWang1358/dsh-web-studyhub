@@ -190,7 +190,7 @@ export default function Generate({
   const openSettings = () => (openModelSettings ? openModelSettings() : setPage?.("settings"));
   // The long-document card's links: the search extension (检索设置) or the PDF converter's own section, not the top of 设置.
   const openLargeDocumentSettings = (section) => (openSettingsSection ? openSettingsSection(settingsSectionOr(section, 'settings-extensions')) : setPage?.("settings"));
-  // 前往设置 on the form's line: the defaults of the types, the strength, the difficulty and the language are 设置 › 出题偏好.
+  // 前往设置 on the form's line: the defaults of the types, the strength, the difficulty and the language are 设置 › 出题与笔记偏好.
   const openGenerationSettings = () => (openSettingsSection ? openSettingsSection(settingsSectionOr('settings-generation', 'settings-generation')) : setPage?.("settings"));
   // The page opens filled in (ui/generate-opening.js): with nothing ticked yet (the sidebar entry; the home and the checklist tick their own) the current course's documents that have no question
   // are ticked and one line says why; one document (a PDF is several page sources) is ticked because there is nothing to choose. Only on entering the page, so 清空选择 still sticks.

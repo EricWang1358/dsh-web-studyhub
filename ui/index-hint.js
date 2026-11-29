@@ -6,7 +6,7 @@ import { readJSON, writeJSON } from './storage.js';
 
 /* The hint that points a book of 150 pages or more at the search index (ui/IndexHint.jsx). Owner 2026-11-06: the index is built in Settings, nobody saw it
    there, and nobody knew what it was for. Wherever a big book is offered 深度定制 or a whole-book run, one quiet line says: build the index first (it runs on this
-   computer, uses no tokens, and then a whole-book run reads only the relevant pages), with a button that opens 设置 › 检索扩展 with the book's course chosen.
+   computer, uses no tokens, and then a whole-book run reads only the relevant pages), with a button that opens 设置 › 资料解析与检索扩展 › 检索扩展 with the book's course chosen.
    The state is the one the badges read (retrieval.index.coverage, ui/index-coverage.js); nothing new is asked of the backend. The decision lives here, pure. */
 
 /** A book is "big" for this hint at the same length from which 深度定制这本书 is offered. */
@@ -44,7 +44,7 @@ export function indexHintFor(docs, coverage, { once = true } = {}) {
   return null;
 }
 
-/** The button: counts as the one offer, then opens 设置 › 检索扩展 with the course of the book chosen (the same navigation as the badge's 建立索引). */
+/** The button: counts as the one offer, then opens 设置 › 资料解析与检索扩展 › 检索扩展 with the course of the book chosen (the same navigation as the badge's 建立索引). */
 export function goIndex(openSettings, hint) {
   markIndexHinted(hint.doc.key);
   openIndexBuilder(openSettings, hint.doc.courses?.[0] || '');

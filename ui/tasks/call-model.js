@@ -298,7 +298,7 @@ export function callDetail(call, contract) {
 
 const CALL_STATUS = (status) => ({ ok: ui('完成'), failed: ui('失败'), cancelled: ui('已取消'), skipped: ui('已跳过') })[status] || '';
 const fallbackCallError = (call) => call?.error ? callErrorText(call.error)
-  : call?.reason === 'call-timeout' ? ui('到了单次模型调用时限，可在「设置 › 出题偏好」调高或设为无上限')
+  : call?.reason === 'call-timeout' ? ui('到了单次模型调用时限，可在「设置 › 出题与笔记偏好」调高或设为无上限')
   : call?.reason === 'no-output' ? uiFormat('连续 {0} 分钟没有任何输出，已自动截断', [3]) : '';
 
 /**

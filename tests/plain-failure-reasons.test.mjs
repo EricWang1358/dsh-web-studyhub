@@ -115,7 +115,7 @@ test('the explanation under the failing sections: what happened, why, what the l
   assert.equal(found.items[0].why, '补问一次后，模型仍只给出 1 个');
   assert.equal(found.items[1].why, '补问一次后，模型一共给出 3 个，只有 2 个能在这一页里找到出处并通过检查');
   assert.deepEqual(found.advice, [
-    '再点「为没覆盖的部分补题」试一次：模型每次的回答不同，可能就够了。总是不行，可以在 设置 › 出题偏好 把规划的推理强度调高，或换一个更强的模型。',
+    '再点「为没覆盖的部分补题」试一次：模型每次的回答不同，可能就够了。总是不行，可以在 设置 › 出题与笔记偏好 把规划的推理强度调高，或换一个更强的模型。',
     '不处理也可以：已出的题都保留，现在覆盖 86%，已经可以练习。']);
   const thin = m.copy.repeatingExplain({ repeating: [{ ...p18, short: { needed: 3, got: 0, returned: 0, outside: 0, chars: 90 } }], coveragePercent: 86 });
   assert.ok(thin.advice.some(line => line.startsWith('在资料里打开这一页')), 'a thin page: look at the original, and a blank or appendix page can be left');
@@ -188,7 +188,7 @@ test('the plan block of the stopped run: every line has its numbers, and the exp
   assert.match(said, /覆盖现在 12\/14 页（86%）→ 本轮后约 100% → 目标 100%，还要 1 轮、约 2 题/);
   assert.match(said, /补做了 1 次（第 2 轮）后，还有 2 页没出成题（第 18、19 页），已经停下；自动补题不再重试它们。/);
   assert.match(said, /这几个小节反复失败：第 18 页（要 3 个考点，只给出 1 个 · 已试 2 次）、第 19 页（要 3 个考点，只给出 2 个 · 已试 2 次）/);
-  for (const phrase of ['第 18 页：计划需要 3 个考点，模型只给出了 1 个 · 已试 2 次（第 1 轮、补做第 2 轮）', '补问一次后，模型仍只给出 1 个', '为没覆盖的部分补题', '设置 › 出题偏好', '已出的题都保留，现在覆盖 86%，已经可以练习']) assert.ok(said.includes(phrase), phrase);
+  for (const phrase of ['第 18 页：计划需要 3 个考点，模型只给出了 1 个 · 已试 2 次（第 1 轮、补做第 2 轮）', '补问一次后，模型仍只给出 1 个', '为没覆盖的部分补题', '设置 › 出题与笔记偏好', '已出的题都保留，现在覆盖 86%，已经可以练习']) assert.ok(said.includes(phrase), phrase);
   assert.doesNotMatch(said, /几轮|若干|不够数/);
   assert.match(html, /<details[^>]*data-repeating-explain/);
 });

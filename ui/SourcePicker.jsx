@@ -336,7 +336,7 @@ const DocumentRow = memo(function DocumentRow({ item, selected, apply, disabled,
  * courses + scope + onScopeChange (course scope; omit onScopeChange to show
  * everything), disabled, onAdd (shows “添加资料”), defaultQuery (initial filter
  * text), defaultOpenKey (a document key whose pages/chapters start open), maxHeight (list window height in px), indexCoverage (the index badge of each row, at the end of its facts line: a slot
- * held on every row while the answer is on its way, and kept, badge or none, so the facts' names have the same room before and after the answer; the facts are one line either way, so the answer moves no row), onIndex(course) (the way to 设置 › 检索扩展 with that course chosen: one line says how many rows are not fully indexed and leads there,
+ * held on every row while the answer is on its way, and kept, badge or none, so the facts' names have the same room before and after the answer; the facts are one line either way, so the answer moves no row), onIndex(course) (the way to 设置 › 资料解析与检索扩展 › 检索扩展 with that course chosen: one line says how many rows are not fully indexed and leads there,
  * beside 添加资料 under the list when there is one (a line that is there anyway, so a late answer moves nothing), else above the list; none without it. The row badges only show the
  * state, #1084), indexPending (the coverage answer is still coming: every row holds the badge's slot until it is in). Extra props land on the root.
  * The list scrolls in a bounded window with a filter (WP14), so a course with

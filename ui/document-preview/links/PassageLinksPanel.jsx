@@ -50,7 +50,7 @@ function LinkItem({ link, onOpen, onAnnotation }) {
   </article>;
   return <article className="reader-link-item" data-kind={kind} data-mastery={itemMastery || undefined}>
     <p className="reader-link-item__head">
-      {link.mastery && <MasteryMark summary={link.mastery} title={promptText} size={13} />}
+      {link.mastery && <MasteryMark summary={link.mastery} title={promptText} size={13} focusable={false} />}
       {kind === 'qa' && <Badge size="sm" className="origin-note">{ui('问答')}</Badge>}
       <strong>{promptText}</strong>
     </p>

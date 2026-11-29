@@ -152,7 +152,7 @@ test('a failed, stopped or conflicting job says why in plain words and offers th
 
 test('no failure hint of the reader supplement card (stages: unknown, plan short, review protocol, no questions, quality gate, editorial review, model unavailable, background service, timeout) names a button the card does not have, and each stage really reaches its own sentence', () => {
   const { SelectionJobCard, setUiLanguage } = lib;
-  const quoted = (hint) => [...hint.matchAll(/「([^」]+)」/g)].map((match) => match[1]);
+  const quoted = (hint) => [...hint.matchAll(/「([^」]+)」/g)].map((match) => match[1]).filter((name) => !name.startsWith('设置 › ')); // a 「设置 › X」 path is a place in the settings, not a button of the card
   const buttons = (markup) => [...markup.matchAll(/<button[^>]*>([\s\S]*?)<\/button>/g)].map((match) => match[1].replace(/<[^>]+>/g, '').trim());
   // An unrecognised cause, a plan that came up short and the model's own failures: every sentence the card draws. The stage strings are the ones the pipeline
   // really writes (lib/batch.js, lib/assigned-plan.js): a stage that classifies as something else would test a sentence the card never draws for it.

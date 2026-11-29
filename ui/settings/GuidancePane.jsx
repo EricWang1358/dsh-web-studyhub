@@ -9,7 +9,7 @@ import { hasOwnDeck } from '../study-map/home-plan.js';
 import GuidedStudyStart from '../guided-study/GuidedStudyStart.jsx';
 import { useStudy } from '../study-context.jsx';
 
-/* 设置 › 引导 (3.7 guidance, step 0): the master switch, every registered tip, card, tour and nudge (ui/guidance/registry.js) with its own switch when it
+/* 设置 › 学习画像与引导 (3.7 guidance, step 0): the master switch, every registered tip, card, tour and nudge (ui/guidance/registry.js) with its own switch when it
    appears by itself and 「再显示一次」 once it was seen, and the one 重新显示全部提示. Everything is kept in this browser (ui/storage.js); nothing is
    opened from here, and every toast says when, and whether, what was brought back can appear. */
 

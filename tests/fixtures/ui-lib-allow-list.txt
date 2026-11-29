@@ -20,6 +20,7 @@ lib/chemistry-balance.js
 lib/cloze-text.js
 lib/contexts/audio/live-excerpt-selection.js
 lib/contexts/audio/text-concurrency.js
+lib/contexts/audio/text-problems.js
 lib/contexts/generation/book/plan-parts.js
 lib/contexts/generation/paper-selection.js
 lib/contexts/generation/presets.js

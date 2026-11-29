@@ -11,7 +11,7 @@ import { clearCount } from './cleared.js';
  * an unanswered question (every moment is something the learner did), never in an exam run, never while the tour is running, at most one at a time
  * (the earlier row of the list above wins; the others wait), once each.
  *
- * These are proactive entries of 设置 › 引导 (the master switch and their own switch apply: guidanceAllows), but they are NOT the daily budget's: they do
+ * These are proactive entries of 设置 › 学习画像与引导 (the master switch and their own switch apply: guidanceAllows), but they are NOT the daily budget's: they do
  * not go through claimProactiveTip (one tip a local day, never in practice) because the practice page after an answer is exactly where they belong, and
  * they spend nothing of the day. Memory: one list in this browser under PRACTICE_TIPS_KEY (ui/storage.js), like the reader's hints
  * (ui/document-preview/reader/hints.js), held for the visit when the storage is blocked or cleared by another tab.

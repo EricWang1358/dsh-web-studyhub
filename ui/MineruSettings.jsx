@@ -8,7 +8,7 @@ import { useMineruState } from './use-mineru.js';
 import { useStudy } from './study-context.jsx';
 import css from './mineru.css';
 
-/* 设置 › PDF 转换（MinerU）:
+/* 设置 › 资料解析与检索扩展 › PDF 转换（MinerU）:
    - Default route: local MinerU on this computer (one-click install, zero upload).
    - Optional route: cloud / third-party MinerU-compatible API with custom baseUrl + Key (uploads PDF; requires first-use confirmation). */
 

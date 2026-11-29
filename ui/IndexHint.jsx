@@ -10,7 +10,7 @@ import css from './index-hint.css';
 
 /* One quiet hint for a book of 150 pages or more that has no search index yet, wherever the learner is about to do something whole-book: ask 深度定制 about it,
    or generate from it. It says what to do and why (the index runs on this computer, costs no tokens, and then a whole-book run reads only the relevant
-   pages) and its button opens 设置 › 检索扩展 with the book's course chosen. It is made once per document (dismissing it or pressing the button counts),
+   pages) and its button opens 设置 › 资料解析与检索扩展 › 检索扩展 with the book's course chosen. It is made once per document (dismissing it or pressing the button counts),
    and says nothing for an indexed or short book, or when the coverage is not known. The hover has the fuller facts. */
 
 /** The state both forms share: the book to name (or null), the coverage read only when there is a book long enough, and the two ways to be done with it. */

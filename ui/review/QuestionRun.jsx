@@ -765,13 +765,13 @@ export default function QuestionRun({ session, data, coachProps, links = {}, con
         {!run.feedback && run.similarFor && run.mode !== "exam" && (
           <div className="post-answer-wrong-try"><LazySimilarTry session={liveSession} data={data} model={model} onModelSettings={modelSettings} hideReturn={originalInHeader} /></div>
         )}
+        {/* Outside the closed fold: this line is the only sign on the page that the question is a leech. */}
+        {run.feedback && run.mode !== "exam" && !run.complete && run.stubborn && (run.stubborn.isLeech || (answeredWrong && run.stubborn.missCount >= 2)) && (
+          <StubbornCue stubborn={run.stubborn} onAsk={run.solution ? openInlineAsk : () => setAssistPanel("ask", { choices: ["plain", "mistake"] })}
+            onImprove={() => setAssistPanel("improve")} />
+        )}
         <PostAnswerDetails session={liveSession} showSolution={showSolution} verdict={verdict} enOn={enOn} enAnswer={enAnswer} defaultOpen={!!inline}
-          misconceptionShownAbove={answeredWrong} nextDueNode={run.feedback ? <NextDue feedback={run.feedback} telemetry={run.feedbackTelemetry} whyOnly /> : null}>
-          {!run.complete && run.stubborn && (run.stubborn.isLeech || (answeredWrong && run.stubborn.missCount >= 2)) && (
-            <StubbornCue stubborn={run.stubborn} onAsk={run.solution ? openInlineAsk : () => setAssistPanel("ask", { choices: ["plain", "mistake"] })}
-              onImprove={() => setAssistPanel("improve")} />
-          )}
-        </PostAnswerDetails>
+          misconceptionShownAbove={answeredWrong} nextDueNode={run.feedback ? <NextDue feedback={run.feedback} telemetry={run.feedbackTelemetry} whyOnly /> : null} />
         <LearningActions key={entryKey} session={liveSession} data={data} model={model} onModelSettings={modelSettings} openModal={openModal} hideReturn={originalInHeader} />
       </div>
       {socratic.open && <LazySocraticInlineDrawer key={`socratic:${run.deckId}:${run.card.id}`} deckId={run.deckId} cardId={run.card.id} runId={run.id} prompt={run.card.prompt || ""} topic={run.card.topic || ""} modelReady={model.ready} cardAnswered={socratic.cardAnswered} retryQueued={socratic.retryQueued} onClose={socratic.close} onCloseToQuestion={socratic.returnToQuestion} onNotify={notify} />}

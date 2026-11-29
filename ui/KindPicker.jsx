@@ -5,7 +5,7 @@ import { kinds } from './shared.js';
 import { BASIC_KINDS } from '../lib/generation-settings.js';
 import { toggleKind } from './generate-form.js';
 
-/* The question types of a run, as a group of checkboxes: any combination of the basic types, at least one. The same group sets the default in 设置 › 出题偏好
+/* The question types of a run, as a group of checkboxes: any combination of the basic types, at least one. The same group sets the default in 设置 › 出题与笔记偏好
    and the types of one run in 创建题组. `value` is the ticked list, onChange(list) gets the new one in the order shown. The last ticked box looks like any ticked
    one (it is the default, not something unusable, #1701): it is aria-disabled, stays ticked, and says why on a click, on keyboard focus and on hover. */
 export default function KindPicker({ value, onChange, disabled = false, name = 'kinds', className, ...rest }) {

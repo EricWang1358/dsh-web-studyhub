@@ -1080,7 +1080,7 @@ export function WrongBookView({
   const filtering = filterActive(applied);
   const kindsHere = useMemo(() => statusCounts(rows), [rows]);
   const kindsShown = useMemo(() => statusCounts(filterRows(rows, { ...applied, status: 'all' })), [rows, applied]);
-  // 顽固题 (lib/leech.js): the thresholds are the learner's own (设置 › 练习); how many of the rows the other filters leave are one.
+  // 顽固题 (lib/leech.js): the thresholds are the learner's own (设置 › 练习与复习节奏); how many of the rows the other filters leave are one.
   const limits = useMemo(() => leechLimits(data?.settings?.practice), [data?.settings?.practice]);
   const leechShown = useMemo(() => leechCount(filterRows(rows, { ...applied, leech: false, only: null })), [rows, applied]);
   const onlyShown = useMemo(() => (Array.isArray(applied.only) ? filterRows(rows, { ...NO_FILTER, only: applied.only }).length : 0), [rows, applied]);
