@@ -85,11 +85,12 @@ export function normalizeGoldenFrame(raw, { tempBase } = {}) {
   return `${lines.join('\n')}\n`;
 }
 
-function isFrameSettled(screen, cols, rows, extraCheck) {
+// `navHidden`: a card being practised has the whole screen, so the page list is not drawn even on a wide terminal.
+function isFrameSettled(screen, cols, rows, extraCheck, { navHidden = false } = {}) {
   const lines = screen.split('\n');
   if (lines.length !== rows) return false;
   if (!lines[0]?.includes('▙▟ StudyHub')) return false;
-  if (cols >= 100 && !screen.includes('每日 Daily')) return false;
+  if (cols >= 100 && !navHidden && !screen.includes('每日 Daily')) return false;
   if (cols < 100 && screen.includes('每日 Daily')) return false;
   return extraCheck(screen, lines);
 }
@@ -303,7 +304,7 @@ describe('P2 (#1354 D5/D12): Golden Layout Snapshots (5 Migrated Views x 120x36 
             text.includes('1/9') &&
             text.includes('翻开答案') &&
             lines[35].includes('翻卡'),
-          ),
+          { navHidden: true }),
         { timeoutMs: 8_000, label: 'review-120x36' },
       );
       verifyGolden('review-120x36', reviewWide, 120, 36);
