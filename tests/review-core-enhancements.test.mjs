@@ -597,6 +597,10 @@ test('Batch 1.1 + 2.5 + 4.4 UI: QuestionRun grade groups/pending option/verdict/
       assert.ok(verdictNode, 'renders NextDue verdict badge');
       assert.doesNotMatch(textOf(verdictNode), /FSRS detail hidden in verdict/, 'verdict hides deep telemetry why');
       assert.ok(wrongView.find((n) => String(n.props?.className || '').includes('stubborn-cue')), 'renders StubbornCue for leech/stubborn card');
+      // The cue is the only on-page sign that this is a leech: it stays out of the closed 更多解析与巩固方式 fold.
+      const moreFold = wrongView.find((n) => String(n.props?.className || '').includes('post-answer-more'));
+      assert.ok(moreFold, 'premise: the fold renders');
+      assert.equal(wrongView.find((n) => String(n.props?.className || '').includes('stubborn-cue'), moreFold), null, 'the stubborn cue is not inside the closed fold');
       // The extra ways to learn from an answered question sit in one row (ui/review/LearningActions.jsx) now; 试一道同类题 (#1015) is a lazy panel in it,
       // so the row shows at once and the chip arrives with its chunk. What the page decides here is whether to mount the panel at all.
       const learningRow = wrongView.find((n) => String(n.props?.className || '').includes('assist-actions'));
