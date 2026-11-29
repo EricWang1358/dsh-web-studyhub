@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import Markdown from '../Markdown.jsx';
+import OptionMark from '../OptionMark.jsx';
+import ChoiceFeedback from '../ChoiceFeedback.jsx';
 import { getUiLanguage, ui, uiFormat } from '../i18n.js';
 import { Button } from '../components/Button.jsx';
 import { Badge } from '../components/Badge.jsx';
@@ -95,7 +97,7 @@ export function handleGuidedWorkbenchKeyDown(event, {
         onAnswer(1);
         return true;
       }
-      if (event.key === '2' || event.key === '3') {
+      if (event.key === '3') {
         event.preventDefault();
         onAnswer(3);
         return true;
@@ -184,7 +186,7 @@ export default function GuidedStudyWorkbench({
   const [selected, setSelected] = useState([]);
   const [clozeValues, setClozeValues] = useState({});
   const [taskText, setTaskText] = useState('');
-  useEffect(() => { setSelected([]); setClozeValues({}); setTaskText(''); setTutorMessage(''); }, [currentCard?.id, run?.id, session?.id]);
+  useEffect(() => { setSelected([]); setClozeValues({}); setTaskText(''); setTutorMessage(''); }, [currentCard?.id, run?.deckId, run?.id, run?.index, session?.id]);
   // The round the practice page draws its fill-in-the-blank and task parts from: the card, its feedback and solution at the top level.
   const questionRun = run?.card ? run : { ...run, card: currentCard, feedback: currentFeedback, solution: currentSolution, revealed: isRevealed };
   const inBranch = inGuidedBranch(session, run);
@@ -253,10 +255,8 @@ export default function GuidedStudyWorkbench({
     }
   };
 
-  return (
-    <div
-      className={`guided-study-workbench ${adaptiveClass}`}
-      onKeyDown={(event) => handleGuidedWorkbenchKeyDown(event, {
+  const onQuestionKey = event => {
+    if (handleGuidedWorkbenchKeyDown(event, {
         currentCard,
         isPreparing,
         busy: effectiveBusy,
@@ -270,8 +270,10 @@ export default function GuidedStudyWorkbench({
         onAnswer,
         onReveal,
         onNext: advance ? () => advance() : undefined,
-      })}
-    >
+      })) event.stopPropagation();
+  };
+  return (
+    <div className={`guided-study-workbench ${adaptiveClass}`}>
       {/* 1. 顶部紧凑目标栏 */}
       <div className="guided-study-topbar">
         <div className="guided-study-topbar-info">
@@ -279,6 +281,8 @@ export default function GuidedStudyWorkbench({
           <span className="guided-study-title">{session?.goal?.title || ui('还没有定学习目标')}</span>
         </div>
         <div className="guided-study-actions">
+          {returning && <Button size="sm" variant="quiet" icon="arrow-left" className="guided-study-btn"
+            data-guided-return="" lock={effectiveBusy} onClick={onBackToOriginal}>{ui('回到原题')}</Button>}
           {session?.status === 'active' && (
             <Button
               variant="secondary"
@@ -345,7 +349,7 @@ export default function GuidedStudyWorkbench({
               onFallbackToExisting={onFallbackToExisting}
             />
           ) : currentCard ? (
-            <div className="guided-study-card-view sh-paper-card sh-paper-card--snug" tabIndex={-1}>
+            <div className="guided-study-card-view sh-paper-card sh-paper-card--snug" tabIndex={0} onKeyDown={onQuestionKey}>
               {/* A fill-in-the-blank question carries its stem inside the blanks and a task draws its own stem: the practice page's parts, not a second copy. */}
               {!isCloze && !isTask && (
                 <div className="guided-study-card-prompt">
@@ -382,7 +386,7 @@ export default function GuidedStudyWorkbench({
               {choice && (
                 <fieldset className="guided-study-card-options" disabled={hasFeedback}>
                   <legend className="sh-visually-hidden">{ui('选项')}</legend>
-                  {currentCard.options.map((option) => {
+                  {currentCard.options.map((option, index) => {
                     const picked = effectiveSelected.includes(option.id);
                     const solOpt = currentSolution?.options?.find((x) => x.id === option.id);
                     const isCorrect = Boolean(solOpt?.correct ?? option.correct);
@@ -396,6 +400,7 @@ export default function GuidedStudyWorkbench({
                               ? (picked ? selected.filter((id) => id !== option.id) : [...selected, option.id])
                               : [option.id]);
                           }} />
+                        <span className="guided-study-option-mark" aria-hidden="true"><OptionMark card={currentCard} option={option} index={index} /></span>
                         <div className="guided-study-card-option-body">
                           {fixedOptionLabel(currentCard, option) ?? <Markdown text={option.text} links={false} className="md-compact" />}
                           {hasFeedback && solOpt?.explanation && (
@@ -417,8 +422,9 @@ export default function GuidedStudyWorkbench({
                   data-tone={currentMissed ? 'warning' : 'success'}
                   role="status"
                 >
-                  <Icon className="sh-icon--inline" name={currentMissed ? 'info' : 'check'} />
-                  <span>{verdictText}</span>
+                  {choice && currentSolution?.options ? <ChoiceFeedback card={currentCard} options={currentCard.options}
+                    feedback={currentFeedback} solution={currentSolution} multiple={currentCard.kind === 'multi'} />
+                    : <><Icon className="sh-icon--inline" name={currentMissed ? 'info' : 'check'} /><span>{verdictText}</span></>}
                 </div>
               )}
 
@@ -437,12 +443,8 @@ export default function GuidedStudyWorkbench({
 
               <div className="guided-study-card-actions">
                 {hasFeedback ? (
-                  returning ? (
-                    <Button variant="primary" size="sm" icon="arrow-left" className="guided-study-btn" lock={effectiveBusy} onClick={onBackToOriginal}>
-                      {ui('回到原题')}
-                    </Button>
-                  ) : onNext ? (
-                    <Button variant="primary" size="sm" iconEnd="arrow-right" className="guided-study-btn" lock={effectiveBusy} onClick={() => onNext?.(run?.id)}>
+                  !returning && onNext ? (
+                    <Button variant="primary" iconEnd="arrow-right" className="guided-study-btn" lock={effectiveBusy} onClick={() => onNext?.(run?.id)}>
                       {ui('下一题')}
                     </Button>
                   ) : null
@@ -457,20 +459,14 @@ export default function GuidedStudyWorkbench({
                   </Button>
                 ) : onAnswer ? (
                   <>
-                    <Button variant="secondary" size="sm" className="guided-study-btn" lock={effectiveBusy} onClick={() => onAnswer(1)}>
+                    <Button variant="secondary" size="sm" aria-keyshortcuts="1" className="guided-study-btn" lock={effectiveBusy} onClick={() => onAnswer(1)}>
                       {ui('没掌握')}
                     </Button>
-                    <Button variant="primary" size="sm" className="guided-study-btn" lock={effectiveBusy} onClick={() => onAnswer(3)}>
+                    <Button variant="primary" size="sm" aria-keyshortcuts="3" className="guided-study-btn" lock={effectiveBusy} onClick={() => onAnswer(3)}>
                       {ui('我掌握了')}
                     </Button>
                   </>
                 ) : null}
-                {/* A side question not answered yet can still be left: the way back is never behind an answer the learner cannot give. */}
-                {!hasFeedback && returning && (
-                  <Button variant="secondary" size="sm" icon="arrow-left" className="guided-study-btn" lock={effectiveBusy} onClick={onBackToOriginal}>
-                    {ui('回到原题')}
-                  </Button>
-                )}
                 {currentMissed ? (
                   <HandOff
                     id="method.missed"
