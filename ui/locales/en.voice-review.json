@@ -11,6 +11,7 @@
   "待看订正 {0}": "Corrections to read {0}",
   "快捷键 {0}：开始说，再按一次发送": "Shortcut {0}: start speaking, press again to send",
   "我看懂了 · 加入重练": "Got it · add a retry",
+  "我看懂了": "Got it",
   "批改没有完成：{0}": "Grading did not finish: {0}",
   "把关键词连成一句解释": "Your keywords as one explanation",
   "按「语音作答」说出回答，转成文字放进输入框，改好再保存；也可以直接打字。录音转成文字后立刻删除。": "Speak or type the key points: press “Answer by voice” and your answer goes into the box as text to edit before you save. The recording is deleted as soon as it is text.",

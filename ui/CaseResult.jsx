@@ -250,10 +250,9 @@ export function CaseReport({ report, busy, assistTasks, submitting = false, onDr
 }
 
 /** Rubric criteria as skills over time (case linkage, assumptions, justification…), weakest first. */
-export function RubricSkills({ attempts = [], onPractice, practiceLabel }) {
+export function RubricSkills({ attempts = [], skills = rubricSkills(attempts), onPractice, practiceLabel }) {
   useInjectCss(css, "study-case-result");
   const { busy } = useStudy();
-  const skills = rubricSkills(attempts);
   if (!skills.length) return null;
   return (
     <Panel className="rubric-skills" title={ui("案例分析能力")}

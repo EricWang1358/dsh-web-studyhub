@@ -243,9 +243,13 @@ test('voice answers: autopilot grades and moves on, 待看订正 → 加入重�
     await page.waitForTimeout(400); // the dialog's fade-in, for the screenshot
     await shot(page, `correction-${lang}-${width}`);
     assert.ok((await overflow(page)) <= 1, `${where}: nothing scrolls sideways`);
+    assert.equal(await dialog.getByRole('group', { name: lang === 'zh' ? '改分' : 'Change grade' }).count(), 1, `${where}: the dialog offers the same adjustment as the original question`);
     await dialog.getByRole('button', { name: words.ack }).click();
     await page.getByRole('button', { name: words.pending }).waitFor({ state: 'detached', timeout: 15000 });
+    await dialog.getByText(lang === 'zh' ? '都看完了。' : 'All read.').waitFor({ timeout: 15000 });
     await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'detached' });
+    await page.waitForFunction(() => document.activeElement?.matches('.question-card'), null, { timeout: 5000 });
     const queued = (await previewCall(server, 'review.get', { runId: run.id })).navigation;
     assert.ok(queued.at(-1).retry && queued.at(-1).cardId === `v${i}-open` && !queued.at(-1).answered, `${where}: 加入重练 queued its retry at the end of the round`);
     assert.ok((await question()).includes(`Choice 1 (${i})`), `${where}: the learner stays on the question in front of them`);

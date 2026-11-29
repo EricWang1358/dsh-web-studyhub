@@ -389,6 +389,40 @@ test("rubric skills over time feed 错题与待巩固 and 统计", () => {
   assert.equal(skills[1].latest, 0);
 });
 
+test("rubric diagnostics survive a busy quiz history and ignore retries, edits and other scopes", async (t) => {
+  const { service } = await library(t);
+  await service.store.update((state) => {
+    const orchard = state.decks.find((deck) => deck.id === "orchard");
+    orchard.cards[1].suspended = true;
+    state.decks.push({ ...structuredClone(orchard), id: "other", course: "Another Course" });
+    const put = (id, deckId, quiz_id, label, score, flags = {}) => state.attempts.push({
+      id, deckId, quiz_id, runId: "paper", timestamp: "2026-10-05T10:00:00.000Z", grade: 1,
+      assessment: "rubric", score, rubric: { criteria: [{ id: "c1", label, score, max: 3, missing: [] }] }, ...flags,
+    });
+    put("first", "orchard", "q1", "Case linkage", 1);
+    put("retry", "orchard", "q1", "Case linkage", 3, { retry: true });
+    put("old", "orchard", "q1", "Case linkage", 3, { updatedAfterOpening: true });
+    put("undone", "orchard", "q1", "Case linkage", 3, { voidedAt: "2026-10-05T10:01:00.000Z" });
+    put("paused", "orchard", "q2", "Paused criterion", 0);
+    put("other", "other", "q1", "Other course criterion", 0);
+    for (let index = 0; index < 101; index++) state.attempts.push({
+      id: `quiz-${index}`, deckId: "orchard", quiz_id: "q1", grade: 4, assessment: "graded",
+      timestamp: new Date(Date.UTC(2026, 9, 6, 9, index)).toISOString(),
+    });
+  });
+
+  const snapshot = await service.call("snapshot");
+  assert.equal(snapshot.attempts.length, 100, "the compact snapshot remains bounded");
+  assert.ok(snapshot.attempts.every((item) => item.assessment === "graded"));
+  const course = "Cloud Native";
+  const expected = [{ label: "Case linkage", ratio: 1 / 3, count: 1, latest: 1 / 3, trend: [1 / 3] }];
+  assert.deepEqual((await service.call("stats", { course })).rubricSkills, expected);
+  assert.deepEqual((await service.call("wrongbook", { course })).rubricSkills, expected);
+  assert.deepEqual(snapshot.decks.find((deck) => deck.id === "orchard").caseBest, { total: 1, max: 10 });
+  const drills = await service.call("case.drills", { deckId: "orchard" });
+  assert.equal(drills.criteria, 1, "the latest eligible mark is still weak, even after a full-mark retry");
+});
+
 test("RubricAnswer renders checkable criterion items with live count summary (#34)", async () => {
   const React = (await import("react")).default;
   const { renderToStaticMarkup } = await import("react-dom/server");
