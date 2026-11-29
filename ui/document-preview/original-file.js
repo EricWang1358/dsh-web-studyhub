@@ -22,7 +22,7 @@ export { unquotePath, isAbsolutePath } from '../paths.js';
 
 /* The notice for a document that only kept its text can be closed (it is a hint, not a fault). Closing remembers the document in this browser (never anywhere else) and folds the notice
    into one quiet line that keeps the action; nothing is lost by closing it. At most NOTICE_KEEP documents are remembered, the oldest forgotten first. */
-/** The stored list of documents whose notice was closed; 设置 › 引导 reads and clears it (ui/guidance/registry.js, item reader.original-notice). */
+/** The stored list of documents whose notice was closed; 设置 › 学习画像与引导 reads and clears it (ui/guidance/registry.js, item reader.original-notice). */
 export const NOTICE_KEY = 'study-original-notice';
 const NOTICE_KEEP = 200;
 const closedIds = storage => { const stored = readJSON(NOTICE_KEY, [], storage); return Array.isArray(stored) ? stored.filter(id => typeof id === 'string') : []; };

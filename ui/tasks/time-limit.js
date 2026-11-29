@@ -6,7 +6,7 @@ import { elapsedMs } from './task-facts.js';
 /* What the 任务 page says about a task's time limit and about the steps that took the time. Plain functions over a job's contract (docs/job-contract.md detail.timeLimit
    and calls), no React: the strip (TimeLimit.jsx), the timeline's marks (Timeline.jsx) and the tests read these and nothing else. */
 
-/** The one place the setting of the limit is edited: its field in 设置 › 出题偏好 (ui/GenerationSettings.jsx jobTimeoutMinutes). The console links there and builds no editor of its own. */
+/** The one place the setting of the limit is edited: its field in 设置 › 出题与笔记偏好 (ui/GenerationSettings.jsx jobTimeoutMinutes). The console links there and builds no editor of its own. */
 export const LIMIT_ANCHOR = 'settings-generation-time';
 
 /**

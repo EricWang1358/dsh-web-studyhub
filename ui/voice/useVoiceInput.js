@@ -5,7 +5,7 @@ import { createVoiceRecorder } from './mic.js';
 import { VOICE_MAX_SECONDS } from './wav.js';
 
 /* One voice input (#1031): press to talk, press again to send, the text comes back through `onText`. Before the first recording of a page it asks
-   whether a transcription tier is there (audio.preflight: a cloud provider, a paid one when 只用付费密钥 is the default in 设置 › 音频转写, as the
+   whether a transcription tier is there (audio.preflight: a cloud provider, a paid one when 只用付费密钥 is the default in 设置 › 资料解析与检索扩展 › 音频转写, as the
    recording will be sent, or the installed local engine), once per page and again after a setup failure; without one the
    button opens the setup guide instead of the microphone. A library whose host has no audio context hides the button (`unavailable`). `scope` names
    where the text belongs (the question on screen): text that comes back after it changed is dropped and the learner is told (ui/voice/mic.js). */

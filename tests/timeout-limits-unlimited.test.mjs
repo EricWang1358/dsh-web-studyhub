@@ -216,7 +216,7 @@ test('a single call exceeding callTimeoutSeconds in parallel inventory fails alo
   const allSlow = await runStage(() => true);
   await assert.rejects(allSlow.run(20), error => {
     assert.equal(error.code, 'model-failing');
-    assert.match(error.message, /单次模型调用时限.*设置 › 出题偏好/);
+    assert.match(error.message, /单次模型调用时限.*设置 › 出题与笔记偏好/);
     return true;
   });
 });

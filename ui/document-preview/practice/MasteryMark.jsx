@@ -27,21 +27,22 @@ export function useMasteryOwner() {
   };
 }
 
-/** `summary` from lib/material-summary.js (null: no questions); `title` names what it is the mastery of ("第 3 页"). */
-export function MasteryMark({ summary, title = '', size = 14, className = '', owner }) {
+/** `summary` from lib/material-summary.js (null: no questions); `title` names what it is the mastery of ("第 3 页"). A mark with no `owner` takes keyboard focus to show
+   its tooltip, unless `focusable` is false: a mark repeated down a list (an outline row, a document row) is read from the row, not worth a Tab stop of its own. */
+export function MasteryMark({ summary, title = '', size = 14, className = '', owner, focusable = true }) {
   useInjectCss(css, 'study-reading-loop');
   const state = summary?.total ? summary.state : 'none', label = markLabel(title, summary);
-  return <Tooltip layer content={label} {...owner}><span className={`mastery-mark ${className}`.trim()} data-state={state} role="img" aria-label={label} tabIndex={owner ? undefined : 0}>
+  return <Tooltip layer content={label} {...owner}><span className={`mastery-mark ${className}`.trim()} data-state={state} role="img" aria-label={label} tabIndex={owner || !focusable ? undefined : 0}>
     <svg viewBox="0 0 16 16" width={size} height={size} aria-hidden="true" focusable="false">{SHAPES[state] || SHAPES.none}</svg>
   </span></Tooltip>;
 }
 
 /** The mark with its words: "掌握 62% · 12 题", "还没发布 · 草稿里有 3 题" or "还没出题". Drafts beside published questions are in the mark's name and tooltip (markLabel), so a row never grows. */
-export function MasteryLine({ summary, title = '', className = '', owner }) {
+export function MasteryLine({ summary, title = '', className = '', owner, focusable = true }) {
   useInjectCss(css, 'study-reading-loop');
   const state = summary?.total ? summary.state : 'none';
   return <span className={`mastery-line ${className}`.trim()} data-state={state}>
-    <MasteryMark summary={summary} title={title} owner={owner} />
+    <MasteryMark summary={summary} title={title} owner={owner} focusable={focusable} />
     <span className="mastery-line__text">{masteryText(summary)}{summary?.inactive > 0 && ` · ${uiFormat('含 {0} 道未激活课程的题', [summary.inactive])}`}</span>
   </span>;
 }

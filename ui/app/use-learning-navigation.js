@@ -447,6 +447,8 @@ export function useLearningNavigation({ core, lib, nav, session, rootRef }) {
     returnFromContext, returnFromDetour, returnToReading, openAudioSources, openSourceAt, verbs,
     practiceStack, practiceTop: peekPracticeFrame(practiceStack), practiceOrigin: rootPracticeFrame(practiceStack),
     practiceEnded: lib.state.practiceEnded,
+    // A round started from the library home is no detour from an earlier one: its frame must not hide 返回学习库 (ui/Review.jsx).
+    clearPracticeStack: () => setPracticeStack([]),
     pushPracticeContext, returnFromPracticeStack, returnToOriginalPractice, dismissPracticeEnded, practiceEndedAgain,
     trailLabel: trail.length ? contextLabel(trail.at(-1)) : '', trailPage: trailKindOf(trail.at(-1)), trailPlace: trail.at(-1)?.place || '', hasTrail: trail.length > 0 };
 }

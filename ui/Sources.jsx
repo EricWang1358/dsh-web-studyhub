@@ -407,7 +407,7 @@ export const DocumentRow = memo(function DocumentRow({ item, source, companionTa
         {/* The status line, always visible: 资料掌握度 (the snapshot's materialMastery) and 覆盖 beside it (drafts included; the mastery is only about published questions),
             then the index badge's slot, kept from the first paint so a late coverage answer fills it and moves nothing (#229). A click on it opens the material, as the title does. */}
         <div className="source-doc__status" onClick={openRow}>
-          <span className="source-doc__quality"><MasteryLine className="source-doc__mastery" summary={mastery?.document ?? null} title={name} /><CoverageChip coverage={coverage} /></span>
+          <span className="source-doc__quality"><MasteryLine className="source-doc__mastery" summary={mastery?.document ?? null} title={name} focusable={false} /><CoverageChip coverage={coverage} /></span>
           {docUrgency.hasUrgent && (
             <span className="source-doc__urgency">
               <Badge size="sm">{[docUrgency.weak > 0 && uiFormat('{0} 题薄弱', [docUrgency.weak]), docUrgency.due > 0 && uiFormat('{0} 题到期', [docUrgency.due])].filter(Boolean).join(' · ')}</Badge>

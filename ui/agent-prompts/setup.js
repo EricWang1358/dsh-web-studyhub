@@ -28,23 +28,23 @@ const UNSUPPORTED_PRESS = Object.freeze({
    source is chosen (none: the tool has no other source). */
 const SETUP_TOOLS = Object.freeze({
   mineru: {
-    label: 'MinerU', area: 'PDF 转换设置', goal: '排查本机 MinerU 的报错并解决', tail: PDF_TAIL, place: '「设置 › PDF 转换」',
+    label: 'MinerU', area: 'PDF 转换设置', goal: '排查本机 MinerU 的报错并解决', tail: PDF_TAIL, place: '「设置 › 资料解析与检索扩展 › PDF 转换」',
     install: '一键安装', repair: '修复', uninstall: '卸载', move: '换位置', source: '在「更多」里',
   },
   marker: {
-    label: 'Marker', area: 'PDF 转换设置', goal: '排查本机 Marker 的报错并解决', tail: PDF_TAIL, place: '「设置 › PDF 转换」',
+    label: 'Marker', area: 'PDF 转换设置', goal: '排查本机 Marker 的报错并解决', tail: PDF_TAIL, place: '「设置 › 资料解析与检索扩展 › PDF 转换」',
     install: '一键安装 Marker', repair: '重试', uninstall: '卸载', move: '更改位置', source: '在「下载源」里',
   },
   'live-local': {
-    label: 'live-local', area: '音频转写设置', goal: '排查本地语音识别引擎的报错并解决', tail: AUDIO_TAIL, place: '「课堂实录」或「设置 › 音频转写」',
+    label: 'live-local', area: '音频转写设置', goal: '排查本地语音识别引擎的报错并解决', tail: AUDIO_TAIL, place: '「课堂实录」或「设置 › 资料解析与检索扩展 › 音频转写」',
     install: '安装本地转写引擎', repair: '修复', uninstall: '删除本地转写引擎', move: '换位置', source: '',
   },
   'live-loopback': {
-    label: 'live-loopback', area: '音频转写设置', goal: '排查电脑声音直采组件的报错并解决', tail: '', place: '「课堂实录」或「设置 › 音频转写」',
+    label: 'live-loopback', area: '音频转写设置', goal: '排查电脑声音直采组件的报错并解决', tail: '', place: '「课堂实录」或「设置 › 资料解析与检索扩展 › 音频转写」',
     install: '安装电脑声音组件', repair: '修复', uninstall: '卸载电脑声音组件', move: '换位置', source: '',
   },
   'retrieval-extension': {
-    label: 'retrieval-extension', area: '检索扩展设置', goal: '排查检索扩展或检索索引的报错并解决', tail: '', place: '「设置 › 检索扩展」',
+    label: 'retrieval-extension', area: '检索扩展设置', goal: '排查检索扩展或检索索引的报错并解决', tail: '', place: '「设置 › 资料解析与检索扩展 › 检索扩展」',
     install: '', repair: '修复', uninstall: '卸载检索扩展', move: '', source: '',
   },
 });

@@ -6,7 +6,7 @@ import { clearCount } from './guidance/cleared.js';
    read it each time they looked along the sidebar. Now it is in the first reorderable row's tooltip the learner opens (hover or keyboard
    focus) and stays for as long as that tooltip is open; when it closes the line is gone from every tooltip, in this browser, for good.
    A learner who reorders before that (a long press, Alt+↑/↓) has found it already, so it is not told at all. The keys stay listed in the
-   shortcut sheet (ui/ShortcutHelp.jsx) and on each row as aria-keyshortcuts (ui/nav-order.js), and 设置 › 引导 lists the line
+   shortcut sheet (ui/ShortcutHelp.jsx) and on each row as aria-keyshortcuts (ui/nav-order.js), and 设置 › 学习画像与引导 lists the line
    (ui/guidance/registry.js, 'nav.reorder-hint') with 再显示一次.
 
    One key, through the same helper as the sidebar's order (ui/storage.js): study-nav-reorder-hint:v1 = true.

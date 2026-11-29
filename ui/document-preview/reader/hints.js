@@ -9,13 +9,13 @@ import { clearCount } from '../../guidance/cleared.js';
  * list of ids). A browser without storage (a blocked or private window) remembers the closing for this visit instead, so a hint closed there does not come
  * back when the panel is closed and opened again. Pure helpers plus one hook.
  */
-/** The one stored list of closed hint ids; 设置 › 引导 reads and clears it through ui/guidance/registry.js (item reader.<id>). */
+/** The one stored list of closed hint ids; 设置 › 学习画像与引导 reads and clears it through ui/guidance/registry.js (item reader.<id>). */
 export const HINTS_KEY = 'study-reader-hints';
 
 /** The hints there are: the page bar (which page is asked), and the presets with the way to the main chat. */
 export const READER_HINTS = Object.freeze({ page: 'pdf-page', presets: 'page-presets' });
 
-/** The 设置 › 引导 item of hint `id`. */
+/** The 设置 › 学习画像与引导 item of hint `id`. */
 export const hintItem = id => `reader.${id}`;
 
 /** Closed during this visit even when the browser has no storage: closing the reader and opening it again mounts a new panel. Each closing keeps the
@@ -34,7 +34,7 @@ export const closeHint = (id, storage = browserStorage()) => {
 /** Start a new visit (tests call it between renders): the closings of this visit are forgotten, the stored ones stay. */
 export const forgetClosedHints = () => closedThisVisit.clear();
 
-/** [shown, close] of hint `id`. A hint is proactive guidance: 设置 › 引导's master switch and its own switch (reader.<id>) can keep it away. */
+/** [shown, close] of hint `id`. A hint is proactive guidance: 设置 › 学习画像与引导's master switch and its own switch (reader.<id>) can keep it away. */
 export function useReaderHint(id) {
   const [closed, setClosed] = useState(() => hintClosed(id) || !guidanceAllows(hintItem(id)));
   return [!closed, () => { closeHint(id); setClosed(true); }];

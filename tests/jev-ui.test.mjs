@@ -137,7 +137,7 @@ test('a failure is shown as a quiet warning in plain words, in both languages', 
 
 test('the test result: valid in green words, a refusal with the server’s sentence', () => {
   assert.match(render(view(ready, { result: { ok: true, state: 'valid', message: 'x' } })), /可用：密钥有效，Jev 连得上/);
-  assert.match(render(view(ready, { result: { ok: false, state: 'invalid-key', message: 'Jev 密钥无效或已被撤销：请到「设置 › 实验性 · Jev 判断服务」重新填写一个有效的密钥。' } })), /密钥无效/);
+  assert.match(render(view(ready, { result: { ok: false, state: 'invalid-key', message: 'Jev 密钥无效或已被撤销：请到「设置 › 使用记录与实验功能 › 实验性 · Jev 判断服务」重新填写一个有效的密钥。' } })), /密钥无效/);
   assert.match(render(view(ready, { result: { ok: true, state: 'valid', message: 'x' } }), 'en'), /Works: the key is valid and Jev is reachable|The key is valid/);
 });
 

@@ -180,7 +180,7 @@ export default function CourseOutline({ data, backLabel = '', onBack, onCreate, 
         result => notify({ text: startedText(result?.alreadyRunning), tone: 'success' }), { rethrow: true });
     } catch (failure) { notify({ text: errorMessage(failure), tone: 'error' }); }
   }, [act, course, notify]);
-  // 讲解详尽程度 (settings.book.coverage, lib/book-settings.js): the same setting as 设置 › 练习's, saved at once; what the library says wins once it arrives.
+  // 讲解详尽程度 (settings.book.coverage, lib/book-settings.js): the same setting as 设置 › 练习与复习节奏's, saved at once; what the library says wins once it arrives.
   const savedCoverage = bookCoverage(data?.settings?.book);
   const [coverage, setCoverageShown] = useState(savedCoverage);
   useEffect(() => { setCoverageShown(savedCoverage); }, [savedCoverage]);
