@@ -2,7 +2,7 @@
 /* Publish a GitHub release only when everything it announces can be downloaded.
 
    Pushing a vX.Y.Z tag starts two workflows at once: release.yml (the plugin packages, a few minutes) and release-desktop.yml
-   (the Windows installers and the Tauri updater manifest latest.json, about twenty). Both create or fill the release as a DRAFT.
+   (the Windows installers and the Tauri updater manifest latest.json, several minutes longer). Both create or fill the release as a DRAFT.
    A draft is not what GitHub calls "latest", so neither the plugin's update check (api.github.com …/releases/latest) nor the
    desktop updater (…/releases/latest/download/latest.json) sees the new version while assets are still missing. Each workflow
    runs this script after its own upload; whichever finishes last finds all assets and publishes. Nothing else in the release
