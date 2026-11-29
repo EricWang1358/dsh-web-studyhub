@@ -1,4 +1,5 @@
 {
+  "维护题库时，先用 library.context 读取 {\"area\":\"bankMaintenance\"}。按我指定的题组或草稿操作。只要求起草或检查时，汇报草稿编号和检查结果就停下；我明确要求发布后才发布。": "For question bank work, read library.context with {\"area\":\"bankMaintenance\"}. Use the deck or draft I specify. If I ask for a draft or a check, report the draft ID and findings and stop there. Publish only when I explicitly ask.",
   "没能发给主会话：{0}": "Could not send it to the main chat: {0}",
   "请用中文回复；已有的题目和引文保持原文，不要翻译。": "Please reply in English; keep existing questions and quotations as they are, do not translate them.",
   "我想：": "What I want:",
