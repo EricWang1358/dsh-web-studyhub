@@ -41,6 +41,28 @@ test('a folder of companions attached to two courses exports a backup that can b
   assert.deepEqual(await readCompanionState(destination.store.root, records[0].id), saved);
 });
 
+test('a backup the earlier release made (one progress entry for each course of a shared companion) restores; two different states for one id do not', async t => {
+  const { temp, services: [source, destination] } = await libraries(t);
+  const pack = join(temp, 'pack');
+  await mkdir(pack, { recursive: true });
+  await writeFile(join(pack, 'lesson.html'), '<!doctype html><html><head><title>Lesson</title></head><body>One lesson</body></html>', 'utf8');
+  for (const course of ['Course A', 'Course B'])
+    await source.call('companion.attach', { path: pack, course, workspace: temp, allowRememberTrusted: true });
+  const state = await source.store.read();
+  const [first, second] = state.courses.filter(course => course.companions?.length);
+  const saved = await writeCompanionState(source.store.root, first.companions[0].id, { memory: { answer: 2 } });
+  const backup = JSON.parse(JSON.stringify(await source.call('export')));
+  const [entry] = backup.portableCompanions.states;
+  const old = JSON.parse(JSON.stringify(backup));
+  old.portableCompanions.states = [entry, { ...entry, courseId: entry.courseId === first.id ? second.id : first.id }];
+  await destination.call('restore', { state: old });
+  assert.deepEqual(await readCompanionState(destination.store.root, first.companions[0].id), saved);
+
+  const conflicting = JSON.parse(JSON.stringify(old));
+  conflicting.portableCompanions.states[1].state = { ...entry.state, memory: { answer: 3 } };
+  await assert.rejects(destination.call('restore', { state: conflicting }), /unreadable companion progress file/);
+});
+
 test('every sidecar file a restore takes away is kept in the backups folder, readable or not, and the result says so', async t => {
   const { services: [destination] } = await libraries(t, ['target']);
   const root = destination.store.root;
