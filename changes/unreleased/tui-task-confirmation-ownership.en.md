@@ -1,0 +1,1 @@
+- **A finished task action leaves a newly opened confirmation dialog in place.** This includes reopening the remove-record or purge-traces dialog for the same task while the first request is still running. Not verified: delayed responses from a live background-job host.
