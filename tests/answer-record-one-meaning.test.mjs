@@ -1,7 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { StudyService } from '../lib/service.js';
 import { emptyState } from '../lib/store.js';
 import { initialReview, schedule } from '../lib/domain.js';
+import { studyMap, wrongBook } from '../lib/insights.js';
 import { creditPrerequisites, currentPrerequisites } from '../lib/study-state.js';
 
 /* One answer record has one meaning on every surface: the same card reads at the same level on the home map, in the statistics and in the
@@ -52,4 +57,61 @@ test('crediting prerequisites still ignores a self-report: it neither credits a 
   const passed = schedule(r0, 4, day(0), {});
   const reportedAfterPass = { ...schedule(passed, 3, day(7), {}), due_at: day(30) };
   assert.equal(credited([answer(0, 4, 'rubric', r0, passed), selfReport(7, passed, reportedAfterPass)], reportedAfterPass), 0);
+});
+
+/* An implicit prerequisite credit (creditPrerequisites) moves a weak card's schedule and level on, but the learner never answered it. */
+async function weakThenCredited(t) {
+  const root = await mkdtemp(join(tmpdir(), 'one-record-'));
+  const service = new StudyService(root);
+  t.after(async () => { service.dispose(); await rm(root, { recursive: true, force: true }); });
+  const quiz = (id, extra = {}) => ({ id, kind: 'quiz', topic: 'T', objective: id, prompt: `${id}?`, hint: 'h', explanation: 'e', misconception: '', citations: [],
+    options: [{ id: 'a', text: 'yes', correct: true, explanation: 'x' }, { id: 'b', text: 'no', correct: false, explanation: 'y' }], ...extra });
+  await service.store.update((s) => {
+    const r0 = initialReview(s.settings), missed = schedule(r0, 1, day(0), {});
+    s.decks.push({ id: 'd', title: 'D', course: 'C', cards: [quiz('p', { review: missed }), quiz('b', { requires: [{ deckId: 'd', cardId: 'p' }] })] });
+    s.attempts.push({ id: 'a1', quiz_id: 'p', deckId: 'd', topic: 'T', timestamp: day(0), grade: 1, assessment: 'graded', before: r0, after: missed });
+    // b is answered right, and the prerequisite p, still weak, is credited as the app does.
+    const credited = creditPrerequisites(s, { deckId: 'd', cardId: 'b' }, 'run-1', day(1));
+    assert.equal(credited, 1);
+  });
+  return service;
+}
+
+test('a weak question stays 待巩固 on the home deck row, the statistics and the practice-weak list after a prerequisite credit', async (t) => {
+  const service = await weakThenCredited(t);
+  const s = await service.store.read();
+  assert.ok(s.attempts.some((a) => a.implicit && a.quiz_id === 'p'), 'the credit was written');
+  assert.equal(wrongBook(s).total, 1, 'the wrong book keeps it');
+  const stats = await service.call('stats');
+  assert.equal(stats.weakTopics.reduce((n, topic) => n + topic.wrong, 0), 1, 'the weak-topic list keeps it');
+  assert.equal(stats.totals.weak, 1, 'the statistics count it as weak');
+  assert.deepEqual(stats.weakScope, [{ deckId: 'd', cardId: 'p' }], '练薄弱 practises what the list shows');
+  assert.equal((await service.call('snapshot')).decks[0].wrong, 1, 'the home deck row counts it');
+  const round = await service.call('review.start', { deckId: 'd', mode: 'wrong' });
+  assert.deepEqual(round.entries?.map?.((e) => e.card.id) ?? [round.card?.id], ['p'], '待巩固重练 asks exactly what the row counts');
+});
+
+test('the credit still moves the schedule and the level of the question on; only the weak label stays', async (t) => {
+  const service = await weakThenCredited(t);
+  const s = await service.store.read();
+  const map = studyMap(s, Date.parse(day(2)));
+  const deck = map.decks[0];
+  assert.equal(deck.counts.weak, 0, 'the mastery level of p is no longer weak');
+  assert.equal(deck.counts.learning, 1);
+  assert.equal(deck.mastery, 23, 'the mastery percentage counts the credit as before');
+  assert.ok(s.decks[0].cards[0].review.interval_days >= 1, 'the schedule moved on');
+});
+
+test('a direct pass clears the weak label, and a self-report or a redo does not', async (t) => {
+  const service = await weakThenCredited(t);
+  await service.store.update((s) => {
+    s.attempts.push({ id: 'sr', quiz_id: 'p', deckId: 'd', topic: 'T', timestamp: day(2), grade: 3, assessment: 'self-report', selfReported: true, unverified: true, correct: false });
+    s.attempts.push({ id: 'rt', quiz_id: 'p', deckId: 'd', topic: 'T', timestamp: day(3), grade: 4, assessment: 'graded', retry: true });
+  });
+  assert.equal((await service.call('stats')).totals.weak, 1);
+  await service.store.update((s) => { s.attempts.push({ id: 'ok', quiz_id: 'p', deckId: 'd', topic: 'T', timestamp: day(4), grade: 4, assessment: 'graded' }); });
+  const stats = await service.call('stats');
+  assert.equal(stats.totals.weak, 0);
+  assert.equal(stats.weakScope, undefined);
+  assert.equal((await service.call('snapshot')).decks[0].wrong, 0);
 });
