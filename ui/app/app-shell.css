@@ -12,12 +12,16 @@
     .app-banner .app-banner__hint { color: var(--text-muted); font-size: var(--fs-sm); }
     .app-banner ul { margin: var(--space-1) 0 0; padding-left: 1.1em; }
     .context-return { margin: var(--space-3) var(--space-6) 0; }
+    .topbar-return-slot:not(:empty),
     .practice-return-anchor {
       display: inline-flex;
       align-items: center;
       margin-inline-start: var(--space-2);
       min-width: 0;
     }
+    .topbar-return-slot:empty { display: none; }
+    .topbar-return-slot .practice-return-anchor { margin-inline-start: 0; }
+    .topbar-return-slot > .sh-btn,
     .practice-return-btn {
       max-width: 100%;
     }

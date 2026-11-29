@@ -120,6 +120,11 @@ export function popPracticeFrame(stack = []) {
 /** Read the top frame without popping. */
 export const peekPracticeFrame = (stack = []) => (Array.isArray(stack) && stack.length ? stack.at(-1) : null);
 
+export function visiblePracticeReturn({ stack, page, run, modal }) {
+  const top = peekPracticeFrame(stack);
+  return top && (page !== 'review' || modal || !isSamePracticeLocation(top, run)) ? top : null;
+}
+
 /** Read the original (bottom-most) frame of the stack. */
 export const rootPracticeFrame = (stack = []) => (Array.isArray(stack) && stack.length ? stack[0] : null);
 

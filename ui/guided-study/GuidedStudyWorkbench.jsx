@@ -23,6 +23,7 @@ import { playSound } from '../sound-effects.js';
 import { ClozeQuestion } from '../review/QuestionParts.jsx';
 import TaskCardRun from '../TaskCardRun.jsx';
 import { inGuidedBranch } from './use-guided-branch.js';
+import { TopbarReturn } from '../app/topbar-return.jsx';
 
 /* How the session's status reads to the learner (never the raw value). */
 const STATUS_WORD = { active: '带学进行中', paused: '带学已暂停', ended: '带学已结束' };
@@ -281,8 +282,8 @@ export default function GuidedStudyWorkbench({
           <span className="guided-study-title">{session?.goal?.title || ui('还没有定学习目标')}</span>
         </div>
         <div className="guided-study-actions">
-          {returning && <Button size="sm" variant="quiet" icon="arrow-left" className="guided-study-btn"
-            data-guided-return="" lock={effectiveBusy} onClick={onBackToOriginal}>{ui('回到原题')}</Button>}
+          {returning && <TopbarReturn><Button size="sm" variant="quiet" icon="arrow-left" className="guided-study-btn"
+            data-guided-return="" lock={effectiveBusy} onClick={onBackToOriginal}>{ui('回到原题')}</Button></TopbarReturn>}
           {session?.status === 'active' && (
             <Button
               variant="secondary"

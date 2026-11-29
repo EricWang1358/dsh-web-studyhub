@@ -12,6 +12,7 @@ import { useNavAlert } from './use-nav-alert.js';
 import { hostPart } from '../host-parts.js';
 import { modelReadiness } from '../generation-status.js';
 import { PracticeReturnChip } from './PracticeReturnChip.jsx';
+import { TopbarReturnOutlet } from './topbar-return.jsx';
 import { useAppearance } from '../use-appearance.js';
 import css from './app-shell.css';
 
@@ -132,7 +133,7 @@ const AppTopbar = React.memo(function AppTopbar({ title, minimal: minimalProp })
         <span className="breadcrumb" aria-hidden="true"><Icon className="sh-icon--inline" name="chevron" /></span>
         <span className="crumb" aria-current="page">{title}</span>
       </nav>
-      {learn && (
+      <TopbarReturnOutlet fallback={learn && (
         <PracticeReturnChip
           stack={learn.practiceStack}
           page={nav?.page}
@@ -140,7 +141,7 @@ const AppTopbar = React.memo(function AppTopbar({ title, minimal: minimalProp })
           modal={modal}
           onRestore={learn.returnFromPracticeStack}
         />
-      )}
+      )} />
       <div className="top-right">
         <EnvironmentStatus data={data} core={core} connection={connection} onOpenLibrary={openLibrary} minimal={minimal} />
         {data && (

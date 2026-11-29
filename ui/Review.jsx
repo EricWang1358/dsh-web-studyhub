@@ -15,6 +15,8 @@ import { cx } from "./components/css.js";
 import { uiRich } from "./i18n-rich.jsx";
 import { StudyServicesContext, useStudyBusy, useStudyServices } from "./study-context.jsx";
 import { AppContext, readerOpen } from "./app/app-context.js";
+import { TopbarReturn, useTopbarReturnTarget } from "./app/topbar-return.jsx";
+import { visiblePracticeReturn } from "./practice-context-stack.js";
 import { HandOff } from "./hand-off/HandOff.jsx";
 import reviewCss from "./review/review.css";
 import { useInjectCss } from "./shared.js";
@@ -122,6 +124,7 @@ export default function Review({ session, data, shellTitle, feedback, coachProps
   const { label: contextReturnLabel, onReturn: onReturnContext, detour, onReturnFromDetour } = context;
   const enterRun = session.enterRun;
   const app = React.useContext(AppContext);
+  const hasTopbar = Boolean(useTopbarReturnTarget());
   const openAlt = useMethodAlternativeOpen({ data, enterRun });
   // 在右栏打开: busy until the sidebar has the run; when it cannot, say why (never a silent click).
   const [movingToSidebar, setMovingToSidebar] = React.useState(false);
@@ -213,6 +216,16 @@ export default function Review({ session, data, shellTitle, feedback, coachProps
   /* One way back on the result page (#1073 round 8): the main button when it goes back (the book's, 回到学习路径 / 回到学习流 / 回到原题), else the context's way
      back beside a forward step; only when neither stands under the score does the header keep its 返回学习库. The foot's 回到学习目录 went to the same place. */
   const resultBack = run.complete && (backHere || !!onward?.back || !!(onward && contextReturnLabel));
+  const hasContextBack = Boolean(flow || detour || returnOriginal || onReturnContext || wayBack || readingBack);
+  const stackReturn = hasTopbar && visiblePracticeReturn({ stack: app?.learn?.practiceStack, page: 'review', run, modal: app?.lib?.modal });
+  const headerBack = !resultBack && (hasContextBack || !stackReturn)
+    ? !run.complete && readingBack
+      ? <ReadingBackButton run={run} busy={busy} onReturn={onReturnToReading} />
+      : <Button icon="arrow-left" variant="quiet" className="review-return" aria-label={returnLabel} lock={busy} onClick={returnFromQuestion}>
+          <span className="review-return-full">{returnLabel}</span>
+          <span className="review-return-short" aria-hidden="true">{hasContextBack ? returnLabel : ui("返回")}</span>
+        </Button>
+    : null;
   const roundSetup = onward && !backHere && !flow && !detour && !run.course ? resultTarget(run, destination, { newBatch: newBatchArgs }) : null;
   /* What went wrong comes first (#1687): a round with wrong answers has 重练这 N 道错题 as its one filled button and the next step, whatever it is, is the plain
      button after it. A round with a way back of its own keeps that way back as the filled button: the book, the 总纲 and the reader (backHere), a learning
@@ -306,13 +319,10 @@ export default function Review({ session, data, shellTitle, feedback, coachProps
               onBoardChanged={() => app?.dailyPlan?.refresh?.()}
             />
           )}
-          {!run.complete && onReturnToReading && <ReadingBackButton run={run} busy={busy} onReturn={onReturnToReading} />}
-          {/* On the result page the way back below the score (the book, the 总纲, the reading, 回到学习路径 …) is the one way back; the header does not say it twice. */}
-          {!resultBack && (run.complete || !readingBack) && <Button icon="arrow-left" variant="quiet" className="review-return" aria-label={returnLabel}
-            lock={busy} onClick={returnFromQuestion}>
-            <span className="review-return-full">{returnLabel}</span>
-            <span className="review-return-short" aria-hidden="true">{wayBack || detour || contextReturnLabel || originalInHeader ? returnLabel : ui("返回")}</span>
-          </Button>}
+          {/* A completed round keeps its return beside the score. */}
+          {hasContextBack || resultBack
+            ? <TopbarReturn suppressFallback={Boolean(resultBack)}>{headerBack}</TopbarReturn>
+            : headerBack}
         </>}>
         <div className="review-heading-links sh-hang-row">
           <QuestionPlace data={data} run={run} place={cardPlace} source={headingSource}

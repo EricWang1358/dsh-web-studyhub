@@ -2,7 +2,7 @@ import React from 'react';
 import { ui, uiFormat } from '../i18n.js';
 import { Banner, Button, Tooltip } from '../components/index.js';
 import { useStudyBusy } from '../study-context.jsx';
-import { isSamePracticeLocation, peekPracticeFrame } from '../practice-context-stack.js';
+import { visiblePracticeReturn } from '../practice-context-stack.js';
 
 /** Back to the original question while the learner is on a practice detour. */
 export function PracticeReturnChip({
@@ -13,11 +13,10 @@ export function PracticeReturnChip({
   onRestore,
 }) {
   const busy = useStudyBusy();
-  const top = peekPracticeFrame(stack);
-  const depth = Array.isArray(stack) ? stack.length : 0;
-  const showReturn = Boolean(top && (page !== 'review' || modal || !isSamePracticeLocation(top, run)));
+  const top = visiblePracticeReturn({ stack, page, run, modal });
 
-  if (showReturn) {
+  if (top) {
+    const depth = stack.length;
     const questionNum = (top.index || 0) + 1;
     const label = depth > 1
       ? uiFormat('回到第 {0} 题（{1}）', [questionNum, depth])
