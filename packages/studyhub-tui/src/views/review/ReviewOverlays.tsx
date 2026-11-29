@@ -8,7 +8,7 @@ import { useTheme } from '../../theme/tokens.js';
 import { ConfirmDialog } from '../../components/ConfirmDialog.js';
 import { Modal } from '../../components/Modal.js';
 import { TextInput } from '../../components/TextInput.js';
-import type { AiTurn, CardFeedbackShape, NormalizedKind } from './review-helpers.js';
+import { currentDeckIdOf, type AiTurn, type CardFeedbackShape, type NormalizedKind } from './review-helpers.js';
 import type { SavedFollowupItem } from './AiHelpDrawer.js';
 import type { CoachNudgeNote } from './CoachNudgeModal.js';
 import { GradeAdjustModal } from './GradeAdjustModal.js';
@@ -244,6 +244,7 @@ export function ReviewOverlays({
         <KeyScope id="review:answer-card" opaque>
           <Suspense fallback={null}>
             <AnswerCardModal
+              key={JSON.stringify([currentDeckIdOf(run), cardId])}
               host={host}
               run={run}
               cardId={cardId}
