@@ -1,4 +1,7 @@
 {
+  "点「复制提示词」会把重点图片另存到学习库文件夹里的 studyhub-work/focus-intake/，并复制录入提示词。复制本身不会把重点存进课程。把提示词贴给能读这台电脑文件、能运行本机命令的 AI（比如本机 CLI），它照提示词读图并存入；用网页版 AI 时把图片一起发给它，再把它整理出的重点填进「文字 / 资料提炼重点」里点「保存重点」。": "“Copy prompt” saves the key-point images to studyhub-work/focus-intake/ inside the library folder and copies a prompt for recording them. Copying does not save any key point to the course. Paste the prompt into an AI that can read files on this computer and run its commands (a local CLI, for example): it follows the prompt to read the images and save them. With a web AI, send it the images too, then put the key points it writes out into “From text or materials” and press “Save focus”.",
+  "写清哪些要重点记、哪些不考，或者指定课程名；这段会写进提示词。": "Say which points to record as important and which are not examined, or name the course. This goes into the prompt.",
+  "另存重点图片，并复制录入提示词": "Save the key-point images separately and copy the prompt for recording them",
   "复制检查提示词": "Copy check prompt",
   "想让外部 AI 直接编排这节伴学课：": "Want an outside AI to put this companion lesson together directly:",
   "复制生成这节交互伴学课的提示词，带上课程、主题与交互母版": "Copy the prompt that builds this interactive companion lesson, with the course, topic and interaction template",
