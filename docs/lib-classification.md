@@ -70,7 +70,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/generation-path.js`: 3 ui files; context generation
 - `lib/generation-settings.js`: 11 ui files; contexts audio, generation, materials, system; 14 other lib files
 - `lib/import-errors.js`: 1 ui file; context materials; 2 other lib files
-- `lib/inbox-kinds.js`: 2 ui files; context library; 2 other lib files
+- `lib/inbox-kinds.js`: 2 ui files; context library; 3 other lib files
 - `lib/jev-messages.js`: 1 ui file; 5 other lib files
 - `lib/jev-providers.js`: 1 ui file; 3 other lib files
 - `lib/job-contract.js`: 4 ui files; contexts audio, generation, jobs; 3 other lib files
@@ -177,7 +177,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/mineru-job.js`: contexts audio, jobs; 2 other lib files
 - `lib/model-retry.js`: contexts coach, generation; 7 other lib files
 - `lib/oral-exam.js`: contexts library, study; 1 other lib file
-- `lib/prereq.js`: contexts bank, coach, generation, library, notes, recording, study; 13 other lib files
+- `lib/prereq.js`: contexts bank, coach, generation, library, notes, recording, study; 14 other lib files
 - `lib/prompt-order.js`: contexts authoring, generation; 5 other lib files
 - `lib/publication-fingerprint.js`: contexts authoring, generation
 - `lib/query-input.js`: contexts bank, library
