@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { dom, fakeRoot, fakeTimers, loadUsageModules } from './helpers/usage-dom.mjs';
+import { assertCpuBudget } from './helpers/perf-gate.mjs';
 
 /* The capture side of the usage frequency record: one delegated listener resolves a control to a stable, language-independent key
    (data-usage, then its own stable hook, then area/role/canonical name taken from the app's own copy), and a collector batches the counts.
@@ -441,18 +442,23 @@ test('the page announces a change of the switch to every controller (Settings tu
 /* ---------- performance contract ---------- */
 
 test('perf budget: the handler never reads layout, allocates nothing per event beyond a counter, and 50k events cost O(1) each', () => {
-  const root = fakeRoot('review'), timers = fakeTimers(); let at = 0;
-  const collector = m.createUsageCollector({ send: async () => ({}), now: () => at, setTimer: timers.set, clearTimer: timers.clear });
-  collector.start();
-  m.installUsageCapture(root, { record: (key, area) => collector.record(key, area) });
   const page = dom('<main data-usage-area="review"><div class="a"><div class="b"><button data-usage="review.next"><span>x</span></button><button>下一题</button></div></div></main>', { strict: true });
   const targets = [page.byTag('span')[0], page.byTag('button')[1]];
-  const started = performance.now();
-  for (let i = 0; i < 50000; i += 1) { at += 200; root.fire('click', { target: targets[i & 1] }); }
-  const elapsed = performance.now() - started;
-  assert.equal(collector.pending(), 2, 'aggregation is by key, not by event');
-  assert.ok(elapsed < 4000, `${elapsed.toFixed(0)} ms for 50k events`);
-  assert.equal(timers.count(), 1, 'one timer in total, however many events');
+  const midday = new Date(2026, 0, 1, 12).getTime();
+  const { value: { pending, timerCount } } = assertCpuBudget(() => {
+    const root = fakeRoot('review'), timers = fakeTimers();
+    let at = midday;
+    const collector = m.createUsageCollector({ send: async () => ({}), now: () => at, setTimer: timers.set, clearTimer: timers.clear });
+    collector.start();
+    m.installUsageCapture(root, { record: (key, area) => collector.record(key, area) });
+    for (let i = 0; i < 50000; i += 1) {
+      at += 200;
+      root.fire('click', { target: targets[i & 1] });
+    }
+    return { pending: collector.pending(), timerCount: timers.count() };
+  }, { maxMedianMs: 4000, warmup: 1, batch: 1, label: 'capture 50,000 usage events' });
+  assert.equal(pending, 2, 'aggregation is by key, not by event');
+  assert.equal(timerCount, 1, 'one timer in total, however many events');
 });
 
 test('perf budget: the capture, key, name and collector modules never touch React, so recording can never re-render anything', async () => {

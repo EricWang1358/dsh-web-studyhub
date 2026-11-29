@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { loadUi } from './helpers/ui-module.mjs';
 import { TIER_LABEL, examPointListSummary } from '../lib/exam-point-list.js';
 import { STAMP, library, pointList, buildJob, snapshot } from './helpers/exam-prep-fixtures.mjs';
+import { assertCpuBudget } from './helpers/perf-gate.mjs';
 
 /* The 备考补习 page, its pure part (ui/exam-prep/model.js and words.js): the point list a learner sees is read from a source record of
    the library (lib/exam-blueprint-material.js) and from the build jobs of the snapshot. Nothing here draws or calls anything. */
@@ -138,12 +139,13 @@ test('the rows a keyboard walks: closed big points hide their small ones, and ar
 test('a long list (300 points) is turned into a tree, filtered and flattened in a blink', () => {
   const { blueprint } = pointList({ many: 295 });
   assert.equal(blueprint.points.length, 300);
-  const started = performance.now();
-  const tree = m.buildTree(blueprint.points);
-  const counts = m.countPoints(tree);
-  const shown = m.filterTree(tree, { tier: 'extra', query: '补充考点 2' });
-  const rows = m.treeRows(tree.roots, new Set(tree.roots.map(node => node.id)));
-  assert.ok(performance.now() - started < 200, 'well under a frame budget on a loaded machine');
+  const { value: { tree, counts, shown, rows } } = assertCpuBudget(() => {
+    const tree = m.buildTree(blueprint.points);
+    const counts = m.countPoints(tree);
+    const shown = m.filterTree(tree, { tier: 'extra', query: '补充考点 2' });
+    const rows = m.treeRows(tree.roots, new Set(tree.roots.map(node => node.id)));
+    return { tree, counts, shown, rows };
+  }, { maxMedianMs: 200, label: 'build, filter and flatten 300 points' });
   assert.equal(counts.total + tree.roots.filter(node => node.children.length).length, 300, 'every point is a leaf or a heading');
   assert.ok(shown.length > 0);
   assert.equal(rows.length, 300);

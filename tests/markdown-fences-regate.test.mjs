@@ -7,6 +7,7 @@ import { fenceMask, fenceOpening, closesFence, markdownHeadings } from '../lib/c
 import { relabelFootnotes } from '../lib/book-parked-text.js';
 import { Worker } from 'node:worker_threads';
 import { loadUi } from './helpers/ui-module.mjs';
+import { assertCpuBudget } from './helpers/perf-gate.mjs';
 
 /* #1038 re-gate: a line that is the book's own (a footnote definition, a link reference definition, a math block) is never the text of an underlined title;
    the lines over an underline are read once; a fence the book closes is closed the way the reader reads it, and the reader, the book's HTML and the
@@ -31,9 +32,11 @@ test('a footnote definition, a link reference definition or a math block over --
 test('lines over an underline are read once, whichever underline: = or ---', () => {
   for (const underline of ['=', '---']) {
     const lines = ['- item', ...Array.from({ length: 20000 }, (_, at) => (at % 2 ? underline : 'x'))];
-    const started = Date.now();
-    assert.deepEqual(markdownHeadings(lines), []);
-    assert.ok(Date.now() - started < 500, `${underline}: ${Date.now() - started} ms`);
+    const { value } = assertCpuBudget(() => markdownHeadings(lines), {
+      maxMedianMs: 500,
+      label: `find headings above ${underline} underlines`,
+    });
+    assert.deepEqual(value, []);
   }
 });
 

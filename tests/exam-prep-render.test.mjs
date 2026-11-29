@@ -6,6 +6,7 @@ import { loadUi } from './helpers/ui-module.mjs';
 import { dom } from './helpers/usage-dom.mjs';
 import { examPointListSummary } from '../lib/exam-point-list.js';
 import { library, pointList, buildJob, snapshot } from './helpers/exam-prep-fixtures.mjs';
+import { assertCpuBudget } from './helpers/perf-gate.mjs';
 
 /* 备考补习 drawn: the list, one list, the create form, in both languages, with the hover explanations the owner asked for on every control or
    state whose behaviour is not obvious: each one is a Tooltip tied to an anchor the keyboard can reach. Fakes only. */
@@ -271,12 +272,12 @@ test('the places of a point open on 看原页, one button each, with the quote; 
 test('a long list (300 points) draws fast, closed big points cost one row each', () => {
   const big = pointList({ many: 295 });
   const tree = ui.buildTree(big.blueprint.points);
-  const started = performance.now();
-  const html = render(h(ui.PointTree, { roots: tree.roots, onOpenSource: noop, label: '考点' }));
-  const elapsed = performance.now() - started;
+  const { value: html } = assertCpuBudget(
+    () => render(h(ui.PointTree, { roots: tree.roots, onOpenSource: noop, label: '考点' })),
+    { maxMedianMs: 1500, batch: 1, label: 'render 300 points with big points closed' },
+  );
   const rows = (html.match(/data-point="/g) || []).length;
   assert.equal(rows, tree.roots.length);
-  assert.ok(elapsed < 1500, `${Math.round(elapsed)} ms for ${rows} rows`);
   const opened = render(h(ui.PointTree, { roots: tree.roots, forceOpen: true, onOpenSource: noop, label: '考点' }));
   assert.equal((opened.match(/data-point="/g) || []).length, 300, 'a search opens every big point');
 });
