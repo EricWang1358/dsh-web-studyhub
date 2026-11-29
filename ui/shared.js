@@ -1,4 +1,5 @@
 import { uiLabels } from "./i18n.js";
+import { LEVEL_WORDS } from "./mastery-terms.js";
 import { useComponentCss } from "./components/css.js";
 import { CARD_KIND_LIST } from "../lib/card-kinds.js";
 
@@ -11,13 +12,7 @@ import { CARD_KIND_LIST } from "../lib/card-kinds.js";
    views mount irrelevant. */
 export const useInjectCss = useComponentCss;
 
-export const LEVEL_LABEL = uiLabels({
-  mastered: "已掌握",
-  familiar: "熟悉",
-  learning: "学习中",
-  weak: "薄弱",
-  new: "未学",
-});
+export const LEVEL_LABEL = uiLabels({ ...LEVEL_WORDS });
 export const LEVELS = Object.keys(LEVEL_LABEL);
 
 /** The name of each question kind, by id (lib/card-kinds.js). */

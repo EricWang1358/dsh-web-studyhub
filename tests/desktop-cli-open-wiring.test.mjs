@@ -74,6 +74,8 @@ test('Settings 「在学习库里打开 agy」 copies the opening note with the 
   assert.equal(copied.length, 1, 'the note was copied once');
   assert.ok(copied[0].includes(`"${NODE}" "${STUDY_CLI}" call <action>`), 'the note runs the bundled study-cli with the bundled node');
   assert.ok(copied[0].includes(`--root "${LIBRARY}"`), 'the note names the bound library');
+  assert.ok(copied[0].includes('{"area":"bankMaintenance"}'), 'the agent can discover the draft and check contracts');
+  assert.match(copied[0], /明确要求发布后才发布/);
   assert.deepEqual(calls.filter((entry) => entry.action === 'desktop.cli.open'), [{ action: 'desktop.cli.open', args: { provider: 'agy' } }], 'the page still sends only the CLI name');
   assert.match(text, /已在学习库目录打开 agy；开场提示已复制/, 'the card shows the copied receipt');
   assert.equal(textarea, null, 'a copied note is not also shown');

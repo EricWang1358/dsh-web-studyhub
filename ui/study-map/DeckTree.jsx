@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { ui, uiFormat } from '../i18n.js';
-import { CheckboxInput, DisclosureToggle, foldLabel } from '../components/index.js';
+import { Button, CheckboxInput, DisclosureToggle, Tooltip, foldLabel } from '../components/index.js';
 import { courseRelative } from '../../lib/course-tree.js';
 import { courseNamesOf } from '../PageScope.jsx';
 import { ParkedChip } from '../CourseActive.jsx';
@@ -41,10 +41,12 @@ export default function DeckTree({ data, folders, tree, query, showArchived, sin
               {!showArchived && <CheckboxInput className="map-row__check" aria-label={uiFormat('选择目录 {0}', [folder])}
                 checked={allSelected} indeterminate={someSelected && !allSelected}
                 onChange={(event) => tree.toggleSelect(selectableDecks.map((deck) => topicKey(deck.id)), event.target.checked)} />}
-              <button className="map-name" onClick={() => tree.toggleOpen(id)}>
-                <strong title={folder}>{name}</strong>
-                <small>{uiFormat('{0} 个题组', [decks.length])}</small>
-              </button>
+              <Tooltip layer anchorClassName="map-name-tip" content={folder}>
+                <Button variant="surface" className="map-name" aria-expanded={open} onClick={() => tree.toggleOpen(id)}>
+                  <strong>{name}</strong>
+                  <small>{uiFormat('{0} 个题组', [decks.length])}</small>
+                </Button>
+              </Tooltip>
               {parked && <ParkedChip course={parked} />}
               {!showArchived && <MasteryBar node={mergeProgress(decks.map((deck) => progress[deck.id]).filter(Boolean))} />}
             </div>
@@ -53,9 +55,9 @@ export default function DeckTree({ data, folders, tree, query, showArchived, sin
                 {shown.map(deckRow)}
                 {truncated && (
                   <li className="map-more">
-                    <button className="show-other-courses" aria-expanded={showAll} onClick={() => setShowAll((value) => !value)}>
+                    <Button variant="surface" className="show-other-courses" aria-expanded={showAll} onClick={() => setShowAll((value) => !value)}>
                       {showAll ? ui('收起，只看最近 3 个题组') : uiFormat('查看全部题组 · {0}', [decks.length])}
-                    </button>
+                    </Button>
                   </li>
                 )}
               </ul>

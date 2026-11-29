@@ -6,6 +6,7 @@
        去主会话, as this host can show the chat), the clipboard holds the message, and back in the conversation the typed words are still there; then, with
        the box emptied, the same hand-off fills it (the learner's sentence on the first line, no tool name in it) and reveals the conversation. The model must get no request at all, and the box is emptied at the end. Returns what it saw. */
 /* global document, navigator */
+import { revealCourseView, revealNavRow } from './nav-reveal.mjs';
 import { StudyService } from '../../lib/service.js';
 import { workspaceLibrary } from '../../lib/host.js';
 import { seedBookFixture } from '../../tests/helpers/book-fixtures.mjs';
@@ -62,7 +63,7 @@ export async function handOffStep(page, { lang = 'zh', model, shot = async () =>
   // The top-level StudyHub page (DSH's sidebar entry), on the book.
   const openBook = async () => {
     await page.getByRole('button', { name: /^StudyHub$/ }).first().click();
-    await page.locator('[data-tour="nav-book"]').first().dispatchEvent('click'); // 复习全书 is folded in 「更多」 (#654)
+    await (await revealCourseView(page.locator('.study-app:visible').first(), 'book')).click();
     await page.locator('[data-book-point]:visible').first().waitFor({ timeout: 60000 });
     await sleep(800);
   };
@@ -128,7 +129,7 @@ export async function pagePictureStep(page, { lang = 'zh', model, shot = async (
   const newChat = async () => { await page.getByText(NEW_SESSION_LABEL).first().click(); await sleep(800); };
   const handOver = async () => {
     await page.getByRole('button', { name: /^StudyHub$/ }).first().click();
-    await page.locator('[data-tour="nav-sources"]:visible').first().click({ force: true });
+    await (await revealNavRow(page.locator('.study-app:visible').first(), 'sources')).click();
     await sleep(1500);
     if (!await page.locator('.study-document-viewer:visible').count()) {
       await page.locator('.source-doc:visible', { hasText: 'picture-qa' }).first().locator('.source-main').click({ timeout: 15000 });

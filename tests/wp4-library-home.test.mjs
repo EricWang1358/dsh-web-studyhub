@@ -119,7 +119,9 @@ test("the first screen of an empty library is the line alone; its third step car
   const published = render({ decks: [deck], progress, sources: pdfPages, today: { due: 1, weak: 2, new: 0, size: 3 },
     focus: { mode: "class", course: "CS3219", courses: [{ name: "CS3219" }], fresh: [] } }, { firstRun: page });
   assert.doesNotMatch(published, /data-first-run/, "a deck of their own: the home is back, unchanged");
-  assert.match(published, /today-count/);
+  assert.match(published, /data-tour="home-hero"/);
+  assert.match(published, /data-tour="home-today"/);
+  assert.match(published, /data-tour="home-catalog"/);
 });
 
 test("tour anchors mark the hero, today's card and the catalogue", () => {
@@ -129,15 +131,15 @@ test("tour anchors mark the hero, today's card and the catalogue", () => {
   }
 });
 
-test("running jobs sit above the desk and pending drafts are a folded section under it, naming the deck in plain words", () => {
+test("running jobs sit under the desk and pending drafts are a folded section under them, naming the deck in plain words", () => {
   const job = { id: "j1", status: "running", stageCode: "authoring", deckTitle: "索引小测", parts: 2, savedCount: 0, requestedTotal: 4,
     stage: "Parallel generation · up to 3 batches",
     steps: [{ id: "s1", stage: "Part 1/2 · Writing and self-checking questions", part: 1, status: "running", runtime: "subagent", childId: "child-1",
       startedAt: "2026-10-01T00:00:00Z" }] };
   const html = render({ sources: pdfPages, jobs: [job], drafts: [{ id: "dr", title: "旧草稿", cards: [{ id: "c" }], editorial: {} }] });
   const jobAt = html.indexOf('class="cjc"'), draftAt = html.indexOf('class="draft-row"'), deskAt = html.indexOf('class="desk');
-  assert.ok(jobAt > 0 && jobAt < deskAt, "the job card comes before the desk");
-  assert.ok(draftAt > deskAt, "pending drafts come after the desk: a folded 待发布 section under the day's work, not a block above it");
+  assert.ok(deskAt > 0 && jobAt > deskAt, "the desk comes first; the job card comes after it");
+  assert.ok(draftAt > jobAt, "pending drafts come after the running jobs, not as a block above them");
   assert.match(html, /<details class="sh-disclosure home-drafts"(?![^>]*\sopen)/, "the drafts are folded until the learner opens them");
   assert.match(html, /正在生成「索引小测」/);
   assert.match(html, /正在出题/);

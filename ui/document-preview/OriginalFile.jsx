@@ -193,7 +193,7 @@ export function OriginalDialog({ target, call, host, onClose, onChanged, intent 
   return <Dialog size="md" className="original-dialog" contentClassName="original-dialog__content" title={title} busy={phase === 'attaching'} guardDrops onClose={onClose} footer={footer}>
     {!info && <LoadingState label={ui('正在读取原文件状态…')} />}
     {info && info.status === 'none' && !done && <p>{ui('这份资料只保存了提取出的文字，没有原文件。提问、补题和查看引用仍然可用；补上原文件后，还能对照原版排版和图表。已保存的文字、引用和题目不会变。')}</p>}
-    {done && <Status tone="success"><strong>{ui(done.synced ? '已同步最新文件内容' : '已附上原文件')}</strong>{done.mode === 'reference' ? <span title={info?.path}>{uiFormat('引用 {0}', [info?.path])}</span> : <span>{uiFormat('已复制到资料库 · {0}', [formatBytes(info?.bytes)])}</span>}</Status>}
+    {done && <Status tone="success"><strong>{ui(done.synced ? '已同步最新文件内容' : '已附上原文件')}</strong>{done.mode === 'reference' ? <span>{uiFormat('引用 {0}', [info?.path])}</span> : <span>{uiFormat('已复制到资料库 · {0}', [formatBytes(info?.bytes)])}</span>}</Status>}
     {!done && !report && issue?.message && <Status tone="warning" alert>{issue.message}</Status>}
     {!done && info && !issue && !choosing && <>
       <Status tone="success"><Tooltip layer content={info.path || ''}><span tabIndex={info.path ? 0 : undefined}>{info.mode === 'copy' ? uiFormat('原文件已经复制在资料库里（{0}），不受原文件移动影响。', [formatBytes(info.bytes)]) : uiFormat('原文件：引用 {0}', [info.path])}</span></Tooltip></Status>

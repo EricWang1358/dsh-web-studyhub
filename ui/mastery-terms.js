@@ -5,14 +5,19 @@
    invents no new score: the percentages still come from lib/mastery.js (new 0, weak 15%, learning 45%, familiar 75%,
    mastered 100%, averaged over the questions). Labels and hints are Chinese source text; callers pass them through ui(). */
 
+/** Short card-level captions for a legend or result badge, ordered as in the Web legend. */
+export const LEVEL_WORDS = Object.freeze({
+  mastered: '已掌握', familiar: '熟悉', learning: '学习中', weak: '薄弱', new: '未学',
+});
+
 export const TERMS = Object.freeze({
   due: { label: "到期", hint: "到了复习时间、该复习的题（含已逾期的）。复习本身不调用模型。" },
   learned: { label: "学过", hint: "至少答过一次的题。" },
-  mastered: { label: "已掌握（间隔复习累积）", hint: "已掌握（间隔复习累积）：连续答对至少两次、复习间隔已累积到 3 周以上的题（设置的最长间隔更短时，到最长间隔即可），或你自评「轻松」的题。" },
-  familiar: { label: "熟悉", hint: "熟悉：答对过，复习间隔已到 6 天以上（设置的最长间隔更短时，到最长间隔即可）。" },
-  learning: { label: "学习中", hint: "学习中：答对过，但复习间隔还不到 6 天。" },
-  weak: { label: "薄弱", hint: "最近一次答错、或自评没记住的题。" },
-  new: { label: "未学", hint: "还没答过的题。" },
+  mastered: { label: "已掌握（间隔复习累积）", hint: "已掌握（间隔复习累积）：连续答对至少两次、复习间隔已累积到 3 周以上的题（设置的最长间隔更短时，到最长间隔即可），或你自评「轻松掌握」的题。" },
+  familiar: { label: LEVEL_WORDS.familiar, hint: "熟悉：答对过，复习间隔已到 6 天以上（设置的最长间隔更短时，到最长间隔即可）。" },
+  learning: { label: LEVEL_WORDS.learning, hint: "学习中：答对过，但复习间隔还不到 6 天。" },
+  weak: { label: LEVEL_WORDS.weak, hint: "最近一次答错、或自评没记住的题。" },
+  new: { label: LEVEL_WORDS.new, hint: "还没答过的题。" },
   mastery: { label: "掌握度", hint: "掌握度：把每道题按级别折算（未学 0、薄弱 15%、学习中 45%、熟悉 75%、已掌握 100%）再取平均，不是正确率。" },
 });
 
@@ -22,13 +27,12 @@ export const LEVEL_HINT = Object.freeze({ mastered: TERMS.mastered.hint, familia
 /* ── The other words the interface assumes ─────────────────────────────────────────────────────────────────────────────────
    Not numbers but names: 主会话, 总纲, 覆盖强度, 前置题 and the two places everything lives in. The interface uses them as if
    everyone knew them; this table says what each one is, in the same shape as TERMS above (label + one-line hint) and in the one
-   place whose job is naming things. The sidebar's 名词解释 entry shows the table on hover and on focus (ui/app/AppSidebar.jsx),
-   so the words are explained where a learner meets them without hunting through Settings.
+   place whose job is naming things. The sidebar's 名词解释 entry opens the finder's searchable Terms view.
 
    The labels are the interface's own words (the same strings the buttons and headings use); the hints are Chinese source text,
    read through ui() like every other sentence. */
 export const GLOSSARY = Object.freeze({
-  // chatOnly: a word for something only a host with a main chat has; a chat-less host leaves it out (名词解释 and 找功能).
+  // chatOnly: a word for something only a host with a main chat has; a chat-less host leaves it out (名词解释 and 找功能, ui/finder/availability.js).
   mainChat: { chatOnly: true, label: '主会话', hint: 'DSH 里和你对话的那个窗口。练习、导入和出题，都可以回到那里说一声。' },
   outline: { label: '总纲', hint: '一门课的资料按章节排成的树，题放在它们指向的位置；复习全书按总纲来排。' },
   coverage: { label: '覆盖强度', hint: '出题时资料要覆盖到什么程度：精简、标准、完整。选得越完整，题越多，也花得越多。' },

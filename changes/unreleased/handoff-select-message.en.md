@@ -1,0 +1,1 @@
+- **Selecting the full hand-off message includes the notes immediately.** The notes also open when the clipboard is unavailable and you copy by hand. Not verified: a live DSH session, the desktop app and browsers other than Chromium.

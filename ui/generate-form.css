@@ -6,6 +6,7 @@
        the focus box with its AI assist, 更多选项 and the summary line. Injected by
        Generate (useInjectCss 'study-generate-form'). Tokens only; narrow panes
        follow the `study` container. */
+    .json-import__field { margin-block: var(--space-5); }
     .generate-form { padding-top: var(--space-3); }
     .generate-rows { display: grid; gap: var(--space-5); margin: var(--space-5) 0 0; }
     .generate-row {

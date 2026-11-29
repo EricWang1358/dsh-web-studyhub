@@ -19,13 +19,16 @@ export default function BookFlip({ book, crunch, course, handlers, drill = false
   const [picked, setPicked] = useState(() => new Set());
   const [opened, setOpened] = useState(() => new Set());
   const [revealed, setRevealed] = useState(() => new Set());
-  const byHid = new Map(rows.map(row => [row.hid, row])), points = new Map((crunch?.points || []).map(point => [point.id, point]));
+  const byHid = new Map(rows.map(row => [row.hid, row])), points = new Map((crunch?.bookPoints ?? crunch?.points ?? []).map(point => [point.id, point]));
   const order = (crunch?.plan?.order?.flip || []).filter(hid => byHid.has(hid));
   const list = [...order, ...rows.map(row => row.hid).filter(hid => !order.includes(hid))];
   const day = crunch?.status === 'ok' && crunch.plan.today?.mode === 'flip' ? crunch.plan.today : null, today = new Set(day?.points || []);
   const seen = list.filter(hid => points.get(hid)?.seen).length;
-  const mockIds = picked.size ? list.filter(hid => picked.has(hid)) : today.size ? list.filter(hid => today.has(hid)) : list;
-  const scopeText = picked.size ? uiFormat('出卷范围：已选的 {0} 个知识点', [picked.size]) : today.size ? uiFormat('出卷范围：今天的 {0} 个知识点', [today.size]) : uiFormat('出卷范围：全书 {0} 个知识点', [list.length]);
+  const pickedIds = list.filter(hid => picked.has(hid)), todayIds = list.filter(hid => today.has(hid));
+  const mockIds = pickedIds.length ? pickedIds : todayIds.length ? todayIds : crunch?.bookPoints ? order : list;
+  const scopeText = pickedIds.length ? uiFormat('出卷范围：已选的 {0} 个知识点', [mockIds.length])
+    : todayIds.length ? uiFormat('出卷范围：今天的 {0} 个知识点', [mockIds.length])
+      : crunch?.bookPoints ? uiFormat('出卷范围：备考范围内的 {0} 个知识点', [mockIds.length]) : uiFormat('出卷范围：全书 {0} 个知识点', [mockIds.length]);
   const toggleSet = (set, hid, on) => set(current => { const next = new Set(current); if (on) next.add(hid); else next.delete(hid); return next; });
   return (
     <div className="book-flip">

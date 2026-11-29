@@ -145,7 +145,7 @@ export default function CompanionBuildDialog({ modal, onClose }) {
         language,
       }, undefined, { rethrow: true });
       if (res === undefined) {
-        setError(ui('上一个操作还没结束，请稍后再试。'));
+        setError(ui('上一个操作还没结束，等它完成后再点一次。'));
         return;
       }
       notify({
@@ -176,7 +176,7 @@ export default function CompanionBuildDialog({ modal, onClose }) {
         allowRememberTrusted: true,
       }, undefined, { rethrow: true });
       if (res === undefined) {
-        setError(ui('上一个操作还没结束，请稍后再试。'));
+        setError(ui('上一个操作还没结束，等它完成后再点一次。'));
         return;
       }
       if (res?.kind === 'directory') {

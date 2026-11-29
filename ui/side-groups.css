@@ -85,9 +85,5 @@
        wrapper would shrink the row to its text and set rows side by side. */
     .side-nav .nav-tip,
     .sidebar-bottom .nav-tip { display: block; }
-    /* The glossary row is words to read on hover or focus. */
-    .glossary-nav {
-      cursor: help;
-    }
   }
 }

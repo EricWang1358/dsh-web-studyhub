@@ -38,8 +38,8 @@ function makeFocusable(name) {
 
 /** The three places, wired as the app wires them. `world` is what changes under the page: the snapshot, the open runs, the busy flag. */
 function mountPlaces({ data = {}, runs = [], busy = false, page = 'library', run = null } = {}) {
-  const calls = [], leaves = [], generated = [];
-  const enterRun = () => {};
+  const calls = [], leaves = [], generated = [], entered = [];
+  const enterRun = (...args) => { entered.push(args); };
   const world = { data: { root: '/lib/a', decks: [deck], sources: [], today, lastRun: null, ...data }, runs, busy };
   const dataRef = { current: world.data };
   const core = { call: async () => ({}), act: (...args) => { calls.push(args); return Promise.resolve(); }, notify() {}, refresh: async () => {}, setError() {}, refs: { dataRef } };
@@ -65,7 +65,7 @@ function mountPlaces({ data = {}, runs = [], busy = false, page = 'library', run
   const readerDialog = () => nodes((node) => node.type === 'dialog' && String(node.props.className || '').includes('source-preview'))[0] || null;
   const buttonIn = (root, label) => mounted.find((node) => node.type === 'button' && textOf(node).trim() === label, root);
   return {
-    mounted, calls, leaves, generated, enterRun, world,
+    mounted, calls, leaves, generated, entered, enterRun, world,
     get app() { return app; },
     dialog,
     readerDialog,
@@ -80,6 +80,19 @@ function mountPlaces({ data = {}, runs = [], busy = false, page = 'library', run
     async click(node, extra = {}) { await mounted.act(() => node.props.onClick({ preventDefault() {}, stopPropagation() {}, ...extra })); await mounted.flush(8); },
     async act(fn) { await mounted.act(fn); await mounted.flush(8); },
   };
+}
+
+/** A resume asks for the run and enters it through openRun's own wrapper (ui/app/use-intents.js passes a closure that also restores a saved draft),
+    so the page's enterRun is what must receive the run — not the wrapper's identity in the act call. */
+function assertResume(places, runId) {
+  const resume = places.calls.filter((call) => call[0] === 'review.get');
+  assert.equal(resume.length, 1, `a single review.get for ${runId}`);
+  assert.equal(places.calls.length, 1, 'nothing else was called in its place');
+  assert.deepEqual(resume[0][1], { runId });
+  assert.deepEqual(resume[0][3], { refreshAfter: false });
+  assert.equal(typeof resume[0][2], 'function', 'the fetched run is handed on');
+  resume[0][2]({ id: runId, index: 0, card: { id: 'c1' } });
+  assert.equal(places.entered.at(-1)?.[0]?.id, runId, "and the page's own enterRun opened it");
 }
 
 const withZh = (run) => withBrowserGlobals(async () => {
@@ -145,7 +158,7 @@ for (const { row, args, title } of rows) {
     try {
       await places.click(places.play(row));
       assert.equal(places.dialog(), null);
-      assert.deepEqual(places.calls, [['review.get', { runId: 'run-7' }, places.enterRun, { refreshAfter: false }]]);
+      assertResume(places, 'run-7');
     } finally { places.mounted.unmount(); }
   }));
 }
@@ -158,7 +171,7 @@ test('S / 回到题目 with a round to resume resumes it with no dialog, behind 
     assert.equal(places.leaves.length, 1, 'the gate is asked at once');
     assert.deepEqual(places.calls, []);
     await places.act(() => places.leaves[0]());
-    assert.deepEqual(places.calls, [['review.get', { runId: 'run-42' }, places.enterRun, { refreshAfter: false }]]);
+    assertResume(places, 'run-42');
   } finally { places.mounted.unmount(); }
 }));
 
@@ -323,7 +336,7 @@ test('S / 回到题目: if an unfinished round appears while the dialog is open,
     assert.equal(places.dialog(), null);
     assert.equal(places.leaves.length, 1);
     await places.act(() => places.leaves[0]());
-    assert.deepEqual(places.calls, [['review.get', { runId: 'run-99' }, places.enterRun, { refreshAfter: false }]]);
+    assertResume(places, 'run-99');
   } finally { places.mounted.unmount(); }
 }));
 
@@ -338,7 +351,7 @@ for (const { row, args } of rows) {
       assert.match(textOf(places.dialog()), /继续未完成的练习？/);
       await places.click(places.confirmButton('继续学习'));
       assert.equal(places.dialog(), null);
-      assert.deepEqual(places.calls, [['review.get', { runId: 'run-55' }, places.enterRun, { refreshAfter: false }]]);
+      assertResume(places, 'run-55');
     } finally { places.mounted.unmount(); }
   }));
 }

@@ -3,12 +3,7 @@ import https from 'node:https';
 import { Readable } from 'node:stream';
 import { StringDecoder } from 'node:string_decoder';
 
-import { isOpenAiReasoningModel } from '../../domain/openai-models.js';
-
 const VALID_EFFORTS = new Set(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
-
-/** The models that take `max_completion_tokens`: OpenAI's reasoning models, also behind a vendor prefix (domain/openai-models.js). */
-export const isReasoningModel = isOpenAiReasoningModel;
 
 export function normalizeReasoningEffort(value) {
   const clean = String(value ?? '').trim().toLowerCase();

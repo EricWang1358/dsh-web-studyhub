@@ -36,7 +36,7 @@ export default function AudioFiles({ contract }) {
     setProblem('');
     try {
       const reply = await core.act('audio.retry', { jobId: contract.attemptId || contract.jobId, skip: [file.index] }, undefined, { rethrow: true });
-      if (reply === undefined) setProblem(ui('上一个操作还没结束，请稍后再点。'));
+      if (reply === undefined) setProblem(ui('上一个操作还没结束，等它完成后再点一次。'));
     } catch (error) { setProblem(failureText(error)); }
   };
   const canSkip = file && blocked && blocked.index === file.index && contract.actions.retry.available;

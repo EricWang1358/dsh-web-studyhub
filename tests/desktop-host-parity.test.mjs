@@ -308,8 +308,9 @@ test('the light time limit is the API mode\'s: a CLI starts a process first (agy
 /* #1455 item 6: the API key mode's test and its thinking models. */
 const hasHan = (text) => /[一-鿿]/.test(text);
 
-test('保存并测试 on a thinking model with any name (deepseek-reasoner, DeepSeek-R1, QwQ) succeeds: a cut test is asked once more without its cap', async () => {
-  for (const model of ['deepseek-reasoner', 'deepseek-ai/DeepSeek-R1', 'Qwen/QwQ-32B']) {
+test('保存并测试 on a thinking model succeeds: a known name is asked without the cap, any other name cut at the cap is asked once more without it', async () => {
+  // domain/openai-model-policy.js skipsConnectionTokenCap names deepseek-reasoner, R1, QwQ, GLM-Z1, gemini-2.5 and OpenAI's reasoning models.
+  for (const [model, requests] of [['deepseek-reasoner', 1], ['deepseek-ai/DeepSeek-R1', 1], ['Qwen/QwQ-32B', 1], ['acme/house-thinker-7b', 2]]) {
     const sent = [];
     const config = { ...defaultDesktopConfig(), mode: 'openai', openai: { ...OPENAI, baseUrl: `https://test-${sent.length}.example.com/v1`, model } };
     const port = createDesktopCompletePort({
@@ -322,8 +323,8 @@ test('保存并测试 on a thinking model with any name (deepseek-reasoner, Deep
     });
     const result = await port.testConnection(null, 'en');
     assert.equal(result.ok, true, `${model}: ${result.message}`);
-    assert.equal(sent.length, 2, `${model}: one more try, not more`);
-    assert.equal(sent[1].max_tokens ?? sent[1].max_completion_tokens, undefined);
+    assert.equal(sent.length, requests, `${model}: at most one more try`);
+    assert.equal(sent.at(-1).max_tokens ?? sent.at(-1).max_completion_tokens, undefined);
   }
 });
 

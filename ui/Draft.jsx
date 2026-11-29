@@ -2,14 +2,14 @@ import { ui, uiFormat } from "./i18n.js";
 import { uiRich } from "./i18n-rich.jsx";
 import React from "react";
 import { flushSync } from "react-dom";
-import { Banner, Button, ChunkedRows, Disclosure, Hint, InlineMessage, LoadingState, PageHeader, Panel, Select, useToast } from "./components/index.js";
+import { Banner, Button, ChunkedRows, Disclosure, Field, Hint, InlineMessage, LoadingState, PageHeader, Panel, Select, TextInput, useToast } from "./components/index.js";
 import { formatNumber } from "./format.js";
 import { isActiveJob, isCancellable } from "./job-visibility.js";
 import { JOB_STATUS, JOB_TYPES } from "../lib/job-status.js";
 import { kinds } from "./shared.js";
 import { cardMatchesReview, reviewedCardStatus } from "../lib/review-integrity.js";
 import { draftCourseRulesChanged } from "../lib/courses.js";
-import { readableQualityIssue } from "./quality.js";
+import { cardIssueDetail, readableQualityIssue } from "./quality.js";
 import { JevCardBadge, JevCardSignals, JevDecidedBadge, JevDecidedNote } from "./JevBadge.jsx";
 import { experimentalShown } from "./experimental-flag.js";
 import { aiDraftedCitedCardCount, selfCitedCardCount } from "../lib/source-provenance.js";
@@ -33,6 +33,7 @@ import { canStopWork, holdLine, stopLabel } from './draft-publish.js';
 import { topUpArgs, topUpNotice } from './coverage/top-up.js';
 import DeleteDraftDialog from './DeleteDraftDialog.jsx';
 import DraftBar from './DraftBar.jsx';
+import DraftCheckDialog from './DraftCheckDialog.jsx';
 import { fixedOptionsOf, hasOptions, kindOf, oneAnswer } from "../lib/card-kinds.js";
 import { fixedOptionLabel } from "./option-label.js";
 import { SimilarDetail, SimilarTag, plainStem } from "./DraftSimilar.jsx";
@@ -101,7 +102,7 @@ export function collectCardIssues(draft) {
   const rejected = draft.editorial?.rejectedIssues || {};
   const reasonOf = (issue) => {
     const text = typeof issue === "string" ? issue : [issue?.message, issue?.text, issue?.detail].find((value) => typeof value === "string");
-    return text ? readableQualityIssue(text).replace(/^(?:第 \d+ 题：|Card \d+: )/, "") : "";
+    return text ? cardIssueDetail(text) : "";
   };
   const add = (cardIndex, issue) => {
     if (!Number.isInteger(cardIndex) || cardIndex < 0 || cardIndex >= cards.length) return;
@@ -157,6 +158,7 @@ export default function Draft({
   openSourceAt,
   onOpenPublished,
   onStartPublished,
+  onOpenTask,
   clearRecovery,
   setPage,
   setModal,
@@ -168,6 +170,7 @@ export default function Draft({
   const toast = useToast();
   // 删除草稿 asks once, in the shared dialog (ui/DeleteDraftDialog.jsx; the 待发布 row opens the same one): the draft's unpublished questions cost tokens.
   const [deletingId, setDeletingId] = React.useState(null);
+  const [checking, setChecking] = React.useState(null);
   const pageRef = React.useRef(null);
   const detailsRef = React.useRef(null);
   // A question something goes to is drawn even past the first chunk: the one just added, and every question when 查看详情 goes to the details that follow them (ChunkedRows `reveal`).
@@ -544,21 +547,13 @@ export default function Draft({
               </Button>}
               <details className="draft-more-fields">
                 <summary>{ui("更多字段")}</summary>
-                <div className="two-col">
-                  <label>{ui("主题")}<input
-                      value={q.topic}
-                      onChange={(e) =>
-                        patchCard(i, "topic", e.target.value)
-                      }
-                    />
-                  </label>
-                  <label>{ui("学习目标")}<input
-                      value={q.objective}
-                      onChange={(e) =>
-                        patchCard(i, "objective", e.target.value)
-                      }
-                    />
-                  </label>
+                <div className="sh-field-pair">
+                  <Field width="full" label={ui("主题")}>
+                    <TextInput value={q.topic} onChange={event => patchCard(i, "topic", event.target.value)} />
+                  </Field>
+                  <Field width="full" label={ui("学习目标")}>
+                    <TextInput value={q.objective} onChange={event => patchCard(i, "objective", event.target.value)} />
+                  </Field>
                 </div>
                 {["hint", "misconception"].map((key) => (
                   <label key={key}>
@@ -770,8 +765,15 @@ export default function Draft({
         </Disclosure>
       </Banner>}
       </details>
-      <DraftBar status={<>{uiRich("当前草稿 {0} 题", <strong>{draft.cards.length}</strong>)}{unsavedDraft && <><span aria-hidden="true"> · </span><span>{ui("有未保存修改")}</span></>}{hold && <><span aria-hidden="true"> · </span><span>{ui("后台任务进行中，暂时不能保存或发布")}</span></>}</>} unsaved={unsavedDraft || !!hold} publishLabel={publicationLabel} saveDisabled={updatingDraft || staleDraft || missingDraft} deleteDisabled={missingDraft}
+      {checking && checking.id === draft.id && checking.root === data.root &&
+        <DraftCheckDialog draft={draft} checked={checking} modelReady={modelReadiness(data).ready}
+          stale={staleDraft || missingDraft || updatingDraft || unsavedDraft || draft.draftVersion !== checking.draftVersion ||
+            intoDeck !== checking.intoDeck || data.revision !== checking.revision}
+          onClose={() => setChecking(null)} onQueued={jobId => { setChecking(null); onOpenTask(jobId); }} />}
+      <DraftBar status={<>{uiRich("当前草稿 {0} 题", <strong>{draft.cards.length}</strong>)}{unsavedDraft && <><span aria-hidden="true"> · </span><span>{ui("有未保存修改")}</span></>}{hold && <><span aria-hidden="true"> · </span><span>{ui("后台任务结束后可以保存或发布")}</span></>}</>} unsaved={unsavedDraft || !!hold} publishLabel={publicationLabel} saveDisabled={updatingDraft || staleDraft || missingDraft} deleteDisabled={missingDraft}
         publishDisabled={updatingDraft || staleDraft || missingDraft || activeReview} publishTitle={activeReview ? ui("先完成或结束原题组的学习") : undefined} describedBy={hold ? "draft-hold" : undefined}
+        checkDisabled={!draft.draftVersion || unsavedDraft || staleDraft || missingDraft || updatingDraft}
+        onCheck={() => setChecking({ root: data.root, revision: data.revision, id: draft.id, draftVersion: draft.draftVersion, intoDeck })}
         onDelete={() => setDeletingId(draft.id)}
         onSave={saveDraft}
         onPublish={async () => {

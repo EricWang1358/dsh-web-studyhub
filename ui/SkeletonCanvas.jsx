@@ -384,7 +384,7 @@ export function ClassCanvas({ skeleton, onPractice, selected, onSelect, fresh })
               })}
             </svg>
             {visible.boxes.map((b) => (
-              <button
+              <Button variant="surface"
                 key={b.id}
                 type="button"
                 className={
@@ -414,10 +414,10 @@ export function ClassCanvas({ skeleton, onPractice, selected, onSelect, fresh })
                   <span className="skc-class-attrs empty" />
                 ))}
                 {b.node.cards.length > 0 && <span className="skc-class-count">{uiFormat("{0} 题", [b.node.cards.length])}</span>}
-              </button>
+              </Button>
             ))}
           </div>
-          {layout.boxes.length > 12 && <button type="button" className="skc-minimap" aria-label={ui("小地图：点击定位")} onClick={(ev) => {
+          {layout.boxes.length > 12 && <Button variant="surface" className="skc-minimap" aria-label={ui("小地图：点击定位")} onClick={(ev) => {
             const rect = ev.currentTarget.querySelector("svg").getBoundingClientRect();
             moveTo(ev.detail ? (ev.clientX - rect.left) / rect.width * world.w : world.w / 2,
               ev.detail ? (ev.clientY - rect.top) / rect.height * world.h : world.h / 2);
@@ -426,7 +426,7 @@ export function ClassCanvas({ skeleton, onPractice, selected, onSelect, fresh })
               <MinimapNodes boxes={boxes} />
               <rect className="skc-minimap-window" x={-view.x / view.k} y={-view.y / view.k} width={viewport.w / view.k} height={viewport.h / view.k} />
             </svg>
-          </button>}
+          </Button>}
         </div>
         {node && !detailHidden && (
           <ReadingBlock as="aside" className="skc-detail" aria-label={uiFormat("概念：{0}", [node.term])}>
@@ -577,7 +577,7 @@ export function SequenceCanvas({ sequence, nodes, onSelectNode }) {
             })}
           </svg>
           {layout.participants.map((p) => (
-            <button
+            <Button variant="surface"
               key={p.id}
               type="button"
               className={"sqc-actor" + (involved?.has(p.id) ? " lit" : "") + (p.node ? " linked" : "")}
@@ -586,14 +586,14 @@ export function SequenceCanvas({ sequence, nodes, onSelectNode }) {
               onClick={() => p.node && onSelectNode(p.node)}
             >
               {p.label}
-            </button>
+            </Button>
           ))}
           {layout.steps.map((st) => {
             const state = !current ? "" : st.index === current ? " sqc-step--current" : st.index > current ? " future" : " past";
             const left = st.self ? st.x1 + 6 : Math.min(st.x1, st.x2) + 6;
             const width = st.self ? SEQ.colW - 12 : Math.abs(st.x2 - st.x1) - 12;
             return (
-              <button
+              <Button variant="surface"
                 key={st.index}
                 type="button"
                 className={"sqc-label" + state}
@@ -607,7 +607,7 @@ export function SequenceCanvas({ sequence, nodes, onSelectNode }) {
                 <b>{st.index}</b>
                 <span className="sqc-message-text">{st.message}</span>
                 {st.note && <small style={{ top: st.self ? 46 : 30 }}>{st.note}</small>}
-              </button>
+              </Button>
             );
           })}
         </div>

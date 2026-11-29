@@ -1,8 +1,9 @@
 /* 复习全书 page (ui/book/): what the page keeps between visits and how it reads course.book.open's tree. Pure, no React, no DOM. */
 import { ui, uiFormat } from '../i18n.js';
 import { browserStorage, readJSON, writeJSON } from '../storage.js';
-import { bookIndex, stitchBook } from '../../lib/course-book-links.js';
+import { bookIndex, parseBookLink, stitchBook } from '../../lib/course-book-links.js';
 import { daysUntilExam } from '../../lib/courses.js';
+import { citeKey, DEFINITION } from '../../lib/footnote-syntax.js';
 
 /**
  * The live 目录: every heading of the stitched book (bookIndex), the book's own title left out, each with the chapter (a top heading, level 2) it is in:
@@ -114,13 +115,20 @@ export const fileOptionsOf = book => bookFiles(book).map(item => ({
     : uiFormat(item.kind === 'gen' ? '{0} {1} · 讲解（生成）' : item.kind === 'qa' ? '{0} {1} · 问答' : '{0} {1} · 我的笔记', [item.row.number, item.row.title]),
 }));
 
-/** The 出处 of a file by footnote number: `[^n]: [「quote」](studyhub://source/<id>)` -> Map<n, { sourceId, quote }>. */
-export function citesOf(text) {
-  const out = new Map();
-  for (const match of String(text ?? '').matchAll(/^\[\^(\d{1,2})\]: \[(.+?)\]\(studyhub:\/\/source\/([^)\s]+)\)/gm)) {
-    let sourceId = match[3];
-    try { sourceId = decodeURIComponent(sourceId); } catch { /* the id as written */ }
-    out.set(Number(match[1]), { sourceId, quote: match[2].replace(/^[「“]|[」”]$/g, '') });
+const SOURCE_LINK = /^\[(.+?)\]\((studyhub:\/\/source\/[^)\s]+)\)(?:\s*·\s*(.+))?/;
+
+function *sourceCitations(text) {
+  for (const line of String(text ?? '').split(/\r?\n/)) {
+    const definition = DEFINITION.exec(line);
+    const link = definition && SOURCE_LINK.exec(definition[2]);
+    if (!link) continue;
+    const sourceId = parseBookLink(link[2])?.sourceId;
+    if (sourceId) yield [citeKey(definition[1]), { sourceId, quote: link[1].replace(/^[「“]|[」”]$/g, '') }, link[3]?.trim()];
   }
-  return out;
 }
+
+/** The 出处 of a file by footnote label. */
+export const citesOf = text => new Map(Array.from(sourceCitations(text), ([label, citation]) => [label, citation]));
+
+/** Optional source titles on the same definitions. */
+export const citeTitlesOf = text => new Map(Array.from(sourceCitations(text)).filter(([, , title]) => title).map(([label, , title]) => [label, title]));

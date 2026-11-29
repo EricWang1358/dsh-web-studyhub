@@ -305,3 +305,13 @@ test('a saved setting from a newer release stays in the editor but is never subm
   assert.deepEqual(Object.keys(calls[0].args.generation).sort(), Object.keys(GENERATION_SETTINGS_DEFAULTS).sort());
   assert.equal(find(view.render(), node => node.props?.role === 'alert'), null, 'no error is shown');
 });
+
+test('#1496: reset and save preserve the saved learner level while it has no control in this editor', async () => {
+  const calls = [];
+  const view = editor({ saved: { ...GENERATION_SETTINGS_DEFAULTS, count: 18, learnerLevel: 'zero' },
+    act: async (_action, args, after) => { calls.push(args.generation); after({ generation: args.generation }); } });
+  view.render(); view.effects();
+  find(view.render(), node => node.props?.onClick && node.props.children === '恢复默认值（待保存）').props.onClick();
+  await submit(view);
+  assert.deepEqual(calls, [{ ...GENERATION_SETTINGS_DEFAULTS, learnerLevel: 'zero' }]);
+});

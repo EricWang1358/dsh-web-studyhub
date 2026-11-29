@@ -1,7 +1,8 @@
-import React, { memo, useCallback, useId, useMemo, useState } from 'react';
+import React, { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ui, uiFormat } from '../i18n.js';
 import { Badge, Button, Icon } from '../components/index.js';
 import { cx } from '../components/css.js';
+import { MasteryLine } from '../document-preview/practice/MasteryMark.jsx';
 import Explain from './Explain.jsx';
 import { lacksSlides, placesOf, treeKey, treeRows } from './model.js';
 import { backingLine, tierWords } from './words.js';
@@ -33,7 +34,17 @@ function Places({ point, onOpenSource }) {
   );
 }
 
-const Row = memo(function Row({ node, level, open, tabStop, basis, onOpenSource, bodyId }) {
+function PointPractice({ point, scope, onPractice, onGenerate, busy }) {
+  if (!scope) return null;
+  const hasCards = scope.summary.total > 0;
+  return <div className="exam-prep-point__practice" data-point-practice={point.id}>
+    {scope.sourceIds.length ? <MasteryLine summary={scope.summary} title={ui('关联页掌握度')} /> : <span className="muted">{ui('没有可用的关联资料')}</span>}
+    {hasCards && onPractice && <Button variant="secondary" size="sm" iconEnd="arrow-right" lock={busy} onClick={() => onPractice(point)}>{ui('练关联页题目')}</Button>}
+    {!hasCards && onGenerate && <Button variant="secondary" size="sm" iconEnd="arrow-right" lock={busy} onClick={() => onGenerate(point)}>{ui('创建题组')}</Button>}
+  </div>;
+}
+
+const Row = memo(function Row({ node, level, open, tabStop, basis, onOpenSource, bodyId, scope, onPractice, onGenerate, pointBusy }) {
   const point = node.point, flagged = lacksSlides(point);
   return (
     <li className={cx('exam-prep-point', level > 1 && 'is-sub')} data-point={node.id} data-tier={node.tier}>
@@ -52,7 +63,10 @@ const Row = memo(function Row({ node, level, open, tabStop, basis, onOpenSource,
         <span className="exam-prep-point__backing">{backingLine(point)}</span>
       </div>
       <div id={bodyId} className="exam-prep-point__body" hidden={!open}>
-        {open && <Places point={point} onOpenSource={onOpenSource} />}
+        {open && <>
+          <Places point={point} onOpenSource={onOpenSource} />
+          <PointPractice point={point} scope={scope} onPractice={onPractice} onGenerate={onGenerate} busy={pointBusy} />
+        </>}
       </div>
     </li>
   );
@@ -62,10 +76,15 @@ const Row = memo(function Row({ node, level, open, tabStop, basis, onOpenSource,
  * `roots`: the (filtered) roots of ./model.js buildTree. `basis`: what the list rests on (its sample-paper count is the total of 样卷考过（N/M 份）). `forceOpen` opens every big point (a search is on); `initialOpen` lists the points open at first. The row buttons are one tab stop:
  * the arrow keys, Home and End walk the rows on screen, Right and Left open and close, Enter and Space toggle (the button's own click).
  */
-export default function PointTree({ roots, basis = null, forceOpen = false, initialOpen = [], onOpenSource, label }) {
+export default function PointTree({ roots, basis = null, forceOpen = false, initialOpen = [], initialPoint, onOpenSource, label, pointScopes, onPractice, onGenerate, pointBusy }) {
   const [openIds, setOpenIds] = useState(() => new Set(initialOpen));
-  const [active, setActive] = useState(null);
+  const [active, setActive] = useState(initialPoint ?? null);
   const listId = useId();
+  const list = useRef(null);
+  useEffect(() => {
+    if (initialPoint === undefined) return;
+    [...(list.current?.querySelectorAll('[data-point-toggle]') || [])].find(button => button.getAttribute('data-point-toggle') === String(initialPoint))?.focus();
+  }, [initialPoint]);
   const open = useMemo(() => forceOpen ? new Set([...openIds, ...roots.filter(node => node.children.length).map(node => node.id)]) : openIds, [forceOpen, openIds, roots]);
   const rows = useMemo(() => treeRows(roots, open), [roots, open]);
   const stop = rows.some(row => row.id === active) ? active : rows[0]?.id;
@@ -90,9 +109,11 @@ export default function PointTree({ roots, basis = null, forceOpen = false, init
     } else if (result.toggle !== undefined && !forceOpen) set(result.toggle, result.open);
   };
   return (
-    <ul className="exam-prep-tree" aria-label={label} onClick={onClick} onKeyDown={onKeyDown}>
+    <ul className="exam-prep-tree" ref={list} aria-label={label} onClick={onClick} onKeyDown={onKeyDown}>
       {rows.map(row => <Row key={row.id} node={row.node} level={row.level} open={!!(row.hasChildren ? row.expanded : open.has(row.id))}
-        tabStop={row.id === stop} basis={basis} onOpenSource={onOpenSource} bodyId={`${listId}-${row.id}`} />)}
+        tabStop={row.id === stop} basis={basis} onOpenSource={onOpenSource} bodyId={`${listId}-${row.id}`}
+        scope={pointScopes && Object.hasOwn(pointScopes, row.id) ? pointScopes[row.id] : null}
+        onPractice={onPractice} onGenerate={onGenerate} pointBusy={pointBusy} />)}
     </ul>
   );
 }

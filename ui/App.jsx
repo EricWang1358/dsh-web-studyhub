@@ -13,6 +13,7 @@ import DailyPlan from './DailyPlan.jsx';
 import ShortcutHelp from './ShortcutHelp.jsx';
 import ActionFeedback, { useNotice, reviewNoticeScope } from './ActionFeedback.jsx';
 import { useDailyPlan } from './daily-plan.js';
+import { boardPracticeAction } from './app/board-practice.js';
 import { dueSummary, isMemoCard } from '../lib/board-model.js';
 import { appearanceStyle } from './appearance-prefs.js';
 import { scienceVars } from './science-settings.js';
@@ -27,10 +28,8 @@ import { useInjectCss } from './shared.js';
 import sideGroupsCss from './side-groups.css';
 import quickCss from './quick-actions.css';
 import coachCss from './coach.css';
-import libraryChipCss from './library-location.css';
 import localeCss from './language.css';
 import { AppContext, AppStoreContext, useAppStore } from './app/app-context.js';
-import { practiseRound } from './app/practise-round.js';
 import { useAppShell } from './app/use-app-shell.js';
 import { useAppCore } from './app/use-app-core.js';
 import { libraryRootOf } from './app/library-root.js';
@@ -55,19 +54,17 @@ import { useWarmEntry, useWarmSync } from './app/use-warm-session.js';
 import { useReviewSession } from './review/useReviewSession.js';
 import { shellTitleOf, useTabTitle } from './app/shell-title.js';
 import { isActiveJob } from './job-visibility.js';
+import { practiseRound } from './app/practise-round.js';
 import AppSidebar from './app/AppSidebar.jsx';
 import { UpdateWatch } from './UpdateCenter.jsx';
 import AppTopbar from './app/AppTopbar.jsx';
+import { TopbarReturnProvider } from './app/topbar-return.jsx';
 import AppModalHost, { readerOpen } from './app/AppModalHost.jsx';
 import { ContextReturn, IngestBanner, PracticeEndedNotice, StorageIssuesBanner } from './app/AppBanners.jsx';
 import { DisabledPage, PageView, StartPage } from './app/page-views.jsx';
 import { useInitialLanding } from './app/use-initial-landing.js';
 import { refuseLeavingPress } from './app/leave-guard.js';
-import { keepBook } from './book/model.js';
-import { writeText } from './storage.js';
 import { installInterFace } from './fonts/inter-face.js';
-
-export { LibraryChip, libraryFolderName } from './app/AppTopbar.jsx';
 
 /* The bundled Inter for digits and Latin letters (ui/fonts/inter-face.js): fetched as its own chunk when StudyHub opens, injected once. */
 installInterFace();
@@ -81,7 +78,6 @@ export default function App({ call: transportCall, host = NO_HOST }) {
   useInjectCss(localeCss, 'study-language');
   useInjectCss(sideGroupsCss, 'study-side-groups');
   useInjectCss(coachCss, 'study-coach');
-  useInjectCss(libraryChipCss, 'study-library-location');
   useInjectCss(quickCss, 'study-quick-actions');
   const shell = useAppShell();
   const warmEntry = useWarmEntry(host, language);
@@ -115,7 +111,7 @@ export default function App({ call: transportCall, host = NO_HOST }) {
     initialBoard: warmEntry.warm?.board ?? null,
     onBoard: (next) => warmEntry.saveBoard(libraryRootOf(core.refs), next),
   });
-  useInitialLanding({ loading: connection.loading, data, boardState, nav, setBoardView: set.setBoardView, navigationCount: () => core.refs.navigation.current, restoredPage: warmEntry.restoredPage });
+  useInitialLanding({ loading: connection.loading, data, nav, navigationCount: () => core.refs.navigation.current, restoredPage: warmEntry.restoredPage });
   const liveReady = useWarmSync({ host, placement: warmEntry.placement, loading: connection.loading, root: connection.binding.root, board: boardState.board, page: nav.page, boardView: lib.boardView });
   // Cards due today or overdue light the badge, so a deadline shows from any page.
   const board = useMemo(() => ({
@@ -128,7 +124,12 @@ export default function App({ call: transportCall, host = NO_HOST }) {
     visible: ['library', 'board', 'review', 'workflows'].includes(nav.page) || readerOpen(lib.modal),
     initialSnapshot: warmEntry.warm?.dailyPlan ?? null,
     onSnapshot: (next) => warmEntry.saveDailyPlan(data?.root || connection.binding.root, next),
-    onLaunch: async (result) => { if (result.run) session.enterRun(result.run); else if (result.studyRef) await learn.openBoardReference(result.studyRef); },
+    onLaunch: async (result) => {
+      if (result.run) {
+        if (nav.page === 'board') learn.rememberContext();
+        session.enterRun(result.run);
+      } else if (result.studyRef) await learn.openBoardReference(result.studyRef);
+    },
     onChanged: () => boardState.refresh({ force: true }) });
 
   const study = useMemo(() => ({ call: core.call, act: core.act, busy: false, notify: core.notify, askInChat: core.askInChat, host,
@@ -157,6 +158,7 @@ export default function App({ call: transportCall, host = NO_HOST }) {
             <ModelSettingsContext.Provider value={settingsEntry.openModelSettings}>
               <AppStoreContext.Provider value={appStore}>
               <AppContext.Provider value={app}>
+              <TopbarReturnProvider>
                 <div className="study-app" {...shell.appearanceAttrs} style={{ ...scienceVars(shell.sciencePrefs), ...appearanceStyle(shell.appearance) }}
                   lang={LANG_ATTR[language]} ref={shell.attachRoot} data-usage-area={page} tabIndex={-1} onKeyDown={finder.onKeyDown}
                   onPointerDown={(event) => { if (!event.target.closest('button,input,textarea,select,a')) shell.rootRef.current?.focus(); }}>
@@ -170,28 +172,21 @@ export default function App({ call: transportCall, host = NO_HOST }) {
                     <ContextReturn />
                     {data && pageAvailable(data, 'live') && liveReady && <LiveClass key={connection.binding.root} data={data} visible={page === 'live'}
                       onSettings={() => nav.navigate('settings')} onSources={() => nav.navigate('sources')}
+                      onGenerateSaved={pageAvailable(data, 'generate') ? async (sourceIds, course) => {
+                        await core.refresh();
+                        intents.goGenerate({ sourceIds, genPatch: { course }, remember: true });
+                      } : undefined}
+                      onWarmup={pageAvailable(data, 'review') ? (course) => practiseRound(app, undefined, { extra: { course, classWarmup: true } }) : undefined}
                       onQueued={() => { void core.refresh().catch((failure) => core.setError(failure.message)); }} />}
                     {page === 'board' ? (
-                      <Board state={boardState} library={data} view={lib.boardView} onViewChange={set.setBoardView}
+                      <Board state={{ ...boardState, getPracticeAction: data && pageAvailable(data, 'review')
+                        ? (card, options) => boardPracticeAction(app, card, options) : undefined }}
+                        library={data} view={lib.boardView} onViewChange={set.setBoardView}
                         onOrigin={host.openWorkspaceNotebook} studyRef={lib.boardStudyRef}
                         composeOnArrive={lib.boardCompose} onComposeOpened={() => set.setBoardCompose(false)}
                         dailyTaskIds={dailyPlan.state?.tasks?.map((task) => task.id)}
                         dailyBudgetMinutes={dailyPlan.state?.budgetMinutes}
                         onBoardChanged={() => dailyPlan.refresh?.()}
-                        onPracticeScope={data && pageAvailable(data, 'review') ? (scope) => practiseRound(app, scope) : undefined}
-                        onOpenPlan={data && (pageAvailable(data, 'book') || pageAvailable(data, 'outline')) ? async (courseName) => {
-                          const targetCourse = courseName ?? data.focus?.course ?? null;
-                          const switched = targetCourse !== null && targetCourse !== (data.focus?.course ?? null);
-                          if (switched && !await core.act('focus.set', { course: targetCourse })) return;
-                          const hasBook = targetCourse !== null && Array.isArray(data.bookCourses) && data.bookCourses.includes(targetCourse);
-                          if (hasBook && pageAvailable(data, 'book')) {
-                            writeText(`study-book-plan:${data.root}:${targetCourse}`, 'open');
-                            keepBook(data.root, targetCourse, { switched });
-                            nav.navigate('book');
-                            return;
-                          }
-                          if (pageAvailable(data, 'outline')) nav.navigate('outline');
-                        } : undefined}
                         dailyPlan={data && pageAvailable(data, 'review') ? <DailyPlan key={`${data.root}:${dailyPlan.date}`} plan={dailyPlan}
                           modelReady={data.model?.ready !== false} openModelSettings={settingsEntry.openModelSettings} autoPropose={!tour.tourStep} /> : null}
                         onClearStudyRef={() => set.setBoardStudyRef(null)} onStudyRef={learn.openBoardReference} />
@@ -209,10 +204,11 @@ export default function App({ call: transportCall, host = NO_HOST }) {
                       onImport={() => tour.endTour({ then: tour.openFirstImport })} onFullTour={tour.fullTour ? undefined : tour.startFullTour}
                       onRemoveSample={data.sample?.loaded ? () => tour.endTour({ then: () => tour.setRemovingSample(true) }) : undefined} />
                   )}
-                  {finder.open && <FinderSheet data={data} onGo={finder.go} onClose={finder.closeFinder} onTour={finder.startTour} />}
+                  {finder.open && <FinderSheet data={data} initialView={finder.view} onGo={finder.go} onClose={finder.closeFinder} onTour={finder.startTour} />}
                   <AppModalHost />
                   {core.handOffSheet && <HandOffSheet key={core.handOffSheet.text} sheet={core.handOffSheet} onClose={core.closeHandOffSheet} />}
                 </div>
+              </TopbarReturnProvider>
               </AppContext.Provider>
               </AppStoreContext.Provider>
             </ModelSettingsContext.Provider>

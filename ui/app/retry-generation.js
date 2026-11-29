@@ -1,5 +1,5 @@
 import { ui, uiFormat, uiIsEnglish } from '../i18n.js';
-import { kindsOfLegacyKind } from '../../lib/generation-settings.js';
+import { GENERATION_LEARNER_LEVELS, GENERATION_SETTINGS_DEFAULTS, kindsOfLegacyKind } from '../../lib/generation-settings.js';
 import { DEPTHS, depthApplies } from '../../lib/contexts/generation/presets.js';
 import { isLevel } from '../../lib/coverage-strength.js';
 import { formatList } from '../format.js';
@@ -21,6 +21,7 @@ export function retryForm(job, { sources } = {}) {
   const patch = {
     course: job?.course || undefined,
     role: typeof asked?.role === 'string' ? asked.role : '',
+    learnerLevel: GENERATION_LEARNER_LEVELS.includes(asked?.learnerLevel) ? asked.learnerLevel : GENERATION_SETTINGS_DEFAULTS.learnerLevel,
     tokenBudget: typeof asked?.tokenBudget === 'string' ? asked.tokenBudget : '',
     autoComplete: typeof asked?.autoComplete === 'boolean' ? asked.autoComplete : undefined,
     kindCounts: asked?.kindCounts && typeof asked.kindCounts === 'object' ? { ...asked.kindCounts } : undefined,
@@ -46,7 +47,6 @@ export function retryForm(job, { sources } = {}) {
     if (typeof asked.difficulty === 'string' && asked.difficulty) patch.difficulty = asked.difficulty;
     if (typeof asked.language === 'string' && asked.language) patch.language = asked.language;
     if (typeof asked.notation === 'string' && asked.notation) patch.notation = asked.notation;
-    if (typeof asked.learnerLevel === 'string' && asked.learnerLevel) patch.learnerLevel = asked.learnerLevel;
     if (Array.isArray(asked.referenceSourceIds)) {
       const wantedRefs = asked.referenceSourceIds.filter((id) => typeof id === 'string' && id);
       patch.referenceSourceIds = available ? wantedRefs.filter((id) => available.has(id)) : [...wantedRefs];

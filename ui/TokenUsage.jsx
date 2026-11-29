@@ -3,7 +3,7 @@ import { ui, uiFormat } from './i18n.js';
 import { useInjectCss } from './shared.js';
 import { useStudy } from './study-context.jsx';
 import { hasChatHost } from './host-copy.js';
-import { Button, IconButton, LoadingState, Panel, ProgressBar, SegmentedControl } from './components/index.js';
+import { Button, Dialog, IconButton, LoadingState, Panel, ProgressBar, SegmentedControl } from './components/index.js';
 import css from './token-usage.css';
 import { totalTokens } from '../lib/token-usage.js';
 import { useLiveEffect } from './use-async.js';
@@ -82,11 +82,12 @@ function summaryParts(text, pieces = false) {
  * (a hidden copy of the line holds the room), so nothing moves when the answer arrives; `align="end"` right-aligns it in an action column.
  * A selection over the limit says so in plain sight, not only in the panel. `tight` keeps the info button at the end of a long line instead of under it. `lead` is what goes before the figures (the 覆盖强度 line: 「标准：约 343 道题，覆盖 81/81 个部分，分 12 轮，」).
  * `method`: how the figures were made, the panel's last line (default: DSH's fixed estimate; a scale measured from a sample run says so instead).
- * `summary(estimate)`: other figures for the line (创建题组 says the tokens in its bar and the calls under it, each once); `warn={false}` leaves the over-limit line to the other one.
- * `pieces`: the line is one line's room and clips (创建题组's bar, the estimate under 帮我想想): a piece that does not fit goes to the hidden next line whole, so the
+ * `summary(estimate)` supplies the visible figures. `warn={false}` leaves the over-limit warning to the caller.
+ * `detailsInDialog` opens a sheet for a sticky bar so the stage breakdown does not expand inside the bar.
+ * `pieces`: the line is one line's room and clips (创建题组's bar): a piece that does not fit goes to the hidden next line whole, so the
  * line is as tall while estimating (its ghost) as with the answer, whatever the width, and an answer that lands moves nothing under it (round 7).
  */
-export function TokenEstimateView({ state = { status: 'idle' }, defaultOpen = false, align = 'start', lead = '', tight = false, method = null, totalOnly = false, summary = null, warn = true, pieces = false }) {
+export function TokenEstimateView({ state = { status: 'idle' }, defaultOpen = false, align = 'start', lead = '', tight = false, method = null, totalOnly = false, summary = null, warn = true, pieces = false, detailsInDialog = false }) {
   useInjectCss(css, 'study-token-usage');
   const canChat = hasChatHost(useStudy().host);
   const [open, setOpen] = useState(defaultOpen);
@@ -105,24 +106,30 @@ export function TokenEstimateView({ state = { status: 'idle' }, defaultOpen = fa
     {estimate && <>
       <p className="token-estimate__line">
         <span>{lead}{summaryParts(summarize(estimate), pieces)}</span>
-        {!totalOnly && <IconButton icon="info" size="sm" className="token-estimate__info" aria-expanded={open} aria-controls={panel}
-          label={ui('查看估算明细')} onClick={() => setOpen(!open)} />}
+        {!totalOnly && <IconButton icon="info" size="sm" className="token-estimate__info" aria-expanded={open} aria-controls={detailsInDialog && !open ? undefined : panel}
+          label={ui('查看估算明细')} aria-haspopup={detailsInDialog ? 'dialog' : undefined} onClick={() => setOpen(!open)} />}
       </p>
       {warn && estimate.blocked && <p className="token-estimate__warn" role="status">{noteText('over-limit', estimate)}</p>}
-      {!totalOnly && open && <div className="token-estimate__panel" id={panel}>
-        <ul className="token-estimate__stages">
-          {estimate.stages.map((stage) => <li key={stage.id}>
-            <span>{stageLabel(stage.id, estimate.feature)} <small>{`×${stage.calls}`}</small></span>
-            <small>{rangeTok({ low: stage.inputTokens.low + stage.outputTokens.low, high: stage.inputTokens.high + stage.outputTokens.high })}</small>
-          </li>)}
-        </ul>
-        <TokenUsage estimate={estimate} />
-        <ul className="token-estimate__notes">
-          {notes.map((note) => <li key={note}>{note}</li>)}
-          <li>{method || methodNote(canChat)}</li>
-        </ul>
-      </div>}
+      {!totalOnly && open && (detailsInDialog
+        ? <Dialog id={panel} title={ui('查看估算明细')} size="sm" onClose={() => setOpen(false)}><EstimateDetails estimate={estimate} notes={notes} method={method} canChat={canChat} /></Dialog>
+        : <EstimateDetails id={panel} estimate={estimate} notes={notes} method={method} canChat={canChat} />)}
     </>}
+  </div>;
+}
+
+function EstimateDetails({ id, estimate, notes, method, canChat }) {
+  return <div className="token-estimate__panel" id={id}>
+    <ul className="token-estimate__stages">
+      {estimate.stages.map((stage) => <li key={stage.id}>
+        <span>{stageLabel(stage.id, estimate.feature)} <small>{`×${stage.calls}`}</small></span>
+        <small>{rangeTok({ low: stage.inputTokens.low + stage.outputTokens.low, high: stage.inputTokens.high + stage.outputTokens.high })}</small>
+      </li>)}
+    </ul>
+    <TokenUsage estimate={estimate} />
+    <ul className="token-estimate__notes">
+      {notes.map((note) => <li key={note}>{note}</li>)}
+      <li>{method || methodNote(canChat)}</li>
+    </ul>
   </div>;
 }
 

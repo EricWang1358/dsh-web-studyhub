@@ -110,6 +110,83 @@ test('OpenAI adapter streams SSE chunks, emits onOutput/onReasoning/usage, handl
   assert.equal(reported[0].outputTokens, 30);
 });
 
+test('OpenAI-compatible connections leave room for reasoning and retain the provider token field during normal requests', async () => {
+  for (const [model, tokenField, capped] of [
+    ['openai/o3', 'max_completion_tokens', false], ['openai/gpt-5.1', 'max_completion_tokens', false],
+    ['deepseek-ai/DeepSeek-R1', 'max_tokens', false], ['deepseek-reasoner', 'max_tokens', false],
+    ['Qwen/QwQ-32B', 'max_tokens', false], ['zhipu/GLM-Z1-32B', 'max_tokens', false],
+    ['google/gemini-2.5-flash', 'max_tokens', false], ['gpt-4o', 'max_tokens', true],
+  ]) {
+    const calls = [];
+    const port = createDesktopCompletePort({
+      getConfig: () => ({ ...defaultDesktopConfig(), mode: 'openai', openai: {
+        baseUrl: 'https://api.example.com/v1', model, apiKey: 'test-key',
+      } }),
+      openaiComplete: (config, options) => createOpenAiCompleteAdapter(config, { ...options, fetch: async (_url, init) => {
+        calls.push(JSON.parse(init.body));
+        return makeJsonResponse({ choices: [{ message: { content: 'OK' } }] });
+      } }),
+    });
+    assert.equal((await port.testConnection()).ok, true, model);
+    assert.equal(calls[0].max_tokens, capped ? 16 : undefined, model);
+    assert.equal(calls[0].max_completion_tokens, undefined, model);
+    await port.makeComplete()('system', 'prompt', { maxTokens: 321 });
+    assert.equal(calls[1][tokenField], 321, model);
+    assert.equal(calls[1][tokenField === 'max_tokens' ? 'max_completion_tokens' : 'max_tokens'], undefined, model);
+  }
+});
+
+test('connection testing retries an unknown reasoning alias once and reports a localized terminal output limit', async () => {
+  const calls = [];
+  let answerAfterRetry = true;
+  const port = createDesktopCompletePort({
+    getConfig: () => ({ ...defaultDesktopConfig(), mode: 'openai', openai: {
+      baseUrl: 'https://api.example.com/v1', model: 'custom-model', apiKey: 'test-key',
+    } }),
+    openaiComplete: (config, options) => createOpenAiCompleteAdapter(config, { ...options, fetch: async (_url, init) => {
+      const body = JSON.parse(init.body);
+      calls.push(body.max_tokens);
+      return body.max_tokens || !answerAfterRetry
+        ? makeSseResponse(['data: {"choices":[{"delta":{"reasoning":"thinking"},"finish_reason":"length"}]}\n\n'])
+        : makeJsonResponse({ choices: [{ message: { content: 'OK' } }] });
+    } }),
+  });
+  assert.equal((await port.testConnection()).ok, true);
+  answerAfterRetry = false;
+  assert.match((await port.testConnection()).message, /输出上限/);
+  assert.match((await port.testConnection(null, 'en')).message, /^Model returned no text:/);
+  assert.deepEqual(calls, [16, undefined, 16, undefined, 16, undefined]);
+});
+
+test('OpenAI adapter drops each unsupported optional field once and reports JSON reasoning without emitting it as output', async () => {
+  for (const fields of [['stream_options', 'reasoning_effort'], ['reasoning_effort', 'stream_options']]) {
+    const seen = [], reasoning = [], output = [];
+    const adapter = createOpenAiCompleteAdapter({
+      // Each case its own provider: a level a provider refused is remembered for that provider and model (refusedEfforts).
+      baseUrl: `https://${fields[0]}-first.example.com/v1`, model: 'deepseek-chat', apiKey: 'test-key', reasoningEffort: 'high',
+    }, { fetch: async (_url, init) => {
+      seen.push(JSON.parse(init.body));
+      const field = fields[seen.length - 1];
+      return field ? makeJsonResponse({ error: { message: `Unsupported parameter: ${field}` } }, 400)
+        : makeJsonResponse({ choices: [{ message: { reasoning: 'internal', content: 'OK' } }] });
+    } });
+    assert.equal(await adapter('system', 'prompt', { onReasoning: chars => reasoning.push(chars), onOutput: text => output.push(text) }), 'OK');
+    assert.deepEqual(seen.map(body => fields.map(field => Object.hasOwn(body, field))), [[true, true], [false, true], [false, false]]);
+    assert.ok(seen.every(body => body.stream));
+    assert.deepEqual(reasoning, [8]);
+    assert.deepEqual(output, ['OK']);
+  }
+
+  for (const [message, expected] of [['Unsupported parameter: reasoning_effort', 2], ['Invalid value for reasoning_effort', 1]]) {
+    let calls = 0;
+    const adapter = createOpenAiCompleteAdapter({
+      baseUrl: `https://refuse-${expected}.example.com/v1`, model: 'deepseek-chat', apiKey: 'test-key', reasoningEffort: 'high',
+    }, { fetch: async () => { calls++; return makeJsonResponse({ error: { message } }, 400); } });
+    await assert.rejects(() => adapter('system', 'prompt'), { status: 400 });
+    assert.equal(calls, expected);
+  }
+});
+
 test('OpenAI adapter classifies HTTP/MAX_TOKENS/EMPTY errors, retries stream_options 400, and handles body timeouts', async () => {
   // 1. 400 mentioning stream_options retries once without stream_options
   const calls = [];

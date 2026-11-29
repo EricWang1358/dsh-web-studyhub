@@ -14,13 +14,14 @@ const counted = { explained: true, questions: true };
 const chapter = (over = {}) => ({ id: 'c1', title: 'Introduction', built: true, points: 4, explained: 4, asked: 3, drafted: 0, practised: 2, solid: 1, weak: 1, readiness: 0.25,
   quality: { sentBack: 0 }, todo: { explain: 0, questions: 1, weak: 1 }, ...over });
 
-test('the bar is the readiness; with no questions in the plan it is how much is explained; 未生成 only when the plan asks for explanations', () => {
+test('the bar is the readiness or the share explained; 未生成 marks a chapter without points or without requested explanations', () => {
   assert.equal(m.model.chapterShare(chapter(), counted), 0.25);
   assert.equal(m.model.shareText(chapter(), counted), '25%');
   assert.equal(m.model.chapterShare(chapter({ readiness: null, explained: 1 }), { explained: true, questions: false }), 0.25);
   assert.equal(m.model.chapterShare(chapter({ readiness: null, points: 0, explained: 0 }), { explained: true, questions: false }), 0, 'no point, no division by zero');
   assert.equal(m.model.isUnbuilt(chapter({ built: false }), counted), true);
   assert.equal(m.model.isUnbuilt(chapter({ built: false }), { explained: false, questions: true }), false, 'the plan did not ask for a book');
+  assert.equal(m.model.isUnbuilt(chapter({ points: 0, built: false }), { explained: false, questions: true }), true);
   assert.equal(m.model.isUnbuilt(chapter(), counted), false);
 });
 
@@ -29,6 +30,7 @@ test('the four counts are said in the words of the app, only the parts the plan 
   assert.equal(said('zh', model => model.countsLine(chapter(), { explained: false, questions: true })), '有题 3/4 · 练过 2/4 · 扎实 1/4');
   assert.equal(said('zh', model => model.countsLine(chapter(), { explained: true, questions: false })), '讲解 4/4');
   assert.equal(said('en', model => model.countsLine(chapter(), counted)), 'Explained 4/4 · With questions 3/4 · Practised 2/4 · Solid 1/4');
+  assert.equal(said('zh', model => model.countsLine(chapter({ points: 0, explained: null, asked: null, practised: null, solid: null }), counted)), '');
   assert.equal(said('zh', model => model.qualityLine(chapter({ quality: { sentBack: 2 } }))), '有 2 道题被审核退回，等着修');
   assert.equal(said('zh', model => model.qualityLine(chapter())), '');
   assert.match(said('en', model => model.solidMeaning()), /^Solid: at least half/);
@@ -37,6 +39,7 @@ test('the four counts are said in the words of the app, only the parts the plan 
 test('补齐 is offered only where something is missing, and the question says what it would start and the rough calls, never a price', () => {
   assert.equal(m.model.hasTodo(chapter()), true);
   assert.equal(m.model.hasTodo(chapter({ todo: { explain: 0, questions: 0, weak: 0 } })), false);
+  assert.equal(m.model.hasTodo(chapter({ todo: { build: true, explain: 0, questions: 0, weak: 0 } })), true);
   const answer = { status: 'ok', book: { points: 1 }, questions: { points: 3 }, variants: { cards: 1 }, calls: { low: 9, high: 23 } };
   assert.equal(said('zh', model => model.fillParts(answer)), '讲解 1 个知识点、出题 3 个知识点、变式 1 道错题');
   assert.equal(said('zh', model => model.fillCalls(answer)), '粗估约 9–23 次模型调用');
@@ -44,6 +47,8 @@ test('补齐 is offered only where something is missing, and the question says w
   assert.equal(said('zh', model => model.fillParts({ questions: { points: 3 } })), '出题 3 个知识点');
   assert.match(said('zh', model => model.fillCalls({ calls: null })), /没法估/);
   assert.equal(said('en', model => model.fillParts(answer)), 'explain 1 points, write questions for 3 points, prepare variants for 1 wrong questions');
+  assert.equal(said('en', model => model.fillParts({ book: { points: 0, unbuiltChapters: 1 } })), 'write explanations for 1 chapter');
+  assert.equal(said('en', model => model.fillParts({ ...answer, book: { ...answer.book, error: 'Needs a current outline' } })), 'write questions for 3 points, prepare variants for 1 wrong questions');
   assert.equal(said('en', model => model.fillCalls(answer)), 'Roughly 9–23 model calls');
   assert.doesNotMatch(said('zh', model => `${model.fillParts(answer)} ${model.fillCalls(answer)}`), /价|费|元|\$|¥/);
 });
@@ -78,7 +83,7 @@ test('the list lives in the 「你的定制」 card only, uses Tooltips instead 
       custom: {
         version: 1,
         purpose: 'review',
-        scope: { kind: 'all' },
+        scope: { kind: 'chapters', chapters: ['c1', 'c2'] },
         book: { make: true, coverage: 'standard', parts: ['explain'] },
         questions: { make: true, kinds: ['quiz'], strength: 'standard', variants: false },
         plan: { make: false, by: 'exam' },
@@ -89,13 +94,15 @@ test('the list lives in the 「你的定制」 card only, uses Tooltips instead 
     const readinessReply = {
       status: 'ok',
       basis: 'outline',
+      unknownChapters: [],
       counted,
       chapters: [
         chapter({ id: 'c1', title: 'Introduction', todo: { explain: 0, questions: 1, weak: 0 } }),
         chapter({ id: 'c2', title: 'Architecture', todo: { explain: 1, questions: 0, weak: 0 } }),
       ],
     };
-    const fillEstimateReply = { status: 'ok', questions: { points: 1 }, calls: { low: 2, high: 4 } };
+    const fillEstimateReply = { status: 'ok', book: { points: 1, error: 'A current outline is required', code: 'course-book-part-outline' },
+      questions: { points: 1 }, calls: { low: 2, high: 4 } };
 
     const makeServices = () => {
       const calls = [];
@@ -106,7 +113,7 @@ test('the list lives in the 「你的定制」 card only, uses Tooltips instead 
           calls.push([action, args]);
           if (action === 'course.custom.readiness') return readinessReply;
           if (action === 'course.custom.fill') return fillEstimateReply;
-          if (action === 'course.custom.preview') return { estimate: null };
+          if (action === 'course.custom.preview') return { estimate: null, skeleton: { basis: 'documents', outline: { stale: true } }, unknownChapters: ['c1', 'c2'] };
           if (action === 'generate.weakTopics') return { topics: [] };
           return {};
         },
@@ -162,6 +169,7 @@ test('the list lives in the 「你的定制」 card only, uses Tooltips instead 
       assert.equal(readinessNodes.length, 1, 'exactly one data-tour="custom-readiness" container is rendered');
       const readinessRoot = readinessNodes[0];
       assert.ok(customMounted.find(node => node === readinessRoot, cardNode), 'the readiness list lives inside CustomPlanCard');
+      assert.doesNotMatch(ui.textOf(customMounted.tree), /在资料里找不到了/, 'the settings card keeps the saved outline chapter IDs valid for readiness');
 
       const hostWithTitle = customMounted.findAll(node => typeof node.type === 'string' && typeof node.props?.title === 'string' && node.props.title.length > 0, readinessRoot);
       assert.deepEqual(hostWithTitle, [], 'hover words use Tooltips, never native title attributes');
@@ -180,6 +188,8 @@ test('the list lives in the 「你的定制」 card only, uses Tooltips instead 
       assert.deepEqual(singleFillCalls, [['course.custom.fill', { course: customCourse.name, chapters: ['c1'], estimate: true }]]);
       assert.deepEqual(customEnv.acts, [], 'estimating starts nothing');
       assert.match(ui.textOf(customMounted.tree), /粗估约 2–4 次模型调用/);
+      assert.match(ui.textOf(customMounted.tree), /补齐讲解前，请先更新课程总纲。/);
+      assert.doesNotMatch(ui.textOf(customMounted.tree), /讲解 1 个知识点/, 'the confirmation describes the steps it can start');
 
       // Cancel single-chapter prompt, then click 全部补齐 and confirm 开始补齐.
       const cancelBtn = customMounted.find(node => node.type === 'button' && ui.textOf(node).trim() === '取消', customMounted.find(node => node.props?.['data-tour'] === 'custom-readiness'));

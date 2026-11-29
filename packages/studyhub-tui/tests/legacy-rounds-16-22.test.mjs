@@ -1298,7 +1298,7 @@ describe('Round 20: RoundSummary Look-Back & CommandPalette Slash Sweep', () => 
     );
 
     tty.send(' ');
-    await tty.waitFor((s) => s.includes('答案与解析') && s.includes('重来'), {
+    await tty.waitFor((s) => s.includes('答案与解析') && s.includes('一点'), {
       timeoutMs: 8_000,
       label: 'Card 1 revealed with FSRS rating bar',
     });
@@ -1319,7 +1319,7 @@ describe('Round 20: RoundSummary Look-Back & CommandPalette Slash Sweep', () => 
     );
 
     tty.send(' ');
-    await tty.waitFor((s) => s.includes('答案与解析') && s.includes('简单'), {
+    await tty.waitFor((s) => s.includes('答案与解析') && s.includes('轻松'), {
       timeoutMs: 20_000,
       label: 'Card 2 revealed with FSRS rating bar',
     });
@@ -1334,7 +1334,7 @@ describe('Round 20: RoundSummary Look-Back & CommandPalette Slash Sweep', () => 
     );
 
     tty.send(' ');
-    await tty.waitFor((s) => s.includes('答案与解析') && s.includes('良好'), {
+    await tty.waitFor((s) => s.includes('答案与解析') && s.includes('熟练'), {
       timeoutMs: 20_000,
       label: 'Tail retry revealed',
     });
@@ -1348,7 +1348,7 @@ describe('Round 20: RoundSummary Look-Back & CommandPalette Slash Sweep', () => 
         !s.includes('Loading look-back') &&
         s.includes('#1') &&
         s.includes('#2') &&
-        (s.includes('[重来]') || s.includes('[Again]')),
+        (s.includes('[一点]') || s.includes('[Little]')),
       { timeoutMs: 20_000, label: 'RoundSummary lookBack rendered at 120x36' },
     );
     tty.assertHealthyScreen(summaryInit, 120, 36, 'RoundSummary initial at 120x36');
@@ -1363,7 +1363,7 @@ describe('Round 20: RoundSummary Look-Back & CommandPalette Slash Sweep', () => 
       (s) =>
         /[▸>].*#2/.test(s) &&
         (s.includes('答对') || s.includes('Correct')) &&
-        (s.includes('简单') || s.includes('Easy')) &&
+        (s.includes('轻松') || s.includes('Easy')) &&
         s.includes(c2PromptSnippet.slice(0, 10)),
       { timeoutMs: 6_000, label: 'RoundSummary navigated to #2 via j' },
     );
@@ -1376,7 +1376,7 @@ describe('Round 20: RoundSummary Look-Back & CommandPalette Slash Sweep', () => 
       (s) =>
         /[▸>].*#1/.test(s) &&
         (s.includes('需巩固') || s.includes('Missed')) &&
-        (s.includes('重来') || s.includes('Again')) &&
+        (s.includes('一点') || s.includes('Little')) &&
         s.includes(c1PromptSnippet.slice(0, 10)),
       { timeoutMs: 6_000, label: 'RoundSummary navigated back to #1 via k' },
     );

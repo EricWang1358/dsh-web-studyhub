@@ -1,5 +1,7 @@
 import { ui, uiFormat } from '../i18n.js';
 import { formatDateTime } from '../format.js';
+import { normalizeBoardRoot as normalizeRoot } from '../../lib/board-model.js';
+export { normalizeRoot };
 
 const defaultColumnTitles = { todo: '待办', doing: '进行中', done: '已完成' };
 /** Built-in column names follow the UI language; names the learner chose stay as typed. */
@@ -15,8 +17,6 @@ export function dueText({ kind, days }) {
 
 /** The long form for tooltips and the detail dialog: the date itself plus how far away it is. */
 export const dueTitle = (due, state) => state ? `${due} · ${dueText(state)}` : due;
-
-export const normalizeRoot = (value) => String(value || '').replaceAll('\\', '/').replace(/\/+$/, '').toLowerCase();
 
 const KIND = {
   card: () => ui('题目'), source: () => ui('资料'), note: () => ui('笔记'), skeleton: () => ui('知识骨架'), deck: () => ui('题组'),

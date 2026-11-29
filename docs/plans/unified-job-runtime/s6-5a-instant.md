@@ -45,6 +45,7 @@ Exactly these, and every `oral.*` (the list is `INSTANT_ACTIONS` and `tests/inst
 - `focus.extract`
 - `generate.suggest`
 - `generate.path.suggest`
+- `generation.courseRules.extract`
 - `case.drills`
 - `source.organize.suggest`
 - `deck.merge.suggest`

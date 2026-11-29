@@ -116,7 +116,7 @@ async function measurePage(page) {
     const railRows = [...document.querySelectorAll(".sidebar button.nav")].filter((el) => !el.closest(".sidebar-bottom") && shown(el)).length;
     return {
       overflowX, wide, sidebarOverflow, primary, deskActions, deskList, railRows,
-      continueCards: count(".today-card"), recommendations: count(".desk-next"), coachOffers: count(".coach-offer"),
+      continueCards: count(".today-card"), recommendations: count(".today-card[data-next]"), coachOffers: count(".coach-offer"),
       checklist: count("[data-setup-checklist]"), checklistMode: document.querySelector("[data-setup-checklist]")?.getAttribute("data-mode") || null,
       groups: [...document.querySelectorAll(".sidebar [data-nav-group]")].map((el) => ({ id: el.getAttribute("data-nav-group"), open: el.getAttribute("data-open") })),
       settingsCategories: [...document.querySelectorAll(".settings-nav__item")].map((el) => ({ id: el.getAttribute("data-category"), selected: el.getAttribute("aria-current") === "page", todo: el.querySelector(".settings-nav__todo")?.textContent || "" })),

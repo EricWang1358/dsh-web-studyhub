@@ -1,4 +1,5 @@
 import { reviewEntryKey } from './async.js';
+import { cardStemText, CLOZE_MARK } from '../lib/cloze-text.js';
 
 export const MAX_PRACTICE_STACK_DEPTH = 20;
 const STORAGE_PREFIX = 'studyhub:last-practice:';
@@ -39,7 +40,8 @@ function cloneDraft(entry, run) {
 }
 
 function shortPrompt(card) {
-  const raw = String(card?.prompt ?? card?.front ?? '').replace(/\{\{[^{}]+\}\}/g, '＿＿').replace(/\s+/g, ' ').trim();
+  const stem = cardStemText(card) || String(card?.prompt ?? card?.front ?? '');
+  const raw = stem.replace(CLOZE_MARK, '＿＿').replace(/\s+/g, ' ').trim();
   return raw.length > 96 ? `${raw.slice(0, 95)}…` : raw;
 }
 
@@ -119,6 +121,11 @@ export function popPracticeFrame(stack = []) {
 
 /** Read the top frame without popping. */
 export const peekPracticeFrame = (stack = []) => (Array.isArray(stack) && stack.length ? stack.at(-1) : null);
+
+export function visiblePracticeReturn({ stack, page, run, modal }) {
+  const top = peekPracticeFrame(stack);
+  return top && (page !== 'review' || modal || !isSamePracticeLocation(top, run)) ? top : null;
+}
 
 /** Read the original (bottom-most) frame of the stack. */
 export const rootPracticeFrame = (stack = []) => (Array.isArray(stack) && stack.length ? stack[0] : null);
@@ -235,6 +242,16 @@ export function readLastPracticePosition(storage, root) {
   } catch {
     return null;
   }
+}
+
+/** Recover a local unsent answer only when the resumed run is still at the same question. */
+export function savedPracticeDraft(storage, root, run) {
+  if (!root || !run?.card || run.draft || run.mode === 'exam') return undefined;
+  const saved = readLastPracticePosition(storage, root);
+  if (saved?.root === root && !saved.runComplete && isSamePracticeLocation(saved, run) && isDraftRestorable(saved, run)) {
+    return saved.draft;
+  }
+  return undefined;
 }
 
 /** Clear the persisted last practice position for a library root. */

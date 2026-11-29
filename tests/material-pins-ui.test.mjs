@@ -29,7 +29,7 @@ const render = (data, props = {}) => renderToStaticMarkup(withStudy(lib.StudySer
 const articles = html => html.split('<article').slice(1).map(part => '<article' + part.split('</article>')[0]);
 const articleOf = (html, key) => articles(html).find(part => part.includes(`data-document-key="${key}"`));
 const keysInOrder = html => [...html.matchAll(/data-document-key="([^"]+)"/g)].map(match => match[1]);
-const heads = html => [...html.matchAll(/<button class="source-group-head"([^>]*)>([\s\S]*?)<\/button>/g)].map(match => ({ open: /aria-expanded="true"/.test(match[1]), text: match[2].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() }));
+const heads = html => [...html.matchAll(/<button[^>]*class="source-group-head"([^>]*)>([\s\S]*?)<\/button>/g)].map(match => ({ open: /aria-expanded="true"/.test(match[1]), text: match[2].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() }));
 
 test('nothing pinned: the page is byte for byte what it was (no field, an empty list, keys of nothing)', () => {
   const plain = render(withPins(undefined));

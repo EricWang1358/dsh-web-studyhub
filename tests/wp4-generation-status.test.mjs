@@ -160,14 +160,14 @@ test("a started generation says nothing the page already says, and resets the fo
   assert.match(rounds.text, /^分 3 轮；这次先出第 1 轮（约 12 题）/);
   assert.doesNotMatch(rounds.text, /已开始生成|索引小测/);
   assert.deepEqual(m.freshGeneration(gen), { kind: "quiz", kinds: ["quiz"], count: 10, title: "", focus: "", language: "English",
-    difficulty: "advanced", role: "后端", notation: "auto", coverageLevel: "standard", customCount: "", tokenBudget: "", depth: "scenario", course: undefined });
+    difficulty: "advanced", role: "后端", notation: "auto", learnerLevel: "", coverageLevel: "standard", customCount: "", tokenBudget: "", depth: "scenario", course: undefined });
   assert.deepEqual({ kind: m.GENERATION_DEFAULTS.kind, count: m.GENERATION_DEFAULTS.count }, { kind: "quiz", count: 10 });
 });
 
 test("saved generation defaults populate and reset forms without carrying worker overrides", () => {
   const saved = { kind: 'open', count: 7, language: 'auto', difficulty: 'application', focus: 'Explain the tradeoff', concurrency: 1, batchSize: 2 };
   const defaults = m.generationFormDefaults(saved, 'en');
-  assert.deepEqual(defaults, { kind: 'open', kinds: ['open'], count: 7, language: 'English', difficulty: 'application', focus: 'Explain the tradeoff', role: '', notation: 'auto', coverageLevel: 'standard', customCount: '', tokenBudget: '', depth: 'scenario' });
+  assert.deepEqual(defaults, { kind: 'open', kinds: ['open'], count: 7, language: 'English', difficulty: 'application', focus: 'Explain the tradeoff', role: '', notation: 'auto', learnerLevel: '', coverageLevel: 'standard', customCount: '', tokenBudget: '', depth: 'scenario' });
   const reset = m.freshGeneration({ ...defaults, title: 'One deck', course: 'Old course', role: 'Engineer', count: 2 }, saved, 'en');
   assert.deepEqual(reset, { ...defaults, role: 'Engineer', title: '', course: undefined });
   assert.equal(m.generationFormDefaults(saved, 'zh').language, '中文');
@@ -198,6 +198,20 @@ test("the saved 出题深度 fills the form, comes back after each deck, follows
   const before = m.generationFormDefaults({}, 'zh'), after = m.generationFormDefaults({ strategy: 'staged' }, 'zh');
   assert.equal(m.syncGenerationDefaults({ ...before }, before, after).depth, 'blueprint');
   assert.equal(m.syncGenerationDefaults({ ...before, depth: 'quick' }, before, after).depth, 'quick');
+});
+
+test('#1496: a one-run learner level resets and inherited levels sync in both directions', () => {
+  const ordinary = m.generationFormDefaults({}, 'zh');
+  const beginner = m.generationFormDefaults({ learnerLevel: 'zero' }, 'zh');
+  assert.equal(ordinary.learnerLevel, '');
+  assert.equal(beginner.learnerLevel, 'zero');
+  assert.equal(m.generationFormDefaults({ learnerLevel: 'invalid' }, 'zh').learnerLevel, '');
+  assert.equal(m.freshGeneration(beginner).learnerLevel, '');
+  assert.equal(m.freshGeneration(beginner, {}).learnerLevel, '');
+  assert.equal(m.freshGeneration({ ...beginner, learnerLevel: 'sprint' }, { learnerLevel: 'zero' }).learnerLevel, 'zero');
+  assert.equal(m.syncGenerationDefaults({ ...ordinary }, ordinary, beginner).learnerLevel, 'zero');
+  assert.equal(m.syncGenerationDefaults({ ...beginner }, beginner, ordinary).learnerLevel, '');
+  assert.equal(m.syncGenerationDefaults({ ...ordinary, learnerLevel: 'sprint' }, ordinary, beginner).learnerLevel, 'sprint');
 });
 
 test("settings snapshots update inherited choices while preserving the typed generation form", () => {

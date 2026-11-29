@@ -44,7 +44,7 @@ const m = await loadUi(`
   export { default as CompanionViewer } from './ui/companions/CompanionViewer.jsx';
   export { HandOff, HandOffForm } from './ui/hand-off/HandOff.jsx';
   export { useHandOff, handOffTip } from './ui/hand-off/use-hand-off.js';
-  export { FrontDoor } from './ui/study-map/NextStepCard.jsx';
+  export { default as FrontDoor } from './ui/study-map/FrontDoor.jsx';
   export { default as TopicGroupReminder } from './ui/study-map/TopicGroupReminder.jsx';
   export { buildHomePlan } from './ui/study-map/home-plan.js';
   export { default as TodayCard } from './ui/study-map/TodayCard.jsx';
@@ -121,7 +121,8 @@ test('the DSH tour keeps its words', () => {
   assert.match(by['settings-model'].body, /模型的密钥在 DSH 的「设置 › 模型」里填，不在这里填。$/);
   assert.equal(by['settings-model'].modelNote, '还没有可用的模型：先在 DSH 的「设置 › 模型」里填好密钥，再回到这里选用它。');
   assert.match(by.document.body, /图表或扫描页可以发给主会话，截图只在主会话能看图片时有用。$/);
-  assert.match(by['settings-extensions'].body, /可以让 DSH 里的检索工具只挑出相关页面/);
+  // 资料解析与检索扩展's step names neither the chat nor DSH since the settings regrouping (#1917): one sentence for both hosts.
+  assert.equal(by['settings-extensions'].desktop, undefined);
 });
 
 /* ── 2. 录入课程重点 ────────────────────────────────────────────────────────────────────────────────────────────────── */
@@ -303,7 +304,8 @@ test('找功能: AI 带学 stays listed as unavailable, the term 主会话 is le
   assert.ok(dsh.has('term-mainChat'));
   assert.equal(dsh.get('hand-off').title, '发给主会话');
   assert.match(dsh.get('setting-model').what, /模型的密钥在 DSH 的「设置 › 模型」里填$/);
-  assert.match(dsh.get('setting-guidance').what, /AI 带学/);
+  // 引导 is a part of 学习画像与引导 since the settings regrouping (#1917), whose line names no chat-only feature: one line for both hosts.
+  assert.equal(desktop.get('setting-profile').what, dsh.get('setting-profile').what);
   for (const entry of m.FINDER_ENTRIES) assert.equal(dsh.get(entry.id).what, entry.what, `${entry.id}: DSH reads the source sentence`);
   assert.ok(m.entryTags({ needs: { flag: 'x' } }, (text) => text).some((tag) => tag.startsWith('需要 DSH 开启')));
 });
@@ -451,7 +453,7 @@ test('a hand-off whose input cannot be read says 复制提示词 failed, not 发
 
 /* ── 7. data safety: which program to close before copying the library folder ───────────────────────────────────────── */
 
-const backupHint = () => h(m.BookBackupHint, { bookCourses: ['c'], root: 'lib' });
+const backupHint = () => h(m.BookBackupHint, { needed: true, root: 'lib' });
 
 test('复习全书的备份说明 on the desktop says to quit StudyHub, never DSH, before copying the library folder', () => {
   const html = desktopClean(backupHint, 'BookBackupHint');

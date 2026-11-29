@@ -1,6 +1,6 @@
 import { META_DOT } from '../format.js';
 import { ui, uiFormat } from '../i18n.js';
-import { ROLES } from './model.js';
+import { ROLES } from './input-roles.js';
 
 /* 备考补习, the words of the create form: the role names, the reason a suggestion carries, the counting sentences and the default name.
    The reason codes are those of lib/exam-prep-roles.js (plus two of the form's own: other-course, chosen). */

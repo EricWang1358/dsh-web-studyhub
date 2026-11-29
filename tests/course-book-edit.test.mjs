@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { StudyService } from '../lib/service.js';
 import { openCourseBook } from '../lib/course-book-files.js';
 import { saveBookFile, bookSuggestion, takenIds } from '../lib/course-book-edit.js';
+import { fenceMask } from '../lib/contexts/notes/markdown-fences.js';
 import { capHistory, HISTORY_CHARS, HISTORY_KEPT } from '../lib/course-book-history.js';
 import { aiBlock, aiBlocks } from '../lib/course-book-ai-text.js';
 import { assignHeadingIds, bookIndex, stitchBook } from '../lib/course-book-links.js';
@@ -170,7 +171,9 @@ test('fuzz: random edits of headings, ids and footnotes keep every id unique, ke
     assert.deepEqual(stitchedIds, ['book', 'h1', ...bookIndex(files.a).flat.map(heading => heading.id), 'h2', ...bookIndex(files.b).flat.map(heading => heading.id)],
       `round ${round}: stitched, every file keeps its headings (an open code fence never swallows the next file)`);
     for (const [file, text] of [['h1m', files.a], ['h2m', files.b]]) {
-      const local = new Set([...text.matchAll(/\[\^([\w-]+)\]/g)].map(match => match[1]));
+      const lines = text.split('\n'), fenced = fenceMask(lines);
+      const prose = lines.filter((_, index) => !fenced[index]).join('\n');
+      const local = new Set([...prose.matchAll(/\[\^([\w-]+)\]/g)].map(match => match[1]));
       for (const n of local) assert.ok(stitched.includes(`[^${file}-${n}]`), `round ${round}: footnote ${n} of ${file} named for its file`);
     }
   }

@@ -11,7 +11,7 @@ import { launchChromium } from '../scripts/qa/browser.mjs';
 import { scrubProcessEnv } from '../scripts/qa/env.mjs';
 import { openPage, settleAnimations, until } from '../scripts/qa/layout-late.mjs';
 import { StudyService } from '../lib/service.js';
-import { revealNavRow } from '../scripts/qa/nav-reveal.mjs';
+import { revealNavRow, revealExamStep } from '../scripts/qa/nav-reveal.mjs';
 
 /* Closing the feedback loop, in the real app on a seeded temporary library: the mock exam shows its time limit (the course's own 作答时间) and keeps the one
    chosen, the report's weak topics and a chapter row's 练这一章 each start practice in one click, and the dashboard names its rates apart from 掌握度.
@@ -107,7 +107,7 @@ test('time limit on the exam card, a weak topic and a chapter each start practic
     for (const width of [1280, 420]) {
       // 模拟考试: the course's own time on the card, folded 怎么考, one click to change the limit; the run keeps it.
       const { page, context, errors } = await openApp(browser, running, { width, scope: 'Databases' });
-      await go(page, 'exam');
+      await (await revealExamStep(page, 'mock')).click();
       await page.locator('.es-sheet').waitFor({ timeout: 30000 });
       await settleAnimations(page);
       assert.equal(await page.locator('details.es-how').evaluate(element => element.open), false, `${width}px: 怎么考 is folded`);
@@ -184,15 +184,16 @@ test('time limit on the exam card, a weak topic and a chapter each start practic
       assert.equal(await rows.nth(2).getByRole('button', { name: '从这一章出题' }).count(), 1);
       assert.ok(await overflow(page) <= 0, `${width}px: no sideways scroll on the chapter rows`);
       await shot(page, `chapters-${width}`);
-      const lastRun = async () => (await previewCall(running.server, 'snapshot', {})).lastRun;
-      const earlier = (await lastRun())?.id;
+      // Like every round started from a page, it picks an unfinished round of the same questions up again (ui/app/practise-round.js), so what is checked is the
+      // run this press was answered with, new or resumed.
+      const answered = page.waitForResponse(response => response.url().includes('/api/call') && /"action":"review\.start"/.test(response.request().postData() || ''), { timeout: 30000 });
       await rows.nth(0).getByRole('button', { name: '练这一章' }).click();
-      await until(async () => (await lastRun())?.id !== earlier, 'the practice run');
-      const started = await previewCall(running.server, 'review.get', { runId: (await lastRun()).id });
+      const started = (await (await answered).json()).value;
       assert.equal(started.mode, 'path');
       assert.equal(started.total, 4, 'the four questions made from the first chapter, not the other chapter');
       assert.match(started.card.topic, /Indexes/);
       await until(async () => (await page.locator('body').innerText()).includes('Question i'), 'the first practice question');
+      await page.locator('.review-return', { hasText: '返回资料' }).waitFor({ timeout: 30000 });
       await shot(page, `practice-from-chapter-${width}`);
       assert.deepEqual(errors, [], 'no page errors');
       await context.close();

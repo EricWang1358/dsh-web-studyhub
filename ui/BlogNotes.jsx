@@ -15,17 +15,21 @@ import DailyRecap from './DailyRecap.jsx';
 import { recapTimeZone } from './useDailyRecap.js';
 import DocumentViewer from './document-preview/DocumentViewer.jsx';
 import { existingNoteMaterial } from './DailyRecap-material.js';
-import { Button, CheckboxInput, ConfirmDialog, Icon, InlineMessage, Menu, PageHeader, SegmentedControl, TextInput, useToast } from './components/index.js';
+import { Button, CheckboxInput, ConfirmDialog, Dialog, Icon, InlineMessage, Menu, PageHeader, SegmentedControl, TextInput, useToast } from './components/index.js';
 import { useStudy } from './study-context.jsx';
 import NoteDraft from './NoteDraft.jsx';
 import { modelReadiness } from './generation-status.js';
 import { useUndoable } from './use-undoable.js';
 import { noteAutoTitle, parseCiteHref } from '../lib/contexts/notes/note-links.js';
-import { notesPracticeBridge } from '../lib/practice-settings.js';
 import { buildNotePracticeScope, countNotesWithCards, filterNotesWithCards } from './notes-practice-bridge.js';
 
 const csdnEditor = "https://mp.csdn.net/mp_blog/creation/editor";
-const isDailyNote = note => note?.kind?.startsWith('daily-recap');
+const isDailyNote = note => note?.kind?.startsWith('daily-recap') === true;
+const NOTE_KINDS = [
+  { value: 'all', label: '全部' },
+  { value: 'daily', label: '每日总结' },
+  { value: 'topic', label: '专题笔记' },
+];
 const writingStamp = note => JSON.stringify([note?.title, note?.markdown, isDailyNote(note) ? null : note?.cards]);
 export const SPLIT_NOTE_MIN_WIDTH = 1100;
 export const isSplitNoteViewport = width => Number(width) >= SPLIT_NOTE_MIN_WIDTH;
@@ -57,6 +61,7 @@ export default function BlogNotes({ data, initialId, initialNote = null, initial
   const current = useRef(initialNote), identity = useRef(null), pending = useRef(false);
   const setId = next => { changeId(next); rememberId(next); onSelect?.(next); };
   const [home, setHome] = useState(data.csdnHome || "");
+  const [dialog, setDialog] = useState('');
   // Browser storage refused the recovery copy: say it once beside the editor, never as a toast per keystroke.
   const [storageWarning, setStorageWarning] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(null);
@@ -66,8 +71,7 @@ export default function BlogNotes({ data, initialId, initialNote = null, initial
   const [editing, setEditing] = useState(initialEditing), [materialSaved, setMaterialSaved] = useState(false);
   const [withCardsOnly, setWithCardsOnly] = useState(false);
   const [composing, setComposing] = useState(false), composeId = useId();
-  // The recaps the card above the list has a read button for.
-  const [carded, setCarded] = useState([]);
+  const [noteKind, setNoteKind] = useState('all');
   const [preferredLayout, setPreferredLayout] = usePageScope(data.root, 'notes-edit-layout', initialEditLayout);
   const [measuredWide, setMeasuredWide] = useState(() => (typeof window !== 'undefined' ? isSplitNoteViewport(window.innerWidth) : false));
   useEffect(() => {
@@ -120,7 +124,7 @@ export default function BlogNotes({ data, initialId, initialNote = null, initial
     const token = { root: data.root, id };
     identity.current = token;
     current.current = null;
-    setNote(null); setLookup(null); setSaving(false); setPublishing(false); setServerVersion(null); setEditing(false); setMaterialSaved(false); setSavedWriting(''); setConfirmLeave(null); pending.current = false;
+    setNote(null); setLookup(null); setLink(''); setDialog(''); setSaving(false); setPublishing(false); setServerVersion(null); setEditing(false); setMaterialSaved(false); setSavedWriting(''); setConfirmLeave(null); pending.current = false;
     if (id) call('note.get', { id }).then(next => { if (identity.current === token) restore(next); })
       .catch(error => { if (identity.current === token) toast.error(error); });
     return () => { if (identity.current === token) identity.current = null; };
@@ -154,12 +158,13 @@ export default function BlogNotes({ data, initialId, initialNote = null, initial
   const notes = (data.notes || []).filter(item => !undoable.hidden(item.id)).filter(item => course === '*' || (course === '' ? !item.courses?.length : (item.courses || []).some(within)))
     .sort((left, right) => Number(right.kind === 'daily-recap' && right.daily?.day === today) - Number(left.kind === 'daily-recap' && left.daily?.day === today)
       || String(right.updatedAt || '').localeCompare(String(left.updatedAt || '')));
-  const listed = notes.filter(item => !carded.includes(item.id));
-  const bridgeOn = notesPracticeBridge(data?.settings?.practice);
-  const linkedNotesCount = bridgeOn ? countNotesWithCards(listed) : 0;
-  const canFilterLinked = bridgeOn && linkedNotesCount > 0 && linkedNotesCount < listed.length;
-  const shownNotes = filterNotesWithCards(listed, canFilterLinked && withCardsOnly);
-  const practicePlan = bridgeOn && note ? buildNotePracticeScope(note, data?.decks) : { scope: [], totalLinked: 0, skippedCount: 0 };
+  const matchingKind = noteKind === 'all' ? notes : notes.filter(item => isDailyNote(item) === (noteKind === 'daily'));
+  const linkedNotesCount = countNotesWithCards(matchingKind);
+  const canFilterLinked = linkedNotesCount > 0 && linkedNotesCount < matchingKind.length;
+  const shownNotes = filterNotesWithCards(matchingKind, canFilterLinked && withCardsOnly);
+  const practicePlan = note ? buildNotePracticeScope(note, data?.decks) : null;
+  const publishLabel = ui('公开成文与 CSDN 发布');
+  const canCompose = noteKind !== 'daily';
   function edit(patch) {
     const next = { ...current.current, ...patch };
     applyNote(next);
@@ -323,9 +328,11 @@ export default function BlogNotes({ data, initialId, initialNote = null, initial
         {(editing || dirty) && writable && <Button variant="primary" disabled={!dirty || note.generation?.status === 'running'} lock={saving} onClick={save}>{ui(daily ? '保存合集' : '保存草稿')}</Button>}
         {/* A page of the sidebar: a way back only when the learner came from somewhere (#1709). An open note has 全部笔记 above its title. */}
         {onBack && <Button icon="arrow-left" onClick={() => guardLeave(() => onBack())}>{backLabel || ui('返回学习库')}</Button>}
-        {/* Behind the note's ⋯ (更多操作), never beside 返回: a slip on the way back must not delete. One choice there, then 撤销 in the notice. */}
-        {note && <Menu className="note-more" label={ui('更多操作')} items={[{ id: 'delete', label: ui('删除这篇笔记'), danger: true, disabled: saving || publishing, attrs: { 'data-note-delete': '' } }]}
-          onSelect={(id) => { if (id === 'delete') removeNote(); }} />}
+        {note && data.csdnHome && <Button variant="quiet" size="sm" aria-haspopup="dialog" lock={saving} onClick={() => setDialog('publish')}>{publishLabel}</Button>}
+        {note && <Menu className="note-more" label={ui('更多操作')} items={[
+          { id: 'publish', label: publishLabel, disabled: saving, attrs: { 'aria-haspopup': 'dialog' } },
+          { id: 'delete', label: ui('删除这篇笔记'), danger: true, disabled: saving || publishing, attrs: { 'data-note-delete': '' } },
+        ]} onSelect={(item) => { if (item === 'publish') setDialog('publish'); if (item === 'delete') removeNote(); }} />}
       </>}>
       {dirty && <span className="note-unsaved">{ui('有未保存的修改')}</span>}
       {!editing && dirty && !storageWarning && <InlineMessage tone="info" action={{ label: ui('丢弃暂存'), onClick: discardDraft }}>{ui('修改暂存于此设备')}</InlineMessage>}
@@ -334,14 +341,17 @@ export default function BlogNotes({ data, initialId, initialNote = null, initial
     {confirmLeave && <ConfirmDialog title={ui('有未保存的修改')} description={ui('浏览器暂存不可用，请及时保存草稿。')} confirmLabel={ui('丢弃暂存')}
       onClose={() => setConfirmLeave(null)} onConfirm={() => { const go = confirmLeave; setConfirmLeave(null); go?.(); }} />}
     {!note && <div className="note-list">
-      <DailyRecap root={data.root} course={course} saved={data.settings?.dailyRecap} poll onOpenNote={setId} onOffered={setCarded} onSettings={onRecapSettings} onModelSettings={onModelSettings} />
       <div className="note-list-tools">
-        <Button icon="plus" aria-expanded={composing} aria-controls={composing ? composeId : undefined} onClick={() => setComposing(open => !open)}>{ui("挑题成文")}</Button>
+        <SegmentedControl size="sm" label={ui('学习笔记')} value={noteKind}
+          options={NOTE_KINDS.map(kind => ({ ...kind, label: ui(kind.label) }))}
+          onChange={(kind) => { setNoteKind(kind); setWithCardsOnly(false); }} />
+        {noteKind === 'daily' && <Button size="sm" variant="quiet" aria-haspopup="dialog" onClick={() => setDialog('recap')}>{ui('今日学习总结')}</Button>}
+        {canCompose && <Button icon="plus" aria-expanded={composing} aria-controls={composing ? composeId : undefined} onClick={() => setComposing(open => !open)}>{ui("挑题成文")}</Button>}
         {canFilterLinked && <Button size="sm" variant="quiet" aria-pressed={withCardsOnly} onClick={() => setWithCardsOnly((prev) => !prev)}>
           {uiFormat('只看含关联题 ({0})', [linkedNotesCount])}
         </Button>}
       </div>
-      {composing && <div className="note-linking note-compose" id={composeId}>
+      {canCompose && composing && <div className="note-linking note-compose" id={composeId}>
         <label>{ui("笔记标题")}<TextInput className="note-input" value={newTitle} placeholder={ui("写一个可公开的知识点标题")}
           onChange={(event) => setNewTitle(event.target.value)} /></label>
         <div className="note-card-search"><TextInput className="note-input" aria-label={ui("搜索题目或知识点")} value={query} placeholder={ui("搜索题目或知识点")}
@@ -362,13 +372,17 @@ export default function BlogNotes({ data, initialId, initialNote = null, initial
       {shownNotes.map((item) => {
         const hasLocalDraft = !(item.status === 'published' && !isDailyNote(item)) && !!readDraft(draftKey(data.root, 'note', item.id));
         const { title, facts } = rowWords(item, course);
-        return <button key={item.id} className="note-list-item" onClick={() => setId(item.id)}>
+        return <Button variant="surface" key={item.id} className="note-list-item" onClick={() => setId(item.id)}>
           <strong>{title}</strong>
           <small>{(hasLocalDraft ? [...facts, ui('修改暂存于此设备')] : facts).join(' · ')}</small>
-        </button>;
+        </Button>;
       })}
-      {!notes.length && <p className="muted">{ui("做题时选择“写笔记”，或在这里搜索并挑选题目。")}</p>}
+      {!shownNotes.length && <p className="muted">{ui(noteKind === 'all' ? '做题时选择“写笔记”，或在这里搜索并挑选题目。' : '没有符合筛选的笔记。')}</p>}
     </div>}
+    {!note && dialog === 'recap' && <Dialog className="note-recap-dialog" title={ui('每日总结')} onClose={() => setDialog('')}>
+      <DailyRecap root={data.root} course={course} saved={data.settings?.dailyRecap} poll primary={false}
+        onOpenNote={(next) => { setDialog(''); setId(next); }} onSettings={onRecapSettings} onModelSettings={onModelSettings} />
+    </Dialog>}
     {note && <>
       {daily && note.daily?.unassessedCount > 0 && <p className="muted">{uiFormat('其中 {0} 题尚待批改，合集先回顾作答内容，批改后可更新。', [note.daily.unassessedCount])}</p>}
       {daily && note.generation?.status === 'running' && <InlineMessage tone="info">{ui('正在整理今天的讲解与总结，你可以继续学习。')}</InlineMessage>}
@@ -381,7 +395,7 @@ export default function BlogNotes({ data, initialId, initialNote = null, initial
       </details>}
       {note.status === 'draft' && !daily && <NoteDraft note={note} model={modelReadiness(data)} running={note.generation?.status === 'running'} disabled={saving || publishing} demotePrimary={editing || dirty}
         onStart={startDraft} onCancel={cancelDraft} onModelSettings={onModelSettings} />}
-      {bridgeOn && !editing && onPracticeCards && practicePlan.scope.length > 0 && (
+      {!editing && onPracticeCards && practicePlan.scope.length > 0 && (
         <div className="note-practice-bar">
           <div className="note-practice-bar__copy">
             <span>{uiFormat('这篇笔记关联了 {0} 道可练原题', [practicePlan.scope.length])}</span>
@@ -415,57 +429,56 @@ export default function BlogNotes({ data, initialId, initialNote = null, initial
             {note.markdown?.trim()
               ? <ReadingBlock as="article" prose className="note-preview note-preview--live" onClickCapture={openCitation}
                 dangerouslySetInnerHTML={{ __html: livePreviewHtml }} />
-              : <p className="note-preview-empty muted">{ui("暂无正文内容")}</p>}
+              : <p className="note-preview-empty muted">{ui("这篇笔记还没有正文")}</p>}
           </div>}
         </div>
       </>}
-      <div className="note-reuse-actions">
-      {note.markdown && <details className="note-linking"><summary>{ui('转成资料')}</summary>
+      {note.markdown && <details className="note-linking note-material-action"><summary>{ui('转成资料')}</summary>
         <p className="muted">{ui('把当前内容单独存入资料库，之后可复用资料页的阅读和学习功能。合集继续保留；以后更新合集不会改动这份资料。')}</p>
         <Button disabled={materialSaved || note.generation?.status === 'running'} lock={busy || saving} onClick={saveMaterial}>{ui(materialSaved ? '已保存为资料' : '保存当前内容为资料')}</Button>
       </details>}
-      <details className="note-publish"><summary>{ui('公开成文与 CSDN 发布')}</summary>
+      {dialog === 'publish' && <Dialog title={publishLabel} busy={saving} onClose={() => setDialog('')}>
         {daily && <p className="muted">{ui('链接只关联公开文章；更新本地合集不会自动修改 CSDN 正文。')}</p>}
         <p className="muted">{ui("公开文章请使用通用案例，不写课程、PPT 或个人信息。原题关联只保存在学习库。")}</p>
-        <div className="note-actions">
-        {writable && <Button className="note-action-btn" disabled={note.generation?.status === "running"} lock={saving} onClick={() => perform(async live => {
-          const initialMarkdown = current.current?.markdown || "";
-          let copiedMarkdown = null;
-          if (initialMarkdown && navigator.clipboard?.writeText) {
-            try {
-              await navigator.clipboard.writeText(initialMarkdown);
-              copiedMarkdown = initialMarkdown;
-            } catch {
-              copiedMarkdown = null;
-            }
-          }
-          const editorTab = window.open("", "_blank");
-          try {
-            const saved = await persistCurrent();
-            if (!live()) { editorTab?.close(); return; }
-            let lookupHint = "";
-            try { const prepared = await call("note.preparePublish", { id: saved.id });
-              lookupHint = prepared.reason || ""; }
-            catch (error) { lookupHint = errorMessage(error); }
-            let copied = copiedMarkdown !== null && copiedMarkdown === saved.markdown;
-            if (!copied && navigator.clipboard?.writeText) {
+        {writable && <div className="note-actions">
+          <Button className="note-action-btn" disabled={note.generation?.status === "running"} lock={saving} onClick={() => perform(async live => {
+            const initialMarkdown = current.current?.markdown || "";
+            let copiedMarkdown = null;
+            if (initialMarkdown && navigator.clipboard?.writeText) {
               try {
-                await navigator.clipboard.writeText(saved.markdown);
-                copied = true;
+                await navigator.clipboard.writeText(initialMarkdown);
+                copiedMarkdown = initialMarkdown;
               } catch {
-                copied = false;
+                copiedMarkdown = null;
               }
             }
-            if (editorTab) { editorTab.opener = null; editorTab.location.href = csdnEditor; }
-            else window.open(csdnEditor, "_blank", "noopener,noreferrer");
-            if (live()) {
-              if (copied) toast.success(uiFormat("草稿已保存，Markdown 已复制；请在 CSDN 审阅并发布。{0}", [lookupHint]));
-              else toast.info(uiFormat("草稿已保存并打开 CSDN，但未能自动复制内容，请手动复制 Markdown。{0}", [lookupHint]));
-            }
-          } catch (error) { editorTab?.close(); throw error; }
-        })}>{ui("复制内容并打开 CSDN")}</Button>}
-        {writable && <Button className="note-action-btn" lock={saving} onClick={findPublished}>{ui("查找已发布文章")}</Button>}
-      </div>
+            const editorTab = window.open("", "_blank");
+            try {
+              const saved = await persistCurrent();
+              if (!live()) { editorTab?.close(); return; }
+              let lookupHint = "";
+              try { const prepared = await call("note.preparePublish", { id: saved.id });
+                lookupHint = prepared.reason || ""; }
+              catch (error) { lookupHint = errorMessage(error); }
+              let copied = copiedMarkdown !== null && copiedMarkdown === saved.markdown;
+              if (!copied && navigator.clipboard?.writeText) {
+                try {
+                  await navigator.clipboard.writeText(saved.markdown);
+                  copied = true;
+                } catch {
+                  copied = false;
+                }
+              }
+              if (editorTab) { editorTab.opener = null; editorTab.location.href = csdnEditor; }
+              else window.open(csdnEditor, "_blank", "noopener,noreferrer");
+              if (live()) {
+                if (copied) toast.success(uiFormat("草稿已保存，Markdown 已复制；请在 CSDN 审阅并发布。{0}", [lookupHint]));
+                else toast.info(uiFormat("草稿已保存并打开 CSDN，但未能自动复制内容，请手动复制 Markdown。{0}", [lookupHint]));
+              }
+            } catch (error) { editorTab?.close(); throw error; }
+          })}>{ui("复制内容并打开 CSDN")}</Button>
+          <Button className="note-action-btn" lock={saving} onClick={findPublished}>{ui("查找已发布文章")}</Button>
+        </div>}
         <div className="note-card-search"><TextInput className="note-input" aria-label={ui("https://blog.csdn.net/用户名")} value={home} placeholder={ui("https://blog.csdn.net/用户名")}
           onChange={(event) => setHome(event.target.value)} />
           <Button disabled={!home.trim()} lock={busy} onClick={() => act("note.home", { home: home.trim() }, () => toast.success(ui("公开主页已保存")))}>{ui("保存主页")}</Button></div>
@@ -476,10 +489,9 @@ export default function BlogNotes({ data, initialId, initialNote = null, initial
           placeholder={ui("找不到时粘贴文章链接")} onChange={(event) => setLink(event.target.value)}
           onKeyDown={(event) => { if (isImeComposing(event)) return; if (event.key === "Enter" && link.trim() && !saving) { event.preventDefault(); void linkArticle(link); } }} />
           <Button disabled={!link.trim()} lock={saving} onClick={() => linkArticle(link)}>{ui("手动关联")}</Button></div>}
-      </details>
-      </div>
+      </Dialog>}
       <details className="note-linking"><summary>{uiFormat("关联题目 · {0} 题", [note.cards.length])}</summary>
-        {bridgeOn && onPracticeCards && practicePlan.scope.length > 0 && (
+        {editing && onPracticeCards && practicePlan.scope.length > 0 && (
           <div className="note-linking__actions">
             <Button size="sm" variant="quiet" iconEnd="arrow-right" lock={busy || saving}
               onClick={() => guardLeave(() => onPracticeCards(practicePlan.scope))}>
@@ -496,10 +508,10 @@ export default function BlogNotes({ data, initialId, initialNote = null, initial
           placeholder={ui("搜索题目或知识点")} onChange={(event) => setQuery(event.target.value)}
           onKeyDown={onSearchKeyDown} />
           <Button onClick={addCard}>{ui("搜索题目")}</Button></div>
-          {results.map((item) => <button key={item.cardId} className="note-search-result"
+          {results.map((item) => <Button variant="surface" key={item.cardId} className="note-search-result"
             disabled={note.cards.some((ref) => ref.cardId === item.cardId)}
             onClick={() => edit({ cards: [...note.cards, { deckId: item.deckId, cardId: item.cardId, prompt: item.prompt }] })}>
-            {item.prompt} <small><Icon name="plus" className="sh-icon--inline sh-icon--lead" />{ui("添加")}</small></button>)}</>}
+            {item.prompt} <small><Icon name="plus" className="sh-icon--inline sh-icon--lead" />{ui("添加")}</small></Button>)}</>}
       </details>
     </>}
   </section>;

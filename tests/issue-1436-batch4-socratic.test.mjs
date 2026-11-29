@@ -132,15 +132,16 @@ test('#1436 Item 3: source dock + Socratic inline drawer collapses to single col
   const body = makeEl('div', ['review-body']);
   const drawer = makeEl('aside', ['socratic-inline-drawer'], body);
   const drawerPrompt = makeEl('p', ['socratic-message'], drawer);
-  const nudge = makeEl('div', ['socratic-nudge'], body);
-  const nudgeText = makeEl('span', ['socratic-nudge__text'], nudge);
+  // The separate 苏格拉底 nudge that stood beside the drawer is gone (#1752): the drawer is the one Socratic surface, so what it holds two levels in is read.
+  const drawerPromptDeep = makeEl('p', ['socratic-nudge__text'], makeEl('div', ['socratic-message'], drawer));
+  const bodyLine = makeEl('p', ['muted'], body);
   const questionCard = makeEl('div', ['question-card'], body);
   const questionStem = makeEl('p', ['question'], questionCard);
 
   assert.equal(uiMod.isExcludedElement(drawer, body), true, '.socratic-inline-drawer itself is excluded from term-marking');
   assert.equal(uiMod.isExcludedElement(drawerPrompt, body), true, 'descendants of .socratic-inline-drawer are excluded from term-marking');
-  assert.equal(uiMod.isExcludedElement(nudge, body), true, '.socratic-nudge itself is excluded from term-marking');
-  assert.equal(uiMod.isExcludedElement(nudgeText, body), true, 'descendants of .socratic-nudge are excluded from term-marking');
+  assert.equal(uiMod.isExcludedElement(drawerPromptDeep, body), true, 'anything inside .socratic-inline-drawer is excluded from term-marking, however deep');
+  assert.equal(uiMod.isExcludedElement(bodyLine, body), false, 'a plain line of the review body stays eligible: the exclusion is scoped to the Socratic surface');
   assert.equal(uiMod.isExcludedElement(questionStem, body), false, 'normal question content remains eligible for term-marking');
 });
 

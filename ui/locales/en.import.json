@@ -168,7 +168,6 @@
   "{0} · {1} 页 · 已加入解析队列（前序完成后自动开始）#one:1": "{0} · {1} page · Queued for conversion (starts automatically next)",
   "{0} · {1} 页 · 正在后台解析": "{0} · {1} pages · Parsing in the background",
   "{0} · {1} 页 · 正在后台解析#one:1": "{0} · {1} page · Parsing in the background",
-  "把扫描件、公式多或很大的 PDF 先在本机解析成带页码的文字：一键安装 MinerU，备选 Marker 收在下方折叠项里": "Convert scans, formula-heavy or large PDFs into paged text on this computer: install MinerU in one click, with Marker folded below as an alternative",
   "其他本机引擎：Marker": "Other local engine: Marker",
   "备选 · 进阶": "Alternative · Advanced",
   "换用其他本机引擎：Marker": "Switch local engine: Marker",

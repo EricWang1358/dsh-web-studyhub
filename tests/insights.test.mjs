@@ -96,7 +96,7 @@ test('the wrong book keeps the mistakes already put right apart from the weak li
   assert.equal(history.items[1].recoveredAt, '2026-10-03T02:00:00Z');
   assert.equal(history.items[1].lastAt, '2026-10-03T02:00:00Z');
   assert.deepEqual(wrongBook(state, { view: 'history', offset: 1, limit: 1 }).items.map((item) => item.cardId), ['fixed']);
-  assert.throws(() => wrongBook(state, { view: 'gone' }), /weak or history/);
+  assert.throws(() => wrongBook(state, { view: 'gone' }), /weak, history or recheck/);
 });
 
 test('a wrong answer after a right one is weak again, not history', () => {

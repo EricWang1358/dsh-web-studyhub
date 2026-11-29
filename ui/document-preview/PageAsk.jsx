@@ -25,7 +25,7 @@ export const pageReasons = {
   ambiguous: '这一页对应了好几段文字：切换到「阅读」，选中要问的那一段。',
   unavailable: '现在没有可用的模型：先在设置里连上模型，再回来问。',
 };
-export const PAGE_REFUSED = '这一页暂时问不了：稍后再试一次。';
+export const PAGE_REFUSED = '这次没能提交关于这一页的问题。';
 /* Where there is no main chat the page is copied for an AI that can read this computer's pictures (the 复制给 agy CLI button below). */
 const COPY_PAGE_REASONS = { missing: '这一页没有能核对的文字：换一页再问，或用「复制给 agy CLI」交给能读本机图片的 AI。' };
 export const pageReasonOf = (status, canChat = true) => hostWords(canChat, pageReasons[status] || '', COPY_PAGE_REASONS[status] || '') || PAGE_REFUSED;

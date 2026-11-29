@@ -51,4 +51,5 @@
 - `card.slay {cardId, deckId?, runId?}`：斩题。只在学习者要求时调用。
   - 传入 `runId` 时，先确认这道题仍是该练习的当前题，再返回更新后的练习视图。
   - 不传 `runId` 时，返回斩题组 ID 和卡片 ID。
-- `card.restore {cardId, deckId?}`：把已斩的题恢复到原题组，返回题组 ID、卡片 ID 和题组名称。
+- `card.restore {cardId, deckId?, originDeckId?}`：把已斩的题恢复到原题组，返回题组 ID、卡片 ID 和题组名称。
+  - 斩掉的题保留原编号，所以两个题组的 `q1` 可以同时在斩题组里。用 `originDeckId`（这道题的 `slain.deckId`）指明是哪一道；`deckId` 填原题组时也可以。两个都没给、编号又重复时会拒绝，不会恢复找到的第一道。

@@ -22,7 +22,7 @@ export const hasOwnDeck = (data) => { const sample = sampleIdsOf(data); return (
 /** Whether a draft is an unpublished new question set (or deck part), not an edit or post-publish leftover repair of an already-published deck. */
 export const isFreshDraft = (draft) => Boolean(draft && !draft.editingDeckId && !draft.editorial?.repairOfDeckId && !draft.editorial?.partialEdit);
 
-/** Shared priority truth across NextStepCard (`next-step.js`) and TodayCard (`home-plan.js`): an open practice round (`resume`) outranks `due` reviews and `draft` checks. */
+/** Shared priority truth across next-step guidance (`next-step.js`) and TodayCard (`home-plan.js`): an open practice round (`resume`) outranks `due` reviews and `draft` checks. */
 export const HOME_PRIMARY_ORDER = Object.freeze(['resume', 'due', 'draft', 'learn', 'ahead', 'done']);
 
 export function resolveHomePrimary({ resumeOpen = false, due = 0, drafts = 0, ahead = false, size = 0 } = {}) {
@@ -191,11 +191,11 @@ export function buildHomePlan({ data, today, runs, runFor, activeJobs, inFocus, 
   const base = starter
     ? starter
     : courseRun
-      ? { kind: 'resume', eyebrow: ui('继续课程'), count: courseRun.total - courseRun.index, unit: ui('题未完成'),
+      ? { kind: 'resume', eyebrow: ui('继续课程'), title: courseRun.title, count: courseRun.total - courseRun.index, unit: ui('题未完成'),
         detail: uiFormat('这一批已做到第 {0} / {1} 题', [courseRun.index + 1, courseRun.total]),
         action: { label: ui('接着学'), run: startCourse }, also: otherStarts.filter(([, run]) => run !== startCourse) }
       : todayRun
-        ? { kind: 'resume', eyebrow: ui('继续今日'), count: todayRun.total - todayRun.index, unit: ui('题未完成'),
+        ? { kind: 'resume', eyebrow: ui('继续今日'), title: todayRun.title, count: todayRun.total - todayRun.index, unit: ui('题未完成'),
           detail: uiFormat('已做到第 {0} / {1} 题', [todayRun.index + 1, todayRun.total]),
           action: { label: ui('继续学习'), run: startPath }, also: otherStarts }
         : stageOneStart && !today.ahead
@@ -231,8 +231,8 @@ export function buildHomePlan({ data, today, runs, runFor, activeJobs, inFocus, 
   const baseLink = base.kind === 'path' ? (stageOneStart ? base.action.label : uiFormat(today.ahead ? '提前巩固 · {0} 题' : '今日学习 · {0} 题', [base.count])) : (stageOneStart || methodNeedsFirstDeck) && base.action && !base.action.disabled ? base.action.label : '';
   const resumeLastOpen = Boolean(lastOpen && lastOpen !== courseRun && lastOpen !== todayRun && !((stageOneStart || methodNeedsFirstDeck) && !inCurrentCourse(lastOpen)));
   const plan = resumeLastOpen
-    ? { kind: 'resume', eyebrow: ui('接着上次'), count: lastOpen.total - lastOpen.index, unit: ui('题未完成'),
-      detail: uiFormat('{0} · 已做到第 {1} / {2} 题', [[otherCourse(lastOpen), lastOpen.title].filter(Boolean).join(' › '), lastOpen.index + 1, lastOpen.total]),
+    ? { kind: 'resume', eyebrow: ui('接着上次'), title: [otherCourse(lastOpen), lastOpen.title].filter(Boolean).join(' › '),
+      count: lastOpen.total - lastOpen.index, unit: ui('题未完成'), detail: uiFormat('已做到第 {0} / {1} 题', [lastOpen.index + 1, lastOpen.total]),
       action: { label: ui('接着做'), run: () => resume(lastOpen.id) },
       also: [...(baseLink ? [[baseLink, base.action.run]] : []), ...base.also.filter(Array.isArray).filter(([label]) => label !== baseLink)] }
     : base;
@@ -279,7 +279,7 @@ export function buildHomePlan({ data, today, runs, runFor, activeJobs, inFocus, 
       run: onAdvanceStage ? () => onAdvanceStage({ course: methodCourse, courseId: data.focus?.courseId || '', targetIndex: focusMethod.index + 1 }) : null,
     }
     : null;
-  /* Today's own round (due, weak, then new), whatever else the card above resumes: the 下一步 card's facts are about these questions, so its button starts this. */
+  /* Today's own round (due, weak, then new), whatever else the card resumes: the 下一步 card's facts are about these questions, so its button starts this. */
   const todayAction = { label: todayRun ? ui('继续学习') : stageOneStart && today.size > 0 && !today.ahead ? ui('开始第 ① 阶段') : today.ahead ? ui('提前巩固') : ui('开始今日学习'), run: startPath, disabled: !today.size };
   return { interview, route, starter, headline, plan, todayAction, alternatives, shownRun, otherRuns: runs.filter((r) => r !== shownRun), otherCourse, todayLabel };
 }

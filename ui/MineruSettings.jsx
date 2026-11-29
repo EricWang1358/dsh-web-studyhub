@@ -18,7 +18,7 @@ const TEST_TEXT = {
   expired: () => ui('不可用：密钥已过期，请重新获取并粘贴'),
   'invalid-url': () => ui('不可用：接口地址格式不对，请填写以 https:// 开头的地址（本机地址可用 http://）'),
   unreachable: () => ui('没有验证成功：连不上云端接口，请检查网络或接口地址'),
-  unavailable: () => ui('没有验证成功：云端服务暂时不可用，请稍后再试'),
+  unavailable: () => ui('云端服务这次不可用。等一两分钟再点验证。'),
   missing: () => ui('还没有保存密钥'),
 };
 const tokenResultText = result => TEST_TEXT[result.state]?.() || uiMessage(result.message || ui('没有返回原因'));

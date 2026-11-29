@@ -131,7 +131,7 @@ export function describePartReport(report) {
     credential: (n) => uiFormat('{0} 个批次因模型密钥缺失或被拒绝而没有完成', [n]),
     budget: (n) => uiFormat('{0} 个批次因为这一轮的时间用完了而被停止，没有完成', [n]),
     cancelled: (n) => uiFormat('{0} 个批次因为你停止了任务而没有完成', [n]),
-    unavailable: (n) => uiFormat('{0} 个批次因模型服务暂时不可用而没有完成', [n]),
+    unavailable: (n) => uiFormat('有 {0} 个批次没能完成，因为模型服务不可用', [n]),
     other: (n) => uiFormat('{0} 个批次因其他原因没有完成', [n]),
   };
   return { lead: uiFormat('共 {0} 个批次：{1} 个全部通过，{2} 个只保留了部分题，{3} 个没有出题。', [report.total, report.passed, report.partial, report.failed]),

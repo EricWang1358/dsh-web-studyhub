@@ -3,9 +3,9 @@ import { GENERATION_TIMEOUT_MS } from '../../../../lib/generation-limits.js';
 import { usageFromTokenUsage } from '../../../../lib/token-usage.js';
 import { reportUsage } from '../../../../lib/usage-scope.js';
 import { clipDetail, redactSecret } from '../../domain/redact.js';
+import { isOpenAiReasoningModel, optionalChatFields, rejectedOptionalFields, withEffort } from '../../domain/openai-model-policy.js';
 import {
   extractJsonCompletion,
-  isReasoningModel,
   longStreamFetch,
   normalizeReasoningEffort,
   readOpenAiSseStream,
@@ -69,7 +69,7 @@ function resolveEffort(config, execution) {
   return normalizeReasoningEffort(raw);
 }
 
-function buildChatBody({ model, system, prompt, messages, maxTokens, effort, stream, includeStreamOptions }) {
+function buildChatBody({ model, system, prompt, messages, maxTokens, stream, fields }) {
   const normalizedMessages =
     Array.isArray(messages) && messages.length > 0
       ? [
@@ -86,16 +86,11 @@ function buildChatBody({ model, system, prompt, messages, maxTokens, effort, str
     model,
     stream,
     messages: normalizedMessages,
+    ...fields,
   };
-  if (stream && includeStreamOptions) {
-    payload.stream_options = { include_usage: true };
-  }
   if (Number.isSafeInteger(maxTokens) && maxTokens > 0) {
-    if (isReasoningModel(model)) payload.max_completion_tokens = maxTokens;
+    if (isOpenAiReasoningModel(model)) payload.max_completion_tokens = maxTokens;
     else payload.max_tokens = maxTokens;
-  }
-  if (effort) {
-    payload.reasoning_effort = effort;
   }
   return JSON.stringify(payload);
 }
@@ -119,9 +114,16 @@ function normalizeTransportError(error, { callerSignal, deadline, timeoutMs, api
 function buildHttpStatusError(status, rawText, apiKey) {
   const detail = clipDetail(redactSecret(rawText, apiKey));
   const code = statusErrorCode(status);
+  const rejected = status === 400 ? rejectedOptionalFields(rawText) : [];
+  // A 400 that lists the reasoning levels the provider takes (lib/effort-rejection.js): read from the whole reply, not the clipped detail.
+  const accepted = status === 400 ? acceptedEfforts(rawText) : null;
   return Object.assign(
     new Error(`模型服务回复 HTTP ${status}（${statusHint(status)}）：${detail || '没有返回原因'}`),
-    { modelFailure: true, status, ...(code ? { code } : {}) },
+    {
+      modelFailure: true, status, ...(code ? { code } : {}),
+      ...(rejected.length ? { rejectedOptionalFields: rejected } : {}),
+      ...(accepted ? { acceptedEfforts: accepted } : {}),
+    },
   );
 }
 
@@ -137,7 +139,7 @@ function emptyTextFailure(text, finishReason, language) {
   if (typeof text === 'string' && text.trim()) return null;
   if (finishReason === 'length') {
     return Object.assign(
-      new Error(say(language, '模型没有返回文字：还没写出答案就用完了输出上限', 'Model returned no text: it reached its output limit before answering')),
+      new Error(say(language, '模型在回答前达到了输出上限，没有返回内容', 'Model returned no text: it reached its output limit before answering')),
       { code: 'MAX_TOKENS', modelFailure: true },
     );
   }
@@ -255,40 +257,46 @@ const refusedEfforts = new Map();
 const refusedKey = (endpoint, level) => `${endpoint.baseUrl}\0${endpoint.model}\0${level}`;
 
 /**
- * What to send after `error`, or null to give up: only a 400 that names a parameter sent and not yet changed in this call. `stream_options` is
- * dropped; `reasoning_effort` becomes the nearest level the provider names as accepted (lib/effort-rejection.js; the desktop has no catalog of the
- * model's levels, so the provider's own list is the levels on offer), or none when it names none: it takes no level at all.
+ * The optional fields to send after `error`, or null to give up. A 400 that lists the reasoning levels the provider takes changes the level to the
+ * nearest of them (lib/effort-rejection.js; the desktop knows no model's levels, so the provider's own list is the levels on offer), or drops it when
+ * none fits, as DSH does; a 400 that says a field we sent is not supported (rejectedOptionalFields) drops that field. Each field is changed at most
+ * once in a call, so a call makes at most three requests.
  */
-function requestAfterRefusal(error, request, changed) {
-  if (error?.status !== 400) return null;
-  const message = String(error.message || '');
-  if (request.includeStreamOptions && !changed.has('stream_options') && /stream_options/i.test(message)) {
-    changed.add('stream_options');
-    return { includeStreamOptions: false };
+function fieldsAfterRefusal(error, fields, changed) {
+  const level = fields.reasoning_effort;
+  if (level && error?.acceptedEfforts && !changed.has('reasoning_effort')) {
+    const next = replacementEffort(level, error.acceptedEfforts, error.acceptedEfforts) || '';
+    if (next !== level) {
+      changed.add('reasoning_effort');
+      return withEffort(fields, next);
+    }
   }
-  if (request.effort && !changed.has('reasoning_effort') && /reasoning[_ ]?effort/i.test(message)) {
-    changed.add('reasoning_effort');
-    const accepted = acceptedEfforts(message);
-    return { effort: (accepted && replacementEffort(request.effort, accepted, accepted)) || '' };
-  }
-  return null;
+  const rejected = (error?.rejectedOptionalFields || []).filter((key) => Object.hasOwn(fields, key) && !changed.has(key));
+  if (!rejected.length) return null;
+  for (const key of rejected) changed.add(key);
+  return Object.fromEntries(Object.entries(fields).filter(([key]) => !rejected.includes(key)));
 }
 
 /**
- * One call: the request, asked again for each 400 that refuses a parameter we sent (each parameter changed at most once, so at most three
- * requests). A level changed for a model is remembered, so only the first call pays the round trip.
+ * One call: the request, asked again for each 400 that refuses an optional field we sent (fieldsAfterRefusal). A level changed for a model is
+ * remembered, so only the first call pays the round trip.
  */
-async function executeWithRequestFallbacks(send, endpoint, { stream, wanted }) {
-  const request = { includeStreamOptions: stream, effort: refusedEfforts.get(refusedKey(endpoint, wanted)) ?? wanted };
+async function executeWithOptionalFieldFallback(executeAttempt, endpoint, initialFields, signal) {
+  const wanted = initialFields.reasoning_effort;
+  const remembered = wanted ? refusedEfforts.get(refusedKey(endpoint, wanted)) : undefined;
+  let fields = remembered === undefined ? initialFields : withEffort(initialFields, remembered);
   const changed = new Set();
   for (;;) {
     try {
-      return await send(request);
+      return await executeAttempt(fields);
     } catch (error) {
-      const next = requestAfterRefusal(error, request, changed);
+      if (signal?.aborted) throw error;
+      const next = fieldsAfterRefusal(error, fields, changed);
       if (!next) throw error;
-      if ('effort' in next) refusedEfforts.set(refusedKey(endpoint, request.effort), next.effort);
-      Object.assign(request, next);
+      if (fields.reasoning_effort && next.reasoning_effort !== fields.reasoning_effort) {
+        refusedEfforts.set(refusedKey(endpoint, fields.reasoning_effort), next.reasoning_effort ?? '');
+      }
+      fields = next;
     }
   }
 }
@@ -311,6 +319,7 @@ export function createOpenAiCompleteAdapter(config, {
     const callerSignal = execution?.signal;
     const { deadline, signal } = buildRequestSignal(effectiveTimeoutMs, callerSignal);
     const stream = execution?.stream !== false;
+    const fields = optionalChatFields(stream, resolveEffort(endpoint, execution));
     const onOutput = execution?.onOutput || execution?.onChunk;
     const timeoutCtx = { callerSignal, deadline, timeoutMs: effectiveTimeoutMs };
     const callbacks = { language, onOutput, onReasoning: execution?.onReasoning };
@@ -319,7 +328,7 @@ export function createOpenAiCompleteAdapter(config, {
       try { if (usage && report) report(usage, execution); } catch { /* recording must never break the call */ }
     };
 
-    const executeAttempt = (includeStreamOptions, effort) => sendAndDecode({
+    const executeAttempt = (requestFields) => sendAndDecode({
       httpFetch,
       endpoint,
       body: buildChatBody({
@@ -328,9 +337,8 @@ export function createOpenAiCompleteAdapter(config, {
         prompt,
         messages: execution?.messages,
         maxTokens: execution?.maxTokens,
-        effort,
         stream,
-        includeStreamOptions,
+        fields: requestFields,
       }),
       signal,
       timeoutCtx,
@@ -338,8 +346,7 @@ export function createOpenAiCompleteAdapter(config, {
       recordUsage,
     });
 
-    const send = (request) => executeAttempt(request.includeStreamOptions, request.effort);
-    const result = await executeWithRequestFallbacks(send, endpoint, { stream, wanted: resolveEffort(endpoint, execution) });
+    const result = await executeWithOptionalFieldFallback(executeAttempt, endpoint, fields, signal);
     if (!result.alreadyEmitted && onOutput) onOutput(result.text);
     return result.text;
   };

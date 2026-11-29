@@ -1,4 +1,4 @@
-/* global document window */
+/* global document window localStorage */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp } from 'node:fs/promises';
@@ -18,9 +18,8 @@ import { addDays } from '../lib/crunch-plan.js';
 import { COURSE, outlineLibrary } from './helpers/course-outline-library.mjs';
 import { revealNavRow } from '../scripts/qa/nav-reveal.mjs';
 
-/* The sidebar's 复习全书 (3.4.1) in the real page at 1280 and 420 px: with a written book it opens the book page, and the header says what the 期末一周
-   needs (no exam date: a link to the course settings; a date beyond the window: when the week starts); with only an outline it opens the 总纲 page with its one
-   line on what the 复习全书 is; with no outline at all the 总纲 page too. Nothing scrolls sideways. Screenshots go to BOOK_ENTRY_SHOTS when set. */
+/* Check the old book pin with written, outlined and material-only courses. Then open the grouped course entry on a fresh profile and
+   visit each of its views at both widths and in both languages. Set BOOK_ENTRY_SHOTS to keep the screenshots. */
 
 const seedWith = ({ outline: withOutline, notes: withNotes }) => async root => {
   await mkdir(root, { recursive: true });
@@ -54,12 +53,17 @@ const sideways = page => page.evaluate(() => {
   return { doc: document.documentElement.scrollWidth - width, wide };
 });
 const flat = overflow => overflow.doc <= 0 && overflow.wide.length === 0;
-/** The sidebar entry: at 420 px the rail may sit off to the side, so the press is dispatched when a plain click is blocked. */
-const pressBook = async page => {
-  await (await revealNavRow(page, 'book')).dispatchEvent('click');
+/** A learner whose saved main list included the old book entry. */
+const openPinnedPage = async (...args) => {
+  const opened = await openPage(...args);
+  await opened.context.addInitScript(() => {
+    localStorage.setItem('study-nav-order:v2', JSON.stringify({ main: ['book', 'library', 'sources', 'generate'] }));
+  });
+  return opened;
 };
+const pressBook = async page => { await (await revealNavRow(page, 'book')).click(); };
 
-test('复习全书 in the sidebar: the book page with the 期末一周 date hints, the 总纲 page with its one line, and the 总纲 page for a course without an outline (1280 and 420 px)', { timeout: 600000 }, async t => {
+test('saved 复习全书 pin and the grouped 总纲 entry: the book page with the 期末一周 date hints, the 总纲 page with its one line, and the 总纲 page for a course without an outline (1280 and 420 px)', { timeout: 600000 }, async t => {
   let browser;
   try { browser = await launchChromium(); } catch (error) { t.skip(`no Chromium to look with: ${String(error.message).split('\n')[0]}`); return; }
   const dist = await mkdtemp(join(tmpdir(), 'study-book-entry-dist-'));
@@ -71,7 +75,7 @@ test('复习全书 in the sidebar: the book page with the 期末一周 date hint
     const written = await startLateServer({ distDir: dist, seed: seedWith({ outline: true, notes: true }) });
     try {
       for (const width of [1280, 420]) {
-        const { page, errors, context } = await openPage(browser, written, { width, height: 900 });
+        const { page, errors, context } = await openPinnedPage(browser, written, { width, height: 900 });
         await page.goto(written.server.url);
         await pressBook(page);
         await page.locator('[data-book-point]').first().waitFor({ timeout: 30000 });
@@ -94,7 +98,7 @@ test('复习全书 in the sidebar: the book page with the 期末一周 date hint
       // A date beyond the window: the line, no link.
       await written.api('course.save', { name: COURSE, exam: { date: addDays(localDate(), 60) } });
       for (const width of [1280, 420]) {
-        const { page, context } = await openPage(browser, written, { width, height: 900 });
+        const { page, context } = await openPinnedPage(browser, written, { width, height: 900 });
         await page.goto(written.server.url);
         await pressBook(page);
         await page.locator('[data-book-point]').first().waitFor({ timeout: 30000 });
@@ -108,7 +112,7 @@ test('复习全书 in the sidebar: the book page with the 期末一周 date hint
       }
       // An exam inside the window: nothing to say.
       await written.api('course.save', { name: COURSE, exam: { date: addDays(localDate(), 10) } });
-      const near = await openPage(browser, written, { width: 1280, height: 900 });
+      const near = await openPinnedPage(browser, written, { width: 1280, height: 900 });
       await near.page.goto(written.server.url);
       await pressBook(near.page);
       await near.page.locator('[data-book-point]').first().waitFor({ timeout: 30000 });
@@ -123,7 +127,7 @@ test('复习全书 in the sidebar: the book page with the 期末一周 date hint
     const outlined = await startLateServer({ distDir: dist, seed: seedWith({ outline: true, notes: false }) });
     try {
       for (const width of [1280, 420]) {
-        const { page, errors, context } = await openPage(browser, outlined, { width, height: 900 });
+        const { page, errors, context } = await openPinnedPage(browser, outlined, { width, height: 900 });
         await page.goto(outlined.server.url);
         await pressBook(page);
         await page.locator('.outline-tree--book').waitFor({ timeout: 30000 });
@@ -141,7 +145,7 @@ test('复习全书 in the sidebar: the book page with the 期末一周 date hint
     const bare = await startLateServer({ distDir: dist, seed: seedWith({ outline: false, notes: false }) });
     try {
       for (const width of [1280, 420]) {
-        const { page, context } = await openPage(browser, bare, { width, height: 900 });
+        const { page, context } = await openPinnedPage(browser, bare, { width, height: 900 });
         await page.goto(bare.server.url);
         await pressBook(page);
         await page.locator('.outline-organise').waitFor({ timeout: 30000 });
@@ -149,6 +153,37 @@ test('复习全书 in the sidebar: the book page with the 期末一周 date hint
         assert.equal((await page.locator('.outline-organise .sh-btn--primary').first().innerText()).trim(), '生成总纲', `${width}px: 生成总纲 first`);
         if (shots) await page.screenshot({ path: join(shots, `outline-none-${width}.png`) });
         await context.close();
+      }
+      // Fresh profiles always land on the material tree. The other course views can be visited without generating anything.
+      for (const lang of ['zh', 'en']) for (const width of [1280, 420]) {
+        const theme = width === 420 ? 'light' : 'dark';
+        const { page, errors, context } = await openPage(browser, bare, { lang, theme, width, height: 900 });
+        try {
+          await page.goto(bare.server.url);
+          const entry = await revealNavRow(page, 'outline');
+          assert.equal(await page.locator('[data-tour="nav-book"], [data-tour="nav-skeleton"], [data-tour="nav-graph"]').count(), 0);
+          await entry.click();
+          const tree = page.locator('.outline-tree').first();
+          await tree.waitFor();
+          const title = lang === 'en' ? 'Course outline' : '总纲';
+          assert.ok((await page.locator('.outline-header h1').innerText()).includes(title));
+          const nav = page.getByRole('navigation', { name: lang === 'en' ? 'Course views' : '课程视图' });
+          assert.deepEqual(await nav.getByRole('button').allTextContents(), lang === 'en'
+            ? ['Review book', 'Knowledge outline', 'Knowledge graph'] : ['复习全书', '知识骨架', '知识图谱']);
+          assert.equal(flat(await sideways(page)), true);
+          if (shots) {
+            await page.mouse.move(width - 2, 2);
+            await settleAnimations(page);
+            await page.screenshot({ path: join(shots, `course-views-${lang}-${width}.png`) });
+          }
+          for (const [id, back] of [['book', '.book-header .sh-page-header__back'], ['skeleton', '[data-usage="skeleton.open-outline"]'], ['graph', '[data-usage="graph.open-outline"]']]) {
+            await nav.locator(`[data-usage="outline.open-${id}"]`).click();
+            await page.locator(back).click();
+            await tree.waitFor();
+            assert.ok((await page.locator('.outline-header h1').innerText()).includes(COURSE));
+          }
+          assert.deepEqual(errors, []);
+        } finally { await context.close(); }
       }
     } finally { await bare.close(); }
   } finally { await browser.close(); }

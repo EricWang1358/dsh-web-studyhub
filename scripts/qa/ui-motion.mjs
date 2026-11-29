@@ -8,6 +8,7 @@
 import { join } from "node:path";
 import { writeFile } from "node:fs/promises";
 import { seedLibrary } from "./perf-seed.mjs";
+import { openQaPage } from "./nav-reveal.mjs";
 import { finishCli, parseQaArgs, runQa, sleep } from "./harness.mjs";
 
 const api = (page, action, args = {}) => page.evaluate(async ([name, body]) => {
@@ -61,7 +62,7 @@ export async function runMotionQa(options) {
         console.log(`     ${label.padEnd(26)} frames ${String(row.frames).padStart(4)}  p50 ${String(row.p50).padStart(5)}  p95 ${String(row.p95).padStart(6)}  worst ${String(row.worst).padStart(6)}  >24ms ${String(row.janky).padStart(3)}%  long tasks ${row.longTasks} (${row.longTaskMs} ms)`);
         return row;
       };
-      const nav = (id) => page.locator(`[data-nav-id="${id}"]`).first().click();
+      const nav = (id) => openQaPage(page, id);
 
       await step("switch-pages", async () => {
         // Each page on its own (three visits from the previous page), so the slow one is named.

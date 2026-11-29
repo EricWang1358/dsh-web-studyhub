@@ -13,7 +13,7 @@ import { openPage, settleAnimations, startLateServer } from '../scripts/qa/layou
 import { revealNavRow } from '../scripts/qa/nav-reveal.mjs';
 import { COURSE, library as crunchLibrary } from './helpers/crunch-library.mjs';
 
-test('Browser E2E (#855): Today landing, quick-add, schedule chip, done-today strikethrough, tab switch, Home 去今日, and responsive widths (1280, 420, 390 px)', { timeout: 300000 }, async (t) => {
+test('Browser E2E (#855, #1751): Library landing, explicit Today navigation, quick-add, schedule chip, done-today strikethrough, tab switch, Home 去今日, and responsive widths (1280, 420, 390 px)', { timeout: 300000 }, async (t) => {
   let browser;
   try {
     browser = await launchChromium();
@@ -60,11 +60,13 @@ test('Browser E2E (#855): Today landing, quick-add, schedule chip, done-today st
   const { page, errors, context } = await openPage(browser, running, { lang: 'zh', theme: 'dark', width: 1280, height: 860 });
   await page.goto(running.server.url);
 
-  // Decision 1: active course.plan lands directly on 待办 → 今日.
+  await page.locator('[data-usage-area="library"]').waitFor({ timeout: 30000 });
+  assert.equal(await page.locator('.board-today').count(), 0, 'active plan and due work still open Library');
+  await (await revealNavRow(page, 'board')).click();
   const todayRoot = page.locator('.board-today');
   await todayRoot.waitFor({ timeout: 30000 });
   assert.equal(await page.locator('.study-app').getAttribute('data-usage-area'), 'board');
-  assert.match(await todayRoot.locator('.board-today__plan').innerText(), /SA · .*距考试 25 天/);
+  assert.equal(await todayRoot.locator('.board-today__plan').count(), 0);
   assert.ok((await sideways(page)) <= 0, '1280px: no horizontal overflow');
 
   // Quick-add a card directly into Today.
@@ -95,7 +97,7 @@ test('Browser E2E (#855): Today landing, quick-add, schedule chip, done-today st
 
   // Navigate to 学习库, then click 去今日 on Home's DailyPlan -> lands back on 待办 → 今日.
   await (await revealNavRow(page, 'library')).click();
-  const goToday = page.locator('.daily-plan').getByRole('button', { name: '去今日' });
+  const goToday = page.locator('[data-tour="home-daily-plan"]').getByRole('button', { name: '去今日' });
   await goToday.waitFor({ timeout: 30000 });
   await goToday.click();
   await todayRoot.waitFor({ timeout: 15000 });
@@ -111,7 +113,7 @@ test('Browser E2E (#855): Today landing, quick-add, schedule chip, done-today st
   assert.deepEqual(errors.filter((line) => !/favicon|status of 400/.test(line)), [], 'no page console errors');
   await context.close();
 
-  // Decision 1 negative check: without an active plan and without open Today items, StudyHub opens on 学习库.
+  // A library with no planned work opens to Library as well.
   await running.api('course.save', { name: COURSE, plan: null });
   let currentBoard = await running.api('board.get');
   for (const id of Object.keys(currentBoard.cards)) {

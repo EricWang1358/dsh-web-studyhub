@@ -6,9 +6,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { parseCss } from '../scripts/qa/guardrail-baseline.mjs';
 import { loadUi } from './helpers/ui-module.mjs';
 
-/* 创建题组, the submit area (#1082): the DOM is in the order it is seen, so Tab reaches the one button before anything the run's facts hold (the estimate's ⓘ).
+/* 创建题组, the submit area (#1082): the DOM is in the order it is seen, with the estimate and its ⓘ in the bar.
    No CSS `order` puts it back together. The bar holds the count and the tokens, as two lines that are there with nothing ticked too (saying what to do), so the
-   button never moves; the rest of the plan (coverage, rounds, calls, the ⓘ) is under it, each fact once. The words of 额外要求 and of the line under the button are a student's (zh and en). The reach on screen is in
+   button never moves; the rest of the plan (coverage, rounds and calls) is under it, each fact once. The words of 额外要求 and of the line under the button are a student's (zh and en). The reach on screen is in
    tests/generate-reach-browser.test.mjs. */
 
 const m = await loadUi(`
@@ -43,7 +43,7 @@ test('the submit area is in the order it is seen: the count and the tokens, the 
   assert.ok(at('data-generate-estimate') > 0 && at('data-generate-coverage') > 0, 'the tokens and the plan are there (sources ticked, nothing blocked)');
   assert.ok(bar.includes('data-generate-estimate'), 'the tokens are in the bar, where the tour step about the cost lights them');
   assert.ok(at('class="generate-summary"') < at('data-generate-estimate') && at('data-generate-estimate') < at('data-tour="generate-submit"'), 'the count, then the tokens, then the button');
-  assert.ok(at('data-tour="generate-submit"') < at('data-generate-coverage'), 'the button comes before the plan (and its ⓘ), so Tab reaches it first');
+  assert.ok(at('data-tour="generate-submit"') < at('data-generate-coverage'), 'the button comes before the plan');
   assert.ok(at('data-generate-coverage') < at('generate-quality'), 'the note about the checks comes last');
 });
 

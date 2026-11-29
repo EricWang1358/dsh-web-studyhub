@@ -13,3 +13,9 @@ export const keepForm = (root, state, now = Date.now()) => { kept = { root, stat
 export const keptForm = (root, now = Date.now()) => kept && kept.root === root && now - kept.at < KEEP_MS ? kept.state : null;
 
 export const dropForm = () => { kept = null; };
+
+// A practice trail restores one point only when the learner follows that trail back.
+let returning = null;
+export const keepPointReturn = (root, view) => { returning = { root, view }; };
+export const keptPointReturn = root => returning?.root === root ? returning.view : null;
+export const dropPointReturn = root => { if (returning?.root === root) returning = null; };

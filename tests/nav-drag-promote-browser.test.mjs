@@ -9,7 +9,7 @@ import { launchChromium } from '../scripts/qa/browser.mjs';
 import { startNavServer } from '../scripts/qa/nav-layout.mjs';
 import { revealNavRow } from '../scripts/qa/nav-reveal.mjs';
 
-/* 「更多」 says "hold an item and drag it up to put it in the main list". The main list is full from the first day (six pages, the most it holds),
+/* 「更多」 says "hold an item and drag it up to put it in the main list". A learner can have a full main list (six pages, the most it holds),
    so the first thing a learner tries, lifting 任务 or 学习笔记 or 复习全书 up to the top, cannot land. This test is that learner, with the real
    mouse (press, hold, move in steps, release) in a wide window, in the drawer of a narrow one and on the keyboard: a full main list SAYS why on
    screen (a toast, not only the live region a screen reader hears), the live region never claims a move that did not happen, and once the learner
@@ -19,7 +19,14 @@ const FULL = /主导航最多放 6 项/;
 
 async function openSidebar(browser, running, width) {
   const context = await browser.newContext({ viewport: { width, height: 900 } });
-  await context.addInitScript(() => { try { localStorage.setItem('study-ui-language', 'zh'); localStorage.setItem('study-theme', 'dark'); } catch { /* blocked */ } });
+  await context.addInitScript((main) => {
+    localStorage.setItem('study-ui-language', 'zh');
+    localStorage.setItem('study-theme', 'dark');
+    if (!sessionStorage.getItem('seeded')) {
+      sessionStorage.setItem('seeded', '1');
+      localStorage.setItem('study-nav-order:v2', JSON.stringify({ main }));
+    }
+  }, MAIN);
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (error) => errors.push(String(error)));
@@ -78,7 +85,7 @@ for (const [label, width] of [['wide window', 1440], ['narrow window (the drawer
       assert.match(await live(page), FULL);
 
       // 2. One page goes down to its home in 「更多」 ...
-      await drag(page, 'dashboard', 'examprep');
+      await drag(page, 'dashboard', 'examhub');
       assert.deepEqual((await groups(page)).main, MAIN.slice(0, 5), 'the page went down; the main list has room');
       assert.equal((await groups(page)).exam[0], 'dashboard');
 

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { wrongDetail } from '../lib/wrong-detail.js';
 import { createOperations } from '../lib/contexts/study/operations.js';
+import { rubricInput } from '../lib/rubric-grading.js';
 
 function makeStudyOps(state) {
   const ports = {
@@ -82,7 +83,8 @@ test('wrongDetail scopes run entries by deckId in multi-deck runs, keeps legacy 
     kind: 'cloze',
     topic: 'DB',
     prompt: 'Old pre-edit prompt',
-    cloze: { text: 'Updated {{b1}} prompt text.', answers: [{ id: 'b1', value: 'MVCC' }] },
+    answer: 'Old pre-edit answer',
+    cloze: { text: 'Updated {{b1}} prompt text.', answers: [{ id: 'b1', text: 'MVCC' }] },
   };
   const clozeState = {
     decks: [{ id: 'deckA', cards: [clozeCard] }],
@@ -95,6 +97,7 @@ test('wrongDetail scopes run entries by deckId in multi-deck runs, keeps legacy 
   };
   const clozeDetail = wrongDetail(clozeState, { deckId: 'deckA', cardId: 'c-cloze' });
   assert.equal(clozeDetail.prompt, 'Updated {{b1}} prompt text.');
+  assert.equal(clozeDetail.correctAnswer, 'MVCC');
 });
 
 test('review.similar respects active run entry and explicit deckId in multi-deck runs', async () => {
@@ -137,6 +140,25 @@ test('review.similar respects active run entry and explicit deckId in multi-deck
   const resA = await handlers['review.similar']({ runId: 'run-sim', deckId: 'deckA', cardId: 'q1' });
   assert.equal(resA.item?.deckId, 'deckA');
   assert.equal(resA.item?.cardId, 'q2');
+});
+
+test('rubric grading selects the current entry or an original from the named deck when card IDs repeat', () => {
+  const card = { id: 'q1', kind: 'open', prompt: 'Explain a mutex.', answer: 'It limits concurrent access.' };
+  const run = { id: 'mixed', deckId: 'deckA', index: 0, entries: [
+    { deckId: 'deckB', card },
+    { card, feedback: { rubric: {} } },
+    { card, retry: true },
+    { card },
+    { card, feedback: { rubric: {} } },
+    { card, retry: true },
+  ] };
+  const state = { decks: [{ id: 'deckA', cards: [card] }], sources: [], runs: [run] };
+  const gradeIndex = () => rubricInput(state, { deckId: 'deckA', cardId: 'q1' }, { runId: run.id, allowDerive: true }).entryIndex;
+  assert.equal(gradeIndex(), 3, 'the ungraded original receives the grade');
+  run.entries[3].feedback = { rubric: {} };
+  assert.equal(gradeIndex(), 4, 'when all originals are graded, select the last original');
+  run.index = 2;
+  assert.equal(gradeIndex(), 2, 'an active retry receives its own grade');
 });
 
 test('review.answer in case-study exam scopes target entry by deckId and entryIndex', () => {

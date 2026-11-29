@@ -44,7 +44,7 @@ import { CHAPTER_HINT_KEY, PRACTICE_OFFER } from './practice-offers.js';
  *              daily budget is for the ones that ask it (claimProactiveTip); the three tips of the practice page (ui/guidance/practice-tips.js) are
  *              proactive but never go through the budget: they come after an answer, once each, and spend nothing of the day. Not proactive, and never hidden by the switch: the first-run line, the model-setup gate, the help of
  *              an error or an empty page, the course-setup checklist and its one 「全部完成」 confirmation (a status, not a tip).
- *   needs      (optional) 'experimental': listed only while 显示实验性功能 is on and the host has the system component (guidanceItemsFor).
+ *   needs      (optional) an edition, experiment or legacy-library condition (guidanceItemsFor).
  *   until      (optional) 'own-deck': it can never appear again once the library has a deck of its own (canComeBack).
  */
 const local = (key, match = 'exact', item) => Object.freeze({ store: 'local', key, match, ...(item ? { item } : {}) });
@@ -55,9 +55,9 @@ export const GUIDANCE_DISMISS = Object.freeze(['forever', 'per-session', 'until-
 
 export const GUIDANCE_ITEMS = Object.freeze([
   { id: 'first-run.later', kind: 'card', where: '学习库首页', title: '首页的入门三步', trigger: '还没有自己的题组时，学习库首页是入门三步；点「以后再说」后，它缩成首页里的一张小卡。', again: '还没有自己的题组时，下次打开学习库首页时', memory: local(WELCOME_PREFIX, 'prefix'), dismiss: 'forever', proactive: false, until: 'own-deck' },
-  // 步骤 3's 下一步 card (ui/study-map/NextStepCard.jsx). Not proactive: it is a status worked out from the library on every visit (the first-run line's kind), so the daily
+  // 步骤 3's 下一步 in the paper card (ui/study-map/TodayCard.jsx), a status worked out from the library on every visit, so the daily
   // budget of one tip and the master switch do not apply; 「今天先不」 hides it for the local day, and the mark is the day itself (ui/study-map/next-dismiss.js).
-  { id: 'home.next', kind: 'card', where: '学习库首页', title: '首页顶部的「下一步」卡', trigger: '发布第一个自己的题组后，首页顶部有一张卡，按你现在的情况说下一步做什么；点「今天先不」当天收起。', again: '下次打开学习库首页时', memory: local(NEXT_CARD_PREFIX, 'prefix'), dismiss: 'until-condition', proactive: false },
+  { id: 'home.next', kind: 'card', where: '学习库首页', title: '首页纸卡里的「下一步」', trigger: '学习库的纸卡按你现在的情况说下一步做什么；点「今天先不」当天收起建议。', again: '下次打开学习库首页时', memory: local(NEXT_CARD_PREFIX, 'prefix'), dismiss: 'until-condition', proactive: false },
   { id: 'setup.later', kind: 'card', where: '学习库首页 · 课程准备', title: '课程准备里点了「稍后」的步骤', trigger: '课程准备清单里点「稍后」的步骤会先收起来。', again: '下次打开学习库首页的课程准备时', memory: local(SETUP_LATER_PREFIX, 'prefix'), dismiss: 'until-condition', proactive: false },
   { id: 'setup.done', kind: 'card', where: '学习库首页 · 课程准备', title: '课程准备「全部完成」', trigger: '一门课的准备步骤都做完时，说一次就收起。', again: '这门课的准备都做完后，下次打开学习库首页时', memory: local(SETUP_DONE_PREFIX, 'prefix'), dismiss: 'forever', proactive: false },
   { id: hintItem(READER_HINTS.page), kind: 'tip', where: '阅读 · 原始 PDF', title: '提问的是哪一页', trigger: '第一次在原始 PDF 旁提问时，说明问的是哪一页、怎么换页。', again: '下次在原始 PDF 旁提问时', memory: local(HINTS_KEY, 'list', READER_HINTS.page), dismiss: 'forever', proactive: true },
@@ -71,7 +71,7 @@ export const GUIDANCE_ITEMS = Object.freeze([
   { id: 'reader.original-notice', kind: 'card', where: '阅读页', title: '「补全原文件」的说明', trigger: '打开只保存了文字的资料时，说明可以补上原文件；关掉后缩成一行。', again: '下次打开只保存了文字的资料时', memory: local(NOTICE_KEY), dismiss: 'forever', proactive: true },
   { id: 'library.topic-groups', kind: 'nudge', where: '学习库首页', title: '主题还没归入主题组', trigger: '主题多、还没归入主题组时提醒；点「稍后」后，等未归组的主题有变化再提醒。', again: '还有主题没归入主题组时，下次打开学习库首页时', memory: local(TOPIC_GROUP_LATER_PREFIX, 'prefix'), dismiss: 'until-condition', proactive: true },
   // Not proactive: a warning about losing text, not a tip; 3.5 以下 cannot be stopped from here (#487), so the tips' switches do not turn it off. 再显示一次 here brings it back.
-  { id: 'book.backup', kind: 'card', where: '学习库首页', title: '备份学习库的提醒', trigger: '这个学习库第一次有复习全书时说一次：想退回旧版前，先把学习库文件夹复制一份。', again: '下次打开学习库首页时', memory: local(BOOK_BACKUP_PREFIX, 'prefix'), dismiss: 'forever', proactive: false },
+  { id: 'book.backup', kind: 'card', where: '学习库首页', title: '备份学习库的提醒', trigger: '学习库保留了 3.5 以前写的复习全书时提醒一次：想退回旧版前，先把学习库文件夹复制一份。', again: '下次打开学习库首页时', memory: local(BOOK_BACKUP_PREFIX, 'prefix'), dismiss: 'forever', proactive: false, needs: 'legacy-book' },
   { id: 'skeleton.archify', kind: 'card', where: '知识骨架', title: '推荐用 Archify 画图', trigger: '在知识骨架页推荐开源画图工具 Archify；点「以后再说」后不再出现。', again: '下次打开知识骨架页时', memory: local(ARCHIFY_CARD_PREFIX, 'prefix'), dismiss: 'forever', proactive: true, needs: 'dsh' },
   { id: 'book.moves', kind: 'card', where: '复习全书', title: '笔记换了位置', trigger: '总纲重新整理后，说一次哪些笔记移到了新位置；点「知道了」后收成一行，列表随时能看。下次重新整理还会再说。', again: '总纲重新整理过、有笔记换了位置时，下次打开复习全书时', memory: local(BOOK_MOVES_PREFIX, 'prefix'), dismiss: 'until-condition', proactive: true },
   // The sidebar's reorder line (ui/nav-reorder-hint.js), said in the first row tooltip the learner opens and then never again. Not proactive: it is part of a
@@ -83,11 +83,12 @@ export const GUIDANCE_ITEMS = Object.freeze([
 /** The entries this learner can meet: one that `needs: 'experimental'` only while 显示实验性功能 is on AND the host has the system component (the
     gate of the 实验性功能 category, ui/settings-groups.js), and one that `needs: 'dsh'` only outside Desktop / chat-less hosts, so hidden
     items leave no trace in Settings and 重新显示全部提示 leaves their memory alone. When `!canChat`, entries carrying desktop overrides use them. */
-export const guidanceItemsFor = ({ experimental = false, system = false, canChat = true, isDesktop = false } = {}, items = GUIDANCE_ITEMS) =>
+export const guidanceItemsFor = ({ experimental = false, system = false, canChat = true, isDesktop = false, needsBookBackup = false } = {}, items = GUIDANCE_ITEMS) =>
   items
     .filter(item => {
       if (item.needs === 'experimental') return experimental === true && system === true;
       if (item.needs === 'dsh') return !isDesktop && canChat !== false;
+      if (item.needs === 'legacy-book') return needsBookBackup === true;
       return true;
     })
     .map(item => forHost(item, canChat));
@@ -161,7 +162,7 @@ export function entryProblems(item) {
   if (!GUIDANCE_KINDS.includes(item.kind)) problems.push(`kind "${item.kind}"`);
   if (!GUIDANCE_DISMISS.includes(item.dismiss)) problems.push(`dismiss "${item.dismiss}"`);
   if (typeof item.proactive !== 'boolean') problems.push('proactive is not a boolean');
-  if (item.needs !== undefined && !['experimental', 'dsh'].includes(item.needs)) problems.push(`needs "${item.needs}"`);
+  if (item.needs !== undefined && !['experimental', 'dsh', 'legacy-book'].includes(item.needs)) problems.push(`needs "${item.needs}"`);
   if (item.until !== undefined && item.until !== 'own-deck') problems.push(`until "${item.until}"`);
   for (const field of ['where', 'title', 'trigger', 'again']) if (typeof item[field] !== 'string' || !item[field].trim()) problems.push(`no ${field}`);
   const memory = item.memory;

@@ -355,9 +355,9 @@ test('W1-25: Sources decouples organize error close from dismissOrganizeProposal
       hI(ui.exports.AppContext.Provider, { value: { language: 'zh', data, host: {}, canChat: false, core: { call, act, busy: false, notify: noop } } },
         hI(ui.exports.Sources, { data, onOpenSource: noop }))));
     try {
-      // The organizer is behind 「筛选与分组」.
-      const toolsBtn = view.find((n) => n.type === 'button' && n.props?.['data-tour'] === 'sources-tools');
-      assert.ok(toolsBtn, '筛选与分组 rendered');
+      // Open the separate bulk organizer.
+      const toolsBtn = view.find((n) => n.type === 'button' && n.props?.['data-tour'] === 'sources-organize-toggle');
+      assert.ok(toolsBtn, '批量整理 rendered');
       await view.act(() => click(toolsBtn));
 
       // Select current scope and load proposals via Jev suggest

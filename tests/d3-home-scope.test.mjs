@@ -74,8 +74,8 @@ test('the home has one h1, one primary button, and the mode tabs sit before the 
   setUiLanguage('zh');
   for (const html of [home(), home([{ id: 'r', mode: 'path', scope: [], index: 1, total: 4, title: 'Today' }])]) {
     assert.equal((html.match(/<h1/g) || []).length, 1);
-    assert.equal((html.match(/class="sh-btn sh-btn--primary sh-btn--md today-go"/g) || []).length, 1);
-    assert.equal((html.match(/class="sh-btn sh-btn--primary sh-btn--md today-go"/g) || []).length, 1);
+    assert.equal((html.match(/class="sh-btn sh-btn--primary sh-btn--md[^"]*today-go/g) || []).length, 1);
+    assert.equal((html.match(/class="sh-btn sh-btn--primary sh-btn--md[^"]*today-go/g) || []).length, 1);
   }
   setUiLanguage('en');
   try { assert.doesNotMatch(home().replace(/CS3219|Patterns|Memento/g, ''), han, 'no Han in the English home'); } finally { setUiLanguage('zh'); }
@@ -87,9 +87,8 @@ test('home css: tabs and title never share a line; the resume number and its cap
   assert.match(tiers, /\.desk-intro\s*\{[^}]*flex-direction:\s*column/);
   assert.match(tiers, /\.today-count\s*\{[^}]*align-items:\s*baseline/);
   assert.match(tiers, /\.today-count strong\s*\{[^}]*line-height:\s*1\s*;/);
-  // narrow: the flattened intro gets an explicit order for every part, so nothing lands above the title by default
-  const narrow = tiers;
-  for (const part of ['course-heading', 'course-parked-line', 'today-stack', 'course-route', 'desk-mastery', 'desk-next', 'desk-also', 'desk-more', 'resume-list']) {
-    assert.match(narrow, new RegExp(`\\.${part}\\b[^{]*\\{[^}]*order:\\s*\\d+`), `${part} has an explicit order`);
-  }
+  assert.ok(tiers.includes("grid-template-areas: 'heading' 'card' 'intro'"));
+  assert.doesNotMatch(tiers, /\.desk[^{}]*\{[^}]*\border\s*:\s*\d|\.desk[^{}]*\{[^}]*display:\s*contents/);
+  const desk = home().split('data-tour="home-hero"')[1];
+  assert.ok(desk.indexOf('course-header') < desk.indexOf('today-stack') && desk.indexOf('today-stack') < desk.indexOf('desk-intro'));
 });

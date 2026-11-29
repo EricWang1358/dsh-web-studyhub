@@ -247,8 +247,8 @@ function Sections({ sections, labelOf, onPeek, peekHeld, unreadImages, visionSta
       </header>}
       <div className="reader-prose" data-study-text="true">
         {section.paragraphs.map((paragraph, index) => paged && onPeek && isFigurePlaceholder(paragraph.text)
-          ? <p key={index} className="reader-p reader-p--figure">{paragraph.text}<span className="reader-peek-mark" data-study-marker="true"><button type="button" className="reader-peek" data-peek-page={section.page} data-peek-figure="true" title={ui('看原页')}
-            onClick={event => onPeek(section.page, { figure: true, trigger: event.currentTarget })}>{ui('看原页')}</button></span></p>
+          ? <p key={index} className="reader-p reader-p--figure">{paragraph.text}<span className="reader-peek-mark" data-study-marker="true"><Button variant="surface" className="reader-peek" data-peek-page={section.page} data-peek-figure="true" title={ui('看原页')}
+            onClick={event => onPeek(section.page, { figure: true, trigger: event.currentTarget })}>{ui('看原页')}</Button></span></p>
           : paragraph.kind === 'rule'
           ? <Rule key={index} text={paragraph.text} />
           : paragraph.kind === 'footnote'

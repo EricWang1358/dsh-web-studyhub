@@ -1,4 +1,4 @@
-/* global document, getComputedStyle */
+/* global document, getComputedStyle, window */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -17,16 +17,60 @@ const bundle = await build({ stdin: { contents: `
   import React from 'react';
   import { createRoot } from 'react-dom/client';
   import App from './ui/App.jsx';
+  import Settings from './ui/Settings.jsx';
+  import { AppContext } from './ui/app/app-context.js';
+  import { fakeApp } from './tests/helpers/fake-app.mjs';
+  import { StudyServicesContext } from './ui/study-context.jsx';
+  import { useSettingsEntry } from './ui/app/use-settings-entry.js';
+  import { writeWarmSnapshot, writeWarmView } from './ui/app/warm-session.js';
   import { setUiLanguage } from './ui/i18n.js';
   import css from './ui/styles.js';
-  setUiLanguage('zh');
+  setUiLanguage(document.documentElement.lang === 'en' ? 'en' : 'zh');
   const style = document.createElement('style'); style.textContent = css; document.head.append(style);
   window.callStudy = async (action, args) => {
     const reply = await window.invokeStudy(action, args);
     if (!reply.ok) throw Object.assign(new Error(reply.error), { code: reply.code });
     return reply.value;
   };
-  createRoot(document.getElementById('root')).render(<App call={window.callStudy} />);
+  const root = createRoot(document.getElementById('root'));
+  const noop = () => {};
+  function LegacySettings({ data }) {
+    const entry = useSettingsEntry({ nav: { navigate() {} }, host: {} });
+    const ready = React.useRef(null);
+    window.openLegacySettings = (anchor) => new Promise((resolve) => {
+      ready.current = resolve;
+      entry.openSettings(anchor);
+    });
+    const act = async (name, args, callback) => {
+      const result = await window.callStudy(name, args);
+      callback?.(result);
+      return result;
+    };
+    return <div className="study-app" data-theme="light">
+      <AppContext.Provider value={fakeApp({ data, call: window.callStudy })}>
+        <StudyServicesContext.Provider value={{ call: window.callStudy, act, host: {} }}>
+          <Settings data={data} settings={data.settings} legacy="" setLegacy={noop}
+            appearance={{ language: document.documentElement.lang, onLanguage: noop, onTheme: noop,
+              onMinimal: noop, onAccent: noop, onScale: noop, onSound: noop, onFont: noop, onMotion: noop,
+              onContrast: noop, onDensity: noop, onRadius: noop, onCraft: noop, onReset: noop, onExport: () => '{}', onImport: noop }}
+            focusSection={entry.settingsFocus} onFocused={() => { entry.setSettingsFocus(''); ready.current?.(); }} />
+        </StudyServicesContext.Provider>
+      </AppContext.Provider>
+    </div>;
+  }
+  if (location.pathname === '/legacy') {
+    window.callStudy('snapshot', {}).then((data) => root.render(<LegacySettings data={{ ...data, experimental: true }} />));
+  } else if (location.pathname !== '/') {
+    const page = location.pathname.slice(1);
+    Promise.all([window.callStudy('binding.get', {}), window.callStudy('snapshot', {})]).then(([binding, data]) => {
+      const warmKey = 'direct-legacy-page';
+      writeWarmSnapshot(warmKey, { binding, data, snapshotKey: {} });
+      writeWarmView(warmKey, data.root, 'main', { page });
+      root.render(<App call={window.callStudy} host={{ warmKey }} />);
+    });
+  } else {
+    root.render(<App call={window.callStudy} />);
+  }
 `, resolveDir: process.cwd(), loader: 'jsx' }, bundle: true, write: false, platform: 'browser', format: 'iife',
   loader: { '.css': 'text' }, logLevel: 'silent' });
 
@@ -37,6 +81,8 @@ test('settings: every pane starts at one height, and the review preview\'s 熟�
   const store = new Store(join(root, 'library'));
   await store.update((state) => { state.decks.push({ id: 'deck', title: '检索练习', course: '学习方法', cards: [] }); });
   server = await createPreviewServer({ port: 0, libraryRoot: store.root, home: join(root, 'home'), model: createFakeModel() });
+  const examDate = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
+  await previewCall(server, 'course.save', { name: '学习方法', exam: { date: examDate } });
   try { browser = await launchChromium(); }
   catch (error) { skipMissingChromium(t, error); return; }
   const page = await browser.newPage({ locale: 'zh-CN', reducedMotion: 'reduce', viewport: { width: 1440, height: 900 } });
@@ -53,7 +99,7 @@ test('settings: every pane starts at one height, and the review preview\'s 熟�
   await page.getByRole('button', { name: '设置', exact: true }).first().click({ timeout: 30000 });
   await page.locator('.settings-nav__item').first().waitFor();
   const categories = await page.locator('.settings-nav__item').evaluateAll((items) => items.map((item) => item.dataset.category));
-  assert.ok(categories.includes('courses') && categories.includes('data'));
+  assert.deepEqual(categories, ['appearance', 'model', 'practice', 'generation', 'courses', 'materials', 'profile', 'data', 'advanced']);
   const gaps = {};
   for (const id of categories) {
     await page.locator(`.settings-nav__item[data-category="${id}"]`).click();
@@ -65,7 +111,7 @@ test('settings: every pane starts at one height, and the review preview\'s 熟�
   }
   assert.deepEqual(Object.entries(gaps).filter(([, gap]) => gap !== 0), [], `every pane's title sits at the top of the pane: ${JSON.stringify(gaps)}`);
 
-  await page.locator('.settings-nav__item[data-category="data"]').click();
+  await page.locator('.settings-nav__item[data-category="practice"]').click();
   await page.locator('.sm2-series.is-good circle').first().waitFor();
   for (const theme of ['light', 'dark']) for (const accent of [null, 'jade', 'ochre', 'graphite', 'plum']) {
     const colours = await page.evaluate(async ([nextTheme, nextAccent]) => {
@@ -91,6 +137,54 @@ test('settings: every pane starts at one height, and the review preview\'s 熟�
     assert.equal(colours.dot, colours.key, `${at}: the dots are the key's colour`);
     assert.equal(colours.line, colours.faded, `${at}: the line is --ok at the stroke strength`);
     assert.equal(colours.days, colours.ink, `${at}: the day numbers are --ok's text token`);
+  }
+  assert.deepEqual(errors, []);
+
+  const legacy = [
+    ...['settings-appearance', 'settings-appearance-lite', 'settings-appearance-language', 'settings-appearance-theme',
+      'settings-appearance-minimal', 'settings-appearance-accent', 'settings-appearance-scale', 'settings-appearance-sound',
+      'settings-appearance-font', 'settings-appearance-motion', 'settings-appearance-contrast', 'settings-appearance-density',
+      'settings-appearance-radius', 'settings-appearance-craft', 'settings-appearance-reset', 'settings-appearance-transfer',
+      'settings-science'].map((anchor) => [anchor, 'appearance']),
+    ['settings-model', 'model'],
+    ['settings-practice', 'practice'], ['settings-data', 'practice'], ['settings-exam-alignment', 'practice'],
+    ['settings-generation', 'generation'], ['settings-generation-time', 'generation'], ['settings-daily-recap', 'generation'],
+    ['settings-courses', 'courses'], ['settings-exam-prep', 'courses'],
+    ['settings-mineru', 'materials'], ['settings-marker', 'materials'], ['settings-extensions', 'materials'],
+    ['settings-audio', 'materials'], ['settings-live-pause', 'materials'],
+    ['settings-profile', 'profile'], ['settings-sample', 'profile'], ['settings-guidance', 'profile'],
+    ['settings-backup', 'data'], ['settings-legacy-import', 'data'], ['settings-update', 'data'], ['settings-diagnostic', 'data'],
+    ['settings-usage', 'advanced'], ['settings-experimental', 'advanced'], ['settings-jev', 'advanced'],
+  ];
+  for (const [lang, width] of [['zh', 1440], ['en', 420]]) {
+    const linked = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: 'reduce' });
+    linked.on('pageerror', (error) => errors.push(error.message));
+    await linked.exposeFunction('invokeStudy', async (action, args) => {
+      try { return { ok: true, value: await previewCall(server, action, args) }; }
+      catch (error) { return { ok: false, error: error.message, code: error.code }; }
+    });
+    await linked.route('**/*', (route) => route.request().isNavigationRequest() && route.request().url().startsWith('http://settings-panes.test/')
+      ? route.fulfill({ contentType: 'text/html; charset=utf-8', body: `<!doctype html><html lang="${lang}"><meta charset="utf-8"><div id="root"></div>` })
+      : route.abort());
+    await linked.goto('http://settings-panes.test/legacy');
+    await linked.addScriptTag({ content: bundle.outputFiles[0].text });
+    await linked.waitForFunction(() => typeof window.openLegacySettings === 'function');
+    for (const [anchor, category] of legacy) {
+      await linked.evaluate((value) => window.openLegacySettings(value), anchor);
+      await linked.locator(`[data-category="${category}"][aria-current="page"]`).waitFor();
+      await linked.locator(`.settings-pane [data-tour="${anchor}"]`).first().waitFor();
+    }
+    await linked.locator('[data-category="practice"]').click();
+    const switches = linked.locator('.settings-pane input[name]');
+    const names = await switches.evaluateAll((items) => items.map((item) => item.name));
+    assert.equal(names.some((name) => ['studyChainRecipes', 'examPostmortemBridge', 'companionSlideCheck', 'readerDoubtLedger',
+      'wrongbookClinic', 'lookBackBlindRecall', 'notesPracticeBridge', 'outlineGapLens'].includes(name)), false, lang);
+    for (const [route, selector] of [['outline', '.outline-page h1'], ['examprep', '.page.exam-prep h1']]) {
+      await linked.goto(`http://settings-panes.test/${route}`);
+      await linked.addScriptTag({ content: bundle.outputFiles[0].text });
+      await linked.locator(selector).first().waitFor();
+    }
+    await linked.close();
   }
   assert.deepEqual(errors, []);
 });

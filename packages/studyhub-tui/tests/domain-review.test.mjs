@@ -1143,9 +1143,11 @@ describe('Round 53: RoundSummary Post-Round Coaching Debrief (coach.debrief) wit
         { timeoutMs: 10_000, label: 'zh ReviewView 1-card flashcard ready' },
       );
 
+      const grade4Zh = Helpers.FSRS_GRADES.find((g) => g.grade === 4)?.compactZh;
+      assert.ok(grade4Zh, 'review-helpers must re-export the shared FSRS grade labels');
       tty.send(' ');
       await tty.waitFor(
-        (s) => s.includes('答案与解析') && s.includes('良好'),
+        (s) => s.includes('答案与解析') && s.includes(`4 ${grade4Zh}`),
         { timeoutMs: 8_000, label: 'zh ReviewView revealed' },
       );
 
