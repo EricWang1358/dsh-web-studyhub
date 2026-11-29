@@ -63,7 +63,7 @@ const Row = memo(function Row({ row, data, tabStop, bodyId, pick, papers, unbuil
         </Button>
         {row.kind === 'part' && unbuilt?.has(node.id) && <Badge size="sm" className="outline-row__tier" data-unbuilt="">{ui('未生成')}</Badge>}
         {papers > 0 && node.tier && <Badge size="sm" tone={node.tier === 'must' ? 'warning' : 'neutral'} className="outline-row__tier">{tierText(node, papers)}</Badge>}
-        <MasteryLine className="outline-row__mastery" summary={node.summary} title={title} />
+        <MasteryLine className="outline-row__mastery" summary={node.summary} title={title} focusable={false} />
         {node.total > 0 && <Button size="sm" variant="secondary" iconEnd="arrow-right" className="outline-row__practice" lock={busy} onClick={() => onPractice(row)}>{practiceLabel(node.resume)}</Button>}
         {onGoGenerateRow && canGenerateRow(row) && <Button size="sm" variant="link" iconEnd="arrow-right" className="outline-row__generate" lock={busy} onClick={() => onGoGenerateRow(row)}>{ui('去出题')}</Button>}
       </div>
