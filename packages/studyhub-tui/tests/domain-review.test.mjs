@@ -1145,7 +1145,7 @@ describe('Round 53: RoundSummary Post-Round Coaching Debrief (coach.debrief) wit
 
       tty.send(' ');
       await tty.waitFor(
-        (s) => s.includes('答案与解析') && s.includes('良好'),
+        (s) => s.includes('答案与解析') && s.includes('4 熟练'),
         { timeoutMs: 8_000, label: 'zh ReviewView revealed' },
       );
 

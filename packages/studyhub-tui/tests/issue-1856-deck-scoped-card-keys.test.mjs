@@ -480,7 +480,7 @@ describe('Issue #1856 — RoundSummary deck-scoped missedCards fallback', () => 
         }),
       );
       const clozeFrame = await tty.waitFor((s) => s.includes('Water formula is'), 2500, 'cloze fallback summary');
-      assert.match(clozeFrame, /#1 \[Good\] Water formula is/, 'cloze entry with empty prompt must fall back to card.cloze.text');
+      assert.match(clozeFrame, /#1 \[Fluent\] Water formula is/, 'cloze entry with empty prompt must fall back to card.cloze.text');
     } finally {
       inst.unmount();
     }

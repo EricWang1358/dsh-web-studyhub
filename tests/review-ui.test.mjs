@@ -15,6 +15,26 @@ new Function("require", "module", "exports", compiled.outputFiles[0].text)(creat
 const Review = module.exports.default;
 const { formatAssistTaskSummary, ReviewToolbar, asksWhatTheSourceSays, setUiLanguage } = module.exports;
 const reviewEl = (old) => reviewElement(Review, module.exports.StudyServicesContext, old);
+
+/* The same page with its toolbar's 更多 already open, so a static render shows what the page itself puts in the menu. Only the practice page's import of
+   the toolbar is swapped, for the real toolbar with moreDefaultOpen; every prop is the page's own. */
+let openMorePage;
+async function renderWithMoreOpen(old) {
+  openMorePage ??= (async () => {
+    const out = await build({ stdin: { contents: "export { default } from './ui/Review.jsx'; export { StudyServicesContext } from './ui/study-context.jsx';", resolveDir: process.cwd() },
+      bundle: true, write: false, platform: "node", format: "cjs", external: ["react"], loader: { ".css": "text" }, logLevel: "silent",
+      plugins: [{ name: "open-review-more", setup(builder) {
+        builder.onResolve({ filter: /\/ReviewToolbar\.jsx$/ }, (args) => /QuestionRun\.jsx$/.test(args.importer) ? { path: "open-more", namespace: "open-more" } : undefined);
+        builder.onLoad({ filter: /.*/, namespace: "open-more" }, () => ({ resolveDir: process.cwd(), loader: "js",
+          contents: "import React from 'react'; import Toolbar from './ui/ReviewToolbar.jsx'; export default (props) => React.createElement(Toolbar, { ...props, moreDefaultOpen: true });" }));
+      } }] });
+    const loaded = { exports: {} };
+    new Function("require", "module", "exports", out.outputFiles[0].text)(createRequire(import.meta.url), loaded, loaded.exports);
+    return loaded.exports;
+  })();
+  const page = await openMorePage;
+  return renderToStaticMarkup(reviewElement(page.default, page.StudyServicesContext, old));
+}
 function render(kind, revealed, runPatch = {}, dataPatch = {}) {
   const card = { id: "q", kind, topic: "Context", prompt: "Who processes payments?",
     options: [{ id: "a", text: "Payment System" }],
@@ -243,7 +263,6 @@ test("each Q&A of a card offers 出成前置题 and 出成独立题; a failed �
   assert.match(typed, /<button[^>]*>改一改再提交<\/button>/, "a typed knowledge point can be edited first");
 });
 test("a stem that asks what the source says leads to its one-click fix in 修题's menu, and a normal question does not", async () => {
-  const { readFileSync } = await import("node:fs");
   const run = { id: "r", index: 0, total: 2, mode: "path", card: { id: "q", kind: "flashcard", topic: "API", prompt: "", options: [] }, feedback: null };
   // The fix is one item of 更多 (#1752 took the sentence under the card away), offered only when the stem asks what the source says.
   const toolbar = (prompt, patch = {}) => renderToStaticMarkup(React.createElement(module.exports.StudyServicesContext.Provider, { value: { busy: false } },
@@ -260,9 +279,19 @@ test("a stem that asks what the source says leads to its one-click fix in 修题
   const exam = toolbar("资料说了什么？", { mode: "exam" });
   assert.doesNotMatch(exam, /review\.voice-fix|改成概念或情景题/, "no fix in an exam");
   // And the page offers it from the same check, in the same menu.
-  const questionRunSrc = readFileSync(new URL("../ui/review/QuestionRun.jsx", import.meta.url), "utf8");
-  assert.match(questionRunSrc, /onImproveVoice=\{!runningTask && asksWhatTheSourceSays\(run\.card\?\.prompt\)/);
-  assert.doesNotMatch(questionRunSrc, /voice-hint/, "the sentence under the card is gone");
+  const page = (prompt, patch = {}) => renderWithMoreOpen({
+    run: { ...run, card: { ...run.card, prompt }, revealed: false, solution: null }, data: { sources: [] }, host: {}, choice: false, isCloze: false,
+    selected: [], clozeValues: {}, shellTitle: "Review", busy: false, assistCard() {}, ...patch,
+  });
+  const badPrompt = "API 返回 4xx 与 5xx 时，资料用什么基本区别帮助开发者定位问题？";
+  const badPage = await page(badPrompt);
+  assert.match(badPage, /data-usage="review\.voice-fix"/);
+  assert.match(badPage, /<span class="sh-menu__label">改成概念或情景题<\/span>/);
+  assert.doesNotMatch(badPage, /voice-hint/, "the sentence under the card is gone");
+  assert.doesNotMatch(await page("4xx 与 5xx 有什么基本区别？"), /review\.voice-fix|改成概念或情景题/, "a normal question gets no fix");
+  const fixing = await page(badPrompt, { assistTasks: [{ id: "t", cardId: "q", mode: "improve", status: "running", message: "" }] });
+  assert.match(fixing, /<span class="sh-menu__label">写笔记<\/span>/, "the menu itself is drawn");
+  assert.doesNotMatch(fixing, /review\.voice-fix/, "no second fix while one is already running on this card");
 });
 
 test("multi-choice shows selection count and 清空 link; multi-blank cloze counts filled blanks; open shows char hint (#1, #31, #32, #33)", () => {
@@ -585,18 +614,18 @@ test("QuestionPlace shows source document/chapter in normal mode, hides in exam/
   assert.doesNotMatch(completeHtml, /data-review-place/);
 
   // Coexists with 知识骨架: it is one entry of the toolbar's 更多 now (#1752), so the place row is not crowded by a second control.
-  const bothHtml = renderToStaticMarkup(reviewEl({
+  const bothParts = {
     run: { id: "r-both", index: 0, total: 2, card: { id: "q-b", kind: "quiz", topic: "Arch", prompt: "Prompt?", options: [{ id: "a", text: "A" }] }, cardPlace },
     data: { sources: [docSource], skeletons: [{ id: "sk-1", title: "Arch Skeleton", cardIds: ["q-b"] }] },
     host: {}, choice: true, selected: [], clozeValues: {}, shellTitle: "Arch", busy: false,
     onOpenOutline: () => {}, openSkeleton: () => {},
-  }));
+  };
+  const bothHtml = renderToStaticMarkup(reviewEl(bothParts));
   assert.match(bothHtml, /data-review-place=""/);
   assert.match(bothHtml, /data-tour="review-more"/, 'the 更多 trigger is there to hold it');
   assert.doesNotMatch(bothHtml, /<button[^>]*>知识骨架<\/button>/, 'and no second skeleton button stands in the place row');
-  const { readFileSync: readSrc } = await import("node:fs");
-  const reviewSrc = readSrc(new URL("../ui/Review.jsx", import.meta.url), "utf8");
-  assert.match(reviewSrc, /\{ id: "card-skeleton", label: ui\("知识骨架"\)/, 'the skeleton stays one entry of 更多 when the card is in one');
+  assert.match(await renderWithMoreOpen(bothParts), /<span class="sh-menu__label">知识骨架<\/span>/, 'the skeleton stays one entry of 更多 when the card is in one');
+  assert.doesNotMatch(await renderWithMoreOpen({ ...bothParts, data: { sources: [docSource], skeletons: [] } }), /知识骨架/, 'and there is no such entry when the card is in none');
 
   // One-shot outline target helpers in ui/outline/model.js
   keepOutline("/lib", "Arch", { target: "pdf:doc-1#1", leafKey: "bk:leaf-1" });
