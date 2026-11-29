@@ -31,7 +31,7 @@ test('an unusable review request is refused before any job record, model request
     ['owner-less', /没有校对记录/], ['holed', /部分分卷已被删除/], ['talk-1', /没有待复核的存疑处/]])
     await assert.rejects(lib.service.call('audio.corrections.review', { sourceId }), message);
   const noModel = await lib.open({ complete: undefined });
-  await assert.rejects(noModel.call('audio.corrections.review', { sourceId: 'has-pending' }), /当前没有可用的对话模型/);
+  await assert.rejects(noModel.call('audio.corrections.review', { sourceId: 'has-pending' }), /当前没有可用的生成模型/);
   assert.deepEqual([lib.log, (await lib.service.call('snapshot')).jobs, (await lib.state()).inbox, await lib.ledger()], [[], [], [], null]);
 });
 

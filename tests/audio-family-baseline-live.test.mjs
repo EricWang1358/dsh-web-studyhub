@@ -35,7 +35,7 @@ test('a live class that cannot be saved is refused before any job record, model 
   await writeSaved(empty.root, { id: ID, title: 'Databases week 5', segments: [{ id: 1, t: 0, en: SENTENCES[0], zh: '译', zhState: 'done' }] });
   empty.service.runtime.liveSessions.unregister(empty.root, ID);
   const noModel = await empty.open({ complete: undefined });
-  await assert.rejects(noModel.call('live.save', { id: ID, proofread: true }), /当前没有可用的对话模型/);
+  await assert.rejects(noModel.call('live.save', { id: ID, proofread: true }), /当前没有可用的生成模型/);
   await noModel.call('audio.settings.set', { textProvider: 'gemini' });
   await assert.rejects(noModel.call('live.save', { id: ID, proofread: true }), /还没有配置 Gemini API 密钥/);
   assert.deepEqual([empty.log, (await noModel.call('snapshot')).jobs, (await empty.state()).inbox, await empty.ledger()], [[], [], [], null]);

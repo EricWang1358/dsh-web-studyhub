@@ -6,6 +6,7 @@ import { DEFAULT_LOCAL_MODEL, LOCAL_MODELS } from '../lib/live-local-models.js';
 import { useLiveEffect } from './use-async.js';
 import { usePolling } from './use-polling.js';
 import { StudyServicesContext, useStudy } from './study-context.jsx';
+import { refreshQuery } from './host-query-store.js';
 import { sizeLabel } from './mineru-flow.js';
 import { VC_REDIST_URL } from './mineru-install-flow.js';
 import { LOCAL_STATUS, installArgs, localCardState, localFix, localProgress, localStageName, localStageStates, localTip } from './live-local-flow.js';
@@ -93,6 +94,8 @@ export default function LiveLocalCard({ call: given, settings = false, initialSt
   const remove = async () => {
     const result = await call('live.local.uninstall', { confirm: true, ...modelArgs });
     setStatus(result);
+    // Removing the chosen model moved the choice to the other installed one (written to the audio settings): whoever reads them, and the voice button's readiness, ask again.
+    void refreshQuery(call, 'audio.settings.get', {}).catch(() => {});
     toast.success(uiFormat('已删除，移除了 {0} 里 StudyHub 创建的内容。', [(result.removedFolders || []).join('、')]));
   };
   const fix = action => {
