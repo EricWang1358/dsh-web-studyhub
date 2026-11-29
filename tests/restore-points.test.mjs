@@ -458,7 +458,8 @@ test('#892: BackupSection Playwright layout & 2-step InlineConfirm restore at 12
     await settingsBtn.waitFor({ timeout: 20000 });
     await settingsBtn.click();
 
-    const dataTab = page.locator('.settings-nav__item', { hasText: spec.lang === 'en' ? /Import|Backup|Data/i : /导入、计划与备份/ }).first();
+    // 备份、导入与更新 are one category (the nine of ui/settings-groups.js).
+    const dataTab = page.locator('.settings-nav__item[data-category="data"]', { hasText: spec.lang === 'en' ? /Backup, import and updates/ : /备份导入与更新/ });
     await dataTab.waitFor({ timeout: 20000 });
     await dataTab.click();
 
