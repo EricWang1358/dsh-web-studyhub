@@ -27,6 +27,11 @@ test('slides that hold only their heading and the line every slide repeats are l
   assert.deepEqual(plan.unread, [{ title: '课件1', slides: true, pages: [3, 4, 5, 6, 7, 8], total: 8 }]);
 });
 
+test('a converter\u2019s figure mark is not a page\u2019s own words', () => {
+  const plan = planOf(deck('book', pages(4, page => `[Figure]\n\n![](doc:img-${page})\n${page}`), { format: 'pdf' }));
+  assert.deepEqual(plan.unread, [{ title: '课件1', slides: false, pages: [1, 2, 3, 4], total: 4 }]);
+});
+
 test('a slide with words, a formula or a table of its own is read', () => {
   const kinds = { 1: '## 第 1 页\n\n$x(n)$', 2: '## 第 2 页\n\n| N |\n| --- |\n| 8 |', 3: full(3), 4: '## 第 4 页\n\n备注：\n这一页重点考圆周卷积的计算步骤。' };
   assert.deepEqual(planOf(deck('dsp', kinds)).unread, []);
