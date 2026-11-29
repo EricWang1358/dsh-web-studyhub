@@ -3,6 +3,7 @@ import { PAGE_EVIDENCE_MAX, PAGE_RANGE_EVIDENCE_MAX } from '../../lib/ask-prompt
 import { isSlideFormat } from '../../lib/office/limits.js';
 import { listText } from './message.js';
 import { nameData, say } from './say.js';
+import { VISUAL_NAMES, namedVisuals } from '../unread-visuals.js';
 
 /* 发给主会话 from the reader's 原始 PDF view (issue #456) and 阅读 view unread-image handoff (#1457): one page or slide of a material, for what the built-in page question cannot do (a figure, a chart, SmartArt, a formula drawn
    as a picture, a scanned page). The message carries the material's name, the page/slide number, its saved text (cut at the same cap as the built-in
@@ -29,8 +30,6 @@ const originalNote = (original, page, range, slide, language) => {
   const key = slide ? (range ? ORIGINAL_WORDS.slideRange : ORIGINAL_WORDS.slide) : (range ? ORIGINAL_WORDS.range : ORIGINAL_WORDS.page);
   return say(language, key, [nameData(original.path), page]);
 };
-
-const VISUAL_NAMES = Object.freeze({ image: '图片', chart: '图表', smartart: 'SmartArt 图形' });
 
 function unreadVisualsNote({ unreadImages, visuals, slide }, language) {
   if (!unreadImages && !visuals.length) return '';
@@ -62,7 +61,7 @@ export function pageQuestionPrompt({
 }, language = getUiLanguage()) {
   const all = String(text ?? ''), kept = all.slice(0, range ? PAGE_RANGE_EVIDENCE_MAX : PAGE_EVIDENCE_MAX), cut = kept.length < all.length;
   const stagedPaths = (Array.isArray(stagedImages) ? stagedImages : []).map(item => String(item ?? '').trim()).filter(Boolean);
-  const visuals = [...new Set((Array.isArray(omittedVisuals) ? omittedVisuals : []).filter(kind => Object.hasOwn(VISUAL_NAMES, kind)))];
+  const visuals = namedVisuals(omittedVisuals);
   const slide = isSlideFormat(format);
   // A screenshot would block the message on a model the host says takes no image: nobody is invited to paste one there.
   // Staged page images already live on disk for agy CLI / external agents, so no screenshot-paste tail is added either.

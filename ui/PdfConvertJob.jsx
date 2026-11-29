@@ -10,6 +10,7 @@ import { megabytes } from '../lib/office/limits.js';
 import { HISTORY_PAGE, groupHistoryByDay, historyRefreshKey, pageRange, isConvertJob } from './mineru-flow.js';
 import CompactJobCard from './tasks/CompactJobCard.jsx';
 import { followUpLink } from './job-follow-up.js';
+import { pageListText } from './unread-visuals.js';
 import { ConvertEditDialog, HELD_ENTRY, HeldEntry } from './ConvertEdit.jsx';
 import { HandOff } from './hand-off/HandOff.jsx';
 import { DiagnosticBar } from './install/DiagnosticActions.jsx';
@@ -82,12 +83,6 @@ function PdfConvertJob({ job, send, onOpenSources, onOpenSettings, onChanged, on
  * What the 任务 console shows of a PDF conversion beyond the timeline: the 运行环境 (what does the work), the window in hand with the service's own state,
  * the pace and what is left, and the windows done and to come. The card on the page says none of this; it is the same text the card used to carry.
  */
-const pageListText = (pages) => {
-  const list = Array.isArray(pages) ? pages.filter(Number.isInteger) : [];
-  if (list.length <= 6) return list.join(ui('、'));
-  return uiFormat('{0} 等 {1} 处', [list.slice(0, 5).join(ui('、')), list.length]);
-};
-
 export function PdfDetail({ job, expandChunks, onChanged }) {
   useInjectCss(css, 'study-mineru');
   const { refresh } = useStudy();

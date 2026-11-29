@@ -8,6 +8,7 @@ import { isSlideFormat } from '../../../lib/office/limits.js';
 import { pagePicture, useVisionState, VISION_UNSUPPORTED_NOTICE } from '../PageAsk.jsx';
 import { lineBreakPieces, headingMark } from './text-sections.js';
 import { isFigurePlaceholder } from '../peek/peek-logic.js';
+import { VISUAL_NAMES, namedVisuals } from '../../unread-visuals.js';
 import { splitStudyMath } from '../../study-media.js';
 import { formulaClass } from './formula.js';
 import { FormulaWatch, formulaDrawing, useFormulaShown } from './lazy-formulas.js';
@@ -70,11 +71,8 @@ function Furniture({ paragraph }) {
   })}</p>;
 }
 
-const VISUAL_LABELS = Object.freeze({ image: '图片', chart: '图表', smartart: 'SmartArt 图形' });
-
 function omittedVisualsLabel(visuals) {
-  const list = [...new Set((Array.isArray(visuals) ? visuals : []).filter(kind => Object.hasOwn(VISUAL_LABELS, kind)))];
-  return list.map(kind => ui(VISUAL_LABELS[kind])).join(ui('、'));
+  return namedVisuals(visuals).map(kind => ui(VISUAL_NAMES[kind])).join(ui('、'));
 }
 
 function unreadNoticeText({ page, format, skipped, omittedVisuals, canRenderImage }) {

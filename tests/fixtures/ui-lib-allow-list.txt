@@ -116,4 +116,5 @@ lib/study-image-policy.js
 lib/study-progress.js
 lib/symbolic-proof.js
 lib/token-usage.js
+lib/unread-visuals.js
 lib/usage-registry.js

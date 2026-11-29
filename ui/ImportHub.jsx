@@ -28,6 +28,7 @@ import { failedImportInput, lastingFailures, rejectedFilesInput } from './import
 import { CUSTOM_BOOK_LABEL, customOfferOf, customOffered, markCustomOffered } from './custom-entry.js';
 import IndexHint from './IndexHint.jsx';
 import { hintDocOf } from './index-hint.js';
+import { pageListText } from './unread-visuals.js';
 
 /* The one way to add material (O-3, O-4, P19–P21, P05). The course is one line
    (the current course, or what the learner chose, or the course a file name
@@ -252,12 +253,6 @@ export function importSummary(results) {
     ...(conversions.length ? { conversions } : {}) };
 }
 
-function formatPageList(pages) {
-  const list = Array.isArray(pages) ? pages.filter(Number.isInteger) : [];
-  if (list.length <= 6) return list.join(ui('、'));
-  return uiFormat('{0} 等 {1} 处', [list.slice(0, 5).join(ui('、')), list.length]);
-}
-
 /** The confirmation toast: “已导入「X」（N 页）” and what else happened. */
 export function importDoneMessage({ documents = [], decks = [], conversions = [] } = {}) {
   const parts = [];
@@ -270,13 +265,13 @@ export function importDoneMessage({ documents = [], decks = [], conversions = []
     const slide = isSlideFormat(document.format);
     if (document.skippedPages?.length) {
       parts.push(slide
-        ? uiFormat('第 {0} 张仅含图片或没有文字已跳过', [formatPageList(document.skippedPages)])
-        : uiFormat('第 {0} 页仅含图片或没有文字已跳过', [formatPageList(document.skippedPages)]));
+        ? uiFormat('第 {0} 张仅含图片或没有文字已跳过', [pageListText(document.skippedPages)])
+        : uiFormat('第 {0} 页仅含图片或没有文字已跳过', [pageListText(document.skippedPages)]));
     }
     if (document.imagePages?.length) {
       parts.push(slide
-        ? uiFormat('第 {0} 张含未识别图片或图表，可在阅读器发给主会话或 agy CLI', [formatPageList(document.imagePages)])
-        : uiFormat('第 {0} 页含未识别图片，可在阅读器发给主会话或 agy CLI', [formatPageList(document.imagePages)]));
+        ? uiFormat('第 {0} 张含未识别图片或图表，可在阅读器发给主会话或 agy CLI', [pageListText(document.imagePages)])
+        : uiFormat('第 {0} 页含未识别图片，可在阅读器发给主会话或 agy CLI', [pageListText(document.imagePages)]));
     }
   } else if (documents.length > 1) {
     parts.push(uiFormat('已导入 {0} 份资料', [documents.length]));
@@ -360,12 +355,12 @@ export function itemDetail(item) {
     ? (result.sourceIds.length === 1 ? ui('PowerPoint · 1 页') : uiFormat('PowerPoint · {0} 页', [result.sourceIds.length]))
     : sourceFormatLabel({ format: result.format, sourceIds: result.sourceIds });
   const said = result.skippedPages?.length
-    ? uiFormat('{0} · 第 {1} 页没有文字，已跳过', [label, formatPageList(result.skippedPages)])
+    ? uiFormat('{0} · 第 {1} 页没有文字，已跳过', [label, pageListText(result.skippedPages)])
     : uiFormat('{0} · 已保存到资料', [label]);
   const unread = result.imagePages?.length
     ? (slide
-      ? uiFormat('第 {0} 张含未识别图片或图表', [formatPageList(result.imagePages)])
-      : uiFormat('第 {0} 页含未识别图片', [formatPageList(result.imagePages)]))
+      ? uiFormat('第 {0} 张含未识别图片或图表', [pageListText(result.imagePages)])
+      : uiFormat('第 {0} 页含未识别图片', [pageListText(result.imagePages)]))
     : '';
   // A converted book that left out lines repeated on most pages says so; its row offers 恢复 (ui/RepeatedNote.jsx).
   const removed = result.restored ? ui('已放回这些重复的行。') : repeatedText(result.repeated);

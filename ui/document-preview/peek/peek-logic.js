@@ -113,9 +113,8 @@ export function peekStatus(document) {
   return { kind: issue.kind, message: issue.message || '', canAttach: true };
 }
 
-const PLACEHOLDER = /^(?:\[(?:Figure|图|图片)\]|!\[[^\]]*\]\(doc:[^)\s]*\))$/;
-/** A lone figure marker of the text (the converter's [Figure], or the doc: image block it names): the text has no picture there. */
-export const isFigurePlaceholder = value => typeof value === 'string' && PLACEHOLDER.test(value.trim());
+/** A lone figure marker of the text (the converter's [Figure], or the doc: image block it names): the text has no picture there (lib/unread-visuals.js). */
+export { isFigurePlaceholder } from '../../../lib/unread-visuals.js';
 
 /**
  * The images of a drawn page that pdf.js could not decode: when it cannot (a decoder it was not given, a damaged stream) it warns, keeps `null`
