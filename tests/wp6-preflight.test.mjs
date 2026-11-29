@@ -1,9 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { StudyService } from "../lib/service.js";
+import { assertImportSettings } from "../lib/audio-settings.js";
+import { providerStatus } from "../lib/audio-preflight.js";
+import { singleAudioDefinition } from "../lib/contexts/audio/jobs/single-import.js";
+import { batchAudioDefinition } from "../lib/contexts/audio/jobs/batch-import.js";
 import { checkpoints, finishTranscript } from "../lib/audio-import.js";
 import { localizeAppMessage } from "../lib/application-messages.js";
 
@@ -12,7 +16,7 @@ import { localizeAppMessage } from "../lib/application-messages.js";
 
 const SF = "sk-siliconflowkey00000000000000004", PAID = "PAID_KEY_0000000000000000002";
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status });
-const ENV = /GEMINI_|GROQ_API|SILICONFLOW_API|_API_KEY|FFMPEG_PATH|titleZh|titleEn/;
+const ENV = /GEMINI_|GROQ_API|SILICONFLOW_API|_API_KEY|FFMPEG_PATH|titleZh|titleEn|siliconflowKey|freeKey|paidKey|groqKey|textProvider/;
 
 const wav = (seconds, fill = 1, rate = 8000) => {
   const data = Buffer.alloc(Math.round(seconds * rate) * 2, fill), header = Buffer.alloc(44);
@@ -173,4 +177,103 @@ test("a failed part heading never surfaces field names: the part is titled after
   assert.ok(warnings.includes("第 1 部分的小标题没有生成，已用文件名代替"), warnings.join(" | "));
   assert.equal(localizeAppMessage(warnings[0]), "No heading was generated for part 1; the file name is used instead");
   for (const text of warnings) assert.doesNotMatch(text, ENV);
+});
+
+test("assertImportSettings and providerStatus agree on text readiness across auto, gemini, host, and SiliconFlow-only", () => {
+  const sfAuto = { siliconflowKey: SF, textProvider: "auto" };
+  assert.throws(() => assertImportSettings(sfAuto, { hostModel: false }), (error) => {
+    assert.match(error.message, /硅基流动只用于转写/);
+    assert.doesNotMatch(error.message, ENV);
+    assert.doesNotMatch(localizeAppMessage(error.message), ENV);
+    return true;
+  });
+  assert.deepEqual([providerStatus(sfAuto, { hostModel: false }).transcription, providerStatus(sfAuto, { hostModel: false }).text], [true, false]);
+
+  // Guardrail: SiliconFlow + host model with textProvider='auto' MUST stay allowed.
+  assert.equal(assertImportSettings(sfAuto, { hostModel: true }), sfAuto);
+  assert.deepEqual([providerStatus(sfAuto, { hostModel: true }).transcription, providerStatus(sfAuto, { hostModel: true }).text], [true, true]);
+
+  // Explicit textProvider='gemini' without a text key is refused even when a host model is connected.
+  const sfGemini = { siliconflowKey: SF, textProvider: "gemini" };
+  assert.throws(() => assertImportSettings(sfGemini, { hostModel: true }), (error) => {
+    assert.match(error.message, /硅基流动只用于转写/);
+    assert.doesNotMatch(error.message, ENV);
+    return true;
+  });
+  assert.deepEqual([providerStatus(sfGemini, { hostModel: true }).transcription, providerStatus(sfGemini, { hostModel: true }).text], [true, false]);
+  const sfGeminiWithLocal = providerStatus(sfGemini, { hostModel: true, liveLocal: { supported: true, ready: true } });
+  assert.deepEqual([sfGeminiWithLocal.transcription, sfGeminiWithLocal.text, sfGeminiWithLocal.live], [true, false, true]);
+
+  // Explicit textProvider='host' without a host model is refused with the host-model message.
+  const paidHost = { paidKey: PAID, textProvider: "host" };
+  assert.throws(() => assertImportSettings(paidHost, { hostModel: false }), /当前没有可用的对话模型/);
+  assert.deepEqual([providerStatus(paidHost, { hostModel: false }).transcription, providerStatus(paidHost, { hostModel: false }).text], [true, false]);
+});
+
+test("single audio.import refuses SiliconFlow-only without host model and explicit gemini without text key before any job, manifest, request or inbox", async (t) => {
+  for (const [label, options] of [
+    ["SiliconFlow only without host model", { keys: { siliconflowKey: SF, textProvider: "auto" } }],
+    ["explicit textProvider gemini with SiliconFlow only even with host model", { keys: { siliconflowKey: SF, textProvider: "gemini" }, complete: textModel }],
+  ]) {
+    const { dir, service, file, calls } = await fixture(t, options);
+    const clip = await file("lecture.wav", wav(2));
+    const pre = await service.call("audio.preflight", { files: [{ path: clip }] });
+    assert.deepEqual([pre.transcription, pre.text], [true, false], `${label}: preflight reports transcription ready but text not ready`);
+    assert.equal(calls.length, 0, `${label}: preflight stays read-only`);
+
+    await assert.rejects(service.call("audio.import", { path: clip }), (error) => {
+      assert.match(error.message, /硅基流动只用于转写/, label);
+      assert.doesNotMatch(error.message, ENV, label);
+      return true;
+    });
+    const snapshot = await service.call("snapshot", {});
+    assert.equal(snapshot.jobs.filter((job) => job.type === "audio-import").length, 0, `${label}: no job created`);
+    assert.equal(snapshot.inbox.items.length, 0, `${label}: no inbox letter created`);
+    assert.equal(calls.length, 0, `${label}: no network request made`);
+    const folders = await readdir(join(dir, "library", "audio-batches")).catch(() => []);
+    assert.deepEqual(folders, [], `${label}: no manifest folder created`);
+  }
+});
+
+test("runtime singleAudioDefinition.admit and batchAudioDefinition.admit refuse missing text model before creating caches or taking slots", async (t) => {
+  const { dir, file } = await fixture(t, { keys: { siliconflowKey: SF } });
+  const clip = await file("lecture.wav", wav(2));
+  const { prepareSingleAudioRecord, prepareAudioBatch } = await import("../lib/audio-batch.js");
+  const singleRecord = await prepareSingleAudioRecord(join(dir, "library"), { path: clip, courses: [] }, null);
+  const batchRecord = await prepareAudioBatch(join(dir, "library"), { files: [{ path: clip }], courses: [] }, {});
+
+  for (const [label, settings, complete] of [
+    ["SiliconFlow only without host model", { siliconflowKey: SF, textProvider: "gemini" }, undefined],
+    ["explicit gemini with SiliconFlow only even with host model", { siliconflowKey: SF, textProvider: "gemini" }, textModel],
+  ]) {
+    let cacheTouched = false;
+    const worker = { store: { root: join(dir, "library") }, language: "zh", complete, audioSettings: async () => settings };
+    const work = { audioGate: { limit: 1, active: new Set(), waiting: [] } };
+    const singleContext = {
+      present() {},
+      persistence: { store: { load: async () => { cacheTouched = true; return null; } }, createPipelineCache: async () => { cacheTouched = true; } },
+    };
+    await assert.rejects(singleAudioDefinition.admit(singleContext, { singleId: singleRecord.id }, { worker, work }), (error) => {
+      assert.match(error.message, /硅基流动只用于转写/, `single.admit ${label}`);
+      assert.doesNotMatch(error.message, ENV, `single.admit ${label}`);
+      return true;
+    });
+    assert.equal(cacheTouched, false, `single.admit ${label}: refused before loading checkpoint or cache`);
+
+    let batchCacheTouched = false;
+    const batchContext = {
+      present() {},
+      persistence: {
+        loadBatch: async () => batchRecord,
+        store: { load: async () => { batchCacheTouched = true; return null; } },
+        createCheckpointer: async () => { batchCacheTouched = true; },
+      },
+    };
+    await assert.rejects(batchAudioDefinition.admit(batchContext, { batchId: batchRecord.id }, { worker, work }), (error) => {
+      assert.match(error.message, /硅基流动只用于转写/, `batch.admit ${label}`);
+      assert.doesNotMatch(error.message, ENV, `batch.admit ${label}`);
+      return true;
+    });
+    assert.equal(batchCacheTouched, false, `batch.admit ${label}: refused before loading checkpoint or checkpointer`);
+  }
 });
