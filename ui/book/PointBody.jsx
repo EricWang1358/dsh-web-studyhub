@@ -100,7 +100,7 @@ export default function PointBody({ node, course, handlers, level = 4 }) {
       {folded(view.extra)}
       <TermCards cards={node.cards} onCard={handlers.goCard} />
       {handlers.pairsByPoint?.get(node.hid)?.map(pair => <Button key={pair.id} size="sm" variant="quiet" wrap data-book-confusable={pair.id}
-        onClick={() => handlers.openConfusable(pair)}>{uiFormat('对照自测：{0}', [pair.names.join(' / ')])}</Button>)}
+        onClick={() => handlers.openConfusableDialog(pair)}>{uiFormat('对照自测：{0}', [pair.names.join(' / ')])}</Button>)}
       {node.bridge?.out && <p className="book-point__bridge">{node.bridge.out}</p>}
       {node.short && handlers.fillGaps && <p className="book-point__short"><Tooltip content={fillGapsTip()}>
         <Button variant="link" size="sm" icon="sparkle" lock={handlers.busy} onClick={() => handlers.fillGaps(node)}>{ui('补漏')}</Button></Tooltip></p>}
