@@ -17,7 +17,7 @@ import { SET_ERROR_REASON_ACTION, errorReasonArgs, errorReasonName, type ErrorRe
 import { reasonLabel } from '../views/wrongbook/helpers.js';
 import { buildDailyQuestionNoteTitle, skipTargetIndex } from '../views/review/review-helpers.js';
 import type { ErrorReasonId } from '../views/wrongbook/types.js';
-import { countsAsCorrect, gradeLabel, gradeShortLabel } from '../grade-scale.js';
+import { askForGrade, countsAsCorrect, gradeLabel, gradeShortLabel, gradeVerdictLabel } from '../grade-scale.js';
 import type { AssistantIntent } from './assistant-intent.js';
 
 export interface AssistantUndoHook {
@@ -712,7 +712,7 @@ export async function executeAssistantWriteAction(
         return {
           succeeded: false,
           actionSummary: t(lang, '未指定分数', 'No grade given'),
-          text: t(lang, '请告诉我改成几分（0–5，3 分及以上算掌握）。', 'Tell me the grade to set (0–5; 3 and above counts as correct).'),
+          text: askForGrade(lang),
         };
       }
       const res = await tryAction<ReviewRun>(host, 'review.grade.adjust', {
@@ -731,18 +731,15 @@ export async function executeAssistantWriteAction(
       // The backend decides: `grade >= 3` is correct (`lib/contexts/study/grading-ops.js`).
       const feedback = res.value?.feedback as { correct?: boolean } | null | undefined;
       const countedCorrect = typeof feedback?.correct === 'boolean' ? feedback.correct : countsAsCorrect(grade);
+      const verdict = gradeVerdictLabel(countedCorrect, lang);
       // The result repeats what the grade means (#1459): 0 and 1 are different answers, not one “wrong”.
       const meaning = gradeLabel(grade, lang);
       const meaningShort = gradeShortLabel(grade, lang);
       if (res.value) deps.applyRun?.(res.value);
       return {
         succeeded: true,
-        actionSummary: countedCorrect
-          ? t(lang, `已改判为 ${grade} 分 · ${meaningShort}（判定为掌握）`, `Adjusted to ${grade} · ${meaningShort} (counts as correct)`)
-          : t(lang, `已改判为 ${grade} 分 · ${meaningShort}（仍算未掌握）`, `Adjusted to ${grade} · ${meaningShort} (still not mastered)`),
-        text: countedCorrect
-          ? t(lang, `已完成：本题评分已改判为 ${grade} 分（${meaning}，判定为掌握）并重算复习计划。`, `Adjusted to ${grade} — ${meaning} (correct) — and rescheduled.`)
-          : t(lang, `已完成：本题评分已改判为 ${grade} 分（${meaning}，仍算未掌握），已安排在后面重练。`, `Adjusted to ${grade} — ${meaning} (still not mastered); it was queued for a retry.`),
+        actionSummary: t(lang, `已改判为 ${grade} 分 · ${meaningShort}（${verdict}）`, `Adjusted to ${grade} · ${meaningShort} (${verdict})`),
+        text: t(lang, `本题评分已改为 ${grade} 分（${meaning}，${verdict}），复习计划已重算。`, `Adjusted to ${grade} — ${meaning} (${verdict}). The review schedule has been recalculated.`),
         toast: { message: t(lang, `评分已改判为 ${grade} 分（${meaningShort}）`, `Grade adjusted to ${grade} (${meaningShort})`), tone: 'success' },
       };
     }

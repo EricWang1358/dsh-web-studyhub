@@ -33,7 +33,7 @@ test('W3-16: CompanionBuildDialog restricts sources to active course, uses useSt
   const src = read('ui/companions/CompanionBuildDialog.jsx');
   assert.match(src, /const studyBusy = useStudyBusy\(\);/);
   assert.match(src, /const effectiveSourceIds = useMemo\(/);
-  assert.match(src, /if \(res === undefined\) \{\s*setError\(ui\('上一个操作还没结束，请稍后再试。'\)\);\s*return;\s*\}/);
+  assert.match(src, /if \(res === undefined\) \{\s*setError\(ui\('上一个操作还没结束，等它完成后再点一次。'\)\);\s*return;\s*\}/);
   assert.match(src, /busy=\{submitting\}/);
 });
 

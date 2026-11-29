@@ -329,7 +329,7 @@ export function StatsView({
                       ))}
                     </ul>
                   ) : (
-                    <p className="muted small">{uiFormat("当前范围在最近 {0} 条中暂无匹配记录，可打开全部 {1} 条历史记录查看。", [data?.workflowSessions?.length || 0, totalWorkflowSessions])}</p>
+                    <p className="muted small">{uiFormat("最近 {0} 条里没有当前范围的记录，可以查看全部 {1} 条。", [data?.workflowSessions?.length || 0, totalWorkflowSessions])}</p>
                   )}
                   {onOpenWorkflowArchive && (
                     <p className="dash-footnote">

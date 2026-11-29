@@ -82,11 +82,11 @@ export default function BoardCard({ card, column, columns, index, count, today, 
             <Icon name="move" size={14} />
           </span>
         )}
-        {hasDone && <button type="button" role="checkbox" aria-checked={done} className="board-check" disabled={readOnly}
+        {hasDone && <Button variant="surface" role="checkbox" aria-checked={done} className="board-check" disabled={readOnly}
           aria-label={uiFormat(done ? '标记为未完成：{0}' : '标记完成：{0}', [card.title])} onClick={() => onToggleDone(card)}>
           <Icon name="check" size={14} strokeWidth={2.4} />
-        </button>}
-        <button type="button" tabIndex={-1} className="board-card__title" disabled={readOnly} onClick={() => onEdit(card)} title={card.title}>{card.title}</button>
+        </Button>}
+        <Button variant="surface" tabIndex={-1} className="board-card__title" disabled={readOnly} onClick={() => onEdit(card)} title={card.title}>{card.title}</Button>
         {!readOnly && <Menu label={uiFormat('更多操作：{0}', [card.title])} items={cardMenuItems({ column, columns, index, count, extraItems })} defaultOpen={menuOpen}
           className="board-card__menu" onSelect={(id) => onAction(id, card)} />}
       </div>
@@ -118,12 +118,12 @@ export default function BoardCard({ card, column, columns, index, count, today, 
       </div>}
       {(origin || link) && <div className="board-meta">
         {origin && (onOrigin && card.origin?.workspace
-          ? <button type="button" className="board-meta__item board-meta__btn" title={card.origin.workspace} onClick={() => onOrigin(card.origin.workspace)}><Icon className="sh-icon--inline" name="folder" /><span>{origin}</span></button>
+          ? <Button variant="surface" className="board-meta__item board-meta__btn" title={card.origin.workspace} onClick={() => onOrigin(card.origin.workspace)}><Icon className="sh-icon--inline" name="folder" /><span>{origin}</span></Button>
           : card.origin?.workspace
             ? <Tooltip layer content={card.origin.workspace}><span className="board-meta__item" tabIndex={0}><Icon className="sh-icon--inline" name="folder" /><span>{origin}</span></span></Tooltip>
             : <span className="board-meta__item"><Icon className="sh-icon--inline" name="folder" /><span>{origin}</span></span>)}
         {link && (onStudyRef
-          ? <button type="button" className="board-meta__item board-meta__btn" title={card.studyRef.root} onClick={() => onStudyRef(card.studyRef)}><Icon className="sh-icon--inline" name="link" /><span>{link.text}</span></button>
+          ? <Button variant="surface" className="board-meta__item board-meta__btn" title={card.studyRef.root} onClick={() => onStudyRef(card.studyRef)}><Icon className="sh-icon--inline" name="link" /><span>{link.text}</span></Button>
           : card.studyRef?.root
             ? <Tooltip layer content={card.studyRef.root}><span className="board-meta__item" tabIndex={0}><Icon className="sh-icon--inline" name="link" /><span>{link.text}</span></span></Tooltip>
             : <span className="board-meta__item"><Icon className="sh-icon--inline" name="link" /><span>{link.text}</span></span>)}

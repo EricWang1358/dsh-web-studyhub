@@ -53,7 +53,7 @@ function SymbolicTool() {
   return <section className="science-tool" aria-label={ui('代数恒等式证明')}>
     <h3>{ui('代数恒等式证明')}</h3>
     <Hint>{ui('用精确分数展开并比较多项式。支持加减乘、常数除法及有限整数幂；函数、变量分母和一般定理暂不支持。多字母名称视为一个变量，乘法可写 *。')}</Hint>
-    <form onSubmit={run}><div className="two-col">
+    <form onSubmit={run}><div className="sh-field-pair">
       <Field label={ui('等式左侧')} width="full"><TextInput value={left} maxLength={512} onChange={event => edit(setLeft, event.target.value)} /></Field>
       <Field label={ui('等式右侧')} width="full"><TextInput value={right} maxLength={512} onChange={event => edit(setRight, event.target.value)} /></Field>
     </div><Button type="submit" variant="secondary" className="science-tool__run" busy={working} disabled={!left.trim() || !right.trim()}>{ui('验证恒等式')}</Button></form>

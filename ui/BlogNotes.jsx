@@ -372,10 +372,10 @@ export default function BlogNotes({ data, initialId, initialNote = null, initial
       {shownNotes.map((item) => {
         const hasLocalDraft = !(item.status === 'published' && !isDailyNote(item)) && !!readDraft(draftKey(data.root, 'note', item.id));
         const { title, facts } = rowWords(item, course);
-        return <button key={item.id} className="note-list-item" onClick={() => setId(item.id)}>
+        return <Button variant="surface" key={item.id} className="note-list-item" onClick={() => setId(item.id)}>
           <strong>{title}</strong>
           <small>{(hasLocalDraft ? [...facts, ui('修改暂存于此设备')] : facts).join(' · ')}</small>
-        </button>;
+        </Button>;
       })}
       {!shownNotes.length && <p className="muted">{ui(noteKind === 'all' ? '做题时选择“写笔记”，或在这里搜索并挑选题目。' : '没有符合筛选的笔记。')}</p>}
     </div>}
@@ -429,7 +429,7 @@ export default function BlogNotes({ data, initialId, initialNote = null, initial
             {note.markdown?.trim()
               ? <ReadingBlock as="article" prose className="note-preview note-preview--live" onClickCapture={openCitation}
                 dangerouslySetInnerHTML={{ __html: livePreviewHtml }} />
-              : <p className="note-preview-empty muted">{ui("暂无正文内容")}</p>}
+              : <p className="note-preview-empty muted">{ui("这篇笔记还没有正文")}</p>}
           </div>}
         </div>
       </>}
@@ -508,10 +508,10 @@ export default function BlogNotes({ data, initialId, initialNote = null, initial
           placeholder={ui("搜索题目或知识点")} onChange={(event) => setQuery(event.target.value)}
           onKeyDown={onSearchKeyDown} />
           <Button onClick={addCard}>{ui("搜索题目")}</Button></div>
-          {results.map((item) => <button key={item.cardId} className="note-search-result"
+          {results.map((item) => <Button variant="surface" key={item.cardId} className="note-search-result"
             disabled={note.cards.some((ref) => ref.cardId === item.cardId)}
             onClick={() => edit({ cards: [...note.cards, { deckId: item.deckId, cardId: item.cardId, prompt: item.prompt }] })}>
-            {item.prompt} <small><Icon name="plus" className="sh-icon--inline sh-icon--lead" />{ui("添加")}</small></button>)}</>}
+            {item.prompt} <small><Icon name="plus" className="sh-icon--inline sh-icon--lead" />{ui("添加")}</small></Button>)}</>}
       </details>
     </>}
   </section>;

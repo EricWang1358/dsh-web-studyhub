@@ -44,12 +44,12 @@ test('a stopped section says who stopped it and why; a request the service cut o
   const zh = inLanguage('zh', () => m.copy.runEventText('round-end', OWNER_ROUND));
   assert.match(zh, /（因为你停止了任务）/);
   assert.match(zh, /（因为这一轮的时间用完了，没做完的批次被停止）/);
-  assert.match(zh, /（模型服务暂时不可用，或中断了这次请求）/);
+  assert.match(zh, /（模型服务不可用，或中断了这次请求）/);
   assert.doesNotMatch(zh, /（被停止）/, 'no bare 「被停止」 any more');
   const en = inLanguage('en', () => m.copy.runEventText('round-end', ENGLISH_ROUND(OWNER_ROUND)));
   assert.match(en, /\(because you stopped the task\)/);
   assert.match(en, /\(because the time for this round ran out; the batches that were not finished were stopped\)/);
-  assert.match(en, /\(the model service is temporarily unavailable, or it cut the request off\)/);
+  assert.match(en, /\(the model service was unavailable or interrupted this request\)/);
   assert.doesNotMatch(en, han);
   assert.equal(inLanguage('zh', () => m.copy.failedWhy('cancelled')), '原因：因为你停止了任务');
   assert.equal(inLanguage('zh', () => m.copy.failedWhy('budget')), '原因：因为这一轮的时间用完了，没做完的批次被停止');

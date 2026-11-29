@@ -169,6 +169,9 @@ test('a synthetic tree trips every rule (the guard rails can fail)', () => {
       'const choice = () => <div><span className="inline-check" /><span role="switch" aria-checked="false">x</span></div>;',
       'const save = () => <div><Button onClick={go}>{saving ? ui("保存中…") : ui("保存")}</Button><Button busy={saving} busyLabel={ui("保存中…")}>{ui("保存")}</Button></div>;',
       'const tip = () => <div><span title="what this means">12</span><Button title="Open">x</Button><input title="t" /></div>;',
+      'const tricky = () => <h3 onMouseEnter={() => act()} title = "cut">heading</h3>; const snippet = "<button>text</button>";',
+      'const frame = () => <iframe title="PDF preview" />;',
+      'const codeHint = () => <code title="explanation">x</code>;',
       // Disabled while the app works, with no word for which button is working: three counted (a busy flag in any part of the expression, also core.busy and !!plan.busy); a raw button is the rawButton rule's.
       // busy= / lock= say it, a Stop button (disabled when not running) and an unrelated condition are not it.
       'const lock = () => <div><Button disabled={busy}>a</Button><button disabled={!text || saving}>b</button><Button lock={busy}>c</Button>',
@@ -192,7 +195,7 @@ test('a synthetic tree trips every rule (the guard rails can fail)', () => {
     const total = (rule) => Object.values(found.metrics[rule]).reduce((a, b) => a + b, 0);
     assert.deepEqual(Object.fromEntries(Object.keys(RULES).map((rule) => [rule, total(rule)])), {
       rawButton: 3, legacyButtonClass: 3, glyphIcon: 2, fontSizePx: 2, fontWeightNumeric: 2, radiusPx: 1, radius999: 1,
-      zIndexNumeric: 1, important: 1, rawColor: 2, spacingPx: 1, longLine: 0, serviceHandoff: 2, elementSelector: 1, rawChoiceInput: 2, radiusCard: 2, busyLabelSwap: 1, bareBusyDisabled: 3, hostTitle: 1, chatHandOff: 1, chatOldWording: 2,
+      zIndexNumeric: 1, important: 1, rawColor: 2, spacingPx: 1, longLine: 0, serviceHandoff: 2, elementSelector: 1, rawChoiceInput: 2, radiusCard: 2, busyLabelSwap: 1, bareBusyDisabled: 3, hostTitle: 3, chatHandOff: 1, chatOldWording: 2,
       handSwitch: 1, legacySwitchClass: 2, accentFill: 3, lintDisable: 3,
     });
     assert.deepEqual(found.duplicateKeyframes.map((k) => k.name), ['spin']);
@@ -217,12 +220,9 @@ test('the 资料 page, the task console, the shared checkbox and the selected ro
    so a new hand-written checkbox, radio or switch outside ui/components already fails the rule above; a settings page has no
    exception at all, and the switch-row classes the primitives replaced may not come back to a stylesheet or a className. */
 test('settings pages take their choice rows from Checkbox / Switch / RadioCard (#140)', () => {
-  const settings = Object.keys(scan.metrics.rawChoiceInput).filter((file) => file.startsWith('ui/settings/') || /Settings\.jsx$/.test(file));
-  assert.deepEqual(settings, [], 'a settings page writes its own <input type="checkbox|radio">: use <Checkbox>, <Switch> or <RadioCard>');
+  assert.deepEqual(scan.metrics.rawChoiceInput, {}, 'use the shared choice inputs, including for rows that draw their own label');
   assert.deepEqual(scan.metrics.legacySwitchClass, {}, 'a retired switch-row class (.inline-check, .experimental-switch, .jev-switch, .usage-switch, .mineru-privacy__check) is back: use <Checkbox> / <Switch>');
-  // The one hand-written switch left is the course switch of the settings › courses list. Moving it to <Switch> is a layout
-  // refactor of the compact course rows (ui/course-settings.css), still open in #140: delete this entry together with it.
-  assert.deepEqual(Object.keys(scan.metrics.handSwitch), ['ui/CourseActive.jsx'], 'a hand-written switch appeared outside ui/components: use <Switch>');
+  assert.deepEqual(scan.metrics.handSwitch, {}, 'a hand-written switch appeared outside ui/components: use <Switch>');
 });
 
 // ── Semantic tokens (tokens.css, on the app root and the seat so every theme derives them) ──

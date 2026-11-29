@@ -155,13 +155,16 @@ test('every "open settings" link that points at a one-time setting names its sec
   for (const anchor of ['settings-mineru', 'settings-extensions', 'settings-model']) assert.ok(categoryForAnchor(anchor), anchor);
 });
 
-test('Settings keeps the shared-button rule outside the list and never nests a fieldset group', async () => {
+test('Settings uses shared buttons for the category list and never nests a fieldset group', async () => {
   setUiLanguage('zh');
   const html = page({ tourActive: true });
   assert.deepEqual(html.match(/<button(?![^>]*class="sh-)[^>]*>/g) || [], [], 'every button is a shared Button');
   assert.doesNotMatch(html, /<fieldset[^>]*settings-group/);
   const withList = page({});
-  assert.deepEqual((withList.match(/<button(?![^>]*class="sh-)[^>]*>/g) || []).filter((button) => !/class="settings-nav__item"/.test(button)), [], 'only the list items are plain buttons');
+  const rows = withList.match(/<button[^>]*class="settings-nav__item"[^>]*>/g) || [];
+  assert.ok(rows.length);
+  assert.ok(rows.every(row => row.includes('data-button-surface=')), 'category rows retain their shape and use shared button semantics');
+  assert.deepEqual(withList.match(/<button(?![^>]*(?:class="sh-|data-button-surface=))[^>]*>/g) || [], []);
   const source = (await readAppSource()).replace(/\r/g, '');
   assert.match(source, /focusSection=\{settingsEntry\.settingsFocus\}/);
   assert.match(source, /tourActive=\{!!tour\.tourStep\}/);

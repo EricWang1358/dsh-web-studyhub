@@ -74,7 +74,7 @@ export default function SectionPractice({ loop, outline, title, chapterName = ''
       // The round is open whatever happens to the move: it is shown where it is.
       if (at >= 0 && at !== run.index) run = await call('review.move', { runId: run.id, cardId: run.card?.id, queueVersion: run.queueVersion || 0, index: at }).catch(() => run) || run;
       setActive({ started: run, option: from, label });
-    })).then(result => { if (!result) setNote(ui('没能开始这一轮，稍后再试一次。')); });
+    })).then(result => { if (!result) setNote(ui('这一轮没有开始，可以再点一次。')); });
   };
   // 做这几页的题 › 在这里做: the range chosen there, started here, once (a panel drawn again later does not start it again).
   useEffect(() => { if (!request?.option) return; onRequested?.(); start(null, request.option); }, [request]); // eslint-disable-line react-hooks/exhaustive-deps

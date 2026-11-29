@@ -174,14 +174,14 @@ export default function CardEditor({ card, board, baseRevision, library, today, 
             <span>{ui('标签')}</span>
             <div className="board-editor__labels">
               {draft.labels.map((label) => <span key={label} className={`board-chip board-hue-${labelHue(label)}`}>{label}
-                <button type="button" className="board-chip__remove" aria-label={uiFormat('移除标签 {0}', [label])} onClick={() => set({ labels: draft.labels.filter((entry) => entry !== label) })}><Icon name="close" size={12} /></button></span>)}
+                <Button variant="surface" className="board-chip__remove" aria-label={uiFormat('移除标签 {0}', [label])} onClick={() => set({ labels: draft.labels.filter((entry) => entry !== label) })}><Icon name="close" size={12} /></Button></span>)}
               <input className="board-input" value={labelInput} maxLength={60} placeholder={ui('添加标签')} aria-label={ui('添加标签')} onChange={(event) => setLabelInput(event.target.value)}
                 onKeyDown={(event) => { if ((event.key === 'Enter' || event.key === ',') && !event.nativeEvent?.isComposing) { event.preventDefault(); addLabel(labelInput); } }}
                 onBlur={() => addLabel(labelInput)} />
             </div>
             {labelSuggestions.filter((label) => !draft.labels.includes(label)).length > 0 && <div className="board-editor__suggest" role="group" aria-label={ui('常用标签')}>
-              {labelSuggestions.filter((label) => !draft.labels.includes(label)).slice(0, 8).map((label) => <button key={label} type="button" className={`board-chip is-choice board-hue-${labelHue(label)}`}
-                onClick={() => addLabel(label)}>+ {label}</button>)}
+              {labelSuggestions.filter((label) => !draft.labels.includes(label)).slice(0, 8).map((label) => <Button variant="surface" key={label} type="button" className={`board-chip is-choice board-hue-${labelHue(label)}`}
+                onClick={() => addLabel(label)}>+ {label}</Button>)}
             </div>}
           </div>
 
@@ -192,8 +192,8 @@ export default function CardEditor({ card, board, baseRevision, library, today, 
             </div>
             <ul className="board-checklist">
               {draft.checklist.map((item, index) => <li key={item.id} className={item.done ? 'is-done' : ''}>
-                <button type="button" role="checkbox" aria-checked={item.done} className="board-check" aria-label={uiFormat(item.done ? '标记为未完成：{0}' : '标记完成：{0}', [item.text])}
-                  onClick={() => set({ checklist: draft.checklist.map((entry, at) => at === index ? { ...entry, done: !entry.done } : entry) })}><Icon name="check" size={14} strokeWidth={2.4} /></button>
+                <Button variant="surface" role="checkbox" aria-checked={item.done} className="board-check" aria-label={uiFormat(item.done ? '标记为未完成：{0}' : '标记完成：{0}', [item.text])}
+                  onClick={() => set({ checklist: draft.checklist.map((entry, at) => at === index ? { ...entry, done: !entry.done } : entry) })}><Icon name="check" size={14} strokeWidth={2.4} /></Button>
                 <input className="board-input" value={item.text} maxLength={CHECKLIST_MAX_TEXT} aria-label={uiFormat('子项 {0}', [index + 1])}
                   onChange={(event) => set({ checklist: draft.checklist.map((entry, at) => at === index ? { ...entry, text: event.target.value } : entry) })} />
                 <IconButton icon="close" size="sm" label={uiFormat('删除子项：{0}', [item.text])} onClick={() => set({ checklist: draft.checklist.filter((_, at) => at !== index) })} />
@@ -210,10 +210,10 @@ export default function CardEditor({ card, board, baseRevision, library, today, 
 
         <div className="board-editor__about">
           {(card.origin?.workspaceTitle || card.origin?.workspace) && (onOrigin && card.origin.workspace
-            ? <button type="button" className="board-meta__item" title={card.origin.workspace} onClick={() => onOrigin(card.origin.workspace)}><Icon className="sh-icon--inline" name="folder" /><span>{card.origin.workspaceTitle || card.origin.workspace}</span></button>
+            ? <Button variant="surface" className="board-meta__item" title={card.origin.workspace} onClick={() => onOrigin(card.origin.workspace)}><Icon className="sh-icon--inline" name="folder" /><span>{card.origin.workspaceTitle || card.origin.workspace}</span></Button>
             : <span className="board-meta__item"><Icon className="sh-icon--inline" name="folder" /><span>{card.origin.workspaceTitle || card.origin.workspace}</span></span>)}
           {link && (onStudyRef
-            ? <button type="button" className="board-meta__item" title={card.studyRef.root} onClick={() => onStudyRef(card.studyRef)}><Icon className="sh-icon--inline" name="link" /><span>{link.text}</span></button>
+            ? <Button variant="surface" className="board-meta__item" title={card.studyRef.root} onClick={() => onStudyRef(card.studyRef)}><Icon className="sh-icon--inline" name="link" /><span>{link.text}</span></Button>
             : <span className="board-meta__item"><Icon className="sh-icon--inline" name="link" /><span>{link.text}</span></span>)}
           {practiceAction && <><Button size="sm" variant="quiet" disabled={dirty || stale || readOnly || saving}
             onClick={() => { setPracticeAttempted(true); practiceAction.onClick(); }}>{practiceAction.label}</Button>

@@ -184,7 +184,7 @@ function EmptyPlan({ plan, modelReady, primary }) {
   const tasks = plan.state.tasks || [];
   const blocked = tasks.some(task => task.status !== 'done');
   let message = ui('根据待复习、薄弱点和未完成行动，先给你一份适合今天学习量的建议。接受后才加入待办。');
-  if (tasks.length) message = blocked ? ui('有行动暂时无法继续，请调整今天的安排。') :
+  if (tasks.length) message = blocked ? ui('有行动无法继续，可以调整今天的安排。') :
     ui('今天的行动告一段落。按自己的节奏继续，也可以让 AI 重新安排。');
   return <div className="daily-plan__empty"><p>{message}</p>
     <Button variant={primary && !(tasks.length && !blocked) ? 'primary' : 'secondary'} busy={plan.busy === 'suggest'}

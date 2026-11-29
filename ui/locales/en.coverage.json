@@ -284,7 +284,7 @@
   "草稿已保存": "Draft saved",
   "因为这一轮的时间用完了，没做完的批次被停止": "because the time for this round ran out; the batches that were not finished were stopped",
   "因为你停止了任务": "because you stopped the task",
-  "模型服务暂时不可用，或中断了这次请求": "the model service is temporarily unavailable, or it cut the request off",
+  "模型服务不可用，或中断了这次请求": "the model service was unavailable or interrupted this request",
   "{0} 道题通过了审阅，但没有对上任何小节": "{0} questions passed review but were not credited to any section",
   "{0} 道题通过了审阅，但没有对上任何小节#one": "{0} question passed review but was not credited to any section",
   "第 {0} 轮保留了 {1} 道题，但它们没有对上任何还没有题的小节，没有新的进展，所以停下了，免得白白重复花费。还有 {2} 个小节没有题，可以点「为没覆盖的部分补题」再试。": "Round {0} kept {1} questions, but none of them was credited to a section that had no question, so there was no progress and the run stopped rather than repeat itself for nothing. {2} sections still have no question. Press \"Add questions for the uncovered parts\" to try again.",

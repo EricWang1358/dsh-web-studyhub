@@ -8,6 +8,7 @@ import { Badge, Spinner } from '../../components/Badge.js';
 import { ChromeLabel, LAYOUT_BP, Prose } from '../../layout/index.js';
 import { ClickableBox } from '../../components/mouse.js';
 import { displayWidth, truncateDisplay, wrapDisplay } from '../../render/cjk.js';
+import { cardLevelLabel } from '../../grade-scale.js';
 import { formatOsc8Link } from '../../render/osc8.js';
 import { buildReviewQuickActions } from './quick-actions.js';
 import {
@@ -77,10 +78,11 @@ export function ReviewFeedbackHeader({
           : asciiMode
             ? t(lang, 'x 回答有误', 'x Incorrect')
             : t(lang, '✕ 回答有误', '✕ Incorrect');
+      const level = feedback.level ? cardLevelLabel(String(feedback.level), lang) : '';
       const usedW =
         displayWidth(statusLabel) +
         2 +
-        (feedback.level ? displayWidth(String(feedback.level)) + 3 : 0) +
+        (level ? displayWidth(level) + 3 : 0) +
         (canUndo ? displayWidth(undoLabel) + 3 : 0);
       const fitsInline = Boolean(yoursFull) && usedW + 1 + displayWidth(yoursFull) <= innerW;
       return (
@@ -90,7 +92,7 @@ export function ReviewFeedbackHeader({
               label={statusLabel}
               tone={feedback.correct ? 'success' : feedback.selfReported ? 'neutral' : 'error'}
             />
-            {feedback.level ? <Badge label={String(feedback.level)} tone="accent" variant="soft" /> : null}
+            {level ? <Badge label={level} tone="accent" variant="soft" /> : null}
             {canUndo ? <Badge label={undoLabel} tone="info" variant="soft" /> : null}
             {fitsInline ? <Text color={theme.muted}>{yoursFull}</Text> : null}
           </Box>
@@ -431,7 +433,7 @@ export function ReviewPostAnswerFooter({
           <Box flexDirection="row" gap={1} marginTop={0} width={innerW} overflow="hidden">
             {FSRS_GRADES.map((g) => {
               const gap = innerW >= LAYOUT_BP.WIDE && intervals ? formatGapDays(intervals[g.intervalIndex], lang) : '';
-              const textLabel = lang === 'en' ? g.labelEn : g.labelZh;
+              const textLabel = t(lang, g.compactZh, g.compactEn);
               const label =
                 innerW < LAYOUT_BP.SPLIT_COMPACT
                   ? `${g.key}${lang === 'en' ? `:${textLabel}` : textLabel}`

@@ -300,7 +300,7 @@ export function formatMarksMarkdown(input = {}) {
   const docTitle = String(summary.title || input.title || '').trim() || ui('资料批注与划线');
   const blocks = [`# ${docTitle}`];
   if (!summary.sections?.length) {
-    blocks.push(ui('暂无划线或批注。'));
+    blocks.push(ui('还没有划线或批注。'));
     return `${blocks.join('\n\n')}\n`;
   }
   for (const section of summary.sections) {

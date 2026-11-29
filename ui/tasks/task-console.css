@@ -366,18 +366,16 @@
       min-height: 44px;
       padding: var(--space-2) var(--space-5);
       border-bottom: 1px solid var(--line);
-      background: var(--bg-surface);
     }
     .tc-controls[data-empty="true"] {
       min-height: 0;
       padding: var(--space-1) var(--space-5);
       gap: var(--space-1) var(--space-3);
-      background: transparent;
     }
     .tc-controls[data-empty="true"] .tc-controls__bar { min-height: 0; gap: var(--space-1) var(--space-3); }
     .tc-controls[data-empty="true"] .tc-controls__title { font-weight: var(--fw-regular); }
     /* A coverage run (lib/coverage-run.js): its line under the facts (the round, the coverage, what it has used and what is left) and the true reason when it has stopped; the toggle beside the header's buttons. */
-    .tc-run { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-1) var(--space-4); flex: none; padding: var(--space-3) var(--space-5); border-bottom: 1px solid var(--line); background: var(--bg-surface); }
+    .tc-run { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-1) var(--space-4); flex: none; padding: var(--space-3) var(--space-5); border-bottom: 1px solid var(--line); }
     .tc-run__k { color: var(--text-muted); font-size: var(--fs-sm); font-weight: var(--fw-medium); letter-spacing: 0.04em; }
     .tc-run__line { min-width: 0; font-size: var(--fs-sm); font-weight: var(--fw-medium); font-variant-numeric: tabular-nums; }
     .tc-run__fact { flex: 1 1 100%; max-width: 40rem; }
@@ -392,12 +390,12 @@
     .tc-metric__note { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--text-muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; line-height: 1.3; min-height: 2.6em; }
     .tc-run[data-run-state='interrupted'] .tc-run__line, .tc-run[data-run-state='stopped'] .tc-run__line { color: var(--warn-ink, var(--text)); }
     /* The time limit of the task (ui/tasks/TimeLimit.jsx): one quiet strip under the facts, the same register as the line of a coverage run; the link and the steps it names are buttons. */
-    .tc-limit { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-1) var(--space-4); flex: none; padding: var(--space-2) var(--space-5); border-bottom: 1px solid var(--line); background: var(--bg-surface); color: var(--text-muted); font-size: var(--fs-sm); line-height: 1.45; }
+    .tc-limit { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-1) var(--space-4); flex: none; padding: var(--space-2) var(--space-5); border-bottom: 1px solid var(--line); color: var(--text-muted); font-size: var(--fs-sm); line-height: 1.45; }
     /* 要求并行 (ui/tasks/ParallelParts.jsx): why a queued task waits, or that a model error sent it back, in the same quiet register as the strip above; the second sentence of an explainer sits under the first. */
-    .tc-queue { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-1) var(--space-4); flex: none; padding: var(--space-2) var(--space-5); border-bottom: 1px solid var(--line); background: var(--bg-surface); color: var(--text-muted); font-size: var(--fs-sm); line-height: 1.45; }
+    .tc-queue { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-1) var(--space-4); flex: none; padding: var(--space-2) var(--space-5); border-bottom: 1px solid var(--line); color: var(--text-muted); font-size: var(--fs-sm); line-height: 1.45; }
     .tc-queue__anchor { min-width: 0; }
     /* 查原因、换条路做完：发给主会话 under a task that did not finish (ui/tasks/RunLine.jsx): the same quiet strip. */
-    .tc-handoff { display: flex; flex: none; padding: var(--space-2) var(--space-5); border-bottom: 1px solid var(--line); background: var(--bg-surface); }
+    .tc-handoff { display: flex; flex: none; padding: var(--space-2) var(--space-5); border-bottom: 1px solid var(--line); }
     .tc-queue__line { min-width: 0; color: var(--text); font-size: var(--fs-sm); font-weight: var(--fw-medium); overflow-wrap: anywhere; }
     .tc-queue[data-queue-state='requeued'] .tc-queue__line { color: var(--warn-ink, var(--text)); }
     .tc-queue__blocked { flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; }
@@ -439,7 +437,6 @@
       min-height: var(--control-h-sm, 28px);
       padding: var(--space-1) var(--space-5);
       border-bottom: 1px solid var(--line);
-      background: var(--bg-surface);
     }
     .tc-figures__row { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-2) var(--space-3); min-width: 0; }
     .tc-figures__k { color: var(--text-muted); font-size: var(--fs-sm); font-weight: var(--fw-medium); letter-spacing: 0.04em; }

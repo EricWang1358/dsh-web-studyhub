@@ -66,9 +66,9 @@ export default function StudyImage({ src, alt, interactive }) {
   const host = typeof document === 'undefined' ? null : document.querySelector('.study-app') || document.body;
   const caption = alt && preferences.imageCaptions && <span className="md-image-caption">{alt}</span>;
   return <span className={'md-image' + (interactive ? '' : ' md-image-static')}>
-    {interactive ? <button type="button" className="md-image-open" aria-label={`${ui('放大图片')}${alt ? ': ' + alt : ''}`} onClick={openDialog} onKeyDown={stop}>
+    {interactive ? <Button variant="surface" type="button" className="md-image-open" aria-label={`${ui('放大图片')}${alt ? ': ' + alt : ''}`} onClick={openDialog} onKeyDown={stop}>
       {image}<span className="md-image-info">{caption}<span className="md-image-action" aria-hidden="true">{ui('放大查看')}</span></span>
-    </button> : <>{image}{caption}</>}
+    </Button> : <>{image}{caption}</>}
     {/* The dialog is portalled out of the text, and its events must not reach the card or row the image sits in. */}
     {open && host && createPortal(<span style={{ display: 'contents' }} onClick={stop} onKeyDown={handleDialogKeyDown}>
       <Dialog title={alt || ui('图片预览')} size="media" onClose={closeDialog}>

@@ -4,7 +4,7 @@ import { audioFocusPending } from './audio-focus.js';
 import { hasContext } from './capabilities.js';
 import { KEY_FIELDS } from '../lib/audio-providers.js';
 import { SETTINGS_GROUPS, categoriesFor, categoryForAnchor, initialCategory, settingsGroupState } from './settings-groups.js';
-import { CrashFallback, LoadingState, PageHeader } from './components/index.js';
+import { Button, CrashFallback, LoadingState, PageHeader } from './components/index.js';
 import { useStudy } from './study-context.jsx';
 import { useComponentCss } from './components/css.js';
 import fieldsCss from './components/fields.css';
@@ -49,11 +49,11 @@ export function SettingsNav({ available, active, missing, onSelect }) {
             <ul>
               {items.map((category) => (
                 <li key={category.id}>
-                  <button type="button" className="settings-nav__item" data-category={category.id} ref={active === category.id ? activeBtn : null}
+                  <Button variant="surface" className="settings-nav__item" data-category={category.id} ref={active === category.id ? activeBtn : null}
                     aria-current={active === category.id ? 'page' : undefined} onClick={() => onSelect(category.id)}>
                     <span>{ui(category.title)}</span>
                     {missing.includes(category.id) && <span className="settings-nav__todo">{ui('待设置')}</span>}
-                  </button>
+                  </Button>
                 </li>
               ))}
             </ul>

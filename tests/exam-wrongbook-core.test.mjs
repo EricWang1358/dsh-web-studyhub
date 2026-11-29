@@ -278,7 +278,7 @@ test('source contracts: AnswerCard race guards, isolated exam clocks, debounced 
   assert.match(examSrc, /WrittenExamClock/);
   assert.match(examSrc, /phase === 'setup' \? recentExams\(data\)/);
   assert.match(examSrc, /onTogglePostmortem=\{togglePostmortem\}/);
-  assert.equal((examSrc.match(/<button(?![\w-])/g) || []).length, 1);
+  assert.doesNotMatch(examSrc, /<button(?![\w-])/);
 
   const caseSrc = await readText('ui/CaseWorkspace.jsx');
   assert.match(caseSrc, /tick:\s*false/);
@@ -287,7 +287,7 @@ test('source contracts: AnswerCard race guards, isolated exam clocks, debounced 
   assert.match(caseSrc, /export const ScenarioPanel = React\.memo\(/);
   assert.match(caseSrc, /scheduleLocalSession/);
   assert.match(caseSrc, /window\.addEventListener\?\.\("pagehide"/);
-  assert.equal((caseSrc.match(/<button(?![\w-])/g) || []).length, 4);
+  assert.doesNotMatch(caseSrc, /<button(?![\w-])/);
 
   const oralSrc = await readText('ui/OralExam.jsx');
   assert.match(oralSrc, /tick:\s*false/);

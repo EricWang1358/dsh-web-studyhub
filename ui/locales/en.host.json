@@ -19,5 +19,5 @@
   "没能放进右栏：{0}": "Could not move it to the right panel: {0}",
   "当前 DSH 没有右栏，题目留在这里。": "This DSH has no right panel, so the questions stay here.",
   "右栏没有打开。先回到主会话并打开右栏，再回来点「在右栏打开」。": "The right panel did not open. Go back to the main chat, open the right panel, then come back and press Open in right panel.",
-  "右栏没有接收这道题，可以稍后再点一次。": "The right panel did not take the questions. Try again in a moment."
+  "右栏没有接收这道题，可以再点一次。": "The right panel did not receive the question. Try sending it again."
 }

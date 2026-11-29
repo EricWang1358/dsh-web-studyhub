@@ -225,7 +225,7 @@ export default function Skeleton({ data, onPractice, focusId, onFocus }) {
             indeterminate={on > 0 && on < keys.length}
             onChange={(e) => toggle(keys, e.target.checked)}
           />
-          <button
+          <Button variant="surface"
             type="button"
             className="sk-topic-name"
             aria-expanded={expanded}
@@ -234,7 +234,7 @@ export default function Skeleton({ data, onPractice, focusId, onFocus }) {
             <span className="sk-topic-title">{t.topic}</span>
             {t.decks.length > 1 && <Badge tone="info">{uiFormat("跨 {0} 个题组", [t.decks.length])}</Badge>}
             <small>{uiFormat("{0} 题", [t.count])}</small>
-          </button>
+          </Button>
         </div>
         {expanded && (
           <ul className="sk-decks">
@@ -304,7 +304,7 @@ export default function Skeleton({ data, onPractice, focusId, onFocus }) {
           {!topics ? (
             <LoadingState label={ui("正在读取主题…")} />
           ) : loadFailed ? (
-            <p className="muted small">{ui("主题暂时读不出来，点上面的「重试」再试一次。")}</p>
+            <p className="muted small">{ui("没能读取主题，点上面的「重试」再试一次。")}</p>
           ) : !(grouped ? groupRows.length : shown.length) ? (
             <p className="muted small">{topics.length ? ui("没有匹配的主题。") : ui("这门课程里还没有题目。先用资料出题，有了题目才能整理成知识骨架。")}</p>
           ) : (
@@ -326,7 +326,7 @@ export default function Skeleton({ data, onPractice, focusId, onFocus }) {
                         indeterminate={on > 0 && on < keys.length}
                         onChange={(e) => toggle(keys, e.target.checked)}
                       />
-                      <button
+                      <Button variant="surface"
                         type="button"
                         className="sk-topic-name"
                         aria-expanded={!!expanded}
@@ -336,7 +336,7 @@ export default function Skeleton({ data, onPractice, focusId, onFocus }) {
                         <span className="sk-topic-title sk-group-title">{g.title}</span>
                         <Badge>{uiFormat("{0} 个主题", [g.members.length])}</Badge>
                         <small>{uiFormat("{0} 题", [cards])}</small>
-                      </button>
+                      </Button>
                     </div>
                     {expanded && (
                       <>
@@ -439,12 +439,12 @@ export default function Skeleton({ data, onPractice, focusId, onFocus }) {
           <ul className="sk-saved-list">
             {listedSkeletons.map((k) => (
               <li key={k.id}>
-                <button type="button" className={"sk-saved-item" + (k.id === focusId ? " sk-saved-item--selected" : "")} onClick={() => { setStale(false); onFocus(k.id === focusId ? null : k.id); }}>
+                <Button variant="surface" className={"sk-saved-item" + (k.id === focusId ? " sk-saved-item--selected" : "")} onClick={() => { setStale(false); onFocus(k.id === focusId ? null : k.id); }}>
                   <strong>{k.title}</strong>
                   <small className="muted">
                     {[uiFormat("{0} 个概念 · {1} 条关系", [k.nodes, k.relations]), k.sequences ? uiFormat("{0} 条时序", [k.sequences]) : "", uiFormat("{0} 题", [(k.cardRefs ?? k.cardIds).length]), uiFormat("{0} 个题组", [k.decks]), ago(k.updatedAt)].filter(Boolean).join(" · ")}
                   </small>
-                </button>
+                </Button>
               </li>
             ))}
           </ul>
@@ -461,15 +461,13 @@ export default function Skeleton({ data, onPractice, focusId, onFocus }) {
                     title={!viewingCards.length ? ui("当前没有可练的题目（关联题目可能已归档、斩掉或删除）") : undefined}
                     onClick={() => onPractice(viewingCards.slice(0, 200))}
                   >{ui("练整个骨架")}</Button>
-                  <button
-                    type="button"
-                    className="sk-danger"
-                    disabled={!!pending}
+                  <Button variant="danger" size="sm"
+                    lock={!!pending}
                     title={ui("只删骨架，题目不受影响")}
                     onClick={() => setConfirmDelete(true)}
                   >
                     {ui("删除")}
-                  </button>
+                  </Button>
                 </div>
               </header>
               {confirmDelete && <ConfirmDialog title={uiFormat("永久删除骨架「{0}」？", [viewing.title])} description={ui("只删骨架，题目不受影响。")}

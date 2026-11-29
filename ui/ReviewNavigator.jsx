@@ -32,16 +32,16 @@ export default React.memo(function ReviewNavigator({ run, onJump, onEnd, skipped
         const baseLabel = tickWords(item, levelWord(item.level));
         const label = isSkipped ? uiFormat("{0} · 先跳过待答", [baseLabel]) : baseLabel;
         return <Tooltip key={item.index} layer placement="right-start" group="review-ticks" content={label} anchorClassName="review-tick-tip">
-          <button
+          <Button variant="surface"
             className="review-tick" aria-label={label}
             data-answered={item.answered ? "true" : undefined}
             data-outcome={outcome}
             data-retry={item.retry ? "true" : undefined}
             data-skipped={isSkipped ? "true" : undefined}
-            aria-current={current ? "step" : undefined} disabled={busy}
+            aria-current={current ? "step" : undefined} lock={busy}
             onClick={() => { if (!current) onJump(item.index); }}>
             <span className={"review-tick-line lv-" + item.level} />
-          </button>
+          </Button>
         </Tooltip>;
       })}
       {onEnd && <Tooltip layer placement="right-start" content={ui("到此为止：已答的题照常计分，没答的不记录")} anchorClassName="review-tick-tip">

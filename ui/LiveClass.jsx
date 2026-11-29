@@ -42,11 +42,11 @@ const savedStatus = (status) => status === 'done' || status === 'complete';
 export function SentenceMark({ segment, checked }) {
   if (segment.correctedAt) {
     const label = `${ui('已由 AI 润色（上下文校正）')}${segment.correctionReason ? ` · ${segment.correctionReason}` : ''}`;
-    return <span className="live-marks"><span className="live-dot polished" data-mark="polished" role="img" tabIndex={0} aria-label={label} title={label} /></span>;
+    return <Tooltip layer content={label} anchorClassName="live-marks"><span className="live-dot polished" data-mark="polished" role="img" tabIndex={0} aria-label={label} /></Tooltip>;
   }
   if (checked) {
     const label = ui('已检查，无需修改');
-    return <span className="live-marks"><span className="live-dot checked" data-mark="checked" role="img" aria-label={label} title={label} /></span>;
+    return <Tooltip layer content={label} anchorClassName="live-marks"><span className="live-dot checked" data-mark="checked" role="img" tabIndex={0} aria-label={label} /></Tooltip>;
   }
   return <span className="live-marks" aria-hidden="true" />;
 }
@@ -68,7 +68,7 @@ export const Sentence = memo(function Sentence({ segment, selected, generated, c
     <div className={`live-words${chinese ? ' live-words--chinese' : ''}`}><p lang={chinese ? 'zh-Hans' : segment.zhState === 'none' ? undefined : 'en'}>{tidyCjk(segment.en)}</p>
       {/* No second line where the sentence is Chinese already, or nothing is translated (the local engine wrote Chinese, or a class without a text model). */}
       {showsTranslation(segment) && (segment.zh ? <p className="live-chinese" lang="zh-Hans">{tidyCjk(segment.zh)}</p>
-        : <small className="live-zh-state" data-zh-state={segment.zhState === 'error' ? 'error' : 'pending'}>{segment.zhState === 'error' ? ui('译文暂时没有') : ui('正在翻译…')}</small>)}
+        : <small className="live-zh-state" data-zh-state={segment.zhState === 'error' ? 'error' : 'pending'}>{segment.zhState === 'error' ? ui('这段没能翻译') : ui('正在翻译…')}</small>)}
       {segment.correctedAt && <details className="live-correction-original"><summary>{ui('查看识别原稿')}</summary>
         <p>{tidyCjk(segment.originalEn)}</p>{segment.correctionReason && <small>{segment.correctionReason}</small>}
       </details>}

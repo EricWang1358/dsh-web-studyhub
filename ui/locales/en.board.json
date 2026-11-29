@@ -17,7 +17,7 @@
   "完成 {0} 道练习": "Practice · {0} to go",
   "{0} 项行动，约 {1} 分钟": "{0} actions, about {1} min",
   "{0} 项行动，约 {1} 分钟#one": "{0} action, about {1} min",
-  "有行动暂时无法继续，请调整今天的安排。": "Some actions are unavailable. Adjust today's plan to continue.",
+  "有行动无法继续，可以调整今天的安排。": "Some actions are blocked. Adjust today's plan to continue.",
   "今日行动": "Today's learning",
   "接下来": "Up next",
   "正在进行": "In progress",

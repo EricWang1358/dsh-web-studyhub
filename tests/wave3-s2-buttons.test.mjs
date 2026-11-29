@@ -50,7 +50,7 @@ test('Button: busy keeps its width, announces aria-busy and can swap its label',
   const { declarations } = parseCss(readFileSync(new URL('../ui/components/components.css', import.meta.url), 'utf8'));
   assert.ok(
     declarations.some(
-      (d) => d.ctx.at(-1) === '.sh-btn[aria-busy="true"]'
+      (d) => d.ctx.at(-1).split(/,\s*/).includes('.sh-btn[aria-busy="true"]')
         && d.prop === 'min-width'
         && /^var\(\s*--sh-held-width\b/.test(d.value),
     ),
