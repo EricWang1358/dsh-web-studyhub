@@ -9,7 +9,7 @@ import { privateRoot } from './helpers/model-family-baseline.mjs';
 const base = (id, extra) => ({ id, topic: 'T', objective: `goal ${id}`, hint: '', explanation: 'Because.', misconception: '', citations: [], importedFromJson: true, ...extra });
 const cards = () => [
   base('c1', { kind: 'cloze', prompt: 'Earth orbits {{b1}} in {{b2}} days.', answer: 'Sun, 365',
-    cloze: { text: 'Earth orbits {{b1}} in {{b2}} days.', answers: [{ id: 'b1', value: 'Sun', accept: ['the Sun', 'Sol', 'Sun'] }, { value: '365' }, 'text'] } }),
+    cloze: { text: 'Earth orbits {{b1}} in {{b2}} days.', answers: [{ id: 'b1', value: 'Sun', accept: ['the Sun', 'Sol', 'Sun'] }, { value: '365' }, 'legacy text'] } }),
   base('c2', { kind: 'flashcard', prompt: 'Real prompt', answer: 'REAL_ANSWER', options: [{ id: 'a', text: 'STRAY_OPT', correct: true }] }),
   base('c3', { kind: 'cloze', prompt: 'Fallback stem', answer: 'FALLBACK_ANSWER', cloze: { text: '   ', answers: [{ id: 'b1', value: '  ' }] } }),
   base('c4', { kind: 'quiz', prompt: 'Which is right?', answer: 'old answer', options: [
@@ -25,6 +25,7 @@ test('a blank without an id is listed without "undefined:", and its other accept
   assert.doesNotMatch(c1.answer, /undefined/);
   assert.match(c1.answer, /b1: Sun/);
   assert.match(c1.answer, /365/);
+  assert.match(c1.answer, /legacy text/, 'a text-only blank is also an answer');
   assert.match(c1.answer, /b1: Sun（也接受：the Sun、Sol）/, 'the repeat of Sun among its accepted spellings is dropped');
   assert.equal(c1.prompt, 'Earth orbits {{b1}} in {{b2}} days.', 'the blanks stay marked so each answer finds its place');
 });
