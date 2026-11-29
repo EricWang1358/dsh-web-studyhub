@@ -21,8 +21,8 @@ import { revealNavRow } from '../scripts/qa/nav-reveal.mjs';
    Then the small shared-component changes, in a page of their own: ConfirmDialog's errorAction, FileDrop's rejectAction, CompactJobCard's link onClick
    and tip, a receipt in review's in-flow action slot and under reduced motion, and a receipt's time (held while pointed at, focused or the page hidden,
    then the rest of it; a newer stamp starts it again). At 390 every receipt is one title line and one text line, at most 88px, all of one height.
-   Screenshots (zh and en; 1280×800 and 390×844, light and dark) go to HANDOFF_SHOTS when it is set; otherwise Chinese 1280 light and both languages at
-   390 light run. */
+   Screenshots (zh and en; 1280×800 and 390×844, light and dark) go to HANDOFF_SHOTS when it is set; otherwise Chinese at 1280 and 420, and both languages
+   at 390, run in light mode. */
 
 const host = await build({ stdin: { contents: `
   import React from 'react';
@@ -107,7 +107,7 @@ const parts = await build({ stdin: { contents: `
 const shots = process.env.HANDOFF_SHOTS;
 const views = shots
   ? ['zh', 'en'].flatMap((language) => [[1280, 800, 'light'], [1280, 800, 'dark'], [390, 844, 'light'], [390, 844, 'dark']].map((view) => [...view, language]))
-  : [[1280, 800, 'light', 'zh'], [390, 844, 'light', 'zh'], [390, 844, 'light', 'en']];
+  : [[1280, 800, 'light', 'zh'], [420, 844, 'light', 'zh'], [390, 844, 'light', 'zh'], [390, 844, 'light', 'en']];
 /* What each language says (the receipts of ui/hand-off/use-hand-off.js HAND_OFF_RECEIPTS and the card's words). */
 const WORDS = {
   zh: { filled: '已填进主会话的输入框', kept: '输入框里你写的字都留着', copied: '已复制到剪贴板', shown: '需要手动复制', chat: '去主会话', look: '看看内容', open: '打开全文',
@@ -132,10 +132,14 @@ test('发给主会话 from the book through the real host adapter: the four rece
     const words = WORDS[language];
     const context = await browser.newContext({ viewport: { width, height }, locale: language === 'zh' ? 'zh-CN' : 'en-US', colorScheme: theme, reducedMotion: 'reduce' });
     const page = await context.newPage();
+    const cdp = width >= 420 ? await context.newCDPSession(page) : null;
+    const throttle = (rate) => cdp?.send('Emulation.setCPUThrottlingRate', { rate });
     const errors = [];
+    let holdCoverage;
     page.on('pageerror', (error) => errors.push(error.message));
     page.on('console', (message) => { if (process.env.HANDOFF_DEBUG) console.log('PAGE', message.type(), message.text().slice(0, 300)); });
     await page.exposeFunction('invokeStudy', async (action, args) => {
+      if (action === 'book.coverage' && holdCoverage) await holdCoverage.promise;
       try { return { ok: true, value: await previewCall(server, action, args) }; } catch (error) { return { ok: false, error: error.message, code: error.code }; }
     });
     await context.addInitScript(([chosen, lang]) => {
@@ -149,10 +153,9 @@ test('发给主会话 from the book through the real host adapter: the four rece
     await page.goto('http://hand-off.test/');
     await page.addScriptTag({ content: host.outputFiles[0].text });
     await page.evaluate(() => { window.installDsh(); window.mountPage(); });
-    await page.waitForTimeout(100);
-    await page.evaluate(() => { window.dshReady = true; });
     await (await revealNavRow(page, 'book', { timeout: 60000 })).click({ timeout: 60000 });
     await page.locator('[data-book-point]').first().waitFor({ timeout: 60000 });
+    await page.evaluate(() => { window.dshReady = true; });
     const tag = `${language}-${width}-${theme}`;
     // A picture waits for the slip's entrance to end; a hovered button waits for its Tooltip.
     const shot = async (name) => { if (shots) { await page.waitForTimeout(600); await page.screenshot({ path: join(shots, `${name}-${tag}.png`) }); } };
@@ -170,7 +173,7 @@ test('发给主会话 from the book through the real host adapter: the four rece
       if (await close.count()) await close.first().click();
       await page.mouse.move(2, 2);
     };
-    const sendFromPanel = async () => {
+    const sendFromPanel = async ({ beforeClose } = {}) => {
       await page.locator('.book-step [data-book-ask-open]').first().click();
       const panel = page.locator('.book-ask[data-placed]');
       await panel.waitFor({ timeout: 10000 });
@@ -180,6 +183,7 @@ test('发给主会话 from the book through the real host adapter: the four rece
       await chat.waitFor({ state: 'visible', timeout: 10000 });
       const before = await chat.boundingBox();
       await chat.click();
+      await beforeClose?.(chat);
       // the button keeps its place and its width while it hands over (no spinner beside it); null once the panel has closed
       const during = await chat.boundingBox({ timeout: 500 }).catch(() => null);
       if (during && before) assert.equal(Math.round(during.width), Math.round(before.width), `${tag}: the trigger keeps its width`);
@@ -251,10 +255,20 @@ test('发给主会话 from the book through the real host adapter: the four rece
     assert.equal(state.copied.length, 1);
     await shot('receipt-kept');
     // a second hand-off while it is up: one slip, pressed again in place
-    await page.locator('.book-step [data-book-ask-open]').first().click();
-    await page.locator('.book-ask[data-placed] textarea').fill(words.request);
-    await page.locator('.book-ask[data-placed] [data-book-ask="chat"]').click();
-    await page.waitForFunction(() => window.copied.length === 2);
+    await throttle(6);
+    holdCoverage = Promise.withResolvers();
+    try {
+      await sendFromPanel({ beforeClose: async (chat) => {
+        assert.equal(await chat.getAttribute('aria-busy'), 'true', `${tag}: the second press is registered while book.coverage is pending`);
+        assert.equal(await page.evaluate(() => window.copied.length), 1, `${tag}: the pending press has yet to copy`);
+        holdCoverage.resolve();
+      } });
+    } finally {
+      holdCoverage.resolve();
+      holdCoverage = undefined;
+      await throttle(1);
+    }
+    assert.equal(await page.evaluate(() => window.copied.length), 2, `${tag}: the second payload was copied before the panel closed`);
     assert.equal(await page.locator('.sh-toasts .sh-toast').count(), 1, `${tag}: one slip`);
     await slip.locator('.sh-toast__action').click();
     assert.deepEqual(await page.evaluate(() => window.dshLog.slice()), ['selectPanel:null'], `${tag}: 去主会话 shows the chat`);
@@ -300,7 +314,7 @@ test('发给主会话 from the book through the real host adapter: the four rece
     // the copy is refused again: the whole message is selected (the fold opened first) in the highlighter's ochre, not the system blue
     const copy = sheet.locator('.sh-handoff-sheet__copy'), wide = (await copy.boundingBox()).width;
     await copy.click();
-    await page.waitForFunction(() => (window.getSelection()?.toString() || '').length > 200);
+    await sheet.getByRole('button', { name: /已全选|All selected/i }).waitFor({ timeout: 10000 });
     assert.equal(await sheet.locator('.sh-handoff-sheet__fold[open]').count(), 1);
     const picked = await page.evaluate(() => window.getSelection().toString());
     assert.ok(picked.includes(language === 'zh' ? '请用中文回复' : 'Please reply in English'), `${tag}: the selection holds the notes too`);
@@ -322,8 +336,20 @@ test('发给主会话 from the book through the real host adapter: the four rece
     await slip.locator('.sh-toast__action').click();
     await sheet.waitFor({ timeout: 10000 });
     // what the learner copies by hand from the whole box is the message exactly as it is (the names' backticks, the request fence, the notes)
-    await sheet.locator('.sh-handoff-sheet__select').click();
-    await page.waitForFunction(() => (window.getSelection()?.toString() || '').length > 200);
+    await throttle(6);
+    await page.evaluate(() => {
+      window.getSelection()?.removeAllRanges();
+      window.savedAnimationFrame = window.requestAnimationFrame;
+      window.requestAnimationFrame = () => 0;
+    });
+    try {
+      await sheet.locator('.sh-handoff-sheet__select').click();
+      const selection = await page.evaluate(() => window.getSelection()?.toString() || '');
+      assert.ok(selection.includes(language === 'zh' ? '请用中文回复' : 'Please reply in English'), `${tag}: select-all includes the folded notes without waiting for a frame`);
+    } finally {
+      await page.evaluate(() => { window.requestAnimationFrame = window.savedAnimationFrame; delete window.savedAnimationFrame; });
+      await throttle(1);
+    }
     const byHand = await page.evaluate(() => {
       const data = new DataTransfer(), event = new ClipboardEvent('copy', { clipboardData: data, bubbles: true, cancelable: true });
       document.querySelector('.sh-handoff-sheet__box').dispatchEvent(event);

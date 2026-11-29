@@ -15,7 +15,7 @@ export default function StudyImage({ src, alt, interactive }) {
   interactive = interactive && preferences.imageEnlarge;
   useUiLanguage();
   const [failed, setFailed] = React.useState(false), [open, setOpen] = React.useState(false), [zoom, setZoom] = React.useState(1);
-  const triggerRef = React.useRef(null), canvasRef = React.useRef(null);
+  const canvasRef = React.useRef(null);
   const safe = safeStudyImage(src);
   React.useEffect(() => { setFailed(false); setOpen(false); setZoom(1); }, [src]);
   const stop = event => event.stopPropagation();
@@ -24,10 +24,14 @@ export default function StudyImage({ src, alt, interactive }) {
   const closeDialog = React.useCallback(() => {
     setOpen(false);
     setZoom(1);
-    const restore = () => { if (triggerRef.current?.isConnected) triggerRef.current.focus({ preventScroll: true }); };
-    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(restore);
-    else restore();
   }, []);
+  const openDialog = event => {
+    stop(event);
+    // Dialog records the opener when it mounts. Pointer activation may leave focus elsewhere.
+    event.currentTarget.focus({ preventScroll: true });
+    setZoom(1);
+    setOpen(true);
+  };
   React.useEffect(() => {
     const node = canvasRef.current;
     if (!open || !node) return undefined;
@@ -62,7 +66,7 @@ export default function StudyImage({ src, alt, interactive }) {
   const host = typeof document === 'undefined' ? null : document.querySelector('.study-app') || document.body;
   const caption = alt && preferences.imageCaptions && <span className="md-image-caption">{alt}</span>;
   return <span className={'md-image' + (interactive ? '' : ' md-image-static')}>
-    {interactive ? <button ref={triggerRef} type="button" className="md-image-open" aria-label={`${ui('放大图片')}${alt ? ': ' + alt : ''}`} onClick={event => { stop(event); setZoom(1); setOpen(true); }} onKeyDown={stop}>
+    {interactive ? <button type="button" className="md-image-open" aria-label={`${ui('放大图片')}${alt ? ': ' + alt : ''}`} onClick={openDialog} onKeyDown={stop}>
       {image}<span className="md-image-info">{caption}<span className="md-image-action" aria-hidden="true">{ui('放大查看')}</span></span>
     </button> : <>{image}{caption}</>}
     {/* The dialog is portalled out of the text, and its events must not reach the card or row the image sits in. */}
