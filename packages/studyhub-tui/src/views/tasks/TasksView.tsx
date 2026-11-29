@@ -31,7 +31,7 @@ import {
   type TaskMarkdownItem,
   type TraceCallEntry,
 } from './tasks-model.js';
-import { useTasksActions } from './useTasksActions.js';
+import { useTasksActions, type JobConfirmation } from './useTasksActions.js';
 
 export { exportJobTraceToFile, formatTasksMarkdown };
 export type { FormatTasksMarkdownParams, TaskMarkdownItem };
@@ -84,8 +84,8 @@ export const TasksView: React.FC<ViewProps> = memo(function TasksView({
   const [controlOverrides, setControlOverrides] = useState<Record<string, ControlOverride>>({});
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [detailMode, setDetailMode] = useState<'output' | 'trace'>('output');
-  const [confirmDeleteTarget, setConfirmDeleteTarget] = useState<JobRecord | null>(null);
-  const [confirmPurgeTraceTarget, setConfirmPurgeTraceTarget] = useState<JobRecord | null>(null);
+  const [confirmDeleteTarget, setConfirmDeleteTarget] = useState<JobConfirmation | null>(null);
+  const [confirmPurgeTraceTarget, setConfirmPurgeTraceTarget] = useState<JobConfirmation | null>(null);
   const [outputModalTarget, setOutputModalTarget] = useState<JobRecord | null>(null);
   const [messageModalTarget, setMessageModalTarget] = useState<JobRecord | null>(null);
   const [workflowModalOpen, setWorkflowModalOpen] = useState(false);
@@ -401,7 +401,7 @@ export const TasksView: React.FC<ViewProps> = memo(function TasksView({
       }
       if (input === 'D') {
         if (!selectedJob) notify(t(lang, '请先选择一个任务', 'Select a job first'), 'info');
-        else setConfirmPurgeTraceTarget(selectedJob);
+        else setConfirmPurgeTraceTarget({ job: selectedJob });
         return true;
       }
       if (input === 'x') {
@@ -413,7 +413,7 @@ export const TasksView: React.FC<ViewProps> = memo(function TasksView({
         return true;
       }
       if (input === 'd' && selectedJob) {
-        setConfirmDeleteTarget(selectedJob);
+        setConfirmDeleteTarget({ job: selectedJob });
         return true;
       }
       return false;
@@ -571,8 +571,8 @@ export const TasksView: React.FC<ViewProps> = memo(function TasksView({
             title={t(lang, '删除任务记录', 'Dismiss Job')}
             message={t(
               lang,
-              `确认移除任务「${confirmDeleteTarget.title}」的记录吗？（保留已生成的草稿）`,
-              `Remove job record "${confirmDeleteTarget.title}"? (Generated drafts are preserved.)`,
+              `确认移除任务「${confirmDeleteTarget.job.title}」的记录吗？（保留已生成的草稿）`,
+              `Remove job record "${confirmDeleteTarget.job.title}"? (Generated drafts are preserved.)`,
             )}
             confirmLabel={t(lang, '确认移除', 'Remove')}
             cancelLabel={t(lang, '取消', 'Cancel')}
@@ -590,8 +590,8 @@ export const TasksView: React.FC<ViewProps> = memo(function TasksView({
             title={t(lang, '清空请求轨迹', 'Purge Request Traces')}
             message={t(
               lang,
-              `确认清空任务「${confirmPurgeTraceTarget.title}」的缓存请求轨迹吗？（任务记录与草稿保持不变）`,
-              `Purge saved request traces for "${confirmPurgeTraceTarget.title}"? (The job record itself stays intact.)`,
+              `确认清空任务「${confirmPurgeTraceTarget.job.title}」的缓存请求轨迹吗？（任务记录与草稿保持不变）`,
+              `Purge saved request traces for "${confirmPurgeTraceTarget.job.title}"? (The job record itself stays intact.)`,
             )}
             confirmLabel={t(lang, '确认清空', 'Purge')}
             cancelLabel={t(lang, '取消', 'Cancel')}
