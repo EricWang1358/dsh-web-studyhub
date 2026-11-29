@@ -1239,7 +1239,18 @@ test('application/desktop-host: an existing install is still to confirm, confirm
   codexAuth = { ok: true, authenticated: true, detail: 'Logged in' };
   await host.call('desktop.providers.scan', { force: true });
   assert.equal((await host.call('binding.get')).value.modelVia.billing, 'unknown', 'a login that names no method promises nothing');
-  assert.equal(holdsApiKey((await host.call('binding.get')).value), false, 'no key text in the binding');
+  // 「No key in the binding」 only means something once a key is saved. It is looked for by its own text, so no key shape matters, in the mode that
+  // uses it and in a CLI mode that keeps it.
+  const secret = 'sk-binding-probe-Qz7pXv2Lm9RtYw4KcH8d';
+  assert.equal((await host.call('desktop.config.save', { mode: 'openai', openai: { providerId: 'custom', baseUrl: 'https://api.example.com/v1', model: 'probe-model', apiKey: secret } })).ok, true);
+  for (const mode of ['openai', 'codex']) {
+    assert.equal((await host.call('desktop.config.save', { mode })).ok, true);
+    assert.ok((await readFile(store.configPath, 'utf8')).includes(secret), `${mode}: the key is saved, so there is something that could leak`);
+    const binding = (await host.call('binding.get')).value;
+    const text = JSON.stringify(binding);
+    assert.ok(!text.includes(secret) && !text.includes(secret.slice(-12)), `${mode}: neither the key nor its tail is in the binding`);
+    assert.equal(holdsApiKey(binding), false, `${mode}: no key-shaped text in the binding`);
+  }
 });
 
 test('the key check of the binding catches key-shaped text anywhere in it, and not a folder whose name only contains the letters sk-', () => {
