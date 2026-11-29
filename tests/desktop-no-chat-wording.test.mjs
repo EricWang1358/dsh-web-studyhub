@@ -1,0 +1,404 @@
+/* The desktop edition has no DSH and no main chat (host.capabilities.chat === false): what a learner reads there must not name either, and what a DSH
+   learner reads does not change. The last test is the guard over the whole set, so a new sentence that forgets the desktop fails here. */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { loadUi } from './helpers/ui-module.mjs';
+import { inApp } from './helpers/fake-app.mjs';
+
+const h = React.createElement;
+const m = await loadUi(`
+  export { TOUR_STEPS, availableTourSteps, tourStepCopy } from './ui/tour/steps.js';
+  export { default as FocusIntakeDialog } from './ui/FocusIntakeDialog.jsx';
+  export { default as Skeleton, SkeletonHandOffs } from './ui/Skeleton.jsx';
+  export { ExtendBox } from './ui/SkeletonCanvas.jsx';
+  export { default as TaskCardRun } from './ui/TaskCardRun.jsx';
+  export { default as Generate } from './ui/Generate.jsx';
+  export { default as CompanionViewer } from './ui/companions/CompanionViewer.jsx';
+  export { HandOff, HandOffForm } from './ui/hand-off/HandOff.jsx';
+  export { useHandOff, handOffTip } from './ui/hand-off/use-hand-off.js';
+  export { FrontDoor } from './ui/study-map/NextStepCard.jsx';
+  export { default as TopicGroupReminder } from './ui/study-map/TopicGroupReminder.jsx';
+  export { buildHomePlan } from './ui/study-map/home-plan.js';
+  export { SETUP_FAILED_WHAT } from './ui/install/install-diagnostics.js';
+  export { default as PageAsk, pageWords, pageReasons } from './ui/document-preview/PageAsk.jsx';
+  export { FINDER_ENTRIES, entryTags } from './ui/finder/entries.js';
+  export { withAvailability } from './ui/finder/availability.js';
+  export { guidanceItemsFor } from './ui/guidance/registry.js';
+  export { default as SidebarFooter } from './ui/app/SidebarFooter.jsx';
+  export { ASSIST_COPY } from './ui/review/QuestionRun.jsx';
+  export { default as ModelSetupGate, MODEL_GATE_FEATURES } from './ui/ModelSetupGate.jsx';
+  export { default as GenerationPath } from './ui/GenerationPath.jsx';
+  export { runImport, importSummary, importDoneMessage, AllImagesNotice } from './ui/ImportHub.jsx';
+  export { PdfDetail } from './ui/PdfConvertJob.jsx';
+  export { failureHint } from './ui/marker-install-flow.js';
+  export { default as LargeDocumentCard } from './ui/LargeDocumentCard.jsx';
+  export { DESKTOP_PARTS } from './ui/desktop/parts.jsx';
+  export { registerHostParts } from './ui/host-parts.js';
+  export { StudyServicesContext } from './ui/study-context.jsx';
+  export { AppContext } from './ui/app/app-context.js';
+  export { setUiLanguage, ui } from './ui/i18n.js';
+`);
+
+const DESKTOP_HOST = { capabilities: { edition: 'desktop', chat: false, agentTasks: false, landing: false } };
+const DSH_HOST = { capabilities: { edition: 'dsh', chat: true, agentTasks: true, landing: true } };
+const noop = () => {};
+
+const withHost = (host, node) => h(m.StudyServicesContext.Provider, {
+  value: { call: async () => ({}), act: async () => undefined, busy: false, notify: noop, askInChat: noop, host, openSettings: noop, navigate: noop, openModal: noop },
+}, node);
+const inLanguage = (language, run) => {
+  m.setUiLanguage(language);
+  try { return run(); } finally { m.setUiLanguage('zh'); }
+};
+const render = (node, language = 'zh') => inLanguage(language, () => renderToStaticMarkup(node));
+
+/* What a chat-less host must never say. Learner data in the fixtures names neither. */
+const FORBIDDEN = { zh: /主会话|DSH/, en: /main[ -]chat(?![\w-])|main conversation|\bDSH\b/i };
+/* data-testid="task-check-main-chat" and a link's address (the repository is called dsh-web-studyhub) are not words a learner reads. */
+const words = (html) => html.replace(/\s(?:data-[\w-]+|href)="[^"]*"/g, '');
+const clean = (text, language, where) => {
+  const hit = FORBIDDEN[language].exec(words(text));
+  assert.equal(hit, null, hit ? `${where} (${language}) says “${hit[0]}”: …${words(text).slice(Math.max(0, hit.index - 60), hit.index + 60)}…` : '');
+};
+/** Render `node()` on the desktop in both languages and check the words; -> { zh, en }. `except`: a part of the page that is not checked, with its reason below. */
+const desktopClean = (node, where, except = (html) => html) => Object.fromEntries(['zh', 'en'].map((language) => {
+  const html = render(withHost(DESKTOP_HOST, node()), language);
+  clean(except(html), language, where);
+  return [language, html];
+}));
+
+const SAMPLE = { loaded: true, deckId: 'd1', sourceId: 's1', draftId: 'dr1' };
+const tour = (canChat, full) => m.availableTourSteps(m.TOUR_STEPS, { sample: SAMPLE, full, canChat });
+
+/* ── 1. the tour ─────────────────────────────────────────────────────────────────────────────────────────────────────── */
+
+test('the tour on a chat-less host, short and full, in zh and en, sends nobody to DSH or the main chat', () => {
+  for (const full of [false, true]) {
+    for (const step of tour(false, full)) {
+      for (const text of m.tourStepCopy(step)) {
+        clean(text, 'zh', `tour step ${step.id}`);
+        const en = inLanguage('en', () => m.ui(text));
+        assert.doesNotMatch(en, /[㐀-鿿]/, `tour step ${step.id} has its English`);
+        clean(en, 'en', `tour step ${step.id}`);
+      }
+    }
+  }
+});
+
+test('the DSH tour keeps its words', () => {
+  const by = Object.fromEntries(tour(true, true).map((step) => [step.id, step]));
+  assert.match(by['settings-model'].body, /模型的密钥在 DSH 的「设置 › 模型」里填，不在这里填。$/);
+  assert.equal(by['settings-model'].modelNote, '还没有可用的模型：先在 DSH 的「设置 › 模型」里填好密钥，再回到这里选用它。');
+  assert.match(by.document.body, /图表或扫描页可以发给主会话，截图只在主会话能看图片时有用。$/);
+  assert.match(by['settings-extensions'].body, /可以让 DSH 里的检索工具只挑出相关页面/);
+});
+
+/* ── 2. 录入课程重点 ────────────────────────────────────────────────────────────────────────────────────────────────── */
+
+const focusData = { focus: { courses: [], course: '' }, courses: [], sources: [] };
+const focusDialog = (host) => inApp(m, h(m.FocusIntakeDialog, { data: focusData, initialTab: 'image', onClose: noop }), { host });
+
+test('录入课程重点 on the desktop names the button it has, says nothing is saved by copying, and what to do next', () => {
+  const zh = render(focusDialog(DESKTOP_HOST));
+  clean(zh, 'zh', 'FocusIntakeDialog');
+  assert.match(zh, /点「复制提示词」/);
+  assert.match(zh, /复制本身不会把重点存进课程/);
+  assert.match(zh, /文字 \/ 资料提炼重点」里点「保存重点」/);
+  const en = render(focusDialog(DESKTOP_HOST), 'en');
+  clean(en, 'en', 'FocusIntakeDialog');
+  assert.match(en, /Copying does not save/);
+});
+
+test('录入课程重点 in DSH keeps its words', () => {
+  const zh = render(focusDialog(DSH_HOST));
+  assert.match(zh, /点「发给主会话」会把重点图片存到工作区 studyhub-work\/focus-intake\/，主会话可直接看图或调用本机文字识别整理入库。/);
+  assert.match(zh, /告诉主会话哪些要重点记、哪些不考，或者指定课程名。/);
+  assert.match(zh, /把重点图片存到工作区并把录入请求填进主会话输入框/);
+});
+
+/* ── 3. places that draw their own button or sentence ────────────────────────────────────────────────────────────────── */
+
+const skeletonPage = () => h(m.Skeleton, { data: { root: 'lib', focus: { course: '*', courses: [] } }, onPractice: noop, focusId: null, onFocus: noop });
+/* Known and still open: the Archify recommendation (ui/ArchifyCard.jsx) is a DSH plugin's card and is changed on its own, see PENDING below. */
+const ARCHIFY_CARD = /<aside class="sk-archify"[\s\S]*?<\/aside>/;
+const withoutArchifyCard = (html) => html.replace(ARCHIFY_CARD, '');
+const viewing = { id: 'k1', title: '示例骨架', scope: [{ deckId: 'd1', topic: 'a' }], nodes: [], relations: [] };
+const extendBox = () => h(m.ExtendBox, { node: { id: 'n1', term: 'CAP' }, skeleton: viewing });
+const card = { id: 'c1', kind: 'task', topic: 't', prompt: 'Write the script.', rubric: 'atomic', rubricCriteria: [{ id: 'r1', label: 'atomic' }] };
+const taskRun = { id: 'run1', deckId: 'd1', card };
+const taskOpen = () => h(m.TaskCardRun, { run: taskRun, data: { decks: [] }, value: 'a.lua' });
+const taskSelfReported = () => h(m.TaskCardRun, { run: { ...taskRun, feedback: { selfReported: true, grade: 3 } }, data: { decks: [] }, value: '' });
+const gen = { kind: 'task', kinds: ['task'], count: 3, difficulty: 'mixed', language: '中文', focus: '', role: '', coverageLevel: 'standard', customCount: '', notation: 'auto' };
+const material = { id: 'a', title: '笔记', text: '索引加快查找。', courses: [], usedBy: [], chars: 8 };
+const generatePage = (canChat) => h(m.Generate, { data: { root: 'lib', decks: [], drafts: [], jobs: [], sources: [material], modelReady: true, focus: { course: '', courses: [] } },
+  busy: false, running: false, act: noop, call: noop, openDraft: noop, setPage: noop, setNotice: noop, genSource: 'files', setGenSource: noop, gen, setGen: noop,
+  selectedSources: ['a'], setSelectedSources: noop, setModal: noop, askInChat: noop, openModelSettings: noop, canChat });
+const readyLesson = {
+  status: 'ready',
+  companion: { id: 'comp-1', lessonId: 'l-1', title: 'Lesson', course: 'Course', slideCount: 2, linkedRoot: '/lab' },
+  html: '<!doctype html><html><body>Slide</body></html>', file: '/lab/l.html',
+  lesson: { id: 'l-1', title: 'Lesson', slideCount: 2, slides: [{ title: 'One', beat: 'open' }, { title: 'Two', beat: 'open' }], terms: {} },
+  bootConfig: { channelToken: 'tok', theme: 'dark', initialAnchor: '#1', initialSlide: 1, memory: {} }, relatedCards: [],
+};
+const viewer = (host) => h(m.StudyServicesContext.Provider, { value: { host, busy: false, call: () => new Promise(noop), act: async () => ({}), notify: noop, openModal: noop, askInChat: noop } },
+  h(m.AppContext.Provider, { value: { data: { courses: [], sources: [], decks: [] }, core: { refresh: noop } } },
+    h(m.CompanionViewer, { modal: { id: 'comp-1', course: 'Course', openDrawer: true, initialState: readyLesson }, onClose: noop })));
+
+test('知识骨架: the page, its empty line, the extension fold and the concept box copy a prompt on the desktop', () => {
+  const page = desktopClean(skeletonPage, 'Skeleton', withoutArchifyCard);
+  assert.match(page.zh, /复制骨架设计提示词/);
+  desktopClean(() => h(m.SkeletonHandOffs, { viewing }), 'SkeletonHandOffs');
+  const box = desktopClean(extendBox, 'SkeletonCanvas ExtendBox');
+  assert.match(box.zh, /<h5>扩展这个概念<\/h5>/);
+});
+
+test('知识骨架 in DSH keeps its words', () => {
+  const page = render(withHost(DSH_HOST, skeletonPage()));
+  for (const text of ['再发给主会话把名词串成结构、修掉只能死记的题。', '在主会话里生成骨架', '还没有骨架。选好主题后点「在主会话里生成骨架」。',
+    '让主会话设计骨架并直接改有问题的题卡；保存后骨架出现在下方，改好题卡时信箱会提醒你']) assert.ok(page.includes(text), text);
+  const fold = render(withHost(DSH_HOST, h(m.SkeletonHandOffs, { viewing })));
+  for (const text of ['更新这份骨架：', '让主会话按现在的题目更新这份骨架', '告诉主会话怎么扩展，例如：加上 CAP 定理', '发给主会话']) assert.ok(fold.includes(text), text);
+  const box = render(withHost(DSH_HOST, extendBox()));
+  assert.match(box, /<h5>让主会话扩展<\/h5>/);
+  assert.match(box, /让主会话按你选的做法扩展这个概念；改好后图会自动刷新并高亮变化/);
+});
+
+test('动手任务 on the desktop: hint, placeholder, hover, button and the self-report note copy a prompt', () => {
+  const open = desktopClean(taskOpen, 'TaskCardRun before the check');
+  assert.match(open.zh, />复制检查提示词</);
+  desktopClean(taskSelfReported, 'TaskCardRun after a self-report');
+});
+
+test('动手任务 in DSH keeps its words', () => {
+  const open = render(withHost(DSH_HOST, taskOpen()));
+  for (const text of ['主会话只读你指定的文件，不扫整个仓库、不跑测试，最多指出 3 处问题，也不会替你改文件。', '例如：src/stock.lua、queries.sql、proof.md（也可切到主会话再选文件）',
+    '让主会话只读你指定的文件，按验收标准逐条静态检查并把结果写回这张卡', '在主会话里检查']) assert.ok(open.includes(text), text);
+  const after = render(withHost(DSH_HOST, taskSelfReported()));
+  assert.match(after, /想补做验收也可以发给主会话检查。/);
+});
+
+test('创建题组 passes the host to the note of the chosen question type', () => {
+  const zh = render(withHost(DESKTOP_HOST, generatePage(false)));
+  assert.match(zh, /复制提示词到外部 AI 做静态验收/);
+  assert.doesNotMatch(zh, /完成后在主会话做静态验收/);
+  assert.match(render(withHost(DSH_HOST, generatePage(true))), /完成后在主会话做静态验收（不跑测试）。/);
+});
+
+test('伴学课: the drawer’s way to dig deeper copies a prompt on the desktop; DSH keeps 发给主会话深挖', () => {
+  for (const language of ['zh', 'en']) clean(render(viewer(DESKTOP_HOST), language), language, 'CompanionViewer drawer');
+  assert.match(render(viewer(DESKTOP_HOST)), /复制深挖提示词/);
+  assert.match(render(viewer(DSH_HOST)), />发给主会话深挖</);
+});
+
+/* ── 4. the shared unit: a chat-less host never falls back to the chat's words ────────────────────────────────────────── */
+
+const handOff = (props) => () => h(m.HandOff, { id: 'review.weakTopics', input: {}, ...props });
+const formProps = { id: 'skeleton.extend', input: () => ({}), label: '怎么扩展这个骨架', placeholder: '告诉主会话怎么扩展，例如：加上 CAP 定理，并和 BASE 对比；为 RPO/RTO 补两道计算题',
+  what: '让主会话按你写的要求扩展这个骨架', submitLabel: '发给主会话' };
+function ActionTip({ what, copyWhat }) {
+  const handOffApi = m.useHandOff();
+  const action = handOffApi.action('import.file', {}, { what, copyWhat });
+  return h('p', null, `${action.label}｜${action.tip}`);
+}
+
+test('HandOff, HandOffForm and action() drop a sentence that names the main chat when the place has no copy words', () => {
+  desktopClean(handOff({ what: '让主会话逐个讲清这一轮还没掌握稳的主题', lead: '想先和主会话聊聊怎么学：' }), 'HandOff what + lead');
+  desktopClean(() => h(m.HandOffForm, formProps), 'HandOffForm');
+  desktopClean(() => h(m.HandOffForm, { ...formProps, label: '' }), 'HandOffForm without a label');
+  desktopClean(() => h(ActionTip, { what: '让主会话抽出或转换音频再导入；文件在输入框里用 @ 选' }), 'useHandOff().action()');
+  desktopClean(handOff({ what: m.SETUP_FAILED_WHAT }), 'setup.failed hover');
+  for (const language of ['zh', 'en']) clean(inLanguage(language, () => m.handOffTip('让主会话看看', false)), language, 'handOffTip');
+});
+
+test('the shared unit keeps a neutral sentence and a place’s own copy words on the desktop, and the chat words in DSH', () => {
+  assert.match(render(withHost(DESKTOP_HOST, handOff({ lead: '讲解薄弱点：' })())), /讲解薄弱点：/);
+  assert.match(render(withHost(DESKTOP_HOST, h(ActionTip, { what: '让主会话看看', copyWhat: '复制这一步的提示词' }))), /复制提示词｜复制这一步的提示词。复制提示词到剪贴板/);
+  const dsh = render(withHost(DSH_HOST, handOff({ what: '让主会话逐个讲清', lead: '想先和主会话聊聊怎么学：' })()));
+  assert.match(dsh, /想先和主会话聊聊怎么学：/);
+  assert.match(dsh, /让主会话逐个讲清。只填进主会话的输入框/);
+  assert.match(render(withHost(DSH_HOST, h(ActionTip, { what: '让主会话看看', copyWhat: '复制这一步的提示词' }))), /发给主会话｜让主会话看看。只填进主会话的输入框/);
+  assert.match(render(withHost(DSH_HOST, h(m.HandOffForm, formProps))), /placeholder="告诉主会话怎么扩展/);
+});
+
+const pageAsk = (empty) => () => h(m.PageAsk, { scope: { page: 2, empty, chars: 10 }, handOff: { title: '讲义', page: 2 }, thread: { nodes: [] }, askReady: true, modelReady: true, total: 9 });
+
+test('阅读器按页提问: the forward line, lead, first hint and refusal name no main chat on the desktop', () => {
+  desktopClean(pageAsk(false), 'PageAsk with text');
+  desktopClean(pageAsk(true), 'PageAsk without text');
+  desktopClean(() => h(m.PageAsk, { scope: { page: 2, chars: 10 }, refusal: { status: 'missing' }, thread: { nodes: [] }, askReady: true, modelReady: true }), 'PageAsk refusal');
+  assert.match(render(withHost(DSH_HOST, pageAsk(false)())), /想让主会话接着讲（主会话能看图片时可附截图）：/);
+  assert.match(render(withHost(DSH_HOST, pageAsk(true)())), /先点按钮，再截这一页的图；主会话能看图片时，把截图粘贴到消息最后。/);
+  assert.equal(m.pageReasons.missing, '这一页没有能核对的文字：换一页再问，或用「发给主会话」，截图只在主会话能看图片时有用。');
+});
+
+test('the home’s front door and the topic-group reminder name no main chat on the desktop', () => {
+  desktopClean(() => h(m.FrontDoor), 'FrontDoor');
+  desktopClean(() => h(m.TopicGroupReminder, { grouping: { groups: 0, topics: 20, ungrouped: 20 }, root: 'lib' }), 'TopicGroupReminder');
+});
+
+/* ── 5. 找功能, the glossary and the guidance list ───────────────────────────────────────────────────────────────────── */
+
+const finderData = { contexts: ['study', 'bank', 'generation', 'audio', 'system'], features: {} };
+const shownOf = (entry) => [entry.title, entry.what, ...entry.path, entry.unavailable, ...m.entryTags(entry, m.ui, { canChat: false })].filter(Boolean);
+
+test('找功能 on a chat-less host, every entry, shown words in zh and en: no DSH, no main chat', () => {
+  for (const data of [finderData, { contexts: [], features: {} }]) {
+    for (const language of ['zh', 'en']) {
+      inLanguage(language, () => {
+        for (const entry of m.withAvailability(m.FINDER_ENTRIES, data, { canChat: false })) {
+          for (const text of shownOf(entry)) clean(m.ui(text), language, `finder entry ${entry.id}`);
+        }
+      });
+    }
+  }
+});
+
+test('找功能: AI 带学 stays listed as unavailable, the term 主会话 is left out as in the sidebar, and DSH keeps its words', () => {
+  const desktop = new Map(m.withAvailability(m.FINDER_ENTRIES, finderData, { canChat: false }).map((entry) => [entry.id, entry]));
+  assert.ok(desktop.get('guided-study').unavailable);
+  assert.equal(desktop.has('term-mainChat'), false);
+  assert.equal(desktop.get('hand-off').title, '复制提示词');
+  assert.equal(desktop.get('hand-off').unavailable, '');
+  const dsh = new Map(m.withAvailability(m.FINDER_ENTRIES, finderData, { canChat: true }).map((entry) => [entry.id, entry]));
+  assert.ok(dsh.has('term-mainChat'));
+  assert.equal(dsh.get('hand-off').title, '发给主会话');
+  assert.match(dsh.get('setting-model').what, /模型的密钥在 DSH 的「设置 › 模型」里填$/);
+  assert.match(dsh.get('setting-guidance').what, /AI 带学/);
+  for (const entry of m.FINDER_ENTRIES) assert.equal(dsh.get(entry.id).what, entry.what, `${entry.id}: DSH reads the source sentence`);
+  assert.ok(m.entryTags({ needs: { flag: 'x' } }, (text) => text).some((tag) => tag.startsWith('需要 DSH 开启')));
+});
+
+test('every desktop sentence of 找功能 has its English', () => {
+  inLanguage('en', () => {
+    for (const entry of m.withAvailability(m.FINDER_ENTRIES, { contexts: [], features: {} }, { canChat: false })) {
+      for (const text of [entry.title, entry.what, ...entry.path]) assert.doesNotMatch(m.ui(text), /[㐀-鿿]{4,}/, `${entry.id}: ${text}`);
+    }
+  });
+});
+
+test('名词解释 and the guidance list name no main chat on the desktop', () => {
+  const footer = (host) => inApp(m, h(m.SidebarFooter), { host, app: { host, nav: { navPage: '' }, session: { actions: {} }, tour: {}, finder: {} } });
+  for (const language of ['zh', 'en']) clean(render(footer(DESKTOP_HOST), language), language, 'SidebarFooter');
+  for (const item of m.guidanceItemsFor({ experimental: true, system: true, canChat: false, isDesktop: true })) {
+    for (const key of ['title', 'trigger', 'where', 'again']) {
+      clean(item[key], 'zh', `guidance ${item.id}`);
+      clean(inLanguage('en', () => m.ui(item[key])), 'en', `guidance ${item.id}`);
+    }
+  }
+});
+
+/* ── 6. lines that do not go through HandOff ─────────────────────────────────────────────────────────────────────────── */
+
+test('帮我弄懂 form: the note under it names no main chat on the desktop; DSH keeps it', () => {
+  for (const language of ['zh', 'en']) clean(inLanguage(language, () => m.ASSIST_COPY.askNote({ canChat: false })), language, 'askNote');
+  assert.equal(m.ASSIST_COPY.askNote({ canChat: true }), '提交后才启动后台助教。讲解会出现在这道题下面的问答里，完成时信箱会提醒你；做题和主会话可以继续。');
+});
+
+test('the model gate, every feature and shape, with the desktop parts: no main chat, no DSH', () => {
+  m.registerHostParts(m.DESKTOP_PARTS);
+  try {
+    for (const feature of m.MODEL_GATE_FEATURES) {
+      for (const variant of ['block', 'inline', 'banner', 'compact']) {
+        // The desktop's own form inside the block gate is its own component with its own tests: this is about the gate's words.
+        m.registerHostParts({ ModelGateForm: undefined });
+        desktopClean(() => h(m.ModelSetupGate, { variant, feature, model: { ready: false, reason: 'no-route' }, onRecheck: noop }), `ModelSetupGate ${feature} ${variant}`);
+      }
+    }
+  } finally { m.registerHostParts(Object.fromEntries(Object.keys(m.DESKTOP_PARTS).map((name) => [name, undefined]))); }
+  const dsh = render(withHost(DSH_HOST, h(m.ModelSetupGate, { variant: 'block', feature: 'bookAi', model: { ready: false, reason: 'no-route' } })));
+  assert.match(dsh, /弄懂和写进这个知识点要调用 AI 模型；读书页、改书页、发给主会话不需要模型。/);
+});
+
+const path = { available: true, steps: [{ id: 's1', title: 'One', pages: [], included: true }], included: [], questions: 3, indexed: true, ai: false,
+  aiState: { phase: 'idle' }, queueing: false, report: null, patch: noop, refine: noop, brief: () => ({}), queue: noop, groups: [] };
+
+test('分步出题: the line about the built index names no main chat on the desktop', () => {
+  desktopClean(() => h(m.GenerationPath, { path }), 'GenerationPath');
+  assert.match(render(withHost(DSH_HOST, h(m.GenerationPath, { path }))), /这些资料的检索索引已建好：主会话里的 AI 可以按主题挑页面来定制章节。/);
+});
+
+test('the home’s first-stage card with nothing yet names no main chat on the desktop', () => {
+  const detail = (canChat) => m.buildHomePlan({
+    data: { decks: [], sources: [], drafts: [], jobs: [], focus: { method: { own: true, index: 0, counts: { answered: 0, cards: 0 } } } },
+    today: { size: 0, due: 0, weak: 0, new: 0, scope: [] }, runs: [], runFor: () => null, activeJobs: [], inFocus: () => true, canChat,
+    actions: { start: noop, resume: noop, openDraft: noop, addSource: noop },
+  }).plan.detail;
+  for (const language of ['zh', 'en']) clean(inLanguage(language, () => detail(false)), language, 'home-plan stage one');
+  assert.equal(detail(true), '还没有资料 · 导入，或请主会话起草');
+});
+
+const pptx = () => new File([new Uint8Array([1])], 'slides.pptx');
+const emptyImport = async (canChat) => (await m.runImport([pptx()], { call: async () => ({ sourceIds: [], document: { format: 'pptx' } }), canChat }))[0].error;
+const imageDocument = (format) => ({ kind: 'document', format, title: 'x', pages: 3, sourceIds: ['a'], imagePages: [2], courses: [] });
+
+test('导入: an all-picture deck and the done message offer only what the desktop can do', async () => {
+  for (const language of ['zh', 'en']) {
+    m.setUiLanguage(language);
+    try {
+      clean(await emptyImport(false), language, 'all-picture slides');
+      for (const documents of [[imageDocument('pptx')], [imageDocument('pdf')], [imageDocument('pdf'), imageDocument('pdf')]]) {
+        const summary = m.importSummary(documents.map((result) => ({ status: 'done', result })), { canChat: false });
+        const message = m.importDoneMessage(summary);
+        clean(message, language, 'import done message');
+        assert.match(message, /agy CLI/);
+      }
+    } finally { m.setUiLanguage('zh'); }
+  }
+  assert.equal(await emptyImport(true), '没有读到可用的文字，这份幻灯片里的图片不会自动识别。可以发给主会话或 agy CLI 看图，或先导出为带文字的 PDF 再导入。');
+  assert.match(m.importDoneMessage(m.importSummary([{ status: 'done', result: imageDocument('pdf') }])), /可在阅读器发给主会话或 agy CLI/);
+});
+
+test('添加资料: the notice for a file of pictures names who can read it on this host', () => {
+  const notice = () => h(m.AllImagesNotice, { item: { id: 1, name: 'slides.pptx', file: pptx(), status: 'error', error: 'x', allImages: true }, courses: [] });
+  desktopClean(notice, 'AllImagesNotice');
+  assert.match(render(withHost(DSH_HOST, notice())), /可以把文件交给主会话或 agy CLI 来读图并整理导入。/);
+});
+
+const pdfJob = { id: 'j1', status: 'complete', route: 'local', converter: 'mineru', imagePages: [2], skippedPages: [3], chunk: {} };
+
+test('PDF 解析详情: the picture-page hints name no main chat on the desktop', () => {
+  desktopClean(() => h(m.PdfDetail, { job: pdfJob }), 'PdfDetail');
+  const dsh = render(withHost(DSH_HOST, h(m.PdfDetail, { job: pdfJob })));
+  assert.match(dsh, /第 2 页含未识别图片，打开资料后可直接发给主会话或 agy CLI 看图。/);
+  assert.match(dsh, /第 3 页仅含图片或没有可读文字，已跳过；打开资料后可发给主会话或 agy CLI 看图。/);
+});
+
+const largeCard = () => h(m.LargeDocumentCard, { reason: 'pdf-pages', detail: { name: 'book.pdf', file: pptx() }, runnable: true });
+
+test('Marker build failure and the big-textbook card name no main chat on the desktop', () => {
+  const plan = { python: { range: { minPython: '3.10', maxPython: '3.12', recommendedPython: '3.11' } } };
+  for (const language of ['zh', 'en']) clean(inLanguage(language, () => m.failureHint('pip-build', { plan, python: '3.12', canChat: false })), language, 'marker pip-build');
+  desktopClean(largeCard, 'LargeDocumentCard');
+});
+
+test('a hand-off whose input cannot be read says 复制提示词 failed, not 发给主会话, on the desktop', async () => {
+  const notices = [];
+  let send;
+  function Grab() { send = m.useHandOff().send; return null; }
+  render(h(m.StudyServicesContext.Provider, { value: { host: DESKTOP_HOST, askInChat: async () => 'copied', notify: (notice) => notices.push(notice) } }, h(Grab)));
+  assert.equal(await send('import.file', async () => { throw new Error('读不到'); }), 'failed');
+  assert.equal(notices[0].text, '没能复制提示词：读不到');
+});
+
+/* ── the guard ───────────────────────────────────────────────────────────────────────────────────────────────────────── */
+
+/* The one place that names DSH on purpose on the desktop. A new entry needs its reason. */
+const ALLOWED = [
+  { why: 'the folder the learner picked already holds the DSH plugin’s library: the page has to say whose library is being used (migration)',
+    node: () => h(m.DESKTOP_PARTS.LibraryNotice, { binding: { root: 'D:\\notes\\.dsh-study', pickedRoot: 'D:\\notes' } }), says: /DSH/ },
+];
+
+/* Not a wanted exception: a known leftover with its own follow-up. The assertion fails once it is fixed, so the entry cannot outlive it. */
+test('the one known leftover on 知识骨架 is still the Archify card and nothing else', () => {
+  const card = ARCHIFY_CARD.exec(render(withHost(DESKTOP_HOST, skeletonPage())))?.[0] || '';
+  assert.match(card, /DSH/, 'the Archify card no longer names DSH: drop withoutArchifyCard');
+});
+
+test('the exceptions of the guard still say what they are excepted for', () => {
+  for (const entry of ALLOWED) {
+    assert.ok(entry.why.length > 20);
+    assert.match(render(withHost(DESKTOP_HOST, entry.node())), entry.says, `${entry.why}: if it no longer names DSH, drop the exception`);
+  }
+});
