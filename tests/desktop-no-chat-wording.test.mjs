@@ -67,6 +67,9 @@ const m = await loadUi(`
   export { registerHostParts } from './ui/host-parts.js';
   export { StudyServicesContext } from './ui/study-context.jsx';
   export { AppContext } from './ui/app/app-context.js';
+  export { default as GuidedStudyWorkbench } from './ui/guided-study/GuidedStudyWorkbench.jsx';
+  export { StudyProgressPanel } from './ui/guided-study/StudyProgressPanel.jsx';
+  export { applyAskTutorMessage } from './ui/agent-prompts/guided-study.js';
   export { setUiLanguage, ui } from './ui/i18n.js';
 `);
 
@@ -816,6 +819,58 @@ test('课堂实录 note under 声音来源 on the desktop offers the microphone 
   for (const language of ['zh', 'en']) assert.doesNotMatch(words(render(withHost(DESKTOP_HOST, tabBlocked()), language)), BROWSER_ONLY[language]);
   assert.match(render(withHost(DESKTOP_HOST, tabBlocked())), /这个窗口不允许共享标签页，点「开始实录」多半弹不出选择窗口。请改用麦克风；也可以课后在「音频转写」里导入录音。/);
   assert.match(render(withHost(DSH_HOST, tabBlocked())), /或在独立的浏览器窗口里打开 StudyHub/);
+});
+
+/* ── 15. AI 带学 的工作台: reachable on the desktop from the home page's 也可以 (ui/study-map/home-plan.js) ──────────────── */
+
+const quizCard = { id: 'c1', deckId: 'd1', kind: 'quiz', topic: 't', prompt: 'Why?', options: [{ id: 'a', text: 'x' }, { id: 'b', text: 'y' }], answer: ['a'], explanation: 'because' };
+const flashCard = { id: 'c2', deckId: 'd1', kind: 'flashcard', topic: 't', prompt: 'Why?', answer: 'because' };
+const guidedSession = { id: 'gs1', courseId: 'C', status: 'active', goal: { title: 'G', checkItems: [{ id: 'i1', title: 'item' }] } };
+const guidedRun = (card, feedback) => ({ id: 'r1', deckId: 'd1', card, revealed: !!feedback, feedback });
+const workbench = (host, run) => inApp(m, h(m.GuidedStudyWorkbench, { session: guidedSession, run, host }), { host });
+const WORKBENCH_CASES = {
+  'a graded question missed': guidedRun(quizCard, { correct: false, grade: 1, selected: ['b'] }),
+  'a self-graded question not mastered': guidedRun(flashCard, { correct: false, grade: 1 }),
+  'a question not answered yet': guidedRun(quizCard, null),
+  'no question yet': null,
+};
+
+test('the guided-study workbench on a chat-less host sends nobody to the main chat; DSH keeps its words', () => {
+  for (const [where, run] of Object.entries(WORKBENCH_CASES)) {
+    for (const language of ['zh', 'en']) {
+      const html = render(workbench(DESKTOP_HOST, run), language);
+      clean(html, language, `workbench, ${where}`);
+      if (language === 'en') assert.doesNotMatch(words(html), /[㐀-鿿]/, `${where}: no Chinese left`);
+    }
+  }
+  assert.match(render(workbench(DESKTOP_HOST, WORKBENCH_CASES['a graded question missed'])), /这道题还没过关，先看下方解析，或复制提示词请外部 AI 讲透/);
+  assert.match(render(workbench(DESKTOP_HOST, WORKBENCH_CASES['a self-graded question not mastered'])), /已记入待巩固，先看解析，或复制提示词请外部 AI 讲透/);
+  assert.match(render(workbench(DESKTOP_HOST, null)), /复制下面一句，贴给能在这台电脑上运行命令的 AI（比如本机 CLI）就能开始/);
+  assert.match(render(workbench(DSH_HOST, WORKBENCH_CASES['a graded question missed'])), /这道题还没过关，先看下方解析或带回主会话讲透/);
+  assert.match(render(workbench(DSH_HOST, WORKBENCH_CASES['a self-graded question not mastered'])), /已记入待巩固，先看解析或带回主会话/);
+  assert.match(render(workbench(DSH_HOST, null)), /在主会话里说一句就能开始/);
+});
+
+test('what the guided session cost names no main chat or DSH panel on a chat-less host', () => {
+  const cost = { breakdown: { tutoring: { measured: false }, reusedQuestions: { count: 2 }, generation: { tokens: 10 }, qaOrganize: {} },
+    costPerIndependentCheckItem: { tokens: 100, includesTutoring: false } };
+  const panel = (canChat) => h(m.StudyProgressPanel, { progress: { items: [] }, cost, defaultExpanded: true, canChat });
+  for (const language of ['zh', 'en']) clean(render(panel(false), language), language, 'guided-study cost');
+  assert.match(render(panel(false)), /教学讲解与读现场：外部 AI 的用量，StudyHub 记不到/);
+  assert.match(render(panel(false)), /每道独立通过的题平均：100[^<]*（不含外部 AI）/);
+  assert.match(render(panel(true)), /主会话的用量，见 DSH 的用量面板[\s\S]*（不含主会话）/);
+});
+
+test('the receipt of 请教 on a chat-less host says where the copied prompt goes', async () => {
+  for (const language of ['zh', 'en']) {
+    const { status, message } = await m.applyAskTutorMessage(DESKTOP_HOST, 'x', language);
+    assert.equal(status, 'copied_to_clipboard');
+    clean(message, language, 'ask-tutor receipt');
+  }
+  assert.equal((await m.applyAskTutorMessage(DESKTOP_HOST, 'x', 'zh')).message, '已复制请教内容到剪贴板，请粘贴到外部 AI 对话里发送');
+  // A DSH host that could not fill the box keeps its words.
+  assert.equal((await m.applyAskTutorMessage(DSH_HOST, 'x', 'zh')).message, '已复制请教内容到剪贴板，请在主会话中粘贴发送');
+  assert.equal((await m.applyAskTutorMessage(DSH_HOST, 'x', 'en')).message, 'Copied prompt to clipboard, please paste and send in main chat');
 });
 
 /* ── the guard ───────────────────────────────────────────────────────────────────────────────────────────────────────── */

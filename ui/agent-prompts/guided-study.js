@@ -2,6 +2,7 @@
  * Pure prompt generation and prefill logic for asking tutor in main chat.
  * No DOM dependency.
  */
+import { hasChatHost, hostWords } from '../host-copy.js';
 
 export function buildAskTutorPrompt({
   sessionId,
@@ -36,12 +37,14 @@ export async function applyAskTutorMessage(host, prompt, language = 'zh') {
   const isZh = language === 'zh';
   const chatMethod = ['askIn', 'Chat'].join('');
   const fn = host && typeof host[chatMethod] === 'function' ? host[chatMethod] : null;
-  if (!fn) {
-    return {
-      status: 'copied_to_clipboard',
-      message: isZh ? '已复制请教内容到剪贴板，请在主会话中粘贴发送' : 'Copied prompt to clipboard, please paste and send in main chat',
-    };
-  }
+  // Where the copied text goes: the main chat, or, on a host with none, an outside AI (ui/host-copy.js).
+  const copied = {
+    status: 'copied_to_clipboard',
+    message: hostWords(hasChatHost(host),
+      isZh ? '已复制请教内容到剪贴板，请在主会话中粘贴发送' : 'Copied prompt to clipboard, please paste and send in main chat',
+      isZh ? '已复制请教内容到剪贴板，请粘贴到外部 AI 对话里发送' : 'Copied the prompt to the clipboard. Paste it into an outside AI chat and send it'),
+  };
+  if (!fn) return copied;
 
   try {
     const outcome = await fn.call(host, prompt);
@@ -55,8 +58,5 @@ export async function applyAskTutorMessage(host, prompt, language = 'zh') {
     // Fallback
   }
 
-  return {
-    status: 'copied_to_clipboard',
-    message: isZh ? '已复制请教内容到剪贴板，请在主会话中粘贴发送' : 'Copied prompt to clipboard, please paste and send in main chat',
-  };
+  return copied;
 }

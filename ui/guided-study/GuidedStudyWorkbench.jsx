@@ -11,6 +11,7 @@ import { TeachingArtifactBlock } from './TeachingArtifactBlock.jsx';
 import { QuestionPrepSlot } from './QuestionPrepSlot.jsx';
 import { StudyProgressPanel } from './StudyProgressPanel.jsx';
 import { buildAskTutorPrompt, applyAskTutorMessage } from '../agent-prompts/guided-study.js';
+import { hasChatHost, hostWords } from '../host-copy.js';
 import { HandOff, HandOffButton } from '../hand-off/HandOff.jsx';
 import { useStudy } from '../study-context.jsx';
 import { useInjectCss } from '../shared.js';
@@ -150,6 +151,7 @@ export default function GuidedStudyWorkbench({
   const study = useStudy();
   const effectiveBusy = busy || Boolean(study?.busy);
   const effectiveHost = host || study?.host;
+  const canChat = hasChatHost(effectiveHost);
   const [tutorMessage, setTutorMessage] = useState('');
 
   const isArtifactFocus = session?.focus?.kind === 'artifact' || session?.focus?.kind === 'source';
@@ -182,8 +184,8 @@ export default function GuidedStudyWorkbench({
   const revealedExplanation = currentSolution?.explanation ?? currentCard?.explanation ?? '';
   const isGradedCard = choice || isCloze || Boolean(currentFeedback?.rubric);
   const verdictText = !hasFeedback ? '' : isGradedCard
-    ? (currentMissed ? ui('这道题还没过关，先看下方解析或带回主会话讲透') : ui('回答正确'))
-    : (currentMissed ? ui('已记入待巩固，先看解析或带回主会话') : ui('已记录掌握，会计入检验与复习排期'));
+    ? (currentMissed ? ui(hostWords(canChat, '这道题还没过关，先看下方解析或带回主会话讲透', '这道题还没过关，先看下方解析，或复制提示词请外部 AI 讲透')) : ui('回答正确'))
+    : (currentMissed ? ui(hostWords(canChat, '已记入待巩固，先看解析或带回主会话', '已记入待巩固，先看解析，或复制提示词请外部 AI 讲透')) : ui('已记录掌握，会计入检验与复习排期'));
   const [selected, setSelected] = useState([]);
   const [clozeValues, setClozeValues] = useState({});
   const [taskText, setTaskText] = useState('');
@@ -511,7 +513,7 @@ export default function GuidedStudyWorkbench({
             </div>
           ) : (
             <div className="guided-study-practice-empty">
-              <span>{ui('现在没有要做的题。在主会话里说一句就能开始，比如：')}</span>
+              <span>{ui(hostWords(canChat, '现在没有要做的题。在主会话里说一句就能开始，比如：', '现在没有要做的题。复制下面一句，贴给能在这台电脑上运行命令的 AI（比如本机 CLI）就能开始，比如：'))}</span>
               <GuidedStudyStart compact />
             </div>
           )}
@@ -521,6 +523,7 @@ export default function GuidedStudyWorkbench({
       {/* 4. 底部状态与 QA 折叠栏 */}
       <div className="guided-study-footer">
         <StudyProgressPanel
+          canChat={canChat}
           progress={derivedProgress}
           estimate={estimate || session?.estimate || {}}
           cost={cost || session?.cost || null}
