@@ -407,10 +407,16 @@ function BookView() {
   }, [data.root, data.focus?.course, intents, learn]);
   // A mock paper started in the book (M7) is the ordinary exam; its way back is the book.
   const onExamRun = (run) => { learn.rememberContext(learn.captureContext()); session.enterRun(run); };
+  const onCreateFromPoint = ({ sourceIds, title, course }) => intents.goGenerate({
+    sourceIds,
+    genPatch: cur => ({ ...(typeof course === 'string' ? { course } : {}), focus: appendFocus(cur.focus, title) }),
+    remember: true,
+  });
   const hasReturnTrail = learn.hasTrail && (learn.trailPage === 'review' || learn.trailPage === 'wrongbook');
   return <BookPage key={`${data.root}:${data.focus?.course}`} data={data} theme={shell.resolvedTheme} onBack={() => nav.navigate('outline')}
     backLabel={hasReturnTrail ? learn.trailLabel : ''} onReturnBack={hasReturnTrail ? learn.returnFromContext : undefined}
     onPractice={onPractice} inlinePractice={inlinePractice} onOpenTask={nav.show.task}
+    onCreateFromPoint={onCreateFromPoint}
     onCreate={() => intents.goGenerate()} onOpenSource={(id, quote) => learn.openLearningTarget({ kind: 'source', id, quote })} onExamRun={onExamRun}
     onCourseSettings={settingsEntry.setCourseSettings} onBuildIndex={(name) => openIndexBuilder(settingsEntry.openSettings, name)} holdLeave={nav.holdLeave} />;
 }

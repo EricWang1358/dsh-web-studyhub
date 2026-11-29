@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom';
 import { ui, uiFormat, errorMessage } from '../i18n.js';
 import { useLiveEffect } from '../use-async.js';
 import { localDate } from '../../lib/board-model.js';
-import { goneSet, rowOf } from './model.js';
+import { citesOf, goneSet, rowOf } from './model.js';
 import { STRUCTURE_DONE, structureFailureText } from './book-structure.js';
 import { STRUCTURE_FILE } from '../../lib/course-book-own-titles.js';
 import { UNDO_TIMEOUT } from '../undoable.js';
@@ -107,7 +107,7 @@ async function copyText(text) {
 /** The handlers every point reads (ui/book/PointBody.jsx and below). ai: the stable ctions of ui/book/use-book-ai.js (the lines themselves reach the points
     through BookAiContext, so a line or the 问 AI panel never gives every point new handlers). */
 export function useBookHandlers({
-  call, act, course, notify, book, setBook, rows, reload, remember, onPractice, onCreate, onOpenSource,
+  call, act, course, notify, book, setBook, rows, reload, remember, onPractice, onCreate, onCreateFromPoint, onOpenSource, pairsByPoint, openConfusable,
   modelReady = true, model, onBack, ai, foldAi, onPlace, goTo, inlinePractice = null, evidenceByHid = null, onEvidenceChanged = null,
   courses = null, decks = null, sources = null, openModal = null, openModel = null, canChat = true, rescueJobs = null, onStartRescue = null,
   onTopUpPoints = null, pointGapBusy = false,
@@ -211,6 +211,7 @@ export function useBookHandlers({
     inlineShown: inlinePractice?.shown ?? true,
     inlineRunFor: inlinePractice?.runFor,
     closeInlineRun: inlinePractice?.close,
+    refreshInlineRun: inlinePractice?.refresh,
     InlineRun: inlinePractice?.Run,
     inlineCheck: inlinePractice ? async (node, element) => {
       if (inlinePractice.isOpen(node.hid)) { inlinePractice.close(); return; }
@@ -238,6 +239,12 @@ export function useBookHandlers({
       } catch (failure) { notify({ text: errorMessage(failure), tone: 'error' }); }
     },
     create: onCreate,
+    createFromPoint: onCreateFromPoint ? node => {
+      const sourceIds = [...new Set([node.gen, node.mine].flatMap(text => [...citesOf(text).values()].map(cite => cite.sourceId)))];
+      onCreateFromPoint({ sourceIds, title: node.title, course });
+    } : null,
+    pairsByPoint,
+    openConfusable,
     reload,
     files: book?.files,
     busy: choosing,
@@ -316,5 +323,5 @@ export function useBookHandlers({
     aiWords: id => showWords(id),
     // A 术语卡's link (#710): its point opened when the card is not drawn, then the card shown (ui/book/term-card-go.js).
     goCard: (hid, code) => { if (!cardShown(code)) goTo?.(hid, { hold: false }); showCard(code); },
-  }); }, [book, qa, retell, retoldByHid, rows, call, course, notify, onCreate, onOpenSource, onPractice, remember, choosing, setBook, modelReady, model, onBack, ai, foldAi, reload, act, onPlace, goTo, inlinePractice, evidenceByHid, onEvidenceChanged, courses, decks, sources, openModal, openModel, canChat, rescueJobs, onStartRescue, activeRescuePrompt, onTopUpPoints, pointGapBusy]);
+  }); }, [book, qa, retell, retoldByHid, rows, call, course, notify, onCreate, onCreateFromPoint, onOpenSource, pairsByPoint, openConfusable, onPractice, remember, choosing, setBook, modelReady, model, onBack, ai, foldAi, reload, act, onPlace, goTo, inlinePractice, evidenceByHid, onEvidenceChanged, courses, decks, sources, openModal, openModel, canChat, rescueJobs, onStartRescue, activeRescuePrompt, onTopUpPoints, pointGapBusy]);
 }
