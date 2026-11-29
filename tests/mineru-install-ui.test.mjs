@@ -290,6 +290,16 @@ test('reserved slots: the status line, the hint, the facts and the last line kee
   assert.match(textOf(render({ initialLocal: local.missing })), /正在计算剩余空间…/, 'the facts slot says it is computing');
 });
 
+test('reserved slots: the English facts keep the two lines they wrap to at the settings measure (#1804), so they arrive without pushing 一键安装 down', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const { declarations } = parseCss(await readFile(new URL('../ui/mineru-install.css', import.meta.url), 'utf8'));
+  const rule = declarations.find((d) => !d.ctx.some((c) => c.startsWith('@media') || c.startsWith('@container')) && d.ctx.at(-1)?.trim() === '.mineru-install__facts:lang(en)' && d.prop === 'min-height');
+  assert.ok(rule, 'a wide-page rule for the English facts');
+  assert.equal(rule.value, 'calc(2 * var(--lh-snug) * var(--fs-sm))');
+  const css = await readFile(new URL('../ui/mineru-install.css', import.meta.url), 'utf8');
+  assert.match(css, /\.mineru-install__facts \{[^}]*max-width: var\(--hint-measure, none\)/, 'the facts keep the settings measure');
+});
+
 test('English: no Chinese in any state, in Settings or compact', () => {
   for (const state of Object.values(local)) for (const compact of [false, true]) {
     const html = render({ initialLocal: state, initialPlan: plan(), compact, initialMore: !compact, onOpenSettings() {} }, 'en')
