@@ -8,6 +8,8 @@ import { Button, ConfirmDialog, Icon, IconButton, InlineMessage, LoadingState } 
 import { useNow } from '../components/use-now.js';
 import { useStudyServices } from '../study-context.jsx';
 import { useInjectCss } from '../shared.js';
+import VoiceButton from '../voice/VoiceButton.jsx';
+import { focusInputEnd, useVoiceInput } from '../voice/useVoiceInput.js';
 import css from './socratic-inline.css';
 import { copySocraticText, formatSocraticTranscriptCopy, formatSocraticTurnCopy, socraticTurnTag } from './socratic-copy.js';
 
@@ -28,6 +30,9 @@ function Turn({ turn, onCopy }) {
       <div className="socratic-inline__body">
         <Markdown text={turn.text} />
       </div>
+      {turn.uncounted && (
+        <p className="socratic-inline__uncounted">{ui('这句没记成「讲清楚了」：和参考答案、题解或老师的原话一样，或只说了「懂了」。换成自己的话再说说为什么。')}</p>
+      )}
       {onCopy && (
         <IconButton icon="copy" size="sm" className="socratic-inline__copy" label={ui('复制本条')} data-testid="socratic-copy-turn" onClick={() => onCopy(turn)} />
       )}
@@ -60,6 +65,7 @@ function Failure({ message, onRetry }) {
  * Inline tutoring drawer sitting beside the question on wide screens and below on narrow screens (#1316), drawn as a conversation.
  * Memoized so opening or typing never re-renders QuestionRun or steals focus from the question card.
  * Opening (`socratic.get`) makes 0 model calls; each message sent, and a hint when a model is connected, is one call.
+ * Once the answer has been shown, 「用自己的话讲一遍」 makes the next message a retelling (`retell`): choosing it calls nothing.
  */
 const SocraticInlineDrawer = React.memo(function SocraticInlineDrawer({
   deckId,
@@ -87,10 +93,21 @@ const SocraticInlineDrawer = React.memo(function SocraticInlineDrawer({
   const [failed, setFailed] = React.useState(null);
   const [confirmRestart, setConfirmRestart] = React.useState(false);
   const [copyNotice, setCopyNotice] = React.useState('');
+  const [retelling, setRetelling] = React.useState(false);
+  const inputRef = React.useRef(null);
   const historyRef = React.useRef(null);
   const nearBottomRef = React.useRef(true);
   const reqSeqRef = React.useRef(0);
   const flightRef = React.useRef(false);
+  // What is said goes into the box, after what is already there; the learner reads it and sends it.
+  const voice = useVoiceInput({
+    call,
+    scope: `socratic:${deckId}:${cardId}`,
+    onText: (spoken) => {
+      setDraft((now) => (now.trim() ? `${now.trimEnd()} ${spoken}` : spoken));
+      focusInputEnd(inputRef);
+    },
+  });
 
   // Opening restores any saved conversation; saved help it shows again is recorded on this run's unanswered question.
   React.useEffect(() => {
@@ -155,7 +172,7 @@ const SocraticInlineDrawer = React.memo(function SocraticInlineDrawer({
     if (!deckId || !cardId || typeof call !== 'function' || flightRef.current) return;
     flightRef.current = true;
     nearBottomRef.current = true;
-    const thinks = modelReady && (payload.action === 'answer' || payload.action === 'hint');
+    const thinks = modelReady && payload.action !== 'reveal' && payload.action !== 'reset';
     setPending({ ...payload, thinks, startedAt: Date.now() });
     setFailed(null);
     if (fromBox) setDraft('');
@@ -164,6 +181,10 @@ const SocraticInlineDrawer = React.memo(function SocraticInlineDrawer({
         deckId, cardId, ...(runId ? { runId } : {}), language: getUiLanguage(), ...payload, ...(modelReady ? {} : { offline: true }), ...shownOpening,
       });
       if (next) setConversation(next);
+      // A retelling is one message: what follows is ordinary talk again. One that did not count asks for another try, and a failed one is still to be
+      // sent, so both keep the choice.
+      const uncounted = Boolean(next?.state?.turns?.findLast((turn) => turn.role === 'learner')?.uncounted);
+      if (!(payload.action === 'retell' && uncounted)) setRetelling(false);
     } catch (err) {
       setFailed({ message: err?.message || ui('提交失败，请重试'), payload, fromBox });
       if (fromBox) setDraft((now) => now || payload.text);
@@ -175,26 +196,37 @@ const SocraticInlineDrawer = React.memo(function SocraticInlineDrawer({
 
   const send = () => {
     const text = draft.trim();
-    if (text && modelReady) void step({ action: 'answer', text }, { fromBox: true });
+    if (text && modelReady) void step({ action: retellMode ? 'retell' : 'answer', text }, { fromBox: true });
   };
   const retry = failed ? () => {
     if (failed.fromBox) setDraft((now) => (now === failed.payload.text ? '' : now));
     void step(failed.payload, { fromBox: false });
   } : undefined;
   const askHint = () => void step({ action: 'hint' });
-  const askRephrase = () => void step({ action: 'answer', text: ui('没听懂，换个说法') });
+  const askRephrase = () => {
+    setRetelling(false);
+    void step({ action: 'answer', text: ui('没听懂，换个说法') });
+  };
   const reveal = () => void step({ action: 'reveal' });
+  const toggleRetell = () => {
+    setRetelling(!retellMode);
+    if (!retellMode) focusInputEnd(inputRef);
+  };
 
   const closeDrawer = () => onClose?.();
   const closeToQuestion = () => (onCloseToQuestion || onClose)?.();
 
   const canHint = !done && !revealed && (modelReady || (Boolean(conversation?.hasHint) && !turns.some((turn) => turn.kind === 'hint')));
   const canReveal = !done && !revealed;
+  // Offered once there is an explanation to give back: before that the box already asks for the learner's own thinking.
+  const canRetell = modelReady && !done && revealed;
+  const retellMode = retelling && canRetell;
   const chips = record && (canHint || canReveal || (modelReady && !done)) && (
     <div className="socratic-inline__chips">
       {canHint && <Button variant="secondary" size="sm" lock={busy} onClick={askHint}>{ui('给个提示')}</Button>}
       {modelReady && !done && <Button variant="secondary" size="sm" lock={busy} onClick={askRephrase}>{ui('没听懂')}</Button>}
       {canReveal && <Button variant="quiet" size="sm" lock={busy} data-testid="socratic-reveal-btn" onClick={reveal}>{ui('看参考答案')}</Button>}
+      {canRetell && <Button variant="secondary" size="sm" lock={busy} aria-pressed={retellMode} data-usage="review.socratic-retell" onClick={toggleRetell}>{ui('用自己的话讲一遍')}</Button>}
     </div>
   );
 
@@ -205,11 +237,14 @@ const SocraticInlineDrawer = React.memo(function SocraticInlineDrawer({
       data-own-keys=""
       data-stage={record?.stage || 'ask'}
       data-hint-level={record?.hintLevel || 0}
+      data-voice-setup={voice.setup ? '' : undefined}
       aria-label={ui('苏格拉底带学')}
       onKeyDown={(event) => {
         if (event.key === 'Escape' && !isImeComposing(event)) {
           event.stopPropagation();
-          closeDrawer();
+          // The voice setup guide goes first, as its 先不用语音 button would.
+          if (voice.setup) voice.closeSetup();
+          else closeDrawer();
         }
       }}
     >
@@ -228,7 +263,7 @@ const SocraticInlineDrawer = React.memo(function SocraticInlineDrawer({
         {loading && !turns.length && <LoadingState label={ui('正在载入带学进度…')} />}
         {loadError && <InlineMessage tone="error">{loadError}</InlineMessage>}
         {turns.map((turn) => <Turn key={turn.id} turn={turn} onCopy={copyTurn} />)}
-        {pending?.action === 'answer' && <Turn turn={{ role: 'learner', kind: 'answer', text: pending.text }} />}
+        {pending?.text && <Turn turn={{ role: 'learner', kind: 'answer', text: pending.text }} />}
         {thinking && <Waiting seconds={seconds} />}
         {failed && <Failure message={failed.message} onRetry={retry} />}
       </div>
@@ -254,10 +289,11 @@ const SocraticInlineDrawer = React.memo(function SocraticInlineDrawer({
         {modelReady && (
           <div className="socratic-inline__entry">
             <textarea
+              ref={inputRef}
               className="socratic-inline__input"
-              rows={2}
+              rows={retellMode ? 4 : 2}
               value={draft}
-              placeholder={done ? ui('还有疑问可以接着问') : ui('说说你的想法，或直接问我')}
+              placeholder={retellMode ? ui('别照抄上面的话，用自己的话讲：为什么是这个答案') : done ? ui('还有疑问可以接着问') : ui('说说你的想法，或直接问我')}
               aria-label={ui('输入带学回答')}
               onChange={(event) => setDraft(event.target.value)}
               onKeyDown={(event) => {
@@ -268,7 +304,10 @@ const SocraticInlineDrawer = React.memo(function SocraticInlineDrawer({
                 }
               }}
             />
-            <Button type="submit" variant="primary" size="sm" lock={busy} disabled={!draft.trim()}>{ui('发送')}</Button>
+            <div className="socratic-inline__send">
+              <VoiceButton voice={voice} label="语音输入" />
+              <Button type="submit" variant="primary" size="sm" lock={busy} disabled={!draft.trim()}>{ui('发送')}</Button>
+            </div>
           </div>
         )}
         {modelReady && !spoke && <p className="socratic-inline__cost">{ui('回车发送，Shift+回车换行。每发一条调用一次模型。')}</p>}
