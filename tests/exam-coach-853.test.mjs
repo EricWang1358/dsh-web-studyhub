@@ -842,6 +842,28 @@ test("#853 StudyService integration: calibration RPCs, zero/unit/crunch request 
   }
 });
 
+test("#1455-5 strict mock reserves each case subquestion in its own deck", () => {
+  const sources = ["ledger", "journal"].map((id) => ({ id, text: `Scenario for ${id}` }));
+  const decks = sources.map(({ id }) => ({
+    id: `case-${id}`,
+    course: "Databases",
+    format: "case-study",
+    case: { sourceId: id, title: `Case for ${id}` },
+    cards: ["q1", "q2"].map((cardId) => ({ id: cardId, kind: "open", prompt: `${id} ${cardId}` })),
+  }));
+  const section = { allowedKinds: ["case"], count: 2, requiresSharedMaterial: true, subpartsCount: 2 };
+  const mock = composeStrictMockPaper({ sources, decks }, {
+    course: "Databases",
+    examShape: { sections: [section, { ...section, count: 1 }] },
+  });
+  assert.deepEqual(mock.sections[0].items.map(({ deckId, cardIds }) => ({ deckId, cardIds })), [
+    { deckId: "case-ledger", cardIds: ["q1", "q2"] },
+    { deckId: "case-journal", cardIds: ["q1", "q2"] },
+  ]);
+  assert.equal(mock.sections[1].fulfilledCount, 0, "a deck's selected subparts cannot be reused in another section");
+  assert.deepEqual(mock.selectedCardIds, ["q1", "q2"]);
+});
+
 test("#1455-5 strict mock paper & evidence recognize real case-study decks as single shared-material/subquestion units and keep flat open cards excluded", () => {
   const caseDeck3 = {
     id: "deck-case-1",
