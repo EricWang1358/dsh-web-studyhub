@@ -152,7 +152,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/deck-title.js`: contexts bank, library; 3 other lib files
 - `lib/document-outline.js`: contexts generation, library, materials; 3 other lib files
 - `lib/documents.js`: contexts library, materials; 1 other lib file
-- `lib/domain.js`: contexts authoring, bank, coach, generation, recording, study, system; 27 other lib files
+- `lib/domain.js`: contexts authoring, bank, coach, generation, recording, study, system; 28 other lib files
 - `lib/estimate-calibration.js`: contexts generation, library; 1 other lib file
 - `lib/exam-alignment.js`: contexts courses, library
 - `lib/experimental.js`: contexts generation, library, system

@@ -4,7 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { StudyService } from "../lib/service.js";
-import { cognitiveLevel, debriefRules, evidenceWindows, runMetrics, learnerAnswer, writeNudge, writeDebrief } from "../lib/coach.js";
+import { cognitiveLevel, threadView, debriefRules, evidenceWindows, runMetrics, learnerAnswer, writeNudge, writeDebrief } from "../lib/coach.js";
 import { emptyLearner, normalizeLearner, LEARNER_PREFERENCES_MAX, LEARNER_PREFERENCE_MAX_CHARS } from "../lib/learner.js";
 import { writesFor } from "../lib/runtime/domain-contracts.js";
 import { assistantRefusal } from "../lib/assistant-boundary.js";
@@ -1109,4 +1109,44 @@ test("coach.rewrite.retry matches failed rewrite tasks by (deckId, cardId) witho
   assert.equal(rewriteCalls.length, 1);
   assert.equal(rewriteCalls[0].card.prompt, prompts[0]);
   assert.deepEqual(rewriteCalls[0].tags, ["题干太空"]);
+});
+
+test("the coach thread and the nudge's earlier points follow the question's deck when two decks share a question ID", async (t) => {
+  const { service, log } = await setup(t);
+  await service.call("draft.save", { deck: { id: "d2", title: "Patterns 2", cards: [quiz(1, "Deck 2 q1 prompt")] } });
+  await publishFixture(service, "d2");
+  const startQ1 = deckId => service.call("review.start", { mode: "path", scope: [{ deckId, cardId: "q1" }], scopeOnly: true });
+  const wrongAndNudge = async (deckId) => {
+    const run = await startQ1(deckId);
+    await service.call("review.answer", { runId: run.id, cardId: run.card.id, selected: ["b"] });
+    return { run, nudge: await service.call("coach.nudge", { runId: run.id, index: run.index }) };
+  };
+  const first = await wrongAndNudge("d");
+  const mark = log.length;
+  const second = await wrongAndNudge("d2");
+  assert.deepEqual(second.nudge.thread.map(n => n.deckId), ["d2"], "the thread the nudge returns holds only this deck's note");
+  assert.ok(!log.slice(mark).some(call => call.prompt.includes('"earlier"')), "the model is not shown the other deck's earlier point");
+  const state = await service.store.read();
+  assert.equal(state.coach.filter(n => n.type === "nudge").length, 2);
+  const again = await startQ1("d");
+  assert.equal(again.card.id, "q1");
+  assert.deepEqual(again.coach.map(n => n.deckId), ["d"], "the practice screen of deck d lists deck d's note only");
+  assert.equal(first.nudge.thread.length, 1);
+});
+
+test("a coach note from before notes recorded their deck follows its question only while the ID belongs to one deck", async (t) => {
+  const { service } = await setup(t);
+  await service.call("draft.save", { deck: { id: "d2", title: "Patterns 2", cards: [quiz(1, "Deck 2 q1 prompt")] } });
+  await publishFixture(service, "d2");
+  await service.store.update(s => {
+    s.coach.push({ id: "old-q1", type: "nudge", cardId: "q1", point: "old shared", createdAt: "2026-11-01" });
+    s.coach.push({ id: "old-q2", type: "nudge", cardId: "q2", point: "old unique", createdAt: "2026-11-01" });
+  });
+  const state = await service.store.read();
+  assert.deepEqual(threadView(state, "d", "q1").map(n => n.id), [], "an old note of a shared ID is shown for neither deck");
+  assert.deepEqual(threadView(state, "d2", "q1").map(n => n.id), []);
+  assert.deepEqual(threadView(state, "d", "q2").map(n => n.id), ["old-q2"], "an old note of an ID only one deck holds is still shown there");
+  assert.deepEqual(threadView(state, "d2", "q2").map(n => n.id), [], "and not for a deck that does not hold the ID");
+  const practice = await service.call("review.start", { deckId: "d", mode: "quiz" });
+  assert.deepEqual(practice.coach.map(n => n.id), [], "the practice screen follows the same rule");
 });
