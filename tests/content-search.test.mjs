@@ -405,3 +405,150 @@ test('FinderSheet renders 全文内容 (Content matches) with zero Han in Englis
   await finderApi.go(offsetOnlyEntry);
   assert.deepEqual(sourceOffsets, [['s2', 128]]);
 });
+
+test('search.content indexes cloze.text and cloze.answers (value + accept), updates cleanly on card.update, and preserves non-cloze cards', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'study-cloze-search-'));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
+  const service = new StudyService(root);
+  t.after(() => service.dispose());
+
+  const sourceQuote = 'A Semaphore controls access to a shared resource, and Peterson mutual exclusion protects critical sections.';
+  await service.store.update((state) => {
+    state.courses.push({ id: 'course-os', name: 'OS', active: true });
+    state.sources.push({
+      id: 'src-os',
+      title: 'OS Synchronization',
+      courses: ['OS'],
+      text: sourceQuote,
+    });
+    state.decks.push({
+      id: 'deck-os',
+      title: 'OS Sync Deck',
+      course: 'OS',
+      cards: [
+        {
+          id: 'c-cloze-valid',
+          kind: 'cloze',
+          topic: 'Synchronization',
+          objective: 'Understand synchronization primitives',
+          prompt: 'A {{b1}} controls access to a shared resource.',
+          answer: 'Semaphore',
+          hint: 'Think of Dijkstra counting primitive',
+          explanation: 'Waiting threads block until another thread signals.',
+          misconception: 'Assuming busy waiting is identical to blocking sleep.',
+          cloze: {
+            text: 'A {{b1}} controls access to a shared resource.',
+            answers: [{ id: 'b1', value: 'Semaphore', accept: ['信号量', 'binary semaphore'] }],
+          },
+          citations: [{ sourceId: 'src-os', quote: 'A Semaphore controls access to a shared resource' }],
+        },
+        {
+          id: 'c-cloze-minimal',
+          kind: 'cloze',
+          topic: 'Memento',
+          cloze: {
+            text: '备忘录模式中的{{b1}}负责保存状态，{{b2}}负责保管快照。',
+            answers: [
+              { id: 'b1', value: 'Originator', accept: ['原发器'] },
+              { id: 'b2', value: 'Caretaker', accept: ['管理者', 'Caretaker'] },
+            ],
+          },
+        },
+        {
+          id: 'c-flash',
+          kind: 'flashcard',
+          topic: 'Virtual Memory',
+          prompt: 'What is a TLB?',
+          answer: 'Translation Lookaside Buffer',
+        },
+        {
+          id: 'c-quiz',
+          kind: 'quiz',
+          topic: 'Scheduling',
+          prompt: 'Which scheduler picks the next runnable thread?',
+          options: [
+            { id: 'a', text: 'Short-term dispatcher', correct: true, explanation: 'Selects from ready queue.' },
+            { id: 'b', text: 'Long-term spooler', correct: false, explanation: 'Not CPU dispatch.' },
+          ],
+          answer: 'Short-term dispatcher',
+        },
+        {
+          id: 'c-open',
+          kind: 'open',
+          topic: 'Deadlock',
+          prompt: 'List the four Coffman conditions.',
+          answer: 'Mutual exclusion, hold and wait, no preemption, circular wait.',
+          rubric: 'Must state all four necessary conditions.',
+        },
+      ],
+    });
+  });
+
+  // 1) Matches cloze.answers[].accept (Chinese & English)
+  const zhAcceptHits = await service.call('search.content', { query: '信号量' });
+  assert.ok(zhAcceptHits.groups.cards.some((h) => h.cardId === 'c-cloze-valid'), 'matches Chinese accept synonym');
+
+  const enAcceptHits = await service.call('search.content', { query: 'binary semaphore' });
+  assert.ok(enAcceptHits.groups.cards.some((h) => h.cardId === 'c-cloze-valid'), 'matches English accept synonym');
+
+  // 2) Matches cloze card that has ONLY cloze.text + cloze.answers (no card.prompt / card.answer)
+  const minimalStemHits = await service.call('search.content', { query: '保管快照' });
+  const minimalHit = minimalStemHits.groups.cards.find((h) => h.cardId === 'c-cloze-minimal');
+  assert.ok(minimalHit, 'matches cloze.text when card.prompt is absent');
+  assert.equal(minimalHit.prompt, '备忘录模式中的{{b1}}负责保存状态，{{b2}}负责保管快照。');
+
+  const minimalAcceptHits = await service.call('search.content', { query: '原发器' });
+  const minimalAnsHit = minimalAcceptHits.groups.cards.find((h) => h.cardId === 'c-cloze-minimal');
+  assert.ok(minimalAnsHit, 'matches cloze.answers[].accept when card.answer is absent');
+  assert.ok(minimalAnsHit.snippet.includes('Originator') && minimalAnsHit.snippet.includes('原发器'));
+  // Duplicate 'Caretaker' in value & accept should be deduplicated in snippet
+  assert.equal(minimalAnsHit.snippet.split('Caretaker').length - 1, 1, 'deduplicates repeated cloze answer value/accept');
+
+  // 3) Update cloze via card.update (leaves card.prompt / card.answer stale on disk)
+  await service.call('card.update', {
+    deckId: 'deck-os',
+    cardId: 'c-cloze-valid',
+    patch: {
+      cloze: {
+        text: '使用{{b1}}实现临界区互斥，即 Use {{b1}} mutual exclusion for critical sections.',
+        answers: [{ id: 'b1', value: 'Peterson', accept: ['彼得森算法'] }],
+      },
+    },
+    reason: 'Clarify cloze wording',
+  });
+
+  // New cloze.text (including words adjacent to {{b1}} in Chinese and English) matches & updates hit.prompt
+  for (const stemQuery of ['临界区互斥', '使用', 'critical', 'mutual exclusion']) {
+    const res = await service.call('search.content', { query: stemQuery });
+    const hit = res.groups.cards.find((h) => h.cardId === 'c-cloze-valid');
+    assert.ok(hit, `updated cloze.text should match query "${stemQuery}"`);
+    assert.equal(hit.prompt, '使用{{b1}}实现临界区互斥，即 Use {{b1}} mutual exclusion for critical sections.');
+  }
+
+  // New cloze.answers[].value & accept match & hit.snippet reflects updated cloze.answers (not stale 'Semaphore')
+  for (const ansQuery of ['Peterson', '彼得森算法']) {
+    const res = await service.call('search.content', { query: ansQuery });
+    const hit = res.groups.cards.find((h) => h.cardId === 'c-cloze-valid');
+    assert.ok(hit, `updated cloze.answers should match query "${ansQuery}"`);
+    assert.equal(hit.prompt, '使用{{b1}}实现临界区互斥，即 Use {{b1}} mutual exclusion for critical sections.');
+    assert.equal(hit.snippet, 'Peterson · 彼得森算法');
+  }
+
+  // Replaced old card.prompt and old card.answer NO LONGER match c-cloze-valid
+  for (const staleQuery of ['shared resource', 'Semaphore', '信号量']) {
+    const res = await service.call('search.content', { query: staleQuery });
+    assert.equal(
+      res.groups.cards.some((h) => h.cardId === 'c-cloze-valid'),
+      false,
+      `stale "${staleQuery}" must not match updated cloze card`,
+    );
+  }
+
+  // 4) Non-cloze cards (flashcard, quiz, open) remain unaffected
+  const flashRes = await service.call('search.content', { query: 'Translation Lookaside' });
+  assert.ok(flashRes.groups.cards.some((h) => h.cardId === 'c-flash'));
+  const quizOptRes = await service.call('search.content', { query: 'Long-term spooler' });
+  assert.ok(quizOptRes.groups.cards.some((h) => h.cardId === 'c-quiz'));
+  const openRes = await service.call('search.content', { query: 'Coffman' });
+  assert.ok(openRes.groups.cards.some((h) => h.cardId === 'c-open'));
+});
