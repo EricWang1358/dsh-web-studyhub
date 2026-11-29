@@ -171,6 +171,8 @@ test('question source place renders cleanly at 1280 and 420 px, hides in exam mo
 
       const placeLocator = page.locator('[data-review-place]');
       await placeLocator.waitFor({ state: 'visible', timeout: 30000 });
+      // The line first shows the material and page; the chapter replaces it once the outline is read, which a slow machine does after this button is up.
+      await placeLocator.filter({ hasText: CHAPTERS[2] }).waitFor({ state: 'visible', timeout: 30000 });
 
       const metrics = await page.evaluate(() => {
         const box = (el) => {
