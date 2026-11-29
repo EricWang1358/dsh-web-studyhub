@@ -4,6 +4,7 @@ import { settleJob } from './helpers/wait.mjs';
 import { managedRuntimeOptions } from './helpers/runtime-switch.mjs';
 import { createFakeModel } from '../scripts/fake-model.mjs';
 import { gate, openLibrary, restartedOver, jobsOf, soon } from './helpers/generation-baseline.mjs';
+import { gradeRemaining } from '../lib/contexts/generation/case-publish.js';
 
 /* S3-6c (V4): a pasted case with the learner's answers is published and graded at once. The publication is the same plan + runtime commit + look-again as every other publication,
    and each grading is found done by its attempt, so a process that died between the publication and the end of the gradings comes back as a job that finishes the gradings that
@@ -46,6 +47,23 @@ const afterRestart = async (t, root) => {
   return { ...after, calls, use(next) { model = next; } };
 };
 const stateOf = async service => service.call('export');
+
+test('case retry regrades a withdrawn or stale answer and preserves a current grading', async () => {
+  const answered = ['voided', 'stale', 'current'].map(id => ({ card: { id }, answer: `Answer ${id}` }));
+  const attempts = answered.map(({ card, answer }) => ({ assessment: 'rubric', deckId: 'case', quiz_id: card.id, learnerAnswer: answer }));
+  attempts[0].voidedAt = '2026-11-20T08:00:00Z';
+  attempts[1].updatedAfterOpening = true;
+  const calls = [], job = {}, signal = new AbortController().signal;
+  const read = async () => ({ attempts });
+  const call = async (action, args) => {
+    calls.push([action, args.deckId, args.cardId]);
+    attempts.push({ assessment: 'rubric', deckId: args.deckId, quiz_id: args.cardId, learnerAnswer: args.answer });
+  };
+  await gradeRemaining({ call, read, signal, job, deckId: 'case', answered });
+  await gradeRemaining({ call, read, signal, job, deckId: 'case', answered });
+  assert.deepEqual(calls, [['card.grade', 'case', 'voided'], ['card.grade', 'case', 'stale']]);
+  assert.equal(job.graded, 3);
+});
 
 test('restart, the case was published and its first grading was cut short: the retry does not import it again, and grades what is left once', async t => {
   const first = await dying(t, 'grading');

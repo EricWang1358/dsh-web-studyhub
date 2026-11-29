@@ -288,6 +288,20 @@ test('2. Per-stage scope: validation, shorthand normalization, backward-compatib
   assert.equal(gate1.passed, 2);
 });
 
+test('stage check lists the current fill-in sentence for an incorrect answer', () => {
+  const course = 'Learning';
+  const deckId = 'deck';
+  const card = { id: 'cloze', kind: 'cloze', topic: 'Basics', prompt: 'Old wording', cloze: { text: 'Current {{b1}} wording' } };
+  const state = {
+    courses: [{ id: 'course', name: course }],
+    decks: [{ id: deckId, course, cards: [card] }],
+    attempts: [{ id: 'miss', deckId, quiz_id: card.id, grade: 1, assessment: 'graded', timestamp: '2026-11-20T09:00:00Z' }],
+  };
+  const progress = { index: 0, total: 1, stage: { level: 'medium' } };
+
+  assert.deepEqual(stageGate(state, course, progress).missed.map(item => item.prompt), ['Current ＿＿ wording']);
+});
+
 test('3. Guided study (study.session.start) auto-populates stage checkItems and contracts/prompts enforce main-chat return-to-StudyHub check rules', async t => {
   const { service } = await createLibrary(t);
   const COURSE = '分布式系统';

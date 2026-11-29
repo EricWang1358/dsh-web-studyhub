@@ -12,6 +12,7 @@ import { createPreviewServer, previewCall } from '../scripts/preview-server.mjs'
 import { launchChromium } from '../scripts/qa/browser.mjs';
 import { loadUi } from './helpers/ui-module.mjs';
 import { reviewElement } from './helpers/review-render.mjs';
+import { cardRef } from '../lib/mastery.js';
 
 const uiMods = await loadUi(`
   export { default as Review } from './ui/Review.jsx';
@@ -67,10 +68,11 @@ test('Post-answer surface & header badge budget: 1 primary 下一题, closed dis
     data: {
       sources: [{ id: 's1', title: 'Lecture 4', format: 'pdf' }],
       noteBadges: {
-        q1: [
+        [cardRef('d1', 'q1')]: [
           { noteId: 'n1', title: 'Quorum Notes', status: 'draft' },
           { noteId: 'n2', title: 'Published Summary', status: 'published', url: 'https://example.com/n2' },
         ],
+        [cardRef('d2', 'q1')]: [{ noteId: 'n3', title: 'Other deck note', status: 'draft' }],
       },
     },
     host: {},
@@ -111,6 +113,7 @@ test('Post-answer surface & header badge budget: 1 primary 下一题, closed dis
   const inlineBadgesAndLinks = (metaRightBeforeTopic.match(/class="(?:[^"]*\borigin-note\b|[^"]*\bquestion-source-page\b|[^"]*\bresult-note-link\b)/g) || []).length;
   assert.ok(inlineBadgesAndLinks <= uiMods.MAX_QUESTION_META_BADGES, `inline meta badges (${inlineBadgesAndLinks}) <= ${uiMods.MAX_QUESTION_META_BADGES}`);
   assert.match(html.slice(topicStart, topicStart + 240), /\+5/, '5 overflow metadata items summarized as +5');
+  assert.doesNotMatch(html, /Other deck note/);
 
   // Option badges: clean A/B/C/D without trailing dot clutter.
   const letters = [...outsideFold.matchAll(/<span class="option-letter">([^<]+)<\/span>/g)].map((m) => m[1]);

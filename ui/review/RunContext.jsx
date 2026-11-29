@@ -7,9 +7,13 @@ import { runContextOf, runDeckIds } from './run-context.js';
 
 /** One figure of the line: its label (本组 / 整课程) and the words the lists use for the same questions; the hover says what it counts. */
 function Part({ label, summary, hint }) {
+  const text = masteryText(summary);
+  const measure = summary?.total ? `${label} ${masteryText({ total: summary.total, percent: 100 })}` : undefined;
   return (
-    <Tooltip layer content={`${hint}\n${ui(TERMS.mastery.hint)}`}>
-      <span className="review-context__part" tabIndex={0}><span className="review-context__label">{label}</span> {masteryText(summary)}</span>
+    <Tooltip layer anchorClassName="review-context__figure" content={`${label} ${text}\n${hint}\n${ui(TERMS.mastery.hint)}`}>
+      <span className="review-context__part" tabIndex={0} data-mastery-measure={measure}>
+        <span><span className="review-context__label">{label}</span> {text}</span>
+      </span>
     </Tooltip>
   );
 }

@@ -1,0 +1,2 @@
+- **Fixing or converting a question preserves the grades you earned in finished rounds.** During AI grading, wait for the result before editing the question. Changing its scoring rubric or marks restarts its review schedule and asks for a new answer in an open round. A running exam keeps its original questions, and case-study questions keep their type. If a daily plan suggestion predates the update and contains questions with a rubric or marks, regenerate the suggestion before accepting it.
+  Not verified: repair with a live model or in a real browser.

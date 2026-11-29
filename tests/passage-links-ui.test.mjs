@@ -9,6 +9,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { groupPassageLinks } from '../ui/document-preview/selection.js';
 import { buildLinkModel, groupTitle } from '../ui/document-preview/links/link-model.js';
+import { cardRef } from '../lib/mastery.js';
 
 const require = createRequire(import.meta.url);
 const han = /[㐀-鿿]/;
@@ -35,7 +36,7 @@ const links = [
   { deckId: 'd1', deckTitle: 'Deck one', cardId: 'q2', kind: 'flashcard', prompt: 'Second passage question', answer: 'x', selection: other, status: 'resolved', followups: [] },
   { deckId: 'd1', deckTitle: 'Deck one', cardId: 'q3', kind: 'quiz', prompt: 'Question on an older passage', selection: stale, status: 'stale', followups: [] },
 ];
-const model = () => buildLinkModel(groupPassageLinks(links), { noteBadges: { q1: [{ noteId: 'n1', title: 'My study note', status: 'draft', url: null }] } });
+const model = () => buildLinkModel(groupPassageLinks(links), { noteBadges: { [cardRef('d1', 'q1')]: [{ noteId: 'n1', title: 'My study note', status: 'draft', url: null }] } });
 
 test('the panel lists linked passages with their questions, Q&A cards, notes and the passages to select again (Chinese)', () => {
   const { setUiLanguage, PassageLinksPanel } = load();

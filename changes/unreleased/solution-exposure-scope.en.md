@@ -1,0 +1,1 @@
+- **Viewing an answer in one deck keeps independent practice credit available in other decks.** Questions with the same ID in different decks keep their own answer exposure records. Not verified: this flow in an installed desktop build.

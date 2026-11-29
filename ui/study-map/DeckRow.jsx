@@ -46,7 +46,7 @@ export default function DeckRow({ deck: d, progress: p, open, tree, runFor, acti
   // 归档 sits last, after 管理题组: archive-first stays (permanent delete is reachable only from the archive); this is the shorter way to it.
   const archive = archiveDeck ? archiveMenuItem(d, { busy, runs: runsOn?.(d.id) || 0 }) : null;
   const items = [
-    { id: 'new', label: ui('从新题开始'), disabled: busy || !p?.counts?.new },
+    { id: 'new', label: ui('从新题开始'), disabled: busy || !(p?.fresh ?? p?.counts?.new) },
     { id: 'flashcard', label: ui('闪卡翻看'), disabled: busy || !d.available },
     { id: 'quiz', label: ui('测验'), disabled: busy || !d.quizCount },
     { id: 'wrong', label: uiFormat('待巩固重练 {0}', [d.wrong || 0]), disabled: busy || !d.wrong },

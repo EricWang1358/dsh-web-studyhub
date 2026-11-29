@@ -14,6 +14,7 @@ import { partOf, partsOf } from "../lib/deck-parts.js";
 import { partLabel, partsLine } from "./deck-parts.js";
 import { formatDateTime } from './format.js';
 import { deckChoices, deckEntries } from './deck-picker-entries.js';
+import { isCaseDeckRow } from './deck-destinations.js';
 import { offerDeckArchived } from './archive-entries.js';
 import { companionSlideButtonLabel, openCompanionTarget, resolveCompanionTarget } from './companions/companion-ref.js';
 import CourseField from './CourseField.jsx';
@@ -109,6 +110,8 @@ export default function Manage({
   const selfCited = selfCitedCardCount(managedDeck.cards, sources);
   const marks = managedDeck.editorial?.reviewedCards;
   const slainView = managedDeck.systemKind === "slain";
+  // Merged or split, a case deck loses the tie to its case text for good: the page says so instead of offering either (the back end refuses both).
+  const caseDeck = isCaseDeckRow(managedDeck);
   const splitReady = !!splitTitle.trim() && splitTopics.length > 0 && splitTopics.length < topics.length;
   /* 归档题组并结束练习: the host also ends the open practice runs on the deck (study/operations.js deck.archive); the notice says how many, offers 撤销 (the deck
      comes back; an ended run stays ended) and the second step of archive-first, 永久删除…, which opens the same dialog as the button on this page. */
@@ -190,7 +193,8 @@ export default function Manage({
             </div>
           </form>
           {!managedDeck.archived && <Panel className="manage-panel"
-            description={ui("合并保留全部题目；拆分按主题移动。题目复习记录和前置题关联会一起保留。")}>
+            description={caseDeck ? ui("案例分析题组绑定了案例原文，不能合并或拆分，也不能把别的题组并入它；可以调整它的顺序和所属课程。")
+              : ui("合并保留全部题目；拆分按主题移动。题目复习记录和前置题关联会一起保留。")}>
             {siblings.length > 1 && <div className="manage-section">
               <span className="manage-label">{ui("题组顺序")}</span>
               <p className="muted small">{uiFormat("当前在课程学习顺序中第 {0} / {1} 个（用于课程进度与推荐下一步；学习库目录按最近发布排序）。", [siblingIndex + 1, siblings.length])}</p>
@@ -213,7 +217,7 @@ export default function Manage({
                 </InlineConfirm>
               )}
             </div>}
-            <form className="manage-section" onSubmit={(e) => {
+            {!caseDeck && <form className="manage-section" onSubmit={(e) => {
               e.preventDefault();
               if (targetId) setMerging(true);
             }}>
@@ -224,8 +228,8 @@ export default function Manage({
                   options={deckEntries(deckChoices(peers, { focus }))} />
                 <Button className="manage-row__action" disabled={!targetId} lock={busy} type="submit">{ui("合并到目标题组")}</Button>
               </div>
-            </form>
-            {topics.length > 1 && <form className="manage-section" onSubmit={(e) => {
+            </form>}
+            {!caseDeck && topics.length > 1 && <form className="manage-section" onSubmit={(e) => {
               e.preventDefault();
               if (!splitReady) return;
               act("deck.split", { id: managedDeck.id, title: splitTitle, topics: splitTopics }, async (result) => {

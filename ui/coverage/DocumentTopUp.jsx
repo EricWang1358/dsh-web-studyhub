@@ -21,10 +21,10 @@ import { jobPart, partStartLine, partTitle } from '../deck-parts.js';
  * Whether the button is offered, without asking anything: some section has no question (`coverage`: the snapshot's digest, or a coverage), a published deck holds the document's questions, a model is
  * ready, and no top-up of this document is running. What another draft is doing with the sections is said in the popover (the backend knows it).
  */
-export function offersDocumentTopUp({ item, coverage, jobs = [], modelReady = true }) {
+export function offersDocumentTopUp({ item, coverage, hasTopUpTarget, jobs = [], modelReady = true }) {
   const c = Array.isArray(coverage) ? coverageFromDigest(coverage) : coverage;
   if (!modelReady || !item || !(c?.leaves > 0) || c.covered >= c.leaves) return false;
-  if (!(item.usedBy || []).some((ref) => ref.kind === 'deck' && !ref.archived)) return false;
+  if (!(hasTopUpTarget ?? c.hasTopUpTarget)) return false;
   return !jobs.some((job) => isActiveJob(job) && jobPart(job)?.documentKey === item.key);
 }
 
@@ -33,9 +33,18 @@ export function DocumentTopUpBody({ view, onStart }) {
   const { busy } = useStudy();
   const [deckId, setDeckId] = useState(null);
   const offer = view?.topUp;
-  if (!offer?.canTopUp) return <div className="cov-topup cov-topup--panel" data-document-topup data-coverage-complete>
-    <p className="cov-topup__done">{offer?.inFlight > 0 ? ui('没覆盖的小节正在另一份草稿里补题，请到那份草稿继续。') : allCoveredText(view?.coverage?.units)}</p>
-  </div>;
+  if (!offer?.canTopUp) {
+    const coverage = view?.coverage;
+    const complete = coverage?.leaves > 0 && coverage.covered >= coverage.leaves;
+    let message;
+    if (complete) message = allCoveredText(coverage.units);
+    else if (offer?.inFlight > 0) message = ui('没覆盖的小节正在另一份草稿里补题，请到那份草稿继续。');
+    else if (!offer?.candidates?.length) message = ui('这份资料没有可补题的题组。');
+    else message = ui('现在无法为这份资料补题。');
+    return <div className="cov-topup cov-topup--panel" data-document-topup data-coverage-complete={complete || undefined}>
+      <p className="cov-topup__done">{message}</p>
+    </div>;
+  }
   const chosen = offer.candidates.find((candidate) => candidate.id === deckId) || offer.candidates[0];
   const shortfall = shortfallOf({ coverage: view.coverage, round: offer.round });
   const args = { documentId: view.key, coverage: { sectionIds: offer.round.picks.map((pick) => pick.key), autoComplete: true }, partOf: chosen.id };

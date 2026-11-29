@@ -1,0 +1,1 @@
+- **A stray pair of dollar signs in prose keeps the headings on the page visible.** Converted materials and the review book use the same rules to find display formulas. Not verified: PDF conversion with an external converter.

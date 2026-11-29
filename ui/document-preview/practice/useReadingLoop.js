@@ -196,9 +196,10 @@ export function useReadingLoop({ call, document, source, version, view, paged, u
 
   // What each outline entry has: the marks beside the entries and the counts on the parts above them (practice/coverage-outline.js).
   const outlineCov = useMemo(() => coverage.view?.coverage && outline.length ? outlineCoverage(outline, coverage.view.coverage, { sourceId: source.id, sections }) : null, [coverage.view, outline, source.id, sections]);
+  const hasTopUpTarget = coverage.view?.key === documentItem?.key && coverage.view?.topUp?.candidates?.length > 0;
   const documentSummary = state.summary;
   const current = (activeId !== null && meters.get(activeId)) || (outline.length ? summarizeLinked([]) : documentSummary);
   return { status: state.status, message: state.message, cards: state.cards, options, selected, kind: selected?.kind, setKind: setChoice, open, setOpen, reload, inactiveCourses: state.inactiveCourses,
     meters, entryOf, current, documentSummary, start, here: herePlace, generateIds, resumeNote: note, returnDelta, upgradedIds, total: state.cards.length, noteAssigned: placed.noteAssigned,
-    coverage: coverage.view?.coverage || null, outlineCoverage: outlineCov };
+    coverage: coverage.view?.coverage || null, outlineCoverage: outlineCov, hasTopUpTarget };
 }

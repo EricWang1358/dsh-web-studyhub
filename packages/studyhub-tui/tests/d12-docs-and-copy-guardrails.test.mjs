@@ -512,6 +512,58 @@ describe('#1354 D6 Single-Source Toast & Notification History Copy Consistency',
     assert.ok(payload.includes('Line 1: Save failed\nLine 2: Disk full'));
   });
 
+  test('InboxModal reads unavailable letters in place and explains why in the interface language', async () => {
+    const previous = useTuiStore.getState();
+    const cases = [
+      ['zh', 'slain', /斩题组/],
+      ['en', 'paused', /paused/i],
+      ['en', 'archived', /archived deck/i],
+    ];
+    for (const [language, reason, explanation] of cases) {
+      let opened = 0;
+      let closed = 0;
+      let marked = 0;
+      const navigation = [];
+      const letter = { id: 'letter', kind: 'coach', label: 'Coach', prompt: 'A question', deckId: 'deck', cardId: 'card', read: false };
+      const host = {
+        call: async (action) => {
+          if (action === 'inbox') return { ok: true, value: { items: [letter] } };
+          if (action === 'inbox.open') {
+            opened++;
+            return { ok: true, value: { kind: 'unavailable', reason, message: '后台中文提示' } };
+          }
+          if (action === 'inbox.read') marked++;
+          return { ok: true, value: {} };
+        },
+        onEvent: () => () => {},
+        dispose: async () => {},
+      };
+      useTuiStore.setState({ toasts: [], toastHistory: [], navigate: (...args) => navigation.push(args),
+        preferences: { ...DEFAULT_PREFERENCES, language, asciiMode: true } });
+      const streams = createRenderStreams(110, 28);
+      const view = render(React.createElement(keyDispatcherMod.KeyScopeProvider, null,
+        React.createElement(actionsMod.ShellActionsContext.Provider,
+          { value: actionsMod.createDefaultShellActions(host, () => {}) },
+          React.createElement(inboxModalMod.InboxModal, { host, isActive: true, onClose: () => { closed++; } }))),
+      { stdin: streams.stdin, stdout: streams.stdout, interactive: true, exitOnCtrlC: false, debug: true });
+      try {
+        await waitForOutput(streams, (s) => s.includes(language === 'zh' ? '1 条未读' : '1 unread'));
+        streams.stdin.write('\r');
+        await waitForOutput(streams, (s) => s.includes(language === 'zh' ? '全部已读' : 'All caught up'));
+        assert.equal(opened, 1);
+        assert.equal(marked, 0, 'the successful open already persisted the read mark');
+        assert.equal(closed, 0);
+        assert.deepEqual(navigation, []);
+        assert.match(useTuiStore.getState().toasts.at(-1)?.text ?? '', explanation);
+      } finally {
+        view.unmount();
+        await view.waitUntilExit().catch(() => {});
+        streams.destroy();
+        useTuiStore.setState(previous);
+      }
+    }
+  });
+
   test('InboxModal toasts tab uses shared empty hint, accurate search denominator, clear feedback, and Ctrl+R reload', async () => {
     const toastCopyMod = await import('../src/shell/toast-copy.ts');
     const prev = useTuiStore.getState();
