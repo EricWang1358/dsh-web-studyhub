@@ -69,11 +69,15 @@ test('when no prepared variant can be used, starting fails once and the variants
     prepared(2, 'q2', card('v2', '变式二：谁负责保管快照历史？', 'o2', 'removed-source')),
   ]);
   assert.equal((await service.call('coach.status')).ready, 2);
+  const before = await service.call('snapshot', { compact: true });
+  assert.equal(before.coach.ready, 2);
   await assert.rejects(service.call('coach.practice', {}), { message: '备好的定制题已经用不了，已清除' });
   const state = await service.call('export');
   assert.deepEqual(state.prepared.map((p) => p.status), ['invalid', 'invalid'], 'the failure is kept, not rolled back');
   assert.equal(state.decks.some((d) => d.systemKind === 'coach'), false, 'no empty 「为你定制」 deck is left behind');
   assert.equal((await service.call('coach.status')).ready, 0, 'the badge no longer offers them');
+  const after = await service.call('snapshot', { since: before.fingerprint, compact: true });
+  assert.equal(after.coach.ready, 0, 'the new library snapshot revokes the ready variants');
   await assert.rejects(service.call('coach.practice', {}), /还没有备好/);
 });
 

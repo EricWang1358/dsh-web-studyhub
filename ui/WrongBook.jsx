@@ -1876,16 +1876,9 @@ export default function WrongBook({ data, onPractice, onPracticePrepared, onOpen
   const coachQuery = useHostQuery("coach.status", {}, { call, enabled: false });
   const coachLive = coachQuery.data ?? null;
   const setCoachLive = (value) => setQueryData("coach.status", {}, value);
-  const lastOverviewCoach = useRef(data?.coach);
   useEffect(() => {
     if (peekQuery("coach.status", {})) void refreshQuery(call, "coach.status", {});
   }, [call]);
-  useEffect(() => {
-    if (data?.coach && data.coach !== lastOverviewCoach.current) {
-      lastOverviewCoach.current = data.coach;
-      setCoachLive(data.coach);
-    }
-  }, [data?.coach]);
   const seq = useRef(0);
   // What the list looked like at the last full read, whether a read is going on, and the page the learner is on: the watch below compares and reloads from these.
   const signature = useRef('');

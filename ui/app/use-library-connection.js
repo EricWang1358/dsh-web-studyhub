@@ -3,6 +3,7 @@ import { getUiLanguage } from '../i18n.js';
 import { localizedRun, relocalizeSnapshotRuns } from '../run-titles.js';
 import { isTransientStudyError } from '../transport.js';
 import { shareUnchanged, sameExceptFingerprint, mergePartial } from '../snapshot-share.js';
+import { setQueryData } from '../host-query-store.js';
 import { POLL_FAST_MS } from '../poll-schedule.js';
 import { usePolling } from '../use-polling.js';
 import { syncScheduleSettings } from '../schedule-settings.js';
@@ -149,6 +150,7 @@ export function useLibraryConnection({ core, libApi, resetLibraryState, session,
         }
         refs.dataRef.current = value;
         refs.snapshotKey.current = shared.texts;
+        if (value.coach && value.coach !== cur?.coach) setQueryData('coach.status', {}, value.coach);
         setData(value);
         writeWarmSnapshot(host.warmKey, { binding: nextBinding, data: value, snapshotKey: shared.texts });
         libApi.setSettings((current) => syncScheduleSettings(current, cur?.settings, value.settings));
