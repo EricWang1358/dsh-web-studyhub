@@ -13,7 +13,7 @@ import { frames, openPage, settleAnimations, until } from '../scripts/qa/layout-
 import { revealNavRow } from '../scripts/qa/nav-reveal.mjs';
 import { StudyService } from '../lib/service.js';
 import { sampleAction } from '../lib/sample-library.js';
-import { openSourcesOrganize } from './helpers/sources-tools.mjs';
+import { bulkOrganizeControl, openSourcesOrganize } from './helpers/sources-tools.mjs';
 
 /* #1694: 资料 with the sample course's two materials. By default only 课程范围 and the search box stand over the list (two rows of controls), so the first
    material is on the first screen of a narrow pane. Type, category, AI 智能分类, grouping, sort and 只看待巩固 are in 「筛选与分组」, which
@@ -146,13 +146,17 @@ test('资料 keeps filters and grouping separate from its on-demand batch organi
         await page.keyboard.press('Enter');
         await page.locator('.sources-page .source-organize').waitFor({ timeout: 15000 });
         assert.equal(await toggle.getAttribute('aria-expanded'), 'false', `${where}: 找功能 leaves filters closed`);
-        await page.getByRole('button', { name: '批量整理', exact: true }).click();
+        await (await bulkOrganizeControl(page)).click();
         await until(async () => await page.locator('.source-organize').count() === 0, `${where}: shut again`);
         assert.equal(await page.locator('.source-doc__check').count(), 0, `${where}: with the organizer put away, the rows have no boxes to tick`);
       }
-      const bulk = page.getByRole('button', { name: lang === 'zh' ? '批量整理' : 'Batch organize', exact: true });
-      assert.equal(await bulk.getAttribute('aria-expanded'), 'false', `${where}: batch mode starts closed`);
-      await bulk.press('Enter');
+      const bulk = await bulkOrganizeControl(page);
+      assert.equal(await page.locator('.source-organize').count(), 0, `${where}: batch mode starts closed`);
+      if (!bulk.folded) {
+        assert.equal(await bulk.control.getAttribute('aria-expanded'), 'false', `${where}: and its button says so`);
+        assert.equal(await page.getByRole('button', { name: lang === 'zh' ? '批量整理' : 'Batch organize', exact: true }).count(), 1, `${where}: by name`);
+      }
+      await bulk.press();
       const bar = page.locator('.source-organize');
       await bar.waitFor();
       assert.equal(await page.locator('.source-doc__check').count(), 2, `${where}: selection is available in batch mode`);

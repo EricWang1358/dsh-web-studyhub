@@ -172,6 +172,17 @@ test('资料 holds still and tidy at every width in zh and en: header, controls,
       assert.ok(before.header.every(b => near(b[2], before.add[2])), `${at}: the header's actions share one line: ${JSON.stringify(before.header)}`);
       assert.ok(before.header.every(b => b[0] >= before.title[1]), `${at}: no action starts left of the title's end`);
 
+      // 批量整理 is on the title row where it fits beside 更多 and 添加资料, else the first thing of 更多 that is not a view of the list (#1753, #1083).
+      if (!await page.locator('.sources-page__header .sh-page-header__title-row [data-tour="sources-organize-toggle"]').count()) {
+        await page.locator('.sources-page__header .sh-page-header__actions [aria-haspopup="menu"]').click();
+        await page.getByRole('menuitemcheckbox', { name: lang === 'zh' ? '批量整理' : 'Batch organize' }).click();
+        await page.locator('.source-organize').waitFor();
+        await page.locator('.sources-page__header .sh-page-header__actions [aria-haspopup="menu"]').click();
+        await page.getByRole('menuitemcheckbox', { name: lang === 'zh' ? '批量整理' : 'Batch organize', checked: true }).click();
+        await page.locator('.source-organize').waitFor({ state: 'detached' });
+        await page.evaluate(() => document.activeElement?.blur());
+      }
+
       // (d) the follow mark is inside the content box.
       if (before.follow) assert.ok(before.follow[1] <= before.column + 0.5, `${at}: the follow mark ends at ${before.follow[1]}, past the column (${before.column})`);
 
