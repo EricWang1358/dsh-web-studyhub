@@ -5,6 +5,7 @@
    checks of the AI blocks of the learner's own file: which part holds a block's words (the block goes right after that paragraph, ui/book/PointBody.jsx),
    whether a whole-point block mostly restates the notes, and whether a block starts folded. Pure, no React, no DOM; nothing here changes a file. */
 import { aiBlocks, anchorIn, weaveBlocks, withoutAiBlocks } from '../../lib/course-book-ai-text.js';
+import { withoutQaMarkers } from '../../lib/course-book-qa-text.js';
 import { withLines } from './ai-lines.js';
 
 const LABELS = {
@@ -145,8 +146,8 @@ export function pointView(node, lines = []) {
   split.other.forEach((part, at) => add(`other-${at}`, part.text, part.label));
   add('tail', split.tail);
   const part = kind => (split.parts[kind] ? { name: kind, text: split.parts[kind], label: split.labels[kind] } : null);
-  const points = part('points'), extra = part('extra'), mine = withoutAiBlocks(node.mine);
-  const texts = [...story, points, extra, { name: 'mine', text: mine }].filter(item => item?.text);
+  const points = part('points'), extra = part('extra'), mine = withoutAiBlocks(node.mine), qa = withoutQaMarkers(node.qa).trim();
+  const texts = [...story, points, extra, { name: 'mine', text: mine }, { name: 'qa', text: qa }].filter(item => item?.text);
   const anchors = new Map(), notes = [take?.text, split.parts.explain, split.parts.example, split.parts.points, split.lead].filter(Boolean).join('\n');
   const blocks = [], placed = withLines(aiBlocks(node.mine), lines);
   for (const block of placed.blocks) {
@@ -174,6 +175,6 @@ export function pointView(node, lines = []) {
   const explainLength = (split.parts.explain || split.lead || '').length;
   const repeats = new Set(blocks.filter(({ block }) => block.mode === 'here' && block.body.length > explainLength && repeatShare(block.body, notes) >= REPEAT_SHARE)
     .map(({ block }) => block.id));
-  return { story, takeaway: take, points, extra, cites: split.parts.cites || '', citeCount: citeCount(split.parts.cites), mine, blocks, anchors, repeats, weave,
+  return { story, takeaway: take, points, extra, cites: split.parts.cites || '', citeCount: citeCount(split.parts.cites), mine, qa, blocks, anchors, repeats, weave,
     here: blocks.filter(item => item.part === null && item.status === 'same'), lost: blocks.filter(item => item.status === 'gone'), rewriting: placed.rewriting, landed: placed.landed };
 }

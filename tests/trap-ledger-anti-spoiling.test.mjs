@@ -628,3 +628,57 @@ test('study.scene.get fails closed to cue_only when review.draft.save returns no
   assert.equal(directFull.focusObject.disclosureTier, 'full');
   assert.equal(directFull.focusObject.answer, CANARIES.refAnswer);
 });
+
+test('#1825: study.scene.get trapLedger is deck-scoped: another deck attempt with the same quiz_id does not leak', async () => {
+  const mkCard = (prompt) => ({
+    id: 'q1',
+    kind: 'quiz',
+    topic: 'OS',
+    prompt,
+    options: [
+      { id: 'opt-a', text: 'Right', correct: true },
+      { id: 'opt-b', text: 'Wrong A-only choice', correct: false },
+    ],
+  });
+  const cardA = mkCard('Deck A q1');
+  const cardB = mkCard('Deck B q1');
+  const deckA = { id: 'deck-a', title: 'A', course: 'OS', cards: [cardA] };
+  const deckB = { id: 'deck-b', title: 'B', course: 'OS', cards: [cardB] };
+  const run = {
+    id: 'run-b', deckId: 'deck-b', mode: 'path', index: 0, queueVersion: 1,
+    entries: [{ deckId: 'deck-b', card: cardB, revealed: false, feedback: null, selected: null }],
+  };
+  const session = {
+    id: 'sess-b', courseId: 'OS', version: 1, status: 'active',
+    focus: { kind: 'card', id: 'q1', deckId: 'deck-b', runId: 'run-b' },
+  };
+  const attemptA = {
+    id: 'att-a', deckId: 'deck-a', quiz_id: 'q1', timestamp: 1000, correct: false, grade: 1,
+    selected: ['opt-b'], feedback: { selected: ['opt-b'] }, errorReason: 'condition',
+    thinkingNote: 'DECK A NOTE LEAK', assistance: { used: false },
+  };
+  const legacy = {
+    id: 'att-legacy', quiz_id: 'q1', timestamp: 2000, correct: false, grade: 1,
+    thinkingNote: 'legacy note kept', assistance: { used: false },
+  };
+  const runScene = async (attempts) => {
+    const state = { sources: [], documents: [], decks: [deckA, deckB], runs: [run], attempts, studySessions: [session], learner: {} };
+    const ops = createOperations({
+      state: { view: async () => state, read: async () => state },
+      call: async () => { throw new Error('unexpected call'); },
+    });
+    return ops.handlers['study.scene.get']({ sessionId: 'sess-b' });
+  };
+
+  const scene = await runScene([attemptA]);
+  assert.equal(scene.focusObject.deckId, 'deck-b');
+  assert.equal(scene.trapLedger.failedCount, 0);
+  assert.equal(scene.trapLedger.thinkingNotes, undefined);
+  assert.equal(scene.trapLedger.wrongChoices, undefined);
+  assert.ok(!JSON.stringify(scene).includes('DECK A NOTE LEAK'));
+
+  // Older attempts without deckId are still kept.
+  const withLegacy = await runScene([attemptA, legacy]);
+  assert.equal(withLegacy.trapLedger.failedCount, 1);
+  assert.deepEqual(withLegacy.trapLedger.thinkingNotes, ['legacy note kept']);
+});

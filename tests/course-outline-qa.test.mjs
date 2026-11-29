@@ -102,3 +102,58 @@ test('course.outline.qa through the runtime: registered, read-only, documented f
   assert.match(studyToolDescription, /library\.context \{area:"index"\}/);
   assert.match(libraryContracts.index, /course\.outline, course\.outline\.qa/);
 });
+
+test('courseOutlineQa reads cloze.text and cloze.answers for qa-card and card followups instead of stale prompt/answer (#1869)', () => {
+  const state = library();
+  const page1 = state.sources.find(source => source.id === `${L1}-p1`);
+  const quote = page1.text.slice(0, 40);
+  const citation = [{ sourceId: page1.id, quote, selection: { sourceId: page1.id, start: 0, end: 40, quote } }];
+  const editedQaCloze = {
+    id: 'qa-cloze-edited',
+    kind: 'cloze',
+    sourceQa: true,
+    prompt: 'Stale removed {{b1}} question?',
+    answer: 'Stale removed answer',
+    cloze: { text: 'Updated {{b1}} architecture question?', answers: [{ id: 'b1', value: 'decision log' }] },
+    createdAt: '2026-10-04T01:00:00.000Z',
+    citations: citation,
+  };
+  const pureQaCloze = {
+    id: 'qa-cloze-pure',
+    kind: 'cloze',
+    sourceQa: true,
+    prompt: '',
+    answer: '',
+    cloze: { text: 'Pure {{b1}} and {{b2}}?', answers: [{ id: 'b1', value: 'alpha' }, { id: 'b2', value: 'beta' }] },
+    createdAt: '2026-10-04T02:00:00.000Z',
+    citations: citation,
+  };
+  const followupCloze = {
+    id: 'fu-cloze-edited',
+    kind: 'cloze',
+    prompt: 'Stale followup {{b1}} prompt',
+    answer: 'Stale answer',
+    cloze: { text: 'Current {{b1}} followup stem', answers: [{ id: 'b1', value: 'cloze' }] },
+    citations: citation,
+  };
+  followupCloze.followups = [
+    { id: 'fu-clz-1', question: 'Why use cloze?', answer: 'Active recall.', at: '2026-10-04T03:00:00.000Z', digest: followupDigest(followupCloze) },
+  ];
+  state.decks.find(deck => deck.id === 'deck-qa').cards.push(editedQaCloze, pureQaCloze, followupCloze);
+  const key = leafKey(state, 'What architects do');
+
+  const answer = courseOutlineQa(state, { course: COURSE, keys: [key] }, { now: NOW });
+  const editedQaItem = answer.items.find(item => item.openRef?.cardId === 'qa-cloze-edited');
+  assert.equal(editedQaItem.kind, 'qa-card');
+  assert.equal(editedQaItem.question, 'Updated ＿＿ architecture question?');
+  assert.equal(editedQaItem.answer, 'decision log');
+
+  const pureQaItem = answer.items.find(item => item.openRef?.cardId === 'qa-cloze-pure');
+  assert.equal(pureQaItem.kind, 'qa-card');
+  assert.equal(pureQaItem.question, 'Pure ＿＿ and ＿＿?');
+  assert.equal(pureQaItem.answer, 'alpha / beta');
+
+  const followupItem = answer.items.find(item => item.openRef?.cardId === 'fu-cloze-edited');
+  assert.equal(followupItem.kind, 'card');
+  assert.equal(followupItem.prompt, 'Current ＿＿ followup stem');
+});

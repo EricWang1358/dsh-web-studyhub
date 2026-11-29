@@ -29,6 +29,50 @@ test('selectionPoint: start and end in the same point, never in a box or a contr
   assert.equal(selectionPoint(null), null);
 });
 
+test('selectionPoint: rejects ranges starting or ending inside .book-ai, allows normal gen/mine/qa text inside [data-book-point]', () => {
+  const matchesOne = (node, part) => {
+    const sel = part.trim();
+    if (sel === '[data-book-point]') return Boolean(node.dataset?.bookPoint);
+    if (sel.startsWith('.')) return Boolean(node.classes?.includes(sel.slice(1)));
+    if (sel === '[contenteditable="true"]') return node.contentEditable === 'true';
+    return node.tag === sel;
+  };
+  const makeEl = ({ tag = 'div', classes = [], dataset = {}, contentEditable, parent = null } = {}) => {
+    const el = {
+      nodeType: 1,
+      tag,
+      classes,
+      dataset,
+      contentEditable,
+      parentElement: parent,
+      closest(selector) {
+        const parts = String(selector).split(',');
+        for (let cur = this; cur; cur = cur.parentElement) {
+          if (parts.some(part => matchesOne(cur, part))) return cur;
+        }
+        return null;
+      },
+    };
+    return el;
+  };
+  const text = parent => ({ nodeType: 3, parentElement: parent });
+  const range = (start, end = start) => ({ startContainer: start, endContainer: end });
+
+  const point = makeEl({ classes: ['book-point'], dataset: { bookPoint: 'h2' } });
+  const genPara = makeEl({ tag: 'p', parent: makeEl({ classes: ['book-file'], parent: point }) });
+  const minePara = makeEl({ tag: 'p', parent: makeEl({ classes: ['book-file', 'book-file--mine'], parent: point }) });
+  const qaQuote = makeEl({ tag: 'blockquote', parent: makeEl({ classes: ['book-file', 'book-file--mine'], parent: point }) });
+  const aiBlockEl = makeEl({ tag: 'aside', classes: ['book-ai'], parent: point });
+  const aiBodyPara = makeEl({ tag: 'p', parent: makeEl({ classes: ['book-ai__body'], parent: aiBlockEl }) });
+
+  assert.equal(selectionPoint(range(text(genPara))), point, 'gen body text is selectable');
+  assert.equal(selectionPoint(range(text(minePara))), point, 'mine body text is selectable');
+  assert.equal(selectionPoint(range(text(qaQuote))), point, 'qa body text is selectable');
+  assert.equal(selectionPoint(range(text(aiBodyPara))), null, 'selection entirely inside .book-ai is blocked');
+  assert.equal(selectionPoint(range(text(aiBodyPara), text(qaQuote))), null, 'selection starting inside .book-ai is blocked');
+  assert.equal(selectionPoint(range(text(qaQuote), text(aiBodyPara))), null, 'selection ending inside .book-ai is blocked');
+});
+
 test('selectionBox: from the top of the first line to the bottom of the last, as wide as the first line (the toolbar never covers the words); columnBounds: within the reading column', () => {
   const rect = (left, top, width, height = 20) => ({ left, top, right: left + width, bottom: top + height, width, height });
   assert.deepEqual(selectionBox([rect(100, 300, 200), rect(40, 328, 260)]), { left: 100, right: 300, top: 300, bottom: 348, x: 100, y: 300, width: 200, height: 48 }, 'two lines: above the first');

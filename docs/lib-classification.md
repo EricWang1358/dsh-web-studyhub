@@ -30,7 +30,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/card-kinds.js`: 14 ui files; contexts generation, library, recording, study; 26 other lib files
 - `lib/case-study.js`: 7 ui files; contexts generation, library, study; 11 other lib files
 - `lib/chemistry-balance.js`: 1 ui file
-- `lib/cloze-text.js`: 3 ui files; 5 other lib files
+- `lib/cloze-text.js`: 3 ui files; 9 other lib files
 - `lib/converted-document.js`: 1 ui file; contexts audio, materials; 2 other lib files
 - `lib/course-book-ai-anchor.js`: 1 ui file
 - `lib/course-book-ai-text.js`: 5 ui files; context generation; 5 other lib files
@@ -38,7 +38,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/course-book-links.js`: 2 ui files; context notes; 13 other lib files
 - `lib/course-book-lookup.js`: 6 ui files; 3 other lib files
 - `lib/course-book-own-titles.js`: 2 ui files; 5 other lib files
-- `lib/course-book-qa-text.js`: 1 ui file; contexts notes, study; 3 other lib files
+- `lib/course-book-qa-text.js`: 2 ui files; contexts generation, notes, study; 5 other lib files
 - `lib/course-method-gate.js`: 1 ui file; contexts courses, library; 1 other lib file
 - `lib/course-method-progress.js`: 1 ui file; contexts courses, library, study; 7 other lib files
 - `lib/course-method-schedule.js`: 1 ui file; contexts courses, library
@@ -171,7 +171,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/job-structure.js`: contexts jobs, library
 - `lib/learner-facts.js`: contexts coach, library; 2 other lib files
 - `lib/learning-scope.js`: contexts skeleton, study; 5 other lib files
-- `lib/mastery.js`: contexts courses, generation, library, study; 36 other lib files
+- `lib/mastery.js`: contexts coach, courses, generation, library, study; 38 other lib files
 - `lib/material-source-versions.js`: contexts generation, library; 6 other lib files
 - `lib/mineru-history.js`: contexts audio, jobs, materials; 1 other lib file
 - `lib/mineru-job.js`: contexts audio, jobs; 1 other lib file
