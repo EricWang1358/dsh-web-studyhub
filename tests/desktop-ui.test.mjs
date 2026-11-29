@@ -251,7 +251,7 @@ test('the agy card lets the learner choose when agy is started ahead of time, an
   const fresh = card({});
   assert.match(fresh, /data-desktop-agy-prewarm="after-use"/, 'a config saved before the setting existed shows the default');
   assert.match(fresh, /提前启动 agy（预热）/);
-  for (const label of ['关闭', '用过之后', '一直']) assert.ok(fresh.includes(label), label);
+  for (const label of ['不预热', '用过之后', '一直']) assert.ok(fresh.includes(label), label);
   assert.match(fresh, /10 分钟内/, 'the chosen setting says what it does');
   assert.match(fresh, /约占 200 MB/, 'and what it costs');
   assert.match(fresh, /怎么选/);
@@ -270,6 +270,12 @@ test('the agy card lets the learner choose when agy is started ahead of time, an
     const english = card({ agy: { prewarm } }, 'en').replace(/<[^>]+>/g, ' ').replace(/Antigravity CLI \(agy\)/g, '');
     assert.doesNotMatch(english, /[㐀-鿿]/, `no untranslated Chinese in English (${prewarm})`);
   }
+
+  // The off choice has its own words: the shared 「关闭」 is the dialog's Close, and the help text, docs and change note all say Off.
+  const labels = [...card({}, 'en').matchAll(/<button[^>]*>([^<]*)<\/button>/g)].map((hit) => hit[1].trim());
+  assert.ok(labels.includes('Off'), `English names the off choice "Off" (got ${JSON.stringify(labels)})`);
+  assert.ok(!labels.includes('Close'), 'and never "Close"');
+  assert.match(card({}, 'en'), /choose &quot;Off&quot;|choose "Off"/, 'the help line names the same word');
 });
 
 test('the pre-start choice is saved with the other agy settings and counts as an unsaved change; codex never sends it', () => {

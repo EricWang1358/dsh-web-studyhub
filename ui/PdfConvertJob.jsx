@@ -10,6 +10,7 @@ import { megabytes } from '../lib/office/limits.js';
 import { HISTORY_PAGE, groupHistoryByDay, historyRefreshKey, pageRange, isConvertJob } from './mineru-flow.js';
 import CompactJobCard from './tasks/CompactJobCard.jsx';
 import { followUpLink } from './job-follow-up.js';
+import { pageListText } from './unread-visuals.js';
 import { ConvertEditDialog, HELD_ENTRY, HeldEntry } from './ConvertEdit.jsx';
 import { HandOff } from './hand-off/HandOff.jsx';
 import { DiagnosticBar } from './install/DiagnosticActions.jsx';
@@ -102,6 +103,12 @@ export function PdfDetail({ job, expandChunks, onChanged }) {
     <div className="pdf-detail">
       {isHeldTask(job) && !running && !job.archived && <HeldEntry job={job} />}
       {job.status === 'complete' && <RepeatedNote documentId={job.documentId} repeated={job.repeated} onRestored={handleRestored} />}
+      {job.status === 'complete' && Array.isArray(job.imagePages) && job.imagePages.length > 0 && (
+        <Hint as="small">{uiFormat('第 {0} 页含未识别图片，打开资料后可直接发给主会话或 agy CLI 看图。', [pageListText(job.imagePages)])}</Hint>
+      )}
+      {job.status === 'complete' && Array.isArray(job.skippedPages) && job.skippedPages.length > 0 && (
+        <Hint as="small">{uiFormat('第 {0} 页仅含图片或没有可读文字，已跳过；打开资料后可发给主会话或 agy CLI 看图。', [pageListText(job.skippedPages)])}</Hint>
+      )}
       {job.status === 'complete' && <Hint as="small" data-reconvert-hint>{ui('想先删掉识别错的文字再导入：重新选这份 PDF，在「更多设置」里打开「导入前先让我改」。已经导入的这份不会变。')}</Hint>}
       <ConversionEnvironment env={job.env} converter={job.converter} service={job.service} now={now} />
       {running && job.phase !== 'queued' && <>
@@ -341,7 +348,16 @@ function HistoryRow({ row, now, working, onOpen, onShowJob, onEditHeld, onRetry,
           ? <small className="pdf-history__result">{imported === 1 ? uiFormat('已导入为「{0}」· 共 1 页', [title]) : uiFormat('已导入为「{0}」· 共 {1} 页', [title, imported])}</small>
           : <Hint as="small">{ui('已导入的资料已被删除')}</Hint>)}
         {status === 'complete' && document?.exists && <RepeatedNote documentId={row.documentId} repeated={document.repeated} onRestored={onRestored} />}
-        {status === 'complete' && row.skippedPages > 0 && <Hint as="small">{uiFormat('没有可读文字而跳过的页：{0}', [row.skippedPages])}</Hint>}
+        {status === 'complete' && (Array.isArray(row.imagePages) ? row.imagePages.length > 0 : Array.isArray(document?.imagePages) && document.imagePages.length > 0) && (
+          <Hint as="small">{uiFormat('第 {0} 页含未识别图片，打开资料后可直接发给主会话或 agy CLI 看图。', [pageListText(Array.isArray(row.imagePages) ? row.imagePages : document.imagePages)])}</Hint>
+        )}
+        {status === 'complete' && (Array.isArray(row.skippedPages) ? row.skippedPages.length > 0 : Array.isArray(document?.skippedPages) ? document.skippedPages.length > 0 : row.skippedPages > 0) && (
+          <Hint as="small">{Array.isArray(row.skippedPages)
+            ? uiFormat('第 {0} 页仅含图片或没有可读文字，已跳过；打开资料后可发给主会话或 agy CLI 看图。', [pageListText(row.skippedPages)])
+            : Array.isArray(document?.skippedPages) && document.skippedPages.length > 0
+              ? uiFormat('第 {0} 页仅含图片或没有可读文字，已跳过；打开资料后可发给主会话或 agy CLI 看图。', [pageListText(document.skippedPages)])
+              : uiFormat('没有可读文字而跳过的页：{0}', [row.skippedPages])}</Hint>
+        )}
         {status === 'interrupted' && <small>{ui('上次没有做完（应用被关闭，或意外中断）。')}</small>}
         {status === 'cancelled' && <small>{ui('已解析好的段落会保留，再选同一个文件不会重复解析。')}</small>}
         {status === 'held' && <small>{ui('已转换，还没有存为资料。')}</small>}

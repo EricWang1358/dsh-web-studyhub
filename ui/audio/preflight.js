@@ -32,6 +32,13 @@ export function preflightNotes(files, checks = {}, confirmed = new Set()) {
 export const inputOf = (file) => (file.kind === 'upload' ? { uploadId: file.uploadId } : { path: file.path });
 /** The host's pre-flight answer without its per-file part: what is configured. */
 export const withoutFiles = (result) => { const status = { ...result }; delete status.files; return status; };
+/** Learner-facing guidance when transcription is configured but proofreading/translation has no usable text model. */
+export function textBlockedMessage(status) {
+  if (status?.textProblem) return uiMessage(status.textProblem);
+  if (status?.textProvider === 'host') return ui("当前没有可用的生成模型；请在设置里把校对与翻译改为 Gemini");
+  if (status?.providers?.siliconflow) return ui("硅基流动只用于转写：校对和翻译需要生成模型，或在「设置 › 音频转写」里另配 Gemini / Groq 密钥。");
+  return ui("还没有配置 Gemini API 密钥（或 Groq 密钥）：请在「设置 › 音频转写」里填写");
+}
 
 /**
  * Ask the host about `list` (each file { key, kind, uploadId | path }). Resolves { checks, status }: `checks` is key -> probe
