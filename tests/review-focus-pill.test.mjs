@@ -528,7 +528,7 @@ test('ReviewFocusPill interactive handlers wire idle start, duration presets, da
   const beforeLen = calls.length;
   await breakBtn.props.onClick();
   assert.deepEqual(calls.slice(beforeLen), [
-    { action: 'board.timer.complete', args: { minutes: 25, date: TODAY }, options: { optimistic: false } },
+    { action: 'board.timer.complete', args: { timerId: 't-done', minutes: 25, date: TODAY }, options: { optimistic: false } },
     { action: 'board.timer.start', args: { mode: 'break', cardTitle: '休息片刻', durationMinutes: 5 }, options: { optimistic: false } },
   ]);
 });

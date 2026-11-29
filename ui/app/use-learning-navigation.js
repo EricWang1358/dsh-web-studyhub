@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ui, uiFormat, errorMessage } from '../i18n.js';
 import { browserStorage } from '../storage.js';
+import { normalizeBoardRoot } from '../../lib/board-model.js';
 import { backLabelOf, navLabelOf } from '../pages.js';
 import { trailKindOf } from '../review/way-back.js';
 import {
@@ -231,9 +232,8 @@ export function useLearningNavigation({ core, lib, nav, session, rootRef }) {
   }, [refs]);
   nav.referenceRef.current = currentStudyReference;
 
-  const sameRoot = (value) => String(value || '').replaceAll('\\', '/').toLowerCase();
   const openBoardReference = useCallback(async (reference) => {
-    if (sameRoot(reference.root) !== sameRoot(refs.dataRef.current?.root))
+    if (!reference?.root || normalizeBoardRoot(reference.root) !== normalizeBoardRoot(refs.dataRef.current?.root))
       throw new Error(ui('这条待办来自另一个学习库。请先在设置中切换到其学习库，再打开关联内容。'));
     if (reference?.kind === 'companion' && reference.id) {
       await refresh();

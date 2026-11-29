@@ -1,10 +1,11 @@
 import { ui, uiFormat } from '../i18n.js';
-import React, { useId, useRef, useState } from 'react';
+import React, { useId, useMemo, useRef, useState } from 'react';
 import Markdown from '../Markdown.jsx';
 import { Button, Dialog, Icon, IconButton, InlineMessage, SegmentedControl } from '../components/index.js';
-import { CHECKLIST_MAX_ITEMS, CHECKLIST_MAX_TEXT, checklistProgress, dueState, isMeaningfulTitle, labelHue } from '../../lib/board-model.js';
+import { CHECKLIST_MAX_ITEMS, CHECKLIST_MAX_TEXT, checklistProgress, dueState, isMeaningfulTitle, isMemoCard, labelHue } from '../../lib/board-model.js';
 import DeleteCardDialog from './DeleteCardDialog.jsx';
 import { dueText, stamp, studyRefLabel } from './meta.js';
+import { boardStudySuggestions } from './study-suggestions.js';
 
 const newItemId = () => `i${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 const sameList = (a, b) => JSON.stringify(a || []) === JSON.stringify(b || []);
@@ -43,7 +44,7 @@ const fromCard = (card) => ({ title: card.title, note: card.note || '', due: car
  * at; a newer board turns saving off until the learner loads the latest card.
  */
 export default function CardEditor({ card, board, baseRevision, library, today, labelSuggestions = [], saving = false, error = '', conflict = false,
-  onSave, onArchive, onDelete, onClose, onReloadRevision, onOrigin, onStudyRef }) {
+  onSave, onArchive, onDelete, onClose, onReloadRevision, onOrigin, onStudyRef, practiceAction }) {
   const formId = useId();
   const [draft, setDraft] = useState(() => fromCard(card));
   const [base, setBase] = useState(baseRevision ?? board.revision);
@@ -52,6 +53,10 @@ export default function CardEditor({ card, board, baseRevision, library, today, 
   const [itemInput, setItemInput] = useState('');
   const [confirming, setConfirming] = useState(false);
   const [touched, setTouched] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [search, setSearch] = useState('');
+  const [choice, setChoice] = useState(null);
+  const [practiceAttempted, setPracticeAttempted] = useState(false);
   const titleField = useRef(null);
   const stale = board.revision !== base;
   const latest = board.cards[card.id];
@@ -61,6 +66,10 @@ export default function CardEditor({ card, board, baseRevision, library, today, 
   const state = dueState(draft.due, today, false);
   const link = card.studyRef ? studyRefLabel(card.studyRef, library) : null;
   const readOnly = !!board.readOnly;
+  const canBind = Boolean(library?.root && !card.studyRef && !isMemoCard(card) && !readOnly);
+  const candidates = useMemo(() => canBind && (pickerOpen || choice)
+    ? boardStudySuggestions(library, draft.title, search) : [], [canBind, pickerOpen, choice, library, draft.title, search]);
+  const selected = candidates.find(({ ref }) => ref.root === choice?.root && ref.kind === choice.kind && ref.id === choice.id);
 
   const addLabel = (raw) => {
     const wanted = String(raw).split(/[,，]/).map((label) => label.trim()).filter(Boolean);
@@ -76,11 +85,12 @@ export default function CardEditor({ card, board, baseRevision, library, today, 
   const submit = async (event) => {
     event.preventDefault();
     setTouched(true);
-    if (problem || stale || readOnly || saving) return;
+    if (problem || stale || readOnly || saving || (choice && !selected)) return;
     const fields = finalizeCardFields({ draft, card, itemInput, labelInput });
+    if (selected) fields.studyRef = selected.ref;
     if (await onSave(fields)) onClose();
   };
-  const dirty = isCardEditorDirty({ draft, card, itemInput, labelInput });
+  const dirty = Boolean(selected) || isCardEditorDirty({ draft, card, itemInput, labelInput });
 
   const footer = (
     <>
@@ -90,7 +100,7 @@ export default function CardEditor({ card, board, baseRevision, library, today, 
       </div>
       <div className="board-editor__main">
         <Button variant="quiet" onClick={onClose} lock={saving}>{ui('取消')}</Button>
-        <Button type="submit" form={formId} variant="primary" busy={saving} disabled={stale || readOnly || !dirty}>{ui('保存')}</Button>
+        <Button type="submit" form={formId} variant="primary" busy={saving} disabled={stale || readOnly || !dirty || (choice && !selected)}>{ui('保存')}</Button>
       </div>
     </>
   );
@@ -99,13 +109,37 @@ export default function CardEditor({ card, board, baseRevision, library, today, 
     <Dialog title={ui('编辑待办')} size="md" busy={saving} onClose={onClose} footer={footer} initialFocus={titleField} className="board-editor" footerClassName="board-editor__footer">
       <form id={formId} className="board-editor__form" onSubmit={submit}>
         {error && <InlineMessage tone={conflict ? 'warning' : 'error'}>{error}</InlineMessage>}
-        {stale && <InlineMessage tone="warning" boxed action={latest ? { label: ui('载入最新卡片（替换当前输入）'), onClick: () => { setDraft(fromCard(latest)); setBase(board.revision); onReloadRevision?.(board.revision); } } : undefined}>
+        {practiceAttempted && practiceAction?.error && <InlineMessage tone="error">{practiceAction.error}</InlineMessage>}
+        {choice && !selected && <InlineMessage tone="warning" action={{ label: ui('清除选择'), onClick: () => setChoice(null) }}>
+          {ui('所选内容已不在当前候选中，请重新选择或清除选择。')}
+        </InlineMessage>}
+        {stale && <InlineMessage tone="warning" boxed action={latest ? { label: ui('载入最新卡片（替换当前输入）'), onClick: () => { setDraft(fromCard(latest)); setChoice(null); setBase(board.revision); onReloadRevision?.(board.revision); } } : undefined}>
           {ui('看板已在其他位置更新。你的输入仍保留；请先查看最新卡片再编辑。')}{!latest && <> {ui('这张卡片已被移除或归档。')}</>}
         </InlineMessage>}
         <fieldset className="board-editor__fields" disabled={saving || readOnly}>
           <label className="board-field"><span>{ui('标题')}</span>
             <input className="board-input" ref={titleField} required maxLength={500} value={draft.title} aria-invalid={touched && problem ? 'true' : undefined} onChange={(event) => set({ title: event.target.value })} /></label>
           {touched && problem && <p role="alert" className="board-hint">{problem}</p>}
+          {canBind && <details onToggle={(event) => setPickerOpen(event.currentTarget.open)}>
+            <summary>{ui('关联当前学习库内容')}</summary>
+            {pickerOpen && <div className="board-field">
+              <label>{ui('按标题查找题组或资料')}
+                <input className="board-input" value={search} maxLength={500}
+                  onChange={event => { setSearch(event.target.value); setChoice(null); }} />
+              </label>
+              {candidates.length ? <label>{ui('关联内容')}
+                <select className="board-input" value={selected ? candidates.indexOf(selected) : ''}
+                  onChange={event => setChoice(event.target.value === '' ? null : candidates[Number(event.target.value)].ref)}>
+                  <option value="">{ui('选择后保存')}</option>
+                  {candidates.map(({ ref, title, course }, i) => <option key={`${ref.kind}:${ref.id}`} value={i}>
+                    {[ref.kind === 'deck' ? ui('题组') : ui('资料'), title, course,
+                      candidates.some((entry, at) => at !== i && entry.title === title && entry.course === course && entry.ref.kind === ref.kind) ? ref.id : ''].filter(Boolean).join(' · ')}
+                  </option>)}
+                </select>
+              </label> : <span className="board-editor__subhint">{search
+                ? ui('当前学习库没有匹配的题组或资料。') : ui('标题没有匹配的内容，可输入题组或资料名称查找。')}</span>}
+            </div>}
+          </details>}
 
           <div className="board-field">
             <div className="board-field__bar">
@@ -181,6 +215,10 @@ export default function CardEditor({ card, board, baseRevision, library, today, 
           {link && (onStudyRef
             ? <button type="button" className="board-meta__item" title={card.studyRef.root} onClick={() => onStudyRef(card.studyRef)}><Icon className="sh-icon--inline" name="link" /><span>{link.text}</span></button>
             : <span className="board-meta__item"><Icon className="sh-icon--inline" name="link" /><span>{link.text}</span></span>)}
+          {practiceAction && <><Button size="sm" variant="quiet" disabled={dirty || stale || readOnly || saving}
+            onClick={() => { setPracticeAttempted(true); practiceAction.onClick(); }}>{practiceAction.label}</Button>
+            {practiceAction.summary && <span className="board-editor__subhint">{practiceAction.summary}</span>}
+            {dirty && <span className="board-editor__subhint">{ui('请先保存修改再开始练习。')}</span>}</>}
           <span className="board-meta__item"><Icon className="sh-icon--inline" name="clock" /><span>{uiFormat('创建于 {0}', [stamp(card.createdAt)])} · {uiFormat('更新于 {0}', [stamp(card.updatedAt)])}</span></span>
         </div>
       </form>

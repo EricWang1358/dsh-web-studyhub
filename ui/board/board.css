@@ -423,6 +423,7 @@
       padding: var(--space-2) var(--space-3); border: 1px solid var(--line-strong); border-radius: var(--radius);
       background: var(--bg-raised); box-shadow: var(--shadow-popover); min-width: 0;
     }
+    .board-timer-bar--completed { display: flex; }
     .board-timer-bar__info { display: flex; align-items: baseline; gap: var(--space-2); flex: 1; min-width: 0; }
     .board-timer-bar__title {
       flex: 1; min-width: 0; font-size: var(--fs-sm); font-weight: var(--fw-strong); color: var(--text);

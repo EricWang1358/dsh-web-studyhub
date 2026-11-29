@@ -2,5 +2,9 @@
    Today strip's 会掉 round (#894, ui/board/TodayFocusStrip.jsx) start through this one path. `app`: the intents, learn and session of ui/app/app-context.js. */
 export function practiseRound({ intents, learn, session }, scope) {
   const origin = learn.captureContext();
-  intents.practice(scope, { fresh: false, then: (run) => { learn.rememberContext(origin); session.enterRun(run); } });
+  // The service resolves a board reference against the current library at launch. Other callers already have their scope.
+  const bound = scope?.boardStudyRef ? scope : undefined;
+  return intents.practice(bound ? undefined : scope, {
+    fresh: false, ...(bound && { extra: bound }), then: (run) => { learn.rememberContext(origin); session.enterRun(run); },
+  });
 }

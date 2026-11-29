@@ -123,7 +123,7 @@ export async function call(action, args = {}) {
   if (action.startsWith('audio.') || action.startsWith('live.')) throw new Error(message(lang));
   if (action === 'binding.get') return { root: '/demo', rootSource: 'workspace', workspaceRoot: '/demo', provider: 'demo', model: 'preset', modelSource: 'session', route: { provider: 'demo', model: 'preset' } };
   if (action === 'binding.set') throw new Error(message(lang));
-  if (action.startsWith('board.')) return boardAction(action, args, '/demo');
+  if (action.startsWith('board.')) return boardAction(action, args, '/demo', () => '/demo');
   if (action === 'notebook.list') return { notebooks: [], current: null };
   if (action === 'notebook.search') return { items: [], total: 0 };
   if (action.startsWith('notebook.') || action === 'source.import' || action === 'legacy.import' || action === 'restore' || action.startsWith('blog.lookup') || action === 'card.translate' || action === 'focus.images.stage') {
