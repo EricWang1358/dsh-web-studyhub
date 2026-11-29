@@ -102,8 +102,11 @@ test('期末一周: the home card, a point in the book, 翻看 with the 易错�
       const started = page.waitForRequest(request => request.url().includes('/api/call') && /"action":"review\.start"/.test(request.postData() || ''));
       await first.getByRole('button', { name: '练 5 道' }).click();
       assert.equal(JSON.parse((await started).postData()).args.scope.length, 5, `${width}px: the card practises the point's next five`);
-      const home = page.locator('.review-detour', { hasText: '返回学习库' });
+      // The one way back is in the top bar (#1751), never said a second time under the card.
+      const home = page.locator('.topbar .review-return', { hasText: '返回学习库' });
       await home.waitFor({ timeout: 30000 });
+      assert.equal(await page.locator('.review-return').count(), 1, `${width}px: one way back in the round`);
+      assert.equal(await page.locator('.review-detour').count(), 0, `${width}px: no second way back under the card`);
       await settleAnimations(page);
       if (shots) await page.screenshot({ path: join(shots, `home-practice-${tag}.png`) });
       await home.click();
