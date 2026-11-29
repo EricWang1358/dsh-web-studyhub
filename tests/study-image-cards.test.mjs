@@ -11,6 +11,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { launchChromium } from '../scripts/qa/browser.mjs';
 import { click, loadInteractiveUi, withBrowserGlobals } from './helpers/react-harness.mjs';
+import { until } from './helpers/wait.mjs';
 
 const require = createRequire(import.meta.url);
 const compile = (contents, options) => build({ stdin: { contents, resolveDir: process.cwd(), loader: 'jsx' }, bundle: true, write: false,
@@ -244,14 +245,16 @@ for (const width of [1280, 420]) test(`StudyImage lightbox provides zoom and res
   await resetBtn.click();
   assert.equal(await resetBtn.innerText(), '100%');
 
+  // A wheel's update is drawn a moment after the event (React batches continuous input, unlike a key press or a click), so the label is waited for.
+  const zoomShows = percent => until(async () => (await resetBtn.innerText()) === percent, `the zoom to show ${percent}`, { timeoutMs: 10_000 });
   await dialog.locator('.md-image-dialog-canvas').evaluate(el => {
     el.dispatchEvent(new WheelEvent('wheel', { ctrlKey: true, deltaY: -100, bubbles: true, cancelable: true }));
   });
-  assert.equal(await resetBtn.innerText(), '125%');
+  await zoomShows('125%');
   await dialog.locator('.md-image-dialog-canvas').evaluate(el => {
     el.dispatchEvent(new WheelEvent('wheel', { ctrlKey: true, deltaY: 100, bubbles: true, cancelable: true }));
   });
-  assert.equal(await resetBtn.innerText(), '100%');
+  await zoomShows('100%');
 
   await dialog.locator('.sh-dialog__close').click();
   await page.waitForFunction(() => !document.querySelector('dialog.sh-dialog--media'));
