@@ -13,7 +13,7 @@ export async function buildSite({ outdir = SITE_OUTPUT } = {}) {
   const { version } = JSON.parse(await readFile(join(repositoryRoot, 'package.json'), 'utf8'));
   if (!/^\d+\.\d+\.\d+(?:-[\w.-]+)?$/.test(version)) throw new Error('Invalid package version for the site');
   // site/index.html is the static fallback page; renderContent below takes the version as a parameter.
-  const source = (await readFile(join(repositoryRoot, 'site/index.html'), 'utf8')).replaceAll(/(?:2\.5\.10|4\.9\.2|4\.11\.0)/g, version);
+  const source = (await readFile(join(repositoryRoot, 'site/index.html'), 'utf8')).replaceAll(/\b(?:2\.5\.10|4\.9\.2|4\.11\.0)\b/g, version);
   const explorerSource = (await readFile(join(repositoryRoot, 'site/explorer.html'), 'utf8')).replaceAll('4.11.0', version);
   await mkdir(join(outdir, 'assets'), { recursive: true });
   await build({ absWorkingDir: repositoryRoot, entryPoints: ['site/demo.mjs'], bundle: true, platform: 'browser',
