@@ -78,6 +78,8 @@ export default function ExamPrepCreate({ data, initial, initialMore, onBack, onS
   };
   const set = patch => { setError(''); setForm(current => ({ ...current, ...patch })); };
   const setPicks = update => { setError(''); setForm(current => ({ ...current, picks: update(current.picks) })); };
+  const removeUnavailableSelections = () => setPicks(picks =>
+    Object.fromEntries(ROLES.map(role => [role, (picks[role] || []).filter(id => !unavailable.has(id))])));
   const reading = (field, value) => setForm(current => ({ ...current, reading: { ...current.reading, [field]: value } }));
   const course = value => set(form.askCourse ? { course: value, picks: picksFor(data, value, known) } : { course: value });
   const importAs = role => openImport?.({ course: form.course, onImported: ids => setPicks(picks => assignIds(picks, ids, role)) });
@@ -145,8 +147,7 @@ export default function ExamPrepCreate({ data, initial, initialMore, onBack, onS
             {shown && <InlineMessage tone="warning">{shown}</InlineMessage>}
             {unavailable.size > 0 && <InlineMessage tone="warning">
               {ui('部分已选资料或页面找不到，请核对上方的选择。')}{' '}
-              <Button variant="link" size="sm" lock={busy}
-                onClick={() => setPicks(picks => Object.fromEntries(ROLES.map(role => [role, (picks[role] || []).filter(id => !unavailable.has(id))])))}>
+              <Button variant="link" size="sm" lock={busy} onClick={removeUnavailableSelections}>
                 {ui('移除不可用的选择')}
               </Button>
             </InlineMessage>}

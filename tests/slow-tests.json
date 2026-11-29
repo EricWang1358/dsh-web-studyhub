@@ -105,6 +105,7 @@
     "tests/index-shortcut-browser.test.mjs",
     "tests/inter-numerals-browser.test.mjs",
     "tests/interface-scale-pointer-browser.test.mjs",
+    "tests/issue-1455-exam-prep-browser.test.mjs",
     "tests/job-live-browser.test.mjs",
     "tests/job-model-choice-browser.test.mjs",
     "tests/layout-late-picker.test.mjs",
