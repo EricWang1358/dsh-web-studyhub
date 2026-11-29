@@ -36,8 +36,8 @@ export const withoutFiles = (result) => { const status = { ...result }; delete s
 export function textBlockedMessage(status) {
   if (status?.textProblem) return uiMessage(status.textProblem);
   if (status?.textProvider === 'host') return ui("当前没有可用的生成模型；请在设置里把校对与翻译改为 Gemini");
-  if (status?.providers?.siliconflow) return ui("硅基流动只用于转写：校对和翻译需要生成模型，或在「设置 › 音频转写」里另配 Gemini / Groq 密钥。");
-  return ui("还没有配置 Gemini API 密钥（或 Groq 密钥）：请在「设置 › 音频转写」里填写");
+  if (status?.providers?.siliconflow) return ui("硅基流动只用于转写：校对和翻译需要生成模型，或在「设置 › 资料解析与检索扩展 › 音频转写」里另配 Gemini / Groq 密钥。");
+  return ui("还没有配置 Gemini API 密钥（或 Groq 密钥）：请在「设置 › 资料解析与检索扩展 › 音频转写」里填写");
 }
 
 /**

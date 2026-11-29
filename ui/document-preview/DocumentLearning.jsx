@@ -130,7 +130,7 @@ export function LearningPanel({ capture, scope = null, jobsOnly = false, pageHan
           options={deckEntries(decks)} /></label>
         {!decks.length && <p className="muted">{ui('请先创建或导入一个题组，再从资料中补题。')}</p>}
         {deckNote && deckId && <p className="muted study-selection-reason" role="status">{deckNote}</p>}
-        {/* The kind and the number are the ones of 设置 › 出题偏好, said here and changeable for this run; the settings themselves are not touched. */}
+        {/* The kind and the number are the ones of 设置 › 出题与笔记偏好, said here and changeable for this run; the settings themselves are not touched. */}
         <Disclosure className="study-selection-more" summary={ui('更多设置')} meta={joinMeta([kinds[kind], uiFormat('{0} 题', [Number(count) || 1])])}>
           <div className="study-selection-options">
             <label className="study-learning-label">{ui('题型')}<Select value={kind} onChange={value => onKind?.(value)}
@@ -169,7 +169,7 @@ export default function DocumentLearning({ call, document, capture, scope = null
   const [memoryRev, setMemoryRev] = useState(0);
   // The inline refusal of the thread (what it cannot ask, and why): it sits in the thread, not in a toast, and a new selection or question clears it.
   const say = (text = '', why = '') => { setRefused(text); setRefusedWhy(why); };
-  // The top-up form starts filled in: a deck guessed from the material (or the last one used), the kind and the number of 设置 › 出题偏好. What the learner picks is held here (null: not picked yet).
+  // The top-up form starts filled in: a deck guessed from the material (or the last one used), the kind and the number of 设置 › 出题与笔记偏好. What the learner picks is held here (null: not picked yet).
   const [pickedDeck, setPickedDeck] = useState(null), [pickedCount, setPickedCount] = useState(null), [pickedKind, setPickedKind] = useState(null);
   const [lastDeck, setLastDeck] = useState(recallDeck);
   const [starting, setStarting] = useState(false), [error, setError] = useState('');

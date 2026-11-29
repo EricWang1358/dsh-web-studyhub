@@ -440,8 +440,8 @@ export function callErrorText(text = '') {
   const callCap = /^Call reached its (\d+)-(minute|second) single-call time limit$/i.exec(raw);
   if (callCap) {
     return callCap[2].toLowerCase() === 'minute'
-      ? uiFormat('到了单次模型调用时限（{0} 分钟），可在「设置 › 出题偏好」调高或设为无上限', [Number(callCap[1])])
-      : uiFormat('到了单次模型调用时限（{0} 秒），可在「设置 › 出题偏好」调高或设为无上限', [Number(callCap[1])]);
+      ? uiFormat('到了单次模型调用时限（{0} 分钟），可在「设置 › 出题与笔记偏好」调高或设为无上限', [Number(callCap[1])])
+      : uiFormat('到了单次模型调用时限（{0} 秒），可在「设置 › 出题与笔记偏好」调高或设为无上限', [Number(callCap[1])]);
   }
   const silent = /^No output for (\d+) minutes?$/i.exec(raw);
   if (silent) return uiFormat('连续 {0} 分钟没有任何输出，已自动截断', [Number(silent[1])]);
@@ -486,7 +486,7 @@ function failureKind(text = '', { hasDraft = false } = {}) {
       const counts = new Map();
       for (const row of failureBreakdown(raw)) for (const code of row.codes) if (code !== 'review') counts.set(code, (counts.get(code) || 0) + 1);
       const top = [...counts].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([code]) => reasonLabel(code));
-      const next = hasDraft ? ui('打开草稿点「为没覆盖的部分补题」再补一轮；也可以在「设置 › 出题偏好」里调整题型、难度和侧重点。')
+      const next = hasDraft ? ui('打开草稿点「为没覆盖的部分补题」再补一轮；也可以在「设置 › 出题与笔记偏好」里调整题型、难度和侧重点。')
         : ui('可以再试一次，或到设置里调整出题偏好（题型、难度、侧重点）。');
       return { kind, action: hasDraft ? 'open-draft' : 'retry', title: top.length ? ui('出的题都没通过质量审阅') : ui('没有题目通过检查'),
         hint: top.length ? uiFormat('主要原因：{0}。{1}', [formatClauses(top), next]) : uiFormat('具体原因见技术详情。{0}', [next]) };
