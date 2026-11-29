@@ -85,6 +85,13 @@ function hasCourseMaterials(sources, course) {
     || source.courses.some((item) => item === course || course.startsWith(`${item}/`) || item.startsWith(`${course}/`)));
 }
 
+const TITLE_PAGE = /\s·\s(?:p\.\s?(\d+)|第\s?(\d+)\s?页)$/;
+/** Whether a derived page title ("<title> · p.12", "<title> · 第 12 页") already names this page. */
+function titleCarriesPage(title, page) {
+  const found = TITLE_PAGE.exec(title);
+  return Boolean(found) && Number(found[1] ?? found[2]) === page;
+}
+
 /**
  * Quiet source trail under the practice page heading: `出处 · {资料名} › {章名}` (or `出处 · {资料名}` without a chapter). With `source`, the
  * question's own material (#1752), it reads `出处 · {章名}`, keeps the whole path in the hover and opens that material.
@@ -105,8 +112,9 @@ export default function QuestionPlace({ data, run, place: placeProp, source, onO
   const placePath = docTitle ? [docTitle, chapterTitle].filter(Boolean).join(' › ') : (place?.leaf?.title || '');
   if (!placePath) return null;
   // With the heading's own source the page badge is not drawn (ui/review/QuestionParts.jsx), so the page rides here, in the line and in the hover.
+  // A page-level source title may already say it ("Lecture 3 · p.12"): then the path says it once.
   const page = source && Number.isInteger(run.cardSource?.page) ? sourcePageLabel(run.cardSource) : '';
-  const fullPath = page ? `${placePath} · ${page}` : placePath;
+  const fullPath = page && !titleCarriesPage(docTitle, run.cardSource.page) ? `${placePath} · ${page}` : placePath;
   // The heading's own source (#1752) names the chapter alone; the hover keeps the whole path, since a long chapter name is cut on the line.
   const pathText = sourceClick && chapterTitle && docTitle ? (page ? `${chapterTitle} · ${page}` : chapterTitle) : fullPath;
 

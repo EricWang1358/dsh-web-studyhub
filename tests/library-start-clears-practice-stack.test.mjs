@@ -15,7 +15,7 @@ const libMod = await loadInteractiveUi(`
 `);
 const { PAGE_VIEWS, StudyMap, AppContext, StudyServicesContext, setUiLanguage, useLearningNavigation } = libMod.exports;
 
-test('start, confirm-start and resume from the library home clear the stale practice stack first', async () => {
+test('start, resume and the coach practice from the library home clear the stale practice stack first; asking to confirm a start does not', async () => {
   setUiLanguage('zh');
   const calls = [];
   const data = { root: '/lib-stack', model: { ready: true }, decks: [], sources: [], drafts: [], jobs: [], runs: [], today: { due: 0, weak: 0, new: 0, size: 0 }, focus: { mode: 'all', course: '*', courses: [], fresh: [] } };
@@ -25,7 +25,7 @@ test('start, confirm-start and resume from the library home clear the stale prac
     nav: { page: 'library', navigate: noop, show: { page: noop } },
     lib: { gen: {} },
     set: { setGen: noop, setModal: noop, setRemovingDeck: noop, setGraphScope: noop, setGraphCanvas: noop, setGraphMode: noop, setBoardView: noop },
-    session: { enterRun: noop, onCoachPractice: noop },
+    session: { enterRun: noop, onCoachPractice: (...args) => calls.push(['coach', ...args]) },
     intents: {
       startReview: (...args) => calls.push(['start', ...args]), confirmStart: (...args) => calls.push(['confirm', ...args]), openRun: (...args) => calls.push(['resume', ...args]),
       openDeck: noop, goGenerate: noop, revealHome: 0, setRevealHome: noop,
@@ -47,13 +47,18 @@ test('start, confirm-start and resume from the library home clear the stale prac
     try {
       const { actions } = mounted.find((n) => n.type === StudyMap).props;
       actions.start({ deck: 'd1' });
-      actions.confirmStart({ deck: 'd2' });
+      // Pressing ▶ only opens the confirm dialog: cancelling it must leave the earlier round's chip alone.
+      actions.confirmStart({ deck: 'd2' }, () => calls.push(['confirmed']));
+      assert.deepEqual(calls.map((call) => call[0]), ['clear', 'start', 'confirm']);
+      // The dialog's confirm runs the row's start, which is the wrapped one: it clears first.
+      calls.length = 0;
+      actions.confirmStart({ deck: 'd2' }, () => actions.start({ mode: 'path' }));
+      calls[0][2]();
+      assert.deepEqual(calls.map((call) => call[0]), ['confirm', 'clear', 'start']);
+      calls.length = 0;
       actions.resume('run-1');
-      assert.deepEqual(calls, [
-        ['clear'], ['start', { deck: 'd1' }],
-        ['clear'], ['confirm', { deck: 'd2' }],
-        ['clear'], ['resume', 'run-1'],
-      ]);
+      actions.onCoachPractice();
+      assert.deepEqual(calls, [['clear'], ['resume', 'run-1'], ['clear'], ['coach']]);
     } finally {
       mounted.unmount();
     }

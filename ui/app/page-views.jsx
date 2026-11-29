@@ -79,6 +79,7 @@ function LibraryView() {
     } catch (failure) { notify({ text: errorMessage(failure), tone: 'error' }); }
   };
   // A round started or resumed from the home is no detour from the one left earlier: that round's frame (回到第 N 题) goes, so 返回学习库 stays on the new one.
+  // confirmStart only asks (a cancel starts nothing), so it stays unwrapped: the row's start callback it runs on confirm is already fromHome's.
   const fromHome = (open) => (...args) => { learn.clearPracticeStack(); return open(...args); };
   const startMock = (run) => { learn.rememberContext(learn.captureContext()); session.enterRun(run); };
   /* The first-run line (ui/first-run): the whole first screen until the first own deck is published, unless 以后再说 put it away or a tour shows the home;
@@ -103,7 +104,7 @@ function LibraryView() {
       <StudyMap data={data} daily={daily} setupHandlers={createSetupHandlers({ data, nav, set, intents, drafts, settingsEntry })} notebooks={notebooks} firstRun={firstRun}
         reveal={intents.revealHome} onRevealed={() => intents.setRevealHome(0)}
         actions={{
-          start: fromHome(intents.startReview), confirmStart: fromHome(intents.confirmStart), resume: fromHome(intents.openRun), manage: intents.openDeck, removeDeck: (id, options) => set.setRemovingDeck({ id, root: data.root, ...options }),
+          start: fromHome(intents.startReview), confirmStart: intents.confirmStart, resume: fromHome(intents.openRun), manage: intents.openDeck, removeDeck: (id, options) => set.setRemovingDeck({ id, root: data.root, ...options }),
           openDraft: (draft) => drafts.openDraft(draft, { navigation: true }), topUpDraft: drafts.topUpDraft,
           retryGeneration: (job) => {
             // The whole request of the failed job goes back on the form, and the notice says only what was put back (ui/app/retry-generation.js).
@@ -119,7 +120,7 @@ function LibraryView() {
           },
           addSource: () => (lineShown ? tour.openFirstImport() : set.setModal(data.decks.length ? { type: 'add' } : importForQuestions(intents.goGenerate))), createManual: drafts.createManual, importLibrary: () => intents.goGenerate({ source: 'json' }),
           generateFromSources: (ids) => intents.goGenerate({ sourceIds: ids }),
-          onCoachPractice: pageAvailable(data, 'review') ? session.onCoachPractice : undefined,
+          onCoachPractice: pageAvailable(data, 'review') ? fromHome(session.onCoachPractice) : undefined,
           onWeakPoints: pageAvailable(data, 'wrongbook') ? () => nav.navigate('wrongbook') : undefined,
           onOpenExamBook: pageAvailable(data, 'book') ? (course) => openCrunchBook(course, { view: 'today' }) : undefined,
           onShowGraph: (scope, options) => { set.setGraphScope(scope ?? null); set.setGraphCanvas(options?.canvas !== false); set.setGraphMode(options?.mode || 'structure'); nav.navigate('graph'); },

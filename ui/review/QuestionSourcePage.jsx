@@ -9,7 +9,12 @@ import { questionPlace } from "./source-dock.js";
 export function questionSourceOpener(run, sources, openModal) {
   // The question's place (ui/review/source-dock.js): the same one the 对照栏 follows from question to question (#1012).
   const source = questionPlace(run, sources);
-  return source ? () => openModal({ type: "source", source, pickPages: !run.reading, back: true }) : null;
+  return source ? () => openModal(questionSourceModal(run, source)) : null;
+}
+
+/** The reader modal of a question's source, for the page badge and for the practice heading's source link: with the guide to choosing pages unless the round is a reading one. */
+export function questionSourceModal(run, source) {
+  return { type: "source", source, pickPages: !run.reading, back: true };
 }
 
 /** The page badge's words: 第 N 页 / 张 / 节, by the unit of the material (also the heading's, ui/review/QuestionPlace.jsx). */

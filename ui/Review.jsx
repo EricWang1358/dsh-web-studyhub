@@ -4,6 +4,7 @@ import ReviewNavigator from "./ReviewNavigator.jsx";
 import RunContext from "./review/RunContext.jsx";
 import QuestionPlace, { useCardPlace } from "./review/QuestionPlace.jsx";
 import QuestionRun from "./review/QuestionRun.jsx";
+import { questionSourceModal } from "./review/QuestionSourcePage.jsx";
 import usePinQuestion from "./review/usePinQuestion.js";
 import CoachDebrief from "./CoachDebrief.jsx";
 import ResultBreakdown from "./ResultBreakdown.jsx";
@@ -331,7 +332,7 @@ export default function Review({ session, data, shellTitle, feedback, coachProps
         </>}>
         <div className="review-heading-links sh-hang-row">
           <QuestionPlace data={data} run={run} place={cardPlace} source={headingSource}
-            onOpenSource={source => openModal({ type: "source", source, back: true })} onOpenOutline={onOpenOutline} />
+            onOpenSource={source => openModal(questionSourceModal(run, source))} onOpenOutline={onOpenOutline} />
           <RunContext data={data} deckId={run.deckId} run={run} />
         </div>
       </PageHeader>

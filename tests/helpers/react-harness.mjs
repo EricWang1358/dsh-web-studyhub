@@ -375,6 +375,7 @@ function createRuntime(onUnmountedStateWrite) {
           tagName: String(type).toUpperCase(),
           style: {},
           dataset: {},
+          classList: { contains: () => false, add() {}, remove() {}, toggle() {} },
           clientWidth: 600,
           clientHeight: 800,
           width: 600,

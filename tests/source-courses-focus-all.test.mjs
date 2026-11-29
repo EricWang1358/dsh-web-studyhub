@@ -47,3 +47,38 @@ test('companion.attach with the all-courses focus files the lesson under a real 
     await rm(tmp, { recursive: true, force: true });
   }
 });
+
+test('course.method.save, course.method.get and course.profile treat the all-courses focus as no course', async () => {
+  const tmp = await mkdtemp(join(tmpdir(), 'sh-focus-all-'));
+  const svc = new StudyService(join(tmp, 'lib'), {});
+  try {
+    await svc.call('focus.set', { course: '*' });
+    await assert.rejects(() => svc.call('course.method.save', { method: null }), /请先选择一门课程/);
+    await assert.rejects(() => svc.call('course.method.get', {}), /请先选择一门课程/);
+    await assert.rejects(() => svc.call('course.profile', {}), /请先选择一门课程/);
+    const st = await svc.store.read();
+    assert.ok(!(st.courses || []).some(c => c.name === '*'), 'no course record named *');
+  } finally {
+    svc.dispose();
+    await rm(tmp, { recursive: true, force: true });
+  }
+});
+
+test('deck.import (JSON) with the all-courses focus stores the deck with no course, not "*"', async () => {
+  const tmp = await mkdtemp(join(tmpdir(), 'sh-focus-all-'));
+  const svc = new StudyService(join(tmp, 'lib'), {});
+  try {
+    await svc.call('focus.set', { course: '*' });
+    await svc.call('deck.import', {
+      text: JSON.stringify({ title: 'Loose deck', cards: [{ id: 'c1', kind: 'flashcard', topic: 'T', prompt: 'Q?', answer: 'A.', explanation: 'E.' }] }),
+    });
+    const st = await svc.store.read();
+    const deck = (st.decks || []).find(d => d.title === 'Loose deck');
+    assert.ok(deck, 'the deck was imported');
+    assert.equal(deck.course ?? '', '');
+    assert.ok(!(st.courses || []).some(c => c.name === '*'), 'no course record named *');
+  } finally {
+    svc.dispose();
+    await rm(tmp, { recursive: true, force: true });
+  }
+});
