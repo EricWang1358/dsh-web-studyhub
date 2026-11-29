@@ -1,0 +1,1 @@
+- **Mixed-deck terminal review keeps each card’s state in its own deck.** Cards with the same ID keep separate translations, AI explanations, saved follow-ups, focus marks and stuck hints. Late AI results stay off the next card. Not verified: translation or grading with a live AI provider.

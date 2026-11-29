@@ -1,5 +1,6 @@
 import { buildUnifiedAiSystemPrompt } from '../../host/ai-dialogue.js';
-import type { ReviewRun } from '../../host/sample-actions.js';
+import { currentCardId, type ReviewRun } from '../../host/sample-actions.js';
+import { cardRefKey } from '../../state/card-ref.js';
 import type { UiLanguage } from '../../types/contracts.js';
 import { t } from '../../state/store.js';
 import { expandTabs, wrapCode } from '../../render/cjk.js';
@@ -706,6 +707,8 @@ export function skipTargetIndex(run: ReviewRun | null | undefined): number | nul
 export function currentDeckIdOf(run: ReviewRun | null | undefined): string | null {
   if (!run) return null;
   if (typeof run.deckId === 'string' && run.deckId) return run.deckId;
+  if (typeof run.card?.deckId === 'string' && run.card.deckId) return run.card.deckId;
+  if (typeof run.entry?.deckId === 'string' && run.entry.deckId) return run.entry.deckId;
   const nav = run.navigation?.find((item) => item.index === run.index);
   if (nav?.deckId) return nav.deckId;
   const rawScope = (run as Record<string, unknown>).scope;
@@ -713,6 +716,11 @@ export function currentDeckIdOf(run: ReviewRun | null | undefined): string | nul
     ? ((rawScope as Array<{ deckId?: string }>)[0]?.deckId ?? null)
     : null;
   return firstScope || null;
+}
+
+/** The current occurrence of a card: retries and a new run have their own transient state. */
+export function reviewEntryKey(run: ReviewRun | null, cardId = currentCardId(run)): string {
+  return JSON.stringify([run?.id, run?.index, cardId ? cardRefKey(currentDeckIdOf(run), cardId) : null]);
 }
 
 /** Build the daily course study-note title expected by `note.qa.save` / `note.qa.add` (mirrors `ui/review/question-note.js`). */
