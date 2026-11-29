@@ -11,6 +11,7 @@ import { normalizeScienceSettings } from '../science-settings.js';
 import { parseDraft } from '../draft-editor.js';
 import { Skeleton, Workflows, Graph, AudioDashboard, BlogNotes, TaskConsole, GuidedStudy, Dashboard, Exam, ExamPrep, ExamCoach, CourseOutline, BookPage } from '../workspace-views.jsx';
 import { useGuidedQuestion } from '../guided-study/use-guided-question.js';
+import { useGuidedBranch } from '../guided-study/use-guided-branch.js';
 import { practiceArgs } from '../learning-navigation.js';
 import { materialOpener, resultOpener } from '../tasks/task-actions.js';
 import StudyMap from '../StudyMap.jsx';
@@ -699,6 +700,9 @@ function GuidedStudyView() {
     onReady: (result) => { if (result.run) session.enterRun(result.run, undefined, false, { stayOnGuided: true }); core.refresh(); } });
   const run = session.run;
   const currentCard = run?.card || (run?.entries ? run.entries[run.index]?.card : null);
+  // A side question the main chat opens shows here, and answering it brings the learner back to the question they came from (#1449).
+  const { returnToOriginal } = useGuidedBranch({ session: guidedSession, run, call: core.call, act: core.act, enterRun: session.enterRun,
+    setSession: lib?.set?.setGuidedSession, refresh: readGuidedSession, clearRun: session.clearRun });
 
   const handleReveal = (runId) => {
     if (session.actions?.flipCard) return session.actions.flipCard();
@@ -768,6 +772,9 @@ function GuidedStudyView() {
       onEnd={handleEnd}
       onReveal={handleReveal}
       onAnswer={handleAnswer}
+      onReviewAct={session.actions?.reviewAct}
+      onReturnToOriginal={returnToOriginal}
+      data={data}
       onNext={handleNext}
       onCancelPrep={handleCancelPrep}
       onFallbackToExisting={handleFallbackToExisting}
