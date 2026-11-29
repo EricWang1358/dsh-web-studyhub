@@ -2,7 +2,6 @@ import React from 'react';
 import { ui, uiFormat } from './i18n.js';
 import { formatDateTime, formatGap } from './format.js';
 import { Disclosure, Icon } from './components/index.js';
-import { isUnverifiedSelfReport } from '../lib/mastery.js';
 
 /* The line under a practice answer, drawn inside the question's card right after the explanation: what happened to the question and when it comes back,
    in plain words ("答对了 · 下次大约 3 天后再见"). The word follows the SAME level function as every mastery view
@@ -15,6 +14,7 @@ const date = (value) => (value ? formatDateTime(value, 'stamp') : ui('现在'));
 
 const LEVEL_RANK = { new: 0, weak: 1, learning: 2, familiar: 3, mastered: 4 };
 const LEVEL_WORDS = { new: '未学', weak: '薄弱', learning: '学习中', familiar: '熟悉', mastered: '已掌握' };
+const isUnverifiedFeedback = feedback => !!(feedback?.selfReported || feedback?.unverified || feedback?.assessment === 'self-report');
 
 function stabilitySteps(days) {
   if (!Number.isFinite(days) || days <= 0) return 0;
@@ -27,14 +27,14 @@ function stabilitySteps(days) {
 
 /** 「答对了」 / 「已掌握」 / 「将继续巩固」: what the answer did, by the level the question has now. */
 export function nextDueWord(feedback = {}) {
-  if (isUnverifiedSelfReport(feedback)) return ui('自报，未验收');
+  if (isUnverifiedFeedback(feedback)) return ui('自报，未验收');
   if (!feedback.correct) return ui('将继续巩固');
   return feedback.level === 'mastered' ? ui('已掌握') : ui('答对了');
 }
 
 /** The icon before that word: a tick for 已掌握, the refresh arrow for a question that comes round again. */
 export function nextDueIcon(feedback = {}) {
-  if (isUnverifiedSelfReport(feedback)) return null;
+  if (isUnverifiedFeedback(feedback)) return null;
   if (!feedback.correct) return 'refresh';
   return feedback.level === 'mastered' ? 'check' : null;
 }
@@ -61,7 +61,7 @@ export const nextDueWhen = (feedback = {}, now = Date.now()) => {
 
 /** True when an answer earned a real mastery promotion (never counting first graduation from 'new'). */
 export function isEarnedLevelClimb(feedback, telemetry = null) {
-  if (!feedback?.correct || isUnverifiedSelfReport(feedback)) return false;
+  if (!feedback?.correct || isUnverifiedFeedback(feedback)) return false;
   const meta = telemetry || feedback;
   const promoted = meta.beforeLevel && feedback.level && (LEVEL_RANK[feedback.level] ?? -1) > (LEVEL_RANK[meta.beforeLevel] ?? -1)
     && LEVEL_WORDS[meta.beforeLevel] && LEVEL_WORDS[feedback.level];
@@ -71,7 +71,7 @@ export function isEarnedLevelClimb(feedback, telemetry = null) {
 export function NextDue({ feedback, telemetry = null, now = Date.now(), hideWhy = false, whyOnly = false, className = '', role }) {
   if (!feedback) return null;
   const meta = telemetry || feedback;
-  const selfReported = isUnverifiedSelfReport(feedback);
+  const selfReported = isUnverifiedFeedback(feedback);
   const promoted = !selfReported && meta.beforeLevel && feedback.level && (LEVEL_RANK[feedback.level] ?? -1) > (LEVEL_RANK[meta.beforeLevel] ?? -1)
     && LEVEL_WORDS[meta.beforeLevel] && LEVEL_WORDS[feedback.level];
   const earnedClimb = isEarnedLevelClimb(feedback, telemetry);
