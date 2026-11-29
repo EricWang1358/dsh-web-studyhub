@@ -229,7 +229,7 @@ test('a sidebar that never takes the run: busy while it waits, then the learner 
   const { page } = opened;
   await pickSidebar(page);
   // The menu closes on the pick, so its button is what shows that the move is under way.
-  await page.waitForFunction(() => document.querySelector('#main .review-more-trigger')?.getAttribute('aria-busy') === 'true', null, { timeout: 5000 });
+  await page.waitForFunction(() => globalThis.document.querySelector('#main .review-more-trigger')?.getAttribute('aria-busy') === 'true', null, { timeout: 5000 });
   await reasonOf(page).waitFor({ timeout: 12000 });
   assert.equal(await moreTrigger(page).getAttribute('aria-busy'), null);
   assert.deepEqual(await page.evaluate(() => window.dshLog), ['openTab:study-workspace'], 'no switch to the conversation without the run in the sidebar');

@@ -1107,16 +1107,18 @@ export default function Sources({ data, setModal, sourceForm, openAgent, onGener
   };
   const organizeInMenu = !organizeBeside && items.length > 0;
   const menuActions = { archived: toggleArchived, groups: toggleGroups, companions: openCompanions, organize: () => setOrganizing(open => !open) };
+  // One 更多 for the compact header and for its measured copy (closed and without the anchor 找功能 looks for).
+  const moreMenu = live => <Menu label={ui('更多')} data-tour={live ? 'sources-archived' : undefined}
+    items={[{ id: 'archived', icon: showArchived ? 'arrow-left' : 'archive', label: archiveLabel, attrs: { 'data-archive-toggle': '' } },
+      ...(manyGroups ? [{ id: 'groups', icon: 'list', label: groupsLabel }] : []),
+      { id: 'companions', icon: 'play', label: ui("交互伴学") },
+      ...(organizeInMenu ? [{ id: 'organize', label: organizeLabel, checked: organizing, attrs: { 'data-tour': 'sources-organize-toggle' } }] : [])]}
+    onSelect={id => menuActions[id]?.()}
+    trigger={({ props, ref }) => <Button ref={ref} variant="quiet" data-sources-more={live ? '' : undefined} {...props}>{ui('更多')}</Button>} />;
   const headerActions = fullHeader
     ? fullActions(true)
     : <>
-      <Menu label={ui('更多')} data-tour="sources-archived"
-        items={[{ id: 'archived', icon: showArchived ? 'arrow-left' : 'archive', label: archiveLabel, attrs: { 'data-archive-toggle': '' } },
-          ...(manyGroups ? [{ id: 'groups', icon: 'list', label: groupsLabel }] : []),
-          { id: 'companions', icon: 'play', label: ui("交互伴学") },
-          ...(organizeInMenu ? [{ id: 'organize', label: organizeLabel, checked: organizing, attrs: { 'data-tour': 'sources-organize-toggle' } }] : [])]}
-        onSelect={id => menuActions[id]?.()}
-        trigger={({ props, ref }) => <Button ref={ref} variant="quiet" data-sources-more="" {...props}>{ui('更多')}</Button>} />
+      {moreMenu(true)}
       {!organizeInMenu && organizeToggle(true)}
       {addButton}
     </>;
@@ -1127,7 +1129,7 @@ export default function Sources({ data, setModal, sourceForm, openAgent, onGener
         actions={headerActions} actionsOnTitleRow />
       <div className="sources-page__fit" aria-hidden="true" inert><div className="sh-page-header__actions">{fullActions(false)}</div></div>
       <div className="sources-page__fit sources-page__fit--compact" aria-hidden="true" inert><div className="sh-page-header__actions">
-        <Button variant="quiet">{ui('更多')}</Button>{organizeToggle(false)}<AddSourceButton variant="primary" />
+        {moreMenu(false)}{organizeToggle(false)}<AddSourceButton variant="primary" />
       </div></div>
       {gap && <IndexGapLine count={gap.count} canIndex={indexCoverage?.canIndex} onGo={() => onBuildIndex(gap.course)} />}
       {(items.length > 0 || (groupMode === 'folder' && !showArchived && materialFolders.folders.length > 0)) && <>

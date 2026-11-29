@@ -86,9 +86,12 @@ test('#1083: the header keeps 添加资料 last on the title row and shows the o
   const hook = await read('ui/use-row-fit.js');
   assert.doesNotMatch(hook, /setFits\(true\)/, 'the hook never flips the visible set back to measure it');
   const compact = jsx.slice(jsx.indexOf('    : <>', jsx.indexOf('const headerActions = fullHeader')), jsx.indexOf('</>;', jsx.indexOf('const headerActions = fullHeader')));
-  assert.match(compact, /<Menu[^]*\{addButton\}\s*$/, 'compact: 更多, then the primary at the right edge');
-  for (const id of ['archived', 'groups', 'companions']) assert.match(compact, new RegExp(`id: '${id}'`));
-  assert.match(compact, /data-tour="sources-archived"/, 'the finder still has an anchor for 已归档');
+  assert.match(compact, /\{moreMenu\(true\)\}[^]*\{addButton\}\s*$/, 'compact: 更多, then the primary at the right edge');
+  // 更多 is drawn by one function, for the header and for the copy the compact set is measured on.
+  const more = jsx.slice(jsx.indexOf('const moreMenu = live =>'), jsx.indexOf('const headerActions = fullHeader'));
+  for (const id of ['archived', 'groups', 'companions', 'organize']) assert.match(more, new RegExp(`id: '${id}'`));
+  assert.match(more, /data-tour=\{live \? 'sources-archived' : undefined\}/, 'the finder still has an anchor for 已归档, on the visible one');
+  assert.match(jsx, /\{moreMenu\(false\)\}\{organizeToggle\(false\)\}/, '批量整理 stands beside 更多 only when that set is measured to fit');
   assert.match(jsx, /const allOpen = scopeView\.groupKeys/, '全部展开 is named by the scope, not the filter, so typing never renames it');
   assert.match(jsx, /manyGroups = scopeView\.groupKeys\.length > 1/, 'and is there by the scope, so typing never removes it');
   const finder = await read('ui/finder/entries.js');
