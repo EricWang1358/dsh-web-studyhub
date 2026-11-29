@@ -308,7 +308,8 @@ test("cardFocusSource matches cloze.text instead of stale card.prompt or raw {{i
   );
   const exported = await study.call("export");
   const updatedCard = exported.decks.find((d) => d.id === "clz-deck").cards[0];
-  assert.equal(updatedCard.prompt, "Old {{b1}} about 死锁");
+  // The prompt was the sentence a second time, so it follows the edit (a stale copy showed the old stem in the mailbox; the stale-prompt case is above).
+  assert.equal(updatedCard.prompt, "Updated {{b1}} about 页面置换");
   assert.equal(cardFocusSource(updatedCard, { focusTopics: ["死锁"] }), null);
   assert.equal(cardFocusSource(updatedCard, { focusTopics: ["页面置换"] }), "course");
 });

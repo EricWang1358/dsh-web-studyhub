@@ -4,12 +4,13 @@ import css from "./graph.css";
 import { useInjectCss } from "./shared.js";
 import { Button, Icon, Tooltip } from "./components/index.js";
 import MathText from "./MathText.jsx";
+import Markdown from "./Markdown.jsx";
 import { clozeBlankIds, clozeRuns } from "../lib/cloze-text.js";
 import { clozeBlankKeyAction } from "./review/session-logic.js";
 
 /* Fill-in-the-blank card, display only: grading lives on the server
    (review.answer → feedback.details, contract §5). `card.cloze` is the
-   publicCard form {text, blanks:[{id}]}; `{{id}}` markers in text become
+   publicCard form {text, blanks:[{id}], context?}; `{{id}}` markers in text become
    inline inputs, and the text around them, the expected answers and the
    correct values draw their formulas like every other card's text
    (lib/cloze-text.js splits a formula that holds a blank). CSS shares
@@ -205,6 +206,7 @@ export default function Cloze({ card, values, onChange, onSubmit, focusRequest =
           )}
         </div>
       )}
+      {cloze.context && <div className="cloze-context"><Markdown text={cloze.context} /></div>}
       <div className="cloze-text">
         {parts.map((p, i) => {
           if (p.t === "text") return <span key={i}><MathText text={p.v} /></span>;

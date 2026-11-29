@@ -313,14 +313,17 @@ export function buildReviewStemMarkdown(params: {
 }): string {
   const { run, kind, clozeData, effectiveClozeValues, revealed, solution, activeTranslation, asciiMode } = params;
   if (!run) return '';
+  // What a cloze card asks around its sentence, as the host let it through (lib/cloze-text.js clozeContext).
+  const shownCloze = kind === 'fill_blank' ? (run.card as { cloze?: { context?: string; contextTranslation?: string } } | undefined)?.cloze : undefined;
+  const context = String(shownCloze?.context ?? '');
   const baseStem =
     kind === 'fill_blank' && clozeData
-      ? formatClozeDisplay(clozeData.text, clozeData.blanks, effectiveClozeValues, revealed, solution, asciiMode)
+      ? [context, formatClozeDisplay(clozeData.text, clozeData.blanks, effectiveClozeValues, revealed, solution, asciiMode)].filter(Boolean).join('\n\n')
       : String(run.card?.prompt ?? '');
   if (!activeTranslation) return baseStem;
   const trStemRaw =
     kind === 'fill_blank' && activeTranslation.clozeText
-      ? activeTranslation.clozeText.replace(/\{\{[^{}]+\}\}/g, asciiMode ? '___' : '＿＿')
+      ? [shownCloze?.contextTranslation, activeTranslation.clozeText.replace(/\{\{[^{}]+\}\}/g, asciiMode ? '___' : '＿＿')].filter(Boolean).join(' ')
       : activeTranslation.prompt;
   if (!trStemRaw) return baseStem;
   return `${baseStem}\n\n> **EN**: ${trStemRaw}`;
