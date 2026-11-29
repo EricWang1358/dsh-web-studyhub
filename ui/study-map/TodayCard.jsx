@@ -3,13 +3,16 @@ import { ui } from '../i18n.js';
 import { Button, Tooltip } from '../components/index.js';
 import { TERMS } from '../mastery-terms.js';
 import { useStudy } from '../study-context.jsx';
+import { forHost } from '../host-copy.js';
+import { hasChatHost } from '../hand-off/use-hand-off.js';
 import { useMethodAlternativeOpen } from '../method-alternatives.js';
 import RoundSetup from '../review/RoundSetup.jsx';
 import LetterpressNumber from '../letterpress/LetterpressNumber.jsx';
 
 /** The right of the home desk: the one card with today's count and its one action (a newcomer's three steps are the first-run line's compact card, ui/first-run). `quiet`: the 下一步 card above holds the page's primary button (ui/study-map/NextStepCard.jsx), so this action is a secondary one. `extra`: a line that comes later (重读 N 段), drawn under the action and outside the card's body, so its coming never moves the action. */
-export default function TodayCard({ plan, todayLabel, quiet = false, extra = null }) {
-  const { act, busy } = useStudy();
+export default function TodayCard({ plan: built, todayLabel, quiet = false, extra = null }) {
+  const { act, busy, host } = useStudy();
+  const plan = forHost(built, hasChatHost(host));
   const openAlt = useMethodAlternativeOpen();
   const advanceStage = () => {
     if (!plan.stageAdvance) return;

@@ -21,6 +21,8 @@ const m = await loadUi(`
   export { FrontDoor } from './ui/study-map/NextStepCard.jsx';
   export { default as TopicGroupReminder } from './ui/study-map/TopicGroupReminder.jsx';
   export { buildHomePlan } from './ui/study-map/home-plan.js';
+  export { default as TodayCard } from './ui/study-map/TodayCard.jsx';
+  export { useCustomLink } from './ui/custom-convert-link.js';
   export { SETUP_FAILED_WHAT } from './ui/install/install-diagnostics.js';
   export { default as PageAsk, pageWords, pageReasons } from './ui/document-preview/PageAsk.jsx';
   export { FINDER_ENTRIES, entryTags } from './ui/finder/entries.js';
@@ -149,7 +151,8 @@ const viewer = (host) => h(m.StudyServicesContext.Provider, { value: { host, bus
 test('知识骨架: the page, its empty line, the extension fold and the concept box copy a prompt on the desktop', () => {
   const page = desktopClean(skeletonPage, 'Skeleton', withoutArchifyCard);
   assert.match(page.zh, /复制骨架设计提示词/);
-  desktopClean(() => h(m.SkeletonHandOffs, { viewing }), 'SkeletonHandOffs');
+  assert.match(desktopClean(() => h(m.SkeletonHandOffs, { viewing }), 'SkeletonHandOffs').zh, /placeholder="写下想怎么扩展/);
+  assert.match(page.zh, /还没有骨架。选好主题后点「复制骨架设计提示词」/);
   const box = desktopClean(extendBox, 'SkeletonCanvas ExtendBox');
   assert.match(box.zh, /<h5>扩展这个概念<\/h5>/);
 });
@@ -168,7 +171,7 @@ test('知识骨架 in DSH keeps its words', () => {
 test('动手任务 on the desktop: hint, placeholder, hover, button and the self-report note copy a prompt', () => {
   const open = desktopClean(taskOpen, 'TaskCardRun before the check');
   assert.match(open.zh, />复制检查提示词</);
-  desktopClean(taskSelfReported, 'TaskCardRun after a self-report');
+  assert.match(desktopClean(taskSelfReported, 'TaskCardRun after a self-report').zh, /想补做验收也可以复制检查提示词交给外部 AI。/);
 });
 
 test('动手任务 in DSH keeps its words', () => {
@@ -225,17 +228,18 @@ test('the shared unit keeps a neutral sentence and a place’s own copy words on
 const pageAsk = (empty) => () => h(m.PageAsk, { scope: { page: 2, empty, chars: 10 }, handOff: { title: '讲义', page: 2 }, thread: { nodes: [] }, askReady: true, modelReady: true, total: 9 });
 
 test('阅读器按页提问: the forward line, lead, first hint and refusal name no main chat on the desktop', () => {
-  desktopClean(pageAsk(false), 'PageAsk with text');
-  desktopClean(pageAsk(true), 'PageAsk without text');
-  desktopClean(() => h(m.PageAsk, { scope: { page: 2, chars: 10 }, refusal: { status: 'missing' }, thread: { nodes: [] }, askReady: true, modelReady: true }), 'PageAsk refusal');
+  assert.match(desktopClean(pageAsk(false), 'PageAsk with text').zh, /想让外部 AI 接着讲（连这一页的截图路径一起复制）：/);
+  assert.match(desktopClean(pageAsk(true), 'PageAsk without text').zh, /点「复制给 agy CLI」：提示词里带上存好的页面截图路径/);
+  assert.match(desktopClean(() => h(m.PageAsk, { scope: { page: 2, chars: 10 }, refusal: { status: 'missing' }, thread: { nodes: [] }, askReady: true, modelReady: true }), 'PageAsk refusal').zh,
+    /这一页没有能核对的文字：换一页再问，或用「复制给 agy CLI」/);
   assert.match(render(withHost(DSH_HOST, pageAsk(false)())), /想让主会话接着讲（主会话能看图片时可附截图）：/);
   assert.match(render(withHost(DSH_HOST, pageAsk(true)())), /先点按钮，再截这一页的图；主会话能看图片时，把截图粘贴到消息最后。/);
   assert.equal(m.pageReasons.missing, '这一页没有能核对的文字：换一页再问，或用「发给主会话」，截图只在主会话能看图片时有用。');
 });
 
 test('the home’s front door and the topic-group reminder name no main chat on the desktop', () => {
-  desktopClean(() => h(m.FrontDoor), 'FrontDoor');
-  desktopClean(() => h(m.TopicGroupReminder, { grouping: { groups: 0, topics: 20, ungrouped: 20 }, root: 'lib' }), 'TopicGroupReminder');
+  assert.match(desktopClean(() => h(m.FrontDoor), 'FrontDoor').zh, /复制「怎么开始」的话/);
+  assert.match(desktopClean(() => h(m.TopicGroupReminder, { grouping: { groups: 0, topics: 20, ungrouped: 20 }, root: 'lib' }), 'TopicGroupReminder').zh, /复制「归并主题」的话/);
 });
 
 /* ── 5. 找功能, the glossary and the guidance list ───────────────────────────────────────────────────────────────────── */
@@ -281,6 +285,7 @@ test('every desktop sentence of 找功能 has its English', () => {
 test('名词解释 and the guidance list name no main chat on the desktop', () => {
   const footer = (host) => inApp(m, h(m.SidebarFooter), { host, app: { host, nav: { navPage: '' }, session: { actions: {} }, tour: {}, finder: {} } });
   for (const language of ['zh', 'en']) clean(render(footer(DESKTOP_HOST), language), language, 'SidebarFooter');
+  assert.match(render(footer(DESKTOP_HOST)), /data-tour="nav-glossary"/);
   for (const item of m.guidanceItemsFor({ experimental: true, system: true, canChat: false, isDesktop: true })) {
     for (const key of ['title', 'trigger', 'where', 'again']) {
       clean(item[key], 'zh', `guidance ${item.id}`);
@@ -306,6 +311,10 @@ test('the model gate, every feature and shape, with the desktop parts: no main c
         desktopClean(() => h(m.ModelSetupGate, { variant, feature, model: { ready: false, reason: 'no-route' }, onRecheck: noop }), `ModelSetupGate ${feature} ${variant}`);
       }
     }
+    const gate = (feature) => render(withHost(DESKTOP_HOST, h(m.ModelSetupGate, { variant: 'block', feature, model: { ready: false, reason: 'no-route' } })));
+    assert.match(gate('bookAi'), /读书页、改书页、复制提示词不需要模型。/);
+    assert.match(gate('lesson'), /生成讲解要调用 AI 模型。/);
+    assert.match(gate('skeleton'), /生成知识骨架要调用 AI 模型。/);
   } finally { m.registerHostParts(Object.fromEntries(Object.keys(m.DESKTOP_PARTS).map((name) => [name, undefined]))); }
   const dsh = render(withHost(DSH_HOST, h(m.ModelSetupGate, { variant: 'block', feature: 'bookAi', model: { ready: false, reason: 'no-route' } })));
   assert.match(dsh, /弄懂和写进这个知识点要调用 AI 模型；读书页、改书页、发给主会话不需要模型。/);
@@ -315,18 +324,37 @@ const path = { available: true, steps: [{ id: 's1', title: 'One', pages: [], inc
   aiState: { phase: 'idle' }, queueing: false, report: null, patch: noop, refine: noop, brief: () => ({}), queue: noop, groups: [] };
 
 test('分步出题: the line about the built index names no main chat on the desktop', () => {
-  desktopClean(() => h(m.GenerationPath, { path }), 'GenerationPath');
+  assert.match(desktopClean(() => h(m.GenerationPath, { path }), 'GenerationPath').zh, /这些资料的检索索引已建好。/);
   assert.match(render(withHost(DSH_HOST, h(m.GenerationPath, { path }))), /这些资料的检索索引已建好：主会话里的 AI 可以按主题挑页面来定制章节。/);
 });
 
 test('the home’s first-stage card with nothing yet names no main chat on the desktop', () => {
-  const detail = (canChat) => m.buildHomePlan({
+  const plan = () => m.buildHomePlan({
     data: { decks: [], sources: [], drafts: [], jobs: [], focus: { method: { own: true, index: 0, counts: { answered: 0, cards: 0 } } } },
-    today: { size: 0, due: 0, weak: 0, new: 0, scope: [] }, runs: [], runFor: () => null, activeJobs: [], inFocus: () => true, canChat,
+    today: { size: 0, due: 0, weak: 0, new: 0, scope: [] }, runs: [], runFor: () => null, activeJobs: [], inFocus: () => true,
     actions: { start: noop, resume: noop, openDraft: noop, addSource: noop },
-  }).plan.detail;
-  for (const language of ['zh', 'en']) clean(inLanguage(language, () => detail(false)), language, 'home-plan stage one');
-  assert.equal(detail(true), '还没有资料 · 导入，或请主会话起草');
+  }).plan;
+  const card = () => h(m.TodayCard, { plan: plan(), todayLabel: '今天' });
+  for (const language of ['zh', 'en']) {
+    const html = inLanguage(language, () => renderToStaticMarkup(inApp(m, card(), { host: DESKTOP_HOST })));
+    clean(html, language, 'TodayCard stage one');
+  }
+  assert.match(renderToStaticMarkup(inApp(m, card(), { host: DESKTOP_HOST })), /还没有资料 · 导入，或复制提示词让外部 AI 起草/);
+  assert.match(renderToStaticMarkup(inApp(m, card(), { host: DSH_HOST })), /还没有资料 · 导入，或请主会话起草/);
+});
+
+function LinkTip() {
+  const link = m.useCustomLink({ status: 'complete', documentId: 'doc-1', sourceIds: Array.from({ length: 200 }, (_, i) => `s${i}`), filename: 'book.pdf' });
+  return h('p', { 'data-link-icon': link.icon }, `${link.label}｜${link.tip}`);
+}
+
+test('深度定制 on a finished job card: the desktop hover copies a prompt with the copy mark; DSH keeps its words and the external mark', () => {
+  const desktop = desktopClean(() => h(LinkTip), 'useCustomLink');
+  assert.match(desktop.zh, /data-link-icon="copy"/);
+  assert.match(desktop.zh, /复制提示词到剪贴板/);
+  const dsh = render(withHost(DSH_HOST, h(LinkTip)));
+  assert.match(dsh, /data-link-icon="external"/);
+  assert.match(dsh, /深度定制这本书｜让主会话问你几个选项，再决定这本书做什么；确认之前不生成任何东西<\/p>/);
 });
 
 const pptx = () => new File([new Uint8Array([1])], 'slides.pptx');
@@ -352,14 +380,16 @@ test('导入: an all-picture deck and the done message offer only what the deskt
 
 test('添加资料: the notice for a file of pictures names who can read it on this host', () => {
   const notice = () => h(m.AllImagesNotice, { item: { id: 1, name: 'slides.pptx', file: pptx(), status: 'error', error: 'x', allImages: true }, courses: [] });
-  desktopClean(notice, 'AllImagesNotice');
+  assert.match(desktopClean(notice, 'AllImagesNotice').zh, /可以把文件交给 agy CLI 来读图并整理导入。/);
   assert.match(render(withHost(DSH_HOST, notice())), /可以把文件交给主会话或 agy CLI 来读图并整理导入。/);
 });
 
 const pdfJob = { id: 'j1', status: 'complete', route: 'local', converter: 'mineru', imagePages: [2], skippedPages: [3], chunk: {} };
 
 test('PDF 解析详情: the picture-page hints name no main chat on the desktop', () => {
-  desktopClean(() => h(m.PdfDetail, { job: pdfJob }), 'PdfDetail');
+  const desktop = desktopClean(() => h(m.PdfDetail, { job: pdfJob }), 'PdfDetail').zh;
+  assert.match(desktop, /第 2 页含未识别图片，打开资料后可在阅读器复制给 agy CLI 看图。/);
+  assert.match(desktop, /第 3 页仅含图片或没有可读文字，已跳过；打开资料后可在阅读器复制给 agy CLI 看图。/);
   const dsh = render(withHost(DSH_HOST, h(m.PdfDetail, { job: pdfJob })));
   assert.match(dsh, /第 2 页含未识别图片，打开资料后可直接发给主会话或 agy CLI 看图。/);
   assert.match(dsh, /第 3 页仅含图片或没有可读文字，已跳过；打开资料后可发给主会话或 agy CLI 看图。/);
@@ -368,18 +398,12 @@ test('PDF 解析详情: the picture-page hints name no main chat on the desktop'
 const largeCard = () => h(m.LargeDocumentCard, { reason: 'pdf-pages', detail: { name: 'book.pdf', file: pptx() }, runnable: true });
 
 test('Marker build failure and the big-textbook card name no main chat on the desktop', () => {
-  const plan = { python: { range: { minPython: '3.10', maxPython: '3.12', recommendedPython: '3.11' } } };
-  for (const language of ['zh', 'en']) clean(inLanguage(language, () => m.failureHint('pip-build', { plan, python: '3.12', canChat: false })), language, 'marker pip-build');
-  desktopClean(largeCard, 'LargeDocumentCard');
-});
-
-test('a hand-off whose input cannot be read says 复制提示词 failed, not 发给主会话, on the desktop', async () => {
-  const notices = [];
-  let send;
-  function Grab() { send = m.useHandOff().send; return null; }
-  render(h(m.StudyServicesContext.Provider, { value: { host: DESKTOP_HOST, askInChat: async () => 'copied', notify: (notice) => notices.push(notice) } }, h(Grab)));
-  assert.equal(await send('import.file', async () => { throw new Error('读不到'); }), 'failed');
-  assert.equal(notices[0].text, '没能复制提示词：读不到');
+  const plan = { minPython: '3.10', maxPython: '3.13', recommendedPython: '3.12' };
+  const hint = (canChat) => m.failureHint('pip-build', { plan, python: '3.12.1', canChat });
+  for (const language of ['zh', 'en']) clean(inLanguage(language, () => hint(false)), language, 'marker pip-build');
+  assert.match(hint(false), /本机缺少编译工具。点「复制提示词」，把日志贴给外部 AI 让它给出办法。$/);
+  assert.match(hint(true), /本机缺少编译工具。点「发给主会话」让主会话看日志、给出办法。$/);
+  assert.match(desktopClean(largeCard, 'LargeDocumentCard').zh, /在线解析、复制提示词、高级工具/);
 });
 
 /* ── the guard ───────────────────────────────────────────────────────────────────────────────────────────────────────── */

@@ -3,7 +3,6 @@ import React, { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { courseScope } from "../lib/course-tree.js";
 import { Button, Icon, useToast } from "./components/index.js";
 import { useStudy } from "./study-context.jsx";
-import { hasChatHost } from "./hand-off/use-hand-off.js";
 import { ModelSettingsContext, useModelSettingsLabel } from "./ModelErrorNote.jsx";
 import { dismissJobs, useQuickActions } from "./quick-actions.js";
 import { offerDeckArchived, openRunsOn } from "./archive-entries.js";
@@ -148,7 +147,7 @@ export default function StudyMap({ data, actions = {}, setupHandlers, notebooks,
     if (el) { el.open = true; el.scrollIntoView?.({ block: "start", behavior: "smooth" }); el.querySelector?.(".draft-open")?.focus?.(); }
   };
   const today = data.today || { due: 0, weak: 0, new: 0, size: 0 };
-  const home = buildHomePlan({ data, today, runs, runFor, activeJobs, inFocus: folders.inFocus, revealActivity, revealDrafts, guidedSession: app.lib?.guidedSession, canChat: hasChatHost(host),
+  const home = buildHomePlan({ data, today, runs, runFor, activeJobs, inFocus: folders.inFocus, revealActivity, revealDrafts, guidedSession: app.lib?.guidedSession,
     actions: { start, resume, openDraft, addSource, importLibrary, generateFromSources, onCoachPractice, onWeakPoints, onCourseSettings,
       onPickPages: (sourceIds) => openReaderForPages({ sources: data.sources, sourceIds, openModal }) } });
   const drafts = data.drafts || [];

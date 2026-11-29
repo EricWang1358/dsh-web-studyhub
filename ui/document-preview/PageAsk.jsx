@@ -5,7 +5,7 @@ import { READER_HINTS, useReaderHint } from './reader/hints.js';
 import { usePagePresets, visiblePagePresets } from './reader/page-presets.js';
 import { HandOff } from '../hand-off/HandOff.jsx';
 import { hasChatHost } from '../hand-off/use-hand-off.js';
-import { forHost, hostWords } from '../host-copy.js';
+import { hostWords } from '../host-copy.js';
 import { stageImageFiles } from '../hand-off/stage-images.js';
 import { StudyServicesContext } from '../study-context.jsx';
 import { useLiveEffect } from '../use-async.js';
@@ -77,7 +77,7 @@ const COPY_PAGE_WORDS = {
 };
 
 /** The words of the way to the main chat: with the model the host says takes images the picture goes along (#488) and nobody takes a screenshot; otherwise the screenshot is the learner's. */
-export const pageWords = (picture, canChat = true) => forHost({ ...(picture ? {
+export const pageWords = (picture, canChat = true) => (!canChat ? COPY_PAGE_WORDS : picture ? {
   what: '把这一页的文字、这一页的图和你在上面写的问题放进主会话的输入框，由你按发送',
   whatEmpty: '把资料名、页码和这一页的图放进主会话的输入框，由你按发送',
   forward: '点按钮，这一页的图会放进主会话的输入框，由你按发送。',
@@ -89,7 +89,7 @@ export const pageWords = (picture, canChat = true) => forHost({ ...(picture ? {
   forward: '先点按钮，再截这一页的图；主会话能看图片时，把截图粘贴到消息最后。',
   lead: '想让主会话接着讲（主会话能看图片时可附截图）：',
   hint: '点一个预设就直接提问；图表或扫描页可以「发给主会话」，截图只在主会话能看图片时有用。',
-}), desktop: COPY_PAGE_WORDS }, canChat);
+});
 
 /** 4-state vision capability of the DSH main chat model: 'supported' | 'unsupported' | 'unknown' | 'none'. */
 export function visionStateOf(takes) {

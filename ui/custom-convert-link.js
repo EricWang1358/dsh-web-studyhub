@@ -9,10 +9,12 @@ export function useCustomLink(job) {
   const handOff = useHandOff(), [offered, setOffered] = useState(() => customOffered(job.documentId));
   const pages = job.sourceIds?.length ?? 0;
   if (job.status !== 'complete' || !job.documentId || !offersCustom(pages) || offered) return null;
-  return { label: ui(CUSTOM_BOOK_LABEL), icon: handOff.canChat ? 'external' : 'copy', tip: handOff.canChat ? ui(CUSTOM_BOOK_WHAT) : handOffTip(CUSTOM_BOOK_WHAT, false), aria: uiFormat('{0}：{1}', [ui(CUSTOM_BOOK_LABEL), job.filename || job.title || '']),
+  const link = { label: ui(CUSTOM_BOOK_LABEL), icon: 'external', tip: ui(CUSTOM_BOOK_WHAT), aria: uiFormat('{0}：{1}', [ui(CUSTOM_BOOK_LABEL), job.filename || job.title || '']),
     run: async () => {
       if (await handOff.send('custom.start', { document: job.documentId, pages }) === 'failed') return;
       markCustomOffered(job.documentId);
       setOffered(true);
     } };
+  // With no main chat the same link copies the prompt: the copy glyph and the shared copy rule, as every copy button has.
+  return handOff.canChat ? link : { ...link, icon: 'copy', tip: handOffTip(CUSTOM_BOOK_WHAT, false) };
 }
