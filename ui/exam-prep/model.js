@@ -2,6 +2,7 @@ import { isExamPointListSource } from '../../lib/exam-point-list.js';
 import { sourceMatchesCourse } from '../../lib/source-courses.js';
 import { groupSourcesByDocument } from '../../lib/source-groups.js';
 import { contractOf, isRunningTask, taskId } from '../tasks/task-model.js';
+import { ROLES } from './input-roles.js';
 
 /* 备考补习: what the page reads from the snapshot, as plain data and predicates (no React, no ui(); the words are in ./words.js).
    A 考点清单 is a source record of the library (lib/exam-blueprint-material.js: `provenance: 'exam-blueprint'` and a `blueprint` field),
@@ -208,7 +209,7 @@ export function pointLists(data, { scope = '*', known = [], history = false } = 
 
 /* ---------- the create form ---------- */
 
-export const ROLES = Object.freeze(['lecture', 'past-paper', 'syllabus']);
+export { ROLES };
 
 /** The languages a build can write in (the request names one; anything else is the default). Data for the request, not a choice of interface wording. */
 const REQUEST_LANGUAGES = ['en', 'zh'];

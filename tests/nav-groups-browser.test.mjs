@@ -44,7 +44,7 @@ test('the sidebar: three main pages, 「更多」 by content, grouped features r
     assert.deepEqual(Object.values(before).flatMap((group) => group.ids).sort(), [...PAGES].sort(), 'every page sits in exactly one group');
     for (const id of PAGES) assert.equal(await page.locator(`[data-tour="nav-${id}"]`).count(), 1, `${id} keeps its tour anchor`);
     assert.equal(await page.locator('[data-tour="nav-workflows"]').count(), 0, 'retired workflows page has no sidebar row');
-    // Above 「更多」: 回到题目 and the six pages, nothing else (为你定制 joins only while prepared questions are ready).
+    // Above 「更多」: 回到题目 and the three default pages, nothing else (为你定制 joins only while prepared questions are ready).
     const visibleRows = await page.evaluate(() => [...document.querySelectorAll('.side-nav [data-nav-group="main"] button.nav')].filter((row) => row.checkVisibility()).length);
     assert.ok(visibleRows === 4, `${visibleRows} main entries`);
     assert.equal(await moreButton.getAttribute('aria-expanded'), 'false', '「更多」 starts closed');
@@ -227,7 +227,7 @@ test('a narrow workspace has no icon rail: a labelled drawer from the top bar, o
     assert.equal(await drawer.evaluate((element) => element.open && element.matches(':modal')), true, 'a modal dialog: the page behind is inert');
     assert.ok(await drawer.evaluate((element) => element.contains(document.activeElement)), 'the focus moves into the drawer');
     const labels = await drawer.locator('button.nav').evaluateAll((rows) => rows.filter((row) => row.checkVisibility()).map((row) => row.querySelector('.nav-label')?.textContent.trim() || ''));
-    assert.ok(labels.length >= 10 && labels.every(Boolean), `every row is named: ${labels.join(' / ')}`);
+    assert.deepEqual(labels, ['回到题目', '学习库', '资料', '创建题组', '更多', '找功能', '帮助', '设置'], 'each visible row in the default drawer has its label');
     // Esc closes it, and the focus goes back to the menu button.
     await page.keyboard.press('Escape');
     await drawer.waitFor({ state: 'detached' });

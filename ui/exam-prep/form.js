@@ -5,7 +5,7 @@ import { courseForSources, sourceMatchesCourse } from '../../lib/source-courses.
 import { groupSourcesByDocument } from '../../lib/source-groups.js';
 import { isoDay } from '../format.js';
 import { defaultTitleWords } from './form-words.js';
-import { ROLES } from './model.js';
+import { ROLES } from './input-roles.js';
 
 /* 备考补习, the create form's state as plain data (no React): the documents it offers, the role of each, and the opening state that
    fills the form in before the learner has done anything. A role is not stored per document: the form keeps the source ids picked for

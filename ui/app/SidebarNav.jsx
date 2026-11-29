@@ -63,7 +63,6 @@ export default function SidebarNav({ alert, reason, tasks }) {
   /* How to reorder is said once, in the first row tooltip the learner opens, not in all of them (ui/nav-reorder-hint.js); a learner who has
      lifted or moved a row has found it. */
   const savedHint = useReorderHint();
-  const reorderHint = canReorder ? savedHint : NO_REORDER_HINT;
   const { learned } = savedHint;
   useEffect(() => { if (navOrder.lifted || navOrder.announce) learned(); }, [navOrder.lifted, navOrder.announce, learned]);
   /* A full main list says why on screen too (a drop or Alt+↑ that cannot land would otherwise look like nothing happened); the sentence is the one
@@ -106,12 +105,13 @@ export default function SidebarNav({ alert, reason, tasks }) {
   const documentCount = useMemo(() => (sources ? countDocuments(sources) : 0), [sources]);
   const row = (id) => {
     const movable = canReorder && !!groupOf(order, id);
+    const reorderHint = movable ? savedHint : NO_REORDER_HINT;
     const news = id === 'tasks' ? tasks : null;
     return (
       <NavItem key={id} {...(movable ? navOrder.bind(id) : { 'data-nav-id': id })} data-tour={`nav-${id}`} data-usage={`nav.${id}`}
         className={navOrder.lifted === id ? 'is-dragging' : ''} active={entryPage === id}
         glyph={PAGES[id].glyph} label={ui(PAGES[id].label)} purpose={ui(PAGES[id].purpose)} alert={alert?.id === id ? reason : undefined}
-        tail={movable && reorderHint.show ? ui('长按并拖动可调整顺序（键盘：Alt+↑/↓）') : undefined} onTipChange={reorderHint.tipChange}
+        tail={reorderHint.show ? ui('长按并拖动可调整顺序（键盘：Alt+↑/↓）') : undefined} onTipChange={reorderHint.tipChange}
         onClick={() => (id === 'book' ? openBookEntry() : gotoPage(nav, id))} disabled={!data && id !== 'board'}
         hint={id === 'board' ? board.count : id === 'sources' && data ? documentCount : news?.total > 0 ? news.total : undefined}
         hintClass={news?.running > 0 ? 'nav-count is-live' : 'nav-count'}

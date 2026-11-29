@@ -116,7 +116,7 @@ const KEPT_BLOCKS = {
   'deck rows': /data-deck-id="d1"/,
 };
 
-test('the rule: OFF answers the learner\'s own order and shows every part; ON keeps four main pages and draws the rest in their 更多 section, without touching the order', () => {
+test('the rule: OFF answers the learner\'s own order and shows every part; ON keeps eligible main pages and draws the rest in their 更多 section, without touching the order', () => {
   const order = structuredClone(NAV_DEFAULTS), before = structuredClone(order);
   assert.equal(rules.liteNavOrder(order, false), order, 'the same object: nothing is recomputed');
   const lite = rules.liteNavOrder(order, true);
