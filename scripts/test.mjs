@@ -10,7 +10,7 @@ import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { availableParallelism, constants, tmpdir } from 'node:os';
 import { join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildPreview, sourceTreeDigest, UI_MODULE_EXTRA_FILES } from './build.mjs';
+import { buildPreview, sourceTreeDigests } from './build.mjs';
 import { scrubSecrets } from './qa/env.mjs';
 import { startTestChromium } from './qa/browser.mjs';
 import { writeTestSources } from './qa/test-source-cache.mjs';
@@ -63,28 +63,26 @@ try {
     }
   }
   if (!receivedSignal) {
-    if (process.platform === 'win32' && ordered && (!subset || fast) && !args.includes('--list') && !process.env.STUDY_TEST_SUITE_DIR) {
-      if (!subset) {
-        // Without an available server, the existing per-test launch still reports missing browser or system dependencies.
-        browserServer = await startTestChromium().catch(() => null);
-        if (browserServer) env.STUDY_TEST_BROWSER_ENDPOINT = browserServer.wsEndpoint();
-      }
+    const isolatedWorkers = process.platform === 'win32' && ordered && (!subset || fast) && !args.includes('--list') && !process.env.STUDY_TEST_SUITE_DIR;
+    if (isolatedWorkers && !subset) {
+      // Without an available server, the existing per-test launch still reports missing browser or system dependencies.
+      browserServer = await startTestChromium().catch(() => null);
+      if (browserServer) env.STUDY_TEST_BROWSER_ENDPOINT = browserServer.wsEndpoint();
+    }
+    if (!process.env.STUDY_TEST_SUITE_DIR && process.env.STUDY_BUILD_CACHE !== '0') {
+      // One walk of ui/ and lib/ gives both cache keys and the list of library files for the source archive below.
+      const scan = env.STUDY_SOURCE_TREE_DIGEST && env.STUDY_UI_TREE_DIGEST ? null : await sourceTreeDigests();
+      const srcDigest = env.STUDY_SOURCE_TREE_DIGEST || scan.source;
+      env.STUDY_SOURCE_TREE_DIGEST = srcDigest;
+      env.STUDY_UI_TREE_DIGEST ||= scan.ui;
       // Fast and full launch the same isolated Node workers. Both can read their verified library sources from one file.
-      if (env.STUDY_BUILD_CACHE !== '0') {
+      if (isolatedWorkers) {
         const sourceCache = join(runDir, 'sources.bin');
         try {
-          writeTestSources(join(repoRoot, 'lib'), sourceCache);
+          writeTestSources(join(repoRoot, 'lib'), sourceCache, scan?.libFiles);
           env.STUDY_TEST_SOURCE_CACHE = sourceCache;
         } catch { /* A source can move while starting a run. Use the native loader for that run. */ }
       }
-    }
-    if (!process.env.STUDY_TEST_SUITE_DIR && process.env.STUDY_BUILD_CACHE !== '0') {
-      const [srcDigest, uiDigest] = await Promise.all([
-        env.STUDY_SOURCE_TREE_DIGEST || sourceTreeDigest(),
-        env.STUDY_UI_TREE_DIGEST || sourceTreeDigest(UI_MODULE_EXTRA_FILES),
-      ]);
-      env.STUDY_SOURCE_TREE_DIGEST = srcDigest;
-      env.STUDY_UI_TREE_DIGEST = uiDigest;
       if (ordered && (!subset || process.argv.includes('--include-slow'))) {
         const previewDir = join(runDir, 'test-preview', srcDigest);
         await buildPreview({ outdir: previewDir, sourceDigest: srcDigest });
