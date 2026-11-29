@@ -74,23 +74,23 @@ const OTHER_STATES = [
   ['model', 'a provider card status', '<p class="sh-provider__status" data-measured>WORDS</p>'],
   ['model', 'a provider card step', '<ol class="sh-steps"><li data-measured><span>WORDS</span></li></ol>'],
   ['model', 'a note under the library', '<div class="binding-main"><small data-measured>WORDS</small></div>'],
-  ['audio', 'a note about a saved key', '<div class="sh-secret__foot"><p class="sh-secret__note" data-measured>WORDS</p></div>'],
-  ['audio', 'the live engine status line', '<p class="live-local-card__line" data-measured>WORDS</p>'],
-  ['mineru', 'the converter status sentence', '<div class="mineru-install__line"><p class="mineru-install__sentence" data-measured>WORDS</p></div>'],
-  ['mineru', 'the converter download facts', '<div class="mineru-install__offer"><p class="mineru-install__facts" data-measured>WORDS</p></div>'],
-  ['mineru', 'the line about another MinerU', '<p class="mineru-install__external" data-measured>WORDS</p>'],
-  ['mineru', 'the last line of an install', '<span class="mineru-install__last" data-measured>WORDS</span>'],
-  ['mineru', 'the line about a change of tier', '<p class="mineru-install__aside" data-measured>WORDS</p>'],
-  ['mineru', 'a paragraph of the second converter', '<div class="marker-settings"><p data-measured>WORDS</p></div>'],
-  ['mineru', 'a paragraph inside its guide fold', '<div class="marker-settings"><div class="sh-disclosure__body"><p data-measured>WORDS</p></div></div>'],
-  ['mineru', 'what to do when Python is missing', '<p class="marker-install__lead" data-measured>WORDS</p>'],
-  ['mineru', 'an external tool licence line', '<div class="pdf-ext-guide__head"><span class="pdf-ext-guide__role" data-measured>WORDS</span></div>'],
-  ['mineru', 'a step of the external guide', '<ol><li class="pdf-ext-guide__step"><p data-measured>WORDS</p></li></ol>'],
-  ['mineru', 'a known problem in the guide', '<ul class="pdf-ext-guide__troubles"><li data-measured><span>WORDS</span></li></ul>'],
-  ['retrieval', 'the extension status lead', '<p class="extension-panel__lead" data-measured>WORDS</p>'],
-  ['retrieval', 'a tool summary', '<article class="large-doc__tool"><p class="large-doc__summary" data-measured>WORDS</p></article>'],
-  ['retrieval', 'a tool licence line', '<article class="large-doc__tool"><p class="large-doc__meta" data-measured>WORDS</p></article>'],
-  ['retrieval', 'what was detected', '<p class="large-doc__detect" data-measured><span>WORDS</span></p>'],
+  ['materials', 'a note about a saved key', '<div class="sh-secret__foot"><p class="sh-secret__note" data-measured>WORDS</p></div>'],
+  ['materials', 'the live engine status line', '<p class="live-local-card__line" data-measured>WORDS</p>'],
+  ['materials', 'the converter status sentence', '<div class="mineru-install__line"><p class="mineru-install__sentence" data-measured>WORDS</p></div>'],
+  ['materials', 'the converter download facts', '<div class="mineru-install__offer"><p class="mineru-install__facts" data-measured>WORDS</p></div>'],
+  ['materials', 'the line about another MinerU', '<p class="mineru-install__external" data-measured>WORDS</p>'],
+  ['materials', 'the last line of an install', '<span class="mineru-install__last" data-measured>WORDS</span>'],
+  ['materials', 'the line about a change of tier', '<p class="mineru-install__aside" data-measured>WORDS</p>'],
+  ['materials', 'a paragraph of the second converter', '<div class="marker-settings"><p data-measured>WORDS</p></div>'],
+  ['materials', 'a paragraph inside its guide fold', '<div class="marker-settings"><div class="sh-disclosure__body"><p data-measured>WORDS</p></div></div>'],
+  ['materials', 'what to do when Python is missing', '<p class="marker-install__lead" data-measured>WORDS</p>'],
+  ['materials', 'an external tool licence line', '<div class="pdf-ext-guide__head"><span class="pdf-ext-guide__role" data-measured>WORDS</span></div>'],
+  ['materials', 'a step of the external guide', '<ol><li class="pdf-ext-guide__step"><p data-measured>WORDS</p></li></ol>'],
+  ['materials', 'a known problem in the guide', '<ul class="pdf-ext-guide__troubles"><li data-measured><span>WORDS</span></li></ul>'],
+  ['materials', 'the extension status lead', '<p class="extension-panel__lead" data-measured>WORDS</p>'],
+  ['materials', 'a tool summary', '<article class="large-doc__tool"><p class="large-doc__summary" data-measured>WORDS</p></article>'],
+  ['materials', 'a tool licence line', '<article class="large-doc__tool"><p class="large-doc__meta" data-measured>WORDS</p></article>'],
+  ['materials', 'what was detected', '<p class="large-doc__detect" data-measured><span>WORDS</span></p>'],
   ['data', 'the restore points explanation', '<section class="restore-points-block"><p data-measured>WORDS</p></section>'],
   ['advanced', 'a promise of the usage record', '<ul class="usage-promises"><li data-measured>WORDS</li></ul>'],
   ['advanced', 'an observation in the report', '<ul class="usage-hints__list" data-measured><li><span>·</span><span>WORDS</span></li></ul>'],
@@ -130,10 +130,7 @@ test('设置: explanations keep a readable line and stay inside their pane (#180
     // draws that state, so what the pages show does not depend on what is installed.
     await opened.page.route('**/api/call', async (route) => {
       if (!route.request().postData()?.includes('"mineru.install.plan"')) return route.fallback();
-      const response = await route.fetch();
-      const body = await response.json();
-      if (body.value) body.value.pythons = PYTHONS;
-      return route.fulfill({ response, json: body });
+      return route.fulfill({ json: { ok: true, value: { pythons: PYTHONS } } });
     });
     await opened.page.goto(server.url);
     await opened.page.locator('aside, nav').first().waitFor({ timeout: 30000 });
@@ -176,7 +173,8 @@ test('设置: explanations keep a readable line and stay inside their pane (#180
           wide.push(...read.wide.map((line) => `${category}: ${line}`));
           if (read.overflow > 1) spilled.push(`${category} by ${read.overflow}px`);
         }
-        assert.ok(categories.length >= 15 && looked > 100, `the pages were really read (${categories.length} pages, ${looked} blocks)`);
+        assert.equal(categories.length, 9);
+        assert.ok(looked > 100, `the pages were really read (${looked} blocks)`);
         assert.deepEqual(wide, [], 'explanations wider than 36rem');
         assert.deepEqual(spilled, [], 'pages whose content runs out of the pane');
         assert.deepEqual(errors, []);
