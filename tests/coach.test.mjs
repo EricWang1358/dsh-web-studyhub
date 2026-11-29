@@ -1147,6 +1147,29 @@ test("a coach note from before notes recorded their deck follows its question on
   assert.deepEqual(threadView(state, "d2", "q1").map(n => n.id), []);
   assert.deepEqual(threadView(state, "d", "q2").map(n => n.id), ["old-q2"], "an old note of an ID only one deck holds is still shown there");
   assert.deepEqual(threadView(state, "d2", "q2").map(n => n.id), [], "and not for a deck that does not hold the ID");
-  const practice = await service.call("review.start", { deckId: "d", mode: "quiz" });
-  assert.deepEqual(practice.coach.map(n => n.id), [], "the practice screen follows the same rule");
+  const practise = cardId => service.call("review.start", { mode: "path", scope: [{ deckId: "d", cardId }], scopeOnly: true });
+  assert.deepEqual((await practise("q1")).coach.map(n => n.id), [], "the practice screen follows the same rule");
+  assert.deepEqual((await practise("q2")).coach.map(n => n.id), ["old-q2"]);
 });
+
+for (const [what, mark] of [
+  ["a companion lesson attaching its link", (card) => { card.companionRef = { companionId: "comp-1", anchor: "#2", slide: 2, label: "Slide 2" }; }],
+  ["a publication check marking the question", (card) => { card.publicationIssues = ["Citation 1 no longer matches its source"]; card.publicationUngrable = false; }],
+]) {
+  test(`a coach rewrite is kept when ${what} lands during its model call, since the question is the same`, async (t) => {
+    const ref = { deckId: "d", cardId: "q1" };
+    const newHint = "Think about who keeps the history, not who restores it.";
+    let calls = 0;
+    const { service } = await flakySetup(t, base => async (system, prompt, options) => {
+      if (!isRewrite(prompt)) return base(system, prompt, options);
+      if (++calls === 1) await service.store.update((s) => mark(s.decks.find((d) => d.id === "d").cards.find((c) => c.id === "q1")));
+      return JSON.stringify({ patch: { hint: newHint }, summary: "Refined the hint" });
+    });
+    await service.call("coach.feedback", { ...ref, vote: "down", tags: ["stem-vague"] });
+    const status = await service.call("coach.prepare");
+    assert.equal(calls, 1);
+    assert.equal(status.tasks.findLast(task => task.kind === "rewrite").status, "done", "the paid rewrite is applied, not thrown away");
+    assert.equal((await service.call("card.get", ref)).card.hint, newHint);
+    if (what.includes("companion")) assert.ok((await service.store.read()).decks[0].cards[0].companionRef, "the link that landed during the call is still on the card");
+  });
+}
