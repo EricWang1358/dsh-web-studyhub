@@ -7,10 +7,12 @@ import { StudyService } from '../lib/service.js';
 import { emptyState } from '../lib/store.js';
 import { initialReview, schedule } from '../lib/domain.js';
 import { studyMap, wrongBook } from '../lib/insights.js';
+import { stageEvidenceCounts } from '../lib/course-method-progress.js';
+import { startPracticeRun } from '../lib/daily-plan/practice-run.js';
 import { commitRubricGrade } from '../lib/rubric-grading.js';
 import { PROCESS_BOOT } from '../lib/contexts/study/grading-marker.js';
 import { masteryAtStart, masteryBefore, masteryView, scopeSummary } from '../lib/run-mastery.js';
-import { creditPrerequisites, currentPrerequisites } from '../lib/study-state.js';
+import { creditPrerequisites, currentPrerequisites, projection } from '../lib/study-state.js';
 
 /* One answer record has one meaning on every surface: the same card reads at the same level on the home map, in the statistics and in the
    prerequisite strip of a practice round. Fixture dates are fixed, none reads today's date. */
@@ -177,4 +179,57 @@ test('an answer graded with no run entry stores no time, and an unmarked one kee
   const plain = gradingState({ startedAt: opened });
   commitRubricGrade(plain, { ref: { deckId: 'd', cardId: 'o1' }, runId: 'r', answer: 'text', grading: gradedAnswer, timestamp: '2026-11-20T08:00:25.000Z' });
   assert.equal(plain.attempts[0].elapsed_ms, 25000);
+});
+
+/* The 「薄弱 → …」 climb under an answer starts from the level the question had before it: the latest answer the map reads, not any record with a grade. */
+test('the level before an answer is the one the map showed, not the grade of a self-report in between', () => {
+  const s = emptyState();
+  const quiz = { id: 'q', kind: 'quiz', topic: 'T', prompt: 'p', options: [{ id: 'x', text: 'x', correct: true }, { id: 'y', text: 'y' }] };
+  const r0 = initialReview({}), r1 = schedule(r0, 1, day(0), {}), r2 = schedule(r1, 3, day(1), {}), r3 = schedule(r2, 4, day(2), {});
+  s.decks = [{ id: 'd', title: 'D', course: 'C', cards: [{ ...quiz, review: r3 }] }];
+  s.attempts = [
+    { id: 'a1', deckId: 'd', quiz_id: 'q', grade: 1, assessment: 'graded', timestamp: day(0), before: r0, after: r1 },
+    { id: 'a2', deckId: 'd', quiz_id: 'q', grade: 3, assessment: 'self-report', selfReported: true, unverified: true, timestamp: day(1), before: r1, after: r2 },
+    { id: 'a3', runId: 'r', deckId: 'd', quiz_id: 'q', grade: 4, assessment: 'graded', timestamp: day(2), before: r2, after: r3 },
+  ];
+  const entry = { deckId: 'd', card: quiz, startedAt: 1, feedback: { grade: 4, correct: true, level: 'learning' }, revealed: true, selected: ['x'] };
+  const run = { id: 'r', mode: 'path', deckId: 'd', startedAt: 1, index: 0, entries: [entry] };
+  s.runs = [run];
+  assert.equal(projection(s, run).feedbackTelemetry.beforeLevel, 'weak', 'the question was weak on the map before this answer');
+});
+
+test('a stage rollup reads a self-reported task at the level the map shows', () => {
+  const r0 = initialReview({}), failed = schedule(r0, 1, day(0), {}), reported = schedule(failed, 3, day(7), {});
+  const s = taskLibrary([answer(0, 1, 'rubric', r0, failed), selfReport(7, failed, reported)], reported);
+  s.decks[0].cards.pop();
+  s.courses = [{ id: 'C', name: 'C' }];
+  const counts = stageEvidenceCounts(s, 'C', null);
+  assert.equal(studyMap(s, Date.parse(day(8))).decks[0].counts.weak, 1, 'the map shows it weak');
+  assert.equal(counts.weak, 1, 'the stage rollup agrees');
+});
+
+test('a self-reported task is restored into the daily queue as reported, not as passed or revealed', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'one-record-daily-'));
+  const service = new StudyService(root);
+  t.after(async () => { service.dispose(); await rm(root, { recursive: true, force: true }); });
+  const task = (id) => ({ id, kind: 'task', topic: 'T', prompt: `do ${id}`, answer: 'x' });
+  await service.store.update((s) => { s.decks.push({ id: 'd', title: 'D', course: 'C', cards: [task('t1'), task('t2')] }); });
+  const scope = [{ deckId: 'd', cardId: 't1' }, { deckId: 'd', cardId: 't2' }];
+  const card = { id: 'plan-1', learningTask: { kind: 'practice', scope }, studyRef: { id: 'd', root } };
+  const run = await startPracticeRun(service.store, card, root);
+  const first = run.runId ?? run.id;
+  await service.call('review.answer', { runId: first, cardId: 't1', selfReport: true });
+  // The round loses its entry for t1 (a narrowed scope that is widened again); the self-report stays in the answer log.
+  await service.store.update((s) => {
+    const stored = s.runs.find((item) => item.id === first);
+    stored.entries = stored.entries.filter((entry) => entry.card.id !== 't1');
+    stored.index = 0;
+  });
+  await startPracticeRun(service.store, card, root);
+  const restored = (await service.store.read()).runs.find((item) => item.id === first).entries.find((entry) => entry.card.id === 't1');
+  assert.ok(restored.feedback, 'the answered question is restored as answered');
+  assert.equal(restored.feedback.selfReported, true);
+  assert.equal(restored.feedback.correct, false, 'a self-report is not a pass');
+  assert.equal(restored.feedback.level, 'new', 'it reads at the level the map shows: not learned yet');
+  assert.equal(restored.revealed, false, 'the solution was not shown');
 });
