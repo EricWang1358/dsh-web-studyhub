@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { validateDeck } from '../lib/domain.js';
-import { runPrereqGapScan } from '../lib/contexts/generation/generate/prereq-gap-scan.js';
+import { buildPrereqGapScanPrompt, runPrereqGapScan } from '../lib/contexts/generation/generate/prereq-gap-scan.js';
 import { stageSystem } from '../lib/prompt-order.js';
 import { settleJob } from './helpers/wait.mjs';
 import { card, evidence } from './helpers/supplement-fixtures.mjs';
@@ -115,4 +115,55 @@ test('the links of a published prerequisite follow the deck when the draft is me
   assert.equal(result.deckId, 'target');
   const links = after.decks.find(item => item.id === 'target').cards.flatMap(item => item.requires || []);
   assert.ok(links.length && links.every(link => link.deckId === 'target'), 'every link names the deck the cards are in now');
+});
+
+test('buildPrereqGapScanPrompt sends masked cloze.text instead of stale or empty card.prompt for cloze cards (#1876)', () => {
+  const clozeCards = [
+    {
+      ...card('c1', 'p1'),
+      kind: 'cloze',
+      prompt: 'Stale deleted prompt',
+      cloze: { text: 'Bridge separates {{b1}} from implementation.', answers: [{ id: 'b1', value: 'abstraction' }] },
+    },
+    {
+      ...card('c2', 'p1'),
+      kind: 'cloze',
+      prompt: undefined,
+      cloze: { text: 'Second {{b1}} stem.', answers: [{ id: 'b1', value: 'cloze' }] },
+    },
+  ];
+  const { prompt } = buildPrereqGapScanPrompt({ sources: [source], cards: clozeCards });
+  const sent = JSON.parse(prompt).generatedQuestions;
+  assert.equal(sent[0].prompt, 'Bridge separates ＿＿ from implementation.');
+  assert.equal(sent[1].prompt, 'Second ＿＿ stem.');
+});
+
+test('runPrereqGapScan deduplicates against masked cloze.text and does not falsely block on stale removed card.prompt (#1876)', async () => {
+  const deck = {
+    id: 'deck-cloze',
+    title: 'Architecture',
+    course: 'A',
+    cards: [
+      {
+        ...card('c1', 'p1'),
+        kind: 'cloze',
+        prompt: 'Old removed question?',
+        cloze: { text: 'Existing {{b1}} concept?', answers: [{ id: 'b1', value: 'cloze' }] },
+      },
+    ],
+  };
+  const reply = {
+    prerequisites: [
+      scanItem({ term: 'DupStem', prompt: 'Existing ＿＿ concept?', objective: 'Objective dup stem' }),
+      scanItem({ term: 'StalePrompt', prompt: 'Old removed question?', objective: 'Objective stale prompt' }),
+    ],
+  };
+  const result = await runPrereqGapScan({
+    deck,
+    sources: [source],
+    ask: async () => JSON.stringify(reply),
+  });
+  assert.equal(result.added, 1);
+  const added = result.deck.cards.filter(item => item.prereqGap === true);
+  assert.deepEqual(added.map(item => item.prompt), ['Old removed question?']);
 });
