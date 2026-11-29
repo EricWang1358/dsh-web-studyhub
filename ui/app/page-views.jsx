@@ -52,6 +52,7 @@ import { useLiteView } from '../use-lite-view.js';
 import { retryForm, retryNotice } from './retry-generation.js';
 import { practiseRound } from './practise-round.js';
 import { openCompanionTarget } from '../companions/companion-ref.js';
+import { requestGenerateCustom } from '../generate-custom-focus.js';
 
 /* One adapter per page: the registry (ui/pages.js) names the page, this file maps it to the component and says which of the app's
    state and verbs the component is given. A page owned by someone else keeps its props; the adapter is the only place that knows them. */
@@ -494,6 +495,10 @@ function ExamCoachView() {
         remember: true,
       })}
       onApplyToGenerate={onApplyToGenerate}
+      onOpenCourseRules={pageAvailable(data, 'generate') ? (course) => {
+        requestGenerateCustom();
+        intents.goGenerate({ genPatch: (cur) => ({ ...cur, course }), remember: true });
+      } : undefined}
       onOpenSettings={settingsEntry.openModelSettings}
       onOpenTasks={() => nav.navigate('tasks')}
     />

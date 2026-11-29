@@ -72,3 +72,14 @@ test('buildReverseDependencyGraph maps real repository companion modules back to
   const directImporters = graph.get('lib/companion/companions.js');
   assert.ok(directImporters?.has('tests/interactive-companions.test.mjs'));
 });
+
+test('a test file that was itself changed runs even when it is on the slow list', () => {
+  const allTestKeys = ['tests/audio-ogg-ffmpeg.test.mjs', 'tests/other-browser.test.mjs'];
+  const slowSet = new Set(allTestKeys);
+  const picked = selectSmartTests({ changedPaths: ['tests/audio-ogg-ffmpeg.test.mjs'], allTestKeys, slowSet, maxAffected: 0 });
+  assert.deepEqual(picked.selected, ['tests/audio-ogg-ffmpeg.test.mjs']);
+  assert.equal(picked.reasons.get('tests/audio-ogg-ffmpeg.test.mjs'), 'changed-test');
+  // A slow test that only imports a changed source still waits for --include-slow.
+  const reverseGraph = new Map([['lib/thing.js', new Set(['tests/other-browser.test.mjs'])]]);
+  assert.deepEqual(selectSmartTests({ changedPaths: ['lib/thing.js'], allTestKeys, slowSet, reverseGraph }).selected, []);
+});

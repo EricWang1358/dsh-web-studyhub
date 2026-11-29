@@ -84,7 +84,7 @@ test('every optional control is inside 更多选项, closed unless the form carr
   assert.deepEqual(every.filter((word, at) => every.indexOf(word) !== at), [], 'no option words stand twice on the page (#1686)');
   assert.doesNotMatch(text(render()), /出题深度/, 'the choice has one name');
   assert.doesNotMatch(fold, /kinds-quiz|data-tour="generate-preset"/, 'the question types and the presets are on the main path, not repeated here');
-  assert.match(text(fold.slice(0, 600)), /题量、想练什么、难度、花费、额外要求/, 'the closed fold says what is in it');
+  assert.match(text(fold.slice(0, 600)), /题量、想练什么、难度、花费、定制/, 'the closed fold says what is in it');
   // typed values open it, so nothing the learner entered is hidden; what stands on the main path does not
   for (const typed of [{ focus: '死锁' }, { title: '期中复习' }, { role: '后端' }, { difficulty: 'advanced' }, { language: 'English' }, { tokenBudget: '2M' }, { customCount: '40' }, { autoComplete: false }])
     assert.match(parts(render({}, { gen: { ...gen, ...typed } })).fold.slice(0, 80), /\sopen[\s>=]/, `${Object.keys(typed)} opens the fold`);

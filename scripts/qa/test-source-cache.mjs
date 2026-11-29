@@ -15,25 +15,34 @@ function fingerprint(path) {
   return info?.isFile() ? [info.dev, info.ino, info.size, info.mtimeNs, info.ctimeNs].join('/') : null;
 }
 
-export function writeTestSources(directory, destination) {
+/** `listed`: the files of `directory` (paths relative to it) when the caller has already walked it; without it they are walked here. */
+export function writeTestSources(directory, destination, listed) {
   const entries = {};
   const sources = [];
   let offset = 0;
+  const wanted = (name, top) => name.endsWith('.js') && !(top && /^client(?:\..+)?\.js$/.test(name));
+  function add(path) {
+    const before = fingerprint(path);
+    if (!before) return;
+    const source = readFileSync(path);
+    if (before !== fingerprint(path)) return;
+    entries[pathToFileURL(path).href] = [before, offset, source.length];
+    sources.push(source);
+    offset += source.length;
+  }
   function walk(dir, top) {
     for (const item of readdirSync(dir, { withFileTypes: true })) {
       const path = join(dir, item.name);
       if (item.isDirectory() && item.name !== 'node_modules') walk(path, false);
-      if (!item.isFile() || !item.name.endsWith('.js') || (top && /^client(?:\..+)?\.js$/.test(item.name))) continue;
-      const before = fingerprint(path);
-      if (!before) continue;
-      const source = readFileSync(path);
-      if (before !== fingerprint(path)) continue;
-      entries[pathToFileURL(path).href] = [before, offset, source.length];
-      sources.push(source);
-      offset += source.length;
+      if (item.isFile() && wanted(item.name, top)) add(path);
     }
   }
-  walk(realpathSync.native(directory), true);
+  const canonical = realpathSync.native(directory);
+  if (!listed) walk(canonical, true);
+  else for (const file of listed) {
+    const parts = file.split('/');
+    if (!parts.includes('node_modules') && wanted(parts.at(-1), parts.length === 1)) add(join(canonical, ...parts));
+  }
   // Keep source bytes out of JSON: parsing every large module into a separate string costs even a one-module worker.
   const index = Buffer.from(JSON.stringify(entries));
   const length = Buffer.alloc(4);

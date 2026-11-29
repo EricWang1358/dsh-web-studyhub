@@ -2,13 +2,13 @@
    Folds the timings of earlier runs into tests/test-weights.json, the committed picture of how long each test file takes that lets every machine cut the suite into the
    same shards (scripts/qa/test-schedule.mjs shardKeys). Give it the node_modules/.cache/studyhub-tests/durations.json of a machine, or the `durations-*` files that the
    shards of ONE CI run upload (then add --sum: the shards each timed their own part, so the figures of a file add up; without --sum the files are separate runs and are averaged).
-   It keeps only files that exist, rounds to 10 ms, and prints how even the shards would be. Without --write nothing is changed. A file with no weight is not an error:
+   It keeps only files that exist (one that no source measured keeps its old weight), lists the figures far from the committed ones, rounds to 10 ms, and prints how even the shards would be. Without --write nothing is changed. A file with no weight is not an error:
    it counts as the median until the weights are refreshed.
 
    A thin wrapper (a few lines that set a switch and import another test file, like tests/audio-batch.runtime.test.mjs) runs the same tests again in a process of its own,
    but node reports those tests under the imported file, so the imported file carries the time of all its runs. The time is shared out equally between the file and its wrappers. */
 import { readFile, writeFile } from 'node:fs/promises';
-import { join, relative, sep } from 'node:path';
+import { posix, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { listTestFiles, parseShard, readWeights, repoRoot, shardKeys, weightsFile } from './test-schedule.mjs';
 
@@ -16,9 +16,10 @@ import { listTestFiles, parseShard, readWeights, repoRoot, shardKeys, weightsFil
 export async function wrapperMap(keys) {
   const map = new Map();
   for (const key of keys) {
-    const text = await readFile(join(repoRoot, key), 'utf8');
+    const text = await readFile(resolve(repoRoot, key), 'utf8');
     const imported = /await import\('\.\/([\w.-]+\.test\.mjs)'\)/.exec(text)?.[1];
-    if (imported && text.length < 600 && keys.includes(`tests/${imported}`)) map.set(key, `tests/${imported}`);
+    const base = imported && posix.join(posix.dirname(key), imported);
+    if (base && text.length < 600 && keys.includes(base)) map.set(key, base);
   }
   return map;
 }
@@ -57,9 +58,15 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   }
   const measured = Object.fromEntries([...totals].map(([key, { total, runs }]) => [key, sum ? total : total / runs]));
   const shared = shareWithWrappers(measured, await wrapperMap(keys));
-  const next = Object.fromEntries(Object.entries(shared).sort(([a], [b]) => (a < b ? -1 : 1)).map(([key, ms]) => [key, Math.max(10, Math.round(ms / 10) * 10)]));
   const before = await readWeights();
+  // A file no source measured (a run in which it skipped records nothing) keeps the weight it had; only a file that is gone loses it.
+  const kept = Object.fromEntries(Object.entries(before).filter(([key]) => exists.has(key)));
+  const next = Object.fromEntries(Object.entries({ ...kept, ...shared }).sort(([a], [b]) => (a < b ? -1 : 1)).map(([key, ms]) => [key, Math.max(10, Math.round(ms / 10) * 10)]));
   console.log(`${Object.keys(next).length} of ${exists.size} test files have a weight (${Object.keys(before).length} before); ${keys.filter(key => !(key in next)).length} will count as the median.`);
+
+  const far = Object.keys(shared).filter(key => key in kept && Math.abs(next[key] - kept[key]) >= 10_000
+    && Math.max(next[key], kept[key]) >= 3 * Math.min(next[key], kept[key]));
+  if (far.length) console.log(`Far from the committed weight (at least 3 times and 10 s apart):\n${far.map(key => `  ${key}: ${kept[key]} -> ${next[key]} ms`).join('\n')}`);
 
   for (const count of counts) {
     const loads = Array.from({ length: count }, (_, at) => shardKeys(keys, next, parseShard(`${at + 1}/${count}`)).reduce((total, key) => total + (next[key] ?? 0), 0));

@@ -67,6 +67,10 @@
     .generate-more__body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-6); padding: var(--space-4) 0 0; }
     /* The same for a fold inside it that holds rows of the form (参考样题, 面试方向, 额外要求). */
     .generate-fold__body { padding-left: 0; }
+    /* 定制 (#1642): its three parts are groups of the fold, spaced like the groups around it. */
+    .generate-custom .generate-custom__body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); padding: var(--space-3) 0 0; }
+    /* The browser's own margin would draw the sample slider past its row. */
+    .generate-custom .generate-reference__range { margin-inline: 0; }
     /* What is inside 更多选项 follows its name on one line and is cut cleanly where the pane is too narrow for it (the words in full are in the folds). */
     .generate-more > summary { min-width: 0; }
     .generate-more > summary > span:last-child, .generate-extra > summary > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

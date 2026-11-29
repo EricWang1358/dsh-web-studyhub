@@ -2,10 +2,12 @@ import React, { useState } from 'react';
 import { ui, uiFormat } from '../i18n.js';
 import { Button, Hint, IconButton, TextInput, Tooltip } from '../components/index.js';
 import { GENERATION_RULE_LIMITS, RECOMMENDED_CODE_READING_RULE, canAddGenerationRule } from '../../lib/course-rules.js';
+import { useInjectCss } from '../shared.js';
+import css from './course-rules.css';
 
-/* 出题守则 (#889) in the course settings (ui/CourseSettings.jsx, 更多设置): the course's rules, each editable in place and with its own delete, and a line to add
-   one more. `value` is the list being edited; the panel's 保存课程信息 saves it with the rest of the course (course.save, which trims, drops empty lines and
-   duplicates, and refuses more than 12 or a line over 200 characters). */
+/* The one editor of a course's 出题守则 (#889), in 课程设置 › 更多设置 and in 创建题组 › 更多选项 › 定制 (#1642): the course's rules, each editable in place and with its own
+   delete, and a line to add one more. `value` is the list being edited; the form around it saves it (course.save, which trims, drops empty lines and duplicates,
+   and refuses more than 12 or a line over 200 characters). `onPendingChange` says whether a line is typed and not yet added. */
 const WHY = {
   saved: () => ui('已经有这条守则'),
   long: () => uiFormat('每条最多 {0} 字', [GENERATION_RULE_LIMITS.length]),
@@ -20,8 +22,10 @@ export function mergePendingRuleDraft(rules, text) {
   return { status: 'merged', next: [...rules, trimmed] };
 }
 
-export default function CourseRulesEditor({ value, onChange, disabled, draftRef }) {
-  const [text, setText] = useState('');
+export default function CourseRulesEditor({ value, onChange, disabled, draftRef, onPendingChange }) {
+  useInjectCss(css, 'study-course-rules');
+  const [text, setRawText] = useState('');
+  const setText = next => { setRawText(next); onPendingChange?.(Boolean(next.trim())); };
   const check = canAddGenerationRule(value, text);
   if (draftRef) {
     draftRef.current = {
