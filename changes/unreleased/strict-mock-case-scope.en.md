@@ -1,2 +1,0 @@
-- **Strict mock papers can use two different case papers with the same question numbers.** Each paper keeps its own material and subquestions, so both can fill a case section.
-  - Not verified: Browser UI or live model generation.

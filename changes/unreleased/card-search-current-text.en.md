@@ -1,3 +1,0 @@
-- **When the assistant looks for an existing question, it now finds a fill-in-the-blank by what it says today.** The search reads a fill-in-the-blank's current sentence, its answers and the other wordings it accepts, and a choice question's options, so a question you reworded is found by its new text and no longer by the old one. Results show the sentence with a blank where the marker used to be.
-  - Questions frozen in the slain-questions group are no longer offered unless that group is asked for.
-  - Not verified: with a real model finding questions for AI tutoring; a large library.

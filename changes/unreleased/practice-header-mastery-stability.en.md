@@ -1,1 +1,0 @@
-- **The question stays in place when mastery updates during practice.** Marking a word stays accurate while the set’s mastery percentage catches up. Not verified: the desktop host and browser text zoom.

@@ -1,1 +1,0 @@
-- **Materials without headings keep their reading width as they open.** Multi-page materials keep room for their contents while loading. You can still open Contents to ask for an outline when a material has no headings. Not verified: DSH, the desktop app and browsers other than Chromium.

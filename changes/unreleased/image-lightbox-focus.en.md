@@ -1,1 +1,0 @@
-- **Closing an image preview returns focus to the image button.** You can continue from the image as soon as the preview closes. Not verified: DSH, the desktop app and browsers other than Chromium.

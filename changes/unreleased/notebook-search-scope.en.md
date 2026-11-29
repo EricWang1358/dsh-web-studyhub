@@ -1,1 +1,0 @@
-- **Search across published notebooks by note title, deck title, topic, learning objective or question stem.** Title matches keep their place in the first 50 results even when many questions match. When you ask the assistant to find a question within a deck, it can still use a fill-in-the-blank answer or an accepted synonym. Not verified: search in an installed host.
