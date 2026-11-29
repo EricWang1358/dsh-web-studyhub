@@ -58,7 +58,7 @@ import { JevDecidedBadge } from './JevBadge.jsx';
 import { experimentalShown } from './experimental-flag.js';
 import { noteText, startsIncluded } from './jev-flow.js';
 import { OriginalMenuEntry } from './document-preview/OriginalFile.jsx';
-import OutlineDialog from './document-preview/reader/OutlineDialog.jsx';
+import OutlineDialog from './document-preview/reader/outline-dialog-lazy.jsx';
 import { RenameField } from './document-preview/RenameTitle.jsx';
 import { originalNote, renameDocument, startsEditing } from './document-preview/rename.js';
 import css from "./sources.css";
