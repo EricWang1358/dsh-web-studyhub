@@ -3,8 +3,8 @@ import { ui } from '../i18n.js';
 import { APPEARANCE_LABELS, APPEARANCE_OPTIONS } from '../appearance-prefs.js';
 import { FONT_NAME_MAX, cleanFontName } from '../font-presets.js';
 import { Button, Disclosure, Field, Hint, InlineMessage, SegmentedControl, SettingsSection, TextInput } from '../components/index.js';
-import { useLiteViewSetting } from '../use-lite-view.js';
-import { appearanceStore } from '../use-appearance.js';
+import { interfaceMode } from '../lite-view.js';
+import { setInterfaceMode, useLiteViewSetting } from '../use-lite-view.js';
 import { playSound, playSoundPreview, stopSoundPreview } from '../sound-effects.js';
 import AppearanceTransfer from './AppearanceTransfer.jsx';
 
@@ -39,47 +39,30 @@ function AppearanceReset({ onReset }) {
   );
 }
 
-/** 界面模式 (完整 / 简洁 / 极简), the one top-level switch unifying 简洁版 (study-lite-view) and 极简模式 (study-interface.minimal). */
-function InterfaceModeField({ appearance }) {
-  const [liteOn, setLiteOn] = useLiteViewSetting();
-  const minimalOn = appearance.minimal === 'on';
-  const mode = minimalOn ? 'minimal' : liteOn ? 'lite' : 'full';
-  const setMinimal = (next) => {
-    if (appearance.onMinimal) appearance.onMinimal(next);
-    else appearanceStore.update({ minimal: next });
+/** 界面模式 (完整 / 简洁 / 极简), the one switch at the top of the section (ui/lite-view.js). The mode is worked out from the two values older releases saved, 简洁版's
+    (its own key, so 恢复默认外观 below does not reach it) and the appearance's `minimal` (which it does reset); choosing one writes those back. */
+function InterfaceModeField({ minimal }) {
+  const [lite] = useLiteViewSetting();
+  const mode = interfaceMode({ lite, minimal });
+  const choose = (next) => {
+    if (next === 'minimal') stopSoundPreview();
+    setInterfaceMode(next);
   };
-  const onChange = (next) => {
-    if (next === 'minimal') {
-      stopSoundPreview();
-      if (!minimalOn) setMinimal('on');
-      return;
-    }
-    if (next === 'lite') {
-      if (minimalOn) setMinimal('off');
-      if (!liteOn) setLiteOn(true);
-      return;
-    }
-    if (liteOn) setLiteOn(false);
-    if (minimalOn) setMinimal('off');
-  };
-  const hint = mode === 'minimal'
-    ? ui('极简模式已开启：侧栏仅留核心入口，首页去掉顶部横幅/计划/准备卡片并将今日学习压成一行，压平卡片并隐藏声景、印谱与特效，启动直达学习库、待办按天单列，临时静音停动画；切回「完整」即原样恢复。')
-    : ui('「简洁」只收起侧栏和首页的非练题区块，不删数据也不改复习安排；「极简」在此之上压平卡片、去掉今日计划与课程准备、隐藏声景/印谱/特效、启动直达学习库并精简顶栏与待办。');
   return (
-    <div data-tour="settings-appearance-minimal">
-      <Field group label={ui('界面模式')} width="full" data-tour="settings-appearance-lite" data-usage="settings.lite-view" hint={hint}>
-        <SegmentedControl label={ui('界面模式')} value={mode} onChange={onChange}
-          options={[
-            { value: 'full', label: ui('完整') },
-            { value: 'lite', label: ui('简洁') },
-            { value: 'minimal', label: ui('极简') },
-          ]} />
-      </Field>
-    </div>
+    <Field group label={ui('界面模式')} width="full" data-tour="settings-appearance-mode" data-usage="settings.interface-mode"
+      hint={mode === 'minimal'
+        ? ui('极简模式已开启：收起的区块与「简洁」相同（找功能、「更多」和 Ctrl+K 仍能找到它们），并压平卡片、隐藏声景/印谱/特效、启动直达学习库、待办按天单列、精简顶栏，临时静音并停用动画；切回「完整」即原样恢复。')
+        : ui('「简洁」只收起侧栏和首页的非练题区块，不删数据也不改复习安排；「极简」在此之上压平卡片、隐藏声景/印谱/特效、启动直达学习库，并精简顶栏与待办。')}>
+      <SegmentedControl label={ui('界面模式')} value={mode} onChange={choose}
+        options={[
+          { value: 'full', label: ui('完整') },
+          { value: 'lite', label: ui('简洁') },
+          { value: 'minimal', label: ui('极简') },
+        ]} />
+    </Field>
   );
 }
 
-/** One appearance choice: a label, the segmented control and an optional hint. */
 const Choice = ({ label, hint, value, onChange, kind, ...rest }) => (
   <Field group label={label} hint={hint} width="full" {...rest}>
     <SegmentedControl label={label} value={value} onChange={onChange} options={appearanceOptions(kind)} />
@@ -92,7 +75,7 @@ export default function AppearanceSection({ appearance }) {
   const minimal = appearance.minimal === 'on';
   return (
     <SettingsSection className="appearance-settings" tour="settings-appearance" title={ui('界面')}>
-      <InterfaceModeField appearance={appearance} />
+      <InterfaceModeField minimal={minimal} />
       <Field group label={ui('界面语言')} width="full" data-tour="settings-appearance-language">
         <SegmentedControl label={ui('界面语言')} value={appearance.language} onChange={appearance.onLanguage}
           options={[{ value: 'zh', label: '中文' }, { value: 'en', label: 'English' }]} />

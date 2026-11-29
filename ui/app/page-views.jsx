@@ -47,7 +47,7 @@ import { RecoveryBanner } from './AppBanners.jsx';
 import { qaToNoteArgs, questionNoteCourse, questionNoteRef, questionNoteTitle } from '../review/question-note.js';
 import { appendFocus } from '../generate-form.js';
 import { liteShows } from '../lite-view.js';
-import { useLiteView } from '../use-lite-view.js';
+import { useInterfaceMode } from '../use-lite-view.js';
 import { retryForm, retryNotice } from './retry-generation.js';
 import { practiseRound } from './practise-round.js';
 import { openCompanionTarget } from '../companions/companion-ref.js';
@@ -60,7 +60,7 @@ function LibraryView() {
   const { data, core, nav, lib, set, session, intents, drafts, notebooks, tour, dailyPlan, settingsEntry, learn, connection } = useApp();
   const busy = useStudyBusy();
   const { notify } = core;
-  const lite = useLiteView();
+  const mode = useInterfaceMode();
   /* 期末一周 (M7): a course's book at a point, in 翻看 or with 今天读哪几节 open; another course than the current one is made current first (the book
      page shows the current course's book). 练 5 道 practises the point's next five, in a practice round's order. */
   const openCrunchBook = async (course, { target = null, view = null } = {}) => {
@@ -92,7 +92,7 @@ function LibraryView() {
     generate: firstDeck.start, tune: (sourceIds) => intents.goGenerate({ sourceIds, remember: true }),
     recheck: core.refresh, openModelSettings: settingsEntry.openModelSettings,
     startSample: tour.loadSampleAndTour, later: tour.hideWelcome } } : undefined;
-  const showDaily = liteShows(lite, 'home.daily-plan') && !linePage && pageAvailable(data, 'review') && hasOwnDeck(data);
+  const showDaily = liteShows(mode, 'home.daily-plan') && !linePage && pageAvailable(data, 'review') && hasOwnDeck(data);
   const daily = showDaily ? { plan: dailyPlan, showProposal: !tour.tourStep, modelReady: data.model?.ready !== false, openModelSettings: settingsEntry.openModelSettings,
     onBoard: pageAvailable(data, 'board') ? () => { set.setBoardView('today'); nav.navigate('board'); } : undefined } : null;
   return (
@@ -127,7 +127,7 @@ function LibraryView() {
           onGenerateFocus: (topics, course) => intents.goGenerate({ genPatch: (cur) => ({ ...cur, ...(course ? { course } : {}), focus: appendFocus(cur.focus, topics) }), remember: true }),
           onShowOutline: pageAvailable(data, 'outline') ? () => nav.navigate('outline') : undefined,
         }}>
-        {!linePage && pageAvailable(data, 'book') && <HomeBookPlans data={data} showWeekly={liteShows(lite, 'home.weekly-card')}
+        {!linePage && pageAvailable(data, 'book') && <HomeBookPlans data={data} showWeekly={liteShows(mode, 'home.weekly-card')}
           key={data.root} onOpenBook={openCrunchBook} onPractice={practiseCrunch} onExamRun={startMock} />}
         <RecoveryBanner />
       </StudyMap>
@@ -606,7 +606,6 @@ function SettingsView() {
       legacy={settingsEntry.legacy} setLegacy={settingsEntry.setLegacy}
       exportData={exportData} onOpenRef={openProfileRef}
       appearance={{ language, onLanguage: setUiLanguage, ...appearance, onTheme: shell.setTheme,
-        onMinimal: (value) => updateAppearance({ minimal: value }),
         onStyle: (value) => updateAppearance({ style: value }),
         onScience: (value) => shell.setSciencePrefs(normalizeScienceSettings(value)),
         onMotion: (value) => updateAppearance({ motion: value }),

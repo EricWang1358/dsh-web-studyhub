@@ -11,7 +11,7 @@ import { loadUi } from './helpers/ui-module.mjs';
 const h = React.createElement;
 const noop = () => {};
 const read = (path) => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
-const full = { language: 'zh', onLanguage: noop, theme: 'dark', onTheme: noop, minimal: 'off', onMinimal: noop, accent: 'cinnabar', onAccent: noop, scale: 100, onScale: noop, sound: 'off', onSound: noop, font: 'system', onFont: noop,
+const full = { language: 'zh', onLanguage: noop, theme: 'dark', onTheme: noop, minimal: 'off', accent: 'cinnabar', onAccent: noop, scale: 100, onScale: noop, sound: 'off', onSound: noop, font: 'system', onFont: noop,
   fontCustom: '', onFontCustom: noop, fontTitle: 'follow', onFontTitle: noop, motion: 'auto', onMotion: noop, contrast: 'auto', onContrast: noop, density: 'standard', onDensity: noop,
   radius: 'standard', onRadius: noop, craft: 'standard', onCraft: noop, onReset: noop, onExport: () => '{"studyhubAppearance":1}', onImport: () => true };
 
@@ -32,7 +32,7 @@ test('without opening anything there are six open choices: interface mode (full/
   const { main } = split(await draw());
   assert.deepEqual(
     anchorsIn(main).filter((anchor) => !anchor.endsWith('-reset')),
-    ['settings-appearance-minimal', 'settings-appearance-lite', 'settings-appearance-language', 'settings-appearance-theme', 'settings-appearance-accent', 'settings-appearance-scale', 'settings-appearance-sound'],
+    ['settings-appearance-mode', 'settings-appearance-language', 'settings-appearance-theme', 'settings-appearance-accent', 'settings-appearance-scale', 'settings-appearance-sound'],
   );
   assert.match(main, />界面模式</);
   assert.match(main, />完整<[\s\S]*>简洁<[\s\S]*>极简</);
@@ -92,10 +92,11 @@ test('without the handlers there is nothing to restore or carry; in English the 
 test('the finder and the settings category know the new places', async () => {
   const [entries, groups, views] = await Promise.all([read('ui/finder/entries.js'), read('ui/settings-groups.js'), read('ui/app/page-views.jsx')]);
   assert.match(entries, /settings-appearance-reset/);
-  assert.match(entries, /settings-appearance-minimal/);
+  assert.match(entries, /settings-appearance-mode/);
   assert.match(groups, /'settings-appearance-reset'/);
-  assert.match(groups, /'settings-appearance-minimal'/);
-  assert.match(views, /onMinimal:\s*\(value\)\s*=>\s*updateAppearance\(\{\s*minimal:\s*value\s*\}\)/);
+  assert.match(groups, /'settings-appearance-mode'/);
+  assert.doesNotMatch(groups + entries, /settings-appearance-(lite|minimal)/, 'one anchor for 界面模式: the two old ones are gone');
+  assert.doesNotMatch(views, /onMinimal/, 'the mode writes both old values through one function, not through a prop of its own');
   assert.doesNotMatch(entries, /把整套外观导出成一小段文字/, 'the old export sentence is gone');
   const section = await read('ui/settings/AppearanceSection.jsx');
   assert.doesNotMatch(section, /TextArea/, 'no raw text box on the settings surface');

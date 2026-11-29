@@ -141,8 +141,8 @@ test('settings: every pane starts at one height, and the review preview\'s ç†Ÿç»
   assert.deepEqual(errors, []);
 
   const legacy = [
-    ...['settings-appearance', 'settings-appearance-lite', 'settings-appearance-language', 'settings-appearance-theme',
-      'settings-appearance-minimal', 'settings-appearance-accent', 'settings-appearance-scale', 'settings-appearance-sound',
+    ...['settings-appearance', 'settings-appearance-mode', 'settings-appearance-language', 'settings-appearance-theme',
+      'settings-appearance-accent', 'settings-appearance-scale', 'settings-appearance-sound',
       'settings-appearance-font', 'settings-appearance-motion', 'settings-appearance-contrast', 'settings-appearance-density',
       'settings-appearance-radius', 'settings-appearance-craft', 'settings-appearance-reset', 'settings-appearance-transfer',
       'settings-science'].map((anchor) => [anchor, 'appearance']),

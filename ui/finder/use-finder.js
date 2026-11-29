@@ -3,8 +3,7 @@ import { ANCHOR_WAIT_MS, findAnchor, locateAnchor, scrollToAnchor } from '../tou
 import { keepBook } from '../book/model.js';
 import { opensFinder } from './keys.js';
 import { planTrip, tripNotice } from './trip.js';
-import { liteViewStore, resetSimpleViews } from '../use-lite-view.js';
-import { appearanceStore } from '../use-appearance.js';
+import { currentInterfaceMode, setInterfaceMode } from '../use-lite-view.js';
 
 /* 找功能 (#653): opening the finder and what 「带我去」 does. The sheet (FinderSheet.jsx) only asks; this hook moves.
 
@@ -132,7 +131,7 @@ export function useFinder({ nav, settingsEntry, core, tour, rootRef, learn }) {
     }
     if (aborted()) return;
     // A trip never starts during a tour, so the saved choice is what is on screen.
-    const notice = tripNotice(entry, hit ? hit.index : -1, { lite: liteViewStore.get() || appearanceStore.get().minimal === 'on', showFull: resetSimpleViews });
+    const notice = tripNotice(entry, hit ? hit.index : -1, { lite: currentInterfaceMode(), showFull: () => setInterfaceMode('full') });
     if (hit) {
       // The fold we opened has told its page by now (its toggle event); the page draws what it holds. Settings scrolls to its own anchor (unless the control sat in a fold we opened).
       await frames(2);

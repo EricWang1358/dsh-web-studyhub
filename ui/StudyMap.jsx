@@ -48,7 +48,7 @@ import { useFirstRunLine } from "./first-run/use-first-run-line.js";
 import { AppContext } from "./app/app-context.js";
 import LazyDeskPlayStrip from "./desk-play/LazyDeskPlayStrip.jsx";
 import { liteShows, liteShowsNext } from "./lite-view.js";
-import { useLiteView, useLiteViewSetting } from "./use-lite-view.js";
+import { setInterfaceMode, useInterfaceMode } from "./use-lite-view.js";
 import LiteViewLine from "./study-map/LiteViewLine.jsx";
 
 /* The library home: the day's one card, the course heading, generation
@@ -77,9 +77,9 @@ export default function StudyMap({ data, actions = {}, setupHandlers, notebooks,
   const refreshLibrary = app.core?.refresh;
   const toast = useToast();
   const quick = useQuickActions();
-  // 简洁版 (ui/lite-view.js): which blocks of this page are left out. Nothing else changes: the same data, the same verbs.
-  const lite = useLiteView(), shows = (part) => liteShows(lite, part);
-  const [, setLiteView] = useLiteViewSetting(), [fullAgain, setFullAgain] = useState(false);
+  // 界面模式 (ui/lite-view.js): which blocks of this page are left out in 简洁 and 极简. Nothing else changes: the same data, the same verbs.
+  const mode = useInterfaceMode(), lite = mode !== "full", shows = (part) => liteShows(mode, part);
+  const [fullAgain, setFullAgain] = useState(false);
   const openModelSettings = useContext(ModelSettingsContext) || undefined;
   const { start, confirmStart, resume, manage, removeDeck, openDraft, topUpDraft, retryGeneration, addSource, createManual, importLibrary,
     generateFromSources, onCoachPractice, onWeakPoints, onOpenExamBook, onShowGraph, onOpenMasteryMap, onCourseSettings, onGenerateFocus, onShowOutline } = actions;
@@ -135,7 +135,7 @@ export default function StudyMap({ data, actions = {}, setupHandlers, notebooks,
   // Top of the home: what is still running first, then the newest finished cards.
   const shown = visibleGenerationJobs(jobs);
   const visibleJobs = [...shown.filter(isActiveJob), ...shown.filter((job) => !isActiveJob(job)).reverse()];
-  const showFullHome = () => { setLiteView(false); setFullAgain(true); };
+  const showFullHome = () => { setInterfaceMode("full"); setFullAgain(true); };
   // After 切回完整版 the blocks come back above the line the learner pressed (which is gone): the page returns to its top, and the keys stay with the app, on
   // the course switcher where there is one (the app's root focused from the keyboard would be ringed all round the window).
   useEffect(() => {
@@ -172,7 +172,7 @@ export default function StudyMap({ data, actions = {}, setupHandlers, notebooks,
   const nextView = !line.show && next.surface === "card" && (ownDeck || next.id === "draft")
     ? nextCardView(next.id, nextFacts, { plan: home.plan, today: home.todayAction, openDraft, viewDrafts: revealDrafts, generate: generateFromSources, wrong: onWeakPoints, exam: onOpenExamBook, modelSettings: openModelSettings, settingsLabel })
     : null;
-  const guidance = nextView && liteShowsNext(lite, nextView.id) && !nextDismissed ? nextView : null;
+  const guidance = nextView && liteShowsNext(mode, nextView.id) && !nextDismissed ? nextView : null;
   const dailyOn = daily?.showProposal && !line.show && !resumeOpen && !nextDismissed;
   // Hold the paper slot while the day first loads, so a saved proposal does not change a visible Start button under the pointer.
   const dailyLoading = !!dailyOn && !daily.plan.state && !daily.plan.error;
@@ -261,7 +261,7 @@ export default function StudyMap({ data, actions = {}, setupHandlers, notebooks,
       {showNotebooks && <NotebookDirectory key={lite ? "lite" : "full"} folded={!shows("home.notebooks-open")} notebooks={notebooks?.notebooks} error={notebooks?.notebookError} onPublish={notebooks?.publish}
         onUnpublish={notebooks?.unpublish} onOpen={notebooks?.open} refresh={notebooks?.loadNotebooks} onSearch={notebooks?.search} />}
       {/* The one line that says the page is shorter than it can be, with the way back (never during a tour: that is the full view). */}
-      {lite && <LiteViewLine onFull={showFullHome} />}
+      {lite && <LiteViewLine mode={mode} onFull={showFullHome} />}
       <SelectionBar scope={tree.scope} run={selectedRun} onClear={tree.clearSelection} onShowGraph={onShowGraph} onStart={start} onResume={resume}
         onOpenVoicePack={openVoicePack ? (scope) => openVoicePack({ scope }) : undefined} />
     </section>

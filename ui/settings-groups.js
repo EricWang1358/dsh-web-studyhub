@@ -28,9 +28,9 @@ function category(id, group, title, sections, purpose, aliases = []) {
 // The sidebar groups the existing panels. Each panel retains its deep links and host requirements.
 export const SETTINGS_CATEGORIES = Object.freeze([
   category('appearance', 'common', '界面', [
-    section('appearance', ['settings-appearance', 'settings-appearance-lite', 'settings-appearance-language', 'settings-appearance-theme', 'settings-appearance-minimal', 'settings-appearance-accent', 'settings-appearance-scale', 'settings-appearance-sound', 'settings-appearance-font', 'settings-appearance-motion', 'settings-appearance-contrast', 'settings-appearance-density', 'settings-appearance-radius', 'settings-appearance-craft', 'settings-appearance-reset', 'settings-appearance-transfer'], () => import('./settings/AppearancePane.jsx')),
+    section('appearance', ['settings-appearance', 'settings-appearance-mode', 'settings-appearance-language', 'settings-appearance-theme', 'settings-appearance-accent', 'settings-appearance-scale', 'settings-appearance-sound', 'settings-appearance-font', 'settings-appearance-motion', 'settings-appearance-contrast', 'settings-appearance-density', 'settings-appearance-radius', 'settings-appearance-craft', 'settings-appearance-reset', 'settings-appearance-transfer'], () => import('./settings/AppearancePane.jsx')),
     section('science', ['settings-science'], () => import('./settings/SciencePane.jsx')),
-  ], '语言、外观、公式和图片的显示，以及本地计算工具', ['公式、图片与计算工具']),
+  ], '界面模式（完整 / 简洁 / 极简）、语言、外观、公式和图片的显示，以及本地计算工具', ['公式、图片与计算工具']),
   category('model', 'common', '学习库与模型', [
     section('model', ['settings-model'], () => import('./settings/ModelPane.jsx')),
   ], '选择学习库文件夹和用于出题的 AI 模型；模型的密钥在 DSH 的「设置 › 模型」里填'),

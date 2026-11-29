@@ -4,7 +4,7 @@
                 (an open document, a round of practice, a draft) is reached from the page named by its `prepare`, and a settings anchor is a settings link
                 (that is what selects its category).
    tripNotice   the toast that says where the control is, when it cannot simply be lit: the path, then what is left to do. Nothing when the control was
-                found where the entry says it is. Directions through a part of the home that 简洁版 left out say that first and carry 切回完整版. */
+                found where the entry says it is. Directions through a part of the home that 简洁 or 极简 left out say that first and carry 切回完整版. */
 import { ui, uiFormat } from '../i18n.js';
 import { PREPARE_STEPS } from './entries-base.js';
 import { liteShows } from '../lite-view.js';
@@ -23,7 +23,7 @@ export const pathText = (entry) => entry.path.map((crumb) => ui(crumb)).join(' �
 /**
  * The toast for a trip, or null. `found` is the index in `entry.anchors` of the anchor that was lit, or -1 for none. The words of what is left to do
  * (`prepare`) are said when nothing was found, when only the page's gateway was (the last of several anchors: the list a document is opened from), and
- * always for a step that ends behind a menu (`after`). `lite`: 简洁版 is what is on screen; `showFull` turns it off.
+ * always for a step that ends behind a menu (`after`). `lite`: the mode on screen (ui/lite-view.js; a plain true is 简洁); `showFull` turns the mode off.
  */
 export function tripNotice(entry, found, { lite = false, showFull } = {}) {
   const step = PREPARE_STEPS[entry.prepare];
