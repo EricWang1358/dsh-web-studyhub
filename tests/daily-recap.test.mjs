@@ -603,7 +603,6 @@ test('recapGroups and note.daily.status exclude voided, updatedAfterOpening, and
       { id: 'voided-attempt', runId: 'seed', deckId: 'd', quiz_id: 'd-10', timestamp, grade: 4, assessment: 'graded', voidedAt: '2026-10-06T04:01:00Z' },
       { id: 'updated-after-opening', runId: 'seed', deckId: 'd', quiz_id: 'd-11', timestamp, grade: 4, assessment: 'graded', updatedAfterOpening: true },
       { id: 'unverified-self-report', runId: 'seed', deckId: 'd', quiz_id: 'd-12', timestamp, grade: 4, assessment: 'self-report', selfReported: true, unverified: true },
-      { id: 'voided-open-grade', runId: 'submitted-open-voided', deckId: 'd', quiz_id: 'd-9', timestamp, grade: 4, assessment: 'graded', voidedAt: '2026-10-06T04:01:00Z' },
       { id: 'regular-self-grade', runId: 'seed', deckId: 'd', quiz_id: 'd-13', timestamp, grade: 2, assessment: 'self-grade' },
       { id: 'regular-self-grade-retry', runId: 'seed', deckId: 'd', quiz_id: 'd-13', timestamp, grade: 4, assessment: 'self-grade', retry: true },
     );
@@ -627,6 +626,27 @@ test('recapGroups and note.daily.status exclude voided, updatedAfterOpening, and
   const selfGradeQuestion = group.questions.find(question => question.cardId === 'd-13');
   assert.equal(selfGradeQuestion.wrong, true);
   assert.equal(selfGradeQuestion.attempts.length, 2);
+});
+
+test('recapGroups drops a submitted open answer whose graded attempt is excluded, instead of showing it as unassessed', async t => {
+  const service = await fixture(t);
+  const timestamp = new Date().toISOString();
+  await service.store.update(state => {
+    const entries = ['d-20', 'd-21', 'd-22'].map(id => {
+      const card = state.decks[0].cards.find(item => item.id === id);
+      Object.assign(card, { kind: 'open' });
+      return { deckId: 'd', card: structuredClone(card), response: `answer for ${id}` };
+    });
+    state.runs.push({ id: 'submitted-open', deckId: 'd', mode: 'exam', submittedAt: timestamp, closedAt: timestamp, index: 0, entries });
+    state.attempts.push(
+      { id: 'open-voided', runId: 'submitted-open', deckId: 'd', quiz_id: 'd-20', timestamp, grade: 4, assessment: 'graded', voidedAt: timestamp },
+      { id: 'open-updated', runId: 'submitted-open', deckId: 'd', cardId: 'd-21', timestamp, grade: 4, assessment: 'graded', updatedAfterOpening: true },
+    );
+  });
+  const group = recapGroups(await service.store.read(), { course: '数学 / 第一章' }).groups[0];
+  assert.deepEqual(group.questions.map(question => question.cardId), ['d-22']);
+  assert.equal(group.unassessedCount, 1);
+  assert.equal(group.answeredCount, 1);
 });
 
 test('recapRunDays and note.daily.status exclude non-live yesterday attempts on cross-midnight runs', async t => {
