@@ -12,6 +12,9 @@ const m = await loadUi(`
   export { TOUR_STEPS, availableTourSteps, tourStepCopy } from './ui/tour/steps.js';
   export { default as FocusIntakeDialog } from './ui/FocusIntakeDialog.jsx';
   export { default as BookBackupHint } from './ui/study-map/BookBackupHint.jsx';
+  export { DiagnosticBar } from './ui/install/DiagnosticActions.jsx';
+  export { handOffText } from './ui/agent-prompts/index.js';
+  export { TOOL_REPAIRS } from './ui/agent-prompts/setup-repairs.js';
   export { default as NotebookDirectory } from './ui/study-map/NotebookDirectory.jsx';
   export { useNotebooks } from './ui/app/use-notebooks.js';
   export { default as Skeleton, SkeletonHandOffs } from './ui/Skeleton.jsx';
@@ -471,6 +474,49 @@ test('全局笔记本 in DSH keeps its rows as buttons and its words', () => {
   assert.match(html, ROW_BUTTON);
   for (const text of ['title="在新对话中打开：D:\notes"', '全局到期 · 跨工作区', '>本工作区<']) assert.ok(html.includes(text), text);
   assert.doesNotMatch(html, /点不开/);
+});
+
+/* ── 9. the repair prompt a desktop learner pastes into an outside AI ──────────────────────────────────────────────── */
+
+/** What the card's 复制提示词 builds on `host`: the bar hands its HandOff the input, and the registry writes the prompt from it. */
+function repairPrompt(host, diagnostic, language = 'zh') {
+  let read;
+  render(withHost(host, h(m.DiagnosticBar, { diagnostic: () => ({ input: diagnostic, text: 'report' }) }, (input) => { read = input; return null; })), language);
+  return inLanguage(language, () => m.handOffText('setup.failed', read(), language));
+}
+const everyFailure = Object.entries(m.TOOL_REPAIRS).flatMap(([tool, codes]) => [...Object.keys(codes), 'some-new-code', 'unsupported']
+  .map((code) => ({ tool, code, status: 'failed (install)', summary: 'it stopped', log: 'line' })));
+const OTHERS_MINERU = ['home-permissions', 'not-writable'].map((code) => ({ tool: 'mineru', code, status: 'failed (service)', installedBy: 'other' }));
+
+test('修复提示词 on the desktop, every tool and failure code, zh and en: no main chat, no DSH, no workspace, no permission menu of DSH', () => {
+  for (const failure of [...everyFailure, ...OTHERS_MINERU]) {
+    for (const language of ['zh', 'en']) {
+      const text = repairPrompt(DESKTOP_HOST, failure, language);
+      const where = `${failure.tool}/${failure.code}`;
+      clean(text, language, where);
+      assert.doesNotMatch(text, language === 'zh' ? /工作区|完全权限|权限菜单|独立浏览器/ : /\bworkspace(?!\w)|full access|permission menu|separate browser/i, where);
+      if (language === 'en') assert.doesNotMatch(text.replace(/「[^」]*」/g, ''), /[\u3400-\u9fff]/, `${where} is all English`);
+    }
+  }
+});
+
+test('修复提示词 on the desktop says what to do instead', () => {
+  const writes = repairPrompt(DESKTOP_HOST, { tool: 'mineru', code: 'not-writable', status: 'failed (install)' });
+  assert.match(writes, /告诉我被拒绝的是哪一步、哪个路径，以及在你这个工具里怎么放开这一步的权限（不要提权）/);
+  assert.match(writes, /不要读取或修改学习库（[^）]*）和 StudyHub 自己的设置/);
+  assert.match(writes, /先帮我把转换结果写到学习库文件夹里的 studyhub-work\//);
+  assert.match(writes, /如果这次放开过权限，最后提醒我改回去/);
+  const service = repairPrompt(DESKTOP_HOST, { tool: 'retrieval-extension', code: 'companion-not-started', status: 'not-started' });
+  assert.match(service, /日志、端口、StudyHub 的运行状态）；需要重启 StudyHub 的话告诉我/);
+  assert.match(service, /先点「重试启动」，卡片还显示出错的话再点「修复」/);
+});
+
+test('修复提示词 in DSH is the same text as before', () => {
+  for (const failure of everyFailure) assert.equal(repairPrompt(DSH_HOST, failure), m.handOffText('setup.failed', failure, 'zh'));
+  const writes = repairPrompt(DSH_HOST, { tool: 'mineru', code: 'not-writable', status: 'failed (install)' });
+  assert.match(writes, /告诉我在主会话输入框左下角的权限菜单里选「完全权限」/);
+  assert.match(writes, /和 DSH 自己的设置/);
+  assert.match(repairPrompt(DSH_HOST, { tool: 'retrieval-extension', code: 'companion-not-started' }), /重启 DSH 后这张卡片会自己消失/);
 });
 
 /* ── the guard ───────────────────────────────────────────────────────────────────────────────────────────────────────── */

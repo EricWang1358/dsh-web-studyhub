@@ -36,6 +36,11 @@ export const SETUP_REPAIRS = Object.freeze({
   'ext-index': '建立索引没成功：只读地查原因（失败那几页的报错、检索服务有没有在运行），告诉我结果',
 });
 
+/* The repairs whose sentence names DSH, as the desktop edition says them (ui/agent-prompts/setup.js reads these when the prompt is for it). */
+export const SETUP_REPAIRS_DESKTOP = Object.freeze({
+  'ext-service': '检索服务没有启动：只读地查它为什么没起来（日志、端口、StudyHub 的运行状态）；需要重启 StudyHub 的话告诉我，由我自己重启',
+});
+
 /* The repairs that change files or permissions: only these need the chat to be allowed to write outside the workspace (the others read, test or tell me). */
 const WRITES = Object.freeze(['perms', 'home-perms', 'other-home-perms', 'location']);
 

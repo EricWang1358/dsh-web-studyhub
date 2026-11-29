@@ -1,4 +1,12 @@
 {
+  "如果我急着导入 PDF，也可以先帮我把转换结果写到学习库文件夹里的 studyhub-work/ 下再用 study_materials 的 document.import 导入。": " If I need a PDF imported right away, you can also write converted output under studyhub-work/ in the library folder and import it with study_materials document.import.",
+  "权限：命令被文件权限拒绝时，不要放弃，也不要把命令丢给我自己敲；告诉我被拒绝的是哪一步、哪个路径，以及在你这个工具里怎么放开这一步的权限（不要提权），我放开后再重试同一步。": "Permission: if a command is refused by file permissions, do not give up and do not hand the command to me to type; tell me which step and which path was refused, and how to allow that step in your own tool (without elevating), then retry the same step once I have allowed it.",
+  "边界：修复时不要读取或修改学习库{1}和 StudyHub 自己的设置，不要动与这次修复无关的文件，不要保存或打印任何密钥，不要改这个工具自己的设置（例如它的配置文件或 config 命令），不要改系统设置（PATH、注册表、防火墙、代理、执行策略、杀毒软件），不要提权；要管理员权限、或放开权限后还是被拒绝时，停下来告诉我。不要自己安装、卸载这个工具，也不要启动或停止它的服务；这些只能由我在{0}里点按钮完成。": "Boundary: while repairing, do not read or change the study library{1} or StudyHub’s own settings, touch files unrelated to the repair, or save or print any key; do not change the tool’s own settings (for example its config file or config command); do not change system settings (PATH, registry, firewall, proxy, execution policy, antivirus) or elevate; if administrator rights are needed, or a step is still refused after the permission was allowed, stop and tell me; do not install or uninstall the tool or start or stop its service: only I do that, with the buttons in {0}.",
+  "；如果这次放开过权限，最后提醒我改回去": "; if a permission was loosened for this, remind me at the end to change it back",
+  "这台电脑跑不了它，没有按钮可点：请改用「麦克风」": "this computer cannot run it, so there is no button to press: use “Microphone” instead",
+  "先点「重试启动」，卡片还显示出错的话再点「修复」": "first press “Retry startup”, and if the card still shows the error press “Repair”",
+  "重新打开 StudyHub 后这张卡片会自己消失；还在的话点「修复」": "after StudyHub is reopened this card goes away by itself; if it is still there, press “Repair”",
+  "检索服务没有启动：只读地查它为什么没起来（日志、端口、StudyHub 的运行状态）；需要重启 StudyHub 的话告诉我，由我自己重启": "Search service not running: find out read-only why it did not start (logs, port, StudyHub’s running state); if StudyHub needs a restart, tell me and I restart it myself",
   "没能发给主会话：{0}": "Could not send it to the main chat: {0}",
   "请用中文回复；已有的题目和引文保持原文，不要翻译。": "Please reply in English; keep existing questions and quotations as they are, do not translate them.",
   "我想：": "What I want:",

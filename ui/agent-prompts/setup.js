@@ -2,7 +2,8 @@ import { getUiLanguage } from '../i18n.js';
 import { say } from './say.js';
 import { partsOf } from './message.js';
 import { situationMessage } from './situation.js';
-import { SETUP_REPAIRS, needsWrite, repairIdsFor } from './setup-repairs.js';
+import { SETUP_REPAIRS, SETUP_REPAIRS_DESKTOP, needsWrite, repairIdsFor } from './setup-repairs.js';
+import { hostWords } from '../host-copy.js';
 import { VC_REDIST_URL, fixFor } from '../mineru-install-flow.js';
 import { localFix } from '../live-local-flow.js';
 import { loopbackFix } from '../live-loopback-flow.js';
@@ -18,6 +19,7 @@ import { loopbackFix } from '../live-loopback-flow.js';
 
 const PDF_TAIL = '如果我急着导入 PDF，也可以先帮我把转换结果写到工作区的 studyhub-work/ 下再用 study_materials 的 document.import 导入。';
 const AUDIO_TAIL = '如果我急着处理已有录音，也可以先问我是否改用云端转写，再用 study_audio 的 audio.import 导入。';
+const PDF_TAIL_DESKTOP = '如果我急着导入 PDF，也可以先帮我把转换结果写到学习库文件夹里的 studyhub-work/ 下再用 study_materials 的 document.import 导入。';
 const EXCEPTION = '（读 library.context 和「做法」里导入的备选是仅有的例外）';
 const UNSUPPORTED_PRESS = Object.freeze({
   'live-local': '这台电脑跑不了它，没有按钮可点：课堂实录请用 Gemini，或课后在「音频转写」里导入录音',
@@ -26,6 +28,9 @@ const UNSUPPORTED_PRESS = Object.freeze({
 
 /* The names of each card's own controls: install (the primary one of a tool that is not there), repair, uninstall, move (the location), where the download
    source is chosen (none: the tool has no other source). */
+// The desktop's own: a restart of the companion is the card's 重试启动, and there is no separate browser window to share a tab from.
+const DESKTOP_UNSUPPORTED_PRESS = Object.freeze({ ...UNSUPPORTED_PRESS, 'live-loopback': '这台电脑跑不了它，没有按钮可点：请改用「麦克风」' });
+
 const SETUP_TOOLS = Object.freeze({
   mineru: {
     label: 'MinerU', area: 'PDF 转换设置', goal: '排查本机 MinerU 的报错并解决', tail: PDF_TAIL, place: '「设置 › PDF 转换」',
@@ -54,6 +59,10 @@ const REPAIRS = '修复：按「情况」里 code 的这个原因，你可以做
 const REPAIRS_UNKNOWN = '修复：「情况」里的 code 不在已知清单里：先查清原因，只做和它直接有关、能撤回的修复，拿不准的先问我。';
 const PERMISSION = '权限：命令被文件权限拒绝时，不要放弃，也不要把命令丢给我自己敲；告诉我在主会话输入框左下角的权限菜单里选「完全权限」（每个会话单独设置，StudyHub 替我切不了），再重试同一步。';
 const BOUNDARY = '边界：修复时不要读取或修改学习库{1}和 DSH 自己的设置，不要动与这次修复无关的文件，不要保存或打印任何密钥，不要改这个工具自己的设置（例如它的配置文件或 config 命令），不要改系统设置（PATH、注册表、防火墙、代理、执行策略、杀毒软件），不要提权；要管理员权限、或在「完全权限」下还是被拒绝时，停下来告诉我。不要自己安装、卸载这个工具，也不要启动或停止它的服务；这些只能由我在{0}里点按钮完成。';
+// The desktop edition has no main chat and no DSH: its prompt is pasted into an outside AI (host: 'desktop', set by ui/install/DiagnosticActions.jsx).
+const PERMISSION_DESKTOP = '权限：命令被文件权限拒绝时，不要放弃，也不要把命令丢给我自己敲；告诉我被拒绝的是哪一步、哪个路径，以及在你这个工具里怎么放开这一步的权限（不要提权），我放开后再重试同一步。';
+const BOUNDARY_DESKTOP = '边界：修复时不要读取或修改学习库{1}和 StudyHub 自己的设置，不要动与这次修复无关的文件，不要保存或打印任何密钥，不要改这个工具自己的设置（例如它的配置文件或 config 命令），不要改系统设置（PATH、注册表、防火墙、代理、执行策略、杀毒软件），不要提权；要管理员权限、或放开权限后还是被拒绝时，停下来告诉我。不要自己安装、卸载这个工具，也不要启动或停止它的服务；这些只能由我在{0}里点按钮完成。';
+const DONE_PERMISSION_DESKTOP = '；如果这次放开过权限，最后提醒我改回去';
 const NEVER = '不要：没问过我就装软件；删除或覆盖我的原文件；改 StudyHub 设置（需要时让我去设置页）。';
 const DONE = '做完：用几句话告诉我：原来哪里不对、你改了什么、回 StudyHub 点哪个按钮（{0}）、点完会看到什么，以及再出同样的错时要把什么发回来{1}。';
 const DONE_PERMISSION = '；最后提醒我把权限换回原来的选项';
@@ -85,6 +94,11 @@ const EXTENSION_PRESS = Object.freeze({
   'extension-update-failed': '再点一次「更新检索扩展」',
 });
 const EXTENSION_PRESS_INDEX = '再点一次建立索引的按钮';
+const DESKTOP_EXTENSION_PRESS = Object.freeze({
+  ...EXTENSION_PRESS,
+  'companion-not-started': '先点「重试启动」，卡片还显示出错的话再点「修复」',
+  'retrieval-index-unavailable': '重新打开 StudyHub 后这张卡片会自己消失；还在的话点「修复」',
+});
 
 /** The card's controls for this failure: { fix, check } as Chinese labels ('' when it has none): the check control first, the fix button if the card still shows the error.
  *  `installedBy` 'other': a MinerU StudyHub did not install, whose card offers no permission repair (fixFor with `ours` false, #942). */
@@ -109,8 +123,9 @@ function controlsOf(tool, spec, { code, status, external, source, attempts, inst
 
 /** What to press back in StudyHub, as one phrase in `language`. */
 function pressPhrase(tool, spec, input, language) {
-  if (tool === 'retrieval-extension') return say(language, Object.hasOwn(EXTENSION_PRESS, input.code) ? EXTENSION_PRESS[input.code] : EXTENSION_PRESS_INDEX);
-  if (input.code === 'unsupported' && Object.hasOwn(UNSUPPORTED_PRESS, tool)) return say(language, UNSUPPORTED_PRESS[tool]);
+  const extension = input.desktop ? DESKTOP_EXTENSION_PRESS : EXTENSION_PRESS, unsupported = input.desktop ? DESKTOP_UNSUPPORTED_PRESS : UNSUPPORTED_PRESS;
+  if (tool === 'retrieval-extension') return say(language, Object.hasOwn(extension, input.code) ? extension[input.code] : EXTENSION_PRESS_INDEX);
+  if (input.code === 'unsupported' && Object.hasOwn(unsupported, tool)) return say(language, unsupported[tool]);
   // The card's own fix is the one button for this code: StudyHub's permission repair (it resets the files itself, #942), or for another MinerU a restart
   if (tool === 'mineru' && input.code === 'home-permissions') return say(language, PRESS_FIX, [say(language, controlsOf(tool, spec, input).fix)]);
   const ids = repairIdsFor(tool, input.code, input.installedBy), { fix, check } = controlsOf(tool, spec, input);
@@ -126,35 +141,38 @@ function repairsLine(tool, spec, input, language) {
   // {6}: the card's own fix for this failure, the same button the closing line names
   const cardFix = tool === 'mineru' ? controlsOf(tool, spec, input).fix : '';
   const values = [VC_REDIST_URL, ...['install', 'repair', 'uninstall', 'move', 'source'].map(key => (spec[key] ? say(language, spec[key]) : '')), cardFix ? say(language, cardFix) : ''];
-  return say(language, REPAIRS, [partsOf(language, ids.map(id => say(language, SETUP_REPAIRS[id], values)))]);
+  return say(language, REPAIRS, [partsOf(language, ids.map(id => say(language, hostWords(!input.desktop, SETUP_REPAIRS[id], SETUP_REPAIRS_DESKTOP[id]), values)))]);
 }
 
 /**
  * input: { tool ('mineru' | 'marker' | 'live-local' | 'live-loopback' | 'retrieval-extension'), status, stage, code, summary,
- *   folder, tier, model, source, python, version, command, external, course, attempts, log, installedBy ('studyhub' | 'other': who installed the tool; MinerU only) }.
+ *   folder, tier, model, source, python, version, command, external, course, attempts, log, installedBy ('studyhub' | 'other': who installed the tool; MinerU only),
+ *   host ('desktop': StudyHub Desktop, so the prompt names no main chat and no DSH) }.
  */
 export function setupFailedPrompt({
   tool = 'mineru', status = '', stage = '', code = '', summary = '', folder = '', tier = '', model = '',
-  source = '', python = '', version = '', command = '', external = '', course = '', attempts = '', log = '', installedBy = '',
+  source = '', python = '', version = '', command = '', external = '', course = '', attempts = '', log = '', installedBy = '', host = '',
 } = {}, language = getUiLanguage()) {
+  const desktop = host === 'desktop';
   const key = Object.hasOwn(SETUP_TOOLS, tool) ? tool : 'mineru';
   const spec = SETUP_TOOLS[key];
   const error = [summary, log].filter(Boolean).join('\n\n');
   const writes = needsWrite(key, code, installedBy);
-  const failure = { code, status, external, source, attempts, installedBy };
+  const failure = { code, status, external, source, attempts, installedBy, desktop };
+  const tail = desktop && spec.tail === PDF_TAIL ? PDF_TAIL_DESKTOP : spec.tail;
   // The notes only name things from the tables above; the failure's own fields (code, stage, log…) stay in the data fence.
   return situationMessage({
     area: spec.area,
     goal: spec.goal,
     context: spec.tail ? 'imports' : '', // only the tools with an import fallback read the library's imports area
-    how: say(language, HOW) + (spec.tail ? say(language, spec.tail) : ''), // (an English tail starts with its space)
+    how: say(language, HOW) + (tail ? say(language, tail) : ''), // (an English tail starts with its space)
     hints: [
       repairsLine(key, spec, failure, language),
-      ...(writes ? [say(language, PERMISSION)] : []),
-      say(language, BOUNDARY, [say(language, spec.place), spec.tail ? say(language, EXCEPTION) : '']),
+      ...(writes ? [say(language, desktop ? PERMISSION_DESKTOP : PERMISSION)] : []),
+      say(language, desktop ? BOUNDARY_DESKTOP : BOUNDARY, [say(language, spec.place), spec.tail ? say(language, EXCEPTION) : '']),
     ],
     never: say(language, NEVER),
-    report: say(language, DONE, [pressPhrase(key, spec, failure, language), writes ? say(language, DONE_PERMISSION) : '']),
+    report: say(language, DONE, [pressPhrase(key, spec, failure, language), writes ? say(language, desktop ? DONE_PERMISSION_DESKTOP : DONE_PERMISSION) : '']),
     facts: { tool: spec.label, status, stage, code, folder, tier, model, source, python, version, command, external, course, installedBy },
     error,
   }, language);
