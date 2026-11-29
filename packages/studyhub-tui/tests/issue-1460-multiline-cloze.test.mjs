@@ -531,4 +531,45 @@ describe('#1460 — Multi-line code-block cloze detection, display, input & grad
       stdout.destroy();
     }
   });
+
+  test('12. A CRLF fenced code cloze is a multi-line code blank in the TUI exactly as in lib (#1496)', () => {
+    const lf = '补全：\n```python\nfor x in xs:\n    {{b1}}\n```\n复杂度 {{b2}}';
+    for (const text of [lf.replace(/\n/g, '\r\n'), lf.replace(/\n/g, '\r')]) {
+      assert.deepEqual([...codeBlockBlankLangs(text).entries()], [...libCodeBlockBlankLangs(text).entries()]);
+      assert.deepEqual([...codeBlockBlankLangs(text).entries()], [['b1', 'python']]);
+      const { blanks } = resolveClozeBlanks({ cloze: { text, blanks: [{ id: 'b1' }, { id: 'b2' }] } });
+      assert.equal(blanks[0].inCodeBlock, true);
+      assert.equal(blanks[0].codeLang, 'python');
+      assert.equal(blanks[1].inCodeBlock, undefined);
+      // The reveal draws the code answer as code (no literal ** and the block indentation), not as a prose blank.
+      const solution = { cloze: { answers: [{ id: 'b1', value: 'print(x)' }, { id: 'b2', value: 'O(n)' }] } };
+      const out = formatClozeDisplay(text, blanks, {}, true, solution, true);
+      assert.ok(out.includes('    [#1: print(x)]'), `code blank drawn as code:\n${out}`);
+      assert.ok(!out.includes('**print(x)**'), `code blank must not be bold:\n${out}`);
+      assert.ok(out.includes('[#2: **O(n)**]'), `prose blank keeps its bold answer:\n${out}`);
+    }
+  });
+
+  test('13. A code answer keeps its syntax backticks and is graded as lib gradeCloze grades it (#1496)', () => {
+    const cases = [
+      { text: '```bash\n{{b1}}\n```', expected: 'echo `date`', user: 'echo date' },
+      { text: '```bash\n{{b1}}\n```', expected: 'echo `date`', user: 'echo `date`' },
+      { text: '```js\n{{b1}}\n```', expected: 'const s = `a ${x} b`;', user: 'const s = `a ${x} b`;' },
+      { text: '```js\n{{b1}}\n```', expected: 'const s = `a ${x} b`;', user: 'const s = a ${x} b;' },
+      { text: '```js\n{{b1}}\n```', expected: 'const s = `a`;', user: '```js\r\nconst s = `a`;\r\n```' },
+      { text: '```sql\n{{b1}}\n```', expected: 'SELECT `name` FROM t', user: 'select name from t' },
+      { text: '```sql\n{{b1}}\n```', expected: 'SELECT `name` FROM t', user: 'select `name` from t' },
+      { text: '结论 `{{b1}}`', expected: 'x', user: '`x`' },
+    ];
+    for (const c of cases) {
+      const card = { kind: 'cloze', cloze: { text: c.text, answers: [{ id: 'b1', value: c.expected }] } };
+      const graded = gradeCloze(card, { b1: c.user });
+      const { blanks } = resolveClozeBlanks({ cloze: { text: c.text, blanks: [{ id: 'b1' }] } });
+      const solution = { cloze: { answers: card.cloze.answers } };
+      const out = formatClozeDisplay(c.text, blanks, { b1: c.user }, true, solution, true);
+      assert.equal(out.includes('->'), !graded.correct, `grader=${graded.correct} but display disagrees for ${JSON.stringify(c.user)} vs ${JSON.stringify(c.expected)}:\n${out}`);
+      const diffs = buildClozeBlankDiffs(blanks, { b1: c.user }, null, solution);
+      assert.equal(diffs[0].matched, graded.correct, `diff verdict disagrees with the grader for ${JSON.stringify(c.user)}`);
+    }
+  });
 });
