@@ -35,7 +35,7 @@ export default function GuidancePane({ data, capabilities, storages }) {
   const stored = readGuidanceState(local) !== null;
   const masterOn = guidanceOn(local);
   const context = { ownDeck: !!data && hasOwnDeck(data) };
-  const items = guidanceItemsFor({ experimental: experimentalShown(data), system: !!capabilities?.system, canChat, isDesktop });
+  const items = guidanceItemsFor({ experimental: experimentalShown(data), system: !!capabilities?.system, canChat, isDesktop, needsBookBackup: data?.needsBookBackup });
   const seen = items.filter((item) => itemSeen(item, where));
   const returnable = seen.filter((item) => canComeBack(item, context));
   const muted = (item) => itemMuted(item.id, local);

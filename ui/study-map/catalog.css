@@ -494,7 +494,7 @@
   :is(.study-app, .study-seat) {
     /* The home's course heading is the page's PageHeader (ui-consistency #142). The header frame stays out of the desk's
        rhythm (the desk sets every gap) and the <h1> keeps the course switcher look it had as a bare heading. Tokens only. */
-    .desk > .desk-intro > .course-header { margin: 0; max-width: 100%; }
+    .desk > .course-header { margin: 0; max-width: 100%; }
     .course-header { align-items: center; gap: var(--space-2) var(--space-4); }
     .course-header .course-header__text { flex: 0 1 auto; max-width: 100%; }
     .course-header .course-heading {
@@ -507,13 +507,6 @@
       font-weight: var(--fw-strong);
       letter-spacing: -0.025em;
       line-height: var(--lh-tight);
-    }
-    .desk > .desk-intro > :is(.course-heading, .course-heading-input) { margin: 0; }
-  }
-  @container study (max-width: 760px) {
-    :is(.study-app, .study-seat) {
-      .desk > .desk-intro > .course-header { order: 1; }
-      .desk > .desk-intro > :is(.course-heading, .course-heading-input) { order: 1; }
     }
   }
   @container study (max-width: 520px) {

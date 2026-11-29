@@ -12,7 +12,8 @@ import { PREPARE_STEPS } from './entries-base.js';
 export function planTrip(entry, { page }) {
   const here = entry.page === null || entry.page === page;
   const land = PREPARE_STEPS[entry.prepare]?.land ?? entry.page;
-  return { here, land: here ? null : land, settings: entry.page === 'settings' ? entry.anchors[0] ?? null : null };
+  const settings = entry.page === 'settings' ? entry.anchors[0] : entry.settingsFallback;
+  return { here, land: here ? null : land, settings: settings ?? null };
 }
 
 /** The path as the learner reads it: 「资料 › 打开一份资料 › 工具栏 › 翻译」. */

@@ -3,9 +3,7 @@ import { ui, uiFormat } from '../i18n.js';
 import { readText, writeText } from '../storage.js';
 import { Button, Tooltip } from '../components/index.js';
 
-/* The review book is upgrade-only (docs/review-book.md "Rolling back"), and a release before 3.5 can write empty explanations over a book it cannot read: nothing in this version can
-   stop that release (#487). So the home says once, per library, to keep a copy of the library folder. An older release keeps no record of itself, so "the first start after an
-   upgrade" cannot be told apart: it shows the first time this version sees the library with a book, which for someone new is right after their first book. */
+/* The review book is upgrade-only (docs/review-book.md "Rolling back"). A library retaining notes written before 3.5 gets a one-time reminder to keep a copy. */
 
 /** The key prefix of 知道了, one key per library; 设置 › 引导 reads it (ui/guidance/registry.js, item book.backup). */
 export const BOOK_BACKUP_PREFIX = 'study-book-backup-seen:';
@@ -14,10 +12,10 @@ export const backupSeen = root => readText(keyOf(root), null) !== null;
 /** Remember that it was read; true when it was stored (a write that fails only says it again next time). */
 export const rememberBackupSeen = root => writeText(keyOf(root), '1');
 
-/** bookCourses: the snapshot's courses with a book; root: the library folder. */
-export default function BookBackupHint({ bookCourses, root }) {
+/** `needed` is the snapshot's legacy-book signal. `root` identifies the library for dismissal. */
+export default function BookBackupHint({ needed, root }) {
   const [seen, setSeen] = useState(() => backupSeen(root));
-  if (!bookCourses?.length || seen) return null;
+  if (!needed || seen) return null;
   const done = () => { rememberBackupSeen(root); setSeen(true); };
   return (
     <div className="group-reminder" role="status" data-book-backup="">

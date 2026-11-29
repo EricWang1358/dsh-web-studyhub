@@ -9,7 +9,7 @@ import { build } from 'esbuild';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { boardAction } from '../lib/board.js';
-import { applyBoardAction, selectTodayBoard, shouldLandOnToday } from '../lib/board-model.js';
+import { applyBoardAction, selectTodayBoard } from '../lib/board-model.js';
 
 const require = createRequire(import.meta.url);
 const compiled = await build({
@@ -90,7 +90,7 @@ test('boardAction plannedDate: validates YYYY-MM-DD, keeps unscheduled cards lea
   }
 });
 
-test('selectTodayBoard and shouldLandOnToday: merges daily plan, due/overdue, plannedDate, today-only done cards, and Decision 1 landing rules', () => {
+test('selectTodayBoard: merges daily plan, due/overdue, plannedDate, today-only done cards', () => {
   const today = '2026-10-02';
   const todayNoonIso = new Date(2026, 9, 2, 12, 0, 0).toISOString();
   const yesterdayIso = new Date(2026, 9, 1, 12, 0, 0).toISOString();
@@ -139,42 +139,6 @@ test('selectTodayBoard and shouldLandOnToday: merges daily plan, due/overdue, pl
   );
   assert.deepEqual(projected.done.map((c) => c.id), ['doneToday'], 'only cards finished today stay visible with strikethrough');
   assert.deepEqual(projected.unscheduled.map((c) => c.id), ['plannedFuture', 'backlog']);
-
-  // Decision 1 landing checks:
-  const emptyBoard = { ...board, columns: board.columns.map((col) => ({ ...col, cardIds: [] })), cards: {}, dailyPlanner: { plans: {} } };
-  assert.equal(shouldLandOnToday({ data: { courses: [] }, board: emptyBoard, today }), false);
-  assert.equal(
-    shouldLandOnToday({
-      data: { courses: [{ name: 'CS101', active: true, plan: { version: 1, minutesPerDay: 60 } }] },
-      board: emptyBoard,
-      today,
-    }),
-    true,
-    'active course.plan lands on Today even when board is empty',
-  );
-  assert.equal(
-    shouldLandOnToday({
-      data: { courses: [{ name: 'CS101', active: false, plan: { version: 1, minutesPerDay: 60 } }] },
-      board: emptyBoard,
-      today,
-    }),
-    false,
-    'parked course does not trigger Today landing',
-  );
-  assert.equal(
-    shouldLandOnToday({
-      data: { courses: [{ name: 'CS101', active: true, plan: { version: 1, status: 'paused', minutesPerDay: 60 } }] },
-      board: emptyBoard,
-      today,
-    }),
-    false,
-    'paused course.plan does not trigger Today landing',
-  );
-  assert.equal(
-    shouldLandOnToday({ data: { courses: [] }, board, today }),
-    true,
-    'open Today items trigger Today landing without a course.plan',
-  );
 });
 
 test('SSR UI: TodayView header, tabs, empty state, CardEditor plannedDate, DailyPlan 去今日, and English zero-CJK', () => {

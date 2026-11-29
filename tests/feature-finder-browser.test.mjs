@@ -8,7 +8,7 @@ import { launchChromium } from "../scripts/qa/browser.mjs";
 import { startNavServer } from "../scripts/qa/nav-layout.mjs";
 import { walkFinder } from "../scripts/qa/finder.mjs";
 import { buildPreview } from "../scripts/build.mjs";
-import { mkdtemp } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -27,6 +27,7 @@ test("the finder in a browser: open, search, arrows, Esc, 带我去 onto a setti
   } finally {
     await browser.close();
     await running.close();
+    await rm(dist, { recursive: true, force: true, maxRetries: 20, retryDelay: 150 });
   }
   assert.deepEqual(problems, []);
 });

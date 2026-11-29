@@ -12,6 +12,8 @@ Subtraction: remove the persistent feedback form, the repeated row reasons and l
 
 The whole panel follows one idea: **the card is the only physical object; everything else is type on a desk.** Every new surface should either strengthen that idea or solve a named product problem.
 
+The library desk reads from the course heading to the paper card and then the course details in DOM order. At wide widths the paper sits to the right of the heading and course details. Pending plan consent uses the paper slot once the initial plan read settles. An unfinished practice round gets the slot first. Today’s progress line and the exam-week and weekly reading disclosure sit below the desk. Both book plans are read when the learner opens their shared disclosure. Optional starts, including the current scope's next topic, stay together under 其他开始方式. The library opens by default. Today's task board remains one press away from the progress line, and the top bar offers a practice return only on a detour.
+
 ## Thesis
 
 - Intent: "I know exactly what to do today" — calm, confident, generous (大气).

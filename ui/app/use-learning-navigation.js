@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { ui, uiFormat, errorMessage } from '../i18n.js';
 import { browserStorage } from '../storage.js';
 import { normalizeBoardRoot } from '../../lib/board-model.js';
@@ -11,7 +11,7 @@ import {
 import { ARRIVAL_WAIT_MS, focusOnArrival } from './arrival-focus.js';
 import {
   capturePracticeFrame, clearLastPracticePosition, originKindForDestination, peekPracticeFrame, popPracticeFrame, popToOriginalFrame,
-  pushPracticeFrame, readLastPracticePosition, restorePracticeFrame, rootPracticeFrame, saveLastPracticePosition,
+  pushPracticeFrame, restorePracticeFrame, rootPracticeFrame, saveLastPracticePosition,
 } from '../practice-context-stack.js';
 
 const restoreFallbackText = () => ui('已回到原位置，但没能切回之前的课程。可以在学习库重新切换当前课程。');
@@ -106,9 +106,6 @@ export function useLearningNavigation({ core, lib, nav, session, rootRef }) {
     showWorkflow: nav.show.workflow, showExam: nav.show.exam, showLibrary: nav.show.library, showPage: nav.show.page,
   }), [session.enterRun, session.enterMovedRun, nav.show, setModal]);
 
-  const [lastPracticeVersion, setLastPracticeVersion] = useState(0);
-  const bumpLastPractice = useCallback(() => setLastPracticeVersion((v) => v + 1), []);
-
   const pushPracticeContext = useCallback((overrides = {}) => {
     const { run, state, getLive } = latest.current;
     const entry = getLive?.()?.entry ?? latest.current.entry;
@@ -125,9 +122,8 @@ export function useLearningNavigation({ core, lib, nav, session, rootRef }) {
     setPracticeStack((previous) => pushPracticeFrame(previous, frame));
     setPracticeEnded(null);
     saveLastPracticePosition(safeStorage(), root, frame);
-    bumpLastPractice();
     return frame;
-  }, [bumpLastPractice, refs, setPracticeEnded, setPracticeStack]);
+  }, [refs, setPracticeEnded, setPracticeStack]);
 
   if (nav.leaveReviewRef) {
     nav.leaveReviewRef.current = (nextPage) => {
@@ -148,7 +144,6 @@ export function useLearningNavigation({ core, lib, nav, session, rootRef }) {
     if (!currentRoot || !activeRunId || !activeCardId) return;
     if (activeRunComplete) {
       clearLastPracticePosition(safeStorage(), currentRoot);
-      bumpLastPractice();
       return;
     }
     const { run: currentRun, getLive, entry: fallbackEntry } = latest.current;
@@ -161,9 +156,8 @@ export function useLearningNavigation({ core, lib, nav, session, rootRef }) {
     });
     if (frame) {
       saveLastPracticePosition(safeStorage(), currentRoot, frame);
-      bumpLastPractice();
     }
-  }, [currentRoot, activeRunId, activeRunIndex, activeCardId, activeRunComplete, bumpLastPractice, refs]);
+  }, [currentRoot, activeRunId, activeRunIndex, activeCardId, activeRunComplete, refs]);
 
   const captureContext = useCallback((overrides = {}) => {
     const { page, run, state, getLive } = latest.current;
@@ -362,11 +356,10 @@ export function useLearningNavigation({ core, lib, nav, session, rootRef }) {
     if (result.status === 'ended') {
       setPracticeStack(nextStack);
       clearLastPracticePosition(safeStorage(), refs.dataRef.current?.root || '');
-      bumpLastPractice();
       return false;
     }
     return false;
-  }, [bumpLastPractice, call, guard, refresh, refs, session, setContextTrail, setError, setFocusRequest, setModal, setPracticeEnded, setPracticeStack]);
+  }, [call, guard, refresh, refs, session, setContextTrail, setError, setFocusRequest, setModal, setPracticeEnded, setPracticeStack]);
 
   const returnFromPracticeStack = useCallback(async () => {
     if (!(await draftSaved())) return false;
@@ -389,17 +382,6 @@ export function useLearningNavigation({ core, lib, nav, session, rootRef }) {
     });
     return outcome;
   }, [draftSaved, nav, restoreFromFrame]);
-
-  const resumeLastPractice = useCallback(async () => {
-    let outcome = false;
-    nav.leaving(() => {
-      const root = refs.dataRef.current?.root || '';
-      const saved = readLastPracticePosition(safeStorage(), root);
-      if (!saved) return;
-      outcome = restoreFromFrame(saved, []);
-    });
-    return outcome;
-  }, [nav, refs, restoreFromFrame]);
 
   const dismissPracticeEnded = useCallback(() => setPracticeEnded(null), [setPracticeEnded]);
 
@@ -461,16 +443,10 @@ export function useLearningNavigation({ core, lib, nav, session, rootRef }) {
 
   const trail = lib.state.contextTrail;
   const practiceStack = lib.state.practiceStack || [];
-  // Always read from storage (the one source of truth), never from a copy kept in state: another library or tab can change it while this root is not current.
-  // The version says "storage was written, read it again"; a change of root or of the stack says the same.
-  const lastPractice = useMemo(() => {
-    void lastPracticeVersion;
-    return practiceStack.length === 0 && currentRoot ? readLastPracticePosition(safeStorage(), currentRoot) : null;
-  }, [currentRoot, practiceStack.length, lastPracticeVersion]);
   return { captureContext, rememberContext, contextLabel, openLearningTarget, currentStudyReference, openBoardReference, openBoardWithContext,
     returnFromContext, returnFromDetour, returnToReading, openAudioSources, openSourceAt, verbs,
     practiceStack, practiceTop: peekPracticeFrame(practiceStack), practiceOrigin: rootPracticeFrame(practiceStack),
-    practiceEnded: lib.state.practiceEnded, lastPractice,
-    pushPracticeContext, returnFromPracticeStack, returnToOriginalPractice, resumeLastPractice, dismissPracticeEnded, practiceEndedAgain,
+    practiceEnded: lib.state.practiceEnded,
+    pushPracticeContext, returnFromPracticeStack, returnToOriginalPractice, dismissPracticeEnded, practiceEndedAgain,
     trailLabel: trail.length ? contextLabel(trail.at(-1)) : '', trailPage: trailKindOf(trail.at(-1)), trailPlace: trail.at(-1)?.place || '', hasTrail: trail.length > 0 };
 }

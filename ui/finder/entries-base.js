@@ -29,7 +29,10 @@ export const PREPARE_STEPS = Object.freeze({
   task: { text: '先在「任务」里点开一个任务，这一项在任务的详情里。' },
   'add-dialog': { text: '点「添加资料」，在弹出的窗口里就有这一项。' },
   'live-class': { text: '先在「课堂实录」里开始或打开一场实录，这一项才会出现。' },
-  outline: { text: '在「更多 › 练习与复习 › 总纲」打开当前课程的章节树。' },
+  // `part`: the directions go through this part of the home (ui/lite-view.js); where 简洁版 left it out, the notice says so first (`hidden`) and offers the full view.
+  outline: { text: '先在首页点「总纲」，打开这门课的总纲页。', part: 'home.course-extras', hidden: '现在是简洁版，首页的「总纲」按钮收起了。切回完整版后：' },
+  'home-graph': { text: '有题组时，可在掌握度或学习目录旁打开「图谱」。', part: 'home.catalog-maps', hidden: '简洁版收起了首页的图谱入口。切回完整版即可查看。' },
+  'home-daily-plan': { text: '有自己的题组时，今日学习进度在纸卡下方。', part: 'home.daily-plan', hidden: '简洁版收起了首页的今日学习进度。切回完整版即可查看。' },
   'tool-failed': { text: '本地工具（MinerU、Marker、本地转写、电脑声音组件、检索扩展）安装或启动失败时，出错的那张卡片上才有这一项；没出错时这里没有它。' },
 });
 

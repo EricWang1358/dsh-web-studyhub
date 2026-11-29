@@ -4,18 +4,13 @@ import { Banner, Button, Tooltip } from '../components/index.js';
 import { useStudyBusy } from '../study-context.jsx';
 import { isSamePracticeLocation, peekPracticeFrame } from '../practice-context-stack.js';
 
-/**
- * Fixed top-bar chip (Issue #1319): visible on ANY page when the practice context stack is non-empty,
- * or shows a quiet "继续上次（第 N 题）" chip on startup when a saved position exists in browser storage.
- */
+/** Back to the original question while the learner is on a practice detour. */
 export function PracticeReturnChip({
   stack = [],
   page = '',
   run = null,
   modal = null,
-  lastPractice = null,
   onRestore,
-  onPracticeResume,
 }) {
   const busy = useStudyBusy();
   const top = peekPracticeFrame(stack);
@@ -43,27 +38,9 @@ export function PracticeReturnChip({
           lock={busy}
           onClick={onRestore}
         >
-          {label}
+          <span className="practice-return__label">{label}</span>
         </Button>
       </Tooltip>
-    );
-  }
-
-  if (depth === 0 && page !== 'review' && lastPractice?.runId && lastPractice?.cardId && !lastPractice.runComplete && typeof onPracticeResume === 'function') {
-    const questionNum = (lastPractice.index || 0) + 1;
-    return (
-      <Button
-        variant="quiet"
-        size="sm"
-        iconEnd="arrow-right"
-        className="practice-resume-btn"
-        data-practice-resume-chip=""
-        data-usage="review.practice-resume"
-        lock={busy}
-        onClick={onPracticeResume}
-      >
-        {uiFormat('继续上次（第 {0} 题）', [questionNum])}
-      </Button>
     );
   }
 

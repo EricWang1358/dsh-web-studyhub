@@ -26,7 +26,9 @@ import HomeActivity, { HomeDrafts } from "./study-map/HomeActivity.jsx";
 import DeskIntro from "./study-map/DeskIntro.jsx";
 import TodayCard from "./study-map/TodayCard.jsx";
 import RereadLine from "./study-map/RereadLine.jsx";
-import NextStepCard from "./study-map/NextStepCard.jsx";
+import CourseHeading from "./study-map/CourseHeading.jsx";
+import OutlineEntry from "./study-map/OutlineEntry.jsx";
+import { HomeDailyProgress } from "./DailyPlan.jsx";
 import { nextCardView } from "./study-map/next-card-view.js";
 import { nextStep, nextStepFacts } from "./study-map/next-step.js";
 import { useNextCardDismissal } from "./study-map/next-dismiss.js";
@@ -66,7 +68,7 @@ import LiteViewLine from "./study-map/LiteViewLine.jsx";
                     line's own verbs to the ones taken from `actions` (see FirstRunLine). 'page' is the whole home (the line, with the runs of its third step);
                     'compact' puts the line's card in the today slot; `plan` is the third step's summary and estimate (useFirstDeck). Left out, the line is the
                     compact card. */
-export default function StudyMap({ data, actions = {}, setupHandlers, notebooks, reveal, onRevealed, firstRun, children }) {
+export default function StudyMap({ data, actions = {}, setupHandlers, notebooks, reveal, onRevealed, firstRun, daily, children }) {
   const { call, act, host, openModal } = useStudy();
   const app = useContext(AppContext) || {};
   const publishDraft = app.drafts?.publishAndPractice;
@@ -110,7 +112,7 @@ export default function StudyMap({ data, actions = {}, setupHandlers, notebooks,
   // After a generation starts, land with its progress card in view (P26).
   useEffect(() => {
     if (!reveal) return;
-    pageRef.current?.scrollIntoView?.({ block: "start" });
+    (activityRef.current || pageRef.current)?.scrollIntoView?.({ block: "start" });
     onRevealed?.();
   }, [reveal]); // eslint-disable-line react-hooks/exhaustive-deps
   const [search, setSearch] = useState(""),
@@ -168,7 +170,14 @@ export default function StudyMap({ data, actions = {}, setupHandlers, notebooks,
   const nextView = !line.show && next.surface === "card" && (ownDeck || next.id === "draft")
     ? nextCardView(next.id, nextFacts, { plan: home.plan, today: home.todayAction, openDraft, viewDrafts: revealDrafts, generate: generateFromSources, wrong: onWeakPoints, exam: onOpenExamBook, modelSettings: openModelSettings, settingsLabel })
     : null;
-  const showNext = !!nextView && liteShowsNext(lite, nextView.id) && !nextDismissed, nextHasButton = showNext && !!nextView.action;
+  const guidance = nextView && liteShowsNext(lite, nextView.id) && !nextDismissed ? nextView : null;
+  const dailyOn = daily?.showProposal && !line.show && !resumeOpen && !nextDismissed;
+  // Hold the paper slot while the day first loads, so a saved proposal does not change a visible Start button under the pointer.
+  const dailyLoading = !!dailyOn && !daily.plan.state && !daily.plan.error;
+  const proposed = dailyOn ? daily.plan.state?.proposal : null;
+  const proposal = proposed?.items.length ? proposed : null;
+  const alternateAction = (proposal || (guidance?.action && guidance.action.label !== home.plan.action?.label)) && !home.plan.action?.disabled
+    ? home.plan.action : undefined;
   const shownDraftIds = new Set(visibleJobs.map((job) => job.draftId).filter(Boolean));
   const autoOpenDrafts = !activeJobs.length && nextFacts.drafts.draftIds.some((id) => !shownDraftIds.has(id)) && (next.id === "draft" || !ownDeck || !today.size || !!today.ahead);
   // 出第一组题 runs the request itself (firstRun.on.generate, the app's); without it the step offers only 改题型和题数, which opens 创建题组 with the materials ticked.
@@ -195,20 +204,22 @@ export default function StudyMap({ data, actions = {}, setupHandlers, notebooks,
   return (
     <section className="page library-page map-page" ref={pageRef}>
       {lead}
-      {showNext && <NextStepCard view={nextView} onDismiss={dismissNext} />}
+      <div className="desk" data-tour="home-hero">
+        <CourseHeading data={data} headline={home.headline} onFocus={onFocus} onCourseSettings={onCourseSettings}
+          aside={shows("home.course-extras") && home.route?.chapters?.length && onShowOutline ? <OutlineEntry onShowOutline={onShowOutline} /> : undefined} />
+        {line.show
+          ? <div className="today-stack" data-depth={0} data-tour="home-today"><FirstRunLine line={line} form="compact" todayLabel={home.todayLabel} on={lineOn} plan={firstRun?.plan} /></div>
+          : <TodayCard plan={home.plan} todayLabel={home.todayLabel} guidance={guidance} onDismiss={dismissNext} daily={daily} loading={dailyLoading} proposal={proposal} />}
+        <DeskIntro data={data} home={home} mastery={mastery} start={start} resume={resume} endRun={endRun} alternateAction={alternateAction}
+          onCourseSettings={onCourseSettings} onGenerateFocus={onGenerateFocus} onOpenMasteryMap={onOpenMasteryMap} lite={lite}
+          reread={line.show ? null : <RereadLine data={data} />} />
+      </div>
+      {daily && <HomeDailyProgress plan={daily.plan} onBoard={daily.onBoard} />}
       {children}
       <HomeActivity sectionRef={activityRef} jobs={visibleJobs} drafts={drafts} data={data} modelReady={modelReadiness(data).ready}
         start={start} manage={manage} openDraft={openDraft} openAgent={host.openAgent} cancelJob={cancelJob} dismissJob={dismissJob}
         retryGeneration={retryGeneration} openModelSettings={openModelSettings} topUpDraft={topUpDraft} />
-      {/* 课程准备: what is done once per course, above the day's work while it is open and one quiet line after; it waits until the learner has published a deck of their own. */}
       {shows("home.setup") && hasOwnDeck(data) && <SetupChecklist key={`${data.root}:${data.focus?.course ?? ""}`} data={data} on={setupHandlers} />}
-      <div className={"desk" + (home.plan.kind === "empty" ? " is-empty" : "") + (lite ? " is-lite" : "")} data-tour="home-hero">
-        <DeskIntro data={data} home={home} mastery={mastery} start={start} resume={resume} endRun={endRun}
-          onFocus={onFocus} onCourseSettings={onCourseSettings} onGenerateFocus={onGenerateFocus} onShowOutline={onShowOutline} onOpenMasteryMap={onOpenMasteryMap} lite={lite} nextShown={showNext} />
-        {line.show
-          ? <div className="today-stack" data-depth={0} data-tour="home-today"><FirstRunLine line={line} form="compact" todayLabel={home.todayLabel} on={lineOn} plan={firstRun?.plan} /></div>
-          : <TodayCard plan={home.plan} todayLabel={home.todayLabel} quiet={nextHasButton} extra={<RereadLine data={data} />} />}
-      </div>
       {shows("home.desk-play") && <LazyDeskPlayStrip key={data.root} data={data} onPracticeDeck={(deckId) => start?.({ mode: "path", scope: [{ deckId }] })} />}
       {/* 待发布 sits under the day's work; it opens on its own when unpublished drafts wait and today's round is empty or finished. */}
       <HomeDrafts drafts={drafts} data={data} modelReady={modelReadiness(data).ready} openDraft={openDraft} topUpDraft={topUpDraft} defaultOpen={autoOpenDrafts} />
@@ -226,7 +237,7 @@ export default function StudyMap({ data, actions = {}, setupHandlers, notebooks,
         addSource={addSource} createManual={createManual} importLibrary={importLibrary} manage={manage} onShowGraph={!deskGraph ? onShowGraph : undefined}
         maps={shows("home.catalog-maps")} />
       {shows("home.topic-groups") && <TopicGroupReminder grouping={data.topicGrouping} root={data.root} />}
-      <BookBackupHint bookCourses={data.bookCourses} root={data.root} />
+      <BookBackupHint key={`book-backup:${data.root}`} needed={data.needsBookBackup} root={data.root} />
       <MergeSuggestions merge={merge} />
       {data.decks.length > 0 && <CatalogToolbar search={search} onSearch={setSearch} showArchived={showArchived}
         onToggleArchived={() => { setShowArchived((value) => !value); tree.clearSelection(); }} />}

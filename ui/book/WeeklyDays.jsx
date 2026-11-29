@@ -7,7 +7,7 @@ import { upcomingDays } from './plan-model.js';
 
 /* The daily part of a WEEKLY 备考计划 (深度定制, lib/plan-weekly.js; `schedule.weekly`): the line 「本周：第 3–4 章」, what is owed from earlier weeks, today's day (the same day
    component as everywhere) and the next days. There is no exam to hand over to: a plan by chapters per week runs to its last week. The same block is under the book's plan
-   section and on the home (ui/book/WeeklyCard.jsx).
+   section and on the home (ui/book/HomeBookPlans.jsx).
    answer: the course.plan answer; schedule: its schedule; course; `handlers` are CrunchDay's (onRead, onPractice, onMarkRead, onFlip, onMockStarted). */
 
 export const weeklyPoints = (answer, day) => { const byId = new Map((answer.points || []).map(point => [point.id, point])); return (day?.points || []).map(id => byId.get(id)).filter(Boolean); };

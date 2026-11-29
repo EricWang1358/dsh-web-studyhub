@@ -139,7 +139,7 @@
   }
   .study-app[data-craft='refined'] .brand small,
   .study-app[data-craft='refined'] .nav-count,
-  .study-app[data-craft='refined'] .top-status,
+  .study-app[data-craft='refined'] .environment-status,
   .study-app[data-craft='refined'] .section-heading h2 span,
   .study-app[data-craft='refined'] .map-legend,
   .study-app[data-craft='refined'] .mastery-value,
@@ -150,8 +150,6 @@
   .study-app[data-craft='refined'] .resume > span:last-child,
   .study-app[data-craft='refined'] .desk-mastery-label,
   .study-app[data-craft='refined'] .desk-mastery-all,
-  .study-app[data-craft='refined'] .desk-next-label,
-  .study-app[data-craft='refined'] .desk-next-topic small,
   .study-app[data-craft='refined'] .today-card-head,
   .study-app[data-craft='refined'] .wb-filter-result,
   .study-app[data-craft='refined'] .question-toolbar .tool-icon {

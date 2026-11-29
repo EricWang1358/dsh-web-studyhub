@@ -20,13 +20,11 @@ import { SampleBanner } from '../Welcome.jsx';
 import { firstRunLine } from '../first-run/line.js';
 import { useFirstDeck } from '../first-run/use-first-deck.js';
 import WrongBook from '../WrongBook.jsx';
-import { refKey } from '../wrongbook-model.js';
-import DailyPlan, { RelatedTasks } from '../DailyPlan.jsx';
+import { RelatedTasks } from '../DailyPlan.jsx';
 import Sources from '../Sources.jsx';
 import { keepBook } from '../book/model.js';
 import { keepOutline } from '../outline/model.js';
-import CrunchCard from '../book/CrunchCard.jsx';
-import WeeklyCard from '../book/WeeklyCard.jsx';
+import HomeBookPlans from '../book/HomeBookPlans.jsx';
 import BookInlineRun from './modals/BookInlineRun.jsx';
 import Manage from '../Manage.jsx';
 import Settings, { backupFileName } from '../Settings.jsx';
@@ -91,11 +89,14 @@ function LibraryView() {
     generate: firstDeck.start, tune: (sourceIds) => intents.goGenerate({ sourceIds, remember: true }),
     recheck: core.refresh, openModelSettings: settingsEntry.openModelSettings,
     startSample: tour.loadSampleAndTour, later: tour.hideWelcome } } : undefined;
+  const showDaily = liteShows(lite, 'home.daily-plan') && !linePage && pageAvailable(data, 'review') && hasOwnDeck(data);
+  const daily = showDaily ? { plan: dailyPlan, showProposal: !tour.tourStep, modelReady: data.model?.ready !== false, openModelSettings: settingsEntry.openModelSettings,
+    onBoard: pageAvailable(data, 'board') ? () => { set.setBoardView('today'); nav.navigate('board'); } : undefined } : null;
   return (
     <>
       {/* While 载入示例并开始导览 loads the sample, the banner waits: the tour's home replaces the line as a whole, nothing slides in above the line first. */}
       {data.sample?.loaded && !(linePage && tour.sampleForTour) && <SampleBanner sample={data.sample} busy={busy || tour.sampleBusy} onTour={() => tour.startTour({ restart: true })} onRemove={() => tour.setRemovingSample(true)} />}
-      <StudyMap data={data} setupHandlers={createSetupHandlers({ data, nav, set, intents, drafts, settingsEntry })} notebooks={notebooks} firstRun={firstRun}
+      <StudyMap data={data} daily={daily} setupHandlers={createSetupHandlers({ data, nav, set, intents, drafts, settingsEntry })} notebooks={notebooks} firstRun={firstRun}
         reveal={intents.revealHome} onRevealed={() => intents.setRevealHome(0)}
         actions={{
           start: intents.startReview, confirmStart: intents.confirmStart, resume: intents.openRun, manage: intents.openDeck, removeDeck: (id, options) => set.setRemovingDeck({ id, root: data.root, ...options }),
@@ -123,11 +124,8 @@ function LibraryView() {
           onGenerateFocus: (topics, course) => intents.goGenerate({ genPatch: (cur) => ({ ...cur, ...(course ? { course } : {}), focus: appendFocus(cur.focus, topics) }), remember: true }),
           onShowOutline: pageAvailable(data, 'outline') ? () => nav.navigate('outline') : undefined,
         }}>
-        {liteShows(lite, 'home.daily-plan') && !linePage && pageAvailable(data, 'review') && hasOwnDeck(data) && <DailyPlan key={`${data.root}:${dailyPlan.date}`} plan={dailyPlan} primaryAction={false}
-          onBoard={() => { set.setBoardView('today'); nav.navigate('board'); }}
-          modelReady={data.model?.ready !== false} openModelSettings={settingsEntry.openModelSettings} autoPropose={!tour.tourStep} />}
-        {!linePage && pageAvailable(data, 'book') && <CrunchCard data={data} onOpenBook={openCrunchBook} onPractice={practiseCrunch} onExamRun={startMock} />}
-        {liteShows(lite, 'home.weekly-card') && !linePage && pageAvailable(data, 'book') && <WeeklyCard data={data} onOpenBook={openCrunchBook} onPractice={practiseCrunch} onExamRun={startMock} />}
+        {!linePage && pageAvailable(data, 'book') && <HomeBookPlans data={data} showWeekly={liteShows(lite, 'home.weekly-card')}
+          key={data.root} onOpenBook={openCrunchBook} onPractice={practiseCrunch} onExamRun={startMock} />}
         <RecoveryBanner />
       </StudyMap>
     </>
