@@ -222,6 +222,27 @@ test('BookFile citePreviewFor formats two-line quote + source preview for citati
   assert.match(fileHtml, /class="[^"]*\bmd-cite__mark\b[^"]*"/);
 });
 
+test('#1846: parked book text keeps its AI explanation and opens both numeric and relabelled citations', () => {
+  const text = [
+    '普通出处[^1]和迁移出处[^h5m-注]。',
+    '',
+    '<!-- sh:ai id=a1 at=h:h5 state=kept -->',
+    '这是保留的解释。[^1-f1]',
+    '<!-- /sh:ai -->',
+    '',
+    '[^1]: [「第一段」](studyhub://source/s1) · 课件',
+    '[^h5m-注]： [「第二段」](studyhub://source/s2) · 讲义',
+    '[^1-f1]: [「第三段」](studyhub://source/s3)',
+  ].join('\n');
+  assert.deepEqual([...ui.citesOf(text).keys()], [1, 'h5m-注', '1-f1']);
+  assert.equal(ui.citeTitlesOf(text).get('h5m-注'), '讲义');
+  const fileHtml = render(h(ui.BookFile, { text, hid: 'unplaced', handlers }));
+  assert.match(fileHtml, /这是保留的解释/);
+  assert.doesNotMatch(fileHtml, /sh:ai/);
+  assert.match(fileHtml, /看原文 h5m-注/);
+  assert.match(fileHtml, /看原文 1-f1/);
+});
+
 test('BookPage Ctrl/Cmd+F shortcut selection prefill and BookToc two-stage Escape (#23)', () => {
   // 1. Ctrl/Cmd+F predicate & BookPage read-mode gating
   assert.equal(ui.isBookFindShortcut({ ctrlKey: true, key: 'f' }), true);
