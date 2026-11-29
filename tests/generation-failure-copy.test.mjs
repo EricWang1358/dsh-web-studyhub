@@ -28,7 +28,7 @@ test("a quality-review failure never blames the sources", () => {
     assert.match(zh.hint, /提示或题干泄露了答案/, "the real categories, from the same labels as the draft page");
     assert.match(zh.hint, /选项质量不合格/);
     assert.match(zh.hint, hasDraft ? /为没覆盖的部分补题/ : /可以再试一次/, "a next step that applies");
-    assert.match(zh.hint, /出题偏好/);
+    assert.match(zh.hint, hasDraft ? /设置 › 出题与笔记偏好/ : /出题偏好/, "the place as the settings list names it; the plain-words line points at the 出题偏好 section");
     const en = inLanguage("en", () => m.describeFailure(REVIEW_FAILURE, { hasDraft }));
     assert.doesNotMatch(en.title + en.hint, han);
     assert.doesNotMatch(en.title + en.hint, /too short/i);
