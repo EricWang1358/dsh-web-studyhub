@@ -3,8 +3,7 @@ import { ui, uiFormat } from '../i18n.js';
 import { Banner, Button } from '../components/index.js';
 import { useAppSelector } from './app-context.js';
 import { useStudy, useStudyBusy } from '../study-context.jsx';
-import { hasChatHost } from '../hand-off/use-hand-off.js';
-import { hostWords } from '../host-copy.js';
+import { hasChatHost, hostWords } from '../host-copy.js';
 import { PracticeEndedBanner } from './PracticeReturnChip.jsx';
 
 /* The messages that stay until their cause is gone, all as the one Banner (ui-consistency #87): a recording in progress,

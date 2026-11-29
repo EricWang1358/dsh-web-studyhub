@@ -4,7 +4,7 @@ import { useStudy } from '../study-context.jsx';
 import { handOffText, isHandOff } from '../agent-prompts/index.js';
 import { withExternalCliNote } from '../agent-prompts/message.js';
 import { hasLanguageTail, languageTail } from '../agent-prompts/say.js';
-import { hostWords } from '../host-copy.js';
+import { hasChatHost, hostWords } from '../host-copy.js';
 
 /* 「发给主会话」, the one shared unit (the hand-off plan, section 1): every page that hands work to the main chat goes through here, with an id of the
    registry (ui/agent-prompts/index.js). It only ever fills the chat's input box (the learner presses send), never over what the learner already typed,
@@ -25,7 +25,7 @@ export const COPY_PROMPT_LABEL = '复制提示词';
 export const COPY_PROMPT_RULE = '复制提示词到剪贴板，可粘贴到外部 AI 对话使用。';
 export const COPY_PROMPT_MENU_HINT = '复制提示词到剪贴板';
 export const COPY_PROMPT_RECEIPT_LINE = '已复制提示词，可粘贴到任意 AI 对话';
-export const hasChatHost = (host) => host?.capabilities?.chat !== false;
+export { hasChatHost };
 
 /**
  * The receipt of each outcome: its title (the seal's character is in it: 填 留 复 手), the one line under it, its one action and how long it stays (ms; 0:

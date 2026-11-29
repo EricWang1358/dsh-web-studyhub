@@ -1,4 +1,9 @@
 {
+  "校对和翻译由 StudyHub 设置的生成模型完成": "Proofreading and translation were done by the generation model set in StudyHub",
+  "文字处理由 StudyHub 设置的生成模型完成": "The text was processed by the generation model set in StudyHub",
+  "下限按固定估算；上限按 DeepSeek 公布的换算（中文每字约 0.6 token，英文每字符约 0.3）。": "The lower end uses a fixed estimate; the upper end uses DeepSeek’s published conversion (about 0.6 token per Chinese character, 0.3 per English character).",
+  "「今日」和近 7 日按你所在时区的日期；Gemini 免费额度按太平洋时间的额度日计算。从启用此统计起记录模型请求，包含失败及重试。课堂实时音频与生成模型的 Token 不计入。": "“Today” and the last 7 days follow the dates of your time zone; Gemini’s free quota is counted by the Pacific-time quota day. Model requests are recorded from when this statistic was enabled, including failures and retries. Live class audio and the generation model’s tokens are not counted.",
+  "验证只发一次不含文档的请求；密钥只保存在本机 StudyHub 的设置文件夹里，不进学习库、备份或快照。": "Verifying sends one request without any document; the key is kept only in StudyHub’s settings folder on this computer, never in the study library, a backup or a snapshot.",
   "围绕你上次选错的点做一个 3–4 页交互实验（约 15–30 秒，1–2 次模型调用）；要先配好生成模型。": "Builds a 3–4 page interactive experiment around the point you last got wrong (about 15–30 seconds, 1–2 model calls); a generation model has to be set up first.",
   "桌面版里没有对话可以贴题；用不到时点「停止录题」。": "The desktop app has no chat to paste questions into; choose “Stop recording” when you do not need it.",
   "学习流已退役，现由每门课的「学法」替代；此前的学习记录保留供随时查阅。": "Study flows are retired; each course’s “Learning method” replaces them, and earlier records are kept for reference.",

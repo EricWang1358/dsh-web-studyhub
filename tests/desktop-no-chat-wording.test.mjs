@@ -6,12 +6,23 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { loadUi } from './helpers/ui-module.mjs';
 import { inApp } from './helpers/fake-app.mjs';
+import { jobContract } from '../lib/job-contract.js';
 
 const h = React.createElement;
 const m = await loadUi(`
   export { TOUR_STEPS, availableTourSteps, tourStepCopy } from './ui/tour/steps.js';
   export { default as FocusIntakeDialog } from './ui/FocusIntakeDialog.jsx';
   export { default as BookBackupHint } from './ui/study-map/BookBackupHint.jsx';
+  export { default as TaskConsole } from './ui/tasks/TaskConsole.jsx';
+  export { controlItems, appliedText } from './ui/tasks/task-control.js';
+  export { logLines } from './ui/tasks/call-model.js';
+  export { default as LogPanel } from './ui/tasks/LogPanel.jsx';
+  export { methodNote } from './ui/token-usage.js';
+  export { TokenEstimateView } from './ui/TokenUsage.jsx';
+  export { AudioDashboardView } from './ui/AudioDashboard.jsx';
+  export { default as MineruSettings } from './ui/MineruSettings.jsx';
+  export { CONVERT_TEXT } from './lib/contexts/audio/convert-support.js';
+  export { localizeAppMessage } from './lib/application-messages.js';
   export { WrongBookView } from './ui/WrongBook.jsx';
   export { rescueGate } from './ui/wrongbook-model.js';
   export { IngestBanner } from './ui/app/AppBanners.jsx';
@@ -588,6 +599,76 @@ test('历史学习流记录 on the desktop says the course’s 学法 took over,
 test('创建题组 on the desktop has no 在主会话里录题 way in, so its page is not reachable', () => {
   assert.doesNotMatch(render(withHost(DESKTOP_HOST, generatePage(false))), /在主会话里录题/);
   assert.match(render(withHost(DSH_HOST, generatePage(true))), /在主会话里录题/);
+});
+
+/* ── 12. jobs, usage and keys: no DSH, and no conversation to follow ─────────────────────────────────────────────────── */
+
+const audioReview = () => {
+  const contract = { ...jobContract({ type: 'audio-import', id: 'job-1', status: 'complete', filename: 'x', startedAt: '2026-10-08T10:00:00.000Z', finishedAt: '2026-10-08T10:05:00.000Z' }),
+    kind: 'audio-review', detail: { files: [], textProvider: 'host' } };
+  contract.progress.segments = [{ stage: 'proofread', done: 1, total: 1 }];
+  return { id: 'job-1', type: 'audio-import', status: 'complete', contract };
+};
+const consoleOn = (host) => inApp(m, h(m.TaskConsole, { data: { jobs: [audioReview()], drafts: [], decks: [] }, openers: { resultOf: () => null } }),
+  { data: { jobs: [audioReview()] }, host, app: { lib: { taskFocus: null }, canChat: host === DSH_HOST } });
+
+test('任务页 on the desktop: who did the text steps is the generation model set in StudyHub; DSH keeps 由 DSH 模型完成', () => {
+  for (const language of ['zh', 'en']) clean(render(consoleOn(DESKTOP_HOST), language), language, 'TaskConsole audio-review');
+  assert.match(render(consoleOn(DESKTOP_HOST)), /文字处理由 StudyHub 设置的生成模型完成/);
+  assert.match(render(consoleOn(DSH_HOST)), /文字处理由 DSH 模型完成/);
+});
+
+const run = { id: 'g1', status: 'running', deckTitle: 'Deck', requestedTotal: 10, savedCount: 2, startedAt: '2026-10-08T10:00:00.000Z', paused: false,
+  control: { values: { effortPlanning: 'follow' }, limits: { effortPlanning: { type: 'enum', values: ['follow', 'default', 'low', 'high'] } } } };
+const session = { provider: 'p', model: 'some-model', reasoningEffort: 'high' };
+const effortLabels = (env) => m.controlItems(run, session, env)[0].options.map((option) => option.label);
+
+test('即时控制 on a chat-less host: the level follows 模型设置, with or without the model’s own levels; DSH keeps 跟随当前会话', () => {
+  for (const efforts of [null, [{ id: 'low', name: 'Low' }, { id: 'high', name: 'High' }]]) {
+    assert.equal(effortLabels({ canChat: false, efforts })[0], '跟随模型设置');
+    assert.equal(effortLabels({ efforts })[0], '跟随当前会话 · some-model · high');
+  }
+  assert.equal(m.appliedText({ effortPlanning: 'follow' }, [], false), '已生效 · 规划推理 → 跟随模型设置');
+  assert.equal(m.appliedText({ effortPlanning: 'follow' }), '已生效 · 规划推理 → 跟随当前会话');
+});
+
+const changed = { events: [{ id: 'e1', at: '2026-10-08T10:00:00.000Z', level: 'info', code: 'control', args: { changed: { effortPlanning: 'follow' } } }], calls: [] };
+
+test('任务日志 names no conversation on a chat-less host', () => {
+  assert.match(render(withHost(DESKTOP_HOST, h(m.LogPanel, { contract: changed }))), /规划推理 → 跟随模型设置/);
+  assert.match(render(withHost(DSH_HOST, h(m.LogPanel, { contract: changed }))), /规划推理 → 跟随当前会话/);
+});
+
+const tokens = (low) => ({ low, high: low });
+const estimate = { feature: 'classify', uncachedInputTokens: tokens(4800), cacheReadTokens: tokens(0), outputTokens: tokens(400), inputTokens: tokens(4800), totalTokens: tokens(5200),
+  calls: tokens(1), stages: [{ id: 'classify', calls: 1, inputTokens: tokens(4800), outputTokens: tokens(400) }], notes: [] };
+const openEstimate = () => h(m.TokenEstimateView, { state: { status: 'ready', estimate }, defaultOpen: true });
+
+test('用量估算的算法说明 names no DSH on the desktop', () => {
+  desktopClean(openEstimate, 'TokenEstimateView opened');
+  assert.match(render(withHost(DSH_HOST, openEstimate())), /下限按 DSH 的固定估算/);
+  assert.equal(m.methodNote(false), '下限按固定估算；上限按 DeepSeek 公布的换算（中文每字约 0.6 token，英文每字符约 0.3）。');
+  for (const language of ['zh', 'en']) inLanguage(language, () => clean(m.methodNote(false), language, 'methodNote'));
+  assert.equal(m.methodNote(), '下限按 DSH 的固定估算；上限按 DeepSeek 公布的换算（中文每字约 0.6 token，英文每字符约 0.3）。');
+});
+
+const emptyUsage = { providers: [], trend: [], timings: [] };
+const audioPage = () => h(m.AudioDashboardView, { data: emptyUsage, settings: { dailyLimits: {} }, busy: false, refresh: noop, save: noop });
+const cloudMineru = () => h(m.MineruSettings, { initialSettings: { mode: 'cloud', token: { set: false } }, initialLocal: { state: 'not-installed' } });
+
+test('音频用量 and the MinerU key note on the desktop name no DSH; DSH keeps both sentences', () => {
+  const audio = desktopClean(audioPage, 'AudioDashboardView');
+  assert.match(audio.zh, /课堂实时音频与生成模型的 Token 不计入。/);
+  assert.match(render(withHost(DSH_HOST, audioPage())), /课堂实时音频与 DSH Token 不计入。/);
+  const key = desktopClean(cloudMineru, 'MineruSettings cloud');
+  assert.match(key.zh, /密钥只保存在本机 StudyHub 的设置文件夹里，不进学习库、备份或快照。/);
+  assert.match(render(withHost(DSH_HOST, cloudMineru())), /密钥只保存在 DSH 主目录里，不进学习库、备份或快照。/);
+});
+
+test('转换后临时文件没清干净: the library’s sentence names no host and has its English', () => {
+  assert.equal(m.CONVERT_TEXT.cleanupLeft, '临时文件没能全部清理；它们在本机 StudyHub 的工作文件夹里，不在学习库里，之后会自动清除。');
+  const english = m.localizeAppMessage(m.CONVERT_TEXT.cleanupLeft, 'en');
+  assert.doesNotMatch(english, /[㐀-鿿]|DSH/);
 });
 
 /* ── the guard ───────────────────────────────────────────────────────────────────────────────────────────────────────── */

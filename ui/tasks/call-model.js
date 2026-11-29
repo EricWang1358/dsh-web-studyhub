@@ -212,7 +212,7 @@ export const batchReason = (batch) => (batch.reason === 'error' ? batch.message 
 const batchText = (args, text) => (args.status === 'ok' ? uiFormat('备好 {0} 道定制题', [args.passed ?? 0]) : batchReason({ status: args.status, reason: args.reason, message: text }));
 
 /** One event of the log as a sentence (the codes the backend records, translated here). */
-export function eventText(event) {
+export function eventText(event, { canChat = true } = {}) {
   const a = event.args || {};
   switch (event.code) {
     case 'status': return ['failed', 'interrupted'].includes(a.status) && event.text ? uiFormat('{0}：{1}', [STATUS_WORD(a.status), event.text]) : STATUS_WORD(a.status) || event.text || '';
@@ -223,7 +223,7 @@ export function eventText(event) {
     case 'rate-limit': return uiFormat('槽 {0} 被限流，{1} 秒后重试', [a.slot ?? '—', a.seconds ?? '—']);
     case 'concurrency': return uiFormat('同时调用数从 {0} 调到 {1}（设置为 {2}）', [a.from, a.to, a.limit]);
     case 'throttle': return a.reason === 'rate-limit' ? uiFormat('模型限流，同时调用数降到 {0}（设置为 {1}）', [a.concurrency, a.configured]) : uiFormat('限流已缓解，同时调用数回到 {0}', [a.concurrency]);
-    case 'control': return appliedText(a.changed);
+    case 'control': return appliedText(a.changed, [], canChat);
     case 'paused': return ui('已暂停：没有调用在进行');
     // 要求并行 (lib/job-parallel.js): started beside the queue, sent back to it by a model error, and gone on by itself.
     case 'parallel-started': return ui('已要求并行：不再等前面的任务，现在就开始');
@@ -306,7 +306,7 @@ const fallbackCallError = (call) => call?.error ? callErrorText(call.error)
  * filter: all | step | warn | done. Line: { id, at, level, kind, text, tag?, count?, detail?, block? } (`detail`: the call's second line, see callDetail; `block`: the last lines a converter
  * printed before it failed, ui/tasks/convert-log.js).
  */
-export function logLines(contract, filter = 'all') {
+export function logLines(contract, filter = 'all', host = {}) {
   const lines = [];
   const warnings = new Map();
   // A conversion's own failure line (convert-failed) says the cause once, with the converter's last lines: the status line of the end and the failed window do not repeat it.
@@ -326,7 +326,7 @@ export function logLines(contract, filter = 'all') {
     if (!raw) continue;
     if (raw.code === 'status' && ['failed', 'interrupted'].includes(raw.args?.status) && (waiting || told.has(raw.text))) continue;
     const event = raw.code === 'window-failed' && told.has(raw.text) ? { ...raw, text: undefined } : raw;
-    const text = eventText(event);
+    const text = eventText(event, host);
     if (event.code === 'warning') {
       const key = event.text, seen = warnings.get(key);
       if (seen) { seen.count += 1; if (Date.parse(event.at) > Date.parse(seen.at)) seen.at = event.at; continue; }

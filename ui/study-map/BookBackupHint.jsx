@@ -3,8 +3,7 @@ import { ui, uiFormat } from '../i18n.js';
 import { readText, writeText } from '../storage.js';
 import { Button, Tooltip } from '../components/index.js';
 import { useStudy } from '../study-context.jsx';
-import { hasChatHost } from '../hand-off/use-hand-off.js';
-import { hostWords } from '../host-copy.js';
+import { hasChatHost, hostWords } from '../host-copy.js';
 
 /* The review book is upgrade-only (docs/review-book.md "Rolling back"), and a release before 3.5 can write empty explanations over a book it cannot read: nothing in this version can
    stop that release (#487). So the home says once, per library, to keep a copy of the library folder. An older release keeps no record of itself, so "the first start after an

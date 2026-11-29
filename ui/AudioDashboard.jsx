@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ui, uiFormat, errorMessage } from './i18n.js';
+import { hasChatHost, hostWords } from './host-copy.js';
 import AudioReasoning from './AudioReasoning.jsx';
 import { formatNumber, ownTimeZone } from './format.js';
 import { Button, ErrorState, Hint, Icon, Panel, ProgressBar, Tooltip } from './components/index.js';
@@ -22,6 +23,7 @@ export function dashboardVisible(settings, usage) {
 }
 
 export function AudioDashboardView({ data, settings, busy, refresh, save, error, efforts = null, modelName = '' }) {
+  const canChat = hasChatHost(useStudy().host);
   const providers = [...data.providers].sort((a, b) => AUDIO_TIERS.indexOf(a.tier) - AUDIO_TIERS.indexOf(b.tier));
   const sum = field => providers.reduce((n, provider) => n + (provider.today[field] || 0), 0);
   const total = sum('requests'), cachedInput = sum('cachedInputTokens');
@@ -91,7 +93,7 @@ export function AudioDashboardView({ data, settings, busy, refresh, save, error,
         <Button type="submit" className="audio-dashboard-btn" lock={busy}>{ui('保存上限')}</Button>
       </form>
     </details>
-    <footer className="audio-dashboard-footer"><span>{ui('「今日」和近 7 日按你所在时区的日期；Gemini 免费额度按太平洋时间的额度日计算。从启用此统计起记录模型请求，包含失败及重试。课堂实时音频与 DSH Token 不计入。')}</span>
+    <footer className="audio-dashboard-footer"><span>{ui(hostWords(canChat, '「今日」和近 7 日按你所在时区的日期；Gemini 免费额度按太平洋时间的额度日计算。从启用此统计起记录模型请求，包含失败及重试。课堂实时音频与 DSH Token 不计入。', '「今日」和近 7 日按你所在时区的日期；Gemini 免费额度按太平洋时间的额度日计算。从启用此统计起记录模型请求，包含失败及重试。课堂实时音频与生成模型的 Token 不计入。'))}</span>
       {AUDIO_PROVIDERS.filter(provider => provider.tier !== 'paid').map(provider => <a key={provider.tier} href={provider.usageUrl} target="_blank" rel="noreferrer">{providerName(provider.tier)}<Icon name="external" className="sh-icon--inline sh-icon--trail" /></a>)}</footer>
   </Panel>;
 }

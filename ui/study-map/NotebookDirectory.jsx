@@ -5,8 +5,7 @@ import { EMPTY_NOTEBOOKS } from './map-model.js';
 import { readText, writeText } from '../storage.js';
 import { joinMeta } from '../format.js';
 import { useStudy } from '../study-context.jsx';
-import { hasChatHost } from '../hand-off/use-hand-off.js';
-import { hostWords } from '../host-copy.js';
+import { hasChatHost, hostWords } from '../host-copy.js';
 
 const OPEN_KEY = 'study-nb-dir-open';
 const listOf = (notebooks) => (Array.isArray(notebooks) ? notebooks : notebooks?.notebooks) || EMPTY_NOTEBOOKS;

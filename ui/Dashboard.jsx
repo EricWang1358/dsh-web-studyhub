@@ -14,8 +14,7 @@ import { joinMeta, META_DOT } from "./format.js";
 import { ModelUsage } from "./TokenUsage.jsx";
 import { Badge, Button, EmptyState, ErrorState, Icon, LoadingState, PageHeader, Tooltip } from "./components/index.js";
 import { useStudy } from "./study-context.jsx";
-import { hasChatHost } from './hand-off/use-hand-off.js';
-import { hostWords } from './host-copy.js';
+import { hasChatHost, hostWords } from './host-copy.js';
 import { MEASURES, THIN_DATA, enoughAnswers } from "./mastery-terms.js";
 import LazySealAlbumTrigger from "./seal-press/LazySealAlbumTrigger.jsx";
 

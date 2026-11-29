@@ -2,6 +2,7 @@ import React, { useEffect, useId, useRef, useState } from 'react';
 import { ui, uiFormat } from './i18n.js';
 import { useInjectCss } from './shared.js';
 import { useStudy } from './study-context.jsx';
+import { hasChatHost } from './host-copy.js';
 import { Button, IconButton, LoadingState, Panel, ProgressBar, SegmentedControl } from './components/index.js';
 import css from './token-usage.css';
 import { totalTokens } from '../lib/token-usage.js';
@@ -87,6 +88,7 @@ function summaryParts(text, pieces = false) {
  */
 export function TokenEstimateView({ state = { status: 'idle' }, defaultOpen = false, align = 'start', lead = '', tight = false, method = null, totalOnly = false, summary = null, warn = true, pieces = false }) {
   useInjectCss(css, 'study-token-usage');
+  const canChat = hasChatHost(useStudy().host);
   const [open, setOpen] = useState(defaultOpen);
   const panel = useId();
   const estimate = state.status === 'ready' ? state.estimate : null;
@@ -117,7 +119,7 @@ export function TokenEstimateView({ state = { status: 'idle' }, defaultOpen = fa
         <TokenUsage estimate={estimate} />
         <ul className="token-estimate__notes">
           {notes.map((note) => <li key={note}>{note}</li>)}
-          <li>{method || methodNote()}</li>
+          <li>{method || methodNote(canChat)}</li>
         </ul>
       </div>}
     </>}
