@@ -201,9 +201,14 @@ interface FencedSpan {
   body: string;
 }
 
+/** CRLF and CR read as LF, as `codePieces` in lib/cloze-text.js does, so a CRLF code cloze is a code block here too (#1496). Spans index into the normalised text. */
+function normalizeNewlines(text: string): string {
+  return String(text ?? '').replace(/\r\n?/g, '\n');
+}
+
 function findFencedCodeSpans(text: string): FencedSpan[] {
   const spans: FencedSpan[] = [];
-  for (const match of text.matchAll(FENCED_CLOZE_RE)) {
+  for (const match of normalizeNewlines(text).matchAll(FENCED_CLOZE_RE)) {
     const leadNewline = match[1] || '';
     const start = (match.index ?? 0) + leadNewline.length;
     const end = (match.index ?? 0) + match[0].length;
@@ -245,6 +250,24 @@ function stripClozeCodeMarkup(value: string): string {
   return value.replace(FENCED_MARKUP_RE, '$2').replace(INLINE_CODE_MARKUP_RE, '$2');
 }
 
+/**
+ * Copy of `stripOuterCodeFence` in lib/cloze-text.js (#1496): a code answer loses one outer fence only, so syntax backticks
+ * inside the code (template literals, SQL identifiers, shell `date`) stay part of the answer. Prose answers keep `stripClozeCodeMarkup`.
+ */
+function stripOuterCodeFence(value: string): string {
+  const normalized = normalizeNewlines(value);
+  const open = /^(`{3,}|~{3,})([^\n]*)\n([\s\S]*)$/.exec(normalized.trim());
+  if (!open) return normalized;
+  const fence = open[1];
+  const fenceChar = fence[0];
+  if (fenceChar === '`' && open[2].includes('`')) return normalized;
+  const restLines = open[3].split('\n');
+  const closeRe = new RegExp(`^[ \\t]*${fenceChar}{${fence.length},}[ \\t]*$`);
+  const closeIdx = restLines.findIndex((line) => closeRe.test(line));
+  if (closeIdx !== restLines.length - 1) return normalized;
+  return restLines.slice(0, closeIdx).join('\n');
+}
+
 function expandCodeTabs(line: string): string {
   if (!line.includes('\t')) return line;
   let out = '';
@@ -267,7 +290,7 @@ function normProseAnswer(value: string): string {
 }
 
 function normCodeAnswer(value: string, caseSensitive: boolean): string {
-  const raw = stripClozeCodeMarkup(value).normalize('NFKC').replace(/\r\n?/g, '\n');
+  const raw = stripOuterCodeFence(value).normalize('NFKC').replace(/\r\n?/g, '\n');
   const lines: string[] = [];
   for (const line of raw.split('\n').map((l) => expandCodeTabs(l.replace(/[ \t]+$/g, '')))) {
     if (!line.trim() && lines.length === 0) continue;
@@ -375,6 +398,7 @@ export function formatClozeDisplay(
   solution?: CardSolutionShape | null,
   ascii = false,
 ): string {
+  clozeText = normalizeNewlines(clozeText);
   let idx = 0;
   const solAnswers = solution?.cloze?.answers ?? [];
   const fencedSpans = findFencedCodeSpans(clozeText);
