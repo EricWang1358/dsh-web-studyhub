@@ -26,6 +26,13 @@ export interface DocumentGroup {
 type RawSource = NonNullable<StudySnapshot['sources']>[number];
 
 const PDF_MAT_RE = /^document-([a-f0-9]{64})-pdf$/;
+// The next five copy lib/source-groups.js (keyOf, canonicalSourceItemKey): the TUI may not import lib/ statically, so
+// a change to the item-key rule there must be repeated here. tests/source-key-parity.test.mjs runs both on the same fixtures.
+const LEGACY_MAT_RE = /^legacy-([a-f0-9]{64})$/;
+const CONVERTED_MAT_RE = /^document-([a-f0-9]{64})-(?:json|md|txt)$/;
+const DAMAGED_PDF_KEY_RE = /^pdf:document-([a-f0-9]{64})-pdf(?::[^#@~:]+)?((?:[#@~].*)?)$/;
+const DAMAGED_LEGACY_KEY_RE = /^pdf:legacy-([a-f0-9]{64})(?::[^#@~:]+)?((?:[#@~].*)?)$/;
+const DAMAGED_CONVERTED_KEY_RE = /^pdf:(document-([a-f0-9]{64})-(?:json|md|txt)):[^#@~:]+((?:[#@~].*)?)$/;
 const PAGE_SUFFIX_RE = /\s·\s(?:p\.\s?\d+|第\s?\d+\s?页)$/;
 const PART_SUFFIX_RE = /\s\(\d+\/\d+\)$/;
 const OFFICE_FORMATS = new Set(['docx', 'pptx', 'ppt']);
@@ -118,13 +125,16 @@ export function detectSourceFormat(source: RawSource): string {
   return detectFormatWithMeta(source, doc, isPdfDoc(doc));
 }
 
-function isCanonicalPdfMaterialId(matId: string, hash: string): boolean {
-  return (
-    matId.length === 13 + hash.length &&
-    matId.startsWith('document-') &&
-    matId.endsWith('-pdf') &&
-    matId.indexOf(hash, 9) === 9
-  );
+/** Heal a stored key a PDF sync once wrote as pdf:<materialId>:<new hash> back to the stable key; mirrors lib/source-groups.js. */
+export function canonicalSourceItemKey(key: string): string {
+  if (typeof key !== 'string') return key;
+  const pdfMatch = DAMAGED_PDF_KEY_RE.exec(key);
+  if (pdfMatch) return `pdf:${pdfMatch[1]}${pdfMatch[2] || ''}`;
+  const legacyMatch = DAMAGED_LEGACY_KEY_RE.exec(key);
+  if (legacyMatch) return `pdf:${legacyMatch[1]}${legacyMatch[2] || ''}`;
+  const convMatch = DAMAGED_CONVERTED_KEY_RE.exec(key);
+  if (convMatch) return `pdf:${convMatch[1]}:${convMatch[2]}${convMatch[3] || ''}`;
+  return key;
 }
 
 function groupKeyWithMeta(
@@ -132,14 +142,17 @@ function groupKeyWithMeta(
   doc: Record<string, unknown> | undefined,
   isPdf: boolean,
 ): string {
-  if (isPdf && doc) {
-    const idStr = typeof doc.id === 'string' ? doc.id : '';
-    const matId = typeof doc.materialId === 'string' ? doc.materialId : '';
-    const hash = idStr || (isPdfMaterialId(matId) ? matId.slice(9, 73) : PDF_MAT_RE.exec(matId)?.[1] || '');
-    if (matId && hash && !isCanonicalPdfMaterialId(matId, hash)) {
-      return `pdf:${matId}:${hash}`;
-    }
-    return `pdf:${hash || matId || source.id}`;
+  if (isPdf) {
+    // Same rule as lib/source-groups.js keyOf: the key follows the material, never the current bytes' hash (#1455).
+    const matId = typeof doc?.materialId === 'string' ? doc.materialId : '';
+    const pdfMatch = PDF_MAT_RE.exec(matId);
+    if (pdfMatch) return `pdf:${pdfMatch[1]}`;
+    const legacyMatch = LEGACY_MAT_RE.exec(matId);
+    if (legacyMatch) return `pdf:${legacyMatch[1]}`;
+    const convMatch = CONVERTED_MAT_RE.exec(matId);
+    if (convMatch) return `pdf:${matId}:${convMatch[1]}`;
+    if (matId) return `pdf:${matId}`;
+    return `pdf:${(typeof doc?.id === 'string' && doc.id) || source.id}`;
   }
   if (typeof doc?.materialId === 'string' && doc.materialId) {
     return `doc:${doc.materialId}`;
@@ -196,15 +209,18 @@ export function materialFoldersFromSnapshot(snapshot: StudySnapshot | null | und
   }
   const items: Record<string, string> = {};
   if (raw.items && typeof raw.items === 'object' && !Array.isArray(raw.items)) {
-    for (const [key, val] of Object.entries(raw.items)) {
-      if (typeof key !== 'string' || !key.trim()) continue;
+    for (const [rawKey, val] of Object.entries(raw.items)) {
+      if (typeof rawKey !== 'string' || !rawKey.trim()) continue;
       const folder = normalizeFolderName(val);
       if (!folder || folder.length > 80) continue;
       if (!seen.has(folder)) {
         seen.add(folder);
         folders.push(folder);
       }
-      items[key] = folder;
+      const trimmed = rawKey.trim();
+      const key = canonicalSourceItemKey(trimmed);
+      // A key already in canonical form beats a healed copy of a damaged one (lib/contexts/materials/material-folders.js).
+      if (key === trimmed || !(key in items)) items[key] = folder;
     }
   }
   return { folders, items };
@@ -216,9 +232,11 @@ export function pinnedKeysFromSnapshot(snapshot: StudySnapshot | null | undefine
   const out: string[] = [];
   const seen = new Set<string>();
   for (const k of raw) {
-    if (typeof k === 'string' && k.trim() && !seen.has(k)) {
-      seen.add(k);
-      out.push(k);
+    if (typeof k !== 'string' || !k.trim()) continue;
+    const key = canonicalSourceItemKey(k.trim());
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push(key);
     }
   }
   return out;
