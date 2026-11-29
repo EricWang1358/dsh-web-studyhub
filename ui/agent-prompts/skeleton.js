@@ -1,7 +1,7 @@
 import { getUiLanguage } from '../i18n.js';
 import { nameData, say } from './say.js';
 import { partsOf } from './message.js';
-import { installCommand } from '../archify.js';
+import { ARCHIFY, installCommand } from '../archify.js';
 
 /* The knowledge-skeleton page's hand-offs to the conversation (ui-consistency #124): make a skeleton of picked topics, extend a saved one, or draw it with
    Archify. Each returns the parts of one message (ui/agent-prompts/message.js). The tool names (study_workspace skeleton.context / skeleton.get /
@@ -75,16 +75,19 @@ export function designSkeletonPrompt({ scope, lint = null, topics = [], update =
 }
 
 /**
- * Draw a saved skeleton with the open-source Archify skill (docs/companions.md). input: { skeleton ({ id, title }) }. The agent reads the skeleton, draws
+ * Draw a saved skeleton with the open-source Archify skill (docs/companions.md). input: { skeleton ({ id, title }), host ('desktop': the one install command
+ * known here is a DSH plugin's, so the prompt names the project page instead) }. The agent reads the skeleton, draws
  * one self-contained HTML file in the workspace, and registers it with skeleton.diagram.attach; without the skill it says so and gives the install command
  * instead of drawing something of its own. The skeleton's name is a name span in the learner's sentence.
  */
-export function archifySkeletonPrompt({ skeleton }, language = getUiLanguage()) {
+export function archifySkeletonPrompt({ skeleton, host = '' }, language = getUiLanguage()) {
   const id = skeleton.id;
   return {
     ask: say(language, '帮我用 Archify 把知识骨架 {0} 画成一张可交互的图。', [nameData(skeleton.title)]),
     notes: [
-      say(language, '先确认：有没有 archify 技能。没有就直接告诉我「没有 archify 技能」，并给我这条安装命令（命令里的 web 换成我在用的 profile，桌面版通常是 desktop），不要自己画别的图代替：`{0}`。', [installCommand()]),
+      host === 'desktop'
+        ? say(language, '先确认：有没有 archify 技能。没有就直接告诉我「没有 archify 技能」，并给我它的项目主页 {0} ，由我自己决定装不装，不要自己画别的图代替。', [ARCHIFY.repo])
+        : say(language, '先确认：有没有 archify 技能。没有就直接告诉我「没有 archify 技能」，并给我这条安装命令（命令里的 web 换成我在用的 profile，桌面版通常是 desktop），不要自己画别的图代替：`{0}`。', [installCommand()]),
       say(language, '骨架：用 study_workspace 的 skeleton.get {0} 读骨架：nodes 是概念，relations 是前置、对比、因果等关系，sequences 是时序，cards 是每个节点挂的题。骨架里没有掌握度；要标覆盖情况就用每个节点挂的题数，不要编造掌握度。', [JSON.stringify({ id })]),
       say(language, '画：让 archify 挑最合适的图类型；前置（prerequisite）画成带方向的箭头，对比（contrasts）、因果（causes）等画成带文字标注的关系；整张图写成一个自包含的 HTML 文件，存到当前工作目录的 diagrams/ 下，文件名用骨架名。'),
       say(language, '登记：用 skeleton.diagram.attach {"id": "{0}", "path": "diagrams/文件名.html", "title": "图的标题"}；StudyHub 只保存这个文件，在隔离窗口里显示，不会运行它。', [id]),

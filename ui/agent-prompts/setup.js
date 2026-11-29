@@ -59,7 +59,7 @@ const REPAIRS = '修复：按「情况」里 code 的这个原因，你可以做
 const REPAIRS_UNKNOWN = '修复：「情况」里的 code 不在已知清单里：先查清原因，只做和它直接有关、能撤回的修复，拿不准的先问我。';
 const PERMISSION = '权限：命令被文件权限拒绝时，不要放弃，也不要把命令丢给我自己敲；告诉我在主会话输入框左下角的权限菜单里选「完全权限」（每个会话单独设置，StudyHub 替我切不了），再重试同一步。';
 const BOUNDARY = '边界：修复时不要读取或修改学习库{1}和 DSH 自己的设置，不要动与这次修复无关的文件，不要保存或打印任何密钥，不要改这个工具自己的设置（例如它的配置文件或 config 命令），不要改系统设置（PATH、注册表、防火墙、代理、执行策略、杀毒软件），不要提权；要管理员权限、或在「完全权限」下还是被拒绝时，停下来告诉我。不要自己安装、卸载这个工具，也不要启动或停止它的服务；这些只能由我在{0}里点按钮完成。';
-// The desktop edition has no main chat and no DSH: its prompt is pasted into an outside AI (host: 'desktop', set by ui/install/DiagnosticActions.jsx).
+// The desktop edition has no main chat and no DSH: its prompt is pasted into an outside AI (host: 'desktop').
 const PERMISSION_DESKTOP = '权限：命令被文件权限拒绝时，不要放弃，也不要把命令丢给我自己敲；告诉我被拒绝的是哪一步、哪个路径，以及在你这个工具里怎么放开这一步的权限（不要提权），我放开后再重试同一步。';
 const BOUNDARY_DESKTOP = '边界：修复时不要读取或修改学习库{1}和 StudyHub 自己的设置，不要动与这次修复无关的文件，不要保存或打印任何密钥，不要改这个工具自己的设置（例如它的配置文件或 config 命令），不要改系统设置（PATH、注册表、防火墙、代理、执行策略、杀毒软件），不要提权；要管理员权限、或放开权限后还是被拒绝时，停下来告诉我。不要自己安装、卸载这个工具，也不要启动或停止它的服务；这些只能由我在{0}里点按钮完成。';
 const DONE_PERMISSION_DESKTOP = '；如果这次放开过权限，最后提醒我改回去';
@@ -147,7 +147,7 @@ function repairsLine(tool, spec, input, language) {
 /**
  * input: { tool ('mineru' | 'marker' | 'live-local' | 'live-loopback' | 'retrieval-extension'), status, stage, code, summary,
  *   folder, tier, model, source, python, version, command, external, course, attempts, log, installedBy ('studyhub' | 'other': who installed the tool; MinerU only),
- *   host ('desktop': StudyHub Desktop, so the prompt names no main chat and no DSH) }.
+ *   host ('desktop': StudyHub Desktop, so the prompt names no main chat and no DSH; ui/hand-off/use-hand-off.js sets it) }.
  */
 export function setupFailedPrompt({
   tool = 'mineru', status = '', stage = '', code = '', summary = '', folder = '', tier = '', model = '',

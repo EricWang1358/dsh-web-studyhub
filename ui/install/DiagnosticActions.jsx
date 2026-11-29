@@ -26,9 +26,7 @@ export function DiagnosticBar({ diagnostic, text, resetKey, row = false, classNa
   const canChat = host?.capabilities?.chat !== false;
   const read = () => (typeof diagnostic === 'function' ? diagnostic() : diagnostic);
   const failure = diagnostic != null ? read()?.input : null, asks = canChat && !!failure && needsWrite(failure.tool, failure.code, failure.installedBy);
-  // The one place every 'setup.failed' prompt takes its input from: on a host with no main chat the prompt is told so (ui/agent-prompts/setup.js).
-  const handedOver = () => (canChat ? read()?.input || {} : { ...read()?.input, host: 'desktop' });
-  const beside = typeof children === 'function' ? children(handedOver) : children;
+  const beside = typeof children === 'function' ? children(() => read()?.input || {}) : children;
   const hint = asks && <Tooltip layer content={ui(PERMISSION_WHY)} anchorClassName="sh-diag-actions__hint-row"><span tabIndex={0} className="sh-diag-actions__hint">{ui(PERMISSION_HINT)}</span></Tooltip>;
   const describe = () => (typeof text === 'function' ? text() : text) || read()?.text || '';
   return (

@@ -147,7 +147,8 @@ export function useHandOff() {
     let text, picture;
     try {
       const value = typeof input === 'function' ? await input() : input;
-      text = handOffText(id, value ?? {}, getUiLanguage());
+      // The one place a prompt is told it is for a host with no main chat: the builders that say something else there read `host` (agent-prompts/setup.js, skeleton.js).
+      text = handOffText(id, canChat ? value ?? {} : { ...value, host: 'desktop' }, getUiLanguage());
       picture = value?.picture;
     } catch (failure) {
       notify({ text: uiFormat(canChat ? HAND_OFF_FAILED : COPY_PROMPT_FAILED, [errorMessage(failure)]), tone: 'error' });

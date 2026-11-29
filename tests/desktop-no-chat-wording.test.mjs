@@ -12,7 +12,6 @@ const m = await loadUi(`
   export { TOUR_STEPS, availableTourSteps, tourStepCopy } from './ui/tour/steps.js';
   export { default as FocusIntakeDialog } from './ui/FocusIntakeDialog.jsx';
   export { default as BookBackupHint } from './ui/study-map/BookBackupHint.jsx';
-  export { DiagnosticBar } from './ui/install/DiagnosticActions.jsx';
   export { handOffText } from './ui/agent-prompts/index.js';
   export { TOOL_REPAIRS } from './ui/agent-prompts/setup-repairs.js';
   export { default as NotebookDirectory } from './ui/study-map/NotebookDirectory.jsx';
@@ -129,9 +128,6 @@ test('录入课程重点 in DSH keeps its words', () => {
 /* ── 3. places that draw their own button or sentence ────────────────────────────────────────────────────────────────── */
 
 const skeletonPage = () => h(m.Skeleton, { data: { root: 'lib', focus: { course: '*', courses: [] } }, onPractice: noop, focusId: null, onFocus: noop });
-/* Known and still open: the Archify recommendation (ui/ArchifyCard.jsx) is a DSH plugin's card and is changed on its own, see PENDING below. */
-const ARCHIFY_CARD = /<aside class="sk-archify"[\s\S]*?<\/aside>/;
-const withoutArchifyCard = (html) => html.replace(ARCHIFY_CARD, '');
 const viewing = { id: 'k1', title: '示例骨架', scope: [{ deckId: 'd1', topic: 'a' }], nodes: [], relations: [] };
 const extendBox = () => h(m.ExtendBox, { node: { id: 'n1', term: 'CAP' }, skeleton: viewing });
 const card = { id: 'c1', kind: 'task', topic: 't', prompt: 'Write the script.', rubric: 'atomic', rubricCriteria: [{ id: 'r1', label: 'atomic' }] };
@@ -155,7 +151,7 @@ const viewer = (host) => h(m.StudyServicesContext.Provider, { value: { host, bus
     h(m.CompanionViewer, { modal: { id: 'comp-1', course: 'Course', openDrawer: true, initialState: readyLesson }, onClose: noop })));
 
 test('知识骨架: the page, its empty line, the extension fold and the concept box copy a prompt on the desktop', () => {
-  const page = desktopClean(skeletonPage, 'Skeleton', withoutArchifyCard);
+  const page = desktopClean(skeletonPage, 'Skeleton');
   assert.match(page.zh, /复制骨架设计提示词/);
   assert.match(desktopClean(() => h(m.SkeletonHandOffs, { viewing }), 'SkeletonHandOffs').zh, /placeholder="写下想怎么扩展/);
   assert.match(page.zh, /还没有骨架。选好主题后点「复制骨架设计提示词」/);
@@ -478,20 +474,27 @@ test('全局笔记本 in DSH keeps its rows as buttons and its words', () => {
 
 /* ── 9. the repair prompt a desktop learner pastes into an outside AI ──────────────────────────────────────────────── */
 
-/** What the card's 复制提示词 builds on `host`: the bar hands its HandOff the input, and the registry writes the prompt from it. */
-function repairPrompt(host, diagnostic, language = 'zh') {
-  let read;
-  render(withHost(host, h(m.DiagnosticBar, { diagnostic: () => ({ input: diagnostic, text: 'report' }) }, (input) => { read = input; return null; })), language);
-  return inLanguage(language, () => m.handOffText('setup.failed', read(), language));
+/** The text a hand-off button builds on `host` (useHandOff().send, the one way every button hands over), as it reaches askInChat. */
+async function handedOver(host, id, input, language = 'zh') {
+  let send, text;
+  function Grab() { send = m.useHandOff().send; return null; }
+  m.setUiLanguage(language);
+  try {
+    render(h(m.StudyServicesContext.Provider, { value: { host, notify: noop, askInChat: async (value) => { text = value; return 'copied'; } } }, h(Grab)), language);
+    m.setUiLanguage(language);
+    assert.equal(await send(id, input), 'copied');
+  } finally { m.setUiLanguage('zh'); }
+  return text;
 }
+const repairPrompt = (host, failure, language) => handedOver(host, 'setup.failed', failure, language);
 const everyFailure = Object.entries(m.TOOL_REPAIRS).flatMap(([tool, codes]) => [...Object.keys(codes), 'some-new-code', 'unsupported']
   .map((code) => ({ tool, code, status: 'failed (install)', summary: 'it stopped', log: 'line' })));
 const OTHERS_MINERU = ['home-permissions', 'not-writable'].map((code) => ({ tool: 'mineru', code, status: 'failed (service)', installedBy: 'other' }));
 
-test('修复提示词 on the desktop, every tool and failure code, zh and en: no main chat, no DSH, no workspace, no permission menu of DSH', () => {
+test('修复提示词 on the desktop, every tool and failure code, zh and en: no main chat, no DSH, no workspace, no permission menu of DSH', async () => {
   for (const failure of [...everyFailure, ...OTHERS_MINERU]) {
     for (const language of ['zh', 'en']) {
-      const text = repairPrompt(DESKTOP_HOST, failure, language);
+      const text = await repairPrompt(DESKTOP_HOST, failure, language);
       const where = `${failure.tool}/${failure.code}`;
       clean(text, language, where);
       assert.doesNotMatch(text, language === 'zh' ? /工作区|完全权限|权限菜单|独立浏览器/ : /\bworkspace(?!\w)|full access|permission menu|separate browser/i, where);
@@ -500,23 +503,43 @@ test('修复提示词 on the desktop, every tool and failure code, zh and en: no
   }
 });
 
-test('修复提示词 on the desktop says what to do instead', () => {
-  const writes = repairPrompt(DESKTOP_HOST, { tool: 'mineru', code: 'not-writable', status: 'failed (install)' });
+test('修复提示词 on the desktop says what to do instead', async () => {
+  const writes = await repairPrompt(DESKTOP_HOST, { tool: 'mineru', code: 'not-writable', status: 'failed (install)' });
   assert.match(writes, /告诉我被拒绝的是哪一步、哪个路径，以及在你这个工具里怎么放开这一步的权限（不要提权）/);
   assert.match(writes, /不要读取或修改学习库（[^）]*）和 StudyHub 自己的设置/);
   assert.match(writes, /先帮我把转换结果写到学习库文件夹里的 studyhub-work\//);
   assert.match(writes, /如果这次放开过权限，最后提醒我改回去/);
-  const service = repairPrompt(DESKTOP_HOST, { tool: 'retrieval-extension', code: 'companion-not-started', status: 'not-started' });
+  const service = await repairPrompt(DESKTOP_HOST, { tool: 'retrieval-extension', code: 'companion-not-started', status: 'not-started' });
   assert.match(service, /日志、端口、StudyHub 的运行状态）；需要重启 StudyHub 的话告诉我/);
   assert.match(service, /先点「重试启动」，卡片还显示出错的话再点「修复」/);
 });
 
-test('修复提示词 in DSH is the same text as before', () => {
-  for (const failure of everyFailure) assert.equal(repairPrompt(DSH_HOST, failure), m.handOffText('setup.failed', failure, 'zh'));
-  const writes = repairPrompt(DSH_HOST, { tool: 'mineru', code: 'not-writable', status: 'failed (install)' });
+test('修复提示词 in DSH is the same text as before', async () => {
+  for (const failure of everyFailure) assert.equal(await repairPrompt(DSH_HOST, failure), m.handOffText('setup.failed', failure, 'zh'));
+  const writes = await repairPrompt(DSH_HOST, { tool: 'mineru', code: 'not-writable', status: 'failed (install)' });
   assert.match(writes, /告诉我在主会话输入框左下角的权限菜单里选「完全权限」/);
   assert.match(writes, /和 DSH 自己的设置/);
-  assert.match(repairPrompt(DSH_HOST, { tool: 'retrieval-extension', code: 'companion-not-started' }), /重启 DSH 后这张卡片会自己消失/);
+  assert.match(await repairPrompt(DSH_HOST, { tool: 'retrieval-extension', code: 'companion-not-started' }), /重启 DSH 后这张卡片会自己消失/);
+});
+
+/* ── 10. Archify on 知识骨架: its card installs a DSH plugin ────────────────────────────────────────────────────────── */
+
+test('知识骨架 on the desktop recommends no DSH plugin; DSH keeps the card and its install command', () => {
+  assert.doesNotMatch(render(withHost(DESKTOP_HOST, skeletonPage())), /data-archify-card|dsh plugin/);
+  const dsh = render(withHost(DSH_HOST, skeletonPage()));
+  assert.match(dsh, /data-archify-card/);
+  assert.match(dsh, /安装到 DSH/);
+});
+
+test('用 Archify 画骨架 on the desktop gives the outside AI the project page, not a DSH install command; DSH keeps the command', async () => {
+  const input = { skeleton: { id: 'k1', title: '示例骨架' } };
+  for (const language of ['zh', 'en']) {
+    const text = await handedOver(DESKTOP_HOST, 'skeleton.archify', input, language);
+    clean(text.replace(/https:\/\/github\.com\/[\w./-]+/g, ''), language, 'skeleton.archify prompt');
+    assert.doesNotMatch(text, /dsh plugin|profile/i);
+    assert.match(text, /https:\/\/github\.com\/tt-a1i\/archify/);
+  }
+  assert.match(await handedOver(DSH_HOST, 'skeleton.archify', input), /给我这条安装命令（命令里的 web 换成我在用的 profile，桌面版通常是 desktop），不要自己画别的图代替：`dsh plugin --profile web add /);
 });
 
 /* ── the guard ───────────────────────────────────────────────────────────────────────────────────────────────────────── */
@@ -526,12 +549,6 @@ const ALLOWED = [
   { why: 'the folder the learner picked already holds the DSH plugin’s library: the page has to say whose library is being used (migration)',
     node: () => h(m.DESKTOP_PARTS.LibraryNotice, { binding: { root: 'D:\\notes\\.dsh-study', pickedRoot: 'D:\\notes' } }), says: /DSH/ },
 ];
-
-/* Not a wanted exception: a known leftover with its own follow-up. The assertion fails once it is fixed, so the entry cannot outlive it. */
-test('the one known leftover on 知识骨架 is still the Archify card and nothing else', () => {
-  const card = ARCHIFY_CARD.exec(render(withHost(DESKTOP_HOST, skeletonPage())))?.[0] || '';
-  assert.match(card, /DSH/, 'the Archify card no longer names DSH: drop withoutArchifyCard');
-});
 
 test('the exceptions of the guard still say what they are excepted for', () => {
   for (const entry of ALLOWED) {

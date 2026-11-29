@@ -546,7 +546,8 @@ export default function Skeleton({ data, onPractice, focusId, onFocus }) {
           })()}
         </div>
       )}
-      {!archifyLater && guidanceAllows("skeleton.archify") && <ArchifyCard hasSkeletons={listedSkeletons.length > 0} onLater={() => { setArchifyPutOff(data?.root, true); setArchifyLater(true); }} />}
+      {/* The card installs a DSH plugin (ui/guidance/registry.js needs: 'dsh'): a host with no main chat has no DSH to install it into. */}
+      {canChat && !archifyLater && guidanceAllows("skeleton.archify") && <ArchifyCard hasSkeletons={listedSkeletons.length > 0} onLater={() => { setArchifyPutOff(data?.root, true); setArchifyLater(true); }} />}
     </section>
   );
 }
