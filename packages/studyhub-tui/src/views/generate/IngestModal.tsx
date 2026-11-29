@@ -125,7 +125,7 @@ export const IngestModal = memo(function IngestModal({
   const ordinaryDecks = useMemo<DeckChoice[]>(() => {
     const raw = snapshot?.decks ?? [];
     const filtered = raw
-      .filter((d) => !d.archived && !(d as Record<string, unknown>).systemKind)
+      .filter((d) => !d.archived && !d.systemKind && d.format !== 'case-study')
       .map((d) => ({
         id: d.id,
         title: String(d.title || d.name || d.id),
