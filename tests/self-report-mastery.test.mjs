@@ -8,7 +8,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { StudyService } from '../lib/service.js';
 import { emptyState } from '../lib/store.js';
 import { initialReview, schedule } from '../lib/domain.js';
-import { cardLevelFromOutcome, latestOutcomes, latestVerifiedOutcomes, planPath } from '../lib/mastery.js';
+import { cardIndex, cardLevelFromOutcome, cardRef, latestOutcomes, latestVerifiedOutcomes, planPath } from '../lib/mastery.js';
 import { studyMap, studyStats, wrongBook } from '../lib/insights.js';
 import { cardSpacedReps, extractLearnerPace } from '../lib/pace/forecast.js';
 import { courseBatch } from '../lib/course-route.js';
@@ -21,6 +21,22 @@ const uiMod = await loadUi(`
 // One hands-on task whose answers the learner reported as "写完了（自报）" (unverified), as `review.answer` records them.
 const NOW = new Date('2026-11-20T09:00:00Z');
 const day = (n) => new Date(Date.parse('2026-11-01T09:00:00Z') + n * 86400e3).toISOString();
+
+test('card indexes keep equal IDs scoped and refresh outcome and mutable card state', () => {
+  const frozen = Object.freeze({ id: 'deck:"a"', cards: Object.freeze([Object.freeze({ id: 'q1' })]) });
+  const mutableCard = { id: 'q1' };
+  const shallowFrozen = Object.freeze({ id: 'deck:b', cards: Object.freeze([mutableCard]) });
+  const decks = [frozen, shallowFrozen];
+  const firstRef = cardRef(frozen.id, 'q1'), secondRef = cardRef(shallowFrozen.id, 'q1');
+
+  const first = cardIndex(decks, () => 1);
+  assert.deepEqual([...first.keys()], [firstRef, secondRef]);
+  assert.equal(first.get(firstRef).level, 'weak');
+  mutableCard.suspended = true;
+  const second = cardIndex(decks, () => 5);
+  assert.deepEqual([...second.keys()], [firstRef]);
+  assert.equal(second.get(firstRef).level, 'mastered');
+});
 const selfReport = (n) => ({ deckId: 'd', quiz_id: 't', grade: 3, correct: false, assessment: 'self-report', selfReported: true, unverified: true, timestamp: day(n) });
 const miss = (n, grade = 1) => ({ deckId: 'd', quiz_id: 't', grade, assessment: 'self', timestamp: day(n) });
 
