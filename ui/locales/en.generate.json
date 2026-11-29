@@ -362,8 +362,6 @@
   "{0} 个重点知识点：相关章节多出题，出得更深": "Focus topics: {0}. Matching sections get more and deeper questions",
   "{0} 份，只参考题型和表达，题目是新出的": "{0} samples, used for form and wording only; the questions are new",
   "{0} 份，只参考题型和表达，题目是新出的#one": "{0} sample, used for form and wording only; the questions are new",
-  "题量、想练什么、难度、花费、额外要求": "Count, focus, difficulty, cost, extras",
-  "各题型题数、补充要求": "Counts, notes",
   "定位待处理题": "Jump to flagged question",
   "待处理": "Needs fixing",
   "查看修题办法": "See how to fix it",
@@ -373,5 +371,14 @@
   "已标记": "Flagged",
   "已标记 ({0})": "Flagged ({0})",
   "已暂停 ({0})": "Paused ({0})",
-  "当前筛选下没有匹配的题目。": "No questions match the current filter."
+  "当前筛选下没有匹配的题目。": "No questions match the current filter.",
+  "定制": "Customise",
+  "出题守则、额外要求、考察方式": "Course rules, extras, how it tests",
+  "这门课一直用": "Always for this course",
+  "只这一次": "This run only",
+  "考察方式": "How it tests you",
+  "推理、错误选项、评分": "Reasoning, wrong options, marking",
+  "题量、想练什么、难度、花费、定制": "Count, focus, difficulty, cost, custom",
+  "请到「更多选项 › 定制 › 考察方式」为至少一种题型分配 1 道题。": "Give at least one type 1 question under “More options › Customise › How it tests you”.",
+  "本课守则有改动还没保存（在「更多选项 › 定制」里保存）。": "Your course-rule changes are not saved (save them under “More options › Customise”)."
 }

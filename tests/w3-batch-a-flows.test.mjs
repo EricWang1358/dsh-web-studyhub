@@ -50,7 +50,7 @@ test('W3-03: Generate sticky bar hides optimistic summary/estimate and shows exp
   const src = read('ui/Generate.jsx');
   assert.match(src, /const formBlocked = blocked \|\| \(!pathMode && invalidQuota\) \|\| Boolean\(referenceState\.reason\);/);
   assert.match(src, /const estimating = !pathMode && !formBlocked && validSelectedSources\.length > 0;/);
-  assert.match(src, /请到「更多选项 › 额外要求」为至少一种题型分配 1 道题。/);
+  assert.match(src, /请到「更多选项 › 定制 › 考察方式」为至少一种题型分配 1 道题。/);
   assert.match(src, /model\.ready && !blocked && referenceState\.reason/);
 });
 

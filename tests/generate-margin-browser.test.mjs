@@ -40,7 +40,7 @@ const bandUnderSummary = page => page.evaluate(() => {
 
 test('#1082: 更多选项 open says its hint on one line whatever is chosen (no empty band under it), shut says the chosen pieces, and no line of pieces starts with 「·」', { timeout: 600000 }, async t => {
   if (state.skip) { t.skip(state.skip); return; }
-  const hints = { en: 'Count, focus, difficulty, cost, extras', zh: '题量、想练什么、难度、花费、额外要求' };
+  const hints = { en: 'Count, focus, difficulty, cost, custom', zh: '题量、想练什么、难度、花费、定制' };
   for (const [lang, width] of [['en', 420], ['en', 320], ['zh', 420], ['zh', 320]]) {
     const tag = `${lang} ${width}`;
     const { page, errors, context } = await openGenerate({ lang, width });

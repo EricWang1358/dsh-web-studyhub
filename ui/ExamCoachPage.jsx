@@ -22,6 +22,7 @@ import {
   TextInput,
 } from './components/index.js';
 import css from './exam-coach.css';
+import { CoachCourseRules } from './course-rules/CoachCourseRules.jsx';
 
 const FORMAT_LABELS = {
   quiz: '单选题',
@@ -94,6 +95,7 @@ export default function ExamCoachPage({
   onApplyToGenerate,
   onOpenSettings,
   onOpenTasks,
+  onOpenCourseRules,
 }) {
   useInjectCss(css, 'study-exam-coach');
   const { call, act, busy, notify } = useStudy();
@@ -823,6 +825,7 @@ export default function ExamCoachPage({
               <p className="exam-coach-meta">
                 {ui('按确认好的考法与题量直接生成针对练习；配额微调与掌握情况核对收在下方明细里。')}
               </p>
+              {spec && <CoachCourseRules data={data} course={course} onOpen={onOpenCourseRules} />}
             </div>
             <div className="exam-coach-actions">
               {!spec && (
