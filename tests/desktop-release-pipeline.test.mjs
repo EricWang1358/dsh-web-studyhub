@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
+import { noBash, runStep } from './helpers/workflow-step.mjs';
 
 /* The desktop release took 23 minutes for 5.5.0: its checks, installers and retrieval bundle ran one after the other, and
    5.4.1, 5.4.2 and 5.5.0 each compiled every Rust dependency again. A cache saved by a tag run can be read by that tag alone,
@@ -34,8 +36,12 @@ test('every cache the release reads is one the warm-up writes, under the same na
   for (const key of cacheKeys(release)) {
     const reader = jobWithCache(release, key), writer = jobWithCache(warm, key);
     assert.equal(writer['runs-on'], reader['runs-on'], `${key}: the runner system is part of the cache name`);
-    const workspaces = job => job.steps.find(step => String(step.uses || '').startsWith('Swatinem/rust-cache@')).with.workspaces;
-    assert.equal(workspaces(writer), workspaces(reader), key);
+    // Every other input (prefix-key, env-vars, workspaces, …) goes into the name or into what is saved.
+    const inputs = job => {
+      const { 'save-if': saveIf, ...rest } = job.steps.find(step => String(step.uses || '').startsWith('Swatinem/rust-cache@')).with;
+      return rest;
+    };
+    assert.deepEqual(inputs(writer), inputs(reader), key);
   }
   // The cache action also names the cache after these variables, so one set on only one side would split the two.
   const named = /^(CARGO|CC|CFLAGS|CXX|CMAKE|RUST)/;
@@ -44,6 +50,46 @@ test('every cache the release reads is one the warm-up writes, under the same na
       assert.deepEqual(Object.keys(env || {}).filter(name => named.test(name)), []);
     }
   }
+});
+
+const PIN_STEP = 'Keep only the pinned Rust toolchain';
+
+test('before the cache is named, every toolchain but the pinned one is removed', { skip: noBash }, t => {
+  // The cache action puts the version of every installed toolchain into the cache name, the runner image's own stable too
+  // (that image carried 1.100.0 beside the pinned 1.100.1). A newer image would rename the cache and every release would miss it.
+  const scripts = new Set();
+  for (const { jobName, job, step } of [release, warm].flatMap(flow => stepsUsing(flow, 'Swatinem/rust-cache'))) {
+    const toolchainAt = job.steps.findIndex(other => String(other.uses || '').startsWith('dtolnay/rust-toolchain@'));
+    const pinAt = job.steps.findIndex(other => other.name === PIN_STEP);
+    assert.ok(toolchainAt >= 0 && pinAt > toolchainAt && pinAt < job.steps.indexOf(step), `${jobName}: after the install, before the cache`);
+    assert.equal(job.steps[pinAt].if, undefined, jobName);
+    assert.equal(job.steps[pinAt].shell, 'bash', jobName);
+    assert.equal(job.steps[pinAt].env.KEEP, `\${{ steps.${job.steps[toolchainAt].id}.outputs.name }}`, jobName);
+    scripts.add(job.steps[pinAt].run);
+  }
+  assert.equal(scripts.size, 1, 'the same script in all four jobs');
+
+  // Run it against a stand-in rustup that lists what it is told to and records every other call.
+  const dir = mkdtempSync(join(tmpdir(), 'studyhub-rustup-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 3 }));
+  const calls = join(dir, 'calls.txt');
+  writeFileSync(join(dir, 'rustup'), '#!/bin/sh\nif [ "$1 $2" = "toolchain list" ]; then printf \'%s\\r\\n\' $INSTALLED; else echo "$@" >> "$CALLS"; fi\n');
+  chmodSync(join(dir, 'rustup'), 0o755);
+  const run = (installed, keep = '1.100.1') => {
+    rmSync(calls, { force: true });
+    const result = runStep([...scripts][0], { PATH: `${dir}${delimiter}${process.env.PATH}`, CALLS: calls, INSTALLED: installed, KEEP: keep });
+    return { ...result, calls: existsSync(calls) ? readFileSync(calls, 'utf8').trim().split(/\r?\n/) : [] };
+  };
+  const pinned = '1.100.1-x86_64-pc-windows-msvc';
+  const image = run(`stable-x86_64-pc-windows-msvc 1.100.10-x86_64-pc-windows-msvc ${pinned}`);
+  assert.equal(image.code, 0, image.out);
+  assert.deepEqual(image.calls, ['toolchain uninstall stable-x86_64-pc-windows-msvc', 'toolchain uninstall 1.100.10-x86_64-pc-windows-msvc']);
+  const alone = run(pinned);
+  assert.equal(alone.code, 0, `nothing else installed is not a failure: ${alone.out}`);
+  assert.deepEqual(alone.calls, []);
+  const unnamed = run(`stable-x86_64-pc-windows-msvc ${pinned}`, '');
+  assert.notEqual(unnamed.code, 0, 'without a name to keep it removes nothing and says so');
+  assert.deepEqual(unnamed.calls, []);
 });
 
 test('a release run only reads the cache; the warm-up saves it from main alone', () => {
@@ -96,7 +142,7 @@ test('a failing command fails its step, also when a later command in it passes',
   for (const [name, flow] of [['release-desktop.yml', release], ['desktop-rust-cache.yml', warm]]) {
     for (const job of Object.values(flow.jobs)) {
       for (const step of job.steps) {
-        if (String(step.run || '').split('\n').filter(line => tool.test(line)).length < 2) continue;
+        if (String(step.run || '').split(/\n|;/).filter(line => tool.test(line)).length < 2) continue;
         multiCommandSteps += 1;
         assert.equal(step.shell, 'bash', `${name} › ${step.name}`);
       }

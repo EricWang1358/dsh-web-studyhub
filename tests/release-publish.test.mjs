@@ -110,7 +110,9 @@ test('release-desktop.yml publishes only after its asset check and the latest.js
   assert.doesNotMatch(runOf(publish[checkAt]), /gh release/, 'the check itself touches no release');
   assert.equal(publish[checkAt].if, undefined, 'a trial run checks the asset set too');
   assert.ok(attachAt > checkAt, 'the asset check runs before anything is uploaded');
-  assert.ok(publish[attachAt].if, 'a trial run attaches nothing');
+  assert.equal(publish[attachAt].if,
+    "(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || (github.event_name == 'workflow_dispatch' && inputs.publish_release && inputs.tag != '')",
+    'only a tag push, or a manual run told to publish an existing tag: a trial run attaches nothing');
   assert.ok(publishAt > attachAt, 'the publish step comes after the attach step');
   assert.equal(steps(desktop).filter(step => runOf(step).includes(PUBLISH_SCRIPT)).length, 1);
   assert.equal(publish[publishAt].if, publish[attachAt].if, 'no publish when the assets were not attached');
@@ -122,6 +124,8 @@ test('release-desktop.yml builds side by side, and touches the release only afte
   assert.deepEqual(Object.keys(builds).sort(), ['build-installers', 'build-retrieval', 'verify']);
   for (const [name, job] of Object.entries(builds)) {
     assert.equal(job.needs, undefined, `${name} waits for no other job`);
+    assert.equal(job['continue-on-error'], undefined, `${name}: a failed job must not count as passed`);
+    for (const step of job.steps) assert.equal(step['continue-on-error'], undefined, `${name} › ${step.name}`);
     for (const step of job.steps) assert.doesNotMatch(runOf(step), /gh release|release-publish/, `${name} › ${step.name}`);
   }
   assert.deepEqual([...publish.needs].sort(), Object.keys(builds).sort());

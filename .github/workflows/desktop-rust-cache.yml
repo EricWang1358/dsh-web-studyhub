@@ -38,9 +38,25 @@ jobs:
       - uses: actions/checkout@v4
 
       - uses: dtolnay/rust-toolchain@stable
+        id: rust-toolchain
         with:
           toolchain: 1.100.1
           components: rustfmt, clippy
+
+      # The cache action names the cache after EVERY installed toolchain, the runner image's own stable too. Keep only the pinned
+      # one, so a newer runner image does not rename the cache. (`tr` drops the carriage return a Windows tool may print.)
+      - name: Keep only the pinned Rust toolchain
+        shell: bash
+        env:
+          KEEP: ${{ steps.rust-toolchain.outputs.name }}
+        run: |
+          : "${KEEP:?the pinned toolchain name is missing}"
+          for toolchain in $(rustup toolchain list --quiet | tr -d '\r'); do
+            case "$toolchain" in
+              "$KEEP" | "$KEEP"-*) ;;
+              *) rustup toolchain uninstall "$toolchain" ;;
+            esac
+          done
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -73,8 +89,24 @@ jobs:
           node-version: 22
 
       - uses: dtolnay/rust-toolchain@stable
+        id: rust-toolchain
         with:
           toolchain: 1.100.1
+
+      # The cache action names the cache after EVERY installed toolchain, the runner image's own stable too. Keep only the pinned
+      # one, so a newer runner image does not rename the cache. (`tr` drops the carriage return a Windows tool may print.)
+      - name: Keep only the pinned Rust toolchain
+        shell: bash
+        env:
+          KEEP: ${{ steps.rust-toolchain.outputs.name }}
+        run: |
+          : "${KEEP:?the pinned toolchain name is missing}"
+          for toolchain in $(rustup toolchain list --quiet | tr -d '\r'); do
+            case "$toolchain" in
+              "$KEEP" | "$KEEP"-*) ;;
+              *) rustup toolchain uninstall "$toolchain" ;;
+            esac
+          done
 
       - uses: Swatinem/rust-cache@v2
         with:
