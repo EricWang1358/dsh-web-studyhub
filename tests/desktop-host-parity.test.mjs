@@ -100,3 +100,53 @@ test('an API refusal that names no accepted levels, or another 400, is not asked
   await assert.rejects(() => complete('s', 'p', { stream: false }), (error) => error.status === 400);
   assert.equal(calls, 1);
 });
+
+/** The desktop's complete port in API mode over the real OpenAI adapter; `answer(body)` is the provider. */
+function apiPort(answer, { reasoningEffort = '' } = {}) {
+  const config = { ...defaultDesktopConfig(), mode: 'openai', reasoningEffort, openai: OPENAI };
+  return createDesktopCompletePort({
+    getConfig: () => config,
+    getAgyExecutablePath: () => '',
+    openaiComplete: (cfg, opts) => createOpenAiCompleteAdapter(cfg, { ...opts, report: () => {}, fetch: async (_url, init) => answer(JSON.parse(init.body)) }),
+    agyComplete: () => undefined,
+  });
+}
+/** A model that thinks before it answers: a small output cap is spent on thinking and the reply is cut before its first word. */
+const thinksFirst = (body) => {
+  const cap = body.max_tokens ?? body.max_completion_tokens;
+  return cap !== undefined && cap < 2000
+    ? jsonResponse({ choices: [{ message: { content: '', reasoning_content: 'thinking…' }, finish_reason: 'length' }] })
+    : jsonResponse({ choices: [{ message: { content: '{"point":"p","explain":"e"}' }, finish_reason: 'stop' }] });
+};
+
+test('a light call (陪学, 追问, outline pick) is sent without its small output cap when thinking cannot be turned off, as on DSH', async () => {
+  const sent = [];
+  const port = apiPort((body) => { sent.push(body); return thinksFirst(body); });
+  const light = port.makeComplete(null, '', { light: true });
+  assert.equal(await light('s', 'p', { maxTokens: 450, task: 'coach.nudge', stream: false }), '{"point":"p","explain":"e"}');
+  assert.equal(sent[0].max_tokens ?? sent[0].max_completion_tokens, undefined, 'no cap sent');
+});
+
+test('a light correction and a gateway call keep their output cap, as on DSH', async () => {
+  const sent = [];
+  const port = apiPort((body) => { sent.push(body); return jsonResponse({ choices: [{ message: { content: 'fixed' }, finish_reason: 'stop' }] }); });
+  await port.makeComplete(null, '', { light: true })('s', 'p', { maxTokens: 4096, task: 'live.correct.batch', stream: false });
+  await port.makeComplete(null, '', { light: true })('s', 'p', { maxTokens: 900, reasoningEffort: 'low', stream: false });
+  await port.makeComplete(null, '')('s', 'p', { maxTokens: 800, task: 'gateway', stream: false });
+  assert.deepEqual(sent.map((body) => body.max_tokens ?? body.max_completion_tokens), [4096, 900, 800]);
+});
+
+test('a light call ends at the light time limit DSH gives it, not after ten minutes', async () => {
+  const seen = [];
+  const config = { ...defaultDesktopConfig(), mode: 'openai', openai: OPENAI };
+  const port = createDesktopCompletePort({
+    getConfig: () => config,
+    getAgyExecutablePath: () => '',
+    openaiComplete: () => async (_system, _prompt, execution) => { seen.push(execution.timeoutMs); return 'ok'; },
+    agyComplete: () => undefined,
+  });
+  await port.makeComplete(null, '', { light: true })('s', 'p', { task: 'coach.nudge' });
+  await port.makeComplete(null, '', { light: true })('s', 'p', { task: 'coach.nudge', timeoutMs: 5000 });
+  await port.makeComplete(null, '')('s', 'p', { task: 'gateway' });
+  assert.deepEqual(seen, [90_000, 5000, undefined], 'light: 90 s unless the caller says; other calls keep the adapter default');
+});

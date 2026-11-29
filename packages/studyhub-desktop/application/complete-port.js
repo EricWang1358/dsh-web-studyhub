@@ -1,3 +1,4 @@
+import { LIGHT_TIMEOUT_MS, sendsOutputCap } from '../../../lib/generation-limits.js';
 import { isRateLimitError, withModelRetry } from '../../../lib/model-retry.js';
 import { stageRequest } from '../../../lib/prompt-order.js';
 import { normalizeBaseUrl } from '../domain/config-policy.js';
@@ -90,7 +91,23 @@ function labelForExecution(execution) {
   return execution?.stage || execution?.task || 'direct';
 }
 
-function prepareDesktopExecution(rawSystem, rawPrompt, execution, { config, light }) {
+/**
+ * A light call as DSH's light lane sends it (lib/runtime/host-model.js): its time limit, and its output cap only by the shared rule. A correction
+ * (`live.correct…`, or a caller that names its own level) keeps the cap; any other light call keeps it only when thinking is turned off, which the
+ * desktop never can (it knows no model's levels), so a model that thinks first is not cut before its first word.
+ */
+function asLightCall(execution) {
+  const { maxTokens, ...rest } = execution || {};
+  const correction = String(rest.task || '').startsWith('live.correct') || Boolean(rest.reasoningEffort);
+  return {
+    ...rest,
+    timeoutMs: rest.timeoutMs ?? LIGHT_TIMEOUT_MS,
+    ...(sendsOutputCap({ maxTokens, correction, task: rest.task }) ? { maxTokens } : {}),
+  };
+}
+
+function prepareDesktopExecution(rawSystem, rawPrompt, rawExecution, { config, light }) {
+  const execution = light ? asLightCall(rawExecution) : rawExecution;
   const { system, prompt } = execution?.jobId ? stageRequest(rawSystem, rawPrompt) : { system: rawSystem, prompt: rawPrompt };
   const effort = effectiveEffortFor(config, execution, light);
   const enriched = effort && !execution?.reasoningEffort ? { ...execution, reasoningEffort: effort } : execution;
