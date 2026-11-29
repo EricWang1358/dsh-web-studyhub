@@ -64,7 +64,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/fix-phrases.js`: 2 ui files; 2 other lib files
 - `lib/focus-points.js`: 1 ui file; contexts generation, study; 20 other lib files
 - `lib/footnote-html.js`: 3 ui files; 3 other lib files
-- `lib/footnote-syntax.js`: 6 ui files; 4 other lib files
+- `lib/footnote-syntax.js`: 6 ui files; 5 other lib files
 - `lib/generation-failure.js`: 2 ui files; context generation; 7 other lib files
 - `lib/generation-modules.js`: 2 ui files; contexts authoring, generation; 8 other lib files
 - `lib/generation-path.js`: 3 ui files; context generation
