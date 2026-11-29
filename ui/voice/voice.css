@@ -5,7 +5,12 @@
 @layer study.features {
   :where(.study-app, .study-seat) {
     .voice-input { display: grid; gap: var(--space-2); margin-block: var(--space-2); }
-    :is(.assist-form, .assist-actions, .retell-panel, .retell-panel__actions, .oral-question) .voice-input { margin-block: 0; }
+    :is(.assist-form, .assist-actions, .retell-panel, .retell-panel__actions, .socratic-inline__send, .oral-question) .voice-input { margin-block: 0; }
+    /* In a row with a send button: voice on the left, and the whole row once it is recording, sending or showing something. */
+    :is(.retell-panel__actions, .socratic-inline__send) > div[data-phase] { min-width: 0; max-width: 100%; }
+    .socratic-inline__send > div[data-phase] { margin-inline-end: auto; }
+    :is(.retell-panel__actions, .socratic-inline__send) > div[data-phase]:not([data-phase="idle"]),
+    :is(.retell-panel__actions, .socratic-inline__send) > div[data-phase][data-expanded="true"] { flex: 1 0 100%; }
     .voice-input__row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
     .voice-input__live { color: var(--text-muted); font-size: var(--fs-sm); white-space: nowrap; }
     .voice-input__meter { --voice-level: 0; display: inline-flex; align-items: center; gap: var(--space-1-5); height: var(--space-5); }

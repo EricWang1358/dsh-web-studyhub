@@ -1,1 +1,0 @@
-- **The chapter list in This round opens on the first click.** It stays in reach when the daily plan loads. Not verified: DSH and desktop hosts.

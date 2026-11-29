@@ -1,2 +1,0 @@
-- **Your knowledge-point progress keeps completed checks.** A later offline self-report preserves previously verified work, and finishing a companion lesson credits its linked questions.
-  - Not verified: Browser UI.

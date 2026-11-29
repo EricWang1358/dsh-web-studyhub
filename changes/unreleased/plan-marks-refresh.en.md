@@ -1,1 +1,0 @@
-- **Your study plan updates when you mark a point in the review book.** Changes to Seen, Stuck, and Read it appear when you return to the plan. Not verified: the interaction in a real browser or the desktop host.

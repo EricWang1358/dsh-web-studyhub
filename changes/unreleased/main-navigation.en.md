@@ -1,1 +1,0 @@
-- **The main list now starts with Study library, Sources and Create deck.** If you use the default order, find Mistakes & weak points, Exam and Statistics under More after updating. Drag a page back to pin it. Existing pins keep their positions. The navigation can also remind you of an upcoming exam. Not verified: long-term use of the new layout by students.

@@ -30,6 +30,7 @@
   "觉得 AI 判得不对，可以改分；复习间隔跟着改": "If the AI got it wrong, change the grade; the review interval follows",
   "订正": "Correction",
   "语音作答": "Answer by voice",
+  "语音输入": "Voice input",
   "语音提问": "Ask by voice",
   "说完了 · 剩 {0}": "Done · {0} left",
   "这些题你离开后才批完、没过关。看懂订正再加入重练，它会排到这一轮最后。": "These were graded after you moved on and did not pass. Read each correction, then add a retry; it goes to the end of this round.",

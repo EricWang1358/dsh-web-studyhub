@@ -1,1 +1,0 @@
-- **Check a question bank draft from the desktop or a local agent.** The agy and Codex opening note points to the bundled CLI. On a saved draft, **More → Check before publishing** lists problems offline. **Publish deck only** publishes independently reviewed questions and leaves practice for later. Not verified: a live model review or a release installer.

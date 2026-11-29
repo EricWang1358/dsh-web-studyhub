@@ -14,7 +14,7 @@ This page shows where to follow these tasks, what each one saves, and what to do
 
 StudyHub opens in three places: **StudyHub** in DSH's left sidebar, the StudyHub tab of a session, and DSH's right sidebar.
 
-To practise next to the chat, click **Open in right panel** at the top of the question. The question moves to the right sidebar and the main area returns to the chat. The button appears while a round is unfinished and DSH has a right sidebar.
+To practise next to the chat, choose **Open in right panel** under **More** below the question. The question moves to the right sidebar and the main area returns to the chat. The item appears while a round is unfinished and DSH has a right sidebar.
 
 StudyHub draws its background and its dialogs inside its own pane, so the chat beside it stays usable.
 

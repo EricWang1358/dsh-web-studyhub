@@ -1,4 +1,0 @@
-- **In AI-guided study, fill-in-the-blank questions can now be answered and hands-on tasks show what they are checked against.** Before, a fill-in-the-blank question showed raw {{a}} markers with no place to type, and 「揭晓答案」 failed with an English message, so there was no way on; a hands-on task hid its criteria and 「我掌握了」 recorded it as passed without any check.
-  - A fill-in-the-blank question now has its blanks and the same submit and marking as on the practice page. A hands-on task shows its criteria and the same entries as on the practice page: check it in the main chat, or report it as a self-report that is marked unchecked.
-  - The library now refuses to pass a hands-on task by a bare grade; the main chat's check or a self-report is the way.
-  - Not verified: inside DSH, the desktop app or a real browser; the look of the blanks and criteria in the narrow workbench column; voice answers and the English translation toggle are not offered in the workbench.
