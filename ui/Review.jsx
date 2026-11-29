@@ -4,6 +4,7 @@ import ReviewNavigator from "./ReviewNavigator.jsx";
 import RunContext from "./review/RunContext.jsx";
 import QuestionPlace, { useCardPlace } from "./review/QuestionPlace.jsx";
 import QuestionRun from "./review/QuestionRun.jsx";
+import { questionSourceModal } from "./review/QuestionSourcePage.jsx";
 import usePinQuestion from "./review/usePinQuestion.js";
 import CoachDebrief from "./CoachDebrief.jsx";
 import ResultBreakdown from "./ResultBreakdown.jsx";
@@ -194,7 +195,7 @@ export default function Review({ session, data, shellTitle, feedback, coachProps
   const [caseNote, setCaseNote] = React.useState("");
   const nextFreshCount = run.freshRemaining ?? [...new Set((run.scope || []).map((scope) => scope.deckId))]
     .reduce((count, deckId) => count + (data?.progress?.[deckId]?.counts?.new || 0), 0);
-  // 练习点评 (设置 › 练习) and its 前往设置: the result page says once that the 点评 asks the model, and where to switch that.
+  // 练习点评 (设置 › 练习与复习节奏) and its 前往设置: the result page says once that the 点评 asks the model, and where to switch that.
   const practice = resolvePracticeSettings(data?.settings?.practice);
   const goPracticeSettings = links.onPracticeSettings || (() => openSettings("settings-practice"));
   /* The one next step of a finished round, by what the round was: a learning flow, a detour, the question a prerequisite round came from, the next
@@ -331,7 +332,7 @@ export default function Review({ session, data, shellTitle, feedback, coachProps
         </>}>
         <div className="review-heading-links sh-hang-row">
           <QuestionPlace data={data} run={run} place={cardPlace} source={headingSource}
-            onOpenSource={source => openModal({ type: "source", source, back: true })} onOpenOutline={onOpenOutline} />
+            onOpenSource={source => openModal(questionSourceModal(run, source))} onOpenOutline={onOpenOutline} />
           <RunContext data={data} deckId={run.deckId} run={run} />
         </div>
       </PageHeader>

@@ -7,7 +7,7 @@ import { Badge, Button, Tooltip } from "../components/index.js";
 import { useStudyBusy } from "../study-context.jsx";
 import { MasteryMark } from "../document-preview/practice/MasteryMark.jsx";
 import { fixedOptionLabel, optionMark } from "../option-label.js";
-import QuestionSourcePage from "./QuestionSourcePage.jsx";
+import QuestionSourcePage, { sourcePageLabel } from "./QuestionSourcePage.jsx";
 import { clozeBlankIds } from "../../lib/cloze-text.js";
 import { CASE_LIMITS } from "../../lib/case-study.js";
 import { reviewEntryKey } from "../async.js";
@@ -43,12 +43,9 @@ export function QuestionMetaBadges({ run, sources, cardNotes = [], onOpenNote, s
     });
   }
   if (!sourceInHeading && run?.mode !== "exam" && Number.isInteger(run?.cardSource?.page)) {
-    const pageLabel = run.cardSource.unit === "slide" ? uiFormat("第 {0} 张", [run.cardSource.page])
-      : run.cardSource.unit === "part" ? uiFormat("第 {0} 节", [run.cardSource.page])
-      : uiFormat("第 {0} 页", [run.cardSource.page]);
     items.push({
       key: "page",
-      summary: pageLabel,
+      summary: sourcePageLabel(run.cardSource),
       node: <QuestionSourcePage key="page" run={run} sources={sources} />,
     });
   }

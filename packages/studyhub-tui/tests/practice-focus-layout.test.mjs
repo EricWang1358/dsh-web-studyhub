@@ -307,7 +307,7 @@ test('a mastery level has one name: the tags of the study map are built on the w
   const levels = ['mastered', 'familiar', 'learning', 'weak', 'new'];
   for (const level of levels) {
     assert.equal(cardLevelTag(level, 'zh'), cardLevelLabel(level, 'zh'), `zh tag of ${level}`);
-    assert.ok(cardLevelTag(level, 'en').length <= 4, `en tag of ${level} fits a tight row`);
+    assert.equal(cardLevelTag(level, 'en'), cardLevelLabel(level, 'en'), `en tag of ${level}`);
     assert.equal(cardLevelTag(level, 'zh', true).length, 1, `compact zh tag of ${level} is one character`);
     assert.equal(cardLevelTag(level, 'en', true).length, 1, `compact en tag of ${level} is one letter`);
   }

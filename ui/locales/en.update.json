@@ -7,7 +7,7 @@
   "DSH 插件不会自动更新。按下面 4 步换成新版本，学习库和设置都会保留：": "DSH plugins do not update themselves. Four steps switch to the new version; your library and settings stay as they are:",
   "StudyHub {0} 可以升级了": "StudyHub {0} is available",
   "StudyHub 会从 GitHub 发布页下载安装包，核对 SHA256 校验值后交给 DSH 插件管理安装。": "StudyHub downloads the package from the GitHub release, checks its SHA256 checksum and hands it to DSH's plugin manager.",
-  "{0} 先不提醒了，可在「设置 › 关于与更新」里随时升级。": "No more reminders about {0}. You can upgrade any time in Settings › About & updates.",
+  "{0} 先不提醒了，可在「设置 › 备份导入与更新 › 关于与更新」里随时升级。": "No more reminders about {0}. You can upgrade any time in Settings › Backup, import and updates › About & updates.",
   "一键升级到 {0}": "Upgrade to {0}",
   "上次检查": "Last checked",
   "停止任务并升级": "Stop tasks and upgrade",

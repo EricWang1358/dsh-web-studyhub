@@ -32,7 +32,7 @@ test('the tour step and Settings › 引导 give the same sentences, each sendab
   m.setUiLanguage('zh');
   const step = m.TOUR_STEPS.find((item) => item.id === 'guided-study');
   assert.match(step.body, /带我学条件概率，每讲完一个点就出一道题考我/, 'the tour says what to type');
-  assert.match(step.body, /设置 › 引导 › AI 带学/, 'and where the rest is');
+  assert.match(step.body, /设置 › 学习画像与引导 › AI 带学/, 'and where the rest is');
   assert.ok(m.GUIDED_EXAMPLES.some((example) => step.body.includes(example.text.replace(/。$/, ''))), 'the tour example is one of the shared examples');
   const html = renderToStaticMarkup(withServices({ askInChat: () => {} }, h(m.GuidancePane, { storages: { local: memory(), session: memory() } })));
   assert.match(html, /data-guidance="guided-study"/);

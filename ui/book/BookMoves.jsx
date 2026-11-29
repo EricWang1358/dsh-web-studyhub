@@ -5,11 +5,11 @@ import { readText, writeText } from '../storage.js';
 import { guidanceAllows } from '../guidance/budget.js';
 
 /* After the 总纲 was made again, the book's notes followed their pages to new points (lib/course-book-remap.js). The book page says how many points' notes moved and how
-   many wait in 未归位; 「知道了」 only folds that to one line (kept in this browser per rebuild, like the switches of 设置 › 引导): the line stays until the next rebuild, so the
+   many wait in 未归位; 「知道了」 only folds that to one line (kept in this browser per rebuild, like the switches of 设置 › 学习画像与引导): the line stays until the next rebuild, so the
    list can always be read again. 查看每一处 opens every point: old title -> new title, with the first line of the body under the new title, so a title that does not match
    its text shows (#461), and 撤销这次整理 while nothing was written since. Each moved point also keeps a quiet 「来自原知识点 X」 line (ui/book/PointBody.jsx). */
 
-/** The key prefix of 知道了, one key per course (it holds the rebuild that was seen); 设置 › 引导 reads it (ui/guidance/registry.js, item book.moves). */
+/** The key prefix of 知道了, one key per course (it holds the rebuild that was seen); 设置 › 学习画像与引导 reads it (ui/guidance/registry.js, item book.moves). */
 export const BOOK_MOVES_PREFIX = 'study-book-moves-seen:';
 const keyOf = course => `${BOOK_MOVES_PREFIX}${course}`;
 /** The rebuild (`moves.at`) whose moves the learner already read for `course`, or null. */
@@ -75,7 +75,7 @@ export default function BookMoves({ course, moves, onUndo }) {
   // A write that fails only shows the notice again next time.
   const done = () => { rememberMovesSeen(course, moves.at); setSeen(moves.at); };
   const review = open && <Dialog size="md" title={ui('这次整理动了哪些笔记')} onClose={() => setOpen(false)}><MovesReview moves={moves} onUndo={onUndo && (async outlineId => { await onUndo(outlineId); setOpen(false); })} /></Dialog>;
-  // Read once (知道了), or 设置 › 引导 switched the notice off: one quiet line, never nothing.
+  // Read once (知道了), or 设置 › 学习画像与引导 switched the notice off: one quiet line, never nothing.
   if (seen === moves.at || !guidanceAllows('book.moves')) return (
     <div className="book-header__moves-line" data-book-moves-line="">
       {[list.length > 0 && uiFormat('上次整理总纲：{0} 个知识点的笔记换了位置', [total]), held + gone > 0 && uiFormat('{0} 个放在「未归位」', [held + gone]), own > 0 && uiFormat('上次整理总纲没有保留你对结构的 {0} 处改动', [own])].filter(Boolean).join(ui('，'))}

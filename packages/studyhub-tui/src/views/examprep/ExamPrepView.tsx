@@ -3,6 +3,7 @@ import { Box, Text } from 'ink';
 import { KeyScope, useKeyScope } from '../../input/hooks.js';
 import type { KeyHint, UiLanguage, ViewProps } from '../../types/contracts.js';
 import { t, useTuiStore } from '../../state/store.js';
+import { cardLevelLabel } from '../../grade-scale.js';
 import { useTheme } from '../../theme/tokens.js';
 import { Badge, Divider, EmptyState, ProgressBar, Spinner } from '../../components/Badge.js';
 import { ConfirmDialog } from '../../components/ConfirmDialog.js';
@@ -664,11 +665,11 @@ export const ExamPrepView: React.FC<ViewProps> = ({ host, width, height, isActiv
     const barW = Math.max(18, Math.min(44, Math.floor(width * 0.42)));
     return renderBarChart(
       [
-        { label: t(lang, '新题', 'New'), value: c.new ?? 0, color: theme.info },
-        { label: t(lang, '薄弱', 'Weak'), value: c.weak ?? 0, color: theme.error },
-        { label: t(lang, '学习中', 'Learn'), value: c.learning ?? 0, color: theme.warning },
-        { label: t(lang, '熟悉', 'Famil'), value: c.familiar ?? 0, color: theme.accent },
-        { label: t(lang, '已掌握', 'Master'), value: c.mastered ?? 0, color: theme.success },
+        { label: cardLevelLabel('new', lang), value: c.new ?? 0, color: theme.info },
+        { label: cardLevelLabel('weak', lang), value: c.weak ?? 0, color: theme.error },
+        { label: cardLevelLabel('learning', lang), value: c.learning ?? 0, color: theme.warning },
+        { label: cardLevelLabel('familiar', lang), value: c.familiar ?? 0, color: theme.accent },
+        { label: cardLevelLabel('mastered', lang), value: c.mastered ?? 0, color: theme.success },
       ],
       barW,
       theme,
@@ -951,7 +952,7 @@ export const ExamPrepView: React.FC<ViewProps> = ({ host, width, height, isActiv
                       <Badge label={focusStatusLabel(selectedTopic.status, lang)} tone={focusStatusTone(selectedTopic.status)} />
                       <Badge label={`${selectedTopic.cards} ${t(lang, '题', 'cards')}`} tone="info" variant="soft" />
                       {selectedTopic.weakCards.length > 0 ? (
-                        <Badge label={`${selectedTopic.weakCards.length} ${t(lang, '薄弱', 'weak')}`} tone="error" variant="soft" />
+                        <Badge label={`${cardLevelLabel('weak', lang)} ${selectedTopic.weakCards.length}`} tone="error" variant="soft" />
                       ) : null}
                     </Box>
                     <ProgressBar
@@ -1054,7 +1055,7 @@ export const ExamPrepView: React.FC<ViewProps> = ({ host, width, height, isActiv
                     ) : null}
                   </Box>
                   <Text color={theme.text}>
-                    {`${t(lang, '题数', 'Questions')}: ${selectedCrunch.questions ?? 0}   ${t(lang, '薄弱', 'Weak')}: ${selectedCrunch.weak ?? 0}   ${t(lang, '到期', 'Due')}: ${selectedCrunch.due ?? 0}   ${t(lang, '未练', 'Fresh')}: ${selectedCrunch.fresh ?? 0}`}
+                    {`${t(lang, '题数', 'Questions')}: ${selectedCrunch.questions ?? 0}   ${cardLevelLabel('weak', lang)}: ${selectedCrunch.weak ?? 0}   ${t(lang, '到期', 'Due')}: ${selectedCrunch.due ?? 0}   ${t(lang, '未练', 'Fresh')}: ${selectedCrunch.fresh ?? 0}`}
                   </Text>
                   {(selectedCrunch.tested ?? 0) > 0 ? (
                     <Text color={theme.accent}>{t(lang, `样卷考过：${selectedCrunch.tested} 套`, `Sample papers: ${selectedCrunch.tested}`)}</Text>

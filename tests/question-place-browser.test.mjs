@@ -126,6 +126,7 @@ const WORDS = {
   zh: {
     start: `开始学习 ${DECK_TITLE}`,
     prefix: '出处 ·',
+    page: '第 3 页',
     tooltip: '打开出处：',
     outlineHeading: new RegExp(`总纲 · ${COURSE}`),
     backToQuestion: /回到之前的第 1 题/,
@@ -133,6 +134,7 @@ const WORDS = {
   en: {
     start: `Start studying ${DECK_TITLE}`,
     prefix: 'Source ·',
+    page: 'Page 3',
     tooltip: 'Open source:',
     outlineHeading: new RegExp(`Course outline · ${COURSE}`),
     backToQuestion: /Return to previous question \(1\)/,
@@ -198,7 +200,7 @@ test('question source place renders cleanly at 1280 and 420 px, hides in exam mo
       });
 
       assert.equal(metrics.placeTag, 'BUTTON', `${where}: the source is a button`);
-      assert.equal(metrics.placeText, `${words.prefix} ${CHAPTERS[2]}`, `${where}: the place names the chapter it opens (${metrics.placeText})`);
+      assert.equal(metrics.placeText, `${words.prefix} ${CHAPTERS[2]} · ${words.page}`, `${where}: the place names the chapter it opens, then the page (${metrics.placeText})`);
       assert.equal(metrics.hasTitleAttr, false, `${where}: uses Tooltip, never HTML title=`);
       assert.equal(metrics.hasSkeleton, false, `${where}: test course has no skeleton`);
       assert.ok(metrics.scrollWidth <= metrics.viewport, `${where}: no horizontal overflow (${metrics.scrollWidth} > ${metrics.viewport})`);

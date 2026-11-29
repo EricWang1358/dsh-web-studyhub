@@ -3,6 +3,7 @@ import { Box, Text } from 'ink';
 import { KeyScope, useKeyScope } from '../../input/hooks.js';
 import type { KeyHint, StudySnapshot, ViewProps } from '../../types/contracts.js';
 import { t, useTuiStore } from '../../state/store.js';
+import { cardLevelLabel } from '../../grade-scale.js';
 import { Badge, Divider, EmptyState, ProgressBar, StatusPill } from '../../components/Badge.js';
 import { ConfirmDialog } from '../../components/ConfirmDialog.js';
 import { Panel } from '../../components/Panel.js';
@@ -978,10 +979,10 @@ export const LibraryView: React.FC<ViewProps> = memo(function LibraryView({
 
                 <Box flexDirection="row" columnGap={compactDetail ? 1 : 2} flexWrap="wrap" flexShrink={0}>
                   <Text color={theme.text}>{t(lang, '总题数', 'Total')}: <Text bold>{st.total}</Text></Text>
-                  <Text color={theme.success}>{t(lang, '已掌握', 'Mastered')}: <Text bold>{st.mastered}</Text></Text>
-                  <Text color={theme.info}>{t(lang, compactDetail ? '学习中' : '熟悉/学习中', 'Learning')}: <Text bold>{st.familiar + st.learning}</Text></Text>
-                  <Text color={theme.accent}>{t(lang, '新题', 'New')}: <Text bold>{st.newCount}</Text></Text>
-                  <Text color={theme.error}>{t(lang, compactDetail ? '错题' : '薄弱/错题', 'Weak')}: <Text bold>{st.wrong}</Text></Text>
+                  <Text color={theme.success}>{cardLevelLabel('mastered', lang)}: <Text bold>{st.mastered}</Text></Text>
+                  <Text color={theme.info}>{lang === 'en' || compactDetail ? cardLevelLabel('learning', lang) : `${cardLevelLabel('familiar', lang)}/${cardLevelLabel('learning', lang)}`}: <Text bold>{st.familiar + st.learning}</Text></Text>
+                  <Text color={theme.accent}>{cardLevelLabel('new', lang)}: <Text bold>{st.newCount}</Text></Text>
+                  <Text color={theme.error}>{lang === 'en' ? cardLevelLabel('weak', lang) : compactDetail ? '错题' : `${cardLevelLabel('weak', lang)}/错题`}: <Text bold>{st.wrong}</Text></Text>
                   {st.flagged > 0 ? (
                     <Text color={theme.warning}>{t(lang, '待修标记', 'Flagged')}: <Text bold>{st.flagged}</Text></Text>
                   ) : null}

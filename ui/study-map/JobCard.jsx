@@ -84,7 +84,7 @@ export default function JobCard({ job: j, jobs = [], drafts, data, openDraft, ca
     published && openDeck && { label: ui('打开题组'), run: () => openDeck(published.deckId) },
   ].filter(Boolean);
   // The quiet other ways, under the card: look at the draft first (beside 发布并开始练, and wherever the card is the only way to the draft); the limit that ended the run is one press from its setting
-  // (设置 › 出题偏好); the form again when the one-press retry is the button.
+  // (设置 › 出题与笔记偏好); the form again when the one-press retry is the button.
   const links = [
     (atOnce || draftLink) && look && choices[0] !== look && { ...look, disabled: busy },
     failure && hitTimeLimit(j.stage) && openSettings && { label: ui('调整时限'), run: () => openSettings(LIMIT_ANCHOR) },

@@ -281,3 +281,16 @@ test('the keyboard shortcut is documented in the shortcut sheet and does not col
   assert.equal(shortcutAction(key('p'), reviewCtx)?.action, null, 'P is not claimed on the review page');
   assert.equal(shortcutAction(key('p'), libraryCtx)?.action, null, 'P is not claimed on the library page');
 });
+
+test('book-2: a mark inside a list row is not a Tab stop, a standalone mark still is', () => {
+  const { setUiLanguage, MasteryMark, MasteryLine, OutlinePanel } = load();
+  setUiLanguage('zh');
+  const tabIndexed = html => (html.match(/<span class="mastery-mark[^>]*>/g) || []).filter(tag => /tabindex=/.test(tag)).length;
+  const items = structureOutline([{ id: 'a', level: 1, title: 'Chapter A' }, { id: 'a1', level: 2, title: 'Section A1' }], { fold: false });
+  const meters = new Map([['a', levels(['mastered'], ['new'])], ['a1', levels(['mastered'])]]);
+  const outline = render(e(OutlinePanel, { items, activeId: 'a', onJump() {}, meters, initialOpen: ['a'] }));
+  assert.ok((outline.match(/class="mastery-mark/g) || []).length >= 2);
+  assert.equal(tabIndexed(outline), 0, 'one Tab press per outline row is too many');
+  assert.equal(tabIndexed(render(e(MasteryLine, { summary: levels(['new']), title: 'Page 3', focusable: false }))), 0);
+  assert.equal(tabIndexed(render(e(MasteryMark, { summary: levels(['new']), title: 'Page 3' }))), 1, 'a standalone mark can still be focused to read its tooltip');
+});

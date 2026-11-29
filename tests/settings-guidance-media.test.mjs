@@ -202,7 +202,7 @@ test('Retrieval UX: removes duplicate ConverterMain, documents 15万字 threshol
   const extVis = visibleOf(extDesktopZh);
   assert.match(extVis, /15 万字/);
   assert.match(extVis, /不超过 15 万字时默认直接发全文/);
-  assert.match(extVis, /设置 › PDF 转换/);
+  assert.match(extVis, /设置 › 资料解析与检索扩展 › PDF 转换/);
   assert.doesNotMatch(extVis, /不会替你改任何配置文件/, 'omitted in Desktop edition');
   assert.match(extVis, /https:\/\/hf-mirror\.com/);
   assert.match(extVis, /保存后会立即生效/);
@@ -237,6 +237,6 @@ test('Retrieval UX: removes duplicate ConverterMain, documents 15万字 threshol
   assert.doesNotMatch(mod.converterHandOffWhat(false, false), /主会话|@/);
   const converterDesktopEn = renderWithHost(h(mod.ConverterMain, { why: 'too big', scanned: true }), { host: DESKTOP_HOST, language: 'en' });
   assert.doesNotMatch(textOf(converterDesktopEn), HAN);
-  assert.match(textOf(converterDesktopEn), /Settings › PDF conversion/);
+  assert.match(textOf(converterDesktopEn), /Settings › Material parsing and retrieval › PDF conversion/);
   assert.match(textOf(converterDesktopEn), /Copy a prompt/);
 });

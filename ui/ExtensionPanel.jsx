@@ -315,7 +315,7 @@ function IndexBuilder({ status, courses, defaultCourse, onDone, initialPlan, ini
       {run?.status === 'failed' && <>
         <InlineMessage tone="error" boxed title={ui('索引没有建完')}>
           {run.error}
-          {run.errorCode === 'retrieval-model-download' && ` ${ui('也可以在「设置 › 检索扩展」的高级选项里填写模型下载地址。')}`}
+          {run.errorCode === 'retrieval-model-download' && ` ${ui('也可以在「设置 › 资料解析与检索扩展 › 检索扩展」的高级选项里填写模型下载地址。')}`}
           <TaskLink run={run} />
         </InlineMessage>
         {diagRow(`${run.errorCode}:${run.error}`, () => extensionDiagnostic({ status, run, course: run.course || course }))}

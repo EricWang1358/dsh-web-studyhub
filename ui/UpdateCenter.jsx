@@ -302,7 +302,7 @@ export function UpdateDialog({ update, onClose, initialPhase = null }) {
     if (result?.error) setCheckError(checkErrorCode(String(result.error)));
   }
   async function later() {
-    try { await savePreferences(call, { snooze: update.latest }); toast.info(uiFormat('{0} 先不提醒了，可在「设置 › 关于与更新」里随时升级。', [update.latest])); }
+    try { await savePreferences(call, { snooze: update.latest }); toast.info(uiFormat('{0} 先不提醒了，可在「设置 › 备份导入与更新 › 关于与更新」里随时升级。', [update.latest])); }
     catch { toast.error(ui('没能保存「稍后提醒」，请再试一次。')); return; }
     onClose('later');
   }

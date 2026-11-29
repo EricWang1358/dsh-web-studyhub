@@ -11,24 +11,23 @@ export function cardLevelLabel(level: string, lang: UiLanguage): string {
   return lang === 'en' ? levelEnglish[key] : LEVEL_WORDS[key];
 }
 
-/** Tags for tight rows (the study map), where the full English word does not fit. Chinese uses the one word `cardLevelLabel` gives. */
-const levelTag: Record<keyof typeof LEVEL_WORDS, { zhCompact: string; en: string; enCompact: string }> = {
-  mastered: { zhCompact: '掌', en: 'MST', enCompact: 'M' },
-  familiar: { zhCompact: '熟', en: 'FAM', enCompact: 'F' },
-  learning: { zhCompact: '学', en: 'LRN', enCompact: 'L' },
-  weak: { zhCompact: '弱', en: 'WEAK', enCompact: 'W' },
-  new: { zhCompact: '新', en: 'NEW', enCompact: 'N' },
+/** One-character tags for the tightest rows (the study map's compact mode). Every other row uses `cardLevelLabel`'s words. */
+const compactLevelTag: Record<keyof typeof LEVEL_WORDS, { zh: string; en: string }> = {
+  mastered: { zh: '掌', en: 'M' },
+  familiar: { zh: '熟', en: 'F' },
+  learning: { zh: '学', en: 'L' },
+  weak: { zh: '弱', en: 'W' },
+  new: { zh: '新', en: 'N' },
 };
 
 /**
- * A mastery level for a row with little room: the same words `cardLevelLabel` uses (Chinese), or a short tag
- * (English); with `compact`, one character. A level the backend does not name reads as a new card.
+ * A mastery level for a row: the words `cardLevelLabel` uses (#1952 put every screen on them), or with `compact`
+ * one character. A level the backend does not name reads as a new card.
  */
 export function cardLevelTag(level: string | undefined, lang: UiLanguage, compact = false): string {
   const key = (level && Object.hasOwn(LEVEL_WORDS, level) ? level : 'new') as keyof typeof LEVEL_WORDS;
-  const tag = levelTag[key];
-  if (lang === 'en') return compact ? tag.enCompact : tag.en;
-  return compact ? tag.zhCompact : cardLevelLabel(key, lang);
+  if (!compact) return cardLevelLabel(key, lang);
+  return lang === 'en' ? compactLevelTag[key].en : compactLevelTag[key].zh;
 }
 
 /**

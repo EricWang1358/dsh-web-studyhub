@@ -9,7 +9,7 @@ import { LIMIT_ANCHOR, callLimitHit, limitFacts, longRuleText, slowestText } fro
 
 /* The time limit of a task, on its page (the owner's complaint of 2026-10-06): the limit that applies and how much of it is used, one clause on the limit of a single call, what a stop by the limit
    keeps, the steps that took the time (a button each: it selects the call, like its bar on the timeline), and, where the limit is the setting, the way to change it. The words and numbers are
-   ui/tasks/time-limit.js' (limitFacts, slowSteps) over the contract's detail.timeLimit; the link only opens 设置 › 出题偏好 (ui/GenerationSettings.jsx), which is the one editor of the number. */
+   ui/tasks/time-limit.js' (limitFacts, slowSteps) over the contract's detail.timeLimit; the link only opens 设置 › 出题与笔记偏好 (ui/GenerationSettings.jsx), which is the one editor of the number. */
 
 const minutes = (seconds) => uiFormat('{0} 分钟', [Math.max(1, Math.round(seconds / 60))]);
 const limitText = ({ scope, seconds, callSeconds }) => {
@@ -46,7 +46,7 @@ export default function TimeLimit({ task, now, steps = [], onPick }) {
       {secondary && <span className="tc-limit__call" data-limit-call>{secondary}</span>}
       {facts.adjustable && settingsEntry?.openSettings && (
         <Button iconEnd="arrow-right" size="sm" variant="quiet" className="tc-limit__adjust" data-limit-adjust
-          title={ui('在「设置 › 出题偏好」里修改运行时限或单次调用时限（填 0 为无上限）。只对之后开始的任务生效，已经开始的不受影响。')} onClick={() => settingsEntry.openSettings(LIMIT_ANCHOR)}>{ui('调整时限')}</Button>
+          title={ui('在「设置 › 出题与笔记偏好」里修改运行时限或单次调用时限（填 0 为无上限）。只对之后开始的任务生效，已经开始的不受影响。')} onClick={() => settingsEntry.openSettings(LIMIT_ANCHOR)}>{ui('调整时限')}</Button>
       )}
       {note && <span className="tc-limit__note" data-limit-note>{note}</span>}
       {named.length > 0 && (

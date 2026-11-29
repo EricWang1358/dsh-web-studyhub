@@ -199,6 +199,8 @@ test('the finder says where the index is, what it does, that it is local and tok
   assert.deepEqual(entry.path, ['设置', '资料解析与检索扩展', '检索扩展']);
   for (const part of [/检索：只让 AI 看相关页面/, /本机/, /不耗 token/, /90 MB/, /150 页/, /深度定制/, /生成|出题/]) assert.match(entry.what, part);
   assert.ok(entry.aliases.includes('token'), 'asking about tokens finds it');
+  assert.match(entry.what, /更多 › 整本书工具…/, 'the index item sits in the 整本书工具… dialog of 更多');
+  assert.doesNotMatch(entry.what, /更多 › 整本书」/, 'no longer a 更多 › 整本书 item');
 });
 
 /* ---------- the sites that offer 深度定制 or a whole-book run draw the hint (the 创建题组 and 资料 pages already have the shortcut line above their list, which carries the reason) ---------- */
