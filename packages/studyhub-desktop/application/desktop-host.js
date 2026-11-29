@@ -9,7 +9,7 @@ import {
   redactDesktopConfig,
   resolveEffectiveModel,
 } from '../domain/config-policy.js';
-import { libraryPlaceOf } from '../domain/library-place.js';
+import { libraryPlaceOf, workspaceFolderOf } from '../domain/library-place.js';
 import { cliLaunchRequest } from '../domain/terminal-command.js';
 import { createDesktopCompletePort } from './complete-port.js';
 import { formatCallError, formatForwardAnswer } from './desktop-errors.js';
@@ -168,8 +168,7 @@ function createDesktopActionHandlers(deps) {
     ...createConfigHandlers(deps),
     'app.open': async (args) => { await openExternal(args?.url); return { ok: true }; },
     'desktop.cli.open': async (args) => {
-      const { pickedRoot, root } = getState().library;
-      const request = cliLaunchRequest(await providerDiscovery.scan({ force: false }), args?.provider, pickedRoot || root);
+      const request = cliLaunchRequest(await providerDiscovery.scan({ force: false }), args?.provider, workspaceFolderOf(getState().library));
       await openCliTerminal(request);
       return { ok: true, provider: args.provider, cwd: request.cwd };
     },
@@ -263,7 +262,8 @@ export async function createDesktopHost({
 
   const disposers = [];
   if (retrievalRuntime) disposers.push(() => retrievalRuntime.dispose());
-  const session = { header: { cwd: state.library.root } };
+  // The session's folder is the learner's workspace (relative paths start there); which library is open comes from `handlerConfig.libraryRoot` alone.
+  const session = { header: { cwd: workspaceFolderOf(state.library) } };
   const handlerConfig = {
     libraryRoot: state.library.root,
     reasoningEffort: state.config.reasoningEffort || '',
@@ -295,7 +295,7 @@ export async function createDesktopHost({
   const reloadState = async () => {
     state = await configStore.load();
     await ensureDir(state.library.root);
-    session.header = { cwd: state.library.root };
+    session.header = { cwd: workspaceFolderOf(state.library) };
     handlerConfig.libraryRoot = state.library.root;
     handlerConfig.reasoningEffort = state.config.reasoningEffort || '';
     librarySync.syncWatcher();
