@@ -243,7 +243,6 @@ test("each Q&A of a card offers 出成前置题 and 出成独立题; a failed �
   assert.match(typed, /<button[^>]*>改一改再提交<\/button>/, "a typed knowledge point can be edited first");
 });
 test("a stem that asks what the source says leads to its one-click fix in 修题's menu, and a normal question does not", async () => {
-  const { readFileSync } = await import("node:fs");
   const run = { id: "r", index: 0, total: 2, mode: "path", card: { id: "q", kind: "flashcard", topic: "API", prompt: "", options: [] }, feedback: null };
   // The fix is one item of 更多 (#1752 took the sentence under the card away), offered only when the stem asks what the source says.
   const toolbar = (prompt, patch = {}) => renderToStaticMarkup(React.createElement(module.exports.StudyServicesContext.Provider, { value: { busy: false } },
