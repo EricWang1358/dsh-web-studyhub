@@ -1,4 +1,5 @@
 /* global document, innerWidth */
+import { revealExamStep } from '../scripts/qa/nav-reveal.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -54,9 +55,7 @@ test('考试教练: the course picker is 课程范围 and its course name is not
   await page.goto('http://coach-select.test/');
   await page.addScriptTag({ content: bundle.outputFiles[0].text });
   await page.locator('[data-tour="nav-more"]').first().waitFor({ state: 'attached', timeout: 30000 });
-  const item = page.locator('[data-tour="nav-examcoach"]').first();
-  if (!await item.isVisible()) await page.locator('[data-nav-fold] .nav-fold__toggle').first().click();
-  await item.click();
+  await (await revealExamStep(page, 'coach')).click();
   const picker = page.getByRole('combobox', { name: '课程范围', exact: true });
   await picker.waitFor();
   for (const [width, height] of [[1440, 900], [420, 860]]) {

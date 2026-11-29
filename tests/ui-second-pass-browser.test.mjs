@@ -10,7 +10,7 @@ import { createFakeModel } from '../scripts/fake-model.mjs';
 import { launchChromium, skipMissingChromium } from '../scripts/qa/browser.mjs';
 import { scrubProcessEnv } from '../scripts/qa/env.mjs';
 import { openPage, settleAnimations, startLateServer, until } from '../scripts/qa/layout-late.mjs';
-import { revealNavRow } from '../scripts/qa/nav-reveal.mjs';
+import { revealCourseView, revealNavRow } from '../scripts/qa/nav-reveal.mjs';
 import { seedCourseBook } from './helpers/course-book-seed.mjs';
 
 /* The second pass over the app's looks (2026-11-28), measured in the browser preview with the fake model: the sample course for the pages and a practice
@@ -430,7 +430,7 @@ test('the second UI pass: what a learner sees', { timeout: 900000 }, async (t) =
         return { title: title.top, actions: actions.top };
       });
       assert.ok(Math.abs(row.actions - row.title) <= 8, `the actions start with the title (${JSON.stringify(row)})`);
-      await goTo(page, 'book');
+      await (await revealCourseView(page, 'book')).click();
       await page.locator('main .sh-page-header__back').first().waitFor({ timeout: 15000 });
       const led = await page.evaluate(() => {
         const header = document.querySelector('main .sh-page-header__back').closest('.sh-page-header');

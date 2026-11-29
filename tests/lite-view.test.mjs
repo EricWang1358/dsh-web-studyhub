@@ -120,13 +120,13 @@ test('the rule: OFF answers the learner\'s own order and shows every part; ON ke
   const order = structuredClone(NAV_DEFAULTS), before = structuredClone(order);
   assert.equal(rules.liteNavOrder(order, false), order, 'the same object: nothing is recomputed');
   const lite = rules.liteNavOrder(order, true);
-  assert.deepEqual(lite.main, ['library', 'sources', 'generate', 'wrongbook']);
-  assert.ok(lite.exam.includes('exam') && lite.exam.includes('dashboard'), '模拟考试 and 统计 are in 考试与统计');
+  assert.deepEqual(lite.main, ['library', 'sources', 'generate']);
+  assert.ok(lite.exam.includes('examhub') && lite.exam.includes('dashboard'), '模拟考试 and 统计 are in 考试与统计');
   assert.deepEqual(Object.values(lite).flat().sort(), Object.values(before).flat().sort(), 'no page is lost');
   assert.deepEqual(order, before, 'the order handed in is not changed');
   // The learner's own choices: a kept page they moved to 更多 stays there, a page they dragged into the main list is drawn in 更多.
-  const own = { ...before, main: ['book', 'sources', 'library', 'tasks'], practice: before.practice.filter((id) => id !== 'book').concat('wrongbook'),
-    notes: before.notes.filter((id) => id !== 'tasks'), material: before.material.concat('generate'), exam: before.exam.concat('exam', 'dashboard') };
+  const own = { ...before, main: ['book', 'sources', 'library', 'tasks'], practice: before.practice,
+    notes: before.notes.filter((id) => id !== 'tasks'), material: before.material.concat('generate'), exam: before.exam };
   const shown = rules.liteNavOrder(own, true);
   assert.deepEqual(shown.main, ['sources', 'library'], 'only the kept pages the learner has in the main list, in their order');
   assert.ok(shown.practice.includes('book') && shown.notes.includes('tasks') && shown.practice.includes('wrongbook'));
@@ -210,11 +210,11 @@ test('OFF: the sidebar and the home draw every part, and no line about 简洁版
   for (const [name, pattern] of [['今天先做什么', /class="daily-plan/], ['期末一周', /data-stub="crunch"/], ['本周', /data-stub="weekly"/]]) assert.match(page, pattern, name);
 });
 
-test('ON: the main list is 学习库, 资料, 创建题组 and 错题与待巩固; every other page is in a closed 更多; no 为你定制 row and no reordering', () => {
+test('ON: the default main list is 学习库, 资料 and 创建题组; every other page is in a closed 更多; no 为你定制 row and no reordering', () => {
   app.setUiLanguage('zh');
   const html = withLite(true, () => sidebar());
-  assert.deepEqual(rowsOf(html, 'main'), ['library', 'sources', 'generate', 'wrongbook']);
-  assert.ok(rowsOf(html, 'exam').includes('exam') && rowsOf(html, 'exam').includes('dashboard'));
+  assert.deepEqual(rowsOf(html, 'main'), ['library', 'sources', 'generate']);
+  assert.ok(rowsOf(html, 'exam').includes('examhub') && rowsOf(html, 'exam').includes('dashboard'));
   assert.deepEqual(['main', 'material', 'practice', 'exam', 'notes'].flatMap((group) => rowsOf(html, group)).sort(), Object.values(NAV_DEFAULTS).flat().sort(), 'every page keeps a row');
   assert.match(html, /data-nav-fold="more" data-open="false"/);
   assert.match(html, /data-tour="nav-resume"|resume-nav/);
@@ -222,15 +222,16 @@ test('ON: the main list is 学习库, 资料, 创建题组 and 错题与待巩�
   assert.doesNotMatch(html, /aria-keyshortcuts="Alt/);
   // On a page that moved into 更多 the fold opens, as for any other page of it; the dot of a row folded away is carried by 更多.
   assert.match(withLite(true, () => sidebar({ context: sidebarApp({ page: 'dashboard' }) })), /data-nav-fold="more" data-open="true"/);
-  const dotted = withLite(true, () => sidebar({ alert: { id: 'exam' } }));
+  const dotted = withLite(true, () => sidebar({ alert: { id: 'examhub' } }));
   assert.match(dotted, /class="nav nav-fold__toggle has-alert"/);
 });
 
 test('ON never writes the saved sidebar order: a mounted sidebar keeps the learner\'s own, offers no drag, key move or reset, and the 更多 words invite no dragging', async () => {
-  const own = { ...NAV_DEFAULTS, main: ['wrongbook', 'exam', 'library', 'dashboard', 'sources', 'generate'] };
+  const own = { ...NAV_DEFAULTS, main: ['wrongbook', 'exam', 'library', 'dashboard', 'sources', 'generate'],
+    practice: ['skeleton', 'book'], exam: ['examcoach', 'examprep'] };
   const run = async (lite) => {
     fresh();
-    stored.set(NAV_ORDER_KEY, JSON.stringify(own));
+    stored.set(NAV_ORDER_KEY, JSON.stringify(own, null, 2));
     if (lite) stored.set(rules.LITE_VIEW_KEY, 'on');
     const ui = await loadInteractiveUi(`export { default as SidebarNav } from './ui/app/SidebarNav.jsx'; export { AppContext } from './ui/app/app-context.js';
       export { NavFold, NavItem } from './ui/SideNav.jsx';`);
@@ -248,6 +249,7 @@ test('ON never writes the saved sidebar order: a mounted sidebar keeps the learn
     return result;
   };
   const off = await run(false), on = await run(true);
+  assert.equal(off.saved, JSON.stringify(own, null, 2), 'opening the grouped sidebar preserves old section order and bytes for rollback');
   assert.equal(on.saved, off.saved, 'the saved order is exactly what the full sidebar keeps');
   assert.deepEqual(JSON.parse(on.saved).main, own.main);
   assert.deepEqual(on.rows.map((row) => row.props['data-nav-id']).slice(0, 4), ['wrongbook', 'library', 'sources', 'generate']);
@@ -461,7 +463,7 @@ test('找功能 finds the switch by the words a learner would type, and it leads
   }
 });
 
-test('找功能 stays honest: no control it lights sits only on a hidden part, and directions through a hidden home button say so and offer the full view', () => {
+test('找功能 stays honest: no control it lights sits only on a hidden part, and the course outline is reachable in either view', () => {
   app.setUiLanguage('zh');
   const anchors = (html) => new Set([...html.matchAll(/data-tour="([a-z0-9-]+)"/g)].map((match) => match[1]));
   const full = anchors(home() + sidebar() + libraryPage());
@@ -471,23 +473,16 @@ test('找功能 stays honest: no control it lights sits only on a hidden part, a
 
   const gate = FINDER_ENTRIES.find((item) => item.id === 'custom-book-gate');
   const plain = tripNotice(gate, -1);
-  assert.match(plain.text, /先在首页点「总纲」/);
+  assert.ok(plain.text.includes(PREPARE_STEPS.outline.text));
+  assert.match(plain.text, /更多 › 练习与复习 › 总纲/);
   assert.equal(plain.action, undefined);
-  assert.deepEqual(tripNotice(gate, -1, { lite: false, showFull() {} }), plain);
-  let shown = 0;
-  const told = tripNotice(gate, -1, { lite: true, showFull: () => { shown += 1; } });
-  assert.match(told.text, /现在是简洁版，首页的「总纲」按钮收起了/);
-  assert.ok(told.text.includes(PREPARE_STEPS.outline.text), 'then the same directions');
-  assert.equal(told.action.label, '切回完整版');
-  told.action.run();
-  assert.equal(shown, 1);
   // A trip that needs nothing hidden says what it always said.
   const hint = FINDER_ENTRIES.find((item) => item.id === 'hint');
   assert.deepEqual(tripNotice(hint, -1, { lite: true, showFull() {} }), tripNotice(hint, -1));
   assert.equal(tripNotice(gate, 0, { lite: true, showFull() {} }), null, 'found where it says: nothing to explain');
 });
 
-test('带我去 with 简洁版 on: the notice offers the full view, and its button turns the setting off', async () => {
+test('带我去 with 简洁版 on: the outline directions preserve the saved display preference', async () => {
   fresh();
   stored.set(rules.LITE_VIEW_KEY, 'on');
   const ui = await loadInteractiveUi(`export { useFinder } from './ui/finder/use-finder.js'; export { liteViewStore } from './ui/use-lite-view.js';`);
@@ -497,10 +492,9 @@ test('带我去 with 简洁版 on: the notice offers the full view, and its butt
     core: { notify: (value) => notices.push(value) }, tour: {}, rootRef: { current: { querySelector: () => null } }, learn: {} }));
   await hook.current.go(FINDER_ENTRIES.find((item) => item.id === 'custom-book-gate'));
   assert.equal(notices.length, 1);
-  assert.equal(notices[0].action.label, '切回完整版');
+  assert.equal(notices[0].action, undefined);
+  assert.match(notices[0].text, /更多 › 练习与复习 › 总纲/);
   assert.equal(stored.get(rules.LITE_VIEW_KEY), 'on', 'going somewhere changes nothing');
-  notices[0].action.run();
-  assert.equal(stored.get(rules.LITE_VIEW_KEY), 'off');
   hook.unmount();
   fresh();
 });

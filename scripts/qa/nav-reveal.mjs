@@ -2,19 +2,47 @@
    bar's menu button, and a page the main list does not hold is folded into 「更多」. Browser tests and QA walks call this before they click a row,
    so they press what a learner presses instead of reaching into a closed fold. */
 
-/** Open the drawer (when the sidebar is one) and 「更多」 (when the row is folded in it); returns the row's locator. */
-export async function revealNavRow(page, id, { timeout = 30000 } = {}) {
-  await page.locator('.sidebar, .nav-menu-toggle').first().waitFor({ timeout });
-  if (!await page.locator('.sidebar').count()) {
-    await page.locator('.nav-menu-toggle').first().click();
-    await page.locator('.nav-drawer .sidebar').waitFor({ timeout });
+/** On the active StudyHub surface, reveal the preferred row or a direct row offered by an older installation. */
+async function revealRow(scope, ids, { timeout = 30000 } = {}) {
+  // A host can supply the locator for a single mounted StudyHub seat. Its native drawer can live above that seat.
+  const page = typeof scope.page === 'function' ? scope.page() : scope;
+  const rail = scope.locator('.sidebar:visible').filter({ has: page.locator('[data-tour="nav"]') }).first();
+  const menu = scope.locator('.nav-menu-toggle:visible').first();
+  const drawer = page.locator('.nav-drawer:visible .sidebar').first();
+  await rail.or(menu).or(drawer).first().waitFor({ timeout });
+  if (!await rail.count() && !await drawer.count()) {
+    await menu.click();
+    await drawer.waitFor({ timeout });
   }
-  const row = page.locator(`[data-tour="nav-${id}"]`).first();
-  await row.waitFor({ state: 'attached', timeout });
-  const folded = await row.evaluate((element) => { const fold = element.closest('details'); return !!fold && !fold.open; });
+  const sidebar = await drawer.count() ? drawer : rail;
+  const selector = id => `[data-tour="nav-${id}"]`;
+  await sidebar.locator(ids.map(selector).join(', ')).first().waitFor({ state: 'attached', timeout });
+  const id = await sidebar.locator(selector(ids[0])).count() ? ids[0] : ids[1];
+  const row = sidebar.locator(selector(id)).first();
+  const folded = await row.evaluate(element => { const fold = element.closest('details'); return !!fold && !fold.open; });
   if (folded) {
-    await page.locator('[data-tour="nav-more"]').first().click();
+    await sidebar.locator('[data-tour="nav-more"]').first().click();
     await row.waitFor({ state: 'visible', timeout });
   }
-  return row;
+  return { id, row };
+}
+
+export async function revealNavRow(page, id, options) {
+  return (await revealRow(page, [id], options)).row;
+}
+
+async function revealGroupedEntry(page, parent, child, usage, options) {
+  const { id, row } = await revealRow(page, [parent, child], options);
+  if (id === child) return row;
+  await row.click(options);
+  return page.locator(`[data-usage="${usage}"]`);
+}
+
+export function revealCourseView(page, id, options) {
+  return revealGroupedEntry(page, 'outline', id, `outline.open-${id}`, options);
+}
+
+export function revealExamStep(page, step, options) {
+  const oldPage = { coach: 'examcoach', prep: 'examprep', mock: 'exam' }[step];
+  return revealGroupedEntry(page, 'examhub', oldPage, `examhub.${step}`, options);
 }

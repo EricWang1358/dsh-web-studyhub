@@ -178,7 +178,7 @@ export async function runUsageQa(options) {
 
     // ---- 3. use controls ----
     await step('use-controls', async () => {
-      for (const id of ['library', 'wrongbook', 'workflows', 'notes', 'board', 'exam', 'dashboard', 'sources', 'generate', 'skeleton', 'audio']) await goNav(id);
+      for (const id of ['library', 'wrongbook', 'workflows', 'notes', 'board', 'examhub', 'dashboard', 'sources', 'generate', 'outline', 'audio']) await goNav(id);
       await goNav('live');
       await hit('nav.theme', page.locator('[data-usage="nav.theme"]')); await hit('nav.theme', page.locator('[data-usage="nav.theme"]')); await hit('nav.theme', page.locator('[data-usage="nav.theme"]'));
       await hit('nav.group', page.locator('[data-usage="nav.group"]').first()); await hit('nav.group', page.locator('[data-usage="nav.group"]').first());

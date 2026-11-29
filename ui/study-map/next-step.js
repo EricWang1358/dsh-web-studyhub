@@ -4,7 +4,7 @@ import { modelReadiness } from '../generation-status.js';
 import { courseMatcher } from '../PageScope.jsx';
 import { hasOwnDeck, isFreshDraft, resolveHomePrimary, sampleIdsOf } from './home-plan.js';
 import { groupSourcesByDocument } from '../../lib/source-groups.js';
-import { daysUntilExam } from '../../lib/courses.js';
+import { nearestUpcomingExam } from '../exam-soon.js';
 import { isActiveJob, isDeckJob } from '../../lib/job-status.js';
 
 /* The home's one 「下一步」 card (3.7 guidance, step 3): what the learner should do NOW, worked out from the library snapshot alone (no model call, no
@@ -35,8 +35,7 @@ export const FIRST_RUN_SURFACE = Object.freeze(['model', 'sources', 'questions']
 
 /** A material counts as newly imported for this many days. */
 export const NEW_SOURCE_DAYS = 14;
-/** "Within a week": the exam is today or at most this many days away. */
-export const EXAM_SOON_DAYS = 7;
+export { EXAM_SOON_DAYS } from '../exam-soon.js';
 
 const DAY = 86400000;
 const PRIMARY = new Set(['model', 'due', 'resume', 'draft', 'new-source', 'wrong', 'exam', 'learn']);
@@ -76,16 +75,6 @@ function newSourcesOf(data, now) {
   return { count: items.length, title: items[0]?.title || '', sourceIds: items.flatMap((item) => item.sourceIds) };
 }
 
-/** The nearest exam within EXAM_SOON_DAYS among the courses in use that have a review book (the snapshot's bookCourses): { course, days } or null. */
-function examOf(data, now) {
-  const books = new Set(data.bookCourses || []);
-  const near = (data.courses || []).filter((course) => course?.active !== false && course?.name && books.has(course.name))
-    .map((course) => ({ course: course.name, days: daysUntilExam(course.exam, now) }))
-    .filter((entry) => entry.days !== null && entry.days >= 0 && entry.days <= EXAM_SOON_DAYS)
-    .sort((a, b) => a.days - b.days);
-  return near[0] || null;
-}
-
 /**
  * The facts the priority reads, off the library snapshot. Options: `line` (the first-run line's answer, else read here), `resumeOpen` (the home plan
  * offers to resume a round), `canWrong` / `canExam` (the wrong-answers page and the review book are there to open; a state whose page is missing is
@@ -105,7 +94,7 @@ export function nextStepFacts(data, { line, resumeOpen = false, canWrong = true,
     drafts: draftsOf(snapshot, course),
     newSources: newSourcesOf(snapshot, now),
     wrong,
-    exam: canExam ? examOf(snapshot, now) : null,
+    exam: canExam ? nearestUpcomingExam(snapshot.courses || [], now, new Set(snapshot.bookCourses || [])) : null,
   };
 }
 

@@ -9,7 +9,7 @@ import { createPreviewServer, previewCall } from '../scripts/preview-server.mjs'
 import { buildPreview } from '../scripts/build.mjs';
 import { build } from 'esbuild';
 import { launchChromium } from '../scripts/qa/browser.mjs';
-import { revealNavRow } from '../scripts/qa/nav-reveal.mjs';
+import { revealNavRow, revealExamStep } from '../scripts/qa/nav-reveal.mjs';
 import { confirmStart } from '../scripts/qa/confirm-start.mjs';
 
 /* #1197 browser acceptance:
@@ -259,7 +259,7 @@ test('question source place renders cleanly at 1280 and 420 px, hides in exam mo
   await examPage.locator('.result-page').waitFor({ state: 'visible', timeout: 15000 });
   assert.equal(await examPage.locator('[data-review-place]').count(), 0, 'completed round hides 出处');
 
-  const entry = await revealNavRow(examPage, 'exam');
+  const entry = await revealExamStep(examPage, 'mock');
   await entry.dispatchEvent('click');
   await examPage.locator('.es-sheet').waitFor({ timeout: 30000 });
   await examPage.getByRole('button', { name: '开始考试' }).click();

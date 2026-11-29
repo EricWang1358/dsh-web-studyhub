@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { browserStorage, readJSON, removeKey, writeJSON } from "./storage.js";
 import { MAIN_LIMIT, NAV_SECTIONS, PAGES, PAGE_IDS } from "./pages.js";
+import { pageAvailable } from './capabilities.js';
 import { drawnScale } from "./drawn-scale.js";
 
 /* The sidebar's pages and their order (#654). Two places:
@@ -26,7 +27,7 @@ const SLOP = 6; // moving further than this before the hold ends means the press
 
 const sidebarPages = PAGE_IDS.filter((id) => PAGES[id].group);
 /** Each sidebar page's home section in 「更多」. */
-export const NAV_HOMES = Object.freeze(Object.fromEntries(sidebarPages.map((id) => [id, PAGES[id].group])));
+export const NAV_HOMES = Object.freeze(Object.fromEntries(PAGE_IDS.filter((id) => PAGES[id].group || PAGES[id].parent).map((id) => [id, PAGES[id].group || PAGES[PAGES[id].parent].group])));
 /** The sidebar's default order: the main list, then every section of 「更多」, each in registry order. */
 export const NAV_DEFAULTS = Object.freeze({
   main: sidebarPages.filter((id) => PAGES[id].main),
@@ -47,9 +48,17 @@ const allowed = (id, group, homes) => group === "main" || homes[id] === group;
  *  list is full. */
 export function mergeOrder(saved, defaults = NAV_DEFAULTS, { homes = NAV_HOMES, limit = MAIN_LIMIT } = {}) {
   const pages = known(defaults), placed = new Set();
+  // v2 already stores pins by page id. Keep those direct destinations even when the page now lives inside another.
+  const savedPages = new Set(Object.values(saved || {}).filter(Array.isArray).flat());
+  if (defaults === NAV_DEFAULTS) for (const id of PAGE_IDS) {
+    if (PAGES[id].parent) pages.add(id);
+  }
   const merged = Object.fromEntries(Object.keys(defaults).map((group) => [group, []]));
   const take = (group, ids) => {
-    for (const id of ids) {
+    for (const savedId of ids) {
+      const parent = defaults === NAV_DEFAULTS && PAGES[savedId]?.parent;
+      // Old section rows are represented by their parent. A deliberately demoted pin in a new order may stay as a shortcut.
+      const id = parent && group !== 'main' && !savedPages.has(parent) ? parent : savedId;
       if (!pages.has(id) || placed.has(id) || !allowed(id, group, homes) || (group === "main" && merged.main.length >= limit)) continue;
       merged[group].push(id);
       placed.add(id);
@@ -63,9 +72,28 @@ export function mergeOrder(saved, defaults = NAV_DEFAULTS, { homes = NAV_HOMES, 
   return merged;
 }
 
+/** Draw only available pages. When a partial host cannot show a grouped entry, its usable tools stay in their
+ *  More section. A hidden parent pin never takes extra main slots or changes the saved order. */
+export function availableNavOrder(order, data) {
+  const visible = Object.fromEntries(Object.entries(order).map(([group, ids]) => [group, ids.filter(id => pageAvailable(data, id))]));
+  for (const id of PAGE_IDS) {
+    const parent = PAGES[id].parent;
+    if (parent && !pageAvailable(data, parent) && !groupOf(order, id) && pageAvailable(data, id)) {
+      visible[PAGES[parent].group].push(id);
+    }
+  }
+  return visible;
+}
+
 /** An order saved by the sidebar of before (any shape of groups: 每天 / 阶段性 / 课程准备与管理, or main / upkeep) read as the one sequence the
  *  learner made, and applied to the default groups: nothing moves between groups, and inside every group the learner's sequence holds. */
 export function migrateOrder(old, defaults = NAV_DEFAULTS, { homes = NAV_HOMES, limit = MAIN_LIMIT } = {}) {
+  // A customized pre-v2 order was previously migrated against the old six defaults. Preserve the pins it would have produced.
+  if (defaults === NAV_DEFAULTS && old && typeof old === 'object') {
+    const main = ['library', 'sources', 'generate', 'wrongbook', 'exam', 'dashboard'];
+    const previous = { ...defaults, main, practice: ['book', 'skeleton'], exam: ['examprep', 'examcoach'] };
+    return mergeOrder(migrateOrder(old, previous, { homes, limit }), defaults, { homes, limit });
+  }
   const sequence = old && typeof old === "object" ? unique(Object.values(old).filter(Array.isArray).flat().filter((id) => typeof id === "string")) : [];
   const rank = (id) => { const at = sequence.indexOf(id); return at < 0 ? Infinity : at; };
   const sorted = Object.fromEntries(Object.entries(defaults).map(([group, ids]) => [group, ids.map((id, at) => ({ id, at }))
@@ -156,7 +184,13 @@ export function useNavOrder(defaults, navRef, { homes = NAV_HOMES, limit = MAIN_
   const quiet = useRef(false); // the click that ends a drag must not open the page
   const refocus = useRef(null);
   const customized = !sameOrder(order, defaults);
-  useEffect(() => { writeNavOrder(customized ? order : null); }, [order, customized]);
+  const untouched = useRef(order);
+  useEffect(() => {
+    // Group the old v2 layout for display, but keep its original bytes for another installed host until the learner edits it.
+    if (order === untouched.current && readJSON(NAV_ORDER_KEY, null)) return;
+    untouched.current = null;
+    writeNavOrder(customized ? order : null);
+  }, [order, customized]);
 
   const node = (id) => navRef.current?.querySelector(`[data-nav-id="${id}"]`);
   // A section folded away in a closed 「更多」 is no place to drop: the browser still lays out what a closed <details> hides, so ask whether it is drawn.

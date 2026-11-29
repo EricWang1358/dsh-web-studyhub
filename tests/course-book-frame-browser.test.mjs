@@ -8,7 +8,7 @@ import { buildPreview } from '../scripts/build.mjs';
 import { launchChromium } from '../scripts/qa/browser.mjs';
 import { openPage, startLateServer } from '../scripts/qa/layout-late.mjs';
 import { BOOK_COURSE, seedBookFixture } from './helpers/book-fixtures.mjs';
-import { revealNavRow } from '../scripts/qa/nav-reveal.mjs';
+import { revealCourseView, revealNavRow } from '../scripts/qa/nav-reveal.mjs';
 
 /* 复习全书 S1, the frame (docs/review-book.md "Open it", "The book bar", "More", "The contents", "Where you were") in the real page at 1280 and 420 px, on the
    ArchSS-like fixture (sixteen points, no questions): no standing mode switch; the bar sticks under the app's top bar while the point scrolls and its line says how
@@ -24,7 +24,7 @@ const headingTop = (page, hid) => page.evaluate(id => Math.round(document.getEle
 const scrollBy = (page, dy) => page.evaluate(by => { document.querySelector('.study-app').scrollTop += by; }, dy);
 /** The sidebar's 复习全书 (at 420 the rail may sit aside: the press is dispatched). */
 const fromSidebar = async page => {
-  await (await revealNavRow(page, 'book')).dispatchEvent('click');
+  await (await revealCourseView(page, 'book')).click();
   await page.locator('[data-book-point]').first().waitFor({ timeout: 30000 });
 };
 /** 更多 › an item (pressed like the learner's click: the menu closes on any scroll). */

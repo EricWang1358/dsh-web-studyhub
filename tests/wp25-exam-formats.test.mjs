@@ -10,6 +10,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
 const compiled = await build({ stdin: { contents: `export * from './ui/exam-format.js';
+  export { default as ExamHub, calibrationCounts } from './ui/exam/ExamHub.jsx';
   export { default as Exam } from './ui/Exam.jsx'; export { OralSetup } from './ui/OralExam.jsx';
   export { CasePaper } from './ui/CaseWorkspace.jsx'; export { RecentExams, ExamHeader } from './ui/ExamShell.jsx'; export { ICON_PATHS } from './ui/components/icon-paths.js';
   export { setUiLanguage } from './ui/i18n.js';`, resolveDir: process.cwd() },
@@ -69,6 +70,30 @@ test("recent exams of all three formats share one list: tagged, newest first, wi
   assert.deepEqual(filterRecent(all, "case").map((item) => item.runId), ["e2"]);
   assert.equal(filterRecent(all, "all").length, 3);
   assert.deepEqual(recentExams({}), []);
+});
+
+test("the exam hub distinguishes an unsupported calibration read from a course with no saved calibration", () => {
+  const { calibrationCounts } = module.exports;
+  for (const reply of [undefined, null, {}, { spec: {} }]) assert.equal(calibrationCounts(reply), null);
+  assert.deepEqual(calibrationCounts({ spec: null }), { confirmed: 0, total: 0 });
+  assert.deepEqual(calibrationCounts({ spec: { taskFamilies: [{ calibrated: true }, { calibrated: false }] } }), { confirmed: 1, total: 2 });
+});
+
+test("the exam entry only shows a score attributable to the chosen course and only offers available tools", () => {
+  const { ExamHub } = module.exports;
+  const duplicate = { ...decks[0], id: "other-course", course: "Databases" };
+  const focused = { ...data, focus: { ...data.focus, course: "CS5224" }, decks: [...decks, duplicate], contexts: ["bank", "study"] };
+  const html = render(ExamHub, { data: focused }, "en");
+  assert.match(html, /Last mock exam score: 70%/);
+  assert.doesNotMatch(html, /80%|examhub\.coach|examhub\.prep/);
+  assert.equal((html.match(/sh-btn--primary/g) || []).length, 1);
+  const all = render(ExamHub, { data: { ...focused, focus: { course: "*" } } }, "en");
+  assert.match(all, /Last mock exam score: 80%/);
+  const prepOnly = render(ExamHub, { data: { ...focused, contexts: ["materials", "generation"], features: { examBlueprint: true },
+    examPointLists: [{ id: "mine", title: "In scope", courses: ["CS5224"] }, { id: "theirs", title: "Elsewhere", courses: ["Databases"] }] } }, "en");
+  assert.match(prepOnly, /1 exam-point list ready/);
+  assert.match(prepOnly, /data-usage="examhub\.prep"/);
+  assert.doesNotMatch(prepOnly, /examhub\.mock|examhub\.coach/);
 });
 
 test("模拟考试 is one page with one 考试形式 switch of three formats; the old corner links are gone", () => withStorage({}, () => {

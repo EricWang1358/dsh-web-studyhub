@@ -9,7 +9,7 @@ import { pageFlag } from '../pages.js';
 import { exportAppearance, importAppearance } from '../appearance-prefs.js';
 import { normalizeScienceSettings } from '../science-settings.js';
 import { parseDraft } from '../draft-editor.js';
-import { Skeleton, Workflows, Graph, AudioDashboard, BlogNotes, TaskConsole, GuidedStudy, Dashboard, Exam, ExamPrep, ExamCoach, CourseOutline, BookPage } from '../workspace-views.jsx';
+import { Skeleton, Workflows, Graph, AudioDashboard, BlogNotes, TaskConsole, GuidedStudy, Dashboard, Exam, ExamHub, ExamPrep, ExamCoach, CourseOutline, BookPage } from '../workspace-views.jsx';
 import { useGuidedQuestion } from '../guided-study/use-guided-question.js';
 import { useGuidedBranch } from '../guided-study/use-guided-branch.js';
 import { practiceArgs } from '../learning-navigation.js';
@@ -144,11 +144,12 @@ function WorkflowsView() {
 }
 
 function SkeletonView() {
-  const { data, lib, set, session, learn, intents } = useApp();
+  const { data, nav, lib, set, session, learn, intents } = useApp();
   const run = session.run;
   const fromActiveRun = Boolean(run && !run.complete && learn.trailPage === 'review');
   return (
-    <Skeleton data={data} focusId={lib.skeletonFocus} onFocus={set.setSkeletonFocus}
+    <Skeleton data={data} onOpenOutline={!learn.hasTrail && pageAvailable(data, 'outline') ? () => nav.navigate('outline') : undefined}
+      focusId={lib.skeletonFocus} onFocus={set.setSkeletonFocus}
       onPractice={(cards) => {
         const origin = fromActiveRun ? null : learn.captureContext();
         intents.practice([...new Map(cards.map((card) => [card.cardId, { deckId: card.deckId, cardId: card.cardId }])).values()],
@@ -213,6 +214,15 @@ function DashboardView() {
       onOpenWorkflowSession={pageAvailable(data, 'workflows') ? (sessionId) => nav.show.workflow(sessionId) : undefined}
       onOpenWorkflowArchive={pageAvailable(data, 'workflows') ? () => nav.navigate('workflows') : undefined} />
   );
+}
+
+function ExamHubView() {
+  const { data, nav, learn } = useApp();
+  const open = (id) => {
+    learn.rememberContext(learn.captureContext());
+    nav.navigate(id, { enter: 'user' });
+  };
+  return <ExamHub data={data} onOpen={open} />;
 }
 
 function ExamView() {
@@ -355,12 +365,13 @@ function OutlineView() {
   };
   // 打开书页: the 复习全书 of the course, at the point the learner opened (its 总纲 key), or where they were in it.
   const onOpenBook = (key) => { keepBook(data.root, data.focus?.course ?? null, { target: key || null }); nav.navigate('book'); };
-  const onOpenMasteryMap = pageAvailable(data, 'graph') ? () => {
+  const openGraph = (mode) => {
     set.setGraphScope(null);
     set.setGraphCanvas(false);
-    set.setGraphMode('mastery');
+    set.setGraphMode(mode);
     nav.navigate('graph');
-  } : undefined;
+  };
+  const hasGraph = pageAvailable(data, 'graph');
   const onGoGenerateTopic = (topic) => {
     const course = data.focus?.course;
     intents.goGenerate({
@@ -378,9 +389,11 @@ function OutlineView() {
     onBack={fromReview ? learn.returnFromContext : () => nav.navigate('library')}
     onCreate={() => intents.goGenerate()}
     onGoGenerateTopic={onGoGenerateTopic}
-    onOpenMasteryMap={onOpenMasteryMap}
+    onOpenMasteryMap={hasGraph ? () => openGraph('mastery') : undefined}
+    onOpenGraph={hasGraph ? () => openGraph('structure') : undefined}
+    onOpenSkeleton={pageAvailable(data, 'skeleton') ? () => nav.show.skeleton(null) : undefined}
     onOpenSources={pageAvailable(data, 'sources') ? () => nav.navigate('sources') : undefined} onPractice={onPractice} onOpenTask={nav.show.task}
-    onOpenSource={(id, quote) => learn.openLearningTarget({ kind: 'source', id, quote })} onOpenBook={onOpenBook} />;
+    onOpenSource={(id, quote) => learn.openLearningTarget({ kind: 'source', id, quote })} onOpenBook={pageAvailable(data, 'book') ? onOpenBook : undefined} />;
 }
 
 /** 复习全书: the book of the current course, read only (M1). A question link starts the ordinary practice round with the way back (回到复习全书), which shows
@@ -786,7 +799,7 @@ function GuidedStudyView() {
 
 /** The component of each page that shows through <PageView>. Board and live class are drawn by the shell itself (they keep running or load without a snapshot). */
 export const PAGE_VIEWS = {
-  library: LibraryView, workflows: WorkflowsView, skeleton: SkeletonView, dashboard: DashboardView, exam: ExamView, wrongbook: WrongBookView, graph: GraphView,
+  library: LibraryView, workflows: WorkflowsView, skeleton: SkeletonView, dashboard: DashboardView, examhub: ExamHubView, exam: ExamView, wrongbook: WrongBookView, graph: GraphView,
   manage: ManageView, sources: SourcesView, audio: AudioView, tasks: TasksView, generate: GenerateView, draft: DraftView, settings: SettingsView, review: ReviewView, notes: NotesView,
   examprep: ExamPrepView, examcoach: ExamCoachView, outline: OutlineView, book: BookView, guided: GuidedStudyView,
 };

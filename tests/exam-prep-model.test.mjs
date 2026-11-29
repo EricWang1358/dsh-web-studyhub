@@ -35,15 +35,15 @@ test('the page exists only when the host says the exam-point build is switched o
   assert.equal(m.pageAvailable({}, 'generate'), true);
 });
 
-// #654: the sidebar's groups are by content; 备考补习 sits in 「更多 › 考试与统计」 (it was in 阶段性).
-test('备考补习 is a sidebar page of 更多 › 考试与统计, titled and labelled 备考补习, and a learner\'s saved order keeps its sequence', () => {
+test('备考补习 keeps its original page and saved main pin, with one exam entry in the default sidebar', () => {
   assert.equal(m.PAGES.examprep.label, '备考补习');
   assert.equal(m.PAGES.examprep.title, '备考补习');
-  assert.equal(m.PAGES.examprep.group, 'exam');
-  assert.deepEqual(m.NAV_DEFAULTS.exam, ['examprep', 'examcoach'], 'the pages of 考试与统计 that are not in the main list');
-  // A learner who put 统计 back into its section keeps the order they made there.
-  const merged = m.mergeOrder({ main: ['library', 'sources', 'generate', 'wrongbook', 'exam'], exam: ['dashboard', 'examprep'] }, m.NAV_DEFAULTS).exam;
-  assert.deepEqual(merged, ['dashboard', 'examprep', 'examcoach']);
+  assert.equal(m.PAGES.examprep.parent, 'examhub');
+  assert.equal(m.PAGES.examprep.group, null);
+  assert.deepEqual(m.NAV_DEFAULTS.exam, ['examhub', 'dashboard']);
+  const saved = m.mergeOrder({ main: ['library', 'sources', 'generate', 'examprep'], exam: ['dashboard', 'examcoach'] });
+  assert.deepEqual(saved.main, ['library', 'sources', 'generate', 'examprep']);
+  assert.deepEqual(saved.exam, ['dashboard', 'examhub']);
   for (const word of [m.PAGES.examprep.label, m.PAGES.examprep.title]) assert.doesNotMatch(word, /蓝图|blueprint/i);
 });
 
