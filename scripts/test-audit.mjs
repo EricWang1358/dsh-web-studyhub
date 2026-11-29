@@ -212,6 +212,8 @@ const walkFiles = (directory, extensions, out = []) => {
   return out;
 };
 
+const generatedPackagePath = /[\\/](?:dist|target)[\\/]/;
+
 /** Field names the real backend uses, and its module-level literal constants: what a fake shape and a constant assertion are compared with. */
 export function buildSourceIndex(root) {
   const fields = new Set();
@@ -219,7 +221,8 @@ export function buildSourceIndex(root) {
   const files = [...walkFiles(join(root, 'lib'), ['.js']), ...walkFiles(join(root, 'ui'), ['.js', '.jsx']),
     ...walkFiles(join(root, 'packages'), ['.ts', '.tsx', '.js', '.mjs']), ...walkFiles(join(root, 'locale'), ['.json'])];
   for (const file of files) {
-    if (/[\\/](node_modules|dist|tests|src-tauri)[\\/]/.test(file)) continue;
+    const path = relative(root, file);
+    if (/[\\/](?:test|tests|src-tauri)[\\/]/.test(path) || generatedPackagePath.test(path) || path.endsWith('.test.mjs')) continue;
     let source;
     try { source = readFileSync(file, 'utf8'); } catch { continue; }
     for (const match of source.matchAll(/[{,]\s*(?:"([^"\n]+)"|'([^'\n]+)'|([A-Za-z_$][\w$]*))\s*:/g)) fields.add(match[1] ?? match[2] ?? match[3]);
@@ -489,8 +492,10 @@ export function auditSource(file, source, index = EMPTY_INDEX, externalHelpers =
 
 export const scanScope = root => ({
   // tests/fixtures holds deliberately broken or hanging "tests" that other tests run: they are inputs, not coverage.
-  tests: [...walkFiles(join(root, 'tests'), ['.test.mjs']), ...walkFiles(join(root, 'packages'), ['.test.mjs'])
-    .filter(file => /[\\/]tests[\\/]/.test(file))].filter(file => !/[\\/]fixtures[\\/]/.test(file)).sort(),
+  tests: [...walkFiles(join(root, 'tests'), ['.test.mjs']), ...walkFiles(join(root, 'packages'), ['.test.mjs'])].filter(file => {
+    const path = relative(root, file);
+    return !generatedPackagePath.test(path) && !/[\\/]fixtures[\\/]/.test(path);
+  }).sort(),
   fakes: [...walkFiles(join(root, 'tests', 'helpers'), ['.mjs']), ...walkFiles(join(root, 'scripts'), ['.mjs'])
     .filter(file => /[\\/]fake-[^\\/]*\.mjs$/.test(file))].sort(),
 });
