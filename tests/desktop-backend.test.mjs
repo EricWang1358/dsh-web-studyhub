@@ -1937,6 +1937,27 @@ test('stage-runtime bundles runnable scripts/study-cli.mjs, staged sidecar expos
   assert.equal(snapOut.decks.length, 1);
   assert.equal(snapOut.decks[0].title, 'Algorithms Quiz');
   assert.deepEqual(snapOut.topicGrouping, { topics: 2, groups: 1, ungrouped: 0 });
+
+  // #1943: the voice study pack the shipped CLI writes is the desktop's own (it knows from what staging put beside it), through `pack` and through `call`.
+  const DESKTOP_HANDBACK = /「回传语音记录给主教练结算」\*\*复制结算提示词/;
+  const packFile = join(work, 'voice-pack.md');
+  const packRun = await runCli(['pack', '--only', 'all', '--out', packFile, '--root', libraryDir]);
+  assert.equal(packRun.code, 0, formatRunFailure('pack', packRun));
+  const shipped = await readFile(packFile, 'utf8');
+  assert.match(shipped, DESKTOP_HANDBACK);
+  assert.doesNotMatch(shipped, /主会话|(?<![a-z])DSH(?![a-z])|node scripts\/study-cli\.mjs/);
+  const callRun = await runCli(['call', 'study.voicePack', '{}', '--raw', 'markdown', '--lang', 'en', '--root', libraryDir]);
+  assert.equal(callRun.code, 0, formatRunFailure('call study.voicePack', callRun));
+  assert.match(callRun.stdout, /to copy the debrief prompt/);
+  assert.doesNotMatch(callRun.stdout, /(?<![a-z])DSH(?![a-z])/);
+
+  // The CLI of a checkout or of the plugin, with nothing of the desktop staged beside it, writes the pack it always wrote.
+  const sourcePack = await runProcess({ command: process.execPath, args: [join(REPO_ROOT, 'scripts', 'study-cli.mjs'), 'pack', '--only', 'all', '--root', libraryDir], cwd: work,
+    env: { ...process.env, DSH_HOME: dshHome }, timeoutMs: 90_000 });
+  assert.equal(sourcePack.code, 0, formatRunFailure('source pack', sourcePack));
+  const plain = JSON.parse(sourcePack.stdout).markdown;
+  assert.match(plain, /学完回传给 StudyHub 主教练（CLI \/ DSH）/);
+  assert.doesNotMatch(plain, DESKTOP_HANDBACK);
 });
 
 test('the sidecar reports its own executable as studyNodePath only when it really is a node binary (so a hand-off command never runs bun, electron or a shim)', async () => {

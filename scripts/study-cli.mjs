@@ -80,6 +80,16 @@ async function resolveLibraryRoot({ root, cwd } = {}) {
   return join(baseCwd, '.dsh-study');
 }
 
+/** Whether this is the study-cli the desktop app ships: staging writes runtime-manifest.json, naming the desktop layers, beside its scripts/ and lib/
+    (packages/studyhub-desktop/scripts/stage-runtime.mjs). A source checkout and the plugin have no such file. */
+async function shipsWithDesktop() {
+  try {
+    return Array.isArray(JSON.parse(await readFile(new URL('../runtime-manifest.json', import.meta.url), 'utf8'))?.desktopLayers);
+  } catch {
+    return false;
+  }
+}
+
 async function readStdinText() {
   const chunks = [];
   for await (const chunk of process.stdin) chunks.push(chunk);
@@ -160,6 +170,9 @@ async function main() {
   } else {
     throw new Error(`Unknown command: ${command}\n\n${usage()}`);
   }
+
+  // The voice study pack says how the recap gets back, which differs on the desktop (no main chat): the shipped CLI asks for that one.
+  if (action === 'study.voicePack' && payload.host === undefined && await shipsWithDesktop()) payload = { ...payload, host: 'desktop' };
 
   const refusal = assistantRefusal(action) || assistantArgsRefusal(action, payload);
   if (refusal) throw new Error(refusal);

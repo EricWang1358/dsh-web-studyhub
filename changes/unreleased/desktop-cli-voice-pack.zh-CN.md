@@ -1,0 +1,1 @@
+- **桌面版：用自带的 study-cli 生成的语音带学包是桌面版的内容。** 用桌面版附带的 CLI 执行 `study-cli pack`（或 `call study.voicePack`）生成的包，以前和插件版一样，让你把记录贴给 DSH、用 `node scripts/study-cli.mjs` 结算。现在和应用里按钮导出的一致：在 StudyHub 里复制结算提示词，完整命令在提示词里。插件版和源码目录里的 CLI 生成的内容不变。未验证：只在本机打包出的运行目录上核对过，没有用安装版核对。
