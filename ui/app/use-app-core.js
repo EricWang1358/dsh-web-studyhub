@@ -11,9 +11,10 @@ import { libraryRootOf } from './library-root.js';
 
 /* A reference sample a draft names is deleted or archived. DSH can ask the main chat to go on without it; a host with no chat has no other way (a draft's
    sample list cannot be edited), so there the error carries the one button that repeats the refused call without the missing samples. */
-const MAY_SKIP_SAMPLES = Object.freeze(['generate', 'draft.repair']);
+// The calls that take `allowMissingReferences`; of job.control only 接着做 (its retry continues the draft through `generate`).
+const maySkipSamples = (action, args) => action === 'generate' || action === 'draft.repair' || (action === 'job.control' && args?.action === 'retry');
 function offerWithoutSamples(failure, action, args, host) {
-  if (hasChatHost(host) || failure?.code !== 'reference-material-missing' || !MAY_SKIP_SAMPLES.includes(action)) return;
+  if (hasChatHost(host) || failure?.code !== 'reference-material-missing' || !maySkipSamples(action, args)) return;
   failure.recovery = { text: ui('所选的参考样题有的已删除或归档，这次没有继续。归档的样题可以先到「资料」页恢复；也可以不参考缺失的样题，直接继续。'),
     label: ui('不用缺失的样题继续'), action, args: { ...args, allowMissingReferences: true } };
 }
