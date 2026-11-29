@@ -69,3 +69,26 @@ test('without the library a reader keeps trusting the stamp', () => {
   const point = questionSolidity(s.attempts, { exposures: s.learner.solutionExposures })({ deckId: 'B', cardId: 'q1', level: 'new', card: quiz('q1') });
   assert.equal(point.exposedSolution, true);
 });
+
+test('the question a receipt was made for keeps its stamp when another deck of the course holds the same card ID', () => {
+  // The exam coach looks a card up by its ID alone, so it finds deck X's q1 for an answer given in deck A: the receipts that mark the answer are still deck A's.
+  const s = library({ decks: [deck('A', 'C', 'JA'), deck('X', 'C', 'JX')], exposures: [receiptOfA], attempts: [answer('A', oldStamp)] });
+  const coach = computeCoachEvidence(s, { course: 'C' }).capabilityEvidence;
+  assert.equal(coach.assistedOrExposedCount, 1, 'the answer was given after its own answer was seen');
+  assert.equal(coach.unseenIndependentPassCount, 0, 'it is not an unseen independent pass');
+  assert.equal(solidityOf(s, 'A').exposedSolution, true, 'point evidence agrees');
+});
+
+test('every stamp stands once the receipt list is at its limit: the receipt that made it may have been dropped', () => {
+  // Deck A's own receipt is gone (the list keeps its last 500); deck X's receipt of the same card ID is still there and its question is in place.
+  const filler = (n) => ({ id: `exp-f${n}`, at: seenAt, source: 'request-trace', action: 'reveal', deckId: `F${n}`, cardIds: [`f${n}`] });
+  const receiptOfX = { id: 'exp-x', at: seenAt, source: 'request-trace', action: 'reveal', jobId: 'JX', draftId: 'X', deckId: 'X', cardIds: ['q1'] };
+  const decks = [deck('A', 'C', 'JA'), deck('X', 'Other', 'JX')];
+  const full = library({ decks, exposures: [...Array.from({ length: 499 }, (_, n) => filler(n)), receiptOfX], attempts: [answer('A', oldStamp)] });
+  assert.equal(full.learner.solutionExposures.length, 500, 'set-up: the list is at its limit');
+  assert.equal(solidityOf(full, 'A').exposedSolution, true, 'point evidence keeps the stamp');
+  assert.equal(computeCoachEvidence(full, { course: 'C' }).capabilityEvidence.assistedOrExposedCount, 1, 'the exam coach keeps it');
+  // Below the limit nothing was ever dropped, so the list is the whole story: the stamp came from deck X's receipt and is lifted.
+  const whole = library({ decks, exposures: [...Array.from({ length: 20 }, (_, n) => filler(n)), receiptOfX], attempts: [answer('A', oldStamp)] });
+  assert.equal(solidityOf(whole, 'A').exposedSolution, false);
+});

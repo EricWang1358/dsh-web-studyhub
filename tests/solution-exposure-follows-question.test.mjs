@@ -4,6 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { StudyService } from '../lib/service.js';
+import { cardExposureStatus, followExposedQuestions } from '../lib/solution-exposure.js';
 
 /* An answer-exposure receipt (lib/solution-exposure.js) marks ITS question wherever the question goes — a merge, a split, a draft
    published into a deck, a repair or an edit published over its deck — and never another question that only shares the card id
@@ -99,4 +100,18 @@ test('an edit draft published over its deck: the edited question stays exposed, 
   await gradable(service);
   assert.equal(await answeredStatus(service, 'E', 'e1'), 'exposed');
   assert.equal(await answeredStatus(service, 'X', 'e1'), 'unseen');
+});
+
+test('questions moved out and back, again and again, do not grow the receipt list', () => {
+  const state = { learner: { solutionExposures: [receipt({ deckId: 'P', draftId: 'P', cardIds: ['q1', 'q2'] }), { id: 'exp-batch', at, source: 'request-trace', action: 'export', jobId: 'JP', draftId: 'P', cardIds: [], unmapped: true }] } };
+  const P = { id: 'P', editorial: { generation: { runId: 'JP' } } }, Q = { id: 'Q' };
+  const move = (from, to) => followExposedQuestions(state, { cardIds: ['q1', 'q2'], from, toDeckId: to.id });
+  assert.equal(move(P, Q), 2, 'the first move adds one receipt for each receipt that marks the questions (the direct one and the batch)');
+  const once = state.learner.solutionExposures.length;
+  assert.equal(move(Q, P), 0, 'coming back to the deck whose own receipts still mark them adds nothing');
+  assert.equal(move(P, Q), 0, 'and going out again is the move already recorded');
+  assert.equal(move(Q, P), 0);
+  assert.equal(state.learner.solutionExposures.length, once);
+  for (const deckId of ['P', 'Q']) assert.equal(cardExposureStatus(state.learner.solutionExposures, { cardId: 'q1', deckId, draftId: deckId }).exposed, true, `q1 reads exposed in ${deckId}`);
+  assert.equal(cardExposureStatus(state.learner.solutionExposures, { cardId: 'q1', deckId: 'Z', draftId: 'Z' }).unseenStatus, 'unseen', 'the q1 of another deck stays unseen');
 });
