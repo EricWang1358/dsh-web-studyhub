@@ -164,7 +164,7 @@ function VeiledOptions({ card }) {
 }
 
 /** The read-only look-back of one row. */
-function LookBack({ row, mode, sources, onOpenSource, veiled = false, onReveal, showReasons = false, reasonId = "", onPickReason, onAsk = null, canAskInPlace = false }) {
+function LookBack({ row, runId, mode, sources, onOpenSource, veiled = false, onReveal, showReasons = false, reasonId = "", onPickReason, onAsk = null, canAskInPlace = false }) {
   if (!row.solution || row.status === "grading") {
     return (
       <div className="look-back__body">
@@ -213,7 +213,7 @@ function LookBack({ row, mode, sources, onOpenSource, veiled = false, onReveal, 
       )}
       {onOpenSource && <CitationDisclosure card={row.solution} sources={sources} onOpenSource={onOpenSource} />}
       <ExplanationFollowup
-        run={{ deckId: row.deckId, card: { id: row.cardId }, solution: row.solution }}
+        run={{ id: runId, deckId: row.deckId, card: { id: row.cardId }, solution: row.solution }}
         readOnly={onAsk ? true : !canAskInPlace}
         onAskMore={onAsk ? () => onAsk(row) : null}
       />
@@ -505,7 +505,7 @@ export default function RoundLookBack({ run, sources = [], onOpenWrongBook, onOp
         </Button>
         {expanded && (
           <div id={regionId} className="look-back__panel" role="region" aria-label={uiFormat("第 {0} 题回看", [row.number])}>
-            <LookBack row={row} mode={run.mode} sources={sources} onOpenSource={openSource}
+            <LookBack row={row} runId={run.id} mode={run.mode} sources={sources} onOpenSource={openSource}
               veiled={isVeiled} onReveal={revealRow} showReasons={recallEnabled}
               reasonId={reasonsByKey[rKey] || ""}
               onPickReason={(reasonId) => {
