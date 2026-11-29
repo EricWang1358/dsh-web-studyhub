@@ -57,9 +57,10 @@ async function runCandidateHeal(candidate, resolvedDshHome) {
   }
 }
 
-/** How long the search server is given to answer `initialize`. It opens its database first, and on a busy computer that is slow:
-    the installed server took 29.1 s on a PC at 87 % CPU, and the 30 s given then failed it (2026-11-29). */
-export const RETRIEVAL_START_TIMEOUT_MS = 120_000;
+/** How long the whole start of the search server may take (initialize and its tool list). It opens its database first, and on a busy computer
+    that is slow: the installed server took 29.1 s on a PC at 87 % CPU, and the 30 s given then failed it (2026-11-29). With a tool call's 90 s
+    after it, a page that waits on the start still gets its answer within its own 200 s (ui/desktop/ipc.js). */
+export const RETRIEVAL_START_TIMEOUT_MS = 100_000;
 
 /**
  * Create the concrete Node IO ports for `application/retrieval-runtime.js`.

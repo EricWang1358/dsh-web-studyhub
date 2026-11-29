@@ -30,7 +30,7 @@ mkdirSync(home, { recursive: true });
 const note = sources => appendFileSync(join(home, 'writes.jsonl'), JSON.stringify({ sources, locked: existsSync(join(home, '.index.lock')) }) + '\\n');
 const send = message => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...message }) + '\\n');
 // How long this server takes to come up, as a real one does while it loads on a busy computer.
-const slowStart = Number(process.env.FAKE_START_DELAY_MS) || 0;
+const slowStart = Number(process.env.FAKE_START_DELAY_MS) || 0, slowList = Number(process.env.FAKE_LIST_DELAY_MS) || 0;
 const tools = ['query_documents', 'ingest_data', 'ingest_data_batch', 'delete_file'].map(name => ({ name, description: name, inputSchema: { type: 'object', properties: {} } }));
 let buffer = '';
 process.stdin.setEncoding('utf8');
@@ -42,7 +42,7 @@ process.stdin.on('data', chunk => {
     if (!line.trim()) continue;
     const message = JSON.parse(line);
     if (message.method === 'initialize') setTimeout(() => send({ id: message.id, result: { protocolVersion: '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'fake', version: '1.0.0' } } }), slowStart);
-    else if (message.method === 'tools/list') send({ id: message.id, result: { tools } });
+    else if (message.method === 'tools/list') setTimeout(() => send({ id: message.id, result: { tools } }), slowList);
     else if (message.method === 'tools/call') {
       const { name, arguments: args } = message.params;
       const sources = name === 'ingest_data_batch' ? args.items.map(item => item.metadata.source) : [args.metadata?.source ?? args.source];
@@ -55,7 +55,7 @@ process.stdin.on('data', chunk => {
 `;
 
 /** A desktop host over a throwaway home with the stand-in search server installed and a book of PAGES pages in the library. */
-async function openDesktop(t, { startDelayMs = 0, startTimeoutMs } = {}) {
+async function openDesktop(t, { startDelayMs = 0, listDelayMs = 0, startTimeoutMs } = {}) {
   const root = await mkdtemp(join(tmpdir(), 'studyhub-desktop-index-build-'));
   const priorHome = process.env.DSH_HOME;
   // Undone in reverse: a held lock is given back before the host stops its search server, which leaves the folder before it is removed.
@@ -71,7 +71,7 @@ async function openDesktop(t, { startDelayMs = 0, startTimeoutMs } = {}) {
   await writeFile(join(extension, 'node_modules', 'mcp-local-rag', 'index.js'), 'module.exports = {};\n');
   await writeFile(join(extension, 'server.mjs'), FAKE_SERVER);
 
-  const env = { ...process.env, DSH_HOME: dshHome, STUDYHUB_LIBRARY: join(root, 'library'), STUDYHUB_DESKTOP_RETRIEVAL_DIR: extension, FAKE_START_DELAY_MS: String(startDelayMs) };
+  const env = { ...process.env, DSH_HOME: dshHome, STUDYHUB_LIBRARY: join(root, 'library'), STUDYHUB_DESKTOP_RETRIEVAL_DIR: extension, FAKE_START_DELAY_MS: String(startDelayMs), FAKE_LIST_DELAY_MS: String(listDelayMs) };
   const configStore = createConfigStore({ env, home: root, documentsDir: join(root, 'Documents') });
   const retrievalRuntime = createRetrievalRuntime(createRetrievalRuntimePorts({ env, dshHome, runner: createProcessRunner(), ...(startTimeoutMs ? { startTimeoutMs } : {}) }));
   const host = await createDesktopHost({
@@ -132,6 +132,15 @@ test('the search server is given long enough to start on a busy computer, and th
   assert.match(String(refused.error?.message ?? refused.error), /检索扩展还没有运行/);
   // The extension is installed: the sentence must not tell the learner only to install it.
   assert.match(String(refused.error?.message ?? refused.error), /装好了但没启动/);
+});
+
+test('the start limit covers the whole start, not each of its steps: a page waiting on it is not left past its own limit', async t => {
+  // Each step is inside the limit on its own; the two together are not.
+  const desktop = await openDesktop(t, { startDelayMs: 900, listDelayMs: 900, startTimeoutMs: 1500 });
+  const refused = await desktop.host.call('retrieval.index.start', { course: 'OS' });
+  assert.equal(refused.ok, false);
+  // The page gives a request 200 s (ui/desktop/ipc.js) and a tool call may take 90 s after the start.
+  assert.ok(RETRIEVAL_START_TIMEOUT_MS + 90_000 < 200_000, `${RETRIEVAL_START_TIMEOUT_MS} ms`);
 });
 
 test('a server that is slow to start but inside the limit builds the index', async t => {

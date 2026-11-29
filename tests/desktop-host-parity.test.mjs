@@ -11,6 +11,7 @@ import { createDesktopCompletePort } from '../packages/studyhub-desktop/applicat
 import { defaultDesktopConfig } from '../packages/studyhub-desktop/domain/config-policy.js';
 import { createModelGateway } from '../lib/jobs/gateway.js';
 import { createParallel } from '../lib/contexts/generation/inventory/parallel.js';
+import { modelServices, preparedModelHost } from '../lib/runtime/models.js';
 import { policyOf } from '../lib/contexts/generation/inventory/policy.js';
 import { goldenRuntimeContracts } from './fixtures/unified-runtime-contract.mjs';
 
@@ -256,7 +257,10 @@ function codexStage(runner, options) {
   });
   const record = structuredClone(goldenRuntimeContracts.running); record.calls = []; record.runtime.steps = [];
   const controller = new AbortController();
-  const host = { ctx: {}, sessionId: 'desktop', route: () => ({ provider: 'codex', model: 'gpt-5' }), complete: port.makeComplete(null, 'desktop') };
+  // As the product builds it: the runtime wraps the desktop port (language, footnotes, the light lane's retry) before a Job's gateway sees it
+  // (lib/runtime.js hands preparedModelHost's result to the Job). A wrapper that drops what the port declares puts the silence limit back.
+  const host = preparedModelHost({ language: 'zh', jobModelHost: { ctx: {}, sessionId: 'desktop', route: () => ({ provider: 'codex', model: 'gpt-5' }),
+    complete: port.makeComplete(null, 'desktop') } });
   const context = { jobId: record.jobId, attemptId: record.attemptId, signal: controller.signal, pauseRequested: false, assertCurrent() { controller.signal.throwIfAborted(); } };
   context.gateway = createModelGateway({ context, record, host });
   const ctx = { context, kept: { results: new Map() }, state: { reused: 0 }, show: () => {}, boundary: () => false, plan: { language: 'zh' } };
@@ -279,6 +283,26 @@ test('a Codex call that never answers still ends at one whole-call limit, not ne
   await assert.rejects(stage.run(1), (error) => error.code === 'model-failing');
   assert.ok(Date.now() - started >= 200, 'not cut at the silence limit: two whole-call limits (asked once more)');
   assert.ok(stage.record.calls.some((call) => call.reason === 'no-output' && call.status === 'failed'), 'recorded as a call that sent nothing');
+});
+
+test('every wrapper the runtime puts around a model keeps what the model declares about its output', () => {
+  const silent = Object.assign(async () => 'x', { streamsOutput: false }), plain = async () => 'x';
+  for (const [options, expected] of [[{ complete: silent }, false], [{ complete: silent, completeLight: silent }, false], [{ complete: plain }, undefined]]) {
+    const services = modelServices(options);
+    assert.deepEqual([services.complete.streamsOutput, services.light.streamsOutput], [expected, expected], JSON.stringify(Object.keys(options)));
+  }
+});
+
+test('the light time limit is the API mode\'s: a CLI starts a process first (agy takes about 40 s), so its light calls keep the adapter\'s own limit', async () => {
+  for (const mode of ['agy', 'codex']) {
+    const sent = [];
+    const config = { ...defaultDesktopConfig(), mode, [mode]: { ...defaultDesktopConfig()[mode], executablePath: mode } };
+    const runner = () => async (_system, _prompt, execution) => { sent.push(execution); return 'ok'; };
+    const port = createDesktopCompletePort({ getConfig: () => config, getAgyExecutablePath: () => mode, getCodexExecutablePath: () => mode,
+      openaiComplete: () => undefined, agyComplete: runner, codexComplete: runner });
+    await port.makeComplete(null, 'desktop', { light: true })('s', 'p', { task: 'coach.nudge' });
+    assert.equal(sent[0].timeoutMs, undefined, `${mode}: ${sent[0].timeoutMs}`);
+  }
 });
 
 /* #1455 item 6: the API key mode's test and its thinking models. */

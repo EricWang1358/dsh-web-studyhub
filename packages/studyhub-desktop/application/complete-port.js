@@ -1,4 +1,4 @@
-import { LIGHT_TIMEOUT_MS, sendsOutputCap } from '../../../lib/generation-limits.js';
+import { LIGHT_TIMEOUT_MS, modelDeclarations, sendsOutputCap } from '../../../lib/generation-limits.js';
 import { isRateLimitError, withModelRetry } from '../../../lib/model-retry.js';
 import { stageRequest } from '../../../lib/prompt-order.js';
 import { normalizeBaseUrl } from '../domain/config-policy.js';
@@ -97,18 +97,21 @@ function labelForExecution(execution) {
  * (`live.correct…`, or a caller that names its own level) keeps the cap; any other light call keeps it only when thinking is turned off, which the
  * desktop never can (it knows no model's levels), so a model that thinks first is not cut before its first word.
  */
-function asLightCall(execution) {
+function asLightCall(execution, mode) {
   const { maxTokens, ...rest } = execution || {};
   const correction = String(rest.task || '').startsWith('live.correct') || Boolean(rest.reasoningEffort);
+  // The light time limit is for the API mode. A CLI mode starts a process for each call (agy takes about 40 s before it answers), so its light
+  // calls keep the adapter's own limit: cut at 90 s, they would be asked, and billed, again.
+  const timeoutMs = rest.timeoutMs ?? (mode === 'openai' ? LIGHT_TIMEOUT_MS : undefined);
   return {
     ...rest,
-    timeoutMs: rest.timeoutMs ?? LIGHT_TIMEOUT_MS,
+    ...(timeoutMs === undefined ? {} : { timeoutMs }),
     ...(sendsOutputCap({ maxTokens, correction, task: rest.task }) ? { maxTokens } : {}),
   };
 }
 
 function prepareDesktopExecution(rawSystem, rawPrompt, rawExecution, { config, light }) {
-  const execution = light ? asLightCall(rawExecution) : rawExecution;
+  const execution = light ? asLightCall(rawExecution, config.mode) : rawExecution;
   const { system, prompt } = execution?.jobId ? stageRequest(rawSystem, rawPrompt) : { system: rawSystem, prompt: rawPrompt };
   const effort = effectiveEffortFor(config, execution, light);
   const enriched = effort && !execution?.reasoningEffort ? { ...execution, reasoningEffort: effort } : execution;
@@ -125,8 +128,8 @@ function invokeWithOptionalRetry(runOnce, enriched) {
 }
 
 function wrapDesktopComplete(baseRunner, options) {
-  // What the runner declares about its output (a CLI that writes nothing until its answer is whole: `streamsOutput: false`) holds for the port too.
-  const declared = baseRunner.streamsOutput === false ? { streamsOutput: false } : {};
+  // What the runner declares about its output holds for the port too (lib/generation-limits.js modelDeclarations).
+  const declared = modelDeclarations(baseRunner);
   return Object.assign(async function desktopComplete(rawSystem, rawPrompt, execution = {}) {
     execution?.signal?.throwIfAborted?.();
     const { system, prompt, enriched, label } = prepareDesktopExecution(rawSystem, rawPrompt, execution, options);
