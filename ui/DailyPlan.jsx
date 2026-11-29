@@ -142,23 +142,31 @@ function EmptyProposal({ proposal, plan, onSettings, onAdjust }) {
   </div>;
 }
 
-function Proposal({ proposal, plan, primary, modelReady, onSettings, onAdjust }) {
+function Proposal({ proposal, plan, primary, modelReady, onSettings, onAdjust, compact = false, onAccept }) {
   if (!proposal.items.length) return <EmptyProposal proposal={proposal} plan={plan} onSettings={onSettings} onAdjust={onAdjust} />;
   const total = proposal.items.reduce((sum, item) => sum + item.minutes, 0);
   const local = proposal.method !== 'ai';
-  return <div className="daily-plan__proposal">
-    <p className="daily-plan__eyebrow">{proposal.method === 'ai' ? ui('AI 为你建议') : ui('本地建议')} · {ui('尚未加入待办')}</p>
-    {proposal.failure && <PlanFailure failure={proposal.failure} plan={plan} onSettings={onSettings} />}
-    <h3>{uiFormat('{0} 项行动，约 {1} 分钟', [proposal.items.length, total])}</h3>
+  const failure = proposal.failure && <PlanFailure failure={proposal.failure} plan={plan} onSettings={onSettings} />;
+  const rearrange = local && modelReady && <Button variant="secondary" busy={plan.busy === 'suggest'} disabled={!!plan.busy} onClick={() => plan.suggest({ proposalId: proposal.id })}>{ui('AI 重排')}</Button>;
+  const contents = <>
+    {compact && failure}
     {proposal.summary && <p className="daily-plan__intro">{proposal.summary}</p>}
     <ol>{proposal.items.map((item, index) => <li key={item.candidateId || index}>
       <div><strong>{item.title}</strong><p>{item.reason}</p></div><span className="daily-plan__meta">{estimated(item.minutes)}</span>
     </li>)}</ol>
     {local && !proposal.failure && <p className="daily-plan__footnote">{ui('按到期、薄弱程度和你的时间排出，没有调用模型。')}</p>}
+    {compact && rearrange}
+  </>;
+  return <div className={`daily-plan__proposal${compact ? ' daily-plan__proposal--compact' : ''}`}>
+    <p className="daily-plan__eyebrow">{proposal.method === 'ai' ? ui('AI 为你建议') : ui('本地建议')} · {ui('尚未加入待办')}</p>
+    {!compact && failure}
+    <h3>{uiFormat('{0} 项行动，约 {1} 分钟', [proposal.items.length, total])}</h3>
+    {compact && plan.error && <InlineMessage tone="error">{plan.error}</InlineMessage>}
+    {compact ? <details className="daily-plan__list"><summary>{ui('查看安排')}</summary>{contents}</details> : contents}
     <div className="daily-plan__actions">
-      <Button variant={primary ? 'primary' : 'secondary'} busy={plan.busy === 'accept'} disabled={!!plan.busy} onClick={() => plan.accept(proposal.id)}>{ui('接受这份安排')}</Button>
+      <Button variant={primary ? 'primary' : 'secondary'} busy={plan.busy === 'accept'} disabled={!!plan.busy} onClick={onAccept || (() => plan.accept(proposal.id))}>{ui('接受这份安排')}</Button>
       {/* The optional second step: the model plans the day again. Without a model the line at the bottom of the block says so, once. */}
-      {local && modelReady && <Button variant="secondary" busy={plan.busy === 'suggest'} disabled={!!plan.busy} onClick={() => plan.suggest({ proposalId: proposal.id })}>{ui('AI 重排')}</Button>}
+      {!compact && rearrange}
     </div>
   </div>;
 }
@@ -209,15 +217,33 @@ function summaryOf({ state, plan, next, proposal, budget, spent }) {
 export const shouldSuggestLocal = ({ state, busy, error }, asked) => !!state && !state.proposal && !state.tasks?.length && !state.accepted && !state.warnings?.length
   && !busy && !error && !asked.has(state.date);
 
+export function HomeDailyProposal({ plan, modelReady, openModelSettings, onAccept }) {
+  useInjectCss(css, 'study-daily-plan');
+  return <Proposal proposal={plan.state.proposal} plan={plan} primary compact modelReady={modelReady} onSettings={openModelSettings} onAccept={onAccept} />;
+}
+
+export function HomeDailyProgress({ plan, onBoard }) {
+  useInjectCss(css, 'study-daily-plan');
+  const state = plan.state;
+  const spent = Math.max(0, state?.spentMinutes || 0), budget = state?.budgetMinutes || 0;
+  const progress = state ? (budget ? uiFormat('已投入约 {0} / {1} 分钟', [spent, budget]) : ui('今天休息'))
+    : (plan.error || ui('正在读取学习安排…'));
+  return <div className="home-daily-progress" data-tour="home-daily-plan">
+    <strong>{ui('今日学习进度')}</strong>
+    <span className="home-daily-progress__value" title={progress}>{progress}</span>
+    {onBoard && <Button iconEnd="arrow-right" variant="quiet" size="sm" className="daily-plan__board-link" onClick={onBoard}>{ui('去今日')}</Button>}
+  </div>;
+}
+
 export default function DailyPlan({ plan, onBoard, modelReady = true, openModelSettings, primaryAction = true, autoPropose = true }) {
   useInjectCss(css, 'study-daily-plan');
-  // The plan opens with the program's own proposal, so the first click is 接受 (and no model is needed for it): AI 重排 is the optional second step.
+  // The local proposal costs no model call and still waits for acceptance before adding tasks.
   const asked = useRef(new Set());
   useEffect(() => {
-    // `autoPropose` is off while the feature tour shows this block: the tour only reads, and a proposal is saved in the library.
     if (!autoPropose || !shouldSuggestLocal(plan, asked.current)) return;
+    asked.current.clear();
     asked.current.add(plan.state.date);
-    plan.suggest({ local: true });
+    void plan.suggest({ local: true });
   }, [plan.state, plan.busy, plan.error, autoPropose]); // eslint-disable-line react-hooks/exhaustive-deps
   const [open, setOpen] = usePersistentState(OPEN_KEY, false);
   const [editor, setEditor] = useState(null);

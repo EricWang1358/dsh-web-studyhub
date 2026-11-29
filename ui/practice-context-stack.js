@@ -237,6 +237,16 @@ export function readLastPracticePosition(storage, root) {
   }
 }
 
+/** Recover a local unsent answer only when the resumed run is still at the same question. */
+export function savedPracticeDraft(storage, root, run) {
+  if (!root || !run?.card || run.draft || run.mode === 'exam') return undefined;
+  const saved = readLastPracticePosition(storage, root);
+  if (saved?.root === root && !saved.runComplete && isSamePracticeLocation(saved, run) && isDraftRestorable(saved, run)) {
+    return saved.draft;
+  }
+  return undefined;
+}
+
 /** Clear the persisted last practice position for a library root. */
 export function clearLastPracticePosition(storage, root) {
   if (!storage || !root) return;

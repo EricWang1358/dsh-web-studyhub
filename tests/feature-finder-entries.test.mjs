@@ -5,7 +5,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
-import { anchorsInSource } from "./helpers/tour-anchors.mjs";
+import { anchorLocationsInSource } from "./helpers/tour-anchors.mjs";
 import { PAGES, sectionLabelOf } from "../ui/pages.js";
 import { SETTINGS_CATEGORIES } from "../ui/settings-groups.js";
 import { GLOSSARY } from "../ui/mastery-terms.js";
@@ -75,6 +75,7 @@ test("every glossary term is an entry of kind term: it shows its meaning and has
     assert.equal(entry.area, "terms");
     assert.deepEqual(entry.anchors, []);
     assert.equal(entry.page, undefined);
+    assert.deepEqual(entry.needs, key === "mainChat" ? { chat: true } : {});
   }
 });
 
@@ -91,10 +92,11 @@ test("ids are unique and every entry has an area, a title, a path and a sentence
   }
 });
 
-test("every anchor of every entry exists in the UI source (data-tour)", async () => {
-  const anchors = await anchorsInSource();
-  const missing = FINDER_ENTRIES.flatMap((entry) => entry.anchors.filter((anchor) => !anchors.has(anchor)).map((anchor) => `${entry.id}: ${anchor}`));
+test("every anchor of every entry exists in the UI source, including both placements of the graph entry", async () => {
+  const locations = await anchorLocationsInSource();
+  const missing = FINDER_ENTRIES.flatMap((entry) => entry.anchors.filter((anchor) => !locations.has(anchor)).map((anchor) => `${entry.id}: ${anchor}`));
   assert.deepEqual(missing, []);
+  assert.deepEqual(locations.get("home-graph"), new Set([join("ui", "study-map", "DeskIntro.jsx"), join("ui", "study-map", "CatalogHeading.jsx")]));
 });
 
 test("an entry's page is a page of the registry, and a settings anchor belongs to a settings category", () => {
@@ -102,6 +104,11 @@ test("an entry's page is a page of the registry, and a settings anchor belongs t
     if (entry.page) assert.ok(Object.hasOwn(PAGES, entry.page), `${entry.id}: page ${entry.page}`);
     if (entry.page === "settings" && entry.kind !== "page") for (const anchor of entry.anchors)
       assert.ok(SETTINGS_CATEGORIES.some((category) => category.anchors.includes(anchor)), `${entry.id}: ${anchor} is no anchor of any settings category (the link could not select its category)`);
+    if (entry.settingsFallback) {
+      assert.equal(entry.page, null, `${entry.id}: only a global entry needs a settings fallback`);
+      assert.ok(entry.anchors.includes(entry.settingsFallback));
+      assert.ok(SETTINGS_CATEGORIES.some((category) => category.anchors.includes(entry.settingsFallback)));
+    }
   }
 });
 
@@ -113,7 +120,8 @@ test("every Chinese string an entry can show has an English translation without 
     assert.ok(Object.hasOwn(catalogue, text), `missing English for 「${text}」`);
     assert.doesNotMatch(catalogue[text], han, `English copy of 「${text}」`);
   }
-  for (const step of Object.values(PREPARE_STEPS)) assert.ok(Object.hasOwn(catalogue, step.text), `missing English for 「${step.text}」`);
+  for (const step of Object.values(PREPARE_STEPS)) for (const copy of [step.text, step.hidden].filter(Boolean))
+    assert.ok(Object.hasOwn(catalogue, copy), `missing English for 「${copy}」`);
 });
 
 test("the features that are about to be folded away or are hard to find today all have an entry", () => {
@@ -139,14 +147,29 @@ test("the words a learner types for the old names and the English words are alia
   assert.equal(byId.get("material-facets").anchors[0], "source-filters");
 });
 
-test("where the library lives and which model is in use can both be looked up: the folder entry answers the words for moving it off the system drive, the top-bar model chip has its own entry", () => {
+test("the folder and model lookups keep their old search names and the environment capsule points to settings", () => {
   const words = (id) => byId.get(id).aliases.map((alias) => alias.toLowerCase());
   for (const word of ["放在哪", "系统盘", "c 盘", "已有学习库", "确认学习库", "system drive", "existing library"]) assert.ok(words("library-folder").includes(word), `library-folder: ${word}`);
   const model = byId.get("model-in-use");
-  for (const word of ["当前模型", "用哪个模型", "费用", "which model", "billing"]) assert.ok(words("model-in-use").includes(word), `model-in-use: ${word}`);
-  assert.deepEqual(model.anchors, ["topbar-model"]);
-  assert.deepEqual(model.path, ["页面顶栏", "模型：…"]);
+  for (const word of ["当前用的模型", "模型：…", "当前模型", "用哪个模型", "费用", "which model", "billing"]) assert.ok(words("model-in-use").includes(word), `model-in-use: ${word}`);
+  assert.deepEqual(model.anchors, ["topbar-environment", "settings-model"]);
+  assert.deepEqual(model.path, ["页面顶栏", "环境状态"]);
   assert.equal(model.page, null, "every page has the top bar");
+  assert.equal(model.settingsFallback, "settings-model", "minimal view can hide the capsule");
+});
+
+test("the merged home features retain their old names and direct anchors", () => {
+  for (const [id, anchor, aliases] of [
+    ["home-next-step", "home-today", ["推荐下一步", "只学这个主题", "study this topic only"]],
+    ["home-daily-plan", "home-daily-plan", ["今天先做什么", "what to study next"]],
+    ["home-study-plans", "home-study-plans", ["期末一周", "本周", "final week", "this week"]],
+    ["home-graph", "home-graph", ["掌握图谱", "查看图谱"]],
+  ]) {
+    const entry = byId.get(id);
+    assert.equal(entry.page, "library", id);
+    assert.equal(entry.anchors[0], anchor, id);
+    for (const alias of aliases) assert.ok(entry.aliases.includes(alias), `${id}: ${alias}`);
+  }
 });
 
 test("the tags say what an entry needs, never hide it", () => {

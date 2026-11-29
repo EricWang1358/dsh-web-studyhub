@@ -12,13 +12,14 @@
      is no longer in the UI source, and when a string has no English. A later fold or move of a control must keep (or add) its entry here: that is how
      the control stays findable, and the old name stays as an alias.
 
-   Entry: { id, kind: 'page' | 'setting' | 'feature' | 'term', area, title, aliases, path, what, page, anchors, needs?, prepare? }
+   Entry: { id, kind: 'page' | 'setting' | 'feature' | 'term', area, title, aliases, path, what, page, anchors, needs?, prepare?, settingsFallback? }
      path     the crumbs, from where to start to the control (「资料 › 打开一份资料 › 工具栏 › 翻译」); each crumb is a source string
      page     the page it is on (a key of PAGES), or null for something every page has (the sidebar, the top bar); absent for a term
      anchors  data-tour ids, tried in order: the control itself first, then what stands in for it when the page is not showing it yet (the list, the
               button that opens it). A closed <details> around an anchor is opened by the finder.
      needs    { model, capability, flag, install }: said as tags, and capability / flag decide whether the host can take you there at all
-     prepare  a key of PREPARE_STEPS: what the learner has to do first when the control is not on screen (the finder cannot open a document, start a
+      settingsFallback  settings anchor to open when a global control is hidden
+      prepare  a key of PREPARE_STEPS: what the learner has to do first when the control is not on screen (the finder cannot open a document, start a
               round or open a menu for them) */
 import { PAGES } from '../pages.js';
 import { SETTINGS_CATEGORIES } from '../settings-groups.js';
@@ -44,6 +45,22 @@ const MORE = '更多选项';
 
 /** The features inside a page, written by hand. */
 export const FEATURES = Object.freeze([
+  feature({ id: 'home-next-step', area: 'daily', title: '下一步', page: 'library', anchors: ['home-today'],
+    aliases: ['推荐下一步', '下一步卡', '继续上次学习', '只学这个主题', '今天先不', 'next step', 'suggested next step', 'study this topic only', 'resume', 'not today'],
+    path: ['学习库', '下一步'],
+    what: '学习库的纸卡会优先显示当前要做的一步，比如继续一轮练习、检查草稿或开始今天的学习。点「今天先不」当天收起建议。' }),
+  feature({ id: 'home-daily-plan', area: 'daily', title: '今日学习进度', page: 'library', anchors: ['home-daily-plan', 'home-today'], prepare: 'home-daily-plan',
+    aliases: ['今天先做什么', '今日进度', '今日待办', '每日计划', '待办跳转', 'what to study next', 'daily plan', 'today’s study plan', 'today’s progress'],
+    path: ['学习库', '今日学习进度'],
+    what: '学习库纸卡下方的一行显示今日计划进度，点「去今日」可查看计划的详情。' }),
+  feature({ id: 'home-study-plans', area: 'daily', title: '备考计划', page: 'library', anchors: ['home-study-plans', 'home-today'],
+    aliases: ['期末一周', '本周', '每周几章', '本周读哪几章', '备考摘要', 'study plan', 'exam prep', 'final week', 'this week', 'weekly plan'],
+    path: ['学习库', '备考计划'],
+    what: '学习库纸卡下方的备考摘要会显示「期末一周」或「本周」。展开摘要可查看今天读哪几节，或进入复习全书。' }),
+  feature({ id: 'home-graph', area: 'course', title: '图谱', page: 'library', anchors: ['home-graph', 'home-catalog'], prepare: 'home-graph',
+    aliases: ['查看图谱', '掌握图谱', '知识图谱', '知识结构图', '学习路径图', 'view graph', 'mastery map', 'knowledge graph', 'learning path'],
+    path: ['学习库', '图谱'],
+    what: '在学习库的掌握度或学习目录旁打开「图谱」，查看课程的掌握情况与知识结构。简洁版会收起入口。' }),
   // ── 资料与阅读 ──
   feature({ id: 'translation', area: 'material', title: '翻译', page: 'sources', anchors: ['reader-more', 'sources-list'], prepare: 'document',
     aliases: ['译', '中英对照', '双语', '对照翻译', '中英', 'translate', 'translation', 'bilingual'],
@@ -427,7 +444,7 @@ export const FEATURES = Object.freeze([
   feature({ id: 'weekly-plan', area: 'practice', title: '每周几章的备考计划', page: 'book', anchors: ['book-weekly', 'nav-book'], prepare: 'book',
     aliases: ['本周', '每周几章', '本周读哪几章', '没有考试日期的计划', '按周学习', 'weekly plan', 'chapters a week', 'this week'],
     path: ['复习全书', '备考计划'],
-    what: '在深度定制里选「按每周几章排」，没有考试日期也有计划：复习全书的「备考计划」和首页的「本周」卡片写着「本周：第 3–4 章」和今天读哪几节；前几周没学完的会排进本周，不会丢。（简洁版的首页不显示这张卡片，在复习全书里看。）' }),
+    what: '在深度定制里选「按每周几章排」，没有考试日期也有计划。复习全书的「备考计划」和学习库纸卡下方的备考摘要写着本周的章节和今天读哪几节。前几周没学完的会排进本周。简洁版可在复习全书里查看。' }),
   feature({ id: 'exam-day-band', area: 'exam', title: '到考试日会不会掉', page: 'board', anchors: ['today-focus-slip', 'nav-board'],
     aliases: ['会掉', '到考试日会掉', '到考试日仍稳', '已经不稳', '考前会忘', '遗忘', '考试日', '冲刺考点', 'will slip', 'exam day', 'forgetting', 'still solid'],
     path: ['待办', '今日', '今天的重点'],
@@ -510,10 +527,10 @@ export const FEATURES = Object.freeze([
     aliases: ['模型', 'ai 模型', '换模型', '密钥', 'api key', 'model', 'deepseek'],
     path: ['设置', '学习库与模型'],
     what: '出题、讲解和提问需要一个 AI 模型，在这里选用哪个；模型的密钥在 DSH 的「设置 › 模型」里填，不在这里填。' }),
-  feature({ id: 'model-in-use', area: 'settings', title: '当前用的模型', page: null, anchors: ['topbar-model'],
-    aliases: ['模型', '当前模型', '在用哪个模型', '用哪个模型', '费用', '计费', '花钱', 'api 费用', 'model in use', 'which model', 'current model', 'cost', 'billing', 'fees'],
-    path: ['页面顶栏', '模型：…'],
-    what: '页面顶栏的「模型：…」写着出题、讲解和批改现在用的是哪个模型，免得不知不觉花掉 API 费用；还没配好模型时不显示，状态处写「还没配模型」。鼠标放上去或用键盘聚焦能看到说明，点它直接打开「设置 › 学习库与模型」更换。桌面版的说明还会写这个模型怎么计费：按你填的 API Key 按用量计费，还是用本机 CLI 登录账号的额度（CLI 若是用 API Key 登录的，则按用量计费）。窗口窄时它缩成一个图标，再窄就不显示，到「设置 › 学习库与模型」里看。' }),
+  feature({ id: 'model-in-use', area: 'settings', title: '环境状态', page: null, anchors: ['topbar-environment', 'settings-model'], settingsFallback: 'settings-model',
+    aliases: ['当前用的模型', '模型：…', '模型', '当前模型', '在用哪个模型', '用哪个模型', '连接状态', '学习库状态', '费用', '计费', '花钱', 'api 费用', 'the model in use', 'model in use', 'which model', 'current model', 'connection status', 'library status', 'cost', 'billing', 'fees'],
+    path: ['页面顶栏', '环境状态'],
+    what: '页面顶栏的「环境状态」汇总当前学习库、模型和连接状态。悬停或用键盘聚焦查看详情，点它打开「设置 › 学习库与模型」。运行正常且没有任务时，极简模式会收起它。' }),
   feature({ id: 'audio-keys', area: 'settings', title: '音频转写密钥 / 硅基流动', page: 'settings', anchors: ['settings-audio'],
     aliases: ['转写密钥', '硅基流动', 'siliconflow', 'gemini', 'groq', 'audio key', 'transcription key', '录音转文字'],
     path: ['设置', '音频转写'],
@@ -543,9 +560,9 @@ export const FEATURES = Object.freeze([
     path: ['设置', '界面', '外观'],
     what: '选界面的明暗和配色（也有纯黑和护眼纸色）；选「跟随系统」就随电脑的深浅色变。' }),
   feature({ id: 'appearance-minimal', area: 'settings', title: '极简模式', page: 'settings', anchors: ['settings-appearance-minimal'],
-    aliases: ['极简', '简洁', '素净', '太花', '关闭特效', '关闭动画', '待办跳转', '番茄钟', '上午下午', '顶栏', 'minimal', 'minimal mode', 'clean', 'simple', 'quiet'],
+    aliases: ['极简', '简洁', '素净', '太花', '关闭特效', '关闭动画', '番茄钟', '上午下午', '顶栏', 'minimal', 'minimal mode', 'clean', 'simple', 'quiet'],
     path: ['设置', '界面', '极简模式'],
-    what: '开启后隐藏书房声景、小笺、印谱与手绘特效并压平卡片，启动停留在学习库不自动跳待办，将待办「今日」收为单列并隐藏番茄钟，精简顶栏，同时临时静音与停用动画；关闭后原样恢复全部设置与印谱记录。' }),
+    what: '开启后隐藏书房声景、小笺、印谱与手绘特效并压平卡片，将待办「今日」收为单列并隐藏番茄钟，精简顶栏，同时临时静音与停用动画；关闭后原样恢复全部设置与印谱记录。' }),
   feature({ id: 'appearance-accent', area: 'settings', title: '强调色', page: 'settings', anchors: ['settings-appearance-accent'],
     aliases: ['颜色', '主色', '朱砂', 'accent', 'accent colour', 'color'],
     path: ['设置', '界面', '强调色'],
@@ -605,7 +622,7 @@ export const FEATURES = Object.freeze([
   feature({ id: 'glossary', area: 'settings', title: '名词解释', page: null, anchors: ['nav-glossary', 'nav-help', NAV_MENU],
     aliases: ['术语', '名词', '词汇', '是什么意思', 'glossary', 'terms', 'what does it mean'],
     path: ['侧栏', '帮助', '名词解释'],
-    what: '把鼠标放上去（或用键盘聚焦），会列出界面里这些词的意思：主会话、总纲、覆盖强度、前置题、学习库、题组。' }),
+    what: '点「名词解释」直接打开「找功能」的名词视图，浏览或搜索总纲、覆盖强度、前置题等界面用词。' }),
   feature({ id: 'sample-remove', area: 'settings', title: '移除示例数据', page: 'settings', anchors: ['settings-sample'],
     aliases: ['示例', '示例课程', '示例数据', '设计模式', '删除示例', 'sample', 'demo', 'remove sample'],
     path: ['设置', '学习画像与导览', '示例'],
@@ -682,7 +699,8 @@ function settingEntries(categories) {
 /** One entry per glossary term: its meaning, and nowhere to go. */
 function termEntries(glossary) {
   return Object.entries(glossary).map(([key, term]) => ({
-    id: `term-${key}`, kind: 'term', area: 'terms', title: term.label, aliases: [], path: ['名词解释'], what: term.hint, anchors: [], needs: {},
+    id: `term-${key}`, kind: 'term', area: 'terms', title: term.label, aliases: [], path: ['名词解释'], what: term.hint, anchors: [],
+    needs: key === 'mainChat' ? { chat: true } : {},
   }));
 }
 

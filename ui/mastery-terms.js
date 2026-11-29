@@ -22,8 +22,7 @@ export const LEVEL_HINT = Object.freeze({ mastered: TERMS.mastered.hint, familia
 /* ── The other words the interface assumes ─────────────────────────────────────────────────────────────────────────────────
    Not numbers but names: 主会话, 总纲, 覆盖强度, 前置题 and the two places everything lives in. The interface uses them as if
    everyone knew them; this table says what each one is, in the same shape as TERMS above (label + one-line hint) and in the one
-   place whose job is naming things. The sidebar's 名词解释 entry shows the table on hover and on focus (ui/app/AppSidebar.jsx),
-   so the words are explained where a learner meets them without hunting through Settings.
+   place whose job is naming things. The sidebar's 名词解释 entry opens the finder's searchable Terms view.
 
    The labels are the interface's own words (the same strings the buttons and headings use); the hints are Chinese source text,
    read through ui() like every other sentence. */

@@ -23,36 +23,10 @@ export function libraryFolderName(root) {
   return last === '.dsh-study' && parts.length > 1 ? parts.at(-2) : last;
 }
 
-/** Settings › 学习库与模型, with the model card in focus: the one way there from the bar (the library chip, and the status while no model is set up). */
+/** Settings › 学习库与模型, with the model card in focus. */
 export function openLibrarySettings(settingsEntry, nav) {
   settingsEntry.setSettingsFocus('settings-model');
   nav.navigate('settings', { animate: true, keepTrail: false });
-}
-
-/** Top-bar "学习库：<folder>" (P03): where the library lives, one click from the folder control in Settings (学习库与模型). */
-export function LibraryChip({ root, onOpen }) {
-  if (!root) return null;
-  return (
-    <Button variant="quiet" size="sm" className="library-location" title={root} aria-label={uiFormat('学习库位置：{0}。打开设置可更改', [root])} onClick={onOpen}>
-      <Icon className="sh-icon--inline" name="folder" />
-      <span>{uiFormat('学习库：{0}', [libraryFolderName(root)])}</span>
-    </Button>
-  );
-}
-
-/** Top-bar "模型：<label>": the model every question, explanation and grading goes to, so nobody spends on one by accident. It looks and shrinks like the library chip
-    (the narrow-pane rules are one set) and opens the same place; the full words are the Tooltip's, with the host's own sentence on how the model is paid for. */
-export function ModelChip({ label, note, onOpen }) {
-  if (!label) return null;
-  const words = [ui('出题、讲解和批改都会调用这个模型。'), note].filter(Boolean).join(uiIsEnglish() ? ' ' : '');
-  return (
-    <Tooltip layer content={words} anchorClassName="model-in-use-anchor">
-      <Button variant="quiet" size="sm" className="library-location model-in-use" data-tour="topbar-model" aria-label={uiFormat('当前模型：{0}。打开设置可更换', [label])} onClick={onOpen}>
-        <Icon className="sh-icon--inline" name="model" />
-        <span>{uiFormat('模型：{0}', [label])}</span>
-      </Button>
-    </Tooltip>
-  );
 }
 
 /** Is the failing read one that retries by itself (the host is not up yet)? The poll says so by the error's code (`syncTransient`); a caller that only has the text falls back on its words. */
@@ -60,17 +34,15 @@ const isTransient = ({ syncIssue, syncTransient }) => (syncTransient ?? isTransi
 
 const HAN = /[㐀-鿿]/;
 
-export function statusText({ busy, running, publishing, syncIssue, syncTransient, data, noModel }) {
+function statusText({ busy, running, publishing, syncIssue, syncTransient, data, noModel }) {
   if (busy) return ui('正在处理…');
   if (running) return publishing ? ui('正在发布…') : ui('后台处理中');
   if (syncIssue) return isTransient({ syncIssue, syncTransient }) ? ui('重新连接中…') : ui('读不出学习库');
   return data ? noModel ? ui('还没配模型') : ui('已连接') : ui('没有连上学习库');
 }
 
-/** The words of a short label that cannot say it all, for the Tooltip (hover or keyboard focus): what kinds of task run, or the whole sentence of a failing read
-    with DSH's own error after it, in the page's language (uiMessage; an English page drops a Chinese error that has no English line). A sentence that asks for a
-    click is never added: the clickable state (no model) says its action in its own accessible name. The steady states and 正在处理… have none. */
-export function statusHint({ busy, running, publishing, syncIssue, syncTransient }) {
+/** Additional status detail. An English page omits host errors that have no English translation. */
+function statusHint({ busy, running, publishing, syncIssue, syncTransient }) {
   if (busy || (running && publishing)) return undefined;
   if (running) return hostPart('runningNote')?.() || ui('有后台任务在进行（转换、转写、出题等）');
   if (!syncIssue) return undefined;
@@ -94,29 +66,44 @@ function NavMenuButton() {
   );
 }
 
-/** Leaf status indicator subscribing to `busy` alone so AppTopbar does not re-render on every single-flight RPC. */
-function TopbarStatus({ data, core, running, publishing, syncIssue, syncTransient, onOpenLibrary, minimal = false }) {
+/** One settings control for the library, model and connection. Subscribe to busy here so an RPC updates only the live status. */
+function EnvironmentStatus({ data, core, connection, onOpenLibrary, minimal = false }) {
+  const { binding, running, publishing, syncIssue, syncTransient } = connection;
   const busy = useStudyBusy() || !!core?.busy;
-  const labelId = React.useId();
-  // 已连接 is about the library (the chip beside it names the folder); with no model to run the questions the bar says so (and keeps its words in a narrow pane: it is not the steady state).
   const noModel = !!data && (data.model ? data.model.ready === false : data.modelReady === false);
-  const hint = statusHint({ busy, running, publishing, syncIssue, syncTransient });
-  const idle = !busy && !running && !syncIssue && data && !noModel;
+  const idle = !busy && !running && !syncIssue && !!data && !noModel;
   if (minimal && idle) return null;
-  // With no model the words are the way to Settings › 学习库与模型 (the library chip's way): the whole area becomes one button that
-  // looks exactly like the words it replaced, so the bar does not move. A failing read or a running action keeps its own words and is not a button.
-  const fixModel = noModel && !busy && !running && !syncIssue;
-  const words = statusText({ busy, running, publishing, syncIssue, syncTransient, data, noModel });
-  const dot = <i className={`dot ${busy || running ? 'busy' : data && !syncIssue && !noModel ? 'is-online' : ''}`} aria-hidden="true" />;
-  const label = <span className="top-status-label" id={labelId}>{words}</span>;
+
+  const state = { busy, running, publishing, syncIssue, syncTransient, data, noModel };
+  const words = statusText(state);
+  const root = binding.root || data?.root || '';
+  const model = modelReadiness(data);
+  const modelName = model.ready && model.label ? uiFormat('模型：{0}', [model.label]) : '';
+  const cost = modelName && hostPart('modelCostNote')?.(binding);
+  const hint = [
+    statusHint(state) || words,
+    root && uiFormat('学习库：{0}', [root]),
+    modelName,
+    modelName && ui('出题、讲解和批改都会调用这个模型。'),
+    cost,
+  ].filter(Boolean).join('\n');
+  const tone = busy || running ? ' is-busy' : idle ? ' is-online' : '';
+
   return (
-    <Tooltip layer content={hint} anchorClassName={'top-status-anchor' + (idle ? ' is-idle' : '')}>
-      <span className={'top-status' + (idle ? ' idle' : '')} role="status" tabIndex={hint ? 0 : undefined} aria-labelledby={hint ? labelId : undefined}>
-        {fixModel
-          ? <Button variant="quiet" size="sm" className="top-status__fix" aria-label={uiFormat('{0}。打开「学习库与模型」设置', [words])} onClick={onOpenLibrary}>{dot}{label}</Button>
-          : <>{dot}{label}</>}
-      </span>
-    </Tooltip>
+    <>
+      <span className="sh-visually-hidden" role="status">{words}</span>
+      <Tooltip layer placement="bottom-end" content={hint} anchorClassName="environment-status-anchor" className="environment-status-tip">
+        <Button variant="secondary" size="sm" className="environment-status"
+          iconEnd={data ? 'arrow-right' : undefined} iconEndClassName="environment-status__arrow"
+          data-tour="topbar-environment" aria-disabled={!data || undefined}
+          aria-label={data ? uiFormat('{0}。打开「学习库与模型」设置', [words]) : words} onClick={data ? onOpenLibrary : undefined}>
+          <i className={'environment-status__dot' + tone} aria-hidden="true" />
+          <span className="environment-status__label">{words}</span>
+          {root && <span className="environment-status__folder">{uiFormat('学习库：{0}', [libraryFolderName(root)])}</span>}
+          {modelName && <span className="environment-status__model">{modelName}</span>}
+        </Button>
+      </Tooltip>
+    </>
   );
 }
 
@@ -136,8 +123,6 @@ const AppTopbar = React.memo(function AppTopbar({ title, minimal: minimalProp })
   const session = useAppSelector((s) => s.session);
   const modal = useAppSelector((s) => s.lib?.modal);
   const { act, quick, quickApi } = core;
-  const { binding, running, publishing, syncIssue, syncTransient } = connection;
-  const model = modelReadiness(data);
   const openLibrary = React.useCallback(() => openLibrarySettings(settingsEntry, nav), [settingsEntry, nav]);
   return (
     <header className="topbar">
@@ -153,15 +138,11 @@ const AppTopbar = React.memo(function AppTopbar({ title, minimal: minimalProp })
           page={nav?.page}
           run={session?.run}
           modal={modal}
-          lastPractice={learn.lastPractice}
           onRestore={learn.returnFromPracticeStack}
-          onPracticeResume={learn.resumeLastPractice}
         />
       )}
       <div className="top-right">
-        {!minimal && <LibraryChip root={binding.root} onOpen={openLibrary} />}
-        {!minimal && <ModelChip label={model.ready ? model.label : ''} note={hostPart('modelCostNote')?.(binding)} onOpen={openLibrary} />}
-        <TopbarStatus data={data} core={core} running={running} publishing={publishing} syncIssue={syncIssue} syncTransient={syncTransient} onOpenLibrary={openLibrary} minimal={minimal} />
+        <EnvironmentStatus data={data} core={core} connection={connection} onOpenLibrary={openLibrary} minimal={minimal} />
         {data && (
           <Inbox inbox={data.inbox} onOpen={inbox.openInboxItem} onReadAll={() => markInboxRead(quick)}
             onToggleRead={(letter) => (letter.read ? markInboxUnread(quick, { ids: [letter.id] }) : markInboxRead(quick, { ids: [letter.id] }))}

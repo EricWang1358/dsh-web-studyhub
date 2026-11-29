@@ -32,7 +32,6 @@ async function loadWithMinimalAppearance() {
         export { AppContext } from './ui/app/app-context.js';
         export { StudyServicesContext } from './ui/study-context.jsx';
         export { default as AppTopbar } from './ui/app/AppTopbar.jsx';
-        export { useInitialLanding } from './ui/app/use-initial-landing.js';
         export { default as TodayView } from './ui/board/TodayView.jsx';
         export { setUiLanguage } from './ui/i18n.js';
       `,
@@ -57,11 +56,6 @@ async function loadWithMinimalAppearance() {
           `,
           loader: 'js',
         }));
-        pluginBuild.onLoad({ filter: /ui[\\/]appearance-prefs\.js$/ }, async (args) => {
-          const src = await readFile(args.path, 'utf8');
-          const patched = `${src.replace('export function getCachedAppearance(', 'function _origGetCachedAppearance(')}\nexport function getCachedAppearance() { return { minimal: 'on' }; }\n`;
-          return { contents: patched, loader: 'js' };
-        });
       },
     }],
     logLevel: 'silent',
@@ -191,101 +185,43 @@ function renderToday(mod, { board, today, library = { root: '/lib', courses: [] 
   }
 }
 
-test('useInitialLanding: minimal=true stays on Learning Library even with active plan or open Today tasks, while preserving unavailable-library fallback', async () => {
-  const plannedData = {
-    contexts: ['library', 'study', 'bank', 'notes'],
-    courses: [{ name: 'OS', active: true, plan: { version: 1, minutesPerDay: 60 } }],
-  };
-  const openTodayBoard = {
-    columns: [{ id: 'todo', done: false, cardIds: ['c1'] }],
-    cards: { c1: { id: 'c1', title: 'Review', plannedDate: '2026-11-28', slot: 'am', slotDate: '2026-11-28' } },
-  };
-
-  // Default (minimal=false): lands on board ('today').
-  const defaultCalls = [];
-  runInitialLandingHook(m.useInitialLanding, {
-    loading: false,
-    data: plannedData,
-    boardState: { board: openTodayBoard, error: '' },
-    nav: { page: 'library', forcePage: (p) => defaultCalls.push(['page', p]) },
-    setBoardView: (v) => defaultCalls.push(['boardView', v]),
-    navigationCount: () => 0,
-    minimal: false,
-  });
-  assert.deepEqual(defaultCalls, [['boardView', 'today'], ['page', 'board']]);
-
-  // minimal=true with library available: stays on library regardless of active plan or open Today cards.
-  for (const [data, board] of [
-    [plannedData, { columns: [], cards: {} }],
-    [{ contexts: ['library', 'bank', 'study'], courses: [] }, openTodayBoard],
-    [plannedData, openTodayBoard],
+test('initial landing stays in Library with or without planned work, and preserves explicit and warm routes', () => {
+  const planned = { contexts: ['library', 'study', 'bank', 'notes'], courses: [
+    { name: 'OS', active: true, plan: { version: 1, minutesPerDay: 60 } },
+  ] };
+  const noLibrary = { ...planned, contexts: ['materials'] };
+  const boardState = { board: { columns: [{ done: false, cardIds: ['today'] }], cards: { today: { plannedDate: '2026-11-28' } } } };
+  for (const [name, input, expected] of [
+    ['active course and Today task', { data: planned, boardState }, []],
+    ['active course in Minimal Mode', { data: planned, minimal: true }, []],
+    ['no course plan', { data: { ...planned, courses: [] } }, []],
+    ['modular installation', { data: noLibrary }, ['sources']],
+    ['navigation in flight', { data: noLibrary, navigationCount: () => 1 }, []],
+    ['explicit route', { data: noLibrary, page: 'settings' }, []],
+    ['warm restore', { data: noLibrary, restoredPage: true }, []],
+    ['snapshot loading', { data: noLibrary, loading: true }, []],
   ]) {
-    const minCalls = [];
+    const calls = [];
     runInitialLandingHook(m.useInitialLanding, {
       loading: false,
-      data,
-      boardState: { board, error: '' },
-      nav: { page: 'library', forcePage: (p) => minCalls.push(['page', p]) },
-      setBoardView: (v) => minCalls.push(['boardView', v]),
       navigationCount: () => 0,
-      minimal: true,
+      setBoardView: (view) => calls.push(view),
+      ...input,
+      nav: { page: input.page || 'library', forcePage: (page) => calls.push(page) },
     });
-    assert.deepEqual(minCalls, [], 'minimal mode must not auto-jump to board when library is available');
+    assert.deepEqual(calls, expected, name);
   }
-
-  // minimal=true with library unavailable: keeps modular fallback intact.
-  const noLibPlanCalls = [];
-  runInitialLandingHook(m.useInitialLanding, {
-    loading: false,
-    data: { contexts: ['materials'], courses: [{ name: 'OS', active: true, plan: { version: 1, minutesPerDay: 40 } }] },
-    boardState: { board: null, error: '' },
-    nav: { page: 'library', forcePage: (p) => noLibPlanCalls.push(['page', p]) },
-    setBoardView: (v) => noLibPlanCalls.push(['boardView', v]),
-    navigationCount: () => 0,
-    minimal: true,
-  });
-  assert.deepEqual(noLibPlanCalls, [['boardView', 'today'], ['page', 'board']]);
-
-  const noLibSourcesCalls = [];
-  runInitialLandingHook(m.useInitialLanding, {
-    loading: false,
-    data: { contexts: ['materials'], courses: [] },
-    boardState: { board: { columns: [], cards: {} }, error: '' },
-    nav: { page: 'library', forcePage: (p) => noLibSourcesCalls.push(['page', p]) },
-    setBoardView: (v) => noLibSourcesCalls.push(['boardView', v]),
-    navigationCount: () => 0,
-    minimal: true,
-  });
-  assert.deepEqual(noLibSourcesCalls, [['page', 'sources']]);
-
-  // Verify real getCachedAppearance().minimal === 'on' reading when minimal parameter is omitted.
-  const minimalMod = await loadWithMinimalAppearance();
-  const cachedCalls = [];
-  runInitialLandingHook(minimalMod.useInitialLanding, {
-    loading: false,
-    data: plannedData,
-    boardState: { board: openTodayBoard, error: '' },
-    nav: { page: 'library', forcePage: (p) => cachedCalls.push(['page', p]) },
-    setBoardView: (v) => cachedCalls.push(['boardView', v]),
-    navigationCount: () => 0,
-  });
-  assert.deepEqual(cachedCalls, []);
 });
 
-test('AppTopbar: minimal=true hides LibraryChip, ModelChip, and idle status, while keeping warnings, busy states, nav, crumbs, and Inbox', async () => {
+test('AppTopbar: Minimal Mode hides the idle capsule and retains warnings, busy states, navigation, and Inbox', async () => {
   const readyData = { root: '/lib', inbox: [], model: { ready: true, label: 'DeepSeek' } };
 
-  // Default (minimal=false): shows LibraryChip, ModelChip, and idle 已连接.
   const defaultHtml = renderTopbar(m, { data: readyData, minimal: false });
-  assert.match(defaultHtml, /library-location/);
-  assert.match(defaultHtml, /model-in-use/);
-  assert.match(defaultHtml, /top-status-label"[^>]*>已连接</);
+  assert.equal([...defaultHtml.matchAll(/data-tour="topbar-environment"/g)].length, 1);
+  assert.match(defaultHtml, /environment-status__label"[^>]*>已连接</);
 
-  // minimal=true idle: hides LibraryChip, ModelChip, and idle status; keeps NavMenuButton, crumbs, and Inbox.
   const minimalIdle = renderTopbar(m, { data: readyData, minimal: true });
-  assert.doesNotMatch(minimalIdle, /library-location/);
-  assert.doesNotMatch(minimalIdle, /model-in-use/);
-  assert.doesNotMatch(minimalIdle, /top-status/);
+  assert.doesNotMatch(minimalIdle, /environment-status/);
   assert.doesNotMatch(minimalIdle, /已连接/);
   assert.match(minimalIdle, /nav-menu-toggle/);
   assert.match(minimalIdle, /class="crumbs"/);
@@ -303,9 +239,7 @@ test('AppTopbar: minimal=true hides LibraryChip, ModelChip, and idle status, whi
   ];
   for (const [opts, expected] of honestStates) {
     const html = renderTopbar(m, opts);
-    assert.doesNotMatch(html, /library-location/);
-    assert.doesNotMatch(html, /model-in-use/);
-    assert.match(html, /top-status/);
+    assert.match(html, /environment-status/);
     assert.ok(strip(html).includes(expected), `minimal topbar preserves honest state "${expected}"`);
   }
 
@@ -317,9 +251,7 @@ test('AppTopbar: minimal=true hides LibraryChip, ModelChip, and idle status, whi
   // Verify real useAppearance() hook wiring when minimal prop is omitted.
   const minimalMod = await loadWithMinimalAppearance();
   const wiredIdle = renderTopbar(minimalMod, { data: readyData });
-  assert.doesNotMatch(wiredIdle, /library-location/);
-  assert.doesNotMatch(wiredIdle, /model-in-use/);
-  assert.doesNotMatch(wiredIdle, /top-status/);
+  assert.doesNotMatch(wiredIdle, /environment-status/);
 });
 
 test('TodayView & board.css: minimal=true merges AM/PM lanes into one daily list, hides timer & right rail, keeps running TodayTimerBar, and preserves slot data', async () => {

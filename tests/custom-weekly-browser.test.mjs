@@ -1,17 +1,16 @@
 /* global document window */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildPreview } from '../scripts/build.mjs';
 import { launchChromium } from '../scripts/qa/browser.mjs';
 import { StudyService } from '../lib/service.js';
 import { openPage, settleAnimations, startLateServer } from '../scripts/qa/layout-late.mjs';
-import { revealNavRow } from '../scripts/qa/nav-reveal.mjs';
 import { COURSE, library } from './helpers/crunch-library.mjs';
 
-/* 深度定制 (4.4 S3): a weekly 备考计划 with no exam date in the real pages. The home has a 本周 card (「本周：第 1 章」, today's day, the way into the book) and the review book's
+/* 深度定制 (4.4 S3): a weekly 备考计划 with no exam date in the real pages. The home study-plan disclosure shows 本周 (「本周：第 1 章」, today's day, the way into the book) and the review book's
    备考计划 section says the same line instead of an exam countdown, with today's day and no hand-over to 期末一周. Zh dark at 1440 and English light at 420 px, nothing scrolls
    sideways; pictures go to WEEKLY_SHOTS (output/qa/custom-apply-s3/ by hand). */
 
@@ -34,6 +33,7 @@ test('a weekly plan with no exam date: 「本周：第 1 章」 on the home and 
   let browser;
   try { browser = await launchChromium(); } catch (error) { t.skip(`no Chromium to look with: ${String(error.message).split('\n')[0]}`); return; }
   const dist = await mkdtemp(join(tmpdir(), 'study-custom-weekly-dist-'));
+  t.after(() => rm(dist, { recursive: true, force: true, maxRetries: 5 }));
   await buildPreview({ outdir: dist });
   const running = await startLateServer({ distDir: dist, seed });
   const shots = process.env.WEEKLY_SHOTS;
@@ -44,9 +44,13 @@ test('a weekly plan with no exam date: 「本周：第 1 章」 on the home and 
       await running.api('focus.set', { course: COURSE });
       const { page, errors } = await openPage(browser, running, { lang, theme, width, height: 900 });
       await page.goto(running.server.url);
-      await page.locator('.board-today').waitFor({ timeout: 30000 });
-      await (await revealNavRow(page, 'library')).click();
-      const home = page.locator('.crunch-card[data-tour="home-weekly"]');
+      await page.locator('[data-tour="home-today"]').waitFor({ timeout: 30000 });
+      assert.equal(await page.locator('.board-today').count(), 0, 'the Library is the default landing page');
+      const plans = page.locator('[data-tour="home-study-plans"]');
+      await plans.waitFor({ timeout: 30000 });
+      assert.equal(await plans.getAttribute('open'), null, 'the summary starts collapsed');
+      await plans.locator(':scope > summary').press('Enter');
+      const home = plans.locator('.crunch-card').filter({ has: page.locator('[data-usage="home.weekly"]') });
       await home.waitFor({ timeout: 30000 });
       const text = await home.innerText();
       assert.ok(text.includes(card) && text.includes(line), `${width}px home card: ${text}`);

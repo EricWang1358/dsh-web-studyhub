@@ -15,18 +15,26 @@ export async function sourceFiles(dir) {
   return out;
 }
 
-/** Every `data-tour` anchor rendered by the UI source, including the nav items' `nav-${id}`. */
-export async function anchorsInSource() {
-  const anchors = new Set();
+/** Every `data-tour` anchor and the files that render it, including the nav items' `nav-${id}`. */
+export async function anchorLocationsInSource() {
+  const locations = new Map();
   for (const file of await sourceFiles("ui")) {
     const text = await readFile(file, "utf8");
+    const add = (anchor) => {
+      if (!locations.has(anchor)) locations.set(anchor, new Set());
+      locations.get(anchor).add(file);
+    };
     // JSX attributes (data-tour="x") and spread props ({ "data-tour": "x" }).
-    for (const match of text.matchAll(/data-tour["']?\s*[=:]\s*["']([a-z0-9-]+)["']/g)) anchors.add(match[1]);
+    for (const match of text.matchAll(/data-tour["']?\s*[=:]\s*["']([a-z0-9-]+)["']/g)) add(match[1]);
     // A settings section names its anchor with the tour prop of SettingsSection (rendered as data-tour).
-    if (/\bSettingsSection\b/.test(text)) for (const match of text.matchAll(/\btour=["']([a-z0-9-]+)["']/g)) anchors.add(match[1]);
-    if (/data-tour=\{`nav-\$\{id\}`\}/.test(text)) for (const id of Object.values(NAV_DEFAULTS).flat()) anchors.add(`nav-${id}`);
+    if (/\bSettingsSection\b/.test(text)) for (const match of text.matchAll(/\btour=["']([a-z0-9-]+)["']/g)) add(match[1]);
+    if (/data-tour=\{`nav-\$\{id\}`\}/.test(text)) for (const id of Object.values(NAV_DEFAULTS).flat()) add(`nav-${id}`);
     // Tabs described as data ({ …, tour: "x" } rendered with data-tour={tab.tour}, ui/Generate.jsx).
-    if (/data-tour=\{tab\.tour\}/.test(text)) for (const match of text.matchAll(/\btour:\s*["']([a-z0-9-]+)["']/g)) anchors.add(match[1]);
+    if (/data-tour=\{tab\.tour\}/.test(text)) for (const match of text.matchAll(/\btour:\s*["']([a-z0-9-]+)["']/g)) add(match[1]);
   }
-  return anchors;
+  return locations;
+}
+
+export async function anchorsInSource() {
+  return new Set((await anchorLocationsInSource()).keys());
 }

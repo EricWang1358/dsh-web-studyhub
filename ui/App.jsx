@@ -27,7 +27,6 @@ import { useInjectCss } from './shared.js';
 import sideGroupsCss from './side-groups.css';
 import quickCss from './quick-actions.css';
 import coachCss from './coach.css';
-import libraryChipCss from './library-location.css';
 import localeCss from './language.css';
 import { AppContext, AppStoreContext, useAppStore } from './app/app-context.js';
 import { practiseRound } from './app/practise-round.js';
@@ -67,8 +66,6 @@ import { keepBook } from './book/model.js';
 import { writeText } from './storage.js';
 import { installInterFace } from './fonts/inter-face.js';
 
-export { LibraryChip, libraryFolderName } from './app/AppTopbar.jsx';
-
 /* The bundled Inter for digits and Latin letters (ui/fonts/inter-face.js): fetched as its own chunk when StudyHub opens, injected once. */
 installInterFace();
 
@@ -81,7 +78,6 @@ export default function App({ call: transportCall, host = NO_HOST }) {
   useInjectCss(localeCss, 'study-language');
   useInjectCss(sideGroupsCss, 'study-side-groups');
   useInjectCss(coachCss, 'study-coach');
-  useInjectCss(libraryChipCss, 'study-library-location');
   useInjectCss(quickCss, 'study-quick-actions');
   const shell = useAppShell();
   const warmEntry = useWarmEntry(host, language);
@@ -115,7 +111,7 @@ export default function App({ call: transportCall, host = NO_HOST }) {
     initialBoard: warmEntry.warm?.board ?? null,
     onBoard: (next) => warmEntry.saveBoard(libraryRootOf(core.refs), next),
   });
-  useInitialLanding({ loading: connection.loading, data, boardState, nav, setBoardView: set.setBoardView, navigationCount: () => core.refs.navigation.current, restoredPage: warmEntry.restoredPage });
+  useInitialLanding({ loading: connection.loading, data, nav, navigationCount: () => core.refs.navigation.current, restoredPage: warmEntry.restoredPage });
   const liveReady = useWarmSync({ host, placement: warmEntry.placement, loading: connection.loading, root: connection.binding.root, board: boardState.board, page: nav.page, boardView: lib.boardView });
   // Cards due today or overdue light the badge, so a deadline shows from any page.
   const board = useMemo(() => ({
@@ -209,7 +205,7 @@ export default function App({ call: transportCall, host = NO_HOST }) {
                       onImport={() => tour.endTour({ then: tour.openFirstImport })} onFullTour={tour.fullTour ? undefined : tour.startFullTour}
                       onRemoveSample={data.sample?.loaded ? () => tour.endTour({ then: () => tour.setRemovingSample(true) }) : undefined} />
                   )}
-                  {finder.open && <FinderSheet data={data} onGo={finder.go} onClose={finder.closeFinder} onTour={finder.startTour} />}
+                  {finder.open && <FinderSheet data={data} initialView={finder.view} onGo={finder.go} onClose={finder.closeFinder} onTour={finder.startTour} />}
                   <AppModalHost />
                   {core.handOffSheet && <HandOffSheet key={core.handOffSheet.text} sheet={core.handOffSheet} onClose={core.closeHandOffSheet} />}
                 </div>
