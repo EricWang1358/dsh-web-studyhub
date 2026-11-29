@@ -73,7 +73,7 @@
   "{0} 题 · 约 {1}–{2} 分钟 · 结束后看反馈": "{0} questions · about {1}–{2} minutes · feedback at the end",
   "{0} 题 · 约 {1}–{2} 分钟 · 结束后看反馈#one": "{0} question · about {1}–{2} minutes · feedback at the end",
   "1–10 题 · 每个主题先出一题，薄弱和没考过的主题优先。": "1–10 questions · one question per topic first, weak and unseen topics first.",
-  "学习库里还没有可用于口头模拟的题；先出题再来。": "No questions in your library can be used for an oral interview yet. Create some first.",
+  "当前范围没有可用于口头模拟的题目": "No oral interview questions in the selected scope",
   "发给 AI 模型的内容：追问时是当前题目和你的回答；结束评估时是题目、参考答案和你的全部回答。学习库的其他内容不会发送。": "What is sent to the AI model: for a follow-up, the current question and your answer; for the final assessment, the questions, reference answers and all your answers. Nothing else from your library is sent.",
   "限时完成一套案例题：先阅读并高亮线索，再按分值分配时间作答。": "Sit a case paper against the clock: read and highlight clues first, then spend your writing time by marks.",
   "选一套案例卷，或点「新出一份案例卷」让 AI 按课程资料出一套。": "Pick a case paper, or press New case paper to have the AI write one from your course materials.",

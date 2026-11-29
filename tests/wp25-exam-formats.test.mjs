@@ -204,6 +204,23 @@ test("口头面试 setup explains itself plainly, with 3/5/8 presets and voice a
   assert.match(none, /disabled=""[^>]*>[^<]*开始口头模拟|disabled=""[^>]*>[\s\S]*?先出一些题/);
 });
 
+test('oral setup presents the selected scope’s eligible count, including an explicit zero', () => {
+  const decks = [
+    { id: 'case', course: 'CS5224', format: 'case-study', available: 4, oralCount: 0 },
+    { id: 'tasks', course: 'CS5224', available: 6, oralCount: 0 },
+    { id: 'mixed', course: 'CS5224', available: 8, oralCount: 2 },
+  ];
+  const props = { data: { ...data, decks }, course: 'CS5224', count: 5, onCount: noop, onStart: noop };
+  const ready = render(OralSetup, props, 'en');
+  assert.match(ready, /2 questions · about 4–6 minutes/);
+  assert.match(ready, /<button[^>]*>Start oral interview/);
+  assert.doesNotMatch(ready, /disabled=""[^>]*>Start oral interview/);
+  const empty = render(OralSetup, { ...props, selection: { scope: [{ deckId: 'case' }, { deckId: 'tasks' }] } }, 'en');
+  assert.match(empty, /No oral interview questions in the selected scope/);
+  assert.match(empty, /disabled=""[^>]*>Start oral interview/);
+  assert.doesNotMatch(empty, /about .* minutes/);
+});
+
 test("recent exams: format tag, score or status, date, course and 查看报告; filtered to the current format with a 全部 toggle", () => {
   const items = recentExams(data);
   const written = render(RecentExams, { items, format: "written", onOpen: noop });

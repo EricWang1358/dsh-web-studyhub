@@ -66,7 +66,9 @@ export function buildScopeChoices(
   }
 
   if (mode === 'oral') {
-    const scopedDecks = decks.filter((d) => inCourse(d) && Number(d.count ?? d.cardCount ?? 0) > 0);
+    const eligibleCount = (d: (typeof decks)[number]) => d.oralCount ?? (d.format === 'case-study' || d.systemKind
+      ? 0 : Number(d.available ?? d.count ?? d.cardCount ?? 0));
+    const scopedDecks = decks.filter((d) => inCourse(d) && (focusCourse || !d.inactive) && eligibleCount(d) > 0);
     const choices: ScopeChoice[] = [];
     if (scopedDecks.length > 0) {
       choices.push({
@@ -74,7 +76,7 @@ export function buildScopeChoices(
         label: focusCourse
           ? (lang === 'en' ? `Course: ${focusCourse}` : `当前课程「${focusCourse}」`)
           : (lang === 'en' ? 'All Active Courses' : '全部激活课程'),
-        hint: `${scopedDecks.length} ${lang === 'en' ? 'decks' : '个题组'}`,
+        hint: `${scopedDecks.reduce((sum, d) => sum + eligibleCount(d), 0)} ${lang === 'en' ? 'Q' : '题'}`,
         args: focusCourse ? { course: focusCourse } : {},
       });
     }
@@ -82,7 +84,7 @@ export function buildScopeChoices(
       choices.push({
         id: `deck:${d.id}`,
         label: String(d.title || d.name || d.id),
-        hint: `${Number(d.count ?? d.cardCount ?? 0)} ${lang === 'en' ? 'Q' : '题'}`,
+        hint: `${eligibleCount(d)} ${lang === 'en' ? 'Q' : '题'}`,
         args: { scope: [{ deckId: d.id }] },
       });
     }
