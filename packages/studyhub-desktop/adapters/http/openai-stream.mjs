@@ -146,6 +146,7 @@ function consumeSseLine(rawLine, state, callbacks) {
   const line = rawLine.trim();
   if (!line || line.startsWith(':') || !line.startsWith('data:')) return;
   const payload = line.slice(5).trim();
+  if (payload === '[DONE]') state.done = true;
   if (!payload || payload === '[DONE]') return;
   let parsed;
   try {
@@ -153,6 +154,8 @@ function consumeSseLine(rawLine, state, callbacks) {
   } catch {
     return;
   }
+  // A provider that fails after the 200 header can only say so in the stream: `data: {"error": …}`.
+  if (parsed?.error) state.error = parsed.error;
   applySseChunk(parsed, state, callbacks);
 }
 
@@ -177,9 +180,11 @@ async function drainSseReader(reader, state, callbacks) {
 
 /**
  * Consume an SSE `text/event-stream` response body incrementally with safe UTF-8 decoding.
+ * `error` is what the provider reported inside the stream (null when nothing); `ended` says the stream said it was finished, with a
+ * finish reason or `[DONE]` (either one: providers send one, the other or both). A stream that just stops has `ended: false`.
  */
 export async function readOpenAiSseStream(response, callbacks = {}) {
-  const state = { parts: [], usage: null, finishReason: '', reasoningChars: 0 };
+  const state = { parts: [], usage: null, finishReason: '', reasoningChars: 0, error: null, done: false };
   const reader = response.body?.getReader?.();
   if (!reader) {
     const raw = await response.text();
@@ -187,7 +192,10 @@ export async function readOpenAiSseStream(response, callbacks = {}) {
   } else {
     await drainSseReader(reader, state, callbacks);
   }
-  return { text: state.parts.join(''), usage: state.usage, finishReason: state.finishReason };
+  return {
+    text: state.parts.join(''), usage: state.usage, finishReason: state.finishReason,
+    error: state.error, ended: state.done || Boolean(state.finishReason),
+  };
 }
 
 /**

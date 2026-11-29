@@ -141,13 +141,48 @@ function assertNonEmptyText(text, finishReason) {
   throw Object.assign(new Error('模型没有返回文字'), { code: 'EMPTY_RESPONSE', modelFailure: true });
 }
 
-async function decodeOpenAiResponse(response, { apiKey, onOutput, onReasoning }) {
+const say = (language, zh, en) => (language === 'en' ? en : zh);
+
+/** The HTTP status a provider's in-stream error names (`status`, or a numeric `code`), else undefined. */
+function streamErrorStatus(raw) {
+  const given = Number(raw?.status ?? raw?.code);
+  return Number.isInteger(given) && given >= 400 && given < 600 ? given : undefined;
+}
+
+function streamErrorFailure(raw, { apiKey, language }) {
+  const words = typeof raw === 'string' ? raw : [raw.message, typeof raw.code === 'string' ? raw.code : ''].filter(Boolean).join(' ');
+  const detail = clipDetail(redactSecret(words || JSON.stringify(raw), apiKey)) || say(language, '没有返回原因', 'no reason given');
+  const status = streamErrorStatus(raw);
+  const code = status ? statusErrorCode(status) : undefined;
+  return Object.assign(
+    new Error(say(language, `模型服务在回复途中报错：${detail}`, `The model service reported an error during its reply: ${detail}`)),
+    { modelFailure: true, ...(status ? { status } : {}), ...(code ? { code } : {}) },
+  );
+}
+
+/**
+ * How a 200 stream that did not end well fails, as DSH's `error` finish does (lib/runtime/host-model.js): with the reason the provider put in the
+ * stream (its status when it gave an HTTP one), or, for a stream that just stopped with neither a finish reason nor `[DONE]`, as a dropped
+ * connection: the text so far is part of an answer, not an answer. Null when the stream ended well.
+ */
+function streamEndFailure(streamed, context) {
+  if (streamed.error) return streamErrorFailure(streamed.error, context);
+  if (streamed.ended) return null;
+  return Object.assign(
+    new Error(say(context.language, '模型服务的回复中途断开了，没有正常结束', 'The model service stopped its reply before finishing it')),
+    { code: 'TRANSPORT', modelFailure: true },
+  );
+}
+
+async function decodeOpenAiResponse(response, { apiKey, language, onOutput, onReasoning }) {
   if (!response.ok) {
     const rawErr = await response.text().catch(() => '');
     throw buildHttpStatusError(response.status, rawErr, apiKey);
   }
   if (isSseResponse(response)) {
     const streamed = await readOpenAiSseStream(response, { onOutput, onReasoning });
+    const failure = streamEndFailure(streamed, { apiKey, language });
+    if (failure) throw failure;
     return {
       text: assertNonEmptyText(streamed.text, streamed.finishReason),
       usage: streamed.usage,
@@ -253,6 +288,7 @@ export function createOpenAiCompleteAdapter(config, {
   fetch: injectedFetch,
   report = defaultReport,
   timeoutMs = GENERATION_TIMEOUT_MS,
+  language = 'zh',
 } = {}) {
   const endpoint = readEndpointConfig(config);
   if (!endpoint) return undefined;
@@ -265,7 +301,7 @@ export function createOpenAiCompleteAdapter(config, {
     const stream = execution?.stream !== false;
     const onOutput = execution?.onOutput || execution?.onChunk;
     const timeoutCtx = { callerSignal, deadline, timeoutMs: effectiveTimeoutMs };
-    const callbacks = { onOutput, onReasoning: execution?.onReasoning };
+    const callbacks = { language, onOutput, onReasoning: execution?.onReasoning };
 
     const executeAttempt = (includeStreamOptions, effort) => sendAndDecode({
       httpFetch,

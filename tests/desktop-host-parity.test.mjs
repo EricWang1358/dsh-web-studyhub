@@ -150,3 +150,36 @@ test('a light call ends at the light time limit DSH gives it, not after ten minu
   await port.makeComplete(null, '')('s', 'p', { task: 'gateway' });
   assert.deepEqual(seen, [90_000, 5000, undefined], 'light: 90 s unless the caller says; other calls keep the adapter default');
 });
+
+/** An SSE response that sends `events` (each one `data:` line) and then ends. */
+function sseResponse(events) {
+  const chunks = events.map((event) => Buffer.from(`data: ${typeof event === 'string' ? event : JSON.stringify(event)}\n\n`, 'utf8'));
+  let at = 0;
+  return {
+    ok: true, status: 200, headers: new Headers({ 'content-type': 'text/event-stream' }),
+    body: { getReader: () => ({ read: async () => (at < chunks.length ? { value: chunks[at++], done: false } : { value: undefined, done: true }), releaseLock() {} }) },
+    async text() { return Buffer.concat(chunks).toString('utf8'); },
+  };
+}
+const delta = (content, finish) => ({ choices: [{ delta: { content }, ...(finish ? { finish_reason: finish } : {}) }] });
+const streamAdapter = (events, report = () => {}) => createOpenAiCompleteAdapter(OPENAI, { report, fetch: async () => sseResponse(events) });
+
+test('an error the provider sends inside a 200 stream fails the call with the provider\'s reason, as DSH\'s error finish does', async () => {
+  const complete = streamAdapter([delta('half an ans'), { error: { message: 'upstream overloaded, please retry', code: 503 } }]);
+  await assert.rejects(() => complete('s', 'p'), (error) => {
+    assert.match(error.message, /upstream overloaded/);
+    assert.equal(error.status, 503);
+    assert.equal(error.modelFailure, true);
+    return true;
+  });
+});
+
+test('a stream that stops with neither a finish reason nor [DONE] is a failure, not half an answer', async () => {
+  const complete = streamAdapter([delta('{"questions":["one", "tw')]);
+  await assert.rejects(() => complete('s', 'p'), (error) => error.modelFailure === true && error.code === 'TRANSPORT');
+});
+
+test('a provider that ends its stream with only a finish reason, or only [DONE], still succeeds', async () => {
+  assert.equal(await streamAdapter([delta('a'), delta('b', 'stop')])('s', 'p'), 'ab');
+  assert.equal(await streamAdapter([delta('a'), delta('b'), '[DONE]'])('s', 'p'), 'ab');
+});
