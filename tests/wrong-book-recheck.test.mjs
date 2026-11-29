@@ -75,3 +75,20 @@ test('#1161 starts a full scoped recheck round without changing FSRS', async (t)
   assert.deepEqual(entries.map((entry) => [entry.deckId, entry.card.id]), ids.map((id) => [scopeDeck.id, id]));
   assert.deepEqual(state.decks.map((d) => d.cards.map((card) => card.review)), before);
 });
+
+test('#1161 a pass right after receiving help still waits for independent recall on a later day', () => {
+  const state = {
+    decks: [deck('A', ['q'])],
+    attempts: [
+      attempt('A', 'q', 27, 1),
+      attempt('A', 'q', 28, 4, { assistance: { revealedBeforeAnswer: true } }),
+      attempt('A', 'q', 28, 4, { timestamp: day(28, 10) }),
+    ],
+    sources: [], runs: [], settings: {},
+  };
+  assert.deepEqual(wrongBook(state, { view: 'recheck' }, new Date(day(28, 12))).recheck, { total: 1, ready: 0 });
+  assert.deepEqual(wrongBook(state, { view: 'recheck' }, new Date(day(29))).recheck, { total: 1, ready: 1 });
+  state.attempts.push(attempt('A', 'q', 29, 4));
+  state.attempts.push(attempt('A', 'q', 30, 4, { assistance: { hintUsed: true } }));
+  assert.deepEqual(wrongBook(state, { view: 'recheck' }, new Date(day(30, 12))).recheck, { total: 0, ready: 0 });
+});

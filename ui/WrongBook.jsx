@@ -1478,7 +1478,7 @@ export function WrongBookView({
       )}
       {isRecheck ? (
         <div className="wb-headline">
-          <p>{ui("从错题当天算起，下一天独立答对，这道题就会完成复验。")}</p>
+          <p>{ui("隔日独立答对后完成复验。当天用过提示或看过答案，请等到下一天再试。")}</p>
           {recheckReady > 0 && onPracticeRecheck && <Button size="sm" iconEnd="arrow-right" lock={busy || loading} onClick={onPracticeRecheck}>
             {uiFormat("复验今天可练的 {0} 道题", [recheckReady])}
           </Button>}

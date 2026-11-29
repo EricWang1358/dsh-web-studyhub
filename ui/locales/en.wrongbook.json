@@ -95,7 +95,7 @@
   "可以复验": "Ready to recheck",
   "隔日后可复验": "Recheck from tomorrow",
   "没有待复验的错题": "No mistakes awaiting recheck",
-  "从错题当天算起，下一天独立答对，这道题就会完成复验。": "Answer independently on a later day to complete a recheck.",
+  "隔日独立答对后完成复验。当天用过提示或看过答案，请等到下一天再试。": "Answer independently on a later day to complete a recheck. If you use a hint or see the answer, try again the next day.",
   "复验今天可练的 {0} 道题": "Recheck {0} available questions",
   "已订正": "Corrected",
   "已订正 {0} 题，记录保留": "{0} corrected, kept as history",
