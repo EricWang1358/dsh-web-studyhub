@@ -1,4 +1,4 @@
-/* global window */
+/* global document, window */
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -14,7 +14,7 @@ import { focusByKeyboard, launchChromium, skipMissingChromium } from '../scripts
    The REAL host adapter (ui/host/workspace.jsx) and the REAL App run in Chromium against a real library; only DSH is faked:
    a ctx whose `sidebarRight.openTab` mounts the sidebar seat (as DSH does), an `openView('chat')` that takes the main seat away and a
    `layout.selectPanel(null)` that takes the top-level page away. The sidebar of the fake DSH can also be inert, throw or be missing:
-   the button must then say why instead of doing nothing. A reading-started run (`run.reading`) and a library-started run are both covered. */
+   the 更多 › 在右栏打开 entry must then say why instead of doing nothing. A reading-started run (`run.reading`) and a library-started run are both covered. */
 const bundle = await build({ stdin: { contents: `
   import React from 'react';
   import { createRoot } from 'react-dom/client';
@@ -127,7 +127,21 @@ async function open(t, { sidebar = 'works', withReading = true, premount = false
   await page.locator('#main .review-page').waitFor();
   return { page, errors };
 }
-const sidebarButton = page => page.locator('#main').getByRole('button', { name: '在右栏打开' });
+/* 在右栏打开 moved from a button of its own into the practice toolbar's 更多 menu (#1752): reaching it is a step of its own, and choosing an item
+   closes the menu, so a test that reads the entry a second time (busy, usable again) opens 更多 again. The trigger is looked up inside .review-page:
+   the shell's nav fold carries the same 更多 name. Menu draws each item as <button role="menuitem" disabled> (ui/components/Menu.jsx), with no
+   aria-busy: a wait is told by that `disabled`, and an item without it is the one that can be chosen again. */
+const moreMenu = page => page.getByRole('menu', { name: '更多' });
+const openMore = async page => {
+  await page.locator('#main .review-page').getByRole('button', { name: '更多' }).click();
+  await moreMenu(page).waitFor();
+  return moreMenu(page);
+};
+const sidebarEntry = page => moreMenu(page).getByRole('menuitem', { name: '在右栏打开' });
+const openInSidebar = async page => { await openMore(page); await sidebarEntry(page).click(); };
+/* The entry's disabled state, waited for and then read back: Menu puts it on the item's button itself. */
+const entryDisabled = (page, wanted) => page.waitForFunction(want => [...document.querySelectorAll('.sh-menu [role="menuitem"]')]
+  .some(item => item.textContent.trim() === '在右栏打开' && item.disabled === want), wanted, { timeout: 5000 });
 const reasonOf = page => page.getByText(/^没能放进右栏：/).first();
 
 for (const [label, withReading, options] of [['a run started from the reader (run.reading)', true, {}], ['a run started from the library', false, {}],
@@ -138,7 +152,7 @@ for (const [label, withReading, options] of [['a run started from the reader (ru
     const { page, errors } = opened;
     assert.equal(await page.locator('#main').getByRole('button', { name: '回到原文' }).count(), withReading ? 1 : 0);
     const text = (await page.locator('#main .review-page').getByText('怎样用练习检查理解？').first().textContent()).trim();
-    await sidebarButton(page).click();
+    await openInSidebar(page);
     // The sidebar seat shows the same run at the same card.
     await page.locator('#side .review-page').getByText(text, { exact: true }).first().waitFor({ timeout: 15000 });
     // The switch to the conversation comes after the seat has drawn the run, so wait for it (a slow runner read the log in between);
@@ -153,7 +167,7 @@ test('the top-level StudyHub page reveals the conversation once the sidebar has 
   const opened = await open(t, { placement: 'page' });
   if (!opened) return;
   const { page, errors } = opened;
-  await sidebarButton(page).click();
+  await openInSidebar(page);
   await page.locator('#side .review-page').waitFor({ timeout: 15000 });
   const log = await page.evaluate(() => window.dshLog);
   assert.equal(log[0], 'selectPanel:null', 'the conversation is revealed first, the sidebar is asked for after it');
@@ -166,7 +180,7 @@ for (const sidebar of ['late', 'late-throws'])
     const opened = await open(t, { placement: 'page', sidebar, mountDelay: 1200 });
     if (!opened) return;
     const { page, errors } = opened;
-    await sidebarButton(page).click();
+    await openInSidebar(page);
     await page.locator('#side .review-page').waitFor({ timeout: 15000 });
     const log = await page.evaluate(() => window.dshLog);
     assert.equal(log[0], 'selectPanel:null', 'the conversation is revealed before the sidebar is asked for');
@@ -179,7 +193,7 @@ test('a page whose sidebar never opens is brought back with what to do, and the 
   const opened = await open(t, { placement: 'page', sidebar: 'inert' });
   if (!opened) return;
   const { page } = opened;
-  await sidebarButton(page).click();
+  await openInSidebar(page);
   await reasonOf(page).waitFor({ timeout: 15000 });
   assert.match(await reasonOf(page).textContent(), /先回到主会话并打开右栏/);
   const log = await page.evaluate(() => window.dshLog);
@@ -193,22 +207,26 @@ test('a page whose sidebar never opens is brought back with what to do, and the 
   assert.equal(await page.locator('#side .review-page').count(), 0, 'a failed handoff is not delivered later');
 });
 
-test('with no right sidebar in DSH the button is not drawn', { timeout: 90000 }, async t => {
+test('with no right sidebar in DSH the entry is not in 更多', { timeout: 90000 }, async t => {
   const opened = await open(t, { sidebar: 'none' });
   if (!opened) return;
-  assert.equal(await sidebarButton(opened.page).count(), 0, 'no button that could only fail');
+  const menu = await openMore(opened.page);
+  assert.ok(await menu.getByRole('menuitem').count() > 0, 'the menu itself is there');
+  assert.equal(await sidebarEntry(opened.page).count(), 0, 'no entry that could only fail');
 });
 
 test('a sidebar that throws on openTab is explained in a sentence, the question stays, nothing is left to surprise a later sidebar', { timeout: 90000 }, async t => {
   const opened = await open(t, { sidebar: 'throws' });
   if (!opened) return;
   const { page } = opened;
-  await sidebarButton(page).click();
+  await openInSidebar(page);
   await reasonOf(page).waitFor({ timeout: 8000 });
   assert.match(await reasonOf(page).textContent(), /right sidebar is not mounted/);
   assert.deepEqual(await page.evaluate(() => window.dshLog), [], 'the main area stays on the question');
   assert.equal(await page.locator('#main .review-page').count(), 1);
-  assert.equal(await sidebarButton(page).isEnabled(), true, 'the button is usable again');
+  await openMore(page);
+  await entryDisabled(page, false);
+  assert.equal(await sidebarEntry(page).isEnabled(), true, 'the entry can be chosen again');
   await page.evaluate(() => window.mountSidebar());
   await page.locator('#side .study-app').waitFor();
   await page.waitForTimeout(500);
@@ -219,10 +237,16 @@ test('a sidebar that never takes the run: busy while it waits, then the learner 
   const opened = await open(t, { sidebar: 'inert' });
   if (!opened) return;
   const { page } = opened;
-  await sidebarButton(page).click();
-  assert.equal(await sidebarButton(page).getAttribute('aria-busy'), 'true');
+  await openInSidebar(page);
+  // Choosing an item closes 更多, and the entry has no aria-busy of its own any more (the old toolbar button carried one): the wait is read where
+  // the learner would see it, by opening 更多 again during the 6 s the handoff waits (HANDOFF_WAIT_MS), then from the item's own `disabled`.
+  await openMore(page);
+  await entryDisabled(page, true);
+  assert.equal(await sidebarEntry(page).isDisabled(), true, 'choosing it again while it waits is impossible');
   await reasonOf(page).waitFor({ timeout: 12000 });
-  assert.equal(await sidebarButton(page).getAttribute('aria-busy'), null);
+  // The failed handoff settles with the menu still open: the entry comes back to life in place.
+  await entryDisabled(page, false);
+  assert.equal(await sidebarEntry(page).isDisabled(), false, 'the entry is usable again');
   assert.deepEqual(await page.evaluate(() => window.dshLog), ['openTab:study-workspace'], 'no switch to the conversation without the run in the sidebar');
   assert.equal(await page.locator('#main .review-page').count(), 1);
   // The sidebar opens later by itself: it must not find the run the learner was told did not move.
@@ -232,15 +256,19 @@ test('a sidebar that never takes the run: busy while it waits, then the learner 
   assert.equal(await page.locator('#side .review-page').count(), 0);
 });
 
-test('the button explains itself on hover or focus through the project Tooltip, not a title attribute', { timeout: 90000 }, async t => {
+test('the 在右栏打开 entry explains itself on hover or focus through the project Tooltip, not a title attribute', { timeout: 90000 }, async t => {
   const opened = await open(t);
   if (!opened) return;
   const { page } = opened;
-  const button = sidebarButton(page);
-  assert.equal(await button.getAttribute('title'), null);
-  const tip = page.locator('#main .review-heading [role="tooltip"]').filter({ hasText: '右栏' }).first();
+  await openMore(page);
+  const entry = sidebarEntry(page);
+  assert.equal(await entry.getAttribute('title'), null);
+  // The menu asks the project Tooltip for the words (Menu's `tip`), so the explanation is reachable from the keyboard too: one card, hidden until
+  // the entry has focus. The sentence is the header button's, kept when the action moved into 更多.
+  const tip = page.locator('#main .sh-menu [role="tooltip"]').filter({ hasText: '右栏' });
+  assert.equal(await tip.count(), 1, 'the entry is described');
   assert.equal(await tip.isVisible(), false, 'hidden until hover or focus');
-  await focusByKeyboard(button);
+  await focusByKeyboard(entry);
   await tip.waitFor({ state: 'visible', timeout: 5000 });
   const words = await tip.textContent();
   assert.match(words, /主区域回到主会话/);

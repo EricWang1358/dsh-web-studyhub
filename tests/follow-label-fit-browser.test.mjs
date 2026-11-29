@@ -166,7 +166,9 @@ test('出题偏好 in Settings: the same select, the closed one short, the popup
       const words = WORDS[lang], where = `${lang} ${width}px settings`;
       const { page, context, errors } = await openConsole(browser, running, { lang, theme: 'dark', width, height: 900 });
       await (await revealNavRow(page, 'settings')).dispatchEvent('click');
-      await page.getByText(lang === 'zh' ? '出题偏好' : 'Question defaults').first().dispatchEvent('click');
+      // 出题偏好 is a section of the 出题与笔记偏好 category (ui/settings-groups.js, #1753).
+      await page.locator('.settings-nav [data-category="generation"]').first().click();
+      await page.getByText(lang === 'zh' ? '出题偏好' : 'Question defaults').first().waitFor({ timeout: 30000 });
       const settings = page.locator('.generation-settings');
       await settings.locator('.settings-disclosure > summary').click();
       const follow = settings.getByRole('combobox').filter({ hasText: words.short });

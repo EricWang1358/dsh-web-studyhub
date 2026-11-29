@@ -37,7 +37,11 @@ test('science settings apply, persist and run exact local tools in the real app'
   await page.addInitScript(() => { localStorage.setItem('study-ui-language', 'en'); localStorage.setItem('study-autopilot', 'off'); });
   await page.goto(server.url);
   await page.locator('[data-usage="nav.settings"]').click();
-  const open = () => page.getByRole('button', { name: 'Formulas, images and calculation tools', exact: true }).click();
+  // #1753 folded the science pane into 设置 › 界面 (Appearance) as its own section: open the category, then the section on it.
+  const open = async () => {
+    await page.locator('.settings-nav__item[data-category="appearance"]').click();
+    await page.locator('.science-settings').scrollIntoViewIfNeeded();
+  };
   await open();
   await page.locator('.science-preview .katex-html').waitFor();
   await pick(page, page.getByRole('combobox', { name: 'Formula size', exact: true }), '150%');

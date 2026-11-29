@@ -131,30 +131,33 @@ test('#1082: at 320 and 360, with nothing ticked, the bar says why whole, and ke
   }
 });
 
-test('#1082: the estimate under 帮我想想 is as tall while it is coming as when it is in, so the controls under it in 更多选项 do not move when it lands', { timeout: 300000 }, async t => {
+test('#1082: the bar\'s estimate is as tall while it is coming as when it is in, so the bar and its button do not move when it lands', { timeout: 300000 }, async t => {
   if (state.skip) { t.skip(state.skip); return; }
   for (const [lang, width] of [['en', 320], ['en', 420], ['zh', 320], ['zh', 420], ['en', 1440]]) {
     const tag = `${lang} ${width}`;
     const { page, errors, context } = await openGenerate({ lang, width, height: 1400 });
     let release; const held = new Promise(done => { release = done; });
+    // Every estimate the form asks for is held: the bar's one comes for the first time, as on a fresh visit (#1753 keeps ONE estimate, in the bar).
     await page.route('**/api/call', async route => {
       let body = {};
       try { body = JSON.parse(route.request().postData() || '{}'); } catch { /* not JSON */ }
-      if (body.action === 'usage.estimate' && JSON.stringify(body).includes('"suggest"')) await held;
+      if (body.action === 'usage.estimate') await held;
       return route.fallback();
     });
-    // the page again, with the estimate held: it is coming for the first time, as on a fresh visit
+    // the page again, with the estimate held
     await page.reload();
     await page.locator('aside, nav').first().waitFor({ timeout: 30000 });
     await (await revealNavRow(page, 'generate')).dispatchEvent('click');
     await page.locator('[data-tour="generate-sources"] .source-picker__item').first().waitFor({ timeout: 30000 });
-    const fold = page.locator('.generate-more').first();
-    if (!await fold.evaluate(element => element.open)) await fold.locator(':scope > summary').click();
-    const estimate = page.locator('.generate-more__body [data-token-estimate]').first();
+    const boxes = page.locator('[data-tour="generate-sources"] .source-picker__item input[type="checkbox"]');
+    for (let at = 0; at < 3; at++) await boxes.nth(at).check();
+    const estimate = page.locator('[data-generate-estimate] [data-token-estimate]').first();
+    await estimate.waitFor({ timeout: 30000 });
     await until(async () => (await estimate.getAttribute('data-status')) === 'loading', `${tag}: the estimate is coming`);
     await frames(page, 3);
-    const read = () => page.evaluate(() => ({ box: document.querySelector('.generate-more__body [data-token-estimate]').getBoundingClientRect().height,
-      control: document.querySelector('[data-tour="generate-difficulty"] button').getBoundingClientRect().top }));
+    const read = () => page.evaluate(() => ({ box: document.querySelector('[data-generate-estimate] [data-token-estimate]').getBoundingClientRect().height,
+      bar: document.querySelector('[data-generate-bar]').getBoundingClientRect().height,
+      button: document.querySelector('[data-tour="generate-submit"]').getBoundingClientRect().top }));
     const coming = await read();
     release();
     await until(async () => (await estimate.getAttribute('data-status')) === 'ready', `${tag}: the estimate is in`);
@@ -162,7 +165,8 @@ test('#1082: the estimate under 帮我想想 is as tall while it is coming as wh
     const landed = await read();
     t.diagnostic(`${tag}: estimate ${coming.box} → ${landed.box}`);
     assert.ok(Math.abs(landed.box - coming.box) <= 0.5, `${tag}: the estimate keeps its height when it lands (${coming.box} → ${landed.box})`);
-    assert.ok(Math.abs(landed.control - coming.control) <= 0.5, `${tag}: 难度 stays where it is (${coming.control} → ${landed.control})`);
+    assert.ok(Math.abs(landed.bar - coming.bar) <= 0.5, `${tag}: the bar keeps its height (${coming.bar} → ${landed.bar})`);
+    assert.ok(Math.abs(landed.button - coming.button) <= 0.5, `${tag}: the button stays where it is (${coming.button} → ${landed.button})`);
     assert.deepEqual(errors, []);
     await context.close();
   }

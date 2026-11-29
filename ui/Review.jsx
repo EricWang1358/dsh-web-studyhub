@@ -258,7 +258,10 @@ export default function Review({ session, data, shellTitle, feedback, coachProps
       run: () => openReaderForPages({ sources: data?.sources, sourceIds: run.sourceIds, openModal: study.openModal, back: true }) },
     headingSource && cardPlace && onOpenOutline && { id: "card-outline", label: ui("在总纲中查看"), run: () => onOpenOutline(cardPlace) },
     skeletonHere && openSkeleton && { id: "card-skeleton", label: ui("知识骨架"), run: () => openSkeleton(skeletonHere.id) },
-    host.openInSidebar && !run.complete && { id: "sidebar-run", label: ui("在右栏打开"), disabled: movingToSidebar, run: moveToSidebar },
+    // 在 更多 since #1752: the entry keeps the words the header button's Tooltip gave it, so a menu item (which has no room for a second line) still
+    // says what the hand-over does before it is chosen: the main area returns to the conversation, which goes on with the question it stops at.
+    host.openInSidebar && !run.complete && { id: "sidebar-run", label: ui("在右栏打开"), disabled: movingToSidebar,
+      tip: ui("题目放到右栏，主区域回到主会话。在右栏里接着刚才做到的这一题继续。"), run: moveToSidebar },
   ].filter(Boolean);
   const onNavigatorJump = React.useCallback((index) => reviewAct("review.move", { index }), [reviewAct]);
   const originalInHeader = Boolean(returnOriginal);

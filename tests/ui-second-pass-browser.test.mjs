@@ -243,8 +243,9 @@ test('the second UI pass: what a learner sees', { timeout: 900000 }, async (t) =
       const buttons = await wordBoxes(wide.page, '.question-toolbar .question-tools > button, .question-toolbar .question-tools > .sh-popover-anchor > button, .question-toolbar .question-navigation button');
       assert.equal(linesOf(buttons).length, 1, `tools and paging share a row (${JSON.stringify(buttons.map((b) => [b.words, Math.round(b.top), Math.round(b.width)]))})`);
       assert.ok(buttons.every((b) => Math.round(b.height) === 40 && b.fontSize === 15), 'at their standard height and type size');
-      const short = buttons.find((b) => b.words === '带学');
-      assert.ok(short.width <= 78, `a two-character tool is not padded out (${short.width}px)`);
+      // #1752 folded 带学 into 帮我弄懂; the two-character tools left (修题, 提示) are still not padded out.
+      const short = buttons.find((b) => [...b.words].length === 2);
+      assert.ok(short && short.width <= 78, `a two-character tool is not padded out (${JSON.stringify(short)})`);
       const left = await wideSideways(wide.page);
       assert.equal(left, 0, 'nothing runs sideways');
       assert.deepEqual(wide.errors, []);
@@ -332,7 +333,7 @@ test('the second UI pass: what a learner sees', { timeout: 900000 }, async (t) =
     } finally { await context.close(); }
   });
 
-  await t.test("a tip left on screen does not silence the next question's own prompt", async () => {
+  await t.test('a tip left on screen counts as read, so the next question does not draw it again', async () => {
     const { context, page, errors } = await openRound();
     try {
       await toQuiz(page);
@@ -343,8 +344,12 @@ test('the second UI pass: what a learner sees', { timeout: 900000 }, async (t) =
       await pause(700);
       await toQuiz(page);
       await answer(page, { wrong: true });
-      await page.locator('[data-testid="socratic-wrong-nudge"]').waitFor({ state: 'visible', timeout: 8000 });
+      // #1752 removed the wrong answer's own 苏格拉底带学 nudge (the tutor now starts from 帮我弄懂), so the one prompt left after a wrong answer is
+      // the first-use tip: it was read on the previous question and must not be drawn again here.
+      await pause(900);
       assert.equal(await page.locator('.practice-tip:visible').count(), 0, 'the first-use tip was already seen');
+      assert.ok(await page.locator('.explanation').first().isVisible(), 'the answer and its explanation stay');
+      assert.ok(await page.locator('[data-usage="review.help"]').first().isVisible(), 'the tools under the question stay');
       assert.deepEqual(errors, []);
     } finally { await context.close(); }
   });
@@ -433,10 +438,14 @@ test('the second UI pass: what a learner sees', { timeout: 900000 }, async (t) =
       await (await revealCourseView(page, 'book')).click();
       await page.locator('main .sh-page-header__back').first().waitFor({ timeout: 15000 });
       const led = await page.evaluate(() => {
+        const top = (element) => (element ? Math.round(element.getBoundingClientRect().top) : null);
         const header = document.querySelector('main .sh-page-header__back').closest('.sh-page-header');
-        return { title: header.querySelector('.sh-page-header__title').getBoundingClientRect().top, actions: header.querySelector('.sh-page-header__actions').getBoundingClientRect().top };
+        return { back: top(header.querySelector('.sh-page-header__back')), title: top(header.querySelector('.sh-page-header__title')),
+          actions: top(header.querySelector('.sh-page-header__actions')) };
       });
-      assert.ok(led.actions >= led.title - 8, `under a back link the actions are not lifted above the title (${JSON.stringify(led)})`);
+      // A page led by a back link keeps the back above its title (the book's header carries no actions since the navigation merge: nothing to lift).
+      assert.ok(led.title >= led.back, `under a back link the title stands below it (${JSON.stringify(led)})`);
+      if (led.actions !== null) assert.ok(led.actions >= led.title - 8, `under a back link the actions are not lifted above the title (${JSON.stringify(led)})`);
       await goTo(page, 'tasks');
       const here = await leftOfWords(page, 'main .tc .sh-page-header__title');
       assert.ok(Math.abs(here - there) <= 2, `任务 starts where 资料 starts (${here} vs ${there})`);

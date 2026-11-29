@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { StudyService } from '../lib/service.js';
 import { createPreviewServer, previewCall } from '../scripts/preview-server.mjs';
+import { createFakeModel } from '../scripts/fake-model.mjs';
 import { buildPreview } from '../scripts/build.mjs';
 import { launchChromium } from '../scripts/qa/browser.mjs';
 import { confirmStart } from '../scripts/qa/confirm-start.mjs';
@@ -49,7 +50,9 @@ const WORDS = {
 
 async function serve(t, root) {
   const distDir = join(root, 'dist'); await buildPreview({ outdir: distDir });
-  const server = await createPreviewServer({ libraryRoot: join(root, 'library'), home: join(root, 'home'), port: 0, model: null, distDir });
+  // A model, so the home's one card is today's round (its 接着做) rather than the model gate: without one, ui/study-map/next-step.js puts 模型 first and the
+  // practice surface is only reachable from the deck rows.
+  const server = await createPreviewServer({ libraryRoot: join(root, 'library'), home: join(root, 'home'), port: 0, model: createFakeModel({ latencyMs: 20 }), distDir });
   let browser;
   t.after(async () => { await browser?.close(); await server.close(); });
   try { browser = await launchChromium(); } catch (error) { t.skip(`no Chromium to look with: ${String(error.message).split('\n')[0]}`); return null; }

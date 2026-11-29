@@ -11,7 +11,7 @@ const useIsoLayoutEffect = typeof window === 'undefined' ? useEffect : useLayout
  * The set the learner sees is never drawn only to be measured, so a menu choice that renames an action (全部展开 → 全部收起) does not swap the header
  * out from under the focus (#1083, round 5). Measured before the paint, and again whenever the row, the title or the copy changes size.
  */
-export function useRowFit(ref, rowSelector, probeSelector) {
+export function useRowFit(ref, rowSelector, probeSelector, { tolerance = 0.5 } = {}) {
   const [fits, setFits] = useState(true);
   useIsoLayoutEffect(() => {
     const row = ref.current?.querySelector(rowSelector), probe = ref.current?.querySelector(probeSelector), title = row?.firstElementChild;
@@ -20,7 +20,7 @@ export function useRowFit(ref, rowSelector, probeSelector) {
     // The widths are drawn (through the interface zoom), the gap is the row's own style: drawn too before it is added.
     const check = () => {
       const box = row.getBoundingClientRect(), gap = (parseFloat(getComputedStyle(row).columnGap) || 0) * drawnScale(row, box);
-      setFits(width(title) + gap + width(probe) <= box.width + 0.5);
+      setFits(width(title) + gap + width(probe) <= box.width + tolerance);
     };
     check();
     if (typeof ResizeObserver === 'undefined') return undefined;

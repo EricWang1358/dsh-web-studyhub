@@ -85,9 +85,10 @@ export async function walkFinder({ browser, running, lang = "zh", theme = "light
     // 2. the sheet: from the keyboard, the index
     await openSheet(narrow ? "click" : "key");
     expect(await page.evaluate(() => document.activeElement?.getAttribute("role") === "combobox"), "the search field has the focus");
-    const groups = await page.locator("dialog[open] details.finder-group").count();
+    // The area groups carry data-area; the 学习场景向导 recipes (chain-recipes.js) are <details class="finder-group"> too, and are not areas.
+    const groups = await page.locator("dialog[open] details.finder-group[data-area]").count();
     expect(groups === 8, `the index has eight areas (${groups})`);
-    expect(await page.locator("dialog[open] details.finder-group[open]").count() === 1, "one area is open");
+    expect(await page.locator("dialog[open] details.finder-group[data-area][open]").count() === 1, "one area is open");
     await shot("index");
 
     // 3. a query, the arrow keys, Esc
@@ -162,7 +163,7 @@ export async function walkFinder({ browser, running, lang = "zh", theme = "light
     await openSheet("click");
     expect(await page.locator("dialog[open] .finder-recent").count() === 1, "最近去过 shows after visiting entries");
     expect(await page.locator("dialog[open] .finder-recent .finder-row").count() === 4, "最近去过 keeps up to 4 recent entries");
-    expect(await page.locator("dialog[open] details.finder-group").count() === 8, "still eight area groups");
+    expect(await page.locator("dialog[open] details.finder-group[data-area]").count() === 8, "still eight area groups");
     expect(await page.locator('dialog[open] [aria-selected="true"]').count() === 1, "only one row is selected");
     await page.locator("dialog[open] .finder-recent button", { hasText: word("清除记录", "Clear") }).click();
     expect(await page.locator("dialog[open] .finder-recent").count() === 0, "清除记录 removes 最近去过");

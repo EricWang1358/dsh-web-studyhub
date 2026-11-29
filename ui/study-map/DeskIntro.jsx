@@ -101,7 +101,9 @@ ${ui('按课程里题组和主题的顺序，这是第一个还没掌握的主�
             </Tooltip>
           </p>}
           {offers && <p className="desk-also">
-            {alternateAction && <Button variant="link" wrap icon={alternateAction.icon} iconEnd={alternateAction.icon ? undefined : 'arrow-right'} lock={busy} onClick={alternateAction.run}>{alternateAction.label}</Button>}
+            {/* The same action as the card's own start, so it carries the same usage key: when the card shows another next step (a missing model, a
+                saved day plan) today's start lives here, and telemetry, the feature finder and the browser checks must still find it (#1083, #1752). */}
+            {alternateAction && <Button variant="link" wrap icon={alternateAction.icon} iconEnd={alternateAction.icon ? undefined : 'arrow-right'} lock={busy} onClick={alternateAction.run} data-usage="home.start">{alternateAction.label}</Button>}
             {alternatives.map(([label, run, hint]) => {
               const btn = <Button key={label} variant="link" lock={busy} onClick={run}>{label}</Button>;
               return hint ? <Tooltip key={label} layer content={hint}>{btn}</Tooltip> : btn;

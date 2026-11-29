@@ -13,8 +13,9 @@ import { until } from '../scripts/qa/layout-late.mjs';
 
 /* The result page of a round of the sample course with wrong answers, in the browser preview with the fake model.
    #1687: the one filled button practises the wrong questions; the page's next step is a plain button after it.
-   #1688: 本轮题目 comes right after the score and the next step (before the 点评, the seal card and 今日学习总结), so at 1440×900 the score and the first
-   wrong row are on the first screen; its header keeps 重练错题 and nothing else beside it (the other tools are a quieter row under it). */
+   #1688: 本轮题目 comes right after the score card and the next step (before the 点评 and 今日学习总结), so at 1440×900 the score and the first
+   wrong row are on the first screen; its header keeps 重练错题 and nothing else beside it (the other tools are a quieter row under it).
+   #1752 put the seal inside the score card (the mark beside the headline), so it no longer stands between 本轮题目 and the 点评. */
 
 /** Answers the round through the host, every third question wrong, and stops on its last question answered, so the page opens it and the learner ends it. */
 async function answerAlmostAll(api) {
@@ -93,7 +94,9 @@ test('#1687 #1688: a round with wrong answers ends on 重练这 N 道错题 and 
         tools: [...document.querySelectorAll('.round-look-back__tools button')].map((button) => button.innerText.trim()) };
     });
     assert.ok(layout.next < layout.list, `本轮题目 under the next step (${JSON.stringify(layout)})`);
-    for (const later of ['coach', 'seal', 'recap']) if (layout[later] !== null) assert.ok(layout.list < layout[later], `本轮题目 above the ${later} (${JSON.stringify(layout)})`);
+    // #1752: the seal rides inside the score card (beside the headline) and is drawn with it, above 本轮题目.
+    assert.ok(layout.seal !== null && layout.seal < layout.list, `the seal is in the score card, above 本轮题目 (${JSON.stringify(layout)})`);
+    for (const later of ['coach', 'recap']) if (layout[later] !== null) assert.ok(layout.list < layout[later], `本轮题目 above the ${later} (${JSON.stringify(layout)})`);
     assert.ok(layout.score > 0 && layout.score <= layout.vh, `the score is on the first screen (${JSON.stringify(layout)})`);
     assert.ok(layout.firstRowBottom > 0 && layout.firstRowBottom <= layout.vh, `the first wrong row is on the first screen (${JSON.stringify(layout)})`);
     assert.equal(layout.tools.length, 1, `the list's header keeps one action beside it (${JSON.stringify(layout.tools)})`);

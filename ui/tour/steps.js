@@ -218,7 +218,9 @@ export function tourNextChapter(steps, id) {
 }
 
 /** A step that came from the sidebar (the whole sidebar or one of its entries): the card also keeps off the first block of the page it opens (#1712). */
-export const opensFromNav = (step) => /^nav(-|$)/.test([step.anchor].flat()[0] || "");
+/* A step that opens a page from the sidebar, so its card must also keep off that page's first block (#1712). The page's own heading counts: a page whose
+   sidebar entry moved into 更多 (备考补习, the board) lights its heading instead, and it still introduces that page. */
+export const opensFromNav = (step) => [step.anchor].flat().some((anchor) => /^nav(-|$)/.test(anchor || "") || /-head$/.test(anchor || ""));
 
 /** ←/→ move, Esc pauses; anything with a modifier belongs to someone else. */
 export function tourKeyAction(event) {

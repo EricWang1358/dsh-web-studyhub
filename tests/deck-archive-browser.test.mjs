@@ -86,11 +86,16 @@ test('archived decks show management actions directly, with safe focus, cancella
   await dialog.waitFor({ state: 'hidden' });
   await archived.waitFor();
   await assert.rejects(service.call('deck.get', { id: 'restore' }), /not found/i);
+  // A window wide enough for the header's whole set of actions: 已归档 is then a button of its own (a narrower one folds the set into 更多, #1083).
+  await page.setViewportSize({ width: 1600, height: 900 });
   await page.locator('[data-tour="nav-sources"]').click();
   const material = page.locator('.source-doc').filter({ hasText: 'Retained source' });
   await material.getByText('More', { exact: true }).click();
   await material.getByRole('button', { name: 'Archive', exact: true }).click();
-  await page.getByRole('button', { name: /^Archived/ }).click();
+  const archiveToggle = page.locator('.sources-page__header [data-archive-toggle]');
+  await archiveToggle.waitFor({ timeout: 15000 });
+  assert.match((await archiveToggle.innerText()).trim(), /^Archived/, 'the archive filter says what it is');
+  await archiveToggle.click();
   await material.getByRole('button', { name: 'Restore source', exact: true }).waitFor();
   assert.equal(await material.getByRole('button', { name: 'Restore source', exact: true }).count(), 1);
   await material.getByRole('button', { name: 'Permanently delete', exact: true }).click();

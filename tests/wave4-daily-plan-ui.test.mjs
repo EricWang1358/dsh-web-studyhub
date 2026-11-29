@@ -10,6 +10,7 @@ import { createPreviewServer } from '../scripts/preview-server.mjs';
 import { buildPreview } from '../scripts/build.mjs';
 import { launchChromium } from '../scripts/qa/browser.mjs';
 import { createRequire } from 'node:module';
+import { revealNavRow } from '../scripts/qa/nav-reveal.mjs';
 import { build } from 'esbuild';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -98,6 +99,9 @@ test('in the browser: the empty-proposal buttons act, and the recorded-time row 
     const page = await browser.newPage({ viewport: { width, height: 900 }, timezoneId: tz });
     await page.addInitScript(() => { localStorage.setItem('study-ui-language', 'zh'); localStorage.setItem('study-theme', 'dark'); localStorage.setItem('study-daily-plan:open', 'true'); });
     await page.goto(server.url);
+    // #1753 moved the daily plan onto 待办; the home keeps the today card.
+    await (await revealNavRow(page, 'board')).click();
+    await page.locator('.daily-plan').waitFor({ timeout: 30000 });
     return page;
   };
   const shots = process.env.WAVE4_SHOTS;
@@ -183,6 +187,8 @@ test('in the browser: 记录实际用时 opens as one aligned row and saves in p
     const page = await browser.newPage({ viewport: { width, height: 900 }, timezoneId: tz });
     await page.addInitScript(() => { localStorage.setItem('study-ui-language', 'zh'); localStorage.setItem('study-theme', 'dark'); localStorage.setItem('study-daily-plan:open', 'true'); });
     await page.goto(server.url);
+    await (await revealNavRow(page, 'board')).click();
+    await page.locator('.daily-plan').waitFor({ timeout: 30000 });
     const plan = page.locator('.daily-plan');
     await plan.getByText('完整安排').first().click();
     const toggle = plan.locator('.daily-plan__actual > summary');

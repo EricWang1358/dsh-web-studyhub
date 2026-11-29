@@ -260,6 +260,21 @@ function trackCardPlaceCalls(page) {
   return counts;
 }
 
+/* 开始今日学习 from the home: the paper card's own button, or the same action under 其他开始方式 when the card shows another next step (no model
+   configured), which ui/study-map/DeskIntro.jsx marks with the same data-usage. */
+async function startToday(page) {
+  const start = page.locator('[data-usage="home.start"]').first();
+  // The home re-renders as the snapshot and the day's plan arrive, and a re-render can put the fold back shut: look again rather than click a hidden link.
+  for (let attempt = 0; attempt < 6 && !(await start.isVisible().catch(() => false)); attempt += 1) {
+    const fold = page.locator('details.desk-more').first();
+    if (await fold.count()) {
+      if (!(await fold.evaluate((el) => el.open).catch(() => true))) await fold.locator('summary').first().click({ timeout: 5000 }).catch(() => {});
+    }
+    await start.waitFor({ state: 'visible', timeout: 1500 }).catch(() => {});
+  }
+  await start.click({ timeout: 30000 });
+}
+
 async function openFirstRound(browser, running, { lang, width, height }) {
   const opened = await openPage(browser, running, { lang, theme: 'light', width, height });
   const { page } = opened;
@@ -268,7 +283,7 @@ async function openFirstRound(browser, running, { lang, width, height }) {
     try { localStorage.setItem('study-autopilot', 'off'); } catch { /* blocked */ }
   });
   await page.goto(running.server.url);
-  await page.locator('[data-usage="home.start"]').first().click({ timeout: 30000 });
+  await startToday(page);
   await page.locator('.question-card').waitFor({ timeout: 30000 });
   await page.locator('[data-review-place=""]').waitFor({ timeout: 15000 });
   return { ...opened, counts };
@@ -338,7 +353,7 @@ test('built review book links from wrong feedback and Q&A jump to the section an
 
         // Entering the book from the library (not from a question) keeps the normal 回到总纲 back button and no .context-return banner.
         await (await revealNavRow(page, 'library')).click();
-        await page.locator('[data-usage="home.start"]').first().waitFor({ state: 'visible', timeout: 30000 });
+        await page.locator('[data-tour="home-hero"]').first().waitFor({ state: 'visible', timeout: 30000 });
         await (await revealCourseView(page, 'book')).click();
         await page.locator('.book-header').waitFor({ timeout: 30000 });
         assert.equal(await page.locator('.context-return').count(), 0, 'normal book entry from library has no .context-return banner');

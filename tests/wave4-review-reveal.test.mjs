@@ -142,7 +142,12 @@ test('in the browser: next after a reveal shows the question, inside an inbox de
   // The inbox detour: jump to card 5, answer it (which advances directly to card 6).
   await page.locator('.mailbox__toggle').click();
   await page.locator('.mailbox__item').filter({ hasText: 'Question 5' }).first().click();
-  await page.locator('.review-detour').waitFor();
+  // #1751 moved the detour return into the review header: it names the question the inbox jumped from.
+  const detourReturn = page.locator('.review-return').first();
+  await detourReturn.waitFor();
+  const label = await detourReturn.getAttribute('aria-label');
+  assert.match(label, /Return to .*question/i, `the detour return names the question it left, got ${label}`);
+  assert.notEqual(label, 'Back to library', 'not the generic way back');
   assert.match(await card.innerText(), /Question 5\?/);
   assert.equal(await flipped(), false, 'a card reached from the inbox opens on its question');
   await afterPoll(); // the review poll fires

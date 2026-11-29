@@ -9,6 +9,7 @@ import { StudyService } from '../lib/service.js';
 import { emptyState } from '../lib/store.js';
 import { ROUND_SIZE_LIMITS } from '../lib/practice-settings.js';
 import { createPreviewServer, previewCall } from '../scripts/preview-server.mjs';
+import { createFakeModel } from '../scripts/fake-model.mjs';
 import { buildPreview } from '../scripts/build.mjs';
 import { shimJsxRuntime } from '../scripts/host-react.mjs';
 import { launchChromium, skipMissingChromium } from '../scripts/qa/browser.mjs';
@@ -41,7 +42,9 @@ async function serve(t, { split = false } = {}) {
   await service.dispose();
   const distDir = join(root, 'dist');
   if (!split) await buildPreview({ outdir: distDir });
-  server = await createPreviewServer({ libraryRoot: join(root, 'library'), home: join(root, 'home'), port: 0, model: null, distDir });
+  // A model, so the home's one card is today's round with its 开始本轮 and 本轮设置 beside it: without one, ui/study-map/next-step.js puts 模型 first and the
+  // card is the model gate (the popover is then only on the result page).
+  server = await createPreviewServer({ libraryRoot: join(root, 'library'), home: join(root, 'home'), port: 0, model: createFakeModel({ latencyMs: 20 }), distDir });
   try { browser = await launchChromium(); } catch (error) { skipMissingChromium(t, error); return null; }
   return { server, browser, distDir };
 }
@@ -68,7 +71,7 @@ const chapterGeometry = (page) => page.evaluate(() => {
     list: list?.getBoundingClientRect().toJSON() ?? null, anchorWidth: popup ? getComputedStyle(popup).getPropertyValue('--anchor-width') : null };
 });
 
-test('the chapter picker opens on the first click and stays reachable when the daily plan arrives (#1901)', async (t) => {
+test('the chapter picker opens on the first click once the day is in, and its list is measured inside the window (#1901)', async (t) => {
   const served = await serve(t, { split: true });
   if (!served) return;
   const { server, browser, distDir } = served;
@@ -90,10 +93,7 @@ test('the chapter picker opens on the first click and stays reachable when the d
           await context.tracing.start({ screenshots: true, snapshots: true });
           tracing = true;
         }
-        await page.addInitScript(() => {
-          localStorage.setItem('study-ui-language', 'en');
-          localStorage.setItem('study-daily-plan:open', 'true');
-        });
+        await page.addInitScript(() => { localStorage.setItem('study-ui-language', 'en'); });
         home = await holdActions(page, ['daily.plan.get']);
         await page.route('**/app.js', route => route.fulfill({ contentType: 'text/javascript', body: 'import("/split/app.js")' }));
         await page.route('**/app.css', route => route.fulfill({ contentType: 'text/css', body: files.get('app.css') }));
@@ -106,7 +106,20 @@ test('the chapter picker opens on the first click and stays reachable when the d
         await page.goto(server.url);
         // Hold the viewport at its scroll position so Chromium's scroll anchoring cannot hide the late layout change.
         await page.addStyleTag({ content: 'html, .study-app { overflow-anchor: none; }' });
+        // The home has one paper card, and it holds that slot until the day's plan is in (ui/study-map/TodayCard.jsx: a proposal must not replace a start
+        // button under the pointer). So the round setup cannot be opened on a card that is still loading: the late plan that used to move an open picker
+        // now lands before any picker exists. This is the ordering the card promises; the card still grows when the plan lands.
+        await page.locator('.today-card[aria-busy="true"]').waitFor({ timeout: 30000 });
+        assert.equal(home.seen('daily.plan.get'), true, 'the daily plan request was held while the card waited');
+        assert.equal(await page.locator('[data-usage="round.setup"]').count(), 0, 'no picker on a card that is still loading');
+        const waiting = await page.locator('.today-card').first().boundingBox();
+        home.release('daily.plan.get');
+        await page.locator('[data-usage="round.setup"]').first().waitFor({ timeout: 30000 });
+        await settleAnimations(page);
+        const landed = await page.locator('.today-card').first().boundingBox();
+        assert.ok(landed.height > waiting.height, `the card grew when the plan landed (${waiting.height} → ${landed.height})`);
         await openPopover(page);
+        // The chapter list is an optional chunk: the first click must open the popover and hold until it arrives.
         const trigger = panel(page).getByRole('combobox', { name: WORDS.en.chapter });
         await trigger.click({ timeout: 10000 });
         assert.equal(await trigger.getAttribute('aria-busy'), 'true', 'the loading trigger held onto the first click');
@@ -114,19 +127,12 @@ test('the chapter picker opens on the first click and stays reachable when the d
         const option = page.getByRole('option', { name: 'New chapter' });
         await option.waitFor({ timeout: 5000 });
         await settleAnimations(page);
-        const before = await chapterGeometry(page);
-        if (trace) t.diagnostic(`Before daily plan: ${JSON.stringify(before)}`);
-        assert.equal(home.seen('daily.plan.get'), true, 'the daily plan request was held while the picker opened');
-        home.release('daily.plan.get');
-        await page.locator('.daily-plan__menu').waitFor();
-        await settleAnimations(page);
         const boxes = await chapterGeometry(page);
-        if (trace) t.diagnostic(`After daily plan: ${JSON.stringify(boxes)}`);
-        assert.ok(boxes.planHeight > before.planHeight, 'the delayed plan expanded above the picker');
+        if (trace) t.diagnostic(`With the chapter list open: ${JSON.stringify(boxes)}`);
         assert.ok(boxes.list?.width > 0 && boxes.list.height > 0 && parseFloat(boxes.anchorWidth) > 0,
           'the list has a measured anchor and size');
         assert.ok(boxes.list.top >= 0 && boxes.list.bottom <= height && boxes.list.left >= 0 && boxes.list.right <= width,
-          'the list stays within the viewport while the trigger moves');
+          'the list stays within the viewport');
         const { x, y, width: optionWidth, height: optionHeight } = await option.boundingBox();
         // A learner cannot click an off-screen option. Use its current coordinates without auto-scrolling it into view.
         await page.mouse.click(x + optionWidth / 2, y + optionHeight / 2);

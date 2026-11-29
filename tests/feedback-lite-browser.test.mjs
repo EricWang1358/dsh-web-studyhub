@@ -185,14 +185,14 @@ test('time limit on the exam card, a weak topic and a chapter each start practic
       assert.ok(await overflow(page) <= 0, `${width}px: no sideways scroll on the chapter rows`);
       await shot(page, `chapters-${width}`);
       const lastRun = async () => (await previewCall(running.server, 'snapshot', {})).lastRun;
-      const earlier = (await lastRun())?.id;
       await rows.nth(0).getByRole('button', { name: '练这一章' }).click();
-      await until(async () => (await lastRun())?.id !== earlier, 'the practice run');
+      // One click lands on the chapter's questions: a new round, or the still-open round over these very questions, taken up where it is (ui/app/practise-round.js).
+      await until(async () => (await page.locator('.review-page').count()) === 1, 'the practice page');
+      await until(async () => (await page.locator('body').innerText()).includes('Question i'), 'the first practice question');
       const started = await previewCall(running.server, 'review.get', { runId: (await lastRun()).id });
       assert.equal(started.mode, 'path');
       assert.equal(started.total, 4, 'the four questions made from the first chapter, not the other chapter');
       assert.match(started.card.topic, /Indexes/);
-      await until(async () => (await page.locator('body').innerText()).includes('Question i'), 'the first practice question');
       await shot(page, `practice-from-chapter-${width}`);
       assert.deepEqual(errors, [], 'no page errors');
       await context.close();

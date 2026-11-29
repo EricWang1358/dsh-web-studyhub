@@ -1,4 +1,4 @@
-/* global document window */
+/* global document getComputedStyle window */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
@@ -42,6 +42,8 @@ const sideways = (page, selector) => page.evaluate(selector => {
   const controls = [region, ...region.querySelectorAll('a, button, input, select, textarea, [role="button"]')];
   const wide = controls.filter(element => {
     const rect = element.getBoundingClientRect();
+    // The header's inert copy, laid out off-screen to measure whether its actions fit beside the title (#1083), is not a control the learner meets.
+    if (getComputedStyle(element).visibility === 'hidden') return false;
     return rect.width > 0 && (rect.left < -1 || rect.right > width + 1);
   }).map(element => element.outerHTML.slice(0, 120));
   return { doc: document.documentElement.scrollWidth - width, wide };

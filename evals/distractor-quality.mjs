@@ -27,7 +27,7 @@ const arms = [
   { id: 'blueprint', depth: 'blueprint' },
   { id: 'scenario-misconceptions', depth: 'scenario', extra: true },
 ];
-const sourceBytes = await readFile(args.sources || new URL('./cases/distractor-quality.json', import.meta.url));
+const sourceBytes = await readFile(args.sources || new URL('./distractor-quality.json', import.meta.url));
 const sourcesSha256 = createHash('sha256').update(sourceBytes).digest('hex');
 const sources = JSON.parse(sourceBytes.toString('utf8').replace(/^\uFEFF/, ''));
 if (!Array.isArray(sources) || !sources.length || !sources.every(source =>

@@ -1081,19 +1081,18 @@ export default function Sources({ data, setModal, sourceForm, openAgent, onGener
   // (#1083). Either way 添加资料 is last, at the right edge; whether they fit is measured (ui/use-row-fit.js) on a hidden copy of the full set, not guessed
   // from the page's width, and never by drawing the visible set again.
   const groupsLabels = [ui("全部展开"), ui("全部收起")], groupsLabel = groupsLabels[allOpen ? 1 : 0], manyGroups = scopeView.groupKeys.length > 1;
-  const fullHeader = useRowFit(pageRef, '.sources-page__header .sh-page-header__title-row', '.sources-page__fit > .sh-page-header__actions');
+  const titleRow = '.sources-page__header .sh-page-header__title-row';
+  const fullHeader = useRowFit(pageRef, titleRow, '.sources-page__fit > .sh-page-header__actions');
+  // The shorter set is measured too, in both of its shapes (#1083): the bare set — 添加资料 with one 更多 before it, the one the CSS lets fall under the title on
+  // a phone narrower than itself — and the set with 批量整理 beside them. In a docked column (318–458px, English being the wider language) the bare set ends
+  // the title's line while the three-button one does not, so the organizer goes into 更多 there; on a phone too narrow for even the bare set the row wraps
+  // anyway, and the organizer keeps its place beside 添加资料. */
+  const bareHeader = useRowFit(pageRef, titleRow, '.sources-page__fit--bare > .sh-page-header__actions');
+  const compactHeader = useRowFit(pageRef, titleRow, '.sources-page__fit--compact > .sh-page-header__actions', { tolerance: 16 });
   // The full set: `live` on the title row; otherwise the copy it is measured on, without handlers or the anchors 找功能 and the tour look for. In the copy a
   // button that changes its words is as wide as the wider of them, and 全部展开 is there when either view of the archive has it, so a choice in 更多
   // (opening or leaving the archive, expanding every group) never swaps the header under the focus (#1083, round 5).
   const either = labels => <span className="sources-page__fit-labels">{labels.map(label => <span key={label}>{label}</span>)}</span>;
-  const fullActions = live => <>
-    <Button variant="quiet" icon={showArchived ? 'arrow-left' : 'archive'} aria-pressed={showArchived}
-      {...(live && { 'data-archive-toggle': '', 'data-tour': 'sources-archived', onClick: toggleArchived })}>{live ? archiveLabel : either(archiveLabels)}</Button>
-    {(live ? manyGroups : scopeView.groupsInEither) && <Button variant="quiet" icon="list" onClick={live ? toggleGroups : undefined}>{live ? groupsLabel : either(groupsLabels)}</Button>}
-    <Button variant="secondary" icon="play" onClick={live ? openCompanions : undefined}>{ui("交互伴学")}</Button>
-    {organizeToggle(live)}
-    {live ? addButton : <AddSourceButton variant="primary" />}
-  </>;
   const organizeLabel = ui('批量整理');
   const organizeToggle = live => {
     if (!(live ? items.length : allItems.length)) return null;
@@ -1104,16 +1103,29 @@ export default function Sources({ data, setModal, sourceForm, openAgent, onGener
     return tight ? <IconButton icon="checklist" label={organizeLabel} {...props} />
       : <Button variant="quiet" icon="checklist" {...props}>{organizeLabel}</Button>;
   };
+  const fullActions = live => <>
+    <Button variant="quiet" icon={showArchived ? 'arrow-left' : 'archive'} aria-pressed={showArchived}
+      {...(live && { 'data-archive-toggle': '', 'data-tour': 'sources-archived', onClick: toggleArchived })}>{live ? archiveLabel : either(archiveLabels)}</Button>
+    {(live ? manyGroups : scopeView.groupsInEither) && <Button variant="quiet" icon="list" onClick={live ? toggleGroups : undefined}>{live ? groupsLabel : either(groupsLabels)}</Button>}
+    <Button variant="secondary" icon="play" onClick={live ? openCompanions : undefined}>{ui("交互伴学")}</Button>
+    {organizeToggle(live)}
+    {live ? addButton : <AddSourceButton variant="primary" />}
+  </>;
+  /* The shorter set: 添加资料 with one 更多 before it, and 批量整理 beside them while the set still fits the title's line (#1083). Where it does not — a
+     docked column of 318–458px, English being the wider language — the organizer goes into that 更多, so the line stays one line in the narrowest column. */
+  const organizeItem = items.length > 0
+    ? { id: 'organize', icon: 'checklist', label: organizeLabel, attrs: { 'data-tour': 'sources-organize-toggle' } } : null;
   const headerActions = fullHeader
     ? fullActions(true)
     : <>
       <Menu label={ui('更多')} data-tour="sources-archived"
         items={[{ id: 'archived', icon: showArchived ? 'arrow-left' : 'archive', label: archiveLabel, attrs: { 'data-archive-toggle': '' } },
           ...(manyGroups ? [{ id: 'groups', icon: 'list', label: groupsLabel }] : []),
-          { id: 'companions', icon: 'play', label: ui("交互伴学") }]}
-        onSelect={id => (id === 'archived' ? toggleArchived : id === 'groups' ? toggleGroups : openCompanions)()}
+          { id: 'companions', icon: 'play', label: ui("交互伴学") },
+          ...(compactHeader || !bareHeader ? [] : [organizeItem].filter(Boolean))]}
+        onSelect={id => (id === 'archived' ? toggleArchived : id === 'groups' ? toggleGroups : id === 'organize' ? setOrganizing(open => !open) : openCompanions())}
         trigger={({ props, ref }) => <Button ref={ref} variant="quiet" {...props}>{ui('更多')}</Button>} />
-      {organizeToggle(true)}
+      {organizeItem && (compactHeader || !bareHeader) && organizeToggle(true)}
       {addButton}
     </>;
   return (
@@ -1122,6 +1134,12 @@ export default function Sources({ data, setModal, sourceForm, openAgent, onGener
         description={joinSummary(ui("题目从这里生长。原文与引用一直保留。"), items.length > 0 ? groupSummaryDescription({ mode: groupMode, summary: scopeSummary }) : "")}
         actions={headerActions} actionsOnTitleRow />
       <div className="sources-page__fit" aria-hidden="true" inert><div className="sh-page-header__actions">{fullActions(false)}</div></div>
+      <div className="sources-page__fit sources-page__fit--compact" aria-hidden="true" inert><div className="sh-page-header__actions">
+        <Button variant="quiet">{ui('更多')}</Button>{organizeItem && organizeToggle(false)}<AddSourceButton variant="primary" />
+      </div></div>
+      <div className="sources-page__fit sources-page__fit--bare" aria-hidden="true" inert><div className="sh-page-header__actions">
+        <Button variant="quiet">{ui('更多')}</Button><AddSourceButton variant="primary" />
+      </div></div>
       {gap && <IndexGapLine count={gap.count} canIndex={indexCoverage?.canIndex} onGo={() => onBuildIndex(gap.course)} />}
       {(items.length > 0 || (groupMode === 'folder' && !showArchived && materialFolders.folders.length > 0)) && <>
         {/* 课程范围 and 筛选资料 are one small form: the label in one column, both controls in the next, at one left edge and one width (#1085). They are all that

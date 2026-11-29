@@ -1,3 +1,4 @@
+// @ts-check
 const OPENAI_REASONING = /^(?:o[134]|gpt-5)(?:$|[-.:])/i;
 const OTHER_REASONING = /^(?:deepseek-reasoner|(?:deepseek[-_])?r1|qwq|glm-z1|gemini-2\.5)(?:$|[-.:_])/i;
 

@@ -106,13 +106,16 @@ test('Post-answer surface & header badge budget: 1 primary 下一题, closed dis
   assert.match(insideFold, /Unpicked distractor C explanation/, 'unpicked distractor notes accessible inside disclosure');
   assert.match(insideFold, /逐步理解/, 'LearningActions accessible inside disclosure');
 
-  // (d) Header QuestionMetaBadges capped to MAX_QUESTION_META_BADGES (2) inline even when 7 metadata items exist.
+  // (d) Header QuestionMetaBadges capped to MAX_QUESTION_META_BADGES (2) inline even when several metadata items compete. Since #1752 the source page
+  // badge rides in the heading (QuestionPlace, sourceInHeading) and no longer competes here, so the six remaining items leave four in the overflow.
   const metaStart = html.indexOf('<div class="question-meta">');
   const topicStart = html.indexOf('<span class="question-meta__topic"', metaStart);
   const metaRightBeforeTopic = html.slice(html.indexOf('<div>', metaStart), topicStart);
   const inlineBadgesAndLinks = (metaRightBeforeTopic.match(/class="(?:[^"]*\borigin-note\b|[^"]*\bquestion-source-page\b|[^"]*\bresult-note-link\b)/g) || []).length;
   assert.ok(inlineBadgesAndLinks <= uiMods.MAX_QUESTION_META_BADGES, `inline meta badges (${inlineBadgesAndLinks}) <= ${uiMods.MAX_QUESTION_META_BADGES}`);
-  assert.match(html.slice(topicStart, topicStart + 240), /\+5/, '5 overflow metadata items summarized as +5');
+  assert.match(html.slice(topicStart, topicStart + 240), /\+4/, '4 overflow metadata items summarized as +4');
+  assert.match(html, /data-usage="review\.place"/, 'the source of the question is in the heading');
+  assert.doesNotMatch(html, /question-source-page/, 'the heading carries the source, so its page badge is not drawn again beside the topic');
   assert.doesNotMatch(html, /Other deck note/);
 
   // Option badges: clean A/B/C/D without trailing dot clutter.
@@ -240,7 +243,8 @@ test('Browser step budget & zero-wait flip guardrail: flashcard <= 2 steps (even
     });
 
     await page.goto(server.url);
-    await page.getByRole('button', { name: /Flash Budget|接着做/ }).first().click();
+    // The run's own row: its 「继续 →」 resumes it at once (the row's title is a fold toggle too, so name the play button exactly).
+    await page.getByRole('button', { name: '继续 Flash Budget' }).first().click();
     await page.locator('.flashcard').waitFor({ timeout: 30000 });
     assert.match(await page.locator('.flashcard').innerText(), /Flash Question 1\?/);
 
@@ -288,7 +292,7 @@ test('Browser step budget & zero-wait flip guardrail: flashcard <= 2 steps (even
     page.on('pageerror', (err) => errors.push(err.message));
     await page.addInitScript(() => { localStorage.setItem('study-ui-language', 'en'); localStorage.setItem('study-theme', 'light'); });
     await page.goto(server.url);
-    await page.getByRole('button', { name: /Choice Budget|Continue/ }).first().click();
+    await page.getByRole('button', { name: 'Resume Choice Budget' }).first().click();
     await page.locator('.question-card').waitFor({ timeout: 30000 });
 
     // Choice step 1: pick the right option -> sticky bar stays visible at bottom of viewport, 1 Next button, closed disclosure.

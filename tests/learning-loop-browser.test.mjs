@@ -82,13 +82,21 @@ const tabToReturn = async (page, button) => {
   assert.fail('The return button is reachable by Tab from the navigation menu');
 };
 const prompt = (page) => page.locator('.question-card .question').first().innerText();
-/** A page on the open round of `running` (the home's 接着做). */
+/** A page on the open round of `running`: the home's 接着做 when its one card offers it, else the sidebar's 回到题目 (a drawer on a narrow window) —
+ *  a run left open is reachable whatever the home's card says (without a model it asks for one: ui/study-map/next-step.js puts 模型 first). */
 async function openRound(browser, running, { lang, width }) {
   const opened = await openPage(browser, running, { lang, width, height: 900 });
-  await opened.page.goto(running.server.url);
-  // 接着做: the next-step card's, or (without a model that card asks for one) the 接着上次 card's.
-  await opened.page.getByRole('button', { name: lang === 'en' ? /^Continue/ : /^接着做/ }).first().click({ timeout: 30000 });
-  await opened.page.locator('.question-card').waitFor({ timeout: 30000 });
+  const { page } = opened;
+  await page.goto(running.server.url);
+  await page.locator('.study-app').first().waitFor({ timeout: 30000 });
+  const homeResume = page.getByRole('button', { name: lang === 'en' ? /^Continue/ : /^接着做/ }).first();
+  if (await homeResume.count()) await homeResume.click({ timeout: 30000 });
+  else {
+    const navResume = page.locator('[data-usage="nav.resume"]').first();
+    if (!(await navResume.isVisible().catch(() => false))) await page.locator('.nav-menu-toggle').first().click({ timeout: 30000 });
+    await navResume.click({ timeout: 30000 });
+  }
+  await page.locator('.question-card').waitFor({ timeout: 30000 });
   return opened;
 }
 const pendingText = async (page) => (await page.locator('.round-pending__trigger').count() && await page.locator('.round-pending__trigger').isVisible()

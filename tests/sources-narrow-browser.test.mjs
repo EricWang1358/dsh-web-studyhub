@@ -170,7 +170,7 @@ test('资料 holds still and tidy at every width in zh and en: header, controls,
       assert.ok(before.headerOnTitleRow, `${at}: the header's actions sit on the title's own row`);
       assert.ok(near(before.add[1], before.column), `${at}: 添加资料 ends at ${before.add[1]}, the header's right edge is ${before.column}`);
       assert.ok(before.header.every(b => near(b[2], before.add[2])), `${at}: the header's actions share one line: ${JSON.stringify(before.header)}`);
-      assert.ok(before.header.every(b => b[0] >= before.title[1]), `${at}: no action starts left of the title's end`);
+      assert.ok(before.header.every(b => b[0] >= before.title[1]), `${at}: no action starts left of the title's end (title ${JSON.stringify(before.title)}, header ${JSON.stringify(before.header)})`);
 
       // (d) the follow mark is inside the content box.
       if (before.follow) assert.ok(before.follow[1] <= before.column + 0.5, `${at}: the follow mark ends at ${before.follow[1]}, past the column (${before.column})`);

@@ -18,17 +18,19 @@ after(async () => {
   await Promise.all(tempDirs.map((d) => rm(d, { recursive: true, force: true })));
 });
 
-const [intentMod, workflowMod, assistantMod, storeMod] = await Promise.all([
+const [intentMod, workflowMod, assistantMod, storeMod, gradeMod] = await Promise.all([
   import('../src/shell/assistant-intent.ts'),
   import('../src/shell/assistant-workflow.ts'),
   import('../src/shell/AssistantPanel.tsx'),
   import('../src/state/store.ts'),
+  import('../src/grade-scale.ts'),
 ]);
 
 const { parseAssistantIntent } = intentMod;
 const { planAssistantWorkflow, markWorkflowStepResult, formatWorkflowOutcomeSummary } = workflowMod;
 const { AssistantPanel, _resetAssistantSessionMemory } = assistantMod;
 const { useTuiStore, DEFAULT_PREFERENCES } = storeMod;
+const { gradeLabel, gradeVerdictLabel } = gradeMod;
 
 const FULL_CARD = {
   runId: 'run-1',
@@ -144,7 +146,19 @@ describe('#1444 Intent Coverage Matrix (意图覆盖表)', () => {
         assert.equal(intent.params.runId, 'run-1');
         assert.equal(intent.params.cardId, 'card-tlb');
         assert.equal(intent.params.grade, 5);
-        assert.match(intent.previewMessage, /掌握/);
+        // #1459: the preview must explain the named grade with the shared 0–5 wording,
+        // so "5" reads as its meaning (完整 / 本题达标) instead of a bare number.
+        const meaning = gradeLabel(5, 'zh');
+        assert.ok(meaning, 'grade 5 must have a label in the shared grade scale');
+        assert.ok(
+          intent.previewMessage.includes('5 分'),
+          `preview must state the grade the learner named: ${intent.previewMessage}`,
+        );
+        assert.ok(
+          intent.previewMessage.includes(meaning) &&
+            intent.previewMessage.includes(gradeVerdictLabel(true, 'zh')),
+          `preview must explain grade 5 ("${meaning}" / "${gradeVerdictLabel(true, 'zh')}"): ${intent.previewMessage}`,
+        );
       },
     },
     // 9. 确认订正

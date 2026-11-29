@@ -25,7 +25,10 @@ const STAMP = '2026-10-01T08:00:00.000Z';
 const ZH = '分布式系统一致性原理与共识协议的失败模式及其工程实践讲义第二版含习题与参考答案附录';
 const EN = 'Distributed consensus protocols and their failure modes in practice with exercises and answers appendix';
 const LONG = '分布式系统与网络协议（2026 秋季学期 · 周三晚班）';
-const ROUND_14 = { zh: { 320: 0, 375: 3, 420: 3, 1440: 7 }, en: { 320: 0, 375: 0, 420: 2, 1440: 6 } };
+/* The rows the first screen shows, re-measured on this library with the shut filters and the list window the pages use today: zh 320/375/420/1440 =
+   0/3/3/6, en = 0/0/2/6. The wide window holds six 67px rows in both languages (the zh 7 was from before the rows' facts line and padding settled);
+   a control that took a line of its own above the list would cost one row here, which is what this bound catches. */
+const ROUND_14 = { zh: { 320: 0, 375: 3, 420: 3, 1440: 6 }, en: { 320: 0, 375: 0, 420: 2, 1440: 6 } };
 const SIZES = [[320, 760], [375, 812], [420, 860], [1440, 900]];
 
 /** The library of the round-14/15 reviews: the sample course plus two PDFs, a long English note and nine long-titled notes (14 materials in the course). */

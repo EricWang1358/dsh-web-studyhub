@@ -349,9 +349,13 @@ test('#1082: 更多选项 open: picking a visible choice keeps the scroll, summa
 
 /** The bar's tokens line: its pieces and whether each is drawn whole inside the line, or not at all. */
 const tokensLine = page => page.evaluate(() => {
-  const line = document.querySelector('[data-generate-estimate]'), box = line.getBoundingClientRect();
+  const line = document.querySelector('[data-generate-estimate]');
   const parts = [...line.querySelectorAll('.token-estimate__line:not(.token-estimate__line--loading) .token-estimate__part')];
   return { text: line.textContent, parts: parts.map(part => {
+    // A piece may be drawn only inside the box that clips its line (one line high, overflow hidden): the row around the text is taller because of the ⓘ beside it.
+    let clip = part.parentElement;
+    while (clip && clip !== line && getComputedStyle(clip).overflow === 'visible') clip = clip.parentElement;
+    const box = (clip && clip !== line ? clip : line).getBoundingClientRect();
     const range = document.createRange();
     range.selectNodeContents(part);
     const rects = [...range.getClientRects()].filter(r => r.width > 0.5);

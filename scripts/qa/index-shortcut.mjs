@@ -134,7 +134,8 @@ export async function indexShortcutScenario({ browser, dist, width, lang = "zh",
     await open("sources");
     await (await revealNavRow(page, "settings")).click();
     await page.locator('[data-tour="settings-extensions"]').waitFor({ state: "visible", timeout: 15000 }).catch(() => {});
-    if (await page.locator('[data-category="retrieval"]').count()) await page.locator('[data-category="retrieval"]').click();
+    // 设置 groups 检索扩展 under 资料解析与检索扩展 (ui/settings-groups.js, #1753); that category holds the pane.
+    if (await page.locator('[data-category="materials"]').count()) await page.locator('[data-category="materials"]').click();
     await page.locator(".extension-panel__course").waitFor({ timeout: 20000 });
     facts.laterCourse = (await page.locator(".extension-panel__course").innerText()).replace(/\s+/g, " ").trim();
     if (!facts.laterCourse.includes(facts.focusCourse)) throw new Error(`a later visit to Settings should start on the current course "${facts.focusCourse}", not "${facts.laterCourse}"`);

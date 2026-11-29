@@ -222,11 +222,16 @@ test('先跳过, 「N 题待答」, 到此为止 and the look-back, at 1280 and 
       return route.fallback();
     });
     await page.goto(server.url);
-    const resumeButton = page.getByRole('button', { name: '接着做' }).first();
+    // Without a model the home's one card asks for one (ui/study-map/next-step.js puts 模型 before 接着做), so the round is resumed from its deck row,
+    // as in the first test: the fifth set is behind 查看全部题组.
+    await page.locator('.map-tree').first().waitFor({ timeout: 30000 });
+    const showAll = page.locator('.show-other-courses[aria-expanded="false"]');
+    if (await showAll.count()) await showAll.first().click();
+    const resumeButton = page.getByRole('button', { name: `继续 ${control.title}` }).first();
     await resumeButton.waitFor();
     // Hold any post-resume snapshot so openRun cannot mask a busy-lock regression behind a fast local server.
     holdSnapshot = true;
-    await resumeButton.click(); // the home card for the open round
+    await resumeButton.click(); // the open round's own row
     const on = (k) => page.waitForFunction((n) => new RegExp(`Question number ${n}\\?`).test(document.querySelector('.question-card .question')?.textContent || ''), k);
     await on(1);
     await page.keyboard.press('k');

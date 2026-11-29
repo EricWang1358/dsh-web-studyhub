@@ -206,7 +206,16 @@ async function takeShot(page, name) {
     (CI run 45918312676 gave only the locator, so nothing told whether the page was blank, still loading or in another state). */
 async function startToday(page, errors) {
   try {
-    await page.locator('[data-usage="home.start"]').first().click({ timeout: 30000 });
+    // The paper card's own start, or the same action under 其他开始方式 when the card shows another next step (no model configured); both carry
+    // data-usage="home.start" (ui/study-map/DeskIntro.jsx).
+    const start = page.locator('[data-usage="home.start"]').first();
+    // The home re-renders as the plan arrives; a re-render can shut the fold again, so look again rather than click a hidden link.
+    for (let attempt = 0; attempt < 6 && !(await start.isVisible().catch(() => false)); attempt += 1) {
+      const fold = page.locator('details.desk-more').first();
+      if (await fold.count() && !(await fold.evaluate((el) => el.open).catch(() => true))) await fold.locator('summary').first().click({ timeout: 5000 }).catch(() => {});
+      await start.waitFor({ state: 'visible', timeout: 1500 }).catch(() => {});
+    }
+    await start.click({ timeout: 30000 });
   } catch (error) {
     const shown = await page.locator('body').innerText({ timeout: 2000 }).catch(() => '(unreadable)');
     error.message += `
@@ -221,11 +230,21 @@ async function chooseMore(page, item) {
   await page.getByRole('menuitem', { name: item }).click();
 }
 
+/* 标生词 moved into the toolbar's 更多 (#1752). Its item is a menuitemcheckbox (aria-checked), and choosing it closes the menu. */
 async function enableTermMarking(page) {
-  const termsBtn = page.locator('[data-usage="review.terms"]');
-  await termsBtn.waitFor({ timeout: 15000 });
-  if ((await termsBtn.getAttribute('aria-pressed')) !== 'true') await termsBtn.click();
-  await page.locator('[data-usage="review.terms"][aria-pressed="true"]').waitFor({ timeout: 15000 });
+  const trigger = page.locator('.review-more-trigger');
+  const item = page.locator('[data-usage="review.terms"]');
+  // This runs with the CPU throttled and the first answer still on its way, so the toolbar can settle after the click: a menu opened then shut (a scroll
+  // moves its trigger) is asked again rather than waited out once.
+  for (let attempt = 0; attempt < 8 && !(await item.isVisible().catch(() => false)); attempt += 1) {
+    await trigger.click({ timeout: 5000 }).catch(() => {});
+    await item.waitFor({ state: 'visible', timeout: 1500 }).catch(() => {});
+  }
+  await item.waitFor({ state: 'visible', timeout: 10000 });
+  if ((await item.getAttribute('aria-checked')) === 'true') await trigger.click();
+  else await item.click();
+  await page.locator('.review-body.is-marking').waitFor({ state: 'attached', timeout: 15000 });
+  await page.evaluate(() => document.activeElement?.blur?.());
 }
 
 async function triggerTermsFill(page, { rootSelector, phrase, expectedFollowups = 1 }) {

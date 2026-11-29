@@ -63,6 +63,9 @@ test('a weekly plan with no exam date: 「本周：第 1 章」 on the home and 
       await home.locator('[data-usage="home.weekly"]').click();
       const section = page.locator('.book-plan[data-plan="plan"]');
       await section.waitFor({ timeout: 30000 });
+      // The plan is folded on the book page (#1753): open it, the way a learner reads it.
+      if (await section.getAttribute('open') === null) await section.locator(':scope > summary').click();
+      await section.locator('.book-plan__weekline').waitFor({ timeout: 30000 });
       const book = await section.innerText();
       assert.ok(book.includes(line), `${width}px book section: ${book}`);
       assert.equal(await section.locator('.book-plan__weekline').count(), 1);

@@ -152,7 +152,15 @@ test('文字 | 原始 PDF: the original opens at the page being read and is reme
   await page.evaluate(() => document.activeElement?.blur()); // Esc in the page field is the field's own
   await closeReader();
   await page.goto(running.server.url);
-  await page.getByRole('button', { name: '开始今日学习' }).first().click();
+  // 开始今日学习: the paper card's own button, or the same action under 其他开始方式 when the card shows another next step (no model configured);
+  // both carry data-usage="home.start" (ui/study-map/DeskIntro.jsx).
+  const start = page.locator('[data-usage="home.start"]').first();
+  for (let attempt = 0; attempt < 6 && !(await start.isVisible().catch(() => false)); attempt += 1) {
+    const fold = page.locator('details.desk-more').first();
+    if (await fold.count() && !(await fold.evaluate((el) => el.open).catch(() => true))) await fold.locator('summary').first().click({ timeout: 5000 }).catch(() => {});
+    await start.waitFor({ state: 'visible', timeout: 1500 }).catch(() => {});
+  }
+  await start.click();
   await page.locator('.review-page').waitFor({ timeout: 30000 });
   await page.locator('.review-more-trigger').click();
   await page.getByRole('menuitem', { name: '去资料选页做题' }).click();

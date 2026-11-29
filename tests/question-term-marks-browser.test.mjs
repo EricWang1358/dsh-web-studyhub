@@ -1,7 +1,7 @@
 /* Browser integration test for in-page unknown-word marking (#1192).
    Registered in tests/slow-tests.json. Pass QUESTION_TERM_MARKS_SHOTS=<dir> to save screenshots. */
 /* global document, window, NodeFilter, CSS */
-import { revealExamStep } from '../scripts/qa/nav-reveal.mjs';
+import { revealExamStep, revealNavRow } from '../scripts/qa/nav-reveal.mjs';
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
@@ -190,8 +190,53 @@ const modeBar = (page) =>
 const waitForChipStripGone = (page, timeout = 10000) =>
   page.waitForFunction(() => document.querySelectorAll(".term-strip:not(.term-strip--mode)").length === 0, { timeout });
 
-async function enterMarkingMode(page, termsBtn = page.locator('[data-usage="review.terms"]')) {
-  await termsBtn.click();
+/* 开始今日学习 from the home: the paper card's own button, or the same action under 其他开始方式 when the card shows another next step (no model
+   configured, a saved day plan). ui/study-map/DeskIntro.jsx marks that link with the same data-usage, so one selector finds either. */
+async function startToday(page) {
+  const start = page.locator('[data-usage="home.start"]').first();
+  // The home re-renders as the snapshot and the day's plan arrive, and a re-render can put the fold back shut: look again rather than click a hidden link.
+  for (let attempt = 0; attempt < 6 && !(await start.isVisible().catch(() => false)); attempt += 1) {
+    const fold = page.locator('details.desk-more').first();
+    if (await fold.count()) {
+      if (!(await fold.evaluate((el) => el.open).catch(() => true))) await fold.locator('summary').first().click({ timeout: 5000 }).catch(() => {});
+    }
+    await start.waitFor({ state: 'visible', timeout: 1500 }).catch(() => {});
+  }
+  await start.click({ timeout: 30000 });
+}
+
+/* 标生词 moved into the toolbar's 更多 (#1752: the row keeps 提示, 帮我弄懂, 修题 and 更多). Its item is a menuitemcheckbox, so its state is aria-checked;
+   the menu is put away by pressing its trigger again — Escape is the page's own "leave marking", not a way to close a menu. Focus is cleared after a
+   read so a Space meant for the card never lands on the trigger. */
+const reviewMenu = (page) => page.locator('[role="menu"]');
+const termsItem = (page) => page.locator('[data-usage="review.terms"]');
+
+async function openReviewMore(page) {
+  if (await reviewMenu(page).isVisible().catch(() => false)) return;
+  for (let attempt = 0; attempt < 6 && !(await reviewMenu(page).isVisible().catch(() => false)); attempt += 1) {
+    await page.locator(".review-more-trigger").click({ timeout: 5000 }).catch(() => {});
+    await reviewMenu(page).waitFor({ state: "visible", timeout: 1500 }).catch(() => {});
+  }
+  await reviewMenu(page).waitFor({ state: "visible", timeout: 10000 });
+}
+
+async function closeReviewMore(page) {
+  if (await reviewMenu(page).isVisible().catch(() => false)) await page.locator(".review-more-trigger").click();
+  await reviewMenu(page).waitFor({ state: "hidden", timeout: 10000 });
+  await page.evaluate(() => document.activeElement?.blur?.());
+}
+
+/** What the 标生词 item says about marking, read from its own checkbox. */
+async function markingState(page) {
+  await openReviewMore(page);
+  const checked = await termsItem(page).getAttribute("aria-checked");
+  await closeReviewMore(page);
+  return checked;
+}
+
+async function enterMarkingMode(page) {
+  await openReviewMore(page);
+  await termsItem(page).click();
   await page.locator(".review-body.is-marking").waitFor({ state: "attached", timeout: 10000 });
   await modeBar(page).waitFor({ state: "visible", timeout: 10000 });
 }
@@ -247,13 +292,11 @@ test("term marking flows cleanly across 1280/420 widths and zh/en languages (#11
       const { context, page, errors } = await openPage(browser, running, { lang, theme: "light", width, height: 900 });
       try {
         await page.goto(running.server.url);
-        await page.locator('[data-usage="home.start"]').first().click({ timeout: 30000 });
+        await startToday(page);
         await page.locator(".question-toolbar").waitFor({ timeout: 30000 });
         await settleAnimations(page);
 
-        const termsBtn = page.locator('[data-usage="review.terms"]');
-        await termsBtn.waitFor({ timeout: 15000 });
-        assert.equal(await termsBtn.getAttribute("aria-pressed"), "false", `${tag}: initially not marking`);
+        assert.equal(await markingState(page), "false", `${tag}: initially not marking`);
 
         // 1. Not in marking mode: clicking flashcard text flips the card.
         const frontProbe = lang === "en" ? "contrapositive" : "分布式";
@@ -263,9 +306,9 @@ test("term marking flows cleanly across 1280/420 widths and zh/en languages (#11
         assert.equal(await page.locator(".term-strip").count(), 0, `${tag}: no chips before marking`);
 
         // 2. Enter marking mode: click word on back -> chip appears -> click again -> disappears.
-        await enterMarkingMode(page, termsBtn);
+        await enterMarkingMode(page);
         await settleAnimations(page);
-        assert.equal(await termsBtn.getAttribute("aria-pressed"), "true", `${tag}: button reports aria-pressed=true`);
+        assert.equal(await markingState(page), "true", `${tag}: the 标生词 item reports it is on`);
         assert.equal(await page.locator(".review-body.is-marking").count(), 1, `${tag}: .review-body.is-marking set`);
         assert.equal(await modeBar(page).count(), 1, `${tag}: marking-mode bar appears before any word is marked`);
         assert.equal(await chipStrip(page).count(), 0, `${tag}: no chip strip before any word is marked`);
@@ -340,12 +383,12 @@ test("term marking flows cleanly across 1280/420 widths and zh/en languages (#11
         await page.locator('[role="tooltip"]:visible').first().waitFor({ state: "hidden", timeout: 10000 });
         await page.keyboard.press("Space");
         await page.locator('.flip-front[aria-hidden="false"]').waitFor({ timeout: 10000 });
-        assert.equal(await termsBtn.getAttribute("aria-pressed"), "true", `${tag}: Space keeps marking mode active`);
+        assert.equal(await page.locator(".review-body.is-marking").count(), 1, `${tag}: Space keeps marking mode active`);
         await page.keyboard.press("Space");
         await page.locator('.flip-back[aria-hidden="false"]').waitFor({ timeout: 10000 });
 
         await page.keyboard.press("Escape");
-        await termsBtn.and(page.locator('[aria-pressed="false"]')).waitFor({ timeout: 10000 });
+        await page.locator(".review-body.is-marking").waitFor({ state: "detached", timeout: 10000 });
         assert.equal(await page.locator(".review-body.is-marking").count(), 0);
         assert.equal((await chipTexts(page)).length, 3, `${tag}: chips remain visible after Escape`);
 
@@ -401,7 +444,7 @@ test("term marking flows cleanly across 1280/420 widths and zh/en languages (#11
         await page.waitForFunction(() => document.querySelectorAll(".term-strip:not([data-term-marking-bar])").length === 0, { timeout: 10000 });
 
         // Mark 1 unfilled word on Card 1 so returning from Card 2 verifies per-question term memory (#1192, #1214).
-        await enterMarkingMode(page, termsBtn);
+        await enterMarkingMode(page);
         const memoryWord = lang === "en" ? "contrapositive" : "原子";
         if (lang === "zh") await dragPhrase(page, backSel, memoryWord, 0);
         else await clickWord(page, backSel, memoryWord, 0);
@@ -409,13 +452,13 @@ test("term marking flows cleanly across 1280/420 widths and zh/en languages (#11
 
         // Advance to Card 2 (quiz) to verify option click interception + per-question term memory.
         await gradeCard1AndReachCard2(page);
-        assert.equal(await termsBtn.getAttribute("aria-pressed"), "false", `${tag}: question switch resets marking`);
+        assert.equal(await page.locator(".review-body.is-marking").count(), 0, `${tag}: question switch resets marking`);
         assert.equal(await page.locator(WORD_STRIP).count(), 0, `${tag}: Card 2 starts with no chips`);
 
         // Enter marking mode via W shortcut.
         await page.locator(".question-card .question").click();
         await page.keyboard.press("w");
-        assert.equal(await termsBtn.getAttribute("aria-pressed"), "true", `${tag}: W activates marking`);
+        assert.equal(await page.locator(".review-body.is-marking").count(), 1, `${tag}: W activates marking`);
 
         // 6. Clicking an option word marks it without submitting/selecting an option answer.
         const optionWord = lang === "en" ? "verification" : "版本";
@@ -617,7 +660,7 @@ test("course term persistence, pale study-term-seen highlight, click-to-stage, a
         });
 
         await page.goto(running.server.url);
-        await page.locator('[data-usage="home.start"]').first().click({ timeout: 30000 });
+        await startToday(page);
         await page.locator(".question-toolbar").waitFor({ timeout: 30000 });
         await settleAnimations(page);
         await page.waitForFunction(() => true);
@@ -629,8 +672,7 @@ test("course term persistence, pale study-term-seen highlight, click-to-stage, a
         await waitForRevealedBack(page);
         await settleAnimations(page);
 
-        const termsBtn = page.locator('[data-usage="review.terms"]');
-        await enterMarkingMode(page, termsBtn);
+        await enterMarkingMode(page);
         const targetWord = lang === "en" ? "linearizability" : "线性一致性";
         if (lang === "zh") {
           await dragPhrase(page, '.flip-back[aria-hidden="false"] .flash-prompt', targetWord, 0);
@@ -663,7 +705,7 @@ test("course term persistence, pale study-term-seen highlight, click-to-stage, a
         await takeShot(page, `term-seen-${lang}-${width}`);
 
         // 3. Enter marking mode on Card 2 and click the pale-highlighted word -> enters term strip!
-        await enterMarkingMode(page, termsBtn);
+        await enterMarkingMode(page);
         await clickWord(page, ".question-card .question", targetWord, 0);
         assert.deepEqual(await chipTexts(page), [targetWord], `${tag}: clicking seen word adds it to active term strip`);
         const activeHlAfter = await highlightCount(page, "study-term-mark");
@@ -881,7 +923,7 @@ test("candidate unfamiliar words after wrong answers, 1-click mark, and 420px la
         });
 
         await page.goto(running.server.url);
-        await page.locator('[data-usage="home.start"]').first().click({ timeout: 30000 });
+        await startToday(page);
         await page.locator(".question-toolbar").waitFor({ timeout: 30000 });
         await settleAnimations(page);
 
@@ -1138,7 +1180,7 @@ test("term-strip remove only unmarks unattached visit-added terms and protects f
       };
 
       await page.goto(running.server.url);
-      await page.locator('[data-usage="home.start"]').first().click({ timeout: 30000 });
+      await startToday(page);
       await page.locator(".question-toolbar").waitFor({ timeout: 30000 });
       await settleAnimations(page);
       await lastGetPromise;
@@ -1147,8 +1189,7 @@ test("term-strip remove only unmarks unattached visit-added terms and protects f
       await clickWord(page, '.flip-front[aria-hidden="false"]', lang === "en" ? "replication" : "副本");
       await waitForRevealedBack(page);
       await settleAnimations(page);
-      const termsBtn = page.locator('[data-usage="review.terms"]');
-      await enterMarkingMode(page, termsBtn);
+      await enterMarkingMode(page);
       const backSel = '.flip-back[aria-hidden="false"] .flash-prompt';
 
       // (a) Mark Term A -> complete fill (补齐这 1 个词) -> click × in .term-strip -> TermListDialog & card link stay intact.
@@ -1224,7 +1265,7 @@ test("term-strip remove only unmarks unattached visit-added terms and protects f
       const seenHl = await highlightCount(page, "study-term-seen");
       if (seenHl >= 0) assert.ok(seenHl >= 1, `${tag}: Card 2 paints study-term-seen for historical termC`);
 
-      await enterMarkingMode(page, termsBtn);
+      await enterMarkingMode(page);
       await clickWord(page, ".question-card .question", termC, 0);
       assert.deepEqual(await chipTexts(page), [termC], `${tag}: historical termC staged into strip`);
 
@@ -1480,7 +1521,7 @@ test("term strip clears only filled terms on done, preserves mid-task marks, and
       const k2TermB = lang === "en" ? "snapshotting" : "检查点";
 
       await page.goto(running.server.url);
-      await page.locator('[data-usage="home.start"]').first().click({ timeout: 30000 });
+      await startToday(page);
       await page.locator(".question-toolbar").waitFor({ timeout: 30000 });
       await settleAnimations(page);
       await lastGetPromise;
@@ -1489,8 +1530,7 @@ test("term strip clears only filled terms on done, preserves mid-task marks, and
       await clickWord(page, '.flip-front[aria-hidden="false"]', lang === "en" ? "protocols" : "分布式");
       await waitForRevealedBack(page);
       await settleAnimations(page);
-      const termsBtn = page.locator('[data-usage="review.terms"]');
-      await enterMarkingMode(page, termsBtn);
+      await enterMarkingMode(page);
       const backSel = '.flip-back[aria-hidden="false"] .flash-prompt';
 
       // 1. Mark 2 terms -> 补齐 -> done -> strip disappears, pale highlight remains, 生词表 keeps both, 0 unmark calls.
@@ -1557,7 +1597,7 @@ test("term strip clears only filled terms on done, preserves mid-task marks, and
       assert.equal(await page.locator(WORD_STRIP).count(), 0, `${tag}: Card 2 starts with no strip`);
 
       // 2. Mark term A -> click 补齐 -> while running, mark term B -> on done, A clears while B stays and count reads 1.
-      await enterMarkingMode(page, termsBtn);
+      await enterMarkingMode(page);
       const qSel = ".question-card .question";
       if (lang === "zh") await dragPhrase(page, qSel, k2TermA, 0);
       else await clickWord(page, qSel, k2TermA, 0);
@@ -1860,7 +1900,11 @@ test("More menu › 生词表… opens TermListDialog with 0 marked terms on fla
         await assertMoreMenuOpensTermList(`${tag}-self-paced-flashcard`);
 
         // 5. Return to library and open an uncategorized deck (no course) -> 更多 omits 生词表….
-        await page.locator(".review-return").click();
+        // This browse run has no return of its own: while the earlier question's practice is still open, the top bar's one return (#1751, #1752) belongs
+        // to that question, so the way back to the library is the sidebar (a return that went to the interrupted question would not be this step).
+        const ownReturn = page.locator(".review-return");
+        if (await ownReturn.count()) await ownReturn.click();
+        else await (await revealNavRow(page, "library")).click();
         const showOtherBtn = page.locator(".show-other-courses").first();
         await showOtherBtn.waitFor({ state: "visible", timeout: 15000 });
         await showOtherBtn.click();
@@ -1921,7 +1965,7 @@ test("filled candidate term stays excluded from dashed candidates and keeps only
       });
 
       await page.goto(running.server.url);
-      await page.locator('[data-usage="home.start"]').first().click({ timeout: 30000 });
+      await startToday(page);
       await page.locator(".question-toolbar").waitFor({ timeout: 30000 });
       await settleAnimations(page);
       await lastGetPromise;
@@ -2248,7 +2292,7 @@ test("candidate terms behavioral guards: flashcard 1/4, right quiz, cache revisi
         if (req.url().endsWith("/api/call") && (req.postData() || "").includes('"card.terms"')) cardTermsCalls += 1;
       });
       await page.goto(running.server.url);
-      await page.locator('[data-usage="home.start"]').first().click({ timeout: 30000 });
+      await startToday(page);
       await page.locator(".flashcard").waitFor({ state: "visible", timeout: 30000 });
       await settleAnimations(page);
 
@@ -2283,7 +2327,7 @@ test("candidate terms behavioral guards: flashcard 1/4, right quiz, cache revisi
       });
 
       await page.goto(running.server.url);
-      await page.locator('[data-usage="home.start"]').first().click({ timeout: 30000 });
+      await startToday(page);
       await page.locator(".flashcard").waitFor({ state: "visible", timeout: 30000 });
       await settleAnimations(page);
 
@@ -2395,7 +2439,7 @@ test("candidate terms behavioral guards: flashcard 1/4, right quiz, cache revisi
       });
 
       await page.goto(running.server.url);
-      await page.locator('[data-usage="home.start"]').first().click({ timeout: 30000 });
+      await startToday(page);
       await page.locator(".options .option:not([disabled])").first().waitFor({ state: "visible", timeout: 30000 });
       await settleAnimations(page);
 
@@ -2446,7 +2490,7 @@ test("candidate terms behavioral guards: flashcard 1/4, right quiz, cache revisi
 
       await page.goto(running.server.url);
       // Persist autoTerms = ON via normal practice More menu first, without answering any card.
-      await page.locator('[data-usage="home.start"]').first().click({ timeout: 30000 });
+      await startToday(page);
       await page.locator(".question-toolbar").waitFor({ state: "visible", timeout: 30000 });
       await page.locator(".review-more-trigger").click();
       await page.locator('[data-usage="review.terms-auto"]').click();
@@ -2570,13 +2614,12 @@ test("term marking works inside inline <code> and fenced <pre><code> blocks whil
   const { context, page, errors } = await openPage(browser, running, { lang: "zh", theme: "light", width: 1280, height: 900 });
   try {
     await page.goto(running.server.url);
-    await page.locator('[data-usage="home.start"]').first().click({ timeout: 30000 });
+    await startToday(page);
     await page.locator(".question-toolbar").waitFor({ timeout: 30000 });
     await settleAnimations(page);
 
-    const termsBtn = page.locator('[data-usage="review.terms"]');
-    await termsBtn.click();
-    assert.equal(await termsBtn.getAttribute("aria-pressed"), "true", "marking mode enabled");
+    await enterMarkingMode(page);
+    assert.equal(await page.locator(".review-body.is-marking").count(), 1, "marking mode enabled");
 
     // 1. Clicking inline <code> inside an unanswered quiz option marks it without submitting the answer.
     await clickWord(page, ".options", "s1", 0);
@@ -2599,7 +2642,7 @@ test("term marking works inside inline <code> and fenced <pre><code> blocks whil
     await page.locator(".explanation .md-code-block pre.md-code code").waitFor({ state: "visible", timeout: 10000 });
     await settleAnimations(page);
 
-    await enterMarkingMode(page, termsBtn);
+    await enterMarkingMode(page);
 
     // 3. Exact repro: drag substring `intern` inside inline <code>s3.intern()</code> in disabled option's explanation.
     await dragPhrase(page, ".option-explanation", "intern", 0);
@@ -2680,7 +2723,7 @@ test("term marking works inside inline <code> and fenced <pre><code> blocks whil
     if (seenOnCard2 !== null) {
       assert.ok(seenOnCard2.some((text) => text.toLowerCase() === "intern"), `seen term highlights inside Card 2 <code> (${seenOnCard2.join(", ")})`);
     }
-    await enterMarkingMode(page, termsBtn);
+    await enterMarkingMode(page);
     await clickWord(page, '.flip-front[aria-hidden="false"] code', "intern", 0);
     assert.deepEqual(await chipTexts(page), ["intern"], "clicking pale seen term inside <code> stages it into term strip");
 
@@ -2724,7 +2767,7 @@ test("a touch tap marks a word once and the late paired click does not unmark it
   const page = await context.newPage();
   try {
     await page.goto(running.server.url);
-    await page.locator('[data-usage="home.start"]').first().click({ timeout: 30000 });
+    await startToday(page);
     await page.locator(".question-toolbar").waitFor({ timeout: 30000 });
     await settleAnimations(page);
     const front = await substringSpan(page, '.flip-front[aria-hidden="false"]', "contrapositive", 0);
