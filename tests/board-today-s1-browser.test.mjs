@@ -64,7 +64,7 @@ test('Browser E2E (#855): Today landing, quick-add, schedule chip, done-today st
   const todayRoot = page.locator('.board-today');
   await todayRoot.waitFor({ timeout: 30000 });
   assert.equal(await page.locator('.study-app').getAttribute('data-usage-area'), 'board');
-  assert.match(await todayRoot.locator('.board-today__plan').innerText(), /SA · .*距考试 25 天/);
+  assert.equal(await todayRoot.locator('.board-today__plan').count(), 0);
   assert.ok((await sideways(page)) <= 0, '1280px: no horizontal overflow');
 
   // Quick-add a card directly into Today.

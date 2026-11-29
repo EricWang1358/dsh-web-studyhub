@@ -391,7 +391,7 @@ test('TodayView & board.css: minimal=true merges AM/PM lanes into one daily list
   assert.doesNotMatch(timedMinimalHtml, /全屏专注/);
   assert.match(timedMinimalHtml, /放弃这一个/);
 
-  // When memos or an active study plan exist in minimal mode, they render quietly below main list without the right rail.
+  // Memos render quietly below the minimal-mode list without a second study plan or right rail.
   const extrasData = makeTodayBoard({
     am: [{ id: 'a1', title: 'Task 1', slot: 'am', slotDate: '2026-11-28' }],
     memos: [{ id: 'm1', title: 'Remember formula' }],
@@ -413,7 +413,7 @@ test('TodayView & board.css: minimal=true merges AM/PM lanes into one daily list
   assert.match(extrasHtml, /board-today__extras/);
   assert.match(extrasHtml, /board-memos/);
   assert.match(extrasHtml, /Remember formula/);
-  assert.match(extrasHtml, /board-upcoming/);
+  assert.doesNotMatch(extrasHtml, /board-upcoming|board-today__focus-strip/);
 
   // English render in minimal mode contains zero CJK characters.
   const enHtml = renderToday(m, { board, today, minimal: true, language: 'en' });

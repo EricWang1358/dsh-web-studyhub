@@ -19,7 +19,7 @@ const compiled = await build({
       export { default as TodayView } from './ui/board/TodayView.jsx';
       export { default as CardEditor } from './ui/board/CardEditor.jsx';
       export { default as DailyPlan } from './ui/DailyPlan.jsx';
-      export { formatTodayHeading, todayPlanLine } from './ui/board/today-header.js';
+      export { formatTodayHeading } from './ui/board/today-header.js';
       export { setUiLanguage } from './ui/i18n.js';
     `,
     resolveDir: process.cwd(),
@@ -34,7 +34,7 @@ const compiled = await build({
 });
 const uiModule = { exports: {} };
 new Function('require', 'module', 'exports', compiled.outputFiles[0].text)(require, uiModule, uiModule.exports);
-const { Board, CardEditor, DailyPlan, formatTodayHeading, todayPlanLine, setUiLanguage } = uiModule.exports;
+const { Board, CardEditor, DailyPlan, formatTodayHeading, setUiLanguage } = uiModule.exports;
 
 const han = /[㐀-鿿]/;
 const noop = () => {};
@@ -199,10 +199,8 @@ test('SSR UI: TodayView header, tabs, empty state, CardEditor plannedDate, Daily
 
   setUiLanguage('zh');
   assert.match(formatTodayHeading(today), /10/);
-  assert.equal(todayPlanLine(libraryWithPlan, today), 'Operating Systems · 课前：导入资料 · 距考试 18 天');
   setUiLanguage('en');
   assert.doesNotMatch(formatTodayHeading(today), han);
-  assert.equal(todayPlanLine(libraryWithPlan, today), 'Operating Systems · Before class: import the material · Exam in 18 days');
   setUiLanguage('zh');
 
   const populatedBoard = {
@@ -224,7 +222,7 @@ test('SSR UI: TodayView header, tabs, empty state, CardEditor plannedDate, Daily
 
   const todayHtml = render(React.createElement(Board, { state: stateOf(populatedBoard), library: libraryWithPlan, today, view: 'today' }));
   assert.match(todayHtml, /role="tablist"/);
-  for (const text of ['今日', '(1)', '全部待办', '归档', 'Operating Systems · 课前：导入资料 · 距考试 18 天', '记一条', 'Review page tables', '今天已完成 · 1', 'Set up lab VM', '还没排的待办', 'Read scheduling paper']) {
+  for (const text of ['今日', '(1)', '全部待办', '归档', '记一条', 'Review page tables', '今天已完成 · 1', 'Set up lab VM', '还没排的待办', 'Read scheduling paper']) {
     assert.ok(strip(todayHtml).includes(text), `Today view includes "${text}"`);
   }
 

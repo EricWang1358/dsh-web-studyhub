@@ -113,7 +113,6 @@ test('Browser E2E (#858): Today focus timer desktop side panel, reload recovery,
   await manualForm.getByRole('button', { name: '记录这一段' }).click();
   await manualForm.waitFor({ state: 'detached', timeout: 10000 });
   assert.match(await timerPanel.locator('.board-timer__summary').innerText(), /今日已专注 21 分钟/);
-  assert.match(await page.locator('.board-today__focus-budget-label').innerText(), /已专注 21 分钟/);
 
   assert.deepEqual(errors, []);
   await context.close();
