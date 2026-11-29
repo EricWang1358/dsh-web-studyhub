@@ -136,7 +136,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/capture.js`: contexts recording, study; 2 other lib files
 - `lib/card-content.js`: contexts authoring, coach, study; 6 other lib files
 - `lib/coach-daily.js`: contexts coach, jobs, library
-- `lib/coach.js`: contexts coach, generation, study; 11 other lib files
+- `lib/coach.js`: contexts coach, generation, library, study; 11 other lib files
 - `lib/converted-edit.js`: contexts audio, materials; 1 other lib file
 - `lib/course-active.js`: contexts generation, library; 12 other lib files
 - `lib/course-book-card-numbers.js`: contexts generation, study; 3 other lib files
