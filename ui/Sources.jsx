@@ -924,8 +924,10 @@ export default function Sources({ data, setModal, sourceForm, openAgent, onGener
   // One document (its row) or the checked ones (整理 panel) go through the same notice (ui/archive-entries.js); several have no single dialog, so permanent delete stays per document.
   const offerArchived = items => offerDocumentsArchived({ toast, items, onRemove: setRemoving,
     restore: async () => { await call('source.archive', { sourceIds: idsOfDocuments(items), archived: false }); Promise.resolve(refresh?.()).catch(() => {}); return true; },
-    // Batch archive returns focus to the button that opened the organizer.
-    focus: items.length === 1 ? rowMenu(items[0].key) : () => document.querySelector('[data-tour="sources-organize-toggle"], [data-sources-more]') });
+    // Batch archive returns focus to the button that opened the organizer — or, where a docked column keeps it inside 更多, to that 更多. Asked for in that
+    // order: one combined selector answers with whichever stands first in the header, which is 更多 even while the organizer's own button is beside it.
+    focus: items.length === 1 ? rowMenu(items[0].key)
+      : () => document.querySelector('[data-tour="sources-organize-toggle"]') || document.querySelector('[data-sources-more]') });
   const closeRemoving = () => {
     const was = removing;
     setRemoving(null);

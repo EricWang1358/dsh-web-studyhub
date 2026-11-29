@@ -16,7 +16,7 @@ import { scrubProcessEnv } from '../scripts/qa/env.mjs';
 import { revealNavRow, revealExamStep } from '../scripts/qa/nav-reveal.mjs';
 import { holdActions, openPage, settleAnimations, startLateServer, until } from '../scripts/qa/layout-late.mjs';
 import { pressHomeStart } from './helpers/home-start.mjs';
-import { isMarking, pickMarkTerms } from './helpers/mark-terms.mjs';
+import { isMarking } from './helpers/mark-terms.mjs';
 
 const SHOTS = process.env.CHAPTER_HINT_SHOTS || '';
 const COURSE = 'Systems';
@@ -223,9 +223,20 @@ async function chooseMore(page, item) {
   await page.getByRole('menuitem', { name: item }).click();
 }
 
+/* 标生词 moved into the toolbar's 更多 (#1752). Its item is a menuitemcheckbox (aria-checked), and choosing it closes the menu. */
 async function enableTermMarking(page) {
-  await page.locator('.review-more-trigger').waitFor({ timeout: 15000 });
-  if (!(await isMarking(page))) await pickMarkTerms(page);
+  const trigger = page.locator('.review-more-trigger');
+  await trigger.waitFor({ timeout: 15000 });
+  if (!(await isMarking(page))) {
+    const item = page.locator('[role="menu"] [data-usage="review.terms"]');
+    // This runs with the CPU throttled and the first answer still on its way, so the toolbar can settle after the click: a menu opened then shut (a scroll
+    // moves its trigger) is asked again rather than waited out once.
+    for (let attempt = 0; attempt < 8 && !(await item.isVisible().catch(() => false)); attempt += 1) {
+      await trigger.click({ timeout: 5000 }).catch(() => {});
+      await item.waitFor({ state: 'visible', timeout: 1500 }).catch(() => {});
+    }
+    await item.click({ timeout: 10000 });
+  }
   await page.locator('.review-body.is-marking').waitFor({ state: 'attached', timeout: 15000 });
 }
 

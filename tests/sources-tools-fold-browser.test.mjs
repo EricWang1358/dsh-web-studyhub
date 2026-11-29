@@ -199,6 +199,13 @@ test('资料 keeps filters and grouping separate from its on-demand batch organi
     await until(async () => await page.locator('.source-organize').count() === 0, 'the organizer is put away');
     await undo();
     await until(() => focused('[data-tour="sources-organize-toggle"]'), 'with the organizer put away, focus is on 批量整理');
+    // The compact header with 批量整理 still a button of its own beside 更多: the focus is the organizer's, not that of 更多, which stands first.
+    await page.setViewportSize({ width: 720, height: 900 });
+    await page.locator('.sources-page__header [data-sources-more]').waitFor();
+    await toggle.waitFor();
+    await archiveTwo();
+    await undo();
+    await until(() => focused('[data-tour="sources-organize-toggle"]'), 'compact header: the focus is on 批量整理, not on 更多');
     assert.deepEqual(errors, [], 'focus: no errors');
     await context.close();
   } finally {

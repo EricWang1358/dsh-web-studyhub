@@ -218,8 +218,9 @@ export function tourNextChapter(steps, id) {
   return steps.slice(at + 1).find((step) => step.chapter !== steps[at].chapter)?.id ?? null;
 }
 
-/** A step that came from the sidebar (the whole sidebar or one of its entries): the card also keeps off the first block of the page it opens (#1712). */
-export const opensFromNav = (step) => /^nav(-|$)/.test([step.anchor].flat()[0] || "");
+/** A step that introduces a page, so its card must also keep off that page's first block (#1712): one that lights the sidebar (all of it or an entry), or
+    one that lights the page's own heading, as the board step does (its sidebar entry is inside 更多). */
+export const opensFromNav = (step) => [step.anchor].flat().some((anchor) => /^nav(-|$)/.test(anchor || "") || /-head$/.test(anchor || ""));
 
 /** ←/→ move, Esc pauses; anything with a modifier belongs to someone else. */
 export function tourKeyAction(event) {

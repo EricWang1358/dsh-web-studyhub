@@ -449,7 +449,9 @@ test('#892: BackupSection Playwright layout & 2-step InlineConfirm restore at 12
     await page.goto(server.url);
     await page.locator('.study-app').first().waitFor({ timeout: 30000 });
 
-    // Open Settings -> Data / Backup category.
+    // Open Settings -> 课程与扩展 › 备份导入与更新. The settings list was regrouped into 常用 / 课程与扩展 / 高级 (#1753) and this category
+    // was renamed, so 「导入、计划与备份」 is only an alias now and names no visible tab: the category is found by its stable id and read
+    // by the name the learner sees, under the group heading it now sits beneath.
     const navMenu = page.locator('[data-tour="nav-menu"]').first();
     if (await navMenu.isVisible().catch(() => false)) {
       await navMenu.click();
@@ -458,9 +460,30 @@ test('#892: BackupSection Playwright layout & 2-step InlineConfirm restore at 12
     await settingsBtn.waitFor({ timeout: 20000 });
     await settingsBtn.click();
 
-    // 备份、导入与更新 are one category (the nine of ui/settings-groups.js).
-    const dataTab = page.locator('.settings-nav__item[data-category="data"]', { hasText: spec.lang === 'en' ? /Backup, import and updates/ : /备份导入与更新/ });
+    const dataTab = page.locator('.settings-nav__item[data-category="data"]').first();
     await dataTab.waitFor({ timeout: 20000 });
+    const nav = await dataTab.evaluate((button) => {
+      const heading = button.closest('.settings-nav__group')?.querySelector('.settings-nav__label');
+      const shown = (element) => Boolean(element && element.getClientRects().length > 0);
+      return {
+        name: (button.innerText || '').trim(),
+        heading: (heading?.textContent || '').trim(),
+        headingShown: shown(heading),
+        headings: [...document.querySelectorAll('.settings-nav__label')].filter(shown).map((element) => element.textContent.trim()),
+      };
+    });
+    const naming = spec.lang === 'en'
+      ? { name: 'Backup, import and updates', heading: 'Courses and extensions', headings: ['Everyday', 'Courses and extensions', 'Advanced'] }
+      : { name: '备份导入与更新', heading: '课程与扩展', headings: ['常用', '课程与扩展', '高级'] };
+    assert.equal(nav.name, naming.name, `${spec.width}x${spec.height} ${spec.lang}: the backup category keeps the name it is listed by`);
+    if (spec.width > 860) {
+      // The wide layout lists the categories under the three group headings, and 备份导入与更新 is in 课程与扩展.
+      assert.deepEqual(nav.headings, naming.headings, `${spec.width}x${spec.height} ${spec.lang}: the categories stand under 常用 / 课程与扩展 / 高级`);
+      assert.equal(nav.heading, naming.heading, `${spec.width}x${spec.height} ${spec.lang}: 备份导入与更新 sits under ${naming.heading}`);
+    } else {
+      // A phone turns the list into a strip of pills: the headings are hidden, the pills carry the names.
+      assert.equal(nav.headingShown, false, `${spec.width}x${spec.height}: the narrow strip hides the group headings`);
+    }
     await dataTab.click();
 
     const block = page.locator('.restore-points-block');

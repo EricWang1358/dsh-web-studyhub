@@ -30,7 +30,9 @@ test('the result page has its mastery line from the first draw, and late content
         assert.ok(from !== undefined && Number(to) > Number(from), `${width}px: answered well, the mastery rose: ${first.text}`);
         assert.equal(from, '0', `${width}px: three new questions start at 0%`);
         assert.equal(after.text, first.text, `${width}px: the words do not change after the first draw`);
-        assert.ok(before.line && before.hero && before.line.y > before.hero.y, `${width}px: the line is inside the score card, under its top`);
+        // #1752: the line is a part of the result card, inside it under its top and above its bottom, not a separate block below the card.
+        assert.ok(before.line && before.hero && before.line.y > before.hero.y && before.line.y + before.line.height <= before.hero.y + before.hero.height + 1,
+          `${width}px: the line stands inside the result card (${JSON.stringify({ line: before.line, hero: before.hero })})`);
         assert.ok(first.heroBelowLine < 0, `${width}px: and stood there in the first draw`);
         assert.equal(Math.round(before.hero.y - before.line.y), first.heroBelowLine, `${width}px: the score stands where it stood in the first draw`);
         assert.ok(Math.abs(after.line.y - before.line.y) <= 1, `${width}px: the line moved from ${before.line.y} to ${after.line.y}`);

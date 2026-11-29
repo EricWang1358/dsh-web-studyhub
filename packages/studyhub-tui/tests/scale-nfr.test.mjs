@@ -453,6 +453,11 @@ describe('StudyHub TUI Large-Library Scale NFR Budgets (5,000 cards / 2,000 sour
     assert.equal(oral.length, 241, 'oral: 1 aggregate choice + 240 decks with questions the interview can ask');
     assert.deepEqual(oral.filter((choice) => caseChoices.some((other) => other.id === choice.id)), [], 'no case-study deck is offered for the interview');
     assert.equal(caseChoices.length, 10, 'case: 10 case-study decks');
+    const oralDeckIds = oral.slice(1).map((c) => c.id);
+    assert.equal(oralDeckIds.length, 240, 'oral must list exactly the 240 non-case decks');
+    assert.ok(!oralDeckIds.includes('deck:deck-0'), 'case-study deck must not appear in the oral scope');
+    assert.ok(oralDeckIds.includes('deck:deck-1'), 'non-case deck must appear in the oral scope');
+    assert.equal(oral[0].hint, '4800 题', 'aggregate hint sums each deck 20 eligible questions');
   });
 
   test('5. renderMarkdown & wrapDisplay LRU cache hit speedup on repeated 200-line doc with LaTeX & code blocks', () => {

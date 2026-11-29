@@ -107,7 +107,8 @@ test('Post-answer surface & header badge budget: 1 primary 下一题, closed dis
   assert.match(insideFold, /Unpicked distractor C explanation/, 'unpicked distractor notes accessible inside disclosure');
   assert.match(insideFold, /逐步理解/, 'LearningActions accessible inside disclosure');
 
-  // (d) Header QuestionMetaBadges capped to MAX_QUESTION_META_BADGES (2) inline even when 7 metadata items exist.
+  // (d) Header QuestionMetaBadges capped to MAX_QUESTION_META_BADGES (2) inline even when several metadata items compete. Since #1752 the source page
+  // badge rides in the heading (QuestionPlace, sourceInHeading) and no longer competes here, so the six remaining items leave four in the overflow.
   const metaStart = html.indexOf('<div class="question-meta">');
   const topicStart = html.indexOf('<span class="question-meta__topic"', metaStart);
   const metaRightBeforeTopic = html.slice(html.indexOf('<div>', metaStart), topicStart);
@@ -116,7 +117,8 @@ test('Post-answer surface & header badge budget: 1 primary 下一题, closed dis
   // #1752: the source of the question is said once, in the page heading, so the card's own badges no longer count the page: 6 items, 2 inline.
   assert.match(html.slice(topicStart, topicStart + 240), /\+4/, '4 overflow metadata items summarized as +4');
   assert.equal((html.match(/data-review-place=""/g) || []).length, 1, 'one source action, in the heading');
-  assert.doesNotMatch(html, /class="[^"]*question-source-page/, 'the card does not repeat the heading source');
+  assert.match(html, /data-usage="review\.place"/, 'the source of the question is in the heading');
+  assert.doesNotMatch(html, /question-source-page/, 'the heading carries the source, so its page badge is not drawn again beside the topic');
   assert.doesNotMatch(html, /Other deck note/);
 
   // Option badges: clean A/B/C/D without trailing dot clutter.

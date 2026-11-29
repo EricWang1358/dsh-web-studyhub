@@ -480,6 +480,8 @@ describe('Issue #1856 — RoundSummary deck-scoped missedCards fallback', () => 
         }),
       );
       const clozeFrame = await tty.waitFor((s) => s.includes('Water formula is'), 2500, 'cloze fallback summary');
+      // The row tag is the FSRS-6 compact label for the stored grade; grade 4 reads "Fluent"
+      // (src/grade-scale.ts FSRS_GRADES, #1459).
       assert.match(clozeFrame, /#1 \[Fluent\] Water formula is/, 'cloze entry with empty prompt must fall back to card.cloze.text');
     } finally {
       inst.unmount();

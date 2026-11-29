@@ -18,17 +18,19 @@ after(async () => {
   await Promise.all(tempDirs.map((d) => rm(d, { recursive: true, force: true })));
 });
 
-const [intentMod, workflowMod, assistantMod, storeMod] = await Promise.all([
+const [intentMod, workflowMod, assistantMod, storeMod, gradeMod] = await Promise.all([
   import('../src/shell/assistant-intent.ts'),
   import('../src/shell/assistant-workflow.ts'),
   import('../src/shell/AssistantPanel.tsx'),
   import('../src/state/store.ts'),
+  import('../src/grade-scale.ts'),
 ]);
 
 const { parseAssistantIntent } = intentMod;
 const { planAssistantWorkflow, markWorkflowStepResult, formatWorkflowOutcomeSummary } = workflowMod;
 const { AssistantPanel, _resetAssistantSessionMemory } = assistantMod;
 const { useTuiStore, DEFAULT_PREFERENCES } = storeMod;
+const { gradeLabel, gradeVerdictLabel } = gradeMod;
 
 const FULL_CARD = {
   runId: 'run-1',
@@ -147,6 +149,9 @@ describe('#1444 Intent Coverage Matrix (意图覆盖表)', () => {
         // The preview says what the grade means for this one answer (#1459), and never calls one answer card mastery.
         assert.match(intent.previewMessage, /改判为 5 分（完整，本题达标）/);
         assert.doesNotMatch(intent.previewMessage, /掌握/);
+        // The two words are the shared 0–5 scale's own, so the preview cannot drift from the review page.
+        assert.ok(gradeLabel(5, 'zh') && intent.previewMessage.includes(gradeLabel(5, 'zh')), 'the shared label of grade 5');
+        assert.ok(intent.previewMessage.includes(gradeVerdictLabel(true, 'zh')), 'the shared verdict of a pass');
       },
     },
     // 9. 确认订正

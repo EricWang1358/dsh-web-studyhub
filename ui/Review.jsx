@@ -258,7 +258,8 @@ export default function Review({ session, data, shellTitle, feedback, coachProps
       run: () => openReaderForPages({ sources: data?.sources, sourceIds: run.sourceIds, openModal: study.openModal, back: true }) },
     headingSource && cardPlace && onOpenOutline && { id: "card-outline", label: ui("在总纲中查看"), run: () => onOpenOutline(cardPlace) },
     skeletonHere && openSkeleton && { id: "card-skeleton", label: ui("知识骨架"), run: () => openSkeleton(skeletonHere.id) },
-    // The menu closes on the pick: `busy` keeps the move in sight on 更多 until the sidebar has the run.
+    // In 更多 since #1752: `tip` keeps the words the header button's Tooltip had, so the learner reads what the hand-over does before choosing it. The menu
+    // closes on the pick: `busy` keeps the move in sight on 更多 until the sidebar has the run.
     host.openInSidebar && !run.complete && { id: "sidebar-run", label: ui("在右栏打开"), tip: ui("题目放到右栏，主区域回到主会话。在右栏里接着刚才做到的这一题继续。"),
       busy: movingToSidebar, disabled: movingToSidebar, run: moveToSidebar },
   ].filter(Boolean);

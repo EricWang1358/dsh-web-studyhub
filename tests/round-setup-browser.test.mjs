@@ -91,10 +91,7 @@ test('the chapter picker opens on the first click, and the home reads the plan o
           await context.tracing.start({ screenshots: true, snapshots: true });
           tracing = true;
         }
-        await page.addInitScript(() => {
-          localStorage.setItem('study-ui-language', 'en');
-          localStorage.setItem('study-daily-plan:open', 'true');
-        });
+        await page.addInitScript(() => { localStorage.setItem('study-ui-language', 'en'); });
         home = await holdActions(page, ['daily.plan.get']);
         await page.route('**/app.js', route => route.fulfill({ contentType: 'text/javascript', body: 'import("/split/app.js")' }));
         await page.route('**/app.css', route => route.fulfill({ contentType: 'text/css', body: files.get('app.css') }));
@@ -113,6 +110,7 @@ test('the chapter picker opens on the first click, and the home reads the plan o
         assert.equal(home.seen('daily.plan.get'), true, 'the daily plan request is held');
         home.release('daily.plan.get');
         await openPopover(page);
+        // The chapter list is an optional chunk: the first click must open the popover and hold until it arrives.
         const trigger = panel(page).getByRole('combobox', { name: WORDS.en.chapter });
         await trigger.click({ timeout: 10000 });
         assert.equal(await trigger.getAttribute('aria-busy'), 'true', 'the loading trigger held onto the first click');
