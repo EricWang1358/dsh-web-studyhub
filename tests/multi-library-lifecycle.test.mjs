@@ -339,7 +339,7 @@ test('100 / 1,000 / 5,000 long-job calls bound retained history, sub-quadratic c
     const mem = await settledHeap();
 
     // Each sample restores the persisted job into a brand-new lifecycle instance.
-    const restore = async () => {
+    const withColdPort = async run => {
       const coldLifecycle = createJobLifecycle(dir, createRuntimeWork());
       coldLifecycle.register(ctx, 'gen.v1', {
         kind: 'generation',
@@ -359,13 +359,15 @@ test('100 / 1,000 / 5,000 long-job calls bound retained history, sub-quadratic c
       });
       const coldPort = coldLifecycle.scoped({ owner, domain: 'gen.v1', executor: dshJobExecutor(host, agent) });
       const restoreProbe = new Probe({ sizeClones: true }).install();
-      try { return await restoreProbe.measure(() => coldPort.restore('generation', { count: callCount })); }
+      try { return await restoreProbe.measure(() => run(coldPort)); }
       finally { restoreProbe.uninstall(); await coldLifecycle.dispose(); }
     };
 
     let restoreStats;
     try {
-      restoreStats = await assertAsyncCpuBudget(restore, { maxMedianMs: 5000, label: `cold restore after ${callCount} calls` });
+      restoreStats = await assertAsyncCpuBudget(port => port.restore('generation', { count: callCount }), {
+        withFixture: withColdPort, maxMedianMs: 5000, label: `cold restore after ${callCount} calls`,
+      });
     } finally {
       await lifecycle.dispose();
       await ctx.fiber.dispose();
@@ -562,7 +564,7 @@ test('polling snapshot during a 100-call and 600-call active job stays within st
   assert.ok(poll600.counts.structuredCloneChars <= 160_000, `600-call unchanged snapshot poll cloned ${poll600.counts.structuredCloneChars} chars; budget <= 160,000`);
 });
 
-async function runCancellationTeardown(t, root) {
+async function runCancellationTeardown(t, root, cancelOwner) {
   await seedLibrary(root, { sources: 8, decks: 2, cardsPerDeck: 8, runs: 1, attempts: 10, courses: 1 });
 
   const owner = Symbol('session-owner');
@@ -677,7 +679,7 @@ async function runCancellationTeardown(t, root) {
     const clock = t.mock.method(performance, 'now', () => now);
     let cancellingPromise, lateCounts;
     try {
-      cancellingPromise = runtime.cancelOwner(owner).then(() => { cancelSettled = true; });
+      cancellingPromise = cancelOwner(runtime, owner).then(() => { cancelSettled = true; });
       void cancellingPromise.catch(() => {});
       const midDiag = runtime.diagnostics();
       assert.equal(midDiag.prepTimers, 0, 'prepPending timer cleared immediately on cancelOwner');
@@ -775,7 +777,8 @@ async function runCancellationTeardown(t, root) {
 test('cancellation teardown budget: queued, running, cancelOwner, late-write fence, refused stop, and redacted diagnostics', async t => {
   const base = await createTempRoot(t, 'cancel-teardown-budget-');
   let sample = 0;
-  const { value, median } = await assertAsyncCpuBudget(() => runCancellationTeardown(t, join(base, `cancel-lib-${sample++}`)), {
+  const { value, median } = await assertAsyncCpuBudget((runtime, owner) => runtime.cancelOwner(owner), {
+    withFixture: run => runCancellationTeardown(t, join(base, `cancel-lib-${sample++}`), run),
     maxMedianMs: 500, label: 'owner cancellation teardown with held jobs',
   });
   t.diagnostic(`settled cancellation diagnostics (${median.toFixed(1)} ms median CPU): ${JSON.stringify(value)}`);
