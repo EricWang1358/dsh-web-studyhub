@@ -60,6 +60,23 @@
     .review-context__where { display: inline-flex; align-items: baseline; gap: var(--space-1); min-width: 0; }
     .review-context__more { flex: none; color: var(--text-muted); font-size: var(--fs-sm); }
     .review-context__label { color: var(--text-muted); }
+    .review-context__figure { min-width: 0; }
+    .review-context__figure .review-context__part[data-mastery-measure] {
+      display: grid;
+      font-variant-numeric: tabular-nums;
+    }
+    /* Size from the full percentage before the snapshot arrives so the question does not move when the figure updates. */
+    .review-context__part[data-mastery-measure]::after {
+      content: attr(data-mastery-measure);
+      visibility: hidden;
+    }
+    .review-context__part[data-mastery-measure] > span,
+    .review-context__part[data-mastery-measure]::after {
+      grid-area: 1 / 1;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
     .review-place__anchor,
     .review-place {
       min-width: 0;

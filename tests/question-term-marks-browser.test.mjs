@@ -207,31 +207,15 @@ const highlightTexts = (page, name) =>
 
 const covers = (a, b) => !!a && !!b && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 
-/* The 本组 figure under the practice title (RunContext) reads 未学 · N 题 / New · N questions until the library snapshot holds an answer of the group,
-   then 掌握 N% · N 题 / Mastery N% · N questions. An answer does not reload the library (useReviewSession: the snapshot catches up on the next poll,
-   or on the reload an assist request starts), so the figure changes some time after the answer, and in English at 1280 px the longer line wraps
-   and moves the question down one line (21 px). A word measured before that and clicked after it is clicked a line too high. */
-const chapterFigureShowsAnswer = (page, timeout = 30000) =>
-  page.waitForFunction(
-    () => {
-      const figure = document.querySelector("[data-review-context] .review-context__part");
-      return !figure || /\d+\s*%/.test(figure.textContent || "");
-    },
-    null,
-    { timeout },
-  );
-
 /* Grade Card 1 as 4 and wait for Card 2 (a quiz). Grading either advances by itself or leaves 下一题 to press; settle which in one wait,
    so no waiter outlives this step: one left behind pressed 下一题 the moment an answered Card 1 came back on screen (← 上一题) and carried
-   the round off to Card 2 again. Then wait until the page shows Card 1's answer in the 本组 figure, so the question no longer moves when that
-   snapshot lands: callers click words on Card 2 by position (#1214's term B was clicked a line too high on CI and never reached the strip). */
+   the round off to Card 2 again. */
 async function gradeCard1AndReachCard2(page) {
   const card2Option = page.locator(".options .option:not([disabled])").first();
   await page.locator(".grade-scale .grade").nth(4).click();
   await card2Option.or(page.locator('[data-usage="review.next"]:not([disabled])')).first().waitFor({ timeout: 15000 });
   if (!(await card2Option.isVisible())) await page.locator('[data-usage="review.next"]:not([disabled])').click();
   await card2Option.waitFor({ timeout: 15000 });
-  await chapterFigureShowsAnswer(page);
 }
 
 async function takeShot(page, name) {
