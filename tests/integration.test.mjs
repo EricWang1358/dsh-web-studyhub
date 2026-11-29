@@ -189,7 +189,8 @@ for (const kind of ["quiz", "multi", "cloze"]) for (const retryCorrect of [false
     await service.call("source.add", source);
     await service.call("draft.save", { deck: { id: "d", title: "Retry test", cards: [
       { ...q, ...card, id: "q" },
-      { ...q, ...card, id: "q2", prompt: `${card.prompt}（第二题）`, objective: `${card.objective}（第二目标）` },
+      { ...q, ...card, id: "q2", prompt: `${card.prompt}（第二题）`, objective: `${card.objective}（第二目标）`,
+        ...(kind === "cloze" ? { cloze: { ...card.cloze, text: `${card.cloze.text}（第二题）` } } : {}) },
     ] } });
     await service.call("draft.publish", { id: "d" });
     const wrong = kind === "cloze" ? { answers: { order: "乱序" } } : { selected: kind === "multi" ? ["a"] : ["b"] };

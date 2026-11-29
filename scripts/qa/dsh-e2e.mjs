@@ -235,7 +235,7 @@ export function studyPresetProblems(result, version = DSH_VERSION) {
 }
 
 export async function runDshE2e(options) {
-  const { handOffStep, pagePictureStep, seedHandOffBook } = await import("./dsh-hand-off.mjs");
+  const { handOffStep, pagePictureStep, seedHandOffBook, NEW_SESSION_LABEL } = await import("./dsh-hand-off.mjs");
   const removed = scrubProcessEnv();
   const home = join(qaRoot, "dsh-home"), documents = join(qaRoot, "dsh-documents"), packDir = join(qaRoot, "dsh-pack");
   // DSH's own default workspace under documentsDirectory; also the launch directory.
@@ -473,7 +473,7 @@ export async function runDshE2e(options) {
       for (const { key, pick } of presets) {
         const result = summary.presetChat[key] = { reply: false, error: "" };
         const requestsBefore = model.log.length;
-        await page.getByText(/^(新会话|New (chat|session))$/).first().click();
+        await page.getByText(NEW_SESSION_LABEL).first().click();
         const box = page.getByRole("textbox").last();
         await box.waitFor({ timeout: 30000 });
         if (pick) {
