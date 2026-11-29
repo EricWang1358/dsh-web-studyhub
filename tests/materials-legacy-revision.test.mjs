@@ -301,6 +301,26 @@ test('marks: starting 一次性出题 takes the waiting passages that stand and 
   assert.equal(after.queued, 0);
 });
 
+test('marks and notes: a second review moves the new mark and note with the text and keeps the stale ones apart', async t => {
+  const f = await fixture(t, TYPO);
+  await f.mark('teh principles', 'underline');
+  await f.raw('materials.annotation.save', { ...f.id, selection: await f.select('teh principles'), nodes: [node('n1')] });
+  await f.review(FIXED);
+  await f.mark('the principles', 'underline');
+  await f.raw('materials.annotation.save', { ...f.id, selection: await f.select('the principles'), nodes: [node('n2')] });
+  await f.review(`A line the second review adds.
+
+${FIXED}`);
+  const marks = await f.raw('materials.marks.list', f.id), notes = await f.raw('materials.annotation.list', f.id);
+  assert.deepEqual(marks.items.map(item => [item.status, item.selection.quote]), [['resolved', 'the principles']], 'the mark that stands moved with the text');
+  assert.deepEqual(marks.stale.flatMap(entry => entry.items.map(item => item.selection.quote)), ['teh principles'], 'the stale one is listed once');
+  assert.deepEqual(notes.items.map(item => item.id), ['n2']);
+  assert.deepEqual(notes.stale.flatMap(entry => entry.threads.flatMap(thread => thread.ids)), ['n1']);
+  assert.equal((await f.raw('materials.marks.save', { ...f.id, selection: await f.select('the principles'), style: 'underline' })).status, 'unchanged', 'the moved mark is the one that answers for the passage');
+  const written = await f.raw('materials.marks.list', f.id);
+  assert.deepEqual(written.items.map(item => [item.status, item.selection.quote]).sort(), [['resolved', 'the principles'], ['stale', 'teh principles']], 'and the same after the record was carried');
+});
+
 test('marks: a record stored by the merged code (stale marks under their position ids) still loads, stays stale, and no new mark is confused with it', async t => {
   const f = await fixture(t, TYPO);
   await f.review(FIXED);
