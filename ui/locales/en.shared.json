@@ -160,6 +160,7 @@
   "先选几句话；至少约 120 个原文字符才能出题": "Select some sentences first; about 120 characters of source text are needed to make questions",
   "一次最多选 400 句": "Select at most 400 sentences at a time",
   "已保存文字稿和课堂笔记。": "Saved the transcript and the class notes.",
+  "已保存文字稿，但没有保存课堂笔记：{0}": "Saved the transcript, but no class notes were saved: {0}",
   "已保存文字稿，但没有保存课堂笔记：没有可用的文字模型，或模型没有给出可用的笔记。": "Saved the transcript, but no class notes were saved: there is no text model to make them, or the model gave nothing usable.",
   "正在连接，还没开始听写": "Connecting; not listening yet",
   "已暂停或停止，不再听写": "Paused or stopped; not listening",
