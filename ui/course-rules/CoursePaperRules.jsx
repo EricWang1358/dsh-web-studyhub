@@ -60,8 +60,8 @@ function PaperRuleForm({ data, course, value, onChange, disabled }) {
     </Field>}
     <div className="course-rules__presets">
       <Button size="sm" variant="secondary" disabled={locked || !room || !selectedPapersExist} onClick={inspect}>{ui('估算用量')}</Button>
-      {preview && <Button size="sm" variant="secondary" disabled={locked || !room || !selectedPapersExist || Boolean(candidates)} onClick={extract}>
-        {working === 'extract' ? ui('正在提炼守则…') : ui('提炼守则')}
+      {preview && <Button size="sm" variant="secondary" busy={working === 'extract'} busyLabel={ui('正在提炼守则…')} lock={Boolean(working)} disabled={disabled || !room || !selectedPapersExist || Boolean(candidates)} onClick={extract}>
+        {ui('提炼守则')}
       </Button>}
     </div>
     {working === 'estimate' && <Hint>{ui('正在估算用量…')}</Hint>}
