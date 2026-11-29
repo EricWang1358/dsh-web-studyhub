@@ -2,17 +2,9 @@
 
 @layer study.features {
   :where(.study-app, .study-seat) {
-    /* 备考计划 on the review book page (ui/book/PlanSection.jsx): a hairline block under the book bar, never a box inside a box. The head is one wrapping row (the
-       title folds the section, the countdown, the numbers, what did not fit, 刷新); the phases, today's day (the 期末一周 day component, whose classes ui/book/book.css
-       owns), the next days and one note follow. Without a plan it is one quiet line. Tokens only; long names wrap. */
+    /* The shared disclosure keeps the reading page at one summary until the learner opens the plan. */
     .book-plan {
-      display: grid;
-      gap: var(--space-2);
       min-width: 0;
-      padding: var(--space-3);
-      border: 1px solid var(--line-soft);
-      border-radius: var(--radius);
-      background: var(--bg-raised);
       overflow-wrap: anywhere;
     }
     .book-plan--quiet {
@@ -27,22 +19,26 @@
       color: var(--text-muted);
       font-size: var(--fs-sm);
     }
-    .book-plan__head {
+    .book-plan__title {
+      flex-wrap: wrap;
+    }
+    .book-plan__title .sh-disclosure__meta,
+    .book-plan__actions {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       gap: var(--space-1) var(--space-2);
-      margin: 0;
-      min-width: 0;
     }
-    .book-plan__title {
-      font-weight: var(--fw-strong);
+    .book-plan__title .sh-disclosure__meta {
+      margin-inline-start: 0;
     }
-    .book-plan__caret {
-      transition: transform var(--dur-fast) var(--ease);
+    .book-plan__body {
+      display: grid;
+      gap: var(--space-2);
     }
-    .book-plan__title[aria-expanded='true'] .book-plan__caret {
-      transform: rotate(90deg);
+    .book-plan__help {
+      color: var(--text-muted);
+      font-size: var(--fs-sm);
     }
     .book-plan__countdown {
       font-variant-numeric: tabular-nums;
@@ -56,9 +52,6 @@
     .book-plan__date {
       color: var(--text-muted);
       font-size: var(--fs-sm);
-    }
-    .book-plan__refresh {
-      margin-inline-start: auto;
     }
     .book-plan__phases,
     .book-plan__next {
@@ -114,11 +107,6 @@
       align-items: baseline;
       gap: var(--space-1) var(--space-2);
       margin: 0;
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    :where(.study-app, .study-seat) {
-      .book-plan__caret { transition: none; }
     }
   }
 }

@@ -14,7 +14,7 @@ const m = await loadUi(`
   export { default as IndexNote } from './ui/IndexNote.jsx';
   export { default as ExtensionPanel } from './ui/ExtensionPanel.jsx';
   export { default as IndexBadge, IndexGapLine } from './ui/IndexBadge.jsx';
-  export { moreItems } from './ui/book/BookMore.jsx';
+  export { bookToolItems } from './ui/book/BookMore.jsx';
   export { indexHintFor, hintDocOf, goIndex, indexHinted, markIndexHinted, INDEX_HINT_PAGES } from './ui/index-hint.js';
   export { peekIndexCourse, clearIndexCourse } from './ui/index-focus.js';
   export { FINDER_ENTRIES } from './ui/finder/entries.js';
@@ -203,16 +203,15 @@ test('the finder says where the index is, what it does, that it is local and tok
 
 /* ---------- the sites that offer 深度定制 or a whole-book run draw the hint (the 创建题组 and 资料 pages already have the shortcut line above their list, which carries the reason) ---------- */
 
-test('更多 › 整本书 offers 先建立检索索引… just before 深度定制…, only while a big book of the course has no index', () => {
-  const labels = (state) => m.moreItems(state).filter((item) => !item.heading).map((item) => item.label);
+test('Book tools offers 先建立检索索引… only while a big book of the course has no index', () => {
+  const labels = (state) => m.bookToolItems(state).filter((item) => !item.heading).map((item) => item.label);
   assert.ok(!labels({}).includes('先建立检索索引…'));
-  const withIndex = m.moreItems({ index: true }).filter((item) => !item.heading);
+  const withIndex = m.bookToolItems({ index: true }).filter((item) => !item.heading);
   const at = withIndex.findIndex((item) => item.id === 'index');
-  assert.ok(at >= 0);
-  assert.equal(withIndex[at + 1].id, 'custom');
+  assert.ok(at >= 0, 'offered in Book tools');
   assert.equal(withIndex[at].hint, '本机 · 不耗 token');
   m.setUiLanguage('en');
-  try { assert.equal(m.moreItems({ index: true }).find((item) => item.id === 'index').label, 'Build the search index first…'); } finally { m.setUiLanguage('zh'); }
+  try { assert.equal(m.bookToolItems({ index: true }).find((item) => item.id === 'index').label, 'Build the search index first…'); } finally { m.setUiLanguage('zh'); }
 });
 
 test('the import list, the finished card, the history row and the book menu use the one shared hint, and the book page wires its menu item to the settings', async () => {

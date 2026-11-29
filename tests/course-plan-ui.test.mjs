@@ -51,7 +51,7 @@ test('the section: title, countdown, coverage, the points that did not fit, the 
   for (const part of ['备考计划', '距考试 40 天', '已学 3/8 节 · 已排 7/8 节', '1 节没排下', '基础', '10/11–11/05', '读完每一章', '冲刺', '11/06–考试',
     '学习日', '先学考得多又薄弱的 2 节（1 节样卷考过）：每节读完练 5 道，约 40 分钟。', 'H2 Availability', '去读', '练 5 道', '读完了', '已完成',
     '10/12', '复习日', '1 节 · 约 12 分钟', '休息', '模拟考', '整套模拟卷', '10/29', '刷新']) assert.ok(text.includes(part), part);
-  assert.match(html, /aria-expanded="true"/);
+  assert.match(html, /<details[^>]* open=""/);
   assert.match(html, /data-current/, 'the phase of today is marked');
   assert.equal((html.match(/>练 5 道</g) || []).length, 1, '练 5 道 only for the point with questions');
   assert.doesNotMatch(html, /book-plan__date">10\/30</, 'the next days stop before the final week');
@@ -76,9 +76,9 @@ test('inside the final-week window the daily part is 期末一周\'s: the plan k
 test('folded it is one row: the title, the countdown and the numbers; nothing below', () => {
   const html = section(answer(), { open: false });
   const text = textOf(html);
-  assert.match(html, /aria-expanded="false"/);
+  assert.doesNotMatch(html, /<details[^>]* open=""/);
   for (const part of ['备考计划', '距考试 40 天', '已学 3/8 节 · 已排 7/8 节']) assert.ok(text.includes(part), part);
-  for (const gone of ['基础', '去读', '10/12', '起是期末一周']) assert.ok(!text.includes(gone), gone);
+  for (const gone of ['基础', '去读', '10/12', '起是期末一周', '刷新']) assert.ok(!text.includes(gone), gone);
 });
 
 test('a paused or finished plan says so and lists no days; a review day looks back (翻看), a mock day offers the paper', () => {
