@@ -170,7 +170,8 @@ test('#1295-4: course-book-export preserves multi-line code newlines and indenta
     answerKey: true,
     questions: 'all',
   });
-  assert.match(exported.text, /```python\nfor x in xs:\n {4}＿＿\n```/, 'question preserves fenced code newlines and 4-space indent');
+  // In the list of questions the code sits under its item (two columns in), so the list goes on after it; the code keeps its own 4-space indent.
+  assert.match(exported.text, /- \*\*H2-Q1\*\* Fill in the block:\n\n {2}```python\n {2}for x in xs:\n {6}＿＿\n {2}```/, 'question preserves fenced code newlines and 4-space indent');
   assert.match(exported.text, /```\nif x:\n {4}print\(x\)\n```/, 'answer key preserves multi-line code blank indentation');
 });
 
