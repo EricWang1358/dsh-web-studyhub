@@ -215,7 +215,7 @@ export default function CardEditor({ card, board, baseRevision, library, today, 
           {link && (onStudyRef
             ? <Button variant="surface" className="board-meta__item" title={card.studyRef.root} onClick={() => onStudyRef(card.studyRef)}><Icon className="sh-icon--inline" name="link" /><span>{link.text}</span></Button>
             : <span className="board-meta__item"><Icon className="sh-icon--inline" name="link" /><span>{link.text}</span></span>)}
-          {practiceAction && <><Button size="sm" variant="quiet" disabled={dirty || stale || readOnly || saving}
+          {practiceAction && <><Button size="sm" variant="quiet" disabled={dirty || stale || readOnly} lock={saving} iconEnd={practiceAction.iconEnd}
             onClick={() => { setPracticeAttempted(true); practiceAction.onClick(); }}>{practiceAction.label}</Button>
             {practiceAction.summary && <span className="board-editor__subhint">{practiceAction.summary}</span>}
             {dirty && <span className="board-editor__subhint">{ui('请先保存修改再开始练习。')}</span>}</>}

@@ -12,7 +12,6 @@ lib/assist-contract.js
 lib/audio-formats.js
 lib/audio-providers.js
 lib/board-model.js
-lib/board-study-targets.js
 lib/book-flip.js
 lib/book-settings.js
 lib/card-kinds.js
@@ -28,6 +27,7 @@ lib/contexts/materials/material-practice.js
 lib/contexts/materials/unread-visuals.js
 lib/contexts/notes/markdown-fences.js
 lib/contexts/notes/note-links.js
+lib/contexts/system/board-study-targets.js
 lib/converted-document.js
 lib/course-book-ai-anchor.js
 lib/course-book-ai-text.js

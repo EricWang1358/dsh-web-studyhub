@@ -22,15 +22,11 @@
     .book-plan__title {
       flex-wrap: wrap;
     }
-    .book-plan__title .sh-disclosure__meta,
     .book-plan__actions {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       gap: var(--space-1) var(--space-2);
-    }
-    .book-plan__title .sh-disclosure__meta {
-      margin-inline-start: 0;
     }
     .book-plan__body {
       display: grid;

@@ -64,7 +64,7 @@ function WorkCompletionActions({ breakMinutes, onStartBreak, selfCheck }) {
         </Button>
       )}
       {selfCheck && (
-        <Button variant="quiet" size="sm" iconEnd="arrow-right" onClick={selfCheck.onClick}>
+        <Button variant="quiet" size="sm" iconEnd={selfCheck.iconEnd} onClick={selfCheck.onClick}>
           {selfCheck.label}
         </Button>
       )}

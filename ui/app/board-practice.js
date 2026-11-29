@@ -1,5 +1,5 @@
 import { normalizeBoardRoot } from '../../lib/board-model.js';
-import { isBoardBindingTarget } from '../../lib/board-study-targets.js';
+import { isBoardBindingTarget } from '../../lib/contexts/system/board-study-targets.js';
 import { ROUND_SIZE_LIMITS } from '../../lib/practice-settings.js';
 import { countsLine } from '../document-preview/practice/mastery-copy.js';
 import { ui, uiFormat } from '../i18n.js';
@@ -36,6 +36,7 @@ export function boardPracticeAction(app, card, { selfCheck = false } = {}) {
     if (task?.kind !== 'practice' || !task.available || task.status === 'done') return null;
     return {
       label: task.status === 'doing' ? ui('继续计划练习') : ui('开始计划练习'),
+      iconEnd: 'arrow-right',
       error: dailyPlan.error,
       onClick: () => dailyPlan.start(task.id),
     };
@@ -45,6 +46,7 @@ export function boardPracticeAction(app, card, { selfCheck = false } = {}) {
   const size = ROUND_SIZE_LIMITS.min;
   return {
     label: selfCheck ? uiFormat('收官自检（最多 {0} 题）', [Math.min(size, target.available)]) : ui('练习关联题目'),
+    iconEnd: 'arrow-right',
     summary: target.summary,
     error: app.core?.error,
     onClick: () => practiseRound(app, undefined, { extra: { boardStudyRef: ref, ...(selfCheck ? { size } : {}) } }),

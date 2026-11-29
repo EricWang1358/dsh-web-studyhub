@@ -328,7 +328,7 @@ export default function BlogNotes({ data, initialId, initialNote = null, initial
         {(editing || dirty) && writable && <Button variant="primary" disabled={!dirty || note.generation?.status === 'running'} lock={saving} onClick={save}>{ui(daily ? '保存合集' : '保存草稿')}</Button>}
         {/* A page of the sidebar: a way back only when the learner came from somewhere (#1709). An open note has 全部笔记 above its title. */}
         {onBack && <Button icon="arrow-left" onClick={() => guardLeave(() => onBack())}>{backLabel || ui('返回学习库')}</Button>}
-        {note && data.csdnHome && <Button variant="quiet" size="sm" aria-haspopup="dialog" disabled={saving} onClick={() => setDialog('publish')}>{publishLabel}</Button>}
+        {note && data.csdnHome && <Button variant="quiet" size="sm" aria-haspopup="dialog" lock={saving} onClick={() => setDialog('publish')}>{publishLabel}</Button>}
         {note && <Menu className="note-more" label={ui('更多操作')} items={[
           { id: 'publish', label: publishLabel, disabled: saving, attrs: { 'aria-haspopup': 'dialog' } },
           { id: 'delete', label: ui('删除这篇笔记'), danger: true, disabled: saving || publishing, attrs: { 'data-note-delete': '' } },

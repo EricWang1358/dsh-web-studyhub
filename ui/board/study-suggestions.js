@@ -1,4 +1,4 @@
-import { isBoardBindingTarget } from '../../lib/board-study-targets.js';
+import { isBoardBindingTarget } from '../../lib/contexts/system/board-study-targets.js';
 
 // Match names already in the open library. A task may mention a complete title or
 // deck topic inside a sentence. Typing in the picker searches the titles directly.

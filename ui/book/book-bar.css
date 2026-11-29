@@ -226,16 +226,6 @@
       font-weight: var(--fw-medium);
       overflow-wrap: anywhere;
     }
-    /* Keep routed notices below the tool list so a pending toast cannot cover its actions. */
-    .book-more__dialog .sh-dialog__toasts {
-      height: auto;
-      max-height: 33dvh;
-      overflow: auto;
-    }
-    .book-more__dialog .sh-toasts--dialog {
-      position: static;
-      padding-inline: var(--space-4);
-    }
     .book-more__tools {
       display: grid;
       gap: var(--space-1);
