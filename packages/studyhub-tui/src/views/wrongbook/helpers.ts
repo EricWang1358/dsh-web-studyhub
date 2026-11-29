@@ -2,6 +2,7 @@ import type { UiLanguage } from '../../types/contracts.js';
 import type { Tone } from '../../theme/tokens.js';
 import { t } from '../../state/store.js';
 import { gradeLabel } from '../../grade-scale.js';
+import { firstNonEmptyText, formatClozeAnswers, resolveCardPromptText } from '../../render/card-text.js';
 import type {
   ErrorReasonId,
   RecommendReason,
@@ -232,7 +233,15 @@ export function buildDetailMarkdown(
   const parts: string[] = [];
 
   parts.push(`### ${t(lang, '题干', 'Question')}`);
-  parts.push(detail?.prompt || item.prompt || t(lang, '（无题干）', '(No prompt)'));
+  parts.push(
+    resolveCardPromptText({
+      kind: detail?.kind || item.kind,
+      clozeText: detail?.cloze?.text,
+      prompt: detail?.prompt,
+      fallbackPrompt: item.prompt,
+      emptyLabel: t(lang, '（无题干）', '(No prompt)'),
+    }),
+  );
 
   if (detail) {
     parts.push('');
@@ -259,8 +268,9 @@ export function buildDetailMarkdown(
       parts.push(`- **${t(lang, '填空明细', 'Cloze Details')}**: ${blanks}`);
     }
 
-    if (detail.correctAnswer) {
-      parts.push(`- **${t(lang, '参考答案', 'Reference Answer')}**: ${detail.correctAnswer}`);
+    const referenceAnswer = firstNonEmptyText(detail.correctAnswer, formatClozeAnswers(detail.cloze?.answers));
+    if (referenceAnswer) {
+      parts.push(`- **${t(lang, '参考答案', 'Reference Answer')}**: ${referenceAnswer}`);
     }
 
     if (detail.rubric?.items?.length) {
