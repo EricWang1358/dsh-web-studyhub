@@ -1,6 +1,6 @@
 - **The desktop app no longer sends you looking for a “main chat” or DSH that it does not have.** On the desktop, handing work to the main chat already copied a prompt, but much of the wording had not followed. Those places now describe what the desktop really does; the wording inside the DSH plugin is unchanged.
   - The first-run tour no longer tells you to enter an API key in DSH; “Find a feature”, the glossary and the model setup notices are worded for the desktop too.
-  - “Record course key points” now names the button you have (“Copy prompt”), says that copying saves nothing to the course, and says what to do next.
+  - “Add course exam focus” now names the button you have (“Copy prompt”), says that copying saves nothing to the course, and says what to do next.
   - Knowledge skeletons, hands-on tasks, companion lessons, asking about a page in the reader, and the hover text and lead-in sentences of buttons now talk about copying a prompt. Where a result has to be written back to the library, they say it takes an AI that can run commands on this computer.
   - Import and PDF conversion notices about picture pages now offer only agy CLI, and the note on the “Hands-on task” question type is right on the desktop.
   - Not verified: the real desktop app and screenshots (only component rendering was tested); whether an outside AI following a copied prompt can write the result back to the library.
