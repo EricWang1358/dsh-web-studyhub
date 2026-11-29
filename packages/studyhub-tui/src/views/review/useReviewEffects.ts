@@ -4,6 +4,7 @@ import type { StudySnapshot, UiLanguage } from '../../types/contracts.js';
 import { useTuiStore } from '../../state/store.js';
 import { buildReviewWindowTitle, writeTerminalTitle } from '../../render/terminal-title.js';
 import {
+  currentDeckIdOf,
   extractUserAnswerText,
   type CardFeedbackShape,
   type CardSolutionShape,
@@ -139,7 +140,15 @@ export function useReviewEffects(p: UseReviewEffectsParams): void {
   // Round 86 Track D3: Proactive 3-wrong streak attribution banner
   useEffect(() => {
     if (!cardId || !feedback) return;
+    const rawCardDeckId = (run?.card as { deckId?: unknown } | null | undefined)?.deckId;
+    const rawEntryDeckId = (run?.entry as { deckId?: unknown } | null | undefined)?.deckId;
+    const deckId =
+      (typeof rawCardDeckId === 'string' && rawCardDeckId ? rawCardDeckId : undefined) ??
+      (typeof rawEntryDeckId === 'string' && rawEntryDeckId ? rawEntryDeckId : undefined) ??
+      currentDeckIdOf(run) ??
+      undefined;
     const next = recordReviewOutcome(wrongStreakRef.current, {
+      ...(deckId ? { deckId } : {}),
       cardId,
       prompt: String(run?.card?.prompt || ''),
       userAnswer: extractUserAnswerText(run, kind, selectedIds, clozeInputs, openDraft, lang),

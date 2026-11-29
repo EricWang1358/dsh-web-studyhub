@@ -4,7 +4,7 @@ import { closeFences, bookIndex, assignHeadingIds } from '../lib/course-book-lin
 import { headingsOf, shiftLevels } from '../lib/book-section-ops.js';
 import { definedTerms } from '../lib/course-book-lookup.js';
 import { weaveBlocks } from '../lib/course-book-ai-text.js';
-import { fenceMask, closingFence, markdownHeadings } from '../lib/contexts/notes/markdown-fences.js';
+import { codeAndMathBlocks, fenceMask, closingFence, markdownHeadings } from '../lib/contexts/notes/markdown-fences.js';
 
 /* #1029: a code fence is read the way CommonMark reads it (one helper, lib/contexts/notes/markdown-fences.js): it is closed only by a fence of the same
    character that is at least as long, and a heading may be written with an underline (setext). The book, the export and the note from a question share it. */
@@ -110,4 +110,13 @@ test('weaveBlocks keeps a paragraph that holds a ~~~ fence with a blank line and
   const woven = weaveBlocks([{ name: 'g', text }], [block]);
   const kinds = woven.parts.map(part => (part.block ? 'block' : part.text));
   assert.deepEqual(kinds, ['Intro.\n\n~~~\n```\n\nneedle words here\n~~~', 'block', 'Last.']);
+});
+
+test('codeAndMathBlocks: fences as fenceOpening/closesFence read them, math only when closed on the page, and nothing inside a block opens another', () => {
+  const blocks = lines => codeAndMathBlocks(lines).map(({ at, end, kind }) => [at, end, kind]);
+  assert.deepEqual(blocks(['```js', '$$', '```', '$$', '```', '$$']), [[0, 2, 'fence'], [3, 5, 'math']], 'a $$ in code and a ``` in math are content');
+  assert.deepEqual(blocks(['echo $$ is the PID', '## Heading']), [], 'a $$ never closed opens no block');
+  assert.deepEqual(blocks(['\\[', 'x', '\\]', '\\[1] Cormen']), [[0, 2, 'math']], 'a \\[1] citation is no opening');
+  assert.deepEqual(blocks(['text', '~~~', 'code']), [[1, 2, 'fence']], 'a fence never closed runs to the last line');
+  assert.deepEqual(blocks(['```inline```', '$$a$$', '$$a = 1$$ (`$$`)']), [], 'one-line spans open nothing');
 });
