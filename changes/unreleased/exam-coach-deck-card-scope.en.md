@@ -1,0 +1,1 @@
+- **Exam Coach keeps evidence with the question you actually answered.** Questions with the same ID in different decks keep separate practice, feedback, exposure and delayed-transfer records. Coverage and sample exposure use the current fill-in-the-blank text.

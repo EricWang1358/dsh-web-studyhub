@@ -32,6 +32,66 @@ import {
 import { StudyService } from "../lib/service.js";
 import { createFakeModel } from "../scripts/fake-model.mjs";
 
+const scopedCoachCourse = "Evidence Course";
+const coachQuote = "The coordinator manages a distributed commit and records the decision.";
+const familyForScope = (id, primaryFormat = "quiz") => ({ id, title: id, primaryFormat, quota: 2, questionsPerUnit: 1, timeBudgetSec: 90 });
+const scopedCoachCard = (id, taskFamilyId, extra = {}) => ({
+  id, taskFamilyId, kind: "quiz", topic: "Commit", objective: "Explain the coordinator", prompt: "Who records a commit decision?",
+  answer: "The coordinator", explanation: "The coordinator records it", hint: "Think of the process that decides", misconception: "A worker decides",
+  options: [{ id: "yes", text: "The coordinator", correct: true, explanation: "It decides" },
+    { id: "no", text: "A worker", correct: false, explanation: "It carries out the decision" },
+    { id: "other", text: "A reader", correct: false, explanation: "It only observes" }],
+  citations: [{ sourceId: "src", quote: coachQuote }], ...extra,
+});
+const scopedDeck = (id, cards, course = scopedCoachCourse) => ({ id, title: id, course, cards });
+const scopedCoachState = (decks, attempts) => ({ decks, attempts, sources: [{ id: "src", title: "Commit", courses: [scopedCoachCourse], text: coachQuote }] });
+const passIn = (deckId, quiz_id, timestamp = "2026-11-20T10:00:00Z") => ({ deckId, quiz_id, timestamp, assessment: "graded", grade: 4, elapsed_ms: 20_000 });
+
+test("#1841/#1842: feedback and attempts use the exact question, and only unique legacy IDs can resolve", () => {
+  const decks = [scopedDeck("A", [scopedCoachCard("same", "f1")]), scopedDeck("B", [scopedCoachCard("same", "f2")]),
+    scopedDeck("C", [scopedCoachCard("unique", "f3")]), scopedDeck("other-course", [scopedCoachCard("same", "f1")], "Other course")];
+  const state = scopedCoachState(decks, [passIn("other-course", "same"), passIn(undefined, "same"), passIn("A", "same"), passIn(undefined, "unique")]);
+  const options = { course: scopedCoachCourse, spec: { taskFamilies: ["f1", "f2", "f3"].map(id => familyForScope(id)) } };
+  const vote = (deckId) => ({ deckId, cardId: "same", vote: "down", tags: ["bad-answer"] });
+  const summarize = feedback => computeCoachEvidence({ ...state, feedback }, options);
+  const untouched = summarize([vote("other-course"), vote(undefined)]);
+  assert.deepEqual(untouched.trainingCoverage.families.map(f => [f.verifiedUsable, f.practiced]), [[1, 1], [1, 0], [1, 1]]);
+  assert.equal(untouched.capabilityEvidence.unseenIndependentPassCount, 2);
+  assert.equal(untouched.capabilityEvidence.sameItemRepeatCount, 0);
+  const own = summarize([vote("A")]);
+  assert.deepEqual(own.trainingCoverage.families.map(f => f.verifiedUsable), [0, 1, 1]);
+});
+
+test("#1841/#1842: first passes in distinct decks allow 12-hour transfer despite the same card ID", () => {
+  const decks = [scopedDeck("a|b", [scopedCoachCard("c", "f")]), scopedDeck("a", [scopedCoachCard("b|c", "f")]),
+    scopedDeck("second", [scopedCoachCard("c", "f")])];
+  const state = scopedCoachState(decks, [passIn("a|b", "c"), passIn("a", "b|c", "2026-11-20T10:05:00Z"),
+    passIn("second", "c", "2026-11-21T01:00:00Z"), passIn("a|b", "c", "2026-11-22T01:00:00Z")]);
+  const ev = computeCoachEvidence(state, { course: scopedCoachCourse, spec: { taskFamilies: [familyForScope("f")] } }).capabilityEvidence;
+  assert.equal(ev.unseenIndependentPassCount, 3);
+  assert.equal(ev.sameItemRepeatCount, 1);
+  assert.equal(ev.delayedIndependent.status, "verified");
+  assert.equal(ev.readyForExam, true);
+});
+
+test("#1841/#1842: coverage and sample exposure read the current cloze stem", () => {
+  const sample = "Current workloads depend on ＿＿ when committing across independent databases.";
+  const cloze = scopedCoachCard("same", "f", { kind: "cloze", prompt: "Outdated stem", options: [],
+    cloze: { text: sample.replace("＿＿", "{{role}}"), answers: [{ id: "role", value: "the coordinator" }] } });
+  const other = scopedCoachCard("same", "q", { prompt: "Which unrelated process schedules local threads?" });
+  const state = scopedCoachState([scopedDeck("covered", [cloze]), scopedDeck("unseen", [other])], [passIn("covered", "same"), passIn("unseen", "same")]);
+  state.sources.push({ id: "details", title: "Other materials", courses: [scopedCoachCourse], text: "# Current workloads\nThe coordinator commits the transaction." });
+  const spec = normalizeCoachSpec({ course: scopedCoachCourse, taskFamilies: [
+    { ...familyForScope("f", "cloze"), sample: { format: "cloze", stem: sample } }, familyForScope("q"),
+  ] });
+  const exposed = confirmCalibrationFamily(spec, { familyId: "f", revealSampleSolution: true, learner: {}, state, now: "2026-11-19T00:00:00Z" });
+  assert.equal(exposed.exposureReceipt.deckId, "covered");
+  const ev = computeCoachEvidence({ ...state, learner: exposed.learner }, { course: scopedCoachCourse, spec: exposed.spec });
+  assert.equal(ev.materialCoverage.coveredSections, 2);
+  assert.equal(ev.capabilityEvidence.assistedOrExposedCount, 1);
+  assert.equal(ev.capabilityEvidence.unseenIndependentPassCount, 1);
+});
+
 test("#853 open/task variants preserve open/hands-on form by default and mark too-hard / explicit downgrade as non-qualifying", async () => {
   const openCard = {
     id: "open-1",
