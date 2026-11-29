@@ -9,7 +9,7 @@ import { MasteryLine } from '../document-preview/practice/MasteryMark.jsx';
 import ModelSetupGate from '../ModelSetupGate.jsx';
 import { modelReadiness } from '../generation-status.js';
 import { displayTitle } from '../../lib/document-title.js';
-import { groupSourcesByDocument } from '../../lib/source-groups.js';
+import { canonicalSourceItemKey, groupSourcesByDocument } from '../../lib/source-groups.js';
 import { COVERAGE_DEFAULT, bookCoverage } from '../../lib/book-settings.js';
 import { outlineGapLens } from '../../lib/practice-settings.js';
 import OutlineTree from './OutlineTree.jsx';
@@ -292,9 +292,9 @@ function Organise({ book, documents, running, writing, model, quiet, coverage, g
   const choices = useMemo(() => paperChoices(documents), [documents]);
   // The papers used by default: the outline's, else the ones recognised by name (the build finds the same); the learner changes them here, and only then are they sent.
   const used = useMemo(() => (book ? book.paperList || [] : choices.filter(choice => choice.silent)), [book, choices]);
-  const [papers, setPapers] = useState(() => new Set(used.map(paper => paper.key)));
+  const [papers, setPapers] = useState(() => new Set(used.map(paper => canonicalSourceItemKey(paper.key))));
   const [changed, setChanged] = useState(false);
-  useEffect(() => { if (!changed) setPapers(new Set(used.map(paper => paper.key))); }, [used, changed]);
+  useEffect(() => { if (!changed) setPapers(new Set(used.map(paper => canonicalSourceItemKey(paper.key)))); }, [used, changed]);
   const chosen = () => (changed ? [...papers] : null);
 
   const sample = book?.notes?.sample ?? null, rest = !!book?.notes && hasUnbuiltParts(book.parts) && !book.stale;
@@ -305,7 +305,11 @@ function Organise({ book, documents, running, writing, model, quiet, coverage, g
       {actions.onOpenTask && <Button iconEnd="arrow-right" variant="link" size="sm" onClick={() => actions.onOpenTask(run.jobId)}>{ui('看进度')}</Button>}
     </p>
   );
-  const flip = (key, on) => { setChanged(true); setPapers(current => { const next = new Set(current); if (on) next.add(key); else next.delete(key); return next; }); };
+  const flip = (key, on) => {
+    const canonical = canonicalSourceItemKey(key);
+    setChanged(true);
+    setPapers(current => { const next = new Set(current); if (on) next.add(canonical); else next.delete(canonical); return next; });
+  };
   const main = quiet ? null : mainAction(book), off = busy || !model.ready;
   const bookMain = main === 'book' || main === 'update';
   // The book's sample waits (#710): its card holds the way on (生成其余, 重做样例 with the papers chosen here), so 更新全书 is not offered beside it.
@@ -343,7 +347,8 @@ function Organise({ book, documents, running, writing, model, quiet, coverage, g
         <p className="outline-papers__note">{ui('勾选的资料当作样卷：总纲会标出样卷考过的知识点。像样卷的资料默认就用上；全部不勾选就不标。')}</p>
         {book && !sample && !rest && <p className="outline-papers__note">{ui('已有复习全书时点「更新全书」：只重新对照样卷、改写考情，讲解不变。')}</p>}
         <ul className="outline-papers__list">
-          {choices.map(choice => <li key={choice.key}><Checkbox label={displayTitle(choice.title)} hint={choice.likely ? ui('像样卷') : undefined} checked={papers.has(choice.key)}
+          {choices.map(choice => <li key={choice.key}><Checkbox label={displayTitle(choice.title)} hint={choice.likely ? ui('像样卷') : undefined}
+            checked={papers.has(choice.key) || papers.has(canonicalSourceItemKey(choice.key))}
             onChange={on => flip(choice.key, on)} /></li>)}
         </ul>
       </Disclosure>}
