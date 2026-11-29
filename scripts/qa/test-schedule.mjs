@@ -17,7 +17,7 @@ export const suiteDir = () => process.env.STUDY_TEST_SUITE_DIR || join(repoRoot,
 // Options the ordered runner understands; their values are never file names. Anything else (or a file) stays with `node --test`.
 // --test-timeout there is a limit per test (node --test applies it to each whole file when files run in their own processes).
 const ORDERED_FLAGS = new Set(['--core', '--smart', '--changed', '--include-slow', '--explain', '--list', '--quarantine', '--include-quarantined']);
-const ORDERED_OPTIONS = new Set(['--test-reporter', '--test-reporter-destination', '--test-concurrency', '--test-name-pattern', '--test-skip-pattern', '--shard', '--test-timeout', '--since']);
+const ORDERED_OPTIONS = new Set(['--test-reporter', '--test-reporter-destination', '--test-concurrency', '--test-name-pattern', '--test-skip-pattern', '--shard', '--test-timeout', '--since', '--plugin']);
 const QUARANTINE_DIRECTIVE_RE = /^\/\/\s*@(quarantine|flaky)(?=$|[\s:])(.*)$/i;
 // Every Node test option that takes a value, so that the value is not taken for a file.
 const VALUE_OPTIONS = new Set([...ORDERED_OPTIONS, '--test-shard', '--test-coverage-exclude', '--test-coverage-include',

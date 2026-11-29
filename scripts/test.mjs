@@ -1,5 +1,5 @@
 /* Every test run has a fresh machine-settings home and no inherited provider credentials.
-   node scripts/test.mjs [--fast] [node --test options] [test files]
+   node scripts/test.mjs [--fast] [--plugin=NAME [--list --explain]] [node --test options] [test files]
    A plain full run measures the reader's scroll budget alone, then starts the longest remaining files first
    (scripts/qa/run-tests.mjs also limits how long one test or one file may take)
    and takes turns with other full runs on the machine
@@ -52,10 +52,12 @@ try {
   const env = { STUDY_QA_ACTION_TIMEOUT_MS: '120000', ...scrubSecrets(process.env), DSH_HOME: home, STUDY_NO_CALIBRATION: '1',
     ...(report ? { STUDY_TEST_NETWORK_REPORT_FILE: reportFile } : {}) };
   const guard = new URL('./qa/test-preload.mjs', import.meta.url).href;
+  // --list only prints what would run: it queues behind nothing and builds nothing. A --plugin run may turn out to be the full suite, so it queues like one.
+  const listing = args.includes('--list');
   // Full runs queue behind each other; a targeted or fast run does not queue but takes fewer workers while a full run is going.
   let reduced = false;
   if (process.env.STUDY_TEST_NO_LOCK !== '1') {
-    if (files || subset) reduced = !!await fullRunHolder();
+    if (files || subset || listing) reduced = !!await fullRunHolder();
     else {
       lock = await acquireFullRunLock({ signal: abort.signal, log: line => console.error(line),
         pollMs: Number(process.env.STUDY_TEST_LOCK_POLL_MS) || POLL_MS, maxWaitMs: Number(process.env.STUDY_TEST_LOCK_WAIT_MS) || MAX_WAIT_MS });
@@ -83,7 +85,7 @@ try {
           env.STUDY_TEST_SOURCE_CACHE = sourceCache;
         } catch { /* A source can move while starting a run. Use the native loader for that run. */ }
       }
-      if (ordered && (!subset || process.argv.includes('--include-slow'))) {
+      if (ordered && !listing && (!subset || process.argv.includes('--include-slow'))) {
         const previewDir = join(runDir, 'test-preview', srcDigest);
         await buildPreview({ outdir: previewDir, sourceDigest: srcDigest });
         env.STUDY_TEST_PREVIEW_DIR = previewDir;
