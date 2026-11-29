@@ -404,3 +404,45 @@ test('notes: a record stored by the merged code (stale notes under the position 
   assert.equal((await f.raw('materials.annotation.delete', { ...f.id, ids: ['n1'], stale: true })).deleted, 2, 'a stale note goes with its own answers');
   assert.deepEqual((await f.raw('materials.annotation.list', f.id)).items.map(item => item.id), ['n2']);
 });
+
+/* ---- the translations the review dropped (FU M4) ---- */
+const countOf = list => list.stale.reduce((total, entry) => total + entry.count, 0);
+
+test('translations: the panel still says how many paragraphs were not applied after the first new translation', async t => {
+  const f = await fixture(t);
+  await f.raw('materials.translation.translate', { ...f.id, scope: { sourceIds: ['rec-1'] } });
+  await f.review(AFTER);
+  assert.equal(countOf(await f.raw('materials.translation.list', f.id)), 1, 'told as soon as the text was rewritten');
+  const one = await f.raw('materials.translation.translate', { ...f.id, passages: [{ sourceId: 'rec-1', text: 'Preface line added by the review.' }] });
+  assert.equal(one.status, 'done');
+  const list = await f.raw('materials.translation.list', f.id);
+  assert.equal(countOf(list), 1, 'and still told after the learner translated something');
+  assert.equal(list.items.length, 3, 'the dropped paragraph is not one of the translations of this text: A, C and the new first line');
+  assert.ok(!list.items.some(item => item.quote.startsWith('Quality attributes')), 'its words are not in the text any more');
+});
+
+test('translations: a paragraph the review dropped gets its translation back when a later review puts the old words back, with no model call', async t => {
+  const f = await fixture(t);
+  await f.raw('materials.translation.translate', { ...f.id, scope: { sourceIds: ['rec-1'] } });
+  await f.review(AFTER);
+  await f.raw('materials.translation.translate', { ...f.id, passages: [{ sourceId: 'rec-1', text: 'Preface line added by the review.' }] });
+  const calls = model.calls;
+  await f.review(BEFORE);
+  const list = await f.raw('materials.translation.list', f.id);
+  assert.deepEqual(list.items.map(item => item.quote.slice(0, 12)).sort(), ['A CQRS desig', 'Architecture', 'Quality attr'], 'the three paragraphs of the text, translated');
+  assert.equal(countOf(list), 1, 'the new first line is the one that is not applied now');
+  assert.equal(model.calls, calls, 'nothing was sent to the model');
+});
+
+test('translations: deleting all of the translations of the text does not delete, or lose count of, the dropped ones', async t => {
+  const f = await fixture(t);
+  await f.raw('materials.translation.translate', { ...f.id, scope: { sourceIds: ['rec-1'] } });
+  await f.review(AFTER);
+  const gone = await f.raw('materials.translation.delete', { ...f.id, all: true });
+  assert.equal(gone.deleted, 2, 'A and C');
+  const restored = await f.raw('materials.translation.save', { ...f.id, restore: gone.removed });
+  assert.equal(restored.saved, 2, 'they can be put back');
+  const list = await f.raw('materials.translation.list', f.id);
+  assert.equal(list.items.length, 2);
+  assert.equal(countOf(list), 1);
+});
