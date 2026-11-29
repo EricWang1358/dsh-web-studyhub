@@ -3,6 +3,7 @@ import { Box, Text } from 'ink';
 import { KeyScope, useKeyScope } from '../../input/hooks.js';
 import type { StudySnapshot, ViewProps } from '../../types/contracts.js';
 import { t, useTuiStore } from '../../state/store.js';
+import { cardLevelLabel } from '../../grade-scale.js';
 import { atomicWriteExportText, defaultBackupFilePath, todayLocalYmd } from '../../host/atomic-write.js';
 import { tryAction } from '../../host/sample-actions.js';
 import { currentCourse } from '../../shell/data.js';
@@ -353,6 +354,15 @@ interface KpiCardProps {
   width: number;
 }
 
+/** A label-first count ("Needs practice 3", "薄弱 3 题") that does not fit gives way in the label, never in the count. */
+function truncateKeepingCount(text: string, maxCols: number, ellipsis: string): string {
+  const count = /\s\d+(?:\s*\S{0,2})$/.exec(text)?.[0] ?? '';
+  if (!count || displayWidth(text) <= maxCols) return truncateDisplay(text, maxCols, ellipsis);
+  const room = maxCols - displayWidth(count);
+  if (room <= displayWidth(ellipsis)) return truncateDisplay(text, maxCols, ellipsis);
+  return truncateDisplay(text.slice(0, -count.length), room, ellipsis) + count;
+}
+
 const KpiCard = memo(function KpiCard({ label, value, sub, tone = 'primary', width }: KpiCardProps) {
   const theme = useTheme();
   const asciiMode = useTuiStore((s) => Boolean(s.preferences.asciiMode));
@@ -375,7 +385,7 @@ const KpiCard = memo(function KpiCard({ label, value, sub, tone = 'primary', wid
         {truncateDisplay(value, inner, ell)}
       </Text>
       <Text color={theme.dim} wrap={asciiMode ? undefined : 'truncate'}>
-        {truncateDisplay(sub ?? '', inner, ell)}
+        {truncateKeepingCount(sub ?? '', inner, ell)}
       </Text>
     </Box>
   );
@@ -822,7 +832,7 @@ export const DashboardView: React.FC<ViewProps> = ({ host, width, height, isActi
       <KpiCard
         label={t(lang, '今日到期', 'Due Today')}
         value={String(dueCount)}
-        sub={t(lang, `薄弱 ${weakCount} 题`, `${weakCount} weak`)}
+        sub={`${cardLevelLabel('weak', lang)} ${weakCount}${t(lang, ' 题', '')}`}
         tone={dueCount > 0 ? 'warning' : 'success'}
         width={kpiW}
       />
@@ -878,7 +888,7 @@ export const DashboardView: React.FC<ViewProps> = ({ host, width, height, isActi
     const labelW = wide ? 14 : 11;
     const barW = Math.max(8, rightW - labelW - 12);
     const items = [
-      { label: wide ? t(lang, '新题 New', 'New') : t(lang, '新题', 'New'), count: fsrsBuckets.newCount, color: theme.info },
+      { label: wide && lang === 'zh' ? `${cardLevelLabel('new', lang)} New` : cardLevelLabel('new', lang), count: fsrsBuckets.newCount, color: theme.info },
       { label: wide ? t(lang, '学习 Learning', 'Learning') : t(lang, '学习', 'Learn'), count: fsrsBuckets.learningCount, color: theme.warning },
       { label: wide ? t(lang, '复习 Review', 'Review') : t(lang, '复习', 'Review'), count: fsrsBuckets.reviewCount, color: theme.success },
       { label: wide ? t(lang, '重学 Relearn', 'Relearn') : t(lang, '重学', 'Relearn'), count: fsrsBuckets.relearningCount, color: theme.error },

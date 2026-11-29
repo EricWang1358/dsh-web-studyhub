@@ -229,11 +229,11 @@ function levelBadgeTone(level: ReviewLevel): Tone {
 function masteryStateInfo(state: string | undefined, lang: 'zh' | 'en'): { label: string; tone: Tone } {
   switch (state) {
     case 'mastered':
-      return { label: t(lang, '已掌握', 'Mastered'), tone: 'success' };
+      return { label: cardLevelLabel('mastered', lang), tone: 'success' };
     case 'familiar':
-      return { label: t(lang, '熟悉', 'Familiar'), tone: 'primary' };
+      return { label: cardLevelLabel('familiar', lang), tone: 'primary' };
     case 'learning':
-      return { label: t(lang, '学习中', 'Learning'), tone: 'info' };
+      return { label: cardLevelLabel('learning', lang), tone: 'info' };
     case 'unlearned':
       return { label: t(lang, '未学', 'Unlearned'), tone: 'muted' };
     default:
@@ -813,9 +813,9 @@ export const SourceCoverageModal = memo(function SourceCoverageModal({
   const linkedBreakdown = useMemo(() => {
     const parts: string[] = [`${linkedTotal}${t(lang, '题', 'c')}`];
     if (linkedDue > 0) parts.push(t(lang, `到期 ${linkedDue}`, `due ${linkedDue}`));
-    if (linkedWeak > 0) parts.push(t(lang, `薄弱 ${linkedWeak}`, `weak ${linkedWeak}`));
-    if (linkedFresh > 0) parts.push(t(lang, `新题 ${linkedFresh}`, `new ${linkedFresh}`));
-    if (linkedMastered > 0) parts.push(t(lang, `掌握 ${linkedMastered}`, `mast ${linkedMastered}`));
+    if (linkedWeak > 0) parts.push(`${cardLevelLabel('weak', lang)} ${linkedWeak}`);
+    if (linkedFresh > 0) parts.push(`${cardLevelLabel('new', lang)} ${linkedFresh}`);
+    if (linkedMastered > 0) parts.push(`${cardLevelLabel('mastered', lang)} ${linkedMastered}`);
     if (linkedDraftCards > 0) parts.push(t(lang, `草稿 ${linkedDraftCards}`, `draft ${linkedDraftCards}`));
     return parts.join(sep);
   }, [lang, linkedDraftCards, linkedDue, linkedFresh, linkedMastered, linkedTotal, linkedWeak, sep]);

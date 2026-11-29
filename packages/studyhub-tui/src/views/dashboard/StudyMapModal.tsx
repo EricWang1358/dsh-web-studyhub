@@ -4,6 +4,7 @@ import { useStableWindowSize } from '../../components/resize.js';
 import { useScopedInput as useInput } from '../../components/key-dispatcher.js';
 import type { HostClient, KeyHint } from '../../types/contracts.js';
 import { t, useTuiStore } from '../../state/store.js';
+import { cardLevelLabel } from '../../grade-scale.js';
 import { tryAction } from '../../host/sample-actions.js';
 import { currentCourse } from '../../shell/data.js';
 import { useShellActions } from '../../shell/actions.js';
@@ -208,15 +209,15 @@ type GraphRow =
 function levelTag(level: string | undefined, lang: 'zh' | 'en', compact: boolean): string {
   switch (level) {
     case 'mastered':
-      return compact ? t(lang, '掌', 'M') : t(lang, '掌握', 'MST');
+      return compact ? t(lang, '掌', 'M') : cardLevelLabel('mastered', lang);
     case 'familiar':
-      return compact ? t(lang, '熟', 'F') : t(lang, '熟悉', 'FAM');
+      return compact ? t(lang, '熟', 'F') : cardLevelLabel('familiar', lang);
     case 'learning':
-      return compact ? t(lang, '学', 'L') : t(lang, '学习', 'LRN');
+      return compact ? t(lang, '学', 'L') : cardLevelLabel('learning', lang);
     case 'weak':
-      return compact ? t(lang, '弱', 'W') : t(lang, '薄弱', 'WEAK');
+      return compact ? t(lang, '弱', 'W') : cardLevelLabel('weak', lang);
     default:
-      return compact ? t(lang, '新', 'N') : t(lang, '新题', 'NEW');
+      return compact ? t(lang, '新', 'N') : cardLevelLabel('new', lang);
   }
 }
 

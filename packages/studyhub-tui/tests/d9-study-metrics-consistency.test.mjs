@@ -400,6 +400,56 @@ describe('#1354 D9 Single-Source Study Metrics Consistency', () => {
     assert.ok(!frame.includes('Slain Deck'), 'Dashboard must not show slain system deck');
   });
 
+  test('5b. DashboardView names card levels like the web: FSRS 未学 row keeps its bilingual shape, English weak count reads Needs practice', async (t) => {
+    const prevState = useTuiStore.getState();
+    const snap = makeAdversarialSnapshot();
+    t.after(() => useTuiStore.setState(prevState));
+    const stubHost = {
+      mode: 'embedded',
+      call: async (action) => {
+        if (action === 'stats') return { ok: true, value: { heatmap: [], weakTopics: [], forecast: { days: [] } } };
+        if (action === 'usage.summary') return { ok: true, value: { total: { calls: 0, inputTokens: 0, outputTokens: 0 } } };
+        return { ok: true, value: {} };
+      },
+      snapshot: async () => snap,
+      getConfig: () => ({ effective: { ready: false } }),
+      close: async () => {},
+    };
+    const renderDashboard = async (language, width = 120) => {
+      useTuiStore.setState({
+        page: 'dashboard',
+        snapshot: snap,
+        preferences: { ...DEFAULT_PREFERENCES, language, asciiMode: true },
+        toasts: [],
+      });
+      const h = mountInk(React.createElement(DashboardView, { host: stubHost, width, height: 34, isActive: false }), { cols: width, rows: 34 });
+      try {
+        return await h.waitFor((s) => s.includes(language === 'zh' ? '总题数' : 'Total'), 5000, `DashboardView ${language}`);
+      } finally {
+        h.cleanup();
+      }
+    };
+
+    const zh = await renderDashboard('zh');
+    assert.ok(zh.includes('未学 New'), `wide zh FSRS rows say 未学 New next to 学习 Learning, frame:
+${zh}`);
+    assert.ok(zh.includes('学习 Learning') && !zh.includes('新题'), `no 新题 left, frame:
+${zh}`);
+
+    const en = await renderDashboard('en');
+    assert.ok(en.includes('Needs practice 3'), `English weak count reads Needs practice 3, frame:
+${en}`);
+    assert.ok(!/\b3 weak\b/.test(en), `no "3 weak" left, frame:
+${en}`);
+    // The KPI cards first show at content width 96, where the card is too narrow for the whole sub-line:
+    // the label gives way, the count stays.
+    for (const narrow of [96, 100, 103]) {
+      const frame = await renderDashboard('en', narrow);
+      assert.match(frame, /Needs[^\n|]*\.\.\. 3\b|Needs practice 3\b/, `the weak count stays visible at width ${narrow}, frame:
+${frame}`);
+    }
+  });
+
   test('6. Real StudyService library: TUI and CLI numbers equal backend studyStats / studyMap, library-wide and per course (parked courses, sub-courses, system decks)', async (t) => {
     const base = await mkdtemp(path.join(os.tmpdir(), 'studyhub-d9-real-'));
     t.after(() => rm(base, { recursive: true, force: true, maxRetries: 6, retryDelay: 50 }));
