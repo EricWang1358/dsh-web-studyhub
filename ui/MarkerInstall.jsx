@@ -4,6 +4,7 @@ import { useInjectCss } from './shared.js';
 import { Badge, Button, ConfirmDialog, Disclosure, Field, Hint, Icon, InlineMessage, JobRow, LoadingState, RadioCard, RadioCardGroup, TextInput } from './components/index.js';
 import { usePolling } from './use-polling.js';
 import { useStudy } from './study-context.jsx';
+import { hasChatHost } from './hand-off/use-hand-off.js';
 import { sizeLabel } from './mineru-flow.js';
 import { STAGES, canInstall, defaultMirror, failureHint, installMode, stageName, stageStates } from './marker-install-flow.js';
 import css from './marker-install.css';
@@ -222,7 +223,7 @@ export default function MarkerInstall({ disabled = false, markerReady = false, m
   const problem = () => {
     const code = install.error?.code || '';
     const cancelled = install.status === 'cancelled';
-    const hint = failureHint(code, { plan, python: install.python?.version || plan?.python?.version || '' });
+    const hint = failureHint(code, { plan, python: install.python?.version || plan?.python?.version || '', canChat: hasChatHost(study.host) });
     return <div className="marker-install__problem">
       <JobRow status={cancelled ? 'cancelled' : install.status === 'interrupted' ? 'interrupted' : 'failed'} title={cancelled ? ui('安装已取消') : install.status === 'interrupted' ? ui('安装被中断') : ui('Marker 没有装好')}
         meta={install.stage ? uiFormat('停在：{0}', [stageName(install.stage)]) : undefined}

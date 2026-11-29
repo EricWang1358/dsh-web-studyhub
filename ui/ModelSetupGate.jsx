@@ -3,6 +3,9 @@ import { ui, uiFormat, uiIsEnglish } from './i18n.js';
 import { Banner, Button, Hint, Icon, InlineMessage, SetupRequired } from './components/index.js';
 import { ModelSettingsContext, useModelSettingsLabel } from './ModelErrorNote.jsx';
 import { hostPart } from './host-parts.js';
+import { forHost } from './host-copy.js';
+import { hasChatHost } from './hand-off/use-hand-off.js';
+import { useStudy } from './study-context.jsx';
 
 /* "There is no AI model yet", said in one place. Every page that needs a model shows this gate instead of its own wording:
      block    a whole step is replaced by it (the submit area of a form, the model pane of Settings): why, the exact steps, the one button
@@ -172,12 +175,14 @@ const FEATURES = {
     note: ui('现在会按主题和题组名匹配材料；讲解和复述反馈前需要先配置模型。'),
   }),
   lesson: () => ({
+    desktop: { why: ui('生成讲解要调用 AI 模型。'), line: ui('生成讲解需要先配置模型。'), note: ui('生成讲解前需要先配置模型。') },
     why: ui('生成讲解要调用 AI 模型；也可以在下方请主会话补充材料。'),
     then: ui('回到这里，点「生成完整讲解」'),
     line: ui('生成讲解需要先配置模型；也可以在下方请主会话补充材料。'),
     note: ui('生成讲解前需要先配置模型；也可以在下方请主会话补充材料。'),
   }),
   skeleton: () => ({
+    desktop: { why: ui('生成知识骨架要调用 AI 模型。'), line: ui('一键生成骨架需要先配置模型。'), note: ui('生成骨架前需要先配置模型。') },
     why: ui('生成知识骨架要调用 AI 模型；也可以请主会话帮你设计骨架。'),
     then: ui('回到这里，点「一键生成本次范围的骨架」'),
     line: ui('一键生成骨架需要先配置模型；也可以请主会话帮你设计骨架。'),
@@ -212,6 +217,11 @@ const FEATURES = {
   }),
   // 弄懂 / 写进这个知识点 while reading the 复习全书 (ui/book/BookAsk.jsx); reading, editing and 发给主会话 need no model.
   bookAi: () => ({
+    desktop: {
+      why: ui('弄懂和写进这个知识点要调用 AI 模型；读书页、改书页、复制提示词不需要模型。'),
+      line: ui('弄懂和写进这个知识点需要先配置模型；复制提示词、读书页照常能用。'),
+      note: ui('读书页、改书页、复制提示词照常能用；弄懂和写进这个知识点前需要先配置模型。'),
+    },
     why: ui('弄懂和写进这个知识点要调用 AI 模型；读书页、改书页、发给主会话不需要模型。'),
     then: ui('回到书页，再选中文字点「弄懂」'),
     line: ui('弄懂和写进这个知识点需要先配置模型；发给主会话、读书页照常能用。'),
@@ -272,9 +282,9 @@ export const gateMessage = (feature = 'generate', model) => (FEATURES[feature] |
  * Other props (data-tour…) go to the outer element.
  */
 export default function ModelSetupGate({ variant = 'block', feature = 'generate', model, onOpenSettings, onRecheck, checking = false, quiet = false, className, ...rest }) {
-  const fromPage = useContext(ModelSettingsContext), label = useModelSettingsLabel();
+  const fromPage = useContext(ModelSettingsContext), label = useModelSettingsLabel(), canChat = hasChatHost(useStudy().host);
   if (model?.ready) return null;
-  const copy = (FEATURES[feature] || FEATURES.generate)(model || {}, { recheck: !!onRecheck });
+  const copy = forHost((FEATURES[feature] || FEATURES.generate)(model || {}, { recheck: !!onRecheck }), canChat);
   const handler = onOpenSettings === false ? undefined : onOpenSettings ?? fromPage ?? undefined;
   const open = handler ? { label, onClick: handler } : undefined;
   if (variant === 'compact') return <Hint tone="warning" role="status" className={className} data-model-gate="compact" {...rest}>{copy.line}{open && <>{' '}<Button variant="link" size="sm" onClick={open.onClick}>{open.label}</Button></>}</Hint>;

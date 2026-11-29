@@ -54,7 +54,7 @@ export const dailyPathArgs = (today) => practiceArgs(undefined, { fresh: false, 
  * `more` (the empty card's) waits under 其他开始方式: the home keeps one hand-off to the main chat on its surface (#1696). A handOff entry is drawn by the
  * shared 「发给主会话」 unit (ui/hand-off/), never as a link of its own; `copyLabel` is what its button says where there is no main chat and it copies.
  */
-export function buildHomePlan({ data, today, runs, runFor, activeJobs, inFocus, actions, revealActivity, revealDrafts, guidedSession }) {
+export function buildHomePlan({ data, today, runs, runFor, activeJobs, inFocus, actions, revealActivity, revealDrafts, guidedSession, canChat = true }) {
   const { start, resume, openDraft, addSource, importLibrary, generateFromSources, onCoachPractice, onWeakPoints, onCourseSettings, onAdvanceStage, onPickPages } = actions;
   const todayRun = runFor(today.scope ?? []);
   const interview = false;
@@ -170,7 +170,7 @@ export function buildHomePlan({ data, today, runs, runFor, activeJobs, inFocus, 
         action: { label: ui('开始第 ① 阶段'), run: () => generateFromSources(courseSources.map((source) => source.id)), disabled: false }, also: otherStarts };
     }
     return { kind: 'clear', eyebrow: ui('第 ① 阶段'), count: 0, unit: ui('题待学'),
-      detail: ui('还没有资料 · 导入，或请主会话起草'),
+      detail: ui(canChat ? '还没有资料 · 导入，或请主会话起草' : '还没有资料 · 导入，或复制提示词让外部 AI 起草'),
       action: { label: ui('开始第 ① 阶段'), run: openMethodOrImport || startPath, disabled: !openMethodOrImport }, also: otherStarts };
   };
   const viewPendingDrafts = revealDrafts || (openDraft && latestPendingDraft ? () => openDraft(latestPendingDraft) : undefined);

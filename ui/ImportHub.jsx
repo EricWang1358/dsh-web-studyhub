@@ -165,7 +165,7 @@ export function plainImportError(error, context) {
 /* One document through the ordinary import (a PDF, Word, text, or a converter's JSON/Markdown). `courses` is the field (the learner's choice or the
    current course); when it is empty the file's own name may name one course (ui/import-course.js), and the result says so. `convertible`: the PDF
    converters are there, so a PDF with no text can be handed to them (the hub offers it; nothing runs until the learner presses start). */
-async function importDocumentFile(file, { call, courses = [], known = [], convertible = false }) {
+async function importDocumentFile(file, { call, courses = [], known = [], convertible = false, canChat = true }) {
   const limit = documentLimit(file.name);
   if (file.size > limit) throw limitError(limit > MAX_DOCUMENT_BYTES ? IMPORT_ERROR.OFFICE_TOO_LARGE : IMPORT_ERROR.DOCUMENT_TOO_LARGE, limit);
   const filed = coursesForFile(file, { chosen: courses, known });
@@ -181,7 +181,8 @@ async function importDocumentFile(file, { call, courses = [], known = [], conver
       ? ui('没有读到可用的文字，可能是扫描件或图片。下面可以在本机解析它（带文字识别，不会上传）。')
       : ui('没有读到可用的文字，可能是扫描件或图片。请先做文字识别（OCR）再导入。'), convertible ? { scanned: true, allImages: true } : { allImages: true });
     throw permanentError(isSlideFormat(format)
-      ? ui('没有读到可用的文字，这份幻灯片里的图片不会自动识别。可以发给主会话或 agy CLI 看图，或先导出为带文字的 PDF 再导入。')
+      ? ui(canChat ? '没有读到可用的文字，这份幻灯片里的图片不会自动识别。可以发给主会话或 agy CLI 看图，或先导出为带文字的 PDF 再导入。'
+        : '没有读到可用的文字，这份幻灯片里的图片不会自动识别。可以交给 agy CLI 看图，或先导出为带文字的 PDF 再导入。')
       : ui('文件里没有可用的文字。'), isSlideFormat(format) ? { allImages: true } : {});
   }
   return { kind: 'document', title: value?.document?.title || file.name, format, documentId: value?.documentId, sourceIds,
@@ -190,16 +191,16 @@ async function importDocumentFile(file, { call, courses = [], known = [], conver
     ...(value?.repeated ? { repeated: value.repeated } : {}) };
 }
 
-async function importOne(file, { call, courses = [], known = [], audio = false, convertible = false, deckImport = true }) {
+async function importOne(file, { call, courses = [], known = [], audio = false, convertible = false, deckImport = true, canChat = true }) {
   const kind = routeImportFile(file, { audio });
   if (kind === 'audio') throw permanentError(ui('音频请在「音频 / 录音」里导入，那里会先转写成文字。'), { carry: true });
   if (kind === 'subtitle') throw permanentError(ui('字幕要在「音频 / 录音」里确认后再导入：那里会先估算用量。'), { carry: true });
   if (kind === 'legacy') throw permanentError(ui(LEGACY_MESSAGES[extensionOf(file.name)]));
   if (!kind) throw permanentError(ui('不支持这种文件。可以导入 PDF、Word、PowerPoint、Markdown、LaTeX、HTML、TXT、JSON 题组和字幕。'));
-  if (kind === 'document') return importDocumentFile(file, { call, courses, known, convertible });
+  if (kind === 'document') return importDocumentFile(file, { call, courses, known, convertible, canChat });
   const text = await file.text();
   // A converter's JSON (WP28) is a textbook, not a question deck.
-  if (kind === 'deck' && looksLikeConvertedJson(text)) return importDocumentFile(file, { call, courses, known, convertible });
+  if (kind === 'deck' && looksLikeConvertedJson(text)) return importDocumentFile(file, { call, courses, known, convertible, canChat });
   if (kind === 'deck' && !looksLikeSubtitleJson(text)) {
     if (!deckImport) throw permanentError(ui('这是题组文件，需要启用题库与出题组件后才能导入。'));
     if (file.size > MAX_DECK_BYTES) throw permanentError(ui('题组文件不能超过 2 MB。'));
@@ -220,12 +221,12 @@ async function importOne(file, { call, courses = [], known = [], audio = false, 
  * `known`: the library's courses (a file name may name one when `courses` is empty); `convertible`: PDF conversion is available.
  * An error may carry `carry` (the file belongs in the audio form), `scanned` (a PDF with no text that the converters can read) or `large`.
  */
-export async function runImport(files, { call, courses = [], known = [], audio = false, convertible = false, deckImport = true, onUpdate } = {}) {
+export async function runImport(files, { call, courses = [], known = [], audio = false, convertible = false, deckImport = true, canChat = true, onUpdate } = {}) {
   const results = [];
   for (const [index, file] of [...files].entries()) {
     onUpdate?.(index, { status: 'working' });
     try {
-      const result = await importOne(file, { call, courses, known, audio, convertible, deckImport });
+      const result = await importOne(file, { call, courses, known, audio, convertible, deckImport, canChat });
       results.push({ file, status: 'done', result });
       onUpdate?.(index, { status: 'done', result });
     } catch (error) {
@@ -243,18 +244,19 @@ export async function runImport(files, { call, courses = [], known = [], audio =
   return results;
 }
 
-/** { done, failed, documents, decks, sourceIds, conversions? } of finished imports. */
-export function importSummary(results) {
+/** { done, failed, documents, decks, sourceIds, conversions?, chatless? } of finished imports. `chatless`: this host has no main chat, so the done message offers
+    what it can do instead. */
+export function importSummary(results, { canChat = true } = {}) {
   const done = results.filter(item => item.status === 'done' && item.result);
   const of = kind => done.map(item => item.result).filter(result => result.kind === kind);
   const documents = of('document'), conversions = of('conversion');
   return { done: done.length, failed: results.filter(item => item.status === 'error').length, documents,
     decks: of('deck').map(result => result.deck), sourceIds: documents.flatMap(document => document.sourceIds),
-    ...(conversions.length ? { conversions } : {}) };
+    ...(conversions.length ? { conversions } : {}), ...(canChat ? {} : { chatless: true }) };
 }
 
 /** The confirmation toast: “已导入「X」（N 页）” and what else happened. */
-export function importDoneMessage({ documents = [], decks = [], conversions = [] } = {}) {
+export function importDoneMessage({ documents = [], decks = [], conversions = [], chatless = false } = {}) {
   const parts = [];
   if (documents.length === 1) {
     const [document] = documents;
@@ -270,13 +272,13 @@ export function importDoneMessage({ documents = [], decks = [], conversions = []
     }
     if (document.imagePages?.length) {
       parts.push(slide
-        ? uiFormat('第 {0} 张含未识别图片、图表或嵌入对象，可在阅读器发给主会话或 agy CLI', [pageListText(document.imagePages)])
-        : uiFormat('第 {0} 页含未识别图片，可在阅读器发给主会话或 agy CLI', [pageListText(document.imagePages)]));
+        ? uiFormat(chatless ? '第 {0} 张含未识别图片、图表或嵌入对象，可在阅读器复制给 agy CLI' : '第 {0} 张含未识别图片、图表或嵌入对象，可在阅读器发给主会话或 agy CLI', [pageListText(document.imagePages)])
+        : uiFormat(chatless ? '第 {0} 页含未识别图片，可在阅读器复制给 agy CLI' : '第 {0} 页含未识别图片，可在阅读器发给主会话或 agy CLI', [pageListText(document.imagePages)]));
     }
   } else if (documents.length > 1) {
     parts.push(uiFormat('已导入 {0} 份资料', [documents.length]));
     const withUnread = documents.filter(document => document.imagePages?.length || document.skippedPages?.length).length;
-    if (withUnread > 0) parts.push(uiFormat('其中 {0} 份含未识别图片或仅图片页，可在阅读器发给主会话或 agy CLI', [withUnread]));
+    if (withUnread > 0) parts.push(uiFormat(chatless ? '其中 {0} 份含未识别图片或仅图片页，可在阅读器复制给 agy CLI' : '其中 {0} 份含未识别图片或仅图片页，可在阅读器发给主会话或 agy CLI', [withUnread]));
   }
   if (decks.length === 1) parts.push(uiFormat('题组「{0}」已存为草稿（{1} 题）', [decks[0].title, decks[0].cards?.length || 0]));
   else if (decks.length > 1) parts.push(uiFormat('{0} 个题组已存为草稿', [decks.length]));
@@ -436,6 +438,25 @@ function CourseChoice({ value, focus, from, courses, onChange, disabled }) {
  * (the file is the PDF being prepared, so the caller can bring the learner back to it), resumeFile (a PDF to prepare at once, after Settings),
  * and courseFrom ('page': the course came from the page that opened the dialog).
  */
+/** A file with no readable text (all pictures): StudyHub does not read pictures itself, so it says who can, with the way to hand the file over. */
+export function AllImagesNotice({ item, courses }) {
+  const { canChat } = useHandOff();
+  return (
+    <InlineMessage tone="info" boxed title={ui('图片内容不会自动识别')}>
+      <p>{ui(canChat ? '这份文件里没有可读文字，StudyHub 不会自动识别图片。可以把文件交给主会话或 agy CLI 来读图并整理导入。'
+        : '这份文件里没有可读文字，StudyHub 不会自动识别图片。可以把文件交给 agy CLI 来读图并整理导入。')}</p>
+      <HandOff
+        id="import.file"
+        shape="secondary"
+        copyLabel="复制给 agy CLI"
+        what="让主会话按这份文件的原因读取图片内容并整理导入；文件在输入框里用 @ 选"
+        copyWhat="复制导入提示词到剪贴板，粘贴进 agy CLI 来读取这份图片文件并导入"
+        input={() => failedImportInput([item], { courses })}
+      />
+    </InlineMessage>
+  );
+}
+
 export default function ImportHub({
   data,
   course,
@@ -513,7 +534,7 @@ export default function ImportHub({
       setItems(current => current.map(item => item.id === sourceItem.id
         ? { ...item, status: 'done', error: undefined, large: undefined, scanned: undefined, result: entry }
         : item));
-      const summary = importSummary(itemsRef.current);
+      const summary = importSummary(itemsRef.current, handOff);
       await onImported?.(summary);
       if (!alive.current) return;
       const open = itemsRef.current.some(item => item.status !== 'done');
@@ -528,15 +549,15 @@ export default function ImportHub({
     if (batchHasWork) await onImported?.(summary);
     if (!alive.current) return;
     const open = itemsRef.current.some(item => item.status !== 'done');
-    if (!open) onComplete?.(importSummary(itemsRef.current));
+    if (!open) onComplete?.(importSummary(itemsRef.current, handOff));
   }
   async function run(batch) {
     setRunning(true);
-    const results = await runImport(batch.map(item => item.file), { call, courses, known, audio: audioOn, convertible, deckImport: deckImportOn,
+    const results = await runImport(batch.map(item => item.file), { call, courses, known, audio: audioOn, convertible, deckImport: deckImportOn, canChat: handOff.canChat,
       onUpdate: (index, patch) => { if (alive.current) setItems(current => current.map(item => item.id === batch[index].id ? { ...item, ...patch } : item)); } });
     if (!alive.current) return;
     setRunning(false);
-    const summary = importSummary(results);
+    const summary = importSummary(results, handOff);
     await finish(summary, summary.done > 0);
   }
   function carryToAudio(files) {
@@ -608,7 +629,7 @@ export default function ImportHub({
           title={failed > 0
             ? (finished ? uiFormat('{0} 个文件已导入，{1} 个没有导入', [finished, failed]) : uiFormat('{0} 个文件没有导入', [failed]))
             : uiFormat('{0} 个文件已导入', [finished])}
-          action={finished ? { label: ui('查看已导入的内容'), onClick: () => onComplete?.(importSummary(itemsRef.current)) } : undefined}
+          action={finished ? { label: ui('查看已导入的内容'), onClick: () => onComplete?.(importSummary(itemsRef.current, handOff)) } : undefined}
           secondary={failed > 0 && lasting ? handOff.action('import.file', () => failedImportInput(itemsRef.current, { courses }), { what: '让主会话按每个文件的原因换个办法导入；文件在输入框里用 @ 选' }) : undefined}>
           {failed > 0 ? ui('原因写在每个文件旁边。修正后可以重新拖进来。') : ui('已保存到资料，可以继续拖入更多文件，或查看已导入的内容。')}
         </InlineMessage>}
@@ -629,17 +650,7 @@ export default function ImportHub({
           jobs={data?.jobs} onOpenSettings={settingsFor} onStarted={job => conversionStarted(job, scannedItem)} showOnline why={scannedItem.error} scanned /></div>}
         {/* An all-image PPTX (or PDF when local conversion is off): explain clearly that pictures are not read automatically and offer direct handoff to 主会话 / agy CLI. */}
         {!largeItem && !scannedItem && allImagesItem && (
-          <InlineMessage tone="info" boxed title={ui('图片内容不会自动识别')}>
-            <p>{ui('这份文件里没有可读文字，StudyHub 不会自动识别图片。可以把文件交给主会话或 agy CLI 来读图并整理导入。')}</p>
-            <HandOff
-              id="import.file"
-              shape="secondary"
-              copyLabel="复制给 agy CLI"
-              what="让主会话按这份文件的原因读取图片内容并整理导入；文件在输入框里用 @ 选"
-              copyWhat="复制导入提示词到剪贴板，粘贴进 agy CLI 来读取这份图片文件并导入"
-              input={() => failedImportInput([allImagesItem], { courses })}
-            />
-          </InlineMessage>
+          <AllImagesNotice item={allImagesItem} courses={courses} />
         )}
         {staged && <>
           <Button variant="link" size="sm" icon="arrow-left" onClick={() => { setConversionOpen(false); setConversionHistory(false); setConversionFile(null); }}>{ui('返回文件导入')}</Button>

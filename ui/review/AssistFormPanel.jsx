@@ -6,6 +6,7 @@ import { HELP_CHOICES } from "../agent-prompts/card.js";
 import { FixPhraseChips, FixPhraseSave, appendFixPhrase } from "./FixPhrases.jsx";
 import { CourseRuleAdd } from "../course-rules/CourseRuleAdd.jsx";
 import { useStudyServices } from "../study-context.jsx";
+import { hasChatHost } from "../hand-off/use-hand-off.js";
 import VoiceButton from "../voice/VoiceButton.jsx";
 import { focusInputEnd, useVoiceInput } from "../voice/useVoiceInput.js";
 
@@ -60,6 +61,7 @@ export function AssistFormPanelView({
   fixPhrases, courseRules, voiceAskButton,
   reviewBodyRef, textSetterRef, copy, submitAssistAct, renderThinkingField, onClose, onOpenSocratic,
 }) {
+  const canChat = hasChatHost(useStudyServices().host);
   const [assistText, setAssistText] = React.useState(seed.text || "");
   const [thinkingNote, setThinkingNote] = React.useState("");
   const [helpChoices, setHelpChoices] = React.useState(seed.choices || []);
@@ -191,7 +193,7 @@ export function AssistFormPanelView({
         <Button size="sm" className="assist-actions__btn" onClick={onClose}>{ui("取消")}</Button>
         {mode === "ask" && voiceAskButton}
       </div>
-      {mode === "ask" && <p className="muted small">{copy.askNote()}</p>}
+      {mode === "ask" && <p className="muted small">{copy.askNote({ canChat })}</p>}
     </form>
   );
 }
