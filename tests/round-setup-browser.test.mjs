@@ -62,7 +62,7 @@ async function pickChapter(page, name) {
     try { await page.getByRole('option', { name }).click({ timeout: 10000 }); return; } catch (error) {
       if (attempt === 3) {
         const boxes = await page.evaluate(() => [...document.querySelectorAll('.round-setup__panel [role="combobox"], [role="listbox"]')]
-          .map((element) => `${element.getAttribute('role')} ${JSON.stringify(element.getBoundingClientRect())}`).join('; '));
+          .map((element) => `${element.getAttribute('role')} ${JSON.stringify(element.getBoundingClientRect())}`).join('; ')).catch(() => 'boxes not read');
         throw new Error(`the chapter option could not be picked after ${attempt} tries (${boxes}): ${error.message}`, { cause: error });
       }
       if (await list.getAttribute('aria-expanded') === 'true') await list.click();
