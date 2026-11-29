@@ -5,6 +5,7 @@ import { GENERATION_TIMEOUT_MS } from '../../../../lib/generation-limits.js';
 import { usageFromTokenUsage } from '../../../../lib/token-usage.js';
 import { reportUsage } from '../../../../lib/usage-scope.js';
 import {
+  CODEX_EFFORT_LEVELS,
   buildCodexExecArgs,
   buildCodexWrappedPrompt,
   extractCodexJsonlError,
@@ -15,6 +16,7 @@ import {
 } from '../../domain/codex-protocol.js';
 import { clipDetail } from '../../domain/redact.js';
 import { probeCliVersion } from './agy-adapter.mjs';
+import { cliEffort } from './cli-effort.mjs';
 
 const AUTH_PROBE_TIMEOUT_MS = 10_000;
 const MODELS_PROBE_TIMEOUT_MS = 15_000;
@@ -170,8 +172,7 @@ function resolveTimeoutMs(execution, defaultTimeoutMs) {
 }
 
 function resolveEffort(codexConfig, execution) {
-  const raw = execution?.reasoningEffort ?? execution?.route?.reasoningEffort ?? codexConfig.effort;
-  return typeof raw === 'string' ? raw.trim() : '';
+  return cliEffort(CODEX_EFFORT_LEVELS, execution?.reasoningEffort ?? execution?.route?.reasoningEffort, String(codexConfig.effort ?? '').trim());
 }
 
 /**

@@ -1,3 +1,4 @@
+import { acceptedEfforts, replacementEffort } from '../../../../lib/effort-rejection.js';
 import { GENERATION_TIMEOUT_MS } from '../../../../lib/generation-limits.js';
 import { usageFromTokenUsage } from '../../../../lib/token-usage.js';
 import { reportUsage } from '../../../../lib/usage-scope.js';
@@ -223,6 +224,28 @@ async function executeWithStreamFallback(executeAttempt, stream) {
   }
 }
 
+// Levels a provider refused, as lib/runtime/host-model.js keeps them on DSH: base URL/model/level -> the level it takes instead ('' = send none).
+const refusedEfforts = new Map();
+const refusedKey = (endpoint, level) => `${endpoint.baseUrl}\0${endpoint.model}\0${level}`;
+
+/**
+ * Send with `wanted`; when the provider answers 400 naming the reasoning levels it accepts (lib/effort-rejection.js), ask once more with the nearest
+ * of them and remember it for this model, so only the first call pays the round trip. The desktop has no catalog of the model's levels: the
+ * provider's own list is the levels on offer.
+ */
+async function executeWithEffortFallback(executeLevel, endpoint, wanted) {
+  const effort = refusedEfforts.get(refusedKey(endpoint, wanted)) ?? wanted;
+  try {
+    return await executeLevel(effort);
+  } catch (error) {
+    const accepted = effort && error?.status === 400 ? acceptedEfforts(error.message) : null;
+    if (!accepted || refusedEfforts.has(refusedKey(endpoint, effort))) throw error;
+    const instead = replacementEffort(effort, accepted, accepted) ?? '';
+    refusedEfforts.set(refusedKey(endpoint, effort), instead);
+    return executeLevel(instead);
+  }
+}
+
 /**
  * Create a StudyHub `complete(system, prompt, execution)` over an OpenAI-compatible `/chat/completions` endpoint.
  */
@@ -240,12 +263,11 @@ export function createOpenAiCompleteAdapter(config, {
     const callerSignal = execution?.signal;
     const { deadline, signal } = buildRequestSignal(effectiveTimeoutMs, callerSignal);
     const stream = execution?.stream !== false;
-    const effort = resolveEffort(endpoint, execution);
     const onOutput = execution?.onOutput || execution?.onChunk;
     const timeoutCtx = { callerSignal, deadline, timeoutMs: effectiveTimeoutMs };
     const callbacks = { onOutput, onReasoning: execution?.onReasoning };
 
-    const executeAttempt = (includeStreamOptions) => sendAndDecode({
+    const executeAttempt = (includeStreamOptions, effort) => sendAndDecode({
       httpFetch,
       endpoint,
       body: buildChatBody({
@@ -263,7 +285,8 @@ export function createOpenAiCompleteAdapter(config, {
       callbacks,
     });
 
-    const result = await executeWithStreamFallback(executeAttempt, stream);
+    const executeLevel = (effort) => executeWithStreamFallback((includeStreamOptions) => executeAttempt(includeStreamOptions, effort), stream);
+    const result = await executeWithEffortFallback(executeLevel, endpoint, resolveEffort(endpoint, execution));
     const usage = mapOpenAiUsage(result.usage);
     if (usage && report) report(usage, execution);
     if (!result.alreadyEmitted && onOutput) onOutput(result.text);

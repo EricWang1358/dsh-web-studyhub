@@ -1,0 +1,102 @@
+/* The desktop sidecar stands in for the DSH host (lib/runtime/host-model.js). Where the two decide the same thing (which reasoning level a call is sent
+   with, whether a light call carries an output cap, what a provider's stream says about how it ended, what a failed call cost), the desktop must
+   decide it the same way. Fake providers and fake CLI processes only: no network, no real model, no real CLI. */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { createOpenAiCompleteAdapter } from '../packages/studyhub-desktop/adapters/http/openai-adapter.mjs';
+import { createAgyCompleteAdapter } from '../packages/studyhub-desktop/adapters/cli/agy-adapter.mjs';
+import { createCodexCompleteAdapter } from '../packages/studyhub-desktop/adapters/cli/codex-adapter.mjs';
+import { createDesktopCompletePort } from '../packages/studyhub-desktop/application/complete-port.js';
+import { defaultDesktopConfig } from '../packages/studyhub-desktop/domain/config-policy.js';
+
+const OPENAI = { providerId: 'custom', baseUrl: 'https://api.example.com/v1', model: 'deepseek-reasoner', apiKey: 'sk-parity-test-1234567890' };
+
+function jsonResponse(body, status = 200) {
+  const raw = typeof body === 'string' ? body : JSON.stringify(body);
+  return { ok: status >= 200 && status < 300, status, headers: new Headers({ 'content-type': 'application/json' }), async text() { return raw; } };
+}
+
+/** A CLI process that answers at once; `args` collects the flags it was started with. */
+function cliRunner(lines) {
+  const args = [];
+  return {
+    args,
+    run: async (req) => {
+      args.push(req.args);
+      for (const line of lines) req.onStdoutLine?.(line);
+      return { code: 0, stdout: lines.join('\n'), stderr: '', timedOut: false, aborted: false, truncated: false };
+    },
+  };
+}
+const codexLines = [
+  JSON.stringify({ type: 'thread.started', thread_id: 't1' }),
+  JSON.stringify({ type: 'item.completed', item: { type: 'agent_message', text: 'OK' } }),
+  JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 10, output_tokens: 2 } }),
+];
+const agyLines = [JSON.stringify({ event: 'result', result: { status: 'SUCCESS', response: 'OK' } })];
+
+/** The desktop's complete port in a CLI mode, over the real CLI adapter and a fake process. */
+function cliPort(mode, effort) {
+  const runner = cliRunner(mode === 'codex' ? codexLines : agyLines);
+  const config = { ...defaultDesktopConfig(), mode, [mode]: { ...defaultDesktopConfig()[mode], executablePath: mode, effort } };
+  const port = createDesktopCompletePort({
+    getConfig: () => config,
+    getAgyExecutablePath: () => '',
+    getCodexExecutablePath: () => '',
+    openaiComplete: () => undefined,
+    agyComplete: (cfg, opts) => createAgyCompleteAdapter(cfg, { ...opts, runner, report: () => {} }),
+    codexComplete: (cfg, opts) => createCodexCompleteAdapter(cfg, { ...opts, runner, report: () => {} }),
+  });
+  return { complete: port.makeComplete(null, ''), runner };
+}
+const codexLevel = (args) => args.find((arg) => arg.startsWith('model_reasoning_effort='))?.match(/"(.*)"/)?.[1] ?? null;
+const agyLevel = (args) => (args.includes('--effort') ? args[args.indexOf('--effort') + 1] : null);
+
+test('a CLI keeps the reasoning level the learner chose in Settings when a call asks for "the model default"', async () => {
+  const codex = cliPort('codex', 'high');
+  await codex.complete('s', 'p', { reasoningEffort: 'default' });
+  assert.equal(codexLevel(codex.runner.args[0]), 'high', 'codex: the learner\'s level, not codex\'s own default');
+  const agy = cliPort('agy', 'max');
+  await agy.complete('s', 'p', { reasoningEffort: 'default' });
+  assert.equal(agyLevel(agy.runner.args[0]), 'max', 'agy: the learner\'s level, not agy\'s own default');
+});
+
+test('a relative strength a call asks for is mapped onto the CLI\'s levels, as DSH maps it onto the model\'s', async () => {
+  const codex = cliPort('codex', 'high');
+  await codex.complete('s', 'p', { reasoningEffort: 'lowest' });
+  await codex.complete('s', 'p', { reasoningEffort: 'highest' });
+  await codex.complete('s', 'p', { reasoningEffort: 'medium' });
+  assert.deepEqual(codex.runner.args.map(codexLevel), ['low', 'xhigh', 'medium']);
+  const agy = cliPort('agy', '');
+  await agy.complete('s', 'p', { reasoningEffort: 'lowest' });
+  await agy.complete('s', 'p', { reasoningEffort: 'something-unknown' });
+  assert.deepEqual(agy.runner.args.map(agyLevel), ['low', null], 'an unknown name leaves the level unset when the learner chose none');
+});
+
+test('an API provider that refuses the level sent is asked once more with the nearest level it names as accepted, as on DSH', async () => {
+  const sent = [];
+  const complete = createOpenAiCompleteAdapter({ ...OPENAI, reasoningEffort: 'minimal' }, {
+    report: () => {},
+    fetch: async (_url, init) => {
+      const body = JSON.parse(init.body);
+      sent.push(body.reasoning_effort);
+      if (body.reasoning_effort === 'minimal') {
+        return jsonResponse({ error: { message: 'Invalid option: expected one of "off"|"low"|"medium"|"high"', param: 'reasoning_effort' } }, 400);
+      }
+      return jsonResponse({ choices: [{ message: { content: 'answer' }, finish_reason: 'stop' }] });
+    },
+  });
+  assert.equal(await complete('s', 'p', { stream: false }), 'answer');
+  assert.deepEqual(sent, ['minimal', 'off'], 'the provider\'s own list is all the desktop knows of the levels: its nearest one is sent');
+});
+
+test('an API refusal that names no accepted levels, or another 400, is not asked again', async () => {
+  let calls = 0;
+  const complete = createOpenAiCompleteAdapter({ ...OPENAI, reasoningEffort: 'high' }, {
+    report: () => {},
+    fetch: async () => { calls += 1; return jsonResponse({ error: { message: 'context length exceeded' } }, 400); },
+  });
+  await assert.rejects(() => complete('s', 'p', { stream: false }), (error) => error.status === 400);
+  assert.equal(calls, 1);
+});

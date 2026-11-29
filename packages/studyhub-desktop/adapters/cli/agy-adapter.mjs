@@ -2,6 +2,7 @@ import { GENERATION_TIMEOUT_MS } from '../../../../lib/generation-limits.js';
 import { usageFromTokenUsage } from '../../../../lib/token-usage.js';
 import { reportUsage } from '../../../../lib/usage-scope.js';
 import {
+  AGY_EFFORT_LEVELS,
   buildAgyStreamArgs,
   buildAgyUserMessageLine,
   buildAgyWrappedPrompt,
@@ -13,6 +14,7 @@ import { agyWarmSpec } from '../../domain/agy-warm-policy.js';
 import { clipDetail } from '../../domain/redact.js';
 import { parseCliVersion } from '../../domain/shim-parser.js';
 import { createAgyWorkDir } from './agy-spare.mjs';
+import { cliEffort } from './cli-effort.mjs';
 
 const VERSION_PROBE_TIMEOUT_MS = 5_000;
 const MODELS_PROBE_TIMEOUT_MS = 15_000;
@@ -148,8 +150,7 @@ function resolveTimeoutMs(execution, defaultTimeoutMs) {
 }
 
 function resolveEffort(agyConfig, execution) {
-  const raw = execution?.reasoningEffort ?? execution?.route?.reasoningEffort ?? agyConfig.effort;
-  return typeof raw === 'string' ? raw.trim() : '';
+  return cliEffort(AGY_EFFORT_LEVELS, execution?.reasoningEffort ?? execution?.route?.reasoningEffort, String(agyConfig.effort ?? '').trim());
 }
 
 /** What one call to agy needs: its flags, the line on stdin, and the limits the runner keeps. */
