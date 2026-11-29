@@ -17,7 +17,7 @@ import { useInputCapture } from '../../components/focus.js';
 import { computeFilterBarLayout } from '../../components/layout-tokens.js';
 import { useFooterHints } from '../../components/hooks.js';
 import { useShellActions } from '../../shell/actions.js';
-import { formatOptionTag } from '../../render/card-text.js';
+import { formatOptionTag, resolveCardPromptText, resolveExportReferenceAnswer } from '../../render/card-text.js';
 import { displayWidth, truncateDisplay } from '../../render/cjk.js';
 import { tryAction } from '../../host/sample-actions.js';
 import { runOptimisticWrite } from '../../host/tx-write.js';
@@ -173,15 +173,11 @@ export function formatDraftMarkdown({
     const kind = String(c.kind || 'card').trim();
     const topic = String(c.topic || '').trim();
     const tags = [`\`${kind}\``, ...(topic ? [`\`${topic}\``] : [])].join(' ');
-    const promptText = String(c.prompt || '').trim();
-    const clozeText = String(c.cloze?.text || '').trim();
-    const stem = promptText || clozeText || t(lang, '（无题干）', '(No prompt)');
+    const stem = resolveCardPromptText({
+      kind: c.kind, prompt: c.prompt, clozeText: c.cloze?.text, emptyLabel: t(lang, '（无题干）', '(No prompt)'),
+    });
 
     lines.push('', `## ${i + 1}. ${topic || t(lang, `第 ${i + 1} 题`, `Card ${i + 1}`)}`, '', tags, '', stem);
-    if (clozeText && promptText && clozeText !== promptText) {
-      lines.push('', `**Cloze:** ${clozeText}`);
-    }
-
     const opts = Array.isArray(c.options)
       ? c.options.filter((o) => Boolean(o && (o.text || o.id)))
       : [];
@@ -192,13 +188,10 @@ export function formatDraftMarkdown({
       });
     }
 
-    const optAns = opts
-      .map((o, oi) => (o.correct ? `${formatOptionTag(o.id, oi)}. ${String(o.text ?? '').trim()}` : ''))
-      .filter(Boolean)
-      .join('; ');
-    const clozeAnswers = Array.isArray(c.cloze?.answers) ? c.cloze.answers : [];
-    const clozeAns = clozeAnswers.map((a) => String(a?.value ?? '').trim()).filter(Boolean).join('; ');
-    const ans = String(c.answer || optAns || clozeAns || c.rubric || '').trim();
+    const ans = resolveExportReferenceAnswer({
+      kind: c.kind, explicitCorrectAnswer: kind === 'cloze' ? undefined : c.answer,
+      options: opts, clozeAnswers: c.cloze?.answers, answer: c.answer, rubric: c.rubric,
+    });
     const hint = String(c.hint || '').trim();
     const expl = String(c.explanation || '').trim();
 

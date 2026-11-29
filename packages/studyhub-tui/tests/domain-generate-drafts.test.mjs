@@ -517,6 +517,8 @@ describe('Domain Generate & Drafts: Suggest, Weak Topics, Path Planner, Source F
           id: 'c2',
           kind: 'cloze',
           topic: 'Bridge',
+          prompt: 'Older stored Bridge question.',
+          answer: 'Older stored Bridge answer.',
           cloze: {
             text: '{{c1::Bridge}} decouples abstraction from {{c2::implementation}}.',
             answers: [{ id: 'c1', value: 'Bridge' }, { id: 'c2', value: 'implementation' }],
@@ -546,6 +548,7 @@ describe('Domain Generate & Drafts: Suggest, Weak Topics, Path Planner, Source F
     assert.ok(zhMd.includes('{{c1::Bridge}} decouples abstraction from {{c2::implementation}}.'));
     assert.ok(zhMd.includes('<details>\n<summary>参考答案与解析 / Answer & Explanation</summary>'));
     assert.ok(zhMd.includes('**参考答案**: Bridge; implementation'));
+    assert.doesNotMatch(zhMd, /Older stored Bridge/);
     assert.ok(zhMd.includes('**提示**: Think about snapshots.'));
     assert.ok(zhMd.includes('**解析**:\n\nMemento encapsulates state inside an opaque token.'));
     assert.ok(zhMd.includes('</details>'));
