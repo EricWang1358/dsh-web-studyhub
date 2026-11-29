@@ -12,7 +12,6 @@ import { assistantRefusal } from '../lib/assistant-boundary.js';
 import { capabilityIndex, filterCapabilities } from '../lib/runtime/tools.js';
 import { markReread } from '../lib/contexts/library/mark-reread.js';
 import { materialMasteryOf } from '../lib/material-mastery.js';
-import { groupSourcesByDocument } from '../lib/source-groups.js';
 import { groupRevision } from '../lib/document-outline.js';
 import { textHash } from '../lib/passage-translation.js';
 
@@ -155,8 +154,8 @@ test('an archived material is not offered', async t => {
 });
 
 /* The host has one event loop: the list must not hold it. A made-up library of 10 books of 500 pages (frozen, as the store shares it), 4000 questions
-   and 600 marks. The yardstick is measured in the same process (grouping the library once with its texts, what the 资料 page pays per revision), so a
-   slow machine moves both. The very first answer must check every marked book's revision once (the hash of its pages, as materials does when
+   and 600 marks. The yardstick is measured in the same process (walking every page of the library character by character, which is what grouping it
+   cost when these limits were set), so a slow machine moves both. It is the test's own work: making the grouping faster does not move the limits. The very first answer must check every marked book's revision once (the hash of its pages, as materials does when
    the book opens), so it stays under one grouping; a repeated answer costs about nothing, and the answer after 已重读 (one page of one book changed,
    the rest shared and their revisions kept) well under half of one. */
 const deepFreeze = value => { if (value && typeof value === 'object' && !Object.isFrozen(value)) { Object.freeze(value); for (const inner of Object.values(value)) deepFreeze(inner); } return value; };
@@ -182,6 +181,11 @@ function bigLibrary() {
   }
   return { revision: 1, sources, documents: [], decks, drafts: [], attempts, courses: [], settings: {} };
 }
+const walkTexts = sources => {
+  let hash = 0x811c9dc5;
+  for (let book = 0; book < 10; book++) for (const char of sources.slice(book * 500, (book + 1) * 500).map(source => source.text).join('\u0000')) hash = Math.imul(hash ^ char.codePointAt(0), 0x01000193) >>> 0;
+  return hash;
+};
 const timedCpu = fn => {
   const before = process.cpuUsage();
   const value = fn();
@@ -200,7 +204,7 @@ test('the list costs little on a large library: well under one grouping of it wh
   let state, root, yardstick, cold;
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const tryState = deepFreeze(bigLibrary()), tryRoot = `timing-guard-${attempt}`;
-    const tryYardstick = Math.max(1, Math.min(...[0, 1].map(() => timedCpu(() => groupSourcesByDocument(tryState.sources)).ms)));
+    const tryYardstick = Math.max(1, Math.min(...[0, 1].map(() => timedCpu(() => walkTexts(tryState.sources)).ms)));
     materialMasteryOf(tryState, { root: tryRoot, now }); // the snapshot of the same revision pays this before the home asks
     const tryCold = timedCpu(() => markReread(tryState, { course: 'SA', now }, { root: tryRoot }));
     assert.equal(tryCold.value.count, 3);
