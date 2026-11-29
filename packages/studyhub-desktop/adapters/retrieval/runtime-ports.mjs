@@ -57,6 +57,10 @@ async function runCandidateHeal(candidate, resolvedDshHome) {
   }
 }
 
+/** How long the search server is given to answer `initialize`. It opens its database first, and on a busy computer that is slow:
+    the installed server took 29.1 s on a PC at 87 % CPU, and the 30 s given then failed it (2026-11-29). */
+export const RETRIEVAL_START_TIMEOUT_MS = 120_000;
+
 /**
  * Create the concrete Node IO ports for `application/retrieval-runtime.js`.
  */
@@ -70,6 +74,7 @@ export function createRetrievalRuntimePorts({
   httpFetch,
   downloadPrefix = '',
   canInstallPlatform,
+  startTimeoutMs = RETRIEVAL_START_TIMEOUT_MS,
 } = {}) {
   const resolvedDshHome = dshHome || resolveDshHome({ env, home });
   const retrievalDir = join(resolvedDshHome, 'study', 'retrieval');
@@ -91,6 +96,7 @@ export function createRetrievalRuntimePorts({
       args: [candidate.serverPath, candidate.ragEntry],
       cwd: candidate.dir,
       env: buildChildEnv(env, retrievalDir, hfEndpoint),
+      initTimeoutMs: startTimeoutMs,
       ...(runner?.spawnPersistent ? { spawnPersistent: runner.spawnPersistent } : {}),
       onExit,
     });

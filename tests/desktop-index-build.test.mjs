@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import lockfile from 'proper-lockfile';
 import { createProcessRunner } from '../packages/studyhub-desktop/adapters/cli/process-runner.mjs';
-import { createRetrievalRuntimePorts } from '../packages/studyhub-desktop/adapters/retrieval/runtime-ports.mjs';
+import { RETRIEVAL_START_TIMEOUT_MS, createRetrievalRuntimePorts } from '../packages/studyhub-desktop/adapters/retrieval/runtime-ports.mjs';
 import { createRetrievalRuntime } from '../packages/studyhub-desktop/application/retrieval-runtime.js';
 import { createDesktopHost } from '../packages/studyhub-desktop/application/desktop-host.js';
 import { createInProcessJobExecutor } from '../packages/studyhub-desktop/adapters/runtime/job-executor.mjs';
@@ -29,6 +29,8 @@ const home = dirname(process.env.DB_PATH);
 mkdirSync(home, { recursive: true });
 const note = sources => appendFileSync(join(home, 'writes.jsonl'), JSON.stringify({ sources, locked: existsSync(join(home, '.index.lock')) }) + '\\n');
 const send = message => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...message }) + '\\n');
+// How long this server takes to come up, as a real one does while it loads on a busy computer.
+const slowStart = Number(process.env.FAKE_START_DELAY_MS) || 0;
 const tools = ['query_documents', 'ingest_data', 'ingest_data_batch', 'delete_file'].map(name => ({ name, description: name, inputSchema: { type: 'object', properties: {} } }));
 let buffer = '';
 process.stdin.setEncoding('utf8');
@@ -39,7 +41,7 @@ process.stdin.on('data', chunk => {
   for (const line of lines) {
     if (!line.trim()) continue;
     const message = JSON.parse(line);
-    if (message.method === 'initialize') send({ id: message.id, result: { protocolVersion: '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'fake', version: '1.0.0' } } });
+    if (message.method === 'initialize') setTimeout(() => send({ id: message.id, result: { protocolVersion: '2024-11-05', capabilities: { tools: {} }, serverInfo: { name: 'fake', version: '1.0.0' } } }), slowStart);
     else if (message.method === 'tools/list') send({ id: message.id, result: { tools } });
     else if (message.method === 'tools/call') {
       const { name, arguments: args } = message.params;
@@ -53,7 +55,7 @@ process.stdin.on('data', chunk => {
 `;
 
 /** A desktop host over a throwaway home with the stand-in search server installed and a book of PAGES pages in the library. */
-async function openDesktop(t) {
+async function openDesktop(t, { startDelayMs = 0, startTimeoutMs } = {}) {
   const root = await mkdtemp(join(tmpdir(), 'studyhub-desktop-index-build-'));
   const priorHome = process.env.DSH_HOME;
   // Undone in reverse: a held lock is given back before the host stops its search server, which leaves the folder before it is removed.
@@ -69,9 +71,9 @@ async function openDesktop(t) {
   await writeFile(join(extension, 'node_modules', 'mcp-local-rag', 'index.js'), 'module.exports = {};\n');
   await writeFile(join(extension, 'server.mjs'), FAKE_SERVER);
 
-  const env = { ...process.env, DSH_HOME: dshHome, STUDYHUB_LIBRARY: join(root, 'library'), STUDYHUB_DESKTOP_RETRIEVAL_DIR: extension };
+  const env = { ...process.env, DSH_HOME: dshHome, STUDYHUB_LIBRARY: join(root, 'library'), STUDYHUB_DESKTOP_RETRIEVAL_DIR: extension, FAKE_START_DELAY_MS: String(startDelayMs) };
   const configStore = createConfigStore({ env, home: root, documentsDir: join(root, 'Documents') });
-  const retrievalRuntime = createRetrievalRuntime(createRetrievalRuntimePorts({ env, dshHome, runner: createProcessRunner() }));
+  const retrievalRuntime = createRetrievalRuntime(createRetrievalRuntimePorts({ env, dshHome, runner: createProcessRunner(), ...(startTimeoutMs ? { startTimeoutMs } : {}) }));
   const host = await createDesktopHost({
     configStore,
     providerDiscovery: { scan: async () => [], getCached: () => [], findReadyAgyPath: () => '', findReadyCodexPath: () => '' },
@@ -115,10 +117,29 @@ async function openDesktop(t) {
     undo.push(free);
     return free;
   };
-  return { call, writes, job, reaches, holdLockElsewhere, retrievalDir };
+  return { call, host, writes, job, reaches, holdLockElsewhere, retrievalDir, retrievalRuntime };
 }
 
 const ended = run => !['running', 'idle'].includes(run.status);
+
+/* The installed server took 29.1 s to answer `initialize` on a PC at 87 % CPU (2026-11-29); the desktop gave it 30 s and then said the extension
+   was not running. */
+test('the search server is given long enough to start on a busy computer, and the limit is the one the desktop passes on', async t => {
+  assert.ok(RETRIEVAL_START_TIMEOUT_MS >= 90_000, `${RETRIEVAL_START_TIMEOUT_MS} ms`);
+  const hurried = await openDesktop(t, { startDelayMs: 1500, startTimeoutMs: 200 });
+  const refused = await hurried.host.call('retrieval.index.start', { course: 'OS' });
+  assert.equal(refused.ok, false);
+  assert.match(String(refused.error?.message ?? refused.error), /检索扩展还没有运行/);
+  // The extension is installed: the sentence must not tell the learner only to install it.
+  assert.match(String(refused.error?.message ?? refused.error), /装好了但没启动/);
+});
+
+test('a server that is slow to start but inside the limit builds the index', async t => {
+  const desktop = await openDesktop(t, { startDelayMs: 1500 });
+  await desktop.call('retrieval.index.start', { course: 'OS' });
+  const done = await desktop.reaches(ended, 'the build after a slow start');
+  assert.equal(done.status, 'complete', done.error);
+});
 
 test('a desktop index build writes every page, each write under the index lock, and does not wait for itself', async t => {
   const desktop = await openDesktop(t);
