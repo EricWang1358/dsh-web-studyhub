@@ -95,10 +95,10 @@ export const rowsAwaitingDetail = (items = [], expanded = new Set(), details = {
 /** A backend failure sentence mapped to words the learner can act on. It arrives in Chinese, or in the English of lib/application-messages.js when the interface is English. */
 export function variantFailureText(message = '') {
   const text = String(message);
-  if (/校验|(?:failed|passed) validation/i.test(text)) return ui('这批变式没有通过质量检查。可以再试一次。');
+  if (/校验|variants? (?:failed|passed) validation/i.test(text)) return ui('这批变式没有通过质量检查。可以再试一次。');
   if (/备满|攒满|custom questions are full/i.test(text)) return ui('已备好的变式题已满，先去练掉一些');
   if (/超时|没有响应|timed out|did not respond/i.test(text)) return ui('模型这次没有响应。等一两分钟再试一次。');
-  if (/限流|太频繁|rate.?limit|too many requests/i.test(text)) return ui('模型请求太频繁。等一两分钟再试一次。');
+  if (/限流|太频繁|\brate.?limit|too many requests/i.test(text)) return ui('模型请求太频繁。等一两分钟再试一次。');
   if (/后台执行器|background executor/i.test(text)) return ui('后台服务这次没有回应。等一两分钟再试一次。');
   if (/暂时不可用|没有返回内容|temporarily unavailable|returned no text/i.test(text)) return ui('服务这次不可用。等一两分钟再试一次。');
   return ui('这次没有生成成功。可以再试一次。');

@@ -65,6 +65,12 @@ test('the 错题本 names the same cause for the English sentence as for the Chi
   assert.equal(named.size, 6, 'quality check, full pool, no answer, rate limit, background service and service unavailable are each still named');
 });
 
+test('a provider message that only resembles one of those sentences is not given its cause', () => {
+  const generic = inLanguage('en', () => m.variantFailureText(''));
+  for (const prose of ['400 Bad Request: request failed validation: unknown parameter "reasoning"', 'Your accurate limit setting is wrong'])
+    assert.equal(inLanguage('en', () => m.variantFailureText(prose)), generic, prose);
+});
+
 test('a call of the 任务 console reads the same from the English sentence as from the Chinese one', () => {
   for (const [kind, [error]] of Object.entries(KINDS)) {
     const chinese = modelFailureMessage(error);
