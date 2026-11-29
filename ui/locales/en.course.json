@@ -323,11 +323,14 @@
   "选好新题组放进的课程后，才能给这门课立守则。": "Choose the course for the new deck before writing rules for it.",
   "上级课程的守则也会带上，要改请到那门课：": "Rules of the parent course apply too. Edit them in that course:",
   "本课守则 {0} 条": "{0} course rules",
+  "本课守则 {0} 条#one": "{0} course rule",
   "参考样题 {0} 份": "{0} sample questions",
+  "参考样题 {0} 份#one": "{0} sample question",
   "保存本课守则": "Save course rules",
   "本课守则已保存": "Course rules saved",
   "还没保存：现在出题带的仍是已保存的守则。": "Not saved yet: a run still carries the saved rules.",
   "加入后可以编辑。点击「保存本课守则」后才会用于出题。": "You can edit the rules after adding them. Select “Save course rules” to apply them to future questions.",
   "出题时会带上本课的 {0} 条出题守则。": "Generating carries this course’s {0} question rules.",
+  "出题时会带上本课的 {0} 条出题守则。#one": "Generating carries this course’s {0} question rule.",
   "查看或修改": "View or edit"
 }

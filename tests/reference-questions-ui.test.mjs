@@ -10,6 +10,7 @@ import { services as studyServices, withStudy } from './helpers/study-services.m
 
 const compiled = await build({ stdin: { contents: `export { default as Generate } from './ui/Generate.jsx';
   export { default as CaseCreate } from './ui/CaseCreate.jsx'; export { default as ReferenceQuestions } from './ui/ReferenceQuestions.jsx';
+  export { default as GenerateCustom } from './ui/GenerateCustom.jsx';
   export { StudyServicesContext } from './ui/study-context.jsx';
   export { setUiLanguage } from './ui/i18n.js';`, resolveDir: process.cwd() }, bundle: true, write: false,
   platform: 'node', format: 'cjs', external: ['react'], loader: { '.css': 'text' }, logLevel: 'silent' });
@@ -179,7 +180,12 @@ test('submit events send reference examples separately, while uploads open the r
   assert.equal(submitted[0].args.referenceFormat, 'strict');
   assert.equal(submitted[0].args.coverageLevel, 'standard', 'the form plans by its coverage level');
   assert.equal('count' in submitted[0].args, false, 'and sends no number of questions unless one was typed');
-  findElement(tree, node => node.type === eventComponents.ReferenceQuestions).props.onImport();
+  // The sample picker stands in 更多选项 › 定制 (#1642): draw that block from the props the page gives it, then press its upload.
+  const block = findElement(tree, node => node.type === eventComponents.GenerateCustom);
+  services.current = studyServices();
+  const drawn = eventComponents.GenerateCustom(block.props);
+  services.current = null;
+  findElement(drawn, node => node.type === eventComponents.ReferenceQuestions).props.onImport();
   assert.equal(modals[0].type, 'add');
   assert.equal(modals[0].referenceQuestions, true);
 });

@@ -30,7 +30,7 @@ function render(patch = {}, props = {}, data = {}) {
   return renderToStaticMarkup(React.createElement(m.Generate, { data: library, busy: false, running: false, act: noop, call: noop, openDraft: noop, setPage: noop, setNotice: noop,
     genSource: 'files', setGenSource: noop, gen: { ...gen, ...patch }, setGen: noop, selectedSources: ['a'], setSelectedSources: noop, setModal: noop, askInChat: noop, openModelSettings: noop, ...props }));
 }
-// The matrix of 写法 and the course's rules arrive in chunks of their own (deferredView): one render asks for them, and once they are in every render below draws them.
+// The matrix of 写法 arrives in a chunk of its own (deferredView): one render asks for it, and once it is in every render below draws it.
 render();
 await new Promise(resolve => setTimeout(resolve, 50));
 
