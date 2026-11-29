@@ -13,6 +13,7 @@ import DailyPlan from './DailyPlan.jsx';
 import ShortcutHelp from './ShortcutHelp.jsx';
 import ActionFeedback, { useNotice, reviewNoticeScope } from './ActionFeedback.jsx';
 import { useDailyPlan } from './daily-plan.js';
+import { boardPracticeAction } from './app/board-practice.js';
 import { dueSummary, isMemoCard } from '../lib/board-model.js';
 import { appearanceStyle } from './appearance-prefs.js';
 import { scienceVars } from './science-settings.js';
@@ -125,7 +126,12 @@ export default function App({ call: transportCall, host = NO_HOST }) {
     visible: ['library', 'board', 'review', 'workflows'].includes(nav.page) || readerOpen(lib.modal),
     initialSnapshot: warmEntry.warm?.dailyPlan ?? null,
     onSnapshot: (next) => warmEntry.saveDailyPlan(data?.root || connection.binding.root, next),
-    onLaunch: async (result) => { if (result.run) session.enterRun(result.run); else if (result.studyRef) await learn.openBoardReference(result.studyRef); },
+    onLaunch: async (result) => {
+      if (result.run) {
+        if (nav.page === 'board') learn.rememberContext();
+        session.enterRun(result.run);
+      } else if (result.studyRef) await learn.openBoardReference(result.studyRef);
+    },
     onChanged: () => boardState.refresh({ force: true }) });
 
   const study = useMemo(() => ({ call: core.call, act: core.act, busy: false, notify: core.notify, askInChat: core.askInChat, host,
@@ -171,10 +177,12 @@ export default function App({ call: transportCall, host = NO_HOST }) {
                         await core.refresh();
                         intents.goGenerate({ sourceIds, genPatch: { course }, remember: true });
                       } : undefined}
-                      onWarmup={pageAvailable(data, 'review') ? (course) => practiseRound(app, undefined, { course, classWarmup: true }) : undefined}
+                      onWarmup={pageAvailable(data, 'review') ? (course) => practiseRound(app, undefined, { extra: { course, classWarmup: true } }) : undefined}
                       onQueued={() => { void core.refresh().catch((failure) => core.setError(failure.message)); }} />}
                     {page === 'board' ? (
-                      <Board state={boardState} library={data} view={lib.boardView} onViewChange={set.setBoardView}
+                      <Board state={{ ...boardState, getPracticeAction: data && pageAvailable(data, 'review')
+                        ? (card, options) => boardPracticeAction(app, card, options) : undefined }}
+                        library={data} view={lib.boardView} onViewChange={set.setBoardView}
                         onOrigin={host.openWorkspaceNotebook} studyRef={lib.boardStudyRef}
                         composeOnArrive={lib.boardCompose} onComposeOpened={() => set.setBoardCompose(false)}
                         dailyTaskIds={dailyPlan.state?.tasks?.map((task) => task.id)}

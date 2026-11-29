@@ -12,6 +12,7 @@ lib/assist-contract.js
 lib/audio-formats.js
 lib/audio-providers.js
 lib/board-model.js
+lib/board-study-targets.js
 lib/book-flip.js
 lib/book-settings.js
 lib/card-kinds.js
@@ -78,6 +79,7 @@ lib/learner.js
 lib/leech.js
 lib/limits.js
 lib/live-correction-settings.js
+lib/live-excerpt-selection.js
 lib/live-local-install-text.js
 lib/live-local-models.js
 lib/live-loopback-install-text.js

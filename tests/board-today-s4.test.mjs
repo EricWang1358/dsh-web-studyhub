@@ -126,6 +126,11 @@ test('S4 (#858): start, pause, resume, reload recovery, complete, and abandon mi
       mode: 'work',
       now: '2026-11-08T10:00:00.000Z',
     });
+    // The queued write carries the latest revision even when the click belonged to the previous timer.
+    await assert.rejects(boardAction('board.timer.complete', {
+      revision: board.revision, timerId: runningSnap.id, minutes: 18, date: TODAY,
+    }), /计时器已切换/);
+    assert.deepEqual(await boardAction('board.get', {}), board);
     board = await boardAction('board.timer.cancel', {
       revision: board.revision,
       now: '2026-11-08T10:12:00.000Z',
@@ -152,6 +157,7 @@ test('S4 (#858): start, pause, resume, reload recovery, complete, and abandon mi
     assert.equal(board.timer.durationMinutes, 8);
     board = await boardAction('board.timer.complete', {
       revision: board.revision,
+      timerId: board.timer.id,
       now: '2026-11-08T10:23:00.000Z',
     });
     assert.equal(board.timer, undefined);

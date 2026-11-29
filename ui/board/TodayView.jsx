@@ -1,3 +1,4 @@
+import { useTimerCompletion } from './use-timer-completion.js';
 import React, { useMemo, useRef, useState } from 'react';
 import { ui, uiFormat } from '../i18n.js';
 import { joinMeta } from '../format.js';
@@ -15,7 +16,7 @@ export default function TodayView({
   board, today, library, readOnly = false, hasDone = true, dailyPlan = null, dailyTaskIds,
   dailyBudgetMinutes, nowMs, minimal: minimalProp,
   onToggleDone, onEdit, onAction, onTodayAction, onMoveToday, onQuickAdd, onScheduleToday, onOrigin, onStudyRef,
-  onStartTimer, onStartFreeFocus, onStartBreak, onPauseTimer, onResumeTimer, onCancelTimer, onCompleteTimer, onSaveTimerPrefs,
+  onStartTimer, onStartFreeFocus, onStartBreak, onPauseTimer, onResumeTimer, onCancelTimer, onCompleteTimer, onSaveTimerPrefs, getSelfCheck,
   onAddTimeLog, onEditTimeLog, onRemoveTimeLog,
   onAddMemo, onEditMemo, onArchiveMemo, onDeleteMemo,
 }) {
@@ -29,6 +30,7 @@ export default function TodayView({
   const [drag, setDrag] = useState(null);
   const [drop, setDrop] = useState(null);
   const [timerFullscreen, setTimerFullscreen] = useState(false);
+  const timerCompletion = useTimerCompletion({ board, onComplete: onCompleteTimer, getSelfCheck });
   const dragRef = useRef(null);
   const dropRef = useRef(null);
   const quickInputRef = useRef(null);
@@ -545,7 +547,7 @@ export default function TodayView({
               onPause={onPauseTimer}
               onResume={onResumeTimer}
               onCancel={onCancelTimer}
-              onComplete={onCompleteTimer}
+              {...timerCompletion}
               onSavePrefs={onSaveTimerPrefs}
               onAddLog={onAddTimeLog}
               onEditLog={onEditTimeLog}
@@ -564,7 +566,7 @@ export default function TodayView({
         )}
       </div>
 
-      {(!minimal || Boolean(board?.timer)) && (
+      {(!minimal || board?.timer || timerCompletion.selfCheck) && (
         <TodayTimerBar
           board={board}
           readOnly={readOnly}
@@ -572,7 +574,8 @@ export default function TodayView({
           onPause={onPauseTimer}
           onResume={onResumeTimer}
           onCancel={minimal ? onCancelTimer : undefined}
-          onComplete={onCompleteTimer}
+          onStartBreak={onStartBreak}
+          {...timerCompletion}
           onOpenFullscreen={minimal ? undefined : () => setTimerFullscreen(true)}
         />
       )}
