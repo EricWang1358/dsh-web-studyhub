@@ -111,3 +111,183 @@ test('buildCompactScene short-circuits when sinceFingerprint matches', () => {
   assert.equal(second.fingerprint, first.fingerprint);
   assert.equal(second.focusObject, undefined);
 });
+
+test('#1825: buildCompactScene isolates attempts and trapLedger by deckId while keeping legacy no-deckId fallback', () => {
+  const cardB = {
+    id: 'q1',
+    kind: 'quiz',
+    topic: 'OS',
+    prompt: 'Deck B question q1',
+    options: [
+      { id: 'opt-a', text: 'Right B', correct: true },
+      { id: 'opt-b', text: 'Wrong B', correct: false },
+    ],
+  };
+  const session = {
+    id: 'sess-b',
+    courseId: 'OS',
+    version: 1,
+    status: 'active',
+    focus: { kind: 'card', id: 'q1', runId: 'run-b', deckId: 'deck-b' },
+  };
+  const runs = [
+    {
+      id: 'run-b',
+      deckId: 'deck-b',
+      index: 0,
+      queueVersion: 1,
+      entries: [{ deckId: 'deck-b', card: cardB, revealed: false }],
+    },
+  ];
+  const deckAAttempts = [
+    {
+      id: 'att-a-fail',
+      deckId: 'deck-a',
+      quiz_id: 'q1',
+      timestamp: 1000,
+      correct: false,
+      grade: 1,
+      selected: ['opt-b'],
+      feedback: { selected: ['opt-b'] },
+      errorReason: 'condition',
+      thinkingNote: 'Deck A trap note that must not leak into Deck B',
+      assistance: { used: false },
+    },
+    {
+      id: 'att-a-pass',
+      deckId: 'deck-a',
+      quiz_id: 'q1',
+      timestamp: 2000,
+      correct: true,
+      grade: 4,
+      feedback: { selected: ['opt-a'] },
+      assistance: { used: false },
+    },
+  ];
+
+  // 1) Deck B has no attempts yet: Deck A's q1 attempts must NEVER leak into recentAttempts or trapLedger.
+  const emptyScene = buildCompactScene({
+    studySessions: [session],
+    runs,
+    attempts: deckAAttempts,
+  }, { sessionId: 'sess-b' });
+
+  assert.deepEqual(emptyScene.recentAttempts, []);
+  assert.equal(emptyScene.trapLedger.failedCount, 0);
+  assert.equal(emptyScene.trapLedger.latestErrorReason, undefined);
+  assert.equal(emptyScene.trapLedger.thinkingNotes, undefined);
+  assert.equal(emptyScene.trapLedger.wrongChoices, undefined);
+  assert.equal(emptyScene.trapLedger.hasTraps, false);
+
+  // 2) Legacy attempt lacking deckId still matches Deck B, and Deck B's own attempts match + sanitize before reveal.
+  const mixedAttempts = [
+    ...deckAAttempts,
+    {
+      id: 'att-legacy',
+      quiz_id: 'q1',
+      timestamp: 3000,
+      correct: false,
+      grade: 1,
+      feedback: { selected: ['opt-a', 'opt-b'] },
+      errorReason: 'concept',
+      thinkingNote: 'Legacy attempt without deckId',
+      assistance: { used: false },
+    },
+    {
+      id: 'att-b-pass',
+      deckId: 'deck-b',
+      quiz_id: 'q1',
+      timestamp: 4000,
+      correct: true,
+      grade: 4,
+      feedback: { selected: ['opt-a'] },
+      assistance: { used: false },
+    },
+  ];
+  const mixedScene = buildCompactScene({
+    studySessions: [session],
+    runs,
+    attempts: mixedAttempts,
+  }, { sessionId: 'sess-b' });
+
+  assert.deepEqual(mixedScene.recentAttempts.map((a) => a.id), ['att-legacy', 'att-b-pass']);
+  assert.deepEqual(mixedScene.recentAttempts[0].selected, ['opt-b'], 'unrevealed legacy attempt strips correct opt-a');
+  assert.equal(mixedScene.recentAttempts[1].selected, null, 'unrevealed passing attempt strips selected');
+  assert.equal(mixedScene.trapLedger.failedCount, 1);
+  assert.equal(mixedScene.trapLedger.latestErrorReason, 'concept');
+  assert.deepEqual(mixedScene.trapLedger.thinkingNotes, ['Legacy attempt without deckId']);
+});
+
+test('#1825: buildCompactScene reads updated cloze.text and reveals updated cloze.answers only when canRevealAnswer', () => {
+  const clozeCard = {
+    id: 'cl-1',
+    kind: 'cloze',
+    topic: 'Memory',
+    prompt: 'STALE_CLOZE_PROMPT',
+    answer: 'STALE_CLOZE_ANSWER',
+    explanation: 'TLB caches VPN to PFN translations.',
+    cloze: {
+      text: 'The {{b1}} caches recent {{b2}} translations.',
+      answers: [
+        { id: 'b1', value: 'TLB' },
+        { id: 'b2', value: 'page-table' },
+      ],
+    },
+  };
+  const makeState = (revealed, mode = 'path') => ({
+    studySessions: [{
+      id: 'sess-cl',
+      courseId: 'OS',
+      version: 1,
+      status: 'active',
+      focus: { kind: 'card', id: 'cl-1', runId: 'run-cl', deckId: 'deck-cl' },
+    }],
+    runs: [{
+      id: 'run-cl',
+      deckId: 'deck-cl',
+      mode,
+      index: 0,
+      queueVersion: 1,
+      entries: [{ deckId: 'deck-cl', card: clozeCard, revealed }],
+    }],
+    attempts: [],
+  });
+
+  // Before reveal: updated cloze.text appears in prompt, answers NEVER leak.
+  const unrevealed = buildCompactScene(makeState(false), { sessionId: 'sess-cl' });
+  assert.equal(unrevealed.focusObject.prompt, 'The {{b1}} caches recent {{b2}} translations.');
+  assert.equal(unrevealed.focusObject.answer, undefined);
+  const unrevealedJson = JSON.stringify(unrevealed);
+  assert.ok(!unrevealedJson.includes('TLB'), 'unrevealed cloze scene must not leak b1 answer');
+  assert.ok(!unrevealedJson.includes('page-table'), 'unrevealed cloze scene must not leak b2 answer');
+  assert.ok(!unrevealedJson.includes('STALE_CLOZE_PROMPT'), 'stale prompt must not appear when cloze.text is set');
+
+  // Hint tier before reveal & active exam with releaseAnswer: still NEVER leak cloze.answers.
+  const hintScene = buildCompactScene(makeState(false), { sessionId: 'sess-cl', disclosureTier: 'hint' });
+  assert.equal(hintScene.focusObject.answer, undefined);
+  assert.ok(!JSON.stringify(hintScene).includes('page-table'));
+
+  const examScene = buildCompactScene(makeState(false, 'exam'), { sessionId: 'sess-cl', releaseAnswer: true });
+  assert.equal(examScene.focusObject.answer, undefined);
+  assert.ok(!JSON.stringify(examScene).includes('page-table'));
+
+  // After reveal: updated cloze.answers appear cleanly instead of stale card.answer.
+  const revealedScene = buildCompactScene(makeState(true), { sessionId: 'sess-cl' });
+  assert.equal(revealedScene.focusObject.prompt, 'The {{b1}} caches recent {{b2}} translations.');
+  assert.equal(revealedScene.focusObject.answer, 'TLB；page-table');
+  assert.ok(!revealedScene.focusObject.answer.includes('STALE_CLOZE_ANSWER'));
+
+  // Fallback: cloze card with empty cloze.text / cloze.answers falls back to card.prompt / card.answer when revealed.
+  const fallbackState = makeState(true);
+  fallbackState.runs[0].entries[0].card = {
+    id: 'cl-2',
+    kind: 'cloze',
+    topic: 'Memory',
+    prompt: 'Fallback cloze prompt',
+    answer: 'Fallback cloze answer',
+    cloze: { text: '   ', answers: [] },
+  };
+  const fallbackScene = buildCompactScene(fallbackState, { sessionId: 'sess-cl' });
+  assert.equal(fallbackScene.focusObject.prompt, 'Fallback cloze prompt');
+  assert.equal(fallbackScene.focusObject.answer, 'Fallback cloze answer');
+});
