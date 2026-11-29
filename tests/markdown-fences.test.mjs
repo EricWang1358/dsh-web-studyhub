@@ -4,7 +4,7 @@ import { closeFences, bookIndex, assignHeadingIds } from '../lib/course-book-lin
 import { headingsOf, shiftLevels } from '../lib/book-section-ops.js';
 import { definedTerms } from '../lib/course-book-lookup.js';
 import { weaveBlocks } from '../lib/course-book-ai-text.js';
-import { codeAndMathBlocks, fenceMask, closingFence, markdownHeadings } from '../lib/contexts/notes/markdown-fences.js';
+import { atxLines, codeAndMathBlocks, fenceMask, closingFence, markdownHeadings } from '../lib/contexts/notes/markdown-fences.js';
 
 /* #1029: a code fence is read the way CommonMark reads it (one helper, lib/contexts/notes/markdown-fences.js): it is closed only by a fence of the same
    character that is at least as long, and a heading may be written with an underline (setext). The book, the export and the note from a question share it. */
@@ -144,4 +144,48 @@ test('book headings and converted pages agree on which lines belong to display m
   assert.deepEqual(codeAndMathBlocks(['Solution: $$', '  + x $$', '## After']).map(({ at, end }) => [at, end]), [[0, 1]]);
   assert.deepEqual(codeAndMathBlocks(['$$ x =', '+ z $$ (1)', '---']).map(({ at, end }) => [at, end]), [[0, 1]]);
   assert.deepEqual(markdownHeadings(['$$ x =', '+ z $$ (1)', '---']), []);
+});
+
+/* The follow-up to #1899: what a stray or a real `$$` does to the blocks and headings of a page, one row per input. `pre` is what the book read before the
+   batch (headings by their own `$$` rule); the expected values are what the code is meant to do. Rows marked WRONG-TODAY failed on main after #1910. */
+const MATH_ROWS = [
+  ['a price before a stray $$', ['It costs $5 and $10.', '## Prices', 'Now $$ is cheap.'], [], ['Prices']],
+  // WRONG-TODAY: a prose line that ends in `: $$` swallowed the headings up to the next line that ends in `$$`.
+  ['a colon line, a heading, then a prose $$ (price)', ['Total price: $$', '## Next section', 'Pay 5 $$'], [], ['Next section']],
+  ['a colon line, a heading, then a prose $$ (shell)', ['Print the PID: $$', '', '## Shell variables', '', 'The shell sets $$'], [], ['Shell variables']],
+  ['a colon line, a heading, a prose $$, another heading', ['Total price: $$', '## Next section', 'Pay 5 $$', '## After'], [], ['Next section', 'After']],
+  ['a colon line, text, a bare $$ close', ['Solution: $$', 'x = 1', '$$', '## After'], [[0, 2, 'math']], ['After']],
+  ['a colon line, a # line inside, a bare $$ close', ['Solution: $$', '# inside math', '$$', '## After'], [[0, 2, 'math']], ['After']],
+  ['a colon line, a heading, text, a bare $$ close', ['Total price: $$', '## Next section', 'Pay 5', '$$', '## After'], [[0, 3, 'math']], ['After']],
+  ['a colon line, text, a prose-ended close', ['Solution: $$', '  + x $$', '## After'], [[0, 1, 'math']], ['After']],
+  ['escaped dollar signs', [String.raw`Use \$\$ literally`, '## H', String.raw`and \$$ too`], [], ['H']],
+  ['a $$ never closed', ['$$', 'x = 1', '## After unclosed'], [], ['After unclosed']],
+  ['$$ inside a code fence', ['```sh', 'echo $$', '```', '## H1', 'echo $$ again'], [[0, 2, 'fence']], ['H1']],
+  ['a fence line inside math', ['$$', '```', '$$', '## H2'], [[0, 2, 'math']], ['H2']],
+  ['$$ in inline code', ['Use `$$` for pid', '## H3', 'and `$$` here'], [], ['H3']],
+  ['bracket math', [String.raw`\[`, 'a', String.raw`\]`, '## H4'], [[0, 2, 'math']], ['H4']],
+  ['bracket math never closed', [String.raw`\[`, '## H5'], [], ['H5']],
+  ['CRLF lines', ['$$\r', '# in math\r', '$$\r', '## H7\r'], [[0, 2, 'math']], ['H7']],
+  ['CRLF and an equation label', ['$$ x =\r', '+ z $$ (1)\r', '---\r', '## H8\r'], [[0, 1, 'math']], ['H8']],
+  ['$$ opening a line of prose', ['$$ is the PID', 'and more text $$', '## H9'], [[0, 1, 'math']], ['H9']],
+  ['a numbered equation', ['$$', 'E = mc^2', '$$ (2.1)', '## H10'], [[0, 2, 'math']], ['H10']],
+  // The renderer takes `(label)` after a closing `$$` and nothing else: `\tag{1}` belongs inside the formula, so this line is no close.
+  ['a close followed by a tag', ['$$', 'E = mc^2', String.raw`$$ \tag{1}`, '## H11'], [], ['H11']],
+  ['two formulas on one line', ['$$a$$ and $$b$$', '## H12'], [], ['H12']],
+  ['a latex # inside math', ['$$', String.raw`\#1`, '$$', '## H13'], [[0, 2, 'math']], ['H13']],
+  // Only an opening at the edge of a line, or after a colon, counts: `so we get $$` is prose (a437a5d5b / c5f3fec5e).
+  ['an opening after prose without a colon', ['so we get $$', 'a+b', '$$', '## H14'], [], ['H14']],
+];
+
+test('display math: blocks and headings of each shape of line a `$$` can stand in', () => {
+  for (const [name, lines, blocks, headings] of MATH_ROWS) {
+    assert.deepEqual(codeAndMathBlocks(lines).map(({ at, end, kind }) => [at, end, kind]), blocks, `${name}: blocks`);
+    assert.deepEqual(markdownHeadings(lines).map(heading => heading.text), headings, `${name}: headings`);
+  }
+});
+
+test('display math: every reader of the scanner agrees on the heading a colon `$$` line used to hide', () => {
+  const page = ['Print the PID: $$', '', '## Shell variables', '', 'The shell sets $$'];
+  assert.deepEqual(headingsOf(page).map(heading => heading.title), ['Shell variables']);
+  assert.deepEqual(atxLines(page), page);
 });
