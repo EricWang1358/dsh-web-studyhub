@@ -1,15 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { stat, writeFile } from 'node:fs/promises';
+import { readFile, rename, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { StudyService } from '../lib/service.js';
 import { Store } from '../lib/store.js';
 import { collectCommits } from '../lib/runtime/commit-log.js';
 import { createTaskService } from '../lib/runtime/tasks.js';
 import { hostJobExecutor } from '../lib/jobs/executor.js';
-import { MANIFEST_FILENAME, createLibraryWatcher, readLibraryMeta } from '../lib/runtime/library-watch.js';
-import { DEBOUNCE_MS, eventArrives, hostFor, pause, seedDocument, watchedBus, withRoot } from './helpers/quiet-write.mjs';
+import { libraryQueue } from '../lib/contexts/generation/jobs/library-queue.js';
+import { createCoachWorker } from '../lib/contexts/coach/worker.js';
+import { disposeIdleCoordinators, startBoundedChild } from '../lib/host-capabilities.js';
+import { MANIFEST_FILENAME, createLibraryEventBus, createLibraryWatcher, readLibraryMeta } from '../lib/runtime/library-watch.js';
+import { DEBOUNCE_MS, eventArrives, hostFor, ownCommit, pause, seedDocument, watchedBus, withRoot } from './helpers/quiet-write.mjs';
 import { until } from './helpers/wait.mjs';
 
 /* The races around a quiet write (tests/library-quiet-write.test.mjs has the window itself): a watcher whose first stamp read is still out when the
@@ -49,6 +52,58 @@ test('outside a quiet window an acknowledgement that matches nothing is dropped,
   } finally {
     watcher.dispose();
   }
+});
+
+test('a quiet commit advances the cursor returned when a long poll times out or is disposed', async (t) => {
+  for (const ending of ['timeout', 'dispose']) await t.test(ending, async (subtest) => {
+    const root = await withRoot(subtest, 'quiet-poll-cursor-');
+    const manifest = join(root, MANIFEST_FILENAME);
+    await writeFile(manifest, JSON.stringify({ revision: 1 }));
+    subtest.mock.timers.enable({ apis: ['setTimeout'] });
+    const baseline = Promise.withResolvers();
+    let reads = 0;
+    const bus = createLibraryEventBus({ watchImpl: () => null, readFileImpl: async (...args) => {
+      const text = await readFile(...args);
+      if (++reads === 2) baseline.resolve();
+      return text;
+    } });
+    subtest.after(() => bus.dispose());
+    const before = await readLibraryMeta(root);
+    const wait = bus.waitForChange(root, { sinceStamp: before.stamp, sinceRevision: 1, timeoutMs: 100 });
+    await baseline.promise;
+    const release = bus.beginQuietWrite(root);
+    const commit = await ownCommit(root, 2);
+    assert.equal(bus.acknowledgeWrite(root, [commit]), true);
+    release();
+    if (ending === 'timeout') subtest.mock.timers.tick(100);
+    else bus.dispose();
+    assert.deepEqual(await wait, { changed: false, root: before.root, stamp: commit.to, revision: 2 });
+  });
+});
+
+test('a foreign replacement after the manifest rename keeps its own stamp and is visible on the next read', async (t) => {
+  const root = await withRoot(t, 'quiet-manifest-replace-');
+  await seedDocument(root);
+  let own, foreign;
+  const store = new Store(root, { onCommitStage: async (stage) => {
+    if (stage !== 'after-manifest-replace') return;
+    own = await readLibraryMeta(root);
+    const target = join(root, MANIFEST_FILENAME), temp = `${target}.foreign`;
+    const manifest = JSON.parse(await readFile(target, 'utf8'));
+    await writeFile(temp, JSON.stringify({ ...manifest, revision: own.revision + 1 }));
+    await rename(temp, target);
+    foreign = await readLibraryMeta(root);
+  } });
+  const { bus, events } = await watchedBus(t, root);
+  const before = await readLibraryMeta(root), release = bus.beginQuietWrite(root);
+  try {
+    const { commits } = await collectCommits(() => store.update(state => { state.sources[0].title = 'Updated'; }));
+    assert.deepEqual(commits, [{ from: before.stamp, to: own.stamp, revision: own.revision }]);
+    bus.acknowledgeWrite(root, commits);
+  } finally { release(); }
+  assert.equal((await store.read()).revision, foreign.revision);
+  await eventArrives(events, 'the foreign manifest replacement to be pushed');
+  assert.deepEqual(events.map(event => [event.stamp, event.revision]), [[foreign.stamp, foreign.revision]]);
 });
 
 test('a quiet host action during which another writer commits right after the action\'s own commit still wakes subscribers', async (t) => {
@@ -141,6 +196,24 @@ test('background work started inside an action is not the action\'s: its commits
     await finished;
   });
   assert.deepEqual(viaExecutor.commits, [], 'an executor job started inside the action commits on its own account');
+
+  const generationQueue = libraryQueue({ queues: new Map(), settled: new Map() });
+  const viaSelectionQueue = await collectCommits(() => generationQueue.run(root, 'selection', () => write('selection')));
+  assert.deepEqual(viaSelectionQueue.commits, [], 'queued selection generation commits on its own account');
+
+  const coach = createCoachWorker({ store }, { coachTasks: new Map(), coachQueues: new Map() });
+  const viaCoach = await collectCommits(() => coach.coachTask('prep', 'job', {}, () => write('coach')));
+  assert.deepEqual(viaCoach.commits, [], 'coach preparation commits on its own account');
+
+  const agents = { create: async ({ sessionId }) => { await write('coordinator'); return { agent: { id: sessionId }, dispose() {} }; } };
+  const ctx = { sessions: new Map([['panel', { header: { cwd: root } }]]), get: name => name === 'agents' ? agents : undefined };
+  const subagents = { start: async () => { await write('child'); return { id: 'child', dispose() {} }; } };
+  t.after(() => disposeIdleCoordinators(ctx));
+  const viaHost = await collectCommits(async () => {
+    const run = await startBoundedChild(subagents, {}, { desktop: true, sessionId: 'panel', ctx, agents, subagents });
+    await run.dispose();
+  });
+  assert.deepEqual(viaHost.commits, [], 'coordinator and child commits do not belong to the panel call');
 
   // Anything still running when the action returns: a commit after that is never added to the action's list.
   let late;
