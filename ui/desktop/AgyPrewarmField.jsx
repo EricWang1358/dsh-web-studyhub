@@ -8,9 +8,9 @@ import { Disclosure, Field, SegmentedControl } from '../components/index.js';
 const CHOICES = Object.freeze([
   {
     value: 'off',
-    label: '关闭',
+    label: '不预热',
     effect: '每次调用现启动 agy：不多占内存，每次都要多等它启动的几秒。',
-    pick: '内存紧张、同时开着很多程序，或很少用 AI 功能：选「关闭」。',
+    pick: '内存紧张、同时开着很多程序，或很少用 AI 功能：选「不预热」。',
   },
   {
     value: 'after-use',
