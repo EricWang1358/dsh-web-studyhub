@@ -952,7 +952,7 @@ export const ExamPrepView: React.FC<ViewProps> = ({ host, width, height, isActiv
                       <Badge label={focusStatusLabel(selectedTopic.status, lang)} tone={focusStatusTone(selectedTopic.status)} />
                       <Badge label={`${selectedTopic.cards} ${t(lang, '题', 'cards')}`} tone="info" variant="soft" />
                       {selectedTopic.weakCards.length > 0 ? (
-                        <Badge label={`${selectedTopic.weakCards.length} ${cardLevelLabel('weak', lang)}`} tone="error" variant="soft" />
+                        <Badge label={`${cardLevelLabel('weak', lang)} ${selectedTopic.weakCards.length}`} tone="error" variant="soft" />
                       ) : null}
                     </Box>
                     <ProgressBar

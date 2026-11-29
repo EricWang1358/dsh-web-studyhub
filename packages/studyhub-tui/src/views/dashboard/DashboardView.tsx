@@ -823,7 +823,7 @@ export const DashboardView: React.FC<ViewProps> = ({ host, width, height, isActi
       <KpiCard
         label={t(lang, '今日到期', 'Due Today')}
         value={String(dueCount)}
-        sub={t(lang, `薄弱 ${weakCount} 题`, `${weakCount} weak`)}
+        sub={`${cardLevelLabel('weak', lang)} ${weakCount}${t(lang, ' 题', '')}`}
         tone={dueCount > 0 ? 'warning' : 'success'}
         width={kpiW}
       />
@@ -879,7 +879,7 @@ export const DashboardView: React.FC<ViewProps> = ({ host, width, height, isActi
     const labelW = wide ? 14 : 11;
     const barW = Math.max(8, rightW - labelW - 12);
     const items = [
-      { label: cardLevelLabel('new', lang), count: fsrsBuckets.newCount, color: theme.info },
+      { label: wide && lang === 'zh' ? `${cardLevelLabel('new', lang)} New` : cardLevelLabel('new', lang), count: fsrsBuckets.newCount, color: theme.info },
       { label: wide ? t(lang, '学习 Learning', 'Learning') : t(lang, '学习', 'Learn'), count: fsrsBuckets.learningCount, color: theme.warning },
       { label: wide ? t(lang, '复习 Review', 'Review') : t(lang, '复习', 'Review'), count: fsrsBuckets.reviewCount, color: theme.success },
       { label: wide ? t(lang, '重学 Relearn', 'Relearn') : t(lang, '重学', 'Relearn'), count: fsrsBuckets.relearningCount, color: theme.error },

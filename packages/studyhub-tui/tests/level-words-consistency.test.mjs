@@ -16,6 +16,14 @@ const OLD_LEVEL_CAPTIONS = [
   /t\(lang,\s*'(新题|新题 New|熟悉|薄弱)'/,
   /`新题 \$\{/,
   /t\(lang,\s*'[^']*',\s*'(NEW|MST|FAM|WEAK)'\)/,
+  // Summary count templates ("薄弱 ${linkedWeak}", "掌握 ${linkedMastered}", "mast ${n}"). Narrow on purpose: the mastery
+  // percent ("掌握 ${item.masteryPct}%") and the 掌握/Done status badge are not card levels.
+  /`(薄弱|掌握|新题|weak|mast|new) \$\{linked/,
+  /t\(lang,\s*'(掌握|已掌握)',\s*'(Mastered|MST)'\)/,
+  // Count before the label ("3 Needs practice") reads badly in English; the web puts the label first ("薄弱 {0}").
+  /\$\{[^}]*\} \$\{cardLevelLabel\(/,
+  /\$\{weakCount\} weak/,
+  /t\(lang,\s*'(新题|未学|薄弱|学习中|熟悉)',\s*'(New|Weak|Learn|Learning|Famil|Familiar)'\)/,
 ];
 
 const SCREENS = [

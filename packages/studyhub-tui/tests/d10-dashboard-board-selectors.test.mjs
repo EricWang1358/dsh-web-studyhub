@@ -672,7 +672,7 @@ describe('#1354 D10 review fixes (board filter/order, dashboard KPI single sourc
     t.after(() => h.cleanup());
     const frame = await h.waitFor((s) => s.includes('Due Today') && s.includes('Total Cards'), 5000, 'DashboardView KPI cards');
     assert.match(frame, /2 mastered/, `live mastered must equal the report's (2):\n${frame}`);
-    assert.match(frame, /1 weak/, `live weak must equal the report's (1):\n${frame}`);
+    assert.match(frame, /Needs practice 1/, `live weak must equal the report's (1):\n${frame}`);
     assert.match(frame, /\| 8 +\| +\| 25% +\| +\| 3 +\|/, `live total cards 8 and due 3 must equal the report's (Total Cards | Mastery | Due Today row):\n${frame}`);
   });
 });
