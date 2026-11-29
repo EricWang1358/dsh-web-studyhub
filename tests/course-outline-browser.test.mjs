@@ -86,6 +86,8 @@ test('总纲: open from the home, expand, pick two questions in two chapters, pr
       await page.goto(running.server.url);
       const link = page.locator('.course-header .outline-entry');
       await link.waitFor({ timeout: 30000 });
+      // The home holds the continue card until the daily plan is read, which a slow machine does after the course header is up.
+      await page.locator('.today-go').first().waitFor({ timeout: 30000 });
       assert.equal(await page.locator('.course-route details').count(), 0, `${width}px: the folded 课程路线 list is gone`);
       assert.equal(await page.locator('.course-route-outline').count(), 0, `${width}px: the tiny link line under the bar is gone`);
       assert.equal(await page.locator('.today-go').count(), 1, `${width}px: the home keeps one continue button`);
