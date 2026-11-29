@@ -197,7 +197,8 @@ export function createDesktopCompletePort({
 
   function makeComplete(_route = null, _sessionId = '', options = {}) {
     const config = getConfig();
-    const runner = buildForConfig(config);
+    // `language`: the adapter's own error sentences are said in it.
+    const runner = buildForConfig(config, options.language ? { language: options.language } : {});
     if (!runner) return undefined;
     if (injectedComplete && runner === injectedComplete) return runner;
     return wrapDesktopComplete(runner, { config, light: options?.light === true });

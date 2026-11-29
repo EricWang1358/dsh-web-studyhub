@@ -220,9 +220,12 @@ async function terminalUnavailable() {
   throw Object.assign(new Error('当前系统暂不支持自动打开命令行'), { code: 'terminal-unsupported' });
 }
 
-function createCallDispatcher(desktopHandlers, forward, retrievalRuntime) {
+function createCallDispatcher(desktopHandlers, forward, retrievalRuntime, noteLanguage) {
   return async function call(action, args = {}) {
     const language = args?.uiLanguage === 'en' ? 'en' : 'zh';
+    // The models built for this request say their errors in the interface's language. The panel names it with every request; the terminal edition
+    // only with a desktop.* one in English, so a desktop.* request without one is Chinese and any other request without one changes nothing.
+    if (args?.uiLanguage !== undefined || String(action).startsWith('desktop.')) noteLanguage(language);
     try {
       if (typeof action !== 'string' || !action) {
         throw Object.assign(new Error('An action is required'), { code: 'invalid-action' });
@@ -284,7 +287,9 @@ export async function createDesktopHost({
   const ctx = createDesktopContext({
     session, getRoute, getEffective, jobsService: jobExecutor.asDshJobsService(), toolsService, disposers,
   });
-  const handle = createHostHandler(ctx, handlerConfig, (route, sessionId, options) => completePort.makeComplete(route, sessionId, options), {
+  let interfaceLanguage = 'zh';
+  const makeComplete = (route, sessionId, options) => completePort.makeComplete(route, sessionId, { ...options, language: interfaceLanguage });
+  const handle = createHostHandler(ctx, handlerConfig, makeComplete, {
     owner: ctx,
     libraryEvents,
     capabilities: DESKTOP_CAPABILITIES,
@@ -308,7 +313,7 @@ export async function createDesktopHost({
     }),
     ...createRetrievalActionHandlers({ retrievalRuntime, forward }),
   };
-  const call = createCallDispatcher(desktopHandlers, forward, retrievalRuntime);
+  const call = createCallDispatcher(desktopHandlers, forward, retrievalRuntime, (language) => { interfaceLanguage = language; });
   let disposing = null;
   const dispose = () => (disposing ||= (async () => {
     registerHostConcurrencyCap(null);

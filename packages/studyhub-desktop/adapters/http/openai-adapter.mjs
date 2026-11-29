@@ -12,11 +12,17 @@ import {
   resolveChatCompletionsUrl,
 } from './openai-stream.mjs';
 
-function statusHint(status) {
-  if (status === 401 || status === 403) return '密钥不对或没有权限';
-  if (status === 404) return '接口地址或模型名不对';
-  if (status === 429) return '请求太频繁或额度用完';
-  return status >= 500 ? '服务暂时出错' : '请求被拒绝';
+/** One sentence in the interface's language. */
+const say = (language, zh, en) => (language === 'en' ? en : zh);
+
+/* The English words are chosen so that the failure tables, which read the text (lib/generation-failure.js), take them for what the Chinese ones are. */
+function statusHint(status, language) {
+  if (status === 401 || status === 403) return say(language, '密钥不对或没有权限', 'wrong API key or no permission');
+  if (status === 404) return say(language, '接口地址或模型名不对', 'wrong base URL or model name');
+  if (status === 429) return say(language, '请求太频繁或额度用完', 'too many requests or the quota is used up');
+  return status >= 500
+    ? say(language, '服务暂时出错', 'the service has a temporary error')
+    : say(language, '请求被拒绝', 'the request was refused');
 }
 
 function statusErrorCode(status) {
@@ -95,30 +101,33 @@ function buildChatBody({ model, system, prompt, messages, maxTokens, stream, fie
   return JSON.stringify(payload);
 }
 
-function normalizeTransportError(error, { callerSignal, deadline, timeoutMs, apiKey }) {
+function normalizeTransportError(error, { callerSignal, deadline, timeoutMs, apiKey, language }) {
   if (callerSignal?.aborted) return error;
   if (deadline?.aborted || error?.name === 'TimeoutError') {
-    return Object.assign(new Error(`模型服务 ${Math.round(timeoutMs / 1000)} 秒内没有回复`), {
+    const seconds = Math.round(timeoutMs / 1000);
+    return Object.assign(new Error(say(language, `模型服务 ${seconds} 秒内没有回复`, `The model service did not respond within ${seconds} seconds`)), {
       name: 'TimeoutError',
       modelFailure: true,
     });
   }
   const rawDetail = error?.cause?.code || error?.message || error;
   const safeMsg = clipDetail(redactSecret(rawDetail, apiKey));
-  return Object.assign(new Error(`连不上模型服务：${safeMsg}。请检查接口地址和网络`), {
+  return Object.assign(new Error(say(language, `连不上模型服务：${safeMsg}。请检查接口地址和网络`,
+    `Cannot reach the model service: ${safeMsg}. Check the base URL and your network`)), {
     code: 'TRANSPORT',
     modelFailure: true,
   });
 }
 
-function buildHttpStatusError(status, rawText, apiKey) {
+function buildHttpStatusError(status, rawText, { apiKey, language }) {
   const detail = clipDetail(redactSecret(rawText, apiKey));
   const code = statusErrorCode(status);
   const rejected = status === 400 ? rejectedOptionalFields(rawText) : [];
   // A 400 that lists the reasoning levels the provider takes (lib/effort-rejection.js): read from the whole reply, not the clipped detail.
   const accepted = status === 400 ? acceptedEfforts(rawText) : null;
+  const hint = statusHint(status, language), reason = detail || say(language, '没有返回原因', 'no reason given');
   return Object.assign(
-    new Error(`模型服务回复 HTTP ${status}（${statusHint(status)}）：${detail || '没有返回原因'}`),
+    new Error(say(language, `模型服务回复 HTTP ${status}（${hint}）：${reason}`, `The model service replied HTTP ${status} (${hint}): ${reason}`)),
     {
       modelFailure: true, status, ...(code ? { code } : {}),
       ...(rejected.length ? { rejectedOptionalFields: rejected } : {}),
@@ -131,8 +140,6 @@ function isSseResponse(response) {
   const contentType = String(response?.headers?.get?.('content-type') || '').toLowerCase();
   return contentType.includes('text/event-stream');
 }
-
-const say = (language, zh, en) => (language === 'en' ? en : zh);
 
 /** Why a reply with no text failed, in the interface's language, or null when it has text. */
 function emptyTextFailure(text, finishReason, language) {
@@ -184,7 +191,7 @@ function streamEndFailure(streamed, context) {
 async function decodeOpenAiResponse(response, { apiKey, language, onOutput, onReasoning }) {
   if (!response.ok) {
     const rawErr = await response.text().catch(() => '');
-    throw buildHttpStatusError(response.status, rawErr, apiKey);
+    throw buildHttpStatusError(response.status, rawErr, { apiKey, language });
   }
   if (isSseResponse(response)) {
     const streamed = await readOpenAiSseStream(response, { onOutput, onReasoning });
@@ -201,7 +208,8 @@ async function decodeOpenAiResponse(response, { apiKey, language, onOutput, onRe
     data = JSON.parse(rawBody);
   } catch {
     const safeBody = clipDetail(redactSecret(rawBody, apiKey));
-    throw Object.assign(new Error(`模型服务的回复不是 JSON：${safeBody || '空白'}`), { modelFailure: true });
+    throw Object.assign(new Error(say(language, `模型服务的回复不是 JSON：${safeBody || '空白'}`,
+      `The model service's reply is not JSON: ${safeBody || '(empty)'}`)), { modelFailure: true });
   }
   const { text, finishReason, reasoning } = extractJsonCompletion(data);
   if (reasoning) onReasoning?.(reasoning.length);
@@ -248,7 +256,7 @@ async function sendAndDecode({ httpFetch, endpoint, body, signal, timeoutCtx, ca
     return decoded;
   } catch (error) {
     if (error?.modelFailure) throw error;
-    throw normalizeTransportError(error, { ...timeoutCtx, apiKey: endpoint.apiKey });
+    throw normalizeTransportError(error, { ...timeoutCtx, apiKey: endpoint.apiKey, language: callbacks.language });
   }
 }
 

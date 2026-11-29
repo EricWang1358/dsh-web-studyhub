@@ -3,6 +3,9 @@
    decide it the same way. Fake providers and fake CLI processes only: no network, no real model, no real CLI. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 import { createOpenAiCompleteAdapter } from '../packages/studyhub-desktop/adapters/http/openai-adapter.mjs';
 import { createAgyCompleteAdapter } from '../packages/studyhub-desktop/adapters/cli/agy-adapter.mjs';
@@ -13,6 +16,12 @@ import { createModelGateway } from '../lib/jobs/gateway.js';
 import { createParallel } from '../lib/contexts/generation/inventory/parallel.js';
 import { modelServices, preparedModelHost } from '../lib/runtime/models.js';
 import { policyOf } from '../lib/contexts/generation/inventory/policy.js';
+import { classifyFailure } from '../lib/generation-failure.js';
+import { isTransientModelError } from '../lib/model-retry.js';
+import { createDesktopHost } from '../packages/studyhub-desktop/application/desktop-host.js';
+import { createProviderDiscovery } from '../packages/studyhub-desktop/application/provider-discovery.js';
+import { createConfigStore } from '../packages/studyhub-desktop/adapters/storage/config-store.mjs';
+import { createInProcessJobExecutor } from '../packages/studyhub-desktop/adapters/runtime/job-executor.mjs';
 import { goldenRuntimeContracts } from './fixtures/unified-runtime-contract.mjs';
 
 const OPENAI = { providerId: 'custom', baseUrl: 'https://api.example.com/v1', model: 'deepseek-reasoner', apiKey: 'sk-parity-test-1234567890' };
@@ -383,4 +392,82 @@ test('a one-piece reply that names its thinking `reasoning` (not `reasoning_cont
   const complete = createOpenAiCompleteAdapter(OPENAI, { report: () => {}, fetch: async () => jsonResponse({ choices: [{ message: { content: 'a', reasoning: 'four' }, finish_reason: 'stop' }] }) });
   assert.equal(await complete('s', 'p', { stream: false, onReasoning: (n) => sizes.push(n) }), 'a');
   assert.deepEqual(sizes, [4]);
+});
+
+/* #1943: the API mode's own error sentences (by HTTP status, no connection, no reply in time, a reply that is not JSON) follow the interface's language. */
+const ERROR_CASES = [
+  ['401', () => jsonResponse('invalid_request', 401), { status: 401, code: 'AUTHENTICATION' }],
+  ['403', () => jsonResponse('denied', 403), { status: 403, code: 'AUTHENTICATION' }],
+  ['404', () => jsonResponse('', 404), { status: 404 }],
+  ['429', () => jsonResponse('slow down', 429), { status: 429, code: 'RATE_LIMIT' }],
+  ['503', () => jsonResponse('busy', 503), { status: 503, code: 'SERVER_ERROR' }],
+  ['400', () => jsonResponse('bad field', 400), { status: 400 }],
+  ['not JSON', () => jsonResponse('<html>gateway</html>', 200), {}],
+  ['an empty 200 body', () => jsonResponse('', 200), {}],
+  ['no connection', () => { throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } }); }, { code: 'TRANSPORT' }],
+  ['no reply in time', () => { throw Object.assign(new Error('late'), { name: 'TimeoutError' }); }, { name: 'TimeoutError' }],
+];
+const failureOf = (respond, language) => createOpenAiCompleteAdapter(OPENAI, { report: () => {}, language, fetch: async () => respond() })('s', 'p', { stream: false })
+  .then(() => assert.fail('the call succeeded'), (error) => error);
+
+test('an API-mode failure is said in the interface\'s language, keeping its code and status', async () => {
+  for (const [name, respond, fields] of ERROR_CASES) {
+    for (const language of ['zh', 'en']) {
+      const error = await failureOf(respond, language);
+      assert.equal(hasHan(error.message), language === 'zh', `${name} ${language}: ${error.message}`);
+      assert.equal(error.modelFailure, true, name);
+      for (const [key, value] of Object.entries(fields)) assert.equal(error[key], value, `${name} ${language}: ${key}`);
+    }
+  }
+});
+
+test('the English sentences are read by the failure table as the Chinese ones are, so the same next step is offered', async () => {
+  for (const [name, respond] of ERROR_CASES) {
+    const [zh, en] = [await failureOf(respond, 'zh'), await failureOf(respond, 'en')];
+    assert.deepEqual([classifyFailure(en).code, isTransientModelError(en)], [classifyFailure(zh).code, isTransientModelError(zh)], name);
+  }
+});
+
+test('the desktop host gives every model it builds the language of the request, not only the one 保存并测试 builds', async (t) => {
+  const work = await mkdtemp(join(tmpdir(), 'study-api-language-'));
+  const env = { DSH_HOME: join(work, 'dsh-home') };
+  const previousHome = process.env.DSH_HOME;
+  process.env.DSH_HOME = env.DSH_HOME;
+  const built = [];
+  const configStore = createConfigStore({ env, home: join(work, 'home'), documentsDir: join(work, 'Documents') });
+  await configStore.save({ ...(await configStore.load()).config, mode: 'openai', openai: OPENAI });
+  const providerDiscovery = createProviderDiscovery({
+    listCandidates: async () => [], probeVersion: async () => ({ ok: false, version: '', reason: '' }),
+    listAgyModels: async () => ({ ok: true, unauthenticated: false, models: [], reason: '' }),
+    checkCodexAuth: async () => ({ ok: true, authenticated: true, detail: '' }),
+  });
+  const host = await createDesktopHost({
+    configStore, providerDiscovery, jobExecutor: createInProcessJobExecutor(), openExternal: async () => ({ ok: true }),
+    ensureDir: (p) => mkdir(p, { recursive: true }), agyComplete: () => undefined,
+    openaiComplete: (config, options) => {
+      const complete = createOpenAiCompleteAdapter(config, { ...options, report: () => {}, fetch: async () => jsonResponse('no', 401) });
+      built.push(complete);
+      return complete;
+    },
+  });
+  t.after(async () => {
+    await host.dispose();
+    if (previousHome === undefined) delete process.env.DSH_HOME;
+    else process.env.DSH_HOME = previousHome;
+    await rm(work, { recursive: true, force: true });
+  });
+  const failureAfter = async (action, args) => {
+    built.length = 0;
+    const answer = await host.call(action, args);
+    assert.equal(answer.ok, true, `${action}: ${answer.error}`);
+    assert.ok(built.length, `${action} built a model`);
+    return (await built.at(-1)('s', 'p').catch((error) => error)).message;
+  };
+  assert.equal(hasHan(await failureAfter('snapshot', { uiLanguage: 'en' })), false, 'an English panel');
+  // The terminal edition sends its language only with its own desktop.* requests: a library request that names none keeps the last one.
+  assert.equal(hasHan(await failureAfter('snapshot', {})), false, 'a request that names no language keeps the last one');
+  assert.equal(hasHan(await failureAfter('snapshot', { uiLanguage: 'zh' })), true, 'switched to Chinese');
+  await host.call('desktop.config.get', { uiLanguage: 'en' });
+  await host.call('desktop.config.get', {});
+  assert.equal(hasHan(await failureAfter('snapshot', {})), true, 'a desktop.* request without a language is a Chinese one');
 });
