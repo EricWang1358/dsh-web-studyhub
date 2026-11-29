@@ -10,7 +10,6 @@ import { withAvailability } from './availability.js';
 import { moveActive } from './keys.js';
 import { searchLibraryHits } from './library-hits.js';
 import { highlightSnippetParts, shouldSearchContent, toFinderContentEntries } from './content-hits.js';
-import { studyChainRecipes } from '../../lib/practice-settings.js';
 import { buildChainRecipes } from './chain-recipes.js';
 import { clearRecentFinderIds, readRecentFinderIds, recentFinderEntries, recordRecentFinderId } from './recent.js';
 
@@ -92,7 +91,7 @@ function Row({ entry, domId, active, query = '', onSelect, onGo }) {
   );
 }
 
-export default function FinderSheet({ data, entries = FINDER_ENTRIES, initialQuery = '', initialRecentIds = null, initialContentHits = null, searchContent = null, onGo, onClose, onTour }) {
+export default function FinderSheet({ data, entries = FINDER_ENTRIES, initialView = 'features', initialQuery = '', initialRecentIds = null, initialContentHits = null, searchContent = null, onGo, onClose, onTour }) {
   useInjectCss(css, 'study-finder');
   const services = useContext(StudyServicesContext);
   const serviceCall = services?.call;
@@ -109,16 +108,20 @@ export default function FinderSheet({ data, entries = FINDER_ENTRIES, initialQue
   const [recipeToggles, setRecipeToggles] = useState(() => new Map());
   const input = useRef(null), byKey = useRef(false), searchSeq = useRef(0);
   const base = useId(), listId = `${base}-list`;
+  const termsOnly = initialView === 'terms';
   const hasQuery = query.trim().length >= 1;
-  const browsing = !hasQuery;
-  const eligibleForContent = shouldSearchContent(query);
+  const browsing = !termsOnly && !hasQuery;
+  const eligibleForContent = !termsOnly && shouldSearchContent(query);
   const canChat = services?.host?.capabilities?.chat !== false;
-  const marked = useMemo(() => withAvailability(entries, data, { canChat }), [entries, data, canChat]);
+  const marked = useMemo(() => {
+    if (termsOnly) return entries.filter((entry) => entry.kind === 'term' && (canChat || !entry.needs?.chat));
+    return withAvailability(entries, data, { canChat });
+  }, [termsOnly, entries, data, canChat]);
   const found = useMemo(() => searchFeatures(marked, query, { translate: ui }), [marked, query]);
-  const libraryHits = useMemo(() => (hasQuery ? searchLibraryHits(data, query) : []), [hasQuery, data, query]);
+  const libraryHits = useMemo(() => (hasQuery && !termsOnly ? searchLibraryHits(data, query) : []), [hasQuery, termsOnly, data, query]);
   const shownContentHits = eligibleForContent ? contentHits : [];
   const recentEntries = useMemo(() => (browsing ? recentFinderEntries(marked, recentIds) : []), [browsing, marked, recentIds]);
-  const showRecipes = browsing && studyChainRecipes(data?.settings?.practice);
+  const showRecipes = browsing;
   const recipes = useMemo(() => (showRecipes ? buildChainRecipes(marked, data) : []), [showRecipes, marked, data]);
   const isRecipeOpen = (recipe) => (recipeToggles.has(recipe.id) ? recipeToggles.get(recipe.id) : Boolean(recipe.recommended));
   const toggleRecipe = (id, open) => setRecipeToggles((current) => {
@@ -202,12 +205,14 @@ export default function FinderSheet({ data, entries = FINDER_ENTRIES, initialQue
     <Row key={slotKey} entry={entry} domId={domId(slotKey)} active={slotKey === active} query={query} onSelect={() => setSelected(slotKey)} onGo={go} />
   );
   const totalMatches = found.length + libraryHits.length + shownContentHits.length;
+  const searchLabel = termsOnly ? ui('搜索名词') : ui('搜索功能');
   return (
-    <Dialog title={ui('找功能')} description={ui('搜一个功能在哪；什么都不输入，就是完整的索引。')} size="md" className="finder-sheet" bodyClassName="finder-body" onClose={onClose} initialFocus={input}>
-      <TextInput ref={input} className="finder-input" role="combobox" aria-label={ui('搜索功能')} aria-autocomplete="list" aria-expanded="true" aria-controls={listId}
-        aria-activedescendant={activeDomId} autoComplete="off" spellCheck={false} placeholder={ui('输入功能名，例如 翻译、花费上限')}
+    <Dialog title={termsOnly ? ui('名词解释') : ui('找功能')} description={termsOnly ? undefined : ui('搜一个功能在哪；什么都不输入，就是完整的索引。')}
+      size="md" className="finder-sheet" bodyClassName="finder-body" onClose={onClose} initialFocus={input}>
+      <TextInput ref={input} className="finder-input" role="combobox" aria-label={searchLabel} aria-autocomplete="list" aria-expanded="true" aria-controls={listId}
+        aria-activedescendant={activeDomId} autoComplete="off" spellCheck={false} placeholder={termsOnly ? searchLabel : ui('输入功能名，例如 翻译、花费上限')}
         value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={onKeyDown} />
-      <div id={listId} className="finder-results" role="listbox" aria-label={ui('功能')} data-mode={browsing ? 'index' : 'search'}>
+      <div id={listId} className="finder-results" role="listbox" aria-label={termsOnly ? ui('名词') : ui('功能')} data-mode={termsOnly ? 'terms' : browsing ? 'index' : 'search'}>
         {browsing
           ? <>
             {recentEntries.length > 0 && (
@@ -266,12 +271,14 @@ export default function FinderSheet({ data, entries = FINDER_ENTRIES, initialQue
           </>}
         {!browsing && totalMatches === 0 && (
           <div className="finder-empty">
-            <p>{uiFormat('没找到『{0}』。试试换个说法，或打开功能导览。', [query.trim()])}</p>
-            <Button iconEnd="arrow-right" size="sm" variant="secondary" onClick={onTour}>{ui('打开功能导览')}</Button>
+            {termsOnly ? <p>{ui('没有找到匹配的名词。')}</p> : <>
+              <p>{uiFormat('没找到『{0}』。试试换个说法，或打开功能导览。', [query.trim()])}</p>
+              <Button iconEnd="arrow-right" size="sm" variant="secondary" onClick={onTour}>{ui('打开功能导览')}</Button>
+            </>}
           </div>
         )}
       </div>
-      <p className="sh-visually-hidden" role="status" aria-live="polite">{!browsing && totalMatches > 0 ? uiFormat('找到 {0} 项', [totalMatches]) : ''}</p>
+      <p className="sh-visually-hidden" role="status" aria-live="polite">{hasQuery && totalMatches > 0 ? uiFormat('找到 {0} 项', [totalMatches]) : ''}</p>
     </Dialog>
   );
 }

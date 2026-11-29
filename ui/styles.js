@@ -5,7 +5,6 @@
 import tokens from './tokens.css';
 import paper from './paper.css';
 import base from './base.css';
-import legacy from './legacy.css';
 import shell from './shell.css';
 import catalog from './study-map/catalog.css';
 import question from './review/question.css';
@@ -19,6 +18,6 @@ import markdown from './markdown.css';
 import followup from './followup.css';
 import motion from './motion.css';
 
-export const GLOBAL_SHEETS = [tokens, paper, base, legacy, shell, catalog, question, desk, sourcesPage, binding, audioImport, draft, session, markdown, followup, motion];
+export const GLOBAL_SHEETS = [tokens, paper, base, shell, catalog, question, desk, sourcesPage, binding, audioImport, draft, session, markdown, followup, motion];
 
 export default GLOBAL_SHEETS.filter((sheet) => typeof sheet === 'string').join('\n');

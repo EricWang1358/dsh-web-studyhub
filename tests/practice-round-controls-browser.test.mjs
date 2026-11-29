@@ -11,6 +11,7 @@ import { buildPreview } from '../scripts/build.mjs';
 import { launchChromium, skipMissingChromium } from '../scripts/qa/browser.mjs';
 import { globalCss } from './helpers/global-css.mjs';
 import { PLAIN_HELP_REQUEST } from '../lib/assist-contract.js';
+import { homeStartButton } from './helpers/home-start.mjs';
 
 /* #1008 / #1009 in a real browser, at 1280 and 420 px: a question set aside (先跳过: K at 1280, 更多 at 420) comes back after the others, 下一题 does not say 完成
    while it waits, the narrow window's 「N 题待答」 list jumps, 到此为止 asks once and opens the result page with the unanswered one counted, the result page lists
@@ -105,6 +106,7 @@ test('先跳过, 「N 题待答」, 到此为止 and the look-back, at 1280 and 
     await page.getByRole('button', { name: words.resume(deck.title) }).first().click();
     await page.locator('.question-card').waitFor({ timeout: 30000 });
     assert.match(await prompt(page), /Question number 1\?/, `${where}: the round opens on question 1`);
+    assert.equal(await page.locator('.question-toolbar button').count(), 6, `${where}: six controls before the first grade`);
     const wide = width >= 1000;
     // Where the column of ticks is drawn the chip is not, and the other way round.
     assert.equal(await page.locator('.review-navigator').isVisible(), wide, `${where}: the column only on a wide page`);
@@ -169,6 +171,15 @@ test('先跳过, 「N 题待答」, 到此为止 and the look-back, at 1280 and 
     await page.locator('.result-page').waitFor({ timeout: 30000 });
     assert.equal(await page.locator('.result-title').innerText(), words.closed, `${where}: the ended round's title`);
     assert.match(await page.locator('.result-breakdown').getAttribute('aria-label'), new RegExp(words.unanswered), `${where}: the breakdown counts the unanswered one`);
+    const hero = page.locator('.result-hero');
+    const stamp = hero.getByTestId('round-seal-section');
+    await stamp.waitFor({ timeout: 30000 });
+    assert.deepEqual(await page.locator('.result-page .sh-paper-card').evaluateAll(items => items.map(item => item.className)),
+      ['result-hero result-hero--summary sh-paper-card sh-paper-card--roomy'], `${where}: one result paper card`);
+    assert.equal(await hero.locator('[role="radiogroup"]').count(), 0, `${where}: stamp styles live in the postcard studio`);
+    const [cardBox, stampBox] = await Promise.all([hero.boundingBox(), stamp.boundingBox()]);
+    assert.ok(stampBox.x > cardBox.x + cardBox.width / 2 && stampBox.y < cardBox.y + cardBox.height / 2, `${where}: stamp is in the upper-right corner`);
+    if (shots) await page.screenshot({ path: join(shots, `round-controls-${lang}-${width}-score.png`) });
     // The look-back: only the unanswered one at first, then all four; opening rows records nothing.
     const list = page.locator('.round-look-back');
     await list.getByRole('heading', { name: words.lookBack }).waitFor();
@@ -212,8 +223,7 @@ test('先跳过, 「N 题待答」, 到此为止 and the look-back, at 1280 and 
       return route.fallback();
     });
     await page.goto(server.url);
-    const resumeButton = page.getByRole('button', { name: '接着做' }).first();
-    await resumeButton.waitFor();
+    const resumeButton = await homeStartButton(page, '接着做', { exact: true });
     // Hold any post-resume snapshot so openRun cannot mask a busy-lock regression behind a fast local server.
     holdSnapshot = true;
     await resumeButton.click(); // the home card for the open round
@@ -408,6 +418,9 @@ test('Slice 1 practice controls: multi-choice clear, cloze Shift+Enter, open dra
   await page.keyboard.press(' ');
   await page.waitForFunction(() => !document.querySelector('.flashcard')?.classList.contains('flipped'));
   assert.equal(await page.locator('.grading .grade').count(), 6, 'the 0–5 grades stay while the front is up');
+  await page.setViewportSize({ width: 720, height: 900 });
+  assert.ok(await page.locator('.grade-scale').evaluate(el => window.getComputedStyle(el).gridTemplateColumns.split(' ').length <= 2),
+    'the two groups use the available width at 720 px');
   await page.keyboard.press('4');
   // Grading fl1 advances directly to the remaining skipped cl2.
   await page.locator('.cloze-blank--input').first().waitFor();

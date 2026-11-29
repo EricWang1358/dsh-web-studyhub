@@ -29,7 +29,7 @@ export default function ReferenceQuestions({ sources, selected = [], evidenceIds
     <p className="muted small">{ui('从灵活借鉴到紧密遵循题干结构、选项组织与解析方式。任何档位都优先保证教材依据、答案准确与可读性，并避免重复套话。')}</p>
     <p className="muted small">{ui('开始生成后，所选样题会随教材发送给已配置的模型，会增加输入 Token。')}</p>
     <p className="muted small">{ui('建议包含题干、答案与解析。按资料页或文本片段计数，不是按单道题计数；整本题集请先缩小到少量样题。')}</p>
-    <div className="two-col" role="group" aria-label={ui('参考样题用量上限')}>
+    <div className="sh-field-pair" role="group" aria-label={ui('参考样题用量上限')}>
       <label>{ui('最多样题片段')}<NumberInput inputMode="numeric" min="1" max={QUESTION_REFERENCE_HARD_LIMITS.sources} step="1" required
         value={values.sources} disabled={busy} onChange={event => updateLimit('sources', event.target.value)} /></label>
       <label>{ui('最多样题字符')}<NumberInput inputMode="numeric" min="1" max={QUESTION_REFERENCE_HARD_LIMITS.chars} step="1" required

@@ -44,8 +44,8 @@ export default function useRangeAnchor({ elementRef, host, rangeRef, scrollerRef
       pressed = event.pointerId;
       if (frame) { cancelAnimationFrame(frame); frame = 0; held = true; }
     };
-    // The click follows the release in the same task; the move waits for the next frame, after it. A press that never sees its pointerup (the window
-    // loses focus, a context menu takes the release) ends too, so the element is never left frozen.
+    // The move waits for the next frame after release. A mouse click normally follows the release immediately, while Chromium can send a touch click
+    // later. Blur and cancellation also end the hold when the press never sees its pointerup.
     const end = () => { if (pressed === null) return; pressed = null; if (held) { held = false; schedule(); } };
     const release = (event) => { if (event.pointerId === pressed) end(); };
     // Only the window's own blur: the focus leaving the box for the pressed button is part of the press.

@@ -45,7 +45,6 @@
     .es-tools { display: flex; gap: var(--space-1); }
     .es-note { display: flex; gap: var(--space-2); align-items: flex-start; margin: 0; padding: var(--space-3); border-radius: var(--radius-sm); background: var(--info-bg); color: var(--text-dim); font-size: var(--fs-sm); line-height: var(--lh-snug); }
     .es-note svg { flex: none; margin-top: var(--hairline); color: var(--info-ink); }
-    .es-warning { margin: 0; color: var(--warn-ink); font-size: var(--fs-sm); }
     .es-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: var(--space-5) var(--space-6); align-items: start; }
     .es-count { display: grid; gap: var(--space-2); }
     .es-count__row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
@@ -54,6 +53,7 @@
     /* compact deck list */
     .es-decks { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr)); gap: 0 var(--space-5); }
     .es-decks > li { min-width: 0; }
+    .es-deck-tip { display: block; }
     .es-deck { display: flex; flex-direction: row; align-items: center; gap: var(--space-3); margin: 0; padding: var(--space-2) var(--space-2); border-bottom: 1px solid var(--line-soft); cursor: pointer; }
     .es-deck:hover { background: var(--bg-hover); }
     .es-deck.is-checked { background: var(--bg-selected); }

@@ -31,10 +31,11 @@ const library = data(
   [deck("a", "Design"), deck("b", "Design"), deck("c", "Other"), deck("tailor", "", { systemKind: "coach" })],
   { a: row(10, 62), b: row(30, 30), c: row(5, 90), tailor: row(3, 10) });
 
-test("the course name, this chapter and the whole course sit on the line of 查看 N 份资料", () => {
+test("the course name, this chapter and the whole course sit together in the header", () => {
   setUiLanguage("zh");
   const html = render(library);
-  assert.ok(html.indexOf("review-heading-links") < html.indexOf("查看 1 份资料") && html.indexOf("查看 1 份资料") < html.indexOf("data-review-context"), "same row, after the button");
+  assert.ok(html.indexOf("review-heading-links") < html.indexOf("data-review-context"));
+  assert.doesNotMatch(html, /查看 1 份资料/, "materials are reached through More");
   // Design holds a (10 q, 62%) and b (30 q, 30%): 40 q at round((620 + 900) / 40) = 38%
   assert.equal(text(html), "Design 本组 掌握 62% · 10 题 整课程 掌握 38% · 40 题");
   assert.doesNotMatch(html, /review-context[^>]*title=/, "no title attribute: the hover is the Tooltip");
@@ -69,7 +70,7 @@ test("nothing is drawn without a course deck, without progress, or for a system 
   assert.equal(context(render({ sources: [] })), "", "a snapshot without decks");
   assert.equal(context(render(data([deck("a", "Design")], {}))), "", "a deck without progress yet");
   assert.equal(context(render(data([deck("a", "Design")], { a: row(0, 0) }))), "", "a deck without questions");
-  assert.match(render(library, "tailor"), /查看 1 份资料/, "the button stays");
+  assert.doesNotMatch(render(library, "tailor"), /查看 1 份资料/, "the learning header stays quiet without course progress");
 });
 
 /* A mixed run (the 一起学 all-courses round, a scope over decks of several courses): the question on screen keeps the line, +N says how many other
@@ -107,7 +108,7 @@ test("English: the same facts in the English words", () => {
   try {
     assert.equal(text(render(library)), "Design This set Mastery 62% · 10 questions Whole course Mastery 38% · 40 questions");
     assert.equal(text(render(data([deck("a", "")], { a: row(4, 0, 4) }))), "Uncategorised course This set New · 4 questions");
-    assert.match(render(library), /View 1 source</);
+    assert.doesNotMatch(render(library), /View 1 source</);
     const mixed = render(mixedLibrary, "a", ["a", "c", "u"]);
     assert.equal(text(mixed), "Design +2 This set Mastery 62% · 10 questions Whole course Mastery 38% · 40 questions");
     assert.deepEqual(tips(mixed)[0], "Also in this round: Other, Uncategorised course");

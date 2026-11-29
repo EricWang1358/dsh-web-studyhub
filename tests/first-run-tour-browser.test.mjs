@@ -299,7 +299,7 @@ test('the default tour is short and lit, the full tour is one button away, and S
         await page.locator('.settings-nav__item[data-category="appearance"]').first().click();
         await page.locator('.settings-nav__item[data-category="appearance"][aria-current="page"]').waitFor({ timeout: 15000 });
         await (await revealNavRow(page, 'library')).click();
-        await page.locator('.library-location').first().click();
+        await page.locator('[data-tour="topbar-environment"]').click();
         await page.locator('.binding-panel').waitFor({ timeout: 30000 });
         assert.equal(await page.locator('.settings-nav__item[data-category="model"]').first().getAttribute('aria-current'), 'page');
         assert.ok(await page.locator('.binding-panel').getByRole('button', { name: '更换目录…' }).isVisible(), 'the folder control is on screen');

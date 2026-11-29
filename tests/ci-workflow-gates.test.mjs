@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { delimiter, dirname, join, resolve } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
+import { noBash, runStep } from './helpers/workflow-step.mjs';
 
 /* The CI gates decide whether a main-product change may merge. StudyHub Spring is a beta experiment, so its workflow may block only
    changes to Spring itself, and a release of the main product must never build Spring installers. These tests run the workflow's own
@@ -15,23 +16,6 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const workflow = name => parse(readFileSync(join(root, '.github', 'workflows', name), 'utf8'));
 const verify = workflow('verify.yml');
 const spring = workflow('spring-platform.yml');
-
-/** GitHub's Windows runners and Git for Windows ship bash next to git; elsewhere it is on PATH. */
-function findBash() {
-  if (process.platform !== 'win32') return 'bash';
-  const exec = spawnSync('git', ['--exec-path'], { encoding: 'utf8' }).stdout?.trim();
-  const candidate = exec ? resolve(exec, '..', '..', '..', 'bin', 'bash.exe') : '';
-  return candidate && existsSync(candidate) ? candidate : null;
-}
-const bash = findBash();
-const noBash = bash ? false : 'needs Git for Windows bash';
-
-function runStep(script, env, cwd = root) {
-  const result = spawnSync(bash, ['--noprofile', '--norc', '-eo', 'pipefail', '-c', script], {
-    cwd, encoding: 'utf8', env: { ...process.env, ...env }, windowsHide: true,
-  });
-  return { code: result.status, out: `${result.stdout}${result.stderr}` };
-}
 
 const gateStep = verify.jobs.verify.steps.find(step => step.name === 'Lint and every test shard passed');
 const passingPullRequest = {

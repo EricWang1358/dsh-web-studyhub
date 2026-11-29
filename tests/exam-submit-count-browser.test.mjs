@@ -10,7 +10,7 @@ import { launchChromium } from '../scripts/qa/browser.mjs';
 import { scrubProcessEnv } from '../scripts/qa/env.mjs';
 import { openPage, until } from '../scripts/qa/layout-late.mjs';
 import { StudyService } from '../lib/service.js';
-import { revealNavRow } from '../scripts/qa/nav-reveal.mjs';
+import { revealExamStep, revealNavRow } from '../scripts/qa/nav-reveal.mjs';
 
 /* 模拟考试 交卷 in the real app on a seeded temporary library: with questions still open the dialog says how many (and
    继续作答 leaves the paper as it was); with every question answered 交卷 hands the paper in at once, no dialog. */
@@ -20,6 +20,65 @@ const card = (id) => ({
   explanation: 'Because it follows from the source.', misconception: 'Confusing it with caching.',
   citations: [{ sourceId: 's1', quote: 'Indexes speed up lookups on a key.' }],
   options: [{ id: 'a', text: 'Right one', correct: true, explanation: 'Yes.' }, { id: 'b', text: 'Wrong one', correct: false, explanation: 'No.' }, { id: 'c', text: 'Other wrong one', correct: false, explanation: 'No.' }],
+});
+
+test('Exam groups the available steps, preserves a saved paper and returns from every tool in both languages and widths', { timeout: 600000 }, async t => {
+  const browser = await launchChromium();
+  t.after(() => browser.close());
+  scrubProcessEnv();
+  const base = await mkdtemp(join(tmpdir(), 'study-exam-hub-'));
+  const dist = join(base, 'dist'), root = join(base, 'library');
+  let server;
+  t.after(async () => { await server?.close(); await rm(base, { recursive: true, force: true, maxRetries: 20, retryDelay: 150 }); });
+  await buildPreview({ outdir: dist });
+  await seed(root);
+  server = await createPreviewServer({ libraryRoot: root, home: join(base, 'home'), port: 0,
+    model: createFakeModel(), distDir: dist, runtimePilot: { examBlueprint: true } });
+  await previewCall(server, 'course.save', { name: 'Statistics' });
+  await previewCall(server, 'draft.save', { deck: { id: 'stats', title: 'Statistics quiz', course: 'Statistics', cards: [card('estimate')] } });
+  await previewCall(server, 'draft.publish', { id: 'stats' });
+  await previewCall(server, 'focus.set', { course: 'Statistics' });
+  const snapshot = await previewCall(server, 'snapshot', {});
+  const shots = process.env.EXAM_HUB_SHOTS;
+  if (shots) await mkdir(shots, { recursive: true });
+  for (const lang of ['zh', 'en']) for (const width of [1280, 420]) {
+    const { page, context, errors } = await openPage(browser, { server }, { lang, theme: lang === 'zh' ? 'light' : 'dark', width, height: 900 });
+    try {
+      // An installed client pinned a different exam course and explicitly cleared the deck selection.
+      await context.addInitScript(root => {
+        for (const [key, value] of Object.entries({ exam: 'Databases', 'exam-decks': JSON.stringify({ course: 'Databases', ids: [] }),
+          'exam-limit': JSON.stringify({ course: 'Databases', minutes: 42 }) })) {
+          sessionStorage.setItem(`study-page-scope:v1:${JSON.stringify([root, key])}`, JSON.stringify(value));
+        }
+      }, snapshot.root);
+      await page.goto(server.url);
+      await (await revealNavRow(page, 'examhub')).click();
+      const hub = page.locator('[data-page="examhub"]');
+      const labels = lang === 'en' ? ['Check the exam format', 'Fill gaps', 'Take a full mock exam'] : ['校准考法', '补缺口', '整套模拟'];
+      await hub.getByText(lang === 'en' ? 'No calibration record yet' : '还没有校准记录').waitFor();
+      assert.deepEqual(await hub.locator('h2').allTextContents(), labels);
+      assert.equal(await hub.locator('.sh-btn--primary').getAttribute('data-usage'), 'examhub.coach');
+      assert.match(await hub.locator('li').last().innerText(), /Databases/);
+      assert.ok(await hub.evaluate(el => el.scrollWidth <= el.clientWidth));
+      if (shots) {
+        await hub.locator('h1').hover();
+        await page.screenshot({ path: join(shots, `examhub-${lang}-${width}.png`), animations: 'disabled' });
+      }
+      for (const [action, selector] of [['coach', '[data-tour="examcoach-head"]'], ['prep', '[data-tour="examprep-head"]'], ['mock', '.es-header']]) {
+        await hub.locator(`[data-usage="examhub.${action}"]`).click();
+        await page.locator(selector).waitFor();
+        if (action === 'mock') {
+          assert.match(await page.locator('.es-header').innerText(), /Databases/);
+          assert.equal(await page.locator('.es-decks input:checked').count(), 0);
+          assert.equal(await page.locator('.es-foot__start').isDisabled(), true);
+          assert.match(await page.locator('.es-summary').innerText(), /42/);
+        }
+        await page.locator('.context-return button').click();
+        await hub.waitFor();
+      }
+      assert.deepEqual(errors.filter(Boolean), []);
+    } finally { await context.close(); }
+  }
 });
 
 async function seed(root) {
@@ -51,7 +110,7 @@ test('交卷 asks only about questions that are still open, and a full paper goe
       [`study-page-scope:v1:${JSON.stringify([snapshot.root, 'exam'])}`, 'Databases']);
     await page.goto(server.url);
     await page.locator('aside, nav').first().waitFor({ timeout: 30000 });
-    const entry = await revealNavRow(page, 'exam');
+    const entry = await revealExamStep(page, 'mock');
     await entry.dispatchEvent('click');
     await page.locator('.es-sheet').waitFor({ timeout: 30000 });
     await page.getByRole('button', { name: '开始考试' }).click();

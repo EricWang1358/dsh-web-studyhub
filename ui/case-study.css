@@ -211,11 +211,6 @@
       .question-area.has-case > .case-review-scenario { position: static; max-height: 40vh; margin-bottom: var(--space-4); }
     }
   }
-  @container study (max-width: 540px) {
-    :where(.study-app, .study-seat) {
-      .rubric-answer__foot { flex-direction: column; align-items: flex-start; }
-    }
-  }
   :where(.study-app, .study-seat) {
     .case-answer-card {
       padding-top: var(--space-3);
@@ -380,6 +375,7 @@
   }
   @container study (max-width: 560px) {
     :where(.study-app, .study-seat) {
+      .rubric-answer__foot { flex-direction: column; align-items: flex-start; }
       .case-create__grid { grid-template-columns: minmax(0, 1fr); }
       .case-create__question { grid-template-columns: minmax(0, 1fr) auto; }
       .case-create__question .case-create__prompt { grid-column: 1 / -1; }

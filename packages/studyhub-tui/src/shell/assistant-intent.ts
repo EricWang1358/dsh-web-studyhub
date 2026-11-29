@@ -13,7 +13,7 @@
 import type { PageId, StudySnapshot, TuiPreferences, UiLanguage } from '../types/contracts.js';
 import type { AssistantCardContext } from '../state/store.js';
 import type { ErrorReasonId } from '../views/wrongbook/types.js';
-import { gradeLabel, gradeShortLabel, gradeVerdictLabel } from '../grade-scale.js';
+import { askForGrade, countsAsCorrect, gradeLabel, gradeShortLabel, gradeVerdictLabel } from '../grade-scale.js';
 import {
   SET_ERROR_REASON_ACTION,
   errorReasonArgs,
@@ -685,9 +685,7 @@ export function parseAssistantIntent(rawInput: string, ctx: ParseIntentContext =
       const grade = extractExplicitGrade(text);
       if (grade === undefined) {
         return clarifyIntent(
-          lang === 'en'
-            ? 'Which grade should it be? (0–5; 3 and above counts as correct.)'
-            : '请告诉我改成几分（0–5，3 分及以上算掌握）。',
+          askForGrade(lang),
           lang === 'en' ? 'grade needed' : '待确认分数',
         );
       }
@@ -695,7 +693,7 @@ export function parseAssistantIntent(rawInput: string, ctx: ParseIntentContext =
       // The preview says what the grade means (#1459), so 0 and 1 never read the same.
       const meaning = gradeLabel(grade, lang);
       const meaningShort = gradeShortLabel(grade, lang);
-      const verdict = gradeVerdictLabel(grade, lang);
+      const verdict = gradeVerdictLabel(countsAsCorrect(grade), lang);
       return {
         kind: 'write_confirm',
         actionName: 'review.grade.adjust',

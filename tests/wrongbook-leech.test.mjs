@@ -59,20 +59,28 @@ test('the mark\'s words give the thresholds from the settings, in plain words', 
 
 test('both views mark a leech row with 顽固 and leave the others alone', () => {
   setUiLanguage('zh');
+  // The row's own state mark (ui/WrongBook.jsx LeechMark): the page's 顽固题专项 clinic also says 顽固, so the mark is counted by its class.
+  const marks = (html) => (html.match(/class="wb-grade leech"/g) || []).length;
   const items = [row('c1', true), row('c2', false)];
-  const weak = text(render(items));
-  assert.equal((weak.match(/顽固/g) || []).length, 1);
-  const history = text(render([row('c1', true, { wrongCount: 4, lastWrongAt: '2026-10-01T10:00:00Z' }), row('c2', false, { wrongCount: 1, lastWrongAt: '2026-10-01T10:00:00Z' })],
-    { view: 'history', onView: noop, viewCounts: { weak: 0, history: 2 } }));
-  assert.equal((history.match(/顽固/g) || []).length, 1);
-  assert.equal((text(render([row('c2', false)])).match(/顽固/g) || []).length, 0, 'no leech, no mark and no word about it');
+  const weak = render(items);
+  assert.equal(marks(weak), 1, 'one row is marked');
+  assert.match(text(weak), /顽固/, 'and the row says it');
+  const history = render([row('c1', true, { wrongCount: 4, lastWrongAt: '2026-10-01T10:00:00Z' }), row('c2', false, { wrongCount: 1, lastWrongAt: '2026-10-01T10:00:00Z' })],
+    { view: 'history', onView: noop, viewCounts: { weak: 0, history: 2 } });
+  assert.equal(marks(history), 1, 'history marks it too');
+  assert.match(text(history), /顽固/);
+  assert.equal(marks(render([row('c2', false)])), 0, 'no leech, no mark');
+  assert.doesNotMatch(text(render([row('c2', false)])), /顽固/, 'and no word about it');
 });
 
 test('a collapsed row gains no control: the page has exactly as many controls with a leech as without (#675)', () => {
   setUiLanguage('zh');
   const plain = [row('c1', false), row('c2', false)];
   const stubborn = [row('c1', true), row('c2', true)];
-  assert.equal(controls(render(stubborn)), controls(render(plain)));
+  // The 顽固题专项 clinic (a page-level panel under 错题诊断与推荐) is not a row's control: it appears for every leech, opened or not. Compare the list without it.
+  const withoutClinic = (html) => html.replace(/<section class="wb-clinic"[\s\S]*?<\/section>/g, '');
+  assert.equal(controls(withoutClinic(render(stubborn))), controls(withoutClinic(render(plain))));
+  assert.match(render(stubborn), /wb-clinic/, 'the clinic itself is there (it is where 只看顽固题 lives)');
   assert.doesNotMatch(text(render(stubborn)), /交给后台修|补一张前置|暂停此题/, 'the actions are not on the page until a row is opened');
 });
 

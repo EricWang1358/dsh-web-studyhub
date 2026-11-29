@@ -4,7 +4,7 @@ import MathText from '../../MathText.jsx';
 import { Badge, Button, InlineMessage, SegmentedControl } from '../../components/index.js';
 import { joinMeta } from '../../format.js';
 import { ui, uiFormat } from '../../i18n.js';
-import { MasteryMark } from '../practice/MasteryMark.jsx';
+import { MasteryMark, useMasteryOwner } from '../practice/MasteryMark.jsx';
 import { stateLabel } from '../practice/mastery-copy.js';
 import { answerText, clip, displayPrompt, groupTitle, linkKind } from './link-model.js';
 import { chapterGroups, inReadingOrder } from './link-scope.js';
@@ -24,13 +24,13 @@ const cardLevelWord = link => {
 };
 
 /** A disclosure whose body is only built once it is open, so hundreds of passages cost hundreds of summaries, not bodies. */
-function LazyDetails({ summary, className, open: forced = false, children, ...rest }) {
+function LazyDetails({ summary, summaryProps, className, open: forced = false, children, ...rest }) {
   const [opened, setOpened] = useState(false), node = useRef(null);
   const open = forced || opened;
   // A passage opened from the text comes into view in the list (scroll only: nothing is set from here).
   useLayoutEffect(() => { if (forced) node.current?.scrollIntoView?.({ block: 'start' }); }, [forced]);
   return <details ref={node} className={className} open={open || undefined} onToggle={event => setOpened(event.currentTarget.open)} {...rest}>
-    <summary>{summary}</summary>
+    <summary {...summaryProps}>{summary}</summary>
     {open && children}
   </details>;
 }
@@ -78,12 +78,13 @@ export const linkTitleWords = () => ({
 });
 
 function Group({ group, focused, onOpen, onAnnotation }) {
+  const mastery = useMasteryOwner();
   return <LazyDetails className="reader-link-group" data-kind={group.kind} data-mastery={group.masteryState || undefined} data-focused={focused || undefined} open={focused}
-    summary={<>
+    summaryProps={group.mastery ? mastery.control : undefined} summary={<>
       <span className="reader-link-group__no">[{group.number}]</span>
       <span className="reader-link-group__quote"><MathText text={group.selection.quote} /></span>
       <small className="reader-link-group__count">
-        {group.mastery && <MasteryMark summary={group.mastery} size={12} />}
+        {group.mastery && <MasteryMark summary={group.mastery} size={12} owner={mastery.tooltip} />}
         <span>{groupTitle(group, linkTitleWords())}</span>
       </small>
     </>}>

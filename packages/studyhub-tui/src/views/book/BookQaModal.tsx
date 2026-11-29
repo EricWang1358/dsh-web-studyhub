@@ -58,6 +58,7 @@ interface OutlineQaItem {
   prompt?: string;
   followupId?: string;
   id?: string;
+  openRef?: { deckId?: string; cardId?: string };
 }
 
 interface CourseOutlineQaResult {
@@ -71,6 +72,7 @@ interface PinnedQaItem {
   id: string;
   kind: 'answerCard' | 'followup' | 'sectionCard' | 'sectionQaCard' | 'sectionPassage';
   removable: boolean;
+  deckId?: string;
   cardId: string;
   followupId?: string;
   title: string;
@@ -115,8 +117,10 @@ function resolveOutlineNode(
   return { key: null, label: null };
 }
 
-const QA_BLOCK_RE = /<!-- sh:qa card=(\S+) fid=(\S+) -->\r?\n((?:(?!<!-- sh:qa )[\s\S])*?)\r?\n<!-- \/sh:qa -->/g;
-const CARD_BLOCK_RE = /<!-- sh:card card=(\S+) -->\r?\n((?:(?!<!-- sh:card )[\s\S])*?)\r?\n<!-- \/sh:card -->/g;
+const QA_BLOCK_RE = /^<!-- sh:(qa|card) card=(\S+)(?: fid=(\S+))?(?: deck=(\S+))? -->\r?\n((?:(?!^<!-- sh:(?:qa|card) )[\s\S])*?)\r?\n<!-- \/sh:\1 -->(?=\r?$)/gm;
+const CARD_LINK_RE = /\]\(studyhub:\/\/card\/([^/)\s]+)\/([^/)\s]+)\)/g;
+const decode = (value: string) => { try { return decodeURIComponent(value); } catch { return value; } };
+const qaKey = (deckId: string | undefined, cardId: string, fid?: string) => JSON.stringify([deckId ?? null, cardId, fid ?? null]);
 
 function cleanFollowupTitle(rawBody: string, lang: 'zh' | 'en'): string {
   const lines = rawBody
@@ -150,36 +154,40 @@ function collectQaItems(
 ): PinnedQaItem[] {
   const promptByCard = new Map<string, string>();
   for (const ac of bookOpen?.answerCards ?? []) {
-    if (ac.cardId && ac.prompt) promptByCard.set(ac.cardId, ac.prompt);
+    if (ac.cardId && ac.prompt) promptByCard.set(qaKey(ac.deckId, ac.cardId), ac.prompt);
   }
 
-  const parsedFollowups = new Map<string, { cardId: string; body: string; sectionLabel: string }>();
-  const parsedCards = new Map<string, { cardId: string; body: string; sectionLabel: string }>();
+  type Parsed = { deckId?: string; cardId: string; followupId?: string; body: string; sectionLabel: string };
+  const parsedFollowups = new Map<string, Parsed>();
+  const parsedCards = new Map<string, Parsed>();
 
   const scanText = (text: string | undefined, sectionLabel: string) => {
     if (!text) return;
+    const links = [...text.matchAll(CARD_LINK_RE)];
+    let cursor = 0;
     for (const m of text.matchAll(QA_BLOCK_RE)) {
-      const cardId = m[1];
-      const fid = m[2];
-      const body = m[3]?.trim() ?? '';
-      if (!parsedFollowups.has(fid)) {
-        parsedFollowups.set(fid, { cardId, body, sectionLabel });
-      }
-    }
-    for (const m of text.matchAll(CARD_BLOCK_RE)) {
-      const cardId = m[1];
-      const body = m[2]?.trim() ?? '';
-      if (!parsedCards.has(cardId)) {
-        parsedCards.set(cardId, { cardId, body, sectionLabel });
-      }
+      const [, kind, card, fid, deck, rawBody] = m;
+      const cardId = deck ? decode(card) : card;
+      const followupId = fid && deck ? decode(fid) : fid;
+      while (cursor < links.length && (links[cursor].index ?? 0) < (m.index ?? 0)) cursor++;
+      const previous = links[cursor - 1];
+      const refs = kind === 'qa'
+        ? qaList?.followups?.filter(ref => ref.cardId === cardId && ref.followupId === followupId)
+        : qaList?.answerCards?.filter(ref => ref.cardId === cardId);
+      const linkedDeck = previous && decode(previous[2]) === cardId ? decode(previous[1]) : undefined;
+      const deckId = deck ? decode(deck) : refs?.length === 1 ? refs[0].deckId : linkedDeck;
+      const key = qaKey(deckId, cardId, followupId);
+      const parsed = kind === 'qa' ? parsedFollowups : parsedCards;
+      if (!parsed.has(key)) parsed.set(key, { deckId, cardId, followupId, body: rawBody?.trim() ?? '', sectionLabel });
     }
   };
 
   const walkNodes = (nodes: BookNode[] | undefined) => {
     for (const node of nodes ?? []) {
       for (const q of node.questions ?? []) {
-        if (q.cardId && q.prompt && !promptByCard.has(q.cardId)) {
-          promptByCard.set(q.cardId, q.prompt);
+        const key = qaKey(q.deckId, q.cardId);
+        if (q.cardId && q.prompt && !promptByCard.has(key)) {
+          promptByCard.set(key, q.prompt);
         }
       }
       if (node.qa) {
@@ -198,13 +206,25 @@ function collectQaItems(
   }
 
   const items: PinnedQaItem[] = [];
-  const cardIds = qaList?.answerCardIds ?? [...parsedCards.keys()];
-  const followupIds = qaList?.followupIds ?? [...parsedFollowups.keys()];
-  const pinnedFollowupSet = new Set(followupIds);
+  const knownCards = qaList?.answerCards || [];
+  const cardRefs: Array<Pick<Parsed, 'deckId' | 'cardId'>> = [
+    ...knownCards, ...[...parsedCards.values()].filter(item => !knownCards.some(ref => qaKey(ref.deckId, ref.cardId) === qaKey(item.deckId, item.cardId))),
+  ];
+  for (const cardId of qaList?.answerCardIds || []) if (!cardRefs.some(ref => ref.cardId === cardId)) cardRefs.push({ deckId: undefined, cardId });
+  const knownFollowups = qaList?.followups || [];
+  const followupRefs: Array<Pick<Parsed, 'deckId' | 'cardId' | 'followupId'>> = [
+    ...knownFollowups, ...[...parsedFollowups.values()].filter(item => !knownFollowups.some(ref =>
+      qaKey(ref.deckId, ref.cardId, ref.followupId) === qaKey(item.deckId, item.cardId, item.followupId))),
+  ];
+  for (const followupId of qaList?.followupIds || []) if (!followupRefs.some(ref => ref.followupId === followupId)) {
+    followupRefs.push({ deckId: undefined, cardId: '', followupId });
+  }
+  const pinnedFollowupSet = new Set(followupRefs.map(ref => qaKey(ref.deckId, ref.cardId, ref.followupId)));
 
-  for (const cardId of cardIds) {
-    const found = parsedCards.get(cardId);
-    const prompt = promptByCard.get(cardId);
+  for (const { deckId, cardId } of cardRefs) {
+    const key = qaKey(deckId, cardId);
+    const found = parsedCards.get(key);
+    const prompt = promptByCard.get(key);
     const body =
       found?.body ||
       t(
@@ -214,9 +234,10 @@ function collectQaItems(
       );
     const sectionLabel = found?.sectionLabel || t(lang, '复习全书', 'Review Book');
     items.push({
-      id: `card:${cardId}`,
+      id: `card:${key}`,
       kind: 'answerCard',
-      removable: true,
+      removable: !!deckId || !qaList?.answerCards,
+      deckId,
       cardId,
       title: cleanCardTitle(body, prompt, lang),
       sectionLabel,
@@ -225,10 +246,10 @@ function collectQaItems(
     });
   }
 
-  for (const fid of followupIds) {
-    const found = parsedFollowups.get(fid);
-    const cardId = found?.cardId ?? '';
-    const prompt = cardId ? promptByCard.get(cardId) : undefined;
+  for (const { deckId, cardId, followupId: fid } of followupRefs) {
+    const key = qaKey(deckId, cardId, fid);
+    const found = parsedFollowups.get(key);
+    const prompt = cardId ? promptByCard.get(qaKey(deckId, cardId)) : undefined;
     const body =
       found?.body ||
       t(
@@ -238,9 +259,10 @@ function collectQaItems(
       );
     const sectionLabel = found?.sectionLabel || t(lang, '复习全书', 'Review Book');
     items.push({
-      id: `qa:${fid}`,
+      id: `qa:${key}`,
       kind: 'followup',
       removable: true,
+      deckId,
       cardId,
       followupId: fid,
       title: cleanFollowupTitle(body, lang),
@@ -252,7 +274,8 @@ function collectQaItems(
 
   const secLabel = sectionTitle || t(lang, '本节问答', 'Section Q&A');
   outlineQaItems.forEach((entry, idx) => {
-    if (entry.kind === 'card' && entry.followupId && pinnedFollowupSet.has(entry.followupId)) {
+    if (entry.kind === 'card' && entry.followupId && (pinnedFollowupSet.has(qaKey(entry.openRef?.deckId, entry.openRef?.cardId ?? '', entry.followupId))
+      || (!qaList?.followups && followupRefs.some(ref => ref.followupId === entry.followupId)))) {
       return;
     }
     const qText = String(entry.question ?? '').replace(/\s+/g, ' ').trim();
@@ -404,11 +427,13 @@ export const BookQaModal = memo(function BookQaModal({
         item.kind === 'answerCard'
           ? {
               ...(effectiveCourse !== null ? { course: effectiveCourse } : {}),
+              ...(item.deckId ? { deckId: item.deckId } : {}),
               cardId: item.cardId,
               answerCard: true,
             }
           : {
               ...(effectiveCourse !== null ? { course: effectiveCourse } : {}),
+              ...(item.deckId ? { deckId: item.deckId, cardId: item.cardId } : {}),
               followupId: item.followupId,
             };
       const res = await tryAction<{ status?: string }>(host, 'book.qa.remove', args);

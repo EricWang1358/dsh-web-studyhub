@@ -19,6 +19,7 @@ import {
   computeOverall,
   derivePointGapHint,
   evaluatePointEvidence,
+  fallbackCourseEvidence,
   questionSolidity,
   resolvePrereqGaps,
 } from '../lib/evidence/point-evidence.js';
@@ -38,6 +39,44 @@ import { COURSE, outlineLibrary } from './helpers/course-outline-library.mjs';
 import { loadUi } from './helpers/ui-module.mjs';
 
 const TODAY = localDate();
+
+test('an offline self-report preserves earlier checked work and delimiter-containing identities stay distinct (#1854)', () => {
+  const times = ['2026-11-01T10:00:00Z', '2026-11-03T10:00:00Z', '2026-11-05T10:00:00Z'];
+  const old = [0, 1].map(at => ({ deckId: 'a|b', quiz_id: 'c', timestamp: times[at], assessment: 'task-static', grade: 5,
+    taskCheck: { counts: { satisfied: 2, missing: 0, issue: 0 } } }));
+  const report = { deckId: 'a|b', quiz_id: 'c', timestamp: times[2], assessment: 'self-report', selfReported: true, grade: 3 };
+  const other = { ...report, deckId: 'a', quiz_id: 'b|c' };
+  const same = lookup => lookup({ deckId: 'a|b', cardId: 'c', level: 'mastered', card: { kind: 'task' } });
+  assert.equal(same(questionSolidity(old)).solid, true);
+  assert.equal(same(questionSolidity([...old, report])).unverified, false);
+  const lookup = questionSolidity([...old, report, other]);
+  assert.equal(same(lookup).solid, true);
+  assert.equal(same(lookup).unseenTransferPassed, true);
+  const isolated = lookup({ deckId: 'a', cardId: 'b|c', level: 'new', card: { kind: 'task' } });
+  assert.equal(isolated.unverified, true);
+  assert.equal(isolated.unseenTransferPassed, false);
+});
+
+test('companion completion credits their linked question in one deck and ignores suspended links (#1854)', () => {
+  const progress = { completed: true, slide: 4, slideTotal: 4, checkResults: { 'check:1': true } };
+  const state = {
+    courses: [{ id: 'cs', name: 'CS', companions: [{ id: 'comp-a', progress, targetCardIds: ['shared'] }, { id: 'comp-paused', progress }] }],
+    decks: [
+      { id: 'A', course: 'CS', cards: [{ id: 'shared', topic: 'Linked', kind: 'quiz', companionRef: { companionId: 'comp-a' } },
+        { id: 'paused', topic: 'Paused source', suspended: true, companionRef: { companionId: 'comp-paused' } }] },
+      { id: 'B', course: 'CS', cards: [{ id: 'shared', topic: 'Unrelated', kind: 'quiz' }, { id: 'paused', topic: 'Other active', kind: 'quiz' }] },
+    ],
+    sources: [], attempts: [],
+  };
+  for (const project of [fallbackCourseEvidence, courseEvidenceSummary]) {
+    const byTitle = new Map(project(state, { course: 'CS', date: '2026-11-20' }).points.map(point => [point.title, point]));
+    assert.equal(byTitle.get('Linked')?.facets.comprehension, 'verified');
+    for (const topic of ['Unrelated', 'Other active']) {
+      assert.equal(byTitle.get(topic)?.facets.comprehension, 'unverified', topic);
+      assert.equal(byTitle.get(topic)?.signals.companionChecksPassed, 0, topic);
+    }
+  }
+});
 
 const uiHelpers = await loadUi(`
   export { gapHintLabel } from './ui/evidence-hint.js';

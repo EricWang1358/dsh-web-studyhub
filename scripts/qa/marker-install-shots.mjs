@@ -173,7 +173,7 @@ try {
       const tab = await open(context, server.url, where);
       await tab.locator('aside, nav').first().waitFor({ timeout: 30000 });
       await tab.locator('[data-tour="nav-settings"]').first().click();
-      await tab.locator('.settings-nav__item[data-category="mineru"]').click();
+      await tab.locator('.settings-nav__item[data-category="materials"]').click();
       const section = tab.locator('[data-tour="settings-marker"]');
       await section.waitFor({ timeout: 20000 });
       await section.evaluate(element => element.scrollIntoView({ block: 'start' }));

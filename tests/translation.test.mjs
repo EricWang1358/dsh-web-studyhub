@@ -208,3 +208,36 @@ test("malformed translation JSON makes at most two model calls", async (t) => {
   await assert.rejects(service.call("card.translate", { deckId: "d1", cardId: "f1" }));
   assert.equal(calls, 2);
 });
+
+test("concurrent translations of identical same-ID cards populate both decks", async (t) => {
+  let resolveBoth;
+  const firstTwo = new Promise(resolve => { resolveBoth = resolve; });
+  let releaseRequests;
+  const requests = new Promise(resolve => { releaseRequests = resolve; });
+  let calls = 0;
+  const { service } = await library(t, async () => {
+    if (++calls === 2) resolveBoth();
+    await requests;
+    return JSON.stringify(enFor(flashcard()));
+  });
+  await service.store.update(state => {
+    const first = state.decks.find(deck => deck.id === "d1");
+    state.decks.push({ ...structuredClone(first), id: "d2", title: "第二题组" });
+  });
+  const translate = deckId => service.call("card.translate", { deckId, cardId: "f1" });
+  const answers = Promise.allSettled([translate("d1"), translate("d2")]);
+  const timeLimit = AbortSignal.timeout(30000);
+  const expired = new Promise((_, reject) => {
+    timeLimit.addEventListener("abort", () => reject(new Error("Expected each deck to start its translation")), { once: true });
+  });
+  try {
+    await Promise.race([firstTwo, expired]);
+  } finally {
+    releaseRequests();
+    await answers;
+  }
+  const results = await answers;
+  assert.ok(results.every(result => result.status === "fulfilled" && result.value.translation?.prompt));
+  assert.deepEqual(results.map(result => result.value.deckId), ["d1", "d2"]);
+  assert.equal(calls, 2);
+});

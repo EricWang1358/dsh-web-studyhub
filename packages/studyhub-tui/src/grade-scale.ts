@@ -1,4 +1,15 @@
 import type { UiLanguage } from './types/contracts.js';
+import { LEVEL_WORDS } from '../../../ui/mastery-terms.js';
+
+const levelEnglish: Record<keyof typeof LEVEL_WORDS, string> = {
+  mastered: 'Mastered', familiar: 'Familiar', learning: 'Learning', weak: 'Needs practice', new: 'New',
+};
+
+export function cardLevelLabel(level: string, lang: UiLanguage): string {
+  if (!Object.hasOwn(LEVEL_WORDS, level)) return level;
+  const key = level as keyof typeof LEVEL_WORDS;
+  return lang === 'en' ? levelEnglish[key] : LEVEL_WORDS[key];
+}
 
 /**
  * The one place the 0–5 grade scale is described for learners (#1459).
@@ -101,14 +112,40 @@ export function gradeShortLabel(grade: number | null | undefined, lang: UiLangua
   return lang === 'en' ? semantics.shortEn : semantics.shortZh;
 }
 
-/** The backend's verdict as learner-facing words: passed at 3 and above. */
-export function gradeVerdictLabel(grade: number | null | undefined, lang: UiLanguage): string {
-  return countsAsCorrect(grade)
-    ? lang === 'en' ? 'counts as correct' : '判定为掌握'
-    : lang === 'en' ? 'still not mastered' : '仍算未掌握';
+/** A single answer can pass. Mastery is the card's accumulated state (ui/mastery-terms.js). */
+export function gradeVerdictLabel(passed: boolean, lang: UiLanguage): string {
+  if (lang === 'en') return passed ? 'passed' : 'did not pass';
+  return passed ? '本题达标' : '本题未达标';
+}
+
+export function askForGrade(lang: UiLanguage): string {
+  return lang === 'en'
+    ? 'Which grade should it be? Choose 0–5. A grade of 3 or higher passes.'
+    : '改成几分？可选 0–5 分，本题 3 分及以上算达标。';
 }
 
 /** `grade >= 3`, matching `lib/contexts/study/grading-ops.js`; a missing or unknown grade is not a pass. */
 export function countsAsCorrect(grade: number | null | undefined): boolean {
   return gradeSemantics(grade)?.countsCorrect === true;
 }
+
+export interface FsrsGradeSpec {
+  key: '0' | '1' | '2' | '3' | '4' | '5';
+  grade: number;
+  intervalIndex: number;
+  labelZh: string;
+  labelEn: string;
+  compactZh: string;
+  compactEn: string;
+  tone: 'error' | 'warning' | 'success' | 'primary';
+}
+
+/** The six Web self-assessments, with compact captions for a single terminal row. */
+export const FSRS_GRADES: readonly FsrsGradeSpec[] = Object.freeze([
+  { key: '0', grade: 0, intervalIndex: 0, labelZh: '完全忘记', labelEn: 'Forgot completely', compactZh: '全忘', compactEn: 'Forgot', tone: 'error' },
+  { key: '1', grade: 1, intervalIndex: 1, labelZh: '记得一点', labelEn: 'Remembered a little', compactZh: '一点', compactEn: 'Little', tone: 'error' },
+  { key: '2', grade: 2, intervalIndex: 2, labelZh: '有印象', labelEn: 'Some familiarity', compactZh: '印象', compactEn: 'Vague', tone: 'warning' },
+  { key: '3', grade: 3, intervalIndex: 3, labelZh: '勉强答对', labelEn: 'Correct with effort', compactZh: '勉强', compactEn: 'Effort', tone: 'warning' },
+  { key: '4', grade: 4, intervalIndex: 4, labelZh: '熟练', labelEn: 'Fluent', compactZh: '熟练', compactEn: 'Fluent', tone: 'success' },
+  { key: '5', grade: 5, intervalIndex: 5, labelZh: '轻松掌握', labelEn: 'Easy recall', compactZh: '轻松', compactEn: 'Easy', tone: 'primary' },
+]);

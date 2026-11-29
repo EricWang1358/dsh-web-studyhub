@@ -41,6 +41,8 @@ const sideways = (page, selector) => page.evaluate(selector => {
   const width = document.documentElement.clientWidth, region = document.querySelector(selector);
   const controls = [region, ...region.querySelectorAll('a, button, input, select, textarea, [role="button"]')];
   const wide = controls.filter(element => {
+    // A control nobody can see or reach is not on the page: the header keeps an inert, clipped copy of its actions to measure them (ui/sources.css).
+    if (window.getComputedStyle(element).visibility === 'hidden') return false;
     const rect = element.getBoundingClientRect();
     return rect.width > 0 && (rect.left < -1 || rect.right > width + 1);
   }).map(element => element.outerHTML.slice(0, 120));

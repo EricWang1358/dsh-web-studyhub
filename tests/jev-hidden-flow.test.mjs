@@ -67,7 +67,7 @@ const advancedPage = (extra = {}) => settingsPage(extra, { tourActive: false, fo
 test('Settings › Advanced › Experimental features holds a single switch, off by default, with one line saying what turning it off does', () => {
   const zh = render(advancedPage());
   assert.match(zh, /<p class="settings-nav__label">高级<\/p>/);
-  assert.match(zh, /data-category="experimental"[^>]*aria-current="page"|aria-current="page"[^>]*data-category="experimental"/);
+  assert.match(zh, /data-category="advanced"[^>]*aria-current="page"|aria-current="page"[^>]*data-category="advanced"/);
   assert.match(zh, /实验性功能/);
   assert.match(zh, /<input[^>]*name="show-experimental"[^>]*type="checkbox"|<input[^>]*type="checkbox"[^>]*name="show-experimental"/);
   assert.doesNotMatch(zh.match(/<input[^>]*name="show-experimental"[^>]*>/)?.[0] ?? '', /checked/);

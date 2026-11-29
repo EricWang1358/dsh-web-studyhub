@@ -88,7 +88,7 @@ test('an unavailable action is not presented as completed learning', () => {
   const task = { id: 'gone', title: '旧资料', kind: 'reading', minutes: 10, status: 'todo', available: false };
   const html = render(DailyPlan, { plan: { ...controls, state: { ...state, proposal: null, tasks: [task] } } });
   assert.doesNotMatch(html, /data-next-task|今天的行动告一段落/);
-  assert.match(html, /有行动暂时无法继续/);
+  assert.match(html, /有行动无法继续/);
 });
 
 test('context strip resolves only exact related content and English copy is complete', () => {

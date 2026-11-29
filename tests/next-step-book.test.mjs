@@ -14,17 +14,32 @@ test('the snapshot names the courses that have a review book; a library without 
   try {
     await seedBookFixture(root, 'archss');
     const service = new StudyService(root, {});
-    assert.deepEqual((await service.call('snapshot')).bookCourses, [BOOK_COURSE]);
+    const fresh = await service.call('snapshot');
+    assert.deepEqual(fresh.bookCourses, [BOOK_COURSE]);
+    assert.equal(fresh.needsBookBackup, false, 'a new book has the 3.5+ counters even when they are zero');
     await service.store.update(state => { for (const source of state.sources) if (source.courseNotes) source.archived = true; });
     assert.deepEqual((await service.call('snapshot')).bookCourses, [], 'archived notes: no book to open');
     await service.store.update(state => { for (const source of state.sources) if (source.courseNotes) source.archived = false; else if (source.courseOutline) source.archived = true; });
     assert.deepEqual((await service.call('snapshot')).bookCourses, [], 'notes without a current outline: the book page is not a book');
     await service.store.update(state => { for (const source of state.sources) if (source.courseOutline) source.archived = false; });
     assert.deepEqual((await service.call('snapshot')).bookCourses, [BOOK_COURSE], 'both back: a book again');
+    await service.store.update(state => {
+      const current = state.sources.find(source => source.courseNotes);
+      const old = structuredClone(current);
+      old.id = `${current.id}-legacy`;
+      old.archived = true;
+      // v3.4.1 wrote every one of these fields and had no quality counters, even for an incomplete edition.
+      old.courseNotes.counts = { written: 1, reused: 0, examWritten: 0, examReused: 0, dropped: 0, missed: 0, empty: 0 };
+      state.sources.push(old);
+    });
+    assert.equal((await service.call('snapshot')).needsBookBackup, true, 'an archived pre-3.5 edition is evidence of a migration');
+    assert.equal((await service.call('snapshot', { compact: true })).needsBookBackup, true);
     await service.store.update(state => { for (const source of state.sources) if (source.courseNotes) source.archived = true; });
+    assert.equal((await service.call('snapshot')).needsBookBackup, false, 'the hint waits for an openable book');
     await service.dispose();
     const empty = new StudyService(join(base, 'empty'), {});
     assert.deepEqual((await empty.call('snapshot')).bookCourses, []);
+    assert.equal((await empty.call('snapshot')).needsBookBackup, false);
     await empty.dispose();
   } finally { await rm(base, { recursive: true, force: true, maxRetries: 20, retryDelay: 150 }); }
 });

@@ -157,10 +157,14 @@ test('Wave 6: GuidedStudyWorkbench keyboard retrieval loop handles choices, reve
   assert.equal(m.handleGuidedWorkbenchKeyDown(makeKeyEvent('1').event, {
     currentCard: flashCard, choice: false, isRevealed: true, run: { id: 'r9' }, onAnswer: (q) => ratings.push(q),
   }), true);
-  assert.equal(m.handleGuidedWorkbenchKeyDown(makeKeyEvent('2').event, {
+  // The two self-check keys are the grades they give (1 = 未达标, 3 = 达标): 2 is not one of them.
+  assert.equal(m.handleGuidedWorkbenchKeyDown(makeKeyEvent('3').event, {
     currentCard: flashCard, choice: false, isRevealed: true, run: { id: 'r9' }, onAnswer: (q) => ratings.push(q),
   }), true);
   assert.deepEqual(ratings, [1, 3]);
+  assert.equal(m.handleGuidedWorkbenchKeyDown(makeKeyEvent('2').event, {
+    currentCard: flashCard, choice: false, isRevealed: true, run: { id: 'r9' }, onAnswer: () => { throw new Error('2 is not a self-check key'); },
+  }), false);
 
   assert.equal(m.handleGuidedWorkbenchKeyDown(makeKeyEvent('Enter').event, {
     currentCard: flashCard, hasFeedback: true, run: { id: 'r9' }, onNext: (id) => nexts.push(id),
@@ -192,9 +196,11 @@ test('Wave 6: GuidedStudyWorkbench keyboard retrieval loop handles choices, reve
   });
   try {
     const tree = wb.render();
-    assert.equal(typeof tree.props.onKeyDown, 'function');
+    // The card itself takes the keyboard loop and is focusable, so the keys reach it (ui/guided-study/GuidedStudyWorkbench.jsx).
     const cardView = findEl(tree, (n) => String(n.props?.className || '').includes('guided-study-card-view'));
-    assert.equal(cardView?.props?.tabIndex, -1);
+    assert.ok(cardView, 'the workbench draws the question card');
+    assert.equal(typeof cardView.props.onKeyDown, 'function', 'and binds the retrieval loop on it');
+    assert.equal(cardView.props.tabIndex, 0, 'the card is reachable by keyboard');
   } finally {
     wb.unmount();
   }
@@ -203,7 +209,7 @@ test('Wave 6: GuidedStudyWorkbench keyboard retrieval loop handles choices, reve
     run: { id: 'r9', index: 0, entries: [{ card: flashCard, revealed: false }] },
     onReveal: noop,
   }));
-  assert.match(wbHtml, /tabindex="-1"/i);
+  assert.match(wbHtml, /tabindex="0"/i);
 });
 
 test('Wave 6: StudyProgressPanel add-item input guards IME Enter and implements Escape clear/blur', () => {

@@ -1,0 +1,1 @@
+- **See rubric results and correct grades from the round summary.** Case-analysis skills stay visible through ordinary practice. Corrections offer grade and retry controls wherever you read them, and Socratic practice keeps track of help you have already seen. Not verified: installation from the next release channel.

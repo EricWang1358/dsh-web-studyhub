@@ -13,6 +13,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createPreviewServer, previewCall } from '../preview-server.mjs';
 import { createFakeModel } from '../fake-model.mjs';
+import { revealCourseView } from './nav-reveal.mjs';
 import { launchChromium } from './browser.mjs';
 import { scrubProcessEnv } from './env.mjs';
 
@@ -105,7 +106,7 @@ try {
       await sleep(400);
     } else check(`${tag} home: study-mode switch present`, false, 'not rendered with the sample library');
 
-    await nav(page, 'skeleton');
+    await (await revealCourseView(page, 'skeleton')).click();
     const saved = page.locator('.sk-saved-item').first();
     if (await saved.count()) {
       await saved.click();

@@ -2,7 +2,7 @@
    because "this DSH does not have it" is also an answer. What decides it is what the registries already say: the page's host contexts and switch
    (ui/pages.js, ui/capabilities.js), and what the entry itself needs (a settings category's `needs`, a feature's `needs`). Pure. */
 import { PAGES } from '../pages.js';
-import { hasContext } from '../capabilities.js';
+import { hasContext, pageAvailable } from '../capabilities.js';
 import { ui, uiFormat } from '../i18n.js';
 
 const list = (value) => (Array.isArray(value) ? value : value ? [value] : []);
@@ -12,6 +12,7 @@ export function finderAvailability(entry, data, { canChat = true } = {}) {
   if (!entry || entry.kind === 'term') return '';
   const page = entry.page ? PAGES[entry.page] : null, needs = entry.needs || {};
   if (needs.chat && canChat === false) return ui('当前版本没有主会话，不支持此功能');
+  if (entry.page === 'examhub' && !pageAvailable(data, entry.page)) return ui('这个页面需要的组件没有启用');
   const flag = needs.flag || page?.flag;
   if (flag && data?.features?.[flag] !== true) return uiFormat('这个 DSH 里没有开启{0}', [Object.values(PAGES).find((item) => item.flag === flag)?.label || flag]);
   const missing = [...new Set([...list(needs.capability), ...list(page?.needs)])].filter((context) => !hasContext(data, context));

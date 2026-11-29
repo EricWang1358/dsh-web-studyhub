@@ -1,3 +1,4 @@
+import Tooltip from '../components/Tooltip.jsx';
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ui, uiFormat } from '../i18n.js';
 import { useInjectCss } from '../shared.js';
@@ -69,9 +70,9 @@ export function ReaderHeading({ data, source, act, call, onRenamed, edit = false
   if (editing && canRename) return <RenameField title={item.title} original={item.renamedFrom} label={uiFormat('重命名「{0}」', [displayTitle(item.title)])} className="rename-field--header"
     onSave={title => done(() => renameDocument({ act, call }, item, { title }))} onRestore={() => done(() => renameDocument({ act, call }, item, { restore: true }))}
     onCancel={() => setEditing(false)} />;
-  return <span className="reader-heading">
-    <span ref={name} className="reader-heading__text" title={[text, originalNote(item)].filter(Boolean).join('\n')} tabIndex={canRename ? 0 : undefined} aria-keyshortcuts={canRename ? 'F2' : undefined}
+  return <Tooltip layer anchorClassName="reader-heading" content={originalNote(item)}>
+    <span ref={name} className="reader-heading__text" tabIndex={canRename || item.renamedFrom ? 0 : undefined} aria-keyshortcuts={canRename ? 'F2' : undefined}
       onDoubleClick={canRename ? () => setEditing(true) : undefined}
       onKeyDown={canRename ? event => { if (startsEditing(event)) { event.preventDefault(); setEditing(true); } } : undefined}>{text}</span>
-  </span>;
+  </Tooltip>;
 }

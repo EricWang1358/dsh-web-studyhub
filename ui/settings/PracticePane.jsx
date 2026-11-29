@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ui, uiFormat, errorMessage } from '../i18n.js';
-import { Button, Disclosure, Field, Hint, Select, SettingsSection, Switch, useToast } from '../components/index.js';
-import { NEW_CARD_ORDERS, PRACTICE_DEFAULTS, freshRoundCount, lookBackBlindRecall, notesPracticeBridge, resolvePracticeSettings, studyChainRecipes, wrongbookClinic } from '../../lib/practice-settings.js';
+import { Button, Field, Hint, Select, SettingsSection, Switch, useToast } from '../components/index.js';
+import { NEW_CARD_ORDERS, PRACTICE_DEFAULTS, freshRoundCount, resolvePracticeSettings } from '../../lib/practice-settings.js';
 import { leechMisses } from '../../lib/leech.js';
 import { BOOK_DEFAULTS, COVERAGE_DEFAULT, CRUNCH_MINUTES, CRUNCH_WINDOW, bookConfusableDrill, bookCoverage, bookInlinePractice, crunchMinutes, crunchWindow, resolveBookSettings } from '../../lib/book-settings.js';
 import { levelHint, levelOptions, levelTip } from '../outline/words.js';
@@ -36,7 +36,7 @@ const withSaved = (choices, value) => (choices.includes(value) ? choices : [...c
 const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
 const seconds = (ms) => String(ms / 1000);
 
-export default function PracticePane({ data, busy, act, openSchedule }) {
+export default function PracticePane({ data, busy, act }) {
   const { openSettings, host } = useStudy();
   const canChat = host?.capabilities?.chat !== false;
   const toast = useToast();
@@ -56,20 +56,6 @@ export default function PracticePane({ data, busy, act, openSchedule }) {
     finally { if (live.current) setWorking(false); }
   };
   const set = (patch) => run('settings.practice.set', { patch }, { ...values, ...patch });
-  const setOptional = async (settingKey, on) => {
-    if (busy || working || typeof act !== 'function') return;
-    setError('');
-    setValues((current) => {
-      const next = { ...current };
-      if (on) next[settingKey] = true;
-      else delete next[settingKey];
-      return next;
-    });
-    try {
-      const result = await act('settings.practice.set', { patch: { [settingKey]: on ? true : null } }, () => toast.success(ui('练习设置已保存')), { rethrow: true });
-      if (result === undefined && live.current) setValues(savedValues);
-    } catch (cause) { if (live.current) { setValues(savedValues); setError(errorMessage(cause)); } }
-  };
   // 自动加入复习全书 (lib/book-settings.js, settings.book): its own key, saved at once too; the practice page has the same switch beside its Q&A.
   const rawBook = data?.settings?.book;
   const savedBook = resolveBookSettings(rawBook).qaToBook;
@@ -177,16 +163,6 @@ export default function PracticePane({ data, busy, act, openSchedule }) {
   };
   const disabled = busy || working;
   const sizes = ROUND_SIZES.includes(values.roundSize) ? ROUND_SIZES : [...ROUND_SIZES, values.roundSize].sort((a, b) => a - b);
-  const enabledExtras = [
-    studyChainRecipes(values),
-    Boolean(values.examPostmortemBridge),
-    Boolean(values.companionSlideCheck),
-    Boolean(values.readerDoubtLedger),
-    wrongbookClinic(values),
-    lookBackBlindRecall(values),
-    notesPracticeBridge(values),
-    Boolean(values.outlineGapLens),
-  ].filter(Boolean).length;
   return <div className="settings-form">
     <SettingsSection tour="settings-practice" disabled={disabled} title={ui('练习')}
       lead={ui('每天的练习怎么走。这里是你的个人默认值，改动立即保存；练习页里也能临时开关自动跳下一步。')}>
@@ -237,54 +213,10 @@ export default function PracticePane({ data, busy, act, openSchedule }) {
         <Select name="bookCoverage" value={coverage} disabled={disabled} onChange={setCoverageValue} options={levelOptions()} />
       </Field>
 
-      <Disclosure className="settings-disclosure" summaryClassName="settings-disclosure__summary" bodyClassName="settings-disclosure__body"
-        summary={ui('各页面增强功能')} meta={enabledExtras > 0 ? uiFormat('已开启 {0} 项 · 默认关闭，不调用模型', [enabledExtras]) : ui('默认关闭，不调用模型')}>
-        <Switch name="studyChainRecipes" label={ui('找功能里显示学习场景向导')} checked={studyChainRecipes(values)} disabled={disabled}
-          onChange={(on) => set({ studyChainRecipes: on ? true : null })}
-          hint={ui('打开「找功能」（Ctrl K 或 /）且未输入搜索词时，在完整索引上方按常见学习处境串起下一步（刚加新资料、刷完清错、读讲义边问边练、考前限时自检），并根据当前题库与资料状态展开最贴近的一组；纯本地整理，不调用模型。')} />
-        <Switch name="examPostmortemBridge" label={ui('笔试报告拆分答错与未答并附原出处')} checked={!!values.examPostmortemBridge} disabled={disabled} onChange={(on) => set({ examPostmortemBridge: on ? true : null })}
-          hint={ui('打开后，笔试模拟考报告会在有未答题时列出已作答正确率，拆出「只练答错」与「补做未答」按钮，并在逐题列表中附带「打开出处」与「去练这道题」（不调用模型）。关掉后保持原有合并视图。')} />
-        <Switch name="companionSlideCheck" label={ui('交互伴学开启当页随堂自测')} checked={!!values.companionSlideCheck} disabled={disabled} onChange={(on) => {
-          const next = { ...values };
-          if (on) next.companionSlideCheck = true; else delete next.companionSlideCheck;
-          return run('settings.practice.set', { patch: { companionSlideCheck: on ? true : null } }, next);
-        }}
-          hint={ui('打开后，交互伴学课抽屉会自动匹配当前页关联题卡并提供「当页自测」与「抽屉自测」：不关伴学窗口直接在侧栏作答，课程伴学栏也会显示配套题入口，不消耗模型。关掉后保持原有伴学界面。')} />
-        <Switch name="readerDoubtLedger" label={ui('阅读器未选段时显示本文疑问收件匣')} checked={!!values.readerDoubtLedger} disabled={disabled} onChange={(on) => {
-          const next = { ...values };
-          if (on) next.readerDoubtLedger = true; else delete next.readerDoubtLedger;
-          return run('settings.practice.set', { patch: { readerDoubtLedger: on ? true : null } }, next);
-        }}
-          hint={ui('打开后，资料阅读器里还没选中段落时，右侧会列出这篇资料本次问过的回答与已存批注；点「遮住答案自测」可以先自己回想再看回答，也能一键存成闪卡，不消耗模型。关掉后保持原有提示。')} />
-        <Switch name="wrongbookClinic" label={ui('错题页显示靶向清零处方')} checked={wrongbookClinic(values)} disabled={disabled}
-          onChange={(on) => {
-            const next = { ...values };
-            if (on) next.wrongbookClinic = true; else delete next.wrongbookClinic;
-            return run('settings.practice.set', { patch: { wrongbookClinic: on ? true : null } }, next);
-          }}
-          hint={ui('打开后，「错题与待巩固」在列表上方按同一处原文、顽固题和单次失误整理出可直接开练的处方行，只看现有作答和引用记录，不调用模型；关着时保持原有的错题列表不变。')} />
-        <Switch name="lookBackBlindRecall" label={ui('练习结果页错题先遮答案并可标错因')} checked={lookBackBlindRecall(values)} disabled={disabled}
-          onChange={(on) => {
-            const next = { ...values };
-            if (on) next.lookBackBlindRecall = true; else delete next.lookBackBlindRecall;
-            return run('settings.practice.set', { patch: { lookBackBlindRecall: on ? true : null } }, next);
-          }}
-          hint={ui('每轮做完点开「本轮题目」里的错题时，先遮住正确答案与解析让你回想一遍再揭晓；揭晓后可顺手点选错因（概念混淆、漏看条件、推导卡住、粗心手滑），按错因一键重练或带进复制的复盘摘录。只影响回看显示，不改复习间隔，也不调用模型。')} />
-        <Switch name="notesPracticeBridge" label={ui('学习笔记显示关联题整套开练')} checked={notesPracticeBridge(values)} disabled={disabled}
-          onChange={(on) => {
-            const next = { ...values };
-            if (on) next.notesPracticeBridge = true; else delete next.notesPracticeBridge;
-            return run('settings.practice.set', { patch: { notesPracticeBridge: on ? true : null } }, next);
-          }}
-          hint={ui('打开后，「学习笔记」列表会出现「只看含关联题」筛选，点开笔记阅读时上方也会给出「练这 N 道关联题」按钮，把整篇笔记或每日总结关联的题目排成一轮重练，练完回到这篇笔记；自动跳过已移除或已归档的题目，不调用模型。')} />
-        <Switch name="outlineGapLens" label={ui('总纲缺口筛选与无题直出')} checked={Boolean(values.outlineGapLens)} disabled={disabled} onChange={(on) => setOptional('outlineGapLens', on)}
-          hint={ui('打开后，「总纲」页面的筛选栏增加「薄弱与到期」和「尚无题目」视图，并提供一键专练全部薄弱与到期小节，以及在无题章节旁直接跳转创建题组。默认关闭，不调用模型。')} />
-      </Disclosure>
       {error && <Hint tone="error" role="alert">{error}</Hint>}
       <div className="settings-actions">
         <Button disabled={disabled || !canReset} onClick={resetAll}>{ui('恢复默认')}</Button>
-        <Button variant="link" size="sm" iconEnd="arrow-right"
-          onClick={() => (openSchedule ? openSchedule() : openSettings('settings-data'))}>{ui('间隔复习 · FSRS-6')}</Button>
+        <Button variant="link" size="sm" iconEnd="arrow-right" onClick={() => openSettings('settings-data')}>{ui('间隔复习 · FSRS-6')}</Button>
       </div>
       <Hint>{ui('改动立即保存，只影响之后的练习；「恢复默认」会重置本页的练习与复习全书选项。')}</Hint>
     </SettingsSection>

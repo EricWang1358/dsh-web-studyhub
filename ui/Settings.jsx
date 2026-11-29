@@ -4,7 +4,7 @@ import { audioFocusPending } from './audio-focus.js';
 import { hasContext } from './capabilities.js';
 import { KEY_FIELDS } from '../lib/audio-providers.js';
 import { SETTINGS_GROUPS, categoriesFor, categoryForAnchor, initialCategory, settingsGroupState } from './settings-groups.js';
-import { CrashFallback, LoadingState, PageHeader } from './components/index.js';
+import { Button, CrashFallback, LoadingState, PageHeader } from './components/index.js';
 import { useStudy } from './study-context.jsx';
 import { useComponentCss } from './components/css.js';
 import fieldsCss from './components/fields.css';
@@ -49,11 +49,11 @@ export function SettingsNav({ available, active, missing, onSelect }) {
             <ul>
               {items.map((category) => (
                 <li key={category.id}>
-                  <button type="button" className="settings-nav__item" data-category={category.id} ref={active === category.id ? activeBtn : null}
+                  <Button variant="surface" className="settings-nav__item" data-category={category.id} ref={active === category.id ? activeBtn : null}
                     aria-current={active === category.id ? 'page' : undefined} onClick={() => onSelect(category.id)}>
                     <span>{ui(category.title)}</span>
                     {missing.includes(category.id) && <span className="settings-nav__todo">{ui('待设置')}</span>}
-                  </button>
+                  </Button>
                 </li>
               ))}
             </ul>
@@ -139,16 +139,6 @@ export default function Settings({
   const missing = state.common.missing.concat(state.once.missing);
   const [active, setActive] = useState(() => initialCategory({ available, focusSection: focusSection || (audioFocusPending() ? 'settings-audio' : ''), missing, last: readCategory() }));
   const select = (id) => { setActive(id); writeCategory(id); };
-  const openSchedule = () => {
-    if (available.some((item) => item.id === 'data')) select('data');
-    let tries = 0;
-    const seek = () => {
-      const target = typeof document !== 'undefined' && (document.querySelector('.sm2-settings') || document.querySelector('[data-tour="settings-data"]'));
-      if (!target && tries++ < 120 && typeof requestAnimationFrame === 'function') { requestAnimationFrame(seek); return; }
-      target?.scrollIntoView?.({ block: 'start', behavior: 'smooth' });
-    };
-    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(seek);
-  };
   useEffect(() => {
     if (!focusSection) return undefined;
     const linked = categoryForAnchor(focusSection);
@@ -168,7 +158,7 @@ export default function Settings({
   }, [focusSection]);
   // Everything a pane may need. Panes take what they use and nothing else.
   const services = { data, nav, busy, act, host, settings, setSettings, legacy, setLegacy,
-    exportData, onOpenRef, onRestored, appearance, profile, setProfile, capabilities, status, openSchedule };
+    exportData, onOpenRef, onRestored, appearance, profile, setProfile, capabilities, status };
   const selected = available.find((item) => item.id === active) || available[0];
   return (
     <section className="page settings-page">

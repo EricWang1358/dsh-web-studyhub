@@ -159,7 +159,7 @@ function CliChatRow({ provider, working, openCli }) {
         </Button>
       </div>
       <Hint>
-        {ui('另开一个命令行窗口和它对话，可以和 StudyHub 左右并排（Win + ← / →）。打开时会复制一段开场提示：粘贴进新窗口，它就会用 StudyHub 自带的 study-cli 读写学习库。它也能直接改学习库里的文件，那些改动不经过 StudyHub 的检查。')}
+        {ui('把开场提示粘贴到新窗口，再告诉它要维护哪个题组。例如「把这份试卷录成草稿，检查后把问题列给我」。提示中附有当前学习库的 study-cli 命令。直接改文件不经过 StudyHub 的检查。')}
       </Hint>
       <CliOpenedNote providerId={provider.id} result={opened} />
     </div>

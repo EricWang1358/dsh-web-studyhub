@@ -78,7 +78,6 @@
   "归档所选（{0}）": "Archive selected ({0})",
   "归档会把它们从这个列表收起，可以在「已归档」里恢复。": "Archiving takes them out of this list; you can restore them under Archived.",
   "批量管理已归档资料": "Manage archived sources",
-  "勾选已归档资料后，可批量恢复、统一永久删除，或整理课程归属。": "Select archived sources to restore them in bulk, permanently delete them together, or update their courses.",
   "恢复所选": "Restore selected",
   "恢复所选（{0}）": "Restore selected ({0})",
   "永久删除所选": "Permanently delete selected",

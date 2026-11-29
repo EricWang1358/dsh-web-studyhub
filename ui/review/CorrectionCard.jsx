@@ -11,12 +11,12 @@ import css from "../voice/voice.css";
    the links they left out. `onAck` (a miss graded after the learner had left it): 我看懂了 · 加入重练 queues its retry. `onAdjust(grade)`: the learner
    changes an AI grade once it is in (review.grade.adjust keeps the original). `withRubric`: also draws the criteria (a plain open question or a flashcard,
    whose page has no rubric panel of its own). */
-export default function CorrectionCard({ feedback, onAck, onAdjust, withRubric = false }) {
+export default function CorrectionCard({ feedback, onAck, onAdjust, withRubric = false, ackQueuesRetry = true }) {
   useInjectCss(css, "study-voice");
   const { busy } = useStudy();
   if (!feedback) return null;
   const correction = feedback.correction, upgrade = correction?.phrasingUpgrade;
-  if (!correction && !(withRubric && feedback.rubric) && !onAdjust) return null;
+  if (!correction && !(withRubric && feedback.rubric) && !onAdjust && !onAck) return null;
   const grades = [0, 1, 2, 3, 4, 5].map((grade) => ({ value: String(grade), label: String(grade) }));
   return (
     <section className="correction-card" aria-label={ui("订正")}>
@@ -34,7 +34,9 @@ export default function CorrectionCard({ feedback, onAck, onAdjust, withRubric =
         <small className="muted">{Number.isInteger(feedback.gradeOriginal) && feedback.gradeOriginal !== feedback.grade
           ? uiFormat("AI 原来给的是 {0} 分，已按你改的重新排复习", [feedback.gradeOriginal]) : ui("觉得 AI 判得不对，可以改分；复习间隔跟着改")}</small>
       </div>}
-      {onAck && <Button variant="primary" size="sm" className="correction-card__ack" lock={busy} onClick={onAck}>{ui("我看懂了 · 加入重练")}</Button>}
+      {onAck && <Button variant="secondary" size="sm" className="correction-card__ack" lock={busy} onClick={onAck}>
+        {ackQueuesRetry ? ui("我看懂了 · 加入重练") : ui("我看懂了")}
+      </Button>}
     </section>
   );
 }

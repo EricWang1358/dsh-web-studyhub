@@ -90,7 +90,12 @@ test('archived decks show management actions directly, with safe focus, cancella
   const material = page.locator('.source-doc').filter({ hasText: 'Retained source' });
   await material.getByText('More', { exact: true }).click();
   await material.getByRole('button', { name: 'Archive', exact: true }).click();
-  await page.getByRole('button', { name: /^Archived/ }).click();
+  // The header shows 已归档 on the title row when every action fits beside the title, else under its 更多 (#1083; with 批量整理 there it does not at this width, #1753).
+  const shelf = page.locator('.sources-page__header').getByRole('button', { name: /^(Archived|More)/ }).first();
+  await shelf.waitFor();
+  const folded = /^More/.test((await shelf.innerText()).trim());
+  await shelf.click();
+  if (folded) await menu.getByRole('menuitem', { name: /^Archived/ }).click();
   await material.getByRole('button', { name: 'Restore source', exact: true }).waitFor();
   assert.equal(await material.getByRole('button', { name: 'Restore source', exact: true }).count(), 1);
   await material.getByRole('button', { name: 'Permanently delete', exact: true }).click();

@@ -26,7 +26,7 @@ function makeMaterialsHarness(cards) {
     update: async (fn) => fn(state),
     bankCards: async () => ({ cards: wrapped }),
   });
-  return { list: (args = {}, req = {}) => ops.handlers['materials.links.list']({ documentId: 'doc-1', ...args }, req) };
+  return { list: (request = {}) => ops.handlers['materials.links.list']({ documentId: 'doc-1' }, request) };
 }
 
 test('materials.links.list exposes masked cloze.text and formatted cloze.answers (with deduplicated accept and locale separators)', async () => {
@@ -94,7 +94,7 @@ test('materials.links.list derives live answer from correct options for quiz, mu
   assert.equal(byIdZh.get('m1').answer, 'Caretaker；Originator');
   assert.equal(byIdZh.get('tf1').answer, 'False');
 
-  const en = await list({}, { language: 'en' });
+  const en = await list({ language: 'en' });
   assert.equal(en.links.find((l) => l.cardId === 'm1').answer, 'Caretaker; Originator');
 });
 
@@ -238,7 +238,7 @@ test('E2E StudyService: card.update({ patch: { cloze } }) and card.update({ patc
   const quizLink = listed.links.find((l) => l.cardId === 'mat-quiz');
 
   assert.equal(clozeLink.prompt, 'LIVE_CLOZE: The ＿＿ creates and ＿＿ its own snapshots.');
-  assert.match(clozeLink.answer, /^Originator \(Creator\)(?:；|; )restores \(recovers\)$/);
+  assert.equal(clozeLink.answer, 'Originator (Creator); restores (recovers)');
   assert.ok(!clozeLink.prompt.includes('STALE_CLOZE_PROMPT'));
   assert.ok(!clozeLink.answer.includes('STALE_CLOZE_ANSWER'));
   assert.equal(quizLink.answer, 'Originator');

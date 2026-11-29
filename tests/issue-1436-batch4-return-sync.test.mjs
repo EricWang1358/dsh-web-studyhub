@@ -1,7 +1,8 @@
 // #1436 Batch 4 Items 2 & 5:
-// - Item 2: Top-bar Return / Resume from Guided Study switches back to Review, clears ended chip reactively, and respects nav.leaving() guard.
+// - Item 2: Return from Guided Study switches back to Review, clears an ended run’s saved position, and respects nav.leaving().
 // - Item 5: Syncing a referenced original never blanks/overwrites converted books, refuses empty projection overwrite, fixes stale revision on refresh, and localizes sync errors coherently.
 import test from 'node:test';
+import { readLastPracticePosition } from '../ui/practice-context-stack.js';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdtempSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -19,7 +20,7 @@ const origUi = await loadUi(`
   export { ORIGINAL_MAX_BYTES, issueOf, explainFailure, canSyncReferencedText } from './ui/document-preview/original-file.js';
 `);
 
-test('#1436 Item 2: enterRun stayOnGuided option, lastPracticeVersion reactivity, and nav.leaving guard', async () => {
+test('#1436 Item 2: enterRun stayOnGuided option, saved practice position, and nav.leaving guard', async () => {
   const interactive = await loadInteractiveUi(`
     export { useReviewSession } from './ui/review/useReviewSession.js';
     export { useLearningNavigation } from './ui/app/use-learning-navigation.js';
@@ -146,7 +147,7 @@ test('#1436 Item 2: enterRun stayOnGuided option, lastPracticeVersion reactivity
         guidedMount.unmount();
       }
 
-      // 3) useLearningNavigation: lastPractice reacts to save/clear (lastPracticeVersion) and all 4 return/resume entry points guard via nav.leaving
+      // 3) useLearningNavigation: the saved run follows progress and all detour return entry points guard via nav.leaving
       const navCalls = [];
       let allowLeaving = false;
       const leavingCalls = [];
@@ -203,24 +204,26 @@ test('#1436 Item 2: enterRun stayOnGuided option, lastPracticeVersion reactivity
       }, { run: currentRun });
 
       try {
-        assert.equal(navHook.current.lastPractice?.runId, 'run-1', 'active run persists lastPractice reactively');
+        const savedPractice = () => readLastPracticePosition(globalThis.localStorage, navDataRef.current.root);
+        assert.equal(savedPractice()?.runId, 'run-1', 'active run persists its position');
 
-        // Completing the run clears lastPracticePosition and bumps lastPracticeVersion so lastPractice updates to null reactively
+        // Completing the run clears its saved position.
         currentRun = { ...activeRun, complete: true };
         navHook.rerender({ run: currentRun });
-        assert.equal(navHook.current.lastPractice, null, 'completing run clears lastPractice reactively');
+        assert.equal(savedPractice(), null, 'completing the run clears its saved position');
 
-        // Push a practice frame for an ended run, then clear stack so resumeLastPractice can be tested
+        // Restore an ended detour frame through the real return control.
         currentRun = { id: 'run-ended', deckId: 'd1', index: 0, total: 2, card: { id: 'c1', prompt: 'Q1' } };
         navHook.rerender({ run: currentRun });
-        assert.equal(navHook.current.lastPractice?.runId, 'run-ended');
+        await navHook.act(() => navHook.current.pushPracticeContext({ originKind: 'other' }));
+        assert.equal(savedPractice()?.runId, 'run-ended');
 
         allowLeaving = true;
-        await navHook.act(() => navHook.current.resumeLastPractice());
-        assert.equal(navHook.current.lastPractice, null, 'ended run restore clears lastPractice reactively');
+        await navHook.act(() => navHook.current.returnFromPracticeStack());
+        assert.equal(savedPractice(), null, 'ended run restore clears the saved position');
         assert.equal(navHook.current.practiceEnded?.status, 'ended');
 
-        // Now set up an active stack + stored lastPractice and verify all 4 return/resume callbacks obey nav.leaving(...)
+        // Now set up an active stack + stored lastPractice and verify all detour return callbacks obey nav.leaving(...)
         navCalls.length = 0;
         leavingCalls.length = 0;
         enteredRuns.length = 0;
@@ -230,16 +233,15 @@ test('#1436 Item 2: enterRun stayOnGuided option, lastPracticeVersion reactivity
         await navHook.act(() => navHook.current.pushPracticeContext({ originKind: 'other' }));
         assert.equal(navHook.current.practiceStack.length, 1);
 
-        // When nav.leaving blocks, none of the 4 callbacks may fire backend calls
+        // When nav.leaving blocks, none of the return callbacks may fire backend calls
         allowLeaving = false;
         await navHook.act(() => navHook.current.returnFromPracticeStack());
         await navHook.act(() => navHook.current.returnToOriginalPractice());
-        await navHook.act(() => navHook.current.resumeLastPractice());
         await navHook.act(() => navHook.current.practiceEndedAgain([{ deckId: 'd1', cardId: 'c1' }]));
-        assert.equal(leavingCalls.length, 4, 'all 4 return/resume entry points invoke nav.leaving');
-        assert.equal(navCalls.length, 0, 'blocking nav.leaving prevents all 4 entry points from navigating');
+        assert.equal(leavingCalls.length, 3, 'all detour return entry points invoke nav.leaving');
+        assert.equal(navCalls.length, 0, 'blocking nav.leaving prevents all return entry points from navigating');
 
-        // When nav.leaving allows, each of the 4 callbacks executes its backend restore/start
+        // When nav.leaving allows, each return callback executes its backend restore/start
         allowLeaving = true;
         await navHook.act(() => navHook.current.returnFromPracticeStack());
         assert.equal(enteredMoved.length, 1, 'returnFromPracticeStack restores frame when nav.leaving allows');
@@ -247,9 +249,6 @@ test('#1436 Item 2: enterRun stayOnGuided option, lastPracticeVersion reactivity
         await navHook.act(() => navHook.current.pushPracticeContext({ originKind: 'other' }));
         await navHook.act(() => navHook.current.returnToOriginalPractice());
         assert.equal(enteredMoved.length, 2, 'returnToOriginalPractice restores original frame when nav.leaving allows');
-
-        await navHook.act(() => navHook.current.resumeLastPractice());
-        assert.equal(enteredMoved.length, 3, 'resumeLastPractice restores saved position when nav.leaving allows');
 
         await navHook.act(() => navHook.current.practiceEndedAgain([{ deckId: 'd1', cardId: 'c1' }]));
         assert.equal(enteredRuns.length, 1, 'practiceEndedAgain starts a fresh practice run when nav.leaving allows');

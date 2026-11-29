@@ -2,6 +2,10 @@
 
 @layer study.features {
   :where(.study-app, .study-seat) {
+    .app-loading { padding: var(--space-9); }
+    .onboarding { max-width: 680px; margin: auto; padding: var(--space-9) var(--space-7); }
+    .onboarding h1 { font-size: var(--fs-4xl); }
+    .onboarding .intro { margin: var(--space-5) 0 var(--space-7); color: var(--text-dim); }
     .sidebar {
       width: 244px;
       flex-shrink: 0;
@@ -191,8 +195,9 @@
     .crumbs {
       display: flex;
       align-items: center;
-      /* The page title never goes to nothing: a long status or folder name beside it gives way first. */
       min-width: 4em;
+      max-width: 50%;
+      flex-shrink: 0;
     }
     .crumb {
       color: var(--text-muted);
@@ -208,30 +213,40 @@
       color: var(--text-faint);
       margin: 0 var(--space-3);
     }
-    .top-status {
-      display: inline-flex;
-      align-items: center;
-      gap: var(--space-2);
-      font-size: var(--fs-md);
-      color: var(--text-muted);
-      white-space: nowrap;
+    .environment-status-anchor,
+    .environment-status {
+      min-width: 0;
+      max-width: 100%;
     }
-    /* Live connection dot: pulses while the app is busy or generating. */
-    .top-status .dot {
+    .environment-status {
+      border-radius: var(--radius-pill);
+      font-weight: var(--fw-regular);
+    }
+    .environment-status[aria-disabled="true"] { color: var(--text-muted); }
+    .environment-status__label,
+    .environment-status__folder,
+    .environment-status__model {
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .environment-status__label,
+    .environment-status__model { flex-shrink: 0; }
+    .environment-status__model { max-width: 34ch; }
+    .environment-status__folder,
+    .environment-status__model {
+      padding-inline-start: var(--space-2);
+      border-inline-start: 1px solid var(--line-soft);
+    }
+    .environment-status__dot {
       width: 6px;
       height: 6px;
       border-radius: 50%;
       background: var(--decor-faint);
-      flex-shrink: 0;
+      flex: none;
     }
-    .top-status .dot.is-online {
-      background: var(--ok);
-      box-shadow: 0 0 0 3px var(--ok-halo);
-    }
-    .top-status .dot.busy {
-      background: var(--warn);
-      animation: dot-pulse 1.4s var(--ease) infinite;
-    }
+    .environment-status__dot.is-online { background: var(--ok); }
+    .environment-status__dot.is-busy { background: var(--warn); }
+    .environment-status-tip { overflow-wrap: anywhere; }
     .skeleton-page .page-heading {
       margin-bottom: var(--space-3-5);
     }
@@ -243,96 +258,27 @@
       margin-bottom: var(--space-1);
     }
   }
-  /* Beside a long folder name, a model name and a status word the decorative "Study ›" would take the room of the page title (measured at 768 px, and at 860 px with
-     "Codex CLI · GPT-6-Luna" in the top bar, which the learner has to read whole): it goes below 960 px. */
   @container study (max-width: 960px) {
     :where(.study-app, .study-seat) {
       .crumbs > .crumb:first-child,
-      .crumbs > .breadcrumb {
+      .crumbs > .breadcrumb,
+      .environment-status__folder {
         display: none;
       }
     }
   }
-  @container study (max-width: 640px) {
+  @container study (max-width: 720px) {
     :where(.study-app, .study-seat) {
-      /* The decorative "Study ›" is already gone below 800 px (above); here the steady "已连接" shrinks to its dot
-         (busy, failing and 还没配模型 keep their words). */
-      .top-status.idle .top-status-label {
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        overflow: hidden;
-        clip-path: inset(50%);
-        white-space: nowrap;
-      }
-      /* A label that stays (busy, failing, 还没配模型) gives way before the page title does: the crumb keeps its own width and the library chip shrinks first. */
-      .crumbs {
-        flex-shrink: 0;
-        min-width: 5em;
-        max-width: 50%;
-      }
-      /* .topbar in front: the base .top-right further down sets flex-shrink: 0 at the same weight and would win, so a longer label could never shrink. */
-      .topbar .top-right {
-        flex-shrink: 1;
-        min-width: 0;
-      }
-      /* The label is short on purpose (a long sentence is its hover text) and keeps its width; the library chip beside it, which has a title of its own, is what ends in an ellipsis. */
-      .top-status-anchor:not(.is-idle) {
-        flex-shrink: 0;
+      .environment-status__model { display: none; }
+      .topbar:has(:is(.practice-return-anchor, .topbar-return-slot:not(:empty))) :is(.environment-status__label, .environment-status__arrow) {
+        display: none;
       }
     }
   }
-  /* Wider than that the bar gives way in the same order, now that the model chip stands beside the library chip (library-location.css): the page title keeps its room and
-     the chips shrink, to a readable minimum, before the title is squeezed. */
-  @container study (min-width: 641px) {
-    :where(.study-app, .study-seat) {
-      .crumbs {
-        flex-shrink: 0;
-        min-width: 5em;
-        max-width: 50%;
-      }
-      .topbar .top-right {
-        flex-shrink: 1;
-        min-width: 0;
-      }
-    }
-  }
-  /* At 320 px the words do not fit beside the page title and the mailbox. An English label folds into its dot here, the way the steady state does at 640 px: the
-     whole sentence is the Tooltip and the dot keeps its colour. The Chinese labels run five to seven characters and keep their words; should one still not fit, it
-     ends in an ellipsis rather than push the mailbox out of the bar. */
+  /* The compact dot still opens the capsule's details and keeps its accessible name. */
   @container study (max-width: 340px) {
     :where(.study-app, .study-seat) {
-      /* A pane this narrow (a 320 px window is 248 px of bar) cannot hold 24 px of side padding, a 5em title and a 90 px label at once: the bar's padding
-         and the title's floor come down, so a Chinese label is still drawn whole beside the page title and the mailbox. */
-      .topbar {
-        padding: 0 var(--space-3);
-      }
-      .crumbs {
-        flex-shrink: 1;
-        min-width: 3.5em;
-      }
-      .top-status-anchor:not(.is-idle) {
-        flex-shrink: 1;
-        min-width: 0;
-      }
-      .top-status:not(.idle) {
-        min-width: 0;
-        overflow: hidden;
-      }
-      .top-status:not(.idle) .top-status-label {
-        min-width: 0;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-    }
-    /* English words are longer than the Chinese ones, so they fold into the dot; the label stays in the page for screen readers. */
-    .study-app[lang="en"] .top-status:not(.idle) .top-status-label {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-      white-space: nowrap;
+      :is(.environment-status__label, .environment-status__arrow) { display: none; }
     }
   }
   :where(.study-app, .study-seat) {
@@ -341,8 +287,9 @@
       display: inline-flex;
       align-items: center;
       gap: var(--space-2-5);
-      flex-shrink: 0;
-      margin-left: var(--space-3);
+      min-width: 0;
+      margin-inline-start: auto;
+      padding-inline-start: var(--space-3);
     }
     .inbox {
       position: relative;
@@ -405,6 +352,8 @@
   }
   @container study (max-width:720px) {
     :where(.study-app, .study-seat) {
+      .onboarding { padding: var(--space-8) var(--space-5); }
+      .onboarding h1 { font-size: var(--fs-3xl); }
       & main {
         min-width: 0;
       }
@@ -475,10 +424,6 @@
     .sidebar.is-drawer .sidebar-bottom {
       margin-top: var(--space-5);
     }
-    /* After the top bar's menu button the page title takes the room left. */
-    .nav-menu-anchor + .crumbs {
-      margin-right: auto;
-    }
     /* 「帮助」 holds three rows, set a little in from the rows around it (the Tooltip wrappers are in ui/side-groups.css). */
     .nav-fold[data-nav-fold="help"] .nav-fold__items > .nav {
       padding-left: var(--space-4);
@@ -486,10 +431,6 @@
   }
   @media (prefers-reduced-motion: reduce) {
     :where(.study-app, .study-seat) {
-      .top-status .dot.busy {
-        animation: none;
-        box-shadow: 0 0 0 3px var(--warn-mid);
-      }
       .nav-mark {
         animation: none;
         transition: none;
@@ -498,17 +439,6 @@
   }
 }
 
-@keyframes dot-pulse {
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 var(--warn-mid);
-    opacity: 1;
-  }
-  50% {
-    box-shadow: 0 0 0 5px transparent;
-    opacity: 0.55;
-  }
-}
 @keyframes page-in {
   from {
     opacity: 0;

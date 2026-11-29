@@ -549,8 +549,9 @@ test("#961 tips & gate: unready model suppresses proactive tips, keeps typed tex
   // AssistFailure keeps 改一改再提交 on 403 when model is unready, and adds 重新提交 once model is ready
   const raw403 = '403: {"message":"Authentication failed.","type":"permission_error"}';
   let teachCalls = 0;
+  // 计算题引导练习 is offered only for a card whose explanation cites a source in the library (ui/review/LearningActions.jsx calculationAvailable).
   const unreadyRender = mountRun({
-    data: { sources: [], model: { ready: false, reason: "no-credential", label: "DeepSeek" } },
+    data: { sources: [{ id: "s1", title: "DB Notes", text: "B-tree indexes keep keys in sorted order for fast lookup." }], model: { ready: false, reason: "no-credential", label: "DeepSeek" } },
     run: { id: "r1", deckId: "d1", index: 0, total: 1, mode: "quiz", revealed: true, feedback: { correct: false, selected: ["b"] }, card: sampleCard, solution: sampleCard },
     choice: true,
     teachingAct: () => { teachCalls++; },

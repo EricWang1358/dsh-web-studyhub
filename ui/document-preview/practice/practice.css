@@ -78,6 +78,16 @@
       border-radius: var(--radius);
       background: var(--bg-raised);
     }
+    /* Inside the result hero (ui/Review.jsx) it is part of that card, not a card of its own (#1752). */
+    .result-hero--summary > .reading-result {
+      grid-column: 1 / -1;
+      border: 0;
+      border-top: 1px solid var(--line-soft);
+      border-radius: 0;
+      background: none;
+      padding: var(--space-3) 0 0;
+      margin: 0;
+    }
     .reading-result[data-rose] { border-color: var(--ok-line); }
     .reading-result[data-mastered='true'] { border-color: var(--ok-line); background: var(--ok-bg); }
     .reading-result p { margin: 0; }

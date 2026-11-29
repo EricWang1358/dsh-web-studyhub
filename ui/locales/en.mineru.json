@@ -1,7 +1,6 @@
 {
   "重新检测": "Check again",
   "MinerU 云端解析": "MinerU cloud conversion",
-  "打开设置": "Open settings",
   "选择 PDF…": "Choose a PDF…",
   "只在这台电脑上读取，确认之后才会开始解析。": "It is only read on this computer; conversion starts only after you confirm.",
   "正在读取这份 PDF": "Reading this PDF",
@@ -227,7 +226,7 @@
   "不可用：密钥已过期，请重新获取并粘贴": "Unavailable: key expired; obtain a new key and paste it here",
   "不可用：接口地址格式不对，请填写以 https:// 开头的地址（本机地址可用 http://）": "Unavailable: invalid endpoint URL; enter an https:// address (http:// only for this computer)",
   "没有验证成功：连不上云端接口，请检查网络或接口地址": "Could not verify: unable to reach the cloud endpoint; check the network or URL",
-  "没有验证成功：云端服务暂时不可用，请稍后再试": "Could not verify: the cloud service is temporarily unavailable; try again later",
+  "云端服务这次不可用。等一两分钟再点验证。": "The cloud service was unavailable. Wait a minute or two and verify again.",
   "还没有保存密钥": "No key saved yet",
   "已确认上传至 {0}。": "Upload to {0} confirmed.",
   "撤回上传确认": "Withdraw upload consent",

@@ -76,7 +76,7 @@ test('the settings section shows the version, the last check, 检查更新 and t
   for (const text of ['关于与更新', '当前版本', '2.1.0', '上次检查', '检查更新', '自动检查更新', '有新版本 2.1.1']) assert.ok(html.includes(text), text);
   assert.match(html, /type="checkbox"[^>]*checked=""|checked=""[^>]*type="checkbox"/);
   const calm = render(h(UpdateSettings, { update: update({ newer: false, latest: '2.1.0', error: 'network' }), call: async () => ({}), onOpen() {} }));
-  assert.match(calm, /已是最新版本|暂时无法连接/);
+  assert.match(calm, /已是最新版本|没能连接 GitHub/);
   assert.doesNotMatch(calm, /role="alert"/, 'a failed check is never an error banner');
   const en = render(h(UpdateSettings, { update: update(), call: async () => ({}), onOpen() {} }), 'en');
   for (const text of ['About &amp; updates', 'Current version', 'Check for updates', 'Check for updates automatically']) assert.ok(en.includes(text), text);
@@ -169,7 +169,7 @@ test('pending restart instructions remain visible alongside a failed latest chec
   const props = { update: pending, call: async () => ({}), onOpen() {}, onClose() {} };
   const settings = render(h(UpdateSettings, props));
   assert.match(settings, /已安装 2\.5\.10/);
-  assert.match(settings, /暂时无法连接 GitHub/);
+  assert.match(settings, /没能连接 GitHub/);
   assert.doesNotMatch(settings, /查看升级|已是最新版本/);
   assert.doesNotMatch(render(h(UpdateDialog, props)), /一键升级/);
   const peerInstalled = { ...pending, installed: '2.5.11', pendingRestart: '2.5.11', latest: '2.5.11' };

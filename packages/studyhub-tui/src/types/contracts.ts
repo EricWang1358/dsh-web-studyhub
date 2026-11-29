@@ -257,6 +257,7 @@ export interface StudySnapshot {
     course?: string;
     archived?: boolean;
     cardCount?: number;
+    oralCount?: number;
     dueCount?: number;
     masteredCount?: number;
     newCount?: number;

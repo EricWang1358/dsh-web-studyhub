@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { loadUi } from './helpers/ui-module.mjs';
 import { TIER_LABEL, examPointListSummary } from '../lib/exam-point-list.js';
 import { STAMP, library, pointList, buildJob, snapshot } from './helpers/exam-prep-fixtures.mjs';
+import { assertCpuBudget } from './helpers/perf-gate.mjs';
 
 /* The 备考补习 page, its pure part (ui/exam-prep/model.js and words.js): the point list a learner sees is read from a source record of
    the library (lib/exam-blueprint-material.js) and from the build jobs of the snapshot. Nothing here draws or calls anything. */
@@ -35,15 +36,15 @@ test('the page exists only when the host says the exam-point build is switched o
   assert.equal(m.pageAvailable({}, 'generate'), true);
 });
 
-// #654: the sidebar's groups are by content; 备考补习 sits in 「更多 › 考试与统计」 (it was in 阶段性).
-test('备考补习 is a sidebar page of 更多 › 考试与统计, titled and labelled 备考补习, and a learner\'s saved order keeps its sequence', () => {
+test('备考补习 keeps its original page and saved main pin, with one exam entry in the default sidebar', () => {
   assert.equal(m.PAGES.examprep.label, '备考补习');
   assert.equal(m.PAGES.examprep.title, '备考补习');
-  assert.equal(m.PAGES.examprep.group, 'exam');
-  assert.deepEqual(m.NAV_DEFAULTS.exam, ['examprep', 'examcoach'], 'the pages of 考试与统计 that are not in the main list');
-  // A learner who put 统计 back into its section keeps the order they made there.
-  const merged = m.mergeOrder({ main: ['library', 'sources', 'generate', 'wrongbook', 'exam'], exam: ['dashboard', 'examprep'] }, m.NAV_DEFAULTS).exam;
-  assert.deepEqual(merged, ['dashboard', 'examprep', 'examcoach']);
+  assert.equal(m.PAGES.examprep.parent, 'examhub');
+  assert.equal(m.PAGES.examprep.group, null);
+  assert.deepEqual(m.NAV_DEFAULTS.exam, ['examhub', 'dashboard']);
+  const saved = m.mergeOrder({ main: ['library', 'sources', 'generate', 'examprep'], exam: ['dashboard', 'examcoach'] });
+  assert.deepEqual(saved.main, ['library', 'sources', 'generate', 'examprep']);
+  assert.deepEqual(saved.exam, ['dashboard', 'examhub']);
   for (const word of [m.PAGES.examprep.label, m.PAGES.examprep.title]) assert.doesNotMatch(word, /蓝图|blueprint/i);
 });
 
@@ -138,12 +139,13 @@ test('the rows a keyboard walks: closed big points hide their small ones, and ar
 test('a long list (300 points) is turned into a tree, filtered and flattened in a blink', () => {
   const { blueprint } = pointList({ many: 295 });
   assert.equal(blueprint.points.length, 300);
-  const started = performance.now();
-  const tree = m.buildTree(blueprint.points);
-  const counts = m.countPoints(tree);
-  const shown = m.filterTree(tree, { tier: 'extra', query: '补充考点 2' });
-  const rows = m.treeRows(tree.roots, new Set(tree.roots.map(node => node.id)));
-  assert.ok(performance.now() - started < 200, 'well under a frame budget on a loaded machine');
+  const { value: { tree, counts, shown, rows } } = assertCpuBudget(() => {
+    const tree = m.buildTree(blueprint.points);
+    const counts = m.countPoints(tree);
+    const shown = m.filterTree(tree, { tier: 'extra', query: '补充考点 2' });
+    const rows = m.treeRows(tree.roots, new Set(tree.roots.map(node => node.id)));
+    return { tree, counts, shown, rows };
+  }, { maxMedianMs: 200, label: 'build, filter and flatten 300 points' });
   assert.equal(counts.total + tree.roots.filter(node => node.children.length).length, 300, 'every point is a leaf or a heading');
   assert.ok(shown.length > 0);
   assert.equal(rows.length, 300);

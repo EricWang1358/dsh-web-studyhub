@@ -34,7 +34,7 @@ const TARGET_NAMES = () => ({ zh: ui('简体中文'), en: 'English' });
 /** "还有 8 段要译 · 已译 4 段" / "可沿用 5 段旧译文" / "这里已经全部译好". */
 function scopeLine(scope) {
   if (scope.status === 'loading') return ui('正在数段落…');
-  if (scope.status === 'error') return ui('没能估算，稍后再试。');
+  if (scope.status === 'error') return ui('没能估算翻译用量，重新打开可再试一次。');
   const todo = scope.counts?.toTranslate ?? 0, done = scope.counts?.cached ?? 0, reused = scope.counts?.reused ?? 0;
   if (!todo && !reused) return done ? ui('已经全部译好。') : ui('这里没有需要翻译的段落。');
   if (!todo) return done ? uiFormat('可沿用 {0} 段旧译文 · 已译 {1} 段', [reused, done]) : uiFormat('可沿用 {0} 段旧译文', [reused]);
@@ -119,8 +119,7 @@ export function TranslationJobCard({ job, now = Date.now(), onStop, onDismiss })
 /** The chip that follows a selection: translate exactly these words. */
 export function SelectionChip({ chipRef, busy, target, onClick, onCancel }) {
   const label = busy ? ui('取消翻译') : ui('翻译选中的文字（Alt+T）');
-  return <button type="button" ref={chipRef} className="tr-chipbtn" data-busy={busy ? 'true' : undefined} aria-label={label} title={label}
-    onMouseDown={event => event.preventDefault()} onClick={busy ? onCancel : onClick}>
-    {busy ? <span className="sh-spinner" aria-hidden="true" /> : <span aria-hidden="true">{target === 'en' ? 'EN' : ui('译')}</span>}
-  </button>;
+  return <Button variant="surface" ref={chipRef} className="tr-chipbtn" data-busy={busy ? 'true' : undefined} aria-label={label} title={label}
+    icon={busy ? <span className="sh-spinner" aria-hidden="true" /> : <span aria-hidden="true">{target === 'en' ? 'EN' : ui('译')}</span>}
+    onMouseDown={event => event.preventDefault()} onClick={busy ? onCancel : onClick} />;
 }

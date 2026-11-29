@@ -59,57 +59,6 @@ const hooklessSsr = load((name) => (name === 'react'
 const h = React.createElement;
 const noop = () => {};
 const han = /\p{Script=Han}/u;
-let activeHookOwner;
-const hookSlot = (initial) => {
-  const index = activeHookOwner.cursor++;
-  if (!(index in activeHookOwner.slots)) activeHookOwner.slots[index] = initial();
-  return [index, activeHookOwner.slots[index]];
-};
-const statefulReact = {
-  ...React,
-  useState: (initial) => {
-    const owner = activeHookOwner;
-    const [index, value] = hookSlot(() => (typeof initial === 'function' ? initial() : initial));
-    return [value, (next) => { owner.slots[index] = typeof next === 'function' ? next(owner.slots[index]) : next; }];
-  },
-  useContext: (ctx) => ctx?._currentValue ?? null,
-  useRef: (value) => hookSlot(() => ({ current: value }))[1],
-  useId: () => hookSlot(() => `field-${activeHookOwner.cursor}`)[1],
-  useInsertionEffect: () => {},
-  useEffect: () => {},
-};
-const livePaneMod = load((name) => (name === 'react' ? statefulReact : require(name)));
-const findNode = (tree, predicate) => {
-  if (!tree || typeof tree !== 'object') return null;
-  if (predicate(tree)) return tree;
-  for (const child of React.Children.toArray(tree.props?.children)) {
-    const match = findNode(child, predicate);
-    if (match) return match;
-  }
-  return null;
-};
-const mountPracticePane = ({ fail = false, practice = {} } = {}) => {
-  const calls = [];
-  const owner = { cursor: 0, slots: [] };
-  const data = { settings: Object.keys(practice).length ? { practice } : {} };
-  const act = async (action, args, after, options) => {
-    calls.push([action, args, options]);
-    if (fail) throw new Error('save failed');
-    const result = { ...PRACTICE_DEFAULTS, ...args.patch };
-    await after?.(result, { isCurrent: () => true });
-    return result;
-  };
-  const renderPane = () => {
-    owner.cursor = 0;
-    activeHookOwner = owner;
-    try { return livePaneMod.PracticePane({ data, busy: false, act }); } finally { activeHookOwner = null; }
-  };
-  return {
-    calls,
-    toggle: () => findNode(renderPane(), (node) => node.props?.name === 'studyChainRecipes'),
-    alert: () => findNode(renderPane(), (node) => node.props?.role === 'alert'),
-  };
-};
 const HOST = {
   features: { examBlueprint: true },
   contexts: ['bank', 'study', 'materials', 'generation', 'authoring', 'audio', 'recording', 'notes', 'workflows', 'skeleton', 'system'],
@@ -138,54 +87,16 @@ test('Finder scenario guides setting (studyChainRecipes) stays out of PRACTICE_D
   assert.throws(() => mergePracticeSettings(undefined, { studyChainRecipes: 'on' }), /studyChainRecipes/);
 });
 
-test('PracticePane and Finder entries expose opt-in studyChainRecipes cleanly in Chinese and English', async () => {
-  ssr.setUiLanguage('zh');
-  const input = (html, name) => html.match(new RegExp(`<input[^>]*name="${name}"[^>]*>`))?.[0] ?? '';
-  const offHtml = renderToStaticMarkup(h(ssr.PracticePane, { data: { settings: {} }, busy: false, act: noop }));
-  assert.doesNotMatch(input(offHtml, 'studyChainRecipes'), /checked/);
-
-  const onHtml = renderToStaticMarkup(h(ssr.PracticePane, {
-    data: { settings: { practice: { studyChainRecipes: true } } },
-    busy: false,
-    act: noop,
-  }));
-  assert.match(input(onHtml, 'studyChainRecipes'), /checked/);
-
-  const entry = ssr.FINDER_ENTRIES.find((item) => item.id === 'finder-chain-recipes');
-  assert.ok(entry);
-  assert.equal(entry.area, 'settings');
-
-  // Mount PracticePane interactively and toggle studyChainRecipes on -> off, plus verify rollback and error surfacing on failure.
-  const okPane = mountPracticePane();
-  assert.equal(okPane.toggle().props.checked, false);
-  await okPane.toggle().props.onChange(true);
-  assert.deepEqual(okPane.calls[0].slice(0, 2), ['settings.practice.set', { patch: { studyChainRecipes: true } }]);
-  assert.equal(okPane.calls[0][2]?.rethrow, true);
-  assert.equal(okPane.toggle().props.checked, true);
-
-  await okPane.toggle().props.onChange(false);
-  assert.deepEqual(okPane.calls[1].slice(0, 2), ['settings.practice.set', { patch: { studyChainRecipes: null } }]);
-  assert.equal(okPane.toggle().props.checked, false);
-
-  const failOn = mountPracticePane({ fail: true });
-  await failOn.toggle().props.onChange(true);
-  assert.equal(failOn.calls.length, 1);
-  assert.deepEqual(failOn.calls[0].slice(0, 2), ['settings.practice.set', { patch: { studyChainRecipes: true } }]);
-  assert.equal(failOn.toggle().props.checked, false, 'a failed enable rolls studyChainRecipes back to saved false');
-  assert.match(String(failOn.alert()?.props?.children ?? ''), /save failed/, 'a failed enable surfaces the error alert');
-
-  const failOff = mountPracticePane({ fail: true, practice: { studyChainRecipes: true } });
-  assert.equal(failOff.toggle().props.checked, true);
-  await failOff.toggle().props.onChange(false);
-  assert.equal(failOff.calls.length, 1);
-  assert.deepEqual(failOff.calls[0].slice(0, 2), ['settings.practice.set', { patch: { studyChainRecipes: null } }]);
-  assert.equal(failOff.toggle().props.checked, true, 'a failed disable rolls studyChainRecipes back to saved true');
-  assert.match(String(failOff.alert()?.props?.children ?? ''), /save failed/, 'a failed disable surfaces the error alert');
-
+test('Finder scenario guides are discoverable without their old practice switch', () => {
+  const entry = ssr.FINDER_ENTRIES.find(item => item.id === 'finder-chain-recipes');
+  assert.deepEqual(entry.path, ['找功能', '学习场景向导']);
+  assert.equal(entry.anchors[0], 'nav-finder');
+  const pane = { data: { settings: { practice: { studyChainRecipes: true } } }, busy: false, act: noop };
+  for (const language of ['zh', 'en']) {
+    ssr.setUiLanguage(language);
+    assert.doesNotMatch(renderToStaticMarkup(h(ssr.PracticePane, pane)), /name="studyChainRecipes"/);
+  }
   english(() => {
-    const enHtml = renderToStaticMarkup(h(ssr.PracticePane, { data: { settings: {} }, busy: false, act: noop }));
-    assert.doesNotMatch(textOf(enHtml), han);
-    assert.match(enHtml, /Show learning situation guides in Find a feature/);
     assert.doesNotMatch(textOf(ssr.ui(entry.title)), han);
     assert.doesNotMatch(textOf(ssr.ui(entry.what)), han);
   });
@@ -223,30 +134,26 @@ test('summarizeChainState and buildChainRecipes adapt to all four library situat
   assert.equal(subset[0].steps.length, 2);
 });
 
-test('FinderSheet keeps default-off parity and enables keyboard-navigable scenario guides when opted in', () => {
-  const dataOn = {
+test('FinderSheet renders keyboard-navigable scenario guides while browsing', () => {
+  const data = {
     ...HOST,
     sources: [{ id: 's1', documentId: 'doc-1', title: 'Week 1' }],
     decks: [{ id: 'd1', available: 10, wrong: 2 }],
-    settings: { practice: { studyChainRecipes: true } },
   };
 
   ssr.setUiLanguage('zh');
-  const offHtml = renderToStaticMarkup(h(ssr.FinderSheet, { data: HOST, onGo: noop, onClose: noop, onTour: noop }));
-  assert.doesNotMatch(offHtml, /data-finder-recipes/);
-
-  const onHtml = renderToStaticMarkup(h(ssr.FinderSheet, { data: dataOn, initialRecentIds: [], onGo: noop, onClose: noop, onTour: noop }));
-  assert.match(onHtml, /data-finder-recipes/);
-  const recipeTags = [...onHtml.matchAll(/<details[^>]*class="finder-group finder-recipe"[^>]*>/g)].map((m) => m[0]);
+  const browseHtml = renderToStaticMarkup(h(ssr.FinderSheet, { data, initialRecentIds: [], onGo: noop, onClose: noop, onTour: noop }));
+  assert.match(browseHtml, /data-finder-recipes/);
+  const recipeTags = [...browseHtml.matchAll(/<details[^>]*class="finder-group finder-recipe"[^>]*>/g)].map((m) => m[0]);
   assert.equal(recipeTags.length, 4);
   assert.equal(recipeTags.filter((tag) => /\sopen=""/.test(tag)).length, 1);
   assert.match(recipeTags[0], /data-recipe="clear-mistakes"/);
 
-  const searchHtml = renderToStaticMarkup(h(ssr.FinderSheet, { data: dataOn, initialQuery: '翻译', initialRecentIds: [], onGo: noop, onClose: noop, onTour: noop }));
+  const searchHtml = renderToStaticMarkup(h(ssr.FinderSheet, { data, initialQuery: '翻译', initialRecentIds: [], onGo: noop, onClose: noop, onTour: noop }));
   assert.doesNotMatch(searchHtml, /data-finder-recipes/);
 
   const went = [];
-  const tree = hooklessSsr.FinderSheet({ data: dataOn, initialRecentIds: [], onGo: (entry) => went.push(entry.id), onClose: noop, onTour: noop });
+  const tree = hooklessSsr.FinderSheet({ data, initialRecentIds: [], onGo: (entry) => went.push(entry.id), onClose: noop, onTour: noop });
   const stack = [tree];
   let inputNode = null;
   while (stack.length) {
@@ -264,8 +171,9 @@ test('FinderSheet keeps default-off parity and enables keyboard-navigable scenar
   assert.deepEqual(went, ['retrain']);
 
   english(() => {
-    const enOn = renderToStaticMarkup(h(ssr.FinderSheet, { data: dataOn, initialRecentIds: [], onGo: noop, onClose: noop, onTour: noop }));
-    assert.doesNotMatch(textOf(enOn), han);
+    const enOn = renderToStaticMarkup(h(ssr.FinderSheet, { data, initialRecentIds: [], onGo: noop, onClose: noop, onTour: noop }));
+    const untranslated = textOf(enOn).match(/\p{Script=Han}[\p{Script=Han}\p{Punctuation}\s]*/gu) || [];
+    assert.deepEqual(untranslated, []);
     assert.match(textOf(enOn), /Learning situation guides/);
     assert.match(textOf(enOn), /After practice: clear weak points together/);
     assert.match(textOf(enOn), /Mistakes to review/);

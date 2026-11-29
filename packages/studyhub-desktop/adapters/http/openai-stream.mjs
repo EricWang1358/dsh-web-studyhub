@@ -3,12 +3,7 @@ import https from 'node:https';
 import { Readable } from 'node:stream';
 import { StringDecoder } from 'node:string_decoder';
 
-const REASONING_MODEL_RE = /^(?:o[134](?:$|[-.])|gpt-5(?:$|[-.]))/i;
 const VALID_EFFORTS = new Set(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
-
-export function isReasoningModel(model) {
-  return REASONING_MODEL_RE.test(String(model || '').trim());
-}
 
 export function normalizeReasoningEffort(value) {
   const clean = String(value ?? '').trim().toLowerCase();
@@ -197,6 +192,6 @@ export function extractJsonCompletion(data) {
   const choice = Array.isArray(data?.choices) ? data.choices[0] : null;
   const finishReason = typeof choice?.finish_reason === 'string' ? choice.finish_reason : '';
   const text = extractTextParts(choice?.message?.content);
-  const reasoning = typeof choice?.message?.reasoning_content === 'string' ? choice.message.reasoning_content : '';
+  const reasoning = extractDeltaReasoning(choice?.message);
   return { text, finishReason, reasoning };
 }

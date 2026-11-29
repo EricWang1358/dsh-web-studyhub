@@ -1,6 +1,7 @@
-import React, { useEffect, useId } from 'react';
+import React, { useId } from 'react';
 import { ui, uiFormat } from './i18n.js';
 import { useInjectCss } from './shared.js';
+import { RadioInput } from './components/Choice.jsx';
 import { Button } from './components/Button.jsx';
 import { ProgressBar } from './components/Progress.jsx';
 import { LoadingState, Spinner } from './components/Loading.jsx';
@@ -30,14 +31,11 @@ const stateLabels = { running: '整理中', protected: '你的版本', failed: '
 
 export function DailyRecapPanel(props) {
   // `primary` false: the page already has its one filled button (the result page's next step), so this panel's buttons are plain.
-  const { onOpenNote, onOffered, onSettings, onModelSettings, primary = true } = props;
+  const { onOpenNote, onSettings, onModelSettings, primary = true } = props;
   const { busy } = useStudy();
   useInjectCss(css, 'study-daily-recap');
   const recap = useDailyRecap(props), prefix = useId();
   const { status, error, working } = recap;
-  // The recaps with a read button here: a list under the card (学习笔记, onOffered) leaves them out, so one recap is not offered twice (#1711).
-  const offered = JSON.stringify((status?.groups || []).filter(readable).map(group => group.noteId));
-  useEffect(() => { onOffered?.(JSON.parse(offered)); }, [offered, onOffered]);
   // The host says whether a model can write it; an older host that does not say is taken as ready.
   const modelReady = status?.modelReady !== false;
   // The tone has a default in Settings; the choice is folded, named on the fold, and one click inside it.
@@ -46,8 +44,8 @@ export function DailyRecapPanel(props) {
     <fieldset className="daily-recap-tone" aria-label={uiFormat('{0}的讲解口吻', [group.course])} disabled={busy || !!working}>
       <legend>{ui('讲解口吻')}</legend>
       {['friendly', 'professional'].map(tone => <label key={tone} className="daily-recap-tone__option">
-        <input type="radio" className="daily-recap-tone__radio" name={prefix + '-' + recapGroupKey(group)} value={tone} checked={recap.toneFor(group) === tone}
-          onChange={() => recap.setTone(group, tone)} />{ui(tone === 'friendly' ? '亲切' : '专业')}
+        <RadioInput className="daily-recap-tone__radio" name={prefix + '-' + recapGroupKey(group)} value={tone} checked={recap.toneFor(group) === tone}
+          onSelect={next => recap.setTone(group, next)} />{ui(tone === 'friendly' ? '亲切' : '专业')}
       </label>)}
     </fieldset>
   </details>;

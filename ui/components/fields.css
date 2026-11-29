@@ -6,6 +6,7 @@
        Tokens only; one label weight (--fw-medium) and one hint size (Hint's --fs-sm). Scoped like the other component sheets so the bare
        element defaults in style.css never need undoing here. */
     /* ── Field ─────────────────────────────────────────────────────────── */
+    .sh-field-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4-5); }
     .sh-field { display: grid; gap: var(--space-1); align-content: start; min-width: 0; margin: 0; }
     .sh-field--sm { max-width: 14rem; }
     .sh-field--md { max-width: 36rem; }
@@ -121,6 +122,11 @@
          and buttons sit at the same height in every card, whatever wraps above them. A `stack` card keeps its own column. The columns come from
          the grid's own sizing, with no container of its own: one inside a lazily mounted pane made Chromium skip laying out the cards now and then. */
       .sh-provider-grid__items:not(.sh-provider-grid__items--two) > .sh-provider:not(.sh-provider--stack) { display: grid; grid-row: span 6; grid-template-rows: subgrid; }
+    }
+  }
+  @container study (max-width: 720px) {
+    :is(.study-app, .study-seat) {
+      .sh-field-pair { grid-template-columns: minmax(0, 1fr); gap: 0; }
     }
   }
   @container study (max-width: 520px) {

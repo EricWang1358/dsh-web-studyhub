@@ -15,14 +15,14 @@ const c1 = cloze('c1', 'First {{b1}} stem');
 const c2 = cloze('c2', 'Second {{b1}} stem');
 
 test('two pure cloze cards with different sentences are not duplicates of each other', () => {
-  const isDuplicate = publicationDuplicates([c1, c2]);
+  const isDuplicate = publicationDuplicates([c1, c2], { excludeOwnId: true });
   assert.equal(isDuplicate(c1), false, 'c1 has a sentence of its own');
   assert.equal(isDuplicate(c2), false, 'c2 has a sentence of its own');
 });
 
 test('cards with no objective do not collide on the empty text', () => {
   const bare = (id, prompt) => ({ id, kind: 'flashcard', objective: '', prompt, answer: 'a', citations: [] });
-  const isDuplicate = publicationDuplicates([bare('a', 'Why one?'), bare('b', 'Why two?')]);
+  const isDuplicate = publicationDuplicates([bare('a', 'Why one?'), bare('b', 'Why two?')], { excludeOwnId: true });
   assert.equal(isDuplicate(bare('a', 'Why one?')), false);
   assert.equal(isDuplicate(bare('b', 'Why two?')), false);
 });
@@ -44,11 +44,37 @@ test('a card edited with card.update is compared by the sentence it now has', ()
   assert.equal(isDuplicate(cloze('d3', 'Different {{b1}} stem', { objective: 'Else', prompt: 'Shared background' })), false, 'one background does not make two questions one');
 });
 
+test('publishing to another deck checks the current cloze sentence even when the card IDs match', async (t) => {
+  const service = await publicationService(t);
+  const sentence = 'The {{b1}} records who ratified the charter.';
+  await service.store.update((state) => state.decks.push({ id: 'live', title: 'Charter', cards: [
+    publishable('q1', sentence, { prompt: 'A stale sentence about governors.' }),
+  ] }));
+  const saved = await service.call('draft.save', { deck: { id: 'new', title: 'Origins', cards: [
+    publishable('q1', sentence, { objective: 'Name the role that keeps records.' }),
+  ] } });
+  const { decision } = await service.call('draft.publish.plan', { id: saved.id, mergeTargetId: 'live' });
+  assert.deepEqual(decision.acceptedIds, []);
+  assert.match(decision.rejectedIssues.q1[0], /已发布题目重复/);
+});
+
 test('a repaired pure cloze card is not reported as a copy of another pure cloze card', () => {
   const draft = { cards: [c1, c2], editorial: {} };
   assert.deepEqual(repairContextIssues(c2, draft, { decks: [] }, []), []);
   const issues = repairContextIssues(cloze('c3', 'First {{b1}} stem', { objective: 'Goal c3' }), draft, { decks: [] }, []);
   assert.deepEqual(issues, ['问题与已通过或已发布的题目重复，请改成不同问题'], 'the same sentence is still reported');
+});
+
+test('repair checks ignore the same card only in the original editing deck', () => {
+  const state = { decks: [{ id: 'live', cards: [c1, c2] }] };
+  const draft = { cards: [c1] };
+  assert.deepEqual(repairContextIssues(c1, { ...draft, editingDeckId: 'live' }, state, []), []);
+  const pending = { ...draft, editorial: { repairOfDeckId: 'live' } };
+  assert.deepEqual(repairContextIssues(c1, pending, state, []), [
+    '学习目标与已通过或已发布的题目重复，请改成不同考点',
+    '问题与已通过或已发布的题目重复，请改成不同问题',
+    '题目编号与已发布的题目重复',
+  ]);
 });
 
 const base = (cards) => ({ cards, editorial: { requested: 2, parts: 1, completedParts: 1, generation: { sourceIds: [] }, failures: [] } });

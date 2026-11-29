@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { buildPreview } from '../scripts/build.mjs';
 import { createPreviewServer, previewCall } from '../scripts/preview-server.mjs';
 import { createFakeModel } from '../scripts/fake-model.mjs';
+import { revealNavRow } from '../scripts/qa/nav-reveal.mjs';
 import { launchChromium } from '../scripts/qa/browser.mjs';
 import { scrubProcessEnv } from '../scripts/qa/env.mjs';
 
@@ -49,15 +50,15 @@ test('the sample course\'s home and 统计 in a real browser', { timeout: 900000
   try {
     await previewCall(server, 'sample.load', { language: 'zh', uiLanguage: 'zh' });
 
-    await t.test('#1690: at 420px the left column reads heading, mastery, pace, next step; an unplaced part never rises above the heading', async () => {
+    await t.test('#1690: at 420px the desk reads heading, card, then details in DOM order', async () => {
       const { context, page, errors } = await open(browser, server, { width: 420, height: 860 });
-      const tops = () => page.evaluate(() => Object.fromEntries(['course-header', 'desk-mastery', 'pace-meta', 'desk-next', 'unplaced-part'].map((name) => {
-        const element = document.querySelector(`.desk-intro > .${name}`);
+      const tops = () => page.evaluate(() => Object.fromEntries(['course-header', 'today-stack', 'desk-intro', 'desk-mastery', 'pace-meta', 'unplaced-part'].map((name) => {
+        const element = document.querySelector(`.desk .${name}`);
         return [name, element ? Math.round(element.getBoundingClientRect().top) : null];
       })));
       const at = await tops();
       assert.ok(at['pace-meta'] !== null, `the sample draws the pace line: ${JSON.stringify(at)}`);
-      assert.ok(at['course-header'] < at['desk-mastery'] && at['desk-mastery'] < at['pace-meta'] && at['pace-meta'] < at['desk-next'], JSON.stringify(at));
+      assert.ok(at['course-header'] < at['today-stack'] && at['today-stack'] < at['desk-intro'] && at['desk-mastery'] < at['pace-meta'], JSON.stringify(at));
       await shot(page, 'home-420-order');
       await page.evaluate(() => { const part = document.createElement('p'); part.className = 'unplaced-part'; part.textContent = '以后新增的一行'; document.querySelector('.desk-intro').prepend(part); });
       const added = await tops();
@@ -98,7 +99,7 @@ test('the sample course\'s home and 统计 in a real browser', { timeout: 900000
     await t.test('#1703: no 需要补强 row of 统计 leaves a single character on a line or splits the count from its unit, at 1280 and 1440', async () => {
       for (const width of [1280, 1440]) {
         const { context, page } = await open(browser, server, { width });
-        await page.locator('[data-tour="nav-dashboard"]').first().click();
+        await (await revealNavRow(page, 'dashboard')).click();
         await page.locator('.dash-weak-row').first().waitFor({ timeout: 30000 });
         await page.waitForTimeout(800);
         const rows = () => page.evaluate(() => [...document.querySelector('.dash-weak').querySelectorAll('.dash-weak-row')].map((row) => {

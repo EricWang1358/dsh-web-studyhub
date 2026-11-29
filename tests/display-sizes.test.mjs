@@ -19,7 +19,7 @@ test('focal numerals use the display scale, not a body size', () => {
     ['views.css', /\.dash-streak strong \{ font-size: var\(--fs-9xl\); \}/, 'statistics streak, narrow'],
     ['views.css', /\.dash-rates strong \{[^}]*font-size: var\(--fs-5xl\)/s, 'statistics rates'],
     ['home-tiers.css', /\.today-count strong \{[^}]*font-size: var\(--fs-8xl\)/s, 'today card count'],
-    ['home-tiers.css', /\.today-count strong \{ font-size: var\(--fs-7xl\); \}/, 'today card count, narrow'],
+    ['home-tiers.css', /\.today-count:not\(\.today-count--brief\) strong \{ font-size: var\(--fs-7xl\); \}/, 'today card count, narrow'],
     ['review-results.css', /\.result-headline strong \{[^}]*font-size: clamp\(var\(--fs-6xl\), 8cqi, var\(--fs-7xl\)\)/s, 'result headline'],
     ['study-map/desk.css', /\.desk-mastery-value \{[^}]*font-size: var\(--fs-5xl\)/s, 'desk mastery'],
   ];

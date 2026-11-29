@@ -7,6 +7,7 @@
 import { readFileSync, writeFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import ts from 'typescript';
 
 export const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 export const BASELINE_FILE = join(ROOT, 'tests/fixtures/ui-guardrail-baseline.json');
@@ -326,11 +327,30 @@ const FLAG = new RegExp(`(?<![\\w$!.])(?:[\\w$]+\\??\\.)*${WORKING_WORD}(?![\\w$
 const waitsOnFlag = (expression) => FLAG.test(expression.replace(/(['"`])(?:\\.|(?!\1).)*\1/g, '""').replace(/!!/g, ''));
 const LABEL_SWAP = new RegExp(`\\b${WORKING_WORD}\\b[\\w.!=\\s&|'"]*\\?\\s*(?:ui|uiFormat)\\(`);
 
+// A frame needs a document name. Native controls have their own labeling contract.
+const NATIVE_TITLE_HOSTS = new Set(['iframe', 'button', 'input', 'select', 'textarea']);
+
+// Native control and title rules inspect JSX attributes. A tag in sample text is not a control, and an arrow in a prop does not end the tag.
+function scanNativeElements(file, source, bump) {
+  if (!/<button\b|\btitle\s*=/.test(source)) return;
+  const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, false, ts.ScriptKind.JSX);
+  function visit(node) {
+    if ((ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) && ts.isIdentifier(node.tagName)) {
+      const tag = node.tagName.text;
+      if (tag === 'button') bump('rawButton');
+      if (/^[a-z]/.test(tag) && !NATIVE_TITLE_HOSTS.has(tag)
+          && node.attributes.properties.some(prop => ts.isJsxAttribute(prop) && prop.name.text === 'title')) bump('hostTitle');
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(tree);
+}
+
 function scanJsxFile(file, source, metrics) {
   const bump = (name, n = 1) => { if (n) (metrics[name][file] = (metrics[name][file] || 0) + n); };
   const text = stripJsComments(source);
   if (!file.startsWith('ui/components/')) {
-    bump('rawButton', (text.match(/<button(?![\w-])/g) || []).length);
+    scanNativeElements(file, source, bump);
     bump('handSwitch', (text.match(/\brole=(?:"switch"|'switch'|\{\s*['"]switch['"]\s*\})/g) || []).length);
     let legacy = 0, switchRows = 0;
     for (const body of classNameStrings(text)) { legacy += (body.match(LEGACY_BUTTON) || []).length; switchRows += (body.match(LEGACY_SWITCH_ALL) || []).length; }
@@ -342,7 +362,6 @@ function scanJsxFile(file, source, metrics) {
     let bare = 0;
     for (const el of buttonElements(text)) if (!/\b(?:busy|lock)=/.test(el.open) && waitsOnFlag(disabledExpression(el.open))) bare++;
     bump('bareBusyDisabled', bare);
-    bump('hostTitle', (text.match(/<(?:span|div|li|small|p|td|th|strong|i|b|time|mark|em|dd|dt|section|article)(?=[\s>])[^>]*\stitle=/g) || []).length);
     bump('rawChoiceInput', (text.match(/\btype=(?:"(?:checkbox|radio)"|'(?:checkbox|radio)'|\{\s*['"](?:checkbox|radio)['"]\s*\})/g) || []).length);
   }
   const glyph = new RegExp(`>\\s*(?:[${ICON_GLYPHS}]|\\{\\s*['"\`][${ICON_GLYPHS}]['"\`]\\s*\\})\\s*<`, 'g');

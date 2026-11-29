@@ -1,5 +1,6 @@
 import { ui, uiFormat } from "./i18n.js";
 import { TERM_SOURCE } from "./term-marker.js";
+import { citeKey, MARK } from "../lib/footnote-syntax.js";
 import { closesFence, fenceMask, fenceOpening } from "../lib/contexts/notes/markdown-fences.js";
 import { Button } from "./components/Button.jsx";
 import Tooltip from "./components/Tooltip.jsx";
@@ -95,7 +96,7 @@ const COLOR_OPEN = "c",
 const INLINE = [
   ["code", /`([^`\n]+)`/],
   ["term", new RegExp(TERM_SOURCE)],
-  ["cite", /\[\^(\d{1,2})\]/],
+  ["cite", MARK],
   ["math", /\uE000(\d+)\uE001/],
   ["image", STUDY_IMAGE_PATTERN],
   ["color", /c(#[0-9a-fA-F]{3,8})([\s\S]*?)\/c/],
@@ -184,13 +185,13 @@ function inline(text, options, key = "i") {
     else if (type === "math") out.push(<StudyMath key={k} formula={options.formulas[Number(m[1])]} copyable={options.links !== false} />);
     else if (type === "image") out.push(<StudyImage key={k} alt={m[1]} src={m[2] || m[3]} interactive={options.mediaInteractive} />);
     else if (type === "cite") {
-      const citeNumber = Number(m[1]);
+      const citation = citeKey(m[1]);
       const citeButton = (
-        <Button variant="link" size="sm" className="md-cite__mark" aria-label={uiFormat("看原文 {0}", [m[1]])} onClick={() => options.onCite(citeNumber)}>
+        <Button variant="link" size="sm" className="md-cite__mark" aria-label={uiFormat("看原文 {0}", [m[1]])} onClick={() => options.onCite(citation)}>
           {m[1]}
         </Button>
       );
-      const tip = options.citePreview?.(citeNumber);
+      const tip = options.citePreview?.(citation);
       const mark = (
         <sup key={k} className="md-cite">
           {tip ? <Tooltip layer content={tip}>{citeButton}</Tooltip> : citeButton}

@@ -17,7 +17,7 @@ import { localDate } from '../lib/board-model.js';
 import { addDays } from '../lib/crunch-plan.js';
 import { COURSE, outlineLibrary } from './helpers/course-outline-library.mjs';
 
-/* 期末一周 in the real page at 1280 and 420 px (docs/plans/review-book.md M7): with the course's exam a week away the home shows the 期末一周 card (the
+/* 期末一周 in the real page at 1280 and 420 px (docs/plans/review-book.md M7): with the course's exam a week away, the home shows 期末一周 under its study-plan disclosure (the
    day's kind, its reason, its points); 去读 opens the book at that point, with 「今天读哪几节」 in 更多; 更多 › 翻看 lists the points with their 易错点 first,
    已看 is kept after a reload, a round from 翻看 comes back to the reading surface at its point; 「用这些知识点出一套模拟卷」 says what can go in and starts the ordinary exam page. Nothing scrolls sideways.
    Screenshots go to COURSE_BOOK_CRUNCH_SHOTS. */
@@ -63,6 +63,11 @@ const sideways = (page, scope = '.book-page *') => page.evaluate(selector => {
 }, scope);
 const flat = overflow => overflow.doc <= 0 && overflow.wide.length === 0;
 const seenCount = async page => Number((await page.locator('.book-flip__progress').innerText()).match(/已看 (\d+)/)[1]);
+const expandHomePlans = async page => {
+  const plans = page.locator('[data-tour="home-study-plans"]');
+  await plans.waitFor({ timeout: 30000 });
+  if (await plans.getAttribute('open') === null) await plans.locator(':scope > summary').click();
+};
 
 test('期末一周: the home card, a point in the book, 翻看 with the 易错点 and 已看 kept, a mock paper in the exam page (1280 and 420 px)', { timeout: 420000 }, async (t) => {
   let browser;
@@ -80,7 +85,8 @@ test('期末一周: the home card, a point in the book, 翻看 with the 易错�
       const { page, errors, context } = await openPage(browser, running, { width, height: 900, theme });
       await page.goto(running.server.url);
       // The home card: the day's kind and reason, its points.
-      const card = page.locator('.crunch-card');
+      const card = page.locator('[data-tour="home-study-plans"] .crunch-card').filter({ has: page.locator('[data-usage="home.crunch"]') });
+      await expandHomePlans(page);
       await card.waitFor({ timeout: 30000 });
       const text = await card.innerText();
       for (const part of ['期末一周 · SA', '学习日', '距考试 7 天', '练 5 道', '用这些知识点出一套模拟卷']) assert.ok(text.includes(part), `${width}px: the card shows ${part}`);
@@ -96,16 +102,21 @@ test('期末一周: the home card, a point in the book, 翻看 with the 易错�
       const started = page.waitForRequest(request => request.url().includes('/api/call') && /"action":"review\.start"/.test(request.postData() || ''));
       await first.getByRole('button', { name: '练 5 道' }).click();
       assert.equal(JSON.parse((await started).postData()).args.scope.length, 5, `${width}px: the card practises the point's next five`);
-      const home = page.locator('.review-detour', { hasText: '返回学习库' });
+      // The one way back is in the top bar (#1751), never said a second time under the card.
+      const home = page.locator('.topbar .review-return', { hasText: '返回学习库' });
       await home.waitFor({ timeout: 30000 });
+      assert.equal(await page.locator('.review-return').count(), 1, `${width}px: one way back in the round`);
+      assert.equal(await page.locator('.review-detour').count(), 0, `${width}px: no second way back under the card`);
       await settleAnimations(page);
       if (shots) await page.screenshot({ path: join(shots, `home-practice-${tag}.png`) });
       await home.click();
+      await expandHomePlans(page);
       await card.waitFor({ timeout: 30000 });
 
       // The card acts on a course that is not the current one: the app switches to it and the book says so once, in a quiet line of its header.
       await running.api('focus.set', { course: '另一门课' });
       await page.reload();
+      await expandHomePlans(page);
       await card.waitFor({ timeout: 30000 });
       assert.equal(await page.getByText('已切换到课程').count(), 0, `${width}px: nothing is said before the card acts`);
 
@@ -158,8 +169,8 @@ test('期末一周: the home card, a point in the book, 翻看 with the 易错�
       // A reload keeps 已看 (kept in the book's record). The home card's 打开复习全书 opens the reading surface with 今天读哪几节 (a view is never remembered:
       // the book does not reopen in 翻看 by itself); 翻看 is one press away in 更多.
       await page.reload();
-      await page.locator('.crunch-card').waitFor({ timeout: 30000 });
-      await page.locator('.crunch-card__open').click();
+      await expandHomePlans(page);
+      await card.locator('.crunch-card__open').click();
       await page.locator('.book-today .crunch-day').waitFor({ timeout: 30000 });
       assert.equal(await page.locator('.book-flip').count(), 0, `${width}px: not in 翻看 by itself`);
       await page.locator('.book-bar__more').click();

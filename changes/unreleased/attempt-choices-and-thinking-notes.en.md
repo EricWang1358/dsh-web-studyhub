@@ -1,0 +1,2 @@
+- **Study guidance keeps your choices and thinking notes with their round.** Practice and mock exams retain the choices you submitted. A note written before answering follows that question into its attempt, and a note added from round review updates that round's first attempt.
+  - Not verified: Live model responses or browser UI.

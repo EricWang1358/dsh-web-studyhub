@@ -10,7 +10,7 @@ import { StudyService } from '../lib/service.js';
 import { openPage, settleAnimations, startLateServer } from '../scripts/qa/layout-late.mjs';
 
 /* 今日 「重读 N 段」 (#1018) in the real page at 1280 and 420 px. Two passages of an imported text were highlighted and bolded days ago and its questions
-   were answered wrong, so the home's today card shows 「重读 2 段」. The home is drawn before the answer comes (the request is held back here: the line
+   were answered wrong, so the home's other ways to start offers 「重读 2 段」. The home is drawn before the answer comes (the request is held back here: the line
    never delays the first screen), and when it comes the day's button does not move. The line opens the reader at the passage (quoted, painted,
    in view); 已重读 keeps the time and moves on to the next passage; back home the line keeps its count while the new answer is on its way (no
    blink), then the count dropped. At 420: 再练这一节 starts the section's questions; 已重读 on the last passage ends it and the line goes. With
@@ -70,6 +70,11 @@ test('重读 N 段: the line comes after the home is drawn, opens the reader at 
       await context.addInitScript(() => { try { localStorage.setItem('study-autopilot', 'off'); } catch { /* blocked */ } });
       const shot = async name => { if (shots) { await settleAnimations(page); await page.screenshot({ path: join(shots, `reread-${width}-${name}.png`) }); } };
       const line = page.locator('[data-reread]'), open = page.locator('[data-usage="home.reread"]');
+      const revealReread = async () => {
+        const fold = page.locator('.desk-more');
+        if (!await fold.evaluate(element => element.open)) await fold.locator('summary').click();
+        await open.waitFor({ timeout: 30000 });
+      };
       const dialog = page.locator('.source-preview'), quote = dialog.locator('.reader-aux__quote');
       const closeReader = async () => { await page.keyboard.press('Escape'); await dialog.waitFor({ state: 'detached', timeout: 30000 }); };
 
@@ -84,7 +89,7 @@ test('重读 N 段: the line comes after the home is drawn, opens the reader at 
       });
       hold();
       await page.goto(running.server.url);
-      await page.locator('.today-card').waitFor({ timeout: 30000 });
+      await page.locator('.today-card .today-go').waitFor({ timeout: 30000 });
       assert.equal(await line.count(), 0, `${width}px: no line before the answer`);
       // The day's button stays where it was when the line comes (its place in the page, once the card has been dealt).
       const top = () => page.evaluate(() => { const box = document.querySelector('.today-card .today-go')?.getBoundingClientRect(); return box ? box.top + window.scrollY : null; });
@@ -92,10 +97,11 @@ test('重读 N 段: the line comes after the home is drawn, opens the reader at 
       const before = await top();
       assert.ok(Number.isFinite(before), `${width}px: the today card has its button`);
       release();
-      await open.waitFor({ timeout: 30000 });
+      await line.waitFor({ state: 'attached', timeout: 30000 });
       await settleAnimations(page);
       assert.ok(Math.abs((await top()) - before) < 1, `${width}px: the day's button did not move when the line came (${before} → ${await top()})`);
       assert.ok(asked >= 1, `${width}px: asked once the home was drawn`);
+      await revealReread();
       const expected = width === 1280 ? 2 : 1;
       assert.equal((await open.innerText()).trim(), `重读 ${expected} 段`);
       assert.ok(await sideways(page) <= 0, `${width}px: the home does not scroll sideways`);
@@ -137,7 +143,8 @@ test('重读 N 段: the line comes after the home is drawn, opens the reader at 
         await shot('3-practice');
         // Still waiting on the home; 已重读 on the last passage ends it, and the line goes.
         await page.goto(running.server.url);
-        await open.waitFor({ timeout: 30000 });
+        await page.locator('.desk-more').waitFor({ timeout: 30000 });
+        await revealReread();
         await open.click();
         await quote.getByText(SECOND).waitFor({ timeout: 30000 });
         await done.click();
