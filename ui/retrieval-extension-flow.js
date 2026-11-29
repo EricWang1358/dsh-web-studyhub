@@ -36,7 +36,8 @@ export function indexProgress(run) {
   const total = Number(run?.total) || 0, done = Math.min(total, Number(run?.done) || 0);
   const percent = total ? Math.round((done / total) * 100) : 0;
   const label = run?.stage === 'model' ? ui('正在准备检索模型（首次需要下载，可能要一两分钟）…')
-    : run?.stage === 'preparing' ? ui('正在准备…') : uiFormat('正在建立索引 {0} / {1} 页', [done, total]);
+    : run?.stage === 'preparing' ? ui('正在准备…') : run?.stage === 'waiting' ? ui('正在等另一项建索引写完，写完就开始…')
+    : uiFormat('正在建立索引 {0} / {1} 页', [done, total]);
   return { percent, label };
 }
 

@@ -47,6 +47,8 @@ contract = {
                    tool-output (text: one plain line the converter printed; a progress bar is one line with its last state), tool-omitted { count }, merge { windows, pages },
                    save { pages, chars, bytes }, warning (text), empty-pages { count, pages }, convert-end { pages, skipped, windows, retries, chars, seconds, title? },
                    convert-failed { lines, fix? } + text (level error). No line names a folder, a program path or a token.
+                   a search-index build (retrieval-index; its one local call ends only when the build does) writes: index-start { pages }, and, when another build is writing the
+                   index, index-lock-wait (info; stage.code is retrieval.waiting until it is its turn) then index-lock-acquired. ui/tasks/index-log.js words them.
 }
 ```
 

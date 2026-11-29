@@ -190,7 +190,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/slay.js`: contexts bank, coach, study; 1 other lib file
 - `lib/solution-exposure.js`: contexts jobs, study; 5 other lib files
 - `lib/source-query.js`: contexts bank, library
-- `lib/store-lock.js`: contexts library, materials; 8 other lib files
+- `lib/store-lock.js`: contexts generation, library, materials; 7 other lib files
 - `lib/study-state.js`: contexts authoring, library, recording, study; 1 other lib file
 - `lib/teaching.js`: contexts library, study; 1 other lib file
 - `lib/token-estimate.js`: contexts generation, library, materials; 5 other lib files
@@ -309,7 +309,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/rate-limit.js`: context generation; 3 other lib files
 - `lib/reading-return.js`: context study; 1 other lib file
 - `lib/retrieval-index.js`: context generation; 2 other lib files
-- `lib/retrieval-messages.js`: context generation; 1 other lib file
+- `lib/retrieval-messages.js`: context generation; 2 other lib files
 - `lib/retrieval-settings.js`: context generation; 2 other lib files
 - `lib/retrieval.js`: context generation; 3 other lib files
 - `lib/review-draft.js`: context study; 1 other lib file
