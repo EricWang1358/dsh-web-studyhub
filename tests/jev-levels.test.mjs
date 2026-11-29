@@ -66,6 +66,16 @@ test('the cards to ask about: all of them, or an even spread when there are more
   assert.ok(picked.at(-1).id !== 'm9', 'spread over the whole list, not just the first ten');
 });
 
+test('level checks send the edited cloze and return its current sentence in the result row', async t => {
+  const h = await harness(t);
+  await h.open();
+  const edited = card('edited', 'Old prompt', { kind: 'cloze', answer: 'Old answer',
+    cloze: { text: 'The cache uses {{new_blank}}.', answers: [{ id: 'new_blank', value: 'write-through', accept: ['write through'] }] } });
+  assert.deepEqual(buildLevelRequest(edited).state, { question: 'The cache uses ＿＿.', kind: 'cloze', answer: 'write-through (write through)' });
+  const result = await checkLevels({ runtime: h.runtime, cards: [edited], language: 'en' });
+  assert.equal(result.rows[0].prompt, 'The cache uses ＿＿.');
+});
+
 test('checkLevels: rows with both readings, and counts of agreement, disagreement and "Jev is not sure"', async t => {
   const h = await harness(t);
   await h.open();

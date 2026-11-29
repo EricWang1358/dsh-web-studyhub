@@ -12,6 +12,7 @@ import { compileLessonHtml } from '../lib/companion-template/render-html.js';
 import { buildLessonTemplateRuntimeJs, LESSON_TEMPLATE_RUNTIME_JS } from '../lib/companion-template/template-runtime.js';
 import { planCompanionBuild } from '../lib/contexts/generation/companion/plan.js';
 import { estimateOfCompanionPlan } from '../lib/contexts/generation/companion/start.js';
+import { matchHighConfidenceCards, syncLessonIntoState } from '../lib/companion/companion-lesson.js';
 import { StudyService } from '../lib/service.js';
 import { switchOptions } from './helpers/runtime-switch.mjs';
 import { loadUi } from './helpers/ui-module.mjs';
@@ -24,7 +25,7 @@ const uiMod = await loadUi(`
   export { StudyServicesContext } from './ui/study-context.jsx';
   export { setUiLanguage } from './ui/i18n.js';
   export { rescueGate, rescueExperimentStatusText } from './ui/wrongbook-model.js';
-  export { resolveCompanionTarget, companionSlideButtonLabel, openCompanionTarget } from './ui/companions/companion-ref.js';
+  export { resolveCompanionTarget, companionSlideButtonLabel, openCompanionTarget, findPointCompanion } from './ui/companions/companion-ref.js';
   export { handOffText } from './ui/agent-prompts/index.js';
 `);
 const {
@@ -245,6 +246,36 @@ test('1. Validator & HTML compiler: accepts 3-4 slide rescue lessons, rejects mi
   assert.equal(validateLessonSpec(full3, { strictPedagogy: false }).ok, false);
 });
 
+test('companion matching uses the live stem, accepted blank wordings and correct choice', () => {
+  const cloze = (id, text, value, accept = []) => ({ id, kind: 'cloze', prompt: 'Obsolete phrase: consistent hashing', answer: 'consistent hashing',
+    cloze: { text, answers: [{ id: 'blank', value, accept }] } });
+  const cards = [
+    cloze('stem', 'With consistent hashing, {{blank}}.', 'few keys move'),
+    cloze('alias', 'On adding a node, use {{blank}}.', 'a hash ring', ['consistent hashing']),
+    cloze('old', 'Use {{blank}} here.', 'modulo hashing'),
+    { id: 'choice', kind: 'quiz', prompt: 'What should we pick?', answer: 'modulo hashing', options: [{ text: 'consistent hashing', correct: true }] },
+  ];
+  const state = { decks: [{ id: 'd1', course: 'CS', cards }], sources: [], courses: [] };
+  const lesson = { language: 'en', slides: [], terms: { 'consistent hashing': {} } };
+  assert.equal(matchHighConfidenceCards(state, { course: 'CS', companionId: 'comp-new', lesson }), 3);
+  assert.deepEqual(cards.filter(card => card.companionRef).map(card => card.id), ['stem', 'alias', 'choice']);
+});
+
+test('legacy rescue links require an unambiguous card in the lesson course', () => {
+  const question = (id, companionId) => ({ id, ...(companionId ? { companionRef: { companionId } } : {}) });
+  const a = question('q1', 'comp-a'), b = question('q1', 'comp-b'), foreign = question('q1', 'comp-c');
+  const unique = question('unique'), foreignUnique = question('unique', 'comp-foreign');
+  const state = { courses: [], sources: [], decks: [
+    { id: 'a', course: 'CS', cards: [a, unique] }, { id: 'b', course: 'CS', cards: [b] },
+    { id: 'foreign', course: 'Other', cards: [foreign, foreignUnique] },
+  ] };
+  const lesson = makeRescueSpec({ targetCardIds: ['q1', 'unique'] });
+  assert.equal(syncLessonIntoState(state, { course: 'CS', companionId: 'comp-rescue', lesson }).cardsLinked, 1);
+  assert.deepEqual([a, b, foreign, unique, foreignUnique].map(card => card.companionRef.companionId), ['comp-a', 'comp-b', 'comp-c', 'comp-rescue', 'comp-foreign']);
+  assert.equal(syncLessonIntoState(state, { course: 'CS', companionId: 'comp-rescue', lesson,
+    targetCardRefs: [{ deckId: 'missing', cardId: 'unique' }, { deckId: 'foreign', cardId: 'unique' }] }).cardsLinked, 0);
+});
+
 test('2. End-to-end fake-model pipeline: Stubborn card -> rescue build -> compile/mount -> card.companionRef & hid -> progress recorded', async (t) => {
   const tmp = await mkdtemp(join(tmpdir(), 'study-rescue-e2e-'));
   const storeDir = join(tmp, 'library');
@@ -359,6 +390,14 @@ test('2. End-to-end fake-model pipeline: Stubborn card -> rescue build -> compil
       grade: 1,
       timestamp: '2026-10-03T10:00:00Z',
     });
+    for (const [id, course] of [['same-course', '数学分析'], ['other-course', 'Statistics']]) {
+      const copy = structuredClone(st.decks[0].cards[0]);
+      copy.companionRef = { companionId: `comp-${id}`, slide: 2 };
+      st.decks.push({ id, course, title: id, cards: [copy] });
+    }
+    st.decks[0].cards[0].answer = '已过时的参考答案';
+    st.decks[0].cards.push({ id: 'pure-cloze', kind: 'cloze', prompt: 'Old stem', answer: 'Old answer',
+      cloze: { text: 'A convergent sequence has a {{b1}}.', answers: [{ id: 'b1', value: 'limit' }] } });
   });
 
   // 1. Plan & estimate (0 model calls)
@@ -376,6 +415,11 @@ test('2. End-to-end fake-model pipeline: Stubborn card -> rescue build -> compil
   assert.equal(plan.hid, 'H12');
   assert.equal(plan.archetype, 'dialectic', 'concept error + C001 confusable selects dialectic matrix');
   assert.deepEqual(plan.targetCardIds, ['card-stubborn-1']);
+  const targetCardRefs = [{ deckId: 'deck-ana-1', cardId: 'card-stubborn-1' }];
+  assert.deepEqual(plan.targetCardRefs, targetCardRefs);
+  const forDeck = deckId => planCompanionBuild(stateBefore, { mode: 'rescue', course: '数学分析', topic: 'Same topic', deckId, cardIds: ['card-stubborn-1'] });
+  assert.notEqual(forDeck('deck-ana-1').scopeHash, forDeck('same-course').scopeHash);
+  assert.deepEqual(forDeck('other-course').targetCardRefs, []);
   assert.equal(plan.steps, 2);
   const est = estimateOfCompanionPlan(plan);
   assert.deepEqual(est.calls, { low: 1, high: 2 });
@@ -422,6 +466,7 @@ test('2. End-to-end fake-model pipeline: Stubborn card -> rescue build -> compil
   assert.equal(compRec.lessonMode, 'rescue');
   assert.equal(compRec.hid, 'H12');
   assert.deepEqual(compRec.targetCardIds, ['card-stubborn-1']);
+  assert.deepEqual(compRec.targetCardRefs, targetCardRefs);
   assert.equal(compRec.slideCount, 4);
 
   const stubbornCard = stateAfterBuild.decks.find(d => d.id === 'deck-ana-1').cards[0];
@@ -429,7 +474,13 @@ test('2. End-to-end fake-model pipeline: Stubborn card -> rescue build -> compil
   assert.equal(stubbornCard.companionRef?.slide, 1);
   assert.equal(stubbornCard.companionRef?.mode, 'rescue');
   assert.equal(stubbornCard.companionRef?.hid, 'H12');
-  assert.equal(stateAfterBuild.decks.length, 1, 'rescue auto mount must not spawn extra redundant decks');
+  assert.equal(stateAfterBuild.decks.length, 3, 'rescue auto mount must not spawn extra redundant decks');
+  const siblingRefs = state => state.decks.slice(1).map(deck => deck.cards[0].companionRef.companionId);
+  assert.deepEqual(siblingRefs(stateAfterBuild), ['comp-same-course', 'comp-other-course']);
+  const { relatedCards } = await service.call('companion.get', { id: compRec.id, course: '数学分析' });
+  assert.equal(relatedCards.find(row => row.deckId === 'deck-ana-1' && row.cardId === 'card-stubborn-1').answer, '一致收敛');
+  const clozeRow = relatedCards.find(row => row.cardId === 'pure-cloze');
+  assert.deepEqual([clozeRow.prompt, clozeRow.answer], ['A convergent sequence has a ＿＿.', 'limit']);
 
   // 4. Record completion + interactive checks via companion.progress and verify in-state mirror for PointEvidence
   const prog = await service.call('companion.progress', {
@@ -455,6 +506,7 @@ test('2. End-to-end fake-model pipeline: Stubborn card -> rescue build -> compil
   const directRes = await service.call('companion.compile', {
     course: '数学分析',
     mode: 'rescue',
+    deckId: 'deck-ana-1',
     hid: 'H12',
     targetCardIds: ['card-stubborn-1'],
     workspace: workspaceDir,
@@ -469,6 +521,35 @@ test('2. End-to-end fake-model pipeline: Stubborn card -> rescue build -> compil
   assert.ok(diskHtml.includes('<!doctype html>'));
   const stateAfterDirect = await service.store.read();
   assert.equal(stateAfterDirect.decks[0].cards[0].companionRef.companionId, directRes.companion.id);
+  assert.deepEqual(siblingRefs(stateAfterDirect), ['comp-same-course', 'comp-other-course']);
+  assert.deepEqual(directRes.companion.targetCardRefs, targetCardRefs);
+
+  const second = await service.call('companion.compile', {
+    course: '数学分析', mode: 'rescue', deckId: 'same-course', targetCardIds: ['card-stubborn-1'], workspace: workspaceDir,
+    lesson: makeRescueSpec({ language: 'zh', withSpot: false, archetype: 'matrix', hid: 'H12' }),
+  });
+  assert.notEqual(second.companion.id, directRes.companion.id);
+  assert.notEqual(second.htmlPath, directRes.htmlPath);
+  const stateAfterSecond = await service.store.read();
+  const companions = stateAfterSecond.courses.find(course => course.name === '数学分析').companions;
+  const point = { course: '数学分析', courses: [{ name: '数学分析', companions }], decks: stateAfterSecond.decks };
+  assert.equal(uiMod.findPointCompanion({ ...point, questions: targetCardRefs })?.companionId, directRes.companion.id);
+  assert.equal(uiMod.findPointCompanion({ ...point, questions: second.companion.targetCardRefs })?.companionId, second.companion.id);
+
+  const legacy = await service.call('companion.compile', {
+    course: '数学分析', targetCardIds: ['pure-cloze'], workspace: workspaceDir,
+    lesson: makeRescueSpec({ language: 'zh', withSpot: false, archetype: 'matrix', hid: 'H12' }),
+  });
+  assert.deepEqual(legacy.companion.targetCardRefs, [{ deckId: 'deck-ana-1', cardId: 'pure-cloze' }]);
+  await service.store.update(state => {
+    const cloze = state.decks.find(deck => deck.id === 'deck-ana-1').cards.find(card => card.id === 'pure-cloze');
+    state.decks.find(deck => deck.id === 'same-course').cards.push({ ...cloze, companionRef: { companionId: 'comp-existing' } });
+  });
+  await service.call('deck.archive', { id: 'deck-ana-1', archived: true });
+  const resynced = await service.call('companion.sync', { id: legacy.companion.id, course: '数学分析', workspace: workspaceDir });
+  assert.equal(resynced.sync.cardsLinked, 0);
+  const siblingCloze = (await service.store.read()).decks.find(deck => deck.id === 'same-course').cards.find(card => card.id === 'pure-cloze');
+  assert.equal(siblingCloze.companionRef.companionId, 'comp-existing');
 });
 
 test('3. WrongBook UI: single highlighted recommendation, collapsed Other ways, inline progress, DSH vs Desktop fallback & CompanionViewer return path', () => {
