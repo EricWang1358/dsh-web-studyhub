@@ -74,7 +74,7 @@ const REPO_ROOT = fileURLToPath(new URL('../', import.meta.url));
 /* Learner-facing text lives in ui/ and in lib/ (the backend messages a job or a status card shows). */
 const SCAN_ROOTS = ['ui', 'lib'];
 /* The one file that keeps the OLD names on purpose: it turns the text of a notice saved by an older version into today's words (lib/application-messages.js localizeAppMessage). */
-const OLD_NAMES_FILE = 'lib/legacy-settings-names.js';
+const OLD_NAMES_FILE = 'lib/contexts/system/legacy-settings-names.js';
 /* 更多设置 › and 系统设置 › are other menus, not 设置 › ; a path that starts with 音频设置 is NOT exempt any more (it names no item of the list). */
 const PATH_AFTER_SETTINGS = /(?<!更多|系统)设置 › ([^」'\s›，。；、）)（(\\`"<,.:：]+)/g;
 /* lib/client.*.js is a gitignored browser bundle that is built from ui/, not source. */

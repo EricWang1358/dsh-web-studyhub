@@ -424,7 +424,7 @@ test("microphone and tab-sharing failures become localized guidance", async () =
   }
 });
 
-test("the fallback sentence of the audio tab is the host's sentence, word for word, in zh and en (one source: lib/audio-text-problems.js)", () => {
+test("the fallback sentence of the audio tab is the host's sentence, word for word, in zh and en (one source: lib/contexts/audio/text-problems.js)", () => {
   const cases = [[{ textProvider: "host" }, NO_HOST_MODEL], [{ textProvider: "gemini", providers: { siliconflow: true } }, NO_TEXT_KEY], [{ textProvider: "gemini", providers: {} }, NO_GEMINI_KEY]];
   for (const [status, sentence] of cases) {
     assert.equal(textBlockedMessage(status), sentence);

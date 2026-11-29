@@ -349,6 +349,7 @@ test('a notice saved with an old settings name is still translated, with the nam
     ['本机 MinerU 服务没能启动。点「接着做」再试一次；还是不行就到「设置 › PDF 转换」点「重新启动服务」。（port 5000 is busy）', `${MATERIALS} › PDF conversion`],
     ['Google 超过 5 分钟没有回应（等待时间已按这一段的长度和大小放宽，并自动重试过一次）。可以在「设置 › 音频转写 › 高级 › 专家选项」里把「每次请求最长」调小后重试；已经转写好的段落有缓存，不会重复转写', `${MATERIALS} › Audio transcription › Advanced`],
     ['Jev 密钥无效或已被撤销：请到「设置 › 实验性 · Jev 判断服务」重新填写一个有效的密钥。', 'Settings › Usage and experiments › Experimental · Jev decision service'],
+    ['当前没有可用的生成模型；请在设置里把校对与翻译改为 Gemini', `${MATERIALS} › Audio transcription › Advanced`],
   ];
   for (const [saved, place] of cases) {
     const english = localizeAppMessage(saved, 'en');

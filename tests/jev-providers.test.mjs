@@ -366,7 +366,7 @@ test('network failure and timeout name the provider too; TypeSafe messages keep 
     assert.equal(jevMessage(code, 'zh', 'typesafe'), jevMessage(code, 'zh'), `${code}: TypeSafe is the default wording`);
     assert.equal(jevMessage(code, 'en', undefined), jevMessage(code, 'en', 'typesafe'));
   }
-  assert.equal(JEV_MESSAGES['invalid-key'], 'Jev 密钥无效或已被撤销：请到「设置 › 使用记录与实验功能 › 实验性 · Jev 判断服务」重新填写一个有效的密钥。', 'the TypeSafe sentence is unchanged');
+  assert.equal(JEV_MESSAGES['invalid-key'], 'Jev 密钥无效或已被撤销：请到「设置 › 使用记录与实验功能 › 实验性 · Jev 判断服务」重新填写一个有效的密钥。', 'the TypeSafe sentence names the settings path the list shows');
   assert.ok(JEV_MESSAGES['insufficient-balance'] && JEV_MESSAGES_EN['insufficient-balance']);
   assert.match(jevMessage('no-key', 'zh', 'opencode-zen'), /环境变量/);
   assert.match(jevMessage('no-key', 'en', 'opencode-zen'), /environment variable/);
