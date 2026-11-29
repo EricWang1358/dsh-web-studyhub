@@ -90,7 +90,7 @@ export default function GuidancePane({ data, capabilities, storages }) {
           ? ui('第一次用到某个功能时，StudyHub 会给一句提示或一张卡片。这里可以把它们关掉，或让看过的再出现一次。这些选择只保存在这台电脑的本地设置里。')
           : ui('第一次用到某个功能时，StudyHub 会给一句提示或一张卡片。这里可以把它们关掉，或让看过的再出现一次。这些选择只存在这个浏览器里。')}>
         <Switch name="guidanceOn" label={ui('显示引导提示')} checked={masterOn} onChange={setMaster} hint={ui(MASTER_HINT)} />
-        {!masterOn && <Hint id={offNoteId} data-guidance="master-off">{ui('「显示引导提示」关着时，下面每一项的开关暂时不起作用；打开后恢复各自的设置。')}</Hint>}
+        {!masterOn && <Hint id={offNoteId} data-guidance="master-off">{ui('打开「显示引导提示」后，下面每一项才按自己的开关显示。')}</Hint>}
         <div className="settings-actions">
           <Button variant="primary" disabled={!returnable.length} onClick={resetAll} data-guidance="reset-all">{ui('重新显示全部提示')}</Button>
         </div>

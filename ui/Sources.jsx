@@ -43,7 +43,7 @@ import { materialRelations } from '../lib/source-relations.js';
 import { compareMaterialReview, pickPracticeRefs, reviewUrgencyOf } from '../lib/contexts/materials/material-practice.js';
 import { dropRequest, pinnedKeys, splitPinned, stepRequest } from '../lib/material-pins.js';
 import { JOB_STATUS } from '../lib/job-status.js';
-import { MasteryLine } from './document-preview/practice/MasteryMark.jsx';
+import { MasteryLine, useMasteryOwner } from './document-preview/practice/MasteryMark.jsx';
 import { CoverageChip } from './coverage/Coverage.jsx';
 import DocumentTopUp, { offersDocumentTopUp } from './coverage/DocumentTopUp.jsx';
 import { modelReadiness } from './generation-status.js';
@@ -205,6 +205,14 @@ const pageLabel = (item, page) => item.format === 'pdf'
   ? uiFormat('第 {0} 页', [page.page]) + (page.legacy ? ` · ${ui('旧版提取')}` : '')
   : item.format === 'audio' ? uiFormat('第 {0} 部分', [page.page]) : displayTitle(page.title);
 
+function SourcePageButton({ title, summary, onClick, children }) {
+  const mastery = useMasteryOwner();
+  return <Button variant="quiet" block align="start" className="source-doc__row" onClick={onClick} {...mastery.control}>
+    <span>{title}</span><small>{children}</small>
+    <MasteryLine className="source-doc__mastery" summary={summary} title={title} owner={mastery.tooltip} />
+  </Button>;
+}
+
 /**
  * The chapters of one document, each with where it lies and its own 练这一章 / 出题 button. A chapter that starts and ends inside one page holds
  * no whole page, so generation cannot be scoped to it (the button is off); it still opens the document at its start.
@@ -217,12 +225,11 @@ export function ChapterList({ item, onOpen, onGenerate, onPractice, listId, mast
       const inside = chapter.sourceIds.length === 0, partial = chapter.partial && item.chapterUnit !== 'text';
       const practisable = !!onPractice && mastery?.chapters?.[chapter.index]?.total > 0;
       return <li key={chapter.index} data-chapter-index={chapter.index}>
-        <Button variant="quiet" block align="start" className="source-doc__row" onClick={() => onOpen(chapter.startSourceId || chapter.sourceIds[0])}>
-          <span>{chapterLabel(chapter, item.chapterUnit)}</span>
-          <small>{[partial && (item.chapterUnit === 'part' ? ui('从文件中间开始') : ui('从页中间开始')),
-            item.chapterUnit === 'text' ? '' : uiFormat(item.chapterUnit === 'part' ? '{0} 部分 · {1} 字符' : '{0} 页 · {1} 字符', [chapter.sourceIds.length, formatNumber(chapter.chars)])].filter(Boolean).join(' · ')}</small>
-          <MasteryLine className="source-doc__mastery" summary={mastery?.chapters?.[chapter.index] ?? null} title={chapterLabel(chapter, item.chapterUnit)} />
-        </Button>
+        <SourcePageButton title={chapterLabel(chapter, item.chapterUnit)} summary={mastery?.chapters?.[chapter.index]}
+          onClick={() => onOpen(chapter.startSourceId || chapter.sourceIds[0])}>
+          {[partial && (item.chapterUnit === 'part' ? ui('从文件中间开始') : ui('从页中间开始')),
+            item.chapterUnit === 'text' ? '' : uiFormat(item.chapterUnit === 'part' ? '{0} 部分 · {1} 字符' : '{0} 页 · {1} 字符', [chapter.sourceIds.length, formatNumber(chapter.chars)])].filter(Boolean).join(' · ')}
+        </SourcePageButton>
         {practisable && <Button size="sm" variant="secondary" iconEnd="arrow-right" className="source-doc__chapter-btn" lock={busy} onClick={() => onPractice(item, chapter)}>{ui('练这一章')}</Button>}
         {onGenerate && <Button size="sm" variant={onPractice && !practisable ? 'secondary' : 'quiet'} iconEnd="arrow-right" className="source-doc__chapter-btn" disabled={inside} lock={busy}
           title={inside ? (item.chapterUnit === 'text' ? ui('这份资料是一整段文字，出题仍以整份资料为单位') : ui('这一章在同一页内，不能单独出题')) : undefined}
@@ -331,6 +338,9 @@ export const DocumentRow = memo(function DocumentRow({ item, source, companionTa
   const coursesText = [item.courses.join(' · ') || ui('未分类'), item.coursesInferred ? ui('推断归属') : '',
     item.usedBy.length ? uiFormat('用于 {0}', [item.usedBy.map(deck => deck.title).join(' · ')]) : ''].filter(Boolean).join(' · ');
   const coursesCut = useCut(coursesRef, coursesText);
+  const fullName = name !== item.title ? item.title : '';
+  const fullNameId = fullName ? `${listId}-full-name` : undefined;
+  const factsTip = coursesCut ? [coursesText, titleFocus && fullName].filter(Boolean).join('\n') : '';
   const corrections = source?.audio ? uiFormat("校对 {0} 处", [source.audio.corrections?.appliedCount ?? 0]) : "";
   // The facts only (#676): what it is, how big, and how it relates to the others. What the learner has to check is a Badge beside the title (below), the start of the text is not in the row.
   const details = [uiFormat("{0} 字符", [formatNumber(item.chars)]), corrections, relationNote(relation)].filter(Boolean);
@@ -355,20 +365,25 @@ export const DocumentRow = memo(function DocumentRow({ item, source, companionTa
           <Icon name={item.format === "audio" ? "audio" : "file"} size={20} className="source-doc__icon" />
           <RenameField title={item.title} original={item.renamedFrom} label={uiFormat('重命名「{0}」', [name])}
             onSave={async title => { await editor.save(title); setEditing(false); }} onRestore={async () => { await editor.restore(); setEditing(false); }} onCancel={() => setEditing(false)} />
-        </div> : <button ref={main} className="source-main" onClick={openRow} aria-keyshortcuts={editor ? 'F2' : undefined}
+        </div> : <Button variant="surface" ref={main} className="source-main" onClick={openRow} aria-describedby={fullNameId} aria-keyshortcuts={editor ? 'F2' : undefined}
           onFocus={event => setTitleFocus(event.currentTarget.matches(':focus-visible'))} onBlur={() => setTitleFocus(false)}
           onKeyDown={event => { if (event.key === 'Escape') setTitleFocus(false); if (editor && startsEditing(event)) { event.preventDefault(); startEditing(); } }}>
           <Icon name={item.format === "audio" ? "audio" : "file"} size={20} className="source-doc__icon" />
           <span>
-            <strong className="source-title" title={item.title}>{pinned && <span className="source-pin" role="img" aria-label={ui('已置顶')}><Icon className="sh-icon--inline" name="pin" /></span>}{name}{isNew && <Badge size="sm" className="source-new">{ui("刚导入")}</Badge>}{notes.map(note => <Badge key={note} tone="warning" size="sm" icon wrap className="source-note">{note}</Badge>)}</strong>
+            <strong className="source-title">
+              {pinned && <span className="source-pin" role="img" aria-label={ui('已置顶')}><Icon className="sh-icon--inline" name="pin" /></span>}
+              {fullName ? <Tooltip layer group="source-facts" id={fullNameId} content={fullName} forceOpen={titleFocus && !coursesCut}><span>{name}</span></Tooltip> : name}
+              {isNew && <Badge size="sm" className="source-new">{ui("刚导入")}</Badge>}
+              {notes.map(note => <Badge key={note} tone="warning" size="sm" icon wrap className="source-note">{note}</Badge>)}
+            </strong>
             {/* One line of facts under the title (#570): where it belongs, then what it is and how big; each part ellipsises on its own. */}
             <span className="source-doc__meta">
-              <small ref={coursesRef}><Tooltip layer group="source-facts" anchorClassName="source-doc__facts-tip" content={coursesCut ? coursesText : ''} forceOpen={titleFocus}><span>{coursesText}</span></Tooltip>{showExtraCourseBadges && item.courses.length > 1 && item.courses.slice(1).map(extra => <Badge key={extra} size="sm" className="source-course-extra">{extra}</Badge>)}</small>
+              <small ref={coursesRef}><Tooltip layer group="source-facts" anchorClassName="source-doc__facts-tip" content={factsTip} forceOpen={titleFocus}><span>{coursesText}</span></Tooltip>{showExtraCourseBadges && item.courses.length > 1 && item.courses.slice(1).map(extra => <Badge key={extra} size="sm" className="source-course-extra">{extra}</Badge>)}</small>
               <small className={gap ? "source-doc__facts--gap" : undefined}>{sourceFormatLabel(item)}{gap &&<>{" · "}<Tooltip layer content={pageGapHint(item)}><span className="source-doc__gap" tabIndex={0}>{gap}</span></Tooltip></>}{details.length > 0 && ` · ${details.join(" · ")}`}</small>
             </span>
-            {item.renamedFrom && <small className="source-original" title={item.renamedFrom}>{originalNote(item)}</small>}
+            {item.renamedFrom && <small className="source-original">{originalNote(item)}</small>}
           </span>
-        </button>}
+        </Button>}
         {/* The row's actions, beside the title (line 1) on a wide row: before the status line in the DOM too, so Tab goes title, actions, then the index link under them. */}
         <div className="source-doc__actions">
           {/* ONE action beside the title (#1083): 为没覆盖的部分补题 where a published deck leaves part of the material without questions (a NEW draft, the deck's
@@ -415,10 +430,9 @@ export const DocumentRow = memo(function DocumentRow({ item, source, companionTa
           onPractice={canPractice ? actions.practiceChapter : undefined} listId={listId} mastery={mastery} />}
         {pagesOpen && !chaptered && <ul id={listId} className="source-doc__page-list" role="region" aria-label={ui('页面列表')} tabIndex={0}>
           {item.pages.map(page => <li key={page.sourceId}>
-            <Button variant="quiet" block align="start" className="source-doc__row" onClick={() => actions.open(page.sourceId)}>
-              <span>{pageLabel(item, page)}</span><small>{page.hasImages ? `${uiFormat("{0} 字符", [formatNumber(page.chars)])} · ${ui('含未识别图片')}` : uiFormat("{0} 字符", [formatNumber(page.chars)])}</small>
-              <MasteryLine className="source-doc__mastery" summary={mastery?.pages?.[page.sourceId] ?? null} title={pageLabel(item, page)} />
-            </Button>
+            <SourcePageButton title={pageLabel(item, page)} summary={mastery?.pages?.[page.sourceId]} onClick={() => actions.open(page.sourceId)}>
+              {page.hasImages ? `${uiFormat("{0} 字符", [formatNumber(page.chars)])} · ${ui('含未识别图片')}` : uiFormat("{0} 字符", [formatNumber(page.chars)])}
+            </SourcePageButton>
           </li>)}
         </ul>}
       </div>}
@@ -485,10 +499,10 @@ export function BatchRemoveDialog({ items, onClose, onRemoved, canRemove: canRem
 
 /** The head of a group of rows (a course, folder, day, or the pinned ones): one button that opens and closes it. */
 function GroupHead({ expanded, onToggle, className = '', children }) {
-  return <button className={className ? `source-group-head ${className}` : "source-group-head"} aria-expanded={expanded} onClick={onToggle}>
+  return <Button variant="surface" className={className ? `source-group-head ${className}` : "source-group-head"} aria-expanded={expanded} onClick={onToggle}>
     <Icon name="caret" size={14} className="sh-caret" />
     {children}
-  </button>;
+  </Button>;
 }
 
 export default function Sources({ data, setModal, sourceForm, openAgent, onGenerate, onPractice, onOpenSources, onLegacyRetry, onOpenSettings, onBuildIndex, highlight }) {
@@ -964,7 +978,7 @@ export default function Sources({ data, setModal, sourceForm, openAgent, onGener
       item,
       params: {},
       only: 'urgent',
-      empty: ui('这份资料暂时没有薄弱或到期题，可以在菜单里选「练整份资料」。'),
+      empty: ui('这份资料没有薄弱或到期题，可以在菜单里选「练整份资料」。'),
       capped: '这份资料可练题目较多，本次先练最需巩固的 {0} 道（共 {1} 道）。',
     }),
     archive: async item => {
@@ -1317,7 +1331,7 @@ export default function Sources({ data, setModal, sourceForm, openAgent, onGener
                 ) : head}
                 {expanded && (g.rows.length > 0
                   ? <ChunkedRows items={g.rows} resetKey={chunkKey} reveal={rowOf(g.rows, fresh)} anchors={anchorsOf(g.rows)} render={item => renderRow(item)} />
-                  : <p className="source-group__empty muted">{ui('暂无资料。可将资料拖拽到此，或从行菜单移入。')}</p>)}
+                  : <p className="source-group__empty muted">{ui('这里没有资料。可以把资料拖到这里，或从行菜单移入。')}</p>)}
               </div>
             );
           })}

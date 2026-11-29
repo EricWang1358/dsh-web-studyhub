@@ -75,8 +75,7 @@
     }
     .board-column {
       min-width: 0; padding: var(--space-3); scroll-snap-align: start;
-      border: 1px solid var(--line-soft); border-radius: var(--radius);
-      background: color-mix(in srgb, var(--text) 3%, transparent);
+      border-top: var(--hairline) solid var(--line);
       transition: background var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
     }
     .board-column.is-over { border-color: color-mix(in srgb, var(--accent-soft) 55%, var(--line)); background: color-mix(in srgb, var(--accent-soft) 6%, transparent); }
@@ -102,8 +101,8 @@
     .board-cards { display: flex; flex-direction: column; gap: var(--space-2); min-height: 40px; }
     .board-column__add { align-self: flex-start; margin-top: var(--space-2); color: var(--text-dim); }
     .board-column__none { margin: var(--space-3) 0; text-align: center; color: var(--text-muted); font-size: var(--fs-sm); }
-    .board-column .board-column__empty { padding: var(--space-4) var(--space-2); border: 1px dashed var(--line); border-radius: var(--radius-sm); background: transparent; }
-    .board-column--new { background: transparent; border-style: dashed; display: flex; flex-direction: column; gap: var(--space-2); }
+    .board-column .board-column__empty { padding: var(--space-4) var(--space-2); }
+    .board-column--new { border: var(--hairline) dashed var(--line); border-radius: var(--radius); display: flex; flex-direction: column; gap: var(--space-2); }
     .board-column--new.is-editing { background: color-mix(in srgb, var(--text) 3%, transparent); border-style: solid; }
     .board-column--new > .board-column__new-btn { align-self: flex-start; color: var(--text-dim); }
     .board-column__rename-actions { display: flex; gap: var(--space-2); }
@@ -309,8 +308,7 @@
     .board-today__lanes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); align-items: start; min-width: 0; }
     .board-today__lane {
       min-width: 0; padding: var(--space-3); display: flex; flex-direction: column; gap: var(--space-2-5);
-      border: 1px solid var(--line-soft); border-radius: var(--radius);
-      background: color-mix(in srgb, var(--text) 3%, transparent);
+      border-top: var(--hairline) solid var(--line);
       transition: background-color var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
     }
     .board-today__lane.is-over { border-color: var(--line-strong); background: var(--bg-selected); }
@@ -320,7 +318,7 @@
     .board-today__lane-cards { min-width: 0; min-height: 36px; display: flex; flex-direction: column; gap: var(--space-2); }
     .board-today__lane-cards:empty { min-height: 0; }
     .board-today__lane-empty {
-      margin: 0; padding: var(--space-3) var(--space-2-5); border: 1px dashed var(--line); border-radius: var(--radius-sm);
+      margin: 0; padding: var(--space-3) var(--space-2-5);
       color: var(--text-muted); font-size: var(--fs-sm); line-height: 1.5; text-align: center;
     }
     .board-today__lane-add { display: flex; align-items: center; gap: var(--space-2); min-width: 0; padding-top: var(--space-1); }
@@ -393,8 +391,8 @@
     }
     .board-timer__summary { font-size: var(--fs-xs); font-weight: var(--fw-medium); color: var(--text-muted); font-variant-numeric: tabular-nums; }
     .board-timer__form {
-      display: flex; flex-direction: column; gap: var(--space-2-5); padding: var(--space-2-5);
-      border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--bg-surface);
+      display: flex; flex-direction: column; gap: var(--space-2-5); padding-top: var(--space-2-5);
+      border-top: var(--hairline) solid var(--line-soft);
     }
     .board-timer__form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
     .board-timer__form-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
@@ -467,8 +465,7 @@
     }
     .board-memos__empty-static { margin: 0; color: var(--text-muted); font-size: var(--fs-sm); }
     .board-memos__form {
-      display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2-5);
-      border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--bg-surface);
+      display: flex; flex-direction: column; gap: var(--space-2);
     }
     .board-memos__textarea { width: 100%; min-height: 4.5rem; resize: vertical; font-size: var(--fs-sm); line-height: 1.5; }
     .board-memos__date-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1-5); }
@@ -482,11 +479,8 @@
     .board-memos__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
     .board-memo {
       min-width: 0; padding: var(--space-2-5); display: flex; flex-direction: column; gap: var(--space-1-5);
-      border: 1px solid var(--warn-line);
-      border-radius: var(--radius-sm);
-      background: var(--warn-bg);
+      border-top: var(--hairline) solid var(--line-soft);
     }
-    .board-memo__edit { padding: 0; border: 0; background: transparent; }
     .board-memo__meta { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-width: 0; }
     .board-memo__dates { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1-5); min-width: 0; }
     .board-memo__date { color: var(--text-muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -543,7 +537,7 @@
       .board-today__rail { align-self: start; }
     }
   }
-  @container study (min-width: 681px) {
+  @container study (width > 720px) {
     :is(.study-app, .study-seat) {
       .board-column.is-collapsed { padding: var(--space-2) var(--space-1); }
       .board-column.is-collapsed .board-column__head { flex-direction: column; gap: var(--space-2); margin-bottom: 0; }
@@ -554,7 +548,7 @@
       .board-column.is-collapsed .board-column__menu { margin: 0; }
     }
   }
-  @container study (max-width: 680px) {
+  @container study (max-width: 720px) {
     :is(.study-app, .study-seat) {
       /* Narrow: filters collapse to one icon; columns scroll sideways and snap; Today lanes stack; sticky timer bar activates. */
       .board-filter__toggle { display: inline-flex; }

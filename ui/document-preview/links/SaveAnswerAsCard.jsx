@@ -43,7 +43,7 @@ export default function SaveAnswerAsCard({ call: callProp, selection, question, 
       if (value.status === 'complete' || value.status === 'duplicate') {
         setResult(value);
         if (value.status === 'complete') await onSaved?.(value);
-      } else setError(value.status === 'conflict' ? ui('题组已更新，请再点一次保存。') : (value.error || ui('暂时无法保存为闪卡。')));
+      } else setError(value.status === 'conflict' ? ui('题组已更新，请再点一次保存。') : (value.error || ui('这次没能保存为闪卡。')));
     } catch (e) { setError(e.message); }
     finally { setBusy(false); }
   }

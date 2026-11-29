@@ -54,6 +54,7 @@
     /* compact deck list */
     .es-decks { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr)); gap: 0 var(--space-5); }
     .es-decks > li { min-width: 0; }
+    .es-deck-tip { display: block; }
     .es-deck { display: flex; flex-direction: row; align-items: center; gap: var(--space-3); margin: 0; padding: var(--space-2) var(--space-2); border-bottom: 1px solid var(--line-soft); cursor: pointer; }
     .es-deck:hover { background: var(--bg-hover); }
     .es-deck.is-checked { background: var(--bg-selected); }

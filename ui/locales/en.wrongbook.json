@@ -133,7 +133,6 @@
   "这会在后台写一张更基础的前置小卡（约 1 次轻量调用），写好后放进「为你定制」；同时会在设置里开启后台准备，随时可以去那里关掉。": "This writes a more basic prerequisite card in the background (about 1 light model call) and puts it into “Personalised”. It also turns on background preparation in Settings, where you can turn it off at any time.",
   "还没有可用的 AI 模型，修题要先配好模型；配好后回到这里再点一次。": "No AI model is set up yet. Set up a model before repairing this question, then come back here and press again.",
   "还没有可用的 AI 模型，补前置小卡要先配好模型；配好后回到这里再点一次。": "No AI model is set up yet. Set up a model before writing a prerequisite card, then come back here and press again.",
-  "刚才还有操作在进行，请稍后再点一次。": "Something else was still running. Try again in a moment.",
   "已暂停这道题：它不再出现在练习和错题里。在题组的管理页点「恢复学习」可以恢复。": "Question paused: it no longer appears in practice or in the wrong book. Press “Resume studying” on the deck's manage page to bring it back.",
   "已交给后台修这道题，会直接改这张卡。完成时信箱会提醒你，在信箱里可以一步撤销。": "Handed to the background to fix, directly on this card. The inbox will tell you when it is done, and you can undo the edit there in one step.",
   "已记下这个反馈，但当前没有可用的模型，所以没有开始修题。": "Feedback recorded, but no model is available right now, so no repair was started.",

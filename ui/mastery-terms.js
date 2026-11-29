@@ -5,14 +5,19 @@
    invents no new score: the percentages still come from lib/mastery.js (new 0, weak 15%, learning 45%, familiar 75%,
    mastered 100%, averaged over the questions). Labels and hints are Chinese source text; callers pass them through ui(). */
 
+/** Short card-level captions for a legend or result badge, ordered as in the Web legend. */
+export const LEVEL_WORDS = Object.freeze({
+  mastered: '已掌握', familiar: '熟悉', learning: '学习中', weak: '薄弱', new: '未学',
+});
+
 export const TERMS = Object.freeze({
   due: { label: "到期", hint: "到了复习时间、该复习的题（含已逾期的）。复习本身不调用模型。" },
   learned: { label: "学过", hint: "至少答过一次的题。" },
-  mastered: { label: "已掌握（间隔复习累积）", hint: "已掌握（间隔复习累积）：连续答对至少两次、复习间隔已累积到 3 周以上的题（设置的最长间隔更短时，到最长间隔即可），或你自评「轻松」的题。" },
-  familiar: { label: "熟悉", hint: "熟悉：答对过，复习间隔已到 6 天以上（设置的最长间隔更短时，到最长间隔即可）。" },
-  learning: { label: "学习中", hint: "学习中：答对过，但复习间隔还不到 6 天。" },
-  weak: { label: "薄弱", hint: "最近一次答错、或自评没记住的题。" },
-  new: { label: "未学", hint: "还没答过的题。" },
+  mastered: { label: "已掌握（间隔复习累积）", hint: "已掌握（间隔复习累积）：连续答对至少两次、复习间隔已累积到 3 周以上的题（设置的最长间隔更短时，到最长间隔即可），或你自评「轻松掌握」的题。" },
+  familiar: { label: LEVEL_WORDS.familiar, hint: "熟悉：答对过，复习间隔已到 6 天以上（设置的最长间隔更短时，到最长间隔即可）。" },
+  learning: { label: LEVEL_WORDS.learning, hint: "学习中：答对过，但复习间隔还不到 6 天。" },
+  weak: { label: LEVEL_WORDS.weak, hint: "最近一次答错、或自评没记住的题。" },
+  new: { label: LEVEL_WORDS.new, hint: "还没答过的题。" },
   mastery: { label: "掌握度", hint: "掌握度：把每道题按级别折算（未学 0、薄弱 15%、学习中 45%、熟悉 75%、已掌握 100%）再取平均，不是正确率。" },
 });
 

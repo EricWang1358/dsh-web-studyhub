@@ -50,6 +50,11 @@ export function Switch(props) {
   return <Checkbox {...props} role="switch" />;
 }
 
+/** A native radio for a labeled choice, including compact groups that lay out their own labels. */
+export function RadioInput({ value, checked, onSelect, ...rest }) {
+  return <input type="radio" value={value} checked={!!checked} onChange={() => onSelect?.(value)} {...rest} />;
+}
+
 /**
  * One choice among a few that deserve a sentence each (a route, a tier, a mode). Put them in a RadioCardGroup. `badges` sit beside
  * the title; onSelect(value) fires when the card is chosen.
@@ -59,8 +64,8 @@ export function RadioCard({ name, value, checked, title, hint, badges, onSelect,
   const uid = useId(), hintId = hint ? `${uid}-hint` : undefined;
   return (
     <label className={cx('sh-radio-card', checked && 'is-selected', disabled && 'is-disabled', className)}>
-      <input type="radio" className="sh-radio-card__input" name={name} value={value} checked={!!checked} disabled={disabled}
-        aria-describedby={join(describedBy, hintId)} onChange={() => onSelect?.(value)} {...rest} />
+      <RadioInput className="sh-radio-card__input" name={name} value={value} checked={checked} disabled={disabled}
+        aria-describedby={join(describedBy, hintId)} onSelect={onSelect} {...rest} />
       <span className="sh-radio-card__body">
         <span className="sh-radio-card__title">{title}{badges && <span className="sh-radio-card__badges">{badges}</span>}</span>
         {hint && <Hint as="span" id={hintId}>{hint}</Hint>}

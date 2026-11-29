@@ -337,7 +337,7 @@ export const FAILURE_COPY = Object.freeze({
   timeout: { action: 'retry', title: '模型长时间没有回应', hint: '可能是网络不稳，或模型服务正忙。等一两分钟再试一次。' },
   network: { action: 'retry', title: '连不上模型服务', hint: '检查网络后重试。' },
   executor: { action: 'retry', title: '后台服务这次没有回应', hint: '等一两分钟再试一次。' },
-  unavailable: { action: 'retry', title: '模型服务暂时不可用', hint: '服务这次不可用。等一两分钟再试一次，或在设置里换一个模型。' },
+  unavailable: { action: 'retry', title: '模型服务这次不可用', hint: '服务这次不可用。等一两分钟再试一次，或在设置里换一个模型。' },
 });
 const copyOf = (kind) => { const entry = FAILURE_COPY[kind]; return { kind, action: entry.action, title: ui(entry.title), ...(entry.cause ? { cause: ui(entry.cause) } : {}), hint: ui(entry.hint) }; };
 

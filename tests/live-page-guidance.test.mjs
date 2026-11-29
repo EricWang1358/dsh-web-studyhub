@@ -229,7 +229,7 @@ test('a translation that failed is a small muted line on its row, never a bold l
   const row = id => html.match(new RegExp(`<article[^>]*data-segment-id="${id}"[\\s\\S]*?</article>`))[0];
   assert.doesNotMatch(html, /译文暂不可用，可重试/);
   assert.doesNotMatch(row(4), /class="live-chinese"/);
-  assert.match(row(4), /<small class="live-zh-state" data-zh-state="error">译文暂时没有<\/small>/);
+  assert.match(row(4), /<small class="live-zh-state" data-zh-state="error">这段没能翻译<\/small>/);
   assert.match(row(6), /<small class="live-zh-state" data-zh-state="pending">正在翻译…<\/small>/);
   for (const id of [2, 3]) assert.doesNotMatch(row(id), /live-zh-state|live-chinese/);
   assert.equal((textOf(html).match(/重试失败的翻译/g) || []).length, 1, 'one page-level retry');
@@ -242,7 +242,7 @@ test('a Chinese class with failed translation states shows no retry for them', (
 
 test('English: the translation line of a row is English', () => {
   const html = render(page({ ...ENGLISH, status: 'ended', segments: [segment(4, 'A partition.', { zh: '', zhState: 'error' })], total: 1, correction: null }), 'en');
-  assert.match(textOf(html), /No translation yet/);
+  assert.match(textOf(html), /This segment could not be translated/);
   assert.doesNotMatch(textOf(html), /译文/);
 });
 

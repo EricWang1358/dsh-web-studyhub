@@ -3,7 +3,7 @@ import React, { useMemo, useRef, useState } from "react";
 import { kinds } from "./shared.js";
 import { importExample, importPrompt } from "./json-prompts.js";
 import CourseField from './CourseField.jsx';
-import { Button, Checkbox, FileDrop, InlineMessage, Select, useToast } from './components/index.js';
+import { Button, Checkbox, Field, FileDrop, InlineMessage, Select, TextArea, TextInput, useToast } from './components/index.js';
 import { useCopyFeedback } from './use-copy-feedback.js';
 import { useStudy } from './study-context.jsx';
 import { HandOff } from './hand-off/HandOff.jsx';
@@ -65,6 +65,7 @@ export default function JsonImport({ data, openDraft }) {
     <p className="muted">{ui("粘贴 JSON 或读取 JSON/TXT 文件（TXT 内也需为 JSON）。支持五种题型混合导入。导入时建议标题和课程，确认后保存草稿；发布时快速校验并直接开始学习。")}</p>
     <form onSubmit={async (e) => {
       e.preventDefault();
+      if (busy || reading || proposing) return;
       if (!proposal) {
         setProposing(true);
         try { setProposal(await call("draft.import.propose", { text })); setInvalid(null); }
@@ -82,7 +83,9 @@ export default function JsonImport({ data, openDraft }) {
           rejectAction={rejections => handOff.action('import.file', rejectedFilesInput(rejections, { purpose: 'questions', area: '导入 JSON 题组' }),
             { what: '让主会话把这些文件里的题原样整理成题组，存成草稿给你检查；文件在输入框里用 @ 选' })}
           onFiles={accepted => void readFile(accepted)} />
-        <label>{ui("JSON 内容")}<textarea rows={14} required value={text} disabled={busy || reading || proposing} onChange={(e) => { setText(e.target.value); setProposal(null); setMerge(false); setInvalid(null); }} placeholder={ui("{\"title\":\"题组名称\",\"cards\":[...]}")} /></label>
+        <Field className="json-import__field" label={ui("JSON 内容")} width="full" required>
+          <TextArea rows={14} value={text} disabled={busy || reading || proposing} onChange={(e) => { setText(e.target.value); setProposal(null); setMerge(false); setInvalid(null); }} placeholder={ui("{\"title\":\"题组名称\",\"cards\":[...]}")} />
+        </Field>
         {preview && !proposal && <p className="muted json-import-preview" role="status">
           {preview.title
             ? uiFormat("已识别「{0}」共 {1} 道题，点下方按钮检查并建议归类。", [preview.title, preview.count])
@@ -90,13 +93,15 @@ export default function JsonImport({ data, openDraft }) {
         </p>}
         {proposal && <div className="import-proposal">
           <p className="muted">{uiFormat("{0} · 原标题：{1}", [proposal.method === "ai" ? ui("AI 建议，请确认或修改") : ui("初步整理建议，请确认或修改"), proposal.originalTitle])}</p>
-          <label>{ui("短标题")}<input value={proposal.title} onChange={(e) => setProposal({ ...proposal, title: e.target.value })} /></label>
+          <Field className="json-import__field" label={ui("短标题")} width="full">
+            <TextInput value={proposal.title} onChange={(e) => setProposal({ ...proposal, title: e.target.value })} />
+          </Field>
           <CourseField label={ui('所属课程')} courses={data?.focus?.courses || []} value={proposal.course}
             onChange={course => { setProposal({ ...proposal, course, mergeTargetId: null }); setMerge(false); }} />
           {proposal.mergeTargetId && <Checkbox checked={merge} onChange={setMerge} label={ui("发布时并入建议的同知识点题组（保留全部题和记录）")} />}
           {proposal.mergeTargetId && <p className="muted">{data?.decks?.find(deck => deck.id === proposal.mergeTargetId)?.title} · {proposal.course || ui('未分类')}</p>}
         </div>}
-        <Button type="submit" variant="primary" iconEnd={proposal ? "arrow-right" : undefined} busy={reading || proposing} busyLabel={reading ? ui("正在读取文件…") : ui("正在整理建议…")} disabled={busy || !text.trim()}>{proposal ? ui("确认并导入草稿") : ui("检查并建议归类")}</Button>
+        <Button type="submit" variant="primary" iconEnd={proposal ? "arrow-right" : undefined} busy={reading || proposing} lock={busy} busyLabel={reading ? ui("正在读取文件…") : proposing ? ui("正在整理建议…") : undefined} disabled={!text.trim()}>{proposal ? ui("确认并导入草稿") : ui("检查并建议归类")}</Button>
       </fieldset>
     </form>
     {message && <InlineMessage tone="error" secondary={invalid?.error === message ? handOff.action('import.file', pastedJsonInput(invalid.text, invalid.error),
@@ -104,9 +109,13 @@ export default function JsonImport({ data, openDraft }) {
     <details className="json-prompt-fold">
       <summary>{ui("获取各题型 JSON 提示词与格式示例")}</summary>
       <fieldset>
-        <label>{ui("题型")}<Select value={kind} onChange={(next) => { setKind(next); setMessage(""); }}
-          options={Object.entries({ mixed: ui("混合题型（一次复制全部）"), ...kinds }).map(([id, label]) => ({ value: id, label }))} /></label>
-        <label>{ui("复制给 AI，追加你的资料与出题要求")}<textarea readOnly rows={8} value={importPrompt(kind, kinds[kind], getUiLanguage())} /></label>
+        <Field className="json-import__field" label={ui("题型")} width="full">
+          <Select value={kind} onChange={(next) => { setKind(next); setMessage(""); }}
+          options={Object.entries({ mixed: ui("混合题型（一次复制全部）"), ...kinds }).map(([id, label]) => ({ value: id, label }))} />
+        </Field>
+        <Field className="json-import__field" label={ui("复制给 AI，追加你的资料与出题要求")} width="full">
+          <TextArea readOnly rows={8} value={importPrompt(kind, kinds[kind], getUiLanguage())} />
+        </Field>
         <Button icon={promptCopy.copied ? "check" : undefined} onClick={async () => {
           setMessage("");
           if (!(await promptCopy.copy())) setMessage(ui("无法访问剪贴板，请在上方文本框中手动复制提示词"));

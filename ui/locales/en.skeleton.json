@@ -3,7 +3,7 @@
   "这一步没有成功，没有拿到能显示的原因。可以再试一次。": "That step did not work, and there is no reason to show. You can try again.",
   "之前打开的骨架已删除或不在这门课程中。": "The outline you had open was deleted or is not in this course.",
   "这门课程里还没有题目。先用资料出题，有了题目才能整理成知识骨架。": "This course has no questions yet. Generate questions from your materials first; an outline is built from questions.",
-  "主题暂时读不出来，点上面的「重试」再试一次。": "Topics could not be read right now. Select Retry above to try again.",
+  "没能读取主题，点上面的「重试」再试一次。": "Topics could not be read. Select Retry above to try again.",
   "学习脉络": "Learning spine",
   "本次脉络 · {0}": "Session outline · {0}",
   "展开全部": "Show all stations",
@@ -27,6 +27,6 @@
   "里面的链接不会在这里打开。": "Links inside it do not open here.",
   "外部生成的交互图": "Externally made interactive diagram",
   "正在读取这张图…": "Reading this diagram…",
-  "这张图暂时读不出来。": "This diagram could not be read right now.",
+  "没能读取这张图。": "This diagram could not be loaded.",
   "调整与扩展骨架": "Adjust & extend outline"
 }

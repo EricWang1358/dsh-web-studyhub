@@ -457,11 +457,11 @@ export default function Exam({ data, onExit, onCreate, onCreateCase, onStartRun,
                 const chosen = curPicks.includes(o.id);
                 // An answer card, not an action button: it carries a letter and a formatted option, and toggles with aria-pressed.
                 return (
-                  <button key={o.id} className="exam-option" aria-pressed={chosen}
-                    disabled={busy || expired} onClick={() => pick(o.id)}>
+                  <Button variant="surface" key={o.id} className="exam-option" aria-pressed={chosen}
+                    lock={busy} disabled={expired} onClick={() => pick(o.id)}>
                     <span className="exam-option-letter"><OptionMark card={run.card} option={o} index={i} /></span>
                     <span className="exam-option-text">{fixedOptionLabel(run.card, o) ?? <Markdown text={o.text} links={false} className="md-compact" />}</span>
-                  </button>
+                  </Button>
                 );
               })}
             </div>

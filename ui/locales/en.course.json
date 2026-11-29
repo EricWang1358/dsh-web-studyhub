@@ -138,7 +138,6 @@
   "「{0}」已设为未激活：{1} 个题组里 {2} 题的到期复习不再推给你；复习进度原样保留，随时可以再激活": "“{0}” is now inactive: due reviews of {2} questions in {1} decks are no longer pushed to you; review progress is kept, and you can activate it any time",
   "「{0}」已设为未激活：不再进入到期复习和推荐；复习进度原样保留，随时可以再激活": "“{0}” is now inactive: it no longer enters due reviews and recommendations; review progress is kept, and you can activate it any time",
   "同时停用了 {0} 门子课程": "Also made {0} sub-courses inactive",
-  "正在处理上一个操作，请稍后再点一次": "Still busy with the previous action; try again in a moment",
   "未激活的课程": "Inactive courses",
   "另有 {0} 题在未激活的课程里": "{0} more due cards are in inactive courses",
   "另有 {0} 题在未激活的课程里#one": "{0} more due card is in inactive courses",

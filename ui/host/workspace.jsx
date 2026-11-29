@@ -1,5 +1,5 @@
 import StudyBoundary from "./StudyBoundary.jsx";
-import { Dialog, InlineMessage } from "../components/index.js";
+import { Button, Dialog, InlineMessage } from "../components/index.js";
 import { getUiLanguage, ui, uiFormat } from "../i18n.js";
 // ui/host.jsx awaits this inside its lazy workspace loader: an English interface renders only once its catalogue is loaded.
 export { uiLanguageReady } from "../i18n.js";
@@ -72,7 +72,7 @@ function awaitHandoff(sessionId, runId) {
       if (handoff.get(sessionId) === runId) handoff.delete(sessionId);
       reject(failure);
     };
-    timer = setTimeout(() => settle(new Error(ui("右栏没有接收这道题，可以稍后再点一次。"))), HANDOFF_WAIT_MS);
+    timer = setTimeout(() => settle(new Error(ui("右栏没有接收这道题，可以再点一次。"))), HANDOFF_WAIT_MS);
     handoffWaits.set(sessionId, { runId, settle });
   });
 }
@@ -407,10 +407,10 @@ export function createWorkspaceHost(ctx, { effect = (fn, label) => ctx.effect(fn
             {candidateError && <InlineMessage tone="error">{candidateError}</InlineMessage>}
             <div className="study-panel-candidates">
               {candidateIntent.candidates.map((item) =>
-                <button type="button" className="study-panel-candidates__choice" key={`${item.deckId}:${item.cardId}`} onClick={() => chooseCandidate(item)}>
+                <Button variant="surface" className="study-panel-candidates__choice" key={`${item.deckId}:${item.cardId}`} onClick={() => chooseCandidate(item)}>
                   <small>{item.deckTitle} · {item.topic || ui("未分类")}</small>
                   <span>{item.prompt}</span>
-                </button>)}
+                </Button>)}
             </div>
           </Dialog>}
         <App key={sessionId || "empty"} call={call} host={host} />

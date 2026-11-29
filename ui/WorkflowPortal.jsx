@@ -193,7 +193,7 @@ function PortalBody({ id, onOpenRun, onBack, revision, initialResult = null }) {
           const body = <><span>{formatNumber(stepIndex + 1, { minimumIntegerDigits: 2 })}</span><strong>{item.title}</strong>{outcome && <small>{ui(OUTCOME[outcome])}</small>}</>;
           return (
             <li key={item.id} aria-current={isCurrent ? "step" : undefined} className={["wf-portal-step", isCurrent ? "is-current" : "is-reachable"].filter(Boolean).join(" ")}>
-              {isCurrent ? body : <button type="button" className="wf-route-link" onClick={() => setSelectedStepId(item.id)}>{body}</button>}
+              {isCurrent ? body : <Button variant="surface" className="wf-route-link" onClick={() => setSelectedStepId(item.id)}>{body}</Button>}
             </li>
           );
         })}

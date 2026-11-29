@@ -62,7 +62,7 @@
       background: color-mix(in srgb, var(--text) 10%, transparent);
       border-color: color-mix(in srgb, var(--text) 28%, var(--line-strong));
     }
-    .sh-btn:focus-visible {
+    .sh-btn:focus-visible, [data-button-surface]:focus-visible {
       outline: 2px solid var(--accent-soft);
       outline-offset: 2px;
       box-shadow: var(--ring);
@@ -88,7 +88,7 @@
       pointer-events: auto;
     }
     /* Busy keeps the width the press measured (Button stores it in --sh-held-width). */
-    .sh-btn[aria-busy="true"] { cursor: progress; min-width: var(--sh-held-width, 0); }
+    .sh-btn[aria-busy="true"], [data-button-surface][aria-busy="true"] { cursor: progress; min-width: var(--sh-held-width, 0); }
     /* Any toggle button reads as selected when pressed (a primary keeps its own fill). */
     .sh-btn[aria-pressed="true"]:not(.sh-btn--primary, .sh-btn--link) {
       background: var(--bg-selected);
@@ -212,13 +212,15 @@
     .sh-btn:not(.sh-btn--spin-over) > .sh-spinner { width: 18px; height: 18px; }
     .sh-btn--sm:not(.sh-btn--spin-over) > .sh-spinner { width: 16px; height: 16px; }
     /* An icon-less busy button centers the spinner over its own invisible label so its width and height never jump. */
-    :is(.sh-btn, .sh-btn--danger)[aria-busy="true"].sh-btn--spin-over {
+    :is(.sh-btn, [data-button-surface], .sh-btn--danger)[aria-busy="true"].sh-btn--spin-over {
       position: relative;
       color: transparent;
       text-decoration: none;
       transition: background var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
     }
     .sh-btn--spin-over > :not(.sh-spinner) { color: transparent; text-decoration: none; }
+    /* A surface row can contain coloured badges, icons and multiple lines. Keep their space and accessible name under the spinner. */
+    [data-button-surface].sh-btn--spin-over > :not(.sh-spinner) { opacity: 0; }
     .sh-btn--spin-over > .sh-spinner {
       position: absolute;
       inset: 0;

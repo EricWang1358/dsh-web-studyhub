@@ -237,7 +237,7 @@ export default function WrittenReport({ report, busy, pathNote, error, practiceS
           {report.byTopic?.length
             ? report.byTopic.map((topic) => <BarRow key={`${topic.deckId}:${topic.topic}`} row={topic}
               label={(report.byTopic.filter((row) => row.topic === topic.topic).length > 1 ? `${topic.deckTitle} · ` : '') + (topic.topic || ui('未分类'))} />)
-            : <p className="muted">{ui('暂无主题分布。')}</p>}
+            : <p className="muted">{ui('这份报告没有按主题统计。')}</p>}
         </div>
         {report.byDeck?.length > 0 && <div className="exam-bars">
           <div className="eyebrow">{ui('按题组分布')}</div>

@@ -1,4 +1,5 @@
-import React from 'react';
+import Tooltip from '../../components/Tooltip.jsx';
+import React, { useId, useState } from 'react';
 import { uiFormat } from '../../i18n.js';
 import { useInjectCss } from '../../shared.js';
 import { markLabel, masteryText } from './mastery-copy.js';
@@ -16,21 +17,31 @@ const SHAPES = {
   mastered: <><circle cx="8" cy="8" r="6.6" fill="currentColor" /><path d="m5.1 8.2 2 2 3.8-4.1" fill="none" stroke="var(--mastery-ink)" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></>,
 };
 
+/** A mark inside a row button or disclosure follows that control's keyboard focus. */
+export function useMasteryOwner() {
+  const id = useId();
+  const [focused, setFocused] = useState(false);
+  return {
+    control: { 'aria-describedby': id, onFocus: event => setFocused(event.currentTarget.matches(':focus-visible')), onBlur: () => setFocused(false) },
+    tooltip: { id, forceOpen: focused },
+  };
+}
+
 /** `summary` from lib/material-summary.js (null: no questions); `title` names what it is the mastery of ("第 3 页"). */
-export function MasteryMark({ summary, title = '', size = 14, className = '' }) {
+export function MasteryMark({ summary, title = '', size = 14, className = '', owner }) {
   useInjectCss(css, 'study-reading-loop');
   const state = summary?.total ? summary.state : 'none', label = markLabel(title, summary);
-  return <span className={`mastery-mark ${className}`.trim()} data-state={state} role="img" aria-label={label} title={label}>
+  return <Tooltip layer content={label} {...owner}><span className={`mastery-mark ${className}`.trim()} data-state={state} role="img" aria-label={label} tabIndex={owner ? undefined : 0}>
     <svg viewBox="0 0 16 16" width={size} height={size} aria-hidden="true" focusable="false">{SHAPES[state] || SHAPES.none}</svg>
-  </span>;
+  </span></Tooltip>;
 }
 
 /** The mark with its words: "掌握 62% · 12 题", "还没发布 · 草稿里有 3 题" or "还没出题". Drafts beside published questions are in the mark's name and tooltip (markLabel), so a row never grows. */
-export function MasteryLine({ summary, title = '', className = '' }) {
+export function MasteryLine({ summary, title = '', className = '', owner }) {
   useInjectCss(css, 'study-reading-loop');
   const state = summary?.total ? summary.state : 'none';
   return <span className={`mastery-line ${className}`.trim()} data-state={state}>
-    <MasteryMark summary={summary} title={title} />
+    <MasteryMark summary={summary} title={title} owner={owner} />
     <span className="mastery-line__text">{masteryText(summary)}{summary?.inactive > 0 && ` · ${uiFormat('含 {0} 道未激活课程的题', [summary.inactive])}`}</span>
   </span>;
 }

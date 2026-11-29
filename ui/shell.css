@@ -2,6 +2,10 @@
 
 @layer study.features {
   :where(.study-app, .study-seat) {
+    .app-loading { padding: var(--space-9); }
+    .onboarding { max-width: 680px; margin: auto; padding: var(--space-9) var(--space-7); }
+    .onboarding h1 { font-size: var(--fs-4xl); }
+    .onboarding .intro { margin: var(--space-5) 0 var(--space-7); color: var(--text-dim); }
     .sidebar {
       width: 244px;
       flex-shrink: 0;
@@ -405,6 +409,8 @@
   }
   @container study (max-width:720px) {
     :where(.study-app, .study-seat) {
+      .onboarding { padding: var(--space-8) var(--space-5); }
+      .onboarding h1 { font-size: var(--fs-3xl); }
       & main {
         min-width: 0;
       }

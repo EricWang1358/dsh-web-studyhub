@@ -195,7 +195,7 @@ const historyTip = () => tip(ui('这是这道题最近一次答错时的类型�
 
 /** The one fold control of the page (a group header, a question row, a recommendation): a whole row is the target. */
 function FoldButton({ className, open, controls, onClick, children, ...rest }) {
-  return <button type="button" className={className} aria-expanded={open} aria-controls={controls} onClick={onClick} {...rest}>{children}</button>;
+  return <Button variant="surface" className={className} aria-expanded={open} aria-controls={controls} onClick={onClick} {...rest}>{children}</Button>;
 }
 
 const PROMPT_TIP_MIN = 48;
@@ -2052,7 +2052,7 @@ export default function WrongBook({ data, onPractice, onPracticePrepared, onOpen
     try {
       if (kind === 'pause') {
         const done = await act(action, args, undefined, { rethrow: true });
-        if (done === undefined) { toast.info(ui('刚才还有操作在进行，请稍后再点一次。')); return; }
+        if (done === undefined) { toast.info(ui('上一个操作还没结束，等它完成后再点一次。')); return; }
         pageCacheRef.current.clear();
         await load(pageRef.current, { quiet: true, force: true });
         // The row is gone from the page at once, so the way back is here, not only on the manage page.
@@ -2061,7 +2061,7 @@ export default function WrongBook({ data, onPractice, onPracticePrepared, onOpen
             const back = undoPauseCall({ deckId: item.deckId, cardId: item.cardId });
             try {
               const restored = await act(back.action, back.args, undefined, { rethrow: true });
-              if (restored === undefined) { toast.info(ui('刚才还有操作在进行，请稍后再点一次。')); return; }
+              if (restored === undefined) { toast.info(ui('上一个操作还没结束，等它完成后再点一次。')); return; }
               toast.dismiss();
               pageCacheRef.current.clear();
               await load(pageRef.current, { quiet: true, force: true });
@@ -2074,7 +2074,7 @@ export default function WrongBook({ data, onPractice, onPracticePrepared, onOpen
         ? await act(action, args, undefined, { rethrow: true })
         : await call(action, args);
       if (options.consent && done === undefined) {
-        toast.info(ui('刚才还有操作在进行，请稍后再点一次。'));
+        toast.info(ui('上一个操作还没结束，等它完成后再点一次。'));
         return;
       }
       if (done?.status) setCoachLive(done.status);

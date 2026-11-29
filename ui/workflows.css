@@ -110,7 +110,7 @@
     .wf-saved-teaching summary { cursor: pointer; font-size: var(--fs-md); font-weight: var(--fw-medium); }
     .wf-saved-teaching details[open] > summary { margin-bottom: var(--space-6); }
   }
-  @container (max-width: 430px) {
+  @container (max-width: 420px) {
     :where(.study-app, .study-seat) {
       .wf-teaching { padding: var(--space-5) var(--space-4); }
       .wf-teaching-heading { margin-bottom: var(--space-5); }

@@ -23,7 +23,8 @@ test('an AI-polished sentence gets a solid green dot at the far right, with the 
   const html = row(polished, false);
   assert.match(html, /data-mark="polished"/);
   assert.match(html, /class="live-dot polished"/);
-  assert.match(html, /title="已由 AI 润色（上下文校正） · patient 应为 partition"/);
+  assert.match(html, /aria-label="已由 AI 润色（上下文校正） · patient 应为 partition"/);
+  assert.match(html, /tabindex="0"[^>]*aria-describedby="([^"]+)".*?id="\1" role="tooltip"[^>]*>已由 AI 润色（上下文校正） · patient 应为 partition</s);
   assert.ok(html.indexOf('live-marks') > html.indexOf('live-words'), 'the marker column comes after the words: far right');
   assert.match(html, /查看识别原稿/);
   assert.match(html, /Split it into a patient by date\./, 'the original recognition stays available');
@@ -40,8 +41,8 @@ test('a sentence the polish pass checked and left alone gets a ring; one it has 
 test('the marker labels follow the interface language', () => {
   try {
     setUiLanguage('en');
-    assert.match(row(polished, false), /title="Polished by AI \(context correction\) · patient 应为 partition"/);
-    assert.match(row(plain, true), /title="Checked, no change needed"/);
+    assert.match(row(polished, false), /aria-label="Polished by AI \(context correction\) · patient 应为 partition"/);
+    assert.match(row(plain, true), /aria-label="Checked, no change needed"/);
     assert.match(row(polished, false), /View original recognition/);
   } finally { setUiLanguage('zh'); }
 });

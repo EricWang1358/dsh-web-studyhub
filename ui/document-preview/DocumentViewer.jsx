@@ -1087,7 +1087,7 @@ function DocumentReader({ source, quote, call, data, host, onOpenCard, onOpenDec
         onDismissAnnotation={dismissStaleAnnotation} onDismissMark={marks.dismissStaleMark} onClearMarks={marks.clearStaleMarks} />}
     </div>
     <div className="reader-layout" data-outline={outlineOn ? 'on' : 'off'} data-tools={toolsOn ? 'on' : 'off'}>
-      {narrow && (outlineOn || toolsOn) && <button type="button" className="reader-scrim" aria-label={ui('关闭面板')} onClick={() => setOverlay(null)} />}
+      {narrow && (outlineOn || toolsOn) && <Button variant="surface" className="reader-scrim" aria-label={ui('关闭面板')} onClick={() => setOverlay(null)} />}
       {/* While the material opens, the 目录 column it will open in keeps its width, so the text does not slide right when it comes. */}
       {loading && !narrow && settings.outline && !outlineOn && <div className="reader-outline" aria-hidden="true" />}
       {/* 正在打开资料… floats at the bottom of the layout instead of taking a line above the text: when the material comes, nothing on screen moves up. */}
@@ -1121,10 +1121,10 @@ function DocumentReader({ source, quote, call, data, host, onOpenCard, onOpenDec
                   : <QuotedText format={format} text={content || sources[0]?.text || ''} quote={quote} anchor={source.selection} scroller={scroller} />}
           </div>
           {view !== 'original' && (pager.previous || pager.next) && <nav className="reader-pager" data-pager={chaptered ? 'chapter' : 'section'} aria-label={pager.label}>
-            {pager.previous ? <button type="button" className="reader-pager__link" data-direction="previous" aria-keyshortcuts={chaptered ? '[' : undefined} onClick={pager.previous.go}>
-              <small>{pager.previous.word}{pagerKey('previous')}</small><span>{pager.previous.title}</span></button> : <span />}
-            {pager.next ? <button type="button" className="reader-pager__link" data-direction="next" aria-keyshortcuts={chaptered ? ']' : undefined} onClick={pager.next.go}>
-              <small>{pager.next.word}{pagerKey('next')}</small><span>{pager.next.title}</span></button> : <span />}
+            {pager.previous ? <Button variant="surface" className="reader-pager__link" data-direction="previous" aria-keyshortcuts={chaptered ? '[' : undefined} onClick={pager.previous.go}>
+              <small>{pager.previous.word}{pagerKey('previous')}</small><span>{pager.previous.title}</span></Button> : <span />}
+            {pager.next ? <Button variant="surface" className="reader-pager__link" data-direction="next" aria-keyshortcuts={chaptered ? ']' : undefined} onClick={pager.next.go}>
+              <small>{pager.next.word}{pagerKey('next')}</small><span>{pager.next.title}</span></Button> : <span />}
           </nav>}
         </div>
       </div>

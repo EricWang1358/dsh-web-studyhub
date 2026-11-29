@@ -30,8 +30,8 @@ export default function FilterBar({ query, labels, onChange, open, onToggle, mat
           <Button size="sm" shape="pill" aria-pressed={query.due === 'week'} onClick={() => due('week')}>{ui('本周截止')}</Button>
         </div>
         {labels.length > 0 && <div className="board-filter__group" role="group" aria-label={ui('按标签筛选')}>
-          {labels.slice(0, MAX_LABELS).map(({ label, count }) => <button key={label} type="button" className={`board-chip is-choice board-hue-${labelHue(label)}`}
-            aria-pressed={chosen.includes(label)} title={cardsText(count)} onClick={() => toggleLabel(label)}>{label}</button>)}
+          {labels.slice(0, MAX_LABELS).map(({ label, count }) => <Button variant="surface" key={label} type="button" className={`board-chip is-choice board-hue-${labelHue(label)}`}
+            aria-pressed={chosen.includes(label)} title={cardsText(count)} onClick={() => toggleLabel(label)}>{label}</Button>)}
         </div>}
         {active && <div className="board-filter__result" role="status">
           <span>{matched} / {total}</span>

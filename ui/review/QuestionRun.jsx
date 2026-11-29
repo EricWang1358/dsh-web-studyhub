@@ -286,11 +286,11 @@ export default function QuestionRun({ session, data, coachProps, links = {}, con
         <ul id={prereqListId}>
           {run.prerequisites.map((p) => (
             <li key={p.deckId + p.cardId}>
-              <button className="prereq-item" disabled={busy} title={ui("只练这一道，做完回到这道题")} onClick={() => studyPrerequisites([p])}>
+              <Button variant="surface" className="prereq-item" lock={busy} title={ui("只练这一道，做完回到这道题")} onClick={() => studyPrerequisites([p])}>
                 <span className={"map-dot lv-" + p.level} />
                 <Markdown className="md-compact" links={false} text={p.prompt} />
                 <Icon name="arrow-right" className="prereq-go sh-icon--inline" />
-              </button>
+              </Button>
             </li>
           ))}
         </ul>
@@ -377,10 +377,11 @@ export default function QuestionRun({ session, data, coachProps, links = {}, con
                   const enOption = enStem?.options?.find((x) => x.id === o.id);
                   const enOptionExplain = enAnswer?.options?.find((x) => x.id === o.id);
                   return (
-                    <button
+                    <Button variant="surface"
                       key={o.id}
                       style={{ "--reveal-index": i }}
-                      disabled={busy || !!run.feedback}
+                      lock={busy} disabled={!!run.feedback}
+                      aria-pressed={multiple ? !!(picked || selected.includes(o.id) || pendingSelected) : undefined}
                       aria-keyshortcuts={!run.feedback ? String(i + 1) : undefined}
                       className={
                         "option " +
@@ -423,7 +424,7 @@ export default function QuestionRun({ session, data, coachProps, links = {}, con
                           </div></div>
                         )}
                       </div>
-                    </button>
+                    </Button>
                   );
                 })}
               </div>
@@ -544,19 +545,19 @@ export default function QuestionRun({ session, data, coachProps, links = {}, con
                             // The tooltip says the key (#745); a number key answers from the session, which marks the button it named (keyGrade).
                             return (
                               <Tooltip key={grade} layer content={shortView ? shortTip : tip} anchorClassName="grade-tip">
-                                <button
+                                <Button variant="surface"
                                   className={"grade " + (grade < 3 ? "low" : grade === 3 ? "high warn" : "high") + (pressed ? " is-key-pressed" : "") + (voice.suggested === grade ? " is-suggested" : "")}
                                   data-grade={grade}
                                   aria-label={gradeAriaLabel}
                                   aria-keyshortcuts={String(grade)}
                                   data-usage="review.grade"
-                                  disabled={busy}
+                                  lock={busy}
                                   onClick={() => reviewAct("review.answer", { grade })}
                                 >
                                   <strong>{grade}</strong>
                                   <span>{label}</span>
                                   {retryHint && !shortView && <small className="grade-gap">{retryWords}</small>}
-                                </button>
+                                </Button>
                               </Tooltip>
                             );
                           })}
