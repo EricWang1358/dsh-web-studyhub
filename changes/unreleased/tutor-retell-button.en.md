@@ -1,0 +1,5 @@
+- **The tutor beside a question now has an "Explain it in your own words" button.** Once the reference answer is showing you can tell the tutor why it holds; before, the one button left was "I did not get it".
+  - Pressing it calls no model. It puts you in the box, and your next message is checked as a retelling: what you got right, and what is missing or wrong. You can skip it.
+  - The tutor box takes voice too. What you say lands in the box and is only sent when you press Send.
+  - When the tutor takes a message as explained but it only repeats the reference answer, the explanation or the tutor word for word, or only says you got it, a note under your message says it was not counted, and after a retelling the box stays ready for another try. What is recorded has not changed: after seeing the answer, explaining it still counts as helped, and it does not add the "Explained clearly" mark that the check under an answered question adds.
+  - Not verified: whether real models follow the new instruction; a real microphone in the tutor box; inside DSH or the desktop app. The terminal and the guided-study workbench have no such button.

@@ -157,6 +157,8 @@
   "讲清楚了。这次用过提示，过后不看提示再做一遍": "Explained. You used a hint this time, so try it again later without one",
   "还有疑问可以接着问": "Ask anything else",
   "说说你的想法，或直接问我": "Say what you think, or just ask",
+  "别照抄上面的话，用自己的话讲：为什么是这个答案": "Do not copy the lines above. In your own words: why is this the answer?",
+  "这句没记成「讲清楚了」：和参考答案、题解或老师的原话一样，或只说了「懂了」。换成自己的话再说说为什么。": "Not counted as explained: it repeats the reference answer, the explanation or the tutor word for word, or only says you got it. Say why in your own words.",
   "没听懂，换个说法": "I did not follow. Put it another way",
   "回车发送，Shift+回车换行。每发一条调用一次模型。": "Enter sends, Shift+Enter makes a new line. Each message is one model call.",
   "清掉这段对话，重新开始？": "Clear this conversation and start over?",
