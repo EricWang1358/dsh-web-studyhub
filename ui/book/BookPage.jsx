@@ -109,7 +109,7 @@ export default function BookPage({ data, onBack, backLabel = '', onReturnBack = 
     keepBook(root, course, { view: null, switched: false });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const period = useCoursePlan({ call, course, book, revision: data?.revision });
-  const plan = useBookCrunch({ call, course, book, notify, onMarked: period.refresh });
+  const plan = useBookCrunch({ call, course, book, revision: data?.revision, notify, onMarked: period.refresh });
   const evidence = useCourseEvidence({ call, course, book, revision: data?.revision });
   const onRescueCompleted = useCallback(() => {
     evidence.refresh?.();
@@ -333,7 +333,8 @@ export default function BookPage({ data, onBack, backLabel = '', onReturnBack = 
   const needsIndex = !!onBuildIndex && !!indexHintFor(courseDocs, indexCoverage, { once: false });
   const more = useMoreActions({ step, course, book, notify, aiFold, reading, where, openView, setDialog, setTodayOpen, onCreate, onCourseSettings, courseRecord, onStructure: openStructure, onOutline: onBack,
     onCards: () => startCardPass({ act, course, notify }), onBuildIndex });
-  const stuckHids = useMemo(() => new Set((plan.crunch?.points || []).filter(point => point.stuck).map(point => point.id)), [plan.crunch]);
+  const wholeBookPoints = plan.crunch?.bookPoints ?? plan.crunch?.points ?? null;
+  const stuckHids = useMemo(() => new Set((wholeBookPoints || []).filter(point => point.stuck).map(point => point.id)), [wholeBookPoints]);
   const markStuck = useCallback((hid, on) => plan.mark(hid, 'stuck', on), [plan]);
   const compileConfusableLab = useCallback(async pair => {
     try {
@@ -432,7 +433,7 @@ export default function BookPage({ data, onBack, backLabel = '', onReturnBack = 
       {book.pointGaps && <BookPointGaps course={course} report={book.pointGaps} disabled={busy || !model.ready} modelReady={model.ready} fillingJob={fillingJob}
         onTopUp={onTopUpPoints} onGo={where.goTo} onOutline={onBack} onOpenTask={onOpenTask} />}
       <div className={tocOpen && !narrow ? 'book-layout book-layout--toc' : 'book-layout'}>
-        {tocOpen && <BookToc entries={toc} here={where.here} onGo={where.goTo} narrow={narrow} onClose={closeToc} returnRef={tocRef} coverage={book.coverage ?? null} book={book} query={findQuery} onQuery={onFindQuery} onFound={onFound} searchRef={tocSearchRef} showWeakLens={inlinePracticeOn} weakPoints={inlinePracticeOn ? plan.crunch?.points ?? null : null} pointGaps={book.pointGaps ?? null} lens={tocLens} onLens={setTocLens} />}
+        {tocOpen && <BookToc entries={toc} here={where.here} onGo={where.goTo} narrow={narrow} onClose={closeToc} returnRef={tocRef} coverage={book.coverage ?? null} book={book} query={findQuery} onQuery={onFindQuery} onFound={onFound} searchRef={tocSearchRef} showWeakLens={inlinePracticeOn} weakPoints={inlinePracticeOn ? wholeBookPoints : null} pointGaps={book.pointGaps ?? null} lens={tocLens} onLens={setTocLens} />}
         <ReadingBlock className="book-read" measure>
           <AiFoldContext.Provider value={aiFold}><BookAiContext.Provider value={ai.lines}><BookReadContext.Provider value={reading}>
             {reading.mode === 'step' ? <BookStep steps={steps} at={where.stepAt} onGo={index => where.go(index - where.stepAt)} course={course} handlers={handlers} />

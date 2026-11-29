@@ -335,6 +335,18 @@ test('#739 gate 3: editing one chapter of a single-text segmented material updat
   const segParts = (await w.outline()).courseOutline.parts.filter(part => part.doc === 'doc:doc-md-seg');
   assert.deepEqual(segParts.map(part => part.key), [seg0, seg1], 'sibling chapter Seg Beta stays built and is not dropped');
   assert.equal(afterShown.parts.some(part => (part.id === seg0 || part.id === seg1) && part.pending), false, 'neither segmented chapter reverted to pending');
+  const activeOutline = await w.outline();
+  await w.service.store.update(state => {
+    const stored = state.sources.find(source => source.id === activeOutline.id);
+    stored.courseOutline.parts = stored.courseOutline.parts.map(({ print: _print, textPrint: _textPrint, ...part }) => part);
+  });
+  await w.service.call('course.save', { name: BIG_COURSE, custom: { version: 1, purpose: 'follow', scope: { kind: 'chapters', chapters: [seg0, seg1] },
+    book: { make: true, coverage: 'standard', parts: ['explain'] }, questions: { make: false, kinds: [], strength: 'standard', variants: false },
+    plan: { make: false, by: 'weekly' }, sampleFirst: false } });
+  const readiness = await w.service.call('course.custom.readiness', { course: BIG_COURSE });
+  assert.equal(readiness.chapters.length, 1, 'two sections in the legacy part records share their built node');
+  assert.equal(readiness.total.points, readiness.chapters[0].points, 'the shared node contributes its points once');
+  assert.deepEqual(readiness.unknownChapters, []);
 });
 
 test('#739 item 5: parts saved without a print count as unchanged while found, changed when lost, and receive their print on settle', () => {

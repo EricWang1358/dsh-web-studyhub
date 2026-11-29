@@ -244,7 +244,9 @@ export function formProblems(form, request) {
 /** The form of a new version of a list: the same name, course, scope, inputs and note (from its summary `row` and its whole `blueprint`), to be checked and asked again. */
 export function formFromList(row, blueprint = {}) {
   const book = blueprint.recommendedReading || {};
-  const idsOf = role => [...new Set((blueprint.inputs || []).filter(input => input.role === role).flatMap(input => input.sourceIds || []))];
+  const inputs = blueprint.inputs || [];
+  const idsOf = role => [...new Set(inputs.filter(input => input.role === role).flatMap(input => input.sourceIds || []))];
   return { title: row.title, supersedes: row.id, course: row.course || '', scope: row.scope || '',
-    picks: Object.fromEntries(ROLES.map(role => [role, idsOf(role)])), reading: { title: book.title || '', author: book.author || '', url: book.url || '', note: book.note || '' } };
+    inputs, picks: Object.fromEntries(ROLES.map(role => [role, idsOf(role)])),
+    reading: { title: book.title || '', author: book.author || '', url: book.url || '', note: book.note || '' } };
 }

@@ -11,6 +11,7 @@ import { openPage, settleAnimations, startLateServer } from '../scripts/qa/layou
 import { revealNavRow } from '../scripts/qa/nav-reveal.mjs';
 import { localDate } from '../lib/board-model.js';
 import { addDays } from '../lib/crunch-plan.js';
+import { customDefaults } from '../lib/custom-plan.js';
 import { COURSE, library } from './helpers/crunch-library.mjs';
 
 /* 备考计划 in the real review book page at 1280 and 420 px: the section under the book bar with a saved plan (open, folded and kept folded after a reload, the
@@ -26,7 +27,7 @@ async function seed(root) {
   await mkdir(root, { recursive: true });
   const service = new StudyService(root);
   await service.call('snapshot');
-  const { state, deck } = library();
+  const { state, deck } = library({ separateChapters: true });
   const now = new Date().toISOString();
   // Five questions of the first point answered today: it is learnt, the second point is still to learn.
   await service.store.update(own => {
@@ -119,24 +120,33 @@ test('备考计划: a saved plan (open, folded, kept), the final week handing ov
       const draft = await page.evaluate(() => window.chatDrafts[0]);
       for (const part of ['course.plan', 'course.save', '我同意之后才用 course.save 存 plan', '要不要调整']) assert.ok(draft.includes(part), `${width}px: the message has ${part}`);
 
-      // Inside the final week (10 days to the exam): the plan keeps its head and phases; the daily part is 期末一周's, shown once from 今天读哪几节.
-      await running.api('course.save', { name: COURSE, exam: { date: addDays(TODAY, 10) } });
+      // Inside the final week, the handoff keeps the confirmed exam scope in the daily panel and default mock paper.
+      await running.api('course.save', { name: COURSE, exam: { date: addDays(TODAY, 3) },
+        custom: { ...customDefaults('follow'), scope: { kind: 'exam', resolvedChapters: ['c2'] } } });
       await openBook(page, running);
       await page.locator('.book-plan__handover').waitFor({ timeout: 30000 });
       const near = await page.locator('.book-plan').innerText();
-      assert.ok(near.includes('已进入考前 21 天：每天读什么由「期末一周」排。') && near.includes('距考试 10 天'), `${width}px: ${near}`);
+      assert.ok(near.includes('已进入考前 21 天：每天读什么由「期末一周」排。') && near.includes('距考试 3 天'), `${width}px: ${near}`);
+      assert.match(near, /已学 0\/1 节 · 已排 1\/1 节/);
       assert.equal(await page.locator('.book-plan .crunch-day, .book-plan__next').count(), 0, `${width}px: no day is said twice`);
       assert.equal(await page.locator('.book-today').count(), 0);
       await page.locator('.book-plan__handover').getByRole('button', { name: '今天读哪几节' }).click();
       await page.locator('.book-today .crunch-day').waitFor({ timeout: 30000 });
+      const titles = await page.locator('.book-today .crunch-day__title').allTextContents();
+      assert.equal(titles.length, 1);
+      assert.match(titles[0], /Stakeholders$/);
       assert.equal(await page.locator('.book-plan .crunch-day').count(), 0, `${width}px: the day is the final week's, once`);
       overflow = await sideways(page);
       assert.ok(flat(overflow), `${width}px: nothing scrolls sideways inside the final week: ${JSON.stringify(overflow)}`);
       await settleAnimations(page);
       if (shots) { await page.locator('.book-plan').scrollIntoViewIfNeeded(); await page.screenshot({ path: join(shots, `plan-final-week-${width}.png`) }); }
+      await page.locator('.book-bar__more').click();
+      await page.getByRole('menuitem', { name: /^翻看/ }).click();
+      await page.getByText('出卷范围：备考范围内的 1 个知识点').waitFor({ timeout: 30000 });
+      assert.equal(await page.locator('.book-flip__point').count(), 2, 'the whole book remains available to browse');
 
       // No plan, an exam date: one quiet line with the hand-off.
-      await running.api('course.save', { name: COURSE, plan: null });
+      await running.api('course.save', { name: COURSE, plan: null, custom: null });
       await openBook(page, running);
       const quiet = page.locator('.book-plan--quiet');
       await quiet.waitFor({ timeout: 30000 });

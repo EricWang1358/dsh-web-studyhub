@@ -18,6 +18,8 @@
   "请选择课件（或考试大纲）：考点要从它们里列出来": "Choose lecture slides (or a syllabus): the exam points are listed from them",
   "所选资料里没有可读的文字（只有图片？）": "The chosen materials have no readable text (pictures only?)",
   "所选的某份资料不在资料库里": "A chosen material is not in the library",
+  "部分已选资料或页面找不到，请核对上方的选择。": "Some selected materials or pages are unavailable. Review your selections above.",
+  "移除不可用的选择": "Remove unavailable selections",
   "选的资料太多了：请把用不上的设为「不用」，或分几次来做": "Too many materials are chosen: set the ones you do not need to \"Not used\", or do it in several steps",
   "资料的选择有误：每份资料都要有用途，而且考点清单不能当作资料": "The choice of materials is not valid: every material needs a role, and an exam-point list cannot be used as a material",
   "请给考点清单起个名字": "Give the exam-point list a name",
