@@ -17,6 +17,8 @@
      (neither)      only in the full tour.
    A core step keeps one `body` for the short tour; where the full tour says
    more, that is its `fullBody`.
+   A step that names the main chat or DSH has a `desktop` variant, the fields a
+   chat-less host reads instead (ui/host-copy.js forHost).
    Every step has a `chapter` (TOUR_CHAPTERS). The list is written in the
    learning order and each chapter is one piece of it: the full tour walks it
    as written, the card's header says the chapter, and 跳到下一章 goes to the
@@ -26,6 +28,8 @@
    while the first-run line is up (`line: true`, the context's `line`), it
    ends on the line's step 2 on the library home; otherwise (`line: false`) on
    Settings, as the full tour does. */
+
+import { forHost } from "../host-copy.js";
 
 /** The chapters in the learning order, each with the card's header: a whole sentence per chapter, so each has its own English (前置 here is not the coverage view's 前置). */
 const CHAPTER_HEADINGS = Object.freeze({ "开始": "功能导览 · 开始", "前置": "功能导览 · 前置", "备料": "功能导览 · 备料", "练习": "功能导览 · 练习",
@@ -56,6 +60,10 @@ export const TOUR_STEPS = [
     title: "设置：学习库与 AI 模型",
     body: "出题、讲解和提问需要一个 AI 模型；复习练习和这次导览都不需要。这里选学习库放在哪个文件夹，也选用哪个模型出题；模型的密钥在 DSH 的「设置 › 模型」里填，不在这里填。",
     modelNote: "还没有可用的模型：先在 DSH 的「设置 › 模型」里填好密钥，再回到这里选用它。",
+    desktop: {
+      body: "出题、讲解和提问需要一个 AI 模型；复习练习和这次导览都不需要。这里选学习库放在哪个文件夹，也配置出题用的模型：启用本机已登录的 CLI，或填 API Key。",
+      modelNote: "还没有可用的模型：在这里启用本机 CLI，或填好 API Key 并保存。",
+    },
     readyNote: "已连接：{0}" },
   { id: "course", chapter: "前置", page: "library", anchor: ["home-course", "home-hero"],
     title: "课程：考试信息与倒计时",
@@ -68,7 +76,8 @@ export const TOUR_STEPS = [
     body: "点「添加资料」：PDF、Word、PowerPoint、Markdown、保存下来的网页文件（.html）和文本都可以，原文件会完整保留；也可以直接粘贴文字。一份文档就是一项资料，多页 PDF 也不会被拆散；上百页的大教材会提示先转换成带页码的文字。" },
   { id: "document", chapter: "备料", page: "sources", prepare: "openSampleDocument", anchor: ["source-tools", "reader-more"], placement: "left", needs: "sourceId",
     title: "在原文里提问、出题",
-    body: "这是示例讲义的原文。标出的段落已经关联了题目和解析；选中任意一段文字，就能就这段提问，或者用它出几道题。工具栏里红色的「AI 出题」会用整份资料出题；查找、翻译、显示设置和学习工具在最右边的「更多」里。PDF 资料在「原始 PDF」里按页提问：用翻页按钮换页，点预设直接问；图表或扫描页可以发给主会话，截图只在主会话能看图片时有用。" },
+    body: "这是示例讲义的原文。标出的段落已经关联了题目和解析；选中任意一段文字，就能就这段提问，或者用它出几道题。工具栏里红色的「AI 出题」会用整份资料出题；查找、翻译、显示设置和学习工具在最右边的「更多」里。PDF 资料在「原始 PDF」里按页提问：用翻页按钮换页，点预设直接问；图表或扫描页可以发给主会话，截图只在主会话能看图片时有用。",
+    desktop: { body: "这是示例讲义的原文。标出的段落已经关联了题目和解析；选中任意一段文字，就能就这段提问，或者用它出几道题。工具栏里红色的「AI 出题」会用整份资料出题；查找、翻译、显示设置和学习工具在最右边的「更多」里。PDF 资料在「原始 PDF」里按页提问：用翻页按钮换页，点预设直接问；图表或扫描页可以点「复制给 agy CLI」，把提示词贴给能读本机图片的 AI。" } },
   { id: "reader-practice", chapter: "备料", page: "sources", prepare: "openSampleDocument", anchor: "reader-practice", needs: "sourceId",
     title: "读完就练：做这几页的题",
     body: "点「AI 出题」右边的小箭头，「做这几页的题」会数出这几页关联了多少道题、几道到期，点一下就开始练；这几页还没有题时，同一个面板可以为它们出题。" },
@@ -160,7 +169,8 @@ export const TOUR_STEPS = [
     body: "导入讲课录音，自动转成可以出题的文字资料。国内网络可以选免费的硅基流动（国内直连），不需要海外网络。「课堂实录」边上课边转写；支持的电脑可以装本地引擎，不需要密钥，声音不上传。" },
   { id: "settings-extensions", chapter: "更多", page: "settings", anchor: ["settings-extensions", "settings-update"],
     title: "设置：检索扩展",
-    body: "上百页的大教材，建议先用转换工具变成带页码的文字再导入；整本书出题时，可以让 DSH 里的检索工具只挑出相关页面。在「设置 › 关于与更新」可以检查新版本，有更新时侧栏底部也会提示。" },
+    body: "上百页的大教材，建议先用转换工具变成带页码的文字再导入；整本书出题时，可以让 DSH 里的检索工具只挑出相关页面。在「设置 › 关于与更新」可以检查新版本，有更新时侧栏底部也会提示。",
+    desktop: { body: "上百页的大教材，建议先用转换工具变成带页码的文字再导入；整本书出题时，可以让检索扩展只挑出相关页面。在「设置 › 关于与更新」可以检查新版本，有更新时侧栏底部也会提示。" } },
   { id: "backup", chapter: "更多", page: "settings", anchor: "settings-backup",
     title: "备份与换电脑",
     body: "「导出学习库」得到完整备份：资料、题组、复习进度和作答记录；API 密钥、外观设置和只记了路径的原文件不在里面。换电脑后用「选择备份文件」恢复，替换前会先把当前数据另存一份。" },
@@ -184,7 +194,7 @@ export const inFullTour = (step) => step.only !== "core";
 export const CORE_TOUR_LENGTH = TOUR_STEPS.filter((step) => inCoreTour(step) && step.line !== true).length;
 
 /** Every Chinese source string a step can show (title, body, notes). */
-export const tourStepCopy = (step) => [step.title, step.body, step.fullBody, step.modelNote, step.readyNote].filter(Boolean);
+export const tourStepCopy = (step) => [step.title, step.body, step.fullBody, step.modelNote, step.readyNote, ...Object.values(step.desktop || {})].filter(Boolean);
 
 /**
  * The steps this library can show: a step that needs the sample (its lecture,
@@ -197,7 +207,8 @@ export const tourStepCopy = (step) => [step.title, step.body, step.fullBody, ste
 export function availableTourSteps(steps, { sample, pageAvailable = () => true, hasContext = () => true, full = false, line = false, canChat = true, hasDeck = true } = {}) {
   const shown = steps.filter((step) => (full ? inFullTour(step) : inCoreTour(step) && (step.line === undefined || step.line === !!line)) &&
     (canChat !== false || step.id !== "guided-study") &&
-    (!step.needs || (sample?.loaded && sample[step.needs])) && (!step.needsDeck || hasDeck) && (!step.page || step.page === "draft" || pageAvailable(step.page)) && (!step.context || hasContext(step.context)));
+    (!step.needs || (sample?.loaded && sample[step.needs])) && (!step.needsDeck || hasDeck) && (!step.page || step.page === "draft" || pageAvailable(step.page)) && (!step.context || hasContext(step.context)))
+    .map((step) => forHost(step, canChat));
   if (full) return shown.map((step) => (step.fullBody ? { ...step, body: step.fullBody } : step));
   const rank = (step) => { const at = CORE_ORDER.indexOf(step.id); return at < 0 ? CORE_ORDER.length : at; };
   return shown.map((step, at) => ({ step, at })).sort((a, b) => rank(a.step) - rank(b.step) || a.at - b.at).map(({ step: { chapter: _chapter, ...step } }) => step);
