@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createOutputLog, failureOf, MARKER_LOG, progressOf } from '../lib/marker-output.js';
-import { detectMarker, dockerState, markerExitError, markerUsable, markerVersion, MARKER_TEXT } from '../lib/marker-local.js';
+import { detectMarker, DOCKER_TIMEOUT_MS, dockerState, markerExitError, markerUsable, markerVersion, MARKER_TEXT } from '../lib/marker-local.js';
 
 /* What a Marker run leaves in the job's log and in its failure (lib/marker-output.js, lib/marker-local.js): the END of a traceback (its cause), no path, no token,
    progress bars collapsed to their last state, bounded; and the check of an installed marker-pdf 2.x, which needs Docker. */
@@ -107,8 +107,7 @@ async function fakeDocker(t, mode) {
   t.after(() => rm(dir, { recursive: true, force: true }));
   const file = path.join(dir, 'docker.mjs');
   await writeFile(file, mode === 'running' ? "console.log('27.3.1');\n"
-    : mode === 'slow' ? 'setTimeout(() => {}, 10_000);\n'
-      : "console.log('');\nconsole.error('failed to connect to the docker API at npipe:////./pipe/dockerDesktopLinuxEngine');\nprocess.exitCode = 1;\n");
+    : "console.log('');\nconsole.error('failed to connect to the docker API at npipe:////./pipe/dockerDesktopLinuxEngine');\nprocess.exitCode = 1;\n");
   return { file: process.execPath, prefix: [file], env: {} };
 }
 const helpOk = async t => {
@@ -120,19 +119,27 @@ const helpOk = async t => {
 };
 
 test('Docker is asked only for a marker-pdf 2.x: running, not running, not installed, no answer in time', async t => {
-  assert.equal(await dockerState({ docker: await fakeDocker(t, 'running') }), 'running');
-  assert.equal(await dockerState({ docker: await fakeDocker(t, 'stopped') }), 'stopped');
-  assert.equal(await dockerState({ docker: { file: path.join(tmpdir(), 'no-such-docker-here.exe'), prefix: [], env: {} } }), 'missing');
-  assert.equal(await dockerState({ docker: await fakeDocker(t, 'slow'), timeoutMs: 300 }), 'unknown');
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const runningDocker = await fakeDocker(t, 'running'), stoppedDocker = await fakeDocker(t, 'stopped');
+  const missingDocker = { file: path.join(tmpdir(), 'no-such-docker-here.exe'), prefix: [], env: {} };
+  // Let real child replies arrive on a busy host. Only the test advances the parent's deadline.
+  const beforeDeadline = dockerState({ docker: runningDocker });
+  t.mock.timers.tick(DOCKER_TIMEOUT_MS - 1);
+  assert.equal(await beforeDeadline, 'running');
+  assert.equal(await dockerState({ docker: stoppedDocker }), 'stopped');
+  assert.equal(await dockerState({ docker: missingDocker }), 'missing');
+  const unanswered = dockerState({ docker: runningDocker });
+  t.mock.timers.tick(DOCKER_TIMEOUT_MS); // Before yielding to the child's output/close events.
+  assert.equal(await unanswered, 'unknown');
 
   const cli = await helpOk(t);
   const two = async docker => detectMarker({ cli, docker, readVersion: async () => '2.0.0' });
-  const running = await two(await fakeDocker(t, 'running'));
+  const running = await two(runningDocker);
   assert.equal(running.state, 'ready', 'a 2.x with Docker running is a legitimate way to run it'); assert.equal(running.version, '2.0.0'); assert.equal(running.message, undefined);
-  const stopped = await two(await fakeDocker(t, 'stopped'));
+  const stopped = await two(stoppedDocker);
   assert.equal(stopped.state, 'needs-docker'); assert.equal(stopped.docker, 'stopped');
   assert.match(stopped.message, /Docker 没有运行/); assert.match(stopped.message, /修复安装（改装 1\.x）/);
-  const missing = await two({ file: path.join(tmpdir(), 'no-such-docker-here.exe'), prefix: [], env: {} });
+  const missing = await two(missingDocker);
   assert.equal(missing.docker, 'missing'); assert.match(missing.message, /没有找到 Docker/); assert.match(missing.message, /修复安装（改装 1\.x）/);
   assert.equal(markerUsable(stopped), false); assert.equal(markerUsable(missing), false);
   assert.equal(markerUsable({ state: 'needs-docker', docker: 'unknown' }), true, 'no answer in time never blocks: the conversion itself will say');

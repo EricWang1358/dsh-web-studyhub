@@ -60,7 +60,7 @@ test('the program is asked about its version and its service at the same time, n
   const h = await harness(t);
   const probeHold = join(h.work, 'initial-probes.hold');
   const configHold = join(h.work, 'configured-probes.hold');
-  const { value } = await assertAsyncCpuBudget(async () => {
+  const withHeldProbes = async run => {
     const start = (await h.commands()).length;
     const commandsSince = async () => (await h.commands()).slice(start).map(argv => argv.join(' '));
     await writeFile(probeHold, 'hold');
@@ -68,7 +68,7 @@ test('the program is asked about its version and its service at the same time, n
     let pending;
     try {
       await h.set({ statusHoldFile: probeHold });
-      pending = h.call('mineru.local.status', { fresh: true });
+      pending = run();
       void pending.catch(() => {});
       await until(async () => (await commandsSince()).length >= 2, 'both initial probes before either can exit');
       assert.deepEqual((await commandsSince()).sort(), ['--version', 'server status --json']);
@@ -86,7 +86,10 @@ test('the program is asked about its version and its service at the same time, n
       await rm(configHold, { force: true });
       await pending?.catch(() => {});
     }
-  }, { maxMedianMs: 2_800, label: 'local MinerU status CPU with CLI probes' });
+  };
+  const { value } = await assertAsyncCpuBudget(() => h.call('mineru.local.status', { fresh: true }), {
+    withFixture: withHeldProbes, maxMedianMs: 2_800, label: 'local MinerU status CPU with CLI probes',
+  });
   assert.equal(value.state, 'ready');
 });
 
