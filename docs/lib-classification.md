@@ -24,7 +24,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/assist-contract.js`: 2 ui files; 1 other lib file
 - `lib/audio-formats.js`: 4 ui files; 3 other lib files
 - `lib/audio-providers.js`: 4 ui files; context audio; 3 other lib files
-- `lib/board-model.js`: 22 ui files; 9 other lib files
+- `lib/board-model.js`: 22 ui files; 10 other lib files
 - `lib/book-flip.js`: 1 ui file; 1 other lib file
 - `lib/book-settings.js`: 6 ui files; contexts generation, system; 7 other lib files
 - `lib/card-kinds.js`: 14 ui files; contexts generation, library, recording, study; 27 other lib files
@@ -177,7 +177,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/mineru-job.js`: contexts audio, jobs; 2 other lib files
 - `lib/model-retry.js`: contexts coach, generation; 7 other lib files
 - `lib/oral-exam.js`: contexts library, study; 1 other lib file
-- `lib/prereq.js`: contexts bank, coach, generation, library, notes, recording, study; 12 other lib files
+- `lib/prereq.js`: contexts bank, coach, generation, library, notes, recording, study; 13 other lib files
 - `lib/prompt-order.js`: contexts authoring, generation; 5 other lib files
 - `lib/publication-fingerprint.js`: contexts authoring, generation
 - `lib/query-input.js`: contexts bank, library
