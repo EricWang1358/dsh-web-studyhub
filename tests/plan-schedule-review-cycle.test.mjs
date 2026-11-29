@@ -157,6 +157,41 @@ test('today off and past review days show seen points as done and use their revi
   assert.equal(history.minutes, schedule.scores.h3.flipMinutes + schedule.scores.h4.minutes);
 });
 
+/* Review days rotate: the day a point was last looked at (已看, `seen`) puts it behind the points not looked at for longer, so every learnt point comes up
+   on some cycle review day. A day's own marks do not move that day's list (see the tests above). */
+const TEN = Array.from({ length: 10 }, (_, at) => point('p' + at, at, { weakness: 0.1 * at, questions: 8, size: 15000 }));
+const rotation = (today, extra = {}) => periodPlan({ points: TEN, plan: { startDate: START, reviewCycleDays: 3, minutesPerDay: 15 }, examDate: EXAM, today, days: 30,
+  done: Object.fromEntries(TEN.map(item => [item.id, START])), ...extra });
+const reviewLists = schedule => schedule.days.filter(day => day.mode === 'review' && day.date < schedule.examDate && day.date >= schedule.today.date);
+
+test('review days after a day whose list was looked at start with the points that were not', () => {
+  const first = rotation('2026-11-12').today;
+  assert.equal(first.mode, 'review');
+  assert.ok(first.points.length >= 1 && first.points.length < TEN.length, 'the day carries part of the book');
+  const seen = Object.fromEntries(first.points.map(id => [id, '2026-11-12']));
+  const next = rotation('2026-11-15', { seen }).today;
+  assert.equal(next.mode, 'review');
+  assert.deepEqual(next.points.filter(id => first.points.includes(id)), [], 'what was looked at three days ago is not drawn again while others were not looked at');
+  assert.ok(next.points.length >= 1);
+});
+
+test('no learnt point comes up twice on cycle review days before every other has had its turn, so all of them do given the days', () => {
+  const short = reviewLists(rotation('2026-11-12'));
+  const flat = short.flatMap(day => day.points);
+  assert.ok(short.length >= 4 && flat.length < TEN.length, 'set-up: too few review days to show every point');
+  assert.equal(new Set(flat).size, flat.length, 'no point repeats while others have not been shown');
+  assert.notDeepEqual(short[1].points, short[0].points, 'consecutive review days differ');
+  const long = rotation('2026-11-12', { examDate: '2026-12-31' });
+  const shown = new Set(reviewLists(long).flatMap(day => day.points));
+  assert.deepEqual(TEN.map(item => item.id).filter(id => !shown.has(id)), [], 'with the days to do it, each learnt point is on some review day');
+  assert.deepEqual(rotation('2026-11-12', { examDate: '2026-12-31' }).days, long.days, 'the same data and clock give the same plan');
+});
+
+test('with nothing looked at, the first review day is the weakest-first list it always was', () => {
+  const schedule = rotation('2026-11-12');
+  assert.deepEqual(schedule.today.points, schedule.order.review.slice(0, schedule.today.points.length));
+});
+
 test('progress counts the days since the plan started, out of the whole plan', () => {
   const run = periodPlan({ points: BOOK, papers: 2, plan: { startDate: '2026-11-01' }, examDate: EXAM, today: '2026-11-20' });
   assert.deepEqual({ elapsed: run.progress.elapsedDays, total: run.progress.totalDays }, { elapsed: 20, total: 30 });
