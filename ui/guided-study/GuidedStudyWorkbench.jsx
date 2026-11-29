@@ -437,9 +437,13 @@ export default function GuidedStudyWorkbench({
 
               <div className="guided-study-card-actions">
                 {hasFeedback ? (
-                  advance ? (
-                    <Button variant="primary" size="sm" {...(returning ? { icon: 'arrow-left' } : { iconEnd: 'arrow-right' })} className="guided-study-btn" lock={effectiveBusy} onClick={advance}>
-                      {returning ? ui('回到原题') : ui('下一题')}
+                  returning ? (
+                    <Button variant="primary" size="sm" icon="arrow-left" className="guided-study-btn" lock={effectiveBusy} onClick={advance}>
+                      {ui('回到原题')}
+                    </Button>
+                  ) : advance ? (
+                    <Button variant="primary" size="sm" iconEnd="arrow-right" className="guided-study-btn" lock={effectiveBusy} onClick={advance}>
+                      {ui('下一题')}
                     </Button>
                   ) : null
                 ) : isCloze || isTask ? null : choice ? (
