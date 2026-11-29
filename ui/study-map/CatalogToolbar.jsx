@@ -25,7 +25,7 @@ export default function CatalogToolbar({ search, onSearch, showArchived, onToggl
         <Chip className="map-tools__archived" selected={showArchived} onClick={onToggleArchived}>{ui('已归档')}</Chip>
       </div>
       {!showArchived && <div className="map-legend" aria-label={ui('掌握程度图例')}>
-        {BAR_ORDER.map((level) => <Tooltip key={level} layer content={ui(LEVEL_HINT[level])}><span tabIndex={0}><i className={`lv-${level}`} />{LEVEL_LABEL[level]}</span></Tooltip>)}
+        {BAR_ORDER.map((level) => <Tooltip key={level} layer content={ui(LEVEL_HINT[level])}><span tabIndex={0} className="map-legend__item"><i className={`lv-${level}`} />{LEVEL_LABEL[level]}</span></Tooltip>)}
       </div>}
     </div>
   );

@@ -1,4 +1,5 @@
 // @ts-check
+import { DEFAULT_AGY_PREWARM, patchAgyPrewarm, withAgyPrewarm } from './agy-warm-policy.js';
 import { preserveUnknownDesktopKeys } from './preserve-unknown-keys.js';
 import { keyLast4 } from './redact.js';
 
@@ -134,6 +135,7 @@ export function defaultDesktopConfig() {
       executablePath: '',
       model: '',
       effort: '',
+      prewarm: DEFAULT_AGY_PREWARM,
     },
     codex: {
       executablePath: '',
@@ -202,10 +204,9 @@ export function normalizeDesktopConfig(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return base;
   const source = /** @type {Record<string, unknown>} */ (raw);
   const mode = VALID_MODES.has(String(source.mode)) ? /** @type {DesktopMode} */ (source.mode) : base.mode;
-  const rawOpenAi = source.openai && typeof source.openai === 'object' && !Array.isArray(source.openai)
-    ? /** @type {Record<string, unknown>} */ (source.openai)
-    : {};
-  const agy = /** @type {AgyConfig} */ (normalizeCliSection(source.agy, VALID_AGY_EFFORTS));
+  const rawOpenAi = /** @type {Record<string, unknown>} */ (
+    source.openai && typeof source.openai === 'object' && !Array.isArray(source.openai) ? source.openai : {});
+  const agy = /** @type {AgyConfig} */ (withAgyPrewarm(normalizeCliSection(source.agy, VALID_AGY_EFFORTS), source.agy));
   const codex = /** @type {CodexConfig} */ (normalizeCliSection(source.codex, VALID_CODEX_EFFORTS));
 
   return preserveUnknownDesktopKeys(raw, {
@@ -340,7 +341,7 @@ export function applyConfigPatch(current, patch) {
   }
 
   const agy = patch.agy && typeof patch.agy === 'object'
-    ? mergeCliPatch(base.agy, /** @type {Record<string, unknown>} */ (patch.agy), VALID_AGY_EFFORTS)
+    ? patchAgyPrewarm(mergeCliPatch(base.agy, /** @type {Record<string, unknown>} */ (patch.agy), VALID_AGY_EFFORTS), patch.agy)
     : base.agy;
   const codex = patch.codex && typeof patch.codex === 'object'
     ? mergeCliPatch(base.codex, /** @type {Record<string, unknown>} */ (patch.codex), VALID_CODEX_EFFORTS)
@@ -369,6 +370,7 @@ export function redactDesktopConfig(config) {
       executablePath: config.agy.executablePath,
       model: config.agy.model,
       effort: config.agy.effort,
+      prewarm: config.agy.prewarm,
     },
     codex: {
       executablePath: config.codex.executablePath,

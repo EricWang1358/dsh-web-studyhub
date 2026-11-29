@@ -21,6 +21,9 @@ import { confirmStart } from '../scripts/qa/confirm-start.mjs';
       back button returns directly to the same question. */
 
 const COURSE = 'Distributed Systems';
+/* The header's links are drawn left by their own padding so their words line up with the title (.sh-hang-row, #1797): a small button's box may start that far
+   outside the header (12px and its hairline, and a pixel of rounding), inside the page's gutter, never outside the window. */
+const HANG = 14;
 const DOC_TITLE = 'Distributed Systems Lecture Notes';
 const DECK_TITLE = 'Consensus & Replication';
 const CHAPTERS = [
@@ -178,13 +181,13 @@ test('question source place renders cleanly at 1280 and 420 px, hides in exam mo
       assert.equal(metrics.linksCut, false, `${where}: review-heading-links does not overflow horizontally`);
       assert.ok(metrics.placeBox.height <= 44, `${where}: place button stays single-line (${metrics.placeBox.height}px)`);
       assert.ok(
-        metrics.placeBox.left >= metrics.headerBox.left - 1 && metrics.placeBox.right <= Math.min(metrics.headerBox.right, metrics.viewport) + 1,
+        metrics.placeBox.left >= Math.max(0, metrics.headerBox.left - HANG) && metrics.placeBox.right <= Math.min(metrics.headerBox.right, metrics.viewport) + 1,
         `${where}: place fits inside heading bounds`,
       );
       for (const child of metrics.children) {
         if (child.box.width === 0) continue;
         assert.ok(
-          child.box.left >= metrics.headerBox.left - 1 && child.box.right <= Math.min(metrics.headerBox.right, metrics.viewport) + 1,
+          child.box.left >= Math.max(0, metrics.headerBox.left - HANG) && child.box.right <= Math.min(metrics.headerBox.right, metrics.viewport) + 1,
           `${where}: link child (${child.cls}) fits within header/viewport`,
         );
       }
