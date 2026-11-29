@@ -1,4 +1,4 @@
-/* global getSelection, MouseEvent -- locator.evaluate callbacks run in the browser */
+/* global document, getSelection, MouseEvent -- waitForFunction callbacks run in the browser */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm, mkdir } from 'node:fs/promises';
@@ -56,13 +56,17 @@ const SECOND_PASSAGE = '窄接口向 Caretaker 隐藏快照内部，而 Originat
 
 /** Wait for the source paragraph, then select it even if the reader has split its text with inline markup. */
 async function selectPassage(page, quote = FIRST_PASSAGE) {
-  const passage = page.locator('.study-document-body [data-study-text] p', { hasText: quote });
-  await passage.evaluate(paragraph => {
+  await page.waitForFunction(text => {
+    // Backlinks can replace or split paragraph nodes. Find the live node and select it in one browser callback.
+    const paragraphs = document.querySelectorAll('.study-document-body [data-study-text] p');
+    const paragraph = [...paragraphs].find(node => node.textContent.includes(text));
+    if (!paragraph) return false;
     const range = paragraph.ownerDocument.createRange();
     range.selectNodeContents(paragraph);
     const selection = getSelection(); selection.removeAllRanges(); selection.addRange(range);
     paragraph.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
-  }, undefined, { timeout: 30000 });
+    return true;
+  }, quote, { timeout: 30000 });
 }
 
 async function waitForPassage(learning, quote = FIRST_PASSAGE) {
@@ -70,11 +74,13 @@ async function waitForPassage(learning, quote = FIRST_PASSAGE) {
   await learning.locator('.study-learning-ask').waitFor({ timeout: 30000 });
 }
 
-async function openReader(page) {
+async function openReader(page, width) {
   await (await revealNavRow(page, 'sources')).dispatchEvent('click');
   const lecture = page.locator('.source-doc').filter({ has: page.locator('.source-title', { hasText: '设计模式讲义' }) });
   await lecture.locator('.source-main').click({ timeout: 30000 });
-  await page.locator('.study-document-viewer').waitFor({ timeout: 30000 });
+  const viewer = page.locator(width < 900 ? '.study-document-viewer[data-narrow="true"]' : '.study-document-viewer:not([data-narrow])');
+  await viewer.waitFor({ timeout: 30000 });
+  await viewer.locator('.reader-loading').waitFor({ state: 'hidden', timeout: 30000 });
 }
 
 test('the reader: a chip asks with one click, the answer stays when the passage changes, the top-up form starts filled in', { timeout: 600000 }, async t => {
@@ -87,7 +93,7 @@ test('the reader: a chip asks with one click, the answer stays when the passage 
     for (const width of [1280, 420]) {
       const { page, errors, context } = await openApp(browser, running, { width });
       try {
-        await openReader(page);
+        await openReader(page, width);
         await selectPassage(page);
         // A narrow reader keeps the tools in a drawer: one press more (the toolbar button pulses to say a passage is waiting).
         if (width < 900) await chooseMore(page, '学习工具');
@@ -319,7 +325,7 @@ test('the reader with no model shows the gate where a question would be asked, w
     for (const width of [1280, 420]) {
       const { page, errors, context } = await openApp(browser, running, { width });
       try {
-        await openReader(page);
+        await openReader(page, width);
         await selectPassage(page);
         if (width < 900) await chooseMore(page, '学习工具');
         const learning = page.locator('.study-document-learning').first();
