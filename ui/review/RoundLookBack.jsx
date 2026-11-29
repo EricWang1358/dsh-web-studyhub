@@ -15,6 +15,7 @@ import { useStudy } from "../study-context.jsx";
 import { AppContext } from "../app/app-context.js";
 import { useCopyFeedback } from "../use-copy-feedback.js";
 import CorrectionCard from "./CorrectionCard.jsx";
+import { correctionActions } from "./session-logic.js";
 import { companionSlideButtonLabel, openCompanionTarget, resolveCompanionTarget } from "../companions/companion-ref.js";
 import { useRescueExperiments } from "../companions/use-rescue-experiments.js";
 import { modelReadiness } from "../generation-status.js";
@@ -230,7 +231,7 @@ function LookBack({ row, mode, sources, onOpenSource, veiled = false, onReveal, 
  * props: run (the finished run), sources (optional material list for citations and source jumps),
  * onOpenWrongBook(refs) (optional: the wrong book on these questions, where its rescue is; absent when the page is not available).
  */
-export default function RoundLookBack({ run, sources = [], onOpenWrongBook, onOpenBook, onPracticePrereq, onFixQuestion, onAck, onPracticeWrong, onAsk = null, onFollowup = null, segment = null, onSegmentChange, collapsible = false, practiceSettings = null }) {
+export default function RoundLookBack({ run, sources = [], onOpenWrongBook, onOpenBook, onPracticePrereq, onFixQuestion, reviewAct, onPracticeWrong, onAsk = null, onFollowup = null, segment = null, onSegmentChange, collapsible = false, practiceSettings = null }) {
   const study = useStudy();
   const app = React.useContext(AppContext);
   const appData = app?.data;
@@ -517,7 +518,7 @@ export default function RoundLookBack({ run, sources = [], onOpenWrongBook, onOp
               }}
               onAsk={askHandler} canAskInPlace={canAskInPlace} />
             {!isVeiled && row.feedback && <CorrectionCard feedback={row.feedback} withRubric={!!row.feedback.rubric && row.card?.kind !== "task"}
-              onAck={row.correctionPending && onAck ? () => Promise.resolve(onAck(row)).then(() => invalidate("review.lookBack")) : undefined} />}
+              {...correctionActions(run, row, reviewAct)} />}
             {!isVeiled && (triageButton || showPlainCompanion || place || (row.status === "wrong" && onOpenWrongBook)) && (
               <div className="look-back__actions">
                 {triageButton}

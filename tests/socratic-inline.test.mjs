@@ -927,3 +927,39 @@ test('36) 抽屉第一步把它显示的开场白带给后端', async () => {
   assert.equal(steps[0].args.opening, shown, 'an unsaved conversation names the line it showed');
   assert.equal(steps[1].args.opening, undefined, 'a saved conversation has its own');
 });
+
+test('Socratic answer exposure after a task self-report remains visible to verification', async (t) => {
+  const service = await createSeededService(t);
+  const ref = { deckId: 'deck-os', cardId: 'card-deadlock' };
+  await service.store.update((state) => {
+    const card = state.decks[0].cards[0];
+    card.kind = 'task';
+    delete card.options;
+  });
+  const run = await service.call('review.start', { mode: 'path', scope: [ref], fresh: true });
+  await service.store.update((state) => {
+    state.runs.find((item) => item.id === run.id).entries[0].feedback = { selfReported: true, assessment: 'self-report' };
+  });
+  await service.call('socratic.step', { ...ref, runId: run.id, action: 'reveal' });
+  const entry = (await service.store.read()).runs.find((item) => item.id === run.id).entries[0];
+  assert.equal(entry.assistance.revealedBeforeAnswer, true);
+  assert.equal(entry.feedback.revealedBeforeAnswer, true);
+});
+
+test('Socratic reset retains previous hint evidence, and the last hint level cannot call the model during grading', async (t) => {
+  const tutor = deadlockTutor();
+  const service = await createSeededService(t, { complete: tutor.complete });
+  const ref = { deckId: 'deck-os', cardId: 'card-deadlock' };
+  const run = await service.call('review.start', { mode: 'path', scope: [ref], fresh: true });
+  const args = { ...ref, runId: run.id };
+  await service.call('socratic.step', { ...args, action: 'hint', offline: true });
+  await service.call('socratic.step', { ...args, action: 'hint', offline: true });
+  await service.store.update((state) => claimGrading(state.runs.find((item) => item.id === run.id).entries[0], 'held-grade'));
+  await assert.rejects(service.call('socratic.step', { ...args, action: 'answer', text: OWN_WORDS }), new RegExp(GRADING_BUSY));
+  assert.equal(tutor.calls.length, 0);
+  await service.call('socratic.step', { ...args, action: 'reset' });
+  const result = await service.call('socratic.step', { ...args, action: 'answer', text: OWN_WORDS });
+  assert.equal(result.state.retellPassed, true);
+  assert.equal(result.state.summary.mastered, false);
+  assert.equal(result.state.summary.maxHintLevelUsed, 2);
+});

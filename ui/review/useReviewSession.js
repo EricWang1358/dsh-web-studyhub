@@ -11,6 +11,7 @@ import { CANDIDATE_TERMS_KEY, EN_KEY, flag } from '../app/use-app-shell.js';
 import { resolvePracticeSettings } from '../../lib/practice-settings.js';
 import { describeModelError, modelReadiness } from '../generation-status.js';
 import { practiceArgs } from '../learning-navigation.js';
+import { invalidate } from '../host-query.js';
 import {
   AUTO_ADVANCE_MS, SELF_GRADE_ADVANCE_KEY, advanceKeyOf, assistRunningOn, autopilotPlan, gradeRunning, gradesOutstanding, isSelfGradedRun, keepAutopilotHold, continueDestination, createFlightSet, emptyEntry, entryForRun, isCurrentEntry, isPassed, pressedGradeOf, reviewChoiceKind,
   keysElsewhere, mergeReviewPollWithFollowups, shouldAdvanceOnSelfGrade, shortcutAction, shortcutGate, shouldResetEntry, skipTarget,
@@ -414,6 +415,10 @@ export function useReviewSession({ core, nav, modalOpen, host, rootRef, late, em
           playSound('flip');
         }
         clearPending();
+        if (action === 'review.correction.ack' || (action === 'review.grade.adjust' && !resolvedArgs.clozeEquivalent)) {
+          invalidate('review.lookBack', { runId: latest.id });
+          invalidate('review.lookBack', { runId: latest.id, pending: true });
+        }
         enterRun(result, undefined, action === 'review.move' || !!result?.selfGradeAdvanced || action === 'review.undo', { stayOnGuided: pageRef.current === 'guided' });
         if (action === 'review.answer' && result?.selfGradeAdvanced && result?.gradedFeedback && latest?.mode !== 'exam') {
           const gap = nextDueGap(result.gradedFeedback);

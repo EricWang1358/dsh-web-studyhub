@@ -233,7 +233,7 @@ export function StatsView({
       </div>
 
       {/* Rubric skills over time (WP12), weakest first, scoped to the active course. */}
-      <RubricSkills attempts={scopedAttempts} onPractice={onStartScope && casePracticeCards.length ? () => practiseScope(casePracticeCards) : undefined} />
+      <RubricSkills skills={stats?.rubricSkills} attempts={scopedAttempts} onPractice={onStartScope && casePracticeCards.length ? () => practiseScope(casePracticeCards) : undefined} />
 
       <div className="dash-split">
         <section className="dash-section" data-weak-cleared={totals.attempts > 0 && !weak.length ? "true" : undefined}>

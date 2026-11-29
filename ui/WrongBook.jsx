@@ -952,7 +952,7 @@ export function wrongBookHeadline({ isHistory, counts, historyCount = 0, status 
 }
 
 export function WrongBookView({
-  data, course, onCourse, showInactive, onShowInactive, items, counts, view = "weak", onView, viewCounts, loading, err, page = 0, pageSize = PAGE_SIZE, hasMore, onReload, onPage,
+  data, course, onCourse, showInactive, onShowInactive, items, counts, skills, view = "weak", onView, viewCounts, loading, err, page = 0, pageSize = PAGE_SIZE, hasMore, onReload, onPage,
   recs, recsLoading = false, coach, details = {}, onLoadDetail, onPractice, onPracticePrepared, onGenerate, onOpenSettings, onSettings,
   onLibrary, onCreate, onSources, onOpenBook, onRescue, onStartExperiment, onStartClusterExperiment, onOpenConfusable, experimentJobs = null, onNotify, onToggleClinic = null, arrival, openKey, initial = {}, filterMin = FILTER_MIN,
 }) {
@@ -1240,10 +1240,10 @@ export function WrongBookView({
   const recsShown = recsAll ? recItems : recItems.slice(0, RECS_PREVIEW);
   // One folded line from the first paint, so the answer never inserts a block above the list (#206).
   const showRecs = !isHistory && total > 0 && (!!recs || recsLoading);
-  const hasRubricSkills = useMemo(() => !isHistory && rubricSkills(scopedAttempts).length > 0, [isHistory, scopedAttempts]);
+  const caseSkills = useMemo(() => isHistory ? [] : skills ?? rubricSkills(scopedAttempts), [isHistory, skills, scopedAttempts]);
   const canToggleClinic = !isHistory && rows.length >= 2 && typeof onToggleClinic === "function";
   const showWeaknessBar = !isHistory && total >= filterMin;
-  const hasDiagnostics = !isHistory && (hasRubricSkills || clinicLanes.length > 0 || canToggleClinic || showRecs || showWeaknessBar);
+  const hasDiagnostics = !isHistory && (caseSkills.length > 0 || clinicLanes.length > 0 || canToggleClinic || showRecs || showWeaknessBar);
   const diagnosticsMeta = joinMeta([
     clinicLanes.length > 0 && uiFormat("{0} 条清零建议", [clinicLanes.length]),
     recItems.length > 0 && uiFormat("同类题 {0} 道", [recItems.length]),
@@ -1534,7 +1534,7 @@ export function WrongBookView({
           </summary>
           <div className="wb-diagnostics-fold__body">
             {/* Weak rubric criteria as skills (WP12): case linkage, assumptions, justification… */}
-            <RubricSkills attempts={scopedAttempts} practiceLabel={ui("练案例题")}
+            <RubricSkills skills={caseSkills} practiceLabel={ui("练案例题")}
               onPractice={scopedCaseDecks.length
                 ? () => onPractice(scopedCaseDecks.map((deck) => ({ deckId: deck.id }))) : undefined} />
 
@@ -1962,7 +1962,7 @@ export default function WrongBook({ data, onPractice, onPracticePrepared, onOpen
       const fb = statusCounts(raw);
       const nextCounts = { total: viewTotal };
       for (const k of STATUS_KINDS) nextCounts[k] = res?.[`${k}Total`] ?? fb[k];
-      setResult({ key: storedKey, view: answerView, viewCounts: both, counts: nextCounts,
+      setResult({ key: storedKey, view: answerView, viewCounts: both, counts: nextCounts, skills: res?.rubricSkills,
       // Keep this guard for older service versions that still return suspended cards.
         items: raw.filter((it) => it && it.deckId && it.cardId && !it.suspended) });
       setPage(targetPage);
@@ -2119,7 +2119,7 @@ export default function WrongBook({ data, onPractice, onPracticePrepared, onOpen
   }, [act]);
 
   return (
-    <WrongBookView data={data} course={course} onCourse={chooseCourse} showInactive={showInactive} onShowInactive={chooseInactive} items={items} counts={counts}
+    <WrongBookView data={data} course={course} onCourse={chooseCourse} showInactive={showInactive} onShowInactive={chooseInactive} items={items} counts={counts} skills={current?.skills}
       view={view} onView={setView} viewCounts={current?.viewCounts || knownViewCounts} loading={loading} err={err}
       page={page} pageSize={PAGE_SIZE} hasMore={counts.total > PAGE_SIZE} onReload={reloadPage} onPage={load}
       recs={recs?.key === key ? recs : null} recsLoading={view === "weak" && !!items?.length && recs?.key !== key} coach={coach} details={details} onLoadDetail={loadDetail}

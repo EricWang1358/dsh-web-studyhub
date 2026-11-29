@@ -367,7 +367,7 @@ export default function Review({ session, data, shellTitle, feedback, coachProps
           <RoundLookBack collapsible key={"look-back-" + run.id} run={run} sources={data?.sources}
             segment={lookBackSegment} onSegmentChange={setLookBackSegment}
             onPracticeWrong={(refs) => act("review.start", practiceArgs(refs), enterRun)}
-            onAck={(row) => actions.reviewAct("review.correction.ack", { entryIndex: row.entryIndex, cardId: row.cardId })}
+            reviewAct={actions.reviewAct}
             onOpenBook={pageAvailable(data, "book") ? ({ course: targetCourse, hid, view } = {}) => {
               const chosen = targetCourse || data?.focus?.course || null;
               app?.learn?.rememberContext?.(app.learn.captureContext());
