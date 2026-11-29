@@ -127,6 +127,21 @@ test("a skeleton saves with UML attributes and sequences, validates refs, and su
   assert.deepEqual((await reopened.call("skeleton.list")).skeletons, []);
 });
 
+// A library with a second skeleton did not open at all: the snapshot handed `.map`'s index to skeletonSummary as the library state.
+test("a library with several skeletons opens, and the snapshot summarizes each one as skeleton.list does", async (t) => {
+  const service = await setup(t);
+  for (const deckId of ["d1", "d2", "d1"]) {
+    await service.call("skeleton.save", { skeleton: { title: `骨架 ${deckId}`, scope: [{ deckId }],
+      nodes: [{ id: "n", term: "Retry spikes", meaning: "失败后同时重试放大负载。", cards: [deckId === "d1" ? "a1" : "b1"] }] } });
+  }
+  // An archived deck is where a summary built without the library and one built with it differ, in the first row too.
+  await service.call("deck.archive", { id: "d2", archived: true });
+  const { skeletons } = await service.call("snapshot");
+  assert.equal(skeletons.length, 3);
+  assert.deepEqual(skeletons, (await service.call("skeleton.list")).skeletons);
+  assert.deepEqual(skeletons.map((row) => row.deckIds), [["d1"], [], ["d1"]]);
+});
+
 test("class layout puts parents above children and parts below wholes; sequence rows go down in order", () => {
   const skeleton = {
     nodes: [
