@@ -256,6 +256,7 @@
     }
     .outline-organise__text {
       margin: 0;
+      max-width: 36rem;
       color: var(--text-muted);
       font-size: var(--fs-sm);
     }
@@ -274,6 +275,7 @@
     }
     .outline-organise__note {
       margin: 0;
+      max-width: 36rem;
       min-width: 0;
       color: var(--text-muted);
       font-size: var(--fs-sm);

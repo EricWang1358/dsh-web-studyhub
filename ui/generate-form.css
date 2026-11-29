@@ -85,6 +85,11 @@
     .generate-more .generate-rows { margin-top: 0; }
     /* A purpose inside 更多选项: a small title over its rows (想练什么 / 难度与语言 / 花费与分轮 / 题组信息). */
     .generate-group { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); min-width: 0; }
+    /* The form's two numbered sections are headings (#1803): the heading's own weight in the page's ink, at the body size whatever the legend is (the compact
+       look sets the legend to the field names' size), and on the legend's line, so the first screen keeps its seven rows of material
+       (tests/generate-filters-off-path-browser). */
+    .generate-step { margin: 0; color: var(--text); font-size: var(--fs-md); line-height: inherit; letter-spacing: normal; }
+    .generate-reference__note { display: block; margin-top: var(--space-1); }
     .generate-group__title { margin: 0; color: var(--text); font-size: var(--fs-sm); font-weight: var(--fw-strong); line-height: var(--lh-snug); }
     .generate-role { min-width: 0; }
     /* ── Summary above the one primary button ─────────────────────────────── */

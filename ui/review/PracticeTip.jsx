@@ -20,6 +20,9 @@ export const PRACTICE_TIP_TARGET = Object.freeze({
   [PRACTICE_TIP.prereq]: { control: '[data-usage="review.derive-prereq"]', words: '基础不牢？点「出成前置题」，在同一题组里补一道更基础的题，练完再回到这道题。' },
 });
 export const PRACTICE_TIP_YIELD_TO = '.thumb-tray, .sh-menu, .shortcut-sheet';
+/* The tip about the link under an explanation also gives way to the card's own question about 带学: one prompt at a time, and the one already on screen stays
+   (#1799). It stays unseen and comes at its next moment. */
+const yieldsTo = id => (id === PRACTICE_TIP.prereq ? `${PRACTICE_TIP_YIELD_TO}, [data-testid="socratic-wrong-nudge"]` : PRACTICE_TIP_YIELD_TO);
 export const PRACTICE_TIP_DWELL_MS = 1500;
 const BAR_HEIGHT = 56; // the top bar: a control under it is not on screen
 const NARROW = 300; // the narrower card tried when the wide one cannot pass a button at the side
@@ -99,7 +102,7 @@ export default function PracticeTip({ id, inline = false, onClose, onShown }) {
       frame = 0;
       const host = inline ? (card.closest('.followup-item') || scope) : scope;
       const target = [...host.querySelectorAll(control)].find(visible), at = target?.getBoundingClientRect();
-      if (!at || document.querySelector(PRACTICE_TIP_YIELD_TO)) { hide(); return; }
+      if (!at || document.querySelector(yieldsTo(id))) { hide(); return; }
       if (inline) {
         card.hidden = false;
         const rect = card.getBoundingClientRect(), mid = (rect.left + rect.right) / 2;
@@ -151,7 +154,7 @@ export default function PracticeTip({ id, inline = false, onClose, onShown }) {
       changes?.disconnect();
       hide();
     };
-  }, [control, inline]);
+  }, [id, control, inline]);
   // Esc closes it from anywhere while it is actually visible (it never has the focus); a menu, sheet or tray that Esc closes first prevents default before it gets here.
   useEffect(() => {
     const key = event => {

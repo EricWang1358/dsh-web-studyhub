@@ -14,9 +14,17 @@
       overflow: visible;
       white-space: pre-line;
     }
-    .sh-tooltip[popover]:not(:popover-open) { display: none; }
     /* The panel is fixed, so its wrapper needs no positioning context. */
     .sh-popover-anchor:has(> .sh-tooltip[popover]) { position: static; }
+  }
+}
+
+@layer study.overrides {
+  :is(.study-app, .study-seat) {
+    /* A closed tooltip stays closed whatever a page says about the spans inside it: this sits above the feature styles, because the browser's own rule for a
+       closed popover loses to any author `display` (#1792: a legend's `span` rule drew five closed tips over the home page). */
+    .sh-tooltip[popover]:not(:popover-open),
+    .sh-tooltip[hidden] { display: none; }
   }
 }
 
