@@ -30,6 +30,15 @@ function str(v: unknown): string {
   return typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '';
 }
 
+function unavailableInboxMessage(reason: unknown, lang: UiLanguage): string {
+  switch (reason) {
+    case 'slain': return t(lang, '本题已移入斩题组，可在斩题组恢复。', 'This question is in the Slain deck. Restore it there to open it.');
+    case 'paused': return t(lang, '本题已暂停，可在题组管理中恢复学习。', 'This question is paused. Resume it in deck management.');
+    case 'archived': return t(lang, '请先恢复已归档的题组。', 'Restore the archived deck first.');
+    default: return t(lang, '暂时无法打开这道题。', 'This question is currently unavailable.');
+  }
+}
+
 function inboxItemTone(kind: string): Tone {
   if (kind.endsWith('-failed')) return 'error';
   if (kind.includes('warning') || kind === 'pdf-held') return 'warning';
@@ -395,6 +404,13 @@ export const InboxModal = memo(function InboxModal({ host, isActive, onClose }: 
       try {
         const res = await host.call('inbox.open', { id: item.id });
         if (!mountedRef.current) return;
+        const result = res.ok && res.value && typeof res.value === 'object' ? res.value as Record<string, unknown> : undefined;
+        if (result?.kind === 'unavailable') {
+          setItems((prev) => prev.map((m) => (m.id === item.id ? { ...m, read: true } : m)));
+          useTuiStore.getState().notify(unavailableInboxMessage(result.reason, lang), 'warning');
+          void actions.refresh();
+          return;
+        }
         if (!res.ok && !item.read) {
           await host.call('inbox.read', { ids: [item.id] }).catch(() => undefined);
         }
