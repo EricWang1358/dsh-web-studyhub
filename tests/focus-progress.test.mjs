@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { StudyService } from "../lib/service.js";
 import { emptyState } from "../lib/store.js";
-import { focusProgress, focusCoverageOf, FOCUS_PRACTICE_LIMIT } from "../lib/focus-progress.js";
+import { focusProgress, prioritizeFocusTopics, focusCoverageOf, FOCUS_PRACTICE_LIMIT } from "../lib/focus-progress.js";
 import { libraryContracts, studyToolDescription } from "../lib/study-contracts.js";
 import { writesFor } from "../lib/runtime/domain-contracts.js";
 import { assistantRefusal } from "../lib/assistant-boundary.js";
@@ -166,4 +166,53 @@ test("focusCoverageOf counts which saved focus topics have a matching active que
     cards: [...state.decks[0].cards, card("p1", "页面置换 LRU"), card("t1", "TLB 快表")],
   });
   assert.deepEqual(full, { total: 4, covered: 4, uncovered: [] });
+});
+
+test("focusProgress, prioritizeFocusTopics, and focusCoverageOf read cloze.text instead of stale prompt or {{id}} markers (#1869)", () => {
+  const state = emptyState();
+  state.courses = [{ id: "c-os", name: "OS", focusTopics: ["银行家算法", "死锁", "stale_topic", "b1"] }];
+  const editedCloze = {
+    id: "clz-edited",
+    kind: "cloze",
+    topic: "通用",
+    objective: "一般目标",
+    prompt: "Old {{b1}} about stale_topic",
+    answer: "old",
+    cloze: {
+      text: "Updated {{b1}} about 银行家算法",
+      answers: [{ id: "b1", value: "安全性" }],
+    },
+    review: fresh,
+  };
+  const pureCloze = {
+    id: "clz-pure",
+    kind: "cloze",
+    topic: "通用",
+    objective: "一般目标",
+    prompt: "",
+    answer: "",
+    cloze: {
+      text: "Pure {{b1}} about 死锁",
+      answers: [{ id: "b1", value: "条件" }],
+    },
+    review: fresh,
+  };
+  state.decks = [{ id: "d-os", title: "OS", course: "OS", cards: [editedCloze] }];
+
+  const progress = focusProgress(state, "OS", { now: NOW });
+  const by = Object.fromEntries(progress.topics.map((item) => [item.topic, item]));
+  assert.equal(by["银行家算法"].cards, 1);
+  assert.equal(by.stale_topic.cards, 0);
+  assert.equal(by.stale_topic.status, "none");
+  assert.equal(by.b1.cards, 0);
+  assert.equal(by.b1.status, "none");
+
+  const prioritized = prioritizeFocusTopics(state, "OS", ["银行家算法", "死锁", "stale_topic", "b1"], { extraCards: [pureCloze], now: NOW });
+  assert.equal(prioritized.statusByTopic["银行家算法"], "todo");
+  assert.notEqual(prioritized.statusByTopic["死锁"], "none");
+  assert.equal(prioritized.statusByTopic.stale_topic, "none");
+  assert.equal(prioritized.statusByTopic.b1, "none");
+
+  const coverage = focusCoverageOf(state, { course: "OS", cards: [editedCloze, pureCloze] });
+  assert.deepEqual(coverage, { total: 4, covered: 2, uncovered: ["stale_topic", "b1"] });
 });
