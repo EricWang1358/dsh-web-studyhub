@@ -125,23 +125,9 @@ export function isValidApiKey(value) {
 export function defaultDesktopConfig() {
   return {
     mode: 'openai',
-    openai: {
-      providerId: 'deepseek',
-      baseUrl: '',
-      model: '',
-      apiKey: '',
-    },
-    agy: {
-      executablePath: '',
-      model: '',
-      effort: '',
-      prewarm: DEFAULT_AGY_PREWARM,
-    },
-    codex: {
-      executablePath: '',
-      model: '',
-      effort: '',
-    },
+    openai: { providerId: 'deepseek', baseUrl: '', model: '', apiKey: '' },
+    agy: { executablePath: '', model: '', effort: '', prewarm: DEFAULT_AGY_PREWARM },
+    codex: { executablePath: '', model: '', effort: '' },
     libraryRoot: '',
     libraryPlaceConfirmed: false,
     reasoningEffort: '',

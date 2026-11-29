@@ -5,7 +5,7 @@
    blocking prototype-pollution keys, and keeping redacted views secret-free. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { StudyService } from '../lib/service.js';
@@ -28,7 +28,7 @@ import { experimentalPath, setExperimental } from '../lib/experimental.js';
 import { audioSettingsPath, readAudioSettings, saveAudioSettings } from '../lib/audio-settings.js';
 import { jevSettingsPath, publicJevSettings, readJevSettings, saveJevSettings } from '../lib/jev-settings.js';
 import { createCoachDaily, DAILY } from '../lib/coach-daily.js';
-import { normalizeDesktopConfig, redactDesktopConfig } from '../packages/studyhub-desktop/domain/config-policy.js';
+import { applyConfigPatch, normalizeDesktopConfig, redactDesktopConfig } from '../packages/studyhub-desktop/domain/config-policy.js';
 import { createConfigStore } from '../packages/studyhub-desktop/adapters/storage/config-store.mjs';
 
 async function withTempLibrary(t, prefix = 'study-preserve-unknown-') {
@@ -450,3 +450,48 @@ test('#1629: non-object, null, corrupt, non-JSON-safe, and cyclic inputs fall ba
   assert.equal(Object.hasOwn(gen, 'infVal'), false);
   assert.equal(Object.hasOwn(gen, 'self'), false);
 });
+
+test('#1629 + #1809 + #1817: desktop config-store preserves unknown keys and agy.prewarm across saves and backs up corrupt files with unique stamps', async (t) => {
+  const home = await withTempDshHome(t, 'dsh-desktop-store-compat-');
+  const store = createConfigStore({ env: { DSH_HOME: home }, home, documentsDir: join(home, 'docs') });
+  await mkdir(join(home, 'study'), { recursive: true });
+
+  // 1) Invalid agy.prewarm falls back while unknown agy/top-level keys survive; applyConfigPatch updates prewarm cleanly
+  const normalizedInvalid = normalizeDesktopConfig({
+    mode: 'agy',
+    agy: { executablePath: '/usr/bin/agy', model: 'gemini', effort: 'high', prewarm: 'bogus', futureAgyOpt: 'fast' },
+    futureDesktopFlag: 'keep-me',
+  });
+  assert.equal(normalizedInvalid.agy.prewarm, 'after-use');
+  assert.equal(normalizedInvalid.agy.futureAgyOpt, 'fast');
+  assert.equal(normalizedInvalid.futureDesktopFlag, 'keep-me');
+
+  const patched = applyConfigPatch(normalizedInvalid, { agy: { prewarm: 'always' } }).config;
+  assert.equal(patched.agy.prewarm, 'always');
+  assert.equal(patched.agy.futureAgyOpt, 'fast');
+  assert.equal(patched.futureDesktopFlag, 'keep-me');
+  assert.equal(redactDesktopConfig(patched).agy.prewarm, 'always');
+  assert.equal(Object.hasOwn(redactDesktopConfig(patched).agy, 'futureAgyOpt'), false);
+
+  // 2) save() merges unknown keys already on disk even when caller passes a bare config without them
+  await writeFile(store.configPath, `${JSON.stringify(patched, null, 2)}\n`, 'utf8');
+  const saved = await store.save({ mode: 'agy', agy: { executablePath: '/usr/bin/agy', model: 'gemini', effort: 'medium', prewarm: 'off' } });
+  assert.equal(saved.agy.prewarm, 'off');
+  assert.equal(saved.agy.effort, 'medium');
+  assert.equal(saved.agy.futureAgyOpt, 'fast');
+  assert.equal(saved.futureDesktopFlag, 'keep-me');
+
+  // 3) Corrupt desktop.json: strict save refuses; force save + subsequent recover both create distinct corrupt backups (backupStamps)
+  await writeFile(store.configPath, '{corrupt-1', 'utf8');
+  await assert.rejects(store.save({ mode: 'openai' }), (err) => err?.code === 'config-corrupt');
+  const forced = await store.save({ mode: 'agy', agy: { prewarm: 'always' } }, { force: true });
+  assert.equal(forced.agy.prewarm, 'always');
+  await writeFile(store.configPath, '{corrupt-2', 'utf8');
+  const recovered = await store.recover();
+  assert.equal(recovered.recovered, true);
+
+  const studyFiles = await readdir(join(home, 'study'));
+  const backups = studyFiles.filter((name) => name.startsWith('desktop.json.corrupt-') && name.endsWith('.bak'));
+  assert.equal(backups.length, 2, `expected 2 unique corrupt backups, found: ${backups.join(', ')}`);
+});
+
