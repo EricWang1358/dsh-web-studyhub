@@ -1,0 +1,100 @@
+name: desktop-rust-cache
+
+# Saves the Rust dependency caches that release-desktop.yml reads. A cache saved on `main` can be read by every run, one saved by
+# a tag run only by that tag; before this workflow each release compiled every dependency again (5.4.1 to 5.5.0).
+# GitHub drops a cache that nothing has read for 7 days, hence the schedule. A pull request that changes this file runs it as a
+# rehearsal and saves nothing. If this workflow fails, releases still build, only slower.
+#
+# To move to a newer Rust, change `toolchain` here and in release-desktop.yml together.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'packages/studyhub-desktop/src-tauri/Cargo.lock'
+      - 'packages/studyhub-desktop/src-tauri/Cargo.toml'
+      - '.github/workflows/desktop-rust-cache.yml'
+  pull_request:
+    paths:
+      - '.github/workflows/desktop-rust-cache.yml'
+  schedule:
+    - cron: '17 3 * * 1,4'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-rust-cache-${{ github.ref }}
+  cancel-in-progress: true
+
+# Only dependencies are cached (the cache action drops the app's own crate), so a one-line page stands in for the real UI bundle.
+jobs:
+  verify-profiles:
+    name: warm clippy and test dependencies
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.1
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/studyhub-desktop/src-tauri
+          shared-key: desktop-verify
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Create a placeholder UI bundle
+        shell: bash
+        run: |
+          mkdir -p packages/studyhub-desktop/dist/ui
+          echo '<!doctype html><title>cache warm-up</title>' > packages/studyhub-desktop/dist/ui/index.html
+
+      - name: Compile clippy and test dependencies
+        working-directory: packages/studyhub-desktop/src-tauri
+        shell: bash
+        run: |
+          cargo clippy --all-targets
+          cargo test --no-run
+
+  release-profile:
+    name: warm release dependencies
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: 1.100.1
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/studyhub-desktop/src-tauri
+          shared-key: desktop-release
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Create a placeholder UI bundle
+        shell: bash
+        run: |
+          mkdir -p packages/studyhub-desktop/dist/ui
+          echo '<!doctype html><title>cache warm-up</title>' > packages/studyhub-desktop/dist/ui/index.html
+
+      - name: Install the Tauri CLI
+        run: npm --prefix packages/studyhub-desktop install
+        env:
+          STUDYHUB_SKIP_PREPARE: '1'
+
+      # `tauri build`, not `cargo build --release`: it turns on features a plain cargo build leaves off, and a dependency built
+      # with other features is compiled again by the release.
+      - name: Compile release dependencies
+        working-directory: packages/studyhub-desktop
+        run: npx tauri build --no-bundle
