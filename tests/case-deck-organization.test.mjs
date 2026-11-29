@@ -102,6 +102,34 @@ test("recording neither accepts an explicit case deck nor reuses a case deck of 
   assert.equal(result.deckTitle, "Orchard case");
 });
 
+test("quick capture only files in ordinary decks and can link a prerequisite to a case question", async (t) => {
+  const calls = [];
+  const service = await library(t, { complete: async (system, prompt) => {
+    if (system.startsWith("You file")) {
+      const request = JSON.parse(prompt);
+      calls.push(request);
+      assert.deepEqual(request.catalog.map((deck) => deck.deckId), ["plain", "plain2"]);
+      assert.equal(request.prerequisiteFor.deckId, "orchard");
+      return JSON.stringify({ deckId: "plain", topic: "Storage" });
+    }
+    const request = JSON.parse(prompt.split("\nDATA:\n")[1]);
+    calls.push(request);
+    assert.ok(request.sources.some((source) => source.id === "case-orchard"), "the case still provides prerequisite evidence");
+    return JSON.stringify({ grounded: true, card: { prompt: "What goods does Orchard keep in storage?", answer: "Fruit.", objective: "Name the stored goods",
+      hint: "Think about what a grower ships.", explanation: "The opening line names the goods.", misconception: "It stores freight of all kinds.",
+      citations: [{ sourceId: "case-orchard", quote: "Orchard stores fruit." }] } });
+  } });
+  const question = "What does Orchard store?";
+  await assert.rejects(service.call("capture", { question, deckId: "orchard" }), /案例分析题组/);
+  assert.equal(calls.length, 0);
+  const added = await service.call("capture", { question, requiredBy: { deckId: "orchard", cardId: "orchard-1" } });
+  assert.equal(added.deckId, "plain");
+  assert.equal(calls.length, 2);
+  const orchard = (await decksOf(service)).find((deck) => deck.id === "orchard");
+  assert.equal(orchard.cards.length, 2);
+  assert.deepEqual(orchard.cards[0].requires, [{ deckId: "plain", cardId: added.cardId }]);
+});
+
 test("JSON import refuses a case target before creating a draft and does not file same-title imports into it", async (t) => {
   const service = await library(t);
   const text = JSON.stringify({ ...JSON.parse(m.importExample("quiz")), title: "Orchard case" });
