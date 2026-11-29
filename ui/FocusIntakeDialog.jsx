@@ -349,7 +349,7 @@ export default function FocusIntakeDialog({
   // With no main chat the button only copies: nothing reaches the course until an AI that can run this computer's commands saves it, or the learner does.
   const canChat = hasChatHost(host);
   const imageModelHint = !canChat
-    ? ui('点「复制提示词」会把重点图片另存到学习库文件夹里的 studyhub-work/focus-intake/，并复制录入提示词。复制本身不会把重点存进课程。把提示词贴给能读这台电脑文件、能运行本机命令的 AI（比如本机 CLI），它照提示词读图并存入；用网页版 AI 时把图片一起发给它，再把它整理出的重点填进「文字 / 资料提炼重点」里点「保存重点」。')
+    ? ui('点「复制提示词」会把重点图片另存到设置里所选的文件夹里的 studyhub-work/focus-intake/，并复制录入提示词。复制本身不会把重点存进课程。把提示词贴给能读这台电脑文件、能运行本机命令的 AI（比如本机 CLI），它照提示词读图并存入；用网页版 AI 时把图片一起发给它，再把它整理出的重点填进「文字 / 资料提炼重点」里点「保存重点」。')
     : takesPictures === true
     ? ui('当前主会话模型支持直接看图；图片也会同步存到工作区 studyhub-work/focus-intake/ 留档。')
     : takesPictures === false

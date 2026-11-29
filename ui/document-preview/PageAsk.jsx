@@ -203,7 +203,7 @@ export default function PageAsk({ scope, handOff = null, onQuick, resolution, re
         {canHandOff && <div className="study-page-ask__forward">
           {visionUnsupported && <InlineMessage tone="warning" className="study-page-ask__vision-warn" data-vision-unsupported="true">{ui(VISION_UNSUPPORTED_NOTICE)}</InlineMessage>}
           <p className="muted">{ui(words.forward)}</p>
-          <HandOff id="reader.page" shape="secondary" copyLabel="复制给 agy CLI" what={words.whatEmpty} copyWhat="把资料名、页码和已存到学习库文件夹的页面截图路径复制到剪贴板，贴进 agy CLI 即可看图" input={handOffEmptyInput} />
+          <HandOff id="reader.page" shape="secondary" copyLabel="复制给 agy CLI" what={words.whatEmpty} copyWhat="把资料名、页码和已存到设置里所选的文件夹的页面截图路径复制到剪贴板，贴进 agy CLI 即可看图" input={handOffEmptyInput} />
         </div>}
       </> : <>
         {refused && <InlineMessage tone="warning">{ui(pageReasonOf(refused.status, canChat))}</InlineMessage>}
@@ -220,7 +220,7 @@ export default function PageAsk({ scope, handOff = null, onQuick, resolution, re
         <AskThread thread={thread} notice={notice} noticeWhy={noticeWhy} onAsk={onAskInside || noop} onRetry={onRetryNode || noop} onToggle={onToggleNode || noop} />
         {/* A quiet way out where the built-in answer cannot help: a figure, a formula drawn as a picture. */}
         {visionUnsupported && <InlineMessage tone="warning" className="study-page-ask__vision-warn" data-vision-unsupported="true">{ui(VISION_UNSUPPORTED_NOTICE)}</InlineMessage>}
-        {canHandOff && <HandOff id="reader.page" shape="quiet" copyLabel="复制给 agy CLI" lead={words.lead} what={words.what} copyWhat="把这一页的文字、你的问题和已存到学习库文件夹的页面截图路径复制到剪贴板，贴进 agy CLI 即可看图" input={handOffInput} className="study-page-ask__handoff" />}
+        {canHandOff && <HandOff id="reader.page" shape="quiet" copyLabel="复制给 agy CLI" lead={words.lead} what={words.what} copyWhat="把这一页的文字、你的问题和已存到设置里所选的文件夹的页面截图路径复制到剪贴板，贴进 agy CLI 即可看图" input={handOffInput} className="study-page-ask__handoff" />}
       </>}
       {drawing && <p className="muted" role="status">{uiFormat('正在画第 {0} 页的图…', [label])}</p>}
       {/* A page without saved text has no question box to paste into. */}

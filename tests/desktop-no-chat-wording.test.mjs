@@ -599,7 +599,7 @@ test('修复提示词 on the desktop says what to do instead', async () => {
   const writes = await repairPrompt(DESKTOP_HOST, { tool: 'mineru', code: 'not-writable', status: 'failed (install)' });
   assert.match(writes, /告诉我被拒绝的是哪一步、哪个路径，以及在你这个工具里怎么放开这一步的权限（不要提权）/);
   assert.match(writes, /不要读取或修改学习库（[^）]*）和 StudyHub 自己的设置/);
-  assert.match(writes, /先帮我把转换结果写到学习库文件夹里的 studyhub-work\//);
+  assert.match(writes, /先帮我把转换结果写到我在 StudyHub 设置里选的那个文件夹里的 studyhub-work\//);
   assert.match(writes, /如果这次放开过权限，最后提醒我改回去/);
   const service = await repairPrompt(DESKTOP_HOST, { tool: 'retrieval-extension', code: 'companion-not-started', status: 'not-started' });
   assert.match(service, /日志、端口、StudyHub 的运行状态）；需要重启 StudyHub 的话告诉我/);
@@ -782,13 +782,54 @@ const noFiles = () => ({ files: [] });
 const oneFile = () => ({ files: [{ path: 'D:\\lib\\talk.mp3', rel: 'talk.mp3', name: 'talk.mp3', size: 10, modified: 0 }] });
 const failing = () => { throw new Error('boom'); };
 
-test('添加音频 on the desktop searches the library folder by that name; DSH keeps 从工作区里找', async () => {
+/* The folder the desktop scans for audio and reads staged pictures' relative paths from is the one the learner picked (packages/studyhub-desktop/domain/
+   library-place.js workspaceFolderOf). It is the library itself, or the folder around the plugin's hidden .dsh-study, which IS the library then and which the scan
+   skips: 「学习库文件夹」 would send a recording where it is never found. */
+const NOT_THE_LIBRARY = { zh: /学习库文件夹/, en: /library folder/i };
+
+test('阅读器与录入课程重点 on the desktop say pictures are saved in the folder picked in Settings, not in the library folder', () => {
+  const views = [['PageAsk with text', pageAsk(false)], ['PageAsk without text', pageAsk(true)],
+    ['unread page', () => h(m.UnreadImageNotice, { page: 2, text: '一页文字', skipped: false, unreadImages: { title: '讲义', format: 'pdf', canRenderImage: true } })]];
+  for (const [name, view] of views) {
+    const shown = desktopClean(view, name);
+    for (const language of ['zh', 'en']) assert.doesNotMatch(shown[language], NOT_THE_LIBRARY[language], `${name}/${language}`);
+    assert.match(shown.zh, /设置里所选的文件夹/, name);
+  }
+  for (const language of ['zh', 'en']) {
+    const shown = render(focusDialog(DESKTOP_HOST), language);
+    assert.doesNotMatch(shown, NOT_THE_LIBRARY[language], `FocusIntakeDialog/${language}`);
+    assert.match(shown, language === 'zh' ? /设置里所选的文件夹里的 studyhub-work\/focus-intake\// : /studyhub-work\/focus-intake\/ in the folder you chose in Settings/);
+  }
+});
+
+test('the copied prompts that give relative paths or name studyhub-work/ say which folder: the one picked in Settings', async () => {
+  const cases = [
+    ['reader.page', { title: 'OS', page: 3, stagedImages: ['studyhub-work/focus-intake/b1/01-page-3.png'] }],
+    ['course.focus', { course: 'SA', files: ['studyhub-work/focus-intake/b1/01-scope.png'], attached: false }],
+    ['course.focus', { course: 'SA', files: ['studyhub-work/focus-intake/b1/01-scope.png'], attached: true }],
+    ['method.draftMaterial', { course: 'SA', stage: 'One' }],
+    ['setup.failed', { tool: 'mineru', code: 'not-writable', status: 'failed (install)' }],
+    ['import.file', { purpose: 'material' }],
+  ];
+  for (const [id, input] of cases) {
+    for (const language of ['zh', 'en']) {
+      const text = await handedOver(DESKTOP_HOST, id, input, language);
+      assert.doesNotMatch(text, NOT_THE_LIBRARY[language], `${id}/${language}`);
+      assert.match(text, language === 'zh' ? /我在 StudyHub 设置里选的那个文件夹/ : /the folder I chose in StudyHub’s Settings/, `${id}/${language}`);
+    }
+  }
+});
+
+test('添加音频 on the desktop searches the folder picked in Settings and says so; DSH keeps 从工作区里找', async () => {
   for (const answer of [noFiles, oneFile, failing]) {
     for (const language of ['zh', 'en']) noWorkspace(await audioSearch(DESKTOP_HOST, answer, language), language, `AudioWorkspace ${answer.name}`);
   }
-  assert.match(await audioSearch(DESKTOP_HOST, noFiles), /从学习库文件夹里找.*学习库文件夹里没有找到音频文件。把录音放进学习库文件夹，或用上面的方式选择。/);
-  assert.match(await audioSearch(DESKTOP_HOST, oneFile), /学习库文件夹根目录/);
-  assert.match(await audioSearch(DESKTOP_HOST, failing), /无法列出学习库文件夹里的文件：boom/);
+  assert.match(await audioSearch(DESKTOP_HOST, noFiles), /在设置里选的文件夹里找.*在设置里选的那个文件夹里没有找到音频文件。把录音放进那个文件夹，或用上面的方式选择。/);
+  for (const answer of [noFiles, oneFile, failing]) {
+    for (const language of ['zh', 'en']) assert.doesNotMatch(await audioSearch(DESKTOP_HOST, answer, language), NOT_THE_LIBRARY[language], language);
+  }
+  assert.match(await audioSearch(DESKTOP_HOST, oneFile), /所选文件夹根目录/);
+  assert.match(await audioSearch(DESKTOP_HOST, failing), /无法列出所选文件夹里的文件：boom/);
   assert.match(await audioSearch(DSH_HOST, noFiles), /从工作区里找.*工作区里没有找到音频文件。把录音放进工作区，或用上面的方式选择。/);
   assert.match(await audioSearch(DSH_HOST, oneFile), /工作区根目录/);
   assert.match(await audioSearch(DSH_HOST, failing), /无法列出工作区里的文件：boom/);
