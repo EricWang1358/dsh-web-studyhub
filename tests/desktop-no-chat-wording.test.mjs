@@ -406,6 +406,15 @@ test('Marker build failure and the big-textbook card name no main chat on the de
   assert.match(desktopClean(largeCard, 'LargeDocumentCard').zh, /在线解析、复制提示词、高级工具/);
 });
 
+test('a hand-off whose input cannot be read says 复制提示词 failed, not 发给主会话, on the desktop', async () => {
+  const notices = [];
+  let send;
+  function Grab() { send = m.useHandOff().send; return null; }
+  render(h(m.StudyServicesContext.Provider, { value: { host: DESKTOP_HOST, askInChat: async () => 'copied', notify: (notice) => notices.push(notice) } }, h(Grab)));
+  assert.equal(await send('import.file', async () => { throw new Error('读不到'); }), 'failed');
+  assert.equal(notices[0].text, '没能复制提示词：读不到');
+});
+
 /* ── the guard ───────────────────────────────────────────────────────────────────────────────────────────────────────── */
 
 /* The one place that names DSH on purpose on the desktop. A new entry needs its reason. */
