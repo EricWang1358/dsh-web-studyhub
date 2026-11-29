@@ -37,7 +37,7 @@ function streams(columns = 120, rows = 36) {
   return { stdin, stdout, frame: () => [...chunks].reverse().map((c) => stripAnsi(c)).find((c) => c.trim().length > 0) ?? '', clear: () => { chunks.length = 0; } };
 }
 
-function fakeHost({ plan = {}, records = [] } = {}) {
+function fakeHost({ plan = {}, records = [], ack, settings } = {}) {
   const calls = [];
   const host = {
     async call(action, args) {
@@ -59,7 +59,9 @@ function fakeHost({ plan = {}, records = [] } = {}) {
             },
           };
         case 'mineru.settings.set':
-          return { ok: true, value: { mode: 'cloud', acknowledged: true, effectiveBaseUrl: ENDPOINT, token: { set: true, hint: '••••9876' } } };
+          return ack ? ack(args) : { ok: true, value: { mode: 'cloud', acknowledged: true, effectiveBaseUrl: ENDPOINT, token: { set: true, hint: '••••9876' } } };
+        case 'mineru.settings.get':
+          return { ok: true, value: settings || { mode: 'cloud', acknowledged: false, effectiveBaseUrl: ENDPOINT, token: { set: true, hint: '••••9876' } } };
         case 'mineru.import':
           return { ok: true, value: { jobId: 'job-cloud-1', status: 'running', route: 'cloud' } };
         case 'mineru.retry':
@@ -125,10 +127,38 @@ describe('#1765 MinerU modal follows the cloud route', () => {
       assert.equal(named(calls, 'mineru.import').length, 0, 'nothing is queued (nor uploaded) before consent');
       io.stdin.write('a');
       await wait(300);
-      assert.deepEqual(named(calls, 'mineru.settings.set'), [['mineru.settings.set', { acknowledge: true }]]);
+      // The consent names the address the screen showed (the backend refuses it once Settings point elsewhere).
+      assert.deepEqual(named(calls, 'mineru.settings.set'), [['mineru.settings.set', { acknowledge: true, endpoint: ENDPOINT }]]);
       io.stdin.write('c');
       await wait(300);
       assert.equal(named(calls, 'mineru.import').length, 1);
+    } finally {
+      inst.unmount();
+    }
+  });
+
+  test('[a] after Settings moved to another endpoint: the consent is refused, the screen shows the new address, nothing is queued', async () => {
+    useTuiStore.setState({ preferences: { ...DEFAULT_PREFERENCES, language: 'zh', asciiMode: false } });
+    const moved = 'https://other.example.com/v4';
+    const { host, calls } = fakeHost({
+      plan: { acknowledged: false },
+      ack: () => ({ ok: false, error: { code: 'endpoint-changed', message: '要确认的接口和设置里现在的接口不一样（设置刚被改过）：这次没有记下确认，也没有上传。请看一眼现在要上传到的接口，再确认一次' } }),
+      settings: { mode: 'cloud', acknowledged: false, effectiveBaseUrl: moved, token: { set: true, hint: '••••9876' } },
+    });
+    const io = streams();
+    const inst = mount(host, io);
+    try {
+      await planBook(io);
+      io.stdin.write('a');
+      await wait(350);
+      assert.deepEqual(named(calls, 'mineru.settings.set'), [['mineru.settings.set', { acknowledge: true, endpoint: ENDPOINT }]]);
+      assert.equal(named(calls, 'mineru.settings.get').length, 1, 'the settings are read again');
+      const screen = io.frame();
+      assert.ok(screen.includes(moved), `the screen now shows the new address:\n${screen}`);
+      assert.ok(!screen.includes(ENDPOINT), `the old address is gone:\n${screen}`);
+      io.stdin.write('c');
+      await wait(250);
+      assert.equal(named(calls, 'mineru.import').length, 0, 'still no consent, so nothing is queued');
     } finally {
       inst.unmount();
     }
@@ -170,7 +200,7 @@ describe('#1765 MinerU modal follows the cloud route', () => {
 
   test('a failed cloud record offers 改用本机: [l] calls mineru.retry {jobId, route: local}', async () => {
     useTuiStore.setState({ preferences: { ...DEFAULT_PREFERENCES, language: 'zh', asciiMode: false } });
-    const record = { id: 'j-cloud-1', filename: 'Book.pdf', pages: 10, route: 'cloud', status: 'failed', canRetry: true, live: false, failure: { reason: '设置里的解析方式是「本机」', code: 'cloud-off' } };
+    const record = { id: 'j-cloud-1', filename: 'Book.pdf', pages: 10, route: 'cloud', status: 'failed', canRetry: true, live: false, failure: { reason: '云端密钥无效', code: 'invalid-token' } };
     const { host, calls } = fakeHost({ records: [record] });
     const io = streams();
     const inst = mount(host, io);

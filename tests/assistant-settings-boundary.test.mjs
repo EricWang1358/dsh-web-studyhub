@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { markerSettingsPath } from '../lib/marker-settings.js';
@@ -110,6 +111,57 @@ test('what the learner sets in Settings is what the assistant\'s imports use: th
   const mineru = await h.assistant('mineru.import', { path: h.files.pdf, course: 'Probe' });
   assert.equal((await finished(h, mineru.jobId)).status, 'complete');
 });
+
+/* A cloud conversion goes on in the cloud at the assistant's request only while the learner's saved mode is cloud, as its import does: mineru.retry, and
+   job.control retry (with runtime.pilot.pdfConvert it never reaches mineru.retry), of a job whose manifest uploads are refused with the mode on local,
+   before anything is sent. mineru.retry {route: 'local'} (改用本机) stays the assistant's. The learner's own 接着做 is not held to the mode
+   (tests/mineru-cloud-route.test.mjs). The fake endpoint refuses every key, so a cloud run fails at once and each request it got is counted. */
+async function refusingEndpoint(t) {
+  const requests = [];
+  const server = createServer((req, res) => {
+    requests.push({ method: req.method, url: req.url });
+    res.writeHead(401, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ code: 'A0202', msg: 'invalid token' }));
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  return { baseUrl: `http://127.0.0.1:${server.address().port}/v4`, requests };
+}
+
+const CLOUD_RETRY_REFUSED = /is not available to the assistant while MinerU mode is local: .*mineru\.retry \{ jobId, route: "local" \}/;
+
+for (const runtime of [false, true]) {
+  test(`the assistant cannot continue a cloud conversion in the cloud while the learner's mode is local: mineru.retry and job.control retry are refused, nothing is sent, 改用本机 is allowed (runtime=${runtime})`, async t => {
+    const cloud = await refusingEndpoint(t);
+    const h = await assistantDoors(t, { mineru: { version: '4.0.10', total: 3, running: true, mode: 'managed', tier: 'basic', modelsReady: true },
+      config: runtime ? { runtime: { pilot: { pdfConvert: true } } } : {} });
+    await h.panel('mineru.settings.set', { mode: 'cloud', baseUrl: cloud.baseUrl, token: 'sk-fake-key-123456', acknowledge: true });
+    // With the mode on cloud the assistant's import (no route) is a cloud one; it fails on the key.
+    const started = await h.assistant('mineru.import', { path: h.files.pdf, course: 'Probe' });
+    assert.equal(started.route, 'cloud');
+    assert.equal((await finished(h, started.jobId)).status, 'failed');
+    assert.ok(cloud.requests.length > 0, 'the cloud run did reach the endpoint');
+
+    // Still on cloud: the assistant's retry is the learner's setting at work, so it is not refused (and fails on the key again).
+    const sentBefore = cloud.requests.length;
+    await h.assistant('mineru.retry', { jobId: started.jobId });
+    assert.equal((await finished(h, started.jobId)).status, 'failed');
+    assert.ok(cloud.requests.length > sentBefore, 'with the mode on cloud the retry went to the endpoint');
+
+    await h.panel('mineru.settings.set', { mode: 'local' });
+    const sent = cloud.requests.length;
+    await assert.rejects(h.assistant('mineru.retry', { jobId: started.jobId }), CLOUD_RETRY_REFUSED);
+    await assert.rejects(h.assistant('job.control', { jobId: started.jobId, action: 'retry' }), CLOUD_RETRY_REFUSED);
+    assert.equal(cloud.requests.length, sent, 'nothing was sent after the mode went back to local');
+    assert.equal((await h.assistant('job.status', { jobId: started.jobId })).status, 'failed', 'the job stays as it was');
+
+    // 改用本机 converts it on this computer.
+    const switched = await h.assistant('mineru.retry', { jobId: started.jobId, route: 'local' });
+    const done = await finished(h, switched.jobId);
+    assert.deepEqual([done.status, done.route], ['complete', 'local']);
+    assert.equal(cloud.requests.length, sent);
+  });
+}
 
 test("MinerU settings written by a newer version stop only the cloud: local imports, the assistant's included, still convert, and the file is left as it was", async t => {
   const h = await assistantDoors(t, { mineru: { version: '4.0.10', total: 3, running: true, mode: 'managed', tier: 'basic', modelsReady: true } });

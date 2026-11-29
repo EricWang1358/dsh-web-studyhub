@@ -97,7 +97,8 @@ test('Settings records the upload consent itself: with a key and no consent it o
       assert.match(mounted.text(confirm), /https:\/\/parser\.example\.com\/api\/v4/, 'the button names the full endpoint, not only its host');
       await mounted.act(async () => { click(confirm); });
       await mounted.flush(5);
-      assert.deepEqual(calls.filter(([a]) => a === 'mineru.settings.set'), [['mineru.settings.set', { acknowledge: true }]]);
+      // The consent names the address the button showed: Settings changed in between, the backend refuses it (endpoint-changed).
+      assert.deepEqual(calls.filter(([a]) => a === 'mineru.settings.set'), [['mineru.settings.set', { acknowledge: true, endpoint: 'https://parser.example.com/api/v4' }]]);
       assert.match(mounted.text(), /已确认上传至 parser\.example\.com/);
       assert.ok(!mounted.find(n => n.type === 'button' && mounted.text(n).includes('确认上传至')), 'the consent button goes once consent is saved');
     } finally {
@@ -172,6 +173,7 @@ test('first-use upload confirmation dialog gates cloud upload: cancel aborts, co
         calls.filter(([a]) => a === 'mineru.settings.set' || a === 'mineru.import').map(([a, args]) => [a, args.acknowledge ?? args.route]),
         [['mineru.settings.set', true], ['mineru.import', 'cloud']],
       );
+      assert.equal(calls.find(([a]) => a === 'mineru.settings.set')[1].endpoint, 'https://parser.example.com/api/v4', 'the consent names the address the dialog showed');
       assert.equal(started.length, 1);
       assert.equal(started[0].route, 'cloud');
     } finally {
@@ -211,6 +213,36 @@ test('cloud failure card renders a working "改用本机" button that triggers m
         ['mineru.retry', { jobId: 'j-auth', route: 'local' }],
         ['mineru.retry', { jobId: 'j-net', route: 'local' }],
       ]);
+    } finally {
+      mounted.unmount();
+    }
+  });
+});
+
+test('the upload dialog sends the address it shows: when Settings moved meanwhile the consent is refused, nothing is imported, and the dialog shows the new address', async () => {
+  await withBrowserGlobals(async () => {
+    const calls = [];
+    const moved = 'https://other.example.com/v4';
+    const services = {
+      call: async (action, args) => {
+        calls.push([action, args]);
+        if (action === 'mineru.settings.set') throw Object.assign(new Error('要确认的接口和设置里现在的接口不一样（设置刚被改过）：这次没有记下确认，也没有上传。请看一眼现在要上传到的接口，再确认一次'), { code: 'endpoint-changed' });
+        if (action === 'mineru.settings.get') return cloudSettings({ baseUrl: moved, effectiveBaseUrl: moved });
+        if (action === 'mineru.import') return { jobId: 'job-cloud-1', status: 'running', route: 'cloud' };
+        return {};
+      },
+      act: async () => undefined,
+      busy: false,
+    };
+    const mounted = ui.mount(wrap(services, h(PdfConversion, { file: sampleFile, initialLocal: localMissing, initialSettings: cloudSettings({ acknowledged: false }), initialPlan: samplePlan })));
+    try {
+      await mounted.act(() => { click(mounted.find(n => n.type === 'button' && mounted.text(n).includes('开始云端解析'))); });
+      await mounted.act(async () => { click(mounted.find(n => n.type === 'button' && mounted.text(n).includes('确认上传'))); });
+      await mounted.flush(5);
+      assert.equal(calls.find(([a]) => a === 'mineru.settings.set')[1].endpoint, 'https://parser.example.com/api/v4');
+      assert.equal(calls.filter(([a]) => a === 'mineru.import').length, 0, 'nothing is imported on a refused consent');
+      assert.match(mounted.text(), /没有记下确认/);
+      assert.match(mounted.text(), /other\.example\.com\/v4/, 'the dialog now shows where the PDF would go');
     } finally {
       mounted.unmount();
     }

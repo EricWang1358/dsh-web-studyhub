@@ -173,7 +173,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/mastery.js`: contexts courses, generation, library, study; 36 other lib files
 - `lib/material-source-versions.js`: contexts generation, library; 6 other lib files
 - `lib/mineru-history.js`: contexts audio, jobs, materials; 1 other lib file
-- `lib/mineru-job.js`: contexts audio, jobs; 1 other lib file
+- `lib/mineru-job.js`: contexts audio, jobs; 2 other lib files
 - `lib/model-retry.js`: contexts coach, generation; 7 other lib files
 - `lib/oral-exam.js`: contexts library, study; 1 other lib file
 - `lib/prereq.js`: contexts bank, coach, generation, library, notes, recording, study; 12 other lib files

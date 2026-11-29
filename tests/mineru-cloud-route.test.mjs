@@ -319,7 +319,7 @@ for (const runtime of [false, true]) {
     const started = await h.call('mineru.import', { uploadId: await h.upload(await makePdf({ pages: 3 })), route: 'cloud' });
     assert.equal((await h.settled(started.jobId)).errorCode, 'invalid-token');
 
-    // Only the consent is withdrawn (the mode stays cloud): the run itself says so. With the mode back on local, mineru.retry refuses before any run (below).
+    // Only the consent is withdrawn (the mode stays cloud): the run itself says so, before anything is sent.
     await h.call('mineru.settings.set', { acknowledge: false });
     cloud.state.failAuth = false;
     const before = cloud.requests.length;
@@ -340,27 +340,39 @@ for (const runtime of [false, true]) {
     assert.equal(cloudCalls(cloud).filter(r => r.method === 'PUT').length, 1);
   });
 
-  test(`a failed cloud job is not retried in the cloud once the learner set the mode back to local: refused, nothing sent, 改用本机 still works (runtime=${runtime})`, async t => {
+  /* The learner may pick the cloud for one import while the saved mode stays local (ui/PdfConversion.jsx sends route: 'cloud' and saves nothing), so the
+     learner's 接着做 of that job goes on in the cloud too: the same rule as the import. The run still asks for the key, the consent and the endpoint
+     (lib/contexts/audio/pdf/convert-backend.js). Only the assistant is held to the saved mode (lib/assistant-boundary.js, tests/assistant-settings-boundary.test.mjs). */
+  test(`the learner's 接着做 of a cloud job started for one import while the mode is local goes on in the cloud, and 改用本机 still works (runtime=${runtime})`, async t => {
     const cloud = await startFakeCloudServer(t, { failAuth: true });
     const h = await setup(t, { runtime, localReady: true });
     await h.call('mineru.settings.set', { mode: 'cloud', baseUrl: cloud.baseUrl, token: 'sk-kept-key-123456', acknowledge: true });
-    const started = await h.call('mineru.import', { uploadId: await h.upload(await makePdf({ pages: 3 })), route: 'cloud' });
-    assert.equal((await h.settled(started.jobId)).errorCode, 'invalid-token');
-
-    // The key and the consent stay saved; only the mode is local again.
     await h.call('mineru.settings.set', { mode: 'local' });
+    // The web panel's per-import choice: route 'cloud' with the saved mode left on local.
+    const started = await h.call('mineru.import', { uploadId: await h.upload(await makePdf({ pages: 3 })), route: 'cloud' });
+    assert.equal(started.route, 'cloud');
+    assert.equal((await h.settled(started.jobId)).errorCode, 'invalid-token');
+    assert.equal((await h.call('mineru.settings.get')).mode, 'local', 'the import saved no mode');
+
     cloud.state.failAuth = false;
     const before = cloud.requests.length;
-    await assert.rejects(h.call('mineru.retry', { jobId: started.jobId }),
-      error => error.code === 'cloud-off' && error.fix === 'settings' && /改用本机/.test(error.message));
-    assert.deepEqual(cloud.requests.slice(before), [], 'nothing is sent while the cloud is off');
-    assert.equal((await h.jobs()).find(job => job.id === started.jobId)?.status, 'failed', 'the job stays as it was');
-
-    const switched = await h.call('mineru.retry', { jobId: started.jobId, route: 'local' });
-    const done = await h.settled(switched.jobId);
+    await h.call('mineru.retry', { jobId: started.jobId });
+    const done = await h.settled(started.jobId);
     assert.equal(done.status, 'complete', done.stage);
-    assert.equal(done.route, 'local');
-    assert.deepEqual(cloud.requests.slice(before), []);
+    assert.equal(done.route, 'cloud');
+    assert.equal(cloudCalls(cloud).filter(r => r.method === 'PUT').length, 1, "the PDF was uploaded once, by the learner's 接着做");
+    assert.ok(cloud.requests.length > before);
+
+    // 改用本机 of another cloud job with the mode on local converts it here, nothing more sent.
+    cloud.state.failAuth = true;
+    const second = await h.call('mineru.import', { uploadId: await h.upload(await makePdf({ pages: 3, title: 'Other' }), 'Other.pdf'), route: 'cloud' });
+    assert.equal((await h.settled(second.jobId)).errorCode, 'invalid-token');
+    const sent = cloud.requests.length;
+    const switched = await h.call('mineru.retry', { jobId: second.jobId, route: 'local' });
+    const local = await h.settled(switched.jobId);
+    assert.equal(local.status, 'complete', local.stage);
+    assert.equal(local.route, 'local');
+    assert.equal(cloud.requests.length, sent);
   });
 
   test(`a failed cloud job made for endpoint A, retried after the learner moved to endpoint B with B's key, sends nothing to either (runtime=${runtime})`, async t => {
@@ -395,6 +407,20 @@ for (const runtime of [false, true]) {
     assert.deepEqual(b.requests, []);
   });
 }
+
+/* The consent the web dialog, Settings and the TUI send names the address they showed (mineru.settings.set {acknowledge: true, endpoint}): when Settings
+   moved in between it is not recorded, and no cloud import can start on it. */
+test('mineru.settings.set refuses a consent for an endpoint Settings no longer point at (endpoint-changed), and records it for the current one', async t => {
+  const a = await startFakeCloudServer(t), b = await startFakeCloudServer(t);
+  const h = await setup(t, { localReady: false });
+  await h.call('mineru.settings.set', { mode: 'cloud', baseUrl: a.baseUrl, token: 'sk-fake-key-123456' });
+  await h.call('mineru.settings.set', { baseUrl: b.baseUrl });
+  await assert.rejects(h.call('mineru.settings.set', { acknowledge: true, endpoint: a.baseUrl }), error => error.code === 'endpoint-changed');
+  assert.equal((await h.call('mineru.settings.get')).acknowledged, false);
+  await assert.rejects(h.call('mineru.import', { uploadId: await h.upload(await makePdf({ pages: 3 })), route: 'cloud' }), error => error.code === 'no-ack');
+  assert.equal((await h.call('mineru.settings.set', { acknowledge: true, endpoint: b.baseUrl })).acknowledged, true);
+  assert.deepEqual([a.requests, b.requests], [[], []], 'nothing was sent to either endpoint');
+});
 
 /* A failing service may echo the key back in its error text. Wherever that text lands (the job's stage, a piece's error in the snapshot, the history,
    测试连接's answer), the key is taken out on StudyHub's side, whatever the client did. */

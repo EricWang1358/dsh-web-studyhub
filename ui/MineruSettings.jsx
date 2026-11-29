@@ -88,10 +88,12 @@ export default function MineruSettings({ initialLocal = null, initialPlan = null
     if (typeof call !== 'function') return;
     setSavingAck(true); setError('');
     try {
-      const next = await savePatch({ acknowledge: true });
+      // The address the button names: a consent for it is refused (endpoint-changed) once Settings point elsewhere.
+      const next = await savePatch({ acknowledge: true, endpoint: effectiveUrl });
       toast?.success?.(uiFormat('已确认上传至 {0}。', [hostOf(next?.effectiveBaseUrl || effectiveUrl)]));
     } catch (failure) {
       setError(errorMessage(failure));
+      if (failure?.code === 'endpoint-changed') await Promise.resolve(call('mineru.settings.get', {})).then(setSettings, () => {});
     } finally {
       setSavingAck(false);
     }

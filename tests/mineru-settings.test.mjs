@@ -114,6 +114,25 @@ test('3.5.4 compatibility [C38]: reads legacy mineru.json with token + acknowled
   assert.equal(custom.acknowledgedAt, '');
 });
 
+test('a consent sent with the endpoint the screen showed is recorded only while Settings still point there (endpoint-changed otherwise, nothing written)', async t => {
+  await withHome(t);
+  await saveMineruSettings({ mode: 'cloud', baseUrl: 'https://parser-a.example.com/v4', token: 'sk-fake-key-123456' });
+  // The screen showed A; meanwhile Settings moved to B (another window, the web panel).
+  await saveMineruSettings({ baseUrl: 'https://parser-b.example.com/v4' });
+  const before = await readFile(mineruSettingsPath(), 'utf8');
+  await assert.rejects(saveMineruSettings({ acknowledge: true, endpoint: 'https://parser-a.example.com/v4' }),
+    error => error.code === 'endpoint-changed' && /没有记下确认/.test(error.message));
+  assert.equal(await readFile(mineruSettingsPath(), 'utf8'), before, 'nothing was written');
+  assert.equal((await readMineruSettings()).acknowledgedAt, '');
+  // The endpoint shown is the current one (trailing slash and all, as normalized): recorded for it.
+  const saved = await saveMineruSettings({ acknowledge: true, endpoint: 'https://parser-b.example.com/v4/' });
+  assert.ok(saved.acknowledgedAt);
+  assert.equal(saved.effectiveBaseUrl, 'https://parser-b.example.com/v4');
+  // Withdrawing needs no endpoint, and a consent without one is recorded for the current endpoint as before.
+  assert.equal((await saveMineruSettings({ acknowledge: false, endpoint: 'https://parser-a.example.com/v4' })).acknowledgedAt, '');
+  assert.ok((await saveMineruSettings({ acknowledge: true })).acknowledgedAt);
+});
+
 test('unknown future version in mineru.json is refused and left untouched [C38]', async t => {
   await withHome(t);
   const target = mineruSettingsPath();

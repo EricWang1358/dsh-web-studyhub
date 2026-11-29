@@ -13,7 +13,7 @@ import { VirtualList } from '../../components/VirtualList.js';
 import { displayWidth, truncateDisplay } from '../../render/cjk.js';
 import { cleanPathInput, errorMessage, tryAction } from '../../host/sample-actions.js';
 import { completeFsPath, expandHomePath } from './path-complete.js';
-import { CLOUD_ACK_ACTION, MinerUCloudLines, cloudGateOf, type MinerUCloudPlan } from './mineru-cloud.js';
+import { CLOUD_ACK_ACTION, MinerUCloudLines, cloudGateOf, cloudPlanOfSettings, type MinerUCloudPlan, type MinerUSettingsView } from './mineru-cloud.js';
 
 export interface MinerUModalProps {
   host: HostClient;
@@ -429,13 +429,21 @@ export const MinerUModal = memo(function MinerUModal({
 
   const cloudGate = cloudGateOf(planResult?.data);
 
-  // The upload consent for the address shown (the web panel's confirm dialog makes the same call); the plan then says it was given.
+  // The upload consent for the address shown (the web panel's confirm dialog makes the same call); the plan then says it was given. The address goes with
+  // it: if Settings moved meanwhile the backend refuses it (endpoint-changed) and the screen shows the address the PDF would go to now.
   const recordConsent = useCallback(async () => {
     if (busyRef.current || !planResult) return;
-    const res = await tryAction<MinerUCloudPlan>(host, CLOUD_ACK_ACTION, { acknowledge: true });
+    const shown = planResult.data.effectiveBaseUrl;
+    const res = await tryAction<MinerUCloudPlan>(host, CLOUD_ACK_ACTION, { acknowledge: true, ...(shown ? { endpoint: shown } : {}) });
     if (!mountedRef.current) return;
     if (!res.ok || !res.value) {
       notify(res.error?.message || t(lang, '没能保存上传确认', 'Could not save the upload consent'), 'error');
+      if (res.error?.code === 'endpoint-changed') {
+        const now = await tryAction<MinerUSettingsView>(host, 'mineru.settings.get', {});
+        if (!mountedRef.current || !now.ok || !now.value) return;
+        const current = now.value;
+        setPlanResult((cur) => (cur ? { ...cur, data: { ...cur.data, ...cloudPlanOfSettings(current) } } : cur));
+      }
       return;
     }
     const saved = res.value;

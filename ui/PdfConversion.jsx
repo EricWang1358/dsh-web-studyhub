@@ -144,8 +144,14 @@ export default function PdfConversion({ available = true, initialConverter = 'mi
     await runImport(route);
   };
 
+  // The consent is for the address this dialog shows: if Settings moved meanwhile, the backend refuses it (endpoint-changed), the dialog says so and shows the new address.
   const confirmAndStartCloud = async () => {
-    const next = await call('mineru.settings.set', { acknowledge: true });
+    let next;
+    try { next = await call('mineru.settings.set', { acknowledge: true, ...(effectiveUrl ? { endpoint: effectiveUrl } : {}) }); }
+    catch (error) {
+      if (error?.code === 'endpoint-changed') await Promise.resolve(call('mineru.settings.get', {})).then(setSettings, () => {});
+      throw error;
+    }
     setSettings(next);
     setConfirmUpload(false);
     await runImport('cloud');

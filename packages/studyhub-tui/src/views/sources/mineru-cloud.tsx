@@ -15,6 +15,24 @@ export interface MinerUCloudPlan {
   effectiveBaseUrl?: string;
 }
 
+/** What mineru.settings.get answers (lib/contexts/audio/mineru-settings.js publicMineruSettings), as far as the cloud gate reads it. */
+export interface MinerUSettingsView {
+  mode?: string;
+  acknowledged?: boolean;
+  effectiveBaseUrl?: string;
+  token?: { set?: boolean };
+}
+
+/** The plan's cloud fields from the saved settings, read again when a consent was refused because Settings moved. */
+export function cloudPlanOfSettings(settings: MinerUSettingsView): MinerUCloudPlan {
+  return {
+    ...(typeof settings.mode === 'string' ? { mode: settings.mode } : {}),
+    tokenSet: !!settings.token?.set,
+    acknowledged: !!settings.acknowledged,
+    ...(typeof settings.effectiveBaseUrl === 'string' ? { effectiveBaseUrl: settings.effectiveBaseUrl } : {}),
+  };
+}
+
 export type CloudBlock = 'no-token' | 'no-ack' | null;
 
 export interface CloudGate {
