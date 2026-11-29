@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { materialMasteryIndex } from '../lib/material-mastery.js';
-import { materialCoverageIndex, coverageForDocument } from '../lib/coverage-state.js';
+import { materialCoverageIndex, coverageForDocument, documentTopUp } from '../lib/coverage-state.js';
 import { coverageFromDigest } from '../lib/coverage.js';
 
 const NOW = Date.parse('2026-10-01T12:00:00.000Z');
@@ -56,6 +56,8 @@ test('the same recording imported twice: each import shows the coverage of the q
   assert.equal(rowMastery(state, 'source:audio-1111111111111111-k2').total, 1);
   assert.equal(rowCoverage(state, 'source:audio-1111111111111111-k2').covered, 1);
   assert.equal(rowCoverage(state, 'source:audio-1111111111111111-k1').covered, 1, 'the import the questions cite keeps its own figure');
+  const offer = documentTopUp(state, { sourceId: 'audio-1111111111111111-k2' });
+  assert.deepEqual(offer.candidates.map(deck => deck.id), ['k'], 'the other import supplies an eligible deck');
 });
 
 test('a merged recording of 2 volumes whose questions cite the single recordings it consists of: every volume is covered where its quotes stand', () => {
@@ -70,6 +72,10 @@ test('a merged recording of 2 volumes whose questions cite the single recordings
   assert.deepEqual([coverage.covered, coverage.leaves], [2, 2], 'a multi-part material is counted over all its parts');
   const found = coverageForDocument(state, { key: 'audio:b1' });
   assert.equal(found.coverage.covered, 2, 'coverage.get (the reader, the top-up) says the same');
+  const half = { ...state, decks: [{ ...state.decks[0], cards: state.decks[0].cards.slice(0, 1) }] };
+  const offer = documentTopUp(half, { key: 'audio:b1' });
+  assert.equal(offer.canTopUp, true, 'a constituent recording supplies the deck for the merged material');
+  assert.deepEqual(offer.round.picks.map(pick => pick.sourceId), [volumes[1].id]);
 });
 
 test('every material the 资料 page gives a question count has a coverage figure (one set of questions for both)', () => {
