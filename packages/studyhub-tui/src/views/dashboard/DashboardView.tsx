@@ -354,6 +354,15 @@ interface KpiCardProps {
   width: number;
 }
 
+/** A label-first count ("Needs practice 3", "薄弱 3 题") that does not fit gives way in the label, never in the count. */
+function truncateKeepingCount(text: string, maxCols: number, ellipsis: string): string {
+  const count = /\s\d+(?:\s*\S{0,2})$/.exec(text)?.[0] ?? '';
+  if (!count || displayWidth(text) <= maxCols) return truncateDisplay(text, maxCols, ellipsis);
+  const room = maxCols - displayWidth(count);
+  if (room <= displayWidth(ellipsis)) return truncateDisplay(text, maxCols, ellipsis);
+  return truncateDisplay(text.slice(0, -count.length), room, ellipsis) + count;
+}
+
 const KpiCard = memo(function KpiCard({ label, value, sub, tone = 'primary', width }: KpiCardProps) {
   const theme = useTheme();
   const asciiMode = useTuiStore((s) => Boolean(s.preferences.asciiMode));
@@ -376,7 +385,7 @@ const KpiCard = memo(function KpiCard({ label, value, sub, tone = 'primary', wid
         {truncateDisplay(value, inner, ell)}
       </Text>
       <Text color={theme.dim} wrap={asciiMode ? undefined : 'truncate'}>
-        {truncateDisplay(sub ?? '', inner, ell)}
+        {truncateKeepingCount(sub ?? '', inner, ell)}
       </Text>
     </Box>
   );

@@ -415,14 +415,14 @@ describe('#1354 D9 Single-Source Study Metrics Consistency', () => {
       getConfig: () => ({ effective: { ready: false } }),
       close: async () => {},
     };
-    const renderDashboard = async (language) => {
+    const renderDashboard = async (language, width = 120) => {
       useTuiStore.setState({
         page: 'dashboard',
         snapshot: snap,
         preferences: { ...DEFAULT_PREFERENCES, language, asciiMode: true },
         toasts: [],
       });
-      const h = mountInk(React.createElement(DashboardView, { host: stubHost, width: 120, height: 34, isActive: false }), { cols: 120, rows: 34 });
+      const h = mountInk(React.createElement(DashboardView, { host: stubHost, width, height: 34, isActive: false }), { cols: width, rows: 34 });
       try {
         return await h.waitFor((s) => s.includes(language === 'zh' ? '总题数' : 'Total'), 5000, `DashboardView ${language}`);
       } finally {
@@ -439,8 +439,15 @@ ${zh}`);
     const en = await renderDashboard('en');
     assert.ok(en.includes('Needs practice 3'), `English weak count reads Needs practice 3, frame:
 ${en}`);
-    assert.ok(!/3 weak/.test(en), `no "3 weak" left, frame:
+    assert.ok(!/\b3 weak\b/.test(en), `no "3 weak" left, frame:
 ${en}`);
+    // The KPI cards first show at content width 96, where the card is too narrow for the whole sub-line:
+    // the label gives way, the count stays.
+    for (const narrow of [96, 100, 103]) {
+      const frame = await renderDashboard('en', narrow);
+      assert.match(frame, /Needs[^\n|]*\.\.\. 3\b|Needs practice 3\b/, `the weak count stays visible at width ${narrow}, frame:
+${frame}`);
+    }
   });
 
   test('6. Real StudyService library: TUI and CLI numbers equal backend studyStats / studyMap, library-wide and per course (parked courses, sub-courses, system decks)', async (t) => {
