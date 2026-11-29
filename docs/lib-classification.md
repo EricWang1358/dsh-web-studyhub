@@ -188,7 +188,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/skeleton-diagrams.js`: contexts library, skeleton; 3 other lib files
 - `lib/skeleton.js`: contexts authoring, library, skeleton, study; 3 other lib files
 - `lib/slay.js`: contexts bank, coach, study; 3 other lib files
-- `lib/solution-exposure.js`: contexts jobs, study; 5 other lib files
+- `lib/solution-exposure.js`: contexts authoring, jobs, study; 6 other lib files
 - `lib/source-query.js`: contexts bank, library
 - `lib/store-lock.js`: contexts library, materials; 8 other lib files
 - `lib/study-state.js`: contexts authoring, library, recording, study; 3 other lib files
