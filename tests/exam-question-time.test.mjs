@@ -137,3 +137,29 @@ test('a case question without a measured time stores no time at all, not the tim
   assert.ok(attempt, 'the answer was graded');
   assert.equal(Object.hasOwn(attempt, 'elapsed_ms'), false);
 });
+
+test('existing case attempts use their paper’s recorded time when read, without rewriting the stored history', async (t) => {
+  const service = await casePaper(t);
+  const run = await service.call('review.start', { mode: 'exam', examKinds: 'case', deckId: 'orchard', fresh: true });
+  await service.call('exam.submit', { runId: run.id, responses: { q1: written, q2: written }, timings: { perQuestion: { q1: 100 * SEC } } });
+  await service.call('card.grade', { deckId: 'orchard', cardId: 'q1', runId: run.id, answer: written });
+  await service.call('card.grade', { deckId: 'orchard', cardId: 'q2', runId: run.id, answer: written });
+  const legacyElapsed = 20 * 60 * SEC;
+  await service.store.update((state) => {
+    const attempts = state.attempts.filter((item) => item.runId === run.id);
+    for (const attempt of attempts) attempt.elapsed_ms = legacyElapsed;
+    const first = attempts.find((item) => item.quiz_id === 'q1');
+    state.attempts.push({ ...first, id: 'same-card-other-deck', deckId: 'unrelated' });
+  });
+  const snapshot = await service.call('snapshot');
+  const scoped = await service.runtime.invoke('study.v1', 'state.read', { fields: ['attempts'], shared: true });
+  assert.equal(Object.hasOwn(scoped, 'runs'), false, 'the timing lookup does not widen the response');
+  for (const attempts of [snapshot.attempts, scoped.attempts]) {
+    const match = (deckId, cardId) => attempts.find((item) => item.runId === run.id && item.deckId === deckId && item.quiz_id === cardId);
+    assert.equal(match('orchard', 'q1').elapsed_ms, 100 * SEC);
+    assert.equal(Object.hasOwn(match('orchard', 'q2'), 'elapsed_ms'), false);
+    assert.equal(match('unrelated', 'q1').elapsed_ms, legacyElapsed);
+  }
+  const stored = (await service.store.read()).attempts.filter((item) => item.runId === run.id);
+  assert.deepEqual(stored.map((item) => item.elapsed_ms), [legacyElapsed, legacyElapsed, legacyElapsed]);
+});
