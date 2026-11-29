@@ -298,11 +298,16 @@ test('the 创建题组 form carries the estimate where the summary line is, only
   assert.doesNotMatch(none, /data-token-estimate/);
 });
 
-test('帮我想想 carries its own tiny estimate slot', () => {
+test('帮我想想 carries no estimate of its own: the page shows one estimate, in the sticky bar', () => {
   setUiLanguage('zh');
-  const html = render(React.createElement(GenerateAssist, { ready: true, estimate: React.createElement('i', { 'data-slot': 'estimate' }) }));
-  assert.match(html, /data-slot="estimate"/);
-  assert.doesNotMatch(render(React.createElement(GenerateAssist, { ready: true })), /data-slot/);
+  // #1753: the estimate moved to the one sticky bar, so the assist sends no second estimate even if one is handed to it.
+  const assist = render(React.createElement(GenerateAssist, { ready: true, estimate: React.createElement('i', { 'data-slot': 'estimate' }) }));
+  assert.doesNotMatch(assist, /data-slot|data-token-estimate/);
+  const data = { root: 'root', sources: [{ id: 's1', title: 'notes.md', text: 'x'.repeat(2000) }], focus: { courses: [] }, courses: [], jobs: [], model: { ready: true } };
+  const base = { data, busy: false, running: false, act() {}, call: () => Promise.resolve({}), openDraft() {}, setPage() {}, setNotice() {}, genSource: 'files', setGenSource() {},
+    gen: { kind: 'mixed', count: 10, difficulty: 'mixed', language: '中文', focus: '', role: '' }, setGen() {}, setSelectedSources() {}, setModal() {} };
+  const page = render(React.createElement(Generate, { ...base, selectedSources: ['s1'] }));
+  assert.equal((page.match(/data-token-estimate/g) || []).length, 1, 'exactly one estimate on the page, and it is the sticky bar\'s');
 });
 
 test('a case paper, a rubric answer and a lesson each carry their estimate where the action is', () => {

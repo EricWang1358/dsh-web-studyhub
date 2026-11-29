@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { performance } from "node:perf_hooks";
+import { assertCpuBudget } from "./helpers/perf-gate.mjs";
 import { StudyService } from "../lib/service.js";
 import { writesFor } from "../lib/runtime/domain-contracts.js";
 import { assistantRefusal } from "../lib/assistant-boundary.js";
@@ -69,6 +69,27 @@ test("a question is never similar to itself: not in its own draft, not as the pu
   assert.deepEqual((await service.call("draft.similar", { id: "d1" })).similar, []);
 });
 
+test("reused card IDs only exclude the published copy in the deck being edited", async (t) => {
+  const sentence = 'Explain why the window changes when the network detects {{ blank }}.';
+  const stored = (id, text) => ({ ...cloze(id, text), prompt: 'An older question about DNS' });
+  const cards = [stored('q1', sentence)];
+  const decks = [
+    { id: 'a', title: 'Transport A', course: 'Net', cards },
+    { id: 'b', title: 'Transport B', course: 'Net', cards: [stored('q1', sentence.replace('blank', 'other'))] },
+  ];
+  const newDraft = { id: 'new', title: 'New', course: 'Net', cards };
+  const editDraft = { ...newDraft, id: 'edit', editingDeckId: 'a' };
+  const service = await library(t, { drafts: [newDraft, editDraft], decks });
+
+  for (const [id, deckId] of [['new', 'a'], ['edit', 'b']]) {
+    const read = await service.call('draft.similar', { id });
+    assert.equal(read.similar.length, 1);
+    assert.equal(read.similar[0].other.deckId, deckId);
+    assert.equal(read.similar[0].other.cardId, 'q1');
+    assert.equal(read.similar[0].other.prompt, 'Explain why the window changes when the network detects ＿＿.');
+  }
+});
+
 test("draft.similar reads without writing, is declared read only and is described in the cards area for the main chat", async (t) => {
   const draft = { id: "d1", title: "草稿", course: "信息论", draftVersion: 1, cards: [quiz("a", ENTROPY), quiz("c", ENTROPY_AGAIN)] };
   const service = await library(t, { drafts: [draft] });
@@ -84,7 +105,7 @@ test("draft.similar reads without writing, is declared read only and is describe
 });
 
 /* The budget of #890: a coverage draft holds up to 500 questions and a course a few thousand. Comparing every pair took 10.6 s for 500 x 3 000
-   (measured on the issue). The target is under 300 ms on a developer machine; the limit here is loose so a busy CI runner does not fail it. */
+   (measured on the issue). The target is under 300 ms on a developer machine. */
 test("a 500-question draft against 3 000 published questions of the course is checked well inside the budget", (t) => {
   let seed = 20261110;
   const random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
@@ -99,14 +120,14 @@ test("a 500-question draft against 3 000 published questions of the course is ch
   // Some of the new questions are a published one with one character changed: the check must still find them.
   for (let i = 0; i < 50; i += 1) { const old = decks[i % 10].cards[i]; draftCards[i * 10] = { ...old, id: `n${i * 10}`, prompt: `${old.prompt.slice(0, 20)}乙${old.prompt.slice(21)}` }; }
   const state = { drafts: [{ id: "big", title: "覆盖草稿", course: "OS", draftVersion: 1, cards: draftCards }], decks, sources: [], courses: [] };
-  const stats = {}, started = performance.now();
-  const read = similarQuestions(state, "big", { stats });
-  const elapsed = performance.now() - started;
-  t.diagnostic(`500 x 3000: ${elapsed.toFixed(1)} ms, ${read.similar.length} flagged, ${stats.compared} exact checks`);
+  const { value: { read, stats }, median } = assertCpuBudget(() => {
+    const stats = {};
+    return { read: similarQuestions(state, "big", { stats }), stats };
+  }, { maxMedianMs: 3000, warmup: 1, batch: 1, label: "500 draft questions against 3000 published questions" });
+  t.diagnostic(`500 x 3000: median CPU ${median.toFixed(1)} ms, ${read.similar.length} flagged, ${stats.compared} exact checks`);
   assert.ok(read.similar.length >= 50, "every planted near-duplicate is found");
   // The index, not the clock, is what keeps this fast: only a small share of the 500 x 3 500 pairs is ever compared exactly.
   assert.ok(stats.compared < (500 * 3500) / 50, `${stats.compared} exact checks`);
-  assert.ok(elapsed < 3000, `took ${elapsed.toFixed(0)} ms`);
 });
 
 /* A harder corpus: course-like English stems built from a few frames and 40 words of one subject, so almost every stem shares many bigrams with almost
@@ -126,13 +147,13 @@ test("500 course-like English questions against 3 000 of a small vocabulary stay
   const decks = Array.from({ length: 10 }, (_, d) => ({ id: `deck${d}`, title: `Deck ${d}`, course: "OS", cards: Array.from({ length: 300 }, (_, i) => quiz(`p${d}-${i}`, stem())) }));
   const draftCards = Array.from({ length: 500 }, (_, i) => quiz(`n${i}`, i % 10 ? stem() : `x${decks[i % 10].cards[i % 300].prompt}`));
   const state = { drafts: [{ id: "big", title: "Coverage draft", course: "OS", draftVersion: 1, cards: draftCards }], decks, sources: [], courses: [] };
-  const stats = {}, started = performance.now();
-  const read = similarQuestions(state, "big", { stats });
-  const elapsed = performance.now() - started;
-  t.diagnostic(`small vocabulary, 500 x 3000: ${elapsed.toFixed(1)} ms, ${read.similar.length} flagged, ${stats.compared} exact checks of ${500 * 3500} pairs`);
+  const { value: { read, stats }, median } = assertCpuBudget(() => {
+    const stats = {};
+    return { read: similarQuestions(state, "big", { stats }), stats };
+  }, { maxMedianMs: 10000, warmup: 1, batch: 1, label: "500 draft questions against 3000 published questions with a small vocabulary" });
+  t.diagnostic(`small vocabulary, 500 x 3000: median CPU ${median.toFixed(1)} ms, ${read.similar.length} flagged, ${stats.compared} exact checks of ${500 * 3500} pairs`);
   assert.ok(draftCards.every((card, i) => i % 10 || read.similar.some((item) => item.cardId === card.id)), "every planted near-duplicate is found");
   assert.ok(stats.compared < (500 * 3500) / 3, `${stats.compared} exact checks`);
-  assert.ok(elapsed < 10000, `took ${elapsed.toFixed(0)} ms`);
 });
 
 const IMAGE = `![图 1](data:image/png;base64,${"iVBORw0KGgo".repeat(4000)})`;

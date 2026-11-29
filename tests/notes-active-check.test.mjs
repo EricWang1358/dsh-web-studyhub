@@ -142,85 +142,18 @@ test('Study notes practice bridge flag (notesPracticeBridge) merges, normalizes,
   assert.throws(() => mergePracticeSettings(undefined, { notesPracticeBridge: 1 }), /notesPracticeBridge/);
 });
 
-test('notesPracticeBridge switch in PracticePane saves true/null patches and registers its Finder entry in zh and en', async () => {
-  uiMod.setUiLanguage('zh');
-  try {
-    const input = (html, name) => html.match(new RegExp(`<input[^>]*name="${name}"[^>]*>`))?.[0] ?? '';
-    const offHtml = renderToStaticMarkup(h(uiMod.PracticePane, { data: { settings: {} }, busy: false, act: noop }));
-    assert.doesNotMatch(input(offHtml, 'notesPracticeBridge'), /checked/);
-
-    const onHtml = renderToStaticMarkup(h(uiMod.PracticePane, {
-      data: { settings: { practice: { notesPracticeBridge: true } } },
-      busy: false,
-      act: noop,
+test('the legacy notes switch is absent and Finder leads to Study notes', () => {
+  const entry = uiMod.FINDER_ENTRIES.find(item => item.id === 'notes-practice-bridge');
+  assert.equal(entry.page, 'notes');
+  for (const language of ['zh', 'en']) {
+    uiMod.setUiLanguage(language);
+    const html = renderToStaticMarkup(h(uiMod.PracticePane, {
+      data: { settings: { practice: { notesPracticeBridge: true } } }, busy: false, act: noop,
     }));
-    assert.match(input(onHtml, 'notesPracticeBridge'), /checked/);
-
-    const entry = uiMod.FINDER_ENTRIES.find((item) => item.id === 'notes-practice-bridge');
-    assert.ok(entry);
-    assert.equal(entry.area, 'practice');
-    assert.equal(entry.page, 'settings');
-    assert.deepEqual(entry.anchors, ['settings-practice']);
-
-    const mountPracticePane = ({ fail = false, practice = {} } = {}) => {
-      const calls = [];
-      const host = mountSync({ host: { capabilities: { chat: true } } });
-      const data = { settings: Object.keys(practice).length ? { practice } : {} };
-      const act = async (action, args, after, options) => {
-        calls.push([action, args, options]);
-        if (fail) throw new Error('save failed');
-        const result = { ...PRACTICE_DEFAULTS, ...args.patch };
-        await after?.(result, { isCurrent: () => true });
-        return result;
-      };
-      const renderPane = () => host.render(uiMod.PracticePane, { data, busy: false, act });
-      const findInPane = (predicate) => {
-        let found = null;
-        walkTree(renderPane(), (node) => { if (!found && predicate(node)) found = node; });
-        return found;
-      };
-      return {
-        calls,
-        getToggle: () => findInPane((node) => node.props?.name === 'notesPracticeBridge'),
-        getAlert: () => findInPane((node) => node.props?.role === 'alert'),
-      };
-    };
-
-    const okPane = mountPracticePane();
-    assert.equal(okPane.getToggle().props.checked, false);
-    await okPane.getToggle().props.onChange(true);
-    assert.deepEqual(okPane.calls[0].slice(0, 2), ['settings.practice.set', { patch: { notesPracticeBridge: true } }]);
-    assert.equal(okPane.calls[0][2]?.rethrow, true);
-    assert.equal(okPane.getToggle().props.checked, true);
-
-    await okPane.getToggle().props.onChange(false);
-    assert.deepEqual(okPane.calls[1].slice(0, 2), ['settings.practice.set', { patch: { notesPracticeBridge: null } }]);
-    assert.equal(okPane.getToggle().props.checked, false);
-
-    const failOn = mountPracticePane({ fail: true });
-    await failOn.getToggle().props.onChange(true);
-    assert.equal(failOn.calls.length, 1);
-    assert.deepEqual(failOn.calls[0].slice(0, 2), ['settings.practice.set', { patch: { notesPracticeBridge: true } }]);
-    assert.equal(failOn.getToggle().props.checked, false, 'a failed enable rolls notesPracticeBridge back to saved false');
-    assert.match(nodeText(failOn.getAlert()), /save failed/, 'a failed enable surfaces the error alert');
-
-    const failOff = mountPracticePane({ fail: true, practice: { notesPracticeBridge: true } });
-    assert.equal(failOff.getToggle().props.checked, true);
-    await failOff.getToggle().props.onChange(false);
-    assert.equal(failOff.calls.length, 1);
-    assert.deepEqual(failOff.calls[0].slice(0, 2), ['settings.practice.set', { patch: { notesPracticeBridge: null } }]);
-    assert.equal(failOff.getToggle().props.checked, true, 'a failed disable rolls notesPracticeBridge back to saved true');
-    assert.match(nodeText(failOff.getAlert()), /save failed/, 'a failed disable surfaces the error alert');
-
-    uiMod.setUiLanguage('en');
-    const enHtml = renderToStaticMarkup(h(uiMod.PracticePane, { data: { settings: {} }, busy: false, act: noop }));
-    assert.doesNotMatch(textOf(enHtml), han);
-    assert.match(enHtml, /Practise linked questions straight from Study notes/);
-    assert.doesNotMatch(uiMod.ui(entry.title), han);
-    assert.doesNotMatch(uiMod.ui(entry.what), han);
-  } finally {
-    uiMod.setUiLanguage('zh');
+    assert.doesNotMatch(html, /name="notesPracticeBridge"/);
+    if (language === 'en') assert.doesNotMatch(uiMod.ui(entry.what), han);
   }
+  uiMod.setUiLanguage('zh');
 });
 
 test('buildNotePracticeScope deduplicates refs, skips missing & archived decks, and filters list items', () => {
@@ -253,7 +186,7 @@ test('buildNotePracticeScope deduplicates refs, skips missing & archived decks, 
   assert.equal(filterNotesWithCards(list, false).length, 3);
 });
 
-test('BlogNotes keeps baseline unchanged when off, and shows filter +整套开练 bar when enabled', () => {
+test('BlogNotes shows linked-note controls on demand with or without the saved legacy flag', () => {
   const services = { call: async () => ({}), act: noop, busy: false, notify: noop, askInChat: noop, host: {}, openSettings: noop, navigate: noop, openModal: noop };
   const notesList = [
     { id: 'n-linked', title: 'Linked note', status: 'draft', cardCount: 2, courses: ['Physics'], updatedAt: '2026-11-18T02:00:00Z' },
@@ -277,16 +210,17 @@ test('BlogNotes keeps baseline unchanged when off, and shows filter +整套开�
 
   uiMod.setUiLanguage('zh');
   try {
-    // 1. Default OFF: no filter toggle & no practice bar
+    // A library with the defaults has the same context-sensitive controls.
     const offListHtml = renderToStaticMarkup(h(uiMod.StudyServicesContext.Provider, { value: services },
       h(hooklessSsr.BlogNotes, { data: offData })));
-    assert.doesNotMatch(offListHtml, /只看含关联题/);
+    assert.match(offListHtml, /只看含关联题/);
 
     const offDetailHtml = renderToStaticMarkup(h(uiMod.StudyServicesContext.Provider, { value: services },
       h(uiMod.BlogNotes, { data: offData, initialId: openNote.id, initialNote: openNote, onPracticeCards: noop })));
-    assert.doesNotMatch(offDetailHtml, /note-practice-bar|练这 2 道关联题/);
+    assert.match(offDetailHtml, /note-practice-bar/);
+    assert.equal((offDetailHtml.match(/练这 2 道关联题/g) || []).length, 1);
 
-    // 2. Opt-in ON: list shows filter toggle and switches visible list
+    // A library with a legacy true flag can filter the same rows.
     const listApp = mountSync(services);
     let tree = listApp.render(uiMod.BlogNotes, { data: onData });
     let filterBtn = null;
@@ -306,7 +240,7 @@ test('BlogNotes keeps baseline unchanged when off, and shows filter +整套开�
     assert.doesNotMatch(onListHtmlFiltered, /Plain reflection/);
     listApp.unmount();
 
-    // 3. Opt-in ON: note reader renders .note-practice-bar, skips archived card, and launches practise round on click
+    // The reader skips the archived card and starts a round with both remaining cards.
     const startedScopes = [];
     const detailApp = mountSync(services);
     const detailTree = detailApp.render(uiMod.BlogNotes, {

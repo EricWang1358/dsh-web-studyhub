@@ -391,7 +391,7 @@ export function useTermMarking({ session, reviewBodyRef, notify, call, courseNam
               return next.length === prev.length ? prev : next;
             });
           }
-          notify?.({ text: errorMessage(failure) || ui("生词保存失败，请稍后重试。"), tone: "warning" });
+          notify?.({ text: errorMessage(failure) || ui("这个生词没有保存，可以重新标记。"), tone: "warning" });
         });
     }
   }, [notify, updateCourseCache]);
@@ -450,7 +450,7 @@ export function useTermMarking({ session, reviewBodyRef, notify, call, courseNam
               return restore.length ? [...prev, ...restore] : prev;
             });
           }
-          notify?.({ text: errorMessage(failure) || ui("取消标生词失败，请稍后重试。"), tone: "warning" });
+          notify?.({ text: errorMessage(failure) || ui("没能取消生词标记，可以再试一次。"), tone: "warning" });
         });
     }
   }, [loadCourseTerms, notify, updateCourseCache]);

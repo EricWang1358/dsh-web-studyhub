@@ -73,11 +73,17 @@ describe('#1870: TUI deck/wrongbook export and wrongbook detail cloze & options 
             },
           },
           {
-            id: 'q3',
-            kind: 'quiz',
-            topic: 'Whitespace & Empty Option Text',
+            id: 'c2',
+            kind: 'cloze',
+            topic: 'Whitespace',
             prompt: 'Fallback prompt after blank cloze text',
             cloze: { text: '   ' },
+          },
+          {
+            id: 'q3',
+            kind: 'quiz',
+            topic: 'Empty Option Text',
+            prompt: 'Pick the first option.',
             options: [
               { id: 'a', text: '', correct: true },
               { id: 'b', text: 'Other', correct: false },

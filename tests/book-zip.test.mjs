@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { crc32, zipTextFiles } from '../ui/book/zip.js';
+import { assertCpuBudget } from './helpers/perf-gate.mjs';
 
 const decoder = new TextDecoder();
 
@@ -38,8 +39,9 @@ test('every file comes back as it went in, in order, Chinese names and text too'
 test('nothing in it is a surprise: no files is an empty zip, the same files make the same bytes, a big book stays quick', () => {
   assert.equal(zipTextFiles([]).length, 22);
   const files = Array.from({ length: 1200 }, (_, at) => ({ name: `${String(at).padStart(4, '0')}-h${at}.gen.md`, text: '第一段讲解。'.repeat(150) }));
-  const started = performance.now(), bytes = zipTextFiles(files);
-  assert.ok(performance.now() - started < 1500, `${Math.round(performance.now() - started)} ms`);
+  const { value: bytes } = assertCpuBudget(() => zipTextFiles(files), {
+    maxMedianMs: 1500, batch: 1, maxBatch: 4, warmup: 1, samples: 3, label: 'zip 1,200 book sections',
+  });
   assert.equal(readZip(bytes).length, 1200);
   assert.deepEqual(zipTextFiles(files.slice(0, 2)), zipTextFiles(files.slice(0, 2)));
 });

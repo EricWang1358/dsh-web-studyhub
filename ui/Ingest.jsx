@@ -1,7 +1,7 @@
 import { ui, uiFormat } from "./i18n.js";
 import React, { useState } from "react";
 import CourseField from './CourseField.jsx';
-import { Button, Combobox, SegmentedControl, Tooltip } from './components/index.js';
+import { Button, Combobox, Field, SegmentedControl, TextInput, Tooltip } from './components/index.js';
 import { handOffTip } from './hand-off/use-hand-off.js';
 import { useInjectCss } from './shared.js';
 import handOffCss from './hand-off/hand-off.css';
@@ -52,20 +52,13 @@ export default function Ingest({ data, start, onOpenSettings }) {
         {!newDeck && selectedDeck && <p className="muted">{ui('课程归属')} · {(selectedDeck.course ?? selectedDeck.folder) || ui('未分类')}</p>}
         {newDeck && <CourseField value={course} onChange={setCourse} courses={data.focus?.courses || []} />}
         {newDeck && (
-          <div className="two-col">
-            <label>{ui("题组名称")}<input
-                required
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder={ui("例如：数据结构 · 错题")}
-              />
-            </label>
-            <label>{ui("所在目录（可选）")}<input
-                value={folder}
-                onChange={(e) => setFolder(e.target.value)}
-                placeholder={ui("例如：数据结构 / 第 3 章")}
-              />
-            </label>
+          <div className="sh-field-pair">
+            <Field width="full" required label={ui("题组名称")}>
+              <TextInput value={title} onChange={event => setTitle(event.target.value)} placeholder={ui("例如：数据结构 · 错题")} />
+            </Field>
+            <Field width="full" label={ui("所在目录（可选）")}>
+              <TextInput value={folder} onChange={event => setFolder(event.target.value)} placeholder={ui("例如：数据结构 / 第 3 章")} />
+            </Field>
           </div>
         )}
       </fieldset>

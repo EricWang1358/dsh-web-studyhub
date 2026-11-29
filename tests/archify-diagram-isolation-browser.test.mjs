@@ -8,7 +8,7 @@ import { StudyService } from '../lib/service.js';
 import { buildPreview } from '../scripts/build.mjs';
 import { launchChromium, skipMissingChromium } from '../scripts/qa/browser.mjs';
 import { openPage, startLateServer } from '../scripts/qa/layout-late.mjs';
-import { revealNavRow } from '../scripts/qa/nav-reveal.mjs';
+import { revealCourseView } from '../scripts/qa/nav-reveal.mjs';
 
 /* The Archify diagram viewer (ui/SkeletonDiagrams.jsx, docs/companions.md "Threat note") is the trust boundary for HTML an outside tool wrote:
    the loaded file may only ever reach the sandboxed iframe of ui/diagram-frame.js, never the page's own DOM (that would be script execution
@@ -60,7 +60,7 @@ test('Archify diagram viewer: the loaded HTML reaches only the isolated frame, n
     await page.goto(running.server.url);
     const pagesBefore = context.pages().length;
 
-    await (await revealNavRow(page, 'skeleton')).dispatchEvent('click');
+    await (await revealCourseView(page, 'skeleton')).click();
     await page.locator('.sk-saved-item').first().click();
     await page.locator('.sk-diagrams__row').first().waitFor({ timeout: 30000 });
     const urlBefore = page.url();

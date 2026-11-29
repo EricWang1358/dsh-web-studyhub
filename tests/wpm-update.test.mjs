@@ -53,7 +53,7 @@ test('"up to date" and "cannot reach GitHub" look different (#106)', () => {
   assert.match(current, /sh-inline--success[^>]*>(?:(?!<\/div>).)*已是最新版本/s);
   assert.doesNotMatch(current, /update-status/);
   const offline = settings({ update: update({ newer: false, latest: '2.1.0', error: 'network' }) });
-  assert.match(offline, /sh-inline--warning[^>]*>(?:(?!<\/div>).)*暂时无法连接 GitHub/s);
+  assert.match(offline, /sh-inline--warning[^>]*>(?:(?!<\/div>).)*没能连接 GitHub/s);
   assert.match(offline, /sh-inline__action[^>]*>重试</);
   assert.doesNotMatch(offline, /已是最新版本/);
   assert.doesNotMatch(offline, /role="alert"/, 'a failed automatic check is a warning, not an alarm');

@@ -209,6 +209,14 @@ The transition container and the legacy authority are removed.
 
 Shared pure functions remain ordinary modules; splitting every helper is not a goal. Mutable work belongs to one runtime, which supplies named service projections to the domains that need them.
 
+### Cloze text readers
+
+- `cardStemText` in `lib/cloze-text.js` reads the current `cloze.text`, with `prompt` as the fallback. It masks blank IDs by default. Pass `{ maskBlanks: false }` when a consumer needs to align `{{id}}` markers with structured answers. Use `clozeContext` separately for a background that the practice card can show, or `cardStemWithContext` to include it in a text projection.
+- `clozePrimaryAnswers` reads the values in stored order, including older string and `text` entries. `clozeBlanks` keeps IDs and deduplicates accepted spellings per blank. `cardCurrentAnswers` also handles correct choice options. Callers choose any answer fallback and keep their own display separator. `cardClozeAnswerText` is the slash-separated projection with an `answer` fallback.
+- `cardAnswerSearchTexts` reads live cloze values and aliases or an ordinary answer and all options for scoped card search and Finder. Finder also reads legacy flashcard fields and option labels. The published notebook directory returns up to 50 matches across libraries, in order of note titles, deck titles, then questions matching by topic, objective or current stem.
+- `cardPromptKey` in `lib/domain.js` is the normalized exact duplicate key. Near-duplicate checks mask blank IDs and convert embedded images to alt text. Excluding a published copy of a draft card requires both `editingDeckId` and the matching card ID.
+- Before reveal, `publicCard` projects blank IDs and an optional `code: true` input hint. Practice uses a multiline field when a blank is marked as code or belongs to a parsed fence, without sending its expected value to the client.
+
 ### Action aliases
 
 A public action can name a higher-priority alias for an installed aggregate provider. Qualified domain operations keep their own implementations. Equal-priority aliases are registration conflicts.

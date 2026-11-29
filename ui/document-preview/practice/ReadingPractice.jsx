@@ -50,7 +50,7 @@ export default function ReadingPractice({ loop, unit = 'section', busy = false, 
       </Button>}>
       {status === 'loading' && <LoadingState className="reader-practice__status" label={ui('正在读取这几页的题…')} />}
       {(status === 'error' || status === 'unavailable') && <>
-        <p className="reader-practice__status" role="alert">{status === 'unavailable' ? ui('这个版本暂时读不到这几页的题。') : ui('没能读取这几页的题。')}</p>
+        <p className="reader-practice__status" role="alert">{status === 'unavailable' ? ui('这个版本读不到这几页的题。') : ui('没能读取这几页的题。')}</p>
         <Button size="sm" className="reader-practice__action" onClick={loop.reload}>{ui('重试')}</Button>
       </>}
       {ready && <>

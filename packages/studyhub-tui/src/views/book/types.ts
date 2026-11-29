@@ -112,6 +112,8 @@ export interface BookReadResult {
 export interface BookQaListResult {
   followupIds?: string[];
   answerCardIds?: string[];
+  answerCards?: Array<{ deckId: string; cardId: string }>;
+  followups?: Array<{ deckId: string; cardId: string; followupId: string }>;
   courses?: string[];
 }
 

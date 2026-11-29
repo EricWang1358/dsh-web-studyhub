@@ -26,7 +26,7 @@
   "查看本章全部": "Show all in chapter",
   "前置待补：{0}": "Prerequisites needed: {0}",
   "本章在当前筛选条件下没有匹配的知识点。": "No knowledge points in this chapter match the current filter.",
-  "本章暂无可下钻的子知识点。": "No nested knowledge points to drill into for this chapter.",
+  "这一章没有下一级知识点。": "This chapter has no child topics.",
   "正在生成掌握度图谱…": "Building mastery map…",
   "掌握度图谱加载失败": "Could not load mastery map",
   "当前范围还没有可展示的章节或知识点": "No chapters or knowledge points in this scope yet",

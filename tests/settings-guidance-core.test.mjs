@@ -197,7 +197,7 @@ test('ModelStatus adapts copy for Desktop without contradicting local CLI or lea
   assert.doesNotMatch(words(desktopOkZh), /密钥是否有效/);
 
   const desktopUnknownZh = render(h(m.ModelStatus, { data: unknownData, host: DESKTOP_HOST }), { host: DESKTOP_HOST });
-  assert.match(words(desktopUnknownZh), /当前暂时无法提前确认模型可用/);
+  assert.match(words(desktopUnknownZh), /模型能否使用，要到第一次调用时才能确认/);
   assert.doesNotMatch(words(desktopUnknownZh), /DSH/);
 
   const desktopOkEn = render(h(m.ModelStatus, { data: okData, host: DESKTOP_HOST }), { language: 'en', host: DESKTOP_HOST });

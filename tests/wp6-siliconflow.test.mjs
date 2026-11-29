@@ -10,6 +10,7 @@ import { addUsage, requestsOf } from "../lib/audio-usage.js";
 import { audioUsageFetch, summarizeAudioUsage } from "../lib/audio-dashboard.js";
 import { localizeAppMessage } from "../lib/application-messages.js";
 import { StudyService } from "../lib/service.js";
+import { collectCommits } from "../lib/runtime/commit-log.js";
 
 /* SiliconFlow (硅基流动) SenseVoice: a free transcription tier reachable from mainland China. It answers only { text },
    takes at most 50 MB and one hour per file, and is used for transcription only, never for text steps. */
@@ -197,8 +198,12 @@ test("an import with only SiliconFlow transcribes there, proofreads with the DSH
   const complete = async (system, prompt) => textSteps(system, prompt);
   const { service, file } = await serviceOn(t, net, { complete });
   await service.call("audio.settings.set", { siliconflowKey: SF });
-  const job = await service.call("job.wait", { jobId: (await service.call("audio.import", { path: file })).jobId, timeoutSeconds: 30 });
+  const { value: job, commits } = await collectCommits(async () => {
+    const { jobId } = await service.call("audio.import", { path: file });
+    return service.call("job.wait", { jobId, timeoutSeconds: 30 });
+  });
   assert.equal(job.status, "complete", job.stage);
+  assert.deepEqual(commits, [], "the background import's commits are not collected by its caller");
   assert.deepEqual([job.usage.siliconflow.requests, job.usage.free.requests, job.usage.paid.requests], [1, 0, 0]);
   assert.equal(job.usage.siliconflow.audioSeconds, 5);
   assert.equal(net.calls.length, 1, "text steps used the DSH model, not SiliconFlow");

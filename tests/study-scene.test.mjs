@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildCompactScene, MAX_SCENE_PROMPT_CHARS } from '../lib/study-scene.js';
+import { projectTrapLedger } from '../lib/contexts/study/trap-projection.js';
 
 test('buildCompactScene produces bounded compact scene under 4KB', () => {
   const longPrompt = 'Long question '.repeat(100);
@@ -216,6 +217,36 @@ test('#1825: buildCompactScene isolates attempts and trapLedger by deckId while 
   assert.equal(mixedScene.trapLedger.failedCount, 1);
   assert.equal(mixedScene.trapLedger.latestErrorReason, 'concept');
   assert.deepEqual(mixedScene.trapLedger.thinkingNotes, ['Legacy attempt without deckId']);
+});
+
+test('#1455-1 legacy choices are read from the matching answered entry without exposing a correct option', () => {
+  const card = { id: 'q1', kind: 'multi', prompt: 'Pick the correct answers', options: [
+    { id: 'right', text: 'Right choice', correct: true },
+    { id: 'wrong', text: 'Wrong choice', correct: false },
+    { id: 'other', text: 'Other choice', correct: false },
+  ] };
+  const oldRun = {
+    id: 'old', index: 0, closedAt: '2026-11-29T09:00:00Z', entries: [
+      { card, deckId: 'another', feedback: { selected: ['other'] } },
+      { card, deckId: 'target', feedback: { selected: ['right', 'wrong', 'unknown-option'] }, lastAttemptId: 'failed' },
+      { card, deckId: 'target', retry: true, feedback: { selected: ['other'] } },
+    ],
+  };
+  const currentRun = { id: 'current', deckId: 'target', index: 0, entries: [{ card, revealed: false }] };
+  const attempt = { id: 'failed', deckId: 'target', quiz_id: 'q1', runId: 'old', entryIndex: 0, grade: 1, timestamp: 1000 };
+  const state = { runs: [oldRun, currentRun], attempts: [attempt] };
+  const before = buildCompactScene(state);
+  assert.deepEqual(before.recentAttempts[0].selected, ['wrong']);
+  assert.deepEqual(before.trapLedger.wrongChoices, ['Wrong choice']);
+  assert.deepEqual(projectTrapLedger(state, { card, deckId: 'target' }).cue.wrongChoices, ['Wrong choice']);
+  assert.ok(Buffer.byteLength(JSON.stringify(before), 'utf8') <= 4096);
+  Object.assign(attempt, { thinkingNote: 'Changed my mind', errorReasonUpdatedAt: '2026-11-29T09:30:00Z' });
+  const refreshed = buildCompactScene(state, { sinceFingerprint: before.fingerprint });
+  assert.deepEqual(refreshed.trapLedger.thinkingNotes, ['Changed my mind']);
+  currentRun.entries[0].revealed = true;
+  assert.deepEqual(buildCompactScene(state).recentAttempts[0].selected, ['right', 'wrong', 'unknown-option']);
+  attempt.selected = ['other'];
+  assert.deepEqual(buildCompactScene(state).recentAttempts[0].selected, ['other']);
 });
 
 test('#1825: buildCompactScene reads updated cloze.text and reveals updated cloze.answers only when canRevealAnswer', () => {

@@ -24,7 +24,7 @@ export default function PagePeekView({ phase, page, total, zoom = 1, figure = fa
     else if (event.deltaY > 0) onZoom?.(-1);
   };
   return <div className="page-peek" role="dialog" aria-modal="false" aria-label={ui('原页预览')} tabIndex={-1} ref={panelRef} data-phase={phase} onKeyDown={onKeyDown}>
-    {ready && <button type="button" className="page-peek__grip page-peek__grip--nw" aria-label={ui('从左上角调整大小（也可用方向键）')} title={ui('从左上角调整大小（也可用方向键）')}
+    {ready && <Button variant="surface" className="page-peek__grip page-peek__grip--nw" aria-label={ui('从左上角调整大小（也可用方向键）')} title={ui('从左上角调整大小（也可用方向键）')}
       onPointerDown={onResizeStart?.('nw')} onKeyDown={onGripKey?.('nw')} />}
     <header className="page-peek__head" onPointerDown={onDragStart}>
       <strong className="page-peek__title">{ui('看原页')}</strong>
@@ -68,7 +68,7 @@ export default function PagePeekView({ phase, page, total, zoom = 1, figure = fa
       {ready && figure && <p className="page-peek__note">{ui('文字版不含图片：这里直接显示原文件的这一页。')}</p>}
     </div>
     {ready && <footer className="page-peek__foot">
-      <button type="button" className="page-peek__grip page-peek__grip--se" aria-label={ui('拖动调整大小（也可用方向键）')} title={ui('拖动调整大小（也可用方向键）')}
+      <Button variant="surface" className="page-peek__grip page-peek__grip--se" aria-label={ui('拖动调整大小（也可用方向键）')} title={ui('拖动调整大小（也可用方向键）')}
         onPointerDown={onResizeStart?.('se')} onKeyDown={onGripKey?.('se')} />
     </footer>}
   </div>;

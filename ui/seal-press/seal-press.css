@@ -107,14 +107,13 @@
       font-weight: var(--fw-medium);
     }
 
-    /* ── Round Completion Carved Seal Card (Review .result-page) ── */
+    /* The round seal sits at the top of the existing score card. */
     .sh-seal-card {
-      margin: var(--space-4-5) 0;
-      padding: var(--space-4-5) var(--space-5);
-      display: grid;
-      grid-template-columns: auto minmax(0, 1fr) auto;
-      gap: var(--space-4-5);
-      align-items: center;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      max-inline-size: 130px;
+      gap: var(--space-1);
     }
 
     .sh-seal-press-trigger {
@@ -146,58 +145,6 @@
       transform: rotate(-2deg);
     }
 
-    .sh-seal-card__info {
-      display: grid;
-      gap: var(--space-1-5);
-      min-width: 0;
-    }
-
-    .sh-seal-card__kicker {
-      color: var(--paper-dim);
-      font-size: var(--fs-sm);
-      font-weight: var(--fw-medium);
-      letter-spacing: 0.1em;
-      text-transform: uppercase;
-    }
-
-    .sh-seal-card__heading {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: var(--space-2-5);
-    }
-
-    .sh-seal-card__title {
-      margin: 0;
-      color: var(--paper-ink);
-      font-family: var(--font-display);
-      font-size: var(--fs-xl);
-      font-weight: var(--fw-medium);
-      line-height: var(--lh-tight);
-    }
-
-    .sh-seal-card__reason {
-      margin: 0;
-      color: var(--paper-dim);
-      font-size: var(--fs-sm);
-      line-height: var(--lh-snug);
-    }
-
-    .sh-seal-card__style-row {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: var(--space-2);
-      margin-top: var(--space-1);
-    }
-
-    .sh-seal-card__actions {
-      display: flex;
-      flex-direction: column;
-      align-items: stretch;
-      gap: var(--space-2);
-      flex: none;
-    }
   }
 
   /* ── Reduced / Off Motion Guards ── */
@@ -238,17 +185,8 @@
 
   @container study (max-width: 640px) {
     :where(.study-app, .study-seat) {
-      .sh-seal-card {
-        grid-template-columns: 1fr;
-        justify-items: start;
-        gap: var(--space-3-5);
-      }
-
-      .sh-seal-card__actions {
-        width: 100%;
-        flex-direction: row;
-        flex-wrap: wrap;
-      }
+      .sh-seal-card { max-inline-size: 100px; }
+      .sh-seal-stamp-img { inline-size: 60px; block-size: 60px; }
     }
   }
 }

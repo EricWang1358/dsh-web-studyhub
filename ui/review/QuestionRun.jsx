@@ -24,8 +24,8 @@ import { usePracticeTip } from "./use-practice-tip.js";
 import { PRACTICE_TIP, voteTipMoments } from "../guidance/practice-tips.js";
 import { reviewEntryKey } from "../async.js";
 import ModelErrorNote from "../ModelErrorNote.jsx";
-import TeachingPanel from "./TeachingPanel.jsx";
-import LazySocraticInlineDrawer, { SocraticWrongNudge, useSocraticInlineState } from "./LazySocraticInline.jsx";
+import LearningActions from "./LearningActions.jsx";
+import LazySocraticInlineDrawer, { useSocraticInlineState } from "./LazySocraticInline.jsx";
 import { describeModelError, modelReadiness, plainAssistFailure } from "../generation-status.js";
 import { readableQualityIssue } from "../quality.js";
 import { ReadingBlock, useReadingProps } from "../reading-settings/ReadingSettings.jsx";
@@ -127,7 +127,7 @@ const InlineExplanationAsk = React.memo(function InlineExplanationAsk(props) {
   return <InlineExplanationAskView {...props} />;
 });
 
-export default function QuestionRun({ session, data, coachProps, links = {}, context = {}, feedback, place: placeProp, inline = false }) {
+export default function QuestionRun({ session, data, coachProps, links = {}, context = {}, feedback, place: placeProp, inline = false, sourceInHeading = false, resourceActions }) {
   useInjectCss(reviewCss, "study-review");
   useInjectCss(coachCss, "study-coach");
   useInjectCss(companionsCss, "study-companions");
@@ -159,7 +159,7 @@ export default function QuestionRun({ session, data, coachProps, links = {}, con
   const cardPlace = placeProp !== undefined ? placeProp : fetchedPlace;
   const canOpenBookSection = run?.mode !== "exam" && !run?.complete && cardPlace?.leaf?.built === true && typeof onOpenBookSection === "function";
   // `inHeader`: the page's header already carries the way back (the review book's or the 总纲's, ui/Review.jsx), so it is not said a second time under the card.
-  const { label: contextLabel, onReturn: onReturnContext, detour, onReturnFromDetour, inHeader, tourRunning } = context;
+  const { label: contextLabel, onReturn: onReturnContext, detour, onReturnFromDetour, inHeader, originalInHeader, tourRunning } = context;
   const contextReturnLabel = inHeader ? '' : contextLabel;
   const assistTasks = data?.assist;
   // 「加入复习全书」 + autopilot hover/selection pause + assist polling + case highlights.
@@ -200,6 +200,17 @@ export default function QuestionRun({ session, data, coachProps, links = {}, con
   const besideFollowup = inlineTips && practiceTip.tip === PRACTICE_TIP.prereq;
   const tip = practiceTip.tip && <PracticeTip id={practiceTip.tip} inline={inlineTips} onClose={practiceTip.close} onShown={practiceTip.onShown} />;
   const socratic = useSocraticInlineState({ run, closeAssist, reviewBodyRef });
+  const closeInlineAsk = () => setInlineAskState({ key: entryKey, open: false });
+  const openInlineAsk = () => {
+    closeAssist();
+    socratic.close();
+    if (hasFeedback && isFeedbackHidden) {
+      if (hasSessionExplainHidden) actions.toggleHelp();
+      else setLocalExplainHidden(false);
+    }
+    setInlineAskState({ key: entryKey, open: true });
+    requestAnimationFrame(() => reviewBodyRef.current?.querySelector(".explanation-inline-ask--open")?.scrollIntoView?.({ behavior: "smooth", block: "nearest" }));
+  };
   const choiceFeedbackRef = React.useRef(null);
   const verdictFocusRef = React.useRef(null);
   const prereqListId = React.useId();
@@ -238,7 +249,8 @@ export default function QuestionRun({ session, data, coachProps, links = {}, con
   const [shortView, shortViewRef] = useShortView();
   const liveAnnouncement = useQuestionRunA11y({ entryKey, run, hasFeedback, choice, isCloze, gradeTask, autoAdvanceActive, reviewBodyRef, choiceFeedbackRef, verdictFocusRef });
   const voice = useVoiceAnswer({ session: liveSession, data, model, rubricCard, setAssistMode, setAssistText: setAssistTextForVoice });
-  const roundSteps = useRoundSteps({ session: liveSession, run, sources: data?.sources, openModal, onNote: onMakeNote, toggleFocus: toggleCardFocus, toggleSocratic: socratic.toggle, voiceKeys: voice.keys,
+  const roundSteps = useRoundSteps({ session: liveSession, run, sources: data?.sources, openModal, onNote: onMakeNote, toggleFocus: toggleCardFocus,
+    toggleSocratic: () => { closeInlineAsk(); socratic.toggle(); }, voiceKeys: voice.keys,
     focusCloze: isCloze && !run.feedback && !busy ? () => setClozeFocusTick((n) => n + 1) : undefined });
   const { caseSource, caseHighlights, saveHighlights } = useCaseHighlights({ run, data, call });
   const cardNotes = data?.noteBadges?.[cardRef(run.deckId, run.card?.id)] || [];
@@ -286,11 +298,11 @@ export default function QuestionRun({ session, data, coachProps, links = {}, con
         <ul id={prereqListId}>
           {run.prerequisites.map((p) => (
             <li key={p.deckId + p.cardId}>
-              <button className="prereq-item" disabled={busy} title={ui("只练这一道，做完回到这道题")} onClick={() => studyPrerequisites([p])}>
+              <Button variant="surface" className="prereq-item" lock={busy} title={ui("只练这一道，做完回到这道题")} onClick={() => studyPrerequisites([p], { scopeOnly: true })}>
                 <span className={"map-dot lv-" + p.level} />
                 <Markdown className="md-compact" links={false} text={p.prompt} />
                 <Icon name="arrow-right" className="prereq-go sh-icon--inline" />
-              </button>
+              </Button>
             </li>
           ))}
         </ul>
@@ -331,7 +343,7 @@ export default function QuestionRun({ session, data, coachProps, links = {}, con
                 <LazyFlowSealCue run={run} variant="header" />
               </span>
               <div>
-                <QuestionMetaBadges run={run} sources={data?.sources} cardNotes={cardNotes} onOpenNote={onOpenNote} />
+                <QuestionMetaBadges run={run} sources={data?.sources} cardNotes={cardNotes} onOpenNote={onOpenNote} sourceInHeading={sourceInHeading} />
                 {!!publicationIssues.length && !run.card.publicationUngrable &&
                   <Popover label={ui("待核对")} className="publication-mark" panelClassName="publication-mark__panel"
                     trigger={({ props, ref }) => <Button ref={ref} variant="link" size="sm" className="publication-mark__trigger" {...props}>{ui("待核对")}</Button>}>
@@ -377,10 +389,11 @@ export default function QuestionRun({ session, data, coachProps, links = {}, con
                   const enOption = enStem?.options?.find((x) => x.id === o.id);
                   const enOptionExplain = enAnswer?.options?.find((x) => x.id === o.id);
                   return (
-                    <button
+                    <Button variant="surface"
                       key={o.id}
                       style={{ "--reveal-index": i }}
-                      disabled={busy || !!run.feedback}
+                      lock={busy} disabled={!!run.feedback}
+                      aria-pressed={multiple ? !!(picked || selected.includes(o.id) || pendingSelected) : undefined}
                       aria-keyshortcuts={!run.feedback ? String(i + 1) : undefined}
                       className={
                         "option " +
@@ -423,7 +436,7 @@ export default function QuestionRun({ session, data, coachProps, links = {}, con
                           </div></div>
                         )}
                       </div>
-                    </button>
+                    </Button>
                   );
                 })}
               </div>
@@ -544,19 +557,19 @@ export default function QuestionRun({ session, data, coachProps, links = {}, con
                             // The tooltip says the key (#745); a number key answers from the session, which marks the button it named (keyGrade).
                             return (
                               <Tooltip key={grade} layer content={shortView ? shortTip : tip} anchorClassName="grade-tip">
-                                <button
+                                <Button variant="surface"
                                   className={"grade " + (grade < 3 ? "low" : grade === 3 ? "high warn" : "high") + (pressed ? " is-key-pressed" : "") + (voice.suggested === grade ? " is-suggested" : "")}
                                   data-grade={grade}
                                   aria-label={gradeAriaLabel}
                                   aria-keyshortcuts={String(grade)}
                                   data-usage="review.grade"
-                                  disabled={busy}
+                                  lock={busy}
                                   onClick={() => reviewAct("review.answer", { grade })}
                                 >
                                   <strong>{grade}</strong>
                                   <span>{label}</span>
                                   {retryHint && !shortView && <small className="grade-gap">{retryWords}</small>}
-                                </button>
+                                </Button>
                               </Tooltip>
                             );
                           })}
@@ -587,10 +600,6 @@ export default function QuestionRun({ session, data, coachProps, links = {}, con
               </Button>
             </div>
           )}
-          {run.feedback && run.mode !== "exam" && !run.complete && run.stubborn && (run.stubborn.isLeech || (answeredWrong && run.stubborn.missCount >= 2)) && (
-            <StubbornCue stubborn={run.stubborn} onAsk={() => setAssistPanel("ask", { choices: ["plain", "mistake"] })} onImprove={() => setAssistPanel("improve")} />
-          )}
-          <SocraticWrongNudge show={answeredWrong && socratic.allowed && !socratic.open && !practiceTip.claimed} entryKey={entryKey} dismissedKey={socratic.dismissedKey} onToggleSocratic={socratic.activate} onDismiss={socratic.setDismissedKey} />
           {autoAdvanceActive && (
             <div className={"question-card__autopilot" + (autoAdvancePaused ? " is-paused" : "")}
               key={"card-auto:" + (session.advanceKey || run.index)}
@@ -602,19 +611,23 @@ export default function QuestionRun({ session, data, coachProps, links = {}, con
         </div>
         <div className="review-sticky-bar" ref={barStuck ? barRoom : undefined} data-answered={run.feedback ? "true" : undefined} data-grading={barGrading ? "true" : undefined}>
           {contextReturnLabel && <Button variant="quiet" size="sm" icon="arrow-left" className="review-detour" lock={busy} onClick={onReturnContext}>{contextReturnLabel}</Button>}
-          {detour && !contextReturnLabel && <Tooltip layer content={ui("回到从信箱跳过来之前正在做的题")} anchorClassName="review-detour">
+          {!inHeader && detour && !contextReturnLabel && <Tooltip layer content={ui("回到从信箱跳过来之前正在做的题")} anchorClassName="review-detour">
             <Button variant="quiet" size="sm" icon="arrow-left" className="review-detour__button" lock={busy} onClick={onReturnFromDetour}>{uiFormat("回到之前的第 {0} 题", [detour.index + 1])}</Button></Tooltip>}
           <ReviewToolbar
             key={`${run.id}:${run.index}:${run.card?.id}`}
-            assistMode={assistMode}
+            assistMode={inlineAskOpen ? "ask" : assistMode}
             socraticOpen={socratic.open}
-            onToggleSocratic={socratic.allowed ? socratic.toggle : undefined}
             markingTerms={termMarks.marking}
             onToggleMarkTerms={termMarks.toggleMarking}
             run={run} expanded={(run.revealed || showBack) ? explain : hint} revealed={!!(run.revealed || showBack)}
+            resourceActions={resourceActions}
             onToggleHelp={actions.toggleHelp}
-            onAsk={() => setAssistMode((m) => (m === "ask" ? "" : "ask"))}
-            onImprove={() => setAssistMode((m) => (m === "improve" ? "" : "improve"))}
+            onAsk={run.mode !== "exam" && run.feedback && run.solution
+              ? () => inlineAskOpen ? closeInlineAsk() : openInlineAsk()
+              : () => setAssistMode((m) => (m === "ask" ? "" : "ask"))}
+            onImprove={() => { closeInlineAsk(); setAssistMode((m) => (m === "improve" ? "" : "improve")); }}
+            onImproveVoice={!runningTask && asksWhatTheSourceSays(run.card?.prompt)
+              ? () => setAssistPanel("improve", { text: ui(SOURCE_VOICE_FIX) }) : undefined}
             onDerive={() => setAssistMode((m) => (m === "derive" ? "" : "derive"))}
             onTermList={run.mode !== "exam" && termMarks.courseName ? openTermListDialog : undefined}
             onSlay={slayCard} onToggleFocus={run.mode !== "exam" ? toggleCardFocus : undefined}
@@ -644,13 +657,6 @@ export default function QuestionRun({ session, data, coachProps, links = {}, con
           {!assistMode && <div className="action-feedback-slot">{feedback}</div>}
         </div>
         {!besideFollowup && tip}
-        {/* A stem that asks what the source says tests memory of a document's wording, not the concept: say so and offer the fix, so the learner never has to find the words. */}
-        {!assistMode && !runningTask && run.mode !== "exam" && asksWhatTheSourceSays(run.card?.prompt) && (
-          <p className="assist-status voice-hint" role="status">
-            {ui("这道题在问「资料怎么说」，考的是背资料的措辞，不是理解或应用。")}{" "}
-            <Button variant="link" size="sm" data-usage="review.voice-fix" lock={busy} onClick={() => assistAct("improve", ui(SOURCE_VOICE_FIX))}>{ui("改成概念或情景题")}</Button>
-          </p>
-        )}
         <TermChips terms={termMarks.terms} inFlightTerms={inFlightTerms} candidates={termMarks.candidates} onRemove={termMarks.removeTerm} onMarkCandidate={termMarks.markCandidate}
           onFill={applyMarkedTerms} onTermList={run.mode !== "exam" && termMarks.courseName ? openTermListDialog : undefined}
           hasCourse={Boolean(termMarks.courseName)} running={runningTermsTasks.length > 0} />
@@ -733,7 +739,7 @@ export default function QuestionRun({ session, data, coachProps, links = {}, con
             </>}
             {run.mode !== "exam" && <ExplanationFollowup key={entryKey} run={run} readOnly cardNotes={cardNotes} deriveTip={besideFollowup ? tip : null}
               onDerive={(followupId, relation) => assistAct("derive", "", [], { relation, followupId })} deriving={!!runningTask}
-              onAskMore={(event) => { const body = event?.currentTarget?.closest?.(".review-body"); setInlineAskState({ key: entryKey, open: true }); requestAnimationFrame(() => { body?.querySelector?.(".explanation-inline-ask--open")?.scrollIntoView?.({ behavior: "smooth", block: "nearest" }); }); }}
+              onAskMore={openInlineAsk}
               bookQa={{ course: bookCourse, mode: qaToBook, onMode: setQaToBook, book, note: bookNote }}
               noteQa={onSaveQaToNote ? { savedIn: (followupId) => cardNotes.find((note) => note.qa && note.followupIds?.includes(followupId))?.noteId || "", onSave: onSaveQaToNote, onOpen: onOpenNote } : null}
               onOpenBookSection={canOpenBookSection ? () => onOpenBookSection(cardPlace) : undefined} />}
@@ -741,7 +747,8 @@ export default function QuestionRun({ session, data, coachProps, links = {}, con
               <InlineExplanationAsk key={`inline-ask:${entryKey}`} open={inlineAskOpen} hasFollowups={allFollowups.length > 0}
                 hasFeedback={!!run.feedback} entryKey={entryKey} activeEntryKeyRef={activeEntryKeyRef} model={model}
                 modelSettings={modelSettings} assistAct={assistAct}
-                onExpand={() => setInlineAskState({ key: entryKey, open: true })} onClose={() => setInlineAskState({ key: entryKey, open: false })} />
+                onExpand={openInlineAsk} onClose={closeInlineAsk}
+                onOpenSocratic={socratic.allowed ? () => { closeInlineAsk(); socratic.activate(); } : undefined} />
             )}
             {showSolution && (allFollowups.length > 0 || (run.solution?.explanation?.length || 0) >= 280) && (
               <div className="explanation-foot">
@@ -754,11 +761,17 @@ export default function QuestionRun({ session, data, coachProps, links = {}, con
             )}
           </ReadingBlock>
         )}
-        {((answeredWrong && !run.returnTo) || Boolean(run.similarFor)) && run.mode !== "exam" && !entry.teaching?.complete && (
-          <div className="post-answer-wrong-try"><LazySimilarTry session={liveSession} data={data} model={model} onModelSettings={modelSettings} /></div>
+        {!run.feedback && run.similarFor && run.mode !== "exam" && (
+          <div className="post-answer-wrong-try"><LazySimilarTry session={liveSession} data={data} model={model} onModelSettings={modelSettings} hideReturn={originalInHeader} /></div>
         )}
-        <PostAnswerDetails session={liveSession} data={data} model={model} onModelSettings={modelSettings} openModal={openModal} showSolution={showSolution} verdict={verdict} enOn={enOn} enAnswer={enAnswer} defaultOpen={!!inline} misconceptionShownAbove={answeredWrong} similarShownAbove={answeredWrong && !run.returnTo} nextDueNode={run.feedback ? <NextDue feedback={run.feedback} telemetry={run.feedbackTelemetry} whyOnly /> : null} />
-        <TeachingPanel session={liveSession} data={data} model={model} onModelSettings={modelSettings} />
+        <PostAnswerDetails session={liveSession} showSolution={showSolution} verdict={verdict} enOn={enOn} enAnswer={enAnswer} defaultOpen={!!inline}
+          misconceptionShownAbove={answeredWrong} nextDueNode={run.feedback ? <NextDue feedback={run.feedback} telemetry={run.feedbackTelemetry} whyOnly /> : null}>
+          {!run.complete && run.stubborn && (run.stubborn.isLeech || (answeredWrong && run.stubborn.missCount >= 2)) && (
+            <StubbornCue stubborn={run.stubborn} onAsk={run.solution ? openInlineAsk : () => setAssistPanel("ask", { choices: ["plain", "mistake"] })}
+              onImprove={() => setAssistPanel("improve")} />
+          )}
+        </PostAnswerDetails>
+        <LearningActions key={entryKey} session={liveSession} data={data} model={model} onModelSettings={modelSettings} openModal={openModal} hideReturn={originalInHeader} />
       </div>
       {socratic.open && <LazySocraticInlineDrawer key={`socratic:${run.deckId}:${run.card.id}`} deckId={run.deckId} cardId={run.card.id} runId={run.id} prompt={run.card.prompt || ""} topic={run.card.topic || ""} modelReady={model.ready} cardAnswered={socratic.cardAnswered} retryQueued={socratic.retryQueued} onClose={socratic.close} onCloseToQuestion={socratic.returnToQuestion} onNotify={notify} />}
     </div>

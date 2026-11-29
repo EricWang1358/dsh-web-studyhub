@@ -36,6 +36,40 @@ const afterRestart = async (t, root, paths) => {
 };
 const retry = async (service, job) => settleJob(service, (await service.call('job.control', { jobId: job.id, action: 'retry' })).attemptId);
 
+test('a restarted publication retains the learner’s reviewed-only choice when no reviewer is available', async t => {
+  const hold = gate();
+  const first = await library(t, stagedModel(), RESTART, { hold });
+  const invoke = first.service.runtime.invoke.bind(first.service.runtime);
+  first.service.runtime.invoke = async (api, action, args, services) => {
+    if (api === 'authoring.v1' && action === 'draft.publish.plan') {
+      hold.entered = true;
+      await hold.promise;
+      throw new Error('Interrupted before review');
+    }
+    return invoke(api, action, args, services);
+  };
+  await first.service.call('draft.publish.start', { ...first.args, requireReviewed: true });
+  await soon(() => hold.entered, 'the publication to reach its review');
+  const after = await afterRestart(t, first.root, RESTART);
+  hold.open();
+  const [interrupted] = await jobsOf(after.service);
+  assert.equal(interrupted.contract.status, 'interrupted');
+  const resumed = after.service.runtime.invoke.bind(after.service.runtime);
+  let checked;
+  after.service.runtime.invoke = async (api, action, args, services) => {
+    if (api === 'authoring.v1' && action === 'draft.publish') {
+      checked = args;
+      throw new Error('Stopped before writing');
+    }
+    return resumed(api, action, args, services);
+  };
+  const done = await retry(after.service, interrupted);
+  assert.match(done.stage, /Stopped before writing/);
+  assert.equal(checked.requireReviewed, true);
+  assert.deepEqual(checked.publishDecision.acceptedIds, []);
+  assert.deepEqual(checked.publishDecision.uncheckedIds, ['a', 'b']);
+});
+
 /** The point at which the write is held: before it reaches the library, or after it did (and before the job hears of it). */
 function holdWrite(service, { where, hold }) {
   const invoke = service.runtime.invoke.bind(service.runtime);

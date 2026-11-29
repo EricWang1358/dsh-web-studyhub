@@ -27,8 +27,8 @@ test('练习 is a category of the common group with its own anchor, available on
   const entry = ssr.SETTINGS_CATEGORIES.find(category => category.id === 'practice');
   assert.ok(entry);
   assert.equal(entry.group, 'common');
-  assert.equal(entry.title, '练习');
-  assert.deepEqual(entry.anchors, ['settings-practice']);
+  assert.equal(entry.title, '练习与复习节奏');
+  assert.deepEqual(entry.anchors, ['settings-practice', 'settings-data', 'settings-exam-alignment']);
   assert.equal(entry.needs, undefined);
   assert.equal(ssr.categoryForAnchor('settings-practice'), 'practice');
   assert.ok(ssr.categoriesFor({}).some(category => category.id === 'practice'));
@@ -44,7 +44,7 @@ test('nothing saved: the defaults show as the contract says, and there is nothin
   assert.doesNotMatch(input(html, 'autopilot'), /checked/);
   assert.match(input(html, 'debrief'), /checked/);
   assert.match(input(html, 'rereadMarks'), /checked/, '今日 「重读 N 段」 is on by default');
-  assert.doesNotMatch(input(html, 'wrongbookClinic'), /checked/, '错题页靶向清零处方 is off by default');
+  assert.equal(input(html, 'wrongbookClinic'), '', 'the contextual clinic has no setting');
   assert.match(html, /<option[^>]*value="20"[^>]*selected|<option[^>]*selected[^>]*value="20"/);
   assert.match(words(html), /每轮题数/);
   assert.match(words(html), /当前是 20 题一轮，新题最多 10 道/);
@@ -154,12 +154,6 @@ test('PracticePane switches save just their own practice field at once without w
   assert.equal(named(view, 'debrief').props.checked, false);
   await named(view, 'rereadMarks').props.onChange(false);
   assert.deepEqual(calls[2].slice(0, 2), ['settings.practice.set', { patch: { rereadMarks: false } }]);
-  await named(view, 'wrongbookClinic').props.onChange(true);
-  assert.deepEqual(calls[3].slice(0, 2), ['settings.practice.set', { patch: { wrongbookClinic: true } }]);
-  assert.equal(named(view, 'wrongbookClinic').props.checked, true);
-  await named(view, 'wrongbookClinic').props.onChange(false);
-  assert.deepEqual(calls[4].slice(0, 2), ['settings.practice.set', { patch: { wrongbookClinic: null } }]);
-  assert.equal(named(view, 'wrongbookClinic').props.checked, false);
   assert.equal(named(view, 'autopilot').props.checked, true, 'the earlier choice stays');
 });
 

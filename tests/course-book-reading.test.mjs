@@ -9,6 +9,7 @@ import { loadUi } from './helpers/ui-module.mjs';
 
 const ui = await loadUi(`
   export * from './ui/book/point-parts.js';
+  export { aiSummary } from './ui/book/ai-summary.js';
   export { bookSteps, stepIndexOf } from './ui/book/reading.js';
   export { tocEntries, bookRows } from './ui/book/model.js';
   export { aiBlock } from './lib/course-book-ai-text.js';`);
@@ -19,6 +20,18 @@ const zh = ['**考情** 样卷考过。', '', '**知识梳理**', '', '- 熵度�
 const en = ['**Key points**', '', '- Entropy measures disorder', '', '**Explanation**', '', 'Entropy is a measure of disorder, e.g. in a gas at 3.5 K. It never decreases.', '',
   '**Example**', '', 'Ice melts.', '', '**Sources**', '', '[^1]: [“Entropy”](studyhub://source/tb-p3)', '',
   '[Practise 5: Entropy](studyhub://practice?heading=h2&n=5) · [Questions and answers: Entropy](studyhub://qa?heading=h2)'].join('\n');
+
+test('#1846: relabelled footnotes stay with the point and are omitted from plain summaries', () => {
+  const sentence = '熵是系统无序程度的度量。[^h5g-1][^1-f1]';
+  const definitions = '[^h5g-1]: 第一项\n[^1-f1]：第二项\n[^h5m-注]: 第三项';
+  const text = `**讲解**\n${sentence}后面。\n\n**出处**\n${definitions}\n\n自写补充。`;
+  const parts = ui.splitPoint(text);
+  assert.equal(parts.parts.cites, definitions);
+  assert.equal(parts.tail, '自写补充。');
+  assert.equal(ui.citeCount(parts.parts.cites), 3);
+  assert.deepEqual(ui.firstSentence(parts.parts.explain), { text: sentence, rest: '后面。' });
+  assert.equal(ui.aiSummary('1. 熵度量无序。[^h5m-注]'), '熵度量无序。');
+});
 
 test('a generated file is cut into its labelled parts; the footer of links is off; a file without labels is one untitled part', () => {
   const parts = ui.splitPoint(zh);

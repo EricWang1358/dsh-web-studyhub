@@ -37,7 +37,11 @@ test('science settings apply, persist and run exact local tools in the real app'
   await page.addInitScript(() => { localStorage.setItem('study-ui-language', 'en'); localStorage.setItem('study-autopilot', 'off'); });
   await page.goto(server.url);
   await page.locator('[data-usage="nav.settings"]').click();
-  const open = () => page.getByRole('button', { name: 'Formulas, images and calculation tools', exact: true }).click();
+  // 公式、图片与计算工具 is a section of the 界面 category (ui/settings-groups.js).
+  const open = async () => {
+    await page.locator('.settings-nav__item[data-category="appearance"]').click();
+    await page.getByText('Formulas, images and calculation tools', { exact: true }).first().waitFor({ timeout: 30000 });
+  };
   await open();
   await page.locator('.science-preview .katex-html').waitFor();
   await pick(page, page.getByRole('combobox', { name: 'Formula size', exact: true }), '150%');

@@ -4,7 +4,9 @@ import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { build } from 'esbuild';
 import { buildPreview } from '../scripts/build.mjs';
+import { shimJsxRuntime } from '../scripts/host-react.mjs';
 import { launchChromium } from '../scripts/qa/browser.mjs';
 import { StudyService } from '../lib/service.js';
 import { openPage, settleAnimations, startLateServer } from '../scripts/qa/layout-late.mjs';
@@ -14,15 +16,16 @@ import { courseNotesMaterial } from '../lib/course-book.js';
 import { buildOutlineIndex } from '../lib/course-outline-index.js';
 import { groupSourcesByDocument } from '../lib/source-groups.js';
 import { COURSE, outlineLibrary } from './helpers/course-outline-library.mjs';
+import { pressHomeStart } from './helpers/home-start.mjs';
 
-/* The learning loop under a question in a real browser, with the preview's fake model (#1015, #1016), at 1280 and 420 px (and English at 420):
+/* The learning loop under a question in a real browser, with the preview's fake model (#1015, #1016), at 1440 and 420 px (and English at 420):
    a wrong answer → 试一道同类题 practises a similar question of the bank as a detour → its result page's 回到原题 is one click back to the question, as it
    was left, and the round's own counts did not move; 用自己的话讲一遍 checks an explanation (讲对了的 / 漏掉的 / 讲错的, 去原文看这段 opens the cited source and
    回到这道题 comes back in the dialog at 420 px; at 1280 the original opens in the 对照栏 beside the question instead) and the library keeps no words; on the 复习全书 a point's 用自己的话讲一遍 leaves 讲清楚过 ✓, which a reload keeps. Nothing scrolls
    sideways. With no similar question 生成一道变式 has the fake model write one, and 做这道变式题 (still there after a reload) practises it the same way; a
    check that fails keeps the words; without a model both stand behind the model gate. LEARNING_LOOP_SHOTS=<folder> keeps screenshots. */
 
-const RUNS = [['zh', 1280, 900], ['zh', 420, 900], ['en', 420, 900]];
+const RUNS = [['zh', 1440, 900], ['zh', 420, 900], ['en', 420, 900]];
 const SOURCE = { id: 'breaker-notes', title: 'Breaker notes', text: 'A circuit breaker opens after repeated failures and rejects calls. After a pause it lets a few trial calls through; success closes it again.' };
 const options = [{ id: 'a', text: 'yes', correct: true, explanation: 'Right.' }, { id: 'b', text: 'no', correct: false, explanation: 'Wrong.' }];
 const quiz = (id, topic, prompt) => ({ id, kind: 'quiz', topic, objective: 'Understand', prompt, hint: 'Think.', explanation: `Explanation of ${id}.`, misconception: 'A usual mix-up.',
@@ -70,25 +73,29 @@ const sideways = (page, scope) => page.evaluate(selector => {
   return { doc: document.documentElement.scrollWidth - width, wide };
 }, scope);
 const flat = overflow => overflow.doc <= 0 && overflow.wide.length === 0;
+const tabToReturn = async (page, button) => {
+  await button.and(page.locator('button:enabled')).waitFor();
+  await page.locator('.topbar .nav-menu-toggle').focus();
+  for (let step = 0; step < 8; step++) {
+    await page.keyboard.press('Tab');
+    if (await button.evaluate((element) => element === document.activeElement)) return;
+  }
+  assert.fail('The return button is reachable by Tab from the navigation menu');
+};
 const prompt = (page) => page.locator('.question-card .question').first().innerText();
 /** A page on the open round of `running` (the home's 接着做). */
 async function openRound(browser, running, { lang, width }) {
   const opened = await openPage(browser, running, { lang, width, height: 900 });
   await opened.page.goto(running.server.url);
-  // 接着做: the next-step card's, or (without a model that card asks for one) the 接着上次 card's.
-  await opened.page.getByRole('button', { name: lang === 'en' ? /^Continue/ : /^接着做/ }).first().click({ timeout: 30000 });
+  // 接着做: on the home's paper card, or (without a model the card asks for one) the first link under 其他开始方式.
+  await pressHomeStart(opened.page, lang === 'en' ? /^Continue/ : /^接着做/);
   await opened.page.locator('.question-card').waitFor({ timeout: 30000 });
   return opened;
 }
 const pendingText = async (page) => (await page.locator('.round-pending__trigger').count() && await page.locator('.round-pending__trigger').isVisible()
   ? (await page.locator('.round-pending__trigger').innerText()).trim() : '');
-const openMore = async (page) => {
-  const details = page.locator('details.post-answer-more');
-  await details.waitFor({ timeout: 30000 });
-  if (!(await details.evaluate((el) => el.open))) await details.locator('.post-answer-more__summary').click();
-};
 
-test('试一道同类题 and back in one click; 用自己的话讲一遍 on a question and on a book point (1280 and 420 px, zh and en)', { timeout: 600000 }, async (t) => {
+test('试一道同类题 and back in one click; 用自己的话讲一遍 on a question and on a book point (1440 and 420 px, zh and en)', { timeout: 600000 }, async (t) => {
   let browser;
   try { browser = await launchChromium(); } catch (error) { t.skip(`no Chromium to look with: ${String(error.message).split('\n')[0]}`); return; }
   const dist = await mkdtemp(join(tmpdir(), 'study-learning-loop-dist-'));
@@ -97,6 +104,69 @@ test('试一道同类题 and back in one click; 用自己的话讲一遍 on a qu
   const shots = process.env.LEARNING_LOOP_SHOTS;
   if (shots) await mkdir(shots, { recursive: true });
   try {
+    await t.test('Guided Study returns to the exact previous question in the same topbar slot', async () => {
+      // Deliver the chat host's session-start event to the real App. Its next session read picks up the persisted side question.
+      const previewWithGuidedDelivery = {
+        name: 'guided-preview-host',
+        setup(builder) {
+          builder.onResolve({ filter: /^\.\/host\/preview\.js$/ }, () => ({ path: 'preview-with-guided-delivery', namespace: 'guided-preview' }));
+          builder.onLoad({ filter: /.*/, namespace: 'guided-preview' }, () => ({
+            resolveDir: process.cwd(),
+            contents: `
+              import host from './ui/host/preview.js';
+              export default { ...host, takeGuidedStudy(listener) {
+                const deliver = (event) => listener(event.detail);
+                window.addEventListener('guided-test-session', deliver);
+                return () => window.removeEventListener('guided-test-session', deliver);
+              } };
+            `,
+          }));
+        },
+      };
+      const { outputFiles } = await build({
+        entryPoints: ['ui/dev.jsx'], outdir: dist, entryNames: 'guided', plugins: [shimJsxRuntime, previewWithGuidedDelivery],
+        bundle: true, platform: 'browser', format: 'iife', loader: { '.css': 'css' }, write: false,
+      });
+      const guidedScript = outputFiles.find((file) => file.path.endsWith('.js')).text;
+      for (const [index, width] of [1440, 420].entries()) {
+        const { id: deckId, cards: [original, side] } = deckOf(index);
+        const study = await running.api('study.session.start', {
+          courseId: 'SRE', scope: [{ kind: 'deck', id: deckId }], goal: { title: 'Guided review', checkItems: [] },
+        });
+        const main = await running.api('review.start', { mode: 'path', fresh: true, scope: [{ deckId, cardId: original.id }] });
+        await running.api('study.session.update', { sessionId: study.id, focus: { kind: 'card', id: original.id, deckId, runId: main.id } });
+        await running.api('study.branch.open', { sessionId: study.id, targetDeckId: deckId, targetCardId: side.id, reason: 'Related concept' });
+        const { page, context } = await openPage(browser, running, { width, height: 900 });
+        try {
+          await page.route('**/app.js', (route) => route.fulfill({ contentType: 'text/javascript', body: guidedScript }));
+          await page.goto(running.server.url);
+          await page.locator('[data-tour="home-today"]').waitFor();
+          await page.evaluate((session) => {
+            window.dispatchEvent(new window.CustomEvent('guided-test-session', { detail: session }));
+          }, study);
+          const stem = page.locator('.guided-study-card-prompt');
+          await stem.getByText(side.prompt).waitFor();
+          const back = page.locator('.topbar [data-topbar-return-slot] [data-guided-return]');
+          await back.waitFor();
+          assert.equal(await page.getByRole('button', { name: '回到原题' }).count(), 1, width + 'px: one return');
+          assert.equal(await page.locator('.guided-study-topbar [data-guided-return], [data-practice-return-chip], .context-return').count(), 0);
+          assert.ok(flat(await sideways(page, '.topbar')), width + 'px: the shared topbar fits');
+          if (width === 420) {
+            await tabToReturn(page, back);
+            await page.keyboard.press('Space');
+          } else await back.click();
+          await stem.getByText(original.prompt).waitFor();
+          await back.waitFor({ state: 'detached' });
+          const restored = await running.api('study.session.get', { sessionId: study.id });
+          assert.equal(restored.focus.runId, main.id);
+          assert.deepEqual(restored.returnPath, []);
+        } finally {
+          await context.close();
+          await running.api('study.session.end', { sessionId: study.id });
+        }
+      }
+    });
+
     await running.api('settings.practice.set', { patch: { autopilot: false, debrief: false } });
     for (const [i, [lang, width, height]] of RUNS.entries()) {
       const where = `${lang} ${width}px`, words = WORDS[lang], deck = deckOf(i), [orig, twin] = deck.cards;
@@ -105,13 +175,12 @@ test('试一道同类题 and back in one click; 用自己的话讲一遍 on a qu
       const { page, errors, context } = await openPage(browser, running, { lang, width, height });
       await page.goto(running.server.url);
       // The home's next-step card: 有一组练习没做完 → 接着做.
-      await page.locator('.next-card [data-next-action]').first().click({ timeout: 30000 });
+      await page.locator('.today-card [data-next-action]').first().click({ timeout: 30000 });
       await page.locator('.question-card').waitFor({ timeout: 30000 });
       assert.ok((await prompt(page)).includes(orig.prompt), `${where}: the round opens on the original question`);
 
-      // A wrong answer: 试一道同类题 inside the post-answer disclosure; the round's counts before the detour.
+      // A wrong answer: 试一道同类题 among the consolidation actions; the round's counts before the detour.
       await page.locator('.option', { hasText: 'no' }).click();
-      await openMore(page);
       const similar = page.locator('[data-usage="review.similar"]');
       await similar.waitFor({ timeout: 30000 });
       assert.equal((await similar.innerText()).trim(), words.similar, `${where}: the button's words`);
@@ -122,21 +191,37 @@ test('试一道同类题 and back in one click; 用自己的话讲一遍 on a qu
       assert.ok(flat(overflow), `${where}: nothing scrolls sideways under the question: ${JSON.stringify(overflow)}`);
 
       // One press: the similar question of the bank (not of this round), as a round of its own.
+      const onQuestion = (text) => page.waitForFunction((value) => (document.querySelector('.question-card .question')?.textContent || '').includes(value), text, { timeout: 30000 });
       await similar.click();
-      await page.waitForFunction((text) => (document.querySelector('.question-card .question')?.textContent || '').includes(text), twin.prompt, { timeout: 30000 });
+      await onQuestion(twin.prompt);
+      const branchBack = page.getByRole('button', { name: words.back });
+      const returnSlot = page.locator('.topbar [data-topbar-return-slot]').getByRole('button', { name: words.back });
+      await returnSlot.waitFor();
+      assert.equal(await branchBack.count(), 1, where + ': the side question has one way back');
+      assert.equal(await page.locator('[data-practice-return-chip]').count(), 0, where + ': the generic return does not duplicate it');
+      assert.ok(flat(await sideways(page, '.topbar')), where + ': the shared topbar fits');
+      if (width === 420) {
+        await tabToReturn(page, returnSlot);
+        await page.keyboard.press('Enter');
+      } else await returnSlot.click();
+      await onQuestion(orig.prompt);
+      await returnSlot.waitFor({ state: 'detached' });
+      await similar.click();
+      await onQuestion(twin.prompt);
       await page.locator('.option', { hasText: 'yes' }).click();
       await page.locator('.option.correct').first().waitFor();
       await page.locator('[data-usage="review.next"]').click();
       await page.locator('.result-page').waitFor({ timeout: 30000 });
       if (shots) await page.screenshot({ path: join(shots, `similar-result-${lang}-${width}.png`) });
       // One click back to the question as it was left: still answered, the round's own counts unchanged.
-      await page.locator('.result-page').getByRole('button', { name: words.back }).first().click();
+      assert.equal(await branchBack.count(), 1, where + ': the completed branch has one way back below the score');
+      assert.equal(await returnSlot.count(), 0);
+      await page.locator('.result-page').getByRole('button', { name: words.back }).click();
       await page.waitForFunction((text) => (document.querySelector('.question-card .question')?.textContent || '').includes(text), orig.prompt, { timeout: 30000 });
       const after = await running.api('review.get', { runId: round.id });
       assert.deepEqual([after.index, after.questions, after.answered, after.total, after.complete], [before.index, before.questions, before.answered, before.total, false],
         `${where}: the detour added nothing to the round`);
       assert.equal(await pendingText(page), chipBefore, `${where}: 「N 题待答」 says the same as before`);
-      await openMore(page);
       assert.ok(await page.locator('[data-usage="review.similar"]').isVisible(), `${where}: back on the answered question, with its tools`);
       const state = await running.api('export', {});
       assert.deepEqual(state.attempts.filter((a) => a.deckId === deck.id).map((a) => [a.quiz_id, a.grade >= 3, !!a.implicit]).sort(),
@@ -220,7 +305,6 @@ test('试一道同类题 and back in one click; 用自己的话讲一遍 on a qu
       const round = await running.api('review.start', { mode: 'path', fresh: true, ordered: true, scope: [{ deckId: VARIANT_DECK.id, cardId: vorig.id }, { deckId: VARIANT_DECK.id, cardId: vfar.id }] });
       const { page, errors, context } = await openRound(browser, running, { lang: 'zh', width: 1280 });
       await page.locator('.option', { hasText: 'no' }).click();
-      await openMore(page);
       await page.locator('[data-usage="review.similar"]').click();
       await page.locator('.similar-try__note', { hasText: '题库里没有这一轮之外的同类题' }).waitFor({ timeout: 30000 });
       await page.locator('[data-usage="review.similar-variant"]').click();
@@ -230,9 +314,8 @@ test('试一道同类题 and back in one click; 用自己的话讲一遍 on a qu
       assert.ok(written, 'the variant is a new question of the same deck');
       // A reload keeps the offer: it is read from the task list, not from the page's memory.
       await page.reload();
-      await page.locator('.next-card [data-next-action], .question-card').first().waitFor({ timeout: 30000 });
-      if (!(await page.locator('.question-card').count())) await page.locator('.next-card [data-next-action]').first().click();
-      await openMore(page);
+      await page.locator('.today-card [data-next-action], .question-card').first().waitFor({ timeout: 30000 });
+      if (!(await page.locator('.question-card').count())) await page.locator('.today-card [data-next-action]').first().click();
       await go.waitFor({ timeout: 30000 });
       await go.click();
       // (a flashcard: the prompt is on the card's face)
@@ -244,7 +327,7 @@ test('试一道同类题 and back in one click; 用自己的话讲一遍 on a qu
       await page.locator('.result-page, .question-card').first().waitFor();
       await running.api('review.end', { runId: detour.id });
       await page.goto(running.server.url);
-      await page.locator('.next-card [data-next-action]').first().click({ timeout: 30000 });
+      await page.locator('.today-card [data-next-action]').first().click({ timeout: 30000 });
       await page.locator('.question-card').waitFor({ timeout: 30000 });
       await page.route('**/api/call', async (route) => {
         let action = '';
@@ -252,7 +335,6 @@ test('试一道同类题 and back in one click; 用自己的话讲一遍 on a qu
         if (action !== 'teach.retell') return route.continue();
         return route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ ok: false, error: 'Invalid retell feedback; retry' }) });
       });
-      await openMore(page);
       await page.locator('[data-usage="review.retell"]').click();
       const input = page.locator('.retell-panel__input');
       await input.fill(SECRET);
@@ -279,7 +361,6 @@ test('试一道同类题 and back in one click; 用自己的话讲一遍 on a qu
         await previewCall(bare.server, 'review.start', { mode: 'path', fresh: true, ordered: true, scope: [{ deckId: VARIANT_DECK.id, cardId: vorig.id }, { deckId: VARIANT_DECK.id, cardId: vfar.id }] });
         const { page, errors, context } = await openRound(browser, bare, { lang: 'zh', width: 420 });
         await page.locator('.option', { hasText: 'no' }).click();
-        await openMore(page);
         await page.locator('[data-usage="review.similar"]').click();
         await page.locator('[data-usage="review.similar-variant"]').click();
         await page.locator('.similar-try [role="status"], .similar-try .sh-inline').filter({ hasText: /模型/ }).first().waitFor({ timeout: 30000 });

@@ -9,7 +9,7 @@ import { StudyService } from '../lib/service.js';
 import { createPreviewServer, previewCall } from '../scripts/preview-server.mjs';
 import { createFakeModel } from '../scripts/fake-model.mjs';
 import { launchChromium, skipMissingChromium } from '../scripts/qa/browser.mjs';
-import { revealNavRow } from '../scripts/qa/nav-reveal.mjs';
+import { revealCourseView, revealNavRow } from '../scripts/qa/nav-reveal.mjs';
 
 /* 「发给主会话」 on every place that handed over before the shared unit existed (the hand-off plan, S2b), in Chromium through the REAL host adapter
    (ui/host/workspace.jsx) and the REAL App on a real library; only DSH is faked and its conversation is wrapped in a Proxy whose submit throws.
@@ -219,7 +219,7 @@ test('发给主会话 on the places that handed over before: the shared control,
     }
 
     // ---------------- 知识骨架 ----------------
-    await go('skeleton');
+    await (await revealCourseView(page, 'skeleton')).click();
     await page.locator('.skeleton-page').waitFor({ timeout: 30000 });
     const group = page.locator('.sk-group-bar [data-hand-off="topics.group"]');
     await group.waitFor({ timeout: 30000 });

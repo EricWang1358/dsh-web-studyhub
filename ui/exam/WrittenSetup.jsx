@@ -1,7 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import { ui, uiFormat } from '../i18n.js';
 import { joinMeta } from '../format.js';
-import { Button, CheckboxInput, ErrorState, Icon, InlineMessage, SegmentedControl } from '../components/index.js';
+import { Button, CheckboxInput, ErrorState, Icon, InlineMessage, SegmentedControl, Tooltip } from '../components/index.js';
 import { LIMIT_MINUTES, limitPresets } from '../../lib/exam-timing.js';
 import { EXAM_QUESTION_COUNT } from '../../lib/limits.js';
 import { ExamSetupCard, CountField } from '../ExamShell.jsx';
@@ -23,6 +23,7 @@ function limitHint({ minutes, defaults, course }) {
 
 export default function WrittenSetup({ data, header, recent, decks, deckNames, picked, onPick, kinds, typeMode, onTypeMode, count, onCount, limit, onLimit, busy, error,
   flashOnly, onStart, onCreate, onExit }) {
+  const deckTipId = useId();
   const minutes = limit.minutes;
   const pickedTotal = kinds.quiz + kinds.multi;
   const typeAvailable = typeAvailableOf(kinds, typeMode);
@@ -83,21 +84,23 @@ export default function WrittenSetup({ data, header, recent, decks, deckNames, p
                   </div>
                 </div>
                 <ul className="es-decks">
-                  {decks.map((deck) => (
+                  {decks.map((deck, index) => (
                     <li key={deck.id}>
-                      <label className={'es-deck' + (picked.has(deck.id) ? ' is-checked' : '')}>
-                        <CheckboxInput checked={picked.has(deck.id)}
-                          onChange={(event) => onPick((previous) => {
-                            const next = new Set(previous);
-                            if (event.target.checked) next.add(deck.id); else next.delete(deck.id);
-                            return next;
-                          })} />
-                        <span className="es-deck__name">
-                          <strong title={deck.title}>{deckNames[deck.id] || deck.title}</strong>
-                          <small>{joinMeta([uiFormat('单选 {0} · 多选 {1}', [deck.examQuizCount || 0, deck.examMultiCount || 0]),
-                            deck.examTrueFalseCount ? uiFormat('判断 {0}', [deck.examTrueFalseCount]) : null])}</small>
-                        </span>
-                      </label>
+                      <Tooltip layer content={deck.title} id={`${deckTipId}-${index}`} anchorClassName="es-deck-tip">
+                        <label className={'es-deck' + (picked.has(deck.id) ? ' is-checked' : '')}>
+                          <CheckboxInput aria-describedby={`${deckTipId}-${index}`} checked={picked.has(deck.id)}
+                            onChange={(event) => onPick((previous) => {
+                              const next = new Set(previous);
+                              if (event.target.checked) next.add(deck.id); else next.delete(deck.id);
+                              return next;
+                            })} />
+                          <span className="es-deck__name">
+                            <strong>{deckNames[deck.id] || deck.title}</strong>
+                            <small>{joinMeta([uiFormat('单选 {0} · 多选 {1}', [deck.examQuizCount || 0, deck.examMultiCount || 0]),
+                              deck.examTrueFalseCount ? uiFormat('判断 {0}', [deck.examTrueFalseCount]) : null])}</small>
+                          </span>
+                        </label>
+                      </Tooltip>
                     </li>
                   ))}
                 </ul>

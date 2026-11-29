@@ -158,12 +158,7 @@ export function assertCpuBudget(
   } = {},
 ) {
   const stats = measureCpuBatched(fn, { warmup, samples, batch, cpuUsage, minBatchCpuMs, maxBatch });
-  if (Number.isFinite(maxMedianMs)) {
-    assert.ok(
-      stats.median < maxMedianMs,
-      `${label}: median CPU ${stats.median.toFixed(3)} ms (p90 ${stats.p90.toFixed(3)} ms, max ${stats.max.toFixed(3)} ms) exceeded budget < ${maxMedianMs} ms`,
-    );
-  }
+  if (Number.isFinite(maxMedianMs)) assertMedianCpuBudget(stats, maxMedianMs, label);
   let reference = null;
   if (typeof referenceFn === "function" && Number.isFinite(maxRatio)) {
     reference = measureCpuBatched(referenceFn, { warmup, samples, batch, cpuUsage, minBatchCpuMs, maxBatch });
@@ -175,5 +170,40 @@ export function assertCpuBudget(
     );
     return { ...stats, reference, ratio };
   }
+  return stats;
+}
+
+function assertMedianCpuBudget(stats, maxMedianMs, label) {
+  assert.ok(
+    stats.median < maxMedianMs,
+    `${label}: median CPU ${stats.median.toFixed(3)} ms (p90 ${stats.p90.toFixed(3)} ms, max ${stats.max.toFixed(3)} ms) exceeded budget < ${maxMedianMs} ms`,
+  );
+}
+
+/** Measure awaited operations serially, excluding child-process CPU and time spent waiting on I/O.
+ * Each fixture prepares its inputs, calls run(...inputs) once, and awaits the batch before cleanup.
+ * The CPU bracket covers the operation, and stats.value carries the fixture's return value. */
+export async function assertAsyncCpuBudget(
+  fn,
+  {
+    maxMedianMs, warmup = 1, samples = 3, batch = 1,
+    cpuUsage = process.cpuUsage, label = "operation", withFixture = run => run(),
+  },
+) {
+  let value;
+  for (let i = 0; i < warmup; i += 1) await withFixture(fn);
+  const readings = [];
+  for (let s = 0; s < samples; s += 1) {
+    value = await withFixture(async (...args) => {
+      const before = cpuUsage();
+      let result;
+      for (let b = 0; b < batch; b += 1) result = await fn(...args);
+      readings.push(cpuDeltaMs(cpuUsage(before)) / batch);
+      return result;
+    });
+    assert.equal(readings.length, s + 1, "each fixture must await one measured batch");
+  }
+  const stats = summarize(readings, value, batch);
+  assertMedianCpuBudget(stats, maxMedianMs, label);
   return stats;
 }

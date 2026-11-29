@@ -247,6 +247,7 @@ const reviewUiBundle = await loadInteractiveUi(`
   export { default as AppModalHost } from './ui/app/AppModalHost.jsx';
   export { useReviewSession, useLiveSession } from './ui/review/useReviewSession.js';
   export { default as QuestionRun } from './ui/review/QuestionRun.jsx';
+  export { LazySimilarTry } from './ui/review/LazyLearningLoop.jsx';
   export { ClozeQuestion, OpenResponseField } from './ui/review/QuestionParts.jsx';
   export { default as CoachDebrief } from './ui/CoachDebrief.jsx';
   export { ToastContext } from './ui/components/Feedback.jsx';
@@ -471,6 +472,7 @@ test('Batch 1.1 + 2.5 + 4.4 UI: QuestionRun grade groups/pending option/verdict/
     mount,
     exports: {
       QuestionRun,
+      LazySimilarTry,
       ClozeQuestion,
       CoachDebrief,
       createBusyStore,
@@ -481,6 +483,9 @@ test('Batch 1.1 + 2.5 + 4.4 UI: QuestionRun grade groups/pending option/verdict/
   } = reviewUiBundle;
 
   await withBrowserGlobals(async () => {
+    // The page scrolls its inline ask into view on the next frame (openInlineAsk, ui/review/QuestionRun.jsx); the DOM-less harness has no frame of its own.
+    const savedFrame = globalThis.requestAnimationFrame;
+    globalThis.requestAnimationFrame = (fn) => { fn(0); return 0; };
     const busyStore = createBusyStore(false);
     const toast = { show: () => {}, dismiss: () => {} };
     const study = { call: async () => ({}), act: async () => undefined, busy: false, notify: () => {}, openModal: () => {}, openSettings: () => {}, host: {} };
@@ -562,13 +567,8 @@ test('Batch 1.1 + 2.5 + 4.4 UI: QuestionRun grade groups/pending option/verdict/
 
     // 3. Answered wrong stubborn card renders .next-due--verdict (hideWhy), .stubborn-cue, SimilarTry, .explanation-inline-ask,
     //    and AssistFormPanel async race guard ignores stale resolution after card switch.
-    let resolveAssist;
-    const prereqCalls = [];
-    const raceActions = {
-      ...baseActions,
-      assistCard: () => new Promise((resolve) => { resolveAssist = resolve; }),
-      studyPrerequisites: (reqs) => { prereqCalls.push(reqs); },
-    };
+    // The assist race is checked below on its own mount (the drawer), so this card only needs the plain actions.
+    const raceActions = { ...baseActions };
     const wrongCard1 = {
       id: 'r3',
       deckId: 'd1',
@@ -586,7 +586,7 @@ test('Batch 1.1 + 2.5 + 4.4 UI: QuestionRun grade groups/pending option/verdict/
       index: 1,
       card: { id: 'q2', kind: 'quiz', topic: 'Systems', prompt: 'Card 2', options: [{ id: 'a', text: 'A' }, { id: 'b', text: 'B' }] },
     };
-    let activeWrongRun = wrongCard1;
+    const activeWrongRun = wrongCard1;
     const wrongView = mount(() => wrap(React.createElement(QuestionRun, {
       session: { run: activeWrongRun, entry: { selected: ['b'], hint: false, explain: true, response: '', clozeValues: {} }, choice: true, isCloze: false, actions: raceActions },
       data: baseData,
@@ -597,28 +597,57 @@ test('Batch 1.1 + 2.5 + 4.4 UI: QuestionRun grade groups/pending option/verdict/
       assert.ok(verdictNode, 'renders NextDue verdict badge');
       assert.doesNotMatch(textOf(verdictNode), /FSRS detail hidden in verdict/, 'verdict hides deep telemetry why');
       assert.ok(wrongView.find((n) => String(n.props?.className || '').includes('stubborn-cue')), 'renders StubbornCue for leech/stubborn card');
-      assert.ok(wrongView.find((n) => String(n.props?.className || '').includes('post-answer-wrong-try')), 'renders SimilarTry container on wrong answer');
+      // The extra ways to learn from an answered question sit in one row (ui/review/LearningActions.jsx) now; 试一道同类题 (#1015) is a lazy panel in it,
+      // so the row shows at once and the chip arrives with its chunk. What the page decides here is whether to mount the panel at all.
+      const learningRow = wrongView.find((n) => String(n.props?.className || '').includes('assist-actions'));
+      assert.ok(learningRow, 'renders the post-answer learning row on a wrong answer');
+      assert.match(textOf(learningRow), /逐步理解/);
+      assert.ok(LazySimilarTry({ session: { run: wrongCard1 }, data: baseData, model: { ready: true }, onModelSettings: () => {} }),
+        'a wrong answer mounts 试一道同类题');
+      assert.equal(LazySimilarTry({ session: { run: { ...wrongCard1, feedback: { ...wrongCard1.feedback, correct: true, grade: 4 } } }, data: baseData, model: { ready: true } }),
+        null, 'a right answer does not');
       assert.ok(wrongView.find((n) => String(n.props?.className || '').includes('explanation-inline-ask')), 'renders InlineExplanationAsk in explanation');
 
-      // Open assist form from StubbornCue, select prerequisite chip inside the form, submit, then switch card before promise resolves.
+      // 拆解这道题 opens the in-place composer once the card has an explanation (ui/review/AssistFormPanel.jsx InlineExplanationAsk).
       const askStubbornBtn = wrongView.find((n) => n.type === 'button' && textOf(n).includes('拆解这道题'));
-      assert.ok(askStubbornBtn, 'StubbornCue opens assist form');
+      assert.ok(askStubbornBtn, 'StubbornCue offers to take the question apart');
       click(askStubbornBtn);
       wrongView.rerender();
-      const assistFormOpen = wrongView.find((n) => n.type === 'form' && String(n.props?.className || '').includes('assist-form'));
-      assert.ok(assistFormOpen, 'AssistFormPanel is open');
-      const prereqChip = wrongView.find((n) => n.type === 'button' && textOf(n).includes('前置'), assistFormOpen);
-      assert.ok(prereqChip, 'AssistFormPanel renders prerequisite help chip');
-      click(prereqChip);
-      wrongView.rerender();
-      const assistForm = wrongView.find((n) => n.type === 'form' && String(n.props?.className || '').includes('assist-form'));
-      const submitPromise = assistForm.props.onSubmit({ preventDefault() {} });
-      // Switch to card 2 while assistCard is still in flight.
-      activeWrongRun = wrongCard2;
-      wrongView.rerender();
-      resolveAssist(true);
-      await submitPromise;
-      assert.equal(prereqCalls.length, 0, 'async race guard prevents stale assist completion from triggering studyPrerequisites on the new card');
+      assert.ok(wrongView.find((n) => n.type === 'form' && String(n.props?.className || '').includes('explanation-inline-ask')), 'and the composer opens in place');
+
+      // The assist drawer and its race guard are reached from 帮我弄懂 on a card whose explanation is not shown yet (no solution): its own mount carries that half.
+      let resolveDrawer;
+      const drawerPrereqs = [];
+      const drawerActions = { ...baseActions, assistCard: () => new Promise((resolve) => { resolveDrawer = resolve; }), studyPrerequisites: (reqs) => { drawerPrereqs.push(reqs); } };
+      const unsolved1 = { ...wrongCard1, solution: null };
+      let activeUnsolved = unsolved1;
+      const drawerView = mount(() => wrap(React.createElement(QuestionRun, {
+        session: { run: activeUnsolved, entry: { selected: ['b'], hint: false, explain: false, response: '', clozeValues: {} }, choice: true, isCloze: false, actions: drawerActions },
+        data: baseData,
+        place: null,
+      })));
+      try {
+        const helpBtn = drawerView.find((n) => n.type === 'button' && n.props?.['data-usage'] === 'review.help');
+        assert.ok(helpBtn, '帮我弄懂 opens the assist drawer when there is no explanation yet');
+        click(helpBtn);
+        drawerView.rerender();
+        const drawer = drawerView.find((n) => n.type === 'form' && String(n.props?.className || '').includes('assist-form'));
+        assert.ok(drawer, 'AssistFormPanel is open');
+        const prereqChip = drawerView.find((n) => n.type === 'button' && textOf(n).includes('前置'), drawer);
+        assert.ok(prereqChip, 'AssistFormPanel renders prerequisite help chip');
+        click(prereqChip);
+        drawerView.rerender();
+        const assistForm = drawerView.find((n) => n.type === 'form' && String(n.props?.className || '').includes('assist-form'));
+        const submitPromise = assistForm.props.onSubmit({ preventDefault() {} });
+        // Switch to the next card while assistCard is still in flight.
+        activeUnsolved = { ...unsolved1, index: 1, card: { ...wrongCard2.card } };
+        drawerView.rerender();
+        resolveDrawer(true);
+        await submitPromise;
+        assert.equal(drawerPrereqs.length, 0, 'async race guard prevents stale assist completion from triggering studyPrerequisites on the new card');
+      } finally {
+        drawerView.unmount();
+      }
     } finally {
       wrongView.unmount();
     }
@@ -678,6 +707,8 @@ test('Batch 1.1 + 2.5 + 4.4 UI: QuestionRun grade groups/pending option/verdict/
     } finally {
       debriefView.unmount();
     }
+    if (savedFrame === undefined) delete globalThis.requestAnimationFrame;
+    else globalThis.requestAnimationFrame = savedFrame;
   });
 });
 

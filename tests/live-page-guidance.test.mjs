@@ -59,13 +59,21 @@ test('a Chinese sentence is shown once: the polished text, with the recognised o
   const html = render(page({}));
   const first = html.match(/<article[^>]*data-segment-id="1"[\s\S]*?<\/article>/)[0];
   assert.doesNotMatch(first, /live-chinese/);
-  assert.equal((first.match(/<p/g) || []).length, 2, 'the text, and the original inside the details');
+  assert.equal((first.match(/<p(?:\s|>)/g) || []).length, 2, 'the text, and the original inside the details');
   assert.match(first, /<details class="live-correction-original"><summary>查看识别原稿<\/summary><p>原稿<\/p>/);
   const fifth = html.match(/<article[^>]*data-segment-id="5"[\s\S]*?<\/article>/)[0];
   assert.doesNotMatch(fifth, /live-chinese/, 'a Chinese sentence that also has a (copied) translation is still one text');
   assert.equal((fifth.match(/这一句的译文重复/g) || []).length, 1);
   const fourth = html.match(/<article[^>]*data-segment-id="4"[\s\S]*?<\/article>/)[0];
   assert.match(fourth, /live-chinese/, 'an English sentence keeps its translation under it');
+});
+
+test('#1161 the marker is a pressed-state control and warmup is only offered after class', () => {
+  const item = render(h(m.Sentence, { segment: segment(1, 'A transaction commits'), onToggle: noop, onMark: noop, marked: true }));
+  assert.match(item, /<button[^>]*aria-pressed="true"[^>]*>/);
+  const onWarmup = noop;
+  assert.doesNotMatch(textOf(render(page({ status: 'live' }, { onWarmup }))), /课后热身/);
+  assert.match(textOf(render(page({ status: 'ended' }, { onWarmup }))), /课后热身/);
 });
 
 test('the transcript says one text, not original above and Chinese below, for a class that is all Chinese', () => {
@@ -229,7 +237,7 @@ test('a translation that failed is a small muted line on its row, never a bold l
   const row = id => html.match(new RegExp(`<article[^>]*data-segment-id="${id}"[\\s\\S]*?</article>`))[0];
   assert.doesNotMatch(html, /译文暂不可用，可重试/);
   assert.doesNotMatch(row(4), /class="live-chinese"/);
-  assert.match(row(4), /<small class="live-zh-state" data-zh-state="error">译文暂时没有<\/small>/);
+  assert.match(row(4), /<small class="live-zh-state" data-zh-state="error">这段没能翻译<\/small>/);
   assert.match(row(6), /<small class="live-zh-state" data-zh-state="pending">正在翻译…<\/small>/);
   for (const id of [2, 3]) assert.doesNotMatch(row(id), /live-zh-state|live-chinese/);
   assert.equal((textOf(html).match(/重试失败的翻译/g) || []).length, 1, 'one page-level retry');
@@ -242,7 +250,7 @@ test('a Chinese class with failed translation states shows no retry for them', (
 
 test('English: the translation line of a row is English', () => {
   const html = render(page({ ...ENGLISH, status: 'ended', segments: [segment(4, 'A partition.', { zh: '', zhState: 'error' })], total: 1, correction: null }), 'en');
-  assert.match(textOf(html), /No translation yet/);
+  assert.match(textOf(html), /This segment could not be translated/);
   assert.doesNotMatch(textOf(html), /译文/);
 });
 

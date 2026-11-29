@@ -13,7 +13,8 @@ import {
   uiBuildMarker,
   verifyPackedWorkbenchBundle,
 } from '../scripts/ui-build-marker.mjs';
-import { buildHostClient, buildPreview } from '../scripts/build.mjs';
+import { buildHostClient, buildPreview, stylesheetText } from '../scripts/build.mjs';
+import { readText, stylesheetCommentOpenings } from '../scripts/qa/css-tools.mjs';
 import { buildDesktopUi } from '../packages/studyhub-desktop/scripts/build-ui.mjs';
 import { loadUi } from './helpers/ui-module.mjs';
 import { nativeSelects } from './helpers/native-selects.mjs';
@@ -186,6 +187,19 @@ test('standalone preview and desktop UI builds embed the same dedicated UI build
   const desktopJs = await collectJsFiles(desktopOut);
   assert.equal(assertUiBuildMarker(desktopJs, pkgVersion).expected, uiBuildMarker(pkgVersion));
   assert.throws(() => assertUiBuildMarker(desktopJs, '0.0.0-old'), /studyhub-ui@0\.0\.0-old/);
+
+  await t.test('the desktop UI ships minified stylesheets', async () => {
+    const shipped = desktopJs.map(file => file.text).join('\n');
+    const openings = stylesheetCommentOpenings();
+    assert.ok(openings.length > 200, `the stylesheets still hold comments to look for (${openings.length})`);
+    const left = openings.filter(({ words }) => shipped.includes(words));
+    assert.deepEqual(left.slice(0, 5), [], `${left.length} stylesheet comments are shipped by the desktop build`);
+
+    // The accent sheet is imported as a CSS string by the desktop entry point.
+    const accentFile = 'ui/accent.css';
+    const minifiedAccent = (await stylesheetText(readText(accentFile), accentFile)).trim();
+    assert.ok(shipped.includes(minifiedAccent), 'the desktop build still embeds the compact accent stylesheet');
+  });
 });
 
 test('ui/UpdateCenter.jsx derives UI_BUILD_MARKER and UI_BUILD_VERSION in both fallback imports and esbuild define builds', async () => {

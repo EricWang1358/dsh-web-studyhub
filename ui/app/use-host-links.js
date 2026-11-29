@@ -17,7 +17,7 @@ export function useHostLinks({ host, core, nav, session, learn, lib, rootRef, da
     let opened;
     try { opened = await act('review.get', { runId }, session.enterRun, { rethrow: true }); }
     catch (failure) { setError(failureText(failure)); throw failure; }
-    if (!opened) throw new Error(ui('正在处理上一个操作，请稍后再点一次'));
+    if (!opened) throw new Error(ui('上一个操作还没结束，等它完成后再点一次。'));
   };
   const takeHandoff = host.takeHandoff;
   useEffect(() => takeHandoff?.((runId) => handoff.current?.(runId)), [takeHandoff]);
@@ -51,7 +51,7 @@ export function useHostLinks({ host, core, nav, session, learn, lib, rootRef, da
   return useMemo(() => {
     const setActive = async (course, active, options = {}) => {
       const result = await act('course.setActive', { ...(course.id ? { id: course.id } : { name: course.name }), active, ...options }, undefined, { rethrow: true });
-      if (!result) throw new Error(ui('正在处理上一个操作，请稍后再点一次'));
+      if (!result) throw new Error(ui('上一个操作还没结束，等它完成后再点一次。'));
       const note = activeNotice(result);
       notify({ text: [note.text, note.detail].filter(Boolean).join(' '), tone: note.tone });
       return result;

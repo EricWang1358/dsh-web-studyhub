@@ -66,9 +66,9 @@ test("a cross-course hint offers one click to switch and is absent without a mat
 
 test("a model that failed to pick is said so in one muted line", () => {
   const zh = bar("zh", session({ pickedBy: "match", aiFailed: true }), resources());
-  assert.match(zh, /模型暂时不可用，已按名称匹配主题/);
-  assert.match(bar("en", session({ pickedBy: "match", aiFailed: true }), resources()), /The model is unavailable right now/);
-  assert.doesNotMatch(bar("zh", session(), resources()), /模型暂时不可用/);
+  assert.match(zh, /这次没能使用模型，已按名称匹配主题/);
+  assert.match(bar("en", session({ pickedBy: "match", aiFailed: true }), resources()), /The model was unavailable/);
+  assert.doesNotMatch(bar("zh", session(), resources()), /这次没能使用模型/);
 });
 
 test("the scope line copes with no course and with the route's batch", () => {

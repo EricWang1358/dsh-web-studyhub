@@ -16,6 +16,7 @@ import { createPreviewServer, previewCall } from "../preview-server.mjs";
 import { createFakeModel } from "../fake-model.mjs";
 import { launchChromium } from "./browser.mjs";
 import { pick } from "./pick.mjs";
+import { openQaPage, revealNavRow } from "./nav-reveal.mjs";
 import { scrubProcessEnv } from "./env.mjs";
 import { seedLibrary } from "./perf-seed.mjs";
 
@@ -23,11 +24,7 @@ const repoRoot = fileURLToPath(new URL("../../", import.meta.url));
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 const round = (value, digits = 1) => Number(Number(value).toFixed(digits));
 
-const PAGES = [
-  { id: "library", label: "学习库" }, { id: "sources", label: "资料" }, { id: "generate", label: "创建题组" }, { id: "wrongbook", label: "错题与待巩固" },
-  { id: "exam", label: "模拟考试" }, { id: "dashboard", label: "统计" }, { id: "skeleton", label: "知识骨架" }, { id: "workflows", label: "学习流" },
-  { id: "settings", label: "设置" },
-];
+const PAGES = ["library", "sources", "generate", "wrongbook", "exam", "dashboard", "skeleton", "workflows", "settings"];
 
 function parseArgs(argv) {
   const values = {};
@@ -91,41 +88,45 @@ export async function runBrowserBaseline(options = {}) {
     // First render: navigation start until the sidebar is enabled (the first snapshot arrived and rendered).
     const navigationStarted = Date.now();
     await page.goto(server.url, { waitUntil: "commit" });
-    await page.waitForFunction(() => { const button = document.querySelector('[data-tour="nav-library"]'); return !!button && !button.disabled; }, null, { timeout: 120000 });
+    await page.waitForFunction(() => {
+      const row = document.querySelector('[data-tour="nav-library"]');
+      return row ? !row.disabled : document.querySelector('.nav-menu-toggle') && window.__perf.snapshots.some(item => !item.unchanged);
+    }, null, { timeout: 120000 });
     result.firstRenderMs = Date.now() - navigationStarted;
     await sleep(1500);
     result.firstSnapshot = await page.evaluate(() => window.__perf.snapshots.find((item) => !item.unchanged) || null);
     result.afterFirstRender = { heapMb: round(await settledHeapMb(cdp)), domNodes: await page.evaluate(() => document.getElementsByTagName("*").length) };
 
-    // Every page of the sidebar.
+    // Keep measuring the legacy workflow page on builds that offer it in the sidebar.
+    await revealNavRow(page, "library");
+    const hasWorkflowRow = await page.locator('[data-tour="nav-workflows"]').count() > 0;
     result.pages = [];
-    for (const target of PAGES) {
+    for (const id of PAGES) {
+      if (id === "workflows" && !hasWorkflowRow) continue;
       const before = await metrics(cdp), longBefore = await page.evaluate(() => window.__perf.longTasks.length);
       const started = Date.now();
-      const anchor = page.locator(`[data-tour="nav-${target.id}"]`);
-      if (await anchor.count()) await anchor.first().click();
-      else await page.locator("nav").getByRole("button", { name: new RegExp(`^\\s*${target.label}`) }).first().click();
+      await openQaPage(page, id);
       await page.waitForLoadState("networkidle").catch(() => {});
       const openMs = Date.now() - started;
       await sleep(900);
       // Pages open on the current course; the worst case is every course at once.
       const scope = page.locator('.page-scope [role="combobox"]').first();
       if (await scope.count()) { await pick(page, scope, lang === "en" ? "All courses" : "全部课程").catch(() => {}); await sleep(900); }
-      if (target.id === "sources") {
+      if (id === "sources") {
         const expand = page.getByRole("button", { name: lang === "en" ? /Expand all/i : "全部展开" });
         if (await expand.count()) { await expand.first().click().catch(() => {}); await sleep(900); }
       }
       const after = await metrics(cdp);
       const longTasks = await page.evaluate((from) => window.__perf.longTasks.slice(from), longBefore);
-      result.pages.push({ page: target.id, openMs, domNodes: await page.evaluate(() => document.getElementsByTagName("*").length),
+      result.pages.push({ page: id, openMs, domNodes: await page.evaluate(() => document.getElementsByTagName("*").length),
         heapMb: round(await settledHeapMb(cdp)), longTasks: longTasks.length, longTaskMs: round(longTasks.reduce((sum, task) => sum + task.ms, 0), 0),
         scriptMs: round((after.ScriptDuration - before.ScriptDuration) * 1000, 0), layoutMs: round((after.LayoutDuration - before.LayoutDuration) * 1000, 0),
         styleMs: round((after.RecalcStyleDuration - before.RecalcStyleDuration) * 1000, 0) });
-      await page.screenshot({ path: join(out, `${target.id}.png`) });
+      await page.screenshot({ path: join(out, `${id}.png`) });
     }
 
     // Polling: the panel asks for a snapshot every 2.5 s. Idle (unchanged) first, then while a review action runs every 4 s.
-    await page.locator('[data-tour="nav-library"]').first().click();
+    await openQaPage(page, "library");
     await sleep(800);
     const idleSeconds = Number(options["idle-seconds"] ?? 15);
     let before = await metrics(cdp), polls = await page.evaluate(() => window.__perf.snapshots.length);

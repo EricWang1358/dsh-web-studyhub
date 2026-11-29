@@ -4,7 +4,7 @@ import { createOperations } from '../lib/contexts/recording/operations.js';
 
 const QUOTE = 'TCP uses three-way handshake and UDP is connectionless.';
 
-function makePorts(state, complete, deps) {
+function makePorts(state, complete) {
   const ports = {
     state: {
       root: '/lib',
@@ -14,7 +14,7 @@ function makePorts(state, complete, deps) {
     work: { captureQueues: new Map() },
     complete,
   };
-  return createOperations(ports, deps);
+  return createOperations(ports);
 }
 
 function baseState(cards = []) {
@@ -148,36 +148,22 @@ test('capture deduplicates against updated cloze.text, returns masked prompt, an
   assert.equal(differentBlank.status, 'added');
 });
 
-test('capture formats cloze.answers when answer is missing on added cloze card and updates inbox detail (#1876)', async () => {
+test('capture can link an existing cloze prerequisite but cannot create a new cloze card (#1876, #1898)', async () => {
   const dependent = makeClozeCard('c-dep', { clozeText: 'Base {{b1}} card.' });
-  const state = baseState([dependent]);
-  const fakeCaptureQuestion = async () => ({
-    deckId: 'd1',
-    newDeck: null,
-    topic: 'Transport',
-    note: null,
-    card: {
-      id: 'c-new-cloze',
-      kind: 'cloze',
-      topic: 'Transport',
-      objective: 'Identify two flags',
-      answer: '',
-      cloze: {
-        text: 'TCP uses {{b1}} and {{b2}} flags.',
-        answers: [{ id: 'b1', value: 'SYN' }, { id: 'b2', value: 'ACK' }],
-      },
-    },
-  });
-  const { handlers } = makePorts(state, async () => '{}', { captureQuestion: fakeCaptureQuestion });
+  const prerequisite = makeClozeCard('c-flags', { clozeText: 'TCP starts with the {{b1}} flag.', value: 'SYN' });
+  const state = baseState([dependent, prerequisite]);
+  const { handlers } = makePorts(state, () => assert.fail('capture should resolve this before calling a model'));
+  await assert.rejects(handlers.capture({ kind: 'cloze', question: 'Which flags establish TCP?' }), /Unknown question kind/);
   const res = await handlers.capture({
-    question: 'Which flags establish TCP?',
+    question: 'TCP starts with the ＿＿ flag.',
     requiredBy: { deckId: 'd1', cardId: 'c-dep' },
   });
-  assert.equal(res.status, 'added');
-  assert.equal(res.prompt, 'TCP uses ＿＿ and ＿＿ flags.');
-  assert.equal(res.answer, 'SYN / ACK');
+  assert.equal(res.status, 'duplicate');
+  assert.equal(res.cardId, 'c-flags');
+  assert.equal(state.decks[0].cards.length, 2);
+  assert.equal(res.prompt, 'TCP starts with the ＿＿ flag.');
   assert.equal(state.inbox.length, 1);
-  assert.equal(state.inbox[0].detail, '新增前置题：TCP uses ＿＿ and ＿＿ flags.');
+  assert.equal(state.inbox[0].detail, '新增前置题：TCP starts with the ＿＿ flag.');
 });
 
 test('ingest deduplicates against updated cloze.text and does not falsely match stale card.prompt (#1876)', async () => {
@@ -229,44 +215,19 @@ test('ingest deduplicates against updated cloze.text and does not falsely match 
   assert.equal(report.added[0].prompt, 'Old deleted UDP prompt?');
 });
 
-test('ingest handles pure cloze card with missing card.prompt without TypeError and deduplicates batch by masked stem (#1876)', async () => {
-  const state = baseState([]);
-  const fakeParseIngest = async () => ({
-    results: [
-      {
-        card: {
-          id: 'cloze-1',
-          kind: 'cloze',
-          topic: 'Transport',
-          objective: 'Pure cloze 1',
-          cloze: { text: 'Pure {{b1}} stem.', answers: [{ id: 'b1', value: 'cloze' }] },
-        },
-        errors: [],
-        inferred: false,
-        wrong: false,
-      },
-      {
-        card: {
-          id: 'cloze-2',
-          kind: 'cloze',
-          topic: 'Transport',
-          objective: 'Pure cloze 2',
-          cloze: { text: 'Pure {{x}} stem.', answers: [{ id: 'x', value: 'cloze' }] },
-        },
-        errors: [],
-        inferred: false,
-        wrong: false,
-      },
-    ],
-    ignored: [],
+test('ingest checks both a stored cloze without prompt and duplicate questions in the same batch (#1876)', async () => {
+  const existing = makeClozeCard('udp', { clozeText: 'UDP is {{b1}}.', value: 'connectionless' });
+  delete existing.prompt;
+  const state = baseState([existing]);
+  const item = { kind: 'flashcard', topic: 'Transport', objective: 'UDP delivery model', answer: 'connectionless',
+    hint: 'Think about handshakes.', explanation: 'UDP sends datagrams directly.', misconception: 'UDP opens a connection.',
+    answerFrom: 'material', quotes: [QUOTE], learner: { selected: [], wrong: false } };
+  const addedPrompt = 'How are UDP datagrams sent?';
+  const complete = async () => JSON.stringify({
+    items: ['UDP is ＿＿.', addedPrompt, addedPrompt].map(prompt => ({ ...item, prompt })), ignored: [],
   });
-  const { handlers } = makePorts(state, async () => '{}', { parseIngest: fakeParseIngest });
-  const report = await handlers.ingest({
-    deckId: 'd1',
-    text: 'Pure cloze stem in pasted material.',
-  });
-  assert.equal(report.added.length, 1);
-  assert.equal(report.added[0].prompt, 'Pure ＿＿ stem.');
-  assert.equal(report.duplicates.length, 1);
-  assert.equal(report.duplicates[0].prompt, 'Pure ＿＿ stem.');
+  const { handlers } = makePorts(state, complete);
+  const report = await handlers.ingest({ deckId: 'd1', text: QUOTE });
+  assert.deepEqual(report.added.map(row => row.prompt), [addedPrompt]);
+  assert.deepEqual(report.duplicates.map(row => row.prompt), ['UDP is ＿＿.', addedPrompt]);
 });

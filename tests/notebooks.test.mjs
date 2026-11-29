@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { publishNotebook, unpublishNotebook, listNotebooks, searchNotebooks } from "../lib/notebooks.js";
 import { workspaceLibrary } from "../lib/host.js";
 import { Store } from "../lib/store.js";
+import { CARD_KIND_LIST } from "../lib/card-kinds.js";
 
 test("concurrent registry transactions retain independent publishes and removals", async () => {
   const home = await mkdtemp(join(tmpdir(), "study-registry-race-"));
@@ -98,7 +99,7 @@ test("global notebook registry publishes, lists and unpublishes workspaces", asy
   }
 });
 
-test("searchNotebooks searches cloze.text and cloze.answers (value & accept), ignores stale prompt/answer and {{id}} markers (#1869)", async () => {
+test("notebook.search matches the current stem, topic and objective of every question kind (#1895)", async () => {
   const home = await mkdtemp(join(tmpdir(), "study-nb-cloze-home-"));
   const ws = await mkdtemp(join(tmpdir(), "study-nb-cloze-ws-"));
   const previous = process.env.DSH_HOME;
@@ -140,6 +141,11 @@ test("searchNotebooks searches cloze.text and cloze.answers (value & accept), ig
             },
             review: { due_at: new Date(Date.now() - 1000).toISOString() },
           },
+          ...CARD_KIND_LIST.filter(({ id }) => id !== "cloze").map(({ id, options }) => ({
+            id, kind: id, prompt: `Current stem for ${id}`, answer: "back-only",
+            ...(options ? { options: [{ text: "right-option-only", correct: true }, { text: "wrong-option-only", correct: false }] } : {}),
+          })),
+          { id: "legacy", kind: "cloze", prompt: "Legacy fallback stem", answer: "legacy-back-only" },
         ],
       });
       return s;
@@ -151,30 +157,66 @@ test("searchNotebooks searches cloze.text and cloze.answers (value & accept), ig
     assert.equal(byStem.items[0].cardId, "clz-edited");
     assert.equal(byStem.items[0].prompt, "Paging uses a ＿＿ table for translation.");
 
-    const byAnswer = await searchNotebooks("page_table_val");
-    assert.equal(byAnswer.items.length, 1);
-    assert.equal(byAnswer.items[0].cardId, "clz-edited");
-    assert.equal(byAnswer.items[0].prompt, "Paging uses a ＿＿ table for translation.");
-
-    const byAccept = await searchNotebooks("inverted_alias");
-    assert.equal(byAccept.items.length, 1);
-    assert.equal(byAccept.items[0].cardId, "clz-edited");
-
-    assert.deepEqual((await searchNotebooks("removed_prompt_word")).items, []);
-    assert.deepEqual((await searchNotebooks("stale_removed_answer")).items, []);
-    assert.deepEqual((await searchNotebooks("b1")).items, []);
-
     const pureByStem = await searchNotebooks("congestion control");
     assert.equal(pureByStem.items.length, 1);
     assert.equal(pureByStem.items[0].cardId, "clz-pure");
     assert.equal(pureByStem.items[0].prompt, "Congestion control uses ＿＿ window.");
 
-    assert.equal((await searchNotebooks("cwnd_value")).items.length, 1);
-    assert.equal((await searchNotebooks("congestion_window_alias")).items.length, 1);
-    assert.deepEqual((await searchNotebooks("c1")).items, []);
+    for (const { id } of CARD_KIND_LIST.filter(({ id }) => id !== "cloze")) {
+      assert.deepEqual((await searchNotebooks(`current stem for ${id}`)).items.map((row) => row.cardId), [id]);
+    }
+    for (const [term, expected] of [["OS", "clz-edited"], ["Transport", "clz-pure"], ["Legacy fallback stem", "legacy"]]) {
+      assert.deepEqual((await searchNotebooks(term)).items.map((row) => row.cardId), [expected]);
+    }
+    for (const term of ["page_table_val", "inverted_alias", "cwnd_value", "congestion_window_alias",
+      "removed_prompt_word", "stale_removed_answer", "b1", "c1", "back-only", "right-option-only", "wrong-option-only"]) {
+      assert.deepEqual((await searchNotebooks(term)).items, [], term);
+    }
   } finally {
     if (previous === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = previous;
     await rm(home, { recursive: true, force: true });
     await rm(ws, { recursive: true, force: true });
   }
+});
+
+test("notebook.search keeps title hits from later published libraries at the 50-result limit", async (t) => {
+  const home = await mkdtemp(join(tmpdir(), "study-nb-limit-"));
+  t.after(() => rm(home, { recursive: true, force: true }));
+  const previous = process.env.DSH_HOME;
+  process.env.DSH_HOME = home;
+  t.after(() => { if (previous === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = previous; });
+  const first = join(home, "first"), last = join(home, "last");
+  await new Store(first).update((s) => {
+    s.decks.push({ id: "early", title: "Practice", cards: Array.from({ length: 60 }, (_, i) => ({
+      id: `q${i}`, kind: "cloze",
+      cloze: { text: "A cache frees space by {{method}}.", answers: [{ id: "method", value: "eviction", accept: ["replacement"] }] },
+    })) });
+  });
+  await new Store(last).update((s) => {
+    s.decks.push({ id: "late", title: "Cache notes", cards: [] });
+    s.notes.push(
+      { id: "note", title: "Cache eviction", markdown: "body-only text" },
+      { id: "archived", title: "Cache appendix", archived: true },
+      { id: "history", title: "Cache history", kind: "daily-recap-history" },
+    );
+  });
+  await publishNotebook(first, first);
+  await publishNotebook(last, last);
+
+  const { items } = await searchNotebooks("CACHE");
+  assert.equal(items.length, 50);
+  assert.deepEqual(items.filter((row) => row.noteId).map((row) => [row.root, row.noteId, row.noteTitle]), [[last, "note", "Cache eviction"]]);
+  assert.deepEqual(items.filter((row) => row.deckId && !row.cardId).map((row) => [row.root, row.deckId]), [[last, "late"]]);
+  assert.deepEqual(items.filter((row) => row.cardId).map((row) => row.cardId), Array.from({ length: 48 }, (_, i) => `q${i}`));
+  assert.deepEqual((await searchNotebooks("eviction")).items.map(row => row.noteId), ["note"]);
+  assert.deepEqual((await searchNotebooks("replacement")).items, []);
+  assert.deepEqual((await searchNotebooks("body-only")).items, []);
+
+  await new Store(first).update((s) => {
+    s.decks.push(...Array.from({ length: 51 }, (_, i) => ({ id: `d${i}`, title: `Cache ${i}`, cards: [] })));
+  });
+  const crowded = (await searchNotebooks("cache")).items;
+  assert.equal(crowded.length, 50);
+  assert.equal(crowded[0].noteId, "note");
+  assert.deepEqual(crowded.slice(1).map(row => row.deckId), Array.from({ length: 49 }, (_, i) => `d${i}`));
 });

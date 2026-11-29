@@ -44,11 +44,11 @@ test('every category loads a module whose default export is a component', async 
   }
 });
 
-test('the registry gates capabilities: needs hides a category, partNeeds gates one part of it', () => {
+test('the registry gates capabilities for a category, panel or one part of a panel', () => {
   const ids = capabilities => categoriesFor(capabilities).map(category => category.id);
-  assert.ok(!ids({}).includes('audio'));
-  assert.ok(ids({ audio: true }).includes('audio'));
-  assert.ok(ids({}).includes('mineru'), 'the external Marker route does not need the audio component');
+  assert.ok(!ids({}).includes('advanced'));
+  assert.ok(ids({ system: true }).includes('advanced'));
+  assert.ok(ids({}).includes('materials'), 'the external Marker route does not need the audio component');
   assert.equal(partAvailable('mineru', 'routes', {}), false, 'the MinerU routes need the audio component, declared in the registry');
   assert.equal(partAvailable('mineru', 'routes', { audio: true }), true);
   assert.equal(partAvailable('audio', 'anything', {}), true, 'a part nobody gated is available');

@@ -1797,3 +1797,56 @@ test("#1215 scenario 4: term whose check card was deleted, archived, or slain is
     }
   }
 });
+
+test("the card counts every check question a two-layer 标生词 fill made, as the letter does, and practising them asks that many", async (t) => {
+  const f = await setupTermsFixture(t, async () =>
+    JSON.stringify({
+      ladder: [
+        makeStep({ term: "源地址", layer: 2, needs: [] }),
+        makeStep({ term: "地址前缀", layer: 2, needs: [] }),
+        makeStep({ term: "边缘路由器", layer: 2, needs: [] }),
+        makeStep({ term: "入口过滤", layer: 1, needs: ["源地址", "地址前缀"] }),
+        makeStep({ term: "BCP38", layer: 1, needs: ["边缘路由器"] }),
+      ],
+    }),
+  );
+  await f.assist.startAssist(f.ctx, {
+    root: f.root, service: f.service, sessionId: "s1", mode: "terms", ref: { deckId: "deck-1", cardId: "card-main" },
+    terms: ["入口过滤", "BCP38"], card: PARENT_CARD, deckTitle: "Network Security", language: "zh",
+  });
+  await ended(f.assist, f.root);
+  assert.equal((await f.service.store.read()).inbox[0].detail, "补了 5 个词，检查题已排到这道题前面");
+
+  const opened = await f.service.call("review.start", { mode: "path", fresh: true, scope: [{ deckId: "deck-1", cardId: "card-main" }] });
+  const view = await f.service.call("review.move", { runId: opened.id, index: opened.total - 1 });
+  assert.equal(view.card.id, "card-main");
+  assert.equal(view.prerequisites.length, 5);
+
+  const round = await f.service.call("review.start", {
+    mode: "path", fresh: true, returnTo: view.id, scope: view.prerequisites.map(({ deckId, cardId }) => ({ deckId, cardId })),
+  });
+  assert.equal(round.total, 5);
+  assert.equal(round.title, "前置题 · 5 道");
+});
+
+test("a layer-2 check question that no step lists in needs goes under the card itself instead of under nothing", async (t) => {
+  const f = await setupTermsFixture(t, async () =>
+    JSON.stringify({
+      ladder: [
+        makeStep({ term: "地址前缀", layer: 2, needs: [] }),
+        makeStep({ term: "边缘路由器", layer: 2, needs: [] }),
+        makeStep({ term: "BCP38", layer: 1, needs: ["地址前缀"] }),
+      ],
+    }),
+  );
+  await f.assist.startAssist(f.ctx, {
+    root: f.root, service: f.service, sessionId: "s1", mode: "terms", ref: { deckId: "deck-1", cardId: "card-main" },
+    terms: ["BCP38"], card: PARENT_CARD, deckTitle: "Network Security", language: "zh",
+  });
+  await ended(f.assist, f.root);
+
+  const [parent, prefixCard, routerCard, bcp38Card] = (await f.service.store.read()).decks[0].cards;
+  // The one BCP38 needs stays below it; the unlisted one hangs on the card, behind the learner's own word.
+  assert.deepEqual(parent.requires, [bcp38Card, routerCard].map((c) => ({ deckId: "deck-1", cardId: c.id })));
+  assert.deepEqual(bcp38Card.requires, [{ deckId: "deck-1", cardId: prefixCard.id }]);
+});

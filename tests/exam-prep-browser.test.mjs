@@ -13,7 +13,7 @@ import { drainLayoutStability, judgeLayoutStability } from '../scripts/qa/layout
 import { frames, holdActions, openPage, settleAnimations, until } from '../scripts/qa/layout-late.mjs';
 import { StudyService } from '../lib/service.js';
 import { library, pointList, STAMP } from './helpers/exam-prep-fixtures.mjs';
-import { revealNavRow } from '../scripts/qa/nav-reveal.mjs';
+import { revealNavRow, revealExamStep } from '../scripts/qa/nav-reveal.mjs';
 
 /* 备考补习 in the browser preview, on a seeded temporary library (the real module's point list, written to the library as the build job writes it) with the
    host's switch turned on: the sidebar entry, the list, one list opened (keyboard on the points, 看原页 opens the reader on the quote), the create form with its
@@ -22,7 +22,7 @@ import { revealNavRow } from '../scripts/qa/nav-reveal.mjs';
 const SHOTS = process.env.EXAM_PREP_SHOTS || '';
 
 /** `notes` plain text sources named 补充笔记 (a long library); `deck: false` leaves the slides and the syllabus out, so nothing is ready to use. */
-async function seed(root, { off = false, notes = 0, deck = true } = {}) {
+async function seed(root, { off = false, notes = 0, deck = true, practice = false } = {}) {
   await mkdir(root, { recursive: true });
   const service = new StudyService(root);
   await service.call('snapshot');
@@ -31,6 +31,12 @@ async function seed(root, { off = false, notes = 0, deck = true } = {}) {
     const plain = Array.from({ length: notes }, (_, index) => ({ id: `note-${index + 1}`, title: `补充笔记 · 第 ${index + 1} 周`, text: `第 ${index + 1} 周的笔记：TCP 与 UDP。`, createdAt: STAMP, courses: ['网络'], chars: 20, excerpt: '笔记' }));
     state.sources.push(...structuredClone(own), ...plain, structuredClone(pointList({ orphan: true, many: 40 })));
     if (off) state.settings.examPrep = { enabled: false }; // the learner turned the page off in Settings
+    if (practice) {
+      const question = { id: 'linked-question', kind: 'flashcard', topic: 'TCP', prompt: '说出三次握手的每一步', answer: 'SYN、SYN-ACK、ACK',
+        citations: [{ sourceId: '传输层-1', quote: '三次握手建立连接' }] };
+      state.decks.push({ id: 'linked-deck', title: '网络练习', course: '网络', cards: [question] },
+        { id: 'foreign-deck', title: '数据库练习', course: '数据库', cards: [{ ...question, id: 'foreign-question', prompt: '其他课程的问题' }] });
+    }
   });
   service.dispose?.();
 }
@@ -54,7 +60,55 @@ async function openApp(browser, running, { lang = 'zh', width = 1280, height = 9
 const overflow = page => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: join(SHOTS, `${name}.png`), fullPage: false }); };
 
-test('turned off in Settings the page has no sidebar entry and one switch there brings it back; on, it lists, opens, explains itself and builds, at 1280 and 420 px', { timeout: 900000 }, async t => {
+test('practice follows the exam point course and returns to the same point, with deck creation for a point without questions', { timeout: 240000 }, async t => {
+  let browser;
+  try { browser = await launchChromium(); } catch (error) { t.skip(`no Chromium to measure with: ${String(error.message).split('\n')[0]}`); return; }
+  const dist = await mkdtemp(join(tmpdir(), 'study-exam-practice-dist-'));
+  try {
+    await buildPreview({ outdir: dist });
+    const running = await start(dist, null, { practice: true });
+    try {
+      const { page, errors, context } = await openApp(browser, running, { width: 420 });
+      try {
+        const reviewScopes = [];
+        page.on('request', request => {
+          if (!request.url().endsWith('/api/call') || request.method() !== 'POST') return;
+          const input = request.postDataJSON();
+          if (input?.action === 'review.start') reviewScopes.push(input.args.scope);
+        });
+        await (await revealExamStep(page, 'prep')).click();
+        await page.locator('.exam-prep-row__open').first().click();
+        const point = id => page.locator(`[data-point-toggle="${id}"]`);
+        const practice = id => page.locator(`[data-point-practice="${id}"]`);
+        await point('p1').click();
+        await point('p2').click();
+        await practice('p2').getByRole('button', { name: '练关联页题目' }).click();
+        await page.getByText('说出三次握手的每一步', { exact: true }).and(page.locator(':visible')).first().waitFor({ timeout: 30000 });
+        assert.deepEqual(reviewScopes, [[{ deckId: 'linked-deck', cardId: 'linked-question' }]]);
+        await page.getByRole('button', { name: '返回备考补习', exact: true }).first().click();
+        await practice('p2').getByRole('button', { name: '练关联页题目' }).waitFor({ timeout: 30000 });
+        assert.equal(await point('p2').getAttribute('aria-expanded'), 'true');
+        assert.ok(await overflow(page) <= 0, 'the narrow checklist still fits');
+
+        await point('p4').click();
+        await practice('p4').getByRole('button', { name: '创建题组' }).click();
+        const topic = page.getByLabel('这次想练什么？', { exact: true }).first();
+        await topic.waitFor({ timeout: 30000 });
+        assert.equal(await topic.inputValue(), '拥塞控制');
+
+        await (await revealNavRow(page, 'sources')).click();
+        const documentRow = page.locator('.source-doc').filter({ has: page.locator('.source-title').filter({ hasText: '传输层' }) }).first();
+        await documentRow.locator('.source-row-actions > summary').click();
+        await documentRow.getByRole('button', { name: '练整份资料' }).click();
+        await page.getByRole('button', { name: '返回资料', exact: true }).first().click();
+        await documentRow.waitFor({ timeout: 30000 });
+        assert.deepEqual(errors, []);
+      } finally { await context.close(); }
+    } finally { await running.close(); }
+  } finally { await browser.close(); await rm(dist, { recursive: true, force: true }); }
+});
+
+test('turned off in Settings the exam entry omits prep and one switch brings it back; on, it lists, opens, explains itself and builds, at 1280 and 420 px', { timeout: 900000 }, async t => {
   let browser;
   try { browser = await launchChromium(); } catch (error) { t.skip(`no Chromium to measure with: ${String(error.message).split('\n')[0]}`); return; }
   const dist = await mkdtemp(join(tmpdir(), 'study-exam-prep-dist-'));
@@ -64,7 +118,7 @@ test('turned off in Settings the page has no sidebar entry and one switch there 
     const byDefault = await start(dist, null);
     try {
       const { page, context } = await openApp(browser, byDefault);
-      await page.locator('[data-tour="nav-examprep"]').first().waitFor({ state: 'attached', timeout: 30000 });
+      await (await revealExamStep(page, 'prep')).waitFor({ state: 'visible', timeout: 30000 });
       await context.close();
     } finally { await byDefault.close(); }
 
@@ -73,20 +127,23 @@ test('turned off in Settings the page has no sidebar entry and one switch there 
     try {
       const { page, context } = await openApp(browser, off);
       await page.locator('[data-tour="nav-sources"]').first().waitFor({ state: 'attached' });
-      assert.equal(await page.locator('[data-tour="nav-examprep"]').count(), 0, 'no sidebar entry while the learner has it off');
+      await (await revealNavRow(page, 'examhub')).click();
+      await page.locator('[data-tour="examhub-head"]').waitFor();
+      assert.equal(await page.locator('[data-usage="examhub.prep"]').count(), 0, 'the disabled step is absent');
+      assert.equal(await page.locator('.exam-hub li').count(), 2);
       await page.locator('[data-tour="nav-sources"]').first().dispatchEvent('click');
       await page.locator('.sources-page').waitFor({ timeout: 30000 });
       assert.match(await page.locator('.sources-page').innerText(), /传输层/, 'the slides are materials');
       await page.locator('aside').getByText('设置', { exact: true }).first().click();
-      await page.getByText('备考补习', { exact: true }).last().waitFor({ timeout: 30000 });
-      await page.getByText('备考补习', { exact: true }).last().click();
+      // The switch is a part of the 课程管理 category (#1753).
+      await page.locator('.settings-nav__item[data-category="courses"]').click();
       const switchOn = page.getByLabel('开启备考补习');
       await switchOn.waitFor({ timeout: 30000 });
       assert.equal(await switchOn.isChecked(), false, 'the switch shows it is off');
       await switchOn.click();
-      await page.locator('[data-tour="nav-examprep"]').first().waitFor({ state: 'attached', timeout: 30000 });
-      assert.equal(await switchOn.isChecked(), true);
+      await until(() => switchOn.isChecked(), 'the prep switch has saved');
       await shot(page, 'settings-switch');
+      await (await revealExamStep(page, 'prep')).waitFor({ state: 'visible', timeout: 30000 });
       await context.close();
     } finally { await off.close(); }
 
@@ -94,7 +151,7 @@ test('turned off in Settings the page has no sidebar entry and one switch there 
     try {
       for (const width of [1280, 420]) {
         const { page, errors, context } = await openApp(browser, on, { width });
-        await (await revealNavRow(page, 'examprep')).dispatchEvent('click');
+        await (await revealExamStep(page, 'prep')).click();
         await page.locator('.exam-prep-row').first().waitFor({ timeout: 30000 });
         await settleAnimations(page);
         await frames(page, 4);
@@ -204,7 +261,7 @@ test('turned off in Settings the page has no sidebar entry and one switch there 
         await shot(page, `form-more-${width}`);
         await page.locator('.exam-prep-more__settings button').click();
         await page.locator('.exam-prep-form').waitFor({ state: 'detached', timeout: 30000 });
-        await (await revealNavRow(page, 'examprep')).dispatchEvent('click');
+        await (await revealExamStep(page, 'prep')).click();
         await page.locator('.exam-prep-form').waitFor({ timeout: 30000 });
         assert.match(await page.locator('.exam-prep-docs__counts').innerText(), /0 份样卷/, 'the change survived the detour');
         assert.equal(await page.locator('.exam-prep-more').evaluate(element => element.open), true, 'and so did the fold');
@@ -240,7 +297,7 @@ test('a long library opens with every plain note on 不用, a plain hint while n
     try {
       for (const width of [1280, 420]) {
         const { page, context } = await openApp(browser, long, { width });
-        await (await revealNavRow(page, 'examprep')).dispatchEvent('click');
+        await (await revealExamStep(page, 'prep')).click();
         await page.locator('.exam-prep-row').first().waitFor({ timeout: 30000 });
         await page.locator('[data-usage="examprep.create"]').first().click();
         await page.locator('[data-doc]').first().waitFor({ timeout: 30000 });

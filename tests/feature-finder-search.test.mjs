@@ -30,6 +30,19 @@ test("翻译 / 译 / translate / Translation all rank the translation entry firs
   } finally { setUiLanguage("zh"); }
 });
 
+test("each grouped tool remains searchable by its old Chinese and English name", () => {
+  try {
+    for (const lang of ['zh', 'en']) {
+      setUiLanguage(lang);
+      for (const page of ['exam', 'examcoach', 'examprep', 'outline', 'book', 'skeleton', 'graph']) {
+        const entry = FINDER_ENTRIES.find(item => item.id === 'page-' + page);
+        assert.equal(entry.page, page);
+        assert.ok(ids(ui(entry.title), english).includes(entry.id), lang + ': ' + entry.title);
+      }
+    }
+  } finally { setUiLanguage('zh'); }
+});
+
 test("花费 finds 花费上限 first, and an English UI user can type the English name", () => {
   assert.equal(ids("花费")[0], "budget");
   assert.equal(ids("花费上限")[0], "budget");
@@ -119,8 +132,8 @@ test("an entry the host cannot take you to carries its reason; the others carry 
   const audio = FINDER_ENTRIES.find((entry) => entry.id === "page-audio");
   assert.match(finderAvailability(audio, { ...off, contexts: ["bank", "study"] }), /audio/, "a page whose host component is off says which one");
   assert.equal(finderAvailability(audio, off), "");
-  const setting = FINDER_ENTRIES.find((entry) => entry.id === "setting-audio");
-  assert.match(finderAvailability(setting, { ...off, contexts: ["bank"] }), /audio/);
+  const setting = FINDER_ENTRIES.find((entry) => entry.id === "setting-advanced");
+  assert.match(finderAvailability(setting, { ...off, contexts: ["bank"] }), /system/);
   assert.equal(finderAvailability(setting, off), "");
   const term = FINDER_ENTRIES.find((entry) => entry.kind === "term");
   assert.equal(finderAvailability(term, { contexts: [] }), "", "a term is never unavailable: it has nowhere to go");

@@ -1,6 +1,6 @@
 /* #487, plan A: the outline record says the lowest StudyHub that can update its book (`minReader`), and 更新全书 of a release that is too old refuses, saying so, before any model
    call and before anything is written. It protects releases that hold this check, not the ones already out: 3.4.1 run against such a record still plans an empty body (checked
-   by running that tag's code; docs/review-book.md "Rolling back" says so), which is why the home also says once to back the library up. No model, no network. */
+   by running that tag's code; docs/review-book.md "Rolling back" says so), which is why the home reminds learners with migrated books to back them up. No model, no network. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';
@@ -98,15 +98,17 @@ test('what a release before 3.5 can be told: the one record it lists as a materi
   assert.match(inventoryNotice('en', 10, 2), /before 3\.5.*do not press Update the book/i);
 });
 
-test('the home says once to back the library up: only with a book, with the folder, gone after 知道了, kept per library', async () => {
-  const ui = await loadUi(`export { default as BookBackupHint, rememberBackupSeen, backupSeen } from './ui/study-map/BookBackupHint.jsx';`);
-  const draw = (bookCourses, root = '/lib') => renderToStaticMarkup(React.createElement(ui.BookBackupHint, { bookCourses, root }));
+test('the home says once to back up a migrated library: folder, dismissal and language', async () => {
+  const ui = await loadUi(`export { default as BookBackupHint, rememberBackupSeen, backupSeen } from './ui/study-map/BookBackupHint.jsx'; export { setUiLanguage } from './ui/i18n.js';`);
+  const draw = (needed, root = '/lib') => renderToStaticMarkup(React.createElement(ui.BookBackupHint, { needed, root }));
   const storage = new Map();
   globalThis.localStorage = { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, String(value)), removeItem: key => storage.delete(key), key: at => [...storage.keys()][at] ?? null, get length() { return storage.size; } };
   globalThis.window ??= globalThis;
   try {
-    assert.equal(draw([]), '', 'no book, nothing to lose');
-    const hint = draw(['SA']);
+    ui.setUiLanguage('zh');
+    assert.equal(draw(false), '', 'a new library keeps a quiet home after its first book');
+    assert.equal(draw(undefined), '', 'a snapshot without the signal stays quiet');
+    const hint = draw(true);
     assert.match(hint, /data-book-backup/);
     assert.match(hint, /先把学习库文件夹复制一份/);
     assert.match(hint, /\/lib/);
@@ -116,7 +118,10 @@ test('the home says once to back the library up: only with a book, with the fold
     assert.doesNotMatch(hint, /title="/);
     ui.rememberBackupSeen('/lib');
     assert.equal(ui.backupSeen('/lib'), true);
-    assert.equal(draw(['SA']), '');
-    assert.match(draw(['SA'], '/other'), /data-book-backup/);
-  } finally { delete globalThis.localStorage; }
+    assert.equal(draw(true), '');
+    assert.match(draw(true, '/other'), /data-book-backup/);
+    ui.setUiLanguage('en');
+    assert.match(draw(true, '/other'), /copy the library folder/i);
+    assert.doesNotMatch(draw(true, '/other'), /[㐀-鿿]/);
+  } finally { ui.setUiLanguage('zh'); delete globalThis.localStorage; }
 });

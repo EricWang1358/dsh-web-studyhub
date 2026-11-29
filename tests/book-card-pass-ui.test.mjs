@@ -8,7 +8,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { loadUi } from './helpers/ui-module.mjs';
 
 const ui = await loadUi(`
-  export { moreItems } from './ui/book/BookMore.jsx';
+  export { bookToolItems } from './ui/book/BookMore.jsx';
   export { Menu } from './ui/components/index.js';
   export { cardPassWords } from './ui/book/use-card-pass.js';
   export { setUiLanguage } from './ui/i18n.js';`);
@@ -17,9 +17,9 @@ const item = (items, id) => items.find(entry => entry.id === id);
 const english = fn => { ui.setUiLanguage('en'); try { return fn(); } finally { ui.setUiLanguage('zh'); } };
 
 test('更多 › 整本书: 补术语卡 only while points lack cards; its Tooltip says what it does and the calls, no price', () => {
-  assert.equal(item(ui.moreItems({}), 'cards'), undefined, 'no estimate: no item');
-  assert.equal(item(ui.moreItems({ cardPass: { points: 0, calls: 0 } }), 'cards'), undefined, 'every point has its cards: no item');
-  const items = ui.moreItems({ cardPass: { points: 283, calls: 29 } }), cards = item(items, 'cards');
+  assert.equal(item(ui.bookToolItems({}), 'cards'), undefined, 'no estimate: no item');
+  assert.equal(item(ui.bookToolItems({ cardPass: { points: 0, calls: 0 } }), 'cards'), undefined, 'every point has its cards: no item');
+  const items = ui.bookToolItems({ cardPass: { points: 283, calls: 29 } }), cards = item(items, 'cards');
   assert.equal(cards.label, '补术语卡');
   assert.equal(cards.hint, undefined, 'quiet: no hint, the words are in the Tooltip');
   assert.match(cards.tip, /283 个知识点/);
@@ -27,8 +27,8 @@ test('更多 › 整本书: 补术语卡 only while points lack cards; its Toolt
   assert.match(cards.tip, /不改/, 'it says the explanations stay as they are');
   assert.doesNotMatch(cards.tip, /[$¥￥元]|price|价格|费用/i, 'calls, never prices');
   const ids = items.filter(entry => !entry.heading).map(entry => entry.id);
-  assert.ok(ids.indexOf('cards') > ids.indexOf('export') && ids.indexOf('cards') < ids.indexOf('chat'), 'in the 整本书 group');
-  const en = english(() => item(ui.moreItems({ cardPass: { points: 3, calls: 1 } }), 'cards'));
+  assert.ok(ids.includes('cards'), 'offered in Book tools');
+  const en = english(() => item(ui.bookToolItems({ cardPass: { points: 3, calls: 1 } }), 'cards'));
   assert.doesNotMatch(`${en.label} ${en.tip}`, /[㐀-鿿]/, 'every word in English');
   assert.match(en.tip, /about 1 model call/);
 });
@@ -53,19 +53,19 @@ test('Menu: an item with a tip is described by a Tooltip (aria-describedby), nev
 });
 
 test('更多 › 整本书: with every card made but some confusable pairs not compared, the same item compares them, in its own words (pairs and calls, no price)', () => {
-  const only = item(ui.moreItems({ cardPass: { points: 0, pairs: 12, calls: 2 } }), 'cards');
+  const only = item(ui.bookToolItems({ cardPass: { points: 0, pairs: 12, calls: 2 } }), 'cards');
   assert.equal(only.label, '补易混概念对照');
   assert.match(only.tip, /12 组易混概念/);
   assert.match(only.tip, /约 2 次模型调用/);
   assert.match(only.tip, /不改/);
   assert.doesNotMatch(only.tip, /[$¥￥元]|price|价格|费用/i);
-  const both = item(ui.moreItems({ cardPass: { points: 5, pairs: 3, calls: 2 } }), 'cards');
+  const both = item(ui.bookToolItems({ cardPass: { points: 5, pairs: 3, calls: 2 } }), 'cards');
   assert.equal(both.label, '补术语卡', 'cards missing: it is still the card pass');
   assert.match(both.tip, /5 个知识点没有术语卡/);
   assert.match(both.tip, /3 组易混概念/);
-  const quiet = item(ui.moreItems({ cardPass: { points: 5, pairs: 0, calls: 1 } }), 'cards');
+  const quiet = item(ui.bookToolItems({ cardPass: { points: 5, pairs: 0, calls: 1 } }), 'cards');
   assert.doesNotMatch(quiet.tip, /易混/, 'nothing to compare yet: not mentioned');
-  const en = english(() => [item(ui.moreItems({ cardPass: { points: 0, pairs: 12, calls: 2 } }), 'cards'), item(ui.moreItems({ cardPass: { points: 5, pairs: 3, calls: 2 } }), 'cards')]);
+  const en = english(() => [item(ui.bookToolItems({ cardPass: { points: 0, pairs: 12, calls: 2 } }), 'cards'), item(ui.bookToolItems({ cardPass: { points: 5, pairs: 3, calls: 2 } }), 'cards')]);
   for (const each of en) assert.doesNotMatch(`${each.label} ${each.tip}`, /[㐀-鿿]/, 'every word in English');
   assert.match(en[0].tip, /12 confusable pairs/);
 });

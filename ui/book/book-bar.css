@@ -226,6 +226,21 @@
       font-weight: var(--fw-medium);
       overflow-wrap: anywhere;
     }
+    .book-more__tools {
+      display: grid;
+      gap: var(--space-1);
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    .book-more__tool {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: var(--space-1) var(--space-2);
+      color: var(--text-muted);
+      font-size: var(--fs-sm);
+    }
     .book-page[data-narrow] .book-bar__word {
       display: none;
     }

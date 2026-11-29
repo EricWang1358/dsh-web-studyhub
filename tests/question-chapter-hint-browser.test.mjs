@@ -11,14 +11,18 @@ import { followupDigest } from '../lib/followup.js';
 import { buildPreview } from '../scripts/build.mjs';
 import { createPreviewServer, previewCall } from '../scripts/preview-server.mjs';
 import { createFakeModel } from '../scripts/fake-model.mjs';
-import { launchChromium } from '../scripts/qa/browser.mjs';
+import { launchChromium, skipMissingChromium } from '../scripts/qa/browser.mjs';
 import { scrubProcessEnv } from '../scripts/qa/env.mjs';
-import { revealNavRow } from '../scripts/qa/nav-reveal.mjs';
-import { openPage, settleAnimations, startLateServer, until } from '../scripts/qa/layout-late.mjs';
+import { revealNavRow, revealExamStep } from '../scripts/qa/nav-reveal.mjs';
+import { holdActions, openPage, settleAnimations, startLateServer, until } from '../scripts/qa/layout-late.mjs';
+import { pressHomeStart } from './helpers/home-start.mjs';
+import { isMarking } from './helpers/mark-terms.mjs';
 
 const SHOTS = process.env.CHAPTER_HINT_SHOTS || '';
 const COURSE = 'Systems';
 const REFUSED = /Failed to load resource: the server responded with a status of 400/;
+const BACK_ANSWER = '.flip-back[aria-hidden="false"] .flash-prompt';
+const FIRST_ANSWER_TERM = '底层前置';
 
 function libraryFixtures(lang) {
   const en = lang === 'en';
@@ -147,6 +151,9 @@ async function seedLibrary(root, lang) {
 }
 
 async function dragPhrase(page, rootSelector, phrase, occurrence = 0) {
+  // A revealed face can have a spinner in the answer slot until review.reveal returns.
+  await page.locator(rootSelector).filter({ hasText: phrase }).waitFor({ timeout: 10000 });
+  await settleAnimations(page);
   const pt = await page.evaluate(
     ([sel, target, occ]) => {
       const root = document.querySelector(sel);
@@ -201,7 +208,7 @@ async function takeShot(page, name) {
     (CI run 45918312676 gave only the locator, so nothing told whether the page was blank, still loading or in another state). */
 async function startToday(page, errors) {
   try {
-    await page.locator('[data-usage="home.start"]').first().click({ timeout: 30000 });
+    await pressHomeStart(page);
   } catch (error) {
     const shown = await page.locator('body').innerText({ timeout: 2000 }).catch(() => '(unreadable)');
     error.message += `
@@ -216,11 +223,25 @@ async function chooseMore(page, item) {
   await page.getByRole('menuitem', { name: item }).click();
 }
 
+/* 标生词 moved into the toolbar's 更多 (#1752). Its item is a menuitemcheckbox (aria-checked), and choosing it closes the menu. */
+async function enableTermMarking(page) {
+  const trigger = page.locator('.review-more-trigger');
+  await trigger.waitFor({ timeout: 15000 });
+  if (!(await isMarking(page))) {
+    const item = page.locator('[role="menu"] [data-usage="review.terms"]');
+    // This runs with the CPU throttled and the first answer still on its way, so the toolbar can settle after the click: a menu opened then shut (a scroll
+    // moves its trigger) is asked again rather than waited out once.
+    for (let attempt = 0; attempt < 8 && !(await item.isVisible().catch(() => false)); attempt += 1) {
+      await trigger.click({ timeout: 5000 }).catch(() => {});
+      await item.waitFor({ state: 'visible', timeout: 1500 }).catch(() => {});
+    }
+    await item.click({ timeout: 10000 });
+  }
+  await page.locator('.review-body.is-marking').waitFor({ state: 'attached', timeout: 15000 });
+}
+
 async function triggerTermsFill(page, { rootSelector, phrase, expectedFollowups = 1 }) {
-  const termsBtn = page.locator('[data-usage="review.terms"]');
-  await termsBtn.waitFor({ timeout: 15000 });
-  if ((await termsBtn.getAttribute('aria-pressed')) !== 'true') await termsBtn.click();
-  await settleAnimations(page);
+  await enableTermMarking(page);
   await dragPhrase(page, rootSelector, phrase, 0);
   await page.locator('.term-strip__fill').waitFor({ timeout: 10000 });
   await page.keyboard.press('Escape');
@@ -233,21 +254,50 @@ async function triggerTermsFill(page, { rootSelector, phrase, expectedFollowups 
   );
 }
 
+async function fillFirstChapterWithLateAnswer(page) {
+  const cdp = await page.context().newCDPSession(page);
+  const hold = await holdActions(page, ['review.reveal']);
+  try {
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 });
+    await page.locator('[data-usage="review.flip"]').click();
+    await until(() => hold.seen('review.reveal'), 'the first answer request', { timeoutMs: 10000 });
+    await enableTermMarking(page);
+    await settleAnimations(page);
+    // The active back face stays usable while its answer arrives, even after the flip finishes animating.
+    await page.locator(`${BACK_ANSWER} .flip-loading`).waitFor({ timeout: 10000 });
+    hold.release('review.reveal');
+    await triggerTermsFill(page, { rootSelector: BACK_ANSWER, phrase: FIRST_ANSWER_TERM });
+  } finally {
+    hold.release('review.reveal');
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
+    await cdp.detach();
+  }
+}
+
+async function openHistoricalFollowup(page, term) {
+  // An open card or an expanded toolbar is not proof that the requested follow-up has drawn.
+  await page.locator(BACK_ANSWER).filter({ hasText: FIRST_ANSWER_TERM }).waitFor({ timeout: 10000 });
+  const explain = page.locator('[data-tour="review-hint"]');
+  if ((await explain.getAttribute('aria-expanded')) !== 'true') await explain.click();
+  const item = page.locator('.explanation-followup .followup-item').filter({ hasText: term });
+  await item.first().waitFor({ timeout: 15000 });
+}
+
 test('chapter basics hint (#1191, #1193): deeper trigger, source dock/dialog, hand-off, mute in settings, close, refill, exam, en', { timeout: 600000 }, async (t) => {
   let browser;
   try {
     browser = await launchChromium();
   } catch (error) {
-    t.skip(`no Chromium to look with: ${String(error.message).split('\n')[0]}`);
+    skipMissingChromium(t, error);
     return;
   }
   scrubProcessEnv();
   const dist = await mkdtemp(join(tmpdir(), 'study-chapter-hint-dist-'));
-  await buildPreview({ outdir: dist });
   t.after(async () => {
     await browser.close();
     await rm(dist, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   });
+  await buildPreview({ outdir: dist });
 
   // 1. ZH @ 1280: deeper -> hint below TermChips -> dock reader -> close dock -> hand-off receipt -> mute -> Settings switch off
   {
@@ -256,12 +306,7 @@ test('chapter basics hint (#1191, #1193): deeper trigger, source dock/dialog, ha
     try {
       await page.goto(running.server.url);
       await startToday(page, errors);
-      await page.locator('.question-toolbar').waitFor({ timeout: 30000 });
-      await page.locator('[data-usage="review.flip"]').click();
-      await page.locator('.flip-back[aria-hidden="false"]').waitFor({ timeout: 10000 });
-      await settleAnimations(page);
-
-      await triggerTermsFill(page, { rootSelector: '.flip-back[aria-hidden="false"] .flash-prompt', phrase: '底层前置', expectedFollowups: 1 });
+      await fillFirstChapterWithLateAnswer(page);
       const hint = page.locator('[data-chapter-hint]');
       await hint.waitFor({ timeout: 15000 });
       await settleAnimations(page);
@@ -338,7 +383,7 @@ test('chapter basics hint (#1191, #1193): deeper trigger, source dock/dialog, ha
       await hint.waitFor({ state: 'detached', timeout: 10000 });
       const navSettings = await revealNavRow(page, 'settings');
       await navSettings.dispatchEvent('click');
-      await page.locator('[data-category="guidance"]').click();
+      await page.locator('[data-category="profile"]').click();
       const itemSwitch = page.locator('[data-guidance-item="practice.chapter-basics"] input[role="switch"]');
       await itemSwitch.waitFor({ timeout: 15000 });
       assert.equal(await itemSwitch.isChecked(), false, 'Settings › 引导 switch is off after mute');
@@ -356,11 +401,7 @@ test('chapter basics hint (#1191, #1193): deeper trigger, source dock/dialog, ha
     try {
       await page.goto(running.server.url);
       await startToday(page, errors);
-      await page.locator('.question-toolbar').waitFor({ timeout: 30000 });
-      await page.locator('[data-usage="review.flip"]').click();
-      await page.locator('.flip-back[aria-hidden="false"]').waitFor({ timeout: 10000 });
-
-      await triggerTermsFill(page, { rootSelector: '.flip-back[aria-hidden="false"] .flash-prompt', phrase: '底层前置', expectedFollowups: 1 });
+      await fillFirstChapterWithLateAnswer(page);
       const hint = page.locator('[data-chapter-hint]');
       await hint.waitFor({ timeout: 15000 });
       await settleAnimations(page);
@@ -431,7 +472,7 @@ test('chapter basics hint (#1191, #1193): deeper trigger, source dock/dialog, ha
           [`study-page-scope:v1:${JSON.stringify([snapshot.root, 'exam'])}`, COURSE]);
         await page.goto(server.url);
         await page.locator('aside, nav').first().waitFor({ timeout: 30000 });
-        const examEntry = await revealNavRow(page, 'exam');
+        const examEntry = await revealExamStep(page, 'mock');
         await examEntry.dispatchEvent('click');
         await page.locator('.es-sheet').waitFor({ timeout: 30000 });
         await page.getByRole('button', { name: '开始考试' }).click();
@@ -458,7 +499,7 @@ test('chapter basics hint (#1191, #1193): deeper trigger, source dock/dialog, ha
       await page.locator('[data-usage="review.flip"]').click();
       await page.locator('.flip-back[aria-hidden="false"]').waitFor({ timeout: 10000 });
 
-      await triggerTermsFill(page, { rootSelector: '.flip-back[aria-hidden="false"] .flash-prompt', phrase: 'primitive', expectedFollowups: 1 });
+      await triggerTermsFill(page, { rootSelector: BACK_ANSWER, phrase: 'primitive' });
       const hint = page.locator('[data-chapter-hint]');
       await hint.waitFor({ timeout: 15000 });
       await settleAnimations(page);
@@ -499,7 +540,7 @@ test('chapter basics hint (#1191, #1193): deeper trigger, source dock/dialog, ha
       await settleAnimations(page);
 
       // Fresh fill with deeper shows hint.
-      await triggerTermsFill(page, { rootSelector: '.flip-back[aria-hidden="false"] .flash-prompt', phrase: '底层前置', expectedFollowups: 1 });
+      await triggerTermsFill(page, { rootSelector: BACK_ANSWER, phrase: FIRST_ANSWER_TERM });
       const hint = page.locator('[data-chapter-hint]');
       await hint.waitFor({ timeout: 15000 });
 
@@ -519,26 +560,22 @@ test('chapter basics hint (#1191, #1193): deeper trigger, source dock/dialog, ha
       await page.locator('.result-page').waitFor({ timeout: 15000 });
       const navLibrary = await revealNavRow(page, 'library');
       await navLibrary.dispatchEvent('click');
-      await startToday(page, errors);
-      await page.locator('.question-toolbar').waitFor({ timeout: 30000 });
-      const topicTicks = page.locator('.review-navigator .review-tick[aria-label*="分层存储基础"]');
-      await topicTicks.first().waitFor({ timeout: 15000 });
-      const tickCount = await topicTicks.count();
-      for (let i = tickCount - 1; i >= 0; i -= 1) {
-        if (await page.evaluate(() => /上层存储引擎/.test(document.querySelector('.question-card')?.textContent || ''))) break;
-        const tick = topicTicks.nth(i);
-        if ((await tick.getAttribute('aria-current')) !== 'step') {
-          await tick.click();
-          await until(async () => (await tick.getAttribute('aria-current')) === 'step', `navigator tick ${i} to become active`, { timeoutMs: 15000 });
-          await settleAnimations(page);
-        }
-      }
-      await page.waitForFunction(() => /上层存储引擎/.test(document.querySelector('.question-card')?.textContent || ''), null, { timeout: 15000 });
+      const [startReply] = await Promise.all([
+        page.waitForResponse((response) => response.url().endsWith('/api/call')
+          && response.request().postDataJSON()?.action === 'review.start', { timeout: 30000 }),
+        startToday(page, errors),
+      ]);
+      assert.ok(startReply.ok(), 'the new round starts successfully');
+      const { value: newRound } = await startReply.json();
+      // Filling terms adds prerequisite questions with the same topic. Identify the original card by its place in this round.
+      const targetIndex = newRound.navigation.findIndex((item) => item.deckId === 'd' && item.cardId === 'c1' && !item.retry);
+      assert.ok(targetIndex >= 0, 'the new round includes the original flashcard');
+      const target = page.locator('.review-navigator .review-tick').nth(targetIndex);
+      await target.waitFor({ timeout: 15000 });
+      if ((await target.getAttribute('aria-current')) !== 'step') await target.click();
+      await page.locator('.question-card .flip-front').filter({ hasText: '上层存储引擎' }).waitFor({ timeout: 15000 });
       await page.locator('[data-usage="review.flip"]').click();
-      await page.locator('.flip-back[aria-hidden="false"]').waitFor({ timeout: 10000 });
-      await settleAnimations(page);
-      await page.locator('[data-tour="review-hint"]').click();
-      await page.locator('.explanation-followup .followup-item').first().waitFor({ timeout: 15000 });
+      await openHistoricalFollowup(page, FIRST_ANSWER_TERM);
       await settleAnimations(page);
       assert.equal(await hint.count(), 0, 'starting a new round on the same card does not re-show historical deeper hint');
       assert.deepEqual(errors.filter((e) => !REFUSED.test(e)), [], `zh@1280 revisit/new-round errors: ${errors.join(' | ')}`);
@@ -581,17 +618,13 @@ test('chapter basics hint (#1191, #1193): deeper trigger, source dock/dialog, ha
       await startToday(page, errors);
       await page.locator('.question-toolbar').waitFor({ timeout: 30000 });
       await page.locator('[data-usage="review.flip"]').click();
-      await page.locator('.flip-back[aria-hidden="false"]').waitFor({ timeout: 10000 });
-      await settleAnimations(page);
-      await page.locator('[data-tour="review-hint"]').click();
-      await page.locator('.explanation-followup .followup-item').first().waitFor({ timeout: 15000 });
-      assert.match(await page.locator('.explanation-followup .followup-item').first().innerText(), /页帧布局/);
+      await openHistoricalFollowup(page, '页帧布局');
       await settleAnimations(page);
 
       const hint = page.locator('[data-chapter-hint]');
       assert.equal(await hint.count(), 0, 'opening a card with pre-existing historical deeper followup does not show hint');
 
-      await triggerTermsFill(page, { rootSelector: '.flip-back[aria-hidden="false"] .flash-prompt', phrase: '底层前置', expectedFollowups: 2 });
+      await triggerTermsFill(page, { rootSelector: BACK_ANSWER, phrase: FIRST_ANSWER_TERM, expectedFollowups: 2 });
       await hint.waitFor({ timeout: 15000 });
       assert.match(await hint.innerText(), /第 1 章 底层存储/, 'fresh completion on the card shows chapter hint');
       assert.deepEqual(errors.filter((e) => !REFUSED.test(e)), [], `zh@1280 historical+fresh errors: ${errors.join(' | ')}`);

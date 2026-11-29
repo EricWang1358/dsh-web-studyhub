@@ -219,12 +219,12 @@ test('each error code has its own honest sentence, in both languages', () => {
   assert.ok(limitedEn.includes(clock(retryAt)), limitedEn);
   assert.doesNotMatch(limitedEn, han);
   const unknownTime = text(base({ error: 'rate-limited' }));
-  assert.match(unknownTime, /匿名查询次数用完了/);
+  assert.match(unknownTime, /已用完 GitHub 每小时 60 次的匿名查询额度/);
   assert.doesNotMatch(unknownTime, /约 /);
   assert.doesNotMatch(text(base({ error: 'rate-limited' }), 'en'), han);
 
-  assert.equal(text(base({ error: 'network' }), 'zh', { manual: true }), '暂时无法连接 GitHub 检查更新。请检查网络后重试。');
-  assert.equal(text(base({ error: 'network' })), '暂时无法连接 GitHub 检查更新，稍后会自动重试。');
+  assert.equal(text(base({ error: 'network' }), 'zh', { manual: true }), '没能连接 GitHub 检查更新。检查网络后可以重试。');
+  assert.equal(text(base({ error: 'network' })), '没能连接 GitHub 检查更新。可以点「重试」，或等下次自动检查。');
   assert.doesNotMatch(text(base({ error: 'network' }), 'en', { manual: true }), han);
 
   const http = text(base({ error: 'http-503' }));
@@ -255,7 +255,7 @@ test('the settings page shows the rate-limit sentence with the release-page link
   assert.match(en, /Release page/);
   assert.doesNotMatch(en, han);
   const hostDown = render(h(UpdateSettings, { update: base(), call: async () => ({}), onOpen() {}, initialCheckError: 'Study connection is unavailable' }));
-  assert.match(hostDown, /暂时无法连接 GitHub 检查更新。请检查网络后重试。/, 'an unknown failure keeps the old sentence');
+  assert.match(hostDown, /没能连接 GitHub 检查更新。检查网络后可以重试。/, 'an unknown failure keeps the old sentence');
 });
 
 test('a release found by the fallback has no notes box: the dialog points to the release page instead', () => {

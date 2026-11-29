@@ -38,16 +38,17 @@ const SEEN = { 'study-welcome:/lib': 'dismissed', 'study-reader-hints': JSON.str
 const OWN_DECK = { decks: [{ id: 'mine', title: 'Mine' }] };
 const OFF = { [ssr.GUIDANCE_KEY]: JSON.stringify({ off: true }) };
 
-test('引导 is a category of the once group with its own anchor, on every host', async () => {
-  const entry = ssr.SETTINGS_CATEGORIES.find(category => category.id === 'guidance');
+test('引导 is a section of the once group (inside 学习画像与引导) with its own anchor, on every host', async () => {
+  const entry = ssr.SETTINGS_CATEGORIES.find(category => category.sections.some(section => section.id === 'guidance'));
   assert.ok(entry);
   assert.equal(entry.group, 'once');
-  assert.equal(entry.title, '引导');
-  assert.deepEqual(entry.anchors, ['settings-guidance']);
-  assert.equal(entry.needs, undefined);
-  assert.equal(ssr.categoryForAnchor('settings-guidance'), 'guidance');
-  assert.ok(ssr.categoriesFor({}).some(category => category.id === 'guidance'));
-  assert.equal(typeof (await entry.load()).default, 'function');
+  assert.equal(entry.title, '学习画像与引导');
+  const section = entry.sections.find(item => item.id === 'guidance');
+  assert.deepEqual(section.anchors, ['settings-guidance']);
+  assert.equal(section.needs, undefined, '引导 shows on every host');
+  assert.equal(ssr.categoryForAnchor('settings-guidance'), 'profile');
+  assert.ok(ssr.categoriesFor({}).some(category => category.id === 'profile'));
+  assert.equal(typeof (await section.load()).default, 'function');
 });
 
 test('nothing seen: the master switch is on and says exactly what it hides and leaves; one primary button (disabled); a row per item', () => {
@@ -132,7 +133,7 @@ test('master switch off: the reason sits right under it and each disabled item s
   const note = html.match(/<p[^>]*data-guidance="master-off"[^>]*>/)[0];
   const id = note.match(/id="([^"]+)"/)[1];
   assert.ok(html.indexOf(note) < html.indexOf('data-guidance="reset-all"'), 'the reason is under the master switch, above the list');
-  assert.match(words(html), /下面每一项的开关暂时不起作用/);
+  assert.match(words(html), /下面每一项才按自己的开关显示/);
   for (const item of ssr.guidanceItemsFor().filter(entry => entry.proactive)) {
     const input = html.match(new RegExp(`<input[^>]*name="guidance-${esc(item.id)}"[^>]*>`))[0];
     assert.doesNotMatch(input, /checked/);

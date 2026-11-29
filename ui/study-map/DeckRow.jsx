@@ -1,7 +1,7 @@
 import React from 'react';
 import { ui, uiFormat } from '../i18n.js';
 import { LEVEL_LABEL } from '../shared.js';
-import { Badge, CheckboxInput, DisclosureToggle, Icon, Menu, foldLabel } from '../components/index.js';
+import { Button, Badge, CheckboxInput, DisclosureToggle, Icon, Menu, foldLabel } from '../components/index.js';
 import ArchivedDeckRow from '../ArchivedDeckRow.jsx';
 import { archiveMenuItem } from '../archive-entries.js';
 import MasteryBar from './MasteryBar.jsx';
@@ -63,7 +63,7 @@ export default function DeckRow({ deck: d, progress: p, open, tree, runFor, acti
         <CheckboxInput className="map-row__check" aria-label={uiFormat('选择题组 {0}', [d.title])} checked={whole} disabled={d.archived}
           onChange={(event) => tree.toggleSelect([key], event.target.checked)} />
         <span className={`map-dot lv-${p ? dotLevel(p) : 'new'}`} />
-        <button className="map-name" onClick={() => tree.toggleOpen(d.id)}>
+        <Button variant="surface" className="map-name" aria-expanded={open} onClick={() => tree.toggleOpen(d.id)}>
           <strong>{d.title}{d.format === 'case-study' && <Badge size="sm" tone="info" className="deck-case-mark" title={ui('案例分析题组：长案例 + 开放题，按评分标准批改')}>
             {d.caseBest ? uiFormat('案例 · 最好 {0}/{1}', [d.caseBest.total, d.caseBest.max]) : uiFormat('案例 · {0} 分', [d.caseMarks])}</Badge>}</strong>
           <small>
@@ -74,14 +74,14 @@ export default function DeckRow({ deck: d, progress: p, open, tree, runFor, acti
               d.archived ? ui('已归档') : ''].filter(Boolean).join(' · ')}
           </small>
           {deckPace && <PaceMeta variant="deck" inline hideMastered forecast={deckPace} pace={paceForecast?.pace} asOf={paceForecast?.asOf} />}
-        </button>
+        </Button>
         {p && <MasteryBar node={p} />}
-        <button className={`map-play${run ? ' is-run' : ''}`} disabled={busy || d.archived || !d.available}
+        <Button variant="surface" className={`map-play${run ? ' is-run' : ''}`} lock={busy} disabled={d.archived || !d.available}
           title={run ? uiFormat('继续 {0}/{1}', [run.index + 1, run.total]) : uiFormat('学习全部 {0} 题', [d.available])}
           aria-label={run ? `${ui('继续')} ${d.title}` : uiFormat('开始学习 {0}', [d.title])}
           onClick={() => (run ? resume(run.id) : play({ kind: 'deck', name: d.title }, [{ deckId: d.id }]))}>
           <PlaySlot run={run} />
-        </button>
+        </Button>
         <Menu className="map-menu-wrap" label={ui('更多操作')} items={items} onSelect={(id) => choose[id]()} />
       </div>
       {open && p?.topics.length > 0 && (
@@ -98,12 +98,12 @@ export default function DeckRow({ deck: d, progress: p, open, tree, runFor, acti
                   <small>{uiFormat('{0} 题', [t.total])}{' · '}{t.due ? uiFormat('{0} 题到期', [t.due]) : LEVEL_LABEL[level]}</small>
                 </span>
                 <MasteryBar node={t} />
-                <button className={`map-play${topicRun ? ' is-run' : ''}`} disabled={busy || d.archived}
+                <Button variant="surface" className={`map-play${topicRun ? ' is-run' : ''}`} lock={busy} disabled={d.archived}
                   aria-label={topicRun ? `${ui('继续')} ${t.name}` : uiFormat('学习主题 {0}', [t.name])}
                   title={topicRun ? uiFormat('继续 {0}/{1}', [topicRun.index + 1, topicRun.total]) : ui('学习这个主题')}
                   onClick={() => (topicRun ? resume(topicRun.id) : play({ kind: 'topic', name: t.name }, [{ deckId: d.id, topic: t.name }]))}>
                   <PlaySlot run={topicRun} />
-                </button>
+                </Button>
                 <HandOff id="topic.explain" shape="icon" what="让主会话讲解这个主题" anchorClassName="map-ask"
                   input={{ topic: t.name, deckTitle: d.title, mastery: t.mastery, weak: t.counts.weak }} />
               </li>

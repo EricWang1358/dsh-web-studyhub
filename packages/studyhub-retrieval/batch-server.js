@@ -34,6 +34,10 @@ function augmentQueryTool(tool) {
           type: 'string',
           description: 'Optional StudyHub library URI prefix used to isolate results to one library.',
         },
+        includeLegacy: {
+          type: 'boolean',
+          description: 'Also return unscoped legacy StudyHub results during a library index migration.',
+        },
       },
     },
   };

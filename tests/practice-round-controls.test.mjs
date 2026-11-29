@@ -873,7 +873,8 @@ test('Review passes session.skippedIndices to ReviewNavigator so skipped unanswe
     ));
     const navMatch = html.match(/<nav class="review-navigator"[\s\S]*?<\/nav>/);
     assert.ok(navMatch, 'Review renders ReviewNavigator rail for an active round');
-    return [...navMatch[0].matchAll(/<button class="review-tick"[^>]*>/g)].map((m) => m[0]);
+    // The tick is a Button: its class list carries review-tick among the shared button classes.
+    return [...navMatch[0].matchAll(/<button[^>]*class="[^"]*\breview-tick\b[^"]*"[^>]*>/g)].map((m) => m[0]);
   };
 
   try {

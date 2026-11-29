@@ -50,6 +50,11 @@ export default function ExamPrepCreate({ data, initial, initialMore, onBack, onS
   const settings = useMemo(() => settingsOf(data), [data.settings?.examPrep]); // eslint-disable-line react-hooks/exhaustive-deps
   const items = useMemo(() => documentsOf(data.sources), [data.sources]);
   const picked = useMemo(() => new Set(ROLES.flatMap(role => form.picks[role] || [])), [form.picks]);
+  const unavailable = useMemo(() => {
+    const ids = new Set(picked);
+    for (const item of items) for (const id of item.sourceIds) ids.delete(id);
+    return ids;
+  }, [items, picked]);
   const pool = useMemo(() => poolOf(items, { course: form.course, others: !!form.others, picked, known }), [items, form.course, form.others, picked, known]);
   const suggestions = useMemo(() => suggestionsOf(pool, { course: form.course, known, guidance: guidanceOf(data, form.course), paperWords: settings.paperWords,
     autoRoles: settings.autoRoles }), [pool, form.course, known, data.courses, settings]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -58,7 +63,7 @@ export default function ExamPrepCreate({ data, initial, initialMore, onBack, onS
   const request = useMemo(() => buildRequest(form, data.sources, { language: languageOf(form, getUiLanguage()), defaultTitle: title }), [form, data.sources, title]);
   const { supersedes, ...priced } = request;
   const problems = formProblems(form, request);
-  const ready = problems.length === 0;
+  const ready = problems.length === 0 && unavailable.size === 0;
   const check = useBuildCheck(call, request, ready);
   const estimate = useUsageEstimate(call, { feature: 'blueprint', ...priced }, { enabled: ready && check.status !== 'refused' });
   const model = modelReadiness(data);
@@ -73,6 +78,8 @@ export default function ExamPrepCreate({ data, initial, initialMore, onBack, onS
   };
   const set = patch => { setError(''); setForm(current => ({ ...current, ...patch })); };
   const setPicks = update => { setError(''); setForm(current => ({ ...current, picks: update(current.picks) })); };
+  const removeUnavailableSelections = () => setPicks(picks =>
+    Object.fromEntries(ROLES.map(role => [role, (picks[role] || []).filter(id => !unavailable.has(id))])));
   const reading = (field, value) => setForm(current => ({ ...current, reading: { ...current.reading, [field]: value } }));
   const course = value => set(form.askCourse ? { course: value, picks: picksFor(data, value, known) } : { course: value });
   const importAs = role => openImport?.({ course: form.course, onImported: ids => setPicks(picks => assignIds(picks, ids, role)) });
@@ -134,10 +141,16 @@ export default function ExamPrepCreate({ data, initial, initialMore, onBack, onS
             <p className="exam-prep-estimate__label">
               {ui('预计用量')} <Explain k="estimate" focusable label={ui('预计用量的说明')}><Icon className="sh-icon--inline" name="info" /></Explain>
             </p>
-            {ready ? <TokenEstimateView state={estimate} /> : <p className="exam-prep-estimate__wait">{ui('先选至少一份课件（或大纲），这里就会显示预计用量。')}</p>}
+            {ready ? <TokenEstimateView state={estimate} /> : unavailable.size === 0 && <p className="exam-prep-estimate__wait">{ui('先选至少一份课件（或大纲），这里就会显示预计用量。')}</p>}
           </div>
           <div className="exam-prep-check" role="status" aria-live="polite">
             {shown && <InlineMessage tone="warning">{shown}</InlineMessage>}
+            {unavailable.size > 0 && <InlineMessage tone="warning">
+              {ui('部分已选资料或页面找不到，请核对上方的选择。')}{' '}
+              <Button variant="link" size="sm" lock={busy} onClick={removeUnavailableSelections}>
+                {ui('移除不可用的选择')}
+              </Button>
+            </InlineMessage>}
             {!shown && ready && <UnreadPages unread={check.unread} onImport={openImport ? () => importAs('lecture') : undefined} />}
           </div>
           <Button type="submit" variant="primary" icon="sparkle" busy={busy} data-usage="examprep.start" disabled={!ready || !!shown || check.status === 'loading' || !model.ready}>

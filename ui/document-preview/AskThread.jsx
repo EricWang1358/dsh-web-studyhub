@@ -75,7 +75,7 @@ export function AskNode({ thread, node, depth = 1, save, keep, onAsk, onRetry, o
     <div id={bodyId} className="ask-node__body" hidden={!open}>
       {node.status === 'asking' && <p className="ask-node__pending muted" role="status">{ui('正在回答…')}</p>}
       {node.status === 'failed' && <div className="ask-node__failed">
-        <InlineMessage tone="error">{node.error || ui('暂时无法回答。')}</InlineMessage>
+        <InlineMessage tone="error">{node.error || ui('这次没有收到回答。')}</InlineMessage>
         <Button size="sm" onClick={() => onRetry(node.id)}>{ui('重试')}</Button>
       </div>}
       {node.status === 'answered' && <>

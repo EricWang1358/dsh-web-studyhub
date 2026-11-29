@@ -10,6 +10,7 @@ import { StudyService } from '../lib/service.js';
 import { assistantRefusal } from '../lib/assistant-boundary.js';
 import { SHIPPED_SKILLS, studySkills } from '../lib/study-skills.js';
 import { cardLevel, latestOutcomes } from '../lib/mastery.js';
+import { wrongDetail } from '../lib/wrong-detail.js';
 import { loadUi } from './helpers/ui-module.mjs';
 
 const execFileAsync = promisify(execFile);
@@ -266,6 +267,48 @@ test('card.review.batch syncs FSRS mastery, pre-filled plain QA, focus, slay, an
   });
   assert.equal(dup.followupsAdded, 0);
   assert.equal(dup.results[0].followupDuplicate, true);
+});
+
+test('voice study skips file-verified tasks and cannot change archived or paused questions', async (t) => {
+  const { service, deck, cardIds } = await setupLibrary(t);
+  const [ordinary, paused, task] = cardIds;
+  await service.store.update(state => {
+    const active = state.decks.find(item => item.id === deck.id);
+    active.cards.find(card => card.id === paused).suspended = true;
+    Object.assign(active.cards.find(card => card.id === task), { kind: 'task', prompt: 'Submit a working file', answer: 'Reference implementation' });
+    state.decks.push({ id: 'archived', title: 'Archived', archived: true, cards: [{ id: 'archived-card', kind: 'flashcard', prompt: 'Old question', answer: 'Old answer' }] });
+  });
+  const pack = await service.call('study.voicePack', { deckId: deck.id, only: 'all', language: 'zh' });
+  assert.equal(pack.skippedTasks, 1);
+  assert.match(pack.markdown, /已跳过 1 道动手任务/);
+  assert.doesNotMatch(pack.markdown, /Submit a working file|Reference implementation/);
+  assert.ok(pack.cards.some(card => card.cardId === ordinary));
+  const english = await service.call('study.voicePack', { deckId: deck.id, only: 'all', language: 'en' });
+  assert.match(english.markdown, /Skipped 1 hands-on task\./);
+
+  const items = [
+    { deckId: deck.id, cardId: ordinary, grade: 2, evidence: '我的答案是三次都发 SYN', reason: '混淆了第二步和第三步' },
+    { deckId: deck.id, cardId: task, grade: 5, focus: true },
+    { deckId: deck.id, cardId: paused, grade: 5, focus: true },
+    { deckId: 'archived', cardId: 'archived-card', grade: 5, slay: true },
+  ];
+  const before = await service.store.read();
+  await assert.rejects(service.call('card.review.batch', { atomic: true, items }), /批量校验失败（3 项）.*需要在 StudyHub 提交文件/);
+  await assert.rejects(service.call('card.slay', { deckId: 'archived', cardId: 'archived-card' }), /题组已归档/);
+  const afterRefusal = await service.store.read();
+  assert.deepEqual(afterRefusal.decks, before.decks);
+  assert.deepEqual(afterRefusal.attempts, before.attempts);
+  assert.deepEqual(afterRefusal.inbox, before.inbox);
+
+  const accepted = await service.call('card.review.batch', { items });
+  assert.deepEqual([accepted.graded, accepted.failed, accepted.slain], [1, 3, 0]);
+  const detail = wrongDetail(await service.store.read(), { deckId: deck.id, cardId: ordinary });
+  assert.equal(detail.yourAnswer, '我的答案是三次都发 SYN');
+  assert.equal(detail.reason, '混淆了第二步和第三步');
+  const metadata = await service.call('card.review.batch', { items: [
+    { deckId: deck.id, cardId: task, focus: true, followup: { question: '应提交什么？', answer: '提交你的源文件。' } },
+  ] });
+  assert.deepEqual([metadata.graded, metadata.focusChanged, metadata.followupsAdded], [0, 1, 1]);
 });
 
 test('scripts/study-cli.mjs bridges Codex/agy/external CLIs safely (pack, batch sync, HB-1 guard)', async (t) => {

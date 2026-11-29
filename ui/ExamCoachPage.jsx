@@ -35,7 +35,7 @@ const FORMAT_LABELS = {
 
 const ORIGIN_LABELS = {
   'source-fact': '资料事实',
-  'reference-observed': '样卷观察',
+  'reference-observed': '样卷来源未核实',
   'model-suggested': '模型建议',
   'user-defined': '自定义',
   'built-in-template': '通用模板',
@@ -534,7 +534,7 @@ export default function ExamCoachPage({
 
   return (
     <section className="page exam-coach-page" data-page="examcoach">
-      <PageHeader
+      <PageHeader data-tour="examcoach-head"
         eyebrow={ui('考试与统计')}
         title={ui('考试教练')}
         description={ui('先结合往年样卷和资料梳理常考题型与考察重点，再直接生成针对练习；一般直接出题不用来这里。')}

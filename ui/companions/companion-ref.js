@@ -1,4 +1,8 @@
 import { ui, uiFormat } from '../i18n.js';
+import { cardRef } from '../../lib/mastery.js';
+
+/* The key of a question (a card of a deck): lib/mastery.js owns it, so this module needs no page model for one key. */
+const refKey = ({ deckId, cardId }) => cardRef(deckId, cardId);
 
 function parsePositiveSlide(rawSlide, rawAnchor = '') {
   const num = Math.floor(Number(rawSlide) || 0);
@@ -150,7 +154,10 @@ export function findPointCompanion({ hid = '', nodeId = '', questions = [], cour
   const sourceList = Array.isArray(sources) ? sources : [];
   const deckList = Array.isArray(decks) ? decks : [];
   const questionList = Array.isArray(questions) ? questions : [];
-  const questionCardIds = new Set(questionList.map(q => q?.cardId).filter(Boolean));
+  const questionRefs = new Set(questionList.filter(q => q?.deckId && q.cardId).map(refKey));
+  const legacyQuestions = new Set(questionList.filter(q => !q?.deckId && q?.cardId).map(q => q.cardId));
+  const questionIds = new Set(questionList.map(q => q?.cardId).filter(Boolean));
+  const deckIdsByCard = new Map();
 
   const archivedCompanionIds = new Set();
   for (const src of sourceList) {
@@ -160,10 +167,18 @@ export function findPointCompanion({ hid = '', nodeId = '', questions = [], cour
   }
 
   const cardSlideByComp = new Map();
-  if (questionCardIds.size > 0) {
+  if (questionIds.size > 0) {
     for (const deck of deckList) {
       for (const card of deck?.cards || []) {
-        if (!card || !questionCardIds.has(card.id)) continue;
+        if (!card || !questionIds.has(card.id)) continue;
+        if (!deckIdsByCard.has(card.id)) deckIdsByCard.set(card.id, new Set());
+        deckIdsByCard.get(card.id).add(deck.id);
+      }
+    }
+    for (const deck of deckList) {
+      for (const card of deck?.cards || []) {
+        if (!card || !(questionRefs.has(refKey({ deckId: deck.id, cardId: card.id }))
+          || (legacyQuestions.has(card.id) && deckIdsByCard.get(card.id)?.size === 1))) continue;
         const ref = card.companionRef;
         const cid = typeof ref?.companionId === 'string' ? ref.companionId.trim() : '';
         if (!cid || archivedCompanionIds.has(cid)) continue;
@@ -183,6 +198,13 @@ export function findPointCompanion({ hid = '', nodeId = '', questions = [], cour
     : null;
   const searchCourses = matchedCourseRec ? [matchedCourseRec] : courseList;
 
+  const matchesLegacyTarget = id => {
+    const deckIds = deckIdsByCard.get(id);
+    if (!deckIds?.size) return questionIds.has(id);
+    if (deckIds.size !== 1) return false;
+    const [deckId] = deckIds;
+    return legacyQuestions.has(id) || questionRefs.has(refKey({ deckId, cardId: id }));
+  };
   const candidates = [];
   for (const courseRec of searchCourses) {
     const cName = typeof courseRec?.name === 'string' ? courseRec.name : cleanCourse;
@@ -190,7 +212,9 @@ export function findPointCompanion({ hid = '', nodeId = '', questions = [], cour
       if (!comp?.id || archivedCompanionIds.has(comp.id)) continue;
       const compHid = typeof comp.hid === 'string' ? comp.hid.trim() : '';
       const directHid = Boolean((cleanHid && compHid === cleanHid) || (cleanNodeId && compHid === cleanNodeId));
-      const targetMatch = !directHid && Array.isArray(comp.targetCardIds) && comp.targetCardIds.some(id => questionCardIds.has(id));
+      const targetMatch = !directHid && (Array.isArray(comp.targetCardRefs)
+        ? comp.targetCardRefs.some(ref => ref && questionRefs.has(refKey(ref)))
+        : Array.isArray(comp.targetCardIds) && comp.targetCardIds.some(matchesLegacyTarget));
       const cardRefMatch = !directHid && !targetMatch && cardSlideByComp.has(comp.id);
       if (!directHid && !targetMatch && !cardRefMatch) continue;
 

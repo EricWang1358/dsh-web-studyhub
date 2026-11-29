@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { PassThrough } from 'node:stream';
 import { after, describe, test } from 'node:test';
+import { setImmediate } from 'node:timers/promises';
 import { Box, render } from 'ink';
 import React from 'react';
 import stripAnsi from 'strip-ansi';
@@ -64,11 +65,12 @@ function createHarness(element, { cols = 116, rows = 34 } = {}) {
 
   return {
     write: (data) => stdin.write(data),
+    rerender: (next) => instance.rerender(React.createElement(KeyBridgeRoot, { width: cols, height: rows }, next)),
     dispatchKey: (input, key = {}) => dispatchToHub(getHub(stdin), input, key),
     frame: () => latest,
     async waitFor(pred, timeoutMs = 4000, label = 'condition') {
-      const start = Date.now();
-      while (Date.now() - start < timeoutMs) {
+      const start = performance.now();
+      while (performance.now() - start < timeoutMs) {
         if (pred(latest)) return latest;
         await new Promise((r) => setTimeout(r, 20));
       }
@@ -124,6 +126,226 @@ function makeBaseHost(callImpl) {
     },
   };
 }
+
+function makeMixedDeckCards() {
+  const navigation = ['deck-a', 'deck-b'].map((deckId, index) => ({ index, deckId, cardId: 'c1' }));
+  return navigation.map(({ deckId, index }) => ({
+    id: 'mixed-review',
+    mode: 'path',
+    deckId,
+    index,
+    total: navigation.length,
+    navigation,
+    draft: { text: 'My draft answer' },
+    card: { id: 'c1', kind: 'short_answer', prompt: `Question from ${deckId}` },
+  }));
+}
+
+describe('#1894 mixed-deck review card state', () => {
+  test('the same card ID in two decks has separate translations and focus, and old grade/focus reads cannot replace the active card', async () => {
+    const [cardA, cardB] = makeMixedDeckCards();
+    const grade = Promise.withResolvers();
+    const focusRefresh = Promise.withResolvers();
+    const { calls, host } = makeBaseHost(async (name, args) => {
+      if (name === 'review.start') return { ok: true, value: cardA };
+      if (name === 'review.move') return { ok: true, value: args.index === cardB.index ? cardB : cardA };
+      if (name === 'card.translate') return { ok: true, value: { translation: { prompt: `Translation from ${args.deckId}` } } };
+      if (name === 'card.focus') return { ok: true, value: { focus: true } };
+      if (name === 'review.get') return focusRefresh.promise;
+      if (name === 'card.grade') return grade.promise;
+      return { ok: true, value: {} };
+    });
+
+    resetStore();
+    const h = createHarness(React.createElement(ReviewView, { host, width: 116, height: 34, isActive: true }));
+    try {
+      await h.waitFor((s) => s.includes(cardA.card.prompt));
+      h.write('W');
+      await h.waitFor((s) => s.includes('Translation from deck-a'));
+      h.write('*');
+      await h.waitFor((s) => s.includes('* 重点') && calls.some((c) => c.name === 'review.get'));
+      h.write('G');
+      await h.waitFor(() => calls.some((c) => c.name === 'card.grade'));
+
+      h.write('s');
+      const next = await h.waitFor((s) => s.includes(cardB.card.prompt));
+      assert.ok(!next.includes('* 重点'), 'Focus badge belongs to deck A');
+      h.write('W');
+      await h.waitFor((s) => s.includes('Translation from deck-b'));
+      assert.deepEqual(calls.filter((c) => c.name === 'card.translate').map((c) => c.args.deckId), ['deck-a', 'deck-b']);
+
+      useTuiStore.setState({ toasts: [] });
+      grade.resolve({ ok: true, value: { total: 2, max: 5, message: 'STALE_GRADE' } });
+      focusRefresh.resolve({ ok: true, value: cardA });
+      await setImmediate();
+      assert.ok(!useTuiStore.getState().toasts.some((toast) => toast.text === 'STALE_GRADE'));
+      assert.equal(calls.filter((c) => c.name === 'review.get').length, 1, 'stale grade must not trigger a run refresh');
+      assert.ok(h.frame().includes('Translation from deck-b'), 'late focus refresh must not restore deck A');
+
+      h.write(',');
+      await h.waitFor((s) => s.includes(cardA.card.prompt) && s.includes('* 重点'));
+      h.write('W');
+      await h.waitFor((s) => s.includes('Translation from deck-a'));
+      assert.equal(calls.filter((c) => c.name === 'card.translate').length, 2, 'returning to A reuses its own cache');
+    } finally {
+      h.cleanup();
+      grade.resolve({ ok: false });
+      focusRefresh.resolve({ ok: false });
+    }
+  });
+
+  test('a same-position update to another deck invalidates a pending translation', async () => {
+    const [cardA, cardB] = makeMixedDeckCards();
+    const translateA = Promise.withResolvers();
+    const { calls, host } = makeBaseHost(async (name, args) => {
+      if (name === 'review.start') return { ok: true, value: cardA };
+      if (name === 'card.translate' && args.deckId === 'deck-a') return translateA.promise;
+      if (name === 'card.translate') return { ok: true, value: { translation: { prompt: 'Translation from deck-b' } } };
+      return { ok: true, value: {} };
+    });
+
+    resetStore();
+    const h = createHarness(React.createElement(ReviewView, { host, width: 116, height: 34, isActive: true }));
+    try {
+      await h.waitFor((s) => s.includes(cardA.card.prompt));
+      h.write('W');
+      await h.waitFor(() => calls.some((c) => c.name === 'card.translate'));
+
+      // The assistant can publish a replacement at the same queue position.
+      useTuiStore.getState().setPendingReviewRun({ ...cardB, index: cardA.index });
+      await h.waitFor((s) => s.includes(cardB.card.prompt));
+      h.write('W');
+      await h.waitFor((s) => s.includes('Translation from deck-b'));
+      translateA.resolve({ ok: false, error: { message: 'STALE_TRANSLATION' } });
+      await setImmediate();
+      assert.ok(!useTuiStore.getState().toasts.some((toast) => toast.text === 'STALE_TRANSLATION'));
+    } finally {
+      h.cleanup();
+      translateA.resolve({ ok: false });
+    }
+  });
+
+  test('an open AI drawer switches decks without carrying results or losing the first card’s saved history', async () => {
+    const [cardA, cardB] = makeMixedDeckCards();
+    const suggestA = Promise.withResolvers();
+    const savedA = Promise.withResolvers();
+    const secondStream = Promise.withResolvers();
+    const { calls, host } = makeBaseHost(async (name, args) => {
+      if (name === 'review.start') return { ok: true, value: cardA };
+      if (name === 'note.qa.save') return savedA.promise;
+      if (name === 'card.followup.suggest' && args.deckId === 'deck-a') return suggestA.promise;
+      if (name === 'card.followup.suggest') return { ok: true, value: { questions: ['New suggestion for deck B'] } };
+      return { ok: true, value: {} };
+    });
+    const streams = [];
+    host.streamComplete = async ({ prompt, signal, onChunk }) => {
+      streams.push({ prompt, signal });
+      if (streams.length === 1) return 'Explanation from deck A';
+      if (streams.length === 2) {
+        signal.addEventListener('abort', () => secondStream.reject(signal.reason), { once: true });
+        onChunk('Incomplete deck A turn');
+        return secondStream.promise;
+      }
+      return 'Explanation from deck B';
+    };
+
+    resetStore();
+    const h = createHarness(React.createElement(ReviewView, { host, width: 116, height: 34, isActive: true }));
+    try {
+      await h.waitFor((s) => s.includes(cardA.card.prompt));
+      h.write('h');
+      await h.waitFor((s) => s.includes('Explanation from deck A'));
+      h.write('N');
+      await h.waitFor(() => calls.some((c) => c.name === 'note.qa.save'));
+      h.write('s');
+      await h.waitFor(() => calls.some((c) => c.name === 'card.followup.suggest'));
+      h.write('R');
+      await h.waitFor((s) => s.includes('Incomplete deck A turn'));
+
+      useTuiStore.getState().setPendingReviewRun(cardB);
+      const otherDrawer = await h.waitFor((s) => s.includes('Explanation from deck B'));
+      assert.ok(streams[1].signal.aborted);
+      assert.ok(streams[2].prompt.includes(cardB.card.prompt));
+      assert.ok(!otherDrawer.includes('Explanation from deck A') && !otherDrawer.includes('Incomplete deck A turn'));
+      h.write('s');
+      await h.waitFor((s) => s.includes('New suggestion for deck B'));
+      suggestA.resolve({ ok: true, value: { questions: ['Stale suggestion from deck A'] } });
+      savedA.resolve({ ok: true, value: { item: { id: 'saved-a' } } });
+      await setImmediate();
+      assert.ok(h.frame().includes('New suggestion for deck B'));
+      assert.ok(!h.frame().includes('Stale suggestion from deck A'));
+      h.write('h');
+      const closed = await h.waitFor((s) => s.includes(cardB.card.prompt) && !s.includes('Explanation from deck B'));
+      assert.ok(!closed.includes('已存讲解'), 'the save belongs to deck A');
+
+      useTuiStore.getState().setPendingReviewRun(cardA);
+      await h.waitFor((s) => s.includes('已存讲解 1 条'));
+      h.write('h');
+      const reopened = await h.waitFor((s) => s.includes('Explanation from deck A'));
+      assert.ok(!reopened.includes('Explanation from deck B'));
+      assert.equal(streams.length, 3, 'returning to A reuses its lifted history');
+      assert.deepEqual(calls.filter((c) => c.name === 'card.followup.suggest').map((c) => c.args.deckId), ['deck-a', 'deck-b']);
+      assert.equal(calls.find((c) => c.name === 'note.qa.save').args.deckId, 'deck-a');
+    } finally {
+      h.cleanup();
+      suggestA.resolve({ ok: false });
+      savedA.resolve({ ok: false });
+      secondStream.resolve('');
+    }
+  });
+
+  test('a standalone drawer auto-explains each deck and restores its local history on return', async () => {
+    const { AiHelpDrawer } = await import('../src/views/review/AiHelpDrawer.tsx');
+    const [cardA, cardB] = makeMixedDeckCards();
+    const calls = [];
+    const host = {
+      streamComplete: async ({ prompt }) => {
+        calls.push(prompt);
+        return `Explanation ${calls.length}`;
+      },
+    };
+    const draw = (run) => React.createElement(AiHelpDrawer, {
+      host, run, cardId: 'c1', kind: 'short_answer', userAnswer: '', width: 80, height: 28,
+      isActive: true, mathUnicode: true, onClose() {},
+    });
+    resetStore({ preferences: { ...DEFAULT_PREFERENCES, language: 'en', asciiMode: false } });
+    const h = createHarness(draw(cardA), { cols: 80, rows: 28 });
+    try {
+      await h.waitFor((s) => s.includes('Explanation 1'));
+      h.rerender(draw(cardB));
+      const other = await h.waitFor((s) => s.includes('Explanation 2'));
+      assert.ok(!other.includes('Explanation 1'));
+      h.rerender(draw(cardA));
+      const original = await h.waitFor((s) => s.includes('Explanation 1'));
+      assert.ok(!original.includes('Explanation 2'));
+      assert.equal(calls.length, 2);
+      assert.ok(calls[0].includes(cardA.card.prompt) && calls[1].includes(cardB.card.prompt));
+    } finally {
+      h.cleanup();
+    }
+  });
+
+  test('both same-ID cards can show a stuck hint after the round cooldown', async (t) => {
+    const [cardA, cardB] = makeMixedDeckCards();
+    const { host } = makeBaseHost(async (name) => {
+      if (name === 'review.start') return { ok: true, value: cardA };
+      if (name === 'review.move') return { ok: true, value: cardB };
+      return { ok: true, value: {} };
+    });
+
+    t.mock.timers.enable({ apis: ['Date'] });
+    resetStore({ preferences: { ...DEFAULT_PREFERENCES, language: 'zh', asciiMode: true, proactiveHints: true } });
+    const h = createHarness(React.createElement(ReviewView, { host, width: 116, height: 34, isActive: true, stuckNudgeDelayMs: 10 }));
+    try {
+      await h.waitFor((s) => s.includes(cardA.card.prompt) && s.includes('卡住了？'));
+      t.mock.timers.tick(60_000);
+      h.write('s');
+      await h.waitFor((s) => s.includes(cardB.card.prompt) && s.includes('卡住了？'));
+    } finally {
+      h.cleanup();
+    }
+  });
+});
 
 describe('P4 (#1354 D12): ReviewView Split Behavioral & Interaction Regressions', () => {
   test('1. Single/multiple choice answering, feedback progression, undo, and assistant cardContext sync', async () => {

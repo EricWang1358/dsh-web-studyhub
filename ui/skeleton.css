@@ -208,9 +208,6 @@
   }
   :is(.study-app, .study-seat) {
     .sk-mini { flex: none; }
-    .sk-danger {
-      color: var(--bad-ink);
-    }
   }
   :where(.study-app, .study-seat) {
     /* ── lint results ────────────────────────────────────────────────────── */

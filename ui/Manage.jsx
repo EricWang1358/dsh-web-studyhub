@@ -309,7 +309,8 @@ export default function Manage({
               )}
               <Button className="manage-card__action" lock={busy} onClick={() => act(
                 slainView ? "card.restore" : "card.slay",
-                { deckId: managedDeck.id, cardId: card.id },
+                // Two slain questions can share an id: the restore names the deck this one came from.
+                { deckId: managedDeck.id, cardId: card.id, ...(slainView && card.slain?.deckId ? { originDeckId: card.slain.deckId } : {}) },
                 async (result) => {
                   setManagedDeck(await call("deck.get", { id: managedDeck.id }));
                   toast.success(slainView ? uiFormat("已恢复到「{0}」",[result.title]) : ui("已移入斩题组，不再参与复习，可在斩题组恢复。"));

@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
+import { useCallback, useLayoutEffect, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import type { HostClient, UiLanguage } from '../../types/contracts.js';
 import { t, useTuiStore } from '../../state/store.js';
 import { getReview, startReview, tryAction, type ReviewRun } from '../../host/sample-actions.js';
 import type { LruCache } from '../../render/lru.js';
 import {
   currentDeckIdOf,
+  reviewEntryKey,
   type CardFeedbackShape,
   type CardTranslation,
   type NormalizedKind,
@@ -20,7 +21,9 @@ export interface UseReviewCardActionsParams {
   clearDraftTimer: () => void;
   run: ReviewRun | null;
   cardId: string | null;
-  cardKey: string;
+  deckId: string | null;
+  cardKey: string | null;
+  entryKey: string;
   kind: NormalizedKind;
   isRubricEligibleKind: boolean;
   revealed: boolean;
@@ -39,7 +42,6 @@ export interface UseReviewCardActionsParams {
   mountedRef: MutableRefObject<boolean>;
   busyRef: MutableRefObject<boolean>;
   runRef: MutableRefObject<ReviewRun | null>;
-  currentCardIdRef: MutableRefObject<string | null>;
   translationCacheRef: MutableRefObject<LruCache<string, CardTranslation>>;
   setBusy: Dispatch<SetStateAction<boolean>>;
   setFlagModalOpen: Dispatch<SetStateAction<boolean>>;
@@ -53,7 +55,6 @@ export interface UseReviewCardActionsParams {
   setGradeError: Dispatch<SetStateAction<string | null>>;
   setShowTranslation: Dispatch<SetStateAction<boolean>>;
   setTranslating: Dispatch<SetStateAction<boolean>>;
-  setTranslationTick: Dispatch<SetStateAction<number>>;
 }
 
 export function useReviewCardActions(p: UseReviewCardActionsParams) {
@@ -66,7 +67,9 @@ export function useReviewCardActions(p: UseReviewCardActionsParams) {
     clearDraftTimer,
     run,
     cardId,
+    deckId,
     cardKey,
+    entryKey,
     kind,
     isRubricEligibleKind,
     revealed,
@@ -85,7 +88,6 @@ export function useReviewCardActions(p: UseReviewCardActionsParams) {
     mountedRef,
     busyRef,
     runRef,
-    currentCardIdRef,
     translationCacheRef,
     setBusy,
     setFlagModalOpen,
@@ -99,7 +101,6 @@ export function useReviewCardActions(p: UseReviewCardActionsParams) {
     setGradeError,
     setShowTranslation,
     setTranslating,
-    setTranslationTick,
   } = p;
 
   // Monotonic tokens invalidate stale in-flight card actions across rapid card/run switches.
@@ -107,13 +108,20 @@ export function useReviewCardActions(p: UseReviewCardActionsParams) {
   const gradeSeqRef = useRef(0);
   const focusSeqRef = useRef(0);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     translateSeqRef.current += 1;
     gradeSeqRef.current += 1;
-  }, [cardKey]);
+  }, [entryKey]);
+
+  const isCurrentEntry = useCallback(() => {
+    const latestRun = runRef.current;
+    return Boolean(
+      mountedRef.current && latestRun && !latestRun.complete && !latestRun.closed &&
+        reviewEntryKey(latestRun) === entryKey,
+    );
+  }, [mountedRef, runRef, entryKey]);
 
   const handleSubmitFlag = useCallback(async () => {
-    const deckId = run?.deckId || run?.navigation?.find((n) => n.index === run.index)?.deckId || '';
     if (!deckId || !cardId) {
       setFlagModalOpen(false);
       return;
@@ -128,44 +136,32 @@ export function useReviewCardActions(p: UseReviewCardActionsParams) {
     setFlagReason('');
     if (res.ok) notify(t(lang, '已标记题目', 'Card flagged'), 'success');
     else notify(res.error?.message || t(lang, '标记失败', 'Flag failed'), 'error');
-  }, [run, cardId, flagReason, host, lang, notify, mountedRef, setFlagModalOpen, setFlagReason]);
+  }, [deckId, cardId, flagReason, host, lang, notify, mountedRef, setFlagModalOpen, setFlagReason]);
 
   const handleToggleTranslate = useCallback(async () => {
-    if (!run?.card || !cardId || translating) return;
+    if (!run?.card || !cardId || !cardKey || translating) return;
     if (showTranslation) {
       setShowTranslation(false);
       return;
     }
-    const cached = translationCacheRef.current.get(cardId);
+    const cached = translationCacheRef.current.get(cardKey);
     if (cached) {
       setShowTranslation(true);
       return;
     }
-    const deckId = currentDeckIdOf(run);
-    const targetCardId = cardId;
-    const targetRunId = run.id;
     const seq = ++translateSeqRef.current;
     setTranslating(true);
     const res = await tryAction<{ translation?: CardTranslation | null }>(host, 'card.translate', {
       ...(deckId ? { deckId } : {}),
-      cardId: targetCardId,
+      cardId,
     });
-    if (!mountedRef.current) return;
-    const isStillCurrent =
-      translateSeqRef.current === seq &&
-      currentCardIdRef.current === targetCardId &&
-      runRef.current?.id === targetRunId;
+    if (translateSeqRef.current !== seq || !isCurrentEntry()) return;
+    setTranslating(false);
     if (res.ok && res.value?.translation) {
-      translationCacheRef.current.set(targetCardId, res.value.translation);
-      setTranslationTick((v) => v + 1);
-      if (isStillCurrent) {
-        setTranslating(false);
-        setShowTranslation(true);
-      }
+      translationCacheRef.current.set(cardKey, res.value.translation);
+      setShowTranslation(true);
       return;
     }
-    if (!isStillCurrent) return;
-    setTranslating(false);
     notify(
       res.error?.message ||
         t(lang, '翻译失败：请先在设置中配置可用模型', 'Translation unavailable: configure a model in Settings'),
@@ -174,18 +170,17 @@ export function useReviewCardActions(p: UseReviewCardActionsParams) {
   }, [
     run,
     cardId,
+    deckId,
+    cardKey,
     translating,
     showTranslation,
     host,
     notify,
     lang,
-    mountedRef,
-    runRef,
+    isCurrentEntry,
     translationCacheRef,
-    currentCardIdRef,
     setShowTranslation,
     setTranslating,
-    setTranslationTick,
   ]);
 
   const handleRubricGrade = useCallback(async () => {
@@ -199,20 +194,14 @@ export function useReviewCardActions(p: UseReviewCardActionsParams) {
       );
       return;
     }
-    const deckId = currentDeckIdOf(run);
-    const cardAtStart = cardId;
     const runAtStart = run.id;
     const seq = ++gradeSeqRef.current;
-    const isStillCurrent = () =>
-      mountedRef.current &&
-      gradeSeqRef.current === seq &&
-      runRef.current?.id === runAtStart &&
-      currentCardIdRef.current === cardAtStart;
+    const isStillCurrent = () => gradeSeqRef.current === seq && isCurrentEntry();
 
     setGradingBusy(true);
     setGradeError(null);
     const res = await tryAction<CardGradeResponse>(host, 'card.grade', {
-      cardId: cardAtStart,
+      cardId,
       ...(deckId ? { deckId } : {}),
       answer,
       runId: runAtStart,
@@ -245,6 +234,7 @@ export function useReviewCardActions(p: UseReviewCardActionsParams) {
   }, [
     run,
     cardId,
+    deckId,
     busyRef,
     busy,
     gradingBusy,
@@ -255,9 +245,7 @@ export function useReviewCardActions(p: UseReviewCardActionsParams) {
     lang,
     notify,
     applyRun,
-    mountedRef,
-    runRef,
-    currentCardIdRef,
+    isCurrentEntry,
     setGradingBusy,
     setGradeError,
     setGradeResult,
@@ -265,45 +253,38 @@ export function useReviewCardActions(p: UseReviewCardActionsParams) {
   ]);
 
   const handleToggleFocus = useCallback(async () => {
-    if (!run?.id || !cardId || focusBusy) return;
-    const deckId = currentDeckIdOf(run);
-    const targetCardId = cardId;
+    if (!run?.id || !cardId || !cardKey || focusBusy) return;
     const runIdAtStart = run.id;
     const seq = ++focusSeqRef.current;
     setFocusBusy(true);
     const res = await tryAction<{ ok?: boolean; focus?: boolean }>(host, 'card.focus', {
       ...(deckId ? { deckId } : {}),
-      cardId: targetCardId,
+      cardId,
     });
-    if (!mountedRef.current) return;
-    if (focusSeqRef.current === seq) setFocusBusy(false);
+    if (!mountedRef.current || focusSeqRef.current !== seq) return;
+    setFocusBusy(false);
     if (!res.ok) {
-      notify(res.error?.message || t(lang, '切换重点标记失败', 'Failed to toggle focus'), 'error');
+      if (isCurrentEntry()) notify(res.error?.message || t(lang, '切换重点标记失败', 'Failed to toggle focus'), 'error');
       return;
     }
     const nextFocus =
       typeof res.value?.focus === 'boolean'
         ? res.value.focus
-        : !(focusOverrideByCard[targetCardId] ?? Boolean(run.card?.focus));
-    setFocusOverrideByCard((prev) => ({ ...prev, [targetCardId]: nextFocus }));
+        : !(focusOverrideByCard[cardKey] ?? Boolean(run.card?.focus));
+    // The write succeeded even if the user moved. Keep the result on the original card.
+    setFocusOverrideByCard((prev) => ({ ...prev, [cardKey]: nextFocus }));
+    void refresh();
+    if (!isCurrentEntry()) return;
     notify(
       nextFocus
         ? t(lang, '已标为考纲重点（优先安排复习）', 'Marked as Focus (priority review)')
         : t(lang, '已取消考纲重点标记', 'Removed Focus mark'),
       'success',
     );
-    void refresh();
+    const beforeRefresh = runRef.current;
     try {
       const refreshed = await getReview(host, runIdAtStart);
-      const latestRun = runRef.current;
-      if (
-        mountedRef.current &&
-        latestRun &&
-        latestRun.id === runIdAtStart &&
-        !latestRun.complete &&
-        !latestRun.closed &&
-        currentCardIdRef.current === targetCardId
-      ) {
+      if (focusSeqRef.current === seq && runRef.current === beforeRefresh && isCurrentEntry()) {
         applyRun(refreshed);
       }
     } catch {
@@ -312,6 +293,8 @@ export function useReviewCardActions(p: UseReviewCardActionsParams) {
   }, [
     run,
     cardId,
+    deckId,
+    cardKey,
     focusBusy,
     host,
     notify,
@@ -321,7 +304,7 @@ export function useReviewCardActions(p: UseReviewCardActionsParams) {
     applyRun,
     mountedRef,
     runRef,
-    currentCardIdRef,
+    isCurrentEntry,
     setFocusBusy,
     setFocusOverrideByCard,
   ]);

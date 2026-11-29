@@ -82,7 +82,8 @@ export function GenerationSettingsForm({ root, saved, efforts = null, session, m
   };
   const reset = () => {
     version.current++; setError('');
-    setEditor(current => ({ ...current, values: { ...GENERATION_SETTINGS_DEFAULTS, concurrency: clampConcurrency(undefined, capOptions) } }));
+    // This editor has no learner-level control. Reset only the preferences it exposes.
+    setEditor(current => ({ ...current, values: { ...GENERATION_SETTINGS_DEFAULTS, learnerLevel: current.baseline.learnerLevel, concurrency: clampConcurrency(undefined, capOptions) } }));
   };
   const errors = generationFormErrors(editor.values, capOptions), invalid = Object.keys(errors).length > 0;
   const dirty = !same(numbers(editor.values), editor.baseline), disabled = busy || working;

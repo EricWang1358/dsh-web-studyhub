@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { prepareJsonImport } from "../lib/json-import.js";
@@ -124,6 +124,75 @@ test("JSON citations match existing source passages in bulk without trusting unm
   assert.equal((await service.call("snapshot")).decks[0].selfCited, 0);
 });
 
+test("JSON imports cite only active current material and keep prior citations readable", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "json-import-current-material-"));
+  const service = new StudyService(root);
+  t.after(async () => {
+    await service.dispose();
+    await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  });
+  const passage = "Binary search compares its midpoint and discards half the sorted interval.";
+  const legacyPassage = "A legacy source remains eligible without a document record.";
+  const filename = "Algorithm notes.txt";
+  const first = await service.call("materials.document.import", { filename,
+    dataBase64: Buffer.from(`${passage} This is the first edition.`).toString("base64") });
+  const firstId = first.sourceIds[0];
+  const prior = JSON.parse(importExample("flashcard"));
+  prior.title = "First-edition study cards";
+  prior.cards[0].citations = [{ sourceId: firstId, quote: passage }];
+  const oldDraft = await service.call("draft.import", { text: JSON.stringify(prior) });
+  await service.call("draft.publish.quick", { id: oldDraft.id, draftVersion: oldDraft.draftVersion });
+
+  const current = await service.call("materials.document.import", { documentId: first.documentId, filename,
+    dataBase64: Buffer.from(`${passage} This is the second edition.`).toString("base64") });
+  const currentId = current.sourceIds[0];
+  assert.notEqual(firstId, currentId);
+  const title = (await service.call("source.get", { id: currentId })).title;
+  assert.equal((await service.call("source.get", { id: firstId })).title, title);
+  assert.equal((await service.store.read()).sources.find(source => source.id === firstId).historical, undefined,
+    "the retained page must be recognized using document versions, even without a stored flag");
+  const archived = await service.call("source.add", { id: "archived-duplicate", title, text: passage });
+  await service.call("source.archive", { id: archived.id, archived: true });
+  const legacy = await service.call("source.add", { id: "legacy-evidence", title: "Standalone notes", text: legacyPassage });
+
+  const artifacts = [
+    { id: "exam-blueprint-duplicate", provenance: "exam-blueprint", blueprint: {} },
+    { id: "course-outline-duplicate", provenance: "course-outline", courseOutline: {} },
+    { id: "course-outline-notes-duplicate", provenance: "course-outline-notes", courseNotes: {} },
+    { id: "course-book-doc-duplicate", provenance: "course-book-doc", bookDoc: {} },
+    { id: "course-outline-inventory-duplicate", provenance: "course-outline-inventory", courseInventory: {} },
+    { id: "json-import-duplicate", provenance: JSON_CARD_SOURCE },
+  ];
+  await service.store.update(state => {
+    state.sources.push(...artifacts.map(artifact => ({ ...artifact, title, text: passage })));
+  });
+  const blocked = [firstId, archived.id, ...artifacts.map(artifact => artifact.id)];
+  const input = JSON.parse(importExample("flashcard"));
+  input.title = "Citations after a material update";
+  input.cards[0].citations = [{ sourceTitle: title, quote: passage }, { quote: passage },
+    { sourceId: currentId, quote: passage }, { sourceId: legacy.id, quote: legacyPassage },
+    ...blocked.map(sourceId => ({ sourceId, quote: passage }))];
+  const text = JSON.stringify(input);
+  const beforeProposal = await service.call("export");
+  assert.equal((await service.call("draft.import.propose", { text })).originalTitle, input.title);
+  assert.deepEqual(await service.call("export"), beforeProposal);
+
+  const expected = [{ sourceId: currentId, quote: passage }, { sourceId: legacy.id, quote: legacyPassage }];
+  const warning = new RegExp(`${blocked.length} 条外部引用未能唯一匹配`);
+  const pasted = await service.call("draft.import", { text });
+  assert.deepEqual(pasted.cards[0].citations, expected);
+  assert.match(pasted.quality.warnings.join(), warning);
+
+  const file = join(root, "updated-citations.json");
+  await writeFile(file, text);
+  const bulk = await service.call("deck.import", { path: file });
+  assert.equal(bulk.added, 1, JSON.stringify(bulk.results));
+  assert.match(bulk.results[0].warnings.join(), warning);
+  assert.deepEqual((await service.call("deck.get", { id: bulk.results[0].deckId })).cards[0].citations, expected);
+  assert.deepEqual((await service.call("deck.get", { id: oldDraft.id })).cards[0].citations, [{ sourceId: firstId, quote: passage }]);
+  assert.equal((await service.call("source.get", { id: firstId })).text, `${passage} This is the first edition.`);
+});
+
 test("ambiguous quotes need a source title or ID before attaching evidence", () => {
   const passage = "Binary search discards half the remaining sorted interval after comparing its midpoint.";
   const sources = [{ id: "a", title: "Chapter A", text: passage },
@@ -137,6 +206,11 @@ test("ambiguous quotes need a source title or ID before attaching evidence", () 
   const resolved = prepareJsonImport(JSON.stringify(input), sources);
   assert.deepEqual(resolved.deck.cards[0].citations, [{ sourceId: "b", quote: passage }]);
   assert.equal(resolved.deck.quality.warnings.some((warning) => warning.includes("只引用题目自身")), false);
+
+  sources.push({ id: "c", title: "Chapter B", text: passage });
+  assert.deepEqual(prepareJsonImport(JSON.stringify(input), sources).deck.cards[0].citations, []);
+  input.cards[0].citations[0].sourceId = "b";
+  assert.deepEqual(prepareJsonImport(JSON.stringify(input), sources).deck.cards[0].citations, [{ sourceId: "b", quote: passage }]);
 });
 
 test("a previous JSON import is never treated as independent original evidence", () => {

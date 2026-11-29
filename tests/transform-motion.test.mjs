@@ -58,8 +58,8 @@ test('the converted surfaces keep their reduced-motion switch-off', () => {
     'flip loading shimmer stops under reduced motion',
   );
   assert.ok(
-    cssDecls('ui/shell.css').some((d) => inMedia(d, 'prefers-reduced-motion: reduce') && /\.top-status \.dot\.busy\b/.test(d.ctx.at(-1)) && d.prop === 'animation' && d.value === 'none'),
-    'status busy pulse stops under reduced motion',
+    !cssDecls('ui/shell.css').some((d) => /\.environment-status__dot\b/.test(d.ctx.at(-1)) && d.prop === 'animation' && d.value !== 'none'),
+    'the environment status dot is static',
   );
   assert.ok(
     cssDecls('ui/app/nav-drawer.css').some((d) => inMedia(d, 'prefers-reduced-motion: reduce') && /\.nav-drawer\[open\]/.test(d.ctx.at(-1)) && d.prop === 'animation' && d.value === 'none'),
