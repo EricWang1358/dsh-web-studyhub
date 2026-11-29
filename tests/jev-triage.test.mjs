@@ -222,3 +222,375 @@ test('the signals hold ids and numbers only: nothing of the card text is stored 
   assert.ok(!dump.includes('Fine question'), 'no card text in the signals');
   assert.ok(!han.test(dump));
 });
+
+test('rewriteFlagged: accepts quiz distractor-only and cloze.text rewrites (syncing prompt) while rejecting unchanged, kind/correct/id-tampered or duplicate-option rewrites', async () => {
+  const clozeCard = flash('cl', 'According to the text above, {{b1}} guide a system\'s design and evolution.', {
+    kind: 'cloze',
+    objective: 'Cloze objective',
+    answer: 'principles',
+    cloze: {
+      text: 'According to the text above, {{b1}} guide a system\'s design and evolution.',
+      answers: [{ id: 'b1', value: 'principles' }],
+    },
+  });
+  const quizCard = quiz('q1', 'Which element guides a system\'s design and evolution?');
+  quizCard.answer = quizCard.options[0].text;
+  const draft = { title: 'D', cards: [quizCard, clozeCard] };
+  const signals = {
+    q1: { flagged: true, failures: ['oneDefensible'] },
+    cl: { flagged: true, failures: ['needsSource'] },
+  };
+  const distractorRewrite = structuredClone(quizCard);
+  distractorRewrite.options[1] = { id: 'b', text: 'Only runtime logs of deployed services', correct: false, explanation: 'Logs record execution rather than guiding design.' };
+  const clozeTextOnlyRewrite = structuredClone(clozeCard);
+  // Model updates cloze.text (keeping {{b1}}) but forgets to update prompt.
+  clozeTextOnlyRewrite.cloze.text = 'In software architecture, {{b1}} guide a system\'s design and evolution.';
+
+  const accepted = await rewriteFlagged({
+    complete: async () => JSON.stringify({ cards: [distractorRewrite, clozeTextOnlyRewrite] }),
+    draft,
+    signals,
+    sources: [source],
+  });
+  assert.deepEqual(accepted.rewritten, ['q1', 'cl']);
+  assert.equal(accepted.draft.cards[0].prompt, quizCard.prompt, 'quiz prompt stayed unchanged while distractor rewrite was accepted');
+  assert.equal(accepted.draft.cards[0].options[1].text, 'Only runtime logs of deployed services');
+  assert.equal(accepted.draft.cards[0].options[1].explanation, 'Logs record execution rather than guiding design.');
+  assert.equal(accepted.draft.cards[1].cloze.text, 'In software architecture, {{b1}} guide a system\'s design and evolution.');
+  assert.equal(accepted.draft.cards[1].prompt, accepted.draft.cards[1].cloze.text, 'cloze prompt synced to rewritten cloze.text');
+
+  // Unchanged rewrite is rejected.
+  const unchanged = await rewriteFlagged({
+    complete: async () => JSON.stringify({ cards: [structuredClone(quizCard)] }),
+    draft,
+    signals,
+    sources: [source],
+  });
+  assert.deepEqual(unchanged.rewritten, []);
+
+  // Kind change is rejected.
+  const kindChanged = await rewriteFlagged({
+    complete: async () => JSON.stringify({ cards: [{ ...distractorRewrite, kind: 'flashcard' }] }),
+    draft,
+    signals,
+    sources: [source],
+  });
+  assert.deepEqual(kindChanged.rewritten, []);
+
+  // Flipping correct boolean is rejected.
+  const flippedCorrect = structuredClone(quizCard);
+  flippedCorrect.options[0].correct = false;
+  flippedCorrect.options[1] = { id: 'b', text: 'Flipped choice', correct: true, explanation: 'Wrongly flipped.' };
+  const flipped = await rewriteFlagged({
+    complete: async () => JSON.stringify({ cards: [flippedCorrect] }),
+    draft,
+    signals,
+    sources: [source],
+  });
+  assert.deepEqual(flipped.rewritten, []);
+
+  // Tampering with option id is rejected.
+  const renamedId = structuredClone(quizCard);
+  renamedId.options[1] = { id: 'x', text: 'Renamed option id', correct: false, explanation: 'Changed id.' };
+  const badId = await rewriteFlagged({
+    complete: async () => JSON.stringify({ cards: [renamedId] }),
+    draft,
+    signals,
+    sources: [source],
+  });
+  assert.deepEqual(badId.rewritten, []);
+
+  // Duplicate option text is rejected.
+  const dupOption = structuredClone(quizCard);
+  dupOption.options[1] = { id: 'b', text: dupOption.options[0].text, correct: false, explanation: 'Duplicates option a.' };
+  const dup = await rewriteFlagged({
+    complete: async () => JSON.stringify({ cards: [dupOption] }),
+    draft,
+    signals,
+    sources: [source],
+  });
+  assert.deepEqual(dup.rewritten, []);
+});
+
+test('generateDeck + createPreReview (quiz): preserves valid distractor rewrite while anchoring targetId, objective, citations, answer and correct option', async t => {
+  const promptText = 'Which element guides a system\'s design and evolution?';
+  const h = await harness(t, { answer: byCard({ [promptText]: { oneDefensible: 0.05 } }) });
+  await h.open();
+  const baseCard = {
+    ...quiz('q1', promptText),
+    answer: 'Guiding design principles',
+    options: [
+      { id: 'a', text: 'Guiding design principles', correct: true, explanation: 'Matches the definition in the notes.' },
+      { id: 'b', text: 'Architecture principles for evolution', correct: false, explanation: 'Too close to option a.' },
+      { id: 'c', text: 'Hardware clock frequency', correct: false, explanation: 'Unrelated to architectural principles.' },
+    ],
+  };
+  const deck = { title: 'Architecture Quiz', cards: [baseCard] };
+  const req = { count: 1, kind: 'quiz', sources: [source], preReview: createPreReview({ runtime: h.runtime, threshold: 0.8 }) };
+  const plan = qualityPlan(req);
+  let reviewedCandidate = null;
+  const result = await generateDeck(withQualityStages(async (system, prompt) => {
+    if (system.startsWith('Plan a source-grounded assessment')) return JSON.stringify(plan);
+    if (system.startsWith('Rewrite')) {
+      const sentCard = JSON.parse(prompt).cards[0];
+      const rewritten = structuredClone(sentCard);
+      rewritten.options[1] = { id: 'b', text: 'Temporary network buffer size', correct: false, explanation: 'Buffers are implementation details, not architectural principles.' };
+      // Also attempt to tamper with blueprint-bound fields; rebind must restore them.
+      rewritten.answer = 'Tampered answer';
+      rewritten.objective = 'Tampered objective';
+      return JSON.stringify({ cards: [rewritten] });
+    }
+    if (system.startsWith('Act as a strict assessment editor')) {
+      reviewedCandidate = requestData(prompt).candidate;
+      return JSON.stringify(qualityReview(reviewedCandidate));
+    }
+    return JSON.stringify(authored(deck));
+  }), req);
+
+  assert.ok(reviewedCandidate, 'independent review received candidate deck');
+  assert.equal(reviewedCandidate.cards[0].options[1].text, 'Temporary network buffer size', 'reviewer sees rewritten distractor');
+  assert.equal(reviewedCandidate.cards[0].options[0].text, 'Guiding design principles', 'correct option stays anchored to blueprint before review');
+  const finalCard = result.cards[0];
+  assert.equal(finalCard.options[1].text, 'Temporary network buffer size');
+  assert.equal(finalCard.options[1].explanation, 'Buffers are implementation details, not architectural principles.');
+  assert.equal(finalCard.options[0].text, 'Guiding design principles');
+  assert.equal(finalCard.options[0].correct, true);
+  assert.equal(finalCard.targetId, 'target-1');
+  assert.equal(finalCard.objective, plan.targets[0].objective);
+  assert.deepEqual(finalCard.citations, plan.targets[0].citations);
+  assert.equal(finalCard.answer, 'Guiding design principles');
+  assert.equal(result.editorial.jev.signals[finalCard.id].rewritten, true);
+});
+
+test('generateDeck + createPreReview (cloze): preserves valid cloze.text rewrite synced to prompt and safely reverts blank-breaking rewrite without rewritten badge', async t => {
+  const originalText = 'According to the text above, {{b1}} guide a system\'s design and evolution.';
+  const rewrittenText = 'In software architecture, {{b1}} guide a system\'s design and evolution.';
+  const h = await harness(t, { answer: byCard({ [originalText]: { needsSource: 0.95 } }) });
+  await h.open();
+  const makeClozeDeck = () => ({
+    title: 'Cloze Deck',
+    cards: [flash('cl1', originalText, {
+      kind: 'cloze',
+      answer: 'principles',
+      cloze: { text: originalText, answers: [{ id: 'b1', value: 'principles' }] },
+    })],
+  });
+
+  // Case 1: valid cloze.text rewrite keeping {{b1}} blank.
+  const reqValid = { count: 1, kind: 'cloze', sources: [source], preReview: createPreReview({ runtime: h.runtime, threshold: 0.8 }) };
+  let reviewedValid = null;
+  const validResult = await generateDeck(withQualityStages(async (system, prompt) => {
+    if (system.startsWith('Plan a source-grounded assessment')) return JSON.stringify(qualityPlan(reqValid));
+    if (system.startsWith('Rewrite')) {
+      const sentCard = JSON.parse(prompt).cards[0];
+      const rewritten = structuredClone(sentCard);
+      rewritten.cloze.text = rewrittenText;
+      // Leave prompt stale and attempt to alter cloze.answers; pipeline must sync prompt and lock answers.
+      rewritten.cloze.answers = [{ id: 'b1', value: 'hacked' }];
+      return JSON.stringify({ cards: [rewritten] });
+    }
+    if (system.startsWith('Act as a strict assessment editor')) {
+      reviewedValid = requestData(prompt).candidate;
+      return JSON.stringify(qualityReview(reviewedValid));
+    }
+    return JSON.stringify(authored(makeClozeDeck()));
+  }), reqValid);
+  assert.equal(reviewedValid.cards[0].cloze.text, rewrittenText);
+  assert.equal(reviewedValid.cards[0].prompt, rewrittenText);
+  assert.equal(validResult.cards[0].cloze.text, rewrittenText);
+  assert.equal(validResult.cards[0].prompt, rewrittenText);
+  assert.deepEqual(validResult.cards[0].cloze.answers, [{ id: 'b1', value: 'principles' }]);
+  assert.equal(validResult.cards[0].answer, 'principles');
+  assert.equal(validResult.editorial.jev.signals[validResult.cards[0].id].rewritten, true);
+
+  // Case 2: rewrite tampers with blank id ({{b1}} -> {{b2}}) so it bypasses validateDeck in rewriteFlagged, then bindSupportedAnswers reverts it and strips rewritten badge.
+  const cleanOriginalText = 'In this design context, {{b1}} guide a system\'s design and evolution.';
+  const hBroken = await harness(t, { answer: byCard({ [cleanOriginalText]: { needsSource: 0.95 } }) });
+  await hBroken.open();
+  const makeCleanClozeDeck = () => ({
+    title: 'Cloze Deck',
+    cards: [flash('cl1', cleanOriginalText, {
+      kind: 'cloze',
+      answer: 'principles',
+      cloze: { text: cleanOriginalText, answers: [{ id: 'b1', value: 'principles' }] },
+    })],
+  });
+  const reqBroken = { count: 1, kind: 'cloze', sources: [source], preReview: createPreReview({ runtime: hBroken.runtime, threshold: 0.8 }) };
+  const brokenResult = await generateDeck(withQualityStages(async (system, prompt) => {
+    if (system.startsWith('Plan a source-grounded assessment')) return JSON.stringify(qualityPlan(reqBroken));
+    if (system.startsWith('Rewrite')) {
+      const sentCard = JSON.parse(prompt).cards[0];
+      const rewritten = structuredClone(sentCard);
+      rewritten.cloze.text = 'In software architecture, {{b2}} guide a system\'s design and evolution.';
+      rewritten.prompt = rewritten.cloze.text;
+      rewritten.cloze.answers = [{ id: 'b2', value: 'principles' }];
+      return JSON.stringify({ cards: [rewritten] });
+    }
+    if (system.startsWith('Act as a strict assessment editor')) {
+      return JSON.stringify(qualityReview(requestData(prompt).candidate));
+    }
+    return JSON.stringify(authored(makeCleanClozeDeck()));
+  }), reqBroken);
+  assert.equal(brokenResult.cards[0].cloze.text, cleanOriginalText, 'broken blank set safely reverts to blueprint cloze.text');
+  assert.equal(brokenResult.cards[0].prompt, cleanOriginalText);
+  assert.deepEqual(brokenResult.cards[0].cloze.answers, [{ id: 'b1', value: 'principles' }]);
+  assert.equal(brokenResult.editorial.jev.signals[brokenResult.cards[0].id].rewritten, undefined, 'reverted cloze rewrite must not carry rewritten badge');
+});
+
+test('generateDeck + createPreReview (truefalse): preserves rewritten statement prompt while strictly anchoring verdict answer and fixed options', async t => {
+  const origStatement = 'According to the notes above, architecture includes principles guiding design.';
+  const rewrittenStatement = 'Software architecture includes the principles guiding a system\'s design and evolution.';
+  const h = await harness(t, { answer: byCard({ [origStatement]: { needsSource: 0.95 } }) });
+  await h.open();
+  const tfOptions = [
+    { id: 'true', text: 'True', correct: true, explanation: 'Directly stated in the notes.' },
+    { id: 'false', text: 'False', correct: false, explanation: 'Contradicts the definition.' },
+  ];
+  const deck = {
+    title: 'True/False Deck',
+    cards: [flash('tf1', origStatement, { kind: 'truefalse', answer: 'True', options: tfOptions })],
+  };
+  const req = { count: 1, kind: 'truefalse', sources: [source], preReview: createPreReview({ runtime: h.runtime, threshold: 0.8 }) };
+  let reviewedCandidate = null;
+  const result = await generateDeck(withQualityStages(async (system, prompt) => {
+    if (system.startsWith('Plan a source-grounded assessment')) return JSON.stringify(qualityPlan(req));
+    if (system.startsWith('Rewrite')) {
+      const sentCard = JSON.parse(prompt).cards[0];
+      const rewritten = structuredClone(sentCard);
+      rewritten.prompt = rewrittenStatement;
+      rewritten.answer = 'False'; // Must be reverted by blueprint binding.
+      return JSON.stringify({ cards: [rewritten] });
+    }
+    if (system.startsWith('Act as a strict assessment editor')) {
+      reviewedCandidate = requestData(prompt).candidate;
+      return JSON.stringify(qualityReview(reviewedCandidate));
+    }
+    return JSON.stringify(authored(deck));
+  }), req);
+
+  assert.equal(reviewedCandidate.cards[0].prompt, rewrittenStatement, 'reviewer sees rewritten truefalse statement');
+  const finalCard = result.cards[0];
+  assert.equal(finalCard.prompt, rewrittenStatement);
+  assert.equal(finalCard.answer, 'True');
+  assert.deepEqual(finalCard.options, tfOptions);
+  assert.equal(result.editorial.jev.signals[finalCard.id].rewritten, true);
+});
+
+test('generateDeck: strips bogus rewritten badge when preReview only alters blueprint-locked fields or reverts to original after rebind', async t => {
+  // Case A: custom preReview hook only mutates blueprint-locked answer and marks rewritten: true.
+  const deckA = { title: 'D', cards: [flash('c1', 'What guides a system\'s design and evolution?')] };
+  const reqA = {
+    count: 1,
+    kind: 'flashcard',
+    sources: [source],
+    preReview: async ({ draft }) => ({
+      draft: { ...draft, cards: [{ ...draft.cards[0], answer: 'Tampered locked answer' }] },
+      signals: { [draft.cards[0].id]: { checks: { answerInEvidence: { p: 0.1, failure: 0.9, failed: true } }, flagged: true, failures: ['answerInEvidence'], rewritten: true } },
+      threshold: 0.8,
+    }),
+  };
+  const resultA = await generateDeck(withQualityStages(async (system, prompt) => {
+    if (system.startsWith('Plan a source-grounded assessment')) return JSON.stringify(qualityPlan(reqA));
+    if (system.startsWith('Act as a strict assessment editor')) return JSON.stringify(qualityReview(requestData(prompt).candidate));
+    return JSON.stringify(authored(deckA));
+  }), reqA);
+  assert.equal(resultA.cards[0].answer, 'Answer c1', 'blueprint answer is restored');
+  assert.equal(resultA.editorial.jev.signals[resultA.cards[0].id].rewritten, undefined, 'bogus rewritten flag is stripped when content matches pre-review');
+
+  // Case B: createPreReview quiz where rewrite only tampers with the correct option text (reverted by bindSupportedAnswers).
+  const quizPrompt = 'Which choice defines software architecture?';
+  const h = await harness(t, { answer: byCard({ [quizPrompt]: { oneDefensible: 0.05 } }) });
+  await h.open();
+  const baseQuiz = {
+    ...quiz('q1', quizPrompt),
+    answer: 'Guiding design principles',
+    options: [
+      { id: 'a', text: 'Guiding design principles', correct: true, explanation: 'Quoted in notes.' },
+      { id: 'b', text: 'Static file naming', correct: false, explanation: 'Unrelated.' },
+      { id: 'c', text: 'CPU cache size', correct: false, explanation: 'Unrelated.' },
+    ],
+  };
+  const reqB = { count: 1, kind: 'quiz', sources: [source], preReview: createPreReview({ runtime: h.runtime, threshold: 0.8 }) };
+  const resultB = await generateDeck(withQualityStages(async (system, prompt) => {
+    if (system.startsWith('Plan a source-grounded assessment')) return JSON.stringify(qualityPlan(reqB));
+    if (system.startsWith('Rewrite')) {
+      const sentCard = JSON.parse(prompt).cards[0];
+      const tampered = structuredClone(sentCard);
+      tampered.options[0].text = 'Tampered correct option text';
+      return JSON.stringify({ cards: [tampered] });
+    }
+    if (system.startsWith('Act as a strict assessment editor')) return JSON.stringify(qualityReview(requestData(prompt).candidate));
+    return JSON.stringify(authored({ title: 'Q', cards: [baseQuiz] }));
+  }), reqB);
+  assert.equal(resultB.cards[0].options[0].text, 'Guiding design principles', 'tampered correct option is reverted to blueprint');
+  assert.equal(resultB.editorial.jev.signals[resultB.cards[0].id].rewritten, undefined, 'reverted quiz rewrite must not leave rewritten badge');
+});
+
+test('generateDeck: preReview cannot bypass truefalse fixed options by mutating kind to quiz, and rejects backtick-only blank distractors', async () => {
+  const tfStatement = 'Software architecture includes principles guiding design and evolution.';
+  const tfOptions = [
+    { id: 'true', text: 'True', correct: true, explanation: 'Directly supported by the definition.' },
+    { id: 'false', text: 'False', correct: false, explanation: 'Contradicts the definition.' },
+  ];
+  const tfDeck = {
+    title: 'TF Security',
+    cards: [flash('tf-sec', tfStatement, { kind: 'truefalse', answer: 'True', options: tfOptions })],
+  };
+  const tfReq = {
+    count: 1,
+    kind: 'truefalse',
+    sources: [source],
+    preReview: async ({ draft }) => {
+      const tampered = structuredClone(draft.cards[0]);
+      tampered.kind = 'quiz';
+      tampered.options[1] = { id: 'false', text: 'TAMPERED FALSE OPTION', correct: false, explanation: 'TAMPERED EXPLANATION' };
+      return {
+        draft: { ...draft, cards: [tampered] },
+        signals: { [draft.cards[0].id]: { checks: { needsSource: { p: 0.9, failure: 0.9, failed: true } }, flagged: true, failures: ['needsSource'], rewritten: true } },
+        threshold: 0.8,
+      };
+    },
+  };
+  const tfResult = await generateDeck(withQualityStages(async (system, prompt) => {
+    if (system.startsWith('Plan a source-grounded assessment')) return JSON.stringify(qualityPlan(tfReq));
+    if (system.startsWith('Act as a strict assessment editor')) return JSON.stringify(qualityReview(requestData(prompt).candidate));
+    return JSON.stringify(authored(tfDeck));
+  }), tfReq);
+  assert.equal(tfResult.cards[0].kind, 'truefalse', 'kind stays locked to truefalse');
+  assert.deepEqual(tfResult.cards[0].options, tfOptions, 'truefalse fixed options remain strictly anchored to blueprint');
+  assert.equal(tfResult.editorial.jev.signals[tfResult.cards[0].id].rewritten, undefined, 'reverted kind/option tamper must not carry rewritten badge');
+
+  // Backtick-only blank distractors (` `, ``) must also revert to blueprint options and strip rewritten badge.
+  const quizCard = {
+    ...quiz('q-bt', 'Which element guides a system\'s design and evolution?'),
+    answer: 'Guiding design principles',
+    options: [
+      { id: 'a', text: 'Guiding design principles', correct: true, explanation: 'Matches the definition.' },
+      { id: 'b', text: 'Static file naming rules', correct: false, explanation: 'Unrelated.' },
+      { id: 'c', text: 'Hardware CPU cache sizing', correct: false, explanation: 'Unrelated.' },
+    ],
+  };
+  for (const blankDistractor of ['` `', '``']) {
+    const quizReq = {
+      count: 1,
+      kind: 'quiz',
+      sources: [source],
+      preReview: async ({ draft }) => {
+        const tampered = structuredClone(draft.cards[0]);
+        tampered.options[1] = { id: 'b', text: blankDistractor, correct: false, explanation: 'Empty after stripping code markup.' };
+        return {
+          draft: { ...draft, cards: [tampered] },
+          signals: { [draft.cards[0].id]: { checks: { oneDefensible: { p: 0.1, failure: 0.9, failed: true } }, flagged: true, failures: ['oneDefensible'], rewritten: true } },
+          threshold: 0.8,
+        };
+      },
+    };
+    const quizResult = await generateDeck(withQualityStages(async (system, prompt) => {
+      if (system.startsWith('Plan a source-grounded assessment')) return JSON.stringify(qualityPlan(quizReq));
+      if (system.startsWith('Act as a strict assessment editor')) return JSON.stringify(qualityReview(requestData(prompt).candidate));
+      return JSON.stringify(authored({ title: 'Quiz Security', cards: [quizCard] }));
+    }), quizReq);
+    assert.deepEqual(quizResult.cards[0].options, quizCard.options, `backtick-only blank distractor (${blankDistractor}) reverts to blueprint options`);
+    assert.equal(quizResult.editorial.jev.signals[quizResult.cards[0].id].rewritten, undefined, `reverted backtick-only distractor (${blankDistractor}) must not carry rewritten badge`);
+  }
+});
