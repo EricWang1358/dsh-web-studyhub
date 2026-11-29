@@ -38,7 +38,7 @@ export default function ReviewToolbar({ run, expanded, revealed, onToggleHelp, o
     !exam && { id: "terms-auto", label: ui("答错后列出生词"), hint: ui("打开后，每道答错的题第一次会多一次轻量调用"),
       checked: !!autoTerms, disabled: !!autoTermsBusy && !autoTerms,
       attrs: { "data-usage": "review.terms-auto" }, run: onToggleAutoTerms },
-    // 自动驾驶, in plain words: the setting of 设置 › 练习 (default off), switchable here and with the A key; it only flips a setting, so a saving step does not block it.
+    // 自动驾驶, in plain words: the setting of 设置 › 练习与复习节奏 (default off), switchable here and with the A key; it only flips a setting, so a saving step does not block it.
     !exam && onToggleAutopilot && { id: "autopilot", label: ui("自动跳下一步"), checked: !!autopilot, hint: "A",
       attrs: { "aria-keyshortcuts": "A" }, run: onToggleAutopilot },
     !exam && onToggleSelfGradeAdvance && { id: "self-grade-advance", label: ui("评分后自动下一题"), checked: selfGradeAdvance !== false,

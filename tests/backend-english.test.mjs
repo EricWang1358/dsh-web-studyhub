@@ -339,3 +339,20 @@ test('English application dictionary has zero CJK leaks and localizes coachStatu
   });
   assert.doesNotMatch(coachPrompt, cjk);
 });
+
+/* A notice saved in a job file before the settings were regrouped still names the old place; it reads in English with the place the list shows now. */
+test('a notice saved with an old settings name is still translated, with the name the settings list shows now', () => {
+  const MATERIALS = 'Settings › Material parsing and retrieval', cjk = /[㐀-鿿]/;
+  const cases = [
+    ['本地转写引擎还没有装好：请先在课堂实录或「设置 › 音频转写」里点「安装本地转写引擎」。', `${MATERIALS} › Audio transcription`],
+    ['MinerU 令牌无效：请到「设置 › PDF 转换（MinerU）」检查接口地址并重新粘贴有效的密钥。', `${MATERIALS} › PDF conversion (MinerU)`],
+    ['本机 MinerU 服务没能启动。点「接着做」再试一次；还是不行就到「设置 › PDF 转换」点「重新启动服务」。（port 5000 is busy）', `${MATERIALS} › PDF conversion`],
+    ['Google 超过 5 分钟没有回应（等待时间已按这一段的长度和大小放宽，并自动重试过一次）。可以在「设置 › 音频转写 › 高级 › 专家选项」里把「每次请求最长」调小后重试；已经转写好的段落有缓存，不会重复转写', `${MATERIALS} › Audio transcription › Advanced`],
+    ['Jev 密钥无效或已被撤销：请到「设置 › 实验性 · Jev 判断服务」重新填写一个有效的密钥。', 'Settings › Usage and experiments › Experimental · Jev decision service'],
+  ];
+  for (const [saved, place] of cases) {
+    const english = localizeAppMessage(saved, 'en');
+    assert.doesNotMatch(english, cjk, saved);
+    assert.ok(english.includes(place), `${place} in: ${english}`);
+  }
+});

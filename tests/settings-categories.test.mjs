@@ -70,19 +70,23 @@ test('what needs attention is still read from the library (the group state keeps
 /* home-3: a sentence that sends the learner to 「设置 › X」 names a category the settings list really shows (the list shows only the category titles, and a
    section inside a category is a third step: 「设置 › 资料解析与检索扩展 › PDF 转换」). The old names (出题偏好, 练习, PDF 转换, 检索扩展, 音频转写, 关于与更新 ...) are
    section headings now, not places in the list. 模型 is DSH's own settings. A line that is only a code comment is not read by a learner. */
-const UI_ROOT = fileURLToPath(new URL('../ui/', import.meta.url));
-const PATH_AFTER_SETTINGS = /(?<!更多|系统|音频)设置 › ([^」'\s›，。；、）)（(\\`"<,.:：]+)/g;
-/* Files another lane still has to rewrite (ui/tasks, ui/tour and ui/wrongbook-model.js were not in the lane that renamed these places): remove an entry when its file is fixed. */
-const STILL_TO_REWRITE = new Set(['tasks/TimeLimit.jsx', 'tasks/call-model.js', 'tour/SampleControls.jsx', 'tour/steps.js', 'wrongbook-model.js']);
+const REPO_ROOT = fileURLToPath(new URL('../', import.meta.url));
+/* Learner-facing text lives in ui/ and in lib/ (the backend messages a job or a status card shows). */
+const SCAN_ROOTS = ['ui', 'lib'];
+/* The one file that keeps the OLD names on purpose: it turns the text of a notice saved by an older version into today's words (lib/application-messages.js localizeAppMessage). */
+const OLD_NAMES_FILE = 'lib/legacy-settings-names.js';
+/* 更多设置 › and 系统设置 › are other menus, not 设置 › ; a path that starts with 音频设置 is NOT exempt any more (it names no item of the list). */
+const PATH_AFTER_SETTINGS = /(?<!更多|系统)设置 › ([^」'\s›，。；、）)（(\\`"<,.:：]+)/g;
+/* lib/client.*.js is a gitignored browser bundle that is built from ui/, not source. */
 const sourceFiles = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap(entry => (entry.isDirectory() ? (entry.name === 'locales' ? [] : sourceFiles(join(dir, entry.name)))
-  : /\.jsx?$/.test(entry.name) ? [join(dir, entry.name)] : []));
+  : /\.jsx?$/.test(entry.name) && !/^client\..*\.js$/.test(entry.name) ? [join(dir, entry.name)] : []));
 function settingsPathsOf(text) {
   const found = [];
   let inBlock = false;
   text.split(/\r?\n/).forEach((line, index) => {
     const trimmed = line.trim();
     if (inBlock) { inBlock = !trimmed.includes('*/'); return; }
-    if (trimmed.startsWith('/*')) { inBlock = !trimmed.includes('*/'); return; }
+    if (trimmed.startsWith('/*') || trimmed.startsWith('{/*')) { inBlock = !trimmed.includes('*/'); return; }
     if (trimmed.startsWith('//') || trimmed.startsWith('*')) return;
     for (const match of line.matchAll(PATH_AFTER_SETTINGS)) {
       const before = line.slice(0, match.index), comment = before.search(/\s\/\/\s/);
@@ -93,10 +97,11 @@ function settingsPathsOf(text) {
   return found;
 }
 
-test('home-3: every 「设置 › X」 in the app names a category of the settings list', () => {
+const rel = (file) => relative(REPO_ROOT, file).replace(/\\/g, '/');
+
+test('home-3: every 「设置 › X」 in the app (ui/ and lib/) names a category of the settings list', () => {
   const titles = new Set([...SETTINGS_CATEGORIES.map(category => category.title), '模型']);
-  const wrong = sourceFiles(UI_ROOT).filter(file => !STILL_TO_REWRITE.has(relative(UI_ROOT, file).replace(/\\/g, '/')))
-    .flatMap(file => settingsPathsOf(readFileSync(file, 'utf8')).filter(({ first }) => !titles.has(first)).map(({ line, first }) => `${relative(UI_ROOT, file).replace(/\\/g, '/')}:${line} 设置 › ${first}`));
+  const wrong = SCAN_ROOTS.flatMap(root => sourceFiles(join(REPO_ROOT, root))).filter(file => rel(file) !== OLD_NAMES_FILE)
+    .flatMap(file => settingsPathsOf(readFileSync(file, 'utf8')).filter(({ first }) => !titles.has(first)).map(({ line, first }) => `${rel(file)}:${line} 设置 › ${first}`));
   assert.deepEqual(wrong, [], 'name the category the learner sees (设置 › 出题与笔记偏好), then the section if there is one (设置 › 资料解析与检索扩展 › PDF 转换)');
-  for (const file of STILL_TO_REWRITE) assert.ok(settingsPathsOf(readFileSync(join(UI_ROOT, file), 'utf8')).some(({ first }) => !titles.has(first)), `${file} is fixed: drop it from STILL_TO_REWRITE`);
 });

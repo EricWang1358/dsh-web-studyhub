@@ -74,7 +74,7 @@ test("with nothing configured, pre-flight says so before any file is sent", asyn
   assert.deepEqual(ready.files, []);
   await assert.rejects(service.call("audio.import", { path: join(tmpdir(), "nothing-here.mp3") }), (error) => {
     assert.match(error.message, /还没有配置转写服务/);
-    assert.match(error.message, /设置 › 音频转写/);
+    assert.match(error.message, /设置 › 资料解析与检索扩展 › 音频转写/);
     assert.doesNotMatch(error.message, ENV);
     return true;
   });

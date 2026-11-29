@@ -194,7 +194,7 @@ export default function Review({ session, data, shellTitle, feedback, coachProps
   const [caseNote, setCaseNote] = React.useState("");
   const nextFreshCount = run.freshRemaining ?? [...new Set((run.scope || []).map((scope) => scope.deckId))]
     .reduce((count, deckId) => count + (data?.progress?.[deckId]?.counts?.new || 0), 0);
-  // 练习点评 (设置 › 练习) and its 前往设置: the result page says once that the 点评 asks the model, and where to switch that.
+  // 练习点评 (设置 › 练习与复习节奏) and its 前往设置: the result page says once that the 点评 asks the model, and where to switch that.
   const practice = resolvePracticeSettings(data?.settings?.practice);
   const goPracticeSettings = links.onPracticeSettings || (() => openSettings("settings-practice"));
   /* The one next step of a finished round, by what the round was: a learning flow, a detour, the question a prerequisite round came from, the next

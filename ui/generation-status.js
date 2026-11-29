@@ -487,7 +487,7 @@ function failureKind(text = '', { hasDraft = false } = {}) {
       for (const row of failureBreakdown(raw)) for (const code of row.codes) if (code !== 'review') counts.set(code, (counts.get(code) || 0) + 1);
       const top = [...counts].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([code]) => reasonLabel(code));
       const next = hasDraft ? ui('打开草稿点「为没覆盖的部分补题」再补一轮；也可以在「设置 › 出题与笔记偏好」里调整题型、难度和侧重点。')
-        : ui('可以再试一次，或到设置里调整出题偏好（题型、难度、侧重点）。');
+        : ui('可以再试一次，或到「设置 › 出题与笔记偏好」里调整（题型、难度、侧重点）。');
       return { kind, action: hasDraft ? 'open-draft' : 'retry', title: top.length ? ui('出的题都没通过质量审阅') : ui('没有题目通过检查'),
         hint: top.length ? uiFormat('主要原因：{0}。{1}', [formatClauses(top), next]) : uiFormat('具体原因见技术详情。{0}', [next]) };
     }

@@ -10,7 +10,7 @@ import { courseMatcher } from '../PageScope.jsx';
 import { isVerifiableMaterialSource, roundEndAlternative } from '../method-alternatives.js';
 import { readableMaterialItems } from '../document-preview/practice/open-reader-pages.js';
 
-/** The ids of the sample course's records (设置 › 学习画像与导览): its decks, its draft and its first material; the records themselves carry `sample` too. */
+/** The ids of the sample course's records (设置 › 学习画像与引导): its decks, its draft and its first material; the records themselves carry `sample` too. */
 export const sampleIdsOf = (data) => new Set([data?.sample?.deckId, data?.sample?.caseDeckId, data?.sample?.draftId, data?.sample?.sourceId].filter(Boolean));
 
 /**
@@ -88,7 +88,7 @@ export function buildHomePlan({ data, today, runs, runFor, activeJobs, inFocus, 
   const generating = activeJobs.some((job) => job.type !== JOB_TYPES.DRAFT_REPAIR);
   const jsonLink = [ui('已有题目？导入 JSON 题组'), importLibrary];
   const methodNeedsFirstDeck = Boolean(focusMethod && !stageOneStart && !today.ahead && today.size === 0 && (focusMethod.counts?.cards ?? 0) === 0);
-  /* The sample course (设置 › 学习画像与导览) can stay after its tour; it is not the learner's library, so its material, its draft and its decks neither hide the way to a first deck of their own nor tick a step of it. */
+  /* The sample course (设置 › 学习画像与引导) can stay after its tour; it is not the learner's library, so its material, its draft and its decks neither hide the way to a first deck of their own nor tick a step of it. */
   const starter = (!hasOwnDeck(data) && !(stageOneStart && !today.ahead)) || methodNeedsFirstDeck
     ? starterDraft ? { kind: 'empty', step: 2, eyebrow: ui('下一步'), headline: ui('检查草稿，就能开始练习'),
       count: Math.max(0, Number(starterDraft.cards?.length ?? starterDraft.cardCount ?? 0)), unit: ui('题草稿'), detail: ui('草稿已生成'),
@@ -119,7 +119,7 @@ export function buildHomePlan({ data, today, runs, runFor, activeJobs, inFocus, 
   const catchUp = !today.ahead && Number.isFinite(today.dueTotal) && today.dueTotal >= dailyRoundSize * 3
     ? uiFormat('到期 {0} 题，按每天 {1} 题约 {2} 天清完；先练还记得住的', [today.dueTotal, dailyRoundSize, Math.ceil(today.dueTotal / dailyRoundSize)])
     : '';
-  // One round of new questions is the round size of 设置 › 练习 (#1009): the label counts it and the button starts it.
+  // One round of new questions is the round size of 设置 › 练习与复习节奏 (#1009): the label counts it and the button starts it.
   const roundSize = freshRoundCount(data.settings?.practice);
   const freshCount = Math.min(roundSize, data.focus?.fresh?.length || 0);
   const todayLabel = formatDateTime(new Date(), 'longDay');

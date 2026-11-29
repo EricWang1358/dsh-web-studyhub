@@ -27,7 +27,7 @@ const ui = await loadUi(`
 
 const h = React.createElement;
 const han = /[\u3400-\u9fff]/;
-// What is outside the data fences of the longest prompt (MinerU not-writable): 1346 zh and 3503 en characters; with its facts and a one-line log the whole prompt is 1621 and 3795. Before #939 the same text was zh 979 and en 2073 in all (fences included).
+// What is outside the data fences of the longest prompt (MinerU home-permissions): 1407 zh and 3578 en characters; with its facts and a one-line log the whole prompt is 1705 and 3893 (measured with the input of the size test below). Before #939 the same text was zh 979 and en 2073 in all (fences included).
 const ZH_CAP = 1410, EN_CAP = 3585; // +10 zh / +35 en: the place now names the category too (「设置 › 资料解析与检索扩展 › PDF 转换」, the path the settings list shows)
 const TOOLS = ['mineru', 'marker', 'live-local', 'live-loopback', 'retrieval-extension'];
 const prompt = (input, language = 'zh') => ui.handOffText('setup.failed', input, language);

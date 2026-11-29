@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { readFile } from "node:fs/promises";
 import { build } from "esbuild";
-import { NO_HOST_MODEL, NO_PAID_KEY, NO_TEXT_KEY, textModelProblem } from "../lib/audio-settings.js";
+import { NO_GEMINI_KEY, NO_HOST_MODEL, NO_PAID_KEY, NO_TEXT_KEY, textModelProblem } from "../lib/audio-settings.js";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { nativeSelects } from './helpers/native-selects.mjs';
@@ -14,7 +14,7 @@ import { click, loadInteractiveUi, withBrowserGlobals } from './helpers/react-ha
    first transcription, and a live class that checks its provider before asking for the microphone. */
 
 const compiled = await build({
-  stdin: { contents: `export { default as AudioImport } from './ui/AudioImport.jsx'; export { AudioJobs, textStepsRan } from './ui/audio/AudioJobs.jsx'; export { usageLine } from './ui/tasks/task-facts.js'; export { preflightNotes } from './ui/audio/preflight.js';
+  stdin: { contents: `export { default as AudioImport } from './ui/AudioImport.jsx'; export { AudioJobs, textStepsRan } from './ui/audio/AudioJobs.jsx'; export { usageLine } from './ui/tasks/task-facts.js'; export { preflightNotes, textBlockedMessage } from './ui/audio/preflight.js';
     export { default as AudioSettings, AudioSetupGate, providerOrder } from './ui/AudioSettings.jsx';
     export { default as AudioDashboard, AudioDashboardPanel, dashboardVisible } from './ui/AudioDashboard.jsx';
     export { default as LiveClass } from './ui/LiveClass.jsx';
@@ -24,7 +24,7 @@ const compiled = await build({
 });
 const module = { exports: {} };
 new Function("require", "module", "exports", compiled.outputFiles[0].text)(createRequire(import.meta.url), module, module.exports);
-const { AudioImport, AudioJobs, usageLine, preflightNotes, textStepsRan, AudioSettings, AudioSetupGate, providerOrder,
+const { AudioImport, AudioJobs, usageLine, preflightNotes, textBlockedMessage, textStepsRan, AudioSettings, AudioSetupGate, providerOrder,
   AudioDashboardPanel, dashboardVisible, LiveClass, describeCaptureError, captureAudio, setUiLanguage, uiMessage } = module.exports;
 
 const HAN = /[\u3400-\u9fff]/;
@@ -422,6 +422,16 @@ test("microphone and tab-sharing failures become localized guidance", async () =
     if (saved) Object.defineProperty(globalThis, "navigator", saved); else delete globalThis.navigator;
     if (savedContext) globalThis.AudioContext = savedContext; else delete globalThis.AudioContext;
   }
+});
+
+test("the fallback sentence of the audio tab is the host's sentence, word for word, in zh and en (one source: lib/audio-text-problems.js)", () => {
+  const cases = [[{ textProvider: "host" }, NO_HOST_MODEL], [{ textProvider: "gemini", providers: { siliconflow: true } }, NO_TEXT_KEY], [{ textProvider: "gemini", providers: {} }, NO_GEMINI_KEY]];
+  for (const [status, sentence] of cases) {
+    assert.equal(textBlockedMessage(status), sentence);
+    inLanguage("en", () => assert.equal(textBlockedMessage(status), uiMessage(sentence)));
+  }
+  inLanguage("en", () => assert.doesNotMatch(textBlockedMessage(cases[1][0]) + textBlockedMessage(cases[2][0]), HAN));
+  assert.match(NO_TEXT_KEY + NO_GEMINI_KEY, /设置 › 资料解析与检索扩展 › 音频转写/);
 });
 
 test("the text-model problem the host reports is what the audio tab says, in zh and en, in one word: 生成模型", () => {

@@ -1,4 +1,5 @@
 import { ui, uiFormat, uiMessage } from "../i18n.js";
+import { NO_GEMINI_KEY, NO_HOST_MODEL, NO_TEXT_KEY } from "../../lib/audio-text-problems.js";
 
 /**
  * The pre-flight result of each chosen file, in words: a long recording offers a lossless split (the learner confirms
@@ -35,9 +36,9 @@ export const withoutFiles = (result) => { const status = { ...result }; delete s
 /** Learner-facing guidance when transcription is configured but proofreading/translation has no usable text model. */
 export function textBlockedMessage(status) {
   if (status?.textProblem) return uiMessage(status.textProblem);
-  if (status?.textProvider === 'host') return ui("当前没有可用的生成模型；请在设置里把校对与翻译改为 Gemini");
-  if (status?.providers?.siliconflow) return ui("硅基流动只用于转写：校对和翻译需要生成模型，或在「设置 › 资料解析与检索扩展 › 音频转写」里另配 Gemini / Groq 密钥。");
-  return ui("还没有配置 Gemini API 密钥（或 Groq 密钥）：请在「设置 › 资料解析与检索扩展 › 音频转写」里填写");
+  if (status?.textProvider === 'host') return uiMessage(NO_HOST_MODEL);
+  if (status?.providers?.siliconflow) return uiMessage(NO_TEXT_KEY);
+  return uiMessage(NO_GEMINI_KEY);
 }
 
 /**

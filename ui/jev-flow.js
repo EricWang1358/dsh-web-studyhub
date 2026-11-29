@@ -5,7 +5,7 @@ import { DEFAULT_JEV_PROVIDER, JEV_PROVIDER_IDS, jevProvider } from '../lib/jev-
 
 /* EXPERIMENTAL Jev layer: the copy and the small pure helpers the settings page and the organizer share. */
 
-/** The walk-through was seen (kept in this browser; a private window just asks again next time); 设置 › 引导 reads it (ui/guidance/registry.js). */
+/** The walk-through was seen (kept in this browser; a private window just asks again next time); 设置 › 学习画像与引导 reads it (ui/guidance/registry.js). */
 export const JEV_GUIDE_KEY = 'study-jev-guide-seen';
 export const jevGuideSeen = () => readJSON(JEV_GUIDE_KEY, 0) === 1;
 export const rememberJevGuide = () => writeJSON(JEV_GUIDE_KEY, 1);

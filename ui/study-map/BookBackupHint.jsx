@@ -5,7 +5,7 @@ import { Button, Tooltip } from '../components/index.js';
 
 /* The review book is upgrade-only (docs/review-book.md "Rolling back"). A library retaining notes written before 3.5 gets a one-time reminder to keep a copy. */
 
-/** The key prefix of 知道了, one key per library; 设置 › 引导 reads it (ui/guidance/registry.js, item book.backup). */
+/** The key prefix of 知道了, one key per library; 设置 › 学习画像与引导 reads it (ui/guidance/registry.js, item book.backup). */
 export const BOOK_BACKUP_PREFIX = 'study-book-backup-seen:';
 const keyOf = root => `${BOOK_BACKUP_PREFIX}${root || 'local'}`;
 export const backupSeen = root => readText(keyOf(root), null) !== null;

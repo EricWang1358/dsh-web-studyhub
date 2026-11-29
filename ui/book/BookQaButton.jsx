@@ -49,7 +49,7 @@ export default function BookQaButton({ refOf, book, onChanged }) {
   );
 }
 
-/** The small 自动加入复习全书 switch beside the buttons (the setting of 设置 › 练习, settings.book.qaToBook): mode 'manual' | 'auto'; onChange(mode). */
+/** The small 自动加入复习全书 switch beside the buttons (the setting of 设置 › 练习与复习节奏, settings.book.qaToBook): mode 'manual' | 'auto'; onChange(mode). */
 export function BookQaAuto({ mode, onChange, disabled = false }) {
   return (
     <Tooltip layer content={ui('打开后，之后在这里得到的追问和「帮我弄懂」的回答会自动放进这门课的复习全书；关着时点每条问答旁的「加入复习全书」。已经加进去的不受影响，随时可以撤回。')}>
