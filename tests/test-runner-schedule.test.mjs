@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
-import { chooseConcurrency, listTestFiles, mergeDurations, orderLongestFirst, parseTestArgs, readDurations, readSlowList } from '../scripts/qa/test-schedule.mjs';
+import { chooseConcurrency, listTestFiles, mergeDurations, orderLongestFirst, parseTestArgs, readDurations, readSlowList, repoRoot } from '../scripts/qa/test-schedule.mjs';
 
 /* How a full run is scheduled: the longest files start first (node's own runner sorts files by name, so scripts/qa/run-tests.mjs
    hands them over in its own order), the durations come from the last run, and the fast tier leaves out tests/slow-tests.json. */
@@ -350,4 +350,74 @@ test('base work', async () => {
   assert.ok(keys[0].endsWith('/alpha.runtime.test.mjs'), keys[0]);
   assert.ok(recorded[keys[0]] >= 35, `expected wrapper wall duration >= 35ms, got ${recorded[keys[0]]}`);
   assert.equal(keys.some(key => key.endsWith('/alpha.test.mjs')), false, 'imported base file in shard 2 is not polluted');
+});
+
+/* A run in which tests were skipped did less than the file's work (#1929): tests/audio-ogg-ffmpeg.test.mjs on a machine without ffmpeg
+   takes a fraction of a second, and recording that put a file of several minutes at the end of the queue. */
+async function skippingSuite(t) {
+  const dir = await mkdtemp(join(tmpdir(), 'study-skips-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const suiteDir = join(dir, 'suite');
+  await mkdir(suiteDir);
+  const files = {
+    skipped: ["import test from 'node:test';", "test('needs a tool', { skip: 'not installed' }, () => {});", "test('needs it too', t => t.skip('not installed'));"],
+    partly: ["import test from 'node:test';", "test('runs here', async () => { await new Promise(r => setTimeout(r, 40)); });", "test('needs a tool', { skip: 'not installed' }, () => {});"],
+    real: ["import test from 'node:test';", "test('runs here', async () => { await new Promise(r => setTimeout(r, 40)); });"],
+    'skipped.runtime': ["await import('./skipped.test.mjs');"],
+  };
+  for (const [name, lines] of Object.entries(files)) await writeFile(join(suiteDir, `${name}.test.mjs`), `${lines.join('\n')}\n`, 'utf8');
+  const keyFor = name => relative(repoRoot, join(suiteDir, `${name}.test.mjs`)).split(sep).join('/');
+  const keyed = values => Object.fromEntries(Object.entries(values).map(([name, ms]) => [keyFor(name), ms]));
+  return {
+    /** One run of the ordered runner with these known figures; resolves with what the machine knows afterwards, by short name. */
+    async record({ durations = {}, weights = {}, args = [], batch = '0' }) {
+      const durationsPath = join(dir, 'durations.json'), weightsPath = join(dir, 'weights.json');
+      await writeFile(durationsPath, JSON.stringify(keyed(durations)), 'utf8');
+      await writeFile(weightsPath, JSON.stringify(keyed(weights)), 'utf8');
+      const env = { ...process.env, STUDY_TEST_SUITE_DIR: suiteDir, STUDY_TEST_DURATIONS_FILE: durationsPath, STUDY_TEST_WEIGHTS_FILE: weightsPath, STUDY_TEST_BATCH: batch };
+      delete env.NODE_TEST_CONTEXT;
+      await promisify(execFile)(process.execPath, [runner, '--test-concurrency=2', ...args], { env, windowsHide: true });
+      const recorded = await readDurations(durationsPath);
+      return Object.fromEntries(Object.keys(files).filter(name => keyFor(name) in recorded).map(name => [name, recorded[keyFor(name)]]));
+    },
+  };
+}
+const long = { skipped: 300_000, partly: 300_000, real: 300_000, 'skipped.runtime': 300_000 };
+
+for (const batch of ['0', '1']) {
+  test(`a run with skipped tests does not shorten what a file is known to take (batching ${batch === '1' ? 'on' : 'off'})`, async t => {
+    const suite = await skippingSuite(t);
+    const after = await suite.record({ durations: long, batch });
+    assert.equal(after.skipped, 300_000, 'nothing ran');
+    assert.equal(after['skipped.runtime'], 300_000, 'a wrapper of a file in which nothing ran');
+    assert.equal(after.partly, 300_000, 'partly skipped');
+    assert.ok(after.real < 300_000, `a real run replaces the old figure, even by a smaller one (${after.real})`);
+  });
+}
+
+test('with only a committed weight, or nothing, a skipped run records no figure that would hide it', async t => {
+  const suite = await skippingSuite(t);
+  const weighted = await suite.record({ weights: long });
+  assert.deepEqual(Object.keys(weighted), ['real'], 'the weights go on speaking for the files that skipped');
+  const unknown = await suite.record({});
+  assert.deepEqual(Object.keys(unknown).sort(), ['partly', 'real'], 'a first partly skipped run is the best figure there is; a run of nothing is none');
+  const longer = await suite.record({ durations: { partly: 1 } });
+  assert.ok(longer.partly >= 30, `a partly skipped run that took longer than what was known is evidence (${longer.partly})`);
+});
+
+test('a run narrowed by a test name pattern records nothing', async t => {
+  const suite = await skippingSuite(t);
+  const after = await suite.record({ durations: long, args: ['--test-name-pattern', 'runs here'] });
+  assert.deepEqual(after, long);
+});
+
+test('refreshing the committed weights keeps a file that no source measured, and drops a file that is gone', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'study-weights-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const weightsPath = join(dir, 'weights.json'), source = join(dir, 'durations.json');
+  await writeFile(weightsPath, JSON.stringify({ 'tests/audio-ogg-ffmpeg.test.mjs': 200_000, 'tests/audio-ogg.test.mjs': 900, 'tests/gone.test.mjs': 50 }), 'utf8');
+  await writeFile(source, JSON.stringify({ 'tests/audio-ogg.test.mjs': 1_200 }), 'utf8');
+  await promisify(execFile)(process.execPath, [fileURLToPath(new URL('../scripts/qa/test-weights.mjs', import.meta.url)), '--write', source],
+    { env: { ...process.env, STUDY_TEST_WEIGHTS_FILE: weightsPath }, windowsHide: true });
+  assert.deepEqual(JSON.parse(await readFile(weightsPath, 'utf8')), { 'tests/audio-ogg-ffmpeg.test.mjs': 200_000, 'tests/audio-ogg.test.mjs': 1_200 });
 });

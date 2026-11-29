@@ -62,6 +62,23 @@ export function detectChangedPaths({ root = repoRoot, since = '' } = {}) {
   return { baseRef: baseRef || 'working-tree', changedPaths: [...paths].sort() };
 }
 
+/**
+ * The changed paths for `--plugin`, where a path that is missed means a test that does not run: everything between the merge base with `since`
+ * (or origin/main) and the working tree, plus untracked files, a rename as both of its paths. Any git failure gives `changedPaths: null`
+ * (the caller then runs the full suite) instead of a shorter list.
+ */
+export function detectPluginChanges({ root = repoRoot, since = '' } = {}) {
+  const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
+  const from = since.trim() || 'origin/main';
+  try {
+    const base = git('merge-base', from, 'HEAD').trim();
+    const paths = [...git('diff', '--name-only', '--no-renames', '-z', base).split('\0'), ...git('ls-files', '--others', '--exclude-standard', '-z').split('\0')];
+    return { baseRef: `${base.slice(0, 9)} (merge base with ${from})`, changedPaths: [...new Set(paths.filter(Boolean))].sort() };
+  } catch (error) {
+    return { baseRef: from, changedPaths: null, error: String(error.stderr || error.message).trim().split('\n')[0] };
+  }
+}
+
 function execFileSyncFallback(args, cwd) {
   try {
     return execFileSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] });
