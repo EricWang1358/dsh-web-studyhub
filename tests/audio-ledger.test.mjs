@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readdir, rm, stat, utimes, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readdir, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { StudyService } from '../lib/service.js';
@@ -8,6 +8,7 @@ import { audioUsageFetch, flushAudioUsage, keyId } from '../lib/audio-dashboard.
 import { audioDashboard } from '../lib/audio-dashboard.js';
 import { readAudioSettings } from '../lib/audio-settings.js';
 import { settleJob } from './helpers/wait.mjs';
+import { assertAsyncCpuBudget } from './helpers/perf-gate.mjs';
 import { jobCalls } from '../lib/job-calls.js';
 
 /* WP-AU #209: every request that really goes to a transcription or text provider is in the usage ledger, whatever started
@@ -200,23 +201,37 @@ test('the console reads the ledger incrementally: finished days are not read aga
 
 test('the console does not take seconds on a large ledger (a month of heavy use)', async t => {
   const f = await fixture(t);
-  const directory = join(f.dir, 'home', 'study', 'audio-usage');
+  const home = join(f.dir, 'home');
+  const directory = join(home, 'study', 'audio-usage');
   await mkdir(directory, { recursive: true });
   const settings = await readAudioSettings();
+  const now = Date.parse('2026-11-29T12:00:00Z');
+  t.mock.timers.enable({ apis: ['Date'], now });
   for (let d = 0; d < 31; d++) {
-    const name = new Date(Date.now() - d * 86400000).toISOString().slice(0, 10), base = Date.now() - d * 86400000 - 7200000;
+    const day = now - d * 86400000;
+    const name = new Date(day).toISOString().slice(0, 10), base = day - 7200000;
     const lines = Array.from({ length: 2000 }, (_, i) => JSON.stringify({ type: 'request', tier: 'paid', keyId: keyId(PAID), model: i % 3 ? settings.textModel : settings.transcribeModel,
       status: 200, at: base - i * 1000, inputTokens: 1000, outputTokens: 100, audioSeconds: 0 }));
     await writeFile(join(directory, `${name}.jsonl`), lines.join('\n') + '\n');
   }
-  const started = performance.now();
-  const first = await f.usage();
-  const cold = performance.now() - started, again = performance.now();
-  await f.usage();
-  const warm = performance.now() - again;
-  assert.ok(first.providers.find(provider => provider.tier === 'paid').total.requests > 60000);
-  assert.ok(cold < 4000, `reading 62000 lines took ${Math.round(cold)} ms`);
-  assert.ok(warm < 400, `a refresh with nothing new took ${Math.round(warm)} ms`);
+  const samples = 3;
+  const coldHomes = [home];
+  for (let sample = 0; sample < samples; sample++) {
+    const copy = join(f.dir, `cold-${sample}`);
+    await cp(home, copy, { recursive: true });
+    coldHomes.push(copy);
+  }
+  const total = usage => usage.providers.find(provider => provider.tier === 'paid').total.requests;
+  const cold = await assertAsyncCpuBudget(async () => {
+    process.env.DSH_HOME = coldHomes.shift();
+    try { return await f.usage(); }
+    finally { process.env.DSH_HOME = home; }
+  }, { samples, maxMedianMs: 4000, label: 'read 62,000 ledger lines from a fresh path' });
+  const warm = await assertAsyncCpuBudget(f.usage, {
+    maxMedianMs: 400, label: 'refresh an unchanged ledger',
+  });
+  assert.equal(total(cold.value), 62000);
+  assert.equal(total(warm.value), total(cold.value));
 });
 
 test('the DSH sub-agents of an import carry a readable title: step, recording and part (#213)', async t => {

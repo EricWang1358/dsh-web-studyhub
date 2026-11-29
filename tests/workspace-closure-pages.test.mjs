@@ -1,9 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readdir, readFile } from 'node:fs/promises';
-import { basename, join } from 'node:path';
+import { basename } from 'node:path';
 import { buildHostClient } from '../scripts/build.mjs';
-import { ROOT } from '../scripts/qa/css-tools.mjs';
+import { stylesheetCommentOpenings } from '../scripts/qa/css-tools.mjs';
 
 /* #562: the study workspace's first load carries the daily path only. The DSH loader fetches the workspace chunk after every chunk it
    imports statically, one depth level (wave) at a time, so whatever sits in that static closure delays the first screen. The pages the
@@ -90,28 +89,10 @@ test('the shipped budget counts shared static files once and excludes deferred b
   assert.throws(() => assertShippedBudget(measure()), /opening the workspace loads/);
 });
 
-/** Every stylesheet under `dir`. */
-async function stylesheets(dir) {
-  const found = [];
-  for (const entry of await readdir(dir, { withFileTypes: true })) {
-    const path = join(dir, entry.name);
-    if (entry.isDirectory()) found.push(...await stylesheets(path));
-    else if (entry.name.endsWith('.css')) found.push(path);
-  }
-  return found;
-}
-
 test('no stylesheet comment is shipped with the client: the stylesheets travel as strings, and their comments were 223 KB of them', async () => {
   const { outputFiles } = await buildHostClient({ write: false });
   const shipped = outputFiles.map(file => file.text).join('\n');
-  // Each comment is looked for by the opening words of its first line. Plain ASCII without quotes or backslashes: the build escapes anything else in a string.
-  const openings = [];
-  for (const file of await stylesheets(join(ROOT, 'ui'))) {
-    for (const [, body] of (await readFile(file, 'utf8')).matchAll(/\/\*([\s\S]*?)\*\//g)) {
-      const words = body.trim().split(/\r?\n/)[0].slice(0, 60);
-      if (words.length >= 30 && /^[\x20-\x7e]+$/.test(words) && !/["'`\\]/.test(words)) openings.push({ file: basename(file), words });
-    }
-  }
+  const openings = stylesheetCommentOpenings();
   assert.ok(openings.length > 200, `the stylesheets still hold comments to look for (${openings.length})`);
   const left = openings.filter(({ words }) => shipped.includes(words));
   assert.deepEqual(left.slice(0, 5), [], `${left.length} stylesheet comments are shipped`);

@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadUi } from './helpers/ui-module.mjs';
+import { assertCpuBudget } from './helpers/perf-gate.mjs';
 
 const ui = await loadUi(`
   export { plainText, searchBook, searchIndex, SEARCH_ROWS } from './ui/book/book-search.js';`);
@@ -73,10 +74,12 @@ test('a book that is not open has nothing to search', () => {
 
 test('half a million characters: the index is made once, and each key after it is quick', () => {
   const big = { status: 'ok', unplaced: { title: '未归位', text: '' }, nodes: Array.from({ length: 400 }, (_, at) => leaf(`p${at}`, `${at}`, `Point ${at}`, `第 ${at} 节。`.repeat(200))) };
-  const made = performance.now(), bigIndex = ui.searchIndex(big), indexMs = performance.now() - made;
-  const asked = performance.now();
-  for (const word of ['第', '第 1', '第 12', '没有的词']) ui.searchBook(bigIndex, word);
-  const perKey = (performance.now() - asked) / 4;
-  assert.ok(indexMs < 2000, `the index took ${Math.round(indexMs)} ms`);
-  assert.ok(perKey < 100, `a key took ${Math.round(perKey)} ms`);
+  const { value: bigIndex } = assertCpuBudget(() => ui.searchIndex(big), {
+    maxMedianMs: 2000, batch: 1, maxBatch: 4, warmup: 1, samples: 3, label: 'book search index',
+  });
+  const words = ['第', '第 1', '第 12', '没有的词'];
+  let query = 0;
+  assertCpuBudget(() => ui.searchBook(bigIndex, words[query++ % words.length]), {
+    maxMedianMs: 100, batch: words.length, maxBatch: 8, warmup: words.length, samples: 3, label: 'book search per key',
+  });
 });

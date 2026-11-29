@@ -7,7 +7,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { StudyService } from '../lib/service.js';
 import { mineruInstallStatePath } from '../lib/mineru-install.js';
-import { patientCli, readJsonFile, sleep, until, writeJsonFile } from './helpers/wait.mjs';
+import { patientCli, readJsonFile, until, writeJsonFile } from './helpers/wait.mjs';
+import { assertAsyncCpuBudget } from './helpers/perf-gate.mjs';
 
 /* #683: mineru.local.status spawned the mineru program (two Python start-ups, 2 s + 5 s on a real install) at every read older than 5 s. The answer is
    now reused until something that can change it happens (an install, an uninstall, a location change, a start, a stop, a conversion, `fresh: true`),
@@ -29,14 +30,12 @@ async function harness(t, { state = {}, noCli = false, staleMs } = {}) {
     work,
     call: (action, args) => service.call(action, args),
     set: patch => readJsonFile(statePath).then(current => writeJsonFile(statePath, { ...current, ...patch })),
-    // The calls the program has seen, by name (`--version`, `server`, `config`).
-    seen: async () => (await readFile(logPath, 'utf8')).split('\n').filter(Boolean).flatMap(line => { try { return [JSON.parse(line).argv[0]]; } catch { return []; } }),
+    commands: async () => (await readFile(logPath, 'utf8')).split('\n').filter(Boolean).flatMap(line => { try { return [JSON.parse(line).argv]; } catch { return []; } }),
+    seen: async () => (await h.commands()).map(([name]) => name),
     versions: async () => (await h.seen()).filter(name => name === '--version').length,
-    timed: async (action, args) => { const started = performance.now(); const value = await service.call(action, args); return { value, ms: performance.now() - started }; },
   };
   t.after(async () => {
-    await sleep(20);
-    service.dispose();
+    await service.dispose();
     for (const [key, value] of Object.entries(before)) if (value === undefined) delete process.env[key]; else process.env[key] = value;
     for (const dir of [home, root, work]) await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   });
@@ -44,33 +43,59 @@ async function harness(t, { state = {}, noCli = false, staleMs } = {}) {
 }
 
 test('a repeated mineru.local.status asks the program once and answers from memory without respawning', async t => {
-  const h = await harness(t, { state: { readDelayMs: 400 } });
-  const first = await h.timed('mineru.local.status');
-  assert.equal(first.value.state, 'ready');
+  const h = await harness(t);
+  const first = await h.call('mineru.local.status');
+  assert.equal(first.state, 'ready');
   const callsAfterFirst = (await h.seen()).length;
   assert.ok(callsAfterFirst > 0);
   // Well past the old 5 s window is not waited for here: the memory does not expire by itself within staleMs (30 s by default).
   for (let index = 0; index < 3; index++) {
-    const again = await h.timed('mineru.local.status');
-    assert.equal(again.value.checkedAt, first.value.checkedAt, 'the same answer');
-    t.diagnostic(`cached mineru.local.status #${index + 1}: ${Math.round(again.ms)} ms`);
+    const again = await h.call('mineru.local.status');
+    assert.equal(again.checkedAt, first.checkedAt, 'the same answer');
   }
   assert.equal((await h.seen()).length, callsAfterFirst, 'the program was not run again');
 });
 
 test('the program is asked about its version and its service at the same time, not one after the other', async t => {
-  const h = await harness(t, { state: { readDelayMs: 800 } });
-  const first = await h.timed('mineru.local.status');
-  assert.equal(first.value.state, 'ready');
-  // Four reads of 800 ms (--version, server status, then the two config gets) one after the other take over 3.2 s; in two rounds of two they take 1.6 s.
-  assert.ok(first.ms < 2_800, `first read took ${Math.round(first.ms)} ms`);
+  const h = await harness(t);
+  const probeHold = join(h.work, 'initial-probes.hold');
+  const configHold = join(h.work, 'configured-probes.hold');
+  const { value } = await assertAsyncCpuBudget(async () => {
+    const start = (await h.commands()).length;
+    const commandsSince = async () => (await h.commands()).slice(start).map(argv => argv.join(' '));
+    await writeFile(probeHold, 'hold');
+    await writeFile(configHold, 'hold');
+    let pending;
+    try {
+      await h.set({ statusHoldFile: probeHold });
+      pending = h.call('mineru.local.status', { fresh: true });
+      void pending.catch(() => {});
+      await until(async () => (await commandsSince()).length >= 2, 'both initial probes before either can exit');
+      assert.deepEqual((await commandsSince()).sort(), ['--version', 'server status --json']);
+
+      await h.set({ statusHoldFile: configHold });
+      await rm(probeHold);
+      await until(async () => (await commandsSince()).length >= 4, 'both config reads before either can exit');
+      assert.deepEqual((await commandsSince()).slice(2).sort(), [
+        'config get parse_server.local.managed_tier', 'config get parse_server.local.mode',
+      ]);
+      await rm(configHold);
+      return await pending;
+    } finally {
+      await rm(probeHold, { force: true });
+      await rm(configHold, { force: true });
+      await pending?.catch(() => {});
+    }
+  }, { maxMedianMs: 2_800, label: 'local MinerU status CPU with CLI probes' });
+  assert.equal(value.state, 'ready');
 });
 
 test('where no mineru is installed the answer is immediate and nothing is spawned', async t => {
   const h = await harness(t, { noCli: true });
-  const first = await h.timed('mineru.local.status');
-  assert.equal(first.value.state, 'not-installed');
-  assert.ok(first.ms < 300, `took ${Math.round(first.ms)} ms`);
+  const { value } = await assertAsyncCpuBudget(() => h.call('mineru.local.status', { fresh: true }), {
+    maxMedianMs: 300, batch: 5, label: 'local MinerU status with no CLI',
+  });
+  assert.equal(value.state, 'not-installed');
   assert.deepEqual(await h.seen(), []);
 });
 
@@ -118,23 +143,32 @@ test('an install that changes (finished, uninstalled, another location) makes th
 });
 
 test('an answer older than staleMs is given at once and renewed in the background', async t => {
-  const h = await harness(t, { staleMs: 60 });
+  const staleMs = 30_000;
+  const h = await harness(t, { staleMs });
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() - 2 * staleMs });
   const first = await h.call('mineru.local.status');
+  t.mock.timers.reset();
   assert.equal(first.state, 'ready');
   const versions = await h.versions();
   const enteredFile = join(h.work, 'status-entered.flag');
   const holdFile = join(h.work, 'status-hold.flag');
   await writeFile(holdFile, 'hold\n');
   await h.set({ running: false, statusEnteredFile: enteredFile, statusHoldFile: holdFile });
-  await sleep(120);
-  // While the background CLI refresh is held inside fake-mineru-cli, the caller already gets the cached 'ready' answer.
-  const stale = await h.timed('mineru.local.status');
-  assert.equal(stale.value.state, 'ready', 'the old answer comes back before the held background refresh can finish');
-  assert.equal(stale.value.checkedAt, first.checkedAt, 'returned directly from the cached entry');
-  t.diagnostic(`stale-while-revalidate return: ${Math.round(stale.ms)} ms`);
-  await until(() => existsSync(enteredFile), 'the background refresh process to enter fake-mineru-cli');
-  assert.equal((await h.call('mineru.local.status')).state, 'ready', 'still serves cached state while background refresh is blocked');
-  await rm(holdFile, { force: true });
+  let stale, repeated, repeatedRead;
+  const pending = h.call('mineru.local.status').then(value => { stale = value; });
+  void pending.catch(() => {});
+  try {
+    await until(() => stale && existsSync(enteredFile), 'the stale response and the held background CLI');
+    assert.equal(stale.state, 'ready', 'the old answer comes back before the held background refresh can finish');
+    assert.equal(stale.checkedAt, first.checkedAt, 'returned directly from the cached entry');
+    repeatedRead = h.call('mineru.local.status').then(value => { repeated = value; });
+    void repeatedRead.catch(() => {});
+    await until(() => repeated, 'a second cached response while the CLI is held');
+    assert.equal(repeated.state, 'ready', 'still serves cached state while background refresh is blocked');
+  } finally {
+    await rm(holdFile, { force: true });
+    await Promise.allSettled([pending, repeatedRead]);
+  }
   await until(async () => (await h.versions()) > versions, 'the background read');
   await until(async () => (await h.call('mineru.local.status')).state === 'server-stopped', 'the renewed answer');
 });

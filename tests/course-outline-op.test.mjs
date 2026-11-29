@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { StudyService } from '../lib/service.js';
 import { libraryContracts, studyToolDescription } from '../lib/study-contracts.js';
 import { courseOutline } from '../lib/course-outline.js';
+import { assertCpuBudget, measureCpuBatched } from './helpers/perf-gate.mjs';
 
 const at = '2026-10-01T08:00:00.000Z';
 const fact = (topic, i) => `${topic} fact ${i}: the scheduler keeps each review on its interval.`;
@@ -123,21 +124,27 @@ test('a library of 200 materials and 3000 questions is placed without stalling (
   }) }));
   const state = Object.freeze({ revision: 7, sources: Object.freeze(sources), documents: Object.freeze([]), decks: Object.freeze(decks), drafts: Object.freeze([]),
     attempts: Object.freeze([]), runs: Object.freeze([]), courses: Object.freeze([]), focus: { course: 'Big' } });
-  const started = performance.now();
-  const outline = courseOutline(state, { course: 'Big' }, { root: 'perf' });
-  const first = performance.now() - started;
-  const again = performance.now();
-  courseOutline(state, { course: 'Big', expand: [outline.documents[0].key] }, { root: 'perf' });
-  const second = performance.now() - again;
-  const picked = performance.now();
-  const { practice } = courseOutline(state, { course: 'Big', pick: { keys: outline.documents.map(document => document.key) } }, { root: 'perf' });
-  const pick = performance.now() - picked;
-  t.diagnostic(`200 materials, 3000 questions: first ${first.toFixed(0)} ms, cached ${second.toFixed(1)} ms, pick of all ${pick.toFixed(0)} ms`);
+  const now = Date.parse(at);
+  let library = 0;
+  // A fresh root misses the placement cache on every sample. Fix the minute for the cache hits.
+  const cold = assertCpuBudget(
+    () => courseOutline(state, { course: 'Big' }, { root: `perf-${++library}`, now }),
+    { maxMedianMs: 10000, warmup: 1, batch: 1, label: 'place 3000 questions against 200 materials' },
+  );
+  const outline = cold.value;
+  const context = { root: `perf-${library}`, now };
+  const cached = measureCpuBatched(
+    () => courseOutline(state, { course: 'Big', expand: [outline.documents[0].key] }, context),
+    { batch: 1 },
+  );
+  const keys = outline.documents.map(document => document.key);
+  const picked = measureCpuBatched(() => courseOutline(state, { course: 'Big', pick: { keys } }, context), { batch: 1 });
+  const { practice } = picked.value;
+  t.diagnostic(`200 materials, 3000 questions: median CPU ${cold.median.toFixed(1)} ms cold, ${cached.median.toFixed(1)} ms cached, ${picked.median.toFixed(1)} ms to pick all`);
   assert.equal(outline.documents.length, 200);
   assert.equal(outline.total, 3000);
   assert.equal(outline.placed, 3000);
   assert.equal(practice.total, 3000);
   assert.equal(practice.scope.length, 200);
-  assert.ok(first < 10000, `${first} ms: not slow, stuck`);
-  assert.ok(second < first, 'the second read does not place the questions again');
+  assert.ok(cached.median < cold.median, 'the second read does not place the questions again');
 });
