@@ -35,16 +35,23 @@ export function pluginConsumers(plugin) {
 
 /** The code files under tests/ (test files, helpers and fixtures) with their text. */
 export async function readTestSideFiles(root = repoRoot) {
-  const found = new Map();
+  const paths = [];
   async function walk(dir) {
     for (const entry of await readdir(join(root, dir), { withFileTypes: true })) {
       if (entry.name === 'node_modules') continue;
       const path = `${dir}/${entry.name}`;
       if (entry.isDirectory()) await walk(path);
-      else if (CODE_RE.test(entry.name)) found.set(path, await readFile(join(root, path), 'utf8'));
+      else if (CODE_RE.test(entry.name)) paths.push(path);
     }
   }
   await walk('tests');
+  const found = new Map();
+  // Some thousands of files: read a few dozen at a time (one after another takes seconds on Windows).
+  for (let at = 0; at < paths.length; at += 64) {
+    const part = paths.slice(at, at + 64);
+    const texts = await Promise.all(part.map(path => readFile(join(root, path), 'utf8')));
+    part.forEach((path, i) => found.set(path, texts[i]));
+  }
   return found;
 }
 
