@@ -42,6 +42,13 @@ test('site-build emits explorer.html and explorer-en.html with Ink-desk tokens, 
     assert.match(indexZh, /href="explorer\.html">技术栈与架构<\/a>/);
     assert.match(indexEn, /href="explorer-en\.html">Architecture<\/a>/);
 
+    // One version on the landing page: hero label, install note, footer and meta description all follow package.json (#1798).
+    const { version } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
+    for (const page of [indexZh, indexEn]) {
+      assert.doesNotMatch(page, /\b(?:2\.5\.10|4\.9\.2|4\.11\.0)\b/);
+      assert.ok(page.includes(version), 'the landing page names the package.json version');
+    }
+
     // Exact Ink-desk dark & light tokens from ui/tokens.css; never --bg-glass or backdrop-filter.
     for (const token of [
       '--bg-canvas: #161412',
