@@ -253,6 +253,17 @@ test('every point has its tier badge, and a point only a sample paper reached ca
   assert.match(drawn(html), /出现在 1 页课件/);
 });
 
+test('a point with no linked material says so and offers no 创建题组 (it would open the generate page with nothing ticked)', () => {
+  const tree = ui.buildTree(mine.blueprint.points);
+  const empty = { sourceIds: [], summary: { total: 0 } };
+  const linked = { sourceIds: ['s1'], summary: { total: 0 } };
+  const draw = scope => drawn(render(h(ui.PointTree, { roots: tree.roots, initialOpen: ['p1'], onOpenSource: noop, label: '考点', pointScopes: { p1: scope }, onGenerate: noop, onPractice: noop })));
+  const none = draw(empty);
+  assert.match(none, /没有可用的关联资料/);
+  assert.doesNotMatch(none, /创建题组/, 'nothing to make a deck from');
+  assert.match(draw(linked), /创建题组/, 'with material linked and no questions yet it is still offered');
+});
+
 test('the places of a point open on 看原页, one button each, with the quote; paper questions say 看原题', () => {
   const tree = ui.buildTree(mine.blueprint.points);
   const html = render(h(ui.PointTree, { roots: tree.roots, initialOpen: ['p1', 'p2'], onOpenSource: noop, label: '考点' }));
