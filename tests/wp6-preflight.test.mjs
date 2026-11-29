@@ -206,7 +206,7 @@ test("assertImportSettings and providerStatus agree on text readiness across aut
 
   // Explicit textProvider='host' without a host model is refused with the host-model message.
   const paidHost = { paidKey: PAID, textProvider: "host" };
-  assert.throws(() => assertImportSettings(paidHost, { hostModel: false }), /当前没有可用的对话模型/);
+  assert.throws(() => assertImportSettings(paidHost, { hostModel: false }), /当前没有可用的生成模型/);
   assert.deepEqual([providerStatus(paidHost, { hostModel: false }).transcription, providerStatus(paidHost, { hostModel: false }).text], [true, false]);
 });
 
