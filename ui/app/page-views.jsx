@@ -302,13 +302,14 @@ function SourcesView() {
   const learn = useAppSelector((s) => s.learn);
   const sources = useAppSelector((s) => s.sources);
   const intents = useAppSelector((s) => s.intents);
+  const session = useAppSelector((s) => s.session);
   const settingsEntry = useAppSelector((s) => s.settingsEntry);
   return (
     <Sources key={data.root} data={data} setModal={set.setModal} sourceForm={<SourceForm />}
       highlight={sourceHighlight} openAgent={host.openAgent} onOpenSources={learn.openAudioSources}
       onLegacyRetry={(job) => { set.setLegacyAudioJobId(job.id); nav.navigate('audio'); }}
       onOpenSettings={(section) => settingsEntry.openSettings(section === 'settings-marker' ? section : 'settings-mineru')} onBuildIndex={(course) => openIndexBuilder(settingsEntry.openSettings, course)} onGenerate={sources.generateFromSources}
-      onPractice={(scope) => intents.practice(scope)} />
+      onPractice={(scope, origin) => practiseRound({ intents, learn, session }, scope, origin)} />
   );
 }
 
@@ -419,12 +420,17 @@ function BookView() {
     openImport opens the add-materials dialog for a course and hands back the ids it made; openSettings(section) goes to a Settings section, and with no section
     (the model setup gate passes a click) to the model settings. */
 function ExamPrepView() {
-  const { data, nav, set, learn, settingsEntry } = useApp();
+  const app = useApp(), { data, nav, set, learn, settingsEntry, intents } = app;
   const openImport = ({ course, onImported } = {}) => set.setModal({ type: 'add', course: course ?? '', onImported });
   const openSettings = (section) => (typeof section === 'string' && section ? settingsEntry.openSettings(section) : settingsEntry.openModelSettings());
   return (
     <ExamPrep key={data.root} data={data} openSettings={openSettings} openImport={openImport}
-      onOpenSource={(id, quote) => learn.openLearningTarget({ kind: 'source', id, quote })} onOpenTask={nav.show.task} />
+      onOpenSource={(id, quote) => learn.openLearningTarget({ kind: 'source', id, quote })} onOpenTask={nav.show.task}
+      onPractice={pageAvailable(data, 'review') ? (scope, origin) => practiseRound(app, scope, origin) : undefined}
+      onGenerate={pageAvailable(data, 'generate') ? ({ course, sourceIds, topic }, origin) => {
+        learn.rememberContext(learn.captureContext(origin));
+        intents.goGenerate({ sourceIds, genPatch: { course, focus: topic } });
+      } : undefined} />
   );
 }
 

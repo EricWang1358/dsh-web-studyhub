@@ -922,13 +922,13 @@ export default function Sources({ data, setModal, sourceForm, openAgent, onGener
     if (was?.fromNotice) setTimeout(() => { (rowMenu(was.key)() || document.querySelector('[data-archive-toggle]'))?.focus?.(); }, 30);
   };
   latest.current = { offerArchived, setModal, byId, act, onGenerate, onPractice, toast, onOpenSettings, onBuildIndex, renameFor, drag, pinKeys: pins, shownPins: pinned.map(item => item.key) };
-  const practiceMaterialCards = async ({ item, params, only, empty, capped }) => {
+  const practiceMaterialCards = async ({ item, params, only, place = displayTitle(item.title), empty, capped }) => {
     const { act, onPractice: startPractice, toast: say } = latest.current;
     const view = await act('materials.pages.cards', { documentId: item.documentId || item.key, ...(item.sourceIds?.[0] ? { sourceId: item.sourceIds[0] } : {}), ...params }, undefined, { refreshAfter: false });
     if (!view) return;
     const { refs, totalUnique, capped: truncated } = pickPracticeRefs(view.cards || [], { only });
     if (!refs.length) { say.info(empty); return; }
-    const result = startPractice?.(refs);
+    const result = startPractice?.(refs, { place });
     if (!truncated) return result;
     const notice = uiFormat(capped, [refs.length, totalUnique]);
     if (result && typeof result.then === 'function') {
@@ -948,6 +948,7 @@ export default function Sources({ data, setModal, sourceForm, openAgent, onGener
     // 练这一章 / 练整份资料 / 练待巩固的题: ask which questions the chapter or whole document owns (materials.pages.cards), prioritize urgency, and cap at 200.
     practiceChapter: (item, chapter) => practiceMaterialCards({
       item,
+      place: chapter.title || displayTitle(item.title),
       params: { chapter: chapter.index },
       only: 'all',
       empty: ui('这一章现在没有可练的题（已斩或已归档的不算）。可以先用这份资料出题。'),

@@ -22,7 +22,7 @@ import { revealNavRow } from '../scripts/qa/nav-reveal.mjs';
 const SHOTS = process.env.EXAM_PREP_SHOTS || '';
 
 /** `notes` plain text sources named 补充笔记 (a long library); `deck: false` leaves the slides and the syllabus out, so nothing is ready to use. */
-async function seed(root, { off = false, notes = 0, deck = true } = {}) {
+async function seed(root, { off = false, notes = 0, deck = true, practice = false } = {}) {
   await mkdir(root, { recursive: true });
   const service = new StudyService(root);
   await service.call('snapshot');
@@ -31,6 +31,12 @@ async function seed(root, { off = false, notes = 0, deck = true } = {}) {
     const plain = Array.from({ length: notes }, (_, index) => ({ id: `note-${index + 1}`, title: `补充笔记 · 第 ${index + 1} 周`, text: `第 ${index + 1} 周的笔记：TCP 与 UDP。`, createdAt: STAMP, courses: ['网络'], chars: 20, excerpt: '笔记' }));
     state.sources.push(...structuredClone(own), ...plain, structuredClone(pointList({ orphan: true, many: 40 })));
     if (off) state.settings.examPrep = { enabled: false }; // the learner turned the page off in Settings
+    if (practice) {
+      const question = { id: 'linked-question', kind: 'flashcard', topic: 'TCP', prompt: '说出三次握手的每一步', answer: 'SYN、SYN-ACK、ACK',
+        citations: [{ sourceId: '传输层-1', quote: '三次握手建立连接' }] };
+      state.decks.push({ id: 'linked-deck', title: '网络练习', course: '网络', cards: [question] },
+        { id: 'foreign-deck', title: '数据库练习', course: '数据库', cards: [{ ...question, id: 'foreign-question', prompt: '其他课程的问题' }] });
+    }
   });
   service.dispose?.();
 }
@@ -53,6 +59,54 @@ async function openApp(browser, running, { lang = 'zh', width = 1280, height = 9
 
 const overflow = page => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: join(SHOTS, `${name}.png`), fullPage: false }); };
+
+test('practice follows the exam point course and returns to the same point, with deck creation for a point without questions', { timeout: 240000 }, async t => {
+  let browser;
+  try { browser = await launchChromium(); } catch (error) { t.skip(`no Chromium to measure with: ${String(error.message).split('\n')[0]}`); return; }
+  const dist = await mkdtemp(join(tmpdir(), 'study-exam-practice-dist-'));
+  try {
+    await buildPreview({ outdir: dist });
+    const running = await start(dist, null, { practice: true });
+    try {
+      const { page, errors, context } = await openApp(browser, running, { width: 420 });
+      try {
+        const reviewScopes = [];
+        page.on('request', request => {
+          if (!request.url().endsWith('/api/call') || request.method() !== 'POST') return;
+          const input = request.postDataJSON();
+          if (input?.action === 'review.start') reviewScopes.push(input.args.scope);
+        });
+        await (await revealNavRow(page, 'examprep')).dispatchEvent('click');
+        await page.locator('.exam-prep-row__open').first().click();
+        const point = id => page.locator(`[data-point-toggle="${id}"]`);
+        const practice = id => page.locator(`[data-point-practice="${id}"]`);
+        await point('p1').click();
+        await point('p2').click();
+        await practice('p2').getByRole('button', { name: '练关联页题目' }).click();
+        await page.getByText('说出三次握手的每一步', { exact: true }).and(page.locator(':visible')).first().waitFor({ timeout: 30000 });
+        assert.deepEqual(reviewScopes, [[{ deckId: 'linked-deck', cardId: 'linked-question' }]]);
+        await page.getByRole('button', { name: '返回备考补习', exact: true }).first().click();
+        await practice('p2').getByRole('button', { name: '练关联页题目' }).waitFor({ timeout: 30000 });
+        assert.equal(await point('p2').getAttribute('aria-expanded'), 'true');
+        assert.ok(await overflow(page) <= 0, 'the narrow checklist still fits');
+
+        await point('p4').click();
+        await practice('p4').getByRole('button', { name: '创建题组' }).click();
+        const topic = page.getByLabel('这次想练什么？', { exact: true }).first();
+        await topic.waitFor({ timeout: 30000 });
+        assert.equal(await topic.inputValue(), '拥塞控制');
+
+        await (await revealNavRow(page, 'sources')).dispatchEvent('click');
+        const documentRow = page.locator('.source-doc').filter({ has: page.locator('.source-title').filter({ hasText: '传输层' }) }).first();
+        await documentRow.locator('.source-row-actions > summary').click();
+        await documentRow.getByRole('button', { name: '练整份资料' }).click();
+        await page.getByRole('button', { name: '返回资料', exact: true }).first().click();
+        await documentRow.waitFor({ timeout: 30000 });
+        assert.deepEqual(errors, []);
+      } finally { await context.close(); }
+    } finally { await running.close(); }
+  } finally { await browser.close(); await rm(dist, { recursive: true, force: true }); }
+});
 
 test('turned off in Settings the page has no sidebar entry and one switch there brings it back; on, it lists, opens, explains itself and builds, at 1280 and 420 px', { timeout: 900000 }, async t => {
   let browser;

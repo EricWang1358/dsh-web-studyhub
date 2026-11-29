@@ -1,9 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { ui, uiFormat } from '../i18n.js';
 import { formatDateTime, formatList, joinMeta } from '../format.js';
-import { Badge, Button, ConfirmDialog, ErrorState, PageHeader, SegmentedControl, TextInput } from '../components/index.js';
+import { Badge, Button, ConfirmDialog, ErrorState, InlineMessage, PageHeader, SegmentedControl, TextInput, useToast } from '../components/index.js';
 import { useStudy } from '../study-context.jsx';
-import { useLiveEffect } from '../use-async.js';
+import { useAsyncAction, useLiveEffect } from '../use-async.js';
 import Explain from './Explain.jsx';
 import PointTree from './PointTree.jsx';
 import { buildTree, countPoints, filterTree, skippedPages, unmatchedQuestions } from './model.js';
@@ -67,11 +67,42 @@ export default function ExamPrepDetail(props) {
   return <ExamPrepDetailView {...props} blueprint={loaded.status === 'ready' ? loaded.record.blueprint : null} failure={loaded.status === 'error' ? loaded : null} />;
 }
 
-export function ExamPrepDetailView({ row, blueprint = null, failure = null, onBack, onOpenSource, onOpenTask, onRegenerate, onDeleted }) {
-  const { act, busy } = useStudy();
+export function ExamPrepDetailView({ row, blueprint = null, failure = null, initialPoint, revision, onBack, onOpenSource, onOpenTask, onRegenerate, onDeleted, onPractice, onGenerate }) {
+  const { act, busy, call } = useStudy(), toast = useToast();
   const tree = useMemo(() => blueprint ? buildTree(blueprint.points) : null, [blueprint]);
   const counts = useMemo(() => tree ? countPoints(tree) : row.counts, [tree, row.counts]);
   const [tier, setTier] = useState('all'), [query, setQuery] = useState(''), [deleting, setDeleting] = useState(false);
+  const [pointScopes, setPointScopes] = useState(null), [scopeError, setScopeError] = useState(false), [retry, setRetry] = useState(0);
+  const liveScopes = useRef(null), { run, working, error: actionError } = useAsyncAction({ exclusive: true });
+  const pointListId = !row.archived && (onPractice || onGenerate) ? row.id : null;
+  useLiveEffect(live => {
+    liveScopes.current = live;
+    setScopeError(false);
+    if (!pointListId) { setPointScopes(null); return; }
+    const read = async () => {
+      try {
+        const value = await call('materials.pages.cards', { pointListId });
+        if (!live()) return;
+        if (value?.status !== 'ok') { setPointScopes(null); setScopeError(true); return; }
+        setPointScopes(value.points);
+      } catch { if (live()) { setPointScopes(null); setScopeError(true); } }
+    };
+    void read();
+  }, [pointListId, revision, retry]);
+  const withPoint = (point, next) => run(point.id, async () => {
+    const live = liveScopes.current;
+    const view = await call('materials.pages.cards', { pointListId, pointId: point.id });
+    if (!live?.()) return;
+    if (view?.status !== 'ok') throw new Error(ui('这个考点已不可用，请重新打开考点清单。'));
+    setPointScopes(current => ({ ...current, [point.id]: view }));
+    return next(view);
+  });
+  const practice = onPractice && (point => withPoint(point, async view => {
+    if (!view.refs.length) { toast.info(ui('关联页现在没有可练的题。')); return; }
+    if (await onPractice(view.refs, point) && view.capped)
+      toast.info(uiFormat('关联页可练题目较多，本次先练最需巩固的 {0} 道（共 {1} 道）。', [view.refs.length, view.totalUnique]));
+  }));
+  const generate = onGenerate && (point => withPoint(point, view => onGenerate({ course: view.course, sourceIds: view.sourceIds, topic: point.title }, point)));
   const roots = useMemo(() => tree ? filterTree(tree, { tier, query }) : [], [tree, tier, query]);
   const searching = query.trim().length > 0;
   const options = [{ value: 'all', label: uiFormat('全部 {0}', [counts.total]) }, { value: 'must', label: `${tierName('must')} ${counts.must}` },
@@ -79,6 +110,7 @@ export function ExamPrepDetailView({ row, blueprint = null, failure = null, onBa
   const basis = blueprint?.basis ?? row.basis;
   const meta = joinMeta([row.scope, row.course, row.updatedAt ? formatDateTime(row.updatedAt, 'short') : '']);
   const ready = !!tree;
+  const returning = tree?.byId.get(initialPoint);
   return (
     <section className="page exam-prep" data-usage-area="examprep">
       <PageHeader data-tour="examprep-head" title={row.title} description={meta || undefined} back={{ label: ui('返回考点清单'), onClick: onBack }}
@@ -102,9 +134,15 @@ export function ExamPrepDetailView({ row, blueprint = null, failure = null, onBa
         <TextInput type="search" className="exam-prep-search" value={query} onChange={event => setQuery(event.target.value)} disabled={!ready}
           placeholder={ui('搜索考点或原文')} aria-label={ui('搜索考点或原文')} />
       </div>
+      {scopeError && <InlineMessage tone="warning" action={<Button size="sm" variant="quiet" onClick={() => setRetry(value => value + 1)}>{ui('重试')}</Button>}>
+        {ui('没能读取考点关联题。')}
+      </InlineMessage>}
+      {actionError && <InlineMessage tone="error">{actionError}</InlineMessage>}
       {failure ? <ErrorState title={ui('读不出这份考点清单')} error={failure.error || ui('记录里没有考点。')} />
         : !ready ? <div className="exam-prep-tree is-loading" role="status" aria-busy="true" aria-label={ui('正在读取考点')} />
-          : roots.length ? <PointTree roots={roots} basis={basis} forceOpen={searching} onOpenSource={onOpenSource} label={ui('考点')} />
+          : roots.length ? <PointTree roots={roots} basis={basis} forceOpen={searching} onOpenSource={onOpenSource} label={ui('考点')}
+            initialOpen={returning ? [returning.parentId, initialPoint] : undefined} initialPoint={initialPoint} pointScopes={pointScopes}
+            onPractice={practice} onGenerate={generate} pointBusy={working !== null || busy} />
             : <p className="exam-prep-none" role="status">{ui('没有符合的考点。')}</p>}
       {ready && <Sections blueprint={blueprint} />}
       {deleting && (

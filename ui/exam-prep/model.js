@@ -1,4 +1,4 @@
-import { isExamPointListSource } from '../../lib/exam-point-list.js';
+import { isExamPointListSource, isExamPointPlace } from '../../lib/exam-point-list.js';
 import { sourceMatchesCourse } from '../../lib/source-courses.js';
 import { groupSourcesByDocument } from '../../lib/source-groups.js';
 import { contractOf, isRunningTask, taskId } from '../tasks/task-model.js';
@@ -128,10 +128,9 @@ export function treeKey(rows, current, key, open) {
 
 /** The places a point comes from: slides (and the syllabus) and sample-paper questions; a textbook is never evidence. */
 export function placesOf(point) {
-  return placesOfPoint(point).flatMap(place => {
-    const kind = isSlideRole(place.role) ? 'slide' : place.role === 'past-paper' ? 'paper' : null;
-    return kind ? [{ kind, role: place.role, sourceId: place.sourceId, quote: place.quote, page: place.page }] : [];
-  });
+  return placesOfPoint(point).filter(isExamPointPlace).map(({ role, sourceId, quote, page }) => ({
+    kind: role === 'past-paper' ? 'paper' : 'slide', role, sourceId, quote, page,
+  }));
 }
 
 /** Sample-paper questions that matched no point: the ones the build listed, else the questions of the shape that reach no point. */
