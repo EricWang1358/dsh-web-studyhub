@@ -93,13 +93,23 @@ test('the footnote tools do not relabel what a mixed fence holds', () => {
    an ordinary paragraph line, and a render never stands still on it. A worker gives up after a time. */
 async function renderWithin(text, ms = 30000) {
   const worker = new Worker(new URL('./helpers/render-markdown-worker.mjs', import.meta.url));
+  let timer;
   try {
     return await new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error(`the reader does not finish ${JSON.stringify(text)}`)), ms);
-      worker.on('error', reject);
-      worker.on('message', message => { if (message === 'ready') worker.postMessage(text); else { clearTimeout(timer); resolve(message); } });
+      worker.once('error', reject);
+      worker.once('exit', code => reject(new Error(`Markdown worker exited with code ${code} before replying`)));
+      worker.once('message', ready => {
+        if (ready !== 'ready') return reject(new Error('expected the Markdown worker to signal ready'));
+        // Loading the UI bundle is setup. Time only the render that could loop forever.
+        timer = setTimeout(() => reject(new Error(`the reader does not finish ${JSON.stringify(text)}`)), ms);
+        worker.once('message', resolve);
+        worker.postMessage(text);
+      });
     });
-  } finally { await worker.terminate(); }
+  } finally {
+    clearTimeout(timer);
+    await worker.terminate();
+  }
 }
 
 test('a line that starts with ``` and is no fence is a paragraph line, never an endless render', async () => {

@@ -180,18 +180,28 @@ function assertMedianCpuBudget(stats, maxMedianMs, label) {
   );
 }
 
-/** Measure awaited operations serially. Child-process CPU and time waiting on I/O are excluded. */
+/** Measure awaited operations serially, excluding child-process CPU and time spent waiting on I/O.
+ * Each fixture prepares its inputs, calls run(...inputs) once, and awaits the batch before cleanup.
+ * The CPU bracket covers the operation, and stats.value carries the fixture's return value. */
 export async function assertAsyncCpuBudget(
   fn,
-  { maxMedianMs, warmup = 1, samples = 3, batch = 1, cpuUsage = process.cpuUsage, label = "operation" },
+  {
+    maxMedianMs, warmup = 1, samples = 3, batch = 1,
+    cpuUsage = process.cpuUsage, label = "operation", withFixture = run => run(),
+  },
 ) {
   let value;
-  for (let i = 0; i < warmup; i += 1) value = await fn();
+  for (let i = 0; i < warmup; i += 1) await withFixture(fn);
   const readings = [];
   for (let s = 0; s < samples; s += 1) {
-    const before = cpuUsage();
-    for (let b = 0; b < batch; b += 1) value = await fn();
-    readings.push(cpuDeltaMs(cpuUsage(before)) / batch);
+    value = await withFixture(async (...args) => {
+      const before = cpuUsage();
+      let result;
+      for (let b = 0; b < batch; b += 1) result = await fn(...args);
+      readings.push(cpuDeltaMs(cpuUsage(before)) / batch);
+      return result;
+    });
+    assert.equal(readings.length, s + 1, "each fixture must await one measured batch");
   }
   const stats = summarize(readings, value, batch);
   assertMedianCpuBudget(stats, maxMedianMs, label);

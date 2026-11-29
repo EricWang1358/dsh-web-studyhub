@@ -214,19 +214,19 @@ test('the console does not take seconds on a large ledger (a month of heavy use)
       status: 200, at: base - i * 1000, inputTokens: 1000, outputTokens: 100, audioSeconds: 0 }));
     await writeFile(join(directory, `${name}.jsonl`), lines.join('\n') + '\n');
   }
-  const samples = 3;
-  const coldHomes = [home];
-  for (let sample = 0; sample < samples; sample++) {
+  const total = usage => usage.providers.find(provider => provider.tier === 'paid').total.requests;
+  let sample = 0;
+  const withColdHome = async read => {
+    if (sample++ === 0) return read(); // Prime the original home for the unchanged-ledger measurements below.
     const copy = join(f.dir, `cold-${sample}`);
     await cp(home, copy, { recursive: true });
-    coldHomes.push(copy);
-  }
-  const total = usage => usage.providers.find(provider => provider.tier === 'paid').total.requests;
-  const cold = await assertAsyncCpuBudget(async () => {
-    process.env.DSH_HOME = coldHomes.shift();
-    try { return await f.usage(); }
+    process.env.DSH_HOME = copy;
+    try { return await read(); }
     finally { process.env.DSH_HOME = home; }
-  }, { samples, maxMedianMs: 4000, label: 'read 62,000 ledger lines from a fresh path' });
+  };
+  const cold = await assertAsyncCpuBudget(f.usage, {
+    withFixture: withColdHome, maxMedianMs: 4000, label: 'read 62,000 ledger lines from a fresh path',
+  });
   const warm = await assertAsyncCpuBudget(f.usage, {
     maxMedianMs: 400, label: 'refresh an unchanged ledger',
   });
