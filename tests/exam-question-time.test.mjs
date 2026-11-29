@@ -15,11 +15,10 @@ const SEC = 1000;
 const quiz = (id) => ({ id, kind: 'quiz', topic: `T-${id}`, objective: `Recall ${id}`, prompt: `${id}?`, hint: 'H', explanation: 'E', misconception: '', citations: [],
   options: [{ id: 'a', text: 'yes', correct: true, explanation: 'x' }, { id: 'b', text: 'no', correct: false, explanation: 'y' }] });
 
-/** A clock the test moves by hand: every `Date.now()` in the service reads it. */
+/** A clock the test moves by hand: both numeric and ISO time use it. */
 function clock(t) {
-  const clockState = { now: Date.now() };
-  t.mock.method(Date, 'now', () => clockState.now);
-  return { tick: (ms) => { clockState.now += ms; } };
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-11-29T08:00:00Z') });
+  return t.mock.timers;
 }
 async function library(t, ids) {
   const root = await mkdtemp(join(tmpdir(), 'exam-question-time-'));
@@ -70,8 +69,24 @@ test('the question on screen at submission counts its stay, and the time past th
   await service.call('exam.submit', { runId: run.id });
   const spent = await elapsedOf(service, run.id);
   assert.equal(spent[order[0]], 20 * SEC);
-  // The exam's own start is stamped by the real clock, so the limit's end is only as exact as the test's few hundred milliseconds of set-up.
-  assert.ok(Math.abs(spent[order[1]] - 40 * SEC) < 3 * SEC, `the second question ends where the one-minute limit ended, got ${spent[order[1]]}`);
+  assert.equal(spent[order[1]], 40 * SEC, 'the second question ends where the one-minute limit ended');
+});
+
+test('a written exam already in progress without a measured stay leaves the question time unknown', async (t) => {
+  const time = clock(t);
+  const service = await library(t, ['q1', 'q2']);
+  const run = await service.call('review.start', { mode: 'exam', count: 2, fresh: true });
+  time.tick(10 * SEC);
+  await pick(service, run);
+  await service.call('review.move', { runId: run.id, direction: 1 });
+  await service.store.update((state) => {
+    // These saved entries predate the per-question accumulator.
+    for (const entry of state.runs.find((item) => item.id === run.id).entries) delete entry.spentMs;
+  });
+  await service.call('exam.submit', { runId: run.id });
+  const attempt = (await service.store.read()).attempts.find((item) => item.runId === run.id && item.quiz_id === run.card.id);
+  assert.ok(attempt, 'the recorded answer is still graded');
+  assert.equal(Object.hasOwn(attempt, 'elapsed_ms'), false);
 });
 
 const scenario = 'Orchard Cold Chain stores fresh fruit for supermarkets in three refrigerated warehouses.\n\nIn March a warehouse lost power overnight and nobody was alerted until the morning shift arrived.';
@@ -120,5 +135,5 @@ test('a case question without a measured time stores no time at all, not the tim
   await service.call('card.grade', { deckId: 'orchard', cardId: 'q1', runId: run.id, answer: written });
   const attempt = (await service.store.read()).attempts.find((att) => att.runId === run.id && att.quiz_id === 'q1');
   assert.ok(attempt, 'the answer was graded');
-  assert.ok(!(attempt.elapsed_ms > 0), `unknown, not ${attempt.elapsed_ms} ms`);
+  assert.equal(Object.hasOwn(attempt, 'elapsed_ms'), false);
 });
