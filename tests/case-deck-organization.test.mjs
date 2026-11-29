@@ -11,11 +11,14 @@ import { join } from "node:path";
 import { StudyService } from "../lib/service.js";
 import { targetOf } from "../lib/contexts/generation/generate/request.js";
 import { localizeAppMessage } from "../lib/application-messages.js";
+import { documentCandidates } from "../lib/coverage-state.js";
 import { loadUi } from "./helpers/ui-module.mjs";
 import { inApp } from "./helpers/fake-app.mjs";
 
 const m = await loadUi(`
   export { default as Manage } from './ui/Manage.jsx';
+  export { default as Ingest } from './ui/Ingest.jsx';
+  export { partTargets } from './ui/DraftPart.jsx';
   export { deckEntries, deckChoices } from './ui/deck-picker-entries.js';
   export { setUiLanguage } from './ui/i18n.js';
   export { importExample } from './ui/json-prompts.js';
@@ -24,11 +27,14 @@ const m = await loadUi(`
 `);
 
 const card = (id, topic, extra = {}) => ({ id, topic, kind: "flashcard", prompt: `Question ${id}?`, answer: id, ...extra });
-const openCard = (id, topic) => card(id, topic, { kind: "open", rubric: "Full marks for naming the alerting service.", marks: 4,
+const openCard = (id, topic, sourceId) => card(id, topic, { kind: "open", objective: `Explain ${topic}.`, hint: "Read the context.",
+  explanation: "The evidence describes the actors and their setting.", misconception: "This happens in another setting.",
+  citations: [{ sourceId, quote: sourceId === "case-harbor" ? "Harbor ships freight." : "Orchard stores fruit." }],
+  rubric: "Full marks for naming the alerting service.", marks: 4,
   rubricCriteria: [{ id: "c1", label: "Alerting", marks: 4, descriptor: "Names the alerting service.", keyPoints: ["alerting"] }] });
 const caseDeck = (id, title, extra = {}) => ({ id, title, course: "Cloud Native", format: "case-study",
   case: { sourceId: `case-${id}`, title, totalMarks: 8, origin: "imported", language: "English", cues: [], ...extra },
-  cards: [openCard(`${id}-1`, "monitoring"), openCard(`${id}-2`, "storage")] });
+  cards: [openCard(`${id}-1`, "monitoring", `case-${id}`), openCard(`${id}-2`, "storage", `case-${id}`)] });
 const plainDeck = (id, title) => ({ id, title, course: "Cloud Native", cards: [card(`${id}-1`, "bridge"), card(`${id}-2`, "adapter")] });
 
 async function library(t, options = {}) {
@@ -88,10 +94,71 @@ test("a case deck cannot be the target of an import or of a generation run that 
   assert.throws(() => targetOf(asked("orchard")), /案例分析题组/);
 });
 
+test("recording neither accepts an explicit case deck nor reuses a case deck of the requested name", async (t) => {
+  const service = await library(t);
+  await assert.rejects(service.call("ingest.start", { deckId: "orchard" }), /案例分析题组/);
+  const result = await service.call("ingest.start", { deckTitle: "Orchard case", course: "Cloud Native" });
+  assert.equal(result.deckId, null);
+  assert.equal(result.deckTitle, "Orchard case");
+});
+
+test("JSON import refuses a case target before creating a draft and does not file same-title imports into it", async (t) => {
+  const service = await library(t);
+  const text = JSON.stringify({ ...JSON.parse(m.importExample("quiz")), title: "Orchard case" });
+  const result = await service.call("deck.import", { text, into: "orchard", draft: true });
+  assert.equal(result.failed, 1);
+  assert.match(result.results[0].error, /案例分析题组/);
+  assert.equal((await service.store.read()).drafts.length, 0);
+  const fresh = await service.call("deck.import", { text, course: "Cloud Native", draft: true });
+  assert.equal(fresh.failed, 0, fresh.results[0].error);
+  assert.equal(fresh.results[0].deckId, null);
+});
+
+test("legacy case destinations can be left behind, but editing and repairing the original case still publish there", async (t) => {
+  const service = await library(t);
+  const imported = await service.call("draft.import", { text: m.importExample("quiz") });
+  await service.store.update((state) => { state.drafts.find((draft) => draft.id === imported.id).mergeTargetId = "orchard"; });
+  const pending = { id: imported.id, draftVersion: imported.draftVersion };
+  await assert.rejects(service.call("draft.publish.plan", { ...pending, mergeTargetId: "orchard" }), /案例分析题组/);
+  const published = await service.call("draft.publish.quick", pending);
+  assert.notEqual(published.id, "orchard");
+  assert.equal((await decksOf(service)).find((deck) => deck.id === "orchard").cards.length, 2);
+
+  const edit = await service.call("deck.edit", { id: "orchard" });
+  const saved = await service.call("draft.save", { deck: { ...edit, title: "Edited orchard case" } });
+  assert.equal((await service.call("draft.publish.quick", { id: saved.id, draftVersion: saved.draftVersion })).id, "orchard");
+  await service.store.update((state) => {
+    state.drafts.push({ id: "repair-case", title: "Orchard repair", draftVersion: 1,
+      editorial: { repairOfDeckId: "orchard" }, cards: [openCard("new-case-question", "A repaired case question", "case-orchard")] });
+  });
+  assert.equal((await service.call("draft.publish.quick", { id: "repair-case", draftVersion: 1 })).id, "orchard");
+  const orchard = (await decksOf(service)).find((deck) => deck.id === "orchard");
+  assert.equal(orchard.case.sourceId, "case-orchard");
+  assert.equal(orchard.title, "Edited orchard case");
+  assert.equal(orchard.cards.length, 3);
+});
+
 test("the pickers do not offer a case deck as a place to merge or add questions", () => {
   const listed = [plainDeck("plain", "Bridge"), caseDeck("orchard", "Orchard case")].map(({ cards, case: _case, ...rest }) => ({ ...rest, count: cards.length }));
   const offered = m.deckEntries(m.deckChoices(listed.map(({ format: _format, ...rest }) => rest), { decks: listed })).flatMap((group) => group.options.map((option) => option.value));
   assert.deepEqual(offered, ["plain"], "the bare listing carries no format: the library snapshot's rows say which deck is a case deck");
+});
+
+test("recording asks for a new deck when the course only has a case deck, and part destinations omit case decks", () => {
+  const decks = [caseDeck("orchard", "Orchard case")];
+  const data = { decks, focus: { course: "Cloud Native" } };
+  const form = renderToStaticMarkup(inApp(m, React.createElement(m.Ingest, { data, start: noop }), { data }));
+  assert.match(form, /题组名称/, "the new deck name is requested");
+  const draft = { editorial: { generation: { sourceIds: ["s"] }, part: { deckId: "orchard", n: 2 } } };
+  const targets = m.partTargets(draft, { decks: [...decks, plainDeck("plain", "Bridge")], sources: [{ id: "s", usedBy: [{ id: "plain", kind: "deck" }] }] });
+  assert.deepEqual(targets.candidates.map((item) => item.id), ["plain"]);
+  assert.equal(targets.deck, null);
+});
+
+test("a document cannot start a new part in a case deck", async (t) => {
+  const service = await library(t);
+  const state = await service.store.read();
+  assert.deepEqual(documentCandidates(state, ["case-orchard"]), []);
 });
 
 const noop = () => {};

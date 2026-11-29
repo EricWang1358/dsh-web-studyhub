@@ -81,6 +81,21 @@ async function fixture(t, { model = gatedModel(), notices = [], language = 'zh' 
 }
 const wait = (f, jobId) => f.runtime.call('job.wait', { jobId, timeoutSeconds: 30 });
 
+test('passage generation refuses a case deck before calling a model and direct append protects the same destination', async t => {
+  const f = await fixture(t);
+  await new Store(f.root).update(state => {
+    const deck = state.decks.find((candidate) => candidate.id === 'd');
+    deck.format = 'case-study';
+    deck.case = { sourceId: f.a.sourceId };
+  });
+  await assert.rejects(f.runtime.call('generation.selection.start', f.args(f.a)), /案例分析题组/);
+  await assert.rejects(f.runtime.call('generation.selection.supplement', f.args(f.a)), /案例分析题组/);
+  await assert.rejects(f.runtime.call('bank.append', { deckId: 'd', expectedVersion: 0, operationId: 'case-append',
+    cards: [{ ...f.old, id: 'new', objective: 'Another objective', prompt: 'Would this change the paper?' }] }), /案例分析题组/);
+  assert.equal(f.model.calls.length, 0);
+  assert.deepEqual((await f.deck()).cards, [f.old]);
+});
+
 test('starting answers at once with a job handle while the model is still working, then the job completes into the deck', async t => {
   const model = gatedModel(); model.gates.plan = deferred();
   const f = await fixture(t, { model });

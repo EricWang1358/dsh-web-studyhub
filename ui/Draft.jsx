@@ -27,6 +27,7 @@ import LocalImagePicker from './LocalImagePicker.jsx';
 import { useStudy } from "./study-context.jsx";
 import { useSciencePreferences } from './SciencePreferences.jsx';
 import { DraftPartLine, NEW_DECK, PartTargetChoice, defaultPartTarget, partTargets } from './DraftPart.jsx';
+import { isCaseDeckRow } from './deck-destinations.js';
 import { publishAndPractice } from './app/use-drafts.js';
 import { canStopWork, holdLine, stopLabel } from './draft-publish.js';
 import { topUpArgs, topUpNotice } from './coverage/top-up.js';
@@ -175,7 +176,10 @@ export default function Draft({
   const revealCard = drawnTo.id === draft.id ? drawnTo.index : -1;
   // A draft made as the next part of a published deck (lib/deck-parts.js): where it goes is chosen here, when it is published; nothing touches the deck before.
   const targets = partTargets(draft, data), [partTarget, setPartTarget] = React.useState(undefined);
-  const intoDeck = !targets ? null : partTarget === NEW_DECK ? NEW_DECK : targets.candidates.some((item) => item.id === partTarget) ? partTarget : defaultPartTarget(targets);
+  const priorCaseTarget = !draft.editingDeckId && !draft.editorial?.repairOfDeckId &&
+    data.decks?.some((deck) => deck.id === draft.mergeTargetId && isCaseDeckRow(deck));
+  const intoDeck = !targets ? null : targets.candidates.some((item) => item.id === partTarget) ? partTarget
+    : priorCaseTarget || partTarget === NEW_DECK ? NEW_DECK : defaultPartTarget(targets);
   const science = useSciencePreferences();
   const appendImage = (cardId, key, markdown) => setDraft(current => current.id !== draft.id ? current : ({ ...current, cards: current.cards.map(card =>
     card.id === cardId ? { ...card, [key]: (card[key] || '') + '\n\n' + markdown } : card) }));
@@ -357,6 +361,7 @@ export default function Draft({
       </label>}
       {!jsonMode && draft.format === "case-study" && <CaseDraftHeader draft={draft} data={data} />}
       <DraftPartLine targets={targets} />
+      {priorCaseTarget && <p className="muted">{ui("原目标题组是案例分析题组。这份草稿可以另发为新题组。")}</p>}
       <PartTargetChoice targets={targets} value={intoDeck} onChange={setPartTarget} disabled={busy} />
       {deleting && <DeleteDraftDialog draft={draft} data={data} onClose={() => setDeletingId(null)}
         onDeleted={() => { setDeletingId(null); clearRecovery(); setPage("library"); }} />}

@@ -442,6 +442,7 @@
   "整理题组": "Organise decks",
   "合并保留全部题目；拆分按主题移动。题目复习记录和前置题关联会一起保留。": "Merging keeps every question; splitting moves topics. Review records and prerequisite links are preserved.",
   "案例分析题组绑定了案例原文，不能合并或拆分，也不能把别的题组并入它；可以调整它的顺序和所属课程。": "A case-study deck is tied to its case text, so it cannot be merged or split, and no other deck can be merged into it. You can still change its order and course.",
+  "原目标题组是案例分析题组。这份草稿可以另发为新题组。": "The original destination is a case-study deck. You can publish this draft as a new deck.",
   "上移题组": "Move deck up",
   "下移题组": "Move deck down",
   "合并到题组": "Merge into deck",

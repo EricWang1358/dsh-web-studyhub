@@ -7,14 +7,12 @@
    not offered. Pure: no React, no I/O. */
 import { ui, uiFormat } from './i18n.js';
 import { courseKnown, courseSegments } from '../lib/course-tree.js';
+import { isDeckMergeTarget } from './deck-destinations.js';
 
 const squash = (value) => String(value ?? '').replace(/\s+/g, ' ').trim();
 const fold = (value) => squash(value).normalize('NFKC').toLowerCase();
 const collator = new Intl.Collator(['zh-Hans-CN', 'en'], { numeric: true, sensitivity: 'base' });
 const time = (value) => Date.parse(value) || 0;
-
-/** A case-study deck (案例分析题组), read from a snapshot row: the snapshot carries its `format` but not its `case` record (lib/case-study.js isCaseDeck needs both). */
-export const isCaseDeckRow = (deck) => deck?.format === 'case-study';
 
 /** The course a deck is filed under, as written ('' for none). */
 export const courseOfDeck = (deck) => squash(deck?.course ?? deck?.folder);
@@ -58,7 +56,7 @@ const hintOf = (deck, chapter, date) => {
 /** The grouped entries of a deck picker: [{ group, indent, options: [{ value, label, hint, keywords, wrap }] }]. See the file comment. */
 export function deckEntries(decks = []) {
   // A case-study deck is tied to its case text: no picker of "merge into" or "add to" offers it (the back end refuses it too, lib/deck-organization.js).
-  const offered = decks.filter((deck) => deck && !deck.archived && !deck.systemKind && !isCaseDeckRow(deck));
+  const offered = decks.filter(isDeckMergeTarget);
   if (!offered.length) return [];
   const known = courseKnown([...new Set(offered.flatMap((deck) => [...(deck.courseNames || []), courseOfDeck(deck)]))].filter(Boolean));
   const current = fold(rootAndChapter(offered.find((deck) => deck.focusCourse)?.focusCourse || '', known)[0]);
