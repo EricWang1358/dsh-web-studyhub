@@ -92,15 +92,15 @@ const OTHER_STATES = [
   ['retrieval', 'a tool licence line', '<article class="large-doc__tool"><p class="large-doc__meta" data-measured>WORDS</p></article>'],
   ['retrieval', 'what was detected', '<p class="large-doc__detect" data-measured><span>WORDS</span></p>'],
   ['data', 'the restore points explanation', '<section class="restore-points-block"><p data-measured>WORDS</p></section>'],
-  ['usage', 'a promise of the usage record', '<ul class="usage-promises"><li data-measured>WORDS</li></ul>'],
-  ['usage', 'an observation in the report', '<ul class="usage-hints__list" data-measured><li><span>·</span><span>WORDS</span></li></ul>'],
-  ['usage', 'the record status', '<p class="usage-status" data-measured>WORDS</p>'],
-  ['experimental', 'a privacy line of Jev', '<div class="jev-privacy"><ul class="jev-privacy__list" data-measured><li>WORDS</li></ul></div>'],
-  ['experimental', 'a Jev level note', '<p class="jev-levels__note" data-measured>WORDS</p>'],
-  ['experimental', 'a Jev disagreement', '<ul class="jev-levels__list"><li data-measured><span>WORDS</span></li></ul>'],
-  ['experimental', 'what Jev still needs', '<div class="jev-prereq"><p data-measured>WORDS</p></div>'],
-  ['experimental', 'why Jev cannot be switched on', '<p class="jev-prereq__blocked" data-measured>WORDS</p>'],
-  ['guidance', 'a default of guided study', '<ul class="guided-start__defaults"><li data-measured>WORDS</li></ul>'],
+  ['advanced', 'a promise of the usage record', '<ul class="usage-promises"><li data-measured>WORDS</li></ul>'],
+  ['advanced', 'an observation in the report', '<ul class="usage-hints__list" data-measured><li><span>·</span><span>WORDS</span></li></ul>'],
+  ['advanced', 'the record status', '<p class="usage-status" data-measured>WORDS</p>'],
+  ['advanced', 'a privacy line of Jev', '<div class="jev-privacy"><ul class="jev-privacy__list" data-measured><li>WORDS</li></ul></div>'],
+  ['advanced', 'a Jev level note', '<p class="jev-levels__note" data-measured>WORDS</p>'],
+  ['advanced', 'a Jev disagreement', '<ul class="jev-levels__list"><li data-measured><span>WORDS</span></li></ul>'],
+  ['advanced', 'what Jev still needs', '<div class="jev-prereq"><p data-measured>WORDS</p></div>'],
+  ['advanced', 'why Jev cannot be switched on', '<p class="jev-prereq__blocked" data-measured>WORDS</p>'],
+  ['profile', 'a default of guided study', '<ul class="guided-start__defaults"><li data-measured>WORDS</li></ul>'],
   // The desktop app's own sheet is not part of the preview; the test adds it to the page.
   ['model', 'the desktop pre-warm guide', '<ul class="desktop-cli__prewarm-guide"><li data-measured>WORDS</li></ul>', 'ui/desktop/desktop.css'],
 ];
@@ -168,7 +168,7 @@ test('设置: explanations keep a readable line and stay inside their pane (#180
         let looked = 0;
         for (const category of categories) {
           await show(category);
-          if (category === 'mineru') {
+          if (category === 'materials') {
             assert.equal(await page.locator('.sh-radio-card__title', { hasText: 'hostedtoolcache' }).count(), PYTHONS.length, 'one choice for each Python found on the computer is drawn');
           }
           const read = await readPane(page, MEASURE);

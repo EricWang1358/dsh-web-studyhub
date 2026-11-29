@@ -22,6 +22,7 @@ export const PREPARE_STEPS = Object.freeze({
   'run-book-section': { land: 'library', text: '先开始一轮非考试练习；当复习全书这一节已经写好时，答错反馈下方和每条问答下面才会出现这一项。' },
   book: { text: '先在「复习全书」里打开一本书。' },
   'run-more': { land: 'library', after: true, text: '先开始一轮练习，点题目下方的「更多」，菜单里就有这一项。' },
+  'run-result': { land: 'library', text: '练完一轮后，在结果页点开「本轮题目」。' },
   draft: { land: 'library', text: '先在学习库里打开一份待发布的草稿。' },
   materials: { text: '先在「资料」里添加资料，这一项才会出现。' },
   mistakes: { text: '答错过题以后，这一项才会出现。' },

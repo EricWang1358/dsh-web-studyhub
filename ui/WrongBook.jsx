@@ -14,12 +14,11 @@ import EmptyStudyActions from "./EmptyStudyActions.jsx";
 import { RubricResult, RubricSkills, rubricSkills } from "./CaseResult.jsx";
 import CorrectionCard from "./review/CorrectionCard.jsx";
 import PageScope, { courseMatcher, courseParked, decksInCourse, scopedAttemptsOf, usePageScope, useShowInactive, scopeArgs } from './PageScope.jsx';
-import { Badge, Banner, Button, ChunkedRows, Combobox, DisclosureToggle, foldLabel, EmptyState, ErrorState, Icon, InlineMessage, LoadingState, PageHeader, SegmentedControl, Spinner, Switch, TextInput, Tooltip, Chip, highlightParts, useToast } from './components/index.js';
+import { Badge, Banner, Button, ChunkedRows, Combobox, DisclosureToggle, foldLabel, EmptyState, ErrorState, Icon, InlineMessage, LoadingState, PageHeader, SegmentedControl, Spinner, TextInput, Tooltip, Chip, highlightParts, useToast } from './components/index.js';
 import { scrollToAnchor } from './tour/anchor.js';
 import { HandOff } from './hand-off/HandOff.jsx';
 import { hasChatHost } from './hand-off/use-hand-off.js';
 import { leechLimits } from '../lib/leech.js';
-import { wrongbookClinic } from '../lib/practice-settings.js';
 import { isJsonCardSource } from '../lib/source-provenance.js';
 import { firstCitation, usableCitations } from './document-preview/practice/citations.js';
 import ModelSetupGate from './ModelSetupGate.jsx';
@@ -954,7 +953,7 @@ export function wrongBookHeadline({ isHistory, counts, historyCount = 0, status 
 export function WrongBookView({
   data, course, onCourse, showInactive, onShowInactive, items, counts, view = "weak", onView, viewCounts, loading, err, page = 0, pageSize = PAGE_SIZE, hasMore, onReload, onPage,
   recs, recsLoading = false, coach, details = {}, onLoadDetail, onPractice, onPracticePrepared, onGenerate, onOpenSettings, onSettings,
-  onLibrary, onCreate, onSources, onOpenBook, onRescue, onStartExperiment, onStartClusterExperiment, onOpenConfusable, experimentJobs = null, onNotify, onToggleClinic = null, arrival, openKey, initial = {}, filterMin = FILTER_MIN,
+  onLibrary, onCreate, onSources, onOpenBook, onRescue, onStartExperiment, onStartClusterExperiment, onOpenConfusable, experimentJobs = null, onNotify, arrival, openKey, initial = {}, filterMin = FILTER_MIN,
 }) {
   const { busy, call, openModal, host } = useStudy();
   const canChat = hasChatHost(host);
@@ -1101,27 +1100,9 @@ export function WrongBookView({
   const canGenerate = hasCoach && coach.enabled && !!onGenerate;
   const rowIds = new Set(rows.map((row) => row.cardId));
   const readyHere = (coach?.readyCards || []).filter((variant) => rowIds.has(variant.originCardId));
-  const settingClinicOn = wrongbookClinic(data?.settings?.practice);
-  const [clinicOverride, setClinicOverride] = useState(null);
-  const [togglingClinic, setTogglingClinic] = useState(false);
-  useEffect(() => { setClinicOverride(null); }, [settingClinicOn]);
-  const clinicOn = clinicOverride ?? settingClinicOn;
-  const handleToggleClinic = async (next) => {
-    if (typeof onToggleClinic !== "function" || togglingClinic) return;
-    setClinicOverride(next);
-    setTogglingClinic(true);
-    try {
-      const ok = await onToggleClinic(next);
-      if (ok === false) setClinicOverride(null);
-    } catch {
-      setClinicOverride(null);
-    } finally {
-      setTogglingClinic(false);
-    }
-  };
   const focusedOnly = Array.isArray(applied.only) && applied.only.length > 0 && shown.length > 0;
   const clinicLanes = useMemo(() => {
-    if (!clinicOn || isHistory || focusedOnly || rows.length < 2) return [];
+    if (isHistory || focusedOnly || rows.length < 2) return [];
     const sourceTargetByCard = new Map();
     const companionTargetByCard = new Map();
     const hidTargetByCard = new Map();
@@ -1135,7 +1116,7 @@ export function WrongBookView({
       if (hid) hidTargetByCard.set(item.cardId, { hid, title: String(card?.pointTitle || item?.pointTitle || item?.topic || '').trim() });
     }
     return buildWrongbookClinic({ rows, sourceTargetByCard, companionTargetByCard, hidTargetByCard, wrongCounts });
-  }, [clinicOn, isHistory, focusedOnly, rows, resolveSourceForRow, resolveCompanionForRow, cardByRef, wrongCounts]);
+  }, [isHistory, focusedOnly, rows, resolveSourceForRow, resolveCompanionForRow, cardByRef, wrongCounts]);
   const stateOf = (cardId) => variantState(coach, cardId, pending);
   const eligible = (list) => list.filter((row) => stateOf(row.cardId).kind === "none" || stateOf(row.cardId).kind === "failed");
   const toggle = (set, setter, key) => setter((previous) => {
@@ -1241,9 +1222,8 @@ export function WrongBookView({
   // One folded line from the first paint, so the answer never inserts a block above the list (#206).
   const showRecs = !isHistory && total > 0 && (!!recs || recsLoading);
   const hasRubricSkills = useMemo(() => !isHistory && rubricSkills(scopedAttempts).length > 0, [isHistory, scopedAttempts]);
-  const canToggleClinic = !isHistory && rows.length >= 2 && typeof onToggleClinic === "function";
   const showWeaknessBar = !isHistory && total >= filterMin;
-  const hasDiagnostics = !isHistory && (hasRubricSkills || clinicLanes.length > 0 || canToggleClinic || showRecs || showWeaknessBar);
+  const hasDiagnostics = !isHistory && (hasRubricSkills || clinicLanes.length > 0 || showRecs || showWeaknessBar);
   const diagnosticsMeta = joinMeta([
     clinicLanes.length > 0 && uiFormat("{0} 条清零建议", [clinicLanes.length]),
     recItems.length > 0 && uiFormat("同类题 {0} 道", [recItems.length]),
@@ -1538,13 +1518,6 @@ export function WrongBookView({
               onPractice={scopedCaseDecks.length
                 ? () => onPractice(scopedCaseDecks.map((deck) => ({ deckId: deck.id }))) : undefined} />
 
-            {/* 显示靶向清零处方 shows the 处方 below or not: a display switch looks like one and says whether it is on, the same switch either way (#1707). */}
-            {canToggleClinic && (
-              <div className="wb-plan-offer" data-wrongbook-plan-toggle="">
-                <Switch label={ui("显示靶向清零处方")} hint={ui("按同页出处、顽固题与单次失误整理（不消耗模型）")}
-                  checked={clinicOn} disabled={togglingClinic} onChange={handleToggleClinic} />
-              </div>
-            )}
             {clinicLanes.length > 0 && (
               <WrongBookClinic lanes={clinicLanes} filterLeech={!!filter.leech} loading={loading}
                 course={course && course !== '*' ? course : ''} canChat={canChat} canOpenModel={!!openModel}
@@ -2112,18 +2085,12 @@ export default function WrongBook({ data, onPractice, onPracticePrepared, onOpen
 
   const reloadPage = useCallback((requestedPage = 0) => load(requestedPage, { force: true }), [load]);
 
-  const toggleClinic = useCallback(async (next) => {
-    if (typeof act !== "function") return false;
-    const res = await act("settings.practice.set", { patch: { wrongbookClinic: next ? true : null } });
-    return res !== undefined;
-  }, [act]);
-
   return (
     <WrongBookView data={data} course={course} onCourse={chooseCourse} showInactive={showInactive} onShowInactive={chooseInactive} items={items} counts={counts}
       view={view} onView={setView} viewCounts={current?.viewCounts || knownViewCounts} loading={loading} err={err}
       page={page} pageSize={PAGE_SIZE} hasMore={counts.total > PAGE_SIZE} onReload={reloadPage} onPage={load}
       recs={recs?.key === key ? recs : null} recsLoading={view === "weak" && !!items?.length && recs?.key !== key} coach={coach} details={details} onLoadDetail={loadDetail}
       onPractice={onPractice} onPracticePrepared={onPracticePrepared} onGenerate={generate} onOpenSettings={onOpenSettings} onSettings={openSettings}
-      onLibrary={onLibrary} onCreate={onCreate} onSources={onSources} onOpenBook={onOpenBook} onRescue={rescue} onStartExperiment={startExperiment} onStartClusterExperiment={startClusterExperiment} experimentJobs={experimentJobs} onNotify={(text) => toast.info(text)} onToggleClinic={toggleClinic} arrival={arrived ? arrival : null} openKey={`study-wrongbook-open:v1:${data?.root || ""}`} />
+      onLibrary={onLibrary} onCreate={onCreate} onSources={onSources} onOpenBook={onOpenBook} onRescue={rescue} onStartExperiment={startExperiment} onStartClusterExperiment={startClusterExperiment} experimentJobs={experimentJobs} onNotify={(text) => toast.info(text)} arrival={arrived ? arrival : null} openKey={`study-wrongbook-open:v1:${data?.root || ""}`} />
   );
 }

@@ -196,7 +196,7 @@ test('the shortcut line above a list (创建题组 and 资料) says why in its h
 test('the finder says where the index is, what it does, that it is local and token-free, the one-time download and where the hints are', () => {
   const entry = m.FINDER_ENTRIES.find((item) => item.id === 'retrieval');
   assert.ok(entry);
-  assert.deepEqual(entry.path, ['设置', '检索扩展']);
+  assert.deepEqual(entry.path, ['设置', '资料解析与检索扩展', '检索扩展']);
   for (const part of [/检索：只让 AI 看相关页面/, /本机/, /不耗 token/, /90 MB/, /150 页/, /深度定制/, /生成|出题/]) assert.match(entry.what, part);
   assert.ok(entry.aliases.includes('token'), 'asking about tokens finds it');
 });

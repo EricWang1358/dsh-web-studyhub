@@ -338,7 +338,7 @@ test('chapter basics hint (#1191, #1193): deeper trigger, source dock/dialog, ha
       await hint.waitFor({ state: 'detached', timeout: 10000 });
       const navSettings = await revealNavRow(page, 'settings');
       await navSettings.dispatchEvent('click');
-      await page.locator('[data-category="guidance"]').click();
+      await page.locator('[data-category="profile"]').click();
       const itemSwitch = page.locator('[data-guidance-item="practice.chapter-basics"] input[role="switch"]');
       await itemSwitch.waitFor({ timeout: 15000 });
       assert.equal(await itemSwitch.isChecked(), false, 'Settings › 引导 switch is off after mute');
