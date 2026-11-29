@@ -11,6 +11,7 @@ const h = React.createElement;
 const m = await loadUi(`
   export { TOUR_STEPS, availableTourSteps, tourStepCopy } from './ui/tour/steps.js';
   export { default as FocusIntakeDialog } from './ui/FocusIntakeDialog.jsx';
+  export { default as BookBackupHint } from './ui/study-map/BookBackupHint.jsx';
   export { default as Skeleton, SkeletonHandOffs } from './ui/Skeleton.jsx';
   export { ExtendBox } from './ui/SkeletonCanvas.jsx';
   export { default as TaskCardRun } from './ui/TaskCardRun.jsx';
@@ -413,6 +414,20 @@ test('a hand-off whose input cannot be read says 复制提示词 failed, not 发
   render(h(m.StudyServicesContext.Provider, { value: { host: DESKTOP_HOST, askInChat: async () => 'copied', notify: (notice) => notices.push(notice) } }, h(Grab)));
   assert.equal(await send('import.file', async () => { throw new Error('读不到'); }), 'failed');
   assert.equal(notices[0].text, '没能复制提示词：读不到');
+});
+
+/* ── 7. data safety: which program to close before copying the library folder ───────────────────────────────────────── */
+
+const backupHint = () => h(m.BookBackupHint, { bookCourses: ['c'], root: 'lib' });
+
+test('复习全书的备份说明 on the desktop says to quit StudyHub, never DSH, before copying the library folder', () => {
+  const html = desktopClean(backupHint, 'BookBackupHint');
+  assert.match(html.zh, /备份：退出 StudyHub（还有别的程序在用这个学习库的话，也一起退出），复制文件夹 lib。恢复：同样先退出，用复制的那份换回原来的文件夹。/);
+  assert.match(html.en, /Back up: quit StudyHub \(and any other program using this library\), then copy the folder lib\./);
+});
+
+test('复习全书的备份说明 in DSH keeps its words', () => {
+  assert.match(render(withHost(DSH_HOST, backupHint())), /备份：关掉 DSH，复制文件夹 lib。恢复：关掉 DSH，用复制的那份换回原来的文件夹。/);
 });
 
 /* ── the guard ───────────────────────────────────────────────────────────────────────────────────────────────────────── */
