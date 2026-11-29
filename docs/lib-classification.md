@@ -267,7 +267,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/exam-coach.js`: context coach
 - `lib/existing-scope.js`: context generation; 2 other lib files
 - `lib/gemini.js`: context audio; 5 other lib files
-- `lib/generation-limits.js`: context generation; 3 other lib files
+- `lib/generation-limits.js`: context generation; 4 other lib files
 - `lib/generation-report.js`: context generation; 2 other lib files
 - `lib/generation-run-store.js`: context generation
 - `lib/guided-qa.js`: context study
