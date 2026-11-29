@@ -103,36 +103,49 @@ test('capture deduplicates against updated cloze.text, returns masked prompt, an
     value: 'stateless',
   });
 
-  const runWithAuthorPrompt = async (authorPrompt) => {
+  const runWithAuthorPrompt = async (authorPrompt, question = 'Check HTTP property') => {
     const state = baseState([existing]);
-    const complete = async () => JSON.stringify({
-      grounded: true,
-      note: '',
-      card: {
-        kind: 'flashcard',
-        topic: 'Transport',
-        objective: 'Fresh objective',
-        prompt: authorPrompt,
-        answer: 'stateless',
-        hint: 'Think about request state.',
-        explanation: 'HTTP carries no session state by itself.',
-        misconception: 'Thinking HTTP is stateful.',
-        citations: [{ sourceId: 's1', quote: QUOTE }],
-      },
-    });
+    const prompts = [];
+    const complete = async (_system, prompt) => {
+      prompts.push(prompt);
+      return JSON.stringify({
+        grounded: true,
+        note: '',
+        card: {
+          kind: 'flashcard',
+          topic: 'Transport',
+          objective: 'Fresh objective',
+          prompt: authorPrompt,
+          answer: 'stateless',
+          hint: 'Think about request state.',
+          explanation: 'HTTP carries no session state by itself.',
+          misconception: 'Thinking HTTP is stateful.',
+          citations: [{ sourceId: 's1', quote: QUOTE }],
+        },
+      });
+    };
     const { handlers } = makePorts(state, complete);
-    return handlers.capture({ question: 'Check HTTP property', deckId: 'd1' });
+    const result = await handlers.capture({ question, deckId: 'd1' });
+    return { ...result, prompts };
   };
 
   const dup = await runWithAuthorPrompt('HTTP is ＿＿.');
   assert.equal(dup.status, 'duplicate');
   assert.equal(dup.cardId, 'c-existing');
   assert.equal(dup.prompt, 'HTTP is ＿＿.');
+  assert.equal(dup.prompts.length, 1, 'a known duplicate needs no second model call');
+  assert.equal(JSON.parse(dup.prompts[0].split('\nDATA:\n')[1]).existingQuestions[0].topics[0].cards[0].prompt, 'HTTP is ＿＿.');
 
-  // Punctuation differs so validateDeck passes while capture.js samePrompt (which strips punctuation) would falsely collide on stale card.prompt.
-  const added = await runWithAuthorPrompt('Old deleted HTTP prompt');
+  const typedDuplicate = await runWithAuthorPrompt('The model should not be called', 'HTTP is ＿＿.');
+  assert.equal(typedDuplicate.cardId, 'c-existing');
+  assert.deepEqual(typedDuplicate.prompts, []);
+
+  const added = await runWithAuthorPrompt('Old deleted HTTP prompt?', 'Old deleted HTTP prompt?');
   assert.equal(added.status, 'added');
-  assert.equal(added.prompt, 'Old deleted HTTP prompt');
+  assert.equal(added.prompt, 'Old deleted HTTP prompt?');
+
+  const differentBlank = await runWithAuthorPrompt('HTTP ＿＿ is.', 'HTTP ＿＿ is.');
+  assert.equal(differentBlank.status, 'added');
 });
 
 test('capture formats cloze.answers when answer is missing on added cloze card and updates inbox detail (#1876)', async () => {
