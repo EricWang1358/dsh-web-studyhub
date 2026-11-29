@@ -67,6 +67,12 @@ const REPO_ROOT = fileURLToPath(new URL('../', import.meta.url));
 const FIXTURES_DIR = join(REPO_ROOT, 'packages', 'studyhub-desktop', 'fixtures');
 const SIDECAR_ENTRY = join(REPO_ROOT, 'packages', 'studyhub-desktop', 'entry', 'sidecar.mjs');
 
+/* An `sk-…` API key (also sk-proj-… and sk-ant-…): it starts a word, so a folder like `desk-adapters` is not one, and it is long, as real keys are. */
+const API_KEY_SHAPE = /(?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{12,}/;
+/** Whether any text in `value` holds one. The texts are read one by one: in JSON a line break before a key reads as the letter n. */
+const holdsApiKey = (value) => (typeof value === 'string' ? API_KEY_SHAPE.test(value)
+  : !!value && typeof value === 'object' && Object.values(value).some(holdsApiKey));
+
 function rawHttpRequest({ port, method = 'POST', path = '/api/call', headers = {}, body = '' }) {
   return new Promise((resolveReq, rejectReq) => {
     const req = http.request({ host: '127.0.0.1', port, method, path, headers }, (res) => {
@@ -1233,7 +1239,18 @@ test('application/desktop-host: an existing install is still to confirm, confirm
   codexAuth = { ok: true, authenticated: true, detail: 'Logged in' };
   await host.call('desktop.providers.scan', { force: true });
   assert.equal((await host.call('binding.get')).value.modelVia.billing, 'unknown', 'a login that names no method promises nothing');
-  assert.equal(JSON.stringify((await host.call('binding.get')).value).includes('sk-'), false, 'no key text in the binding');
+  assert.equal(holdsApiKey((await host.call('binding.get')).value), false, 'no key text in the binding');
+});
+
+test('the key check of the binding catches key-shaped text anywhere in it, and not a folder whose name only contains the letters sk-', () => {
+  for (const text of ['sk-0123456789abcdef0123456789abcdef', 'sk-test-secret-00001234', 'sk-proj-Ab12Cd34_Ef56-Gh78', 'sk-ant-api03-Ab12Cd34Ef56',
+    'Bearer sk-live-secret1234567890', 'OPENAI_API_KEY=sk-1234567890abcdef', 'a line\nsk-1234567890abcdef', 'D:\\notes\\sk-1234567890abcdef']) {
+    assert.equal(holdsApiKey({ nested: [{ text }] }), true, JSON.stringify(text));
+  }
+  for (const text of ['D:\\wt\\desk-adapters\\scripts\\study-cli.mjs', '/tmp/desk-tmp/studyhub-desktop-place-Ab12Cd', 'task-oriented-programming-notes',
+    'D:\\sk-notes\\library', 'Logged in using an API key - sk-proj-***abcd']) {
+    assert.equal(holdsApiKey({ root: text }), false, JSON.stringify(text));
+  }
 });
 
 test('application/desktop-host integrates with v4.14.0 StudyRuntime, config, concurrency cap, background generation, and job recovery', async (t) => {
