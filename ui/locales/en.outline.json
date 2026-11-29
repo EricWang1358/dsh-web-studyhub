@@ -240,6 +240,8 @@
   "出卷范围：全书 {0} 个知识点#one": "Mock paper from the {0} point of the book",
   "出卷范围：已选的 {0} 个知识点": "Mock paper from the {0} points picked",
   "出卷范围：已选的 {0} 个知识点#one": "Mock paper from the {0} point picked",
+  "出卷范围：备考范围内的 {0} 个知识点": "Mock paper from the {0} points in the study scope",
+  "出卷范围：备考范围内的 {0} 个知识点#one": "Mock paper from the {0} point in the study scope",
   "去读": "Read",
   "只读，没有题": "Reading only, no questions",
   "在书里看这个知识点": "See this point in the book",

@@ -100,7 +100,7 @@ function Days({ answer, schedule, windowDays, course, onToday, todayOpen, ...han
   return (
     <>
       {today && <CrunchDay course={course} day={today} points={points} onRead={handlers.onRead} onPractice={handlers.onPractice} onMarkRead={handlers.onMarkRead}
-        onFlip={handlers.onFlip} onMockStarted={handlers.onMockStarted} />}
+        mockPointIds={today.mode === 'mock' && byId.size ? [...byId.keys()] : undefined} onFlip={handlers.onFlip} onMockStarted={handlers.onMockStarted} />}
       <NextDays days={next} />
       <p className="book-plan__note">{uiFormat('{0} 起是期末一周，每天读什么到时另排。', [shortDate(before)])}</p>
     </>
