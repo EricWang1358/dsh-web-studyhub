@@ -80,4 +80,8 @@ test('a canonical stored key still wins over a damaged duplicate for the same it
   };
   assert.equal(materialFoldersFromSnapshot(snapshot).items[`pdf:${H1}`], 'B');
   assert.equal(groupSourcesFromSnapshot(snapshot)[0].folder, 'B');
+  // The other order too: the canonical key is stored first and the damaged copy after it, so assigning in order alone would give 'A'.
+  const reversed = { ...snapshot, settings: { materialFolders: { folders: ['A', 'B'], items: { [`pdf:${H1}`]: 'B', [damaged]: 'A' } } } };
+  assert.equal(materialFoldersFromSnapshot(reversed).items[`pdf:${H1}`], 'B');
+  assert.equal(groupSourcesFromSnapshot(reversed)[0].folder, 'B');
 });
