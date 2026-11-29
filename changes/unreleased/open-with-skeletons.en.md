@@ -1,0 +1,1 @@
+- **A library with two or more knowledge skeletons opens again.** Since 5.4.0 such a library stayed on "The library is not open yet" with `Cannot read properties of undefined (reading 'filter')` at the bottom. Nothing in the library was changed; update and restart DSH. Not verified: the reporter's own library was not available, so this was reproduced here with two skeletons.
