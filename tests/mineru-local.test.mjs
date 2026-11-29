@@ -319,6 +319,16 @@ for (const stray of strayMathLines) {
   });
 }
 
+test('#182: a prose $$ does not close inside a later code block that holds $$: the fence, the heading and the list after it stay', () => {
+  const page = ['The variable $$ holds the PID.', '', '```bash', 'echo $$', '```', '', '## Next Heading', '', '- item'];
+  const parsed = parseLocalMarkdown([marker(1, 1), ...page].join('\n'), { startPage: 1, endPage: 1, totalPages: 1 });
+  assert.ok(parsed.content.some(item => item.type === 'text' && item.text === '```bash\necho $$\n```'), 'the code block is one block of its own');
+  assert.ok(parsed.content.some(item => item.text === 'Next Heading' && item.text_level === 1), 'the heading stays a heading');
+  assert.ok(parsed.content.some(item => item.type === 'list' && item.list_items.join('|') === 'item'), 'the list stays a list');
+  const generic = parseConvertedDocument(['<!-- page: 1 -->', ...page].join('\n'));
+  assert.deepEqual(generic.outline.map(entry => entry.title), ['Next Heading']);
+});
+
 test('#182: a closed display-math block still hides the # lines inside it from the outline of every converter', () => {
   const generic = parseConvertedDocument(['<!-- page: 1 -->', '## Before', 'Body.', '解：$$', '# not a heading', '$$', '\\[', '# also not', '\\]', '## After', 'Body.'].join('\n'));
   assert.deepEqual(generic.outline.map(entry => entry.title), ['Before', 'After']);
