@@ -15,6 +15,8 @@ import { launchChromium, skipMissingChromium } from '../scripts/qa/browser.mjs';
 import { scrubProcessEnv } from '../scripts/qa/env.mjs';
 import { revealNavRow, revealExamStep } from '../scripts/qa/nav-reveal.mjs';
 import { holdActions, openPage, settleAnimations, startLateServer, until } from '../scripts/qa/layout-late.mjs';
+import { pressHomeStart } from './helpers/home-start.mjs';
+import { isMarking, pickMarkTerms } from './helpers/mark-terms.mjs';
 
 const SHOTS = process.env.CHAPTER_HINT_SHOTS || '';
 const COURSE = 'Systems';
@@ -206,7 +208,7 @@ async function takeShot(page, name) {
     (CI run 45918312676 gave only the locator, so nothing told whether the page was blank, still loading or in another state). */
 async function startToday(page, errors) {
   try {
-    await page.locator('[data-usage="home.start"]').first().click({ timeout: 30000 });
+    await pressHomeStart(page);
   } catch (error) {
     const shown = await page.locator('body').innerText({ timeout: 2000 }).catch(() => '(unreadable)');
     error.message += `
@@ -222,10 +224,9 @@ async function chooseMore(page, item) {
 }
 
 async function enableTermMarking(page) {
-  const termsBtn = page.locator('[data-usage="review.terms"]');
-  await termsBtn.waitFor({ timeout: 15000 });
-  if ((await termsBtn.getAttribute('aria-pressed')) !== 'true') await termsBtn.click();
-  await page.locator('[data-usage="review.terms"][aria-pressed="true"]').waitFor({ timeout: 15000 });
+  await page.locator('.review-more-trigger').waitFor({ timeout: 15000 });
+  if (!(await isMarking(page))) await pickMarkTerms(page);
+  await page.locator('.review-body.is-marking').waitFor({ state: 'attached', timeout: 15000 });
 }
 
 async function triggerTermsFill(page, { rootSelector, phrase, expectedFollowups = 1 }) {
