@@ -492,7 +492,7 @@ test('#1141: a linked concept pair asks for a choice before revealing both secti
   const practice = [], open = [];
   const node = { hid: 'h2', key: 'bk:p1', title: 'Locks', gen: '', questionTotal: 1, questions: [] };
   const point = renderWithHooks().render(live => live.PointBody({ node, course: 'OS',
-    handlers: { gone: new Set(), qaOpen: () => false, pairsByPoint: new Map([['h2', [pair]]]), openConfusable: item => open.push(item) } }));
+    handlers: { gone: new Set(), qaOpen: () => false, pairsByPoint: new Map([['h2', [pair]]]), openConfusableDialog: item => open.push(item) } }));
   collectNodes(point, item => item.props?.['data-book-confusable'] === pair.id)[0].props.onClick();
   assert.deepEqual(open, [pair]);
   const harness = renderWithHooks(), props = { confusables: [pair], drill: true, initialMode: 'match', onPracticePair: item => practice.push(item) };
