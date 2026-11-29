@@ -10,7 +10,7 @@
       border-radius: var(--radius); background: var(--warn-bg); min-width: 0; }
     .jev-privacy[data-confirmed="true"] { border-color: var(--ok-line); background: var(--bg-surface); }
     .jev-privacy__title { margin: 0; color: var(--text); font-size: var(--fs-lg); font-weight: var(--fw-strong); line-height: var(--lh-tight); }
-    .jev-privacy__list { display: grid; gap: var(--space-2); margin: 0; padding-left: var(--space-5); color: var(--text); font-size: var(--fs-sm); line-height: var(--lh-snug); max-width: 78ch; }
+    .jev-privacy__list { display: grid; gap: var(--space-2); margin: 0; padding-left: var(--space-5); color: var(--text); font-size: var(--fs-sm); line-height: var(--lh-snug); max-width: var(--hint-measure, 78ch); }
     .jev-privacy__link { margin: 0; font-size: var(--fs-sm); }
     .jev-privacy__link a { color: var(--accent-text); text-underline-offset: 3px; }
     .jev-card { max-width: 640px; }
@@ -36,9 +36,9 @@
     .jev-replace__replaces { color: var(--text-dim, var(--text-muted)); }
     .jev-prereq { display: grid; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-radius: var(--radius-sm); background: var(--warn-bg);
       border: 1px solid var(--warn-line); font-size: var(--fs-sm); }
-    .jev-prereq p { margin: 0; overflow-wrap: anywhere; }
+    .jev-prereq p { margin: 0; overflow-wrap: anywhere; max-width: var(--hint-measure, none); }
     .jev-prereq .jev-prereq__btn { justify-self: start; }
-    .jev-prereq__blocked { margin: 0; color: var(--warn-ink); font-size: var(--fs-sm); font-weight: var(--fw-medium); overflow-wrap: anywhere; }
+    .jev-prereq__blocked { margin: 0; color: var(--warn-ink); font-size: var(--fs-sm); font-weight: var(--fw-medium); overflow-wrap: anywhere; max-width: var(--hint-measure, none); }
     .jev-signals__note { margin: 0; padding-top: var(--space-2); border-top: 1px solid var(--line-soft); }
     /* The custom endpoint form and the variable name form. */
     .jev-custom { display: grid; gap: var(--space-2); min-width: 0; max-width: 560px; }
@@ -84,14 +84,14 @@
     .jev-dev { display: grid; gap: var(--space-2); }
     .jev-dev > summary { cursor: pointer; color: var(--text-dim); font-size: var(--fs-sm); }
     .jev-levels { display: grid; gap: var(--space-2); padding: var(--space-3) 0; min-width: 0; }
-    .jev-levels__counts, .jev-levels__note { margin: 0; font-size: var(--fs-sm); }
+    .jev-levels__counts, .jev-levels__note { margin: 0; font-size: var(--fs-sm); max-width: var(--hint-measure, none); }
     .jev-levels__counts small { color: var(--text-muted); }
     .jev-levels__matrix { border-collapse: collapse; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; max-width: 100%; }
     .jev-levels__matrix th, .jev-levels__matrix td { padding: var(--space-1) var(--space-2-5); border: 1px solid var(--line-soft); text-align: center; }
     .jev-levels__matrix th[scope="row"] { text-align: left; }
     .jev-levels__matrix td.is-diagonal { background: var(--ok-bg); }
     .jev-levels__list { display: grid; gap: var(--space-2); margin: 0; padding-left: var(--space-5); font-size: var(--fs-sm); }
-    .jev-levels__list li { display: grid; gap: var(--space-half); min-width: 0; overflow-wrap: anywhere; }
+    .jev-levels__list li { display: grid; gap: var(--space-half); min-width: 0; overflow-wrap: anywhere; max-width: var(--hint-measure, none); }
     .jev-levels__list small { color: var(--text-muted); }
     /* The draft: the badge on a card's summary line and the probabilities inside the opened card. */
     .jev-decided-note, .jev-run-note { overflow-wrap: anywhere; }

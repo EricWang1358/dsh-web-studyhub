@@ -97,7 +97,7 @@
       border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg-surface); }
     .restore-points-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-2); min-width: 0; }
     .restore-points-usage { color: var(--text-muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
-    .restore-points-block > p { margin: 0; color: var(--text-dim); font-size: var(--fs-sm); line-height: var(--lh-body); }
+    .restore-points-block > p { margin: 0; color: var(--text-dim); font-size: var(--fs-sm); line-height: var(--lh-body); max-width: var(--hint-measure, none); }
     .restore-points-block > .restore-points-empty { color: var(--text-muted); }
     .restore-points-list { display: grid; margin: var(--space-1) 0 0; padding: 0; list-style: none; border-top: 1px solid var(--line-soft); }
     .restore-point-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2) var(--space-4); align-items: center; padding: var(--space-3) 0;
@@ -124,9 +124,9 @@
     .settings-nav__todo { flex: none; padding: 0 var(--space-2); border: 1px solid var(--warn-line); border-radius: var(--radius-pill);
       background: var(--warn-bg); color: var(--text); font-size: var(--fs-sm); font-weight: var(--fw-regular); line-height: 1.6; white-space: nowrap; }
     .settings-pane { min-width: 0; }
-    /* An explanation keeps a readable line and the fields' right edge (36rem, the medium field) instead of running across the pane (#1804): the hint reads
-       this measure (components/feedback.css). */
-    .settings-pane { --hint-measure: 36rem; }
+    /* An explanation keeps a readable line, no wider than the medium field (#1804): the stylesheet that owns a block of explaining words reads this measure.
+       While the tour shows every category they stand in .settings-all. */
+    :is(.settings-pane, .settings-all) { --hint-measure: 36rem; }
     /* The first section of a pane sits at its top: no rule above it. */
     .settings-page .settings-pane > :first-child { margin-top: 0; }
     .settings-all { min-width: 0; }

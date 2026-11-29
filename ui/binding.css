@@ -17,11 +17,14 @@
     }
     .binding-main {
       display: grid;
+      /* The column never takes a long path's width: the path is shortened instead of widening the page. */
+      grid-template-columns: minmax(0, 1fr);
       gap: var(--space-1-5);
       flex: 1;
       min-width: 0;
       margin: 0;
     }
+    .binding-main > small { max-width: var(--hint-measure, none); }
     .binding-label {
       font-size: var(--fs-md);
       color: var(--text-muted);
