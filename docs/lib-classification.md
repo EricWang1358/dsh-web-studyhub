@@ -57,7 +57,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/document-title.js`: 21 ui files; contexts generation, materials; 10 other lib files
 - `lib/draft-continuation.js`: 1 ui file; contexts generation, jobs, library; 3 other lib files
 - `lib/draft-fields.js`: 1 ui file; contexts authoring, bank, generation; 4 other lib files
-- `lib/exam-point-list.js`: 4 ui files; contexts generation, library, materials, study; 21 other lib files
+- `lib/exam-point-list.js`: 4 ui files; contexts generation, library, materials, study; 22 other lib files
 - `lib/exam-prep-roles.js`: 3 ui files; context generation
 - `lib/exam-prep-settings.js`: 2 ui files; contexts generation, system; 2 other lib files
 - `lib/exam-timing.js`: 3 ui files; context study; 3 other lib files
@@ -96,7 +96,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/notation.js`: 1 ui file; context generation; 13 other lib files
 - `lib/passage-translation.js`: 2 ui files; contexts generation, materials; 1 other lib file
 - `lib/plain-reason.js`: 2 ui files; 3 other lib files
-- `lib/plan-weekly.js`: 1 ui file; 2 other lib files
+- `lib/plan-weekly.js`: 1 ui file; 3 other lib files
 - `lib/practice-settings.js`: 20 ui files; contexts coach, study, system; 11 other lib files
 - `lib/question-references.js`: 3 ui files; context generation; 6 other lib files
 - `lib/question-voice.js`: 3 ui files; 3 other lib files
@@ -111,7 +111,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/shortfall.js`: 2 ui files
 - `lib/sm2.js`: 2 ui files; 8 other lib files
 - `lib/source-courses.js`: 7 ui files; contexts audio, bank, courses, generation, library, materials, recording, study; 31 other lib files
-- `lib/source-groups.js`: 29 ui files; contexts generation, library, materials; 10 other lib files
+- `lib/source-groups.js`: 29 ui files; contexts generation, library, materials; 12 other lib files
 - `lib/source-provenance.js`: 7 ui files; contexts generation, library, materials; 6 other lib files
 - `lib/source-relations.js`: 2 ui files
 - `lib/stage-effort.js`: 1 ui file; context generation; 3 other lib files
@@ -142,7 +142,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/course-book-card-numbers.js`: contexts generation, study; 3 other lib files
 - `lib/course-book-confusables.js`: contexts generation, study; 3 other lib files
 - `lib/course-book-files.js`: contexts generation, library; 14 other lib files
-- `lib/course-book.js`: contexts generation, library, study; 8 other lib files
+- `lib/course-book.js`: contexts generation, library, study; 9 other lib files
 - `lib/course-outline-book.js`: contexts generation, library; 12 other lib files
 - `lib/course-outline-index.js`: contexts generation, library; 12 other lib files
 - `lib/coverage-state.js`: contexts generation, library; 2 other lib files
@@ -172,7 +172,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/job-structure.js`: contexts jobs, library
 - `lib/learner-facts.js`: contexts coach, library; 2 other lib files
 - `lib/learning-scope.js`: contexts skeleton, study; 5 other lib files
-- `lib/material-source-versions.js`: contexts generation, library; 6 other lib files
+- `lib/material-source-versions.js`: contexts bank, generation, library; 7 other lib files
 - `lib/mineru-history.js`: contexts audio, jobs, materials; 1 other lib file
 - `lib/mineru-job.js`: contexts audio, jobs; 2 other lib files
 - `lib/model-retry.js`: contexts coach, generation; 7 other lib files
@@ -246,7 +246,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/course-book-structure.js`: context library
 - `lib/course-book-term-cards.js`: context generation; 2 other lib files
 - `lib/course-book-writer.js`: context library; 2 other lib files
-- `lib/course-outline-book-view.js`: context library; 8 other lib files
+- `lib/course-outline-book-view.js`: context library; 7 other lib files
 - `lib/course-outline-qa.js`: context library
 - `lib/course-outline.js`: context library; 6 other lib files
 - `lib/course-plan.js`: context library
