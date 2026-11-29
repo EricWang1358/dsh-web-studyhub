@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { StudyService } from '../lib/service.js';
 import { notify } from '../lib/inbox.js';
+import { validateDeck } from '../lib/domain.js';
 
 // 「为你定制」: starting practice on prepared variants (#1496). Two variants on the same learning point are the purpose of a variant,
 // and a variant that cannot be used must be recorded as such even though starting the practice then fails.
@@ -110,4 +111,14 @@ test('a variant that shares its learning point with an earlier one can be edited
   const second = deck.cards.find((c) => c.id === 'v2');
   await service.call('card.update', { deckId: deck.id, cardId: second.id, patch: { hint: '想想谁只管存取。' }, reason: 'clearer hint' });
   assert.equal((await coachDeck(service)).cards.find((c) => c.id === 'v2').hint, '想想谁只管存取。');
+});
+
+test('a deck of kind coach may hold two questions on one learning point; no other deck may, and a repeated prompt is refused in both', () => {
+  const sources = [source];
+  const one = card('a', 'Who keeps the history of snapshots?', 'same point'), two = card('b', 'Which role never reads a snapshot?', 'same point');
+  const errorsOf = (deck) => validateDeck({ title: 'D', cards: [one, two], ...deck }, sources).errors;
+  assert.deepEqual(errorsOf({ systemKind: 'coach' }), []);
+  assert.deepEqual(errorsOf({}), ['Card 2: duplicate learning objective']);
+  const repeated = { ...two, objective: 'another point', prompt: one.prompt };
+  assert.deepEqual(validateDeck({ title: 'D', systemKind: 'coach', cards: [one, repeated] }, sources).errors, ['Card 2: duplicate prompt']);
 });
