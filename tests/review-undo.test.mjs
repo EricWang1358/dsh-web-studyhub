@@ -8,6 +8,7 @@ import { Store } from '../lib/store.js';
 import { StudyService } from '../lib/service.js';
 import { assistantRefusal } from '../lib/assistant-boundary.js';
 import { settlePrerequisiteCredit } from '../lib/rubric-grading.js';
+import { undoableForRun } from '../lib/contexts/study/undo-ops.js';
 import { shortcutAction } from '../ui/review/session-logic.js';
 import { loadUi } from './helpers/ui-module.mjs';
 import { reviewElement } from './helpers/review-render.mjs';
@@ -28,6 +29,17 @@ async function makeTempStudy(t) {
   });
   return { root, service };
 }
+
+test('undo follows the latest graded question if a same-ID card from another deck moved into its index', () => {
+  const latest = { id: 'answer-a', runId: 'mixed', entryIndex: 0, deckId: 'a', quiz_id: 'shared' };
+  const entryA = { deckId: 'a', card: { id: 'shared' }, feedback: { grade: 4 } };
+  const entryB = { deckId: 'b', card: { id: 'shared' }, feedback: { grade: 2 } };
+  const run = { id: latest.runId, deckId: 'a', entries: [entryB, entryA] };
+
+  assert.equal(undoableForRun([latest], run)?.entryIndex, 1);
+  assert.equal(undoableForRun([{ ...latest, deckId: undefined }], run)?.entryIndex, 1);
+  assert.equal(undoableForRun([latest], { ...run, entries: [entryB] }), null);
+});
 
 test('Issue #885 Store ATTEMPT_CHUNK = 1000: mutating, revoking, or voiding attempts in full earlier chunks persists across reload', async (t) => {
   const { root, service } = await makeTempStudy(t);
