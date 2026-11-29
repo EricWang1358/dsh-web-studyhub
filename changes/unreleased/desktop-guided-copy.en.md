@@ -1,0 +1,1 @@
+- **On the desktop, hovering “You can also: AI-guided learning” on the home card no longer speaks of a main chat.** The hover under today’s card now uses the desktop wording; where the line appears and what it opens are unchanged, and DSH reads the same words as before. Not verified: the hover in the real desktop window.

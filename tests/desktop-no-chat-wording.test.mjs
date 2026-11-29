@@ -45,6 +45,8 @@ const m = await loadUi(`
   export { HandOff, HandOffForm } from './ui/hand-off/HandOff.jsx';
   export { useHandOff, handOffTip } from './ui/hand-off/use-hand-off.js';
   export { default as FrontDoor } from './ui/study-map/FrontDoor.jsx';
+  export { default as StudyMap } from './ui/StudyMap.jsx';
+  export { dismissToday } from './ui/study-map/next-dismiss.js';
   export { default as TopicGroupReminder } from './ui/study-map/TopicGroupReminder.jsx';
   export { buildHomePlan } from './ui/study-map/home-plan.js';
   export { default as TodayCard } from './ui/study-map/TodayCard.jsx';
@@ -381,6 +383,58 @@ test('the home’s first-stage card with nothing yet names no main chat on the d
   assert.match(renderToStaticMarkup(inApp(m, card(), { host: DESKTOP_HOST })), /还没有资料 · 导入，或复制提示词让外部 AI 起草/);
   assert.match(renderToStaticMarkup(inApp(m, card(), { host: DSH_HOST })), /还没有资料 · 导入，或请主会话起草/);
 });
+
+/* The stage card's 「也可以」 on the home: a finished day of a course whose stage offers AI 带学. Whether it is offered is the same on both hosts; only its words differ. */
+const explainData = () => ({
+  root: 'lib', sources: [{ id: 's1', title: 'Notes', courses: ['Algorithms'], text: 'Heaps.', chars: 6 }], drafts: [], jobs: [], runs: [], attempts: [], modelReady: true,
+  decks: [{ id: 'd1', title: 'DP', course: 'Algorithms', topics: [], cards: [{ id: 'k1', topic: 'DP' }] }],
+  courses: [{ id: 'c1', name: 'Algorithms', method: { version: 1, name: 'm', stageIndex: 0, stages: [{ name: '课后消化', activity: 'practice', alternatives: ['explain'] }] } }],
+  focus: { mode: 'class', course: 'Algorithms', courses: ['Algorithms'], fresh: [] },
+  today: { course: 'Algorithms', size: 1, due: 0, weak: 0, new: 1, ahead: true, scope: [{ deckId: 'd1' }] },
+});
+const CHAT_EXPLAIN = '把这一阶段的资料交给主会话一步步讲清楚、边讲边问，不懂的地方当场追问。';
+const DESKTOP_EXPLAIN = '把这一阶段的资料一步步讲清楚、边讲边问，不懂的地方当场追问。';
+const explainPlan = (canChat) => {
+  const data = explainData();
+  return m.buildHomePlan({ data, today: data.today, runs: [], runFor: () => null, activeJobs: [], inFocus: () => true, canChat,
+    actions: { start: noop, resume: noop, openDraft: noop, addSource: noop } }).plan;
+};
+
+test('the stage card’s 「也可以」 on the desktop reads the desktop words, and is offered on both hosts as before', () => {
+  const desktop = explainPlan(false).methodAlt, dsh = explainPlan(true).methodAlt;
+  assert.equal(desktop?.activity, 'explain');
+  assert.equal(dsh?.activity, 'explain');
+  assert.equal(desktop.detail, DESKTOP_EXPLAIN);
+  assert.equal(dsh.detail, CHAT_EXPLAIN);
+  assert.equal(desktop.title, dsh.title);
+  for (const language of ['zh', 'en']) {
+    const { methodAlt } = inLanguage(language, () => explainPlan(false));
+    clean(`${methodAlt.title} ${methodAlt.detail}`, language, 'home 也可以');
+    if (language === 'en') assert.doesNotMatch(methodAlt.detail, /[㐀-鿿]/);
+  }
+});
+
+/** Run with the 下一步 card already put off for today, which is when the home draws the 「也可以」 line (kept by the app's own dismissToday). */
+function withNextCardPutOff(run) {
+  const kept = new Map(), before = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true,
+    value: { getItem: (key) => kept.get(key) ?? null, setItem: (key, value) => kept.set(key, String(value)), removeItem: (key) => kept.delete(key) } });
+  try { m.dismissToday('lib'); return run(); } finally {
+    if (before) Object.defineProperty(globalThis, 'localStorage', before); else delete globalThis.localStorage;
+  }
+}
+
+test('the home page tells its plan which host it is on: the hover beside 「也可以」 is the host’s own', () => withNextCardPutOff(() => {
+  const home = (host) => inApp(m, h(m.StudyMap, { data: explainData() }), { host, data: explainData() });
+  for (const language of ['zh', 'en']) {
+    const html = render(home(DESKTOP_HOST), language);
+    assert.match(html, /today-method-alt/, `${language}: the line is drawn`);
+    const line = html.slice(html.indexOf('today-method-alt'), html.indexOf('</p>', html.indexOf('today-method-alt')));
+    clean(line, language, 'StudyMap today-method-alt');
+  }
+  assert.ok(render(home(DESKTOP_HOST)).includes(DESKTOP_EXPLAIN));
+  assert.ok(render(home(DSH_HOST)).includes(CHAT_EXPLAIN));
+}));
 
 function LinkTip() {
   const link = m.useCustomLink({ status: 'complete', documentId: 'doc-1', sourceIds: Array.from({ length: 200 }, (_, i) => `s${i}`), filename: 'book.pdf' });
