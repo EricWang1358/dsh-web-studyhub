@@ -7,8 +7,10 @@ import { isOpenAiReasoningModel, optionalChatFields, rejectedOptionalFields, wit
 import {
   extractJsonCompletion,
   longStreamFetch,
+  namesAProblem,
   normalizeReasoningEffort,
   readOpenAiSseStream,
+  replyErrorStatus,
   resolveChatCompletionsUrl,
 } from './openai-stream.mjs';
 
@@ -152,16 +154,6 @@ function emptyTextFailure(text, finishReason, language) {
   }
   return Object.assign(new Error(say(language, '模型没有返回文字', 'Model returned no text')), { code: 'EMPTY_RESPONSE', modelFailure: true });
 }
-
-/** The HTTP status a reply's own error names (`status`, or a numeric `code`), else undefined. */
-function replyErrorStatus(raw) {
-  const given = Number(raw?.status ?? raw?.code);
-  return Number.isInteger(given) && given >= 400 && given < 600 ? given : undefined;
-}
-
-/** Whether a reply's `error` says something went wrong. Some gateways send an empty one ({}, [], an empty message, code 0) on every reply. */
-const namesAProblem = (raw) => (typeof raw === 'string' ? raw.trim() !== ''
-  : Boolean(String(raw?.message ?? '').trim() || (typeof raw?.code === 'string' && !['', '0'].includes(raw.code.trim())) || replyErrorStatus(raw)));
 
 /** How a 200 reply that carries the provider's own `error` fails, streamed or in one piece: with that reason. Null when it names none. */
 function replyErrorFailure(raw, { apiKey, language }) {

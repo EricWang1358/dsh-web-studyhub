@@ -137,6 +137,23 @@ function applySseChunk(parsed, state, callbacks) {
   }
 }
 
+/** The HTTP status a reply's own error names (`status`, or a numeric `code`), else undefined. */
+export function replyErrorStatus(raw) {
+  const given = Number(raw?.status ?? raw?.code);
+  return Number.isInteger(given) && given >= 400 && given < 600 ? given : undefined;
+}
+
+// What some gateways put in the `error` they send with every reply, when nothing went wrong.
+const NOTHING_WRONG = new Set(['', '0', '200', 'ok', 'success']);
+const saysSomething = (value) => typeof value === 'string' && !NOTHING_WRONG.has(value.trim().toLowerCase());
+
+/** Whether a reply's `error` says something went wrong: words, an error code or type, or a 4xx / 5xx status, alone or in a list. */
+export function namesAProblem(raw) {
+  if (typeof raw === 'string') return raw.trim() !== '';
+  if (Array.isArray(raw)) return raw.some(namesAProblem);
+  return saysSomething(raw?.message) || saysSomething(raw?.code) || /error/i.test(String(raw?.type ?? '')) || replyErrorStatus(raw) !== undefined;
+}
+
 function consumeSseLine(rawLine, state, callbacks) {
   const line = rawLine.trim();
   if (!line || line.startsWith(':') || !line.startsWith('data:')) return;
@@ -149,8 +166,9 @@ function consumeSseLine(rawLine, state, callbacks) {
   } catch {
     return;
   }
-  // A provider that fails after the 200 header can only say so in the stream: `data: {"error": …}`.
-  if (parsed?.error) state.error = parsed.error;
+  // A provider that fails after the 200 header can only say so in the stream: `data: {"error": …}`. The first one that names a problem is the cause;
+  // a later empty one (some gateways put `{}` on every chunk) or a later "stream closed" does not replace it.
+  if (namesAProblem(parsed?.error)) state.error ??= parsed.error;
   applySseChunk(parsed, state, callbacks);
 }
 

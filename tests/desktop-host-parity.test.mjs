@@ -544,15 +544,30 @@ test('a one-piece 200 reply that carries an `error` fails with the provider\'s r
 
 test('a one-piece reply with an empty `error` field still answers', async () => {
   // Some gateways send an `error` field on every reply and leave it empty: it says nothing went wrong, so a complete answer beside it is kept.
-  for (const empty of [null, '', '   ', {}, [], { message: null }, { message: '' }, { code: 0, message: '' }, { code: '0', message: '' }, { code: 200 }]) {
+  for (const empty of [null, '', '   ', {}, [], [{}], { message: null }, { message: '' }, { code: 0, message: '' }, { code: '0', message: '' }, { code: 200 },
+    { code: '200', message: '' }, { code: 'success' }, { code: 'OK' }, { code: 0, message: 'success' }, { type: '' }]) {
     const complete = createOpenAiCompleteAdapter(OPENAI, { report: () => {}, fetch: async () => jsonResponse({ error: empty, choices: [{ message: { content: 'ok' }, finish_reason: 'stop' }] }) });
     assert.equal(await complete('s', 'p', { stream: false }), 'ok', JSON.stringify(empty));
     assert.equal(await streamAdapter([{ error: empty }, { choices: [{ delta: { content: 'ok' }, finish_reason: 'stop' }] }])('s', 'p'), 'ok', `streamed ${JSON.stringify(empty)}`);
   }
 });
 
+test('a stream keeps the first error that names a problem: a later empty or second one does not replace it', async () => {
+  // A gateway that puts an empty `error` on every chunk (the usage chunk included) must not wipe the real failure and pass half an answer off as whole.
+  const real = { error: { message: 'upstream died mid-answer', code: 503 } };
+  const usage = { choices: [], usage: { prompt_tokens: 3, completion_tokens: 1 }, error: {} };
+  for (const [name, events] of [
+    ['an empty one after it', [delta('par'), real, usage, '[DONE]']],
+    ['an empty one before it', [{ ...delta('par'), error: {} }, real, '[DONE]']],
+    ['a second one after it', [delta('par'), real, { error: { message: 'stream closed' } }, '[DONE]']],
+  ]) {
+    await assert.rejects(() => streamAdapter(events)('s', 'p'), (error) => /upstream died mid-answer/.test(error.message) && error.status === 503, name);
+  }
+});
+
 test('an `error` that names a problem still fails the reply, whichever field names it', async () => {
-  for (const named of ['model is not loaded', { message: 'boom' }, { code: 'insufficient_quota' }, { status: 503 }, { code: 429, message: '' }]) {
+  for (const named of ['model is not loaded', { message: 'boom' }, { code: 'insufficient_quota' }, { status: 503 }, { code: 429, message: '' },
+    { type: 'server_error' }, [{ message: 'bad' }]]) {
     const complete = createOpenAiCompleteAdapter(OPENAI, { report: () => {}, fetch: async () => jsonResponse({ error: named, choices: [{ message: { content: 'partial' }, finish_reason: 'stop' }] }) });
     await assert.rejects(() => complete('s', 'p', { stream: false }), (error) => error.modelFailure === true, JSON.stringify(named));
   }
