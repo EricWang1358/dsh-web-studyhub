@@ -9,6 +9,7 @@ import { LoadingState } from '../components/Loading.jsx';
 import { joinMeta } from '../format.js';
 import { exactTok } from '../token-usage.js';
 import { NOT_ALONE_LABEL } from '../../lib/study-progress.js';
+import { hostWords } from '../host-copy.js';
 
 const STATUS_LABELS = {
   pending: { label: '待检验', tone: 'neutral' },
@@ -46,18 +47,20 @@ function estimateLine(estimate) {
 
 /* The four parts of what the session cost, in DSH's unit (lib/study-session-cost.js): tokens as the plugin could count them, never a price.
    What nothing measured says so instead of reading 0. */
-function costRows(cost) {
+function costRows(cost, canChat) {
+  const said = (chat, copy) => hostWords(canChat, chat, copy);
   const parts = cost?.breakdown;
   if (!parts) return [];
   const rows = [];
-  rows.push(parts.tutoring?.measured ? uiFormat('教学讲解与读现场：{0}', [exactTok(parts.tutoring.tokens)]) : ui('教学讲解与读现场：主会话的用量，见 DSH 的用量面板'));
+  rows.push(parts.tutoring?.measured ? uiFormat('教学讲解与读现场：{0}', [exactTok(parts.tutoring.tokens)])
+    : ui(said('教学讲解与读现场：主会话的用量，见 DSH 的用量面板', '教学讲解与读现场：外部 AI 的用量，StudyHub 记不到')));
   rows.push(uiFormat('复用已有题：{0} 道，0 次模型调用', [parts.reusedQuestions?.count || 0]));
   rows.push(parts.generation?.measured === false ? ui('新题生成与独立审核：用量未知，没有计入') : uiFormat('新题生成与独立审核：{0}', [exactTok(parts.generation?.tokens || 0)]));
   rows.push(parts.qaOrganize?.tokens ? uiFormat('QA 整理：{0}', [exactTok(parts.qaOrganize.tokens)]) : ui('QA 整理：复用讲解，0 额外模型调用'));
   const each = cost.costPerIndependentCheckItem;
   if (each?.measured === false) rows.push(ui('每道独立通过的题平均：有出题的用量未知，算不出'));
   else rows.push(typeof each === 'object' && each
-    ? uiFormat(each.includesTutoring ? '每道独立通过的题平均：{0}' : '每道独立通过的题平均：{0}（不含主会话）', [exactTok(each.tokens)])
+    ? uiFormat(each.includesTutoring ? '每道独立通过的题平均：{0}' : said('每道独立通过的题平均：{0}（不含主会话）', '每道独立通过的题平均：{0}（不含外部 AI）'), [exactTok(each.tokens)])
     : ui('每道独立通过的题的平均用量：做完第一道后计算'));
   return rows;
 }
@@ -67,6 +70,7 @@ export function StudyProgressPanel({
   estimate = {},
   cost = null,
   defaultExpanded = false,
+  canChat = true,
   onAddItem,
   onDeleteItem,
   onSelectAttempt,
@@ -174,11 +178,11 @@ export function StudyProgressPanel({
           </div>
 
           {/* 本次用量：四项分开说，只用 token */}
-          {costRows(cost).length > 0 && (
+          {costRows(cost, canChat).length > 0 && (
             <div className="progress-cost-section">
               <strong className="progress-cost-title">{ui('本次用量')}</strong>
               <ul className="progress-cost-list">
-                {costRows(cost).map((row) => <li key={row}>{row}</li>)}
+                {costRows(cost, canChat).map((row) => <li key={row}>{row}</li>)}
               </ul>
             </div>
           )}

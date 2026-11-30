@@ -12,7 +12,8 @@ export const SETTINGS_GROUPS = Object.freeze([
 const section = (id, anchors, load, needs, partNeeds) => ({ id, anchors, load, needs, partNeeds });
 const availableOn = (entry, capabilities) => !entry.needs || capabilities[entry.needs];
 
-function category(id, group, title, sections, purpose, aliases = []) {
+/** `desktop`: what a host with no main chat reads in place of the chat's own words (ui/host-copy.js forHost; 找功能 shows it). */
+function category(id, group, title, sections, purpose, aliases = [], desktop = null) {
   const load = async () => {
     const panes = await Promise.all(sections.map(async (entry) => ({ entry, Pane: (await entry.load()).default })));
     function CategoryPane(services) {
@@ -22,7 +23,7 @@ function category(id, group, title, sections, purpose, aliases = []) {
     return { default: CategoryPane };
   };
   const needs = sections.every((entry) => entry.needs === sections[0].needs) ? sections[0].needs : undefined;
-  return { id, group, title, purpose, aliases, sections, needs, anchors: sections.flatMap((entry) => entry.anchors), load, Component: lazy(load) };
+  return { id, group, title, purpose, aliases, ...(desktop ? { desktop } : {}), sections, needs, anchors: sections.flatMap((entry) => entry.anchors), load, Component: lazy(load) };
 }
 
 // The sidebar groups the existing panels. Each panel retains its deep links and host requirements.
@@ -33,7 +34,8 @@ export const SETTINGS_CATEGORIES = Object.freeze([
   ], '语言、外观、公式和图片的显示，以及本地计算工具', ['公式、图片与计算工具']),
   category('model', 'common', '学习库与模型', [
     section('model', ['settings-model'], () => import('./settings/ModelPane.jsx')),
-  ], '选择学习库文件夹和用于出题的 AI 模型；模型的密钥在 DSH 的「设置 › 模型」里填'),
+  ], '选择学习库文件夹和用于出题的 AI 模型；模型的密钥在 DSH 的「设置 › 模型」里填', [],
+  { purpose: '选学习库放在哪个文件夹，也配置本机 CLI 或 API Key 模型来出题' }),
   category('practice', 'common', '练习与复习节奏', [
     section('practice', ['settings-practice'], () => import('./settings/PracticePane.jsx')),
     section('schedule', ['settings-data', 'settings-exam-alignment'], () => import('./settings/SchedulePane.jsx')),

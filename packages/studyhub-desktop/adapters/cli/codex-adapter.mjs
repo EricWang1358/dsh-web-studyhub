@@ -5,6 +5,7 @@ import { GENERATION_TIMEOUT_MS } from '../../../../lib/generation-limits.js';
 import { usageFromTokenUsage } from '../../../../lib/token-usage.js';
 import { reportUsage } from '../../../../lib/usage-scope.js';
 import {
+  CODEX_EFFORT_LEVELS,
   buildCodexExecArgs,
   buildCodexWrappedPrompt,
   extractCodexJsonlError,
@@ -15,6 +16,7 @@ import {
 } from '../../domain/codex-protocol.js';
 import { clipDetail } from '../../domain/redact.js';
 import { probeCliVersion } from './agy-adapter.mjs';
+import { cliEffort } from './cli-effort.mjs';
 
 const AUTH_PROBE_TIMEOUT_MS = 10_000;
 const MODELS_PROBE_TIMEOUT_MS = 15_000;
@@ -170,8 +172,7 @@ function resolveTimeoutMs(execution, defaultTimeoutMs) {
 }
 
 function resolveEffort(codexConfig, execution) {
-  const raw = execution?.reasoningEffort ?? execution?.route?.reasoningEffort ?? codexConfig.effort;
-  return typeof raw === 'string' ? raw.trim() : '';
+  return cliEffort(CODEX_EFFORT_LEVELS, execution?.reasoningEffort ?? execution?.route?.reasoningEffort, String(codexConfig.effort ?? '').trim());
 }
 
 /**
@@ -187,7 +188,10 @@ export function createCodexCompleteAdapter(codexConfig, {
   const executablePath = String(codexConfig?.executablePath || '').trim();
   if (!executablePath) return undefined;
 
-  return async function codexComplete(system, prompt, execution = {}) {
+  // `streamsOutput: false`: `codex exec --json` writes an answer only when it is whole (`item.completed`; fixtures/codex-real-output.jsonl), so a
+  // call says nothing while it works and its silence means nothing. A watch for silence (lib/contexts/generation/inventory/model-failure.js) must not
+  // take it for a hung request; one limit for the whole call holds instead.
+  return Object.assign(async function codexComplete(system, prompt, execution = {}) {
     const effectiveTimeoutMs = resolveTimeoutMs(execution, timeoutMs);
     const tempDir = await mkdtemp(join(tmpdir(), 'studyhub-codex-'));
     try {
@@ -208,6 +212,8 @@ export function createCodexCompleteAdapter(codexConfig, {
       try {
         parsed = parseCodexJsonlOutput(result.stdout, { language });
       } catch (error) {
+        // A turn that completed without an answer was still billed.
+        if (error?.usage) report?.(error.usage, execution);
         if (result.truncated) {
           const msg = language === 'en'
             ? 'Codex CLI output exceeded buffer cap and was truncated'
@@ -221,5 +227,5 @@ export function createCodexCompleteAdapter(codexConfig, {
     } finally {
       await rm(tempDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(() => {});
     }
-  };
+  }, { streamsOutput: false });
 }

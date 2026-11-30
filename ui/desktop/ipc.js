@@ -115,6 +115,14 @@ export function createSidecarConnection(initialInfo = {}) {
 }
 
 const DEFAULT_RPC_TIMEOUT_MS = 200_000;
+/**
+ * The one table of requests the page does not wait for like the rest: action → deadline in ms, 0 for none of the page's own.
+ * 一键安装 of the search extension downloads a large bundle, each download with minutes and retries of its own: the sidecar limits every one of
+ * them and answers when the install has ended either way (a sidecar that dies drops the connection, which fails the request).
+ */
+const ACTION_RPC_TIMEOUT_MS = Object.freeze({
+  'retrieval.extension.install': 0,
+});
 const PAYLOAD_TOO_LARGE_MSG = '请求体超过单次传输上限，请刷新页面后重试（备份文件会自动分片上传）。';
 
 function decodeSidecarResponse(response, envelope) {
@@ -141,8 +149,9 @@ export function createDesktopCall(connectionOrInfo = {}, { timeoutMs = DEFAULT_R
     : () => normalizeEndpointInfo(connectionOrInfo);
   return async (action, args = {}) => {
     const { baseUrl, token } = getTarget();
-    const signal = timeoutMs > 0 && typeof AbortSignal?.timeout === 'function'
-      ? { signal: AbortSignal.timeout(timeoutMs) }
+    const deadline = Object.hasOwn(ACTION_RPC_TIMEOUT_MS, action) ? ACTION_RPC_TIMEOUT_MS[action] : timeoutMs;
+    const signal = deadline > 0 && typeof AbortSignal?.timeout === 'function'
+      ? { signal: AbortSignal.timeout(deadline) }
       : {};
     const response = await fetch(`${baseUrl}/api/call`, {
       method: 'POST',

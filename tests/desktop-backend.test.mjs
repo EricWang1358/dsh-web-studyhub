@@ -67,6 +67,12 @@ const REPO_ROOT = fileURLToPath(new URL('../', import.meta.url));
 const FIXTURES_DIR = join(REPO_ROOT, 'packages', 'studyhub-desktop', 'fixtures');
 const SIDECAR_ENTRY = join(REPO_ROOT, 'packages', 'studyhub-desktop', 'entry', 'sidecar.mjs');
 
+/* An `sk-…` API key (also sk-proj-… and sk-ant-…): it starts a word, so a folder like `desk-adapters` is not one, and it is long, as real keys are. */
+const API_KEY_SHAPE = /(?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{12,}/;
+/** Whether any text in `value` holds one. The texts are read one by one: in JSON a line break before a key reads as the letter n. */
+const holdsApiKey = (value) => (typeof value === 'string' ? API_KEY_SHAPE.test(value)
+  : !!value && typeof value === 'object' && Object.values(value).some(holdsApiKey));
+
 function rawHttpRequest({ port, method = 'POST', path = '/api/call', headers = {}, body = '' }) {
   return new Promise((resolveReq, rejectReq) => {
     const req = http.request({ host: '127.0.0.1', port, method, path, headers }, (res) => {
@@ -1233,7 +1239,29 @@ test('application/desktop-host: an existing install is still to confirm, confirm
   codexAuth = { ok: true, authenticated: true, detail: 'Logged in' };
   await host.call('desktop.providers.scan', { force: true });
   assert.equal((await host.call('binding.get')).value.modelVia.billing, 'unknown', 'a login that names no method promises nothing');
-  assert.equal(JSON.stringify((await host.call('binding.get')).value).includes('sk-'), false, 'no key text in the binding');
+  // 「No key in the binding」 only means something once a key is saved. It is looked for by its own text, so no key shape matters, in the mode that
+  // uses it and in a CLI mode that keeps it.
+  const secret = 'sk-binding-probe-Qz7pXv2Lm9RtYw4KcH8d';
+  assert.equal((await host.call('desktop.config.save', { mode: 'openai', openai: { providerId: 'custom', baseUrl: 'https://api.example.com/v1', model: 'probe-model', apiKey: secret } })).ok, true);
+  for (const mode of ['openai', 'codex']) {
+    assert.equal((await host.call('desktop.config.save', { mode })).ok, true);
+    assert.ok((await readFile(store.configPath, 'utf8')).includes(secret), `${mode}: the key is saved, so there is something that could leak`);
+    const binding = (await host.call('binding.get')).value;
+    const text = JSON.stringify(binding);
+    assert.ok(!text.includes(secret) && !text.includes(secret.slice(-12)), `${mode}: neither the key nor its tail is in the binding`);
+    assert.equal(holdsApiKey(binding), false, `${mode}: no key-shaped text in the binding`);
+  }
+});
+
+test('the key check of the binding catches key-shaped text anywhere in it, and not a folder whose name only contains the letters sk-', () => {
+  for (const text of ['sk-0123456789abcdef0123456789abcdef', 'sk-test-secret-00001234', 'sk-proj-Ab12Cd34_Ef56-Gh78', 'sk-ant-api03-Ab12Cd34Ef56',
+    'Bearer sk-live-secret1234567890', 'OPENAI_API_KEY=sk-1234567890abcdef', 'a line\nsk-1234567890abcdef', 'D:\\notes\\sk-1234567890abcdef']) {
+    assert.equal(holdsApiKey({ nested: [{ text }] }), true, JSON.stringify(text));
+  }
+  for (const text of ['D:\\wt\\desk-adapters\\scripts\\study-cli.mjs', '/tmp/desk-tmp/studyhub-desktop-place-Ab12Cd', 'task-oriented-programming-notes',
+    'D:\\sk-notes\\library', 'Logged in using an API key - sk-proj-***abcd']) {
+    assert.equal(holdsApiKey({ root: text }), false, JSON.stringify(text));
+  }
 });
 
 test('application/desktop-host integrates with v4.14.0 StudyRuntime, config, concurrency cap, background generation, and job recovery', async (t) => {
@@ -1937,6 +1965,27 @@ test('stage-runtime bundles runnable scripts/study-cli.mjs, staged sidecar expos
   assert.equal(snapOut.decks.length, 1);
   assert.equal(snapOut.decks[0].title, 'Algorithms Quiz');
   assert.deepEqual(snapOut.topicGrouping, { topics: 2, groups: 1, ungrouped: 0 });
+
+  // #1943: the voice study pack the shipped CLI writes is the desktop's own (it knows from what staging put beside it), through `pack` and through `call`.
+  const DESKTOP_HANDBACK = /「回传语音记录给主教练结算」\*\*复制结算提示词/;
+  const packFile = join(work, 'voice-pack.md');
+  const packRun = await runCli(['pack', '--only', 'all', '--out', packFile, '--root', libraryDir]);
+  assert.equal(packRun.code, 0, formatRunFailure('pack', packRun));
+  const shipped = await readFile(packFile, 'utf8');
+  assert.match(shipped, DESKTOP_HANDBACK);
+  assert.doesNotMatch(shipped, /主会话|(?<![a-z])DSH(?![a-z])|node scripts\/study-cli\.mjs/);
+  const callRun = await runCli(['call', 'study.voicePack', '{}', '--raw', 'markdown', '--lang', 'en', '--root', libraryDir]);
+  assert.equal(callRun.code, 0, formatRunFailure('call study.voicePack', callRun));
+  assert.match(callRun.stdout, /to copy the debrief prompt/);
+  assert.doesNotMatch(callRun.stdout, /(?<![a-z])DSH(?![a-z])/);
+
+  // The CLI of a checkout or of the plugin, with nothing of the desktop staged beside it, writes the pack it always wrote.
+  const sourcePack = await runProcess({ command: process.execPath, args: [join(REPO_ROOT, 'scripts', 'study-cli.mjs'), 'pack', '--only', 'all', '--root', libraryDir], cwd: work,
+    env: { ...process.env, DSH_HOME: dshHome }, timeoutMs: 90_000 });
+  assert.equal(sourcePack.code, 0, formatRunFailure('source pack', sourcePack));
+  const plain = JSON.parse(sourcePack.stdout).markdown;
+  assert.match(plain, /学完回传给 StudyHub 主教练（CLI \/ DSH）/);
+  assert.doesNotMatch(plain, DESKTOP_HANDBACK);
 });
 
 test('the sidecar reports its own executable as studyNodePath only when it really is a node binary (so a hand-off command never runs bun, electron or a shim)', async () => {

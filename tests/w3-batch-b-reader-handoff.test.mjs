@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { publicCard } from '../lib/domain.js';
+import { hostWords } from '../ui/host-copy.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
@@ -50,7 +51,10 @@ test('W3-11: HandOff and desktop callers adapt copyLabel/copyLead/copyWhat and a
   assert.match(handOffSrc, /copyLabel = ''/);
   assert.match(handOffSrc, /copyLead = ''/);
   assert.match(handOffSrc, /copyWhat = ''/);
-  assert.match(handOffSrc, /String\(label\)\.includes\('主会话'\)/);
+  assert.equal(hostWords(false, '发给主会话'), '', 'a label that names the chat is not shown where there is none (the button then says 复制提示词)');
+  assert.equal(hostWords(false, '发给主会话讲', '复制讲解提示词'), '复制讲解提示词');
+  assert.equal(hostWords(false, '讲解薄弱点：'), '讲解薄弱点：');
+  assert.equal(hostWords(true, '发给主会话'), '发给主会话');
 
   assert.match(read('ui/Review.jsx'), /copyLabel="复制错题讲解提示词"/);
   assert.match(read('ui/guided-study/GuidedStudyWorkbench.jsx'), /copyLabel=\{ui\('复制错题讲解提示词'\)\}/);

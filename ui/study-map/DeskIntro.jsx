@@ -91,7 +91,7 @@ export default function DeskIntro({ data, home, mastery, start, resume, endRun, 
         <details className="desk-more">
           <summary>{ui('其他开始方式')}</summary>
           {folded.length > 0 && <p className="desk-also">
-            {folded.map(({ handOff }) => <HandOff key={handOff.id} id={handOff.id} input={handOff.input} lead={handOff.lead} what={handOff.what} copyLabel={handOff.copyLabel} size="md" disabled={busy} />)}
+            {folded.map(({ handOff }) => <HandOff key={handOff.id} id={handOff.id} input={handOff.input} lead={handOff.lead} copyLead={handOff.copyLead} what={handOff.what} copyWhat={handOff.copyWhat} copyLabel={handOff.copyLabel} size="md" disabled={busy} />)}
           </p>}
           {offers && topic && <p className="desk-also desk-topic">
             <span>{topic.deckTitle} › <strong>{topic.topic}</strong></span>

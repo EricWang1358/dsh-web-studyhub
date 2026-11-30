@@ -9,7 +9,7 @@ import {
   redactDesktopConfig,
   resolveEffectiveModel,
 } from '../domain/config-policy.js';
-import { libraryPlaceOf } from '../domain/library-place.js';
+import { libraryPlaceOf, workspaceFolderOf } from '../domain/library-place.js';
 import { cliLaunchRequest } from '../domain/terminal-command.js';
 import { createDesktopCompletePort } from './complete-port.js';
 import { formatCallError, formatForwardAnswer } from './desktop-errors.js';
@@ -168,8 +168,7 @@ function createDesktopActionHandlers(deps) {
     ...createConfigHandlers(deps),
     'app.open': async (args) => { await openExternal(args?.url); return { ok: true }; },
     'desktop.cli.open': async (args) => {
-      const { pickedRoot, root } = getState().library;
-      const request = cliLaunchRequest(await providerDiscovery.scan({ force: false }), args?.provider, pickedRoot || root);
+      const request = cliLaunchRequest(await providerDiscovery.scan({ force: false }), args?.provider, workspaceFolderOf(getState().library));
       await openCliTerminal(request);
       return { ok: true, provider: args.provider, cwd: request.cwd };
     },
@@ -221,9 +220,12 @@ async function terminalUnavailable() {
   throw Object.assign(new Error('当前系统暂不支持自动打开命令行'), { code: 'terminal-unsupported' });
 }
 
-function createCallDispatcher(desktopHandlers, forward, retrievalRuntime) {
+function createCallDispatcher(desktopHandlers, forward, retrievalRuntime, noteLanguage) {
   return async function call(action, args = {}) {
     const language = args?.uiLanguage === 'en' ? 'en' : 'zh';
+    // The models built for this request say their errors in the interface's language. The panel names it with every request; the terminal edition
+    // only with a desktop.* one in English, so a desktop.* request without one is Chinese and any other request without one changes nothing.
+    if (args?.uiLanguage !== undefined || String(action).startsWith('desktop.')) noteLanguage(language);
     try {
       if (typeof action !== 'string' || !action) {
         throw Object.assign(new Error('An action is required'), { code: 'invalid-action' });
@@ -256,14 +258,15 @@ function buildRouteResolver(getEffective, getConfig) {
 export async function createDesktopHost({
   configStore, providerDiscovery, openaiComplete, agyComplete, codexComplete = null,
   jobExecutor, openExternal, openCliTerminal = terminalUnavailable, ensureDir,
-  injectedComplete = null, retrievalRuntime = null, libraryEvents = null, systemDrive = '', studyCliPath = '', studyNodePath = '',
+  injectedComplete = null, retrievalRuntime = null, libraryEvents = null, systemDrive = '', studyCliPath = '', studyNodePath = '', language,
 }) {
   let state = await configStore.load();
   await ensureDir(state.library.root);
 
   const disposers = [];
   if (retrievalRuntime) disposers.push(() => retrievalRuntime.dispose());
-  const session = { header: { cwd: state.library.root } };
+  // The session's folder is the learner's workspace (relative paths start there); which library is open comes from `handlerConfig.libraryRoot` alone.
+  const session = { header: { cwd: workspaceFolderOf(state.library) } };
   const handlerConfig = {
     libraryRoot: state.library.root,
     reasoningEffort: state.config.reasoningEffort || '',
@@ -284,7 +287,12 @@ export async function createDesktopHost({
   const ctx = createDesktopContext({
     session, getRoute, getEffective, jobsService: jobExecutor.asDshJobsService(), toolsService, disposers,
   });
-  const handle = createHostHandler(ctx, handlerConfig, (route, sessionId, options) => completePort.makeComplete(route, sessionId, options), {
+  // The language model errors are said in: what the shell says at the start (`language`, setInterfaceLanguage), then what a request names.
+  let interfaceLanguage = 'zh';
+  const setInterfaceLanguage = (next) => { interfaceLanguage = next === 'en' ? 'en' : 'zh'; };
+  setInterfaceLanguage(language);
+  const makeComplete = (route, sessionId, options) => completePort.makeComplete(route, sessionId, { ...options, language: interfaceLanguage });
+  const handle = createHostHandler(ctx, handlerConfig, makeComplete, {
     owner: ctx,
     libraryEvents,
     capabilities: DESKTOP_CAPABILITIES,
@@ -295,7 +303,7 @@ export async function createDesktopHost({
   const reloadState = async () => {
     state = await configStore.load();
     await ensureDir(state.library.root);
-    session.header = { cwd: state.library.root };
+    session.header = { cwd: workspaceFolderOf(state.library) };
     handlerConfig.libraryRoot = state.library.root;
     handlerConfig.reasoningEffort = state.config.reasoningEffort || '';
     librarySync.syncWatcher();
@@ -308,14 +316,14 @@ export async function createDesktopHost({
     }),
     ...createRetrievalActionHandlers({ retrievalRuntime, forward }),
   };
-  const call = createCallDispatcher(desktopHandlers, forward, retrievalRuntime);
+  const call = createCallDispatcher(desktopHandlers, forward, retrievalRuntime, setInterfaceLanguage);
   let disposing = null;
   const dispose = () => (disposing ||= (async () => {
     registerHostConcurrencyCap(null);
     for (const fn of [...disposers].reverse()) await fn();
   })());
   return Object.freeze({
-    call, subscribeEvents: librarySync.subscribeEvents, dispose,
+    call, subscribeEvents: librarySync.subscribeEvents, dispose, setInterfaceLanguage,
     get config() { return state.config; },
     get library() { return state.library; },
   });

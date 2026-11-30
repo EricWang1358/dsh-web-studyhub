@@ -151,7 +151,7 @@ export default function StudyMap({ data, actions = {}, setupHandlers, notebooks,
     if (el) { el.open = true; el.scrollIntoView?.({ block: "start", behavior: "smooth" }); el.querySelector?.(".draft-open")?.focus?.(); }
   };
   const today = data.today || { due: 0, weak: 0, new: 0, size: 0 };
-  const home = buildHomePlan({ data, today, runs, runFor, activeJobs, inFocus: folders.inFocus, revealActivity, revealDrafts, guidedSession: app.lib?.guidedSession,
+  const home = buildHomePlan({ data, today, runs, runFor, activeJobs, inFocus: folders.inFocus, revealActivity, revealDrafts, guidedSession: app.lib?.guidedSession, host,
     actions: { start, resume, openDraft, addSource, importLibrary, generateFromSources, onCoachPractice, onWeakPoints, onCourseSettings,
       onPickPages: (sourceIds) => openReaderForPages({ sources: data.sources, sourceIds, openModal }) } });
   const drafts = data.drafts || [];

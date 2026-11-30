@@ -8,6 +8,7 @@ import LiveLocalCard from './LiveLocalCard.jsx';
 import LiveLoopbackCard from './LiveLoopbackCard.jsx';
 import { KEY_FIELDS, providerOf, providersFor } from '../lib/audio-providers.js';
 import { REQUEST_LIMIT_MINUTES } from '../lib/audio-formats.js';
+import { TEXT_CONCURRENCY, textLimitsUnder } from '../lib/contexts/audio/text-concurrency.js';
 import { audioFocusPending, audioFocusTarget, requestAudioSettingsFocus, takeAudioSettingsFocus } from './audio-focus.js';
 import { useInjectCss } from './shared.js';
 import css from './audio-settings.css';
@@ -72,6 +73,26 @@ function KeyCard({ provider, state, onSaved, recommended }) {
         footnote={<Hint>{ui(provider.note)}</Hint>} />
     </ProviderCard>
   );
+}
+
+/**
+ * 「校对与翻译的并行数」. A host that caps how many model calls run together (the desktop app with a local CLI) narrows the choices to what really
+ * runs and says so; the saved number is left as it is, and applies again where there is no cap.
+ */
+function TextConcurrencyField({ view, host, disabled, onChange }) {
+  const { max } = textLimitsUnder(view, host?.maxConcurrency);
+  const saved = view.textConcurrency ?? TEXT_CONCURRENCY.default, standard = Math.min(TEXT_CONCURRENCY.default, max);
+  const capped = max < TEXT_CONCURRENCY.max;
+  const hint = [
+    ui('同时发给生成模型的校对或翻译窗口数，一批录音共用这个数；结果仍按原顺序合并，已完成的部分可以复用。模型回复太频繁或并发太多时会自动降低，稳定后再逐步回升。'),
+    capped && uiFormat('当前用本机 CLI 接入，最多同时 {0} 个。', [max]),
+    capped && saved > max && saved !== TEXT_CONCURRENCY.default && uiFormat('之前选的 {0} 个现在按 {1} 个运行，换成别的接入方式后照旧生效。', [saved, max]),
+  ].filter(Boolean).join(' ');
+  return <Field label={ui('校对与翻译的并行数')} hint={hint}>
+    <Select value={Math.min(saved, max)} disabled={disabled} onChange={onChange}
+      options={Array.from({ length: max }, (_, at) => at + 1)
+        .map((count) => ({ value: count, label: count === standard ? uiFormat('{0} 个（默认）', [count]) : uiFormat('{0} 个', [count]) }))} />
+  </Field>;
 }
 
 /**
@@ -213,11 +234,7 @@ export default function AudioSettings({ initialView = null, initialLocal = null,
           {view.textProvider !== 'host' && modelField('liveTranslateModel', '课堂实时翻译模型')}
           <EffortSelect label={ui('课堂实录的上下文校正推理强度')} description={ui('课堂实录整理时用来修正专业术语和断句；档位越高越细致，但耗时更长。')} value={view.liveCorrectionReasoning || 'low'} efforts={model.options} disabled={busy}
             onChange={value => save({ liveCorrectionReasoning: value })} />
-          <Field label={ui('校对与翻译的并行数')}
-            hint={ui('同时发给生成模型的校对或翻译窗口数，一批录音共用这个数；结果仍按原顺序合并，已完成的部分可以复用。模型回复太频繁或并发太多时会自动降低，稳定后再逐步回升。')}>
-            <Select value={view.textConcurrency ?? 3} disabled={busy} onChange={(value) => save({ textConcurrency: value })}
-              options={[1, 2, 3, 4, 5, 6].map((count) => ({ value: count, label: count === 3 ? uiFormat('{0} 个（默认）', [count]) : uiFormat('{0} 个', [count]) }))} />
-          </Field>
+          <TextConcurrencyField view={view} host={host} disabled={busy} onChange={(value) => save({ textConcurrency: value })} />
           <Field label={ui('转写的并行数')}
             hint={ui('同时向转写服务商发送的录音数。免费额度和每分钟限流有限，默认 1 个；后一个录音的转写本来就会和前一个录音的校对、翻译同时进行。')}>
             <Select value={view.transcribeConcurrency ?? 1} disabled={busy} onChange={(value) => save({ transcribeConcurrency: value })}

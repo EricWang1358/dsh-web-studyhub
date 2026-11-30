@@ -17,7 +17,7 @@ import LiveLoopbackCard from './LiveLoopbackCard.jsx';
 import { localTip } from './live-local-flow.js';
 import { openAudioSettings } from './audio-focus.js';
 import { LIVE_PAUSE_ANCHOR, usePauseHint } from './live-pause-hint.js';
-import { hostInfo, tabSharingAllowed } from './live-audio.js';
+import { captureDesktopAudio, hostInfo, tabSharingAllowed } from './live-audio.js';
 import { useInjectCss } from './shared.js';
 import css from './live-class.css';
 import CourseField from './CourseField.jsx';
@@ -25,6 +25,7 @@ import { usePageScope } from './PageScope.jsx';
 import { useLiveEffect } from './use-async.js';
 import { useUndoable } from './use-undoable.js';
 import { useStudy } from './study-context.jsx';
+import { hasChatHost, hostWords } from './host-copy.js';
 import { modelReadiness } from './generation-status.js';
 
 const active = (session) => session && !['ended', 'error'].includes(session.status);
@@ -144,13 +145,14 @@ const engineNote = provider => (provider === 'local'
  * button stays usable: the policy check can be wrong, and the refusal then explains itself (ui/live-audio.js classifyTabRefusal).
  */
 export function SourceHint({ kind, tabAllowed, loopbackReady = false, onUseMicrophone }) {
+  const canChat = hasChatHost(useStudy().host);
   if (kind === 'system') {
     return loopbackReady
       ? <p className="muted" data-system-audio="ready">{ui('直接采集这台电脑耳机或扬声器正在播放的声音，不弹共享窗口；暂停或结束实录会立即释放声卡。')}</p>
       : null;
   }
   if (kind !== 'tab') return null;
-  if (tabAllowed === false) return <p className="muted" data-tab-sharing="blocked">{ui('浏览器显示这个面板不允许共享标签页，点「开始实录」多半弹不出选择窗口。请改用麦克风，或在独立的浏览器窗口里打开 StudyHub；也可以课后在「音频转写」里导入录音。')}{' '}
+  if (tabAllowed === false) return <p className="muted" data-tab-sharing="blocked">{ui(hostWords(canChat, '浏览器显示这个面板不允许共享标签页，点「开始实录」多半弹不出选择窗口。请改用麦克风，或在独立的浏览器窗口里打开 StudyHub；也可以课后在「音频转写」里导入录音。', '这个窗口不允许共享标签页，点「开始实录」多半弹不出选择窗口。请改用麦克风；也可以课后在「音频转写」里导入录音。'))}{' '}
     {onUseMicrophone && <Button variant="link" size="sm" onClick={onUseMicrophone}>{ui('改用麦克风')}</Button>}</p>;
   return <p className="muted">{ui('选择正在播放课程的标签页，并勾选「共享标签页音频」。只发送声音，不发送画面。')}</p>;
 }
@@ -189,13 +191,16 @@ export function CaptureHelp({ kind, facts, disabled, activeOp = '', lock = false
   </div>;
 }
 
+/** The page's live client on `host`: the desktop app (no main chat) hears a capture refusal in its own words (ui/live-audio.js captureDesktopAudio). */
+export const liveClientOn = (call, host) => new LiveClient(call, hasChatHost(host) ? {} : { capture: captureDesktopAudio });
+
 export default function LiveClass({ data, visible, onQueued, onSettings, onSources, onGenerateSaved, onWarmup, initialReadiness = null, initialLocal = null, initialLoopback = null, initialAppHost, initialKind = 'microphone', initialSession = null }) {
-  const { call } = useStudy();
+  const { call, host } = useStudy();
   const language = useUiLanguage();
   useInjectCss(css, 'study-live-class');
   const [course, setCourse] = usePageScope(data?.root, 'live-class-course', data?.focus?.course ?? '');
   // `initialSession`: a class already open (tests and screenshots); the client then starts with it, as after 打开 in the history.
-  const client = useMemo(() => { const made = new LiveClient(call); if (initialSession) made.accept(initialSession); return made; }, [call, initialSession]);
+  const client = useMemo(() => { const made = liveClientOn(call, host); if (initialSession) made.accept(initialSession); return made; }, [call, host, initialSession]);
   const { session, capturing, busy, error, errorKind, errorFacts } = useSyncExternalStore(client.subscribe, client.getSnapshot, client.getSnapshot);
   const [sessions, setSessions] = useState([]), [title, setTitle] = useState(''), [subject, setSubject] = useState('');
   const [terms, setTerms] = useState(''), [kind, setKind] = useState(initialKind), [paidOnly, setPaidOnly] = useState(false);

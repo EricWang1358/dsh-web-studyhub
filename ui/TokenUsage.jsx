@@ -2,6 +2,7 @@ import React, { useEffect, useId, useRef, useState } from 'react';
 import { ui, uiFormat } from './i18n.js';
 import { useInjectCss } from './shared.js';
 import { useStudy } from './study-context.jsx';
+import { hasChatHost } from './host-copy.js';
 import { Button, Dialog, IconButton, LoadingState, Panel, ProgressBar, SegmentedControl } from './components/index.js';
 import css from './token-usage.css';
 import { totalTokens } from '../lib/token-usage.js';
@@ -88,6 +89,7 @@ function summaryParts(text, pieces = false) {
  */
 export function TokenEstimateView({ state = { status: 'idle' }, defaultOpen = false, align = 'start', lead = '', tight = false, method = null, totalOnly = false, summary = null, warn = true, pieces = false, detailsInDialog = false }) {
   useInjectCss(css, 'study-token-usage');
+  const canChat = hasChatHost(useStudy().host);
   const [open, setOpen] = useState(defaultOpen);
   const panel = useId();
   const estimate = state.status === 'ready' ? state.estimate : null;
@@ -109,13 +111,13 @@ export function TokenEstimateView({ state = { status: 'idle' }, defaultOpen = fa
       </p>
       {warn && estimate.blocked && <p className="token-estimate__warn" role="status">{noteText('over-limit', estimate)}</p>}
       {!totalOnly && open && (detailsInDialog
-        ? <Dialog id={panel} title={ui('查看估算明细')} size="sm" onClose={() => setOpen(false)}><EstimateDetails estimate={estimate} notes={notes} method={method} /></Dialog>
-        : <EstimateDetails id={panel} estimate={estimate} notes={notes} method={method} />)}
+        ? <Dialog id={panel} title={ui('查看估算明细')} size="sm" onClose={() => setOpen(false)}><EstimateDetails estimate={estimate} notes={notes} method={method} canChat={canChat} /></Dialog>
+        : <EstimateDetails id={panel} estimate={estimate} notes={notes} method={method} canChat={canChat} />)}
     </>}
   </div>;
 }
 
-function EstimateDetails({ id, estimate, notes, method }) {
+function EstimateDetails({ id, estimate, notes, method, canChat }) {
   return <div className="token-estimate__panel" id={id}>
     <ul className="token-estimate__stages">
       {estimate.stages.map((stage) => <li key={stage.id}>
@@ -126,7 +128,7 @@ function EstimateDetails({ id, estimate, notes, method }) {
     <TokenUsage estimate={estimate} />
     <ul className="token-estimate__notes">
       {notes.map((note) => <li key={note}>{note}</li>)}
-      <li>{method || methodNote()}</li>
+      <li>{method || methodNote(canChat)}</li>
     </ul>
   </div>;
 }

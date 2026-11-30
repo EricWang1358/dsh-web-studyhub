@@ -97,8 +97,9 @@ function AssistFailure({ task, modelReady = false, onSettings, onResubmit, onEdi
   );
 }
 
-const ASSIST_COPY = {
-  askNote: () => ui("提交后才启动后台助教。讲解会出现在这道题下面的问答里，完成时信箱会提醒你；做题和主会话可以继续。"),
+export const ASSIST_COPY = {
+  askNote: ({ canChat = true } = {}) => canChat ? ui("提交后才启动后台助教。讲解会出现在这道题下面的问答里，完成时信箱会提醒你；做题和主会话可以继续。")
+    : ui("提交后才启动后台助教。讲解会出现在这道题下面的问答里，完成时信箱会提醒你；做题可以继续。"),
   improveLabel: () => ui("这道题哪里不好？后台助教会直接改这张卡，改完可在信箱里一步撤销"),
 };
 

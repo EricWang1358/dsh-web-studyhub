@@ -46,6 +46,8 @@ const FIXTURES = {
   'course.plan': { input: { course: 'SA', examDate: '2026-12-01', hasPlan: true }, fenced: [] },
   // AI 带学 (skills/study-tutor): one of the shared sentences, no learner data
   'guided.start': { input: { example: 'chapter' }, fenced: [] },
+  // 请教 on the 带学 page where the main chat's box did not take the prompt: the question's stem is the learner's data
+  'guided.ask': { input: { sessionId: 'sess-1', runId: 'run-1', deckId: 'd1', cardId: 'c1', stem: 'What is tree height?', answered: true, correct: false }, fenced: ['stem'] },
   'reader.page': { input: { title: 'Scheduling', page: 3, text: 'Page 3 explains round robin.', question: 'What does figure 2 show?' }, fenced: ['title', 'text', 'question'] },
   // 思维导图 of the reader: the material and the chapter are name spans, the tree a data fence
   'reader.map': { input: { title: 'Macroeconomics', chapter: 'Chapter 11', from: 201, to: 220, outline: '11 Fiscal policy\n  11.1 Spending' }, fenced: ['title', 'chapter', 'outline'] },

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ui, uiFormat } from '../i18n.js';
+import { hasChatHost } from '../host-copy.js';
 import { Button, Checkbox, EmptyState, Menu, PageHeader, SegmentedControl, Tooltip, useNow } from '../components/index.js';
 import { useInjectCss } from '../shared.js';
 import { useApp } from '../app/app-context.js';
@@ -94,7 +95,7 @@ function ArchivedNote({ task }) {
 }
 
 function Detail({ task, data, openers, full, onFull, onDelete, undoable }) {
-  const { core, settingsEntry, learn } = useApp();
+  const { core, settingsEntry, learn, host } = useApp();
   const quick = useQuickActions();
   const contract = contractOf(task), summary = taskSummary(task), actions = headerActions(task), archived = isArchivedTask(task);
   const live = isRunningTask(task), now = useNow(1000, { enabled: live });
@@ -115,7 +116,7 @@ function Detail({ task, data, openers, full, onFull, onDelete, undoable }) {
     commit: async () => { await core.call('job.dismiss', { jobId: task.id }); Promise.resolve(core.refresh?.()).catch(() => {}); return true; },
     failed: (reason) => uiFormat('没能删除「{0}」，已放回原处：{1}', [summary.title, reason]), focus: rowOf(key) });
   // 打开资料: only when the task concerns ONE material of the library; it is the same way in as the result button of a conversion or transcript (which it then stands in for).
-  const material = openers.materialOf?.(task, data) || null, found = openers.resultOf(task, data), result = material && found?.kind === 'source' ? null : found, usage = usageLine(task);
+  const material = openers.materialOf?.(task, data) || null, found = openers.resultOf(task, data), result = material && found?.kind === 'source' ? null : found, usage = usageLine(task, { canChat: hasChatHost(host) });
   // The time limit and the steps that took the time (ui/tasks/time-limit.js): drawn by the strip under the facts and marked on the timeline, from the same steps. Only a task whose record knows a limit has them
   // (a transcription that runs long is just a long file). An ended task counts its calls up to its own end, never up to now.
   const limited = limitFacts(contract, { now }), clock = live ? now : Date.parse(contract.finishedAt) || now;

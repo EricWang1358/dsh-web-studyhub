@@ -14,6 +14,7 @@
    rounded to a tenth) are copied from its client, so a job reads exactly like the
    harness's own 会话统计. Nothing is shown when the calls cannot say it. */
 import { ui, uiFormat } from './i18n.js';
+import { hostWords } from './host-copy.js';
 import { cacheHitPercent, formatCompactTokens, formatExactTokens, promptTokens, totalTokens } from '../lib/token-usage.js';
 
 const tok = (formatted) => `${formatted} tok`;
@@ -203,4 +204,5 @@ export function noteText(code, estimate = {}) {
   }
 }
 /** How the two ends of every range are counted. */
-export const methodNote = () => ui('下限按 DSH 的固定估算；上限按 DeepSeek 公布的换算（中文每字约 0.6 token，英文每字符约 0.3）。');
+export const methodNote = (canChat = true) => ui(hostWords(canChat, '下限按 DSH 的固定估算；上限按 DeepSeek 公布的换算（中文每字约 0.6 token，英文每字符约 0.3）。',
+  '下限按固定估算；上限按 DeepSeek 公布的换算（中文每字约 0.6 token，英文每字符约 0.3）。'));

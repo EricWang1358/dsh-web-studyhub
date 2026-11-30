@@ -1,4 +1,6 @@
 import { ui, uiFormat } from "./i18n.js";
+import { hasChatHost, hostWords } from './host-copy.js';
+import { useStudy } from './study-context.jsx';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { draggable, dropTargetForElements, monitorForElements } from "@atlaskit/pragmatic-drag-and-drop/adapter/element-adapter";
 import { combine } from "@atlaskit/pragmatic-drag-and-drop/utils/combine";
@@ -226,6 +228,8 @@ function ArchiveList({ board, readOnly, library, onRestore, onDelete, onBack }) 
 export default function Board({ state, library, today: todayProp, view: viewProp, defaultView = "all", onViewChange, onOrigin, onStudyRef, studyRef, onClearStudyRef,
   composeOnArrive = false, onComposeOpened, dailyPlan, dailyTaskIds, dailyBudgetMinutes, nowMs, onBoardChanged }) {
   useInjectCss(css, "study-board");
+  // The board is the computer's, not one library's or one workspace's: a host with no main chat has libraries and no workspaces.
+  const canChat = hasChatHost(useStudy().host);
   const { board, error, conflict, busy, mutate, refresh, clearError, getPracticeAction } = state;
   const today = todayProp || localDate();
   const [ownView, setOwnView] = useState(() => (composeOnArrive && studyRef ? "all" : defaultView));
@@ -666,7 +670,7 @@ export default function Board({ state, library, today: todayProp, view: viewProp
   ];
 
   return <section className="page board-page">
-    <PageHeader className="board-page__header" title={ui("待办看板")} eyebrow={ui("所有工作区")} description={ui("所有工作区共用。把想做的事记下来，逐步完成。")}
+    <PageHeader className="board-page__header" title={ui("待办看板")} eyebrow={ui(hostWords(canChat, "所有工作区", "所有学习库"))} description={ui(hostWords(canChat, "所有工作区共用。把想做的事记下来，逐步完成。", "所有学习库共用。把想做的事记下来，逐步完成。"))}
       actions={<>
         <IconButton icon={<Icon name="sync" size={18} />} label={ui("刷新")} size="sm" lock={busy} onClick={() => refresh({ force: true })} />
         {activeTab === "all" && !empty && <Button variant="primary" icon="plus" disabled={readOnly || !board?.columns.length} onClick={() => openComposer(board.columns[0].id)}>{ui("添加卡片")}</Button>}

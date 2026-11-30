@@ -2,7 +2,8 @@ import React from 'react';
 import { ui, uiFormat } from '../i18n.js';
 import { Banner, Button } from '../components/index.js';
 import { useAppSelector } from './app-context.js';
-import { useStudyBusy } from '../study-context.jsx';
+import { useStudy, useStudyBusy } from '../study-context.jsx';
+import { hasChatHost, hostWords } from '../host-copy.js';
 import { PracticeEndedBanner } from './PracticeReturnChip.jsx';
 import { useTopbarReturnClaimed } from './topbar-return.jsx';
 
@@ -15,13 +16,15 @@ export function IngestBanner() {
   const ingest = useAppSelector((s) => s.data?.ingest);
   const core = useAppSelector((s) => s.core);
   const busy = useStudyBusy();
+  const canChat = hasChatHost(useStudy().host);
   if (!ingest) return null;
   const { deckTitle, added } = ingest;
   return (
     <Banner role="status" tone="info" title={ui('录题中')} className="app-banner"
       action={{ label: ui('停止录题'), disabled: busy, onClick: () => core.act('ingest.stop', {}, (result) => core.notify(uiFormat('已停止录题，本次录入 {0} 题。', [result.added]))) }}>
       <p>{uiFormat('题组「{0}」· 已录入 {1} 题', [deckTitle, added])}</p>
-      <p className="app-banner__hint">{ui('在主会话里直接贴题目或截图即可')}</p>
+      {/* A host with no main chat cannot start 录题 itself (创建题组 hides that way in): the library carries a mode started elsewhere. */}
+      <p className="app-banner__hint">{ui(hostWords(canChat, '在主会话里直接贴题目或截图即可', '桌面版里没有对话可以贴题；用不到时点「停止录题」。'))}</p>
     </Banner>
   );
 }

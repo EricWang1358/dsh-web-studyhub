@@ -43,6 +43,7 @@ export const GUIDED_STUDY = feature({ id: 'guided-study', area: 'daily', title: 
   aliases: ['带学', '讲给我听', '先讲后练', '主会话带学', '学习流', 'guided study', 'explain to me', 'tutor', 'learning flow', 'workflow'],
   path: ['许多页面', '发给主会话'],
   what: '把这一阶段的资料交给主会话一步步讲清楚、边讲边问，不懂的地方当场追问。',
+  desktop: { path: ['许多页面'], what: '把这一阶段的资料一步步讲清楚、边讲边问，不懂的地方当场追问。' },
   needs: { capability: ['study'], model: true, chat: true } });
 
 export const ORAL_EXAM = feature({ id: 'oral-exam', area: 'exam', title: '口头面试', page: 'exam', anchors: ['exam-case'],

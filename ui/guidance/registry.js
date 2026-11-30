@@ -1,3 +1,4 @@
+import { forHost } from '../host-copy.js';
 import { browserSession, browserStorage, readJSON, removeKey, writeJSON } from '../storage.js';
 import { noteCleared } from './cleared.js';
 import { WELCOME_PREFIX } from '../tour/progress.js';
@@ -90,7 +91,7 @@ export const guidanceItemsFor = ({ experimental = false, system = false, canChat
       if (item.needs === 'legacy-book') return needsBookBackup === true;
       return true;
     })
-    .map(item => (canChat === false && item.desktop ? { ...item, ...item.desktop } : item));
+    .map(item => forHost(item, canChat));
 
 /** Can the entry appear again in this library? Not 首页的入门三步 once the library has a deck of its own (ui/first-run/line.js shows it only before). */
 export const canComeBack = (item, { ownDeck = false } = {}) => !(item.until === 'own-deck' && ownDeck);

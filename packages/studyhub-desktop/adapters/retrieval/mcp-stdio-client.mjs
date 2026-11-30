@@ -133,12 +133,12 @@ function sendJsonRpc(state, method, params, { signal, timeoutMs } = {}) {
   });
 }
 
-async function listAllTools(state, initTimeoutMs) {
+async function listAllTools(state, timeLeft) {
   const allTools = [];
   let cursor = undefined;
   for (let page = 0; page < MAX_TOOL_LIST_PAGES; page += 1) {
     const params = cursor ? { cursor } : {};
-    const listed = await sendJsonRpc(state, 'tools/list', params, { timeoutMs: initTimeoutMs });
+    const listed = await sendJsonRpc(state, 'tools/list', params, { timeoutMs: timeLeft() });
     allTools.push(...normalizeMcpTools(listed?.tools));
     cursor = typeof listed?.nextCursor === 'string' && listed.nextCursor ? listed.nextCursor : undefined;
     if (!cursor) break;
@@ -147,6 +147,9 @@ async function listAllTools(state, initTimeoutMs) {
 }
 
 async function runHandshake(state, { initTimeoutMs, protocolVersion, supportedProtocolVersions }) {
+  // One limit for the whole start: each page of tools/list gets what the steps before it left (never 0, which would mean no limit).
+  const deadline = Date.now() + initTimeoutMs;
+  const timeLeft = () => Math.max(1, deadline - Date.now());
   const initResult = await sendJsonRpc(
     state,
     'initialize',
@@ -159,7 +162,7 @@ async function runHandshake(state, { initTimeoutMs, protocolVersion, supportedPr
   }
   state.protocolVersion = negotiated.protocolVersion;
   state.writer.send({ jsonrpc: '2.0', method: 'notifications/initialized' });
-  state.cachedTools = await listAllTools(state, initTimeoutMs);
+  state.cachedTools = await listAllTools(state, timeLeft);
   return state.cachedTools;
 }
 

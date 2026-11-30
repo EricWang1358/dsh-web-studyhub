@@ -137,10 +137,28 @@ function applySseChunk(parsed, state, callbacks) {
   }
 }
 
+/** The HTTP status a reply's own error names (`status`, or a numeric `code`), else undefined. */
+export function replyErrorStatus(raw) {
+  const given = Number(raw?.status ?? raw?.code);
+  return Number.isInteger(given) && given >= 400 && given < 600 ? given : undefined;
+}
+
+// What some gateways put in the `error` they send with every reply, when nothing went wrong.
+const NOTHING_WRONG = new Set(['', '0', '200', 'ok', 'success']);
+const saysSomething = (value) => typeof value === 'string' && !NOTHING_WRONG.has(value.trim().toLowerCase());
+
+/** Whether a reply's `error` says something went wrong: words, an error code or type, or a 4xx / 5xx status, alone or in a list. */
+export function namesAProblem(raw) {
+  if (typeof raw === 'string') return raw.trim() !== '';
+  if (Array.isArray(raw)) return raw.some(namesAProblem);
+  return saysSomething(raw?.message) || saysSomething(raw?.code) || /error/i.test(String(raw?.type ?? '')) || replyErrorStatus(raw) !== undefined;
+}
+
 function consumeSseLine(rawLine, state, callbacks) {
   const line = rawLine.trim();
   if (!line || line.startsWith(':') || !line.startsWith('data:')) return;
   const payload = line.slice(5).trim();
+  if (payload === '[DONE]') state.done = true;
   if (!payload || payload === '[DONE]') return;
   let parsed;
   try {
@@ -148,6 +166,9 @@ function consumeSseLine(rawLine, state, callbacks) {
   } catch {
     return;
   }
+  // A provider that fails after the 200 header can only say so in the stream: `data: {"error": …}`. The first one that names a problem is the cause;
+  // a later empty one (some gateways put `{}` on every chunk) or a later "stream closed" does not replace it.
+  if (namesAProblem(parsed?.error)) state.error ??= parsed.error;
   applySseChunk(parsed, state, callbacks);
 }
 
@@ -172,9 +193,11 @@ async function drainSseReader(reader, state, callbacks) {
 
 /**
  * Consume an SSE `text/event-stream` response body incrementally with safe UTF-8 decoding.
+ * `error` is what the provider reported inside the stream (null when nothing); `ended` says the stream said it was finished, with a
+ * finish reason or `[DONE]` (either one: providers send one, the other or both). A stream that just stops has `ended: false`.
  */
 export async function readOpenAiSseStream(response, callbacks = {}) {
-  const state = { parts: [], usage: null, finishReason: '', reasoningChars: 0 };
+  const state = { parts: [], usage: null, finishReason: '', reasoningChars: 0, error: null, done: false };
   const reader = response.body?.getReader?.();
   if (!reader) {
     const raw = await response.text();
@@ -182,7 +205,10 @@ export async function readOpenAiSseStream(response, callbacks = {}) {
   } else {
     await drainSseReader(reader, state, callbacks);
   }
-  return { text: state.parts.join(''), usage: state.usage, finishReason: state.finishReason };
+  return {
+    text: state.parts.join(''), usage: state.usage, finishReason: state.finishReason,
+    error: state.error, ended: state.done || Boolean(state.finishReason),
+  };
 }
 
 /**
@@ -192,6 +218,7 @@ export function extractJsonCompletion(data) {
   const choice = Array.isArray(data?.choices) ? data.choices[0] : null;
   const finishReason = typeof choice?.finish_reason === 'string' ? choice.finish_reason : '';
   const text = extractTextParts(choice?.message?.content);
+  // The same two names as a streamed delta (extractDeltaReasoning): `reasoning_content` (DeepSeek), `reasoning` (OpenRouter and others).
   const reasoning = extractDeltaReasoning(choice?.message);
   return { text, finishReason, reasoning };
 }

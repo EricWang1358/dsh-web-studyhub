@@ -126,12 +126,23 @@ const TAB_REFUSAL = {
   unknown: '没有共享标签页。要录课，请点「开始实录」，在弹出的窗口里选标签页并勾选「共享标签页音频」；如果根本没有弹出窗口，请改用麦克风，或在独立的浏览器窗口里打开 StudyHub。',
 };
 
+/* The desktop app's window has no address bar and is not a browser tab, so the sentences that say what to do in a browser are not for it. These say only what can
+   be done there: the system's microphone permission, the microphone, or importing the recording afterwards. A cancelled share and the other errors read the same. */
+const DESKTOP_MICROPHONE = '没有拿到麦克风的使用权限。请在系统的麦克风权限设置里允许应用使用麦克风，然后再试。';
+const DESKTOP_SHARE = '没能共享声音。请把「声音来源」改成「麦克风」（外放课程声音，让麦克风收音）；也可以课后在「音频转写」里导入录音。';
+const DESKTOP_NO_CAPTURE = '这个窗口不能采集声音。可以课后在「音频转写」里导入录音。';
+const desktopCaptureText = (name, refusal) => {
+  if (name === 'NotSupportedError' || name === 'TypeError') return DESKTOP_NO_CAPTURE;
+  if (name === 'NotAllowedError' && refusal) return refusal === 'cancelled' ? '' : DESKTOP_SHARE;
+  return name === 'NotAllowedError' || name === 'SecurityError' ? DESKTOP_MICROPHONE : '';
+};
+
 /**
  * What the browser's refusal means for the learner. getUserMedia/getDisplayMedia reject with a DOMException whose name
  * says what happened ("Not supported" alone helps nobody); unknown errors pass through. The text is the Chinese source
  * copy: the live class shows it through uiMessage(), which translates it (ui/locales/en.audio.json). This module stays
  * free of the i18n catalogue so the client can be loaded on its own.
- * `context` ({ elapsedMs, policyAllowed, embedded }) is what captureAudio observed around a tab-sharing refusal (classifyTabRefusal).
+ * `context` ({ elapsedMs, policyAllowed, embedded }) is what captureAudio observed around a tab-sharing refusal (classifyTabRefusal); `desktop` true: the desktop app.
  */
 /** What was observed around a refusal, for the troubleshooting line: nothing here is a guess. */
 function captureFacts({ elapsedMs, policyAllowed, embedded, app, platform, browser } = {}) {
@@ -142,7 +153,7 @@ function captureFacts({ elapsedMs, policyAllowed, embedded, app, platform, brows
 export function describeCaptureError(error, kind = 'microphone', context = {}) {
   const tab = kind === 'tab';
   const refusal = tab ? classifyTabRefusal({ error, ...context }) : null;
-  const text = {
+  const text = (context.desktop && desktopCaptureText(error?.name, refusal)) || {
     NotAllowedError: tab ? TAB_REFUSAL[refusal === 'instant' && context.platform === 'mac' ? 'instantMac' : refusal]
       : '浏览器没有允许使用麦克风。点地址栏左侧的锁形图标，把麦克风改为「允许」后再试。',
     SecurityError: '浏览器没有允许使用麦克风。点地址栏左侧的锁形图标，把麦克风改为「允许」后再试。',
@@ -161,9 +172,12 @@ import { holdAudioCapture, isAudioCaptureActive } from './audio-capture-state.js
 
 export { holdAudioCapture, isAudioCaptureActive };
 
+/** captureAudio as the desktop app uses it: the same capture, with the refusals worded for its window. */
+export const captureDesktopAudio = (kind, onAudio, onEnded, onState) => captureAudio(kind, onAudio, onEnded, onState, { ...browserEnv(), desktop: true });
+
 export async function captureAudio(kind, onAudio, onEnded, onState, env = browserEnv()) {
   if (!globalThis.navigator?.mediaDevices || !globalThis.AudioContext)
-    throw new Error('这个页面不能采集声音。请用最新版 Chrome 或 Edge，通过 HTTPS 或 localhost 打开。');
+    throw new Error(env.desktop ? DESKTOP_NO_CAPTURE : '这个页面不能采集声音。请用最新版 Chrome 或 Edge，通过 HTTPS 或 localhost 打开。');
   // The chooser must be invoked directly from the learner's click.
   let stream;
   const clicked = env.now();
@@ -173,7 +187,7 @@ export async function captureAudio(kind, onAudio, onEnded, onState, env = browse
       : navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true }, video: false }));
   } catch (error) {
     // The policy says only "probably": ask the browser anyway above, and read what it says once it has answered.
-    throw describeCaptureError(error, kind, { elapsedMs: env.now() - clicked, policyAllowed: env.tabAllowed(), embedded: env.embedded(), ...(env.host?.() || {}) });
+    throw describeCaptureError(error, kind, { elapsedMs: env.now() - clicked, policyAllowed: env.tabAllowed(), embedded: env.embedded(), ...(env.host?.() || {}), desktop: !!env.desktop });
   }
   const releaseCapture = holdAudioCapture();
   let context, node, source, url, closed = false, paused = false;

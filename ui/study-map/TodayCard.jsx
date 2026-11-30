@@ -3,6 +3,8 @@ import { ui } from '../i18n.js';
 import { Button, LoadingState, Tooltip } from '../components/index.js';
 import { TERMS } from '../mastery-terms.js';
 import { useStudy } from '../study-context.jsx';
+import { forHost } from '../host-copy.js';
+import { hasChatHost } from '../hand-off/use-hand-off.js';
 import { useMethodAlternativeOpen } from '../method-alternatives.js';
 import { HomeDailyProposal } from '../DailyPlan.jsx';
 import RoundSetup from '../review/RoundSetup.jsx';
@@ -10,9 +12,10 @@ import LetterpressNumber from '../letterpress/LetterpressNumber.jsx';
 
 const practiceStates = new Set(['resume', 'due', 'learn']);
 
-/** The library's one paper card. Guidance and a pending proposal both use the same slot as the day's action. */
-export default function TodayCard({ plan, todayLabel, guidance, onDismiss, daily, loading, proposal }) {
-  const { act, busy } = useStudy();
+/** The library's one paper card. Guidance and a pending proposal both use the same slot as the day's action. A host with no main chat reads the plan's `desktop` words (ui/host-copy.js). */
+export default function TodayCard({ plan: built, todayLabel, guidance, onDismiss, daily, loading, proposal }) {
+  const { act, busy, host } = useStudy();
+  const plan = forHost(built, hasChatHost(host));
   const openAlt = useMethodAlternativeOpen();
   const card = useRef(null), restore = useRef(null);
   const contextual = guidance && !practiceStates.has(guidance.id) && (guidance.action || guidance.id === 'done');

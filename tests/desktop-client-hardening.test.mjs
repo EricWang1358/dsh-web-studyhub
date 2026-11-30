@@ -162,7 +162,8 @@ test('OpenAI adapter drops each unsupported optional field once and reports JSON
   for (const fields of [['stream_options', 'reasoning_effort'], ['reasoning_effort', 'stream_options']]) {
     const seen = [], reasoning = [], output = [];
     const adapter = createOpenAiCompleteAdapter({
-      baseUrl: 'https://api.example.com/v1', model: 'deepseek-chat', apiKey: 'test-key', reasoningEffort: 'high',
+      // Each case its own provider: a level a provider refused is remembered for that provider and model (refusedEfforts).
+      baseUrl: `https://${fields[0]}-first.example.com/v1`, model: 'deepseek-chat', apiKey: 'test-key', reasoningEffort: 'high',
     }, { fetch: async (_url, init) => {
       seen.push(JSON.parse(init.body));
       const field = fields[seen.length - 1];
@@ -179,7 +180,7 @@ test('OpenAI adapter drops each unsupported optional field once and reports JSON
   for (const [message, expected] of [['Unsupported parameter: reasoning_effort', 2], ['Invalid value for reasoning_effort', 1]]) {
     let calls = 0;
     const adapter = createOpenAiCompleteAdapter({
-      baseUrl: 'https://api.example.com/v1', model: 'deepseek-chat', apiKey: 'test-key', reasoningEffort: 'high',
+      baseUrl: `https://refuse-${expected}.example.com/v1`, model: 'deepseek-chat', apiKey: 'test-key', reasoningEffort: 'high',
     }, { fetch: async () => { calls++; return makeJsonResponse({ error: { message } }, 400); } });
     await assert.rejects(() => adapter('system', 'prompt'), { status: 400 });
     assert.equal(calls, expected);
