@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm, mkdir, writeFile, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { audioDashboard, audioUsageFetch, keyId, rateHeaders, recordAudioUsage, summarizeAudioUsage, usageTokens } from '../lib/audio-dashboard.js';
+import { audioDashboard, audioRequestMetadata, audioUsageFetch, keyId, rateHeaders, recordAudioUsage, summarizeAudioUsage, usageTokens } from '../lib/audio-dashboard.js';
 import { AUDIO_DEFAULTS, publicAudioSettings, saveAudioSettings } from '../lib/audio-settings.js';
 import { GeminiTiers } from '../lib/gemini.js';
 import { groqChat } from '../lib/groq.js';
@@ -157,4 +157,179 @@ test('transcription replies without candidatesTokenCount still count output toke
   const [free, groq] = summarizeAudioUsage(events, settings, now).providers;
   assert.equal(free.today.outputUnknown, 1); assert.equal(groq.today.outputUnknown, 0);
   assert.equal(free.today.limited, 1); assert.equal(free.today.failures, 1);
+});
+
+test('mixed-case plain headers, Headers instances, and header arrays classify tiers, keyId, and quota in metadata and fetch', async t => {
+  await home(t);
+  const fullSettings = { ...settings, siliconflowKey: 'sk-sf-test-0000000000000000' };
+  const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${fullSettings.textModel}:generateContent`;
+  const groqUrl = 'https://api.groq.com/openai/v1/chat/completions';
+  const sfUrl = 'https://api.siliconflow.cn/v1/audio/transcriptions';
+
+  assert.deepEqual(audioRequestMetadata(geminiUrl, { headers: { 'X-Goog-Api-Key': fullSettings.freeKey } }, fullSettings),
+    { tier: 'free', keyId: keyId(fullSettings.freeKey), model: fullSettings.textModel, stage: 'text', reasoning: 'default' });
+  assert.deepEqual(audioRequestMetadata(geminiUrl, { headers: new Headers({ 'X-Goog-Api-Key': fullSettings.paidKey }) }, fullSettings),
+    { tier: 'paid', keyId: keyId(fullSettings.paidKey), model: fullSettings.textModel, stage: 'text', reasoning: 'default' });
+  assert.deepEqual(audioRequestMetadata(geminiUrl, { headers: [['X-Goog-Api-Key', fullSettings.freeKey]] }, fullSettings),
+    { tier: 'free', keyId: keyId(fullSettings.freeKey), model: fullSettings.textModel, stage: 'text', reasoning: 'default' });
+
+  assert.deepEqual(audioRequestMetadata(groqUrl, { headers: { Authorization: `bearer  ${fullSettings.groqKey}` }, audioUsage: { model: fullSettings.groqTextModel } }, fullSettings),
+    { tier: 'groq', keyId: keyId(fullSettings.groqKey), model: fullSettings.groqTextModel, stage: 'text', reasoning: 'default' });
+  assert.deepEqual(audioRequestMetadata(groqUrl, { headers: new Headers({ Authorization: `Bearer ${fullSettings.groqKey}` }), audioUsage: { model: fullSettings.groqTextModel } }, fullSettings),
+    { tier: 'groq', keyId: keyId(fullSettings.groqKey), model: fullSettings.groqTextModel, stage: 'text', reasoning: 'default' });
+  assert.deepEqual(audioRequestMetadata(sfUrl, { headers: [['Authorization', `BEARER  ${fullSettings.siliconflowKey}`]], audioUsage: { model: fullSettings.siliconflowTranscribeModel } }, fullSettings),
+    { tier: 'siliconflow', keyId: keyId(fullSettings.siliconflowKey), model: fullSettings.siliconflowTranscribeModel, stage: 'transcribe', reasoning: 'default' });
+  assert.deepEqual(audioRequestMetadata(groqUrl, { headers: { Authorization: 'Bearer   ' } }, fullSettings),
+    { tier: 'other', keyId: '', model: 'unknown', host: 'api.groq.com', stage: 'text', reasoning: 'default' });
+  assert.deepEqual(audioRequestMetadata(groqUrl, { headers: { Authorization: 'Basic dXNlcjpwYXNz' } }, fullSettings),
+    { tier: 'other', keyId: '', model: 'unknown', host: 'api.groq.com', stage: 'text', reasoning: 'default' });
+  assert.deepEqual(audioRequestMetadata(geminiUrl, { headers: new Map([['X-Goog-Api-Key', fullSettings.freeKey]]) }, fullSettings),
+    { tier: 'free', keyId: keyId(fullSettings.freeKey), model: fullSettings.textModel, stage: 'text', reasoning: 'default' });
+  assert.deepEqual(audioRequestMetadata(geminiUrl, { headers: { 'x-goog-api-key': '', 'X-Goog-Api-Key': fullSettings.paidKey } }, fullSettings),
+    { tier: 'paid', keyId: keyId(fullSettings.paidKey), model: fullSettings.textModel, stage: 'text', reasoning: 'default' });
+
+  const metered = audioUsageFetch(fullSettings, async url => {
+    const target = String(url);
+    const headers = target.includes('groq')
+      ? { 'x-ratelimit-limit-requests': '2000', 'x-ratelimit-remaining-requests': '1999', 'x-ratelimit-reset-requests': '1m' }
+      : target.includes('siliconflow')
+        ? { 'x-ratelimit-limit-requests': '500', 'x-ratelimit-remaining-requests': '499', 'x-ratelimit-reset-requests': '30s' }
+        : {};
+    return new Response(JSON.stringify({ ok: true }), { status: 200, headers });
+  });
+  await metered(geminiUrl, { headers: { 'X-Goog-Api-Key': fullSettings.freeKey } });
+  await metered(geminiUrl, { headers: new Headers({ 'X-Goog-Api-Key': fullSettings.paidKey }) });
+  await metered(geminiUrl, { headers: [['X-Goog-Api-Key', fullSettings.freeKey]] });
+  await metered(groqUrl, { headers: { Authorization: `bearer  ${fullSettings.groqKey}` }, audioUsage: { model: fullSettings.groqTextModel } });
+  await metered(sfUrl, { headers: [['Authorization', `Bearer ${fullSettings.siliconflowKey}`]], audioUsage: { model: fullSettings.siliconflowTranscribeModel } });
+  await metered(sfUrl, { headers: new Headers({ Authorization: `bearer ${fullSettings.siliconflowKey}` }), audioUsage: { model: fullSettings.siliconflowTranscribeModel } });
+
+  assert.equal(metered.recorded, 6);
+  assert.equal(metered.unrecorded, 0);
+  const usage = await audioDashboard(fullSettings);
+  assert.equal(usage.providers.find(p => p.tier === 'free').today.requests, 2);
+  assert.equal(usage.providers.find(p => p.tier === 'paid').today.requests, 1);
+  const groqSummary = usage.providers.find(p => p.tier === 'groq');
+  assert.equal(groqSummary.today.requests, 1);
+  assert.equal(groqSummary.models.find(m => m.model === fullSettings.groqTextModel).remaining, 1999);
+  const sfSummary = usage.providers.find(p => p.tier === 'siliconflow');
+  assert.equal(sfSummary.today.requests, 2);
+  assert.equal(sfSummary.models.find(m => m.model === fullSettings.siliconflowTranscribeModel).remaining, 499);
+});
+
+test('Request and URL inputs, null/undefined init, Fetch-spec precedence, and case-insensitive method work in metadata and fetch', async t => {
+  await home(t);
+  const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${settings.textModel}:generateContent`;
+  const geminiReq = new Request(geminiUrl, { method: 'POST', headers: { 'X-Goog-Api-Key': settings.freeKey } });
+  assert.deepEqual(audioRequestMetadata(geminiReq, undefined, settings),
+    { tier: 'free', keyId: keyId(settings.freeKey), model: settings.textModel, stage: 'text', reasoning: 'default' });
+  assert.deepEqual(audioRequestMetadata(geminiReq, null, settings),
+    { tier: 'free', keyId: keyId(settings.freeKey), model: settings.textModel, stage: 'text', reasoning: 'default' });
+  assert.deepEqual(audioRequestMetadata(new URL(geminiUrl), { headers: { 'X-Goog-Api-Key': settings.paidKey } }, settings),
+    { tier: 'paid', keyId: keyId(settings.paidKey), model: settings.textModel, stage: 'text', reasoning: 'default' });
+
+  // Fetch-spec precedence: init.headers overrides Request.headers; init.method overrides Request.method; method is case-insensitive.
+  assert.deepEqual(audioRequestMetadata(geminiReq, { headers: { 'x-goog-api-key': settings.paidKey } }, settings),
+    { tier: 'paid', keyId: keyId(settings.paidKey), model: settings.textModel, stage: 'text', reasoning: 'default' });
+  assert.deepEqual(audioRequestMetadata(geminiReq, { headers: {} }, settings),
+    { tier: 'other', keyId: '', model: settings.textModel, host: 'generativelanguage.googleapis.com', stage: 'text', reasoning: 'default' });
+
+  const customGet = new Request('https://api.example.com/v1/custom', { method: 'GET', headers: { Authorization: 'Bearer custom-secret' } });
+  assert.equal(audioRequestMetadata(customGet, undefined, settings), null);
+  assert.deepEqual(audioRequestMetadata(customGet, { method: 'post' }, settings),
+    { tier: 'other', keyId: keyId('custom-secret'), model: 'unknown', host: 'api.example.com', stage: 'text', reasoning: 'default' });
+
+  const customPost = new Request('https://api.example.com/v1/custom', { method: 'POST', headers: { Authorization: 'Bearer custom-secret' } });
+  assert.equal(audioRequestMetadata(customPost, { method: 'get' }, settings), null);
+  assert.deepEqual(audioRequestMetadata('https://api.example.com/v1/custom', { method: 'post', headers: { Authorization: 'bearer  custom-secret' } }, settings),
+    { tier: 'other', keyId: keyId('custom-secret'), model: 'unknown', host: 'api.example.com', stage: 'text', reasoning: 'default' });
+
+  const metered = audioUsageFetch(settings, async () => new Response(JSON.stringify({ ok: true }), { status: 200, headers: { 'x-test': '1' } }));
+  const res = await metered(geminiReq);
+  assert.equal(res.status, 200);
+  assert.equal(res.ok, true);
+  assert.equal(res.headers.get('x-test'), '1');
+  assert.deepEqual(await res.json(), { ok: true });
+  await metered(new Request(geminiUrl, { method: 'POST', headers: { 'X-Goog-Api-Key': settings.freeKey } }), { headers: { 'x-goog-api-key': settings.paidKey } });
+  await metered(new Request('https://api.example.com/v1/custom', { method: 'GET' }), { method: 'post', headers: { Authorization: 'Bearer custom-secret' } });
+  await metered(new URL(geminiUrl), null);
+  assert.equal(metered.recorded, 4);
+  const usage = await audioDashboard(settings);
+  assert.equal(usage.providers.find(p => p.tier === 'free').today.requests, 1);
+  assert.equal(usage.providers.find(p => p.tier === 'paid').today.requests, 1);
+  assert.equal(usage.other.today.requests, 2);
+});
+
+test('malformed percent-encoded Gemini model path falls back to raw segment without throwing URIError', async t => {
+  await home(t);
+  const rawBad = 'https://generativelanguage.googleapis.com/v1beta/models/%ZZ:generateContent';
+  const mixedBad = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5%ZZ:generateContent';
+  const validEncoded = 'https://generativelanguage.googleapis.com/v1beta/models/gemini%2D2.5:generateContent';
+  const init = { headers: { 'x-goog-api-key': settings.freeKey } };
+
+  assert.equal(audioRequestMetadata(rawBad, init, settings).model, '%ZZ');
+  assert.equal(audioRequestMetadata(mixedBad, init, settings).model, 'gemini-2.5%ZZ');
+  assert.equal(audioRequestMetadata(validEncoded, init, settings).model, 'gemini-2.5');
+
+  const metered = audioUsageFetch(settings, async () => new Response(JSON.stringify({ ok: true }), { status: 200 }));
+  await metered(rawBad, init);
+  await metered(mixedBad, init);
+  assert.equal(metered.recorded, 2);
+  const freeModels = (await audioDashboard(settings)).providers.find(p => p.tier === 'free').models.map(m => m.model);
+  assert.ok(freeModels.includes('%ZZ'));
+  assert.ok(freeModels.includes('gemini-2.5%ZZ'));
+});
+
+test('relative/unparseable URLs, null init destructuring, duck-typed Request, rateHeaders variants, and Gemini model fallback behave safely', async t => {
+  await home(t);
+  // (a) Relative / unparseable / nullish inputs return null instead of throwing synchronously.
+  for (const bad of ['/api/health', 'not-a-url', '', null, undefined]) {
+    assert.equal(audioRequestMetadata(bad, undefined, settings), null);
+  }
+  const relativeFetch = audioUsageFetch(settings, async (u, { method = 'GET' } = {}) =>
+    new Response(JSON.stringify({ ok: true, u, method }), { status: 200 }));
+  const relRes = await relativeFetch('/api/health');
+  assert.deepEqual(await relRes.json(), { ok: true, u: '/api/health', method: 'GET' });
+  const nullInitRes = await relativeFetch(`https://generativelanguage.googleapis.com/v1beta/models/${settings.textModel}:generateContent`, null);
+  assert.equal(nullInitRes.status, 200);
+  assert.equal(relativeFetch.recorded, 1);
+
+  const defaultRejectionFetch = audioUsageFetch(settings);
+  await assert.rejects(() => defaultRejectionFetch('/api/health'), { name: 'TypeError', message: 'Invalid URL' });
+
+  // (b) Duck-typed Request-like object with audioUsage.seconds and plain headers.
+  const duck = {
+    url: 'https://api.groq.com/openai/v1/audio/transcriptions',
+    method: 'post',
+    headers: { Authorization: `bearer  ${settings.groqKey}` },
+    audioUsage: { model: settings.groqTranscribeModel, seconds: 42 },
+  };
+  assert.deepEqual(audioRequestMetadata(duck, undefined, settings),
+    { tier: 'groq', keyId: keyId(settings.groqKey), model: settings.groqTranscribeModel, stage: 'transcribe', reasoning: 'default' });
+  const duckFetch = audioUsageFetch(settings, async () => new Response(JSON.stringify({ text: 'hi' }), {
+    status: 200,
+    headers: { 'X-RateLimit-Limit-Requests': '2000', 'X-RateLimit-Remaining-Requests': '1950', 'X-RateLimit-Reset-Requests': '1m' },
+  }));
+  await duckFetch(duck);
+  assert.equal(duckFetch.recorded, 1);
+  const groqModel = (await audioDashboard(settings)).providers.find(p => p.tier === 'groq').models.find(m => m.model === settings.groqTranscribeModel);
+  assert.equal(groqModel.remaining, 1950);
+
+  // (c) rateHeaders supports mixed-case plain objects, [name, value][] arrays, Map, and numeric .get() mocks.
+  assert.deepEqual(rateHeaders({ 'X-RateLimit-Limit-Requests': '100', 'X-RateLimit-Remaining-Requests': '90', 'X-RateLimit-Reset-Requests': '30s' }, now),
+    { limit: 100, remaining: 90, at: now, expiresAt: now + 30000 });
+  assert.deepEqual(rateHeaders([['X-RateLimit-Limit-Requests', '200'], ['x-ratelimit-remaining-requests', '150']], now),
+    { limit: 200, remaining: 150, at: now, expiresAt: now + 60000 });
+  assert.deepEqual(rateHeaders(new Map([['X-RateLimit-Limit-Requests', '300'], ['X-RateLimit-Remaining-Requests', '250']]), now),
+    { limit: 300, remaining: 250, at: now, expiresAt: now + 60000 });
+  assert.deepEqual(rateHeaders({ get: k => (k.endsWith('limit-requests') ? 400 : k.endsWith('remaining-requests') ? 399 : null) }, now),
+    { limit: 400, remaining: 399, at: now, expiresAt: now + 60000 });
+
+  // (d) Empty Gemini model segment or non-official proxy host falls back to audioUsage.model || 'unknown'.
+  assert.deepEqual(audioRequestMetadata('https://generativelanguage.googleapis.com/v1beta/tunedModels/foo', { audioUsage: { stage: 'text' } }, settings),
+    { tier: 'other', keyId: '', model: 'unknown', host: 'generativelanguage.googleapis.com', stage: 'text', reasoning: 'default' });
+  assert.deepEqual(audioRequestMetadata('https://generativelanguage-proxy.example.com/v1beta/models/custom:generateContent', { method: 'POST', audioUsage: { model: 'proxy-model' } }, settings),
+    { tier: 'other', keyId: '', model: 'proxy-model', host: 'generativelanguage-proxy.example.com', stage: 'text', reasoning: 'default' });
+  assert.deepEqual(audioRequestMetadata('https://generativelanguage-proxy.example.com/v1beta/models/custom:generateContent', { method: 'POST' }, settings),
+    { tier: 'other', keyId: '', model: 'unknown', host: 'generativelanguage-proxy.example.com', stage: 'text', reasoning: 'default' });
 });
