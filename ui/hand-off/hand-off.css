@@ -20,6 +20,8 @@
     }
     .sh-handoff__tip {
       display: inline-flex;
+      max-width: 100%;
+      min-width: 0;
     }
     .sh-diag-actions .sh-handoff__tip {
       align-items: center;
@@ -220,6 +222,13 @@
     }
   }
   :is(.study-app, .study-seat) {
+    /* Outrank :is(.study-app, .study-seat) .sh-btn in the same study.components layer so long hand-off links wrap on 320px viewports. */
+    .sh-handoff__btn:is([type="button"], [type="submit"]) {
+      max-width: 100%;
+      height: auto;
+      white-space: normal;
+      text-align: start;
+    }
     &:is([data-motion='reduced'], [data-motion='off']) .sh-seal { animation-name: sh-seal-fade; }
   }
 }

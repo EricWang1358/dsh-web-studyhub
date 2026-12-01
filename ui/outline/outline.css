@@ -8,6 +8,7 @@
     .outline-page {
       --outline-bar-top: 0px;
       display: grid;
+      grid-template-columns: minmax(0, 1fr);
       gap: var(--space-4);
       align-content: start;
       min-width: 0;
@@ -359,6 +360,7 @@
       flex-wrap: wrap;
       align-items: center;
       gap: var(--space-2);
+      min-width: 0;
       color: var(--text-muted);
       font-size: var(--fs-sm);
     }
@@ -373,7 +375,15 @@
       margin: 0;
     }
     .outline-book-line__stale {
+      max-width: 100%;
+      min-width: 0;
       color: var(--warn-text);
+    }
+    .outline-book-line__stale :is([type="button"], [type="submit"]) {
+      max-width: 100%;
+      height: auto;
+      white-space: normal;
+      text-align: start;
     }
     .outline-book-line__stale[data-old-outline] {
       display: flex;
