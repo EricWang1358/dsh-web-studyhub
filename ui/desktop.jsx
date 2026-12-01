@@ -9,6 +9,7 @@ import accentCss from './accent.css';
 import audioDashboardCss from './audio-dashboard.css';
 import App from './App.jsx';
 import StudyBoundary from './host/StudyBoundary.jsx';
+import { renderBootFallback } from './host/boot-fallback.js';
 import { InlineMessage, LoadingState } from './components/index.js';
 import { useComponentCss } from './components/css.js';
 import { errorMessage, ui, uiLanguageReady, useUiLanguage } from './i18n.js';
@@ -63,9 +64,8 @@ const GLOBAL_CSS = [baseStylesCss, appearanceThemesCss, appearanceCraftCss, appe
 
 const EMPTY_BOOT = Object.freeze({ status: 'loading', rpc: null, subscribeLibraryEvents: null, installFlavor: undefined, studyCliPath: undefined, studyNodePath: undefined, error: '' });
 
-export function DesktopRoot({ initialBoot = null, initialCrash = null, AppComponent = App } = {}) {
+function DesktopShell({ initialBoot = null, initialCrash = null, AppComponent = App } = {}) {
   useUiLanguage();
-  useComponentCss(GLOBAL_CSS, 'study-desktop-globals');
   const [prefs] = useAppearance();
   const look = useAppearanceAttrs(prefs);
   const seatLook = seatAttrs(look);
@@ -182,17 +182,24 @@ export function DesktopRoot({ initialBoot = null, initialCrash = null, AppCompon
   }
   return (
     <div className="study-seat study-desktop-shell" {...seatLook}>
-      <StudyBoundary>
-        {sidecarCrash && (
-          <div className="study-desktop-crash">
-            <InlineMessage tone="error" boxed title={ui('后台引擎已停止')}>
-              {sidecarCrash.detail || ui('桌面版后台引擎意外停止，且已达到自动重启上限。请关闭并重新打开 StudyHub。')}
-            </InlineMessage>
-          </div>
-        )}
-        <AppComponent call={boot.rpc} host={host} />
-      </StudyBoundary>
+      {sidecarCrash && (
+        <div className="study-desktop-crash">
+          <InlineMessage tone="error" boxed title={ui('后台引擎已停止')}>
+            {sidecarCrash.detail || ui('桌面版后台引擎意外停止，且已达到自动重启上限。请关闭并重新打开 StudyHub。')}
+          </InlineMessage>
+        </div>
+      )}
+      <AppComponent call={boot.rpc} host={host} />
     </div>
+  );
+}
+
+export function DesktopRoot(props = {}) {
+  useComponentCss(GLOBAL_CSS, 'study-desktop-globals');
+  return (
+    <StudyBoundary scope="standalone">
+      <DesktopShell {...props} />
+    </StudyBoundary>
   );
 }
 
@@ -206,5 +213,8 @@ export async function mountDesktopApp() {
 }
 
 if (typeof document !== 'undefined' && document.getElementById('root')) {
-  void mountDesktopApp();
+  mountDesktopApp().catch((error) => {
+    console.error('[study-workspace] desktop boot failed:', error);
+    renderBootFallback(document.getElementById('root'), error);
+  });
 }

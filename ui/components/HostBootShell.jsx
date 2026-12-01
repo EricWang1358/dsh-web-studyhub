@@ -91,27 +91,89 @@ export function StudyHubBrandGlyph({ size = 16 }) {
   );
 }
 
-export function HostBootFallback({ status = "loading", error = null, copy, onRetry, composerOverlay = false }) {
-  const detail = typeof error?.message === "string" && error.message ? error.message : error ? String(error) : "";
+const MAX_DETAIL_CHARS = 2000;
+
+const DEFAULT_SLOT_COPY = {
+  loading: "Loading StudyHub…",
+  failedTitle: "StudyHub couldn't finish loading",
+  failedHint: "A plugin resource failed to load while your main chat stays available. Try loading StudyHub again.",
+  retry: "Retry",
+  details: "Technical details",
+};
+
+function truncateDetail(text) {
+  return text.length > MAX_DETAIL_CHARS ? `${text.slice(0, MAX_DETAIL_CHARS)}…` : text;
+}
+
+function safeHostErrorDetail(error) {
+  if (error == null) return "";
+  if (typeof error === "string") return truncateDetail(error);
+  if (typeof error === "number" || typeof error === "boolean" || typeof error === "bigint") return String(error);
+  if (typeof error === "symbol") {
+    try {
+      return error.toString();
+    } catch {
+      return "Symbol";
+    }
+  }
+  try {
+    const msg = error?.message;
+    if (typeof msg === "string" && msg) return truncateDetail(msg);
+  } catch {
+    // Throwing message getter: fall through to JSON / String fallbacks.
+  }
+  try {
+    const seen = new WeakSet();
+    const serialized = JSON.stringify(error, (_key, item) => {
+      if (item && typeof item === "object") {
+        if (seen.has(item)) return "[Circular]";
+        seen.add(item);
+      }
+      return item;
+    });
+    if (typeof serialized === "string" && serialized) return truncateDetail(serialized);
+  } catch {
+    // Non-JSON-serializable object: try String / Object.prototype.toString.
+  }
+  try {
+    return truncateDetail(String(error));
+  } catch {
+    try {
+      return Object.prototype.toString.call(error);
+    } catch {
+      return "[unserializable error]";
+    }
+  }
+}
+
+function normalizeHostSlotError(error) {
+  if (error) return error;
+  const label = error === "" ? "empty string" : String(error);
+  return new Error(`Unknown error (${label})`);
+}
+
+export function HostBootFallback({ status = "loading", error = null, copy = DEFAULT_SLOT_COPY, onRetry, composerOverlay = false }) {
+  const resolvedCopy = copy || DEFAULT_SLOT_COPY;
+  const detail = safeHostErrorDetail(error);
   const content = status === "error" ? (
     <div role="alert" style={SHELL_STYLE}>
-      <strong style={{ fontSize: "15px", fontWeight: 600 }}>{copy.failedTitle}</strong>
-      <p style={{ margin: 0, opacity: 0.82 }}>{copy.failedHint}</p>
+      <strong style={{ fontSize: "15px", fontWeight: 600 }}>{resolvedCopy.failedTitle}</strong>
+      <p style={{ margin: 0, opacity: 0.82 }}>{resolvedCopy.failedHint}</p>
       {typeof onRetry === "function" && (
         <button type="button" onClick={onRetry} style={RETRY_BUTTON_STYLE}>
-          {copy.retry}
+          {resolvedCopy.retry}
         </button>
       )}
       {detail && (
         <details style={{ width: "100%", opacity: 0.78, fontSize: "12px" }}>
-          <summary style={{ cursor: "pointer" }}>{copy.details}</summary>
+          <summary style={{ cursor: "pointer" }}>{resolvedCopy.details}</summary>
           <pre style={DETAILS_PRE_STYLE}>{detail}</pre>
         </details>
       )}
     </div>
   ) : (
     <div role="status" aria-live="polite" style={LOADING_STYLE}>
-      <span>{copy.loading}</span>
+      <span>{resolvedCopy.loading}</span>
     </div>
   );
   return composerOverlay ? (
@@ -119,4 +181,41 @@ export function HostBootFallback({ status = "loading", error = null, copy, onRet
       {content}
     </div>
   ) : content;
+}
+
+/** React-only ErrorBoundary for DSH host slots so post-load slot crashes never white-screen DSH. */
+export class HostSlotBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false, error: null, nonce: 0 };
+  }
+  static getDerivedStateFromError(error) {
+    return { hasError: true, error: normalizeHostSlotError(error) };
+  }
+  componentDidCatch(error, info) {
+    try {
+      console.error("[study-workspace] host slot render failed:", error, info);
+    } catch {
+      // Never throw from boundary logging.
+    }
+  }
+  retry = () => {
+    this.setState((prev) => ({ hasError: false, error: null, nonce: prev.nonce + 1 }));
+    if (typeof this.props.onRetry === "function") this.props.onRetry();
+  };
+  render() {
+    const { hasError, error, nonce } = this.state;
+    if (!hasError && !error) return <React.Fragment key={nonce}>{this.props.children}</React.Fragment>;
+    if (this.props.fallback !== undefined) return this.props.fallback;
+    const resolvedCopy = (typeof this.props.copy === "function" ? this.props.copy() : this.props.copy) || DEFAULT_SLOT_COPY;
+    return (
+      <HostBootFallback
+        status="error"
+        error={error ?? normalizeHostSlotError(error)}
+        copy={resolvedCopy}
+        onRetry={this.retry}
+        composerOverlay={Boolean(this.props.composerOverlay)}
+      />
+    );
+  }
 }

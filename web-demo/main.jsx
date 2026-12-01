@@ -7,6 +7,8 @@ import '../ui/appearance-minimal.css';
 import '../ui/accent.css';
 import '../ui/audio-dashboard.css';
 import App from '../ui/App.jsx';
+import StudyBoundary from '../ui/host/StudyBoundary.jsx';
+import { renderBootFallback } from '../ui/host/boot-fallback.js';
 import { setUiLanguage, useUiLanguage } from '../ui/i18n.js';
 import { call } from './transport.js';
 import { resetDemo } from './store.js';
@@ -22,4 +24,15 @@ function Demo() {
     {reset&&<dialog ref={dialog} className="public-demo-dialog" onCancel={()=>setReset(false)} aria-labelledby="demo-reset-title"><h2 id="demo-reset-title">{t('Reset this demo?','重置体验？')}</h2><p>{t('This clears only the sample library and practice records in this browser. Your language choice is kept.','只清除本浏览器的示例题库和练习记录，保留语言选择。')}</p><button onClick={()=>setReset(false)}>{t('Cancel','取消')}</button><button onClick={()=>{resetDemo();location.reload();}}>{t('Reset','重置')}</button></dialog>}
   </>;
 }
-createRoot(document.getElementById('root')).render(<Demo/>);
+const rootElement = document.getElementById('root');
+try {
+  if (!rootElement) throw new Error('Missing #root element');
+  createRoot(rootElement).render(
+    <StudyBoundary scope="standalone">
+      <Demo />
+    </StudyBoundary>,
+  );
+} catch (error) {
+  console.error('[study-workspace] demo boot failed:', error);
+  renderBootFallback(rootElement, error);
+}

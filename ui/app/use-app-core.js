@@ -7,6 +7,7 @@ import { useQuickActionsController } from '../quick-actions.js';
 import { createToastApi } from '../components/Feedback.jsx';
 import { deliverToChat, hasChatHost } from '../hand-off/use-hand-off.js';
 import { withLearnerFence } from '../agent-prompts/message.js';
+import { safeErrorDetail } from '../runtime-errors.js';
 import { libraryRootOf } from './library-root.js';
 
 /* A reference sample a draft names is deleted or archived. DSH can ask the main chat to go on without it; a host with no chat has no other way (a draft's
@@ -17,6 +18,44 @@ function offerWithoutSamples(failure, action, args, host) {
   if (hasChatHost(host) || failure?.code !== 'reference-material-missing' || !maySkipSamples(action, args)) return;
   failure.recovery = { text: ui('所选的参考样题有的已删除或归档，这次没有继续。归档的样题可以先到「资料」页恢复；也可以不参考缺失的样题，直接继续。'),
     label: ui('不用缺失的样题继续'), action, args: { ...args, allowMissingReferences: true } };
+}
+
+function localizeTransportFailure(failure) {
+  let rawMessage = '';
+  if (failure && typeof failure === 'object') {
+    try {
+      const msg = failure.message;
+      rawMessage = typeof msg === 'string' && msg ? msg : safeErrorDetail(failure);
+    } catch {
+      rawMessage = safeErrorDetail(failure);
+    }
+  } else {
+    rawMessage = safeErrorDetail(failure);
+  }
+  const localized = uiMessage(rawMessage);
+  if (failure instanceof Error) {
+    const desc = Object.getOwnPropertyDescriptor(failure, 'message');
+    const canAssign = !Object.isFrozen(failure) && Object.isExtensible(failure)
+      && (!desc || desc.writable || typeof desc.set === 'function');
+    if (canAssign) {
+      try {
+        failure.message = localized;
+        return failure;
+      } catch {
+        // Fall through to fresh Error wrapper when assignment throws.
+      }
+    }
+  }
+  const wrapped = new Error(localized, failure !== undefined ? { cause: failure } : undefined);
+  if (failure && typeof failure === 'object') {
+    try {
+      if (failure.code !== undefined) wrapped.code = failure.code;
+      if (typeof failure.name === 'string' && failure.name) wrapped.name = failure.name;
+    } catch {
+      // Ignore throwing property getters on exotic failure objects.
+    }
+  }
+  return wrapped;
 }
 
 /* What every other app hook leans on: the refs that fence late answers (library epoch, navigation request), the host call that
@@ -36,7 +75,11 @@ export function useAppCore(transportCall, host, warm = null) {
     const started = epoch.current;
     let result;
     try { result = await transportCall(action, { ...args, uiLanguage: getUiLanguage() }); }
-    catch (failure) { failure.message = uiMessage(failure.message); offerWithoutSamples(failure, action, args, hostRef.current); throw failure; }
+    catch (failure) {
+      const localizedFailure = localizeTransportFailure(failure);
+      offerWithoutSamples(localizedFailure, action, args, hostRef.current);
+      throw localizedFailure;
+    }
     if (started !== epoch.current) throw new Error(ui('学习库已切换，请在当前学习库重试'));
     return localizeRunResponse(result);
   }, [transportCall]);

@@ -2,6 +2,7 @@ import React from 'react';
 import { ui } from '../i18n.js';
 import { CrashFallback } from '../components/index.js';
 import { DiagnosticContext } from '../components/diagnostic-context.js';
+import { normalizeThrownError } from '../runtime-errors.js';
 
 /**
  * The error boundary of a page (#893): a render error in the page shows the crash notice in its place and nothing else changes, so the sidebar and
@@ -12,16 +13,18 @@ import { DiagnosticContext } from '../components/diagnostic-context.js';
 export class PageBoundary extends React.Component {
   constructor(props) {
     super(props);
-    this.state = { error: null };
+    this.state = { hasError: false, error: null };
   }
-  static getDerivedStateFromError(error) { return { error }; }
+  static getDerivedStateFromError(error) {
+    return { hasError: true, error: normalizeThrownError(error).error };
+  }
   componentDidCatch(error) {
     console.error('[study-workspace] page render failed:', error);
   }
   render() {
-    const { error } = this.state;
-    if (!error) return <DiagnosticContext.Provider value={this.props.describe}>{this.props.children}</DiagnosticContext.Provider>;
-    return <CrashFallback error={error} title={ui('这个页面没能显示')} retryLabel={ui('重试')} diagnostic={this.props.describe}
-      onRetry={() => this.setState({ error: null })} />;
+    const { hasError, error } = this.state;
+    if (!hasError && !error) return <DiagnosticContext.Provider value={this.props.describe}>{this.props.children}</DiagnosticContext.Provider>;
+    return <CrashFallback error={error ?? normalizeThrownError(error).error} title={ui('这个页面没能显示')} retryLabel={ui('重试')} diagnostic={this.props.describe}
+      onRetry={() => this.setState({ hasError: false, error: null })} />;
   }
 }

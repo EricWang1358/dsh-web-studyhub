@@ -11,6 +11,8 @@ import "./accent.css";
 import './audio-dashboard.css';
 import App from "./App.jsx";
 import host from "./host/preview.js";
+import StudyBoundary from "./host/StudyBoundary.jsx";
+import { renderBootFallback } from "./host/boot-fallback.js";
 document.title = "StudyHub";
 const call = async (action, args = {}) => {
   const response = await fetch("/api/call", {
@@ -25,4 +27,15 @@ const call = async (action, args = {}) => {
   if (!result.ok) throw Object.assign(new Error(result.error), { code: result.code });
   return result.value;
 };
-createRoot(document.getElementById("root")).render(<App call={call} host={host} />);
+const rootElement = document.getElementById("root");
+try {
+  if (!rootElement) throw new Error("Missing #root element");
+  createRoot(rootElement).render(
+    <StudyBoundary scope="standalone">
+      <App call={call} host={host} />
+    </StudyBoundary>,
+  );
+} catch (error) {
+  console.error("[study-workspace] preview boot failed:", error);
+  renderBootFallback(rootElement, error);
+}

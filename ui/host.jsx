@@ -1,6 +1,6 @@
 import React from "react";
 import { browserStorage } from "./storage.js";
-import { HostBootFallback, StudyHubBrandGlyph } from "./components/HostBootShell.jsx";
+import { HostBootFallback, HostSlotBoundary, StudyHubBrandGlyph } from "./components/HostBootShell.jsx";
 
 export const inject = ["slots", "locale"];
 
@@ -77,7 +77,11 @@ function LazyHostSlot({ loader, pick, copy, slotProps, composerOverlay = false }
   const { status, value, error } = useLazyResource(loader);
   if (status === "ready" && value) {
     const Component = pick(value);
-    return <Component {...slotProps} />;
+    return (
+      <HostSlotBoundary copy={copy} composerOverlay={composerOverlay}>
+        <Component {...slotProps} />
+      </HostSlotBoundary>
+    );
   }
   return (
     <HostBootFallback
@@ -185,7 +189,11 @@ export function apply(ctx) {
       const { status, value } = useLazyResource(documentLoader, retryKey);
       if (status === "ready" && value) {
         const Component = value.DocumentActions;
-        return <Component {...props} />;
+        return (
+          <HostSlotBoundary fallback={null}>
+            <Component {...props} />
+          </HostSlotBoundary>
+        );
       }
       return null;
     }
