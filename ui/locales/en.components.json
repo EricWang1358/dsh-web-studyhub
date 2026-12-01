@@ -35,5 +35,9 @@
   "这个页面没能显示": "This page could not be shown",
   "诊断信息": "Diagnostic info",
   "看看会复制什么": "See what will be copied",
-  "没能复制，请选中下面的文字再复制": "Could not copy. Select the text below and copy it yourself."
+  "没能复制，请选中下面的文字再复制": "Could not copy. Select the text below and copy it yourself.",
+  "部分功能没能加载": "Some features could not be loaded",
+  "可以继续当前操作，或点「重新加载」刷新界面（已保存的内容不会丢失）。": "You can keep working, or press \"Reload\" to refresh the workspace (saved content will not be lost).",
+  "后台操作遇到异常": "A background action ran into an error",
+  "当前页面仍可继续使用；如受影响，可点「重新加载」（已保存的内容不会丢失）。": "You can keep using this page. If anything looks wrong, press \"Reload\" (saved content will not be lost)."
 }

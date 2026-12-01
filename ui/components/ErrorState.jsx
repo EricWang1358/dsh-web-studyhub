@@ -8,11 +8,23 @@ import { Disclosure } from './Panel.jsx';
 import Icon from './Icon.jsx';
 import { useCopyFeedback } from '../use-copy-feedback.js';
 import { DiagnosticContext } from './diagnostic-context.js';
+import { safeErrorDetail } from '../runtime-errors.js';
 
 /** The words of an error, localized: backend messages go through uiMessage, an empty one says something generic. */
 export const errorText = error => {
-  const raw = typeof error === 'string' ? error : error?.message;
-  return raw ? uiMessage(String(raw)) : ui('这次没有成功，也没有拿到具体原因。可以再试一次。');
+  let raw = '';
+  if (typeof error === 'string') {
+    raw = error;
+  } else if (error && typeof error === 'object') {
+    let message;
+    try { message = error.message; } catch { message = undefined; }
+    if (message !== undefined && message !== null && message !== '') {
+      raw = safeErrorDetail(message);
+    }
+  } else if (error !== null && error !== undefined && error !== false) {
+    raw = safeErrorDetail(error);
+  }
+  return raw ? uiMessage(raw) : ui('这次没有成功，也没有拿到具体原因。可以再试一次。');
 };
 
 /**
@@ -67,18 +79,23 @@ export function CrashFallback({ error, onRetry, retryLabel, title, hint, diagnos
   useComponentCss(css, 'study-feedback');
   // The page's boundary provides the text (DiagnosticContext), so a boundary inside the page offers the button too.
   const inherited = useContext(DiagnosticContext), diagnostic = given || inherited;
-  const detail = typeof error === 'string' ? error : error?.message;
+  const detail = safeErrorDetail(error);
+  const describeDiagnostic = typeof diagnostic === 'function'
+    ? () => diagnostic(error)
+    : typeof diagnostic === 'string' && diagnostic
+      ? () => diagnostic
+      : null;
   return (
     <div className={cx('sh-crash', className)} role="alert" {...rest}>
       <Icon name="error" size={24} className="sh-crash__icon" />
       <div className="sh-crash__body">
         <strong className="sh-crash__title">{title || ui('这部分没能显示')}</strong>
         <p className="sh-crash__hint">{hint || (onRetry ? uiFormat('这部分显示出了错。先点「{0}」；还不行就刷新页面（已保存的内容不会因此丢失）。', [retryLabel || ui('重试')]) : ui('这部分显示出了错。刷新页面再试（已保存的内容不会因此丢失）。'))}</p>
-        {(onRetry || diagnostic) && <div className="sh-crash__actions">
+        {(onRetry || describeDiagnostic) && <div className="sh-crash__actions">
           {onRetry && <Button size="sm" icon="refresh" onClick={onRetry}>{retryLabel || ui('重试')}</Button>}
-          {diagnostic && <CopyDiagnosticsButton describe={() => diagnostic(error)} />}
+          {describeDiagnostic && <CopyDiagnosticsButton describe={describeDiagnostic} />}
         </div>}
-        {detail && <Disclosure className="sh-crash__detail" summary={ui('技术详情')}><code className="sh-crash__raw">{String(detail)}</code></Disclosure>}
+        {detail && <Disclosure className="sh-crash__detail" summary={ui('技术详情')}><code className="sh-crash__raw">{detail}</code></Disclosure>}
       </div>
     </div>
   );
