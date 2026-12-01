@@ -1492,14 +1492,27 @@
         margin-right: var(--space-1);
       }
       .question-meta {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 46%);
+        align-items: start;
+        gap: var(--space-1) var(--space-2);
         margin-left: var(--space-1);
         margin-right: var(--space-1);
       }
       .question-meta:has(.question-live-mastery) > span:first-child {
-        flex: 1 0 100%;
+        grid-column: 1 / -1;
       }
-      .question-meta > div > span {
-        max-width: 120px;
+      .question-meta > div {
+        max-width: 100%;
+        justify-self: end;
+        flex-wrap: nowrap;
+        gap: var(--space-1);
+      }
+      .question-meta > div > * { min-width: 0; }
+      .question-meta > div > :is(.question-meta__action, :has(> .question-meta__action)) { flex: none; }
+      .question-meta > div > span:not(:has(> .question-meta__action)) {
+        flex: 0 1 auto;
+        max-width: 104px;
       }
       .option {
         font-size: var(--fs-md);

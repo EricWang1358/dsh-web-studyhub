@@ -171,6 +171,9 @@
   }
   @container study (max-width: 520px) {
     :is(.study-app, .study-seat) {
+      .settings-nav { gap: var(--space-1-5); padding-inline-end: var(--space-7); }
+      .settings-nav ul { gap: var(--space-1-5); }
+      .settings-nav__item { padding: var(--space-1-5) var(--space-2-5); font-size: var(--fs-sm); }
       /* The library row stacks: path and usage get the full width, 更换目录… goes below. */
       .backup-block { padding: var(--space-4); }
       .restore-points-block { padding: var(--space-4); }

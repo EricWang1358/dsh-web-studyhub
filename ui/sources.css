@@ -175,6 +175,10 @@
   /* A narrow 资料 page (.is-narrow: Sources.jsx measures the page's own column against ROWS_NARROW, the one place the width is decided, #1083): the facts break
      in two (courses over format), a row's actions take their own line under its status line, and the index badge says its pages without the scope word. */
   :is(.study-app, .study-seat) .sources-page.is-narrow {
+    .sources-page__header { margin-bottom: var(--space-3); }
+    .sources-toolbar { margin-bottom: var(--space-2); }
+    .sources-facets { margin-bottom: var(--space-2); }
+    .sources-view-bar { gap: var(--space-1-5) var(--space-2); margin-bottom: var(--space-2); }
     .source-doc__meta { flex-direction: column; align-items: stretch; gap: 0; }
     .source-doc__meta > small:where(:not(:first-child))::before { content: none; }
     .source-doc .source-main small.source-doc__facts--gap { max-width: none; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
