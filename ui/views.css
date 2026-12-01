@@ -198,7 +198,7 @@
       display: flex;
       flex-direction: column;
       align-items: flex-start;
-      gap: var(--space-2);
+      gap: var(--space-1-5);
       padding: var(--space-3) 0;
       border-bottom: 1px solid var(--line-soft);
     }
@@ -240,6 +240,17 @@
     }
     .dash-weak-row .dash-weak-start {
       flex: none;
+      --sh-link-ink: var(--text-dim);
+      color: var(--text-dim);
+      font-weight: var(--fw-regular);
+      text-decoration: none;
+    }
+    .dash-weak-row .dash-weak-start:hover:not(:disabled),
+    .dash-weak-row .dash-weak-start:focus-visible {
+      --sh-link-ink: var(--accent-text);
+      color: var(--accent-text);
+      text-decoration: underline;
+      text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
     }
   }
   @container study (max-width: 860px) {

@@ -1,30 +1,16 @@
-import React, { useId, useMemo, useRef, useState } from 'react';
+import React, { useId, useMemo, useRef } from 'react';
 import { ui, uiFormat } from '../i18n.js';
 import { useInjectCss } from '../shared.js';
 import { useAppearance } from '../use-appearance.js';
-import { useLiveEffect } from '../use-async.js';
 import { useStudyBusy } from '../study-context.jsx';
 import { dateLabel } from './chart-math.js';
-import { clamp, hashString, round1, useInkPalette } from '../graph-sketch/ink-palette.js';
+import { clamp, round1, useInkPalette } from '../graph-sketch/ink-palette.js';
 import tideCss from './forecast-tide.css';
 
 /* FSRS «墨潮 · Ink Tide» Horizon for ForecastPanel.
    Pure Fritsch-Carlson monotone cubic Hermite spline (curveMonotoneX, ISC math)
    so the ink tide never overshoots or dips below zero on calm 0-due days, layered
-   with warm ink-wash gradients and lazy-loaded roughjs calligraphic peak hatching. */
-
-let roughPromise = null;
-function loadRoughGenerator() {
-  if (!roughPromise) {
-    roughPromise = import('roughjs')
-      .then((mod) => {
-        const rough = mod?.default || mod;
-        return typeof rough?.generator === 'function' ? rough.generator() : null;
-      })
-      .catch(() => null);
-  }
-  return roughPromise;
-}
+   with warm ink-wash gradients and an understated cinnabar peak halo. */
 
 /**
  * Fritsch-Carlson / Steffen monotone cubic Hermite spline (curveMonotoneX).
@@ -179,7 +165,6 @@ export default function ForecastInkTide({
   active,
   onActiveChange,
   onStart,
-  roughGenerator = null,
 }) {
   useInjectCss(tideCss, 'study-forecast-tide');
   const [appearance] = useAppearance();
@@ -188,17 +173,8 @@ export default function ForecastInkTide({
   const plotRef = useRef(null);
   const titleId = useId();
   const gradId = useId();
-  const [loadedRough, setLoadedRough] = useState(null);
   const palette = useInkPalette(plotRef);
 
-  useLiveEffect((isLive) => {
-    if (minimal || roughGenerator) return;
-    loadRoughGenerator().then((gen) => {
-      if (isLive() && gen) setLoadedRough(gen);
-    });
-  }, [minimal, roughGenerator]);
-
-  const activeRough = minimal ? null : (roughGenerator || loadedRough);
   const L = margins?.L ?? 34;
   const R = margins?.R ?? 8;
   const T = margins?.T ?? 22;
@@ -230,11 +206,6 @@ export default function ForecastInkTide({
 
   const rhythm = useMemo(() => summarizeTideRhythm(days), [days]);
   const peakPoint = rhythm.peakIndex >= 0 ? points[rhythm.peakIndex] : null;
-  const peakSeed = hashString(`${rhythm.peakDate}:${rhythm.peakCount}:${total}`);
-  const peakHatch = useMemo(
-    () => (!minimal && rhythm.peakCount > 0 ? buildPeakHatchStrokes(peakPoint, baselineY, palette, activeRough, peakSeed) : []),
-    [minimal, rhythm.peakCount, peakPoint, baselineY, palette, activeRough, peakSeed],
-  );
 
   const dayName = (d, i) => (i === 0 ? ui('今天') : dateLabel(d.date));
   const peakDayLabel = rhythm.peakIndex === 0 ? ui('今天') : dateLabel(rhythm.peakDate);
@@ -254,9 +225,9 @@ export default function ForecastInkTide({
         <title id={titleId}>{uiFormat('未来 14 天到期复习墨潮曲线，共 {0} 题', [total])}</title>
         <defs>
           <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={palette.accent} stopOpacity={palette.isLight ? '0.26' : '0.32'} />
-            <stop offset="48%" stopColor={palette.info} stopOpacity={palette.isLight ? '0.18' : '0.22'} />
-            <stop offset="100%" stopColor={palette.info} stopOpacity="0.02" />
+            <stop offset="0%" stopColor={palette.ink} stopOpacity={palette.isLight ? '0.14' : '0.18'} />
+            <stop offset="65%" stopColor={palette.ink} stopOpacity={palette.isLight ? '0.05' : '0.07'} />
+            <stop offset="100%" stopColor={palette.ink} stopOpacity="0" />
           </linearGradient>
         </defs>
 
@@ -273,19 +244,10 @@ export default function ForecastInkTide({
         {areaD && <path className="forecast-tide__area" d={areaD} fill={`url(#${gradId})`} stroke="none" />}
         {crestD && <path className="forecast-tide__crest" d={crestD} />}
 
-        {peakHatch.length > 0 && (
+        {!minimal && peakPoint && rhythm.peakCount > 0 && (
           <g className="forecast-tide__hatch" aria-hidden="true">
-            {peakHatch.map((stroke, idx) => (
-              <path
-                key={`hatch-${idx}`}
-                d={stroke.d}
-                stroke={stroke.stroke}
-                strokeWidth={stroke.strokeWidth}
-                fill={stroke.fill}
-                strokeLinecap="round"
-                opacity={stroke.opacity}
-              />
-            ))}
+            <circle className="forecast-tide__peak-halo" cx={peakPoint.x} cy={peakPoint.y} r={9.5} />
+            <circle className="forecast-tide__peak-ring" cx={peakPoint.x} cy={peakPoint.y} r={8.5} />
           </g>
         )}
 
@@ -305,7 +267,7 @@ export default function ForecastInkTide({
           const label = uiFormat('{0} · {1} 题', [i === 0 ? ui('今天（含逾期）') : dateLabel(d.date), d.count]);
           const isToday = i === 0;
           const isPeak = i === rhythm.peakIndex && d.count > 0;
-          const dropClass = `forecast-tide__drop${isToday ? ' forecast-tide__drop--today' : d.count === 0 ? ' forecast-tide__drop--zero' : ''}`;
+          const dropClass = `forecast-tide__drop${isToday ? ' forecast-tide__drop--today' : isPeak ? ' forecast-tide__drop--peak' : d.count === 0 ? ' forecast-tide__drop--zero' : ''}`;
           return (
             <g
               key={d.date}
@@ -326,7 +288,7 @@ export default function ForecastInkTide({
               <rect className="forecast-tide__hit" x={cx - band / 2} y={T} width={band} height={baselineY - T} />
               <circle className={dropClass} cx={cx} cy={cy} r={isToday || isPeak ? 5 : d.count > 0 ? 3.8 : 2.6} />
               {d.count > 0 && (isPeak || isToday || active === i) && (
-                <text className="forecast-tide__val" x={cx} y={cy - 9} textAnchor="middle">{d.count}</text>
+                <text className="forecast-tide__val" x={cx} y={isPeak ? cy - 11 : cy - 9} textAnchor="middle">{d.count}</text>
               )}
             </g>
           );
