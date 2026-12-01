@@ -20,6 +20,7 @@ import FocusAmbientCanvas, {
 } from '../desk-atelier/FocusAmbientCanvas.jsx';
 
 const CUSTOM_CARD = '__custom__';
+const isImeComposing = (event) => Boolean(event?.nativeEvent?.isComposing || event?.isComposing || event?.keyCode === 229);
 let cachedChimeDialog = null;
 
 export function notificationPermissionState() {
@@ -201,6 +202,37 @@ export default function TodayTimer({
   const [editingMinutes, setEditingMinutes] = useState('');
   const [savingLogEdit, setSavingLogEdit] = useState(false);
 
+  const prefsTriggerRef = useRef(null);
+  const manualTriggerRef = useRef(null);
+  const logEditInputRef = useRef(null);
+  const logEditTriggerRefs = useRef(new Map());
+  const refForLogTrigger = (id) => {
+    let entry = logEditTriggerRefs.current.get(id);
+    if (!entry) {
+      entry = { current: null };
+      logEditTriggerRefs.current.set(id, entry);
+    }
+    return entry;
+  };
+  const pendingFocusRef = useRef(null);
+
+  useEffect(() => {
+    const pending = pendingFocusRef.current;
+    if (!pending) return;
+    pendingFocusRef.current = null;
+    if (pending.type === 'log-edit-input') {
+      logEditInputRef.current?.focus?.();
+    } else if (pending.type === 'log-edit-trigger') {
+      const alive = todayLog.entries.some((entry) => entry.id === pending.id);
+      const target = alive ? logEditTriggerRefs.current.get(pending.id)?.current : null;
+      (target || manualTriggerRef.current)?.focus?.();
+    } else if (pending.type === 'prefs-trigger') {
+      prefsTriggerRef.current?.focus?.();
+    } else if (pending.type === 'manual-trigger') {
+      manualTriggerRef.current?.focus?.();
+    }
+  });
+
   // One-time alert tracking when an active countdown crosses 0:00 (never auto-starts next block).
   const prevSnapRef = useRef(null);
   const alertedIdRef = useRef('');
@@ -298,6 +330,16 @@ export default function TodayTimer({
   const prefsValid = Number.isInteger(parsedWork) && parsedWork >= 1 && parsedWork <= TIMER_WORK_MAX
     && Number.isInteger(parsedBreak) && parsedBreak >= 1 && parsedBreak <= TIMER_BREAK_MAX;
 
+  const closePrefsPanel = () => {
+    pendingFocusRef.current = { type: 'prefs-trigger' };
+    setPanelMode('');
+  };
+
+  const closeManualPanel = () => {
+    pendingFocusRef.current = { type: 'manual-trigger' };
+    setPanelMode('');
+  };
+
   const submitPrefs = async (event) => {
     event.preventDefault();
     if (readOnly || savingPrefs || !prefsValid) return;
@@ -309,7 +351,7 @@ export default function TodayTimer({
       notify: notifyDraft,
     });
     setSavingPrefs(false);
-    if (ok) setPanelMode('');
+    if (ok) closePrefsPanel();
   };
 
   const parsedManualMinutes = Number(manualMinutes);
@@ -336,7 +378,7 @@ export default function TodayTimer({
     setSubmittingManual(false);
     if (ok) {
       setManualTitle('');
-      setPanelMode('');
+      closeManualPanel();
     }
   };
 
@@ -359,8 +401,14 @@ export default function TodayTimer({
   };
 
   const startEditLog = (entry) => {
+    pendingFocusRef.current = { type: 'log-edit-input' };
     setEditingLogId(entry.id);
     setEditingMinutes(String(entry.minutes));
+  };
+
+  const cancelEditLog = (entryId) => {
+    pendingFocusRef.current = { type: 'log-edit-trigger', id: entryId };
+    setEditingLogId('');
   };
 
   const parsedEditMinutes = Number(editingMinutes);
@@ -373,7 +421,7 @@ export default function TodayTimer({
     setSavingLogEdit(true);
     const ok = await onEditLog?.(entry, parsedEditMinutes);
     setSavingLogEdit(false);
-    if (ok) setEditingLogId('');
+    if (ok) cancelEditLog(entry.id);
   };
 
   const activeCard = snap?.cardId ? board?.cards?.[snap.cardId] : null;
@@ -412,6 +460,7 @@ export default function TodayTimer({
             )}
             {!readOnly && (
               <Button
+                ref={prefsTriggerRef}
                 variant="quiet"
                 size="sm"
                 icon="settings"
@@ -617,7 +666,7 @@ export default function TodayTimer({
               <Button type="submit" variant="primary" size="sm" busy={savingPrefs} disabled={savingPrefs || !prefsValid}>
                 {ui('保存设置')}
               </Button>
-              <Button variant="quiet" size="sm" onClick={() => setPanelMode('')}>
+              <Button variant="quiet" size="sm" onClick={closePrefsPanel}>
                 {ui('取消')}
               </Button>
             </div>
@@ -630,6 +679,7 @@ export default function TodayTimer({
           </span>
           {!readOnly && (
             <Button
+              ref={manualTriggerRef}
               variant="quiet"
               size="sm"
               icon="plus"
@@ -681,7 +731,7 @@ export default function TodayTimer({
               >
                 {ui('记录这一段')}
               </Button>
-              <Button variant="quiet" size="sm" onClick={() => setPanelMode('')}>
+              <Button variant="quiet" size="sm" onClick={closeManualPanel}>
                 {ui('取消')}
               </Button>
             </div>
@@ -693,10 +743,21 @@ export default function TodayTimer({
             {reversedEntries.map((entry) => (
               <li key={entry.id} className="board-timer__log">
                 {editingLogId === entry.id ? (
-                  <form className="board-timer__log-edit" onSubmit={(event) => submitEditLog(event, entry)}>
+                  <form
+                    className="board-timer__log-edit"
+                    onSubmit={(event) => submitEditLog(event, entry)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Escape' && !event.defaultPrevented && !isImeComposing(event)) {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        cancelEditLog(entry.id);
+                      }
+                    }}
+                  >
                     <span className="board-timer__log-title">{entry.cardTitle}</span>
                     <div className="board-timer__log-edit-row">
                       <NumberInput
+                        ref={logEditInputRef}
                         min={1}
                         max={ACTUAL_MINUTES_MAX}
                         step={1}
@@ -715,7 +776,7 @@ export default function TodayTimer({
                       >
                         {ui('保存')}
                       </Button>
-                      <Button variant="quiet" size="sm" onClick={() => setEditingLogId('')}>
+                      <Button variant="quiet" size="sm" onClick={() => cancelEditLog(entry.id)}>
                         {ui('取消')}
                       </Button>
                     </div>
@@ -732,6 +793,7 @@ export default function TodayTimer({
                       {!readOnly && (
                         <>
                           <IconButton
+                            ref={refForLogTrigger(entry.id)}
                             icon={<Icon name="edit" size={14} />}
                             size="sm"
                             label={uiFormat('修改时长：{0}', [entry.cardTitle])}

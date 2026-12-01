@@ -138,7 +138,7 @@ export default function CourseField({ courses = [], value = '', onChange, multip
     const inside = entry.chapters.some(item => chosen.includes(item.course.name)) || chosen.includes(entry.parent.name);
     const isOpen = expanded === entry.key;
     return <Button variant="surface" key={`group:${entry.key}`} className={`course-field__pick course-field__pick--group${inside ? ' has-chosen' : ''}`}
-      aria-expanded={isOpen} aria-controls={isOpen ? chaptersId : undefined} title={entry.name} disabled={disabled}
+      aria-expanded={isOpen && !open} aria-controls={isOpen && !open ? chaptersId : undefined} title={entry.name} disabled={disabled}
       onClick={() => { if (!isOpen) pick(entry.parent.name); setExpanded(isOpen ? null : entry.key); }}>
       <span className="course-field__pick-name">{entry.name}</span>
       <span className="course-field__pick-meta">{`· ${uiFormat('{0} 章', [entry.chapters.length])}`}</span>
@@ -159,7 +159,7 @@ export default function CourseField({ courses = [], value = '', onChange, multip
       {({ id: inputId, describedBy }) => <div className={`course-field__control${filled ? ' has-value' : ''}`}>
         <TextInput ref={input} id={inputId} className="course-field__input" value={value} title={value || undefined} disabled={disabled} maxLength={multiple ? 6000 : 200} autoComplete="off"
           list={large || exact ? undefined : id} aria-describedby={describedBy}
-          {...(large ? { role: 'combobox', 'aria-expanded': open, 'aria-controls': listboxId, 'aria-autocomplete': 'list',
+          {...(large ? { role: 'combobox', 'aria-expanded': open, 'aria-controls': open && rows.length > 0 ? listboxId : undefined, 'aria-autocomplete': 'list',
             'aria-activedescendant': open && activeRow ? `${listboxId}-${activeIndex}` : undefined } : {})}
           onChange={event => { onChange(event.target.value); if (large) setOpen(true); }} onKeyDown={onKeyDown}
           placeholder={ui('留空为未分类')} />
@@ -169,7 +169,7 @@ export default function CourseField({ courses = [], value = '', onChange, multip
     </Field>
     {names.length > 0 && <div className="course-field__picks" role="group" aria-label={ui('已有课程')}>
       {large ? chips.map(entry => entry.type === 'group' ? groupChip(entry) : chip(entry.course)) : [...liveList, ...parkedList].map(course => chip(course))}
-      {large && <Button variant="surface" className="course-field__pick course-field__more" aria-expanded={open} aria-controls={panelId} disabled={disabled}
+      {large && <Button variant="surface" className="course-field__pick course-field__more" aria-expanded={open} aria-controls={open ? panelId : undefined} disabled={disabled}
         onClick={() => { setOpen(state => !state); input.current?.focus(); }}>
         {uiFormat('全部课程 ({0})', [names.length])}<span className="course-field__caret" aria-hidden="true" /></Button>}
     </div>}

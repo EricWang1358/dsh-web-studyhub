@@ -28,9 +28,10 @@
     .tc-plan__list { flex: none; }
     .tc-plan__wait { margin: 0; padding: var(--space-5); color: var(--text-muted); }
     .tc-plan__cols { display: none; }
-    .tc-plan__group { position: sticky; top: 36px; z-index: var(--z-raised); display: flex; align-items: baseline; gap: var(--space-1) var(--space-3); min-height: 26px; padding: var(--space-1) var(--space-5); border-bottom: 1px solid var(--line-soft);
+    .tc-plan__group { position: sticky; top: 36px; z-index: var(--z-raised); min-height: 26px; padding: var(--space-1) var(--space-5); border-bottom: 1px solid var(--line-soft);
       background: var(--bg-surface); font-size: var(--fs-sm); font-weight: var(--fw-medium); }
-    .tc-plan__group > :first-child { flex: none; white-space: nowrap; }
+    .tc-plan__group-head { display: flex; align-items: baseline; gap: var(--space-1) var(--space-3); min-width: 0; }
+    .tc-plan__group-head > :first-child { flex: none; white-space: nowrap; }
     .tc-plan__group small { min-width: 0; overflow: hidden; color: var(--text-muted); font-weight: var(--fw-regular); text-overflow: ellipsis; white-space: nowrap; }
     .tc-plan__group [data-short] { color: var(--warn-ink); }
     /* The row: the point over its batch, source and state. Fixed height; what does not fit is cut, and the tooltip holds the whole. */

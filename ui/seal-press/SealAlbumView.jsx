@@ -25,12 +25,18 @@ function sealEmblemFor(entry) {
   return catalog.englishEmblem;
 }
 
+const isImeComposing = (event) => Boolean(event?.nativeEvent?.isComposing || event?.isComposing || event?.keyCode === 229);
+
 export default function SealAlbumView({ entries = [], palette, reducedMotion = false, onRemove, onGoStudio }) {
   useInjectCss(studioCss, 'study-seal-press-studio');
   const [selectedId, setSelectedId] = React.useState(() => entries[0]?.id || '');
   const [confirmRemoveId, setConfirmRemoveId] = React.useState('');
   const [exportingPng, setExportingPng] = React.useState(false);
   const [notice, setNotice] = React.useState('');
+  const cancelBtnRef = React.useRef(null);
+  const removeBtnRef = React.useRef(null);
+  const goStudioBtnRef = React.useRef(null);
+  const pendingFocusRef = React.useRef(null);
 
   const active = entries.find((item) => item.id === selectedId) || entries[0] || null;
   const activeId = active?.id || '';
@@ -40,6 +46,21 @@ export default function SealAlbumView({ entries = [], palette, reducedMotion = f
     setNotice('');
   }, [activeId]);
 
+  React.useEffect(() => {
+    const pending = pendingFocusRef.current;
+    if (!pending) return;
+    if (pending.type === 'after-remove') {
+      if (entries.some((item) => item.id === pending.removedId)) return;
+      pendingFocusRef.current = null;
+      const target = entries.length === 0 ? goStudioBtnRef.current : removeBtnRef.current;
+      target?.focus?.({ preventScroll: true });
+      return;
+    }
+    pendingFocusRef.current = null;
+    if (pending.type === 'cancel') cancelBtnRef.current?.focus?.({ preventScroll: true });
+    else if (pending.type === 'remove-trigger') removeBtnRef.current?.focus?.({ preventScroll: true });
+  });
+
   if (!entries.length) {
     return (
       <div className="sh-seal-album__empty" data-testid="seal-album-empty">
@@ -48,7 +69,7 @@ export default function SealAlbumView({ entries = [], palette, reducedMotion = f
           {ui('切回「制卡印制」，选一款藏书票或书签版式存进本地印谱，以后随时可以翻看或导出。')}
         </p>
         {onGoStudio && (
-          <Button size="sm" variant="secondary" iconEnd="arrow-right" onClick={onGoStudio}>
+          <Button ref={goStudioBtnRef} size="sm" variant="secondary" iconEnd="arrow-right" onClick={onGoStudio}>
             {ui('去制作一张明信片')}
           </Button>
         )}
@@ -85,6 +106,27 @@ export default function SealAlbumView({ entries = [], palette, reducedMotion = f
     }
   };
 
+  const requestRemove = () => {
+    pendingFocusRef.current = { type: 'cancel' };
+    setConfirmRemoveId(active.id);
+  };
+
+  const cancelRemove = () => {
+    pendingFocusRef.current = { type: 'remove-trigger' };
+    setConfirmRemoveId('');
+  };
+
+  const confirmRemove = () => {
+    const idx = entries.findIndex((item) => item.id === active.id);
+    const nextEntry = entries[idx + 1] || entries[idx - 1] || null;
+    pendingFocusRef.current = typeof onRemove === 'function'
+      ? { type: 'after-remove', removedId: active.id }
+      : null;
+    if (nextEntry) setSelectedId(nextEntry.id);
+    setConfirmRemoveId('');
+    onRemove?.(active.id);
+  };
+
   return (
     <div className="sh-seal-album" data-testid="seal-album-view">
       <div className="sh-seal-album__feature">
@@ -108,16 +150,28 @@ export default function SealAlbumView({ entries = [], palette, reducedMotion = f
               {ui('导出高清 PNG')}
             </Button>
             {confirmRemoveId === active.id ? (
-              <>
-                <Button size="sm" variant="danger" onClick={() => { onRemove?.(active.id); setConfirmRemoveId(''); }}>
+              <span
+                className="sh-seal-album__confirm"
+                role="group"
+                aria-label={ui('移出印谱')}
+                style={{ display: 'inline-flex', flexWrap: 'wrap', alignItems: 'center', gap: 'var(--space-2)' }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape' && !event.defaultPrevented && !isImeComposing(event)) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    cancelRemove();
+                  }
+                }}
+              >
+                <Button size="sm" variant="danger" onClick={confirmRemove}>
                   {ui('确认移出印谱')}
                 </Button>
-                <Button size="sm" variant="quiet" onClick={() => setConfirmRemoveId('')}>
+                <Button ref={cancelBtnRef} size="sm" variant="quiet" onClick={cancelRemove}>
                   {ui('取消')}
                 </Button>
-              </>
+              </span>
             ) : (
-              <Button size="sm" variant="quiet" icon="trash" onClick={() => setConfirmRemoveId(active.id)}>
+              <Button ref={removeBtnRef} size="sm" variant="quiet" icon="trash" onClick={requestRemove}>
                 {ui('移出印谱')}
               </Button>
             )}
@@ -140,7 +194,7 @@ export default function SealAlbumView({ entries = [], palette, reducedMotion = f
                 align="start"
                 className="sh-seal-album__item-btn"
                 aria-pressed={isCurrent}
-                onClick={() => setSelectedId(item.id)}
+                onClick={() => { pendingFocusRef.current = null; setSelectedId(item.id); }}
               >
                 <img className="sh-seal-album__thumb" src={thumbUri} alt="" aria-hidden="true" draggable={false} />
                 <span className="sh-seal-album__item-text">
