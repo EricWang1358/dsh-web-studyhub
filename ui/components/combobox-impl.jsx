@@ -5,6 +5,7 @@ import { cx } from './css.js';
 import Icon from './Icon.jsx';
 import { filterEntries, flattenOptions, isGroup, resolveActions } from './option-list.js';
 import { Highlighted, TriggerValue, chosenOption, indexOfValue, mergeRefs, popupHost } from './option-parts.jsx';
+import { usePopupScrollHold } from './popup-scroll-hold.js';
 
 /* Combobox on Base UI (loaded lazily by Combobox.jsx): the trigger is a button, the popup holds the search box, the list and the footer
    actions. Filtering is ours (option-list.js: every word, the tree kept); Base UI gets the filtered list and does the keyboard, focus
@@ -19,6 +20,7 @@ export default forwardRef(function ComboboxImpl({ options = [], value, onChange,
   const trigger = useRef(null);
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
+  usePopupScrollHold(open, trigger);
   const entries = useMemo(() => keyed(options), [options]);
   const all = useMemo(() => flattenOptions(entries), [entries]);
   const byKey = useMemo(() => new Map(all.map((option) => [option.key, option])), [all]);

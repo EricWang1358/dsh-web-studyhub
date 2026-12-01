@@ -91,12 +91,28 @@ function DecksScenario() {
   </div>;
 }
 
+/* A surface that scrolls itself, as StudyHub does inside DSH: the app is taller than its window, so a field near the bottom is reached by
+   scrolling .study-app (#1957). */
+function ScrolledScenario() {
+  const [many, setMany] = useState(30);
+  const [course, setCourse] = useState('MA1522 线性代数');
+  return <div className="study-app" id="scene" style={{ padding: 24, display: 'block', height: '100vh', overflow: 'auto' }}>
+    <div style={{ height: 1100 }} />
+    <div id="fields" style={{ display: 'grid', gap: 16, maxWidth: 420 }}>
+      <Field label="很多项"><Select value={many} onChange={value => { window.calls.select.push([value, 'scrolled']); setMany(value); }} options={Array.from({ length: 40 }, (_, i) => ({ value: i + 1, label: `第 ${i + 1} 项` }))} /></Field>
+      <Field label="换课程"><Combobox value={course} onChange={value => { window.calls.course.push(value); setCourse(value); }} options={courseEntries({ courses: COURSES, current: course })} label="换课程"
+        searchPlaceholder="搜索课程或章节" emptyText={query => `没有叫「${query}」的课程`} /></Field>
+    </div>
+    <div style={{ height: 400 }} />
+  </div>;
+}
+
 let root;
 window.mountScenario = (name) => {
   root?.unmount();
   const host = document.getElementById('root');
   host.replaceChildren();
   root = createRoot(host);
-  root.render(name === 'ingest' ? <IngestScenario /> : name === 'decks' ? <DecksScenario /> : <Scenario />);
+  root.render(name === 'ingest' ? <IngestScenario /> : name === 'decks' ? <DecksScenario /> : name === 'scrolled' ? <ScrolledScenario /> : <Scenario />);
 };
 window.harnessReady = true;
