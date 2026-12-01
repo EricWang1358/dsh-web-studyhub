@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import { createPoller } from '../ui/use-polling.js';
 import { backoffDelay, POLL_FAST_MS } from '../ui/poll-schedule.js';
 import { sameExceptFingerprint } from '../ui/snapshot-share.js';
 import { createSnapshotPoll, attachWake } from '../ui/app/snapshot-poll.js';
+import { loadInteractiveUi, withBrowserGlobals } from './helpers/react-harness.mjs';
 
 // UI wave 2 · WP-F (#125): the library snapshot poll runs on the shared polling loop. These are the scenarios that
 // tests/poll-schedule.test.mjs used to run against App's hand-written effect: browser events and a deterministic clock.
@@ -136,10 +136,157 @@ test('wake listeners are the pointer, the keyboard and the tab coming back, and 
   assert.equal(window.count() + document.count(), 0);
 });
 
-test('App no longer carries its own polling loop', async () => {
-  const app = (await readFile('ui/App.jsx', 'utf8')).replace(/\r\n/g, '\n');
-  assert.doesNotMatch(app, /setTimeout\(tick/);
-  const connection = (await readFile('ui/app/use-library-connection.js', 'utf8')).replace(/\r\n/g, '\n');
-  assert.match(connection, /usePolling\(/);
-  assert.match(connection, /backoff: true/);
+test('useLibraryConnection polls on schedule, backs off when unchanged, pauses when hidden, wakes on visibilitychange, and cleans up on unmount', async () => {
+  const ui = await loadInteractiveUi(`
+    export { useLibraryConnection } from './ui/app/use-library-connection.js';
+    export { createQuickActions } from './ui/quick-actions.js';
+  `);
+  const { useLibraryConnection, createQuickActions } = ui.exports;
+
+  const docEvents = new PollEvents();
+  const winEvents = new PollEvents();
+  const timers = new Map();
+  let timerSeq = 0;
+  const prevSetTimeout = globalThis.setTimeout;
+  const prevClearTimeout = globalThis.clearTimeout;
+  globalThis.setTimeout = (fn, ms) => {
+    const id = ++timerSeq;
+    timers.set(id, { fn, ms });
+    return id;
+  };
+  globalThis.clearTimeout = (id) => {
+    timers.delete(id);
+  };
+
+  try {
+    await withBrowserGlobals(async () => {
+      const snapshot = {
+        fingerprint: 'fp-1',
+        root: '/tmp/lib-poll',
+        decks: [],
+        sources: [],
+        drafts: [],
+        jobs: [],
+        runs: [],
+        settings: {},
+      };
+      const snapshotCalls = [];
+      let failNextSnapshot = false;
+      const call = async (action, args) => {
+        if (action === 'binding.get') return { root: '/tmp/lib-poll', provider: 'test', model: 'm1' };
+        if (action === 'snapshot') {
+          snapshotCalls.push(args);
+          if (failNextSnapshot) {
+            failNextSnapshot = false;
+            throw new Error('temporarily offline');
+          }
+          return args?.since ? { unchanged: true } : snapshot;
+        }
+        return {};
+      };
+      const quick = createQuickActions({ call, timers: false });
+      const refs = {
+        epoch: { current: 0 },
+        requestSequence: { current: 0 },
+        dataRef: { current: null },
+        snapshotKey: { current: {} },
+        bindingRoot: { current: '' },
+        refreshRef: { current: null },
+      };
+      const core = {
+        call,
+        quick,
+        quickStamp: 0,
+        setError: () => {},
+        setBusy: () => {},
+        notify: () => {},
+        refs,
+      };
+      const libApi = { setGen: () => {}, setSettings: () => {} };
+      const resetLibraryState = () => {};
+      const session = { patchRun: () => {} };
+      const host = { defaultContentLanguage: 'zh', warmKey: 'wp2f-conn-test' };
+
+      let latest = null;
+      function Harness() {
+        latest = useLibraryConnection({
+          core,
+          libApi,
+          resetLibraryState,
+          session,
+          host,
+          language: 'zh',
+        });
+        return null;
+      }
+
+      const mounted = ui.mount(() => ui.React.createElement(Harness));
+      try {
+        await mounted.flush(8);
+        assert.equal(snapshotCalls.length, 1, 'initial handshake fetches snapshot once');
+        assert.equal(latest.binding.root, '/tmp/lib-poll');
+        assert.equal(timers.size, 1, 'polling loop schedules initial timer');
+        const firstTimer = [...timers.values()][0];
+        assert.equal(firstTimer.ms, POLL_FAST_MS, 'initial poll waits POLL_FAST_MS');
+
+        const fireNextTimer = async () => {
+          const nextEntry = [...timers.entries()][0];
+          assert.ok(nextEntry, 'expected an active poll timer');
+          const [id, timer] = nextEntry;
+          timers.delete(id);
+          await timer.fn();
+          await mounted.flush(6);
+          return timer.ms;
+        };
+
+        // 12 consecutive unchanged polls trigger backoffDelay (2500ms -> 5000ms).
+        for (let i = 0; i < 12; i += 1) {
+          const waited = await fireNextTimer();
+          assert.equal(waited, POLL_FAST_MS, `poll ${i + 1} runs on fast cadence before threshold`);
+        }
+        assert.equal(snapshotCalls.length, 13, '12 scheduled polls ran after handshake');
+        assert.equal(timers.size, 1, 'exactly one timer remains scheduled');
+        assert.equal([...timers.values()][0].ms, 5000, 'backoff: true doubles delay to 5000ms after 12 unchanged polls');
+
+        // A failed poll sets syncIssue and returns to POLL_FAST_MS recovery cadence; next success clears it.
+        failNextSnapshot = true;
+        await fireNextTimer();
+        assert.equal(latest.syncIssue, 'temporarily offline');
+        assert.equal([...timers.values()][0].ms, POLL_FAST_MS, 'failed poll recovers on fast cadence');
+        await fireNextTimer();
+        assert.equal(latest.syncIssue, '');
+
+        // Pausing when hidden clears the timer and skips polling until visible again.
+        globalThis.document.hidden = true;
+        docEvents.send('visibilitychange');
+        await mounted.flush(4);
+        assert.equal(timers.size, 0, 'hiding the page clears the scheduled poll timer');
+
+        const beforeWakeCount = snapshotCalls.length;
+        globalThis.document.hidden = false;
+        docEvents.send('visibilitychange');
+        await mounted.flush(8);
+        assert.equal(snapshotCalls.length, beforeWakeCount + 1, 'becoming visible wakes polling immediately');
+        assert.equal(timers.size, 1, 'visibility wake schedules next poll timer');
+      } finally {
+        mounted.unmount();
+      }
+      assert.equal(timers.size, 0, 'unmount clears all poll timers');
+      assert.equal(docEvents.count(), 0, 'unmount removes all document listeners');
+      assert.equal(winEvents.count(), 0, 'unmount removes all window listeners');
+    }, {
+      document: {
+        hidden: false,
+        addEventListener: docEvents.addEventListener.bind(docEvents),
+        removeEventListener: docEvents.removeEventListener.bind(docEvents),
+      },
+      window: {
+        addEventListener: winEvents.addEventListener.bind(winEvents),
+        removeEventListener: winEvents.removeEventListener.bind(winEvents),
+      },
+    });
+  } finally {
+    globalThis.setTimeout = prevSetTimeout;
+    globalThis.clearTimeout = prevClearTimeout;
+  }
 });
