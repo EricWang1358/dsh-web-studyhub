@@ -189,6 +189,44 @@ export default function FinderSheet({ data, entries = FINDER_ENTRIES, initialVie
       go(visibleSlots.find((slot) => slot.slotKey === active)?.entry);
     }
   };
+  const groupSlotKeys = (details) => {
+    if (!details || !details.open) return [];
+    const domOptions = [...(details.querySelectorAll?.('[role="option"]') || [])];
+    if (domOptions.length > 0) {
+      const byDomId = new Map(visibleSlots.map((slot) => [domId(slot.slotKey), slot.slotKey]));
+      const mapped = domOptions.map((opt) => byDomId.get(opt.id) || opt.getAttribute?.('data-entry')).filter((k) => k && ids.includes(k));
+      if (mapped.length > 0) return mapped;
+    }
+    const recipeId = details.getAttribute?.('data-recipe') || details.dataset?.recipe;
+    if (recipeId) {
+      const recipe = recipes.find((item) => item.id === recipeId);
+      if (recipe && isRecipeOpen(recipe)) return recipe.steps.map((entry) => `recipe:${recipe.id}:${entry.id}`);
+    }
+    const areaId = details.getAttribute?.('data-area') || details.dataset?.area;
+    if (areaId) {
+      const group = groups.find((item) => item.area.id === areaId);
+      if (group && openAreas.has(group.area.id)) return group.entries.map((entry) => entry.id);
+    }
+    return [];
+  };
+  const onResultsKeyDown = (event) => {
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.nativeEvent?.isComposing || event.isComposing || event.keyCode === 229) return;
+    const details = event.target?.closest?.('summary')?.closest?.('details');
+    const slotKeys = groupSlotKeys(details);
+    const nextSlot = slotKeys.length > 0
+      ? (event.key === 'ArrowDown' ? slotKeys[0] : slotKeys[slotKeys.length - 1])
+      : moveActive(ids, active, event.key);
+    if (!nextSlot) return;
+    event.preventDefault();
+    input.current?.focus();
+    if (nextSlot === active) {
+      document?.getElementById?.(domId(nextSlot))?.scrollIntoView({ block: 'nearest' });
+    } else {
+      byKey.current = true;
+      setSelected(nextSlot);
+    }
+  };
   const toggle = (area, open) => setOpenAreas((current) => {
     if (current.has(area) === open) return current;
     const next = new Set(current);
@@ -210,7 +248,7 @@ export default function FinderSheet({ data, entries = FINDER_ENTRIES, initialVie
       <TextInput ref={input} className="finder-input" role="combobox" aria-label={searchLabel} aria-autocomplete="list" aria-expanded="true" aria-controls={listId}
         aria-activedescendant={activeDomId} autoComplete="off" spellCheck={false} placeholder={termsOnly ? searchLabel : ui('输入功能名，例如 翻译、花费上限')}
         value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={onKeyDown} />
-      <div id={listId} className="finder-results" role="listbox" aria-label={termsOnly ? ui('名词') : ui('功能')} data-mode={termsOnly ? 'terms' : browsing ? 'index' : 'search'}>
+      <div id={listId} className="finder-results" role="listbox" aria-label={termsOnly ? ui('名词') : ui('功能')} data-mode={termsOnly ? 'terms' : browsing ? 'index' : 'search'} onKeyDown={onResultsKeyDown}>
         {browsing
           ? <>
             {recentEntries.length > 0 && (

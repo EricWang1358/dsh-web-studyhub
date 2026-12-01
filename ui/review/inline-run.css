@@ -10,7 +10,11 @@
       display: grid;
       gap: var(--space-2);
       min-width: 0;
-      outline: none;
+    }
+    .inline-run:focus { outline: none; }
+    .inline-run:focus-visible {
+      outline: 2px solid var(--accent-soft);
+      outline-offset: 2px;
     }
     .inline-run__head {
       display: flex;

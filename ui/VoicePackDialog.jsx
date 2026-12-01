@@ -203,8 +203,8 @@ export default function VoicePackDialog({ modal, onClose }) {
         )}
 
         <div className="vp-controls">
-          <Field label={ui('抽题策略')}>
-            <div className="vp-chip-row">
+          <Field group label={ui('抽题策略')}>
+            <div className="vp-chip-row" role="group" aria-label={ui('抽题策略')}>
               {MODE_OPTIONS.map((opt) => (
                 <Chip key={opt.value} selected={only === opt.value} onClick={() => setOnly(opt.value)}>
                   {ui(opt.label)}
@@ -214,8 +214,8 @@ export default function VoicePackDialog({ modal, onClose }) {
           </Field>
 
           <div className="vp-split-row">
-            <Field label={ui('本次题数')}>
-              <div className="vp-chip-row">
+            <Field group label={ui('本次题数')}>
+              <div className="vp-chip-row" role="group" aria-label={ui('本次题数')}>
                 {LIMIT_PRESETS.map((n) => (
                   <Chip key={n} selected={limit === n} onClick={() => setLimit(n)}>
                     {uiFormat('{0} 题', [n])}
@@ -223,8 +223,8 @@ export default function VoicePackDialog({ modal, onClose }) {
                 ))}
               </div>
             </Field>
-            <Field label={ui('时间预算')}>
-              <div className="vp-chip-row">
+            <Field group label={ui('时间预算')}>
+              <div className="vp-chip-row" role="group" aria-label={ui('时间预算')}>
                 {MINUTE_PRESETS.map((m) => (
                   <Chip key={m} selected={minutes === m} onClick={() => setMinutes(m)}>
                     {uiFormat('{0} 分钟', [m])}
@@ -234,8 +234,9 @@ export default function VoicePackDialog({ modal, onClose }) {
             </Field>
           </div>
 
-          <Field label={ui('防跑偏互动节奏')} hint={ui('内置每轮 [进度 k/N] 心跳锚点 + 单题 3 轮熔断，避免闲聊忘掉清单。')}>
+          <Field group label={ui('防跑偏互动节奏')} hint={ui('内置每轮 [进度 k/N] 心跳锚点 + 单题 3 轮熔断，避免闲聊忘掉清单。')}>
             <SegmentedControl
+              label={ui('防跑偏互动节奏')}
               value={banter}
               onChange={setBanter}
               options={[
