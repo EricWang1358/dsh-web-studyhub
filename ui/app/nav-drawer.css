@@ -23,15 +23,22 @@
       font-size: var(--fs-lg);
     }
     .nav-drawer__body {
+      display: flex;
+      flex-direction: column;
       padding: 0;
     }
     .nav-drawer__content {
+      display: flex;
+      flex: 1 1 auto;
+      flex-direction: column;
       max-width: none;
       margin: 0;
     }
     /* The sidebar inside the drawer is styled with the sidebar, in ui/shell.css. */
     .nav-dock {
-      margin: var(--space-3) var(--space-3) 0;
+      align-self: flex-start;
+      justify-content: flex-start;
+      margin: var(--space-2) var(--space-2) 0;
       color: var(--text-muted);
     }
     /* The menu button sits at the start of the top bar, before the page title. */

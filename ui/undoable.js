@@ -135,7 +135,7 @@ export function createUndoable({ toast, onChange = () => {}, timeout = UNDO_TIME
         if (ok) { say().show?.({ tone: 'info', message: restored || ui('已撤销') }); refocus(focus); }
         return ok;
       } },
-      ...(secondary ? { secondary: { label: secondary.label, onClick: () => { if (entry.state !== 'done') return; say().dismiss?.(); secondary.onClick(); } } } : {}) });
+      ...(secondary ? { secondary: { label: secondary.label, ...(secondary.tone ? { tone: secondary.tone } : {}), onClick: () => { if (entry.state !== 'done') return; say().dismiss?.(); secondary.onClick(); } } } : {}) });
     return entry;
   }
 

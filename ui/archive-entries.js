@@ -27,7 +27,7 @@ export function offerDeckArchived({ toast, deck, done, runs, restore, focus, onR
     message: ended ? uiFormat('已归档「{0}」，结束了 {1} 轮进行中的练习；撤销只恢复题组，结束的练习不会重新打开。', [deck.title, ended]) : uiFormat('已归档「{0}」', [deck.title]),
     restored: ended ? uiFormat('已恢复「{0}」；结束的练习不会重新打开。', [deck.title]) : uiFormat('已恢复「{0}」', [deck.title]),
     restore, focus,
-    ...(!deck.systemKind && onRemove ? { secondary: { label: ui('永久删除…'), onClick: () => onRemove(deck.id, { returnFocus }) } } : {}) });
+    ...(!deck.systemKind && onRemove ? { secondary: { label: ui('永久删除…'), tone: 'danger', onClick: () => onRemove(deck.id, { returnFocus }) } } : {}) });
 }
 
 /** The page ids of the chosen documents, each once: one list for one source.archive call. */
@@ -41,7 +41,7 @@ export function offerDocumentsArchived({ toast, items, restore, focus, onRemove 
   if (items.length === 1) {
     const [item] = items, name = displayTitle(item.title);
     return offerRestore(toast, { message: uiFormat('已归档「{0}」：在「已归档」里，可以恢复或永久删除。', [name]), restored: uiFormat('已恢复「{0}」', [name]), restore, focus,
-      secondary: { label: ui('永久删除…'), onClick: () => onRemove({ ...item, archived: true, fromNotice: true }) } });
+      secondary: { label: ui('永久删除…'), tone: 'danger', onClick: () => onRemove({ ...item, archived: true, fromNotice: true }) } });
   }
   return offerRestore(toast, { message: uiFormat('已归档 {0} 份资料：在「已归档」里，可以恢复或永久删除。', [items.length]), restored: uiFormat('已恢复 {0} 份资料', [items.length]), restore, focus });
 }
