@@ -286,7 +286,7 @@ const DocumentRow = memo(function DocumentRow({ item, selected, apply, disabled,
             {state === 'some' && <small id={`${nameId}-p`} className="source-picker__partial">{uiFormat('已选 {0} / {1} 页', [picked, item.sourceIds.length])}</small>}
           </span>
         </label>
-        {multi && <Button variant="quiet" size="sm" className="source-picker__expand" aria-expanded={open} aria-controls={chaptered ? chaptersId : listId}
+        {multi && <Button variant="quiet" size="sm" className="source-picker__expand" aria-expanded={open} aria-controls={open ? (chaptered ? chaptersId : listId) : undefined}
           iconEnd="chevron" iconEndClassName="source-picker__chevron" onClick={() => setOpen(value => !value)}>
           {open ? ui('收起') : chaptered ? ui('选择章节') : isPagedFormat(item.format) ? ui('选择页面') : ui('选择部分')}
         </Button>}
@@ -305,7 +305,7 @@ const DocumentRow = memo(function DocumentRow({ item, selected, apply, disabled,
             </li>;
           })}
         </ul>
-        <Button variant="link" size="sm" aria-expanded={pagesOpen} aria-controls={listId} onClick={() => setPagesOpen(value => !value)}>
+        <Button variant="link" size="sm" aria-expanded={pagesOpen} aria-controls={pagesOpen ? listId : undefined} onClick={() => setPagesOpen(value => !value)}>
           {pagesOpen ? ui('收起页面列表') : ui('改为按页选择')}</Button>
         {pagesOpen && <ul id={listId} className="source-picker__pages" aria-label={uiFormat('「{0}」的页面', [name])}>
         {item.pages.map(page => <li key={page.sourceId}>

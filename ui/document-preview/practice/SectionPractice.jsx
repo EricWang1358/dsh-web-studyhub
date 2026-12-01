@@ -99,7 +99,7 @@ export default function SectionPractice({ loop, outline, title, chapterName = ''
       <Stat count={stats.wrong} label={ui('错题')} onOpen={onWrong} />
       <span aria-hidden="true">·</span>
       {/* The 追问 open in the panel itself (a popover would be cut off by the panel's own scrolling). */}
-      <Stat count={stats.followups} label={ui('追问')} onOpen={() => setQaOpen(open => !open)} aria-expanded={qaOpen} aria-controls={qaId} />
+      <Stat count={stats.followups} label={ui('追问')} onOpen={() => setQaOpen(open => !open)} aria-expanded={qaOpen} aria-controls={qaOpen && !active && stats.followups > 0 ? qaId : undefined} />
       <span aria-hidden="true">·</span>
       <Stat count={stats.notes} label={ui('批注')} onOpen={onNotes} />
     </div>}
