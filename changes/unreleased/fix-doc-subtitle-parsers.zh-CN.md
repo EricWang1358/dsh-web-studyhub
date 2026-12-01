@@ -1,0 +1,2 @@
+- **修复文档表格与无空行字幕导入的解析遗漏。** Word `.docx` 表格单元格与行现在会递归展开 `w:sdt`、`w:sdtContent`、`w:customXml`、`w:ins`、`w:smartTag` 和 `w:moveTo` 内容并继续忽略 `w:del` 与 `w:moveFrom`；MinerU HTML 表格单元支持解码 `&apos;` 及合法数字字符实体（并转义 `|`、保留非法码点原样）；SRT/WebVTT 解析器会在无空行的连续字幕间按时间戳行正确切分，同时保留纯数字字幕正文与 `NOTE`/`STYLE`/`REGION` 块。
+  未验证：11 分钟全量测试套件（`node scripts/test.mjs --fast`）及桌面/浏览器端真实导入冒烟；已通过相关解析器回归测试、边界测试、lint、typecheck、changelog、test-audit 与构建检查。

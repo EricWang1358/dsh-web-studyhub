@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chapterIndexForPage, chaptersFromOutline, detectConvertedFormat, parseConvertedDocument, looksLikeConvertedJson } from '../lib/converted-document.js';
+import { chapterIndexForPage, chaptersFromOutline, detectConvertedFormat, htmlTableToMarkdown, parseConvertedDocument, looksLikeConvertedJson } from '../lib/converted-document.js';
 
 /* WP28: output of a PDF converter becomes one paged document. The fixtures
    below are written in the shapes the converters' documentation describes. */
@@ -255,4 +255,21 @@ test('a 1,200-page book is not capped at import (the 600,000-character selection
   const book = parseConvertedDocument(pages.join('\n'), { filename: 'big.md' });
   assert.equal(book.pages.length, 1200);
   assert.ok(book.pages.reduce((sum, page) => sum + page.text.length, 0) > 600000);
+});
+
+test('MinerU HTML tables decode &apos; and valid numeric entities while escaping pipes and leaving invalid entities untouched', () => {
+  const md = htmlTableToMarkdown(
+    '<table><tr><th>A &apos; B</th><th>C &#x27; D &#60; E</th></tr>'
+    + '<tr><td>left &#124; right&#160;end&#xA0;&#x4E2D;</td><td>&#0; &#x0; &#xD800; &#55296; &#xDFFF; &#x110000; &unknown; &amp;lt;</td></tr></table>',
+  );
+  assert.equal(md, [
+    "| A ' B | C ' D < E |",
+    '| --- | --- |',
+    '| left \\| right end 中 | &#0; &#x0; &#xD800; &#55296; &#xDFFF; &#x110000; &unknown; &lt; |',
+  ].join('\n'));
+
+  const book = parseConvertedDocument(JSON.stringify([
+    { type: 'table', table_body: '<table><tr><th>Expr</th><th>Val</th></tr><tr><td>x &apos; y</td><td>a &#124; b &#60; c</td></tr></table>', page_idx: 0 },
+  ]), { filename: 'entities.json' });
+  assert.match(book.pages[0].text, /\| x ' y \| a \\\| b < c \|/);
 });
