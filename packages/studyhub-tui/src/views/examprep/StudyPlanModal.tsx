@@ -1114,9 +1114,9 @@ export const StudyPlanModal = memo(function StudyPlanModal({
         }
         return;
       }
-      if (input === 'f' && tab === 'readiness' && !readinessLoading && !busyLabel && !busyRef.current) {
+      if (input === 'f' && !key.ctrl && !key.meta && tab === 'readiness' && !readinessLoading && !busyLabel && !busyRef.current) {
         void handleRequestFill();
-        return;
+        return true;
       }
       if (tab === 'custom' && !customLoading && !busyLabel && !busyRef.current && customRows.length > 0) {
         const activeRow = customRows[Math.min(customRowIdx, customRows.length - 1)];

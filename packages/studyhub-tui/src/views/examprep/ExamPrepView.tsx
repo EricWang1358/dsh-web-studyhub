@@ -635,7 +635,7 @@ export const ExamPrepView: React.FC<ViewProps> = ({ host, width, height, isActiv
           requestGapFill(noQuestionTopics.slice(0, 10));
           return true;
         }
-        if (input === 'd' && selectedTopic) {
+        if (input === 'd' && !key.ctrl && !key.meta && selectedTopic) {
           if (busyRef.current || busyLabel !== null) return true;
           setDeleteTopicTarget(selectedTopic.topic);
           return true;

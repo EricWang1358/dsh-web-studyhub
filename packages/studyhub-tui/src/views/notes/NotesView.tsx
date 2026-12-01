@@ -1017,7 +1017,7 @@ export const NotesView: React.FC<ViewProps> = memo(function NotesView({ host, wi
         setModal({ type: 'cancelRecap', noteId: runningRecapTarget.id, label: runningRecapTarget.label });
         return true;
       }
-      if (input === 'f' && focusCourse) {
+      if (input === 'f' && !key.ctrl && !key.meta && focusCourse) {
         setFilterCourseOnly((v) => !v);
         return true;
       }
@@ -1084,7 +1084,7 @@ export const NotesView: React.FC<ViewProps> = memo(function NotesView({ host, wi
         setModal({ type: 'export', note: displayedNote });
         return true;
       }
-      if (input === 'd') {
+      if (input === 'd' && !key.ctrl && !key.meta) {
         setModal({ type: 'delete', note: displayedNote });
         return true;
       }

@@ -923,7 +923,7 @@ export const ExamCoachView: React.FC<ViewProps> = ({ host, width, height, isActi
         void loadAll();
         return true;
       }
-      if (input === 'f') {
+      if (input === 'f' && !key.ctrl && !key.meta) {
         if (busyRef.current || busyLabel !== null) return true;
         setConfirmFlushPrep(true);
         return true;

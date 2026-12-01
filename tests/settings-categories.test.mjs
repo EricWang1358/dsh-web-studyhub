@@ -105,3 +105,29 @@ test('home-3: every 「设置 › X」 in the app (ui/ and lib/) names a categor
     .flatMap(file => settingsPathsOf(readFileSync(file, 'utf8')).filter(({ first }) => !titles.has(first)).map(({ line, first }) => `${rel(file)}:${line} 设置 › ${first}`));
   assert.deepEqual(wrong, [], 'name the category the learner sees (设置 › 出题与笔记偏好), then the section if there is one (设置 › 资料解析与检索扩展 › PDF 转换)');
 });
+
+test('home-3 (README docs): every Settings › X / 设置 › X in README.md and README.zh-CN.md names a real settings category', () => {
+  const zhTitles = new Set([...SETTINGS_CATEGORIES.map(category => category.title), '模型']);
+  const localeDir = join(REPO_ROOT, 'ui', 'locales');
+  const catalogue = {};
+  for (const name of readdirSync(localeDir).filter((f) => /^en(?:\.[^.]+)?\.json$/.test(f)).sort()) {
+    Object.assign(catalogue, JSON.parse(readFileSync(join(localeDir, name), 'utf8')));
+  }
+  const enTitles = new Set([...SETTINGS_CATEGORIES.map(category => catalogue[category.title] || category.title), 'Models']);
+
+  const zhReadme = readFileSync(join(REPO_ROOT, 'README.zh-CN.md'), 'utf8');
+  const zhWrong = settingsPathsOf(zhReadme)
+    .filter(({ first }) => !zhTitles.has(first))
+    .map(({ line, first }) => `README.zh-CN.md:${line} 设置 › ${first}`);
+  assert.deepEqual(zhWrong, [], 'README.zh-CN.md must use live Settings category titles before any sub-section');
+
+  const enReadme = readFileSync(join(REPO_ROOT, 'README.md'), 'utf8');
+  const enWrong = [];
+  enReadme.split(/\r?\n/).forEach((line, index) => {
+    for (const match of line.matchAll(/\*\*Settings › ([^*›]+?)(?:\*\*| › )/g)) {
+      const first = match[1].trim();
+      if (!enTitles.has(first)) enWrong.push(`README.md:${index + 1} Settings › ${first}`);
+    }
+  });
+  assert.deepEqual(enWrong, [], 'README.md must use live English Settings category titles before any sub-section');
+});

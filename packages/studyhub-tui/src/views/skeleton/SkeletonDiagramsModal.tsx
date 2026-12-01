@@ -394,28 +394,29 @@ export const SkeletonDiagramsModal = memo(function SkeletonDiagramsModal({
       }
       if (loadingList) return;
       if (mode === 'inspect') {
-        if (input === 'b' || input === 'q') {
+        if ((input === 'b' || input === 'q') && !key.ctrl && !key.meta) {
           setMode('list');
-          return;
+          return true;
         }
-        if (input === 'd' && selectedDiagram && !busyRef.current) {
+        if (input === 'd' && !key.ctrl && !key.meta && selectedDiagram && !busyRef.current) {
           setConfirmRemoveOpen(true);
-          return;
+          return true;
         }
-        if (input === 'r') {
+        if (input === 'r' && !key.ctrl && !key.meta) {
           triggerRefresh();
+          return true;
         }
-        return;
+        return false;
       }
-      if (input === 'a') {
+      if (input === 'a' && !key.ctrl && !key.meta) {
         setAttachError('');
         setAttachField('path');
         setMode('attach');
-        return;
+        return true;
       }
-      if (input === 'd' && selectedDiagram && !busyRef.current) {
+      if (input === 'd' && !key.ctrl && !key.meta && selectedDiagram && !busyRef.current) {
         setConfirmRemoveOpen(true);
-        return;
+        return true;
       }
       if (input === 'r') {
         triggerRefresh();

@@ -1314,7 +1314,7 @@ export const AudioView: React.FC<ViewProps> = memo(function AudioView({
         setOverlay('import');
         return true;
       }
-      if (input === 'u') {
+      if (input === 'u' && !key.ctrl && !key.meta) {
         setSubtitleField('path');
         setOverlay('subtitle');
         return true;
