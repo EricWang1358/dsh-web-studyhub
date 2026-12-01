@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { StudyService } from '../lib/service.js';
+import { foldText } from '../lib/query-input.js';
 import { markdownToPlainText, plainExcerpt, searchLibraryContent } from '../lib/contexts/library/content-search.js';
 import { seedBookFixture, BOOK_COURSE } from './helpers/book-fixtures.mjs';
 import { loadUi } from './helpers/ui-module.mjs';
@@ -584,4 +585,174 @@ test('search.content indexes cloze.text and cloze.answers (value + accept), upda
     const res = await service.call('search.content', { query });
     assert.equal(res.groups.cards.find((h) => h.cardId === 'c-legacy-choice')?.prompt, 'Which planet is farthest from the Sun?');
   }
+});
+
+test('notes with missing or non-array cards (and states without decks) do not crash searchLibraryContent and remain searchable', async () => {
+  const state = {
+    courses: [{ id: 'c-phys', name: 'Physics', active: true }],
+    notes: [
+      {
+        id: 'note-no-cards',
+        title: 'Daily Recap Without Cards',
+        markdown: 'Detailed summary covering Helmholtz free energy and partition sums.',
+        daily: { course: 'Physics' },
+        status: 'draft',
+      },
+      {
+        id: 'note-null-cards',
+        title: 'Imported Note Null Cards',
+        cards: null,
+        body: 'Gibbs free energy determines spontaneity at constant pressure.',
+        status: 'draft',
+      },
+      {
+        id: 'note-bad-cards',
+        title: 'Corrupt Cards Field',
+        cards: 'not-an-array',
+        text: 'Fugacity coefficient adjusts ideal chemical potential.',
+        status: 'draft',
+      },
+    ],
+  };
+
+  const res1 = await searchLibraryContent(state, { query: 'Helmholtz', course: 'Physics' });
+  assert.equal(res1.groups.notes.length, 1);
+  assert.equal(res1.groups.notes[0].noteId, 'note-no-cards');
+  assert.equal(res1.groups.notes[0].course, 'Physics');
+  assert.ok(res1.groups.notes[0].snippet.includes('Helmholtz'));
+
+  const res2 = await searchLibraryContent(state, { query: 'Gibbs' });
+  assert.equal(res2.groups.notes.length, 1);
+  assert.equal(res2.groups.notes[0].noteId, 'note-null-cards');
+
+  const res3 = await searchLibraryContent(state, { query: 'Fugacity' });
+  assert.equal(res3.groups.notes.length, 1);
+  assert.equal(res3.groups.notes[0].noteId, 'note-bad-cards');
+});
+
+test('scoreCandidate picks earliest (bodyIndex, offset) across card fields and book paragraphs without jumping to later segments', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'study-earliest-body-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+
+  const bookDir = join(root, 'course-books', 'Physics');
+  await mkdir(bookDir, { recursive: true });
+  await writeFile(
+    join(bookDir, 'ch1-fields.md'),
+    [
+      '# Chapter One Overview',
+      '',
+      'Opening paragraph introduces classical mechanics and mentions alphaWave at a late offset.',
+      '',
+      'Middle filler paragraph without target terms.',
+      '',
+      'Here betaWave appears near the start of paragraph two.',
+    ].join('\n'),
+    'utf8',
+  );
+
+  const state = {
+    courses: [{ id: 'c-phys', name: 'Physics', active: true }],
+    sources: [],
+    decks: [
+      {
+        id: 'deck-phys',
+        title: 'Physics Multi-Field',
+        course: 'Physics',
+        cards: [
+          {
+            id: 'card-multi',
+            kind: 'flashcard',
+            topic: 'Waves',
+            prompt: 'In an extended discussion of wave mechanics, alphaWave appears after forty chars.',
+            answer: 'General wave equation.',
+            explanation: 'Note alphaWave and betaWave appear right at the start of explanation.',
+          },
+        ],
+      },
+    ],
+    notes: [],
+  };
+
+  // Multi-token query where token 1 hits paragraph 0 / prompt and token 2 hits paragraph 2 / explanation
+  const multiToken = await searchLibraryContent(state, { query: 'alphaWave betaWave' }, { root });
+  const cardHit = multiToken.groups.cards.find((h) => h.cardId === 'card-multi');
+  assert.ok(cardHit, 'multi-token card should match across prompt and explanation');
+  assert.ok(cardHit.snippet.includes('alphaWave'), `expected snippet from prompt (alphaWave), got: ${cardHit.snippet}`);
+  assert.equal(cardHit.snippet.includes('betaWave'), false, 'should not jump to later explanation field');
+
+  const bookHit = multiToken.groups.books.find((h) => h.chapterId === 'ch1-fields');
+  assert.ok(bookHit, 'multi-token book should match across paragraph 0 and paragraph 2');
+  assert.equal(bookHit.paragraphIndex, 0, 'earliest hit is in paragraph 0, not paragraph 2');
+  assert.ok(bookHit.snippet.includes('alphaWave'), `expected paragraph 0 snippet, got: ${bookHit.snippet}`);
+
+  // Boolean OR query (phrase === '') where alphaWave hits at offset > 40 in prompt/para 0 and offset ~5 in explanation/para 2
+  const orQuery = await searchLibraryContent(state, { query: 'alphaWave | betaWave' }, { root });
+  const orCardHit = orQuery.groups.cards.find((h) => h.cardId === 'card-multi');
+  assert.ok(orCardHit);
+  assert.ok(orCardHit.snippet.includes('forty chars'), `OR query must pick prompt (bodyIndex 0), got: ${orCardHit.snippet}`);
+
+  const orBookHit = orQuery.groups.books.find((h) => h.chapterId === 'ch1-fields');
+  assert.ok(orBookHit);
+  assert.equal(orBookHit.paragraphIndex, 0, 'OR query must keep paragraphIndex 0 even when paragraph 2 has smaller offset');
+});
+
+test('foldText preserves exact character-for-character output and length across ASCII, fullwidth, CJK, accented Latin, and Turkish İ', () => {
+  const cases = [
+    ['', ''],
+    [null, ''],
+    [undefined, ''],
+    ['Plain ASCII 123 XYZ', 'plain ascii 123 xyz'],
+    ['ＡＢＣ１２３', 'abc123'],
+    ['热力学第二定律与熵增', '热力学第二定律与熵增'],
+    ['Café Résumé NAÏVE ÀÁÂÃÄÅ', 'café résumé naïve àáâãäå'],
+    ['İstanbul İstatistik \u0130', 'İstanbul İstatistik \u0130'],
+    ['İstanbul ＡＢＣ１２３ Café 熵', 'İstanbul abc123 café 熵'],
+    ['ﬁ ㈱ 𝐀 \u{10400}', 'ﬁ ㈱ 𝐀 \u{10428}'],
+  ];
+  for (const [input, expected] of cases) {
+    const out = foldText(input);
+    assert.equal(out, expected, `foldText(${JSON.stringify(input)})`);
+    assert.equal(out.length, String(input ?? '').length, `length preserved for ${JSON.stringify(input)}`);
+  }
+});
+
+test('disk course-books/ respects course scoping (exact, trimmed, NFKC, uncategorised, sample) and reads nested chapters', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'study-disk-books-scope-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+
+  await mkdir(join(root, 'course-books', 'Thermodynamics', 'chapters'), { recursive: true });
+  await mkdir(join(root, 'course-books', 'Database Systems'), { recursive: true });
+  await mkdir(join(root, 'course-books', 'Sample Course'), { recursive: true });
+
+  await writeFile(join(root, 'course-books', 'loose.md'), '# Uncategorised Notes\n\nTopic quantumMarker in root.', 'utf8');
+  await writeFile(join(root, 'course-books', 'Thermodynamics', 'ch1.md'), '# Thermo Ch1\n\nTopic quantumMarker in thermo root.', 'utf8');
+  await writeFile(join(root, 'course-books', 'Thermodynamics', 'chapters', 'ch2.md'), '# Thermo Ch2\n\nTopic quantumMarker in chapters dir.', 'utf8');
+  await writeFile(join(root, 'course-books', 'Database Systems', 'db1.md'), '# DB Ch1\n\nTopic quantumMarker in database.', 'utf8');
+  await writeFile(join(root, 'course-books', 'Sample Course', 'samp.md'), '# Sample Ch1\n\nTopic quantumMarker in sample.', 'utf8');
+
+  const state = {
+    courses: [
+      { id: 'c-thermo', name: 'Thermodynamics', active: true },
+      { id: 'c-db', name: 'Database Systems', active: true },
+      { id: 'c-sample', name: 'Sample Course', active: true, sample: true },
+    ],
+    sources: [],
+    decks: [],
+    notes: [],
+  };
+
+  for (const course of ['Thermodynamics', '  Thermodynamics  ', 'Ｔｈｅｒｍｏｄｙｎａｍｉｃｓ']) {
+    const scoped = await searchLibraryContent(state, { query: 'quantumMarker', course }, { root });
+    assert.deepEqual(
+      scoped.groups.books.map((b) => b.chapterId).sort(),
+      ['ch1', 'ch2'],
+      `course=${JSON.stringify(course)} returns only Thermodynamics chapters`,
+    );
+  }
+
+  const uncat = await searchLibraryContent(state, { query: 'quantumMarker', course: '' }, { root });
+  assert.deepEqual(uncat.groups.books.map((b) => b.chapterId), ['loose']);
+
+  const all = await searchLibraryContent(state, { query: 'quantumMarker' }, { root });
+  assert.deepEqual(all.groups.books.map((b) => b.chapterId).sort(), ['ch1', 'ch2', 'db1', 'loose']);
 });
