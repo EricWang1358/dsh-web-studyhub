@@ -76,6 +76,7 @@ export function createRetrievalRuntimePorts({
   downloadPrefix = '',
   canInstallPlatform,
   startTimeoutMs = RETRIEVAL_START_TIMEOUT_MS,
+  extractZip,
 } = {}) {
   const resolvedDshHome = dshHome || resolveDshHome({ env, home });
   const retrievalDir = join(resolvedDshHome, 'study', 'retrieval');
@@ -86,6 +87,7 @@ export function createRetrievalRuntimePorts({
     dshHome: resolvedDshHome,
     ...(httpFetch ? { httpFetch } : {}),
     ...(downloadPrefix ? { downloadPrefix } : {}),
+    ...(extractZip ? { extractZip } : {}),
   });
   const resolvedCanInstall = resolveCanInstallFlag({
     canInstallPlatform, platform, arch, downloadPrefix, env,

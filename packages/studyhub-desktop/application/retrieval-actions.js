@@ -58,6 +58,7 @@ export function createRetrievalActionHandlers({ retrievalRuntime, forward }) {
       return retrievalRuntime.enrichStatus(answer.value);
     },
     'retrieval.extension.install': () => retrievalRuntime.install(),
+    'retrieval.extension.install.cancel': () => retrievalRuntime.cancelInstall(),
     'retrieval.extension.uninstall': () => retrievalRuntime.uninstall(),
     'retrieval.extension.restart': async (args) => {
       await retrievalRuntime.restart();

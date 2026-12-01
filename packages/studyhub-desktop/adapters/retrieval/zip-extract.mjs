@@ -20,6 +20,10 @@ function zipError(code, message) {
   return Object.assign(new Error(message), { code });
 }
 
+function throwIfAborted(signal) {
+  if (signal?.aborted) throw zipError('extension-install-cancelled', 'ZIP extraction cancelled');
+}
+
 async function readExactFromHandle(handle, length, position) {
   const buffer = Buffer.alloc(length);
   let offset = 0;
@@ -234,21 +238,27 @@ async function resolveEntryDataStart(source, entry, maxRemainingBytes) {
   return dataStart;
 }
 
-async function streamEntryToFile({ source, entry, targetPath, maxRemainingBytes }) {
+async function writeEmptyEntry(targetPath, expectedCrc, name) {
+  if ((expectedCrc >>> 0) !== 0) throw zipError('extension-extract', `ZIP CRC32 mismatch while extracting ${name}`);
+  const empty = await open(targetPath, 'w');
+  await empty.close();
+  return 0;
+}
+
+function assertExtractedIntegrity(entry, written, actualCrc) {
+  if (written !== entry.uncompressedSize) throw zipError('extension-extract', `ZIP size mismatch while extracting ${entry.name}`);
+  if ((actualCrc >>> 0) !== (entry.expectedCrc >>> 0)) {
+    throw zipError('extension-extract', `ZIP CRC32 mismatch while extracting ${entry.name}`);
+  }
+}
+
+async function streamEntryToFile({ source, entry, targetPath, maxRemainingBytes, signal }) {
+  throwIfAborted(signal);
   const dataStart = await resolveEntryDataStart(source, entry, maxRemainingBytes);
   const { compressedSize, uncompressedSize, method, expectedCrc, name } = entry;
-  if (compressedSize === 0 && uncompressedSize === 0) {
-    if ((expectedCrc >>> 0) !== 0) throw zipError('extension-extract', `ZIP CRC32 mismatch while extracting ${name}`);
-    const empty = await open(targetPath, 'w');
-    await empty.close();
-    return 0;
-  }
-  if (compressedSize === 0) {
-    throw zipError('extension-extract', `ZIP size mismatch while extracting ${name}`);
-  }
-  if (method !== 0 && method !== 8) {
-    throw zipError('extension-extract', `Unsupported ZIP compression method ${method} for ${name}`);
-  }
+  if (compressedSize === 0 && uncompressedSize === 0) return writeEmptyEntry(targetPath, expectedCrc, name);
+  if (compressedSize === 0) throw zipError('extension-extract', `ZIP size mismatch while extracting ${name}`);
+  if (method !== 0 && method !== 8) throw zipError('extension-extract', `Unsupported ZIP compression method ${method} for ${name}`);
 
   let written = 0;
   let actualCrc = 0;
@@ -260,13 +270,11 @@ async function streamEntryToFile({ source, entry, targetPath, maxRemainingBytes 
   const output = createWriteStream(targetPath);
   const streams = method === 8 ? [input, createInflateRaw(), verify, output] : [input, verify, output];
   try {
-    await pipeline(...streams);
-    if (written !== uncompressedSize) throw zipError('extension-extract', `ZIP size mismatch while extracting ${name}`);
-    if ((actualCrc >>> 0) !== (expectedCrc >>> 0)) {
-      throw zipError('extension-extract', `ZIP CRC32 mismatch while extracting ${name}`);
-    }
+    await (signal ? pipeline(...streams, { signal }) : pipeline(...streams));
+    assertExtractedIntegrity(entry, written, actualCrc);
   } catch (error) {
     await rm(targetPath, { force: true }).catch(() => {});
+    if (signal?.aborted) throw zipError('extension-install-cancelled', 'ZIP extraction cancelled');
     throw error;
   }
   return written;
@@ -280,12 +288,15 @@ async function streamEntryToFile({ source, entry, targetPath, maxRemainingBytes 
 export async function extractZipArchive(
   zipInput,
   destDir,
-  { maxEntries = DEFAULT_MAX_ENTRIES, maxExtractedBytes = DEFAULT_MAX_BYTES, platform = process.platform, chmodFile = chmod } = {}
+  { maxEntries = DEFAULT_MAX_ENTRIES, maxExtractedBytes = DEFAULT_MAX_BYTES, platform = process.platform, chmodFile = chmod, signal = null } = {}
 ) {
+  throwIfAborted(signal);
   const source = await openZipSource(zipInput);
   try {
+    throwIfAborted(signal);
     const { totalEntries, centralSize, centralOffset } = await readCentralDirectoryMeta(source);
     if (totalEntries > maxEntries) throw zipError('extension-extract', `ZIP archive has too many entries (${totalEntries})`);
+    throwIfAborted(signal);
     const cdBuf = centralSize > 0 ? await source.readAt(centralOffset, centralSize) : Buffer.alloc(0);
     const destRoot = resolve(destDir);
     await mkdir(destRoot, { recursive: true });
@@ -300,6 +311,7 @@ export async function extractZipArchive(
     let extractedBytes = 0;
     let fileCount = 0;
     for (let i = 0; i < totalEntries; i += 1) {
+      throwIfAborted(signal);
       const entry = readCentralEntry(cdBuf, cursor);
       cursor = entry.nextCursor;
       const { targetPath, isDir } = assertSafeTarget(destRoot, entry.name, entry.externalAttrs);
@@ -308,7 +320,7 @@ export async function extractZipArchive(
         continue;
       }
       await ensureDir(dirname(targetPath));
-      extractedBytes += await streamEntryToFile({ source, entry, targetPath, maxRemainingBytes: maxExtractedBytes - extractedBytes });
+      extractedBytes += await streamEntryToFile({ source, entry, targetPath, maxRemainingBytes: maxExtractedBytes - extractedBytes, signal });
       await applyEntryUnixMode(targetPath, entry, platform, chmodFile);
       fileCount += 1;
     }

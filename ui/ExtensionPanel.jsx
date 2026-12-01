@@ -3,7 +3,7 @@ import { ui, uiFormat } from './i18n.js';
 import { useInjectCss } from './shared.js';
 import { Button, ConfirmDialog, Hint, Icon, InlineMessage, ProgressBar, Select, Tooltip } from './components/index.js';
 import { usePolling } from './use-polling.js';
-import { indexProgress, restartDone, runInstall, runUninstall, startIndex } from './retrieval-extension-flow.js';
+import { cancelInstall, indexProgress, restartDone, runInstall, runUninstall, startIndex } from './retrieval-extension-flow.js';
 import { courseScopeLine, indexAction } from './index-scope.js';
 import css from './large-documents.css';
 import { refreshRetrievalStatus, setRetrievalStatus, useRetrievalStatus } from './retrieval-status.js';
@@ -53,7 +53,7 @@ function StartupWait({ desktop = false, desktopHost = false, refresh }) {
 
 /* Module-level single-flight store for extension install/update: survives tab & page switches so approval dialogs,
    in-flight progress, errors, and uninstall locking are never lost when the learner keeps studying. */
-const INITIAL_INSTALL_STATE = Object.freeze({ busy: false, error: '', approval: null, restart: false, done: false, boot: undefined });
+const INITIAL_INSTALL_STATE = Object.freeze({ busy: false, cancelling: false, cancelled: false, error: '', approval: null, restart: false, done: false, boot: undefined });
 let installState = INITIAL_INSTALL_STATE;
 let installInFlight = null;
 const installListeners = new Set();
@@ -70,26 +70,30 @@ export function resetExtensionInstallStore() {
 
 function startSharedExtensionInstall(call, approved, onStatus) {
   if (installInFlight) return installInFlight;
-  setInstallState({ busy: true, error: '' });
+  setInstallState({ busy: true, cancelling: false, cancelled: false, error: '' });
   installInFlight = (async () => {
     try {
       const result = await runInstall(call, approved);
       if (result.phase === 'approval') {
-        setInstallState({ busy: false, approval: result.pending });
+        setInstallState({ busy: false, cancelling: false, cancelled: false, approval: result.pending });
+        return result;
+      }
+      if (result.phase === 'cancelled') {
+        setInstallState({ busy: false, cancelling: false, cancelled: true, approval: null, error: '' });
         return result;
       }
       if (result.phase === 'error') {
-        setInstallState({ busy: false, approval: null, error: result.message });
+        setInstallState({ busy: false, cancelling: false, cancelled: false, approval: null, error: result.message });
         return result;
       }
-      setInstallState({ busy: false, approval: null, error: '', restart: result.restartRequired, done: true, boot: result.status?.boot });
+      setInstallState({ busy: false, cancelling: false, cancelled: false, approval: null, error: '', restart: result.restartRequired, done: true, boot: result.status?.boot });
       if (result.status) {
         setRetrievalStatus(result.status);
         onStatus?.(result.status);
       }
       return result;
     } catch (failure) {
-      setInstallState({ busy: false, approval: null, error: String(failure?.message || failure || '') });
+      setInstallState({ busy: false, cancelling: false, cancelled: false, approval: null, error: String(failure?.message || failure || '') });
       return { phase: 'error', message: String(failure?.message || failure || '') };
     } finally {
       installInFlight = null;
@@ -98,7 +102,15 @@ function startSharedExtensionInstall(call, approved, onStatus) {
   return installInFlight;
 }
 
-/** Install (or update) the extension: the approval step, the busy state, the error. Shared across mounts by panel and update notice. */
+async function cancelSharedExtensionInstall(call) {
+  if (!installState.busy || installState.cancelling || typeof call !== 'function') return { cancelled: false };
+  setInstallState({ cancelling: true });
+  const outcome = await cancelInstall(call);
+  if (!outcome.cancelled && installState.busy) setInstallState({ cancelling: false });
+  return outcome;
+}
+
+/** Install (or update) the extension: the approval step, the busy state, the cancel control, the error. Shared across mounts by panel and update notice. */
 function useExtensionInstall({ onStatus, initialApproval = null, initialDone = null }) {
   const { call } = useStudy();
   const shared = useSyncExternalStore(subscribeInstall, getInstallState, getInstallState);
@@ -106,18 +118,22 @@ function useExtensionInstall({ onStatus, initialApproval = null, initialDone = n
   const onStatusRef = useRef(onStatus);
   onStatusRef.current = onStatus;
   const install = approved => startSharedExtensionInstall(call, approved, next => onStatusRef.current?.(next));
+  const cancel = () => cancelSharedExtensionInstall(call);
   const setApproval = next => {
     setLocalApproval(next);
     setInstallState({ approval: next });
   };
   return {
     busy: shared.busy,
+    cancelling: shared.cancelling,
+    cancelled: shared.cancelled,
     error: shared.error,
     approval: shared.approval ?? localApproval,
     restart: shared.done ? shared.restart : !!initialDone?.restart,
     done: shared.done || !!initialDone,
     boot: shared.done ? shared.boot : initialDone?.boot,
     install,
+    cancel,
     setApproval,
   };
 }
@@ -187,8 +203,12 @@ export function ExtensionUpdateNotice({ status, onStatus, initialDone = null }) 
           <p>{ui('可能的原因：更新装进了这台电脑上的另一份 DSH 配置，这一份还是旧的；或者新版文件没有真正换上。点下面的按钮在这份 DSH 里重新安装。')}</p>
         </>}
       </InlineMessage>
-      {canUpdate && <div><Button variant="primary" icon="download" busy={flow.busy} disabled={flow.busy} onClick={() => flow.install()}>{flow.busy ? ui('正在更新…') : ui('重新安装检索扩展')}</Button></div>}
+      {canUpdate && <div className="extension-panel__progress-actions">
+        <Button variant="primary" icon="download" busy={flow.busy} disabled={flow.busy} onClick={() => flow.install()}>{flow.busy ? ui('正在更新…') : ui('重新安装检索扩展')}</Button>
+        {flow.busy && isDesktopApp && <Button size="sm" variant="quiet" busy={flow.cancelling} disabled={flow.cancelling} onClick={flow.cancel}>{flow.cancelling ? ui('正在取消…') : ui('取消')}</Button>}
+      </div>}
       {flow.busy && <Hint role="status">{busyHint}</Hint>}
+      {flow.cancelled && !flow.busy && !flow.error && <InlineMessage tone="info">{ui('已取消安装。')}</InlineMessage>}
       {flow.error && <>
         <InlineMessage boxed title={ui('没能完成')}>{flow.error}</InlineMessage>
         {diagRow(flow.error, () => extensionDiagnostic({ status, stage: 'update', code: 'extension-update-failed', error: flow.error }))}
@@ -211,8 +231,12 @@ export function ExtensionUpdateNotice({ status, onStatus, initialDone = null }) 
               ? uiFormat('这一版 StudyHub 带了更新过的检索扩展（已安装 {0}，新版 {1}）。更新后要完全退出 DSH 桌面版（包括托盘图标）后重新打开。', [extension.version, extension.expected])
               : uiFormat('这一版 StudyHub 带了更新过的检索扩展（已安装 {0}，新版 {1}）。更新后要重启 DSH。', [extension.version, extension.expected])}
       </InlineMessage>
-      {canUpdate && <div><Button variant="primary" icon="download" busy={flow.busy} disabled={flow.busy} onClick={() => flow.install()}>{flow.busy ? ui('正在更新…') : ui('更新检索扩展')}</Button></div>}
+      {canUpdate && <div className="extension-panel__progress-actions">
+        <Button variant="primary" icon="download" busy={flow.busy} disabled={flow.busy} onClick={() => flow.install()}>{flow.busy ? ui('正在更新…') : ui('更新检索扩展')}</Button>
+        {flow.busy && isDesktopApp && <Button size="sm" variant="quiet" busy={flow.cancelling} disabled={flow.cancelling} onClick={flow.cancel}>{flow.cancelling ? ui('正在取消…') : ui('取消')}</Button>}
+      </div>}
       {flow.busy && <Hint role="status">{busyHint}</Hint>}
+      {flow.cancelled && !flow.busy && !flow.error && <InlineMessage tone="info">{ui('已取消安装。')}</InlineMessage>}
       {flow.error && <>
         <InlineMessage boxed title={ui('没能完成')}>{flow.error}</InlineMessage>
         {diagRow(flow.error, () => extensionDiagnostic({ status, stage: 'update', code: 'extension-update-failed', error: flow.error }))}
@@ -332,7 +356,7 @@ function IndexBuilder({ status, courses, defaultCourse, onDone, initialPlan, ini
 export default function ExtensionPanel({ status, onStatus, courses = [], defaultCourse = '', document, initialApproval = null, initialPlan, initialRun }) {
   useInjectCss(css, 'study-large-documents');
   const { call, host } = useStudy();
-  const { busy, error, approval, done, install, setApproval } = useExtensionInstall({ onStatus, initialApproval });
+  const { busy, cancelling, cancelled, error, approval, done, install, cancel, setApproval } = useExtensionInstall({ onStatus, initialApproval });
   const [confirmRemove, setConfirmRemove] = useState(false);
   const extension = status?.extension;
   if (!status || !extension) return null;
@@ -363,7 +387,10 @@ export default function ExtensionPanel({ status, onStatus, courses = [], default
           ? ui('一次点击：下载并安装检索扩展，由 StudyHub 桌面版直接运行。不需要命令行，也不需要另装其他软件；组件较大，通常需要几分钟。')
           : ui('一次点击：下载检索扩展，由 DSH 自己安装并运行。不需要命令行，也不需要另装其他软件；会下载一些组件，通常几分钟。')}</p>
         <IndexNote />
-        <div><Button variant="primary" icon="download" busy={busy} onClick={() => install()}>{ui('安装检索扩展')}</Button></div>
+        <div className="extension-panel__progress-actions">
+          <Button variant="primary" icon="download" busy={busy} onClick={() => install()}>{ui('安装检索扩展')}</Button>
+          {busy && isDesktopApp && <Button size="sm" variant="quiet" busy={cancelling} disabled={cancelling} onClick={cancel}>{cancelling ? ui('正在取消…') : ui('取消')}</Button>}
+        </div>
         {busy && isDesktopApp && <Hint role="status">{ui('正在下载并安装检索扩展，通常需要几分钟。期间可以继续学习，不要关闭 StudyHub。')}</Hint>}
       </>}
       {extension.installed && (isDesktopApp || extension.canInstall) && <>
@@ -377,13 +404,17 @@ export default function ExtensionPanel({ status, onStatus, courses = [], default
         {running && reset?.pages > 0 && <InlineMessage tone="warning">{resetLine(reset)}</InlineMessage>}
         <ExtensionUpdateNotice status={status} onStatus={onStatus} />
       </>}
+      {cancelled && !busy && !error && !updatePrimaryShown && <InlineMessage tone="info">{ui('已取消安装。')}</InlineMessage>}
       {error && <>
         <InlineMessage boxed title={ui('没能完成')}>{error}</InlineMessage>
         {diagRow(error, () => extensionDiagnostic({ status, stage: 'install', code: 'extension-install-failed', error }))}
       </>}
       {running && <IndexBuilder status={status} courses={courses} defaultCourse={defaultCourse} document={document} demotePrimary={updatePrimaryShown} onDone={() => refresh()} initialPlan={initialPlan} initialRun={initialRun} />}
       {showStandaloneInstall && <>
-        <div><Button size="sm" variant="secondary" icon="download" busy={busy} onClick={() => install()}>{ui('独立安装到桌面版')}</Button></div>
+        <div className="extension-panel__progress-actions">
+          <Button size="sm" variant="secondary" icon="download" busy={busy} onClick={() => install()}>{ui('独立安装到桌面版')}</Button>
+          {busy && <Button size="sm" variant="quiet" busy={cancelling} disabled={cancelling} onClick={cancel}>{cancelling ? ui('正在取消…') : ui('取消')}</Button>}
+        </div>
         {busy && <Hint role="status">{ui('正在下载并安装检索扩展，通常需要几分钟。期间可以继续学习，不要关闭 StudyHub。')}</Hint>}
         <Hint>{ui('独立安装后不再依赖本机 DSH，已建索引和检索模型仍会保留。')}</Hint>
       </>}
