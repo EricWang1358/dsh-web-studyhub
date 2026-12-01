@@ -40,7 +40,7 @@ export default function PdfOriginal({ fileUrl, title, page, total, onPage, setti
     <PdfPageBar page={page} total={total} onPage={handlePage} zoom={native ? undefined : settings.zoom}
       onZoom={direction => onSettings({ zoom: direction ? stepZoom(settings.zoom, direction) : 1 })}>
       {!failed && !paged && <Tooltip layer content={ui(settings.native ? '一次画一页：翻页不重新载入，缩放不变，显示的就是面板问的那一页。' : '能在整份文件里查找、连续滚动；但每次翻页都会重新载入，缩放不保留。')}>
-        <Button variant="link" size="sm" onClick={toggleNative}>{ui(settings.native ? '回到单页视图' : '用浏览器的查看器')}</Button>
+        <Button variant="quiet" size="sm" onClick={toggleNative}>{ui(settings.native ? '回到单页视图' : '用浏览器的查看器')}</Button>
       </Tooltip>}
     </PdfPageBar>
     {failed && <InlineMessage tone="info">{paged ? pagedFailure(fileUrl) || ui('这份原文件现在打不开：它可能被移走或改动了。') : ui('这份文件在这里画不出来，已换成浏览器的查看器。')}</InlineMessage>}
