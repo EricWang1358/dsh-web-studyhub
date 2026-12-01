@@ -322,6 +322,7 @@ export default function Skeleton({ data, onPractice, focusId, onFocus, onOpenOut
           <input
             className="sk-search"
             type="search"
+            aria-label={ui("搜索主题或题组…")}
             placeholder={ui("搜索主题或题组…")}
             value={query}
             onChange={(e) => { setStale(false); setQuery(e.target.value); }}

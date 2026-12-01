@@ -692,7 +692,7 @@ export default function ExamCoachPage({
                       </div>
 
                       {f.defects?.length > 0 && (
-                        <div className="exam-coach-note exam-coach-note--warn">
+                        <div className="exam-coach-note exam-coach-note--warn" role="status">
                           {f.defects.map((d, i) => <div key={i}>{d.message}</div>)}
                         </div>
                       )}
@@ -1035,17 +1035,17 @@ export default function ExamCoachPage({
                         </div>
                       )}
                       {compiledPreview.built.deferredFamilies?.length > 0 && (
-                        <div className="exam-coach-note exam-coach-note--warn">
+                        <div className="exam-coach-note exam-coach-note--warn" role="status">
                           {uiFormat('考前压缩已延后（未降低保留项达标标准）：{0}', [compiledPreview.built.deferredFamilies.map((d) => d.title).join('、')])}
                         </div>
                       )}
                       {compiledPreview.built.uncalibratedFamilies?.length > 0 && (
-                        <div className="exam-coach-note exam-coach-note--warn">
+                        <div className="exam-coach-note exam-coach-note--warn" role="status">
                           {uiFormat('提示：还有 {0} 项考法没有完成全部三项核对。', [compiledPreview.built.uncalibratedFamilies.length])}
                         </div>
                       )}
                       {compiledPreview.built.shortfallWarnings?.map((warning, idx) => (
-                        <div key={idx} className="exam-coach-note exam-coach-note--warn">
+                        <div key={idx} className="exam-coach-note exam-coach-note--warn" role="status">
                           {localizeShortfallWarning(warning)}
                         </div>
                       ))}

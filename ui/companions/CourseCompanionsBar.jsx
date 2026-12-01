@@ -109,7 +109,7 @@ export default function CourseCompanionsBar({ course, data }) {
             </Button>
           )}
           {companions.length > 6 && (filtered.length > collapseCap || expanded) && (
-            <Button size="sm" variant="quiet" onClick={() => setExpanded(v => !v)}>
+            <Button size="sm" variant="quiet" aria-expanded={expanded} onClick={() => setExpanded(v => !v)}>
               {expanded ? ui('收起列表') : uiFormat('展开全部 {0} 节', [formatNumber(filtered.length)])}
             </Button>
           )}
