@@ -24,8 +24,8 @@
 
 | 终端尺寸 / 模式 | 主内容区 | 助手面板位置与尺寸 | 焦点策略 |
 | --- | --- | --- | --- |
-| 宽屏停靠（主区可用宽 ≥ 78 列） | 左侧 `columns - navW - dockW - 2` | 右侧停靠 `dockW = clamp(36..66, 46%)`，高 `bodyH` | `Ctrl+Space` 打开时不抢焦点，主区保持 `isActive=true` |
-| 窄屏停靠（主区可用宽 < 78 列） | 上方 58% 高度 | 下方 42% 高度（仍不遮挡题干） | 同上 |
+| 宽屏停靠（按含侧栏基准宽 `splitBasisW = columns - railW` ≥ 78 列，做题专注隐藏侧栏时不改变阈值） | 左侧 `columns - navW - dockW - 2` | 右侧停靠 `dockW = clamp(36..66, 46%)`，高 `bodyH` | `Ctrl+Space` 打开时不抢焦点，主区保持 `isActive=true` |
+| 窄屏停靠（基准宽 `splitBasisW` < 78 列） | 上方 58% 高度 | 下方 42% 高度（仍不遮挡题干） | 同上 |
 | `[F]` 全屏模式 | 隐藏侧栏与主区 | 占满 `columns - 2` × `bodyH` | 助手聚焦；`Esc` 退回分栏 |
 | 独立挂载默认尺寸 | — | `min(columns - 4, 120)` × `rows - 2` | — |
 
