@@ -133,7 +133,7 @@ export default function PracticeTip({ id, inline = false, onClose, onShown }) {
         const readingLink = [...area.querySelectorAll('.reading-source')].find(visible);
         if (readingLink) {
           const lr = readingLink.getBoundingClientRect();
-          spot = tipSpot({ anchor: { ...at, left: Math.max(at.left, lr.right + 12 * scale) }, ...origin, ...where });
+          spot = tipSpot({ anchor: { left: Math.max(at.left, lr.right + 12 * scale), top: at.top, right: at.right, bottom: at.bottom }, ...origin, ...where });
         }
       }
       const bar = scope.querySelector('.question-toolbar'), tools = bar?.querySelector('.question-tools');

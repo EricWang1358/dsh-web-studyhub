@@ -1490,9 +1490,6 @@
       .question-meta:has(.question-live-mastery) > span:first-child {
         flex: 1 0 100%;
       }
-      .question-meta > div {
-        flex-wrap: nowrap;
-      }
       .question-meta > div > span {
         max-width: 120px;
       }

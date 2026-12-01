@@ -102,14 +102,14 @@ async function seedLibrary(root) {
   service.dispose?.();
 }
 
-async function openContext(browser, { width, height, theme }) {
+async function openContext(browser, { width, height, theme = 'light' }) {
   const context = await browser.newContext({ viewport: { width, height }, locale: 'zh-CN', colorScheme: theme });
-  await context.addInitScript(([t]) => {
+  await context.addInitScript(() => {
     localStorage.setItem('study-ui-language', 'zh');
-    localStorage.setItem('study-theme', t);
+    localStorage.setItem('study-theme', 'auto');
     localStorage.setItem('study-autopilot', 'off');
     localStorage.removeItem('study-practice-tips');
-  }, [theme]);
+  });
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (err) => errors.push(String(err)));
@@ -138,13 +138,16 @@ test('#1969: review card header, post-answer hierarchy, wrong-choice restraint, 
     await rm(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   });
 
-  // ── 1 & 2. Choice question answered wrong (1440 light & dark) + card header & sticky bar ──
+  // ── 1, 2 & 3. Choice question answered wrong (1 context reused for 1440 light, 1440 dark, and 420 stuck-bar/header) ──
   const desktopSnapshots = {};
-  for (const theme of ['light', 'dark']) {
+  let narrowSnapshot = null;
+  let choiceErrors = [];
+  {
     const snap = await previewCall(server, 'snapshot', {});
     for (const r of snap.runs || []) await previewCall(server, 'review.end', { runId: r.id });
     await previewCall(server, 'review.start', { deckId: 'deck-choice', mode: 'path', fresh: true, ordered: true });
-    const { context, page, errors } = await openContext(browser, { width: 1440, height: 900, theme });
+    const { context, page, errors } = await openContext(browser, { width: 1440, height: 900, theme: 'light' });
+    choiceErrors = errors;
     try {
       await page.goto(server.url);
       await page.locator('[data-usage="home.start"]').first().click({ timeout: 30000 });
@@ -154,9 +157,10 @@ test('#1969: review card header, post-answer hierarchy, wrong-choice restraint, 
       await page.locator('.practice-tip').waitFor({ state: 'visible', timeout: 10000 });
       await page.locator('[data-practice-tip-ring]').waitFor({ state: 'visible', timeout: 10000 });
 
-      desktopSnapshots[theme] = {
-        errors,
-        data: await page.evaluate(() => {
+      for (const theme of ['light', 'dark']) {
+        await page.emulateMedia({ colorScheme: theme });
+        await page.locator(`.study-app[data-theme="${theme}"]`).waitFor({ timeout: 5000 });
+        desktopSnapshots[theme] = await page.evaluate(() => {
           const host = document.querySelector('.study-app');
           const resolveToken = (prop, token) => {
             const probe = document.createElement('div');
@@ -248,60 +252,20 @@ test('#1969: review card header, post-answer hierarchy, wrong-choice restraint, 
             gapPostMoreToLearning: Math.round(learningRect.top - postMoreRect.bottom),
             borderTopCount,
           };
-        }),
-      };
-    } finally {
-      await context.close();
-    }
-  }
+        });
+      }
 
-  await t.test('1. post-answer explanation removes stacked borders, aligns inline ask, and separates PostAnswerDetails from LearningActions', () => {
-    for (const theme of ['light', 'dark']) {
-      const { data: desktop, errors } = desktopSnapshots[theme];
-      const tag = `1440 ${theme}`;
-      assert.ok(desktop.overflow <= 0, `${tag}: no horizontal overflow (${desktop.overflow})`);
-      assert.ok(desktop.inlineAskDelta <= 2, `${tag}: 还有疑问？就地追问 aligns with 理解这道题 left edge (delta=${desktop.inlineAskDelta}px)`);
-      assert.equal(desktop.stickyStuck, false, `${tag}: sticky bar is not stuck when card fits`);
-      assert.equal(desktop.stickyBg, 'rgba(0, 0, 0, 0)', `${tag}: non-stuck sticky bar has transparent background (${desktop.stickyBg})`);
-      assert.equal(desktop.stickyBorderTop, '0px', `${tag}: non-stuck sticky bar draws no top border`);
-      assert.ok(desktop.borderTopCount <= 2, `${tag}: post-answer area keeps <= 2 horizontal hairlines (got ${desktop.borderTopCount})`);
-      assert.equal(desktop.postMoreOpen, false, `${tag}: PostAnswerDetails starts collapsed`);
-      assert.ok(desktop.gapPostMoreToLearning >= 12, `${tag}: clear gap between closed PostAnswerDetails and LearningActions (${desktop.gapPostMoreToLearning}px)`);
-      assert.deepEqual(errors, [], `${tag}: no page errors`);
-    }
-  });
-
-  await t.test('2. wrong-choice state drops full-sentence strikethrough, softens tip ring, and keeps practice tip off card bottom border', () => {
-    for (const theme of ['light', 'dark']) {
-      const { data: desktop, errors } = desktopSnapshots[theme];
-      const tag = `1440 ${theme}`;
-      assert.equal(desktop.wrongTextDeco, 'none', `${tag}: wrong choice sentence drops line-through`);
-      assert.notEqual(desktop.wrongTextColor, desktop.badOnPaper, `${tag}: wrong choice sentence avoids high-saturation --bad full-sentence red`);
-      assert.ok(desktop.hasWrongLetter && desktop.hasWrongState, `${tag}: wrong choice keeps option mark and 你的选择 verdict`);
-      assert.notEqual(desktop.ringOutlineStyle, 'dashed', `${tag}: tip ring drops dashed outline`);
-      assert.notEqual(desktop.ringOutlineColor, desktop.infoInk, `${tag}: tip ring drops steel-blue --info-ink`);
-      assert.ok(desktop.tipClearOfCardBottom, `${tag}: practice tip (${desktop.tipTop}..${desktop.tipBottom}) does not overlap card bottom border (${desktop.cardBottom})`);
-      assert.deepEqual(errors, [], `${tag}: no page errors`);
-    }
-  });
-
-  await t.test('3. card header demotes .question-live-mastery and compacts 420px into <= 2 rows', async () => {
-    for (const theme of ['light', 'dark']) {
-      const { data: desktop } = desktopSnapshots[theme];
-      assert.equal(desktop.masteryBorderWidth, '0px', `1440 ${theme}: .question-live-mastery drops pill border`);
-      assert.equal(desktop.masteryBg, 'rgba(0, 0, 0, 0)', `1440 ${theme}: .question-live-mastery drops pill background`);
-    }
-    const snap = await previewCall(server, 'snapshot', {});
-    for (const r of snap.runs || []) await previewCall(server, 'review.end', { runId: r.id });
-    await previewCall(server, 'review.start', { deckId: 'deck-choice', mode: 'path', fresh: true, ordered: true });
-    const { context, page, errors } = await openContext(browser, { width: 420, height: 900, theme: 'light' });
-    try {
-      await page.goto(server.url);
-      await page.locator('[data-usage="home.start"]').first().click({ timeout: 30000 });
-      await page.locator('.options .option', { hasText: '一定没有到达服务端' }).click({ timeout: 20000 });
-      await page.locator('.next-due').waitFor({ timeout: 15000 });
-
-      const narrow = await page.evaluate(() => {
+      // Resize same answered choice page to 420×900 light to verify compact <= 2-row header AND stuck-bar opaque styling
+      await page.emulateMedia({ colorScheme: 'light' });
+      await page.locator('.study-app[data-theme="light"]').waitFor({ timeout: 5000 });
+      await page.setViewportSize({ width: 420, height: 900 });
+      await page.evaluate(() => {
+        const scroller = document.querySelector('.study-app main') || document.querySelector('.study-app');
+        if (scroller) scroller.scrollTop = 0;
+        document.querySelector('.question-card')?.scrollIntoView({ block: 'start', behavior: 'instant' });
+      });
+      await page.locator('.review-sticky-bar[data-stuck]').waitFor({ timeout: 5000 });
+      narrowSnapshot = await page.evaluate(() => {
         const meta = document.querySelector('.question-meta');
         const metaRect = meta.getBoundingClientRect();
         const items = [
@@ -316,34 +280,80 @@ test('#1969: review card header, post-answer hierarchy, wrong-choice restraint, 
           const mid = (r.top + r.bottom) / 2;
           if (!rows.some((y) => Math.abs(y - mid) < 12)) rows.push(mid);
         }
+        const stickyBar = document.querySelector('.review-sticky-bar');
+        const stickyCs = getComputedStyle(stickyBar);
         return {
           rowCount: rows.length,
           height: Math.round(metaRect.height),
           overflow: document.documentElement.scrollWidth - window.innerWidth,
+          stickyStuck: stickyBar.hasAttribute('data-stuck'),
+          stickyBg: stickyCs.backgroundColor,
+          stickyBorderTop: stickyCs.borderTopWidth,
         };
       });
-      assert.ok(narrow.overflow <= 0, `420px: no horizontal overflow (${narrow.overflow})`);
-      assert.ok(narrow.rowCount <= 2, `420px: .question-meta compacts into <= 2 rows (got ${narrow.rowCount} rows, height ${narrow.height}px)`);
-      assert.ok(narrow.height <= 74, `420px: .question-meta height stays compact (${narrow.height}px)`);
-      assert.deepEqual(errors, [], '420px: no page errors');
     } finally {
       await context.close();
     }
+  }
+
+  await t.test('1. post-answer explanation removes stacked borders, aligns inline ask, and separates PostAnswerDetails from LearningActions', () => {
+    for (const theme of ['light', 'dark']) {
+      const desktop = desktopSnapshots[theme];
+      const tag = `1440 ${theme}`;
+      assert.ok(desktop.overflow <= 0, `${tag}: no horizontal overflow (${desktop.overflow})`);
+      assert.ok(desktop.inlineAskDelta <= 2, `${tag}: 还有疑问？就地追问 aligns with 理解这道题 left edge (delta=${desktop.inlineAskDelta}px)`);
+      assert.equal(desktop.stickyStuck, false, `${tag}: sticky bar is not stuck when card fits`);
+      assert.equal(desktop.stickyBg, 'rgba(0, 0, 0, 0)', `${tag}: non-stuck sticky bar has transparent background (${desktop.stickyBg})`);
+      assert.equal(desktop.stickyBorderTop, '0px', `${tag}: non-stuck sticky bar draws no top border`);
+      assert.ok(desktop.borderTopCount <= 2, `${tag}: post-answer area keeps <= 2 horizontal hairlines (got ${desktop.borderTopCount})`);
+      assert.equal(desktop.postMoreOpen, false, `${tag}: PostAnswerDetails starts collapsed`);
+      assert.ok(desktop.gapPostMoreToLearning >= 12, `${tag}: clear gap between closed PostAnswerDetails and LearningActions (${desktop.gapPostMoreToLearning}px)`);
+    }
+    assert.deepEqual(choiceErrors, [], 'choice page: no page errors');
+  });
+
+  await t.test('2. wrong-choice state drops full-sentence strikethrough, softens tip ring, and keeps practice tip off card bottom border', () => {
+    for (const theme of ['light', 'dark']) {
+      const desktop = desktopSnapshots[theme];
+      const tag = `1440 ${theme}`;
+      assert.equal(desktop.wrongTextDeco, 'none', `${tag}: wrong choice sentence drops line-through`);
+      assert.notEqual(desktop.wrongTextColor, desktop.badOnPaper, `${tag}: wrong choice sentence avoids high-saturation --bad full-sentence red`);
+      assert.ok(desktop.hasWrongLetter && desktop.hasWrongState, `${tag}: wrong choice keeps option mark and 你的选择 verdict`);
+      assert.notEqual(desktop.ringOutlineStyle, 'dashed', `${tag}: tip ring drops dashed outline`);
+      assert.notEqual(desktop.ringOutlineColor, desktop.infoInk, `${tag}: tip ring drops steel-blue --info-ink`);
+      assert.ok(desktop.tipClearOfCardBottom, `${tag}: practice tip (${desktop.tipTop}..${desktop.tipBottom}) does not overlap card bottom border (${desktop.cardBottom})`);
+    }
+  });
+
+  await t.test('3. card header demotes .question-live-mastery, compacts 420px into <= 2 rows, and stuck sticky bar paints opaque surface + hairline', () => {
+    for (const theme of ['light', 'dark']) {
+      const desktop = desktopSnapshots[theme];
+      assert.equal(desktop.masteryBorderWidth, '0px', `1440 ${theme}: .question-live-mastery drops pill border`);
+      assert.equal(desktop.masteryBg, 'rgba(0, 0, 0, 0)', `1440 ${theme}: .question-live-mastery drops pill background`);
+    }
+    assert.ok(narrowSnapshot.overflow <= 0, `420px: no horizontal overflow (${narrowSnapshot.overflow})`);
+    assert.ok(narrowSnapshot.rowCount <= 2, `420px: .question-meta compacts into <= 2 rows (got ${narrowSnapshot.rowCount} rows, height ${narrowSnapshot.height}px)`);
+    assert.ok(narrowSnapshot.height <= 74, `420px: .question-meta height stays compact (${narrowSnapshot.height}px)`);
+    assert.equal(narrowSnapshot.stickyStuck, true, '420px: sticky bar carries data-stuck when stuck over scrolled card');
+    assert.notEqual(narrowSnapshot.stickyBg, 'rgba(0, 0, 0, 0)', `420px: stuck sticky bar paints opaque surface (${narrowSnapshot.stickyBg})`);
+    assert.equal(narrowSnapshot.stickyBorderTop, '1px', `420px: stuck sticky bar draws 1px top hairline (${narrowSnapshot.stickyBorderTop})`);
   });
 
   await t.test('4. flashcard 0–5 grading uses restrained colors, single-line gaps at 1440px, and drops dotted tip underline', async () => {
-    for (const theme of ['light', 'dark']) {
-      const snap = await previewCall(server, 'snapshot', {});
-      for (const r of snap.runs || []) await previewCall(server, 'review.end', { runId: r.id });
-      await previewCall(server, 'review.start', { deckId: 'deck-flash', mode: 'flashcard', fresh: true, ordered: true });
-      const { context, page, errors } = await openContext(browser, { width: 1440, height: 900, theme });
-      try {
-        await page.goto(server.url);
-        await page.locator('[data-usage="home.start"]').first().click({ timeout: 30000 });
-        await page.locator('.flashcard').waitFor({ timeout: 20000 });
-        await page.locator('.flip-control').click();
-        await page.locator('.grade-scale .grade').first().waitFor({ timeout: 15000 });
+    const snap = await previewCall(server, 'snapshot', {});
+    for (const r of snap.runs || []) await previewCall(server, 'review.end', { runId: r.id });
+    await previewCall(server, 'review.start', { deckId: 'deck-flash', mode: 'flashcard', fresh: true, ordered: true });
+    const { context, page, errors } = await openContext(browser, { width: 1440, height: 900, theme: 'light' });
+    try {
+      await page.goto(server.url);
+      await page.locator('[data-usage="home.start"]').first().click({ timeout: 30000 });
+      await page.locator('.flashcard').waitFor({ timeout: 20000 });
+      await page.locator('.flip-control').click();
+      await page.locator('.grade-scale .grade').first().waitFor({ timeout: 15000 });
 
+      for (const theme of ['light', 'dark']) {
+        await page.emulateMedia({ colorScheme: theme });
+        await page.locator(`.study-app[data-theme="${theme}"]`).waitFor({ timeout: 5000 });
         const grading = await page.evaluate(() => {
           const host = document.querySelector('.study-app');
           const resolveColor = (token) => {
@@ -387,10 +397,10 @@ test('#1969: review card header, post-answer hierarchy, wrong-choice restraint, 
           assert.equal(item.lines, 1, `${tag}: grade-gap "${item.text}" fits cleanly on 1 line at 1440px (got ${item.lines} lines)`);
         }
         assert.equal(grading.gapsTipDecoLine, 'none', `${tag}: .grade-gaps-tip drops dotted underline`);
-        assert.deepEqual(errors, [], `${tag}: no page errors`);
-      } finally {
-        await context.close();
       }
+      assert.deepEqual(errors, [], 'flashcard 1440: no page errors');
+    } finally {
+      await context.close();
     }
   });
 });
