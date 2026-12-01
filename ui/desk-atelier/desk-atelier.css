@@ -39,6 +39,14 @@
       text-overflow: ellipsis;
       white-space: nowrap;
     }
+    .desk-atelier__play.is-playing {
+      background: var(--bg-selected);
+      border-color: var(--line-strong);
+      color: var(--text);
+    }
+    .desk-atelier__play.is-playing:hover:not(:disabled) {
+      border-color: color-mix(in srgb, var(--text) 24%, var(--line-strong));
+    }
     .desk-atelier__notice {
       margin: 0;
     }
@@ -87,7 +95,7 @@
       width: 100%;
       min-height: 0;
       padding: var(--space-1-5) var(--space-2);
-      border: 1px solid var(--line-soft);
+      border: 1px solid transparent;
       border-radius: var(--radius-sm);
       background: color-mix(in srgb, var(--text) 2%, transparent);
       color: var(--text-dim);
@@ -96,15 +104,14 @@
     }
     .desk-atelier__preset:hover:not(:disabled) {
       background: var(--bg-hover);
-      border-color: var(--line);
+      border-color: var(--line-soft);
       color: var(--text);
     }
     .desk-atelier__preset.is-selected,
     .desk-atelier__preset[aria-pressed="true"] {
       background: var(--bg-selected);
-      border-color: var(--line-strong);
+      border-color: var(--line);
       color: var(--text);
-      box-shadow: var(--shadow-item);
     }
     .desk-atelier__preset-copy {
       display: flex;
@@ -135,10 +142,8 @@
       grid-template-columns: auto minmax(0, 1fr) 2.5rem;
       align-items: center;
       gap: var(--space-2);
-      padding: var(--space-1-5) var(--space-2-5);
-      border: 1px solid var(--line-soft);
-      border-radius: var(--radius-sm);
-      background: var(--bg-sunken);
+      padding: var(--space-1) 0 var(--space-2);
+      border-bottom: 1px solid var(--line-soft);
     }
     .desk-atelier__master-label {
       display: inline;
@@ -227,20 +232,20 @@
     .desk-atelier__mood {
       min-height: 0;
       padding: var(--space-1) var(--space-2);
-      border: 1px solid var(--line-soft);
+      border: 1px solid transparent;
       background: transparent;
-      color: var(--text-dim);
+      color: var(--text-muted);
       font-size: var(--fs-sm);
     }
     .desk-atelier__mood:hover:not(:disabled) {
       background: var(--bg-hover);
-      border-color: var(--line);
+      border-color: var(--line-soft);
       color: var(--text);
     }
     .desk-atelier__mood.is-selected,
     .desk-atelier__mood[aria-pressed="true"] {
       background: var(--bg-selected);
-      border-color: var(--line-strong);
+      border-color: var(--line);
       color: var(--text);
       font-weight: var(--fw-medium);
     }

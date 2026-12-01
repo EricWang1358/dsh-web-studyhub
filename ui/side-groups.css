@@ -50,17 +50,18 @@
     }
     .nav-fold__chevron {
       flex: none;
-      width: 7px;
-      height: 7px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
       margin-left: auto;
-      margin-right: var(--space-1);
-      border-right: 1.5px solid currentColor;
-      border-bottom: 1.5px solid currentColor;
-      transform: translateX(-2px) rotate(-45deg);
-      transition: transform var(--dur) var(--ease-out);
+      color: var(--text-muted);
+      transition: transform var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
+    }
+    .nav-fold__toggle:hover:not(:disabled) .nav-fold__chevron {
+      color: var(--text);
     }
     .nav-fold__toggle[aria-expanded="true"] .nav-fold__chevron {
-      transform: translateY(-2px) rotate(45deg);
+      transform: rotate(90deg);
     }
     /* The one attention dot: a badge on the icon's top-right corner. It sits inside the icon's box, so it takes no room from the label, and a
        ring of the sidebar's own background cuts it out of the glyph it overlaps. Its reason is the first line of the row's Tooltip. */
@@ -82,5 +83,10 @@
        wrapper would shrink the row to its text and set rows side by side. */
     .side-nav .nav-tip,
     .sidebar-bottom .nav-tip { display: block; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :is(.study-app, .study-seat) {
+      .nav-fold__chevron { transition: none; }
+    }
   }
 }

@@ -100,8 +100,9 @@ export default function DeskAtelierPanel({ onToggleChime } = {}) {
           <p className="desk-atelier__sub">{subtitle}</p>
         </div>
         <Button
-          variant={state.playing ? 'secondary' : 'primary'}
+          variant="secondary"
           size="sm"
+          className={'desk-atelier__play' + (state.playing ? ' is-playing' : '')}
           icon={state.playing ? 'stop' : 'audio'}
           onClick={() => toggleSoundscape()}
         >

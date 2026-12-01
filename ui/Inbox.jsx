@@ -39,39 +39,51 @@ function Preview({ m }) {
 function Letter({ m, now, onOpen, onToggleRead, onUndo, close }) {
   const { busy } = useStudy();
   const tone = inboxTone(m.kind);
+  const baseId = React.useId();
+  const tipId = `${baseId}-tip`;
+  const metaId = `${baseId}-meta`;
+  const bodyId = `${baseId}-body`;
   return (
-    <>
-      <Tooltip layer interactive group="mailbox" outside=".mailbox__panel" placement="left-start" anchorClassName="mailbox__tip" className="mailbox-preview" content={<Preview m={m} />}>
-      <Button variant="surface"
-        type="button"
-        className={"mailbox__item" + (m.read ? "" : " is-unread")}
-        data-letter-id={m.id}
-        lock={busy}
-        aria-disabled={m.missing || undefined}
-        onClick={() => {
-          if (busy || m.missing) return;
-          close();
-          onOpen(m);
-        }}
-      >
-        <span className="mailbox__top">
-          {!m.read && <span className="sh-visually-hidden">{ui("未读")}</span>}
-          <Badge className="mailbox__badge" tone={tone} size="sm" icon={tone === "error" || tone === "warning"}>{ui(m.label)}</Badge>
-          {m.count > 1 && <span className="mailbox__multi">{`×${m.count}`}</span>}
-          <small className="mailbox__deck">{m.deckTitle}</small>
-          <small className="mailbox__time">{formatAgo(m.at, now)}</small>
-        </span>
-        <span className="mailbox__prompt">{m.missing ? ui(inboxMissingPrompt(m.kind)) : m.prompt}</span>
-        {m.detail && <span className="mailbox__detail">{m.detail}</span>}
-      </Button>
-      </Tooltip>
-      <div className="mailbox__row-actions">
-        <Button size="sm" variant="quiet" className="mailbox__read-toggle" lock={busy}
-          onClick={() => onToggleRead?.(m)}>{m.read ? ui("标为未读") : ui("标为已读")}</Button>
-        {m.canRevert && onUndo && <Button variant="link" size="sm" className="mailbox__undo"
-          lock={busy} onClick={() => onUndo(m)}>{ui("回退这次改题")}</Button>}
+    <Tooltip id={tipId} layer interactive group="mailbox" outside=".mailbox__panel" placement="left-start" anchorClassName="mailbox__tip" className="mailbox-preview" content={<Preview m={m} />}>
+      <div className={"mailbox__entry" + (m.read ? "" : " is-unread") + (m.missing ? " is-missing" : "")}>
+        <Button variant="surface"
+          type="button"
+          className={"mailbox__item" + (m.read ? "" : " is-unread")}
+          data-letter-id={m.id}
+          aria-labelledby={`${metaId} ${bodyId}`}
+          aria-describedby={tipId}
+          lock={busy}
+          aria-disabled={m.missing || undefined}
+          onClick={() => {
+            if (busy || m.missing) return;
+            close();
+            onOpen(m);
+          }}
+        >
+          <span id={bodyId} className="mailbox__body">
+            <span className="mailbox__prompt">{m.missing ? ui(inboxMissingPrompt(m.kind)) : m.prompt}</span>
+            {m.detail && <span className="mailbox__detail">{m.detail}</span>}
+          </span>
+        </Button>
+        <div className="mailbox__top">
+          <span id={metaId} className="mailbox__meta">
+            {!m.read && <span className="sh-visually-hidden">{ui("未读")} </span>}
+            <Badge className="mailbox__badge" tone={tone} size="sm" icon={tone === "error" || tone === "warning"}>{ui(m.label)}</Badge>
+            {m.count > 1 && <span className="mailbox__multi">{`×${m.count}`}</span>}
+            <small className="mailbox__deck">{m.deckTitle}</small>
+            <small className="mailbox__time">{formatAgo(m.at, now)}</small>
+          </span>
+          <span className="mailbox__actions">
+            {m.canRevert && onUndo && (
+              <Button variant="quiet" size="sm" className="mailbox__undo"
+                lock={busy} onClick={() => onUndo(m)}>{ui("回退这次改题")}</Button>
+            )}
+            <Button size="sm" variant="quiet" className="mailbox__read-toggle" lock={busy}
+              onClick={() => onToggleRead?.(m)}>{m.read ? ui("标为未读") : ui("标为已读")}</Button>
+          </span>
+        </div>
       </div>
-    </>
+    </Tooltip>
   );
 }
 
@@ -164,7 +176,7 @@ export default function Inbox({ inbox, onOpen, onReadAll, onToggleRead, onUndo, 
           <div className="mailbox__head">
             <strong>{ui("信箱")}</strong>
             <small className="mailbox__sub">{unread ? uiFormat("{0} 条未读", [unread]) : ui("都看过了")}</small>
-            <Button variant="link" size="sm" className="mailbox__read-all" disabled={!unread} onClick={onReadAll}>{ui("全部已读")}</Button>
+            <Button variant="quiet" size="sm" className="mailbox__read-all" disabled={!unread} onClick={onReadAll}>{ui("全部已读")}</Button>
           </div>
           {readError && <InlineMessage tone="error" className="mailbox__error">{uiFormat("没能标为已读：{0}", [readError])}</InlineMessage>}
           {items.length ? (
