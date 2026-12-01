@@ -13,6 +13,7 @@ import { createFakeModel, FAKE_MODEL_ROUTE } from "./fake-model.mjs";
 import { cleanEffortPreference, withEffortState } from "../lib/reasoning-effort.js";
 import { createFakeRetrievalTools } from "./fake-retrieval.mjs";
 import { createFakeExtension } from "./fake-extension.mjs";
+import { formatRuntimeError, isValidPort } from "../lib/runtime/process-errors.js";
 
 const repoRoot = fileURLToPath(new URL("../", import.meta.url));
 const SESSION_ID = "study-preview";
@@ -26,7 +27,7 @@ export function previewOptions(argv = process.argv, env = process.env) {
     libraryRoot: resolve(library || resolve(repoRoot, "output/preview-library")),
     // Global study files (notebooks, board, audio settings) never default to ~/.dsh.
     home: resolve(env.DSH_HOME?.trim() || resolve(repoRoot, "output/preview-home")),
-    port: Number(env.PORT || 4178),
+    port: env.PORT === undefined ? 4178 : (isValidPort(env.PORT) ? Number(String(env.PORT).trim()) : Number.NaN),
     model: env.STUDY_API_KEY ? { apiKey: env.STUDY_API_KEY, baseUrl: env.STUDY_BASE_URL, model: env.STUDY_MODEL }
       : env.STUDY_FAKE_MODEL ? "fake" : null,
     fakeLatencyMs: Number(env.STUDY_FAKE_LATENCY_MS || 900),
@@ -121,12 +122,45 @@ function previewHost({ createHostHandler, servicesForHost, unverifiedModelStatus
   async function call(action, args = {}) {
     if (action !== "binding.get" && action !== "binding.set") return handle("call", { sessionId: SESSION_ID, action, args });
     try { return { ok: true, value: action === "binding.set" ? await choose(args) : await view() }; }
-    catch (error) { return { ok: false, error: { code: "STUDY_ERROR", message: localizeAppMessage(error.message, args.uiLanguage || "zh") } }; }
+    catch (error) { return { ok: false, error: { code: "STUDY_ERROR", message: localizeAppMessage(formatRuntimeError(error, { fallback: "Binding failed" }), args.uiLanguage || "zh") } }; }
   }
   return { call, dispose: async () => { for (const dispose of disposers.reverse()) await dispose(); } };
 }
 
-const shell = (token) => `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Study · DSH</title><link rel="stylesheet" href="/app.css"><body style="margin:0;background:#161412"><div id="root" style="height:100dvh"></div><script>window.STUDY_TOKEN=${JSON.stringify(token)}</script><script src="/app.js"></script></body></html>`;
+const BOOT_FALLBACK_SCRIPT = [
+  "(function(){",
+  "function show(detail){",
+  "var r=document.getElementById('root');",
+  "if(!r||(r.childNodes.length&&!r.querySelector('[data-study-boot-error]')))return;",
+  "r.textContent='';",
+  "var wrap=document.createElement('div');",
+  "wrap.setAttribute('data-study-boot-error','1');",
+  "wrap.style.cssText='min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;background:#161412;color:#f3eee8;font:14px/1.6 system-ui,-apple-system,sans-serif';",
+  "var card=document.createElement('div');",
+  "card.style.cssText='max-width:480px;width:100%;padding:20px 24px;border-radius:12px;background:#221f1c;border:1px solid #3a3530';",
+  "var title=document.createElement('h2');",
+  "title.style.cssText='margin:0 0 8px;font-size:16px';",
+  "title.textContent='预览页面启动失败 / Preview failed to start';",
+  "var hint=document.createElement('p');",
+  "hint.style.cssText='margin:0 0 12px;color:#cfc7be';",
+  "hint.textContent='请先运行 npm run build 构建前端资源，或刷新页面重试。 / Run \"npm run build\" to build UI assets, then reload.';",
+  "var msg=document.createElement('p');",
+  "msg.style.cssText='margin:0 0 16px;padding:10px 12px;border-radius:8px;background:#161412;color:#e6a29a;font-family:monospace;font-size:12px;word-break:break-word';",
+  "msg.textContent=String(detail||'Unknown boot error').slice(0,240);",
+  "var btn=document.createElement('button');",
+  "btn.type='button';",
+  "btn.style.cssText='padding:8px 14px;border-radius:8px;border:1px solid #4e4740;background:#2f2a25;color:#f3eee8;cursor:pointer';",
+  "btn.textContent='重新加载 / Reload';",
+  "btn.addEventListener('click',function(){location.reload();});",
+  "card.append(title,hint,msg,btn);wrap.append(card);r.append(wrap);",
+  "}",
+  "window.__studyBootFail=show;",
+  "window.addEventListener('error',function(e){show(e&&e.message?e.message:'Script error during preview boot');});",
+  "window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;show(r&&r.message?r.message:String(r||'Unhandled rejection during preview boot'));});",
+  "})();",
+].join("");
+
+const shell = (token) => `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Study · DSH</title><link rel="stylesheet" href="/app.css"><body style="margin:0;background:#161412"><div id="root" style="height:100dvh"></div><script>window.STUDY_TOKEN=${JSON.stringify(token)};${BOOT_FALLBACK_SCRIPT}</script><script src="/app.js" onerror="window.__studyBootFail&&window.__studyBootFail('Failed to load /app.js (run npm run build first)')"></script></body></html>`;
 
 async function readBody(req) {
   let body = "";
@@ -134,8 +168,19 @@ async function readBody(req) {
     body += chunk;
     if (body.length > MAX_RESTORE_REQUEST_BYTES) throw new Error("Request too large");
   }
-  const payload = JSON.parse(body);
-  if (body.length > MAX_REQUEST_BYTES && payload?.action !== "restore") throw new Error("Request too large");
+  let payload;
+  try {
+    payload = JSON.parse(body);
+  } catch {
+    throw new Error("Invalid JSON request body");
+  }
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    throw new Error("Request body must be a JSON object");
+  }
+  if (payload.args !== undefined && (!payload.args || typeof payload.args !== "object" || Array.isArray(payload.args))) {
+    throw new Error("Request args must be a JSON object");
+  }
+  if (body.length > MAX_REQUEST_BYTES && payload.action !== "restore") throw new Error("Request too large");
   return payload;
 }
 
@@ -147,78 +192,115 @@ async function readBody(req) {
  */
 export async function createPreviewServer({ libraryRoot, port = 4178, model = null, home, fakeLatencyMs = 900, efforts = [], retrieval = null, coverage = null, runtimePilot = null,
   distDir = resolve(repoRoot, "dist") } = {}) {
+  if (!isValidPort(port)) {
+    throw new RangeError(`Invalid port "${port}": expected an integer between 0 and 65535`);
+  }
+  const listenPort = Number(String(port).trim());
   const hostModule = await import("../lib/host.js");
   const workspaceRoot = resolve(libraryRoot || resolve(repoRoot, "output/preview-library"));
   const homeDir = resolve(home || resolve(repoRoot, "output/preview-home"));
   await mkdir(homeDir, { recursive: true });
   const previousHome = process.env.DSH_HOME;
+  const restoreHome = () => {
+    if (process.env.DSH_HOME === homeDir) {
+      if (previousHome === undefined) delete process.env.DSH_HOME;
+      else process.env.DSH_HOME = previousHome;
+    }
+  };
   process.env.DSH_HOME = homeDir;
-  await mkdir(workspaceRoot, { recursive: true });
-  // A binding file saved by DSH in this folder would choose the library instead of --library.
-  if (await access(join(workspaceRoot, ".dsh-study-binding.json")).then(() => true, () => false))
-    console.warn(`[study-preview] ${join(workspaceRoot, ".dsh-study-binding.json")} (saved by DSH) chooses the library; pass another --library to preview this folder itself.`);
-  const token = randomBytes(24).toString("hex");
-  const host = previewHost(hostModule, workspaceRoot, previewModel(model, fakeLatencyMs), efforts, retrieval, coverage, runtimePilot);
-  let actualPort = port;
-  const json = (res, status, value) => res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" })
-    .end(JSON.stringify(value));
-  const server = createServer(async (req, res) => {
-    try {
-      if (req.headers.host !== `127.0.0.1:${actualPort}` && req.headers.host !== `localhost:${actualPort}`) {
-        res.writeHead(403).end();
-        return;
-      }
-      if (req.method === "POST" && req.url === "/api/call") {
-        if (req.headers["x-study-token"] !== token) {
+  let host = null;
+  let server = null;
+  let actualPort = listenPort;
+  try {
+    await mkdir(workspaceRoot, { recursive: true });
+    // A binding file saved by DSH in this folder would choose the library instead of --library.
+    if (await access(join(workspaceRoot, ".dsh-study-binding.json")).then(() => true, () => false))
+      console.warn(`[study-preview] ${join(workspaceRoot, ".dsh-study-binding.json")} (saved by DSH) chooses the library; pass another --library to preview this folder itself.`);
+    const token = randomBytes(24).toString("hex");
+    host = previewHost(hostModule, workspaceRoot, previewModel(model, fakeLatencyMs), efforts, retrieval, coverage, runtimePilot);
+    const json = (res, status, value) => {
+      if (res.headersSent || res.writableEnded || res.destroyed) return;
+      res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" })
+        .end(JSON.stringify(value));
+    };
+    server = createServer(async (req, res) => {
+      try {
+        if (req.headers.host !== `127.0.0.1:${actualPort}` && req.headers.host !== `localhost:${actualPort}`) {
           res.writeHead(403).end();
           return;
         }
-        const { action, args = {} } = await readBody(req);
-        if (typeof action !== "string") throw new Error("An action is required");
-        const result = await host.call(action, args);
-        if (result.ok) json(res, 200, { ok: true, value: result.value });
-        else json(res, 400, { ok: false, error: result.error?.message || "Study request failed", code: result.error?.code });
-        return;
+        if (req.method === "POST" && req.url === "/api/call") {
+          if (req.headers["x-study-token"] !== token) {
+            res.writeHead(403).end();
+            return;
+          }
+          const { action, args = {} } = await readBody(req);
+          if (typeof action !== "string" || !action.trim()) throw new Error("An action is required");
+          const result = await host.call(action, args);
+          if (result.ok) json(res, 200, { ok: true, value: result.value });
+          else json(res, 400, { ok: false, error: formatRuntimeError(result.error, { fallback: "Study request failed", includeCode: false }), code: result.error?.code });
+          return;
+        }
+        if (req.method !== "GET") {
+          res.writeHead(405).end();
+          return;
+        }
+        if (req.url === "/favicon.ico") {
+          res.writeHead(204).end();
+          return;
+        }
+        if (req.url === "/" || req.url === "/index.html") {
+          res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" }).end(shell(token));
+          return;
+        }
+        if (!["/app.js", "/app.css"].includes(req.url)) {
+          res.writeHead(404).end();
+          return;
+        }
+        const assetName = req.url.slice(1);
+        let body;
+        try {
+          body = await readFile(resolve(distDir, assetName));
+        } catch (err) {
+          if (err?.code === "ENOENT") {
+            res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" })
+              .end(`Asset ${assetName} not found. Run "npm run build" first.`);
+            return;
+          }
+          throw err;
+        }
+        res.writeHead(200, { "Content-Type": req.url.endsWith(".js") ? "text/javascript; charset=utf-8" : "text/css; charset=utf-8", "Cache-Control": "no-store" })
+          .end(body);
+      } catch (e) {
+        if (!res.headersSent && !res.writableEnded && !res.destroyed) {
+          json(res, 400, { ok: false, error: formatRuntimeError(e, { fallback: "Request failed" }) });
+        }
       }
-      if (req.method !== "GET") {
-        res.writeHead(405).end();
-        return;
-      }
-      if (req.url === "/favicon.ico") {
-        res.writeHead(204).end();
-        return;
-      }
-      if (req.url === "/" || req.url === "/index.html") {
-        res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" }).end(shell(token));
-        return;
-      }
-      if (!["/app.js", "/app.css"].includes(req.url)) {
-        res.writeHead(404).end();
-        return;
-      }
-      res.writeHead(200, { "Content-Type": req.url.endsWith(".js") ? "text/javascript" : "text/css", "Cache-Control": "no-store" })
-        .end(await readFile(resolve(distDir, req.url.slice(1))));
-    } catch (e) {
-      json(res, 400, { ok: false, error: e.message });
+    });
+    await new Promise((done, fail) => {
+      server.once("error", fail);
+      server.listen(listenPort, "127.0.0.1", () => { server.off("error", fail); done(); });
+    });
+    actualPort = server.address().port;
+    let closing;
+    return {
+      url: `http://127.0.0.1:${actualPort}`, token, port: actualPort, libraryRoot: workspaceRoot, home: homeDir,
+      close: () => closing ||= (async () => {
+        await new Promise((done) => { server.close(() => done()); server.closeAllConnections?.(); });
+        await host.dispose();
+        restoreHome();
+      })(),
+    };
+  } catch (error) {
+    if (server?.listening) {
+      try { await new Promise((done) => { server.close(() => done()); server.closeAllConnections?.(); }); } catch { /* ignore */ }
     }
-  });
-  await new Promise((done, fail) => {
-    server.once("error", fail);
-    server.listen(port, "127.0.0.1", () => { server.off("error", fail); done(); });
-  });
-  actualPort = server.address().port;
-  let closing;
-  return {
-    url: `http://127.0.0.1:${actualPort}`, token, port: actualPort, libraryRoot: workspaceRoot, home: homeDir,
-    close: () => closing ||= (async () => {
-      await new Promise((done) => { server.close(() => done()); server.closeAllConnections?.(); });
-      await host.dispose();
-      if (process.env.DSH_HOME === homeDir) {
-        if (previousHome === undefined) delete process.env.DSH_HOME;
-        else process.env.DSH_HOME = previousHome;
-      }
-    })(),
-  };
+    if (host) {
+      try { await host.dispose(); } catch { /* ignore */ }
+    }
+    restoreHome();
+    throw error;
+  }
 }
 
 /** One authenticated action against a running preview (journeys, seeding). */
