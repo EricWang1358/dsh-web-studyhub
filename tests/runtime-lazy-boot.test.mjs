@@ -55,7 +55,7 @@ test('cold import of builtins.js and service.js stays under module budget and sk
         hasReviewStart,
       }));
     } finally {
-      rmSync(root, { recursive: true, force: true });
+      rmSync(root, { recursive: true, force: true, maxRetries: 6, retryDelay: 50 });
     }
   `);
 
@@ -150,7 +150,7 @@ test('unified desktop shell and runtime tool entrypoints stay under cold-import 
 
 test('synchronous describe/capabilities/hasAction expose full contract before any context is lazily loaded', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'study-lazy-sync-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 6, retryDelay: 50 }));
   const runtime = createStudyRuntime(root);
   t.after(() => runtime.dispose());
 
@@ -202,7 +202,7 @@ test('synchronous describe/capabilities/hasAction expose full contract before an
 
 test('first action loads only needed context(s), records telemetry, and deduplicates concurrent loads', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'study-lazy-first-call-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 6, retryDelay: 50 }));
   const runtime = createStudyRuntime(root);
   t.after(() => runtime.dispose());
 
@@ -248,7 +248,7 @@ test('coverage.recover during first snapshot does not pull generation job-family
         diag,
       }));
     } finally {
-      rmSync(root, { recursive: true, force: true });
+      rmSync(root, { recursive: true, force: true, maxRetries: 6, retryDelay: 50 });
     }
   `);
 
@@ -276,7 +276,7 @@ test('coverage.recover during first snapshot does not pull generation job-family
 
 test('cross-context mutate() works when target context has never been called before', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'study-lazy-mutate-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 6, retryDelay: 50 }));
   const runtime = createStudyRuntime(root);
   t.after(() => runtime.dispose());
 
@@ -404,7 +404,7 @@ test('JobRegistry.registerLazy supports sync has/kinds, async resolve dedup, err
 
 test('lazy job submit and restore load only the requested job kind and record jobsLoaded', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'study-lazy-job-submit-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 6, retryDelay: 50 }));
 
   // Test via StudyRuntime.registerLazyJob with both submit and restore paths
   const runtime = new StudyRuntime(root);
@@ -510,7 +510,7 @@ test('lazy built-in job submission loads only the requested job definition and r
         loadedCordis: [...loaded].some(u => u.includes('@deepseek-ai/cordis')),
       }));
     } finally {
-      rmSync(root, { recursive: true, force: true });
+      rmSync(root, { recursive: true, force: true, maxRetries: 6, retryDelay: 50 });
     }
   `);
 
@@ -523,7 +523,7 @@ test('lazy built-in job submission loads only the requested job definition and r
 
 test('action manifest stays 100% in sync with every built-in context module', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'study-lazy-parity-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 6, retryDelay: 50 }));
   const runtime = createStudyRuntime(root);
   t.after(() => runtime.dispose());
 
@@ -548,6 +548,84 @@ test('action manifest stays 100% in sync with every built-in context module', as
     courses: () => import('../lib/contexts/courses/index.js'),
   };
 
+  // Collect all extra built-in operations added outside each context's createOperations()
+  const [
+    { createWorkflowSkeleton },
+    { createWorkflowTeaching },
+    { createWorkflowGuide },
+    { createBankOperations },
+    { createAudioOperations },
+    { materialsSchemas },
+    { translationSchemas },
+    { annotationSchemas },
+    { markSchemas },
+    { readingSchemas },
+    { selectionSchemas },
+    { translationJobSchemas },
+    { blueprintJobSchemas },
+    { courseOutlineJobSchemas },
+    { courseBookJobSchemas },
+    { courseBookAiJobSchemas },
+    { answerCardJobSchemas },
+    { companionJobSchemas },
+    { courseOrganizeJobSchemas },
+  ] = await Promise.all([
+    import('../lib/workflow-skeleton.js'),
+    import('../lib/workflow-teaching.js'),
+    import('../lib/workflow-guide.js'),
+    import('../lib/contexts/bank/index.js'),
+    import('../lib/contexts/audio/index.js'),
+    import('../lib/contexts/materials/contracts.js'),
+    import('../lib/contexts/materials/translation-contracts.js'),
+    import('../lib/contexts/materials/annotation-contracts.js'),
+    import('../lib/contexts/materials/mark-contracts.js'),
+    import('../lib/contexts/materials/reading-contracts.js'),
+    import('../lib/contexts/generation/schemas.js'),
+    import('../lib/contexts/generation/translation-contracts.js'),
+    import('../lib/contexts/generation/blueprint/contracts.js'),
+    import('../lib/contexts/generation/outline/contracts.js'),
+    import('../lib/contexts/generation/book/contracts.js'),
+    import('../lib/contexts/generation/book-ai/contracts.js'),
+    import('../lib/contexts/generation/answer-card/contracts.js'),
+    import('../lib/contexts/generation/companion/contracts.js'),
+    import('../lib/contexts/generation/course-organize/contracts.js'),
+  ]);
+
+  const wfWorker = { store: {} };
+  const wfOutline = createWorkflowSkeleton(wfWorker, runtime.work);
+  const wfTeaching = createWorkflowTeaching(wfWorker, runtime.work, wfOutline);
+  const wfGuide = createWorkflowGuide(wfWorker, runtime.work, { ...wfOutline, ...wfTeaching });
+  const bankOps = createBankOperations();
+  const audioOps = createAudioOperations(root, runtime.work);
+
+  const extraOpsByDomain = {
+    materials: [
+      ...Object.keys({ ...materialsSchemas, ...translationSchemas, ...annotationSchemas, ...markSchemas, ...readingSchemas }).map((k) => k.replace(/^materials\./, '')),
+      'sources.ingest', 'book.aiWrite', 'attachments.export', 'attachments.import', 'attachments.prune',
+    ],
+    bank: [...Object.keys(bankOps), 'material.links.list'],
+    authoring: ['validate'],
+    study: [
+      ...['active', 'start', 'get', 'report', 'answer', 'next', 'followup', 'submit', 'assess'].map((n) => `oral.${n}`),
+      'assist.commit', 'assist.job',
+    ],
+    notes: ['note.daily.letter'],
+    coach: ['coach.activity', 'coach.idle', 'coach.flush', 'coach.queue'],
+    workflows: Object.keys({ ...wfOutline.workflowSkeletonHandlers, ...wfTeaching.workflowTeachingHandlers, ...wfGuide.workflowGuideHandlers }),
+    audio: [...Object.keys(audioOps), 'recover', 'settings.resolved'],
+    generation: [
+      ...Object.keys(selectionSchemas),
+      ...Object.keys(translationJobSchemas),
+      ...Object.keys(blueprintJobSchemas),
+      ...Object.keys(courseOutlineJobSchemas),
+      ...Object.keys(courseBookJobSchemas),
+      ...Object.keys(courseBookAiJobSchemas),
+      ...Object.keys(answerCardJobSchemas),
+      ...Object.keys(companionJobSchemas),
+      ...Object.keys(courseOrganizeJobSchemas),
+    ],
+  };
+
   for (const [id, load] of Object.entries(contextImports)) {
     const mod = await load();
     const decl = mod.createOperations?.({
@@ -557,17 +635,22 @@ test('action manifest stays 100% in sync with every built-in context module', as
       state: {},
       worker: { sessions: runtime.liveSessions, uploads: {} },
     }) || { handlers: {}, mutations: {} };
-    const expected = [...Object.keys(decl.handlers || {}), ...Object.keys(decl.mutations || {})];
+    const expected = new Set([
+      'state.read',
+      ...Object.keys(decl.handlers || {}),
+      ...Object.keys(decl.mutations || {}),
+      ...(extraOpsByDomain[id] || []),
+    ]);
     const registered = byId.get(id);
     assert.ok(registered, `missing domain ${id}`);
-    for (const action of expected) {
-      assert.ok(registered.has(action), `manifest missing ${id} action: ${action}`);
-    }
+    assert.deepEqual(
+      [...registered.keys()].sort(),
+      [...expected].sort(),
+      `bidirectional manifest mismatch for domain ${id}`,
+    );
   }
 
   // Verify bank & audio API schemas match their source modules exactly
-  const { createBankOperations } = await import('../lib/contexts/bank/index.js');
-  const bankOps = createBankOperations();
   for (const [name, op] of Object.entries(bankOps)) {
     const desc = byId.get('bank').get(name);
     assert.ok(desc, `missing bank API op ${name}`);
@@ -575,8 +658,6 @@ test('action manifest stays 100% in sync with every built-in context module', as
     assert.deepEqual(desc.input, op.input);
   }
 
-  const { createAudioOperations } = await import('../lib/contexts/audio/index.js');
-  const audioOps = createAudioOperations(root, runtime.work);
   for (const [name, op] of Object.entries(audioOps)) {
     const desc = byId.get('audio').get(name);
     assert.ok(desc, `missing audio API op ${name}`);
