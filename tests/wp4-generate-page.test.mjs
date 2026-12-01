@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import { build } from "esbuild";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { readAppSource } from "./helpers/app-source.mjs";
+import { click, loadInteractiveUi, textOf, withBrowserGlobals } from "./helpers/react-harness.mjs";
 
 // D1 / P09 / P14: 创建题组 leads with generating from the learner's materials,
 // keeps JSON import as the second entry, and gates generation on a usable model
@@ -116,7 +116,111 @@ test("the English page has no Chinese UI text", () => {
 });
 
 test("the app opens 创建题组 on generating from materials and keeps form defaults in one place", async () => {
-  const app = await readAppSource();
-  assert.match(app, /\[genSource, setGenSource\] = useState\(["']files["']\)/);
-  assert.match(app, /GENERATION_DEFAULTS/);
+  const appUi = await loadInteractiveUi(`
+    export { default as App } from './ui/App.jsx';
+    export { default as Generate } from './ui/Generate.jsx';
+    export { GENERATION_DEFAULTS } from './ui/generation-status.js';
+    export { DIFFICULTIES, LEARNER_LEVELS, NOTATION_CHOICES } from './ui/generate-form.js';
+    export { appearanceStore } from './ui/use-appearance.js';
+    export { setUiLanguage } from './ui/i18n.js';
+  `);
+  const { App, Generate: AppGenerate, GENERATION_DEFAULTS, DIFFICULTIES, LEARNER_LEVELS, NOTATION_CHOICES, appearanceStore, setUiLanguage: setAppLanguage } = appUi.exports;
+  setAppLanguage("zh");
+  const store = new Map();
+  const prevStorage = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  const prevRaf = globalThis.requestAnimationFrame;
+  const prevCancelRaf = globalThis.cancelAnimationFrame;
+  const root = "/tmp/wp4-generate-app-test";
+  const snapshot = {
+    root,
+    fingerprint: "fp-wp4-generate",
+    revision: 1,
+    contexts: ["system", "bank", "study", "materials", "authoring", "generation"],
+    courses: [{ id: "c-db", name: "数据库" }],
+    focus: { mode: "class", course: "数据库", courseId: "c-db", courses: [{ name: "数据库" }] },
+    sources,
+    decks: [{ id: "d1", title: "数据库基础", course: "数据库", count: 3, available: 3, archived: false }],
+    drafts: [],
+    runs: [],
+    jobs: [],
+    settings: {},
+    model: { ready: true, label: "DeepSeek" },
+  };
+  const call = async (action) => {
+    if (action === "binding.get") return { root, provider: "", model: "" };
+    if (action === "snapshot") return snapshot;
+    if (action === "usage.frequency.status") return { enabled: false, paused: false };
+    if (action === "board.get") return { revision: 1, columns: [], cards: {} };
+    if (action === "dailyPlan.get") return { date: "2026-10-03", tasks: [], budgetMinutes: 30 };
+    if (action === "notebooks.list") return { notebooks: [] };
+    return {};
+  };
+
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: {
+      getItem: (key) => store.get(key) ?? null,
+      setItem: (key, value) => store.set(key, String(value)),
+      removeItem: (key) => store.delete(key),
+    },
+  });
+  globalThis.requestAnimationFrame = () => 0;
+  globalThis.cancelAnimationFrame = () => {};
+
+  try {
+    appearanceStore.update({ motion: "reduced" });
+    await withBrowserGlobals(async () => {
+      const mounted = appUi.mount(() => appUi.React.createElement(App, { call, host: {} }));
+      try {
+        await mounted.flush(10);
+
+        const generateNav = mounted.find((node) => node.type === "button" && node.props?.["data-tour"] === "nav-generate");
+        assert.ok(generateNav, "sidebar renders the 创建题组 nav button");
+        await mounted.act(() => click(generateNav));
+        await mounted.flush(8);
+
+        assert.ok(mounted.find((node) => node.props?.["data-usage-area"] === "generate"), "App navigated to 创建题组");
+
+        const fromSourcesBtn = mounted.find((node) => node.type === "button" && node.props?.["data-tour"] === "generate-from-sources");
+        const fromJsonBtn = mounted.find((node) => node.type === "button" && node.props?.["data-tour"] === "generate-json");
+        assert.ok(fromSourcesBtn, "用资料出题 button renders on 创建题组");
+        assert.equal(String(fromSourcesBtn.props["aria-pressed"]), "true", "用资料出题 is active by default");
+        assert.equal(String(fromJsonBtn?.props["aria-pressed"]), "false", "导入 JSON 题组 is inactive by default");
+
+        const activeSegLabel = (tourId) => {
+          const row = mounted.find((node) => node.props?.["data-tour"] === tourId);
+          assert.ok(row, `renders form row ${tourId}`);
+          const active = mounted.find((node) => node.type === "button" && String(node.props?.["aria-pressed"]) === "true", row);
+          assert.ok(active, `renders an active segmented button in ${tourId}`);
+          return textOf(active).trim();
+        };
+
+        assert.equal(activeSegLabel("generate-difficulty"), DIFFICULTIES.find((item) => item.value === GENERATION_DEFAULTS.difficulty).label);
+        assert.equal(activeSegLabel("generate-learner-level"), LEARNER_LEVELS.find((item) => item.value === GENERATION_DEFAULTS.learnerLevel).label);
+        assert.equal(activeSegLabel("generate-notation"), NOTATION_CHOICES.find((item) => item.value === GENERATION_DEFAULTS.notation).label);
+        assert.equal(activeSegLabel("generate-language"), "中文");
+
+        const focusInput = mounted.find((node) => node.type === "textarea" && node.props?.id === "generate-focus");
+        assert.equal(focusInput?.props?.value, GENERATION_DEFAULTS.focus);
+        const roleInput = mounted.find((node) => node.type === "input" && node.props?.id === "generate-role");
+        assert.equal(roleInput?.props?.value, GENERATION_DEFAULTS.role);
+
+        const generateView = mounted.find((node) => node.type === AppGenerate);
+        assert.ok(generateView, "App renders Generate inside 创建题组");
+        for (const [key, expected] of Object.entries(GENERATION_DEFAULTS)) {
+          assert.deepEqual(generateView.props.gen[key], expected, `initial form field "${key}" matches GENERATION_DEFAULTS`);
+        }
+      } finally {
+        mounted.unmount();
+      }
+    });
+  } finally {
+    appearanceStore.reset();
+    if (prevStorage) Object.defineProperty(globalThis, "localStorage", prevStorage);
+    else delete globalThis.localStorage;
+    if (prevRaf === undefined) delete globalThis.requestAnimationFrame;
+    else globalThis.requestAnimationFrame = prevRaf;
+    if (prevCancelRaf === undefined) delete globalThis.cancelAnimationFrame;
+    else globalThis.cancelAnimationFrame = prevCancelRaf;
+  }
 });
