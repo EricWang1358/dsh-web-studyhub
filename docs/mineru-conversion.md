@@ -10,7 +10,7 @@ MinerU conversion belongs to the **StudyHub · Audio** component. When that comp
 
 ## One-click install
 
-Open **Settings › PDF conversion (MinerU)** and click **One-click install**. That is the whole setup. The same card also appears inside the import dialog when you pick a PDF and MinerU is not ready yet, so you can install it there without leaving the dialog.
+Open **Settings › Material parsing and retrieval › PDF conversion (MinerU)** and click **One-click install**. That is the whole setup. The same card also appears inside the import dialog when you pick a PDF and MinerU is not ready yet, so you can install it there without leaving the dialog.
 
 The install runs six steps, one after the other. The card shows the step in hand ("Step 2 of 6: Prepare Python"), a progress bar, the last line the step printed and the list of steps:
 
@@ -135,7 +135,7 @@ When `MINERU_BIN` is set, or `mineru` is on the search path, StudyHub uses it an
 Off by default. Nothing is uploaded until you turn it on and confirm.
 
 1. Create a token on the API management page of mineru.net (the API documentation is at `https://mineru.net/apiManage/docs`). A token is valid for 90 days; after that, create a new one and paste it again.
-2. In **Settings › PDF conversion (MinerU)**, choose **Cloud (uploads file)** under **Conversion mode** and paste the token under **Cloud API Key**. Saving checks it with one request that carries no document. Leave **Endpoint URL (baseUrl)** empty for MinerU official (`https://mineru.net/api/v4`), or enter a MinerU-compatible third-party endpoint.
+2. In **Settings › Material parsing and retrieval › PDF conversion (MinerU)**, choose **Cloud (uploads file)** under **Conversion mode** and paste the token under **Cloud API Key**. Saving checks it with one request that carries no document. Leave **Endpoint URL (baseUrl)** empty for MinerU official (`https://mineru.net/api/v4`), or enter a MinerU-compatible third-party endpoint.
 3. The first time you start a cloud conversion, a dialog names the endpoint the PDF goes to. Nothing is uploaded until you click **Confirm upload and start**. The consent holds for that endpoint only (a different URL asks again); **Withdraw upload consent** in Settings removes it.
 
 The import dialog has the same **Conversion mode** switch for one PDF, and **Local (default)** is always one click away.
