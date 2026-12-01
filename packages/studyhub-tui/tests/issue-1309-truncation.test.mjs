@@ -105,6 +105,11 @@ function createInkHarness(element, { cols = 120, rows = 30 } = {}) {
   };
 }
 
+/** The card draws its own key strip only when the shell footer (which lists the same keys) is switched off. */
+function showCardKeyStrip() {
+  useTuiStore.setState((s) => ({ preferences: { ...s.preferences, showKeyHints: false } }));
+}
+
 function resetStore({ language = 'zh', asciiMode = false, snapshot = null, desktopConfig = null, binding = null } = {}) {
   useTuiStore.setState({
     page: 'review',
@@ -343,6 +348,7 @@ describe('#1309 text truncation & code wrapping regressions', () => {
       ['zh', true, '按?看全部', '你的作答'],
     ]) {
       resetStore({ language, asciiMode });
+      showCardKeyStrip();
       const h80 = createInkHarness(
         React.createElement(ReviewView, {
           host: mockHost,
@@ -369,6 +375,7 @@ describe('#1309 text truncation & code wrapping regressions', () => {
 
     // 150-col wide viewport
     resetStore({ language: 'zh', asciiMode: false });
+    showCardKeyStrip();
     const h150 = createInkHarness(
       React.createElement(ReviewView, {
         host: mockHost,

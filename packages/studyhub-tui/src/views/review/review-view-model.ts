@@ -278,13 +278,15 @@ export function buildReviewFooterHints(params: {
       base.push({ key: 'Space/Enter', label: t(lang, '翻卡', 'Flip') });
     }
   } else if (needsRating) {
-    base.push({ key: '0-5', label: t(lang, 'FSRS评分', 'Rate 0-5') });
+    base.push({ key: '0-5', label: t(lang, '评分', 'Rate') });
   } else if (!canSelfReport) {
     base.push({ key: 'Enter / .', label: t(lang, '下一题', 'Next') });
   }
   if (canSelfReport) {
     base.push({ key: 'P', label: t(lang, '自报写完', 'Self-report') });
   }
+  // The page list is hidden while a card is on screen, so the way out is named here, right after the main action.
+  base.push({ key: 'Esc', label: t(lang, '返回', 'Back') });
   if (canRubricGrade && !activeRubric) {
     base.push({ key: 'G', label: t(lang, 'AI评分', 'Grade') });
   }

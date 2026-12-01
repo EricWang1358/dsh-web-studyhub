@@ -921,7 +921,7 @@ describe('Round 18: GenerateView IngestModal & DashboardView Forecast/Drill-Down
         !s.includes('Study Analytics & Mastery') &&
         !s.includes('正在加载页面') &&
         !s.includes('当前没有待复习题目') &&
-        (s.includes('TeX Raw') || s.includes('Unicode')) &&
+        /h {1,2}(AI讲解|AI Help)/.test(s) &&
         /\b1\/\d+/.test(s),
       { timeoutMs: 10_000, label: 'ReviewView rendered from DashboardView drill-down' },
     );
@@ -1054,7 +1054,7 @@ describe('Round 19: BookExportModal & CardToolsModal Revert/Prerequisites', () =
     tty.send('\r');
     const reviewInit = await tty.waitFor(
       (s) =>
-        (s.includes('[D]工具') || s.includes('[D]Tools')) &&
+        /h {1,2}(AI讲解|AI Help)/.test(s) &&
         !s.includes('正在准备复习队列') &&
         !s.includes('正在加载页面') &&
         /\b1\/\d+/.test(s),
@@ -1242,7 +1242,7 @@ describe('Round 19: BookExportModal & CardToolsModal Revert/Prerequisites', () =
       (s) =>
         !s.includes('题目工具箱') &&
         !s.includes('Card Tools') &&
-        (s.includes('[D]工具') || s.includes('[D]Tools')),
+        /h {1,2}(AI讲解|AI Help)/.test(s),
       { timeoutMs: 8_000, label: 'CardToolsModal closed cleanly via Esc' },
     );
     tty.assertHealthyScreen(backToReview, 120, 36, 'ReviewView after CardToolsModal closed');
@@ -1462,7 +1462,7 @@ describe('Round 20: RoundSummary Look-Back & CommandPalette Slash Sweep', () => 
         !s.includes('Round Summary') &&
         s.includes('1/1') &&
         s.includes(c1PromptSnippet) &&
-        (s.includes('[D]工具') || s.includes('[D]Tools')),
+        /h {1,2}(AI讲解|AI Help)/.test(s),
       { timeoutMs: 10_000, label: 'Weak retry round opened in ReviewView with missed card' },
     );
     tty.assertHealthyScreen(weakRetryScreen, 120, 36, 'ReviewView after [w] weak retry');
@@ -1891,13 +1891,13 @@ describe('Round 21: Case Exam Runner/Report, Skeleton Lint & Notes Linked-Card J
           s.includes('Press [Space] or [Enter] to flip card') ||
           s.includes('[1/a]') ||
           s.includes('选择提交')) &&
-        (s.includes('[D]工具') || s.includes('[D]Tools')),
+        /h {1,2}(AI讲解|AI Help)/.test(s),
       { timeoutMs: 10_000, label: 'ReviewView opened directly via [o] from linked note' },
     );
     assert.equal(useTuiStore.getState().page, 'review', 'Store page must switch to review');
     tty.assertHealthyScreen(reviewScreen, 120, 36, 'ReviewView after [o] jump from NotesView');
     assert.ok(reviewScreen.includes('1/1'), 'Linked card jump must start 1/1 review');
-    assert.ok(reviewScreen.includes('[D]工具') || reviewScreen.includes('[D]Tools'));
+    assert.ok(/h {1,2}(AI讲解|AI Help)/.test(reviewScreen));
   });
 });
 
@@ -2031,7 +2031,7 @@ describe('Round 22: SourcesView MinerUModal & ReviewView QueueModal', () => {
         useTuiStore.getState().page === 'review' &&
         !s.includes('正在加载页面') &&
         !s.includes('正在启动') &&
-        (s.includes('[Q]队列') || s.includes('[Q]Queue') || s.includes('[D]工具') || s.includes('[D]Tools')),
+        /h {1,2}(AI讲解|AI Help)/.test(s),
       { timeoutMs: 10_000, label: 'ReviewView started for first sample deck' },
     );
     tty.assertHealthyScreen(reviewScreen, 120, 36, 'ReviewView initial at 120x36');
@@ -2142,7 +2142,7 @@ describe('Round 22: SourcesView MinerUModal & ReviewView QueueModal', () => {
       (s) =>
         !s.includes('本轮复习队列') &&
         !s.includes('Review Queue') &&
-        (s.includes('[D]工具') || s.includes('[D]Tools')),
+        /h {1,2}(AI讲解|AI Help)/.test(s),
       { timeoutMs: 8_000, label: 'QueueModal closed via Esc' },
     );
     tty.assertHealthyScreen(backToReview, 120, 36, 'ReviewView after Esc closed QueueModal');

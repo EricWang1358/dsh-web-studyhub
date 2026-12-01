@@ -11,6 +11,25 @@ export function cardLevelLabel(level: string, lang: UiLanguage): string {
   return lang === 'en' ? levelEnglish[key] : LEVEL_WORDS[key];
 }
 
+/** One-character tags for the tightest rows (the study map's compact mode). Every other row uses `cardLevelLabel`'s words. */
+const compactLevelTag: Record<keyof typeof LEVEL_WORDS, { zh: string; en: string }> = {
+  mastered: { zh: '掌', en: 'M' },
+  familiar: { zh: '熟', en: 'F' },
+  learning: { zh: '学', en: 'L' },
+  weak: { zh: '弱', en: 'W' },
+  new: { zh: '新', en: 'N' },
+};
+
+/**
+ * A mastery level for a row: the words `cardLevelLabel` uses (#1952 put every screen on them), or with `compact`
+ * one character. A level the backend does not name reads as a new card.
+ */
+export function cardLevelTag(level: string | undefined, lang: UiLanguage, compact = false): string {
+  const key = (level && Object.hasOwn(LEVEL_WORDS, level) ? level : 'new') as keyof typeof LEVEL_WORDS;
+  if (!compact) return cardLevelLabel(key, lang);
+  return lang === 'en' ? compactLevelTag[key].en : compactLevelTag[key].zh;
+}
+
 /**
  * The one place the 0–5 grade scale is described for learners (#1459).
  *

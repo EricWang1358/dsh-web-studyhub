@@ -39,7 +39,9 @@ const ENTRY = `export { default as StudyMap } from './ui/StudyMap.jsx';
   export { StudyServicesContext } from './ui/study-context.jsx';
   export { setUiLanguage } from './ui/i18n.js';
   export { tripNotice } from './ui/finder/trip.js';
-  export { liteViewStore } from './ui/use-lite-view.js';
+  export { default as AppSidebar } from './ui/app/AppSidebar.jsx';
+  export { appearanceStore, useAppearance } from './ui/use-appearance.js';
+  export { liteViewStore, setInterfaceMode, currentInterfaceMode } from './ui/use-lite-view.js';
   export { NEXT_STEP_IDS } from './ui/study-map/next-step.js';`;
 const compiled = await build({ stdin: { contents: ENTRY, resolveDir: process.cwd() }, bundle: true, write: false, platform: 'node', format: 'cjs',
   external: ['react', 'react-dom'], plugins: [stubs], loader: { '.css': 'text' }, logLevel: 'silent' });
@@ -54,7 +56,7 @@ app.setUiLanguage('zh');
 const { tripNotice, NEXT_STEP_IDS } = app;
 const rules = await import('../ui/lite-view.js');
 const { NAV_DEFAULTS, NAV_ORDER_KEY } = await import('../ui/nav-order.js');
-const { createAppearanceStore } = await import('../ui/appearance-prefs.js');
+const { createAppearanceStore, INTERFACE_KEY, THEME_KEY } = await import('../ui/appearance-prefs.js');
 const { FINDER_ENTRIES, PREPARE_STEPS } = await import('../ui/finder/entries.js');
 const { searchFeatures } = await import('../ui/finder/search.js');
 const { categoryForAnchor } = await import('../ui/settings-groups.js');
@@ -62,6 +64,8 @@ const { categoryForAnchor } = await import('../ui/settings-groups.js');
 const h = React.createElement;
 const provided = (context, element) => h(app.StudyServicesContext.Provider, { value: services() }, context ? h(app.AppContext.Provider, { value: context }, element) : element);
 const withLite = (on, fn) => { app.liteViewStore.set(on); try { return fn(); } finally { app.liteViewStore.set(false); } };
+/** The same through the one switch of 界面模式: `mode` is 'full', 'lite' or 'minimal'. */
+const withMode = (mode, fn) => { app.setInterfaceMode(mode); try { return fn(); } finally { app.setInterfaceMode('full'); } };
 const home = ({ data = richLibrary(), context = null } = {}) => renderToStaticMarkup(provided(context, h(app.StudyMap, homeElementProps(mapProps, data))));
 const libraryPage = ({ data = richLibrary(), touring = null } = {}) => {
   const noop = () => {};
@@ -133,9 +137,67 @@ test('the rule: OFF answers the learner\'s own order and shows every part; ON ke
     assert.equal(rules.liteShows(false, part), true, part);
     assert.equal(rules.liteShows(true, part), false, part);
   }
-  assert.equal(rules.liteViewOn({ saved: true, touring: false }), true);
-  assert.equal(rules.liteViewOn({ saved: true, touring: true }), false, 'the guided tour shows the full view');
-  assert.equal(rules.liteViewOn({ saved: false, touring: false }), false);
+  // 极简 is 简洁 plus what is only decoration: one list of parts each, a part is listed once, and 极简 never shows what 简洁 leaves out.
+  assert.deepEqual(rules.MINIMAL_HIDDEN.filter((part) => rules.LITE_HIDDEN.includes(part)), [], 'a part is listed in one place');
+  for (const part of rules.LITE_HIDDEN) {
+    assert.equal(rules.liteShows('lite', part), false, part);
+    assert.equal(rules.liteShows('minimal', part), false, `${part}: 极简 leaves out what 简洁 leaves out`);
+    assert.equal(rules.liteShows('full', part), true, part);
+  }
+  for (const part of rules.MINIMAL_HIDDEN) {
+    assert.deepEqual([rules.liteShows('full', part), rules.liteShows('lite', part), rules.liteShows('minimal', part)], [true, true, false], part);
+  }
+  assert.deepEqual(rules.liteNavOrder(order, 'minimal'), rules.liteNavOrder(order, 'lite'), 'the sidebar rows are one rule for both');
+  for (const id of NEXT_STEP_IDS) assert.equal(rules.liteShowsNext('minimal', id), rules.liteShowsNext('lite', id), id);
+});
+
+test('one mode comes from the two values older releases saved, a mode writes the same two values back, and the guided tour shows the full view', () => {
+  for (const [lite, minimal, mode] of [[false, false, 'full'], [true, false, 'lite'], [false, true, 'minimal'], [true, true, 'minimal']]) {
+    assert.equal(rules.interfaceMode({ lite, minimal, touring: false }), mode, `lite ${lite}, minimal ${minimal}`);
+    assert.equal(rules.interfaceMode({ lite, minimal, touring: true }), 'full', 'the guided tour shows the full view');
+  }
+  assert.deepEqual([...rules.INTERFACE_MODES], ['full', 'lite', 'minimal']);
+  assert.deepEqual(rules.interfaceModeChange('full'), { lite: false, minimal: false });
+  assert.deepEqual(rules.interfaceModeChange('lite'), { lite: true, minimal: false });
+  assert.deepEqual(rules.interfaceModeChange('minimal'), { minimal: true }, '极简 leaves the 简洁 choice where it was');
+  assert.equal(rules.interfaceModeChange('anything else'), null, 'a value that is no mode writes nothing');
+});
+
+test('a browser that saved either old switch lands on the matching mode after the upgrade, and a mode writes the old values, so the older release reads them', () => {
+  const reloadFrom = (files) => {
+    fresh();
+    for (const [key, value] of Object.entries(files)) stored.set(key, value);
+    app.liteViewStore.reload();
+    app.appearanceStore.reload();
+    return app.currentInterfaceMode();
+  };
+  assert.equal(reloadFrom({}), 'full');
+  assert.equal(reloadFrom({ [rules.LITE_VIEW_KEY]: 'on' }), 'lite', '简洁版 turned on before the upgrade');
+  // The file an older release wrote for 极简模式: the appearance with `minimal: on`, made by the same code that writes it now.
+  fresh();
+  app.appearanceStore.reload();
+  app.appearanceStore.update({ minimal: 'on' });
+  const minimalFile = stored.get(INTERFACE_KEY);
+  assert.ok(JSON.parse(minimalFile).minimal === 'on');
+  assert.equal(reloadFrom({ [INTERFACE_KEY]: minimalFile }), 'minimal', '极简模式 turned on before the upgrade');
+  assert.equal(reloadFrom({ [INTERFACE_KEY]: minimalFile, [rules.LITE_VIEW_KEY]: 'on' }), 'minimal', 'both on: the one that does more');
+  // Writing: the keys and values the older release reads, and nothing else.
+  fresh();
+  app.liteViewStore.reload();
+  app.appearanceStore.reload();
+  app.setInterfaceMode('minimal');
+  assert.equal(JSON.parse(stored.get(INTERFACE_KEY)).minimal, 'on');
+  assert.equal(stored.has(rules.LITE_VIEW_KEY), false, '极简 does not write the 简洁版 value');
+  app.setInterfaceMode('lite');
+  assert.equal(JSON.parse(stored.get(INTERFACE_KEY)).minimal, 'off');
+  assert.equal(stored.get(rules.LITE_VIEW_KEY), 'on');
+  app.setInterfaceMode('full');
+  assert.equal(JSON.parse(stored.get(INTERFACE_KEY)).minimal, 'off');
+  assert.equal(stored.get(rules.LITE_VIEW_KEY), 'off');
+  assert.deepEqual([...new Set(written)].sort(), [INTERFACE_KEY, THEME_KEY, rules.LITE_VIEW_KEY].sort(), 'only the keys older releases wrote: the two files of the appearance and the one of 简洁版');
+  fresh();
+  app.liteViewStore.reload();
+  app.appearanceStore.reload();
 });
 
 test('the setting: off by default, kept under its own key only, read again when another tab changes it, and 恢复默认外观 leaves it on', () => {
@@ -166,31 +228,55 @@ test('the setting: off by default, kept under its own key only, read again when 
   app.liteViewStore.set(false);
 });
 
-test('the switch sits at the top of 设置 › 界面 with its hint, shows the saved value and writes only it', async () => {
+test('the one control, 界面模式, sits at the top of 设置 › 界面 and writes the two old values: 极简 never touches 简洁, and 恢复默认外观 resets only what it always reset', async () => {
   fresh();
-  const appearance = { language: 'zh', theme: 'auto', accent: 'cinnabar', onLanguage() {}, onTheme() {}, onReset() {} };
+  const appearance = { language: 'zh', theme: 'auto', minimal: 'off', accent: 'cinnabar', onLanguage() {}, onTheme() {}, onReset() {} };
   const html = withLite(false, () => renderToStaticMarkup(h(app.AppearanceSection, { appearance })));
-  assert.ok(html.indexOf('data-tour="settings-appearance-lite"') > 0 && html.indexOf('data-tour="settings-appearance-lite"') < html.indexOf('data-tour="settings-appearance-language"'), 'first in the section');
-  assert.match(html, /侧栏和首页只留练题常用的部分，其余页面仍在「更多」里；不删数据，也不改复习安排。/);
-  assert.match(html, /role="switch"/);
-  assert.doesNotMatch(html.slice(0, html.indexOf('settings-appearance-language')), /checked=""/);
-  assert.equal(categoryForAnchor('settings-appearance-lite'), 'appearance');
+  const anchor = 'data-tour="settings-appearance-mode"';
+  assert.ok(html.indexOf(anchor) > 0 && html.indexOf(anchor) < html.indexOf('data-tour="settings-appearance-language"'), 'first in the section');
+  assert.equal((html.match(/settings-appearance-(lite|minimal|mode)"/g) || []).length, 1, 'one anchor for the one control');
+  assert.match(html, /界面模式/);
+  assert.match(html, />完整<[\s\S]*>简洁<[\s\S]*>极简</);
+  assert.doesNotMatch(html, /role="switch"/, 'no second switch for the same thing');
+  assert.match(html, /「简洁」只收起侧栏和首页的非练题区块/);
+  assert.equal(categoryForAnchor('settings-appearance-mode'), 'appearance');
+  assert.deepEqual(FINDER_ENTRIES.filter((entry) => entry.anchors[0] === 'settings-appearance-mode').map((entry) => entry.id), ['interface-mode'], 'one entry leads to it; the category entry only lists it');
 
   fresh();
-  const ui = await loadInteractiveUi(`export { default as AppearanceSection } from './ui/settings/AppearanceSection.jsx'; export { liteViewStore } from './ui/use-lite-view.js';
-    export { createAppearanceStore } from './ui/appearance-prefs.js';`);
+  const ui = await loadInteractiveUi(`export { default as AppearanceSection } from './ui/settings/AppearanceSection.jsx';
+    export { liteViewStore, setInterfaceMode, currentInterfaceMode } from './ui/use-lite-view.js';
+    export { appearanceStore, useAppearance } from './ui/use-appearance.js';`);
   ui.exports.liteViewStore.reload();
-  const prefs = ui.exports.createAppearanceStore({ storage });
-  const view = ui.mount(ui.React.createElement(ui.exports.AppearanceSection, { appearance: { ...appearance, onReset: prefs.reset } }));
-  const box = () => view.find((node) => node.type === 'input' && node.props.role === 'switch' && node.props['data-usage'] === 'settings.lite-view');
-  assert.equal(box().props.checked, false);
-  await view.act(() => box().props.onChange({ target: { checked: true } }));
-  assert.equal(box().props.checked, true);
-  assert.equal(stored.get(rules.LITE_VIEW_KEY), 'on');
-  assert.deepEqual([...new Set(written)], [rules.LITE_VIEW_KEY]);
+  ui.exports.appearanceStore.reload();
+  // The page gives the section the live appearance, as the app does.
+  const Section = () => {
+    const [prefs, , reset] = ui.exports.useAppearance();
+    return ui.React.createElement(ui.exports.AppearanceSection, { appearance: { ...appearance, minimal: prefs.minimal, onReset: reset } });
+  };
+  const view = ui.mount(ui.React.createElement(Section));
+  const modeButton = (label) => view.find((node) => node.type === 'button' && /sh-seg__item/.test(node.props.className || '') && textOf(node) === label);
+  const pressed = () => ['完整', '简洁', '极简'].filter((label) => modeButton(label).props['aria-pressed']);
+  const saved = () => ({ lite: stored.get(rules.LITE_VIEW_KEY), minimal: stored.has(INTERFACE_KEY) ? JSON.parse(stored.get(INTERFACE_KEY)).minimal : undefined });
+  assert.deepEqual(pressed(), ['完整']);
+  await view.act(() => click(modeButton('简洁')));
+  assert.deepEqual(pressed(), ['简洁']);
+  assert.deepEqual(saved(), { lite: 'on', minimal: undefined }, '简洁 writes its own value only');
+  await view.act(() => click(modeButton('极简')));
+  assert.deepEqual(pressed(), ['极简']);
+  assert.deepEqual(saved(), { lite: 'on', minimal: 'on' }, '极简 leaves the 简洁 value where it was');
+  await view.act(() => click(modeButton('简洁')));
+  assert.deepEqual(pressed(), ['简洁']);
+  assert.deepEqual(saved(), { lite: 'on', minimal: 'off' });
   await view.act(() => click(view.find((node) => node.type === 'button' && /appearance-reset/.test(node.props.className || ''))));
-  assert.equal(box().props.checked, true, '恢复默认外观 leaves the switch on');
+  assert.deepEqual(pressed(), ['简洁'], '恢复默认外观 leaves 简洁 on');
   assert.equal(stored.get(rules.LITE_VIEW_KEY), 'on');
+  await view.act(() => click(modeButton('完整')));
+  assert.deepEqual(saved(), { lite: 'off', minimal: 'off' });
+  await view.act(() => click(modeButton('极简')));
+  assert.deepEqual(pressed(), ['极简']);
+  await view.act(() => click(view.find((node) => node.type === 'button' && /appearance-reset/.test(node.props.className || ''))));
+  assert.deepEqual(pressed(), ['完整'], '恢复默认外观 takes 极简 off, as it did when 极简模式 was a switch of its own');
+  assert.equal(ui.exports.currentInterfaceMode(), 'full');
   view.unmount();
 });
 
@@ -433,6 +519,87 @@ test('one click on the quiet line turns it off and the screen from before return
   });
 });
 
+/** The docked sidebar as the app draws it: the brand line, the rows and the foot. */
+const dockedSidebar = ({ touring = null } = {}) => {
+  const noop = () => {};
+  const context = { ...sidebarApp({ touring }), board: { count: 0, due: { overdue: 0, today: 0 } },
+    shell: { navDrawer: false, navOpen: false, narrowWindow: false, rootRef: { current: null }, setSidebarCollapsed: noop, setNavOpen: noop },
+    finder: { openFinder: noop, openGlossary: noop }, host: { capabilities: { chat: true } }, tour: { tourStep: touring, tourResume: null, sampleBusy: false, startTour: noop } };
+  return renderToStaticMarkup(provided(context, h(app.AppSidebar)));
+};
+const TAGLINE = /每道题都点得回原页/;
+
+test('MINIMAL: the sidebar keeps every row 简洁 keeps, and drops only the tagline under the name; the tour brings it back', () => {
+  app.setUiLanguage('zh');
+  fresh();
+  const [full, lite, minimal] = ['full', 'lite', 'minimal'].map((mode) => withMode(mode, () => dockedSidebar()));
+  assert.match(full, TAGLINE);
+  assert.match(lite, TAGLINE, '简洁 keeps the tagline');
+  assert.doesNotMatch(minimal, TAGLINE, '极简 drops the tagline');
+  // 回到题目 (the open round and its dot), 找功能, 帮助 and 设置: what the learner reaches the hidden things through stays.
+  for (const html of [lite, minimal]) {
+    for (const door of [/resume-nav|data-tour="nav-resume"/, /data-tour="nav-finder"/, /data-tour="nav-help"/, /data-tour="nav-settings"/]) assert.match(html, door);
+    assert.deepEqual(rowsOf(html, 'main'), ['library', 'sources', 'generate']);
+  }
+  assert.deepEqual(rowsOf(minimal, 'main'), rowsOf(lite, 'main'));
+  assert.equal(minimal.replace(/<small>[^<]*<\/small>/, ''), lite.replace(/<small>[^<]*<\/small>/, ''), 'nothing else differs: one rule for both');
+  withMode('minimal', () => assert.match(dockedSidebar({ touring: 'nav' }), TAGLINE, 'while the guided tour runs it is the full view'));
+  assert.equal(app.currentInterfaceMode(), 'full');
+});
+
+test('MINIMAL: the home leaves out what 简洁 leaves out and keeps what main kept (期末一周, 其他开始方式, notebooks, backup warning, the new-material reminder), with its own words on the quiet line', () => {
+  app.setUiLanguage('zh');
+  fresh();
+  const html = withMode('minimal', () => home());
+  const liteHtml = withMode('lite', () => home());
+  for (const [name, pattern] of Object.entries(HIDDEN_BLOCKS)) assert.doesNotMatch(html, pattern, name);
+  for (const [name, pattern] of Object.entries(KEPT_BLOCKS)) assert.match(html, pattern, name);
+  assert.match(html, /当前是极简模式，部分内容已收起。/);
+  assert.doesNotMatch(html, /现在是简洁版/);
+  assert.match(html, />切回完整版<\/button>/);
+  assert.equal(html.replace(/<p class="lite-view-line">[\s\S]*?<\/p>/, ''), liteHtml.replace(/<p class="lite-view-line">[\s\S]*?<\/p>/, ''), 'the same page as 简洁, but for the line');
+  const page = withMode('minimal', () => libraryPage());
+  assert.doesNotMatch(page, /daily-plan|今天先做什么/, 'DailyPlan is not mounted, as in 简洁');
+  assert.match(page, /<summary>期末一周<\/summary>/, '期末一周 stays: nothing else says that another course exam is near');
+  // The 下一步 card that is the only reminder of a new material, and the door to the main chat folded under 其他开始方式.
+  const reminder = withMode('minimal', () => bookHome(CARD_ONLY['one new material without questions'].data()));
+  assert.match(reminder, /data-next="new-source"/);
+  assert.equal(doorsOf(reminder), 1);
+  assert.match(foldOf(reminder), /data-hand-off="guide\.start"/);
+  // The coach round (为你定制 has no row in either) is still offered under 其他开始方式.
+  assert.match(withMode('minimal', () => home()), /class="desk-more"/);
+});
+
+test('MINIMAL: one click on the quiet line takes both 极简 and 简洁 off, and the full home returns', async () => {
+  app.setUiLanguage('zh');
+  fresh();
+  const ui = await loadInteractiveUi(`export { default as StudyMap } from './ui/StudyMap.jsx'; export { StudyServicesContext } from './ui/study-context.jsx';
+    export { liteViewStore, setInterfaceMode, currentInterfaceMode } from './ui/use-lite-view.js'; export { appearanceStore } from './ui/use-appearance.js';`, { plugins: [stubs] });
+  ui.exports.liteViewStore.reload();
+  ui.exports.appearanceStore.reload();
+  await withBrowserGlobals(async () => {
+    const view = ui.mount(ui.React.createElement(ui.exports.StudyServicesContext.Provider, { value: services() },
+      ui.React.createElement(ui.exports.StudyMap, homeElementProps(mapProps, richLibrary()))));
+    const line = () => view.find((node) => node.type === 'button' && node.props['data-usage'] === 'home.lite-off');
+    const nextCard = () => view.find((node) => node.type === 'section' && !!node.props?.['data-next']);
+    assert.equal(line(), null);
+    assert.ok(nextCard());
+    // Both old values on, as a browser that had used both switches: 极简 wins, and one click clears both.
+    await view.act(() => { ui.exports.liteViewStore.set(true); ui.exports.setInterfaceMode('minimal'); });
+    assert.equal(ui.exports.currentInterfaceMode(), 'minimal');
+    assert.ok(line());
+    assert.equal(nextCard(), null);
+    await view.act(() => click(line()));
+    assert.equal(ui.exports.currentInterfaceMode(), 'full');
+    assert.equal(ui.exports.liteViewStore.get(), false);
+    assert.equal(ui.exports.appearanceStore.get().minimal, 'off');
+    assert.equal(line(), null);
+    assert.ok(nextCard(), 'the screen from before returns');
+    view.unmount();
+  });
+  fresh();
+});
+
 test('while the guided tour runs the sidebar and the home are the full view, and the saved setting is not changed', () => {
   app.setUiLanguage('zh');
   fresh();
@@ -447,18 +614,25 @@ test('while the guided tour runs the sidebar and the home are the full view, and
     assert.equal(app.liteViewStore.get(), true);
     assert.deepEqual(written, []);
     assert.match(home({ context: { tour: { tourStep: null } } }), /现在是简洁版/, 'and it is back when the tour ends');
-  } finally { app.liteViewStore.set(false); }
+    app.setInterfaceMode('minimal');
+    written.length = 0;
+    assert.equal(home({ context: { tour: { tourStep: 'home' } } }), full.home, 'the same for 极简');
+    assert.equal(libraryPage({ touring: 'home' }), full.page);
+    assert.equal(app.currentInterfaceMode(), 'minimal');
+    assert.deepEqual(written, []);
+  } finally { app.setInterfaceMode('full'); }
 });
 
-test('找功能 finds the switch by the words a learner would type, and it leads to the switch', () => {
-  const entry = FINDER_ENTRIES.find((item) => item.id === 'lite-view');
+test('找功能 finds the one control by the words a learner would type for either old switch, and it leads to the control', () => {
+  const entry = FINDER_ENTRIES.find((item) => item.id === 'interface-mode');
   assert.ok(entry);
-  assert.equal(entry.title, '简洁版');
-  assert.deepEqual(entry.anchors, ['settings-appearance-lite']);
+  assert.equal(entry.title, '界面模式');
+  assert.deepEqual(entry.anchors, ['settings-appearance-mode']);
   assert.equal(entry.page, 'settings');
-  for (const word of ['简洁', '精简', '核心', '功能太多', '找不到']) {
+  assert.deepEqual(FINDER_ENTRIES.filter((item) => ['lite-view', 'appearance-minimal'].includes(item.id)), [], 'one entry, not one per old switch');
+  for (const word of ['简洁', '精简', '核心', '功能太多', '找不到', '极简', '太花', '番茄钟', 'minimal', 'lite']) {
     assert.ok(entry.aliases.includes(word), word);
-    assert.ok(searchFeatures(FINDER_ENTRIES, word, { translate: (text) => text }).slice(0, 3).some((item) => item.id === 'lite-view'), `search: ${word}`);
+    assert.ok(searchFeatures(FINDER_ENTRIES, word, { translate: (text) => text }).slice(0, 3).some((item) => item.id === 'interface-mode'), `search: ${word}`);
   }
 });
 
@@ -468,12 +642,16 @@ test('找功能 stays honest: no control it lights sits only on a hidden part, a
   const full = anchors(home() + sidebar() + libraryPage());
   const lite = anchors(withLite(true, () => home() + sidebar() + libraryPage()));
   const gone = [...full].filter((anchor) => !lite.has(anchor));
+  const everything = () => home() + sidebar() + libraryPage() + dockedSidebar();
+  assert.deepEqual([...anchors(withMode('minimal', everything))].sort(), [...anchors(withMode('lite', everything))].sort(), '极简 hides no control 简洁 shows, so 找功能 loses no anchor in it');
   const hidden = FINDER_ENTRIES.filter(entry => gone.includes(entry.anchors[0]));
   assert.deepEqual(hidden.map(entry => entry.id).sort(), ['home-daily-plan', 'home-graph']);
   for (const entry of hidden) {
     const fallback = entry.anchors.findIndex(anchor => lite.has(anchor));
     assert.ok(fallback > 0, `${entry.id} has a visible fallback`);
     assert.equal(tripNotice(entry, fallback, { lite: true }).action?.label, '切回完整版');
+    assert.equal(tripNotice(entry, fallback, { lite: 'minimal' }).action?.label, '切回完整版', `${entry.id}: the same in 极简`);
+    assert.doesNotMatch(tripNotice(entry, fallback, { lite: 'minimal' }).text, /^[^。]*简洁版/, `${entry.id}: the words fit both modes`);
   }
 
   const gate = FINDER_ENTRIES.find((item) => item.id === 'custom-book-gate');
@@ -500,6 +678,26 @@ test('带我去 with 简洁版 on: the outline directions preserve the saved dis
   assert.equal(notices[0].action, undefined);
   assert.match(notices[0].text, /更多 › 练习与复习 › 总纲/);
   assert.equal(stored.get(rules.LITE_VIEW_KEY), 'on', 'going somewhere changes nothing');
+  hook.unmount();
+  fresh();
+});
+
+test('带我去 with 极简 on: a part the mode took off the home comes with one 切回完整版 that turns the mode off', async () => {
+  fresh();
+  const ui = await loadInteractiveUi(`export { useFinder } from './ui/finder/use-finder.js';
+    export { liteViewStore, setInterfaceMode, currentInterfaceMode } from './ui/use-lite-view.js'; export { appearanceStore } from './ui/use-appearance.js';`);
+  ui.exports.liteViewStore.reload();
+  ui.exports.appearanceStore.reload();
+  ui.exports.setInterfaceMode('minimal');
+  const notices = [];
+  const hook = ui.mountHook(() => ui.exports.useFinder({ nav: { page: 'library', navigate() {} }, settingsEntry: { openSettings() {} },
+    core: { notify: (value) => notices.push(value) }, tour: {}, rootRef: { current: { querySelector: () => null } }, learn: {} }));
+  await hook.current.go(FINDER_ENTRIES.find((item) => item.id === 'home-daily-plan'));
+  assert.equal(notices.length, 1);
+  assert.equal(notices[0].action.label, '切回完整版');
+  assert.doesNotMatch(notices[0].text, /简洁版收起/, 'the words fit 极简 too');
+  notices[0].action.run();
+  assert.equal(ui.exports.currentInterfaceMode(), 'full', 'both old values are off');
   hook.unmount();
   fresh();
 });

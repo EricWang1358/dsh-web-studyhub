@@ -22,7 +22,8 @@ test('the library location reads as the folder a learner recognises', () => {
 test('the app shell names the product StudyHub', async () => {
   const source = await readAppSource();
   assert.doesNotMatch(source, /Daily Flashcard/);
-  assert.match(source, /className="brand"[\s\S]{0,400}\{ui\(['"]StudyHub['"]\)\}<small>/);
+  // The tagline under the name is left out in the 极简 interface mode, so it may sit behind a condition.
+  assert.match(source, /className="brand"[\s\S]{0,400}\{ui\(['"]StudyHub['"]\)\}(?:<small>|\{\w+ && <small>)/);
   assert.match(source, /<span className="crumb">\{ui\(['"]StudyHub['"]\)\}<\/span>/);
   assert.match(source, /data-tour="topbar-environment"/);
   assert.match(source, /settingsEntry\.setSettingsFocus\('settings-model'\)[\s\S]{0,120}nav\.navigate\('settings', \{ animate: true, keepTrail: false \}\)/);

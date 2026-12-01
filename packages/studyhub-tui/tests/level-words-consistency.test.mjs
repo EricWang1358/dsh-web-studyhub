@@ -37,7 +37,8 @@ const SCREENS = [
 for (const file of SCREENS) {
   test(`${file} names card levels with cardLevelLabel`, async () => {
     const source = await readFile(join(srcDir, file), 'utf8');
-    assert.match(source, /import \{[^}]*\bcardLevelLabel\b[^}]*\} from '[./]+grade-scale\.js'/, 'imports cardLevelLabel');
+    // cardLevelTag (the study map's tags) is built on cardLevelLabel, so either import names levels through it.
+    assert.match(source, /import \{[^}]*\b(cardLevelLabel|cardLevelTag)\b[^}]*\} from '[./]+grade-scale\.js'/, 'imports cardLevelLabel or cardLevelTag');
     for (const re of OLD_LEVEL_CAPTIONS) {
       const hit = source.split(/\r?\n/).find((line) => re.test(line));
       assert.equal(hit, undefined, `hard-coded level caption: ${hit?.trim()}`);

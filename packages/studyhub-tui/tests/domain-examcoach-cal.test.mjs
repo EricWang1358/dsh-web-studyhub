@@ -427,7 +427,7 @@ describe('Round 40: Coach Learning Goal, Card Quality Feedback & Coach Revert', 
       assert.equal(useDistTuiStore.getState().page, 'library');
       zhTty.send('\r');
       await zhTty.waitFor(
-        (s) => useDistTuiStore.getState().page === 'review' && s.includes('[D]工具') && /\b1\/\d+/.test(s),
+        (s) => useDistTuiStore.getState().page === 'review' && /h {1,2}(AI讲解|AI Help)/.test(s) && /\b1\/\d+/.test(s),
         { timeoutMs: 10_000, label: 'zh ReviewView rendered' },
       );
       assert.equal(useDistTuiStore.getState().page, 'review');

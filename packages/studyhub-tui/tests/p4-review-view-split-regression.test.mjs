@@ -759,7 +759,7 @@ describe('P4 (#1354 D12): ReviewView Split Behavioral & Interaction Regressions'
 
       // Reveal with Space, then rate with '4'
       h.write(' ');
-      await h.waitFor((s) => s.includes('仅在写入时才分配独立物理页') && s.includes('FSRS'), 4000, 'flashcard revealed');
+      await h.waitFor((s) => s.includes('仅在写入时才分配独立物理页') && s.includes('记得怎么样'), 4000, 'flashcard revealed');
       h.write('4');
       await h.waitFor((s) => s.includes('回答正确'), 4000, 'flashcard rated');
       const rateCall = calls.find((c) => c.name === 'review.answer');
@@ -999,7 +999,8 @@ describe('P4 (#1354 D12): ReviewView Split Behavioral & Interaction Regressions'
       const lines = frame.split('\n');
       const rowIdx = lines.findIndex((line) => line.includes('连续答错 3 题'));
       assert.ok(rowIdx >= 0, 'banner row should exist in rendered frame');
-      const sgrCol = 8;
+      // The reading column is centred and the card now has the whole width, so aim at the banner text itself.
+      const sgrCol = lines[rowIdx].indexOf('连续答错 3 题') + 2;
       const sgrRow = rowIdx + 1;
       h.write(`\u001b[<8;${sgrCol};${sgrRow}M`);
 

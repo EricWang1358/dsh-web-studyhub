@@ -387,11 +387,11 @@ describe('P2 (#1354 D5): Breakpoints, Typography/Scroll Primitives & 80x24 / 120
       try {
         const narrowRateFrame = await waitForFrame(
           rateNarrowH,
-          (f) => f.includes('FSRS评分 [0-5]:'),
+          (f) => f.includes('记得怎么样？[0-5]'),
           'ReviewPostAnswerFooter narrow rating header (innerW=59)',
         );
         assert.ok(
-          !narrowRateFrame.includes('FSRS-6 记忆评分（按数字键 0-5）:'),
+          !narrowRateFrame.includes('记得怎么样？按数字键 0-5 评分'),
           `innerW=${LAYOUT_BP.CONTENT_NARROW - 1} must use compact rating header:\n${narrowRateFrame}`,
         );
       } finally {
@@ -416,11 +416,11 @@ describe('P2 (#1354 D5): Breakpoints, Typography/Scroll Primitives & 80x24 / 120
       try {
         const regularRateFrame = await waitForFrame(
           rateRegularH,
-          (f) => f.includes('FSRS-6 记忆评分（按数字键 0-5）:'),
+          (f) => f.includes('记得怎么样？按数字键 0-5 评分'),
           'ReviewPostAnswerFooter regular rating header (innerW=60)',
         );
         assert.ok(
-          !regularRateFrame.includes('FSRS评分 [0-5]:'),
+          !regularRateFrame.includes('记得怎么样？[0-5]'),
           `innerW=${LAYOUT_BP.CONTENT_NARROW} must use full rating header:\n${regularRateFrame}`,
         );
       } finally {

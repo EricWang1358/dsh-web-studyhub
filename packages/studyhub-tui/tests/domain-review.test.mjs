@@ -655,7 +655,7 @@ describe('Round 41: Review Draft Persistence (review.draft.save) & Card Placemen
       await tty.firstFramePromise;
 
       const restoredScreen = await tty.waitFor(
-        (s) => s.includes(preSavedDraft) && s.includes('[D]Tools'),
+        (s) => s.includes(preSavedDraft) && /h {1,2}(AI讲解|AI Help)/.test(s),
         { timeoutMs: 10_000, label: 'ReviewView restored pre-saved draft' },
       );
       tty.assertHealthyScreen(restoredScreen, 120, 36, 'en ASCII ReviewView restored draft');

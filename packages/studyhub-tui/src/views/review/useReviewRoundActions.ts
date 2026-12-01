@@ -206,6 +206,8 @@ export function useReviewRoundActions(p: UseReviewRoundActionsParams) {
   const setReviewRun = useCallback((next: ReviewRun | null) => {
     runRef.current = next;
     setRun(next);
+    // Same tick as the run itself, so the page list and the card change in one frame (ReviewView's effect is the backstop).
+    useTuiStore.getState().setPracticeCardOnScreen(Boolean(next && !next.complete && !next.closed));
   }, [runRef, setRun]);
 
   const applyRun = useCallback(
