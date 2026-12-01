@@ -276,6 +276,7 @@ test('stats view: pure empty library collapses to EmptyState without ghost zero-
     timeLog: [],
   };
 
+  // (a) pure empty library (decks: [], 0 attempts) omits .dash-focus-panel and all ghost sections
   for (const board of [undefined, emptyBoard]) {
     const out = html(StatsView, {
       stats: pureEmptyStats,
@@ -297,8 +298,45 @@ test('stats view: pure empty library collapses to EmptyState without ghost zero-
     assert.doesNotMatch(out, /天连续学习|需要补强|判分与自评|dash-trend-panel|dash-forecast-panel|dash-mastery-panel|dash-focus-panel/);
   }
 
+  // (b) library with active deck(s) + board prop and 0 attempts omits ghost skeleton while still rendering compact .dash-focus-panel
+  const withActiveDeckZh = html(StatsView, {
+    stats: pureEmptyStats,
+    course: '*',
+    data: { decks: [{ id: 'd1', archived: false }], focus: {} },
+    board: emptyBoard,
+    focusToday: '2026-10-02',
+    busy: false,
+    onStartScope: noop,
+    onLibrary: noop,
+    onCreate: noop,
+    onSources: noop,
+  });
+  assert.match(withActiveDeckZh, /class="sh-empty"/);
+  assert.match(withActiveDeckZh, /开始学习/);
+  assert.match(withActiveDeckZh, /dash-focus-panel/);
+  assert.match(withActiveDeckZh, /还没有专注记录/);
+  assert.doesNotMatch(withActiveDeckZh, /dash-hero|dash-streak|dash-heat|dash-split|dash-metrics|dash-rates|dash-charts/);
+  assert.doesNotMatch(withActiveDeckZh, /dash-trend-panel|dash-forecast-panel|dash-mastery-panel/);
+
   try {
     setUiLanguage('en');
+    const enPureEmpty = html(StatsView, {
+      stats: pureEmptyStats,
+      course: '*',
+      data: { decks: [], focus: {} },
+      board: emptyBoard,
+      focusToday: '2026-10-02',
+      busy: false,
+      onStartScope: noop,
+      onLibrary: noop,
+      onCreate: noop,
+      onSources: noop,
+    });
+    assert.match(enPureEmpty, /No answers recorded yet/);
+    assert.match(enPureEmpty, /Create deck/);
+    assert.doesNotMatch(enPureEmpty, /dash-hero|dash-heat|dash-charts|dash-focus-panel/);
+    assert.doesNotMatch(text(enPureEmpty), /[一-鿿]/);
+
     const enOut = html(StatsView, {
       stats: pureEmptyStats,
       course: '*',
@@ -313,6 +351,7 @@ test('stats view: pure empty library collapses to EmptyState without ghost zero-
     });
     assert.match(enOut, /No answers recorded yet/);
     assert.match(enOut, /Start studying/);
+    assert.match(enOut, /dash-focus-panel/);
     assert.doesNotMatch(enOut, /dash-hero|dash-heat|dash-charts/);
     assert.doesNotMatch(text(enOut), /[一-鿿]/);
   } finally {

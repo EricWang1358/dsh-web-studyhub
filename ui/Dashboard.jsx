@@ -280,10 +280,29 @@ export function StatsView({
     </section>
   ) : null;
 
+  const hasLibraryContent = Boolean(
+    (decks || []).some((deck) => !deck?.archived)
+    || (data?.decks || []).some((deck) => !deck?.archived)
+    || (data?.drafts?.length || 0) > 0
+    || (data?.sources?.length || 0) > 0
+    || (data?.focus?.courses || []).some((item) => item?.active !== false)
+  );
+  const focusPanelNode = board ? (
+    <FocusDurationPanel
+      board={board}
+      today={focusToday}
+      readOnly={boardReadOnly}
+      onEditLog={onEditTimeLog}
+      onRemoveLog={onRemoveTimeLog}
+      onOpenToday={onOpenToday}
+    />
+  ) : null;
+
   if (!showBody) {
     return (
       <>
         {emptyStateNode}
+        {hasLibraryContent && focusPanelNode}
         {workflowHistoryNode}
       </>
     );
@@ -399,16 +418,7 @@ export function StatsView({
           <TrendPanel trend={trend} today={stats?.today} />
           <ForecastPanel forecast={stats?.forecast} onStart={onStartScope} parked={{ included: stats?.inactive?.included === true && showsParked(data, course), onManage: onManageCourses }} />
           <MasteryPanel mastery={stats?.mastery} onStartScope={onStartScope} />
-          {board && (
-            <FocusDurationPanel
-              board={board}
-              today={focusToday}
-              readOnly={boardReadOnly}
-              onEditLog={onEditTimeLog}
-              onRemoveLog={onRemoveTimeLog}
-              onOpenToday={onOpenToday}
-            />
-          )}
+          {focusPanelNode}
           {workflowHistoryNode}
         </div>
       </div>
