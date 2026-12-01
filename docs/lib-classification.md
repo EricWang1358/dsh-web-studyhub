@@ -33,7 +33,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/cloze-text.js`: 5 ui files; contexts authoring, bank, courses, generation, library, materials, notes, recording, study; 35 other lib files
 - `lib/converted-document.js`: 1 ui file; contexts audio, materials; 3 other lib files
 - `lib/course-book-ai-anchor.js`: 1 ui file
-- `lib/course-book-ai-text.js`: 5 ui files; context generation; 5 other lib files
+- `lib/course-book-ai-text.js`: 5 ui files; context generation; 10 other lib files
 - `lib/course-book-card-index.js`: 1 ui file; context generation; 1 other lib file
 - `lib/course-book-links.js`: 2 ui files; context notes; 13 other lib files
 - `lib/course-book-lookup.js`: 7 ui files; 3 other lib files
@@ -71,7 +71,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/generation-settings.js`: 11 ui files; contexts audio, generation, materials, system; 16 other lib files
 - `lib/import-errors.js`: 1 ui file; context materials; 2 other lib files
 - `lib/inbox-kinds.js`: 2 ui files; context library; 3 other lib files
-- `lib/jev-messages.js`: 1 ui file; 5 other lib files
+- `lib/jev-messages.js`: 1 ui file; 7 other lib files
 - `lib/jev-providers.js`: 1 ui file; 3 other lib files
 - `lib/job-contract.js`: 4 ui files; contexts audio, generation, jobs; 3 other lib files
 - `lib/job-model.js`: 3 ui files; contexts generation, materials; 4 other lib files
@@ -199,7 +199,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/translation-source.js`: contexts authoring, study; 4 other lib files
 - `lib/update-check.js`: contexts generation, system; 4 other lib files
 - `lib/usage-scope.js`: contexts authoring, coach, generation, materials, study, workflows; 9 other lib files
-- `lib/util.js`: contexts audio, authoring, bank, coach, generation, jobs, library, materials, notes, recording, skeleton, study; 49 other lib files
+- `lib/util.js`: contexts audio, authoring, bank, coach, generation, jobs, library, materials, notes, recording, skeleton, study; 66 other lib files
 
 ## Used by exactly one context (131)
 

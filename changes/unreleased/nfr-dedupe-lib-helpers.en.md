@@ -1,0 +1,1 @@
+- **Shared utility helpers consolidated with no learner-facing behaviour changes.** Duplicated error, text-clipping, JSON object parsing, and numeric clamping helpers across the library are now shared from canonical modules with dedicated unit tests, keeping existing behaviour identical. Not verified: the full end-to-end browser suite and live model/API transcription calls.
