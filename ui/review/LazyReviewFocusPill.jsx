@@ -37,6 +37,8 @@ export default function LazyReviewFocusPill(props) {
       icon="clock"
       data-testid="review-focus-pill"
       aria-label={ui('专注计时与今日目标')}
+      aria-haspopup="dialog"
+      aria-expanded={pendingOpen}
       onClick={togglePending}
     >
       {uiFormat('番茄 {0}+{1}', [prefs.workMinutes, prefs.breakMinutes])}

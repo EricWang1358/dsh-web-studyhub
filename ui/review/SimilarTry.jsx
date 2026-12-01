@@ -208,7 +208,7 @@ export default function SimilarTry({ session, data, model, onModelSettings, onAc
         </Button>
       )}
       {inSimilarDetour && originPrompt && <span className="similar-try__note">{uiFormat("原题：{0}", [originPrompt])}</span>}
-      <Button size="sm" variant="quiet" data-usage="review.similar-list" lock={busy} busy={here.kind === "finding"} onClick={toggleSimilarList}>
+      <Button size="sm" variant="quiet" data-usage="review.similar-list" aria-expanded={Boolean(showDetails && here.listOpen)} lock={busy} busy={here.kind === "finding"} onClick={toggleSimilarList}>
         {ui("同类题列表")}
       </Button>
       {showDetails && here.listOpen && (

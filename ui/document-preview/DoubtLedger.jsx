@@ -65,7 +65,7 @@ export default function DoubtLedger({ doubts = [], deckId = '', decks = [], save
               {masked ? (
                 <div className="study-doubt-ledger__veil">
                   <span>{ui('先自己回想刚才的回答，再揭晓对照。')}</span>
-                  <Button size="sm" variant="secondary" onClick={() => toggleReveal(item.id)}>
+                  <Button size="sm" variant="secondary" aria-expanded={!masked} onClick={() => toggleReveal(item.id)}>
                     {ui('揭晓回答')}
                   </Button>
                 </div>
@@ -76,7 +76,7 @@ export default function DoubtLedger({ doubts = [], deckId = '', decks = [], save
                   </div>
                   <div className="study-doubt-ledger__actions">
                     {veilOn && (
-                      <Button size="sm" variant="quiet" onClick={() => toggleReveal(item.id)}>
+                      <Button size="sm" variant="quiet" aria-expanded={!masked} onClick={() => toggleReveal(item.id)}>
                         {ui('重新遮住')}
                       </Button>
                     )}

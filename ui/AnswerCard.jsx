@@ -120,7 +120,7 @@ function BookButton({ deckId, cardId, course = '', book }) {
   };
   return (
     <span className="answer-card__book">
-      <Button variant="link" size="sm" icon={added ? 'check' : 'book'} data-answer-card-book={added ? 'added' : 'add'} lock={working} onClick={toggleSavedAnswerCard}>
+      <Button variant="link" size="sm" icon={added ? 'check' : 'book'} data-answer-card-book={added ? 'added' : 'add'} aria-pressed={added} lock={working} onClick={toggleSavedAnswerCard}>
         {added ? ui('已加入 · 撤回') : ui('加入复习全书')}</Button>
       {error && <InlineMessage tone="error">{error}</InlineMessage>}
     </span>

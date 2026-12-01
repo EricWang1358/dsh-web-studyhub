@@ -102,7 +102,7 @@ export default memo(function BookConfusables({ confusables, drill = false, initi
               </React.Fragment>)}
             <span className="book-conf__actions">
               {drill && quizOn && maskMode !== 'match' && (
-                <Button size="sm" variant="quiet" wrap className="book-conf__toggle" onClick={() => togglePair(each.id)}>
+                <Button size="sm" variant="quiet" wrap className="book-conf__toggle" aria-expanded={!pairMasked} onClick={() => togglePair(each.id)}>
                   {pairMasked ? (maskNames ? ui('揭晓名称') : ui('揭晓内容')) : ui('重新遮住')}
                 </Button>
               )}

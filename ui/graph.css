@@ -432,4 +432,16 @@
     }
     .question-card .cloze { animation-delay: 70ms; }
   }
+
+  @media (prefers-reduced-motion: reduce) {
+    :where(.study-app, .study-seat) {
+      .gn-node,
+      .cloze-blank--input {
+        transition: none;
+      }
+      .question-card .cloze {
+        animation: none;
+      }
+    }
+  }
 }
