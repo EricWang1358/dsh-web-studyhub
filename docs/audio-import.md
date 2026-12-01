@@ -20,7 +20,7 @@ Turn a lecture recording into an English–Chinese transcript that you can read,
 
 ## Set up transcription
 
-1. Open **Settings › Audio transcription**. Each provider has a card with three steps and links to the provider. The card marked **Recommended** comes first: SiliconFlow SenseVoice in the Chinese interface, Groq in the English one.
+1. Open **Settings › Material parsing and retrieval › Audio transcription**. Each provider has a card with three steps and links to the provider. The card marked **Recommended** comes first: SiliconFlow SenseVoice in the Chinese interface, Groq in the English one.
 2. Follow the card's steps to create a key, then copy it.
 
    | Provider | Where to create a key |
@@ -35,7 +35,7 @@ Later, **Verify** checks a saved key again and **Clear the saved key** removes i
 
 Until a provider is set up, the **Audio transcription** page shows the recommended card's steps and key field in place of the drop area ("Transcription is not set up yet · about 2 minutes"). No file is uploaded before then. Subtitle files can still be imported there, because they skip transcription.
 
-**Gemini free and paid keys.** The free key must come from a Google Cloud project without billing: enabling billing on a project removes its free tier. The optional paid key goes under **Settings › Audio transcription › Advanced › Gemini paid key (optional)**. It must come from a separate project with billing enabled and funded.
+**Gemini free and paid keys.** The free key must come from a Google Cloud project without billing: enabling billing on a project removes its free tier. The optional paid key goes under **Settings › Material parsing and retrieval › Audio transcription › Advanced › Gemini paid key (optional)**. It must come from a separate project with billing enabled and funded.
 
 **Where keys are kept.** Keys are written only to `study/audio.json` in the DSH user directory (`~/.dsh`, or `DSH_HOME` when set). This is a plain, unencrypted file. Keys never enter the library, backups, panel snapshots, task records or the conversation. The environment variables `GEMINI_FREE_API_KEY`, `GEMINI_PAID_API_KEY`, `GROQ_API_KEY` and `SILICONFLOW_API_KEY` fill in any key the file lacks. Never paste a key into chat.
 
@@ -49,10 +49,10 @@ Until a provider is set up, the **Audio transcription** page shows the recommend
    - open **Paste a file path (advanced)** and enter an absolute path, quoted or not.
    Recordings and subtitle files dropped on the **Files** tab of **Add source** are carried over to this form; nothing is imported or sent from there.
 3. Wait for the check under each file (see [Pre-flight check](#pre-flight-check)). It reads the file locally and sends nothing.
-4. Optional, under **More settings** (closed by default): **Transcript name**, **What the audio is about**, **Glossary** (commas or new lines), and **Use the paid key only** for a recording that must not go to a free plan (see [Privacy](#privacy)). The course is the one shown at the top of **Add source** (**Filed under …**, with **Change**); on the Audio transcription page, **More settings** also asks for it. The deck titles and question topics already in the course join your glossary automatically to help transcription and proofreading. **Use the paid key only** starts from the default in **Settings › Audio transcription**.
-5. Click **Start**. The button says what it will do: for a long recording the length, the parts and the requests (for example "Start (about 95 min, 2 parts, 2 requests)"), and for several recordings that they become **one** transcript ("Start (3 recordings merged into 1 transcript)"). A recording over the request length is split losslessly by this click; there is no second button. You can keep working. The transcript appears under **Today** on the **Sources** page when it is done, with **Generate questions** under its card.
+4. Optional, under **More settings** (closed by default): **Transcript name**, **What the audio is about**, **Glossary** (commas or new lines), and **Use the paid key only** for a recording that must not go to a free plan (see [Privacy](#privacy)). The course is the one shown at the top of **Add source** (**Filed under …**, with **Change**); on the Audio transcription page, **More settings** also asks for it. The deck titles and question topics already in the course join your glossary automatically to help transcription and proofreading. **Use the paid key only** starts from the default in **Settings › Material parsing and retrieval › Audio transcription**.
+5. Click **Start import**. When splitting or merging, the button says what it will do: for a long recording the length, the parts and the requests (for example "Start (about 95 min, 2 parts, 2 requests)"), and for several recordings that they become **one** transcript ("Start (3 recordings merged into 1 transcript)"). A recording over the request length is split losslessly by this click; there is no second button. You can keep working. The transcript appears under **Today** on the **Sources** page when it is done, with **Generate questions** under its card.
 
-Above **Start**, an estimate shows the tokens that proofreading and translation are likely to use. The language of a recording is only known after it is transcribed, so the range covers both an English and a Chinese lecture; a subtitle file's language and length are known, so its estimate is exact. A subtitle file waits for this estimate and your click: dropping it does not start a model run. See [Token usage and estimates](token-usage.md).
+Above **Start import**, an estimate shows the tokens that proofreading and translation are likely to use. The language of a recording is only known after it is transcribed, so the range covers both an English and a Chinese lecture; a subtitle file's language and length are known, so its estimate is exact. A subtitle file waits for this estimate and your click: dropping it does not start a model run. See [Token usage and estimates](token-usage.md).
 
 ### Supported files and limits
 
@@ -89,7 +89,7 @@ Each file is checked as soon as it is added, and again when you click **Start im
 
 When SiliconFlow or Groq is first in line, the request count includes the pieces their file limits require.
 
-Preflight checks whether the recording can be split using the current **Longest per request** setting under **Settings › Audio transcription › Advanced › Expert options** (5–45 minutes; a value saved earlier above 45, such as 59, counts as 45). The notice reports the limit that applies.
+Preflight checks whether the recording can be split using the current **Longest per request** setting under **Settings › Material parsing and retrieval › Audio transcription › Advanced › Expert options** (5–45 minutes; a value saved earlier above 45, such as 59, counts as 45). The notice reports the limit that applies.
 
 ### Several files as one transcript
 
@@ -278,7 +278,7 @@ If Google transcription keeps timing out, lower **Longest per request**. Segment
 
 ### Which model proofreads and translates
 
-Choose under **Settings › Audio transcription › Advanced › Expert options › Model for proofreading and translation**:
+Choose under **Settings › Material parsing and retrieval › Audio transcription › Advanced › Expert options › Model for proofreading and translation**:
 
 - **Automatic** (default): StudyHub's generation model when DSH has one, otherwise Gemini.
 - **Gemini (free first, then paid)**: Gemini free → Groq → Gemini paid.
@@ -325,7 +325,7 @@ When saved work is reused, "This run" can be 0 while the total still includes th
 
 ## Proofreading and translation depth
 
-**Settings › Audio transcription › Advanced › Reasoning strength of proofreading and translation** has two lists (proofreading, translation); the Usage console shows the same control. A change applies from the next run.
+**Settings › Material parsing and retrieval › Audio transcription › Advanced › Reasoning strength of proofreading and translation** has two lists (proofreading, translation); the Usage console shows the same control. A change applies from the next run.
 
 - **The options are the current model's own levels**, shown under the model's own names (for example Off, Low, High, Max) plus **Model default**. Each list shows the average time of the last 7 days' samples at the chosen level (timing, not accuracy).
 - **What is saved is a relative strength** (lowest, low, medium, high, highest, or the model default), not one model's level name. After a change of model the same preference maps to the **nearest** level of the new model (a tie goes to the stronger one), and the list says so, for example "This model has no "Mid" level; "High" is used". If the model offers no adjustable level at all it says "this has no effect and the model default is used". It never falls back to the default silently.
@@ -342,7 +342,7 @@ A new level redoes proofreading and translation on the next import of a recordin
 
 ## Settings reference
 
-Everything below is in **Settings › Audio transcription**.
+Everything below is in **Settings › Material parsing and retrieval › Audio transcription**.
 
 | Setting | Where | Default | Notes |
 | --- | --- | --- | --- |
@@ -393,7 +393,7 @@ The agent reaches audio through the `study_audio` tool:
 - `audio.import {path | uploadId | files:[{path | uploadId}], title?, subject?, terms?, course?, courses?, paidOnly?}` starts a background job. A path from the conversation may be quoted, start with @, or be relative to the workspace. `files` keeps its order and makes one transcript. Completion tells the conversation that sources were saved; it never generates questions.
 - `audio.retry {jobId}` continues a failed or cancelled job, only when the learner asks.
 - `audio.settings.get` reports whether each key is set and its last four characters. Keys are never asked for or accepted in chat; saving and testing keys (`audio.settings.set`, `audio.test`) happen in the panel.
-- `audio.subtitles.import`, `audio.corrections.review`, `results`, `result.get`, `jobs`, `job.wait` (up to 60 seconds), `job.cancel`, and `live.list`, `live.get`, `live.save` are also available.
+- `audio.subtitles.import`, `audio.corrections.review`, `results`, `result.get`, `jobs`, `job.wait` (up to 60 seconds), `job.cancel`, and `live.list`, `live.get`, `live.save`, `live.local.status`, `live.local.plan` are also available.
 
 The panel uploads files with `audio.upload.start`, `audio.upload.chunk` (3 MB chunks), `audio.upload.finish` and `audio.upload.cancel`, checks them with `audio.preflight`, reads the console with `audio.usage` and puts finished cards away with `job.archive` (**Archive** keeps a read-only record under Jobs, Archived, and its notice offers **Undo**; `job.delete` removes records for good, sent when the **Undo** notice of **Delete** leaves). **Find in the workspace** searches only the current session's workspace, at most 6 levels deep, newest first. It skips hidden folders, `node_modules`, `dist`, `build`, Python environments and StudyHub's own data folders. Only each file's name, size and date reach the panel.
 
@@ -402,7 +402,7 @@ The panel uploads files with `audio.upload.start`, `audio.upload.chunk` (3 MB ch
 | What | Where |
 | --- | --- |
 | Keys | `study/audio.json` in the DSH user directory (`~/.dsh` or `DSH_HOME`), unencrypted |
-| Usage record | `study/audio-usage/YYYY-MM-DD.jsonl` in the same directory. Kept 31 days. Holds no keys (only a short hash) and no request or response bodies. Read as a stream in 16 KiB blocks and summed by day and model |
+| Usage record | `study/audio-usage/YYYY-MM-DD.jsonl` in the same directory. Kept 31 days. Holds no keys (only a short hash) and no request or response bodies. Read as a stream in 64 KiB blocks and summed by day and model |
 | Panel uploads | `<library>/audio-uploads/`. Unsubmitted uploads are removed when you cancel or leave the page; unclaimed ones older than 24 hours are removed at the next upload |
 | Job manifests and copies of uploaded files | `<library>/audio-batches/` |
 | Checkpoints | `<library>/audio-cache/<recording>/`: raw transcription segments (each noting the provider that transcribed it), proofreading windows, translation parts, title and `usage.json` (this recording's request tally) |
