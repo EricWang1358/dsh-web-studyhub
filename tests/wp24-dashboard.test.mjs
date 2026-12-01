@@ -247,3 +247,136 @@ test('dashboard: 刷新 ends the title row of the page header, the scope picker 
   assert.equal((header.match(/sh-page-header__actions/g) || []).length, 1);
   assert.doesNotMatch(out.replace(header, ''), /刷新|统计中…/, 'and nowhere else on the page');
 });
+
+test('stats view: pure empty library collapses to EmptyState without ghost zero-value skeleton (#1974)', () => {
+  const pureEmptyStats = {
+    generatedAt: '2026-10-02T04:00:00Z',
+    today: '2026-10-02',
+    totals: {
+      attempts: 0, activeDays: 0, streak: 0, due: 0,
+      gradedRate: null, gradedAttempts: 0, selfRate: null, selfAttempts: 0, oralAttempts: 0, oralStrong: 0,
+    },
+    heatmap: days(Array(84).fill(0)).map((d) => ({ date: d.date, count: 0 })),
+    trend: [],
+    forecast: { days: days(Array(14).fill(0)), later: 0 },
+    mastery: {
+      windowDays: 30,
+      minAnswers: 3,
+      levels: ['recall', 'concept', 'apply'].map((id) => ({ id, n: 0, met: 0, rate: null, enough: false })),
+      kinds: [],
+    },
+    weakTopics: [],
+  };
+  const emptyBoard = {
+    version: 1,
+    revision: 1,
+    columns: [{ id: 'todo', title: '待办', cardIds: [] }, { id: 'done', title: '已完成', done: true, cardIds: [] }],
+    cards: {},
+    archived: [],
+    timeLog: [],
+  };
+
+  for (const board of [undefined, emptyBoard]) {
+    const out = html(StatsView, {
+      stats: pureEmptyStats,
+      course: '*',
+      data: { decks: [], focus: {} },
+      board,
+      focusToday: '2026-10-02',
+      busy: false,
+      onStartScope: noop,
+      onLibrary: noop,
+      onCreate: noop,
+      onSources: noop,
+    });
+    assert.match(out, /class="sh-empty"/);
+    assert.match(out, /还没有作答记录/);
+    assert.match(out, /创建题组/);
+    assert.match(out, /添加资料/);
+    assert.doesNotMatch(out, /dash-hero|dash-streak|dash-heat|dash-split|dash-metrics|dash-rates|dash-charts/);
+    assert.doesNotMatch(out, /天连续学习|需要补强|判分与自评|dash-trend-panel|dash-forecast-panel|dash-mastery-panel|dash-focus-panel/);
+  }
+
+  try {
+    setUiLanguage('en');
+    const enOut = html(StatsView, {
+      stats: pureEmptyStats,
+      course: '*',
+      data: { decks: [{ id: 'd1', archived: false }], focus: {} },
+      board: emptyBoard,
+      focusToday: '2026-10-02',
+      busy: false,
+      onStartScope: noop,
+      onLibrary: noop,
+      onCreate: noop,
+      onSources: noop,
+    });
+    assert.match(enOut, /No answers recorded yet/);
+    assert.match(enOut, /Start studying/);
+    assert.doesNotMatch(enOut, /dash-hero|dash-heat|dash-charts/);
+    assert.doesNotMatch(text(enOut), /[一-鿿]/);
+  } finally {
+    setUiLanguage('zh');
+  }
+});
+
+test('stats view: partial-data (due > 0 or focus activity) and populated states preserve dashboard panels (#1974)', () => {
+  const baseEmpty = {
+    generatedAt: '2026-10-02T04:00:00Z',
+    today: '2026-10-02',
+    totals: {
+      attempts: 0, activeDays: 0, streak: 0, due: 0,
+      gradedRate: null, gradedAttempts: 0, selfRate: null, selfAttempts: 0, oralAttempts: 0, oralStrong: 0,
+    },
+    heatmap: [],
+    trend: [],
+    forecast: { days: days(Array(14).fill(0)), later: 0 },
+    mastery: { windowDays: 30, minAnswers: 3, levels: [], kinds: [] },
+    weakTopics: [],
+  };
+
+  const withDue = html(StatsView, {
+    stats: { ...baseEmpty, totals: { ...baseEmpty.totals, due: 3 } },
+    course: '*',
+    data: { decks: [], focus: {} },
+    busy: false,
+    onStartScope: noop,
+    onLibrary: noop,
+    onCreate: noop,
+    onSources: noop,
+  });
+  assert.match(withDue, /sh-empty/);
+  assert.match(withDue, /dash-hero/);
+  assert.match(withDue, /dash-charts/);
+  assert.match(withDue, /dash-forecast-panel/);
+
+  const withFocus = html(StatsView, {
+    stats: baseEmpty,
+    course: '*',
+    data: { decks: [], focus: {} },
+    board: {
+      version: 1,
+      revision: 1,
+      columns: [],
+      cards: {},
+      archived: [],
+      timeLog: [{ id: 'f1', date: '2026-10-02', startedAt: '2026-10-02T08:00:00Z', cardTitle: '精读讲义', minutes: 25 }],
+    },
+    focusToday: '2026-10-02',
+    busy: false,
+    onStartScope: noop,
+    onLibrary: noop,
+    onCreate: noop,
+    onSources: noop,
+  });
+  assert.match(withFocus, /sh-empty/);
+  assert.match(withFocus, /dash-hero/);
+  assert.match(withFocus, /dash-focus-panel/);
+  assert.match(withFocus, /今日已专注 25 分钟/);
+
+  const populated = view();
+  assert.doesNotMatch(populated, /class="sh-empty"/);
+  assert.match(populated, /dash-hero/);
+  assert.match(populated, /dash-charts/);
+  assert.match(populated, /判分与自评/);
+});
