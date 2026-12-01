@@ -98,12 +98,12 @@ StudyHub 是 [DeepSeek Harness（DSH）](https://www.deepseek.com/en/harness/)�
 **大教材**（超过 8 MB 或 200 页）：
 
 - 在导入窗口展开「PDF 解析」，点「选择 PDF 解析…」。PDF 最大 800 MB，转换后作为一份分页文档导入，可以按章节选择。
-- MinerU 在这台电脑上运行。在「设置 › 资料解析与检索扩展 › PDF 转换」（或直接在导入窗口里）点「一键安装」：StudyHub 把程序、Python 和模型装进一个文件夹，默认不在系统盘，不需要管理员权限，也不需要事先装任何东西。PDF 不上传，也不需要令牌。不想安装的话，可以选用自己令牌的 MinerU 官方或兼容第三方接口（自定义接口地址 + 密钥）：它会上传 PDF，而且只有在设置里打开、并确认第一次上传之后才会上传（[说明](docs/mineru-conversion.zh-CN.md#可选mineru-官方接口会上传-pdf)）。
+- MinerU 在这台电脑上运行。在「设置 › 资料解析与检索扩展 › PDF 转换（MinerU）」（或直接在导入窗口里）点「一键安装」：StudyHub 把程序、Python 和模型装进一个文件夹，默认不在系统盘，不需要管理员权限，也不需要事先装任何东西。PDF 不上传，也不需要令牌。不想安装的话，可以选用自己令牌的 MinerU 官方或兼容第三方接口（自定义接口地址 + 密钥）：它会上传 PDF，而且只有在设置里打开、并确认第一次上传之后才会上传（[说明](docs/mineru-conversion.zh-CN.md#可选mineru-官方接口会上传-pdf)）。
 - 想整本书出题，可以用检索扩展，或在「创建题组」用「分步出题」。
 
 详见[大教材](docs/large-documents.zh-CN.md)和[用 MinerU 转换 PDF](docs/mineru-conversion.zh-CN.md)。
 
-也可以在「添加资料」查看 [Marker 外部转换指南](docs/marker-external.zh-CN.md)，下载转换脚本自行运行，再选择生成的分页 Markdown 导入。Marker 和模型需自行安装；代码与模型许可分别适用。
+也可以在「PDF 解析」切用本机 Marker，或在「设置 › 资料解析与检索扩展 › Marker：本机解析」下载转换脚本自行运行（见 [Marker 外部转换指南](docs/marker-external.zh-CN.md)），再选择生成的分页 Markdown 导入。Marker 和模型需自行安装；代码与模型许可分别适用。
 
 ### 出题
 
