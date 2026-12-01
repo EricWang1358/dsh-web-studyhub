@@ -6,13 +6,13 @@ StudyHub can count how often you use each control, on this computer and only aft
 
 The record is off by default, and nothing else in StudyHub depends on it. It is available from 2.5.2.
 
-Where to find it: **Settings › Advanced › Usage frequency record**.
+Where to find it: **Settings › Usage and experiments › Usage frequency record**.
 
 ## The privacy contract
 
 These are promises the code keeps, and automated tests check each one (see [Development](#development)).
 
-- **Off by default.** Until you turn it on, nothing is recorded: no listener is installed on the page, no timer runs and no file is created. The page only asks the host whether the record is on. It asks once when it loads (a few more times if the host has not finished starting) and again when you open **Settings › Advanced › Usage frequency record**. Pausing or turning the record off removes the listener and the timer again.
+- **Off by default.** Until you turn it on, nothing is recorded: no listener is installed on the page, no timer runs and no file is created. The page only asks the host whether the record is on. It asks once when it loads (a few more times if the host has not finished starting) and again when you open **Settings › Usage and experiments › Usage frequency record**. Pausing or turning the record off removes the listener and the timer again.
 - **Counts only.** For each control, the file keeps a count per day, the first and last day it was used and a total. For each page, it keeps a count per day. It also keeps whether the record is on or paused, and the day recording started. Days are your local date (`YYYY-MM-DD`). There is no time of day: nothing is finer than a day.
 - **Never your content.**
   - Nothing you typed, read or answered.
@@ -27,7 +27,7 @@ These are promises the code keeps, and automated tests check each one (see [Deve
 
 ## Turn it on
 
-1. Open **Settings › Advanced › Usage frequency record**. It is near the end of the left-hand list, next to **Experimental features**. The two are independent.
+1. Open **Settings › Usage and experiments › Usage frequency record**. It is near the end of the left-hand list, next to **Experimental features**. The two are independent.
 2. Read the four promises above the switch.
 3. Turn on **Record usage frequency**. The status line changes to "Recording. Nothing recorded yet".
 4. Use StudyHub as usual. After a day or two, come back and open **My usage report**.
@@ -69,7 +69,7 @@ Each suggestion comes from a fixed rule and says why it appears. You can ignore 
 | Suggestion | When it appears |
 | --- | --- |
 | Too little recorded yet | Fewer than 20 uses in the whole record, or uses on fewer than 3 days. Then it is the only suggestion: the report says so instead of guessing. |
-| A busy page in a quieter group | A sidebar page in **Now and then** or **Setup & manage** was used 8+ times in the last 7 days, on 3+ days. It could move to **Every day**. At most 2. |
+| A busy page in a quieter group | A sidebar page folded under **More** (**More › Materials and questions**, **Practice and review**, **Exams and statistics**, or **Tasks, notes and to-dos**) was used 8+ times in the last 7 days, on 3+ days. You could drag it up into **Main list**. At most 2. |
 | Not used for 30 days | Only once the record spans 30 days. Up to 3 controls you used before but not in the last 30 days. They can stay folded away. |
 | A keyboard shortcut exists | You clicked a control 8+ times in the last 30 days, on 3+ days, and pressed its shortcut at most a fifth as often. It names the key. At most 2. |
 | Every-day controls never used | Only once the record spans 14 days. Up to 3 every-day controls with no use at all. |
