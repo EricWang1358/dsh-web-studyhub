@@ -3,8 +3,18 @@
 @layer study.features {
   :where(.study-app, .study-seat) {
     .draft-card {
-      border: 1px solid var(--line);
+      border: 1px solid var(--line-soft);
       border-radius: var(--radius);
+      transition: border-color var(--dur-fast) var(--ease);
+    }
+    .draft-card:hover,
+    .draft-card[open] {
+      border-color: var(--line-strong);
+    }
+    .draft-card[open] > .draft-card__row {
+      padding-bottom: var(--space-3);
+      margin-bottom: var(--space-3);
+      border-bottom: var(--hairline) solid var(--line-soft);
     }
     /* One row layout for every question (#670): the fold's chevron, the number, the question and, at the end, its tags, in one grid row. The question is cut at two lines (three
        lines' worth of room is never reserved: a one-line question has a one-line row, a long one two) and shown whole when the row is open; the tags never wrap away from the end of the row. */
@@ -40,22 +50,33 @@
       display: block;
       overflow: visible;
     }
+    .draft-card__placeholder {
+      color: var(--text-faint);
+    }
     .draft-card__tags {
       display: flex;
       flex-wrap: wrap;
       justify-content: flex-end;
-      align-items: baseline;
-      gap: 0 var(--space-2);
-      max-width: 12em;
+      align-items: center;
+      gap: var(--space-half) var(--space-2);
+      max-width: 24em;
       color: var(--text-muted);
     }
     .draft-card__tags small {
       white-space: nowrap;
     }
+    .draft-card__tags .draft-card__meta-muted {
+      color: var(--text-faint);
+      font-size: var(--fs-xs);
+    }
     /* 待处理: the question was sent back or has a problem; the reason leads the opened question (.draft-card__issues). */
     .draft-card__tags .draft-card__flag {
+      padding: 0 var(--space-1-5);
+      border-radius: var(--radius-xs);
+      background: var(--warn-bg);
       color: var(--warn-text);
       font-weight: var(--fw-medium);
+      line-height: var(--lh-snug);
     }
     /* The near-duplicate notice (#890) leads the question inside its two clamped lines, so it never makes a closed row taller, whatever tags the row has.
        Only the deck's title is cut (its own span, a few characters at most), so 「相似」 and the number always show; the opened question says it whole. */
@@ -100,21 +121,68 @@
     }
     .edit-option {
       background: var(--bg-surface);
+      border: var(--hairline) solid var(--line-soft);
       border-radius: var(--radius-sm);
-      padding: var(--space-3);
-      margin: var(--space-2-5) 0;
+      padding: var(--space-2-5) var(--space-3);
+      margin: var(--space-2) 0;
+    }
+    .edit-option__head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-2);
+      margin-bottom: var(--space-2);
     }
     .edit-option .edit-option__field {
       margin-bottom: var(--space-2);
     }
+    .edit-option .edit-option__field:last-child {
+      margin-bottom: 0;
+    }
     .edit-option .inline {
       flex-direction: row;
       align-items: center;
-      font-size: var(--fs-md);
-      margin: 0 0 var(--space-2);
+      gap: var(--space-2);
+      color: var(--text-dim);
+      font-size: var(--fs-sm);
+      white-space: nowrap;
+      margin: 0;
+      cursor: pointer;
     }
     .edit-option .inline .edit-option__choice {
+      width: auto;
+      flex: none;
       margin: 0;
+    }
+    .draft-card .local-image-picker {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-1) var(--space-2-5);
+      margin: calc(var(--space-1) * -1) 0 var(--space-2);
+    }
+    .draft-card .local-image-picker > p {
+      margin: 0;
+      color: var(--text-faint);
+      font-size: var(--fs-xs);
+    }
+    .draft-citation-item {
+      padding-top: var(--space-3);
+      margin-top: var(--space-3);
+      border-top: var(--hairline) solid var(--line-soft);
+    }
+    .draft-citation-item:first-child {
+      padding-top: 0;
+      margin-top: 0;
+      border-top: 0;
+    }
+    .draft-citation-item__actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-2);
+      margin-top: var(--space-2);
     }
     .json-editor {
       font-family: Consolas, monospace;
@@ -123,7 +191,7 @@
       tab-size: 2;
     }
     /* The action bar (ui/DraftBar.jsx, #669): the LAST thing on the page, stuck to the bottom of the view, so publishing is within reach at every scroll position while the questions come
-       first. Opaque: the page scrolls under it, and a translucent bar let the text show through its buttons (the evaluation's D-14). Its buttons are on the right, what the draft holds on the left. */
+       first. Opaque on the page's ground (matching .generate-submit, #1082): quiet hairline, no floating card or shadow. Its buttons are on the right, what the draft holds on the left. */
     .sticky-actions {
       position: sticky;
       bottom: 0;
@@ -133,11 +201,9 @@
       justify-content: space-between;
       gap: var(--space-2) var(--space-4);
       margin-top: var(--space-5);
-      padding: var(--space-2-5) var(--space-3);
-      background: var(--bg-raised);
-      border: 1px solid var(--line-soft);
-      border-radius: var(--radius-sm);
-      box-shadow: var(--shadow-up);
+      padding: var(--space-3) 0;
+      background: var(--bg-canvas);
+      border-top: var(--hairline) solid var(--line);
     }
     .sticky-actions__status {
       min-width: 0;
@@ -187,27 +253,34 @@
       font-size: var(--fs-sm);
       font-weight: var(--fw-medium);
     }
+    .draft-more-fields[open] > summary {
+      margin-bottom: var(--space-3);
+    }
     .draft-blocker-summary {
       margin: 0 0 var(--space-3);
     }
     .draft-generation-details {
-      margin: var(--space-1) 0 calc(var(--space-6) + var(--space-half));
-      border: 1px solid var(--line-soft);
-      border-radius: var(--radius-sm);
-      background: var(--bg-surface);
-      padding: 0 var(--space-4);
+      margin: var(--space-4) 0 var(--space-5);
+      border-top: var(--hairline) solid var(--line-soft);
+      padding: 0;
     }
     .draft-generation-details > summary {
       cursor: pointer;
-      color: var(--text-dim);
-      font-size: var(--fs-md);
-      padding: var(--space-3-5) 0;
+      color: var(--text-muted);
+      font-size: var(--fs-sm);
+      font-weight: var(--fw-medium);
+      padding: var(--space-3) 0;
+    }
+    .draft-generation-details > summary:hover {
+      color: var(--text);
     }
     .draft-generation-details[open] > summary {
-      border-bottom: 1px solid var(--line-soft);
+      color: var(--text-dim);
+      border-bottom: var(--hairline) solid var(--line-soft);
+      margin-bottom: var(--space-3);
     }
     .draft-generation-details > :last-child {
-      margin-bottom: var(--space-4);
+      margin-bottom: var(--space-3);
     }
     .draft-generation-details ul {
       overflow-wrap: anywhere;
@@ -253,7 +326,7 @@
       .draft-page .sticky-actions {
         flex-wrap: wrap;
         gap: var(--space-half) var(--space-1-5);
-        padding: var(--space-1) var(--space-1-5);
+        padding: var(--space-2) 0;
       }
       .draft-page .sticky-actions__status {
         flex: 1 1 100%;
@@ -295,11 +368,20 @@
     /* The draft card is a <Panel> (ui-consistency #143): the Panel owns border, radius and background; this only settles the spacing between neighbours. */
     /* The title is one row: the label, then the field (the page's first screen is for the questions, #669); on a narrow screen they stack again. */
     .draft-title-field { flex-direction: row; align-items: center; gap: var(--space-3); white-space: nowrap; }
-    .draft-title-field .draft-title-field__input { flex: 1 1 auto; min-width: 0; margin: 0; }
+    .draft-title-field .draft-title-field__input { flex: 1 1 auto; min-width: 0; margin: 0; background: var(--bg-surface); border-color: var(--line-soft); }
     .draft-next-flagged {
       white-space: nowrap;
     }
     .draft-card { margin: var(--space-2) 0; padding: var(--space-2-5) var(--space-4); }
+    .draft-card:not([open]) { border-color: var(--line-soft); }
+    .draft-card:hover,
+    .draft-card[open] { border-color: var(--line-strong); }
+    .edit-option__remove,
+    .draft-citation__remove,
+    .draft-remove-card { color: var(--text-muted); }
+    .edit-option__remove:hover:not(:disabled),
+    .draft-citation__remove:hover:not(:disabled),
+    .draft-remove-card:hover:not(:disabled) { color: var(--bad-ink); }
     /* The page's toasts stand above the bar, not behind it (the bar is 60 to 90px high, and the rail's bottom edge is below the bar's). */
     main:has([data-draft-bar]) { --sh-toast-offset: calc(var(--space-9) * 2); }
     /* The source and its quote are one block; the → after it sits on the source's line (sh-btn--lines), like the citation card of a question. */

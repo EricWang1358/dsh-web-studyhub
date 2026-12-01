@@ -426,12 +426,15 @@ export default function Draft({
               <summary className="draft-card__row">
                 <span className="draft-card__no">{formatNumber(i + 1, { minimumIntegerDigits: 2 })}</span>
                 {/* The near-duplicate notice (#890) leads the question, inside its two lines: however many tags the row has, it adds no height. */}
-                <span className="draft-card__prompt"><SimilarTag match={similar.get(q.id)} />{plainStem(q.prompt)}</span>
+                <span className="draft-card__prompt">
+                  <SimilarTag match={similar.get(q.id)} />
+                  {plainStem(q.prompt) || <span className="draft-card__placeholder">{ui("问题尚未填写")}</span>}
+                </span>
                 <span className="draft-card__tags">
                   {cardIssues.has(i) && <small className="draft-card__flag">{ui("待处理")}</small>}
                   <small>{kinds[q.kind]}</small>
                   {!cardMatchesReview(draft.editorial?.reviewedCards?.[q.id], q) &&
-                    <small>{ui("未自动审阅")}</small>}
+                    <small className="draft-card__meta-muted">{ui("未自动审阅")}</small>}
                   {selfCitedCardCount([q], data.sources) > 0 && <small>{ui("仅有导入题目引用")}</small>}
                   {aiDraftedCitedCardCount([q], data.sources) > 0 && <small>{ui("AI 撰写 · 未核对")}</small>}
                   {experimentalShown(data) && <JevCardBadge signal={draft.editorial?.jev?.signals?.[q.id]} />}
@@ -486,27 +489,32 @@ export default function Draft({
               }} />}
               {q.options?.map((o, oi) => (
                 <div className="edit-option" key={o.id}>
-                  <label className="inline">
-                    <input
-                      className="edit-option__choice"
-                      type={oneAnswer(q.kind) ? "radio" : "checkbox"}
-                      name={oneAnswer(q.kind) ? `correct-${q.id}` : undefined}
-                      checked={o.correct}
-                      onChange={(e) =>
-                        patchCard(
-                          i,
-                          "options",
-                          q.options.map((x, j) =>
-                            ({ ...x, correct: oneAnswer(q.kind)
-                              ? j === oi : j === oi ? e.target.checked : x.correct }),
-                          ),
-                        )
-                      }
-                    />{fixedOptionLabel(q, o) ? uiFormat("正确答案是「{0}」", [fixedOptionLabel(q, o)]) : ui("正确选项")}</label>
+                  <div className="edit-option__head">
+                    <label className="inline">
+                      <input
+                        className="edit-option__choice"
+                        type={oneAnswer(q.kind) ? "radio" : "checkbox"}
+                        name={oneAnswer(q.kind) ? `correct-${q.id}` : undefined}
+                        checked={o.correct}
+                        onChange={(e) =>
+                          patchCard(
+                            i,
+                            "options",
+                            q.options.map((x, j) =>
+                              ({ ...x, correct: oneAnswer(q.kind)
+                                ? j === oi : j === oi ? e.target.checked : x.correct }),
+                            ),
+                          )
+                        }
+                      />{fixedOptionLabel(q, o) ? uiFormat("正确答案是「{0}」", [fixedOptionLabel(q, o)]) : ui("正确选项")}</label>
+                    {!fixedOptionsOf(q.kind) && <Button variant="quiet" size="sm" className="edit-option__remove"
+                      onClick={() => patchCard(i, "options", q.options.filter((_, index) => index !== oi))}>{ui("删除这个选项")}</Button>}
+                  </div>
                   {/* A 判断题's two options are fixed (对 / 错): only their explanations are written. */}
                   {!fixedOptionLabel(q, o) && <input
                     className="edit-option__field"
                     aria-label={uiFormat("选项 {0}", [o.id])}
+                    placeholder={ui("选项内容")}
                     value={o.text}
                     onChange={(e) =>
                       patchCard(
@@ -521,8 +529,10 @@ export default function Draft({
                     }
                   />}
                   <textarea
+                    rows={2}
                     className="edit-option__field"
                     aria-label={uiFormat("选项解析 {0}", [o.id])}
+                    placeholder={ui("选项解析（可选）")}
                     value={o.explanation}
                     onChange={(e) =>
                       patchCard(
@@ -536,8 +546,6 @@ export default function Draft({
                       )
                     }
                   />
-                  {!fixedOptionsOf(q.kind) && <Button variant="danger"
-                    onClick={() => patchCard(i, "options", q.options.filter((_, index) => index !== oi))}>{ui("删除这个选项")}</Button>}
                 </div>
               ))}
               {hasOptions(q.kind) && !fixedOptionsOf(q.kind) && <Button icon="plus"
@@ -569,7 +577,7 @@ export default function Draft({
                 ))}
                 <div className="citations">
                   {q.citations?.map((c, j) => (
-                    <div key={j}>
+                    <div className="draft-citation-item" key={j}>
                       <label>{ui("引用来源")}<Select
                           value={c.sourceId}
                           onChange={(sourceId) =>
@@ -609,37 +617,42 @@ export default function Draft({
                           placeholder={ui("从原文复制能支持答案的段落")}
                         />
                       </label>
-                      <Button
-                        className="draft-citation-preview sh-btn--lines"
-                        iconEnd="arrow-right"
-                        onClick={() =>
-                          setModal({
-                            type: "source",
-                            source: data.sources.find(
-                              (s) => s.id === c.sourceId,
-                            ),
-                            quote: c.quote,
-                          })
-                        }
-                      >
-                        <span className="draft-citation-text">
-                          <span>
-                            {data.sources.find((s) => s.id === c.sourceId)
-                              ?.title || ui("原文")}
+                      <div className="draft-citation-item__actions">
+                        <Button
+                          className="draft-citation-preview sh-btn--lines"
+                          iconEnd="arrow-right"
+                          onClick={() =>
+                            setModal({
+                              type: "source",
+                              source: data.sources.find(
+                                (s) => s.id === c.sourceId,
+                              ),
+                              quote: c.quote,
+                            })
+                          }
+                        >
+                          <span className="draft-citation-text">
+                            <span>
+                              {data.sources.find((s) => s.id === c.sourceId)
+                                ?.title || ui("原文")}
+                            </span>
+                            {c.quote && <span className="draft-citation-quote">{c.quote}</span>}
                           </span>
-                          {c.quote && <span className="draft-citation-quote">{c.quote}</span>}
-                        </span>
-                      </Button>
-                      <Button variant="danger"
-                        onClick={() => patchCard(i, "citations", q.citations.filter((_, index) => index !== j))}>{ui("删除这条引用")}</Button>
+                        </Button>
+                        <Button variant="quiet" size="sm" className="draft-citation__remove"
+                          onClick={() => patchCard(i, "citations", q.citations.filter((_, index) => index !== j))}>{ui("删除这条引用")}</Button>
+                      </div>
                     </div>
                   ))}
-                  <Button icon="plus" disabled={!data.sources.length}
+                  <Button icon="plus" size="sm" disabled={!data.sources.length}
                     onClick={() => patchCard(i, "citations", [...(q.citations || []),
                       { sourceId: data.sources[0].id, quote: "" }])}>{ui("添加原文引用")}</Button>
                 </div>
               </details>
               <Button
+                variant="quiet"
+                size="sm"
+                className="draft-remove-card"
                 disabled={draft.cards.length <= 1}
                 onClick={() =>
                   setDraft({

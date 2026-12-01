@@ -63,7 +63,9 @@ test('#669: the bar sticks to the BOTTOM of the view and is opaque', async () =>
   assert.match(rule, /position:\s*sticky/);
   assert.match(rule, /bottom:\s*0/);
   assert.doesNotMatch(rule, /(?<![-\w])top:/, 'it no longer sticks under the top bar');
-  assert.match(rule, /background:\s*var\(--bg-raised\)/, 'opaque: the page scrolls under it');
+  assert.match(rule, /background:\s*var\(--bg-canvas\)/, 'opaque on the page ground: the page scrolls under it');
+  assert.match(rule, /border-top:/, 'separated from scrolling content by a single top hairline');
+  assert.doesNotMatch(rule, /box-shadow:/, 'no floating card shadow on the sticky bar');
 });
 
 const rowsOf = (html) => [...html.matchAll(/<summary class="draft-card__row">([\s\S]*?)<\/summary>/g)].map((match) => match[1]);
@@ -131,4 +133,57 @@ test('collectFlaggedCardIndices gathers quality and rejected warnings without ad
   assert.doesNotMatch(cardHtml(2), />查看修题办法</, 'a question with a format problem only is not sent to the repair');
   assert.doesNotMatch(cardHtml(1), flag);
   assert.doesNotMatch(cardHtml(1), /draft-card__issues/);
+});
+
+test('#1971: empty prompt shows bilingual placeholder, option/citation delete actions stay quiet, and radio choice keeps natural width', async () => {
+  const richDraft = {
+    ...draft,
+    cards: [
+      card('c-blank', '', { kind: 'flashcard' }),
+      card('c-quiz', 'Which option is right?', {
+        kind: 'quiz',
+        options: [
+          { id: 'a', text: 'First', correct: true, explanation: 'Why first' },
+          { id: 'b', text: 'Second', correct: false, explanation: '' },
+        ],
+        citations: [{ sourceId: 's', quote: 'Quoted passage' }],
+      }),
+    ],
+  };
+  const renderLang = (lang) => {
+    m.setUiLanguage(lang);
+    try {
+      m.forgetCoverage();
+      seedView(m, draftView({ draftId: 'd1', draftVersion: 3, covered: ['r1.p1'] }));
+      return renderToStaticMarkup(inApp(m, React.createElement(m.Draft, {
+        data: { sources: [{ id: 's', title: 'S' }], decks: [], drafts: [richDraft], jobs: [], modelReady: true, runs: [] },
+        draft: richDraft, draftLoaded: JSON.stringify(richDraft), setDraft: noop, draftText: '', setDraftText: noop,
+        jsonMode: false, setJsonMode: noop, openDraft: noop, onOpenPublished: noop, onStartPublished: noop,
+        clearRecovery: noop, setPage: noop, setModal: noop, blankCard: noop, patchCard: noop, parseDraft: JSON.parse, topUpDraft: noop,
+      }), { data: { sources: [{ id: 's', title: 'S' }], decks: [], drafts: [richDraft], jobs: [] } }));
+    } finally { m.setUiLanguage('zh'); }
+  };
+
+  const zh = renderLang('zh');
+  assert.match(zh, /<span class="draft-card__placeholder">问题尚未填写<\/span>/, 'empty prompt has a quiet placeholder');
+  assert.match(zh, /<small class="draft-card__meta-muted">未自动审阅<\/small>/, 'unreviewed tag is visually demoted');
+  assert.match(zh, /class="edit-option__head"/, 'choice radio and delete action share one header row');
+  assert.match(zh, /placeholder="选项内容"/, 'option text input has a clear placeholder');
+  assert.match(zh, /placeholder="选项解析（可选）"/, 'option explanation textarea has a clear placeholder');
+  assert.match(zh, /class="sh-btn sh-btn--quiet sh-btn--sm edit-option__remove"[^>]*>删除这个选项</, 'option delete is quiet, not danger-bordered');
+  assert.match(zh, /class="sh-btn sh-btn--quiet sh-btn--sm draft-citation__remove"[^>]*>删除这条引用</, 'citation delete is quiet, not danger-bordered');
+  assert.doesNotMatch(zh, /sh-btn--danger/, 'no repeating red danger borders inside expanded draft cards');
+
+  const en = renderLang('en');
+  assert.match(en, /<span class="draft-card__placeholder">Question not entered yet<\/span>/, 'English empty prompt placeholder');
+  assert.match(en, /placeholder="Option text"/, 'English option text placeholder');
+  assert.match(en, /placeholder="Option explanation \(optional\)"/, 'English option explanation placeholder');
+
+  const sheet = await css();
+  const choiceStart = sheet.indexOf('.edit-option .inline .edit-option__choice {');
+  const choiceRule = sheet.slice(choiceStart, sheet.indexOf('}', choiceStart));
+  assert.match(choiceRule, /width:\s*auto/, 'radio/checkbox resets global input width: 100%');
+  const detailsStart = sheet.indexOf('.draft-generation-details {');
+  const detailsRule = sheet.slice(detailsStart, sheet.indexOf('}', detailsStart));
+  assert.doesNotMatch(detailsRule, /background:\s*var\(--bg-surface\)/, 'generation details is a quiet hairline fold, not a boxed card');
 });

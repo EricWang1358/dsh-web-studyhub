@@ -165,6 +165,32 @@ export async function runDraftQa(options) {
           assert.ok(rows.every((row) => row.height <= 72 + (narrow ? 44 : 0)), `every closed row is at most 72px${narrow ? " (+44 on a phone: the kind goes under the question, and in English may take two lines)" : ""}: ${JSON.stringify(rows)}`);
           assert.equal(new Set(rows.map((row) => row.summary)).size, 1, "every row has the same structure");
         }
+        // #1971: expand the first quiz card in a real browser and verify its choice radio stays natural width,
+        // the "正确选项" / "Correct option" label stays on a single line, and no repeating red danger buttons appear.
+        const firstCard = page.locator(".draft-card").first();
+        await firstCard.locator("summary").first().click();
+        await settle(250);
+        const optionBox = await page.evaluate(() => {
+          const card = document.querySelector(".draft-card[open]");
+          const choice = card?.querySelector(".edit-option .edit-option__choice");
+          const label = card?.querySelector(".edit-option .inline");
+          if (!choice || !label) return null;
+          const cr = choice.getBoundingClientRect();
+          const lr = label.getBoundingClientRect();
+          return {
+            choiceWidth: Math.round(cr.width),
+            labelHeight: Math.round(lr.height),
+            dangerCount: card.querySelectorAll(".edit-option .sh-btn--danger, .citations .sh-btn--danger").length,
+          };
+        });
+        facts.optionLayout = optionBox;
+        await firstCard.locator("summary").first().click();
+        await settle(200);
+        if (strict && optionBox) {
+          assert.ok(optionBox.choiceWidth <= 28, `option radio/checkbox keeps natural width (got ${optionBox.choiceWidth}px)`);
+          assert.ok(optionBox.labelHeight <= 32, `option correctness label stays on one line (got ${optionBox.labelHeight}px)`);
+          assert.equal(optionBox.dangerCount, 0, "no repeating danger-bordered buttons inside expanded options or citations");
+        }
       });
 
       await step("draft-more", async () => {

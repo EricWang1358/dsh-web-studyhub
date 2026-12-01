@@ -313,6 +313,8 @@
   "主题": "Topic",
   "学习目标": "Learning objective",
   "正确选项": "Correct option",
+  "选项内容": "Option text",
+  "选项解析（可选）": "Option explanation (optional)",
   "删除这个选项": "Delete this option",
   "从草稿移除此题": "Remove question from draft",
   "引用来源": "Citation source",
