@@ -1,5 +1,5 @@
-import React, { useContext } from 'react';
-import { ui, uiFormat, uiMessage } from '../i18n.js';
+import React, { useCallback, useContext, useRef, useState, useSyncExternalStore } from 'react';
+import { errorMessage, ui, uiFormat, uiMessage } from '../i18n.js';
 import { Button, InlineMessage, ProgressBar, Tooltip, useNow } from '../components/index.js';
 import { useInjectCss } from '../shared.js';
 import { AppContext } from '../app/app-context.js';
@@ -93,27 +93,49 @@ export default function CompactJobCard({ job, onStop, onDismiss, primary, links,
   // The clock ticks for running audio cards (elapsed run time) and active PDF cards (dynamic expected completion countdown); other cards do not subscribe.
   const now = useNow(1000, { enabled: live && ['audio', 'pdf'].includes(taskKindOf(job)) });
   const openConsole = onOpenConsole || (() => app.nav?.show?.task?.(contract.jobId));
-  const cancel = onStop || (() => app.core?.act?.('job.control', { jobId: contract.jobId, action: 'cancel' }));
+  const liveRef = useRef(true);
+  useSyncExternalStore(useCallback(() => {
+    liveRef.current = true;
+    return () => { liveRef.current = false; };
+  }, []), () => true, () => true);
+  const flightRef = useRef(new Set());
+  const [busyKeys, setBusyKeys] = useState([]);
+  const isBusy = (key) => busyKeys.includes(key);
+  const runGuarded = async (key, work, onSuccess) => {
+    if (flightRef.current.has(key)) return;
+    flightRef.current.add(key);
+    setBusyKeys((prev) => (prev.includes(key) ? prev : [...prev, key]));
+    try {
+      const done = await work();
+      onSuccess?.(done);
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      flightRef.current.delete(key);
+      if (liveRef.current) setBusyKeys((prev) => prev.filter((item) => item !== key));
+    }
+  };
+  const cancel = () => runGuarded('__stop__', () =>
+    (onStop ? onStop() : app.core?.act?.('job.control', { jobId: contract.jobId, action: 'cancel' })));
   // 归档 puts the task in 已归档 (nothing is deleted); the notice says so and offers 撤销 (job.unarchive), from whichever page the card is on. A card that folds older
   // runs of the same draft archives them too (the caller's onDismiss answers { ok, ids }), and 撤销 brings every one of them back.
   // The notice names the task plainly (its own title, as the 任务 console does), never the card's headline (「「X」草稿已生成」 in brackets again).
   const taskName = taskSummary(job).title;
-  const dismiss = () => {
-    const done = onDismiss ? onDismiss() : quick ? dismissJobs(quick, job.id) : app.core?.act?.('job.archive', { jobId: job.id });
-    void Promise.resolve(done).then((result) => {
-      if (result === undefined && !onDismiss && !quick) return;
-      if (result?.ok === false) return;
+  const dismiss = () => runGuarded('__dismiss__',
+    () => (onDismiss ? onDismiss() : quick ? dismissJobs(quick, job.id) : app.core?.act?.('job.archive', { jobId: job.id })),
+    (done) => {
+      if (done === undefined && !onDismiss && !quick) return;
+      if (done === false || done?.ok === false) return;
       offerRestore(toast, { message: uiFormat('已归档「{0}」：在「任务」的「已归档」里。', [taskName]), restored: uiFormat('已取消归档「{0}」', [taskName]),
         restore: async () => {
-          const ids = Array.isArray(result?.ids) && result.ids.length ? [...new Set(result.ids)] : [contract.jobId];
+          const ids = Array.isArray(done?.ids) && done.ids.length ? [...new Set(done.ids)] : [contract.jobId];
           const back = await batchRun('unarchive', ids, { quick, core: app.core });
-          if (back.ok === false) { toast.error(back.message); return false; }
-          Promise.resolve(app.core?.refresh?.()).catch(() => {});
+          if (back.ok === false) { toast.error(errorMessage(back.message)); return false; }
+          Promise.resolve().then(() => app.core?.refresh?.()).catch(() => {});
           return true;
         },
         focus: () => document.querySelector(`.cjc[data-job-id="${CSS.escape(job.id)}"] .cjc__go`) });
     });
-  };
   const result = !live && contract.status === 'complete' ? resultOpener(job, app) : null;
   const go = primary || result || (!live && summary.state !== 'held' && ['failed', 'interrupted', 'cancelled'].includes(contract.status) && contract.actions?.retry?.available ? { label: ui('看原因并继续'), run: openConsole }
     : { label: ui('查看详情'), run: openConsole });
@@ -122,7 +144,7 @@ export default function CompactJobCard({ job, onStop, onDismiss, primary, links,
   // A run that failed, was interrupted or was stopped: 「发给主会话」 is the last quiet way on (the hand-off plan N8; the console's line is N9).
   const handOff = failedHandOffInput(job, { line: line || cardLine(job, now) });
   // The arrow says the button takes the learner somewhere (the console, a draft, practice); an action that works on this card (`here`: 接着做, 继续, 再试一次) has none.
-  const goButton = <Button className="cjc__go" size="sm" disabled={go.disabled} aria-label={`${go.label}：${summary.title}`} iconEnd={go.here ? undefined : 'arrow-right'} onClick={go.run}>{go.label}</Button>;
+  const goButton = <Button className="cjc__go" size="sm" busy={isBusy('__go__')} disabled={go.disabled} aria-label={`${go.label}：${summary.title}`} iconEnd={go.here ? undefined : 'arrow-right'} onClick={go.run ? (event) => runGuarded('__go__', () => go.run(event)) : undefined}>{go.label}</Button>;
   return (
     <article className={['cjc', job.leaving && 'is-leaving', className].filter(Boolean).join(' ')} data-job-id={job.id} data-state={tone} aria-label={summary.title} {...rest}
       aria-hidden={job.leaving ? 'true' : undefined} inert={job.leaving || undefined}>
@@ -138,12 +160,13 @@ export default function CompactJobCard({ job, onStop, onDismiss, primary, links,
         <span className="cjc__line" role={tone === 'fail' ? 'alert' : undefined}>{line || cardLine(job, now)}</span>
       </div>
       <div className="cjc__slot">
-        {stoppable ? <Button variant="quiet" size="sm" aria-label={uiFormat('停止：{0}', [summary.title])} onClick={cancel}>{ui('停止')}</Button>
-          : !live ? <Button variant="quiet" size="sm" aria-label={uiFormat('归档：{0}', [summary.title])} onClick={dismiss}>{ui('归档')}</Button> : null}
+        {stoppable ? <Button variant="quiet" size="sm" busy={isBusy('__stop__')} aria-label={uiFormat('停止：{0}', [summary.title])} onClick={cancel}>{ui('停止')}</Button>
+          : !live ? <Button variant="quiet" size="sm" busy={isBusy('__dismiss__')} aria-label={uiFormat('归档：{0}', [summary.title])} onClick={dismiss}>{ui('归档')}</Button> : null}
       </div>
       {/* The other ways on, as the card's one kind of quiet button ([{ label, run (or onClick), here, icon, disabled, tip, aria }]; tip: on hover and focus): the card keeps ONE primary button. Like it, a link that takes the learner somewhere ends in →, one that works where it stands (`here`) has none (#1073 round 9); one that hands over to the DSH main chat leads with `icon: 'external'` and has no arrow (round 10). */}
       {(links?.length > 0 || handOff) && <div className="cjc__links">{(links || []).map((link) => {
-        const button = <Button key={link.label} variant="quiet" size="sm" icon={link.icon} iconEnd={link.here || link.icon ? undefined : 'arrow-right'} disabled={link.disabled} aria-label={link.aria} onClick={link.run ?? link.onClick}>{link.label}</Button>;
+        const handler = link.run ?? link.onClick, key = `link:${link.label}`;
+        const button = <Button key={link.label} variant="quiet" size="sm" icon={link.icon} iconEnd={link.here || link.icon ? undefined : 'arrow-right'} busy={isBusy(key)} disabled={link.disabled} aria-label={link.aria} onClick={handler ? (event) => runGuarded(key, () => handler(event)) : undefined}>{link.label}</Button>;
         return link.tip ? <Tooltip key={link.label} layer content={link.tip} anchorClassName="cjc__link-anchor">{button}</Tooltip> : button;
       })}{handOff && <HandOff id="job.failed" shape="quiet" input={handOff} what={FAILED_HAND_OFF_WHAT} copyWhat="复制这条失败任务的诊断提示词，可粘贴到外部 AI 协助排查" aria-label={hasChatHost(host) ? uiFormat('发给主会话：{0}', [summary.title]) : uiFormat('复制提示词：{0}', [summary.title])} />}</div>}
       {/* A dismissal that did not go through says so next to the card that came back. */}
