@@ -82,7 +82,7 @@ test('StudyBoundary real-browser failure paths: render crash, falsy throw, unhan
   }
   t.after(() => browser.close());
 
-  const page = await browser.newPage({ locale: 'zh-CN', viewport: { width: 800, height: 600 } });
+  const page = await browser.newPage({ locale: 'zh-CN', viewport: { width: 800, height: 600 }, reducedMotion: 'reduce' });
   await page.setContent('<style>html,body{margin:0;height:100%}</style><div id="root" class="study-seat"></div>');
   await page.addScriptTag({ content: bundle });
   await page.locator('#live-workspace').waitFor();
@@ -94,7 +94,8 @@ test('StudyBoundary real-browser failure paths: render crash, falsy throw, unhan
   assert.match(await crash.innerText(), /学习工作台没能显示/);
   assert.doesNotMatch(await crash.innerText(), /render-boom-token/, 'raw error stays inside collapsed <details>');
   await page.getByText('技术详情').click();
-  assert.match(await page.locator('.sh-crash__raw').innerText(), /render-boom-token/);
+  await page.locator('.sh-crash details[open] .sh-crash__raw').waitFor();
+  assert.match(await page.locator('.sh-crash details[open] .sh-crash__raw').textContent(), /render-boom-token/);
 
   await page.evaluate(() => { window.crashMode = 'none'; });
   await page.getByRole('button', { name: '重新加载' }).click();
@@ -128,7 +129,8 @@ test('StudyBoundary real-browser failure paths: render crash, falsy throw, unhan
   assert.equal(await page.evaluate(() => window.workspaceMounts), mountsBefore, 'workspace did not remount');
   assert.doesNotMatch(await notice.innerText(), /async-reject-token/, 'raw message stays behind <details>');
   await notice.getByText('技术详情').click();
-  assert.match(await notice.locator('.sh-crash__raw').innerText(), /async-reject-token/);
+  await notice.locator('details[open] .sh-crash__raw').waitFor();
+  assert.match(await notice.locator('details[open] .sh-crash__raw').textContent(), /async-reject-token/);
   await notice.getByRole('button', { name: '关闭错误' }).click();
   assert.equal(await notice.count(), 0);
   assert.equal(await page.locator('#draft-input').inputValue(), 'keep my edits');
@@ -137,7 +139,8 @@ test('StudyBoundary real-browser failure paths: render crash, falsy throw, unhan
   await page.locator('#reject-null-proto').click();
   await notice.waitFor();
   await notice.getByText('技术详情').click();
-  assert.match(await notice.locator('.sh-crash__raw').innerText(), /502/);
+  await notice.locator('details[open] .sh-crash__raw').waitFor();
+  assert.match(await notice.locator('details[open] .sh-crash__raw').textContent(), /502/);
   await notice.getByRole('button', { name: '关闭错误' }).click();
   assert.equal(await notice.count(), 0);
 
@@ -145,7 +148,8 @@ test('StudyBoundary real-browser failure paths: render crash, falsy throw, unhan
   await page.locator('#window-error').click();
   await notice.waitFor();
   await notice.getByText('技术详情').click();
-  assert.match(await notice.locator('.sh-crash__raw').innerText(), /async-window-token/);
+  await notice.locator('details[open] .sh-crash__raw').waitFor();
+  assert.match(await notice.locator('details[open] .sh-crash__raw').textContent(), /async-window-token/);
   await notice.getByRole('button', { name: '关闭错误' }).click();
   assert.equal(await notice.count(), 0);
 
