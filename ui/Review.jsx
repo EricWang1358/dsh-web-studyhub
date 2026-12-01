@@ -341,8 +341,10 @@ export default function Review({ session, data, shellTitle, feedback, coachProps
         // for the summary, and the ✓ badge inherited .question-area's inline
         // min-height (set by the pinning effect above), stretching into an oval.
         <div key="summary" className="session-summary result-page">
-          <div className="result-reading result-page__reading"><ReadingSettingsButton /></div>
-          <div className="result-kicker">{ui("本轮学习结果")}</div>
+          <div className="result-page__top">
+            <div className="result-kicker">{ui("本轮学习结果")}</div>
+            <div className="result-reading result-page__reading"><ReadingSettingsButton /></div>
+          </div>
           <h2 className="result-title">{run.closed ? ui("这一轮，已结束。") : ui("这一轮，完成了。")}</h2>
           <p className="result-subtitle">{uiFormat("{0} · {1} 道题", [shellTitle, run.questions ?? run.total])}</p>
           {/* The mastery of this round's questions before the first answer and now, in the run itself (lib/run-mastery.js), so it is drawn with the page.
@@ -389,6 +391,7 @@ export default function Review({ session, data, shellTitle, feedback, coachProps
               the next step (#1688): what went wrong is what a learner looks for first, so the 点评, the seal card and 今日学习总结 come after it. */}
           <RoundLookBack collapsible key={"look-back-" + run.id} run={run} sources={data?.sources}
             segment={lookBackSegment} onSegmentChange={setLookBackSegment}
+            showPracticeWrong={!practiseWrong}
             onPracticeWrong={(refs) => act("review.start", practiceArgs(refs), enterRun)}
             reviewAct={actions.reviewAct}
             onOpenBook={pageAvailable(data, "book") ? ({ course: targetCourse, hid, view } = {}) => {
@@ -421,7 +424,7 @@ export default function Review({ session, data, shellTitle, feedback, coachProps
           {call && <DailyRecap root={data.root} runId={run.id} saved={data.settings?.dailyRecap}
             poll primary={!nextStep && !backHere && !practiseWrong} onOpenNote={onOpenNote} onSettings={onRecapSettings} onModelSettings={onModelSettings} />}
           {run.weakTopics?.length > 0 && (
-            <div className="summary-topics sh-paper-card">
+            <div className="summary-topics">
               <h3>{ui("接下来重点复习 · 最多 3 个主题")}</h3>
               {run.weakTopics.slice(0, 3).map((t) => run.weakScopes?.[t]?.length
                 ? <Button key={t} size="sm" className="summary-topic" iconEnd="arrow-right" lock={busy} title={ui("练这个主题")} aria-label={uiFormat("练这个主题：{0}", [t])}

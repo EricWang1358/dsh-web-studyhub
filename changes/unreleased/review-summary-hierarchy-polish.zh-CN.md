@@ -1,0 +1,1 @@
+- **统一做题结算页表面层级、去嵌套套盒与重复动作（#1970）。** 全页仅保留主分数卡使用 `.sh-paper-card`，移除 `.summary-topics` 的纸卡表面消除暗色模式底部白砖；移除 `.coach-debrief` 重阴影与 `.coach-consent` 嵌套框线，并将空态 `.daily-recap` 与 `.result-details` 降权为轻线留白分区；减薄并柔化 `ResultBreakdown` 堆叠条；顶部已展示主按钮「重练这道错题」时不再在紧邻的 `RoundLookBack` 中重复渲染同名按钮；用 flex 顶行对齐 `Aa` 阅读设置按钮并修复 420px 窄屏「制作藏书明信片」断词。未验证：1440px/420px 亮暗双主题实机浏览器逐屏截图对比。

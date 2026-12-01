@@ -185,7 +185,8 @@
 
   @container study (max-width: 640px) {
     :where(.study-app, .study-seat) {
-      .sh-seal-card { max-inline-size: 100px; }
+      .sh-seal-card { max-inline-size: none; min-inline-size: 0; }
+      .sh-seal-card__action { white-space: nowrap; }
       .sh-seal-stamp-img { inline-size: 60px; block-size: 60px; }
     }
   }

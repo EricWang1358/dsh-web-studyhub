@@ -455,3 +455,38 @@ test('#1687: a round with its own way back (book, 总纲, reader, learning flow,
     assert.doesNotMatch(filled.text, /重练/, `${kind}: the filled button is still the way back`);
   }
 });
+
+test('#1970: result page keeps a single paper card, avoids duplicate retry-wrong button, slims breakdown bar and flattens nested boxes', async () => {
+  setUiLanguage('zh');
+  const { readFileSync } = await import('node:fs');
+  const { parseCss } = await import('../scripts/qa/guardrail-baseline.mjs');
+
+  const html = result({
+    run: {
+      missedCards: missed(1),
+      weakTopics: ['锁与死锁', '虚拟内存'],
+      weakScopes: { '锁与死锁': [{ deckId: 'd', cardId: 'c1' }] },
+    },
+  });
+  // Only the main score hero is a paper card (summary-topics no longer creates a dark-mode white brick).
+  assert.equal((html.match(/\bsh-paper-card(?![\w-])/g) || []).length, 1, 'only result-hero uses sh-paper-card');
+  assert.match(html, /class="summary-topics"/);
+  assert.doesNotMatch(html, /class="summary-topics[^"]*sh-paper-card/);
+  // ResultBreakdown drops size="lg" (22px chunky bar) in favor of the slimmer default stacked bar.
+  assert.doesNotMatch(html, /sh-stacked--lg/);
+  assert.match(html, /result-breakdown__bar/);
+  // Kicker and Aa reading control live in one aligned flex row.
+  assert.match(html, /class="result-page__top"/);
+  // Primary 重练这道错题 appears once (not duplicated by RoundLookBack right below it).
+  const retryButtons = buttonsOf(html).filter((button) => button.text === '重练这道错题');
+  assert.equal(retryButtons.length, 1, 'avoid duplicate 重练这道错题 button on result page');
+
+  // CSS AST contract: flat result-page coach-debrief, no boxed border on coach-consent, borderless empty recap & result-details, no 100px narrow seal cap.
+  const propOf = (rel, sel, prop) => parseCss(readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8')).declarations
+    .filter((d) => d.ctx.at(-1) === sel && d.prop === prop).at(-1)?.value;
+  assert.equal(propOf('ui/coach.css', '.result-page .coach-debrief', 'box-shadow'), 'none');
+  assert.equal(propOf('ui/coach.css', '.coach-consent', 'border'), '0');
+  assert.equal(propOf('ui/DailyRecap.css', '.daily-recap[data-empty="true"]', 'border'), '0');
+  assert.equal(propOf('ui/review-results.css', '.result-page .result-details', 'border'), '0');
+  assert.equal(propOf('ui/seal-press/seal-press.css', '.sh-seal-card', 'max-inline-size'), 'none');
+});

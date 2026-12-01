@@ -1416,6 +1416,8 @@
     }
     .summary-topics {
       margin: var(--space-7-less) 0;
+      padding-top: var(--space-4);
+      border-top: 1px solid var(--line-soft);
       text-align: left;
     }
     .summary-topics h3 {
