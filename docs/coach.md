@@ -11,19 +11,19 @@ Answering a question in practice never calls a model by itself. Everything the c
 | Feature | Where | Model calls |
 | --- | --- | --- |
 | Rate a question | Thumbs-up / thumbs-down in the practice toolbar, or G / B | Recording a rating: none. Fixing a reported problem: one background call per fix |
-| Round summary | The **Coach · next step** card on the result page | Numbers and next step: none. Wording: one light call once you have answered 3 or more questions; Settings › Practice switches it off, and then no model is called |
+| Round summary | The **Coach · next step** card on the result page | Numbers and next step: none. Wording: one light call once you have answered 3 or more questions; Settings › Practice and review pace switches it off, and then no model is called |
 | Personalised questions | Sidebar entry **Personalised**, the result page, **Study library** | One call per batch, only after you agree |
 | Help after a wrong answer | **Help me understand** in the practice toolbar | Only when you click it |
 | Autopilot | Key A, or the Autopilot switch in the practice toolbar | None |
 
 ## Set up the coach
 
-Open **Settings › Study profile and tour** and find the **Study coach** section.
+Open **Settings › Learning profile and guidance** and find the **Study coach** section.
 
 - **Prepare variations and application questions in the background while I practise**: your consent for [personalised questions](#get-personalised-questions). It stays off until you turn it on or say yes on a result page.
 - **Learning objective**: Exam preparation, Interview preparation, Apply at work, Explore or Not set. The coach's tone and examples follow this goal.
 - **Study preferences**: free-form explanation and practice preferences you write or confirm (up to 12 items of 120 characters each). In the main chat, the assistant saves a long-term preference only when you explicitly ask or confirm, never silently.
-- **Profile**: a short summary the coach writes after a round, plus your feedback counts. Your goal, study preferences and live-computed course facts (weak topics, focus-topic progress, exam countdown and explicit formula notation)—plus the profile summary when both preparation consent above and round reviews in **Settings › Practice** are on—travel inside data fences to the coach, explanation and passage follow-ups, and messages sent to the main chat (and in `library.context`), shaping explanations and focus. Turning off preparation consent or round reviews stops the summary from being sent even if an earlier one is stored. None of these enter question-generation prompts or change spaced-repetition scheduling.
+- **Profile**: a short summary the coach writes after a round, plus your feedback counts. Your goal, study preferences and live-computed course facts (weak topics, focus-topic progress, exam countdown and explicit formula notation)—plus the profile summary when both preparation consent above and round reviews in **Settings › Practice and review pace** are on—travel inside data fences to the coach, explanation and passage follow-ups, and messages sent to the main chat (and in `library.context`), shaping explanations and focus. Turning off preparation consent or round reviews stops the summary from being sent even if an earlier one is stored. None of these enter question-generation prompts or change spaced-repetition scheduling.
 - **Clear profile**: see [Data and privacy](#data-and-privacy).
 
 ## Report a problem with a question
@@ -56,7 +56,7 @@ A question you keep getting wrong is marked **Stubborn** on **Mistakes & weak po
 
 - A question is stubborn when it was failed **4 times in all**, or when **3 or more of its latest 5 attempts** failed (60% of 5). The second rule does not wait for 5 attempts: with fewer than 5 so far it counts the same way, so a question missed 3 times in a row is already stubborn. A grade under 3 is a failure. Retries, answers given after the question was opened up again, unverified self-reports and prerequisites that were passed on the way to another question (implicit credits, which you never answered) do not count.
 - It recovers: once the latest 5 counted attempts are all right, the mark goes away, however often the question was failed before; with 4 right answers after the failures it still counts. Answering a question right never makes it stubborn.
-- Change the numbers in **Settings › Practice** (**How many wrong answers make a question stubborn**, **What share of the latest attempts failed makes a question stubborn**).
+- Change the numbers in **Settings › Practice and review pace** (**How many wrong answers make a question stubborn**, **What share of the latest attempts failed makes a question stubborn**).
 - A collapsed row gains no button, only the mark. Open the row for **This question keeps being missed**, with four ways out that already exist elsewhere: **Report a problem: fix it in the background** (the thumbs-down "needs work" record), **Too hard: add a prerequisite card** (the "too hard" record), **Send to the main chat** (a hand-off about this one question, with its course) and **Suspend question** (the same as on the deck's manage page; the notice after it has **Undo**, and **Resume studying** on the manage page also brings it back). Each runs only when you click it. With a model in the session the first starts the background repair (a light model call, retried up to 2 times on an empty reply or a provider error) and the second prepares a prerequisite card once preparation is on; without a model, or without your agreement to preparation, they only record the feedback and the notice says so. The other two call no model.
 - **Stubborn** above the list shows just these questions. When a finished round held some that are still on **To review**, the result page says so in one line, with a link that opens the wrong book on exactly those questions (in every course, parked ones included), so the number in the line is the number of rows you see. **Stubborn in this round** on the page widens it to all stubborn questions. With more than 1,000 weak questions the page loads the first 1,000, and the counts on the chips are of what was loaded.
 
@@ -95,7 +95,7 @@ Personalised questions are new questions written from your weak spots, checked a
 Any one of these works:
 
 - On a result page, the summary card asks: **Yes, prepare questions** or **Not now**. It stops asking once you answer.
-- Turn on the switch in **Settings › Study profile and tour** (section **Study coach**).
+- Turn on the switch in **Settings › Learning profile and guidance** (section **Study coach**).
 - On **Mistakes & weak points**, **Generate variants** asks first. **Agree and generate** gives consent and starts.
 
 After **Not now** you can still turn preparation on in Settings.
@@ -132,7 +132,7 @@ Starting them moves them into the system deck **Personalised**. From there they 
 
 ## Use autopilot
 
-- Press A, or use the Autopilot switch in the practice toolbar. The default is in Settings › Practice and is saved in your library.
+- Press A, or use the Autopilot switch in the practice toolbar. The default is in Settings › Practice and review pace and is saved in your library.
 - After a correct answer, or a self-rating of 3 or higher, the next question opens after 1.5 seconds. Click anywhere or press any key to stop it. Wrong answers and low self-ratings never advance on their own.
 - At the end of an ordinary round, the summary's recommended step runs after a 5-second countdown. Click anywhere, or click **Cancel**, to stop it. A suggestion to rest does nothing automatically.
 - There is no countdown on result pages reached from a **Learning flow** or from a detour (a side round that ends with a button back to the earlier question), or on result pages that offer **Return to original question**.
@@ -183,12 +183,12 @@ Coach data is stored in your library, not in the browser.
 
 | Record | File | Contents | Limit |
 | --- | --- | --- | --- |
-| `learner` | `study-workspace.json` (the library manifest) | Consent, goal, study preferences, profile summary, feedback counts | Preferences up to 12 items (120 characters each); summary up to 400 characters |
+| `learner` | `study-workspace.json` (the library manifest) | Consent, goal, study preferences, profile summary, feedback counts | Preferences up to 12 items (120 characters each); summary up to 400 characters (500 in English) |
 | `coach` | `shards/misc/` | Coach notes, such as fix notices | Latest 400 entries |
 | `feedback` | `shards/misc/` | Your ratings and tags | Latest 400 records |
 | `prepared` | `shards/misc/` | Personalised questions | 12 waiting; the latest 100 used ones are kept |
 
-The Settings › Practice choices (autopilot, round size, the round review, what counts as a stubborn question) are saved in the library settings too (`settings.practice`), not in the browser.
+The Settings › Practice and review pace choices (autopilot, round size, the round review, what counts as a stubborn question) are saved in the library settings too (`settings.practice`), not in the browser.
 
 **Clear profile** in Settings deletes the goal, the study preferences, the profile summary, the feedback counts and any unused personalised questions. It also resets your preparation consent, so the next result page asks again. It keeps your practice records, review progress and feedback records. Follow-up Q&A, suggested follow-ups and EN translations saved on questions are not part of the profile and stay too. Weak topics, focus-topic progress and exam days left are computed fresh from your attempts and course settings each time and are never stored on `learner`; a brand-new library omits the block altogether.
 
@@ -203,7 +203,7 @@ The Settings › Practice choices (autopilot, round size, the round review, what
 
 ## For developers
 
-- Server actions: `coach.nudge`, `coach.reply`, `coach.feedback`, `coach.consent`, `coach.goal`, `coach.preferences`, `coach.debrief`, `coach.practice`, `coach.revert`, `coach.status`, `coach.profile`, `coach.forget`, `coach.prepare`, `coach.variants` and `coach.rewrite.retry`.
+- Server actions: `coach.nudge`, `coach.reply`, `coach.feedback`, `coach.consent`, `coach.goal`, `coach.preferences`, `coach.debrief`, `coach.practice`, `coach.revert`, `coach.status`, `coach.profile`, `coach.forget`, `coach.prepare`, `coach.variants`, `coach.rewrite.retry`, `coach.calibration.get`, `coach.calibration.analyze`, `coach.calibration.buildRequest`, `coach.calibration.save`, `coach.calibration.confirm` and `coach.mockPaper.compose`.
 - `coach.feedback { vote, tags, rewriteVia }`: a panel that opens its own **Improve question** box for the rewrite tags sends `rewriteVia: "assist"`. The silent coach rewrite is then not started (one visible path to the background assistant), and the result carries `fix`, the rewrite tags the panel should offer as fixes; `scheduled` has no `rewrite`. A client without the flag keeps the background rewrite and gets no `fix`.
 - Since 1.0.0 the practice page has no coach column. `coach.nudge` (a hint after an objective miss or a self-rating below 3; not in mock exams) and `coach.reply` (got it, still unclear, or an answer to the hint's check; at most 2 extra explanations per hint) remain on the server, but the panel does not call them. Concurrent identical requests share one call.
 - `coach.consent {prep: true, runId}` from a result page also queues that round's application questions.
