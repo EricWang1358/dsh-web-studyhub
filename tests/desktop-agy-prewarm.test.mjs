@@ -12,7 +12,6 @@ import { join } from 'node:path';
 import {
   AGY_PREWARM_MODES,
   AGY_SPARE_MAX_AGE_MS,
-  DEFAULT_AGY_PREWARM,
   agyConfigSpec,
   agyWarmPlan,
   agyWarmPlanForCall,
@@ -70,9 +69,12 @@ const spec = (over = {}) => agyWarmSpec({ executablePath: 'C:\\agy\\agy.exe', mo
 
 test('domain/agy-warm-policy: three settings, the middle one by default, and anything else read as the default', () => {
   assert.deepEqual([...AGY_PREWARM_MODES], ['off', 'after-use', 'always']);
-  assert.equal(DEFAULT_AGY_PREWARM, 'after-use');
   for (const mode of AGY_PREWARM_MODES) assert.equal(normalizeAgyPrewarm(mode), mode);
   for (const odd of [undefined, null, '', 'ALWAYS', 'on', 1, {}]) assert.equal(normalizeAgyPrewarm(odd), 'after-use');
+  const s = spec();
+  assert.deepEqual(agyWarmPlan(undefined, 'config', s), { action: 'keep' }, 'an unspecified setting defaults to after-use (does not start a spare at config time)');
+  assert.deepEqual(agyWarmPlan(undefined, 'call', s), { action: 'ensure', spec: s, strict: true }, 'an unspecified setting warms a spare after a call');
+  assert.deepEqual(agyWarmPlan(undefined, 'expiry', s), { action: 'release' }, 'an unspecified setting lets an expired spare exit');
   assert.deepEqual(withAgyPrewarm({ executablePath: 'x', model: '', effort: '' }, { prewarm: 'always' }), { executablePath: 'x', model: '', effort: '', prewarm: 'always' });
   assert.equal(withAgyPrewarm({ executablePath: 'x' }, undefined).prewarm, 'after-use', 'a config saved before the setting existed gets the default');
   assert.equal(AGY_SPARE_MAX_AGE_MS, 10 * 60 * 1000, 'no spare is kept longer than the age it was measured quick at');
