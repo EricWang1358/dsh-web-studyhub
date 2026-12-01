@@ -31,6 +31,7 @@
     }
     .collapse-toggle {
       display: inline-flex;
+      flex-shrink: 0;
       align-items: center;
       justify-content: center;
       margin-left: auto;
@@ -62,12 +63,36 @@
       font-size: var(--fs-sm);
       text-align: left;
     }
+    .sidebar.is-drawer .nav-reset {
+      min-height: var(--touch-target);
+      align-items: center;
+    }
     .nav-reset:hover:not(:disabled) { color: var(--text-dim); background: none; }
   }
   @container study (max-width: 720px) {
     :is(.study-app, .study-seat) {
       .app-banner { margin: var(--space-3) var(--space-5) 0; }
       .context-return { margin: var(--space-3) var(--space-5) 0; }
+    }
+  }
+  @container study (max-width: 768px) {
+    :is(.study-app, .study-seat) {
+      .collapse-toggle {
+        width: var(--touch-target);
+        height: var(--touch-target);
+        margin-block: calc(var(--space-2-5) * -1);
+        margin-inline-end: calc(var(--space-2-5) * -1);
+      }
+    }
+  }
+  @media (pointer: coarse) {
+    :is(.study-app, .study-seat) {
+      .collapse-toggle {
+        width: var(--touch-target);
+        height: var(--touch-target);
+        margin-block: calc(var(--space-2-5) * -1);
+        margin-inline-end: calc(var(--space-2-5) * -1);
+      }
     }
   }
 }

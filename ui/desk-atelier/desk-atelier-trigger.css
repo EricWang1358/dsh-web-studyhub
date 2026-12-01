@@ -116,6 +116,30 @@
       }
     }
   }
+  @container study (max-width: 768px) {
+    :is(.study-app, .study-seat) {
+      .desk-atelier__toggle {
+        width: var(--touch-target);
+        height: var(--touch-target);
+      }
+      .desk-atelier__wave {
+        right: var(--space-2);
+        bottom: var(--space-2);
+      }
+    }
+  }
+  @media (pointer: coarse) {
+    :is(.study-app, .study-seat) {
+      .desk-atelier__toggle {
+        width: var(--touch-target);
+        height: var(--touch-target);
+      }
+      .desk-atelier__wave {
+        right: var(--space-2);
+        bottom: var(--space-2);
+      }
+    }
+  }
 
   @media (prefers-reduced-motion: reduce) {
     :is(.study-app, .study-seat) {

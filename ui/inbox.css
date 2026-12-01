@@ -159,6 +159,30 @@
     .mailbox .mailbox__undo { margin: 0; }
     .mailbox__empty { padding: var(--space-6) var(--space-4); }
   }
+  @container study (max-width: 768px) {
+    :is(.study-app, .study-seat) {
+      .mailbox__toggle {
+        width: var(--touch-target);
+        height: var(--touch-target);
+      }
+      .mailbox__count {
+        top: 0;
+        right: 0;
+      }
+    }
+  }
+  @media (pointer: coarse) {
+    :is(.study-app, .study-seat) {
+      .mailbox__toggle {
+        width: var(--touch-target);
+        height: var(--touch-target);
+      }
+      .mailbox__count {
+        top: 0;
+        right: 0;
+      }
+    }
+  }
   @media (prefers-reduced-motion: reduce) {
     :is(.study-app, .study-seat) {
       .mailbox__count, .mailbox__panel { animation: none; }

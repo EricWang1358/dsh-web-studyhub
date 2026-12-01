@@ -69,13 +69,13 @@ export async function measureSidebar(page) {
       });
     const mark = side.querySelector(".nav-mark");
     const m = mark && mark.getBoundingClientRect();
-    // The white bar on the active row's outer edge: where it is on screen and whether it is drawn at all.
+    // No clipped left edge bar is drawn on the active row (#1976): active state uses the rounded highlight fill alone.
     const activeEl = side.querySelector("button.nav[aria-current=\"page\"]");
     const barHost = activeEl && (activeEl.closest(".sidebar-bottom") ? activeEl : mark);
     let bar = null;
     if (barHost) {
-      const before = getComputedStyle(barHost, "::before"), hr = barHost.getBoundingClientRect();
-      bar = { x: r1(hr.left + parseFloat(before.left)), w: parseFloat(before.width) || 0, shown: before.content !== "none" && before.content !== "normal" };
+      const before = getComputedStyle(barHost, "::before");
+      bar = { w: parseFloat(before.width) || 0, shown: before.content !== "none" && before.content !== "normal" };
     }
     return {
       bar,
@@ -115,8 +115,8 @@ export function checkContract(states, label, { insertsRows = [] } = {}) {
     const active = s.rows.filter((r) => r.active);
     if (active.map((r) => r.key).join() !== current.map((r) => r.key).join())
       problems.push(`${at}: active row(s) [${active.map((r) => r.key)}] differ from aria-current [${current.map((r) => r.key)}]`);
-    if (active.length === 1 && (!s.bar || !s.bar.shown || s.bar.w < 2 || s.bar.x < -0.5))
-      problems.push(`${at}: the active bar of ${active[0].key} is ${s.bar ? `cut off or missing (x ${s.bar.x}, width ${s.bar.w})` : "missing"}`);
+    if (active.length === 1 && s.bar?.shown)
+      problems.push(`${at}: the active row ${active[0].key} should not draw a clipped left edge bar`);
     if (active.length === 1 && active[0].zone !== "bottom") {
       if (!s.mark) problems.push(`${at}: ${active[0].key} is active but the highlight is missing`);
       else if (Math.abs(s.mark.top - active[0].top) > 1 || Math.abs(s.mark.height - active[0].height) > 1)

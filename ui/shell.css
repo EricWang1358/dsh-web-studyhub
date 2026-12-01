@@ -114,17 +114,6 @@
       transition: transform 0.42s var(--ease-out);
       animation: mark-in var(--dur-slow) var(--ease-out);
     }
-    .nav-mark::before,
-    .sidebar-bottom .nav[aria-current="page"]::before {
-      content: "";
-      position: absolute;
-      left: calc(var(--sidebar-pad) * -1);
-      top: 8px;
-      bottom: 8px;
-      width: 3px;
-      border-radius: 0 var(--radius-xs) var(--radius-xs) 0;
-      background: var(--text);
-    }
     /* Rows below the rail (Settings) are not on the gliding highlight; they get the same one directly. */
     .sidebar-bottom .nav[aria-current="page"] {
       border-radius: var(--radius-sm);
@@ -410,15 +399,17 @@
       box-shadow: var(--shadow-drag);
       color: var(--text);
     }
-    /* Inside the drawer (ui/app/nav-drawer.css, #657) the sidebar is a plain column: the drawer scrolls, the rows keep their one height. */
+    /* Inside the drawer (ui/app/nav-drawer.css, #657) the sidebar is a plain column: the drawer scrolls, the rows use the touch target height. */
     .sidebar.is-drawer {
+      --nav-row: var(--touch-target);
+      --nav-row-upkeep: var(--touch-target);
       position: static;
       width: auto;
       height: auto;
       min-height: 100%;
       border-right: 0;
       background: transparent;
-      padding: 0 var(--sidebar-pad) var(--space-4); /* the active bar sits --sidebar-pad left of the rows: on the drawer's edge */
+      padding: 0 var(--sidebar-pad) var(--space-4);
       overflow: visible;
     }
     .sidebar.is-drawer .sidebar-bottom {
@@ -427,6 +418,14 @@
     /* 「帮助」 holds three rows, set a little in from the rows around it (the Tooltip wrappers are in ui/side-groups.css). */
     .nav-fold[data-nav-fold="help"] .nav-fold__items > .nav {
       padding-left: var(--space-4);
+    }
+  }
+  @media (pointer: coarse) {
+    :where(.study-app, .study-seat) {
+      .sidebar {
+        --nav-row: var(--touch-target);
+        --nav-row-upkeep: var(--touch-target);
+      }
     }
   }
   @media (prefers-reduced-motion: reduce) {

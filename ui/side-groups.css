@@ -78,9 +78,6 @@
       box-shadow: 0 0 0 2px var(--bg-canvas);
       pointer-events: none;
     }
-    .nav-drawer .nav-dot {
-      box-shadow: 0 0 0 2px var(--bg-raised);
-    }
     /* The row's Tooltip wrapper adds no box of its own (its panel is in the top layer). The footer's rows get the same: an inline
        wrapper would shrink the row to its text and set rows side by side. */
     .side-nav .nav-tip,

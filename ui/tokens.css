@@ -95,6 +95,7 @@
     --lh-snug: 1.45;
     --lh-body: 1.65;
     --help-tip-size: 20px;
+    --touch-target: 44px;
 
     /* Spacing on a 4px grid. */
     --space-1: 4px;

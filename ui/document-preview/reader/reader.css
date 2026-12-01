@@ -249,8 +249,8 @@
     .reader-outline__foot { flex: none; max-height: 55%; padding: var(--space-3); overflow: auto; border-top: 1px solid var(--line); }
     /* ── "让 AI 帮你": the flow under the outline, and its preview ───────── */
     .reader-assist { display: grid; gap: var(--space-2); }
-    .reader-assist__actions { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); }
-    .reader-assist__actions .reader-assist__btn { height: auto; padding-block: var(--space-1); line-height: var(--lh-snug); white-space: normal; text-align: left; }
+    .reader-assist__actions { display: flex; flex-wrap: wrap; gap: var(--space-half) var(--space-2); }
+    .reader-assist__actions .reader-assist__btn { height: auto; padding-block: var(--space-1); line-height: var(--lh-tight); white-space: normal; text-align: left; }
     .reader-assist__note, .reader-assist__status { margin: 0; color: var(--text-muted); font-size: var(--fs-xs); line-height: var(--lh-snug); }
     .reader-assist__bar { position: relative; display: block; height: 3px; overflow: hidden; border-radius: var(--radius-pill); background: var(--bg-sunken); }
     .reader-assist__bar::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 36%; border-radius: inherit; background: var(--accent); animation: reader-assist-run 1.4s var(--ease-out) infinite; }
@@ -587,11 +587,28 @@
         padding: 0;
         border: 0;
         border-radius: 0;
-        background: color-mix(in srgb, var(--bg-canvas) 62%, transparent);
+        background: var(--scrim);
         cursor: default;
       }
+      .reader-outline__twisty { width: var(--touch-target); min-height: var(--touch-target); }
+      .reader-outline__link { min-height: var(--touch-target); }
+      .reader-outline__filter .reader-outline__filter-input { min-height: var(--touch-target); }
       .reader-toolbar__where { display: none; }
       .reader-toolbar__group--end { flex: none; flex-wrap: wrap; justify-content: flex-end; row-gap: var(--space-2); }
+    }
+  }
+  @container study (max-width: 768px) {
+    :is(.study-app, .study-seat) {
+      .reader-outline__twisty { width: var(--touch-target); min-height: var(--touch-target); }
+      .reader-outline__link { min-height: var(--touch-target); }
+      .reader-outline__filter .reader-outline__filter-input { min-height: var(--touch-target); }
+    }
+  }
+  @media (pointer: coarse) {
+    :is(.study-app, .study-seat) {
+      .reader-outline__twisty { width: var(--touch-target); min-height: var(--touch-target); }
+      .reader-outline__link { min-height: var(--touch-target); }
+      .reader-outline__filter .reader-outline__filter-input { min-height: var(--touch-target); }
     }
   }
   @container reader (max-width: 640px) {

@@ -217,6 +217,36 @@
       .sh-job__actions { grid-column: 2; justify-content: flex-start; }
     }
   }
+  @container study (max-width: 768px) {
+    :is(.study-app, .study-seat) {
+      .sh-chip,
+      .sh-chip--sm,
+      .sh-chip__main {
+        min-height: var(--touch-target);
+      }
+      .sh-chip .sh-chip__remove.sh-chip__remove {
+        width: var(--touch-target);
+        min-height: var(--touch-target);
+        height: var(--touch-target);
+        margin-right: 0;
+      }
+    }
+  }
+  @media (pointer: coarse) {
+    :is(.study-app, .study-seat) {
+      .sh-chip,
+      .sh-chip--sm,
+      .sh-chip__main {
+        min-height: var(--touch-target);
+      }
+      .sh-chip .sh-chip__remove.sh-chip__remove {
+        width: var(--touch-target);
+        min-height: var(--touch-target);
+        height: var(--touch-target);
+        margin-right: 0;
+      }
+    }
+  }
   @media (prefers-reduced-motion: reduce) {
     :is(.study-app, .study-seat) {
       .sh-progress__fill, .sh-progress__ahead, .sh-chip__main { transition: none; }
