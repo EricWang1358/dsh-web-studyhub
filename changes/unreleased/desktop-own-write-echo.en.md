@@ -1,1 +1,0 @@
-- **Desktop: StudyHub no longer reloads the whole library because of its own save.** On a slow disk, saving something small such as reading progress could be noticed as a change from outside, and the desktop app then read the whole library once more. Changes made by other programs are still picked up. Not verified: a packaged desktop installer on a slow disk.

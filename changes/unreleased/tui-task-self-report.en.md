@@ -1,3 +1,0 @@
-- **In the terminal app, a hands-on task can be finished again.** It showed the 0-5 self-grade keys, but the library refuses a bare grade for such a task, so every key ended in an error and the round could only skip the question.
-  - A hands-on task outside a flashcard round now offers [P] to report it as done (self-reported, unverified) next to [G] for AI grading of a typed answer; a flashcard round keeps 0-5.
-  - Not verified: in a real terminal window (checked with the rendered page against the real library); AI grading of a task with a real model.
