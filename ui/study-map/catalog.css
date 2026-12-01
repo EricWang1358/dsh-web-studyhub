@@ -24,10 +24,10 @@
       margin-left: var(--space-2-5);
     }
     .lv-new { background: color-mix(in srgb, var(--text) 20%, transparent); }
-    .lv-weak { background: color-mix(in srgb, var(--bad) 72%, var(--bg-canvas)); }
-    .lv-learning { background: color-mix(in srgb, var(--warn) 74%, var(--bg-canvas)); }
-    .lv-familiar { background: color-mix(in srgb, var(--ok-mid) 74%, var(--bg-canvas)); }
-    .lv-mastered { background: color-mix(in srgb, var(--ok) 76%, var(--bg-canvas)); }
+    .lv-weak { background: var(--bad-solid); }
+    .lv-learning { background: var(--warn-solid); }
+    .lv-familiar { background: var(--ok-mid); }
+    .lv-mastered { background: var(--ok-solid); }
     .course-heading {
       position: relative;
       display: inline-flex;

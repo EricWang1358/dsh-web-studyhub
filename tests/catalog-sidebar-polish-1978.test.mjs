@@ -85,15 +85,18 @@ test('catalog toolbar, mastery legend, muted hierarchy and sidebar CSS match #19
   assert.equal(propOf('ui/study-map/catalog.css', '.map-tools__archived', 'border-radius'), 'var(--radius-sm)');
   assert.equal(propOf('ui/study-map/catalog.css', '.map-legend', 'font-size'), 'var(--fs-sm)');
 
-  // Five mastery colors use softened color-mix tokens.
-  for (const cls of ['.lv-weak', '.lv-learning', '.lv-familiar', '.lv-mastered']) {
-    assert.match(propOf('ui/study-map/catalog.css', cls, 'background') || '', /^color-mix\(/, `${cls} is softened`);
-  }
+  // Five mastery colors use softened semantic swatch tokens instead of saturated raw status tokens.
+  assert.equal(propOf('ui/study-map/catalog.css', '.lv-weak', 'background'), 'var(--bad-solid)');
+  assert.equal(propOf('ui/study-map/catalog.css', '.lv-learning', 'background'), 'var(--warn-solid)');
+  assert.equal(propOf('ui/study-map/catalog.css', '.lv-familiar', 'background'), 'var(--ok-mid)');
+  assert.equal(propOf('ui/study-map/catalog.css', '.lv-mastered', 'background'), 'var(--ok-solid)');
 
-  // Sidebar count reduced, active state calm without redundant 3px left bar, footer has top hairline, .brand small defined once.
+  // Sidebar count reduced, active state simplified (2px edge bar + medium weight, no stacked pill fill), footer has top hairline, .brand small defined once.
   assert.equal(propOf('ui/shell.css', '.nav-count', 'font-size'), 'var(--fs-sm)');
   assert.equal(propOf('ui/shell.css', '.nav[aria-current="page"]', 'font-weight'), 'var(--fw-medium)');
-  assert.equal(declsOf('ui/shell.css').some((d) => /\.nav-mark::before/.test(d.ctx.at(-1) || '')), false);
+  assert.equal(propOf('ui/shell.css', '.nav-mark', 'background'), 'transparent');
+  assert.equal(propOf('ui/shell.css', '.sidebar-bottom .nav[aria-current="page"]', 'background'), 'transparent');
+  assert.equal(declsOf('ui/shell.css').find((d) => /\.nav-mark::before/.test(d.ctx.at(-1) || '') && d.prop === 'width')?.value, '2px');
   assert.equal(propOf('ui/shell.css', '.sidebar-bottom', 'border-top'), '1px solid var(--line-soft)');
   const brandSmallFontSizes = declsOf('ui/shell.css').filter(
     (d) => !d.ctx.some((c) => c.startsWith('@media') || c.startsWith('@container')) && /\.brand small$/.test(d.ctx.at(-1) || '') && d.prop === 'font-size',

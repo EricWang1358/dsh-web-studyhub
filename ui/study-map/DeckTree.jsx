@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
 import { ui, uiFormat } from '../i18n.js';
-import { Button, CheckboxInput, DisclosureToggle, Icon, Tooltip, foldLabel } from '../components/index.js';
+import { Button, CheckboxInput, DisclosureToggle, Tooltip, foldLabel } from '../components/index.js';
 import { courseRelative } from '../../lib/course-tree.js';
 import { courseNamesOf } from '../PageScope.jsx';
 import { ParkedChip } from '../CourseActive.jsx';
-import DeckRow from './DeckRow.jsx';
+import DeckRow, { PlaySlotSpacer } from './DeckRow.jsx';
 import MasteryBar from './MasteryBar.jsx';
 import { mergeProgress, topicKey } from './map-model.js';
 
@@ -50,9 +50,7 @@ export default function DeckTree({ data, folders, tree, query, showArchived, sin
               {parked && <ParkedChip course={parked} />}
               {!showArchived && <>
                 <MasteryBar node={mergeProgress(decks.map((deck) => progress[deck.id]).filter(Boolean))} />
-                <span className="map-play map-row__spacer" aria-hidden="true">
-                  <span className="map-play__face map-play__ghost row-end">{ui('继续')}<Icon name="arrow-right" className="sh-icon--inline" /></span>
-                </span>
+                <PlaySlotSpacer />
                 <span className="map-menu-spacer" aria-hidden="true" />
               </>}
             </div>
