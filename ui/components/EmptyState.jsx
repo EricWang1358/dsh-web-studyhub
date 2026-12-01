@@ -6,7 +6,7 @@ import Icon from './Icon.jsx';
 
 /**
  * What an empty area says: what is missing, why it matters, and the one action
- * that fills it. primary / secondary: { label, onClick, icon?, iconEnd?, disabled? }.
+ * that fills it. primary / secondary: { label, onClick, icon?, iconEnd?, variant?, disabled? }.
  */
 export default function EmptyState({ icon, title, description, primary, secondary, children, size = 'md', className, ...rest }) {
   useComponentCss(css);
@@ -18,7 +18,7 @@ export default function EmptyState({ icon, title, description, primary, secondar
       {children}
       {(primary || secondary) && <div className="sh-empty__actions">
         {primary && <Button variant="primary" icon={primary.icon} iconEnd={primary.iconEnd} disabled={primary.disabled} busy={primary.busy} onClick={primary.onClick}>{primary.label}</Button>}
-        {secondary && <Button variant="quiet" icon={secondary.icon} iconEnd={secondary.iconEnd} disabled={secondary.disabled} onClick={secondary.onClick}>{secondary.label}</Button>}
+        {secondary && <Button variant={secondary.variant || 'quiet'} icon={secondary.icon} iconEnd={secondary.iconEnd} disabled={secondary.disabled} onClick={secondary.onClick}>{secondary.label}</Button>}
       </div>}
     </div>
   );

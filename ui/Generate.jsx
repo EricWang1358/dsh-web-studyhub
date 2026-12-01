@@ -286,7 +286,7 @@ export default function Generate({
         <EmptyState icon="file" title={ui("还没有资料")}
           description={ui("导入讲义、笔记、PDF 或网页，它们会列在这里；AI 只根据你选中的资料出题，并标出每道题的出处。")}
           primary={addSourceAction(openImport)}
-          secondary={{ label: ui("已有题目？导入 JSON 题组"), iconEnd: "arrow-right", onClick: () => setGenSource("json") }} />
+          secondary={{ label: ui("已有题目？导入 JSON 题组"), variant: "secondary", onClick: () => setGenSource("json") }} />
       ) : (
         <>
           <ModelSetupGate variant="banner" feature="generate" className="generate-gate" model={model} onOpenSettings={openSettings} />

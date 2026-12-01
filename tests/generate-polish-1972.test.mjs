@@ -106,16 +106,16 @@ test('#1972 JsonImport renders a single exact 2 MB file size limit in zh and en 
   assert.equal(rejected[0].reason, 'size');
 });
 
-test('#1972 Generate empty-state secondary JSON import action keeps quiet variant and shows a trailing arrow icon', () => {
+test('#1972 Generate empty-state secondary JSON import action renders as bordered secondary button without stealing primary focus', () => {
   for (const [lang, expectedLabel] of [['zh', '已有题目？导入 JSON 题组'], ['en', 'Already have questions? Import a JSON deck']]) {
     const html = renderGenerate({ sources: [], selectedSources: [], lang });
     const actionsStart = html.indexOf('class="sh-empty__actions"');
     assert.ok(actionsStart > 0, `${lang}: empty state renders actions`);
     const actionsHtml = html.slice(actionsStart, html.indexOf('</div>', actionsStart));
-    const secondaryBtn = actionsHtml.match(/<button[^>]*class="[^"]*sh-btn--quiet[^"]*"[^>]*>[\s\S]*?<\/button>/);
-    assert.ok(secondaryBtn, `${lang}: secondary action keeps quiet button variant`);
+    const secondaryBtn = actionsHtml.match(/<button[^>]*class="[^"]*sh-btn--secondary[^"]*"[^>]*>[\s\S]*?<\/button>/);
+    assert.ok(secondaryBtn, `${lang}: secondary action renders as bordered neutral secondary button`);
     assert.ok(secondaryBtn[0].includes(expectedLabel), `${lang}: secondary action displays expected label`);
-    assert.match(secondaryBtn[0], /<svg\b/, `${lang}: secondary action renders trailing arrow icon for affordance`);
+    assert.doesNotMatch(secondaryBtn[0], /sh-btn--primary/, `${lang}: secondary action does not compete with primary accent button`);
   }
 });
 

@@ -201,15 +201,26 @@ test('#1972 populated Generate page: 1440×900 preset control clears bottom bar,
   }
 });
 
-test('#1972 empty Generate page: secondary JSON import action has trailing arrow icon and navigates to JSON tab', { timeout: 180000 }, async (t) => {
+test('#1972 empty Generate page: secondary JSON import action renders as bordered secondary button and navigates to JSON tab', { timeout: 180000 }, async (t) => {
   if (skipReason) { t.skip(skipReason); return; }
 
   const { page, errors, context } = await openGenerate(emptyServer, { lang: 'zh', theme: 'light', width: 1440, height: 900 });
   try {
-    const secondary = page.locator('.sh-empty__actions .sh-btn--quiet');
+    const secondary = page.locator('.sh-empty__actions .sh-btn--secondary');
     await secondary.waitFor({ state: 'visible', timeout: 15000 });
     assert.match(await secondary.innerText(), /已有题目？导入 JSON 题组/);
-    assert.equal(await secondary.locator('svg').count(), 1, 'secondary CTA renders trailing arrow icon');
+    const buttonStyle = await secondary.evaluate((el) => {
+      const s = getComputedStyle(el);
+      const primary = document.querySelector('.sh-empty__actions .sh-btn--primary');
+      const ps = primary ? getComputedStyle(primary) : null;
+      return {
+        borderTopWidth: parseFloat(s.borderTopWidth),
+        backgroundColor: s.backgroundColor,
+        primaryBackground: ps?.backgroundColor || '',
+      };
+    });
+    assert.ok(buttonStyle.borderTopWidth >= 1, `secondary CTA has a visible border (${buttonStyle.borderTopWidth}px)`);
+    assert.notEqual(buttonStyle.backgroundColor, buttonStyle.primaryBackground, 'secondary CTA does not steal primary accent fill');
     await secondary.click();
     await page.locator('.json-prompt-fold').waitFor({ state: 'visible', timeout: 15000 });
     assert.deepEqual(errors, [], 'empty state: no page errors');
