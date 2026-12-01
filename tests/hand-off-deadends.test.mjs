@@ -14,6 +14,7 @@ import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { loadUi } from './helpers/ui-module.mjs';
 import { inApp } from './helpers/fake-app.mjs';
+import { loadInteractiveUi, withBrowserGlobals } from './helpers/react-harness.mjs';
 import { libraryContracts, studyToolDescription } from '../lib/study-contracts.js';
 
 const m = await loadUi(`
@@ -226,7 +227,7 @@ test('N9: the console has one line under a task that did not finish, whatever it
   for (const status of ['complete', 'running']) assert.equal(draw(job(status)), '', status);
 });
 
-test('N1: 录题 offers the whole question book under its button, with or without a model (deck.import needs none); the tab says 题册 first', () => {
+test('N1: 录题 offers the whole question book under its button, with or without a model (deck.import needs none); the tab says 题册 first', async () => {
   for (const modelReady of [true, false]) {
     const data = { decks: [], focus: { course: 'OS', courses: [] }, modelReady, model: { ready: modelReady } };
     const html = renderToStaticMarkup(inApp(m, h(m.Ingest, { data, busy: false, start: noop, onOpenSettings: noop }), { data }));
@@ -234,7 +235,39 @@ test('N1: 录题 offers the whole question book under its button, with or withou
     assert.equal(handOffs(html, 'import.file'), 1);
     assert.ok(html.indexOf('开始录题并发给主会话') < html.indexOf('整本题册或文件里的题'), 'under the page\'s own button');
   }
-  assert.match(readFileSync('ui/Generate.jsx', 'utf8'), /label: ui\("在主会话里录题"\), note: ui\("题册、刷题软件、错题或截图"\)/);
+  const interactive = await loadInteractiveUi(`
+    export { default as Generate } from './ui/Generate.jsx';
+    export { AppContext } from './ui/app/app-context.js';
+    export { StudyServicesContext } from './ui/study-context.jsx';
+    export { setUiLanguage } from './ui/i18n.js';
+  `);
+  const { Generate, AppContext, StudyServicesContext, setUiLanguage } = interactive.exports;
+  const ih = interactive.React.createElement;
+  setUiLanguage('zh');
+  const data = { root: '/lib', decks: [], sources: [], drafts: [], jobs: [], focus: { course: 'OS', courses: [] }, modelReady: true, model: { ready: true }, settings: {} };
+  const study = { call: async () => ({}), act: async () => undefined, busy: false, notify: noop, askInChat: noop, host: {}, openSettings: noop, navigate: noop, openModal: noop };
+  const app = { language: 'zh', host: {}, data, canChat: true, connection: { binding: { root: '/lib' }, setBinding: noop, updateBinding: noop, running: false }, core: { call: study.call, act: noop, busy: false, notify: noop, setError: noop } };
+  await withBrowserGlobals(async () => {
+    const mounted = interactive.mount(ih(
+      StudyServicesContext.Provider,
+      { value: study },
+      ih(AppContext.Provider, { value: app }, ih(Generate, {
+        data, running: false, openDraft: noop, setPage: noop,
+        genSource: 'chat', setGenSource: noop, gen: {}, setGen: noop,
+        selectedSources: [], setSelectedSources: noop, setModal: noop,
+        canChat: true, openModelSettings: noop, initialRetrieval: { providers: [] },
+      })),
+    ));
+    try {
+      const modeBar = mounted.find(n => String(n.props?.className || '').includes('source-mode'));
+      const tabs = mounted.findAll(n => n.type === 'button', modeBar);
+      assert.ok(tabs.some(btn => mounted.text(btn).trim() === '在主会话里录题'), 'Generate renders the 在主会话里录题 tab when canChat is true');
+      const note = mounted.find(n => n.type === 'p' && n.props?.id === 'generate-way-note');
+      assert.equal(mounted.text(note).trim(), '题册、刷题软件、错题或截图', 'the tab note names 题册 first');
+    } finally {
+      mounted.unmount();
+    }
+  });
 });
 
 test('N4: JSON 导入 offers the questions in Word, PDF or Excel under its prompts; N5 and N2 only appear once something failed', () => {
@@ -257,24 +290,123 @@ test('N10 only at an import that was refused: the 大教材建议 card of a refu
   for (const reason of ['selection', 'long-document']) assert.equal(handOffs(draw(reason), 'import.file'), 0, `${reason}: the material is already in the library`);
 });
 
-test('N10: its Tooltip says what the chat will do for this PDF: a too large or too long one is split (no converter to install); a scanned one needs text recognition, asked first', () => {
+test('N10: its Tooltip says what the chat will do for this PDF: a too large or too long one is split (no converter to install); a scanned one needs text recognition, asked first', async () => {
   const large = m.converterHandOffWhat(false), scanned = m.converterHandOffWhat(true);
   assert.match(large, /拆/);
   assert.doesNotMatch(large, /按页分段/, 'a PDF over the page limit is refused whatever pages says');
   assert.match(scanned, /扫描件/);
   assert.match(scanned, /先问你/);
   assert.doesNotMatch(scanned, /不用装/, 'a scan needs text recognition: never promise no tool');
-  assert.match(readFileSync('ui/ImportHub.jsx', 'utf8'), /why=\{scannedItem\.error\} scanned \/>/, 'the scanned PDF says so');
+
+  // When ImportHub receives a scanned PDF (no extracted text), its staged ConverterMain passes why + scanned so the HandOff tooltip describes a scan.
+  const interactive = await loadInteractiveUi(`
+    export { default as ImportHub } from './ui/ImportHub.jsx';
+    export { AppContext } from './ui/app/app-context.js';
+    export { StudyServicesContext } from './ui/study-context.jsx';
+    export { setUiLanguage } from './ui/i18n.js';
+  `);
+  const { ImportHub, AppContext, StudyServicesContext, setUiLanguage } = interactive.exports;
+  const ih = interactive.React.createElement;
+  setUiLanguage('zh');
+  const data = { root: '/lib', contexts: ['materials', 'audio'], focus: { course: '', courses: [] }, jobs: [] };
+  const call = async (action) => (action === 'materials.document.import' ? { sourceIds: [], document: { format: 'pdf', sourceIds: [] } } : {});
+  const study = { call, act: async () => undefined, busy: false, notify: noop, askInChat: noop, host: {}, openSettings: noop, navigate: noop, openModal: noop };
+  const app = { language: 'zh', host: {}, data, canChat: true, connection: { binding: { root: '/lib' }, setBinding: noop, updateBinding: noop, running: false }, core: { call, act: noop, busy: false, notify: noop, setError: noop } };
+  await withBrowserGlobals(async () => {
+    const mounted = interactive.mount(ih(
+      StudyServicesContext.Provider,
+      { value: study },
+      ih(AppContext.Provider, { value: app }, ih(ImportHub, { data })),
+    ));
+    try {
+      const fileInput = mounted.find(n => n.type === 'input' && n.props?.type === 'file' && n.props?.multiple);
+      assert.ok(fileInput, 'ImportHub FileDrop input renders');
+      const scannedPdf = { name: 'scan.pdf', size: 1024, lastModified: 1, type: 'application/pdf', arrayBuffer: async () => new Uint8Array([37, 80, 68, 70]).buffer };
+      await mounted.act(() => { fileInput.props.onChange({ target: { files: [scannedPdf], value: 'scan.pdf' } }); });
+      await mounted.flush(8);
+      const converter = mounted.find(n => n.props?.['data-role'] === 'converter');
+      assert.ok(converter, 'scanned PDF stages ConverterMain');
+      const handOffBtn = mounted.find(n => n.type === 'button' && n.props?.['data-hand-off'] === 'import.file', converter);
+      assert.ok(handOffBtn, 'scanned ConverterMain renders import.file HandOff because why is passed');
+      const tipId = handOffBtn.props?.['aria-describedby'];
+      const tooltip = mounted.find(n => n.props?.role === 'tooltip' && n.props?.id === tipId, converter);
+      assert.ok(tooltip, 'scanned ConverterMain renders Tooltip linked to import.file HandOff button');
+      const tipText = mounted.text(tooltip);
+      assert.match(tipText, /扫描件/, 'the scanned PDF tooltip names 扫描件');
+      assert.match(tipText, /先问你/, 'the scanned PDF tooltip asks before installing OCR');
+      assert.doesNotMatch(tipText, /不用装/, 'the scanned PDF tooltip never promises no converter');
+    } finally {
+      mounted.unmount();
+    }
+  });
 });
 
-test('the refused files box: 发给主会话 sits under the list, in the text column, so a phone never squeezes the list beside it (N2, N3)', () => {
+test('the refused files box: 发给主会话 sits under the list, in the text column, so a phone never squeezes the list beside it (N2, N3)', async () => {
   const html = renderToStaticMarkup(h(m.InlineMessage, { tone: 'warning', boxed: true, actionsBelow: true, title: '1 个文件没有添加', onDismiss: noop,
     action: { label: '查看', onClick: noop }, secondary: { label: '发给主会话', onClick: noop } }, h('ul', null, h('li', null, 'a.xlsx'))));
   assert.match(html, /<div class="sh-inline__text"><strong[^>]*>1 个文件没有添加<\/strong><ul><li>a\.xlsx<\/li><\/ul><div class="sh-inline__actions">[\s\S]*查看[\s\S]*sh-inline__secondary[^>]*>发给主会话<\/button><\/div><\/div>/);
   const beside = renderToStaticMarkup(h(m.InlineMessage, { tone: 'warning', secondary: { label: '发给主会话', onClick: noop } }, 'x'));
   assert.doesNotMatch(beside, /sh-inline__actions/, 'without actionsBelow nothing moves');
-  assert.match(readFileSync('ui/components/FileDrop.jsx', 'utf8'), /className="sh-drop__rejects" actionsBelow/);
-  assert.match(readFileSync('ui/ImportHub.jsx', 'utf8'), /className="import-hub__summary" actionsBelow/);
+
+  const interactive = await loadInteractiveUi(`
+    export { default as FileDrop } from './ui/components/FileDrop.jsx';
+    export { default as ImportHub } from './ui/ImportHub.jsx';
+    export { AppContext } from './ui/app/app-context.js';
+    export { StudyServicesContext } from './ui/study-context.jsx';
+    export { setUiLanguage } from './ui/i18n.js';
+  `);
+  const { FileDrop, ImportHub, AppContext, StudyServicesContext, setUiLanguage } = interactive.exports;
+  const ih = interactive.React.createElement;
+  setUiLanguage('zh');
+
+  await withBrowserGlobals(async () => {
+    // N2: FileDrop's refused files box puts 发给主会话 inside .sh-inline__text > .sh-inline__actions (actionsBelow).
+    const dropMounted = interactive.mount(ih(FileDrop, {
+      accept: ['.pdf'],
+      multiple: true,
+      rejectAction: () => ({ label: '发给主会话', onClick: noop }),
+      onFiles: noop,
+    }));
+    try {
+      const input = dropMounted.find(n => n.type === 'input' && n.props?.type === 'file');
+      await dropMounted.act(() => {
+        input.props.onChange({ target: { files: [{ name: 'sheet.xlsx', size: 256, lastModified: 1, type: '' }], value: 'sheet.xlsx' } });
+      });
+      const rejects = dropMounted.find(n => String(n.props?.className || '').includes('sh-drop__rejects'));
+      assert.ok(rejects, 'FileDrop renders sh-drop__rejects after rejecting a file');
+      const textCol = dropMounted.find(n => n.props?.className === 'sh-inline__text', rejects);
+      const actionsRow = dropMounted.find(n => n.props?.className === 'sh-inline__actions', textCol);
+      assert.ok(actionsRow, 'FileDrop renders actionsBelow (.sh-inline__actions inside .sh-inline__text)');
+      assert.match(dropMounted.text(actionsRow), /发给主会话/);
+    } finally {
+      dropMounted.unmount();
+    }
+
+    // N3: ImportHub's summary box puts 发给主会话 inside .sh-inline__text > .sh-inline__actions (actionsBelow).
+    const data = { root: '/lib', contexts: ['materials'], focus: { course: '', courses: [] }, jobs: [] };
+    const study = { call: async () => ({}), act: async () => undefined, busy: false, notify: noop, askInChat: noop, host: {}, openSettings: noop, navigate: noop, openModal: noop };
+    const app = { language: 'zh', host: {}, data, canChat: true, connection: { binding: { root: '/lib' }, setBinding: noop, updateBinding: noop, running: false }, core: { call: study.call, act: noop, busy: false, notify: noop, setError: noop } };
+    const hubMounted = interactive.mount(ih(
+      StudyServicesContext.Provider,
+      { value: study },
+      ih(AppContext.Provider, { value: app }, ih(ImportHub, { data })),
+    ));
+    try {
+      const input = hubMounted.find(n => n.type === 'input' && n.props?.type === 'file' && n.props?.multiple);
+      await hubMounted.act(() => {
+        input.props.onChange({ target: { files: [{ name: 'legacy.doc', size: 512, lastModified: 1, type: '' }], value: 'legacy.doc' } });
+      });
+      await hubMounted.flush(8);
+      const summary = hubMounted.find(n => String(n.props?.className || '').includes('import-hub__summary'));
+      assert.ok(summary, 'ImportHub renders import-hub__summary after a failed import');
+      const textCol = hubMounted.find(n => n.props?.className === 'sh-inline__text', summary);
+      const actionsRow = hubMounted.find(n => n.props?.className === 'sh-inline__actions', textCol);
+      assert.ok(actionsRow, 'ImportHub summary renders actionsBelow (.sh-inline__actions inside .sh-inline__text)');
+      assert.match(hubMounted.text(actionsRow), /发给主会话/);
+    } finally {
+      hubMounted.unmount();
+    }
+  });
 });
 
 test('the empty home: the workspace-file link is the shared unit (import.file, material, goal generate), offered with or without a chat, in the new words', () => {
@@ -292,7 +424,11 @@ test('the empty home: the workspace-file link is the shared unit (import.file, m
   assert.match(html, /用工作区里的文件出题：/);
   assert.equal(handOffs(html, 'import.file'), 1);
   assert.doesNotMatch(html, /在对话中用工作区文件出题/);
-  assert.doesNotMatch(readFileSync('ui/study-map/home-plan.js', 'utf8'), /askInChat|canChat/);
+  // Offered identically regardless of whether the host has a chat or whether actions carry askInChat.
+  const withoutChat = m.buildHomePlan({ data, today: { due: 0, weak: 0, new: 0, size: 0 }, runs: [], runFor: () => null, activeJobs: [], inFocus: () => true, actions, revealActivity: noop, host: { capabilities: { chat: false } } });
+  const withChat = m.buildHomePlan({ data, today: { due: 0, weak: 0, new: 0, size: 0 }, runs: [], runFor: () => null, activeJobs: [], inFocus: () => true, actions: { ...actions, askInChat: () => { throw new Error('must not call askInChat'); } }, revealActivity: noop, host: { capabilities: { chat: true } } });
+  assert.deepEqual(withoutChat.plan.more, entry ? [entry] : []);
+  assert.deepEqual(withChat.plan.more, withoutChat.plan.more, 'home-plan does not gate the workspace-file hand-off on chat capability or askInChat');
 });
 
 test('#1696: in a host with no main chat the home keeps one hand-off on its surface, the other under 其他开始方式, and each says what it copies', () => {

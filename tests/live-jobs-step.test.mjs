@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import { applyLiveJobs, LIVE_JOBS } from '../ui/app/live-jobs.js';
 import { shareUnchanged } from '../ui/snapshot-share.js';
+import { loadInteractiveUi, withBrowserGlobals } from './helpers/react-harness.mjs';
 
 /* The panel's step after a snapshot answer that was not whole (#886): the live read of the running jobs, put over the rows the panel holds. It is best effort:
    a failed live read keeps what the panel holds and leaves the next poll to try again; a later request, a library switch or a snapshot that landed while it
@@ -92,10 +92,101 @@ test('with no active job nothing is asked', async () => {
   assert.deepEqual(host.asked, []);
 });
 
-test('the library connection takes this step after every answer that was not a whole snapshot', async () => {
-  const source = (await readFile('ui/app/use-library-connection.js', 'utf8')).replace(/\r\n/g, '\n');
-  assert.match(source, /import \{ applyLiveJobs \} from '\.\/live-jobs\.js';/);
-  assert.match(source, /if \(next\.unchanged && refs\.dataRef\.current\) return liveJobs\(\);/);
-  assert.match(source, /return next\.partial \? liveJobs\(\) : result;/);
-  assert.match(source, /const liveJobs = \(\) => applyLiveJobs\(\{ call, refs, started, sequence, setData \}\);/);
+test('the library connection takes this step after every answer that was not a whole snapshot', async (t) => {
+  const interactive = await loadInteractiveUi(`
+    export { useLibraryConnection } from './ui/app/use-library-connection.js';
+  `);
+  const { useLibraryConnection } = interactive.exports;
+  const noop = () => {};
+
+  const asked = [];
+  const snapshots = [
+    { fingerprint: 'f1', root: '/lib', jobs: [running, other], decks: [], settings: {}, today: { due: 0 } },
+    { unchanged: true },
+    { partial: true, fingerprint: 'f2', today: { due: 2 } },
+    { unchanged: true },
+  ];
+  let liveReply = () => ({ jobs: [] });
+  const call = async (action, args) => {
+    asked.push({ action, args });
+    if (action === 'binding.get') return { root: '/lib', provider: '', model: '' };
+    if (action === 'snapshot') return snapshots.shift();
+    if (action === LIVE_JOBS) return liveReply();
+    return {};
+  };
+
+  const refs = {
+    bindingRoot: { current: '' },
+    dataRef: { current: null },
+    snapshotKey: { current: {} },
+    epoch: { current: 1 },
+    requestSequence: { current: 0 },
+    refreshRef: { current: null },
+  };
+  const core = {
+    call,
+    quick: { view: value => value, reconcile: noop },
+    quickStamp: 0,
+    setError: noop,
+    setBusy: noop,
+    notify: noop,
+    refs,
+  };
+
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  try {
+    await withBrowserGlobals(async () => {
+      const hook = interactive.mountHook(useLibraryConnection, {
+        core,
+        libApi: { setGen: noop, setSettings: noop },
+        resetLibraryState: noop,
+        session: { patchRun: noop },
+        host: { warmKey: '', defaultContentLanguage: '中文' },
+        language: 'zh',
+        warm: null,
+      });
+      try {
+        await hook.flush(8);
+        // 1. Initial whole snapshot does NOT ask for LIVE_JOBS.
+        assert.equal(hook.current.data?.fingerprint, 'f1');
+        assert.equal(hook.current.data?.jobs[0].savedCount, 1);
+        assert.deepEqual(asked.filter(c => c.action === LIVE_JOBS), [], 'whole snapshot skips redundant live-jobs read');
+
+        // 2. Unchanged snapshot triggers applyLiveJobs and updates the running job row in place.
+        liveReply = () => ({ jobs: [{ ...running, stage: 'Writing part 2', savedCount: 4 }] });
+        await hook.act(() => hook.current.refresh());
+        await hook.flush(4);
+        assert.equal(asked.filter(c => c.action === LIVE_JOBS).length, 1, 'unchanged answer triggers live-jobs read');
+        assert.equal(hook.current.data.jobs[0].stage, 'Writing part 2');
+        assert.equal(hook.current.data.jobs[0].savedCount, 4);
+        assert.equal(hook.current.data.jobs[1].id, 'job-b');
+
+        // 3. Partial snapshot merges partial keys AND triggers applyLiveJobs.
+        liveReply = () => ({ jobs: [{ ...running, stage: 'Writing part 3', savedCount: 8 }] });
+        await hook.act(() => hook.current.refresh());
+        await hook.flush(4);
+        assert.equal(asked.filter(c => c.action === LIVE_JOBS).length, 2, 'partial answer triggers live-jobs read');
+        assert.equal(hook.current.data.fingerprint, 'f2');
+        assert.equal(hook.current.data.today.due, 2);
+        assert.equal(hook.current.data.jobs[0].stage, 'Writing part 3');
+        assert.equal(hook.current.data.jobs[0].savedCount, 8);
+
+        // 4. Stale live-jobs reply after a newer request started (sequence advanced) is dropped.
+        let releaseStale;
+        liveReply = () => new Promise(resolve => { releaseStale = resolve; });
+        const inflight = hook.current.refresh();
+        await Promise.resolve();
+        await Promise.resolve();
+        refs.requestSequence.current += 1;
+        releaseStale({ jobs: [{ ...running, stage: 'Stale', savedCount: 99 }] });
+        await hook.act(() => inflight);
+        await hook.flush(4);
+        assert.equal(hook.current.data.jobs[0].savedCount, 8, 'stale live-jobs answer after sequence guard moved is ignored');
+      } finally {
+        hook.unmount();
+      }
+    });
+  } finally {
+    t.mock.timers.reset();
+  }
 });

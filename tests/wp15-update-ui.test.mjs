@@ -9,6 +9,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { updateView, releaseFromGithub } from '../lib/update-check.js';
 import { githubRelease } from './helpers/wp15-release.mjs';
+import { loadInteractiveUi, withBrowserGlobals } from './helpers/react-harness.mjs';
 
 const require = createRequire(import.meta.url);
 const compiled = await build({ stdin: { contents: `
@@ -385,8 +386,76 @@ test('the Settings 复制诊断信息 and the crash page both carry the upgrade 
   assert.doesNotMatch(text(update()), /Upgrade seen/);
   // A pending restart that comes only from the package on disk (no install marker) is still a version seen, not a "marker".
   assert.doesNotMatch(text(updateView({}, '4.7.0', '4.7.1')), /Upgrade marker/);
-  // Both places that build the text hand the getter over (the panel's hook is not callable without the whole app).
-  const { readFileSync } = await import('node:fs');
-  assert.match(readFileSync('ui/UpdateCenter.jsx', 'utf8'), /useDiagnostics\(currentStudyHubVersion, currentUpgradeMarker\)/);
-  assert.match(readFileSync('ui/app/page-views.jsx', 'utf8'), /useDiagnostics\(currentStudyHubVersion, currentUpgradeMarker\)/);
+  // Both places that build the diagnostic text (Settings' UpdateSettingsPanel and PageView's PageBoundary) produce version + upgrade marker at runtime.
+  const interactive = await loadInteractiveUi(`
+    export { UpdateSettingsPanel, refreshUpdate } from './ui/UpdateCenter.jsx';
+    export { PageView } from './ui/app/page-views.jsx';
+    export { PageBoundary } from './ui/app/page-boundary.jsx';
+    export { AppContext } from './ui/app/app-context.js';
+    export { StudyServicesContext } from './ui/study-context.jsx';
+    export { setUiLanguage } from './ui/i18n.js';
+  `);
+  const { UpdateSettingsPanel, refreshUpdate, PageView, PageBoundary, AppContext, StudyServicesContext, setUiLanguage } = interactive.exports;
+  const ih = interactive.React.createElement;
+  setUiLanguage('en');
+
+  const appState = (page) => ({
+    data: { root: '/lib', sources: [], decks: [], jobs: [] },
+    language: 'en',
+    nav: { page, navigate() {} },
+    host: {},
+    lib: { managedDeck: null },
+    set: { setManagedDeck() {}, setFolderDraft() {}, setRemovingDeck() {} },
+    drafts: { openDraft() {} },
+  });
+  const study = { call: async () => ({}), act: async () => undefined, busy: false, notify() {}, askInChat() {}, host: {}, openSettings() {}, navigate() {}, openModal() {} };
+
+  await withBrowserGlobals(async () => {
+    for (const [label, view, expectedUpgrade] of [
+      ['stuck', stuckView(), /^Upgrade seen: 4\.7\.1, restart did not take effect$/m],
+      ['waiting', waitingView(), /^Upgrade seen: 4\.7\.1, waiting for a restart$/m],
+      ['none', update({ current: '4.7.0' }), null],
+    ]) {
+      await refreshUpdate(async () => view);
+
+      // 1. Settings > UpdateSettingsPanel diagnostic preview
+      const settingsMounted = interactive.mount(ih(
+        StudyServicesContext.Provider,
+        { value: study },
+        ih(AppContext.Provider, { value: appState('settings') }, ih(UpdateSettingsPanel, {})),
+      ));
+      try {
+        await settingsMounted.flush(4);
+        const fold = settingsMounted.find(n => n.type === 'details' && String(n.props?.className || '').includes('sh-diagnostic-copy__fold'));
+        assert.ok(fold, `${label}: UpdateSettingsPanel renders diagnostic preview disclosure`);
+        await settingsMounted.act(() => { fold.props.onToggle({ currentTarget: { open: true } }); });
+        const preview = settingsMounted.find(n => n.type === 'textarea' && String(n.props?.className || '').includes('sh-diagnostic-copy__text'));
+        assert.ok(preview, `${label}: opening preview shows diagnostic textarea`);
+        const diag = preview.props.value;
+        assert.match(diag, /^StudyHub version: 4\.7\.0$/m, `${label}: Settings diagnostic carries currentStudyHubVersion`);
+        if (expectedUpgrade) assert.match(diag, expectedUpgrade, `${label}: Settings diagnostic carries currentUpgradeMarker`);
+        else assert.doesNotMatch(diag, /Upgrade seen:/, `${label}: Settings diagnostic omits Upgrade seen when none`);
+      } finally {
+        settingsMounted.unmount();
+      }
+
+      // 2. Crash page > PageView -> PageBoundary diagnostic callback
+      const pageMounted = interactive.mount(ih(
+        StudyServicesContext.Provider,
+        { value: study },
+        ih(AppContext.Provider, { value: appState('manage') }, ih(PageView, { page: 'manage' })),
+      ));
+      try {
+        const boundary = pageMounted.find(n => n.type === PageBoundary);
+        assert.ok(boundary && typeof boundary.props?.describe === 'function', `${label}: PageView passes describe to PageBoundary`);
+        const crashDiag = boundary.props.describe(new TypeError("Cannot read properties of undefined (reading 'x')"));
+        assert.match(crashDiag, /^StudyHub version: 4\.7\.0$/m, `${label}: PageView diagnostic carries currentStudyHubVersion`);
+        assert.match(crashDiag, /^Page: manage$/m, `${label}: PageView diagnostic carries page id`);
+        if (expectedUpgrade) assert.match(crashDiag, expectedUpgrade, `${label}: PageView diagnostic carries currentUpgradeMarker`);
+        else assert.doesNotMatch(crashDiag, /Upgrade seen:/, `${label}: PageView diagnostic omits Upgrade seen when none`);
+      } finally {
+        pageMounted.unmount();
+      }
+    }
+  });
 });

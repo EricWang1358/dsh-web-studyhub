@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { build } from 'esbuild';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { nativeSelects } from './helpers/native-selects.mjs';
+import { loadInteractiveUi, syntheticEvent, withBrowserGlobals } from './helpers/react-harness.mjs';
 
 /* A 资料 row has the title, one line of facts and the status line. The facts are the course, the format, the pages and the characters; a reminder the learner has
    to act on (文字偏少，核对正文) is its own warning Badge beside the title, not a grey phrase inside the facts; the start of the text is not in the row at all (#676). */
@@ -57,10 +57,94 @@ test('a reminder is a warning Badge beside the title, one for each thing to chec
 });
 
 test('renaming a row in place says nothing more: the row shows the new name when the field closes (#677)', async () => {
-  const source = await readFile(new URL('../ui/Sources.jsx', import.meta.url), 'utf8');
-  const rename = source.slice(source.indexOf('const renameFor ='), source.indexOf('const finish ='));
-  assert.ok(rename.includes('renameDocument'), 'the rename is still sent');
-  assert.doesNotMatch(rename, /toast/, 'but no toast repeats the name the row now shows');
+  const interactive = await loadInteractiveUi(`
+    export { default as Sources } from './ui/Sources.jsx';
+    export { ToastContext } from './ui/components/index.js';
+    export { StudyServicesContext } from './ui/study-context.jsx';
+    export { setUiLanguage } from './ui/i18n.js';
+  `);
+  const { Sources, ToastContext, StudyServicesContext, setUiLanguage } = interactive.exports;
+  // RenameField selects its text input on mount; give the harness input ref stub a no-op select().
+  const origCreateElement = interactive.React.createElement;
+  interactive.React.createElement = (type, props, ...children) => {
+    if (type === 'input' && props?.ref && typeof props.ref === 'object') {
+      const targetRef = props.ref;
+      return origCreateElement(type, {
+        ...props,
+        ref: (el) => {
+          if (el && typeof el.select !== 'function') el.select = () => {};
+          targetRef.current = el;
+        },
+      }, ...children);
+    }
+    return origCreateElement(type, props, ...children);
+  };
+  const ih = interactive.React.createElement;
+  setUiLanguage('zh');
+
+  const actCalls = [];
+  const toastCalls = [];
+  const notifyCalls = [];
+  const toastSpy = {
+    show: (...args) => toastCalls.push(['show', ...args]),
+    info: (...args) => toastCalls.push(['info', ...args]),
+    success: (...args) => toastCalls.push(['success', ...args]),
+    warning: (...args) => toastCalls.push(['warning', ...args]),
+    error: (...args) => toastCalls.push(['error', ...args]),
+    dismiss: () => {},
+  };
+  const act = async (action, args, onResult, options) => {
+    actCalls.push({ action, args, options });
+    return { ok: true };
+  };
+  const call = async () => ({});
+  const study = {
+    act,
+    call,
+    busy: false,
+    notify: (...args) => notifyCalls.push(args),
+    askInChat: () => {},
+    host: {},
+    openSettings: () => {},
+    navigate: () => {},
+    openModal: () => {},
+  };
+
+  await withBrowserGlobals(async () => {
+    const renamedSource = { ...plain, document: undefined, renamedFrom: '原始笔记.md' };
+    const mounted = interactive.mount(ih(
+      ToastContext.Provider,
+      { value: toastSpy },
+      ih(StudyServicesContext.Provider, { value: study }, ih(Sources, {
+        data: { root: '/lib', sources: [renamedSource], focus: { courses: [] }, contexts: ['materials'] },
+        setModal() {},
+        onGenerate() {},
+      })),
+    ));
+    try {
+      // Press F2 on the row title to open the inline rename editor.
+      const titleBtn = mounted.find(n => n.type === 'button' && String(n.props?.className || '').includes('source-main'));
+      assert.ok(titleBtn, 'source row title button renders');
+      await mounted.act(() => {
+        titleBtn.props.onKeyDown(syntheticEvent({ key: 'F2', ctrlKey: false, metaKey: false, altKey: false, shiftKey: false }));
+      });
+      const input = mounted.find(n => n.type === 'input' && n.props?.className === 'rename-field__input');
+      assert.ok(input, 'inline rename input opens on F2');
+      await mounted.act(() => { input.props.onChange({ target: { value: '观察者模式详解' } }); });
+      const form = mounted.find(n => n.type === 'form' && String(n.props?.className || '').includes('rename-field'));
+      await mounted.act(() => { form.props.onSubmit(syntheticEvent()); });
+      await mounted.flush(6);
+
+      assert.equal(actCalls.length, 1, 'rename sends materials.document.rename');
+      assert.equal(actCalls[0].action, 'materials.document.rename');
+      assert.deepEqual(actCalls[0].args, { sourceId: 'note-1', expectedTitle: '观察者模式笔记', title: '观察者模式详解' });
+      assert.equal(mounted.find(n => n.type === 'form' && String(n.props?.className || '').includes('rename-field')), null, 'rename field closes after save');
+      assert.deepEqual(toastCalls, [], 'no toast repeats the name the row now shows');
+      assert.deepEqual(notifyCalls, [], 'no notify banner repeats the name the row now shows');
+    } finally {
+      mounted.unmount();
+    }
+  });
 });
 
 test('a row with nothing to check has no warning Badge, and the English rows are English', () => {
