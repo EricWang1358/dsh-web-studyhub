@@ -237,11 +237,12 @@
       -webkit-line-clamp: unset;
     }
     .wb-prompt[tabindex]:focus-visible, .wb-why[tabindex]:focus-visible { outline: 2px solid var(--accent-soft); outline-offset: 2px; border-radius: var(--radius-xs); }
-    .wb-grade { display: inline-flex; align-items: center; gap: var(--space-1); flex: none; color: var(--bad-ink); font-size: var(--fs-md); border-radius: var(--radius-sm); cursor: help; }
+    .wb-grade { display: inline-flex; align-items: center; gap: var(--space-1); flex: none; color: var(--text-dim); font-size: var(--fs-sm); border-radius: var(--radius-sm); cursor: help; }
     .wb-grade:focus-visible { outline: 2px solid var(--accent-soft); outline-offset: 2px; }
-    .wb-grade.self { color: var(--warn-ink); }
+    .wb-grade__icon { color: var(--bad-ink); }
+    .wb-grade.self .wb-grade__icon { color: var(--warn-ink); }
     /* 顽固: a state mark like the two above, with its own icon (close, circle, diamond) so it never reads by colour alone. */
-    .wb-grade.leech { color: var(--warn-ink); }
+    .wb-grade.leech .wb-grade__icon { color: var(--warn-ink); }
     /* A corrected mistake: the 已订正 mark and how often, when and how it was missed. */
     .wb-fixed { display: inline-flex; align-items: center; flex-wrap: wrap; gap: var(--space-1) var(--space-2); flex: none; }
     .wb-fixed-meta { color: var(--text-muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
@@ -252,9 +253,9 @@
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
-      color: var(--accent-text);
+      color: var(--text-dim);
       font-size: var(--fs-sm);
-      font-weight: var(--fw-medium);
+      font-weight: var(--fw-regular);
     }
     .wb-var {
       display: inline-flex;
@@ -264,7 +265,8 @@
       font-size: var(--fs-sm);
       color: var(--text-muted);
     }
-    .wb-var.is-ready { color: var(--ok-ink); font-weight: var(--fw-medium); }
+    .wb-var.is-ready { color: var(--text-dim); font-weight: var(--fw-medium); }
+    .wb-var__icon { color: var(--ok-ink); }
     .wb-var.is-failed { color: var(--warn-ink); max-width: 26em; }
     .wb-var .wb-var__spinner { width: 0.9em; height: 0.9em; }
     /* opened row */
@@ -354,11 +356,14 @@
     .wb-dist-seg[data-narrow] .wb-dist-name, .wb-dist-seg[data-tight] > span { display: none; }
     .wb-dist-empty { margin: 0; color: var(--text-muted); font-size: var(--fs-sm); }
     .wb-cleared-milestone {
-      border: 1px solid var(--ok-line);
-      border-radius: var(--radius);
-      background: var(--ok-bg);
+      max-width: 640px;
+      width: 100%;
+      margin-inline: auto;
+      padding-block: var(--space-6);
+      border: 0;
+      background: transparent;
     }
-    .wb-cleared-history { display: flex; justify-content: center; margin-top: var(--space-2-5); font-variant-numeric: tabular-nums; }
+    .wb-cleared-history { display: flex; justify-content: center; margin-top: var(--space-2); font-variant-numeric: tabular-nums; }
     /* ── 靶向清零处方 ── */
     .wb-clinic {
       display: grid;
@@ -407,12 +412,12 @@
   @container study (max-width: 640px) {
     :is(.study-app, .study-seat) {
       .wb-clinic-actions { flex: 1 1 100%; }
-      .wb-retrain { align-items: stretch; }
+      .wb-retrain { gap: var(--space-2) var(--space-3); padding: var(--space-2-5) var(--space-3); align-items: stretch; }
       .wb-retrain-copy { min-width: 0; }
       .wb-retrain-copy small { white-space: normal; }
       .wb-retrain > .wb-retrain__btn { width: 100%; }
       .wb-retrain .wb-retrain__seg, .wb-retrain-pick { width: 100%; }
-      .wb-retrain .wb-retrain__seg-item { flex: 1 1 100%; min-width: 0; justify-content: flex-start; white-space: normal; text-align: left; }
+      .wb-retrain .wb-retrain__seg-item { flex: 1 1 auto; min-width: 0; padding: var(--space-1) var(--space-2); justify-content: center; white-space: normal; text-align: center; }
       .wb-meta { width: auto; max-width: 9em; }
       .wb-row-line .wb-prompt, .wb-rec-line .wb-prompt { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
       .wb-row.is-open .wb-row-line .wb-prompt { display: block; -webkit-line-clamp: unset; overflow: visible; }

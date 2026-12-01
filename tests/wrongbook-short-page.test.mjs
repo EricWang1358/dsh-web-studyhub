@@ -312,3 +312,24 @@ test('clinic suggestions appear with relevant mistakes and batch generation stay
   const batch = buttons(html).find(tag => /为全部错题生成变式/.test(text(tag)));
   assert.match(batch, /sh-btn--secondary/);
 });
+
+test('#1974 Item 4A: filtered-empty state hides full retrain card and 0-group distribution count while keeping filter clear action', () => {
+  setUiLanguage('zh');
+  const filteredEmpty = render(many(12, ['d4', 'd2']), {
+    initial: { filter: { query: '完全不存在的关键词' } },
+  });
+  const emptySummary = filteredEmpty.match(/<summary class="wb-diagnostics-fold__summary">([\s\S]*?)<\/summary>/)?.[1] || '';
+  assert.match(filteredEmpty, /class="wb-filter-empty"/);
+  assert.match(text(filteredEmpty), /没有符合筛选的错题/);
+  assert.match(text(filteredEmpty), /清除筛选/);
+  assert.doesNotMatch(filteredEmpty, /class="wb-retrain"/, 'filtered-empty omits the full retrain card above the empty result');
+  assert.doesNotMatch(text(emptySummary), /分布 0 组/, 'filtered-empty omits redundant 0-group count from diagnostics summary');
+  assert.doesNotMatch(text(filteredEmpty), /0 组 · 共 0 题/, 'filtered-empty omits redundant 0-group distribution count');
+
+  const filteredHit = render(many(12, ['d4', 'd2']), {
+    initial: { filter: { deck: 'd4' } },
+  });
+  const hitSummary = filteredHit.match(/<summary class="wb-diagnostics-fold__summary">([\s\S]*?)<\/summary>/)?.[1] || '';
+  assert.match(filteredHit, /class="wb-retrain"/, 'non-empty filter still renders retrain card');
+  assert.match(text(hitSummary), /分布 1 组/, 'non-empty filter keeps distribution group count in diagnostics summary');
+});

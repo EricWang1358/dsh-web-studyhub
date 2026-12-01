@@ -2,16 +2,12 @@
 
 @layer study.features {
   :where(.study-app, .study-seat) {
-    /* ── WrongBook Cleared-Ledger Carved Seal & Commemorative Card ── */
+    /* ── WrongBook Cleared-Ledger Carved Seal & Commemorative Card ──
+       Card chrome (paper stock, corner, shadow, snug padding) comes from .sh-paper-card.sh-paper-card--snug. */
     .sh-wb-clear {
       margin: var(--space-3-5) auto 0;
       max-width: 560px;
       width: 100%;
-      padding: var(--space-4) var(--space-4-5);
-      border: 1px solid var(--line);
-      border-radius: var(--radius);
-      background: var(--bg-raised);
-      box-shadow: var(--shadow-item);
       display: grid;
       grid-template-columns: auto minmax(0, 1fr);
       gap: var(--space-3-5) var(--space-4);
