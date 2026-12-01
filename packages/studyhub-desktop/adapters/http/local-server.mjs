@@ -2,9 +2,11 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, resolve, sep } from 'node:path';
-import { MAX_REQUEST_BYTES } from '../../../../lib/documents.js';
+import { MAX_OFFICE_BYTES } from '../../../../lib/office/limits.js';
 import { serveSseEvents } from './sse-events.mjs';
 
+// Matches lib/documents.js without pulling 70 document-parser modules before listen().
+export const MAX_REQUEST_BYTES = Math.ceil(MAX_OFFICE_BYTES / 3) * 4 + 1024 * 1024;
 export const MAX_RESTORE_REQUEST_BYTES = 64 * 1024 * 1024;
 
 const TAURI_ORIGINS = new Set([
@@ -64,6 +66,7 @@ function applyCorsHeaders(res, origin) {
 }
 
 function sendJson(res, status, payload, originOrOpts = '') {
+  if (res.headersSent || res.destroyed || res.writableEnded) return;
   const origin = typeof originOrOpts === 'string' ? originOrOpts : (originOrOpts?.origin || '');
   const extraHeaders = typeof originOrOpts === 'object' && originOrOpts?.headers ? originOrOpts.headers : {};
   applyCorsHeaders(res, origin);
@@ -205,10 +208,14 @@ async function handleApiCall({ req, res, origin, expectedDigest, onCall, maxRequ
   sendJson(res, 200, result, origin);
 }
 
-function handleApiEvents({ req, res, origin, expectedDigest, onSubscribeEvents, activeStreams }) {
+async function handleApiEvents({ req, res, origin, expectedDigest, onSubscribeEvents, waitUntilReady, activeStreams }) {
   if (!tokensMatch(expectedDigest, req.headers['x-study-token'])) {
     sendJson(res, 403, { ok: false, error: 'Forbidden', code: 'forbidden' }, origin);
     return;
+  }
+  if (typeof waitUntilReady === 'function') {
+    await waitUntilReady();
+    if (req.destroyed || res.destroyed || res.writableEnded) return;
   }
   if (typeof onSubscribeEvents !== 'function') {
     sendJson(res, 404, { ok: false, error: 'Events unavailable', code: 'not-found' }, origin);
@@ -233,7 +240,7 @@ function validateHostAndOrigin(req, res, boundPort) {
 const PREFLIGHT_PATHS = new Set(['/api/call', '/api/events']);
 
 async function routeIncomingRequest(ctx) {
-  const { req, res, boundPort, expectedDigest, onCall, onSubscribeEvents, activeStreams, uiRoot, token, injectDevToken, maxRequestBytes, maxRestoreBytes } = ctx;
+  const { req, res, boundPort, expectedDigest, onCall, onSubscribeEvents, waitUntilReady, activeStreams, uiRoot, token, injectDevToken, maxRequestBytes, maxRestoreBytes } = ctx;
   const origin = validateHostAndOrigin(req, res, boundPort);
   if (origin === null) return;
 
@@ -246,26 +253,42 @@ async function routeIncomingRequest(ctx) {
     return;
   }
   if (routeKey === 'GET /health') { sendJson(res, 200, { ok: true }, origin); return; }
-  if (routeKey === 'GET /api/events') { handleApiEvents({ req, res, origin, expectedDigest, onSubscribeEvents, activeStreams }); return; }
+  if (routeKey === 'GET /api/events') { await handleApiEvents({ req, res, origin, expectedDigest, onSubscribeEvents, waitUntilReady, activeStreams }); return; }
   if (routeKey === 'POST /api/call') { await handleApiCall({ req, res, origin, expectedDigest, onCall, maxRequestBytes, maxRestoreBytes }); return; }
   if (req.method === 'GET' && uiRoot) { await serveStaticFile({ res, pathname, uiRoot, token, injectDevToken }); return; }
   sendJson(res, 404, { ok: false, error: 'Not found', code: 'not-found' }, origin);
 }
 
+function sendRouteError(res, error, origin) {
+  if (res.headersSent || res.destroyed || res.writableEnded) return;
+  const unavailable = error?.statusCode === 503;
+  sendJson(
+    res,
+    unavailable ? 503 : 500,
+    { ok: false, error: unavailable ? (error?.message || 'Service unavailable') : 'Internal server error', code: unavailable ? (error?.code || 'service-unavailable') : 'internal-error' },
+    origin,
+  );
+}
+
+const DEFAULT_SERVER_OPTIONS = Object.freeze({
+  onSubscribeEvents: null,
+  waitUntilReady: null,
+  port: 0,
+  serveUiDir: '',
+  injectDevToken: false,
+  maxRequestBytes: MAX_REQUEST_BYTES,
+  maxRestoreBytes: MAX_RESTORE_REQUEST_BYTES,
+});
+
 /**
  * Start a loopback-only HTTP RPC server (`127.0.0.1:0` by default) with strict Host,
  * Origin, constant-time `X-Study-Token`, and body-size enforcement.
  */
-export async function startLocalServer({
-  token,
-  onCall,
-  onSubscribeEvents = null,
-  port = 0,
-  serveUiDir = '',
-  injectDevToken = false,
-  maxRequestBytes = MAX_REQUEST_BYTES,
-  maxRestoreBytes = MAX_RESTORE_REQUEST_BYTES,
-}) {
+export async function startLocalServer(rawOptions) {
+  const {
+    token, onCall, onSubscribeEvents, waitUntilReady, port,
+    serveUiDir, injectDevToken, maxRequestBytes, maxRestoreBytes,
+  } = { ...DEFAULT_SERVER_OPTIONS, ...rawOptions };
   if (typeof token !== 'string' || token.length < 16) {
     throw new Error('Local server requires a strong token');
   }
@@ -278,10 +301,8 @@ export async function startLocalServer({
     const rawOrigin = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
     const safeOrigin = isAllowedOrigin(rawOrigin, boundPort) ? rawOrigin : '';
     void routeIncomingRequest({
-      req, res, boundPort, expectedDigest, onCall, onSubscribeEvents, activeStreams, uiRoot, token, injectDevToken, maxRequestBytes, maxRestoreBytes,
-    }).catch(() => {
-      if (!res.headersSent) sendJson(res, 500, { ok: false, error: 'Internal server error', code: 'internal-error' }, safeOrigin);
-    });
+      req, res, boundPort, expectedDigest, onCall, onSubscribeEvents, waitUntilReady, activeStreams, uiRoot, token, injectDevToken, maxRequestBytes, maxRestoreBytes,
+    }).catch((error) => sendRouteError(res, error, safeOrigin));
   });
 
   await new Promise((resolveListen, rejectListen) => {

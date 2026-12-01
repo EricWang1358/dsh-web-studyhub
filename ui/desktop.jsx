@@ -12,11 +12,13 @@ import StudyBoundary from './host/StudyBoundary.jsx';
 import { renderBootFallback } from './host/boot-fallback.js';
 import { InlineMessage, LoadingState } from './components/index.js';
 import { useComponentCss } from './components/css.js';
-import { errorMessage, ui, uiLanguageReady, useUiLanguage } from './i18n.js';
+import { errorMessage, getUiLanguage, ui, uiLanguageReady, useUiLanguage } from './i18n.js';
 import { useAppearance, useAppearanceAttrs } from './use-appearance.js';
 import { seatAttrs } from './appearance-prefs.js';
 import { registerHostParts } from './host-parts.js';
+import { sessionPerformance } from './session-performance.js';
 import { DESKTOP_PARTS } from './desktop/parts.jsx';
+import { createBootTimer } from '../packages/studyhub-desktop/domain/boot-timing.js';
 import {
   createDesktopCall,
   createDesktopEventSubscription,
@@ -63,6 +65,20 @@ const GLOBAL_CSS = [baseStylesCss, appearanceThemesCss, appearanceCraftCss, appe
   .join('\n');
 
 const EMPTY_BOOT = Object.freeze({ status: 'loading', rpc: null, subscribeLibraryEvents: null, installFlavor: undefined, studyCliPath: undefined, studyNodePath: undefined, error: '' });
+const bootNow = () => (typeof globalThis.performance?.now === 'function' ? globalThis.performance.now() : Date.now());
+let initialI18nReadyMs = null;
+
+async function fetchFastBootMeta(rawRpc) {
+  const uiLanguage = getUiLanguage();
+  try {
+    return await rawRpc('desktop.boot', { uiLanguage });
+  } catch (error) {
+    if (error?.code === 'unknown-action') {
+      try { return await rawRpc('desktop.config.get', { scan: false, uiLanguage }); } catch { return null; }
+    }
+    return null;
+  }
+}
 
 function DesktopShell({ initialBoot = null, initialCrash = null, AppComponent = App } = {}) {
   useUiLanguage();
@@ -89,61 +105,80 @@ function DesktopShell({ initialBoot = null, initialCrash = null, AppComponent = 
     let cleanupLinks = () => {};
     let unlistenRestart = () => {};
     let unlistenCrash = () => {};
+    const timer = createBootTimer({ now: bootNow, attempt: bootAttempt });
+    if (bootAttempt === 0 && initialI18nReadyMs !== null) {
+      timer.merge({ i18nReadyMs: initialI18nReadyMs }, { attempt: bootAttempt });
+    }
+    sessionPerformance.recordBoot(null);
 
-    const attachListeners = async () => {
-      const stopRestart = await listenTauriEvent('desktop-sidecar-restarted', (payload) => {
-        if (!active || !payload?.baseUrl) return;
-        if (connection) {
-          connection.update(payload);
-          setSidecarCrash(null);
-          return;
-        }
-        // If startup failed during the watchdog restart window, automatically re-bootstrap once the sidecar is back.
-        setBoot(EMPTY_BOOT);
-        setBootAttempt((attempt) => attempt + 1);
-      });
-      if (!active) {
-        stopRestart();
+    const onRestart = (payload) => {
+      if (!active || !payload?.baseUrl) return;
+      if (connection) {
+        connection.update(payload);
+        setSidecarCrash(null);
         return;
       }
-      unlistenRestart = stopRestart;
-
-      const stopCrash = await listenTauriEvent('desktop-sidecar-crashed', (payload) => {
-        if (!active) return;
-        setSidecarCrash({ detail: payload?.error ? errorMessage(payload.error) : '' });
-      });
-      if (!active) {
-        stopCrash();
-        return;
-      }
-      unlistenCrash = stopCrash;
+      // If startup failed during the watchdog restart window, automatically re-bootstrap once the sidecar is back.
+      setBoot(EMPTY_BOOT);
+      setBootAttempt((attempt) => attempt + 1);
     };
+    const onCrash = (payload) => {
+      if (!active) return;
+      setSidecarCrash({ detail: payload?.error ? errorMessage(payload.error) : '' });
+    };
+    const registerListener = (eventName, handler, assign) => listenTauriEvent(eventName, handler)
+      .then((stop) => {
+        if (!active) { stop(); return; }
+        assign(stop);
+      })
+      .catch(() => {});
 
-    const listenersReady = attachListeners().catch(() => {});
+    const infoPromise = loadBootstrapInfo();
+    const listenersReady = Promise.all([
+      registerListener('desktop-sidecar-restarted', onRestart, (stop) => { unlistenRestart = stop; }),
+      registerListener('desktop-sidecar-crashed', onCrash, (stop) => { unlistenCrash = stop; }),
+    ]);
 
-    loadBootstrapInfo()
+    infoPromise
       .then(async (info) => {
         if (!active) return;
         await listenersReady;
         if (!active) return;
-        connection = createSidecarConnection(info);
-        const rpc = createDesktopCall(connection);
-        const subscribeLibraryEvents = createDesktopEventSubscription({ connection });
-        cleanupLinks = installExternalLinkHandler(rpc);
-        let studyCliPath, studyNodePath;
-        try {
-          const cfg = await rpc('desktop.config.get', { scan: false });
-          if (active) syncDesktopConcurrency(cfg?.effective);
-          if (typeof cfg?.studyCliPath === 'string' && cfg.studyCliPath.trim()) {
-            studyCliPath = cfg.studyCliPath.trim();
-          }
-          if (typeof cfg?.studyNodePath === 'string' && cfg.studyNodePath.trim()) {
-            studyNodePath = cfg.studyNodePath.trim();
-          }
-        } catch {
-          // Sidecar config probe is best-effort during bootstrap.
+        timer.mark('bootstrapReadyMs', { attempt: bootAttempt });
+        if (typeof info?.windowReadyMs === 'number') {
+          timer.merge({ windowReadyMs: info.windowReadyMs }, { attempt: bootAttempt });
         }
-        if (active) setBoot({ status: 'ready', rpc, subscribeLibraryEvents, installFlavor: info.installFlavor, studyCliPath, studyNodePath, error: '' });
+        connection = createSidecarConnection(info);
+        const rawRpc = createDesktopCall(connection);
+        const subscribeLibraryEvents = createDesktopEventSubscription({ connection });
+        cleanupLinks = installExternalLinkHandler(rawRpc);
+        let studyCliPath, studyNodePath;
+        const bootMeta = await fetchFastBootMeta(rawRpc);
+        if (!active) return;
+        if (bootMeta) {
+          syncDesktopConcurrency(bootMeta.effective);
+          if (typeof bootMeta.studyCliPath === 'string' && bootMeta.studyCliPath.trim()) {
+            studyCliPath = bootMeta.studyCliPath.trim();
+          }
+          if (typeof bootMeta.studyNodePath === 'string' && bootMeta.studyNodePath.trim()) {
+            studyNodePath = bootMeta.studyNodePath.trim();
+          }
+          if (bootMeta.bootTimings) timer.merge(bootMeta.bootTimings, { attempt: bootAttempt });
+        }
+        timer.mark('bootMetaReadyMs', { attempt: bootAttempt });
+        let interactiveRecorded = false;
+        const rpc = async (action, args) => {
+          const value = await rawRpc(action, args);
+          if (!interactiveRecorded && active && action === 'snapshot') {
+            interactiveRecorded = true;
+            timer.mark('firstInteractiveMs', { attempt: bootAttempt });
+            sessionPerformance.recordBoot(timer.snapshot());
+          }
+          return value;
+        };
+        timer.mark('appMountedMs', { attempt: bootAttempt });
+        sessionPerformance.recordBoot(timer.snapshot());
+        setBoot({ status: 'ready', rpc, subscribeLibraryEvents, installFlavor: info.installFlavor, studyCliPath, studyNodePath, error: '' });
       })
       .catch((failure) => {
         if (!active) return;
@@ -205,9 +240,11 @@ export function DesktopRoot(props = {}) {
 
 export async function mountDesktopApp() {
   if (typeof document === 'undefined') return;
+  const mountStart = bootNow();
   document.title = 'StudyHub';
   registerHostParts(DESKTOP_PARTS);
   await uiLanguageReady();
+  initialI18nReadyMs = Math.max(0, Math.round(bootNow() - mountStart));
   const rootElement = document.getElementById('root');
   if (rootElement) createRoot(rootElement).render(<DesktopRoot />);
 }

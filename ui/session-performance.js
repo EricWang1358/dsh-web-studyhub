@@ -14,6 +14,32 @@ export const PERFORMANCE_LIMITS = Object.freeze({ switches: 60, snapshots: 40, l
 
 const whole = value => (Number.isFinite(value) && value >= 0 ? Math.round(value) : null);
 
+/** Whitelisted cold-start phase keys accepted into the in-memory session boot slot (numbers only, zero PII). */
+export const BOOT_PERFORMANCE_KEYS = Object.freeze([
+  'windowReadyMs',
+  'handshakeReceivedMs',
+  'serverListeningMs',
+  'importsLoadedMs',
+  'hostReadyMs',
+  'sidecarReadyMs',
+  'i18nReadyMs',
+  'bootstrapReadyMs',
+  'bootMetaReadyMs',
+  'appMountedMs',
+  'firstInteractiveMs',
+]);
+
+function sanitizeBoot(phases) {
+  if (!phases || typeof phases !== 'object') return null;
+  const out = {};
+  let count = 0;
+  for (const key of BOOT_PERFORMANCE_KEYS) {
+    const ms = whole(phases[key]);
+    if (ms !== null) { out[key] = ms; count += 1; }
+  }
+  return count ? out : null;
+}
+
 /** Keeps the last `limit` numbers; the oldest goes first. */
 function ring(limit) {
   const items = [];
@@ -29,7 +55,7 @@ function stats(values) {
 
 export function createPerformanceLog() {
   const switches = ring(PERFORMANCE_LIMITS.switches), snapshots = ring(PERFORMANCE_LIMITS.snapshots);
-  let pending = null, longTasks = null;
+  let pending = null, longTasks = null, boot = null;
   return {
     /** The learner switched to `page` at `at` (ms on the page's clock). A switch that never drew is replaced by the next. */
     startSwitch(page, at) { pending = pageOf(page) && Number.isFinite(at) ? { page, at } : null; },
@@ -52,12 +78,15 @@ export function createPerformanceLog() {
       const size = whole(chars), took = whole(applyMs);
       if (size !== null && took !== null) snapshots.push({ chars: size, applyMs: took });
     },
+    /** Replace the cold-start timing record for this session with whitelisted nonnegative integer phase durations. */
+    recordBoot(phases) { boot = sanitizeBoot(phases); },
     summary() {
       const pages = PAGE_IDS.map(page => ({ page, ...stats(switches.items.filter(item => item.page === page).map(item => item.ms)) })).filter(entry => entry.count);
       return {
         switches: { all: stats(switches.items.map(item => item.ms)), byPage: pages },
         longTasks: longTasks && { ...longTasks }, // null: this webview does not report them, which is not the same as none
         snapshots: { chars: stats(snapshots.items.map(item => item.chars)), applyMs: stats(snapshots.items.map(item => item.applyMs)) },
+        boot: boot && { ...boot },
       };
     },
   };
