@@ -261,7 +261,7 @@
     .tc-track { position: relative; height: 12px; border-radius: var(--radius-xs); background: color-mix(in srgb, var(--text) 5%, transparent); }
     .tc-callbar { position: absolute; top: 1px; bottom: 1px; min-width: 2px; min-height: 0; height: auto; padding: 0; border: 0; border-radius: var(--radius-xs); background: var(--sh-bar, var(--text-dim)); }
     .tc-callbar[data-kind='transcribe'], .tc-callbar[data-kind='plan'], .tc-callbar[data-kind='blueprint'], .tc-legend [data-kind='transcribe'], .tc-legend [data-kind='plan'],
-    .tc-callbar[data-kind='inventory'], .tc-callbar[data-kind='outline'], .tc-legend [data-kind='inventory'], .tc-legend [data-kind='outline'] { --sh-bar: color-mix(in srgb, var(--info) 68%, var(--bg-surface)); }
+    .tc-callbar[data-kind='inventory'], .tc-callbar[data-kind='outline'], .tc-legend [data-kind='inventory'], .tc-legend [data-kind='outline'] { --sh-bar: var(--info-solid); }
     .tc-callbar[data-kind='proofread'],
     .tc-callbar[data-kind='author'],
     .tc-callbar[data-kind='prep'],
@@ -272,8 +272,8 @@
     .tc-legend [data-kind='author'],
     .tc-legend [data-kind='prep'],
     .tc-legend [data-kind='live.correct'] { --sh-bar: color-mix(in srgb, var(--text) 46%, transparent); }
-    .tc-callbar[data-kind='translate'], .tc-callbar[data-kind='review'], .tc-legend [data-kind='translate'], .tc-legend [data-kind='review'] { --sh-bar: color-mix(in srgb, var(--ok) 62%, var(--bg-surface)); }
-    .tc-callbar[data-kind='repair'], .tc-legend [data-kind='repair'] { --sh-bar: color-mix(in srgb, var(--warn) 72%, var(--bg-surface)); }
+    .tc-callbar[data-kind='translate'], .tc-callbar[data-kind='review'], .tc-legend [data-kind='translate'], .tc-legend [data-kind='review'] { --sh-bar: var(--ok-solid); }
+    .tc-callbar[data-kind='repair'], .tc-legend [data-kind='repair'] { --sh-bar: var(--warn-solid); }
     .tc-callbar[data-kind='title'], .tc-callbar[data-kind='publish'], .tc-callbar[data-kind='other'] { --sh-bar: var(--decor-faint); }
     .tc-callbar[data-wait] { background: transparent; border: 1px dashed var(--text-muted); box-sizing: border-box; cursor: default; }
     .tc-callbar[aria-pressed='true'] { outline: 1px solid var(--text); outline-offset: 1px; }
