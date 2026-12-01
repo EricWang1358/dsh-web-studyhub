@@ -129,6 +129,7 @@ function previewHost({ createHostHandler, servicesForHost, unverifiedModelStatus
 
 const BOOT_FALLBACK_SCRIPT = [
   "(function(){",
+  "function safeText(v,fb){try{if(v&&typeof v==='object'&&typeof v.message==='string'&&v.message)return v.message;if(v===null||v===undefined||v==='')return fb;return String(v);}catch(_e){return fb;}}",
   "function show(detail){",
   "var r=document.getElementById('root');",
   "if(!r||(r.childNodes.length&&!r.querySelector('[data-study-boot-error]')))return;",
@@ -146,7 +147,7 @@ const BOOT_FALLBACK_SCRIPT = [
   "hint.textContent='请先运行 npm run build 构建前端资源，或刷新页面重试。 / Run \"npm run build\" to build UI assets, then reload.';",
   "var msg=document.createElement('p');",
   "msg.style.cssText='margin:0 0 16px;padding:10px 12px;border-radius:8px;background:#161412;color:#e6a29a;font-family:monospace;font-size:12px;word-break:break-word';",
-  "msg.textContent=String(detail||'Unknown boot error').slice(0,240);",
+  "msg.textContent=safeText(detail,'Unknown boot error').slice(0,240);",
   "var btn=document.createElement('button');",
   "btn.type='button';",
   "btn.style.cssText='padding:8px 14px;border-radius:8px;border:1px solid #4e4740;background:#2f2a25;color:#f3eee8;cursor:pointer';",
@@ -155,8 +156,8 @@ const BOOT_FALLBACK_SCRIPT = [
   "card.append(title,hint,msg,btn);wrap.append(card);r.append(wrap);",
   "}",
   "window.__studyBootFail=show;",
-  "window.addEventListener('error',function(e){show(e&&e.message?e.message:'Script error during preview boot');});",
-  "window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;show(r&&r.message?r.message:String(r||'Unhandled rejection during preview boot'));});",
+  "window.addEventListener('error',function(e){show(safeText(e&&e.message,'Script error during preview boot'));});",
+  "window.addEventListener('unhandledrejection',function(e){show(safeText(e&&e.reason,'Unhandled rejection during preview boot'));});",
   "})();",
 ].join("");
 

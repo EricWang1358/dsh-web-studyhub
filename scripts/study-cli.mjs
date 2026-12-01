@@ -302,12 +302,18 @@ async function main() {
   }
 }
 
-function isDirectEntry() {
-  if (!process.argv[1]) return false;
+export function isDirectEntry({
+  argv1 = process.argv[1],
+  moduleUrl = import.meta.url,
+  platform = process.platform,
+  realpath = realpathSync.native ?? realpathSync,
+} = {}) {
+  if (!argv1) return false;
+  const norm = (href) => (platform === 'win32' ? href.toLowerCase() : href);
   try {
-    return pathToFileURL(realpathSync(process.argv[1])).href === pathToFileURL(realpathSync(fileURLToPath(import.meta.url))).href;
+    return norm(pathToFileURL(realpath(argv1)).href) === norm(pathToFileURL(realpath(fileURLToPath(moduleUrl))).href);
   } catch {
-    return import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
+    return norm(moduleUrl) === norm(pathToFileURL(resolve(argv1)).href);
   }
 }
 

@@ -451,6 +451,53 @@ test('study-cli preserves primary service.call error even when service.dispose a
   assert.match(warnings[0], /secondary dispose failure/);
 });
 
+test('study-cli isDirectEntry handles win32 casing and 8.3 short paths cleanly while staying case-sensitive on POSIX', async () => {
+  const cliMod = await import(STUDY_CLI_URL);
+  assert.equal(typeof cliMod.isDirectEntry, 'function');
+
+  const baseDir = join(tmpdir(), 'study-cli-entry-test');
+  const canonPath = join(baseDir, 'scripts', 'study-cli.mjs');
+  const shortPath = join(baseDir, 'SCRIPTS~1', 'study-cli.mjs');
+  const mixedCasePath = join(baseDir, 'SCRIPTS', 'Study-CLI.mjs');
+
+  // Windows: 8.3 short-path expansion via native realpath + case-insensitive URL comparison
+  const winMap = new Map([
+    [shortPath, canonPath],
+    [canonPath, canonPath],
+  ]);
+  assert.equal(
+    cliMod.isDirectEntry({
+      argv1: shortPath,
+      moduleUrl: pathToFileURL(canonPath).href,
+      platform: 'win32',
+      realpath: (p) => winMap.get(p) ?? p,
+    }),
+    true,
+  );
+  // Windows fallback when realpath throws: case-insensitive href comparison
+  assert.equal(
+    cliMod.isDirectEntry({
+      argv1: mixedCasePath,
+      moduleUrl: pathToFileURL(canonPath).href,
+      platform: 'win32',
+      realpath: () => { throw new Error('ENOENT'); },
+    }),
+    true,
+  );
+  // POSIX: distinct casing does not falsely match
+  assert.equal(
+    cliMod.isDirectEntry({
+      argv1: mixedCasePath,
+      moduleUrl: pathToFileURL(canonPath).href,
+      platform: 'linux',
+      realpath: (p) => p,
+    }),
+    false,
+  );
+  // Empty argv1 returns false
+  assert.equal(cliMod.isDirectEntry({ argv1: '' }), false);
+});
+
 /* ============================================================================
  * 5. packages/studyhub-desktop/adapters/http/sse-events.mjs
  * ============================================================================ */
