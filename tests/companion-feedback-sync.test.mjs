@@ -1,9 +1,35 @@
 import assert from 'node:assert/strict';
+import { constants as fsConstants } from 'node:fs';
 import { chmod, lstat, mkdir, mkdtemp, open, readFile, rm, stat, symlink, truncate, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { MAX_COMPANION_BYTES, syncFeedbackLedger } from '../lib/companion/companions.js';
+
+// libuv's UV_FS_O_EXLOCK: open with no sharing on Windows so reads fail EBUSY without relying on POSIX chmod.
+const UV_FS_O_EXLOCK = 0x10000000;
+
+async function holdUnreadable(file) {
+  if (process.platform === 'win32') {
+    const handle = await open(file, fsConstants.O_RDONLY | UV_FS_O_EXLOCK);
+    return () => handle.close();
+  }
+  await chmod(file, 0o000);
+  return () => chmod(file, 0o644);
+}
+
+async function trySymlink(t, target, linkPath, type) {
+  try {
+    await symlink(target, linkPath, type);
+    return true;
+  } catch (error) {
+    if (error?.code === 'EPERM' || error?.code === 'EACCES') {
+      t.skip(`host does not permit creating symlinks (${error.code})`);
+      return false;
+    }
+    throw error;
+  }
+}
 
 async function makeWorkspace(t, prefix = 'sh-fb-sync-') {
   const tmp = await mkdtemp(join(tmpdir(), prefix));
@@ -15,7 +41,7 @@ async function makeWorkspace(t, prefix = 'sh-fb-sync-') {
   t.after(async () => {
     await chmod(join(linkedRoot, 'feedback'), 0o755).catch(() => {});
     await chmod(join(linkedRoot, 'feedback', 'questions.json'), 0o644).catch(() => {});
-    await rm(tmp, { recursive: true, force: true });
+    await rm(tmp, { recursive: true, force: true, maxRetries: 6, retryDelay: 50 });
   });
   return { tmp, workspace, linkedRoot, outside };
 }
@@ -25,7 +51,7 @@ test('syncFeedbackLedger rejects symlinked feedback directory without reading or
   const victimPath = join(outside, 'questions.json');
   const victimBody = JSON.stringify({ version: 1, items: [{ id: 'secret-1', note: 'Outside secret' }] });
   await writeFile(victimPath, victimBody, 'utf8');
-  await symlink(outside, join(linkedRoot, 'feedback'));
+  if (!await trySymlink(t, outside, join(linkedRoot, 'feedback'), process.platform === 'win32' ? 'junction' : 'dir')) return;
 
   await assert.rejects(
     () => syncFeedbackLedger({ linkedRoot, workspace, incoming: [] }),
@@ -52,7 +78,7 @@ test('syncFeedbackLedger rejects symlinked questions.json (existing and dangling
   const victimPath = join(outside, 'victim.json');
   const victimBody = JSON.stringify({ version: 1, items: [{ id: 'ext-secret', note: 'Do not read or overwrite' }] });
   await writeFile(victimPath, victimBody, 'utf8');
-  await symlink(victimPath, join(feedbackDir, 'questions.json'));
+  if (!await trySymlink(t, victimPath, join(feedbackDir, 'questions.json'))) return;
 
   await assert.rejects(
     () => syncFeedbackLedger({ linkedRoot, workspace, incoming: [{ id: 'q-1', note: 'Attempt' }] }),
@@ -63,7 +89,7 @@ test('syncFeedbackLedger rejects symlinked questions.json (existing and dangling
   // Dangling symlink must also be rejected rather than treated as ENOENT
   await rm(join(feedbackDir, 'questions.json'));
   const danglingTarget = join(outside, 'dangling.json');
-  await symlink(danglingTarget, join(feedbackDir, 'questions.json'));
+  if (!await trySymlink(t, danglingTarget, join(feedbackDir, 'questions.json'))) return;
 
   await assert.rejects(
     () => syncFeedbackLedger({ linkedRoot, workspace, incoming: [{ id: 'q-2', note: 'Dangling attempt' }] }),
@@ -79,7 +105,7 @@ test('syncFeedbackLedger rejects symlinked questions.md and questions.corrupt.js
 
   const mdVictim = join(outside, 'victim.md');
   await writeFile(mdVictim, 'ORIGINAL_MD_DO_NOT_OVERWRITE', 'utf8');
-  await symlink(mdVictim, join(feedbackDir, 'questions.md'));
+  if (!await trySymlink(t, mdVictim, join(feedbackDir, 'questions.md'))) return;
 
   await assert.rejects(
     () => syncFeedbackLedger({ linkedRoot, workspace, incoming: [{ id: 'q-md', note: 'Write attempt' }] }),
@@ -94,7 +120,7 @@ test('syncFeedbackLedger rejects symlinked questions.md and questions.corrupt.js
   await writeFile(corruptVictim, 'ORIGINAL_BACKUP_VICTIM', 'utf8');
   const originalCorrupt = '{CORRUPT_ORIGINAL_BYTES';
   await writeFile(join(feedbackDir, 'questions.json'), originalCorrupt, 'utf8');
-  await symlink(corruptVictim, join(feedbackDir, 'questions.corrupt.json'));
+  if (!await trySymlink(t, corruptVictim, join(feedbackDir, 'questions.corrupt.json'))) return;
 
   await assert.rejects(
     () => syncFeedbackLedger({ linkedRoot, workspace, incoming: [{ id: 'q-c', note: 'Attempt' }] }),
@@ -116,7 +142,7 @@ test('syncFeedbackLedger does not eagerly create feedback directory when no writ
   await assert.rejects(() => lstat(join(linkedRoot, 'feedback')), { code: 'ENOENT' });
 });
 
-test('syncFeedbackLedger rejects non-ENOENT read error (EACCES) and preserves original ledger bytes', async (t) => {
+test('syncFeedbackLedger rejects non-ENOENT read error (EACCES/EBUSY) and preserves original ledger bytes', async (t) => {
   const { workspace, linkedRoot } = await makeWorkspace(t, 'sh-fb-eacces-');
   const feedbackDir = join(linkedRoot, 'feedback');
   const jsonPath = join(feedbackDir, 'questions.json');
@@ -124,30 +150,36 @@ test('syncFeedbackLedger rejects non-ENOENT read error (EACCES) and preserves or
   const original = JSON.stringify({
     version: 1,
     updatedAt: '2026-01-01T00:00:00.000Z',
-    items: [{ id: 'keep-1', note: 'Must not be wiped on EACCES', status: 'open' }],
+    items: [{ id: 'keep-1', note: 'Must not be wiped on read denial', status: 'open' }],
   }, null, 2);
   await writeFile(jsonPath, original, 'utf8');
-  await chmod(jsonPath, 0o000);
 
-  let readBlocked = false;
+  const release = await holdUnreadable(jsonPath);
   try {
-    await readFile(jsonPath, 'utf8');
-  } catch {
-    readBlocked = true;
+    let readBlocked = false;
+    try {
+      await readFile(jsonPath, 'utf8');
+    } catch {
+      readBlocked = true;
+    }
+    if (!readBlocked) {
+      t.skip('host does not enforce read denial (e.g. running as root)');
+      return;
+    }
+
+    await assert.rejects(
+      () => syncFeedbackLedger({ linkedRoot, workspace, incoming: [] }),
+      err => err.code === 'feedback-unreadable' && /EACCES|EBUSY|读取|read/i.test(err.message),
+    );
+    await assert.rejects(
+      () => syncFeedbackLedger({ linkedRoot, workspace, incoming: [{ id: 'new-1', note: 'New note' }] }),
+      err => err.code === 'feedback-unreadable' && /EACCES|EBUSY|读取|read/i.test(err.message),
+    );
+  } finally {
+    await release();
   }
-  assert.equal(readBlocked, true, 'test environment must enforce chmod 000 read denial');
 
-  await assert.rejects(
-    () => syncFeedbackLedger({ linkedRoot, workspace, incoming: [] }),
-    /EACCES|读取|read/i,
-  );
-  await assert.rejects(
-    () => syncFeedbackLedger({ linkedRoot, workspace, incoming: [{ id: 'new-1', note: 'New note' }] }),
-    /EACCES|读取|read/i,
-  );
-
-  await chmod(jsonPath, 0o644);
-  assert.equal(await readFile(jsonPath, 'utf8'), original, 'original questions.json must remain intact after EACCES');
+  assert.equal(await readFile(jsonPath, 'utf8'), original, 'original questions.json must remain intact after read error');
 });
 
 test('syncFeedbackLedger refuses oversized questions.json (> MAX_COMPANION_BYTES) and preserves original file', async (t) => {
@@ -242,18 +274,22 @@ test('syncFeedbackLedger aborts and preserves original questions.json when corru
 
   const rawCorrupt = '{CORRUPT_MUST_SURVIVE_BACKUP_FAILURE';
   await writeFile(jsonPath, rawCorrupt, 'utf8');
-  await chmod(feedbackDir, 0o555);
 
-  await assert.rejects(
-    () => syncFeedbackLedger({ linkedRoot, workspace, incoming: [{ id: 'q-new', note: 'Should not overwrite' }] }),
-    err => err.code === 'corrupt-backup-failed' && /备份|backup/i.test(err.message),
-  );
+  if (process.platform !== 'win32' && process.getuid?.() !== 0) {
+    await chmod(feedbackDir, 0o555);
+    try {
+      await assert.rejects(
+        () => syncFeedbackLedger({ linkedRoot, workspace, incoming: [{ id: 'q-new', note: 'Should not overwrite' }] }),
+        err => err.code === 'corrupt-backup-failed' && /备份|backup/i.test(err.message),
+      );
+    } finally {
+      await chmod(feedbackDir, 0o755);
+    }
+    assert.equal(await readFile(jsonPath, 'utf8'), rawCorrupt, 'original corrupt questions.json must remain intact when backup fails');
+    await assert.rejects(() => lstat(join(feedbackDir, 'questions.corrupt.json')), { code: 'ENOENT' });
+  }
 
-  await chmod(feedbackDir, 0o755);
-  assert.equal(await readFile(jsonPath, 'utf8'), rawCorrupt, 'original corrupt questions.json must remain intact when backup fails');
-  await assert.rejects(() => lstat(join(feedbackDir, 'questions.corrupt.json')), { code: 'ENOENT' });
-
-  // Also reject when questions.corrupt.json is a non-regular file (directory), leaving questions.json intact
+  // Cross-platform: reject when questions.corrupt.json is a non-regular file (directory), leaving questions.json intact
   await mkdir(join(feedbackDir, 'questions.corrupt.json'));
   await assert.rejects(
     () => syncFeedbackLedger({ linkedRoot, workspace, incoming: [{ id: 'q-dir-conflict', note: 'Must not wipe' }] }),
