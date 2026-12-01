@@ -1,4 +1,4 @@
-/* global window, document, getComputedStyle */
+/* global window, document, getComputedStyle, innerHeight */
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -113,6 +113,35 @@ test('Select keyboard: ArrowDown opens, arrows and Home/End move, Enter chooses,
   await page.keyboard.press('Enter');
   await popup(page).waitFor({ state: 'hidden' });
   assert.deepEqual((await calls(page)).select.at(-1), ['c', 'grouped'], 'type-ahead finds Gamma');
+  assert.deepEqual(errors, []);
+});
+
+test('opening a list far down a surface that scrolls itself leaves the page where it was, and the popup lands on its trigger (#1957)', { skip: unavailable }, async t => {
+  const { page, errors } = await open(t, { height: 700, scenario: 'scrolled' });
+  const surface = page.locator('#scene');
+  const select = page.getByRole('combobox', { name: '很多项' });
+  await select.evaluate(element => element.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  await page.waitForTimeout(200);
+  const before = await surface.evaluate(element => element.scrollTop);
+  assert.ok(before > 600, 'the field starts far down the page');
+  await select.click();
+  await popup(page).waitFor();
+  await settled(page);
+  assert.equal(await surface.evaluate(element => element.scrollTop), before, 'opening the list does not move the page');
+  const box = await popup(page).evaluate(element => { const r = element.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, height: innerHeight }; });
+  assert.ok(box.top >= 0 && box.bottom <= box.height, `the popup is inside the window (${JSON.stringify(box)})`);
+  await page.getByRole('option', { name: '第 40 项' }).click();
+  await popup(page).waitFor({ state: 'hidden' });
+  assert.deepEqual((await calls(page)).select.at(-1), [40, 'scrolled'], 'the option far down the list can be chosen');
+  // A Combobox draws the same popup from the same scrolled surface, with a search box in it.
+  const combobox = page.getByRole('combobox', { name: '换课程' });
+  await combobox.evaluate(element => element.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  await page.waitForTimeout(200);
+  const courseBefore = await surface.evaluate(element => element.scrollTop);
+  await combobox.click();
+  await popup(page).waitFor();
+  await settled(page);
+  assert.equal(await surface.evaluate(element => element.scrollTop), courseBefore, 'opening the searchable list does not move the page either');
   assert.deepEqual(errors, []);
 });
 

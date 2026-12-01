@@ -4,6 +4,7 @@ import { cx } from './css.js';
 import Icon from './Icon.jsx';
 import { flattenOptions, isGroup } from './option-list.js';
 import { TriggerTip, TriggerValue, chosenOption, indexOfValue, mergeRefs, popupHost, wrapsLabels } from './option-parts.jsx';
+import { usePopupScrollHold } from './popup-scroll-hold.js';
 
 /* Select on Base UI (loaded lazily by Select.jsx). Options carry their position in the flat list as their Base UI value, so '' / numbers /
    duplicates in the caller's values need no special case; the caller's value is looked up on the way in and out. */
@@ -18,6 +19,7 @@ const SelectImpl = forwardRef(function SelectImpl({ options = [], value, onChang
     trigger.current?.focus({ preventScroll: true });
     setOpen(true);
   }, [openOnLoad, setOpenOnLoad, disabled]);
+  usePopupScrollHold(open, trigger);
   const flat = useMemo(() => flattenOptions(options), [options]);
   const chosen = indexOfValue(flat, value);
   const tree = flat.some((option) => (option.level || 1) > 1);
