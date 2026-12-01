@@ -1,6 +1,7 @@
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { errorMessage, getUiLanguage, ui, uiFormat } from '../i18n.js';
-import { Button, EmptyState, ErrorState, LoadingState } from '../components/index.js';
+import { Button, Dialog, EmptyState, ErrorState, LoadingState } from '../components/index.js';
+import { deferredView } from '../deferred-view.jsx';
 import { usePersistentState, readText, removeKey } from '../storage.js';
 import { useStudy } from '../study-context.jsx';
 import { AppContext } from '../app/app-context.js';
@@ -21,7 +22,6 @@ import BookToc from './BookToc.jsx';
 import BookChapter from './BookChapter.jsx';
 import BookStep from './BookStep.jsx';
 import BookAskLayer from './BookAskLayer.jsx';
-import BookExport from './BookExport.jsx';
 import BookStructureDialog from './BookStructure.jsx';
 import PlanSection from './PlanSection.jsx';
 import { CheatView, EditView, FlipView, HistoryDialog, KitDialog, LookupDialog, MockDialog, TodayPanel, useUnsavedWarning } from './book-views.jsx';
@@ -49,6 +49,14 @@ import { bookConfusableDrill, bookCoverage, bookInlinePractice, crunchWindow, re
 import { bookRows, crunchDateHint, keepBook, rowOf, tocEntries } from './model.js';
 import css from './book.css';
 import aiCss from './book-ai.css';
+
+const BookExport = deferredView(() => import('./BookExport.jsx'), {
+  loading: ({ onClose }) => (
+    <Dialog title={ui('导出复习全书')} size="md" className="book-export" onClose={onClose}>
+      <LoadingState label={ui('正在准备导出…')} />
+    </Dialog>
+  ),
+});
 
 /* 复习全书 (docs/review-book.md). The book of the current course (course.book.open, lib/course-book-files.js) on ONE reading surface: the header, the sticky book
    bar (目录 · where · ‹ › · Aa · ⋯ 更多, ui/book/BookBar.jsx), the 目录 beside the text at wide widths and sliding over it on a narrow page, and the point being

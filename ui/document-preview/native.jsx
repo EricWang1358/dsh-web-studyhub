@@ -3,7 +3,7 @@ import { getUiLanguage, ui, uiFormat, uiLanguageReady, uiMessage, useUiLanguage 
 import { Dialog, IconButton, InlineMessage } from '../components/index.js';
 import { createStudyCall } from '../transport.js';
 import DocumentLearning, { PassageLinks } from './DocumentLearning.jsx';
-import { safeDocumentHtml } from './DocumentViewer.jsx';
+import { safeDocumentHtml } from './safe-html.js';
 import { annotatePassages, captureSelection, groupPassageLinks } from './selection.js';
 import css from './document-preview.css';
 

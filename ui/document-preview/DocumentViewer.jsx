@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useCallback, useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import DOMPurify from 'dompurify';
+import { safeDocumentHtml } from './safe-html.js';
 import MathText from '../MathText.jsx';
 import { AudioCorrections } from '../audio/AudioCorrections.jsx';
 import { ui, uiFormat, useUiLanguage } from '../i18n.js';
@@ -115,12 +115,7 @@ function cachedGroupSources(sources) {
   return grouped;
 }
 
-/** HTML is inert reading content. Only Markdown already filtered by renderNoteMarkdown may keep its safe images. */
-export function safeDocumentHtml(text, { markdownImages = false } = {}) {
-  return DOMPurify.sanitize(String(text || ''), { USE_PROFILES: { html: true, mathMl: true },
-    FORBID_TAGS: ['script', 'style', 'iframe', 'object', 'embed', 'link', 'meta', 'base', 'form', 'input', 'button', 'textarea', 'select', 'svg', 'canvas', 'mglyph', ...(!markdownImages ? ['img'] : []), 'picture', 'audio', 'video', 'source', 'track'],
-    FORBID_ATTR: [...(!markdownImages ? ['src'] : []), 'srcset', 'poster', 'xlink:href', 'style', 'autofocus', 'contenteditable'], ADD_ATTR: ['target'] });
-}
+export { safeDocumentHtml };
 
 /**
  * The text style for a source in the 原文 view. Only PDF page text keeps its layout
