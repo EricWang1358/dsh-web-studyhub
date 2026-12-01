@@ -63,10 +63,13 @@ test('cold import of builtins.js and service.js stays under module budget and sk
   assert.equal(result.opCount, 550);
   assert.equal(result.hasSnapshot, true);
   assert.equal(result.hasReviewStart, true);
-  assert.ok(result.loadedCount <= 450, `expected <= 450 loaded modules on cold boot, got ${result.loadedCount}`);
+  assert.ok(result.loadedCount <= 390, `expected <= 390 loaded modules on unified cold boot, got ${result.loadedCount}`);
 
   const forbidden = [
     '@deepseek-ai/cordis',
+    '@deepseek-ai/dsh-tools',
+    '@deepseek-ai/dsh-llm',
+    'pdfjs-dist',
     'lib/contexts/generation/jobs/generation.js',
     'lib/contexts/audio/jobs/single-import.js',
     'lib/contexts/generation/index.js',
@@ -94,6 +97,55 @@ test('cold import of builtins.js and service.js stays under module budget and sk
   assert.equal(typeof result.lazyLoad.installMs, 'number');
   assert.ok(result.lazyLoad.installMs >= 0);
   assert.equal(result.lazyLoad.totalLazyLoadMs, 0);
+});
+
+test('unified desktop shell and runtime tool entrypoints stay under cold-import budgets without cordis or dsh-tools', async () => {
+  const probeEntry = (entry) => probeSubprocessImport(`
+    import { registerHooks } from 'node:module';
+    const loaded = new Set();
+    registerHooks({
+      load(url, context, nextLoad) {
+        if (url.startsWith('file://')) loaded.add(url.replaceAll('\\\\', '/'));
+        return nextLoad(url, context);
+      },
+    });
+    await import(${JSON.stringify(entry)});
+    console.log(JSON.stringify({ loadedCount: loaded.size, loaded: [...loaded] }));
+  `);
+
+  const [configStore, localServer, desktopHost, runtimeTools] = await Promise.all([
+    probeEntry('./packages/studyhub-desktop/adapters/storage/config-store.mjs'),
+    probeEntry('./packages/studyhub-desktop/adapters/http/local-server.mjs'),
+    probeEntry('./packages/studyhub-desktop/application/desktop-host.js'),
+    probeEntry('./lib/runtime/tools.js'),
+  ]);
+
+  assert.ok(configStore.loadedCount <= 15, `config-store.mjs budget <= 15, got ${configStore.loadedCount}`);
+  assert.ok(localServer.loadedCount <= 10, `local-server.mjs budget <= 10, got ${localServer.loadedCount}`);
+  assert.ok(desktopHost.loadedCount <= 490, `desktop-host.js budget <= 490, got ${desktopHost.loadedCount}`);
+  assert.ok(runtimeTools.loadedCount <= 8, `lib/runtime/tools.js budget <= 8, got ${runtimeTools.loadedCount}`);
+
+  for (const [label, probe] of [
+    ['config-store.mjs', configStore],
+    ['local-server.mjs', localServer],
+    ['desktop-host.js', desktopHost],
+    ['lib/runtime/tools.js', runtimeTools],
+  ]) {
+    for (const forbidden of [
+      '@deepseek-ai/cordis',
+      '@deepseek-ai/dsh-tools',
+      '@deepseek-ai/dsh-llm',
+      'pdfjs-dist',
+      'lib/contexts/generation/jobs/generation.js',
+      'lib/contexts/audio/jobs/single-import.js',
+    ]) {
+      assert.equal(
+        probe.loaded.some((u) => u.includes(forbidden)),
+        false,
+        `${label} must not eagerly load ${forbidden}`,
+      );
+    }
+  }
 });
 
 test('synchronous describe/capabilities/hasAction expose full contract before any context is lazily loaded', async (t) => {
