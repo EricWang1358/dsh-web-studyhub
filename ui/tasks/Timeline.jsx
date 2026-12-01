@@ -38,6 +38,8 @@ export default function Timeline({ calls, running, family, contractKind, selecte
   const legend = useMemo(() => timelineLegend(family, contractKind), [family, contractKind]);
   const byId = useMemo(() => new Map((calls || []).map((call) => [call.callId, call])), [calls]);
   const ticks = [0, 1 / 3, 2 / 3, 1].map((fraction) => model.begin + (model.end - model.begin) * fraction);
+  // Four ticks span three intervals: under 3 minutes an HH:MM axis repeats identical minutes (e.g. 07:06 07:06 07:07).
+  const tickFormat = (model.end - model.begin) < 180_000 ? 'timeSeconds' : 'time';
   // Say only what the calls show (#407): 并行 only when two calls really ran at once, and a legend entry only for a kind that ran.
   const title = model.concurrent ? ui('并行时间线') : ui('时间线');
   const shown = legend.filter(([kind]) => model.kinds.includes(kind));
@@ -69,7 +71,7 @@ export default function Timeline({ calls, running, family, contractKind, selecte
       </div>
       <div className="tc-axis" aria-hidden="true">
         <span className="tc-lane__label" />
-        <div>{ticks.map((tick, index) => <span key={index}>{index === ticks.length - 1 && running ? ui('现在') : formatDateTime(tick, 'time')}</span>)}</div>
+        <div>{ticks.map((tick, index) => <span key={index}>{index === ticks.length - 1 && running ? ui('现在') : formatDateTime(tick, tickFormat)}</span>)}</div>
       </div>
     </section>
   );

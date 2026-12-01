@@ -15,6 +15,7 @@ const m = await loadUi(`
   export { default as GenerationParts } from './ui/tasks/GenerationParts.jsx';
   export { default as OutputPanel, OutputView } from './ui/tasks/OutputPanel.jsx';
   export { default as LogPanel, noticeLine } from './ui/tasks/LogPanel.jsx';
+  export { default as BookBoard } from './ui/tasks/BookBoard.jsx';
   export { convertEventText } from './ui/tasks/convert-log.js';
   export { logLines } from './ui/tasks/call-model.js';
   export { default as TaskConsole } from './ui/tasks/TaskConsole.jsx';
@@ -340,4 +341,53 @@ test('the timeline is called parallel only when two calls ran at once, and a run
   assert.match(out, /aria-label="并行时间线"/);
   assert.doesNotMatch(out, /tc-timeline__note/);
   assert.match(out, /title="校对 2\/4 · b\.mp3 · 槽 2 · 10:00:20–现在 · [^"]+"/, 'a call still running ends at now');
+});
+
+test('short timelines use HH:MM:SS axis ticks without duplicate HH:MM labels, and long timelines keep HH:MM (#1962)', () => {
+  const shortCalls = [
+    { callId: 'c1', kind: 'author', label: '生成第 1 批', status: 'ok', startedAt: at(1), endedAt: at(45) },
+  ];
+  const shortOut = html(React.createElement(m.Timeline, { calls: shortCalls, running: false, now: Date.parse(at(45)), family: 'generation', selected: null, onSelect: () => {} }));
+  const shortAxis = shortOut.slice(shortOut.indexOf('class="tc-axis"'));
+  const shortTicks = [...shortAxis.matchAll(/<span>([^<]+)<\/span>/g)].map((entry) => entry[1]);
+  assert.equal(shortTicks.length, 4);
+  for (const tick of shortTicks) assert.match(tick, /^\d{2}:\d{2}:\d{2}$/, `expected HH:MM:SS tick, got ${tick}`);
+  assert.equal(new Set(shortTicks).size, 4, 'short timeline ticks must all be distinct');
+
+  const longCalls = [
+    { callId: 'c1', kind: 'author', label: '生成第 1 批', status: 'ok', startedAt: at(0), endedAt: at(600) },
+  ];
+  const longOut = html(React.createElement(m.Timeline, { calls: longCalls, running: false, now: Date.parse(at(600)), family: 'generation', selected: null, onSelect: () => {} }));
+  const longAxis = longOut.slice(longOut.indexOf('class="tc-axis"'));
+  const longTicks = [...longAxis.matchAll(/<span>([^<]+)<\/span>/g)].map((entry) => entry[1]);
+  assert.equal(longTicks.length, 4);
+  for (const tick of longTicks) assert.match(tick, /^\d{2}:\d{2}$/, `expected HH:MM tick for long run, got ${tick}`);
+});
+
+test('BookBoard marks rows with tc-batch--book so titles take the flexible column across all statuses (#1962)', () => {
+  const out = html(React.createElement(m.BookBoard, {
+    contract: {
+      detail: {
+        book: {
+          board: [
+            { id: 'p1', title: '进程调度算法比较', status: 'writing', must: 3 },
+            { id: 'p2', title: '信号量与死锁预防', status: 'ok', must: 4, missing: 0 },
+          ],
+        },
+      },
+    },
+  }));
+  assert.equal((out.match(/class="tc-batch tc-batch--book"/g) || []).length, 2);
+  assert.match(out, /进程调度算法比较/);
+  assert.match(out, /概念 4\/4/);
+});
+
+test('TaskConsole marks list data-selectable=false when no shown tasks are selectable (#1962)', () => {
+  const runningOnly = html(React.createElement(m.TaskConsole, { data: { jobs: [audioJob()], drafts: [], decks: [] }, openers: { resultOf: () => null } }));
+  assert.match(runningOnly, /class="tc-list"[^>]*data-selectable="false"/);
+  const withFinished = html(React.createElement(m.TaskConsole, {
+    data: { jobs: [audioJob(), audioJob({ id: 'done-1', status: 'complete', finishedAt: at(40) })], drafts: [], decks: [] },
+    openers: { resultOf: () => null },
+  }));
+  assert.match(withFinished, /class="tc-list"[^>]*data-selectable="true"/);
 });
