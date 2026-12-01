@@ -1,4 +1,19 @@
 import { applyBoardAction } from '../../lib/board-model.js';
+import { fallbackFriendlyErrorMessage } from '../transport-error.js';
+
+let resolvedFormatter = null;
+let formatterPromise = null;
+const loadErrorFormatter = () => {
+  if (resolvedFormatter) return Promise.resolve(resolvedFormatter);
+  if (!formatterPromise) {
+    formatterPromise = import('../use-async.js').then(
+      (mod) => { resolvedFormatter = mod.friendlyErrorMessage; return resolvedFormatter; },
+      () => { resolvedFormatter = fallbackFriendlyErrorMessage; return resolvedFormatter; },
+    );
+  }
+  return formatterPromise;
+};
+void loadErrorFormatter();
 
 /* The board store: one subscription serves the navigation badge and the board
    page. Reads are cheap polls (`since` revision). Writes are optimistic: the
@@ -38,7 +53,8 @@ export function createBoardStore(call, { initialBoard = null, onBoard } = {}) {
       onBoard?.(next);
       set({ board: next });
     } catch (error) {
-      if (mine === ticket) set({ error: error.message, conflict: false });
+      const format = resolvedFormatter || await loadErrorFormatter();
+      if (mine === ticket) set({ error: format(error), conflict: false });
     } finally {
       reading = false;
     }
@@ -78,7 +94,8 @@ export function createBoardStore(call, { initialBoard = null, onBoard } = {}) {
             if (pending > 1) {
               epoch++;
               // Show the board those writes missed at once, so the next one is made on it and not on the old view.
-              set({ board: server, error: error.message, conflict: true });
+              const format = resolvedFormatter || await loadErrorFormatter();
+              set({ board: server, error: format(error), conflict: true });
             }
             return true;
           } catch {
@@ -88,7 +105,8 @@ export function createBoardStore(call, { initialBoard = null, onBoard } = {}) {
           }
         }
         epoch++;
-        set({ error: error.message, conflict: isConflict(error.message) });
+        const format = resolvedFormatter || await loadErrorFormatter();
+        set({ error: format(error), conflict: isConflict(error?.message) });
         return false;
       }
     };

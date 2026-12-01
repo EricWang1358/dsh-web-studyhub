@@ -1,12 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { ui, uiFormat } from '../i18n.js';
-import { Button, InlineMessage, LoadingState } from '../components/index.js';
+import { Button, ErrorState, InlineMessage, LoadingState } from '../components/index.js';
 import { useApp } from '../app/app-context.js';
 import { useInjectCss } from '../shared.js';
 import { joinMeta } from '../format.js';
 import { formatExactTokens, totalTokens } from '../../lib/token-usage.js';
 import { compactCacheSummary } from '../token-usage.js';
-import { useLiveEffect } from '../use-async.js';
+import { friendlyErrorMessage, useLiveEffect } from '../use-async.js';
 import traceCss from './request-trace.css';
 
 function wrapperNote(wrapperBoundary) {
@@ -19,10 +19,11 @@ function wrapperNote(wrapperBoundary) {
 export default function RequestTracePanel({ jobId, selectedCallId = null, callCount = 0, archived = false }) {
   useInjectCss(traceCss, 'study-request-trace');
   const { core } = useApp();
-  const [state, setState] = useState({ phase: 'loading', trace: null, error: '' });
+  const [state, setState] = useState({ jobId, phase: 'loading', trace: null, error: '' });
   const [pickedId, setPickedId] = useState(selectedCallId);
   const [revealedByCall, setRevealedByCall] = useState({});
   const [notice, setNotice] = useState('');
+  const [retryCount, setRetryCount] = useState(0);
 
   useEffect(() => {
     if (selectedCallId) setPickedId(selectedCallId);
@@ -30,16 +31,16 @@ export default function RequestTracePanel({ jobId, selectedCallId = null, callCo
 
   useLiveEffect((isLive) => {
     if (archived || !jobId) return;
-    setState((prev) => (prev.trace ? prev : { phase: 'loading', trace: null, error: '' }));
-    core.call('job.trace', { jobId, revealSolutions: false }).then(
+    setState((prev) => (prev.jobId === jobId && prev.trace ? prev : { jobId, phase: 'loading', trace: null, error: '' }));
+    Promise.resolve().then(() => core.call('job.trace', { jobId, revealSolutions: false })).then(
       (reply) => {
-        if (isLive()) setState({ phase: 'ready', trace: reply, error: '' });
+        if (isLive()) setState({ jobId, phase: 'ready', trace: reply, error: '' });
       },
       (error) => {
-        if (isLive()) setState({ phase: 'error', trace: null, error: String(error?.message || error) });
+        if (isLive()) setState({ jobId, phase: 'error', trace: null, error: friendlyErrorMessage(error) });
       },
     );
-  }, [core, jobId, callCount, archived]);
+  }, [core, jobId, callCount, archived, retryCount]);
 
   if (archived) {
     return (
@@ -49,7 +50,9 @@ export default function RequestTracePanel({ jobId, selectedCallId = null, callCo
     );
   }
 
-  if (state.phase === 'loading') {
+  const activeState = state.jobId === jobId ? state : { jobId, phase: 'loading', trace: null, error: '' };
+
+  if (activeState.phase === 'loading') {
     return (
       <div className="tc-trace" data-request-trace>
         <LoadingState className="tc-empty" label={ui('正在读取实际请求轨迹…')} />
@@ -57,15 +60,17 @@ export default function RequestTracePanel({ jobId, selectedCallId = null, callCo
     );
   }
 
-  if (state.phase === 'error') {
+  if (activeState.phase === 'error') {
     return (
       <div className="tc-trace" data-request-trace>
-        <p className="tc-empty">{state.error}</p>
+        <div className="tc-empty">
+          <ErrorState error={activeState.error} onRetry={() => setRetryCount((n) => n + 1)} />
+        </div>
       </div>
     );
   }
 
-  const calls = state.trace?.calls || [];
+  const calls = activeState.trace?.calls || [];
   const activeId = calls.some((c) => c.callId === pickedId) ? pickedId : calls[0]?.callId || null;
   const baseEntry = calls.find((c) => c.callId === activeId) || null;
   const revealedEntry = activeId ? revealedByCall[activeId] : null;
@@ -121,7 +126,7 @@ export default function RequestTracePanel({ jobId, selectedCallId = null, callCo
     await core.call('job.trace.delete', { jobId });
     setRevealedByCall({});
     const refreshed = await core.call('job.trace', { jobId, revealSolutions: false });
-    setState({ phase: 'ready', trace: refreshed, error: '' });
+    setState({ jobId, phase: 'ready', trace: refreshed, error: '' });
     setNotice(ui('已清理内存中的请求全文（已产生的解法暴露记录保留不变）。'));
   };
 
@@ -129,7 +134,7 @@ export default function RequestTracePanel({ jobId, selectedCallId = null, callCo
     <div className="tc-trace" data-request-trace>
       <div className="tc-trace__bar">
         <span>{joinMeta([
-          state.trace?.requirementsVersion ? uiFormat('规格 {0}', [state.trace.requirementsVersion]) : '',
+          activeState.trace?.requirementsVersion ? uiFormat('规格 {0}', [activeState.trace.requirementsVersion]) : '',
           ui('仅保留在当前进程内存，可随时清理'),
         ])}</span>
         <div>
@@ -143,7 +148,7 @@ export default function RequestTracePanel({ jobId, selectedCallId = null, callCo
 
       {!calls.length ? (
         <p className="tc-empty">
-          {state.trace?.unavailableReason === 'deleted-by-user'
+          {activeState.trace?.unavailableReason === 'deleted-by-user'
             ? ui('该任务的实际请求文本已手动清理。')
             : ui('这里没有请求记录。任务可能还没调用模型，较早的记录也可能已过期。')}
         </p>

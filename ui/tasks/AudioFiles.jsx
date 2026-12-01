@@ -3,7 +3,7 @@ import { ui, uiFormat } from '../i18n.js';
 import { Badge, Button } from '../components/index.js';
 import { useApp } from '../app/app-context.js';
 import { useStudyBusy } from '../study-context.jsx';
-import { failureText } from '../failure.js';
+import { friendlyErrorMessage } from '../use-async.js';
 import { joinMeta } from '../format.js';
 import { timelineLegend } from './call-model.js';
 
@@ -37,7 +37,7 @@ export default function AudioFiles({ contract }) {
     try {
       const reply = await core.act('audio.retry', { jobId: contract.attemptId || contract.jobId, skip: [file.index] }, undefined, { rethrow: true });
       if (reply === undefined) setProblem(ui('上一个操作还没结束，等它完成后再点一次。'));
-    } catch (error) { setProblem(failureText(error)); }
+    } catch (error) { setProblem(friendlyErrorMessage(error)); }
   };
   const canSkip = file && blocked && blocked.index === file.index && contract.actions.retry.available;
   return (
