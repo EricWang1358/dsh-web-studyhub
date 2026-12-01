@@ -13,11 +13,11 @@ const browserService = {
     b.onResolve({ filter: /^node:crypto$/ }, () => ({path:resolve(root,'web-demo/crypto.js')}));
     b.onResolve({ filter: /^node:util$/ }, () => ({path:resolve(root,'web-demo/util.js')}));
     b.onResolve({ filter: /^node:fs\/promises$/ }, args => ({path:resolve(root,/[\\/](?:board|store-lock|atomic-json)\.js$/.test(args.importer)?'web-demo/files.js':'web-demo/unavailable.js')}));
-    b.onResolve({ filter: /^node:(fs|http|https|child_process|async_hooks|zlib|worker_threads|stream|module)$/ }, () => ({path:resolve(root,'web-demo/unavailable.js')}));
+    b.onResolve({ filter: /^node:(fs|http|https|child_process|async_hooks|zlib|worker_threads|stream|module|url)$/ }, () => ({path:resolve(root,'web-demo/unavailable.js')}));
     b.onResolve({ filter: /^node:(timers|stream)\/promises$/ }, () => ({path:resolve(root,'web-demo/unavailable.js')}));
     b.onResolve({ filter: /^node:path$/ }, () => ({path:resolve(root,'web-demo/unavailable.js')}));
     b.onResolve({ filter: /^(node:os|proper-lockfile)$/ }, () => ({path:resolve(root,'web-demo/files.js')}));
-    b.onResolve({ filter: /^(@deepseek-ai\/dsh-llm|pdfjs-dist(\/.*)?)$/ }, () => ({path:resolve(root,'web-demo/unavailable.js')}));
+    b.onResolve({ filter: /^(@deepseek-ai\/dsh-llm|pdfjs-dist(\/.*)?|pdf-lib(\/.*)?)$/ }, () => ({path:resolve(root,'web-demo/unavailable.js')}));
     b.onResolve({ filter: /(^|\/)(documents|pdf-runtime|legacy)\.js$/ }, () => ({path:resolve(root,'web-demo/unavailable.js')}));
     b.onLoad({ filter: /[\\/]lib[\\/]generation\.js$/ }, async args => {
       const [code, recruitment] = await Promise.all([
@@ -51,7 +51,7 @@ export async function buildDemoClient({ outdir = resolve(target, 'dist'), write 
     define:{...uiBuildDefine(version),'process.env.NODE_ENV':'"production"','process.env.DSH_HOME':'"/demo"','process.uptime':'Number'}, loader:{'.woff': 'file','.woff2':'file','.ttf':'file'}, metafile:true,
   });
   const inputs=Object.keys(result.metafile.inputs);
-  if (inputs.some(p=>/lib\/store\.js|proper-lockfile|pdfjs-dist|@deepseek-ai\/dsh-llm/.test(p))) throw new Error('Server-only dependency leaked into demo bundle');
+  if (inputs.some(p=>/lib\/store\.js|proper-lockfile|pdfjs-dist|pdf-lib|@deepseek-ai\/dsh-llm/.test(p))) throw new Error('Server-only dependency leaked into demo bundle');
   return result;
 }
 
