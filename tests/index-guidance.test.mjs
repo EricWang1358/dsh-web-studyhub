@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { readFile } from 'node:fs/promises';
 import { loadUi } from './helpers/ui-module.mjs';
+import { loadInteractiveUi, click, withBrowserGlobals } from './helpers/react-harness.mjs';
 
 /* Owner 2026-11-06, building the index of a 513-page book: "is it not said that this uses tokens?... the entry is too hidden and nobody knows what it is for".
    The index runs on this computer with a local model (no tokens, nothing leaves the computer; only the first build downloads about 90 MB), and its use is that
@@ -217,12 +217,313 @@ test('Book tools offers 先建立检索索引… only while a big book of the co
 });
 
 test('the import list, the finished card, the history row and the book menu use the one shared hint, and the book page wires its menu item to the settings', async () => {
-  const read = (path) => readFile(path, 'utf8');
-  const [importHub, card, actions, page, views] = await Promise.all(['ui/ImportHub.jsx', 'ui/PdfConvertJob.jsx', 'ui/book/more-actions.js', 'ui/book/BookPage.jsx', 'ui/app/page-views.jsx'].map(read));
-  assert.match(importHub, /<IndexHint docs=/, 'the import file list');
-  assert.match(card, /useIndexLink\(/, 'the finished import card');
-  assert.match(card, /<IndexHint variant="link"/, 'the 解析历史 row');
-  assert.match(actions, /id === 'index'\) onBuildIndex\?\.\(course\)/, '更多 › 整本书');
-  assert.match(page, /index=\{needsIndex\}/);
-  assert.match(views, /onBuildIndex=\{\(name\) => openIndexBuilder\(settingsEntry\.openSettings, name\)\}/);
+  const interactive = await loadInteractiveUi(`
+    export { default as ImportHub } from './ui/ImportHub.jsx';
+    export { PdfConvertJobs, PdfConvertHistory } from './ui/PdfConvertJob.jsx';
+    export { useMoreActions } from './ui/book/more-actions.js';
+    export { PAGE_VIEWS } from './ui/app/page-views.jsx';
+    export { AppContext } from './ui/app/app-context.js';
+    export { StudyServicesContext } from './ui/study-context.jsx';
+    export { peekIndexCourse, clearIndexCourse } from './ui/index-focus.js';
+  `);
+  const {
+    ImportHub,
+    PdfConvertJobs,
+    PdfConvertHistory,
+    useMoreActions,
+    PAGE_VIEWS,
+    AppContext,
+    StudyServicesContext,
+    peekIndexCourse,
+    clearIndexCourse,
+  } = interactive.exports;
+  const ih = interactive.React.createElement;
+  const noop = () => {};
+
+  const store = new Map();
+  const prevLocal = globalThis.localStorage;
+  const prevCss = globalThis.CSS;
+  globalThis.localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k),
+  };
+  globalThis.CSS = { escape: (s) => String(s) };
+
+  try {
+    await withBrowserGlobals(async () => {
+      // 1. ImportHub: importing a 200-page unindexed PDF renders <IndexHint>
+      const hubSettings = [];
+      const hubIds = ids('imp', 200);
+      const hubStudy = {
+        call: async (action) => {
+          if (action === 'materials.document.import') {
+            return { documentId: 'doc-imp-200', sourceIds: hubIds, document: { title: '操作系统教材', format: 'pdf', sourceIds: hubIds } };
+          }
+          if (action === 'retrieval.index.coverage') return none();
+          return {};
+        },
+        act: async () => ({}),
+        busy: false,
+        notify: noop,
+        askInChat: noop,
+        host: {},
+        openSettings: noop,
+        navigate: noop,
+        openModal: noop,
+      };
+      const hub = interactive.mount(() => ih(
+        StudyServicesContext.Provider,
+        { value: hubStudy },
+        ih(ImportHub, {
+          data: { root: '/lib-idx', focus: { course: '操作系统', courses: ['操作系统'] }, courses: [{ name: '操作系统' }], contexts: ['materials', 'generation'], jobs: [] },
+          course: '操作系统',
+          onOpenSettings: (section, extra) => hubSettings.push({ section, extra }),
+        }),
+      ));
+      try {
+        const fileInput = hub.find((n) => n.type === 'input' && n.props?.type === 'file' && String(n.props?.accept || '').includes('.pdf') && !String(n.props?.className || '').includes('sh-visually-hidden'));
+        assert.ok(fileInput, 'ImportHub FileDrop input renders');
+        const pdfFile = new File(['%PDF-1.4\n'], 'os-textbook.pdf', { type: 'application/pdf' });
+        await hub.act(() => fileInput.props.onChange({ target: { files: [pdfFile], value: '' } }));
+        await hub.flush(8);
+        const hintEl = hub.find((n) => n.props?.['data-index-hint'] !== undefined);
+        assert.ok(hintEl, 'ImportHub renders <IndexHint> after importing a large unindexed PDF');
+        assert.match(hub.text(hintEl), /先建立检索索引/);
+        const buildBtn = hub.find((n) => n.type === 'button' && interactive.textOf(n).includes('建立索引'), hintEl);
+        assert.ok(buildBtn, 'ImportHub IndexHint offers 建立索引 button');
+        await hub.act(() => click(buildBtn));
+        assert.equal(hubSettings.at(-1)?.section, 'settings-extensions');
+        assert.equal(peekIndexCourse(), '操作系统');
+      } finally {
+        hub.unmount();
+        clearIndexCourse();
+      }
+
+      // 2. PdfConvertJobs finished card + PdfConvertHistory row both render the shared index hint/link
+      const cardSettings = [];
+      const cardIds = ids('pdfcard', 200);
+      const cardStudy = {
+        call: async (action) => (action === 'retrieval.index.coverage' ? none() : {}),
+        act: async () => ({}),
+        busy: false,
+        notify: noop,
+        askInChat: noop,
+        host: {},
+        openSettings: noop,
+        navigate: noop,
+        openModal: noop,
+      };
+      const finishedCard = interactive.mount(() => ih(
+        StudyServicesContext.Provider,
+        { value: cardStudy },
+        ih(PdfConvertJobs, {
+          jobs: [{
+            id: 'pdf-job-200',
+            type: 'pdf-convert',
+            status: 'complete',
+            filename: 'os-big.pdf',
+            documentId: 'doc-card-200',
+            sourceIds: cardIds,
+            courses: ['操作系统'],
+            createdAt: '2026-10-01T08:00:00.000Z',
+          }],
+          onOpenSettings: (section) => cardSettings.push(section),
+        }),
+      ));
+      try {
+        await finishedCard.flush(6);
+        const linkBtn = finishedCard.find((n) => n.type === 'button' && interactive.textOf(n).includes('先建立检索索引'));
+        assert.ok(linkBtn, 'finished PdfConvertJobs card renders useIndexLink action');
+        await finishedCard.act(() => click(linkBtn));
+        assert.deepEqual(cardSettings, ['settings-extensions']);
+        assert.equal(peekIndexCourse(), '操作系统');
+      } finally {
+        finishedCard.unmount();
+        clearIndexCourse();
+      }
+
+      const histSettings = [];
+      const histIds = ids('pdfhist', 200);
+      const historyView = interactive.mount(() => ih(
+        StudyServicesContext.Provider,
+        { value: cardStudy },
+        ih(PdfConvertHistory, {
+          data: { contexts: ['audio'] },
+          initialRecords: [{
+            id: 'hist-200',
+            status: 'complete',
+            filename: 'os-hist.pdf',
+            documentId: 'doc-hist-200',
+            startedAt: '2026-10-01T08:00:00.000Z',
+            finishedAt: '2026-10-01T08:05:00.000Z',
+            document: { exists: true, title: '操作系统历史', pages: 200, sourceIds: histIds, courses: ['操作系统'] },
+          }],
+          onOpenSettings: (section) => histSettings.push(section),
+        }),
+      ));
+      try {
+        await historyView.flush(6);
+        const histBtn = historyView.find((n) => n.type === 'button' && interactive.textOf(n).includes('先建立检索索引'));
+        assert.ok(histBtn, 'PdfConvertHistory row renders <IndexHint variant="link">');
+        await historyView.act(() => click(histBtn));
+        assert.deepEqual(histSettings, ['settings-extensions']);
+        assert.equal(peekIndexCourse(), '操作系统');
+      } finally {
+        historyView.unmount();
+        clearIndexCourse();
+      }
+
+      // 3. more-actions 'index' item handler calls onBuildIndex(course)
+      const builtCourses = [];
+      const actionsHook = interactive.mountHook(
+        () => useMoreActions({
+          step: null,
+          course: '操作系统',
+          book: null,
+          notify: noop,
+          aiFold: { folded: () => false, foldAll: noop },
+          reading: { mode: 'step' },
+          where: { switchReading: noop },
+          openView: noop,
+          setDialog: noop,
+          setTodayOpen: noop,
+          onBuildIndex: (name) => builtCourses.push(name),
+        }),
+        undefined,
+        (el) => ih(StudyServicesContext.Provider, { value: cardStudy }, el),
+      );
+      try {
+        await actionsHook.act(() => actionsHook.current.select('index'));
+        assert.deepEqual(builtCourses, ['操作系统']);
+      } finally {
+        actionsHook.unmount();
+      }
+
+      // 4. BookPage via PAGE_VIEWS.book offers 'index' for a large unindexed book and wires to openIndexBuilder
+      const bookSettingsOpened = [];
+      const bookDocHash = 'f'.repeat(64);
+      const bookSources = Array.from({ length: 160 }, (_, i) => ({
+        id: `bk-idx-p${i + 1}`,
+        title: `OS · p.${i + 1}`,
+        text: `Page ${i + 1} content`,
+        courses: ['操作系统'],
+        document: { id: bookDocHash, page: i + 1, totalPages: 160, format: 'pdf', filename: 'os.pdf', bookTitle: '操作系统' },
+      }));
+      const openedBook = {
+        status: 'ok',
+        course: '操作系统',
+        notes: true,
+        revision: 1,
+        nodes: [{
+          hid: 'h1',
+          number: '1',
+          title: '进程',
+          leaf: false,
+          children: [{ hid: 'h1.1', number: '1.1', title: '进程状态', leaf: true, mine: '状态转换', key: 'k1' }],
+        }],
+        unplaced: { title: '未归位', text: '', sections: [] },
+        history: {},
+      };
+      let bookCoverage = none();
+      const bookCall = async (action) => {
+        if (action === 'course.book.open') return openedBook;
+        if (action === 'retrieval.index.coverage') return bookCoverage;
+        if (action === 'course.plan') return { status: 'no-exam' };
+        if (action === 'course.crunch') return null;
+        if (action === 'course.evidence') return { points: [] };
+        if (action === 'course.book.pages') return { pages: 12 };
+        return {};
+      };
+      const bookData = {
+        root: '/lib-book-idx',
+        revision: 1,
+        sources: bookSources,
+        decks: [],
+        drafts: [],
+        jobs: [],
+        courses: [{ id: 'c-os', name: '操作系统' }],
+        focus: { course: '操作系统', courses: ['操作系统'] },
+        contexts: ['materials', 'bank', 'study', 'generation'],
+        settings: {},
+      };
+      const bookStudy = {
+        call: bookCall,
+        act: async () => ({}),
+        busy: false,
+        notify: noop,
+        askInChat: noop,
+        host: {},
+        openSettings: () => { throw new Error('expected PAGE_VIEWS.book to route through settingsEntry.openSettings'); },
+        navigate: noop,
+        openModal: noop,
+      };
+      const bookApp = {
+        language: 'zh',
+        host: {},
+        data: bookData,
+        canChat: false,
+        shell: { resolvedTheme: 'light' },
+        core: { call: bookCall, act: async () => ({}), busy: false, notify: noop, setError: noop, refresh: async () => ({}) },
+        nav: { page: 'book', navigate: noop, holdLeave: noop, show: { page: noop, task: noop } },
+        learn: { hasTrail: false, trailPage: '', trailLabel: '', returnFromContext: noop, openLearningTarget: noop },
+        intents: { goGenerate: noop, practiceFromReading: noop },
+        session: { run: null },
+        settingsEntry: {
+          setCourseSettings: noop,
+          openSettings: (section) => bookSettingsOpened.push(section),
+          openModelSettings: noop,
+        },
+      };
+      const bookView = interactive.mount(() => ih(
+        StudyServicesContext.Provider,
+        { value: bookStudy },
+        ih(AppContext.Provider, { value: bookApp }, ih(PAGE_VIEWS.book)),
+      ));
+      try {
+        await bookView.flush(8);
+        const moreBtn = bookView.find((n) => n.type === 'button' && n.props?.['aria-label'] === '更多');
+        assert.ok(moreBtn, 'BookPage renders 更多 menu button');
+        await bookView.act(() => click(moreBtn));
+        const toolsItem = bookView.find((n) => n.type === 'button' && interactive.textOf(n).includes('整本书工具…'));
+        assert.ok(toolsItem, '更多 menu lists 整本书工具…');
+        await bookView.act(() => click(toolsItem));
+        const indexBtn = bookView.find((n) => n.type === 'button' && interactive.textOf(n).includes('先建立检索索引…'));
+        assert.ok(indexBtn, 'BookPage offers 先建立检索索引… for a large unindexed book');
+        await bookView.act(() => click(indexBtn));
+        assert.deepEqual(bookSettingsOpened, ['settings-extensions'], 'clicking index item routes to settings-extensions via openIndexBuilder');
+        assert.equal(peekIndexCourse(), '操作系统', 'openIndexBuilder preselects the book’s course');
+      } finally {
+        bookView.unmount();
+        clearIndexCourse();
+      }
+
+      // When the same large book is already indexed, BookPage hides 先建立检索索引…
+      bookCoverage = done({ sourceIds: bookSources.map((s) => s.id) });
+      const indexedBookView = interactive.mount(() => ih(
+        StudyServicesContext.Provider,
+        { value: bookStudy },
+        ih(AppContext.Provider, { value: bookApp }, ih(PAGE_VIEWS.book)),
+      ));
+      try {
+        await indexedBookView.flush(8);
+        const moreBtn = indexedBookView.find((n) => n.type === 'button' && n.props?.['aria-label'] === '更多');
+        assert.ok(moreBtn, 'indexed BookPage renders 更多 menu button');
+        await indexedBookView.act(() => click(moreBtn));
+        const toolsItem = indexedBookView.find((n) => n.type === 'button' && interactive.textOf(n).includes('整本书工具…'));
+        assert.ok(toolsItem, 'indexed BookPage 更多 menu lists 整本书工具…');
+        await indexedBookView.act(() => click(toolsItem));
+        const indexBtn = indexedBookView.find((n) => n.type === 'button' && interactive.textOf(n).includes('先建立检索索引…'));
+        assert.equal(indexBtn, null, 'BookPage hides 先建立检索索引… once the book is already indexed');
+      } finally {
+        indexedBookView.unmount();
+        clearIndexCourse();
+      }
+    }, { document: { getElementById: () => null } });
+  } finally {
+    if (prevLocal === undefined) delete globalThis.localStorage;
+    else globalThis.localStorage = prevLocal;
+    if (prevCss === undefined) delete globalThis.CSS;
+    else globalThis.CSS = prevCss;
+  }
 });

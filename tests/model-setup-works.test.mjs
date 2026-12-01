@@ -5,6 +5,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { loadUi } from './helpers/ui-module.mjs';
 import { inApp } from './helpers/fake-app.mjs';
+import { loadInteractiveUi, click, withBrowserGlobals } from './helpers/react-harness.mjs';
 
 /* Model setup that works (the model-setup batch of the learner-flow work): the gate says WHERE the key is set (DSH keeps it, StudyHub has no key field),
    the button is named for where it goes (打开模型设置 only when the host opens DSH's own panel, else 前往设置), Settings › 学习库与模型 shows
@@ -20,6 +21,9 @@ const m = await loadUi(`
   export { default as MergeSuggestions } from './ui/study-map/MergeSuggestions.jsx';
   export { default as FirstRunLine } from './ui/first-run/FirstRunLine.jsx';
   export { firstRunLine } from './ui/first-run/line.js';
+  export { default as DailyPlan } from './ui/DailyPlan.jsx';
+  export { default as WorkflowLesson } from './ui/WorkflowLesson.jsx';
+  export { default as Workflows } from './ui/Workflows.jsx';
   export { AppContext } from './ui/app/app-context.js';
   export { StudyServicesContext } from './ui/study-context.jsx';
   export { setUiLanguage } from './ui/i18n.js';
@@ -200,17 +204,99 @@ test('合并建议 without a model is the compact gate, not plain text', () => {
   assert.doesNotMatch(none, /data-model-gate/);
 });
 
-test('学习流 and the daily plan use the compact gate where they had plain text, and the portal keeps the app\'s way to the settings', () => {
-  const flows = read('ui/Workflows.jsx'), lesson = read('ui/WorkflowLesson.jsx'), portal = read('ui/WorkflowPortal.jsx'), plan = read('ui/DailyPlan.jsx');
-  assert.match(plan, /<ModelSetupGate variant="compact" feature="plan"/);
-  assert.doesNotMatch(lesson, /<ModelSetupGate/, 'retired read-only lesson offers no generation gate');
-  assert.match(portal, /useContext\(ModelSettingsContext\)/);
-  assert.match(plan, /<ModelSetupGate variant="compact" feature="plan"/);
-  assert.doesNotMatch(flows, /还没有连接模型：会按主题/);
-  assert.doesNotMatch(lesson, /连接模型后即可生成讲解/);
-  assert.doesNotMatch(portal, /连接模型后可以一键生成/);
-  assert.doesNotMatch(plan, /配置模型后可以协商安排/);
-  assert.match(portal, /useContext\(ModelSettingsContext\)/, 'the portal falls back to the app\'s context instead of masking it with null');
+test('学习流 and the daily plan use the compact gate where they had plain text, and the portal keeps the app\'s way to the settings', async () => {
+  // 1. DailyPlan renders the compact plan gate when modelReady is false and omits legacy plain text
+  const planStub = {
+    state: { date: '2026-10-01', budgetMinutes: 30, spentMinutes: 10, tasks: [], warnings: [], accepted: false, proposal: null },
+    busy: false,
+    error: '',
+    suggest: noop,
+    accept: noop,
+    start: noop,
+    complete: noop,
+    refresh: noop,
+  };
+  const planNoModel = render(h(m.DailyPlan, { plan: planStub, modelReady: false, openModelSettings: noop, autoPropose: false }));
+  assert.match(planNoModel, /data-model-gate="compact"/, 'DailyPlan draws the compact ModelSetupGate when modelReady is false');
+  assert.match(text(planNoModel), new RegExp(m.gateMessage('plan').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), 'DailyPlan uses gateMessage("plan")');
+  assert.doesNotMatch(planNoModel, /配置模型后可以协商安排/, 'DailyPlan omits legacy plain-text model hint');
+  const planReady = render(h(m.DailyPlan, { plan: planStub, modelReady: true, openModelSettings: noop, autoPropose: false }));
+  assert.doesNotMatch(planReady, /data-model-gate/, 'DailyPlan draws no model gate when modelReady is true');
+
+  // 2. WorkflowLesson (retired read-only lesson) renders no model gate and no legacy generation hint
+  const lessonHtml = render(h(m.WorkflowLesson, { content: '', record: {}, resources: { sources: [] } }));
+  assert.doesNotMatch(lessonHtml, /data-model-gate/, 'retired read-only lesson offers no generation gate');
+  assert.doesNotMatch(lessonHtml, /连接模型后即可生成讲解/, 'retired lesson omits legacy model hint');
+
+  // 3. Workflows renders read-only archive without legacy unmodelled copy
+  const flowsHtml = render(h(m.Workflows, {
+    data: { root: 'lib', revision: 1, model: NO_ROUTE, modelReady: false },
+    initialListing: { sessions: [{ id: 'wf-1', topic: '进程调度', title: '学习流', stepTitle: '讲解', status: 'completed', updatedAt: '2026-10-01T08:00:00.000Z' }] },
+  }));
+  assert.doesNotMatch(flowsHtml, /还没有连接模型：会按主题/, 'Workflows omits legacy unmodelled copy');
+
+  // 4. WorkflowPortal falls back to ModelSettingsContext from the app instead of masking it with null
+  const interactive = await loadInteractiveUi(`
+    export { default as WorkflowPortal } from './ui/WorkflowPortal.jsx';
+    export { ModelSettingsContext } from './ui/ModelErrorNote.jsx';
+    export { StudyServicesContext } from './ui/study-context.jsx';
+  `);
+  const { WorkflowPortal, ModelSettingsContext: InteractiveModelCtx, StudyServicesContext: InteractiveStudyCtx } = interactive.exports;
+  const ih = interactive.React.createElement;
+  const openedFromContext = [];
+  const portalStudy = {
+    call: async (action) => {
+      if (action === 'workflow.session.get') throw new Error('NO_ADAPTER: Configure a model provider');
+      return {};
+    },
+    act: async () => ({}),
+    busy: false,
+    notify: noop,
+    askInChat: noop,
+    host: {},
+    openSettings: noop,
+    navigate: noop,
+    openModal: noop,
+  };
+  const initialResult = {
+    session: {
+      id: 'wf-1',
+      topic: '进程调度',
+      template: {
+        title: '学习流',
+        steps: [
+          { id: 'st-skel', kind: 'skeleton', title: '搭建骨架' },
+          { id: 'st-lesson', kind: 'lesson', title: '概念讲解' },
+        ],
+      },
+      currentStepId: 'st-skel',
+      records: {},
+      history: [],
+    },
+    resources: { readings: [], sources: [], cardCount: 0 },
+  };
+  await withBrowserGlobals(async () => {
+    const portal = interactive.mount(() => ih(
+      InteractiveStudyCtx.Provider,
+      { value: portalStudy },
+      ih(
+        InteractiveModelCtx.Provider,
+        { value: () => openedFromContext.push('app-model-settings') },
+        ih(WorkflowPortal, { id: 'wf-1', onBack: noop, initialResult }),
+      ),
+    ));
+    try {
+      await portal.flush(6);
+      assert.doesNotMatch(portal.text(), /连接模型后可以一键生成/, 'WorkflowPortal omits legacy skeleton generation copy');
+      const settingsBtn = portal.find((n) => n.type === 'button' && interactive.textOf(n).includes('前往设置'));
+      assert.ok(settingsBtn, 'WorkflowPortal preserves app ModelSettingsContext so ModelErrorNote renders settings action');
+      await portal.act(() => click(settingsBtn));
+      assert.deepEqual(openedFromContext, ['app-model-settings'], 'clicking ModelErrorNote action invokes app ModelSettingsContext callback');
+    } finally {
+      portal.unmount();
+    }
+  });
+
   for (const [feature, line] of [['workflow', '讲解、复述反馈和后台骨架需要先配置模型；现在会按主题和题组名匹配材料。'], ['lesson', '生成讲解需要先配置模型；也可以在下方请主会话补充材料。'],
     ['skeleton', '一键生成骨架需要先配置模型；也可以请主会话帮你设计骨架。'], ['plan', '协商安排需要先配置模型；已接受的行动可以继续。']])
     assert.equal(m.gateMessage(feature), line, feature);
