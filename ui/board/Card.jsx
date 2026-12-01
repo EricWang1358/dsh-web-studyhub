@@ -84,7 +84,7 @@ export default function BoardCard({ card, column, columns, index, count, today, 
         )}
         {hasDone && <Button variant="surface" role="checkbox" aria-checked={done} className="board-check" disabled={readOnly}
           aria-label={uiFormat(done ? '标记为未完成：{0}' : '标记完成：{0}', [card.title])} onClick={() => onToggleDone(card)}>
-          <Icon name="check" size={12} strokeWidth={2.4} />
+          <Icon name="check" size={14} strokeWidth={2.4} />
         </Button>}
         <Button variant="surface" tabIndex={-1} className="board-card__title" disabled={readOnly} onClick={() => onEdit(card)} title={card.title}>{card.title}</Button>
         {!readOnly && <Menu label={uiFormat('更多操作：{0}', [card.title])} items={cardMenuItems({ column, columns, index, count, extraItems })} defaultOpen={menuOpen}

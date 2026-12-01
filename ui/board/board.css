@@ -63,12 +63,12 @@
     .board-due.is-later, .board-due.is-done, .board-due.is-soon, .board-due.is-tomorrow { background: transparent; color: var(--text-muted); }
     .board-due.is-today {
       padding: var(--hairline) var(--space-2); border-radius: var(--radius-pill);
-      background: color-mix(in srgb, var(--warn) 10%, transparent);
+      background: var(--warn-bg);
       color: var(--warn-ink);
     }
     .board-due.is-overdue {
       padding: var(--hairline) var(--space-2); border-radius: var(--radius-pill);
-      background: color-mix(in srgb, var(--bad) 9%, transparent);
+      background: var(--bad-bg);
       color: var(--bad-ink); font-weight: var(--fw-medium);
     }
     .board-progress.is-complete { color: var(--ok-ink); }
