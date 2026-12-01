@@ -7,8 +7,9 @@ import { Badge, EmptyState, ProgressBar, Spinner, StatusPill, type PillStatus } 
 import { Panel } from '../../components/Panel.js';
 import { TextInput } from '../../components/TextInput.js';
 import { VirtualList } from '../../components/VirtualList.js';
-import { ChromeLabel, LAYOUT_BP, ScrollArea, computeFilterBarLayout } from '../../layout/index.js';
+import { ChromeLabel, LAYOUT_BP, ScrollArea, TabStrip, computeFilterBarLayout } from '../../layout/index.js';
 import { useTheme } from '../../theme/tokens.js';
+import { glyph } from '../../render/glyphs.js';
 import { truncateDisplay } from '../../render/cjk.js';
 import { renderStatTable } from '../../render/charts.js';
 import {
@@ -41,6 +42,7 @@ export interface TasksHeaderBarProps {
   onFilterChange: (value: string) => void;
   onFilterSubmit: (value: string) => void;
   onFilterCancel: () => void;
+  onSelectFilterTab?: (tab: FilterTab) => void;
 }
 
 export const TasksHeaderBar = memo(function TasksHeaderBar({
@@ -65,6 +67,7 @@ export const TasksHeaderBar = memo(function TasksHeaderBar({
   onFilterChange,
   onFilterSubmit,
   onFilterCancel,
+  onSelectFilterTab,
 }: TasksHeaderBarProps) {
   const theme = useTheme();
   const narrowBar = width < LAYOUT_BP.SPLIT_COMPACT;
@@ -81,71 +84,59 @@ export const TasksHeaderBar = memo(function TasksHeaderBar({
   return (
     <>
       <Box height={topBarH} width={width} paddingX={1} flexDirection="column">
-        <Box flexDirection="row" alignItems="center" width={Math.max(10, width - 2)}>
-          <Box flexShrink={0}>
-            <Badge
-              label={`1. ${t(lang, '运行中', 'Running')} (${runningCount})`}
-              tone={filterTab === 'running' ? 'accent' : 'muted'}
-              variant={filterTab === 'running' ? 'solid' : 'outline'}
-            />
-          </Box>
-          <Text> </Text>
-          <Box flexShrink={0}>
-            <Badge
-              label={`2. ${t(lang, '全部', 'All')} (${allCount})`}
-              tone={filterTab === 'all' ? 'primary' : 'muted'}
-              variant={filterTab === 'all' ? 'solid' : 'outline'}
-            />
-          </Box>
-          <Text> </Text>
-          <Box flexShrink={0}>
-            <Badge
-              label={`3. ${t(lang, '已归档', 'Archived')} (${archivedCount})`}
-              tone={filterTab === 'archived' ? 'info' : 'muted'}
-              variant={filterTab === 'archived' ? 'solid' : 'outline'}
-            />
-          </Box>
-          <Box flexGrow={1} />
-          <Box flexShrink={0} flexDirection="row" alignItems="center">
-            <StatusPill label={queuePillLabel} status={queuePillStatus} />
-            {controlTarget?.concurrency !== null && controlTarget?.concurrency !== undefined ? (
-              <>
-                <Text> </Text>
-                <Badge
-                  label={`${controlTarget.concurrency}x`}
-                  tone={controlTarget.setAvailable ? 'info' : 'muted'}
-                  variant="outline"
-                />
-              </>
-            ) : null}
-          </Box>
-          {hasActiveJobs ? (
-            <Box flexShrink={0} marginLeft={1}>
-              <Spinner
-                label={
-                  narrowBar
-                    ? ''
-                    : asciiMode
-                      ? t(lang, '实时刷新中...', 'Live...')
-                      : t(lang, '实时刷新中…', 'Live…')
-                }
-              />
+        <TabStrip
+          tabs={[
+            { id: 'running' as FilterTab, label: `1. ${t(lang, '运行中', 'Running')} (${runningCount})`, tone: 'accent' },
+            { id: 'all' as FilterTab, label: `2. ${t(lang, '全部', 'All')} (${allCount})`, tone: 'primary' },
+            { id: 'archived' as FilterTab, label: `3. ${t(lang, '已归档', 'Archived')} (${archivedCount})`, tone: 'info' },
+          ]}
+          activeId={filterTab}
+          onSelect={onSelectFilterTab}
+          isActive={isActive && !filterEditing}
+          width={Math.max(10, width - 2)}
+          ascii={asciiMode}
+          right={
+            <Box flexDirection="row" alignItems="center">
+              <StatusPill label={queuePillLabel} status={queuePillStatus} />
+              {controlTarget?.concurrency !== null && controlTarget?.concurrency !== undefined ? (
+                <>
+                  <Text> </Text>
+                  <Badge
+                    label={`${controlTarget.concurrency}x`}
+                    tone={controlTarget.setAvailable ? 'info' : 'muted'}
+                    variant="outline"
+                  />
+                </>
+              ) : null}
+              {hasActiveJobs ? (
+                <Box flexShrink={0} marginLeft={1}>
+                  <Spinner
+                    label={
+                      narrowBar
+                        ? ''
+                        : asciiMode
+                          ? t(lang, '实时刷新中...', 'Live...')
+                          : t(lang, '实时刷新中…', 'Live…')
+                    }
+                  />
+                </Box>
+              ) : width >= LAYOUT_BP.AI_DRAWER_SIDE ? (
+                <Box flexShrink={0} marginLeft={1}>
+                  <ChromeLabel
+                    text={t(
+                      lang,
+                      `Tab 筛选${sep}w 历史流${sep}v 轨迹`,
+                      `Tab filter${sep}w Flows${sep}v Trace`,
+                    )}
+                    maxWidth={Math.max(8, width - 72)}
+                    color={theme.dim}
+                    ascii={asciiMode}
+                  />
+                </Box>
+              ) : null}
             </Box>
-          ) : width >= LAYOUT_BP.AI_DRAWER_SIDE ? (
-            <Box flexShrink={0} marginLeft={1}>
-              <ChromeLabel
-                text={t(
-                  lang,
-                  `Tab 筛选${sep}w 历史流${sep}v 轨迹`,
-                  `Tab filter${sep}w Flows${sep}v Trace`,
-                )}
-                maxWidth={Math.max(8, width - 72)}
-                color={theme.dim}
-                ascii={asciiMode}
-              />
-            </Box>
-          ) : null}
-        </Box>
+          }
+        />
         <ChromeLabel
           text={
             width < LAYOUT_BP.COMPACT
@@ -272,7 +263,7 @@ export const TasksListPanel = memo(function TasksListPanel({
             return (
               <Box flexDirection="row" width={ctx.width}>
                 <Text color={ctx.selected ? theme.primary : theme.muted}>
-                  {ctx.selected ? (asciiMode ? '> ' : '▸ ') : '  '}
+                  {ctx.selected ? `${glyph('cursor', asciiMode)} ` : '  '}
                 </Text>
                 <Text color={active ? theme.accent : theme.muted}>
                   {active ? (asciiMode ? '* ' : '⟳ ') : asciiMode ? '- ' : '• '}
@@ -395,27 +386,27 @@ export const TasksDetailPanel = memo(function TasksDetailPanel({
             <Text color={theme.error}>{`${t(lang, '错误: ', 'Error: ')}${selectedJob.error}`}</Text>
           ) : null}
 
-          <Box marginTop={1} flexDirection="row">
-            <Badge
-              label={t(lang, '实时输出', 'Output')}
-              tone={detailMode === 'output' ? 'primary' : 'muted'}
-              variant={detailMode === 'output' ? 'solid' : 'outline'}
-            />
-            <Text> </Text>
-            <Badge
-              label={t(lang, '调用轨迹', 'Trace')}
-              tone={detailMode === 'trace' ? 'primary' : 'muted'}
-              variant={detailMode === 'trace' ? 'solid' : 'outline'}
-            />
-            <ChromeLabel
-              text={t(
-                lang,
-                `  [v] 切换${sep}[e] 导出${sep}[D] 清空`,
-                `  [v] Switch${sep}[e] Export${sep}[D] Purge`,
-              )}
-              maxWidth={Math.max(8, width - 28)}
-              color={theme.dim}
+          <Box marginTop={1}>
+            <TabStrip
+              tabs={[
+                { id: 'output' as const, label: t(lang, '实时输出', 'Output') },
+                { id: 'trace' as const, label: t(lang, '调用轨迹', 'Trace') },
+              ]}
+              activeId={detailMode}
+              width={Math.max(12, width - 4)}
               ascii={asciiMode}
+              right={
+                <ChromeLabel
+                  text={t(
+                    lang,
+                    `[v] 切换${sep}[e] 导出${sep}[D] 清空`,
+                    `[v] Switch${sep}[e] Export${sep}[D] Purge`,
+                  )}
+                  maxWidth={Math.max(8, width - 28)}
+                  color={theme.dim}
+                  ascii={asciiMode}
+                />
+              }
             />
           </Box>
 

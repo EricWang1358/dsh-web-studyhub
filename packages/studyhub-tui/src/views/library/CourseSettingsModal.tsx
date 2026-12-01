@@ -6,6 +6,8 @@ import { t, useTuiStore } from '../../state/store.js';
 import { useTheme } from '../../theme/tokens.js';
 import { Badge, Divider, EmptyState, ProgressBar, Spinner, StatusPill } from '../../components/Badge.js';
 import { ConfirmDialog } from '../../components/ConfirmDialog.js';
+import { SectionHeader, TabStrip } from '../../components/Layout.js';
+import { glyph } from '../../render/glyphs.js';
 import { Modal, modalContentWidth } from '../../components/Modal.js';
 import { SelectList, type SelectOption } from '../../components/SelectList.js';
 import { TextInput } from '../../components/TextInput.js';
@@ -1384,7 +1386,7 @@ export const CourseSettingsModal = memo(function CourseSettingsModal({
 
   const renderAttachHitRow = useCallback(
     (hit: AttachCardHit, ctx: VirtualListRenderContext) => {
-      const marker = ctx.selected ? (asciiMode ? '> ' : '▸ ') : '  ';
+      const marker = ctx.selected ? `${glyph('cursor', asciiMode)} ` : '  ';
       const isCurrent = attachTargetTerm?.card?.cardId === hit.cardId && attachTargetTerm?.card?.deckId === hit.deckId;
       const metaRaw = isCurrent
         ? t(lang, '[已关联]', '[linked]')
@@ -1515,18 +1517,6 @@ export const CourseSettingsModal = memo(function CourseSettingsModal({
     return { total: items.length, known, learned, unknown };
   }, [termsData?.items]);
 
-  const tabLabel = (id: SettingsTab, zh: string, en: string, num: number) => {
-    const active = tab === id;
-    return (
-      <Badge
-        key={id}
-        label={`${num}:${t(lang, zh, en)}`}
-        tone={active ? 'primary' : 'neutral'}
-        variant={active ? 'solid' : 'outline'}
-      />
-    );
-  };
-
   return (
     <>
       <Modal
@@ -1550,14 +1540,25 @@ export const CourseSettingsModal = memo(function CourseSettingsModal({
         hints={hints}
       >
         {/* Tab Bar */}
-        <Box height={1} flexDirection="row" gap={1} overflow="hidden" flexShrink={0}>
-          {tabLabel('method', '学习方式', 'Method', 1)}
-          {tabLabel('info', '重命名与目标', 'Info & Rename', 2)}
-          {tabLabel('terms', '课程术语', 'Terms', 3)}
-          {tabLabel('align', '考前对齐', 'Exam Align', 4)}
-          {busy ? <Spinner label={t(lang, `保存中${ell}`, `Saving${ell}`)} active={isActive} /> : null}
-        </Box>
-        <Divider width={innerW} />
+        <TabStrip
+          tabs={[
+            { id: 'method' as SettingsTab, label: `1:${t(lang, '学习方式', 'Method')}` },
+            { id: 'info' as SettingsTab, label: `2:${t(lang, '重命名与目标', 'Info & Rename')}` },
+            { id: 'terms' as SettingsTab, label: `3:${t(lang, '课程术语', 'Terms')}` },
+            { id: 'align' as SettingsTab, label: `4:${t(lang, '考前对齐', 'Exam Align')}` },
+          ]}
+          activeId={tab}
+          onSelect={(next) => {
+            setSubMode('none');
+            setTab(next);
+          }}
+          isActive={isActive && subMode === 'none' && !busy}
+          width={innerW}
+          ascii={asciiMode}
+          surface="modal"
+          divider
+          right={busy ? <Spinner label={t(lang, `保存中${ell}`, `Saving${ell}`)} active={isActive} /> : undefined}
+        />
 
         {/* Course Selector Overlay inside Modal */}
         {subMode === 'pickCourse' ? (
@@ -1620,15 +1621,19 @@ export const CourseSettingsModal = memo(function CourseSettingsModal({
             </Box>
           ) : subMode === 'editNote' ? (
             <Box flexDirection="column" height={tabBodyH} overflow="hidden">
-              <Text color={theme.accent} bold>
-                {t(lang, '编辑学习方式名称 / 策略简注 (1–40 字):', 'Edit method name / strategy note (1–40 chars):')}
-              </Text>
-              <Box borderStyle={asciiMode ? 'classic' : 'round'} borderColor={theme.borderActive} paddingX={1} marginTop={1}>
+              <SectionHeader
+                title={t(lang, '编辑学习方式名称 / 策略简注 (1–40 字)', 'Edit method name / strategy note (1–40 chars)')}
+                focused
+                width={innerW}
+                ascii={asciiMode}
+              />
+              <Box backgroundColor={theme.bg} paddingX={1} marginTop={1} width={innerW}>
                 <TextInput
                   value={noteInput}
                   onChange={setNoteInput}
                   maxLength={40}
                   width={Math.max(12, innerW - 6)}
+                  prompt={glyph('chevron', asciiMode)}
                   placeholder={t(lang, '例如：考前冲刺 · 周末精练', 'e.g. Exam Sprint')}
                   isActive={isActive && subMode === 'editNote' && !busy}
                   onCancel={() => setSubMode('none')}
@@ -1654,15 +1659,19 @@ export const CourseSettingsModal = memo(function CourseSettingsModal({
             </Box>
           ) : subMode === 'editTargetDate' ? (
             <Box flexDirection="column" height={tabBodyH} overflow="hidden">
-              <Text color={theme.accent} bold>
-                {t(lang, '设置学法目标日期 (YYYY-MM-DD，留空清除):', 'Set method target date (YYYY-MM-DD, empty to clear):')}
-              </Text>
-              <Box borderStyle={asciiMode ? 'classic' : 'round'} borderColor={theme.borderActive} paddingX={1} marginTop={1}>
+              <SectionHeader
+                title={t(lang, '设置学法目标日期 (YYYY-MM-DD，留空清除)', 'Set method target date (YYYY-MM-DD, empty to clear)')}
+                focused
+                width={innerW}
+                ascii={asciiMode}
+              />
+              <Box backgroundColor={theme.bg} paddingX={1} marginTop={1} width={innerW}>
                 <TextInput
                   value={dateInput}
                   onChange={setDateInput}
                   maxLength={10}
                   width={Math.max(12, innerW - 6)}
+                  prompt={glyph('chevron', asciiMode)}
                   placeholder="2026-06-15"
                   isActive={isActive && subMode === 'editTargetDate' && !busy}
                   onCancel={() => setSubMode('none')}
@@ -1751,15 +1760,19 @@ export const CourseSettingsModal = memo(function CourseSettingsModal({
         ) : tab === 'info' ? (
           subMode === 'rename' ? (
             <Box flexDirection="column" height={tabBodyH} overflow="hidden">
-              <Text color={theme.accent} bold>
-                {t(lang, `重命名课程「${selectedCourse}」(将同步题组与资料):`, `Rename course "${selectedCourse}" (syncs decks & sources):`)}
-              </Text>
-              <Box borderStyle={asciiMode ? 'classic' : 'round'} borderColor={theme.borderActive} paddingX={1} marginTop={1}>
+              <SectionHeader
+                title={t(lang, `重命名课程「${selectedCourse}」(将同步题组与资料)`, `Rename course "${selectedCourse}" (syncs decks & sources)`)}
+                focused
+                width={innerW}
+                ascii={asciiMode}
+              />
+              <Box backgroundColor={theme.bg} paddingX={1} marginTop={1} width={innerW}>
                 <TextInput
                   value={renameInput}
                   onChange={setRenameInput}
                   maxLength={200}
                   width={Math.max(12, innerW - 6)}
+                  prompt={glyph('chevron', asciiMode)}
                   placeholder={t(lang, `输入新的课程名称${ell}`, `New course name${ell}`)}
                   isActive={isActive && subMode === 'rename' && !busy}
                   onCancel={() => setSubMode('none')}
@@ -1782,15 +1795,19 @@ export const CourseSettingsModal = memo(function CourseSettingsModal({
             </Box>
           ) : subMode === 'editExamDate' ? (
             <Box flexDirection="column" height={tabBodyH} overflow="hidden">
-              <Text color={theme.accent} bold>
-                {t(lang, '设置考试日期 (YYYY-MM-DD，留空清除):', 'Set exam date (YYYY-MM-DD, empty to clear):')}
-              </Text>
-              <Box borderStyle={asciiMode ? 'classic' : 'round'} borderColor={theme.borderActive} paddingX={1} marginTop={1}>
+              <SectionHeader
+                title={t(lang, '设置考试日期 (YYYY-MM-DD，留空清除)', 'Set exam date (YYYY-MM-DD, empty to clear)')}
+                focused
+                width={innerW}
+                ascii={asciiMode}
+              />
+              <Box backgroundColor={theme.bg} paddingX={1} marginTop={1} width={innerW}>
                 <TextInput
                   value={dateInput}
                   onChange={setDateInput}
                   maxLength={10}
                   width={Math.max(12, innerW - 6)}
+                  prompt={glyph('chevron', asciiMode)}
                   placeholder="2026-06-20"
                   isActive={isActive && subMode === 'editExamDate' && !busy}
                   onCancel={() => setSubMode('none')}
@@ -1902,8 +1919,7 @@ export const CourseSettingsModal = memo(function CourseSettingsModal({
                 </Text>
               </Box>
               <Box
-                borderStyle={asciiMode ? 'classic' : 'round'}
-                borderColor={attachSearchFocused ? theme.borderActive : theme.border}
+                backgroundColor={theme.bg}
                 paddingX={1}
                 width={innerW}
               >
@@ -1930,6 +1946,7 @@ export const CourseSettingsModal = memo(function CourseSettingsModal({
                   }}
                   isActive={isActive && subMode === 'attachCard' && attachSearchFocused && !busy}
                   width={Math.max(12, innerW - 6)}
+                  prompt={glyph('chevron', asciiMode)}
                   placeholder={t(lang, `输入关键词搜索题目${ell}`, `Search cards${ell}`)}
                 />
               </Box>
@@ -1974,8 +1991,8 @@ export const CourseSettingsModal = memo(function CourseSettingsModal({
           <Box flexDirection="column" height={tabBodyH} overflow="hidden">
             {subMode === 'searchTerms' ? (
               <Box flexDirection="column" flexShrink={0}>
-                <Text color={theme.accent}>{t(lang, '筛选课程术语:', 'Filter course terms:')}</Text>
-                <Box borderStyle={asciiMode ? 'classic' : 'round'} borderColor={theme.borderActive} paddingX={1}>
+                <SectionHeader title={t(lang, '筛选课程术语', 'Filter course terms')} focused width={innerW} ascii={asciiMode} />
+                <Box backgroundColor={theme.bg} paddingX={1} width={innerW}>
                   <TextInput
                     value={termFilter}
                     onChange={setTermFilter}
@@ -1983,6 +2000,7 @@ export const CourseSettingsModal = memo(function CourseSettingsModal({
                     onCancel={() => setSubMode('none')}
                     isActive={isActive && subMode === 'searchTerms'}
                     width={Math.max(12, innerW - 6)}
+                    prompt={glyph('chevron', asciiMode)}
                     placeholder={t(lang, `输入术语关键字${ell}`, `Type term keyword${ell}`)}
                   />
                 </Box>

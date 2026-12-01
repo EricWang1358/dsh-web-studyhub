@@ -7,7 +7,9 @@ import type { HostClient, KeyHint, UiLanguage } from '../../types/contracts.js';
 import { t, useTuiStore } from '../../state/store.js';
 import { useTheme } from '../../theme/tokens.js';
 import { Badge, EmptyState, Spinner } from '../../components/Badge.js';
+import { SectionHeader } from '../../components/Layout.js';
 import { MarkdownView } from '../../components/MarkdownView.js';
+import { glyph } from '../../render/glyphs.js';
 import { Modal, modalContentWidth } from '../../components/Modal.js';
 import { Panel } from '../../components/Panel.js';
 import { SplitPane } from '../../components/SplitPane.js';
@@ -1599,95 +1601,82 @@ export const CompanionsModal = memo(function CompanionsModal({
           </Box>
 
           {buildResult ? (
-            <Box
-              marginTop={1}
-              flexDirection="column"
-              borderStyle={asciiMode ? 'classic' : 'round'}
-              borderColor={theme.success}
-              paddingX={1}
-              width={innerW}
-            >
-              <Box flexDirection="row" alignItems="center">
-                <Badge label={`${okMark} ${t(lang, '已启动', 'Started')}`} tone="success" variant="solid" />
-                <Text> </Text>
-                <Text color={theme.text} bold wrap="truncate-end">
-                  {truncateDisplay(`Job: ${buildResult.jobId || '-'}`, Math.max(12, innerW - 18), ell)}
-                </Text>
-              </Box>
-              <Box marginTop={1}>
-                <Text color={theme.muted} wrap="truncate-end">
-                  {truncateDisplay(
-                    `${buildResult.steps} ${t(lang, '阶段', 'stages')} ${sep} ${buildResult.grounded ? t(lang, '锚定讲义原文', 'Grounded in sources') : t(lang, '自由命题推演', 'Free-topic mode')} ${sep} ${buildResult.status}`,
-                    Math.max(16, innerW - 4),
-                    ell,
-                  )}
-                </Text>
-              </Box>
-              <Box marginTop={1} flexDirection="row" flexWrap="wrap">
-                <Text color={theme.accent} bold>
-                  {t(lang, '[t / Enter] 前往后台任务查看进度', '[t / Enter] Open Tasks View')}
-                </Text>
-                <Text color={theme.dim}>   </Text>
-                <Text color={theme.muted}>{t(lang, '[n] 再生成一节', '[n] Build another')}</Text>
+            <Box marginTop={1} flexDirection="column" width={innerW}>
+              <SectionHeader
+                title={`Job: ${buildResult.jobId || '-'}`}
+                badge={`${okMark} ${t(lang, '已启动', 'Started')}`}
+                badgeTone="success"
+                width={innerW}
+                ascii={asciiMode}
+              />
+              <Box flexDirection="column" backgroundColor={theme.bg} paddingX={1} width={innerW}>
+                <Box marginTop={1}>
+                  <Text color={theme.muted} wrap="truncate-end">
+                    {truncateDisplay(
+                      `${buildResult.steps} ${t(lang, '阶段', 'stages')} ${sep} ${buildResult.grounded ? t(lang, '锚定讲义原文', 'Grounded in sources') : t(lang, '自由命题推演', 'Free-topic mode')} ${sep} ${buildResult.status}`,
+                      Math.max(16, innerW - 4),
+                      ell,
+                    )}
+                  </Text>
+                </Box>
+                <Box marginTop={1} flexDirection="row" flexWrap="wrap">
+                  <Text color={theme.accent} bold>
+                    {t(lang, '[t / Enter] 前往后台任务查看进度', '[t / Enter] Open Tasks View')}
+                  </Text>
+                  <Text color={theme.dim}>   </Text>
+                  <Text color={theme.muted}>{t(lang, '[n] 再生成一节', '[n] Build another')}</Text>
+                </Box>
               </Box>
             </Box>
           ) : buildEstimate ? (
-            <Box
-              marginTop={1}
-              flexDirection="column"
-              borderStyle={asciiMode ? 'classic' : 'round'}
-              borderColor={theme.primary}
-              paddingX={1}
-              width={innerW}
-            >
-              <Box flexDirection="row" alignItems="center" width={Math.max(12, innerW - 4)}>
-                <Badge label={t(lang, '用量预估', 'Estimate')} tone="info" variant="soft" />
-                <Text> </Text>
-                <Text color={theme.text} bold wrap="truncate-end">
-                  {truncateDisplay(
-                    `${buildCourse.trim()} ${sep} ${buildTopic.trim() || t(lang, '基于所选资料', 'From selected sources')}`,
-                    Math.max(14, innerW - 18),
-                    ell,
-                  )}
-                </Text>
-              </Box>
-              <Box marginTop={1}>
-                <Text color={theme.muted} wrap="truncate-end">
-                  {truncateDisplay(
-                    `${t(lang, '阶段', 'Steps')}: ${buildEstimate.steps} ${sep} ${t(lang, '调用', 'Calls')}: ~${buildEstimate.callsText} ${sep} Tokens: ~${buildEstimate.tokensText}`,
-                    Math.max(16, innerW - 4),
-                    ell,
-                  )}
-                </Text>
-              </Box>
-              <Box>
-                <Text color={theme.dim} wrap="truncate-end">
-                  {truncateDisplay(
-                    `${t(lang, '模式', 'Mode')}: ${buildEstimate.grounded ? t(lang, '讲义锚定', 'Grounded') : t(lang, '自由推演', 'Free-topic')} ${sep} ${archetypeLabel(ARCHETYPES[buildArchetypeIdx], lang)} ${sep} ${mountModeLabel(MOUNT_MODES[buildMountIdx], lang)}`,
-                    Math.max(16, innerW - 4),
-                    ell,
-                  )}
-                </Text>
-              </Box>
-              {buildBusy ? (
+            <Box marginTop={1} flexDirection="column" width={innerW}>
+              <SectionHeader
+                title={`${buildCourse.trim()} ${sep} ${buildTopic.trim() || t(lang, '基于所选资料', 'From selected sources')}`}
+                badge={t(lang, '用量预估', 'Estimate')}
+                badgeTone="info"
+                focused
+                width={innerW}
+                ascii={asciiMode}
+              />
+              <Box flexDirection="column" backgroundColor={theme.bg} paddingX={1} width={innerW}>
                 <Box marginTop={1}>
-                  <Spinner label={t(lang, `正在提交后台生成任务${ell}`, `Launching build job${ell}`)} />
-                </Box>
-              ) : buildErr ? (
-                <Box marginTop={1}>
-                  <Text color={theme.error} wrap="wrap">
-                    {`${errMark} ${buildErr}`}
+                  <Text color={theme.muted} wrap="truncate-end">
+                    {truncateDisplay(
+                      `${t(lang, '阶段', 'Steps')}: ${buildEstimate.steps} ${sep} ${t(lang, '调用', 'Calls')}: ~${buildEstimate.callsText} ${sep} Tokens: ~${buildEstimate.tokensText}`,
+                      Math.max(16, innerW - 4),
+                      ell,
+                    )}
                   </Text>
                 </Box>
-              ) : (
-                <Box marginTop={1} flexDirection="row">
-                  <Text color={theme.success} bold>
-                    {t(lang, '[y / Enter] 确认启动后台任务', '[y / Enter] Confirm & Start Build')}
+                <Box>
+                  <Text color={theme.dim} wrap="truncate-end">
+                    {truncateDisplay(
+                      `${t(lang, '模式', 'Mode')}: ${buildEstimate.grounded ? t(lang, '讲义锚定', 'Grounded') : t(lang, '自由推演', 'Free-topic')} ${sep} ${archetypeLabel(ARCHETYPES[buildArchetypeIdx], lang)} ${sep} ${mountModeLabel(MOUNT_MODES[buildMountIdx], lang)}`,
+                      Math.max(16, innerW - 4),
+                      ell,
+                    )}
                   </Text>
-                  <Box flexGrow={1} />
-                  <Text color={theme.dim}>{t(lang, '[e / Esc] 修改', '[e / Esc] Edit')}</Text>
                 </Box>
-              )}
+                {buildBusy ? (
+                  <Box marginTop={1}>
+                    <Spinner label={t(lang, `正在提交后台生成任务${ell}`, `Launching build job${ell}`)} />
+                  </Box>
+                ) : buildErr ? (
+                  <Box marginTop={1}>
+                    <Text color={theme.error} wrap="wrap">
+                      {`${errMark} ${buildErr}`}
+                    </Text>
+                  </Box>
+                ) : (
+                  <Box marginTop={1} flexDirection="row">
+                    <Text color={theme.success} bold>
+                      {t(lang, '[y / Enter] 确认启动后台任务', '[y / Enter] Confirm & Start Build')}
+                    </Text>
+                    <Box flexGrow={1} />
+                    <Text color={theme.dim}>{t(lang, '[e / Esc] 修改', '[e / Esc] Edit')}</Text>
+                  </Box>
+                )}
+              </Box>
             </Box>
           ) : (
             <Box flexDirection="column" marginTop={1} width={innerW}>
@@ -2000,7 +1989,7 @@ export const CompanionsModal = memo(function CompanionsModal({
                         return (
                           <Box flexDirection="row" width={ctx.width}>
                             <Text color={ctx.selected ? theme.primary : theme.muted}>
-                              {ctx.selected ? (asciiMode ? '> ' : '▸ ') : '  '}
+                              {ctx.selected ? `${glyph('cursor', asciiMode)} ` : '  '}
                             </Text>
                             {doneTag ? <Text color={theme.success}>{doneTag}</Text> : null}
                             {modeTag ? <Text color={theme.warning}>{modeTag}</Text> : null}

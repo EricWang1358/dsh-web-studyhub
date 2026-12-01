@@ -1,5 +1,5 @@
 import React, { memo, useMemo } from 'react';
-import { Box, Text } from 'ink';
+import { Text } from 'ink';
 import { useScopedInput as useInput } from '../components/key-dispatcher.js';
 import { useStableWindowSize } from '../components/resize.js';
 import { PAGE_REGISTRY, type KeyHint, type UiLanguage } from '../types/contracts.js';
@@ -8,7 +8,7 @@ import { getColorLevel, makeChalk, useTheme } from '../theme/tokens.js';
 import { padDisplay, truncateDisplay, wrapDisplay } from '../render/cjk.js';
 import { Modal, modalContentWidth } from '../components/Modal.js';
 import { ScrollView } from '../components/ScrollView.js';
-import { ClickableBox } from '../components/mouse.js';
+import { TabStrip } from '../components/Layout.js';
 import { pageIcon } from './data.js';
 import { FSRS_GRADES } from '../grade-scale.js';
 import { buildGlobalHelpShortcuts } from './global-keymap.js';
@@ -479,39 +479,25 @@ export const HelpOverlay = memo(function HelpOverlay({ isActive, onClose, pageHi
         { key: 'Esc / ? / q', label: t(lang, '关闭', 'Close') },
       ]}
     >
-      <Box height={1} width={innerW} flexDirection="row" justifyContent="space-between" gap={1} overflow="hidden" flexShrink={0}>
-        <Box flexDirection="row" gap={1} flexShrink={0}>
-          <ClickableBox clickActive={isActive} onClick={() => setHelpTab('shortcuts')}>
-            <Text
-              backgroundColor={helpTab === 'shortcuts' ? theme.primary : theme.surface}
-              color={helpTab === 'shortcuts' ? (theme.dark ? theme.bg : '#ffffff') : theme.muted}
-              bold={helpTab === 'shortcuts'}
-            >
-              {` [1] ${t(lang, '快捷键速查', 'Shortcuts')} `}
-            </Text>
-          </ClickableBox>
-          <ClickableBox clickActive={isActive} onClick={() => setHelpTab('guide')}>
-            <Text
-              backgroundColor={helpTab === 'guide' ? theme.primary : theme.surface}
-              color={helpTab === 'guide' ? (theme.dark ? theme.bg : '#ffffff') : theme.muted}
-              bold={helpTab === 'guide'}
-            >
-              {` [2] ${t(lang, '使用教程', 'Usage Guide')} `}
-            </Text>
-          </ClickableBox>
-        </Box>
-        {pageSummary ? (
-          <Box flexShrink={1} overflow="hidden">
+      <TabStrip
+        tabs={[
+          { id: 'shortcuts' as const, label: `[1] ${t(lang, '快捷键速查', 'Shortcuts')}` },
+          { id: 'guide' as const, label: `[2] ${t(lang, '使用教程', 'Usage Guide')}` },
+        ]}
+        activeId={helpTab}
+        onSelect={setHelpTab}
+        isActive={isActive}
+        width={innerW}
+        ascii={asciiMode}
+        surface="modal"
+        right={
+          pageSummary ? (
             <Text color={theme.accent} wrap="truncate">
-              {truncateDisplay(
-                `${t(lang, '当前页', 'Page')}: ${pageSummary}`,
-                Math.max(10, innerW - 32),
-                ell,
-              )}
+              {truncateDisplay(`${t(lang, '当前页', 'Page')}: ${pageSummary}`, Math.max(10, innerW - 36), ell)}
             </Text>
-          </Box>
-        ) : null}
-      </Box>
+          ) : undefined
+        }
+      />
       <ScrollView lines={packedLines} width={innerW} height={bodyH} isActive={isActive} ascii={asciiMode} vimJumpKeys />
     </Modal>
   );

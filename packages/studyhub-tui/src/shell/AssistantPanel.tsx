@@ -27,7 +27,7 @@ import { getColorLevel, makeChalk, useTheme } from '../theme/tokens.js';
 import { ConfirmDialog } from '../components/ConfirmDialog.js';
 import { Modal, modalContentWidth } from '../components/Modal.js';
 import { SelectList, type SelectOption } from '../components/SelectList.js';
-import { SectionHeader } from '../components/Layout.js';
+import { SectionHeader, TabStrip } from '../components/Layout.js';
 import { Panel } from '../components/Panel.js';
 import { ScrollView } from '../components/ScrollView.js';
 import { TextInput } from '../components/TextInput.js';
@@ -1840,43 +1840,25 @@ export const AssistantPanel = memo(function AssistantPanel({
         ascii={asciiMode}
       >
         {/* 1) Tabs + Live Context Ribbon */}
-        <Box height={1} width={innerW} flexDirection="row" justifyContent="space-between" overflow="hidden" flexShrink={0}>
-          <Box flexDirection="row" gap={1} flexShrink={0}>
-            <ClickableBox
-              clickActive
-              onClick={() => {
-                setFocused(true);
-                setTab('assistant');
-              }}
-            >
-              <Text
-                backgroundColor={tab === 'assistant' ? theme.primary : theme.surface}
-                color={tab === 'assistant' ? (theme.dark ? theme.bg : '#ffffff') : theme.muted}
-                bold={tab === 'assistant'}
-              >
-                {` ${t(lang, '助手', 'Assistant')} `}
-              </Text>
-            </ClickableBox>
-            <ClickableBox
-              clickActive
-              onClick={() => {
-                setFocused(true);
-                setTab('guided');
-              }}
-            >
-              <Text
-                backgroundColor={tab === 'guided' ? theme.primary : theme.surface}
-                color={tab === 'guided' ? (theme.dark ? theme.bg : '#ffffff') : theme.muted}
-                bold={tab === 'guided'}
-              >
-                {` ${t(lang, '带学', 'Guided')} `}
-              </Text>
-            </ClickableBox>
-          </Box>
-          <Text color={theme.muted} wrap="truncate">
-            {truncateDisplay(contextLine, Math.max(10, innerW - 18), ell)}
-          </Text>
-        </Box>
+        <TabStrip
+          tabs={[
+            { id: 'assistant' as const, label: t(lang, '助手', 'Assistant') },
+            { id: 'guided' as const, label: t(lang, '带学', 'Guided') },
+          ]}
+          activeId={tab}
+          onSelect={(next) => {
+            setFocused(true);
+            setTab(next);
+          }}
+          isActive
+          width={innerW}
+          ascii={asciiMode}
+          right={
+            <Text color={theme.muted} wrap="truncate">
+              {truncateDisplay(contextLine, Math.max(10, innerW - 22), ell)}
+            </Text>
+          }
+        />
 
         {/* 2) Context-Aware Chips FIRST (1–2 tidy rows, never mid-word truncated) */}
         {chipRows.map((rowItems, rIdx) => (

@@ -22,11 +22,18 @@ export {
   ChromeLabel,
   Prose,
   ProseContainer,
+  SectionHeader,
+  PageHeader,
+  TabStrip,
   computeProseLayout,
   type ChromeLabelProps,
   type ProseProps,
   type ProseContainerProps,
   type ProseLayout,
+  type SectionHeaderProps,
+  type PageHeaderProps,
+  type TabStripItem,
+  type TabStripProps,
 } from './Layout.js';
 export { MarkdownView, type MarkdownViewProps } from './MarkdownView.js';
 export { SplitPane, computeSplit, type SplitPaneProps, type PaneSize, type PaneContent } from './SplitPane.js';
@@ -67,4 +74,4 @@ export {
   type StreamingCoalescer,
   type StreamingBufferResult,
 } from './useStreamingBuffer.js';
-export { useTheme, getTheme, toneColor, type ThemeTokens, type Tone } from '../theme/tokens.js';
+export { useTheme, getTheme, toneColor, onSolidColor, type ThemeTokens, type Tone } from '../theme/tokens.js';

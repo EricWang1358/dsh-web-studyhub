@@ -1258,7 +1258,7 @@ describe('#1623 TasksView: late delete/purge results, pause/concurrency override
           await h.waitFor((f) => !f.includes(firstPrompt), 4000, 'first confirmation closed by Esc');
           if (nextTitle === 'Beta Done Job') {
             h.dispatchKey('', { downArrow: true });
-            await h.waitFor((f) => /▸\s+•\s+Beta Done Job/.test(f), 4000, 'next job selected');
+            await h.waitFor((f) => /❯\s+•\s+Beta Done Job/.test(f), 4000, 'next job selected');
           }
           h.dispatchKey(key, {});
           await h.waitFor((f) => f.includes(nextPrompt), 4000, 'next confirmation opened');

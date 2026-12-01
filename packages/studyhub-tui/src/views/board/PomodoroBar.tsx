@@ -2,7 +2,7 @@ import React, { memo, useEffect, useRef } from 'react';
 import { Box, Text } from 'ink';
 import { useScopedInput as useInput } from '../../components/key-dispatcher.js';
 import { ProgressBar } from '../../components/Badge.js';
-import { useTheme } from '../../theme/tokens.js';
+import { onSolidColor, useTheme } from '../../theme/tokens.js';
 import { displayWidth, truncateDisplay } from '../../render/cjk.js';
 import { t, useTuiStore } from '../../state/store.js';
 import type { UiLanguage } from '../../types/contracts.js';
@@ -157,7 +157,7 @@ export const PomodoroBar = memo(function PomodoroBar({
     return (
       <Box flexDirection="column" width={width} height={2} backgroundColor={theme.surface} overflow="hidden">
         <Box width={width} height={1} overflow="hidden">
-          <Text backgroundColor={modeColor} color={theme.dark ? theme.bg : '#ffffff'} bold>
+          <Text backgroundColor={modeColor} color={onSolidColor(theme)} bold>
             {modePill}
           </Text>
           <Text color={running ? theme.text : theme.muted} bold={running}>
@@ -185,7 +185,7 @@ export const PomodoroBar = memo(function PomodoroBar({
 
   return (
     <Box width={width} height={1} backgroundColor={theme.surface} overflow="hidden">
-      <Text backgroundColor={modeColor} color={theme.dark ? theme.bg : '#ffffff'} bold>
+      <Text backgroundColor={modeColor} color={onSolidColor(theme)} bold>
         {modePill}
       </Text>
       <Text color={running ? theme.text : theme.muted} bold={running}>

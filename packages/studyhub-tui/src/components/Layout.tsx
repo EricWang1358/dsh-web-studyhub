@@ -9,11 +9,12 @@
  */
 import React, { memo, type ReactNode } from 'react';
 import { Box, Text } from 'ink';
-import { toneColor, useTheme, type Tone } from '../theme/tokens.js';
+import { onSolidColor, toneColor, useTheme, type Tone } from '../theme/tokens.js';
 import { displayWidth, truncateDisplay } from '../render/cjk.js';
 import { glyph, hairline } from '../render/glyphs.js';
 import { useTuiStore } from '../state/store.js';
 import { normalizeAsciiChrome } from './Badge.js';
+import { ClickableBox } from './mouse.js';
 import { LAYOUT_CHROME } from './layout-tokens.js';
 
 export const GRID_GUTTER = LAYOUT_CHROME.GRID_GUTTER;
@@ -237,7 +238,7 @@ export const SectionHeader = memo(function SectionHeader({
       {badgeText ? (
         <>
           <Text> </Text>
-          <Text backgroundColor={toneColor(theme, badgeTone)} color={theme.dark ? theme.bg : '#ffffff'} bold>
+          <Text backgroundColor={toneColor(theme, badgeTone)} color={onSolidColor(theme)} bold>
             {badgeText}
           </Text>
         </>
@@ -317,3 +318,122 @@ export const PageHeader = memo(function PageHeader({
     </Box>
   );
 });
+
+export interface TabStripItem<T extends string = string> {
+  id: T;
+  label: string;
+  disabled?: boolean;
+  badge?: string | number;
+  tone?: Tone;
+}
+
+export interface TabStripProps<T extends string = string> {
+  tabs: readonly TabStripItem<T>[];
+  activeId: T;
+  onSelect?: (id: T) => void;
+  /** Enable mouse click handling on tabs (default true). */
+  isActive?: boolean;
+  width?: number;
+  right?: ReactNode;
+  ascii?: boolean;
+  /** `'page'` highlights the active tab against `theme.bg`; `'modal'` uses `theme.selectionBg` for contrast on `theme.surface`. */
+  surface?: 'page' | 'modal';
+  /** Render a 1-row hairline rule below the strip (default false). */
+  divider?: boolean;
+  marginBottom?: number;
+}
+
+/**
+ * Unified restrained tab strip primitive (#1966).
+ * Uses indicator dot (`●`/`○` or `*`/`o` in ASCII), soft surface/selection highlight,
+ * underline on active tab, disabled dimming, and optional mouse click support.
+ */
+function TabStripInner<T extends string = string>({
+  tabs,
+  activeId,
+  onSelect,
+  isActive = true,
+  width,
+  right,
+  ascii: asciiProp,
+  surface = 'page',
+  divider = false,
+  marginBottom = 0,
+}: TabStripProps<T>) {
+  const theme = useTheme();
+  const storeAscii = useTuiStore((s) => Boolean(s.preferences.asciiMode));
+  const ascii = asciiProp ?? storeAscii;
+  const ruleText = ascii ? ASCII_HAIRLINE : UNICODE_HAIRLINE;
+
+  const stripRow = (
+    <Box
+      height={1}
+      width={width}
+      flexDirection="row"
+      alignItems="center"
+      justifyContent="space-between"
+      overflow="hidden"
+      flexShrink={0}
+      marginBottom={divider ? 0 : marginBottom}
+    >
+      <Box flexDirection="row" gap={1} flexShrink={1} overflow="hidden">
+        {tabs.map((item) => {
+          const active = item.id === activeId;
+          const disabled = Boolean(item.disabled);
+          const dot = active ? glyph('dot', ascii) : glyph('dotOpen', ascii);
+          const badgeText = item.badge !== undefined && item.badge !== '' ? ` (${item.badge})` : '';
+          const text = ` ${dot} ${normalizeAsciiChrome(item.label, ascii)}${badgeText} `;
+          const activeBg = surface === 'modal' ? theme.selectionBg : theme.surface;
+          const activeFg =
+            surface === 'modal' ? theme.selectionFg : item.tone ? toneColor(theme, item.tone) : theme.primary;
+          const fg = disabled ? theme.dim : active ? activeFg : theme.muted;
+
+          const node = (
+            <Text
+              key={item.id}
+              color={fg}
+              backgroundColor={active && !disabled ? activeBg : undefined}
+              bold={active && !disabled}
+              underline={active && !disabled}
+              dimColor={disabled}
+            >
+              {text}
+            </Text>
+          );
+
+          if (!onSelect || disabled) return node;
+          return (
+            <ClickableBox
+              key={item.id}
+              clickActive={isActive}
+              onClick={() => onSelect(item.id)}
+              flexShrink={0}
+            >
+              {node}
+            </ClickableBox>
+          );
+        })}
+      </Box>
+      {right ? (
+        <Box flexDirection="row" alignItems="center" flexShrink={0} marginLeft={1}>
+          {right}
+        </Box>
+      ) : null}
+    </Box>
+  );
+
+  if (!divider) return stripRow;
+
+  return (
+    <Box flexDirection="column" width={width} flexShrink={0} marginBottom={marginBottom}>
+      {stripRow}
+      <Box height={1} width={width} overflow="hidden">
+        <Text color={theme.border}>{ruleText}</Text>
+      </Box>
+    </Box>
+  );
+}
+
+export const TabStrip = memo(TabStripInner) as <T extends string = string>(
+  props: TabStripProps<T>,
+) => React.JSX.Element;

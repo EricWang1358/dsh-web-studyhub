@@ -6,6 +6,8 @@ import { t, useTuiStore } from '../../state/store.js';
 import { useTheme } from '../../theme/tokens.js';
 import { Badge, EmptyState, Spinner } from '../../components/Badge.js';
 import { ConfirmDialog } from '../../components/ConfirmDialog.js';
+import { TabStrip } from '../../components/Layout.js';
+import { glyph } from '../../render/glyphs.js';
 import { MarkdownView } from '../../components/MarkdownView.js';
 import { Modal, modalContentWidth } from '../../components/Modal.js';
 import { SplitPane } from '../../components/SplitPane.js';
@@ -729,35 +731,32 @@ export const ReaderNotesDrawer = memo(function ReaderNotesDrawer({
         hints={modalHints}
       >
         {/* Tab Strip */}
-        <Box height={tabRows} flexDirection="row" alignItems="center" width={innerW} overflow="hidden">
-          <Text
-            backgroundColor={tab === 'annotations' ? theme.primary : theme.surface}
-            color={tab === 'annotations' ? (theme.dark ? theme.bg : '#ffffff') : theme.muted}
-            bold={tab === 'annotations'}
-          >
-            {` ${t(lang, '批注问答', 'Annotations')} (${annotations.length}) `}
-          </Text>
-          <Text> </Text>
-          <Text
-            backgroundColor={tab === 'marks' ? theme.primary : theme.surface}
-            color={tab === 'marks' ? (theme.dark ? theme.bg : '#ffffff') : theme.muted}
-            bold={tab === 'marks'}
-          >
-            {` ${t(lang, '高亮标记', 'Marks')} (${marks.length}) `}
-          </Text>
-          <Box flexGrow={1} />
-          {tab === 'marks' && staleMarkCount > 0 ? (
-            <Badge
-              label={t(lang, `旧版标记 ${staleMarkCount}`, `Stale: ${staleMarkCount}`)}
-              tone="warning"
-              variant="outline"
-            />
-          ) : staleSummary && innerW >= 60 ? (
-            <Text color={theme.dim}>{staleSummary}</Text>
-          ) : (
-            <Badge label={`P.${currentPage}`} tone="info" variant="outline" />
-          )}
-        </Box>
+        <TabStrip
+          tabs={[
+            { id: 'annotations' as const, label: `${t(lang, '批注问答', 'Annotations')} (${annotations.length})` },
+            { id: 'marks' as const, label: `${t(lang, '高亮标记', 'Marks')} (${marks.length})` },
+          ]}
+          activeId={tab}
+          onSelect={setTab}
+          isActive={isActive && !confirmAction}
+          width={innerW}
+          ascii={asciiMode}
+          surface="modal"
+          divider
+          right={
+            tab === 'marks' && staleMarkCount > 0 ? (
+              <Badge
+                label={t(lang, `旧版标记 ${staleMarkCount}`, `Stale: ${staleMarkCount}`)}
+                tone="warning"
+                variant="outline"
+              />
+            ) : staleSummary && innerW >= 60 ? (
+              <Text color={theme.dim}>{staleSummary}</Text>
+            ) : (
+              <Badge label={`P.${currentPage}`} tone="info" variant="outline" />
+            )
+          }
+        />
 
         {loading ? (
           <Box height={bodyH} alignItems="center" justifyContent="center">
@@ -800,7 +799,7 @@ export const ReaderNotesDrawer = memo(function ReaderNotesDrawer({
                       return (
                         <Box width={ctx.width} height={1}>
                           <Text color={ctx.selected ? theme.primary : theme.dim} bold={ctx.selected}>
-                            {ctx.selected ? (asciiMode ? '> ' : '▸ ') : '  '}
+                            {ctx.selected ? `${glyph('cursor', asciiMode)} ` : '  '}
                           </Text>
                           <Text color={ctx.selected ? theme.text : theme.muted} bold={ctx.selected}>
                             {truncateDisplay(titleTxt.replace(/\s+/g, ' '), maxTitle, ell)}
@@ -849,7 +848,7 @@ export const ReaderNotesDrawer = memo(function ReaderNotesDrawer({
                     return (
                       <Box width={ctx.width} height={1}>
                         <Text color={ctx.selected ? theme.primary : theme.accent} bold={ctx.selected}>
-                          {ctx.selected ? (asciiMode ? '> ' : '▸ ') : '  '}
+                          {ctx.selected ? `${glyph('cursor', asciiMode)} ` : '  '}
                           {icon}{' '}
                         </Text>
                         <Text color={ctx.selected ? theme.text : theme.muted} bold={ctx.selected}>

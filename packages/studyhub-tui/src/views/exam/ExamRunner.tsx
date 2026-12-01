@@ -14,7 +14,7 @@ import { truncateDisplay, wrapDisplay } from '../../render/cjk.js';
 import { buildExamWindowTitle, writeTerminalTitle } from '../../render/terminal-title.js';
 import { t, useTuiStore } from '../../state/store.js';
 import { cardRefKey, createDeckScopedCardIndex, normalizeDeckId } from '../../state/card-ref.js';
-import { getColorLevel, makeChalk, useTheme } from '../../theme/tokens.js';
+import { getColorLevel, makeChalk, onSolidColor, useTheme } from '../../theme/tokens.js';
 import type { CaseHighlight, ExamCard, OralView, RunView } from './types.js';
 import { computeRemainingMs, formatDurationMs } from './utils.js';
 
@@ -677,12 +677,10 @@ export const ExamRunner = memo(function ExamRunner({
           return (
             <Text
               key={tok.n}
-              backgroundColor={tok.current ? theme.primary : theme.surface}
+              backgroundColor={tok.current ? theme.primary : undefined}
               color={
                 tok.current
-                  ? theme.dark
-                    ? theme.bg
-                    : '#ffffff'
+                  ? onSolidColor(theme)
                   : tok.flag
                     ? theme.warning
                     : tok.answered
@@ -691,7 +689,7 @@ export const ExamRunner = memo(function ExamRunner({
               }
               bold={tok.current}
             >
-              {` ${tok.n}${sym} `}
+              {tok.current ? ` ${tok.n}${sym} ` : `${tok.n}${sym}`}
             </Text>
           );
         })}

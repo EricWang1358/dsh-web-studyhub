@@ -6,6 +6,7 @@ import { t, useTuiStore } from '../../state/store.js';
 import { useTheme } from '../../theme/tokens.js';
 import { Badge, Divider, EmptyState, ProgressBar, Spinner } from '../../components/Badge.js';
 import { ConfirmDialog } from '../../components/ConfirmDialog.js';
+import { TabStrip } from '../../components/Layout.js';
 import { Modal, modalContentWidth } from '../../components/Modal.js';
 import { VirtualList, type VirtualListRenderContext } from '../../components/VirtualList.js';
 import { useInputCapture } from '../../components/focus.js';
@@ -1807,37 +1808,26 @@ export const StudyPlanModal = memo(function StudyPlanModal({
         hints={hints}
       >
         {/* Top Modal Tab Switcher (1 row) */}
-        <Box height={1} justifyContent="space-between" overflow="hidden" flexShrink={0}>
-          <Box gap={1} overflow="hidden">
-            <Text
-              backgroundColor={tab === 'plan' ? theme.primary : theme.surface}
-              color={tab === 'plan' ? (theme.dark ? theme.bg : '#ffffff') : theme.muted}
-              bold={tab === 'plan'}
-            >
-              {` 1:${t(lang, '备考计划', 'Study Plan')} `}
-            </Text>
-            <Text
-              backgroundColor={tab === 'readiness' ? theme.primary : theme.surface}
-              color={tab === 'readiness' ? (theme.dark ? theme.bg : '#ffffff') : theme.muted}
-              bold={tab === 'readiness'}
-            >
-              {` 2:${t(lang, '章节就绪度', 'Readiness')}${chapters.length > 0 ? ` (${chapters.length})` : ''} `}
-            </Text>
-            <Text
-              backgroundColor={tab === 'custom' ? theme.primary : theme.surface}
-              color={tab === 'custom' ? (theme.dark ? theme.bg : '#ffffff') : theme.muted}
-              bold={tab === 'custom'}
-            >
-              {` 3:${t(lang, '深度定制', 'Custom')} `}
-            </Text>
-          </Box>
-          <Box gap={1} overflow="hidden">
-            {busyLabel ? <Spinner label={truncateDisplay(busyLabel, 18, ell)} active={isActive} /> : null}
-            <Badge label={courseBadgeText} tone="accent" variant="soft" />
-          </Box>
-        </Box>
-
-        <Divider width={innerW} />
+        <TabStrip
+          tabs={[
+            { id: 'plan' as const, label: `1:${t(lang, '备考计划', 'Study Plan')}` },
+            { id: 'readiness' as const, label: `2:${t(lang, '章节就绪度', 'Readiness')}${chapters.length > 0 ? ` (${chapters.length})` : ''}` },
+            { id: 'custom' as const, label: `3:${t(lang, '深度定制', 'Custom')}` },
+          ]}
+          activeId={tab}
+          onSelect={setTab}
+          isActive={modalActive}
+          width={innerW}
+          ascii={asciiMode}
+          surface="modal"
+          divider
+          right={
+            <Box gap={1} overflow="hidden">
+              {busyLabel ? <Spinner label={truncateDisplay(busyLabel, 18, ell)} active={isActive} /> : null}
+              <Badge label={courseBadgeText} tone="accent" variant="soft" />
+            </Box>
+          }
+        />
 
         {tab === 'plan' ? renderPlanTab() : tab === 'readiness' ? renderReadinessTab() : renderCustomTab()}
       </Modal>

@@ -7,7 +7,9 @@ import type { HostClient, KeyHint, UiLanguage } from '../../types/contracts.js';
 import { t, useTuiStore } from '../../state/store.js';
 import { useTheme, type Tone } from '../../theme/tokens.js';
 import { Badge, EmptyState, Spinner } from '../../components/Badge.js';
+import { SectionHeader, TabStrip } from '../../components/Layout.js';
 import { Modal, modalContentWidth } from '../../components/Modal.js';
+import { glyph } from '../../render/glyphs.js';
 import { TextInput } from '../../components/TextInput.js';
 import { VirtualList } from '../../components/VirtualList.js';
 import { displayWidth, truncateDisplay } from '../../render/cjk.js';
@@ -649,68 +651,72 @@ export const MinerUModal = memo(function MinerUModal({
       hints={hints}
     >
       {/* 2-Tab Header */}
-      <Box height={1} flexDirection="row" alignItems="center" width={innerWidth} marginBottom={1}>
-        <Badge
-          label={`[1] ${t(lang, '转换长/扫描 PDF', 'Plan & Convert')}`}
-          tone={tab === 'plan' ? 'primary' : 'muted'}
-          variant={tab === 'plan' ? 'solid' : 'outline'}
-        />
-        <Text> </Text>
-        <Badge
-          label={`[2] ${t(lang, '转换历史', 'History')} (${historyRecords.length})`}
-          tone={tab === 'history' ? 'primary' : 'muted'}
-          variant={tab === 'history' ? 'solid' : 'outline'}
-        />
-        <Box flexGrow={1} />
-        <Text color={theme.dim} wrap="truncate-end">
-          {isTypingField ? 'Ctrl+T' : '1/2 · Tab'}
-        </Text>
-      </Box>
+      <TabStrip
+        tabs={[
+          { id: 'plan' as ModalTab, label: `[1] ${t(lang, '转换长/扫描 PDF', 'Plan & Convert')}` },
+          { id: 'history' as ModalTab, label: `[2] ${t(lang, '转换历史', 'History')} (${historyRecords.length})` },
+        ]}
+        activeId={tab}
+        onSelect={(next) => {
+          if (!isTypingField) setTab(next);
+        }}
+        isActive={isActive && !isTypingField}
+        width={innerWidth}
+        ascii={asciiMode}
+        surface="modal"
+        marginBottom={1}
+        right={
+          <Text color={theme.dim} wrap="truncate-end">
+            {isTypingField ? 'Ctrl+T' : '1/2 · Tab'}
+          </Text>
+        }
+      />
 
       {tab === 'plan' ? (
         <Box flexDirection="column" height={bodyHeight} width={innerWidth} overflow="hidden">
           {queuedResult ? (
-            <Box
-              flexDirection="column"
-              borderStyle={asciiMode ? 'classic' : 'round'}
-              borderColor={theme.success}
-              paddingX={1}
-              paddingY={0}
-              width={innerWidth}
-            >
-              <Box flexDirection="row" alignItems="center">
-                <Badge label={`${okMark} ${t(lang, '已入队', 'Queued')}`} tone="success" variant="solid" />
-                <Text> </Text>
-                <Text color={theme.text} bold wrap="truncate-end">
-                  {truncateDisplay(`Job: ${queuedResult.jobId || '-'}`, Math.max(12, innerWidth - 16), ell)}
-                </Text>
-              </Box>
-              <Box marginTop={1}>
-                <Text color={theme.muted} wrap="truncate-end">
-                  {truncateDisplay(
-                    `${t(lang, '页数', 'Pages')}: ${queuedResult.pages} ${sep} ${t(lang, '状态', 'Status')}: ${queuedResult.status}${
-                      queuedResult.queuedBehind > 0
-                        ? ` (${t(lang, `前方排队 ${queuedResult.queuedBehind} 项`, `${queuedResult.queuedBehind} ahead`)})`
-                        : ''
-                    }`,
-                    Math.max(16, innerWidth - 4),
-                    ell,
-                  )}
-                </Text>
-              </Box>
-              {queuedResult.next ? (
+            <Box flexDirection="column" width={innerWidth} gap={0}>
+              <SectionHeader
+                title={`Job: ${queuedResult.jobId || '-'}`}
+                badge={`${okMark} ${t(lang, '已入队', 'Queued')}`}
+                badgeTone="success"
+                width={innerWidth}
+                ascii={asciiMode}
+              />
+              <Box
+                flexDirection="column"
+                backgroundColor={theme.bg}
+                paddingX={1}
+                paddingY={0}
+                width={innerWidth}
+              >
                 <Box marginTop={1}>
-                  <Text color={theme.text} wrap="wrap">
-                    {truncateDisplay(queuedResult.next, Math.max(20, (innerWidth - 4) * 2), ell)}
+                  <Text color={theme.muted} wrap="truncate-end">
+                    {truncateDisplay(
+                      `${t(lang, '页数', 'Pages')}: ${queuedResult.pages} ${sep} ${t(lang, '状态', 'Status')}: ${queuedResult.status}${
+                        queuedResult.queuedBehind > 0
+                          ? ` (${t(lang, `前方排队 ${queuedResult.queuedBehind} 项`, `${queuedResult.queuedBehind} ahead`)})`
+                          : ''
+                      }`,
+                      Math.max(16, innerWidth - 4),
+                      ell,
+                    )}
                   </Text>
                 </Box>
-              ) : null}
-              <Box marginTop={1} flexDirection="row" flexWrap="wrap">
-                <Text color={theme.accent} bold>
-                  {t(lang, '[t / Enter] 前往后台任务查看进度', '[t / Enter] Open Jobs View')}
-                </Text>
-                <Text color={theme.dim}>   </Text>
-                <Text color={theme.muted}>{t(lang, '[n] 转换另一份 PDF', '[n] Plan another PDF')}</Text>
+                {queuedResult.next ? (
+                  <Box marginTop={1}>
+                    <Text color={theme.text} wrap="wrap">
+                      {truncateDisplay(queuedResult.next, Math.max(20, (innerWidth - 4) * 2), ell)}
+                    </Text>
+                  </Box>
+                ) : null}
+                <Box marginTop={1} flexDirection="row" flexWrap="wrap">
+                  <Text color={theme.accent} bold>
+                    {t(lang, '[t / Enter] 前往后台任务查看进度', '[t / Enter] Open Jobs View')}
+                  </Text>
+                  <Text color={theme.dim}>   </Text>
+                  <Text color={theme.muted}>{t(lang, '[n] 转换另一份 PDF', '[n] Plan another PDF')}</Text>
+                </Box>
               </Box>
             </Box>
           ) : (
@@ -770,65 +776,61 @@ export const MinerUModal = memo(function MinerUModal({
                   <Spinner label={busyLabel} />
                 </Box>
               ) : planError ? (
-                <Box
-                  marginTop={1}
-                  flexDirection="column"
-                  borderStyle={asciiMode ? 'classic' : 'round'}
-                  borderColor={theme.error}
-                  paddingX={1}
-                  width={innerWidth}
-                >
-                  <Text color={theme.error} bold wrap="wrap">
-                    {`${errMark} ${planError.message}`}
-                  </Text>
-                  {isSettingsGuidanceError(planError.code, planError.message) ? (
-                    <Text color={theme.warning} wrap="wrap">
-                      {truncateDisplay(
-                        t(
-                          lang,
-                          `指引：请在 StudyHub Desktop「设置 ${gt} PDF 转换」检查本机 MinerU 安装或云端接口/密钥后重试。`,
-                          'Settings: Open StudyHub Desktop "Settings > PDF conversion" to check local MinerU or cloud endpoint/key.',
-                        ),
-                        Math.max(20, (innerWidth - 4) * 2),
-                        ell,
-                      )}
+                <Box marginTop={1} flexDirection="column" width={innerWidth}>
+                  <SectionHeader
+                    title={t(lang, '校验失败', 'Plan Error')}
+                    badgeTone="error"
+                    width={innerWidth}
+                    ascii={asciiMode}
+                  />
+                  <Box flexDirection="column" backgroundColor={theme.bg} paddingX={1} width={innerWidth}>
+                    <Text color={theme.error} bold wrap="wrap">
+                      {`${errMark} ${planError.message}`}
                     </Text>
-                  ) : isPdfInputError(planError.code, planError.message) ? (
-                    <Text color={theme.muted} wrap="wrap">
-                      {truncateDisplay(
-                        t(
-                          lang,
-                          '提示：请检查路径是否存在且为未加密的 PDF（可按 Tab 补全路径）。',
-                          'Tip: Verify the file exists and is an unencrypted PDF (press Tab to complete).',
-                        ),
-                        Math.max(20, (innerWidth - 4) * 2),
-                        ell,
-                      )}
-                    </Text>
-                  ) : null}
+                    {isSettingsGuidanceError(planError.code, planError.message) ? (
+                      <Text color={theme.warning} wrap="wrap">
+                        {truncateDisplay(
+                          t(
+                            lang,
+                            `指引：请在 StudyHub Desktop「设置 ${gt} PDF 转换」检查本机 MinerU 安装或云端接口/密钥后重试。`,
+                            'Settings: Open StudyHub Desktop "Settings > PDF conversion" to check local MinerU or cloud endpoint/key.',
+                          ),
+                          Math.max(20, (innerWidth - 4) * 2),
+                          ell,
+                        )}
+                      </Text>
+                    ) : isPdfInputError(planError.code, planError.message) ? (
+                      <Text color={theme.muted} wrap="wrap">
+                        {truncateDisplay(
+                          t(
+                            lang,
+                            '提示：请检查路径是否存在且为未加密的 PDF（可按 Tab 补全路径）。',
+                            'Tip: Verify the file exists and is an unencrypted PDF (press Tab to complete).',
+                          ),
+                          Math.max(20, (innerWidth - 4) * 2),
+                          ell,
+                        )}
+                      </Text>
+                    ) : null}
+                  </Box>
                 </Box>
               ) : planResult ? (
-                <Box
-                  marginTop={1}
-                  flexDirection="column"
-                  borderStyle={asciiMode ? 'classic' : 'round'}
-                  borderColor={focusField === 'confirm' ? theme.primary : theme.border}
-                  paddingX={1}
-                  width={innerWidth}
-                >
-                  <Box flexDirection="row" alignItems="center" width={Math.max(10, innerWidth - 4)}>
-                    <Badge label={`${planResult.data.pages} ${t(lang, '页', 'p')}`} tone="info" variant="soft" />
-                    <Text> </Text>
-                    <Text color={theme.text} bold wrap="truncate-end">
-                      {truncateDisplay(
-                        planResult.data.name || planResult.path,
-                        Math.max(12, innerWidth - 24),
-                        ell,
-                      )}
-                    </Text>
-                    <Box flexGrow={1} />
-                    <Text color={theme.dim}>{formatBytes(planResult.data.bytes)}</Text>
-                  </Box>
+                <Box marginTop={1} flexDirection="column" width={innerWidth}>
+                  <SectionHeader
+                    title={planResult.data.name || planResult.path}
+                    badge={`${planResult.data.pages} ${t(lang, '页', 'p')}`}
+                    badgeTone="info"
+                    meta={formatBytes(planResult.data.bytes)}
+                    focused={focusField === 'confirm'}
+                    width={innerWidth}
+                    ascii={asciiMode}
+                  />
+                  <Box
+                    flexDirection="column"
+                    backgroundColor={theme.bg}
+                    paddingX={1}
+                    width={innerWidth}
+                  >
 
                   <Box width={Math.max(10, innerWidth - 4)}>
                     <Text color={theme.muted} wrap="truncate-end">
@@ -888,6 +890,7 @@ export const MinerUModal = memo(function MinerUModal({
                     </Text>
                     <Box flexGrow={1} />
                     <Text color={theme.dim}>{t(lang, '[e] 改路径', '[e] Edit')}</Text>
+                  </Box>
                   </Box>
                 </Box>
               ) : (
@@ -970,7 +973,7 @@ export const MinerUModal = memo(function MinerUModal({
                 ascii={asciiMode}
                 renderItem={(item, ctx) => {
                   const st = statusDisplay(item.status, lang);
-                  const cursor = ctx.selected ? (asciiMode ? '> ' : '▸ ') : '  ';
+                  const cursor = ctx.selected ? `${glyph('cursor', asciiMode)} ` : '  ';
                   const badgeStr = `[${asciiMode ? st.tag : st.label}] `;
                   const totalP = typeof item.pages === 'number' && Number.isFinite(item.pages) ? item.pages : 0;
                   const doneP =

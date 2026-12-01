@@ -10,6 +10,7 @@ import { toneColor, useTheme, type Tone } from '../theme/tokens.js';
 import { displayWidth, padDisplay, truncateDisplay, wrapDisplay } from '../render/cjk.js';
 import { Modal, modalContentWidth } from '../components/Modal.js';
 import { Spinner } from '../components/Badge.js';
+import { TabStrip } from '../components/Layout.js';
 import { TextInput } from '../components/TextInput.js';
 import { VirtualList } from '../components/VirtualList.js';
 import { atomicWriteExportJson, defaultBackupFilePath } from '../host/atomic-write.js';
@@ -595,30 +596,26 @@ export const InboxModal = memo(function InboxModal({ host, isActive, onClose }: 
                 ]
       }
     >
-      <Box height={1} width={innerW} overflow="hidden">
-        <Box flexGrow={1} overflow="hidden">
-          {tabs.map((tab) => {
-            const active = filter === tab.id;
-            return (
-              <Text key={tab.id}>
-                <Text
-                  backgroundColor={active ? theme.primary : theme.bg}
-                  color={active ? (theme.dark ? theme.bg : '#ffffff') : theme.muted}
-                  bold={active}
-                >
-                  {` ${tab.label} (${tab.count}) `}
-                </Text>
-                <Text> </Text>
-              </Text>
-            );
-          })}
-        </Box>
-        {loading || busy ? (
-          <Spinner tone="ai" label={t(lang, '同步', 'Sync')} />
-        ) : filter === 'toasts' && toastStatus ? (
-          <Text color={theme.accent}>{toastStatus}</Text>
-        ) : null}
-      </Box>
+      <TabStrip
+        tabs={tabs.map((tab) => ({ id: tab.id, label: `${tab.label} (${tab.count})` }))}
+        activeId={filter}
+        onSelect={(id) => {
+          setFilter(id);
+          if (id === 'toasts') setToastStatus('');
+          setCursor(0);
+        }}
+        isActive={isActive && !searchFocused}
+        width={innerW}
+        ascii={asciiMode}
+        surface="modal"
+        right={
+          loading || busy ? (
+            <Spinner tone="ai" label={t(lang, '同步', 'Sync')} />
+          ) : filter === 'toasts' && toastStatus ? (
+            <Text color={theme.accent}>{toastStatus}</Text>
+          ) : undefined
+        }
+      />
 
       <Box height={1} width={innerW} overflow="hidden" marginBottom={1}>
         <Text color={searchFocused ? theme.primary : theme.accent} bold={searchFocused}>
