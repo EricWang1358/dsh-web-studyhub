@@ -19,7 +19,7 @@ const act = (label, run, disabled = false, usage = 'home.next') => (typeof run =
  */
 export function nextCardView(id, facts, handlers = {}) {
   const eyebrow = ui('下一步');
-  const { today, drafts = { count: 0, cards: 0, draft: null, title: '' }, newSources, exam } = facts;
+  const { today, drafts = { count: 0, cards: 0, draft: null, title: '' }, exam } = facts;
   const plan = handlers.plan;
   const planAction = plan?.action ? act(plan.action.label, plan.action.run, plan.action.disabled, 'home.start') : null;
   const todayAction = handlers.today ? act(handlers.today.label, handlers.today.run, handlers.today.disabled, 'home.start') : planAction;
@@ -44,12 +44,14 @@ export function nextCardView(id, facts, handlers = {}) {
           detail: ui('检查并发布后就能开始练习和计入复习。'),
           action: act(ui('查看待发布草稿'), viewAll, !viewAll) };
     }
-    case 'new-source':
+    case 'new-source': {
+      const { newSources } = facts;
       return newSources.count === 1
         ? { id, eyebrow, headline: uiFormat('「{0}」还没出过题', [newSources.title]), detail: ui('选好题型和题数就能出，出好的题先放进草稿。'),
           action: act(ui('用这份资料出题'), () => handlers.generate?.(newSources.sourceIds), !handlers.generate) }
         : { id, eyebrow, headline: uiFormat('{0} 份新资料还没出过题', [newSources.count]), detail: ui('选好题型和题数就能出，出好的题先放进草稿。'),
           action: act(uiFormat('用这 {0} 份新资料出题', [newSources.count]), () => handlers.generate?.(newSources.sourceIds), !handlers.generate) };
+    }
     case 'wrong':
       return { id, eyebrow, headline: uiFormat('有 {0} 题待巩固', [facts.wrong]), detail: ui('答错或自评没掌握的题。再答对一次，它就移到「已订正」，记录仍保留。'),
         action: act(ui('看错题与待巩固'), handlers.wrong) };

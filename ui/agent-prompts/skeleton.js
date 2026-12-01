@@ -1,7 +1,7 @@
 import { getUiLanguage } from '../i18n.js';
 import { nameData, say } from './say.js';
 import { partsOf } from './message.js';
-import { ARCHIFY, installCommand } from '../archify.js';
+import { ARCHIFY, installCommand } from '../archify-meta.js';
 
 /* The knowledge-skeleton page's hand-offs to the conversation (ui-consistency #124): make a skeleton of picked topics, extend a saved one, or draw it with
    Archify. Each returns the parts of one message (ui/agent-prompts/message.js). The tool names (study_workspace skeleton.context / skeleton.get /

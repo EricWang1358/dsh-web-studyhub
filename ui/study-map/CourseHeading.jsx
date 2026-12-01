@@ -1,7 +1,7 @@
 import React, { forwardRef } from 'react';
 import { ui, uiFormat } from '../i18n.js';
 import { Combobox, PageHeader } from '../components/index.js';
-import { ExamCountdown } from '../CourseSettings.jsx';
+import { ExamCountdown } from '../ExamCountdown.jsx';
 import { courseEntries } from '../course-picker-entries.js';
 import { useStudy } from '../study-context.jsx';
 import { useHandOff } from '../hand-off/use-hand-off.js';

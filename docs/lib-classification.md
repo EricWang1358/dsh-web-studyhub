@@ -19,7 +19,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/annotation.js`: 3 ui files; context materials; 1 other lib file
 - `lib/answer-card.js`: 1 ui file; contexts bank, generation; 6 other lib files
 - `lib/application-messages-en.js`: 1 ui file; 1 other lib file
-- `lib/application-messages.js`: 2 ui files; 9 other lib files
+- `lib/application-messages.js`: 3 ui files; 9 other lib files
 - `lib/ask-prompt.js`: 4 ui files; contexts generation, materials
 - `lib/assist-contract.js`: 2 ui files; 1 other lib file
 - `lib/audio-formats.js`: 4 ui files; 3 other lib files
@@ -46,7 +46,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/course-rules.js`: 6 ui files; contexts authoring, generation; 3 other lib files
 - `lib/course-setup.js`: 1 ui file
 - `lib/course-tree.js`: 14 ui files; contexts generation, library, materials, study; 28 other lib files
-- `lib/courses.js`: 15 ui files; contexts authoring, coach, courses, generation, library, study; 17 other lib files
+- `lib/courses.js`: 16 ui files; contexts authoring, coach, courses, generation, library, study; 17 other lib files
 - `lib/coverage-run.js`: 6 ui files; contexts generation, library; 5 other lib files
 - `lib/coverage-strength.js`: 5 ui files; context generation; 5 other lib files
 - `lib/coverage.js`: 3 ui files; context generation; 5 other lib files

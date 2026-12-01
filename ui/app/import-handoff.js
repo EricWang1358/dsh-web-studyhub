@@ -1,5 +1,5 @@
 import { ui, uiFormat } from '../i18n.js';
-import { importDoneMessage } from '../ImportHub.jsx';
+import { importDoneMessage } from '../import-outcome.js';
 
 /* Where a finished import goes when the dialog was opened by a page that wants the result itself: the reference-question
    flow of 创建题组 (onReferenceImported, the notice about samples) or any caller with onImported(ids), such as 备考补习.

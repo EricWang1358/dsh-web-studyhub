@@ -18,20 +18,21 @@ export function mergeCatalogues(sources) {
   return { catalogue, conflicts };
 }
 
-let sources = BUNDLED_SOURCES || null, english = sources ? mergeCatalogues(sources).catalogue : {}, loading = null;
+let sources = BUNDLED_SOURCES || null, english = null, loading = null;
+const getEnglish = () => (english ??= (sources ? mergeCatalogues(sources).catalogue : {}));
 /** The catalogue's fragments by file name (null in the host build until the English catalogue has been loaded). */
 export { sources as ENGLISH_SOURCES };
 /** The whole zh → en catalogue, read-only (empty until it is loaded in the host build). The usage frequency record (ui/usage/names.js) reverses it to key a control by the app's own copy. */
-export const uiCatalogue = () => english;
+export const uiCatalogue = () => getEnglish();
 /** Whether the English catalogue is here: always in Node, the tests and the preview; in the DSH host only once loadEnglishCatalogue has resolved. */
 export const englishCatalogueLoaded = () => sources !== null;
 /** Fetch the English catalogue (a chunk of its own in the host build) once; resolves at once when it is already here. */
 export function loadEnglishCatalogue() {
   if (sources) return Promise.resolve();
   loading ||= import('./english-catalogue.js').then(module => {
-    installEnglishAppMessages(module.APP_MESSAGES);
-    english = mergeCatalogues(module.ENGLISH_SOURCES).catalogue;
+    installEnglishAppMessages(module.APP_MESSAGES, module.localizeAppMessage);
     sources = module.ENGLISH_SOURCES;
+    english = null;
   }, error => { loading = null; throw error; });
   return loading;
 }
@@ -88,9 +89,10 @@ export function useUiLanguage() {
 /** Application-owned copy only. Never pass question, source or user content. */
 export function ui(value) {
   if (language !== 'en' || typeof value !== 'string') return value;
-  if (Object.hasOwn(english, value)) return english[value];
+  const dict = getEnglish();
+  if (Object.hasOwn(dict, value)) return dict[value];
   const clean = value.replace(/\s+/g,' ').trim();
-  return Object.hasOwn(english, clean) ? `${value.match(/^\s*/)[0]}${english[clean]}${value.match(/\s*$/)[0]}` : value;
+  return Object.hasOwn(dict, clean) ? `${value.match(/^\s*/)[0]}${dict[clean]}${value.match(/\s*$/)[0]}` : value;
 }
 export const uiLabels = labels => new Proxy(labels, { get: (target, key) => ui(target[key]) });
 /** Application diagnostics only; unknown provider details are kept verbatim. */
@@ -118,13 +120,14 @@ function singulars(catalogue) {
 }
 function englishOf(template, values) {
   // Looked up as ui() looks it up: as written, else with its spaces collapsed and trimmed, the spaces around it kept (the 资料 page's " 共 {0} 份资料。").
-  const exact = singulars(english).get(template), clean = exact ? template : template.replace(/\s+/g,' ').trim();
-  const forms = exact || singulars(english).get(clean);
+  const dict = getEnglish();
+  const exact = singulars(dict).get(template), clean = exact ? template : template.replace(/\s+/g,' ').trim();
+  const forms = exact || singulars(dict).get(clean);
   if (!forms || !values?.length) return ui(template);
   let best = null;
   for (const form of forms) if (form.counts.every((index) => Number(values[index]) === 1) && form.counts.length > (best?.counts.length || 0)) best = form;
   if (!best) return ui(template);
-  return exact ? english[best.key] : `${template.match(/^\s*/)[0]}${english[best.key]}${template.match(/\s*$/)[0]}`;
+  return exact ? dict[best.key] : `${template.match(/^\s*/)[0]}${dict[best.key]}${template.match(/\s*$/)[0]}`;
 }
 /** The translated template for these values: in English the singular form that fits the counts among them (above), else ui(template). */
 export const uiTemplate = (template, values) => language === 'en' ? englishOf(template, values) : ui(template);

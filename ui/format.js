@@ -26,16 +26,30 @@ const DATE_SHAPES = {
   weekdayLong: { weekday: 'long' },
 };
 
+const MAX_TIME = 8.64e15;
 const timeOf = (value) => {
   if (value === null || value === undefined || value === '') return NaN;
-  return value instanceof Date ? value.getTime() : typeof value === 'number' ? value : Date.parse(value);
+  const time = value instanceof Date ? value.getTime() : typeof value === 'number' ? value : Date.parse(value);
+  return Number.isFinite(time) && Math.abs(time) <= MAX_TIME ? time : NaN;
 };
+
+const dateFormatters = new Map();
+function dateFormatter(locale, shape) {
+  const resolved = Object.hasOwn(DATE_SHAPES, shape) ? shape : 'short';
+  const key = `${locale}:${resolved}`;
+  let formatter = dateFormatters.get(key);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(locale, DATE_SHAPES[resolved]);
+    dateFormatters.set(key, formatter);
+  }
+  return formatter;
+}
 
 /** A date or moment (ISO text, timestamp or Date) in one of the shapes above; 'short' by default. */
 export function formatDateTime(value, shape = 'short') {
   const time = timeOf(value);
   if (!Number.isFinite(time)) return '';
-  return new Date(time).toLocaleString(uiLocale(), DATE_SHAPES[shape] || DATE_SHAPES.short);
+  return dateFormatter(uiLocale(), shape).format(time);
 }
 
 /** A day heading: weekday, month and day, with the year only when it is not the current one. `now` is injectable for tests. */

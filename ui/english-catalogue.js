@@ -218,3 +218,4 @@ export const ENGLISH_SOURCES = {
 
 /** The English of lib/application-messages.js (localizeAppMessage), handed to it once this module is here. */
 export const APP_MESSAGES = appMessages;
+export { localizeAppMessage } from '../lib/application-messages.js';

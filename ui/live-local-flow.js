@@ -5,10 +5,10 @@
 import { ui, uiFormat, uiMessage } from './i18n.js';
 import { LIVE_LOCAL_STAGE_NAMES } from '../lib/live-local-install-text.js';
 import { sizeLabel } from './mineru-flow.js';
+import { PAUSED_CODES } from './setup-fixes.js';
 
 export const LOCAL_STAGES = Object.freeze(['engine', 'model', 'check']);
 export const localStageName = id => (LIVE_LOCAL_STAGE_NAMES[id] ? ui(LIVE_LOCAL_STAGE_NAMES[id]) : '');
-const PAUSED = ['cancelled', 'interrupted'];
 
 /** The card's state from live.local.status (null while it is read): checking, unsupported, installing, ready, paused, error, repair (installed once,
  *  its files changed since: a quarantined addon) or not-installed. */
@@ -17,7 +17,7 @@ export function localCardState(status) {
   if (status.status === 'running') return { state: 'installing' };
   if (status.ready) return { state: 'ready' };
   if (status.supported === false) return { state: 'unsupported' };
-  if (PAUSED.includes(status.status)) return { state: 'paused', code: status.status };
+  if (PAUSED_CODES.includes(status.status)) return { state: 'paused', code: status.status };
   if (status.status === 'failed') return { state: 'error', code: status.error?.code || 'failed' };
   if (status.needsRepair) return { state: 'repair' };
   return { state: 'not-installed' };
@@ -57,21 +57,4 @@ export const LOCAL_STATUS = Object.freeze({
   error: { badge: () => ui('出错'), tone: 'error', sentence: status => (status?.error?.message ? uiMessage(status.error.message) : ui('安装没有完成。')) },
 });
 
-const RELOCATE = ['no-space', 'not-writable', 'folder-in-use', 'bad-location', 'path-too-long'];
-/** The one fix of a failure: { id, label, icon, tip? }. */
-export function localFix(code) {
-  if (PAUSED.includes(code)) return { id: 'continue', label: ui('继续安装') };
-  if (code === 'network' || code === 'checksum') return { id: 'retry', label: ui('重试'), icon: 'refresh', tip: ui('从停下的地方接着下载，已校验的文件不会重下。') };
-  if (RELOCATE.includes(code)) return { id: 'relocate', label: ui('换位置'), icon: 'location' };
-  if (code === 'vc-runtime') return { id: 'vc-runtime', label: ui('下载 VC++ 运行库'), icon: 'download', tip: ui('微软官方安装包，装好后点「重试」。') };
-  return { id: 'repair', label: ui('修复'), icon: 'refresh', tip: ui('重新检查每一步，只补装缺少的部分。') };
-}
-
-/**
- * The arguments of 安装 / 继续安装 / 修复 / 安装到这个位置: always confirmed; `location` when the card has one; and, when the learner chose a different
- * folder than the one the install uses now, removePrevious, so a broken or unfinished install there is removed once the new one works.
- */
-export function installArgs({ location = '', current = '' } = {}) {
-  const moving = !!location && !!current && location.toLowerCase() !== current.toLowerCase();
-  return { confirm: true, ...(location ? { location } : {}), ...(moving ? { removePrevious: true } : {}) };
-}
+export { localFix, installArgs } from './setup-fixes.js';

@@ -3,7 +3,7 @@ import { hasQuestions } from '../generate-opening.js';
 import { modelReadiness } from '../generation-status.js';
 import { courseMatcher } from '../PageScope.jsx';
 import { hasOwnDeck, isFreshDraft, resolveHomePrimary, sampleIdsOf } from './home-plan.js';
-import { groupSourcesByDocument } from '../../lib/source-groups.js';
+import { groupSourcesByDocument, sourceItemKey } from '../../lib/source-groups.js';
 import { nearestUpcomingExam } from '../exam-soon.js';
 import { isActiveJob, isDeckJob } from '../../lib/job-status.js';
 
@@ -67,7 +67,22 @@ function newSourcesOf(data, now) {
   const making = new Set((data.jobs || []).filter((job) => isActiveJob(job) && isDeckJob(job)).flatMap((job) => job.sourceIds || []));
   const since = now.getTime() - NEW_SOURCE_DAYS * DAY;
   const own = (data.sources || []).filter((source) => !source.sample && !sample.has(source.id));
-  const items = groupSourcesByDocument(own)
+  if (!own.length) return { count: 0, title: '', sourceIds: [] };
+  // Pre-filter to document keys that have at least one non-archived source and at least one source created within NEW_SOURCE_DAYS,
+  // so old/archived documents never enter groupSourcesByDocument/describe().
+  const activeKeys = new Set(), recentKeys = new Set();
+  const keyed = own.map((source) => {
+    const key = sourceItemKey(source);
+    if (source.archived !== true) activeKeys.add(key);
+    if (typeof source.createdAt === 'string' && Date.parse(source.createdAt) >= since) recentKeys.add(key);
+    return [source, key];
+  });
+  const candidates = [];
+  for (const [source, key] of keyed) {
+    if (activeKeys.has(key) && recentKeys.has(key)) candidates.push(source);
+  }
+  if (!candidates.length) return { count: 0, title: '', sourceIds: [] };
+  const items = groupSourcesByDocument(candidates)
     .filter((item) => !item.archived && !item.sample && item.format !== 'json' && !hasQuestions(item, data.materialCoverage) && !item.sourceIds.some((id) => making.has(id))
       && Date.parse(item.createdAt) >= since)
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
@@ -84,6 +99,7 @@ export function nextStepFacts(data, { line, resumeOpen = false, canWrong = true,
   const first = line || firstRunLine(snapshot);
   const today = snapshot.today || {};
   const wrong = canWrong ? (snapshot.decks || []).filter((deck) => !deck.archived && !deck.inactive && !deck.sample).reduce((sum, deck) => sum + count(deck.wrong), 0) : 0;
+  let cachedNewSources;
   return {
     line: { show: !!first.show, step: first.show ? first.step : -1 },
     hasOwnDeck: hasOwnDeck(snapshot),
@@ -91,7 +107,10 @@ export function nextStepFacts(data, { line, resumeOpen = false, canWrong = true,
     today: { due: count(today.due), weak: count(today.weak), new: count(today.new), size: count(today.size), ahead: !!today.ahead },
     resumeOpen: !!resumeOpen,
     drafts: draftsOf(snapshot, course),
-    newSources: newSourcesOf(snapshot, now),
+    get newSources() {
+      if (cachedNewSources === undefined) cachedNewSources = newSourcesOf(snapshot, now);
+      return cachedNewSources;
+    },
     wrong,
     exam: canExam ? nearestUpcomingExam(snapshot.courses || [], now, new Set(snapshot.bookCourses || [])) : null,
   };
@@ -101,13 +120,13 @@ export function nextStepFacts(data, { line, resumeOpen = false, canWrong = true,
  * The one next step: { id, surface }. `surface` is 'line' while the first-run line draws it (the learner has no deck of their own yet), else 'card'.
  */
 export function nextStep(facts) {
-  const { line, hasOwnDeck: ownDeck = true, modelReady, today, resumeOpen, drafts, newSources, wrong, exam } = facts;
+  const { line, hasOwnDeck: ownDeck = true, modelReady, today, resumeOpen, drafts, wrong, exam } = facts;
   if (line?.show && !drafts?.count) return { id: FIRST_RUN_SURFACE[line.step] || 'questions', surface: 'line' };
   const card = (id) => ({ id, surface: 'card' });
   if (!modelReady && (ownDeck || !drafts?.count)) return card('model');
   const top = resolveHomePrimary({ resumeOpen, due: today.due, drafts: drafts?.count || 0, ahead: today.ahead, size: today.size });
   if (top === 'resume' || top === 'due' || top === 'draft') return card(top);
-  if (newSources.count > 0) return card('new-source');
+  if (facts.newSources.count > 0) return card('new-source');
   if (wrong > 0) return card('wrong');
   if (exam) return card('exam');
   if (top === 'learn') return card('learn');

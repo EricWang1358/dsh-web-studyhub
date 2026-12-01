@@ -1,6 +1,6 @@
 import { readJSON, readText, removeKey, writeText } from "../storage.js";
 import { clearCount } from "../guidance/cleared.js";
-import { FULL_TOUR_ORDER } from "./steps.js";
+import { FULL_TOUR_ORDER } from "./constants.js";
 
 /* Per-library onboarding memory, a per-viewer convenience kept in the
    browser's storage (ui/storage.js): where a paused tour stopped, and whether

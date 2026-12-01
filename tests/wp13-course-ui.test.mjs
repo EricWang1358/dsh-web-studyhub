@@ -14,6 +14,7 @@ const compiled = await build({ stdin: { contents: `
   export * from './ui/CourseSettings.jsx'; export { default as CourseSettings } from './ui/CourseSettings.jsx';
   export { default as CourseField, toggleCourse } from './ui/CourseField.jsx';
   export { default as PageScope } from './ui/PageScope.jsx';
+  export { ExamCountdown, examCountdown } from './ui/ExamCountdown.jsx';
   export { setUiLanguage } from './ui/i18n.js';`, resolveDir: process.cwd() },
 bundle: true, write: false, platform: 'node', format: 'cjs', external: ['react', 'react-dom'], plugins: [nativeSelects], loader: { '.css': 'text' }, logLevel: 'silent' });
 const module = { exports: {} };

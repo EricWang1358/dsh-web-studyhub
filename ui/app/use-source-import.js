@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ui } from '../i18n.js';
-import { importOutcome } from '../ImportHub.jsx';
+import { importOutcome } from '../import-outcome.js';
 import { importedReferences } from '../reference-questions.js';
 import { usePageScope } from '../PageScope.jsx';
 import { importHandoff } from './import-handoff.js';

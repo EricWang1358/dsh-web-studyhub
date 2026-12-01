@@ -1,4 +1,5 @@
 import { getUiLanguage } from '../i18n.js';
+import { HAND_OFF_IDS, isHandOff } from './ids.js';
 import { composeMessage } from './message.js';
 import { sayingFor } from './say.js';
 import { bookEditPrompt } from './book.js';
@@ -87,8 +88,8 @@ export const HAND_OFFS = Object.freeze({
   'coach.debrief': { build: (input, language) => coachDebriefPrompt(input, language), skill: 'study-coach-team' },
 });
 
-/** Whether `id` names a registered hand-off. */
-export const isHandOff = id => Object.hasOwn(HAND_OFFS, id);
+/** Whether `id` names a registered hand-off. Re-exported from ./ids.js for backwards compatibility. */
+export { HAND_OFF_IDS, isHandOff };
 
 /**
  * The whole message of hand-off `id` in `language` (ui/agent-prompts/message.js lays it out). An unknown id throws (a page must not hand over a message

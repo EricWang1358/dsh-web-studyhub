@@ -1,0 +1,10 @@
+@layer study.reset, study.tokens, study.components, study.features, study.overrides;
+
+@layer study.features {
+  :is(.study-app, .study-seat) {
+    /* Library heading: the countdown sits beside the course name. */
+    .course-heading .course-heading-exam { flex: none; align-self: center; padding: var(--space-1) var(--space-2); border-radius: var(--radius-pill);
+      font-size: var(--fs-sm); font-weight: var(--fw-medium); letter-spacing: 0; line-height: var(--lh-tight); white-space: nowrap;
+      color: var(--text-dim); background: var(--bg-sunken); }
+  }
+}

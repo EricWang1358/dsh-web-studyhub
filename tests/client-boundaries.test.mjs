@@ -238,6 +238,25 @@ test('generated native modules resolve through classic chunk factories and share
     ['ui/letterpress/letterpress-runtime.jsx', module => assert.equal(typeof module.default, 'function')],
     ['ui/review/ReviewFocusPill.jsx', module => assert.equal(typeof module.default, 'function')],
     ['ui/review/SocraticInlineDrawer.jsx', module => assert.equal(typeof (module.default?.type ?? module.default), 'function')],
+    // #1997: non-daily dialogs/overlays/Manage/HomeBookPlansBody, AudioImport, tour steps and hand-off prompt builders load on demand.
+    ['ui/app/modals/LazyDialogs.jsx', module => {
+      assert.equal(typeof module.CourseSettings, 'function');
+      assert.equal(typeof module.AddSourceDialog, 'function');
+      assert.equal(typeof module.Manage, 'function');
+      assert.equal(typeof module.Tour, 'function');
+      assert.equal(typeof module.ShortcutHelp, 'function');
+      assert.equal(typeof module.HandOffSheet, 'function');
+      assert.equal(typeof module.HomeBookPlansBody, 'function');
+    }],
+    ['ui/AudioImport.jsx', module => assert.equal(typeof module.default, 'function')],
+    ['ui/tour/steps.js', module => {
+      assert.ok(Array.isArray(module.TOUR_STEPS) && module.TOUR_STEPS.length > 0);
+      assert.equal(typeof module.availableTourSteps, 'function');
+    }],
+    ['ui/agent-prompts/index.js', module => {
+      assert.equal(typeof module.handOffText, 'function');
+      assert.equal(typeof module.isHandOff, 'function');
+    }],
   ]) {
     const output = Object.entries(result.metafile.outputs).find(([, record]) => record.entryPoint === entryPoint);
     assert.ok(output, `missing optional UI boundary for ${entryPoint}`);

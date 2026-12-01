@@ -1,25 +1,41 @@
 import React from 'react';
 import { ui } from '../i18n.js';
-import RemoveDeckDialog from '../RemoveDeckDialog.jsx';
-import CourseSettings from '../CourseSettings.jsx';
-import FocusIntakeDialog from '../FocusIntakeDialog.jsx';
-import VoicePackDialog from '../VoicePackDialog.jsx';
-import { RemoveSampleDialog } from '../tour/SampleControls.jsx';
-import AddSourceDialog from './modals/AddSourceDialog.jsx';
-import FlagDialog from './modals/FlagDialog.jsx';
-import SourceListDialog from './modals/SourceListDialog.jsx';
-import SourceReaderDialog from './modals/SourceReaderDialog.jsx';
-import StartConfirmDialog from './modals/StartConfirmDialog.jsx';
-import CompanionViewer from '../companions/CompanionViewer.jsx';
-import { useCompanionInlinePractice } from './modals/CompanionInlineRun.jsx';
-import CompanionBuildDialog from '../companions/CompanionBuildDialog.jsx';
+import { Dialog, LoadingState } from '../components/index.js';
+import { lazyBoundary } from '../lazy-boundary.jsx';
 import { practiceArgs } from '../learning-navigation.js';
 import { appendFocus } from '../generate-form.js';
 import { useApp } from './app-context.js';
+import { useCompanionInlinePractice } from './modals/CompanionInlineRun.jsx';
+import SourceReaderDialog from './modals/SourceReaderDialog.jsx';
 
-function CompanionModal({ modal, onClose }) {
+const dialogShell = (getTitle, size = 'md', extra = {}) => function ModalLoading(props) {
+  return (
+    <Dialog title={getTitle ? getTitle(props) : undefined} size={size} onClose={props.onClose} {...extra}>
+      <LoadingState label={ui('正在打开…')} />
+    </Dialog>
+  );
+};
+
+const loadDialogs = () => import('./modals/LazyDialogs.jsx');
+const lazyDialog = (name, options) => lazyBoundary(loadDialogs, { pick: (mod) => mod[name], ...options });
+
+const RemoveDeckDialog = lazyDialog('RemoveDeckDialog', { loading: null });
+const CourseSettings = lazyDialog('CourseSettings', {
+  loading: dialogShell(({ data, courseId }) => (data?.courses || []).find((course) => course.id === courseId)?.name || ui('课程设置'), 'lg'),
+});
+const FocusIntakeDialog = lazyDialog('FocusIntakeDialog', { loading: dialogShell(() => ui('录入课程重点'), 'lg') });
+const VoicePackDialog = lazyDialog('VoicePackDialog', { loading: dialogShell(() => ui('语音带学包'), 'md') });
+const RemoveSampleDialog = lazyDialog('RemoveSampleDialog', { loading: null });
+const AddSourceDialog = lazyDialog('AddSourceDialog', { loading: dialogShell(() => ui('添加资料'), 'md', { guardDrops: true }) });
+const FlagDialog = lazyDialog('FlagDialog', { loading: null });
+const SourceListDialog = lazyDialog('SourceListDialog', { loading: null });
+const StartConfirmDialog = lazyDialog('StartConfirmDialog', { loading: null });
+const CompanionModal = lazyDialog('CompanionModal', { loading: dialogShell(({ modal }) => modal?.title || ui('交互伴学页'), 'full') });
+const CompanionBuildDialog = lazyDialog('CompanionBuildDialog', { loading: dialogShell(() => ui('交互伴学（生成跨学科伴学页 / 挂载伴学包）'), 'md') });
+
+function CompanionModalHost({ modal, onClose }) {
   const inlinePractice = useCompanionInlinePractice();
-  return <CompanionViewer key={modal.id || modal.companionId || 'companion'} modal={modal} onClose={onClose} inlinePractice={inlinePractice} />;
+  return <CompanionModal modal={modal} onClose={onClose} inlinePractice={inlinePractice} />;
 }
 
 /* The app's dialogs, each in its own file. `modal` (library state) says which one is open; any other value is the reader. */
@@ -29,7 +45,7 @@ const DIALOGS = {
     onOpenSource={(source) => app.set.setModal({ type: 'source', source, ...(modal.pickPages ? { pickPages: true } : {}), ...(modal.back ? { back: true } : {}) })} />,
   flag: ({ onClose, app }) => <FlagDialog run={app.session.run} onClose={onClose} onUpdated={(nextFlag) => app.session.patchRun?.((prev) => (prev?.card?.id === app.session.run?.card?.id ? { ...prev, card: { ...prev.card, flag: nextFlag || undefined } } : prev))} />,
   source: ({ modal, onClose }) => <SourceReaderDialog modal={modal} onClose={onClose} />,
-  companion: ({ modal, onClose }) => <CompanionModal modal={modal} onClose={onClose} />,
+  companion: ({ modal, onClose }) => <CompanionModalHost modal={modal} onClose={onClose} />,
   companionBuild: ({ modal, onClose }) => <CompanionBuildDialog key={modal.course || 'companionBuild'} modal={modal} onClose={onClose} />,
   voicePack: ({ modal, onClose }) => <VoicePackDialog key={modal.deckId || modal.course || 'voicePack'} modal={modal} onClose={onClose} />,
   focusIntake: ({ modal, onClose, app }) => (

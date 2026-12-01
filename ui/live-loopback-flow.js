@@ -3,7 +3,7 @@
 
 import { ui, uiFormat, uiMessage } from './i18n.js';
 import { LIVE_LOOPBACK_STAGE_NAMES } from '../lib/live-loopback-install-text.js';
-import { installArgs } from './live-local-flow.js';
+import { installArgs } from './setup-fixes.js';
 
 export { installArgs };
 

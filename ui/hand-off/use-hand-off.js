@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from 'react';
 import { errorMessage, getUiLanguage, ui, uiFormat } from '../i18n.js';
 import { useStudy } from '../study-context.jsx';
-import { handOffText, isHandOff } from '../agent-prompts/index.js';
+import { isHandOff } from '../agent-prompts/ids.js';
 import { withExternalCliNote } from '../agent-prompts/message.js';
 import { hasLanguageTail, languageTail } from '../agent-prompts/say.js';
 import { hasChatHost, hostWords } from '../host-copy.js';
@@ -129,6 +129,8 @@ export async function deliverToChat({ host, prompt, said = '', picture, notify =
   }
 }
 
+let cachedPrompts = null;
+
 /**
  * useHandOff() -> { send, action, item }.
  *   send(id, input, { said }) -> Promise<'filled'|'kept'|'copied'|'shown'|'failed'>: `input` may be an async function (read what the message needs first); `picture` in
@@ -146,9 +148,19 @@ export function useHandOff() {
     if (!isHandOff(id)) throw new Error(`Unknown hand-off: ${id}`);
     let text, picture;
     try {
-      const value = typeof input === 'function' ? await input() : input;
+      let prompts = cachedPrompts, value;
+      if (typeof input === 'function') {
+        [prompts, value] = await Promise.all([
+          prompts || import('../agent-prompts/index.js'),
+          Promise.resolve().then(() => input()),
+        ]);
+      } else {
+        if (!prompts) prompts = await import('../agent-prompts/index.js');
+        value = input;
+      }
+      cachedPrompts = prompts;
       // The one place a prompt is told it is for a host with no main chat: the builders that say something else there read `host` (agent-prompts/setup.js, skeleton.js).
-      text = handOffText(id, canChat ? value ?? {} : { ...value, host: 'desktop' }, getUiLanguage());
+      text = prompts.handOffText(id, canChat ? value ?? {} : { ...value, host: 'desktop' }, getUiLanguage());
       picture = value?.picture;
     } catch (failure) {
       notify({ text: uiFormat(canChat ? HAND_OFF_FAILED : COPY_PROMPT_FAILED, [errorMessage(failure)]), tone: 'error' });

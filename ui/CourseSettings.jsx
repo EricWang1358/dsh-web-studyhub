@@ -20,7 +20,8 @@ import { callsText } from './token-usage.js';
 import { ActiveSwitch, isParked } from './CourseActive.jsx';
 import { ExamAlignmentPointer, examPointerShown } from './ExamAlignmentPointer.jsx';
 import { alignmentReceipt } from './exam-alignment-words.js';
-import { daysUntilExam, examProfile, EXAM_SETTING_LIMITS } from '../lib/courses.js';
+import { examProfile, EXAM_SETTING_LIMITS } from '../lib/courses.js';
+import { EXAM_FORMAT_LABELS, examCountdown, examFormatLabel } from './ExamCountdown.jsx';
 import { mergeSavedRules } from './course-rules/rule-draft.js';
 import { courseRelative } from '../lib/course-tree.js';
 import { courseNameKey, findDuplicateCourses, groupCourseNames, rankCourses, similarCourses } from './course-names.js';
@@ -32,9 +33,6 @@ import focusIntakeCss from './focus-intake.css';
    and merge. Reached from the library's course switcher and from Settings.
    Every action is one store transaction on the server (course.save,
    course.rename, course.merge). 有效课程: a switch per course (course.setActive). */
-
-const FORMAT_LABELS = { 'open-book-case': '开卷案例', 'closed-book': '闭卷', mixed: '混合', other: '其他' };
-export const examFormatLabel = format => ui(FORMAT_LABELS[format] || FORMAT_LABELS.other);
 
 /** 批量整理前置依赖与生词 (#1293). 开始整理 first asks the dry run of course.organize.start (counts only: no model call, nothing written); the run starts only
  *  from the confirmation, which says how many questions and about how many model calls. Nothing to do is said instead of starting a job. */
@@ -220,25 +218,6 @@ function draftAfterMerge(course, draft, mergedCourse) {
   next.guidanceSourceIds = [...new Set([...draft.guidanceSourceIds, ...after.guidanceSourceIds.filter(id => !guidanceBefore.has(id))])];
   next.generationRules = mergeSavedRules(draft.generationRules || [], before.generationRules || [], after.generationRules || []);
   return next;
-}
-
-/** "距考试 N 天" for the library heading; null without a date or once the exam is past. */
-export function examCountdown(exam, now = new Date()) {
-  const days = daysUntilExam(exam, now);
-  if (days === null || days < 0) return null;
-  const label = days === 0 ? ui('今天考试') : days === 1 ? ui('距考试 1 天') : uiFormat('距考试 {0} 天', [days]);
-  return { days, text: label, format: exam.format && exam.format !== 'other' ? examFormatLabel(exam.format) : '' };
-}
-
-export function ExamCountdown({ course, now }) {
-  useInjectCss(css, 'study-course-settings');
-  const countdown = course?.exam ? examCountdown(course.exam, now) : null;
-  if (!countdown) return null;
-  return <Tooltip layer content={course.exam.date}>
-    <small className="course-heading-exam" tabIndex={0}>
-      {countdown.text}{countdown.format ? ` · ${countdown.format}` : ''}
-    </small>
-  </Tooltip>;
 }
 
 const counted = (count, one, many) => count === 1 ? ui(one) : uiFormat(many, [count]);
@@ -529,7 +508,7 @@ export default function CourseSettings({ data, courseId, onClose: closePanel, me
     openModal({ type: 'focusIntake', course: course.name });
   };
   const mergeNames = others.filter(item => mergeIds.includes(item.id)).map(item => item.name);
-  const formats = Object.keys(FORMAT_LABELS).map(value => ({ value, label: examFormatLabel(value) }));
+  const formats = Object.keys(EXAM_FORMAT_LABELS).map(value => ({ value, label: examFormatLabel(value) }));
   // Materials whose name says syllabus, unticked, with their reason (never chosen for the learner: guidance feeds the case questions and the grading).
   const guidance = guidanceSuggestions(data, course.name, draft.guidanceSourceIds);
   return (
