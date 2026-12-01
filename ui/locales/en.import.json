@@ -84,7 +84,7 @@
   "上一个操作还没结束，这次点击没有生效。等它结束后再点一次。": "The previous action has not finished, so this click did nothing. Click again once it finishes.",
   "选择 PDF": "Choose PDF",
   "把 JSON 题组文件拖到这里": "Drag a JSON deck file here",
-  "JSON 或内容为 JSON 的 TXT · 最大 2 MB": "JSON, or TXT containing JSON · up to 2 MB",
+  "JSON 或内容为 JSON 的 TXT": "JSON, or TXT containing JSON",
   "校对 {0} 处": "{0} proofreading fixes",
   "校对 {0} 处#one": "{0} proofreading fix",
   "刚导入": "Just imported",

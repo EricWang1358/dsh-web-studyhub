@@ -286,7 +286,7 @@ export default function Generate({
         <EmptyState icon="file" title={ui("还没有资料")}
           description={ui("导入讲义、笔记、PDF 或网页，它们会列在这里；AI 只根据你选中的资料出题，并标出每道题的出处。")}
           primary={addSourceAction(openImport)}
-          secondary={{ label: ui("已有题目？导入 JSON 题组"), onClick: () => setGenSource("json") }} />
+          secondary={{ label: ui("已有题目？导入 JSON 题组"), iconEnd: "arrow-right", onClick: () => setGenSource("json") }} />
       ) : (
         <>
           <ModelSetupGate variant="banner" feature="generate" className="generate-gate" model={model} onOpenSettings={openSettings} />
@@ -369,17 +369,17 @@ export default function Generate({
                       onAsk={askAssist} onSettings={openSettings}
                       onPick={(item) => setGen({ ...gen, focus: appendFocus(gen.focus, item) })}
                       onApply={() => { setGen(applySuggestion(gen, assist.result)); setAssist({ ...assist, applied: true }); }} />
+                    <div className="generate-focus-bar" data-generate-focus>
+                      <p className="generate-focus-bar__text">
+                        {activeFocusCount > 0
+                          ? uiFormat("当前课程已设 {0} 个重点知识点：相关章节自动提高题量配额，重点题加深为应用 / 进阶难度。", [activeFocusCount])
+                          : ui("手上有老师划的重点图或范围？先录入重点，出题会自动提高重点占比并加深难度。")}
+                      </p>
+                      <Button variant="link" size="sm" className="sh-btn--ink" lock={busy} onClick={openFocusDialog}>
+                        {activeFocusCount > 0 ? ui("修改重点") : ui("录入重点…")}
+                      </Button>
+                    </div>
                   </FormRow>
-                  <div className="generate-focus-bar" data-generate-focus>
-                    <p className="generate-focus-bar__text">
-                      {activeFocusCount > 0
-                        ? uiFormat("当前课程已设 {0} 个重点知识点：相关章节自动提高题量配额，重点题加深为应用 / 进阶难度。", [activeFocusCount])
-                        : ui("手上有老师划的重点图或范围？先录入重点，出题会自动提高重点占比并加深难度。")}
-                    </p>
-                    <Button variant="link" size="sm" className="sh-btn--ink" lock={busy} onClick={openFocusDialog}>
-                      {activeFocusCount > 0 ? ui("修改重点") : ui("录入重点…")}
-                    </Button>
-                  </div>
                 </FormGroup>
                 <FormGroup title={ui("难度与语言")}>
                   <FormRow label={ui("难度")} data-tour="generate-difficulty">
