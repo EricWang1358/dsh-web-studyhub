@@ -225,7 +225,7 @@ export function InlineExplanationAskView({
     if (hasFollowups) return null;
     return (
       <div className="explanation-inline-ask">
-        <Button variant="quiet" size="sm" onClick={onExpand}>{ui("还有疑问？就地追问")}</Button>
+        <Button variant="quiet" size="sm" className="sh-btn--flush-start" onClick={onExpand}>{ui("还有疑问？就地追问")}</Button>
       </div>
     );
   }

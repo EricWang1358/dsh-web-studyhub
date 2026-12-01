@@ -316,8 +316,17 @@ test('#1678: at 420×860 and 界面大小 150% the short grade row stays in reac
     const reach = await gradeReach(page);
     assert.equal(reach.grades.length, 6, `${tag}: six grade buttons`);
     for (const grade of reach.grades) assert.ok(grade.hit && grade.top >= reach.barBottom && grade.bottom <= reach.vh, `${tag}: grade ${grade.grade} is wholly in the window (${JSON.stringify(reach)})`);
-    const row = await assertRowPaint(page, tag, true);
-    assert.ok(row.height <= row.vh / 5, `${tag}: the stuck row covers at most a fifth of the window (${JSON.stringify(row)})`);
+    const row = await assertRowPaint(page, tag);
+    assert.ok(row.height <= row.vh / 5, `${tag}: the short grade row covers at most a fifth of the window (${JSON.stringify(row)})`);
+    // #1969 compacted the 420px card header to 2 rows so 420×860 now fits unstuck; shrink to 420×780 to still enforce the #1678 stuck-row contract.
+    await page.setViewportSize({ width: 420, height: 780 });
+    await settledGrades(page);
+    const stuckTag = '150% 420×780';
+    const stuckReach = await gradeReach(page);
+    assert.equal(stuckReach.grades.length, 6, `${stuckTag}: six grade buttons`);
+    for (const grade of stuckReach.grades) assert.ok(grade.hit && grade.top >= stuckReach.barBottom && grade.bottom <= stuckReach.vh, `${stuckTag}: grade ${grade.grade} is wholly in the window (${JSON.stringify(stuckReach)})`);
+    const stuckRow = await assertRowPaint(page, stuckTag, true);
+    assert.ok(stuckRow.height <= stuckRow.vh / 5, `${stuckTag}: the stuck row covers at most a fifth of the window (${JSON.stringify(stuckRow)})`);
     // What the row no longer spells out on screen is still each group's name.
     for (const name of ['未达标 · 留在本题看解析', '达标']) assert.equal(await page.getByRole('group', { name, exact: true }).count(), 1, `${tag}: the group ${name} keeps its name`);
     assert.deepEqual(errors, [], `${tag}: no page errors`);
