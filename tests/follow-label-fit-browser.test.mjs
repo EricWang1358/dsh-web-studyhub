@@ -15,13 +15,17 @@ import { revealNavRow } from '../scripts/qa/nav-reveal.mjs';
    1280, 1024, 768 and 420 px, dark and light, in both languages: every control is inside the row and the window, a label sits over its own select, nothing is cut
    (the four selects say 「跟随当前会话」 / "Follow session" whole, and 模型默认 / 最低 … never end in an ellipsis), the page does not scroll sideways, and the row keeps its
    height when a value is changed. The popup of the follow option says the model and the level in full, inside the window; the closed select's tooltip has the sentence
-   on keyboard focus, and says nothing while another level is chosen. */
+   on keyboard focus, and says nothing while another level is chosen. These are DSH's words, so the row is measured on a preview with a main chat
+   (tests/helpers/chat-preview.mjs); a host with no main chat (the plain preview, the desktop) follows the model setting instead, and its own words (longer in English) are
+   measured in the same row at the widest and the narrowest width. */
 
 const ROUTE = { provider: 'cn', model: 'cn:deepseek-v4.1-flash', reasoningEffort: 'high' };
 const WORDS = {
   zh: { short: '跟随当前会话', full: '跟随当前会话 · cn:deepseek-v4.1-flash · high', tip: '跟随当前会话：现在是 cn:deepseek-v4.1-flash，推理档位 high。会话换了模型，这里也跟着换。', lowest: '最低' },
   en: { short: 'Follow session', full: 'Follow session · cn:deepseek-v4.1-flash · high', tip: 'Follows the current session: right now cn:deepseek-v4.1-flash, reasoning level high. If the session switches model, this follows it too.', lowest: 'Lowest' },
 };
+// What the two following selects say where there is no main chat to follow (ui/tasks/task-control.js, ui/EffortSelect.jsx).
+const NO_CHAT_SHORT = { zh: '跟随模型设置', en: 'Follow model setting' };
 const EFFORTS = ['effortPlanning', 'effortReview', 'effortWriting', 'effortRepair'];
 const squash = (text) => text.replace(/\s+/g, ' ').trim();
 
@@ -68,7 +72,7 @@ test('the follow-session select reads clearly and the 即时控制 row holds tog
   let browser;
   try { browser = await launchChromium(); } catch (error) { t.skip(`no Chromium to measure with: ${String(error.message).split('\n')[0]}`); return; }
   const dist = await mkdtemp(join(tmpdir(), 'study-follow-fit-dist-'));
-  await buildPreview({ outdir: dist });
+  await buildChatPreview({ outdir: dist });
   const running = await startConsole({ distDir: dist, route: ROUTE });
   try {
     await startJobs(running);
@@ -192,6 +196,32 @@ test('出题偏好 in Settings: the same select, the closed one short, the popup
       assert.equal(popup.text, words.full, `${where}: the popup says the model and the level in full`);
       assert.equal(popup.cut, false, `${where}: and is not cut`);
       assert.ok(popup.left >= -0.75 && popup.right <= popup.viewport + 0.75, `${where}: inside the window`);
+      assert.deepEqual(errors, [], where);
+      await context.close();
+    }
+  } finally { await browser.close(); await running.close(); await rm(dist, { recursive: true, force: true }); }
+});
+
+test('where there is no main chat the two following selects say 跟随模型设置 whole, and the 即时控制 row still holds together', { timeout: 600000 }, async (t) => {
+  let browser;
+  try { browser = await launchChromium(); } catch (error) { t.skip(`no Chromium to measure with: ${String(error.message).split('\n')[0]}`); return; }
+  const dist = await mkdtemp(join(tmpdir(), 'study-follow-fit-dist-'));
+  await buildPreview({ outdir: dist });
+  const running = await startConsole({ distDir: dist, route: ROUTE });
+  try {
+    await startJobs(running);
+    for (const [lang, theme, width] of [['zh', 'dark', 1280], ['zh', 'dark', 420], ['en', 'light', 1280], ['en', 'light', 420]]) {
+      const where = `${lang} ${theme} ${width}px, no main chat`;
+      const { page, context, errors } = await openConsole(browser, running, { lang, theme, width, height: 900 });
+      await until(async () => (await page.locator('.tc-row').count()) >= 2, 'the jobs in the list');
+      for (let index = 0, rows = await page.locator('.tc-row').count(); index < rows && !(await page.locator('[data-control="effortPlanning"]').count()); index++) {
+        await page.locator('.tc-row').nth(index).dispatchEvent('click');
+        await frames(page, 4);
+      }
+      await page.locator('[data-control="effortPlanning"] [role="combobox"]').waitFor({ state: 'attached' });
+      await frames(page, 6);
+      await page.waitForTimeout(500);
+      judge(await readRow(page), where, { short: NO_CHAT_SHORT[lang] });
       assert.deepEqual(errors, [], where);
       await context.close();
     }

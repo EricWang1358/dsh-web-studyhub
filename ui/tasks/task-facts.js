@@ -1,4 +1,5 @@
 import { ui, uiFormat, uiMessage } from '../i18n.js';
+import { hostWords } from '../host-copy.js';
 import { formatDateTime, formatDuration, formatElapsed, formatNumber, joinMeta } from '../format.js';
 import { formatCompactTokens } from '../../lib/token-usage.js';
 import { runForecast } from '../../lib/coverage-run.js';
@@ -277,19 +278,19 @@ export function taskFacts(job, now = Date.now()) {
  * What an audio import has asked of its providers, as ONE line (the console keeps the line's height for every audio job): the Gemini requests, free and paid, with what the
  * paid part of the transcription would cost, the free providers' counts, that this attempt asked for less than the whole (a reused transcript), and who did the text steps.
  */
-export function usageLine(job) {
+export function usageLine(job, { canChat = true } = {}) {
   const contract = contractOf(job), usage = contract.detail?.usage;
   if (taskKindOf(job) !== 'audio') return '';
   const files = contract.detail.files || [];
   const windows = contract.status === 'running' && files.some((file) => file.status === 'running' && ['proofread', 'translate'].includes(file.phase)) ? parallelNote(contract.detail.parallel?.text) : '';
   // A task that only works on text never asks the transcription service: it says what the model did, not what the service did not.
-  if (!audioCallKinds(contract.kind).includes('transcribe')) return textLine(contract, windows);
+  if (!audioCallKinds(contract.kind).includes('transcribe')) return textLine(contract, windows, canChat);
   const total = files.reduce((sum, file) => sum + (file.steps?.transcribe?.total || 0), 0);
   const reused = reuseNote(total > 0 ? { transcribe: { total, done: total, reused: files.reduce((sum, file) => sum + (file.steps?.transcribe?.reused || 0), 0) } } : undefined);
   if (!usage) return joinMeta([ui('还没有向转写服务发请求'), reused, windows]);
   const gemini = usage.gemini.free + usage.gemini.paid;
   const text = hostTextDone(contract)
-    ? ui('校对和翻译由 DSH 模型完成') : '';
+    ? ui(hostWords(canChat, '校对和翻译由 DSH 模型完成', '校对和翻译由 StudyHub 设置的生成模型完成')) : '';
   return joinMeta([gemini > 0 ? uiFormat('Gemini 请求：免费 {0} · 付费 {1}', [usage.gemini.free, usage.gemini.paid]) : '',
     gemini > 0 && usage.paidUsd > 0 ? uiFormat('转写付费约 ${0}', [usage.paidUsd]) : '',
     usage.thisRun ? uiFormat('本次：免费 {0} · 付费 {1}', [usage.thisRun.free, usage.thisRun.paid]) : gemini === 0 && usage.siliconflow + usage.groq === 0 ? ui('这次没有新发转写请求') : '',
@@ -299,9 +300,9 @@ export function usageLine(job) {
 const hostTextDone = (contract) => contract.detail.textProvider === 'host' && contract.progress.segments?.some((segment) => ['proofread', 'translate'].includes(segment.stage) && segment.done > 0);
 
 /** The request line of a task that makes no transcription: who did the text steps, the parallel windows; else what kind of work it is. */
-function textLine(contract, windows) {
+function textLine(contract, windows, canChat) {
   const host = hostTextDone(contract);
-  return joinMeta([host ? ui('文字处理由 DSH 模型完成') : '', windows]) || ui('文字处理任务');
+  return joinMeta([host ? ui(hostWords(canChat, '文字处理由 DSH 模型完成', '文字处理由 StudyHub 设置的生成模型完成')) : '', windows]) || ui('文字处理任务');
 }
 
 /** The stage segments of the progress bar: [{ stage, label, done, total }], in the order the work happens. */

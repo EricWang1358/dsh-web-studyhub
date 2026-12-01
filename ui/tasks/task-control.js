@@ -19,9 +19,10 @@ const LABELS = {
 export const controlLabel = (key) => ui(LABELS[key] || key);
 
 // The model of a run is named by its id where only the value is known (the log); the row names it as the host's catalog does.
-const optionLabel = (key, value) => key === 'model' ? (modelOfKey(value)?.model || ui('跟随设置'))
-  : ui((key.startsWith('effort') ? GENERATION_EFFORTS : STRENGTH_LABEL)[value] || value);
-const optionOf = (key, value, session) => key.startsWith('effort') && value === 'follow' ? followOption(session) : { value, label: optionLabel(key, value) };
+// A host with no conversation (canChat false) follows 模型设置, as 出题偏好 says it there (ui/EffortSelect.jsx follow 'model').
+const optionLabel = (key, value, canChat = true) => key === 'model' ? (modelOfKey(value)?.model || ui('跟随设置'))
+  : !canChat && key.startsWith('effort') && value === 'follow' ? ui('跟随模型设置') : ui((key.startsWith('effort') ? GENERATION_EFFORTS : STRENGTH_LABEL)[value] || value);
+const optionOf = (key, value, session, canChat) => canChat && key.startsWith('effort') && value === 'follow' ? followOption(session) : { value, label: optionLabel(key, value, canChat) };
 
 /* The model of THIS run (lib/job-model.js): the models the host lists (host.modelGroups, the catalog Settings' 生成模型 lists, by display name and grouped
    by provider), and first 「跟随设置」, the generation model Settings resolves (`generation`: snapshot.model, named in the popup and the tooltip). Nothing
@@ -43,9 +44,9 @@ function modelOptions(value, groups) {
 /* The level of one stage among the levels of the model in force (`efforts`: [{ id, name }], [] for a model without levels, null while unknown), through
    the one mapping of 出题偏好 (ui/EffortSelect.jsx effortSelectModel): the select shows the level really used and its tooltip says why when that is not
    the one asked for. Unknown levels keep the relative choices of the contract. */
-function effortItem(item, efforts, session) {
+function effortItem(item, efforts, session, canChat) {
   if (!Array.isArray(efforts)) return item;
-  const { options, shown, note } = effortSelectModel({ value: item.value, efforts, follow: true, session });
+  const { options, shown, note } = effortSelectModel({ value: item.value, efforts, follow: canChat ? true : 'model', session });
   const tip = note ? effortNoteText(note) : '';
   return { ...item, value: shown, options: tip ? options.map((option) => (option.value === shown ? { ...option, tip } : option)) : options };
 }
@@ -62,18 +63,19 @@ export function autoToggle(job) {
 /** The settings of a job in the order the row draws them: [{ key, label, type: 'int' | 'enum' | 'bool', value, min, max, options: [{ value, label }] }].
     `session` (snapshot.model.session) is what 「跟随当前会话」 follows (ui/follow-session.js: the option in the popup names it,
     the closed select says the short words); absent, the option says only that. `env` (the row's, all optional): `groups` (host.modelGroups) and
-    `generation` (snapshot.model) for the 模型 of a run, `efforts` (the levels of the model in force) for the levels of its stages. */
+    `generation` (snapshot.model) for the 模型 of a run, `efforts` (the levels of the model in force) for the levels of its stages; `canChat` false: no conversation to follow. */
 export function controlItems(job, session, env = {}) {
   const set = contractOf(job).actions.set;
   if (!set.available) return [];
+  const canChat = env.canChat !== false;
   return (set.settings || []).filter((setting) => !HEADER_KEYS.has(setting.key)).flatMap((setting) => {
     if (setting.type === 'model') {
       const choices = modelOptions(setting.value, env.groups);
       return choices ? [{ key: setting.key, label: controlLabel(setting.key), type: 'enum', value: setting.value, options: [followModelOption(env.generation), ...choices] }] : [];
     }
     const item = { key: setting.key, label: controlLabel(setting.key), type: setting.type, value: setting.value, min: setting.min, max: setting.max,
-      options: setting.type === 'enum' ? setting.values.map((option) => optionOf(setting.key, option, session)) : [] };
-    return [setting.key.startsWith('effort') ? effortItem(item, env.efforts, session) : item];
+      options: setting.type === 'enum' ? setting.values.map((option) => optionOf(setting.key, option, session, canChat)) : [] };
+    return [setting.key.startsWith('effort') ? effortItem(item, env.efforts, session, canChat) : item];
   });
 }
 
@@ -117,11 +119,11 @@ export function headerActions(job) {
 }
 
 /** The wording of "已生效 · 校对/翻译并发 → 4" for what a reply says is now in force. `items` (the row's controlItems) names a choice as its select does. */
-export function appliedText(applied = {}, items = []) {
+export function appliedText(applied = {}, items = [], canChat = true) {
   const shown = (key, value) => {
     const options = items.find((item) => item.key === key)?.options.flatMap((option) => option.options || [option]) || [];
     const option = options.find((item) => item.value === value);
-    return option?.triggerLabel || option?.label || optionLabel(key, value);
+    return option?.triggerLabel || option?.label || optionLabel(key, value, canChat);
   };
   const parts = Object.entries(applied).map(([key, value]) => typeof value === 'boolean' ? uiFormat('{0}：{1}', [controlLabel(key), value ? ui('开') : ui('关')])
     : uiFormat('{0} → {1}', [controlLabel(key), typeof value === 'string' ? shown(key, value) : value]));

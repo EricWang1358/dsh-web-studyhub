@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ui, uiFormat } from '../i18n.js';
+import { useStudy } from '../study-context.jsx';
+import { hasChatHost } from '../host-copy.js';
 import { Button, Checkbox, Tooltip } from '../components/index.js';
 import { formatDateTime } from '../format.js';
 import { logLines } from './call-model.js';
@@ -34,7 +36,8 @@ function warnNoticeLine(warnLines) {
 
 export default function LogPanel({ contract }) {
   const [level, setLevel] = useState('all'), [follow, setFollow] = useState(true);
-  const allLines = useMemo(() => logLines(contract, 'all'), [contract]);
+  const canChat = hasChatHost(useStudy().host);
+  const allLines = useMemo(() => logLines(contract, 'all', { canChat }), [contract, canChat]);
   const lines = useMemo(() => (level === 'all' ? allLines : allLines.filter((line) => line.level === level)), [allLines, level]);
   const warnLines = useMemo(() => allLines.filter((line) => line.level === 'warn'), [allLines]);
   const counts = useMemo(() => ({

@@ -45,8 +45,9 @@ const installSupportedPython = range => (range
   ? uiFormat('安装 Python {0}（Marker 目前支持 Python {1}–{2}），装好后点「重新检测」再重试。', [range.recommendedPython, range.minPython, range.maxPython])
   : ui('安装 Marker 支持的 Python 版本后重试。'));
 
-/** What to try next, by the code the server gave the failure. `plan`: the install plan (the Python range); `python`: the version the install ran with. */
-export function failureHint(code, { plan, python = '' } = {}) {
+/** What to try next, by the code the server gave the failure. `plan`: the install plan (the Python range); `python`: the version the install ran with; `canChat`:
+    whether this host has a main chat. */
+export function failureHint(code, { plan, python = '', canChat = true } = {}) {
   const range = rangeOf(plan);
   switch (code) {
     case 'network': return ui('换用「国内直连」的下载源，或检查网络和代理后，点「重试」。');
@@ -56,7 +57,8 @@ export function failureHint(code, { plan, python = '' } = {}) {
     case 'python-too-old': return range ? uiFormat('安装 Python {0}–{1} 后重试。', [range.minPython, range.maxPython]) : installSupportedPython(null);
     case 'python-too-new': return installSupportedPython(range);
     case 'pip-build': return recommendedOrNewer(python, range)
-      ? uiFormat('你的 Python {0} 在支持范围内，这次不是版本问题，而是本机缺少编译工具。点「发给主会话」让主会话看日志、给出办法。', [python])
+      ? uiFormat(canChat ? '你的 Python {0} 在支持范围内，这次不是版本问题，而是本机缺少编译工具。点「发给主会话」让主会话看日志、给出办法。'
+        : '你的 Python {0} 在支持范围内，这次不是版本问题，而是本机缺少编译工具。点「复制提示词」，把日志贴给外部 AI 让它给出办法。', [python])
       : installSupportedPython(range);
     case 'configure-failed': return ui('把安装位置里 venv 的 marker_single 路径填到下面的输入框，点「检测并保存」。');
     case 'cancelled': return ui('没有改动任何设置。需要时点「重试」。');

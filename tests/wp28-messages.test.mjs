@@ -43,7 +43,7 @@ test('every retrieval message a learner can see is translated, with its details 
   const found = await messages();
   assert.ok(found.length >= 10, `collected ${found.length} messages`);
   for (const message of found) assert.doesNotMatch(english(message), han, message);
-  assert.match(english(new RetrievalError('retrieval-missing', '已选择的检索工具「mcp__gone__search」现在找不到。请确认它在 DSH 里已启用，或到设置里换一个。').message), /mcp__gone__search/);
+  assert.match(english(new RetrievalError('retrieval-missing', '已选择的检索工具「mcp__gone__search」现在找不到。请确认提供它的程序（StudyHub 或 DSH）里已启用它，或到设置里换一个。').message), /mcp__gone__search/);
   assert.match(english(found.find(message => /「index」/.test(message))), /index/);
   assert.match(english(found.find(message => /写下主题/.test(message))), /[\d,]{7}/, 'the size is kept');
 });

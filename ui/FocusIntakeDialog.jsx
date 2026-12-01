@@ -9,6 +9,7 @@ import CourseField from './CourseField.jsx';
 import TopicChips from './TopicChips.jsx';
 import { splitTopics } from './course-topics.js';
 import { HandOff } from './hand-off/HandOff.jsx';
+import { hasChatHost } from './hand-off/use-hand-off.js';
 import { stageImageFiles } from './hand-off/stage-images.js';
 import { useStudy } from './study-context.jsx';
 import { useLiveEffect } from './use-async.js';
@@ -345,7 +346,11 @@ export default function FocusIntakeDialog({
     { value: 'text', label: ui('文字 / 资料提炼重点'), note: ui('粘贴划重点消息，或从已有课件提炼') },
   ];
 
-  const imageModelHint = takesPictures === true
+  // With no main chat the button only copies: nothing reaches the course until an AI that can run this computer's commands saves it, or the learner does.
+  const canChat = hasChatHost(host);
+  const imageModelHint = !canChat
+    ? ui('点「复制提示词」会把重点图片另存到设置里所选的文件夹里的 studyhub-work/focus-intake/，并复制录入提示词。复制本身不会把重点存进课程。把提示词贴给能读这台电脑文件、能运行本机命令的 AI（比如本机 CLI），它照提示词读图并存入；用网页版 AI 时把图片一起发给它，再把它整理出的重点填进「文字 / 资料提炼重点」里点「保存重点」。')
+    : takesPictures === true
     ? ui('当前主会话模型支持直接看图；图片也会同步存到工作区 studyhub-work/focus-intake/ 留档。')
     : takesPictures === false
       ? ui('当前主会话是纯文本模型（如 DeepSeek）：点「发给主会话」会把图片存到工作区 studyhub-work/focus-intake/，不会往输入框塞图片阻塞发送，由主会话调用 MinerU 或本机文字识别读取并入库。')
@@ -445,7 +450,7 @@ export default function FocusIntakeDialog({
                 )}
               </div>
 
-              <Field label={ui('补充说明（可选）')} width="full" hint={ui('告诉主会话哪些要重点记、哪些不考，或者指定课程名。')}>
+              <Field label={ui('补充说明（可选）')} width="full" hint={ui(canChat ? '告诉主会话哪些要重点记、哪些不考，或者指定课程名。' : '写清哪些要重点记、哪些不考，或者指定课程名；这段会写进提示词。')}>
                 <TextArea
                   rows={2}
                   maxLength={1200}
@@ -471,7 +476,8 @@ export default function FocusIntakeDialog({
                   shape="secondary"
                   disabled={disabled || !images.length}
                   said={takesPictures === false ? '重点图片已存到工作区。' : ''}
-                  what={ui('把重点图片存到工作区并把录入请求填进主会话输入框')}
+                  what="把重点图片存到工作区并把录入请求填进主会话输入框"
+                  copyWhat="另存重点图片，并复制录入提示词"
                   input={prepareImageHandOff}
                   onSent={(outcome) => { if (outcome === 'filled') onClose?.('handoff'); }}
                 />

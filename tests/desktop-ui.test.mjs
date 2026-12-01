@@ -425,6 +425,9 @@ test('the opening note asks the CLI to reply ready and wait, and does not also s
     assert.match(note, language === 'zh' ? /先回复一句你已经准备好，然后等我说要做什么/ : /Reply in one line that you are ready, then wait/);
     assert.doesNotMatch(note, /我想：|What I want:|留空|left blank/, `${language}: no blank-tail note to contradict "wait"`);
     assert.match(note, /study-cli\.mjs/);
+    // The terminal opens in the folder picked in Settings. The library can be a hidden folder inside it, so the note must not call it the library folder.
+    assert.match(note, language === 'zh' ? /开在我在 StudyHub 设置里选的那个文件夹里/ : /open in the folder I chose in StudyHub’s Settings/);
+    assert.doesNotMatch(note, language === 'zh' ? /开在我的学习库目录里/ : /open in my study library folder/);
     const waits = note.search(language === 'zh' ? /然后等我说要做什么/ : /then wait for me to say what to do/);
     const firstCall = note.search(/library\.context/);
     assert.ok(waits >= 0 && firstCall > waits, `${language}: the reply-ready-and-wait line comes before the library.context call`);

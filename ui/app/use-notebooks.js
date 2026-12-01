@@ -29,11 +29,13 @@ export function useNotebooks({ core, lib, nav, host, root }) {
     writeWarmNotebooks(warmKey, root, result);
     setNotebookError('');
   }), [act, refs, setNotebooks, setNotebookError, warmKey, root]);
-  const open = useCallback(async (notebook) => {
+  const openThere = useCallback(async (notebook) => {
     setError('');
-    try { await host.openWorkspaceNotebook?.(notebook.workspace); }
+    try { await host.openWorkspaceNotebook(notebook.workspace); }
     catch (failure) { setError(errorMessage(failure)); }
   }, [host, setError]);
+  // Only a host that can open another workspace offers it; without it the directory's rows are read only, never a click that does nothing.
+  const open = host?.openWorkspaceNotebook ? openThere : undefined;
   const search = useCallback((query) => call('notebook.search', { query }), [call]);
   return { notebooks: lib.state.notebooks, notebookError: lib.state.notebookError, loadNotebooks, publish: () => toggle(true), unpublish: () => toggle(false), open, search };
 }

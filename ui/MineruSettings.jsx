@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useState } from 'react';
 import { ui, uiFormat, uiMessage, errorMessage } from './i18n.js';
+import { hasChatHost, hostWords } from './host-copy.js';
 import { useInjectCss } from './shared.js';
 import { Badge, Button, Field, Hint, Icon, InlineMessage, RadioCard, SecretKeyForm, SettingsSection, TextInput, useToast } from './components/index.js';
 import MineruInstallCard from './MineruInstallCard.jsx';
@@ -30,7 +31,8 @@ const hostOf = url => {
 
 export default function MineruSettings({ initialLocal = null, initialPlan = null, initialSettings = null, initialMore = false, pickDirectory }) {
   useInjectCss(css, 'study-mineru');
-  const { call } = useStudy();
+  const { call, host } = useStudy();
+  const canChat = hasChatHost(host);
   const toast = useToast();
   const baseUrlId = useId();
   const modeGroup = useId();
@@ -171,7 +173,7 @@ export default function MineruSettings({ initialLocal = null, initialPlan = null
             saved={settings?.token} busy={!call} primary={true}
             resultText={tokenResultText}
             clearLabel={ui('清除已保存的密钥')}
-            footnote={<p className="sh-secret__note">{ui('验证只发一次不含文档的请求；密钥只保存在 DSH 主目录里，不进学习库、备份或快照。')}</p>}
+            footnote={<p className="sh-secret__note">{ui(hostWords(canChat, '验证只发一次不含文档的请求；密钥只保存在 DSH 主目录里，不进学习库、备份或快照。', '验证只发一次不含文档的请求；密钥只保存在本机 StudyHub 的设置文件夹里，不进学习库、备份或快照。'))}</p>}
             onSave={token => savePatch({ token })}
             onClear={() => savePatch({ token: '' })}
             onVerify={() => Promise.resolve(call('mineru.test', {}))} />

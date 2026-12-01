@@ -54,7 +54,7 @@ export const dailyPathArgs = (today) => practiceArgs(undefined, { fresh: false, 
  * `more` (the empty card's) waits under 其他开始方式: the home keeps one hand-off to the main chat on its surface (#1696). A handOff entry is drawn by the
  * shared 「发给主会话」 unit (ui/hand-off/), never as a link of its own; `copyLabel` is what its button says where there is no main chat and it copies.
  */
-export function buildHomePlan({ data, today, runs, runFor, activeJobs, inFocus, actions, revealActivity, revealDrafts, guidedSession }) {
+export function buildHomePlan({ data, today, runs, runFor, activeJobs, inFocus, actions, revealActivity, revealDrafts, guidedSession, host }) {
   const { start, resume, openDraft, addSource, importLibrary, generateFromSources, onCoachPractice, onWeakPoints, onCourseSettings, onAdvanceStage, onPickPages } = actions;
   const todayRun = runFor(today.scope ?? []);
   const interview = false;
@@ -107,7 +107,8 @@ export function buildHomePlan({ data, today, runs, runFor, activeJobs, inFocus, 
             // A file already in the workspace: the main chat adds it and makes a first set from it (the hand-off plan item 5; offered with or without a
             // chat: without one the message is copied).
             also: [jsonLink], more: [{ handOff: { id: 'import.file', input: { purpose: 'material', goal: 'generate', area: '学习库' }, lead: '用工作区里的文件出题：',
-              what: '让主会话把工作区里的文件加为资料，再出 10 道题；文件在输入框里用 @ 选', copyLabel: '复制「用文件出题」的话' } }] }
+              what: '让主会话把工作区里的文件加为资料，再出 10 道题；文件在输入框里用 @ 选', copyLabel: '复制「用文件出题」的话',
+              copyLead: '用这台电脑上的文件出题：', copyWhat: '复制提示词交给能读这台电脑文件的外部 AI：让它把你指定的文件加为资料，再出 10 道题' } }] }
     : null;
   const breakdown = [
     today.due && uiFormat('{0} 题到期', [today.due]),
@@ -170,7 +171,7 @@ export function buildHomePlan({ data, today, runs, runFor, activeJobs, inFocus, 
         action: { label: ui('开始第 ① 阶段'), run: () => generateFromSources(courseSources.map((source) => source.id)), disabled: false }, also: otherStarts };
     }
     return { kind: 'clear', eyebrow: ui('第 ① 阶段'), count: 0, unit: ui('题待学'),
-      detail: ui('还没有资料 · 导入，或请主会话起草'),
+      detail: ui('还没有资料 · 导入，或请主会话起草'), desktop: { detail: ui('还没有资料 · 导入，或复制提示词让外部 AI 起草') },
       action: { label: ui('开始第 ① 阶段'), run: openMethodOrImport || startPath, disabled: !openMethodOrImport }, also: otherStarts };
   };
   const viewPendingDrafts = revealDrafts || (openDraft && latestPendingDraft ? () => openDraft(latestPendingDraft) : undefined);
@@ -252,7 +253,7 @@ export function buildHomePlan({ data, today, runs, runFor, activeJobs, inFocus, 
   ];
   // Cards visible behind the top one: the stack is as thick as the day.
   plan.depth = plan.kind === 'empty' ? 0 : Math.min(2, Math.max(0, (plan.count || 0) - 1));
-  plan.methodAlt = !starter && !shownRun && Boolean(today.ahead) && methodCourse ? roundEndAlternative(data, methodCourse, { guidedSession }) : null;
+  plan.methodAlt = !starter && !shownRun && Boolean(today.ahead) && methodCourse ? roundEndAlternative(data, methodCourse, { guidedSession, wordsHost: host }) : null;
   plan.pickPages = !starter && !today.ahead && today.new > 0 && pickPagesItems.length > 0 && typeof onPickPages === 'function'
     ? {
       note: ui('还没学完全文？'),

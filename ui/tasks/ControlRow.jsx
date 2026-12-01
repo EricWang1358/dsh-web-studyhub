@@ -1,5 +1,6 @@
 import React, { useId, useState } from 'react';
 import { ui, uiFormat } from '../i18n.js';
+import { hasChatHost } from '../host-copy.js';
 import { Button, Checkbox, Icon, IconButton, Select, Tooltip } from '../components/index.js';
 import { useApp } from '../app/app-context.js';
 import { useStudyBusy } from '../study-context.jsx';
@@ -52,7 +53,8 @@ export default function ControlRow({ job }) {
   // A run's stages offer the levels of the model in force (its own choice or the generation model), as the host reports them (lib/job-model.js).
   const staged = (set.settings || []).some((setting) => setting.key.startsWith('effort'));
   const efforts = useRouteEfforts(core.call, staged ? modelInForce(job, data?.model) : null);
-  const items = controlItems(job, data?.model?.session, { groups: host?.modelGroups, generation: data?.model, efforts }), defaults = defaultsPatch(job);
+  const canChat = hasChatHost(host);
+  const items = controlItems(job, data?.model?.session, { groups: host?.modelGroups, generation: data?.model, efforts, canChat }), defaults = defaultsPatch(job);
   const saves = defaults ? Object.keys(defaults.action === 'settings' ? defaults.args.generation : defaults.args) : [];
   const ownModel = items.some((item) => item.key === 'model');
   const changesUsage = items.length > 0 && (set.settings || []).some((setting) => setting.key === 'model' || setting.key.startsWith('effort'));
@@ -61,7 +63,7 @@ export default function ControlRow({ job }) {
     setWorking(true);
     try {
       const reply = await core.call('job.control', { jobId: contract.jobId, action: 'set', patch });
-      setNote({ text: appliedText(reply?.applied, items), tone: 'success' });
+      setNote({ text: appliedText(reply?.applied, items, canChat), tone: 'success' });
       setSaved(false);
     } catch (error) { setNote({ text: failureText(error), tone: 'error' }); } finally { setWorking(false); }
   };

@@ -412,6 +412,8 @@ export default function CompanionBuildDialog({ modal, onClose }) {
                 shape="quiet"
                 className="sh-comp-build__handoff"
                 lead="想让主会话直接编排这节伴学课："
+                copyLead="想让外部 AI 直接编排这节伴学课："
+                copyWhat="复制生成这节交互伴学课的提示词，带上课程、主题与交互母版"
                 what="把课程、主题与交互母版发给主会话，让主会话设计并生成交互伴学课"
                 input={{
                   mode: 'build',

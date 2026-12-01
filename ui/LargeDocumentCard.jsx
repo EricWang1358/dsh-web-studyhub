@@ -255,7 +255,7 @@ export default function LargeDocumentCard({ reason, detail = {}, document, retri
       {!converting && <ol className="large-doc__steps">{steps.map((step, index) => <li key={index} className="large-doc__step">{step()}</li>)}</ol>}
       {converting ? <>
         <ConverterMain available={canConvert} runnable={runnable && canConvert} file={detail.file} courses={courseNames} jobs={jobs} onOpenSettings={onOpenSettings} onStarted={onConversionStarted} showOnline includeAlternatives={false} />
-        <Disclosure summary={ui('其他导入方式')} meta={ui('在线解析、发给主会话、高级工具')} className="large-doc__more large-doc__alternatives">
+        <Disclosure summary={ui('其他导入方式')} meta={ui(hasChatHost(host) ? '在线解析、发给主会话、高级工具' : '在线解析、复制提示词、高级工具')} className="large-doc__more large-doc__alternatives">
           <div className="large-doc__alternatives-body">
             <ConverterAlternatives showOnline why={reasonText(reason, detail)} file={detail.file} courses={courseNames} />
             <Disclosure summary={ui('需要整本检索时')} meta={ui('可选')} className="large-doc__more" defaultOpen={retrieval?.extension?.installed === true}>{search}</Disclosure>

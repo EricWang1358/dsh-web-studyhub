@@ -19,6 +19,7 @@ import { isHeldTask } from './tasks/task-model.js';
 import css from './mineru.css';
 import { hasContext } from './capabilities.js';
 import { useStudy } from './study-context.jsx';
+import { hasChatHost } from './hand-off/use-hand-off.js';
 import { RepeatedNote } from './RepeatedNote.jsx';
 import { CUSTOM_BOOK_LABEL, CUSTOM_BOOK_WHAT, customOffered, markCustomOffered, offersCustom } from './custom-entry.js';
 import { useCustomLink } from './custom-convert-link.js';
@@ -89,13 +90,19 @@ function PdfConvertJob({ job, send, onOpenSources, onOpenSettings, onChanged, on
   </>;
 }
 
+/* What a finished conversion says about pages whose pictures were not read: who can look at them depends on the host. */
+const unreadPicturesHint = (canChat, pages) => uiFormat(canChat ? '第 {0} 页含未识别图片，打开资料后可直接发给主会话或 agy CLI 看图。'
+  : '第 {0} 页含未识别图片，打开资料后可在阅读器复制给 agy CLI 看图。', [pageListText(pages)]);
+const skippedPicturesHint = (canChat, pages) => uiFormat(canChat ? '第 {0} 页仅含图片或没有可读文字，已跳过；打开资料后可发给主会话或 agy CLI 看图。'
+  : '第 {0} 页仅含图片或没有可读文字，已跳过；打开资料后可在阅读器复制给 agy CLI 看图。', [pageListText(pages)]);
+
 /**
  * What the 任务 console shows of a PDF conversion beyond the timeline: the 运行环境 (what does the work), the window in hand with the service's own state,
  * the pace and what is left, and the windows done and to come. The card on the page says none of this; it is the same text the card used to carry.
  */
 export function PdfDetail({ job, expandChunks, onChanged }) {
   useInjectCss(css, 'study-mineru');
-  const { refresh } = useStudy();
+  const { refresh, host } = useStudy(), canChat = hasChatHost(host);
   const running = isActiveJob(job), now = useNow(1000, { enabled: running });
   const count = job.chunk?.count || 1, index = job.chunk?.index || 0, adaptive = job.route === 'local' && !!job.local?.adaptive;
   const handleRestored = () => { onChanged?.(); refresh?.(); };
@@ -104,10 +111,10 @@ export function PdfDetail({ job, expandChunks, onChanged }) {
       {isHeldTask(job) && !running && !job.archived && <HeldEntry job={job} />}
       {job.status === 'complete' && <RepeatedNote documentId={job.documentId} repeated={job.repeated} onRestored={handleRestored} />}
       {job.status === 'complete' && Array.isArray(job.imagePages) && job.imagePages.length > 0 && (
-        <Hint as="small">{uiFormat('第 {0} 页含未识别图片，打开资料后可直接发给主会话或 agy CLI 看图。', [pageListText(job.imagePages)])}</Hint>
+        <Hint as="small">{unreadPicturesHint(canChat, job.imagePages)}</Hint>
       )}
       {job.status === 'complete' && Array.isArray(job.skippedPages) && job.skippedPages.length > 0 && (
-        <Hint as="small">{uiFormat('第 {0} 页仅含图片或没有可读文字，已跳过；打开资料后可发给主会话或 agy CLI 看图。', [pageListText(job.skippedPages)])}</Hint>
+        <Hint as="small">{skippedPicturesHint(canChat, job.skippedPages)}</Hint>
       )}
       {job.status === 'complete' && <Hint as="small" data-reconvert-hint>{ui('想先删掉识别错的文字再导入：重新选这份 PDF，在「更多设置」里打开「导入前先让我改」。已经导入的这份不会变。')}</Hint>}
       <ConversionEnvironment env={job.env} converter={job.converter} service={job.service} now={now} />
@@ -317,6 +324,7 @@ const STAGE_TEXT = { start: () => ui('启动'), 'start-service': () => ui('启�
   download: () => ui('下载结果'), merge: () => ui('合并各段'), save: () => ui('存为资料') };
 
 function HistoryRow({ row, now, working, onOpen, onShowJob, onEditHeld, onRetry, onRemove, onOpenSettings, onRestored }) {
+  const canChat = hasChatHost(useStudy().host);
   const status = row.status, finished = !!row.finishedAt && status !== 'running' && status !== 'interrupted';
   const route = row.converter === 'marker' ? 'Marker · ' + ui('本地') : row.route === 'local' ? uiFormat('本地 · {0}', [row.tier || 'mineru']) : capital(ui('云端'));
   const size = Number.isFinite(row.bytes) ? formatBytes(row.bytes) : '', pages = Number.isFinite(row.pages) ? (row.pages === 1 ? ui('1 页') : uiFormat('{0} 页', [row.pages])) : '';
@@ -349,13 +357,13 @@ function HistoryRow({ row, now, working, onOpen, onShowJob, onEditHeld, onRetry,
           : <Hint as="small">{ui('已导入的资料已被删除')}</Hint>)}
         {status === 'complete' && document?.exists && <RepeatedNote documentId={row.documentId} repeated={document.repeated} onRestored={onRestored} />}
         {status === 'complete' && (Array.isArray(row.imagePages) ? row.imagePages.length > 0 : Array.isArray(document?.imagePages) && document.imagePages.length > 0) && (
-          <Hint as="small">{uiFormat('第 {0} 页含未识别图片，打开资料后可直接发给主会话或 agy CLI 看图。', [pageListText(Array.isArray(row.imagePages) ? row.imagePages : document.imagePages)])}</Hint>
+          <Hint as="small">{unreadPicturesHint(canChat, Array.isArray(row.imagePages) ? row.imagePages : document.imagePages)}</Hint>
         )}
         {status === 'complete' && (Array.isArray(row.skippedPages) ? row.skippedPages.length > 0 : Array.isArray(document?.skippedPages) ? document.skippedPages.length > 0 : row.skippedPages > 0) && (
           <Hint as="small">{Array.isArray(row.skippedPages)
-            ? uiFormat('第 {0} 页仅含图片或没有可读文字，已跳过；打开资料后可发给主会话或 agy CLI 看图。', [pageListText(row.skippedPages)])
+            ? skippedPicturesHint(canChat, row.skippedPages)
             : Array.isArray(document?.skippedPages) && document.skippedPages.length > 0
-              ? uiFormat('第 {0} 页仅含图片或没有可读文字，已跳过；打开资料后可发给主会话或 agy CLI 看图。', [pageListText(document.skippedPages)])
+              ? skippedPicturesHint(canChat, document.skippedPages)
               : uiFormat('没有可读文字而跳过的页：{0}', [row.skippedPages])}</Hint>
         )}
         {status === 'interrupted' && <small>{ui('上次没有做完（应用被关闭，或意外中断）。')}</small>}

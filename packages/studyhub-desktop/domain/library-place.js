@@ -26,6 +26,16 @@ export function isOnSystemDrive(root, systemDrive) {
 }
 
 /**
+ * The folder the learner works in: the one they picked. The library is that folder, or the DSH plugin's `.dsh-study` inside it, and is never
+ * taken from here. As in DSH, relative paths (a page picture handed to a CLI, a recording looked up) are read from this folder, and the terminal opens in it.
+ * @param {{ root: string, pickedRoot?: string }} library
+ * @returns {string}
+ */
+export function workspaceFolderOf(library) {
+  return library.pickedRoot || library.root;
+}
+
+/**
  * Where the library lives, as the page needs it: has the learner settled it, and does it sit on the system drive.
  * The variable STUDYHUB_LIBRARY (`rootSource: 'config'`) decides the folder, so there is nothing to confirm then.
  * @param {{ confirmed: boolean, rootSource: string, root: string, systemDrive: string }} facts

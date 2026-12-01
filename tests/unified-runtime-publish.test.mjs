@@ -217,3 +217,16 @@ test('the switch generationPublish without generation does nothing: the publicat
   assert.notEqual((await rowOf(service, started.jobId)).contract.contractVersion, 2, 'not a job of the runtime');
   assert.deepEqual((await deckOf(service)).cards.map(item => item.id), ['old', 'a', 'b']);
 });
+
+test('a publication that stopped on a sample paper that is gone is published without it when its retry says so', async t => {
+  const { service, args } = await library(t, stagedModel(), RUNTIME, { draft: { editorial: { generation: { sourceIds: ['s'], kind: 'flashcard', referenceSourceIds: ['ref'] } } } });
+  const started = await service.call('draft.publish.start', args);
+  const failed = await settleJob(service, started.jobId);
+  assert.equal(failed.status, 'failed', failed.stage);
+  assert.match(failed.stage, /allowMissingReferences/);
+  const again = await settleJob(service, (await service.call('job.control', { jobId: started.jobId, action: 'retry' })).attemptId);
+  assert.equal(again.status, 'failed', 'without the switch the publication refuses as before');
+  const done = await settleJob(service, (await service.call('job.control', { jobId: again.id, action: 'retry', allowMissingReferences: true })).attemptId);
+  assert.equal(done.status, 'complete', done.stage);
+  assert.deepEqual((await deckOf(service)).cards.map(item => item.id), ['old', 'a', 'b']);
+});

@@ -1,5 +1,6 @@
 import { getUiLanguage } from '../i18n.js';
 import { composeMessage } from './message.js';
+import { sayingFor } from './say.js';
 import { bookEditPrompt } from './book.js';
 import { ingestPrompt } from './ingest.js';
 import { importFilePrompt } from './import.js';
@@ -14,6 +15,7 @@ import { guideStartPrompt } from './guide.js';
 import { mindMapPrompt, pageQuestionPrompt } from './reader.js';
 import { coursePlanPrompt } from './plan.js';
 import { guidedStartPrompt } from './guided-start.js';
+import { guidedAskPrompt } from './guided-ask.js';
 import { courseFocusPrompt } from './focus.js';
 import { customStartPrompt } from './custom.js';
 import { selfStartPrompt } from './self.js';
@@ -55,6 +57,8 @@ export const HAND_OFFS = Object.freeze({
   'course.plan': { build: (input, language) => coursePlanPrompt(input, language) },
   // AI 带学 (#549): a sentence that starts guided study, from Settings › 引导 and the empty workbench (ui/guided-study/GuidedStudyStart.jsx)
   'guided.start': { build: (input, language) => guidedStartPrompt(input, language), skill: 'study-tutor' },
+  // 请教 on the 带学 page where the main chat's box did not take the prompt: no main chat, no box, or the learner's words in it (ui/guided-study/GuidedStudyWorkbench.jsx)
+  'guided.ask': { build: (input, language) => guidedAskPrompt(input, language) },
   // 录入重点（含只有重点截图 / 照片）: staged under studyhub-work/focus-intake/ for both vision and text-only models (ui/FocusIntakeDialog.jsx)
   'course.focus': { build: (input, language) => courseFocusPrompt(input, language), skill: 'study-import' },
   // 深度定制: the interview that decides what is made of a big book, from a long document's row and the review book's 更多 (ui/custom-entry.js)
@@ -97,7 +101,9 @@ export function handOffText(id, input = {}, language = getUiLanguage()) {
 
 /** One entry's whole message (handOffText of a registered id; the tests compose made-up entries with it). A builder that returns text is its sentence. */
 export function composeHandOff(entry, input = {}, language = getUiLanguage()) {
-  const built = entry.build(input ?? {}, language);
-  const message = typeof built === 'string' ? { ask: built } : built;
-  return composeMessage(message, { skill: entry.skill, tail: entry.tail ?? null, language });
+  return sayingFor(input?.host, () => {
+    const built = entry.build(input ?? {}, language);
+    const message = typeof built === 'string' ? { ask: built } : built;
+    return composeMessage(message, { skill: entry.skill, tail: entry.tail ?? null, language });
+  });
 }

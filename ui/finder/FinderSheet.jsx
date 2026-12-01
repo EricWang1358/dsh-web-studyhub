@@ -61,10 +61,10 @@ function HighlightedSnippet({ snippet, query }) {
 }
 
 /** One result row. The 「带我去」 button is drawn for every reachable row and only shown on the selected one and on hover (a per-row action, DESIGN.md Restraint). */
-function Row({ entry, domId, active, query = '', onSelect, onGo }) {
+function Row({ entry, domId, active, query = '', canChat = true, onSelect, onGo }) {
   const isLibrary = entry.kind === 'library';
   const isContent = entry.kind === 'content';
-  const tags = (isLibrary || isContent) ? [] : entryTags(entry, ui);
+  const tags = (isLibrary || isContent) ? [] : entryTags(entry, ui, { canChat });
   const crumbs = isContent
     ? contentCrumbs(entry)
     : isLibrary
@@ -113,10 +113,8 @@ export default function FinderSheet({ data, entries = FINDER_ENTRIES, initialVie
   const browsing = !termsOnly && !hasQuery;
   const eligibleForContent = !termsOnly && shouldSearchContent(query);
   const canChat = services?.host?.capabilities?.chat !== false;
-  const marked = useMemo(() => {
-    if (termsOnly) return entries.filter((entry) => entry.kind === 'term' && (canChat || !entry.needs?.chat));
-    return withAvailability(entries, data, { canChat });
-  }, [termsOnly, entries, data, canChat]);
+  const marked = useMemo(() => withAvailability(termsOnly ? entries.filter((entry) => entry.kind === 'term') : entries, data, { canChat }),
+    [termsOnly, entries, data, canChat]);
   const found = useMemo(() => searchFeatures(marked, query, { translate: ui }), [marked, query]);
   const libraryHits = useMemo(() => (hasQuery && !termsOnly ? searchLibraryHits(data, query) : []), [hasQuery, termsOnly, data, query]);
   const shownContentHits = eligibleForContent ? contentHits : [];
@@ -202,7 +200,7 @@ export default function FinderSheet({ data, entries = FINDER_ENTRIES, initialVie
     input.current?.focus();
   };
   const row = (entry, slotKey = entry.id) => (
-    <Row key={slotKey} entry={entry} domId={domId(slotKey)} active={slotKey === active} query={query} onSelect={() => setSelected(slotKey)} onGo={go} />
+    <Row key={slotKey} entry={entry} domId={domId(slotKey)} active={slotKey === active} query={query} canChat={canChat} onSelect={() => setSelected(slotKey)} onGo={go} />
   );
   const totalMatches = found.length + libraryHits.length + shownContentHits.length;
   const searchLabel = termsOnly ? ui('搜索名词') : ui('搜索功能');

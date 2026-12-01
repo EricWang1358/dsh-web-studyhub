@@ -43,7 +43,7 @@ export default function CompanionViewer({ modal, onClose, inlinePractice = null 
   const refresh = app?.core?.refresh;
   const appTheme = app?.shell?.resolvedTheme;
   const undoable = useUndoable();
-  const { send } = useHandOff();
+  const { send, canChat } = useHandOff();
 
   const companionId = modal?.id || modal?.companionId;
   const isPreview = Boolean(modal?.preview || companionId === 'sample-geography-sea-breeze');
@@ -943,7 +943,7 @@ export default function CompanionViewer({ modal, onClose, inlinePractice = null 
                   />
                   <div className="sh-comp-foot__actions">
                     <Button size="sm" variant="primary" busy={asking} onClick={handleAskTutor}>{ui('当场讲透')}</Button>
-                    <Button size="sm" variant="secondary" onClick={handleSendMainChat}>{ui('发给主会话深挖')}</Button>
+                    <Button size="sm" variant="secondary" icon={canChat ? undefined : 'copy'} onClick={handleSendMainChat}>{ui(canChat ? '发给主会话深挖' : '复制深挖提示词')}</Button>
                   </div>
                   {askError && <InlineMessage tone="error">{askError}</InlineMessage>}
                   {tutorReply && (
