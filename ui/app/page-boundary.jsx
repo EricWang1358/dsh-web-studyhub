@@ -2,6 +2,7 @@ import React from 'react';
 import { ui } from '../i18n.js';
 import { CrashFallback } from '../components/index.js';
 import { DiagnosticContext } from '../components/diagnostic-context.js';
+import { logError } from '../diagnostic-log.js';
 import { normalizeThrownError } from '../runtime-errors.js';
 
 /**
@@ -19,7 +20,19 @@ export class PageBoundary extends React.Component {
     return { hasError: true, error: normalizeThrownError(error).error };
   }
   componentDidCatch(error) {
-    console.error('[study-workspace] page render failed:', error);
+    const normalized = normalizeThrownError(error);
+    let errorRequestId;
+    try { errorRequestId = error?.requestId; } catch { errorRequestId = undefined; }
+    logError({
+      module: 'ui/page-boundary',
+      requestId: this.props?.requestId || errorRequestId,
+      message: '[study-workspace] page render failed:',
+      error: normalized.error,
+      meta: {
+        boundary: this.props?.boundary || 'PageBoundary',
+        ...(this.props?.page ? { page: this.props.page } : {}),
+      },
+    });
   }
   render() {
     const { hasError, error } = this.state;

@@ -4,6 +4,7 @@ import { basename, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { englishOnDemand, stylesheetsAsText } from '../../../scripts/build.mjs';
 import { shimJsxRuntime } from '../../../scripts/host-react.mjs';
+import { productionLogStripOptions } from '../../../scripts/production-log-strip.mjs';
 import { uiBuildDefine } from '../../../scripts/ui-build-marker.mjs';
 
 const desktopRoot = fileURLToPath(new URL('../', import.meta.url));
@@ -81,6 +82,7 @@ export async function buildDesktopUi({
     format: 'esm',
     platform: 'browser',
     minify: production,
+    ...productionLogStripOptions(production),
     metafile: true,
     nodePaths: [join(desktopRoot, 'node_modules'), join(repoRoot, 'node_modules')],
     plugins: [shimJsxRuntime, englishOnDemand, stylesheetsAsText],

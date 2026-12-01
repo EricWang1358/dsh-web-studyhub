@@ -2,6 +2,7 @@ import React from "react";
 import { getUiLanguage, ui } from "../i18n.js";
 import { diagnosticText } from "../diagnostics.js";
 import { CrashFallback, Disclosure, InlineMessage } from "../components/index.js";
+import { logError } from "../diagnostic-log.js";
 import { installRuntimeErrorGuard, normalizeThrownError, safeErrorDetail } from "../runtime-errors.js";
 
 // One render error anywhere in App would otherwise blank the whole study tab;
@@ -19,7 +20,18 @@ export default class StudyBoundary extends React.Component {
   }
   componentDidCatch(error) {
     const normalized = normalizeThrownError(error);
-    console.error("[study-workspace] render failed:", normalized.error);
+    let errorRequestId;
+    try { errorRequestId = error?.requestId; } catch { errorRequestId = undefined; }
+    logError({
+      module: "ui/study-boundary",
+      requestId: this.props?.requestId || errorRequestId,
+      message: "[study-workspace] render failed:",
+      error: normalized.error,
+      meta: {
+        boundary: this.props?.boundary || "StudyBoundary",
+        ...(this.props?.page ? { page: this.props.page } : {}),
+      },
+    });
   }
   componentDidMount() {
     this._unmounted = false;
