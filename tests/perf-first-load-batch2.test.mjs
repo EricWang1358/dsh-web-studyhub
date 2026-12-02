@@ -20,16 +20,33 @@ function deepFreeze(value) {
   return value;
 }
 
-function minMs(fn, runs = 5) {
-  fn(); // warm-up
-  let best = Infinity;
+function measureScaling(fn1, fn4, runs = 5) {
+  fn1(); // warm-up
+  fn4();
+  // Use high-resolution performance.now() rather than process.cpuUsage()
+  // (Windows GetProcessTimes ticks in 15.625ms quanta, quantizing fast runs to 0ms).
+  const probeStart = performance.now();
+  fn1();
+  const probeMs = performance.now() - probeStart;
+  const iters = probeMs > 0 ? Math.min(20, Math.max(1, Math.ceil(8 / probeMs))) : 10;
+
+  let best1 = Infinity;
+  let best4 = Infinity;
   for (let i = 0; i < runs; i++) {
-    const start = process.cpuUsage();
-    fn();
-    const diff = process.cpuUsage(start);
-    best = Math.min(best, (diff.user + diff.system) / 1000);
+    const runOne = (fn) => {
+      const t0 = performance.now();
+      for (let k = 0; k < iters; k++) fn();
+      return performance.now() - t0;
+    };
+    if (i % 2 === 0) {
+      best1 = Math.min(best1, runOne(fn1));
+      best4 = Math.min(best4, runOne(fn4));
+    } else {
+      best4 = Math.min(best4, runOne(fn4));
+      best1 = Math.min(best1, runOne(fn1));
+    }
   }
-  return best;
+  return { t1: best1, t4: best4, ratio: best4 / Math.max(best1, 0.5) };
 }
 
 // ---------------------------------------------------------------------------
@@ -488,9 +505,7 @@ test("courseExamByName scales sub-quadratically across 1x vs 4x course hierarchi
   assert.equal(run(w1), 30);
   assert.equal(run(w4), 120);
 
-  const t1 = minMs(() => run(w1));
-  const t4 = minMs(() => run(w4));
-  const ratio = t4 / Math.max(t1, 1);
+  const { t1, t4, ratio } = measureScaling(() => run(w1), () => run(w4));
   assert.ok(ratio < 14, `expected sub-quadratic scaling for 4x courseExamByName, got ${ratio.toFixed(2)}x (1x=${t1.toFixed(2)}ms, 4x=${t4.toFixed(2)}ms)`);
 });
 
@@ -555,9 +570,7 @@ test("dailyPlan scales linearly across 1x vs 4x non-current course workloads", (
   assert.equal(p1.elsewhere, 15 * 17);
   assert.equal(p4.elsewhere, 60 * 17);
 
-  const t1 = minMs(() => dailyPlan(s1, { now: NOW }));
-  const t4 = minMs(() => dailyPlan(s4, { now: NOW }));
-  const ratio = t4 / Math.max(t1, 1);
+  const { t1, t4, ratio } = measureScaling(() => dailyPlan(s1, { now: NOW }), () => dailyPlan(s4, { now: NOW }));
   assert.ok(ratio < 10, `expected linear scaling for 4x dailyPlan, got ${ratio.toFixed(2)}x (1x=${t1.toFixed(2)}ms, 4x=${t4.toFixed(2)}ms)`);
 });
 
@@ -640,9 +653,10 @@ test("skeletonSummary scales linearly across 1x vs 4x skeletons and decks on bot
     assert.equal(run(w4)[0].cardRefs.length, 2);
 
     const repeats = frozen ? 50 : 10;
-    const t1 = minMs(() => { for (let r = 0; r < repeats; r++) run(w1); });
-    const t4 = minMs(() => { for (let r = 0; r < repeats; r++) run(w4); });
-    const ratio = t4 / Math.max(t1, 1);
+    const { t1, t4, ratio } = measureScaling(
+      () => { for (let r = 0; r < repeats; r++) run(w1); },
+      () => { for (let r = 0; r < repeats; r++) run(w4); },
+    );
     assert.ok(
       ratio < 9,
       `expected sub-quadratic scaling for 4x skeletonSummary (frozen=${frozen}), got ${ratio.toFixed(2)}x (1x=${t1.toFixed(2)}ms, 4x=${t4.toFixed(2)}ms)`,
