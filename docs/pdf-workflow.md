@@ -45,7 +45,7 @@ If you prefer not to install a local conversion engine, or want to convert a PDF
 
 The list comes from the converter catalogue in `lib/large-documents.js`, the same one the import hub, the Generate page and Settings use.
 
-These links are separate from the optional [MinerU official API](mineru-conversion.md#optional-the-mineru-official-api-uploads-the-pdf) route inside StudyHub: there StudyHub itself uploads the PDF with your own token, and only after you turn it on in **Settings › PDF conversion (MinerU)** and confirm the first upload.
+These links are separate from the optional [MinerU official API](mineru-conversion.md#optional-the-mineru-official-api-uploads-the-pdf) route inside StudyHub: there StudyHub itself uploads the PDF with your own token, and only after you turn it on in **Settings › Material parsing and retrieval › PDF conversion (MinerU)** and confirm the first upload.
 
 ### How to import after conversion
 
@@ -60,8 +60,8 @@ These links are separate from the optional [MinerU official API](mineru-conversi
 
 1. Open **Create deck** › **Generate from sources**.
 2. Under **01 / Choose sources**, tick the PDF. To leave out the cover, the contents or pages of diagrams, click **Choose pages** and untick them.
-3. Under **02 / Study format**, choose **Question type**, **Question count**, **Difficulty** and **Language**.
-4. Optional: under **What would you like to practise?**, write the topic. Under **More options**, give a **Deck name (optional)**.
+3. Under **02 / Study format**, choose **Question type**, **How questions are written**, and **Course for the new deck**.
+4. Optional: open **More options** to set **Coverage strength** (or custom question count), **What would you like to practise?**, **Difficulty**, **Language**, **Deck name (optional)** and **Customise**.
 5. Click **Generate & check deck**. The job runs in the background. If another job is running, the button reads **Add to generation queue** and the new job waits its turn.
 6. When the draft is ready, check it and publish it from **Review and publish**.
 
@@ -76,11 +76,11 @@ Notes on the options:
 - First, StudyHub picks knowledge points from the selected pages, each with a verbatim passage. For each batch it then prepares the answers, writes the questions with a self-check and runs **one independent review**.
 - Only questions that pass the review are kept. Rejected candidates are recorded with their reasons.
 - Wording-only flagged cards get one bounded automatic rewrite and re-review (and optional suggestion rewrites when enabled), and shortfalls can run up to 2 automatic fill rounds by default (0–4 in settings); manual **Send for background repair** remains a separate step that you request later.
-- Each model call may take up to 10 minutes. A task may run for its time budget, 20 minutes by default (5–180); a coverage plan has it for each round and no limit as a whole. Time spent waiting in the queue does not count. When the budget runs out, the accepted questions are kept.
+- Each model call may take up to 10 minutes. A task may run for its time budget, 20 minutes by default (5–180) (or 0 for no limit); a coverage plan has it for each round and no limit as a whole. Time spent waiting in the queue does not count. When the budget runs out, the accepted questions are kept.
 - Restarting DeepSeek Harness (DSH) interrupts unfinished jobs. A saved draft that does not cover all of its material can be completed with its **Add questions for the uncovered parts** button: a new model task uses the same sources, covers the sections that have no question and keeps the accepted questions. An old model conversation is not resumed.
 - Existing questions are never rewritten because the extraction or StudyHub changed.
 
-Change questions per batch, parallel batches and the task time budget in **Settings › Question defaults**. New tasks use saved defaults; continuing a draft keeps its original choices. See [Generation pace](generation-agents-sidebar.md#what-a-generation-task-does).
+Change questions per batch, parallel batches and the task time budget in **Settings › Question and note preferences › Question defaults**. New tasks use saved defaults; continuing a draft keeps its original choices. See [Generation pace](generation-agents-sidebar.md#what-a-generation-task-does).
 
 The full pipeline is in [Question generation and quality checks](assessment-quality.md).
 

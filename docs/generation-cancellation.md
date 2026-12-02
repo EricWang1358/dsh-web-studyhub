@@ -28,7 +28,7 @@ If another window edits the draft during the job, its optimistic version check s
 of overwriting that edit. Older drafts without stored generation settings need
 a new generation request.
 
-Each job has an execution budget, starting when its queue slot opens: **Time budget per round (minutes)** in Settings, 20 by default (5–180).
+Each job has an execution budget, starting when its queue slot opens: **Time budget per round (minutes)** in Settings, 20 by default (5–180) (or 0 for no limit).
 A plain task has it for the whole task; a coverage plan has it for each round and no limit as a whole. Time held in the queue after a model error does not count.
 A selection run and a background draft repair have a fixed 20 minutes.
 The existing 10-minute per-phase bound also applies. Reaching the job budget

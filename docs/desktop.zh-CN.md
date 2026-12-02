@@ -13,7 +13,7 @@
 | `StudyHub-Desktop-<version>-win-x64-setup.exe` | **推荐**（绝大多数 Windows 10 / 11 用户） | 当前用户（`currentUser`）安装器，**无需管理员权限（零 UAC 弹窗）**，支持**应用内一键自动更新**（含 Ed25519 签名校验与自动重启），内置 Windows 10 的 WebView2 引导程序。 |
 | `StudyHub-Desktop-<version>-win-x64.msi` | 需要传统 MSI 部署的用户 | 标准 Windows Installer（`.msi`），提供开始菜单快捷方式、控制面板卸载入口和 WebView2 引导程序。 |
 | `StudyHub-Desktop-<version>-win-x64.zip` | 绿色便携 / 免安装使用 | 解压到任意可写目录，双击 `StudyHub.exe` 即可运行。**不会**自动安装 WebView2。 |
-| `StudyHub-Desktop-Retrieval-<version>-win-x64.zip` | 可选大文档检索扩展包 | 预构建的 Windows x64 本地检索服务组件（附带 `SHA256SUMS-Desktop-Retrieval-<version>.txt`）。在应用内 **「设置 › 检索扩展」** 一键下载安装，无需手动解压。 |
+| `StudyHub-Desktop-Retrieval-<version>-win-x64.zip` | 可选大文档检索扩展包 | 预构建的 Windows x64 本地检索服务组件（附带 `SHA256SUMS-Desktop-Retrieval-<version>.txt`）。在应用内 **「设置 › 资料解析与检索扩展 › 检索扩展」** 一键下载安装，无需手动解压。 |
 
 ### 方式一：使用 `Setup.exe` 安装器（推荐，支持应用内一键自动更新）
 
@@ -142,8 +142,8 @@ API Key 仅保存在本机桌面配置目录中，绝不会写入你的学习库
 
 桌面版采用自动复用与独立安装结合的方案：
 
-- **已装 DSH 检索扩展时自动复用**：如果这台电脑的 DSH 里已经装过 StudyHub 检索扩展，桌面版会自动识别并直接复用（只读复用，绝不会改动或删除 DSH 目录里的任何文件）。如果需要与 DSH 完全解耦，也可以在 **「设置 › 检索扩展」** 里点击**「独立安装到桌面版」**。
-- **零门槛一键独立安装**：打开 **「设置 › 检索扩展」**，点击**「安装检索扩展」**。桌面版会自动从对应版本的 GitHub 发布页下载预构建的 `StudyHub-Desktop-Retrieval-<version>-win-x64.zip`，先按 `SHA256SUMS-Desktop-Retrieval-<version>.txt` 严格校验 SHA-256，再解压到 `%LOCALAPPDATA%\StudyHub\tools\retrieval` 并自动拉起本地检索服务。
+- **已装 DSH 检索扩展时自动复用**：如果这台电脑的 DSH 里已经装过 StudyHub 检索扩展，桌面版会自动识别并直接复用（只读复用，绝不会改动或删除 DSH 目录里的任何文件）。如果需要与 DSH 完全解耦，也可以在 **「设置 › 资料解析与检索扩展 › 检索扩展」** 里点击**「独立安装到桌面版」**。
+- **零门槛一键独立安装**：打开 **「设置 › 资料解析与检索扩展 › 检索扩展」**，点击**「安装检索扩展」**。桌面版会自动从对应版本的 GitHub 发布页下载预构建的 `StudyHub-Desktop-Retrieval-<version>-win-x64.zip`，先按 `SHA256SUMS-Desktop-Retrieval-<version>.txt` 严格校验 SHA-256，再解压到 `%LOCALAPPDATA%\StudyHub\tools\retrieval` 并自动拉起本地检索服务。
 - **与 DSH 共用索引和检索模型目录**：桌面版与 DSH 插件版共用 `<DSH home>\study\retrieval`（默认 `%USERPROFILE%\.dsh\study\retrieval`）保存 LanceDB 索引与下载好的向量模型。两边已建好的索引和模型直接互通，写入索引时通过跨进程文件锁协调，避免同时建索引损坏数据。
 - **即时热重启，无需重启应用**：安装、更新、卸载扩展，修改模型下载地址（`HF_ENDPOINT`），或点击**「修复索引」**时，桌面版只会重启后台检索子进程并立即生效，无需重启 StudyHub 桌面版。
 
@@ -151,7 +151,7 @@ API Key 仅保存在本机桌面配置目录中，绝不会写入你的学习库
 
 | 功能 | DSH 插件版 | StudyHub 桌面版 |
 | --- | --- | --- |
-| 运行前提 | 需要先安装 DSH 桌面版或网页版 | 独立 `.msi` 或 `.zip`（内置 Node.js 22） |
+| 运行前提 | 需要先安装 DSH 桌面版或网页版 | 独立 `Setup.exe`、`.msi` 或 `.zip`（内置 Node.js 22） |
 | 模型配置 | 复用 DSH 里配好的模型 | 内置 API Key 预设 + 自动检测 `agy` / `codex` CLI |
 | 大文档检索扩展 | 通过 DSH 插件管理安装（通常需重启 DSH） | 自动复用 DSH 扩展或在设置中一键独立安装（后台热重启，无需重启应用） |
 | 选择学习库文件夹 | DSH 工作区 / 路径选择 | Windows 原生文件夹选择器 |

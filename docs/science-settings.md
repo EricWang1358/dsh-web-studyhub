@@ -2,7 +2,7 @@
 
 [中文](science-settings.zh-CN.md)
 
-In **Settings › Formulas, images and calculation tools**, adjust formula scale (75%–200%), display-formula alignment, maximum image height, image captions and card-image enlargement. Changes take effect immediately, stay saved per browser independently of your reading font size, and can be reset to defaults in one click.
+In **Settings › Interface › Formulas, images and calculation tools**, adjust formula scale (75%–200%), display-formula alignment, maximum image height, image captions and card-image enlargement. Changes take effect immediately, stay saved per browser independently of your reading font size, and can be reset to defaults in one click.
 
 Local image insertion, automatic chemical balancing and algebraic identity proving each have their own switch. Turning a tool off hides its entry without deleting content you already saved.
 

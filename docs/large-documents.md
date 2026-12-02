@@ -10,12 +10,12 @@ StudyHub reads a PDF's text layer, saves it page by page and sends the pages you
 
 What you install yourself and what StudyHub does:
 
-- StudyHub installs MinerU on this computer only when you click **One-click install** (Settings › PDF conversion, or right in the import dialog). Everything goes into one folder, not on the system drive by default: see [Convert a PDF with MinerU](mineru-conversion.md#one-click-install).
+- StudyHub installs MinerU on this computer only when you click **One-click install** (Settings › Material parsing and retrieval › PDF conversion (MinerU), or right in the import dialog). Everything goes into one folder, not on the system drive by default: see [Convert a PDF with MinerU](mineru-conversion.md#one-click-install).
 - The search extension is installed only when you click **Install the search extension**.
 - The manual tools (MinerU desktop client, Docling, RAGFlow, a hand-configured search server) are yours to install and run.
 - StudyHub says a search tool is available only when DeepSeek Harness (DSH) reports it.
 
-**PDFs are converted on this computer by default.** The MinerU official API is an optional route: it needs your own token and uploads the PDF, and only after you turn it on in **Settings › PDF conversion (MinerU)** and confirm the first upload ([details](mineru-conversion.md#optional-the-mineru-official-api-uploads-the-pdf)). The desktop client is currently reported unavailable; it remains an advanced option for when it recovers.
+**PDFs are converted on this computer by default.** The MinerU official API is an optional route: it needs your own token and uploads the PDF, and only after you turn it on in **Settings › Material parsing and retrieval › PDF conversion (MinerU)** and confirm the first upload ([details](mineru-conversion.md#optional-the-mineru-official-api-uploads-the-pdf)). The desktop client is currently reported unavailable; it remains an advanced option for when it recovers.
 
 
 ## When StudyHub suggests this
@@ -37,7 +37,7 @@ A converted book has no page or character limit on import; only the file size co
 3. **Choose chapters.** In **Create deck**, find the book in the source list, click **Choose chapters** and tick the chapters to study. A chapter is a group of pages; **Choose by page instead** is still there.
    For the review book, **Customize in depth** lets the main chat name the chapters before anything is organised: the first build reads, organises and writes only those chapters' pages, lists the others as **Not built**, and a later chapter is added without paying for the first ones again (see **By chapters, before any outline** in the review book guide, `docs/review-book.md` in the repository).
 4. **Search the whole book (optional).**
-   1. Click **Install the search extension**, on the card or in **Settings › Search extension**.
+   1. Click **Install the search extension**, on the card or in **Settings › Material parsing and retrieval › Search extension**.
    2. Click **Build the search index for this course**.
    3. Write the topic under **What would you like to practise?**.
 
@@ -67,7 +67,7 @@ When a selection is too big to generate well in one go (more than 150,000 charac
 
 ## The search extension (one click)
 
-**Install the search extension** is in **Settings › Search extension** and on the **Large textbooks** card. You edit no file, type no command and install no Node, Python or Docker.
+**Install the search extension** is in **Settings › Material parsing and retrieval › Search extension** and on the **Large textbooks** card. You edit no file, type no command and install no Node, Python or Docker.
 
 - **What it is.** A small companion bundle, `@ericwang1358/studyhub-retrieval`, published as a release asset of the same StudyHub version (`ericwang1358-studyhub-retrieval-<version>.tgz`, with its SHA-256 in `SHA256SUMS-<version>.txt`). It holds one DSH plugin that mounts DSH's own MCP client for the local search server [mcp-local-rag](https://github.com/shinpr/mcp-local-rag) (MIT, pinned to an exact version), which is the bundle's npm dependency.
 - **How it installs.** The same way StudyHub updates itself:
@@ -83,10 +83,10 @@ When a selection is too big to generate well in one go (more than 150,000 charac
   - The build runs in the background, with progress and a **Stop** button. What was built is kept, and the next build continues from there.
   - The build is a job in **Jobs** (**Build search index · course**): pages done out of all of them, that it runs on this computer without AI, **Stop**, the reason when it stops and what it added at the end. **View in Jobs** beside the progress opens it. Within one running StudyHub, starting again while a build runs shows that build instead of a second one; restart DSH after updating StudyHub, because a copy of the old version still loaded does not see the new one's build. Just after DSH restarts, before a conversation is open again, there is no session to own a task: the build then runs the original way, with its progress and **Stop** in Settings but not in **Jobs**.
   - Each document on **Sources** and in the **Create deck** source list shows its index state: **Not indexed yet**, **Building the index**, **Index partly built**, **Index needs an update** (pages edited since), **Index format upgrade needed** (content unchanged, storage format upgraded), or **Index built**, with page counts.
-  - Where to build it: a badge that is partly built, out of date or missing has **Build index** beside it (**Install extension** when the search extension is not installed yet), and a line by the list says how many materials are not finished (above the list on the Sources page, beside **Add source** under it on Create deck). Both open **Settings › Search extension** with the course of that material already chosen; nothing is built until you press **Build the search index for this course** there.
+  - Where to build it: a badge that is partly built, out of date or missing has **Build index** beside it (**Install extension** when the search extension is not installed yet), and a line by the list says how many materials are not finished (above the list on the Sources page, beside **Add source** under it on Create deck). Both open **Settings › Material parsing and retrieval › Search extension** with the course of that material already chosen; nothing is built until you press **Build the search index for this course** there.
   - The first build downloads the embedding model: about 90 MB, once, according to the server's documentation. The page tells you before you start. After that it works offline.
 - **Search quality.** The server's default model is aimed at English. Chinese textbooks can still be searched, since it adds keyword matching, but semantic matching is weaker. The project documents no multilingual model, so StudyHub bundles and recommends none.
-- **If the model cannot be downloaded.** The server's documentation describes `HF_ENDPOINT` for a download address other than the default. **Settings › Search extension** › **Advanced** › **Model download address** stores one (https only), and the extension passes it on when DSH starts it, so a change needs a DSH restart. No mirror address is suggested: the project documents the variable, not a mirror.
+- **If the model cannot be downloaded.** The server's documentation describes `HF_ENDPOINT` for a download address other than the default. **Settings › Material parsing and retrieval › Search extension** › **Advanced** › **Model download address** stores one (https only), and the extension passes it on when DSH starts it, so a change needs a DSH restart. No mirror address is suggested: the project documents the variable, not a mirror.
 - **Where things live.**
   - Index and model cache: `<DSH home>/study/retrieval`
   - What StudyHub indexed: `<DSH home>/study/retrieval/manifests`
@@ -95,7 +95,7 @@ When a selection is too big to generate well in one go (more than 150,000 charac
   **Uninstall the search extension** removes the bundle and keeps all of these, so a reinstall can use them again.
 - **Choosing it.** Once an index exists, the extension is used automatically, unless you chose another search tool yourself.
 
-The **Learning flow** page uses the same search to find the topics whose cards cite the pages that match your goal. The **Study coach** needs no search: its evidence is already limited to the text around each card's own citations, so it never sends a whole document.
+The retired **Learning flow** page (now read-only history) used the same search to find the topics whose cards cite the pages that match your goal. The **Study coach** needs no search: its evidence is already limited to the text around each card's own citations, so it never sends a whole document.
 
 ## Recommended converters
 
@@ -127,7 +127,7 @@ The last column lists China-hosted pages, the model hub ModelScope and registry 
 
 StudyHub reaches search tools through DSH. DSH's MCP client registers every tool of a configured MCP server as `mcp__<server>__<tool>`, and StudyHub lists the ones that look like search tools: a text argument, and *search*, *query*, *retrieve*, *find*, *lookup*, *recall* or *rag* in the name or description.
 
-To choose one, open **Settings › Search extension** › **Advanced** and pick it under **Search with**. **Test** runs it once and reports how many passages matched pages of your material.
+To choose one, open **Settings › Material parsing and retrieval › Search extension** › **Advanced** and pick it under **Search with**. **Test** runs it once and reports how many passages matched pages of your material.
 
 | Tool | Licence | Needs | Notes |
 |---|---|---|---|

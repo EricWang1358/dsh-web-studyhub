@@ -3,8 +3,11 @@ import { Button } from './components/Button.jsx';
 import { InlineMessage } from './components/Feedback.jsx';
 import { ui } from './i18n.js';
 import { localImageMarkdown } from './local-study-image.js';
+import css from './local-image-picker.css';
+import { useInjectCss } from './shared.js';
 
 export default function LocalImagePicker({ onInsert, disabled = false }) {
+  useInjectCss(css, 'study-local-image-picker');
   const input = useRef(null), active = useRef(true), pending = useRef(false), disabledRef = useRef(disabled), insertRef = useRef(onInsert), generation = useRef(0);
   disabledRef.current = disabled;
   insertRef.current = onInsert;
