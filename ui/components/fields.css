@@ -35,12 +35,13 @@
     .sh-input:focus-visible { outline: 2px solid var(--accent-soft); outline-offset: -1px; }
     .sh-input:disabled { opacity: 0.5; cursor: default; }
     .sh-input[aria-invalid="true"] { border-color: var(--bad); }
+    .sh-input--sm { max-width: 14rem; }
     & textarea.sh-input { resize: vertical; }
     .sh-number { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
     .sh-number .sh-input { flex: 1 1 0; width: auto; }
     .sh-number__suffix { flex: none; color: var(--text-muted); font-size: var(--fs-sm); }
     /* ── Checkbox / Switch rows ────────────────────────────────────────── */
-    .sh-check { position: relative; display: flex; flex-direction: row; align-items: flex-start; gap: var(--space-3); min-width: 0; margin: 0; color: var(--text); font-size: var(--fs-sm); line-height: var(--lh-snug); cursor: pointer; }
+    .sh-check { position: relative; display: flex; flex-direction: row; align-items: flex-start; gap: var(--space-3); max-width: var(--hint-measure, none); min-width: 0; margin: 0; color: var(--text); font-size: var(--fs-sm); line-height: var(--lh-snug); cursor: pointer; }
     .sh-check.is-disabled { cursor: default; opacity: 0.6; }
     .sh-check__input:focus-visible { outline: 2px solid var(--accent-soft); outline-offset: 2px; }
     /* The check is drawn from the tokens (#566), not left to the browser: a native box follows color-scheme only where the engine
@@ -71,7 +72,7 @@
     .sh-check__text { display: grid; gap: var(--space-half); min-width: 0; }
     .sh-check__label { font-weight: var(--fw-medium); }
     .sh-switch .sh-check__input { position: absolute; width: 2.4em; height: 1.4em; margin: 0; opacity: 0; cursor: inherit; }
-    .sh-switch__track { position: relative; flex: none; pointer-events: none; box-sizing: border-box; width: 2.4em; height: 1.4em; border: 1px solid var(--line-strong); border-radius: var(--radius-pill); background: var(--bg-sunken); }
+    .sh-switch__track { position: relative; flex: none; pointer-events: none; box-sizing: border-box; width: 2.4em; height: 1.4em; margin-top: 0.025em; border: 1px solid var(--line-strong); border-radius: var(--radius-pill); background: var(--bg-sunken); }
     .sh-switch__thumb { position: absolute; top: 50%; left: 0.2em; width: 0.9em; height: 0.9em; border-radius: 50%; background: var(--text-muted); transform: translate(0, -50%); transition: transform var(--dur-fast) var(--ease); }
     .sh-switch .sh-check__input:checked + .sh-switch__track { border-color: var(--text); background: var(--text); }
     .sh-switch .sh-check__input:checked + .sh-switch__track .sh-switch__thumb { background: var(--bg-surface); transform: translate(1em, -50%); }
@@ -92,13 +93,13 @@
     .sh-radio-card__title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); font-weight: var(--fw-medium); }
     .sh-radio-card__badges { display: inline-flex; flex-wrap: wrap; gap: var(--space-1); }
     /* ── Settings section shell ────────────────────────────────────────── */
-    .settings-section { display: grid; gap: var(--space-3); align-content: start; min-width: 0; margin: var(--space-7) 0 0; padding: var(--space-5) 0 0; border: 0; border-top: 1px solid var(--line); }
+    .settings-section { display: grid; gap: var(--space-4); align-content: start; min-width: 0; margin: var(--space-7) 0 0; padding: var(--space-5) 0 0; border: 0; border-top: 1px solid var(--line); }
     .settings-page .settings-pane > :first-child.settings-section,
     .settings-page .settings-pane > :first-child > .settings-section:first-child,
     .settings-page .settings-pane > .settings-form:first-child > .settings-section { margin-top: 0; padding-top: 0; border-top: 0; }
     /* A floated legend is laid out as ordinary content: the title sits under the rule, at the section's edge. */
     .settings-section__title { float: left; width: 100%; margin: 0; padding: 0; color: var(--text); font-size: var(--fs-lg); font-weight: var(--fw-strong); line-height: var(--lh-tight); }
-    .settings-section__lead { max-width: 70ch; margin: 0; color: var(--text-dim); font-size: var(--fs-sm); line-height: var(--lh-body); }
+    .settings-section__lead { max-width: var(--hint-measure, 70ch); margin: 0; color: var(--text-dim); font-size: var(--fs-sm); line-height: var(--lh-body); }
     .effort-select__note { margin-top: var(--space-1); }
     /* ── Provider card and steps ───────────────────────────────────────── */
     .sh-provider-grid { min-width: 0; }

@@ -7,6 +7,7 @@
     /* A group name keeps its heading's own weight (it was set back to regular and read as body text, #1803) at the body size, so the pane's section title,
        one size up, still leads. */
     .settings-page .settings-subtitle { margin: 0; color: var(--text); font-size: var(--fs-md); line-height: var(--lh-tight); }
+    .settings-page .settings-subtitle:not(:first-child) { margin-top: var(--space-4); }
     .settings-page .settings-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
     .settings-page .generation-settings__save { display: grid; gap: var(--space-2); }
     .settings-page .generation-settings__save[data-dirty='true'] { position: sticky; bottom: 0; z-index: 2; padding-block: var(--space-3); border-top: 1px solid var(--line); background: var(--bg-canvas); }
@@ -16,9 +17,9 @@
     .settings-page .settings-form { margin: 0; }
     /* Disclosures inside a section start at the section edge (no extra indent). */
     .settings-page .settings-disclosure { margin: 0; }
-    .settings-page .settings-disclosure > .settings-disclosure__summary { padding: var(--space-3) 0; color: var(--text); font-size: var(--fs-md); font-weight: var(--fw-medium); }
+    .settings-page .settings-disclosure > .settings-disclosure__summary { box-sizing: border-box; max-width: var(--hint-measure, none); padding: var(--space-3) 0; color: var(--text); font-size: var(--fs-md); font-weight: var(--fw-medium); }
     .settings-page .settings-disclosure > .settings-disclosure__body { display: grid; gap: var(--space-5); padding: var(--space-1) 0 var(--space-4); }
-    .settings-page .settings-disclosure > .settings-disclosure__body > * { margin: 0; }
+    .settings-page .settings-disclosure > .settings-disclosure__body > :not(.settings-subtitle) { margin: 0; }
     .settings-page .audio-expert > .audio-expert__body { gap: var(--space-4); }
     /* 陪学 */
     .coach-prefs { display: grid; gap: var(--space-2); max-width: 72ch; }
