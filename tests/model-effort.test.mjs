@@ -57,6 +57,8 @@ test('names nobody recognises are placed by position', () => {
   const levels = describeEfforts([{ id: 'a' }, { id: 'b' }, { id: 'c' }]).levels;
   assert.deepEqual(levels.map(level => level.strength), ['lowest', 'medium', 'highest']);
   assert.equal(classifyEffort({ id: 'weird', name: 'Max' }), 'highest', 'the display name counts too');
+  assert.equal(classifyEffort({ id: 'lowest' }), 'lowest', 'lowest classifies symmetrically with highest');
+  assert.equal(classifyEffort({ id: 'highest' }), 'highest');
   assert.equal(classifyEffort({ id: 'weird' }), null);
 });
 
@@ -75,4 +77,7 @@ test('the levels of a route come from the host once, and the options reach corre
 
 test('Gemini and Groq take only low, medium or high', () => {
   assert.deepEqual(EFFORT_PREFERENCES.map(providerLevel), [undefined, 'low', 'low', 'medium', 'high', 'high']);
+  for (const protoKey of ['constructor', '__proto__', 'toString', 'hasOwnProperty']) {
+    assert.equal(providerLevel(protoKey), undefined, `prototype key ${protoKey} must not resolve to an inherited property`);
+  }
 });

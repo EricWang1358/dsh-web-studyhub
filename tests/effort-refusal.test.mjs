@@ -8,7 +8,53 @@ const MESSAGE = '400: {"message":"Invalid option: expected one of \\"off\\"|\\"l
 test('the accepted values are read from a refused reasoning_effort, and from nothing else', () => {
   assert.deepEqual(acceptedEfforts(MESSAGE), ['off', 'low', 'medium', 'high', 'xhigh', 'max']);
   assert.deepEqual(acceptedEfforts('Invalid option: expected one of "off"|"low" param reasoning_effort'), ['off', 'low']);
+  assert.deepEqual(
+    acceptedEfforts('{"error":{"message":"Invalid value: \'high\'. Supported values are: \'low\', \'medium\', and \'high\'.","param":"reasoning_effort"}}'),
+    ['low', 'medium', 'high'],
+  );
+  assert.deepEqual(
+    acceptedEfforts('{"error":{"message":"Invalid value: \'high\'. Supported values are: \'low\' and \'medium\'.","param":"reasoning_effort"}}'),
+    ['low', 'medium'],
+  );
+  assert.deepEqual(
+    acceptedEfforts("Invalid reasoning_effort: must be one of 'low', 'medium', 'high'"),
+    ['low', 'medium', 'high'],
+  );
+  assert.deepEqual(
+    acceptedEfforts("Supported values for 'reasoning_effort' are: 'low', 'medium', and 'high'."),
+    ['low', 'medium', 'high'],
+  );
+  assert.deepEqual(
+    acceptedEfforts("Invalid reasoning_effort.\nValid options are:\n`low`, `medium`, `EXTRA-HIGH`"),
+    ['low', 'medium', 'EXTRA-HIGH'],
+  );
+  assert.deepEqual(
+    acceptedEfforts("reasoning_effort must be one of ('low', 'medium', 'high')"),
+    ['low', 'medium', 'high'],
+  );
+  assert.deepEqual(
+    acceptedEfforts('{"errors":[{"param":"response_format","message":"must be one of \'text\', \'json_object\'"},{"param":"reasoning_effort","message":"must be one of \'low\', \'medium\'"}]}'),
+    ['low', 'medium'],
+  );
   assert.equal(acceptedEfforts('Invalid option: expected one of "a"|"b" param: temperature'), null);
+  assert.equal(acceptedEfforts("Invalid value: '2'. Supported values are: 'low' and 'medium'. param: temperature"), null);
+  assert.equal(acceptedEfforts('param: temperature, expected one of "0"|"1"; note: reasoning_effort'), null);
+  assert.equal(
+    acceptedEfforts('{"error":{"message":"Invalid value for \'temperature\'. Supported values are: \'0\' and \'1\'. (Note: reasoning_effort was accepted)","param":"temperature"}}'),
+    null,
+  );
+  assert.equal(
+    acceptedEfforts('{"errors":[{"param":"response_format","message":"must be one of \'text\', \'json_object\'"},{"param":"reasoning_effort","message":"invalid value"}]}'),
+    null,
+  );
+  assert.equal(
+    acceptedEfforts('{"error":{"message":"Invalid value for \'verbosity\'. Supported values are: \'low\' and \'medium\'. (Note: reasoning_effort was accepted)","param":"verbosity"}}'),
+    null,
+  );
+  assert.equal(
+    acceptedEfforts("Invalid value for 'verbosity'. Supported values are: 'low' and 'medium'. (Note: reasoning_effort was accepted)"),
+    null,
+  );
   assert.equal(acceptedEfforts('Too many requests'), null);
   assert.equal(acceptedEfforts(undefined), null);
 });

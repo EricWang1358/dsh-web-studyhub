@@ -2,12 +2,14 @@ import http from 'node:http';
 import https from 'node:https';
 import { Readable } from 'node:stream';
 import { StringDecoder } from 'node:string_decoder';
+import { providerLevel } from '../../../../lib/model-effort.js';
 
 const VALID_EFFORTS = new Set(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
 
 export function normalizeReasoningEffort(value) {
   const clean = String(value ?? '').trim().toLowerCase();
-  return VALID_EFFORTS.has(clean) ? clean : '';
+  if (VALID_EFFORTS.has(clean)) return clean;
+  return providerLevel(clean) ?? '';
 }
 
 /**
