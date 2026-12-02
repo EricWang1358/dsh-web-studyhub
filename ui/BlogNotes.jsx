@@ -420,7 +420,7 @@ export default function BlogNotes({ data, initialId, initialNote = null, initial
         </div>
         <div className={activeEditLayout === 'split' ? 'note-editor note-editor-split' : 'note-editor note-editor-single'}>
           {showEditPane && <div className="note-edit-pane"><strong>{ui("编辑 Markdown")}</strong>
-            {science.localImages && <LocalImagePicker key={JSON.stringify([data.root, note.id])} disabled={publishing || note.generation?.status === 'running'}
+            {science.localImages && <LocalImagePicker key={JSON.stringify([data.root, note.id])} variant="bar" disabled={publishing || note.generation?.status === 'running'}
               onInsert={markdown => { if (current.current?.id === note.id && writable) edit({ markdown: current.current.markdown + '\n\n' + markdown }); }} />}
             <CodeMirror value={note.markdown || ''} height="560px" theme={theme === "light" ? "light" : "dark"} extensions={editorExtensions}
               editable={!publishing && note.generation?.status !== "running"} onChange={(value) => edit({ markdown: value })} /></div>}

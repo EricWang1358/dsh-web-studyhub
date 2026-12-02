@@ -456,7 +456,7 @@ export default function Draft({
                   }
                 />
               </label>
-              {science.localImages && <LocalImagePicker key={JSON.stringify([data.root, draft.id, q.id, 'prompt'])} disabled={busy} onInsert={markdown => appendImage(q.id, 'prompt', markdown)} />}
+              {science.localImages && <LocalImagePicker key={JSON.stringify([data.root, draft.id, q.id, 'prompt'])} variant="inline" disabled={busy} onInsert={markdown => appendImage(q.id, 'prompt', markdown)} />}
               {[
                 "answer",
                 "explanation",
@@ -478,7 +478,7 @@ export default function Draft({
                     }
                   />
                 </label>
-                {science.localImages && ['answer', 'explanation'].includes(key) && <LocalImagePicker key={JSON.stringify([data.root, draft.id, q.id, key])} disabled={busy} onInsert={markdown => appendImage(q.id, key, markdown)} />}
+                {science.localImages && ['answer', 'explanation'].includes(key) && <LocalImagePicker key={JSON.stringify([data.root, draft.id, q.id, key])} variant="inline" disabled={busy} onInsert={markdown => appendImage(q.id, key, markdown)} />}
                 </React.Fragment>
               ))}
               {q.rubricCriteria && <CriteriaEditor criteria={q.rubricCriteria} variant={q.kind === "task" ? "task" : "rubric"} onChange={(criteria) => {

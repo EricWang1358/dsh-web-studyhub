@@ -107,3 +107,52 @@ test('OralExam injects review-results.css in the DSH host before any Review run 
     globalThis.document = prevDoc;
   }
 });
+
+test('LocalImagePicker injects local-image-picker.css once and renders bar/inline variant classes (#2063)', async () => {
+  const realRequire = createRequire(import.meta.url);
+  const compiled = await build({
+    stdin: { contents: `export { default as LocalImagePicker } from './ui/LocalImagePicker.jsx';`, resolveDir: ROOT },
+    bundle: true, write: false, platform: 'node', format: 'cjs', external: ['react', 'react-dom'], loader: { '.css': 'text' }, logLevel: 'silent',
+  });
+  const effects = [];
+  const styles = [];
+  const head = {
+    querySelector: (sel) => { const m = /^style\[data-([\w-]+)\]$/.exec(sel); return m ? styles.find((el) => el.attrs.has(`data-${m[1]}`)) || null : null; },
+    appendChild: (el) => { styles.push(el); return el; },
+  };
+  const hooks = {
+    ...React,
+    useState: (init) => [typeof init === 'function' ? init() : init, () => {}],
+    useRef: (val) => ({ current: val }),
+    useMemo: (fn) => fn(),
+    useCallback: (fn) => fn,
+    useEffect: () => {},
+    useLayoutEffect: () => {},
+    useInsertionEffect: (fn) => { effects.push(fn); },
+    useId: () => 'picker-test',
+  };
+  hooks.default = hooks;
+  const mod = { exports: {} };
+  new Function('require', 'module', 'exports', compiled.outputFiles[0].text)((id) => id === 'react' ? hooks : realRequire(id), mod, mod.exports);
+  const prevDoc = globalThis.document;
+  globalThis.document = { head, createElement: () => ({ attrs: new Map(), textContent: '', setAttribute(k, v) { this.attrs.set(k, v); } }) };
+  try {
+    const barEl = mod.exports.LocalImagePicker({ onInsert: () => {}, variant: 'bar' });
+    const inlineEl = mod.exports.LocalImagePicker({ onInsert: () => {}, variant: 'inline' });
+    const defaultEl = mod.exports.LocalImagePicker({ onInsert: () => {} });
+    while (effects.length) effects.shift()();
+    assert.equal(barEl.props.className, 'local-image-picker local-image-picker--bar');
+    assert.equal(inlineEl.props.className, 'local-image-picker local-image-picker--inline');
+    assert.equal(defaultEl.props.className, 'local-image-picker local-image-picker--inline');
+    const pickerStyles = styles.filter((el) => el.attrs.has('data-study-local-image-picker'));
+    assert.equal(pickerStyles.length, 1, 'injects one <style data-study-local-image-picker> element across mounts');
+    const pickerCss = pickerStyles[0].textContent;
+    assert.match(pickerCss, /\.local-image-picker\s*\{/, 'owns base .local-image-picker rule');
+    assert.match(pickerCss, /\.local-image-picker--bar\s*\{/, 'owns .local-image-picker--bar rule');
+    assert.match(pickerCss, /\.local-image-picker--bar > p\s*\{/, 'owns .local-image-picker--bar > p rule');
+    assert.match(pickerCss, /\.local-image-picker--inline\s*\{/, 'owns .local-image-picker--inline rule');
+    assert.match(pickerCss, /\.local-image-picker--inline > p\s*\{/, 'owns .local-image-picker--inline > p rule');
+  } finally {
+    globalThis.document = prevDoc;
+  }
+});

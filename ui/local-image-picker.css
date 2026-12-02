@@ -1,0 +1,32 @@
+@layer study.reset, study.tokens, study.components, study.features, study.overrides;
+
+@layer study.features {
+  :where(.study-app, .study-seat) {
+    .local-image-picker {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .local-image-picker > p {
+      margin: 0;
+      font-size: var(--fs-sm);
+    }
+    .local-image-picker--bar {
+      gap: var(--space-1-5) var(--space-3);
+      padding: var(--space-2) var(--space-3-5);
+      border-bottom: 1px solid var(--line-soft);
+      background: var(--bg-surface);
+    }
+    .local-image-picker--bar > p {
+      color: var(--text-muted);
+      line-height: var(--lh-snug);
+    }
+    .local-image-picker--inline {
+      gap: var(--space-1) var(--space-2-5);
+      margin: calc(var(--space-1) * -1) 0 var(--space-2);
+    }
+    .local-image-picker--inline > p {
+      color: var(--text-faint);
+    }
+  }
+}

@@ -3,8 +3,16 @@ import { Button } from './components/Button.jsx';
 import { InlineMessage } from './components/Feedback.jsx';
 import { ui } from './i18n.js';
 import { localImageMarkdown } from './local-study-image.js';
+import { useInjectCss } from './shared.js';
+import css from './local-image-picker.css';
 
-export default function LocalImagePicker({ onInsert, disabled = false }) {
+const VARIANT_CLASS = {
+  bar: 'local-image-picker--bar',
+  inline: 'local-image-picker--inline',
+};
+
+export default function LocalImagePicker({ onInsert, disabled = false, variant = 'inline' }) {
+  useInjectCss(css, 'study-local-image-picker');
   const input = useRef(null), active = useRef(true), pending = useRef(false), disabledRef = useRef(disabled), insertRef = useRef(onInsert), generation = useRef(0);
   disabledRef.current = disabled;
   insertRef.current = onInsert;
@@ -31,7 +39,8 @@ export default function LocalImagePicker({ onInsert, disabled = false }) {
       if (active.current) setBusy(false);
     }
   }
-  return <div className="local-image-picker">
+  const variantClass = VARIANT_CLASS[variant] || VARIANT_CLASS.inline;
+  return <div className={`local-image-picker ${variantClass}`}>
     <input ref={input} type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden disabled={disabled || busy} onChange={select} />
     <Button size="sm" variant="quiet" icon="upload" busy={busy} disabled={disabled} aria-describedby={hintId}
       onClick={() => input.current?.click()}>{ui(busy ? '正在读取图片…' : '插入本地图片')}</Button>

@@ -154,18 +154,6 @@
       flex: none;
       margin: 0;
     }
-    .draft-card .local-image-picker {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: var(--space-1) var(--space-2-5);
-      margin: calc(var(--space-1) * -1) 0 var(--space-2);
-    }
-    .draft-card .local-image-picker > p {
-      margin: 0;
-      color: var(--text-faint);
-      font-size: var(--fs-sm);
-    }
     .draft-citation-item {
       padding-top: var(--space-3);
       margin-top: var(--space-3);
