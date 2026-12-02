@@ -44,7 +44,15 @@ test('nav drawer drops header divider, matches sidebar canvas surface, and remov
   const edgeBarDecls = shell.declarations.filter((d) =>
     splitSel(d.ctx.at(-1)).some((s) => /\.nav-mark::before\b|\.sidebar-bottom\s+\.nav\[aria-current="page"\]::before\b/.test(s)),
   );
-  assert.deepEqual(edgeBarDecls, [], 'no clipped x=0 active edge bar remains in ui/shell.css');
+  // main (#1978) now draws a quiet outer-edge bar offset outside the padding box; the bug this test
+  // guards is a bar pinned at x=0, which got clipped. Keep the guard, allow the offset successor.
+  const clippedAtZero = edgeBarDecls.filter((d) => d.prop === 'left' && /^0(px)?$/.test(String(d.value).trim()));
+  assert.deepEqual(clippedAtZero, [], 'no clipped x=0 active edge bar remains in ui/shell.css');
+  assert.equal(
+    edgeBarDecls.some((d) => d.prop === 'left' && /calc\(var\(--sidebar-pad\) \* -1\)/.test(String(d.value))),
+    true,
+    'the remaining active-edge bar is offset outside the padding box instead of sitting at x=0',
+  );
 
   assert.equal(hasDecl(shell, '.sidebar.is-drawer', '--nav-row', 'var(--touch-target)'), true);
   assert.equal(hasDecl(shell, '.sidebar.is-drawer', '--nav-row-upkeep', 'var(--touch-target)'), true);
