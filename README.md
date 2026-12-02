@@ -98,12 +98,12 @@ Old .doc files (and .wps, .key, .pages) are not read. Save them as .docx or PDF 
 **Large textbooks** (over 8 MB or 200 pages):
 
 - Open **PDF conversion** in the import window and click **Choose a PDF to convert…**. StudyHub converts PDFs up to 800 MB and imports the result as one paged book that you can choose by chapter.
-- MinerU runs on this computer. Click **One-click install** in **Settings › Material parsing and retrieval › PDF conversion** (or right in the import window): StudyHub puts the program, Python and the models into one folder, not on the system drive by default, with no admin rights and nothing to install beforehand. The PDF stays on your computer and no token is needed. If you would rather not install it, the MinerU official API (or a compatible third-party API via custom Base URL + key) is an optional route with your own token: it uploads the PDF, and only after you turn it on in Settings and confirm the first upload ([details](docs/mineru-conversion.md#optional-the-mineru-official-api-uploads-the-pdf)).
+- MinerU runs on this computer. Click **One-click install** in **Settings › Material parsing and retrieval › PDF conversion (MinerU)** (or right in the import window): StudyHub puts the program, Python and the models into one folder, not on the system drive by default, with no admin rights and nothing to install beforehand. The PDF stays on your computer and no token is needed. If you would rather not install it, the MinerU official API (or a compatible third-party API via custom Base URL + key) is an optional route with your own token: it uploads the PDF, and only after you turn it on in Settings and confirm the first upload ([details](docs/mineru-conversion.md#optional-the-mineru-official-api-uploads-the-pdf)).
 - To practise across a whole book, use the search extension or **Step by step** on **Create deck**.
 
 See [large textbooks](docs/large-documents.md) and [MinerU conversion](docs/mineru-conversion.md).
 
-For another route, open the [external Marker guide](docs/marker-external.md) from **Add source**, download a script to run yourself, then choose its paginated Markdown output. Install Marker and its models separately; code and model licences apply separately.
+For another route, switch to the local Marker engine in **PDF conversion**, or download the conversion script from **Settings › Material parsing and retrieval › Marker: local conversion** (see the [external Marker guide](docs/marker-external.md)) to run yourself, then choose its paginated Markdown output. Install Marker and its models separately; code and model licences apply separately.
 
 ### Generate a deck
 

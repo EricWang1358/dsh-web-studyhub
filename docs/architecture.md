@@ -120,7 +120,7 @@ ctx.inject(['studyRuntime'], async c => {
 });
 ```
 
-`forLibrary(path)` returns a facade with five methods:
+`forLibrary(path)` returns a facade with six methods:
 
 | Method | Use |
 | --- | --- |
@@ -129,6 +129,7 @@ ctx.inject(['studyRuntime'], async c => {
 | `describe()` | Every installed context with its operations, input and output schemas and `requiresModel` |
 | `capabilities(services)` | The same, plus whether each operation is available with these request services |
 | `register(definition)` | Add your own context to this library's runtime (see [Add a capability](#add-a-capability)) |
+| `registerJob(ctx, api, definition)` | Register a job definition for an installed capability API on this library's runtime |
 
 `runtimeForLibrary(path)` returns the `StudyRuntime` itself, for example to call `registerParticipant`. The `runtime.describe` and `runtime.capabilities` actions expose the same contracts to the UI and agents.
 
@@ -494,7 +495,7 @@ Self-contained interactive HTML lessons (`studyhub-lesson/1`) are compiled by `l
 
 - **Entry.** The native entry (`ui/host.jsx`) loads the workspace seat (`ui/host/workspace.jsx`) and the document contributions (`ui/document-preview/native.jsx`).
 - **Fine-grained shell store.** `ui/app/store.js` backs the workbench with a per-`<App>` Zustand store (`useAppSelector` / `useAppSlice`), staging slice updates synchronously (`stageSlices`) during render so newly mounted subtrees never read a stale `data: null` on boot, and flushing subscriber notifications in `useLayoutEffect` (`flushPending`).
-- **Lazy views.** Optional views use 16 lazy-loading boundaries in `ui/workspace-views.jsx`: `BlogNotes`, `Skeleton`, `Workflows`, `Graph`, `TaskConsole`, `AudioDashboard`, `DocumentViewer`, `LiveClass`, `GuidedStudy`, `Dashboard`, `Exam`, `ExamPrep`, `ExamCoach`, `CourseOutline`, `BookPage` and `Board`. The document viewer loads its page peek (`PagePeek`) lazily as well; interaction sound assets (`ui/sound-effects-assets.js`, ~40 KB) load dynamically on first sound playback.
+- **Lazy views.** Optional views use 17 lazy-loading boundaries in `ui/workspace-views.jsx`: `BlogNotes`, `Skeleton`, `Workflows`, `Graph`, `TaskConsole`, `AudioDashboard`, `DocumentViewer`, `LiveClass`, `GuidedStudy`, `Dashboard`, `Exam`, `ExamHub`, `ExamPrep`, `ExamCoach`, `CourseOutline`, `BookPage` and `Board`. The document viewer loads its page peek (`PagePeek`) lazily as well; interaction sound assets (`ui/sound-effects-assets.js`, ~40 KB) load dynamically on first sound playback.
 - **Page peek assets.** DSH serves a plugin's `client.*.js` chunks and no other file, so the page peek cannot point pdf.js at wasm, CMap or font URLs. `ui/document-preview/peek/assets/*.js` (made by `node scripts/pdf-assets.mjs --write` from `pdfjs-dist`; a test fails when they drift) are base64 modules that the build splits into chunks of their own, and `pdf-assets.js` hands them to pdf.js through its `BinaryDataFactory` when it asks: `jbig2.wasm` (JBIG2 and CCITT scans), `openjpeg.wasm` (JPX scans), the Symbol/ZapfDingbats fonts and the CMaps of four scripts. Nothing loads for a page without scans, and the reader and the start-up bundle do not contain them. A page whose images still fail to decode says so and offers the **Original PDF** tab instead of looking blank.
 - **Live class.** `LiveClass` stays mounted when you navigate between views, so a recording keeps running.
 - **Chunks.** `scripts/build.mjs` emits sibling `lib/client.<name>.js` classic factories through DSH's official `require.async` chunk protocol. All chunks use the host's React instance. Generated chunks are packaged and ignored by git; the authored boundaries live under `ui/`.
