@@ -2,7 +2,12 @@
 
 @layer study.features {
   :where(.study-app, .study-seat) {
-    .app-loading { padding: var(--space-9); }
+    .app-loading { margin: auto; padding: var(--space-9); }
+    .finder-loading {
+      display: grid;
+      place-items: center;
+      min-height: calc(min(56dvh / var(--study-ui-scale, 1), 30rem) + var(--control-h, 40px) + var(--space-3));
+    }
     .onboarding { max-width: 680px; margin: auto; padding: var(--space-9) var(--space-7); }
     .onboarding h1 { font-size: var(--fs-4xl); }
     .onboarding .intro { margin: var(--space-5) 0 var(--space-7); color: var(--text-dim); }
@@ -415,6 +420,7 @@
       position: static;
       width: auto;
       height: auto;
+      flex: 1 1 auto;
       min-height: 100%;
       border-right: 0;
       background: transparent;
@@ -422,7 +428,8 @@
       overflow: visible;
     }
     .sidebar.is-drawer .sidebar-bottom {
-      margin-top: var(--space-5);
+      margin-top: auto;
+      padding-top: var(--space-4);
     }
     /* 「帮助」 holds three rows, set a little in from the rows around it (the Tooltip wrappers are in ui/side-groups.css). */
     .nav-fold[data-nav-fold="help"] .nav-fold__items > .nav {

@@ -3,6 +3,7 @@ import { ui, uiMessage } from '../i18n.js';
 import Dialog from './Dialog.jsx';
 import { Button } from './Button.jsx';
 import { InlineMessage } from './Feedback.jsx';
+import { cx } from './css.js';
 
 /**
  * The one confirmation for a destructive, irreversible or leaving-the-screen
@@ -38,7 +39,7 @@ export default function ConfirmDialog({ title, description, children, tone = 'da
     }
   }
   return (
-    <Dialog size={size} title={title} description={description} busy={locked} initialFocus={cancel} className={className} onClose={onClose}
+    <Dialog size={size} title={title} description={description} busy={locked} initialFocus={cancel} className={cx('sh-confirm-dialog', className)} onClose={onClose}
       footer={<>
         <Button ref={cancel} variant="quiet" disabled={locked} onClick={() => onClose?.('button')}>{cancelLabel || ui('取消')}</Button>
         <Button variant={tone === 'primary' ? 'primary' : 'danger'} icon={icon} busy={working} disabled={busy || blocked} onClick={confirm}>{confirmLabel}</Button>
