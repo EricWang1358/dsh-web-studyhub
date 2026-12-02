@@ -129,7 +129,8 @@
       border-radius: 0 var(--radius-xs) var(--radius-xs) 0;
       background: var(--text);
     }
-    /* Rows below the rail (Settings) are not on the gliding highlight; they share the same quiet outer-edge bar without a heavy pill fill (#1978). */    .sidebar-bottom .nav[aria-current="page"] {
+    /* Rows below the rail (Settings) are not on the gliding highlight; they share the same quiet outer-edge bar without a heavy pill fill (#1978). */
+    .sidebar-bottom .nav[aria-current="page"] {
       border-radius: var(--radius-sm);
       background: transparent;
     }

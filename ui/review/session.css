@@ -280,6 +280,35 @@
       }
     }
   }
+  @container study (max-width: 768px) {
+    :where(.study-app, .study-seat) {
+      /* Keep the inline heading link compact (single-line <= 44px even under subpixel rounding) while expanding its tap target to --touch-target (#1976). */
+      .review-place-link {
+        position: relative;
+        min-height: var(--control-h-sm, 32px);
+      }
+      .review-place-link::after {
+        content: "";
+        position: absolute;
+        inset-block: min(0px, calc((var(--touch-target) - 100%) / -2));
+        inset-inline: 0;
+      }
+    }
+  }
+  @media (pointer: coarse) {
+    :where(.study-app, .study-seat) {
+      .review-place-link {
+        position: relative;
+        min-height: var(--control-h-sm, 32px);
+      }
+      .review-place-link::after {
+        content: "";
+        position: absolute;
+        inset-block: min(0px, calc((var(--touch-target) - 100%) / -2));
+        inset-inline: 0;
+      }
+    }
+  }
   @container study (max-width: 600px) {
     :where(.study-app, .study-seat) {
       /* On a narrow window the column of ticks is gone: it took 28px from the card, and the card's progress bar already says where the learner is. */

@@ -1559,6 +1559,21 @@
       .review-page.has-source > .review-body > .question-area { width: min(var(--review-column, 700px), calc(100% - 2 * var(--space-4))); }
     }
   }
+  @container study (max-width: 768px) {
+    :where(.study-app, .study-seat) {
+      /* Keep the 44px touch target on .question-meta__action without inflating the 2-row card header height (#1969, #1976). */
+      .question-meta .question-meta__action {
+        margin-block: calc(var(--space-2) * -1);
+      }
+    }
+  }
+  @media (pointer: coarse) {
+    :where(.study-app, .study-seat) {
+      .question-meta .question-meta__action {
+        margin-block: calc(var(--space-2) * -1);
+      }
+    }
+  }
   @container study (max-width: 980px) {
     :where(.study-app, .study-seat) {
       .question-area.has-case { display: block; width: min(700px, calc(100% - 32px)); }
