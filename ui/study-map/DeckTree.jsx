@@ -4,7 +4,7 @@ import { Button, CheckboxInput, DisclosureToggle, Tooltip, foldLabel } from '../
 import { courseRelative } from '../../lib/course-tree.js';
 import { courseNamesOf } from '../PageScope.jsx';
 import { ParkedChip } from '../CourseActive.jsx';
-import DeckRow from './DeckRow.jsx';
+import DeckRow, { PlaySlotSpacer } from './DeckRow.jsx';
 import MasteryBar from './MasteryBar.jsx';
 import { mergeProgress, topicKey } from './map-model.js';
 
@@ -48,7 +48,11 @@ export default function DeckTree({ data, folders, tree, query, showArchived, sin
                 </Button>
               </Tooltip>
               {parked && <ParkedChip course={parked} />}
-              {!showArchived && <MasteryBar node={mergeProgress(decks.map((deck) => progress[deck.id]).filter(Boolean))} />}
+              {!showArchived && <>
+                <MasteryBar node={mergeProgress(decks.map((deck) => progress[deck.id]).filter(Boolean))} />
+                <PlaySlotSpacer />
+                <span className="map-menu-spacer" aria-hidden="true" />
+              </>}
             </div>
             {open && (
               <ul className="map-children">

@@ -23,11 +23,11 @@
       color: var(--text-muted);
       margin-left: var(--space-2-5);
     }
-    .lv-new { background: color-mix(in srgb, var(--text) 22%, transparent); }
-    .lv-weak { background: var(--bad); }
-    .lv-learning { background: var(--warn); }
+    .lv-new { background: color-mix(in srgb, var(--text) 20%, transparent); }
+    .lv-weak { background: var(--bad-solid); }
+    .lv-learning { background: var(--warn-solid); }
     .lv-familiar { background: var(--ok-mid); }
-    .lv-mastered { background: var(--ok); }
+    .lv-mastered { background: var(--ok-solid); }
     .course-heading {
       position: relative;
       display: inline-flex;
@@ -72,24 +72,26 @@
       padding: var(--space-1-5) var(--space-3);
       min-width: 0;
       min-height: var(--space-7);
+      height: var(--space-7);
+      border-radius: var(--radius-sm);
       background: var(--bg-sunken);
       color: var(--text);
       font-size: var(--fs-sm);
     }
-    /* The search field gives way, the 已归档 switch keeps its one line. */
-    .map-tools__archived { flex: none; white-space: nowrap; }
+    /* The search field gives way, the 已归档 switch keeps its one line and matches the search box height & corner rhythm. */
+    .map-tools__archived { flex: none; min-height: var(--space-7); border-radius: var(--radius-sm); border-color: var(--line); white-space: nowrap; }
     .map-legend {
       display: flex;
       flex-wrap: wrap;
       gap: var(--space-1-5) var(--space-3-5);
       margin: 0 0 0 auto;
       padding: 0;
-      font-size: var(--fs-md);
+      font-size: var(--fs-sm);
       color: var(--text-faint);
     }
     /* Only the legend's own items: a bare `span` here also matched each item's tooltip and drew all five of them closed (#1792). */
     .map-legend__item { display: inline-flex; align-items: center; gap: var(--space-1-5); }
-    .map-legend i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+    .map-legend i { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
     .map-tree, .map-topics, .map-children { list-style: none; margin: 0; padding: 0; }
     /* minmax(0, 1fr): a long course path (a parent course lists its chapters here) must truncate in its row, not widen the page. */
     .map-tree { display: grid; gap: var(--space-7-less); grid-template-columns: minmax(0, 1fr); }
@@ -120,7 +122,9 @@
       font-weight: var(--fw-medium);
       letter-spacing: -0.01em;
     }
-    .folder-row > .mastery { margin-right: calc(var(--space-9) + var(--space-7) + var(--space-6)); }
+    /* Folder-row right-hand spacers mirror DeckRow's PlaySlot + Menu trigger widths so mastery bars stay column-aligned in any language (#1978). */
+    .map-row__spacer { visibility: hidden; pointer-events: none; }
+    .map-menu-spacer { width: var(--control-h-sm, var(--space-7)); height: 1px; flex-shrink: 0; visibility: hidden; pointer-events: none; }
     .deck-row { padding: var(--space-3-5) var(--space-2-5); min-height: 60px; }
     .map-deck { border-bottom: 1px solid var(--line-soft); }
     .map-deck > .map-row:hover,
@@ -195,8 +199,8 @@
       white-space: nowrap;
     }
     .map-name strong { font-size: var(--fs-md); }
-    /* Secondary line under a name: small but never faint. */
-    .map-name small { font-size: var(--fs-md); font-weight: var(--fw-medium); line-height: 1.5; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+    /* Secondary line under a name: visibly quieter than the title (#1978). */
+    .map-name small { font-size: var(--fs-sm); font-weight: var(--fw-regular); line-height: 1.45; color: var(--text-muted); font-variant-numeric: tabular-nums; }
     .folder-row .map-name { gap: var(--space-1); }
     .mastery {
       display: inline-flex;
@@ -239,11 +243,11 @@
       );
     }
     .mastery-value {
-      min-width: 40px;
+      min-width: 36px;
       text-align: right;
-      font-size: var(--fs-md);
+      font-size: var(--fs-sm);
       font-variant-numeric: tabular-nums;
-      color: var(--text-dim);
+      color: var(--text-muted);
       white-space: nowrap;
       flex-shrink: 0;
     }
@@ -330,7 +334,7 @@
   @container study (max-width:720px) {
     :where(.study-app, .study-seat) {
       .map-tools { flex: 1 1 100%; }
-      .map-legend { gap: var(--space-1) var(--space-2-5); font-size: var(--fs-md); margin-left: 0; }
+      .map-legend { gap: var(--space-1) var(--space-2-5); font-size: var(--fs-sm); margin-left: 0; }
       .map-topics { padding: 0 0 var(--space-2) var(--space-3); }
       /* Row keeps name + menu on line one, so the title has the width of the row (#1073: an English 「Resume →」 beside it cut the title to
          「Sample · Mem…」); the mastery bar and the play slot share line two. The empty ::after is the line break; every slot is one width, so the bars still line up. */
@@ -349,7 +353,8 @@
       }
       .map-row .map-menu-wrap { order: 3; }
       .map-row .map-play { order: 11; }
-      .folder-row > .mastery { margin-right: 0; }
+      .map-row__spacer,
+      .map-menu-spacer { display: none; }
       .map-row .mastery {
         order: 10;
         flex: 1 1 0;
