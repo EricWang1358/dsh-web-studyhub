@@ -108,7 +108,7 @@ export default function RoundSealSection({ run, title, course = '', allCorrect =
         </Button>
       </Tooltip>
 
-      <Button size="sm" variant="quiet" className="sh-seal-card__action" onClick={() => setStudioTab('studio')}>
+      <Button size="sm" variant="quiet" wrap className="sh-seal-card__action" onClick={() => setStudioTab('studio')}>
         {ui('制作藏书明信片')}
       </Button>
 

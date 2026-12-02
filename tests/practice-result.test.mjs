@@ -481,12 +481,15 @@ test('#1970: result page keeps a single paper card, avoids duplicate retry-wrong
   const retryButtons = buttonsOf(html).filter((button) => button.text === '重练这道错题');
   assert.equal(retryButtons.length, 1, 'avoid duplicate 重练这道错题 button on result page');
 
-  // CSS AST contract: flat result-page coach-debrief, no boxed border on coach-consent, borderless empty recap & result-details, no 100px narrow seal cap.
+  // CSS AST contract: flat result-page coach-debrief, no boxed border on coach-consent, borderless empty recap & result-details, bounded seal card with word-safe wrapping.
   const propOf = (rel, sel, prop) => parseCss(readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8')).declarations
     .filter((d) => d.ctx.at(-1) === sel && d.prop === prop).at(-1)?.value;
   assert.equal(propOf('ui/coach.css', '.result-page .coach-debrief', 'box-shadow'), 'none');
   assert.equal(propOf('ui/coach.css', '.coach-consent', 'border'), '0');
   assert.equal(propOf('ui/DailyRecap.css', '.daily-recap[data-empty="true"]', 'border'), '0');
   assert.equal(propOf('ui/review-results.css', '.result-page .result-details', 'border'), '0');
-  assert.equal(propOf('ui/seal-press/seal-press.css', '.sh-seal-card', 'max-inline-size'), 'none');
+  assert.equal(propOf('ui/seal-press/seal-press.css', '.sh-seal-card', 'max-inline-size'), '140px');
+  assert.equal(propOf('ui/seal-press/seal-press.css', '.sh-seal-card__action', 'word-break'), 'keep-all');
+  assert.equal(propOf('ui/seal-press/seal-press.css', '.sh-seal-card__action', 'text-wrap'), 'balance');
+  assert.equal(propOf('ui/seal-press/seal-press.css', '.sh-seal-card__action', 'white-space'), undefined);
 });
