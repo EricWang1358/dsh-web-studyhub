@@ -216,35 +216,24 @@ function enrichDesktopStatus(state, ports, canInstallPlatform, rawStatus) {
   return sanitizeDesktopRetrievalStatus(rawStatus, extension, { notStarted });
 }
 
-async function performInstall(state, ports, ensureReady) {
+async function performInstall(state, ports, ensureReady, signal) {
   let stoppedForSwap = false;
   let installed;
   try {
     installed = await ports.installer.install({
       version: ports.getCurrentVersion(),
-      beforeSwap: async () => {
-        stoppedForSwap = true;
-        await stopActiveClient(state);
-      },
+      signal,
+      beforeSwap: async () => { stoppedForSwap = true; await stopActiveClient(state); },
     });
   } catch (error) {
-    if (stoppedForSwap) {
-      await ensureReady({ allowStart: true, forceRediscover: true }).catch(() => {});
-    }
+    if (stoppedForSwap) await ensureReady({ allowStart: true, forceRediscover: true }).catch(() => {});
+    if (signal?.aborted && error?.code !== 'extension-install-cancelled') throw runtimeError('extension-install-cancelled');
     throw error;
   }
-  if (!stoppedForSwap) {
-    await stopActiveClient(state);
-  }
+  if (!stoppedForSwap) await stopActiveClient(state);
   resetStartFailure(state);
   await ensureReady({ allowStart: true, forceRediscover: true });
-  return {
-    status: 'installed',
-    restartRequired: false,
-    application: 'applied',
-    version: installed.version,
-    source: 'desktop',
-  };
+  return { status: 'installed', restartRequired: false, application: 'applied', version: installed.version, source: 'desktop' };
 }
 
 async function performUninstall(state, ports) {
@@ -265,16 +254,8 @@ async function performUninstall(state, ports) {
 export function createRetrievalRuntime(ports) {
   const canInstallPlatform = ports.canInstallPlatform !== false;
   const state = {
-    candidate: null,
-    client: null,
-    runningKey: '',
-    tools: [],
-    startPromise: null,
-    installPromise: null,
-    mutationKind: '',
-    lastStartError: null,
-    failedKey: '',
-    disposed: false,
+    candidate: null, client: null, runningKey: '', tools: [], startPromise: null,
+    installPromise: null, installAbort: null, mutationKind: '', lastStartError: null, failedKey: '', disposed: false,
   };
 
   async function ensureReady({ allowStart = true, forceRediscover = false } = {}) {
@@ -306,14 +287,25 @@ export function createRetrievalRuntime(ports) {
     enrichStatus: (rawStatus) => enrichDesktopStatus(state, ports, canInstallPlatform, rawStatus),
     install: () => {
       if (!canInstallPlatform) return Promise.reject(runtimeError('extension-unsupported-platform'));
-      return runSerialized(state, 'install', () => performInstall(state, ports, ensureReady));
+      return runSerialized(state, 'install', () => {
+        const controller = new AbortController();
+        state.installAbort = controller;
+        return performInstall(state, ports, ensureReady, controller.signal).finally(() => {
+          if (state.installAbort === controller) state.installAbort = null;
+        });
+      });
+    },
+    cancelInstall: () => {
+      if (state.mutationKind !== 'install' || !state.installAbort) return { cancelled: false };
+      state.installAbort.abort();
+      return { cancelled: true };
     },
     uninstall: () => runSerialized(state, 'uninstall', () => performUninstall(state, ports)),
     restart,
     beforeRepair: () => stopActiveClient(state),
     afterRepair: () => { resetStartFailure(state); return ensureReady({ allowStart: true, forceRediscover: true }); },
     stop: () => stopActiveClient(state),
-    dispose: async () => { state.disposed = true; await stopActiveClient(state); },
+    dispose: async () => { state.disposed = true; state.installAbort?.abort(); await stopActiveClient(state); },
     isRunning: () => isRunning(state),
     getCandidate: () => state.candidate,
   });

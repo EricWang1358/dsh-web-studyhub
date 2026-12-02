@@ -101,6 +101,10 @@ export const RETRIEVAL_ERROR_MESSAGES = Object.freeze({
     zh: '另一个检索扩展安装或卸载操作正在进行中，请等待完成后重试。',
     en: 'Another search extension install or uninstall is already in progress. Please wait for it to finish and try again.',
   },
+  'extension-install-cancelled': {
+    zh: '已取消安装检索扩展。',
+    en: 'Search extension installation was cancelled.',
+  },
 });
 
 /**

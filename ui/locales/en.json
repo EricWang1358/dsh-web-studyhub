@@ -2002,5 +2002,6 @@
   "当前已由极简模式临时停用动画；你的选项仍会保留，关闭极简模式后恢复。": "Motion is temporarily turned off by Minimal mode; your choice is kept and will resume when Minimal mode is turned off.",
   "每日总结": "Daily summaries",
   "专题笔记": "Topic notes",
-  "没有符合筛选的笔记。": "No notes match these filters."
+  "没有符合筛选的笔记。": "No notes match these filters.",
+  "正在取消…": "Cancelling…"
 }

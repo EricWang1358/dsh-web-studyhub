@@ -1,7 +1,7 @@
 import { LIGHT_TIMEOUT_MS, modelDeclarations, sendsOutputCap } from '../../../lib/generation-limits.js';
 import { isRateLimitError, withModelRetry } from '../../../lib/model-retry.js';
 import { stageRequest } from '../../../lib/prompt-order.js';
-import { normalizeBaseUrl } from '../domain/config-policy.js';
+import { CLI_CONCURRENCY_CAP, normalizeBaseUrl } from '../domain/config-policy.js';
 import { skipsConnectionTokenCap } from '../domain/openai-model-policy.js';
 
 const OPENAI_TEST_TIMEOUT_MS = 30_000;
@@ -141,6 +141,65 @@ function invokeWithOptionalRetry(runOnce, enriched) {
   });
 }
 
+function createConcurrencyGate(limit) {
+  const cap = Math.max(1, Number(limit) || 1);
+  let active = 0;
+  const waiting = [];
+
+  function release() {
+    active -= 1;
+    while (waiting.length > 0) {
+      const next = waiting.shift();
+      if (next.cancelled) continue;
+      next.grant();
+      return;
+    }
+  }
+
+  function acquire(signal) {
+    signal?.throwIfAborted?.();
+    if (active < cap) {
+      active += 1;
+      return Promise.resolve();
+    }
+    return new Promise((resolve, reject) => {
+      let onAbort = null;
+      const entry = {
+        cancelled: false,
+        grant() {
+          if (signal && onAbort) signal.removeEventListener('abort', onAbort);
+          active += 1;
+          resolve();
+        },
+      };
+      if (signal) {
+        onAbort = () => {
+          if (entry.cancelled) return;
+          entry.cancelled = true;
+          const idx = waiting.indexOf(entry);
+          if (idx >= 0) waiting.splice(idx, 1);
+          reject(signal.reason ?? Object.assign(new Error('Aborted'), { name: 'AbortError' }));
+        };
+        if (signal.aborted) {
+          onAbort();
+          return;
+        }
+        signal.addEventListener('abort', onAbort, { once: true });
+      }
+      waiting.push(entry);
+    });
+  }
+
+  return async function runGated(fn, signal) {
+    await acquire(signal);
+    try {
+      return await fn();
+    } finally {
+      release();
+    }
+  };
+}
+
 function wrapDesktopComplete(baseRunner, options) {
   // What the runner declares about its output holds for the port too (lib/generation-limits.js modelDeclarations).
   const declared = modelDeclarations(baseRunner);
@@ -149,8 +208,11 @@ function wrapDesktopComplete(baseRunner, options) {
     const { system, prompt, enriched, label } = prepareDesktopExecution(rawSystem, rawPrompt, execution, options);
     const emitEvent = typeof enriched?.onEvent === 'function' ? enriched.onEvent : null;
     emitEvent?.({ status: 'running', runtime: 'direct', label });
+    const runOnce = options.gate
+      ? () => options.gate(() => baseRunner(system, prompt, enriched), enriched?.signal)
+      : () => baseRunner(system, prompt, enriched);
     try {
-      const text = await invokeWithOptionalRetry(() => baseRunner(system, prompt, enriched), enriched);
+      const text = await invokeWithOptionalRetry(runOnce, enriched);
       emitEvent?.({ status: 'complete', runtime: 'direct', label });
       return text;
     } catch (error) {
@@ -172,7 +234,10 @@ export function createDesktopCompletePort({
   agyComplete,
   codexComplete = null,
   injectedComplete = null,
+  maxCliConcurrency = CLI_CONCURRENCY_CAP.maxConcurrency,
 }) {
+  const cliGate = createConcurrencyGate(maxCliConcurrency);
+
   function resolveCliRunner(mode, config, options) {
     if (mode === 'agy') {
       const executablePath = config.agy.executablePath || getAgyExecutablePath() || '';
@@ -201,7 +266,8 @@ export function createDesktopCompletePort({
     const runner = buildForConfig(config, options.language ? { language: options.language } : {});
     if (!runner) return undefined;
     if (injectedComplete && runner === injectedComplete) return runner;
-    return wrapDesktopComplete(runner, { config, light: options?.light === true });
+    const isCli = config.mode === 'agy' || config.mode === 'codex';
+    return wrapDesktopComplete(runner, { config, light: options?.light === true, gate: isCli ? cliGate : null });
   }
 
   async function testConnection(override = null, language = 'zh') {
