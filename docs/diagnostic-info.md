@@ -2,7 +2,7 @@
 
 *Chinese version: [diagnostic-info.zh-CN.md](diagnostic-info.zh-CN.md).*
 
-When something goes wrong, **Copy diagnostic information** gives you a short text to paste into a bug report instead of a screenshot. It is in **Settings › About & updates**, and on the notice a page shows when it fails to draw. **See what will be copied** shows the text before it goes to the clipboard.
+When something goes wrong, **Copy diagnostic information** gives you a short text to paste into a bug report instead of a screenshot. It is in **Settings › Backup, import and updates › About & updates**, and on the notice a page shows when it fails to draw. **See what will be copied** shows the text before it goes to the clipboard.
 
 Nothing is stored or sent: the text is built when you press the button and goes to your clipboard only.
 

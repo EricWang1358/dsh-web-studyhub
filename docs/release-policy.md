@@ -6,7 +6,7 @@ StudyHub is used from two DSH profiles on the maintainer's machine. They deliber
 
 | Channel | DSH profile | What it runs | Moves when |
 | --- | --- | --- | --- |
-| **Stable** | desktop | the released `.tgz` (one-click update in StudyHub **Settings › About & updates**) | a release is published |
+| **Stable** | desktop | the released `.tgz` (one-click update in StudyHub **Settings › Backup, import and updates › About & updates**) | a release is published |
 | **Experience** | web | a checkout that follows `main` (`link:` to a worktree) | `main` moves and `node scripts/sync-main.mjs` runs |
 
 A change is tested on the experience channel as soon as it is merged. It reaches the stable channel only through a release.

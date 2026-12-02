@@ -44,7 +44,7 @@ A background assistant writes the flashcard into the same deck, and the **Inbox*
 
 ## Get practice questions from follow-ups
 
-This needs **Prepare variations and application questions in the background while I practise** turned on, in **Settings › Study profile and tour** (**Study coach** section).
+This needs **Prepare variations and application questions in the background while I practise** turned on, in **Settings › Learning profile and guidance** (**Study coach** section).
 
 - Each new follow-up that StudyHub answers in the main chat joins the existing preparation queue. It can produce one practice question about that specific doubt.
 - A practice question that passes the source checks appears under **Personalised**, labelled **Follow-up practice**.

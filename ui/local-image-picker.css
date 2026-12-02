@@ -1,0 +1,33 @@
+@layer study.reset, study.tokens, study.components, study.features, study.overrides;
+
+@layer study.features {
+  :where(.study-app, .study-seat) {
+    /* LocalImagePicker (ui/LocalImagePicker.jsx): shared local image upload row for note and draft editors. */
+    .local-image-picker {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-1-5) var(--space-3);
+    }
+    .local-image-picker > p {
+      margin: 0;
+      color: var(--text-muted);
+      font-size: var(--fs-sm);
+    }
+    .note-edit-pane .local-image-picker {
+      padding: var(--space-2) var(--space-3-5);
+      border-bottom: 1px solid var(--line-soft);
+      background: var(--bg-surface);
+    }
+    .note-edit-pane .local-image-picker > p {
+      line-height: var(--lh-snug);
+    }
+    .draft-card .local-image-picker {
+      gap: var(--space-1) var(--space-2-5);
+      margin: calc(var(--space-1) * -1) 0 var(--space-2);
+    }
+    .draft-card .local-image-picker > p {
+      color: var(--text-faint);
+    }
+  }
+}

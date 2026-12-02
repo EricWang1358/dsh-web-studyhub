@@ -10,7 +10,7 @@ You need:
 
 - **A transcription engine**, one of:
   - **Local transcription (audio stays here).** It runs on this computer, needs no key and is installed with one click; see [Local transcription](#local-transcription-audio-stays-here).
-  - **A Gemini key** for Google Gemini's live interface. Check Gemini’s current account, region and quota requirements. Paste the key into the Google Gemini card in **Settings › Audio transcription** and click **Save and verify**.
+  - **A Gemini key** for Google Gemini's live interface. Check Gemini’s current account, region and quota requirements. Paste the key into the Google Gemini card in **Settings › Material parsing and retrieval › Audio transcription** and click **Save and verify**.
 
   Until one of them can run, the page shows **Set up a transcription engine first** with the local engine's card and a **Use a Gemini key instead** button (or, on a computer without a local engine, **Live class needs a Gemini key**).
 - **A model for translation and correction.** By default StudyHub uses its generation model (it follows the main chat by default) when there is one, and Gemini otherwise. See [Settings](#settings).
@@ -31,7 +31,7 @@ The quality model is about 989 MB. On Windows its first installation downloads a
 
 The sizes and default location below describe the speed model.
 
-- **Install.** Click **Install local transcription engine** on the **Live class** page or under **Settings › Audio transcription › Live class transcription**. It installs in three steps: **Install the speech engine**, **Download the speech model**, **Check that it works**. Progress is shown on the card and in **Jobs**; **Pause** keeps what was downloaded, and **Continue install** goes on from there.
+- **Install.** Click **Install local transcription engine** on the **Live class** page or under **Settings › Material parsing and retrieval › Audio transcription › Live class transcription**. It installs in three steps: **Install the speech engine**, **Download the speech model**, **Check that it works**. Progress is shown on the card and in **Jobs**; **Pause** keeps what was downloaded, and **Continue install** goes on from there.
 - **Where it goes.** By default into `StudyHub\LiveLocal` on the non-system drive with the most free space (**Choose location** to change it): `engine\node_modules` holds the engine and `models\sense-voice` the model. Nothing is added to StudyHub's own package or to the system.
 - **Size.** The first install downloads about 239 MB on Windows: the speech model about 228 MB, the voice detector about 2 MB and the engine about 9 MB. Once installed it uses about 253 MB.
 - **What is downloaded, and how it is checked.** The engine is the npm package `sherpa-onnx-node` and this computer's prebuilt package at version 1.13.8, from npmmirror (or registry.npmjs.org), each compared with the sha512 integrity the npm registry publishes for that version. The model files come from ModelScope at a fixed revision, each compared with the sha256 in ModelScope's file metadata. A file that does not match is deleted and downloaded again; a download that stopped continues from its `.part` file. A model the community package already downloaded to `~/.dsh/live-models/sense-voice` is reused when it matches.
@@ -45,7 +45,7 @@ The sizes and default location below describe the speed model.
 
 ## Record a class
 
-1. Open **Live class** in the sidebar, in the **Setup & manage** group.
+1. Open **Live class** in the sidebar, in the **Materials and questions** group.
 2. Enter a **Class title**. If you leave it empty, StudyHub names the class "Live class recording" followed by the date and time.
 3. Choose an **Audio source**:
    - **Microphone (in-person class)**: captures the default microphone input.
@@ -86,7 +86,7 @@ In the Windows 10/11 desktop app—or inside any window where browser tab sharin
 - **On-demand hot-install, no download needed.** StudyHub ships no pre-bundled native executable or audio driver. Only when you click **Install system-audio component** does it invoke Windows' built-in `.NET Framework` compiler (`csc.exe`) to build a ~20 KB read-only helper into an isolated folder (`StudyHub\LiveLoopback` by default) and pin its SHA-256 checksum, usually in 1–3 seconds.
 - **No virtual sound card, untouched system defaults, works with Bluetooth headphones.** The helper reads your default playback endpoint (speakers, wired headphones, or Bluetooth headphones) in shared-mode WASAPI loopback: it installs no kernel or virtual audio driver, leaves your default recording device alone, never forces Bluetooth headphones into low-quality hands-free call mode, and follows automatically if you plug in or unplug headphones mid-class.
 - **Zero background process when idle or paused.** Nothing runs in the background when you are not recording, and clicking **Pause**, **End recording**, or closing the window exits the helper process immediately and releases every audio handle so sound-card drivers are never held while idle.
-- **Automatic integrity check and one-click uninstall.** Every launch verifies the helper's byte size and SHA-256 checksum (**Repair** rebuilds it if modified or quarantined), and **Uninstall system-audio component** under **Settings › Audio transcription › Live class transcription** removes it in one click whenever you do not need it.
+- **Automatic integrity check and one-click uninstall.** Every launch verifies the helper's byte size and SHA-256 checksum (**Repair** rebuilds it if modified or quarantined), and **Uninstall system-audio component** under **Settings › Material parsing and retrieval › Audio transcription › Live class transcription** removes it in one click whenever you do not need it.
 
 If the system compiler is disabled on your machine, you can still fall back to Windows **Stereo Mix** or a virtual audio cable:
 
@@ -209,7 +209,7 @@ After **End recording**, the bottom of the page offers:
 
 Either save also stores a separate class notes source with the summary, the batch notes and sentence references with their times; failed historical requests are listed in it under "Needs verification". When the polish made no notes (every batch timed out or was skipped, or there was no model) the save writes them from the transcript instead: in chunks of about 8000 characters, at most 8 requests, each giving a summary and key points that cite sentences. With no text model no notes are saved, and it says so.
 
-When the polish pauses because of an error, the **Context polish** line says why, with **Retry pending correction** beside it and a way to Settings > Audio transcription to choose another text model.
+When the polish pauses because of an error, the **Context polish** line says why, with **Retry pending correction** beside it and a way to Settings › Material parsing and retrieval › Audio transcription to choose another text model.
 
 A sentence whose translation is not there yet shows one small line, "No translation yet"; click the single **Retry failed translations** above the transcript to try again. A sentence that is Chinese already is never translated and never shows a translation line.
 
@@ -227,7 +227,7 @@ In the main chat, StudyHub can also list your classes, read a class's transcript
 
 ## Settings
 
-Live class uses the engine choice, the Gemini keys and the models in **Settings › Audio transcription**. The model options are under **Advanced › Expert options**.
+Live class uses the engine choice, the Gemini keys and the models in **Settings › Material parsing and retrieval › Audio transcription**. The model options are under **Advanced › Expert options**.
 
 | Setting | Options and effect |
 | --- | --- |

@@ -125,7 +125,7 @@ DSH's model settings do not accept OAuth subscriptions such as Codex. A Claude P
 
 ### Set up transcription for recordings
 
-Turning recordings into text needs a transcription provider of its own. Add a key in StudyHub **Settings › Audio transcription**:
+Turning recordings into text needs a transcription provider of its own. Add a key in StudyHub **Settings › Material parsing and retrieval › Audio transcription**:
 
 - **Google Gemini** (AI Studio) and **Groq** (Whisper) support recording transcription; availability, free allowances and pricing depend on each provider’s current terms.
 - **SiliconFlow SenseVoice** is also supported (particularly convenient in mainland China).
@@ -135,7 +135,7 @@ Real-time transcription in **Live class** works with either **Google Gemini** or
 ### Keep keys out of your study files
 
 - Save model keys only in DSH **Settings › Models**.
-- Save transcription keys only in StudyHub **Settings › Audio transcription**. StudyHub stores them outside the library, so they never appear in exports or backups.
+- Save transcription keys only in StudyHub **Settings › Material parsing and retrieval › Audio transcription**. StudyHub stores them outside the library, so they never appear in exports or backups.
 - Never paste a key into a chat, a source, a deck or a setup guide. This guide collects no keys.
 
 ## Choose English or Chinese
@@ -153,7 +153,7 @@ DSH plugins do not update themselves, and restarting DSH alone keeps the install
 
 Automatic update checks normally use a 6-hour cache and retry sooner after a failure. **Check for updates** queries immediately, even within that window or with automatic checks off. Checks send no study data and do not install anything. If GitHub's API is rate limited (anonymous requests are capped at 60 an hour per network address, which people sharing one outgoing address can exhaust) or unreachable, StudyHub asks the plain GitHub release page for the newest version instead; that answer carries no release notes, so use the release page link. Only when both routes fail does the page report the failure, and a rate limit is reported as a rate limit with the time it should recover, not as a network problem. When a release is newer than the installed version, a **Version x.y.z available** chip appears in StudyHub's sidebar, where x.y.z is the new version.
 
-**Settings › About & updates** separates the current running version, the installed version and the latest known release. For example, 2.5.8 can still be running while 2.5.10 is installed and waiting for a restart. If 4.0.0 becomes available, you can install it directly and then restart once; the pending restart does not hide that upgrade. The same or an older release is not installed again. A failed check keeps the last known release and shows a separate connection notice.
+**Settings › Backup, import and updates › About & updates** separates the current running version, the installed version and the latest known release. For example, 2.5.8 can still be running while 2.5.10 is installed and waiting for a restart. If 4.0.0 becomes available, you can install it directly and then restart once; the pending restart does not hide that upgrade. The same or an older release is not installed again. A failed check keeps the last known release and shows a separate connection notice.
 
 1. Click the chip, then **Upgrade to x.y.z** and **Upgrade now**.
 2. If background tasks are running, StudyHub says how many. **Stop tasks and upgrade** stops them and keeps the parts already finished. You can also wait until they are done.
@@ -167,9 +167,9 @@ Automatic update checks normally use a 6-hour cache and retry sooner after a fai
 
 Either way, the first time the new version opens it says **Upgraded to x.y.z**, once. Where a restart is needed, reloading the browser alone does not load new plugin code.
 
-If the sidebar still says **Restart DSH to finish the upgrade** after you restarted, make sure DSH was really quit (on desktop, from the tray icon) before you opened it again: a DSH that was only closed to the tray keeps its old process, and StudyHub cannot tell. If DSH was started again after the install and the old version still runs (for example another StudyHub profile on this computer took the upgrade), the chip says **Upgrade did not take effect**. Its page and Settings › About & updates explain the possible causes and offer **Reinstall x.y.z** when a newer release is known, plus the manual steps below. The record of the last install is kept, because another profile may really be waiting for its restart.
+If the sidebar still says **Restart DSH to finish the upgrade** after you restarted, make sure DSH was really quit (on desktop, from the tray icon) before you opened it again: a DSH that was only closed to the tray keeps its old process, and StudyHub cannot tell. If DSH was started again after the install and the old version still runs (for example another StudyHub profile on this computer took the upgrade), the chip says **Upgrade did not take effect**. Its page and Settings › Backup, import and updates › About & updates explain the possible causes and offer **Reinstall x.y.z** when a newer release is known, plus the manual steps below. The record of the last install is kept, because another profile may really be waiting for its restart.
 
-**Remind me later** hides the chip for that version. You can still upgrade from **Settings › About & updates**, where **Check for updates** checks at once and **Check for updates automatically** turns the 6-hour check off. If GitHub cannot be reached, StudyHub tries again later.
+**Remind me later** hides the chip for that version. You can still upgrade from **Settings › Backup, import and updates › About & updates**, where **Check for updates** checks at once and **Check for updates automatically** turns the 6-hour check off. If GitHub cannot be reached, StudyHub tries again later.
 
 ### Upgrade manually
 
@@ -180,7 +180,7 @@ Use these steps before 2.1.2, when DSH cannot install plugins from inside the ap
 3. On the same page, click **Add plugin**, paste the address and click **Enable** once it installs.
 4. Restart DSH as in step 5 above.
 
-If you installed the search extension, most upgrades leave it alone: it needs updating only when a release changed the extension itself. Then **Settings › About & updates** says so and offers **Update the search extension**. Whether DSH needs a restart after that update is what the message there says.
+If you installed the search extension, most upgrades leave it alone: it needs updating only when a release changed the extension itself. Then **Settings › Backup, import and updates › About & updates** says so and offers **Update the search extension**. Whether DSH needs a restart after that update is what the message there says.
 
 ## Customise components
 

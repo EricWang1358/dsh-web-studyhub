@@ -20,15 +20,14 @@ StudyHub draws its background and its dialogs inside its own pane, so the chat b
 
 ## Follow a generation task
 
-Generation tasks appear on the **Study library** page. Each task card shows:
+Generation tasks appear as compact cards on the **Study library** page, showing:
 
 - the current stage, and how many questions are saved out of how many you asked for;
 - **Stop**, which stops generating and keeps the saved questions in the draft;
-- **Show the steps**, which lists each step with its status (**Starting**, **In progress**, **Finishing**, **Completed** or **Failed**), its tokens (and cache hit rate) and how long it took. When a step ran as a DSH subagent, click **View background assistant** to open its subagent session;
 - **Check the draft**, once the task has ended and a draft exists;
-- if the task failed, the reason and how to fix it, with **Set up a model** when the model is the problem. The raw error is under **Technical details**.
+- if the task failed, the reason and how to fix it (such as **Set up a model** when the model is the problem).
 
-At the end of the step list, open **Method, usage and technical details** to see, for each stage, whether it ran as a **Direct model call** (the default for generation, sharing a job-scoped prompt-cache session `cacheSessionId`) or a **DSH subagent**, its reasoning effort and (when applicable) its subagent session ID. The token usage and per-stage cache breakdown of the whole task are there too.
+Opening the task on the **Jobs** page shows the full step list (**Show the steps**, listing each step with its status — **Starting**, **In progress**, **Finishing**, **Completed** or **Failed** — its tokens, cache hit rate and duration, plus **View background assistant** when a step ran as a DSH subagent), **Technical details** with the raw error on failure, and **Method, usage and technical details** at the end of the step list (showing for each stage whether it ran as a **Direct model call** sharing a job-scoped prompt-cache session `cacheSessionId` or a **DSH subagent**, its reasoning effort, subagent session ID when applicable, and the task's token usage and per-stage cache breakdown).
 
 Generation tasks in one library run one at a time. A later task waits in the queue until the earlier one ends. In **Jobs**, a queued task offers **Run in parallel**: it starts now, beside the one ahead, which is faster but more likely to hit a model rate limit; if the model returns an error, parallel tasks go back to the queue first and continue by themselves (see the job contract). Tasks that write the same draft or deck cannot run in parallel, and with the unified-runtime switches on the control is hidden. A task started before StudyHub recorded steps has no step list; start a new task to see one.
 
@@ -53,18 +52,18 @@ Generation works from verbatim quotes of your sources:
 Time and parallel work:
 
 - By default, up to 4 batches run at the same time (you can set 1–8).
-- A task runs at most its time budget, 20 minutes by default (5–180). Only working time counts, not time in the queue or held after a model error. A coverage plan has the budget for each round and no limit as a whole. A background repair is fixed at 20 minutes.
+- A task runs at most its time budget, 20 minutes by default (5–180) (or 0 for no limit). Only working time counts, not time in the queue or held after a model error. A coverage plan has the budget for each round and no limit as a whole. A background repair is fixed at 20 minutes.
 - Each stage waits at most 10 minutes.
 - When time runs out, questions that already passed review stay in the draft.
 
-To change the batch settings for new tasks, open **Settings › Question defaults**. Under **Generation pace**, set **Parallel batches** (1–8), **Questions per batch** (1–5) and **Time budget per round (minutes)** (5–180; every round of a coverage plan has its own budget and the plan as a whole has none), then click **Save question defaults**. Tasks that already started keep the settings they started with. A draft you continue keeps its own question choices and pace (parallel batches, questions per batch, refill rounds, reasoning levels), but takes **Time budget per round (minutes)** and **Apply review suggestions** as they are now: raising the budget is how you continue a run that reached it. Lower **Parallel batches** if your provider limits requests. Smaller batches save checked questions sooner but need more model calls. A background repair always has a 20-minute limit.
+To change the batch settings for new tasks, open **Settings › Question and note preferences › Question defaults**. Under **Generation pace**, set **Parallel batches** (1–8), **Questions per batch** (1–5) and **Time budget per round (minutes)** (5–180, or 0 for no limit; every round of a coverage plan has its own budget and the plan as a whole has none), then click **Save question defaults**. Tasks that already started keep the settings they started with. A draft you continue keeps its own question choices and pace (parallel batches, questions per batch, refill rounds, reasoning levels), but takes **Time budget per round (minutes)** and **Apply review suggestions** as they are now: raising the budget is how you continue a run that reached it. Lower **Parallel batches** if your provider limits requests. Smaller batches save checked questions sooner but need more model calls. A background repair always has a 20-minute limit.
 
-The same page saves a default question type, the default count for questions asked in the main chat (1–500; a total above 30 is made in rounds of at most 30), language, difficulty and focus. Initial defaults are Single choice, 10 questions, Follow interface language, Mixed difficulty and an empty focus. Choices on a new request take precedence, and a started task keeps its own settings snapshot. Continue or supplement from a draft keeps that draft’s content choices and generation pace, independently of later library-default changes. Older drafts without a pace snapshot use the built-in pace, 4 parallel batches and 5 questions per batch; their time budget is the current setting. Reset edits the form until you save; saving these preferences does not start generation.
+The same page saves a default question type, default coverage strength, default question count for selected passages (1–20), the default count for questions asked in the main chat (1–500; a total above 30 is made in rounds of at most 30), language, difficulty, default formula notation, writing method and focus, as well as the single-call time limit for outline & book (3–180 minutes, or 0 for no limit). Initial defaults are Single choice, Standard coverage, 3 questions for selected passages, 10 main-chat questions, Follow interface language, Mixed difficulty, Auto formula notation, Short scenario writing method, an empty focus and 0 (no limit) for single-call outline/book calls. Choices on a new request take precedence, and a started task keeps its own settings snapshot. Continue or supplement from a draft keeps that draft’s content choices and generation pace, independently of later library-default changes. Older drafts without a pace snapshot use the built-in pace, 4 parallel batches and 5 questions per batch; their time budget is the current setting. **Reset defaults (save to apply)** edits the form until you save; saving these preferences does not start generation.
 
 Each batch goes through independent review (eligible single-choice coverage runs default to the one-pass strategy; wording-only flagged cards or enabled suggestion rewrites receive one bounded re-review):
 
 - Questions that pass are kept. Rejected candidates are listed with the reason.
-- StudyHub automatically runs one bounded wording rewrite and re-review pass for wording-only flagged cards (and optional suggestion rewrites when enabled) and up to 2 automatic fill rounds by default (0–4 in **Settings › Question defaults**), without unbounded retry loops.
+- StudyHub automatically runs one bounded wording rewrite and re-review pass for wording-only flagged cards (and optional suggestion rewrites when enabled) and up to 2 automatic fill rounds by default (0–4 in **Settings › Question and note preferences › Question defaults**), without unbounded retry loops.
 - To repair rejected questions later, click **Send for background repair** in the draft. That is a separate task you start yourself.
 
 A model review does not prove that a question is correct. Check the sources before you publish.
@@ -77,8 +76,8 @@ These actions start a background assistant for the current question:
 | --- | --- | --- |
 | **Help me understand** | Question toolbar | The answer, added to the question as a Q&A. With **Review prerequisites** chosen, it can also link or create up to 3 prerequisite questions. |
 | **Improve question** | A button under the question | An edit to the question. The old version stays in the question's history, and you can undo the change. The box offers common problems and your own saved phrases. |
-| **Make a prerequisite question** | **More** menu | One new flashcard about a knowledge point you type, as a prerequisite of this question or as a separate question. |
-| **Make a prerequisite question** / **Make a separate question** | Under a saved Q&A | One new flashcard built from that Q&A. See [Follow-up questions](followup.md). |
+| **Generate a prerequisite question…** | **More** menu | One new flashcard about a knowledge point you type, as a prerequisite of this question or as a separate question. |
+| **Turn into a prerequisite question** / **Make a separate question** | Under a saved Q&A | One new flashcard built from that Q&A. See [Follow-up questions](followup.md). |
 | **Fill in terms** | Term bar while practising or viewing answers | Runs as a **Jobs** console task (preferring a bounded tool-less DSH subagent and falling back automatically) with live output, stop control, and an **Open deck** action on completion. |
 
 How these tasks behave:
@@ -105,7 +104,7 @@ When DSH runs the assistant as a local subagent, repeated **Help me understand**
 
 ## Correct live class transcripts
 
-**Live class** can correct earlier transcript sentences in the background. It uses the model chosen in **Settings › Audio transcription › Advanced › Expert options › Model for proofreading and translation**:
+**Live class** can correct earlier transcript sentences in the background. It uses the model chosen in **Settings › Material parsing and retrieval › Audio transcription › Advanced › Expert options › Model for proofreading and translation**:
 
 - **Gemini (free first, then paid)**: Gemini makes the correction. Its availability, quota and billing depend on the provider and your account.
 - **StudyHub's generation model (follows the main chat by default)**: a DSH subagent runs it when DSH supports one; otherwise StudyHub calls the same model directly.
@@ -141,9 +140,9 @@ StudyHub's model work uses, in this order:
 ### How StudyHub uses DSH subagents
 
 - **Direct model calls with job-scoped cache sessions (default for one-shot pipelines).** Deck generation (including **Add questions from sources**), publication review, generation from a selection, translation, audio text steps, and one-shot background help/corrections default to direct model calls on the host LLM client carrying a job-scoped `cacheSessionId` (`study-job:<jobId>`). Keeping these calls direct avoids per-step child-session overhead and lets providers reuse prompt-cache prefixes across stages and batches. (`lib/jobs/gateway.js`, `lib/runtime/host-model.js`)
-- **Capability check for subagent steps** (`lib/host-capabilities.js`). Steps that require or opt into a subagent (continuable draft repair and multi-turn **Help me understand**) run as a subagent when DSH offers the official `spawn` provider with `toolFilter`, `agentOptions` support when a model is chosen, and either a running parent agent or the desktop coordinator below. Otherwise they fall back to a direct model call and the step says so. Local structure and quote checks never create a subagent.
+- **Capability check for subagent steps** (`lib/host-capabilities.js`). Steps that require or opt into a subagent (continuable draft repair and multi-turn **Help me understand**) run as a subagent when DSH offers the official `spawn` provider (`agentPreset` / `study-worker` with `tools.restrict({ allow: [] })` and `tools.presentAs('native')` on DSH 0.2.1+ via `lib/subagent-api.js`, or `toolFilter` on legacy hosts), `agentOptions` support when a model is chosen, and either a running parent agent or the desktop coordinator below. Otherwise they fall back to a direct model call and the step says so. Local structure and quote checks never create a subagent.
 - **Background repair of a draft** runs each stage as a continuable subagent when the parent agent is running and DSH offers `startContinuable`, `sendMessage`, `drainContinuableChildren`, the `subagent/end` event and `send_message` in the parent's scope. The child may use only `send_message`, and only to its parent. (`lib/generation-continuable.js`)
-- **Background help** uses `toolFilter: {allow: []}`. The subagent cannot write to the library; the service validates and saves its JSON. (`lib/assist.js`, `lib/assist-child.js`)
+- **Background help** uses the `study-worker` preset with `tools.presentAs('native')` and `tools.restrict({ allow: [] })` on DSH 0.2.1+ (`lib/subagent-api.js`), falling back to `toolFilter: {allow: []}` on legacy hosts. The subagent cannot write to the library; the service validates and saves its JSON. (`lib/assist.js`, `lib/assist-child.js`)
 - **Output** counts only when the subagent ends as `completed`. Failed or interrupted output is never treated as a final answer, and every handle is released afterwards.
 - **Desktop panels without a running parent agent.** If DSH offers `agents.create` and StudyHub can read the saved session's working directory (from the session header, `sessionPersistence.stat` or `sessionQuery.observeSession`), StudyHub creates a fresh idle coordinator and runs the work in its child. The coordinator gets no model task and never resumes or drives your chat. Both use the selected model and are released after the child returns.
 - **Model selection** (`lib/host.js`) reads the same `modelSelection.next` projection as DSH's composer. For a saved session that is not running, StudyHub reads the stored projection through `sessionQuery.observeSession`, releases the observation and caches the result by revision.

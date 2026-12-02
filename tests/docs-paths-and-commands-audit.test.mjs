@@ -4,6 +4,7 @@ import { existsSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { dirname, join, normalize, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { SETTINGS_CATEGORIES } from "../ui/settings-groups.js";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -70,6 +71,18 @@ const EXTRA_PACKAGE_ROOTS_FOR_DOC = new Map([
 ]);
 
 const ALLOWED_MISSING_COMMANDS = new Set([]);
+
+/**
+ * Package subtrees that have their own non-web Settings menu (e.g. TUI's `, Settings -> 1 Model / 2 Workspace`),
+ * rather than `ui/settings-groups.js`.
+ */
+const NON_WEB_SETTINGS_DOC_PREFIXES = ["packages/studyhub-tui/"];
+
+/**
+ * Explicit, minimal allowlist of historical-rename Settings path mentions inside active docs,
+ * keyed as `docRel:matchedText`. Keep empty unless a doc intentionally documents a legacy rename.
+ */
+const ALLOWED_LEGACY_SETTINGS_PATHS = new Set([]);
 
 function toPosix(p) {
   return p.replace(/\\/g, "/");
@@ -207,6 +220,12 @@ function cleanCandidatePath(raw) {
   return toPosix(p);
 }
 
+const ALL_PATH_PREFIXES = [...new Set([...REPO_ROOT_PREFIXES, ...PACKAGE_RELATIVE_PREFIXES])];
+const PROSE_PATH_RE = new RegExp(
+  `(?<![A-Za-z0-9_./\\\\:-])(?:\\./)?(?:${ALL_PATH_PREFIXES.map((p) => p.replace(/\./g, "\\.")).join("|")})[A-Za-z0-9_.\\-/]+\\.[A-Za-z0-9]{1,8}(?::\\d+(?:[-–,]\\d+)*)?(?:#[A-Za-z0-9_.-]+)?`,
+  "g",
+);
+
 function extractRepoPaths(docRel, content) {
   const found = [];
   const prose = stripFencedCodeBlocks(content);
@@ -263,6 +282,16 @@ function extractRepoPaths(docRel, content) {
     }
   }
 
+  // 3) Unbackticked repo paths in prose (blank inline code, markdown link URL targets, and external URLs first)
+  const plainProse = prose
+    .replace(/`[^`\n]+`/g, " ")
+    .replace(/\]\([^)\s]+(?:\s+"[^"]*")?\)/g, "]")
+    .replace(/[a-z][a-z0-9+.-]*:\/\/[^\s)>]+/gi, " ")
+    .replace(/(?:mailto|data):[^\s)>]+/gi, " ");
+  for (const m of plainProse.matchAll(PROSE_PATH_RE)) {
+    checkToken(m[0], "prose");
+  }
+
   return found;
 }
 
@@ -296,6 +325,25 @@ function resolvePathCandidates(docRel, entry) {
   return candidates;
 }
 
+function auditDocPaths(docRel, content, { exists = existsSync } = {}) {
+  if (HISTORICAL_PATH_DOCS.has(docRel)) return [];
+  const failures = [];
+  const refs = extractRepoPaths(docRel, content);
+
+  for (const ref of refs) {
+    if (ALLOWED_MISSING_PATHS.has(ref.path) || [...ALLOWED_MISSING_PATHS].some((a) => a.endsWith("/") && ref.path.startsWith(a))) {
+      continue;
+    }
+    // A file under a build-output folder (Maven `target/`) exists only after the build the doc tells the reader to run.
+    if (ref.kind === "fenced" && /\/target\//.test(ref.path)) continue;
+    const candidates = resolvePathCandidates(docRel, ref);
+    if (!candidates.some((c) => exists(c))) {
+      failures.push(`${docRel} (${ref.kind}): ${ref.path}`);
+    }
+  }
+  return failures;
+}
+
 async function loadPackageScripts() {
   const map = new Map();
   const pkgFiles = [
@@ -314,37 +362,10 @@ async function loadPackageScripts() {
   return map;
 }
 
-test("docs path audit: backticked and linked repository file paths exist on disk", async () => {
-  const docs = await collectTargetDocs();
-  assert.ok(docs.length >= 100, `expected >= 100 target docs, found ${docs.length}`);
-
-  const failures = [];
-  for (const docRel of docs) {
-    if (HISTORICAL_PATH_DOCS.has(docRel)) continue;
-    const content = await readFile(join(ROOT, docRel), "utf8");
-    const refs = extractRepoPaths(docRel, content);
-
-    for (const ref of refs) {
-      if (ALLOWED_MISSING_PATHS.has(ref.path) || [...ALLOWED_MISSING_PATHS].some((a) => a.endsWith("/") && ref.path.startsWith(a))) {
-        continue;
-      }
-      // A file under a build-output folder (Maven `target/`) exists only after the build the doc tells the reader to run.
-      if (ref.kind === "fenced" && /\/target\//.test(ref.path)) continue;
-      const candidates = resolvePathCandidates(docRel, ref);
-      const exists = candidates.some((c) => existsSync(c));
-      if (!exists) {
-        failures.push(`${docRel} (${ref.kind}): ${ref.path}`);
-      }
-    }
-  }
-
-  assert.deepEqual(failures, [], `Missing repo file paths referenced in docs:\n${failures.join("\n")}`);
-});
-
-test("docs command audit: npm/pnpm run scripts exist in package.json", async () => {
-  const docs = await collectTargetDocs();
-  const scriptsByPkg = await loadPackageScripts();
+function auditNpmCommands(docRel, content, scriptsByPkg) {
   const rootScripts = scriptsByPkg.get("") || new Set();
+  const pkgRoot = packageRootForDoc(docRel);
+  const pkgScripts = pkgRoot ? scriptsByPkg.get(pkgRoot) || new Set() : new Set();
 
   const failures = [];
   const prefixCmdRe = /\b(?:npm|pnpm)\s+--prefix\s+([^\s`]+)\s+run\s+(?:(?:-s|--silent|--if-present)\s+)*([A-Za-z0-9:_-]+)(\*)?/g;
@@ -359,65 +380,307 @@ test("docs command audit: npm/pnpm run scripts exist in package.json", async () 
     return false;
   };
 
+  // Check explicit --prefix runs
+  for (const m of content.matchAll(prefixCmdRe)) {
+    const prefix = toPosix(normalize(m[1])).replace(/^\.\//, "").replace(/\/$/, "");
+    const scriptName = m[2];
+    const isWildcard = m[3] === "*";
+    if (ALLOWED_MISSING_COMMANDS.has(`${docRel}:${scriptName}`)) continue;
+    const targetScripts = scriptsByPkg.get(prefix);
+    if (!hasScript(targetScripts, scriptName, isWildcard)) {
+      failures.push(`${docRel}: npm --prefix ${prefix} run ${scriptName}${isWildcard ? "*" : ""}`);
+    }
+  }
+
+  // Remove --prefix invocations before matching plain `npm run <script>`
+  const stripped = content.replace(prefixCmdRe, "");
+  for (const m of stripped.matchAll(plainCmdRe)) {
+    const scriptName = m[1];
+    const isWildcard = m[2] === "*";
+    if (ALLOWED_MISSING_COMMANDS.has(`${docRel}:${scriptName}`)) continue;
+    const ok = hasScript(rootScripts, scriptName, isWildcard) || hasScript(pkgScripts, scriptName, isWildcard);
+    if (!ok) {
+      failures.push(`${docRel}: npm/pnpm run ${scriptName}${isWildcard ? "*" : ""}`);
+    }
+  }
+  return failures;
+}
+
+async function loadValidSettingsCategories() {
+  const localesDir = join(ROOT, "ui/locales");
+  const enFiles = (await readdir(localesDir))
+    .filter((name) => name.startsWith("en") && name.endsWith(".json"))
+    .sort((a, b) => (a === "en.json" ? -1 : b === "en.json" ? 1 : a.localeCompare(b)));
+
+  const enByZh = new Map();
+  for (const file of enFiles) {
+    const entries = JSON.parse(await readFile(join(localesDir, file), "utf8"));
+    for (const [zh, en] of Object.entries(entries)) {
+      if (!enByZh.has(zh) && typeof en === "string" && en.trim()) {
+        enByZh.set(zh, en.trim());
+      }
+    }
+  }
+
+  const zh = new Set();
+  const en = new Set();
+  for (const entry of SETTINGS_CATEGORIES) {
+    assert.ok(typeof entry.title === "string" && entry.title.trim(), `Missing zh title for settings category ${entry.id}`);
+    zh.add(entry.title);
+    const translated = enByZh.get(entry.title);
+    assert.ok(translated, `Missing English translation in ui/locales/ for settings category "${entry.title}" (${entry.id})`);
+    en.add(translated);
+  }
+  return { zh, en };
+}
+
+function isNonStudyHubSettingsContext(before, isEnglish, topText) {
+  if (isEnglish) {
+    // OS / host / sub-menu contexts: e.g. `System Settings › ...`, `DSH **Settings › Models**`, `In DSH, open **Settings › Models**`
+    if (/\b(?:System|macOS|Windows|OS|Browser|Course)\s+[*「『"'`]*$/i.test(before)) return true;
+    if (/\bDSH(?:['’]s|\s+profile['’]s|\s+app)?(?:,?\s+open)?\s*[*「『"'`]*$/i.test(before) && /^Models\b/.test(topText)) return true;
+    return false;
+  }
+  // Chinese non-top-level or external settings: `系统设置 › ...`, `更多设置 › ...`, `课程设置 › ...`, `DSH 的「设置 › 模型」`
+  if (/(?:系统|更多|课程)$/.test(before)) return true;
+  if (/DSH\s*(?:的|打开|里)?\s*[*「『"'`]*$/.test(before) && /^模型(?=$|[\s›→\->」』”"'*)）】\].,，。;:；：、|/(（里中内的])/.test(topText)) return true;
+  return false;
+}
+
+function matchesValidSettingsCategory(rest, validTitles, isEnglish) {
+  for (const title of validTitles) {
+    if (!rest.startsWith(title)) continue;
+    const next = rest.slice(title.length, title.length + 1);
+    if (!next) return true;
+    if (isEnglish) {
+      if (!/[A-Za-z0-9]/.test(next)) return true;
+    } else if (/[\s›→\->」』”"'*)）】\].,，。;:；：、|/(（里中内的]/.test(next)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function auditSettingsPaths(docRel, content, validCategories) {
+  if (HISTORICAL_PATH_DOCS.has(docRel)) return [];
+  if (NON_WEB_SETTINGS_DOC_PREFIXES.some((pre) => docRel.startsWith(pre))) return [];
+
+  const failures = [];
+  const prose = stripFencedCodeBlocks(content);
+  // Match only the prefix + separator so multiple Settings paths on the same line are all inspected independently.
+  const settingsPathRe = /(?:\bSettings|设置)[*」』”"'`]*\s*(?:›|→|->)\s*[*「『“"'`]*/g;
+  const lines = prose.split(/\r?\n/);
+
+  lines.forEach((line, index) => {
+    for (const m of line.matchAll(settingsPathRe)) {
+      const fullMatch = m[0];
+      const isEnglish = fullMatch.startsWith("Settings");
+      const before = line.slice(0, m.index);
+      const rest = line.slice(m.index + fullMatch.length).split("`")[0].trim();
+      if (!rest) continue;
+      if (isNonStudyHubSettingsContext(before, isEnglish, rest)) continue;
+
+      const validTitles = isEnglish ? validCategories.en : validCategories.zh;
+      if (matchesValidSettingsCategory(rest, validTitles, isEnglish)) continue;
+
+      const topCandidate = rest.split(/\s*(?:›|→|->|\*\*|[」』”"'`(),.;:!?，。；：！？）)】\]|])/)[0].trim();
+      if (!topCandidate || topCandidate === "…" || isPlaceholderPath(topCandidate)) continue;
+      const label = `${isEnglish ? "Settings" : "设置"} › ${topCandidate}`;
+      if (ALLOWED_LEGACY_SETTINGS_PATHS.has(`${docRel}:${label}`)) continue;
+      failures.push(`${docRel}:${index + 1}: ${label}`);
+    }
+  });
+
+  return failures;
+}
+
+async function loadStudyCliSubcommands() {
+  const src = await readFile(join(ROOT, "scripts/study-cli.mjs"), "utf8");
+  const subcommands = new Set();
+  for (const m of src.matchAll(/\bcommand\s*===\s*['"]([a-z0-9-]+)['"]/g)) {
+    subcommands.add(m[1]);
+  }
+  assert.ok(subcommands.size > 0, "Failed to parse subcommands from scripts/study-cli.mjs");
+  return subcommands;
+}
+
+async function loadPluginTestNames() {
+  const json = JSON.parse(await readFile(join(ROOT, "tests/plugin-tests.json"), "utf8"));
+  const names = new Set(Object.keys(json));
+  assert.ok(names.size > 0, "Failed to read plugin names from tests/plugin-tests.json");
+  return names;
+}
+
+function isPlaceholderArg(token) {
+  return (
+    !token ||
+    isPlaceholderPath(token) ||
+    /^[A-Z][A-Z0-9_-]*$/.test(token)
+  );
+}
+
+function auditCliInvocations(docRel, content, { studyCliSubcommands, pluginTestNames, exists = existsSync }) {
+  const failures = [];
+  const pkgRoot = packageRootForDoc(docRel);
+  const docDir = dirname(docRel);
+
+  // 1) `node [--flag ...] <file> [<file> ...]`: flags without a value (`--test`) may come first, and `node --test tests/a.test.mjs tests/b.test.mjs` names several files.
+  const targetSource = String.raw`(?:\.[\\/])?(?:scripts|packages|evals|bin|tests|lib|studyhub-[a-z-]+)[\\/][A-Za-z0-9_.\-/\\]+\.(?:mjs|cjs|js)`;
+  const nodeRe = new RegExp(String.raw`\bnode\s+(?:--?[A-Za-z][\w=.:-]*\s+)*(${targetSource}(?:[ \t]+${targetSource})*)\b`, "g");
+
+  for (const m of content.matchAll(nodeRe)) {
+    for (const raw of m[1].split(/[ \t]+/)) {
+      const target = toPosix(raw).replace(/^\.\//, "");
+      if (isPlaceholderPath(target)) continue;
+      const candidates = [join(ROOT, target)];
+      if (pkgRoot) candidates.push(join(ROOT, pkgRoot, target));
+      if (docDir && docDir !== ".") candidates.push(join(ROOT, docDir, target));
+      for (const extraPkg of EXTRA_PACKAGE_ROOTS_FOR_DOC.get(docRel) || []) candidates.push(join(ROOT, extraPkg, target));
+      if (!candidates.some((c) => exists(c))) {
+        failures.push(`${docRel}: node ${target}`);
+      }
+    }
+  }
+
+  // 2) `scripts/study-cli.mjs <subcommand>` (and `node ... study-cli.mjs <subcommand>` / backticked `study-cli.mjs <subcommand>`)
+  const studyCliCmdRe = /(?:(?:node\s+(?:--?[A-Za-z][\w=.:-]*\s+)*)?(?:(?:\.[\\/]|resources[\\/]runtime[\\/])?scripts[\\/])study-cli\.mjs|(?:node\s+(?:--?[A-Za-z][\w=.:-]*\s+)*|`)study-cli\.mjs)[ \t]+([^\s`"'(),.;:!?，。；：！？）》」』]+)/g;
+  for (const m of content.matchAll(studyCliCmdRe)) {
+    const subcmd = m[1].trim();
+    if (subcmd.startsWith("-") || isPlaceholderArg(subcmd)) continue;
+    if (!studyCliSubcommands.has(subcmd)) {
+      failures.push(`${docRel}: study-cli.mjs ${subcmd}`);
+    }
+  }
+
+  // 3) `scripts/test.mjs --plugin=<name>` / `scripts/qa/run-tests.mjs --plugin=<name>` / `npm|pnpm test -- --plugin=<name>`
+  const testRunnerCmdRe = /(?:scripts[\\/](?:test|qa[\\/]run-tests)\.mjs|\b(?:npm|pnpm)\s+(?:run\s+)?test\s+--)[^\n`]*/g;
+  const pluginArgRe = /--plugin(?:=|[ \t]+)([^\s`"'(),.;:!?，。；：！？）》」』]+)/g;
+  for (const cmdMatch of content.matchAll(testRunnerCmdRe)) {
+    for (const argMatch of cmdMatch[0].matchAll(pluginArgRe)) {
+      const pluginName = argMatch[1].trim();
+      if (pluginName.startsWith("-") || isPlaceholderArg(pluginName)) continue;
+      if (!pluginTestNames.has(pluginName)) {
+        failures.push(`${docRel}: --plugin=${pluginName}`);
+      }
+    }
+  }
+
+  return failures;
+}
+
+test("docs path audit: backticked, prose, and linked repository file paths exist on disk", async () => {
+  const docs = await collectTargetDocs();
+  assert.ok(docs.length >= 100, `expected >= 100 target docs, found ${docs.length}`);
+
+  const failures = [];
   for (const docRel of docs) {
     const content = await readFile(join(ROOT, docRel), "utf8");
-    const pkgRoot = packageRootForDoc(docRel);
-    const pkgScripts = pkgRoot ? scriptsByPkg.get(pkgRoot) || new Set() : new Set();
+    failures.push(...auditDocPaths(docRel, content));
+  }
 
-    // Check explicit --prefix runs
-    for (const m of content.matchAll(prefixCmdRe)) {
-      const prefix = toPosix(normalize(m[1])).replace(/^\.\//, "").replace(/\/$/, "");
-      const scriptName = m[2];
-      const isWildcard = m[3] === "*";
-      if (ALLOWED_MISSING_COMMANDS.has(`${docRel}:${scriptName}`)) continue;
-      const targetScripts = scriptsByPkg.get(prefix);
-      if (!hasScript(targetScripts, scriptName, isWildcard)) {
-        failures.push(`${docRel}: npm --prefix ${prefix} run ${scriptName}${isWildcard ? "*" : ""}`);
-      }
-    }
+  assert.deepEqual(failures, [], `Missing repo file paths referenced in docs:\n${failures.join("\n")}`);
+});
 
-    // Remove --prefix invocations before matching plain `npm run <script>`
-    const stripped = content.replace(prefixCmdRe, "");
-    for (const m of stripped.matchAll(plainCmdRe)) {
-      const scriptName = m[1];
-      const isWildcard = m[2] === "*";
-      if (ALLOWED_MISSING_COMMANDS.has(`${docRel}:${scriptName}`)) continue;
-      const ok = hasScript(rootScripts, scriptName, isWildcard) || hasScript(pkgScripts, scriptName, isWildcard);
-      if (!ok) {
-        failures.push(`${docRel}: npm/pnpm run ${scriptName}${isWildcard ? "*" : ""}`);
-      }
-    }
+test("docs command audit: npm/pnpm run scripts exist in package.json", async () => {
+  const docs = await collectTargetDocs();
+  const scriptsByPkg = await loadPackageScripts();
+
+  const failures = [];
+  for (const docRel of docs) {
+    const content = await readFile(join(ROOT, docRel), "utf8");
+    failures.push(...auditNpmCommands(docRel, content, scriptsByPkg));
   }
 
   assert.deepEqual(failures, [], `Unknown npm/pnpm scripts referenced in docs:\n${failures.join("\n")}`);
 });
 
-test("docs CLI audit: node script invocations target existing files", async () => {
+test("docs settings path audit: Settings top-level categories match ui/settings-groups.js and ui/locales", async () => {
   const docs = await collectTargetDocs();
-  const failures = [];
-  // `node [--flag ...] <file> [<file> ...]`: flags without a value (`--test`) may come first, and `node --test tests/a.test.mjs tests/b.test.mjs` names several files.
-  const targetSource = String.raw`(?:\.[\\/])?(?:scripts|packages|evals|bin|tests|lib|studyhub-[a-z-]+)[\\/][A-Za-z0-9_.\-/\\]+\.(?:mjs|cjs|js)`;
-  const nodeRe = new RegExp(String.raw`\bnode\s+(?:--?[A-Za-z][\w=.:-]*\s+)*(${targetSource}(?:[ \t]+${targetSource})*)\b`, "g");
+  const validCategories = await loadValidSettingsCategories();
 
+  const failures = [];
   for (const docRel of docs) {
     const content = await readFile(join(ROOT, docRel), "utf8");
-    const pkgRoot = packageRootForDoc(docRel);
-    const docDir = dirname(docRel);
-
-    for (const m of content.matchAll(nodeRe)) {
-      for (const raw of m[1].split(/[ \t]+/)) {
-        const target = toPosix(raw).replace(/^\.\//, "");
-        if (isPlaceholderPath(target)) continue;
-        const candidates = [join(ROOT, target)];
-        if (pkgRoot) candidates.push(join(ROOT, pkgRoot, target));
-        if (docDir && docDir !== ".") candidates.push(join(ROOT, docDir, target));
-        for (const extraPkg of EXTRA_PACKAGE_ROOTS_FOR_DOC.get(docRel) || []) candidates.push(join(ROOT, extraPkg, target));
-        if (!candidates.some((c) => existsSync(c))) {
-          failures.push(`${docRel}: node ${target}`);
-        }
-      }
-    }
+    failures.push(...auditSettingsPaths(docRel, content, validCategories));
   }
 
-  assert.deepEqual(failures, [], `Missing CLI scripts invoked in docs:\n${failures.join("\n")}`);
+  assert.deepEqual(failures, [], `Invalid Settings top-level category paths referenced in docs:\n${failures.join("\n")}`);
+});
+
+test("docs CLI audit: node script targets, study-cli subcommands, and test --plugin names are valid", async () => {
+  const docs = await collectTargetDocs();
+  const studyCliSubcommands = await loadStudyCliSubcommands();
+  const pluginTestNames = await loadPluginTestNames();
+
+  const failures = [];
+  for (const docRel of docs) {
+    const content = await readFile(join(ROOT, docRel), "utf8");
+    failures.push(...auditCliInvocations(docRel, content, { studyCliSubcommands, pluginTestNames }));
+  }
+
+  assert.deepEqual(failures, [], `Invalid CLI invocations referenced in docs:\n${failures.join("\n")}`);
+});
+
+test("docs audit self-test [C59]: injected drift defects are caught by each detector", async () => {
+  const scriptsByPkg = await loadPackageScripts();
+  const validCategories = await loadValidSettingsCategories();
+  const studyCliSubcommands = await loadStudyCliSubcommands();
+  const pluginTestNames = await loadPluginTestNames();
+
+  // 1) Unbackticked prose path defect (and non-false-positive URL / placeholder / directory prefix)
+  const proseFailures = auditDocPaths(
+    "docs/virtual.md",
+    [
+      "See ui/book/CrunchCard.jsx for the old card layout.",
+      "Ignore URLs like https://example.com/ui/book/CrunchCard.jsx, placeholders like docs/<name>.md, and bare prefixes like lib/.",
+    ].join("\n"),
+  );
+  assert.equal(proseFailures.length, 1);
+  assert.match(proseFailures[0], /\(prose\): ui\/book\/CrunchCard\.jsx$/);
+
+  // 2) Nonexistent npm script defect
+  const npmFailures = auditNpmCommands(
+    "docs/virtual.md",
+    "Run `npm run nonexistent-script` or `npm run lint`.",
+    scriptsByPkg,
+  );
+  assert.deepEqual(npmFailures, ["docs/virtual.md: npm/pnpm run nonexistent-script"]);
+
+  // 3) Legacy flat Settings category path defect (both › and →, en and zh)
+  const settingsFailures = auditSettingsPaths(
+    "docs/virtual.md",
+    [
+      "Open Settings › Question defaults (see docs/<topic>.md) to change question count.",
+      "Or go to Settings → Audio transcription.",
+      "也可以打开「设置 › 练习」或「设置 → 音频转写」。",
+      "Valid: Settings › Interface, Settings → Material parsing and retrieval, 设置 › 出题与笔记偏好, 设置 › 练习与复习节奏里也有。",
+      "Placeholders/external/sub-menu (ignored): Settings › <category>, DSH **Settings › Models**, DSH 的「设置 › 模型」, System Settings › Privacy & Security, 系统设置 › 隐私与安全性, 更多设置 › 出题守则。",
+    ].join("\n"),
+    validCategories,
+  );
+  assert.equal(settingsFailures.length, 4, `Expected 4 legacy settings failures, got:\n${settingsFailures.join("\n")}`);
+  assert.match(settingsFailures[0], /Settings › Question defaults/);
+  assert.match(settingsFailures[1], /Settings › Audio transcription/);
+  assert.match(settingsFailures[2], /设置 › 练习/);
+  assert.match(settingsFailures[3], /设置 › 音频转写/);
+
+  // 4) Invalid study-cli.mjs subcommand and scripts/test.mjs --plugin arg defect
+  const cliFailures = auditCliInvocations(
+    "docs/virtual.md",
+    [
+      "Bad CLI: `node scripts/study-cli.mjs bogus --root .`",
+      "Bad short CLI: `study-cli.mjs bogus`",
+      "Bad plugin: `node scripts/test.mjs --plugin=nonexistent-plugin`",
+      "Bad npm plugin: `npm test -- --plugin=nonexistent-plugin`",
+      "Valid CLI: `node scripts/study-cli.mjs pack --lang en`, `node scripts/study-cli.mjs --help`, `study-cli.mjs` from a terminal.",
+      "Valid plugin: `node scripts/test.mjs --plugin=audio`, `npm test -- --plugin=audio`, `node scripts/test.mjs --plugin=<name>`.",
+    ].join("\n"),
+    { studyCliSubcommands, pluginTestNames },
+  );
+  assert.deepEqual(cliFailures, [
+    "docs/virtual.md: study-cli.mjs bogus",
+    "docs/virtual.md: study-cli.mjs bogus",
+    "docs/virtual.md: --plugin=nonexistent-plugin",
+    "docs/virtual.md: --plugin=nonexistent-plugin",
+  ]);
 });

@@ -32,8 +32,10 @@ The main card on the home page offers one action. It shows the first row that ap
 | You left a practice session half done. It is the session the sidebar's **Return to question** opens, in any course. | **Continue**. If the session belongs to another course, the card names that course. |
 | A course batch is unfinished | **Continue learning** |
 | **Today's study** is unfinished | **Continue learning** |
-| The current course still has questions to learn or reinforce | **Continue course**, which starts the next batch |
-| None of the above | **Start today's study**. When nothing is due, weak or new, it offers **Review ahead** instead. |
+| The current course is at Stage 1 of its own **Learning method** (no answered questions yet) and today is not ahead | **Start stage 1** |
+| Unpublished new drafts are waiting (and today has nothing left or is already ahead) | **Review and publish** (one draft) or **View unpublished draft** |
+| Today's scheduled work is finished and questions remain to review ahead | **Review ahead** (or **Today’s work is complete** when nothing remains) |
+| None of the above | **Start today's study** (or **No questions to study here yet** when empty) |
 
 A half-done session in an **Inactive** course is not put on the card. It stays in the list of unfinished sessions.
 
@@ -114,7 +116,7 @@ The loop StudyHub supports today:
 2. Check the draft and confirm its title and course, then **Publish and practise**.
 3. Practise up to 10 new questions, or ask the main chat for **AI-guided study** along the course's **Learning method**.
 4. Answer, or flip a card and rate yourself.
-5. Read the explanation; FSRS-6 schedules the next review. When the course has an exam date ahead, **Exam alignment** (Settings › Import, schedule and backup › Spaced repetition · FSRS-6, on by default) keeps that review no later than the exam day, due from midnight that day. Saving a course's exam date brings that course's questions already due after the exam back over the days before it, the ones you are most likely to forget first, and none earlier than the day after you last answered it (a question answered today waits until tomorrow; with the exam tomorrow, until the exam day); if the date was set before this version, press **Align now** next to the switch (the course's exam date shows how many questions wait). Only review dates move; the memory estimate and mastery stay as FSRS-6 gave them. Removing the date or switching it off gives the old dates back. A question answered on the exam day itself comes back after the exam. After the exam day, new answers are scheduled as usual; questions that were brought forward and not answered stay due until you answer them or restore their dates in Settings. You do not need to lower the maximum gap for an exam.
+5. Read the explanation; FSRS-6 schedules the next review. When the course has an exam date ahead, **Exam alignment** (Settings › Practice and review pace › Spaced repetition · FSRS-6, on by default) keeps that review no later than the exam day, due from midnight that day. Saving a course's exam date brings that course's questions already due after the exam back over the days before it, the ones you are most likely to forget first, and none earlier than the day after you last answered it (a question answered today waits until tomorrow; with the exam tomorrow, until the exam day); if the date was set before this version, press **Align now** next to the switch (the course's exam date shows how many questions wait). Only review dates move; the memory estimate and mastery stay as FSRS-6 gave them. Removing the date or switching it off gives the old dates back. A question answered on the exam day itself comes back after the exam. After the exam day, new answers are scheduled as usual; questions that were brought forward and not answered stay due until you answer them or restore their dates in Settings. You do not need to lower the maximum gap for an exam.
 6. When you need it, ask for help, a prerequisite question or a repair.
 7. Read the round summary, then continue by choice or come back later.
 

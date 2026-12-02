@@ -1,6 +1,6 @@
 # Jev decision layer (experimental)
 
-**Jev is only ever an experimental feature of this plugin.** It is opt-in, off by default, hidden until a learner turns on *Show experimental features* (**Settings › Experimental features**), and labelled *experimental* wherever it appears; nothing in StudyHub depends on it, nothing here is a recommendation, and no wording in the product or in this document suggests that it will graduate from the experimental stage or be made a default. A learner who never turns that switch on never sees that Jev exists.
+**Jev is only ever an experimental feature of this plugin.** It is opt-in, off by default, hidden until a learner turns on *Show experimental features* (**Settings › Usage and experiments › Experimental features**), and labelled *experimental* wherever it appears; nothing in StudyHub depends on it, nothing here is a recommendation, and no wording in the product or in this document suggests that it will graduate from the experimental stage or be made a default. A learner who never turns that switch on never sees that Jev exists.
 
 ## What Jev does here
 
@@ -52,7 +52,7 @@ Jev's answers are **typed decisions**: a probability, a choice among labelled op
 
 ## Showing and hiding it
 
-**Settings › Experimental features** holds one switch, **Show experimental features** (`lib/experimental.js`).
+**Settings › Usage and experiments › Experimental features** holds one switch, **Show experimental features** (`lib/experimental.js`).
 
 - It is stored in the DSH home as `<DSH home>/study/experimental.json`, never in the library. An export or a backup therefore never turns it on elsewhere.
 - It is off by default.
@@ -167,7 +167,7 @@ The privacy note text lives in `ui/jev-flow.js` (`privacyPoints`), with its Engl
 
 ## Settings and gates
 
-The Jev section, **Experimental · Jev decision service**, sits under **Settings › Experimental features** (`ui/JevSettings.jsx`).
+The Jev section, **Experimental · Jev decision service**, sits under **Settings › Usage and experiments › Experimental features** (`ui/JevSettings.jsx`).
 
 - **Pasted key.** It is stored like the audio keys and the MinerU token: in `<DSH home>/study/jev.json`, with owner-only permissions. It is shown back only as its last four characters. It never appears in the library, an export, a backup, a snapshot or a log.
 - **Token counters.** They live next to the key (`jev-usage.json`, at most 90 days of rows), separately from the study model's ledger. There is one row per experiment and per replaceable site.
@@ -260,7 +260,7 @@ const shown = applyOutlineLabels(entries, labels, { threshold: 0.8 });       // 
 | **Course ownership suggestions** (`courseSuggest`) | **Sources › Filter & group › Organize courses**: a **Jev suggestion** button next to **Suggest with AI** | One `choice` per source over the learner's courses and shows each course's probability. It is containment-aware: a chapter's probability counts toward its parent, and a lookalike name is not a parent. It fills a course in only when its subtree reaches the confidence line (default 80%, adjustable). | Apply anything. The existing **Apply suggestions** button, with its `expectedCourses` check, is the only way a course changes |
 | **Question pre-check** (`preReview`) | Draft cards: a small **Jev pre-check** badge, and the probabilities inside the opened card | Before the independent review, it asks `noul` questions per card: does the stem give the answer away; can it be understood without the source; is the answer in the evidence; is exactly one option defensible. A confident failure sends the card back for **one** rewrite | Replace the review. **Every** card, flagged or not, still goes through the existing independent review (`lib/generation.js`), which stays the only gate. The signals are stored as numbers only (`editorial.jev`) |
 | **Outline noise check** (`outlineNoise`) | Nothing yet: an operation and a pure function | `jev.outline.classify` labels headings as chapter, label, running header or footer, or other. `applyOutlineLabels` demotes or drops confident noise | Edit the reader (it belongs to another work package) |
-| **Cognitive level cross-check** (`levelCheck`) | **Settings › Experimental features**, in the Jev section under **Developer panel: cognitive level cross-check** | Jev's reading (recall, concept or application) of up to 30 questions spread evenly over the library (the operation accepts up to 60), next to the code's keyword heuristic, with agreement counts | Replace the heuristic or store anything |
+| **Cognitive level cross-check** (`levelCheck`) | **Settings › Usage and experiments › Experimental features**, in the Jev section under **Developer panel: cognitive level cross-check** | Jev's reading (recall, concept or application) of up to 30 questions spread evenly over the library (the operation accepts up to 60), next to the code's keyword heuristic, with agreement counts | Replace the heuristic or store anything |
 
 ## Add another provider
 
