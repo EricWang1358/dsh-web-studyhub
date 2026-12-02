@@ -121,6 +121,7 @@
       .desk-atelier__toggle {
         width: var(--touch-target);
         height: var(--touch-target);
+        margin-inline-end: calc(var(--space-1-5) * -1);
       }
       .desk-atelier__wave {
         right: var(--space-2);
@@ -133,6 +134,7 @@
       .desk-atelier__toggle {
         width: var(--touch-target);
         height: var(--touch-target);
+        margin-inline-end: calc(var(--space-1-5) * -1);
       }
       .desk-atelier__wave {
         right: var(--space-2);

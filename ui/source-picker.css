@@ -211,6 +211,12 @@
     .source-picker__chapter-list small { margin-left: auto; color: var(--text-muted); font-size: var(--fs-sm); white-space: nowrap; }
     .source-picker__chapters .source-picker__pages { padding-left: 0; max-height: 280px; overflow: auto; width: 100%; }
   }
+  @container study (max-width: 768px) {
+    :is(.study-app, .study-seat) {
+      .source-picker__actions { margin-block: calc(var(--space-1) * -1); }
+      .source-picker__facets-toggle { margin-block: calc(var(--space-1) * -1); margin-inline: calc(var(--space-1) * -1); }
+    }
+  }
   @container study (max-width: 520px) {
     :is(.study-app, .study-seat) {
       /* A narrow row (#1084): the title has the whole column on every row; the facts and the badge's slot follow it; 选择页面 is under them, at the start of

@@ -60,6 +60,12 @@
     .generate-page .generate-run .generate-quality__lead { color: var(--text-dim); font-weight: var(--fw-medium); }
     .generate-page .generate-run .generate-quality > svg { color: var(--text-muted); }
   }
+  @container study (max-width: 768px) {
+    :where(.study-app, .study-seat) {
+      .generate-page .generate-panel { margin-top: var(--space-2); }
+      .generate-page .generate-panel fieldset { margin-top: var(--space-3); padding-top: var(--space-2); }
+    }
+  }
   /* A narrow page stacks the button under the two lines (they do not fit beside it): the bar keeps less room above and below them there (#1082). */
   @container study (max-width: 520px) {
     :where(.study-app, .study-seat) {
@@ -76,6 +82,11 @@
     .generate-page .source-mode-frame { container: generate-ways / inline-size; margin: var(--space-3) 0 var(--space-2); }
     /* The chosen way's line under a narrow row (#575); on a wide row it only describes the group, for a screen reader. */
     .generate-page .source-mode-note { display: none; }
+  }
+  @container study (max-width: 768px) {
+    :is(.study-app, .study-seat) {
+      .generate-page .source-mode-frame { margin: var(--space-2) 0 var(--space-1); }
+    }
   }
   /* A narrow pane (#575): the chosen way's line is shown once under the row. */
   @container generate-ways (max-width: 38rem) {
