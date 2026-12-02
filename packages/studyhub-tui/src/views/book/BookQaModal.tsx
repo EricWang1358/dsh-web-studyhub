@@ -473,9 +473,9 @@ export const BookQaModal = memo(function BookQaModal({
         else setActivePane((p) => (p === 'left' ? 'right' : 'left'));
         return;
       }
-      if (input === 'd' && selectedItem?.removable) {
+      if (input === 'd' && !key.ctrl && !key.meta && selectedItem?.removable) {
         setConfirmTarget(selectedItem);
-        return;
+        return true;
       }
       if (input === 'r') {
         setLoading(true);

@@ -1006,7 +1006,7 @@ export const BoardView: React.FC<ViewProps> = memo(function BoardView({ host, wi
         setModal({ type: 'edit', card: selectedCard });
         return true;
       }
-      if (input === 'd') {
+      if (input === 'd' && !key.ctrl && !key.meta) {
         if (isReadOnlyRef.current) {
           notifyReadOnly();
           return true;

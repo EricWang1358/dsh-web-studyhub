@@ -1127,7 +1127,7 @@ export const BookView: React.FC<ViewProps> = ({ host, width, height, isActive })
           void runBuild('apply-rebuild');
           return true;
         }
-        if (input === 'u') {
+        if (input === 'u' && !key.ctrl && !key.meta) {
           setConfirmUndoRebuildOpen(true);
           return true;
         }
