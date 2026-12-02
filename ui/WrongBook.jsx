@@ -203,13 +203,13 @@ const PROMPT_TIP_MIN = 48;
 const META_TIP_MIN = 20;
 
 function StatusMark({ kind, history = false }) {
-  return <Tooltip layer content={history ? historyTip() : statusTip(kind)}><span tabIndex={0} className={"wb-grade" + (kind === "graded" ? "" : " self")}><Icon name={kind === "graded" ? "close" : "circle"} className="sh-icon--inline" />{statusLabel(kind)}</span></Tooltip>;
+  return <Tooltip layer content={history ? historyTip() : statusTip(kind)}><span tabIndex={0} className={"wb-grade" + (kind === "graded" ? "" : " self")}><Icon name={kind === "graded" ? "close" : "circle"} className="sh-icon--inline wb-grade__icon" />{statusLabel(kind)}</span></Tooltip>;
 }
 
 /** 顽固: the question keeps being failed (lib/leech.js). A state mark like the one beside it, not a control; the thresholds are the learner's own. */
 function LeechMark({ limits }) {
   const words = leechWords(limits);
-  return <Tooltip layer content={tip(words.sentence, words.consequence)}><span tabIndex={0} className="wb-grade leech"><Icon name="diamond" className="sh-icon--inline" />{ui("顽固")}</span></Tooltip>;
+  return <Tooltip layer content={tip(words.sentence, words.consequence)}><span tabIndex={0} className="wb-grade leech"><Icon name="diamond" className="sh-icon--inline wb-grade__icon" />{ui("顽固")}</span></Tooltip>;
 }
 
 /** What each rescue action does, said where its button is. */
@@ -361,7 +361,7 @@ function VariantControl({ state, onGenerate, onPractice, disabled }) {
   if (state.kind === "ready")
     return (
       <span className="wb-var is-ready">
-        <Icon className="sh-icon--inline" name="success" />{uiFormat("已备好 {0} 道", [state.count])}
+        <Icon className="sh-icon--inline wb-var__icon" name="success" />{uiFormat("已备好 {0} 道", [state.count])}
         {onPractice && <Button iconEnd="arrow-right" variant="link" size="sm" disabled={disabled} onClick={onPractice}>{ui("去练")}</Button>}
       </span>
     );
@@ -722,7 +722,7 @@ export function WeaknessBar({ groups = [], onPick }) {
     <section className="wb-dist" aria-label={ui("薄弱点分布")} data-tour="wrongbook-dist">
       <div className="wb-dist-head">
         <h2>{ui("薄弱点分布")}</h2>
-        <small className="muted">{uiFormat("{0} 组 · 共 {1} 题", [groups.length, total])}</small>
+        {groups.length > 0 && <small className="muted">{uiFormat("{0} 组 · 共 {1} 题", [groups.length, total])}</small>}
       </div>
       {groups.length === 0 ? <p className="wb-dist-empty">{ui("当前筛选下没有错题")}</p> : (
         <div className="wb-dist-bar" ref={bar} role="group" aria-label={ui("每组错题数占全部的比例")}>
@@ -1234,12 +1234,13 @@ export function WrongBookView({
   const showRecs = !isHistory && total > 0 && (!!recs || recsLoading);
   const caseSkills = useMemo(() => isHistory ? [] : skills ?? rubricSkills(scopedAttempts), [isHistory, skills, scopedAttempts]);
   const canToggleClinic = !isHistory && rows.length >= 2 && typeof onToggleClinic === "function";
+  const filteredEmpty = total > 0 && shown.length === 0;
   const showWeaknessBar = !isHistory && total >= filterMin;
   const hasDiagnostics = !isHistory && (caseSkills.length > 0 || clinicLanes.length > 0 || canToggleClinic || showRecs || showWeaknessBar);
   const diagnosticsMeta = joinMeta([
     clinicLanes.length > 0 && uiFormat("{0} 条清零建议", [clinicLanes.length]),
     recItems.length > 0 && uiFormat("同类题 {0} 道", [recItems.length]),
-    showWeaknessBar && uiFormat("分布 {0} 组", [groups.length]),
+    showWeaknessBar && groups.length > 0 && uiFormat("分布 {0} 组", [groups.length]),
   ]);
   const practiceRec = (rec) => onPractice([refOf(rec)]);
   const groupsId = useId();
@@ -1470,8 +1471,10 @@ export function WrongBookView({
             {uiFormat("复验今天可练的 {0} 道题", [recheckReady])}
           </Button>}
         </div>
-      ) : <p className="wb-headline">{wrongBookHeadline({ isHistory, counts, historyCount, status: filter.status,
-        onToggle: (kind) => patchFilter({ status: filter.status === kind ? "all" : kind }) })}</p>}
+      ) : !(Boolean(items) && !counts.total && (isHistory || historyCount === 0)) && (
+        <p className="wb-headline">{wrongBookHeadline({ isHistory, counts, historyCount, status: filter.status,
+          onToggle: (kind) => patchFilter({ status: filter.status === kind ? "all" : kind }) })}</p>
+      )}
 
       {!isHistory && hasCoach && onPracticePrepared && coach.ready > 0 && (
         <Banner tone="success" icon="sparkle" title={uiFormat("已为你备好 {0} 道变式题", [coach.ready])}
@@ -1480,7 +1483,7 @@ export function WrongBookView({
         </Banner>
       )}
 
-      {!isHistory && total > 0 && (() => {
+      {!isHistory && total > 0 && !filteredEmpty && (() => {
         const filteredSubset = filtering && shown.length > 0 && shown.length < rows.length;
         return (
           <div className="wb-retrain" data-tour="wrongbook-retrain">
@@ -1609,7 +1612,7 @@ export function WrongBookView({
             onCreate={onCreate} onSources={onSources} />
           {historyCount > 0 && onView && (
             <div className="wb-cleared-history">
-              <Button variant="secondary" size="sm" iconEnd="arrow-right" onClick={() => onView('history')}>
+              <Button variant="quiet" size="sm" iconEnd="arrow-right" onClick={() => onView('history')}>
                 {uiFormat("查看已订正记录 ({0})", [historyCount])}
               </Button>
             </div>

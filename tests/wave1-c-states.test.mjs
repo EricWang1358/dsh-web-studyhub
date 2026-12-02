@@ -80,6 +80,57 @@ test('the wrong book empty state and its errors use the shared components', () =
   assert.match(loading, /role="status"[^>]*>(?:<span[^>]*sh-spinner[^>]*><\/span>)?<span class="sh-loading__label">正在读取待巩固题…/);
 });
 
+test('#1974 Item 2: pure empty WrongBook hides duplicate left-aligned .wb-headline so EmptyState is the sole calm expression', () => {
+  m.setUiLanguage('zh');
+  const base = {
+    data: { root: 'r', decks: [], attempts: [], focus: { course: 'PE', courses: [{ name: 'PE' }] }, model: { ready: true } },
+    course: 'PE',
+    onCourse: noop,
+    items: [],
+    counts: { total: 0, graded: 0, self: 0, oral: 0, rubric: 0 },
+    view: 'weak',
+    onView: noop,
+    viewCounts: { weak: 0, history: 0 },
+    loading: false,
+    err: '',
+    page: 0,
+    pageSize: 100,
+    hasMore: false,
+    onReload: noop,
+    onPage: noop,
+    recs: null,
+    coach: {},
+    details: {},
+    onLoadDetail: noop,
+    onPractice: noop,
+    onPracticePrepared: noop,
+    onGenerate: async () => ({}),
+    onOpenSettings: noop,
+    busy: false,
+  };
+  const pureEmpty = html(m.WrongBookView, base);
+  assert.match(pureEmpty, /sh-empty/);
+  assert.match(pureEmpty, /还没有练习记录/);
+  assert.doesNotMatch(pureEmpty, /class="wb-headline"/, 'pure empty WrongBook omits duplicate top-left .wb-headline');
+  assert.doesNotMatch(pureEmpty, /客观答错、自评未掌握或口头评估待巩固的题会收在这里/, 'no repeated explanatory sentence above EmptyState');
+
+  const zeroMistakes = html(m.WrongBookView, {
+    ...base,
+    data: { ...base.data, attempts: [{ deckId: 'd1', quiz_id: 'c1', grade: 4 }] },
+  });
+  assert.match(zeroMistakes, /sh-empty/);
+  assert.match(zeroMistakes, /目前没有待巩固的题/);
+  assert.doesNotMatch(zeroMistakes, /class="wb-headline"/, 'zero-mistakes state without history also avoids repeating the headline above EmptyState');
+
+  const emptyHistory = html(m.WrongBookView, {
+    ...base,
+    view: 'history',
+    viewCounts: { weak: 2, history: 0 },
+  });
+  assert.match(emptyHistory, /还没有已订正的错题/);
+  assert.doesNotMatch(emptyHistory, /class="wb-headline"/, 'empty history view lets EmptyState carry the single explanation');
+});
+
 test('the graph says loading, failure (with retry) and empty through the shared components', () => {
   m.setUiLanguage('zh');
   assert.match(html(m.GraphStatus, { loading: true }), /role="status"[\s\S]*正在生成图谱…/);

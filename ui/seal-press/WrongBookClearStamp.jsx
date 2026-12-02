@@ -129,7 +129,7 @@ export default function WrongBookClearStamp({ clearedCount = 0, course = '' }) {
   return (
     <div
       ref={cardRef}
-      className="sh-wb-clear"
+      className="sh-wb-clear sh-paper-card sh-paper-card--snug"
       data-seal-id={seal.id}
       data-testid="wb-clear-stamp"
       role="region"
@@ -157,7 +157,8 @@ export default function WrongBookClearStamp({ clearedCount = 0, course = '' }) {
       <div className="sh-wb-clear__body">
         <span className="sh-wb-clear__kicker">{ui('清零纪念印')}</span>
         <div className="sh-wb-clear__heading">
-          <InkMark type="underline" tone="success" padding={2} strokeWidth={1.8}>
+          {/* Keep the InkMark host anchor while suppressing the bright green wavy underline (#1974). */}
+          <InkMark type="underline" tone="success" active={false} padding={2} strokeWidth={1.8}>
             <span className="sh-wb-clear__title">{ui('错题清零')}</span>
           </InkMark>
         </div>
@@ -167,7 +168,7 @@ export default function WrongBookClearStamp({ clearedCount = 0, course = '' }) {
         <div className="sh-wb-clear__actions">
           <Button
             size="sm"
-            variant="secondary"
+            variant="quiet"
             icon="sparkle"
             data-testid="wb-clear-postcard-btn"
             onClick={() => setModalKind('studio')}

@@ -471,3 +471,52 @@ test('#49: opened RowDetail renders 打开出处 from card citations/source and 
   } finally { setUiLanguage('zh'); }
 });
 
+test('#1974 Item 4B & 4C: narrow-screen retrain segments wrap compactly and row-end tags stay desaturated', () => {
+  const { declarations } = parseCss(readFileSync(new URL('../ui/wrongbook.css', import.meta.url), 'utf8'));
+  const splitSelectors = (sel) => sel.split(/,(?![^(]*\))/).map((s) => s.trim());
+  const ruleDecls = (selector, { narrow = false } = {}) => declarations.filter(
+    (d) => splitSelectors(d.ctx.at(-1) || '').includes(selector)
+      && (narrow ? d.ctx.some((c) => c.startsWith('@container')) : !d.ctx.some((c) => c.startsWith('@container') || c.startsWith('@media'))),
+  );
+
+  // Item 4B: at <= 640px (including 420px narrow screen), .wb-retrain__seg-item wraps compactly instead of stacking 3 full-width boxes.
+  const narrowSegItem = ruleDecls('.wb-retrain .wb-retrain__seg-item', { narrow: true });
+  assert.equal(
+    narrowSegItem.some((d) => d.prop === 'flex' && d.value === '1 1 100%'),
+    false,
+    'narrow .wb-retrain__seg-item must not force 100% stacked vertical boxes',
+  );
+  assert.equal(
+    narrowSegItem.some((d) => d.prop === 'flex' && d.value === '1 1 auto'),
+    true,
+    'narrow .wb-retrain__seg-item uses compact auto-wrapping flex sizing',
+  );
+  assert.equal(
+    narrowSegItem.some((d) => d.prop === 'padding' && d.value === 'var(--space-1) var(--space-2)'),
+    true,
+    'narrow .wb-retrain__seg-item uses compact horizontal padding',
+  );
+
+  // Item 4C: trailing row status tags (.wb-grade) and recommendation reasons (.wb-why) stay calm neutral text while status icons carry the subtle hue.
+  const gradeBase = ruleDecls('.wb-grade');
+  assert.equal(gradeBase.some((d) => d.prop === 'color' && d.value === 'var(--text-dim)'), true, '.wb-grade text uses calm --text-dim');
+  assert.equal(gradeBase.some((d) => d.prop === 'font-size' && d.value === 'var(--fs-sm)'), true, '.wb-grade uses compact --fs-sm');
+  const gradeIcon = ruleDecls('.wb-grade__icon');
+  assert.equal(gradeIcon.some((d) => d.prop === 'color' && d.value === 'var(--bad-ink)'), true, '.wb-grade__icon keeps subtle error hue');
+  const selfIcon = ruleDecls('.wb-grade.self .wb-grade__icon');
+  assert.equal(selfIcon.some((d) => d.prop === 'color' && d.value === 'var(--warn-ink)'), true, '.wb-grade.self icon keeps subtle warning hue');
+  const leechIcon = ruleDecls('.wb-grade.leech .wb-grade__icon');
+  assert.equal(leechIcon.some((d) => d.prop === 'color' && d.value === 'var(--warn-ink)'), true, '.wb-grade.leech icon keeps subtle warning hue');
+  const whyBase = ruleDecls('.wb-why');
+  assert.equal(whyBase.some((d) => d.prop === 'color' && d.value === 'var(--text-dim)'), true, '.wb-why text is desaturated to --text-dim');
+
+  setUiLanguage('zh');
+  const html = render({
+    items: items.map((item, idx) => (idx === 0 ? { ...item, leech: true } : item)),
+    initial: { groups: 'all' },
+  });
+  assert.match(html, /class="wb-grade"[^>]*><svg[^>]*wb-grade__icon/, 'graded row renders icon with wb-grade__icon');
+  assert.match(html, /class="wb-grade self"[^>]*><svg[^>]*wb-grade__icon/, 'self-rated row renders icon with wb-grade__icon');
+  assert.match(html, /class="wb-grade leech"[^>]*><svg[^>]*wb-grade__icon/, 'leech row renders icon with wb-grade__icon');
+});
+
