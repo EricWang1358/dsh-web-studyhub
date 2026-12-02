@@ -26,6 +26,7 @@ export {
   ProseContainer,
   SectionHeader,
   PageHeader,
+  TabStrip,
   computeProseLayout,
   resolveDensitySpacing,
   GRID_GUTTER,
@@ -38,6 +39,8 @@ export {
   type ProseLayout,
   type SectionHeaderProps,
   type PageHeaderProps,
+  type TabStripItem,
+  type TabStripProps,
   type DensityMode,
   type DensitySpacing,
 } from '../components/Layout.js';

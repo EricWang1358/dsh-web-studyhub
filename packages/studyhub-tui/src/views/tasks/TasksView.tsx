@@ -525,6 +525,7 @@ export const TasksView: React.FC<ViewProps> = memo(function TasksView({
         onFilterChange={handleFilterChange}
         onFilterSubmit={handleFilterSubmit}
         onFilterCancel={handleFilterCancel}
+        onSelectFilterTab={setFilterTab}
       />
 
       <Box height={splitH} width={width}>

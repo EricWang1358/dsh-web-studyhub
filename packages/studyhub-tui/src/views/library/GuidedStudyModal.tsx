@@ -8,6 +8,7 @@ import { t, useTuiStore } from '../../state/store.js';
 import { useTheme } from '../../theme/tokens.js';
 import { Badge, Divider, EmptyState, normalizeAsciiChrome, ProgressBar, Spinner, StatusPill, type PillStatus } from '../../components/Badge.js';
 import { ConfirmDialog } from '../../components/ConfirmDialog.js';
+import { SectionHeader } from '../../components/Layout.js';
 import { MarkdownView } from '../../components/MarkdownView.js';
 import { Modal, modalContentWidth } from '../../components/Modal.js';
 import { TextInput } from '../../components/TextInput.js';
@@ -1652,16 +1653,17 @@ export const GuidedStudyModal = memo(function GuidedStudyModal({
                 )}
               </Text>
             </Box>
-            <Box height={1} overflow="hidden">
-              <Text color={artifactField === 'markdown' ? theme.primary : theme.muted} bold>
-                {t(lang, '讲解正文 Markdown (Content)', 'Artifact Markdown')}
-              </Text>
-            </Box>
+            <SectionHeader
+              title={t(lang, '讲解正文 Markdown (Content)', 'Artifact Markdown')}
+              focused={artifactField === 'markdown'}
+              width={innerW}
+              ascii={asciiMode}
+            />
             <Box
-              borderStyle={asciiMode ? 'classic' : 'single'}
-              borderColor={artifactField === 'markdown' ? theme.borderActive : theme.border}
+              backgroundColor={theme.bg}
               paddingX={1}
               flexShrink={0}
+              width={innerW}
             >
               <TextInput
                 value={artifactMarkdown}
@@ -1734,16 +1736,17 @@ export const GuidedStudyModal = memo(function GuidedStudyModal({
                 captureInput={false}
               />
             </Box>
-            <Box height={1} overflow="hidden">
-              <Text color={qaField === 'answer' ? theme.primary : theme.muted} bold>
-                {t(lang, '解答 Markdown (Answer)', 'Answer Markdown')}
-              </Text>
-            </Box>
+            <SectionHeader
+              title={t(lang, '解答 Markdown (Answer)', 'Answer Markdown')}
+              focused={qaField === 'answer'}
+              width={innerW}
+              ascii={asciiMode}
+            />
             <Box
-              borderStyle={asciiMode ? 'classic' : 'single'}
-              borderColor={qaField === 'answer' ? theme.borderActive : theme.border}
+              backgroundColor={theme.bg}
               paddingX={1}
               flexShrink={0}
+              width={innerW}
             >
               <TextInput
                 value={qaAnswer}

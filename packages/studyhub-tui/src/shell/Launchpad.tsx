@@ -3,7 +3,7 @@ import { Box, Text } from 'ink';
 import { useKeyScope } from '../components/key-dispatcher.js';
 import { isPlainKey } from '../input/global-router.js';
 import { t, useTuiStore } from '../state/store.js';
-import { useTheme, type ThemeTokens } from '../theme/tokens.js';
+import { onSolidColor, useTheme, type ThemeTokens } from '../theme/tokens.js';
 import { truncateDisplay } from '../render/cjk.js';
 import { glyph } from '../render/glyphs.js';
 import { Spinner } from '../components/Badge.js';
@@ -138,7 +138,7 @@ export const Launchpad = memo(function Launchpad({ width, height, isActive }: La
 
   const action = (k: string, zh: string, en: string, primary = false) => (
     <Box key={k} height={1}>
-      <Text backgroundColor={primary ? theme.primary : theme.surface} color={primary ? (theme.dark ? theme.bg : '#ffffff') : theme.accent} bold>
+      <Text backgroundColor={primary ? theme.primary : theme.surface} color={primary ? onSolidColor(theme) : theme.accent} bold>
         {` ${k} `}
       </Text>
       <Text color={primary ? theme.text : theme.text} bold={primary}>{`  ${t(lang, zh, en)}`}</Text>

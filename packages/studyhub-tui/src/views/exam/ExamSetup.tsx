@@ -6,11 +6,13 @@ import type { StudySnapshot, UiLanguage } from '../../types/contracts.js';
 import { atomicWriteExportText, defaultBackupFilePath, todayLocalYmd } from '../../host/atomic-write.js';
 import { useTheme } from '../../theme/tokens.js';
 import { Badge, EmptyState } from '../../components/Badge.js';
+import { TabStrip } from '../../components/Layout.js';
 import { Panel } from '../../components/Panel.js';
 import { SplitPane } from '../../components/SplitPane.js';
 import { LAYOUT_BP } from '../../components/layout-tokens.js';
 import { VirtualList } from '../../components/VirtualList.js';
 import { truncateDisplay } from '../../render/cjk.js';
+import { glyph } from '../../render/glyphs.js';
 import { t, useTuiStore } from '../../state/store.js';
 import type {
   ExamMode,
@@ -477,21 +479,18 @@ export const ExamSetup = memo(function ExamSetup({
         width={paneW}
         height={paneH}
       >
-        <Box flexDirection="row" gap={1} marginBottom={1}>
-          {MODES.map((m, idx) => {
-            const active = mode === m;
-            return (
-              <Text
-                key={m}
-                backgroundColor={active ? theme.primary : theme.surface}
-                color={active ? (theme.dark ? theme.bg : '#ffffff') : theme.muted}
-                bold={active}
-              >
-                {` ${idx + 1}:${modeLabel(m)} `}
-              </Text>
-            );
-          })}
-        </Box>
+        <TabStrip
+          tabs={MODES.map((m, idx) => ({ id: m, label: `${idx + 1}:${modeLabel(m)}` }))}
+          activeId={mode}
+          onSelect={(m) => {
+            setMode(m);
+            setScopeIdx(0);
+          }}
+          isActive={isActive && pane === 'setup' && !busy}
+          width={innerW}
+          ascii={asciiMode}
+          marginBottom={1}
+        />
 
         {mode === 'written' ? (
           <Box flexDirection="column" marginBottom={1}>
@@ -570,7 +569,7 @@ export const ExamSetup = memo(function ExamSetup({
           emptyHint={t(lang, '按 1/2/3 切换考试模式，或先在题组中生成题目', 'Switch mode with 1/2/3 or generate questions first')}
           renderItem={(item, ctx) => {
             const hint = item.hint ? ` (${item.hint})` : '';
-            const cursor = ctx.selected ? (asciiMode ? '> ' : '❯ ') : '  ';
+            const cursor = ctx.selected ? `${glyph('cursor', asciiMode)} ` : '  ';
             const label = truncateDisplay(`${cursor}${item.label}${hint}`, ctx.width, ellipsis);
             return (
               <Text color={ctx.selected ? theme.selectionFg : theme.text} bold={ctx.selected}>
@@ -616,7 +615,7 @@ export const ExamSetup = memo(function ExamSetup({
               const scoreDisplay = asciiMode ? item.score.replace(/★/g, '*') : item.score;
               const scoreW = Math.min(8, scoreDisplay.length + 1);
               const mainW = Math.max(6, ctx.width - scoreW - 2);
-              const cursor = ctx.selected ? (asciiMode ? '> ' : '❯ ') : '  ';
+              const cursor = ctx.selected ? `${glyph('cursor', asciiMode)} ` : '  ';
               const text = truncateDisplay(`${cursor}${item.title} · ${item.detail}`, mainW, ellipsis);
               const scoreColor =
                 item.tone === 'success'

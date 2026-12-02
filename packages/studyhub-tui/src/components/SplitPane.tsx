@@ -4,6 +4,7 @@ import { useTheme } from '../theme/tokens.js';
 import { t, useTuiStore } from '../state/store.js';
 import { glyph, hairline } from '../render/glyphs.js';
 import { LAYOUT_BP } from './layout-tokens.js';
+import { TabStrip } from './Layout.js';
 
 export interface PaneSize {
   width: number;
@@ -96,24 +97,22 @@ export const SplitPane = memo(function SplitPane({
       );
     }
     const bodyH = Math.max(1, height - 1);
-    const tab = (label: string, active: boolean, key: string) => (
-      <Text key={key} color={active ? theme.primary : theme.muted} bold={active} backgroundColor={active ? theme.surface : undefined}>
-        {` ${active ? glyph('dot', asciiMode) : glyph('dotOpen', asciiMode)} ${label} `}
-      </Text>
-    );
     const navHint =
       activePane === 'left'
         ? t(lang, `Enter/${glyph('arrowRight', asciiMode)} 详情 `, `Enter/${glyph('arrowRight', asciiMode)} Detail `)
         : t(lang, `Esc/${glyph('arrowLeft', asciiMode)} 返回 `, `Esc/${glyph('arrowLeft', asciiMode)} Back `);
     return (
       <Box flexDirection="column" width={width} height={height}>
-        <Box height={1} width={width}>
-          {tab(resolvedLeftLabel, activePane === 'left', 'l')}
-          <Text color={theme.dim}> </Text>
-          {tab(resolvedRightLabel, activePane === 'right', 'r')}
-          <Box flexGrow={1} />
-          <Text color={theme.dim}>{navHint}</Text>
-        </Box>
+        <TabStrip
+          tabs={[
+            { id: 'left', label: resolvedLeftLabel },
+            { id: 'right', label: resolvedRightLabel },
+          ]}
+          activeId={activePane}
+          width={width}
+          ascii={asciiMode}
+          right={<Text color={theme.dim}>{navHint}</Text>}
+        />
         <Box height={bodyH} width={width} overflow="hidden">
           {activePane === 'left'
             ? resolve(left, { width, height: bodyH, visible: true, narrow: true })

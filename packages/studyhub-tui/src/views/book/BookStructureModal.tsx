@@ -5,10 +5,12 @@ import type { HostClient, KeyHint } from '../../types/contracts.js';
 import { t, useTuiStore } from '../../state/store.js';
 import { useTheme } from '../../theme/tokens.js';
 import { Badge, EmptyState, Spinner } from '../../components/Badge.js';
+import { SectionHeader } from '../../components/Layout.js';
 import { Modal, modalContentWidth } from '../../components/Modal.js';
 import { TextInput } from '../../components/TextInput.js';
 import { VirtualList } from '../../components/VirtualList.js';
 import { displayWidth, truncateDisplay } from '../../render/cjk.js';
+import { glyph } from '../../render/glyphs.js';
 import { tryAction } from '../../host/sample-actions.js';
 import type { FlatTocItem } from './types.js';
 
@@ -364,15 +366,16 @@ export const BookStructureModal = memo(function BookStructureModal({
               ) : null}
             </Box>
 
-            <Box marginTop={1} width={innerW} justifyContent="space-between">
-              <Text color={activeList === 'sections' ? theme.primary : theme.muted} bold={activeList === 'sections'}>
-                {`${activeList === 'sections' ? (asciiMode ? '>' : '▸') : ' '} ${t(lang, '1. 选择未归位段落', '1. Unplaced Section')}`}
-              </Text>
-              <Text color={theme.dim}>
-                {`${clampedSectionIdx + 1}/${unplacedSections.length}`}
-              </Text>
+            <Box marginTop={1} width={innerW}>
+              <SectionHeader
+                title={t(lang, '1. 选择未归位段落', '1. Unplaced Section')}
+                meta={`${clampedSectionIdx + 1}/${unplacedSections.length}`}
+                focused={activeList === 'sections'}
+                width={innerW}
+                ascii={asciiMode}
+              />
             </Box>
-            <Box borderStyle={asciiMode ? 'classic' : 'single'} borderColor={activeList === 'sections' ? theme.borderActive : theme.border} width={innerW}>
+            <Box backgroundColor={theme.bg} paddingX={1} width={innerW}>
               <VirtualList
                 items={unplacedSections}
                 width={Math.max(10, innerW - 2)}
@@ -392,7 +395,7 @@ export const BookStructureModal = memo(function BookStructureModal({
                     : typeof sec.chars === 'number'
                       ? ` (${sec.chars}${t(lang, '字', 'c')})`
                       : '';
-                  const lead = ctx.selected ? (asciiMode ? '> ' : '› ') : '  ';
+                  const lead = ctx.selected ? `${glyph('cursor', asciiMode)} ` : '  ';
                   const rowText = truncateDisplay(`${lead}${titleText}${meta}`, ctx.width, ell);
                   return (
                     <Text color={ctx.selected ? theme.selectionFg : theme.text} bold={ctx.selected}>
@@ -403,15 +406,16 @@ export const BookStructureModal = memo(function BookStructureModal({
               />
             </Box>
 
-            <Box marginTop={0} width={innerW} justifyContent="space-between">
-              <Text color={activeList === 'targets' ? theme.primary : theme.muted} bold={activeList === 'targets'}>
-                {`${activeList === 'targets' ? (asciiMode ? '>' : '▸') : ' '} ${t(lang, '2. 选择目标知识点', '2. Target Leaf Point')}`}
-              </Text>
-              <Text color={theme.dim}>
-                {`${clampedTargetIdx + 1}/${leafPoints.length}`}
-              </Text>
+            <Box marginTop={1} width={innerW}>
+              <SectionHeader
+                title={t(lang, '2. 选择目标知识点', '2. Target Leaf Point')}
+                meta={`${clampedTargetIdx + 1}/${leafPoints.length}`}
+                focused={activeList === 'targets'}
+                width={innerW}
+                ascii={asciiMode}
+              />
             </Box>
-            <Box borderStyle={asciiMode ? 'classic' : 'single'} borderColor={activeList === 'targets' ? theme.borderActive : theme.border} width={innerW}>
+            <Box backgroundColor={theme.bg} paddingX={1} width={innerW}>
               <VirtualList
                 items={leafPoints}
                 width={Math.max(10, innerW - 2)}
@@ -425,7 +429,7 @@ export const BookStructureModal = memo(function BookStructureModal({
                 isActive={isActive && !busy && activeList === 'targets'}
                 keyExtractor={(pt) => pt.hid}
                 renderItem={(pt, ctx) => {
-                  const lead = ctx.selected ? (asciiMode ? '> ' : '› ') : '  ';
+                  const lead = ctx.selected ? `${glyph('cursor', asciiMode)} ` : '  ';
                   const numPrefix = pt.number ? `${pt.number} ` : '';
                   const hidTag = ` [${pt.hid}]`;
                   const avail = Math.max(8, ctx.width - displayWidth(hidTag));
@@ -479,13 +483,15 @@ export const BookStructureModal = memo(function BookStructureModal({
             ) : null}
           </Box>
 
-          <Text color={theme.text}>
-            {t(lang, '输入新标题 (Enter 保存，Esc 取消):', 'New title (Enter to save, Esc to cancel):')}
-          </Text>
+          <SectionHeader
+            title={t(lang, '输入新标题 (Enter 保存，Esc 取消)', 'New title (Enter to save, Esc to cancel)')}
+            focused
+            width={innerW}
+            ascii={asciiMode}
+          />
 
           <Box
-            borderStyle={asciiMode ? 'classic' : 'single'}
-            borderColor={theme.borderActive}
+            backgroundColor={theme.bg}
             paddingX={1}
             width={innerW}
           >
@@ -495,7 +501,7 @@ export const BookStructureModal = memo(function BookStructureModal({
               onSubmit={(val) => void handleRenameSubmit(val)}
               onCancel={busy ? undefined : onClose}
               width={inputW}
-              prompt={asciiMode ? '>' : '›'}
+              prompt={glyph('chevron', asciiMode)}
               maxLength={120}
               placeholder={t(lang, `请输入标题${ell}`, `Enter title${ell}`)}
               isActive={isActive && !busy}
