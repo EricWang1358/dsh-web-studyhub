@@ -1043,10 +1043,10 @@ function DocumentReader({ source, quote, call, data, host, onOpenCard, onOpenDec
     <div className="reader-toolbar">
       <div className="reader-toolbar__group">
         {onBack && <Button size="sm" variant="secondary" icon="arrow-left" className="reader-back-to-question" onClick={onBack}>{backLabel}</Button>}
-        {canOutline && <IconButton icon="list" className="reader-toolbar__icon-btn" label={ui('目录')} aria-pressed={outlineOn} aria-controls={outlineOn ? outlineId : undefined}
+        {canOutline && <IconButton size="sm" icon="list" className="reader-toolbar__icon-btn" label={ui('目录')} aria-pressed={outlineOn} aria-controls={outlineOn ? outlineId : undefined}
           onClick={() => toggle('outline')} />}
         {/* While the material opens, 目录's place is held (hidden, not offered), so the toolbar does not grow or move when 目录 comes with the material. */}
-        {!canOutline && loading && <IconButton icon="list" className="reader-toolbar__icon-btn" label={ui('目录')} data-reserved="" aria-hidden="true" tabIndex={-1} disabled />}
+        {!canOutline && loading && <IconButton size="sm" icon="list" className="reader-toolbar__icon-btn" label={ui('目录')} data-reserved="" aria-hidden="true" tabIndex={-1} disabled />}
       </div>
       {/* 出题 is the one primary control; the arrow beside it opens 做这几页的题 (shortcut P). 错题 and 思维导图 are panels.
           When docked beside a question, heavy authoring controls (AI 出题, 伴学页, 思维导图) fold out of the toolbar so the split pane stays calm. */}
@@ -1071,12 +1071,12 @@ function DocumentReader({ source, quote, call, data, host, onOpenCard, onOpenDec
       {!localMode && loop.returnDelta > 0 && <span className="reader-toolbar__delta" role="status">{uiFormat('本轮 +{0}%', [loop.returnDelta])}</span>}
       <div className="reader-toolbar__group reader-toolbar__group--end">
         {/* 文字 | 原始 PDF (#1001): for a PDF whose original file is here; in a narrow reader the views stay in 更多 only, so the toolbar keeps one row. */}
-        {canOriginal && !compact && <SegmentedControl size="xs" className="reader-view-switch" data-tour="reader-view-switch" label={ui('显示方式')} value={view === 'original' ? 'original' : 'text'}
+        {canOriginal && !compact && <SegmentedControl size="xs" className="reader-view-switch" itemClassName="reader-view-switch__item" data-tour="reader-view-switch" label={ui('显示方式')} value={view === 'original' ? 'original' : 'text'}
           onChange={value => chooseView(value === 'original' ? 'original' : textView)} options={[{ value: 'text', label: ui('文字') }, { value: 'original', label: ui('原始 PDF') }]} />}
         <ReaderMore items={menu} attention={(!!capture && !toolsOn) || marks.moreItems.length > 0} />
       </div>
     </div>
-    <div className="reader-progress" aria-hidden="true"><span ref={progressBarRef} style={{ transform: `scaleX(${view === 'original' ? 0 : position.progress})` }} /></div>
+    {view !== 'original' && <div className="reader-progress" aria-hidden="true"><span ref={progressBarRef} style={{ transform: `scaleX(${position.progress})` }} /></div>}
     {finding && view !== 'original' && <FindBar query={query} onQuery={setQuery} total={total} index={Math.min(match, Math.max(total - 1, 0))} elsewhere={elsewhere}
       caseSensitive={caseSensitive} onCaseSensitive={setCaseSensitive} onStep={stepFind} onClose={closeFind} inputRef={findInput} />}
     <div className="study-document-notices reader-notices">{notices}</div>
@@ -1115,9 +1115,11 @@ function DocumentReader({ source, quote, call, data, host, onOpenCard, onOpenDec
                   : <ReadingSections key={chapter.current?.id} sections={sections} labelOf={labelOf} onPeek={canPeek ? openPeek : undefined} peekHeld={holdPeek} scrollRoot={scroller} unreadImages={unreadImages} />
                 : paged ? sections.map(section => <section key={section.id} className="study-document-page reader-section reader-section--page"
                   data-outline-id={section.id} data-study-page={section.page} data-study-source={section.sourceId}>
-                  <span className="reader-section__label" data-find-skip="true">{labelOf(section)}</span>
-                  {canPeek ? <Button variant="quiet" size="sm" className="reader-peek" data-find-skip="true" data-peek-page={section.page} title={ui('看原页')} onClick={() => openPeek(section.page)}>{ui('看原页')}</Button>
-                    : holdPeek && <Button variant="quiet" size="sm" className="reader-peek" data-find-skip="true" data-reserved="" aria-hidden="true" tabIndex={-1} disabled>{ui('看原页')}</Button>}
+                  <header className="reader-section__head" data-find-skip="true">
+                    <span className="reader-section__label">{labelOf(section)}</span>
+                    {canPeek ? <Button variant="quiet" size="sm" className="reader-peek" data-peek-page={section.page} title={ui('看原页')} onClick={() => openPeek(section.page)}>{ui('看原页')}</Button>
+                      : holdPeek && <Button variant="quiet" size="sm" className="reader-peek" data-reserved="" aria-hidden="true" tabIndex={-1} disabled>{ui('看原页')}</Button>}
+                  </header>
                   <QuotedText format={format} text={pageText(section)} quote={section.sourceId === source.id ? quote : ''} anchor={source.selection} scroller={scroller} />
                 </section>)
                   : <QuotedText format={format} text={content || sources[0]?.text || ''} quote={quote} anchor={source.selection} scroller={scroller} />}

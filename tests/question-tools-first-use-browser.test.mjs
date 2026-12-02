@@ -138,8 +138,8 @@ async function assertPracticeTipStyles(page, where) {
       probe.style.fontSize = tipCs?.fontSize || 'var(--fs-sm)';
       probe.style.lineHeight = 'var(--lh-snug)';
       probe.style.minHeight = 'var(--control-h-sm, 32px)';
-      probe.style.outline = '2px dashed var(--info-ink)';
-      probe.style.backgroundColor = 'var(--info-bg)';
+      probe.style.outline = '1px solid var(--line-strong)';
+      probe.style.backgroundColor = 'var(--bg-selected)';
       const expectedCs = getComputedStyle(probe);
       const expected = {
         paddingTop: expectedCs.paddingTop,
@@ -200,11 +200,12 @@ async function assertPracticeTipStyles(page, where) {
 
   assert.ok(styles.ring, `${where}: [data-practice-tip-ring] is mounted`);
   assert.equal(styles.ring.focusVisible, false, `${where}: tip ring is measured before keyboard focus`);
-  assert.equal(styles.ring.outlineWidth, styles.expected.ringOutlineWidth, `${where}: tip ring uses 2px outline`);
-  assert.equal(styles.ring.outlineStyle, 'dashed', `${where}: tip ring uses dashed outline (distinct from solid :focus-visible)`);
-  assert.equal(styles.ring.outlineColor, styles.expected.ringOutlineColor, `${where}: tip ring outline color matches --info-ink`);
+  assert.equal(styles.ring.outlineWidth, styles.expected.ringOutlineWidth, `${where}: tip ring uses 1px outline (#1969)`);
+  assert.equal(styles.ring.outlineStyle, 'solid', `${where}: tip ring uses solid outline (#1969)`);
+  assert.equal(styles.ring.outlineColor, styles.expected.ringOutlineColor, `${where}: tip ring outline color matches --line-strong (#1969)`);
+  assert.notEqual(styles.ring.outlineWidth, styles.expected.focusOutlineWidth, `${where}: tip ring width differs from 2px :focus-visible`);
   assert.notEqual(styles.ring.outlineColor, styles.expected.focusOutlineColor, `${where}: tip ring color differs from --accent-soft`);
-  assert.equal(styles.ring.backgroundColor, styles.expected.ringBackgroundColor, `${where}: tip ring background matches --info-bg`);
+  assert.equal(styles.ring.backgroundColor, styles.expected.ringBackgroundColor, `${where}: tip ring background matches --bg-selected (#1969)`);
 
   // Real keyboard Tab focus onto the ringed control must switch the outline to 2px solid --accent-soft.
   await page.locator('[data-practice-tip-ring]').focus();

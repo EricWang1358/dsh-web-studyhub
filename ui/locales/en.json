@@ -313,6 +313,8 @@
   "主题": "Topic",
   "学习目标": "Learning objective",
   "正确选项": "Correct option",
+  "选项内容": "Option text",
+  "选项解析（可选）": "Option explanation (optional)",
   "删除这个选项": "Delete this option",
   "从草稿移除此题": "Remove question from draft",
   "引用来源": "Citation source",
@@ -2000,5 +2002,6 @@
   "当前已由极简模式临时停用动画；你的选项仍会保留，关闭极简模式后恢复。": "Motion is temporarily turned off by Minimal mode; your choice is kept and will resume when Minimal mode is turned off.",
   "每日总结": "Daily summaries",
   "专题笔记": "Topic notes",
-  "没有符合筛选的笔记。": "No notes match these filters."
+  "没有符合筛选的笔记。": "No notes match these filters.",
+  "正在取消…": "Cancelling…"
 }

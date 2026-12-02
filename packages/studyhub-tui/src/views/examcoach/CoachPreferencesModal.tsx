@@ -487,11 +487,11 @@ export const CoachPreferencesModal = memo(function CoachPreferencesModal({
         setAddMode(true);
         return;
       }
-      if (input === 'd') {
+      if (input === 'd' && !key.ctrl && !key.meta) {
         if ((activeTab === 'bullets' && selectedBullet) || (activeTab === 'prefs' && selectedPref)) {
           void handleRemoveSelected();
         }
-        return;
+        return true;
       }
       if (input === 'x' && activeTab === 'prefs' && preferences.length > 0) {
         void handleClearPrefs();

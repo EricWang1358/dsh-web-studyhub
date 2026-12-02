@@ -2,10 +2,12 @@ import React from 'react';
 import { Box, Text } from 'ink';
 import { t } from '../../state/store.js';
 import { Badge, Divider, Spinner } from '../../components/Badge.js';
+import { SectionHeader } from '../../components/Layout.js';
 import { TextInput } from '../../components/TextInput.js';
 import { VirtualList } from '../../components/VirtualList.js';
 import type { ThemeTokens } from '../../theme/tokens.js';
 import { displayWidth, padDisplay, truncateDisplay } from '../../render/cjk.js';
+import { glyph } from '../../render/glyphs.js';
 import { formatLabel, type DocumentGroup } from '../sources/source-helpers.js';
 import {
   kindLabel,
@@ -76,125 +78,98 @@ export function DeckManageInputBar({
   onBackToBrowse,
 }: DeckManageInputBarProps) {
   const inputWidth = Math.max(12, innerW - 6);
-  const borderStyle = asciiMode ? 'classic' : 'round';
+  const inputPrompt = glyph('chevron', asciiMode);
 
-  if (mode === 'search') {
-    return (
-      <Box flexDirection="column" flexShrink={0}>
-        <Text color={theme.accent}>{t(lang, '搜索题目 (题干 / 知识点 / 题型):', 'Filter cards:')}</Text>
-        <Box borderStyle={borderStyle} borderColor={theme.borderActive} paddingX={1}>
-          <TextInput
-            value={searchQuery}
-            onChange={onSearchChange}
-            onSubmit={onBackToBrowse}
-            onCancel={onBackToBrowse}
-            isActive={isActive}
-            width={inputWidth}
-            placeholder={t(lang, `输入关键字${ell}`, `Type keyword${ell}`)}
-          />
-        </Box>
+  const configs: Record<
+    string,
+    {
+      title: string;
+      value: string;
+      onChange: (v: string) => void;
+      onSubmit: (v: string) => void;
+      onCancel: () => void;
+      active: boolean;
+      placeholder: string;
+    }
+  > = {
+    search: {
+      title: t(lang, '搜索题目 (题干 / 知识点 / 题型):', 'Filter cards:'),
+      value: searchQuery,
+      onChange: onSearchChange,
+      onSubmit: onBackToBrowse,
+      onCancel: onBackToBrowse,
+      active: isActive,
+      placeholder: t(lang, `输入关键字${ell}`, `Type keyword${ell}`),
+    },
+    rename: {
+      title: t(lang, '输入新题组标题（Enter 保存）:', 'New deck title (Enter to save):'),
+      value: renameValue,
+      onChange: onRenameChange,
+      onSubmit: onRenameSubmit,
+      onCancel: onBackToBrowse,
+      active: isActive && !busy,
+      placeholder: t(lang, `输入题组名称${ell}`, `Deck title${ell}`),
+    },
+    folder: {
+      title: t(lang, '设置题组目录 (留空清除目录，支持 A / B 层级):', 'Deck folder (leave empty to clear, supports A / B):'),
+      value: folderValue,
+      onChange: onFolderChange,
+      onSubmit: onFolderSubmit,
+      onCancel: onBackToBrowse,
+      active: isActive && !busy,
+      placeholder: t(lang, `输入目录名称，如 高数 / 微积分${ell}`, `Folder name, e.g. CS / Algorithms${ell}`),
+    },
+    course: {
+      title: t(lang, '修改题组所属课程 (输入目标课程名):', 'Reassign deck course (enter target course):'),
+      value: courseDraft,
+      onChange: onCourseChange,
+      onSubmit: onCourseSubmit,
+      onCancel: onCourseCancel,
+      active: isActive && !busy,
+      placeholder: t(lang, `输入课程名称，如 线性代数${ell}`, `Course name, e.g. Linear Algebra${ell}`),
+    },
+    topic: {
+      title: t(lang, `批量修改主题标签 (${selectedCount} 题):`, `Batch retag topic (${selectedCount} selected):`),
+      value: topicValue,
+      onChange: onTopicChange,
+      onSubmit: onTopicSubmit,
+      onCancel: onBackToBrowse,
+      active: isActive && !busy,
+      placeholder: t(lang, `输入新主题标签${ell}`, `Enter new topic tag${ell}`),
+    },
+  };
+
+  const cfg = configs[mode];
+  if (!cfg) return null;
+
+  return (
+    <Box flexDirection="column" flexShrink={0} marginBottom={1}>
+      <SectionHeader title={cfg.title} focused width={innerW} ascii={asciiMode} />
+      <Box backgroundColor={theme.bg} paddingX={1} width={innerW}>
+        <TextInput
+          value={cfg.value}
+          onChange={cfg.onChange}
+          onSubmit={cfg.onSubmit}
+          onCancel={cfg.onCancel}
+          isActive={cfg.active}
+          width={inputWidth}
+          prompt={inputPrompt}
+          placeholder={cfg.placeholder}
+        />
       </Box>
-    );
-  }
-
-  if (mode === 'rename') {
-    return (
-      <Box flexDirection="column" flexShrink={0}>
-        <Text color={theme.accent}>{t(lang, '输入新题组标题（Enter 保存）:', 'New deck title (Enter to save):')}</Text>
-        <Box borderStyle={borderStyle} borderColor={theme.borderActive} paddingX={1}>
-          <TextInput
-            value={renameValue}
-            onChange={onRenameChange}
-            onSubmit={onRenameSubmit}
-            onCancel={onBackToBrowse}
-            isActive={isActive && !busy}
-            width={inputWidth}
-            placeholder={t(lang, `输入题组名称${ell}`, `Deck title${ell}`)}
-          />
+      {mode === 'course' && courseHints.length > 0 ? (
+        <Box height={1} overflow="hidden">
+          <Text color={theme.dim}>
+            {truncateDisplay(
+              `${t(lang, '已有课程: ', 'Existing: ')}${courseHints.join(asciiMode ? ' | ' : ' · ')}`,
+              innerW,
+              ell,
+            )}
+          </Text>
         </Box>
-      </Box>
-    );
-  }
-
-  if (mode === 'folder') {
-    return (
-      <Box flexDirection="column" flexShrink={0}>
-        <Text color={theme.accent}>
-          {t(lang, '设置题组目录 (留空清除目录，支持 A / B 层级):', 'Deck folder (leave empty to clear, supports A / B):')}
-        </Text>
-        <Box borderStyle={borderStyle} borderColor={theme.borderActive} paddingX={1}>
-          <TextInput
-            value={folderValue}
-            onChange={onFolderChange}
-            onSubmit={onFolderSubmit}
-            onCancel={onBackToBrowse}
-            isActive={isActive && !busy}
-            width={inputWidth}
-            placeholder={t(lang, `输入目录名称，如 高数 / 微积分${ell}`, `Folder name, e.g. CS / Algorithms${ell}`)}
-          />
-        </Box>
-      </Box>
-    );
-  }
-
-  if (mode === 'course') {
-    return (
-      <Box flexDirection="column" flexShrink={0}>
-        <Text color={theme.accent}>
-          {truncateDisplay(
-            t(lang, '修改题组所属课程 (输入目标课程名):', 'Reassign deck course (enter target course):'),
-            innerW,
-            ell,
-          )}
-        </Text>
-        <Box borderStyle={borderStyle} borderColor={theme.borderActive} paddingX={1}>
-          <TextInput
-            value={courseDraft}
-            onChange={onCourseChange}
-            onSubmit={onCourseSubmit}
-            onCancel={onCourseCancel}
-            isActive={isActive && !busy}
-            width={inputWidth}
-            placeholder={t(lang, `输入课程名称，如 线性代数${ell}`, `Course name, e.g. Linear Algebra${ell}`)}
-          />
-        </Box>
-        {courseHints.length > 0 ? (
-          <Box height={1} overflow="hidden">
-            <Text color={theme.dim}>
-              {truncateDisplay(
-                `${t(lang, '已有课程: ', 'Existing: ')}${courseHints.join(asciiMode ? ' | ' : ' · ')}`,
-                innerW,
-                ell,
-              )}
-            </Text>
-          </Box>
-        ) : null}
-      </Box>
-    );
-  }
-
-  if (mode === 'topic') {
-    return (
-      <Box flexDirection="column" flexShrink={0}>
-        <Text color={theme.accent}>
-          {t(lang, `批量修改主题标签 (${selectedCount} 题):`, `Batch retag topic (${selectedCount} selected):`)}
-        </Text>
-        <Box borderStyle={borderStyle} borderColor={theme.borderActive} paddingX={1}>
-          <TextInput
-            value={topicValue}
-            onChange={onTopicChange}
-            onSubmit={onTopicSubmit}
-            onCancel={onBackToBrowse}
-            isActive={isActive && !busy}
-            width={inputWidth}
-            placeholder={t(lang, `输入新主题标签${ell}`, `Enter new topic tag${ell}`)}
-          />
-        </Box>
-      </Box>
-    );
-  }
-
-  return null;
+      ) : null}
+    </Box>
+  );
 }
 
 export interface DeckManageBrowseMetaStripProps {
@@ -520,20 +495,21 @@ export function DeckManageConvertPanel({
         </Box>
       ) : (
         <Box flexDirection="column" gap={0}>
-          <Text color={convertEditActive ? theme.primary : theme.accent} bold>
-            {convertTargetKind === 'open'
-              ? t(lang, '评分标准 patch.rubric ([e] 编辑):', 'Scoring Rubric patch.rubric ([e] edit):')
-              : convertTargetKind === 'flashcard'
-                ? t(lang, '参考答案 patch.answer ([e] 编辑):', 'Flashcard Answer patch.answer ([e] edit):')
-                : convertTargetKind === 'quiz'
-                  ? t(lang, '正确选项文本 (自动补齐干扰项, [e] 编辑):', 'Correct Option Text (auto-fills distractors, [e] edit):')
-                  : t(lang, '填空题干 patch.cloze.text (含 {{b1}} 标记, [e] 编辑):', 'Cloze Text patch.cloze.text (with {{b1}}, [e] edit):')}
-          </Text>
-          <Box
-            borderStyle={asciiMode ? 'classic' : 'round'}
-            borderColor={convertEditActive ? theme.borderActive : theme.border}
-            paddingX={1}
-          >
+          <SectionHeader
+            title={
+              convertTargetKind === 'open'
+                ? t(lang, '评分标准 patch.rubric ([e] 编辑)', 'Scoring Rubric patch.rubric ([e] edit)')
+                : convertTargetKind === 'flashcard'
+                  ? t(lang, '参考答案 patch.answer ([e] 编辑)', 'Flashcard Answer patch.answer ([e] edit)')
+                  : convertTargetKind === 'quiz'
+                    ? t(lang, '正确选项文本 (自动补齐干扰项, [e] 编辑)', 'Correct Option Text (auto-fills distractors, [e] edit)')
+                    : t(lang, '填空题干 patch.cloze.text (含 {{b1}} 标记, [e] 编辑)', 'Cloze Text patch.cloze.text (with {{b1}}, [e] edit)')
+            }
+            focused={convertEditActive}
+            width={innerW}
+            ascii={asciiMode}
+          />
+          <Box backgroundColor={theme.bg} paddingX={1} width={innerW}>
             <TextInput
               value={convertDraft.primaryText}
               onChange={onPrimaryTextChange}
@@ -541,6 +517,7 @@ export function DeckManageConvertPanel({
               onCancel={onCloseEdit}
               isActive={isActive && convertEditActive && !busy}
               width={Math.max(12, innerW - 6)}
+              prompt={glyph('chevron', asciiMode)}
             />
           </Box>
           {convertTargetKind === 'cloze' ? (

@@ -51,3 +51,28 @@ test('narrow: the filters are one scrolling line and the metrics are a compact l
   assert.deepEqual(metrics.map((d) => d.value), ['minmax(0, 1fr)'], 'one metric per row');
   assert.ok(rules.some((d) => /\.tc-metric:not\(\.tc-metric--progress\)$/.test(selectorOf(d)) && d.prop === 'grid-template-columns' && d.value === 'auto minmax(0, 1fr)'), 'a metric is its name and its value on one line');
 });
+
+test('running state avoids glow halos and crimson numerals, metrics omit vertical dividers, and BookBoard gets a flexible title column (#1962)', () => {
+  const runDot = declarations.filter((d) => selectorOf(d) === ".tc-dot[data-state='run']");
+  assert.equal(runDot.some((d) => d.prop === 'box-shadow'), false, 'running dot must not emit a glow ring');
+  assert.ok(runDot.some((d) => d.prop === 'background' && d.value === 'var(--info)'));
+
+  const runNum = declarations.find((d) => selectorOf(d) === ".tc-num[data-state='run']" && d.prop === 'color');
+  assert.equal(runNum?.value, 'var(--text-dim)');
+
+  const caret = declarations.find((d) => selectorOf(d) === '.tc-output__caret' && d.prop === 'background');
+  assert.equal(caret?.value, 'var(--text-dim)');
+
+  const metricVertical = declarations.filter((d) => selectorOf(d) === '.tc-metric' && d.prop === 'border-right');
+  assert.equal(metricVertical.length, 0, '.tc-metric must not draw vertical grid dividers');
+
+  const bookGrid = declarations.find((d) => selectorOf(d) === '.tc-batch--book' && d.prop === 'grid-template-columns');
+  assert.equal(bookGrid?.value, '8px minmax(0, 1fr) auto auto');
+
+  const slowBar = declarations.find((d) => selectorOf(d) === '.tc-callbar[data-slow]' && d.prop === 'outline');
+  assert.match(slowBar?.value || '', /^1px solid /);
+
+  const dense = parseCss(readFileSync(new URL('../ui/dense-surface.css', import.meta.url), 'utf8')).declarations;
+  const denseRadius = dense.find((d) => d.prop === '--radius');
+  assert.notEqual(denseRadius?.value, '0px', 'dense surface keeps subtle rounded corners inside the rounded .tc-main panel');
+});

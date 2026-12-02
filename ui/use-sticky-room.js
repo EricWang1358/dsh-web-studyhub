@@ -28,7 +28,7 @@ export const STICK_SHARE = 0.5;
  * grade row stacked in the reader's narrow panel), the bar gets `data-in-flow` instead, and the question area around it `data-grades-in-flow`: stuck,
  * it would cover most of what it is about. What comes and goes above that part (a spoken answer's words) does not change the choice.
  */
-export function useStuckMark(core) {
+export function useStuckMark(core, { allowInFlow = true } = {}) {
   const stop = useRef(null);
   return useCallback((element) => {
     stop.current?.();
@@ -41,7 +41,7 @@ export function useStuckMark(core) {
     element.style.setProperty("--sticky-under", under);
     const area = element.closest(".question-area");
     // Measured without the room the bar keeps under its buttons while stuck, so that room cannot tip it back and forth across the line.
-    const sizes = scroller && typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => {
+    const sizes = allowInFlow && scroller && typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => {
       const part = core ? element.querySelector(core) : null;
       const own = part ? part.offsetHeight : element.offsetHeight - (element.hasAttribute("data-stuck") ? parseFloat(under) || 0 : 0);
       const large = scroller.clientHeight > 0 && own > scroller.clientHeight * STICK_SHARE;
@@ -64,9 +64,11 @@ export function useStuckMark(core) {
       observer.disconnect();
       sizes?.disconnect();
       element.removeAttribute("data-stuck");
-      element.removeAttribute("data-in-flow");
-      area?.removeAttribute("data-grades-in-flow");
+      if (allowInFlow) {
+        element.removeAttribute("data-in-flow");
+        area?.removeAttribute("data-grades-in-flow");
+      }
       element.style.removeProperty("--sticky-under");
     };
-  }, [core]);
+  }, [core, allowInFlow]);
 }

@@ -378,6 +378,13 @@
     /* Text sources: PDF pages, slides, transcripts, plain text */
     .reader-section + .reader-section { margin-top: var(--space-8); padding-top: var(--space-6); border-top: 1px solid var(--line); }
     .reader-section__head { margin: 0 0 var(--space-4); }
+    :is(.reader-section--page, .reader-section--skipped) > .reader-section__head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-2) var(--space-3);
+    }
+    :is(.reader-section--page, .reader-section--skipped) > .reader-section__head > .reader-section__label { margin-bottom: 0; }
     .reader-section__label {
       display: block;
       margin: 0 0 var(--space-2);
@@ -432,10 +439,10 @@
       display: grid;
       gap: var(--space-2);
       margin-top: var(--space-3);
-      padding: var(--space-2-5) var(--space-3);
-      border: 1px solid var(--warn-line);
+      padding: var(--space-2-5) var(--space-3-5);
+      border: 1px solid var(--line-soft);
       border-radius: var(--radius-sm);
-      background: var(--warn-bg);
+      background: var(--bg-sunken);
       font-family: var(--font-ui);
       font-size: var(--fs-sm);
       line-height: var(--lh-snug);
@@ -448,11 +455,11 @@
     .reader-unread__icon {
       flex: none;
       margin-top: var(--space-half);
-      color: var(--warn-ink);
+      color: var(--text-muted);
     }
     .reader-unread__text {
       margin: 0;
-      color: var(--text);
+      color: var(--text-dim);
     }
     .reader-unread__warn {
       margin: 0;
@@ -503,7 +510,6 @@
       font: 0.86em/1.7 var(--font-stack-mono);
     }
     .study-document-viewer .study-document-page + .study-document-page { margin-top: var(--space-6); }
-    .study-document-viewer .study-document-page .reader-section__label { margin-bottom: var(--space-2); }
     /* 原始 PDF fills the reading area */
     .reader-scroll[data-mode='original'] { overflow: hidden; }
     .reader-scroll[data-mode='original'] .reader-page { height: 100%; max-width: none; margin: 0; padding: 0; }
@@ -512,7 +518,7 @@
     .reader-original { display: flex; flex-direction: column; }
     .reader-original iframe { display: block; flex: 1 1 auto; min-height: 0; border: 0; border-radius: 0; background: var(--bg-sunken); }
     /* The page controls of 原始 PDF (PdfPageBar.jsx): the page they name is the page the learning panel asks about. */
-    .reader-pdf-bar { display: flex; flex: none; align-items: center; justify-content: center; gap: var(--space-2); padding: var(--space-1-5) var(--space-3); border-bottom: 1px solid var(--line); background: var(--bg-raised); }
+    .reader-pdf-bar { display: flex; flex: none; align-items: center; justify-content: center; gap: var(--space-2); padding: var(--space-1-5) var(--space-3); border-bottom: 1px solid var(--line-soft); background: var(--bg-surface); }
     .reader-pdf-bar__input { width: 5.5em; text-align: center; font-variant-numeric: tabular-nums; }
     .reader-pdf-bar__total { color: var(--text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
     .reader-pdf-bar { flex-wrap: wrap; }

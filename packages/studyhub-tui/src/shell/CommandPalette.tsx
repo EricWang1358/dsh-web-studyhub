@@ -690,7 +690,7 @@ export function buildNaturalLanguagePaletteItem(
   },
 ): CommandPaletteItem | null {
   const q = rawQuery.trim();
-  if (q.length < 2 || q.startsWith('/') || q.startsWith(':') || q.startsWith('@') || q.startsWith('#') || q.startsWith('$')) {
+  if (q.length < 2 || q.startsWith('/') || q.startsWith(':') || q.startsWith('@') || q.startsWith('#') || q.startsWith('?')) {
     return null;
   }
 

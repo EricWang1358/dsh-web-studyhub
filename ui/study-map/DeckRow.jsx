@@ -21,6 +21,15 @@ function PlaySlot({ run }) {
     : <><span className="map-play__face map-play__glyph"><Icon name="play" size={14} /></span><span className="map-play__face map-play__ghost row-end" aria-hidden="true">{resume}</span></>;
 }
 
+/** Invisible twin of the widest play-slot face for folder rows, so mastery bars align with deck rows in every language while DeckRow remains the sole owner of the arrow icon (#1978). */
+export function PlaySlotSpacer() {
+  return (
+    <span className="map-play map-row__spacer" aria-hidden="true">
+      <span className="map-play__face map-play__ghost row-end">{ui('继续')}<Icon name="arrow-right" className="sh-icon--inline" /></span>
+    </span>
+  );
+}
+
 /** One deck of the tree: its fold, selection, mastery, play button and ⋯ menu (with 发给主会话), and its topics when open (each with a 发给主会话 icon). */
 export default function DeckRow({ deck: d, progress: p, open, tree, runFor, actions, paceForecast: propPaceForecast }) {
   const { busy } = useStudy();

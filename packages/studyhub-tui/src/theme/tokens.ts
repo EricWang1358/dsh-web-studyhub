@@ -296,6 +296,11 @@ export function toneColor(theme: ThemeTokens, tone: Tone = 'neutral'): string {
   }
 }
 
+/** Contrast foreground colour for text painted on top of a solid `theme.primary` / tone fill. */
+export function onSolidColor(theme: ThemeTokens): string {
+  return theme.dark ? theme.bg : '#ffffff';
+}
+
 /** React hook: the active palette from store preferences (re-renders only on theme change). */
 export function useTheme(): ThemeTokens {
   const id = useTuiStore((s) => s.preferences.theme);

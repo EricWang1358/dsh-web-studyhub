@@ -13,7 +13,7 @@ export default function BookBoard({ contract }) {
     <div className="tc-files">
       <div className="tc-scroll">
         {rows.map(row => (
-          <div className="tc-batch" key={row.id} data-point={row.id} data-status={row.status}>
+          <div className="tc-batch tc-batch--book" key={row.id} data-point={row.id} data-status={row.status}>
             <span className="tc-dot" data-state={STATE[row.status] || 'run'} aria-hidden="true" />
             <span className="tc-batch__text">{row.title}</span>
             {['ok', 'short'].includes(row.status) && <span className="tc-batch__time">{uiFormat('概念 {0}/{1}', [Math.max(0, row.must - (row.missing ?? 0)), row.must])}</span>}

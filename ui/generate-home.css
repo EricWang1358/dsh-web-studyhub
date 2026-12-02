@@ -18,10 +18,11 @@
     /* 简洁版 leaves out the strip between the day's work and 待发布: the desk's rule is then the one divider, not two lines 40px apart. */
     .desk.is-lite + .home-drafts { border-top: 0; }
     /* ── 创建题组 ─────────────────────────────────────────────────────────── */
-    .generate-page .generate-panel { margin-top: var(--space-3); }
-    .generate-page .generate-header { margin-bottom: var(--space-3); }
+    .generate-page .generate-panel { margin-top: var(--space-1); }
+    .generate-page .generate-header { margin-bottom: var(--space-2); }
     /* Two steps on one page: the rule above a step and the room under it are one rhythm, not the 52px of a bare fieldset. */
-    .generate-page .generate-panel fieldset { margin: var(--space-4) 0 0; padding: var(--space-3) 0 0; }
+    .generate-page .generate-panel fieldset { margin: var(--space-3) 0 0; padding: var(--space-2) 0 0; }
+    .generate-page .generate-panel > form > fieldset:first-of-type { margin-top: var(--space-1); }
     .generate-page .generate-panel > .generate-gate { margin-bottom: var(--space-4); }
     /* The one button is on the first screen with any list (#1082): the bar of the count and the button is a child of the form and sticks to the bottom of the view
        while its place is further down, then rests in its place at the end of the form. In the flow (the page keeps its room, nothing appears or goes), opaque on the
@@ -79,7 +80,7 @@
     /* The ways in of 创建题组 are the shared SegmentedControl (#1700, #575): its look is its own, this sheet only places the row. Tokens only. */
     /* The row is its own container: it is that width, not the window's (the sidebar may be open or folded), that decides when the chosen way's line is shown under it. The row's margins are the frame's, so
        they still collapse with the heading above and the panel below. */
-    .generate-page .source-mode-frame { container: generate-ways / inline-size; margin: var(--space-3) 0 var(--space-2); }
+    .generate-page .source-mode-frame { container: generate-ways / inline-size; margin: var(--space-2) 0 var(--space-1); }
     /* The chosen way's line under a narrow row (#575); on a wide row it only describes the group, for a screen reader. */
     .generate-page .source-mode-note { display: none; }
   }

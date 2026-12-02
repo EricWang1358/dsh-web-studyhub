@@ -7,6 +7,7 @@ import { t, useTuiStore } from '../../state/store.js';
 import { useTheme } from '../../theme/tokens.js';
 import { Spinner } from '../../components/Badge.js';
 import { ConfirmDialog } from '../../components/ConfirmDialog.js';
+import { TabStrip } from '../../components/Layout.js';
 import { Modal, modalContentWidth } from '../../components/Modal.js';
 import { TextInput } from '../../components/TextInput.js';
 import { VirtualList, type VirtualListRenderContext } from '../../components/VirtualList.js';
@@ -372,25 +373,25 @@ export const TopicGroupsModal = memo(function TopicGroupsModal({
       ) : (
         <Box flexDirection="column" width={innerW} height={innerH}>
           {/* Tab header */}
-          <Box height={1} width={innerW} gap={2} overflow="hidden">
-            <Text
-              backgroundColor={tab === 'groups' ? theme.primary : theme.surface}
-              color={tab === 'groups' ? (theme.dark ? theme.bg : '#ffffff') : theme.muted}
-              bold={tab === 'groups'}
-            >
-              {` [1] ${t(lang, '分组列表', 'Groups')} (${groups.length}) `}
-            </Text>
-            <Text
-              backgroundColor={tab === 'create' ? theme.primary : theme.surface}
-              color={tab === 'create' ? (theme.dark ? theme.bg : '#ffffff') : theme.muted}
-              bold={tab === 'create'}
-            >
-              {` [2] ${t(lang, '新建分组', 'New Group')} `}
-            </Text>
-          </Box>
-          <Box height={1} width={innerW} overflow="hidden">
-            <Text color={theme.border}>{(asciiMode ? '-' : '─').repeat(Math.max(4, innerW))}</Text>
-          </Box>
+          <TabStrip
+            tabs={[
+              { id: 'groups' as const, label: `[1] ${t(lang, '分组列表', 'Groups')} (${groups.length})` },
+              { id: 'create' as const, label: `[2] ${t(lang, '新建分组', 'New Group')}` },
+            ]}
+            activeId={tab}
+            onSelect={(next) => {
+              setTab(next);
+              if (next === 'create') {
+                setCreateFocus('title');
+                setSaveError('');
+              }
+            }}
+            isActive={isActive && !loading && !saving}
+            width={innerW}
+            ascii={asciiMode}
+            surface="modal"
+            divider
+          />
 
           {tab === 'groups' ? (
             <Box flexDirection="column" width={innerW} height={Math.max(5, innerH - 2)}>

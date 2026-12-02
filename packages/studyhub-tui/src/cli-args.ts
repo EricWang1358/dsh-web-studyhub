@@ -389,7 +389,7 @@ export function cliHelpText(version = '1.0.0'): string {
     '      --no-alt-screen   Render inline without switching to the alternate screen buffer',
     '      --no-launchpad    Skip the first-run Launchpad even on an empty library',
     '      --skip-probe      Skip background CLI model discovery on startup',
-    '      --ascii           Use ASCII-safe borders/bars (for legacy Windows PowerShell 5.1)',
+    '      --ascii           Use ASCII-safe borders/bars (for legacy Windows PowerShell 5.1; --unicode forces Unicode)',
     '      --mouse           Enable SGR mouse support (or STUDYHUB_TUI_MOUSE=1; Alt+click = UI action, plain click keeps terminal selection; --no-mouse disables)',
     '      --mouse-alt=0     Allow plain left-click without Alt (or STUDYHUB_TUI_MOUSE_ALT=0; default 1 = Alt+click only)',
     '      --doctor          Print cross-platform terminal, path & provider diagnostics and exit',
@@ -411,14 +411,15 @@ export function cliHelpText(version = '1.0.0'): string {
     '',
     'Models:',
     '  Primary:   Local agy CLI (auto-detected on first run)',
-    '  Secondary: OpenAI-compatible APIs (DeepSeek, OpenAI, SiliconFlow, Zhipu, OpenRouter, Custom)',
+    '  Secondary: OpenAI-compatible APIs (DeepSeek, OpenAI, SiliconFlow, Zhipu, OpenRouter, Groq, Moonshot Kimi, Custom)',
     '             Supports DEEPSEEK_API_KEY / OPENAI_API_KEY environment variables.',
     '',
     'Shortcuts inside TUI:',
-    '  1-9, 0, n, b, t, a, , Switch pages        Ctrl+K / /  Command palette & search',
+    '  1-9, 0, n, b, t, a, , Switch pages        r           Return to / resume review',
+    '  Ctrl+K / /            Command palette     Ctrl+Space  Dock AI Assistant (Ctrl+G focus)',
     '  [  ]                  Prev / next page    \\           Toggle sidebar',
-    '  c                     Switch course       I           Notification inbox',
-    '  ?                     Context help        Ctrl+R      Refresh snapshot',
+    '  c                     Switch course       I / Ctrl+O  Inbox / Notification history',
+    '  ?                     Context help        Ctrl+R      Refresh snapshot (q / Ctrl+C quit)',
   ].join('\n');
 }
 

@@ -198,3 +198,62 @@ test('with a model reached over the network the desktop sets no cap: 课程总�
   await desktop.stop();
   assert.equal(peak, 6);
 });
+
+test('multiple tasks running together on a local CLI share the process cap of 2', async t => {
+  const desktop = await openDesktop(t, { mode: 'agy' });
+  await desktop.call('audio.settings.set', { textProvider: 'host' });
+  const { documentId, sourceIds } = await importLongText(desktop);
+  await Promise.all([
+    desktop.call('generation.courseOutline.build', { course: COURSE, language: 'zh' }),
+    desktop.call('generation.translation.start', { documentId, target: 'zh', scope: { sourceIds }, concurrency: 2 }),
+    desktop.call('audio.subtitles.import', { filename: 'week-2.srt', text: SUBTITLES, courses: [COURSE] }),
+  ]);
+  const peak = await desktop.model.peakAfter(8);
+  await desktop.stop();
+  assert.equal(peak, CLI_CAP, `expected total active CLI calls across concurrent tasks to stay at ${CLI_CAP}, got ${peak}`);
+});
+
+test('a queued local CLI call aborts immediately without blocking later calls', async () => {
+  const { createDesktopCompletePort } = await import('../packages/studyhub-desktop/application/complete-port.js');
+  const gates = [];
+  let active = 0;
+  let peak = 0;
+  const agyRunner = async (_system, prompt, execution = {}) => {
+    active += 1;
+    peak = Math.max(peak, active);
+    try {
+      await new Promise((resolve, reject) => {
+        const entry = { prompt, resolve };
+        gates.push(entry);
+        execution.signal?.addEventListener('abort', () => reject(execution.signal.reason || new Error('aborted')), { once: true });
+      });
+      return `ok:${prompt}`;
+    } finally {
+      active -= 1;
+    }
+  };
+  const port = createDesktopCompletePort({
+    getConfig: () => ({ mode: 'agy', agy: { executablePath: '/fake/agy', model: 'm', effort: '' }, openai: {}, codex: {} }),
+    getAgyExecutablePath: () => '/fake/agy',
+    openaiComplete: () => agyRunner,
+    agyComplete: () => agyRunner,
+  });
+  const complete = port.makeComplete();
+  const c1 = complete('s', 'one');
+  const c2 = complete('s', 'two');
+  await until(() => gates.length === 2, 'two active CLI calls');
+
+  const ac = new AbortController();
+  const c3 = complete('s', 'three', { signal: ac.signal });
+  const c4 = complete('s', 'four');
+  ac.abort(new Error('user-cancelled'));
+  await assert.rejects(c3, /user-cancelled/);
+  assert.equal(peak, CLI_CAP);
+
+  gates[0].resolve();
+  await until(() => gates.length === 3, 'fourth call enters after slot opens');
+  assert.equal(peak, CLI_CAP);
+  gates[1].resolve();
+  gates[2].resolve();
+  assert.deepEqual(await Promise.all([c1, c2, c4]), ['ok:one', 'ok:two', 'ok:four']);
+});

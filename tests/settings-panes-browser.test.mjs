@@ -1,4 +1,4 @@
-/* global document, getComputedStyle, window */
+/* global document, getComputedStyle, NodeFilter, window */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -137,6 +137,103 @@ test('settings: every pane starts at one height, and the review preview\'s ç†Ÿç»
     assert.equal(colours.dot, colours.key, `${at}: the dots are the key's colour`);
     assert.equal(colours.line, colours.faded, `${at}: the line is --ok at the stroke strength`);
     assert.equal(colours.days, colours.ink, `${at}: the day numbers are --ok's text token`);
+  }
+
+  /* #1968: at 1440x900, SettingsNav group labels and item text align with PageHeader's left edge, carry soft hairline hierarchy, and mark the active item
+     with neutral --bg-selected + --line-strong in both themes (never --accent); at 1024x768, <main> triggers the pill strip so the pane keeps >= 36rem. */
+  for (const theme of ['light', 'dark']) {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    const wide = await page.evaluate((nextTheme) => {
+      const app = document.querySelector('.study-app');
+      app.dataset.theme = nextTheme;
+      delete app.dataset.accent;
+      document.getAnimations().forEach((animation) => { try { animation.finish(); } catch { /* endless */ } });
+      const textLeft = (el) => {
+        const range = document.createRange();
+        const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        const node = walk.nextNode();
+        range.selectNodeContents(node);
+        return range.getClientRects()[0].left;
+      };
+      const probeColor = (token) => {
+        const probe = document.createElement('i');
+        probe.style.color = token;
+        document.querySelector('.settings-nav').append(probe);
+        const value = getComputedStyle(probe).color;
+        probe.remove();
+        return value;
+      };
+      const header = document.querySelector('.settings-page .sh-page-header__title');
+      const nav = document.querySelector('.settings-nav');
+      const layout = document.querySelector('.settings-layout');
+      const pane = document.querySelector('.settings-pane');
+      const labels = [...document.querySelectorAll('.settings-nav__label')];
+      const items = [...document.querySelectorAll('.settings-nav__item')];
+      const active = document.querySelector('.settings-nav__item[aria-current="page"]');
+      const unselected = items.find((item) => item !== active);
+      const groups = [...document.querySelectorAll('.settings-nav__group')];
+      return {
+        cols: getComputedStyle(layout).gridTemplateColumns.split(/\s+/).length,
+        paneWidth: pane.getBoundingClientRect().width,
+        headerLeft: textLeft(header),
+        labelLefts: labels.map(textLeft),
+        itemLefts: items.map((item) => textLeft(item.querySelector('span'))),
+        navBorderRightWidth: getComputedStyle(nav).borderRightWidth,
+        groupDividerWidth: getComputedStyle(groups[1]).borderTopWidth,
+        activeBg: getComputedStyle(active).backgroundColor,
+        activeBorderColor: getComputedStyle(active).borderColor,
+        activeBorderWidth: getComputedStyle(active).borderWidth,
+        unselectedBg: getComputedStyle(unselected).backgroundColor,
+        selectedToken: probeColor('var(--bg-selected)'),
+        lineStrongToken: probeColor('var(--line-strong)'),
+        accentToken: probeColor('var(--accent)'),
+      };
+    }, theme);
+    assert.equal(wide.cols, 2, `${theme} 1440: two-column desktop settings layout`);
+    assert.ok(wide.paneWidth >= 36 * 16, `${theme} 1440: pane width >= 36rem (${wide.paneWidth})`);
+    for (const left of wide.labelLefts) assert.ok(Math.abs(left - wide.headerLeft) <= 1, `${theme}: group label left (${left}) aligns with PageHeader (${wide.headerLeft})`);
+    for (const left of wide.itemLefts) assert.ok(Math.abs(left - wide.headerLeft) <= 1, `${theme}: nav item left (${left}) aligns with PageHeader (${wide.headerLeft})`);
+    assert.equal(wide.navBorderRightWidth, '1px', `${theme}: nav has soft right hairline divider`);
+    assert.equal(wide.groupDividerWidth, '1px', `${theme}: adjacent groups have soft top hairline divider`);
+    assert.equal(wide.activeBg, wide.selectedToken, `${theme}: active item uses --bg-selected`);
+    assert.equal(wide.activeBorderWidth, '1px', `${theme}: active item has 1px neutral border`);
+    assert.equal(wide.activeBorderColor, wide.lineStrongToken, `${theme}: active item border uses --line-strong`);
+    assert.notEqual(wide.activeBg, wide.unselectedBg, `${theme}: active item background differs from unselected`);
+    assert.notEqual(wide.activeBg, wide.accentToken, `${theme}: active item never uses accent fill`);
+
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('.settings-nav')).display === 'flex');
+    const narrow = await page.evaluate(() => {
+      const pageEl = document.querySelector('.settings-page');
+      const nav = document.querySelector('.settings-nav');
+      const layout = document.querySelector('.settings-layout');
+      const pane = document.querySelector('.settings-pane');
+      const active = document.querySelector('.settings-nav__item[aria-current="page"]');
+      const probe = document.createElement('i');
+      probe.style.color = 'var(--line-strong)';
+      nav.append(probe);
+      const lineStrongToken = getComputedStyle(probe).color;
+      probe.remove();
+      return {
+        mainWidth: Math.round(document.querySelector('main').getBoundingClientRect().width),
+        cols: getComputedStyle(layout).gridTemplateColumns.split(/\s+/).length,
+        navDisplay: getComputedStyle(nav).display,
+        navBorderRightWidth: getComputedStyle(nav).borderRightWidth,
+        paneWidth: pane.getBoundingClientRect().width,
+        pageOverflow: pageEl.scrollWidth - pageEl.clientWidth,
+        paneOverflow: pane.scrollWidth - pane.clientWidth,
+        activeBorderColor: getComputedStyle(active).borderColor,
+        lineStrongToken,
+      };
+    });
+    assert.ok(narrow.mainWidth <= 900, `${theme} 1024: <main> triggers narrow container (${narrow.mainWidth}px)`);
+    assert.equal(narrow.cols, 1, `${theme} 1024: layout stacks to one column`);
+    assert.equal(narrow.navDisplay, 'flex', `${theme} 1024: nav switches to horizontal pill strip`);
+    assert.equal(narrow.navBorderRightWidth, '0px', `${theme} 1024: pill strip removes right border`);
+    assert.ok(narrow.paneWidth >= 36 * 16, `${theme} 1024: pane width >= 36rem (${narrow.paneWidth})`);
+    assert.ok(narrow.pageOverflow <= 1, `${theme} 1024: no horizontal overflow on settings-page (${narrow.pageOverflow})`);
+    assert.ok(narrow.paneOverflow <= 1, `${theme} 1024: no horizontal overflow on settings-pane (${narrow.paneOverflow})`);
+    assert.equal(narrow.activeBorderColor, narrow.lineStrongToken, `${theme} 1024: active pill keeps --line-strong border`);
   }
   assert.deepEqual(errors, []);
 

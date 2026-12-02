@@ -5,6 +5,8 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { loadUi } from './helpers/ui-module.mjs';
 import { reviewElement } from './helpers/review-render.mjs';
+import { loadInteractiveUi, withBrowserGlobals } from './helpers/react-harness.mjs';
+import { parseCss } from '../scripts/qa/guardrail-baseline.mjs';
 
 const m = await loadUi(`
   export { NextDue } from './ui/NextDue.jsx';
@@ -12,6 +14,7 @@ const m = await loadUi(`
   export { default as Review } from './ui/Review.jsx';
   export { default as ResultBreakdown } from './ui/ResultBreakdown.jsx';
   export { WrongBookView } from './ui/WrongBook.jsx';
+  export { default as WrongBookClearStamp } from './ui/seal-press/WrongBookClearStamp.jsx';
   export { StudyServicesContext } from './ui/study-context.jsx';
   export { setUiLanguage } from './ui/i18n.js';
 `);
@@ -333,4 +336,83 @@ test('Wave 7 U31-U34 CSS polish guardrails remain owned and cleanly scoped', asy
   assert.match(practiceCss, /\.result-mastery \.reading-result__rail\s*\{\s*max-width:\s*none;\s*\}/);
   assert.match(boardCss, /\.board-today__lane-cards:empty\s*\{\s*min-height:\s*0;\s*\}/);
   assert.match(componentsCss, /\.sh-empty\[data-tone="success"\] \.sh-empty__icon\s*\{/);
+});
+
+test('#1974 Item 3: cleared milestone simplifies into <= 2 layers with calm paper card, no outer green box, no wavy underline, and restrained actions', async () => {
+  const [wbCss, clearCss] = await Promise.all([
+    readFile('ui/wrongbook.css', 'utf8'),
+    readFile('ui/seal-press/wrongbook-clear.css', 'utf8'),
+  ]);
+  const splitSelectors = (sel) => sel.split(/,(?![^(]*\))/).map((s) => s.trim());
+  const baseDecls = (cssText, selector) => parseCss(cssText).declarations.filter(
+    (d) => splitSelectors(d.ctx.at(-1) || '').includes(selector) && !d.ctx.some((c) => c.startsWith('@container') || c.startsWith('@media')),
+  );
+
+  // Outer .wb-cleared-milestone drops the heavy green bordered/filled box.
+  const milestoneDecls = baseDecls(wbCss, '.wb-cleared-milestone');
+  assert.equal(milestoneDecls.some((d) => /--ok-line|--ok-bg/.test(d.value)), false, '.wb-cleared-milestone removes heavy green border/fill');
+  assert.equal(milestoneDecls.some((d) => d.prop === 'border' && d.value === '0'), true, '.wb-cleared-milestone is borderless');
+  assert.equal(milestoneDecls.some((d) => d.prop === 'background' && d.value === 'transparent'), true, '.wb-cleared-milestone sits directly on the desk');
+
+  // Inner .sh-wb-clear delegates card chrome to .sh-paper-card instead of drawing a parallel raised box.
+  const clearCardDecls = baseDecls(clearCss, '.sh-wb-clear');
+  assert.equal(clearCardDecls.some((d) => ['border', 'border-radius', 'background', 'box-shadow'].includes(d.prop)), false, '.sh-wb-clear delegates surface chrome to .sh-paper-card');
+
+  m.setUiLanguage('zh');
+  try {
+    const wbHtml = renderToStaticMarkup(React.createElement(m.StudyServicesContext.Provider, { value: { busy: false, openModal: noop } },
+      React.createElement(m.WrongBookView, wrongBookProps())));
+    assert.match(wbHtml, /wb-cleared-milestone/);
+    assert.match(wbHtml, /data-tone="success"/);
+    const historyBlock = wbHtml.match(/<div class="wb-cleared-history">([\s\S]*?)<\/div>/)?.[1] || '';
+    assert.match(historyBlock, /sh-btn--quiet/, 'history CTA in cleared milestone uses restrained quiet button');
+    assert.doesNotMatch(historyBlock, /sh-btn--secondary/, 'history CTA does not compete as an extra boxed secondary button');
+
+    const stampHtml = renderToStaticMarkup(React.createElement(m.WrongBookClearStamp, { clearedCount: 4, course: 'Systems' }));
+    assert.match(stampHtml, /class="sh-wb-clear sh-paper-card sh-paper-card--snug"/, 'clear stamp uses shared calm paper card primitive');
+    assert.match(stampHtml, /sh-ink-mark-host/, 'preserves ink-mark host test anchor');
+    const postcardBtn = stampHtml.match(/<button[^>]*data-testid="wb-clear-postcard-btn"[^>]*>/)?.[0] || '';
+    const albumBtn = stampHtml.match(/<button[^>]*data-testid="wb-clear-album-btn"[^>]*>/)?.[0] || '';
+    assert.match(postcardBtn, /sh-btn--quiet/, 'postcard action inside paper card uses restrained quiet variant');
+    assert.match(albumBtn, /sh-btn--quiet/, 'album action inside paper card uses restrained quiet variant');
+  } finally {
+    m.setUiLanguage('zh');
+  }
+
+  // Runtime verification: mounting WrongBookClearStamp must never invoke rough-notation annotate() (no bright green wavy underline).
+  const annotateCalls = [];
+  const roughSpyPlugin = {
+    name: 'spy-rough-notation',
+    setup(builder) {
+      builder.onResolve({ filter: /^rough-notation$/ }, () => ({ path: 'rough-notation', namespace: 'spy-rough' }));
+      builder.onLoad({ filter: /.*/, namespace: 'spy-rough' }, () => ({
+        contents: `export const annotate = (el, opts) => { globalThis.__WB_ROUGH_CALLS__.push(opts); return { show() {}, remove() {} }; };`,
+        loader: 'js',
+      }));
+    },
+  };
+  globalThis.__WB_ROUGH_CALLS__ = annotateCalls;
+  try {
+    await withBrowserGlobals(async () => {
+      const ui = await loadInteractiveUi(`
+        export { default as WrongBookClearStamp } from './ui/seal-press/WrongBookClearStamp.jsx';
+      `, { plugins: [roughSpyPlugin] });
+      const mounted = ui.mount(() => ui.React.createElement(ui.exports.WrongBookClearStamp, { clearedCount: 4, course: 'Systems' }));
+      try {
+        await mounted.flush(5);
+        assert.equal(annotateCalls.length, 0, 'WrongBookClearStamp suppresses rough-notation wavy underline');
+      } finally {
+        mounted.unmount();
+      }
+    }, {
+      document: {
+        querySelector: () => ({ getAttribute: () => null }),
+      },
+      window: {
+        matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
+      },
+    });
+  } finally {
+    delete globalThis.__WB_ROUGH_CALLS__;
+  }
 });

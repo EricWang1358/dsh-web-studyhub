@@ -1,12 +1,14 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Box, Text } from 'ink';
 import { useScopedInput as useInput } from '../../components/key-dispatcher.js';
-import { useTheme } from '../../theme/tokens.js';
+import { useTheme, onSolidColor } from '../../theme/tokens.js';
 import { Spinner } from '../../components/Badge.js';
 import { ConfirmDialog } from '../../components/ConfirmDialog.js';
+import { SectionHeader } from '../../components/Layout.js';
 import { Modal, modalContentWidth } from '../../components/Modal.js';
 import { TextInput } from '../../components/TextInput.js';
 import { truncateDisplay } from '../../render/cjk.js';
+import { glyph } from '../../render/glyphs.js';
 import { t, useTuiStore } from '../../state/store.js';
 import { sameCardRef } from '../../state/card-ref.js';
 import { runIdempotentTwoStep } from '../../host/tx-write.js';
@@ -369,7 +371,15 @@ export const NoteEditorModal = memo(function NoteEditorModal({
               placeholder={t(lang, '输入关键词按 Enter 搜索题目，或 Tab 选下方列表', 'Type keywords + Enter to search, or Tab to pick below')}
               captureInput={false}
             />
-            <Box flexDirection="column" marginTop={0} borderStyle={asciiMode ? 'classic' : 'single'} borderColor={createField === 'cards' ? theme.borderActive : theme.border} paddingX={1}>
+            <SectionHeader
+              title={t(lang, '可选题目列表', 'Candidate Cards')}
+              badge={`${selectedCards.length}/30`}
+              badgeTone="accent"
+              focused={createField === 'cards'}
+              width={innerWidth}
+              ascii={asciiMode}
+            />
+            <Box flexDirection="column" marginTop={0} backgroundColor={theme.bg} paddingX={1} width={innerWidth}>
               {candidates.length === 0 ? (
                 <Text color={theme.muted}>
                   {t(lang, '暂无可选题目（需至少 1 道题目才能创建笔记）', 'No cards available (at least 1 card required)')}
@@ -386,7 +396,7 @@ export const NoteEditorModal = memo(function NoteEditorModal({
                       backgroundColor={active ? theme.selectionBg : undefined}
                       color={active ? theme.selectionFg : picked ? theme.success : theme.text}
                     >
-                      {`${active ? (asciiMode ? '>' : '❯') : ' '} [${picked ? (asciiMode ? 'x' : '✓') : ' '}] ${line}`}
+                      {`${active ? glyph('cursor', asciiMode) : ' '} [${picked ? (asciiMode ? 'x' : '✓') : ' '}] ${line}`}
                     </Text>
                   );
                 })
@@ -396,12 +406,17 @@ export const NoteEditorModal = memo(function NoteEditorModal({
         ) : null}
 
         <Box flexDirection="column" marginTop={1}>
-          <Text color={(mode === 'create' && createField === 'markdown') || (mode === 'edit' && editField === 'markdown') ? theme.primary : theme.muted} bold>
-            {mode === 'create'
-              ? t(lang, '正文 Markdown（可选，留空自动生成笔记模板）', 'Markdown Body (optional; leave blank for template)')
-              : t(lang, '正文 Markdown', 'Markdown Body')}
-          </Text>
-          <Box borderStyle={asciiMode ? 'classic' : 'single'} borderColor={(mode === 'create' ? createField === 'markdown' : editField === 'markdown') ? theme.borderActive : theme.border} paddingX={1}>
+          <SectionHeader
+            title={
+              mode === 'create'
+                ? t(lang, '正文 Markdown（可选，留空自动生成笔记模板）', 'Markdown Body (optional; leave blank for template)')
+                : t(lang, '正文 Markdown', 'Markdown Body')
+            }
+            focused={(mode === 'create' && createField === 'markdown') || (mode === 'edit' && editField === 'markdown')}
+            width={innerWidth}
+            ascii={asciiMode}
+          />
+          <Box backgroundColor={theme.bg} paddingX={1} width={innerWidth}>
             <TextInput
               value={markdown}
               onChange={setMarkdown}
@@ -427,7 +442,7 @@ export const NoteEditorModal = memo(function NoteEditorModal({
           <Text color={theme.muted}>
             {saving ? t(lang, `正在保存${ell}`, `Saving${ell}`) : t(lang, '按 Ctrl+S 保存，Esc 取消', 'Ctrl+S to save, Esc to cancel')}
           </Text>
-          <Text backgroundColor={theme.primary} color={theme.dark ? theme.bg : '#ffffff'} bold>
+          <Text backgroundColor={theme.primary} color={onSolidColor(theme)} bold>
             {` ${t(lang, '保存 Ctrl+S', 'Save Ctrl+S')} `}
           </Text>
         </Box>

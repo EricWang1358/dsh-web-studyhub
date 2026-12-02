@@ -7,6 +7,7 @@ import { cardLevelLabel } from '../../grade-scale.js';
 import { useTheme } from '../../theme/tokens.js';
 import { Badge, Divider, EmptyState, ProgressBar, Spinner } from '../../components/Badge.js';
 import { ConfirmDialog } from '../../components/ConfirmDialog.js';
+import { TabStrip } from '../../components/Layout.js';
 import { Panel } from '../../components/Panel.js';
 import { SplitPane } from '../../components/SplitPane.js';
 import { TextInput } from '../../components/TextInput.js';
@@ -635,7 +636,7 @@ export const ExamPrepView: React.FC<ViewProps> = ({ host, width, height, isActiv
           requestGapFill(noQuestionTopics.slice(0, 10));
           return true;
         }
-        if (input === 'd' && selectedTopic) {
+        if (input === 'd' && !key.ctrl && !key.meta && selectedTopic) {
           if (busyRef.current || busyLabel !== null) return true;
           setDeleteTopicTarget(selectedTopic.topic);
           return true;
@@ -736,24 +737,26 @@ export const ExamPrepView: React.FC<ViewProps> = ({ host, width, height, isActiv
       </Box>
 
       {/* Tabs */}
-      <Box height={1} width={width} paddingX={1} gap={1} overflow="hidden">
-        <Text
-          backgroundColor={tab === 'focus' ? theme.primary : theme.surface}
-          color={tab === 'focus' ? (theme.dark ? theme.bg : '#ffffff') : theme.muted}
-          bold={tab === 'focus'}
-        >
-          {` 1:${t(lang, '考纲重点进度', 'Focus Progress')} (${topics.length}) `}
-        </Text>
-        <Text
-          backgroundColor={tab === 'crunch' ? theme.primary : theme.surface}
-          color={tab === 'crunch' ? (theme.dark ? theme.bg : '#ffffff') : theme.muted}
-          bold={tab === 'crunch'}
-        >
-          {` 2:${t(lang, '冲刺清单', 'Crunch List')} (${crunchPoints.length}) `}
-        </Text>
-        <Text color={theme.dim} wrap="truncate-end">
-          {`  [a] ${t(lang, '添加重点', 'Add Focus')}  [P] ${t(lang, '备考计划', 'Plan')}`}
-        </Text>
+      <Box paddingX={1} width={width}>
+        <TabStrip
+          tabs={[
+            { id: 'focus' as const, label: `1:${t(lang, '考纲重点进度', 'Focus Progress')} (${topics.length})` },
+            { id: 'crunch' as const, label: `2:${t(lang, '冲刺清单', 'Crunch List')} (${crunchPoints.length})` },
+          ]}
+          activeId={tab}
+          onSelect={(next) => {
+            setTab(next);
+            if (next === 'crunch') setFilterEditing(false);
+          }}
+          isActive={isActive && !filterEditing}
+          width={Math.max(10, width - 2)}
+          ascii={asciiMode}
+          right={
+            <Text color={theme.dim} wrap="truncate-end">
+              {`[a] ${t(lang, '添加重点', 'Add Focus')}  [P] ${t(lang, '备考计划', 'Plan')}`}
+            </Text>
+          }
+        />
       </Box>
       <Divider width={width} />
       {showCountdownBar ? (

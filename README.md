@@ -42,7 +42,7 @@ The demo runs in your browser with sample questions, playable **Interactive Comp
 - **Make questions from your own sources.** Pick pages or chapters and generate flashcards, single- or multiple-choice, open-response or fill-in-the-blank questions. Every question cites its passage, and you review the draft before you publish it.
 - **Move between questions and sources.** A citation opens the passage it came from. In a source, paragraph and table markers lead to the questions and explanations linked to them.
 - **Build cross-discipline Interactive Companions.** Open **Interactive Companions** on **Course outline** or **Sources** to generate self-contained 16–20 slide zero-dependency `.html` lessons (`generation.companion.build`) across Mathematics, Philosophy, Mechanical Engineering, Physics, Economics and Computer Science — with parametric math sandboxes, dialectical thought-experiment matrices, stepwise vector schematics, empirical code/proof traces, built-in LaTeX-to-MathML formulas and 0-token spaced-repetition card sync — or mount existing local HTML companion packs (`companion.attach`). See [Interactive Companions and external tools](docs/companions.md).
-- **Practise and review.** Start today's study from the **Study library**, shape each course's **Learning method** or ask the main chat for **AI-guided study**, click **Help me understand** on any question, and let FSRS-6 schedule your reviews.
+- **Practise and review.** Start today's study from the **Study library**, shape each course's **Learning method** or ask the main chat for **AI-guided learning**, click **Help me understand** on any question, and let FSRS-6 schedule your reviews.
 - **Voice study packs & Head Coach 4-TA debrief.** Open **Voice study pack…** from the course menu, any deck's `⋯` menu, or the multi-selection bar to preview your live mastery snapshot, tune selection mode, question count, time budget, and anti-drift pacing (per-turn `[Progress k/N]` heartbeat + 3-turn circuit breaker per item), then copy or download the pack for hands-free voice chat in Gemini, ChatGPT, or Doubao. Afterwards, click **Send voice recap to Head Coach** (bundled `study-coach-team` skill) to run 4 parallel specialist TAs: pre-fill plain-language QAs, supplement genuine gaps (favoring mixed/objective kinds over flashcard-only dumps), fix prerequisite ordering, sync FSRS mastery, and open 5–12 high-signal verification questions. Outside DSH, Codex CLI, `agy` CLI, Claude Code, or any terminal agent can safely operate the same locked library via `node scripts/study-cli.mjs`.
 - **Add exam focus highlights, even from screenshots.** Drop chat screenshots, whiteboard photos or scope notes into **Add exam focus…** (works with both vision and text-only models such as DeepSeek): focus topics schedule at shorter intervals, go first in daily rounds and study plans, and generate deeper application and advanced questions. Once topics are saved, the home shows how many are mastered, not yet and without questions, with a link to practise the ones you can't do yet; **Course settings** lists each topic with its questions.
 - **Find weak points with 0-token mistake triage.** Use **Mistakes & weak points**, **Statistics** and **Mock exam** (multiple-choice paper, case paper or oral interview). Mistakes and round look-backs include deterministic 0-token triage routing (contrast confusion pairs, revisit the review book, practise prerequisites, send for repair or launch a rescue companion), fill-in-the-blank equivalence overrides, studio sound effects, and automatic live UI refresh when DSH or an external CLI updates the same `.dsh-study` library.
@@ -57,7 +57,7 @@ The demo runs in your browser with sample questions, playable **Interactive Comp
 | --- | --- | --- |
 | Take the sample course and tour, browse sources, practise existing questions | StudyHub only | Free, no model calls |
 | Generate questions, explanations and **Help me understand** | A model provider key in DSH **Settings › Models** | Billed by your provider, for example the [DeepSeek API](https://platform.deepseek.com/) |
-| Turn recordings into text | A transcription key (or local live engine) in StudyHub **Settings › Audio transcription** | Google Gemini, Groq Whisper and SiliconFlow SenseVoice are supported for recordings (availability and allowances depend on the provider); **Live class** also supports an offline local engine |
+| Turn recordings into text | A transcription key (or local live engine) in StudyHub **Settings › Material parsing and retrieval › Audio transcription** | Google Gemini, Groq Whisper and SiliconFlow SenseVoice are supported for recordings (availability and allowances depend on the provider); **Live class** also supports an offline local engine |
 
 1. **Install DSH** (skip this if you have it). Use the official [Windows x64 installer](https://download.deepseek.com/desktop/dsh-latest-windows-x64.exe) or [macOS Apple silicon installer](https://download.deepseek.com/desktop/dsh-latest-macos-arm64.dmg). On any other computer, install Node.js 22.19 or later and run `npx @deepseek-ai/dsh web`.
 2. **Install StudyHub.** In DSH, open **Plugins**, click **Add plugin**, paste this address and click **Enable**:
@@ -97,17 +97,17 @@ Old .doc files (and .wps, .key, .pages) are not read. Save them as .docx or PDF 
 
 **Large textbooks** (over 8 MB or 200 pages):
 
-- Click **Convert with MinerU** in the import window. StudyHub converts PDFs up to 800 MB and imports the result as one paged book that you can choose by chapter.
-- MinerU runs on this computer. Click **One-click install** in **Settings › PDF conversion** (or right in the import window): StudyHub puts the program, Python and the models into one folder, not on the system drive by default, with no admin rights and nothing to install beforehand. The PDF stays on your computer and no token is needed. If you would rather not install it, the MinerU official API is an optional route with your own token: it uploads the PDF, and only after you turn it on in Settings and confirm the first upload ([details](docs/mineru-conversion.md#optional-the-mineru-official-api-uploads-the-pdf)).
-- To practise across a whole book, use the search extension or the **Step-by-step path** on **Create deck**.
+- Open **PDF conversion** in the import window and click **Choose a PDF to convert…**. StudyHub converts PDFs up to 800 MB and imports the result as one paged book that you can choose by chapter.
+- MinerU runs on this computer. Click **One-click install** in **Settings › Material parsing and retrieval › PDF conversion** (or right in the import window): StudyHub puts the program, Python and the models into one folder, not on the system drive by default, with no admin rights and nothing to install beforehand. The PDF stays on your computer and no token is needed. If you would rather not install it, the MinerU official API (or a compatible third-party API via custom Base URL + key) is an optional route with your own token: it uploads the PDF, and only after you turn it on in Settings and confirm the first upload ([details](docs/mineru-conversion.md#optional-the-mineru-official-api-uploads-the-pdf)).
+- To practise across a whole book, use the search extension or **Step by step** on **Create deck**.
 
 See [large textbooks](docs/large-documents.md) and [MinerU conversion](docs/mineru-conversion.md).
 
-For another route, open the [external Marker guide](docs/marker-external.md) from Add material, download a script to run yourself, then choose its paginated Markdown output. Install Marker and its models separately; code and model licences apply separately.
+For another route, open the [external Marker guide](docs/marker-external.md) from **Add source**, download a script to run yourself, then choose its paginated Markdown output. Install Marker and its models separately; code and model licences apply separately.
 
 ### Generate a deck
 
-1. Open **Create deck**. On the **Generate from sources** tab, choose sources by document (or by chapter for a big book), then the question type, count and difficulty. Not sure what to focus on? **Suggest a focus** proposes topics from your source titles and headings, without sending the full text.
+1. Open **Create deck**. On the **Generate from sources** tab, choose sources by document (or by chapter for a big book), then pick the question types and generation preset (with coverage strength / custom count, difficulty, focus, language and **Customise** under **More options**). Not sure what to focus on? **Suggest a focus** proposes topics from your source titles and headings, without sending the full text.
 2. Click **Generate & check deck**. The job runs in the background; you can keep studying.
 3. Review the draft and its citations, then publish it. Publishing checks every question again; questions with a problem stay in the draft. Drafts stay separate from published questions.
 
@@ -124,7 +124,7 @@ To add to an existing deck, choose that deck: approved questions are added, and 
 
 </details>
 
-Save a default question type, count, content language, difficulty and focus in **Settings › Question defaults**; each new request can override them. Questions per batch, parallel batches and the time budget are there too, initially 5, 4 and 20 minutes. Started tasks keep their original choices; a continued draft keeps its own, except the time budget and applying review suggestions, which follow the setting as it is now. See [Generation pace](docs/generation-agents-sidebar.md#what-a-generation-task-does).
+Save a default question type, coverage strength (and default count for chat requests), content language, difficulty and focus in **Settings › Question and note preferences › Question defaults**; each new request can override them. Questions per batch, parallel batches and the time budget are there too, initially 5, 4 and 20 minutes. Started tasks keep their original choices; a continued draft keeps its own, except the time budget and applying review suggestions, which follow the setting as it is now. See [Generation pace](docs/generation-agents-sidebar.md#what-a-generation-task-does).
 
 ### Interactive Companions
 
@@ -174,7 +174,7 @@ Setup steps: [configure a model provider](docs/install.md#configure-a-model-prov
 
 ## Transcribe recordings
 
-1. Open **Settings › Audio transcription** and add a key for **Google Gemini** (AI Studio), **Groq** (Whisper) or **SiliconFlow** (SenseVoice, convenient in mainland China).
+1. Open **Settings › Material parsing and retrieval › Audio transcription** and add a key for **Google Gemini** (AI Studio), **Groq** (Whisper) or **SiliconFlow** (SenseVoice, convenient in mainland China).
 2. Open **Audio transcription**, click **Add audio** and then **Start import**. Nothing is uploaded until a provider is set up.
 3. The transcript is saved as a source. Generate questions from it like any other source.
 
@@ -196,7 +196,7 @@ See [audio import](docs/audio-import.md) and [live class](docs/live-class.md).
 
 ## Use StudyHub from the DSH chat
 
-- **Study mode preset.** For a new session, pick the agent preset **StudyHub · Study Mode**. The assistant then takes "materials", "my notes" or "this lecture" to mean your StudyHub library, replies in your language, and asks when a request is ambiguous. It has the same tools as DSH's standard preset, so it can also run commands and edit files to convert material (for example split a question book by chapter) before importing it: it writes the results under `studyhub-work/` in the workspace, never deletes or overwrites your originals, and asks before installing anything.
+- **Study mode preset.** For a new session, pick the agent preset **StudyHub · Study Mode (学习模式)**. The assistant then takes "materials", "my notes" or "this lecture" to mean your StudyHub library, replies in your language, and asks when a request is ambiguous. It has the same tools as DSH's standard preset, so it can also run commands and edit files to convert material (for example split a question book by chapter) before importing it: it writes the results under `studyhub-work/` in the workspace, never deletes or overwrites your originals, and asks before installing anything.
 - **Ask about your library** in the main chat: see [query sources and decks from the main chat](docs/main-session-queries.md).
 - **Save a question you could not answer.** Type `/study-spar <your question>` in a DSH chat. StudyHub files it in your question bank as a flashcard. Add `--mq` (or `as MCQ`) for single choice, `--multi` (or `as multi-select`) for multiple choice, or `--open` (or `as open question`); start with `--pre` (or `prerequisite:`) to file it as a prerequisite of the question you are working on.
 - **Follow background tasks** in DSH's sidebar: see [background tasks and the sidebar](docs/generation-agents-sidebar.md).
@@ -205,7 +205,7 @@ See [audio import](docs/audio-import.md) and [live class](docs/live-class.md).
 
 DSH plugins do not update themselves, and restarting DSH alone keeps the old version.
 
-- **2.1.2 and later:** StudyHub asks GitHub for a new release at most every 6 hours. When there is one, a **Version x.y.z available** chip appears in its sidebar, where x.y.z is the new version. Click it, then **Upgrade to x.y.z** and **Upgrade now**. StudyHub downloads the package, checks it against the release's `SHA256SUMS-x.y.z.txt` and hands it to DSH's plugin manager. If background tasks are running, **Stop tasks and upgrade** stops them and keeps their finished parts. DSH may close the StudyHub page while it installs: open StudyHub again after a moment. The first time the new version opens, it says **Upgraded to x.y.z**, once. The check sends no study data; switch it off in **Settings › About & updates**.
+- **2.1.2 and later:** StudyHub asks GitHub for a new release at most every 6 hours. When there is one, a **Version x.y.z available** chip appears in its sidebar, where x.y.z is the new version. Click it, then **Upgrade to x.y.z** and **Upgrade now**. StudyHub downloads the package, checks it against the release's `SHA256SUMS-x.y.z.txt` and hands it to DSH's plugin manager. If background tasks are running, **Stop tasks and upgrade** stops them and keeps their finished parts. DSH may close the StudyHub page while it installs: open StudyHub again after a moment. The first time the new version opens, it says **Upgraded to x.y.z**, once. The check sends no study data; switch it off in **Settings › Backup, import and updates › About & updates**.
 - **Older versions, or a DSH that cannot install from inside the app:** finish or cancel background tasks, open **Plugins**, uninstall StudyHub, then use **Add plugin** with the new release's package address.
 
 Some DSH versions (as seen on 0.2.2-rc.5) load the new version at once after a one-click upgrade. StudyHub asks for a restart when the upgrade window is titled **StudyHub x.y.z is waiting for a restart** (the sidebar chip then says **Restart DSH to finish the upgrade**); a window titled **StudyHub x.y.z has been upgraded** needs none. After a manual upgrade, and when StudyHub asks, restart DSH: quit the desktop app fully (including the tray icon) and reopen it, or restart the web service with its original profile and reload the page. A browser refresh alone does not load new plugin code. Your library and settings are kept.
@@ -216,7 +216,7 @@ Some DSH versions (as seen on 0.2.2-rc.5) load the new version at once after a o
 
 - The library: sources and their original files, decks, answers and review schedules, saved in shards. By default it is in the DSH session's workspace folder; choose another folder in **Settings › Library & model**.
 - Transcription keys, in `study/` in your DSH home (by default `~/.dsh/study/`). They never enter the library, exports or backups. DSH keeps the model keys. The MinerU token, if you use the optional MinerU official API, is kept the same way in `study/mineru.json`.
-- The usage frequency record, if you turn it on in **Settings › Usage frequency record**. It is off by default, and StudyHub never sends it anywhere ([details](docs/usage-frequency.md)).
+- The usage frequency record, if you turn it on in **Settings › Usage and experiments › Usage frequency record**. It is off by default, and StudyHub never sends it anywhere ([details](docs/usage-frequency.md)).
 
 **Leaves your computer only when you use the feature**
 
@@ -226,7 +226,7 @@ Some DSH versions (as seen on 0.2.2-rc.5) load the new version at once after a o
 
 **Backups and older libraries**
 
-- In **Settings › Import, schedule and backup**, **Backup & restore** exports one JSON file with your sources, decks, review progress and answers. Original files that were copied into the library are included; originals attached by reference are only listed.
+- In **Settings › Backup, import and updates**, **Backup & restore** exports one JSON file with your sources, decks, review progress and answers. Original files that were copied into the library are included; originals attached by reference are only listed.
 - A restore first saves the current library under `backups/`. It is refused while a generation job is running.
 - An older library is migrated on its first write, and its original file is backed up. Libraries missing newer optional fields stay usable, and data from a plugin that is not installed is kept.
 - To import a library from the older `study-lib-spar` tool, use the same Settings category and choose the folder that holds `study-lib.json`, `nodes/` and `quizzes/` (not the tool's source code). The import only reads those files, keeps the due dates, intervals and sources it can parse, and importing again does not overwrite existing progress.
@@ -234,7 +234,7 @@ Some DSH versions (as seen on 0.2.2-rc.5) load the new version at once after a o
 
 ## Interface language
 
-The interface starts in Chinese when your browser's first preferred language is Chinese, and in English otherwise. Switch it in **Settings › Interface**; StudyHub remembers your choice. Buttons, errors, background progress, notifications, messages handed to the chat and new AI explanations follow it.
+The interface starts in Chinese when your browser's first preferred language is Chinese, and in English otherwise. Switch it in **Settings › Interface** (where you can also pick the three-tier **Interface mode**: Full / Concise / Minimal); StudyHub remembers your choice. Buttons, errors, background progress, notifications, messages handed to the chat and new AI explanations follow it.
 
 Switching does not translate what you saved: sources, file names, questions, notes and provider replies stay in their original language. New questions use the interface language unless you choose another in the **Language** field of **Create deck**. To read English under a Chinese question while you practise, open **More › Show English** on the practice toolbar ([details](docs/translate-en.md)). Audio transcripts keep their own source and translation languages.
 

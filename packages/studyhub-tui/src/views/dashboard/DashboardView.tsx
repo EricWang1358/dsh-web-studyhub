@@ -699,7 +699,7 @@ export const DashboardView: React.FC<ViewProps> = ({ host, width, height, isActi
         setMapModalOpen(true);
         return true;
       }
-      if (input === 'd') {
+      if (input === 'd' && !key.ctrl && !key.meta) {
         void handleCycleUsageDays();
         return true;
       }
@@ -711,7 +711,7 @@ export const DashboardView: React.FC<ViewProps> = ({ host, width, height, isActi
         void refreshSnapshot().then(() => loadData());
         return true;
       }
-      if (input === 'f') {
+      if (input === 'f' && !key.ctrl && !key.meta) {
         setShowForecast((prev) => !prev);
         return true;
       }

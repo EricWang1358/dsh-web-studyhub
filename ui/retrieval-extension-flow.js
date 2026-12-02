@@ -6,7 +6,7 @@ import { refreshRetrievalStatus } from './retrieval-status.js';
 
 const message = error => errorMessage(error);
 
-/** Install the extension: { phase: 'installed', restartRequired, status } | { phase: 'approval', pending } | { phase: 'error', message }. */
+/** Install the extension: { phase: 'installed', restartRequired, status } | { phase: 'approval', pending } | { phase: 'cancelled' } | { phase: 'error', message }. */
 export async function runInstall(call, approvedBuilds) {
   try {
     const result = await call('retrieval.extension.install', approvedBuilds?.length ? { approvedBuilds } : {});
@@ -14,7 +14,20 @@ export async function runInstall(call, approvedBuilds) {
     // Every part of the screen that shows the status gets the new one (ui/host-query.js).
     const status = await refreshRetrievalStatus(call);
     return { phase: 'installed', restartRequired: !!result?.restartRequired, status };
-  } catch (error) { return { phase: 'error', message: message(error) }; }
+  } catch (error) {
+    if (error?.code === 'extension-install-cancelled') return { phase: 'cancelled' };
+    return { phase: 'error', message: message(error) };
+  }
+}
+
+/** Ask the desktop sidecar to abort an in-flight search extension install. */
+export async function cancelInstall(call) {
+  try {
+    const result = await call('retrieval.extension.install.cancel', {});
+    return { cancelled: result?.cancelled !== false };
+  } catch (error) {
+    return { cancelled: false, message: message(error) };
+  }
 }
 
 /** Remove the extension: { phase: 'removed', status } | { phase: 'error', message }. */

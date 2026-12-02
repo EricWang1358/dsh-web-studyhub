@@ -1,10 +1,12 @@
 import test from 'node:test';
 import { warmSettingsPanes } from './helpers/settings-panes.mjs';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { build } from 'esbuild';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { parseCss } from '../scripts/qa/guardrail-baseline.mjs';
 import { readAppSource } from './helpers/app-source.mjs';
 import { inApp } from './helpers/fake-app.mjs';
 
@@ -168,4 +170,27 @@ test('Settings uses shared buttons for the category list and never nests a field
   const source = (await readAppSource()).replace(/\r/g, '');
   assert.match(source, /focusSection=\{settingsEntry\.settingsFocus\}/);
   assert.match(source, /tourActive=\{!!tour\.tourStep\}/);
+});
+
+test('ui/settings.css aligns SettingsNav via hanging padding, queries @container main, and keeps neutral hierarchy tokens (#1968)', () => {
+  const { declarations, blocks } = parseCss(readFileSync(new URL('../ui/settings.css', import.meta.url), 'utf8'));
+  const atMain = blocks.filter((b) => b.prelude === '@container main (max-width: 900px)');
+  assert.equal(atMain.length, 1, 'switches layout on @container main (max-width: 900px)');
+  assert.equal(blocks.filter((b) => b.prelude === '@container study (max-width: 860px)').length, 0, 'legacy outer study breakpoint removed');
+
+  const declsFor = (selector, inMainNarrow = false) => declarations.filter(
+    (d) => d.ctx.at(-1) === selector && d.ctx.includes('@container main (max-width: 900px)') === inMainNarrow,
+  );
+  const propOf = (selector, prop, inMainNarrow = false) => declsFor(selector, inMainNarrow).find((d) => d.prop === prop)?.value;
+
+  assert.equal(propOf('.settings-nav', 'margin-inline-start'), 'calc(var(--space-3) * -1)');
+  assert.equal(propOf('.settings-nav', 'border-right'), '1px solid var(--line-soft)');
+  assert.equal(propOf('.settings-nav__group + .settings-nav__group', 'border-top'), '1px solid var(--line-soft)');
+  assert.equal(propOf('.settings-nav__label', 'padding'), '0 var(--space-3)');
+  assert.equal(propOf('.settings-nav__item', 'padding'), 'var(--space-2) calc(var(--space-3) - var(--hairline))');
+  assert.equal(propOf('.settings-nav__item', 'border'), '1px solid transparent');
+  assert.equal(propOf(".settings-nav__item[aria-current='page']", 'background'), 'var(--bg-selected)');
+  assert.equal(propOf(".settings-nav__item[aria-current='page']", 'border-color'), 'var(--line-strong)');
+  assert.equal(propOf('.settings-nav', 'margin-inline-start', true), '0');
+  assert.equal(propOf('.settings-nav', 'border-right', true), '0');
 });

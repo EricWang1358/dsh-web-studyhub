@@ -340,8 +340,8 @@ export function ReviewOverlays({
             title={t(lang, '结束本轮练习', 'End This Round')}
             message={t(
               lang,
-              `当前已作答 ${answeredCount}/${totalCount} 题。结束后本轮不可恢复，将直接进入本轮总结；如需暂离请按 [1] 返回学习库（保留进度）。`,
-              `Answered ${answeredCount}/${totalCount}. Ending closes this round permanently; press [1] to return to Library and keep progress.`,
+              `当前已作答 ${answeredCount}/${totalCount} 题。结束后本轮不可恢复，将直接进入本轮总结；如需暂离请按 [Esc] 返回上一页（保留进度）。`,
+              `Answered ${answeredCount}/${totalCount}. Ending closes this round permanently; press [Esc] to go back and keep progress.`,
             )}
             confirmLabel={t(lang, '结束本轮', 'End Round')}
             cancelLabel={t(lang, '继续练习', 'Keep Going')}

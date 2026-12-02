@@ -2,7 +2,12 @@
 
 @layer study.features {
   :where(.study-app, .study-seat) {
-    .app-loading { padding: var(--space-9); }
+    .app-loading { margin: auto; padding: var(--space-9); }
+    .finder-loading {
+      display: grid;
+      place-items: center;
+      min-height: calc(min(56dvh / var(--study-ui-scale, 1), 30rem) + var(--control-h, 40px) + var(--space-3));
+    }
     .onboarding { max-width: 680px; margin: auto; padding: var(--space-9) var(--space-7); }
     .onboarding h1 { font-size: var(--fs-4xl); }
     .onboarding .intro { margin: var(--space-5) 0 var(--space-7); color: var(--text-dim); }
@@ -25,13 +30,12 @@
       --nav-row-upkeep: 32px;
       /* How far the sidebar's own padding is: the active bar sits on its outer edge. */
       --sidebar-pad: var(--space-3-5);
-      --nav-highlight: color-mix(in srgb, var(--text) 8%, transparent);
     }
     .brand {
       display: flex;
       align-items: center;
       gap: var(--space-3);
-      margin: 0 var(--space-2) 34px;
+      margin: 0 var(--space-2) var(--space-4);
       font-family: var(--font-display);
       font-size: var(--fs-lg);
       font-weight: var(--fw-strong);
@@ -40,10 +44,10 @@
     .brand small {
       display: block;
       font-family: var(--font-ui);
-      font-size: var(--fs-md);
+      font-size: var(--fs-xs);
       font-weight: var(--fw-regular);
       letter-spacing: 0;
-      margin-top: var(--space-1);
+      margin-top: var(--space-half);
       white-space: nowrap;
     }
     /* Brand: a line-drawn exercise book carrying the one red tick. */
@@ -97,7 +101,7 @@
     .nav[aria-current="page"] {
       background: transparent;
       color: var(--text);
-      font-weight: var(--fw-strong);
+      font-weight: var(--fw-medium);
     }
     /* The one highlight behind the active item; it glides between items. */
     .side-nav {
@@ -109,15 +113,25 @@
       left: 0;
       right: 0;
       border-radius: var(--radius-sm);
-      background: var(--nav-highlight);
+      background: transparent;
       pointer-events: none;
       transition: transform 0.42s var(--ease-out);
       animation: mark-in var(--dur-slow) var(--ease-out);
     }
-    /* Rows below the rail (Settings) are not on the gliding highlight; they get the same one directly. */
-    .sidebar-bottom .nav[aria-current="page"] {
+    .nav-mark::before,
+    .sidebar-bottom .nav[aria-current="page"]::before {
+      content: "";
+      position: absolute;
+      left: calc(var(--sidebar-pad) * -1);
+      top: 9px;
+      bottom: 9px;
+      width: 2px;
+      border-radius: 0 var(--radius-xs) var(--radius-xs) 0;
+      background: var(--text);
+    }
+    /* Rows below the rail (Settings) are not on the gliding highlight; they share the same quiet outer-edge bar without a heavy pill fill (#1978). */    .sidebar-bottom .nav[aria-current="page"] {
       border-radius: var(--radius-sm);
-      background: var(--nav-highlight);
+      background: transparent;
     }
     /* Library upkeep sits below study, smaller and quieter. */
     .nav-upkeep {
@@ -147,7 +161,7 @@
     .nav-count {
       flex: none;
       margin-left: auto;
-      font-size: var(--fs-md);
+      font-size: var(--fs-sm);
       font-variant-numeric: tabular-nums;
       color: var(--text-faint);
       font-weight: var(--fw-regular);
@@ -161,6 +175,7 @@
     .sidebar-bottom {
       margin-top: auto;
       padding-top: var(--space-3);
+      border-top: 1px solid var(--line-soft);
     }
     & main {
       flex: 1;
@@ -385,13 +400,6 @@
       padding-top: var(--space-3);
       padding-bottom: var(--space-3);
     }
-    .sidebar .brand {
-      margin-bottom: var(--space-4);
-    }
-    .sidebar .brand small {
-      font-size: var(--fs-xs);
-      margin-top: var(--space-half);
-    }
     /* Every row, wherever it sits, floats above the one gliding highlight; a lifted row above its neighbours. */
     .side-nav .nav {
       z-index: 1;
@@ -410,6 +418,7 @@
       position: static;
       width: auto;
       height: auto;
+      flex: 1 1 auto;
       min-height: 100%;
       border-right: 0;
       background: transparent;
@@ -417,7 +426,8 @@
       overflow: visible;
     }
     .sidebar.is-drawer .sidebar-bottom {
-      margin-top: var(--space-5);
+      margin-top: auto;
+      padding-top: var(--space-4);
     }
     /* 「帮助」 holds three rows, set a little in from the rows around it (the Tooltip wrappers are in ui/side-groups.css). */
     .nav-fold[data-nav-fold="help"] .nav-fold__items > .nav {

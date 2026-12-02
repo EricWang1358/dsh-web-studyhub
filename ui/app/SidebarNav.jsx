@@ -113,7 +113,7 @@ export default function SidebarNav({ alert, reason, tasks }) {
         glyph={PAGES[id].glyph} label={ui(PAGES[id].label)} purpose={ui(PAGES[id].purpose)} alert={alert?.id === id ? reason : undefined}
         tail={reorderHint.show ? ui('长按并拖动可调整顺序（键盘：Alt+↑/↓）') : undefined} onTipChange={reorderHint.tipChange}
         onClick={() => (id === 'book' ? openBookEntry() : gotoPage(nav, id))} disabled={!data && id !== 'board'}
-        hint={id === 'board' ? board.count : id === 'sources' && data ? documentCount : news?.total > 0 ? news.total : undefined}
+        hint={id === 'board' ? (board.count > 0 ? board.count : undefined) : id === 'sources' && data ? documentCount : news?.total > 0 ? news.total : undefined}
         hintClass={news?.running > 0 ? 'nav-count is-live' : 'nav-count'}
         hintTitle={news?.total > 0 ? taskBadgeTitle(news) : undefined} />
     );

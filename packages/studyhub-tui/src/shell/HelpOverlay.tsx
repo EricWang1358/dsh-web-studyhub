@@ -1,5 +1,5 @@
 import React, { memo, useMemo } from 'react';
-import { Box, Text } from 'ink';
+import { Text } from 'ink';
 import { useScopedInput as useInput } from '../components/key-dispatcher.js';
 import { useStableWindowSize } from '../components/resize.js';
 import { PAGE_REGISTRY, type KeyHint, type UiLanguage } from '../types/contracts.js';
@@ -8,7 +8,7 @@ import { getColorLevel, makeChalk, useTheme } from '../theme/tokens.js';
 import { padDisplay, truncateDisplay, wrapDisplay } from '../render/cjk.js';
 import { Modal, modalContentWidth } from '../components/Modal.js';
 import { ScrollView } from '../components/ScrollView.js';
-import { ClickableBox } from '../components/mouse.js';
+import { TabStrip } from '../components/Layout.js';
 import { pageIcon } from './data.js';
 import { FSRS_GRADES } from '../grade-scale.js';
 import { buildGlobalHelpShortcuts } from './global-keymap.js';
@@ -155,6 +155,7 @@ export function featureShortcuts(lang: 'zh' | 'en'): ShortcutSection[] {
       title: t(lang, '备考补习 · Exam Prep', 'Exam Prep'),
       items: [
         { key: 'P', label: t(lang, '备考计划与定制向导', 'Study plan & custom wizard') },
+        { key: 'T', label: t(lang, '切换备考排程表 / 重点矩阵', 'Toggle schedule table / focus matrix') },
         { key: 'a', label: t(lang, '添加重点 / AI 匹配主题', 'Add focus & AI suggest') },
         { key: 'Z', label: t(lang, '隐藏本次考期缺口预警', 'Dismiss exam gap alert') },
         { key: '/ / x', label: t(lang, '筛选重点 / 导出备考计划 MD', 'Filter focus / Export prep MD') },
@@ -279,7 +280,7 @@ export function buildInAppGuideLines(lang: UiLanguage, width: number, asciiMode 
           {
             heading: '3. Review Page, AI Drawer & Next-Step Instructions',
             bullets: [
-              'Bottom keys: [h] AI Tutor (reuses saved Q&As; [R] regenerates with AI call; [N] atomically saves to notes), [t] Guided Study (assistant Socratic steps; [S/Ctrl+N] skip), [F] Feynman Retell, [S] Similar, [*] Focus, [G] Rubric Grade, [A] Answer Card, [W] Translate, [D] Card Tools, [Q] Queue, [E] Flag, [s] Skip, [u] Undo, [,/.] Prev/Next, [o] Source, [X] End Round.',
+              'Bottom keys: [h] AI Tutor (reuses saved Q&As; [R] regenerates with AI call; [N] atomically saves to notes), [t] Guided Study (assistant Socratic steps; [S/Ctrl+N] skip), [F] Feynman Retell, [S] Similar, [*] Focus, [G] Rubric Grade, [P] Hands-on task self-report, [A] Answer Card, [W] Translate, [D] Card Tools, [Q] Queue, [E] Flag, [s] Skip, [u] Undo, [,/.] Prev/Next, [o] Source, [Esc] Back, [X] End Round.',
               'After any AI tool result (Vocab, Retell, Answer Card, Similar), press [a] at the bottom bar to give custom follow-up instructions or pick quick presets [1-4], then [N] to atomically save to notes.',
               `FSRS-6 Rating [0-5]: ${grades}. A grade of 3 or higher passes. Misrated? Press [u] to undo.`,
             ],
@@ -316,7 +317,7 @@ export function buildInAppGuideLines(lang: UiLanguage, width: number, asciiMode 
           {
             heading: '三、刷题页工具、AI 抽屉、后续指令与自评 0-5',
             bullets: [
-              '底部键：[h]讲解(复用已存讲解，[R]重生成调用模型，[N]原子存进笔记) [t]带学(常驻助手苏格拉底逐步引导，[S/Ctrl+N]跳过) [F]费曼复述 [S]同类 [*]收藏 [G]评分 [A]答题卡 [W]翻译 [D]工具 [Q]队列 [E]标记 [s]跳过 [u]撤销 [,/.]换题 [o]原文 [X]结束本轮。',
+              '底部键：[h]讲解(复用已存讲解，[R]重生成调用模型，[N]原子存进笔记) [t]带学(常驻助手苏格拉底逐步引导，[S/Ctrl+N]跳过) [F]费曼复述 [S]同类 [*]重点 [G]评分 [P]动手任务自报 [A]答题卡 [W]翻译 [D]工具 [Q]队列 [E]标记 [s]跳过 [u]撤销 [,/.]换题 [o]原文 [Esc]返回 [X]结束本轮。',
               'AI 结果页（生词提取/费曼复述/答题卡/同类题）底部统一按 [a] 自由下指令，或选 [1-4] 快捷项，回答后按 [N] 原子存进笔记。',
               `FSRS-6 自评 [0-5]：${grades}。3 分及以上算达标。选错马上按 [u] 撤销。`,
             ],
@@ -479,39 +480,25 @@ export const HelpOverlay = memo(function HelpOverlay({ isActive, onClose, pageHi
         { key: 'Esc / ? / q', label: t(lang, '关闭', 'Close') },
       ]}
     >
-      <Box height={1} width={innerW} flexDirection="row" justifyContent="space-between" gap={1} overflow="hidden" flexShrink={0}>
-        <Box flexDirection="row" gap={1} flexShrink={0}>
-          <ClickableBox clickActive={isActive} onClick={() => setHelpTab('shortcuts')}>
-            <Text
-              backgroundColor={helpTab === 'shortcuts' ? theme.primary : theme.surface}
-              color={helpTab === 'shortcuts' ? (theme.dark ? theme.bg : '#ffffff') : theme.muted}
-              bold={helpTab === 'shortcuts'}
-            >
-              {` [1] ${t(lang, '快捷键速查', 'Shortcuts')} `}
-            </Text>
-          </ClickableBox>
-          <ClickableBox clickActive={isActive} onClick={() => setHelpTab('guide')}>
-            <Text
-              backgroundColor={helpTab === 'guide' ? theme.primary : theme.surface}
-              color={helpTab === 'guide' ? (theme.dark ? theme.bg : '#ffffff') : theme.muted}
-              bold={helpTab === 'guide'}
-            >
-              {` [2] ${t(lang, '使用教程', 'Usage Guide')} `}
-            </Text>
-          </ClickableBox>
-        </Box>
-        {pageSummary ? (
-          <Box flexShrink={1} overflow="hidden">
+      <TabStrip
+        tabs={[
+          { id: 'shortcuts' as const, label: `[1] ${t(lang, '快捷键速查', 'Shortcuts')}` },
+          { id: 'guide' as const, label: `[2] ${t(lang, '使用教程', 'Usage Guide')}` },
+        ]}
+        activeId={helpTab}
+        onSelect={setHelpTab}
+        isActive={isActive}
+        width={innerW}
+        ascii={asciiMode}
+        surface="modal"
+        right={
+          pageSummary ? (
             <Text color={theme.accent} wrap="truncate">
-              {truncateDisplay(
-                `${t(lang, '当前页', 'Page')}: ${pageSummary}`,
-                Math.max(10, innerW - 32),
-                ell,
-              )}
+              {truncateDisplay(`${t(lang, '当前页', 'Page')}: ${pageSummary}`, Math.max(10, innerW - 36), ell)}
             </Text>
-          </Box>
-        ) : null}
-      </Box>
+          ) : undefined
+        }
+      />
       <ScrollView lines={packedLines} width={innerW} height={bodyH} isActive={isActive} ascii={asciiMode} vimJumpKeys />
     </Modal>
   );

@@ -20,7 +20,7 @@ import { until } from './helpers/wait.mjs';
    with minutes of its own; the page must not call it failed while the sidecar is still at it. */
 
 const ui = await loadUi(`
-  export { runInstall } from './ui/retrieval-extension-flow.js';
+  export { runInstall, cancelInstall } from './ui/retrieval-extension-flow.js';
   export { createDesktopCall } from './ui/desktop/ipc.js';
 `);
 const SECOND = 1000;
@@ -129,4 +129,90 @@ test('every other request keeps its deadline: a sidecar that never answers is re
   clock.pass(2 * SECOND);
   await until(() => ended.length === 3, 'the three requests to give up');
   assert.deepEqual(ended.map(([, name]) => name), ['TimeoutError', 'TimeoutError', 'TimeoutError']);
+});
+
+test('cancelling a stuck search extension install aborts download or extraction and leaves clean state for retry', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'studyhub-desktop-cancel-install-'));
+  const priorHome = process.env.DSH_HOME;
+  const undo = [async () => {
+    if (priorHome === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = priorHome;
+    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }];
+  t.after(async () => { for (const step of undo.reverse()) await step(); });
+
+  const version = currentVersion(), asset = retrievalAssetName(version);
+  const zip = createZipBuffer([
+    { name: 'package.json', data: Buffer.from(JSON.stringify({ name: '@ericwang1358/studyhub-retrieval', version, type: 'module' })) },
+    { name: 'server.mjs', data: Buffer.from(QUIET_SERVER) },
+    { name: 'node_modules/mcp-local-rag/package.json', data: Buffer.from('{"name":"mcp-local-rag","version":"0.20.0","main":"./index.js"}') },
+    { name: 'node_modules/mcp-local-rag/index.js', data: Buffer.from('module.exports = {};\n') },
+  ]);
+  const files = { [retrievalChecksumsName(version)]: Buffer.from(`${createHash('sha256').update(zip).digest('hex')}  ${asset}\n`), [asset]: zip };
+
+  let hangDownload = true;
+  let hangExtract = false;
+  let downloadStarted = false;
+  let downloadAborted = false;
+  let extractAborted = false;
+  let extractStarted = false;
+  const releaseHost = (url, { signal } = {}) => new Promise((resolve, reject) => {
+    const name = decodeURIComponent(String(url).split('/').at(-1));
+    if (hangDownload && name === asset) {
+      downloadStarted = true;
+      signal?.addEventListener('abort', () => {
+        downloadAborted = true;
+        reject(signal.reason || Object.assign(new Error('aborted'), { name: 'AbortError' }));
+      }, { once: true });
+      return;
+    }
+    resolve(new Response(files[name], { status: 200 }));
+  });
+  const extractZip = (zipPath, destDir, opts = {}) => {
+    if (!hangExtract) {
+      return import('../packages/studyhub-desktop/adapters/retrieval/zip-extract.mjs')
+        .then(mod => mod.extractZipArchive(zipPath, destDir, opts));
+    }
+    extractStarted = true;
+    return new Promise((_resolve, reject) => {
+      opts.signal?.addEventListener('abort', () => {
+        extractAborted = true;
+        reject(Object.assign(new Error('extract cancelled'), { code: 'extension-install-cancelled' }));
+      }, { once: true });
+    });
+  };
+
+  const env = { ...process.env, DSH_HOME: join(root, 'dsh-home'), STUDYHUB_LIBRARY: join(root, 'library'), STUDYHUB_DESKTOP_RETRIEVAL_DIR: join(root, 'extension') };
+  const retrievalRuntime = createRetrievalRuntime(createRetrievalRuntimePorts({
+    env, dshHome: env.DSH_HOME, runner: createProcessRunner(), httpFetch: releaseHost, extractZip, downloadPrefix: 'https://release.invalid/', canInstallPlatform: true,
+  }));
+  const token = 'b'.repeat(32);
+  const sidecar = await composeDesktopSidecar({ token, env, retrievalRuntime, injectedComplete: async () => '' });
+  undo.push(() => sidecar.shutdown());
+
+  const call = ui.createDesktopCall({ baseUrl: sidecar.baseUrl, token });
+
+  // Idle cancel returns cancelled: false.
+  assert.deepEqual(await ui.cancelInstall(call), { cancelled: false });
+
+  // 1. Cancel while download is hung.
+  const firstInstall = ui.runInstall(call);
+  await until(() => downloadStarted, 'bundle download to start');
+  assert.deepEqual(await ui.cancelInstall(call), { cancelled: true });
+  assert.deepEqual(await firstInstall, { phase: 'cancelled' });
+  assert.equal(downloadAborted, true);
+
+  // 2. Cancel while extraction is hung.
+  hangDownload = false;
+  hangExtract = true;
+  const secondInstall = ui.runInstall(call);
+  await until(() => extractStarted, 'extraction to start');
+  assert.deepEqual(await ui.cancelInstall(call), { cancelled: true });
+  assert.deepEqual(await secondInstall, { phase: 'cancelled' });
+  assert.equal(extractAborted, true);
+
+  // 3. Subsequent normal install still succeeds cleanly.
+  hangExtract = false;
+  const thirdInstall = await ui.runInstall(call);
+  assert.equal(thirdInstall.phase, 'installed', JSON.stringify(thirdInstall));
+  assert.equal(thirdInstall.status.extension.installed, true);
 });

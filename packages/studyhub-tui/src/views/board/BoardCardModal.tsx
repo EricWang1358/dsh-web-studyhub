@@ -1,7 +1,7 @@
 import React, { memo, useCallback, useMemo, useState } from 'react';
 import { Box, Text } from 'ink';
 import { useScopedInput as useInput } from '../../components/key-dispatcher.js';
-import { useTheme } from '../../theme/tokens.js';
+import { onSolidColor, useTheme } from '../../theme/tokens.js';
 import { ConfirmDialog } from '../../components/ConfirmDialog.js';
 import { Modal, modalContentWidth } from '../../components/Modal.js';
 import { TextInput } from '../../components/TextInput.js';
@@ -208,7 +208,7 @@ export const BoardCardModal = memo(function BoardCardModal({
                 <Text
                   key={c}
                   backgroundColor={selected ? (field === 'column' ? theme.primary : theme.surface) : undefined}
-                  color={selected ? (field === 'column' ? (theme.dark ? theme.bg : '#ffffff') : theme.primary) : theme.muted}
+                  color={selected ? (field === 'column' ? onSolidColor(theme) : theme.primary) : theme.muted}
                   bold={selected}
                 >
                   {` ${idx + 1}:${colLabel(c)} `}

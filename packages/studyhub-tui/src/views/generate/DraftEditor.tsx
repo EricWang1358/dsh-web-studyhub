@@ -673,8 +673,8 @@ export const DraftEditor = memo(function DraftEditor({
   const draftClaimedKeys = useMemo(
     () =>
       canUndoRemove
-        ? ['e', 'x', 'X', '/', 'u', 's', 'S', 'R', 'V', 'P', 'D', 'd', 'n']
-        : ['e', 'x', 'X', '/', 's', 'S', 'R', 'V', 'P', 'D', 'd', 'n'],
+        ? ['e', 'x', 'X', '/', 'u', 's', 'S', 'R', 'V', 'P', 'D', 'd']
+        : ['e', 'x', 'X', '/', 's', 'S', 'R', 'V', 'P', 'D', 'd'],
     [canUndoRemove],
   );
   useInputCapture(isActive && overlay === 'edit-card');

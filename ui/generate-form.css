@@ -7,7 +7,8 @@
        Generate (useInjectCss 'study-generate-form'). Tokens only; narrow panes
        follow the `study` container. */
     .json-import__field { margin-block: var(--space-5); }
-    .generate-form { padding-top: var(--space-3); }
+    .json-prompt-fold { margin-top: var(--space-4); }
+    .generate-form { padding-top: var(--space-2); }
     .generate-rows { display: grid; gap: var(--space-5); margin: var(--space-5) 0 0; }
     .generate-row {
       display: grid;
@@ -53,22 +54,25 @@
     .generate-assist__apply { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
     .generate-assist__why { color: var(--text-dim); font-size: var(--fs-sm); line-height: var(--lh-snug); min-width: 0; overflow-wrap: anywhere; }
     /* ── The main path: its rows, the reason the page opened ticked, the plan under the form ── */
-    .generate-rows--main { gap: var(--space-3); margin-top: var(--space-3); }
+    .generate-rows--main { gap: var(--space-2-5); margin-top: var(--space-2); }
     /* Where the new deck goes: the course's name, then 更改 and the way to the defaults, wrapping as words do. The case-exam hint under it is a note like the other rows'. */
     .generate-plan__line { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); min-width: 0; font-size: var(--fs-sm); line-height: var(--lh-snug); }
     .generate-plan__course { min-width: 0; color: var(--text); overflow-wrap: anywhere; }
     .generate-course { width: 100%; }
-    .generate-opening { margin: 0 0 var(--space-3); font-size: var(--fs-sm); line-height: var(--lh-snug); }
+    .generate-opening { margin: 0 0 var(--space-2); font-size: var(--fs-sm); line-height: var(--lh-snug); }
     .generate-estimate { display: grid; gap: var(--space-1); }
     /* ── 更多选项 and the case-exam hint ──────────────────────────────────── */
     .generate-more { margin-top: var(--space-2); }
     /* 更多选项's body (bodyClassName): its groups under the summary with room above, and the labels in the page's own column (the indent a disclosure keeps for its chevron is not taken). */
     /* One column the width of the form: a part wider than a 320 px page (a fold's summary, a field) does not widen the groups with it (#1082). */
-    .generate-more__body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-6); padding: var(--space-4) 0 0; }
+    .generate-more__body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); padding: var(--space-4) 0 0; }
+    /* Top-level secondary groups inside 更多选项 keep a quiet hairline divider so their boundary (especially 题组信息 after 定制) reads at a glance (#1972). */
+    .generate-more__body > * + .generate-group { border-top: var(--hairline) solid var(--line-soft); padding-top: var(--space-5); }
     /* The same for a fold inside it that holds rows of the form (参考样题, 面试方向, 额外要求). */
     .generate-fold__body { padding-left: 0; }
-    /* 定制 (#1642): its three parts are groups of the fold, spaced like the groups around it. */
-    .generate-custom .generate-custom__body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-5); padding: var(--space-3) 0 0; }
+    /* 定制 (#1642, #1972): its three tertiary groups sit gently inset with muted medium titles (no extra frame), separating them visually from top-level sections. */
+    .generate-custom .generate-custom__body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); padding: var(--space-3) 0 0 var(--space-4); }
+    .generate-custom .generate-custom__body > .generate-group > .generate-group__title { color: var(--text-muted); font-weight: var(--fw-medium); }
     /* The browser's own margin would draw the sample slider past its row. */
     .generate-custom .generate-reference__range { margin-inline: 0; }
     /* What is inside 更多选项 follows its name on one line and is cut cleanly where the pane is too narrow for it (the words in full are in the folds). */
@@ -109,6 +113,7 @@
       .generate-row { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
       .generate-row__label { padding-top: 0; }
       .generate-form .generate-kind, .generate-form .generate-plan__line { margin-top: 0; }
+      .generate-custom .generate-custom__body { padding-inline-start: var(--space-3); }
     }
   }
 }

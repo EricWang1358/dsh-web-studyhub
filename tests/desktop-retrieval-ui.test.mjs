@@ -8,7 +8,7 @@ import { loadUi } from './helpers/ui-module.mjs';
 import { withStudy } from './helpers/study-services.mjs';
 
 const m = await loadUi(`
-  export { default as ExtensionPanel, ExtensionUpdateNotice } from './ui/ExtensionPanel.jsx';
+  export { default as ExtensionPanel, ExtensionUpdateNotice, resetExtensionInstallStore } from './ui/ExtensionPanel.jsx';
   export { default as ExtensionNotStarted } from './ui/ExtensionNotStarted.jsx';
   export { default as ExtensionsSettings, endpointSavedMessage } from './ui/ExtensionsSettings.jsx';
   export { default as LargeDocumentCard } from './ui/LargeDocumentCard.jsx';
@@ -490,4 +490,81 @@ test('regression: DSH plugin mode (desktopHost absent) keeps DSH web and DSH des
       assert.match(m.endpointSavedMessage('https://hf-mirror.com', false), /重启 DSH 后生效/);
     }
   }
+});
+
+test('StudyHub Desktop install flow exposes a Cancel button while busy and shows a calm cancelled notice', async t => {
+  t.after(() => m.resetExtensionInstallStore());
+  const built = await build({
+    stdin: {
+      contents: `export { default as ExtensionPanel, resetExtensionInstallStore } from './ui/ExtensionPanel.jsx';`,
+      resolveDir: process.cwd(),
+      loader: 'js',
+    },
+    bundle: true, write: false, format: 'cjs', platform: 'node',
+    external: ['react'],
+    loader: { '.css': 'text' },
+  });
+  const req = createRequire(import.meta.url);
+  const states = [], refs = [];
+  let stateAt = 0, refAt = 0;
+  let rejectInstall = null;
+  const calls = [];
+  const fakeCall = (action) => {
+    calls.push(action);
+    if (action === 'retrieval.extension.install') {
+      return new Promise((_resolve, reject) => { rejectInstall = reject; });
+    }
+    if (action === 'retrieval.extension.install.cancel') {
+      rejectInstall?.(Object.assign(new Error('已取消安装检索扩展。'), { code: 'extension-install-cancelled' }));
+      return Promise.resolve({ cancelled: true });
+    }
+    return Promise.resolve(null);
+  };
+  const fakeReact = {
+    ...React,
+    useState: init => {
+      const i = stateAt++;
+      if (!(i in states)) states[i] = typeof init === 'function' ? init() : init;
+      return [states[i], next => { states[i] = typeof next === 'function' ? next(states[i]) : next; }];
+    },
+    useRef: init => { const i = refAt++; if (!(i in refs)) refs[i] = { current: init }; return refs[i]; },
+    useEffect: () => {},
+    useLayoutEffect: () => {},
+    useInsertionEffect: () => {},
+    useId: () => 'ext-cancel-test',
+    useSyncExternalStore: (_sub, getSnap) => getSnap(),
+    useContext: () => ({ call: fakeCall, host: DESKTOP_HOST }),
+  };
+  const mod = { exports: {} };
+  new Function('require', 'module', 'exports', built.outputFiles[0].text)(id => (id === 'react' ? fakeReact : req(id)), mod, mod.exports);
+  t.after(() => mod.exports.resetExtensionInstallStore());
+
+  const findAll = (node, pred, out = []) => {
+    if (!node || typeof node !== 'object') return out;
+    if (Array.isArray(node)) { node.forEach(item => findAll(item, pred, out)); return out; }
+    if (pred(node)) out.push(node);
+    findAll(node.props?.children, pred, out);
+    return out;
+  };
+  const status = { ...baseStatus, extension: desktopExt() };
+  const draw = () => { stateAt = 0; refAt = 0; return mod.exports.ExtensionPanel({ status }); };
+
+  // Start install -> busy shows Cancel button.
+  let tree = draw();
+  const installBtn = findAll(tree, n => n.props?.children === '安装检索扩展')[0];
+  assert.ok(installBtn);
+  const running = installBtn.props.onClick();
+  tree = draw();
+  const cancelBtn = findAll(tree, n => n.props?.children === '取消')[0];
+  assert.ok(cancelBtn, 'Cancel button should appear while Desktop install is in flight');
+
+  // Click Cancel -> triggers retrieval.extension.install.cancel and settles as calm cancelled info without error box.
+  await cancelBtn.props.onClick();
+  await running;
+  tree = draw();
+  assert.deepEqual(calls, ['retrieval.extension.install', 'retrieval.extension.install.cancel']);
+  const messages = findAll(tree, n => n.props?.tone === 'info' && n.props?.children === '已取消安装。');
+  assert.equal(messages.length, 1);
+  const errorBoxes = findAll(tree, n => n.props?.title === '没能完成');
+  assert.equal(errorBoxes.length, 0);
 });

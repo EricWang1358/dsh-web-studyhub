@@ -55,7 +55,7 @@
       flex-direction: column;
       min-height: 0;
       min-width: 0;
-      border-right: 1px solid var(--line);
+      border-right: 1px solid var(--line-soft);
     }
     .tc-bar {
       display: flex;
@@ -65,7 +65,7 @@
       flex: none;
       height: 44px;
       padding: 0 var(--space-4);
-      border-bottom: 1px solid var(--line);
+      border-bottom: 1px solid var(--line-soft);
     }
     .tc-bar h2 {
       margin: 0;
@@ -84,7 +84,7 @@
     /* The bar of the selection, the first row of the list: always there, with a fixed height, so picking a task moves nothing. Nothing in it clips (it has no overflow rule, so a
        focus ring and the tooltip of the box are never cut); the count gives way, the buttons do not.
        With a selection it is a plain lifted strip, NOT the tint of a selected row: a tinted bar over tinted rows read as one green slab. */
-    .tc-pickbar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex: none; height: 36px; padding: 0 var(--space-3) 0 var(--space-4); border-bottom: 1px solid var(--line); }
+    .tc-pickbar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex: none; height: 36px; padding: 0 var(--space-3); border-bottom: 1px solid var(--line-soft); }
     .tc-pickbar[data-active='true'] { background: var(--bg-surface); }
     .tc-pickbar:focus { outline: none; }
     .tc-pickbar__tip { flex: 1 1 0; min-width: 0; }
@@ -95,18 +95,20 @@
     .tc-pickbar__btn { --control-h-sm: 28px; min-height: var(--control-h-sm); padding-inline: var(--space-2-5); font-size: var(--fs-sm); }
     /* 取消选择 leaves the mode, it is not one of the two things you can do: a hairline sets it apart from them (and the delete button from the edge of the bar). */
     .tc-pickbar__btn--clear { margin-inline-start: var(--space-1); border-inline-start-color: var(--line); border-start-start-radius: 0; border-end-start-radius: 0; }
-    /* A row and the box that selects it: the column is there for every row (a running task has no box), so the rows line up. The box sits on the first line of the row, level with the
-       status dot and the title (not in the middle of the two lines), and under the box of the bar. */
-    .tc-item { --tc-line: 22px; display: grid; grid-template-columns: 40px minmax(0, 1fr); align-items: stretch; border-bottom: 1px solid var(--line-soft); }
+    /* A row and the box that selects it: compact 34px checkbox column when selectable rows exist, collapsing cleanly to full width when none can be checked. */
+    .tc-item { --tc-line: 22px; display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: stretch; border-bottom: 1px solid var(--line-soft); }
+    .tc-list[data-selectable='false'] .tc-item { grid-template-columns: minmax(0, 1fr); }
+    .tc-list[data-selectable='false'] .tc-item__check { display: none; }
+    .tc-list[data-selectable='false'] .tc-item > .tc-row { padding-inline-start: var(--space-4); }
     /* A ticked row is the selected surface (--bg-selected, the same neutral on every accent and in both themes); the picked one also has a neutral edge, never an accent one (#658). */
     .tc-item[data-checked='true'] { background: var(--bg-selected); }
     .tc-item > .tc-row { border-bottom: 0; padding-inline-start: 0; }
-    /* The hover and the picked row are painted on the whole item, the empty box column included, so the highlight and its edge start at the list's edge instead of 40px in (a running task has no box). */
+    /* The hover and the picked row are painted on the whole item, the empty box column included, so the highlight and its edge start at the list's edge instead of 34px in. */
     .tc-item:hover:not([data-checked='true']) { background: var(--bg-hover); }
     .tc-item:has(> .tc-row[aria-pressed='true']) { background: var(--bg-selected); box-shadow: inset 2px 0 0 var(--text-dim); }
     .tc-item > .tc-row:is(:hover, [aria-pressed='true']) { background: transparent; box-shadow: none; }
     /* The box is 1.15em with a 0.1em top margin (ui/components/fields.css) in the font size of its label: the same size here as in the bar, centred on the title's line. */
-    .tc-item__check { display: flex; align-items: flex-start; justify-content: flex-start; gap: 0; min-width: 0; padding: calc(var(--space-3) + (var(--tc-line) - 1.15em) / 2 - 0.1em) 0 0 var(--space-4); font-size: var(--fs-sm); }
+    .tc-item__check { display: flex; align-items: flex-start; justify-content: flex-start; gap: 0; min-width: 0; padding: calc(var(--space-3) + (var(--tc-line) - 1.15em) / 2 - 0.1em) 0 0 var(--space-3); font-size: var(--fs-sm); }
     /* Its corner follows the panel's, so a picked row at the foot of the list stays inside the rounded edge. */
     .tc-scroll { flex: 1 1 0; min-height: 0; overflow: auto; border-end-start-radius: calc(var(--radius) - var(--hairline)); }
     .tc-row {
@@ -137,16 +139,20 @@
     .tc-num { color: var(--text-muted); font-family: var(--font-ui); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; white-space: nowrap; }
     /* 批次 of a day of 为你定制: a dot, the time, one line, the state. */
     .tc-batch { display: grid; grid-template-columns: 8px 44px minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-3); height: 36px; padding: 0 var(--space-4); border-bottom: 1px solid var(--line-soft); font-size: var(--fs-sm); }
+    /* BookBoard rows: dot, flexible knowledge-point title, optional coverage ratio, status on the right. */
+    .tc-batch--book { grid-template-columns: 8px minmax(0, 1fr) auto auto; }
+    .tc-batch--book .tc-batch__time { white-space: nowrap; }
+    .tc-batch--book .tc-num { grid-column: 4; }
     .tc-batch__time { color: var(--text-muted); font-variant-numeric: tabular-nums; }
     .tc-batch__text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .tc-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--decor-faint); }
-    .tc-dot[data-state='run'] { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-glow); }
+    .tc-dot[data-state='run'] { background: var(--info); }
     .tc-dot[data-state='done'] { background: var(--ok); }
     .tc-dot[data-state='partial'] { background: var(--warn); }
     .tc-dot[data-state='fail'] { background: var(--bad); }
     .tc-dot[data-state='interrupted'] { background: var(--warn); }
-    .tc-dot:is([data-state='queued'], [data-state='held']) { background: var(--info); }
-    .tc-num[data-state='run'] { color: var(--accent-text); }
+    .tc-dot:is([data-state='queued'], [data-state='held']) { background: var(--decor-faint); }
+    .tc-num[data-state='run'] { color: var(--text-dim); }
     .tc-num[data-state='done'] { color: var(--ok-ink); }
     .tc-num[data-state='partial'] { color: var(--warn-ink); }
     .tc-num[data-state='fail'] { color: var(--bad-ink); }
@@ -162,7 +168,7 @@
     .tc-steps--index li { padding-block: var(--space-2); }
     .tc-steps__mark { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 16px; height: 16px; box-sizing: border-box; border: 1px solid var(--line-strong); border-radius: 50%; }
     .tc-steps li:is([data-state='done'], [data-state='failed']) .tc-steps__mark { border-color: transparent; }
-    .tc-steps li[data-state='active'] .tc-steps__mark { border-color: var(--accent); background: var(--accent-glow); }
+    .tc-steps li[data-state='active'] .tc-steps__mark { border-color: var(--text-dim); background: var(--bg-selected); }
 
     /* A column, not a grid with a fixed row list: the header, metrics, controls and the optional usage line keep their own height and the body takes
        the rest, whether or not the usage line is there (a fixed list of four rows pushed the body into an extra row when it was). */
@@ -177,13 +183,13 @@
     /* An ended task (TaskBody.jsx, #1691): what it made, then the closed 运行记录. The two scroll as one when the record is open. */
     .tc-ended { display: flex; flex-direction: column; min-height: 0; min-width: 0; overflow-y: auto; }
     .tc-ended > .tc-ended__made { flex: 1 0 14rem; overflow: hidden; }
-    .tc-record { flex: none; border-top: 1px solid var(--line); }
+    .tc-record { flex: none; border-top: 1px solid var(--line-soft); }
     .tc-record > summary { padding-inline: var(--space-5); font-size: var(--fs-sm); }
     .tc-record .tc-record__body { padding: 0; border-top: 1px solid var(--line-soft); }
     /* The record keeps its own heights and the pane above scrolls: the timeline as tall as it is, the panel under it as tall as a panel of a running task. */
     .tc-record .tc-record__col { height: auto; overflow: visible; }
     .tc-record__col > .tc-panel { flex: none; height: 30rem; }
-    .tc-result { margin: 0; padding: var(--space-3) var(--space-5); border-bottom: 1px solid var(--line); background: var(--bad-bg); color: var(--bad-ink); font-size: var(--fs-sm); line-height: var(--lh-snug); overflow-wrap: anywhere; }
+    .tc-result { margin: 0; padding: var(--space-3) var(--space-5); border-bottom: 1px solid var(--line-soft); background: var(--bad-bg); color: var(--bad-ink); font-size: var(--fs-sm); line-height: var(--lh-snug); overflow-wrap: anywhere; }
     /* The title keeps 16rem; when the actions of a task (a long label such as the top-up in English, a round control) would take it below that, they wrap onto a second row on the right instead of squeezing the name. */
     .tc-head { flex-wrap: wrap; height: auto; min-height: 44px; row-gap: var(--space-1); padding: var(--space-1) var(--space-5); }
     /* The name of the task over its one line of facts (not beside it: the facts took the room and the name was cut to three letters); each is cut with an ellipsis, the actions never are. */
@@ -196,7 +202,8 @@
     .tc-metrics {
       display: grid;
       grid-template-columns: minmax(180px, 1.4fr) repeat(4, minmax(0, 1fr));
-      border-bottom: 1px solid var(--line);
+      padding-block: var(--space-1);
+      border-bottom: 1px solid var(--line-soft);
     }
     /* One structure for every tile of the overview: the label on the first line, the value on the second, the note on the third (always there, empty or not), all from the TOP of the tile, so the
        labels and the values of the tiles of a row stand on the same lines whichever of them has a note. */
@@ -208,17 +215,15 @@
       min-width: 0;
       min-height: 52px;
       padding: var(--space-3) var(--space-4);
-      border-right: 1px solid var(--line-soft);
     }
-    .tc-metric:last-child { border-right: 0; }
     .tc-metric--progress { gap: var(--space-2); padding-inline: var(--space-5); }
     .tc-metric__k { display: block; color: var(--text-muted); font-size: var(--fs-sm); line-height: 1.3; }
     .tc-metric__v { overflow: hidden; font-family: var(--font-ui); font-size: var(--fs-md); font-variant-numeric: tabular-nums; line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
     .tc-metric__top { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); }
     .tc-metric__pct { font-family: var(--font-ui); font-size: var(--fs-lg); font-variant-numeric: tabular-nums; }
     .tc-segments { display: flex; gap: var(--space-half); height: 5px; }
-    .tc-segment { flex-basis: 0; min-width: 6px; background: var(--line); }
-    .tc-segment > i { display: block; height: 100%; background: var(--sh-seg, var(--accent)); transform-origin: left; }
+    .tc-segment { flex-basis: 0; min-width: 6px; border-radius: var(--radius-xs); background: color-mix(in srgb, var(--text) 8%, transparent); }
+    .tc-segment > i { display: block; height: 100%; border-radius: var(--radius-xs); background: var(--sh-seg, var(--accent)); transform-origin: left; }
     .tc-segment[data-stage='transcribe'], .tc-segment[data-stage='plan'] { --sh-seg: var(--info); }
     .tc-segment[data-stage='proofread'], .tc-segment[data-stage='author'] { --sh-seg: var(--accent); }
     .tc-segment[data-stage='translate'], .tc-segment[data-stage='review'] { --sh-seg: var(--ok); }
@@ -226,11 +231,11 @@
     /* Under the controls: two columns as tall as the window leaves them. Every list scrolls inside its own panel; nothing here grows the page. */
     .tc-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); grid-template-rows: minmax(0, 1fr); min-height: 0; min-width: 0; }
     .tc-col { display: flex; flex-direction: column; min-height: 0; min-width: 0; overflow-y: auto; }
-    .tc-col + .tc-col { border-inline-start: 1px solid var(--line); }
+    .tc-col + .tc-col { border-inline-start: 1px solid var(--line-soft); }
     /* A tall call timeline leaves the tab usable. Its column can scroll to the rest of the panel. */
     .tc-panel { display: flex; flex-direction: column; flex: 1 1 0; min-height: 10rem; }
     .tc-panel[hidden] { display: none; }
-    .tc-tabs { flex: none; flex-wrap: nowrap; gap: 0; height: 32px; border-bottom: 1px solid var(--line); }
+    .tc-tabs { flex: none; flex-wrap: nowrap; gap: 0; height: 32px; border-bottom: 1px solid var(--line-soft); }
     .tc-tab { min-height: 32px; padding-inline: var(--space-5); border: 0; background: transparent; box-shadow: none; color: var(--text-muted); font-weight: var(--fw-medium); }
     .tc-tab[aria-selected='true'] { background: transparent; box-shadow: inset 0 -2px 0 var(--text); color: var(--text); }
     /* Three tabs in the left panel: the strip measures ITSELF. Where the labels do not fit, the third tab shortens to 「目标」 (a long label, as English has, sooner; the tooltip has the whole name) and the tabs
@@ -239,32 +244,41 @@
     .tc-tab, .tc-tabs > * { flex: none; white-space: nowrap; }
     .tc-tab__short { display: none; }
     .tc-tab__count { font-variant-numeric: tabular-nums; }
-    .tc-panel-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-4); flex: none; min-height: 32px; padding: var(--space-1) var(--space-5); border-bottom: 1px solid var(--line-soft); }
+    .tc-panel-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-4); flex: none; min-height: 32px; padding: var(--space-1) var(--space-5); }
     .tc-panel-head h3 { margin: 0; font-size: var(--fs-sm); font-weight: var(--fw-strong); white-space: nowrap; }
     .tc-panel-head small { color: var(--text-faint); font-weight: var(--fw-regular); }
 
     /* The parallel timeline: a fixed-height chart that scrolls inside itself. */
-    .tc-timeline { flex: none; border-bottom: 1px solid var(--line); }
+    .tc-timeline { flex: none; border-bottom: 1px solid var(--line-soft); }
     .tc-timeline__note { margin-inline-start: var(--space-2); color: var(--text-muted); font-size: var(--fs-xs); font-weight: normal; }
     .tc-legend { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); min-width: 0; color: var(--text-muted); font-size: var(--fs-xs); white-space: nowrap; }
     .tc-legend > span { display: inline-flex; align-items: center; gap: var(--space-1); flex: none; }
-    .tc-legend i { display: block; width: 8px; height: 6px; background: var(--sh-bar, var(--accent)); }
+    .tc-legend i { display: block; width: 8px; height: 6px; border-radius: var(--radius-xs); background: var(--sh-bar, var(--text-dim)); }
     .tc-legend [data-kind='wait'] i { background: transparent; border: 1px dashed var(--text-muted); box-sizing: border-box; }
-    .tc-lanes { display: flex; flex-direction: column; gap: var(--space-half); height: 112px; padding: var(--space-3) var(--space-5) var(--space-2); overflow: auto; }
+    .tc-lanes { display: flex; flex-direction: column; gap: var(--space-1); height: 112px; padding: var(--space-2) var(--space-5); overflow: auto; }
     .tc-lane { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: var(--space-3); align-items: center; flex: none; height: 16px; }
     .tc-lane__label { overflow: hidden; color: var(--text-muted); font-size: var(--fs-sm); text-overflow: ellipsis; white-space: nowrap; }
-    .tc-track { position: relative; height: 14px; background: var(--bg-sunken); }
-    .tc-callbar { position: absolute; top: 2px; bottom: 2px; min-width: 2px; min-height: 0; height: auto; padding: 0; border: 0; background: var(--sh-bar, var(--accent)); }
+    .tc-track { position: relative; height: 12px; border-radius: var(--radius-xs); background: color-mix(in srgb, var(--text) 5%, transparent); }
+    .tc-callbar { position: absolute; top: 1px; bottom: 1px; min-width: 2px; min-height: 0; height: auto; padding: 0; border: 0; border-radius: var(--radius-xs); background: var(--sh-bar, var(--text-dim)); }
     .tc-callbar[data-kind='transcribe'], .tc-callbar[data-kind='plan'], .tc-callbar[data-kind='blueprint'], .tc-legend [data-kind='transcribe'], .tc-legend [data-kind='plan'],
-    .tc-callbar[data-kind='inventory'], .tc-callbar[data-kind='outline'], .tc-legend [data-kind='inventory'], .tc-legend [data-kind='outline'] { --sh-bar: var(--info); }
-    .tc-callbar[data-kind='proofread'], .tc-callbar[data-kind='author'], .tc-callbar[data-kind='prep'], .tc-callbar[data-kind='write'], .tc-legend [data-kind='write'], .tc-callbar[data-kind='live.correct'], .tc-legend [data-kind='proofread'], .tc-legend [data-kind='author'], .tc-legend [data-kind='prep'], .tc-legend [data-kind='live.correct'] { --sh-bar: var(--accent); }
-    .tc-callbar[data-kind='translate'], .tc-callbar[data-kind='review'], .tc-legend [data-kind='translate'], .tc-legend [data-kind='review'] { --sh-bar: var(--ok); }
-    .tc-callbar[data-kind='repair'], .tc-legend [data-kind='repair'] { --sh-bar: var(--warn); }
+    .tc-callbar[data-kind='inventory'], .tc-callbar[data-kind='outline'], .tc-legend [data-kind='inventory'], .tc-legend [data-kind='outline'] { --sh-bar: var(--info-solid); }
+    .tc-callbar[data-kind='proofread'],
+    .tc-callbar[data-kind='author'],
+    .tc-callbar[data-kind='prep'],
+    .tc-callbar[data-kind='write'],
+    .tc-callbar[data-kind='live.correct'],
+    .tc-legend [data-kind='write'],
+    .tc-legend [data-kind='proofread'],
+    .tc-legend [data-kind='author'],
+    .tc-legend [data-kind='prep'],
+    .tc-legend [data-kind='live.correct'] { --sh-bar: color-mix(in srgb, var(--text) 46%, transparent); }
+    .tc-callbar[data-kind='translate'], .tc-callbar[data-kind='review'], .tc-legend [data-kind='translate'], .tc-legend [data-kind='review'] { --sh-bar: var(--ok-solid); }
+    .tc-callbar[data-kind='repair'], .tc-legend [data-kind='repair'] { --sh-bar: var(--warn-solid); }
     .tc-callbar[data-kind='title'], .tc-callbar[data-kind='publish'], .tc-callbar[data-kind='other'] { --sh-bar: var(--decor-faint); }
     .tc-callbar[data-wait] { background: transparent; border: 1px dashed var(--text-muted); box-sizing: border-box; cursor: default; }
     .tc-callbar[aria-pressed='true'] { outline: 1px solid var(--text); outline-offset: 1px; }
-    /* A step the strip points at (ui/tasks/time-limit.js): the bar fills its track, is hatched and ringed, so it reads without colour (the ring is the warning ink, the hatch is the pattern). */
-    .tc-callbar[data-slow] { top: 0; bottom: 0; z-index: 1; outline: 2px solid var(--warn-ink, var(--text)); outline-offset: 0; background-image: repeating-linear-gradient(135deg, transparent 0 3px, color-mix(in srgb, var(--bg-surface) 55%, transparent) 3px 5px); }
+    /* A step the strip points at (ui/tasks/time-limit.js): calm 1px warning ring + subtle hatch so it reads without relying on hue alone. */
+    .tc-callbar[data-slow] { top: 0; bottom: 0; z-index: 1; outline: 1px solid var(--warn-ink, var(--text)); outline-offset: 0; background-image: repeating-linear-gradient(135deg, transparent 0 4px, color-mix(in srgb, var(--bg-surface) 38%, transparent) 4px 6px); }
     .tc-callbar[data-slow][aria-pressed='true'] { outline-color: var(--text); }
     .tc-legend [data-kind='slow'] i { width: 10px; height: 8px; box-sizing: border-box; border: 1px solid var(--warn-ink, var(--text)); background: repeating-linear-gradient(135deg, var(--decor-faint) 0 2px, transparent 2px 4px); }
     .tc-lanes__more { flex: none; margin: 0; color: var(--text-faint); font-size: var(--fs-sm); }
@@ -305,7 +319,7 @@
     .tc-cells > i[data-state='running'] { background: var(--accent); }
     .tc-cells > i[data-state='failed'] { background: var(--bad); }
     .tc-files { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; }
-    .tc-strip { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); flex: none; min-height: 56px; padding: var(--space-3) var(--space-5); border-top: 1px solid var(--line); background: var(--bg-surface); }
+    .tc-strip { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); flex: none; min-height: 56px; padding: var(--space-3) var(--space-5); border-top: 1px solid var(--line-soft); background: var(--bg-surface); }
     .tc-strip__title { font-weight: var(--fw-medium); }
     .tc-strip__line { color: var(--text-muted); font-size: var(--fs-sm); }
     .tc-strip__hint { color: var(--text-faint); font-size: var(--fs-sm); }
@@ -335,7 +349,7 @@
     .tc-json__key { color: var(--accent-text); }
     .tc-json__string { color: var(--ok-ink); }
     .tc-json__literal { color: var(--warn-ink); }
-    .tc-output__caret { display: inline-block; width: 7px; height: 1em; margin-inline-start: var(--space-half); background: var(--accent); vertical-align: text-bottom; }
+    .tc-output__caret { display: inline-block; width: 7px; height: 1em; margin-inline-start: var(--space-half); background: var(--text-dim); vertical-align: text-bottom; }
     .tc-output__quiet { flex: 1 1 0; }
     .tc-output__footnote { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .tc-output__foot { flex: none; min-height: 24px; overflow: hidden; padding: var(--space-1) var(--space-5); border-top: 1px solid var(--line-soft); color: var(--text-faint); font-size: var(--fs-sm); }
@@ -365,7 +379,7 @@
       gap: var(--space-2) var(--space-5);
       min-height: 44px;
       padding: var(--space-2) var(--space-5);
-      border-bottom: 1px solid var(--line);
+      border-bottom: 1px solid var(--line-soft);
     }
     .tc-controls[data-empty="true"] {
       min-height: 0;
@@ -375,7 +389,7 @@
     .tc-controls[data-empty="true"] .tc-controls__bar { min-height: 0; gap: var(--space-1) var(--space-3); }
     .tc-controls[data-empty="true"] .tc-controls__title { font-weight: var(--fw-regular); }
     /* A coverage run (lib/coverage-run.js): its line under the facts (the round, the coverage, what it has used and what is left) and the true reason when it has stopped; the toggle beside the header's buttons. */
-    .tc-run { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-1) var(--space-4); flex: none; padding: var(--space-3) var(--space-5); border-bottom: 1px solid var(--line); }
+    .tc-run { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-1) var(--space-4); flex: none; padding: var(--space-3) var(--space-5); border-bottom: 1px solid var(--line-soft); }
     .tc-run__k { color: var(--text-muted); font-size: var(--fs-sm); font-weight: var(--fw-medium); letter-spacing: 0.04em; }
     .tc-run__line { min-width: 0; font-size: var(--fs-sm); font-weight: var(--fw-medium); font-variant-numeric: tabular-nums; }
     .tc-run__fact { flex: 1 1 100%; max-width: 40rem; }
@@ -390,12 +404,12 @@
     .tc-metric__note { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; color: var(--text-muted); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; line-height: 1.3; min-height: 2.6em; }
     .tc-run[data-run-state='interrupted'] .tc-run__line, .tc-run[data-run-state='stopped'] .tc-run__line { color: var(--warn-ink, var(--text)); }
     /* The time limit of the task (ui/tasks/TimeLimit.jsx): one quiet strip under the facts, the same register as the line of a coverage run; the link and the steps it names are buttons. */
-    .tc-limit { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-1) var(--space-4); flex: none; padding: var(--space-2) var(--space-5); border-bottom: 1px solid var(--line); color: var(--text-muted); font-size: var(--fs-sm); line-height: 1.45; }
+    .tc-limit { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-1) var(--space-4); flex: none; padding: var(--space-2) var(--space-5); color: var(--text-muted); font-size: var(--fs-sm); line-height: 1.45; }
     /* 要求并行 (ui/tasks/ParallelParts.jsx): why a queued task waits, or that a model error sent it back, in the same quiet register as the strip above; the second sentence of an explainer sits under the first. */
-    .tc-queue { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-1) var(--space-4); flex: none; padding: var(--space-2) var(--space-5); border-bottom: 1px solid var(--line); color: var(--text-muted); font-size: var(--fs-sm); line-height: 1.45; }
+    .tc-queue { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-1) var(--space-4); flex: none; padding: var(--space-2) var(--space-5); border-bottom: 1px solid var(--line-soft); color: var(--text-muted); font-size: var(--fs-sm); line-height: 1.45; }
     .tc-queue__anchor { min-width: 0; }
     /* 查原因、换条路做完：发给主会话 under a task that did not finish (ui/tasks/RunLine.jsx): the same quiet strip. */
-    .tc-handoff { display: flex; flex: none; padding: var(--space-2) var(--space-5); border-bottom: 1px solid var(--line); }
+    .tc-handoff { display: flex; flex: none; padding: var(--space-2) var(--space-5); border-bottom: 1px solid var(--line-soft); }
     .tc-queue__line { min-width: 0; color: var(--text); font-size: var(--fs-sm); font-weight: var(--fw-medium); overflow-wrap: anywhere; }
     .tc-queue[data-queue-state='requeued'] .tc-queue__line { color: var(--warn-ink, var(--text)); }
     .tc-queue__blocked { flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; }
@@ -411,10 +425,10 @@
     .tc-limit__step { min-height: 0; padding: 0; height: auto; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; text-align: start; white-space: normal; }
     .tc-head__auto { flex: none; align-self: center; margin-inline: var(--space-2); }
     /* The rounds at the top of 资料部分: a row each, its sections on demand. */
-    .tc-rounds { border-bottom: 1px solid var(--line); }
+    .tc-rounds { border-bottom: 1px solid var(--line-soft); }
     .tc-rounds__head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); margin: 0; padding: var(--space-3) var(--space-4) var(--space-2); color: var(--text-muted); font-size: var(--fs-sm); font-weight: var(--fw-strong); letter-spacing: 0.04em; }
     .tc-rounds__head small { font-weight: var(--fw-regular); letter-spacing: 0; font-variant-numeric: tabular-nums; }
-    .tc-rounds__head--parts { border-top: 1px solid var(--line); background: var(--bg-sunken); }
+    .tc-rounds__head--parts { border-top: 1px solid var(--line-soft); background: var(--bg-sunken); }
     .tc-rounds__list { margin: 0; padding: 0; list-style: none; }
     .tc-rounds__list > li { border-top: 1px solid var(--line-soft); }
     .tc-round { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; align-items: start; gap: var(--space-3); padding: var(--space-3) var(--space-4); text-align: start; }
@@ -435,8 +449,7 @@
       align-items: center;
       gap: var(--space-2) var(--space-6);
       min-height: var(--control-h-sm, 28px);
-      padding: var(--space-1) var(--space-5);
-      border-bottom: 1px solid var(--line);
+      padding: var(--space-2) var(--space-5);
     }
     .tc-figures__row { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-2) var(--space-3); min-width: 0; }
     .tc-figures__k { color: var(--text-muted); font-size: var(--fs-sm); font-weight: var(--fw-medium); letter-spacing: 0.04em; }
@@ -453,7 +466,7 @@
       margin: 0;
       padding: 0 var(--space-5);
       overflow: hidden;
-      border-bottom: 1px solid var(--line);
+      border-bottom: 1px solid var(--line-soft);
       color: var(--text-muted);
       font-size: var(--fs-sm);
       line-height: var(--control-h-sm, 28px);

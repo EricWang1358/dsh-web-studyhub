@@ -146,7 +146,11 @@ export default function App({ call: transportCall, host = NO_HOST }) {
   const activePageTitle = shellTitleOf(nav.page, { run: session.run, decks: data?.decks });
   useTabTitle(activePageTitle ? `${activePageTitle} · StudyHub` : 'StudyHub', { runningJobs });
 
-  if (connection.loading) return <div className="study-app"><LoadingState className="app-loading" label={connection.connecting || ui('正在打开学习工作区…')} /></div>;
+  if (connection.loading) return (
+    <div className="study-app" {...shell.appearanceAttrs} style={{ ...scienceVars(shell.sciencePrefs), ...appearanceStyle(shell.appearance) }} lang={LANG_ATTR[language]}>
+      <LoadingState className="app-loading" label={connection.connecting || ui('正在打开学习工作区…')} />
+    </div>
+  );
   const { run } = session, page = nav.page;
   const feedback = <ActionFeedback error={core.error} notice={notice} onCloseError={() => core.setError('')} onCloseNotice={() => setNotice('')} />;
   return (

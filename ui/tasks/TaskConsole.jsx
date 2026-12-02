@@ -308,7 +308,7 @@ export default function TaskConsole({ data, openers, initialFilter = 'all' }) {
         : empty
           ? <div className="tc-main tc-main--empty"><EmptyState size="sm" className="tc-none" title={empty.title} description={empty.description} /></div>
           : <div className="tc-main">
-            <section className="tc-list" aria-label={ui('任务列表')} ref={listRef}>
+            <section className="tc-list" aria-label={ui('任务列表')} data-selectable={summary.selectable > 0 ? 'true' : 'false'} ref={listRef}>
               <SelectBar filter={filter} summary={summary} busy={working || core.busy} onToggleAll={() => setSelection((before) => toggleAll(shown, before))}
                 onArchive={() => run('archive')} onUnarchive={() => run('unarchive')} onDelete={() => askDelete([...selection])} onClear={() => setSelection(new Set())} />
               <div className="tc-scroll">

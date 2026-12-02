@@ -5,11 +5,12 @@ import css from "./views.css";
 import chartCss from "./charts/charts.css";
 import { useInjectCss } from "./shared.js";
 import EmptyStudyActions from "./EmptyStudyActions.jsx";
-import { RubricSkills } from "./CaseResult.jsx";
+import { RubricSkills, rubricSkills } from "./CaseResult.jsx";
 import PageScope, { courseMatcher, decksInCourse, scopedAttemptsOf, usePageScope, useShowInactive, scopeArgs } from './PageScope.jsx';
 import { useCourseActive } from './CourseActive.jsx';
 import { FocusDurationPanel, ForecastPanel, MasteryPanel, TrendPanel } from "./charts/DashboardCharts.jsx";
 import { shortDeckTitles } from "./charts/chart-math.js";
+import { summarizeFocusDuration } from "../lib/board-model.js";
 import { joinMeta, META_DOT } from "./format.js";
 import { ModelUsage } from "./TokenUsage.jsx";
 import { Badge, Button, EmptyState, ErrorState, Icon, LoadingState, PageHeader, Tooltip } from "./components/index.js";
@@ -80,6 +81,26 @@ function RateTile({ measure, rate, answers, minimum, markClass }) {
       </div>
     </Tooltip>
   );
+}
+
+/* True whenever Dashboard has real learning, due, or focus activity to render; a pure empty library collapses to EmptyState alone (#1974). */
+function hasDashboardActivity({ totals, trend, forecast, mastery, weak, firstActive, rubricList, hasFocusData }) {
+  if (
+    (totals.attempts || 0) > 0
+    || (totals.activeDays || 0) > 0
+    || (totals.streak || 0) > 0
+    || (totals.due || 0) > 0
+    || (totals.gradedAttempts || 0) > 0
+    || (totals.selfAttempts || 0) > 0
+    || (totals.oralAttempts || 0) > 0
+    || totals.gradedRate != null
+    || totals.selfRate != null
+  ) return true;
+  if (firstActive >= 0 || weak.length > 0 || rubricList.length > 0 || hasFocusData) return true;
+  if (trend.some((row) => (row?.gradedCount || 0) > 0 || (row?.selfCount || 0) > 0 || (row?.count || 0) > 0 || row?.gradedAvg != null || row?.selfAvg != null || row?.avg != null)) return true;
+  if ((forecast?.days || []).some((day) => (day?.count || 0) > 0) || (forecast?.later || 0) > 0) return true;
+  if ((mastery?.levels || []).some((row) => (row?.n || 0) > 0) || (mastery?.kinds || []).some((row) => (row?.n || 0) > 0) || (mastery?.total || 0) > 0) return true;
+  return false;
 }
 
 export function StatsView({
@@ -174,16 +195,122 @@ export function StatsView({
     setActiveHeatIndex(next);
     heatRef.current?.querySelector?.(`[data-heat-index="${next}"]`)?.focus?.();
   };
+  const resolvedRubricSkills = useMemo(
+    () => (Array.isArray(stats?.rubricSkills) ? stats.rubricSkills : rubricSkills(scopedAttempts)),
+    [stats?.rubricSkills, scopedAttempts],
+  );
+  const hasFocusData = useMemo(
+    () => summarizeFocusDuration(board, { today: focusToday }).hasData,
+    [board, focusToday],
+  );
+  const showBody = hasDashboardActivity({
+    totals,
+    trend,
+    forecast: stats?.forecast,
+    mastery: stats?.mastery,
+    weak,
+    firstActive,
+    rubricList: resolvedRubricSkills,
+    hasFocusData,
+  });
   useIsomorphicLayoutEffect(() => {
     if (heatRef.current) heatRef.current.scrollLeft = heatRef.current.scrollWidth;
-  }, [shownHeat.length]);
+  }, [shownHeat.length, showBody]);
+
+  const emptyStateNode = !totals.attempts ? (
+    <EmptyState
+      icon="list"
+      data-tour={!showBody ? "dashboard-summary" : undefined}
+      title={ui("还没有作答记录")}
+      description={ui("开始学习后，这里会显示作答热力、分数趋势和薄弱主题。")}
+    >
+      <EmptyStudyActions
+        data={{ ...data, decks }}
+        onStart={() => onStartScope?.((decks || []).map((deck) => ({ deckId: deck.id })))}
+        onLibrary={onLibrary}
+        onCreate={onCreate}
+        onSources={onSources}
+      />
+    </EmptyState>
+  ) : null;
+
+  const workflowHistoryNode = (historicalFlows.length > 0 || (truncatedWorkflowHistory && onOpenWorkflowArchive)) && (onOpenWorkflowSession || onOpenWorkflowArchive) ? (
+    <section className="dash-section dash-workflows" aria-label={ui("历史学习流记录（只读）")}>
+      <details className="dash-fold">
+        <summary className="dash-fold__summary">
+          <span>{ui("历史学习流记录")}</span>
+          <span className="dash-fold__meta">
+            {totalWorkflowSessions > historicalFlows.length && course === "*"
+              ? uiFormat("最近 {0} / 共 {1} 条 · 只读", [historicalFlows.length, totalWorkflowSessions])
+              : ui("只读")}
+          </span>
+        </summary>
+        <div className="dash-fold__body">
+          <p className="muted small">{ui(hostWords(canChat, "学习流已退役，现由每门课的「学法」与主会话带学替代；此前的学习记录保留供随时查阅。", "学习流已退役，现由每门课的「学法」替代；此前的学习记录保留供随时查阅。"))}</p>
+          {historicalFlows.length > 0 ? (
+            <ul className="dash-weak">
+              {historicalFlows.map((item) => (
+                <li key={item.id} className="dash-weak-row">
+                  <span className="dash-weak-name">
+                    <strong>{item.topic || item.title || ui("学习记录")}</strong>
+                    <small>{[course === "*" && item.course ? item.course : "", item.title, item.updatedAt ? item.updatedAt.slice(0, 10) : ""].filter(Boolean).join(" · ")}</small>
+                  </span>
+                  {onOpenWorkflowSession && (
+                    <Button variant="link" size="sm" iconEnd="arrow-right" className="dash-weak-start" onClick={() => onOpenWorkflowSession(item.id)}>
+                      {ui("查看记录")}
+                    </Button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="muted small">{uiFormat("最近 {0} 条里没有当前范围的记录，可以查看全部 {1} 条。", [data?.workflowSessions?.length || 0, totalWorkflowSessions])}</p>
+          )}
+          {onOpenWorkflowArchive && (
+            <p className="dash-footnote">
+              <Button variant="link" size="sm" iconEnd="arrow-right" onClick={onOpenWorkflowArchive}>
+                {totalWorkflowSessions > historicalFlows.length
+                  ? uiFormat("查看全部历史记录（共 {0} 条）", [totalWorkflowSessions])
+                  : ui("查看全部历史记录")}
+              </Button>
+            </p>
+          )}
+        </div>
+      </details>
+    </section>
+  ) : null;
+
+  const hasLibraryContent = Boolean(
+    (decks || []).some((deck) => !deck?.archived)
+    || (data?.decks || []).some((deck) => !deck?.archived)
+    || (data?.drafts?.length || 0) > 0
+    || (data?.sources?.length || 0) > 0
+    || (data?.focus?.courses || []).some((item) => item?.active !== false)
+  );
+  const focusPanelNode = board ? (
+    <FocusDurationPanel
+      board={board}
+      today={focusToday}
+      readOnly={boardReadOnly}
+      onEditLog={onEditTimeLog}
+      onRemoveLog={onRemoveTimeLog}
+      onOpenToday={onOpenToday}
+    />
+  ) : null;
+
+  if (!showBody) {
+    return (
+      <>
+        {emptyStateNode}
+        {hasLibraryContent && focusPanelNode}
+        {workflowHistoryNode}
+      </>
+    );
+  }
 
   return (
     <>
-      {!totals.attempts && <EmptyState icon="list" title={ui("还没有作答记录")} description={ui("开始学习后，这里会显示作答热力、分数趋势和薄弱主题。")}>
-        <EmptyStudyActions data={{ ...data, decks }} onStart={() => onStartScope((decks || []).map(deck => ({ deckId: deck.id })))} onLibrary={onLibrary}
-          onCreate={onCreate} onSources={onSources} />
-      </EmptyState>}
+      {emptyStateNode}
       <div className="dash-hero" data-tour="dashboard-summary">
         {/* The focal numeral is the streak; once the streak is broken it is the learner's active days instead of a giant 0, and the broken streak
             becomes one quiet line (#573). With no active day at all there is nothing positive to show, so the streak stays. */}
@@ -235,7 +362,7 @@ export function StatsView({
       </div>
 
       {/* Rubric skills over time (WP12), weakest first, scoped to the active course. */}
-      <RubricSkills skills={stats?.rubricSkills} attempts={scopedAttempts} onPractice={onStartScope && casePracticeCards.length ? () => practiseScope(casePracticeCards) : undefined} />
+      <RubricSkills skills={resolvedRubricSkills} attempts={scopedAttempts} onPractice={onStartScope && casePracticeCards.length ? () => practiseScope(casePracticeCards) : undefined} />
 
       <div className="dash-split">
         <section className="dash-section" data-weak-cleared={totals.attempts > 0 && !weak.length ? "true" : undefined}>
@@ -291,61 +418,8 @@ export function StatsView({
           <TrendPanel trend={trend} today={stats?.today} />
           <ForecastPanel forecast={stats?.forecast} onStart={onStartScope} parked={{ included: stats?.inactive?.included === true && showsParked(data, course), onManage: onManageCourses }} />
           <MasteryPanel mastery={stats?.mastery} onStartScope={onStartScope} />
-          {board && (
-            <FocusDurationPanel
-              board={board}
-              today={focusToday}
-              readOnly={boardReadOnly}
-              onEditLog={onEditTimeLog}
-              onRemoveLog={onRemoveTimeLog}
-              onOpenToday={onOpenToday}
-            />
-          )}
-          {(historicalFlows.length > 0 || (truncatedWorkflowHistory && onOpenWorkflowArchive)) && (onOpenWorkflowSession || onOpenWorkflowArchive) && (
-            <section className="dash-section dash-workflows" aria-label={ui("历史学习流记录（只读）")}>
-              <details className="dash-fold">
-                <summary className="dash-fold__summary">
-                  <span>{ui("历史学习流记录")}</span>
-                  <span className="dash-fold__meta">
-                    {totalWorkflowSessions > historicalFlows.length && course === "*"
-                      ? uiFormat("最近 {0} / 共 {1} 条 · 只读", [historicalFlows.length, totalWorkflowSessions])
-                      : ui("只读")}
-                  </span>
-                </summary>
-                <div className="dash-fold__body">
-                  <p className="muted small">{ui(hostWords(canChat, "学习流已退役，现由每门课的「学法」与主会话带学替代；此前的学习记录保留供随时查阅。", "学习流已退役，现由每门课的「学法」替代；此前的学习记录保留供随时查阅。"))}</p>
-                  {historicalFlows.length > 0 ? (
-                    <ul className="dash-weak">
-                      {historicalFlows.map((item) => (
-                        <li key={item.id} className="dash-weak-row">
-                          <span className="dash-weak-name">
-                            <strong>{item.topic || item.title || ui("学习记录")}</strong>
-                            <small>{[course === "*" && item.course ? item.course : "", item.title, item.updatedAt ? item.updatedAt.slice(0, 10) : ""].filter(Boolean).join(" · ")}</small>
-                          </span>
-                          {onOpenWorkflowSession && (
-                            <Button variant="link" size="sm" iconEnd="arrow-right" className="dash-weak-start" onClick={() => onOpenWorkflowSession(item.id)}>
-                              {ui("查看记录")}
-                            </Button>
-                          )}
-                        </li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p className="muted small">{uiFormat("最近 {0} 条里没有当前范围的记录，可以查看全部 {1} 条。", [data?.workflowSessions?.length || 0, totalWorkflowSessions])}</p>
-                  )}
-                  {onOpenWorkflowArchive && (
-                    <p className="dash-footnote">
-                      <Button variant="link" size="sm" iconEnd="arrow-right" onClick={onOpenWorkflowArchive}>
-                        {totalWorkflowSessions > historicalFlows.length
-                          ? uiFormat("查看全部历史记录（共 {0} 条）", [totalWorkflowSessions])
-                          : ui("查看全部历史记录")}
-                      </Button>
-                    </p>
-                  )}
-                </div>
-              </details>
-            </section>
-          )}
+          {focusPanelNode}
+          {workflowHistoryNode}
         </div>
       </div>
     </>

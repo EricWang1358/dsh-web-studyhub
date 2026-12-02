@@ -41,18 +41,33 @@
     }
 
     .forecast-tide__echo {
-      fill: var(--info);
-      fill-opacity: 0.12;
+      fill: var(--text);
+      fill-opacity: 0.04;
       stroke: none;
       pointer-events: none;
     }
 
     .forecast-tide__crest {
       fill: none;
-      stroke: var(--info-ink);
+      stroke: var(--text-dim);
       stroke-width: 2;
       stroke-linecap: round;
       stroke-linejoin: round;
+      pointer-events: none;
+    }
+
+    .forecast-tide__peak-halo {
+      fill: var(--accent);
+      fill-opacity: 0.16;
+      stroke: none;
+      pointer-events: none;
+    }
+
+    .forecast-tide__peak-ring {
+      fill: none;
+      stroke: var(--accent);
+      stroke-opacity: 0.42;
+      stroke-width: 1.25;
       pointer-events: none;
     }
 
@@ -77,7 +92,7 @@
     }
 
     .forecast-tide__drop {
-      fill: var(--info-ink);
+      fill: var(--text-dim);
       stroke: var(--bg-surface);
       stroke-width: 2;
       transform-box: fill-box;
@@ -85,7 +100,8 @@
       transition: transform var(--dur-fast) var(--ease-out), opacity var(--dur-fast) var(--ease-out);
     }
 
-    .forecast-tide__drop--today {
+    .forecast-tide__drop--today,
+    .forecast-tide__drop--peak {
       fill: var(--accent);
     }
 

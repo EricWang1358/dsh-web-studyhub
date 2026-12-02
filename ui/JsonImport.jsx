@@ -10,6 +10,9 @@ import { HandOff } from './hand-off/HandOff.jsx';
 import { useHandOff } from './hand-off/use-hand-off.js';
 import { pastedJsonInput, rejectedFilesInput } from './import-hand-off.js';
 
+/** Maximum JSON/TXT file size accepted by JSON deck import (exact 2 MiB so FileDrop displays "2 MB"). */
+export const MAX_JSON_IMPORT_BYTES = 2 * 1024 * 1024;
+
 /** Pure-local, zero-token preview of pasted JSON before calling draft.import.propose. */
 export function previewJsonImport(rawText) {
   const cleaned = String(rawText || "")
@@ -54,7 +57,7 @@ export default function JsonImport({ data, openDraft }) {
     setMessage("");
     try {
       if (!/\.(json|txt)$/i.test(file.name)) throw new Error(ui("请选择 .json 或 .txt 文件"));
-      if (file.size > 2_000_000) throw new Error(ui("文件不能超过 2 MB"));
+      if (file.size > MAX_JSON_IMPORT_BYTES) throw new Error(ui("文件不能超过 2 MB"));
       const value = await file.text();
       if (value.length > 500_000) throw new Error(ui("导入内容不能超过 500,000 字符"));
       if (request === fileRead.current) { setText(value); setProposal(null); setMerge(false); }
@@ -78,8 +81,8 @@ export default function JsonImport({ data, openDraft }) {
         });
     }}>
       <fieldset><legend>{ui("导入题组")}</legend>
-        <FileDrop compact accept={[".json", ".txt"]} maxBytes={2_000_000} busy={reading} disabled={busy || proposing}
-          label={ui("把 JSON 题组文件拖到这里")} hint={ui("JSON 或内容为 JSON 的 TXT · 最大 2 MB")} buttonLabel={ui("读取 JSON / TXT 文件")}
+        <FileDrop compact accept={[".json", ".txt"]} maxBytes={MAX_JSON_IMPORT_BYTES} busy={reading} disabled={busy || proposing}
+          label={ui("把 JSON 题组文件拖到这里")} hint={ui("JSON 或内容为 JSON 的 TXT")} buttonLabel={ui("读取 JSON / TXT 文件")}
           rejectAction={rejections => handOff.action('import.file', rejectedFilesInput(rejections, { purpose: 'questions', area: '导入 JSON 题组' }),
             { what: '让主会话把这些文件里的题原样整理成题组，存成草稿给你检查；文件在输入框里用 @ 选' })}
           onFiles={accepted => void readFile(accepted)} />

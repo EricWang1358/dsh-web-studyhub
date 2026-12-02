@@ -64,6 +64,7 @@
     .result-headline .result-hero__badge { display: inline-flex; color: var(--ok-ink); font-size: var(--fs-xs); }
     .result-headline small { display: block; margin-top: var(--space-2); color: var(--text-muted); }
     .result-breakdown { min-width: 0; }
+    .result-breakdown__bar { opacity: 0.82; }
     .result-segment-correct { background: var(--ok); }
     .result-segment-practice { background: var(--warn); }
     .result-segment-remaining { background: var(--decor-faint); }
@@ -83,7 +84,7 @@
     .result-page .summary-course__seg.is-done { background: var(--ok); }
     .result-page .summary-course__seg.is-started { background: var(--warn); }
     .result-page .summary-course__seg.is-upcoming { background: var(--line); }
-    .result-page .result-details,
+    .result-page .result-details { border: 0; border-top: 1px solid var(--line-soft); border-radius: 0; padding: var(--space-4) 0 0; margin-top: var(--space-4-5); }
     .exam-report .result-details { border: 1px solid var(--line); border-radius: var(--radius); padding: var(--space-4) var(--space-5); margin-top: var(--space-4-5); }
     .result-details > summary { cursor: pointer; font-weight: var(--fw-medium); }
     /* 本轮题目 (ui/review/RoundLookBack.jsx, #1009): a row per question, its read-only look-back opening under it. */
@@ -98,8 +99,9 @@
     /* The list's quieter row (#1688): its toggles and actions in muted, regular-weight words under the header, which keeps only 重练错题. */
     .round-look-back__more { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1-5); margin-top: var(--space-2); }
     .round-look-back__hint { margin-inline-end: auto; }
-    /* The reading settings (Aa) stand beside the kicker instead of on a line of their own (#1688). */
-    .result-page .result-page__reading { float: inline-end; margin: 0; }
+    /* The reading settings (Aa) share a flex top row with the kicker so they align strictly with the card right edge (#1970). */
+    .result-page .result-page__top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+    .result-page .result-page__reading { flex: none; margin: 0; }
     .round-look-back__more .round-look-back__tool:not([aria-pressed="true"]) { color: var(--text-muted); font-weight: var(--fw-regular); }
     .look-back__rows { margin: var(--space-3) 0 0; padding: 0; list-style: none; }
     .look-back__row { border-top: 1px solid var(--line-soft); }

@@ -15,6 +15,7 @@
     .reader-split .reader-practice__caret { border-start-start-radius: 0; border-end-start-radius: 0; margin-inline-start: var(--hairline); }
     /* 文字 | 原始 PDF (#1001), beside 更多; under COMPACT_TOOLBAR it is not drawn (the views stay in 更多). */
     .reader-view-switch { flex: none; }
+    .reader-view-switch__item { min-height: calc(var(--control-h-sm, 32px) - var(--space-1) - 2 * var(--hairline)); }
     /* ── 错题 ──────────────────────────────────────────────────────────── */
     .reader-wrong__panel { gap: var(--space-3); width: 360px; max-height: min(70vh, 32rem); overflow-y: auto; overscroll-behavior: contain; }
     .reader-wrong__panel p, .reader-wrong__panel h4, .reader-wrong__panel ul { margin: 0; }
@@ -81,6 +82,7 @@
   @container reader (max-width: 520px) {
     :is(.study-app, .study-seat) {
       .reader-more__label { display: none; }
+      .reader-more__button { width: var(--control-h-sm, 32px); padding-inline: 0; }
       /* The two panels keep their words and give up their icons, so the four controls and the contents toggle share one row at 420 px. */
       .reader-toolbar__word-icon { display: none; }
       .reader-wrong__panel, .reader-map__panel { width: min(360px, calc(100cqw - var(--space-6))); }

@@ -110,17 +110,22 @@
     .restore-point-row__actions { display: flex; justify-content: flex-end; }
     .restore-point-row__confirm { grid-column: 1 / -1; margin-top: var(--space-1); }
     .restore-point-row__confirm p { margin: 0; }
-    /* Settings: the categories on the left (under the three group headings 常用 / 一次性设置 / 高级), one category at a time on the right. Narrow: the list is a row
-       of pills above the pane. */
-    .settings-page .settings-layout { display: grid; grid-template-columns: 224px minmax(0, 1fr); gap: var(--space-6); align-items: start; margin-top: var(--space-5); }
-    .settings-nav { position: sticky; top: var(--space-4); display: grid; gap: var(--space-4); min-width: 0; }
-    .settings-nav__label { margin: 0 0 var(--space-1); padding: 0 var(--space-3); color: var(--text-muted); font-size: var(--fs-sm); font-weight: var(--fw-medium); letter-spacing: 0.04em; }
+    /* Settings: the categories on the left (under the three group headings 常用 / 课程与扩展 / 高级), one category at a time on the right.
+       The nav hangs its --space-3 inline padding outside the column so label and item text align with PageHeader above without clipping hover or focus;
+       when <main> is too narrow for both columns and a full 36rem pane, it becomes a horizontal pill strip above the pane. */
+    .settings-page .settings-layout { display: grid; grid-template-columns: 232px minmax(0, 1fr); gap: var(--space-5); align-items: start; margin-top: var(--space-5); }
+    .settings-nav { position: sticky; top: var(--space-4); display: grid; gap: var(--space-4); min-width: 0;
+      margin-inline-start: calc(var(--space-3) * -1); padding-inline-end: var(--space-4); border-right: 1px solid var(--line-soft); }
+    .settings-nav__group + .settings-nav__group { padding-top: var(--space-4); border-top: 1px solid var(--line-soft); }
+    .settings-nav__label { margin: 0 0 var(--space-1-5); padding: 0 var(--space-3); color: var(--text-faint); font-size: var(--fs-sm);
+      font-weight: var(--fw-medium); letter-spacing: 0.06em; line-height: var(--lh-tight); text-transform: uppercase; }
     .settings-nav ul { display: grid; gap: var(--space-half); margin: 0; padding: 0; list-style: none; }
-    .settings-nav__item { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); width: 100%; padding: var(--space-2) var(--space-3);
-      border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--text-dim); font-size: var(--fs-md); text-align: left; }
-    .settings-nav__item:hover { background: var(--bg-hover); color: var(--text); }
+    .settings-nav__item { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); width: 100%;
+      padding: var(--space-2) calc(var(--space-3) - var(--hairline)); border: 1px solid transparent; border-radius: var(--radius-sm);
+      background: transparent; color: var(--text-dim); font-size: var(--fs-md); text-align: left; }
+    .settings-nav__item:hover { background: var(--bg-hover); border-color: transparent; color: var(--text); }
     .settings-nav__item:focus-visible { outline: 2px solid var(--accent-soft); outline-offset: -2px; }
-    .settings-nav__item[aria-current='page'] { background: var(--bg-selected); color: var(--text); font-weight: var(--fw-strong); }
+    .settings-nav__item[aria-current='page'] { background: var(--bg-selected); border-color: var(--line-strong); color: var(--text); font-weight: var(--fw-strong); }
     .settings-nav__todo { flex: none; padding: 0 var(--space-2); border: 1px solid var(--warn-line); border-radius: var(--radius-pill);
       background: var(--warn-bg); color: var(--text); font-size: var(--fs-sm); font-weight: var(--fw-regular); line-height: 1.6; white-space: nowrap; }
     .settings-pane { min-width: 0; }
@@ -133,15 +138,17 @@
     .settings-page .settings-pane > :first-child { margin-top: 0; }
     .settings-all { min-width: 0; }
   }
-  @container study (max-width: 860px) {
+  @container main (max-width: 900px) {
     :is(.study-app, .study-seat) {
       .settings-page .settings-layout { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
-      .settings-nav { position: static; display: flex; gap: var(--space-2); overflow-x: auto; padding-bottom: var(--space-1); scroll-padding-inline: var(--sh-fade-size, 28px); scrollbar-width: thin; }
+      .settings-nav { position: static; display: flex; gap: var(--space-2); overflow-x: auto; margin-inline-start: 0; padding: 0 0 var(--space-1);
+        border-right: 0; scroll-padding-inline: var(--sh-fade-size, 28px); scrollbar-width: thin; }
       .settings-nav__group { display: contents; }
       .settings-nav__label { display: none; }
       .settings-nav ul { display: flex; gap: var(--space-2); }
       .settings-nav li { flex: none; }
-      .settings-nav__item { width: auto; border: 1px solid var(--line); border-radius: var(--radius-pill); white-space: nowrap; }
+      .settings-nav__item { width: auto; padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-pill); white-space: nowrap; }
+      .settings-nav__item:hover { border-color: var(--line-strong); }
     }
   }
   :is(.study-app, .study-seat) {

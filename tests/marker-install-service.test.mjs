@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { StudyService } from '../lib/service.js';
 import { venvLayout } from '../lib/marker-install.js';
 import { writesFor } from '../lib/runtime/domain-contracts.js';
+import { assistantDoors } from './helpers/assistant-door.mjs';
 import { SWITCH_MODE, switchOptions } from './helpers/runtime-switch.mjs';
 
 /* The marker.install.* actions through the real service, with a fake python and no network. */
@@ -49,14 +50,23 @@ test('install actions are registered, write no library field, and run end to end
   assert.equal((await h.call('marker.settings.get')).command, '');
 });
 
-test('the assistant tool refuses to install or uninstall: it is the learner\'s click in Settings', async () => {
-  // The tool itself is driven in tests/nonmodel-baseline-install.test.mjs and tests/assistant-settings-boundary.test.mjs; this pins the table runStudyTool asks.
-  const { assistantRefusal } = await import('../lib/assistant-boundary.js');
-  const source = await (await import('node:fs/promises')).readFile(new URL('../lib/index.js', import.meta.url), 'utf8');
-  assert.match(source, /assistantRefusal\(a\.action\)/);
-  for (const action of ['marker.install.start', 'marker.install.uninstall'])
-    assert.match(assistantRefusal(action), /is not available to the assistant: it installs or removes software/, action);
-  for (const action of ['marker.install.plan', 'marker.install.status', 'marker.install.cancel']) assert.equal(assistantRefusal(action), null, action);
+test('the assistant tool refuses to install or uninstall: it is the learner\'s click in Settings', async (t) => {
+  const h = await assistantDoors(t);
+  for (const action of ['marker.install.start', 'marker.install.uninstall']) {
+    await assert.rejects(
+      () => h.assistant(action, { confirm: true }),
+      /is not available to the assistant: it installs or removes software/,
+      `${action} must be refused through the real study_workspace tool`,
+    );
+  }
+  assert.deepEqual(await h.spawns(), [], 'refused install/uninstall actions must not spawn any process');
+
+  const status = await h.assistant('marker.install.status', {});
+  assert.equal(status.status, 'idle', 'read-only status remains available to the assistant');
+  const cancel = await h.assistant('marker.install.cancel', {});
+  assert.equal(cancel.status, 'idle', 'cancel remains available to the assistant');
+  const plan = await h.assistant('marker.install.plan', {});
+  assert.equal(typeof plan.ok, 'boolean', 'plan remains available to the assistant without refusal');
 });
 
 test('with the pilot off, the install is a 「安装 Marker」 row of the task console, closed when it ends', { skip: SWITCH_MODE === 'runtime' && 'the Job is the row with the pilot on' }, async t => {

@@ -412,7 +412,7 @@ export const TasksView: React.FC<ViewProps> = memo(function TasksView({
         void handleArchive();
         return true;
       }
-      if (input === 'd' && selectedJob) {
+      if (input === 'd' && !key.ctrl && !key.meta && selectedJob) {
         setConfirmDeleteTarget({ job: selectedJob });
         return true;
       }
@@ -525,6 +525,7 @@ export const TasksView: React.FC<ViewProps> = memo(function TasksView({
         onFilterChange={handleFilterChange}
         onFilterSubmit={handleFilterSubmit}
         onFilterCancel={handleFilterCancel}
+        onSelectFilterTab={setFilterTab}
       />
 
       <Box height={splitH} width={width}>

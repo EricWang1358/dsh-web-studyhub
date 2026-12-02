@@ -834,15 +834,13 @@ export const WorkflowHistoryModal = memo(function WorkflowHistoryModal({
       if (!isActive) return;
 
       if (subView === 'context') {
-        if (input === 'b' || key.backspace) {
-          handleBackOrClose();
-          return;
-        }
-        if (input === 'r') {
+        if ((input === 'b' && !key.ctrl && !key.meta) || key.backspace) { handleBackOrClose(); return true; }
+        if (input === 'r' && !key.ctrl && !key.meta) {
           void inspectContext(contextTarget);
           notify(t(lang, `正在刷新工作流上下文${ell}`, `Refreshing workflow context${ell}`), 'info');
+          return true;
         }
-        return;
+        return false;
       }
 
       if (key.tab) {
@@ -865,8 +863,9 @@ export const WorkflowHistoryModal = memo(function WorkflowHistoryModal({
         notify(t(lang, `正在刷新历史学习流${ell}`, `Refreshing workflow history${ell}`), 'info');
         return;
       }
-      if ((input === 'b' || key.backspace) && focusPane === 'detail') {
+      if (((input === 'b' && !key.ctrl && !key.meta) || key.backspace) && focusPane === 'detail') {
         setFocusPane('list');
+        return true;
       }
     },
     { isActive },

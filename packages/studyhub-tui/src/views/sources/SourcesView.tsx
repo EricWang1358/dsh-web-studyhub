@@ -18,6 +18,7 @@ import { useTheme } from '../../theme/tokens.js';
 import { currentCourse } from '../../shell/data.js';
 import { useShellActions } from '../../shell/actions.js';
 import { displayWidth, truncateDisplay } from '../../render/cjk.js';
+import { glyph } from '../../render/glyphs.js';
 import { atomicWriteExportText, defaultBackupFilePath, todayLocalYmd } from '../../host/atomic-write.js';
 import { errorMessage, tryAction } from '../../host/sample-actions.js';
 import {
@@ -445,7 +446,7 @@ const BatchFolderModal = memo(function BatchFolderModal({
               return (
                 <Box flexDirection="row" width={ctx.width}>
                   <Text color={ctx.selected ? theme.primary : theme.muted}>
-                    {ctx.selected ? (asciiMode ? '> ' : '› ') : '  '}
+                    {ctx.selected ? `${glyph('cursor', asciiMode)} ` : '  '}
                   </Text>
                   <Text color={row.kind === 'folder' ? theme.accent : theme.muted}>{icon}</Text>
                   <Text color={theme.text} bold={ctx.selected}>
@@ -1496,7 +1497,7 @@ export const SourcesView: React.FC<ViewProps> = memo(function SourcesView({
                     const titleMax = Math.max(6, ctx.width - fixedW);
                     return (
                       <Box flexDirection="row" width={ctx.width} overflow="hidden">
-                        <Text color={ctx.selected ? theme.primary : theme.muted}>{ctx.selected ? (asciiMode ? '> ' : '▸ ') : '  '}</Text>
+                        <Text color={ctx.selected ? theme.primary : theme.muted}>{ctx.selected ? `${glyph('cursor', asciiMode)} ` : '  '}</Text>
                         {checkMark ? (
                           <Text color={isChecked ? theme.success : theme.muted} bold={isChecked}>
                             {checkMark}

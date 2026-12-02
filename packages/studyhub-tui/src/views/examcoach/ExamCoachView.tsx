@@ -7,7 +7,7 @@ import { t, useTuiStore } from '../../state/store.js';
 import { useTheme } from '../../theme/tokens.js';
 import { Badge, Divider, EmptyState, ProgressBar, Spinner, StatusPill } from '../../components/Badge.js';
 import { ConfirmDialog } from '../../components/ConfirmDialog.js';
-import { Prose } from '../../components/Layout.js';
+import { Prose, TabStrip } from '../../components/Layout.js';
 import { Modal, modalContentWidth } from '../../components/Modal.js';
 import { Panel } from '../../components/Panel.js';
 import { ScrollArea } from '../../components/ScrollArea.js';
@@ -923,7 +923,7 @@ export const ExamCoachView: React.FC<ViewProps> = ({ host, width, height, isActi
         void loadAll();
         return true;
       }
-      if (input === 'f') {
+      if (input === 'f' && !key.ctrl && !key.meta) {
         if (busyRef.current || busyLabel !== null) return true;
         setConfirmFlushPrep(true);
         return true;
@@ -1163,18 +1163,30 @@ export const ExamCoachView: React.FC<ViewProps> = ({ host, width, height, isActi
       </Box>
 
       {/* Tab Strip */}
-      <Box height={1} width={width} paddingX={1} gap={1}>
-        {TABS.map((tb) => {
-          const active = tab === tb.id;
-          return (
-            <Text key={tb.id} backgroundColor={active ? theme.primary : theme.surface} color={active ? (theme.dark ? theme.bg : '#ffffff') : theme.muted} bold={active}>
-              {` ${tb.num}:${lang === 'en' ? tb.en : tb.zh} `}
-            </Text>
-          );
-        })}
-        {knownCourses.length > 1 ? (
-          <Text color={theme.dim}>{`  (${t(lang, 'c 切换课程', 'c switch course')})`}</Text>
-        ) : null}
+      <Box paddingX={1} width={width}>
+        <TabStrip
+          tabs={TABS.map((tb) => ({ id: tb.id, label: `${tb.num}:${lang === 'en' ? tb.en : tb.zh}` }))}
+          activeId={tab}
+          onSelect={switchTab}
+          isActive={
+            isActive &&
+            !filterOpen &&
+            !noteModalOpen &&
+            !editModalOpen &&
+            !prefsModalOpen &&
+            !consentPromptCards &&
+            !confirmAiAnalyze &&
+            !confirmFlushPrep &&
+            !confirmGenerate
+          }
+          width={Math.max(10, width - 2)}
+          ascii={asciiMode}
+          right={
+            knownCourses.length > 1 ? (
+              <Text color={theme.dim}>{`(${t(lang, 'c 切换课程', 'c switch course')})`}</Text>
+            ) : undefined
+          }
+        />
       </Box>
       <Divider width={width} />
       {errorLineText ? (

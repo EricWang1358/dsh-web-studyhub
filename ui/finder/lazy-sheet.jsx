@@ -8,8 +8,8 @@ import { deferredView } from '../deferred-view.jsx';
    loading state in it, never an empty list or "nothing found". The finder is opened by a key or a click, so the wait is the one chunk. */
 export default deferredView(() => import('./FinderSheet.jsx'), {
   loading: ({ initialView, onClose }) => (
-    <Dialog title={initialView === 'terms' ? ui('名词解释') : ui('找功能')} size="md" onClose={onClose}>
-      <LoadingState label={ui('正在打开…')} />
+    <Dialog className="finder-sheet" title={initialView === 'terms' ? ui('名词解释') : ui('找功能')} size="md" onClose={onClose}>
+      <LoadingState className="finder-loading" label={ui('正在打开…')} />
     </Dialog>
   ),
 });
