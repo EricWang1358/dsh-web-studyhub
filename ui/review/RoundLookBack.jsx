@@ -231,7 +231,7 @@ function LookBack({ row, runId, mode, sources, onOpenSource, veiled = false, onR
  * props: run (the finished run), sources (optional material list for citations and source jumps),
  * onOpenWrongBook(refs) (optional: the wrong book on these questions, where its rescue is; absent when the page is not available).
  */
-export default function RoundLookBack({ run, sources = [], onOpenWrongBook, onOpenBook, onPracticePrereq, onFixQuestion, reviewAct, onPracticeWrong, onAsk = null, onFollowup = null, segment = null, onSegmentChange, collapsible = false }) {
+export default function RoundLookBack({ run, sources = [], onOpenWrongBook, onOpenBook, onPracticePrereq, onFixQuestion, reviewAct, onPracticeWrong, showPracticeWrong = true, onAsk = null, onFollowup = null, segment = null, onSegmentChange, collapsible = false }) {
   const study = useStudy();
   const app = React.useContext(AppContext);
   const appData = app?.data;
@@ -548,8 +548,8 @@ export default function RoundLookBack({ run, sources = [], onOpenWrongBook, onOp
             )}
           </div>
         )}
-        {/* The header keeps one action beside the list (#1688): 重练错题. The ways to look at the list and to take it away are a quieter row under it. */}
-        {onPracticeWrong && wrong >= 1 && (
+        {/* The header keeps one action beside the list (#1688): 重练错题, omitted when the result page already renders the primary button right above (#1970). */}
+        {showPracticeWrong && onPracticeWrong && wrong >= 1 && (
           <div className="round-look-back__tools">
             <Button iconEnd="arrow-right" size="sm" lock={study?.busy} onClick={() => onPracticeWrong(wrongRefs)}>
               {wrong === 1 ? ui("重练这道错题") : uiFormat("重练这 {0} 道错题", [wrong])}

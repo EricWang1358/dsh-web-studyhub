@@ -49,7 +49,7 @@ export function DailyRecapPanel(props) {
       </label>)}
     </fieldset>
   </details>;
-  return <section className="daily-recap" aria-labelledby={prefix + '-title'}>
+  return <section className="daily-recap" data-empty={status && !status.groups?.length ? 'true' : undefined} aria-labelledby={prefix + '-title'}>
     <div className="daily-recap-heading"><h2 id={prefix + '-title'}>{ui('今日学习总结')}</h2>
       <span className="daily-recap-status-row">
         <LazySealAlbumTrigger onlyWhenNonEmpty size="sm" className="daily-recap-heading__btn" />

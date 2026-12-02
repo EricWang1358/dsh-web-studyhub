@@ -4,12 +4,19 @@
   :where(.study-app, .study-seat) {
     .daily-recap {
       --recap-gap: var(--space-4, 16px);
-      border: 1px solid var(--line);
+      border: 1px solid var(--line-soft);
       border-radius: var(--radius);
       padding: clamp(var(--space-4-5), 3cqi, var(--space-6-5));
       background: var(--bg-surface);
       text-align: left;
       margin: var(--space-5) 0;
+    }
+    .daily-recap[data-empty="true"] {
+      border: 0;
+      border-top: 1px solid var(--line-soft);
+      border-radius: 0;
+      padding: var(--space-4) 0;
+      background: transparent;
     }
     .daily-recap-heading, .daily-recap-course-heading { display: flex; align-items: center; justify-content: space-between; gap: var(--recap-gap); }
     .daily-recap-heading h2 { margin: 0; font-size: var(--fs-2xl); letter-spacing: -.025em; }

@@ -13,8 +13,8 @@ import { until } from '../scripts/qa/layout-late.mjs';
 
 /* The result page of a round of the sample course with wrong answers, in the browser preview with the fake model.
    #1687: the one filled button practises the wrong questions; the page's next step is a plain button after it.
-   #1688: 本轮题目 comes right after the score and the next step (before the 点评 and 今日学习总结; the seal is stamped inside the score card, #1752), so at 1440×900 the score and the first
-   wrong row are on the first screen; its header keeps 重练错题 and nothing else beside it (the other tools are a quieter row under it). */
+   #1688 / #1970: 本轮题目 comes right after the score and the next step (before the 点评 and 今日学习总结; the seal is stamped inside the score card, #1752), so at 1440×900 the score and the first
+   wrong row are on the first screen; when the primary 重练错题 button already sits right above it, the list header omits the duplicate action (keeping strictly one 重练错题 button on the result page). */
 
 /** Answers the round through the host, every third question wrong, and stops on its last question answered, so the page opens it and the learner ends it. */
 async function answerAlmostAll(api) {
@@ -90,7 +90,8 @@ test('#1687 #1688: a round with wrong answers ends on 重练这 N 道错题 and 
       return { vh: window.innerHeight, next: top('.result-next'), list: top('.round-look-back'), coach: top('.coach-debrief'), seal: top('[data-testid="round-seal-section"]'),
         recap: top('.daily-recap'), score: Math.round(document.querySelector('.result-headline')?.getBoundingClientRect().bottom ?? -1),
         firstRowBottom: Math.round(firstRow?.bottom ?? -1),
-        tools: [...document.querySelectorAll('.round-look-back__tools button')].map((button) => button.innerText.trim()) };
+        tools: [...document.querySelectorAll('.round-look-back__tools button')].map((button) => button.innerText.trim()),
+        retryButtons: [...document.querySelectorAll('.result-page button')].map((button) => button.innerText.trim()).filter((text) => /^重练这(?: \d+ 道|道)错题$/.test(text)) };
     });
     assert.ok(layout.next < layout.list, `本轮题目 under the next step (${JSON.stringify(layout)})`);
     for (const later of ['coach', 'recap']) if (layout[later] !== null) assert.ok(layout.list < layout[later], `本轮题目 above the ${later} (${JSON.stringify(layout)})`);
@@ -99,8 +100,9 @@ test('#1687 #1688: a round with wrong answers ends on 重练这 N 道错题 and 
     assert.ok(layout.seal !== null && layout.seal < layout.next, `the seal is above the next step (${JSON.stringify(layout)})`);
     assert.ok(layout.score > 0 && layout.score <= layout.vh, `the score is on the first screen (${JSON.stringify(layout)})`);
     assert.ok(layout.firstRowBottom > 0 && layout.firstRowBottom <= layout.vh, `the first wrong row is on the first screen (${JSON.stringify(layout)})`);
-    assert.equal(layout.tools.length, 1, `the list's header keeps one action beside it (${JSON.stringify(layout.tools)})`);
-    assert.match(layout.tools[0], /^重练这(?: \d+ 道|道)错题$/);
+    assert.equal(layout.tools.length, 0, `the list's header omits duplicate 重练错题 when the primary button sits above it (${JSON.stringify(layout.tools)})`);
+    assert.equal(layout.retryButtons.length, 1, `strictly one 重练错题 button across the entire result page (${JSON.stringify(layout.retryButtons)})`);
+    assert.match(layout.retryButtons[0], /^重练这(?: \d+ 道|道)错题$/);
     assert.deepEqual(errors, [], 'no page errors');
   } finally { await context.close(); }
 });

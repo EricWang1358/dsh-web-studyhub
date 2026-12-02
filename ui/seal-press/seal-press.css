@@ -112,8 +112,16 @@
       display: flex;
       flex-direction: column;
       align-items: flex-end;
-      max-inline-size: 130px;
+      max-inline-size: 140px;
+      min-inline-size: 0;
       gap: var(--space-1);
+    }
+
+    .sh-seal-card__action {
+      text-align: end;
+      overflow-wrap: break-word;
+      word-break: keep-all;
+      text-wrap: balance;
     }
 
     .sh-seal-press-trigger {
@@ -185,7 +193,6 @@
 
   @container study (max-width: 640px) {
     :where(.study-app, .study-seat) {
-      .sh-seal-card { max-inline-size: 100px; }
       .sh-seal-stamp-img { inline-size: 60px; block-size: 60px; }
     }
   }
