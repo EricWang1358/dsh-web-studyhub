@@ -49,7 +49,7 @@ export default function LearningActions({ session, data, model, onModelSettings,
     ? () => openCompanionTarget(openModal, companionTarget)
     : null;
   return (
-    <>
+    <div className="learning-actions">
       <div className="assist-actions" aria-label={ui("引导学习方式")}>
         <Chip selected={active === "teaching" && teaching?.mode === "understanding"} onClick={() => teach("understanding")}>{ui("逐步理解")}</Chip>
         <Chip selected={active === "retell"} data-usage="review.retell" onClick={() => { setGate(false); setActivity(active === "retell" ? "" : "retell"); }}>
@@ -75,6 +75,6 @@ export default function LearningActions({ session, data, model, onModelSettings,
           </Chip>}
         </div>
       </details>}
-    </>
+    </div>
   );
 }

@@ -51,7 +51,7 @@ function originOf(group, at, bar) {
   return { row, block };
 }
 
-/** What the learner reads or presses on the question's column right now: every line of text, every button and field, and the divider above the explanation. The tip lies over none of it. */
+/** What the learner reads or presses on the question's column right now: every line of text, every button and field, the card's bottom edge, and the divider above the explanation. The tip lies over none of it. */
 function keepClear(area, card) {
   const boxes = [], range = document.createRange(), walker = document.createTreeWalker(area, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -60,6 +60,8 @@ function keepClear(area, card) {
     for (const r of range.getClientRects()) if (r.width > 1 && r.height > 1 && r.bottom > 0 && r.top < window.innerHeight) boxes.push(r);
   }
   for (const element of area.querySelectorAll(`${CONTROLS}, .question-card .next-due, .action-feedback-slot > *`)) if (!card.contains(element) && visible(element) && drawn(element)) boxes.push(element.getBoundingClientRect());
+  const questionCard = area.querySelector('.question-card');
+  if (questionCard && visible(questionCard)) { const r = questionCard.getBoundingClientRect(); boxes.push({ left: r.left, right: r.right, top: r.bottom - 16, bottom: r.bottom + 2 }); }
   const explanation = area.querySelector('.explanation');
   if (explanation && visible(explanation)) { const r = explanation.getBoundingClientRect(); boxes.push({ left: r.left, right: r.right, top: r.top - 1, bottom: r.top + 2 }); }
   return boxes;
@@ -125,7 +127,15 @@ export default function PracticeTip({ id, inline = false, onClose, onShown }) {
       const where = { sizes: [wide, narrow], keepClear: clear, bounds: { left: 0, top: BAR_HEIGHT, right: window.innerWidth, bottom: window.innerHeight }, gap: 8 * scale, margin: 8 * scale, pad: 2 * scale };
       // The tip goes next to its control; a link far from the toolbar (出成前置题, down in the answer) may also use the toolbar's free band while both are on screen,
       // the ring on the link says which control it is about.
-      let spot = tipSpot({ anchor: at, ...originOf(target.closest('.question-tools, .followup-derive'), at, target.closest('.question-toolbar')), ...where });
+      const origin = originOf(target.closest('.question-tools, .followup-derive'), at, target.closest('.question-toolbar'));
+      let spot = tipSpot({ anchor: at, ...origin, ...where });
+      if (!spot) {
+        const readingLink = [...area.querySelectorAll('.reading-source')].find(visible);
+        if (readingLink) {
+          const lr = readingLink.getBoundingClientRect();
+          spot = tipSpot({ anchor: { left: Math.max(at.left, lr.right + 12 * scale), top: at.top, right: at.right, bottom: at.bottom }, ...origin, ...where });
+        }
+      }
       const bar = scope.querySelector('.question-toolbar'), tools = bar?.querySelector('.question-tools');
       if (!spot && bar && tools && !bar.contains(target)) spot = tipSpot({ anchor: tools.getBoundingClientRect(), ...originOf(tools, tools.getBoundingClientRect(), bar), ...where });
       // Nothing free: nothing is drawn now, and the control is not marked; a scroll or a message that goes away asks again.

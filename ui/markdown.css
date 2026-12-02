@@ -410,9 +410,7 @@
       font-weight: var(--fw-medium);
     }
     .option.incorrect > div > .md:first-child {
-      color: var(--bad);
-      text-decoration: line-through;
-      text-decoration-thickness: 1px;
+      color: var(--text-dim);
     }
     .prereq-item .md {
       flex: 1;

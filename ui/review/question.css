@@ -58,14 +58,13 @@
       vertical-align: middle;
     }
     .citation-disclosure {
-      margin-top: var(--space-4);
-      border-top: 1px solid var(--line-soft);
+      margin-top: var(--space-3);
       color: var(--text-muted);
       font-size: var(--fs-md);
     }
     .citation-disclosure > summary {
       width: fit-content;
-      padding: var(--space-3) 0;
+      padding: var(--space-2) 0;
       cursor: pointer;
     }
     .citation-disclosure > summary > .citation-disclosure__count { color: var(--text-faint); }
@@ -109,28 +108,22 @@
     .question-live-mastery {
       display: inline-flex;
       align-items: center;
-      gap: var(--space-1-5);
-      padding: var(--space-half) var(--space-2);
-      border: 1px solid var(--line);
-      border-radius: var(--radius-pill);
-      background: color-mix(in srgb, var(--bg-surface) 35%, transparent);
+      gap: var(--space-1);
+      padding: 0;
+      border: 0;
+      background: transparent;
       color: var(--text-muted);
       font-size: var(--fs-sm);
       font-variant-numeric: tabular-nums;
       line-height: var(--lh-tight);
     }
     .question-live-mastery[data-rose='true'] {
-      border-color: var(--ok-line);
-      background: var(--ok-bg);
       color: var(--ok-ink);
     }
     .question-live-mastery__delta {
-      font-weight: var(--fw-strong);
+      font-weight: var(--fw-medium);
       animation: sh-telemetry-in 0.32s var(--ease-out) backwards;
     }
-    /* A phone's header is two lines always: the counts (and 待看订正 when it comes) on the first, the group's mastery on the second. The count appearing
-       or going (a grade landing after the learner moved on) never wraps the line and moves the card. */
-    .question-meta__break { display: none; }
     .question-meta > span:first-child {
       display: inline-flex;
       align-items: center;
@@ -578,8 +571,8 @@
     /* Inside the card the explanation is a ruled section, not a nested box. */
     .explanation {
       border-top: 1px solid var(--line);
-      padding: var(--space-5-5) 0 var(--space-1-5);
-      margin-top: var(--space-5-5);
+      padding: var(--space-4) 0 var(--space-1-5);
+      margin-top: var(--space-9);
     }
     /* Feynman recall veil: softly frost the explanation above while drafting in 用自己的话讲一遍, lifting on hover, focus or after feedback. */
     .question-area > .explanation {
@@ -1240,8 +1233,8 @@
     }
     .grade-scale {
       display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: var(--space-4);
+      grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+      gap: var(--space-3);
     }
     .grade-group {
       display: flex;
@@ -1251,13 +1244,13 @@
       padding-top: var(--space-2);
       border-top: 1px solid var(--line-soft);
     }
+    .grade-group--fail { border-top-color: var(--bad-line); }
+    .grade-group--pass { border-top-color: var(--ok-line); }
     .grade-group__label {
       font-size: var(--fs-sm);
       font-weight: var(--fw-medium);
       color: var(--text-muted);
     }
-    .grade-group--fail .grade-group__label { color: var(--bad-ink); }
-    .grade-group--pass .grade-group__label { color: var(--ok-ink); }
     .grade-group__buttons {
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1278,10 +1271,10 @@
       justify-content: flex-start;
       min-width: 0;
       min-height: 74px;
-      padding: var(--space-2-5) var(--space-1) var(--space-2);
-      border: 0;
+      padding: var(--space-2-5) var(--space-half) var(--space-2);
+      border: 1px solid var(--line-soft);
       border-radius: var(--radius);
-      background: transparent;
+      background: var(--bg-surface);
       text-align: center;
     }
     .grade:hover:not(:disabled),
@@ -1292,14 +1285,28 @@
     .grade.is-key-pressed { background: var(--bg-selected); }
     /* The grade a spoken flashcard suggests (#1031, ui/review/VoiceAnswer.jsx): preselected, the learner confirms it or presses another. */
     .grade.is-suggested { background: var(--bg-selected); box-shadow: inset 0 0 0 2px var(--line-strong); }
+    /* Restrained at rest (#1969): fail vs pass differs by calm ink hierarchy and top group hairline; semantic tint reveals on hover/focus/selection. */
     .grade.low {
-      color: var(--bad-ink);
+      color: var(--text-dim);
     }
-    .grade.high {
-      color: var(--ok-ink);
-    }
+    .grade.high,
     .grade.warn {
+      color: var(--text);
+    }
+    .grade.low:is(:hover, :focus-visible, :active, .is-key-pressed, .is-suggested):not(:disabled) {
+      color: var(--bad-ink);
+      background: var(--bad-bg);
+      border-color: var(--bad-line);
+    }
+    .grade.high:is(:hover, :focus-visible, :active, .is-key-pressed, .is-suggested):not(:disabled) {
+      color: var(--ok-ink);
+      background: var(--ok-bg);
+      border-color: var(--ok-line);
+    }
+    .grade.warn:is(:hover, :focus-visible, :active, .is-key-pressed, .is-suggested):not(:disabled) {
       color: var(--warn-ink);
+      background: var(--warn-bg);
+      border-color: var(--warn-line);
     }
     .grade strong {
       display: block;
@@ -1338,8 +1345,11 @@
     }
     .grade-gaps-tip {
       cursor: help;
-      text-decoration: underline dotted;
-      text-underline-offset: 3px;
+      color: var(--text-muted);
+      text-decoration: none;
+    }
+    .grade-gaps-tip:is(:hover, :focus-visible) {
+      color: var(--text);
     }
     /* A short window (ui/use-short-view.js: under 640 px of the app's own height, e.g. 1440×900 at 界面大小 150%): the row stuck over the card is the
        six buttons alone, one line each, number and words, so it covers little of the card. The gap each grade gives is in the button's tooltip and name
@@ -1366,6 +1376,8 @@
       gap: 0 var(--space-1);
       min-height: 0;
       padding: var(--space-1-5) var(--space-1);
+      border: 0;
+      background: transparent;
     }
     .grading--short .grade strong {
       font-size: var(--fs-xl);
@@ -1475,9 +1487,11 @@
         margin-left: var(--space-1);
         margin-right: var(--space-1);
       }
-      .question-meta__break { display: block; flex: 0 0 100%; height: 0; }
+      .question-meta:has(.question-live-mastery) > span:first-child {
+        flex: 1 0 100%;
+      }
       .question-meta > div > span {
-        max-width: 130px;
+        max-width: 120px;
       }
       .option {
         font-size: var(--fs-md);

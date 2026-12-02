@@ -242,6 +242,8 @@ export default function QuestionRun({ session, data, coachProps, links = {}, con
   const barGrading = !!(rubricCard && (run.grading || gradeTask?.status === "running"));
   const barStuck = !!run.feedback || barGrading;
   const barRoom = useStickyRoom("--review-bar-room", ".question-area");
+  const barStuckMark = useStuckMark(null, { allowInFlow: false });
+  const stickyBarRef = React.useCallback((element) => { barRoom(element); barStuckMark(element); }, [barRoom, barStuckMark]);
   // A flipped flashcard's 0–5 grades stick to the bottom of the window over the card, one line per button when the window is short (#1678, question.css).
   const flashGrading = !choice && !isCloze && !rubricCard && !taskCard && !run.card?.publicationUngrable && !!(run.revealed || showBack) && !run.feedback;
   const gradeRowRoom = useStickyRoom("--grade-row-room", ".question-area");
@@ -340,9 +342,9 @@ export default function QuestionRun({ session, data, coachProps, links = {}, con
                 <span>{words.main}</span>{words.note && <small className="question-retry-note">{words.note}</small>}
                 {roundSteps.onEnd && <RoundPending run={run} skippedIndices={session.skippedIndices} onJump={(index) => reviewAct("review.move", { index })} onEnd={roundSteps.onEnd} />}
                 {voice.pending}
-                <QuestionLiveMastery run={run} />
                 <LazyFlowSealCue run={run} variant="header" />
               </span>
+              <QuestionLiveMastery run={run} />
               <div>
                 <QuestionMetaBadges run={run} sources={data?.sources} cardNotes={cardNotes} onOpenNote={onOpenNote} sourceInHeading={sourceInHeading} />
                 {!!publicationIssues.length && !run.card.publicationUngrable &&
@@ -610,7 +612,7 @@ export default function QuestionRun({ session, data, coachProps, links = {}, con
             </div>
           )}
         </div>
-        <div className="review-sticky-bar" ref={barStuck ? barRoom : undefined} data-answered={run.feedback ? "true" : undefined} data-grading={barGrading ? "true" : undefined}>
+        <div className="review-sticky-bar" ref={barStuck ? stickyBarRef : undefined} data-answered={run.feedback ? "true" : undefined} data-grading={barGrading ? "true" : undefined}>
           {contextReturnLabel && <Button variant="quiet" size="sm" icon="arrow-left" className="review-detour" lock={busy} onClick={onReturnContext}>{contextReturnLabel}</Button>}
           {!inHeader && detour && !contextReturnLabel && <Tooltip layer content={ui("回到从信箱跳过来之前正在做的题")} anchorClassName="review-detour">
             <Button variant="quiet" size="sm" icon="arrow-left" className="review-detour__button" lock={busy} onClick={onReturnFromDetour}>{uiFormat("回到之前的第 {0} 题", [detour.index + 1])}</Button></Tooltip>}

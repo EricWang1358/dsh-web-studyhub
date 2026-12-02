@@ -83,8 +83,8 @@
     .practice-tip__words { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1-5) var(--space-3); margin: 0; line-height: inherit; }
     .practice-tip__text { flex: 1 1 auto; min-width: 0; }
     .practice-tip__words .practice-tip__ok { flex: none; margin-inline-start: auto; }
-    /* Distinct from keyboard :focus-visible (solid --accent-soft + --ring): dashed info outline with soft info wash so keyboard users can tell tip target from focus (#1276). */
-    [data-practice-tip-ring] { outline: 2px dashed var(--info-ink); outline-offset: 2px; background: var(--info-bg); }
+    /* Distinct from keyboard :focus-visible (2px solid --accent-soft + --ring): quiet 1px warm neutral ring and subtle selected wash so tip targets stay calm without adding a fourth hue (#1969). */
+    [data-practice-tip-ring] { outline: 1px solid var(--line-strong); outline-offset: 2px; background: var(--bg-selected); }
     [data-practice-tip-ring]:focus-visible { outline: 2px solid var(--accent-soft); outline-offset: 2px; box-shadow: var(--ring); }
     /* #2 Autopilot countdown progress bar on .question-card and .next-question (#39 explanation footer). */
     .question-card__autopilot {
@@ -136,9 +136,7 @@
       align-items: center;
       justify-content: space-between;
       gap: var(--space-2);
-      margin-top: var(--space-4);
-      padding-top: var(--space-3);
-      border-top: 1px solid var(--line-soft);
+      margin-top: var(--space-3-5);
     }
     .explanation-collapsed {
       margin-top: var(--space-4);
@@ -148,11 +146,16 @@
       z-index: var(--z-sticky);
       margin-top: var(--space-3-5);
       padding: var(--space-2) 0;
-      background: var(--bg-canvas);
+      background: transparent;
     }
     .review-sticky-bar[data-answered="true"],
     .review-sticky-bar[data-grading="true"] {
-      bottom: 0;
+      bottom: calc(-1 * var(--sticky-under, 0px));
+    }
+    .review-sticky-bar[data-answered="true"][data-stuck],
+    .review-sticky-bar[data-grading="true"][data-stuck] {
+      padding-bottom: calc(var(--space-2) + var(--sticky-under, 0px));
+      background: var(--scroll-surface, var(--bg-canvas));
       border-top: 1px solid var(--line-soft);
     }
     /* Keep keyboard Tab focus clear of the stuck bottom review toolbar (WCAG 2.4.11 Focus Not Obscured): what can take the focus in the question area
@@ -169,9 +172,17 @@
       scroll-margin-bottom: calc(var(--grade-row-room) + var(--space-1));
     }
     .post-answer-more {
-      margin-top: var(--space-4);
-      padding-top: var(--space-3);
+      margin-top: var(--space-3);
+    }
+    .learning-actions {
+      display: grid;
+      gap: var(--space-3);
+      margin-top: var(--space-5);
+      padding-top: var(--space-4);
       border-top: 1px solid var(--line-soft);
+    }
+    .learning-actions > .post-answer-more {
+      margin-top: var(--space-1);
     }
     .post-answer-more__summary {
       cursor: pointer;
