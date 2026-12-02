@@ -337,10 +337,18 @@ describe('#1894 mixed-deck review card state', () => {
     resetStore({ preferences: { ...DEFAULT_PREFERENCES, language: 'zh', asciiMode: true, proactiveHints: true } });
     const h = createHarness(React.createElement(ReviewView, { host, width: 116, height: 34, isActive: true, stuckNudgeDelayMs: 10 }));
     try {
-      await h.waitFor((s) => s.includes(cardA.card.prompt) && s.includes('卡住了？'));
+      const frameA = await h.waitFor((s) => s.includes(cardA.card.prompt) && s.includes('卡住了？'));
+      assert.ok(frameA.includes(cardA.card.prompt), 'first deck card prompt is rendered');
+      assert.ok(frameA.includes('卡住了？'), 'first deck card shows the stuck hint');
+      assert.ok(!frameA.includes(cardB.card.prompt), 'second deck card is not rendered before moving');
+
       t.mock.timers.tick(60_000);
       h.write('s');
-      await h.waitFor((s) => s.includes(cardB.card.prompt) && s.includes('卡住了？'));
+
+      const frameB = await h.waitFor((s) => s.includes(cardB.card.prompt) && s.includes('卡住了？'));
+      assert.ok(frameB.includes(cardB.card.prompt), 'same-ID card from second deck is rendered after moving');
+      assert.ok(frameB.includes('卡住了？'), 'same-ID card from second deck also shows its stuck hint after cooldown');
+      assert.ok(!frameB.includes(cardA.card.prompt), 'first deck card is replaced after moving');
     } finally {
       h.cleanup();
     }

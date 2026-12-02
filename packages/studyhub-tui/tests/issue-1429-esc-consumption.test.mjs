@@ -7,11 +7,8 @@
 //      it has to fall through to the owning view (DraftEditor's edit-card save).
 // Run: node --test tests/issue-1429-esc-consumption.test.mjs
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
 import { PassThrough } from 'node:stream';
 import { after, describe, test } from 'node:test';
-import { fileURLToPath } from 'node:url';
 import React from 'react';
 import { Box, Text, render } from 'ink';
 import { register } from 'tsx/esm/api';
@@ -20,9 +17,6 @@ const unregisterTsx = register();
 after(() => {
   unregisterTsx?.();
 });
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const SRC_ROOT = path.resolve(__dirname, '../src');
 
 const { AppShell } = await import('../src/shell/AppShell.tsx');
 const { useTuiStore } = await import('../src/state/store.ts');
@@ -45,10 +39,18 @@ function createMockStreams(columns = 120, rows = 36) {
   stdout.rows = rows;
   const chunks = [];
   stdout.on('data', (d) => chunks.push(d.toString('utf8')));
-  return { stdin, stdout, output: () => chunks.join(''), clearOutput: () => { chunks.length = 0; } };
+  return { stdin, stdout, output: () => chunks.join('') };
 }
 
 const wait = (ms = 70) => new Promise((r) => setTimeout(r, ms));
+async function waitFor(predicate, label, timeoutMs = 4000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (predicate()) return;
+    await wait(25);
+  }
+  throw new Error(`Timed out waiting for: ${typeof label === 'function' ? label() : label}`);
+}
 
 function makeSnapshot() {
   return {
@@ -204,15 +206,91 @@ describe('#1429 Esc consumption — real pages with a docked, unfocused assistan
     }
   });
 
-  test('DocumentReader source: sub-modes return to the reading layer before closing, and Esc returns true', () => {
-    const src = fs.readFileSync(path.join(SRC_ROOT, 'views/sources/DocumentReader.tsx'), 'utf8');
-    const escStart = src.indexOf('if (key.escape || (subMode === \'read\' && key.backspace))');
-    assert.ok(escStart > 0, 'reader must branch on key.escape');
-    const block = src.slice(escStart, escStart + 1400);
-    assert.match(block, /if \(subMode !== 'read'\)/, 'sub-modes must be handled separately from the read layer');
-    assert.match(block, /setSubMode\('read'\)/, 'Esc in Q&A/translation must return to the reading layer');
-    assert.match(block, /onClose\(\)/, 'Esc in the read layer closes the reader');
-    assert.match(block, /return true;/, 'the Esc branch must declare consumption');
+  test('DocumentReader: Esc in translation sub-mode returns to the reading layer without closing or leaking; next Esc closes the reader', async () => {
+    resetStore('sources');
+    const spy = { globalEsc: 0 };
+    let closed = 0;
+    const pageText = 'Paging maps virtual addresses to physical frames.';
+    const translatedText = 'CACHED_TRANSLATION_OK';
+    const readerHost = {
+      ...createDummyHost(),
+      call: async (action) => {
+        if (action === 'source.get') {
+          return { ok: true, value: { id: 's1', title: 'Paging Lecture', format: 'pdf', text: pageText, chars: pageText.length } };
+        }
+        if (action === 'materials.translation.list') {
+          return { ok: true, value: { items: [{ sourceId: 's1', text: translatedText }] } };
+        }
+        return { ok: true, value: {} };
+      },
+    };
+
+    function ReaderPage({ width, height }) {
+      useScopedInput(
+        (_input, key) => {
+          if (key.escape) spy.globalEsc += 1;
+          return false;
+        },
+        { isActive: true, layer: KEY_LAYER_GLOBAL, id: 'test:global-esc-submode-spy' },
+      );
+      return React.createElement(DocumentReader, {
+        host: readerHost,
+        sourceId: 's1',
+        initialTitle: 'Paging Lecture',
+        initialFormat: 'pdf',
+        initialPage: 1,
+        totalPagesHint: 12,
+        width,
+        height,
+        isActive: true,
+        onClose: () => {
+          closed += 1;
+        },
+      });
+    }
+
+    const { stdin, stdout, output } = createMockStreams(120, 36);
+    useTuiStore.getState().openAssistant({ focused: false });
+    const inst = render(
+      React.createElement(AppShell, {
+        host: readerHost,
+        autoLaunchpad: false,
+        renderPage: (_page, view) => React.createElement(ReaderPage, { width: view.width, height: view.height }),
+      }),
+      { stdin, stdout, interactive: true, exitOnCtrlC: false },
+    );
+    const hasHint = (key) => useTuiStore.getState().footerHints.some((hint) => hint.key === key);
+    try {
+      await waitFor(
+        () => output().includes('Paging maps virtual addresses') && hasHint('t'),
+        'reader page body and read-mode hints rendered',
+      );
+      assert.equal(useTuiStore.getState().assistantOpen, true);
+      assert.equal(useTuiStore.getState().assistantFocused, false);
+
+      // Enter translation sub-mode (`t` loads cached translation and sets subMode='translate-view').
+      stdin.write('t');
+      await waitFor(
+        () => output().includes(translatedText) && hasHint('R') && !hasHint('t'),
+        'translation sub-mode rendered',
+      );
+
+      // First Esc: returns to the reading layer; must NOT close the reader, leak Esc, or fold the dock.
+      stdin.write('\u001b');
+      await waitFor(() => hasHint('t') && !hasHint('R'), 'first Esc returned reader to reading layer');
+      assert.equal(closed, 0, 'Esc in translation sub-mode must return to reading instead of closing the reader');
+      assert.equal(spy.globalEsc, 0, 'sub-mode Esc must be consumed and not leak to global handlers');
+      assert.equal(useTuiStore.getState().assistantOpen, true, 'sub-mode Esc must not fold the docked assistant');
+
+      // Second Esc: now back in the reading layer, so Esc closes the reader while still consuming the key.
+      stdin.write('\u001b');
+      await waitFor(() => closed === 1, 'second Esc closes the reader from reading mode');
+      assert.equal(closed, 1, 'second Esc closes the reader after returning to reading mode');
+      assert.equal(spy.globalEsc, 0, 'closing Esc must also be consumed, not leaked to global handlers');
+      assert.equal(useTuiStore.getState().assistantOpen, true, 'closing Esc must not fold the docked assistant');
+    } finally {
+      inst.unmount();
+    }
   });
 
   test('multi-line TextInput without onSubmit lets Ctrl+S fall through to the owning view', async () => {
