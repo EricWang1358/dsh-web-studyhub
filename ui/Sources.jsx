@@ -1093,7 +1093,7 @@ export default function Sources({ data, setModal, sourceForm, openAgent, onGener
     <Button variant="quiet" icon={showArchived ? 'arrow-left' : 'archive'} aria-pressed={showArchived}
       {...(live && { 'data-archive-toggle': '', 'data-tour': 'sources-archived', onClick: toggleArchived })}>{live ? archiveLabel : either(archiveLabels)}</Button>
     {(live ? manyGroups : scopeView.groupsInEither) && <Button variant="quiet" icon="list" onClick={live ? toggleGroups : undefined}>{live ? groupsLabel : either(groupsLabels)}</Button>}
-    <Button variant="secondary" icon="play" onClick={live ? openCompanions : undefined}>{ui("交互伴学")}</Button>
+    <Button variant="quiet" icon="play" onClick={live ? openCompanions : undefined}>{ui("交互伴学")}</Button>
     {organizeToggle(live)}
     {live ? addButton : <AddSourceButton variant="primary" />}
   </>;

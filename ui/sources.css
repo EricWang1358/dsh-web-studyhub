@@ -17,7 +17,7 @@
        nothing above the list moves at any width (#1085). */
     .sources-toolbar { margin: 0 0 var(--space-3); }
     .sources-toolbar > .sources-filter { --sources-filter-end: calc(var(--sources-filter-count, 0px) + 2 * var(--space-1)); grid-column: 2; position: relative; min-width: 0; }
-    .sources-filter__input { width: 100%; min-height: 38px; }
+    .sources-filter__input { width: 100%; min-height: var(--control-h, 40px); }
     .sources-filter:has(> .sources-filter__state) > .sources-filter__input { padding-inline-end: var(--sources-filter-end); }
     /* One way to clear the filter: the × of 清除筛选 beside the count, not the browser's own × in the field as well. */
     .sources-filter__input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
@@ -43,7 +43,7 @@
     .source-group-head-row { display: flex; align-items: center; gap: var(--space-2); min-width: 0; border-bottom: 1px solid var(--line); margin-bottom: var(--space-1); }
     .source-group-head--in-row { flex: 1 1 auto; min-width: 0; margin-bottom: 0; border-bottom: 0; }
     .source-group-actions { display: flex; flex: 0 0 auto; align-items: center; gap: var(--space-1); }
-    .source-group-folder-icon { flex: none; color: var(--accent-text); }
+    .source-group-folder-icon { flex: none; color: var(--text-muted); }
     .source-group--drop { border-radius: var(--radius-sm); background: var(--bg-hover); box-shadow: 0 0 0 2px var(--accent-soft); }
     .source-group__empty { margin: var(--space-2) 0; padding: 0 var(--space-2); font-size: var(--fs-sm); }
     .source-course-extra { margin-inline-start: var(--space-1); vertical-align: baseline; }
@@ -97,7 +97,7 @@
     .source-doc__gap { text-decoration: underline dotted; text-underline-offset: 0.2em; }
     /* Inside the slot the badge keeps one line (ui/sources-page.css). */
     .source-doc__index > * { min-width: 0; max-width: 100%; }
-    .source-doc__icon { flex: none; margin-top: var(--space-half); color: var(--accent-text); }
+    .source-doc__icon { flex: none; margin-top: var(--space-half); color: var(--text-muted); }
     /* One line of buttons, each never narrower than its longest word: where they do not fit, a label breaks at a space (a zh label keeps its words whole), never
        inside a word, no button drops alone onto a line of its own, and a wrapped label's lines start beside its icon (text-wrap: pretty keeps the last word
        company without the wide balanced box that centred the words away from the icon). */
@@ -165,6 +165,8 @@
   @media (hover: hover) and (pointer: fine) {
     :is(.study-app, .study-seat) {
       .source-doc:hover { background: var(--bg-hover); }
+      .source-doc:hover .source-doc__icon,
+      .source-group-head:hover:not(:disabled) .source-group-folder-icon { color: var(--text-dim); }
     }
   }
   /* A pane too narrow for the words beside the course (.is-tight, ui/Sources.jsx TOOLS_TIGHT): the button is its icon; its name is still read out, and its hover
@@ -178,7 +180,7 @@
     .source-doc .source-main small.source-doc__facts--gap { max-width: none; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
     .source-doc__line > .source-doc__actions { grid-row: 3; grid-column: text-start / -1; justify-content: safe flex-end; margin-top: var(--space-2); }
     /* Here a row's actions take their own line under it: a hairline between rows says which row they belong to. */
-    .source-doc + .source-doc { border-top: 1px solid var(--line-soft); border-radius: 0; }
+    .source-doc + .source-doc { border-top: 1px solid var(--line-soft); }
     /* Narrow: a chapter row keeps 从这一章出题 at its right and breaks inside itself — the title gets a whole line (still one
        line, ellipsised), the size and mastery go on the line below. */
     .source-doc__chapters .source-doc__row { flex-wrap: wrap; row-gap: var(--space-half); }
