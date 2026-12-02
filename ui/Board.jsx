@@ -653,7 +653,7 @@ export default function Board({ state, library, today: todayProp, view: viewProp
   const editingCard = editing && board?.cards[editing.id];
   const message = originError || (board?.readOnly ? board.error : friendly(error, conflict));
   const colTracks = view && board
-    ? `${view.columns.map((_, at) => (collapsed.has(board.columns[at].id) ? "2.75rem" : "minmax(16rem, 1fr)")).join(" ")}${!readOnly ? " minmax(10.5rem, 13rem)" : ""}`
+    ? `${view.columns.map((_, at) => (collapsed.has(board.columns[at].id) ? "2.75rem" : "minmax(14.5rem, 1fr)")).join(" ")}${!readOnly ? " minmax(8.5rem, 10.5rem)" : ""}`
     : undefined;
   const tabItems = [
     {
