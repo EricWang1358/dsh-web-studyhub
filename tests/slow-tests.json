@@ -80,6 +80,7 @@
     "tests/generate-picker-sweep-browser.test.mjs",
     "tests/generate-picker-sweep-en-browser.test.mjs",
     "tests/generate-picker-word-boundaries-browser.test.mjs",
+    "tests/generate-polish-1972-browser.test.mjs",
     "tests/generate-polish-browser.test.mjs",
     "tests/generate-reach-browser.test.mjs",
     "tests/generate-short-browser.test.mjs",
