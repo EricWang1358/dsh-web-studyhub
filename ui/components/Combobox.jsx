@@ -1,12 +1,12 @@
-import React, { Suspense, forwardRef, lazy } from 'react';
+import React, { forwardRef } from 'react';
 import css from './select.css';
 import fieldCss from './fields.css';
 import { useComponentCss } from './css.js';
-import { TriggerShell } from './Select.jsx';
+import { TriggerShell, createLazyLoader, useLazyPopup } from './Select.jsx';
 
 /* Select with a search box, groups, a course/chapter tree and footer actions. Like Select, its popup code (Base UI) is a lazily loaded
-   chunk and the closed trigger is drawn at once. */
-const Impl = lazy(() => import('./combobox-impl.jsx'));
+   chunk and the closed trigger is drawn at once without fetching Base UI until the user activates it. */
+const loadComboboxImpl = createLazyLoader(() => import('./combobox-impl.jsx'));
 
 /**
  * options: as Select (options and groups), plus `level` (2 and up hangs an option under the one before it on a hairline, with aria-level),
@@ -26,12 +26,24 @@ export const Combobox = forwardRef(function Combobox(props, ref) {
   useComponentCss(fieldCss, 'study-fields');
   // The popup's props (onChange, actions, emptyText, ...) are taken out here; the closed shell has nothing to report.
   const { options = [], value, placeholder, valueLabel, disabled, invalid, required, className, name, variant, children, onChange, actions, emptyText, searchPlaceholder, label, popupClassName, ...rest } = props;
+  const { Impl, openOnLoad, setOpenOnLoad, handleClick, handleKeyDown, handleBlur, handlePointerDown } = useLazyPopup(loadComboboxImpl, {
+    disabled,
+    onClick: rest.onClick,
+    onKeyDown: rest.onKeyDown,
+    onBlur: rest.onBlur,
+    onPointerDown: rest.onPointerDown,
+  });
   return (
     <>
-      <Suspense fallback={<TriggerShell ref={ref} options={options} value={value} placeholder={placeholder} valueLabel={valueLabel} disabled={disabled} invalid={invalid}
-        required={required} className={className} variant={variant} aria-label={label} {...rest}>{variant === 'heading' ? <span className="sh-combobox__heading-text">{children}</span> : null}</TriggerShell>}>
-        <Impl ref={ref} {...props} name={undefined} />
-      </Suspense>
+      {Impl ? (
+        <Impl ref={ref} {...props} name={undefined} openOnLoad={openOnLoad} setOpenOnLoad={setOpenOnLoad} />
+      ) : (
+        <TriggerShell ref={ref} options={options} value={value} placeholder={placeholder} valueLabel={valueLabel} disabled={disabled} invalid={invalid}
+          required={required} className={className} variant={variant} aria-haspopup="dialog" aria-label={label} {...rest}
+          onClick={handleClick} onKeyDown={handleKeyDown} onBlur={handleBlur} onPointerDown={handlePointerDown} aria-busy={openOnLoad || rest['aria-busy']}>
+          {variant === 'heading' ? <span className="sh-combobox__heading-text">{children}</span> : null}
+        </TriggerShell>
+      )}
       {name !== undefined && <input type="hidden" name={name} value={value ?? ''} />}
     </>
   );

@@ -6,7 +6,7 @@ import { productionLogStripOptions } from './production-log-strip.mjs';
 import { uiBuildDefine } from './ui-build-marker.mjs';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const target = resolve(root, 'output/static-demo-site');
-const browserService = {
+export const browserService = {
   name: 'browser-study-service',
   setup(b) {
     b.onResolve({ filter: /(^|\/)store\.js$/ }, args => resolve(args.resolveDir, args.path) === resolve(root, 'lib/store.js')
@@ -39,6 +39,15 @@ const browserService = {
           `const EN_ONLY_RUNTIME_JS = ${JSON.stringify(mod.buildLessonTemplateRuntimeJs('en'))};`,
           `export function buildLessonTemplateRuntimeJs(language = 'zh') { return language === 'en' ? EN_ONLY_RUNTIME_JS : LESSON_TEMPLATE_RUNTIME_JS; }`,
         ].join('\n'),
+      };
+    });
+    b.onLoad({ filter: /[\\/]lib[\\/]companion-template[\\/]mathml\.js$/ }, async args => {
+      const code = await readFile(args.path, 'utf8');
+      const pattern = /import\s*\{\s*createRequire\s*\}\s*from\s*['"]node:module['"];\s*[\s\S]*?function\s+loadTemml\s*\(\)\s*\{[\s\S]*?\n\}/;
+      if (!pattern.test(code)) throw new Error('scripts/build-demo.mjs: failed to inline static temml in lib/companion-template/mathml.js');
+      return {
+        contents: code.replace(pattern, "import temml from 'temml';\nconst loadTemml = () => temml;"),
+        loader: 'js',
       };
     });
   },

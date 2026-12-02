@@ -1,4 +1,4 @@
-import React, { forwardRef, useMemo, useRef, useState } from 'react';
+import React, { forwardRef, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Combobox as Base } from '@base-ui/react/combobox';
 import { ui, uiFormat } from '../i18n.js';
 import { cx } from './css.js';
@@ -16,10 +16,18 @@ const keyed = (entries) => {
 };
 
 export default forwardRef(function ComboboxImpl({ options = [], value, onChange, placeholder, valueLabel, searchPlaceholder, emptyText, actions = [], variant = 'field', children, label,
-  disabled, invalid, required, className, popupClassName, name, ...rest }, ref) {
+  disabled, invalid, required, className, popupClassName, name, openOnLoad, setOpenOnLoad, ...rest }, ref) {
   const trigger = useRef(null);
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState(false);
+  useLayoutEffect(() => {
+    if (!openOnLoad) return;
+    setOpenOnLoad?.(false);
+    if (disabled) return;
+    trigger.current?.focus({ preventScroll: true });
+    setQuery('');
+    setOpen(true);
+  }, [openOnLoad, setOpenOnLoad, disabled]);
   usePopupScrollHold(open, trigger);
   const entries = useMemo(() => keyed(options), [options]);
   const all = useMemo(() => flattenOptions(entries), [entries]);

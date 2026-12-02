@@ -315,9 +315,10 @@ test("a write that copies a whole collection reads no shard files back (write bu
 });
 
 test("heavy dependencies are imported when used, not when the host starts (cold-start budget)", async () => {
-  // yaml (a legacy import), pdf-lib and pdfjs-dist (PDF import and chunking) cost ~100-560 ms each to load: a static import anywhere
-  // in lib/ would put that on every host start. The client bundle files (lib/client.*.js) are build output, not sources.
-  const heavy = ["yaml", "pdf-lib", "pdfjs-dist"];
+  // yaml (legacy import), pdf-lib/pdfjs-dist (PDF), temml (companion MathML), parse5 (HTML material import) and
+  // markdown-it cost ~30-560 ms each to load: a static import anywhere in lib/ would put that on every host start.
+  // The client bundle files (lib/client.*.js) are build output, not sources.
+  const heavy = ["yaml", "pdf-lib", "pdfjs-dist", "temml", "parse5", "markdown-it"];
   const offenders = [];
   const walk = async (dir) => {
     for (const entry of await readdir(dir, { withFileTypes: true })) {

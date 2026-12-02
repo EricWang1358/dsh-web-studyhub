@@ -2,6 +2,7 @@
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { basename } from 'node:path';
 import { build } from 'esbuild';
 import { launchChromium } from '../scripts/qa/browser.mjs';
 
@@ -28,8 +29,8 @@ async function open(t, { scale = '100', width = 1000, height = 900, reducedMotio
   await page.evaluate(name => window.mountScenario(name), scenario);
   await page.locator('#scene').waitFor();
   await page.evaluate(value => { document.getElementById('scene').dataset.uiScale = value; }, scale);
-  // The real trigger replaces the closed shell once the popup code has loaded.
-  await page.locator(scenario === 'ingest' || scenario === 'decks' ? 'button[role="combobox"][aria-haspopup="dialog"]' : '#fields .sh-select__valuebox').first().waitFor({ state: 'attached' });
+  // The closed TriggerShell renders immediately without eagerly fetching Base UI chunks.
+  await page.locator(scenario === 'ingest' || scenario === 'decks' ? 'button[role="combobox"][aria-haspopup="dialog"]' : '#fields button[role="combobox"]').first().waitFor({ state: 'attached' });
   return { page, errors };
 }
 const calls = page => page.evaluate(() => JSON.parse(JSON.stringify(window.calls)));
@@ -481,3 +482,154 @@ for (const width of [1280, 420]) {
     assert.deepEqual(errors, []);
   });
 }
+
+test('interaction-gated Base UI chunks: initial mount requests 0 impl chunks; focus, Escape in Dialog, blur cancel, and fetch-failure retry stay intact (#2050)', { skip: unavailable }, async t => {
+  const split = await build({
+    entryPoints: ['tests/helpers/select-harness.jsx'],
+    outdir: '/tmp/select-combobox-split-test',
+    entryNames: 'harness',
+    chunkNames: '[name]-[hash]',
+    bundle: true,
+    splitting: true,
+    write: false,
+    format: 'esm',
+    platform: 'browser',
+    loader: { '.css': 'text', '.jsx': 'jsx' },
+    define: { 'process.env.NODE_ENV': '"production"' },
+    logLevel: 'silent',
+  });
+  const files = new Map(split.outputFiles.map(file => [basename(file.path), file.text]));
+
+  async function mountSplitPage(subTest, routeController) {
+    const context = await browser.newContext({ viewport: { width: 1000, height: 900 }, locale: 'zh-CN' });
+    subTest.after(() => context.close());
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    const requested = [];
+
+    await page.route('https://studyhub.test/**', async route => {
+      const pathname = new URL(route.request().url()).pathname;
+      if (pathname === '/' || pathname === '/index.html') {
+        await route.fulfill({
+          contentType: 'text/html; charset=utf-8',
+          body: `<!doctype html><html><head><meta charset="utf-8"><style>${tokens}</style><style>${base}</style></head><body data-theme="dark"><div id="root"></div><script type="module" src="/chunks/harness.js"></script></body></html>`,
+        });
+        return;
+      }
+      const name = basename(pathname);
+      requested.push(name);
+      const decision = await routeController(name, requested);
+      if (decision === 'abort') { await route.abort('failed'); return; }
+      const body = files.get(name);
+      if (!body) { await route.abort(); return; }
+      await route.fulfill({ contentType: 'text/javascript; charset=utf-8', body });
+    });
+
+    await page.goto('https://studyhub.test/');
+    await page.waitForFunction(() => Boolean(window.harnessReady));
+    await page.evaluate(() => window.mountScenario());
+    await page.locator('#fields button[role="combobox"]').first().waitFor({ state: 'attached' });
+    await page.waitForTimeout(150);
+    return { page, errors, requested };
+  }
+
+  // (1) Zero chunks on mount, trigger keeps focus while loading, click/ArrowDown open cleanly.
+  const selectGate = Promise.withResolvers();
+  const comboboxGate = Promise.withResolvers();
+  const main = await mountSplitPage(t, async (name) => {
+    if (name.startsWith('select-impl-')) await selectGate.promise;
+    if (name.startsWith('combobox-impl-')) await comboboxGate.promise;
+  });
+
+  assert.deepEqual(
+    main.requested.filter(name => name.startsWith('select-impl-') || name.startsWith('combobox-impl-')),
+    [],
+    `initial mount must not fetch Base UI impl chunks, saw: ${main.requested.join(', ')}`,
+  );
+
+  const tone = main.page.getByRole('combobox', { name: '讲解口吻' });
+  await tone.click();
+  assert.equal(await tone.getAttribute('aria-busy'), 'true', 'loading Select trigger exposes aria-busy="true"');
+  assert.equal(await tone.evaluate(el => document.activeElement === el), true, 'Select trigger keeps focus while chunk is in flight');
+  assert.ok(main.requested.some(name => name.startsWith('select-impl-')), 'click starts loading select-impl chunk');
+  assert.equal(main.requested.some(name => name.startsWith('combobox-impl-')), false, 'combobox-impl stays unloaded');
+  selectGate.resolve();
+  await popup(main.page).waitFor();
+  assert.equal(await main.page.getByRole('option', { name: '专业' }).count(), 1);
+  await main.page.keyboard.press('Escape');
+  await popup(main.page).waitFor({ state: 'hidden' });
+
+  const course = main.page.getByRole('combobox', { name: '换课程' });
+  await course.focus();
+  await main.page.keyboard.press('ArrowDown');
+  assert.equal(await course.getAttribute('aria-busy'), 'true', 'loading Combobox trigger exposes aria-busy="true"');
+  assert.equal(await course.evaluate(el => document.activeElement === el), true, 'Combobox trigger keeps focus while chunk is in flight');
+  assert.ok(main.requested.some(name => name.startsWith('combobox-impl-')), 'ArrowDown starts loading combobox-impl chunk');
+  comboboxGate.resolve();
+  const search = main.page.getByPlaceholder('搜索课程或章节');
+  await search.waitFor();
+  assert.equal(await search.evaluate(el => document.activeElement === el), true, 'search input receives focus after lazy open');
+  assert.deepEqual(main.errors, []);
+
+  // (2) Escape inside Dialog during gated load cancels aria-busy without closing Dialog or opening later.
+  const dialogGate = Promise.withResolvers();
+  const dialogRun = await mountSplitPage(t, async (name) => {
+    if (name.startsWith('select-impl-')) await dialogGate.promise;
+  });
+  await dialogRun.page.getByRole('button', { name: '打开对话框' }).click();
+  const dialog = dialogRun.page.locator('dialog[open]');
+  await dialog.waitFor();
+  const dialogSelect = dialog.getByRole('combobox', { name: '对话框 Select' });
+  await dialogSelect.click();
+  assert.equal(await dialogSelect.getAttribute('aria-busy'), 'true');
+  assert.equal(await dialogSelect.evaluate(el => document.activeElement === el), true, 'dialog Select stays focused during gated load');
+  await dialogRun.page.keyboard.press('Escape');
+  assert.equal(await dialog.count(), 1, 'Escape during gated load must not close the enclosing Dialog');
+  assert.equal(await dialogSelect.getAttribute('aria-busy'), null, 'Escape clears aria-busy');
+  dialogGate.resolve();
+  await dialogRun.page.waitForTimeout(150);
+  assert.equal(await popup(dialogRun.page).count(), 0, 'resolved chunk must not open a stale popup after Escape');
+  assert.deepEqual(dialogRun.errors, []);
+
+  // (3) Blurring to another button during gated load prevents focus theft and stale popup on resolve.
+  const blurGate = Promise.withResolvers();
+  const blurRun = await mountSplitPage(t, async (name) => {
+    if (name.startsWith('select-impl-')) await blurGate.promise;
+  });
+  const blurSelect = blurRun.page.getByRole('combobox', { name: '讲解口吻' });
+  const otherBtn = blurRun.page.getByRole('button', { name: '布局', exact: true });
+  await blurSelect.click();
+  assert.equal(await blurSelect.getAttribute('aria-busy'), 'true');
+  await otherBtn.focus();
+  assert.equal(await blurSelect.getAttribute('aria-busy'), null, 'blur clears pending aria-busy');
+  blurGate.resolve();
+  await blurRun.page.waitForTimeout(150);
+  assert.equal(await popup(blurRun.page).count(), 0, 'resolved chunk must not open a stale popup after blur');
+  assert.equal(await otherBtn.evaluate(el => document.activeElement === el), true, 'resolved chunk must not steal focus from the other button');
+  assert.deepEqual(blurRun.errors, []);
+
+  // (4) Aborted chunk fetch resets aria-busy without crashing #root, and sibling dropdowns keep working cleanly.
+  const failRun = await mountSplitPage(t, async (name) => {
+    if (name.startsWith('select-impl-')) return 'abort';
+    return 'ok';
+  });
+  const beforeCount = await failRun.page.locator('button[role="combobox"]').count();
+  const failedSelect = failRun.page.getByRole('combobox', { name: '讲解口吻' });
+  await failedSelect.click();
+  await failRun.page.waitForFunction(() => {
+    const btn = document.querySelector('#fields button[role="combobox"]');
+    return btn && btn.getAttribute('aria-busy') !== 'true';
+  });
+  assert.equal(await failRun.page.locator('button[role="combobox"]').count(), beforeCount, 'chunk fetch failure must not unmount #root');
+  assert.equal(failRun.errors.length, 0, 'chunk fetch failure must not surface uncaught pageerror');
+  // Re-clicking after a failed fetch clears aria-busy again without crashing, and Combobox remains unaffected.
+  await failedSelect.click();
+  await failRun.page.waitForTimeout(150);
+  assert.equal(await failedSelect.getAttribute('aria-busy'), null, 're-click after failed fetch does not leave aria-busy stuck');
+  assert.equal(await failRun.page.locator('button[role="combobox"]').count(), beforeCount);
+  const healthyCombo = failRun.page.getByRole('combobox', { name: '换课程' });
+  await healthyCombo.click();
+  await failRun.page.getByPlaceholder('搜索课程或章节').waitFor();
+  assert.deepEqual(failRun.errors, []);
+});
