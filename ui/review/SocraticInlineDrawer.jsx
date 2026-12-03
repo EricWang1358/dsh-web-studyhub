@@ -213,7 +213,6 @@ const SocraticInlineDrawer = React.memo(function SocraticInlineDrawer({
     if (!retellMode) focusInputEnd(inputRef);
   };
 
-  const closeDrawer = () => onClose?.();
   const closeToQuestion = () => (onCloseToQuestion || onClose)?.();
 
   const canHint = !done && !revealed && (modelReady || (Boolean(conversation?.hasHint) && !turns.some((turn) => turn.kind === 'hint')));
@@ -240,11 +239,16 @@ const SocraticInlineDrawer = React.memo(function SocraticInlineDrawer({
       data-voice-setup={voice.setup ? '' : undefined}
       aria-label={ui('苏格拉底带学')}
       onKeyDown={(event) => {
-        if (event.key === 'Escape' && !isImeComposing(event)) {
+        if (
+          event.key === 'Escape' &&
+          !event.defaultPrevented &&
+          !isImeComposing(event) &&
+          !event.target?.closest?.('dialog, [role=dialog]')
+        ) {
           event.stopPropagation();
           // The voice setup guide goes first, as its 先不用语音 button would.
           if (voice.setup) voice.closeSetup();
-          else closeDrawer();
+          else closeToQuestion();
         }
       }}
     >
@@ -253,7 +257,7 @@ const SocraticInlineDrawer = React.memo(function SocraticInlineDrawer({
         <div className="socratic-inline__head-actions">
           <IconButton icon="copy" size="sm" label={ui('复制整段')} data-testid="socratic-copy-all" onClick={copyAll} />
           {talked && <IconButton icon="undo" size="sm" label={ui('重新开始')} lock={busy} onClick={() => setConfirmRestart(true)} />}
-          <IconButton icon="close" size="sm" label={ui('收起带学')} onClick={closeDrawer} />
+          <IconButton icon="close" size="sm" label={ui('收起带学')} onClick={closeToQuestion} />
         </div>
       </header>
 

@@ -155,6 +155,10 @@
     }
 
     .guided-study-card-view:focus { outline: none; }
+    .guided-study-card-view:focus-visible {
+      outline: 2px solid var(--accent-soft);
+      outline-offset: 2px;
+    }
 
     .guided-study-card-prompt {
       font-size: var(--fs-md);

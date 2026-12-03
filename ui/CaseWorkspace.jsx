@@ -65,11 +65,45 @@ export const ScenarioPanel = React.memo(function ScenarioPanel({ title, text, hi
   const [note, setNote] = useState("");
   const rootRef = useRef(null);
   const skipNoteBlurRef = useRef(false);
+  const focusRafRef = useRef(null);
+  const cancelPendingFocus = useCallback(() => {
+    if (focusRafRef.current != null && typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(focusRafRef.current);
+    }
+    focusRafRef.current = null;
+  }, []);
+  useEffect(() => cancelPendingFocus, [cancelPendingFocus]);
+  const scheduleFocus = (fn) => {
+    cancelPendingFocus();
+    focusRafRef.current = requestAnimationFrame(() => {
+      focusRafRef.current = null;
+      fn();
+    });
+  };
   const focusMark = (markId) => {
-    requestAnimationFrame(() => {
+    scheduleFocus(() => {
       const mark = [...(rootRef.current?.querySelectorAll("[data-highlight-id]") || [])]
         .find((el) => el.getAttribute("data-highlight-id") === markId);
       mark?.focus?.();
+    });
+  };
+  const focusAfterRemove = (removedId) => {
+    const marksBefore = [...(rootRef.current?.querySelectorAll("[data-highlight-id]") || [])];
+    const at = marksBefore.findIndex((el) => el.getAttribute("data-highlight-id") === removedId);
+    const nextMarkId = at >= 0
+      ? marksBefore.slice(at + 1).map((el) => el.getAttribute("data-highlight-id")).find((id) => id && id !== removedId)
+      : null;
+    const prevMarkId = at > 0
+      ? marksBefore.slice(0, at).reverse().map((el) => el.getAttribute("data-highlight-id")).find((id) => id && id !== removedId)
+      : null;
+    scheduleFocus(() => {
+      const remaining = [...(rootRef.current?.querySelectorAll("[data-highlight-id]") || [])];
+      const target = (nextMarkId && remaining.find((el) => el.getAttribute("data-highlight-id") === nextMarkId))
+        || (prevMarkId && remaining.find((el) => el.getAttribute("data-highlight-id") === prevMarkId))
+        || remaining.find((el) => el.getAttribute("data-highlight-id") !== removedId)
+        || rootRef.current?.querySelector(".case-pen")
+        || rootRef.current;
+      target?.focus?.({ preventScroll: true });
     });
   };
   const editable = !readOnly && typeof onChange === "function";
@@ -92,7 +126,7 @@ export const ScenarioPanel = React.memo(function ScenarioPanel({ title, text, hi
   const current = highlights.find((item) => item.id === active);
   useEffect(() => { setNote(current?.note || ""); }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
-    <section ref={rootRef} className={`case-scenario sh-paper-card sh-paper-card--snug ${className}`} aria-label={label || ui("案例原文")} {...rest}>
+    <section ref={rootRef} className={`case-scenario sh-paper-card sh-paper-card--snug ${className}`} tabIndex={-1} aria-label={label || ui("案例原文")} {...rest}>
       <header className="case-scenario__bar">
         <strong className="case-scenario__title">{title || ui("案例原文")}</strong>
         {editable && <div className="case-highlight-tools" role="toolbar" aria-label={ui("高亮工具")}>
@@ -116,7 +150,9 @@ export const ScenarioPanel = React.memo(function ScenarioPanel({ title, text, hi
                   {segmentParagraph(paragraph, own).map((piece, at) => {
                     if (!piece.id) return <React.Fragment key={at}>{piece.text}</React.Fragment>;
                     const markEl = <mark key={at} className={`case-hl hl-${piece.color}` + (piece.id === active ? " is-active" : "")}
-                      data-highlight-id={piece.id} tabIndex={editable || piece.note ? 0 : undefined} onClick={() => editable && setActive(piece.id)}
+                      data-highlight-id={piece.id} tabIndex={editable || piece.note ? 0 : undefined}
+                      role={editable ? "button" : undefined} aria-expanded={editable ? piece.id === active : undefined}
+                      onClick={() => editable && setActive(piece.id)}
                       onKeyDown={(event) => { if (editable && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); setActive(piece.id); } }}>{piece.text}</mark>;
                     return piece.note ? <Tooltip key={at} layer content={piece.note}>{markEl}</Tooltip> : markEl;
                   })}
@@ -150,8 +186,8 @@ export const ScenarioPanel = React.memo(function ScenarioPanel({ title, text, hi
                       if (skipNoteBlurRef.current) { skipNoteBlurRef.current = false; return; }
                       if ((current.note || "") !== note.trim()) onChange(annotateHighlight(highlights, current.id, note));
                     }} />
-                  <Button size="sm" variant="quiet" onClick={() => { onChange(removeHighlight(highlights, current.id)); setActive(null); }}>{ui("移除高亮")}</Button>
-                  <Button size="sm" variant="link" onClick={() => { if ((current.note || "") !== note.trim()) onChange(annotateHighlight(highlights, current.id, note)); setActive(null); }}>{ui("完成")}</Button>
+                  <Button size="sm" variant="quiet" onClick={() => { const markId = current.id; onChange(removeHighlight(highlights, markId)); setActive(null); focusAfterRemove(markId); }}>{ui("移除高亮")}</Button>
+                  <Button size="sm" variant="link" onClick={() => { const markId = current.id; if ((current.note || "") !== note.trim()) onChange(annotateHighlight(highlights, markId, note)); setActive(null); focusMark(markId); }}>{ui("完成")}</Button>
                 </div>}
               </div>
             </li>

@@ -20,6 +20,45 @@ import css from './book-toc.css';
 /** The most rows a 目录 draws whole; a book with more folds its chapters. */
 export const TOC_FOLD_ABOVE = 120;
 
+const TOC_FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+function isElementVisible(element) {
+  if (!element || element.hidden || element.getAttribute?.('aria-hidden') === 'true') return false;
+  if (element.closest?.('[hidden], [inert]')) return false;
+  const details = element.closest?.('details');
+  if (details && !details.open && !element.closest?.('summary')) return false;
+  if (typeof element.checkVisibility === 'function') return element.checkVisibility({ visibilityProperty: true });
+  if (typeof getComputedStyle === 'function') {
+    const style = getComputedStyle(element);
+    if (style?.display === 'none' || style?.visibility === 'hidden') return false;
+  }
+  return typeof element.getClientRects === 'function' ? element.getClientRects().length > 0 : true;
+}
+
+function hasBlockingOverlayOutside(root) {
+  if (typeof document === 'undefined' || !document.querySelectorAll) return false;
+  const selectors = 'dialog[open], [role=dialog]:not([hidden]):not([aria-hidden="true"]), .sh-menu:not([hidden]), .sh-popover:not([data-closed]):not([role="tooltip"]), .shortcut-sheet, .sh-confirm';
+  return [...document.querySelectorAll(selectors)].some((layer) => {
+    if (layer.getAttribute?.('role') === 'tooltip') return false;
+    if (root && layer.contains?.(root)) return false;
+    if (layer.closest?.('[hidden], [inert]') || layer.getAttribute?.('aria-hidden') === 'true') return false;
+    if (typeof layer.getClientRects === 'function') {
+      return layer.getClientRects().length > 0 || (layer.tagName === 'DIALOG' && layer.hasAttribute?.('open'));
+    }
+    return true;
+  });
+}
+
+function focusableInPanel(panelEl) {
+  if (!panelEl?.querySelectorAll) return [];
+  return [...panelEl.querySelectorAll(TOC_FOCUSABLE)].filter((element) => {
+    if (element.disabled || element.hasAttribute?.('disabled')) return false;
+    const rawTab = element.getAttribute?.('tabindex');
+    if (rawTab === '-1' || (typeof element.tabIndex === 'number' && element.tabIndex < 0)) return false;
+    return isElementVisible(element);
+  });
+}
+
 /** entries: [{ id, level, title, chapter }] (the book's own title left out); here: the heading id being read; onGo(id); opened: the chapters open when the 目录 folds (a Set; none: it does not),
     parents: the chapters with something to open, onToggle(chapter); hidden: the chapter folded over the heading being read, which takes its mark. */
 export const BookTocList = memo(function BookTocList({ entries, here, onGo, opened, parents, onToggle, hidden = null, gapMeta = null }) {
@@ -148,12 +187,44 @@ export default function BookToc({ entries, here, onGo, narrow, onClose, returnRe
     const row = panel.current?.querySelector('[aria-current="location"]');
     if (row) panel.current.scrollTop = row.offsetTop - panel.current.clientHeight / 2;
     // A tooltip of a row also hears this Esc (it hides itself); a dialog or overlay over the page keeps its own.
+    // Tab / Shift+Tab stays trapped within the narrow slide-over panel while no dialog or non-tooltip overlay is open above it.
     const press = event => {
-      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
-      if (event.target?.closest?.('dialog, [role="dialog"]')) return;
-      if (hasVisibleOverlayOutside(panel.current)) return;
-      event.preventDefault();
-      onClose();
+      if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+      if (event.target?.closest?.('dialog, [role=dialog]')) return;
+      if (event.key === 'Escape') {
+        if (hasVisibleOverlayOutside(panel.current)) return;
+        event.preventDefault();
+        onClose();
+        return;
+      }
+      if (event.key !== 'Tab' || event.altKey || event.ctrlKey || event.metaKey) return;
+      if (document.activeElement?.closest?.('dialog, [role=dialog]')) return;
+      if (hasBlockingOverlayOutside(panel.current)) return;
+      const root = panel.current;
+      if (!root) return;
+      const list = focusableInPanel(root);
+      if (list.length === 0) {
+        event.preventDefault();
+        root.focus?.({ preventScroll: true });
+        return;
+      }
+      const first = list[0];
+      const last = list[list.length - 1];
+      const active = document.activeElement;
+      if (active === root || !active || !root.contains(active)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus?.();
+        return;
+      }
+      if (event.shiftKey) {
+        if (active === first || (!list.includes(active) && typeof Node !== 'undefined' && (first.compareDocumentPosition(active) & Node.DOCUMENT_POSITION_PRECEDING))) {
+          event.preventDefault();
+          last.focus?.();
+        }
+      } else if (active === last || (!list.includes(active) && typeof Node !== 'undefined' && (last.compareDocumentPosition(active) & Node.DOCUMENT_POSITION_FOLLOWING))) {
+        event.preventDefault();
+        first.focus?.();
+      }
     };
     document.addEventListener('keydown', press);
     const back = returnRef?.current;

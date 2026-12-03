@@ -350,6 +350,7 @@ export default function CompanionBuildDialog({ modal, onClose }) {
           defaultOpen={modal?.tab === 'attach' || archetypeManual}
         >
           <SegmentedControl
+            label={ui('生成 / 挂载伴学课')}
             value={tab}
             onChange={setTab}
             options={[

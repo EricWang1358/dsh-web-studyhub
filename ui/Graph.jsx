@@ -604,7 +604,7 @@ export default function Graph({
               width={layout.width}
               height={layout.height}
               viewBox={`0 0 ${layout.width} ${layout.height}`}
-              role="img"
+              role="group"
               aria-label={mode === "path" ? ui("学习路径图") : ui("知识结构图")}
               onMouseLeave={() => setSpotlightId(null)}
             >

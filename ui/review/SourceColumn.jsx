@@ -79,6 +79,8 @@ const SourceColumn = React.forwardRef(function SourceColumn({ request, followKey
     requestAnimationFrame(() => tellWidth(widthNow()));
   };
   const wantFocus = React.useRef(false);
+  const wantRailFocus = React.useRef(false);
+  const railRef = React.useRef(null);
   const focusScroller = React.useCallback(() => {
     const scroller = asideRef.current?.querySelector(".reader-scroll");
     if (scroller) scroller.focus({ preventScroll: true });
@@ -87,6 +89,7 @@ const SourceColumn = React.forwardRef(function SourceColumn({ request, followKey
   React.useImperativeHandle(ref, () => ({
     focus() {
       if (state.collapsed) {
+        wantRailFocus.current = false;
         wantFocus.current = true;
         dispatch({ type: "expand" });
         return;
@@ -95,7 +98,14 @@ const SourceColumn = React.forwardRef(function SourceColumn({ request, followKey
     },
   }), [state.collapsed, focusScroller]);
   React.useEffect(() => {
-    if (collapsed || !wantFocus.current) return;
+    if (collapsed) {
+      if (!wantRailFocus.current) return;
+      wantRailFocus.current = false;
+      railRef.current?.focus?.({ preventScroll: true });
+      return;
+    }
+    wantRailFocus.current = false;
+    if (!wantFocus.current) return;
     wantFocus.current = false;
     focusScroller();
   }, [collapsed, focusScroller]);
@@ -164,7 +174,7 @@ const SourceColumn = React.forwardRef(function SourceColumn({ request, followKey
   return (
     <aside ref={asideRef} className="source-column" tabIndex={-1} data-own-keys="" data-collapsed={collapsed || undefined} aria-label={ui("对照资料")} onKeyDown={onKeyDown}>
       {collapsed ? (
-        <Button variant="quiet" className="source-column__rail" aria-label={ui("展开对照资料")} onClick={() => dispatch({ type: "expand" })}>
+        <Button ref={railRef} variant="quiet" className="source-column__rail" aria-label={ui("展开对照资料")} onClick={() => { wantRailFocus.current = false; wantFocus.current = true; dispatch({ type: "expand" }); }}>
           <span aria-hidden="true">{ui("资料")}</span>
         </Button>
       ) : (
@@ -187,7 +197,7 @@ const SourceColumn = React.forwardRef(function SourceColumn({ request, followKey
             </Tooltip>
           )}
           <Tooltip layer content={ui("收起资料栏（Esc 回题目）")}>
-            <IconButton icon="chevron" size="sm" label={ui("收起资料栏")} onClick={() => dispatch({ type: "collapse" })} />
+            <IconButton icon="chevron" size="sm" label={ui("收起资料栏")} onClick={() => { wantFocus.current = false; wantRailFocus.current = true; dispatch({ type: "collapse" }); }} />
           </Tooltip>
           <Tooltip layer content={ui("关闭资料栏（Esc 回题目）")}>
             <CloseButton label={ui("关闭资料栏")} onClick={onClose} />
