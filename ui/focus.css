@@ -19,12 +19,14 @@
     .course-route-bar { display: flex; gap: var(--space-1); height: 6px; }
     .course-route-bar > .course-route-stop { position: relative; min-width: 4px; border-radius: var(--radius-xs); overflow: hidden; background: var(--line); }
     .course-route-bar > .course-route-stop > i { position: absolute; inset: 0 auto 0 0; background: var(--ok); }
-    .course-route-bar > .course-route-stop.is-current > i, .course-route-bar > .course-route-stop.is-started > i { background: var(--accent); }
-    .course-route-bar > .course-route-stop.is-current { box-shadow: 0 0 0 1px var(--accent-soft); }
+    .course-route-bar > .course-route-stop.is-current > i { background: var(--text); }
+    .course-route-bar > .course-route-stop.is-started > i { background: var(--text-muted); }
+    .course-route-bar > .course-route-stop.is-current { box-shadow: 0 0 0 1px var(--text-muted); }
   }
   :where(.study-app, .study-seat) {
     .group-reminder { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4-5); margin: 0 0 var(--space-4-5); padding: var(--space-2-5) 0; font-size: var(--fs-md); line-height: 1.6; color: var(--text-dim); }
     .group-reminder-actions { display: inline-flex; align-items: center; gap: var(--space-3-5); }
+    .group-reminder-actions [data-hand-off] { --sh-link-ink: var(--text); }
     .merge-suggestions { margin: 0 0 var(--space-4-5); padding: var(--space-3-5) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg-surface); }
     .merge-suggestions-head, .merge-suggestion { display: flex; justify-content: space-between; align-items: center; gap: var(--space-4); }
     .merge-suggestion { padding: var(--space-3) 0; border-top: 1px solid var(--line-soft); }

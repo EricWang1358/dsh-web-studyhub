@@ -71,14 +71,14 @@ export default function TodayCard({ plan: built, todayLabel, guidance, onDismiss
               {plan.stageAdvance && (
                 <p className="today-stage-advance">
                   <span>{plan.stageAdvance.note}</span>
-                  <Button variant="link" size="sm" wrap lock={busy} onClick={advanceStage}>{plan.stageAdvance.label}</Button>
+                  <Button variant="link" size="sm" wrap className="sh-btn--ink" lock={busy} onClick={advanceStage}>{plan.stageAdvance.label}</Button>
                 </p>
               )}
               {plan.methodAlt && (
                 <p className="today-method-alt">
                   <span>{ui('也可以：')}</span>
                   <Tooltip layer content={plan.methodAlt.detail}>
-                    <Button variant="link" size="sm" lock={busy} onClick={() => openAlt(plan.methodAlt)}>{plan.methodAlt.title}</Button>
+                    <Button variant="link" size="sm" className="sh-btn--ink" lock={busy} onClick={() => openAlt(plan.methodAlt)}>{plan.methodAlt.title}</Button>
                   </Tooltip>
                 </p>
               )}
@@ -86,7 +86,7 @@ export default function TodayCard({ plan: built, todayLabel, guidance, onDismiss
                 <p className="today-pick-pages">
                   <span>{plan.pickPages.note}</span>
                   <Tooltip layer content={plan.pickPages.detail}>
-                    <Button variant="link" size="sm" wrap lock={busy} onClick={plan.pickPages.run}>{plan.pickPages.label}</Button>
+                    <Button variant="link" size="sm" wrap className="sh-btn--ink" lock={busy} onClick={plan.pickPages.run}>{plan.pickPages.label}</Button>
                   </Tooltip>
                 </p>
               )}
@@ -97,7 +97,7 @@ export default function TodayCard({ plan: built, todayLabel, guidance, onDismiss
               {setup && <RoundSetup data={setup.data} context={setup.context} chapterRefs={setup.chapterRefs} onStart={setup.start} className="today-setup" />}
             </div>}
           </>}
-          {!loading && (guidance || showingProposal) && <div className="today-dismiss">
+          {!loading && (guidance || showingProposal) && <div className="today-dismiss sh-flush-row">
             <Button variant="quiet" size="sm" className="today-dismiss__button" lock={busy || !!planBusy} data-usage="home.next-later" data-next-dismiss onClick={restoreAfter(onDismiss)}>{ui('今天先不')}</Button>
           </div>}
         </div>

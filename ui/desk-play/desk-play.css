@@ -17,19 +17,16 @@
     .desk-play-collapsed {
       display: flex;
       justify-content: flex-end;
-      margin: calc(var(--space-5) * -1) 0 var(--space-5);
+      margin: 0 0 var(--space-3);
     }
 
     .desk-play {
       display: flex;
       flex-direction: column;
-      gap: var(--space-3-5);
-      margin: calc(var(--space-5) * -1) 0 var(--space-6);
-      padding: var(--space-3) var(--space-4);
-      border: 1px solid var(--line-soft);
-      border-radius: var(--radius);
-      background: var(--bg-surface);
-      box-shadow: var(--shadow-panel);
+      gap: var(--space-3);
+      margin: 0 0 var(--space-3-5);
+      padding: var(--space-2-5) 0;
+      border-top: 1px solid var(--line-soft);
     }
 
     .desk-play__bar {
@@ -53,9 +50,6 @@
       flex: none;
       width: 44px;
       height: 44px;
-      border: 1px solid var(--line);
-      border-radius: var(--radius-sm);
-      background: var(--bg-sunken);
       transition: transform var(--dur) var(--ease-out), opacity var(--dur-fast) var(--ease);
     }
 

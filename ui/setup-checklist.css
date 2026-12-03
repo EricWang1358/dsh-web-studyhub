@@ -6,12 +6,12 @@
 
 @layer study.features {
   :is(.study-app, .study-seat) {
-    .setup-card,
     .setup-chip,
     .setup-done {
-      margin: 0 0 var(--space-5);
+      margin: 0 0 var(--space-3);
     }
     .setup-card {
+      margin: 0 0 var(--space-4);
       padding: var(--space-4) var(--space-5) var(--space-3);
       border: 1px solid var(--line);
       border-radius: var(--radius);

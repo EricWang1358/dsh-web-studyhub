@@ -23,7 +23,7 @@ function DeskMastery({ mastery, onOpenMasteryMap }) {
       <span className="desk-mastery-value">{typeof primary.value === 'number' && Number.isFinite(primary.value) ? <LetterpressNumber value={primary.value} /> : primary.value}<small>%</small></span>
       <Tooltip layer content={title}><span className="desk-mastery-label" tabIndex={0}>{ui(TERMS.mastery.label)}</span></Tooltip>
       <MasteryBar node={primary.node} />
-      {onOpenMasteryMap && <Button variant="link" size="sm" iconEnd="arrow-right" data-tour="home-graph" onClick={onOpenMasteryMap}>{ui('图谱')}</Button>}
+      {onOpenMasteryMap && <Button variant="link" size="sm" iconEnd="arrow-right" className="sh-btn--ink" data-tour="home-graph" onClick={onOpenMasteryMap}>{ui('图谱')}</Button>}
       {others && whole && <span className="desk-mastery-all"><Tooltip layer content={uiFormat('全部课程合计 {0} 题', [whole.cards])}><span tabIndex={0}>{ui('所有课程')}{' '}<strong>{whole.value}%</strong></span></Tooltip></span>}
     </div>
   );
