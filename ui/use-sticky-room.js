@@ -11,8 +11,11 @@ export function useStickyRoom(variable, owner = ".study-app, .study-seat") {
     const measure = () => { const next = `${Math.ceil(element.offsetHeight)}px`; if (box.style.getPropertyValue(variable) !== next) box.style.setProperty(variable, next); };
     measure();
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
-    // offsetHeight is border-box; observe border-box so data-stuck padding/border updates re-measure (#2069).
-    observer?.observe(element, { box: "border-box" });
+    if (observer) {
+      // offsetHeight is border-box; observing default content-box misses border/padding-only toggles (e.g. [data-stuck] border-top and --sticky-under, #2069).
+      try { observer.observe(element, { box: "border-box" }); }
+      catch { observer.observe(element); }
+    }
     stop.current = () => { observer?.disconnect(); box.style.removeProperty(variable); };
   }, [variable, owner]);
 }

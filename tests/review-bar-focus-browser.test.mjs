@@ -84,6 +84,12 @@ test('a control under the stuck answer bar comes clear of the bar when it takes 
 
   await page.evaluate(() => window.showQuestion(true));
   await page.locator('.question-area[data-bar-stuck="true"]').waitFor();
+  await page.locator('.review-sticky-bar[data-stuck]').waitFor();
+  // [data-stuck] adds border-top and padding-bottom (--sticky-under) without changing content-box; --review-bar-room must track border-box offsetHeight (#2069).
+  await page.waitForFunction(() => {
+    const area = document.querySelector('.question-area'), bar = area.querySelector('.review-sticky-bar');
+    return parseFloat(area.style.getPropertyValue('--review-bar-room')) === bar.offsetHeight;
+  }, undefined, { timeout: 5000 });
   const stuck = await page.evaluate(() => {
     const bar = document.querySelector('.review-sticky-bar'), app = document.querySelector('.study-app');
     return { position: getComputedStyle(bar).position, gap: Math.abs(bar.getBoundingClientRect().bottom - app.getBoundingClientRect().bottom), scrolls: app.scrollHeight > app.clientHeight + 100,
@@ -93,6 +99,42 @@ test('a control under the stuck answer bar comes clear of the bar when it takes 
   assert.ok(stuck.gap <= 1, `the bar sits on the bottom edge of the page (${stuck.gap})`);
   assert.ok(stuck.scrolls, 'the answered question is longer than the window');
   assert.equal(stuck.padding, 'auto', 'the answer did not change the page scroller\'s scroll-padding (that restyled the whole page)');
+
+  // Changing --sticky-under or toggling data-stuck alters only border/padding (not content-box); --review-bar-room must stay synced with offsetHeight both ways (#2069).
+  const borderBoxSync = await page.evaluate(() => {
+    const bar = document.querySelector('.review-sticky-bar');
+    const style = getComputedStyle(bar);
+    const contentHeight = bar.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+    const prevUnder = bar.style.getPropertyValue('--sticky-under');
+    bar.style.setProperty('--sticky-under', '24px');
+    return { prevUnder, contentHeightBefore: contentHeight, heightAfterUnder: bar.offsetHeight };
+  });
+  await page.waitForFunction((expected) => {
+    const area = document.querySelector('.question-area'), bar = area.querySelector('.review-sticky-bar');
+    return bar.offsetHeight === expected && parseFloat(area.style.getPropertyValue('--review-bar-room')) === expected;
+  }, borderBoxSync.heightAfterUnder, { timeout: 5000 });
+  const afterUnder = await page.evaluate(() => {
+    const bar = document.querySelector('.review-sticky-bar');
+    const style = getComputedStyle(bar);
+    const contentHeight = bar.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+    bar.removeAttribute('data-stuck');
+    return { contentHeightAfter: contentHeight, heightUnstuck: bar.offsetHeight };
+  });
+  assert.equal(afterUnder.contentHeightAfter, borderBoxSync.contentHeightBefore, 'padding-bottom change kept content-box height unchanged');
+  await page.waitForFunction((expected) => {
+    const area = document.querySelector('.question-area'), bar = area.querySelector('.review-sticky-bar');
+    return bar.offsetHeight === expected && parseFloat(area.style.getPropertyValue('--review-bar-room')) === expected;
+  }, afterUnder.heightUnstuck, { timeout: 5000 });
+  const restuckHeight = await page.evaluate((prevUnder) => {
+    const bar = document.querySelector('.review-sticky-bar');
+    bar.style.setProperty('--sticky-under', prevUnder);
+    bar.setAttribute('data-stuck', '');
+    return bar.offsetHeight;
+  }, borderBoxSync.prevUnder);
+  await page.waitForFunction((expected) => {
+    const area = document.querySelector('.question-area'), bar = area.querySelector('.review-sticky-bar');
+    return bar.offsetHeight === expected && parseFloat(area.style.getPropertyValue('--review-bar-room')) === expected;
+  }, restuckHeight, { timeout: 5000 });
 
   const kept = await focusUnderBar(page);
   assert.ok(kept.found, `a control can be put under the bar (${JSON.stringify(kept)})`);

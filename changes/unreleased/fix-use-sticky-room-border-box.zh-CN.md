@@ -1,0 +1,1 @@
+- **完善吸底操作栏 border-box 高度监听回退并补充回归测试（#2069）。** 为 `useStickyRoom` 的 `ResizeObserver.observe(element, { box: "border-box" })` 增加优雅回退（引擎不支持选项参数时自动降级调用 `observe(element)`），并补充单元测试与 Chromium 浏览器回归测试，验证 `[data-stuck]` 切换 `border-top` 或 `--sticky-under` 底部内边距且内容盒高度不变时，`--review-bar-room` 始终与 `offsetHeight` 同步。未验证：Safari/WebKit 与 Firefox 实机浏览器以及全仓库测试套件（`npm test`）。
