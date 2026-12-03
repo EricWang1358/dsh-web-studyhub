@@ -16,6 +16,7 @@ import { readText, writeText } from './storage.js';
 import { peekQuery, useHostQuery } from './host-query.js';
 import { useLiveEffect } from './use-async.js';
 import { useScrollEdges } from './components/use-scroll-edges.js';
+import { normalizeThrownError } from './runtime-errors.js';
 
 /* App names the file of an export with this; it lives in its own module so the page does not load the backup section for it. */
 export { backupFileName } from './settings/backup-name.js';
@@ -65,13 +66,18 @@ export function SettingsNav({ available, active, missing, onSelect }) {
 }
 
 /** One pane, loaded on demand: a quiet loading line while its module arrives, and a retry if it cannot be loaded. */
-class PaneBoundary extends React.Component {
-  state = { error: null, Pane: this.props.category.Component };
-  static getDerivedStateFromError(error) { return { error }; }
-  retry = () => this.setState({ error: null, Pane: lazy(this.props.category.load) });
+export class PaneBoundary extends React.Component {
+  state = { hasError: false, error: null, Pane: this.props.category.Component };
+  static getDerivedStateFromError(error) {
+    return { hasError: true, error: normalizeThrownError(error).error };
+  }
+  componentDidCatch(error, info) {
+    console.error('[study-workspace] settings pane render failed:', error, info);
+  }
+  retry = () => this.setState({ hasError: false, error: null, Pane: lazy(this.props.category.load) });
   render() {
-    if (this.state.error) return <CrashFallback error={this.state.error} title={ui('这个页面没能打开')} retryLabel={ui('重新加载')} onRetry={this.retry} />;
-    const { Pane } = this.state;
+    const { hasError, error, Pane } = this.state;
+    if (hasError || error) return <CrashFallback error={error ?? normalizeThrownError(error).error} title={ui('这个页面没能打开')} retryLabel={ui('重新加载')} onRetry={this.retry} />;
     return <Suspense fallback={<LoadingState />}><Pane {...this.props.services} /></Suspense>;
   }
 }

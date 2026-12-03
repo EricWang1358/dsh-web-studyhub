@@ -28,8 +28,11 @@ test('the local preview names itself StudyHub and declares preview capabilities'
     assert.equal(globalThis.document.title, 'StudyHub');
     assert.equal(globalThis.__mounted.length, 1);
     const { element } = globalThis.__mounted[0];
-    assert.deepEqual(element.props.host.capabilities, { edition: 'preview', chat: false, agentTasks: false, landing: false });
-    assert.equal(typeof element.props.call, 'function');
+    assert.equal(element.type?.name, 'StudyBoundary');
+    assert.equal(element.props.scope, 'standalone');
+    const app = element.props.children;
+    assert.deepEqual(app.props.host.capabilities, { edition: 'preview', chat: false, agentTasks: false, landing: false });
+    assert.equal(typeof app.props.call, 'function');
   } finally {
     for (const key of Object.keys(saved)) saved[key] === undefined ? delete globalThis[key] : globalThis[key] = saved[key];
   }
