@@ -1,5 +1,6 @@
 import React from "react";
 import { browserStorage } from "./storage.js";
+import { logError } from "./diagnostic-log.js";
 import { HostBootFallback, HostSlotBoundary, StudyHubBrandGlyph } from "./components/HostBootShell.jsx";
 
 export const inject = ["slots", "locale"];
@@ -328,10 +329,13 @@ export function apply(ctx) {
       return () => clearTimeout(timer);
     }, "studyhub first-run landing");
   } catch (error) {
-    try {
-      console.error("StudyHub: host activation degraded without blocking DSH boot", error);
-    } catch {
-      /* never fail host activation */
-    }
+    let errorRequestId;
+    try { errorRequestId = error?.requestId; } catch { errorRequestId = undefined; }
+    logError({
+      module: "ui/host",
+      requestId: errorRequestId,
+      message: "StudyHub: host activation degraded without blocking DSH boot",
+      error,
+    });
   }
 }

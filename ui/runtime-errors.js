@@ -1,6 +1,8 @@
 /* Shared browser/runtime error formatting, normalization, noise filtering, host isolation,
    and window listener guard (#2006). Pure ui/ module: zero lib/ imports and safe in plain Node. */
 
+import { logError } from './diagnostic-log.js';
+
 export const DEFAULT_DETAIL_LIMIT = 2000;
 export const DEFAULT_DEDUPE_MS = 3000;
 
@@ -345,7 +347,8 @@ export function installRuntimeErrorGuard({
       }
     }
 
-    const record = normalizeThrownError(extractEventPayload(source, event));
+    const rawPayload = extractEventPayload(source, event);
+    const record = normalizeThrownError(rawPayload);
     const ts = now();
     const fingerprint = `${source}:${record.name}:${record.detail}`;
 
@@ -356,11 +359,18 @@ export function installRuntimeErrorGuard({
       pruneRecent(ts);
     }
 
+    const emitLog = (line, logRecord) => logger?.error?.(line, logRecord);
+
     handling = true;
     try {
-      try {
-        logger?.error?.(`[study-runtime] ${source}:`, record.error);
-      } catch { /* logging must never break error handling */ }
+      logError({
+        module: 'ui/runtime-errors',
+        requestId: safeProp(rawPayload, 'requestId') || safeProp(record.error, 'requestId'),
+        message: `[study-runtime] ${source}:`,
+        error: record.error,
+        meta: { source, scope },
+        logger: emitLog,
+      });
       onError?.({
         ...record,
         source,
@@ -368,9 +378,14 @@ export function installRuntimeErrorGuard({
         timestamp: ts,
       });
     } catch (handlerError) {
-      try {
-        logger?.error?.('[study-runtime] error handler failed:', handlerError);
-      } catch { /* ignore */ }
+      logError({
+        module: 'ui/runtime-errors',
+        requestId: safeProp(handlerError, 'requestId'),
+        message: '[study-runtime] error handler failed:',
+        error: handlerError,
+        meta: { source, scope },
+        logger: emitLog,
+      });
     } finally {
       handling = false;
     }

@@ -4,6 +4,7 @@ import { copyFile, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 
 import { basename, relative, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { hostReact, shimJsxRuntime } from './host-react.mjs';
+import { productionLogStripOptions } from './production-log-strip.mjs';
 import { uiBuildDefine } from './ui-build-marker.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -34,7 +35,7 @@ async function scanSources(base) {
   }
   await walk(resolve(base, 'ui'), false);
   await walk(libDir, true);
-  for (const file of ['scripts/build.mjs', 'scripts/host-react.mjs', 'scripts/ui-build-marker.mjs', 'package.json', 'package-lock.json']) {
+  for (const file of ['scripts/build.mjs', 'scripts/host-react.mjs', 'scripts/production-log-strip.mjs', 'scripts/ui-build-marker.mjs', 'package.json', 'package-lock.json']) {
     await hashFile(hash, base, resolve(base, file), { optional: true });
   }
   return { hash, libFiles };
@@ -110,16 +111,22 @@ export const stylesheetsAsText = {
   },
 };
 
-/* Inline browserStorage from ui/storage.js into client.js (#630, #115) so ui/host.jsx uses the single storage module without
-   creating a shared static chunk import on client.js. */
-const hostEntry = resolve(root, 'ui/host.jsx'), storageModule = resolve(root, 'ui/storage.js');
+/* Inline browserStorage from ui/storage.js and logError from ui/diagnostic-log.js into client.js (#630, #115, #2005)
+   so ui/host.jsx uses the single shared UI helpers without creating a shared static chunk import on client.js. */
+const hostEntry = resolve(root, 'ui/host.jsx');
+const hostInlineModules = new Map([
+  ['./storage.js', resolve(root, 'ui/storage.js')],
+  ['./diagnostic-log.js', resolve(root, 'ui/diagnostic-log.js')],
+]);
 const entryStorageInline = {
   name: 'entry-storage-inline',
   setup(build) {
-    build.onResolve({ filter: /^\.\/storage\.js$/ }, args =>
-      args.importer === hostEntry && resolve(args.resolveDir, args.path) === storageModule
-        ? { path: storageModule, namespace: 'entry-storage-inline' }
-        : undefined);
+    build.onResolve({ filter: /^\.\/(?:storage|diagnostic-log)\.js$/ }, args => {
+      const target = hostInlineModules.get(args.path);
+      return args.importer === hostEntry && target && resolve(args.resolveDir, args.path) === target
+        ? { path: target, namespace: 'entry-storage-inline' }
+        : undefined;
+    });
     build.onLoad({ filter: /.*/, namespace: 'entry-storage-inline' }, async args => ({
       loader: 'js', resolveDir: resolve(root, 'ui'), contents: await readFile(args.path, 'utf8'),
     }));
@@ -160,6 +167,7 @@ export async function buildHostClient({ outdir = resolve(root, 'lib'), write = t
     write: false, metafile: true, format: 'esm', platform: 'browser',
     plugins: [hostReact, englishOnDemand, entryStorageInline, stylesheetsAsText], jsx: 'transform',
     define: uiBuildDefine(version),
+    ...productionLogStripOptions(true),
     minify: true, logLevel: 'silent',
   });
   const outputs = new Map(Object.entries(result.metafile.outputs).map(([path, output]) => [basename(path), output]));
@@ -236,6 +244,7 @@ export async function buildPreview({ outdir = resolve(root, 'dist'), write = tru
       absWorkingDir: root, entryPoints: ['ui/dev.jsx'], plugins: [shimJsxRuntime],
       bundle: true, outdir: targetDir, write: false, entryNames: 'app', platform: 'browser',
       format: 'iife', loader: { '.css': 'css' }, minify: production && !readable,
+      ...productionLogStripOptions(production),
       define: { ...uiBuildDefine(version), ...(production ? { 'process.env.NODE_ENV': '"production"' } : {}) },
     });
     files = built.outputFiles.map(file => ({ name: basename(file.path), text: file.text }));
