@@ -102,7 +102,10 @@
       font-size: var(--fs-lg);
     }
     .wb-recs-spacer { width: var(--control-h-sm, 32px); height: var(--control-h-sm, 32px); }
-    .wb-recs-status { grid-column: 2; min-width: 0; margin: 0; font-size: var(--fs-sm); }
+    .wb-recs-status { grid-column: 2; min-width: 0; margin: 0; font-size: var(--fs-sm);
+      /* One line always: the text changes from loading to found, so letting it wrap would
+         change the bar's height on the narrow layout (idle text fits, the found text does not). */
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .wb-recs-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); min-width: 0; }
     .wb-recs-body > p { margin: 0; font-size: var(--fs-md); }
     .wb-recs-body > .wb-recs-body__more { justify-self: start; }
