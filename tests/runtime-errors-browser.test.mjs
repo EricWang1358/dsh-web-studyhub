@@ -32,7 +32,7 @@ test('StudyBoundary real-browser failure paths: render crash, falsy throw, unhan
 
     function Workspace() {
       const [draft, setDraft] = useState('unsaved note');
-      React.useEffect(() => { window.workspaceMounts += 1; }, []);
+      React.useLayoutEffect(() => { window.workspaceMounts += 1; }, []);
       if (window.crashMode === 'error') throw new TypeError('render-boom-token');
       if (window.crashMode === 'null') throw null;
       return (
@@ -57,15 +57,17 @@ test('StudyBoundary real-browser failure paths: render crash, falsy throw, unhan
       useComponentCss(globalCss, 'study-globals');
       const [scope, setScope] = useState('standalone');
       const [mounted, setMounted] = useState(true);
-      const [, setTick] = useState(0);
+      const [tick, setTick] = useState(0);
       window.rerender = () => setTick(n => n + 1);
       window.setScope = setScope;
       window.setMounted = setMounted;
       if (!mounted) return <div id="unmounted-shell">unmounted</div>;
       return (
-        <StudyBoundary scope={scope}>
-          <Workspace />
-        </StudyBoundary>
+        <div data-scope={scope} data-render-tick={tick} style={{ height: '100%' }}>
+          <StudyBoundary scope={scope}>
+            <Workspace />
+          </StudyBoundary>
+        </div>
       );
     }
 
@@ -132,6 +134,7 @@ test('StudyBoundary real-browser failure paths: render crash, falsy throw, unhan
   await notice.locator('details[open] .sh-crash__raw').waitFor();
   assert.match(await notice.locator('details[open] .sh-crash__raw').textContent(), /async-reject-token/);
   await notice.getByRole('button', { name: '关闭错误' }).click();
+  await notice.waitFor({ state: 'detached' });
   assert.equal(await notice.count(), 0);
   assert.equal(await page.locator('#draft-input').inputValue(), 'keep my edits');
 
@@ -142,6 +145,7 @@ test('StudyBoundary real-browser failure paths: render crash, falsy throw, unhan
   await notice.locator('details[open] .sh-crash__raw').waitFor();
   assert.match(await notice.locator('details[open] .sh-crash__raw').textContent(), /502/);
   await notice.getByRole('button', { name: '关闭错误' }).click();
+  await notice.waitFor({ state: 'detached' });
   assert.equal(await notice.count(), 0);
 
   // (d) Uncaught window error -> user-facing role="alert"
@@ -151,19 +155,26 @@ test('StudyBoundary real-browser failure paths: render crash, falsy throw, unhan
   await notice.locator('details[open] .sh-crash__raw').waitFor();
   assert.match(await notice.locator('details[open] .sh-crash__raw').textContent(), /async-window-token/);
   await notice.getByRole('button', { name: '关闭错误' }).click();
+  await notice.waitFor({ state: 'detached' });
   assert.equal(await notice.count(), 0);
 
   // (e) scope="host" ignores unrelated host errors, captures StudyHub-owned errors without blanking workspace, and cleans up on unmount
   await page.evaluate(() => { window.setScope('host'); });
-  await page.evaluate(() => {
+  await page.locator('[data-scope="host"]').waitFor();
+  const nextTick = await page.evaluate(() => {
+    const currentTick = Number(document.querySelector('[data-scope="host"]')?.dataset.renderTick || 0);
+    const hostError = new Error('Unrelated DSH host error');
+    hostError.stack = 'Error: Unrelated DSH host error\n    at boot (https://dsh.local/assets/host-main.js:10:4)';
     window.dispatchEvent(new ErrorEvent('error', {
       message: 'Unrelated DSH host error',
       filename: 'https://dsh.local/assets/host-main.js',
       lineno: 10,
-      error: new Error('Unrelated DSH host error'),
+      error: hostError,
     }));
+    window.rerender();
+    return currentTick + 1;
   });
-  await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 60)));
+  await page.locator(`[data-scope="host"][data-render-tick="${nextTick}"]`).waitFor();
   assert.equal(await notice.count(), 0, 'host scope must ignore unrelated DSH host errors');
 
   await page.evaluate(() => {
@@ -182,6 +193,7 @@ test('StudyBoundary real-browser failure paths: render crash, falsy throw, unhan
   assert.equal(hostLayout.firstAppId, 'live-workspace', 'host-scoped runtime notice must not hijack .study-app query');
   assert.equal(await page.evaluate(() => window.lastOwnedDefaultPrevented), true, 'host scope prevents default on StudyHub-owned rejection');
   await notice.getByRole('button', { name: '关闭错误' }).click();
+  await notice.waitFor({ state: 'detached' });
   assert.equal(await notice.count(), 0);
 
   // Unmount removes listeners cleanly
