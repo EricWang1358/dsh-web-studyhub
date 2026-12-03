@@ -4,6 +4,7 @@ import { seedDemo } from './seed.js';
 
 export const STORAGE_KEY = 'daily-flashcard-demo-v1';
 export const LATEST_VERSION = 3, SHARD_FORMAT = 'study-sharded';
+export const isStoreShared = () => false;
 const fields = ['sources','decks','drafts','attempts','runs','oralRuns','teaching','coach','feedback','prepared','inbox','skeletons','topicGroups','notes','workflowTemplates','workflowSessions'];
 export function initialState() {
   const now = new Date().toISOString();

@@ -126,7 +126,9 @@ export const createUserMessage = unavailable;
 const unavailableAsync = async () => unavailable();
 export const open = unavailableAsync, readdir = unavailableAsync, stat = unavailableAsync, lstat = unavailableAsync, readFile = unavailableAsync, realpath = unavailableAsync;
 export const access = unavailableAsync, chmod = unavailableAsync, cp = unavailableAsync, rmdir = unavailableAsync, statfs = unavailableAsync, unlink = unavailableAsync;
-export const createReadStream = unavailable, createWriteStream = unavailable, spawn = unavailable, openPdfDocument = unavailableAsync, getDocument = unavailable, TextLayer = unavailable;
+export const createReadStream = unavailable, createWriteStream = unavailable, spawn = unavailable, openPdfDocument = unavailableAsync, loadPdfjs = unavailableAsync, getDocument = unavailable, TextLayer = unavailable;
+export class LocalPdfDataFactory { async fetch() { return unavailable(); } }
+export const PDFDocument = { load: unavailableAsync, create: unavailableAsync };
 export const createRequire = () => unavailable, watch = unavailable;
 export const WorkerMessageHandler = {};
 export const readFileSync = p => String(p).includes('package.json') ? '{"version":"4.11.0"}' : unavailable();
@@ -165,4 +167,17 @@ export const relative = (a,b) => b;
 export const resolve = (...parts) => parts.filter(Boolean).join('/').replace(/\/+/g, '/');
 export const sep = '/';
 export const win32 = { basename };
-export default { join, basename, dirname, extname, isAbsolute, relative, resolve, sep, win32, request: unavailable };
+export const fileURLToPath = input => {
+  if (input instanceof URL) return decodeURIComponent(input.pathname);
+  const raw = String(input ?? '');
+  if (/^[a-z][a-z\d+.-]*:/i.test(raw)) {
+    try { return decodeURIComponent(new URL(raw).pathname); } catch { /* fall through */ }
+  }
+  return raw;
+};
+export const pathToFileURL = p => {
+  const raw = String(p ?? '').replaceAll('\\', '/');
+  const normalized = raw.startsWith('/') ? raw : `/${raw}`;
+  return new URL(`file://${normalized.split('/').map(encodeURIComponent).join('/')}`);
+};
+export default { join, basename, dirname, extname, isAbsolute, relative, resolve, sep, win32, fileURLToPath, pathToFileURL, request: unavailable };
