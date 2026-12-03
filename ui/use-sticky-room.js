@@ -11,7 +11,8 @@ export function useStickyRoom(variable, owner = ".study-app, .study-seat") {
     const measure = () => { const next = `${Math.ceil(element.offsetHeight)}px`; if (box.style.getPropertyValue(variable) !== next) box.style.setProperty(variable, next); };
     measure();
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
-    observer?.observe(element);
+    // offsetHeight is border-box; observe border-box so data-stuck padding/border updates re-measure (#2069).
+    observer?.observe(element, { box: "border-box" });
     stop.current = () => { observer?.disconnect(); box.style.removeProperty(variable); };
   }, [variable, owner]);
 }
