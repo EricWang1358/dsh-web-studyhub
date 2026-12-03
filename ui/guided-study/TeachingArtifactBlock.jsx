@@ -35,7 +35,7 @@ export function TeachingArtifactBlock({ artifact, onAnchorClick }) {
         <div className="teaching-artifact-header-meta">
           {artifact.topic && <span className="teaching-artifact-topic">{artifact.topic}</span>}
           {collapsible && (
-            <Button variant="quiet" size="sm" onClick={() => setCollapsed((current) => !current)}>
+            <Button variant="quiet" size="sm" aria-expanded={!collapsed} onClick={() => setCollapsed((current) => !current)}>
               {collapsed ? ui('展开') : ui('收起')}
             </Button>
           )}

@@ -160,7 +160,7 @@ function ChapterInspector({
               ? uiFormat('正在显示本章全部 {0} 项', [allPoints.length])
               : uiFormat('当前筛选命中 {0} / {1} 项', [filteredPoints.length, allPoints.length])}
           </span>
-          <Button size="sm" variant="quiet" onClick={() => setShowAllPoints((v) => !v)}>
+          <Button size="sm" variant="quiet" aria-expanded={showAllPoints} onClick={() => setShowAllPoints((v) => !v)}>
             {showAllPoints ? ui('只看筛选命中') : ui('查看本章全部')}
           </Button>
         </div>
@@ -733,7 +733,7 @@ export default function MasteryMap({
               </Button>
             )}
             {filtered.length > INITIAL_VISIBLE_CHAPTERS && (
-              <Button size="sm" variant="quiet" onClick={() => setShowAll((v) => !v)}>
+              <Button size="sm" variant="quiet" aria-expanded={showAll} onClick={() => setShowAll((v) => !v)}>
                 {showAll
                   ? uiFormat('只看前 {0} 章', [INITIAL_VISIBLE_CHAPTERS])
                   : uiFormat('展开全部 {0} 章', [filtered.length])}

@@ -123,6 +123,7 @@ export function StudyProgressPanel({
             variant="secondary"
             size="sm"
             className="guided-study-btn"
+            aria-expanded={expanded}
             onClick={() => setExpanded(!expanded)}
           >
             {expanded ? ui('收起依据') : ui('展开依据')}

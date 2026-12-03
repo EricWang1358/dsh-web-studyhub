@@ -153,5 +153,10 @@
     .wf-retell li { margin: var(--space-1) 0; line-height: 1.6; }
     .wf-retell-question { margin: var(--space-3-5) 0 var(--space-2); font-weight: var(--fw-medium); }
   }
+  @media (prefers-reduced-motion: reduce) {
+    :where(.study-app, .study-seat) {
+      .wf-retell { animation: none; }
+    }
+  }
 }
 

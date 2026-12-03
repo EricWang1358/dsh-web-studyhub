@@ -89,7 +89,7 @@ export default function BookFlip({ book, crunch, course, handlers, drill = false
                   </p>
                 )}
                 <div className="book-flip__recall-actions">
-                  <Button size="sm" variant="quiet" wrap onClick={() => toggleSet(setRevealed, hid, !isRecallOpen)}>
+                  <Button size="sm" variant="quiet" wrap aria-expanded={isRecallOpen} onClick={() => toggleSet(setRevealed, hid, !isRecallOpen)}>
                     {isRecallOpen ? ui('重新遮住') : ui('揭晓要点')}
                   </Button>
                   {point && onMarkStuck && (
