@@ -31,6 +31,7 @@ import {
   seedReasonsFromRows,
 } from '../ui/review/lookback-recall.js';
 import { nativeSelects } from './helpers/native-selects.mjs';
+import { loadInteractiveUi, click, withBrowserGlobals } from './helpers/react-harness.mjs';
 
 const require = createRequire(import.meta.url);
 const compiled = await build({
@@ -487,17 +488,196 @@ test('ExplanationFollowup custom follow-up exposes optional thinkingNote, persis
 });
 
 test('QuestionRun places optional thinkingNote ONLY inside assistMode === "ask" with zero new toolbar buttons', async () => {
-  const [questionRunSrc, toolbarSrc, useSessionSrc] = await Promise.all([
-    readFile(new URL('../ui/review/QuestionRun.jsx', import.meta.url), 'utf8'),
-    readFile(new URL('../ui/ReviewToolbar.jsx', import.meta.url), 'utf8'),
-    readFile(new URL('../ui/review/useReviewSession.js', import.meta.url), 'utf8'),
-  ]);
-  assert.equal(toolbarSrc.includes('thinkingNote'), false, 'ReviewToolbar adds zero thinkingNote controls');
-  assert.equal(toolbarSrc.includes('data-thinking-note'), false, 'ReviewToolbar adds zero thinkingNote inputs');
-  assert.match(questionRunSrc, /\{assistMode === "ask" && \(\s*<label className="assist-form__field assist-form__thinking">/);
-  assert.match(questionRunSrc, /data-thinking-note=""/);
-  assert.match(questionRunSrc, /maxLength=\{200\}/);
-  assert.match(useSessionSrc, /call\(['"]attempt\.errorReason\.set['"]/);
+  const interactive = await loadInteractiveUi(`
+    export { default as ReviewToolbar } from './ui/ReviewToolbar.jsx';
+    export { default as QuestionRun } from './ui/review/QuestionRun.jsx';
+    export { useReviewSession } from './ui/review/useReviewSession.js';
+    export { StudyServicesContext } from './ui/study-context.jsx';
+  `);
+  const { ReviewToolbar, QuestionRun, useReviewSession, StudyServicesContext } = interactive.exports;
+  const ih = interactive.React.createElement;
+  const noop = () => {};
+
+  const baseRun = {
+    id: 'run-qr-note-1',
+    deckId: 'd1',
+    mode: 'quiz',
+    index: 0,
+    total: 1,
+    navigation: [{ answered: false }],
+    card: {
+      id: 'c1',
+      kind: 'quiz',
+      topic: 'Independence',
+      prompt: 'When does P(A and B) = P(A)P(B)?',
+      options: [
+        { id: 'a', text: 'Always' },
+        { id: 'b', text: 'When independent' },
+      ],
+    },
+  };
+  const study = {
+    call: async () => ({}),
+    act: async () => ({}),
+    busy: false,
+    notify: noop,
+    askInChat: noop,
+    host: {},
+    openSettings: noop,
+    navigate: noop,
+    openModal: noop,
+  };
+
+  await withBrowserGlobals(async () => {
+    // 1. ReviewToolbar renders zero thinkingNote controls/inputs (even with 更多 open)
+    const tb = interactive.mount(() => ih(
+      StudyServicesContext.Provider,
+      { value: study },
+      ih(ReviewToolbar, {
+        run: baseRun,
+        expanded: false,
+        revealed: false,
+        moreDefaultOpen: true,
+        onToggleHelp: noop,
+        onAsk: noop,
+        onImprove: noop,
+        onSlay: noop,
+        onNote: noop,
+        onReviewAction: noop,
+      }),
+    ));
+    try {
+      assert.equal(tb.findAll((n) => n.props?.['data-thinking-note'] !== undefined).length, 0, 'ReviewToolbar renders zero data-thinking-note controls');
+      assert.equal(tb.findAll((n) => n.type === 'input' || n.type === 'textarea').length, 0, 'ReviewToolbar adds zero text input controls');
+      assert.doesNotMatch(tb.text(), /刚才卡在哪一步/);
+    } finally {
+      tb.unmount();
+    }
+
+    // 2. QuestionRun renders [data-thinking-note] (maxLength=200) ONLY in assistMode === "ask", and zero in "" / "improve"
+    const session = {
+      run: baseRun,
+      entry: { selected: [], hint: false, explain: false, response: '', clozeValues: [] },
+      showBack: false,
+      showEn: false,
+      autoTerms: false,
+      enBusyKey: '',
+      autoTermsBusyKey: '',
+      keyGrade: null,
+      pendingAnswer: null,
+      choice: true,
+      isCloze: false,
+      autopilot: false,
+      actions: {
+        reviewAct: noop,
+        choose: noop,
+        flipCard: noop,
+        assistCard: async () => true,
+        slayCard: noop,
+        studyPrerequisites: noop,
+        toggleEn: noop,
+        toggleAutoTerms: noop,
+        toggleHelp: noop,
+      },
+      coach: {},
+    };
+    const qr = interactive.mount(() => ih(
+      StudyServicesContext.Provider,
+      { value: study },
+      ih(QuestionRun, {
+        session,
+        data: { root: '/lib', sources: [], decks: [], notes: [], model: { ready: true, reason: 'ok' }, modelReady: true },
+        place: null,
+      }),
+    ));
+    try {
+      // Closed (assistMode === ""): zero thinking-note inputs
+      assert.equal(qr.findAll((n) => n.props?.['data-thinking-note'] !== undefined).length, 0, 'no thinkingNote input when assistMode is empty');
+
+      // Open 「帮我弄懂」 (assistMode === "ask"): single thinkingNote input with maxLength=200
+      const askBtn = qr.find((n) => n.type === 'button' && n.props?.['data-tour'] === 'review-help');
+      assert.ok(askBtn, '帮我弄懂 button renders');
+      await qr.act(() => click(askBtn));
+      const noteInputs = qr.findAll((n) => n.type === 'input' && n.props?.['data-thinking-note'] !== undefined);
+      assert.equal(noteInputs.length, 1, 'thinkingNote input renders inside assistMode === "ask"');
+      assert.equal(noteInputs[0].props.maxLength, 200, 'thinkingNote input enforces maxLength=200');
+
+      // Switch to 「修题」 (assistMode === "improve"): zero thinking-note inputs
+      const improveBtn = qr.find((n) => n.type === 'button' && n.props?.['data-tour'] === 'review-improve');
+      assert.ok(improveBtn, '修题 button renders');
+      await qr.act(() => click(improveBtn));
+      assert.equal(qr.findAll((n) => n.props?.['data-thinking-note'] !== undefined).length, 0, 'no thinkingNote input in assistMode === "improve"');
+
+      // Close assist panel again (assistMode === ""): still zero thinking-note inputs
+      await qr.act(() => click(improveBtn));
+      assert.equal(qr.findAll((n) => n.props?.['data-thinking-note'] !== undefined).length, 0, 'no thinkingNote input after closing assist panel');
+    } finally {
+      qr.unmount();
+    }
+
+    // 3. useReviewSession persists thinkingNote via attempt.errorReason.set when answered (and on stale-answered draft save)
+    const rpcCalls = [];
+    const hook = interactive.mountHook(() => useReviewSession({
+      core: {
+        call: async (action, payload) => {
+          rpcCalls.push({ action, payload });
+          if (action === 'review.draft.save') return { stale: 'answered' };
+          return { ok: true };
+        },
+        act: async () => ({}),
+        notify: noop,
+        setError: noop,
+        refresh: async () => ({}),
+        refs: { dataRef: { current: { settings: {} } } },
+        busy: false,
+      },
+      nav: { page: 'review', setPage: noop, show: { page: noop } },
+      modalOpen: false,
+      host: {},
+      rootRef: { current: null },
+      late: { current: {} },
+    }));
+    try {
+      const answeredRun = { ...baseRun, feedback: { correct: false, grade: 1 } };
+      await hook.act(() => hook.current.enterRun(answeredRun));
+      const ok = await hook.act(() => hook.current.actions.assistCard('ask', 'Why is disjoint not independent?', [], {
+        thinkingNote: '  Confused mutually exclusive with independent  ',
+      }));
+      assert.equal(ok, true);
+      const reasonCall = rpcCalls.find((c) => c.action === 'attempt.errorReason.set');
+      assert.deepEqual(reasonCall, {
+        action: 'attempt.errorReason.set',
+        payload: {
+          deckId: 'd1',
+          cardId: 'c1',
+          runId: 'run-qr-note-1',
+          thinkingNote: 'Confused mutually exclusive with independent',
+        },
+      });
+
+      // Unanswered run whose draft.save reports stale: 'answered' falls back to attempt.errorReason.set with entryIndex
+      rpcCalls.length = 0;
+      const unansweredRun = { ...baseRun, id: 'run-qr-note-2', index: 0, feedback: null };
+      await hook.act(() => hook.current.enterRun(unansweredRun));
+      const okRace = await hook.act(() => hook.current.actions.assistCard('ask', 'Explain edge case', [], {
+        thinkingNote: 'Forgot base case',
+      }));
+      assert.equal(okRace, true);
+      const fallbackCall = rpcCalls.find((c) => c.action === 'attempt.errorReason.set');
+      assert.deepEqual(fallbackCall, {
+        action: 'attempt.errorReason.set',
+        payload: {
+          deckId: 'd1',
+          cardId: 'c1',
+          runId: 'run-qr-note-2',
+          thinkingNote: 'Forgot base case',
+          entryIndex: 0,
+        },
+      });
+    } finally {
+      hook.unmount();
+    }
+  });
 });
 
 test('skills/study-tutor/SKILL.md defines cross-skill continuity, One-Inference-Step Lock, unconditional immediate release, and valid actions', async (t) => {

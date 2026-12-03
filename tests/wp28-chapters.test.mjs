@@ -5,6 +5,7 @@ import { build } from 'esbuild';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { groupSourcesByDocument } from '../lib/source-groups.js';
+import { loadInteractiveUi, click, withBrowserGlobals } from './helpers/react-harness.mjs';
 
 /* WP28: a converted textbook is chosen by chapter, not by hundreds of pages. */
 
@@ -86,7 +87,128 @@ test('the 资料 page folds a book into chapters, each with its own 出题 butto
 });
 
 test('the large-book advice builds the index for the document’s own course, not for whatever course the page is focused on', async () => {
-  const { readFile } = await import('node:fs/promises');
-  const source = (await readFile(new URL('../ui/Sources.jsx', import.meta.url), 'utf8')).replace(/\r/g, '');
-  assert.match(source, /<LargeDocumentCard reason="long-document"[^]*?defaultCourse=\{item\.courses\?\.\[0\] \|\| defaultCourse\}/);
+  const interactive = await loadInteractiveUi(`
+    export { default as Sources } from './ui/Sources.jsx';
+    export { writePageScope } from './ui/PageScope.jsx';
+    export { AppContext } from './ui/app/app-context.js';
+    export { StudyServicesContext } from './ui/study-context.jsx';
+    export { setRetrievalStatus } from './ui/retrieval-status.js';
+  `);
+  const { Sources: InteractiveSources, writePageScope, AppContext, StudyServicesContext, setRetrievalStatus } = interactive.exports;
+  const ih = interactive.React.createElement;
+  const noop = () => {};
+
+  const runningRetrieval = {
+    selected: 'builtin',
+    effective: 'builtin',
+    hostCanSearch: true,
+    providers: [],
+    otherTools: [],
+    extension: { canInstall: true, installed: true, enabled: true, version: '2.1.1', desktop: false },
+    companion: { id: 'x', running: true },
+  };
+
+  const makeLongBook = (prefix, hashChar, title, courses) => Array.from({ length: 320 }, (_, i) => ({
+    ...book[0],
+    id: `${prefix}-p${i + 1}`,
+    title: `${title} · p.${i + 1}`,
+    courses,
+    document: {
+      ...book[0].document,
+      id: hashChar.repeat(64),
+      page: i + 1,
+      totalPages: 320,
+      chapter: undefined,
+      bookTitle: title,
+      materialId: `document-${hashChar.repeat(64)}-md`,
+    },
+  }));
+
+  async function mountAndBuild(sources) {
+    const planCalls = [];
+    const startCalls = [];
+    const call = async (action, payload) => {
+      if (action === 'retrieval.status') return runningRetrieval;
+      if (action === 'retrieval.index.plan') {
+        planCalls.push(payload);
+        return { course: payload.course, pages: 320, toIndex: 320, unchanged: 0, toRemove: 0, chars: 120000, firstRun: false, modelMb: 90, canIndex: true };
+      }
+      if (action === 'retrieval.index.status') return { status: 'idle' };
+      if (action === 'retrieval.index.start') {
+        startCalls.push(payload);
+        return { status: 'running', course: payload.course, done: 0, total: 320 };
+      }
+      if (action === 'retrieval.index.coverage') return { indexed: [], stale: [], missing: [], hasIndex: false, canIndex: true, building: false };
+      return {};
+    };
+    const pageData = {
+      root: '/lib-wp28',
+      sources,
+      decks: [],
+      drafts: [],
+      jobs: [],
+      focus: { course: 'Math', courses: ['OS', 'Math'] },
+      contexts: ['materials', 'generation'],
+    };
+    const study = { call, act: async () => ({}), busy: false, notify: noop, askInChat: noop, host: {}, openSettings: noop, navigate: noop, openModal: noop };
+    const app = {
+      language: 'zh',
+      host: {},
+      data: pageData,
+      canChat: false,
+      core: { call, act: async () => ({}), busy: false, notify: noop, setError: noop, refresh: async () => ({}) },
+      nav: { page: 'sources', navigate: noop, show: { page: noop, task: noop } },
+      settingsEntry: { openSettings: noop, openModelSettings: noop },
+    };
+
+    setRetrievalStatus(runningRetrieval);
+    writePageScope('/lib-wp28', 'sources', '*');
+    const mounted = interactive.mount(() => ih(
+      StudyServicesContext.Provider,
+      { value: study },
+      ih(
+        AppContext.Provider,
+        { value: app },
+        ih(InteractiveSources, { data: pageData, setModal: noop, onGenerate: noop }),
+      ),
+    ));
+    try {
+      await mounted.flush(5);
+      const courseSelect = mounted.find((n) => n.type === 'select' && String(n.props?.className || '').includes('extension-panel__course-select'));
+      assert.ok(courseSelect, 'LargeDocumentCard renders ExtensionPanel course selector');
+      const actionWrap = mounted.find((n) => String(n.props?.className || '').includes('extension-panel__action'));
+      const buildBtn = mounted.find((n) => n.type === 'button', actionWrap);
+      assert.ok(buildBtn, 'index build button renders inside LargeDocumentCard');
+      await mounted.act(() => click(buildBtn));
+      return { selectedCourse: courseSelect.props.value, planCalls, startCalls };
+    } finally {
+      mounted.unmount();
+    }
+  }
+
+  const store = new Map();
+  const prevSession = globalThis.sessionStorage;
+  globalThis.sessionStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k),
+  };
+  try {
+    await withBrowserGlobals(async () => {
+      // Case 1: 320-page book belonging to ['OS'] while page focus is 'Math' -> builds index for 'OS'
+      const osResult = await mountAndBuild(makeLongBook('os-lg', 'c', '操作系统大书', ['OS']));
+      assert.equal(osResult.selectedCourse, 'OS', 'course selector picks the document’s own course OS over focused Math');
+      assert.deepEqual(osResult.planCalls.at(-1), { course: 'OS' }, 'plans index for the document’s own course OS');
+      assert.deepEqual(osResult.startCalls, [{ course: 'OS' }], 'builds index for OS, not focused Math');
+
+      // Case 2: 320-page book with no course ([]) while page focus is 'Math' -> falls back to 'Math'
+      const fallbackResult = await mountAndBuild(makeLongBook('un-lg', 'd', '未分类大书', []));
+      assert.equal(fallbackResult.selectedCourse, 'Math', 'falls back to focused course Math when document has no course');
+      assert.deepEqual(fallbackResult.planCalls.at(-1), { course: 'Math' }, 'plans index for fallback course Math');
+      assert.deepEqual(fallbackResult.startCalls, [{ course: 'Math' }], 'builds index for fallback course Math');
+    });
+  } finally {
+    if (prevSession === undefined) delete globalThis.sessionStorage;
+    else globalThis.sessionStorage = prevSession;
+  }
 });
