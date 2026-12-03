@@ -117,7 +117,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/stage-effort.js`: 1 ui file; context generation; 3 other lib files
 - `lib/stage-usage.js`: 1 ui file; context generation; 2 other lib files
 - `lib/study-image-markdown.js`: 1 ui file; contexts authoring, notes; 3 other lib files
-- `lib/study-image-policy.js`: 2 ui files; 2 other lib files
+- `lib/study-image-policy.js`: 2 ui files; 3 other lib files
 - `lib/study-progress.js`: 2 ui files; context study; 5 other lib files
 - `lib/symbolic-proof.js`: 1 ui file
 - `lib/token-usage.js`: 9 ui files; contexts audio, generation, jobs, materials, study; 13 other lib files
@@ -159,7 +159,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/focus-progress.js`: contexts generation, library; 4 other lib files
 - `lib/focus.js`: contexts audio, authoring, bank, courses, generation, library, materials, recording, study; 33 other lib files
 - `lib/followup.js`: contexts bank, coach, materials, notes, study; 5 other lib files
-- `lib/generation.js`: contexts authoring, bank, generation, library, study; 26 other lib files
+- `lib/generation.js`: contexts authoring, bank, generation, library, study; 27 other lib files
 - `lib/guided-question-prep.js`: contexts jobs, study
 - `lib/inbox.js`: contexts audio, bank, coach, generation, library, notes, notifications, recording, study; 4 other lib files
 - `lib/jev-hooks.js`: contexts generation, library
