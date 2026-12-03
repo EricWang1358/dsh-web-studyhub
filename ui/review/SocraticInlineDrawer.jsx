@@ -243,7 +243,7 @@ const SocraticInlineDrawer = React.memo(function SocraticInlineDrawer({
           event.key === 'Escape' &&
           !event.defaultPrevented &&
           !isImeComposing(event) &&
-          !event.target?.closest?.('dialog, [role="dialog"]')
+          !event.target?.closest?.('dialog, [role=dialog]')
         ) {
           event.stopPropagation();
           // The voice setup guide goes first, as its 先不用语音 button would.

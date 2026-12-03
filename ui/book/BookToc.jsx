@@ -37,7 +37,7 @@ function isElementVisible(element) {
 
 function hasBlockingOverlayOutside(root) {
   if (typeof document === 'undefined' || !document.querySelectorAll) return false;
-  const selectors = 'dialog[open], [role="dialog"]:not([hidden]):not([aria-hidden="true"]), .sh-menu:not([hidden]), .sh-popover:not([data-closed]):not([role="tooltip"]), .shortcut-sheet, .sh-confirm';
+  const selectors = 'dialog[open], [role=dialog]:not([hidden]):not([aria-hidden="true"]), .sh-menu:not([hidden]), .sh-popover:not([data-closed]):not([role="tooltip"]), .shortcut-sheet, .sh-confirm';
   return [...document.querySelectorAll(selectors)].some((layer) => {
     if (layer.getAttribute?.('role') === 'tooltip') return false;
     if (root && layer.contains?.(root)) return false;
@@ -190,7 +190,7 @@ export default function BookToc({ entries, here, onGo, narrow, onClose, returnRe
     // Tab / Shift+Tab stays trapped within the narrow slide-over panel while no dialog or non-tooltip overlay is open above it.
     const press = event => {
       if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
-      if (event.target?.closest?.('dialog, [role="dialog"]')) return;
+      if (event.target?.closest?.('dialog, [role=dialog]')) return;
       if (event.key === 'Escape') {
         if (hasVisibleOverlayOutside(panel.current)) return;
         event.preventDefault();
@@ -198,7 +198,7 @@ export default function BookToc({ entries, here, onGo, narrow, onClose, returnRe
         return;
       }
       if (event.key !== 'Tab' || event.altKey || event.ctrlKey || event.metaKey) return;
-      if (document.activeElement?.closest?.('dialog, [role="dialog"]')) return;
+      if (document.activeElement?.closest?.('dialog, [role=dialog]')) return;
       if (hasBlockingOverlayOutside(panel.current)) return;
       const root = panel.current;
       if (!root) return;
