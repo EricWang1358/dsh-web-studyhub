@@ -2,12 +2,18 @@
    start are links, the other courses' work is said once, and sample decks never hide a newcomer's next step. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { loadUi } from './helpers/ui-module.mjs';
 
 const m = await loadUi(`
   export * from './ui/study-map/home-plan.js';
   export { NEXT_STEP_IDS, nextStep, nextStepFacts } from './ui/study-map/next-step.js';
   export { nextCardView } from './ui/study-map/next-card-view.js';
+  export { default as StudyMap } from './ui/StudyMap.jsx';
+  export { PAGE_VIEWS } from './ui/app/page-views.jsx';
+  export { AppContext } from './ui/app/app-context.js';
+  export { StudyServicesContext } from './ui/study-context.jsx';
   export { setUiLanguage } from './ui/i18n.js';
 `);
 const deck = (id, extra = {}) => ({ id, title: id, course: 'A', ...extra });
@@ -214,10 +220,92 @@ test('an own deck is one the learner published: not the sample\'s, not one the a
   assert.equal(m.hasOwnDeck({ decks: [deck('mine', { archived: true })] }), true);
 });
 
-test('课程准备 and 今日学习进度 wait for the first deck of their own on the library home', async () => {
-  const { readFile } = await import('node:fs/promises');
-  assert.match(await readFile('ui/StudyMap.jsx', 'utf8'), /hasOwnDeck\(data\) && <SetupChecklist /);
-  assert.match(await readFile('ui/app/page-views.jsx', 'utf8'), /const showDaily = [^\n]+pageAvailable\(data, 'review'\) && hasOwnDeck\(data\)/);
+test('课程准备 and 今日学习进度 wait for the first deck of their own on the library home', () => {
+  m.setUiLanguage('zh');
+  const noop = () => {};
+  const LibraryView = m.PAGE_VIEWS.library;
+  const h = React.createElement;
+  const baseData = (decks, extra = {}) => ({
+    root: '/tmp/lib-home-plan',
+    decks,
+    sources: [{ id: 's1', course: 'A', title: 'Lecture 1' }],
+    drafts: [],
+    jobs: [],
+    runs: [],
+    progress: {},
+    today: { due: 0, weak: 0, new: 0, size: 0 },
+    focus: { mode: 'class', course: 'A', courses: [{ name: 'A' }], fresh: [] },
+    contexts: ['bank', 'study'],
+    ...extra,
+  });
+  const renderLibrary = (data, { tourStep = null } = {}) => {
+    const study = {
+      call: async () => ({}),
+      act: async () => undefined,
+      busy: false,
+      notify: noop,
+      askInChat: noop,
+      host: {},
+      openSettings: noop,
+      navigate: noop,
+      openModal: noop,
+    };
+    const app = {
+      language: 'zh',
+      host: {},
+      data,
+      canChat: false,
+      connection: { binding: { root: data.root, effort: { current: '' } }, running: false },
+      core: { call: study.call, act: study.act, busy: false, notify: noop, refresh: noop, setError: noop },
+      nav: { navigate: noop },
+      lib: { gen: {} },
+      set: { setGen: noop, setBoardView: noop, setModal: noop, setGraphScope: noop, setGraphCanvas: noop, setGraphMode: noop, setRemovingDeck: noop },
+      session: { enterRun: noop, onCoachPractice: noop },
+      intents: { goGenerate: noop, revealHome: 0, setRevealHome: noop, startReview: noop, confirmStart: noop, openRun: noop, openDeck: noop },
+      drafts: { openDraft: noop, topUpDraft: noop, createManual: noop, publishAndPractice: noop },
+      notebooks: {},
+      tour: { tourStep, lineLater: false, sampleBusy: false, sampleForTour: false, openFirstImport: noop, loadSampleAndTour: noop, hideWelcome: noop, startTour: noop, setRemovingSample: noop },
+      dailyPlan: { state: { spentMinutes: 15, budgetMinutes: 45, tasks: [] }, error: null, busy: false },
+      settingsEntry: { setCourseSettings: noop, openSettings: noop, openModelSettings: noop },
+      learn: { clearPracticeStack: noop, rememberContext: noop, captureContext: noop },
+    };
+    return renderToStaticMarkup(
+      h(m.StudyServicesContext.Provider, { value: study },
+        h(m.AppContext.Provider, { value: app },
+          h(LibraryView))),
+    );
+  };
+
+  // (a) No own deck (empty decks, and sample-only deck — including during tour when the full desk renders): neither 课程准备 nor 今日学习进度 renders.
+  for (const data of [
+    baseData([]),
+    baseData([{ ...deck('sample-deck-patterns'), sample: true }], { sample: { loaded: true, deckId: 'sample-deck-patterns' } }),
+  ]) {
+    for (const tourStep of [null, 1]) {
+      const html = renderLibrary(data, { tourStep });
+      assert.doesNotMatch(html, /data-setup-checklist|课程准备/, 'SetupChecklist does not render without an own deck');
+      assert.doesNotMatch(html, /home-daily-progress|今日学习进度/, 'HomeDailyProgress does not render without an own deck');
+    }
+  }
+
+  // Also verify direct StudyMap render without own deck does not render SetupChecklist even when daily is omitted.
+  const directNoOwnHtml = renderToStaticMarkup(h(m.StudyMap, {
+    data: baseData([{ ...deck('sample-deck-patterns'), sample: true }], { sample: { loaded: true, deckId: 'sample-deck-patterns' } }),
+    actions: { start: noop, resume: noop, manage: noop, openDraft: noop, retryGeneration: noop, addSource: noop, createManual: noop, importLibrary: noop },
+  }));
+  assert.doesNotMatch(directNoOwnHtml, /data-setup-checklist|课程准备/);
+
+  // (b) With an own deck and available review page: both 课程准备 and 今日学习进度 render.
+  const ownHtml = renderLibrary(baseData([deck('mine')]));
+  assert.match(ownHtml, /data-setup-checklist/, 'SetupChecklist renders once the learner has an own deck');
+  assert.match(ownHtml, /课程准备/, '课程准备 label is visible');
+  assert.match(ownHtml, /class="home-daily-progress"/, 'HomeDailyProgress renders once the learner has an own deck');
+  assert.match(ownHtml, /今日学习进度/, '今日学习进度 label is visible');
+
+  // When review capability is missing, 今日学习进度 is suppressed even with an own deck (while 课程准备 still renders).
+  const noReviewHtml = renderLibrary(baseData([deck('mine')], { contexts: [] }));
+  assert.match(noReviewHtml, /课程准备/);
+  assert.doesNotMatch(noReviewHtml, /今日学习进度/);
 });
 
 test('S3 catch-up hint (#881) uses full roundSize when dueTotal >= roundSize * 3 and not ahead', () => {

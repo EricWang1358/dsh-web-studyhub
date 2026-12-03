@@ -10,7 +10,9 @@ import { loadUi } from './helpers/ui-module.mjs';
 
 const m = await loadUi(`
   export { coverageSegments, CoverageBar } from './ui/coverage/Coverage.jsx';
+  export { CoverageTopUp } from './ui/coverage/CoverageTopUp.jsx';
   export { StackedBar } from './ui/components/index.js';
+  export { setUiLanguage } from './ui/i18n.js';
 `);
 
 const css = await readFile(new URL('../ui/coverage/coverage.css', import.meta.url), 'utf8');
@@ -45,11 +47,33 @@ test('the reader practice coverage line is ink, not the info hue', async () => {
   assert.doesNotMatch(line, /var\(--info/, 'the coverage line is not blue');
 });
 
-test('the status of a top-up that runs shows the coverage figure in a neutral badge', async () => {
-  const source = await readFile(new URL('../ui/coverage/CoverageTopUp.jsx', import.meta.url), 'utf8');
-  const status = source.match(/const WorkStatus = [^\n]*/)?.[0] ?? '';
-  assert.ok(status, 'WorkStatus exists');
-  assert.doesNotMatch(status, /tone="info"/, 'the coverage figure is not an info-blue badge');
+test('the status of a top-up that runs shows the coverage figure in a neutral badge', () => {
+  m.setUiLanguage('zh');
+  const draft = { id: 'd1', cards: [], editorial: { requested: 20 } };
+  const job = {
+    id: 'job-topup-1',
+    draftId: 'd1',
+    status: 'running',
+    continued: true,
+    coverageRun: {
+      state: 'running',
+      percent: 31,
+      list: [
+        { round: 1, status: 'done', questions: 10, sections: 2 },
+        { round: 2, status: 'running', questions: 10, sections: 2 },
+      ],
+    },
+  };
+  const view = { status: 'ok', canTopUp: true, coverage: { percentLeaves: 31, leaves: 10 } };
+  const html = renderToStaticMarkup(React.createElement(m.CoverageTopUp, { draft, view, jobs: [job], variant: 'compact' }));
+  const badge = html.match(/<span[^>]*data-draft-work[^>]*>[\s\S]*?<\/span>(?=<\/div>)/)?.[0]
+    || html.match(/<span[^>]*data-draft-work[^>]*>[\s\S]*<\/span>/)?.[0]
+    || '';
+  assert.ok(badge, 'WorkStatus renders a badge with data-draft-work');
+  assert.match(badge, /data-tone="neutral"/, 'the coverage figure uses neutral badge styling');
+  assert.doesNotMatch(badge, /data-tone="info"/, 'the coverage figure is not an info-blue badge');
+  assert.doesNotMatch(html, /sh-badge--info|data-tone="info"/, 'CoverageTopUp WorkStatus never renders info tone');
+  assert.match(badge, /覆盖 31%/, 'WorkStatus displays the coverage percentage');
 });
 
 test('the filled part of a coverage bar is a lighter ink than the page title', () => {

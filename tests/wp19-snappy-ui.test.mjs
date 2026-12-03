@@ -5,7 +5,6 @@ import { readFile } from "node:fs/promises";
 import { build } from "esbuild";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { readAppSource } from "./helpers/app-source.mjs";
 import { mapProps } from './helpers/study-map-props.mjs';
 import { click, loadInteractiveUi, withBrowserGlobals } from './helpers/react-harness.mjs';
 import { createActRunner } from '../ui/act-runner.js';
@@ -102,20 +101,17 @@ test("the English strings exist for the new error labels", async () => {
   } finally { setUiLanguage("zh"); }
 });
 
-test("App wires every 知道了 and 全部知道了 through the light path, and CompactJobCard uses quick when provided or falls back to act", async () => {
-  const app = await readAppSource();
-  assert.match(await readFile("ui/StudyMap.jsx", "utf8"), /dismissJob = \(jobId, alsoIds\) => dismissJobs\(quick, jobId, alsoIds\)/, "StudyMap dismissJob uses dismissJobs()");
-  assert.doesNotMatch(app, /act\("job\.dismiss"/);
-  assert.match(app, /QuickActionsContext\.Provider/);
-  assert.match(app, /markInboxRead\(quick/, "全部已读 is light as well");
-
+test("StudyMap wires single 归档 and 全部归档 through quick (job.archive), CompactJobCard uses quick or falls back to act, and AppTopbar marks inbox 全部已读 lightly", async () => {
   const ui = await loadInteractiveUi(`
+    export { default as StudyMap } from './ui/StudyMap.jsx';
+    export { default as AppTopbar } from './ui/app/AppTopbar.jsx';
     export { AppContext } from './ui/app/app-context.js';
+    export { StudyServicesContext } from './ui/study-context.jsx';
     export { QuickActionsContext, createQuickActions } from './ui/quick-actions.js';
     export { default as CompactJobCard } from './ui/tasks/CompactJobCard.jsx';
     export { setUiLanguage } from './ui/i18n.js';
   `);
-  const { AppContext, QuickActionsContext, createQuickActions, CompactJobCard, setUiLanguage } = ui.exports;
+  const { StudyMap, AppTopbar, AppContext, StudyServicesContext, QuickActionsContext, createQuickActions, CompactJobCard, setUiLanguage } = ui.exports;
   const h = ui.React.createElement;
 
   const prevCss = globalThis.CSS;
@@ -124,7 +120,96 @@ test("App wires every 知道了 and 全部知道了 through the light path, and 
   await withBrowserGlobals(async () => {
     setUiLanguage("zh");
     try {
-      // 1) WITH QuickActionsContext.Provider -> clicking 归档 uses the light path (dismissJobs -> job.archive), never act
+      // 1) Mounted StudyMap inside QuickActionsContext.Provider -> clicking single 归档 and 全部归档 both use quick -> job.archive, never act
+      const mapQuickCalls = [];
+      const mapActCalls = [];
+      const mapQuick = createQuickActions({
+        call: async (action, args) => {
+          mapQuickCalls.push({ action, args });
+          return { ok: true, archived: [], skipped: [] };
+        },
+        timers: false,
+      });
+      const serverData = {
+        root: "/tmp/lib",
+        decks: [deck],
+        progress,
+        sources: [{ id: "s" }],
+        drafts: [],
+        jobs: [
+          generation("j-a", "failed", { draftId: "draft-a" }),
+          generation("j-b", "complete", { draftId: "draft-b" }),
+          generation("j-c", "complete", { draftId: "draft-c" }),
+        ],
+        runs: [],
+        today: { due: 0, weak: 0, new: 0, size: 0 },
+        focus: { mode: "class", course: "CS3219", courses: [{ name: "CS3219" }], fresh: [] },
+      };
+      const mapStudy = {
+        call: async () => ({}),
+        act: async (action, args) => { mapActCalls.push({ action, args }); return { ok: true }; },
+        busy: false,
+        notify: noop,
+        askInChat: noop,
+        host: {},
+        openSettings: noop,
+        navigate: noop,
+        openModal: noop,
+      };
+
+      function StudyMapHarness() {
+        ui.React.useSyncExternalStore(mapQuick.subscribe, mapQuick.version, mapQuick.version);
+        const viewData = mapQuick.view(serverData);
+        const appVal = {
+          data: viewData,
+          host: {},
+          core: { act: mapStudy.act, refresh: async () => {}, quick: mapQuick, quickApi: mapQuick.snapshot() },
+          nav: { show: { task: noop } },
+          settingsEntry: { setCourseSettings: noop, openSettings: noop, openModelSettings: noop },
+        };
+        return h(
+          StudyServicesContext.Provider,
+          { value: mapStudy },
+          h(
+            AppContext.Provider,
+            { value: appVal },
+            h(
+              QuickActionsContext.Provider,
+              { value: mapQuick.snapshot() },
+              h(StudyMap, { data: viewData, actions: { start: noop, resume: noop, manage: noop, openDraft: noop, retryGeneration: noop, addSource: noop, createManual: noop, importLibrary: noop }, notebooks: {} }),
+            ),
+          ),
+        );
+      }
+
+      const mountedMap = ui.mount(() => h(StudyMapHarness));
+      try {
+        await mountedMap.flush(4);
+        const cardA = mountedMap.find((node) => node.type === "article" && node.props?.["data-job-id"] === "j-a");
+        assert.ok(cardA, "StudyMap renders CompactJobCard for j-a");
+        const firstArchiveBtn = mountedMap.find((node) => node.type === "button" && /^归档：/.test(node.props?.["aria-label"] || ""), cardA);
+        assert.ok(firstArchiveBtn, "StudyMap renders single 归档 button for j-a");
+        await mountedMap.act(() => click(firstArchiveBtn));
+        await mountedMap.flush(4);
+        assert.deepEqual(mapQuickCalls, [{ action: "job.archive", args: { jobId: "j-a" } }]);
+        assert.deepEqual(mapActCalls, [], "single 归档 on StudyMap never touches act");
+        const leavingCard = mountedMap.find((node) => node.type === "article" && node.props?.["data-job-id"] === "j-a");
+        assert.match(leavingCard?.props?.className || "", /\bis-leaving\b/, "archived job card leaves immediately");
+
+        const archiveAllBtn = mountedMap.find((node) => node.type === "button" && /\bjobs-dismiss-all\b/.test(node.props?.className || ""));
+        assert.ok(archiveAllBtn, "StudyMap still renders 全部归档 when multiple visible finished jobs remain");
+        await mountedMap.act(() => click(archiveAllBtn));
+        await mountedMap.flush(4);
+        assert.deepEqual(mapQuickCalls, [
+          { action: "job.archive", args: { jobId: "j-a" } },
+          { action: "job.archive", args: { all: true } },
+        ]);
+        assert.deepEqual(mapActCalls, [], "全部归档 on StudyMap never touches act");
+      } finally {
+        mountedMap.unmount();
+      }
+
+      // 2) WITH QuickActionsContext.Provider -> CompactJobCard clicking 归档 uses the light path (dismissJobs -> job.archive), never act
       const quickCalls = [];
       const actCallsWithQuick = [];
       const quickController = createQuickActions({
@@ -157,7 +242,7 @@ test("App wires every 知道了 and 全部知道了 through the light path, and 
         withQuick.unmount();
       }
 
-      // 2) WITHOUT QuickActionsContext.Provider -> clicking 归档 falls back to app.core.act('job.archive', ...)
+      // 3) WITHOUT QuickActionsContext.Provider -> CompactJobCard clicking 归档 falls back to app.core.act('job.archive', ...)
       const actCallsFallback = [];
       const fallbackJob = generation("j-fallback", "complete");
       const withoutQuick = ui.mount(() => h(
@@ -174,6 +259,89 @@ test("App wires every 知道了 and 全部知道了 through the light path, and 
       } finally {
         withoutQuick.unmount();
       }
+
+      // 4) Mounted AppTopbar -> clicking 全部已读 in Inbox uses markInboxRead(quick) (inbox.read), clearing unread count immediately without act
+      const inboxQuickCalls = [];
+      const inboxActCalls = [];
+      const inboxQuick = createQuickActions({
+        call: async (action, args) => {
+          inboxQuickCalls.push({ action, args });
+          return { ok: true };
+        },
+        timers: false,
+      });
+      const inboxServerData = {
+        root: "/tmp/lib",
+        model: { ready: true, label: "Model" },
+        inbox: {
+          unread: 2,
+          items: [
+            { id: "m1", kind: "rewrite", label: "按反馈改题", deckTitle: "OS", prompt: "Prompt 1", at: "2026-12-01T10:00:00Z", read: false },
+            { id: "m2", kind: "rewrite", label: "按反馈改题", deckTitle: "OS", prompt: "Prompt 2", at: "2026-12-01T10:01:00Z", read: false },
+          ],
+        },
+      };
+      const inboxStudy = {
+        call: async () => ({}),
+        act: async (action, args) => { inboxActCalls.push({ action, args }); return { ok: true }; },
+        busy: false,
+        notify: noop,
+        askInChat: noop,
+        host: {},
+        openSettings: noop,
+        navigate: noop,
+        openModal: noop,
+      };
+      function TopbarHarness() {
+        ui.React.useSyncExternalStore(inboxQuick.subscribe, inboxQuick.version, inboxQuick.version);
+        const viewData = inboxQuick.view(inboxServerData);
+        const appVal = {
+          data: viewData,
+          core: { act: inboxStudy.act, quick: inboxQuick, quickApi: inboxQuick.snapshot(), busy: false },
+          nav: { page: "library", navigate: noop },
+          connection: { binding: { root: "/tmp/lib" }, running: false, publishing: false, syncIssue: "", syncTransient: false },
+          inbox: { openInboxItem: noop },
+          settingsEntry: { setSettingsFocus: noop },
+          shell: { navDrawer: false, navOpen: false, setNavOpen: noop },
+          learn: null,
+          session: {},
+          lib: {},
+        };
+        return h(
+          StudyServicesContext.Provider,
+          { value: inboxStudy },
+          h(
+            AppContext.Provider,
+            { value: appVal },
+            h(
+              QuickActionsContext.Provider,
+              { value: inboxQuick.snapshot() },
+              h(AppTopbar, { title: "学习库" }),
+            ),
+          ),
+        );
+      }
+
+      const mountedTopbar = ui.mount(() => h(TopbarHarness));
+      try {
+        await mountedTopbar.flush(4);
+        const mailboxToggle = mountedTopbar.find((node) => node.type === "button" && node.props?.["data-tour"] === "topbar-mailbox");
+        assert.ok(mailboxToggle, "AppTopbar renders mailbox toggle");
+        assert.equal(mountedTopbar.text(mountedTopbar.find((node) => node.props?.className === "mailbox__count")), "2");
+        await mountedTopbar.act(() => click(mailboxToggle));
+        await mountedTopbar.flush(4);
+
+        const readAllBtn = mountedTopbar.find((node) => node.type === "button" && /\bmailbox__read-all\b/.test(node.props?.className || ""));
+        assert.ok(readAllBtn, "opening mailbox renders 全部已读 button");
+        await mountedTopbar.act(() => click(readAllBtn));
+        await mountedTopbar.flush(4);
+
+        assert.deepEqual(inboxQuickCalls, [{ action: "inbox.read", args: { all: true } }]);
+        assert.deepEqual(inboxActCalls, [], "inbox 全部已读 never touches single-flight act");
+        assert.equal(mountedTopbar.find((node) => node.props?.className === "mailbox__count"), null, "unread badge clears immediately");
+      } finally {
+        mountedTopbar.unmount();
+      }
     } finally {
       setUiLanguage("zh");
       if (prevCss === undefined) delete globalThis.CSS;
@@ -183,9 +351,41 @@ test("App wires every 知道了 and 全部知道了 through the light path, and 
 });
 
 test("act itself still serialises heavy actions and keeps its busy flag", async () => {
-  const app = await readAppSource();
-  assert.match(app, /const act = useCallback\(/);
-  assert.match(app, /createActRunner/, "App's act() is the single-flight runner (see tests/act-runner.test.mjs)");
+  // Real useAppCore hook check: verifies App's act() uses single-flight createActRunner and sets busyStore while running.
+  const coreUi = await loadInteractiveUi(`
+    export { useAppCore } from './ui/app/use-app-core.js';
+    export { markInboxRead } from './ui/quick-actions.js';
+  `);
+  const { useAppCore, markInboxRead } = coreUi.exports;
+
+  let releaseCore;
+  const coreGate = new Promise((resolve) => { releaseCore = resolve; });
+  const transportCalls = [];
+  const transportCall = async (action, args) => {
+    transportCalls.push({ action, args });
+    if (action === "review.answer") return coreGate;
+    return { ok: true };
+  };
+  const hook = coreUi.mountHook(() => useAppCore(transportCall, {}));
+  try {
+    hook.current.refs.refreshRef.current = async () => {};
+    const pendingAct = hook.current.act("review.answer", { grade: 4 }, undefined, { refreshAfter: false });
+    assert.equal(hook.current.busyStore.get(), true, "useAppCore sets busyStore while act is in flight");
+    const dropped = await hook.current.act("review.move", { direction: 1 }, undefined, { refreshAfter: false });
+    assert.equal(dropped, undefined, "re-entrant act on useAppCore is dropped while busy");
+    assert.deepEqual(transportCalls.map((c) => c.action), ["review.answer"]);
+
+    // Light quick action still proceeds independently while act is busy without touching busyStore.
+    await markInboxRead(hook.current.quick);
+    assert.deepEqual(transportCalls.map((c) => c.action), ["review.answer", "inbox.read"]);
+    assert.equal(hook.current.busyStore.get(), true, "busy remains owned by in-flight act");
+
+    releaseCore({ ok: true });
+    assert.deepEqual(await pendingAct, { ok: true });
+    assert.equal(hook.current.busyStore.get(), false, "busyStore clears once act settles");
+  } finally {
+    hook.unmount();
+  }
 
   // Behavioral single-flight check on createActRunner (also covered in depth by tests/act-runner.test.mjs)
   let release;
