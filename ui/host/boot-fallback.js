@@ -1,16 +1,13 @@
-/* Pure-DOM boot fallback (#2006): zero React, i18n, or lib/ imports so top-level
-   bootstrap failures still render an accessible recovery card instead of a white screen. */
+/* Pure-DOM boot fallback (#2006): renders without React, i18n, or lib/ imports so top-level
+   bootstrap failures still show an accessible recovery card instead of a white screen. */
 
 import { safeErrorDetail } from '../runtime-errors.js';
+import { readText } from '../storage.js';
 
 function detectEnglish(doc) {
-  try {
-    const saved = globalThis.localStorage?.getItem?.('study-ui-language');
-    if (saved === 'en') return true;
-    if (saved === 'zh') return false;
-  } catch {
-    // Storage unavailable (e.g. sandboxed iframe / early boot failure).
-  }
+  const saved = readText('study-ui-language', '');
+  if (saved === 'en') return true;
+  if (saved === 'zh') return false;
   try {
     const htmlLang = doc?.documentElement?.lang || '';
     if (/^en\b/i.test(htmlLang)) return true;

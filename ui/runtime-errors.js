@@ -211,6 +211,22 @@ export function normalizeThrownError(value) {
   return { error, detail, isChunkError, name };
 }
 
+function stackFrameLines(stack) {
+  const frames = [];
+  for (const line of stack.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    if (
+      /^at\s+/i.test(trimmed)
+      || /@[^\s]+:\d+/.test(trimmed)
+      || /(?:https?:\/\/|file:\/\/|\/|\\)[^\s]*\.[a-z]{2,4}(?::\d+)?/i.test(trimmed)
+    ) {
+      frames.push(trimmed);
+    }
+  }
+  return frames;
+}
+
 function eventOriginParts(event) {
   const filename = safeProp(event, 'filename');
   const errorObj = safeProp(event, 'error');
@@ -220,8 +236,8 @@ function eventOriginParts(event) {
 
   const parts = [];
   if (typeof filename === 'string' && filename.trim()) parts.push(filename.trim());
-  if (typeof errorStack === 'string' && errorStack.trim()) parts.push(errorStack);
-  if (typeof reasonStack === 'string' && reasonStack.trim()) parts.push(reasonStack);
+  if (typeof errorStack === 'string' && errorStack.trim()) parts.push(...stackFrameLines(errorStack));
+  if (typeof reasonStack === 'string' && reasonStack.trim()) parts.push(...stackFrameLines(reasonStack));
   return parts;
 }
 

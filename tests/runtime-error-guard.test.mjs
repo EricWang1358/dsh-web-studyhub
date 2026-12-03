@@ -145,9 +145,20 @@ test('shouldIgnoreRuntimeError filters ResizeObserver, cross-origin Script error
   );
 
   // Host isolation: ignore unrelated host scripts / stacks / other plugins
+  const hostBugErr = new Error('Host bug');
+  hostBugErr.stack = 'Error: Host bug\n    at boot (https://dsh.local/assets/host-shell.js:10:4)';
   assert.equal(
     shouldIgnoreRuntimeError(
-      { message: 'Host bug', filename: 'https://dsh.local/assets/host-shell.js', lineno: 10, error: new Error('Host bug') },
+      { message: 'Host bug', filename: 'https://dsh.local/assets/host-shell.js', lineno: 10, error: hostBugErr },
+      { scope: 'host' },
+    ),
+    true,
+  );
+  const hostMentionsStudyHub = new Error('Host failed to sync studyhub metadata');
+  hostMentionsStudyHub.stack = 'Error: Host failed to sync studyhub metadata\n    at sync (https://dsh.local/assets/host-shell.js:22:8)';
+  assert.equal(
+    shouldIgnoreRuntimeError(
+      { message: hostMentionsStudyHub.message, filename: 'https://dsh.local/assets/host-shell.js', lineno: 22, error: hostMentionsStudyHub },
       { scope: 'host' },
     ),
     true,
@@ -160,13 +171,15 @@ test('shouldIgnoreRuntimeError filters ResizeObserver, cross-origin Script error
   );
 
   // Host isolation: capture StudyHub-owned filenames and stacks
+  const studyCrashErr = new Error('StudyHub crash');
+  studyCrashErr.stack = 'Error: StudyHub crash\n    at render (https://dsh.local/modules/@ericwang1358/dsh-daily-flashcard/client.workspace.js:44:2)';
   assert.equal(
     shouldIgnoreRuntimeError(
       {
         message: 'StudyHub crash',
         filename: 'https://dsh.local/modules/@ericwang1358/dsh-daily-flashcard/client.workspace.js',
         lineno: 44,
-        error: new Error('StudyHub crash'),
+        error: studyCrashErr,
       },
       { scope: 'host' },
     ),

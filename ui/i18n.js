@@ -75,7 +75,7 @@ export function setUiLanguage(next) {
   if (!['en','zh'].includes(next)) return;
   switchLanguage(next, true);
 }
-if (typeof window !== 'undefined') window.addEventListener('storage', event => {
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') window.addEventListener('storage', event => {
   if (event.key === KEY) switchLanguage(['en', 'zh'].includes(event.newValue) ? event.newValue : browserLanguage(), false);
 });
 const subscribe = fn => { listeners.add(fn); return () => listeners.delete(fn); };
