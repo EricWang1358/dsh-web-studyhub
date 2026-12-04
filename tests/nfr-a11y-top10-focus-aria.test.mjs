@@ -505,7 +505,7 @@ test('8. AnswerCard BookButton and BookQaButton expose aria-pressed and toggle o
   });
 });
 
-test('9. Live status/alert indicators in PdfDetail, LiveClass Sentence, and TranslationBlock carry proper live roles', async () => {
+test('9. Live status/alert indicators in PdfDetail, LiveClass Sentence, and TranslationBlock expose polite live regions and alert roles', async () => {
   const ui = await loadInteractiveUi(`
     export { PdfDetail } from './ui/PdfConvertJob.jsx';
     export { Sentence } from './ui/LiveClass.jsx';
@@ -518,7 +518,7 @@ test('9. Live status/alert indicators in PdfDetail, LiveClass Sentence, and Tran
   await withBrowserGlobals(async () => {
     ui.exports.setUiLanguage('zh');
 
-    // 9a: PdfDetail LocalWindow .pdf-live__state
+    // 9a: PdfDetail LocalWindow .pdf-live__state uses aria-live="polite" + aria-atomic="true"
     const job = {
       id: 'job-1',
       status: 'running',
@@ -535,12 +535,24 @@ test('9. Live status/alert indicators in PdfDetail, LiveClass Sentence, and Tran
     try {
       const stateEl = pdfMount.find((n) => n.type === 'p' && hasClass(n, 'pdf-live__state'));
       assert.ok(stateEl, '.pdf-live__state renders for active local window');
-      assert.equal(stateEl.props.role, 'status');
+      assert.equal(stateEl.props['aria-live'], 'polite');
+      assert.equal(stateEl.props['aria-atomic'], 'true');
+
+      pdfMount.rerender(() => h(
+        ui.exports.StudyServicesContext.Provider,
+        { value: baseServices },
+        h(ui.exports.PdfDetail, { job: { ...job, liveness: { state: 'stopped' } } }),
+      ));
+      const stoppedEl = pdfMount.find((n) => n.type === 'p' && hasClass(n, 'pdf-live__state'));
+      assert.ok(stoppedEl, '.pdf-live__state stays mounted when liveness state changes');
+      assert.equal(stoppedEl.props['aria-live'], 'polite');
+      assert.equal(stoppedEl.props['aria-atomic'], 'true');
+      assert.equal(stoppedEl.props['data-state'], 'stopped');
     } finally {
       pdfMount.unmount();
     }
 
-    // 9b: LiveClass Sentence .live-zh-state
+    // 9b: LiveClass Sentence .live-zh-state is announced via a polite role="status" wrapper
     const liveMount = ui.mount(() => h(ui.exports.Sentence, {
       segment: { id: 's1', t: 12_000, en: 'Distributed consensus is hard.', zh: '', zhState: 'pending' },
       selected: false,
@@ -549,9 +561,11 @@ test('9. Live status/alert indicators in PdfDetail, LiveClass Sentence, and Tran
       onToggle: noop,
     }));
     try {
-      const pendingEl = liveMount.find((n) => n.type === 'small' && hasClass(n, 'live-zh-state'));
-      assert.ok(pendingEl, '.live-zh-state renders when translation is pending');
-      assert.equal(pendingEl.props.role, 'status');
+      const pendingStatus = liveMount.find((n) => n.props?.role === 'status');
+      assert.ok(pendingStatus, 'role="status" live region wraps pending .live-zh-state');
+      const pendingEl = liveMount.find((n) => n.type === 'small' && hasClass(n, 'live-zh-state'), pendingStatus);
+      assert.ok(pendingEl, '.live-zh-state renders inside role="status" when translation is pending');
+      assert.equal(pendingEl.props['data-zh-state'], 'pending');
 
       liveMount.rerender(() => h(ui.exports.Sentence, {
         segment: { id: 's1', t: 12_000, en: 'Distributed consensus is hard.', zh: '', zhState: 'error' },
@@ -560,9 +574,20 @@ test('9. Live status/alert indicators in PdfDetail, LiveClass Sentence, and Tran
         checked: false,
         onToggle: noop,
       }));
-      const errEl = liveMount.find((n) => n.type === 'small' && hasClass(n, 'live-zh-state'));
-      assert.ok(errEl, '.live-zh-state renders on translation error');
-      assert.equal(errEl.props.role, 'status');
+      const errStatus = liveMount.find((n) => n.props?.role === 'status');
+      assert.ok(errStatus, 'role="status" live region wraps error .live-zh-state');
+      const errEl = liveMount.find((n) => n.type === 'small' && hasClass(n, 'live-zh-state'), errStatus);
+      assert.ok(errEl, '.live-zh-state renders inside role="status" on translation error');
+      assert.equal(errEl.props['data-zh-state'], 'error');
+
+      liveMount.rerender(() => h(ui.exports.Sentence, {
+        segment: { id: 's2', t: 15_000, en: '分区可以减少数据量。', zh: '', zhState: 'error' },
+        selected: false,
+        generated: false,
+        checked: false,
+        onToggle: noop,
+      }));
+      assert.equal(liveMount.find((n) => n.props?.role === 'status'), null, 'Chinese sentence renders no translation status live region');
     } finally {
       liveMount.unmount();
     }

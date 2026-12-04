@@ -70,7 +70,7 @@ export const Sentence = memo(function Sentence({ segment, selected, generated, c
     <div className={`live-words${chinese ? ' live-words--chinese' : ''}`}><p lang={chinese ? 'zh-Hans' : segment.zhState === 'none' ? undefined : 'en'}>{tidyCjk(segment.en)}</p>
       {/* No second line where the sentence is Chinese already, or nothing is translated (the local engine wrote Chinese, or a class without a text model). */}
       {showsTranslation(segment) && (segment.zh ? <p className="live-chinese" lang="zh-Hans">{tidyCjk(segment.zh)}</p>
-        : <small className="live-zh-state" role="status" data-zh-state={segment.zhState === 'error' ? 'error' : 'pending'}>{segment.zhState === 'error' ? ui('这段没能翻译') : ui('正在翻译…')}</small>)}
+        : <div role="status"><small className="live-zh-state" data-zh-state={segment.zhState === 'error' ? 'error' : 'pending'}>{segment.zhState === 'error' ? ui('这段没能翻译') : ui('正在翻译…')}</small></div>)}
       {segment.correctedAt && <details className="live-correction-original"><summary>{ui('查看识别原稿')}</summary>
         <p>{tidyCjk(segment.originalEn)}</p>{segment.correctionReason && <small>{segment.correctionReason}</small>}
       </details>}
