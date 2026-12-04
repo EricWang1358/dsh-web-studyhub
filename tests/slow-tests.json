@@ -197,6 +197,7 @@
     "tests/settings-panes-browser.test.mjs",
     "tests/settings-text-measure-browser.test.mjs",
     "tests/shared-controls-browser.test.mjs",
+    "tests/shell-overlays-polish-1963.test.mjs",
     "tests/shipped-css-same-rules-browser.test.mjs",
     "tests/source-split-browser.test.mjs",
     "tests/sources-actions-browser.test.mjs",
