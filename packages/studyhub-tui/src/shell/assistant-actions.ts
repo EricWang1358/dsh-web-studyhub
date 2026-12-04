@@ -442,6 +442,32 @@ export async function executeAssistantWriteAction(
   const runId = (typeof intent.params.runId === 'string' && intent.params.runId) || cardCtx?.runId || '';
 
   switch (intent.actionName) {
+    case 'capture.confirmed': {
+      const res = await tryAction<{ status: 'added' | 'duplicate'; deckTitle: string; prompt: string; linked: boolean; alreadyLinked: boolean }>(
+        host, intent.actionName, intent.params);
+      if (!res.ok || !res.value) return { succeeded: false, actionSummary: t(lang, '收题失败', 'Could not save question'),
+        text: res.error?.message || t(lang, '没有收到保存结果。', 'No save receipt received.') };
+      const { status, deckTitle, prompt, linked, alreadyLinked } = res.value;
+      const actionSummary = status === 'added' ? t(lang, '已收题', 'Question saved') : t(lang, '已复用题组里的同题', 'Existing question reused');
+      const linkReceipt = alreadyLinked ? t(lang, '前置关系已存在。', 'Prerequisite was already linked.')
+        : linked ? t(lang, '已关联前置题。', 'Prerequisite linked.') : '';
+      return { succeeded: true, actionSummary, text: [`「${deckTitle}」 ${prompt}`, linkReceipt].filter(Boolean).join('\n') };
+    }
+    case 'card.link': {
+      const res = await tryAction<{ linked: boolean; existing?: boolean }>(host, 'card.link', intent.params);
+      if (!res.ok || !res.value?.linked) return { succeeded: false, actionSummary: t(lang, '关联失败', 'Could not link prerequisite'),
+        text: res.error?.message || t(lang, '没有收到关联结果。', 'No link receipt received.') };
+      const label = t(lang, '关联前置题', 'Link prerequisite');
+      return {
+        succeeded: true,
+        actionSummary: res.value.existing ? t(lang, '前置关系已存在', 'Prerequisite was already linked') : t(lang, '已关联前置题', 'Prerequisite linked'),
+        text: intent.previewMessage,
+        ...(!res.value.existing ? { undo: { label, run: async () => {
+          checkedUndo(await tryAction(host, 'card.link', { ...intent.params, remove: true }), lang, '撤销关联失败。', 'Could not undo link.');
+          return t(lang, '已撤销前置题关联。', 'Prerequisite link undone.');
+        } } } : {}),
+      };
+    }
     case 'card.terms':
     case 'card.translate':
       return executeQuotaAction(intent, deps);
@@ -787,16 +813,20 @@ export async function executeAssistantWriteAction(
     }
 
     case 'review.start': {
+      const selectedQuestion = intent.params.mode === 'path' && Array.isArray(intent.params.scope);
       const res = await tryAction<{ id?: string }>(host, 'review.start', intent.params);
       if (!res.ok || !res.value?.id) {
         return {
           succeeded: false,
-          actionSummary: t(lang, '开启错题练习失败', 'Failed to start practice'),
-          text: res.error?.message || t(lang, '当前范围暂无可练习的错题。', 'No wrong cards available in this scope.'),
+          actionSummary: selectedQuestion ? t(lang, '开启练习失败', 'Failed to start practice') : t(lang, '开启错题练习失败', 'Failed to start practice'),
+          text: res.error?.message || (selectedQuestion ? t(lang, '这道题暂时无法开始练习。', 'This question is unavailable for practice.') : t(lang, '当前范围暂无可练习的错题。', 'No wrong cards available in this scope.')),
         };
       }
       useTuiStore.setState({ activeRunId: res.value.id });
       navigate('review', { runId: res.value.id });
+      if (selectedQuestion) return {
+        succeeded: true, actionSummary: t(lang, '已开启所选题目的练习', 'Practice started'), text: intent.previewMessage,
+      };
       return {
         succeeded: true,
         actionSummary: t(lang, '已开启错题重练', 'Started wrong-cards round'),

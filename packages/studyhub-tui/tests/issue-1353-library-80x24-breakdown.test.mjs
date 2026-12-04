@@ -22,7 +22,7 @@ const [{ AppShell }, { LibraryView }, { useTuiStore, DEFAULT_PREFERENCES }] = aw
   import('../src/state/store.ts'),
 ]);
 
-function renderLibraryInShell(cols, rows) {
+function renderLibraryInShell(cols, rows, populated = false) {
   const snapshot = {
     root: '/tmp/test-1353',
     decks: [
@@ -44,9 +44,12 @@ function renderLibraryInShell(cols, rows) {
     courses: [{ id: 'la', name: '线性代数' }],
     today: { due: 2, new: 1, weak: 1, done: 2 },
     progress: {
-      'd-1': { total: 6, due: 2, mastered: 2, familiar: 1, learning: 1, new: 1, weak: 1 },
+      'd-1': { total: 6, due: 2, counts: { mastered: 2, familiar: 1, learning: 1, new: 1, weak: 1 } },
     },
     inbox: [],
+    ...(populated ? {
+      drafts: Array.from({ length: 9 }, (_, i) => ({ id: `draft-${i}`, title: `待发布草稿 ${i + 1}`, course: '线性代数', cardCount: 20 })),
+    } : {}),
   };
   const host = {
     mode: 'embedded',
@@ -126,23 +129,19 @@ function renderLibraryInShell(cols, rows) {
   };
 }
 
-test('#1353: at 80x24, Deck Detail shows Mastery bar and Breakdown content (never an orphaned 题量分布 header)', async (t) => {
-  const h = renderLibraryInShell(80, 24);
+test('#1353: 80x24 with a briefing and drafts keeps the breakdown beside the mastery bar', async (t) => {
+  const h = renderLibraryInShell(80, 24, true);
   t.after(() => h.cleanup());
 
-  const frame = await h.waitFor((s) => s.includes('线性代数核心题组') && s.includes('今日一键直达'), 4000, '80x24 library');
+  const frame = await h.waitFor(
+    (s) => s.includes('今日简报') && s.includes('待发布草稿 1') && s.includes('今日一键直达'),
+    4000,
+    '80x24 library with a briefing and drafts',
+  );
   const lines = frame.split('\n');
   const breakdownIdx = lines.findIndex((l) => l.includes('题量分布'));
-  if (breakdownIdx >= 0) {
-    const nextLine = lines[breakdownIdx + 1] ?? '';
-    const hasContentAfterHeader =
-      /总题数|总\s*6|已掌握|掌握|新题|薄弱/.test(nextLine) ||
-      /总题数|总\s*6|已掌握|掌握|新题|薄弱/.test(lines[breakdownIdx + 2] ?? '');
-    assert.ok(
-      hasContentAfterHeader,
-      `At 80x24, "题量分布" header must have visible breakdown content right below it, not blank!\nFrame:\n${frame}`,
-    );
-  }
+  assert.ok(breakdownIdx >= 0, frame);
+  assert.match(lines[breakdownIdx + 1], /总题数:\s*6.*已掌握:\s*2/, frame);
   assert.ok(frame.includes('掌握度'), `At 80x24, Mastery progress bar should be visible.\nFrame:\n${frame}`);
 });
 

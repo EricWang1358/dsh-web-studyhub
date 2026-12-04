@@ -178,8 +178,8 @@ export const GLOBAL_KEYMAP_ENTRIES: readonly GlobalKeymapEntry[] = Object.freeze
     id: 'mouse',
     helpKey: 'Alt+点击',
     helpKeyAscii: 'Alt+Click',
-    helpZh: 'Alt+点击 = 鼠标操作；普通点击保留终端选择 (--mouse-alt=0 放开普通点击)',
-    helpEn: 'Alt+click = mouse action; plain click keeps terminal selection (--mouse-alt=0 allows plain)',
+    helpZh: 'Alt+点击操作，滚轮滚动（--mouse-alt=0 启用普通点击）',
+    helpEn: 'Alt+click for actions, wheel to scroll (--mouse-alt=0 allows plain clicks)',
   },
 ]);
 

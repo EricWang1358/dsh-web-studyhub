@@ -29,6 +29,7 @@ import { ShellActionsContext, createDefaultShellActions, requestQuit, type Shell
 import { isLibraryEmpty } from './data.js';
 import { formatReturnHintLabel } from '../state/practice-stack.js';
 import { SHELL_KEY_ROUTER, resolveCycledPage, type ShellKeyRouter } from '../input/global-router.js';
+import { CommandPaletteFrame, useCommandPaletteSize } from './CommandPaletteFrame.js';
 
 const Launchpad = lazy(() => import('./Launchpad.js').then((m) => ({ default: m.Launchpad })));
 const CommandPalette = lazy(() => import('./CommandPalette.js').then((m) => ({ default: m.CommandPalette })));
@@ -39,6 +40,32 @@ const NotificationHistoryModal = lazy(() =>
   import('./NotificationHistoryModal.js').then((m) => ({ default: m.NotificationHistoryModal })),
 );
 const AssistantPanel = lazy(() => import('./AssistantPanel.js').then((m) => ({ default: m.AssistantPanel })));
+
+function CommandPaletteLoader({ host, extraCommands }: {
+  host: HostClient;
+  extraCommands?: readonly CommandPaletteItem[];
+}) {
+  const [query, setQuery] = useState('');
+  const lang = useTuiStore((s) => s.preferences.language);
+  const { width, listRows } = useCommandPaletteSize();
+  const onClose = () => useTuiStore.getState().setCommandPaletteOpen(false);
+  return (
+    <Suspense fallback={
+      <CommandPaletteFrame
+        width={width}
+        subtitle={t(lang, '正在加载', 'Loading')}
+        query={query}
+        isActive
+        onChange={setQuery}
+        onClose={onClose}
+      >
+        <Box height={listRows + 2} />
+      </CommandPaletteFrame>
+    }>
+      <CommandPalette host={host} isActive onClose={onClose} extraCommands={extraCommands} initialQuery={query} />
+    </Suspense>
+  );
+}
 
 export interface VoicePackRenderProps {
   isActive: boolean;
@@ -475,14 +502,7 @@ export const AppShell = memo(function AppShell({
 
         {paletteOpen ? (
           <KeyScopeProvider id="shell:palette" depth={KEY_SCOPE_DEPTH_SHELL_OVERLAY}>
-            <Suspense fallback={null}>
-              <CommandPalette
-                host={host}
-                isActive={paletteOpen}
-                onClose={() => useTuiStore.getState().setCommandPaletteOpen(false)}
-                extraCommands={extraCommands}
-              />
-            </Suspense>
+            <CommandPaletteLoader host={host} extraCommands={extraCommands} />
           </KeyScopeProvider>
         ) : null}
         {helpOpen && !paletteOpen ? (

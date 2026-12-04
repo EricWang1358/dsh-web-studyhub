@@ -5,15 +5,14 @@ import { loadInteractiveUi, syntheticEvent, withBrowserGlobals } from './helpers
 const codeMirrorStubPlugin = {
   name: 'codemirror-test-stub',
   setup(builder) {
-    builder.onResolve({ filter: /^@uiw\/react-codemirror$/ }, () => ({
-      path: '@uiw/react-codemirror',
+    builder.onResolve({ filter: /(?:^|[\\/])MarkdownCodeEditor\.jsx$/ }, (args) => ({
+      path: args.path,
       namespace: 'test-codemirror-stub',
     }));
     builder.onLoad({ filter: /.*/, namespace: 'test-codemirror-stub' }, () => ({
       contents: `
         import React from 'react';
-        export const EditorView = { lineWrapping: {} };
-        export default function CodeMirror({ className, value, readOnly, editable = true, onChange }) {
+        export default function MarkdownCodeEditor({ className, value, readOnly, editable = true, onChange }) {
           return React.createElement('textarea', {
             'data-codemirror': 'true',
             className,
@@ -934,8 +933,9 @@ test('W2-18: BlogNotes decouples CSDN copy from focus theft, demotes NoteDraft p
         // Before editing: NoteDraft button is primary.
         assert.match(findButtonByText(mounted, 'AI 起草解析').props.className, /sh-btn--primary/);
 
-        // Enter edit mode -> NoteDraft button is demoted to secondary.
+        // Enter edit mode -> NoteDraft button is demoted to secondary, and lazy MarkdownCodeEditor resolves.
         await mounted.act(() => findButtonByText(mounted, '编辑内容').props.onClick(syntheticEvent()));
+        await mounted.flush(3);
         assert.match(findButtonByText(mounted, 'AI 起草解析').props.className, /sh-btn--secondary/, 'NoteDraft primary is demoted while editing');
 
         // Type into CodeMirror -> storage fails so storageWarning becomes true and note is dirty.

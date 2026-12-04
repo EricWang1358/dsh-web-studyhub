@@ -2,7 +2,7 @@
    column (case, width and extra whitespace ignored), turned into DOM ranges, and
    painted with the CSS Custom Highlight API: the page is never changed, so a
    search cannot disturb the passage marks or the selection tools. */
-import { spanFormulas } from './formula.js';
+import { spanFormulas } from './formula-range.js';
 import { highlightsSupported, studyHighlights } from '../../highlight-gate.js';
 
 /**

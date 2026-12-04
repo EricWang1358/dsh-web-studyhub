@@ -1,8 +1,7 @@
 import { errorMessage, ui, uiFormat } from "./i18n.js";
 import React, { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from "react";
-import CodeMirror from "@uiw/react-codemirror";
-import { markdown } from "@codemirror/lang-markdown";
-import { handleSaveKeyDown, markdownEditorExtensions } from "./editor/markdown-shortcuts.js";
+import { handleSaveKeyDown } from "./editor/save-shortcut.js";
+import { deferredView } from "./deferred-view.jsx";
 import noteCss from "./blog-notes.css";
 import { useInjectCss } from "./shared.js";
 import { renderNoteMarkdown } from "./note-markdown.js";
@@ -13,15 +12,21 @@ import LocalImagePicker from './LocalImagePicker.jsx';
 import { useSciencePreferences } from './SciencePreferences.jsx';
 import DailyRecap from './DailyRecap.jsx';
 import { recapTimeZone } from './useDailyRecap.js';
-import DocumentViewer from './document-preview/DocumentViewer.jsx';
 import { existingNoteMaterial } from './DailyRecap-material.js';
-import { Button, CheckboxInput, ConfirmDialog, Dialog, Icon, InlineMessage, Menu, PageHeader, SegmentedControl, TextInput, useToast } from './components/index.js';
+import { Button, CheckboxInput, ConfirmDialog, Dialog, Icon, InlineMessage, LoadingState, Menu, PageHeader, SegmentedControl, TextInput, useToast } from './components/index.js';
 import { useStudy } from './study-context.jsx';
 import NoteDraft from './NoteDraft.jsx';
 import { modelReadiness } from './generation-status.js';
 import { useUndoable } from './use-undoable.js';
 import { noteAutoTitle, parseCiteHref } from '../lib/contexts/notes/note-links.js';
 import { buildNotePracticeScope, countNotesWithCards, filterNotesWithCards } from './notes-practice-bridge.js';
+
+const MarkdownCodeEditor = deferredView(() => import('./editor/MarkdownCodeEditor.jsx'), {
+  loading: () => <LoadingState label={ui('正在打开编辑器…')} />,
+});
+const DocumentViewer = deferredView(() => import('./document-preview/DocumentViewer.jsx'), {
+  loading: () => <LoadingState label={ui('正在打开资料…')} />,
+});
 
 const csdnEditor = "https://mp.csdn.net/mp_blog/creation/editor";
 const isDailyNote = note => note?.kind?.startsWith('daily-recap') === true;
@@ -209,10 +214,6 @@ export default function BlogNotes({ data, initialId, initialNote = null, initial
     if (dirty) void save();
     else toast.info(ui("已是最新"));
   };
-  const editorExtensions = useMemo(() => [
-    markdown(),
-    ...markdownEditorExtensions({ onSave: () => saveShortcutRef.current?.() }),
-  ], []);
   async function returnToReading() {
     if (!dirty) { setEditing(false); return; }
     return perform(async live => {
@@ -422,8 +423,9 @@ export default function BlogNotes({ data, initialId, initialNote = null, initial
           {showEditPane && <div className="note-edit-pane"><strong>{ui("编辑 Markdown")}</strong>
             {science.localImages && <LocalImagePicker key={JSON.stringify([data.root, note.id])} disabled={publishing || note.generation?.status === 'running'}
               onInsert={markdown => { if (current.current?.id === note.id && writable) edit({ markdown: current.current.markdown + '\n\n' + markdown }); }} />}
-            <CodeMirror value={note.markdown || ''} height="560px" theme={theme === "light" ? "light" : "dark"} extensions={editorExtensions}
-              editable={!publishing && note.generation?.status !== "running"} onChange={(value) => edit({ markdown: value })} /></div>}
+            <MarkdownCodeEditor value={note.markdown || ''} height="560px" theme={theme === "light" ? "light" : "dark"}
+              editable={!publishing && note.generation?.status !== "running"} onChange={(value) => edit({ markdown: value })}
+              onSave={() => saveShortcutRef.current?.()} /></div>}
           {showPreviewPane && <div className="note-preview-pane" data-note-live-preview="">
             <strong>{ui("实时预览")}</strong>
             {note.markdown?.trim()

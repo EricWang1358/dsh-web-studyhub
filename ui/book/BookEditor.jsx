@@ -1,21 +1,17 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import CodeMirror, { EditorView } from '@uiw/react-codemirror';
-import { markdown } from '@codemirror/lang-markdown';
 import { ui, errorMessage } from '../i18n.js';
 import { Badge, Button, Combobox, InlineMessage } from '../components/index.js';
 import { useStudy } from '../study-context.jsx';
 import { fileOptionsOf, fileText } from './model.js';
 import { forgetUnsaved, keepUnsaved, readUnsaved } from './unsaved-draft.js';
 import BookHistory from './BookHistory.jsx';
-import { handleSaveKeyDown, markdownEditorExtensions } from '../editor/markdown-shortcuts.js';
+import MarkdownCodeEditor from '../editor/MarkdownCodeEditor.jsx';
+import { handleSaveKeyDown } from '../editor/save-shortcut.js';
 
 /* 原文 of the review book (docs/plans/review-book.md M2): the raw Markdown of ONE file in the CodeMirror Markdown editor (the one ui/BlogNotes.jsx uses), any
    file: a point's generated file (editing it forks it: the program then offers its new texts instead of writing over yours) or your own file, or 未归位.
    保存 is compare-and-set on the version the edit started from (course.book.save); when the book changed meanwhile your text is kept and the other one
    is offered (书已更新). 回退到上一版 takes the file's previous version back; 版本历史 opens the read-only version & diff panel (#489). Typing touches only this editor, never the rendered book. */
-
-// Long lines wrap: the page never scrolls sideways, at 420 px either.
-const extensions = [markdown(), EditorView.lineWrapping];
 
 /** book: course.book.open's answer; file; onPick(file); onChanged(book) with the new answer; onDirty(dirty): whether there are unsaved edits (the page asks before
     leaving them); onSaving(running, saved): a save started, or ended and whether it worked (a 完成 pressed meanwhile waits for it); theme: 'light' | 'dark'; root: the library (what was left unsaved with no question possible waits per library, ui/book/unsaved-draft.js); discarded: a ref, true once the learner answered
@@ -91,10 +87,6 @@ export default function BookEditor({ book, file, onPick, onChanged, onDirty, onS
     if (dirty) void save();
     else notify({ text: ui('已是最新'), tone: 'info' });
   };
-  const editorExtensions = useMemo(() => [
-    ...extensions,
-    ...markdownEditorExtensions({ onSave: () => saveShortcutRef.current?.() }),
-  ], []);
   return (
     <section className="book-editor" aria-label={ui('原文')} onKeyDown={event => handleSaveKeyDown(event, () => saveShortcutRef.current?.())}>
       <div className="book-editor__bar">
@@ -112,8 +104,9 @@ export default function BookEditor({ book, file, onPick, onChanged, onDirty, onS
         {ui('上次离开时这份文件还有没保存的改动，当时没来得及问你。')}</InlineMessage>}
       {merged && <InlineMessage tone="info">{ui('书已更新：你的改动已保存，另一边的内容放在了建议里，可以在预览里采用或忽略。')}</InlineMessage>}
       {historyOpen && <BookHistory course={book.course} book={book} file={file} dirty={dirty} locked={working} onRestored={next => { settle(next); setMerged(false); }} />}
-      <CodeMirror className="book-editor__code" value={draft} height="calc(60vh / var(--study-ui-scale, 1))" theme={theme === 'light' ? 'light' : 'dark'} extensions={editorExtensions} readOnly={reverting} onChange={setDraft}
-        basicSetup={{ lineNumbers: false, foldGutter: false }} />
+      {/* Long lines wrap: the page never scrolls sideways, at 420 px either. */}
+      <MarkdownCodeEditor className="book-editor__code" value={draft} height="calc(60vh / var(--study-ui-scale, 1))" theme={theme === 'light' ? 'light' : 'dark'}
+        lineWrapping lineNumbers={false} readOnly={reverting} onChange={setDraft} onSave={() => saveShortcutRef.current?.()} />
     </section>
   );
 }

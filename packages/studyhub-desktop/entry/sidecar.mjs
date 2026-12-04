@@ -134,14 +134,14 @@ function normalizeSidecarOptions(options = {}) {
   };
 }
 
-function createSidecarDiscovery(runner, env, currentCustomPaths) {
+function createSidecarDiscovery(runner, env, getCustomPath) {
   return createProviderDiscovery({
     listCandidates: (id, opts) => listCandidatePaths(id, { ...opts, env }),
     probeVersion: (_id, executablePath) => probeCliVersion(runner, executablePath),
     listAgyModels: (executablePath) => probeAgyModels(runner, executablePath),
     checkCodexAuth: (executablePath) => probeCodexAuth(runner, executablePath),
     listCodexModels: (executablePath) => probeCodexModels(runner, executablePath),
-    getCustomPath: (id) => currentCustomPaths[id] || '',
+    getCustomPath,
   });
 }
 
@@ -175,15 +175,14 @@ export async function composeDesktopSidecar(rawOptions) {
   const configStore = createConfigStore({ env });
   const runner = createProcessRunner();
   const jobExecutor = createInProcessJobExecutor();
-  const currentCustomPaths = { agy: '', codex: '' };
   const retrievalRuntime = options.retrievalRuntime || createRetrievalRuntime(
     createRetrievalRuntimePorts({ env, dshHome: configStore.dshHome, runner })
   );
   const libraryEvents = options.libraryEvents || createDesktopLibraryEvents();
-  const providerDiscovery = createSidecarDiscovery(runner, env, currentCustomPaths);
+  let host = null;
+  const providerDiscovery = createSidecarDiscovery(runner, env, (id) => host?.config?.[id]?.executablePath || '');
   const resolvedStudyCliPath = studyCliPath || await resolveStudyCliPath(env);
 
-  let host = null;
   // A stub model needs no agy; otherwise one spare may wait for the next call, as the settings say.
   const agyWarm = injectedComplete ? null : createAgyWarm({
     runner,
@@ -196,8 +195,6 @@ export async function composeDesktopSidecar(rawOptions) {
   }));
   // What lives outside the host follows the settings as they are after each answer.
   const syncAfterCall = () => {
-    currentCustomPaths.agy = host.config.agy.executablePath;
-    currentCustomPaths.codex = host.config.codex.executablePath;
     agyWarm?.sync();
   };
   syncAfterCall();

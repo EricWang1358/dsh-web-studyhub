@@ -344,16 +344,13 @@ describe('parseCliArgs & shouldEnableMouse (--mouse / --no-mouse / STUDYHUB_TUI_
     assert.equal(parseCliArgs(['--no-mouse', '--mouse']).mouse, true);
   });
 
-  test('shouldEnableMouse is opt-in and parses truthy/falsy env values', () => {
-    assert.equal(shouldEnableMouse({}), false);
-    assert.equal(shouldEnableMouse({ STUDYHUB_TUI_MOUSE: '' }), false);
-    assert.equal(shouldEnableMouse({ STUDYHUB_TUI_MOUSE: '   ' }), false);
-
-    for (const val of ['1', 'true', 'yes', 'on', ' TRUE ', 'On', 'Yes']) {
+  test('shouldEnableMouse defaults to on unless explicitly disabled', () => {
+    assert.equal(shouldEnableMouse({}), true);
+    for (const val of ['', '   ', '1', 'true', 'yes', 'on', ' TRUE ', 'On', 'Yes', 'invalid']) {
       assert.equal(shouldEnableMouse({ STUDYHUB_TUI_MOUSE: val }), true, `expected true for ${JSON.stringify(val)}`);
     }
 
-    for (const val of ['0', 'false', 'no', 'off', ' FALSE ', 'Off', 'No', 'invalid']) {
+    for (const val of ['0', 'false', 'no', 'off', ' FALSE ', 'Off', 'No']) {
       assert.equal(shouldEnableMouse({ STUDYHUB_TUI_MOUSE: val }), false, `expected false for ${JSON.stringify(val)}`);
     }
   });

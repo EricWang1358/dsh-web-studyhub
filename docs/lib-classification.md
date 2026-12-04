@@ -10,8 +10,8 @@ The report moves nothing (#902): it is the data for deciding what could later go
 | Class | Modules |
 | --- | ---: |
 | Used by ui | 107 |
-| Used by several contexts | 73 |
-| Used by exactly one context | 132 |
+| Used by several contexts | 74 |
+| Used by exactly one context | 131 |
 | Used by none of these (other lib files, entry points, scripts and tests only) | 110 |
 
 ## Used by ui (107)
@@ -55,7 +55,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/deck-format.js`: 1 ui file; 1 other lib file
 - `lib/deck-parts.js`: 2 ui files; contexts authoring, generation, library; 1 other lib file
 - `lib/document-title.js`: 22 ui files; contexts generation, materials; 10 other lib files
-- `lib/draft-continuation.js`: 1 ui file; contexts generation, jobs, library; 3 other lib files
+- `lib/draft-continuation.js`: 2 ui files; contexts generation, jobs, library; 3 other lib files
 - `lib/draft-fields.js`: 1 ui file; contexts authoring, bank, generation; 4 other lib files
 - `lib/exam-point-list.js`: 4 ui files; contexts generation, library, materials, study; 23 other lib files
 - `lib/exam-prep-roles.js`: 3 ui files; context generation
@@ -124,7 +124,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/token-usage.js`: 9 ui files; contexts audio, generation, jobs, materials, study; 13 other lib files
 - `lib/usage-registry.js`: 1 ui file; 2 other lib files
 
-## Used by several contexts (73)
+## Used by several contexts (74)
 
 - `lib/assessment-quality.js`: contexts authoring, generation; 9 other lib files
 - `lib/atomic-json.js`: contexts audio, generation, library; 33 other lib files
@@ -171,6 +171,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/job-control.js`: contexts audio, generation; 2 other lib files
 - `lib/job-parallel.js`: contexts generation, jobs; 1 other lib file
 - `lib/job-structure.js`: contexts jobs, library
+- `lib/json-import.js`: contexts bank, recording; 3 other lib files
 - `lib/learner-facts.js`: contexts coach, library; 2 other lib files
 - `lib/learning-scope.js`: contexts skeleton, study; 5 other lib files
 - `lib/material-mastery.js`: contexts library, study; 3 other lib files
@@ -200,7 +201,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/usage-scope.js`: contexts authoring, coach, generation, materials, study, workflows; 9 other lib files
 - `lib/util.js`: contexts audio, authoring, bank, coach, generation, jobs, library, materials, notes, recording, skeleton, study; 49 other lib files
 
-## Used by exactly one context (132)
+## Used by exactly one context (131)
 
 - `lib/answer-card-materials.js`: context generation
 - `lib/answer-time.js`: context study
@@ -279,7 +280,6 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/jev-levels.js`: context library; 1 other lib file
 - `lib/jev-settings.js`: context library; 5 other lib files
 - `lib/job-output.js`: context jobs; 3 other lib files
-- `lib/json-import.js`: context bank; 3 other lib files
 - `lib/language.js`: context audio; 9 other lib files
 - `lib/legacy.js`: context library
 - `lib/live-correction.js`: context audio; 1 other lib file

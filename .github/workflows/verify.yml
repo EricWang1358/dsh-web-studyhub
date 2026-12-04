@@ -14,13 +14,73 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      route: ${{ steps.changes.outputs.route }}
+      desktop_native: ${{ steps.changes.outputs.desktop_native }}
+    steps:
+      - uses: actions/checkout@v4
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 2
+      - id: changes
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          route=full
+          desktop_native=false
+          if [[ "$EVENT" == pull_request ]]; then
+            # Treat an unreadable diff as full verification, including native smoke.
+            desktop_native=true
+            changes=$(mktemp)
+            trap 'rm -f "$changes"' EXIT
+            # Compare the tested merge tree to its base and count both sides of moves.
+            if [[ -n "$BASE" && "$(git rev-parse --verify HEAD^1)" == "$BASE" ]] &&
+                git diff --name-only --no-renames --ignore-submodules=none -z "$BASE" HEAD > "$changes"; then
+              desktop_native=false
+              candidate=
+              while IFS= read -r -d '' path; do
+                case "$path" in
+                  packages/studyhub-tui/*) owner=tui ;;
+                  packages/studyhub-desktop/src-tauri/*) owner=desktop; desktop_native=true ;;
+                  # These sheets only style Web views. Keep their CSS regressions and browser smoke in the fast route.
+                  ui/review-results.css|ui/wrongbook.css) owner=ui-css ;;
+                  # Other host files can also be imported by Desktop or Spring.
+                  cordis.patch.yml|ui/host.jsx|ui/components/HostBootShell.jsx|\
+                  ui/host/workspace.jsx|ui/host/studyhub.css|ui/host/studyhub-page.jsx|\
+                  ui/host/open-agent.js|ui/host/intent-sequence.js|ui/host/composer-draft.js) owner=dsh ;;
+                  *) owner=full ;;
+                esac
+                case "$candidate" in
+                  ""|"$owner") candidate=$owner ;;
+                  *) candidate=full ;;
+                esac
+              done < "$changes"
+              route=${candidate:-full}
+            fi
+          fi
+          echo "route=$route" >> "$GITHUB_OUTPUT"
+          echo "desktop_native=$desktop_native" >> "$GITHUB_OUTPUT"
+          echo "Verification route: $route (native desktop: $desktop_native)"
+
   browser:
+    needs: scope
+    if: needs.scope.outputs.route == 'full' || needs.scope.outputs.route == 'dsh' || needs.scope.outputs.route == 'ui-css'
     uses: ./.github/workflows/browser-smoke.yml
+    with:
+      dsh_host_smoke: ${{ needs.scope.outputs.route == 'dsh' }}
   spring:
+    needs: scope
+    if: needs.scope.outputs.route == 'full'
     uses: ./.github/workflows/spring-platform.yml
 
-  # Lint and the bundle do not depend on the system, so they run once (they used to run on both systems, one after the other with the tests).
+  # Platform-independent lint and bundles run once. Native-only PR checks stay in desktop-smoke on Windows.
   lint:
+    needs: scope
+    if: needs.scope.outputs.route != 'desktop'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -32,9 +92,11 @@ jobs:
           node-version: 22
           cache: npm
       - name: Report test quality audit diff against baseline (advisory)
+        if: needs.scope.outputs.route == 'full'
         continue-on-error: true
         run: node scripts/test-audit.mjs --compare-baseline=docs/test-audit-baseline.json --annotations
       - name: Report documentation path and command drift (advisory)
+        if: needs.scope.outputs.route == 'full'
         continue-on-error: true
         run: node scripts/doc-drift.mjs --annotations
       - name: Reject newly introduced low-signal assertions
@@ -58,21 +120,43 @@ jobs:
             node scripts/qa/replacement-controls.mjs --base="$BASE_SHA"
           fi
       - run: npm --prefix packages/studyhub-tui ci --no-audit --no-fund
+        if: needs.scope.outputs.route == 'full' || needs.scope.outputs.route == 'tui'
       - name: Restore StudyHub TUI dist cache
-        uses: actions/cache@v4
-        with:
-          path: packages/studyhub-tui/dist
-          key: tui-dist-${{ runner.os }}-${{ hashFiles('packages/studyhub-tui/src/**', 'packages/studyhub-tui/package.json', 'packages/studyhub-tui/scripts/build.mjs') }}
+        if: needs.scope.outputs.route == 'full' || needs.scope.outputs.route == 'tui'
+        uses: ./.github/actions/cache-tui-dist
       - run: npm run lint
+        if: needs.scope.outputs.route == 'full' || needs.scope.outputs.route == 'dsh' || needs.scope.outputs.route == 'ui-css'
       - run: npm run typecheck
+        if: needs.scope.outputs.route == 'full' || needs.scope.outputs.route == 'dsh' || needs.scope.outputs.route == 'ui-css'
       - run: npm --prefix packages/studyhub-tui run lint
+        if: needs.scope.outputs.route == 'full' || needs.scope.outputs.route == 'tui'
       - run: npm --prefix packages/studyhub-tui run typecheck
+        if: needs.scope.outputs.route == 'full' || needs.scope.outputs.route == 'tui'
       - run: npm run build
+        if: needs.scope.outputs.route == 'full' || needs.scope.outputs.route == 'dsh' || needs.scope.outputs.route == 'ui-css'
+      - name: Run review and wrongbook style regressions
+        if: needs.scope.outputs.route == 'ui-css'
+        run: >-
+          node scripts/test.mjs --test-concurrency=2
+          tests/css-ownership.test.mjs
+          tests/display-sizes.test.mjs
+          tests/practice-result.test.mjs
+          tests/side-stripes.test.mjs
+          tests/type-weight-ratchet.test.mjs
+          tests/w1-batch-f-settings-graph-css.test.mjs
+          tests/wave1-c-states.test.mjs
+          tests/wave7-positive-feedback-ui.test.mjs
+          tests/wp1-tokens.test.mjs
+          tests/wp26-wrongbook-ui.test.mjs
+          tests/wrongbook-recs-layout.test.mjs
       - run: npm run tui:build
+        if: needs.scope.outputs.route == 'full' || needs.scope.outputs.route == 'tui'
 
-  # PRs cover every root test on Linux plus platform-specific Windows smoke. Main also runs the full suite on Windows.
+  # Full PR verification runs every root test on Linux plus Windows smoke. Main also runs the full suite on Windows.
   # tests/test-runner-shards.test.mjs checks that the shards below are 1..N for each system.
   test:
+    needs: scope
+    if: needs.scope.outputs.route == 'full'
     name: test (${{ matrix.os }} ${{ matrix.shard }}/${{ matrix.shards }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
@@ -175,7 +259,8 @@ jobs:
 
   # On pull requests, one Windows VM verifies Windows-specific store renames, process/CLI spawning, loopback audio, and test-runner locking/batching.
   windows-smoke:
-    if: github.event_name == 'pull_request'
+    needs: scope
+    if: github.event_name == 'pull_request' && needs.scope.outputs.route == 'full'
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
@@ -212,6 +297,8 @@ jobs:
           node scripts/test.mjs --fast --smart --since="$BASE_SHA" --test-concurrency=4
 
   tui-test:
+    needs: scope
+    if: needs.scope.outputs.route == 'full' || needs.scope.outputs.route == 'tui'
     name: tui-test (ubuntu-latest ${{ matrix.tui_shard }}/3)
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -230,15 +317,13 @@ jobs:
           STUDYHUB_SKIP_PREPARE: '1'
       - run: npm --prefix packages/studyhub-tui ci --no-audit --no-fund
       - name: Restore StudyHub TUI dist cache
-        uses: actions/cache@v4
-        with:
-          path: packages/studyhub-tui/dist
-          key: tui-dist-${{ runner.os }}-${{ hashFiles('packages/studyhub-tui/src/**', 'packages/studyhub-tui/package.json', 'packages/studyhub-tui/scripts/build.mjs') }}
+        uses: ./.github/actions/cache-tui-dist
       - run: node packages/studyhub-tui/scripts/run-tests.mjs --shard=${{ matrix.tui_shard }}/3
 
   tui-windows-smoke:
     name: tui-windows-smoke
-    if: github.event_name == 'pull_request'
+    needs: scope
+    if: github.event_name == 'pull_request' && (needs.scope.outputs.route == 'full' || needs.scope.outputs.route == 'tui')
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
@@ -252,10 +337,7 @@ jobs:
           STUDYHUB_SKIP_PREPARE: '1'
       - run: npm --prefix packages/studyhub-tui ci --no-audit --no-fund
       - name: Restore StudyHub TUI dist cache
-        uses: actions/cache@v4
-        with:
-          path: packages/studyhub-tui/dist
-          key: tui-dist-${{ runner.os }}-${{ hashFiles('packages/studyhub-tui/src/**', 'packages/studyhub-tui/package.json', 'packages/studyhub-tui/scripts/build.mjs') }}
+        uses: ./.github/actions/cache-tui-dist
       - run: npm run tui:build
       - run: >-
           node packages/studyhub-tui/scripts/run-tests.mjs
@@ -271,10 +353,48 @@ jobs:
           tests/domain-library-decks.test.mjs
           tests/golden-layout-snapshots.test.mjs
 
-  # The one result to look at (and to require, if a branch ever needs a required check): green only when lint and every active test job are green.
+  desktop-smoke:
+    needs: scope
+    if: needs.scope.outputs.desktop_native == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          # Keep aligned with desktop-rust-cache.yml and release-desktop.yml.
+          toolchain: 1.100.1
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: packages/studyhub-desktop/src-tauri
+          shared-key: desktop-pr
+      - run: npm ci --legacy-peer-deps
+        env:
+          STUDYHUB_SKIP_PREPARE: '1'
+      - name: Run PR test quality gates on Windows
+        if: needs.scope.outputs.route == 'desktop'
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git cat-file -e "$BASE_SHA^{commit}" || git fetch --depth=1 origin "$BASE_SHA"
+          node scripts/test-audit.mjs --gate-from="$BASE_SHA" --annotations
+          node scripts/qa/replacement-controls.mjs --base="$BASE_SHA"
+      - run: node --test tests/desktop-architecture-boundaries.test.mjs tests/desktop-release-pipeline.test.mjs
+      - run: npm --prefix packages/studyhub-desktop run build:ui
+      - run: npm --prefix packages/studyhub-desktop run verify
+
+  # The single result for branch protection requires all selected jobs and only accepts expected skips.
   verify:
     if: always()
-    needs: [lint, test, test-windows, windows-smoke, tui-test, tui-windows-smoke, browser, spring]
+    needs: [scope, lint, test, test-windows, windows-smoke, tui-test, tui-windows-smoke, desktop-smoke, browser, spring]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     permissions:
@@ -287,6 +407,10 @@ jobs:
           # StudyHub Spring is a beta experiment: its result blocks only a change to Spring itself (spring-platform.yml decides which).
           SPRING_REQUIRED: ${{ needs.spring.outputs.required }}
           EVENT: ${{ github.event_name }}
+          SCOPE: ${{ needs.scope.result }}
+          ROUTE: ${{ needs.scope.outputs.route }}
+          DESKTOP_NATIVE: ${{ needs.scope.outputs.desktop_native }}
+          DESKTOP_SMOKE: ${{ needs['desktop-smoke'].result }}
           LINT: ${{ needs.lint.result }}
           TEST: ${{ needs.test.result }}
           TEST_WIN: ${{ needs['test-windows'].result }}
@@ -294,14 +418,49 @@ jobs:
           TUI_TEST: ${{ needs['tui-test'].result }}
           TUI_WIN_SMOKE: ${{ needs['tui-windows-smoke'].result }}
         run: |
+          echo "scope: $SCOPE (route: ${ROUTE:-unknown}, desktop: $DESKTOP_SMOKE)"
           echo "lint: $LINT, linux shards: $TEST, windows shards: $TEST_WIN, windows-smoke: $WIN_SMOKE, tui-test: $TUI_TEST, tui-windows-smoke: $TUI_WIN_SMOKE, browser: $BROWSER, spring: $SPRING (blocking: ${SPRING_REQUIRED:-unknown})"
-          test "$LINT" = success
+          test "$SCOPE" = success
+          case "$ROUTE" in
+            full) ;;
+            tui|desktop|dsh|ui-css) test "$EVENT" = pull_request ;;
+            *) exit 1 ;;
+          esac
+          if [ "$ROUTE" = desktop ]; then
+            test "$LINT" = skipped
+            test "$DESKTOP_NATIVE" = true
+          else
+            test "$LINT" = success
+          fi
+          case "$DESKTOP_NATIVE" in
+            true) test "$DESKTOP_SMOKE" = success ;;
+            false) test "$DESKTOP_SMOKE" = skipped ;;
+            *) exit 1 ;;
+          esac
+          if [ "$ROUTE" = full ] || [ "$ROUTE" = tui ]; then
+            test "$TUI_TEST" = success
+            if [ "$EVENT" = pull_request ]; then
+              test "$TUI_WIN_SMOKE" = success
+            fi
+          else
+            test "$TUI_TEST" = skipped
+            test "$TUI_WIN_SMOKE" = skipped
+          fi
+          if [ "$ROUTE" = full ] || [ "$ROUTE" = dsh ] || [ "$ROUTE" = ui-css ]; then
+            test "$BROWSER" = success
+          else
+            test "$BROWSER" = skipped
+          fi
+          if [ "$ROUTE" != full ]; then
+            test "$TEST" = skipped
+            test "$WIN_SMOKE" = skipped
+            test "$TEST_WIN" = skipped
+            test "$SPRING" = skipped
+            exit 0
+          fi
           test "$TEST" = success
-          test "$TUI_TEST" = success
-          test "$BROWSER" = success
           if [ "$EVENT" = pull_request ]; then
             test "$WIN_SMOKE" = success
-            test "$TUI_WIN_SMOKE" = success
           else
             test "$TEST_WIN" = success
           fi

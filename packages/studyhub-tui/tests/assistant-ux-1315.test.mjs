@@ -21,6 +21,7 @@ import { Box, render } from 'ink';
 import React from 'react';
 import stripAnsi from 'strip-ansi';
 import { register } from 'tsx/esm/api';
+import { StudyService } from '../../../lib/service.js';
 
 const unregisterTsx = register();
 const tempDirs = [];
@@ -167,6 +168,104 @@ function resetStore(overrides = {}) {
     ...overrides,
   });
 }
+
+test('guided retell can save the conversation exercise and link the existing prerequisite in one confirmed write', async (t) => {
+  const { useKeyDispatcherBridge } = await import('../src/input/hooks.ts');
+  const root = await mkdtemp(join(tmpdir(), 'studyhub-guided-bank-'));
+  tempDirs.push(root);
+  const service = new StudyService(root);
+  t.after(() => service.dispose());
+  const imported = await service.call('deck.import', { text: JSON.stringify({
+    title: 'Java 基础', cards: [{ kind: 'flashcard', topic: 'Java 泛型', prompt: '泛型 <T> 提供什么编译期保证？', answer: '类型安全' }],
+  }) });
+  const deckId = imported.results[0].deckId;
+  const deck = () => service.call('deck.get', { id: deckId });
+  const generics = (await deck()).cards[0];
+  const draft = await service.call('deck.edit', { id: deckId });
+  const card = {
+    kind: 'flashcard', topic: 'Java 类型判断', objective: '辨别运行时对象类型',
+    prompt: 'List<Object> 依次存入 "Alice" 和 123。list.get(1) 会通过哪个 instanceof 判断？',
+    answer: 'instanceof Integer', hint: '先想想装箱后是什么类型。',
+    explanation: '123 存入集合时装箱为 Integer。instanceof 看对象的实际类型。',
+    misconception: '变量声明为 Object 并不会把对象的运行时类型改为 Object。',
+  };
+  let modelCalls = 0;
+  const host = {
+    getLibraryRoot: () => root,
+    call: async (action, args) => ({ ok: true, value: await service.call(action, args) }),
+    streamComplete: async (request) => {
+      if (!request.system.startsWith('Prepare a draft')) return `${card.prompt}\n答案是 ${card.answer}。`;
+      modelCalls++;
+      assert.match(request.messages.at(-1).content, /泛型题/);
+      assert.ok(request.messages.some((message) => message.role === 'assistant' && message.content.includes(card.prompt)));
+      return JSON.stringify({ deck: '', prerequisite: '泛型 <T>', card });
+    },
+  };
+  resetStore({ assistantTab: 'guided', assistantStage: 'judge', snapshot: await service.call('snapshot'), binding: { root } });
+  function GuidedDock() {
+    useKeyDispatcherBridge();
+    return React.createElement(AssistantPanel, {
+      host, isActive: true, onClose: () => {}, docked: true, width: 45, height: 26,
+    });
+  }
+  const h = createInkHarness(React.createElement(GuidedDock), { cols: 95, rows: 26 });
+  t.after(h.cleanup);
+
+  async function submit(text) {
+    h.write('i');
+    await h.waitFor((frame) => frame.includes('Enter发送'));
+    h.write(text);
+    await h.waitFor((frame) => frame.split('\n').slice(-5).some((line) => line.includes(text.slice(-5))));
+    h.write('\r');
+  }
+
+  await submit('讲一下刚才的类型判断题');
+  await h.waitFor((frame) => frame.includes('instanceof Integer') && frame.includes('[复述]'));
+  const command = '把这道 instanceof 练习题保存进题组，并把刚才的泛型题设为它的前置题';
+  await submit(command);
+  await h.waitFor((frame) => frame.includes('确认收题') && frame.includes('Java 基础') && frame.includes('泛型'));
+  assert.equal((await deck()).cards.length, 1);
+  h.write('\x1b');
+  await h.waitFor((frame) => !frame.includes('确认收题') && frame.includes('已取消'));
+  assert.equal((await deck()).cards.length, 1);
+
+  await submit(command);
+  await h.waitFor((frame) => frame.includes('确认收题'));
+  await new Promise(setImmediate);
+  h.write('\r');
+  await h.waitFor((frame) => !frame.includes('确认收题') && frame.includes('已关联前置题'));
+  assert.equal(modelCalls, 2, 'each preview uses one model call; confirmation uses zero');
+  const saved = (await deck()).cards[1];
+  assert.equal(saved.prompt, card.prompt);
+  assert.equal(saved.answer, card.answer);
+  assert.deepEqual(saved.requires, [{ deckId, cardId: generics.id }]);
+  assert.deepEqual((await service.call('draft.get', { id: draft.id })).cards[1].requires, saved.requires);
+
+  const again = await service.call('capture.confirmed', { deckId, card, requires: { deckId, cardId: generics.id } });
+  assert.equal(again.status, 'duplicate');
+  assert.equal(again.alreadyLinked, true);
+  await assert.rejects(service.call('capture.confirmed', {
+    deckId, card: { ...card, prompt: 'Another Java question' }, requires: { deckId, cardId: 'missing' },
+  }), /前置题已移走或归档/);
+  assert.equal((await deck()).cards.length, 2, 'a stale prerequisite rolls back the new card');
+
+  await submit('/找题 泛型');
+  await h.waitFor((frame) => frame.includes('找到 1 道题'));
+  useTuiStore.setState({ assistantCardContext: { cardId: saved.id, deckId, prompt: saved.prompt, revealed: true } });
+  await submit('/前置 泛型');
+  await h.waitFor((frame) => frame.includes('关联已有前置题'));
+  await new Promise(setImmediate);
+  h.write('\r');
+  await h.waitFor((frame) => frame.includes('前置关系已存在'));
+  await submit('/练题 泛型');
+  await h.waitFor((frame) => frame.includes('开始练这道题'));
+  await new Promise(setImmediate);
+  h.write('\r');
+  await h.waitFor((frame) => frame.includes('已开启所选题目的练习'));
+  const round = await service.call('review.get', { runId: useTuiStore.getState().activeRunId });
+  assert.equal(round.card.id, generics.id);
+  assert.equal(modelCalls, 2, 'search, link and practice do not call the model');
+});
 
 describe('#1315 Phase 1 Full-Workflow Assistant UX Acceptance Gate', () => {
   test('0. Deliverable docs/ASSISTANT-UX.md exists and covers principles, layout, chips, and fallback', async () => {

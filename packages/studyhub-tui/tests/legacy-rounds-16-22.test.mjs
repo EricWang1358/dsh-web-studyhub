@@ -211,9 +211,9 @@ async function countSnapshotCards(host) {
   );
 }
 
-function parseQueueCount(screen) {
-  const m = screen.match(/(\d+)\s*(?:题|cards)\s*[·|]\s*v(\d+)/);
-  return m ? { count: Number(m[1]), version: Number(m[2]) } : null;
+function parseOriginalQuestionCount(screen) {
+  const match = screen.match(/(\d+)\s+(?:道原题|original cards)/);
+  return match ? Number(match[1]) : null;
 }
 
 async function waitForHostCondition(checkFn, { timeoutMs = 8_000, intervalMs = 40, label = 'host condition' } = {}) {
@@ -2050,9 +2050,8 @@ describe('Round 22: SourcesView MinerUModal & ReviewView QueueModal', () => {
     tty.assertHealthyScreen(queueOpen, 120, 36, 'QueueModal opened at 120x36');
     assert.ok(queueOpen.includes('[▶]') && queueOpen.includes('[ ]'));
 
-    const initialMeta = parseQueueCount(queueOpen);
-    assert.ok(initialMeta && initialMeta.count >= 2, `Expected >=2 cards in queue, got: ${JSON.stringify(initialMeta)}`);
-    const initialCount = initialMeta.count;
+    const initialCount = parseOriginalQuestionCount(queueOpen);
+    assert.ok(initialCount >= 2, `Expected at least 2 original questions in queue, got: ${initialCount}`);
 
     const row2Line = queueOpen.split('\n').find((l) => l.includes(' 2 [ ]')) || '';
     const searchTerm = row2Line.includes('Bridge') ? 'Bridge' : 'Memento';
@@ -2067,14 +2066,12 @@ describe('Round 22: SourcesView MinerUModal & ReviewView QueueModal', () => {
     const afterRemoveScreen = await tty.waitFor(
       (s) => {
         if (s.includes('正在更新本轮队列') || s.includes('Updating round queue')) return false;
-        const meta = parseQueueCount(s);
-        return Boolean(meta && meta.count === initialCount - 1);
+        return parseOriginalQuestionCount(s) === initialCount - 1;
       },
       { timeoutMs: 8_000, label: 'QueueModal count decreased by 1 after [d]' },
     );
     tty.assertHealthyScreen(afterRemoveScreen, 120, 36, 'QueueModal after [d] remove at 120x36');
-    const afterRemoveMeta = parseQueueCount(afterRemoveScreen);
-    assert.equal(afterRemoveMeta?.count, initialCount - 1, 'Queue count must decrease by 1 after removing upcoming card');
+    assert.equal(parseOriginalQuestionCount(afterRemoveScreen), initialCount - 1, 'Original question count decreases after removing an upcoming card');
 
     tty.send('a');
     await tty.waitFor(
@@ -2114,14 +2111,12 @@ describe('Round 22: SourcesView MinerUModal & ReviewView QueueModal', () => {
       (s) => {
         if (s.includes('向本轮队列加题') || s.includes('Add Card to Queue')) return false;
         if (s.includes('正在更新本轮队列') || s.includes('Updating round queue')) return false;
-        const meta = parseQueueCount(s);
-        return Boolean(meta && meta.count === initialCount);
+        return parseOriginalQuestionCount(s) === initialCount;
       },
       { timeoutMs: 8_000, label: 'QueueModal count increased by 1 after adding card' },
     );
     tty.assertHealthyScreen(afterAddScreen, 120, 36, 'QueueModal after add at 120x36');
-    const afterAddMeta = parseQueueCount(afterAddScreen);
-    assert.equal(afterAddMeta?.count, initialCount, 'Queue count must increase by 1 after inserting search hit');
+    assert.equal(parseOriginalQuestionCount(afterAddScreen), initialCount, 'Original question count increases after inserting a search hit');
 
     tty.resize(80, 24);
     const queueNarrow = await tty.waitFor(

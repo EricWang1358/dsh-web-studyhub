@@ -66,26 +66,23 @@ function localizeEffectiveLabel(effective, language) {
     .replace('OpenAI 兼容接口', 'OpenAI-compatible');
 }
 
-function buildConfigResponse({ config, providers, configPath, configProblem = null, keyDropped, language = 'zh', studyCliPath = '', studyNodePath = '' }) {
-  const redacted = redactDesktopConfig(config);
-  const localizedProviders = localizeProviders(providers, language);
-  const effective = resolveEffectiveModel(config, localizedProviders);
+function buildEffectiveView(config, localizedProviders, language = 'zh') {
+  const eff = resolveEffectiveModel(config, localizedProviders);
+  return { ready: eff.ready, label: localizeEffectiveLabel(eff, language), reason: eff.reason, maxConcurrency: eff.maxConcurrency, defaultConcurrency: eff.defaultConcurrency };
+}
+
+function readProviderCache(providerDiscovery) {
+  if (typeof providerDiscovery.getCacheState === 'function') return providerDiscovery.getCacheState();
+  const providers = providerDiscovery.getCached();
+  return { providers, hasScanned: providers.length > 0, fresh: false, state: providers.length > 0 ? 'stale' : 'unscanned' };
+}
+
+function buildConfigResponse({ config, providers, providersState, configPath, configProblem = null, keyDropped, language = 'zh', studyCliPath = '', studyNodePath = '' }) {
+  const localized = localizeProviders(providers, language);
   return {
-    ...redacted,
-    providers: localizedProviders,
-    effective: {
-      ready: effective.ready,
-      label: localizeEffectiveLabel(effective, language),
-      reason: effective.reason,
-      maxConcurrency: effective.maxConcurrency,
-      defaultConcurrency: effective.defaultConcurrency,
-    },
-    configPath,
-    configProblem,
-    presets: OPENAI_PRESETS,
-    ...(studyCliPath ? { studyCliPath } : {}),
-    ...(studyNodePath ? { studyNodePath } : {}),
-    ...(keyDropped !== undefined ? { keyDropped } : {}),
+    ...redactDesktopConfig(config), providers: localized, ...(providersState ? { providersState } : {}),
+    effective: buildEffectiveView(config, localized, language), configPath, configProblem, presets: OPENAI_PRESETS,
+    ...(studyCliPath ? { studyCliPath } : {}), ...(studyNodePath ? { studyNodePath } : {}), ...(keyDropped !== undefined ? { keyDropped } : {}),
   };
 }
 
@@ -123,29 +120,36 @@ async function buildBindingView({ ctx, state, route, systemDrive, providerDiscov
 const langOf = (args) => (args?.uiLanguage === 'en' ? 'en' : 'zh');
 
 function createConfigHandlers({ configStore, providerDiscovery, completePort, getState, reloadState, studyCliPath = '', studyNodePath = '' }) {
-  const configReply = async (args, keyDropped) => {
-    const providers = await providerDiscovery.scan({ force: false });
+  const configReply = async (args, keyDropped, { allowScan = true } = {}) => {
+    const cache = allowScan ? null : readProviderCache(providerDiscovery);
+    const providers = allowScan ? await providerDiscovery.scan({ force: false }) : cache.providers;
     return buildConfigResponse({
-      config: getState().config, providers, configPath: configStore.configPath,
-      configProblem: getState().configProblem || null, keyDropped, language: langOf(args), studyCliPath, studyNodePath,
+      config: getState().config, providers, providersState: allowScan ? 'fresh' : cache.state,
+      configPath: configStore.configPath, configProblem: getState().configProblem || null,
+      keyDropped, language: langOf(args), studyCliPath, studyNodePath,
     });
   };
   return {
-    'desktop.config.get': (args) => configReply(args),
-    'desktop.providers.scan': async (args) => ({
-      providers: localizeProviders(await providerDiscovery.scan({ force: args?.force === true }), langOf(args)),
-    }),
+    'desktop.config.get': (args) => configReply(args, undefined, { allowScan: args?.scan !== false }),
+    'desktop.providers.scan': async (args) => {
+      const language = langOf(args);
+      const providers = localizeProviders(await providerDiscovery.scan({ force: args?.force === true }), language);
+      const providersState = readProviderCache(providerDiscovery).state;
+      return { providers, effective: buildEffectiveView(getState().config, providers, language), providersState };
+    },
     'desktop.config.save': async (args) => {
       const { config: nextConfig, keyDropped } = applyConfigPatch(getState().config, args || {});
       await configStore.save(nextConfig);
       await reloadState();
-      return configReply(args, keyDropped);
+      const cache = readProviderCache(providerDiscovery);
+      const cliWithoutPath = (nextConfig.mode === 'agy' || nextConfig.mode === 'codex') && !nextConfig[nextConfig.mode]?.executablePath;
+      return configReply(args, keyDropped, { allowScan: args?.scan !== false && !cache.hasScanned && cliWithoutPath });
     },
     'desktop.config.recover': async (args) => {
       const rec = typeof configStore.recover === 'function' ? await configStore.recover() : { backupPath: '' };
       if (typeof configStore.recover !== 'function') await configStore.save({}, { force: true });
       await reloadState();
-      return { recovered: rec?.recovered !== false, backupPath: rec?.backupPath || '', config: await configReply(args) };
+      return { recovered: rec?.recovered !== false, backupPath: rec?.backupPath || '', config: await configReply(args, undefined, { allowScan: args?.scan === true }) };
     },
     'desktop.config.test': async (args) => {
       // The scan only supplies a ready CLI's path when the draft and the saved config name none, and the last scan answers that however

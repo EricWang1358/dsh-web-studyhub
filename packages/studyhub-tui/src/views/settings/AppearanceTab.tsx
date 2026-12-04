@@ -5,7 +5,7 @@ import { isPlainKey } from '../../input/global-router.js';
 import type { HostClient, ThemeId, TuiPreferences, UiLanguage } from '../../types/contracts.js';
 import { t, useTuiStore } from '../../state/store.js';
 import { THEME_IDS, saveTuiPreferences } from '../../host/tui-prefs.js';
-import { shouldEnableMouse } from '../../cli-args.js';
+import { parseCliArgs, shouldEnableMouse } from '../../cli-args.js';
 import { getColorLevel, getTheme, useTheme } from '../../theme/tokens.js';
 import { Panel } from '../../components/Panel.js';
 import { padDisplay, truncateDisplay } from '../../render/cjk.js';
@@ -49,14 +49,6 @@ function describeColorLevel(level: ReturnType<typeof getColorLevel>): string {
     default:
       return 'NO_COLOR (L0)';
   }
-}
-
-function resolveMouseOption(): boolean {
-  for (let i = process.argv.length - 1; i >= 0; i -= 1) {
-    if (process.argv[i] === '--no-mouse') return false;
-    if (process.argv[i] === '--mouse') return true;
-  }
-  return shouldEnableMouse(process.env);
 }
 
 export const AppearanceTab: React.FC<AppearanceTabProps> = memo(function AppearanceTab({
@@ -255,7 +247,7 @@ export const AppearanceTab: React.FC<AppearanceTabProps> = memo(function Appeara
   const hintW = Math.max(0, innerW - 2 - labelW - valueW);
 
   const colorLevelLabel = describeColorLevel(getColorLevel());
-  const mouseEnabled = resolveMouseOption();
+  const mouseEnabled = parseCliArgs(process.argv.slice(2)).mouse ?? shouldEnableMouse();
   const sep = asciiMode ? ' | ' : ' · ';
   const capLine1 = t(
     lang,

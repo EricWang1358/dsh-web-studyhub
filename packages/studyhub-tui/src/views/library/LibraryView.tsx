@@ -936,6 +936,7 @@ export const LibraryView: React.FC<ViewProps> = memo(function LibraryView({
       const topicsLine = (selectedDeck as { topics?: string[] }).topics?.slice(0, 5).join(asciiMode ? ' - ' : ' · ') || '';
       const innerH = Math.max(1, size.height - 2);
       const compactDetail = size.height <= 12;
+      const statGap = compactDetail ? ' ' : '  ';
       const showBreakdown = innerH >= 4;
       const showQuickLaunch = innerH >= 6;
       const showQuickActions = innerH >= 8;
@@ -974,23 +975,26 @@ export const LibraryView: React.FC<ViewProps> = memo(function LibraryView({
             </Box>
 
             {showBreakdown ? (
-              <>
+              <Box flexDirection="column" width={innerW} flexShrink={0}>
                 <Divider width={innerW} label={t(lang, '题量分布', 'Breakdown')} />
-
-                <Box flexDirection="row" columnGap={compactDetail ? 1 : 2} flexWrap="wrap" flexShrink={0}>
+                <Text wrap="wrap">
                   <Text color={theme.text}>{t(lang, '总题数', 'Total')}: <Text bold>{st.total}</Text></Text>
+                  {statGap}
                   <Text color={theme.success}>{cardLevelLabel('mastered', lang)}: <Text bold>{st.mastered}</Text></Text>
+                  {statGap}
                   <Text color={theme.info}>{lang === 'en' || compactDetail ? cardLevelLabel('learning', lang) : `${cardLevelLabel('familiar', lang)}/${cardLevelLabel('learning', lang)}`}: <Text bold>{st.familiar + st.learning}</Text></Text>
+                  {statGap}
                   <Text color={theme.accent}>{cardLevelLabel('new', lang)}: <Text bold>{st.newCount}</Text></Text>
+                  {statGap}
                   <Text color={theme.error}>{lang === 'en' ? cardLevelLabel('weak', lang) : compactDetail ? '错题' : `${cardLevelLabel('weak', lang)}/错题`}: <Text bold>{st.wrong}</Text></Text>
                   {st.flagged > 0 ? (
-                    <Text color={theme.warning}>{t(lang, '待修标记', 'Flagged')}: <Text bold>{st.flagged}</Text></Text>
+                    <Text color={theme.warning}>{statGap}{t(lang, '待修标记', 'Flagged')}: <Text bold>{st.flagged}</Text></Text>
                   ) : null}
                   {st.suspended > 0 ? (
-                    <Text color={theme.muted}>{t(lang, '已暂停', 'Suspended')}: <Text bold>{st.suspended}</Text></Text>
+                    <Text color={theme.muted}>{statGap}{t(lang, '已暂停', 'Suspended')}: <Text bold>{st.suspended}</Text></Text>
                   ) : null}
-                </Box>
-              </>
+                </Text>
+              </Box>
             ) : null}
 
             {!compactDetail ? (

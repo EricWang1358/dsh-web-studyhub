@@ -19,7 +19,8 @@ const spring = workflow('spring-platform.yml');
 
 const gateStep = verify.jobs.verify.steps.find(step => step.name === 'Lint and every test shard passed');
 const passingPullRequest = {
-  EVENT: 'pull_request', LINT: 'success', TEST: 'success', TEST_WIN: 'skipped', WIN_SMOKE: 'success', TUI_TEST: 'success',
+  EVENT: 'pull_request', SCOPE: 'success', ROUTE: 'full', LINT: 'success', TEST: 'success', TEST_WIN: 'skipped', WIN_SMOKE: 'success', TUI_TEST: 'success',
+  DESKTOP_NATIVE: 'false', DESKTOP_SMOKE: 'skipped',
   TUI_WIN_SMOKE: 'success', BROWSER: 'success', SPRING: 'success', SPRING_REQUIRED: 'false',
 };
 
@@ -52,6 +53,62 @@ test('the main-product jobs, the Linux browser job included, still block verify'
   assert.notEqual(runStep(gateStep.run, { ...mainPush, TEST_WIN: 'failure' }).code, 0);
 });
 
+test('scoped verification requires the selected host checks and accepts only the intended skips', { skip: noBash }, () => {
+  const scoped = {
+    ...passingPullRequest, ROUTE: 'tui', TEST: 'skipped', WIN_SMOKE: 'skipped', BROWSER: 'skipped', SPRING: 'skipped', SPRING_REQUIRED: '',
+  };
+  const green = runStep(gateStep.run, scoped);
+  assert.equal(green.code, 0, green.out);
+  for (const job of ['SCOPE', 'LINT', 'TUI_TEST', 'TUI_WIN_SMOKE']) {
+    for (const status of ['failure', 'cancelled', 'skipped']) {
+      assert.notEqual(runStep(gateStep.run, { ...scoped, [job]: status }).code, 0, `${job}: ${status}`);
+    }
+  }
+  for (const job of ['TEST', 'TEST_WIN', 'WIN_SMOKE', 'BROWSER', 'SPRING']) {
+    assert.notEqual(runStep(gateStep.run, { ...scoped, [job]: 'failure' }).code, 0, job);
+  }
+  assert.notEqual(runStep(gateStep.run, { ...scoped, EVENT: 'push' }).code, 0, 'pushes cannot use the TUI-only route');
+  assert.notEqual(runStep(gateStep.run, { ...passingPullRequest, ROUTE: '' }).code, 0, 'a missing decision cannot pass');
+  assert.notEqual(runStep(gateStep.run, { ...scoped, ROUTE: 'full' }).code, 0, 'skips cannot pass full verification');
+
+  const dsh = { ...scoped, ROUTE: 'dsh', TUI_TEST: 'skipped', TUI_WIN_SMOKE: 'skipped', BROWSER: 'success' };
+  const uiCss = { ...dsh, ROUTE: 'ui-css' };
+  const desktop = { ...dsh, ROUTE: 'desktop', LINT: 'skipped', BROWSER: 'skipped', DESKTOP_NATIVE: 'true', DESKTOP_SMOKE: 'success' };
+  const mixed = { ...passingPullRequest, DESKTOP_NATIVE: 'true', DESKTOP_SMOKE: 'success' };
+  for (const [selected, jobs] of [[dsh, ['BROWSER']], [uiCss, ['LINT', 'BROWSER']], [desktop, ['DESKTOP_SMOKE']], [mixed, ['DESKTOP_SMOKE']]]) {
+    assert.equal(runStep(gateStep.run, selected).code, 0, selected.ROUTE);
+    for (const job of jobs) {
+      for (const status of ['failure', 'cancelled', 'skipped']) {
+        assert.notEqual(runStep(gateStep.run, { ...selected, [job]: status }).code, 0, `${selected.ROUTE}: ${job} ${status}`);
+      }
+    }
+  }
+  assert.notEqual(runStep(gateStep.run, { ...uiCss, EVENT: 'push' }).code, 0, 'main still requires full verification');
+  assert.notEqual(runStep(gateStep.run, { ...uiCss, TUI_TEST: 'failure' }).code, 0, 'a failed job cannot count as a skip');
+  assert.notEqual(runStep(gateStep.run, { ...desktop, LINT: 'success' }).code, 0, 'the Linux lint job must be skipped on native-only PRs');
+  assert.notEqual(runStep(gateStep.run, { ...desktop, DESKTOP_NATIVE: 'false', DESKTOP_SMOKE: 'skipped' }).code, 0);
+});
+
+test('GitHub schedules only the expected jobs for scoped PRs and keeps the full main run', () => {
+  const activeJobs = (route, native, event = 'pull_request') => {
+    const needs = { scope: { outputs: { route, desktop_native: String(native) } } };
+    const github = { event_name: event };
+    return Object.entries(verify.jobs).filter(([name, job]) => {
+      if (name === 'scope' || name === 'verify') return false;
+      return !job.if || new Function('needs', 'github', `return Boolean(${job.if});`)(needs, github);
+    }).map(([name]) => name).sort();
+  };
+  assert.deepEqual(activeJobs('ui-css', false), ['browser', 'lint']);
+  assert.deepEqual(activeJobs('desktop', true), ['desktop-smoke']);
+  assert.equal(verify.jobs['desktop-smoke']['runs-on'], 'windows-latest');
+  assert.deepEqual(activeJobs('dsh', false), ['browser', 'lint']);
+  assert.deepEqual(activeJobs('tui', false), ['lint', 'tui-test', 'tui-windows-smoke']);
+  assert.deepEqual(activeJobs('full', true), [
+    'browser', 'desktop-smoke', 'lint', 'spring', 'test', 'tui-test', 'tui-windows-smoke', 'windows-smoke',
+  ]);
+  assert.deepEqual(activeJobs('full', false, 'push'), ['browser', 'lint', 'spring', 'test', 'test-windows', 'tui-test']);
+});
+
 test('the workflow wall time, queueing included, is reported and never fails verify', { skip: noBash }, t => {
   const step = verify.jobs.verify.steps.find(candidate => candidate.name?.startsWith('Measure workflow wall time'));
   const dir = mkdtempSync(join(tmpdir(), 'studyhub-wall-time-'));
@@ -81,9 +138,8 @@ test('the workflow wall time, queueing included, is reported and never fails ver
   assert.match(unreadable.out, /::warning title=Workflow wall time::/);
 });
 
-test('the Spring change detector says build for anything Spring ships with, and blocking only for Spring itself', { skip: noBash }, t => {
-  const step = spring.jobs.inputs.steps.find(candidate => candidate.id === 'changes');
-  const repo = mkdtempSync(join(tmpdir(), 'studyhub-spring-changes-'));
+function changeRepo(t) {
+  const repo = mkdtempSync(join(tmpdir(), 'studyhub-ci-changes-'));
   t.after(() => rmSync(repo, { recursive: true, force: true, maxRetries: 3 }));
   const git = (...args) => {
     const result = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'core.autocrlf=false', ...args], { cwd: repo, encoding: 'utf8' });
@@ -95,6 +151,107 @@ test('the Spring change detector says build for anything Spring ships with, and 
     writeFileSync(join(repo, file), text);
   };
   git('init', '-q');
+  const runChanges = (step, env) => {
+    const output = join(repo, '.git', 'workflow-output');
+    writeFileSync(output, '');
+    const result = runStep(step.run, { ...env, GITHUB_OUTPUT: output }, repo);
+    assert.equal(result.code, 0, result.out);
+    return Object.fromEntries(readFileSync(output, 'utf8').trim().split(/\r?\n/).map(line => line.split('=')));
+  };
+  return { git, put, runChanges };
+}
+
+test('the tested merge tree must stay within one fast route to skip the full checks', { skip: noBash }, t => {
+  const step = verify.jobs.scope.steps.find(candidate => candidate.id === 'changes');
+  const { git, put, runChanges } = changeRepo(t);
+  const tui = 'packages/studyhub-tui/src/app.tsx';
+  const shared = 'packages/studyhub-desktop/adapter.mjs';
+  const workflowFile = '.github/workflows/verify.yml';
+  const similarPath = 'packages/studyhub-tui-other/readme.md';
+  const desktop = 'packages/studyhub-desktop/src-tauri/src/lib.rs';
+  const dsh = 'ui/host/workspace.jsx';
+  const sharedUi = 'ui/host/StudyBoundary.jsx';
+  const newHostPath = 'ui/host/new-adapter.js';
+  const styles = ['ui/review-results.css', 'ui/wrongbook.css'];
+  const sharedUiInputs = ['ui/base.css', 'ui/mastery-terms.js', 'ui/review/QuestionRun.jsx', 'ui/locales/en.json'];
+  for (const file of [tui, shared, workflowFile, similarPath, desktop, dsh, 'cordis.patch.yml', sharedUi, ...styles, ...sharedUiInputs]) put(file, 'v1\n');
+  git('add', '-A');
+  git('commit', '-qm', 'base');
+  const base = git('rev-parse', 'HEAD');
+  const detect = (event = 'pull_request', baseSha = base) => runChanges(step, { EVENT: event, BASE: baseSha });
+  const merge = change => {
+    git('checkout', '-q', '-B', 'topic', base);
+    change();
+    git('add', '-A');
+    git('commit', '-qm', 'topic', '--allow-empty');
+    git('checkout', '-q', '--detach', base);
+    git('merge', '-q', '--no-ff', '--no-edit', 'topic');
+  };
+
+  merge(() => put(tui, 'v2\n'));
+  const full = { route: 'full', desktop_native: 'false' };
+  const fullWithDesktop = { route: 'full', desktop_native: 'true' };
+  const tuiOnly = { route: 'tui', desktop_native: 'false' };
+  assert.deepEqual(detect(), tuiOnly);
+  assert.deepEqual(detect('push'), full);
+  assert.deepEqual(detect('pull_request', ''), fullWithDesktop);
+  assert.deepEqual(detect('pull_request', git('rev-parse', 'HEAD^2')), fullWithDesktop, 'a different parent cannot define the scope');
+  merge(() => git('rm', tui));
+  assert.deepEqual(detect(), tuiOnly, 'deleting a TUI file is still TUI-only');
+  for (const other of [shared, workflowFile, similarPath]) {
+    merge(() => {
+      put(tui, 'v2\n');
+      put(other, 'v2\n');
+    });
+    assert.deepEqual(detect(), full, other);
+  }
+  merge(() => git('mv', shared, 'packages/studyhub-tui/src/adapter.mjs'));
+  assert.deepEqual(detect(), full, 'a move into TUI also changes its origin outside TUI');
+  merge(() => put(desktop, 'v2\n'));
+  assert.deepEqual(detect(), { route: 'desktop', desktop_native: 'true' });
+  merge(() => {
+    put(desktop, 'v2\n');
+    put(tui, 'v2\n');
+  });
+  assert.deepEqual(detect(), fullWithDesktop, 'mixed PRs still require the changed native shell check');
+  merge(() => {
+    put(dsh, 'v2\n');
+    put('cordis.patch.yml', 'v2\n');
+  });
+  assert.deepEqual(detect(), { route: 'dsh', desktop_native: 'false' });
+  for (const other of [sharedUi, newHostPath]) {
+    merge(() => {
+      put(dsh, 'v2\n');
+      put(other, 'v2\n');
+    });
+    assert.deepEqual(detect(), full, other);
+  }
+  merge(() => {
+    for (const style of styles) put(style, 'v2\n');
+  });
+  assert.deepEqual(detect(), { route: 'ui-css', desktop_native: 'false' });
+  assert.deepEqual(detect('push'), full, 'main does not take the CSS route');
+  for (const other of [...sharedUiInputs, tui, dsh, workflowFile]) {
+    merge(() => {
+      put(styles[0], 'v2\n');
+      put(other, 'v2\n');
+    });
+    assert.deepEqual(detect(), full, other);
+  }
+  merge(() => git('mv', styles[0], 'ui/review-results-copy.css'));
+  assert.deepEqual(detect(), full, 'a rename keeps both paths in the decision');
+  merge(() => {
+    put(styles[1], 'v2\n');
+    put(desktop, 'v2\n');
+  });
+  assert.deepEqual(detect(), fullWithDesktop, 'mixed Windows and CSS still include native smoke');
+  merge(() => {});
+  assert.deepEqual(detect(), full, 'an empty merge tree diff runs full verification');
+});
+
+test('the Spring change detector says build for anything Spring ships with, and blocking only for Spring itself', { skip: noBash }, t => {
+  const step = spring.jobs.inputs.steps.find(candidate => candidate.id === 'changes');
+  const { git, put, runChanges } = changeRepo(t);
   for (const file of ['packages/studyhub-spring/pom.xml', '.github/workflows/spring-platform.yml', 'lib/service.js', 'docs/notes.md']) put(file, 'v1\n');
   git('add', '-A');
   git('commit', '-q', '-m', 'base');
@@ -105,12 +262,7 @@ test('the Spring change detector says build for anything Spring ships with, and 
       put(file, 'v2\n');
       git('commit', '-q', '-am', `change ${file}`);
     }
-    const output = join(repo, '..', `${repo.split(/[\\/]/).pop()}-output`);
-    writeFileSync(output, '');
-    t.after(() => rmSync(output, { force: true }));
-    const result = runStep(step.run, { BASE: baseSha, GITHUB_OUTPUT: output }, repo);
-    assert.equal(result.code, 0, result.out);
-    return Object.fromEntries(readFileSync(output, 'utf8').trim().split(/\r?\n/).map(line => line.split('=')));
+    return runChanges(step, { BASE: baseSha });
   };
 
   assert.deepEqual(detect('packages/studyhub-spring/pom.xml'), { build: 'true', required: 'true' });

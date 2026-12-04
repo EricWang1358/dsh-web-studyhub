@@ -23,6 +23,8 @@ export const ASSISTANT_WRITE_ACTIONS = Object.freeze([
   SET_ERROR_REASON_ACTION,
   'export.wrongbook',
   'card.followup.add',
+  'capture.confirmed',
+  'card.link',
   'assist.start',
   'note.qa.add',
   'card.flag',
@@ -43,6 +45,7 @@ export type AssistantWriteActionName = (typeof ASSISTANT_WRITE_ACTIONS)[number];
 
 /** Read-only / navigation / reversible in-round actions. */
 export const ASSISTANT_READONLY_ACTIONS = Object.freeze([
+  'card.search',
   'review.similar',
   'review.skip',
   'review.queue.edit',
@@ -90,6 +93,20 @@ export const ASSISTANT_ACTION_REGISTRY: Readonly<Record<RegisteredActionName, As
     requiresConfirm: true,
     label: { zh: '生成并保存通俗讲解', en: 'Generate & save plain explanation' },
     undoHint: { zh: '可在题目讲解列表中重新覆盖', en: 'Can be overwritten in question explanations' },
+  },
+  'capture.confirmed': {
+    actionName: 'capture.confirmed',
+    effect: 'write',
+    requiresConfirm: true,
+    label: { zh: '保存练习题', en: 'Save practice question' },
+    undoHint: null,
+  },
+  'card.link': {
+    actionName: 'card.link',
+    effect: 'write',
+    requiresConfirm: true,
+    label: { zh: '关联前置题', en: 'Link prerequisite' },
+    undoHint: UNDO_Z,
   },
   'assist.start': {
     actionName: 'assist.start',
@@ -180,6 +197,13 @@ export const ASSISTANT_ACTION_REGISTRY: Readonly<Record<RegisteredActionName, As
     effect: 'write',
     requiresConfirm: true,
     label: { zh: '翻译本题', en: 'Translate current question' },
+    undoHint: null,
+  },
+  'card.search': {
+    actionName: 'card.search',
+    effect: 'readonly',
+    requiresConfirm: false,
+    label: { zh: '查找题库', en: 'Search the question bank' },
     undoHint: null,
   },
   'review.similar': {

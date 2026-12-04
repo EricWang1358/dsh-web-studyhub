@@ -4,7 +4,7 @@
    Pure; the components are SelectionJobs.jsx. */
 import { ui, uiFormat } from '../i18n.js';
 import { jobCode, describeFailure, stageCodeLabel } from '../generation-status.js';
-import { shortfall } from '../draft-shortfall.js';
+import { shortfall } from '../shortfall-report.js';
 import { passageKey } from '../../lib/selection-evidence.js';
 import { isActiveJob, JOB_STATUS } from '../../lib/job-status.js';
 import { formatClock } from '../format.js';

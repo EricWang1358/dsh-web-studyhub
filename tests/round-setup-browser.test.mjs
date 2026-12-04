@@ -116,7 +116,8 @@ test('the chapter picker opens on the first click, and the home reads the plan o
         assert.equal(await trigger.getAttribute('aria-busy'), 'true', 'the loading trigger held onto the first click');
         chunk.resolve();
         const option = page.getByRole('option', { name: 'New chapter' });
-        await option.waitFor({ timeout: 5000 });
+        // Base UI is fetched and parsed on demand after chunk.resolve() under 6x CPU throttling.
+        await option.waitFor({ timeout: 15000 });
         await settleAnimations(page);
         const boxes = await chapterGeometry(page);
         if (trace) t.diagnostic(`Picker: ${JSON.stringify(boxes)}`);

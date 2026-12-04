@@ -226,7 +226,7 @@ export const ReviewView: React.FC<ViewProps & { stuckNudgeDelayMs?: number }> = 
   );
 
   const roundActions = useReviewRoundActions({
-    host, lang, navContext, activeRunId, snapshot, setActiveRunId, notify, refresh,
+    host, lang, snapshot, setActiveRunId, notify, refresh,
     run, cardId, isRubricEligibleKind, isSelfGraded, canSelfReport, revealed, feedback, busy, openDraft, endedRestoreFrame,
     mountedRef, busyRef, runRef, selectedIdsRef, clozeInputsRef, openDraftRef,
     pendingDraftRestoreRef, skipUnmountPushRef, draftTimerRef,
@@ -486,7 +486,9 @@ export const ReviewView: React.FC<ViewProps & { stuckNudgeDelayMs?: number }> = 
   // on a wide terminal, so nothing under the header starts at a different left edge.
   const bodyColumn = computeProseLayout(paneInnerW);
   const innerW = bodyColumn.proseWidth;
-  const postAnswerMaxH = Math.max(3, height - (innerW < LAYOUT_BP.COMPACT ? 22 : 18));
+  const explanationMargin = revealed ? 1 : 0;
+  const referenceMargin = revealed && userAnswerText ? 1 : 0;
+  const postAnswerMaxH = Math.max(3, height - (innerW < LAYOUT_BP.COMPACT ? 22 : 18) - explanationMargin - referenceMargin);
   const postAnswerViewH = postAnswerMarkdown
     ? Math.min(
         postAnswerMaxH,
@@ -631,7 +633,7 @@ export const ReviewView: React.FC<ViewProps & { stuckNudgeDelayMs?: number }> = 
               />
 
               {postAnswerMarkdown ? (
-                <Box marginTop={0} flexShrink={1} overflow="hidden">
+                <Box marginTop={explanationMargin} flexShrink={1} overflow="hidden">
                   <MarkdownView
                     markdown={postAnswerMarkdown}
                     width={innerW}
@@ -743,6 +745,7 @@ export const ReviewView: React.FC<ViewProps & { stuckNudgeDelayMs?: number }> = 
         onCloseGradeAdjust={() => setGradeAdjustModalOpen(false)}
         onConfirmEndRound={() => { setConfirmEndOpen(false); roundActions.handleEndRound(); }}
         onCancelEndRound={() => setConfirmEndOpen(false)}
+        onPauseRound={() => { setConfirmEndOpen(false); navigate('library'); }}
       />
     </Box>
   );

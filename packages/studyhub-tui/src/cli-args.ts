@@ -152,9 +152,8 @@ export function shouldAutoAscii(
 
 export function shouldEnableMouse(env: NodeJS.ProcessEnv = process.env): boolean {
   const flag = String(env.STUDYHUB_TUI_MOUSE ?? '').trim().toLowerCase();
-  if (flag === '1' || flag === 'true' || flag === 'yes' || flag === 'on') return true;
   if (flag === '0' || flag === 'false' || flag === 'no' || flag === 'off') return false;
-  return false;
+  return true;
 }
 
 /**
@@ -390,7 +389,8 @@ export function cliHelpText(version = '1.0.0'): string {
     '      --no-launchpad    Skip the first-run Launchpad even on an empty library',
     '      --skip-probe      Skip background CLI model discovery on startup',
     '      --ascii           Use ASCII-safe borders/bars (for legacy Windows PowerShell 5.1; --unicode forces Unicode)',
-    '      --mouse           Enable SGR mouse support (or STUDYHUB_TUI_MOUSE=1; Alt+click = UI action, plain click keeps terminal selection; --no-mouse disables)',
+    '      --mouse           Enable SGR mouse support (default; Alt+click and wheel; overrides STUDYHUB_TUI_MOUSE=0)',
+    '      --no-mouse        Disable SGR mouse support (or set STUDYHUB_TUI_MOUSE=0)',
     '      --mouse-alt=0     Allow plain left-click without Alt (or STUDYHUB_TUI_MOUSE_ALT=0; default 1 = Alt+click only)',
     '      --doctor          Print cross-platform terminal, path & provider diagnostics and exit',
     '      --doctor --json   Print diagnostics in JSON format and exit (never prints API keys)',
