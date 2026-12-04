@@ -4,7 +4,7 @@ import { Button, Menu } from "./components/index.js";
 import { ReadingSettingsDialog } from "./reading-settings/ReadingSettings.jsx";
 import { useStudyBusy } from "./study-context.jsx";
 import { roundAt } from "./review/round-words.js";
-import { QUESTION_TUTOR_LABEL } from "../lib/question-tutor-copy.js";
+import { QUESTION_TUTOR_LABEL } from "../locale/question-tutor-copy.js";
 
 const NEXT_HINT_ID = "review-next-hint";
 

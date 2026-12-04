@@ -218,9 +218,9 @@ describe('#1310 usage guide completeness & keybinding sync', () => {
     // #1341: In-app guide must match actual ReviewView keys ([T] Guided Study, [W] Translate; [L]/[F] standalone modals)
     assert.ok(!zhGuide.includes('[T]翻译'), 'zh in-app guide must not map [T] to Translate');
     assert.ok(!enGuide.includes('[T] Translate'), 'en in-app guide must not map [T] to Translate');
-    assert.ok(zhGuide.includes('[t]带学'), 'zh in-app guide must document [t]带学 (#1408)');
+    assert.ok(zhGuide.includes('[t]围绕本题接着问') && zhGuide.includes('[T]分步带学'));
     assert.ok(zhGuide.includes('[W]翻译'), 'zh in-app guide must document [W]翻译');
-    assert.ok(enGuide.includes('[t] Guided'), 'en in-app guide must document [t] Guided (#1408)');
+    assert.ok(enGuide.includes('[t] Ask about this question') && enGuide.includes('[T] Guided steps'));
     assert.ok(enGuide.includes('[W] Translate'), 'en in-app guide must document [W] Translate');
     assert.ok(guide.includes('`L`') && guide.includes('`F`'), 'docs/GUIDE.md must document standalone [L]/[F] modals alongside [T]');
 

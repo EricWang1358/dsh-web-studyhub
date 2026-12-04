@@ -634,7 +634,7 @@ describe('Issue #1856 — wrong-streak-nudge deck-scoped dedupe + ReviewView cal
       await new Promise((r) => setTimeout(r, 30));
       tty.stdin.write('2');
       const finalOut = await tty.waitFor((s) => answerCalls === 3 && s.includes('连续答错 3 题'), 2500, 'wrong-streak banner');
-      assert.match(finalOut, /连续答错 3 题.*\[t\]/);
+      assert.match(finalOut, /连续答错 3 题.*\[T\]/);
     } finally {
       inst.unmount();
     }

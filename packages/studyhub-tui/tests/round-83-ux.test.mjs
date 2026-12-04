@@ -369,7 +369,7 @@ describe('Round 83 Track D1: Proactive 20s Stuck Nudge (Opt-out + Rate Limit + N
       { cols: 100, rows: 24 },
     );
     try {
-      const frame = await h.waitFor((s) => s.includes('卡住了？') && s.includes('[t] 带学提示'));
+      const frame = await h.waitFor((s) => s.includes('卡住了？') && s.includes('[t] 围绕本题接着问'));
       assert.ok(frame.includes('OptA'), 'Calm inline stuck nudge must never cover question/options');
     } finally {
       h.cleanup();

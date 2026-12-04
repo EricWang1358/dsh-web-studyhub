@@ -12,7 +12,7 @@ import VoiceButton from '../voice/VoiceButton.jsx';
 import { focusInputEnd, useVoiceInput } from '../voice/useVoiceInput.js';
 import css from './socratic-inline.css';
 import { copySocraticText, formatSocraticTranscriptCopy, formatSocraticTurnCopy, socraticTurnTag } from './socratic-copy.js';
-import { QUESTION_TUTOR_LABEL } from '../../lib/question-tutor-copy.js';
+import { QUESTION_TUTOR_LABEL } from '../../locale/question-tutor-copy.js';
 
 const isImeComposing = (event) => Boolean(event?.nativeEvent?.isComposing || event?.isComposing || event?.keyCode === 229);
 /** After this long the wait is counted out loud: a local command line or a thinking model can take most of a minute. */

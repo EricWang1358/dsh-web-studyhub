@@ -726,7 +726,7 @@ describe('StudyHub TUI Core Views E2E, Deep Interactions & Memory Soak', () => {
     const reviewScreen = await tty.waitFor(
       (s) =>
         /h {1,2}(AI讲解|AI Help)/.test(s) &&
-        /t {1,2}(带学\/复述|Guided)/.test(s) &&
+        /t {1,2}(接着问|Ask)/.test(s) &&
         !s.includes('正在准备复习队列'),
       { timeoutMs: 10_000, label: 'ReviewView launched from WrongBookView' },
     );

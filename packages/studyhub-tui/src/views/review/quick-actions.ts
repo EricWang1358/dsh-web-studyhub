@@ -6,7 +6,7 @@
  * followed by contextual secondary tools, keeping narrow screens readable with `按?看全部`.
  */
 import type { UiLanguage } from '../../types/contracts.js';
-import { QUESTION_TUTOR_LABEL } from '../../../../../lib/question-tutor-copy.js';
+import { QUESTION_TUTOR_LABEL } from '../../../../../locale/question-tutor-copy.js';
 
 export interface ReviewQuickAction {
   id: string;

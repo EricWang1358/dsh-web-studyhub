@@ -531,7 +531,7 @@ describe('Round 8: Board Pomodoro, Backup Export & Feynman Retell', () => {
     tty.send('r');
     const reviewScreen = await tty.waitFor(
       (s) =>
-        /t {1,2}(带学\/复述|Guided)/.test(s) &&
+        /t {1,2}(接着问|Ask)/.test(s) &&
         !s.includes('正在加载页面') &&
         !s.includes('正在准备复习队列'),
       { timeoutMs: 10_000, label: 'Review active card' },
@@ -1040,13 +1040,13 @@ describe('Round 11: Review Mastery, Guided Study, Exam Alignment & BookCrunch', 
     await ctx?.dispose();
   });
 
-  test('1) Review Mastery (* Focus toggle, D CardTools terms, h->s Follow-up chips, t Unified Guided Study)', async () => {
+  test('1) Review Mastery (* Focus toggle, D CardTools terms, h->s Follow-up chips, T Unified Guided Study)', async () => {
     const { tty } = ctx;
     tty.send('\r');
     const reviewInit = await tty.waitFor(
       (s) =>
         /h {1,2}(AI讲解|AI Help)/.test(s) &&
-        /t {1,2}(带学\/复述|Guided)/.test(s) &&
+        /t {1,2}(接着问|Ask)/.test(s) &&
         !s.includes('正在准备复习队列'),
       { timeoutMs: 10_000, label: 'Review active card rendered' },
     );
@@ -1143,12 +1143,12 @@ describe('Round 11: Review Mastery, Guided Study, Exam Alignment & BookCrunch', 
 
     tty.send('\x1b');
     const reviewAfterDrawer = await tty.waitFor(
-      (s) => !s.includes('AI 帮我理解') && !s.includes('AI Tutor') && /t {1,2}(带学\/复述|Guided)/.test(s),
+      (s) => !s.includes('AI 帮我理解') && !s.includes('AI Tutor') && /t {1,2}(接着问|Ask)/.test(s),
       { timeoutMs: 8_000, label: 'AiHelpDrawer closed' },
     );
     await tty.flush();
     assert.ok(
-      /t {1,2}(带学\/复述|Guided)/.test(reviewAfterDrawer),
+      /t {1,2}(接着问|Ask)/.test(reviewAfterDrawer),
       `Expected to remain in ReviewView after closing AiHelpDrawer, got:\n${reviewAfterDrawer}`,
     );
 
@@ -1225,7 +1225,7 @@ describe('Round 11: Review Mastery, Guided Study, Exam Alignment & BookCrunch', 
     const { tty } = ctx;
     // Leave ReviewView first (digits 0-9 are claimed inside ReviewView per #1351)
     tty.send(']');
-    await tty.waitFor((s) => !/t {1,2}(带学\/复述|Guided)/.test(s), { timeoutMs: 4_000, label: 'Left ReviewView' });
+    await tty.waitFor((s) => !/t {1,2}(接着问|Ask)/.test(s), { timeoutMs: 4_000, label: 'Left ReviewView' });
     tty.send('1');
     const libScreen = await tty.waitFor(
       (s) => (s.includes('题组列表') || s.includes('Decks')) && !s.includes('正在加载页面'),

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Box, Text } from 'ink';
-import { QUESTION_TUTOR_LABEL } from '../../../../../lib/question-tutor-copy.js';
+import { QUESTION_TUTOR_LABEL } from '../../../../../locale/question-tutor-copy.js';
 import { Modal, modalChildRows, modalContentWidth } from '../../components/Modal.js';
 import { ScrollView } from '../../components/ScrollView.js';
 import { TextInput } from '../../components/TextInput.js';
@@ -27,6 +27,7 @@ interface Props {
 export default function QuestionTutorModal({ host, origin, prompt, isActive, onClose }: Props) {
   const { runId, deckId, cardId } = origin;
   const lang = useTuiStore(s => s.preferences.language);
+  const asciiMode = useTuiStore(s => s.preferences.asciiMode);
   const theme = useTheme();
   const { columns, rows } = useStableWindowSize();
   const width = Math.min(92, columns - 4);
@@ -107,7 +108,7 @@ export default function QuestionTutorModal({ host, origin, prompt, isActive, onC
       <ScrollView lines={lines} width={inner} height={transcriptRows} follow vimNavKeys={false} isActive={isActive} />
       <Text color={theme.dim} wrap="truncate">{t(lang, '每次发送调用一次模型', 'Each message makes one model call')}</Text>
       <TextInput value={draft} onChange={setDraft} onSubmit={value => void send(value)} onCancel={onClose}
-        width={inner - 2} prompt="› " maxLength={4000} isActive={isActive && !loading && !sending}
+        width={inner - 2} prompt={asciiMode ? '> ' : '› '} maxLength={4000} isActive={isActive && !sending}
         placeholder={t(lang, '说说哪里没懂，或直接提问', 'Say what is unclear or ask a question')} />
     </Modal>
   );

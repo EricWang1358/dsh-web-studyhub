@@ -5,7 +5,7 @@ import React from 'react';
 import { ui } from '../i18n.js';
 import { voiceScopeKey } from '../async.js';
 import { LoadingState } from '../components/index.js';
-import { QUESTION_TUTOR_LABEL } from '../../lib/question-tutor-copy.js';
+import { QUESTION_TUTOR_LABEL } from '../../locale/question-tutor-copy.js';
 
 let cachedDrawer = null;
 

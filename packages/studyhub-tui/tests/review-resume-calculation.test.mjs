@@ -16,7 +16,7 @@ test('the documented review shortcut resumes a saved calculation at its current 
   const saved = await service.call('teach.start', { runId: run.id, cardId: run.card.id, mode: 'calculation', language: 'zh' });
   await service.call('teach.skip', { id: saved.id, stepIndex: 0 });
   const guide = await readFile(new URL('../docs/GUIDE.md', import.meta.url), 'utf8');
-  const shortcut = guide.match(/^\|\s*`([a-z])`[^|]*\|\s*(?:\*\*)?苏格拉底带学/im)?.[1];
+  const shortcut = guide.match(/^\|\s*`([A-Z])`[^|]*\|\s*(?:\*\*)?分步带学/m)?.[1];
   assert.ok(shortcut, 'the review guide must publish a keyboard entry for a saved Socratic lesson');
   const snapshot = await service.call('snapshot');
   const model = t.mock.fn(async () => JSON.stringify({

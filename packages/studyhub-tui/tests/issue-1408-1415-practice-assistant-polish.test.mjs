@@ -38,7 +38,7 @@ const [
   import('../src/components/ime-cursor.tsx'),
 ]);
 
-function makeReviewHarness(cards, { columns = 120, rows = 36 } = {}) {
+function makeReviewHarness(cards, { columns = 120, rows = 36, tutorReady } = {}) {
   let idx = 0;
   const submitted = [];
   const questions = [];
@@ -107,7 +107,10 @@ function makeReviewHarness(cards, { columns = 120, rows = 36 } = {}) {
         return { ok: true, value: makeRun(idx) };
       }
       if (name === 'review.draft.save') return { ok: true, value: { ok: true } };
-      if (name === 'socratic.get') return { ok: true, value: { persisted: turns.length > 1, state: { turns } } };
+      if (name === 'socratic.get') {
+        await tutorReady;
+        return { ok: true, value: { persisted: turns.length > 1, state: { turns } } };
+      }
       if (name === 'socratic.step') {
         questions.push(args);
         turns.push({ role: 'learner', text: args.text }, { role: 'tutor', text: '时间片轮转让每个进程轮流得到 CPU。' });
@@ -249,14 +252,17 @@ test('#1408/#1412: T on a true/false card opens guided steps without answering; 
 });
 
 test('at 67×20 the question tutor shows a reply and restores it after closing', async (t) => {
-  const h = makeReviewHarness([{ id: 'schedule', kind: 'true_false', prompt: '时间片轮转会产生饥饿吗？' }], { columns: 67, rows: 20 });
+  const { promise: tutorReady, resolve: finishLoading } = Promise.withResolvers();
+  const h = makeReviewHarness([{ id: 'schedule', kind: 'true_false', prompt: '时间片轮转会产生饥饿吗？' }], { columns: 67, rows: 20, tutorReady });
   t.after(() => h.cleanup());
   await h.waitFor(frame => frame.includes('时间片轮转会产生饥饿吗'), 4000, 'question ready');
   h.write('t');
-  await h.waitFor(frame => frame.includes('围绕本题接着问') && frame.includes('你是怎么想的'), 4000, 'tutor opened');
+  await h.waitFor(frame => frame.includes('围绕本题接着问') && frame.includes('正在载入'), 4000, 'tutor opened');
   assert.equal(h.questions.length, 0);
   h.write('为什么不饿死？');
-  await h.waitFor(frame => frame.includes('为什么不饿死'), 4000, 'draft typed');
+  await h.waitFor(frame => frame.includes('为什么不饿死'), 4000, 'draft typed while loading');
+  finishLoading();
+  await h.waitFor(frame => frame.includes('你是怎么想的') && frame.includes('为什么不饿死'), 4000, 'tutor loaded with draft intact');
   h.write('\r');
   await h.waitFor(frame => frame.includes('轮流得到 CPU'), 4000, 'reply visible');
   assert.deepEqual(h.questions, [{ runId: 'run-1408', deckId: 'd-1', cardId: 'schedule', language: 'zh', action: 'answer', text: '为什么不饿死？', opening: '你是怎么想的？' }]);
