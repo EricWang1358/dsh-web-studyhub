@@ -323,13 +323,15 @@ export function ReviewFeedbackHeader({
       ) : null}
 
       {revealed ? (
-        <ReferenceAnswer
-          label={t(lang, '参考答案', 'Reference')}
-          answer={referenceAnswer}
-          translated={activeTranslation?.answer}
-          width={innerW}
-          ascii={asciiMode}
-        />
+        <Box flexShrink={0} marginTop={yoursFull ? 1 : 0}>
+          <ReferenceAnswer
+            label={t(lang, '参考答案', 'Reference')}
+            answer={referenceAnswer}
+            translated={activeTranslation?.answer}
+            width={innerW}
+            ascii={asciiMode}
+          />
+        </Box>
       ) : null}
     </>
   );

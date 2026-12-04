@@ -130,6 +130,39 @@ function mount(card, { page = 'review', preferences = {}, columns = 120, runPatc
 /** The screen without the shell's top bar and footer rows. */
 const bodyOf = (frame) => frame.split('\n').slice(1, -1).join('\n');
 
+test('long multiple-choice feedback leaves one row between the response, reference answer, and explanation', async (t) => {
+  const options = [
+    { id: 'A', text: 'ArrayList 按数字下标读取很快，但在中间插入需要移动元素。', correct: true },
+    { id: 'B', text: 'HashMap 按键查找条目，适合按姓名查询成绩。', correct: true },
+  ];
+  const explanation = '核心结论：根据读取方式选择容器。';
+  for (const columns of [80, 120]) {
+    await t.test(`${columns} columns`, async (t) => {
+      const ui = mount({
+        id: 'java-containers',
+        kind: 'multiple',
+        prompt: '以下关于容器的描述哪些正确？',
+        options,
+        _revealed: true,
+        _feedback: { correct: true, selected: ['A', 'B'] },
+      }, { columns, runPatch: { mode: 'path', solution: { options, explanation } } });
+      t.after(() => ui.cleanup());
+
+      const frame = await ui.waitFor((s) => s.includes(explanation), 'revealed choice feedback');
+      const lines = bodyOf(frame).split('\n').map((line) => line.trim());
+      const yours = lines.findIndex((line) => line.includes('你的作答:'));
+      const reference = lines.findIndex((line) => line.includes('参考答案:'));
+      const explanationStart = lines.indexOf(explanation);
+      assert.ok(reference > yours + 2 && yours >= 0, frame);
+      assert.ok(explanationStart > reference + 2, frame);
+      for (const start of [reference, explanationStart]) {
+        assert.equal(lines[start - 1], '', frame);
+        assert.notEqual(lines[start - 2], '', frame);
+      }
+    });
+  }
+});
+
 test('a card being practised has the whole screen: no page list beside it and no box around it', async (t) => {
   const ui = mount({ ...FLASHCARD });
   t.after(() => ui.cleanup());
