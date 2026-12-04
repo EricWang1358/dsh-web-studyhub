@@ -91,7 +91,7 @@ const ConfirmDialogContent = memo(function ConfirmDialogContent({
       <Box marginY={1} flexDirection="column">
         {typeof message === 'string' ? <Text color={theme.text}>{message}</Text> : message}
       </Box>
-      <Box justifyContent="flex-end" gap={2} flexWrap="wrap">
+      <Box justifyContent="flex-end" columnGap={2} flexWrap="wrap">
         {buttons.map(({ key, label, color, onSelect }, index) => {
           const focused = index === focusIndex;
           return (

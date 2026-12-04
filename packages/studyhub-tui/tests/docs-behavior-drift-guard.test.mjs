@@ -187,6 +187,7 @@ describe('Docs vs Behavior Drift-Prevention Guard', () => {
     assert.equal(kbReview.includes('Shift+Tab'), false, 'KEYBINDINGS.md must not falsely claim Shift+Tab cycles blanks');
     assert.ok(kbReview.includes('`Esc`') && kbReview.includes('SideNav'), 'KEYBINDINGS.md Review section must document active-card Esc and SideNav focus layout');
     assert.ok(kbReview.includes('`P`'), 'KEYBINDINGS.md Review section must document hands-on task P');
+    assert.match(kbReview, /`X` open end-round confirmation.*`p` returns to Library.*`Esc` keeps practising/);
 
     assert.ok(GUIDE_DOC.includes('| `P` |'), 'docs/GUIDE.md §3.2 must document hands-on task key P');
     assert.ok(GUIDE_DOC.includes('`Esc`'), 'docs/GUIDE.md must document active-card Esc');
@@ -207,7 +208,7 @@ describe('Docs vs Behavior Drift-Prevention Guard', () => {
       'HelpOverlay ZH in-app guide must use [*]重点 rather than stale [*]收藏',
     );
 
-    // AST check: ReviewOverlays end-round ConfirmDialog must not instruct users to press unreachable [1]
+    // The end-round dialog keeps [1] reserved for answering and exposes its own pause action.
     const overlaysSf = parseAst('views/review/ReviewOverlays.tsx');
     let sawConfirmEnd = false;
     function visitOverlays(node) {
@@ -217,7 +218,15 @@ describe('Docs vs Behavior Drift-Prevention Guard', () => {
           if (text.includes('End This Round') || text.includes('结束本轮练习')) {
             sawConfirmEnd = true;
             assert.equal(text.includes('[1]'), false, 'ReviewOverlays end-round ConfirmDialog must not advertise blocked key [1]');
-            assert.ok(text.includes('[Esc]'), 'ReviewOverlays end-round ConfirmDialog must point users to [Esc]');
+            const alternative = node.attributes.properties.find((attribute) =>
+              ts.isJsxAttribute(attribute) && ts.isIdentifier(attribute.name) && attribute.name.text === 'alternative',
+            )?.initializer;
+            assert.ok(alternative && ts.isJsxExpression(alternative) && ts.isObjectLiteralExpression(alternative.expression));
+            const properties = alternative.expression.properties.filter(ts.isPropertyAssignment);
+            const key = properties.find((property) => ts.isIdentifier(property.name) && property.name.text === 'key')?.initializer;
+            assert.ok(key && ts.isStringLiteral(key) && key.text === 'p', 'End-round dialog must use the documented p shortcut');
+            const action = properties.find((property) => ts.isIdentifier(property.name) && property.name.text === 'onSelect')?.initializer;
+            assert.ok(action && ts.isIdentifier(action) && action.text === 'onPauseRound', 'p must call the pause action');
           }
         }
       }
