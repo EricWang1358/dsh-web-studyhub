@@ -32,15 +32,17 @@ export async function clearSecret({ saved, onClear, canClear = true }) {
  * onSave(key): store it (may return the new settings). onVerify(): check the stored key, answering a result that
  * resultText(result) turns into a sentence; { ok } picks the tone. onClear(): forget it. canClear: false hides Clear.
  * verifyAfterSave: false saves without checking. envNote: false when the page explains an environment key itself.
+ * keyDraft / onKeyDraftChange let the page use the pasted key before it is saved.
  * saveLabel / verifyLabel / clearLabel rename the buttons. busy: the page is working, so everything waits.
  * initialResult shows a check result at first render (previews and tests). A page that runs the steps itself passes `result` and
  * `working` (the kind that is running) and the form only displays them.
  */
 export default function SecretKeyForm({ name, label, placeholder, saved, onSave, onVerify, onClear, canClear = true, resultText, footnote,
   busy = false, primary = true, verifyAfterSave = true, verifyDisabled = false, envNote, saveLabel, verifyLabel, clearLabel, initialResult = null,
-  result: shownResult, working: shownWorking, className, ...rest }) {
+  result: shownResult, working: shownWorking, keyDraft, onKeyDraftChange, className, ...rest }) {
   useComponentCss(css, 'study-secret-key');
-  const [value, setValue] = useState(''), [ownResult, setResult] = useState(initialResult);
+  const [ownValue, setOwnValue] = useState(''), [ownResult, setResult] = useState(initialResult);
+  const value = keyDraft ?? ownValue, setValue = onKeyDraftChange ?? setOwnValue;
   const own = useAsyncAction(), { run, error, clearError } = own;
   const result = shownResult !== undefined ? shownResult : ownResult, working = shownWorking || own.working;
   const messageId = useId(), hasKey = !!saved?.set, hasHint = hasKey && !!saved.hint, fromEnv = saved?.source === 'env';

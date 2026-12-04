@@ -604,10 +604,12 @@ test('the desktop guide link follows the UI language and lands on a heading the 
   }
 });
 
-test('DesktopOpenAiForm exposes domestic presets (智谱, 硅基流动, DeepSeek, 自定义) cleanly', () => {
-  assert.deepEqual(m.MODEL_PRESETS.map((p) => p.id), ['zhipu', 'siliconflow', 'deepseek']);
+test('DesktopOpenAiForm exposes the OpenCode Go preset alongside existing providers', () => {
+  assert.deepEqual(m.MODEL_PRESETS.map((p) => p.id), ['zhipu', 'siliconflow', 'deepseek', 'opencode-go']);
   assert.equal(m.presetOf('https://api.deepseek.com/'), 'deepseek');
   assert.equal(m.presetOf('https://custom.example.com/v1'), 'custom');
+  assert.equal(m.presetOf('https://opencode.ai/inference/go/openai/v1'), 'opencode-go');
+  assert.equal(m.presetOf('https://opencode.ai/inference/openai/v1'), 'custom');
   const html = render(h(m.DesktopOpenAiForm, {
     openai: { providerId: 'zhipu', baseUrl: '', model: '', hasKey: false, keyLast4: '' },
     active: true,
@@ -617,7 +619,65 @@ test('DesktopOpenAiForm exposes domestic presets (智谱, 硅基流动, DeepSeek
   assert.match(html, /智谱 GLM/);
   assert.match(html, /硅基流动/);
   assert.match(html, /DeepSeek/);
+  assert.match(html, /OpenCode Go/);
   assert.match(html, /其他（OpenAI 兼容接口）/);
+});
+
+test('Desktop settings fetches Go models with the pasted key and ignores the reply after an endpoint change', async () => {
+  const interactive = await loadInteractiveUi(`
+    export { default as DesktopModelSetup } from './ui/desktop/DesktopModelSetup.jsx';
+    export { AppContext } from './ui/app/app-context.js';
+    export { setUiLanguage } from './ui/i18n.js';
+  `);
+  const { DesktopModelSetup, AppContext, setUiLanguage } = interactive.exports;
+  const view = interactive.React.createElement;
+  const goUrl = 'https://opencode.ai/inference/go/openai/v1';
+  const fetched = Promise.withResolvers();
+  const requests = [];
+  const core = {
+    call: async (action, args) => {
+      if (action === 'desktop.config.get') return {
+        mode: 'codex', providers: [],
+        openai: { providerId: 'deepseek', baseUrl: goUrl, model: 'hy4-flash', hasKey: true, keyLast4: '1234' },
+      };
+      if (action === 'desktop.openai.models') {
+        requests.push(args);
+        if (requests.length === 1) return fetched.promise;
+        return { models: [{ id: 'example-model', name: 'Example Model' }] };
+      }
+      throw new Error('Unexpected desktop action ' + action);
+    },
+    refs: {},
+    refresh: async () => {},
+  };
+
+  return withBrowserGlobals(async () => {
+    setUiLanguage('zh');
+    const mounted = interactive.mount(() => view(AppContext.Provider, { value: { core } }, view(DesktopModelSetup)));
+    try {
+      await mounted.flush();
+      const input = (pred) => mounted.find((node) => node.type === 'input' && pred(node.props));
+      const fetchButton = () => mounted.find((node) => node.type === 'button' && mounted.text(node).includes('拉取模型列表'));
+      assert.match(mounted.text(), /OpenCode Go/);
+      await mounted.act(() => input((props) => props.name === 'desktop-openai-key').props.onChange({ target: { value: 'test-go-draft' } }));
+      await mounted.act(() => click(fetchButton()));
+      assert.deepEqual(requests[0], { openai: { baseUrl: goUrl, apiKey: 'test-go-draft' } });
+
+      const otherUrl = 'https://example.invalid/v1';
+      await mounted.act(() => input((props) => props.value === goUrl).props.onChange({ target: { value: otherUrl } }));
+      await mounted.act(() => { fetched.resolve({ models: [{ id: 'hy4-flash', name: 'Hy4 Flash' }] }); });
+      assert.doesNotMatch(mounted.text(), /从列表选择模型/);
+      const key = input((props) => props.name === 'desktop-openai-key');
+      assert.equal(key.props.value, '');
+      assert.doesNotMatch(key.props.placeholder, /1234/);
+
+      await mounted.act(() => click(fetchButton()));
+      assert.deepEqual(requests[1], { openai: { baseUrl: otherUrl } });
+      assert.match(mounted.text(), /从列表选择模型/);
+    } finally {
+      mounted.unmount();
+    }
+  });
 });
 
 test('createDesktopHost enforces 4-field PLUGIN_HOST capabilities, conditional pickDirectory, safeExternalUrl, and concurrency sync', async (t) => {

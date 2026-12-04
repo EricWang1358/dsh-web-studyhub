@@ -190,10 +190,16 @@ test('domain/redact strips secret, 12-char prefix, and Bearer tokens', () => {
   assert.equal(clipDetail('  a \n  b  ', 5), 'a b');
 });
 
-test('domain/config-policy enforces credential isolation on baseUrl change, domestic presets, and CLI concurrency cap', () => {
-  assert.deepEqual(OPENAI_PRESETS.map((p) => p.id), ['zhipu', 'siliconflow', 'deepseek', 'custom']);
+test('domain/config-policy enforces credential isolation on baseUrl change, model presets, and CLI concurrency cap', () => {
+  assert.deepEqual(OPENAI_PRESETS.map((p) => p.id), ['zhipu', 'siliconflow', 'deepseek', 'opencode-go', 'custom']);
   assert.equal(OPENAI_PRESETS.find((p) => p.id === 'deepseek').baseUrl, 'https://api.deepseek.com');
   assert.equal(OPENAI_PRESETS.find((p) => p.id === 'siliconflow').defaultModel, 'deepseek-ai/DeepSeek-V3');
+  const legacyGo = { providerId: 'deepseek', baseUrl: 'https://opencode.ai/inference/go/openai/v1/', model: 'hy4-flash', apiKey: 'oc_test_go_key' };
+  const stored = normalizeDesktopConfig({ mode: 'codex', openai: legacyGo });
+  assert.equal(stored.mode, 'codex');
+  assert.deepEqual(stored.openai, { ...legacyGo, baseUrl: legacyGo.baseUrl.slice(0, -1), providerId: 'opencode-go' });
+  const consoleUrl = 'https://opencode.ai/inference/openai/v1';
+  assert.equal(normalizeDesktopConfig({ openai: { ...legacyGo, baseUrl: consoleUrl } }).openai.providerId, 'deepseek');
   assert.deepEqual(concurrencyPolicyForMode('agy'), { defaultConcurrency: 1, maxConcurrency: 2 });
   assert.deepEqual(concurrencyPolicyForMode('codex'), { defaultConcurrency: 1, maxConcurrency: 2 });
   assert.deepEqual(concurrencyPolicyForMode('openai'), { defaultConcurrency: null, maxConcurrency: null });
