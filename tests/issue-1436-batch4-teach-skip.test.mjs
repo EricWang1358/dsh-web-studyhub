@@ -173,7 +173,7 @@ test('#1436 Item 9c: TeachingPanel uses variant="quiet", renders Markdown + refe
     mounted.rerender(() => makeActiveElement({ wrongTries: 2, teachingBusy: false }));
     const nudge = mounted.find((node) => classTokens(node).includes('teaching-wrong-nudge'));
     assert.ok(nudge, 'wrongTries: 2 must render .teaching-wrong-nudge');
-    assert.match(mounted.text(nudge), /连续答错两次/);
+    assert.match(mounted.text(nudge), /已经试过两次.*可以直接问我/);
 
     mounted.rerender(() => makeActiveElement({ wrongTries: 2, teachingBusy: true }));
     const busySkipBtn = mounted.find(

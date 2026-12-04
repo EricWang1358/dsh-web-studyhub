@@ -53,13 +53,13 @@ async function setupTeachingService(t, { answerVerdict = { passed: false, feedba
   let modelCalls = 0;
   let currentVerdict = answerVerdict;
   const service = new StudyService(root, {
-    complete: async (_system, prompt) => {
+    complete: async (system, prompt) => {
       modelCalls += 1;
       const parsed = JSON.parse(prompt);
       if (parsed.question) {
         return JSON.stringify(PLAN);
       }
-      return JSON.stringify(currentVerdict);
+      return JSON.stringify(typeof currentVerdict === 'function' ? currentVerdict(system, parsed) : currentVerdict);
     },
   });
 
@@ -341,7 +341,27 @@ test('#1318 / #1354 P3-c unified AssistantPanel Guided Study: skip shortcut, "�
   const afterTwoWrong = await h.waitFor((s) => s.includes('已经试过两次'), 4000, 'nudge after 2 wrong tries');
   await new Promise((r) => setTimeout(r, 40));
   assert.equal(getModelCalls(), 3);
-  assert.ok(afterTwoWrong.includes('跳过单步'));
+  assert.ok(afterTwoWrong.includes('可以直接问我'));
+
+  const helpReply = '把每根特征向量除以它的长度，得到单位向量，然后按列排进矩阵 Q。';
+  setVerdict((system, input) => {
+    assert.match(system, /do what they ask/);
+    assert.equal(input.learnerAnswer, '你讲给我听吧，我不太会');
+    assert.deepEqual(input.conversation.slice(-2), [
+      { role: 'user', content: '随便答2' },
+      { role: 'assistant', content: '再核对单位化步骤。' },
+    ]);
+    return { passed: null, feedback: helpReply };
+  });
+  h.write('你讲给我听吧，我不太会');
+  await h.waitFor((s) => s.includes('你讲给我听吧'), 4000, 'help request typed');
+  h.write('\r');
+  const helpFrame = await h.waitFor((s) => s.includes(helpReply), 4000, 'direct explanation');
+  assert.ok(helpFrame.includes('第 2/3 步'));
+  assert.doesNotMatch(helpFrame.slice(helpFrame.indexOf('你讲给我听吧')), /继续第 2\/3 步|已经试过两次/);
+  const helped = await service.call('review.get', { runId: run.id });
+  assert.equal(helped.teaching.wrongTries, 2);
+  assert.equal(helped.teaching.masteredCount, 0);
 
   // 3) Type "跳过，下一问" into input -> skips Step 2 with 0 extra model calls -> reaches Step 3/3
   h.write('跳过，下一问');
@@ -349,7 +369,7 @@ test('#1318 / #1354 P3-c unified AssistantPanel Guided Study: skip shortcut, "�
   h.write('\r');
   await h.waitFor((s) => s.includes('第 3/3 步'), 4000, 'step 3 after phrase skip');
   await new Promise((r) => setTimeout(r, 40));
-  assert.equal(getModelCalls(), 3, 'typing 跳过，下一问 must make 0 extra model calls');
+  assert.equal(getModelCalls(), 4, 'typing 跳过，下一问 must make 0 extra model calls');
 
   // 4) Press Esc then 'X' (early finish remaining) -> completes with 0 extra model calls, lists skipped steps
   h.write('\x1b');
@@ -360,7 +380,7 @@ test('#1318 / #1354 P3-c unified AssistantPanel Guided Study: skip shortcut, "�
     4000,
     'complete frame with skipped steps summary',
   );
-  assert.equal(getModelCalls(), 3, 'early finish must make 0 extra model calls');
+  assert.equal(getModelCalls(), 4, 'early finish must make 0 extra model calls');
   assert.ok(!completeFrame.includes('✓ 已掌握'), 'all-skipped completion must not claim mastered');
 });
 
@@ -530,7 +550,7 @@ test('#1318 x #1322/#1355 rebase merge conflict guard: skip-before-model + nonRe
     assert.match(activeHtml, /剩下的直接讲给我听/);
     assert.match(activeHtml, /teaching-wrong-nudge/);
 
-    // Busy checking step: renders main's busyLabel ("正在检查…") AND TeachingStatus spinner.
+    // Sending a message shows both the reply label and the shared status.
     const busyHtml = renderPanel({
       run: { id: run.id, mode: 'flashcard', feedback: { passed: false, grade: 1 } },
       entry: {
@@ -552,7 +572,7 @@ test('#1318 x #1322/#1355 rebase merge conflict guard: skip-before-model + nonRe
       teachingError: '',
       actions: noopActions,
     }).html;
-    assert.match(busyHtml, /正在检查…/, 'TeachingPanel must render busyLabel on submit button while checking');
+    assert.match(busyHtml, /正在回复…/, 'TeachingPanel shows that the tutor is replying');
     assert.match(busyHtml, /class="teaching-status"/, 'TeachingPanel must render TeachingStatus while busy');
 
     // Error state: TeachingStatus renders error note with retry action.

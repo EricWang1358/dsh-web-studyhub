@@ -701,6 +701,8 @@ export function useReviewSession({ core, nav, modalOpen, host, rootRef, late, em
 
   /* ── the step-by-step teaching panel ── */
   const teachingFlights = useRef(createFlightSet());
+  // Only the live review holds the recent dialogue, scoped to the teaching session (including its mode).
+  const teachingHistory = useRef(new Map());
   // Each request holds a token; cancelling (or a newer request) drops the token, and a late answer carrying an old one is ignored.
   const teachingTokens = useRef(new Map());
   const [teachingFailure, setTeachingFailure] = useState({});
@@ -718,12 +720,22 @@ export function useReviewSession({ core, nav, modalOpen, host, rootRef, late, em
     setTeachingFailure((all) => { const rest = { ...all }; delete rest[key]; return rest; });
     const isCurrent = () => teachingTokens.current.get(key) === token && isCurrentEntry(runRef.current, key, { page: pageRef.current, needPage: 'review' });
     try {
-      const next = await call(action, { runId: origin.id, cardId: origin.card.id, index: origin.index, queueVersion: origin.queueVersion || 0, ...args });
+      const message = action === 'teach.answer';
+      const history = message ? teachingHistory.current.get(args.id) || [] : [];
+      const next = await call(action, { runId: origin.id, cardId: origin.card.id, index: origin.index, queueVersion: origin.queueVersion || 0, ...args,
+        ...(history.length ? { conversationHistory: history } : {}),
+      });
       if (isCurrent()) {
+        if (message && !next.skipped && next.feedback) {
+          const sessions = teachingHistory.current;
+          sessions.delete(args.id);
+          sessions.set(args.id, [...history, { role: 'user', content: args.answer }, { role: 'assistant', content: next.feedback }].slice(-16));
+          if (sessions.size > 16) sessions.delete(sessions.keys().next().value);
+        }
         patch((current) => {
           let teachAnswer = current.teachAnswer;
           if (action === 'teach.start' && teachAnswer === draftAtStart) teachAnswer = readTeachingDraft(dataRoot(), next);
-          if (action === 'teach.skip' || (action === 'teach.answer' && next.index > args.stepIndex && teachAnswer === args.answer)) teachAnswer = '';
+          if (action === 'teach.skip' || (message && (next.conversational || next.index > args.stepIndex) && teachAnswer === args.answer)) teachAnswer = '';
           return { teaching: next, teachAnswer };
         });
       }

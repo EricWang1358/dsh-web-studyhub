@@ -22,9 +22,17 @@ test('browser calculation flow preserves corrections, mode drafts, reload and ed
   }));
   let gate;
   const gradingStarted = Promise.withResolvers();
+  const explanationRequest = 'Could you explain the units using a walking example?';
+  const explanation = 'At a walking speed of 2 metres per second, you walk 2 metres in each second.';
+  const followup = 'How far is that in three seconds?';
+  const followupReply = 'You walk 6 metres in three seconds.';
+  const teachingRequests = [];
   const model = async (_system, prompt) => {
     const input = JSON.parse(prompt);
     if (input.learnerAnswer !== undefined) {
+      teachingRequests.push(input);
+      if (input.learnerAnswer === explanationRequest) return JSON.stringify({ passed: null, feedback: explanation });
+      if (input.learnerAnswer === followup) return JSON.stringify({ passed: null, feedback: followupReply });
       if (input.learnerAnswer === 'right') { gradingStarted.resolve(); await gate; }
       return JSON.stringify({ passed: input.learnerAnswer === 'right', feedback: input.learnerAnswer === 'right' ? 'Continue to the next check' : 'Try checking the time unit' });
     }
@@ -71,14 +79,14 @@ test('browser calculation flow preserves corrections, mode drafts, reload and ed
   };
   await resume();
   await page.getByRole('button', { name: 'Guided calculation', exact: true }).click();
-  const answer = page.getByRole('textbox', { name: 'Answer to the current step' });
+  const answer = page.getByRole('textbox', { name: 'Message to the tutor' });
   await page.getByRole('heading', { name: 'Known conditions and unknown quantity' }).waitFor();
   assert.equal((await page.locator('.teaching-panel').innerText()).includes('Secret scoring'), false);
   assert.equal((await page.locator('.teaching-panel').innerText()).includes('Work on stage 1'), false);
   assert.equal(await page.locator('.teaching-context dt').count(), 3);
   assert.equal(await page.locator('.teaching-progress').getAttribute('aria-valuenow'), '0');
   await answer.fill('wrong');
-  const check = page.getByRole('button', { name: 'Check understanding', exact: true });
+  const check = page.locator('.teaching-panel').getByRole('button', { name: 'Send', exact: true });
   await check.click();
   await page.getByText('Try checking the time unit', { exact: true }).waitFor();
   assert.equal(await answer.inputValue(), 'wrong');
@@ -86,6 +94,18 @@ test('browser calculation flow preserves corrections, mode drafts, reload and ed
   await resume();
   await page.getByRole('heading', { name: 'Known conditions and unknown quantity' }).waitFor();
   assert.equal(await answer.inputValue(), 'wrong');
+  await answer.fill(explanationRequest);
+  await check.click();
+  await page.getByText(explanation, { exact: true }).waitFor();
+  assert.equal(await answer.inputValue(), '');
+  await answer.fill(followup);
+  await check.click();
+  await page.getByText(followupReply, { exact: true }).waitFor();
+  assert.equal(await page.locator('.teaching-progress').getAttribute('aria-valuenow'), '0');
+  assert.deepEqual(teachingRequests.at(-1).conversation, [
+    { role: 'user', content: explanationRequest },
+    { role: 'assistant', content: explanation },
+  ]);
   const release = Promise.withResolvers(); gate = release.promise;
   await answer.fill('right');
   await check.click();
@@ -113,6 +133,6 @@ test('browser calculation flow preserves corrections, mode drafts, reload and ed
   await page.addInitScript(() => localStorage.setItem('study-ui-language', 'zh'));
   await page.reload(); await resume();
   await page.getByRole('heading', { name: '公式与适用理由' }).waitFor();
-  assert.equal(await page.getByRole('textbox', { name: '当前步骤的回答' }).inputValue(), 'typed while checking');
+  assert.equal(await page.getByRole('textbox', { name: '发给带学助手的消息' }).inputValue(), 'typed while checking');
   assert.deepEqual(errors, []);
 });

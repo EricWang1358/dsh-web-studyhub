@@ -917,7 +917,7 @@ const HANDLERS = [
     reply: () => ({ diagnosis: "预览：需要先分清作用和成立条件。", transfer: "先找条件，再推结论。",
       rungs: [{ lesson: "先说明这个概念要解决的问题。", check: "它要解决什么问题？", answer: "说出它解决的问题即可。" },
         { lesson: "再说明它在什么条件下成立。", check: "它在什么条件下成立？", answer: "说出至少一个条件。" }] }) },
-  { name: "teaching.judge", match: (s) => s.startsWith("Judge only the current prerequisite check"),
+  { name: "teaching.judge", match: (s) => s.startsWith("You are a tutor in an ongoing conversation"),
     reply: ({ input }) => ({ passed: String(input.learnerAnswer || "").trim().length >= 4, feedback: "预览判定：回答长度足够即视为通过。" }) },
   // 用自己的话讲一遍 (lib/teaching.js checkRetell): an explanation of 20 characters or more is clear; a shorter one misses a part. Never echoes the words.
   { name: "teaching.retell", match: (s) => s.startsWith("The learner explains a study point in their own words."),

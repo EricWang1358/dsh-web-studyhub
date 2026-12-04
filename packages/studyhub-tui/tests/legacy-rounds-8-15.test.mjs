@@ -152,7 +152,7 @@ function createGroup1StubComplete() {
       });
     }
 
-    if (s.includes('Judge only the current prerequisite check')) {
+    if (s.startsWith('You are a tutor in an ongoing conversation')) {
       const req = JSON.parse(p);
       assert.ok(String(req.learnerAnswer || '').trim().length > 0, 'teach.answer payload must include learnerAnswer');
       return JSON.stringify({

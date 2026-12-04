@@ -65,6 +65,7 @@ export interface TeachingSessionView {
   skippedSteps?: SkippedTeachingStep[];
   masteredCount?: number;
   wrongTries?: number;
+  conversational?: boolean;
   skipped?: boolean;
   skippedAll?: boolean;
   stage?: string;
@@ -514,20 +515,21 @@ export async function getTeachSession(
   };
 }
 
-/** Submit a learner response to the active backend `teach.answer` step (#1354 P3-c). */
+/** Send a message in the active backend teaching session. */
 export async function submitTeachAnswer(
   host: HostClient,
-  params: { id: string; answer: string; stepIndex: number; language: UiLanguage },
+  params: { id: string; answer: string; stepIndex: number; language: UiLanguage; conversationHistory?: ChatMessage[] },
 ): Promise<{ ok: true; session: TeachingSessionView } | { ok: false; error: string; isModelError: boolean; stale: boolean }> {
   const res = await tryAction<TeachingSessionView>(host, 'teach.answer', {
     id: params.id,
     answer: params.answer,
     stepIndex: params.stepIndex,
+    conversationHistory: params.conversationHistory,
   });
   if (!res.ok || !res.value) {
     const err =
       res.error?.message ||
-      (params.language === 'en' ? 'Failed to submit teaching answer' : '提交带学回答失败');
+      (params.language === 'en' ? 'Failed to send message to tutor' : '带学消息发送失败');
     const code = res.error?.code;
     return { ok: false, error: err, isModelError: isModelUnavailableError(err, code), stale: isStaleTeachStepError(code) };
   }
