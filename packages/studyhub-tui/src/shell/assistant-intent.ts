@@ -84,6 +84,7 @@ export type AssistantIntent =
       previewTitle: string;
       previewMessage: string;
       humanLabel?: string;
+      libraryRoot?: string;
       paramsSummary: string;
       requiresConfirm: true;
     }

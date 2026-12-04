@@ -28,6 +28,7 @@ import { ConfirmDialog } from '../components/ConfirmDialog.js';
 import { Modal, modalContentWidth } from '../components/Modal.js';
 import { SelectList, type SelectOption } from '../components/SelectList.js';
 import { SectionHeader, TabStrip } from '../components/Layout.js';
+import { LAYOUT_CHROME } from '../components/layout-tokens.js';
 import { Panel } from '../components/Panel.js';
 import { ScrollView } from '../components/ScrollView.js';
 import { TextInput } from '../components/TextInput.js';
@@ -84,6 +85,7 @@ import {
 } from './assistant-workflow.js';
 import { pruneTurnsWithSummary } from './assistant-memory.js';
 import { buildConversationRequest, extractSharedHistoryMessages } from './assistant-conversation.js';
+import { BANK_DRAFT_INSTRUCTION, bankCommandHint, parseBankCommand, prepareBankCommand } from './assistant-bank.js';
 import { buildTranscriptPalette, formatTurnLines, turnsInScope } from './assistant-transcript.js';
 import { currentCourse, dueToday, modelInfo, wrongCount } from './data.js';
 
@@ -300,6 +302,7 @@ export const AssistantPanel = memo(function AssistantPanel({
 
   const stream = useStreamingBuffer();
   const { send: sendAiTurn, abort: abortAiTurn } = useAiConversation(host, lang);
+  const bankRequestRef = useRef<symbol | null>(null);
   const slowTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingWorkflowRef = useRef<AssistantWorkflowPlan | null>(null);
   const mountedRef = useRef(true);
@@ -584,6 +587,10 @@ export const AssistantPanel = memo(function AssistantPanel({
   const executeConfirmedWrite = useCallback(
     async (intent: Extract<AssistantIntent, { kind: 'write_confirm' }>) => {
       setPendingConfirm(null);
+      if (intent.libraryRoot && intent.libraryRoot !== (host.getLibraryRoot?.() || snapshot?.root)) {
+        appendTurn({ role: 'system', text: t(lang, '学习库已切换。请在当前库重新发出指令。', 'The library changed. Run the command again in the current library.') });
+        return;
+      }
       beginExecution(
         intent.humanLabel ||
           (intent.actionName === 'export.wrongbook'
@@ -933,6 +940,51 @@ export const AssistantPanel = memo(function AssistantPanel({
       lastCommandRef.current = text;
       // Always show what was asked, so every answer below has its question above it (#1410).
       const userTurn = appendTurn({ role: 'user', stage: tab === 'guided' ? stage : undefined, text });
+
+      const bank = parseBankCommand(text);
+      if (bank) {
+        const report = (message: string) => appendTurn({ role: 'system', stage: userTurn.stage, text: message });
+        if (cardCtx?.isExam && !cardCtx.revealed) {
+          report(t(lang, '交卷后再使用题库指令。', 'Question-bank commands are available after submitting the exam.'));
+          return;
+        }
+        beginExecution(bank.kind === 'save' ? t(lang, '整理待保存的练习题', 'Preparing question preview') : t(lang, '查找题库', 'Searching the question bank'));
+        const libraryRoot = host.getLibraryRoot?.() || snapshot?.root;
+        const request = Symbol();
+        bankRequestRef.current = request;
+        try {
+          const outcome = await prepareBankCommand(bank, {
+            host, snapshot, cardContext: cardCtx, lang,
+            generate: async () => {
+              if (!isAiStreamingAvailable(host) || !modelReady)
+                throw new Error(t(lang, '请先在设置中配置模型，再从对话收题。', 'Configure a model in Settings to save a question from chat.'));
+              const conversation = buildConversationRequest({
+                turns: turnsInScope(sessionMemory.turns, turnScopeRef.current).current.filter((turn) => turn.id !== userTurn.id),
+                currentUserText: bank.text || t(lang, '保存刚才的练习题。', 'Save the exercise we just discussed.'),
+                card: cardCtx?.revealed ? cardCtx : undefined,
+                tab, stage, isPlainExplain: false, lang,
+              });
+              const reply = await sendAiTurn({ system: `${BANK_DRAFT_INSTRUCTION}\n\n${conversation.system}`,
+                messages: conversation.messages, prompt: conversation.fallbackPrompt });
+              if (reply.status === 'error' || reply.status === 'unavailable') throw new Error(reply.error);
+              if (reply.status !== 'done' || bankRequestRef.current !== request) throw new Error('Cancelled');
+              return reply.text;
+            },
+          });
+          if (!mountedRef.current || bankRequestRef.current !== request) return;
+          if (outcome.text) report(outcome.text);
+          if (outcome.confirm) setPendingConfirm({ ...outcome.confirm, libraryRoot });
+        } catch (error) {
+          if (mountedRef.current && bankRequestRef.current === request)
+            report(error instanceof Error ? error.message : String(error));
+        } finally {
+          if (bankRequestRef.current === request) {
+            bankRequestRef.current = null;
+            endExecution();
+          }
+        }
+        return;
+      }
 
       // Guided Study Retell stage submits to backend `teach.retell` (#1348). Only text the learner
       // typed counts as a retell: chips and the [A] alternative are commands, not answers (#1406).
@@ -1543,6 +1595,7 @@ export const AssistantPanel = memo(function AssistantPanel({
   const escKeepsDock = Boolean(docked);
   const handleEscape = useCallback(() => {
     if (busy) {
+      bankRequestRef.current = null;
       abortAiTurn();
       // Invalidate any in-flight backend `teach.*` request and release the load lock so a late
       // response cannot overwrite state after Esc and retrying works cleanly (#1354 P3-c).
@@ -1707,6 +1760,8 @@ export const AssistantPanel = memo(function AssistantPanel({
   const fallbackSize = resolveAssistantPanelSize(columns, rows, fullscreen);
   const frameW = widthProp ?? fallbackSize.width;
   const frameH = heightProp ?? fallbackSize.height;
+  const bankPreviewW = Math.max(LAYOUT_CHROME.MODAL_MIN_WIDTH, Math.min(56, frameW, columns - LAYOUT_CHROME.MODAL_MARGIN_X));
+  const bankPreviewContentW = modalContentWidth(bankPreviewW);
   const innerW = Math.max(24, frameW - 4);
   const reasonPickW = Math.min(60, innerW);
   const bodyH = Math.max(6, frameH - 2);
@@ -1791,6 +1846,8 @@ export const AssistantPanel = memo(function AssistantPanel({
             : t(lang, '带学模式：按 [i] 回答或追问，[p/n] 切阶段，Tab 切助手不丢进度。', 'Guided Study: [i] answer, [p/n] stages, Tab switches tab.')
           : t(lang, '按 [1-4] 直达推荐动作，或按 [i] 输入自然语言指令。', 'Press [1-4] for quick actions, or [i] for natural language.');
       out.push(...wrapDisplay(intro, wrapW).map((line) => chalk.hex(theme.muted)(line)));
+      if (tab === 'guided')
+        out.push(...wrapDisplay(bankCommandHint(lang), wrapW).map((line) => chalk.hex(theme.muted)(line)));
     }
 
     for (const entry of turns) {
@@ -2005,8 +2062,9 @@ export const AssistantPanel = memo(function AssistantPanel({
             width={innerW}
             placeholder={
               tab === 'guided' && stage === 'retell'
-                ? t(lang, '用自己的话复述要点…', 'Explain in your own words...')
-                : t(lang, '如：通俗讲解 / 跳到资料第12页 / 导出错题…', 'e.g. plain explain / open source p.12...')
+                ? t(lang, '复述要点，或输入 /收题…', 'Retell, or type /save…')
+                : tab === 'guided' ? bankCommandHint(lang)
+                  : t(lang, '如：通俗讲解 / 跳到资料第12页 / 导出错题…', 'e.g. plain explain / open source p.12...')
             }
           />
         </ClickableBox>
@@ -2039,7 +2097,12 @@ export const AssistantPanel = memo(function AssistantPanel({
       {pendingConfirm ? (
         <ConfirmDialog
           title={pendingConfirm.previewTitle}
-          message={pendingConfirm.previewMessage}
+          width={pendingConfirm.actionName === 'capture.confirmed' ? bankPreviewW : undefined}
+          message={pendingConfirm.actionName === 'capture.confirmed' ? (
+            <ScrollView content={pendingConfirm.previewMessage}
+              height={Math.max(1, Math.min(frameH - 12, wrapDisplay(pendingConfirm.previewMessage, bankPreviewContentW - 1).length))}
+              width={bankPreviewContentW} isActive={isActive} spacePageDown={false} />
+          ) : pendingConfirm.previewMessage}
           confirmLabel={t(lang, '确认执行', 'Confirm')}
           cancelLabel={t(lang, '取消', 'Cancel')}
           isActive={isActive}
