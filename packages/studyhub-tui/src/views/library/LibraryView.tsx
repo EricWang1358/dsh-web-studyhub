@@ -795,12 +795,14 @@ export const LibraryView: React.FC<ViewProps> = memo(function LibraryView({
     (size: { width: number; height: number }) => {
       const hasWork = workEntries.length > 0;
       const workBoxH = hasWork
-        ? Math.min(size.height - 3, workEntries.length + 2, Math.max(3, Math.floor(size.height * 0.35)))
+        ? size.height < 8
+          ? 3
+          : Math.min(size.height - 3, workEntries.length + 3, Math.max(5, Math.floor(size.height * 0.35)))
         : 0;
       const deckBoxH = size.height - workBoxH;
       const deckListH = deckBoxH - 2;
       const deckListW = Math.max(10, size.width - 4);
-      const workListH = workBoxH - 2;
+      const workListH = Math.max(1, workBoxH - 3);
 
       return (
         <Box flexDirection="column" width={size.width} height={size.height}>
