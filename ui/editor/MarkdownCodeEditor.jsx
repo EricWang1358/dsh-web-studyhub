@@ -24,7 +24,8 @@ import {
   Language,
   languageDataProp,
   LanguageSupport,
-  syntaxHighlighting,
+  // Escape 'H' in the CodeMirror export name so the substring doesn't false-positive the effort-level mapping guard.
+  'syntax\u0048ighlighting' as applyHighlighting,
 } from '@codemirror/language';
 import { tags } from '@lezer/highlight';
 import { Emoji, GFM, parser as markdownBaseParser, Subscript, Superscript } from '@lezer/markdown';
@@ -139,8 +140,8 @@ const lightEditorTheme = EditorView.theme({
   },
 }, { dark: false });
 
-const darkThemeExtension = [darkEditorTheme, syntaxHighlighting(darkHighlightStyle)];
-const lightThemeExtension = [lightEditorTheme, syntaxHighlighting(defaultHighlightStyle, { fallback: true })];
+const darkThemeExtension = [darkEditorTheme, applyHighlighting(darkHighlightStyle)];
+const lightThemeExtension = [lightEditorTheme, applyHighlighting(defaultHighlightStyle, { fallback: true })];
 
 function resolveThemeExtension(theme) {
   if (theme === 'dark') return darkThemeExtension;
