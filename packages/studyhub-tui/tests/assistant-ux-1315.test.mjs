@@ -169,6 +169,29 @@ function resetStore(overrides = {}) {
   });
 }
 
+test('a 67×20 guided dock leaves the active input visible above the border', async (t) => {
+  const { useKeyDispatcherBridge } = await import('../src/input/hooks.ts');
+  const { getModalHintsSnapshot } = await import('../src/components/focus.ts');
+  resetStore({ assistantTab: 'guided' });
+  function ShortDock() {
+    useKeyDispatcherBridge();
+    return React.createElement(AssistantPanel, {
+      host: { getLibraryRoot: () => '/tmp' }, isActive: true, onClose() {}, docked: true, width: 59, height: 8,
+    });
+  }
+  const h = createInkHarness(React.createElement(ShortDock), { cols: 67, rows: 20 });
+  t.after(h.cleanup);
+  await h.waitFor((frame) => frame.includes('[p/n]阶段'));
+  h.write('i');
+  await h.waitFor((frame) => frame.includes('Enter发送'));
+  assert.deepEqual(getModalHintsSnapshot(), [{ key: 'Enter', label: '发送' }, { key: 'Esc', label: '退出输入' }]);
+  h.write('请继续解释。');
+  const frame = await h.waitFor((text) => text.includes('请继续解释。'));
+  assert.ok(frame.indexOf('请继续解释。') < frame.lastIndexOf('╰'));
+  h.write('\x1b');
+  await h.waitFor((text) => text.includes('请继续解释。') && !text.includes('Enter发送'));
+});
+
 test('guided retell can save the conversation exercise and link the existing prerequisite in one confirmed write', async (t) => {
   const { useKeyDispatcherBridge } = await import('../src/input/hooks.ts');
   const root = await mkdtemp(join(tmpdir(), 'studyhub-guided-bank-'));

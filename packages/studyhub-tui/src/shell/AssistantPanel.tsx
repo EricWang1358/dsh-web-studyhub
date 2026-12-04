@@ -1765,8 +1765,10 @@ export const AssistantPanel = memo(function AssistantPanel({
     if (curRow.length > 0) rowsOut.push(curRow);
     return rowsOut;
   }, [chips, innerW]);
-  const chromeRows = 4 + chipRows.length + (tab === 'guided' ? 1 : 0) + (lastFallback ? 1 : 0) + (execStatus ? 1 : 0);
-  const scrollH = Math.max(3, bodyH - chromeRows);
+  // The tab strip and two input rows must fit even with guided/status chrome in a short dock.
+  const fixedRows = 3 + Number(tab === 'guided') + Number(Boolean(lastFallback)) + Number(Boolean(execStatus));
+  const visibleChipRows = chipRows.slice(0, Math.max(0, bodyH - fixedRows - 1));
+  const scrollH = bodyH - fixedRows - visibleChipRows.length;
   const ell = asciiMode ? '...' : '…';
 
   // Live context awareness summary line (#1315 UX Gate #2)
@@ -1906,7 +1908,7 @@ export const AssistantPanel = memo(function AssistantPanel({
         />
 
         {/* 2) Context-Aware Chips FIRST (1–2 tidy rows, never mid-word truncated) */}
-        {chipRows.map((rowItems, rIdx) => (
+        {visibleChipRows.map((rowItems, rIdx) => (
           <Box key={`chip-row-${rIdx}`} height={1} width={innerW} flexDirection="row" gap={1} overflow="hidden" flexShrink={0}>
             {rowItems.map(({ chip, idx }) => (
               <ClickableBox
@@ -2006,13 +2008,15 @@ export const AssistantPanel = memo(function AssistantPanel({
         ) : null}
 
         {/* Scrollable Wrapped Body (auto-follows newest replies/status) */}
-        <ScrollView
-          lines={transcriptLines}
-          height={scrollH}
-          width={innerW}
-          isActive={isActive && !inputFocused && !pendingConfirm && !reasonPickFor}
-          follow
-        />
+        {scrollH > 0 ? (
+          <ScrollView
+            lines={transcriptLines}
+            height={scrollH}
+            width={innerW}
+            isActive={isActive && !inputFocused && !pendingConfirm && !reasonPickFor}
+            follow
+          />
+        ) : null}
 
         {/* Shared Input Box BELOW Chips */}
         <SectionHeader
