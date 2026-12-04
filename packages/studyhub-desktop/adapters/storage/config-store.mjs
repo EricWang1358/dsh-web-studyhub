@@ -4,8 +4,8 @@ import { copyFile, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promis
 import { homedir as osHomedir } from 'node:os';
 import { isAbsolute, join, resolve, sep } from 'node:path';
 import { newerVersion, parseJsonObject } from '../../../../lib/atomic-json.js';
-import { workspaceLibrary } from '../../../../lib/host.js';
 import { preserveUnknownKeys } from '../../../../lib/contexts/system/preserve-unknown-keys.js';
+import { workspaceLibrary } from '../../../../lib/runtime/workspace-library.js';
 import { defaultDesktopConfig, normalizeDesktopConfig } from '../../domain/config-policy.js';
 
 function resolveStudyHubHome(env, home) {
