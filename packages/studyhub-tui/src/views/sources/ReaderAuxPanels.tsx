@@ -8,6 +8,8 @@ import { LAYOUT_BP, Prose, ScrollArea, computeProseLayout } from '../../layout/i
 import { MarkdownView } from '../../components/MarkdownView.js';
 import { Panel } from '../../components/Panel.js';
 import { TextInput } from '../../components/TextInput.js';
+import { displayWidth, truncateDisplay } from '../../render/cjk.js';
+import { glyph } from '../../render/glyphs.js';
 import { formatLongformProse, formatReadingTimeLabel } from '../../render/longform.js';
 import {
   formatEstimateRange,
@@ -55,14 +57,19 @@ export function ReaderHeader({
     : '';
   const progressBadgeLabel =
     chapterStateTag && width >= LAYOUT_BP.NARROW ? `${progressPrefix} (${chapterStateTag})` : progressPrefix;
+  const formatLabel = format.toUpperCase();
+  const mathLabel = mathUnicode ? (asciiMode ? 'Unicode' : '∑ Unicode') : 'TeX';
+  const page = pageLabel.trim();
+  const titleWidth = Math.max(0, width - 2 - [formatLabel, mathLabel, page]
+    .reduce((used, label) => used + displayWidth(label) + 3, 0)
+    - (chaptersCount > 0 ? displayWidth(progressBadgeLabel) + 3 : 0));
+  const visibleTitle = truncateDisplay(title || t(lang, '资料阅读器', 'Document Reader'), titleWidth, glyph('ellipsis', asciiMode));
 
   return (
     <Box height={1} width={width} paddingX={1}>
-      <Badge label={format.toUpperCase()} tone="primary" />
+      <Badge label={formatLabel} tone="primary" />
       <Text> </Text>
-      <Text bold color={theme.text} wrap="truncate-end">
-        {title || t(lang, '资料阅读器', 'Document Reader')}
-      </Text>
+      {visibleTitle ? <Text bold color={theme.text}>{visibleTitle}</Text> : null}
       <Box flexGrow={1} />
       {chaptersCount > 0 ? (
         <>
@@ -75,12 +82,12 @@ export function ReaderHeader({
         </>
       ) : null}
       <Badge
-        label={mathUnicode ? (asciiMode ? 'Unicode' : '∑ Unicode') : 'TeX'}
+        label={mathLabel}
         tone={mathUnicode ? 'success' : 'muted'}
         variant="outline"
       />
       <Text> </Text>
-      <Badge label={pageLabel.trim()} tone="accent" variant="soft" />
+      <Badge label={page} tone="accent" variant="soft" />
     </Box>
   );
 }

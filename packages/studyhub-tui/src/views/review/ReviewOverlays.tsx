@@ -79,6 +79,7 @@ export interface ReviewOverlaysProps {
   onCloseGradeAdjust: () => void;
   onConfirmEndRound: () => void;
   onCancelEndRound: () => void;
+  onPauseRound: () => void;
 }
 
 export function ReviewOverlays({
@@ -139,6 +140,7 @@ export function ReviewOverlays({
   onCloseGradeAdjust,
   onConfirmEndRound,
   onCancelEndRound,
+  onPauseRound,
 }: ReviewOverlaysProps) {
   const theme = useTheme();
 
@@ -340,11 +342,12 @@ export function ReviewOverlays({
             title={t(lang, '结束本轮练习', 'End This Round')}
             message={t(
               lang,
-              `当前已作答 ${answeredCount}/${totalCount} 题。结束后本轮不可恢复，将直接进入本轮总结；如需暂离请按 [Esc] 返回上一页（保留进度）。`,
-              `Answered ${answeredCount}/${totalCount}. Ending closes this round permanently; press [Esc] to go back and keep progress.`,
+              `当前已作答 ${answeredCount}/${totalCount} 题。结束后将进入本轮总结，无法续练。暂离会保留进度，可在学习库继续。`,
+              `Answered ${answeredCount}/${totalCount}. Ending takes you to the summary and closes this round. Return to Library to keep your progress and resume later.`,
             )}
             confirmLabel={t(lang, '结束本轮', 'End Round')}
             cancelLabel={t(lang, '继续练习', 'Keep Going')}
+            alternative={{ key: 'p', label: t(lang, '暂离并返回', 'Return to Library'), onSelect: onPauseRound }}
             danger
             isActive={isActive}
             onConfirm={onConfirmEndRound}

@@ -1030,9 +1030,10 @@ describe('Reader Domain Suite 3: DocumentReader Progress, Drawers & Persistent P
         ].join('\n'),
         'utf8',
       );
+      const title = 'R36 Reading Progress Guide';
       const impRes = await host.call('materials.document.import', {
         path: mdPath,
-        title: 'R36 Reading Progress Guide',
+        title: `${title}（双语阅读进度与章节状态验证 · ${'Long document title '.repeat(6).trim()}）`,
         format: 'md',
       });
       assert.equal(impRes.ok, true, `materials.document.import failed: ${impRes.error?.message || ''}`);
@@ -1041,10 +1042,19 @@ describe('Reader Domain Suite 3: DocumentReader Progress, Drawers & Persistent P
       session = await mountAppSession(host, dshHome, { initialPage: 'sources', language: 'zh', asciiMode: false });
       const { tty } = session;
 
-      const readerInit = await openSourceInReader(tty, 'R36 Reading Progress Guide', 'Core definitions');
+      const readerInit = await openSourceInReader(tty, title, 'Core definitions');
       tty.assertHealthyScreen(readerInit, 120, 36, 'DocumentReader initial');
       assert.ok(readerInit.includes('✓ 0/3'), 'Initial reading progress should be 0/3');
       assert.ok(readerInit.includes('未读'), 'Current chapter should initially be 未读');
+
+      tty.resize(67, 20);
+      const compactHeader = await tty.waitFor(
+        (s) => s.includes('Core definitions') && !s.includes('未读') && s.includes('第 1 / 1 页'),
+        { timeoutMs: 8_000, label: 'reader resized to a compact header' },
+      );
+      assert.match(compactHeader.split('\n').find((line) => line.includes('R36 Reading')), /MD .*\[✓ 0\/3\].*\[∑ Unicode\].*第 1 \/ 1 页/);
+      tty.resize(120, 36);
+      await tty.waitFor((s) => s.includes('未读'), { label: 'reader header expanded again' });
 
       tty.send('M');
       const afterMark = await tty.waitFor(

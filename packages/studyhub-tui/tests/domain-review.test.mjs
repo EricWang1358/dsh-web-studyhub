@@ -400,6 +400,81 @@ function findWrongOptionKey(screen) {
   throw new Error(`Could not locate wrong option on screen:\n${screen}`);
 }
 
+test('practice can pause safely, resume the same question, and then open a different selected deck', async (t) => {
+  const base = await temps.make('pause-and-switch-deck');
+  const env = sanitizedTestEnv({ DSH_HOME: join(base, 'dsh-home') });
+  const host = await createTuiHost({
+    libraryRoot: join(base, 'library'), env, home: base, documentsDir: base, providerDiscovery: fakeDiscovery(),
+    skipAutoProbe: true, language: 'zh',
+  });
+  const tty = createVirtualTty(120, 36);
+  let app;
+  t.after(async () => {
+    app?.unmount();
+    await host.dispose();
+    tty.dispose();
+  });
+
+  const { run } = await seedTwoCardQuizDeckAndRun(host);
+  const wrong = await host.call('review.answer', { runId: run.id, cardId: run.card.id, selected: ['b'] });
+  assert.equal(wrong.ok, true, wrong.error?.message);
+  assert.equal(wrong.value.position.retries, 1);
+  const moved = await host.call('review.move', { runId: run.id, index: 1 });
+  assert.equal(moved.ok, true, moved.error?.message);
+  const nextCardId = moved.value.card.id;
+
+  const secondTitle = '缓存专项复习';
+  const secondPrompt = '缓存命中后要走数据库吗？';
+  const second = await host.call('deck.import', {
+    text: JSON.stringify({
+      title: secondTitle, course: '计算机网络',
+      cards: [{ kind: 'flashcard', topic: '缓存', prompt: secondPrompt, answer: '通常不需要访问数据库。' }],
+    }),
+  });
+  assert.equal(second.value?.imported, 1, second.error?.message);
+
+  resetDistStore('zh', false, { activeRunId: run.id, page: 'review', navContext: { runId: run.id } });
+  app = render(React.createElement(StudyHubTuiApp, { host, initialPage: 'review', autoLaunchpad: false }), {
+    stdin: tty.stdin, stdout: tty.stdout, stderr: tty.stderr, interactive: true, exitOnCtrlC: false, patchConsole: false,
+  });
+  await tty.waitFor((screen) => screen.includes('选择提交'), { label: 'unanswered quiz is ready' });
+  tty.send('Q');
+  await tty.waitFor(
+    (screen) => screen.includes('原题已答 1/2') && screen.includes('再练已答 0/1'),
+    { label: 'queue counts original questions and retry separately' },
+  );
+  tty.send('\x1b');
+  await tty.waitFor((screen) => !screen.includes('本轮复习队列') && screen.includes('选择提交'));
+  tty.send('X');
+  await tty.waitFor((screen) => screen.includes('暂离并返回 (p)'));
+  tty.send('\x1b');
+  await tty.waitFor((screen) => !screen.includes('暂离并返回 (p)') && screen.includes('选择提交'));
+  tty.send('X');
+  await tty.waitFor((screen) => screen.includes('暂离并返回 (p)'));
+  tty.send('p');
+  await tty.waitFor((screen) => screen.includes('题组列表') && screen.includes(secondTitle));
+
+  tty.send('r');
+  await tty.waitFor((screen) => screen.includes('选择提交'));
+  const paused = await host.call('review.get', { runId: run.id });
+  assert.equal(paused.value.card.id, nextCardId);
+  assert.equal(paused.value.answered, 1);
+  assert.equal(paused.value.closed, false);
+  assert.equal(useDistTuiStore.getState().activeRunId, run.id);
+
+  tty.send('\x1b');
+  await tty.waitFor((screen) => screen.includes('题组列表') && screen.includes(secondTitle));
+  tty.send('/');
+  await tty.waitFor((screen) => screen.includes('Enter 确认'));
+  tty.send(secondTitle);
+  await tty.waitFor((screen) => screen.includes('[筛选 1/2]'));
+  tty.send('\r');
+  await tty.waitFor((screen) => screen.includes('/ 编辑'));
+  tty.send('\r');
+  await tty.waitFor((screen) => screen.includes(secondPrompt), { label: 'Enter opened the selected deck' });
+  assert.notEqual(useDistTuiStore.getState().activeRunId, run.id);
+});
+
 describe('Round 41: Review Draft Persistence (review.draft.save) & Card Placement (card.place)', () => {
   test('1) createTuiHost integration: review.draft.save -> review.get preserves draft & stale/closed run returns { ok: false, stale }', async () => {
     const base = await temps.make('r41-host-draft');
