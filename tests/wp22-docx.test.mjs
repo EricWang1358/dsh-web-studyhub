@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { extractOffice } from '../lib/office/index.js';
+import { letters, roman } from '../lib/office/markdown.js';
 import { OfficeFileError } from '../lib/office/zip.js';
 import { docxFile, para, run, table, row, cell, zipFiles } from './helpers/office.mjs';
 
@@ -173,4 +174,94 @@ test('table cells and rows unwrap w:sdt, w:ins, w:customXml, w:smartTag, w:moveT
     '| SdtCell | NestedIns | Kept |',
     '| Custom | Smart | MovedTo |',
   ].join('\n'));
+});
+
+test('markdown list helpers bound non-finite, negative, fractional, and oversized values', () => {
+  assert.equal(letters(1), 'a');
+  assert.equal(letters(27), 'aa');
+  assert.equal(letters('3'), 'c');
+  assert.equal(letters(Infinity), 'uvxwj');
+  assert.equal(letters(-Infinity), 'a');
+  assert.equal(letters(NaN), 'a');
+  assert.equal(letters(-5), 'a');
+  assert.equal(letters(2.9), 'b');
+  assert.equal(letters(1e20), 'uvxwj');
+
+  assert.equal(roman(4), 'iv');
+  assert.equal(roman('3'), 'iii');
+  assert.equal(roman(Infinity), 'mmmcmxcix');
+  assert.equal(roman(-Infinity), 'i');
+  assert.equal(roman(NaN), 'i');
+  assert.equal(roman(-5), 'i');
+  assert.equal(roman(4.9), 'iv');
+  assert.equal(roman(99999), 'mmmcmxcix');
+});
+
+test('malformed numbering w:start and w:ilvl bounds do not hang or throw RangeError', async () => {
+  const numbering = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    <w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+      <w:abstractNum w:abstractNumId="0">
+        <w:lvl w:ilvl="0"><w:numFmt w:val="lowerLetter"/><w:start w:val="1e309"/></w:lvl>
+        <w:lvl w:ilvl="1"><w:numFmt w:val="upperLetter"/><w:start w:val="-5"/></w:lvl>
+        <w:lvl w:ilvl="2"><w:numFmt w:val="decimal"/><w:start w:val="1000001"/></w:lvl>
+        <w:lvl w:ilvl="8"><w:numFmt w:val="decimal"/><w:start w:val="2.9"/></w:lvl>
+      </w:abstractNum>
+      <w:abstractNum w:abstractNumId="1">
+        <w:lvl w:ilvl="99"><w:numFmt w:val="lowerLetter"/></w:lvl>
+        <w:lvl w:ilvl="8"><w:numFmt w:val="decimal"/></w:lvl>
+        <w:lvl w:ilvl="0"><w:numFmt w:val="lowerLetter"/></w:lvl>
+        <w:lvl w:ilvl="0"><w:numFmt w:val="decimal"/></w:lvl>
+      </w:abstractNum>
+      <w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>
+      <w:num w:numId="2"><w:abstractNumId w:val="1"/></w:num>
+    </w:numbering>`;
+  const text = await textOf([
+    para('neg level', { list: { numId: 1, ilvl: -5 } }),
+    para('frac level', { list: { numId: 1, ilvl: 1.9 } }),
+    para('capped start', { list: { numId: 1, ilvl: 2 } }),
+    para('huge level', { list: { numId: 1, ilvl: 10000000000 } }),
+    para('y', { list: { numId: 2, ilvl: 0 } }),
+    para('x', { list: { numId: 2, ilvl: 8 } }),
+  ].join(''), { numbering });
+  assert.equal(text, [
+    'a. neg level',
+    '  a. frac level',
+    '    1000000. capped start',
+    `${'  '.repeat(8)}2. huge level`,
+    '',
+    '1. y',
+    `${'  '.repeat(8)}1. x`,
+  ].join('\n'));
+});
+
+test('oversized, negative, fractional, and row-amplified w:gridSpan values are bounded', async () => {
+  const text = await textOf(table([
+    row([cell('Huge', { span: 100000000 })]),
+    row([cell('Neg', { span: -5 }), cell('Frac', { span: '2.9' }), cell('Inf', { span: '1e309' })]),
+  ]));
+  const lines = text.split('\n');
+  assert.equal(lines.length, 3);
+  const headerCells = lines[0].slice(2, -2).split(' | ');
+  assert.equal(headerCells.length, 256);
+  assert.equal(headerCells[0], 'Huge');
+  assert.match(lines[2], /^\| Neg \| Frac \| {2}\| Inf \|/);
+
+  const wideRow = row(Array.from({ length: 300 }, (_, i) => cell(`C${i}`, { span: 256 })));
+  const narrowRows = Array.from({ length: 500 }, (_, i) => row([cell(`r${i}`)]));
+  const amplified = await textOf(table([wideRow, ...narrowRows]));
+  const ampLines = amplified.split('\n');
+  assert.equal(ampLines.length, 502);
+  assert.equal(ampLines[0].slice(2, -2).split(' | ').length, 256);
+});
+
+test('negative or non-finite w:outlineLvl does not throw RangeError on heading repeat', async () => {
+  const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+    <w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+      <w:style w:type="paragraph" w:styleId="BadOutline"><w:name w:val="Bad"/><w:pPr><w:outlineLvl w:val="-3"/></w:pPr></w:style>
+    </w:styles>`;
+  const text = await textOf(
+    para('Direct neg', { outline: -5 }) + para('Direct -Inf', { outline: '-Infinity' }) + para('Style neg', { style: 'BadOutline' }) + para('Valid', { outline: 1 }),
+    { styles },
+  );
+  assert.equal(text, ['Direct neg', 'Direct -Inf', 'Style neg', '## Valid'].join('\n\n'));
 });
