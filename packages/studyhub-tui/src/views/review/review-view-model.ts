@@ -73,6 +73,7 @@ export const CARD_UTIL_KEYS: readonly string[] = Object.freeze([
   ',',
   '.',
   't',
+  'T',
   'a',
   'f',
   'n',
@@ -287,6 +288,7 @@ export function buildReviewFooterHints(params: {
   }
   // The page list is hidden while a card is on screen, so the way out is named here, right after the main action.
   base.push({ key: 'Esc', label: t(lang, '返回', 'Back') });
+  if (run.mode !== 'exam') base.push({ key: 't', label: t(lang, '接着问', 'Ask') });
   if (canRubricGrade && !activeRubric) {
     base.push({ key: 'G', label: t(lang, 'AI评分', 'Grade') });
   }
@@ -300,7 +302,7 @@ export function buildReviewFooterHints(params: {
     base.push({ key: 'N', label: t(lang, '陪学点拨', 'Nudge') });
   }
   base.push({ key: 'h', label: t(lang, 'AI讲解', 'AI Help') });
-  base.push({ key: 't', label: t(lang, '带学/复述', 'Guided') });
+  base.push({ key: 'T', label: t(lang, '分步带学', 'Guided steps') });
   base.push({ key: '*', label: t(lang, '重点', 'Focus') });
   if (canRedo) base.push({ key: 'R', label: t(lang, '重做', 'Redo') });
   base.push({ key: 'W', label: t(lang, '翻译', 'Trans') });

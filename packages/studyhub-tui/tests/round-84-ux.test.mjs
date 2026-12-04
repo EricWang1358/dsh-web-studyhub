@@ -165,7 +165,7 @@ describe('Round 84 Track B3 — Review Quick Action Strip & [R] Redo', () => {
     });
     assert.deepEqual(
       pre.filter((x) => x.primary).map((x) => x.id),
-      ['h', 'T', 'S', '*'],
+      ['h', 't', 'S', '*'],
     );
     assert.equal(pre.find((x) => x.id === '*')?.text, '[*]收藏');
 
@@ -180,7 +180,7 @@ describe('Round 84 Track B3 — Review Quick Action Strip & [R] Redo', () => {
     });
     assert.deepEqual(
       post.filter((x) => x.primary).map((x) => x.id),
-      ['h', 'T', 'S', '*', 'R'],
+      ['h', 't', 'S', '*', 'R'],
     );
     assert.equal(post.find((x) => x.id === '*')?.text, '[*]已收藏');
     assert.equal(post.find((x) => x.id === 'R')?.text, '[R]重做');
@@ -254,7 +254,7 @@ describe('Round 84 Track B3 — Review Quick Action Strip & [R] Redo', () => {
     const wide = render(wrap(116, 34), { stdout: wideTty.stdout, stdin: wideTty.stdin, exitOnCtrlC: false, interactive: true });
     const wideText = await wideTty.waitFor((s) => s.includes('[h]讲解'));
     assert.match(wideText, /\[h\]讲解/);
-    assert.match(wideText, /\[t\]带学/);
+    assert.match(wideText, /\[t\]围绕本题接着问/);
     assert.match(wideText, /\[S\]同类/);
     assert.match(wideText, /\[\*\]收藏/);
     assert.match(wideText, /\[R\]重做/);
@@ -273,7 +273,7 @@ describe('Round 84 Track B3 — Review Quick Action Strip & [R] Redo', () => {
     const narrow = render(wrap(76, 22), { stdout: narrowTty.stdout, stdin: narrowTty.stdin, exitOnCtrlC: false, interactive: true });
     const narrowText = await narrowTty.waitFor((s) => s.includes('[h]讲解'));
     assert.match(narrowText, /\[h\]讲解/);
-    assert.match(narrowText, /\[t\]带学/);
+    assert.match(narrowText, /\[t\]围绕本题接着问/);
     assert.match(narrowText, /按\?看全部|\[\?\]/);
     narrow.unmount();
   });

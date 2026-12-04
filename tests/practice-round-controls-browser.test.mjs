@@ -106,7 +106,12 @@ test('先跳过, 「N 题待答」, 到此为止 and the look-back, at 1280 and 
     await page.getByRole('button', { name: words.resume(deck.title) }).first().click();
     await page.locator('.question-card').waitFor({ timeout: 30000 });
     assert.match(await prompt(page), /Question number 1\?/, `${where}: the round opens on question 1`);
-    assert.equal(await page.locator('.question-toolbar button').count(), 6, `${where}: six controls before the first grade`);
+    const toolbar = page.locator('.question-toolbar');
+    assert.equal(await toolbar.getByRole('button', {
+      name: lang === 'zh' ? '围绕本题接着问' : 'Ask about this question',
+      exact: true,
+    }).count(), 1, `${where}: a direct question tutor entry before the first grade`);
+    assert.equal(await toolbar.locator('button').count(), 7, `${where}: seven controls before the first grade`);
     const wide = width >= 1000;
     // Where the column of ticks is drawn the chip is not, and the other way round.
     assert.equal(await page.locator('.review-navigator').isVisible(), wide, `${where}: the column only on a wide page`);

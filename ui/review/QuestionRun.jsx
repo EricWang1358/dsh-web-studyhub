@@ -631,6 +631,11 @@ export default function QuestionRun({ session, data, coachProps, links = {}, con
             key={`${run.id}:${run.index}:${run.card?.id}`}
             assistMode={inlineAskOpen ? "ask" : assistMode}
             socraticOpen={socratic.open}
+            onQuestionTutor={socratic.allowed ? () => {
+              closeInlineAsk();
+              if (socratic.open) socratic.returnToQuestion();
+              else socratic.activate();
+            } : undefined}
             markingTerms={termMarks.marking}
             onToggleMarkTerms={termMarks.toggleMarking}
             run={run} expanded={(run.revealed || showBack) ? explain : hint} revealed={!!(run.revealed || showBack)}

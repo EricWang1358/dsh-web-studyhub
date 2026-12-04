@@ -1,5 +1,5 @@
 // Regression tests for the practice / assistant polish batch:
-//   #1408 lowercase `t` opens Guided Study (true/false no longer answers with t / f)
+//   #1408 tutor shortcuts do not answer true/false cards
 //   #1409 coloured assistant transcript     #1410 the learner's own instruction is echoed
 //   #1411 wider assistant dock              #1412 Esc hands the keyboard back, dock stays
 //   #1413 IME cursor anchor                 #1414 visible code-block frame
@@ -38,9 +38,12 @@ const [
   import('../src/components/ime-cursor.tsx'),
 ]);
 
-function makeReviewHarness(cards) {
+function makeReviewHarness(cards, { columns = 120, rows = 36, tutorReady } = {}) {
   let idx = 0;
   const submitted = [];
+  const questions = [];
+  const opening = { role: 'tutor', text: '你是怎么想的？' };
+  const turns = [opening];
   const makeRun = (i) => {
     const c = cards[i];
     if (!c) {
@@ -104,6 +107,15 @@ function makeReviewHarness(cards) {
         return { ok: true, value: makeRun(idx) };
       }
       if (name === 'review.draft.save') return { ok: true, value: { ok: true } };
+      if (name === 'socratic.get') {
+        await tutorReady;
+        return { ok: true, value: { persisted: turns.length > 1, state: { turns } } };
+      }
+      if (name === 'socratic.step') {
+        questions.push(args);
+        turns.push({ role: 'learner', text: args.text }, { role: 'tutor', text: '时间片轮转让每个进程轮流得到 CPU。' });
+        return { ok: true, value: { persisted: true, state: { turns } } };
+      }
       return { ok: true, value: {} };
     },
     stream: async () => {
@@ -139,8 +151,8 @@ function makeReviewHarness(cards) {
 
   const stdout = new PassThrough();
   stdout.isTTY = true;
-  stdout.columns = 120;
-  stdout.rows = 36;
+  stdout.columns = columns;
+  stdout.rows = rows;
   stdout.getColorDepth = () => 1;
 
   let latest = '';
@@ -166,6 +178,7 @@ function makeReviewHarness(cards) {
 
   return {
     submitted,
+    questions,
     write: (s) => stdin.write(s),
     frame: () => latest,
     async waitFor(pred, timeoutMs = 4000, label = 'condition') {
@@ -186,7 +199,7 @@ function makeReviewHarness(cards) {
 
 const LABELS = { user: '我', assistant: '助手', system: '状态', stage: '阶段' };
 
-test('#1408: the quick-action bar documents lowercase t for Guided Study', () => {
+test('the quick-action bar distinguishes the question tutor from guided steps', () => {
   const actions = buildReviewQuickActions({
     lang: 'zh',
     isCardFocused: false,
@@ -196,12 +209,11 @@ test('#1408: the quick-action bar documents lowercase t for Guided Study', () =>
     canAckCorrection: false,
     canCoachNudge: false,
   });
-  const guided = actions.find((a) => a.id === 'T');
-  assert.equal(guided?.key, 't');
-  assert.equal(guided?.text, '[t]带学');
+  assert.equal(actions.find((a) => a.id === 't')?.text, '[t]围绕本题接着问');
+  assert.equal(actions.find((a) => a.id === 'T')?.text, '[T]分步带学');
 });
 
-test('#1408/#1412: t on a true/false card opens Guided Study without answering; Esc returns the keyboard and keeps the dock; back folds it', async (t) => {
+test('#1408/#1412: T on a true/false card opens guided steps without answering; Esc returns the keyboard and keeps the dock', async (t) => {
   const cards = [
     {
       id: 'tf1',
@@ -222,9 +234,9 @@ test('#1408/#1412: t on a true/false card opens Guided Study without answering; 
   assert.ok(h.frame().includes('[1]') && !h.frame().includes('[1/t]'), 'true/false options are tagged [1] / [2] only');
   await new Promise((r) => setTimeout(r, 50));
 
-  h.write('t');
-  await h.waitFor(() => useTuiStore.getState().assistantOpen, 4000, 'assistant opened by t');
-  assert.equal(h.submitted.length, 0, 't must not submit "true"');
+  h.write('T');
+  await h.waitFor(() => useTuiStore.getState().assistantOpen, 4000, 'assistant opened by T');
+  assert.equal(h.submitted.length, 0, 'T must not submit "true"');
   assert.equal(useTuiStore.getState().assistantFocused, true);
 
   await h.waitFor((s) => s.includes('AI 助手'), 4000, 'assistant dock rendered');
@@ -237,6 +249,29 @@ test('#1408/#1412: t on a true/false card opens Guided Study without answering; 
   useTuiStore.getState().goBack();
   assert.equal(useTuiStore.getState().assistantOpen, false, 'page-level back folds the passive dock first');
   assert.equal(useTuiStore.getState().page, 'review', 'and does not leave the page');
+});
+
+test('at 67×20 the question tutor shows a reply and restores it after closing', async (t) => {
+  const { promise: tutorReady, resolve: finishLoading } = Promise.withResolvers();
+  const h = makeReviewHarness([{ id: 'schedule', kind: 'true_false', prompt: '时间片轮转会产生饥饿吗？' }], { columns: 67, rows: 20, tutorReady });
+  t.after(() => h.cleanup());
+  await h.waitFor(frame => frame.includes('时间片轮转会产生饥饿吗'), 4000, 'question ready');
+  h.write('t');
+  await h.waitFor(frame => frame.includes('围绕本题接着问') && frame.includes('正在载入'), 4000, 'tutor opened');
+  assert.equal(h.questions.length, 0);
+  h.write('为什么不饿死？');
+  await h.waitFor(frame => frame.includes('为什么不饿死'), 4000, 'draft typed while loading');
+  finishLoading();
+  await h.waitFor(frame => frame.includes('你是怎么想的') && frame.includes('为什么不饿死'), 4000, 'tutor loaded with draft intact');
+  h.write('\r');
+  await h.waitFor(frame => frame.includes('轮流得到 CPU'), 4000, 'reply visible');
+  assert.deepEqual(h.questions, [{ runId: 'run-1408', deckId: 'd-1', cardId: 'schedule', language: 'zh', action: 'answer', text: '为什么不饿死？', opening: '你是怎么想的？' }]);
+  assert.equal(h.submitted.length, 0);
+  h.write('\u001b');
+  await h.waitFor(frame => !frame.includes('轮流得到 CPU'), 4000, 'back on question');
+  h.write('t');
+  await h.waitFor(frame => frame.includes('轮流得到 CPU'), 4000, 'restored reply');
+  assert.equal(h.questions.length, 1);
 });
 
 test('#1409/#1410: transcript lines keep their text and give each speaker its own colour', () => {

@@ -72,6 +72,8 @@ import {
 } from './ReviewFeedbackSections.js';
 import { ReviewOverlays } from './ReviewOverlays.js';
 
+const QuestionTutorModal = React.lazy(() => import('./QuestionTutorModal.js'));
+
 export const ReviewView: React.FC<ViewProps & { stuckNudgeDelayMs?: number }> = ({
   host,
   width,
@@ -115,6 +117,7 @@ export const ReviewView: React.FC<ViewProps & { stuckNudgeDelayMs?: number }> = 
 
   // Overlays, rubric grading & translation
   const [aiDrawerOpen, setAiDrawerOpen] = useState(false);
+  const [questionTutorKey, setQuestionTutorKey] = useState('');
   const [aiHistoryByCard, setAiHistoryByCard] = useState<Record<string, AiTurn[]>>({});
   const [savedFollowupsByCard, setSavedFollowupsByCard] = useState<Record<string, SavedFollowupItem[]>>({});
   const [flagModalOpen, setFlagModalOpen] = useState(false);
@@ -177,6 +180,9 @@ export const ReviewView: React.FC<ViewProps & { stuckNudgeDelayMs?: number }> = 
   const canUndo = Boolean(run && run.mode !== 'exam' && (run as { undoable?: unknown }).undoable);
   const canAdjustGrade = canAdjustAiGrade(run, run ? (run.entry ?? { retry: Boolean(run.retry) }) : null, feedback);
   const canAckCorrection = Boolean(run && !isFinished && run.mode !== 'exam' && feedback?.correctionPending);
+  const canAskQuestion = Boolean(run && run.mode !== 'exam' && !isFinished && cardId && deckId);
+  const openQuestionTutor = () => { if (canAskQuestion) setQuestionTutorKey(entryKey); };
+  if (questionTutorKey && questionTutorKey !== entryKey) setQuestionTutorKey('');
   const canCoachNudge = Boolean(
     run && !isFinished && run.mode !== 'exam' && feedback && typeof feedback.grade === 'number' && feedback.grade < 3,
   );
@@ -344,6 +350,7 @@ export const ReviewView: React.FC<ViewProps & { stuckNudgeDelayMs?: number }> = 
         setGradeAdjustModalOpen, setNudgeModalOpen, setSimilarModalOpen, setCardToolsModalOpen,
         setQueueModalOpen, setAnswerCardModalOpen, setFlagReason, setFlagModalOpen, setConfirmEndOpen,
         setOpenEditing, setClozeEditing, setCursorOpt, setSelectedIds,
+        openQuestionTutor,
         openGuidedStudy: () => cardActions.openGuidedStudy({ focused: true }),
         pushCurrentToPracticeStack,
         handleToggleFocus: cardActions.handleToggleFocus,
@@ -522,6 +529,7 @@ export const ReviewView: React.FC<ViewProps & { stuckNudgeDelayMs?: number }> = 
 
   const quickActionHandlers: Record<string, () => void> = {
     h: () => setAiDrawerOpen((v) => !v),
+    t: openQuestionTutor,
     T: () => cardActions.openGuidedStudy({ focused: true }),
     S: () => setSimilarModalOpen(true),
     '*': () => void cardActions.handleToggleFocus(),
@@ -704,6 +712,12 @@ export const ReviewView: React.FC<ViewProps & { stuckNudgeDelayMs?: number }> = 
 
       {sideBySideAi ? <Box width={1} /> : null}
 
+      {canAskQuestion && questionTutorKey === entryKey && deckId && cardId ? (
+        <React.Suspense fallback={null}>
+          <QuestionTutorModal key={entryKey} host={host} origin={{ runId: run.id, deckId, cardId }}
+            prompt={run.card?.prompt ?? ''} isActive={isActive} onClose={() => setQuestionTutorKey('')} />
+        </React.Suspense>
+      ) : null}
       <ReviewOverlays
         host={host} run={run} cardId={cardId} cardKey={cardKey} kind={kind} userAnswerText={userAnswerText}
         width={width} height={height} aiPaneW={aiPaneW} isActive={isActive}

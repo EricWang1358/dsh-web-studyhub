@@ -6,6 +6,7 @@
  * followed by contextual secondary tools, keeping narrow screens readable with `按?看全部`.
  */
 import type { UiLanguage } from '../../types/contracts.js';
+import { QUESTION_TUTOR_LABEL } from '../../../../../locale/question-tutor-copy.js';
 
 export interface ReviewQuickAction {
   id: string;
@@ -29,7 +30,7 @@ export function buildReviewQuickActions(opts: BuildQuickActionsOptions): ReviewQ
   const zh = lang !== 'en';
   return [
     { id: 'h', key: 'h', text: zh ? '[h]讲解' : '[h]Help', primary: true },
-    { id: 'T', key: 't', text: zh ? '[t]带学' : '[t]Guided', primary: true },
+    { id: 't', key: 't', text: `[t]${QUESTION_TUTOR_LABEL[zh ? 'zh' : 'en']}`, primary: true },
     { id: 'S', key: 'S', text: zh ? '[S]同类' : '[S]Sim', primary: true },
     { id: '*', key: '*', text: zh ? (isCardFocused ? '[*]已收藏' : '[*]收藏') : isCardFocused ? '[*]Saved' : '[*]Focus', primary: true },
     ...(canRedo ? [{ id: 'R', key: 'R', text: zh ? '[R]重做' : '[R]Redo', primary: true }] : []),
@@ -45,5 +46,6 @@ export function buildReviewQuickActions(opts: BuildQuickActionsOptions): ReviewQ
     ...(canAdjustGrade ? [{ id: 'J', key: 'J', text: zh ? '[J]改分' : '[J]Adjust' }] : []),
     ...(canAckCorrection ? [{ id: 'K', key: 'K', text: zh ? '[K]确认订正' : '[K]Ack' }] : []),
     ...(canCoachNudge ? [{ id: 'N', key: 'N', text: zh ? '[N]陪学点拨' : '[N]Nudge' }] : []),
+    { id: 'T', key: 'T', text: zh ? '[T]分步带学' : '[T]Guided steps' },
   ];
 }

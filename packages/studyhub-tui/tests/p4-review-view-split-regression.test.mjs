@@ -834,8 +834,8 @@ describe('P4 (#1354 D12): ReviewView Split Behavioral & Interaction Regressions'
       const startCall = calls.find((c) => c.name === 'review.start');
       assert.deepEqual(startCall?.args.scope, [{ deckId: 'd-retry', cardId: 'c-ended' }]);
 
-      // Press 't' to open AssistantPanel in guided tab
-      h.write('t');
+      // Press 'T' to open AssistantPanel in guided tab
+      h.write('T');
       await new Promise((r) => setTimeout(r, 40));
       const st = useTuiStore.getState();
       assert.equal(st.assistantOpen, true);

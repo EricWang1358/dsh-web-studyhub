@@ -5,6 +5,7 @@ import ModelSetupGate from "../ModelSetupGate.jsx";
 import { reviewEntryKey } from "../async.js";
 import TeachingStatus from "./TeachingStatus.jsx";
 import TeachingPanel from "./TeachingPanel.jsx";
+import CoachQuickCheck from "./CoachQuickCheck.jsx";
 import { LazyRetellPanel as RetellPanel, LazySimilarTry as SimilarTry } from "./LazyLearningLoop.jsx";
 import { companionSlideButtonLabel, openCompanionTarget, resolveCompanionTarget } from "../companions/companion-ref.js";
 
@@ -23,6 +24,7 @@ export default function LearningActions({ session, data, model, onModelSettings,
   useEffect(() => { if (model.ready) setGate(false); }, [model.ready]);
   if (!run.feedback || run.mode === "exam") return null;
   const language = uiLocale().startsWith("en") ? "en" : "zh";
+  const checkEligible = !run.feedback.selfReported && (run.feedback.correct === false || (Number.isInteger(run.feedback.grade) && run.feedback.grade < 3));
   const teach = (mode) => {
     setActivity("teaching");
     if (teaching?.mode === mode) return;
@@ -51,6 +53,7 @@ export default function LearningActions({ session, data, model, onModelSettings,
   return (
     <div className="learning-actions">
       <div className="assist-actions" aria-label={ui("引导学习方式")}>
+        {checkEligible && <Chip selected={active === "check"} onClick={() => { setGate(false); setActivity(active === "check" ? "" : "check"); }}>{ui("错因小检查")}</Chip>}
         <Chip selected={active === "teaching" && teaching?.mode === "understanding"} onClick={() => teach("understanding")}>{ui("逐步理解")}</Chip>
         <Chip selected={active === "retell"} data-usage="review.retell" onClick={() => { setGate(false); setActivity(active === "retell" ? "" : "retell"); }}>
           {ui("用自己的话讲一遍")}
@@ -59,6 +62,7 @@ export default function LearningActions({ session, data, model, onModelSettings,
           showDetails={active === "similar" || active === ""}
           onActivate={() => { setGate(false); setActivity("similar"); }} />}
       </div>
+      {active === "check" && checkEligible && <CoachQuickCheck key={key} runId={run.id} index={run.index} />}
       {active === "teaching" && <>
         {gate && !model.ready && <ModelSetupGate variant="inline" feature="welcome" model={model} onOpenSettings={onModelSettings} />}
         {!teaching && <TeachingStatus busy={teachingBusy} failure={teachingError} onCancel={actions.cancelTeaching} onRetry={actions.retryTeaching} />}

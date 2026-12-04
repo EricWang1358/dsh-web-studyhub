@@ -12,6 +12,7 @@ import VoiceButton from '../voice/VoiceButton.jsx';
 import { focusInputEnd, useVoiceInput } from '../voice/useVoiceInput.js';
 import css from './socratic-inline.css';
 import { copySocraticText, formatSocraticTranscriptCopy, formatSocraticTurnCopy, socraticTurnTag } from './socratic-copy.js';
+import { QUESTION_TUTOR_LABEL } from '../../locale/question-tutor-copy.js';
 
 const isImeComposing = (event) => Boolean(event?.nativeEvent?.isComposing || event?.isComposing || event?.keyCode === 229);
 /** After this long the wait is counted out loud: a local command line or a thinking model can take most of a minute. */
@@ -237,7 +238,7 @@ const SocraticInlineDrawer = React.memo(function SocraticInlineDrawer({
       data-stage={record?.stage || 'ask'}
       data-hint-level={record?.hintLevel || 0}
       data-voice-setup={voice.setup ? '' : undefined}
-      aria-label={ui('苏格拉底带学')}
+      aria-label={QUESTION_TUTOR_LABEL[getUiLanguage()]}
       onKeyDown={(event) => {
         if (
           event.key === 'Escape' &&
@@ -253,7 +254,7 @@ const SocraticInlineDrawer = React.memo(function SocraticInlineDrawer({
       }}
     >
       <header className="socratic-inline__head">
-        <h3 className="socratic-inline__title">{ui('苏格拉底带学')}</h3>
+        <h3 className="socratic-inline__title">{QUESTION_TUTOR_LABEL[getUiLanguage()]}</h3>
         <div className="socratic-inline__head-actions">
           <IconButton icon="copy" size="sm" label={ui('复制整段')} data-testid="socratic-copy-all" onClick={copyAll} />
           {talked && <IconButton icon="undo" size="sm" label={ui('重新开始')} lock={busy} onClick={() => setConfirmRestart(true)} />}
