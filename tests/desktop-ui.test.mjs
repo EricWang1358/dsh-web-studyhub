@@ -671,8 +671,13 @@ test('Desktop settings fetches Go models with the pasted key and ignores the rep
       assert.equal(key.props.value, '');
       assert.doesNotMatch(key.props.placeholder, /1234/);
 
+      await mounted.act(() => input((props) => props.value === 'hy4-flash').props.onChange({ target: { value: '' } }));
+      assert.equal(input((props) => props.name === 'desktop-openai-key').props.disabled, false);
+      await mounted.act(() => input((props) => props.name === 'desktop-openai-key').props.onChange({ target: { value: 'test-other-draft' } }));
+      const save = mounted.find((node) => node.type === 'button' && mounted.text(node).includes('保存并测试'));
+      assert.equal(save.props.disabled, true);
       await mounted.act(() => click(fetchButton()));
-      assert.deepEqual(requests[1], { openai: { baseUrl: otherUrl } });
+      assert.deepEqual(requests[1], { openai: { baseUrl: otherUrl, apiKey: 'test-other-draft' } });
       assert.match(mounted.text(), /从列表选择模型/);
     } finally {
       mounted.unmount();

@@ -162,7 +162,7 @@ export default function DesktopOpenAiForm({ openai, active, actions, working, co
       <SecretKeyForm name="desktop-openai-key" label={ui('API Key')} placeholder={ui('粘贴服务商的 API Key')}
         saved={state.savedKey} keyDraft={keyDraft} onKeyDraftChange={changeKey} verifyLabel={ui('测试')} saveLabel={ui('保存并测试')} resultText={RESULT_TEXT}
         primary={!state.showSaveActions}
-        busy={Boolean(working) || state.incomplete}
+        busy={Boolean(working) || !state.payload.baseUrl} saveDisabled={state.incomplete} verifyDisabled={state.incomplete}
         onSave={(apiKey) => actions.saveOpenAi({ ...state.payload, apiKey })}
         onClear={async () => { await actions.saveOpenAi({ apiKey: '' }); clearCatalog(); }}
         onVerify={() => actions.testOpenAi(state.payload)} />
