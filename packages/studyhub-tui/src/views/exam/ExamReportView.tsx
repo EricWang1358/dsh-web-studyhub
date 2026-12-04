@@ -118,6 +118,10 @@ export const ExamReportView = memo(function ExamReportView({
     keys: CLAIMED,
     onKey: (input, key) => {
       if (busy) return false;
+      if (key.escape && pane === 'detail' && width < LAYOUT_BP.SPLIT_DEFAULT) {
+        setPane('list');
+        return true;
+      }
       if (input === 'b' || key.escape) {
         onBack();
         return true;

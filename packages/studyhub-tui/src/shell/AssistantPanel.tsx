@@ -1789,7 +1789,15 @@ export const AssistantPanel = memo(function AssistantPanel({
     ],
     [lang, fullscreen, escKeepsDock],
   );
-  useModalFooterHints(dockFooterHints, isActive && !inputFocused && !pendingConfirm && !reasonPickFor);
+  useModalFooterHints(
+    inputFocused
+      ? [
+          { key: 'Enter', label: t(lang, '发送', 'Send') },
+          { key: 'Esc', label: t(lang, '退出输入', 'Stop editing') },
+        ]
+      : dockFooterHints,
+    isActive && !pendingConfirm && !reasonPickFor,
+  );
 
   const colorLevel = getColorLevel();
   const transcriptLines = useMemo(() => {
@@ -2015,7 +2023,7 @@ export const AssistantPanel = memo(function AssistantPanel({
           }
           meta={
             inputFocused
-              ? t(lang, 'Enter发送 · Esc退', 'Enter/Esc')
+              ? t(lang, 'Enter发送 · Esc退出输入', 'Enter sends · Esc stops editing')
               : lastUndo
                 ? t(lang, '[i]输入 [z]撤销 [c/C/y]复制 [F]全屏', '[i]Type [z]Undo [F]Full')
                 : t(lang, '[i]输入 [Tab]切页 [c/C/y]复制 [F]全屏', '[i]Type [Tab]Tab [F]Full')

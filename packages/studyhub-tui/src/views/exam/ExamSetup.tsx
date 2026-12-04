@@ -420,6 +420,10 @@ export const ExamSetup = memo(function ExamSetup({
         void handleExportHistory();
         return true;
       }
+      if (key.escape && pane === 'history' && width < LAYOUT_BP.NARROW) {
+        setPane('setup');
+        return true;
+      }
       if (key.tab || input === 'h' || input === 'l' || key.leftArrow || key.rightArrow) {
         if (input === 'h' || key.leftArrow) setPane('setup');
         else if (input === 'l' || key.rightArrow) setPane('history');
@@ -655,6 +659,7 @@ export const ExamSetup = memo(function ExamSetup({
       activePane={pane === 'setup' ? 'left' : 'right'}
       leftLabel={t(lang, '组卷', 'Setup')}
       rightLabel={t(lang, '历史考卷', 'History')}
+      leftNavHint={`${glyph('arrowRight', asciiMode)} ${t(lang, '历史考卷', 'Past Exams')} `}
       left={(size) => renderSetupPane(size.width, size.height)}
       right={(size) => renderHistoryPane(size.width, size.height)}
     />

@@ -1,9 +1,10 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Box, Text } from 'ink';
+import { Box, Text, useBoxMetrics, type DOMElement } from 'ink';
 import { KeyScope, useKeyScope } from '../../input/hooks.js';
 import type { UiLanguage } from '../../types/contracts.js';
 import { Badge, Spinner } from '../../components/Badge.js';
 import { ConfirmDialog } from '../../components/ConfirmDialog.js';
+import { useModalFooterHints } from '../../components/focus.js';
 import { ChromeLabel } from '../../components/Layout.js';
 import { MarkdownView } from '../../components/MarkdownView.js';
 import { Panel } from '../../components/Panel.js';
@@ -11,6 +12,7 @@ import { ScrollArea } from '../../components/ScrollArea.js';
 import { TextInput } from '../../components/TextInput.js';
 import { LAYOUT_BP } from '../../layout/breakpoints.js';
 import { truncateDisplay, wrapDisplay } from '../../render/cjk.js';
+import { renderMarkdownLines } from '../../render/markdown.js';
 import { buildExamWindowTitle, writeTerminalTitle } from '../../render/terminal-title.js';
 import { t, useTuiStore } from '../../state/store.js';
 import { cardRefKey, createDeckScopedCardIndex, normalizeDeckId } from '../../state/card-ref.js';
@@ -93,6 +95,9 @@ export const ExamRunner = memo(function ExamRunner({
   const theme = useTheme();
   const asciiMode = useTuiStore((s) => Boolean(s.preferences.asciiMode));
   const snapshot = useTuiStore((s) => s.snapshot);
+  const mathUnicode = useTuiStore((s) => s.preferences.mathUnicode);
+  const writtenViewportRef = useRef<DOMElement>(null);
+  const writtenViewport = useBoxMetrics(writtenViewportRef);
   const ellipsis = asciiMode ? '...' : '…';
 
   const [now, setNow] = useState(() => Date.now());
@@ -374,9 +379,10 @@ export const ExamRunner = memo(function ExamRunner({
     [run?.picks],
   );
 
-  const currentSelected = currentWrittenCard
-    ? (picksIndex.get(currentWrittenDeckId, currentWrittenCard.id)?.selected ?? [])
-    : [];
+  const currentSelected = useMemo(
+    () => (currentWrittenCard ? picksIndex.get(currentWrittenDeckId, currentWrittenCard.id)?.selected ?? [] : []),
+    [currentWrittenCard, currentWrittenDeckId, picksIndex],
+  );
 
   const pageActive = useKeyScope({
     id: 'ExamRunner:main',
@@ -549,6 +555,33 @@ export const ExamRunner = memo(function ExamRunner({
         : t(lang, '选择题卷', 'Written MCQ');
 
   const innerW = Math.max(24, questionPaneW - 4);
+  const editorHints = [
+    { key: 'Ctrl+S', label: t(lang, '保存', 'Save') },
+    { key: 'Esc', label: t(lang, '取消', 'Cancel') },
+  ];
+  useModalFooterHints(editorHints, isActive && editingField !== 'none' && !confirmSubmit);
+
+  const writtenLines = useMemo(() => {
+    if (!currentWrittenCard) return [];
+    // ScrollView overlays its percentage on the final five cells of the viewport.
+    const textWidth = innerW - 5;
+    const chalk = makeChalk(colorLevel);
+    const lines = renderMarkdownLines(currentWrittenCard.prompt || '', {
+      width: textWidth,
+      theme,
+      mathUnicode,
+      ascii: asciiMode,
+    });
+    const selected = new Set(currentSelected);
+    const options = (currentWrittenCard.options ?? []).flatMap((option, index) => {
+      const picked = selected.has(option.id);
+      const mark = picked ? (asciiMode ? '*' : '◉') : (asciiMode ? 'o' : '○');
+      const value = `[${index + 1}] ${mark} ${option.text}`;
+      const style = picked ? chalk.hex(theme.selectionFg).bgHex(theme.selectionBg).bold : chalk.hex(theme.text);
+      return wrapDisplay(value, textWidth).map((line) => style(line));
+    });
+    return [...lines, '', ...options];
+  }, [currentWrittenCard, currentSelected, innerW, colorLevel, theme, mathUnicode, asciiMode]);
 
   // Navigator strip 1..N
   const navTokens = useMemo(() => {
@@ -636,8 +669,9 @@ export const ExamRunner = memo(function ExamRunner({
     );
   };
 
-  const hintText =
-    kind === 'oral'
+  const hintText = editingField !== 'none'
+    ? editorHints.map(({ key, label }) => `${key} ${label}`).join(' · ')
+    : kind === 'oral'
       ? t(lang, 'e 作答 · a 追问 · n 下一题 · Ctrl+S 交卷', 'e Answer · a Follow-up · n Next · Ctrl+S Submit')
       : kind === 'case'
         ? hasScenario
@@ -647,7 +681,7 @@ export const ExamRunner = memo(function ExamRunner({
               `s Scenario · H Highlight · e Answer · f Flag · Ctrl+S Submit`,
             )
           : t(lang, 'e 作答 · f 标记 · n/p 切题 · Ctrl+S 交卷', 'e Answer · f Flag · n/p Move · Ctrl+S Submit')
-        : t(lang, '1-9 选项 · f 标记 · n/p 切题 · Ctrl+S 交卷', '1-9 Pick · f Flag · n/p Move · Ctrl+S Submit');
+        : t(lang, '↑/↓ 滚动 · 1-9 选项 · n/p 切题', '↑/↓ Scroll · 1-9 Pick · n/p Move');
 
   const questionPanel = (
     <Panel
@@ -703,8 +737,8 @@ export const ExamRunner = memo(function ExamRunner({
 
       {/* Written Question Body */}
       {kind === 'written' && currentWrittenCard ? (
-        <Box flexDirection="column" height={bodyH} overflow="hidden">
-          <Box gap={1} marginBottom={1}>
+        <Box flexDirection="column" flexGrow={1} flexBasis={0} minHeight={0}>
+          <Box gap={1} marginBottom={1} flexShrink={0}>
             <Badge
               label={
                 currentWrittenCard.multiple || currentWrittenCard.kind === 'multi'
@@ -724,32 +758,17 @@ export const ExamRunner = memo(function ExamRunner({
             ) : null}
           </Box>
 
-          <MarkdownView
-            markdown={currentWrittenCard.prompt || ''}
-            width={innerW}
-            height={Math.max(4, Math.floor(bodyH * 0.45))}
-            isActive={pageActive}
-            vimNavKeys={false}
-            spacePageDown={false}
-          />
-
-          <Box flexDirection="column" marginTop={1}>
-            {(currentWrittenCard.options ?? []).map((opt, idx) => {
-              const picked = currentSelected.includes(opt.id);
-              const keyNum = idx + 1;
-              return (
-                <Box key={opt.id} marginBottom={0}>
-                  <Text
-                    backgroundColor={picked ? theme.selectionBg : undefined}
-                    color={picked ? theme.primary : theme.text}
-                    bold={picked}
-                    wrap="wrap"
-                  >
-                    {` [${keyNum}] ${picked ? (asciiMode ? '*' : '◉') : (asciiMode ? 'o' : '○')} ${opt.text}`}
-                  </Text>
-                </Box>
-              );
-            })}
+          <Box ref={writtenViewportRef} flexGrow={1} flexBasis={0} minHeight={0} overflow="hidden">
+            <ScrollArea
+              key={`${run?.id}:${currentWrittenFlagKey}`}
+              lines={writtenLines}
+              width={innerW}
+              height={writtenViewport.height}
+              isActive={pageActive}
+              vimNavKeys={false}
+              spacePageDown={false}
+              ascii={asciiMode}
+            />
           </Box>
         </Box>
       ) : null}
@@ -854,6 +873,7 @@ export const ExamRunner = memo(function ExamRunner({
                   value={draftText}
                   onChange={setDraftText}
                   multiline
+                  softWrap
                   height={Math.max(3, Math.floor(bodyH * 0.25))}
                   width={innerW}
                   isActive={isActive}
@@ -883,6 +903,7 @@ export const ExamRunner = memo(function ExamRunner({
                     value={draftText}
                     onChange={setDraftText}
                     multiline
+                    softWrap
                     height={3}
                     width={innerW}
                     isActive={isActive}
