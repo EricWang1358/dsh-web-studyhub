@@ -67,7 +67,7 @@ export default function FlipCard({ run, showBack, flipCard, enOn }) {
             </>
           ) : (
             <div className="flash-prompt">
-              <span className="flip-loading" aria-label={ui("正在载入答案")} />
+              <span className="flip-loading" role="status" aria-label={ui("正在载入答案")} />
             </div>
           )}
           <span className="flip-label">{ui("参考答案 · 再点翻回题目")}</span>

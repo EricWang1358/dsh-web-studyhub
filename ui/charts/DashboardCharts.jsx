@@ -21,6 +21,16 @@ import { ACTUAL_MINUTES_MAX, summarizeFocusDuration } from '../../lib/board-mode
 const NARROW = 520;
 const SCORE_MAX = 5;
 const FORECAST_START_LIMIT = 200; // Matches SCOPE_LIMIT in lib/prereq.js so bar/today clicks never exceed review.start cap.
+const isImeComposing = (event) => Boolean(event?.nativeEvent?.isComposing || event?.isComposing || event?.keyCode === 229);
+
+function getRowRef(mapRef, key) {
+  let ref = mapRef.current.get(key);
+  if (!ref) {
+    ref = { current: null };
+    mapRef.current.set(key, ref);
+  }
+  return ref;
+}
 
 /** Measured width of the box the chart sits in; a sensible fallback before layout and in SSR. */
 function useChartWidth(fallback = 640) {
@@ -392,6 +402,36 @@ export function FocusDurationPanel({
   const [editingId, setEditingId] = useState('');
   const [editingMinutes, setEditingMinutes] = useState('');
   const [savingEdit, setSavingEdit] = useState(false);
+  const editInputRef = useRef(null);
+  const editButtonRefs = useRef(new Map());
+  const openedEditByUserRef = useRef(false);
+  const lastEditedIdRef = useRef('');
+
+  useEffect(() => {
+    if (editingId) {
+      lastEditedIdRef.current = editingId;
+      if (openedEditByUserRef.current) {
+        openedEditByUserRef.current = false;
+        editInputRef.current?.focus?.({ preventScroll: true });
+      }
+      return undefined;
+    }
+    if (!savingEdit && lastEditedIdRef.current) {
+      const targetId = lastEditedIdRef.current;
+      lastEditedIdRef.current = '';
+      const focusTrigger = () => {
+        const btn = editButtonRefs.current.get(targetId)?.current;
+        if (btn?.isConnected && !btn.disabled) btn.focus?.({ preventScroll: true });
+      };
+      if (typeof requestAnimationFrame !== 'function') {
+        focusTrigger();
+        return undefined;
+      }
+      const raf = requestAnimationFrame(focusTrigger);
+      return () => cancelAnimationFrame(raf);
+    }
+    return undefined;
+  }, [editingId, savingEdit]);
 
   const summary = useMemo(
     () => summarizeFocusDuration(board, { now: nowMs, today, timeZone, windowDays: 7 }),
@@ -430,6 +470,7 @@ export function FocusDurationPanel({
   const validEditMinutes = Number.isInteger(parsedEditMinutes) && parsedEditMinutes >= 1 && parsedEditMinutes <= ACTUAL_MINUTES_MAX;
 
   const startEdit = (entry) => {
+    openedEditByUserRef.current = true;
     setEditingId(entry.id);
     setEditingMinutes(String(entry.minutes));
   };
@@ -583,10 +624,21 @@ export function FocusDurationPanel({
                 return (
                   <li key={entry.id} className="dash-focus__log" data-focus-log-id={entry.id}>
                     {isEditing ? (
-                      <form className="dash-focus__log-edit" onSubmit={(e) => submitEdit(e, entry)}>
+                      <form
+                        className="dash-focus__log-edit"
+                        onSubmit={(e) => submitEdit(e, entry)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Escape' && !e.defaultPrevented && !isImeComposing(e) && !savingEdit) {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            setEditingId('');
+                          }
+                        }}
+                      >
                         <span className="dash-focus__log-title">{entry.cardTitle}</span>
                         <div className="dash-focus__log-edit-row">
                           <NumberInput
+                            ref={editInputRef}
                             min={1}
                             max={ACTUAL_MINUTES_MAX}
                             step={1}
@@ -613,6 +665,7 @@ export function FocusDurationPanel({
                           <span className="dash-focus__log-mins">{uiFormat('{0} 分钟', [entry.minutes])}</span>
                           {!readOnly && onEditLog && (
                             <IconButton
+                              ref={getRowRef(editButtonRefs, entry.id)}
                               icon={<Icon name="edit" size={14} />}
                               size="sm"
                               label={uiFormat('修改时长：{0}', [entry.cardTitle])}

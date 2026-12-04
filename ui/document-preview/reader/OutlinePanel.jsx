@@ -25,7 +25,20 @@ const FILTER_FROM = 12;
  */
 export default function OutlinePanel({ items, activeId, onJump, labelOf = () => '', id, className = '', footer = null, initialOpen, meters = null, upgradedIds = null, coverage = null, coverageTotals = null, coverageAction = null, initialOnlyUncovered = false, reads = null, ...rest }) {
   useInjectCss(coverageCss, 'study-coverage');
-  const list = useRef(null), [query, setQuery] = useState(''), [toggled, setToggled] = useState(() => new Map()), [onlyUncovered, setOnlyUncovered] = useState(initialOnlyUncovered), [onlyUnread, setOnlyUnread] = useState(false);
+  const list = useRef(null), linkRefs = useRef(new Map()), [pendingFocusId, setPendingFocusId] = useState(null), [query, setQuery] = useState(''), [toggled, setToggled] = useState(() => new Map()), [onlyUncovered, setOnlyUncovered] = useState(initialOnlyUncovered), [onlyUnread, setOnlyUnread] = useState(false);
+  const rowLinkRef = rowId => {
+    let ref = linkRefs.current.get(rowId);
+    if (!ref) {
+      ref = { current: null };
+      linkRefs.current.set(rowId, ref);
+    }
+    return ref;
+  };
+  useEffect(() => {
+    if (!pendingFocusId) return;
+    linkRefs.current.get(pendingFocusId)?.current?.focus?.({ preventScroll: true });
+    setPendingFocusId(null);
+  }, [pendingFocusId]);
   const signature = `${items.length}:${items[0]?.id ?? ''}:${items.at(-1)?.id ?? ''}`;
   useEffect(() => { setToggled(new Map()); setQuery(''); }, [signature]);
   const base = useMemo(() => initialOpen ? new Set(initialOpen) : defaultExpanded(items, activeId), [items, activeId, initialOpen]);
@@ -106,7 +119,7 @@ export default function OutlinePanel({ items, activeId, onJump, labelOf = () => 
       {canFilterUncovered && <Checkbox className="reader-outline__covtoggle" label={ui('只看没覆盖的')} checked={onlyUncovered} onChange={setOnlyUncovered} data-coverage-filter />}
       {coverageAction && <div className="reader-outline__covaction">{coverageAction}</div>}
     </div>}
-    {items.length > FILTER_FROM && <div className="reader-outline__filter" role="search">
+    {items.length > FILTER_FROM && <div className="reader-outline__filter" role="search" aria-label={ui('在目录中查找')}>
       <Icon name="search" size={16} className="reader-find__icon" />
       <input type="search" className="reader-outline__filter-input" value={query} autoComplete="off" spellCheck={false} placeholder={ui('在目录中查找')} aria-label={ui('在目录中查找')}
         onChange={event => setQuery(event.target.value)} onKeyDown={onFilterKey} />
@@ -123,7 +136,7 @@ export default function OutlinePanel({ items, activeId, onJump, labelOf = () => 
               ? <DisclosureToggle className="reader-outline__twisty" open={open}
                 label={open ? uiFormat('收起「{0}」', [name(item) || ui('此节')]) : uiFormat('展开「{0}」', [name(item) || ui('此节')])} onToggle={() => toggle(item)} />
               : <span className="reader-outline__twisty reader-outline__twisty--none" aria-hidden="true" />}
-            <Button variant="surface" className="reader-outline__link" aria-current={item.id === current ? 'location' : undefined}
+            <Button ref={rowLinkRef(item.id)} variant="surface" className="reader-outline__link" aria-current={item.id === current ? 'location' : undefined}
               title={[name(item), filtering && item.trail?.length ? item.trail.join(' › ') : ''].filter(Boolean).join('\n')} onClick={() => onJump(item)}>
               {label && <span className="reader-outline__label">{label}</span>}
               {item.title && <span className="reader-outline__title"><MathText text={item.title} /></span>}
@@ -138,7 +151,12 @@ export default function OutlinePanel({ items, activeId, onJump, labelOf = () => 
                 : uiFormat('已读：{0}。点一下标为未读', [name(item) || ui('此节')]);
               return <Tooltip layer content={readLabel}>
                 <IconButton icon="check" size="sm" className="reader-outline__read" data-chapter-read={markId}
-                  data-read-weak={weak > 0 ? 'true' : undefined} label={readLabel} onClick={() => reads.onUnread(markId)} />
+                  data-read-weak={weak > 0 ? 'true' : undefined} label={readLabel} onClick={event => {
+                    const target = rowLinkRef(item.id).current || event.currentTarget?.closest?.('li')?.querySelector?.('.reader-outline__link');
+                    target?.focus?.({ preventScroll: true });
+                    setPendingFocusId(item.id);
+                    reads.onUnread(markId);
+                  }} />
               </Tooltip>;
             })()}
             {/* 覆盖 of this entry: a square mark for a section, the count of the sections below for a part; a different shape from the mastery ring. */}

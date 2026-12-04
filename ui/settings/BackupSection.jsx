@@ -15,6 +15,15 @@ export { backupFileName };
 
 const DEFAULT_RETENTION = Object.freeze({ daily: 7, weekly: 4 });
 
+function getRestoreRef(mapRef, id) {
+  let ref = mapRef.current.get(id);
+  if (!ref) {
+    ref = { current: null };
+    mapRef.current.set(id, ref);
+  }
+  return ref;
+}
+
 function parseLocalDayIndex(day) {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(day || ''));
   if (!match) return null;
@@ -84,7 +93,7 @@ export function BackupSection({ root, exportData, onRestored, jobs = [], nav, in
   const [file, setFile] = useState(null), [error, setError] = useState(''), [confirm, setConfirm] = useState(false);
   const [restorePoints, setRestorePoints] = useState(() => initialRestorePoints);
   const [confirmPointId, setConfirmPointId] = useState(null), [pointError, setPointError] = useState(''), [restoringPoint, setRestoringPoint] = useState(false);
-  const input = useRef(null), readRequest = useRef(0);
+  const input = useRef(null), readRequest = useRef(0), restoreButtonRefs = useRef(new Map());
   const exportId = useId(), restoreId = useId(), pointsId = useId();
   const folder = backupsFolder(root);
   const blockers = restoreBlockers(jobs);
@@ -201,6 +210,7 @@ export function BackupSection({ root, exportData, onRestored, jobs = [], nav, in
               const label = formatRestorePointDate(point.date, now);
               const summary = point.summary || {};
               const confirming = confirmPointId === point.id;
+              const triggerRef = getRestoreRef(restoreButtonRefs, point.id);
               return (
                 <li key={point.id} className="restore-point-row">
                   <div className="restore-point-row__info">
@@ -222,7 +232,7 @@ export function BackupSection({ root, exportData, onRestored, jobs = [], nav, in
                   </div>
                   {!confirming && (
                     <div className="restore-point-row__actions">
-                      <Button variant="secondary" size="sm" icon="undo" lock={busy} disabled={blockers.length > 0}
+                      <Button ref={triggerRef} variant="secondary" size="sm" icon="undo" lock={busy} disabled={blockers.length > 0}
                         onClick={() => { setPointError(''); setConfirmPointId(point.id); }}>
                         {ui('恢复到这一天')}
                       </Button>
@@ -230,6 +240,7 @@ export function BackupSection({ root, exportData, onRestored, jobs = [], nav, in
                   )}
                   {confirming && (
                     <InlineConfirm tone="warning" className="restore-point-row__confirm" busy={restoringPoint}
+                      returnFocusRef={typeof requestAnimationFrame === 'function' ? triggerRef : undefined}
                       title={uiFormat('恢复到 {0}？', [label])}
                       confirmLabel={ui('确认恢复到这一天')}
                       onCancel={() => { setConfirmPointId(null); setPointError(''); }}
