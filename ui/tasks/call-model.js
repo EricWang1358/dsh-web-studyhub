@@ -7,25 +7,14 @@ import { callErrorText, stageEventText } from '../generation-status.js';
 import { runEventText } from '../coverage/copy.js';
 import { convertEventBlock, convertEventText } from './convert-log.js';
 import { indexEventText } from './index-log.js';
-import { visionEventText } from '../vision-copy.js';
+import { visionEventText } from './vision-log.js';
+import { KIND_LABEL, audioCallKinds, callLabel, runningCalls } from './call-labels.js';
+
+export { audioCallKinds, callLabel, runningCalls };
 
 /* What the console's panels are drawn from: the timeline's lanes and bars, the list of calls in flight, the log's lines. Plain functions over a job's
    contract (docs/job-contract.md); no React, so a test can read them. */
 
-const KIND_LABEL = { transcribe: '转写', proofread: '校对', translate: '翻译', title: '生成标题', plan: '提取知识点与原文', blueprint: '确定答案与情景', author: '出题与自查',
-  review: '独立审阅', repair: '修复题目', publish: '发布检查', prep: '备题', wait: '限流等待', other: '模型调用', 'live.correct': '课堂校正',
-  inventory: '清点资料', outline: '归纳知识点', write: '写讲解', cards: '补术语卡', confusables: '写易混概念对照', exam: '写考情', kit: '写答题模板',
-  taxonomy: '归纳主题目录', 'classify-batch': '按内容整理分类', 'organize-batch': '整理课程归属',
-  // A search-index build's one local call (no model): lib/contexts/generation/retrieval/jobs/retrieval-index.js.
-  index: '写入检索索引' };
-/** The review book's review and repair are of explanations, not questions: their calls say so (their stage label is exactly the word). */
-const STAGE_LABEL = { review: '审阅讲解', repair: '修复讲解', place: '概念归位',
-  taxonomy: '归纳主题目录', 'classify-batch': '按内容整理分类', 'organize-batch': '整理课程归属',
-  terms: '补齐生词', 'terms-repair': '修复补词格式' };
-
-/** The calls each kind of audio job can make, in the order the work goes: what its timeline legend may name. A task of the original path is one kind for all of them. */
-const AUDIO_CALLS = { 'audio-subtitles': ['proofread', 'translate'], 'audio-review': ['proofread'], 'audio-live-save': ['proofread', 'translate'], 'audio-live-correction': ['live.correct'] };
-export const audioCallKinds = (contractKind) => AUDIO_CALLS[contractKind] || ['transcribe', 'proofread', 'translate'];
 const LEGEND = { generation: ['plan', 'author', 'review', 'repair'], coach: ['prep'], 'course-book-build': ['inventory', 'outline', 'write', 'review', 'repair'],
   'course-outline-build': ['inventory', 'outline'], 'companion-lesson-build': ['plan', 'author', 'repair'],
   'material-classify': ['taxonomy', 'classify-batch', 'other'], 'material-organize': ['organize-batch', 'other'],
@@ -35,28 +24,6 @@ const LEGEND_LABEL = { plan: '规划', author: '出题', review: '审阅', repai
 /** The legend of the parallel timeline for a family of tasks (and, for audio, for the kind): [[call kind, label]]. */
 export const timelineLegend = (family, contractKind) => family === 'audio' ? audioCallKinds(contractKind).map((kind) => [kind, KIND_LABEL[kind]])
   : (LEGEND[contractKind] || LEGEND[family] || LEGEND.generation).map((kind) => [kind, LEGEND_LABEL[kind]]);
-
-/** A call as a short phrase: "校对 6/9", "限流等待"; `file` adds the recording it belongs to. */
-export function callLabel(call, { file = false } = {}) {
-  if (!call) return '';
-  const stageOrKind = call.stage || call.kind;
-  let counted;
-  if (stageOrKind === 'taxonomy') {
-    counted = ui('归纳主题目录');
-  } else if (stageOrKind === 'classify-batch') {
-    counted = call.part != null && call.parts ? uiFormat('内容分类第 {0}/{1} 批', [call.part, call.parts]) : ui('按内容整理分类');
-  } else if (stageOrKind === 'organize-batch') {
-    counted = call.part != null && call.parts ? uiFormat('课程归属第 {0}/{1} 批', [call.part, call.parts]) : ui('整理课程归属');
-  } else {
-    const base = ui(STAGE_LABEL[call.stage] || KIND_LABEL[call.kind] || KIND_LABEL.other);
-    counted = call.kind !== 'wait' && call.part != null && call.parts ? uiFormat('{0} {1}/{2}', [base, call.part, call.parts]) : base;
-  }
-  // A review asked again because its reply could not be used (lib/generation.js) is a retry of the same review, and is called that.
-  const numbered = call.kind === 'review' && call.retry > 0 ? uiFormat('{0} · 第 {1} 次重新审阅', [counted, call.retry]) : counted;
-  // A transcript taken from the saved one is a call too (drawn as a blue bar), and is called what it is.
-  const label = call.reused ? uiFormat('{0} · 复用', [numbered]) : numbered;
-  return file && call.file ? joinMeta([label, call.file]) : label;
-}
 
 const RUNNER = { subagent: 'DSH 子代理', direct: '直接模型调用', gemini: 'Gemini', saved: '已保存的转写' };
 /** Who runs a call, and at what reasoning level when one was asked for. */
@@ -73,11 +40,6 @@ export function outputMode(call) {
   if (call.status !== 'running') return 'ended';
   if (call.kind === 'wait' || call.runner === 'gemini' || call.kind === 'transcribe') return 'none';
   return 'stream';
-}
-
-/** The calls in flight (and the waits), the newest first. */
-export function runningCalls(calls) {
-  return (calls || []).filter((call) => call.status === 'running' || call.status === 'waiting').sort((a, b) => (Date.parse(b.startedAt) || 0) - (Date.parse(a.startedAt) || 0));
 }
 
 const WINDOW_MS = 10 * 60 * 1000, MAX_KEPT_WINDOW_MS = 60 * 60 * 1000, MIN_WINDOW_MS = 60 * 1000, MAX_SLOT_LANES = 8, MAX_TRANSCRIBE_LANES = 3, EDGE = 0.5, REUSED_EDGE = 1.5;

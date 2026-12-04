@@ -235,20 +235,18 @@ export default function Generate({
   const modelId = typeof data?.model?.model === 'string' ? data.model.model : '';
   const modelRouteKey = `${modelProvider}:${modelId}`;
   const [visionProbe, setVisionProbe] = React.useState({ key: '', takes: null });
-  React.useEffect(() => {
-    if (current !== 'files' || !model.ready || !modelProvider || !modelId || !visualPptx.hasVisualSlides || typeof call !== 'function') return undefined;
-    let alive = true;
+  useLiveEffect((live) => {
+    if (current !== 'files' || !model.ready || !modelProvider || !modelId || !visualPptx.hasVisualSlides || typeof call !== 'function') return;
     Promise.resolve(call('chat.model.images', { provider: modelProvider, model: modelId })).then(
       (result) => {
-        if (!alive) return;
+        if (!live()) return;
         const takes = typeof result?.takes === 'boolean' ? result.takes : null;
         setVisionProbe({ key: modelRouteKey, takes });
       },
       () => {
-        if (alive) setVisionProbe({ key: modelRouteKey, takes: null });
+        if (live()) setVisionProbe({ key: modelRouteKey, takes: null });
       },
     );
-    return () => { alive = false; };
   }, [call, current, model.ready, visualPptx.hasVisualSlides, modelProvider, modelId, modelRouteKey]);
   const preGenVisionText = current === 'files' && model.ready && modelProvider && modelId && visualPptx.hasVisualSlides && visionProbe.key === modelRouteKey && visionProbe.takes === false
     ? preGenVisionWarning(visualPptx)

@@ -1,13 +1,13 @@
 import { ui, uiFormat, uiIsEnglish } from './i18n.js';
 
 /* Single source of learner-facing copy for PPTX visual-slide degradation, partial extraction,
-   enrichment summaries, log events, and pre-generation checks (#2080). Keeps zero heavy imports
-   so the client UI bundle stays lean. */
+   enrichment summaries, and pre-generation checks (#2080). Log event wording lives beside the
+   other TaskConsole log formatters in ui/tasks/vision-log.js. */
 
 const VISUAL_MARKER_ZH = '[视觉识图依据';
 const VISUAL_MARKER_EN = '[Visual slide evidence';
 
-function normalizePages(pages) {
+export function normalizeVisionPages(pages) {
   if (!Array.isArray(pages)) return [];
   const valid = pages.map(Number).filter((page) => Number.isInteger(page) && page >= 1);
   return [...new Set(valid)].sort((a, b) => a - b);
@@ -15,7 +15,7 @@ function normalizePages(pages) {
 
 /** Format page numbers concisely for learner-facing notices (e.g. "2–3、5" or "2–3, 5"). */
 export function formatVisionPages(pages) {
-  const list = normalizePages(pages);
+  const list = normalizeVisionPages(pages);
   if (!list.length) return '';
   const ranges = [];
   let start = list[0];
@@ -42,12 +42,12 @@ export function visionBannerCopy(vision) {
   const needsNotice = vision.degraded === true || vision.status === 'degraded' || vision.status === 'partial' || hasWarnings;
   if (!needsNotice) return '';
 
-  const detected = normalizePages(vision.detectedPages);
-  const extracted = normalizePages(vision.extractedPages);
-  const unrenderable = normalizePages(vision.unrenderablePages);
-  const failed = normalizePages(vision.failedPages);
-  const limited = normalizePages(vision.limitedPages);
-  const unreadable = normalizePages(vision.unreadablePages);
+  const detected = normalizeVisionPages(vision.detectedPages);
+  const extracted = normalizeVisionPages(vision.extractedPages);
+  const unrenderable = normalizeVisionPages(vision.unrenderablePages);
+  const failed = normalizeVisionPages(vision.failedPages);
+  const limited = normalizeVisionPages(vision.limitedPages);
+  const unreadable = normalizeVisionPages(vision.unreadablePages);
 
   if (vision.reason === 'model-no-vision') {
     return detected.length > 0
@@ -91,60 +91,12 @@ export function visionBannerCopy(vision) {
 /** Concise localized summary for an enriched visual-slide run (optional hint inside 生成详情). */
 export function visionEnrichedSummary(vision) {
   if (!vision || typeof vision !== 'object' || vision.status !== 'enriched') return '';
-  const pages = normalizePages(vision.extractedPages);
+  const pages = normalizeVisionPages(vision.extractedPages);
   if (!pages.length) return '';
   const candidates = Number.isInteger(vision.candidatesCount) && vision.candidatesCount > 0 ? vision.candidatesCount : 0;
   return candidates > 0
     ? uiFormat('已通过视觉模型识别 {0} 页课件图片（第 {1} 页），补充 {2} 个候选知识点。', [pages.length, formatVisionPages(pages), candidates])
     : uiFormat('已通过视觉模型识别 {0} 页课件图片（第 {1} 页）。', [pages.length, formatVisionPages(pages)]);
-}
-
-/** Localized log sentence for vision-* job events. Returns null for unrelated event codes. */
-export function visionEventText(event) {
-  if (!event || typeof event !== 'object') return null;
-  const a = event.args && typeof event.args === 'object' ? event.args : {};
-  if (event.code === 'vision-unsupported') {
-    const pages = normalizePages(a.pages);
-    const detected = Number.isInteger(a.detected) && a.detected > 0 ? a.detected : pages.length;
-    if (pages.length > 0) {
-      return uiFormat('这 {0} 页课件以图片/公式为主（第 {1} 页），当前模型不支持看图，已跳过视觉识别；请切换支持视觉的模型，或将 PPT 导出为 PDF 后再导入。', [detected, formatVisionPages(pages)]);
-    }
-    if (detected > 0) {
-      return uiFormat('这 {0} 页课件以图片/公式为主，当前模型不支持看图，已跳过视觉识别；请切换支持视觉的模型，或将 PPT 导出为 PDF 后再导入。', [detected]);
-    }
-    return ui('检测到以图片/公式为主的课件页，当前模型不支持看图，已跳过视觉识别；请切换支持视觉的模型，或将 PPT 导出为 PDF 后再导入。');
-  }
-  if (event.code === 'vision-partial') {
-    const pages = normalizePages(a.pages);
-    const detected = Number.isInteger(a.detected) && a.detected > 0 ? a.detected : pages.length;
-    const extracted = Number.isInteger(a.extracted) && a.extracted >= 0 ? a.extracted : 0;
-    if (extracted > 0 && detected > extracted) {
-      return uiFormat('视觉识图部分完成：已识别 {0} / {1} 页课件图片，其余页已保留原有文字内容（建议将 PPT 导出为 PDF 后再导入）。', [extracted, detected]);
-    }
-    if (pages.length > 0) {
-      return uiFormat('有 {0} 页（第 {1} 页）视觉识图未完全成功，已保留原有文字内容（建议将 PPT 导出为 PDF 后再导入）。', [pages.length, formatVisionPages(pages)]);
-    }
-    if (detected > 0) {
-      return uiFormat('检测到 {0} 页视觉课件，但部分未能完成识图，已保留原有文字内容（建议将 PPT 导出为 PDF 后再导入）。', [detected]);
-    }
-    return ui('部分课件图片未能完成视觉识别，已保留原有文字内容；可切换支持视觉的模型，或将 PPT 导出为 PDF 后再导入。');
-  }
-  if (event.code === 'vision-enriched') {
-    const pages = normalizePages(a.pages);
-    const count = Number.isInteger(a.count) && a.count > 0 ? a.count : pages.length;
-    const candidates = Number.isInteger(a.candidates) && a.candidates > 0 ? a.candidates : 0;
-    if (pages.length > 0 && candidates > 0) {
-      return uiFormat('已通过视觉模型识别 {0} 页课件图片（第 {1} 页），补充 {2} 个候选知识点。', [count, formatVisionPages(pages), candidates]);
-    }
-    if (pages.length > 0) {
-      return uiFormat('已通过视觉模型识别 {0} 页课件图片（第 {1} 页）。', [count, formatVisionPages(pages)]);
-    }
-    if (count > 0) {
-      return uiFormat('已通过视觉模型识别 {0} 页课件图片。', [count]);
-    }
-    return ui('已完成课件图片视觉识别。');
-  }
-  return null;
 }
 
 function isPptxSource(item) {
@@ -205,7 +157,7 @@ export function selectedVisualPptxInfo(materials, selectedIds, { documents = nul
           if (Number.isInteger(page.page)) visualPages.push(page.page);
         }
       } else {
-        const imgPages = normalizePages(item.imagePages);
+        const imgPages = normalizeVisionPages(item.imagePages);
         if (imgPages.length > 0) {
           docKeys.add(docKey);
           for (const page of imgPages) {
@@ -219,7 +171,7 @@ export function selectedVisualPptxInfo(materials, selectedIds, { documents = nul
       }
       if (allSelected && wholeAllowedFor(item.documentId) && Array.isArray(item.skippedPages) && item.skippedPages.length > 0) {
         docKeys.add(docKey);
-        for (const page of normalizePages(item.skippedPages)) {
+        for (const page of normalizeVisionPages(item.skippedPages)) {
           skippedSlideKeys.add(`${docKey}:p:${page}`);
           skippedPages.push(page);
         }
@@ -259,7 +211,7 @@ export function selectedVisualPptxInfo(materials, selectedIds, { documents = nul
     // Standalone fixture source without a materialId carrying inline skippedPages
     if (!docId && !hasWholeFilter && Array.isArray(item.document?.skippedPages) && item.document.skippedPages.length > 0) {
       docKeys.add(docKey);
-      for (const skipped of normalizePages(item.document.skippedPages)) {
+      for (const skipped of normalizeVisionPages(item.document.skippedPages)) {
         skippedSlideKeys.add(`${docKey}:p:${skipped}`);
         skippedPages.push(skipped);
       }
@@ -282,7 +234,7 @@ export function selectedVisualPptxInfo(materials, selectedIds, { documents = nul
     const currentIds = Array.isArray(version?.sourceIds) && version.sourceIds.length > 0 ? version.sourceIds : group.activeIds;
     const allActiveSelected = currentIds.length > 0 && currentIds.every((id) => selected.has(id));
     if (!allActiveSelected || !wholeAllowedFor(docId)) continue;
-    const skipped = normalizePages([
+    const skipped = normalizeVisionPages([
       ...group.stampedSkipped,
       ...(Array.isArray(version?.skippedPages) ? version.skippedPages : []),
     ]);
@@ -299,8 +251,8 @@ export function selectedVisualPptxInfo(materials, selectedIds, { documents = nul
     hasVisualSlides: allSlideKeys.size > 0,
     documentCount: docKeys.size,
     slideCount: allSlideKeys.size,
-    visualPages: normalizePages(visualPages),
-    skippedPages: normalizePages(skippedPages),
+    visualPages: normalizeVisionPages(visualPages),
+    skippedPages: normalizeVisionPages(skippedPages),
   };
 }
 

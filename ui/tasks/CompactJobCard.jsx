@@ -10,7 +10,7 @@ import { contractOf, isRunningTask, taskKindOf } from './task-model.js';
 import { taskSummary, stageLabel } from './task-summary.js';
 import { badgeText } from './task-parallel.js';
 import { progressHint, runFacts } from './task-facts.js';
-import { runningCalls, callLabel } from './call-model.js';
+import { runningCalls, callLabel } from './call-labels.js';
 import { resultOpener } from './task-actions.js';
 import { keepsOf } from './task-control.js';
 import { FAILED_HAND_OFF_WHAT, failedHandOffInput } from './failed-hand-off.js';
