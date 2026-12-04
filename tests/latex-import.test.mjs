@@ -242,3 +242,189 @@ test('materials.document.import retains original .tex, resolves selections, roun
     error => error.code === 'text-not-utf8',
   );
 });
+
+test('extractLatex preserves math, expands custom macros, and restores inline verbatim inside \\title', () => {
+  const mathTitleTex = String.raw`
+\documentclass{article}
+\newcommand{\R}{\mathbb{R}}
+\title{Analysis on $\R^n$ with $\frac{a}{b}$ and $x_{i+1}$}
+\begin{document}
+\maketitle
+Body text.
+\end{document}`;
+  const mathTitle = extractLatex(mathTitleTex, { filename: 'analysis.tex' });
+  assert.equal(mathTitle.title, 'Analysis on $\\mathbb{R}^n$ with $\\frac{a}{b}$ and $x_{i+1}$');
+  const titleFormulas = scannedFormulas(mathTitle.title);
+  assert.equal(titleFormulas.length, 3);
+  for (const formula of titleFormulas) {
+    assert.doesNotThrow(() => katex.renderToString(formula.source, { displayMode: formula.display, output: 'mathml', throwOnError: true }), formula.source);
+  }
+
+  const verbTitleTex = String.raw`
+\documentclass{article}
+\title{Notes on \verb|foo_bar|}
+\begin{document}
+Body text.
+\end{document}`;
+  const verbTitle = extractLatex(verbTitleTex, { filename: 'notes.tex' });
+  assert.equal(verbTitle.title, 'Notes on `foo_bar`');
+  assert.doesNotMatch(verbTitle.title, /\u0000/);
+
+  const mixedTitleTex = String.raw`
+\documentclass{article}
+\newcommand{\R}{\mathbb{R}}
+\title[Short]{Line 1 \\ \textbf{On $\R^d$} and \verb|a$b|\thanks{Draft}\footnote{Internal}}
+\begin{document}
+Body text.
+\end{document}`;
+  const mixedTitle = extractLatex(mixedTitleTex, { filename: 'mixed.tex' });
+  assert.equal(mixedTitle.title, 'Line 1 On $\\mathbb{R}^d$ and `a$b`');
+});
+
+test('extractLatex converts eqnarray and eqnarray* LaTeX relation macros without merging single-ampersand rows', () => {
+  const tex = String.raw`
+\documentclass{article}
+\begin{document}
+\begin{eqnarray*}
+a &\le& b \\
+c &\approx& d \\[4pt]
+e &\ge& f \\
+g &\neq& h \\
+p \& q &\equiv& r \\
+u &\stackrel{def}{=}& v
+\end{eqnarray*}
+
+\begin{eqnarray}
+a & b \\ c & d
+\end{eqnarray}
+
+\begin{eqnarray*}
+a &\le&b \\ c &\approx& d
+\end{eqnarray*}
+
+\begin{eqnarray}
+x & y
+z & w
+\end{eqnarray}
+
+\begin{eqnarray*}
+A &=& \begin{pmatrix} 1 & 2 \\ 3 & 4 \end{pmatrix}
+\end{eqnarray*}
+\end{document}`;
+  const out = extractLatex(tex, { filename: 'eqs.tex' });
+  const formulas = scannedFormulas(out.text);
+  assert.equal(formulas.length, 5);
+
+  assert.match(formulas[0].source, /a &\\le b \\\\/);
+  assert.match(formulas[0].source, /c &\\approx d \\\\\[4pt\]/);
+  assert.match(formulas[0].source, /e &\\ge f \\\\/);
+  assert.match(formulas[0].source, /g &\\neq h \\\\/);
+  assert.match(formulas[0].source, /p \\& q &\\equiv r \\\\/);
+  assert.match(formulas[0].source, /u &\\stackrel\{def\}\{=\} v/);
+  assert.doesNotMatch(formulas[0].source, /&\\le&|&\\approx&|&\\ge&|&\\neq&|&\\equiv&|&\\stackrel\{def\}\{=\}&/);
+
+  assert.match(formulas[1].source, /a & b \\\\ c & d/);
+  assert.match(formulas[2].source, /a &\\le b \\\\ c &\\approx d/);
+  assert.match(formulas[3].source, /x & y\nz & w/);
+  assert.match(formulas[4].source, /A &= \\begin\{pmatrix\} 1 & 2 \\\\ 3 & 4 \\end\{pmatrix\}/);
+
+  for (const formula of formulas) {
+    assert.doesNotThrow(() => katex.renderToString(formula.source, { displayMode: formula.display, output: 'mathml', throwOnError: true }), formula.source);
+  }
+});
+
+test('extractLatex strips tabularx and tabular* width and column specs while keeping braced first cells in tabular and longtable', () => {
+  const tex = String.raw`
+\documentclass{article}
+\begin{document}
+\begin{tabularx}{\textwidth}[t]{>{\raggedright\arraybackslash}X p{3in}}
+\toprule
+Topic & Notes \\
+\midrule
+Convexity & Smooth functions \\
+\bottomrule
+\end{tabularx}
+
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}X l}
+Metric & Bound \\
+Regret & $O(\sqrt{T})$ \\
+\end{tabularx}
+
+\begin{tabular*}{\textwidth}[t]{@{\extracolsep{\fill}}l!{\vrule}r}
+Key & Value \\
+Alpha & 42 \\
+\end{tabular*}
+
+\begin{tabular*}[b]{\linewidth}{@{\extracolsep{\fill}}l r}
+Stage & Status \\
+Init & Ready \\
+\end{tabular*}
+
+\begin{tabular}{ll}
+{\bf Term} & Definition \\
+{X} & Variable \\
+\end{tabular}
+
+\begin{longtable}{ll}
+{X} & Long cell \\
+\end{longtable}
+\end{document}`;
+  const out = extractLatex(tex, { filename: 'tables.tex' });
+  assert.match(out.text, /\| Topic \| Notes \|/);
+  assert.match(out.text, /\| Convexity \| Smooth functions \|/);
+  assert.match(out.text, /\| Metric \| Bound \|/);
+  assert.match(out.text, /\| Regret \| \$O\(\\sqrt\{T\}\)\$ \|/);
+  assert.match(out.text, /\| Key \| Value \|/);
+  assert.match(out.text, /\| Alpha \| 42 \|/);
+  assert.match(out.text, /\| Stage \| Status \|/);
+  assert.match(out.text, /\| Init \| Ready \|/);
+  assert.match(out.text, /\| Term \| Definition \|/);
+  assert.match(out.text, /\| X \| Variable \|/);
+  assert.match(out.text, /\| X \| Long cell \|/);
+  assert.doesNotMatch(out.text, /\\textwidth|\\linewidth|raggedright|arraybackslash|p\{3in\}|extracolsep|\\fill|\\vrule/);
+});
+
+test('extractLatex unwraps nested-brace \\multicolumn and optional-argument \\multirow table cells', () => {
+  const tex = String.raw`
+\documentclass{article}
+\begin{document}
+\begin{tabular}{lll}
+\multicolumn{2}{>{\centering\arraybackslash}p{4cm}}{\textbf{\emph{Deep}} Header} & Score \\
+\multirow[t]{2}[1]{2cm}[-2pt]{\textbf{\emph{Span}} Cell} & \multirow{2}{*}{Plain Span} & 99 \\
+\multicolumn{2}{c}{\multirow[b]{2}{*}{Nested \textbf{\emph{Combo}}}} & 100 \\
+\end{tabular}
+\end{document}`;
+  const out = extractLatex(tex, { filename: 'spans.tex' });
+  assert.match(out.text, /\| Deep Header \| Score \|/);
+  assert.match(out.text, /\| Span Cell \| Plain Span \| 99 \|/);
+  assert.match(out.text, /\| Nested Combo \| 100 \|/);
+  assert.doesNotMatch(out.text, /\\multicolumn|\\multirow|arraybackslash|p\{4cm\}|\[-2pt\]/);
+});
+
+test('extractLatex parses deeply nested braces in \\caption, \\includegraphics, \\frametitle and \\framesubtitle', () => {
+  const tex = String.raw`
+\documentclass{beamer}
+\newcommand{\R}{\mathbb{R}}
+\begin{document}
+\section{Visuals}
+\begin{frame}
+\frametitle<1->[Short]{Overview of \textbf{\emph{Deep}} Proofs}
+\framesubtitle<2>[Sub]{With \textbf{\emph{nested}} \textcolor{blue}{notes}}
+Frame content here.
+\end{frame}
+
+\begin{figure}[ht]
+\includegraphics*[width=0.8\textwidth,trim={1cm 2cm 3cm 4cm}]{plots/loss.pdf}
+\caption[Short]{Plot of \textbf{\emph{deep}} values in $\R^2$}
+\end{figure}
+
+\begin{table}[ht]
+\caption*{Summary with \textbf{\emph{\textit{triple}}} nesting}
+\end{table}
+\end{document}`;
+  const out = extractLatex(tex, { filename: 'nested.tex' });
+  assert.match(out.text, /^## Overview of Deep Proofs — With nested notes$/m);
+  assert.match(out.text, /^Figure: Plot of deep values in \$\\mathbb\{R\}\^2\$$/m);
+  assert.match(out.text, /^Table: Summary with triple nesting$/m);
+  assert.doesNotMatch(out.text, /\\frametitle|\\framesubtitle|\\caption|\\includegraphics|plots\/loss\.pdf|trim=/);
+});
