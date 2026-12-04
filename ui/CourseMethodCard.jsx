@@ -1,4 +1,4 @@
-import React, { useContext, useState } from 'react';
+import React, { useContext, useEffect, useRef, useState } from 'react';
 import { ui, uiFormat, errorMessage } from './i18n.js';
 import { useInjectCss } from './shared.js';
 import { Badge, Button, Chip, Field, HelpTip, Hint, Icon, IconButton, InlineMessage, SegmentedControl, Select, TextInput, Tooltip } from './components/index.js';
@@ -120,8 +120,10 @@ function resolveStageStatus(shown, effectiveGate, index) {
   return 'pending';
 }
 
+const isImeComposing = event => Boolean(event?.nativeEvent?.isComposing || event?.isComposing || event?.keyCode === 229);
+
 /** The edit form behind 「改学法」: lightweight direct editing of name, stage order, stage count (1..12), activities, alternatives (0..2), gates, and target date. */
-export function MethodForm({ draft, own, disabled, working, onChange, onStage, onMove, onAdd, onRemove, onSave, onCancel, onReset }) {
+export function MethodForm({ draft, own, disabled, working, nameInputRef, onChange, onStage, onMove, onAdd, onRemove, onSave, onCancel, onReset }) {
   const [dragIndex, setDragIndex] = useState(-1), [overIndex, setOverIndex] = useState(-1);
   const move = onMove || ((from, to) => {
     const next = remapMethodOnStageMove(draft, from, to);
@@ -143,8 +145,14 @@ export function MethodForm({ draft, own, disabled, working, onChange, onStage, o
     });
   });
   const activityOptions = ACTIVITIES.map(activity => ({ value: activity, label: ui(ACTIVITY_LABELS[activity]) }));
-  return <div className="course-method__form">
-    <Field label={ui('学法名称')} width="full"><TextInput value={draft.name} maxLength={NAME_MAX} disabled={disabled} onChange={event => onChange({ name: event.target.value })} /></Field>
+  return <div className="course-method__form" onKeyDown={event => {
+    if (event.key === 'Escape' && !event.defaultPrevented && !isImeComposing(event) && !working) {
+      event.preventDefault();
+      event.stopPropagation();
+      onCancel?.();
+    }
+  }}>
+    <Field label={ui('学法名称')} width="full"><TextInput ref={nameInputRef} value={draft.name} maxLength={NAME_MAX} disabled={disabled} onChange={event => onChange({ name: event.target.value })} /></Field>
     <Hint>{ui('过关宽严：松一点（答过八成）、适中（答对八成）、严格一点（全部答对）。「也可以」是在当前阶段主活动之外，顺手提供的 1–2 个可选辅助方式。')}</Hint>
     <ol className="course-method__stages course-method__stages--edit">
       {draft.stages.map((stage, index) => <li key={index}
@@ -235,6 +243,7 @@ export default function CourseMethodCard({ course, readout = null, data = null, 
   const resolvedData = data ?? app?.data ?? null;
   const openAlt = useMethodAlternativeOpen({ data: resolvedData, onClose });
   const [draft, setDraft] = useState(null), [error, setError] = useState(''), [working, setWorking] = useState(false);
+  const editTriggerRef = useRef(null), nameInputRef = useRef(null), openedByUserRef = useRef(false), wasEditingRef = useRef(false);
   const setEditingDraft = nextDraft => {
     setDraft(nextDraft);
     onEditingChange?.(Boolean(nextDraft));
@@ -263,6 +272,31 @@ export default function CourseMethodCard({ course, readout = null, data = null, 
       });
     }).catch(() => {});
   }, [own, Boolean(readout), courseId, courseName, methodKey, dataRevision, call]);
+  const isEditing = Boolean(draft);
+  useEffect(() => {
+    if (isEditing) {
+      wasEditingRef.current = true;
+      if (openedByUserRef.current) {
+        openedByUserRef.current = false;
+        nameInputRef.current?.focus?.({ preventScroll: true });
+      }
+      return undefined;
+    }
+    if (!working && wasEditingRef.current) {
+      wasEditingRef.current = false;
+      const focusTrigger = () => {
+        const target = editTriggerRef.current;
+        if (target?.isConnected && !target.disabled) target.focus?.({ preventScroll: true });
+      };
+      if (typeof requestAnimationFrame !== 'function') {
+        focusTrigger();
+        return undefined;
+      }
+      const raf = requestAnimationFrame(focusTrigger);
+      return () => cancelAnimationFrame(raf);
+    }
+    return undefined;
+  }, [isEditing, working]);
   if (!course) return null;
   const shown = shownMethod(course), disabled = busy || working;
   // Never run synchronous methodProgress / stageGate / methodStageSchedule on stripped compact snapshots (`deck.cards === undefined` or `source.text === undefined`).
@@ -349,7 +383,7 @@ export default function CourseMethodCard({ course, readout = null, data = null, 
         : ui(canChat
           ? '默认学法就是现在的流程：导入资料、出题按批练、到期复习。不改也照常学；想按自己的阶段学，点「改学法」，或在主会话里说。'
           : '默认学法就是现在的流程：导入资料、出题按批练、到期复习。不改也照常学；想按自己的阶段学，点「改学法」，或复制改学法提示词给外部 AI。')}</HelpTip>
-      {!draft && <Button variant="quiet" size="sm" className="course-method__edit" lock={disabled} onClick={() => { setEditingDraft(shown); setError(''); }}>{ui('改学法')}</Button>}
+      {!draft && <Button ref={editTriggerRef} variant="quiet" size="sm" className="course-method__edit" lock={disabled} onClick={() => { openedByUserRef.current = true; setEditingDraft(shown); setError(''); }}>{ui('改学法')}</Button>}
     </div>
     {!draft && <ol className="course-method__stages">
       {shown.stages.map((stage, index) => {
@@ -427,7 +461,7 @@ export default function CourseMethodCard({ course, readout = null, data = null, 
         )}
       </div>
     )}
-    {!draft && altItems.length > 0 && <div className="course-method__also" aria-label={ui('也可以')}>
+    {!draft && altItems.length > 0 && <div className="course-method__also" role="group" aria-label={ui('也可以')}>
       <span className="course-method__also-lead">{ui('也可以：')}</span>
       {altItems.map(item => item.blocked
         ? <span key={item.activity} className="course-method__also-blocked" aria-disabled="true">
@@ -463,7 +497,7 @@ export default function CourseMethodCard({ course, readout = null, data = null, 
           onChange={event => setNote(event.target.value)} />
       </Field>}
     </div>}
-    {draft && <MethodForm draft={draft} own={own} disabled={disabled} working={working} onChange={change} onStage={changeStage}
+    {draft && <MethodForm draft={draft} own={own} disabled={disabled} working={working} nameInputRef={nameInputRef} onChange={change} onStage={changeStage}
       onMove={(from, to) => { setDraft(prev => remapMethodOnStageMove(prev, from, to)); setError(''); }}
       onAdd={() => change({ stages: addStage(draft.stages) })}
       onRemove={index => { setDraft(prev => remapMethodOnStageRemove(prev, index)); setError(''); }}

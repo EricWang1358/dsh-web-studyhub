@@ -8,7 +8,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { buildReport } from '../lib/usage-report.js';
 import { parseCss } from '../scripts/qa/guardrail-baseline.mjs';
-import { readAppSource } from './helpers/app-source.mjs';
+import { click, loadInteractiveUi, textOf, withBrowserGlobals } from './helpers/react-harness.mjs';
 
 /* Settings › Advanced › Usage frequency record: the privacy contract is on the screen before the switch, there is one clear state for
    each of "off", "on, nothing yet", "on with data", "paused" and "off with data", the report speaks plain words, bars have text, and
@@ -202,10 +202,109 @@ test('Settings › Advanced has a category for the usage record and one for the 
 });
 
 test('the section is quiet: no first-run banner, no badge on the sidebar, nothing added to the home page', async () => {
-  const app = await readAppSource();
-  assert.ok(!/UsageSettings|usage\.frequency\.|usage-frequency\.json/.test(app), 'App only hosts the controller and the area marker: the section and the operations are Settings\'');
-  assert.match(app, /createUsageController/);
-  assert.match(app, /data-usage-area=\{page\}/);
+  const appUi = await loadInteractiveUi(`
+    export { default as App } from './ui/App.jsx';
+    export { appearanceStore } from './ui/use-appearance.js';
+    export { setUiLanguage } from './ui/i18n.js';
+  `);
+  appUi.exports.setUiLanguage('zh');
+  const store = new Map();
+  const prevStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  const prevRaf = globalThis.requestAnimationFrame;
+  const prevCancelRaf = globalThis.cancelAnimationFrame;
+  const calls = [];
+  const root = '/tmp/usage-ui-app-test';
+  const snapshot = {
+    root,
+    fingerprint: 'fp-usage-ui',
+    revision: 1,
+    contexts: ['system', 'bank', 'study', 'materials', 'authoring', 'generation'],
+    courses: [{ id: 'c1', name: '计算机网络' }],
+    focus: { mode: 'class', course: '计算机网络', courseId: 'c1', courses: [{ name: '计算机网络' }] },
+    sources: [{ id: 's1', title: 'TCP 笔记', text: '三次握手', courses: ['计算机网络'] }],
+    decks: [{ id: 'd1', title: '网络题组', course: '计算机网络', count: 3, available: 3, archived: false }],
+    drafts: [],
+    runs: [],
+    jobs: [],
+    settings: {},
+    model: { ready: true, label: 'DeepSeek' },
+  };
+  const call = async (action, args) => {
+    calls.push({ action, args });
+    if (action === 'binding.get') return { root, provider: '', model: '' };
+    if (action === 'snapshot') return snapshot;
+    if (action === 'usage.frequency.status') return { ...base.status };
+    if (action === 'board.get') return { revision: 1, columns: [], cards: {} };
+    if (action === 'dailyPlan.get') return { date: '2026-10-03', tasks: [], budgetMinutes: 30 };
+    if (action === 'notebooks.list') return { notebooks: [] };
+    if (action === 'coach.profile') return { consent: false, goal: '', summary: '', signals: {} };
+    return {};
+  };
+
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (key) => store.get(key) ?? null,
+      setItem: (key, value) => store.set(key, String(value)),
+      removeItem: (key) => store.delete(key),
+    },
+  });
+  globalThis.requestAnimationFrame = () => 0;
+  globalThis.cancelAnimationFrame = () => {};
+
+  try {
+    appUi.exports.appearanceStore.update({ motion: 'reduced' });
+    await withBrowserGlobals(async () => {
+      const mounted = appUi.mount(() => appUi.React.createElement(appUi.exports.App, { call, host: {} }));
+      try {
+        await mounted.flush(10);
+
+        const usageRoot = () => mounted.find((node) => typeof node.props?.['data-usage-area'] === 'string');
+        assert.equal(usageRoot()?.props['data-usage-area'], 'library', 'initial mount marks library as the usage area');
+        assert.ok(calls.some((entry) => entry.action === 'usage.frequency.status'), 'App wires createUsageController and checks status once on mount');
+        assert.equal(calls.filter((entry) => entry.action === 'usage.frequency.record').length, 0, 'off by default: records nothing');
+
+        const sidebar = mounted.find((node) => node.type === 'aside' && String(node.props?.className || '').includes('sidebar'));
+        assert.ok(sidebar, 'sidebar renders on library home');
+        assert.doesNotMatch(textOf(sidebar), /使用频率记录|我的使用报告/, 'sidebar carries no usage panel or badge');
+        assert.equal(mounted.find((node) => node.props?.['data-tour'] === 'settings-usage'), null, 'UsageSettings is not mounted on home page');
+        assert.doesNotMatch(mounted.text(), /使用频率记录|我的使用报告/, 'home page leaks no usage settings or report');
+
+        const sourcesNav = mounted.find((node) => node.type === 'button' && node.props?.['data-tour'] === 'nav-sources');
+        assert.ok(sourcesNav, 'sidebar has 资料 navigation button');
+        await mounted.act(() => click(sourcesNav));
+        await mounted.flush(8);
+        assert.equal(usageRoot()?.props['data-usage-area'], 'sources', 'switching to 资料 updates data-usage-area to sources');
+        assert.equal(mounted.find((node) => node.props?.['data-tour'] === 'settings-usage'), null, 'UsageSettings does not leak onto 资料 page');
+
+        const settingsNav = mounted.find((node) => node.type === 'button' && node.props?.['data-tour'] === 'nav-settings');
+        assert.ok(settingsNav, 'sidebar has 设置 navigation button');
+        await mounted.act(() => click(settingsNav));
+        await mounted.flush(8);
+        assert.equal(usageRoot()?.props['data-usage-area'], 'settings', 'switching to 设置 updates data-usage-area to settings');
+
+        const advancedTab = mounted.find((node) => node.type === 'button' && node.props?.['data-category'] === 'advanced');
+        assert.ok(advancedTab, 'Settings shows the 高级 › 使用记录与实验功能 category');
+        await mounted.act(() => click(advancedTab));
+        await mounted.flush(10);
+
+        const usageSection = mounted.find((node) => node.props?.['data-tour'] === 'settings-usage');
+        assert.ok(usageSection, 'Settings renders the usage frequency section');
+        assert.match(textOf(usageSection), /使用频率记录/);
+      } finally {
+        mounted.unmount();
+      }
+    });
+  } finally {
+    appUi.exports.appearanceStore.reset();
+    if (prevStorage) Object.defineProperty(globalThis, 'localStorage', prevStorage);
+    else delete globalThis.localStorage;
+    if (prevRaf === undefined) delete globalThis.requestAnimationFrame;
+    else globalThis.requestAnimationFrame = prevRaf;
+    if (prevCancelRaf === undefined) delete globalThis.cancelAnimationFrame;
+    else globalThis.cancelAnimationFrame = prevCancelRaf;
+  }
+
   const { declarations, blocks } = parseCss(await readFile('ui/usage.css', 'utf8'));
   assert.ok(declarations.length > 0, 'ui/usage.css declares styles');
   assert.deepEqual(

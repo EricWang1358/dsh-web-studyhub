@@ -106,7 +106,7 @@ export function TokenEstimateView({ state = { status: 'idle' }, defaultOpen = fa
     {estimate && <>
       <p className="token-estimate__line">
         <span>{lead}{summaryParts(summarize(estimate), pieces)}</span>
-        {!totalOnly && <IconButton icon="info" size="sm" className="token-estimate__info" aria-expanded={open} aria-controls={detailsInDialog && !open ? undefined : panel}
+        {!totalOnly && <IconButton icon="info" size="sm" className="token-estimate__info" aria-expanded={open} aria-controls={open ? panel : undefined}
           label={ui('查看估算明细')} aria-haspopup={detailsInDialog ? 'dialog' : undefined} onClick={() => setOpen(!open)} />}
       </p>
       {warn && estimate.blocked && <p className="token-estimate__warn" role="status">{noteText('over-limit', estimate)}</p>}

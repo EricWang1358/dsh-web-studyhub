@@ -92,6 +92,7 @@ lib/material-summary.js
 lib/math-scan.js
 lib/mineru-install-text.js
 lib/model-effort.js
+lib/model-retry.js
 lib/model-text.js
 lib/notation.js
 lib/office/limits.js

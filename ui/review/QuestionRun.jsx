@@ -23,14 +23,14 @@ import { useTermMarking } from "./use-term-marking.js";
 import { usePracticeTip } from "./use-practice-tip.js";
 import { PRACTICE_TIP, voteTipMoments } from "../guidance/practice-tips.js";
 import { reviewEntryKey } from "../async.js";
-import ModelErrorNote from "../ModelErrorNote.jsx";
+import ModelErrorNote, { useModelSettingsLabel } from "../ModelErrorNote.jsx";
 import LearningActions from "./LearningActions.jsx";
 import LazySocraticInlineDrawer, { useSocraticInlineState } from "./LazySocraticInline.jsx";
 import { describeModelError, modelReadiness, plainAssistFailure } from "../generation-status.js";
 import { readableQualityIssue } from "../quality.js";
 import { ReadingBlock, useReadingProps } from "../reading-settings/ReadingSettings.jsx";
 import AnswerState from "./AnswerState.jsx";
-import { Banner, Button, DisclosureToggle, Icon, InlineMessage, Popover, ProgressBar, Spinner, TextInput, Tooltip, foldLabel } from "../components/index.js";
+import { Banner, Button, CopyErrorDiagnostics, DisclosureToggle, Icon, InlineMessage, Popover, ProgressBar, Spinner, TextInput, Tooltip, foldLabel } from "../components/index.js";
 import { useStudyBusy, useStudyServices } from "../study-context.jsx";
 import { useStickyRoom, useStuckMark } from "../use-sticky-room.js";
 import { useShortView } from "../use-short-view.js";
@@ -54,6 +54,7 @@ import { buildFeedbackAnnouncement, useQuestionRunA11y } from "./usePinQuestion.
 import { formatGap } from "../format.js";
 import { roundAt, roundWords } from "./round-words.js";
 import { fixedOptionsOf } from "../../lib/card-kinds.js";
+import { AGY_INVALID_MODEL_SELECTION } from "../../lib/model-retry.js";
 import { deferUnstudiedPagesPlan, runDeferUnstudiedPages } from "../document-preview/practice/open-reader-pages.js";
 import RoundPending from "./RoundPending.jsx";
 import { RoundEndConfirm, useRoundSteps } from "./RoundSteps.jsx";
@@ -76,23 +77,33 @@ export { formatAssistTaskSummary, buildFeedbackAnnouncement };
    content: the plain line, 重新提交, and 改一改再提交 when there is a question to edit. */
 function AssistFailure({ task, modelReady = false, onSettings, onResubmit, onEdit }) {
   const busy = useStudyBusy();
+  const settingsLabel = useModelSettingsLabel();
   const text = plainAssistFailure(task.message) || ui("没有拿到具体原因");
-  const info = describeModelError(text);
+  const diagnostic = task.failureDiagnostic;
+  // The CLI diagnosis can mention network or sign-in without either being the established cause.
+  const modelSelectionRejected = diagnostic?.code === AGY_INVALID_MODEL_SELECTION;
+  const info = modelSelectionRejected ? null : describeModelError(text);
+  const copyDiagnostics = <CopyErrorDiagnostics error={diagnostic ?? task.message}
+    context={{ operation: "tutor", status: "failed", provider: modelSelectionRejected ? "agy" : undefined, modelCatalog: diagnostic?.modelCatalog }} />;
   const resubmit = <Button className="assist-actions__btn" variant="primary" size="sm" lock={busy} onClick={onResubmit}>{ui("重新提交")}</Button>;
+  const settings = modelSelectionRejected && diagnostic.modelCatalog !== "unavailable" && onSettings
+    && <Button className="assist-actions__btn" variant="primary" size="sm" iconEnd="arrow-right" onClick={onSettings}>{settingsLabel}</Button>;
   const edit = onEdit && <Button className="assist-actions__btn" size="sm" onClick={onEdit}>{ui("改一改再提交")}</Button>;
-  if (info.kind !== "unknown") {
+  if (info && info.kind !== "unknown") {
     const canRetry = info.action === "retry" || modelReady;
     return (
       <div className="assist-note assist-failed" data-kind={info.kind}>
         <ModelErrorNote error={text} context="assist" onSettings={onSettings} />
         {(canRetry || edit) && <div className="assist-actions">{canRetry && resubmit}{edit}</div>}
+        {copyDiagnostics}
       </div>
     );
   }
   return (
     <div className="assist-status failed assist-failed" role="status">
       <p>{uiFormat("后台助教没能完成：{0}", [text])}</p>
-      <div className="assist-actions">{resubmit}{edit}</div>
+      <div className="assist-actions">{settings || resubmit}{edit}</div>
+      {copyDiagnostics}
     </div>
   );
 }

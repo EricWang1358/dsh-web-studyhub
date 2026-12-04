@@ -32,6 +32,7 @@ export function openAgySpare(runner, spec) {
   return Object.freeze({
     spec,
     exited: held.then((child) => child.exited, () => {}),
+    workDir: async () => (await work).dir,
     run: async (turn) => {
       const child = await held.catch(() => null);
       return child ? child.run(turn) : null;

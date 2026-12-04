@@ -150,3 +150,27 @@ test('stored (uncompressed) packages read the same as deflated ones', async () =
   const body = para('Stored', { style: 'Heading1' }) + para('a < b');
   assert.equal(await textOf(body, { method: 'stored' }), await textOf(body));
 });
+
+test('table cells and rows unwrap w:sdt, w:ins, w:customXml, w:smartTag, w:moveTo while ignoring w:del and w:moveFrom', async () => {
+  const body = table([
+    row([cell('Header'), cell('Wrapped'), cell('Deleted')]),
+    row([
+      '<w:tc><w:sdt><w:sdtPr><w:tag w:val="ignored"/></w:sdtPr><w:sdtContent><w:p><w:r><w:t>SdtCell</w:t></w:r></w:p></w:sdtContent></w:sdt></w:tc>',
+      '<w:tc><w:sdt><w:sdtContent><w:ins w:id="1"><w:p><w:r><w:t>NestedIns</w:t></w:r></w:p></w:ins></w:sdtContent></w:sdt></w:tc>',
+      '<w:tc><w:del w:id="2"><w:p><w:r><w:delText>GoneDel</w:delText></w:r><w:r><w:t>GoneText</w:t></w:r></w:p></w:del><w:moveFrom w:id="3"><w:p><w:r><w:t>GoneMove</w:t></w:r></w:p></w:moveFrom><w:p><w:del w:id="4"><w:r><w:delText>InlineDel</w:delText></w:r></w:del><w:r><w:t>Kept</w:t></w:r></w:p></w:tc>',
+    ]),
+    '<w:sdt><w:sdtContent><w:tr>'
+      + '<w:tc><w:customXml><w:p><w:r><w:t>Custom</w:t></w:r></w:p></w:customXml></w:tc>'
+      + '<w:ins w:id="5"><w:tc><w:smartTag><w:p><w:r><w:t>Smart</w:t></w:r></w:p></w:smartTag></w:tc></w:ins>'
+      + '<w:tc><w:moveTo w:id="6"><w:p><w:r><w:t>MovedTo</w:t></w:r></w:p></w:moveTo></w:tc>'
+      + '</w:tr></w:sdtContent></w:sdt>',
+    '<w:del w:id="7"><w:tr><w:tc><w:p><w:r><w:t>DeletedRow</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>X</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>Y</w:t></w:r></w:p></w:tc></w:tr></w:del>',
+  ]);
+  const text = await textOf(body);
+  assert.equal(text, [
+    '| Header | Wrapped | Deleted |',
+    '| --- | --- | --- |',
+    '| SdtCell | NestedIns | Kept |',
+    '| Custom | Smart | MovedTo |',
+  ].join('\n'));
+});

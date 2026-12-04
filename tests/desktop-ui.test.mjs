@@ -4,6 +4,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { loadUi } from './helpers/ui-module.mjs';
 import { inApp } from './helpers/fake-app.mjs';
+import { click, loadInteractiveUi, withBrowserGlobals } from './helpers/react-harness.mjs';
 
 const h = React.createElement;
 const m = await loadUi(`
@@ -242,6 +243,59 @@ test('DesktopCliCard renders primary ready card when agy or codex is ready, dual
   assert.match(quietHtml, /<details/);
   assert.match(quietHtml, /重新扫描本机 CLI/);
   assert.match(quietHtml, /agy \/ codex/);
+});
+
+test('CLI discovery offers diagnostic copy for failures, not when no CLI is installed', () => {
+  const card = (status, supported = true) => render(h(m.DesktopCliCard, {
+    providers: [{ ...READY_AGY, status, reasonCode: status, supported }], actions: {}, working: '',
+  }), 'en');
+
+  for (const status of ['unauthenticated', 'broken-shim']) assert.match(card(status), /Copy diagnostic information/);
+  for (const status of ['ready', 'not-installed', 'coming-soon']) assert.doesNotMatch(card(status), /Copy diagnostic information/);
+  assert.doesNotMatch(card('broken-shim', false), /Copy diagnostic information/);
+});
+
+test('CLI connection failure offers diagnostic copy for the tested provider until a later success', async () => {
+  const interactive = await loadInteractiveUi(`
+    export { default as DesktopCliCard } from './ui/desktop/DesktopCliCard.jsx';
+  `);
+  const { DesktopCliCard } = interactive.exports;
+  const { createElement: element } = interactive.React;
+
+  await withBrowserGlobals(async () => {
+    for (const provider of [READY_AGY, READY_CODEX]) {
+      let passed = false;
+      const calls = [];
+      const mounted = interactive.mount(() => element(DesktopCliCard, {
+        providers: [provider], mode: provider.id, compact: true,
+        actions: { testCli: (id) => {
+          calls.push(id);
+          return Promise.resolve({ ok: passed, message: passed ? 'OK' : 'The CLI refused the request.', latencyMs: 3,
+            ...(id === 'agy' && !passed ? { failureDiagnostic: { code: 'AGY_INVALID_MODEL_SELECTION', modelCatalog: 'missing' } } : {}) });
+        } },
+      }));
+      const button = (label) => mounted.find((node) => node.type === 'button' && mounted.text(node).trim() === label);
+      try {
+        assert.ok(!button('复制诊断信息'), 'no error on initial render');
+        await mounted.act(() => click(button('测试连通')));
+        assert.match(mounted.text(), /测试失败.*The CLI refused the request/);
+        assert.ok(button('复制诊断信息'), 'a failed test offers diagnostic copy');
+        const preview = mounted.find((node) => node.type === 'details' && mounted.text(node).includes('看看会复制什么'));
+        await mounted.act(() => preview.props.onToggle({ currentTarget: { open: true } }));
+        const diagnostic = mounted.find((node) => node.type === 'textarea' && node.props['aria-label'] === '诊断信息');
+        assert.match(diagnostic.props.value, new RegExp(`\\b${provider.id}\\b`));
+        if (provider.id === 'agy') assert.match(diagnostic.props.value, /AGY_INVALID_MODEL_SELECTION/);
+
+        passed = true;
+        await mounted.act(() => click(button('测试连通')));
+        assert.match(mounted.text(), /连通成功/);
+        assert.ok(!button('复制诊断信息'), 'success removes the previously failed test action');
+        assert.deepEqual(calls, [provider.id, provider.id], 'diagnostic preview adds no model call');
+      } finally {
+        mounted.unmount();
+      }
+    }
+  });
 });
 
 test('the agy card lets the learner choose when agy is started ahead of time, and says what each choice costs and who it suits', () => {

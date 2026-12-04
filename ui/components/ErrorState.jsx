@@ -1,9 +1,11 @@
 import React, { useContext, useEffect, useRef, useState } from 'react';
-import { ui, uiFormat, uiMessage } from '../i18n.js';
+import { getUiLanguage, ui, uiFormat, uiMessage } from '../i18n.js';
+import { actionDiagnosticText, diagnosticPlatform } from '../action-diagnostics.js';
 import css from './feedback.css';
 import { useComponentCss, cx } from './css.js';
 import { Button } from './Button.jsx';
 import { InlineMessage } from './Feedback.jsx';
+import { Hint } from './Hint.jsx';
 import { Disclosure } from './Panel.jsx';
 import Icon from './Icon.jsx';
 import { useCopyFeedback } from '../use-copy-feedback.js';
@@ -66,6 +68,19 @@ export function CopyDiagnosticsButton({ describe, variant = 'quiet', size = 'sm'
         {open && <textarea ref={field} className="sh-diagnostic-copy__text" readOnly rows={8} value={describe()} aria-label={ui('诊断信息')} onFocus={event => event.target.select()} />}
       </Disclosure>
     </span>
+  );
+}
+
+/** Copy a failed action's report with the page snapshot when the boundary supplies it. */
+export function CopyErrorDiagnostics({ error, context = {} }) {
+  const describe = useContext(DiagnosticContext);
+  const report = () => (typeof describe === 'function'
+    ? describe(error, context)
+    : actionDiagnosticText(error, context, { language: getUiLanguage(), platform: diagnosticPlatform(globalThis.navigator) }));
+  return (
+    <CopyDiagnosticsButton describe={report}>
+      <Hint as="small" size="xs">{ui('可把诊断信息粘贴到外部 AI 对话。')}</Hint>
+    </CopyDiagnosticsButton>
   );
 }
 
