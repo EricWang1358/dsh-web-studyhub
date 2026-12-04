@@ -194,3 +194,32 @@ test('a footer placeholder or speaker notes add no unread picture', async () => 
   const result = await extract(pptFile([{ title: 'T', footer: 'Course 2026', slideNumber: true, notes: '备注' }]));
   assert.deepEqual(result.imagePages, []);
 });
+
+test('whitespace, vertical-tab, and newline normalization preserves semantics in .ppt titles and bodies', async () => {
+  const result = await extract(pptFile([{
+    title: 'a  \v  b\r \t\v\v  \rc\n\nd\r \t e   f \t \rg\u00A0\n\u00A0h',
+    body: ['a  \v  b', ' \t\v\v  ', 'c\v\vd', ' \t e   f \t ', 'g\u00A0\v\u00A0h'],
+  }]));
+  assert.equal(
+    result.sources[0].text,
+    [
+      '## 第 1 页 · a b c d e   f g h',
+      '',
+      '- a\n  b',
+      '- c\n  \n  d',
+      '- e   f',
+      '- g\u00A0\n  \u00A0h',
+    ].join('\n'),
+  );
+});
+
+test('long runs of spaces in .ppt titles and bodies complete in linear time', async () => {
+  const spaces = ' '.repeat(60_000);
+  const titleText = `T${spaces}E`;
+  const bodyText = `B${spaces}D`;
+  const start = performance.now();
+  const result = await extract(pptFile([{ title: titleText, body: [bodyText] }]));
+  const elapsedMs = performance.now() - start;
+  assert.ok(elapsedMs < 1000, `Expected < 1000ms for 60k-space paragraphs, took ${elapsedMs.toFixed(1)}ms`);
+  assert.equal(result.sources[0].text, `## 第 1 页 · ${titleText}\n\n- ${bodyText}`);
+});
