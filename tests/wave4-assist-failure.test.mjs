@@ -13,6 +13,7 @@ const compiled = await build({ stdin: { contents: `
   export { default as QuestionRun } from './ui/review/QuestionRun.jsx';
   export { StudyServicesContext } from './ui/study-context.jsx';
   export { ModelSettingsContext } from './ui/ModelErrorNote.jsx';
+  export { DiagnosticContext } from './ui/components/diagnostic-context.js';
   export { FAILURE_COPY, describeFailure, describeModelError, plainAssistFailure } from './ui/generation-status.js';
   export { setUiLanguage } from './ui/i18n.js';`, resolveDir: process.cwd() },
 bundle: true, write: false, platform: "node", format: "cjs", external: ["react", "react-dom"], loader: { ".css": "text" }, logLevel: "silent" });
@@ -109,12 +110,12 @@ test("QuestionRun renders ModelErrorNote and strips doubled assist prefixes for 
   const files = readdirSync("ui/locales").filter((file) => file === "en.wave4.json");
   assert.equal(files.length, 1);
 
-  const renderQuestionRun = (task, language = "zh") => {
+  const renderQuestionRun = (task, language = "zh", modelReady = false) => {
     m.setUiLanguage(language);
     try {
       const { services, props } = reviewParts({
         run: { id: "r", index: 0, total: 2, card, revealed: false, feedback: null, solution: null },
-        data: { sources: [] },
+        data: { sources: [], model: { ready: modelReady } },
         host: {},
         choice: true,
         isCloze: false,
@@ -125,20 +126,18 @@ test("QuestionRun renders ModelErrorNote and strips doubled assist prefixes for 
         assistTasks: [{ id: "t", cardId: "q", mode: "ask", status: "failed", question: "为什么？", choices: ["prerequisite"], ...task }],
       });
       return renderToStaticMarkup(
-        h(
-          m.ModelSettingsContext.Provider,
-          { value: () => {} },
-          h(
-            m.StudyServicesContext.Provider,
-            { value: services },
-            h(m.QuestionRun, {
-              session: props.session,
-              data: props.data,
-              coachProps: props.coachProps,
-              links: props.links,
-              context: props.context,
-              feedback: props.feedback,
-            }),
+        h(m.DiagnosticContext.Provider, { value: () => "Current page: review" },
+          h(m.ModelSettingsContext.Provider, { value: () => {} },
+            h(m.StudyServicesContext.Provider, { value: services },
+              h(m.QuestionRun, {
+                session: props.session,
+                data: props.data,
+                coachProps: props.coachProps,
+                links: props.links,
+                context: props.context,
+                feedback: props.feedback,
+              }),
+            ),
           ),
         ),
       );
@@ -152,6 +151,7 @@ test("QuestionRun renders ModelErrorNote and strips doubled assist prefixes for 
   assert.match(modelZh, /data-kind="rejected"/);
   assert.match(modelZh, /role="alert"/);
   assert.match(modelZh, /模型服务拒绝了请求/);
+  assert.match(modelZh, /sh-diagnostic-copy/);
   assert.doesNotMatch(modelZh, /后台助教未完成/);
 
   const modelEn = renderQuestionRun({ message: `后台助教未完成：${RAW_403}` }, "en");
@@ -165,8 +165,32 @@ test("QuestionRun renders ModelErrorNote and strips doubled assist prefixes for 
   assert.match(genericZh, /role="status"/);
   assert.match(genericZh, /后台助教没能完成：新前置题格式无效/);
   assert.doesNotMatch(genericZh, /没能完成：后台助教未完成/);
+  assert.match(genericZh, /sh-diagnostic-copy/);
 
   // Empty error falls back to explicit copy instead of rendering a blank alert.
   const emptyZh = renderQuestionRun({ message: "" }, "zh");
   assert.match(emptyZh, /后台助教没能完成：没有拿到具体原因/);
+
+  const selectionFailure = renderQuestionRun({
+    message: "Antigravity CLI rejected the selected model. Could not check the catalogue. Check network and sign-in.",
+    failureDiagnostic: { code: "AGY_INVALID_MODEL_SELECTION", modelCatalog: "unavailable" },
+  }, "en");
+  assert.match(selectionFailure, /Antigravity CLI rejected the selected model/);
+  assert.match(selectionFailure, /Could not check the catalogue/);
+  assert.doesNotMatch(selectionFailure, /data-kind="network"/);
+  assert.match(selectionFailure, /Submit again/);
+  assert.equal(selectionFailure.match(/Copy diagnostic information/g)?.length, 1);
+
+  for (const modelCatalog of ["missing", "listed"]) {
+    const needsSettings = renderQuestionRun({
+      message: "Antigravity 拒绝了所选模型，请检查模型设置。",
+      failureDiagnostic: { code: "AGY_INVALID_MODEL_SELECTION", modelCatalog },
+    }, "zh", true);
+    assert.match(needsSettings, /前往设置/);
+    assert.doesNotMatch(needsSettings, /重新提交<\/button>/, "general model status cannot prove the selected model now works");
+    assert.match(needsSettings, /复制诊断信息/);
+  }
+
+  const completed = renderQuestionRun({ status: "done", outcome: "no-change", message: "There is nothing to change." }, "en");
+  assert.doesNotMatch(completed, /sh-diagnostic-copy/);
 });

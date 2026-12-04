@@ -417,7 +417,10 @@ test('timeout and concurrent card edits reject late results without changing the
 
 test('an unchanged library snapshot still delivers the latest failed assist status', async t => {
   const release = gate();
-  const f = await fixture(t, async () => { await release.promise; throw new Error('model unavailable'); });
+  const failure = Object.assign(new Error('Antigravity refused the model'), {
+    code: 'AGY_INVALID_MODEL_SELECTION', modelCatalog: 'listed', raw: 'private provider output',
+  });
+  const f = await fixture(t, async () => { await release.promise; throw failure; });
   const ctx = { sessions: { get: () => ({ header: { cwd: f.root } }) }, get: () => undefined };
   const handle = createHostHandler(ctx, { libraryRoot: f.root }, undefined, { assist: f.assist });
   await f.start();
@@ -425,6 +428,7 @@ test('an unchanged library snapshot still delivers the latest failed assist stat
   release.resolve(); await until(() => f.task().status === 'failed');
   const next = await handle('call', { sessionId: 'parent', action: 'snapshot', args: { since: first.value.fingerprint } });
   assert.equal(next.value.unchanged, undefined); assert.equal(next.value.assist[0].status, 'failed');
+  assert.deepEqual(next.value.assist[0].failureDiagnostic, { code: 'AGY_INVALID_MODEL_SELECTION', modelCatalog: 'listed' });
 });
 
 test('historical transcript correction uses a bounded direct request when the host has no native parent', async () => {

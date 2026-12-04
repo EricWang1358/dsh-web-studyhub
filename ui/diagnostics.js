@@ -1,7 +1,9 @@
 import { plainReason } from '../lib/plain-reason.js';
+import { JOB_STATUS, JOB_TYPES } from '../lib/job-status.js';
 import { useApp } from './app/app-context.js';
 import { PAGE_IDS, pageOf } from './pages.js';
 import { PERFORMANCE_LIMITS, sessionPerformance } from './session-performance.js';
+import { actionDiagnosticText, diagnosticPlatform, safeDiagnosticVersion } from './action-diagnostics.js';
 
 /* The diagnostic text a learner copies into a bug report (#893): the crash notice and Settings › 关于与更新 both offer it.
 
@@ -116,11 +118,34 @@ export function diagnosticText({ version, language, page, error, data, session, 
   ].join('\n');
 }
 
+export { diagnosticPlatform };
+
+const ACTION_JOB_TYPES = new Set(Object.values(JOB_TYPES));
+const ACTION_JOB_STATUSES = new Set(Object.values(JOB_STATUS));
+
+/** The action report includes only the known page, numeric app version and allowlisted snapshot fields. */
+export function errorDiagnosticText(error, context, state = {}) {
+  const { version, language, page, data, edition, platform } = state;
+  const jobs = (Array.isArray(data?.jobs) ? data.jobs : []).slice(-DIAGNOSTIC_LIMITS.jobs)
+    .filter(job => ACTION_JOB_TYPES.has(job?.type) && ACTION_JOB_STATUSES.has(job?.status));
+  const summary = diagnosticText({
+    version: safeDiagnosticVersion(version), language: language === 'en' ? 'en' : 'zh',
+    page: typeof page === 'string' && pageOf(page) ? page : undefined, edition,
+    data: { sources: data?.sources, decks: data?.decks, experimental: data?.experimental, jobs },
+  });
+  return actionDiagnosticText(error, context, { language, platform, summary });
+}
+
 /**
- * `describe(error)` for the page the learner is on: the text of `diagnosticText` with the app's own snapshot, language and page.
+ * `describe(error, context)` for the page the learner is on: a crash report, or a failed action handoff when a context is supplied.
  * `getVersion()` is StudyHub's version, read when the text is built (not on every render of the page). `getUpgrade()`: { version, restartFailed } of the upgrade seen, or nothing.
  */
 export function useDiagnostics(getVersion, getUpgrade) {
   const { data, language, nav, host } = useApp();
-  return error => diagnosticText({ version: getVersion?.(), language, page: nav?.page, error, data, session: sessionPerformance.summary(), upgrade: getUpgrade?.(), edition: host?.capabilities?.edition });
+  return (error, context) => {
+    const state = { version: getVersion?.(), language, page: nav?.page, data, edition: host?.capabilities?.edition };
+    return context === undefined
+      ? diagnosticText({ ...state, error, session: sessionPerformance.summary(), upgrade: getUpgrade?.() })
+      : errorDiagnosticText(error, context, { ...state, platform: diagnosticPlatform(globalThis.navigator) });
+  };
 }

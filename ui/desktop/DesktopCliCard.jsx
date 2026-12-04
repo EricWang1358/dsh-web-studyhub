@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { ui, uiFormat } from '../i18n.js';
-import { Badge, Button, Field, Hint, Icon, InlineMessage, ProviderCard, SegmentedControl, Select, TextArea, TextInput } from '../components/index.js';
+import { Badge, Button, CopyErrorDiagnostics, Field, Hint, Icon, InlineMessage, ProviderCard, SegmentedControl, Select, TextArea, TextInput } from '../components/index.js';
 import AgyPrewarmField from './AgyPrewarmField.jsx';
 import { cliDraftOf, cliDraftState } from './cli-draft.js';
 
@@ -18,10 +18,6 @@ const STATUS_BADGE = Object.freeze({
   'not-installed': { tone: 'neutral', text: '未安装' },
   'coming-soon': { tone: 'neutral', text: '暂不支持' },
 });
-
-function badgeInfo(status) {
-  return STATUS_BADGE[status] || STATUS_BADGE['not-installed'];
-}
 
 function modelOptionsFor(provider, currentModel) {
   const listed = Array.isArray(provider?.models) ? provider.models : [];
@@ -66,8 +62,10 @@ function providerReasonText(provider) {
 }
 
 function ProviderStatusRow({ provider }) {
-  const badge = badgeInfo(provider.status);
+  const badge = STATUS_BADGE[provider.status] || STATUS_BADGE['not-installed'];
   const reasonText = providerReasonText(provider);
+  const failed = provider.supported && (provider.id === 'agy' || provider.id === 'codex')
+    && (provider.status === 'unauthenticated' || provider.status === 'broken-shim');
   return (
     <div className="desktop-cli__row" data-desktop-provider={provider.id} data-status={provider.status}>
       <div className="desktop-cli__meta">
@@ -76,6 +74,8 @@ function ProviderStatusRow({ provider }) {
         {provider.version && <span className="desktop-cli__reason">{provider.version}</span>}
       </div>
       {reasonText && <span className="desktop-cli__reason">{reasonText}</span>}
+      {failed && <CopyErrorDiagnostics error={{ message: reasonText || ui(badge.text), code: provider.reasonCode || provider.status }}
+        context={{ operation: 'model-discovery', provider: provider.id, status: provider.status, cliVersion: provider.version }} />}
     </div>
   );
 }
@@ -103,12 +103,19 @@ function CliControls({ provider, draft, setDraft, locked }) {
   );
 }
 
-function CliTestResult({ result }) {
-  if (!result) return null;
+function CliTestResult({ test }) {
+  if (!test) return null;
+  const { result, context } = test;
+  const message = result.message || ui('没有返回原因');
   const text = result.ok
     ? uiFormat('连通成功（{0} ms）：{1}', [Math.round(result.latencyMs || 0), result.message || 'OK'])
-    : uiFormat('测试失败：{0}', [result.message || ui('没有返回原因')]);
-  return <InlineMessage tone={result.ok ? 'success' : 'error'}>{text}</InlineMessage>;
+    : uiFormat('测试失败：{0}', [message]);
+  return (
+    <>
+      <InlineMessage tone={result.ok ? 'success' : 'error'}>{text}</InlineMessage>
+      {!result.ok && <CopyErrorDiagnostics error={{ message, code: result.failureDiagnostic?.code }} context={context} />}
+    </>
+  );
 }
 
 function CliActionBar({ providerId, active, dirty, working, onActivate, onTest, onRescan }) {
@@ -264,7 +271,10 @@ function ReadyCliCard({ readyProviders, otherProviders, mode, configs, actions, 
   const testCli = async () => {
     setTestResults((prev) => ({ ...prev, [selected.id]: null }));
     const result = await actions.testCli(selected.id, payload);
-    if (result) setTestResults((prev) => ({ ...prev, [selected.id]: result }));
+    if (!result) return;
+    const context = { operation: 'model-connection', provider: selected.id, status: 'failed', cliVersion: selected.version,
+      modelCatalog: result.failureDiagnostic?.modelCatalog, effort: payload.effort };
+    setTestResults((prev) => ({ ...prev, [selected.id]: { result, context } }));
   };
 
   return (
@@ -275,7 +285,7 @@ function ReadyCliCard({ readyProviders, otherProviders, mode, configs, actions, 
       {!compact && <CliControls provider={selected} draft={draft} setDraft={setDraft} locked={Boolean(working)} />}
       <CliActionBar providerId={selected.id} active={active} dirty={dirty} working={working}
         onActivate={activate} onTest={testCli} onRescan={actions.scan} />
-      <CliTestResult result={testResults[selected.id]} />
+      <CliTestResult test={testResults[selected.id]} />
       {!compact && <CliChatRow key={selected.id} provider={selected} working={working} openCli={actions.openCli} />}
       <ReadyCliFooter compact={compact} otherProviders={otherProviders} />
     </ProviderCard>

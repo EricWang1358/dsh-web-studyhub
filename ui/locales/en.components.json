@@ -35,6 +35,7 @@
   "这个页面没能显示": "This page could not be shown",
   "诊断信息": "Diagnostic info",
   "看看会复制什么": "See what will be copied",
+  "可把诊断信息粘贴到外部 AI 对话。": "You can paste the diagnostic information into another AI chat.",
   "没能复制，请选中下面的文字再复制": "Could not copy. Select the text below and copy it yourself.",
   "部分功能没能加载": "Some features could not be loaded",
   "可以继续当前操作，或点「重新加载」刷新界面（已保存的内容不会丢失）。": "You can keep working, or press \"Reload\" to refresh the workspace (saved content will not be lost).",

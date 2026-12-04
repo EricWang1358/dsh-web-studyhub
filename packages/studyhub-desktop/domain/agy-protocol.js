@@ -111,6 +111,11 @@ function agyFailure(message, code = '') {
   return Object.assign(new Error(message), { modelFailure: true, ...(code ? { code } : {}) });
 }
 
+/** @param {string} [detail] */
+export function isAgyInvalidModelSelection(detail = '') {
+  return /^[ \t]*(?:error:[ \t]*)?invalid model selection\b/im.test(detail);
+}
+
 /**
  * @param {Record<string, unknown>} data
  */
@@ -118,7 +123,7 @@ function assertAgySuccessStatus(data) {
   const status = String(data.status || '').toUpperCase();
   if (status === 'ERROR') {
     const rawErr = typeof data.error === 'string' ? data.error.trim() : '';
-    throw agyFailure(`Antigravity CLI 执行失败：${rawErr || '未知错误'}`);
+    throw Object.assign(agyFailure(`Antigravity CLI 执行失败：${rawErr || '未知错误'}`), { agyDetail: rawErr });
   }
   if (status !== 'SUCCESS') {
     throw agyFailure(`Antigravity CLI 返回了未知状态：${status || '空'}`);
@@ -213,15 +218,13 @@ export function parseAgyStreamLine(rawLine) {
  * @returns {{ text: string, usage: UsageBuckets | null, conversationId: string, durationSeconds: number | null } | null}
  */
 function tryParseSingleAgyJson(trimmed) {
+  let single;
   try {
-    const single = JSON.parse(trimmed);
-    if (single && typeof single === 'object' && 'status' in single) {
-      return parseAgyJsonResult(single);
-    }
+    single = JSON.parse(trimmed);
   } catch {
     return null;
   }
-  return null;
+  return single && typeof single === 'object' && 'status' in single ? parseAgyJsonResult(single) : null;
 }
 
 /**
@@ -255,22 +258,29 @@ export function parseAgyStreamOutput(rawOutput) {
   throw agyFailure('无法解析 Antigravity CLI 输出');
 }
 
+/** @param {string} id @param {string} [name] */
+function isCatalogRow(id, name) {
+  return /^[\w][\w./:-]*$/.test(id) && Boolean(name || /[._/:-]/.test(id));
+}
+
 /**
  * Parse `agy models` stdout TSV lines (`<model-id>\t<Display Name>`).
  * @param {string} stdout
+ * @param {{requireComplete?: boolean}} [options]
  * @returns {CliModelInfo[]}
  */
-export function parseAgyModelsOutput(stdout) {
+export function parseAgyModelsOutput(stdout, { requireComplete = false } = {}) {
   const models = [];
   const seen = new Set();
   for (const rawLine of String(stdout ?? '').split(/\r?\n/)) {
     const line = rawLine.trim();
     if (!line) continue;
-    const parts = line.split('\t').map((part) => part.trim()).filter(Boolean);
-    const id = parts[0] || '';
+    const [id, name] = line.split('\t').map((part) => part.trim()).filter(Boolean);
+    // A partial list is useful for display but cannot tell us that a selected model is absent.
+    if (requireComplete && !isCatalogRow(id, name)) return [];
     if (!id || seen.has(id) || /\s/.test(id)) continue;
     seen.add(id);
-    models.push({ id, name: parts[1] || id });
+    models.push({ id, name: name || id });
   }
   return models;
 }

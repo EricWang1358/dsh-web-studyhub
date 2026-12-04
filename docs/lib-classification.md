@@ -9,12 +9,12 @@ The report moves nothing (#902): it is the data for deciding what could later go
 
 | Class | Modules |
 | --- | ---: |
-| Used by ui | 106 |
-| Used by several contexts | 74 |
+| Used by ui | 107 |
+| Used by several contexts | 73 |
 | Used by exactly one context | 132 |
 | Used by none of these (other lib files, entry points, scripts and tests only) | 110 |
 
-## Used by ui (106)
+## Used by ui (107)
 
 - `lib/annotation.js`: 3 ui files; context materials; 1 other lib file
 - `lib/answer-card.js`: 1 ui file; contexts bank, generation; 6 other lib files
@@ -75,7 +75,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/jev-providers.js`: 1 ui file; 3 other lib files
 - `lib/job-contract.js`: 4 ui files; contexts audio, generation, jobs; 3 other lib files
 - `lib/job-model.js`: 3 ui files; contexts generation, materials; 4 other lib files
-- `lib/job-status.js`: 31 ui files; contexts audio, jobs, library; 5 other lib files
+- `lib/job-status.js`: 32 ui files; contexts audio, jobs, library; 5 other lib files
 - `lib/job-timing.js`: 1 ui file
 - `lib/large-documents.js`: 12 ui files; context generation; 6 other lib files
 - `lib/learner.js`: 1 ui file; context coach; 5 other lib files
@@ -92,6 +92,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/math-scan.js`: 1 ui file; 3 other lib files
 - `lib/mineru-install-text.js`: 1 ui file; context audio; 1 other lib file
 - `lib/model-effort.js`: 4 ui files; contexts audio, generation; 9 other lib files
+- `lib/model-retry.js`: 1 ui file; contexts coach, generation; 8 other lib files
 - `lib/model-text.js`: 1 ui file; contexts bank, study; 1 other lib file
 - `lib/notation.js`: 1 ui file; context generation; 14 other lib files
 - `lib/passage-translation.js`: 2 ui files; contexts generation, materials; 1 other lib file
@@ -123,7 +124,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/token-usage.js`: 9 ui files; contexts audio, generation, jobs, materials, study; 13 other lib files
 - `lib/usage-registry.js`: 1 ui file; 2 other lib files
 
-## Used by several contexts (74)
+## Used by several contexts (73)
 
 - `lib/assessment-quality.js`: contexts authoring, generation; 9 other lib files
 - `lib/atomic-json.js`: contexts audio, generation, library; 33 other lib files
@@ -176,7 +177,6 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/material-source-versions.js`: contexts bank, generation, library; 7 other lib files
 - `lib/mineru-history.js`: contexts audio, jobs, materials; 1 other lib file
 - `lib/mineru-job.js`: contexts audio, jobs; 2 other lib files
-- `lib/model-retry.js`: contexts coach, generation; 7 other lib files
 - `lib/oral-exam.js`: contexts library, study; 1 other lib file
 - `lib/prereq.js`: contexts bank, coach, generation, library, notes, recording, study; 14 other lib files
 - `lib/prompt-order.js`: contexts authoring, generation; 5 other lib files

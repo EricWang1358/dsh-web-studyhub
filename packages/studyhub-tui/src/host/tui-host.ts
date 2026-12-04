@@ -602,7 +602,7 @@ export async function createTuiHost(options: CreateTuiHostOptions = {}): Promise
         executablePath = providerDiscovery.findReadyPath(config.mode);
       }
       if (!executablePath) return undefined;
-      if (config.mode === 'agy') return deps.createAgyCompleteAdapter({ ...section, executablePath }, { runner });
+      if (config.mode === 'agy') return deps.createAgyCompleteAdapter({ ...section, executablePath }, { runner, language });
       return deps.createCodexCompleteAdapter({ ...section, executablePath }, { runner, language });
     }
     return deps.createOpenAiCompleteAdapter(
