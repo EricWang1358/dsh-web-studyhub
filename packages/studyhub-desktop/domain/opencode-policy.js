@@ -1,10 +1,5 @@
 // @ts-check
-export const OPENCODE_GO_PRESET = Object.freeze({
-  id: 'opencode-go',
-  name: 'OpenCode Go',
-  baseUrl: 'https://opencode.ai/inference/go/openai/v1',
-  defaultModel: 'hy4-flash',
-});
+const OPENCODE_GO_BASE_URL = 'https://opencode.ai/inference/go/openai/v1';
 
 const OPENCODE_CONSOLE_BASE_URL = 'https://opencode.ai/inference/openai/v1';
 
@@ -19,7 +14,7 @@ export function openCodeChatRoute(url) {
   const { origin, pathname, username, password } = new URL(url);
   if (username || password) return null;
   const target = origin + pathname;
-  if (target === OPENCODE_GO_PRESET.baseUrl + '/chat/completions') return 'go';
+  if (target === OPENCODE_GO_BASE_URL + '/chat/completions') return 'go';
   if (target === OPENCODE_CONSOLE_BASE_URL + '/chat/completions') return 'console';
   return null;
 }

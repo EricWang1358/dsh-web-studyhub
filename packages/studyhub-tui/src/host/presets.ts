@@ -7,8 +7,6 @@
  * `desktop.json` written by the TUI stays fully readable by StudyHub Desktop (and vice versa).
  */
 
-import { OPENCODE_GO_PRESET } from '../../../studyhub-desktop/domain/opencode-policy.js';
-
 export interface TuiOpenAiPreset {
   /** Stable id persisted in `desktop.json` as `openai.providerId`. */
   id: string;
@@ -102,9 +100,12 @@ export const TUI_OPENAI_PRESETS: readonly TuiOpenAiPreset[] = Object.freeze([
     keyUrl: 'https://platform.moonshot.cn/console/api-keys',
   }),
   preset({
-    ...OPENCODE_GO_PRESET,
-    nameEn: OPENCODE_GO_PRESET.name,
-    models: [OPENCODE_GO_PRESET.defaultModel],
+    id: 'opencode-go',
+    name: 'OpenCode Go',
+    nameEn: 'OpenCode Go',
+    baseUrl: 'https://opencode.ai/inference/go/openai/v1',
+    defaultModel: 'hy4-flash',
+    models: ['hy4-flash'],
     envKeys: [],
     keyUrl: 'https://opencode.ai/console',
   }),
@@ -159,13 +160,14 @@ export function isUsableApiKey(value: unknown): boolean {
   return typeof value === 'string' && /^[\x21-\x7e]{1,512}$/.test(value.trim());
 }
 
-/** The preset whose base URL has the same origin as `baseUrl` (never `custom`). */
+/** Match the Go plan by endpoint and the other presets by origin. */
 export function matchPresetByBaseUrl(baseUrl: string): TuiOpenAiPreset | undefined {
   const url = normalizeBaseUrlText(baseUrl);
-  if (url === OPENCODE_GO_PRESET.baseUrl) return findPreset(OPENCODE_GO_PRESET.id);
+  const go = findPreset('opencode-go');
+  if (url === go?.baseUrl) return go;
   const origin = originOf(url);
   if (!origin) return undefined;
-  return TUI_OPENAI_PRESETS.find((item) => item.id !== OPENCODE_GO_PRESET.id && item.baseUrl && originOf(item.baseUrl) === origin);
+  return TUI_OPENAI_PRESETS.find((item) => item !== go && item.baseUrl && originOf(item.baseUrl) === origin);
 }
 
 export interface EnvProviderDetection {

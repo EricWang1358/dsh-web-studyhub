@@ -411,7 +411,7 @@ export function cliHelpText(version = '1.0.0'): string {
     '',
     'Models:',
     '  Primary:   Local agy CLI (auto-detected on first run)',
-    '  Secondary: OpenAI-compatible APIs (DeepSeek, OpenAI, SiliconFlow, Zhipu, OpenRouter, Groq, Moonshot Kimi, Custom)',
+    '  Secondary: OpenAI-compatible APIs (DeepSeek, OpenAI, SiliconFlow, Zhipu, OpenRouter, Groq, Moonshot Kimi, OpenCode Go, Custom)',
     '             Supports DEEPSEEK_API_KEY / OPENAI_API_KEY environment variables.',
     '',
     'Shortcuts inside TUI:',
