@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 import Markdown from '../Markdown.jsx';
-import { Button, InlineMessage } from '../components/index.js';
+import { Badge, Button, InlineMessage } from '../components/index.js';
 import { ui } from '../i18n.js';
 import { useStudyServices } from '../study-context.jsx';
 
@@ -35,13 +35,21 @@ export default function CoachQuickCheck({ runId, index }) {
       <Markdown text={note.explain || ''} />
       {note.check && <>
         <p>{note.check.q}</p>
-        <div className="assist-actions">
-          {note.check.options.map((option, choice) => <Button key={choice} variant="secondary" disabled={Boolean(note.checked)} busy={busy}
+        {note.checked ? <>
+          <ul className="coach-quick-check__answers" role="list">
+            {note.check.options.map((option, choice) => <li key={choice}>
+              <span>{option}</span>
+              {choice === note.check.answer && <Badge size="sm" tone="success">{ui('正确答案')}</Badge>}
+              {choice === note.checked.choice && <Badge size="sm" tone={note.checked.correct ? 'success' : 'warning'}>{ui('你的选择')}</Badge>}
+            </li>)}
+          </ul>
+          <InlineMessage tone={note.checked.correct ? 'success' : 'warning'}>
+            {note.checked.correct ? ui('小检查答对了') : ui('小检查答错了')} {note.check.why}
+          </InlineMessage>
+        </> : <div className="assist-actions">
+          {note.check.options.map((option, choice) => <Button key={choice} variant="secondary" busy={busy}
             onClick={() => void act('coach.reply', { noteId: note.id, reply: 'check', choice })}>{option}</Button>)}
-        </div>
-        {note.checked && <InlineMessage tone={note.checked.correct ? 'success' : 'warning'}>
-          {note.checked.correct ? ui('小检查答对了') : ui('小检查答错了')} {note.check.why}
-        </InlineMessage>}
+        </div>}
       </>}
     </> : <>
       <p className="muted">{ui('首次生成调用一次模型。小检查作答不需要模型。')}</p>
