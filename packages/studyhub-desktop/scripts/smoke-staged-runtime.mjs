@@ -134,8 +134,9 @@ function verifyStagedStudyPaths({ cfg, binding, runtimeDir, stagedNode }) {
 
 async function verifyStagedSidecarRpc({ baseUrl, token, runtimeDir, stagedNode, libraryDir, tempRoot }) {
   await verifyUnauthenticatedRejected(baseUrl);
+  const cfg = await rpcCall(baseUrl, token, 'desktop.config.get', { startup: true });
+  assert.deepEqual(cfg.providers, [], 'a fresh desktop does not scan for local CLI providers at startup');
   await rpcCall(baseUrl, token, 'snapshot');
-  const cfg = await rpcCall(baseUrl, token, 'desktop.config.get', { uiLanguage: 'zh' });
   const binding = await rpcCall(baseUrl, token, 'binding.get');
   const expectedCliPath = verifyStagedStudyPaths({ cfg, binding, runtimeDir, stagedNode });
   await verifyStagedStudyCli({ nodeBin: stagedNode, cliPath: expectedCliPath, libraryDir, tempRoot });

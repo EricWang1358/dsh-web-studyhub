@@ -161,7 +161,7 @@ async function codexModels(listCodexModels, candidate) {
   }
 }
 
-async function probeSupportedCodex({ candidates, probeVersion, checkCodexAuth, listCodexModels }) {
+async function probeSupportedCodex({ candidates, probeVersion, checkCodexAuth }) {
   let firstBroken = null;
   for (const candidate of candidates) {
     const ver = await probeVersion('codex', candidate);
@@ -190,7 +190,6 @@ async function probeSupportedCodex({ candidates, probeVersion, checkCodexAuth, l
       version: ver.version,
       reasonCode: 'ready',
       reasonParams: ver.version ? { version: ver.version } : {},
-      models: await codexModels(listCodexModels, candidate),
     });
   }
   return firstBroken ? buildBrokenShim('codex', true, firstBroken) : buildNotInstalled('codex', true);
@@ -236,57 +235,61 @@ export function createProviderDiscovery({
   ttlMs = DEFAULT_CACHE_TTL_MS,
   now = () => Date.now(),
 }) {
-  let cached = null;
-  let cachedAt = 0;
-  let cachedCustomKey = '';
+  const cached = new Map();
+  const inFlight = new Map();
+  const codexCatalogs = new WeakMap();
 
   async function scanOne(id, customPath) {
     const supported = SUPPORTED_CLI_PROVIDERS.includes(id);
     const candidates = await listCandidates(id, { customPath });
     if (!candidates.length) return buildNotInstalled(id, supported);
     if (id === 'agy') return probeSupportedAgy({ candidates, probeVersion, listAgyModels });
-    if (id === 'codex') return probeSupportedCodex({ candidates, probeVersion, checkCodexAuth, listCodexModels });
+    if (id === 'codex') return probeSupportedCodex({ candidates, probeVersion, checkCodexAuth });
     return probeComingSoonProvider({ id, candidates, probeVersion });
   }
 
-  let inFlight = null;
-  let inFlightKey = '';
+  async function scanCached(id, force) {
+    const customPath = readCustomPathFor(getCustomPath, id);
+    const previous = cached.get(id);
+    if (!force && previous?.customPath === customPath && now() - previous.checkedAt < ttlMs) return previous.result;
+    const pending = inFlight.get(id);
+    if (!force && pending?.customPath === customPath) return pending.run;
 
-  async function scan({ force = false } = {}) {
-    const paths = {
-      agy: readCustomPathFor(getCustomPath, 'agy'),
-      codex: readCustomPathFor(getCustomPath, 'codex'),
-    };
-    const customKey = `${paths.agy}\0${paths.codex}`;
-    const cacheValid = !force
-      && cached !== null
-      && customKey === cachedCustomKey
-      && now() - cachedAt < ttlMs;
-    if (cacheValid) return cached;
-    if (!force && inFlight && inFlightKey === customKey) return inFlight;
-    const run = Promise.all(ALL_CLI_PROVIDERS.map((id) => scanOne(id, paths[id] || ''))).then((providers) => {
-      cached = providers;
-      cachedAt = now();
-      cachedCustomKey = customKey;
-      return providers;
-    });
-    inFlight = run;
-    inFlightKey = customKey;
+    const run = scanOne(id, customPath);
+    inFlight.set(id, { customPath, run });
     try {
-      return await run;
+      const result = await run;
+      if (inFlight.get(id)?.run === run) cached.set(id, { customPath, result, checkedAt: now() });
+      return result;
     } finally {
-      if (inFlight === run) {
-        inFlight = null;
-        inFlightKey = '';
-      }
+      if (inFlight.get(id)?.run === run) inFlight.delete(id);
     }
   }
 
-  const findReadyPath = (id) => (cached || []).find((item) => item.id === id && item.status === 'ready')?.executablePath || '';
+  function withModelCatalog(provider) {
+    if (provider.id !== 'codex' || provider.status !== 'ready') return provider;
+    // The picker needs the catalog. Readiness and billing only need the probe above.
+    if (!codexCatalogs.has(provider)) {
+      codexCatalogs.set(provider, codexModels(listCodexModels, provider.executablePath).then(models => ({ ...provider, models })));
+    }
+    return codexCatalogs.get(provider);
+  }
+
+  async function scan({ force = false, only } = {}) {
+    const providers = only ? ALL_CLI_PROVIDERS.filter((id) => id === only) : ALL_CLI_PROVIDERS;
+    const results = await Promise.all(providers.map((id) => scanCached(id, force)));
+    return only ? results : Promise.all(results.map(withModelCatalog));
+  }
+
+  const getCached = () => ALL_CLI_PROVIDERS.flatMap((id) => cached.has(id) ? [cached.get(id).result] : []);
+  const findReadyPath = (id) => {
+    const provider = cached.get(id)?.result;
+    return provider?.status === 'ready' ? provider.executablePath : '';
+  };
 
   return Object.freeze({
     scan,
-    getCached: () => cached || [],
+    getCached,
     findReadyPath,
     findReadyAgyPath: () => findReadyPath('agy'),
     findReadyCodexPath: () => findReadyPath('codex'),

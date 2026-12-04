@@ -1,6 +1,6 @@
 import { createHostHandler, jsonSafe, modelStatus } from '../../../lib/host.js';
 import { registerHostConcurrencyCap } from '../../../lib/generation-settings.js';
-import { DESKTOP_CAPABILITIES } from '../domain/contracts.js';
+import { DESKTOP_CAPABILITIES, SUPPORTED_CLI_PROVIDERS } from '../domain/contracts.js';
 import {
   OPENAI_PRESETS,
   applyConfigPatch,
@@ -92,9 +92,10 @@ function buildConfigResponse({ config, providers, configPath, configProblem = nu
 async function buildBindingView({ ctx, state, route, systemDrive, providerDiscovery, studyCliPath = '', studyNodePath = '' }) {
   const status = await modelStatus(ctx, route);
   // Only a codex model needs discovery here (how it is signed in decides what it costs), and the last scan answers it however old it is: this view
-  // is read at every start and after every folder change, which must not wait for the CLI each time. Only a process with no scan yet waits, once.
+  // is read at every start and after every folder change, which must not wait for the CLI each time. A cold read only checks Codex.
   const known = state.config.mode === 'codex' ? providerDiscovery.getCached() : [];
-  const providers = state.config.mode === 'codex' && !known.length ? await providerDiscovery.scan({ force: false }).catch(() => []) : known;
+  const providers = state.config.mode === 'codex' && !known.some((item) => item.id === 'codex')
+    ? await providerDiscovery.scan({ only: 'codex' }).catch(() => []) : known;
   return {
     root: state.library.root,
     // The folder that was asked for: the same as `root`, unless the library is the DSH plugin's `.dsh-study` inside it.
@@ -123,15 +124,18 @@ async function buildBindingView({ ctx, state, route, systemDrive, providerDiscov
 const langOf = (args) => (args?.uiLanguage === 'en' ? 'en' : 'zh');
 
 function createConfigHandlers({ configStore, providerDiscovery, completePort, getState, reloadState, studyCliPath = '', studyNodePath = '' }) {
-  const configReply = async (args, keyDropped) => {
-    const providers = await providerDiscovery.scan({ force: false });
+  const configReply = async (args, keyDropped, startup = false) => {
+    const mode = getState().config.mode;
+    const providers = startup && !SUPPORTED_CLI_PROVIDERS.includes(mode)
+      ? [] : await providerDiscovery.scan(startup ? { only: mode } : {});
     return buildConfigResponse({
       config: getState().config, providers, configPath: configStore.configPath,
       configProblem: getState().configProblem || null, keyDropped, language: langOf(args), studyCliPath, studyNodePath,
     });
   };
   return {
-    'desktop.config.get': (args) => configReply(args),
+    // Before the first library read, only the chosen CLI can affect model readiness. Settings still inventories every CLI.
+    'desktop.config.get': (args) => configReply(args, undefined, args?.startup === true),
     'desktop.providers.scan': async (args) => ({
       providers: localizeProviders(await providerDiscovery.scan({ force: args?.force === true }), langOf(args)),
     }),

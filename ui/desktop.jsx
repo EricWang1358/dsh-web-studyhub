@@ -85,54 +85,40 @@ function DesktopShell({ initialBoot = null, initialCrash = null, AppComponent = 
   useEffect(() => {
     if (initialBoot) return undefined;
     let active = true;
-    let connection = null;
+    let updateConnection = null;
     let cleanupLinks = () => {};
-    let unlistenRestart = () => {};
-    let unlistenCrash = () => {};
+    const unlisten = [];
 
-    const attachListeners = async () => {
-      const stopRestart = await listenTauriEvent('desktop-sidecar-restarted', (payload) => {
-        if (!active || !payload?.baseUrl) return;
-        if (connection) {
-          connection.update(payload);
-          setSidecarCrash(null);
-          return;
-        }
-        // If startup failed during the watchdog restart window, automatically re-bootstrap once the sidecar is back.
-        setBoot(EMPTY_BOOT);
-        setBootAttempt((attempt) => attempt + 1);
-      });
-      if (!active) {
-        stopRestart();
-        return;
-      }
-      unlistenRestart = stopRestart;
-
-      const stopCrash = await listenTauriEvent('desktop-sidecar-crashed', (payload) => {
-        if (!active) return;
-        setSidecarCrash({ detail: payload?.error ? errorMessage(payload.error) : '' });
-      });
-      if (!active) {
-        stopCrash();
-        return;
-      }
-      unlistenCrash = stopCrash;
+    const subscribe = (event, handler) => {
+      void listenTauriEvent(event, handler).then((stop) => {
+        if (active) unlisten.push(stop);
+        else stop();
+      }).catch(() => {});
     };
-
-    const listenersReady = attachListeners().catch(() => {});
+    subscribe('desktop-sidecar-restarted', (payload) => {
+      if (!active || !payload?.baseUrl) return;
+      setSidecarCrash(null);
+      if (updateConnection) updateConnection(payload);
+      else {
+        // The watchdog has replaced the sidecar. Discard any bootstrap or config reply still in transit.
+        active = false;
+        retryBoot();
+      }
+    });
+    subscribe('desktop-sidecar-crashed', (payload) => {
+      if (active) setSidecarCrash({ detail: payload?.error ? errorMessage(payload.error) : '' });
+    });
 
     loadBootstrapInfo()
       .then(async (info) => {
         if (!active) return;
-        await listenersReady;
-        if (!active) return;
-        connection = createSidecarConnection(info);
+        const connection = createSidecarConnection(info);
         const rpc = createDesktopCall(connection);
         const subscribeLibraryEvents = createDesktopEventSubscription({ connection });
         cleanupLinks = installExternalLinkHandler(rpc);
         let studyCliPath, studyNodePath;
         try {
-          const cfg = await rpc('desktop.config.get', {});
+          const cfg = await rpc('desktop.config.get', { startup: true });
           if (active) syncDesktopConcurrency(cfg?.effective);
           if (typeof cfg?.studyCliPath === 'string' && cfg.studyCliPath.trim()) {
             studyCliPath = cfg.studyCliPath.trim();
@@ -143,7 +129,10 @@ function DesktopShell({ initialBoot = null, initialCrash = null, AppComponent = 
         } catch {
           // Sidecar config probe is best-effort during bootstrap.
         }
-        if (active) setBoot({ status: 'ready', rpc, subscribeLibraryEvents, installFlavor: info.installFlavor, studyCliPath, studyNodePath, error: '' });
+        if (active) {
+          updateConnection = connection.update;
+          setBoot({ status: 'ready', rpc, subscribeLibraryEvents, installFlavor: info.installFlavor, studyCliPath, studyNodePath, error: '' });
+        }
       })
       .catch((failure) => {
         if (!active) return;
@@ -154,10 +143,9 @@ function DesktopShell({ initialBoot = null, initialCrash = null, AppComponent = 
     return () => {
       active = false;
       cleanupLinks();
-      unlistenRestart();
-      unlistenCrash();
+      for (const stop of unlisten) stop();
     };
-  }, [bootAttempt, initialBoot]);
+  }, [bootAttempt, initialBoot, retryBoot]);
 
   const host = useMemo(
     () => createDesktopHost(boot.rpc, concurrency, boot.subscribeLibraryEvents, { installFlavor: boot.installFlavor, studyCliPath: boot.studyCliPath, studyNodePath: boot.studyNodePath }),

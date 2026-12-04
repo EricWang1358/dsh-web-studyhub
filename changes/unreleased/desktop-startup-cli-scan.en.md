@@ -1,0 +1,1 @@
+- **StudyHub Desktop opens without waiting for unrelated local CLI checks.** Startup checks the selected CLI when you use one. It skips CLI checks when you use an API key. Open Library & model to discover all local CLIs and load the Codex model list. Not verified: startup time on an existing installed Desktop with a real library and credentials.
