@@ -222,6 +222,19 @@ function readCustomPathFor(getCustomPath, id) {
   return getCustomPath(id) || '';
 }
 
+function pathsMatchCache(paths, prevPaths, providers) {
+  for (const id of SUPPORTED_CLI_PROVIDERS) {
+    const nextPath = paths[id] || '';
+    const prevPath = prevPaths[id] || '';
+    if (nextPath === prevPath) continue;
+    if (nextPath && Array.isArray(providers) && providers.some((item) => item.id === id && item.executablePath === nextPath)) {
+      continue;
+    }
+    return false;
+  }
+  return true;
+}
+
 /**
  * Orchestrate local CLI provider discovery with TTL caching.
  * Depends only on injected ports (no direct fs or child_process imports).
@@ -238,7 +251,13 @@ export function createProviderDiscovery({
 }) {
   let cached = null;
   let cachedAt = 0;
-  let cachedCustomKey = '';
+  let cachedPaths = { agy: '', codex: '' };
+  let scanSeq = 0;
+  let inFlight = null;
+  let inFlightKey = '';
+
+  const readPaths = () => ({ agy: readCustomPathFor(getCustomPath, 'agy'), codex: readCustomPathFor(getCustomPath, 'codex') });
+  const isFresh = (paths) => cached !== null && pathsMatchCache(paths, cachedPaths, cached) && now() - cachedAt < ttlMs;
 
   async function scanOne(id, customPath) {
     const supported = SUPPORTED_CLI_PROVIDERS.includes(id);
@@ -249,46 +268,36 @@ export function createProviderDiscovery({
     return probeComingSoonProvider({ id, candidates, probeVersion });
   }
 
-  let inFlight = null;
-  let inFlightKey = '';
+  function getCacheState() {
+    if (cached === null) return { providers: [], hasScanned: false, fresh: false, state: 'unscanned', scanning: inFlight !== null, scannedAt: 0 };
+    const fresh = isFresh(readPaths());
+    return { providers: cached, hasScanned: true, fresh, state: fresh ? 'fresh' : 'stale', scanning: inFlight !== null, scannedAt: cachedAt };
+  }
 
   async function scan({ force = false } = {}) {
-    const paths = {
-      agy: readCustomPathFor(getCustomPath, 'agy'),
-      codex: readCustomPathFor(getCustomPath, 'codex'),
-    };
+    const paths = readPaths();
     const customKey = `${paths.agy}\0${paths.codex}`;
-    const cacheValid = !force
-      && cached !== null
-      && customKey === cachedCustomKey
-      && now() - cachedAt < ttlMs;
-    if (cacheValid) return cached;
-    if (!force && inFlight && inFlightKey === customKey) return inFlight;
+    if (!force && isFresh(paths)) return cached;
+    if (inFlight && inFlightKey === customKey) return inFlight;
+    const seq = ++scanSeq;
     const run = Promise.all(ALL_CLI_PROVIDERS.map((id) => scanOne(id, paths[id] || ''))).then((providers) => {
-      cached = providers;
-      cachedAt = now();
-      cachedCustomKey = customKey;
+      if (seq === scanSeq) {
+        cached = providers;
+        cachedAt = now();
+        cachedPaths = { ...paths };
+      }
       return providers;
     });
     inFlight = run;
     inFlightKey = customKey;
-    try {
-      return await run;
-    } finally {
-      if (inFlight === run) {
-        inFlight = null;
-        inFlightKey = '';
-      }
+    try { return await run; } finally {
+      if (inFlight === run) { inFlight = null; inFlightKey = ''; }
     }
   }
 
   const findReadyPath = (id) => (cached || []).find((item) => item.id === id && item.status === 'ready')?.executablePath || '';
-
   return Object.freeze({
-    scan,
-    getCached: () => cached || [],
-    findReadyPath,
-    findReadyAgyPath: () => findReadyPath('agy'),
-    findReadyCodexPath: () => findReadyPath('codex'),
+    scan, getCached: () => cached || [], getCacheState, findReadyPath,
+    findReadyAgyPath: () => findReadyPath('agy'), findReadyCodexPath: () => findReadyPath('codex'),
   });
 }

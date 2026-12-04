@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { ui, uiFormat } from '../i18n.js';
-import { Badge, Button, CopyErrorDiagnostics, Field, Hint, Icon, InlineMessage, ProviderCard, SegmentedControl, Select, TextArea, TextInput } from '../components/index.js';
+import { Badge, Button, CopyErrorDiagnostics, Field, Hint, InlineMessage, ProviderCard, SegmentedControl, Select, TextArea, TextInput } from '../components/index.js';
+import { CliRefreshFeedback, CliScanFeedback, QuietCliStrip, ScanningCliCard, cliActivateLabel } from './cli-scan-feedback.jsx';
 import AgyPrewarmField from './AgyPrewarmField.jsx';
 import { cliDraftOf, cliDraftState } from './cli-draft.js';
 
@@ -118,24 +119,24 @@ function CliTestResult({ test }) {
   );
 }
 
-function CliActionBar({ providerId, active, dirty, working, onActivate, onTest, onRescan }) {
+function CliActionBar({ providerId, active, dirty, working, scanning = false, onActivate, onTest, onRescan }) {
   const locked = Boolean(working);
   const saveTag = `save-${providerId}`;
   const testTag = `test-${providerId}`;
-  const activateLabel = !active
-    ? uiFormat('一键启用本机 {0}', [providerId])
-    : dirty ? uiFormat('保存 {0} 设置', [providerId]) : uiFormat('已启用本机 {0}', [providerId]);
+  const saving = working === saveTag;
+  const activateLabel = cliActivateLabel({ providerId, active, dirty, saving });
+  const rescanBusy = working === 'scan' || scanning;
   return (
     <div className="desktop-model__actions">
-      <Button variant={active && !dirty ? 'secondary' : 'primary'} busy={working === saveTag}
+      <Button variant={active && !dirty ? 'secondary' : 'primary'} busy={saving}
         disabled={active && !dirty}
-        lock={locked && working !== saveTag} onClick={onActivate}>
+        lock={locked && !saving} onClick={onActivate}>
         {activateLabel}
       </Button>
       <Button variant="secondary" busy={working === testTag} lock={locked && working !== testTag} onClick={onTest}>
         {ui('测试连通')}
       </Button>
-      <Button variant="quiet" busy={working === 'scan'} lock={locked && working !== 'scan'} onClick={onRescan}>
+      <Button variant="quiet" busy={rescanBusy} lock={locked && working !== 'scan'} onClick={onRescan}>
         {ui('重新扫描')}
       </Button>
     </div>
@@ -245,7 +246,7 @@ function ReadyCliFooter({ compact, otherProviders }) {
   );
 }
 
-function ReadyCliCard({ readyProviders, otherProviders, mode, configs, actions, working, compact }) {
+function ReadyCliCard({ readyProviders, otherProviders, mode, configs, actions, working, compact, scanState, refreshState, onRetryRefresh }) {
   const [selectedId, setSelectedId] = useState(() => pickSelectedProvider(readyProviders, mode, mode).id);
   const [drafts, setDrafts] = useState(() => initialDrafts(configs));
   const [testResults, setTestResults] = useState({});
@@ -284,7 +285,10 @@ function ReadyCliCard({ readyProviders, otherProviders, mode, configs, actions, 
         onSelect={setSelectedId} locked={Boolean(working)} />
       {!compact && <CliControls provider={selected} draft={draft} setDraft={setDraft} locked={Boolean(working)} />}
       <CliActionBar providerId={selected.id} active={active} dirty={dirty} working={working}
+        scanning={scanState?.status === 'scanning'}
         onActivate={activate} onTest={testCli} onRescan={actions.scan} />
+      <CliRefreshFeedback refreshState={refreshState} onRetryRefresh={onRetryRefresh} />
+      <CliScanFeedback scanState={scanState} onRescan={actions.scan} />
       <CliTestResult test={testResults[selected.id]} />
       {!compact && <CliChatRow key={selected.id} provider={selected} working={working} openCli={actions.openCli} />}
       <ReadyCliFooter compact={compact} otherProviders={otherProviders} />
@@ -292,39 +296,27 @@ function ReadyCliCard({ readyProviders, otherProviders, mode, configs, actions, 
   );
 }
 
-function QuietCliStrip({ providers, onRescan, working }) {
-  const [open, setOpen] = useState(false);
-  const locked = Boolean(working);
-  return (
-    <details className="desktop-cli-strip" data-desktop-cli-card="quiet" open={open}
-      onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary className="desktop-cli-strip__summary">
-        <Icon className={open ? 'desktop-cli-strip__chevron is-open' : 'desktop-cli-strip__chevron'} name="chevron" size={14} />
-        <span>{ui('本机 CLI（agy / codex）：暂未检测到可直接使用的本机 CLI')}</span>
-        <span className="desktop-cli-strip__toggle">{open ? ui('收起') : ui('查看状态')}</span>
-      </summary>
-      <div className="desktop-cli-strip__body">
-        {providers.map((item) => <ProviderStatusRow key={item.id} provider={item} />)}
-        <div className="desktop-model__actions">
-          <Button size="sm" variant="secondary" busy={working === 'scan'} lock={locked && working !== 'scan'} onClick={onRescan}>
-            {ui('重新扫描本机 CLI')}
-          </Button>
-        </div>
-      </div>
-    </details>
-  );
-}
-
-/** Local CLI section: primary card at top when 1+ ready supported CLIs exist, quiet collapsible strip otherwise. */
-export default function DesktopCliCard({ providers = [], mode, agy, codex, actions, working, compact = false }) {
+/** Local CLI section: primary card at top when 1+ ready supported CLIs exist, scanning card during cold discovery, quiet collapsible strip otherwise. */
+export default function DesktopCliCard({
+  providers = [], mode, agy, codex, actions, working, compact = false,
+  scanState = null, refreshState = null, onRetryRefresh = null,
+}) {
   const readyProviders = providers.filter((item) => item.supported && item.status === 'ready');
   if (readyProviders.length > 0) {
     const readyIds = new Set(readyProviders.map((item) => item.id));
     const others = providers.filter((item) => !readyIds.has(item.id));
     return (
       <ReadyCliCard readyProviders={readyProviders} otherProviders={others} mode={mode}
-        configs={cliConfigMap({ agy, codex })} actions={actions} working={working} compact={compact} />
+        configs={cliConfigMap({ agy, codex })} actions={actions} working={working} compact={compact}
+        scanState={scanState} refreshState={refreshState} onRetryRefresh={onRetryRefresh} />
     );
   }
-  return <QuietCliStrip providers={providers} onRescan={actions.scan} working={working} />;
+  if (providers.length === 0 && scanState?.status === 'scanning') {
+    return <ScanningCliCard mode={mode} refreshState={refreshState} onRetryRefresh={onRetryRefresh} />;
+  }
+  return (
+    <QuietCliStrip providers={providers} onRescan={actions.scan} working={working}
+      scanState={scanState} refreshState={refreshState} onRetryRefresh={onRetryRefresh}
+      renderRow={(item) => <ProviderStatusRow key={item.id} provider={item} />} />
+  );
 }
