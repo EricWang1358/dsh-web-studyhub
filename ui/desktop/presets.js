@@ -1,5 +1,6 @@
-/* Domestic-direct OpenAI-compatible presets for StudyHub Desktop (any OpenAI-compatible
-   endpoint also works via custom). Pure data: Chinese source copy translated via ui() at render. */
+import { isOpenCodeGoBaseUrl, OPENCODE_GO_PRESET } from '../../packages/studyhub-desktop/domain/opencode-policy.js';
+
+/* The desktop setup form adds localized guidance to its OpenAI-compatible presets. */
 export const MODEL_PRESETS = Object.freeze([
   Object.freeze({
     id: 'zhipu',
@@ -34,11 +35,19 @@ export const MODEL_PRESETS = Object.freeze([
       { text: '在「API keys」页创建一个密钥并复制', href: 'https://platform.deepseek.com/api_keys' },
     ]),
   }),
+  Object.freeze({
+    ...OPENCODE_GO_PRESET,
+    model: OPENCODE_GO_PRESET.defaultModel,
+    steps: Object.freeze([
+      { text: '打开 OpenCode Console，创建有 Go 订阅权限的 API Key', href: 'https://opencode.ai/console' },
+    ]),
+  }),
 ]);
 
 /** Find the preset matching a baseUrl (ignoring trailing slashes), or 'custom'. */
 export function presetOf(baseUrl) {
-  const normalized = String(baseUrl || '').replace(/\/+$/, '');
+  if (isOpenCodeGoBaseUrl(baseUrl)) return OPENCODE_GO_PRESET.id;
+  const normalized = String(baseUrl || '').trim().replace(/\/+$/, '');
   return MODEL_PRESETS.find((preset) => preset.baseUrl === normalized)?.id || 'custom';
 }
 

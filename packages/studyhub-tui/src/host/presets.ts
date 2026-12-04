@@ -100,6 +100,16 @@ export const TUI_OPENAI_PRESETS: readonly TuiOpenAiPreset[] = Object.freeze([
     keyUrl: 'https://platform.moonshot.cn/console/api-keys',
   }),
   preset({
+    id: 'opencode-go',
+    name: 'OpenCode Go',
+    nameEn: 'OpenCode Go',
+    baseUrl: 'https://opencode.ai/inference/go/openai/v1',
+    defaultModel: 'hy4-flash',
+    models: ['hy4-flash'],
+    envKeys: [],
+    keyUrl: 'https://opencode.ai/console',
+  }),
+  preset({
     id: 'custom',
     name: '自定义 Custom',
     nameEn: 'Custom',
@@ -150,11 +160,14 @@ export function isUsableApiKey(value: unknown): boolean {
   return typeof value === 'string' && /^[\x21-\x7e]{1,512}$/.test(value.trim());
 }
 
-/** The preset whose base URL has the same origin as `baseUrl` (never `custom`). */
+/** Match the Go plan by endpoint and the other presets by origin. */
 export function matchPresetByBaseUrl(baseUrl: string): TuiOpenAiPreset | undefined {
-  const origin = originOf(baseUrl);
+  const url = normalizeBaseUrlText(baseUrl);
+  const go = findPreset('opencode-go');
+  if (url === go?.baseUrl) return go;
+  const origin = originOf(url);
   if (!origin) return undefined;
-  return TUI_OPENAI_PRESETS.find((item) => item.baseUrl && originOf(item.baseUrl) === origin);
+  return TUI_OPENAI_PRESETS.find((item) => item !== go && item.baseUrl && originOf(item.baseUrl) === origin);
 }
 
 export interface EnvProviderDetection {

@@ -12,7 +12,7 @@ import { createCodexCompleteAdapter, probeCodexAuth, probeCodexModels } from '..
 import { listCandidatePaths } from '../adapters/cli/candidate-paths.mjs';
 import { createProcessRunner } from '../adapters/cli/process-runner.mjs';
 import { startLocalServer } from '../adapters/http/local-server.mjs';
-import { createOpenAiCompleteAdapter } from '../adapters/http/openai-adapter.mjs';
+import { createOpenAiCompleteAdapter, listOpenAiModels } from '../adapters/http/openai-adapter.mjs';
 import { openExternalUrl } from '../adapters/os/open-external.mjs';
 import { openCliTerminal } from '../adapters/os/open-terminal.mjs';
 import { createRetrievalRuntimePorts } from '../adapters/retrieval/runtime-ports.mjs';
@@ -150,6 +150,7 @@ function buildSidecarHostOptions(opts) {
     configStore: opts.configStore,
     providerDiscovery: opts.providerDiscovery,
     openaiComplete: (config, callOpts) => createOpenAiCompleteAdapter(config, callOpts),
+    openaiModels: listOpenAiModels,
     agyComplete: (config, callOpts) => createAgyCompleteAdapter(config, { ...callOpts, runner: opts.runner, warm: callOpts?.fresh ? null : opts.agyWarm }),
     codexComplete: (config, callOpts) => createCodexCompleteAdapter(config, { ...callOpts, runner: opts.runner }),
     jobExecutor: opts.jobExecutor,

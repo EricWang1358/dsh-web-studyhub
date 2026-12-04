@@ -183,6 +183,7 @@ export interface HostClient {
     prompt: string;
     /** Optional true multi-turn message history (#1445). When provided, OpenAI-compatible routes send it natively. */
     messages?: readonly ChatMessage[];
+    conversationId?: string;
     signal?: AbortSignal;
     onChunk?: (delta: string) => void;
     onReasoning?: (chars: number) => void;

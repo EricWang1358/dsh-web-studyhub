@@ -134,10 +134,16 @@ export interface DesktopHost {
   readonly library: LibraryState;
 }
 
+type OpenAiModelLister = (
+  config: { baseUrl: string; apiKey?: string },
+  options: { language: 'zh' | 'en'; signal?: AbortSignal; fetch?: typeof fetch },
+) => Promise<Array<{ id: string; name: string }>>;
+
 export interface CreateDesktopHostDeps {
   configStore: DesktopConfigStore;
   providerDiscovery: ProviderDiscovery;
   openaiComplete: (config: unknown, opts?: unknown) => CompleteFn | undefined;
+  openaiModels?: OpenAiModelLister;
   agyComplete: (config: unknown, opts?: unknown) => CompleteFn | undefined;
   codexComplete?: ((config: unknown, opts?: unknown) => CompleteFn | undefined) | null;
   jobExecutor: JobExecutor;
@@ -179,6 +185,7 @@ export interface DesktopDeps {
   createAgyCompleteAdapter(config: unknown, opts: { runner: ProcessRunner; timeoutMs?: number; language?: 'zh' | 'en' }): CompleteFn | undefined;
   createCodexCompleteAdapter(config: unknown, opts: { runner: ProcessRunner; timeoutMs?: number; language?: 'zh' | 'en' }): CompleteFn | undefined;
   createOpenAiCompleteAdapter(config: unknown, opts?: { fetch?: typeof fetch; timeoutMs?: number; language?: 'zh' | 'en' }): CompleteFn | undefined;
+  listOpenAiModels?: OpenAiModelLister;
   probeAgyModels(runner: ProcessRunner, executablePath: string): Promise<unknown>;
   probeCliVersion(runner: ProcessRunner, executablePath: string): Promise<unknown>;
   probeCodexAuth(runner: ProcessRunner, executablePath: string): Promise<unknown>;
@@ -261,6 +268,7 @@ export function loadDesktopDeps(): Promise<DesktopDeps> {
       createProcessRunner: runnerMod.createProcessRunner,
       spawnDetached: runnerMod.spawnDetached,
       createOpenAiCompleteAdapter: openaiMod.createOpenAiCompleteAdapter,
+      ...(typeof openaiMod.listOpenAiModels === 'function' ? { listOpenAiModels: openaiMod.listOpenAiModels } : {}),
       createInProcessJobExecutor: jobsMod.createInProcessJobExecutor,
       createConfigStore: storeMod.createConfigStore,
       createDesktopLibraryEvents: watcherMod.createDesktopLibraryEvents,

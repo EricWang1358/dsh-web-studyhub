@@ -1,5 +1,10 @@
 {
   "智谱 GLM": "Zhipu GLM",
+  "打开 OpenCode Console，创建有 Go 订阅权限的 API Key": "Open OpenCode Console and create an API key for a workspace with Go access.",
+  "拉取模型列表": "Fetch model list",
+  "接口没有返回模型，可以手动填写模型名。": "The endpoint returned no models. You can enter a model name manually.",
+  "从列表选择模型": "Choose a model from the list",
+  "按模型名或 ID 搜索": "Search by model name or ID",
   "OpenAI 兼容接口": "OpenAI-compatible",
   "先确认学习库放在哪": "Confirm where your library lives",
   "资料、题组和复习记录都存在这个文件夹：": "Your materials, decks and review records are all kept in this folder:",

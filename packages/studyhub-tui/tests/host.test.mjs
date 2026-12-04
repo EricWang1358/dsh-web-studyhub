@@ -107,7 +107,7 @@ async function settle(ms = 50) {
 describe('presets & env detection', () => {
   test('exposes the DSH-TUI preset set, desktop-compatible ids first-class', () => {
     const ids = H.TUI_OPENAI_PRESETS.map((p) => p.id);
-    assert.deepEqual(ids, ['deepseek', 'openai', 'siliconflow', 'zhipu', 'openrouter', 'groq', 'moonshot', 'custom']);
+    assert.deepEqual(ids, ['deepseek', 'openai', 'siliconflow', 'zhipu', 'openrouter', 'groq', 'moonshot', 'opencode-go', 'custom']);
     for (const p of H.TUI_OPENAI_PRESETS) {
       if (p.id === 'custom') continue;
       assert.ok(H.isUsableBaseUrl(p.baseUrl), `${p.id} base URL`);
@@ -383,7 +383,7 @@ describe('createTuiHost with injectedComplete', () => {
     assert.equal(saved.value.openai.keyLast4, '1234');
     assert.equal('apiKey' in saved.value.openai, false);
     assert.equal(saved.value.libraryRoot, box.libraryRoot);
-    assert.equal(saved.value.presets.length, 8);
+    assert.equal(saved.value.presets.length, H.TUI_OPENAI_PRESETS.length);
     assert.ok(Array.isArray(saved.value.providers));
     assert.ok(events.some((e) => e.type === H.TUI_CONFIG_CHANGED_EVENT && e.reason === 'desktop.config.save'));
     off();
@@ -487,6 +487,105 @@ describe('createTuiHost with injectedComplete', () => {
 
 // ---------------------------------------------------------------------------------------------
 
+
+test('OpenAI catalog fetch uses draft credentials without saving or probing a CLI', { timeout: 10_000 }, async (t) => {
+  const box = await sandbox('openai-models');
+  const baseUrl = 'https://opencode.ai/inference/openai/v1';
+  const savedKey = 'sk-saved-test-model-key';
+  const draftKey = 'sk-draft-test-model-key';
+  await mkdir(join(box.env.DSH_HOME, 'study'), { recursive: true });
+  await writeFile(box.configPath, JSON.stringify({ mode: 'openai', openai: { providerId: 'custom', baseUrl, model: 'old-model', apiKey: savedKey } }));
+  const configBefore = await readFile(box.configPath, 'utf8');
+  const providerDiscovery = fakeDiscovery();
+  const requests = [];
+  const pendingRequest = Promise.withResolvers();
+  const host = await H.createTuiHost({
+    launchExternal: recordLaunch,
+    env: box.env,
+    home: box.home,
+    libraryRoot: box.libraryRoot,
+    providerDiscovery,
+    skipAutoProbe: true,
+    async fetch(url, options) {
+      requests.push({ url, method: options.method, key: options.headers.authorization, redirect: options.redirect });
+      if (url.includes('slow')) {
+        pendingRequest.resolve(options.signal);
+        options.signal.throwIfAborted();
+        return new Promise((resolve, reject) => {
+          options.signal.addEventListener('abort', () => reject(options.signal.reason), { once: true });
+        });
+      }
+      return Response.json({ data: [{ id: 'new-model', name: 'New Model' }, { id: 'new-model' }] });
+    },
+  });
+  t.after(() => host.dispose());
+  const list = (openai, signal) => host.call('desktop.openai.models', { openai, signal });
+  const goUrl = 'https://opencode.ai/inference/go/openai/v1';
+  assert.deepEqual(await list({ baseUrl: baseUrl + '/' }), {
+    ok: true, value: { models: [{ id: 'new-model', name: 'New Model' }] },
+  });
+  assert.equal((await list({ baseUrl: goUrl })).ok, true);
+  assert.equal((await list({ baseUrl: goUrl, apiKey: draftKey })).ok, true);
+  assert.deepEqual(requests, [
+    { url: 'https://opencode.ai/inference/v1/models', method: 'GET', key: 'Bearer ' + savedKey, redirect: 'error' },
+    { url: 'https://opencode.ai/inference/go/v1/models', method: 'GET', key: undefined, redirect: 'error' },
+    { url: 'https://opencode.ai/inference/go/v1/models', method: 'GET', key: 'Bearer ' + draftKey, redirect: 'error' },
+  ]);
+  const controller = new AbortController();
+  const pending = list({ baseUrl: 'https://slow.example/v1' }, controller.signal);
+  const signal = await pendingRequest.promise;
+  controller.abort();
+  assert.equal(signal.aborted, true);
+  assert.equal((await pending).ok, false);
+  assert.equal(await readFile(box.configPath, 'utf8'), configBefore);
+  assert.equal(providerDiscovery.scans, 0);
+});
+
+test('a Go route keeps its key and uses a stable StudyHub session on connection test and chat', async (t) => {
+  const box = await sandbox('opencode-go', { DEEPSEEK_API_KEY: 'sk-deepseek-test-env-only' });
+  const baseUrl = 'https://opencode.ai/inference/go/openai/v1';
+  const openai = { providerId: 'custom', baseUrl, model: 'hy4-flash' };
+  await mkdir(join(box.env.DSH_HOME, 'study'), { recursive: true });
+  await writeFile(box.configPath, JSON.stringify({ mode: 'openai', openai }));
+  const requests = [];
+  const host = await H.createTuiHost({
+    launchExternal: recordLaunch, env: box.env, home: box.home, libraryRoot: box.libraryRoot,
+    providerDiscovery: fakeDiscovery({ agyReady: false }), skipAutoProbe: true,
+    async fetch(url, init) {
+      requests.push({ url, headers: init.headers, redirect: init.redirect });
+      if (init.method === 'GET') return Response.json({ data: [] });
+      return Response.json({ choices: [{ message: { content: 'OK' }, finish_reason: 'stop' }] });
+    },
+  });
+  t.after(() => host.dispose());
+  assert.equal(host.getConfig().openai.hasKey, false);
+  assert.equal(host.getConfig().keyFromEnv, false);
+  assert.equal((await host.call('desktop.openai.models', { openai: { baseUrl } })).ok, true);
+  assert.equal(requests[0].headers.authorization, undefined);
+
+  const apiKey = 'oc_saved_go_test_key';
+  const saved = await host.call('desktop.config.save', { mode: 'openai', openai: { ...openai, apiKey } });
+  assert.equal(saved.ok, true, saved.error?.message);
+  assert.equal(saved.value.openai.hasKey, true);
+  assert.equal(saved.value.keyFromEnv, false);
+  assert.equal(JSON.parse(await readFile(box.configPath, 'utf8')).openai.apiKey, apiKey);
+  const tested = await host.call('desktop.config.test');
+  assert.equal(tested.value.ok, true, tested.value.message);
+
+  const id = 'c3f32fe2-71b3-4aa3-86ce-929287a52ba7';
+  for (const prompt of ['first turn', 'second turn']) {
+    assert.equal(await host.streamComplete({ system: 'Study networking', prompt, conversationId: id }), 'OK');
+  }
+  for (const req of requests.slice(1)) {
+    assert.equal(req.url, baseUrl + '/chat/completions');
+    assert.equal(req.headers.authorization, 'Bearer ' + apiKey);
+    assert.equal(req.headers['user-agent'], 'StudyHub');
+    assert.equal(req.redirect, 'error');
+  }
+  assert.match(requests[1].headers['x-opencode-session'], /^ses_[a-f0-9-]{36}$/);
+  assert.equal(requests[2].headers['x-opencode-session'], 'ses_' + id);
+  assert.equal(requests[3].headers['x-opencode-session'], 'ses_' + id);
+});
 
 for (const stage of ['--version', 'models']) {
   test('dispose joins the Settings provider probe during ' + stage, { timeout: 5_000 }, async (t) => {

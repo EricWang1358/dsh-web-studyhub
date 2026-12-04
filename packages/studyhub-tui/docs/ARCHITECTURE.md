@@ -57,9 +57,10 @@ packages/studyhub-tui/
   - Backend `card.followup` intentionally remains a **non-streaming** request-response JSON action (optional backend streaming for `card.followup` in #1354 D7 is explicitly **not implemented** / Won't-Do): `card.followup` sends full `answer`/`explanation` (`followupSource(card)`), validates strict `{question, answer}` JSON with retry, checks card-digest conflicts, auto-persists into `card.followups`, and optionally queues coach prep — a fundamentally different contract from pre-reveal, opt-in-save live TUI streaming. Verified by `tests/d7-card-followup-boundary.test.mjs`.
 - **Primary engine (`agy` CLI)**:
   - On first launch without an existing config, background `autoProbe` probes local `agy`, selects `mode: 'agy'` automatically, picks a default model, and supports `agy models` discovery, effort levels, and streaming output.
-- **Secondary engine (8 OpenAI-compatible presets)**:
-  - `src/host/presets.ts` defines 8 presets (`deepseek`, `openai`, `siliconflow`, `zhipu`, `openrouter`, `groq`, `moonshot`, `custom`) matching `studyhub-desktop` IDs.
-  - Environment API keys (`DEEPSEEK_API_KEY`, `OPENAI_API_KEY`, etc.) are applied as an in-memory overlay only and never persisted to `desktop.json`.
+- **Secondary engine (OpenAI-compatible APIs)**
+  - `src/host/presets.ts` defines terminal presets, including OpenCode Go and Custom. Model settings requests the provider catalog through the desktop host and applies a selection to the draft.
+  - The HTTP adapter adds the session header for the official OpenCode Go Chat Completions endpoint.
+  - The host scopes its in-memory environment key overlay to the matching Base URL. The existing settings action persists user-entered keys.
 - **Zero-`zod` strict runtime parsers (`src/host/tui-prefs.ts`, `src/views/board/board-store.ts`)**:
   - `src/host/tui-prefs.ts` implements a zero-dependency field-level parser (`TuiPreferencesSchema.safeParse` + `parseTuiPreferences`) that catches corrupt, truncated, or non-object `tui.json`, falls back cleanly to frozen `DEFAULT_TUI_PREFERENCES`, and serializes writes atomically.
   - `src/views/board/board-store.ts` replaces `zod` with strict zero-dependency field-level validation (`BoardCard`, `FocusStats`, `MAX_DELETED_UPSTREAM_IDS = 500` tombstones) for `tui-board.json`, yielding `0` `zod` static or dynamic imports across all `dist/*.mjs` chunks (`tests/perf-budget.test.mjs`).

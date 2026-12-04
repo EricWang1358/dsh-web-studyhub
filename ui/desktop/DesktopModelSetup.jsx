@@ -61,6 +61,7 @@ export function createDesktopConfigActions({
     saveOpenAiEndpoint: (openai) => runAction('save-openai', async () => applyConfig(await call('desktop.config.save', { mode: 'openai', openai }))),
     saveOpenAi: (openai) => runAction('save-openai', async () => applyConfig(await call('desktop.config.save', { mode: 'openai', openai })), { rethrow: true }),
     testOpenAi: (openai) => { setError(''); return call('desktop.config.test', { mode: 'openai', openai }); },
+    listOpenAiModels: (openai) => call('desktop.openai.models', { openai }),
     openCli: (providerId) => runAction(`open-${providerId}`, async () => {
       const note = await copyCliOpening(cliPaths, clipboard);
       const opened = await call('desktop.cli.open', { provider: providerId });

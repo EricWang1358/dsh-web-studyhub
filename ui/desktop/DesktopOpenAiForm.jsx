@@ -2,6 +2,9 @@ import React, { useState } from 'react';
 import { ui, uiFormat } from '../i18n.js';
 import { Badge, Button, Field, Hint, InlineMessage, ProviderCard, SecretKeyForm, Select, StepList, TextInput } from '../components/index.js';
 import { MODEL_PRESETS, presetById, presetOf } from './presets.js';
+import DesktopModelCatalog from './DesktopModelCatalog.jsx';
+
+const normalizeEndpoint = (value) => String(value ?? '').trim().replace(/\/+$/, '');
 
 const RESULT_TEXT = (result) => {
   if (result?.ok) {
@@ -24,10 +27,10 @@ function providerOptions() {
   ];
 }
 
-function EndpointFields({ preset, chosen, draft, setDraft, hasKey }) {
+function EndpointFields({ preset, chosen, draft, changeUrl, changeModel, savedConfig }) {
   const urlHints = [
     preset === 'custom' ? ui('服务商文档里的 OpenAI 兼容地址，通常以 /v1 结尾') : '',
-    hasKey ? ui('换成另一个服务商的地址时，请重新粘贴对应服务商的 API Key。') : '',
+    savedConfig?.hasKey ? ui('换成另一个服务商的地址时，请重新粘贴对应服务商的 API Key。') : '',
   ].filter(Boolean).join(' ');
 
   return (
@@ -35,11 +38,11 @@ function EndpointFields({ preset, chosen, draft, setDraft, hasKey }) {
       {chosen && <StepList steps={chosen.steps.map((step) => ({ text: ui(step.text), href: step.href }))} />}
       <Field label={ui('接口地址')} width="full" hint={urlHints || undefined}>
         <TextInput value={draft.baseUrl} spellCheck={false} placeholder="https://…/v1"
-          onChange={(event) => setDraft({ ...draft, baseUrl: event.target.value })} />
+          onChange={(event) => changeUrl(event.target.value)} />
       </Field>
       <Field label={ui('模型')} width="full" hint={ui('模型名以服务商页面为准，可以改成你想用的')}>
         <TextInput value={draft.model} spellCheck={false}
-          onChange={(event) => setDraft({ ...draft, model: event.target.value })} />
+          onChange={(event) => changeModel(event.target.value)} />
       </Field>
     </>
   );
@@ -57,7 +60,7 @@ function openAiStatus({ ready, hasKey, chosen, openai }) {
 function OpenAiBadges({ chosen, active, hasKey }) {
   return (
     <>
-      {chosen && <Badge size="sm" tone="success">{ui(chosen.badge)}</Badge>}
+      {chosen?.badge && <Badge size="sm" tone="success">{ui(chosen.badge)}</Badge>}
       {active && hasKey && <Badge size="sm" tone="info">{ui('当前已启用')}</Badge>}
     </>
   );
@@ -67,40 +70,56 @@ function isOpenAiDirty(draft, openai) {
   return draft.baseUrl !== (openai?.baseUrl || '') || draft.model !== (openai?.model || '');
 }
 
+function savedKeyMatchesEndpoint(openai, baseUrl) {
+  return Boolean(openai?.hasKey && openai.baseUrl && normalizeEndpoint(baseUrl) === normalizeEndpoint(openai.baseUrl));
+}
+
 function deriveOpenAiModel(draft, openai, active) {
   const preset = presetOf(draft.baseUrl);
   const chosen = presetById(preset);
-  const hasKey = Boolean(openai?.hasKey);
+  const savedWithEndpoint = savedKeyMatchesEndpoint(openai, draft.baseUrl);
   const dirty = isOpenAiDirty(draft, openai);
   const baseUrl = draft.baseUrl.trim();
   const model = draft.model.trim();
   const incomplete = !baseUrl || !model;
-  const ready = Boolean(active && hasKey && openai?.baseUrl && openai?.model);
-  const savedKey = { set: hasKey, hint: openai?.keyLast4 ? `…${openai.keyLast4}` : '' };
+  const ready = Boolean(active && openai?.hasKey && openai.baseUrl && openai.model);
+  const savedKey = { set: savedWithEndpoint, hint: openai?.keyLast4 ? `…${openai.keyLast4}` : '' };
   return {
     preset,
     chosen,
-    hasKey,
+    hasKey: savedWithEndpoint,
+    savedProvider: presetById(presetOf(openai?.baseUrl)),
     dirty,
     incomplete,
     ready,
     savedKey,
-    showSaveActions: hasKey && (dirty || !active),
+    showSaveActions: savedWithEndpoint && (dirty || !active),
     payload: { providerId: preset, baseUrl, model },
   };
 }
 
-/** OpenAI-compatible API Key setup card with domestic direct presets (智谱 / 硅基流动 / DeepSeek / 自定义). */
+/** OpenAI-compatible model setup and credential form. */
 export default function DesktopOpenAiForm({ openai, active, actions, working, compact = false }) {
   const [draft, setDraft] = useState(() => initialOpenAiDraft(openai));
+  const [keyDraft, setKeyDraft] = useState('');
+  const [catalogRevision, setCatalogRevision] = useState(0);
   const state = deriveOpenAiModel(draft, openai, active);
+  const clearCatalog = () => setCatalogRevision((revision) => revision + 1);
+  const changeKey = (key) => { setKeyDraft(key); clearCatalog(); };
+  const changeModel = (model) => setDraft((current) => ({ ...current, model }));
+  const changeDraft = (next) => {
+    if (normalizeEndpoint(next.baseUrl) !== normalizeEndpoint(draft.baseUrl)) {
+      changeKey('');
+    }
+    setDraft(next);
+  };
 
   const choosePreset = (id) => {
     const picked = presetById(id);
-    setDraft(picked ? { baseUrl: picked.baseUrl, model: picked.model } : { baseUrl: '', model: '' });
+    changeDraft(picked ? { baseUrl: picked.baseUrl, model: picked.model } : { baseUrl: '', model: '' });
   };
 
-  const resetDraft = () => setDraft(initialOpenAiDraft(openai));
+  const resetDraft = () => changeDraft(initialOpenAiDraft(openai));
   const saveEndpoint = async (event) => {
     event.preventDefault();
     if (state.incomplete || working) return;
@@ -115,12 +134,15 @@ export default function DesktopOpenAiForm({ openai, active, actions, working, co
     <ProviderCard layout="stack" data-desktop-openai-card={state.ready ? 'ready' : 'idle'}
       title={compact ? ui('使用 API Key 接入模型') : ui('API Key 模型（OpenAI 兼容接口）')}
       badges={<OpenAiBadges chosen={state.chosen} active={active} hasKey={state.hasKey} />}
-      status={openAiStatus({ ready: state.ready, hasKey: state.hasKey, chosen: state.chosen, openai })} set={state.ready}>
+      status={openAiStatus({ ready: state.ready, hasKey: state.hasKey, chosen: state.savedProvider, openai })} set={state.ready}>
       <form className="desktop-model__endpoint" onSubmit={saveEndpoint}>
         <Field label={ui('服务商')} width="full">
           <Select value={state.preset} options={providerOptions()} onChange={choosePreset} />
         </Field>
-        <EndpointFields preset={state.preset} chosen={state.chosen} draft={draft} setDraft={setDraft} hasKey={state.hasKey} />
+        <EndpointFields preset={state.preset} chosen={state.chosen} draft={draft} savedConfig={openai}
+          changeUrl={(baseUrl) => changeDraft({ ...draft, baseUrl })} changeModel={changeModel} />
+        <DesktopModelCatalog key={catalogRevision} model={draft.model} selectModel={changeModel} disabled={Boolean(working)}
+          loadModels={actions.listOpenAiModels} baseUrl={state.payload.baseUrl} keyDraft={keyDraft} />
         {/* The submit stands inside its form in this file, so the icon gate reads what it does from the form's onSubmit (tests/helpers/go-on.mjs). */}
         {state.showSaveActions && (
           <div className="desktop-model__actions">
@@ -138,11 +160,11 @@ export default function DesktopOpenAiForm({ openai, active, actions, working, co
         </InlineMessage>
       )}
       <SecretKeyForm name="desktop-openai-key" label={ui('API Key')} placeholder={ui('粘贴服务商的 API Key')}
-        saved={state.savedKey} verifyLabel={ui('测试')} saveLabel={ui('保存并测试')} resultText={RESULT_TEXT}
+        saved={state.savedKey} keyDraft={keyDraft} onKeyDraftChange={changeKey} verifyLabel={ui('测试')} saveLabel={ui('保存并测试')} resultText={RESULT_TEXT}
         primary={!state.showSaveActions}
-        busy={Boolean(working) || state.incomplete}
+        busy={Boolean(working) || !state.payload.baseUrl} saveDisabled={state.incomplete} verifyDisabled={state.incomplete}
         onSave={(apiKey) => actions.saveOpenAi({ ...state.payload, apiKey })}
-        onClear={() => actions.saveOpenAi({ apiKey: '' })}
+        onClear={async () => { await actions.saveOpenAi({ apiKey: '' }); clearCatalog(); }}
         onVerify={() => actions.testOpenAi(state.payload)} />
       {!compact && (
         <Hint className="desktop-model__note">
