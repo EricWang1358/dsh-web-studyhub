@@ -85,7 +85,7 @@ import {
 } from './assistant-workflow.js';
 import { pruneTurnsWithSummary } from './assistant-memory.js';
 import { buildConversationRequest, extractSharedHistoryMessages } from './assistant-conversation.js';
-import { BANK_DRAFT_INSTRUCTION, bankCommandHint, parseBankCommand, prepareBankCommand } from './assistant-bank.js';
+import { bankCommandHint, parseBankCommand, runBankCommand } from './assistant-bank.js';
 import { buildTranscriptPalette, formatTurnLines, turnsInScope } from './assistant-transcript.js';
 import { currentCourse, dueToday, modelInfo, wrongCount } from './data.js';
 
@@ -944,39 +944,19 @@ export const AssistantPanel = memo(function AssistantPanel({
       const bank = parseBankCommand(text);
       if (bank) {
         const report = (message: string) => appendTurn({ role: 'system', stage: userTurn.stage, text: message });
-        if (cardCtx?.isExam && !cardCtx.revealed) {
-          report(t(lang, '交卷后再使用题库指令。', 'Question-bank commands are available after submitting the exam.'));
-          return;
-        }
         beginExecution(bank.kind === 'save' ? t(lang, '整理待保存的练习题', 'Preparing question preview') : t(lang, '查找题库', 'Searching the question bank'));
         const libraryRoot = host.getLibraryRoot?.() || snapshot?.root;
         const request = Symbol();
         bankRequestRef.current = request;
+        const isCurrent = () => mountedRef.current && bankRequestRef.current === request;
         try {
-          const outcome = await prepareBankCommand(bank, {
-            host, snapshot, cardContext: cardCtx, lang,
-            generate: async () => {
-              if (!isAiStreamingAvailable(host) || !modelReady)
-                throw new Error(t(lang, '请先在设置中配置模型，再从对话收题。', 'Configure a model in Settings to save a question from chat.'));
-              const conversation = buildConversationRequest({
-                turns: turnsInScope(sessionMemory.turns, turnScopeRef.current).current.filter((turn) => turn.id !== userTurn.id),
-                currentUserText: bank.text || t(lang, '保存刚才的练习题。', 'Save the exercise we just discussed.'),
-                card: cardCtx?.revealed ? cardCtx : undefined,
-                tab, stage, isPlainExplain: false, lang,
-              });
-              const reply = await sendAiTurn({ system: `${BANK_DRAFT_INSTRUCTION}\n\n${conversation.system}`,
-                messages: conversation.messages, prompt: conversation.fallbackPrompt });
-              if (reply.status === 'error' || reply.status === 'unavailable') throw new Error(reply.error);
-              if (reply.status !== 'done' || bankRequestRef.current !== request) throw new Error('Cancelled');
-              return reply.text;
-            },
-          });
-          if (!mountedRef.current || bankRequestRef.current !== request) return;
+          const turns = turnsInScope(sessionMemory.turns, turnScopeRef.current).current.filter((turn) => turn.id !== userTurn.id);
+          const outcome = await runBankCommand(bank, { host, snapshot, cardContext: cardCtx, lang, modelReady, send: sendAiTurn, isCurrent, turns, tab, stage });
+          if (!isCurrent()) return;
           if (outcome.text) report(outcome.text);
           if (outcome.confirm) setPendingConfirm({ ...outcome.confirm, libraryRoot });
         } catch (error) {
-          if (mountedRef.current && bankRequestRef.current === request)
-            report(error instanceof Error ? error.message : String(error));
+          if (isCurrent()) report(error instanceof Error ? error.message : String(error));
         } finally {
           if (bankRequestRef.current === request) {
             bankRequestRef.current = null;
