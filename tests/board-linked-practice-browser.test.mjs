@@ -7,7 +7,7 @@ import { localDate } from '../lib/board-model.js';
 import { StudyService } from '../lib/service.js';
 import { buildPreview } from '../scripts/build.mjs';
 import { launchChromium, skipMissingChromium } from '../scripts/qa/browser.mjs';
-import { openPage, startLateServer } from '../scripts/qa/layout-late.mjs';
+import { holdActions, openPage, startLateServer } from '../scripts/qa/layout-late.mjs';
 import { revealNavRow } from '../scripts/qa/nav-reveal.mjs';
 
 const deckTitle = '梯度下降';
@@ -46,7 +46,9 @@ test('board detail confirms a local binding, returns from practice and offers a 
   try { browser = await launchChromium(); } catch (error) { skipMissingChromium(t, error); return; }
   const dist = await mkdtemp(join(tmpdir(), 'board-practice-preview-'));
   let running;
+  let heldPlan;
   t.after(async () => {
+    heldPlan?.release('daily.plan.get');
     await browser.close();
     await running?.close();
     await rm(dist, { recursive: true, force: true });
@@ -66,6 +68,7 @@ test('board detail confirms a local binding, returns from practice and offers a 
   const initial = await running.api('board.card.add', { revision: added.revision, title: foreignTitle, plannedDate: date,
     studyRef: { root: join(running.base, 'other-library'), kind: 'deck', id: 'grad' } });
   const { page, errors } = await openPage(browser, running, { lang: 'zh', theme: 'light' });
+  heldPlan = await holdActions(page, ['daily.plan.get']);
   await page.goto(running.server.url);
   // The app opens on the library desk (ui/DESIGN.md); 待办 is one press away and 今日 is its default view.
   await (await revealNavRow(page, 'board')).click();
@@ -123,7 +126,13 @@ test('board detail confirms a local binding, returns from practice and offers a 
   await panel.getByRole('button', { name: '全屏专注' }).click();
   const fullscreen = page.locator('dialog.board-focus-dialog[open]');
   await clickAction(page, fullscreen.getByRole('button', { name: /完成，记 \d+ 分钟/ }), 'board.timer.complete');
-  const planned = await clickAction(page, panel.getByRole('button', { name: /^(?:开始|继续)计划练习$/ }), 'daily.plan.start');
+  await panel.getByRole('button', { name: '休息 5 分钟', exact: true }).waitFor({ state: 'visible' });
+  const practice = panel.getByRole('button', { name: /^(?:开始|继续)计划练习$/ });
+  assert.equal(await practice.count(), 0, 'the focus is complete while the daily plan is still loading');
+  assert.equal(heldPlan.seen('daily.plan.get'), true);
+  heldPlan.release('daily.plan.get');
+  heldPlan = null;
+  const planned = await clickAction(page, practice, 'daily.plan.start');
   assert.equal(planned.task.id, task.id);
   await back.click();
   await planRow.locator('.board-card__title').click();

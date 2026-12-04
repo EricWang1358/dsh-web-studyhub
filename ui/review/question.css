@@ -1396,6 +1396,12 @@
       .grade-scale { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
     }
   }
+  /* Leave room for grade 2's "tomorrow, no round retry" note while the flipped card is waiting for its intervals. */
+  @container grading (min-width: 690px) {
+    :where(.study-app, .study-seat) {
+      .grading:not(.grading--short) .grade-scale { grid-template-columns: minmax(0, 2.1fr) minmax(0, 1fr); }
+    }
+  }
   /* The one-line buttons need less room: the two groups stay side by side down to a narrower row (below it, each group is a line of its own). */
   @container grading (min-width: 500px) {
     :where(.study-app, .study-seat) {

@@ -22,7 +22,7 @@ Each release on the [GitHub release page](https://github.com/EricWang1358/dsh-we
 3. Double-click `Setup.exe` and follow the wizard (installs per-user with no UAC prompt).
 4. Launch **StudyHub** from the Start Menu. Future releases can be installed in one click directly from the in-app update dialog (verifies the Ed25519 signature, updates passively, and restarts automatically).
 
-> If you previously installed an older per-machine `.msi`, uninstall the old `.msi` once before installing `Setup.exe`. Your library folder, model configuration, and settings are stored separately and remain untouched. If the installer reports a file-write or permission error (for example on a custom drive or under security software), right-click `Setup.exe` and choose **Run as administrator** to retry.
+> If you previously installed an older per-machine `.msi`, uninstall it once before installing `Setup.exe`. Your library folder, model configuration, and settings are stored separately. If the installer reports a file-write or permission error, close StudyHub and check that your account can write to the installation folder. If antivirus software reports a detection, see [Antivirus detection or quarantine](#antivirus-detection-or-quarantine).
 
 ### Option 2: Install with `.msi`
 
@@ -48,20 +48,26 @@ StudyHub Desktop uses the system **Microsoft Edge WebView2 Runtime** to render i
 
 ## Windows SmartScreen unsigned executable warning
 
-Current StudyHub Desktop builds are **not signed with a paid Windows Authenticode code-signing certificate**. Because of this, Windows Defender SmartScreen will usually show a blue **"Windows protected your PC"** prompt the first time you run the `.msi` installer or `StudyHub.exe`.
+Current StudyHub Desktop builds lack a **Windows Authenticode publisher signature**. Windows SmartScreen may show a blue **"Windows protected your PC"** prompt the first time you run the installer or `StudyHub.exe`. The Ed25519 signature is used for in-app updates.
 
 Do **not** click through a warning blindly. Verify that your download matches the official release first:
 
-1. Open PowerShell in your Downloads folder and compute the SHA-256 hash:
+1. Open PowerShell in your Downloads folder and compute the SHA-256 hash. Replace `<version>` with your download's version. For the MSI or ZIP, use its filename.
 
    ```powershell
-   Get-FileHash .\StudyHub-Desktop-<version>-win-x64.msi -Algorithm SHA256
+   Get-FileHash -Algorithm SHA256 -LiteralPath '.\StudyHub-Desktop-<version>-win-x64-setup.exe'
    ```
 
-2. Compare the printed hash against the matching line in `SHA256SUMS-Desktop-<version>.txt` from the GitHub release page.
-3. Only after the hashes match, click **More info** in the SmartScreen dialog, then click **Run anyway**.
+2. Compare the hash against the matching line in `SHA256SUMS-Desktop-<version>.txt` from the same GitHub release.
+3. If the hashes match and SmartScreen only warns about an unknown publisher, you can select **More info**, then **Run anyway**. For a threat detection or quarantine, see the next section.
 
 If you prefer not to run unsigned desktop binaries, you can build StudyHub Desktop from source in this repository or use the StudyHub DSH plugin.
+
+## Antivirus detection or quarantine
+
+If antivirus software names a threat or quarantines a file during download, installation, or launch, keep it quarantined while you check the report. Compare the SHA-256 of the original installer or ZIP, if available, against the official release checksum above. A matching hash confirms which package you downloaded. Each antivirus vendor reviews its own detections.
+
+Share the antivirus product and version, detection name, exact affected filename, StudyHub version, and a screenshot of the alert in a [StudyHub issue](https://github.com/EricWang1358/dsh-web-studyhub/issues/new). Include the package SHA-256 if available. This helps identify whether the installer, app, or bundled runtime needs to be submitted to the vendor for review.
 
 ## Configure a model
 

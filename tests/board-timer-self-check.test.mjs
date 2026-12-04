@@ -7,7 +7,7 @@ const timer = { id: 'timer', mode: 'work', cardId: 'task' };
 const card = { id: 'task', studyRef: { root: '/my-library', kind: 'deck', id: 'deck' } };
 const board = { timer, cards: { task: card } };
 const selfCheck = { label: 'Self-check', onClick() {} };
-const props = { board, getSelfCheck: () => selfCheck, onComplete: async () => true };
+const props = { board, libraryRoot: card.studyRef.root, getSelfCheck: () => selfCheck, onComplete: async () => true };
 
 test('only the recorded work timer can offer a self-check, and its original binding must still be usable', async t => {
   const hook = ui.mountHook(ui.exports.useTimerCompletion, props);
@@ -51,12 +51,12 @@ test('a failed timer save can retry, concurrent clicks log once, and a late succ
 test('finishing a break, free focus, or work in a different library cannot offer practice on a later library switch', async () => {
   for (const snap of [{ ...timer, mode: 'break' }, { ...timer, cardId: undefined }, timer]) {
     const hook = ui.mountHook(ui.exports.useTimerCompletion, {
-      ...props, board: { ...board, timer: snap }, getSelfCheck: () => null,
+      ...props, libraryRoot: '/other-library', board: { ...board, timer: snap }, getSelfCheck: () => null,
     });
     try {
       await hook.act(() => hook.current.onComplete(snap));
       hook.rerender({ ...props, board: { ...board, timer: null } });
-      assert.equal(hook.current.selfCheck, null);
+      assert.equal(hook.current.selfCheck, null, 'the original timer cannot offer a self-check after a switch to the linked library');
       assert.equal(Boolean(hook.current.completedWork), snap.mode === 'work');
     } finally {
       hook.unmount();

@@ -102,14 +102,14 @@ async function seedLibrary(root) {
   service.dispose?.();
 }
 
-async function openContext(browser, { width, height, theme = 'light' }) {
-  const context = await browser.newContext({ viewport: { width, height }, locale: 'zh-CN', colorScheme: theme });
-  await context.addInitScript(() => {
-    localStorage.setItem('study-ui-language', 'zh');
+async function openContext(browser, { width, height, theme = 'light', language = 'zh' }) {
+  const context = await browser.newContext({ viewport: { width, height }, locale: language === 'zh' ? 'zh-CN' : 'en-US', colorScheme: theme });
+  await context.addInitScript((lang) => {
+    localStorage.setItem('study-ui-language', lang);
     localStorage.setItem('study-theme', 'auto');
     localStorage.setItem('study-autopilot', 'off');
     localStorage.removeItem('study-practice-tips');
-  });
+  }, language);
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (err) => errors.push(String(err)));
@@ -339,68 +339,101 @@ test('#1969: review card header, post-answer hierarchy, wrong-choice restraint, 
     assert.equal(narrowSnapshot.stickyBorderTop, '1px', `420px: stuck sticky bar draws 1px top hairline (${narrowSnapshot.stickyBorderTop})`);
   });
 
-  await t.test('4. flashcard 0–5 grading uses restrained colors, single-line gaps at 1440px, and drops dotted tip underline', async () => {
-    const snap = await previewCall(server, 'snapshot', {});
-    for (const r of snap.runs || []) await previewCall(server, 'review.end', { runId: r.id });
-    await previewCall(server, 'review.start', { deckId: 'deck-flash', mode: 'flashcard', fresh: true, ordered: true });
-    const { context, page, errors } = await openContext(browser, { width: 1440, height: 900, theme: 'light' });
-    try {
-      await page.goto(server.url);
-      await page.locator('[data-usage="home.start"]').first().click({ timeout: 30000 });
-      await page.locator('.flashcard').waitFor({ timeout: 20000 });
-      await page.locator('.flip-control').click();
-      await page.locator('.grade-scale .grade').first().waitFor({ timeout: 15000 });
+  await t.test('4. flashcard 0–5 grading keeps its notes readable before and after reveal', async () => {
+    const gradingOf = (page) => page.evaluate(async () => {
+      await document.fonts.ready;
+      const host = document.querySelector('.study-app');
+      const resolveColor = (token) => {
+        const probe = document.createElement('div');
+        probe.style.color = token;
+        host.append(probe);
+        const val = getComputedStyle(probe).color;
+        probe.remove();
+        return val;
+      };
+      const grades = [...document.querySelectorAll('.grade-scale .grade')];
+      const numeralColors = grades.map((btn) => getComputedStyle(btn.querySelector('strong')).color);
+      const buttonBgs = grades.map((btn) => getComputedStyle(btn).backgroundColor);
+      const gapLines = [...document.querySelectorAll('.grade .grade-gap')].map((el) => {
+        const lh = parseFloat(getComputedStyle(el).lineHeight) || 18;
+        return { text: el.innerText.trim(), lines: Math.round(el.getBoundingClientRect().height / lh), overflow: el.scrollWidth - el.clientWidth };
+      });
+      const gapsTip = document.querySelector('.grade-gaps-tip');
+      return {
+        overflow: document.documentElement.scrollWidth - window.innerWidth,
+        numeralColors,
+        uniqueNumeralColors: [...new Set(numeralColors)].length,
+        badInk: resolveColor('var(--bad-ink)'),
+        warnInk: resolveColor('var(--warn-ink)'),
+        okInk: resolveColor('var(--ok-ink)'),
+        buttonBgs,
+        gapLines,
+        gapsTipDecoLine: gapsTip ? getComputedStyle(gapsTip).textDecorationLine : undefined,
+      };
+    });
 
-      for (const theme of ['light', 'dark']) {
-        await page.emulateMedia({ colorScheme: theme });
-        await page.locator(`.study-app[data-theme="${theme}"]`).waitFor({ timeout: 5000 });
-        const grading = await page.evaluate(() => {
-          const host = document.querySelector('.study-app');
-          const resolveColor = (token) => {
-            const probe = document.createElement('div');
-            probe.style.color = token;
-            host.append(probe);
-            const val = getComputedStyle(probe).color;
-            probe.remove();
-            return val;
-          };
-          const grades = [...document.querySelectorAll('.grade-scale .grade')];
-          const numeralColors = grades.map((btn) => getComputedStyle(btn.querySelector('strong')).color);
-          const buttonBgs = grades.map((btn) => getComputedStyle(btn).backgroundColor);
-          const gapLines = [...document.querySelectorAll('.grade .grade-gap')].map((el) => {
-            const lh = parseFloat(getComputedStyle(el).lineHeight) || 18;
-            return { text: el.innerText.trim(), lines: Math.round(el.getBoundingClientRect().height / lh) };
-          });
-          const gapsTip = document.querySelector('.grade-gaps-tip');
-          const gapsTipCs = gapsTip ? getComputedStyle(gapsTip) : null;
-          return {
-            overflow: document.documentElement.scrollWidth - window.innerWidth,
-            numeralColors,
-            uniqueNumeralColors: [...new Set(numeralColors)].length,
-            badInk: resolveColor('var(--bad-ink)'),
-            warnInk: resolveColor('var(--warn-ink)'),
-            okInk: resolveColor('var(--ok-ink)'),
-            buttonBgs,
-            gapLines,
-            gapsTipDecoLine: gapsTipCs?.textDecorationLine,
-          };
-        });
-
-        const tag = `flashcard 1440 ${theme}`;
-        assert.ok(grading.overflow <= 0, `${tag}: no horizontal overflow (${grading.overflow})`);
-        assert.ok(grading.uniqueNumeralColors <= 2, `${tag}: resting 0–5 numerals avoid 3 competing saturated hues (got ${grading.uniqueNumeralColors}: ${JSON.stringify(grading.numeralColors)})`);
-        assert.notEqual(grading.numeralColors[0], grading.badInk, `${tag}: resting grade 0 avoids saturated --bad-ink`);
-        assert.notEqual(grading.numeralColors[3], grading.warnInk, `${tag}: resting grade 3 avoids saturated --warn-ink`);
-        assert.notEqual(grading.numeralColors[5], grading.okInk, `${tag}: resting grade 5 avoids saturated --ok-ink`);
-        assert.ok(grading.buttonBgs.every((bg) => bg !== 'rgba(0, 0, 0, 0)'), `${tag}: grade buttons carry subtle surface support`);
-        for (const item of grading.gapLines) {
-          assert.equal(item.lines, 1, `${tag}: grade-gap "${item.text}" fits cleanly on 1 line at 1440px (got ${item.lines} lines)`);
-        }
-        assert.equal(grading.gapsTipDecoLine, 'none', `${tag}: .grade-gaps-tip drops dotted underline`);
+    const assertDesktop = (grading, tag, language) => {
+      assert.ok(grading.overflow <= 0, `${tag}: no horizontal overflow (${grading.overflow})`);
+      assert.ok(grading.uniqueNumeralColors <= 2, `${tag}: resting 0–5 numerals avoid 3 competing saturated hues (got ${grading.uniqueNumeralColors}: ${JSON.stringify(grading.numeralColors)})`);
+      assert.notEqual(grading.numeralColors[0], grading.badInk, `${tag}: resting grade 0 avoids saturated --bad-ink`);
+      assert.notEqual(grading.numeralColors[3], grading.warnInk, `${tag}: resting grade 3 avoids saturated --warn-ink`);
+      assert.notEqual(grading.numeralColors[5], grading.okInk, `${tag}: resting grade 5 avoids saturated --ok-ink`);
+      assert.ok(grading.buttonBgs.every((bg) => bg !== 'rgba(0, 0, 0, 0)'), `${tag}: grade buttons carry subtle surface support`);
+      for (const item of grading.gapLines) {
+        if (language === 'zh') assert.equal(item.lines, 1, `${tag}: grade-gap "${item.text}" fits cleanly on 1 line at 1440px (got ${item.lines} lines)`);
+        else assert.ok(item.lines <= 2, `${tag}: grade-gap "${item.text}" fits on no more than 2 lines (got ${item.lines} lines)`);
+        assert.ok(item.overflow <= 1, `${tag}: "${item.text}" stays inside its grade button`);
       }
-      assert.deepEqual(errors, [], 'flashcard 1440: no page errors');
-    } finally {
-      await context.close();
+    };
+
+    for (const [language, pendingText] of [['zh', '明日再练（不重排本轮）'], ['en', 'Tomorrow (no round retry)']]) {
+      const snap = await previewCall(server, 'snapshot', {});
+      for (const r of snap.runs || []) await previewCall(server, 'review.end', { runId: r.id });
+      await previewCall(server, 'review.start', { deckId: 'deck-flash', mode: 'flashcard', fresh: true, ordered: true });
+      const { context, page, errors } = await openContext(browser, { width: 1440, height: 900, language });
+      const gate = Promise.withResolvers();
+      const isReveal = (request) => request.url().endsWith('/api/call') && request.postDataJSON()?.action === 'review.reveal';
+      let reveal;
+      try {
+        await page.route('**/api/call', async (route) => {
+          if (isReveal(route.request())) await gate.promise;
+          await route.continue();
+        });
+        await page.goto(server.url);
+        await page.locator('[data-usage="home.start"]').first().click({ timeout: 30000 });
+        await page.locator('.flashcard').waitFor({ timeout: 20000 });
+        reveal = page.waitForResponse((response) => isReveal(response.request()), { timeout: 15000 });
+        void reveal.catch(() => {});
+        await page.locator('.flip-control').click();
+        await page.getByText(pendingText, { exact: true }).waitFor({ timeout: 15000 });
+        const pending = await gradingOf(page);
+        assert.ok(pending.gapLines.some((item) => item.text === pendingText), `${language}: grade 2 explains tomorrow while reveal is pending`);
+        assertDesktop(pending, `flashcard 1440 ${language} pending`, language);
+
+        gate.resolve();
+        const response = await reveal;
+        assert.ok(response.ok(), `${language}: reveal request succeeded`);
+        await page.locator('.grade .grade-gap__time').last().waitFor({ timeout: 10000 });
+        for (const theme of ['light', 'dark']) {
+          await page.emulateMedia({ colorScheme: theme });
+          await page.locator(`.study-app[data-theme="${theme}"]`).waitFor({ timeout: 5000 });
+          const ready = await gradingOf(page);
+          assert.equal(ready.gapLines.length, 6, `${language}: all six interval notes are present`);
+          assertDesktop(ready, `flashcard 1440 ${language} ${theme}`, language);
+          assert.equal(ready.gapsTipDecoLine, 'none', `flashcard 1440 ${language} ${theme}: .grade-gaps-tip drops dotted underline`);
+        }
+
+        await page.setViewportSize({ width: 420, height: 900 });
+        const mobile = await gradingOf(page);
+        assert.ok(mobile.overflow <= 0, `${language} 420px: no horizontal overflow`);
+        assert.equal(mobile.gapLines.length, 6, `${language} 420px: six interval notes remain visible`);
+        for (const item of mobile.gapLines) assert.ok(item.overflow <= 1, `${language} 420px: "${item.text}" stays inside its grade button`);
+        assert.deepEqual(errors, [], `flashcard ${language}: no page errors`);
+      } finally {
+        gate.resolve();
+        if (reveal) await reveal.then((response) => response.finished()).catch(() => {});
+        await context.close();
+      }
     }
   });
 });

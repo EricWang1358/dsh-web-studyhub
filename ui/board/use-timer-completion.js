@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
+import { normalizeBoardRoot } from '../../lib/board-model.js';
 
 /** Keep the optional next action tied to the work session the user actually recorded. */
-export function useTimerCompletion({ board, onComplete, getSelfCheck }) {
+export function useTimerCompletion({ board, libraryRoot, onComplete, getSelfCheck }) {
   const [completedWork, setCompletedWork] = useState(null);
   const recording = useRef(null);
   const timerId = board?.timer?.id;
@@ -17,9 +18,10 @@ export function useTimerCompletion({ board, onComplete, getSelfCheck }) {
     recording.current = snap.id;
     let saved = false;
     try {
-      const card = board?.cards?.[snap.cardId];
-      const binding = snap.mode === 'work' && card && getSelfCheck?.(card)
-        ? JSON.stringify(card.studyRef) : null;
+      const ref = board?.cards?.[snap.cardId]?.studyRef;
+      // The daily plan may still be loading. Save the same-library binding and check availability when rendering.
+      const binding = snap.mode === 'work' && ref?.root && normalizeBoardRoot(ref.root) === normalizeBoardRoot(libraryRoot)
+        ? JSON.stringify(ref) : null;
       saved = await onComplete?.(snap);
       if (saved && recording.current === snap.id && snap.mode === 'work') {
         setCompletedWork({ cardId: snap.cardId, binding, surface });

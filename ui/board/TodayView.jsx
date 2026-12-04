@@ -30,7 +30,7 @@ export default function TodayView({
   const [drag, setDrag] = useState(null);
   const [drop, setDrop] = useState(null);
   const [timerFullscreen, setTimerFullscreen] = useState(false);
-  const timerCompletion = useTimerCompletion({ board, onComplete: onCompleteTimer, getSelfCheck });
+  const timerCompletion = useTimerCompletion({ board, libraryRoot: library?.root, onComplete: onCompleteTimer, getSelfCheck });
   const dragRef = useRef(null);
   const dropRef = useRef(null);
   const quickInputRef = useRef(null);

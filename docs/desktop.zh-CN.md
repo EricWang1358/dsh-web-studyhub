@@ -22,7 +22,7 @@
 3. 双击 `Setup.exe` 并按向导完成安装（装在当前用户目录，无需管理员 UAC 确认）。
 4. 从开始菜单打开 **StudyHub**。以后发布新版本时，直接在应用内的更新弹窗点击**「立即下载并更新」**即可自动校验 Ed25519 签名、静默覆盖并重启。
 
-> 如果此前装过旧版 `.msi`（装在 `Program Files` 或自定义盘符的管理员目录），建议先在「应用和功能」卸载旧版 `.msi` 再安装一次 `Setup.exe`（你的学习库目录、模型配置与设置都在独立用户目录，不会被删除）。如果安装或覆盖时提示「无法打开要写入的文件」或被安全软件拦截，请右键 `Setup.exe` 选择**「以管理员身份运行」**重试。
+> 如果此前装过旧版全机 `.msi`，请先在「应用和功能」卸载旧版，再运行 `Setup.exe`。学习库目录、模型配置与设置分开保存。若安装器提示「无法打开要写入的文件」，先退出 StudyHub，再检查当前账户能否写入安装目录。若安全软件报告检测，请参阅[杀软拦截或隔离](#杀软拦截或隔离)。
 
 ### 方式二：使用 `.msi` 安装器
 
@@ -48,20 +48,26 @@ StudyHub 桌面版使用系统自带的 **Microsoft Edge WebView2 运行时**渲
 
 ## Windows SmartScreen 未签名提示
 
-当前的 StudyHub 桌面版构建**尚未使用付费的 Windows Authenticode 代码签名证书进行签名**。因此，首次运行 `.msi` 安装器或 `StudyHub.exe` 时，Windows Defender SmartScreen 通常会弹出蓝色的**「Windows 已保护你的电脑」**提示。
+当前的 StudyHub 桌面版构建缺少 **Windows Authenticode 发布者签名**。首次运行安装器或 `StudyHub.exe` 时，Windows SmartScreen 可能显示蓝色的**「Windows 已保护你的电脑」**提示。Ed25519 签名用于应用内自动更新。
 
 请**不要**在未核验来源的情况下直接跳过提示。建议先核对发布页提供的校验值：
 
-1. 在下载目录打开 PowerShell，计算文件 SHA-256：
+1. 在下载目录打开 PowerShell，计算文件的 SHA-256。把 `<version>` 换成下载的版本号。若下载的是 MSI 或便携版 ZIP，换成对应的文件名。
 
    ```powershell
-   Get-FileHash .\StudyHub-Desktop-<version>-win-x64.msi -Algorithm SHA256
+   Get-FileHash -Algorithm SHA256 -LiteralPath '.\StudyHub-Desktop-<version>-win-x64-setup.exe'
    ```
 
-2. 将输出的哈希值与 GitHub 发布页上 `SHA256SUMS-Desktop-<version>.txt` 中对应行逐字核对。
-3. 确认哈希完全一致后，在 SmartScreen 弹窗中点击**「更多信息」**，再点击**「仍要运行」**。
+2. 将哈希值与 GitHub 同一版本发布页上 `SHA256SUMS-Desktop-<version>.txt` 中对应行核对。
+3. 如果哈希一致，且 SmartScreen 只提示发布者未知，可点**「更多信息」**，再点**「仍要运行」**。如果有威胁检测或文件被隔离，请看下一节。
 
 如果你不希望运行未签名的桌面二进制文件，可以从本仓库源码自行编译，或继续使用 DSH 插件版 StudyHub。
+
+## 杀软拦截或隔离
+
+下载、安装或启动时，如果杀软报告威胁或隔离了文件，请先保留隔离状态。原始安装器或 ZIP 仍可读取时，按上面的方法和官方发布页核对 SHA-256。校验值一致可以确认下载的是哪个发布包。各家杀软的检测结果由各自厂商复核。
+
+请在 [StudyHub 问题反馈](https://github.com/EricWang1358/dsh-web-studyhub/issues/new)附上杀软名称及版本、检测名、被拦文件名、StudyHub 版本和拦截截图。如能取得安装包的 SHA-256，也可以一并附上。这些信息可帮助定位是安装器、主程序还是随包运行时需要提交厂商复核。
 
 ## 配置模型
 
