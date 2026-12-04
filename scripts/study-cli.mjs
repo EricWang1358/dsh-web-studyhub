@@ -4,11 +4,14 @@
  * OpenCode, or any local agent / shell. Uses StudyService directly so every read
  * and write goes through StudyHub's real file lock, sharded manifest, and FSRS-6 engine.
  */
+import { realpathSync } from 'node:fs';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { StudyService } from '../lib/service.js';
 import { assistantArgsRefusal, assistantRefusal } from '../lib/assistant-boundary.js';
 import { writeRefreshSignal } from '../lib/runtime/library-watch.js';
+import { formatRuntimeError, installProcessErrorGuards } from '../lib/runtime/process-errors.js';
 
 const BINDING_FILE = '.dsh-study-binding.json';
 
@@ -67,9 +70,18 @@ async function resolveLibraryRoot({ root, cwd } = {}) {
     const envRoot = process.env.STUDYHUB_ROOT.trim();
     return isAbsolute(envRoot) ? envRoot : resolve(baseCwd, envRoot);
   }
+  const bindingPath = join(baseCwd, BINDING_FILE);
   try {
-    const raw = await readFile(join(baseCwd, BINDING_FILE), 'utf8');
-    const parsed = JSON.parse(raw);
+    const raw = await readFile(bindingPath, 'utf8');
+    let parsed;
+    try {
+      parsed = JSON.parse(raw);
+    } catch (parseError) {
+      throw new Error(`Invalid JSON in ${bindingPath}: ${formatRuntimeError(parseError, { fallback: 'malformed JSON', includeCode: false })}`);
+    }
+    if (parsed !== null && typeof parsed !== 'object') {
+      throw new Error(`Invalid binding file ${bindingPath}: expected a JSON object`);
+    }
     if (typeof parsed?.root === 'string' && parsed.root.trim()) {
       const bound = parsed.root.trim();
       return isAbsolute(bound) ? bound : resolve(baseCwd, bound);
@@ -98,9 +110,17 @@ async function readStdinText() {
 
 async function readPayload(inlineJson, flags) {
   let raw = '';
+  let sourceLabel = 'inline JSON argument';
   if (flags.file) {
-    raw = await readFile(resolve(String(flags.file)), 'utf8');
+    const targetFile = resolve(String(flags.file));
+    sourceLabel = targetFile;
+    try {
+      raw = await readFile(targetFile, 'utf8');
+    } catch (error) {
+      throw new Error(`Failed to read JSON payload file ${targetFile}: ${formatRuntimeError(error, { fallback: 'read failed' })}`);
+    }
   } else if (flags.stdin) {
+    sourceLabel = 'stdin';
     raw = await readStdinText();
   } else if (inlineJson !== undefined) {
     raw = inlineJson;
@@ -113,10 +133,10 @@ async function readPayload(inlineJson, flags) {
   try {
     parsed = JSON.parse(trimmed);
   } catch (error) {
-    throw new Error(`Invalid JSON payload: ${error.message}`);
+    throw new Error(`Invalid JSON payload (${sourceLabel}): ${formatRuntimeError(error, { fallback: 'malformed JSON', includeCode: false })}`);
   }
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    throw new Error('JSON payload must be an object');
+    throw new Error(`JSON payload (${sourceLabel}) must be an object`);
   }
   return parsed;
 }
@@ -126,6 +146,48 @@ async function writeTextFile(outPath, content) {
   await mkdir(dirname(target), { recursive: true });
   await writeFile(target, content, 'utf8');
   return target;
+}
+
+export async function runWithService(service, actionFn, { onDisposeError } = {}) {
+  let primaryError = null;
+  let hasPrimaryError = false;
+  try {
+    return await actionFn(service);
+  } catch (error) {
+    primaryError = error;
+    hasPrimaryError = true;
+    throw error;
+  } finally {
+    try {
+      await service.dispose();
+    } catch (disposeError) {
+      const formatted = formatRuntimeError(disposeError, { fallback: 'Service dispose failed' });
+      if (hasPrimaryError) {
+        if (typeof onDisposeError === 'function') {
+          onDisposeError(formatted, primaryError);
+        } else {
+          console.error(`[study-cli] Cleanup warning: ${formatted}`);
+        }
+      } else {
+        throw disposeError;
+      }
+    }
+  }
+}
+
+let activeService = null;
+let disposingActive = false;
+
+async function disposeActiveService() {
+  if (!activeService || disposingActive) return;
+  disposingActive = true;
+  const service = activeService;
+  activeService = null;
+  try {
+    await service.dispose();
+  } catch {
+    /* ignore secondary error during signal/fatal shutdown */
+  }
 }
 
 async function main() {
@@ -168,7 +230,7 @@ async function main() {
     if (!action) throw new Error('Missing <action> name');
     payload = await readPayload(positionals[2], flags);
   } else {
-    throw new Error(`Unknown command: ${command}\n\n${usage()}`);
+    throw Object.assign(new Error(`Unknown command: ${command}\n\n${usage()}`), { raw: true });
   }
 
   // The voice study pack says how the recap gets back, which differs on the desktop (no main chat): the shipped CLI asks for that one.
@@ -179,64 +241,118 @@ async function main() {
 
   const language = flags.lang === 'en' ? 'en' : 'zh';
   const service = new StudyService(root, { language });
+  activeService = service;
+  disposingActive = false;
   try {
-    const result = await service.call(action, payload);
-    const outPath = typeof flags.out === 'string' && flags.out.trim() ? flags.out.trim() : '';
-    const rawField = typeof flags.raw === 'string' && flags.raw.trim() ? flags.raw.trim() : '';
+    await runWithService(service, async () => {
+      const result = await service.call(action, payload);
+      const outPath = typeof flags.out === 'string' && flags.out.trim() ? flags.out.trim() : '';
+      const rawField = typeof flags.raw === 'string' && flags.raw.trim() ? flags.raw.trim() : '';
 
-    if (command === 'pack' && outPath) {
-      const written = await writeTextFile(outPath, `${result.markdown || ''}\n`);
-      console.log(JSON.stringify({
-        ok: true,
-        root,
-        written,
-        filename: result.filename,
-        count: result.count,
-        totalAvailable: result.totalAvailable,
-        mastery: result.progress?.mastery ?? 0,
-      }, null, 2));
-      return;
-    }
-
-    if (outPath && action === 'study.voicePack' && /\.md$/i.test(outPath) && !rawField) {
-      const written = await writeTextFile(outPath, `${result.markdown || ''}\n`);
-      console.log(JSON.stringify({
-        ok: true,
-        root,
-        written,
-        filename: result.filename,
-        count: result.count,
-        totalAvailable: result.totalAvailable,
-        mastery: result.progress?.mastery ?? 0,
-      }, null, 2));
-      return;
-    }
-
-    if (rawField) {
-      const val = result && typeof result === 'object' ? result[rawField] : undefined;
-      const text = typeof val === 'string' ? val : JSON.stringify(val ?? null, null, 2);
-      if (outPath) {
-        const written = await writeTextFile(outPath, text);
-        console.log(JSON.stringify({ ok: true, root, written, field: rawField }));
-      } else {
-        process.stdout.write(text.endsWith('\n') ? text : `${text}\n`);
+      if (command === 'pack' && outPath) {
+        const written = await writeTextFile(outPath, `${result.markdown || ''}\n`);
+        console.log(JSON.stringify({
+          ok: true,
+          root,
+          written,
+          filename: result.filename,
+          count: result.count,
+          totalAvailable: result.totalAvailable,
+          mastery: result.progress?.mastery ?? 0,
+        }, null, 2));
+        return;
       }
-      return;
-    }
 
-    const serialized = JSON.stringify(result, null, 2);
-    if (outPath) {
-      const written = await writeTextFile(outPath, `${serialized}\n`);
-      console.log(JSON.stringify({ ok: true, root, written }));
-    } else {
-      console.log(serialized);
-    }
+      if (outPath && action === 'study.voicePack' && /\.md$/i.test(outPath) && !rawField) {
+        const written = await writeTextFile(outPath, `${result.markdown || ''}\n`);
+        console.log(JSON.stringify({
+          ok: true,
+          root,
+          written,
+          filename: result.filename,
+          count: result.count,
+          totalAvailable: result.totalAvailable,
+          mastery: result.progress?.mastery ?? 0,
+        }, null, 2));
+        return;
+      }
+
+      if (rawField) {
+        const val = result && typeof result === 'object' ? result[rawField] : undefined;
+        const text = typeof val === 'string' ? val : JSON.stringify(val ?? null, null, 2);
+        if (outPath) {
+          const written = await writeTextFile(outPath, text);
+          console.log(JSON.stringify({ ok: true, root, written, field: rawField }));
+        } else {
+          process.stdout.write(text.endsWith('\n') ? text : `${text}\n`);
+        }
+        return;
+      }
+
+      const serialized = JSON.stringify(result, null, 2);
+      if (outPath) {
+        const written = await writeTextFile(outPath, `${serialized}\n`);
+        console.log(JSON.stringify({ ok: true, root, written }));
+      } else {
+        console.log(serialized);
+      }
+    });
   } finally {
-    await service.dispose();
+    activeService = null;
   }
 }
 
-main().catch((error) => {
-  console.error(error?.message || String(error));
-  process.exit(1);
-});
+export function isDirectEntry({
+  argv1 = process.argv[1],
+  moduleUrl = import.meta.url,
+  platform = process.platform,
+  realpath = realpathSync.native ?? realpathSync,
+} = {}) {
+  if (!argv1) return false;
+  const norm = (href) => (platform === 'win32' ? href.toLowerCase() : href);
+  try {
+    return norm(pathToFileURL(realpath(argv1)).href) === norm(pathToFileURL(realpath(fileURLToPath(moduleUrl))).href);
+  } catch {
+    return norm(moduleUrl) === norm(pathToFileURL(resolve(argv1)).href);
+  }
+}
+
+if (isDirectEntry()) {
+  const disposeGuards = installProcessErrorGuards({
+    name: 'study-cli',
+    onFatal: disposeActiveService,
+  });
+  let handlingSignal = false;
+  const onSignal = (code) => () => {
+    if (handlingSignal) return;
+    handlingSignal = true;
+    disposeGuards();
+    const timer = setTimeout(() => process.exit(code), 2000);
+    disposeActiveService().finally(() => {
+      clearTimeout(timer);
+      process.exit(code);
+    });
+  };
+  const onSigint = onSignal(130);
+  const onSigterm = onSignal(143);
+  process.once('SIGINT', onSigint);
+  process.once('SIGTERM', onSigterm);
+
+  main()
+    .then(() => {
+      disposeGuards();
+      process.off('SIGINT', onSigint);
+      process.off('SIGTERM', onSigterm);
+    })
+    .catch((error) => {
+      disposeGuards();
+      process.off('SIGINT', onSigint);
+      process.off('SIGTERM', onSigterm);
+      if (error?.raw && typeof error.message === 'string') {
+        console.error(error.message);
+      } else {
+        console.error(formatRuntimeError(error, { fallback: 'Command failed' }));
+      }
+      process.exit(1);
+    });
+}

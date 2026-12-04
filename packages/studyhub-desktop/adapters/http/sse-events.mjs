@@ -1,5 +1,20 @@
 const HEARTBEAT_MS = 25_000;
 
+function safeInvoke(fn) {
+  if (typeof fn !== 'function') return;
+  try {
+    fn();
+  } catch {
+    /* ignore cleanup error */
+  }
+}
+
+function formatSseFrame(event) {
+  const rawName = typeof event?.type === 'string' ? event.type.replace(/[\r\n]+/g, ' ').trim() : '';
+  const eventName = rawName || 'study:library-changed';
+  return `event: ${eventName}\ndata: ${JSON.stringify(event ?? null)}\n\n`;
+}
+
 /**
  * Serve an authenticated loopback SSE stream (`GET /api/events`) for `study:library-changed` events.
  * Tracks open stream closers in `activeStreams` so server shutdown completes immediately.
@@ -14,7 +29,7 @@ export function serveSseEvents({ req, res, origin, applyCorsHeaders, onSubscribe
   });
 
   let closed = false;
-  let unsubscribe = () => {};
+  let unsubscribe = null;
   const writeChunk = (chunk) => {
     if (closed || res.destroyed || res.writableEnded) return;
     try {
@@ -31,9 +46,14 @@ export function serveSseEvents({ req, res, origin, applyCorsHeaders, onSubscribe
     closed = true;
     clearInterval(heartbeat);
     activeStreams.delete(close);
-    try { unsubscribe(); } catch { /* ignore */ }
+    req.off?.('close', close);
+    res.off?.('close', close);
+    res.off?.('error', close);
+    const unsub = unsubscribe;
+    unsubscribe = null;
+    safeInvoke(unsub);
     if (!res.destroyed && !res.writableEnded) {
-      try { res.end(); } catch { /* ignore */ }
+      safeInvoke(() => res.end());
     }
   };
 
@@ -43,8 +63,26 @@ export function serveSseEvents({ req, res, origin, applyCorsHeaders, onSubscribe
   res.once('error', close);
 
   writeChunk(`event: ready\ndata: ${JSON.stringify({ ok: true })}\n\n`);
-  unsubscribe = onSubscribeEvents((event) => {
-    const eventName = typeof event?.type === 'string' && event.type ? event.type : 'study:library-changed';
-    writeChunk(`event: ${eventName}\ndata: ${JSON.stringify(event)}\n\n`);
-  });
+  const onEvent = (event) => {
+    if (closed || res.destroyed || res.writableEnded) return;
+    let frame;
+    try {
+      frame = formatSseFrame(event);
+    } catch {
+      /* ignore unserializable payload so event bus never crashes */
+      return;
+    }
+    writeChunk(frame);
+  };
+
+  try {
+    const unsub = onSubscribeEvents(onEvent);
+    if (typeof unsub === 'function') {
+      if (closed) safeInvoke(unsub);
+      else unsubscribe = unsub;
+    }
+  } catch {
+    writeChunk(`event: error\ndata: ${JSON.stringify({ ok: false, error: 'Event subscription failed' })}\n\n`);
+    close();
+  }
 }
