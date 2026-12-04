@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { MAX_SUBTITLE_BYTES } from '../lib/audio-formats.js';
+import { prepareSubtitles } from '../lib/subtitle-job.js';
 import { clockLabel, cueParagraphs, parseSubtitles } from '../lib/subtitles.js';
 import { applyCorrections, buildDocuments } from '../lib/transcript.js';
 
@@ -112,4 +114,65 @@ test('consecutive SRT and WebVTT cues without blank lines split cleanly without 
     { start: 5, end: 6, text: 'Second cue' },
     { start: 7, end: 8, text: '99' },
   ]);
+});
+
+test('cueParagraphs handles 150,000 cues under MAX_SUBTITLE_BYTES without call stack overflow', () => {
+  const lines = [];
+  for (let i = 0; i < 150_000; i++) {
+    const h = Math.floor(i / 3600);
+    const m = Math.floor((i % 3600) / 60);
+    const s = i % 60;
+    const stamp = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    lines.push(`[${stamp}] a`);
+  }
+  const raw = lines.join('\n');
+  assert.ok(raw.length < MAX_SUBTITLE_BYTES);
+  const cues = parseSubtitles(raw, 'long.txt');
+  assert.equal(cues.length, 150_000);
+  const result = cueParagraphs(cues);
+  assert.ok(result.paragraphs.length > 0);
+  assert.equal(result.labels.length, result.paragraphs.length);
+  assert.ok(Number.isFinite(result.seconds) && result.seconds >= 149_999);
+  const prepared = prepareSubtitles({ text: raw, filename: 'long.txt' });
+  assert.equal(prepared.cues, 150_000);
+  assert.equal(prepared.seconds, result.seconds);
+});
+
+test('cueParagraphs and clockLabel handle non-finite and negative timestamps safely', () => {
+  assert.deepEqual(cueParagraphs([]), { paragraphs: [], labels: [], seconds: 0 });
+  assert.equal(clockLabel(Number.NaN), '[0:00]');
+  assert.equal(clockLabel(Number.POSITIVE_INFINITY), '[0:00]');
+  assert.equal(clockLabel(-5), '[0:00]');
+
+  const nonFinite = cueParagraphs([
+    { start: 1, end: Number.NaN, text: 'first' },
+    { start: 2, end: Number.POSITIVE_INFINITY, text: 'second' },
+    { start: 3, end: Number.NEGATIVE_INFINITY, text: 'third' },
+    { start: 4, end: 12.6, text: 'fourth' },
+  ]);
+  assert.equal(nonFinite.seconds, 13);
+
+  const allBad = cueParagraphs([
+    { start: -5, end: -2, text: 'neg' },
+    { start: Number.NaN, end: Number.NaN, text: 'nan' },
+    { start: Number.POSITIVE_INFINITY, end: Number.POSITIVE_INFINITY, text: 'inf' },
+  ]);
+  assert.equal(allBad.seconds, 0);
+  assert.deepEqual(allBad.labels, ['[0:00]']);
+
+  const hugeHour = '9'.repeat(400);
+  assert.throws(() => parseSubtitles(`${hugeHour}:00:00,000 --> 00:00:01,000\nx`, 'a.srt'), /没有找到带时间戳的字幕/);
+  assert.throws(() => parseSubtitles(`[${hugeHour}:00:00] x`, 'a.txt'), /没有找到带时间戳的字幕/);
+  assert.deepEqual(
+    parseSubtitles(`${hugeHour}:00:00,000 --> 00:00:01,000\nskip\n\n00:00:01,000 --> 00:00:02,000\nkeep`, 'mix.srt'),
+    [{ start: 1, end: 2, text: 'keep' }],
+  );
+
+  const nonFiniteGap = cueParagraphs([
+    { start: 0, end: Number.NEGATIVE_INFINITY, text: 'a'.repeat(250) },
+    { start: 5, end: 6, text: 'next' },
+    { start: Number.POSITIVE_INFINITY, end: 7, text: 'tail' },
+  ], { target: 600, pause: 4 });
+  assert.equal(nonFiniteGap.paragraphs.length, 1);
+  assert.equal(nonFiniteGap.seconds, 7);
 });
