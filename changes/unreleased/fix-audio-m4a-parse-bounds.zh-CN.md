@@ -1,0 +1,1 @@
+- **损坏或截断的 M4A 音频不再触发内存溢出崩溃或未捕获的越界异常。** `parseM4a` 现会在分配采样数组前校验各 atom 盒长度、版本化头部长度（`mvhd`、`mdhd`）、采样表边界（`hdlr`、`stsd`、`stsz`、`stts`、`stco`/`co64`、`stsc`）及固定帧大小 `stsz` 的帧数上界，统一抛出可读的 `M4aError`（`M4A_UNREADABLE`）。未验证：完整全量测试套件（`npm test`）及真实宿主端到端音频导入（`npm run qa:dsh`）。
