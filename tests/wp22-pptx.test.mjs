@@ -230,3 +230,65 @@ test('a slide that holds only a background picture is still skipped as having no
   assert.deepEqual(result.skippedPages, [2]);
   assert.deepEqual(result.imagePages, []);
 });
+
+test('whitespace and newline normalization across titles, bodies, and table cells preserves semantics', async () => {
+  const result = await extract([
+    {
+      shapes: [
+        shape([
+          apara('a  \n  b'),
+          apara(' \t\n\n  '),
+          apara('c\n\nd'),
+          apara(' \t e   f \t '),
+          apara('g\u00A0\n\u00A0h'),
+        ], { ph: 'title' }),
+        shape([
+          apara('a  \n  b'),
+          apara(' \t\n\n  '),
+          apara('c\n\nd'),
+          apara(' \t e   f \t '),
+          apara('g\u00A0\n\u00A0h'),
+        ], { ph: 'body', id: 3 }),
+        slideTable([[
+          'x  \n  y',
+          ' \t\n\n  ',
+          'p\n\nq',
+          ' \t r   s \t ',
+        ]]),
+      ],
+    },
+  ]);
+  assert.equal(
+    result.sources[0].text,
+    [
+      '## 第 1 页 · a b c d e   f g h',
+      '',
+      '- a\n  b',
+      '- c\n  \n  d',
+      '- e   f',
+      '- g\u00A0\n  \u00A0h',
+      '',
+      '| x y |  | p q | r   s |',
+      '| --- | --- | --- | --- |',
+    ].join('\n'),
+  );
+});
+
+test('long runs of spaces in titles and bodies complete in linear time', async () => {
+  const spaces = ' '.repeat(60_000);
+  const titleText = `T${spaces}E`;
+  const bodyText = `B${spaces}D`;
+  const start = performance.now();
+  const result = await extract([{
+    shapes: [
+      shape([apara(titleText)], { ph: 'title' }),
+      shape([apara(bodyText)], { ph: 'body', id: 3 }),
+    ],
+  }]);
+  const elapsedMs = performance.now() - start;
+  assert.ok(elapsedMs < 1000, `Expected < 1000ms for 60k-space paragraphs, took ${elapsedMs.toFixed(1)}ms`);
+  assert.equal(
+    result.sources[0].text,
+    `## 第 1 页 · ${titleText}\n\n- ${bodyText}`,
+  );
+});
