@@ -487,6 +487,50 @@ describe('createTuiHost with injectedComplete', () => {
 
 // ---------------------------------------------------------------------------------------------
 
+
+for (const stage of ['--version', 'models']) {
+  test('dispose joins the Settings provider probe during ' + stage, { timeout: 5_000 }, async (t) => {
+    const box = await sandbox('dispose-settings-probe');
+    const agyPath = join(box.base, process.platform === 'win32' ? 'agy.exe' : 'agy');
+    await writeFile(agyPath, '');
+    await mkdir(join(box.env.DSH_HOME, 'study'), { recursive: true });
+    await writeFile(box.configPath, JSON.stringify({ mode: 'agy', agy: { executablePath: agyPath } }));
+
+    const entered = Promise.withResolvers();
+    const finished = Promise.withResolvers();
+    const calls = [];
+    const version = { code: 0, stdout: '1.5.14', stderr: '' };
+    const runner = {
+      async run({ command, args, signal }) {
+        if (command !== agyPath) return { code: 1, stdout: '', stderr: '' };
+        calls.push(args[0]);
+        if (args[0] !== stage) return version;
+        entered.resolve(signal);
+        await finished.promise;
+        return stage === '--version' ? version : { code: null, stdout: '', stderr: '', aborted: true };
+      },
+    };
+    const host = await H.createTuiHost({ ...box, runner, skipAutoProbe: true, launchExternal: recordLaunch });
+    t.after(() => { finished.resolve(); return host.dispose(); });
+    const scan = host.call('desktop.config.get', {});
+    const signal = await entered.promise;
+    const stopping = host.dispose();
+    try {
+      assert.equal(signal.aborted, true, 'closing the host cancels the runner immediately');
+      assert.equal(host.dispose(), stopping, 'repeated dispose calls join the same shutdown');
+      const stoppedEarly = await Promise.race([
+        stopping.then(() => true),
+        new Promise((resolve) => setImmediate(() => resolve(false))),
+      ]);
+      assert.equal(stoppedEarly, false, 'dispose must wait for the active probe to finish cleanup');
+    } finally {
+      finished.resolve();
+      await Promise.all([scan, stopping]);
+    }
+    assert.deepEqual(calls, stage === '--version' ? ['--version'] : ['--version', 'models']);
+  });
+}
+
 describe('agy-first auto-selection', () => {
   test('fresh config + ready agy → saves mode agy with a smart model pick', async () => {
     const box = await sandbox('agy-fresh', { DEEPSEEK_API_KEY: 'sk-ds-should-not-win-7777' });
