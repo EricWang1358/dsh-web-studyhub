@@ -10,7 +10,7 @@ import { pageFlag } from '../pages.js';
 import { exportAppearance, importAppearance } from '../appearance-prefs.js';
 import { normalizeScienceSettings } from '../science-settings.js';
 import { parseDraft } from '../draft-editor.js';
-import { Skeleton, Workflows, Graph, AudioDashboard, BlogNotes, TaskConsole, GuidedStudy, Dashboard, Exam, ExamHub, ExamPrep, ExamCoach, CourseOutline, BookPage } from '../workspace-views.jsx';
+import { Skeleton, Workflows, Graph, AudioDashboard, BlogNotes, TaskConsole, GuidedStudy, Dashboard, Exam, ExamHub, ExamPrep, ExamCoach, CourseOutline, BookPage, Manage, AudioImport } from '../workspace-views.jsx';
 import { useGuidedQuestion } from '../guided-study/use-guided-question.js';
 import { useGuidedBranch } from '../guided-study/use-guided-branch.js';
 import { practiceArgs } from '../learning-navigation.js';
@@ -28,18 +28,16 @@ import { keepBook } from '../book/model.js';
 import { keepOutline } from '../outline/model.js';
 import HomeBookPlans from '../book/HomeBookPlans.jsx';
 import BookInlineRun from './modals/BookInlineRun.jsx';
-import Manage from '../Manage.jsx';
 import Settings, { backupFileName } from '../Settings.jsx';
 import { restoredNotice } from '../settings/backup-name.js';
 import Generate from '../Generate.jsx';
 import Draft from '../Draft.jsx';
 import Review from '../Review.jsx';
-import AudioImport from '../AudioImport.jsx';
 import { Button, PageHeader } from '../components/index.js';
 import { openAudioSettings } from '../audio-focus.js';
 import { openIndexBuilder } from '../index-focus.js';
 import { useApp, useAppSelector } from './app-context.js';
-import { SourceForm } from './modals/AddSourceDialog.jsx';
+import { lazyBoundary } from '../lazy-boundary.jsx';
 import { createSetupHandlers } from './setup-handlers.js';
 import { importForQuestions } from './import-handoff.js';
 import { shellTitleOf } from './shell-title.js';
@@ -53,6 +51,8 @@ import { retryForm, retryNotice } from './retry-generation.js';
 import { practiseRound } from './practise-round.js';
 import { openCompanionTarget } from '../companions/companion-ref.js';
 import { requestGenerateCustom } from '../generate-custom-focus.js';
+
+const SourceForm = lazyBoundary(() => import('./modals/LazyDialogs.jsx'), { pick: (mod) => mod.SourceForm });
 
 /* One adapter per page: the registry (ui/pages.js) names the page, this file maps it to the component and says which of the app's
    state and verbs the component is given. A page owned by someone else keeps its props; the adapter is the only place that knows them. */

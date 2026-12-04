@@ -7,10 +7,8 @@ import { Board, LiveClass } from './workspace-views.jsx';
 import { pageAvailable } from './capabilities.js';
 import { ui, uiFormat, useUiLanguage } from './i18n.js';
 import { abandonUndoable } from './undoable.js';
-import Tour from './tour/Tour.jsx';
 import { boardSyncsOnPage, useBoard } from './board/use-board.js';
 import DailyPlan from './DailyPlan.jsx';
-import ShortcutHelp from './ShortcutHelp.jsx';
 import ActionFeedback, { useNotice, reviewNoticeScope } from './ActionFeedback.jsx';
 import { useDailyPlan } from './daily-plan.js';
 import { boardPracticeAction } from './app/board-practice.js';
@@ -22,6 +20,7 @@ import { CourseActiveProvider } from './CourseActive.jsx';
 import { QuickActionsContext } from './quick-actions.js';
 import { ToastContext } from './components/Feedback.jsx';
 import { LoadingState } from './components/Loading.jsx';
+import { lazyBoundary } from './lazy-boundary.jsx';
 import { StudyBusyProvider } from './study-context.jsx';
 import { ModelSettingsContext } from './ModelErrorNote.jsx';
 import { useInjectCss } from './shared.js';
@@ -45,7 +44,6 @@ import { useSettingsEntry } from './app/use-settings-entry.js';
 import { useSourceImport } from './app/use-source-import.js';
 import { useSelectionNotices } from './app/use-selection-notices.js';
 import { useHostLinks } from './app/use-host-links.js';
-import HandOffSheet from './hand-off/HandOffSheet.jsx';
 import { useTour } from './app/use-tour.js';
 import { useFinder } from './finder/use-finder.js';
 import FinderSheet from './finder/lazy-sheet.jsx';
@@ -64,10 +62,15 @@ import { ContextReturn, IngestBanner, PracticeEndedNotice, StorageIssuesBanner }
 import { DisabledPage, PageView, StartPage } from './app/page-views.jsx';
 import { useInitialLanding } from './app/use-initial-landing.js';
 import { refuseLeavingPress } from './app/leave-guard.js';
+import HandOffSheet from './hand-off/lazy-sheet.jsx';
 import { installInterFace } from './fonts/inter-face.js';
 
 /* The bundled Inter for digits and Latin letters (ui/fonts/inter-face.js): fetched as its own chunk when StudyHub opens, injected once. */
 installInterFace();
+
+const loadOverlays = () => import('./app/modals/LazyDialogs.jsx');
+const Tour = lazyBoundary(loadOverlays, { pick: (mod) => mod.Tour, loading: null });
+const ShortcutHelp = lazyBoundary(loadOverlays, { pick: (mod) => mod.ShortcutHelp, loading: null });
 
 const LANG_ATTR = { en: 'en', zh: 'zh-CN' };
 

@@ -4,8 +4,7 @@ import { partsOf } from './message.js';
 import { situationMessage } from './situation.js';
 import { SETUP_REPAIRS, SETUP_REPAIRS_DESKTOP, needsWrite, repairIdsFor } from './setup-repairs.js';
 import { hostWords } from '../host-copy.js';
-import { VC_REDIST_URL, fixFor } from '../mineru-install-flow.js';
-import { localFix } from '../live-local-flow.js';
+import { VC_REDIST_URL, fixFor, localFix } from '../setup-fixes.js';
 import { loopbackFix } from '../live-loopback-flow.js';
 
 /* The hand-off ('setup.failed') of a local tool or companion service (MinerU, Marker, live-local speech engine, live-loopback

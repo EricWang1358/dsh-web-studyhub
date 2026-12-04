@@ -1,7 +1,7 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import { errorMessage, getUiLanguage, ui, uiFormat } from '../i18n.js';
 import { useStudy } from '../study-context.jsx';
-import { handOffText, isHandOff } from '../agent-prompts/index.js';
+import { isHandOff } from '../agent-prompts/ids.js';
 import { withExternalCliNote } from '../agent-prompts/message.js';
 import { hasLanguageTail, languageTail } from '../agent-prompts/say.js';
 import { hasChatHost, hostWords } from '../host-copy.js';
@@ -129,6 +129,19 @@ export async function deliverToChat({ host, prompt, said = '', picture, notify =
   }
 }
 
+/* The prompt registry (ui/agent-prompts/index.js) is its own chunk, kept out of the first-load closure (#1997). A place that can hand off warms it once it
+   mounts, so a click finds it loaded and fills the chat's input box in the same tick as before; a click before it arrived (or after a failed fetch) still
+   loads it then. A failed fetch is forgotten, so the next try fetches again. */
+let cachedPrompts = null, loadingPrompts = null;
+export function loadPrompts() {
+  if (cachedPrompts) return Promise.resolve(cachedPrompts);
+  loadingPrompts ||= import('../agent-prompts/index.js').then(
+    mod => { cachedPrompts = mod; return mod; },
+    failure => { loadingPrompts = null; throw failure; },
+  );
+  return loadingPrompts;
+}
+
 /**
  * useHandOff() -> { send, action, item }.
  *   send(id, input, { said }) -> Promise<'filled'|'kept'|'copied'|'shown'|'failed'>: `input` may be an async function (read what the message needs first); `picture` in
@@ -142,13 +155,22 @@ export async function deliverToChat({ host, prompt, said = '', picture, notify =
 export function useHandOff() {
   const { askInChat, notify, host } = useStudy();
   const canChat = hasChatHost(host);
+  useEffect(() => { loadPrompts().catch(() => {}); }, []);
   const send = useCallback(async (id, input = {}, { said = '' } = {}) => {
     if (!isHandOff(id)) throw new Error(`Unknown hand-off: ${id}`);
     let text, picture;
     try {
-      const value = typeof input === 'function' ? await input() : input;
+      // Loaded already: no await before an object input, so the chat is filled inside the click, as when the registry was static.
+      let prompts = cachedPrompts, value;
+      if (typeof input === 'function') {
+        if (prompts) value = await input();
+        else [prompts, value] = await Promise.all([loadPrompts(), Promise.resolve().then(() => input())]);
+      } else {
+        prompts ||= await loadPrompts();
+        value = input;
+      }
       // The one place a prompt is told it is for a host with no main chat: the builders that say something else there read `host` (agent-prompts/setup.js, skeleton.js).
-      text = handOffText(id, canChat ? value ?? {} : { ...value, host: 'desktop' }, getUiLanguage());
+      text = prompts.handOffText(id, canChat ? value ?? {} : { ...value, host: 'desktop' }, getUiLanguage());
       picture = value?.picture;
     } catch (failure) {
       notify({ text: uiFormat(canChat ? HAND_OFF_FAILED : COPY_PROMPT_FAILED, [errorMessage(failure)]), tone: 'error' });

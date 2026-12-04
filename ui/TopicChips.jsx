@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ui, uiFormat } from './i18n.js';
 import { Button, Chip, TextInput } from './components/index.js';
 import { addTopics, removeTopic, splitTopics } from './course-topics.js';
+import { useInjectCss } from './shared.js';
+import css from './topic-chips.css';
 
 /**
  * A course's focus topics as chips: each can be removed, a box adds more (Enter, the button or leaving the box; several at once with ; or a new line), and the learner's
@@ -9,6 +11,7 @@ import { addTopics, removeTopic, splitTopics } from './course-topics.js';
  * gets the new text. `suggestions` is [{ topic, weak }] (generate.weakTopics).
  */
 export default function TopicChips({ value, onChange, suggestions = [], disabled = false, id, 'aria-describedby': describedBy }) {
+  useInjectCss(css, 'study-topic-chips');
   const [draft, setDraft] = useState('');
   const listRef = useRef(null);
   const inputRef = useRef(null);

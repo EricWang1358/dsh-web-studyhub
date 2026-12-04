@@ -2,10 +2,13 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { StudyServicesContext, useStudy } from '../../study-context.jsx';
 import { useReviewSession } from '../../review/useReviewSession.js';
 import InlineRun from '../../review/InlineRun.jsx';
-import FlagDialog from './FlagDialog.jsx';
-import ShortcutHelp from '../../ShortcutHelp.jsx';
+import { lazyBoundary } from '../../lazy-boundary.jsx';
 import { qaToNoteArgs } from '../../review/question-note.js';
 import { useApp } from '../app-context.js';
+
+const loadDialogs = () => import('./LazyDialogs.jsx');
+const FlagDialog = lazyBoundary(loadDialogs, { pick: (mod) => mod.FlagDialog, loading: null });
+const ShortcutHelp = lazyBoundary(loadDialogs, { pick: (mod) => mod.ShortcutHelp, loading: null });
 
 /* The round of the reader's 本节题目 (#1013), answered in the reader: a second practice session of the app (useReviewSession with `embeddedIn`), so the
    question, its keys and every step are the practice page's, and the run is an ordinary run (review.start with the arguments of 做这几页的题). Nothing of

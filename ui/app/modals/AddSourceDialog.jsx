@@ -4,7 +4,7 @@ import { Dialog, InlineMessage } from '../../components/index.js';
 import { hasContext } from '../../capabilities.js';
 import { parseCourses } from '../../CourseField.jsx';
 import ImportHub from '../../ImportHub.jsx';
-import AudioImport from '../../AudioImport.jsx';
+import { AudioImport } from '../../workspace-views.jsx';
 import { useApp } from '../app-context.js';
 
 /** The add-material form while the host has the materials component off: why, and the way to switch it on when the host has one. */

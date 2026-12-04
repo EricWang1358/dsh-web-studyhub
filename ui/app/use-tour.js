@@ -1,12 +1,30 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ui, uiFormat, getUiLanguage, errorMessage } from '../i18n.js';
+import { useLiveEffect } from '../use-async.js';
 import { hasContext, pageAvailable } from '../capabilities.js';
-import { TOUR_STEPS, availableTourSteps, tourNeighbour } from '../tour/steps.js';
 import { readTourProgress, writeTourProgress, hideWelcomeFor, welcomeLater } from '../tour/progress.js';
 import { practiceArgs } from '../learning-navigation.js';
 import { importForFirstRun } from './import-handoff.js';
 import { firstRunLine } from '../first-run/line.js';
 import { hasOwnDeck } from '../study-map/home-plan.js';
+
+let cachedTourStepsMod = null;
+let loadingTourStepsMod = null;
+
+function loadTourStepsMod() {
+  if (cachedTourStepsMod) return Promise.resolve(cachedTourStepsMod);
+  loadingTourStepsMod ||= import('../tour/steps.js').then(
+    (mod) => {
+      cachedTourStepsMod = mod;
+      return mod;
+    },
+    (error) => {
+      loadingTourStepsMod = null;
+      throw error;
+    },
+  );
+  return loadingTourStepsMod;
+}
 
 /**
  * Refresh until `seen()` holds for the snapshot on screen, at most `tries` times. A poll that overtakes a refresh drops that refresh's answer (only the newest
@@ -28,7 +46,7 @@ export async function tourAfterSample({ refresh, seen, start, setError }) {
     setError(errorMessage(failure));
     return false;
   }
-  start();
+  await start();
   return true;
 }
 
@@ -49,17 +67,28 @@ export function useTour({ core, lib, nav, session, drafts, intents, data, rootRe
   const latest = useRef(null);
   latest.current = { page: nav.page, run: session.run };
   const page = nav.page;
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
 
+  const [stepsMod, setStepsMod] = useState(() => cachedTourStepsMod);
   const modelState = data ? data.model || { ready: !!data.modelReady } : null;
+  const savedTour = data?.root && !tourStep ? readTourProgress(data.root) : null;
+  const needsSteps = Boolean(tourStep || (savedTour && !savedTour.done));
+  useLiveEffect((isLive) => {
+    if (!needsSteps || stepsMod) return;
+    loadTourStepsMod().then((mod) => { if (isLive()) setStepsMod(mod); }).catch(() => {});
+  }, [needsSteps, stepsMod]);
   /** The steps of the short tour or of the full one, for what this library and host can show; while the first-run line is up (the sample never counts in it),
       the short tour ends on its step 2. */
-  const stepsFor = (full) => data ? availableTourSteps(TOUR_STEPS, { sample: data.sample, full, line: firstRunLine(data).show, canChat,
-    hasDeck: data.decks.some((deck) => !deck.archived),
-    pageAvailable: (id) => pageAvailable(data, id), hasContext: (id) => hasContext(data, id) }) : [];
-  const savedTour = data?.root && !tourStep ? readTourProgress(data.root) : null;
+  const stepsFor = (full, mod = stepsMod || cachedTourStepsMod, snapshot = data) => (snapshot && mod ? mod.availableTourSteps(mod.TOUR_STEPS, { sample: snapshot.sample, full, line: firstRunLine(snapshot).show, canChat,
+    hasDeck: snapshot.decks.some((deck) => !deck.archived),
+    pageAvailable: (id) => pageAvailable(snapshot, id), hasContext: (id) => hasContext(snapshot, id) }) : []);
   // While paused, the tour on offer is the one that was paused (the sidebar says "继续 3/8" for it).
   const shownFull = tourStep ? fullTour : !!savedTour?.full;
-  const tourSteps = useMemo(() => stepsFor(shownFull), [data, shownFull]); // eslint-disable-line react-hooks/exhaustive-deps
+  const tourSteps = useMemo(() => stepsFor(shownFull), [data, shownFull, stepsMod]); // eslint-disable-line react-hooks/exhaustive-deps
   const resumeAt = savedTour && !savedTour.done ? tourSteps.findIndex((step) => step.id === savedTour.stepId) : -1;
   const tourResume = resumeAt > 0 ? { index: resumeAt, total: tourSteps.length } : null;
   /* The first-run line (ui/first-run) is the library's whole first screen until 「以后再说」 puts it away for this library; then, and while a tour shows the
@@ -80,22 +109,35 @@ export function useTour({ core, lib, nav, session, drafts, intents, data, rootRe
   const showPage = (id) => nav.navigate(id, { keepTrail: false, enter: 'tour', scroll: true });
 
   /** Start (or resume) a tour. It is the short one unless `full` says so; a paused tour comes back as the kind it was. */
-  function startTour({ restart = false, full } = {}) {
+  async function startTour({ restart = false, full } = {}) {
     if (!data) return;
-    const saved = readTourProgress(data.root);
+    const opener = !tourStep && rootRef.current?.contains(document.activeElement) ? document.activeElement : null;
+    let mod = stepsMod || cachedTourStepsMod;
+    if (!mod) {
+      try {
+        mod = await loadTourStepsMod();
+        if (mountedRef.current) setStepsMod(mod);
+      } catch (failure) {
+        if (mountedRef.current) setError(errorMessage(failure));
+        return;
+      }
+    }
+    if (!mountedRef.current) return;
+    const snapshot = refs.dataRef?.current || data;
+    const saved = readTourProgress(snapshot.root);
     const paused = saved && !saved.done ? saved : null;
     const wantFull = full ?? !!paused?.full;
-    const steps = stepsFor(wantFull);
+    const steps = stepsFor(wantFull, mod, snapshot);
     if (!steps.length) return;
     // The full tour offered from the end of the short one carries on past the welcome step, unless the sample still has to be chosen there.
-    const skipWelcome = full === true && (!data.sample || data.sample.loaded) && steps[0].id === 'welcome' && steps.length > 1;
+    const skipWelcome = full === true && (!snapshot.sample || snapshot.sample.loaded) && steps[0].id === 'welcome' && steps.length > 1;
     const first = !restart && paused && !!paused.full === wantFull && steps.some((step) => step.id === paused.stepId) ? paused.stepId : steps[skipWelcome ? 1 : 0].id;
-    if (!tourStep) tourOrigin.current = { page, runId: page === 'review' ? session.run?.id : null,
-      opener: rootRef.current?.contains(document.activeElement) ? document.activeElement : null };
+    const currentPage = latest.current?.page ?? page;
+    if (!tourStep) tourOrigin.current = { page: currentPage, runId: currentPage === 'review' ? latest.current?.run?.id ?? null : null, opener };
     setError('');
     setFullTour(wantFull);
     setTourStep(first);
-    writeTourProgress(data.root, { stepId: first, full: wantFull });
+    writeTourProgress(snapshot.root, { stepId: first, full: wantFull });
   }
   /** 看完整导览: the explicit extra, from the end of the short tour or from Settings. */
   const startFullTour = () => startTour({ restart: true, full: true });
@@ -105,7 +147,9 @@ export function useTour({ core, lib, nav, session, drafts, intents, data, rootRe
     if (data?.root) writeTourProgress(data.root, { stepId: id, full: fullTour });
   }
   function moveTour(direction) {
-    const next = tourNeighbour(tourSteps, tourStep, direction);
+    const mod = stepsMod || cachedTourStepsMod;
+    if (!mod) return;
+    const next = mod.tourNeighbour(tourSteps, tourStep, direction);
     if (!next) {
       if (direction > 0) finishTour();
       return;

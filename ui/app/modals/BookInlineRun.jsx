@@ -3,10 +3,13 @@ import { ui } from '../../i18n.js';
 import { StudyServicesContext, useStudy } from '../../study-context.jsx';
 import { useReviewSession } from '../../review/useReviewSession.js';
 import InlineRun from '../../review/InlineRun.jsx';
-import FlagDialog from './FlagDialog.jsx';
-import ShortcutHelp from '../../ShortcutHelp.jsx';
+import { lazyBoundary } from '../../lazy-boundary.jsx';
 import { qaToNoteArgs } from '../../review/question-note.js';
 import { useApp } from '../app-context.js';
+
+const loadDialogs = () => import('./LazyDialogs.jsx');
+const FlagDialog = lazyBoundary(loadDialogs, { pick: (mod) => mod.FlagDialog, loading: null });
+const ShortcutHelp = lazyBoundary(loadDialogs, { pick: (mod) => mod.ShortcutHelp, loading: null });
 
 const PAGE = 'book-inline', HIDDEN = 'book-inline:hidden';
 const NO_HOST = Object.freeze({});

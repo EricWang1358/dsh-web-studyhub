@@ -8,7 +8,7 @@ import { hostPart } from '../host-parts.js';
 import { modelSetupCopy } from '../ModelSetupGate.jsx';
 import { recheckSentence, runRecheck } from './recheck.js';
 import { useModelSettingsLabel } from '../ModelErrorNote.jsx';
-import { CORE_TOUR_LENGTH } from '../tour/steps.js';
+import { CORE_TOUR_LENGTH } from '../tour/constants.js';
 import { TokenEstimateView } from '../TokenUsage.jsx';
 import { rangeTok } from '../token-usage.js';
 import css from './first-run.css';

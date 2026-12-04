@@ -30,16 +30,13 @@
    Settings, as the full tour does. */
 
 import { forHost } from "../host-copy.js";
+export { FULL_TOUR_ORDER, CORE_TOUR_LENGTH } from "./constants.js";
 
 /** The chapters in the learning order, each with the card's header: a whole sentence per chapter, so each has its own English (前置 here is not the coverage view's 前置). */
 const CHAPTER_HEADINGS = Object.freeze({ "开始": "功能导览 · 开始", "前置": "功能导览 · 前置", "备料": "功能导览 · 备料", "练习": "功能导览 · 练习",
   "复习": "功能导览 · 复习", "考试": "功能导览 · 考试", "更多": "功能导览 · 更多" });
 export const TOUR_CHAPTERS = Object.freeze(Object.keys(CHAPTER_HEADINGS));
 export const chapterHeading = (chapter) => CHAPTER_HEADINGS[chapter];
-
-/** Which order of the full tour's list a paused full tour's step belongs to (ui/tour/progress.js). It goes up when steps move or are put before others:
-    the step a learner paused on then no longer says which steps they have seen. (1, never written down, is the order before 5.4.1.) */
-export const FULL_TOUR_ORDER = 2;
 
 export const TOUR_STEPS = [
   { id: "welcome", chapter: "开始", core: true,
@@ -189,9 +186,6 @@ export const CORE_ORDER = Object.freeze(["welcome", "settings-model", "sources",
 /** Is the step in the short (core) tour, or in the full one? */
 export const inCoreTour = (step) => step.core === true || step.only === "core";
 export const inFullTour = (step) => step.only !== "core";
-
-/** How many steps the short tour has once the sample is loaded (the number the welcome page may say): one of its two last steps is shown. */
-export const CORE_TOUR_LENGTH = TOUR_STEPS.filter((step) => inCoreTour(step) && step.line !== true).length;
 
 /** Every Chinese source string a step can show (title, body, notes). */
 export const tourStepCopy = (step) => [step.title, step.body, step.fullBody, step.modelNote, step.readyNote, ...Object.values(step.desktop || {})].filter(Boolean);

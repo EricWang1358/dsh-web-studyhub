@@ -1,0 +1,12 @@
+@layer study.reset, study.tokens, study.components, study.features, study.overrides;
+
+@layer study.features {
+  :is(.study-app, .study-seat) {
+    /* The focus-topic chips (ui/TopicChips.jsx) sit in the course panel and in 录入重点…; the stylesheet travels with the component. */
+    .topic-field { display: grid; gap: var(--space-2); min-width: 0; }
+    .topic-field__list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-2); }
+    .topic-field__add { display: flex; align-items: center; gap: var(--space-2); }
+    .topic-field__input { flex: 1; min-width: 0; }
+    .topic-field__suggest { display: grid; gap: var(--space-1-5); }
+  }
+}

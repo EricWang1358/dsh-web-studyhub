@@ -72,24 +72,30 @@ export async function writeCacheAtomically(file, contents) {
   await rename(tmp, file).catch(async () => { await rm(tmp, { force: true }).catch(() => {}); });
 }
 
-/** The English catalogue on demand (#563). Chinese is the source language, so a Chinese interface needs none of ui/locales/en*.json nor
- * lib/application-messages-en.js (about 1.1 MB). In the host build the two static imports that reach them (ui/i18n.js → ui/english-catalogue.js,
- * lib/application-messages.js → its English table) get an empty module instead; ui/i18n.js's dynamic import of the same catalogue then becomes
- * a chunk of its own, which an English interface loads before StudyHub renders. Node, the tests and the preview keep the ordinary imports. */
+/** The English catalogue on demand (#563, #1997). Chinese is the source language, so a Chinese interface needs none of ui/locales/en*.json nor
+ * lib/application-messages*.js (about 1.15 MB). In the host build the static imports from ui/ that reach ui/english-catalogue.js or
+ * lib/application-messages.js get tiny pass-through stubs instead; ui/i18n.js's dynamic import of ui/english-catalogue.js then brings the
+ * catalogue and lib/application-messages.js together in one chunk when the interface is English. Node, tests and preview keep ordinary imports. */
+const uiDir = resolve(root, 'ui');
 const englishCatalogue = resolve(root, 'ui/english-catalogue.js'), i18nModule = resolve(root, 'ui/i18n.js');
-const appMessages = resolve(root, 'lib/application-messages.js'), appMessagesEnglish = resolve(root, 'lib/application-messages-en.js');
+const appMessages = resolve(root, 'lib/application-messages.js');
 export const englishOnDemand = {
   name: 'english-on-demand',
   setup(build) {
-    build.onResolve({ filter: /(?:english-catalogue|application-messages-en)\.js$/ }, args => {
+    build.onResolve({ filter: /(?:english-catalogue|application-messages)\.js$/ }, args => {
       if (args.kind !== 'import-statement') return undefined;
       const target = resolve(args.resolveDir, args.path);
       if (args.importer === i18nModule && target === englishCatalogue) return { path: 'ui/english-catalogue.js', namespace: 'english-on-demand' };
-      if (args.importer === appMessages && target === appMessagesEnglish) return { path: 'lib/application-messages-en.js', namespace: 'english-on-demand' };
+      if (args.importer.startsWith(uiDir + sep) && args.importer !== englishCatalogue && target === appMessages)
+        return { path: 'lib/application-messages.js', namespace: 'english-on-demand' };
       return undefined;
     });
-    build.onLoad({ filter: /.*/, namespace: 'english-on-demand' }, args => ({ loader: 'js',
-      contents: args.path === 'ui/english-catalogue.js' ? 'export const ENGLISH_SOURCES = null;\n' : 'export default {};\n' }));
+    build.onLoad({ filter: /.*/, namespace: 'english-on-demand' }, args => ({
+      loader: 'js',
+      contents: args.path === 'ui/english-catalogue.js'
+        ? 'export const ENGLISH_SOURCES = null;\n'
+        : 'let localizer = (value) => value;\nexport function installEnglishAppMessages(_table, fn) { if (typeof fn === "function") localizer = fn; }\nexport function localizeAppMessage(value, language = "en") { return language === "en" ? localizer(value, language) : value; }\n',
+    }));
   },
 };
 

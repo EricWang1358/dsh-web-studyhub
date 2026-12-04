@@ -1,4 +1,8 @@
+import React from 'react';
 import { deferredView } from './deferred-view.jsx';
+import { lazyBoundary } from './lazy-boundary.jsx';
+import { ui } from './i18n.js';
+import { LoadingState } from './components/index.js';
 
 // A view owns its loading boundary, so unrelated study surfaces stay visible.
 // LiveClass remains mounted across page navigation to preserve recording.
@@ -22,3 +26,10 @@ export const ExamCoach = deferredView(() => import("./ExamCoachPage.jsx"));
 export const CourseOutline = deferredView(() => import("./outline/CourseOutline.jsx"));
 export const BookPage = deferredView(() => import("./book/BookPage.jsx"));
 export const Board = deferredView(() => import("./Board.jsx"));
+export const Manage = lazyBoundary(() => import("./app/modals/LazyDialogs.jsx"), {
+  pick: (mod) => mod.Manage,
+  loading: () => <LoadingState label={ui('正在打开学习工作区…')} />,
+});
+export const AudioImport = lazyBoundary(() => import("./AudioImport.jsx"), {
+  loading: () => <LoadingState label={ui('正在打开…')} />,
+});

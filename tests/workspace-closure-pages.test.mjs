@@ -10,10 +10,12 @@ import { stylesheetCommentOpenings } from '../scripts/qa/css-tools.mjs';
 
 // Measured with this file's closure() on the change that made these pages lazy: 4,839,744 bytes (79 chunks, 6 waves) before, 3,858,173 bytes (96 chunks, 6 waves) after.
 // Stylesheets stopped being shipped with their comments and layout white space on 2026-11-29: 3,905,327 -> 3,528,869 bytes (156 chunks).
-const CEILING_BYTES = 3_630_000;
+// Issue #1997 (2026-12-01): deferred non-daily modals/overlays/Manage/AudioImport/HomeBookPlansBody, agent-prompts/index.js and lib/application-messages.js:
+// 3,528,869 -> 2,895,405 bytes (3,918,586 -> 3,292,563 shipped bytes, 6 waves).
+const CEILING_BYTES = 3_050_000;
 // Final DSH modules include the loader registration and chunk-loading code added after esbuild.
-// 3,876,258 shipped bytes on 2026-11-29 (4,252,721 before the stylesheets were minified), with about 104,000 bytes for routine changes.
-const MAX_SHIPPED_BYTES = 3_980_000;
+// 3,292,563 shipped bytes on 2026-12-01 (3,918,586 before #1997), with ~157,000 bytes for routine changes.
+const MAX_SHIPPED_BYTES = 3_450_000;
 const MAX_WAVES = 6;
 const ON_DEMAND = ['ui/Exam.jsx', 'ui/exam/ExamHub.jsx', 'ui/Board.jsx', 'ui/Dashboard.jsx', 'ui/book/BookPage.jsx', 'ui/outline/CourseOutline.jsx', 'ui/exam-prep/ExamPrep.jsx',
   'ui/LiveClass.jsx', 'ui/AudioDashboard.jsx', 'ui/BlogNotes.jsx', 'ui/Skeleton.jsx', 'ui/Workflows.jsx', 'ui/Graph.jsx', 'ui/tasks/TaskConsole.jsx',
@@ -24,7 +26,12 @@ const ON_DEMAND = ['ui/Exam.jsx', 'ui/exam/ExamHub.jsx', 'ui/Board.jsx', 'ui/Das
   'ui/PdfExternalConvertGuide.jsx',
   // The 're-segment with AI' dialog of a row on the sources page (ui/document-preview/reader/outline-dialog-lazy.jsx): with it went OutlineAssist, its segment dialog and
   // the reader's reader.css (40,604 bytes). Measured with this file's closure(): 3,965,627 bytes (4,312,223 shipped) before, 3,903,804 (4,250,550 shipped) after.
-  'ui/document-preview/reader/OutlineDialog.jsx'];
+  'ui/document-preview/reader/OutlineDialog.jsx',
+  // #1997: non-daily modals/overlays/Manage/HomeBookPlansBody, AudioImport, feature tour steps, and prompt-builder barrel load on demand.
+  'ui/app/modals/LazyDialogs.jsx',
+  'ui/AudioImport.jsx',
+  'ui/tour/steps.js',
+  'ui/agent-prompts/index.js'];
 const DAILY = ['ui/StudyMap.jsx', 'ui/Sources.jsx', 'ui/Generate.jsx', 'ui/Draft.jsx', 'ui/Review.jsx', 'ui/WrongBook.jsx', 'ui/Settings.jsx'];
 
 function closure({ metafile, outputFiles }) {
