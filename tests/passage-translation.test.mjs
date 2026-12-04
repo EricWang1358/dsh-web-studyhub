@@ -195,3 +195,86 @@ test('an answer is checked: empty, a refusal, wildly the wrong length, still in 
   assert.equal(validateTranslation('平台让两类人群找到彼此并进行交易。', '平台让两类人群找到彼此并进行交易。', { target: 'en' }).code, 'untranslated');
   assert.equal(validateTranslation('CQRS', 'CQRS', { target: 'zh' }).ok, true, 'an identifier kept as it is is fine');
 });
+
+test('length ratio and untranslated checks follow both source script and target language across ja, ko and other scripts', () => {
+  const ja = 'データベースの正規化は、データの冗長性を排除し整合性を保つために行われる重要な設計手法です。';
+  const zhFromJa = '数据库规范化是为了消除数据冗余并保持一致性的重要设计方法。';
+  const zhFromJaWithTerm = '数据库（データベース）规范化是为了消除数据冗余并保持一致性的重要设计方法。';
+  const ko = '데이터베이스 정규화는 데이터의 중복을 제거하고 무결성을 유지하기 위해 수행하는 중요한 설계 기법입니다.';
+  const koMixedHanja = '데이터베이스 正規化는 데이터의 重複을 除去하고 無缺性을 維持하기 위해 수행하는 重要한 設計 기법입니다.';
+  const zhFromKo = '数据库规范化是为消除数据冗余并保持完整性而进行的重要设计方法。';
+  const zhFromKoWithTerm = '数据库（데이터베이스）规范化是为消除数据冗余并保持完整性而进行的重要设计方法。';
+  const ru = 'Нормализация реляционных баз данных устраняет избыточность данных и предотвращает аномалии обновления.';
+  const enFromRu = 'Normalization of relational databases eliminates data redundancy and prevents update anomalies.';
+  const zhFromRu = '关系数据库规范化可以消除数据冗余并防止更新异常。';
+  const enFromCjk = 'Database normalization is an important design technique used to eliminate data redundancy and preserve integrity.';
+
+  // ja -> zh & ko -> zh: faithful condensation passes; severe truncation still fails as length
+  assert.equal(validateTranslation(ja, zhFromJa, { target: 'zh' }).ok, true, 'faithful ja -> zh condensation is accepted');
+  assert.equal(validateTranslation(ko, zhFromKo, { target: 'zh' }).ok, true, 'faithful ko -> zh condensation is accepted');
+  assert.equal(validateTranslation(ja, '数据库规范化。', { target: 'zh' }).code, 'length', 'severely truncated ja -> zh is rejected');
+  assert.equal(validateTranslation(ko, '数据库规范化。', { target: 'zh' }).code, 'length', 'severely truncated ko -> zh is rejected');
+
+  // Chinese translations quoting a single Japanese/Korean term stay valid
+  assert.equal(validateTranslation(ja, zhFromJaWithTerm, { target: 'zh' }).ok, true, 'ja -> zh quoting one katakana term is accepted');
+  assert.equal(validateTranslation(ko, zhFromKoWithTerm, { target: 'zh' }).ok, true, 'ko -> zh quoting one hangul term is accepted');
+
+  // Untranslated ja/ko echoes (including kanji-heavy ja & mixed hanja-hangul ko) are rejected
+  assert.equal(validateTranslation(ja, ja, { target: 'zh' }).code, 'untranslated', 'verbatim ja echo is rejected for zh target');
+  assert.equal(validateTranslation(ja, ja.replace('です。', 'である。'), { target: 'zh' }).code, 'untranslated', 'lightly altered ja echo is rejected for zh target');
+  const kanjiHeavyJa = '関係資料庫正規化設計手法確認完了しました。';
+  assert.equal(validateTranslation(kanjiHeavyJa, kanjiHeavyJa, { target: 'zh' }).code, 'untranslated', 'verbatim kanji-heavy ja echo is rejected for zh target');
+  assert.equal(validateTranslation(ko, ko, { target: 'zh' }).code, 'untranslated', 'verbatim ko echo is rejected for zh target');
+  assert.equal(validateTranslation(koMixedHanja, koMixedHanja.replace('기법입니다.', '방법입니다.'), { target: 'zh' }).code, 'untranslated', 'mixed hanja-hangul ko echo is rejected for zh target');
+
+  // other (Russian) -> en & -> zh
+  assert.equal(validateTranslation(ru, enFromRu, { target: 'en' }).ok, true, 'faithful ru -> en is accepted');
+  assert.equal(validateTranslation(ru, 'DB normalization.', { target: 'en' }).code, 'length', 'heavily truncated ru -> en is rejected');
+  assert.equal(validateTranslation(ru, ru, { target: 'en' }).code, 'untranslated', 'verbatim ru echo is rejected for en target');
+  assert.equal(validateTranslation(ru, zhFromRu, { target: 'zh' }).ok, true, 'faithful ru -> zh keeps otherToZh bounds');
+
+  // ja -> en & ko -> en keep cjkToEn bounds
+  assert.equal(validateTranslation(ja, enFromCjk, { target: 'en' }).ok, true, 'faithful ja -> en is accepted');
+  assert.equal(validateTranslation(ko, enFromCjk, { target: 'en' }).ok, true, 'faithful ko -> en is accepted');
+  assert.equal(validateTranslation(ja, 'DB normalization.', { target: 'en' }).code, 'length', 'heavily truncated ja -> en is rejected');
+
+  // Same-language passages are not falsely flagged as length mismatch or untranslated
+  assert.equal(validateTranslation(passages[0].text, passages[0].text, { target: 'en' }).ok, true, 'same-language en -> en is not rejected');
+  assert.equal(validateTranslation(zhFromJa, zhFromJa, { target: 'zh' }).ok, true, 'same-language zh -> zh is not rejected');
+
+  // Chinese technical headings/lines with 10-20% Han + English identifiers (detected as 'en') stay valid when identifiers are kept
+  assert.equal(validateTranslation('JavaScript 基础', 'JavaScript 基础', { target: 'zh' }).ok, true, 'Chinese technical heading with English identifier is not rejected as verbatim echo');
+  assert.equal(validateTranslation('使用 getComputedStyle 获取 computedStyleMap 属性', '使用 getComputedStyle 获取 computedStyleMap 属性', { target: 'zh' }).ok, true, 'Chinese line with long English identifiers is not rejected as verbatim echo');
+
+  // Code/LaTeX chunks (detectLanguage === 'none') are not rejected for low Han ratio
+  const latexSource = 'Let $f(x) = \\sum_{i=1}^{n} \\alpha_i x_i + \\beta_0$ for $x \\in \\mathbb{R}^n$.';
+  const latexZh = '设 $f(x) = \\sum_{i=1}^{n} \\alpha_i x_i + \\beta_0$，其中 $x \\in \\mathbb{R}^n$。';
+  assert.equal(detectLanguage(latexSource), 'none');
+  assert.equal(validateTranslation(latexSource, latexZh, { target: 'zh' }).ok, true, 'LaTeX-heavy passage translated to Chinese is not rejected as untranslated');
+
+  // Non-ja/ko passages preserving quoted Japanese/Korean phrases are not rejected when condensed into Chinese
+  assert.equal(
+    validateTranslation('In Korean, 감사합니다 means thank you and 안녕하세요 means hello.', '在韩语中，감사합니다 意为谢谢，안녕하세요 意为你好。', { target: 'zh' }).ok,
+    true,
+    'en -> zh preserving quoted Korean phrases is accepted even when hangul share exceeds 30%',
+  );
+  assert.equal(
+    validateTranslation('在韩语日常会话里，안녕하세요 是最常用的问候语，见到长辈时使用。', '안녕하세요：韩语常用敬语问候。', { target: 'zh' }).ok,
+    true,
+    'concise zh -> zh preserving quoted Korean phrase is accepted',
+  );
+  assert.equal(
+    validateTranslation(passages[0].text, ja, { target: 'zh' }).code,
+    'untranslated',
+    'en -> zh hallucinating Japanese kana is still rejected as untranslated',
+  );
+
+  // English sentences quoting 1-2 kana stay classified as 'en', not 'ja'
+  const enWithKana = 'Internationalization and localization methodologies in telecommunications infrastructure standardization (例えば) require cross-functional architectural coordination.';
+  const zhFromEnWithKana = '电信基础设施标准化中的国际化与本地化方法论（例如）需要跨职能架构协同。';
+  const enParticle = 'The Japanese possessive particle の links two nouns together in much the same way as the preposition of in English.';
+  assert.equal(detectLanguage(enWithKana), 'en', 'English prose quoting a short kana example stays en');
+  assert.equal(detectLanguage(enParticle), 'en', 'English prose mentioning a single kana particle stays en');
+  assert.equal(validateTranslation(enWithKana, zhFromEnWithKana, { target: 'zh' }).ok, true, 'en -> zh with quoted kana uses otherToZh length ratio');
+  assert.equal(validateTranslation(enParticle, enParticle, { target: 'en' }).ok, true, 'en -> en mentioning a single kana particle is not rejected');
+});
