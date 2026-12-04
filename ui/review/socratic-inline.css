@@ -296,6 +296,17 @@
       }
     }
   }
+
+  @media (prefers-reduced-motion: reduce) {
+    :where(.study-app, .study-seat) {
+      .socratic-inline__turn > .socratic-inline__copy {
+        transition: none;
+      }
+      .socratic-inline__busy-dots > i {
+        animation: none;
+      }
+    }
+  }
 }
 
 @keyframes socratic-busy {

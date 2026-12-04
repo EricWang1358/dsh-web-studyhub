@@ -1,0 +1,1 @@
+- **补齐十处核心交互的无障碍地标、开关状态、实时播报与减弱动态保护（#2023）。** 为固定侧栏地标补充无障碍名称，为时序图播放和加入复习全书按钮补充 `aria-pressed`，为易混概念揭晓、伴学解惑栏、本文疑问遮罩、同类题列表及专注计时懒加载触发按钮补充 `aria-expanded` / `aria-haspopup`，为 PDF 转换分段状态与课堂实录翻译状态补充礼貌实时播报区域（`aria-live="polite"` / `role="status"`），并在图谱与内联苏格拉底样式中响应 `prefers-reduced-motion: reduce`。未验证：在真实浏览器中结合 NVDA、VoiceOver 或 JAWS 的实际读屏播报节奏。

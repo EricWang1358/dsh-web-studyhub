@@ -747,7 +747,7 @@ export default function CompanionViewer({ modal, onClose, inlinePractice = null 
             )}
           </div>
           <div className="sh-comp-foot__actions sh-comp-bar__actions">
-            <Button size="sm" variant={drawerOpen ? 'primary' : 'secondary'} onClick={toggleDrawer}>
+            <Button size="sm" variant={drawerOpen ? 'primary' : 'secondary'} aria-expanded={drawerOpen} onClick={toggleDrawer}>
               {drawerOpen ? ui('收起解惑栏') : ui('查前置 / 记疑问')}
             </Button>
             {canInlineRun && drawerCards.length > 0 && (

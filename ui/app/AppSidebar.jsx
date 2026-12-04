@@ -45,7 +45,7 @@ const AppSidebar = React.memo(function AppSidebar() {
   useDrawerFrame(shell.rootRef, shell.navDrawer && shell.navOpen);
   const body = (<><SidebarNav alert={alert} reason={reason} tasks={tasks} /><SidebarFooter /></>);
   if (!shell.navDrawer) {
-    return <aside className="sidebar"><Brand onCollapse={() => shell.setSidebarCollapsed(true)} tagline={liteShows(mode, 'nav.brand-sub')} />{body}</aside>;
+    return <aside className="sidebar" aria-label={ui('侧栏')}><Brand onCollapse={() => shell.setSidebarCollapsed(true)} tagline={liteShows(mode, 'nav.brand-sub')} />{body}</aside>;
   }
   if (!shell.navOpen) return null;
   const close = () => shell.setNavOpen(false);

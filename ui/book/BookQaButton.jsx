@@ -42,7 +42,7 @@ export default function BookQaButton({ refOf, book, onChanged }) {
   };
   return (
     <span className="book-qa-button">
-      <Button variant="link" size="sm" icon={added ? 'check' : 'book'} className="book-qa-button__go" data-book-qa={added ? 'added' : 'add'} busy={working} onClick={toggleFollowup}>
+      <Button variant="link" size="sm" icon={added ? 'check' : 'book'} className="book-qa-button__go" data-book-qa={added ? 'added' : 'add'} aria-pressed={added} busy={working} onClick={toggleFollowup}>
         {added ? ui('已加入 · 撤回') : ui('加入复习全书')}</Button>
       {error && <InlineMessage tone="error">{error}</InlineMessage>}
     </span>

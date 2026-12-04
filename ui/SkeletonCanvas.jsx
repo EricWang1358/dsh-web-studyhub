@@ -535,6 +535,7 @@ export function SequenceCanvas({ sequence, nodes, onSelectNode }) {
         <Button
           size="sm"
           className={"skc-tool-btn" + (playing ? " is-active" : "")}
+          aria-pressed={playing}
           disabled={!total}
           onClick={() => {
             if (playing) return setPlaying(false);

@@ -208,7 +208,7 @@ function LocalWindow({ job, now }) {
   return (
     <div className="pdf-live" role="group" aria-label={ui('当前这一段')} data-state={state || 'none'}>
       <p className="pdf-live__window"><strong>{uiFormat('这一段：第 {0} 页（{1} 页）', [pageRange(win.startPage, win.endPage), win.pages])}</strong>{timing && <span>{timing}</span>}</p>
-      {label && <p className={`pdf-live__state${state === 'silent' || state === 'stopped' ? ' pdf-live__state--warn' : ''}`} data-state={state}><span className="pdf-live__dot" aria-hidden="true" /><strong>{label}</strong></p>}
+      {label && <p className={`pdf-live__state${state === 'silent' || state === 'stopped' ? ' pdf-live__state--warn' : ''}`} aria-live="polite" aria-atomic="true" data-state={state}><span className="pdf-live__dot" aria-hidden="true" /><strong>{label}</strong></p>}
       {live?.lastSignalAt && <small className="muted">{uiFormat('最后一次收到服务的状态：{0}', [formatAgo(live.lastSignalAt, now)])}</small>}
       {LIVE_ADVICE[state] && <p className={`pdf-live__advice${state === 'silent' || state === 'stopped' ? ' pdf-live__advice--warn' : ''}`}>{LIVE_ADVICE[state]()}</p>}
       <details className="pdf-live__why"><summary>{ui('为什么一段会这么久？')}</summary>
