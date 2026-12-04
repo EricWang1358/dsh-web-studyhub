@@ -1,21 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
-import { access, copyFile, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { homedir as osHomedir } from 'node:os';
 import { isAbsolute, join, resolve, sep } from 'node:path';
 import { newerVersion, parseJsonObject } from '../../../../lib/atomic-json.js';
 import { preserveUnknownKeys } from '../../../../lib/contexts/system/preserve-unknown-keys.js';
+import { workspaceLibrary } from '../../../../lib/runtime/workspace-library.js';
 import { defaultDesktopConfig, normalizeDesktopConfig } from '../../domain/config-policy.js';
-
-/** Match `lib/host.js` workspaceLibrary without pulling the backend host into early desktop boot. */
-async function workspaceLibrary(cwd) {
-  try {
-    await access(join(cwd, 'study-workspace.json'));
-    return cwd;
-  } catch {
-    return join(cwd, '.dsh-study');
-  }
-}
 
 function resolveStudyHubHome(env, home) {
   const override = typeof env.DSH_HOME === 'string' ? env.DSH_HOME.trim() : '';
