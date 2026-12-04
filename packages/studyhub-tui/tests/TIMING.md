@@ -73,7 +73,7 @@
 
 ### Tiered Execution Breakdown (4-Core Host)
 
-- **Build cache** (`scripts/build.mjs`): SHA-256 over `src/**`, `package.json`, `scripts/build.mjs` -> `dist/.build-hash` (cache hit in `140 ms`, synced with `.github/workflows/verify.yml` `actions/cache@v4`).
+- **Build cache** (`scripts/build.mjs`): hashes `src/**`, the TUI package manifest, lockfile, TypeScript config and build script, plus the bundled `ui/mastery-terms.js` and its root package manifest. The digest is written to `dist/.build-hash` and also used by the GitHub Actions cache.
 - **`[tier:unit]`** (`9` files, `concurrency = min(nproc, 8) = 4`, LPT-ordered): `200/200` pass (`1` live-agy skipped) in **20.68 s**.
 - **`[tier:bench]`** (`2` files: `perf-budget.test.mjs`, `scale-nfr.test.mjs`, isolated `concurrency = 1`): `23/23` pass in **4.20 s** (eliminates parallel CPU jitter flakes permanently).
 - **`[tier:e2e]`** (`29` files, `concurrency = 2`, LPT-ordered): `314/314` pass in **259.36 s**.

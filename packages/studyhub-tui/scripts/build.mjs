@@ -28,7 +28,15 @@ async function collectFiles(dir, out = []) {
 export async function computeSourceHash() {
   const hash = createHash('sha256');
   const srcFiles = await collectFiles(resolve(root, 'src'));
-  const extras = [resolve(root, 'package.json'), resolve(root, 'scripts/build.mjs')];
+  const extras = [
+    resolve(root, 'package.json'),
+    resolve(root, 'package-lock.json'),
+    resolve(root, 'tsconfig.json'),
+    resolve(root, 'scripts/build.mjs'),
+    // grade-scale.ts bundles this shared module from the root JS package.
+    resolve(root, '../../package.json'),
+    resolve(root, '../../ui/mastery-terms.js'),
+  ];
   const all = [...srcFiles, ...extras];
   for (const file of all) {
     hash.update(relative(root, file).replace(/\\/g, '/'));
@@ -102,6 +110,10 @@ export async function ensureBuilt({ force = false, silent = false } = {}) {
 
 const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
-  const force = process.argv.includes('--force') || process.env.STUDYHUB_FORCE_BUILD === '1';
-  await ensureBuilt({ force });
+  if (process.argv.includes('--print-source-hash')) {
+    console.log(await computeSourceHash());
+  } else {
+    const force = process.argv.includes('--force') || process.env.STUDYHUB_FORCE_BUILD === '1';
+    await ensureBuilt({ force });
+  }
 }

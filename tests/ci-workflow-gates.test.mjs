@@ -72,15 +72,41 @@ test('scoped verification requires the selected host checks and accepts only the
   assert.notEqual(runStep(gateStep.run, { ...scoped, ROUTE: 'full' }).code, 0, 'skips cannot pass full verification');
 
   const dsh = { ...scoped, ROUTE: 'dsh', TUI_TEST: 'skipped', TUI_WIN_SMOKE: 'skipped', BROWSER: 'success' };
-  const desktop = { ...dsh, ROUTE: 'desktop', BROWSER: 'skipped', DESKTOP_NATIVE: 'true', DESKTOP_SMOKE: 'success' };
+  const uiCss = { ...dsh, ROUTE: 'ui-css' };
+  const desktop = { ...dsh, ROUTE: 'desktop', LINT: 'skipped', BROWSER: 'skipped', DESKTOP_NATIVE: 'true', DESKTOP_SMOKE: 'success' };
   const mixed = { ...passingPullRequest, DESKTOP_NATIVE: 'true', DESKTOP_SMOKE: 'success' };
-  for (const [selected, job] of [[dsh, 'BROWSER'], [desktop, 'DESKTOP_SMOKE'], [mixed, 'DESKTOP_SMOKE']]) {
+  for (const [selected, jobs] of [[dsh, ['BROWSER']], [uiCss, ['LINT', 'BROWSER']], [desktop, ['DESKTOP_SMOKE']], [mixed, ['DESKTOP_SMOKE']]]) {
     assert.equal(runStep(gateStep.run, selected).code, 0, selected.ROUTE);
-    for (const status of ['failure', 'cancelled', 'skipped']) {
-      assert.notEqual(runStep(gateStep.run, { ...selected, [job]: status }).code, 0, selected.ROUTE + ': ' + status);
+    for (const job of jobs) {
+      for (const status of ['failure', 'cancelled', 'skipped']) {
+        assert.notEqual(runStep(gateStep.run, { ...selected, [job]: status }).code, 0, `${selected.ROUTE}: ${job} ${status}`);
+      }
     }
   }
+  assert.notEqual(runStep(gateStep.run, { ...uiCss, EVENT: 'push' }).code, 0, 'main still requires full verification');
+  assert.notEqual(runStep(gateStep.run, { ...uiCss, TUI_TEST: 'failure' }).code, 0, 'a failed job cannot count as a skip');
+  assert.notEqual(runStep(gateStep.run, { ...desktop, LINT: 'success' }).code, 0, 'the Linux lint job must be skipped on native-only PRs');
   assert.notEqual(runStep(gateStep.run, { ...desktop, DESKTOP_NATIVE: 'false', DESKTOP_SMOKE: 'skipped' }).code, 0);
+});
+
+test('GitHub schedules only the expected jobs for scoped PRs and keeps the full main run', () => {
+  const activeJobs = (route, native, event = 'pull_request') => {
+    const needs = { scope: { outputs: { route, desktop_native: String(native) } } };
+    const github = { event_name: event };
+    return Object.entries(verify.jobs).filter(([name, job]) => {
+      if (name === 'scope' || name === 'verify') return false;
+      return !job.if || new Function('needs', 'github', `return Boolean(${job.if});`)(needs, github);
+    }).map(([name]) => name).sort();
+  };
+  assert.deepEqual(activeJobs('ui-css', false), ['browser', 'lint']);
+  assert.deepEqual(activeJobs('desktop', true), ['desktop-smoke']);
+  assert.equal(verify.jobs['desktop-smoke']['runs-on'], 'windows-latest');
+  assert.deepEqual(activeJobs('dsh', false), ['browser', 'lint']);
+  assert.deepEqual(activeJobs('tui', false), ['lint', 'tui-test', 'tui-windows-smoke']);
+  assert.deepEqual(activeJobs('full', true), [
+    'browser', 'desktop-smoke', 'lint', 'spring', 'test', 'tui-test', 'tui-windows-smoke', 'windows-smoke',
+  ]);
+  assert.deepEqual(activeJobs('full', false, 'push'), ['browser', 'lint', 'spring', 'test', 'test-windows', 'tui-test']);
 });
 
 test('the workflow wall time, queueing included, is reported and never fails verify', { skip: noBash }, t => {
@@ -135,7 +161,7 @@ function changeRepo(t) {
   return { git, put, runChanges };
 }
 
-test('the tested merge tree must only change paths owned by one host to use its scoped checks', { skip: noBash }, t => {
+test('the tested merge tree must stay within one fast route to skip the full checks', { skip: noBash }, t => {
   const step = verify.jobs.scope.steps.find(candidate => candidate.id === 'changes');
   const { git, put, runChanges } = changeRepo(t);
   const tui = 'packages/studyhub-tui/src/app.tsx';
@@ -146,7 +172,9 @@ test('the tested merge tree must only change paths owned by one host to use its 
   const dsh = 'ui/host/workspace.jsx';
   const sharedUi = 'ui/host/StudyBoundary.jsx';
   const newHostPath = 'ui/host/new-adapter.js';
-  for (const file of [tui, shared, workflowFile, similarPath, desktop, dsh, 'cordis.patch.yml', sharedUi]) put(file, 'v1\n');
+  const styles = ['ui/review-results.css', 'ui/wrongbook.css'];
+  const sharedUiInputs = ['ui/base.css', 'ui/mastery-terms.js', 'ui/review/QuestionRun.jsx', 'ui/locales/en.json'];
+  for (const file of [tui, shared, workflowFile, similarPath, desktop, dsh, 'cordis.patch.yml', sharedUi, ...styles, ...sharedUiInputs]) put(file, 'v1\n');
   git('add', '-A');
   git('commit', '-qm', 'base');
   const base = git('rev-parse', 'HEAD');
@@ -198,6 +226,25 @@ test('the tested merge tree must only change paths owned by one host to use its 
     });
     assert.deepEqual(detect(), full, other);
   }
+  merge(() => {
+    for (const style of styles) put(style, 'v2\n');
+  });
+  assert.deepEqual(detect(), { route: 'ui-css', desktop_native: 'false' });
+  assert.deepEqual(detect('push'), full, 'main does not take the CSS route');
+  for (const other of [...sharedUiInputs, tui, dsh, workflowFile]) {
+    merge(() => {
+      put(styles[0], 'v2\n');
+      put(other, 'v2\n');
+    });
+    assert.deepEqual(detect(), full, other);
+  }
+  merge(() => git('mv', styles[0], 'ui/review-results-copy.css'));
+  assert.deepEqual(detect(), full, 'a rename keeps both paths in the decision');
+  merge(() => {
+    put(styles[1], 'v2\n');
+    put(desktop, 'v2\n');
+  });
+  assert.deepEqual(detect(), fullWithDesktop, 'mixed Windows and CSS still include native smoke');
   merge(() => {});
   assert.deepEqual(detect(), full, 'an empty merge tree diff runs full verification');
 });
