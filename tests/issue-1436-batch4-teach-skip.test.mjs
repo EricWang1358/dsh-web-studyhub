@@ -27,11 +27,11 @@ const interactiveUi = await loadInteractiveUi(`
 
 test('#1436 Item 9a: isTeachSkipPhrase rejects legitimate answers ("不会", "pass", "next", "先过", "算了") while keeping explicit skip phrases', () => {
   // Legitimate learner answers MUST NOT be hijacked as skip commands!
-  for (const answer of ['不会', '我不会', '不知道', 'pass', 'Pass', 'next', 'Next', '先过', '算了', '不懂']) {
+  for (const answer of ['不会', '我不会', '不知道', 'pass', 'Pass', 'next', 'Next', '先过', '算了', '不懂', '继续', '懂了', '下一步怎么做？', '继续用这个例子讲下一步', 'What is the next step?']) {
     assert.equal(isTeachSkipPhrase(answer), false, `"${answer}" must NOT trigger skip`);
   }
   // Explicit unambiguous skip commands still work (compatible with issue-1318-teach-skip.test.mjs)
-  for (const cmd of ['跳过', '跳过这一步', '跳过，下一问', 'skip', 'skip step', 'skip this step', 'skip, next']) {
+  for (const cmd of ['跳过', '跳过这一步', '跳过，下一问', 'skip', 'skip step', 'skip this step', 'skip, next', '继续，下一步', '下一步。', '那我们进入下一步吧', '懂了，下一步', 'Next step, please.', 'Please go to the next step.']) {
     assert.equal(isTeachSkipPhrase(cmd), true, `explicit skip command "${cmd}" must still work`);
   }
 });

@@ -143,5 +143,10 @@ test('browser calculation flow preserves corrections, mode drafts, reload and ed
   await page.reload(); await resume();
   await page.getByRole('heading', { name: '公式与适用理由' }).waitFor();
   assert.equal(await page.getByRole('textbox', { name: '发给带学助手的消息' }).inputValue(), 'typed while checking');
+  const callsBeforeContinue = teachingRequests.length;
+  await page.getByRole('textbox', { name: '发给带学助手的消息' }).fill('继续，下一步');
+  await page.locator('.teaching-panel').getByRole('button', { name: '发送', exact: true }).click();
+  await page.locator('.teaching-progress[aria-valuenow="2"]').waitFor();
+  assert.equal(teachingRequests.length, callsBeforeContinue);
   assert.deepEqual(errors, []);
 });

@@ -1,0 +1,1 @@
+- **Typing “next step” moves guided teaching forward.** The next check opens immediately, with the current step recorded as skipped. Not verified: wording from every live tutoring model.
