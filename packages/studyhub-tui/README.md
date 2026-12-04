@@ -105,3 +105,5 @@ npm test                  # 运行全部单测、热键冲突审计 (key-routing
 npm run bench             # 测量包体积与冷启动延迟
 STUDYHUB_TUI_LIVE=1 node --test tests/host.test.mjs  # 可选：针对本机真实 agy CLI 的端到端测试
 ```
+
+<!-- Temporary TUI-only CI verification. -->
