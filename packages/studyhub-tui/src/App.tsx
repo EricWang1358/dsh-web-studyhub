@@ -14,6 +14,8 @@ import { nextThemeId } from './theme/index.js';
 import { AppShell } from './shell/AppShell.js';
 import { createDefaultShellActions, type ShellActions } from './shell/actions.js';
 import { loadTuiUsage, type TuiUsageData } from './host/tui-usage.js';
+import { formatRuntimeError } from './runtime-errors.js';
+export { RootErrorBoundary, StartupFailureBanner } from './RootErrorBoundary.js';
 
 // Lazy-load all views & voice pack modal for fast cold start, tiny App.mjs (~51 KB), and lower idle RSS.
 const LibraryView = lazy(() => import('./views/library/LibraryView.js').then((m) => ({ default: m.LibraryView })));
@@ -46,38 +48,38 @@ interface ErrorBoundaryProps {
 }
 
 interface ErrorBoundaryState {
-  error: Error | null;
+  hasError: boolean;
+  error: unknown;
 }
 
 export class ViewErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
-  override state: ErrorBoundaryState = { error: null };
+  override state: ErrorBoundaryState = { hasError: false, error: null };
 
-  static getDerivedStateFromError(error: Error): ErrorBoundaryState {
-    return { error };
+  static getDerivedStateFromError(error: unknown): ErrorBoundaryState {
+    return { hasError: true, error };
   }
 
   override componentDidUpdate(prevProps: ErrorBoundaryProps): void {
-    if (prevProps.page !== this.props.page && this.state.error) {
-      this.setState({ error: null });
+    if (prevProps.page !== this.props.page && this.state.hasError) {
+      this.setState({ hasError: false, error: null });
     }
   }
 
   override render(): ReactNode {
-    if (!this.state.error) return this.props.children;
+    if (!this.state.hasError) return this.props.children;
     const { page, lang, isActive, onReset, onGoLibrary } = this.props;
-    const rawMsg = this.state.error instanceof Error ? this.state.error.message : String(this.state.error);
     return (
       <ViewCrashFallback
         page={page}
-        message={rawMsg}
+        error={this.state.error}
         lang={lang}
         isActive={isActive}
         onRetry={() => {
-          this.setState({ error: null });
+          this.setState({ hasError: false, error: null });
           onReset();
         }}
         onGoLibrary={() => {
-          this.setState({ error: null });
+          this.setState({ hasError: false, error: null });
           onGoLibrary();
         }}
       />
@@ -87,14 +89,14 @@ export class ViewErrorBoundary extends Component<ErrorBoundaryProps, ErrorBounda
 
 function ViewCrashFallback({
   page,
-  message,
+  error,
   lang,
   isActive,
   onRetry,
   onGoLibrary,
 }: {
   page: PageId;
-  message: string;
+  error: unknown;
   lang: UiLanguage;
   isActive: boolean;
   onRetry: () => void;
@@ -118,13 +120,11 @@ function ViewCrashFallback({
       return false;
     },
   });
-  const clean = message.replace(/\s+/g, ' ').trim();
-  const ellipsis = asciiMode ? '...' : '…';
-  const summary = clean
-    ? clean.length > 240
-      ? `${clean.slice(0, 237)}${ellipsis}`
-      : clean
-    : t(lang, '未知页面渲染错误', 'Unknown view rendering error');
+  const summary = formatRuntimeError(error, {
+    maxLength: 240,
+    ascii: asciiMode,
+    fallback: t(lang, '未知页面渲染错误', 'Unknown view rendering error'),
+  });
   return (
     <Box flexDirection="column" padding={1}>
       <Panel
@@ -223,7 +223,7 @@ export function StudyHubTuiApp({
               store.setLastError(res.error);
             }
           } catch (err) {
-            store.setLastError(err instanceof Error ? err.message : String(err));
+            store.setLastError(formatRuntimeError(err));
           } finally {
             const latest = useTuiStore.getState();
             if (latest.loading) latest.setLoading(false);
