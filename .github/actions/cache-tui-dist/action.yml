@@ -1,0 +1,14 @@
+name: Cache the StudyHub TUI bundle
+description: Use the builder's input digest to cache the TUI bundle on each runner OS.
+runs:
+  using: composite
+  steps:
+    - id: build-inputs
+      shell: bash
+      run: |
+        digest=$(node packages/studyhub-tui/scripts/build.mjs --print-source-hash)
+        echo "digest=$digest" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache@v4
+      with:
+        path: packages/studyhub-tui/dist
+        key: tui-dist-${{ runner.os }}-${{ steps.build-inputs.outputs.digest }}
