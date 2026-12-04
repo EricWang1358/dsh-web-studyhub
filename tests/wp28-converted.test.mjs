@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chapterIndexForPage, chaptersFromOutline, detectConvertedFormat, htmlTableToMarkdown, parseConvertedDocument, looksLikeConvertedJson } from '../lib/converted-document.js';
+import { chapterIndexForPage, chaptersFromOutline, ConvertedDocumentError, detectConvertedFormat, htmlTableToMarkdown, mineruBlock, parseConvertedDocument, looksLikeConvertedJson } from '../lib/converted-document.js';
 
 /* WP28: output of a PDF converter becomes one paged document. The fixtures
    below are written in the shapes the converters' documentation describes. */
@@ -272,4 +272,164 @@ test('MinerU HTML tables decode &apos; and valid numeric entities while escaping
     { type: 'table', table_body: '<table><tr><th>Expr</th><th>Val</th></tr><tr><td>x &apos; y</td><td>a &#124; b &#60; c</td></tr></table>', page_idx: 0 },
   ]), { filename: 'entities.json' });
   assert.match(book.pages[0].text, /\| x ' y \| a \\\| b < c \|/);
+});
+
+test('Docling tables reject oversized dimensions and ignore invalid dimensions, null cells, or non-array grid rows', () => {
+  const withBadTable = {
+    schema_name: 'DoclingDocument',
+    body: { self_ref: '#/body', children: [{ $ref: '#/texts/0' }, { $ref: '#/tables/0' }, { $ref: '#/tables/1' }, { $ref: '#/tables/2' }] },
+    texts: [{ self_ref: '#/texts/0', label: 'text', text: 'Intro paragraph.', prov: [{ page_no: 1 }] }],
+    tables: [
+      { self_ref: '#/tables/0', label: 'table', prov: [{ page_no: 1 }], data: { num_rows: -2, num_cols: 1.5, table_cells: [] } },
+      {
+        self_ref: '#/tables/1',
+        label: 'table',
+        prov: [{ page_no: 1 }],
+        data: {
+          num_rows: 1,
+          num_cols: 2,
+          table_cells: [
+            null,
+            'bad',
+            { text: 'ColA', start_row_offset_idx: 0, start_col_offset_idx: 0 },
+            { text: 'ColB', start_row_offset_idx: 0, start_col_offset_idx: 1 },
+            { text: 'frac', start_row_offset_idx: 0.5, start_col_offset_idx: 0 },
+            { text: 'oob', start_row_offset_idx: 5, start_col_offset_idx: 0 },
+          ],
+        },
+      },
+      { self_ref: '#/tables/2', label: 'table', prov: [{ page_no: 1 }], data: { grid: [null, ['K', 'V'], [{ text: 'a' }, { text: 'b' }]] } },
+    ],
+  };
+  const parsed = parseConvertedDocument(JSON.stringify(withBadTable), { filename: 'tables.json' });
+  assert.match(parsed.pages[0].text, /Intro paragraph\./);
+  assert.match(parsed.pages[0].text, /\| ColA \| ColB \|/);
+  assert.match(parsed.pages[0].text, /\| K \| V \|/);
+  assert.match(parsed.pages[0].text, /\| a \| b \|/);
+
+  for (const [num_rows, num_cols] of [[10000, 10000], [1e9, 1]]) {
+    const hugeTable = {
+      schema_name: 'DoclingDocument',
+      body: { self_ref: '#/body', children: [{ $ref: '#/tables/0' }] },
+      tables: [{ self_ref: '#/tables/0', label: 'table', prov: [{ page_no: 1 }], data: { num_rows, num_cols, table_cells: [] } }],
+    };
+    assert.throws(() => parseConvertedDocument(JSON.stringify(hugeTable), { filename: 'huge-table.json' }), err => err instanceof ConvertedDocumentError);
+  }
+
+  for (const grid of [
+    Array.from({ length: 2001 }, () => ['x']),
+    [Array.from({ length: 2001 }, () => 'x')],
+    Array.from({ length: 200 }, () => Array(501).fill('x')),
+  ]) {
+    const hugeGrid = {
+      schema_name: 'DoclingDocument',
+      body: { self_ref: '#/body', children: [{ $ref: '#/tables/0' }] },
+      tables: [{ self_ref: '#/tables/0', label: 'table', prov: [{ page_no: 1 }], data: { grid } }],
+    };
+    assert.throws(() => parseConvertedDocument(JSON.stringify(hugeGrid), { filename: 'huge-grid.json' }), err => err instanceof ConvertedDocumentError);
+  }
+});
+
+test('Docling ignores non-positive/fractional prov.page_no, rejects prototype refs, survives non-object items, and caps deep children nesting', () => {
+  const zeroPageDoc = {
+    schema_name: 'DoclingDocument',
+    body: { self_ref: '#/body', children: [{ $ref: '#/__proto__' }, { $ref: '#/constructor' }, { $ref: '#/texts/length' }, { $ref: '#/texts/0' }, { $ref: '#/texts/1' }, { $ref: '#/texts/2' }] },
+    texts: [
+      { self_ref: '#/texts/0', label: 'text', text: 'Zero page text.', prov: [{ page_no: 0 }] },
+      { self_ref: '#/texts/1', label: 'text', text: 'Negative page text.', prov: [{ page_no: -3 }] },
+      { self_ref: '#/texts/2', label: 'text', text: 'Fractional page text.', prov: [{ page_no: 1.5 }] },
+    ],
+  };
+  const parsed = parseConvertedDocument(JSON.stringify(zeroPageDoc), { filename: 'zero.json' });
+  assert.ok(parsed.totalPages >= 1);
+  assert.deepEqual(parsed.pages.map(p => p.page), [1]);
+
+  const flatWithNulls = {
+    schema_name: 'DoclingDocument',
+    body: { self_ref: '#/body', children: [] },
+    texts: [null, { label: 'section_header', level: -5, text: 'Neg Level Heading', prov: [{ page_no: 1 }] }],
+    tables: [null],
+    pictures: [null],
+  };
+  const flatParsed = parseConvertedDocument(JSON.stringify(flatWithNulls), { filename: 'flat-nulls.json' });
+  assert.match(flatParsed.pages[0].text, /^## Neg Level Heading/);
+
+  const depth = 500;
+  const groups = Array.from({ length: depth }, (_, i) => ({
+    self_ref: `#/groups/${i}`,
+    label: 'section',
+    children: i + 1 < depth ? [{ $ref: `#/groups/${i + 1}` }] : [{ $ref: '#/texts/0' }],
+  }));
+  const deepDoc = {
+    schema_name: 'DoclingDocument',
+    body: { self_ref: '#/body', children: [{ $ref: '#/groups/0' }] },
+    groups,
+    texts: [{ self_ref: '#/texts/0', label: 'text', text: 'Deep leaf', prov: [{ page_no: 1 }] }],
+  };
+  assert.throws(() => parseConvertedDocument(JSON.stringify(deepDoc), { filename: 'deep.json' }), err => err instanceof ConvertedDocumentError);
+});
+
+test('huge page counts fail fast with ConvertedDocumentError across all formats and sparse high pages stay fast', () => {
+  const hugeInputs = [
+    ['page-markers', '<!-- page: 1000000000 -->\nHello'],
+    ['marker-paginated', `{1000000000}${'-'.repeat(48)}\n\nHello`],
+    ['mineru-v1', JSON.stringify([{ type: 'text', text: 'Hello', page_idx: 1000000000 }])],
+    ['docling-prov', JSON.stringify({ schema_name: 'DoclingDocument', texts: [{ label: 'text', text: 'Hello', prov: [{ page_no: 1000000000 }] }], body: { children: [] } })],
+    ['docling-pages-map', JSON.stringify({ schema_name: 'DoclingDocument', texts: [{ label: 'text', text: 'Hello', prov: [{ page_no: 1 }] }], pages: { 1000000000: {} }, body: { children: [] } })],
+    ['paddle-page-index', JSON.stringify([{ page_index: 1000000000, parsing_res_list: [{ block_label: 'text', block_content: 'Hello' }] }])],
+    ['paddle-numPages', JSON.stringify({ result: { dataInfo: { numPages: 1000000000 }, layoutParsingResults: [{ markdown: { text: 'Hello' } }] } })],
+  ];
+  for (const [label, payload] of hugeInputs) {
+    assert.throws(
+      () => parseConvertedDocument(payload, { filename: `${label}.dat` }),
+      err => err instanceof ConvertedDocumentError,
+      `Expected ConvertedDocumentError for ${label}`,
+    );
+  }
+  assert.throws(
+    () => parseConvertedDocument('<!-- page: 1 -->\nHello', { filename: 'opt.md', totalPages: 1000000000 }),
+    err => err instanceof ConvertedDocumentError,
+  );
+
+  // Sparse high-page document at exact MAX_PAGES boundary (100,000 accepted, 100,001 rejected)
+  const atCap = '<!-- page: 1 -->\nPage one\n\n<!-- page: 100000 -->\nPage hundred thousand';
+  const atCapBook = parseConvertedDocument(atCap, { filename: 'cap.md' });
+  assert.equal(atCapBook.totalPages, 100000);
+  assert.equal(atCapBook.skippedPages.length, 99998);
+  assert.throws(
+    () => parseConvertedDocument('<!-- page: 100001 -->\nOver cap', { filename: 'over-cap.md' }),
+    err => err instanceof ConvertedDocumentError,
+  );
+});
+
+test('0-based generic page markers shift cleanly to 1-based without losing page 0 or preamble', () => {
+  const twoPages = parseConvertedDocument('<!-- page: 0 -->\nhello\n<!-- page: 1 -->\nworld', { filename: 'zero-based.md' });
+  assert.deepEqual(twoPages.pages.map(p => p.page), [1, 2]);
+  assert.equal(twoPages.pages[0].text, 'hello');
+  assert.equal(twoPages.pages[1].text, 'world');
+
+  const loneZero = parseConvertedDocument('<!-- page: 0 -->\nhello', { filename: 'lone-zero.md' });
+  assert.deepEqual(loneZero.pages.map(p => p.page), [1]);
+  assert.equal(loneZero.pages[0].text, 'hello');
+
+  const withPreamble = parseConvertedDocument('intro\n<!-- page: 0 -->\nhello\n<!-- page: 2 -->\nworld', { filename: 'preamble-zero.md' });
+  assert.deepEqual(withPreamble.pages.map(p => p.page), [1, 3]);
+  assert.match(withPreamble.pages[0].text, /intro\n\nhello/);
+  assert.equal(withPreamble.pages[1].text, 'world');
+});
+
+test('mineruBlock, MinerU v2, and PaddleOCR handle null entries, negative levels, and deep nesting safely', () => {
+  assert.equal(mineruBlock(null), null);
+  const v2 = [[{ type: 'title', level: -5, content: { title_content: [{ type: 'text', content: 'Bad Level' }] } }]];
+  const book = parseConvertedDocument(JSON.stringify(v2), { filename: 'v2-neg.json' });
+  assert.match(book.pages[0].text, /^# Bad Level/);
+
+  let deepContent = { text: 'leaf' };
+  for (let i = 0; i < 205; i++) deepContent = { child: deepContent };
+  const deepV2 = [[{ type: 'paragraph', content: deepContent }]];
+  assert.throws(() => parseConvertedDocument(JSON.stringify(deepV2), { filename: 'deep-v2.json' }), err => err instanceof ConvertedDocumentError);
+
+  let deepPaddle = { page_index: 0, parsing_res_list: [{ block_label: 'text', block_content: 'ok' }] };
+  for (let i = 0; i < 205; i++) deepPaddle = [deepPaddle];
+  assert.throws(() => parseConvertedDocument(JSON.stringify(deepPaddle), { filename: 'deep-paddle.json' }), err => err instanceof ConvertedDocumentError);
 });
