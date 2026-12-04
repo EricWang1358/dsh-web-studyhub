@@ -57,6 +57,7 @@ import { FormGroup, FormRow } from './generate-rows.jsx';
 import { referenceSelection } from './reference-questions.js';
 import { useLiveEffect } from './use-async.js';
 import { settingsSectionOr } from './settings-groups.js';
+import { preGenVisionWarning, selectedVisualPptxInfo } from './vision-copy.js';
 
 // 写法 and the matrix of rough costs stand in 更多选项, shut when the page opens: they arrive after the first screen, not with the workspace's first load
 // (tests/workspace-closure-pages.test.mjs). Nothing holds their place while the chunk comes: the fold is shut by then, or opens on a row that fills in.
@@ -105,7 +106,10 @@ export default function Generate({
     [selectedSources, activeSourceIds],
   );
   // Keep the intent with the form across navigation. A replacement from another entry point has its own selection array.
-  const wholeVisualDocumentIds = gen.wholeVisualSelection?.sourceIds === selectedSources ? gen.wholeVisualSelection.documentIds : [];
+  const wholeVisualDocumentIds = React.useMemo(
+    () => (gen.wholeVisualSelection?.sourceIds === selectedSources ? gen.wholeVisualSelection.documentIds : []),
+    [gen.wholeVisualSelection, selectedSources],
+  );
   const editWholeDocuments = (sourceIds, { include = [], exclude = [], clear = false } = {}) => {
     const documentIds = clear ? [] : [...new Set([...wholeVisualDocumentIds.filter(id => !exclude.includes(id)), ...include])];
     if (!documentIds.length && !gen.wholeVisualSelection) return;
@@ -223,6 +227,30 @@ export default function Generate({
     ...(canChat ? [{ id: "chat", label: ui("在主会话里录题"), note: ui("题册、刷题软件、错题或截图") }] : []),
   ];
   const current = tabs.some((tab) => tab.id === genSource) ? genSource : "files";
+  const visualPptx = React.useMemo(
+    () => selectedVisualPptxInfo(data.sources, validSelectedSources, { documents: data.documents, wholeVisualDocumentIds }),
+    [data.sources, data.documents, validSelectedSources, wholeVisualDocumentIds],
+  );
+  const modelProvider = typeof data?.model?.provider === 'string' ? data.model.provider : '';
+  const modelId = typeof data?.model?.model === 'string' ? data.model.model : '';
+  const modelRouteKey = `${modelProvider}:${modelId}`;
+  const [visionProbe, setVisionProbe] = React.useState({ key: '', takes: null });
+  useLiveEffect((live) => {
+    if (current !== 'files' || !model.ready || !modelProvider || !modelId || !visualPptx.hasVisualSlides || typeof call !== 'function') return;
+    Promise.resolve(call('chat.model.images', { provider: modelProvider, model: modelId })).then(
+      (result) => {
+        if (!live()) return;
+        const takes = typeof result?.takes === 'boolean' ? result.takes : null;
+        setVisionProbe({ key: modelRouteKey, takes });
+      },
+      () => {
+        if (live()) setVisionProbe({ key: modelRouteKey, takes: null });
+      },
+    );
+  }, [call, current, model.ready, visualPptx.hasVisualSlides, modelProvider, modelId, modelRouteKey]);
+  const preGenVisionText = current === 'files' && model.ready && modelProvider && modelId && visualPptx.hasVisualSlides && visionProbe.key === modelRouteKey && visionProbe.takes === false
+    ? preGenVisionWarning(visualPptx)
+    : '';
   const invalidQuota = Boolean(gen.kindCounts && typeof gen.kindCounts === "object" && !Array.isArray(gen.kindCounts)
     && kindsOfForm(gen).length >= 2 && kindsOfForm(gen).reduce((sum, k) => sum + (Number(gen.kindCounts?.[k]) || 0), 0) < 1);
   function submit(event) {
@@ -475,6 +503,9 @@ export default function Generate({
               {model.ready && rulesDirty && <InlineMessage tone="warning">{ui("本课守则有改动还没保存（在「更多选项 › 定制」里保存）。")}</InlineMessage>}
               {model.ready && !blocked && referenceState.reason && (
                 <InlineMessage tone="warning">{referenceState.reason}</InlineMessage>
+              )}
+              {preGenVisionText && (
+                <InlineMessage tone="warning" data-generate-vision-warn>{preGenVisionText}</InlineMessage>
               )}
               {model.ready && running && <p className="muted generate-submit__note">{ui("已有出题任务在进行，新的会排在它后面。")}</p>}
             </div>

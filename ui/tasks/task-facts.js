@@ -5,7 +5,7 @@ import { formatCompactTokens } from '../../lib/token-usage.js';
 import { runForecast } from '../../lib/coverage-run.js';
 import { forecastTime } from '../coverage/copy.js';
 import { parallelNote, reuseNote } from '../audio/audio-notes.js';
-import { audioCallKinds } from './call-model.js';
+import { audioCallKinds } from './call-labels.js';
 import { contractOf, isRunningTask, taskKindOf } from './task-model.js';
 import { JOB_STATUS } from '../../lib/job-status.js';
 
