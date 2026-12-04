@@ -1,1 +1,0 @@
-- **Open “Ask about this question” from a question in both Desktop and the TUI.** Pick up the conversation on that question, or open the quick check and guided steps separately. The focused TUI assistant reserves room for replies on short screens. Not verified: reply styles from every model and every terminal theme.

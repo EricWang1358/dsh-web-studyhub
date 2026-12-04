@@ -1,1 +1,0 @@
-- **Desktop brings the question tutor into view in short windows.** The misconception check marks your selection and the correct answer. Not verified: every display scale or input method.
