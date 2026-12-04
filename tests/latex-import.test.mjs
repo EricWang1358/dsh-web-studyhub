@@ -428,3 +428,64 @@ Frame content here.
   assert.match(out.text, /^Table: Summary with triple nesting$/m);
   assert.doesNotMatch(out.text, /\\frametitle|\\framesubtitle|\\caption|\\includegraphics|plots\/loss\.pdf|trim=/);
 });
+
+test('extractLatex handles 60k whitespace runs in list items, document lines, and comments in linear time', () => {
+  const spaces = ' '.repeat(60_000);
+  const tabs = '\t'.repeat(60_000);
+
+  const listRes = assertCpuBudget(
+    () => extractLatex(`\\begin{itemize}\\item a${spaces}b\\end{itemize}`, { filename: 'list.tex' }),
+    { maxMedianMs: 1000, warmup: 0, samples: 1, batch: 1, minBatchCpuMs: 0, label: '60k-space list item' },
+  );
+  assert.equal(listRes.value.text, '- a b');
+
+  const tabListRes = assertCpuBudget(
+    () => extractLatex(`\\begin{itemize}\\item a${tabs}b\\end{itemize}`, { filename: 'tabs.tex' }),
+    { maxMedianMs: 1000, warmup: 0, samples: 1, batch: 1, minBatchCpuMs: 0, label: '60k-tab list item' },
+  );
+  assert.equal(tabListRes.value.text, '- a b');
+
+  const docRes = assertCpuBudget(
+    () => extractLatex(`\\begin{document}hello${spaces}x`, { filename: 'doc.tex' }),
+    { maxMedianMs: 1000, warmup: 0, samples: 1, batch: 1, minBatchCpuMs: 0, label: '60k-space document line' },
+  );
+  assert.equal(docRes.value.text, `hello${spaces}x`);
+
+  const commentRes = assertCpuBudget(
+    () => extractLatex(`\\begin{document}hello${spaces}x% trailing comment\n\\end{document}`, { filename: 'comment.tex' }),
+    { maxMedianMs: 1000, warmup: 0, samples: 1, batch: 1, minBatchCpuMs: 0, label: '60k-space comment line' },
+  );
+  assert.equal(commentRes.value.text, `hello${spaces}x`);
+});
+
+test('extractLatex preserves exact whitespace and newline normalization semantics', () => {
+  const tex = [
+    '\\begin{document}',
+    'Line one  \t  ',
+    'Line two\u00A0 \t % comment',
+    'Line three\v\f\t ',
+    '',
+    '',
+    '   ',
+    '\\begin{itemize}',
+    '  \\item   first \t\n\n  \v\f\u00A0 second   ',
+    '  \\item  \t  ',
+    '  \\item third   fourth  ',
+    '\\end{itemize}',
+    '\\end{document}',
+  ].join('\n');
+
+  const out = extractLatex(tex, { filename: 'ws.tex' });
+  assert.equal(
+    out.text,
+    [
+      'Line one',
+      'Line two\u00A0',
+      'Line three\v\f',
+      '',
+      '- first second',
+      '-',
+      '- third fourth',
+    ].join('\n'),
+  );
+});
