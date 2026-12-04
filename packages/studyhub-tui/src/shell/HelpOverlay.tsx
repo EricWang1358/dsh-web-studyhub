@@ -289,7 +289,7 @@ export function buildInAppGuideLines(lang: UiLanguage, width: number, asciiMode 
             heading: '4. Command Palette, Mouse & CLI Fast Paths',
             bullets: [
               'Ctrl+K prefixes: / commands (/due, /guide, /theme, /lang, /ascii, /math, /recover, /quit), # cards, ? passages, @ courses, : pages.',
-              'Mouse: Alt+click = mouse action; plain click keeps terminal text selection/copy (launch with --mouse or STUDYHUB_TUI_MOUSE=1; wheel always works; --mouse-alt=0 or STUDYHUB_TUI_MOUSE_ALT=0 allows plain clicks).',
+              'Mouse is on by default: scroll with the wheel and use Alt+click for actions. Use --mouse-alt=0 for plain clicks or --no-mouse to turn mouse support off.',
               'CLI fast paths (offline): --doctor, --stats, --due, --board, --search <q>, --export (writes to <libraryRoot>/backups/).',
               'Full Chinese manual with all 16 pages & task lookup table: packages/studyhub-tui/docs/GUIDE.md',
             ],
@@ -326,7 +326,7 @@ export function buildInAppGuideLines(lang: UiLanguage, width: number, asciiMode 
             heading: '四、命令面板、鼠标与命令行快路径',
             bullets: [
               'Ctrl+K 前缀：/ 命令（/due /guide /theme /lang /ascii /math /recover /quit）、# 搜题、? 搜原文、@ 切课程、: 跳页面。',
-              '鼠标：Alt+点击 = 鼠标操作；普通点击保留终端选择与复制（加 --mouse 或 STUDYHUB_TUI_MOUSE=1 启用，滚轮不受影响；--mouse-alt=0 或 STUDYHUB_TUI_MOUSE_ALT=0 允许普通点击生效）。',
+              '鼠标默认开启：滚轮滚动，Alt+点击操作。用 --mouse-alt=0 启用普通点击，或用 --no-mouse 关闭鼠标支持。',
               '无头 CLI：--doctor / --stats / --due / --board / --search / --export（备份导出到 <学习库>/backups/）。',
               '完整图文任务教程（含全部 16 页与「我想做 X 去哪里」对照表）：packages/studyhub-tui/docs/GUIDE.md',
             ],

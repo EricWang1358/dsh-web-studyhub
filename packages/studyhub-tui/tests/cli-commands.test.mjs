@@ -86,6 +86,21 @@ function assertNoUnexpectedStderr(stderr) {
 }
 
 describe('CLI fast-path subprocess suite (--doctor / --stats / --search / --export)', () => {
+  test('the launcher reports mouse on by default and honors explicit overrides', async () => {
+    for (const { flags, envValue, enabled } of [
+      { flags: [], envValue: '', enabled: true },
+      { flags: [], envValue: '0', enabled: false },
+      { flags: ['--no-mouse'], envValue: '1', enabled: false },
+      { flags: ['--mouse'], envValue: '0', enabled: true },
+    ]) {
+      const { stdout } = await execFileAsync(process.execPath, [binPath, '--doctor', '--json', ...flags], {
+        timeout: 15_000,
+        env: sanitizedTestEnv({ DSH_HOME: doctorJsonDshHome, STUDYHUB_TUI_MOUSE: envValue }),
+      });
+      assert.equal(JSON.parse(stdout).terminal.mouseEnabled, enabled);
+    }
+  });
+
   // Keep internal subprocess concurrency capped at 2 so running alongside other [tier:unit]
   // files on a 4-core machine never oversubscribes CPU or starves event-loop timers.
   describe('concurrent read-only & isolated-output CLI commands', { concurrency: 2 }, () => {

@@ -297,10 +297,10 @@ node packages/studyhub-tui/bin/studyhub-tui.mjs --root /path/to/.dsh-study
 
 ## 6. 鼠标点击与滚轮支持
 
-- **Alt 兼容原则**：**Alt+点击 = 鼠标操作；普通点击保留终端选择**（复制、拖选不中断，滚轮滚动照常生效）。
-- **如何开启与切换**：
-  - 启动时加 `--mouse` 或设置环境变量 `STUDYHUB_TUI_MOUSE=1` 开启 SGR 1000+1006 上报；用 `--no-mouse` 可完全禁用。
-  - 默认仅 **Alt+左键点击** 触发 TUI 动作，普通左键点击一律忽略，不干扰终端原生文字选择/复制。
+- **鼠标操作**：**Alt+点击**触发界面动作，滚轮可直接滚动。
+- **默认开启**：
+  - 交互式终端默认开启 SGR 1000+1006 鼠标上报。用 `--no-mouse` 或设置 `STUDYHUB_TUI_MOUSE=0` 关闭。已有启动脚本仍可用 `--mouse` 显式开启。
+  - 默认仅 **Alt+左键点击** 触发 TUI 动作。
   - 如希望普通左键点击也直接生效，启动时加 `--mouse-alt=0` 或设置 `STUDYHUB_TUI_MOUSE_ALT=0`。
 - **支持 Alt+点击的区域**（全部操作均有等价键盘方式，危险操作照旧走确认框）：
   1. **侧栏**：点击任意页面或「继续练习」立即跳转。
@@ -326,7 +326,7 @@ node packages/studyhub-tui/bin/studyhub-tui.mjs --root /path/to/.dsh-study
 | `--root <路径>` / `--library <路径>` | 指定学习库目录 |
 | `--page <id>` / `--theme <id>` / `--lang <zh\|en>` | 启动时指定默认进入的页面、主题或语言 |
 | `--no-alt-screen` / `--no-launchpad` / `--skip-probe` | 内联渲染不切备用屏幕 / 空库时跳过新手启动台 / 启动时跳过后台 CLI 模型自动探测 |
-| `--mouse` / `--no-mouse` / `--mouse-alt=0` | 启用/禁用 SGR 鼠标；默认 Alt+点击生效、普通点击保留终端选择，`--mouse-alt=0` 放开普通点击 |
+| `--mouse` / `--no-mouse` / `--mouse-alt=0` | SGR 鼠标默认开启；`--no-mouse` 关闭，`--mouse-alt=0` 让普通点击也生效 |
 | `--ascii` / `--unicode` | 强制开启或关闭纯 ASCII 边框与图标模式 |
 
 ---
@@ -387,13 +387,13 @@ node packages/studyhub-tui/bin/studyhub-tui.mjs --root /path/to/.dsh-study
 ## 10. 常见疑问（FAQ）
 
 **Q1：为什么按 `a` / `t` / `n` 有时候不是切换侧栏页面？**
-A：当前页面有局部功能占用了该字母（例如学习库 `a` 是归档、错题本 `t` 是分流）。此时侧栏会自动隐藏该键提示避免误导。想切页面可按 `Ctrl+K` 输入 `:页面名`、用 `[`/`]` 切页或开启 `--mouse` 直接点击侧栏。保留键 `r`（回题目）、`q`（退出）、`?`（帮助）永远不会被覆盖。
+A：当前页面有局部功能占用了该字母（例如学习库 `a` 是归档、错题本 `t` 是分流）。此时侧栏会自动隐藏该键提示避免误导。想切页面可按 `Ctrl+K` 输入 `:页面名`、用 `[`/`]` 切页或按住 Alt 点击侧栏。保留键 `r`（回题目）、`q`（退出）、`?`（帮助）永远不会被覆盖。
 
 **Q2：为什么「AI 帮我理解」里按 `R` 才会重新生成？**
 A：为了省模型额度并加快速度，同一道题已保存过的讲解或本轮已生成的讲解会自动复用；只有你确实想换一版讲解时再按 `R` 重新生成。
 
-**Q3：开了 `--mouse` 后终端里怎么复制文字？**
-A：默认仅 **Alt+左键点击** 触发 TUI 动作，普通左键拖选直接保留终端原生复制；如果你额外启用了 `--mouse-alt=0`（放开普通左键），按住 `Shift` 键再拖选即可复制，或加 `--no-mouse` 禁用鼠标上报。
+**Q3：鼠标开启时在终端里怎么复制文字？**
+A：如果终端在鼠标上报期间拦截拖选，试试按住 `Shift` 再拖选，或用 `--no-mouse` 启动后直接拖选。
 
 **Q4：Windows PowerShell 5.1 里边框乱码怎么办？**
 A：TUI 会自动检测旧版 conhost 并启用纯 ASCII 模式；也可手动加 `--ascii` 或设置 `$env:STUDYHUB_TUI_ASCII = "1"`。推荐使用 Windows Terminal 获得最佳真彩色与 Unicode 体验。
