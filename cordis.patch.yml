@@ -23,3 +23,5 @@
     - id: study-suite-audio
       name: '@ericwang1358/dsh-daily-flashcard/plugins/audio'
       config: {}
+
+# Temporary DSH-only CI verification.
