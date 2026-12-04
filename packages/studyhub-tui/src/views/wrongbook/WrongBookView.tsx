@@ -1525,12 +1525,14 @@ export const WrongBookView: React.FC<ViewProps> = memo(function WrongBookView({
       </Box>
 
       {tab === 'reason' ? (() => {
-        const heading = width < LAYOUT_BP.DOCK_SIDE_BY_SIDE ? '[f]:' : t(lang, '错因 [f]:', 'Reason [f]:');
+        const heading = width < LAYOUT_BP.DOCK_SIDE_BY_SIDE ? '[f]:'
+          : width < LAYOUT_BP.CONTENT_WIDE ? t(lang, '筛选[f]:', 'Filter[f]:')
+            : t(lang, '错因筛选 [f]:', 'Reason [f]:');
         const chips = REASON_FILTER_ORDER.map((reason) => {
           const count = reasonCountsSummary.get(reason) ?? 0;
-          const label = width < LAYOUT_BP.CONTENT_WIDE && reason !== 'all' && reason !== 'unclassified'
-            ? reasonShort(reason, lang)
-            : reasonLabel(reason, lang);
+          const label = width >= LAYOUT_BP.CONTENT_WIDE || reason === 'unclassified'
+            ? reasonLabel(reason, lang)
+            : reason === 'all' ? t(lang, '全部', 'All') : reasonShort(reason, lang);
           const active = reasonFilter === reason;
           const text = `${label}(${count})`;
           return { reason, text, count, active };

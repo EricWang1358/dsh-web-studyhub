@@ -10,6 +10,7 @@
  */
 import type { AssistantCommandStat, PageId, UiLanguage } from '../types/contracts.js';
 import type { AssistantCardContext } from '../state/store.js';
+import { displayWidth } from '../render/cjk.js';
 import { formatReturnHintLabel, type PracticeContextFrame } from '../state/practice-stack.js';
 
 export const PROMOTION_THRESHOLD = 3;
@@ -24,6 +25,26 @@ export interface AssistantChip {
   kind: 'command' | 'guided' | 'return_practice' | 'open_source' | 'copy_prompt';
   promoted?: boolean;
   recent?: boolean;
+}
+
+/** Lay out the numbered chips in at most two rows, retaining their shortcut indexes. */
+export function packAssistantChips(chips: readonly AssistantChip[], width: number) {
+  const rows: Array<Array<{ chip: AssistantChip; idx: number }>> = [];
+  let row: Array<{ chip: AssistantChip; idx: number }> = [];
+  let used = 0;
+  chips.forEach((chip, idx) => {
+    const labelWidth = displayWidth(`[${idx + 1}]${chip.label}`);
+    const gap = row.length > 0 ? 1 : 0;
+    if (row.length > 0 && used + gap + labelWidth > width && rows.length === 0) {
+      rows.push(row);
+      row = [];
+      used = 0;
+    }
+    used += labelWidth + (row.length > 0 ? 1 : 0);
+    row.push({ chip, idx });
+  });
+  if (row.length > 0) rows.push(row);
+  return rows;
 }
 
 export interface BuildContextChipsInput {

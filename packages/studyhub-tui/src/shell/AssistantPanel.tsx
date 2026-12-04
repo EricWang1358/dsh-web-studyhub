@@ -57,8 +57,8 @@ import {
   type CopyTurnRecord,
   type GuidedStageId,
 } from '../render/clipboard.js';
-import { displayWidth, truncateDisplay, wrapDisplay } from '../render/cjk.js';
-import { buildContextChips, type AssistantChip } from './assistant-chips.js';
+import { truncateDisplay, wrapDisplay } from '../render/cjk.js';
+import { buildContextChips, packAssistantChips, type AssistantChip } from './assistant-chips.js';
 import { recordAssistantCommandUsage } from './assistant-usage.js';
 import {
   buildFallbackPrompt,
@@ -1745,26 +1745,7 @@ export const AssistantPanel = memo(function AssistantPanel({
   const innerW = Math.max(24, frameW - 4);
   const reasonPickW = Math.min(60, innerW);
   const bodyH = Math.max(6, frameH - 2);
-  // Pack 2–4 context chips across 1 or 2 clean rows so chip labels are never chopped in half on docked panes
-  const chipRows = useMemo(() => {
-    const rowsOut: Array<Array<{ chip: AssistantChip; idx: number }>> = [];
-    let curRow: Array<{ chip: AssistantChip; idx: number }> = [];
-    let curW = 0;
-    chips.forEach((chip, idx) => {
-      const labelW = displayWidth(`[${idx + 1}]${chip.label}`);
-      const gapW = curRow.length > 0 ? 1 : 0;
-      if (curRow.length > 0 && curW + gapW + labelW > innerW && rowsOut.length < 1) {
-        rowsOut.push(curRow);
-        curRow = [{ chip, idx }];
-        curW = labelW;
-      } else {
-        curRow.push({ chip, idx });
-        curW += gapW + labelW;
-      }
-    });
-    if (curRow.length > 0) rowsOut.push(curRow);
-    return rowsOut;
-  }, [chips, innerW]);
+  const chipRows = useMemo(() => packAssistantChips(chips, innerW), [chips, innerW]);
   // The tab strip and two input rows must fit even with guided/status chrome in a short dock.
   const fixedRows = 3 + Number(tab === 'guided') + Number(Boolean(lastFallback)) + Number(Boolean(execStatus));
   const visibleChipRows = chipRows.slice(0, Math.max(0, bodyH - fixedRows - 1));
