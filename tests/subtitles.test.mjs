@@ -59,3 +59,57 @@ test('start times lead both paragraphs of a bilingual pair', () => {
     chinese: ['朋友们', '涨价了'], english: ['Friends', 'Prices rose'], sourceLanguage: 'zh' }] });
   assert.match(text, /【中文原文】\n\[0:00\] 朋友们\n\n\[1:09\] 涨价了\n\n【英文对照】\n\[0:00\] Friends\n\n\[1:09\] Prices rose/);
 });
+
+test('consecutive SRT and WebVTT cues without blank lines split cleanly without dropping numeric text or VTT metadata blocks', () => {
+  const blanklessSrt = [
+    '1',
+    '00:00:01,000 --> 00:00:02,000',
+    'The answer is',
+    '42',
+    'for everything',
+    '2',
+    '00:00:03,000 --> 00:00:04,000',
+    '42',
+    '3',
+    '00:00:05,000 --> 00:00:06,000',
+    'A --> B',
+    '4',
+    '00:00:07,000 --> 00:00:08,000',
+    '42',
+  ].join('\n');
+  assert.deepEqual(parseSubtitles(blanklessSrt, 'blankless.srt'), [
+    { start: 1, end: 2, text: 'The answer is 42 for everything' },
+    { start: 3, end: 4, text: '42' },
+    { start: 5, end: 6, text: 'A --> B' },
+    { start: 7, end: 8, text: '42' },
+  ]);
+
+  const vtt = [
+    'WEBVTT - Lecture',
+    'Kind: captions',
+    '',
+    'NOTE ignored comment with 00:00:00.500 --> 00:00:01.000',
+    '',
+    'STYLE',
+    '::cue { color: white; }',
+    '',
+    'REGION',
+    'id:bottom',
+    '',
+    '00:00:01.000 --> 00:00:02.000 align:start',
+    'First cue',
+    '00:00:03.000 --> 00:00:04.000',
+    '42',
+    '00:00:05.000 --> 00:00:06.000',
+    'Second cue',
+    '',
+    '00:00:07.000 --> 00:00:08.000',
+    '99',
+  ].join('\n');
+  assert.deepEqual(parseSubtitles(vtt, 'blankless.vtt'), [
+    { start: 1, end: 2, text: 'First cue' },
+    { start: 3, end: 4, text: '42' },
+    { start: 5, end: 6, text: 'Second cue' },
+    { start: 7, end: 8, text: '99' },
+  ]);
+});
