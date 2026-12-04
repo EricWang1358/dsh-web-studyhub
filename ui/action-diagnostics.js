@@ -4,7 +4,6 @@ const ACTION_OPERATIONS = ['tutor', 'model-connection', 'model-discovery'];
 const ACTION_PROVIDERS = ['agy', 'codex', 'openai'];
 const ACTION_STATUSES = ['failed', 'error', 'unavailable', 'ready', 'unauthenticated', 'not-installed', 'broken-shim', 'coming-soon', 'probe-timeout'];
 const MODEL_CATALOGS = ['unavailable', 'missing', 'listed'];
-const EFFORTS = ['default', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
 const PLATFORMS = ['Windows', 'macOS', 'Linux', 'Android', 'iOS', 'Chrome OS'];
 const LEGACY_PLATFORMS = new Map([
   ['Win32', 'Windows'], ['Win64', 'Windows'], ['MacIntel', 'macOS'],
@@ -18,8 +17,8 @@ export const safeDiagnosticVersion = value => (typeof value === 'string' && SAFE
 export const diagnosticPlatform = navigator => listed(PLATFORMS, navigator?.userAgentData?.platform) || LEGACY_PLATFORMS.get(navigator?.platform);
 
 /** Build the handoff from approved facts. Provider text can contain paths, keys, URLs or questions. */
-export function actionDiagnosticText(error, context, { language, platform, summary } = {}) {
-  const { operation, provider, status, cliVersion, modelCatalog, effort } = context ?? {};
+export function actionDiagnosticText(error, context, { language, platform, summary, effort } = {}) {
+  const { operation, provider, status, cliVersion, modelCatalog } = context ?? {};
   const english = language === 'en';
   const failure = modelFailureDiagnostic(error);
   const code = failure?.code;
@@ -34,7 +33,7 @@ export function actionDiagnosticText(error, context, { language, platform, summa
     ['CLI version', safeDiagnosticVersion(cliVersion)],
     ['Platform', listed(PLATFORMS, platform)],
     ['Model catalogue', catalog],
-    ['Reasoning effort', listed(EFFORTS, effort)],
+    ['Reasoning effort', effort],
     ['Error code', code],
     ['Error summary', cause],
   ];

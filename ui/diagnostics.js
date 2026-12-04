@@ -1,4 +1,5 @@
 import { plainReason } from '../lib/plain-reason.js';
+import { classifyEffort } from '../lib/model-effort.js';
 import { JOB_STATUS, JOB_TYPES } from '../lib/job-status.js';
 import { useApp } from './app/app-context.js';
 import { PAGE_IDS, pageOf } from './pages.js';
@@ -133,7 +134,9 @@ export function errorDiagnosticText(error, context, state = {}) {
     page: typeof page === 'string' && pageOf(page) ? page : undefined, edition,
     data: { sources: data?.sources, decks: data?.decks, experimental: data?.experimental, jobs },
   });
-  return actionDiagnosticText(error, context, { language, platform, summary });
+  const effort = context?.effort;
+  const knownEffort = typeof effort === 'string' && /^[a-z]{1,10}$/.test(effort) && classifyEffort({ id: effort });
+  return actionDiagnosticText(error, context, { language, platform, summary, effort: knownEffort ? effort : undefined });
 }
 
 /**
