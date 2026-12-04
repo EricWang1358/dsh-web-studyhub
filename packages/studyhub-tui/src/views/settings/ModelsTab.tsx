@@ -953,6 +953,7 @@ export const ModelsTab: React.FC<ModelsTabProps> = memo(function ModelsTab({
         <KeyScope id="settings:openai-models" opaque>
           <OpenAiModelPicker
             host={host} baseUrl={openaiBaseUrl} apiKey={openaiApiKey} currentModel={openaiModel}
+            availableWidth={width} availableHeight={height}
             onSelect={(id) => { setOpenaiModel(id); setCatalogOpen(false); }}
             onClose={() => setCatalogOpen(false)}
           />

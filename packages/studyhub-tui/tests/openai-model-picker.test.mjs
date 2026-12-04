@@ -6,17 +6,29 @@ import { register } from 'tsx/esm/api';
 import { createVirtualTty, disposeTerminalPool } from './helpers/virtual-tty.mjs';
 
 const unregister = register();
-const { ModelsTab } = await import('../src/views/settings/ModelsTab.tsx');
+const { SettingsView } = await import('../src/views/settings/SettingsView.tsx');
 const { useTuiStore } = await import('../src/state/store.ts');
 after(() => { unregister(); disposeTerminalPool(); });
 
 function openModelsTab(t, language, call) {
   const tty = createVirtualTty(67, 20);
   useTuiStore.getState().setPreferences({ language, asciiMode: true });
-  const instance = render(React.createElement(ModelsTab, {
-    host: { call },
-    config: { mode: 'openai', openai: { providerId: 'custom', baseUrl: 'https://model.example/v1', model: 'saved-model', hasKey: true, keyLast4: '1234' }, providers: [] },
-    width: 65, height: 20, isActive: true, onRefreshConfig: async () => {},
+  const config = {
+    mode: 'openai',
+    openai: { providerId: 'custom', baseUrl: 'https://model.example/v1', model: 'saved-model', hasKey: true, keyLast4: '1234' },
+    providers: [],
+  };
+  useTuiStore.setState({ desktopConfig: config });
+  const instance = render(React.createElement(SettingsView, {
+    host: {
+      getConfig: () => config,
+      call: async (action, args) => {
+        if (action === 'desktop.config.get') return { ok: true, value: config };
+        if (action === 'binding.get') return { ok: false };
+        return call(action, args);
+      },
+    },
+    width: 57, height: 18, isActive: true,
   }), { stdin: tty.stdin, stdout: tty.stdout, stderr: tty.stderr, interactive: true, exitOnCtrlC: false, patchConsole: false });
   t.after(() => { instance.unmount(); tty.dispose(); });
   return tty;
@@ -41,6 +53,7 @@ test('67×20 OpenAI form fetches, filters and fills Model ID without saving', as
   tty.assertHealthyScreen(catalog, 67, 20);
   assert.match(catalog, />\s+saved-model/);
   assert.match(catalog, /\/ 筛选/);
+  assert.match(catalog, /esc x/);
   tty.send('/');
   await tty.waitFor(/模型 ID 或名称/);
   for (const key of 'hy4') tty.send(key);

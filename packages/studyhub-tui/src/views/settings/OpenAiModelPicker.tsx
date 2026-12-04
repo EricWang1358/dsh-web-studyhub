@@ -22,15 +22,17 @@ interface OpenAiModelPickerProps {
   baseUrl: string;
   apiKey: string;
   currentModel: string;
+  availableWidth: number;
+  availableHeight: number;
   onSelect: (id: string) => void;
   onClose: () => void;
 }
 
-export function OpenAiModelPicker({ host, baseUrl, apiKey, currentModel, onSelect, onClose }: OpenAiModelPickerProps) {
+export function OpenAiModelPicker({ host, baseUrl, apiKey, currentModel, availableWidth, availableHeight, onSelect, onClose }: OpenAiModelPickerProps) {
   const lang = useTuiStore((state) => state.preferences.language);
   const theme = useTheme();
   const { columns, rows } = useStableWindowSize();
-  const width = Math.min(66, columns - LAYOUT_CHROME.MODAL_MARGIN_X);
+  const width = Math.min(66, availableWidth, columns - LAYOUT_CHROME.MODAL_MARGIN_X);
   const inner = modalContentWidth(width);
   const [result, setResult] = useState<HostCallResult<CatalogResult> | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -51,7 +53,7 @@ export function OpenAiModelPicker({ host, baseUrl, apiKey, currentModel, onSelec
 
   const models = result?.ok ? result.value?.models ?? [] : [];
   const canFilter = models.length > 0;
-  const height = canFilter ? Math.min(20, models.length + 6) : 9;
+  const height = Math.min(availableHeight, canFilter ? Math.min(20, models.length + 6) : 9);
   const canRetry = result !== null && !canFilter;
   const needle = query.trim().toLowerCase();
   const options = models
