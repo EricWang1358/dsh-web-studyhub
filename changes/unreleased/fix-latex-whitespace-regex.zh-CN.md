@@ -1,0 +1,1 @@
+- **导入含超长空白字符序列的 `.tex` 文件时，LaTeX 解析不再出现卡顿。** 将 `stripComments`、`convertList` 与 `extractLatex` 中的二次回溯正则替换为线性时间实现的 `trimLineEnd` 与 `\s+` 归并，并保持输出完全一致。未验证：仅使用构造的 60 KB 空白输入与现有 LaTeX 导入测试验证，未在真实超长 `.tex` 论文手稿上验证。
