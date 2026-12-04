@@ -42,7 +42,7 @@ English · [Complete Chinese history](CHANGELOG.zh-CN.md)
 - **The Wrong Book stays in place as similar questions load in a narrow window.** The folded recommendation note keeps its height when the loading message changes to the result count. Not verified: layout in a live DSH window with custom fonts and zoom settings.
 - **Planned practice remains available after a focus session.** Completing a linked focus timer while the daily plan is loading now shows the practice button once the plan is ready. Not verified: the installed standalone Desktop app.
 
-Pre-release checks used Windows, a seeded library, and an isolated DSH 0.2.2-rc.5 host with a local test model. The narrow production preview ran eight flashcard flips and advances with a 16.7 ms p95 frame interval and no long tasks during that interaction. Not verified: a full day of real use on the preview channel, a learner library with live model calls, the installed standalone Desktop workflow, or reopening 5.6.1 data with 5.6.0.
+Pre-release checks used Windows, a seeded library, and an isolated DSH 0.2.2-rc.5 host with a local test model. In the 420px production preview, eight flashcard flips and grades advanced the round by eight cards. The p95 frame interval was about 17 ms, with no long tasks during the interaction. Not verified: a full day of real use on the preview channel, a learner library with live model calls, the installed standalone Desktop workflow, or reopening 5.6.1 data with 5.6.0.
 
 ## 5.6.0 — 2026-12-01
 
