@@ -163,6 +163,7 @@ test('4) SocraticInlineDrawer routes Escape and header 收起带学 through clos
         deckId: 'd1',
         cardId: 'c1',
         initialView,
+        modelReady: true,
         onClose: () => calls.push('onClose'),
         onCloseToQuestion: () => calls.push('onCloseToQuestion'),
       }),
@@ -170,6 +171,8 @@ test('4) SocraticInlineDrawer routes Escape and header 收起带学 through clos
 
     const drawer = mounted.find((n) => n.props?.['data-testid'] === 'socratic-inline-drawer');
     assert.ok(drawer, 'drawer rendered');
+    const composer = mounted.find((n) => n.type === 'textarea');
+    assert.equal(globalThis.document.activeElement, composer.ref.current, 'opening tutoring focuses the composer');
 
     // Escape inside nested [role="dialog"] or while IME composing must NOT close drawer.
     await mounted.act(() => drawer.props.onKeyDown(syntheticEvent({
@@ -201,6 +204,7 @@ test('4) SocraticInlineDrawer routes Escape and header 收起带学 through clos
       }),
     ));
     const fbDrawer = fallbackMount.find((n) => n.props?.['data-testid'] === 'socratic-inline-drawer');
+    assert.equal(globalThis.document.activeElement, fbDrawer.ref.current, 'without a model, the drawer receives focus');
     await fallbackMount.act(() => fbDrawer.props.onKeyDown(syntheticEvent({ key: 'Escape' })));
     const fbBtn = fallbackMount.find((n) => n.type === 'button' && n.props?.['aria-label'] === '收起带学');
     await fallbackMount.act(() => click(fbBtn));

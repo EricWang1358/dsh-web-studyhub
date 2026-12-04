@@ -35,7 +35,11 @@ export function useSocraticInlineState({ run, closeAssist, reviewBodyRef }) {
   const close = React.useCallback(() => setOpenKey(''), []);
   const returnToQuestion = React.useCallback(() => {
     setOpenKey('');
-    requestAnimationFrame(() => reviewBodyRef?.current?.querySelector?.('.question-card')?.focus?.({ preventScroll: true }));
+    requestAnimationFrame(() => {
+      const question = reviewBodyRef?.current?.querySelector?.('.question-card');
+      question?.focus?.({ preventScroll: true });
+      question?.scrollIntoView?.({ block: 'start' });
+    });
   }, [reviewBodyRef]);
   return {
     open,

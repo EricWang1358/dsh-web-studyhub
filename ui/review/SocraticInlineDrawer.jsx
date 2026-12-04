@@ -95,7 +95,9 @@ const SocraticInlineDrawer = React.memo(function SocraticInlineDrawer({
   const [confirmRestart, setConfirmRestart] = React.useState(false);
   const [copyNotice, setCopyNotice] = React.useState('');
   const [retelling, setRetelling] = React.useState(false);
+  const drawerRef = React.useRef(null);
   const inputRef = React.useRef(null);
+  const focusedOnOpen = React.useRef(false);
   const historyRef = React.useRef(null);
   const nearBottomRef = React.useRef(true);
   const reqSeqRef = React.useRef(0);
@@ -109,6 +111,20 @@ const SocraticInlineDrawer = React.memo(function SocraticInlineDrawer({
       focusInputEnd(inputRef);
     },
   });
+
+  React.useEffect(() => {
+    const target = inputRef.current || drawerRef.current;
+    if (!target) return;
+    if (!focusedOnOpen.current) {
+      focusedOnOpen.current = true;
+      target.focus({ preventScroll: true });
+    }
+    // A restored transcript can push the composer down while it still has focus.
+    if (target === target.ownerDocument.activeElement) {
+      const controls = target.closest('form') || target;
+      controls.scrollIntoView({ block: 'nearest' });
+    }
+  }, [loading]);
 
   // Opening restores any saved conversation; saved help it shows again is recorded on this run's unanswered question.
   React.useEffect(() => {
@@ -232,6 +248,8 @@ const SocraticInlineDrawer = React.memo(function SocraticInlineDrawer({
 
   return (
     <aside
+      ref={drawerRef}
+      tabIndex={-1}
       className="socratic-inline-drawer"
       data-testid="socratic-inline-drawer"
       data-own-keys=""
