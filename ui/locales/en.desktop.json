@@ -194,7 +194,7 @@
   "扫描本机 CLI 超时，已保留当前页面内容；可点击「重新扫描」重试。": "Local CLI scan timed out. Current settings are preserved; click Rescan to retry.",
   "扫描本机 CLI 失败：{0}": "Failed to scan local CLIs: {0}",
   "正在启用 {0}…": "Enabling {0}…",
-  "正在保存 {0} 设置…": "Saving {0} settings…",
+  "正在保存 {0} 设置…": "Saving settings for {0}…",
   "已保存生效配置（{0}），正在后台刷新页面状态…": "Saved active configuration ({0}); refreshing page status in the background…",
   "配置已保存，正在后台刷新页面状态…": "Configuration saved; refreshing page status in the background…",
   "配置已保存，但后台刷新页面状态失败：{0}": "Configuration saved, but refreshing page status failed: {0}",

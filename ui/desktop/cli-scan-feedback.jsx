@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { getUiLanguage, ui, uiFormat } from '../i18n.js';
+import { ui, uiFormat } from '../i18n.js';
 import { Badge, Button, Hint, Icon, InlineMessage, ProviderCard } from '../components/index.js';
 
 export const IDLE_SCAN = Object.freeze({ status: 'idle', kind: 'initial', readyCount: 0, providers: [], message: '' });
@@ -46,8 +46,7 @@ function scanningLabelOf(kind) {
 
 function timeoutMessageOf(providers) {
   if (providers?.length) {
-    const sep = getUiLanguage() === 'en' ? ', ' : '、';
-    return uiFormat('部分本机 CLI 探测超时（{0}），已保留当前状态；可点击「重新扫描」重试。', [providers.join(sep)]);
+    return uiFormat('部分本机 CLI 探测超时（{0}），已保留当前状态；可点击「重新扫描」重试。', [providers.join(ui('、'))]);
   }
   return ui('扫描本机 CLI 超时，已保留当前页面内容；可点击「重新扫描」重试。');
 }
