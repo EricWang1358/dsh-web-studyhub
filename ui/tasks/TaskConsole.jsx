@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ui, uiFormat } from '../i18n.js';
 import { hasChatHost } from '../host-copy.js';
-import { Button, Checkbox, EmptyState, Menu, PageHeader, SegmentedControl, Tooltip, useNow } from '../components/index.js';
+import { Banner, Button, Checkbox, EmptyState, Menu, PageHeader, SegmentedControl, Tooltip, useNow } from '../components/index.js';
 import { useInjectCss } from '../shared.js';
 import { useApp } from '../app/app-context.js';
 import { useQuickActions, dismissJobs } from '../quick-actions.js';
@@ -35,6 +35,7 @@ import { useCoverage } from '../coverage/use-coverage.js';
 import { draftShortfall } from '../coverage/use-shortfall.js';
 import { continueArgs, continueNotice, topUpArgs, topUpNotice } from '../coverage/top-up.js';
 import { modelReadiness } from '../generation-status.js';
+import { visionBannerCopy } from '../vision-copy.js';
 
 /* The 任务 console. One surface for every background job: the page header (title, what is here, the filters), then a list on the left and the whole story of the
    selected job on the right. It reads the jobs of the snapshot through their contract (lib/job-contract.js) and sends every action to job.control; what it offers
@@ -195,6 +196,10 @@ function Detail({ task, data, openers, full, onFull, onDelete, undoable }) {
       <QueueNote task={task} />
       <RunLine task={task} shortfall={shortfall} coverage={shortfall && covered.view?.status === 'ok' ? covered.view.coverage : null} now={now} onOpenSource={learn?.openSourceAt} onOpenSettings={settingsEntry?.openSettings} />
       <TimeLimit task={task} now={now} steps={steps} onPick={(id) => setFocusCall({ id, at: Date.now() })} />
+      {(() => {
+        const visionNotice = visionBannerCopy(contract.detail?.vision);
+        return visionNotice ? <Banner tone="warning" role="status" data-task-vision>{visionNotice}</Banner> : null;
+      })()}
       {/* Why it failed stays in sight: the rest of its story is behind 运行记录 (#1691). */}
       {summary.state === 'fail' && summary.line && <p className="tc-result" data-state="fail" role="note">{summary.line}</p>}
       {archived ? <ArchivedNote task={task} /> : continued ? <ContinuedNote contract={contract} /> : <ControlRow job={task} />}

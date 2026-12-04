@@ -38,6 +38,7 @@ import { fixedOptionsOf, hasOptions, kindOf, oneAnswer } from "../lib/card-kinds
 import { fixedOptionLabel } from "./option-label.js";
 import { SimilarDetail, SimilarTag, plainStem } from "./DraftSimilar.jsx";
 import { useSimilarQuestions } from "./draft-similar.js";
+import { visionBannerCopy, visionEnrichedSummary } from "./vision-copy.js";
 
 /* 草稿审阅视图：逐题表单 / JSON 文本两种编辑模式。保存走 draft.save，
    发布需先保存再 draft.publish（draftVersion 乐观锁）。blankCard /
@@ -386,6 +387,10 @@ export default function Draft({
           <ShortfallReasons draft={draft} />
           <OmittedQuestions draft={draft} />
         </Banner>}
+        {(() => {
+          const visionNotice = visionBannerCopy(draft.editorial?.vision);
+          return visionNotice ? <Banner tone="warning" role="status" data-draft-vision>{visionNotice}</Banner> : null;
+        })()}
       </div>
       {!updatingDraft && (rejectedCount > 0 || qualityErrorCount > 0) && (
         <InlineMessage tone="warning" boxed className="draft-blocker-summary"
@@ -686,6 +691,10 @@ export default function Draft({
           {draft.editorial.summary && <Disclosure className="editorial-summary" summary={ui("生成审阅摘要 · 点击展开")}>
             <p>{draft.editorial.summary}</p>
           </Disclosure>}
+          {(() => {
+            const visionSummary = visionEnrichedSummary(draft.editorial.vision);
+            return visionSummary ? <Hint data-vision-enriched>{visionSummary}</Hint> : null;
+          })()}
           {experimentalShown(data) && <JevDecidedNote decided={draft.editorial.jevDecided} />}
           {draft.editorial.repairTried > 0 && <Hint data-repair-yield>{uiFormat("修复后保留 {0} 题 · 丢弃 {1} 题（其中 {2} 题修复后仍未通过，原因见「没进入草稿的题」）",
             [draft.editorial.repairedInRun || 0, (draft.editorial.omitted || []).length, draft.editorial.repairTried - (draft.editorial.repairedInRun || 0)])}</Hint>}

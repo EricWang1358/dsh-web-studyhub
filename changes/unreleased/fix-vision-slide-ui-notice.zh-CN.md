@@ -1,0 +1,1 @@
+- **PPTX 视觉幻灯片的降级与识图提醒现会在出题、任务与草稿页面清晰可见（#2080）。** 出题任务快照与 `jobContract.detail` 现会完整保留 `vision`、`visionWarning`、`detail.vision` 与 `detail.warnings`，日志区补齐 `vision-unsupported`、`vision-partial` 与 `vision-enriched` 的中英文案；任务详情与草稿顶部提醒区会直接展示视觉识图降级/部分完成提示，出题页在选中含图片/公式的 PPTX 且当前模型不支持看图时也会提前提示切换视觉模型或导出 PDF 再导入。未验证：在真实浏览器中连接远程不支持看图的商业模型接口的端到端点击流程。

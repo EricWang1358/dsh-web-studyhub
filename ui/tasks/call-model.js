@@ -7,6 +7,7 @@ import { callErrorText, stageEventText } from '../generation-status.js';
 import { runEventText } from '../coverage/copy.js';
 import { convertEventBlock, convertEventText } from './convert-log.js';
 import { indexEventText } from './index-log.js';
+import { visionEventText } from '../vision-copy.js';
 
 /* What the console's panels are drawn from: the timeline's lanes and bars, the list of calls in flight, the log's lines. Plain functions over a job's
    contract (docs/job-contract.md); no React, so a test can read them. */
@@ -232,6 +233,7 @@ export function eventText(event, { canChat = true } = {}) {
     case 'batch': return batchText(a, event.text);
     // The rounds of a coverage run: one line per round boundary and one for the reason a run stops (ui/coverage/copy.js is the one wording).
     case 'round-start': case 'round-end': case 'round-rerun': case 'run-paused': case 'run-resumed': case 'run-waiting': case 'run-interrupted': case 'run-stop': case 'run-closing': case 'run-closed': return runEventText(event.code, a);
+    case 'vision-unsupported': case 'vision-partial': case 'vision-enriched': return visionEventText(event);
     default: return convertEventText(event) ?? indexEventText(event) ?? (event.text || String(event.code || ''));
   }
 }
