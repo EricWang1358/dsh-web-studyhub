@@ -188,6 +188,7 @@
  "tests/code-in-questions.test.mjs": 1350,
  "tests/code-reading-strategy-1294.test.mjs": 1130,
  "tests/compact-job-card.test.mjs": 60,
+ "tests/companion-plot-math-browser.test.mjs": 1200,
  "tests/companion-runtime-engineering.test.mjs": 520,
  "tests/companion-sample-disclosure-1122.test.mjs": 2940,
  "tests/companion-slide-check.test.mjs": 4750,

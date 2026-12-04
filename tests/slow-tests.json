@@ -22,6 +22,7 @@
     "tests/chunked-lists-browser.test.mjs",
     "tests/coach-course-select-browser.test.mjs",
     "tests/companion-beats-strip-browser.test.mjs",
+    "tests/companion-plot-math-browser.test.mjs",
     "tests/convert-edit-browser.test.mjs",
     "tests/course-book-ai-browser.test.mjs",
     "tests/course-book-browser.test.mjs",
