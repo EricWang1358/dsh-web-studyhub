@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { readFileSync } from 'node:fs';
 import { parseCss } from '../scripts/qa/guardrail-baseline.mjs';
 import { loadUi } from './helpers/ui-module.mjs';
+import { click, loadInteractiveUi, syntheticEvent, withBrowserGlobals } from './helpers/react-harness.mjs';
 
 /* The one-click MinerU card (ui/MineruInstallCard.jsx): every display state with its exact words, exactly one primary button, Tooltips (never title=),
    更多 only in Settings, reserved slots, the one fix of each failure; then the clicks: a fresh install is one click to mineru.install.start with the
@@ -527,9 +528,59 @@ test('while the location chooser is open after a location failure, its confirm i
 });
 
 test('the path field\'s placeholder reads as an example, and 取消 and 收起 are never stacked', async () => {
-  const source = await (await import('node:fs/promises')).readFile(new URL('../ui/install/LocationChooser.jsx', import.meta.url), 'utf8');
-  assert.match(source, /placeholder=\{uiFormat\('例如 \{0\}'/);
-  assert.match(source, /\{draft === null && <div className="mineru-install__row">/, 'the 收起 row shows only while the path field is closed');
+  const interactive = await loadInteractiveUi(`
+    export { default as LocationChooser } from './ui/install/LocationChooser.jsx';
+    export { setUiLanguage } from './ui/i18n.js';
+  `);
+  const { LocationChooser, setUiLanguage } = interactive.exports;
+  const ih = interactive.React.createElement;
+  setUiLanguage('zh');
+
+  const chosen = [];
+  let closed = 0;
+  await withBrowserGlobals(async () => {
+    const mounted = interactive.mount(ih(LocationChooser, {
+      plan: plan(),
+      location: FOLDER,
+      onChoose: value => chosen.push(value),
+      onClose: () => { closed += 1; },
+    }));
+    try {
+      const buttonByLabel = label => mounted.find(n => n.type === 'button' && mounted.text(n).trim() === label);
+      // Before opening the path field: 其他文件夹… and 收起 show; no path input or 取消.
+      assert.ok(buttonByLabel('其他文件夹…'), '其他文件夹… renders while path field is closed');
+      assert.ok(buttonByLabel('收起'), '收起 renders while path field is closed');
+      assert.equal(buttonByLabel('取消'), null, '取消 is absent while path field is closed');
+      assert.equal(mounted.find(n => n.type === 'input' && n.props?.['aria-label'] === '文件夹的完整路径'), null);
+
+      // Click 其他文件夹… (without pickDirectory) -> opens the inline path input; 收起 disappears so 取消 and 收起 are never stacked.
+      await mounted.act(() => click(buttonByLabel('其他文件夹…')));
+      const input = mounted.find(n => n.type === 'input' && n.props?.['aria-label'] === '文件夹的完整路径');
+      assert.ok(input, 'path input opens after clicking 其他文件夹…');
+      assert.equal(input.props.placeholder, '例如 D:\\StudyHub\\MinerU', 'placeholder reads as an example, not a raw value');
+      assert.ok(buttonByLabel('取消'), '取消 renders while path field is open');
+      assert.equal(buttonByLabel('收起'), null, '收起 hides while path field is open so 取消 and 收起 are never stacked');
+      assert.equal(buttonByLabel('其他文件夹…'), null, 'the outer row hides while path field is open');
+
+      // Clicking 取消 closes the path field and restores the outer row with 收起.
+      await mounted.act(() => click(buttonByLabel('取消')));
+      assert.equal(mounted.find(n => n.type === 'input' && n.props?.['aria-label'] === '文件夹的完整路径'), null);
+      assert.equal(buttonByLabel('取消'), null);
+      assert.ok(buttonByLabel('收起'), '收起 returns once the path field closes');
+
+      // Submitting a custom path invokes onChoose and closes the path field.
+      await mounted.act(() => click(buttonByLabel('其他文件夹…')));
+      const customInput = mounted.find(n => n.type === 'input' && n.props?.['aria-label'] === '文件夹的完整路径');
+      await mounted.act(() => { customInput.props.onChange({ target: { value: 'E:\\StudyHub\\MinerU' } }); });
+      const form = mounted.find(n => n.type === 'form' && n.props?.className === 'mineru-install__draft');
+      await mounted.act(() => { form.props.onSubmit(syntheticEvent()); });
+      assert.deepEqual(chosen, ['E:\\StudyHub\\MinerU']);
+      assert.ok(buttonByLabel('收起'), 'submitting closes the draft row and restores 收起');
+      assert.equal(closed, 0);
+    } finally {
+      mounted.unmount();
+    }
+  });
 });
 
 test('error states offer 复制诊断信息 (with credential redaction) and 发给主会话 (setup.failed); non-error states do not', async t => {

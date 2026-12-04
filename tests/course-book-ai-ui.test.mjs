@@ -73,19 +73,88 @@ test('a folded block: one row, the caret, AI, the first real sentence and its si
   assert.match(rowOf(shut, 'ai2'), /book-ai__actions/, 'the other block is still open');
 });
 
-test('the ⋯ menu of a folded row: 保留 (a new block only) / 重新生成 / 复制 / 删除, 删除 says it can be undone', async () => {
-  const menuItems = await loadUi(`export { default as BookAiBlock } from './ui/book/BookAiBlock.jsx'; export { aiBlocks, aiBlock } from './lib/course-book-ai-text.js'; export { setUiLanguage } from './ui/i18n.js';`);
-  // Its own bundle has its own language state, which follows the machine's locale (English on CI): the asserts read Chinese.
-  menuItems.setUiLanguage('zh');
-  const item = state => ({ block: menuItems.aiBlocks(menuItems.aiBlock({ id: 'ai9', at: 'x', about: 'w', body: 'Text.', state }, 'zh'))[0], status: 'same' });
-  // The Menu draws its list only when open; its items are read from the trigger's own render with the menu open by default.
-  const html = state => renderToStaticMarkup(h(menuItems.BookAiBlock, { item: item(state), folded: true, onAction: noop, onFollow: noop }));
-  assert.match(html('new'), /aria-label="这段 AI 段落的操作"/);
-  const source = (await import('node:fs')).readFileSync(new URL('../ui/book/BookAiBlock.jsx', import.meta.url), 'utf8');
-  assert.match(source, /block\.state === 'new' && \{ id: 'keep'[\s\S]*id: 'again'[\s\S]*id: 'copy'[\s\S]*id: 'delete'[^}]*hint: ui\('可以撤销'\)/, 'the four items in that order, 保留 only while new');
-  assert.doesNotMatch(source, /danger/, '删除 in the menu\'s normal ink: it can be undone');
-  const flip = (await import('node:fs')).readFileSync(new URL('../ui/book/BookFlip.jsx', import.meta.url), 'utf8');
-  assert.doesNotMatch(flip, /AskButton|handlers\.ask/, '翻看\'s cards have no 问 AI of their own (the selection toolbar covers them)');
+test('the ⋯ menu of a folded row: 保留 (a new block only) / 重新生成 / 复制 / 删除, 删除 says it can be undone; 翻看 cards have no 问 AI', async () => {
+  const interactive = await loadInteractiveUi(`
+    export { default as BookAiBlock } from './ui/book/BookAiBlock.jsx';
+    export { default as BookFlip } from './ui/book/BookFlip.jsx';
+    export { aiBlocks, aiBlock } from './lib/course-book-ai-text.js';
+    export { BookAiContext } from './ui/book/ai-fold.js';
+    export { StudyServicesContext } from './ui/study-context.jsx';
+    export { setUiLanguage } from './ui/i18n.js';
+  `);
+  const { BookAiBlock, BookFlip, aiBlocks, aiBlock, BookAiContext, StudyServicesContext, setUiLanguage } = interactive.exports;
+  const ih = interactive.React.createElement;
+  setUiLanguage('zh');
+  const makeItem = state => ({ block: aiBlocks(aiBlock({ id: 'ai9', at: 'x', about: 'w', body: 'Text.', state }, 'zh'))[0], status: 'same' });
+
+  await withBrowserGlobals(async () => {
+    const actions = [];
+    const inspectMenu = async (state) => {
+      const mounted = interactive.mount(ih(BookAiBlock, {
+        item: makeItem(state),
+        folded: true,
+        onAction: (id, blk) => actions.push({ id, blockId: blk.id }),
+        onFollow: noop,
+      }));
+      try {
+        const trigger = mounted.find(n => n.type === 'button' && n.props?.['aria-label'] === '这段 AI 段落的操作');
+        assert.ok(trigger, `${state}: ⋯ trigger button renders`);
+        assert.equal(trigger.props['aria-haspopup'], 'menu');
+        await mounted.act(() => { click(trigger); });
+        const menu = mounted.find(n => n.props?.role === 'menu');
+        assert.ok(menu, `${state}: clicking ⋯ opens the menu`);
+        const items = mounted.findAll(n => n.type === 'button' && n.props?.role === 'menuitem', menu);
+        const labels = items.map(btn => mounted.text(mounted.find(n => n.props?.className === 'sh-menu__label', btn)));
+        const deleteBtn = items.find(btn => mounted.text(mounted.find(n => n.props?.className === 'sh-menu__label', btn)) === '删除');
+        assert.ok(deleteBtn, `${state}: 删除 item exists`);
+        const deleteHint = mounted.find(n => n.props?.className === 'sh-menu__hint', deleteBtn);
+        assert.equal(mounted.text(deleteHint), '可以撤销', `${state}: 删除 says it can be undone`);
+        assert.equal(items.some(btn => String(btn.props?.className || '').includes('is-danger')), false, `${state}: 删除 uses normal ink (no is-danger)`);
+        if (state === 'new') {
+          await mounted.act(() => { click(items[0]); });
+          assert.deepEqual(actions.at(-1), { id: 'keep', blockId: 'ai9' });
+        }
+        return labels;
+      } finally {
+        mounted.unmount();
+      }
+    };
+
+    assert.deepEqual(await inspectMenu('new'), ['保留', '重新生成', '复制', '删除'], 'the four items in that order while new');
+    assert.deepEqual(await inspectMenu('kept'), ['重新生成', '复制', '删除'], '保留 is offered only while new');
+
+    // 翻看's cards have no 问 AI button of their own (both collapsed and with 讲解 expanded).
+    let askCalled = 0;
+    const flipMounted = interactive.mount(ih(
+      StudyServicesContext.Provider,
+      { value: services },
+      ih(BookAiContext.Provider, { value: null }, ih(BookFlip, {
+        book: { nodes: [node] },
+        crunch: { status: 'ok', points: [{ id: 'h2', seen: false }], plan: { order: { flip: ['h2'] }, today: { mode: 'flip', points: ['h2'], reason: 'exam' } } },
+        course: 'SA',
+        handlers: { ...handlers, ask: () => { askCalled += 1; } },
+        onMark: noop,
+        onGo: noop,
+      })),
+    ));
+    try {
+      const checkNoAsk = (phase) => {
+        const card = flipMounted.find(n => n.type === 'article' && n.props?.['data-flip-point'] === 'h2');
+        assert.ok(card, `${phase}: flip card renders`);
+        assert.equal(flipMounted.find(n => String(n.props?.className || '').includes('book-ask-open'), card), null, `${phase}: no AskButton on flip card`);
+        assert.equal(flipMounted.findAll(n => n.type === 'button' && flipMounted.text(n).includes('问 AI'), card).length, 0, `${phase}: no 问 AI button on flip card`);
+      };
+      checkNoAsk('collapsed');
+      const explain = flipMounted.find(n => n.type === 'details' && String(n.props?.className || '').includes('book-flip__explain'));
+      assert.ok(explain, '讲解 disclosure renders');
+      await flipMounted.act(() => { explain.props.onToggle({ currentTarget: { open: true } }); });
+      assert.ok(flipMounted.text().includes('The architect records each decision and its reasons.'), 'expanding 讲解 renders PointBody');
+      checkNoAsk('expanded');
+      assert.equal(askCalled, 0);
+    } finally {
+      flipMounted.unmount();
+    }
+  });
 });
 
 test('nothing of its own in 我的: no divider and no fold-all, even with blocks in the text; the blocks whose words are gone come after the suggestions', () => {
