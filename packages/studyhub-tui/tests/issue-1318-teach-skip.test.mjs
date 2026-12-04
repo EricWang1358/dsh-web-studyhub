@@ -268,7 +268,7 @@ test('returning to saved calculation teaching opens the existing session without
   assert.equal(modelCalls.mock.callCount(), 0);
 });
 
-test('#1318 / #1354 P3-c unified AssistantPanel Guided Study: skip shortcut, "跳过，下一问", 2-wrong nudge, and completion skipped summary', async (t) => {
+test('#1318 / #1354 P3-c unified AssistantPanel Guided Study: skip shortcut, "继续，下一步", 2-wrong nudge, and completion skipped summary', async (t) => {
   resetStore('zh');
   _resetAssistantSessionMemory();
   const { service, run, getModelCalls, setVerdict } = await setupTeachingService(t);
@@ -363,13 +363,25 @@ test('#1318 / #1354 P3-c unified AssistantPanel Guided Study: skip shortcut, "�
   assert.equal(helped.teaching.wrongTries, 2);
   assert.equal(helped.teaching.masteredCount, 0);
 
-  // 3) Type "跳过，下一问" into input -> skips Step 2 with 0 extra model calls -> reaches Step 3/3
-  h.write('跳过，下一问');
+  // 3) An acknowledgment stays conversational. An explicit next-step command advances without a model call.
+  const acknowledgement = '收到。你可以用自己的话回答，或输入「下一步」。';
+  setVerdict({ passed: null, feedback: acknowledgement });
+  h.write('懂了');
+  await h.waitFor((s) => s.includes('懂了'), 4000, 'acknowledgment typed');
+  h.write('\r');
+  const afterAcknowledgment = await h.waitFor((s) => s.includes(acknowledgement), 4000, 'acknowledgment reply');
+  assert.ok(afterAcknowledgment.includes('第 2/3 步'));
+  assert.equal(getModelCalls(), 5);
+
+  h.write('继续，下一步');
   await new Promise((r) => setTimeout(r, 30));
   h.write('\r');
   await h.waitFor((s) => s.includes('第 3/3 步'), 4000, 'step 3 after phrase skip');
   await new Promise((r) => setTimeout(r, 40));
-  assert.equal(getModelCalls(), 4, 'typing 跳过，下一问 must make 0 extra model calls');
+  assert.equal(getModelCalls(), 5, 'typing 继续，下一步 must make 0 extra model calls');
+  const advanced = await service.call('review.get', { runId: run.id });
+  assert.equal(advanced.teaching.masteredCount, 0);
+  assert.deepEqual(advanced.teaching.skippedSteps.map((step) => step.index), [0, 1]);
 
   // 4) Press Esc then 'X' (early finish remaining) -> completes with 0 extra model calls, lists skipped steps
   h.write('\x1b');
@@ -380,7 +392,7 @@ test('#1318 / #1354 P3-c unified AssistantPanel Guided Study: skip shortcut, "�
     4000,
     'complete frame with skipped steps summary',
   );
-  assert.equal(getModelCalls(), 4, 'early finish must make 0 extra model calls');
+  assert.equal(getModelCalls(), 5, 'early finish must make 0 extra model calls');
   assert.ok(!completeFrame.includes('✓ 已掌握'), 'all-skipped completion must not claim mastered');
 });
 
