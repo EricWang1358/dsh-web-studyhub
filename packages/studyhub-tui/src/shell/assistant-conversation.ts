@@ -127,7 +127,7 @@ function summarizeEvictedMessages(evicted: readonly ChatMessage[], lang: UiLangu
 
 /** Extract prior user/assistant messages from the active card session (shared with `teach.retell`). */
 export function extractSharedHistoryMessages(
-  turns: readonly Pick<ConversationTurnLike, 'role' | 'text'>[],
+  turns: readonly ConversationTurnLike[],
   maxMessages = 20,
 ): ChatMessage[] {
   const out: ChatMessage[] = [];

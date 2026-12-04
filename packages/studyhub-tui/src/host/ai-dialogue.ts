@@ -54,6 +54,8 @@ export interface SkippedTeachingStep {
   answer?: string;
 }
 
+export type TeachingMessage = ChatMessage & { attemptedStep?: number };
+
 export interface TeachingSessionView {
   id: string;
   mode: 'understanding' | 'calculation' | string;
@@ -518,7 +520,7 @@ export async function getTeachSession(
 /** Send a message in the active backend teaching session. */
 export async function submitTeachAnswer(
   host: HostClient,
-  params: { id: string; answer: string; stepIndex: number; language: UiLanguage; conversationHistory?: ChatMessage[] },
+  params: { id: string; answer: string; stepIndex: number; language: UiLanguage; conversationHistory?: TeachingMessage[] },
 ): Promise<{ ok: true; session: TeachingSessionView } | { ok: false; error: string; isModelError: boolean; stale: boolean }> {
   const res = await tryAction<TeachingSessionView>(host, 'teach.answer', {
     id: params.id,

@@ -348,7 +348,7 @@ test('#1318 / #1354 P3-c unified AssistantPanel Guided Study: skip shortcut, "�
     assert.match(system, /do what they ask/);
     assert.equal(input.learnerAnswer, '你讲给我听吧，我不太会');
     assert.deepEqual(input.conversation.slice(-2), [
-      { role: 'user', content: '随便答2' },
+      { role: 'user', content: '随便答2', answerToCurrentCheck: true },
       { role: 'assistant', content: '再核对单位化步骤。' },
     ]);
     return { passed: null, feedback: helpReply };

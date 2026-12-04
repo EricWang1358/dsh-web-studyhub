@@ -1,1 +1,1 @@
-- **Guided teaching answers your questions as you go.** Ask for an explanation or a different example in the same conversation. When you answer a check, a short answer that gets the idea across is enough. Not verified: live model replies and native desktop rendering.
+- **Guided teaching answers your questions as you go.** Ask for an explanation or a different example in the same conversation. You can answer a check briefly or finish your answer in a follow-up. Not verified: live model replies and native desktop rendering.

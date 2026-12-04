@@ -16,11 +16,12 @@ test('browser calculation flow preserves corrections, mode drafts, reload and ed
   await mkdir(screenshots, { recursive: true });
   const quote = 'Distance equals speed multiplied by elapsed time.';
   const rungs = ['conditions', 'formula', 'substitution', 'computation', 'verification'].map((stage, i) => ({
-    stage, lesson: `Current relationship ${i}`, check: `Work on stage ${i}`, answer: `Secret scoring reference ${i}`,
+    stage, lesson: `Current relationship ${i}`, check: i === 0 ? 'What speed and duration are given?' : `Work on stage ${i}`, answer: `Secret scoring reference ${i}`,
     assumptions: 'Constant speed', units: 'Metres and seconds', rounding: 'Round only at the final result',
     citations: [{ sourceId: 'source', quote }],
   }));
-  let gate;
+  const gradingRelease = Promise.withResolvers();
+  t.after(gradingRelease.resolve);
   const gradingStarted = Promise.withResolvers();
   const explanationRequest = 'Could you explain the units using a walking example?';
   const explanation = 'At a walking speed of 2 metres per second, you walk 2 metres in each second.';
@@ -33,8 +34,14 @@ test('browser calculation flow preserves corrections, mode drafts, reload and ed
       teachingRequests.push(input);
       if (input.learnerAnswer === explanationRequest) return JSON.stringify({ passed: null, feedback: explanation });
       if (input.learnerAnswer === followup) return JSON.stringify({ passed: null, feedback: followupReply });
-      if (input.learnerAnswer === 'right') { gradingStarted.resolve(); await gate; }
-      return JSON.stringify({ passed: input.learnerAnswer === 'right', feedback: input.learnerAnswer === 'right' ? 'Continue to the next check' : 'Try checking the time unit' });
+      if (input.learnerAnswer === 'The speed is 3 m/s.') return JSON.stringify({ passed: false, feedback: 'Right about the speed. How long was it moving?' });
+      if (input.learnerAnswer === 'For 4 seconds.') {
+        const hasSpeed = input.conversation.some(turn => turn.answerToCurrentCheck && turn.content === 'The speed is 3 m/s.');
+        gradingStarted.resolve();
+        await gradingRelease.promise;
+        return JSON.stringify({ passed: hasSpeed, feedback: hasSpeed ? 'Right, 3 m/s for 4 seconds.' : 'What speed was given?' });
+      }
+      return JSON.stringify({ passed: false, feedback: 'Try checking the time unit' });
     }
     return JSON.stringify({ diagnosis: 'Unit gap', transfer: 'Hidden transfer rule',
       rungs: _system.includes('calculation tutor') ? rungs : [{ lesson: 'Generic current relationship', check: 'Generic check', answer: 'Generic private' }, { lesson: 'Generic future', check: 'Future check', answer: 'Future private' }] });
@@ -106,12 +113,14 @@ test('browser calculation flow preserves corrections, mode drafts, reload and ed
     { role: 'user', content: explanationRequest },
     { role: 'assistant', content: explanation },
   ]);
-  const release = Promise.withResolvers(); gate = release.promise;
-  await answer.fill('right');
+  await answer.fill('The speed is 3 m/s.');
+  await check.click();
+  await page.getByText('Right about the speed. How long was it moving?', { exact: true }).waitFor();
+  await answer.fill('For 4 seconds.');
   await check.click();
   await gradingStarted.promise;
   await answer.fill('typed while checking');
-  release.resolve();
+  gradingRelease.resolve();
   await page.getByRole('heading', { name: 'Formula and why it applies' }).waitFor();
   assert.equal(await page.locator('.teaching-progress').getAttribute('aria-valuenow'), '1');
   assert.equal(await answer.inputValue(), 'typed while checking');

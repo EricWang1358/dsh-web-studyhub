@@ -60,6 +60,7 @@ import {
 import { truncateDisplay, wrapDisplay } from '../render/cjk.js';
 import { buildContextChips, packAssistantChips, type AssistantChip } from './assistant-chips.js';
 import { recordAssistantCommandUsage } from './assistant-usage.js';
+import { teachingConversation, teachingResponseTurn, type TeachingExchange } from './assistant-teaching.js';
 import {
   buildFallbackPrompt,
   errorReasonWriteIntent,
@@ -106,7 +107,7 @@ export interface AssistantTurn extends CopyTurnRecord {
   at: number;
   /** The card this turn was about; '' or absent when asked away from any card (#1426). */
   scope?: string;
-  teachingExchange?: { sessionId: string; message: string; reply: string };
+  teachingExchange?: TeachingExchange;
   skipped?: boolean;
   verdict?: {
     passed: boolean;
@@ -1055,21 +1056,14 @@ export const AssistantPanel = memo(function AssistantPanel({
       // Messages in the active lesson go to the tutor and stay out of command chip usage (#1406/#1469).
       if (activeTeaching) {
         const seq = teachReqSeqRef.current;
-        const prevIndex = activeTeaching.index;
-        const conversationHistory = extractSharedHistoryMessages(
-          sessionMemory.turns.flatMap(({ teachingExchange }) => teachingExchange?.sessionId === activeTeaching.id ? [
-            { role: 'user', text: teachingExchange.message },
-            { role: 'assistant', text: teachingExchange.reply },
-          ] : []),
-        );
         beginExecution(t(lang, '带学正在回复', 'Tutor is replying'));
         try {
           const res = await submitTeachAnswer(host, {
             id: activeTeaching.id,
             answer: text,
-            stepIndex: prevIndex,
+            stepIndex: activeTeaching.index,
             language: lang,
-            conversationHistory,
+            conversationHistory: teachingConversation(sessionMemory.turns, activeTeaching.id),
           });
           if (!mountedRef.current || teachReqSeqRef.current !== seq) return;
           if (!res.ok && res.stale) {
@@ -1099,39 +1093,7 @@ export const AssistantPanel = memo(function AssistantPanel({
           }
           const next = res.session;
           setTeachSession(next);
-          const body = next.complete
-            ? formatTeachCompletionMarkdown(next, lang)
-            : next.index > prevIndex
-              ? formatTeachStepMarkdown(next, lang)
-              : '';
-          const wrongNudge =
-            !next.complete && next.wrongTries === 2 && (activeTeaching.wrongTries ?? 0) < 2
-              ? t(
-                  lang,
-                  '这一步已经试过两次了。可以直接问我，或按 Ctrl+N 跳过这一步。',
-                  'Two tries on this step. Ask me about it, or press Ctrl+N to skip it.',
-                )
-              : '';
-          const textOut =
-            [next.feedback, body, wrongNudge].filter(Boolean).join('\n\n') ||
-            t(lang, '已更新带学进度。', 'Updated guided teaching progress.');
-          const stepNum = Math.min(next.total || 1, (next.index ?? 0) + 1);
-          const totalSteps = Math.max(1, next.total || 1);
-          appendTurn({
-            role: 'assistant',
-            ...(!next.skipped && next.feedback ? {
-              teachingExchange: { sessionId: activeTeaching.id, message: text, reply: next.feedback },
-            } : {}),
-            stage: next.conversational ? undefined : next.complete ? 'summary' : 'judge',
-            actionSummary: next.conversational ? undefined : next.complete
-              ? t(lang, '带学已完成', 'Teaching complete')
-              : next.skipped
-                ? t(lang, `已跳过 · 第 ${stepNum}/${totalSteps} 步`, `Skipped · Step ${stepNum}/${totalSteps}`)
-                : next.index > prevIndex
-                  ? t(lang, `已过关 · 第 ${stepNum}/${totalSteps} 步`, `Passed · Step ${stepNum}/${totalSteps}`)
-                  : t(lang, `继续第 ${stepNum}/${totalSteps} 步`, `Step ${stepNum}/${totalSteps}`),
-            text: textOut,
-          });
+          appendTurn({ role: 'assistant', ...teachingResponseTurn(activeTeaching, next, text, lang) });
           if (next.complete) {
             setStage('summary');
             setInputFocused(false);
