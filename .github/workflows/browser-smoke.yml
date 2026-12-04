@@ -2,6 +2,10 @@ name: browser-smoke
 
 on:
   workflow_call:
+    inputs:
+      dsh_host_smoke:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -35,3 +39,19 @@ jobs:
           tests/wrongbook-filters-browser.test.mjs
           tests/open-in-sidebar.test.mjs
           tests/host-composer-selection-browser.test.mjs
+      - name: Check the DSH host entry and Cordis plugin registration
+        if: inputs.dsh_host_smoke
+        run: >-
+          node scripts/test.mjs --test-concurrency=2
+          tests/plugin-composition.test.mjs
+          tests/host.test.mjs
+          tests/client-boundaries.test.mjs
+          tests/entry-boundaries.test.mjs
+          tests/host-boot-lazy.test.mjs
+          tests/host-boot-lazy-browser.test.mjs
+          tests/wp2-host-seat.test.mjs
+          tests/wp2-plugin-meta.test.mjs
+          tests/intent-sequence.test.mjs
+          tests/open-agent.test.mjs
+          tests/hand-off-unit.test.mjs
+          tests/guided-drafts-browser.test.mjs
