@@ -57,8 +57,8 @@ import {
   type CopyTurnRecord,
   type GuidedStageId,
 } from '../render/clipboard.js';
-import { displayWidth, truncateDisplay, wrapDisplay } from '../render/cjk.js';
-import { buildContextChips, type AssistantChip } from './assistant-chips.js';
+import { truncateDisplay, wrapDisplay } from '../render/cjk.js';
+import { buildContextChips, packAssistantChips, type AssistantChip } from './assistant-chips.js';
 import { recordAssistantCommandUsage } from './assistant-usage.js';
 import {
   buildFallbackPrompt,
@@ -1745,28 +1745,11 @@ export const AssistantPanel = memo(function AssistantPanel({
   const innerW = Math.max(24, frameW - 4);
   const reasonPickW = Math.min(60, innerW);
   const bodyH = Math.max(6, frameH - 2);
-  // Pack 2–4 context chips across 1 or 2 clean rows so chip labels are never chopped in half on docked panes
-  const chipRows = useMemo(() => {
-    const rowsOut: Array<Array<{ chip: AssistantChip; idx: number }>> = [];
-    let curRow: Array<{ chip: AssistantChip; idx: number }> = [];
-    let curW = 0;
-    chips.forEach((chip, idx) => {
-      const labelW = displayWidth(`[${idx + 1}]${chip.label}`);
-      const gapW = curRow.length > 0 ? 1 : 0;
-      if (curRow.length > 0 && curW + gapW + labelW > innerW && rowsOut.length < 1) {
-        rowsOut.push(curRow);
-        curRow = [{ chip, idx }];
-        curW = labelW;
-      } else {
-        curRow.push({ chip, idx });
-        curW += gapW + labelW;
-      }
-    });
-    if (curRow.length > 0) rowsOut.push(curRow);
-    return rowsOut;
-  }, [chips, innerW]);
-  const chromeRows = 4 + chipRows.length + (tab === 'guided' ? 1 : 0) + (lastFallback ? 1 : 0) + (execStatus ? 1 : 0);
-  const scrollH = Math.max(3, bodyH - chromeRows);
+  const chipRows = useMemo(() => packAssistantChips(chips, innerW), [chips, innerW]);
+  // The tab strip and two input rows must fit even with guided/status chrome in a short dock.
+  const fixedRows = 3 + Number(tab === 'guided') + Number(Boolean(lastFallback)) + Number(Boolean(execStatus));
+  const visibleChipRows = chipRows.slice(0, Math.max(0, bodyH - fixedRows - 1));
+  const scrollH = bodyH - fixedRows - visibleChipRows.length;
   const ell = asciiMode ? '...' : '…';
 
   // Live context awareness summary line (#1315 UX Gate #2)
@@ -1789,7 +1772,15 @@ export const AssistantPanel = memo(function AssistantPanel({
     ],
     [lang, fullscreen, escKeepsDock],
   );
-  useModalFooterHints(dockFooterHints, isActive && !inputFocused && !pendingConfirm && !reasonPickFor);
+  useModalFooterHints(
+    inputFocused
+      ? [
+          { key: 'Enter', label: t(lang, '发送', 'Send') },
+          { key: 'Esc', label: t(lang, '退出输入', 'Stop editing') },
+        ]
+      : dockFooterHints,
+    isActive && !pendingConfirm && !reasonPickFor,
+  );
 
   const colorLevel = getColorLevel();
   const transcriptLines = useMemo(() => {
@@ -1898,7 +1889,7 @@ export const AssistantPanel = memo(function AssistantPanel({
         />
 
         {/* 2) Context-Aware Chips FIRST (1–2 tidy rows, never mid-word truncated) */}
-        {chipRows.map((rowItems, rIdx) => (
+        {visibleChipRows.map((rowItems, rIdx) => (
           <Box key={`chip-row-${rIdx}`} height={1} width={innerW} flexDirection="row" gap={1} overflow="hidden" flexShrink={0}>
             {rowItems.map(({ chip, idx }) => (
               <ClickableBox
@@ -1998,13 +1989,15 @@ export const AssistantPanel = memo(function AssistantPanel({
         ) : null}
 
         {/* Scrollable Wrapped Body (auto-follows newest replies/status) */}
-        <ScrollView
-          lines={transcriptLines}
-          height={scrollH}
-          width={innerW}
-          isActive={isActive && !inputFocused && !pendingConfirm && !reasonPickFor}
-          follow
-        />
+        {scrollH > 0 ? (
+          <ScrollView
+            lines={transcriptLines}
+            height={scrollH}
+            width={innerW}
+            isActive={isActive && !inputFocused && !pendingConfirm && !reasonPickFor}
+            follow
+          />
+        ) : null}
 
         {/* Shared Input Box BELOW Chips */}
         <SectionHeader
@@ -2015,7 +2008,7 @@ export const AssistantPanel = memo(function AssistantPanel({
           }
           meta={
             inputFocused
-              ? t(lang, 'Enter发送 · Esc退', 'Enter/Esc')
+              ? t(lang, 'Enter发送 · Esc退出输入', 'Enter sends · Esc stops editing')
               : lastUndo
                 ? t(lang, '[i]输入 [z]撤销 [c/C/y]复制 [F]全屏', '[i]Type [z]Undo [F]Full')
                 : t(lang, '[i]输入 [Tab]切页 [c/C/y]复制 [F]全屏', '[i]Type [Tab]Tab [F]Full')

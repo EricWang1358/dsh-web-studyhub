@@ -794,9 +794,13 @@ export const LibraryView: React.FC<ViewProps> = memo(function LibraryView({
   const renderLeftPane = useCallback(
     (size: { width: number; height: number }) => {
       const hasWork = workEntries.length > 0;
-      const workBoxH = hasWork ? Math.min(Math.max(4, workEntries.length + 3), Math.max(5, Math.floor(size.height * 0.35))) : 0;
-      const deckBoxH = Math.max(4, size.height - workBoxH);
-      const deckListH = Math.max(2, deckBoxH - 2);
+      const workBoxH = hasWork
+        ? size.height < 8
+          ? 3
+          : Math.min(size.height - 3, workEntries.length + 3, Math.max(5, Math.floor(size.height * 0.35)))
+        : 0;
+      const deckBoxH = size.height - workBoxH;
+      const deckListH = deckBoxH - 2;
       const deckListW = Math.max(10, size.width - 4);
       const workListH = Math.max(1, workBoxH - 3);
 
@@ -810,6 +814,7 @@ export const LibraryView: React.FC<ViewProps> = memo(function LibraryView({
             focused={focusSection === 'decks'}
             width={size.width}
             height={deckBoxH}
+            flexShrink={0}
           >
             {filteredDecks.length === 0 ? (
               <EmptyState
@@ -847,6 +852,7 @@ export const LibraryView: React.FC<ViewProps> = memo(function LibraryView({
               focused={focusSection === 'work'}
               width={size.width}
               height={workBoxH}
+              flexShrink={0}
             >
               <VirtualList
                 items={workEntries}
@@ -1265,18 +1271,23 @@ export const LibraryView: React.FC<ViewProps> = memo(function LibraryView({
       ) : null}
 
       {/* Main Master-Detail Split */}
-      <SplitPane
-        width={width}
-        height={bodyHeight}
-        breakpoint={LAYOUT_BP.SPLIT_DEFAULT}
-        narrowMode="stack"
-        leftWidth={0.44}
-        minLeft={28}
-        minRight={34}
-        activePane="left"
-        left={renderLeftPane}
-        right={renderRightPane}
-      />
+      {width < LAYOUT_BP.SPLIT_DEFAULT && bodyHeight < 11 ? (
+        renderLeftPane({ width, height: bodyHeight })
+      ) : (
+        <SplitPane
+          width={width}
+          height={bodyHeight}
+          breakpoint={LAYOUT_BP.SPLIT_DEFAULT}
+          narrowMode="stack"
+          minStackLeftHeight={workEntries.length > 0 ? 6 : 3}
+          leftWidth={0.44}
+          minLeft={28}
+          minRight={34}
+          activePane="left"
+          left={renderLeftPane}
+          right={renderRightPane}
+        />
+      )}
 
       {/* Lazy-loaded Heavy Modals (each wrapped in its own opaque KeyScope outside Suspense) */}
       {manageDeckId ? (

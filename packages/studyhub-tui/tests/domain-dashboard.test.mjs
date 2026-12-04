@@ -1170,7 +1170,7 @@ describe('Round 74 Track 2: DashboardView `/` Live Drill Filter', () => {
     assert.deepEqual(filterDashboardDrillItems(items, 'Memory').map((x) => x.key), ['weak:d2:vm:1']);
   });
 
-  test('2) PTY E2E (zh, 120x36 & 80x24): Dashboard `/` inline filter, live narrow, Enter commit/drill, [p] drill, no-match empty state, Esc clear', async () => {
+  test('2) PTY E2E (zh, 120x36, 80x24 & 67x20): Dashboard filters and keeps the active drill row visible', async () => {
     fetchCalls = 0;
     const tty = await mountApp({ initialPage: 'library', asciiMode: false, language: 'zh', cols: 120, rows: 36 });
     await tty.waitFor((s) => s.includes('学习库') || s.includes('Algo Deck'), {
@@ -1307,6 +1307,29 @@ describe('Round 74 Track 2: DashboardView `/` Live Drill Filter', () => {
       { timeoutMs: 8_000, label: 'Esc cleared no-match filter at 80x24 (zh)' },
     );
     tty.assertHealthyScreen(clearedNarrow, 80, 24, 'DashboardView cleared filter zh 80x24');
+
+    // At the shortest height the list only has space for one row. Moving to
+    // the next item must scroll it into that real viewport before practising.
+    tty.resize(67, 20);
+    const selectedWeakRow = (screen) => screen.match(/❯ \[薄弱\][^\n]*/)?.[0];
+    await tty.waitFor((s) => selectedWeakRow(s) && s.split('\n').length <= 20);
+    tty.send('\x1b[H');
+    await tty.flush();
+    const firstSelected = selectedWeakRow(tty.readScreen());
+    assert.ok(firstSelected, 'the first weak item is visible at 67x20');
+    tty.send('\x1b[B');
+    const nextDrill = await tty.waitFor((s) => selectedWeakRow(s) && selectedWeakRow(s) !== firstSelected, {
+      timeoutMs: 5_000, label: 'moving down shows the next selected weak item at 67x20',
+    });
+    tty.assertHealthyScreen(nextDrill, 67, 20, 'DashboardView visible selected item at 67x20');
+    tty.send('/');
+    await tty.waitFor(/\[筛选 4\/4\]/);
+    tty.send('virtual');
+    const shortFilter = await tty.waitFor((s) => s.includes('[筛选 1/4]') && s.includes('虚拟内存'));
+    tty.assertHealthyScreen(shortFilter, 67, 20, 'DashboardView visible matching item while editing at 67x20');
+    tty.send('\x1b');
+    tty.resize(80, 24);
+    await tty.waitFor((s) => !s.includes('[筛选 ') && s.includes('Dynamic Prog') && s.includes('Virtual Memory'));
 
     // Filter to 'virtual', commit with first Enter, then drill with second Enter at 80x24
     tty.send('/');

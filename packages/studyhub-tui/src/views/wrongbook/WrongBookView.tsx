@@ -1524,37 +1524,44 @@ export const WrongBookView: React.FC<ViewProps> = memo(function WrongBookView({
         ) : null}
       </Box>
 
-      {/* Secondary Sub-filter Bar when "按错因" tab is active */}
-      {tab === 'reason' ? (
-        <Box height={1} width={width} paddingX={1} gap={1} overflow="hidden">
-          <Box flexShrink={0}>
-            <Text color={theme.dim}>{width < LAYOUT_BP.DOCK_SIDE_BY_SIDE ? '[f]:' : width < LAYOUT_BP.CONTENT_WIDE ? t(lang, '筛选[f]:', 'Filter[f]:') : t(lang, '错因筛选 [f]:', 'Reason [f]:')}</Text>
+      {tab === 'reason' ? (() => {
+        const heading = width < LAYOUT_BP.DOCK_SIDE_BY_SIDE ? '[f]:'
+          : width < LAYOUT_BP.CONTENT_WIDE ? t(lang, '筛选[f]:', 'Filter[f]:')
+            : t(lang, '错因筛选 [f]:', 'Reason [f]:');
+        const chips = REASON_FILTER_ORDER.map((reason) => {
+          const count = reasonCountsSummary.get(reason) ?? 0;
+          const label = width >= LAYOUT_BP.CONTENT_WIDE || reason === 'unclassified'
+            ? reasonLabel(reason, lang)
+            : reason === 'all' ? t(lang, '全部', 'All') : reasonShort(reason, lang);
+          const active = reasonFilter === reason;
+          const text = `${label}(${count})`;
+          return { reason, text, count, active };
+        });
+        const available = width - 2;
+        const total = chips.reduce((sum, chip) => sum + displayWidth(chip.text) + (chip.active ? 3 : 1), displayWidth(heading));
+        const activeIndex = REASON_FILTER_ORDER.indexOf(reasonFilter);
+        const visible = total <= available ? chips : [chips[activeIndex]];
+        const next = chips[(activeIndex + 1) % chips.length];
+        const nextText = t(lang, `下一个 ${next.text}`, `Next ${next.text}`);
+        const showNext = visible.length === 1
+          && displayWidth(heading) + displayWidth(visible[0].text) + displayWidth(nextText) + 4 <= available;
+        return (
+          <Box height={1} width={width} paddingX={1} gap={1} overflow="hidden" flexShrink={0}>
+            <Text color={theme.dim}>{heading}</Text>
+            {visible.map(({ reason, text, count, active }) => (
+              <Text
+                key={reason}
+                backgroundColor={active ? theme.accent : undefined}
+                color={active ? (theme.dark ? theme.bg : '#ffffff') : count > 0 ? theme.text : theme.dim}
+                bold={active}
+              >
+                {active ? ` ${text} ` : text}
+              </Text>
+            ))}
+            {showNext ? <Text color={theme.dim}>{nextText}</Text> : null}
           </Box>
-          {REASON_FILTER_ORDER.map((r) => {
-            const active = reasonFilter === r;
-            const c = reasonCountsSummary.get(r) ?? 0;
-            const useShort = width < LAYOUT_BP.CONTENT_WIDE;
-            const lbl = useShort
-              ? r === 'all'
-                ? t(lang, '全部', 'All')
-                : r === 'unclassified'
-                  ? t(lang, '未归因', 'Unset')
-                  : reasonShort(r, lang)
-              : reasonLabel(r, lang);
-            return (
-              <Box key={r} flexShrink={0}>
-                <Text
-                  backgroundColor={active ? theme.accent : undefined}
-                  color={active ? (theme.dark ? theme.bg : '#ffffff') : c > 0 ? theme.text : theme.dim}
-                  bold={active}
-                >
-                  {active ? ` ${lbl}(${c}) ` : `${lbl}(${c})`}
-                </Text>
-              </Box>
-            );
-          })}
-        </Box>
-      ) : null}
+        );
+      })() : null}
 
       <Text color={theme.border}>{(asciiMode ? '-' : '─').repeat(Math.max(0, width))}</Text>
 

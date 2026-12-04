@@ -32,8 +32,12 @@ export interface SplitPaneProps {
   activePane?: 'left' | 'right';
   /** Narrow mode: 'tabs' shows one pane + tab strip; 'stack' stacks vertically. */
   narrowMode?: 'tabs' | 'stack';
+  /** Minimum rows for the top pane in stacked mode. */
+  minStackLeftHeight?: number;
   leftLabel?: string;
   rightLabel?: string;
+  /** Override the default detail navigation hint when the left tab is active. */
+  leftNavHint?: string;
   /** Columns of gap between panes (default 1, rendered as a muted divider). */
   gap?: number;
   divider?: boolean;
@@ -68,8 +72,10 @@ export const SplitPane = memo(function SplitPane({
   breakpoint = LAYOUT_BP.SPLIT_DEFAULT,
   activePane = 'left',
   narrowMode = 'tabs',
+  minStackLeftHeight = 3,
   leftLabel,
   rightLabel,
+  leftNavHint,
   gap = 1,
   divider = false,
 }: SplitPaneProps) {
@@ -82,7 +88,7 @@ export const SplitPane = memo(function SplitPane({
 
   if (layout.narrow) {
     if (narrowMode === 'stack') {
-      const topH = Math.max(3, Math.floor((height - 1) * 0.45));
+      const topH = Math.min(Math.max(1, height - 2), Math.max(minStackLeftHeight, Math.floor((height - 1) * 0.45)));
       const botH = Math.max(1, height - topH - 1);
       return (
         <Box flexDirection="column" width={width} height={height}>
@@ -99,7 +105,7 @@ export const SplitPane = memo(function SplitPane({
     const bodyH = Math.max(1, height - 1);
     const navHint =
       activePane === 'left'
-        ? t(lang, `Enter/${glyph('arrowRight', asciiMode)} 详情 `, `Enter/${glyph('arrowRight', asciiMode)} Detail `)
+        ? (leftNavHint ?? t(lang, `Enter/${glyph('arrowRight', asciiMode)} 详情 `, `Enter/${glyph('arrowRight', asciiMode)} Detail `))
         : t(lang, `Esc/${glyph('arrowLeft', asciiMode)} 返回 `, `Esc/${glyph('arrowLeft', asciiMode)} Back `);
     return (
       <Box flexDirection="column" width={width} height={height}>

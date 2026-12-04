@@ -2,7 +2,7 @@ import React, { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { Box, Text, usePaste, type DOMElement } from 'ink';
 import stripAnsi from 'strip-ansi';
 import { useTheme } from '../theme/tokens.js';
-import { displayWidth, splitGraphemes } from '../render/cjk.js';
+import { displayWidth, graphemeWidth, splitGraphemes, wrapHard } from '../render/cjk.js';
 import { useTuiStore } from '../state/store.js';
 import { normalizeAsciiChrome } from './Badge.js';
 import { useInputCapture } from './focus.js';
@@ -24,6 +24,8 @@ export interface TextInputProps {
   width?: number;
   /** Multi-line mode: Enter inserts newline. */
   multiline?: boolean;
+  /** Visually wrap multiline text without inserting newline characters. */
+  softWrap?: boolean;
   /** Visible rows in multi-line mode (default 4). */
   height?: number;
   /** In multi-line mode, submit on Enter instead (Shift-less terminals: use Alt+Enter for newline). */
@@ -149,6 +151,7 @@ export const TextInput = memo(function TextInput({
   isActive = true,
   width = 40,
   multiline = false,
+  softWrap = false,
   height = 4,
   submitOnEnter = false,
   mask,
@@ -199,6 +202,35 @@ export const TextInput = memo(function TextInput({
   );
 
   usePaste((text) => insert(sanitizePastedText(text, { multiline })), { isActive });
+
+  const fieldWidth = Math.max(1, width);
+  const cs = chars(value);
+  const at = Math.min(cursor, cs.length);
+  const maskChar = mask === true ? (asciiMode ? '*' : '•') : typeof mask === 'string' && mask ? mask : null;
+  const wraps = multiline && softWrap && fieldWidth >= 2;
+  const display = cs.map((cell) => {
+    if (cell === '\n') return cell;
+    return maskChar ?? (wraps && cell === '\t' ? ' ' : cell);
+  });
+
+  const visualRows: Array<{ start: number; cells: string[] }> = [];
+  if (wraps) {
+    let start = 0;
+    for (const logical of display.join('').split('\n')) {
+      for (const line of wrapHard(logical, fieldWidth)) {
+        const cells = chars(line);
+        visualRows.push({ start, cells });
+        start += cells.length;
+      }
+      // The end caret uses the next screen row if there is no column left.
+      const lastRow = visualRows.at(-1)!;
+      if (at === start && displayWidth(lastRow.cells.join('')) === fieldWidth) {
+        visualRows.push({ start, cells: [] });
+      }
+      start += 1; // The original newline, which is not in the display row.
+    }
+  }
+  const visualRow = wraps ? visualRows.findLastIndex((row) => row.start <= at) : 0;
 
   useScopedInput(
     (input, key) => {
@@ -272,6 +304,24 @@ export const TextInput = memo(function TextInput({
         return true;
       }
       if (multiline && (key.upArrow || key.downArrow)) {
+        if (wraps) {
+          const from = visualRows[visualRow];
+          const targetIndex = visualRow + (key.upArrow ? -1 : 1);
+          const target = visualRows[targetIndex];
+          if (!target) return true;
+          const column = displayWidth(from.cells.slice(0, at - from.start).join(''));
+          const end = target.start + target.cells.length;
+          const wrapsAgain = visualRows[targetIndex + 1]?.start === end;
+          const maxOffset = Math.max(0, target.cells.length - (wrapsAgain ? 1 : 0));
+          let offset = 0;
+          let remaining = column;
+          while (offset < maxOffset && graphemeWidth(target.cells[offset]) <= remaining) {
+            remaining -= graphemeWidth(target.cells[offset]);
+            offset += 1;
+          }
+          setCursor(target.start + offset);
+          return true;
+        }
         const { row, col } = cursorRowCol(cs, at);
         const target = key.upArrow ? row - 1 : row + 1;
         if (target >= 0) setCursor(indexFromRowCol(cs, target, col));
@@ -316,13 +366,11 @@ export const TextInput = memo(function TextInput({
     { isActive, layer: KEY_LAYER_TEXT_INPUT, id: 'TextInput' },
   );
 
-  const maskChar = mask === true ? (asciiMode ? '*' : '•') : typeof mask === 'string' && mask ? mask : null;
   const renderedPrompt = prompt ? normalizeAsciiChrome(prompt, asciiMode) : prompt;
   const renderedPlaceholder = placeholder ? normalizeAsciiChrome(placeholder, asciiMode) : placeholder;
   const promptEl = renderedPrompt ? (
     <Text color={isActive ? theme.primary : theme.muted}>{`${renderedPrompt} `}</Text>
   ) : null;
-  const fieldWidth = Math.max(1, width);
   const promptW = renderedPrompt ? displayWidth(renderedPrompt) + 1 : 0;
 
   if (value.length === 0) {
@@ -341,10 +389,6 @@ export const TextInput = memo(function TextInput({
       </Box>
     );
   }
-
-  const cs = chars(value);
-  const at = Math.min(cursor, cs.length);
-  const display = maskChar ? cs.map((c) => (c === '\n' ? c : maskChar)) : cs;
 
   if (!multiline) {
     const win = hWindow(display, at, fieldWidth, hStart.current);
@@ -379,12 +423,10 @@ export const TextInput = memo(function TextInput({
   }
 
   // multi-line
-  const lines: string[][] = [[]];
-  for (const c of display) {
-    if (c === '\n') lines.push([]);
-    else lines[lines.length - 1].push(c);
-  }
-  const { row: curRow, col: curCol } = cursorRowCol(cs, at);
+  const lines = wraps ? visualRows.map((row) => row.cells) : display.join('').split('\n').map(chars);
+  const { row: curRow, col: curCol } = wraps
+    ? { row: visualRow, col: at - visualRows[visualRow].start }
+    : cursorRowCol(cs, at);
   const rows = Math.max(1, height);
   let vs = vStart.current;
   if (curRow < vs) vs = curRow;

@@ -752,7 +752,14 @@ export const DashboardView: React.FC<ViewProps> = ({ host, width, height, isActi
   const kpiGap = 1;
   const kpiW = Math.max(14, Math.floor((width - kpiGap * 4) / 5));
 
-  const midH = wide ? 14 : 10;
+  const kpiRowsHeight = wide ? 5 : 4;
+  const availableRows = height - 1 - kpiRowsHeight;
+  const drillFilterRows = filterOpen ? 1 : 0;
+  // Keep one visible item, the filter when open, and both panel borders.
+  const minDrillPanelH = 3 + drillFilterRows;
+  const midH = Math.max(3, Math.min(wide ? 14 : 10, availableRows - minDrillPanelH));
+  const drillListPanelH = Math.max(minDrillPanelH, availableRows - midH);
+  const drillListRows = drillListPanelH - 2 - drillFilterRows;
   const forecastVisibleOnWide = extraWide && !showForecast;
   const forecastVisibleOnNarrow = !extraWide && showForecast;
 
@@ -904,11 +911,6 @@ export const DashboardView: React.FC<ViewProps> = ({ host, width, height, isActi
       }),
     }));
   }, [fsrsBuckets, lang, rightW, theme, wide, asciiMode]);
-
-  const kpiRowsHeight = wide ? 5 : 4;
-  const middleSectionH = midH;
-  const drillListPanelH = Math.max(5, height - 1 - kpiRowsHeight - middleSectionH);
-  const drillListRows = Math.max(1, drillListPanelH - 2 - (filterOpen ? 1 : 0));
 
   const renderDrillRow = useCallback(
     (item: DrillItem, ctx: VirtualListRenderContext) => {
