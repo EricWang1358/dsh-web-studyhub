@@ -565,3 +565,5 @@ mod tests {
         Ok(())
     }
 }
+
+// Temporary desktop-only CI verification.
