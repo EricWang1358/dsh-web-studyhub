@@ -1,2 +1,0 @@
-- **Starting a balanced mock exam with a large question bank is now much faster.** Selecting questions in balanced single-choice/multiple-choice mode no longer stalls on thousands of cards and past exam runs, while keeping the same topic spread, focus priority, and kind balance.
-  - Not verified: full browser end-to-end suite, desktop TUI, and release packaging checks.

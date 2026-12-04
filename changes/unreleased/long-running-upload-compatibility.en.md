@@ -1,1 +1,0 @@
-- **Long-running model requests preserve the original bytes of uploads (#2084).** They accept standard request headers, binary files and multipart forms, and handle empty responses cleanly. When a streaming request body times out, the request reports the timeout while the stream producer can keep running. Not verified: long audio uploads against live providers.
