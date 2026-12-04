@@ -16,18 +16,19 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const workflow = name => parse(readFileSync(join(root, '.github', 'workflows', name), 'utf8'));
 const release = workflow('release-desktop.yml');
 const warm = workflow('desktop-rust-cache.yml');
+const verify = workflow('verify.yml');
 const stepsUsing = (flow, action) => Object.entries(flow.jobs)
-  .flatMap(([jobName, job]) => job.steps.map(step => ({ jobName, job, step })))
+  .flatMap(([jobName, job]) => (job.steps ?? []).map(step => ({ jobName, job, step })))
   .filter(({ step }) => String(step.uses || '').startsWith(`${action}@`));
 const runsOf = job => job.steps.map(step => String(step.run || '')).join('\n');
 const cacheKeys = flow => stepsUsing(flow, 'Swatinem/rust-cache').map(({ step }) => step.with['shared-key']).sort();
 const jobWithCache = (flow, key) => stepsUsing(flow, 'Swatinem/rust-cache').find(({ step }) => step.with['shared-key'] === key).job;
 
-test('release and cache warm-up build with one exact Rust version', () => {
-  const versions = [release, warm].flatMap(flow => stepsUsing(flow, 'dtolnay/rust-toolchain').map(({ step }) => step.with?.toolchain));
-  assert.equal(versions.length, 4);
+test('PR smoke, release and cache warm-up build with one exact Rust version', () => {
+  const versions = [release, warm, verify].flatMap(flow => stepsUsing(flow, 'dtolnay/rust-toolchain').map(({ step }) => step.with?.toolchain));
+  assert.equal(versions.length, 5);
   for (const version of versions) assert.match(String(version), /^\d+\.\d+\.\d+$/, 'a moving "stable" renames the cache without notice');
-  assert.equal(new Set(versions).size, 1, `one version in both workflows, found ${versions.join(', ')}`);
+  assert.equal(new Set(versions).size, 1, `one version across desktop workflows, found ${versions.join(', ')}`);
 });
 
 test('every cache the release reads is one the warm-up writes, under the same name', () => {
