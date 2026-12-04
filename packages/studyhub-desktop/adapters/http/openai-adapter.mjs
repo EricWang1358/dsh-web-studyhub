@@ -14,6 +14,8 @@ import {
   resolveChatCompletionsUrl,
 } from './openai-stream.mjs';
 
+export { listOpenAiModels } from './openai-models.mjs';
+
 /** One sentence in the interface's language. */
 const say = (language, zh, en) => (language === 'en' ? en : zh);
 

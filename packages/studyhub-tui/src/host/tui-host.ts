@@ -418,11 +418,13 @@ export async function createTuiHost(options: CreateTuiHostOptions = {}): Promise
   };
 
   const libraryEvents = deps.createDesktopLibraryEvents();
+  const listOpenAiModels = deps.listOpenAiModels;
   const desktop = await deps.createDesktopHost({
     configStore,
     providerDiscovery,
     language,
     openaiComplete: (config, opts) => deps.createOpenAiCompleteAdapter(config, { ...(opts as object), ...(options.fetch ? { fetch: options.fetch } : {}) }),
+    openaiModels: listOpenAiModels ? (config, opts) => listOpenAiModels(config, { ...opts, fetch: options.fetch }) : undefined,
     agyComplete: (config, opts) => deps.createAgyCompleteAdapter(config, { ...(opts as object), runner }),
     codexComplete: (config, opts) => deps.createCodexCompleteAdapter(config, { ...(opts as object), runner }),
     jobExecutor: deps.createInProcessJobExecutor({ log }),
@@ -531,10 +533,17 @@ export async function createTuiHost(options: CreateTuiHostOptions = {}): Promise
   async function call<T = any>(action: string, args: Record<string, unknown> = {}): Promise<HostCallResult<T>> {
     if (disposed) return errorResult<T>('StudyHub host has been disposed', 'host-disposed');
     const safeArgs = args && typeof args === 'object' ? args : {};
-    const finalArgs = typeof action === 'string' && action.startsWith('desktop.') && language === 'en' && !('uiLanguage' in safeArgs)
+    const translatedArgs = typeof action === 'string' && action.startsWith('desktop.') && language === 'en' && !('uiLanguage' in safeArgs)
       ? { ...safeArgs, uiLanguage: 'en' }
       : safeArgs;
 
+    const finalArgs = action === 'desktop.openai.models'
+      ? {
+          ...translatedArgs,
+          signal: safeArgs.signal instanceof AbortSignal
+            ? AbortSignal.any([safeArgs.signal, lifetime.signal]) : lifetime.signal,
+        }
+      : translatedArgs;
     let raw: RawCallAnswer;
     try {
       raw = await desktop.call(action, finalArgs);

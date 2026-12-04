@@ -231,6 +231,7 @@ export function createDesktopCompletePort({
   getAgyExecutablePath,
   getCodexExecutablePath = () => '',
   openaiComplete,
+  openaiModels,
   agyComplete,
   codexComplete = null,
   injectedComplete = null,
@@ -288,8 +289,16 @@ export function createDesktopCompletePort({
     }
   }
 
+  async function listModels(override, language, cancelSignal) {
+    if (!openaiModels) throw new Error(language === 'en' ? 'Model listing is unavailable' : '当前宿主不支持拉取模型列表');
+    const { baseUrl, apiKey } = resolveDraftOpenAi(getConfig().openai, override);
+    const signal = cancelSignal instanceof AbortSignal ? cancelSignal : undefined;
+    return { models: await openaiModels({ baseUrl, apiKey }, { language, signal }) };
+  }
+
   return Object.freeze({
     makeComplete,
     testConnection,
+    listModels,
   });
 }

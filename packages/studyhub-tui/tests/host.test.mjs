@@ -488,6 +488,59 @@ describe('createTuiHost with injectedComplete', () => {
 // ---------------------------------------------------------------------------------------------
 
 
+test('OpenAI catalog fetch uses draft credentials without saving or probing a CLI', { timeout: 10_000 }, async (t) => {
+  const box = await sandbox('openai-models');
+  const baseUrl = 'https://opencode.ai/inference/openai/v1';
+  const savedKey = 'sk-saved-test-model-key';
+  const draftKey = 'sk-draft-test-model-key';
+  await mkdir(join(box.env.DSH_HOME, 'study'), { recursive: true });
+  await writeFile(box.configPath, JSON.stringify({ mode: 'openai', openai: { providerId: 'custom', baseUrl, model: 'old-model', apiKey: savedKey } }));
+  const configBefore = await readFile(box.configPath, 'utf8');
+  const providerDiscovery = fakeDiscovery();
+  const requests = [];
+  const pendingRequest = Promise.withResolvers();
+  const host = await H.createTuiHost({
+    launchExternal: recordLaunch,
+    env: box.env,
+    home: box.home,
+    libraryRoot: box.libraryRoot,
+    providerDiscovery,
+    skipAutoProbe: true,
+    async fetch(url, options) {
+      requests.push({ url, method: options.method, key: options.headers.authorization, redirect: options.redirect });
+      if (url.includes('slow')) {
+        pendingRequest.resolve(options.signal);
+        options.signal.throwIfAborted();
+        return new Promise((resolve, reject) => {
+          options.signal.addEventListener('abort', () => reject(options.signal.reason), { once: true });
+        });
+      }
+      return Response.json({ data: [{ id: 'new-model', name: 'New Model' }, { id: 'new-model' }] });
+    },
+  });
+  t.after(() => host.dispose());
+  const list = (openai, signal) => host.call('desktop.openai.models', { openai, signal });
+  const goUrl = 'https://opencode.ai/inference/go/openai/v1';
+  assert.deepEqual(await list({ baseUrl: baseUrl + '/' }), {
+    ok: true, value: { models: [{ id: 'new-model', name: 'New Model' }] },
+  });
+  assert.equal((await list({ baseUrl: goUrl })).ok, true);
+  assert.equal((await list({ baseUrl: goUrl, apiKey: draftKey })).ok, true);
+  assert.deepEqual(requests, [
+    { url: 'https://opencode.ai/inference/v1/models', method: 'GET', key: 'Bearer ' + savedKey, redirect: 'error' },
+    { url: 'https://opencode.ai/inference/go/v1/models', method: 'GET', key: undefined, redirect: 'error' },
+    { url: 'https://opencode.ai/inference/go/v1/models', method: 'GET', key: 'Bearer ' + draftKey, redirect: 'error' },
+  ]);
+  const controller = new AbortController();
+  const pending = list({ baseUrl: 'https://slow.example/v1' }, controller.signal);
+  const signal = await pendingRequest.promise;
+  controller.abort();
+  assert.equal(signal.aborted, true);
+  assert.equal((await pending).ok, false);
+  assert.equal(await readFile(box.configPath, 'utf8'), configBefore);
+  assert.equal(providerDiscovery.scans, 0);
+});
+
 for (const stage of ['--version', 'models']) {
   test('dispose joins the Settings provider probe during ' + stage, { timeout: 5_000 }, async (t) => {
     const box = await sandbox('dispose-settings-probe');

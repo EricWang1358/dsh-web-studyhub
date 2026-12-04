@@ -151,6 +151,7 @@ function createConfigHandlers({ configStore, providerDiscovery, completePort, ge
       await reloadState();
       return { recovered: rec?.recovered !== false, backupPath: rec?.backupPath || '', config: await configReply(args, undefined, { allowScan: args?.scan === true }) };
     },
+    'desktop.openai.models': (args) => completePort.listModels(args?.openai, langOf(args), args?.signal),
     'desktop.config.test': async (args) => {
       // The scan only supplies a ready CLI's path when the draft and the saved config name none, and the last scan answers that however
       // old it is (as in buildBindingView) as long as it found the CLI being tested; if it did not, look again (installed or signed in
@@ -260,7 +261,7 @@ function buildRouteResolver(getEffective, getConfig) {
  * `inProcessExecutor`, provider discovery, and desktop-specific RPC actions.
  */
 export async function createDesktopHost({
-  configStore, providerDiscovery, openaiComplete, agyComplete, codexComplete = null,
+  configStore, providerDiscovery, openaiComplete, openaiModels, agyComplete, codexComplete = null,
   jobExecutor, openExternal, openCliTerminal = terminalUnavailable, ensureDir,
   injectedComplete = null, retrievalRuntime = null, libraryEvents = null, systemDrive = '', studyCliPath = '', studyNodePath = '', language,
 }) {
@@ -285,7 +286,7 @@ export async function createDesktopHost({
     getConfig: () => state.config,
     getAgyExecutablePath: () => providerDiscovery.findReadyAgyPath(),
     getCodexExecutablePath: () => providerDiscovery.findReadyCodexPath?.() || '',
-    openaiComplete, agyComplete, codexComplete, injectedComplete,
+    openaiComplete, openaiModels, agyComplete, codexComplete, injectedComplete,
   });
   const toolsService = retrievalRuntime ? retrievalRuntime.asDshToolsService() : null;
   const ctx = createDesktopContext({

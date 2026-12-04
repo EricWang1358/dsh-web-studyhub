@@ -1,6 +1,6 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Box, Text } from 'ink';
-import { useKeyScope } from '../../components/key-dispatcher.js';
+import { KeyScope, useKeyScope } from '../../components/key-dispatcher.js';
 import { isPlainKey } from '../../input/global-router.js';
 import type { HostClient, ModelProviderInfo } from '../../types/contracts.js';
 import { t, useTuiStore } from '../../state/store.js';
@@ -20,6 +20,7 @@ import { SelectList, type SelectOption } from '../../components/SelectList.js';
 import { SplitPane } from '../../components/SplitPane.js';
 import { TextInput } from '../../components/TextInput.js';
 import { padDisplay, truncateDisplay } from '../../render/cjk.js';
+import { OpenAiModelPicker } from './OpenAiModelPicker.js';
 import { AGY_EFFORTS, CODEX_EFFORTS, OPENAI_EFFORTS, effortLabel } from './types.js';
 
 export interface ModelsTabProps {
@@ -123,6 +124,7 @@ export const ModelsTab: React.FC<ModelsTabProps> = memo(function ModelsTab({
   const [openaiFieldIdx, setOpenaiFieldIdx] = useState(0); // 0: baseUrl, 1: apiKey, 2: model, 3: effort, 4: save
   const [editingField, setEditingField] = useState<'baseUrl' | 'apiKey' | 'model' | 'codexModel' | null>(null);
   const [fieldDraft, setFieldDraft] = useState('');
+  const [catalogOpen, setCatalogOpen] = useState(false);
 
   const [scanning, setScanning] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -441,15 +443,16 @@ export const ModelsTab: React.FC<ModelsTabProps> = memo(function ModelsTab({
     [codexModelsList],
   );
 
-  const cliDetailActive = pane === 'detail' && (activeRoute.kind === 'agy' || activeRoute.kind === 'codex');
-  const claimedKeys = useMemo(
-    () => (cliDetailActive ? ['s', 't', 'j', 'k', 'h', 'l', 'a', 'e', 'm'] : ['s', 't', 'j', 'k', 'h', 'l']),
-    [cliDetailActive],
-  );
+  const claimedKeys = useMemo(() => {
+    const keys = ['s', 't', 'j', 'k', 'h', 'l'];
+    if (pane === 'detail' && activeRoute.kind !== 'preset') keys.push('a', 'e');
+    if (pane === 'detail' && activeRoute.kind !== 'agy') keys.push('m');
+    return keys;
+  }, [activeRoute.kind, pane]);
 
   useKeyScope({
     id: 'settings:models',
-    active: isActive && editingField === null,
+    active: isActive && editingField === null && !catalogOpen,
     keys: claimedKeys,
     onKey: (input, key) => {
       if (key.tab) {
@@ -520,6 +523,11 @@ export const ModelsTab: React.FC<ModelsTabProps> = memo(function ModelsTab({
       }
 
       // OpenAI preset form
+      if (plain && input === 'm') {
+        setOpenaiFieldIdx(2);
+        setCatalogOpen(true);
+        return true;
+      }
       const preset = findPreset(openaiPresetId);
       if (key.upArrow || (plain && input === 'k')) {
         setOpenaiFieldIdx((i) => (i + 4) % 5);
@@ -931,7 +939,8 @@ export const ModelsTab: React.FC<ModelsTabProps> = memo(function ModelsTab({
                 </Box>
               ) : null}
 
-              <Box flexDirection="row" gap={2} marginTop={1}>
+              <Box flexDirection="row" flexWrap="wrap" columnGap={2} marginTop={1}>
+                <Text color={theme.accent}>{`[m] ${t(lang, '拉取模型', 'Fetch Models')}`}</Text>
                 <Text color={theme.accent}>{`[Enter] ${t(lang, '编辑/保存', 'Edit/Save')}`}</Text>
                 <Text color={theme.accent}>{`[t] ${t(lang, '测试连接', 'Test Connection')}`}</Text>
                 <Text color={theme.accent}>{`[Tab] ${t(lang, '返回列表', 'Back to Routes')}`}</Text>
@@ -940,6 +949,15 @@ export const ModelsTab: React.FC<ModelsTabProps> = memo(function ModelsTab({
           );
         }}
       />
+      {isActive && catalogOpen ? (
+        <KeyScope id="settings:openai-models" opaque>
+          <OpenAiModelPicker
+            host={host} baseUrl={openaiBaseUrl} apiKey={openaiApiKey} currentModel={openaiModel}
+            onSelect={(id) => { setOpenaiModel(id); setCatalogOpen(false); }}
+            onClose={() => setCatalogOpen(false)}
+          />
+        </KeyScope>
+      ) : null}
     </Box>
   );
 });
