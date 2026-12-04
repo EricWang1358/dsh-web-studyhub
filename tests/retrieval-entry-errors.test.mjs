@@ -358,7 +358,7 @@ test('check-index.mjs emits single JSON verdict on async uncaughtException witho
     modPath,
     [
       'export async function connect() {',
-      '  setTimeout(() => { throw new Error("native timer crash https://alice:secretpw@db.example/v1"); }, 5);',
+      '  setTimeout(() => { throw new Error("native timer crash STUDY_API_KEY=envsec99 client_secret=csec88 https://TOK77@db.example/v1 https://alice:secretpw@db.example/v1"); }, 5);',
       '  await new Promise((resolve) => setTimeout(resolve, 80));',
       '  return { async tableNames() { return []; } };',
       '}',
@@ -370,7 +370,9 @@ test('check-index.mjs emits single JSON verdict on async uncaughtException witho
   const verdict = parseSingleJsonLine(res.stdout);
   assert.equal(verdict.verdict, 'unknown');
   assert.match(verdict.detail, /\[REDACTED\]/);
-  assert.ok(!verdict.detail.includes('alice:secretpw'));
+  for (const leaked of ['envsec99', 'csec88', 'TOK77', 'alice:secretpw']) {
+    assert.ok(!verdict.detail.includes(leaked), `must redact ${leaked}: ${verdict.detail}`);
+  }
 });
 
 test('check-index.mjs never emits duplicate JSON lines when normal completion overlaps with a late rejection', async (t) => {
@@ -392,6 +394,7 @@ test('check-index.mjs never emits duplicate JSON lines when normal completion ov
   );
 
   const res = await runNode(checkIndexEntry, [pathToFileURL(modPath).href, join(dir, 'db'), 'chunks']);
+  assert.equal(res.code, 0);
   const verdict = parseSingleJsonLine(res.stdout);
-  assert.equal(typeof verdict.verdict, 'string');
+  assert.equal(verdict.verdict, 'ok');
 });

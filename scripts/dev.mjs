@@ -11,7 +11,7 @@
 import { createPreviewServer, previewOptions } from "./preview-server.mjs";
 import { formatRuntimeError, installProcessErrorGuards, isValidPort } from "../lib/runtime/process-errors.js";
 
-if (process.env.PORT !== undefined && !isValidPort(process.env.PORT)) {
+if (process.env.PORT !== undefined && String(process.env.PORT).trim() !== "" && !isValidPort(process.env.PORT)) {
   console.error(`[study-dev] Invalid PORT "${process.env.PORT}": expected an integer between 0 and 65535.`);
   process.exit(1);
 }
@@ -40,7 +40,9 @@ const stop = () => {
   if (stopping) return;
   stopping = true;
   disposeGuards();
-  Promise.resolve(preview?.close()).catch(() => {}).finally(() => process.exit(0));
+  Promise.resolve(preview?.close())
+    .catch((error) => console.error(`[study-dev] Shutdown cleanup failed: ${formatRuntimeError(error, { fallback: "Cleanup failed" })}`))
+    .finally(() => process.exit(0));
 };
 process.once("SIGINT", stop);
 process.once("SIGTERM", stop);

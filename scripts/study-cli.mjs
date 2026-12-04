@@ -230,7 +230,7 @@ async function main() {
     if (!action) throw new Error('Missing <action> name');
     payload = await readPayload(positionals[2], flags);
   } else {
-    throw new Error(`Unknown command: ${command}\n\n${usage()}`);
+    throw Object.assign(new Error(`Unknown command: ${command}\n\n${usage()}`), { raw: true });
   }
 
   // The voice study pack says how the recap gets back, which differs on the desktop (no main chat): the shipped CLI asks for that one.
@@ -327,7 +327,11 @@ if (isDirectEntry()) {
     if (handlingSignal) return;
     handlingSignal = true;
     disposeGuards();
-    disposeActiveService().finally(() => process.exit(code));
+    const timer = setTimeout(() => process.exit(code), 2000);
+    disposeActiveService().finally(() => {
+      clearTimeout(timer);
+      process.exit(code);
+    });
   };
   const onSigint = onSignal(130);
   const onSigterm = onSignal(143);
@@ -344,7 +348,11 @@ if (isDirectEntry()) {
       disposeGuards();
       process.off('SIGINT', onSigint);
       process.off('SIGTERM', onSigterm);
-      console.error(formatRuntimeError(error, { fallback: 'Command failed' }));
+      if (error?.raw && typeof error.message === 'string') {
+        console.error(error.message);
+      } else {
+        console.error(formatRuntimeError(error, { fallback: 'Command failed' }));
+      }
       process.exit(1);
     });
 }

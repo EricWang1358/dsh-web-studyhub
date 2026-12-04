@@ -27,7 +27,7 @@ export function previewOptions(argv = process.argv, env = process.env) {
     libraryRoot: resolve(library || resolve(repoRoot, "output/preview-library")),
     // Global study files (notebooks, board, audio settings) never default to ~/.dsh.
     home: resolve(env.DSH_HOME?.trim() || resolve(repoRoot, "output/preview-home")),
-    port: env.PORT === undefined ? 4178 : (isValidPort(env.PORT) ? Number(String(env.PORT).trim()) : Number.NaN),
+    port: (env.PORT === undefined || String(env.PORT).trim() === "") ? 4178 : (isValidPort(env.PORT) ? Number(String(env.PORT).trim()) : Number.NaN),
     model: env.STUDY_API_KEY ? { apiKey: env.STUDY_API_KEY, baseUrl: env.STUDY_BASE_URL, model: env.STUDY_MODEL }
       : env.STUDY_FAKE_MODEL ? "fake" : null,
     fakeLatencyMs: Number(env.STUDY_FAKE_LATENCY_MS || 900),
@@ -122,7 +122,13 @@ function previewHost({ createHostHandler, servicesForHost, unverifiedModelStatus
   async function call(action, args = {}) {
     if (action !== "binding.get" && action !== "binding.set") return handle("call", { sessionId: SESSION_ID, action, args });
     try { return { ok: true, value: action === "binding.set" ? await choose(args) : await view() }; }
-    catch (error) { return { ok: false, error: { code: "STUDY_ERROR", message: localizeAppMessage(formatRuntimeError(error, { fallback: "Binding failed" }), args.uiLanguage || "zh") } }; }
+    catch (error) {
+      const lang = args.uiLanguage || "zh";
+      const rawMessage = typeof error?.message === "string" && error.message.trim()
+        ? localizeAppMessage(error.message, lang)
+        : localizeAppMessage(formatRuntimeError(error, { fallback: "Binding failed", includeCode: false }), lang);
+      return { ok: false, error: { code: "STUDY_ERROR", message: formatRuntimeError(rawMessage, { fallback: "Binding failed", includeCode: false }) } };
+    }
   }
   return { call, dispose: async () => { for (const dispose of disposers.reverse()) await dispose(); } };
 }
@@ -287,9 +293,12 @@ export async function createPreviewServer({ libraryRoot, port = 4178, model = nu
     return {
       url: `http://127.0.0.1:${actualPort}`, token, port: actualPort, libraryRoot: workspaceRoot, home: homeDir,
       close: () => closing ||= (async () => {
-        await new Promise((done) => { server.close(() => done()); server.closeAllConnections?.(); });
-        await host.dispose();
-        restoreHome();
+        try {
+          await new Promise((done) => { server.close(() => done()); server.closeAllConnections?.(); });
+          await host.dispose();
+        } finally {
+          restoreHome();
+        }
       })(),
     };
   } catch (error) {

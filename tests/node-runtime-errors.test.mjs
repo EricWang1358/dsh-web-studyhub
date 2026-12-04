@@ -8,8 +8,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
+import vm from 'node:vm';
 import { Worker } from 'node:worker_threads';
-import { createPreviewServer } from '../scripts/preview-server.mjs';
+import { createPreviewServer, previewOptions } from '../scripts/preview-server.mjs';
 import { serveSseEvents } from '../packages/studyhub-desktop/adapters/http/sse-events.mjs';
 import { startLocalServer } from '../packages/studyhub-desktop/adapters/http/local-server.mjs';
 
@@ -169,7 +170,7 @@ test('isValidPort accepts integer ports 0..65535 and rejects invalid strings, fl
 });
 
 test('installProcessErrorGuards is idempotent, non-reentrant, bounded on hanging cleanup, and disposes cleanly', async () => {
-  const { installProcessErrorGuards } = await import(PROCESS_ERRORS_URL);
+  const { installProcessErrorGuards, formatRuntimeError } = await import(PROCESS_ERRORS_URL);
 
   // 1. Idempotent install & clean dispose
   const target = new EventEmitter();
@@ -249,6 +250,39 @@ test('installProcessErrorGuards is idempotent, non-reentrant, bounded on hanging
   await new Promise((r) => setTimeout(r, 20));
   assert.deepEqual(exits3, [3]);
   disposeThrow();
+
+  // Real subprocess check: hanging onFatal promise must keep timer ref'd and exit with non-zero code (not 0)
+  const sub = await execFileAsync(process.execPath, [
+    '--input-type=module',
+    '-e',
+    `import { installProcessErrorGuards } from ${JSON.stringify(PROCESS_ERRORS_URL)};
+     installProcessErrorGuards({ name: 'sub-hang', exitCode: 7, cleanupTimeoutMs: 40, onFatal: () => new Promise(() => {}) });
+     Promise.reject(new Error('fatal boom'));`,
+  ], { cwd: REPO_ROOT, timeout: 10000 }).then(
+    (out) => ({ code: 0, stdout: out.stdout, stderr: out.stderr }),
+    (err) => ({ code: err.code ?? 1, stdout: err.stdout || '', stderr: err.stderr || '' }),
+  );
+  assert.equal(sub.code, 7, 'hanging onFatal must still exit with configured non-zero exitCode');
+  assert.match(sub.stderr, /\[sub-hang\] Fatal unhandledRejection: fatal boom/);
+
+  // Redaction catches prefixed env/header keys, quoted values, and token-only URL creds; preserves ': (' inside message
+  const secretMsg = formatRuntimeError(new Error(
+    'Failed: (see log) STUDY_API_KEY=abc123 client_secret=shh1 refresh_token=rt99 x-api-key: hdr7 token: "quoted sec" password=\'a b\' https://TOK123@example.com/v1',
+  ));
+  assert.match(secretMsg, /Failed: \(see log\)/, 'must not rewrite ": (" inside message text');
+  for (const leaked of ['abc123', 'shh1', 'rt99', 'hdr7', 'quoted sec', 'a b', 'TOK123']) {
+    assert.equal(secretMsg.includes(leaked), false, `must redact secret value ${leaked}: ${secretMsg}`);
+  }
+
+  // Second install on same target returns a no-op dispose that does not tear down the first caller's guards
+  const target4 = new EventEmitter();
+  const exits4 = [];
+  const d1 = installProcessErrorGuards({ name: 'first', target: target4, stderr: { write: () => true }, exitCode: 4, exit: (c) => exits4.push(c) });
+  const d2 = installProcessErrorGuards({ name: 'second', target: target4, stderr: { write: () => true }, exitCode: 5, exit: (c) => exits4.push(c) });
+  d2();
+  target4.emit('uncaughtException', new Error('still guarded'));
+  assert.deepEqual(exits4, [4], 'disposing second no-op handle must not remove first guard');
+  d1();
 });
 
 /* ============================================================================
@@ -271,7 +305,7 @@ test('preview-server returns clean 404 on missing /app.js without ERR_HTTP_HEADE
     assert.equal(text.includes(emptyDist), false, `${asset} error must not leak filesystem path`);
   }
 
-  // Shell HTML contains a safe boot-failure fallback (textContent, no innerHTML)
+  // Shell HTML contains a syntactically valid, safe boot-failure fallback (textContent, no innerHTML)
   const htmlRes = await fetch(preview.url + '/');
   assert.equal(htmlRes.status, 200);
   const html = await htmlRes.text();
@@ -279,6 +313,20 @@ test('preview-server returns clean 404 on missing /app.js without ERR_HTTP_HEADE
   assert.match(html, /unhandledrejection/);
   assert.match(html, /textContent/);
   assert.doesNotMatch(html, /innerHTML/);
+  const inlineScriptMatch = html.match(/<script>(window\.STUDY_TOKEN=[\s\S]*?)<\/script>/);
+  assert.ok(inlineScriptMatch, 'inline boot fallback script must be present');
+  assert.doesNotThrow(() => new vm.Script(inlineScriptMatch[1]), 'inline boot fallback script must parse cleanly');
+
+  // Binding errors return clean messages without an injected [CODE] prefix
+  const bindErrRes = await fetch(preview.url + '/api/call', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Study-Token': preview.token },
+    body: JSON.stringify({ action: 'binding.set', args: { root: 'relative/path', uiLanguage: 'en' } }),
+  });
+  assert.equal(bindErrRes.status, 400);
+  const bindErrBody = await bindErrRes.json();
+  assert.equal(bindErrBody.ok, false);
+  assert.equal(bindErrBody.error, 'Choose an absolute library directory');
 
   // Non-object JSON & malformed JSON on /api/call return 400 cleanly instead of TypeError crash
   for (const body of ['null', '123', '[]', '"str"', '{bad json']) {
@@ -330,7 +378,9 @@ test('preview-server restores DSH_HOME when server.listen fails on an occupied p
 });
 
 test('scripts/dev.mjs rejects invalid PORT values cleanly with exit code 1 and no raw stack trace', async () => {
-  for (const badPort of ['abc', '99999', '-1', '']) {
+  assert.equal(previewOptions([], { PORT: '' }).port, 4178, 'empty PORT falls back to default 4178');
+  assert.equal(Number.isNaN(previewOptions([], { PORT: 'abc' }).port), true);
+  for (const badPort of ['abc', '99999', '-1']) {
     const result = await runNodeScript(DEV_SCRIPT, [], {
       env: { ...process.env, PORT: badPort },
     });
@@ -376,7 +426,7 @@ test('live-local-worker catches odd-byte ArrayBuffer audio frame cleanly without
   assert.equal(run.uncaughtErrors.length, 0, 'odd-byte buffer must not crash worker uncaught');
   const errMsg = run.messages.find((m) => m?.type === 'error');
   assert.ok(errMsg, 'worker must post structured error for odd-byte buffer');
-  assert.match(errMsg.message, /Int16Array|multiple of 2|处理音频/);
+  assert.match(errMsg.message, /multiple of 2/);
 });
 
 test('live-local-worker catches interimTimer decode throws including null-prototype objects cleanly', async (t) => {
@@ -407,7 +457,7 @@ test('live-local-worker catches interimTimer decode throws including null-protot
   assert.equal(run.uncaughtErrors.length, 0, 'hostile throw in interimTimer must not crash worker uncaught');
   const errMsg = run.messages.find((m) => m?.type === 'error');
   assert.ok(errMsg, 'worker must post structured error from interimTimer');
-  assert.ok(errMsg.message.length > 0);
+  assert.match(errMsg.message, /实时转写失败/);
 });
 
 /* ============================================================================
@@ -428,6 +478,12 @@ test('study-cli reports filename context for malformed .dsh-study-binding.json a
   const payloadRun = await runNodeScript(STUDY_CLI, ['call', 'snapshot', '--root', workDir, '--file', badPayloadPath]);
   assert.equal(payloadRun.code, 1);
   assert.match(payloadRun.stderr, /bad-payload\.json/);
+
+  // Unknown command preserves multi-line usage output (not flattened onto one line)
+  const unknownRun = await runNodeScript(STUDY_CLI, ['no-such-cmd', '--root', workDir]);
+  assert.equal(unknownRun.code, 1);
+  assert.match(unknownRun.stderr, /Unknown command: no-such-cmd/);
+  assert.ok(unknownRun.stderr.trim().split(/\r?\n/).length >= 3, 'unknown command stderr must preserve multi-line usage');
   assert.doesNotMatch(payloadRun.stderr, /^\s+at\s+/m);
 });
 
@@ -547,6 +603,7 @@ test('serveSseEvents cleans up timers, activeStreams, and ends response when onS
   const body = await httpRes.text();
   assert.equal(httpRes.status, 200);
   assert.match(body, /event: ready/);
+  assert.match(body, /event: error/);
 });
 
 test('serveSseEvents survives circular/unserializable event payloads without throwing inside the event bus', () => {

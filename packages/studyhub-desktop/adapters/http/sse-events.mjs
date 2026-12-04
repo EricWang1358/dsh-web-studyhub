@@ -82,6 +82,7 @@ export function serveSseEvents({ req, res, origin, applyCorsHeaders, onSubscribe
       else unsubscribe = unsub;
     }
   } catch {
+    writeChunk(`event: error\ndata: ${JSON.stringify({ ok: false, error: 'Event subscription failed' })}\n\n`);
     close();
   }
 }

@@ -1,93 +1,14 @@
 /* Run by heal.js in a process of its own (so LanceDB never loads into DSH itself):
    node check-index.mjs <LanceDB module URL> <database folder> <table>
    Prints one JSON line: { verdict: 'ok' | 'no-text-field' | 'cannot-open' | 'absent' | 'unknown', detail? }. */
+import { formatRetrievalError } from './error-text.js';
+
 const [moduleUrl, dbPath, table] = process.argv.slice(2);
 const MAX_DETAIL_LENGTH = 300;
 const GUARD_KEY = Symbol.for('studyhub.retrieval.checkIndex.errorGuards');
+const formatError = (cause) => formatRetrievalError(cause, MAX_DETAIL_LENGTH);
 let emitted = false;
 let handlingFatal = false;
-
-function safeProp(obj, key) {
-  try {
-    return obj?.[key];
-  } catch {
-    return undefined;
-  }
-}
-
-function safeToString(value) {
-  if (value === null || value === undefined) return '';
-  const kind = typeof value;
-  if (kind === 'string') return value;
-  if (kind === 'number' || kind === 'boolean' || kind === 'bigint' || kind === 'symbol') {
-    try { return String(value); } catch { return ''; }
-  }
-  if (kind === 'function') return '[function]';
-  try {
-    const fn = value.toString;
-    if (typeof fn === 'function' && fn !== Object.prototype.toString) {
-      const text = fn.call(value);
-      if (typeof text === 'string' && text) return text;
-    }
-  } catch { /* ignore throwing toString */ }
-  try {
-    const json = JSON.stringify(value);
-    if (json && json !== '{}') return json;
-  } catch { /* ignore circular or throwing JSON */ }
-  try {
-    return Object.prototype.toString.call(value);
-  } catch {
-    return 'Unknown error';
-  }
-}
-
-function sanitizeErrorText(raw) {
-  let text = String(raw || '');
-  text = text.replace(/\r?\nRequire stack:\r?\n(?:\s*-\s+[^\r\n]*(?:\r?\n|$))*/gi, ' ');
-  text = text.replace(/Require stack:\s*(?:\r?\n\s*-\s+[^\r\n]*)*/gi, '');
-  text = text.replace(/\r?\n\s+at\s+[^\r\n]+/g, '');
-  text = text
-    .replace(/\bBearer\s+[^\s'",;)]+/gi, 'Bearer [REDACTED]')
-    .replace(/\bsk-[A-Za-z0-9._-]{3,}/g, '[REDACTED]')
-    .replace(/\b(api[_-]?key|access[_-]?token|refresh[_-]?token|auth[_-]?token|secret|password|passwd|token)\s*([:=])\s*(?:"[^"]*"|'[^']*'|[^\s&,;]+)/gi, '$1$2[REDACTED]')
-    .replace(/([a-zA-Z0-9._~%+-]+):([^\s/@:]+)@([^\s/@:]+)/g, '[REDACTED]@$3');
-  return text.replace(/\s+/g, ' ').trim();
-}
-
-function formatError(cause, maxLength = MAX_DETAIL_LENGTH) {
-  if (cause === null || cause === undefined) return 'Unknown error';
-  const parts = [];
-  const seen = new Set();
-  let current = cause;
-  while (current !== null && current !== undefined && parts.length < 4) {
-    if (typeof current === 'object') {
-      if (seen.has(current)) break;
-      seen.add(current);
-    }
-    let raw = '';
-    if (typeof current === 'object') {
-      const msg = safeProp(current, 'message');
-      const code = safeProp(current, 'code');
-      const name = safeProp(current, 'name');
-      if (typeof msg === 'string' && msg.trim()) raw = msg;
-      else if (msg !== undefined && msg !== null && typeof msg !== 'string') raw = safeToString(msg);
-      else {
-        const fallback = safeToString(current);
-        if (fallback && fallback !== '[object Object]') raw = fallback;
-        else if (typeof name === 'string' && name.trim()) raw = name;
-        else raw = 'Unknown error';
-      }
-      if (typeof code === 'string' && code.trim() && !raw.includes(code)) raw = `${code}: ${raw}`;
-    } else {
-      raw = safeToString(current);
-    }
-    const clean = sanitizeErrorText(raw);
-    if (clean) parts.push(clean);
-    current = typeof current === 'object' ? safeProp(current, 'cause') : undefined;
-  }
-  const combined = parts.join(' <- ') || 'Unknown error';
-  return combined.length > maxLength ? `${combined.slice(0, maxLength - 3)}...` : combined;
-}
 
 function emitVerdict(result, exitCode = 0) {
   if (emitted) return;
@@ -107,10 +28,13 @@ function emitVerdict(result, exitCode = 0) {
     process.exit(exitCode);
   };
   const timer = setTimeout(finish, 150);
-  timer.unref?.();
   try {
-    process.stdout.write(line, finish);
+    process.stdout.write(line, () => {
+      clearTimeout(timer);
+      finish();
+    });
   } catch {
+    clearTimeout(timer);
     finish();
   }
 }
