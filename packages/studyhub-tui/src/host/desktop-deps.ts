@@ -268,7 +268,7 @@ export function loadDesktopDeps(): Promise<DesktopDeps> {
       createProcessRunner: runnerMod.createProcessRunner,
       spawnDetached: runnerMod.spawnDetached,
       createOpenAiCompleteAdapter: openaiMod.createOpenAiCompleteAdapter,
-      listOpenAiModels: openaiMod.listOpenAiModels,
+      ...(typeof openaiMod.listOpenAiModels === 'function' ? { listOpenAiModels: openaiMod.listOpenAiModels } : {}),
       createInProcessJobExecutor: jobsMod.createInProcessJobExecutor,
       createConfigStore: storeMod.createConfigStore,
       createDesktopLibraryEvents: watcherMod.createDesktopLibraryEvents,

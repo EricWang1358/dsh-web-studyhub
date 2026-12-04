@@ -9,6 +9,7 @@ import {
   describeEnvDetection,
   detectPrimaryEnvProvider,
   findPreset,
+  normalizeBaseUrlText,
 } from '../../host/presets.js';
 import { saveTuiPreferences } from '../../host/tui-prefs.js';
 import { tryAction } from '../../host/sample-actions.js';
@@ -112,7 +113,8 @@ export const ModelsTab: React.FC<ModelsTabProps> = memo(function ModelsTab({
   // OpenAI form state
   const initialPresetId = config?.openai?.providerId || lastPresetPref || 'deepseek';
   const initialPreset = findPreset(initialPresetId);
-  const [openaiPresetId, setOpenaiPresetId] = useState(initialPresetId);
+  const openaiPresetId = activeRoute.kind === 'preset' ? activeRoute.presetId : initialPresetId;
+  const openaiDraftInitialized = useRef(Boolean(config));
   const [openaiBaseUrl, setOpenaiBaseUrl] = useState(
     config?.openai?.baseUrl || initialPreset?.baseUrl || (envDetection?.presetId === initialPresetId ? envDetection.baseUrl : ''),
   );
@@ -150,27 +152,21 @@ export const ModelsTab: React.FC<ModelsTabProps> = memo(function ModelsTab({
     if (!agyEffort && config.agy?.effort) setAgyEffort(config.agy.effort);
     if (!codexModel && config.codex?.model) setCodexModel(config.codex.model);
     if (!codexEffort && config.codex?.effort) setCodexEffort(config.codex.effort);
-    if (editingField === null) {
-      const pid = config.openai?.providerId;
-      const preset = pid ? findPreset(pid) : undefined;
-      if (pid) setOpenaiPresetId(pid);
-      if (!openaiBaseUrl) {
-        const nextUrl = config.openai?.baseUrl || preset?.baseUrl || '';
-        if (nextUrl) setOpenaiBaseUrl(nextUrl);
-      }
-      if (!openaiModel) {
-        const nextModel = config.openai?.model || preset?.defaultModel || '';
-        if (nextModel) setOpenaiModel(nextModel);
-      }
-      if (config.reasoningEffort !== undefined) setOpenaiEffort(config.reasoningEffort);
+    if (!openaiDraftInitialized.current) {
+      openaiDraftInitialized.current = true;
+      const preset = findPreset(config.openai?.providerId || '');
+      setRouteIdx(initialRouteIdx);
+      setOpenaiBaseUrl(config.openai?.baseUrl || preset?.baseUrl || '');
+      setOpenaiModel(config.openai?.model || preset?.defaultModel || '');
+      setOpenaiEffort(config.reasoningEffort || '');
     }
-  }, [config, agyModel, agyEffort, codexModel, codexEffort, editingField, openaiBaseUrl, openaiModel]);
+  }, [config, agyModel, agyEffort, codexModel, codexEffort, initialRouteIdx]);
 
   const applyPresetSelection = useCallback(
     (presetId: string) => {
       const preset = findPreset(presetId);
       if (!preset) return;
-      setOpenaiPresetId(preset.id);
+      openaiDraftInitialized.current = true;
       const isSavedSamePreset = config?.openai?.providerId === preset.id;
       const isEnvSamePreset = envDetection?.presetId === preset.id;
       setOpenaiBaseUrl(
@@ -444,10 +440,10 @@ export const ModelsTab: React.FC<ModelsTabProps> = memo(function ModelsTab({
   );
 
   const claimedKeys = useMemo(() => {
-    const keys = ['s', 't', 'j', 'k', 'h', 'l'];
-    if (pane === 'detail' && activeRoute.kind !== 'preset') keys.push('a', 'e');
-    if (pane === 'detail' && activeRoute.kind !== 'agy') keys.push('m');
-    return keys;
+    if (pane === 'routes') return ['s', 't', 'j', 'k', 'h', 'l'];
+    if (activeRoute.kind === 'agy') return ['s', 't', 'j', 'k', 'h', 'l', 'a', 'e'];
+    if (activeRoute.kind === 'codex') return ['s', 't', 'j', 'k', 'h', 'l', 'a', 'e', 'm'];
+    return ['s', 't', 'j', 'k', 'h', 'l', 'm'];
   }, [activeRoute.kind, pane]);
 
   useKeyScope({
@@ -663,7 +659,7 @@ export const ModelsTab: React.FC<ModelsTabProps> = memo(function ModelsTab({
               }}
               onSelect={(opt, idx) => {
                 setRouteIdx(idx);
-                if (opt.value.startsWith('openai:')) {
+                if (idx !== routeIdx && opt.value.startsWith('openai:')) {
                   applyPresetSelection(opt.value.slice('openai:'.length));
                 }
                 setPane('detail');
@@ -806,14 +802,17 @@ export const ModelsTab: React.FC<ModelsTabProps> = memo(function ModelsTab({
           }
 
           // OpenAI Compatible Preset Panel
+          const compactForm = size.height < 14;
           const savedSamePreset = config?.openai?.providerId === openaiPresetId;
-          const envMatched = envDetection?.presetId === openaiPresetId;
+          const draftUrl = normalizeBaseUrlText(openaiBaseUrl);
+          const savedSameEndpoint = draftUrl && draftUrl === normalizeBaseUrlText(config?.openai?.baseUrl);
+          const envMatched = draftUrl && draftUrl === normalizeBaseUrlText(envDetection?.baseUrl);
           const maskDot = asciiMode ? '*' : '•';
           const ell = asciiMode ? '...' : '…';
           const sepDash = asciiMode ? '-' : '—';
           const keyBadge = openaiApiKey
             ? `${maskDot.repeat(8)} (${t(lang, '新密钥已填写', 'new key staged')})`
-            : savedSamePreset && config?.openai?.hasKey
+            : savedSameEndpoint && config?.openai?.hasKey && !config.keyFromEnv
               ? `${maskDot.repeat(8)}${config.openai.keyLast4 || ''} (${t(lang, '已保存', 'saved')})`
               : envMatched
                 ? `ENV: ${envDetection?.envKey} (${asciiMode ? '...' : '···'}${envDetection?.keyLast4})`
@@ -861,11 +860,11 @@ export const ModelsTab: React.FC<ModelsTabProps> = memo(function ModelsTab({
               width={size.width}
               height={size.height}
             >
-              {selectedPreset?.keyUrl ? (
+              {!compactForm && selectedPreset?.keyUrl ? (
                 <Text color={theme.dim}>{`API Key: ${selectedPreset.keyUrl}`}</Text>
               ) : null}
 
-              <Box flexDirection="column" marginTop={1}>
+              <Box flexDirection="column" flexShrink={0} marginTop={compactForm ? 0 : 1}>
                 {fields.map((f, idx) => {
                   const selected = pane === 'detail' && openaiFieldIdx === idx;
                   const isEditingThis = Boolean(f.field && editingField === f.field);
@@ -902,7 +901,10 @@ export const ModelsTab: React.FC<ModelsTabProps> = memo(function ModelsTab({
                             prompt={asciiMode ? '>' : '›'}
                             onSubmit={(val) => {
                               const trimmed = val.trim();
-                              if (f.field === 'baseUrl') setOpenaiBaseUrl(trimmed);
+                              if (f.field === 'baseUrl') {
+                                if (openaiBaseUrl && normalizeBaseUrlText(trimmed) !== normalizeBaseUrlText(openaiBaseUrl)) setOpenaiApiKey('');
+                                setOpenaiBaseUrl(trimmed);
+                              }
                               if (f.field === 'apiKey') setOpenaiApiKey(trimmed);
                               if (f.field === 'model') setOpenaiModel(trimmed);
                               setEditingField(null);
@@ -916,7 +918,7 @@ export const ModelsTab: React.FC<ModelsTabProps> = memo(function ModelsTab({
                 })}
               </Box>
 
-              {selectedPreset && selectedPreset.models.length > 0 ? (
+              {!compactForm && selectedPreset && selectedPreset.models.length > 0 ? (
                 <Box flexDirection="column" marginTop={1}>
                   <Text color={theme.muted}>
                     {t(
@@ -939,7 +941,7 @@ export const ModelsTab: React.FC<ModelsTabProps> = memo(function ModelsTab({
                 </Box>
               ) : null}
 
-              <Box flexDirection="row" flexWrap="wrap" columnGap={2} marginTop={1}>
+              <Box flexDirection="row" flexWrap="wrap" columnGap={2} marginTop={compactForm ? 0 : 1}>
                 <Text color={theme.accent}>{`[m] ${t(lang, '拉取模型', 'Fetch Models')}`}</Text>
                 <Text color={theme.accent}>{`[Enter] ${t(lang, '编辑/保存', 'Edit/Save')}`}</Text>
                 <Text color={theme.accent}>{`[t] ${t(lang, '测试连接', 'Test Connection')}`}</Text>

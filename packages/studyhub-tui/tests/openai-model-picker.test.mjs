@@ -10,10 +10,10 @@ const { SettingsView } = await import('../src/views/settings/SettingsView.tsx');
 const { useTuiStore } = await import('../src/state/store.ts');
 after(() => { unregister(); disposeTerminalPool(); });
 
-function openModelsTab(t, language, call) {
+function openModelsTab(t, language, call, overrideConfig) {
   const tty = createVirtualTty(67, 20);
   useTuiStore.getState().setPreferences({ language, asciiMode: true });
-  const config = {
+  const config = overrideConfig ?? {
     mode: 'openai',
     openai: { providerId: 'custom', baseUrl: 'https://model.example/v1', model: 'saved-model', hasKey: true, keyLast4: '1234' },
     providers: [],
@@ -91,4 +91,47 @@ test('67×20 model picker shows request failure and aborts retry on Escape', asy
   await tty.waitFor(() => signal?.aborted);
   await tty.waitFor((screen) => /Model ID\s+saved-model/.test(screen));
   assert.equal(calls, 2);
+});
+
+test('editing the Go preset keeps its provider and typed key when DeepSeek was active', async (t) => {
+  const requests = [];
+  const deepseekBase = 'https://api.deepseek.com';
+  const tty = openModelsTab(t, 'en', async (action, args) => {
+    requests.push({ action, args });
+    return { ok: true, value: { ok: true, message: 'Go connection OK' } };
+  }, {
+    mode: 'openai',
+    openai: { providerId: 'deepseek', baseUrl: deepseekBase, model: 'deepseek-chat', hasKey: true, keyLast4: '4998' },
+    keyFromEnv: true,
+    envDetection: { presetId: 'deepseek', baseUrl: deepseekBase, envKey: 'DEEPSEEK_API_KEY', keyLast4: '4998' },
+    providers: [],
+  });
+  await tty.waitFor(/Routes & Presets/);
+  tty.send('\x1b[F');
+  await tty.waitFor((screen) => /@\s+Custom/.test(screen));
+  tty.send('\x1b[A');
+  await tty.waitFor((screen) => />\s+@\s+OpenCode Go/.test(screen));
+  tty.send('\r');
+  const settings = await tty.waitFor(/\[m\] Fetch Models/);
+  assert.match(settings, /API Key\s+\(empty/);
+  tty.send('j');
+  await tty.waitFor(/> API Key/);
+  tty.send('\r');
+  await tty.waitFor(/\[Editing/);
+  tty.send('oc_typed_test_key');
+  await tty.waitFor(/\*{17}/);
+  tty.send('\r');
+  await tty.waitFor(/new key staged/);
+  tty.send('\t');
+  await tty.waitFor(/Routes & Presets/);
+  tty.send('\r');
+  await tty.waitFor(/new key staged/);
+  tty.send('t');
+  await tty.waitFor(() => requests.some(({ action }) => action === 'desktop.config.test'));
+  assert.deepEqual(requests.at(-1).args.openai, {
+    providerId: 'opencode-go',
+    baseUrl: 'https://opencode.ai/inference/go/openai/v1',
+    model: 'hy4-flash',
+    apiKey: 'oc_typed_test_key',
+  });
 });

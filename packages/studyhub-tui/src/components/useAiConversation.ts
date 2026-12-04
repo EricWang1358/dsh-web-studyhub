@@ -15,6 +15,7 @@
  * Retell (`teach.retell`) is request/response rather than token streaming, so it enters this
  * layer through `submitRetellEvaluation` and shares the same error/usage policy, not `send()`.
  */
+import { randomUUID } from 'node:crypto';
 import { useCallback, useEffect, useRef } from 'react';
 import type { ChatMessage, HostClient, UiLanguage } from '../types/contracts.js';
 import {
@@ -50,6 +51,7 @@ export interface AiConversation {
 
 export function useAiConversation(host: HostClient, lang: UiLanguage): AiConversation {
   const abortRef = useRef<AbortController | null>(null);
+  const conversationId = useRef('');
   const hostRef = useRef(host);
   const langRef = useRef(lang);
   hostRef.current = host;
@@ -77,12 +79,14 @@ export function useAiConversation(host: HostClient, lang: UiLanguage): AiConvers
     abortRef.current?.abort();
     const ctrl = new AbortController();
     abortRef.current = ctrl;
+    if (!conversationId.current || (params.messages?.length ?? 0) < 2) conversationId.current = randomUUID();
 
     let outcome: AiConversationOutcome;
     try {
       const text = await activeHost.streamComplete({
         system: params.system,
         prompt: params.prompt ?? '',
+        conversationId: conversationId.current,
         ...(params.messages && params.messages.length > 0 ? { messages: params.messages } : {}),
         signal: ctrl.signal,
         ...(params.onChunk ? { onChunk: params.onChunk } : {}),

@@ -4,6 +4,7 @@ import { usageFromTokenUsage } from '../../../../lib/token-usage.js';
 import { reportUsage } from '../../../../lib/usage-scope.js';
 import { clipDetail, redactSecret } from '../../domain/redact.js';
 import { isOpenAiReasoningModel, optionalChatFields, rejectedOptionalFields, withEffort } from '../../domain/openai-model-policy.js';
+import { createChatRequest } from './openai-request.mjs';
 import {
   extractJsonCompletion,
   longStreamFetch,
@@ -239,17 +240,9 @@ function buildRequestSignal(effectiveTimeoutMs, callerSignal) {
 }
 
 /** One request: its reply, after recording what the provider billed for it (`recordUsage`), answered or not, as DSH does for every attempt. */
-async function sendAndDecode({ httpFetch, endpoint, body, signal, timeoutCtx, callbacks, recordUsage }) {
+async function sendAndDecode({ request, endpoint, conversationId, body, signal, timeoutCtx, callbacks, recordUsage }) {
   try {
-    const response = await httpFetch(chatCompletionsUrl(endpoint.baseUrl), {
-      method: 'POST',
-      signal,
-      headers: {
-        'content-type': 'application/json',
-        authorization: `Bearer ${endpoint.apiKey}`,
-      },
-      body,
-    });
+    const response = await request(body, signal, conversationId);
     const decoded = await decodeOpenAiResponse(response, { apiKey: endpoint.apiKey, ...callbacks });
     recordUsage(decoded.usage);
     if (decoded.failure) throw decoded.failure;
@@ -320,7 +313,7 @@ export function createOpenAiCompleteAdapter(config, {
 } = {}) {
   const endpoint = readEndpointConfig(config);
   if (!endpoint) return undefined;
-  const httpFetch = injectedFetch || longStreamFetch;
+  const request = createChatRequest(endpoint, injectedFetch || longStreamFetch);
 
   return async function openaiComplete(system, prompt, execution = {}) {
     const effectiveTimeoutMs = resolveTimeoutMs(execution, timeoutMs);
@@ -337,8 +330,9 @@ export function createOpenAiCompleteAdapter(config, {
     };
 
     const executeAttempt = (requestFields) => sendAndDecode({
-      httpFetch,
+      request,
       endpoint,
+      conversationId: execution?.conversationId,
       body: buildChatBody({
         model: endpoint.model,
         system,

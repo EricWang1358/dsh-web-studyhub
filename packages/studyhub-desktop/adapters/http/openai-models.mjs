@@ -1,4 +1,5 @@
 import { isValidBaseUrl } from '../../domain/config-policy.js';
+import { openCodeChatRoute } from '../../domain/opencode-policy.js';
 import { resolveChatCompletionsUrl } from './openai-stream.mjs';
 
 const CATALOG_TIMEOUT_MS = 15_000;
@@ -17,11 +18,9 @@ export function openAiModelsUrl(baseUrl) {
   if (!isValidBaseUrl(baseUrl)) return null;
   const url = new URL(resolveChatCompletionsUrl(baseUrl));
   const path = url.pathname.replace(/\/chat\/completions$/, '');
-  const openCode = url.origin === 'https://opencode.ai'
-    ? path.match(/^\/inference(\/go)?\/openai\/v1$/)
-    : null;
+  const openCode = openCodeChatRoute(url.href);
   url.pathname = openCode
-    ? '/inference' + (openCode[1] ?? '') + '/v1/models'
+    ? '/inference' + (openCode === 'go' ? '/go' : '') + '/v1/models'
     : path.endsWith('/models') ? path : path + '/models';
   url.hash = '';
   return url.toString();
@@ -69,9 +68,22 @@ function safeLabel(value, apiKey) {
   return text.length <= 512 && !CONTROL.test(text) && (!apiKey || !text.includes(apiKey)) ? text : '';
 }
 
-function catalogModels(items, apiKey) {
+// OpenCode Console's free chat tier is reserved for its own client.
+function isFreeTextModel(item) {
+  const text = item?.cost?.text;
+  return text?.input?.price === 0 && text?.output?.price === 0;
+}
+
+function openCodeTextModel(item, route) {
+  if (!route) return true;
+  if (item?.type && item.type !== 'chat') return false;
+  return route !== 'console' || !isFreeTextModel(item);
+}
+
+function catalogModels(items, apiKey, openCode) {
   const models = new Map();
   for (const item of items) {
+    if (!openCodeTextModel(item, openCode)) continue;
     const id = safeLabel(item?.id, apiKey);
     if (!id || models.has(id)) continue;
     models.set(id, { id, name: safeLabel(item.name, apiKey) || id });
@@ -104,7 +116,7 @@ export async function listOpenAiModels({ baseUrl, apiKey = '' }, { fetch: fetchM
   const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
   try {
     const items = await fetchCatalog(url, { fetchModels, apiKey, signal: requestSignal, language });
-    return catalogModels(items, apiKey);
+    return catalogModels(items, apiKey, openCodeChatRoute(resolveChatCompletionsUrl(baseUrl)));
   } catch (error) {
     if (signal?.aborted) throw signal.reason;
     if (timeout.aborted) {

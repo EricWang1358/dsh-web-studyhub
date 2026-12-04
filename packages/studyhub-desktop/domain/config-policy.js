@@ -1,5 +1,6 @@
 // @ts-check
 import { DEFAULT_AGY_PREWARM, patchAgyPrewarm, withAgyPrewarm } from './agy-warm-policy.js';
+import { OPENCODE_GO_PRESET } from './opencode-policy.js';
 import { preserveUnknownDesktopKeys } from './preserve-unknown-keys.js';
 import { keyLast4 } from './redact.js';
 
@@ -36,6 +37,7 @@ export const OPENAI_PRESETS = Object.freeze([
     baseUrl: 'https://api.deepseek.com',
     defaultModel: 'deepseek-chat',
   }),
+  OPENCODE_GO_PRESET,
   Object.freeze({
     id: 'custom',
     name: '自定义',
@@ -58,9 +60,7 @@ const VALID_API_KEY_RE = /^[\x21-\x7e]{1,512}$/;
  * @param {DesktopMode} mode
  * @returns {boolean}
  */
-function isCliMode(mode) {
-  return mode === 'agy' || mode === 'codex';
-}
+const isCliMode = (mode) => mode === 'agy' || mode === 'codex';
 
 /**
  * @param {unknown} value

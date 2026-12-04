@@ -111,6 +111,7 @@ export interface StreamCompleteParams {
   system: string;
   prompt: string;
   messages?: readonly ChatMessage[];
+  conversationId?: string;
   signal?: AbortSignal;
   onChunk?: (delta: string) => void;
   onReasoning?: (chars: number) => void;
@@ -153,14 +154,6 @@ export function isUnconfiguredDesktopConfig(config: RawDesktopConfig | null | un
   );
 }
 
-function sameOrigin(a: string, b: string): boolean {
-  try {
-    return new URL(normalizeBaseUrlText(a)).origin === new URL(normalizeBaseUrlText(b)).origin;
-  } catch {
-    return false;
-  }
-}
-
 /** Fill the OpenAI section from a detected env provider without touching anything the learner saved. */
 export function overlayEnvProvider(config: RawDesktopConfig, detection: EnvProviderDetection | null): RawDesktopConfig {
   if (!detection || config.openai.apiKey) return config;
@@ -171,7 +164,7 @@ export function overlayEnvProvider(config: RawDesktopConfig, detection: EnvProvi
       openai: { providerId: detection.presetId, baseUrl: detection.baseUrl, model: detection.model, apiKey: detection.apiKey },
     };
   }
-  if (current.baseUrl && sameOrigin(current.baseUrl, detection.baseUrl)) {
+  if (current.baseUrl && normalizeBaseUrlText(current.baseUrl) === normalizeBaseUrlText(detection.baseUrl)) {
     return { ...config, openai: { ...current, model: current.model || detection.model, apiKey: detection.apiKey } };
   }
   return config;
@@ -287,9 +280,10 @@ function createOverlayStore(base: DesktopConfigStore, detection: EnvProviderDete
     },
     save(next, opts) {
       // The env key is used in memory only: never persist it into desktop.json.
-      const scrubbed = detection && next?.openai?.apiKey === detection.apiKey
-        ? { ...next, openai: { ...next.openai, apiKey: '' } }
-        : next;
+      const usesOverlay = detection && next?.openai?.apiKey === detection.apiKey
+        && lastStored?.openai?.apiKey !== detection.apiKey
+        && normalizeBaseUrlText(next.openai.baseUrl) === normalizeBaseUrlText(detection.baseUrl);
+      const scrubbed = usesOverlay ? { ...next, openai: { ...next.openai, apiKey: '' } } : next;
       return base.save(scrubbed, opts);
     },
     ...(typeof base.recover === 'function' ? { recover: () => base.recover!() } : {}),
@@ -482,7 +476,7 @@ export async function createTuiHost(options: CreateTuiHostOptions = {}): Promise
   // ---------- config snapshot ----------
   let memo: { config: RawDesktopConfig; providers: ProbeResult[]; language: UiLanguage; root: string; value: TuiConfigSnapshot } | null = null;
   const describedEnv = describeEnvDetection(envDetection);
-  const keyFromEnv = () => Boolean(envDetection && desktop.config.openai.apiKey === envDetection.apiKey);
+  const keyFromEnv = () => Boolean(envDetection && !getLastStored()?.openai.apiKey && desktop.config.openai.apiKey === envDetection.apiKey);
 
   const augmentConfig = (value: Record<string, unknown>): TuiConfigSnapshot => {
     const config = desktop.config;
@@ -659,6 +653,7 @@ export async function createTuiHost(options: CreateTuiHostOptions = {}): Promise
         onChunk: onOutput,
         onReasoning: params.onReasoning,
         ...(Array.isArray(params.messages) && params.messages.length > 0 ? { messages: params.messages } : {}),
+        ...(params.conversationId ? { conversationId: params.conversationId } : {}),
         task: 'assist',
         stream: true,
         language,
