@@ -127,9 +127,10 @@ test('Case 1: presentGeneration and jobContract preserve vision, visionWarning, 
     m.setUiLanguage('zh');
   }
 
-  // Fallback: visionWarning without vision.warnings still populates detail.warnings without duplicating existing job.warnings
+  // Fallback: visionWarning without vision.warnings (or whitespace-only vision.warnings) still populates detail.warnings without duplicating existing job.warnings
   const fallbackJob = makeGenerationJob({
     warnings: ['已有提醒'],
+    vision: { ...DEGRADED_VISION, warnings: ['   ', ''] },
     visionWarning: '视觉识图降级提示',
   });
   const fallbackContract = jobContract(fallbackJob);
@@ -225,6 +226,10 @@ test('Case 2: eventText and logLines localize vision-unsupported, vision-partial
     assert.doesNotMatch(enrichedEn, /[\u4e00-\u9fff]/, 'zh characters must not leak into en vision-enriched');
     assert.doesNotMatch(enrichedEmptyEn, /vision-enriched/);
     assert.doesNotMatch(enrichedEmptyEn, /[\u4e00-\u9fff]/);
+
+    // Singular EN pluralization: 1 slide + 1 candidate point
+    const singularEn = m.eventText({ code: 'vision-enriched', args: { count: 1, pages: [3], candidates: 1 } });
+    assert.match(singularEn, /Read 1 visual slide via the vision model \(slide 3\), adding 1 candidate knowledge point\./);
   } finally {
     m.setUiLanguage('zh');
   }
@@ -406,14 +411,68 @@ test('Case 5a: selectedVisualPptxInfo and preGenVisionWarning detect selected vi
   assert.equal(wholeDoc.slideCount, 3);
   assert.deepEqual(wholeDoc.skippedPages, [4, 5]);
 
-  // Source-level skippedPages without documents array
+  // Real snapshotSources() shape (no data.documents; skippedPages stamped onto the first active source of materialId):
+  // strictly mirrors backend scopeOf() — skippedPages count ONLY when all active sources of that materialId are selected AND wholeVisualDocumentIds allows it.
+  const snapshotShapedSources = [
+    { id: 'snap-p1', title: 'Deck · p.1', text: 'Text only', document: { format: 'pptx', materialId: 'doc-snap', materialRevision: 1, page: 1, skippedPages: [3, 4] } },
+    { id: 'snap-p2', title: 'Deck · p.2', text: 'More text', document: { format: 'pptx', materialId: 'doc-snap', materialRevision: 1, page: 2 } },
+  ];
+  assert.equal(
+    v.selectedVisualPptxInfo(snapshotShapedSources, ['snap-p1'], { wholeVisualDocumentIds: [] }).hasVisualSlides,
+    false,
+    'partial page selection of first source with stamped skippedPages does not trigger vision warning',
+  );
+  assert.equal(
+    v.selectedVisualPptxInfo(snapshotShapedSources, ['snap-p1', 'snap-p2'], { wholeVisualDocumentIds: [] }).hasVisualSlides,
+    false,
+    'all pages selected as page selection (wholeVisualDocumentIds: []) does not include document-level skippedPages',
+  );
+  assert.equal(
+    v.selectedVisualPptxInfo(snapshotShapedSources, ['snap-p1'], { wholeVisualDocumentIds: ['doc-snap'] }).hasVisualSlides,
+    false,
+    'AND guard: partial selection even with wholeVisualDocumentIds naming doc does not include skippedPages',
+  );
+  const snapWhole = v.selectedVisualPptxInfo(snapshotShapedSources, ['snap-p1', 'snap-p2'], { wholeVisualDocumentIds: ['doc-snap'] });
+  assert.equal(snapWhole.hasVisualSlides, true, 'whole-doc selection includes stamped skippedPages');
+  assert.deepEqual(snapWhole.skippedPages, [3, 4]);
+  assert.equal(snapWhole.slideCount, 2);
+
+  // Single-readable-page PPTX with skippedPages: page selection (wholeVisualDocumentIds: []) -> false, whole doc -> true
+  const oneReadablePage = [
+    { id: 'one-p1', title: 'Single · p.1', text: 'Cover', document: { format: 'pptx', materialId: 'doc-one', materialRevision: 1, page: 1, skippedPages: [2] } },
+  ];
+  assert.equal(
+    v.selectedVisualPptxInfo(oneReadablePage, ['one-p1'], { wholeVisualDocumentIds: [] }).hasVisualSlides,
+    false,
+    '1-readable-page PPTX selected as page selection does not include skippedPages',
+  );
+  assert.equal(
+    v.selectedVisualPptxInfo(oneReadablePage, ['one-p1'], { wholeVisualDocumentIds: ['doc-one'] }).hasVisualSlides,
+    true,
+    '1-readable-page PPTX explicitly selected as whole document includes skippedPages',
+  );
+
+  // documents fallback also obeys AND with explicit wholeVisualDocumentIds: []
+  assert.equal(
+    v.selectedVisualPptxInfo(
+      [
+        { id: 'pptx-a', title: 'L · p.1', text: 'A', document: { format: 'pptx', materialId: 'doc-a', page: 1 } },
+      ],
+      ['pptx-a'],
+      { documents: [{ id: 'doc-a', currentRevision: 1, versions: [{ revision: 1, sourceIds: ['pptx-a'], skippedPages: [2] }] }], wholeVisualDocumentIds: [] },
+    ).hasVisualSlides,
+    false,
+    'documents fallback respects explicit empty wholeVisualDocumentIds',
+  );
+
+  // Source-level skippedPages without materialId (standalone fixture, wholeVisualDocumentIds omitted)
   const withInlineSkipped = v.selectedVisualPptxInfo([
     { id: 's-inline', title: 'Deck · p.1', text: 'Text', document: { format: 'pptx', page: 1, skippedPages: [2] } },
   ], ['s-inline']);
   assert.equal(withInlineSkipped.hasVisualSlides, true);
   assert.equal(withInlineSkipped.slideCount, 1);
 
-  // Localized zh & en guidance
+  // Localized zh & en guidance (including singular 1-slide EN copy)
   try {
     v.setUiLanguage('zh');
     assert.equal(v.preGenVisionWarning(nonPptx), '');
@@ -424,10 +483,13 @@ test('Case 5a: selectedVisualPptxInfo and preGenVisionWarning detect selected vi
 
     v.setUiLanguage('en');
     const warnEn = v.preGenVisionWarning(wholeDoc);
-    assert.match(warnEn, /3/);
+    assert.match(warnEn, /3 image\/formula-heavy slides/);
     assert.match(warnEn, /vision-capable model/i);
     assert.match(warnEn, /PDF/i);
     assert.doesNotMatch(warnEn, /[\u4e00-\u9fff]/);
+
+    const warnSingleEn = v.preGenVisionWarning(singleVisual);
+    assert.match(warnSingleEn, /1 image\/formula-heavy slide,/);
   } finally {
     v.setUiLanguage('zh');
   }
@@ -470,28 +532,25 @@ test('Case 5b: mounting Generate probes chat.model.images only for visual PPTX s
       tokenBudget: '',
     };
 
-    async function mountGenerate({ sources, selectedSources, takes, model = { ready: true, reason: 'ok', label: 'OpenAI · gpt-4', provider: 'openai', model: 'gpt-4' }, language = 'zh' }) {
+    async function mountGenerate({
+      sources,
+      selectedSources,
+      takes,
+      onProbe,
+      genSource = 'files',
+      model = { ready: true, reason: 'ok', label: 'OpenAI · gpt-4', provider: 'openai', model: 'gpt-4' },
+      language = 'zh',
+    }) {
       const calls = [];
+      let state = { sources, selectedSources, genSource, model };
       const call = async (action, args) => {
         calls.push({ action, args });
-        if (action === 'chat.model.images') return { takes };
+        if (action === 'chat.model.images') return onProbe ? onProbe(args) : { takes };
         if (action === 'coach.profile') return { goal: '' };
         if (action === 'index.coverage') return { documents: {} };
         if (action === 'retrieval.status') return { available: false };
         if (action === 'generate.estimate') return { coverage: { goal: 6, goalLow: 4 }, calls: 2, tokens: { low: 1000, high: 2000 } };
         return {};
-      };
-      const data = {
-        root: '/tmp/lib',
-        sources,
-        documents: [],
-        decks: [],
-        drafts: [],
-        jobs: [],
-        courses: [],
-        modelReady: model.ready,
-        model,
-        settings: {},
       };
       E.setUiLanguage(language);
       const study = {
@@ -505,31 +564,50 @@ test('Case 5b: mounting Generate probes chat.model.images only for visual PPTX s
         navigate: noop,
         openModal: noop,
       };
-      const appValue = fakeApp({ data, call });
-      const mounted = mount(() => HReact.createElement(
-        E.StudyServicesContext.Provider,
-        { value: study },
-        HReact.createElement(
-          E.AppContext.Provider,
-          { value: appValue },
-          HReact.createElement(E.Generate, {
-            data,
-            running: false,
-            openDraft: noop,
-            setPage: noop,
-            genSource: 'files',
-            setGenSource: noop,
-            gen: baseGen,
-            setGen: noop,
-            selectedSources,
-            setSelectedSources: noop,
-            setModal: noop,
-            initialRetrieval: { available: false },
-          }),
-        ),
-      ));
+      const renderTree = () => {
+        const data = {
+          root: '/tmp/lib',
+          sources: state.sources,
+          decks: [],
+          drafts: [],
+          jobs: [],
+          courses: [],
+          modelReady: state.model.ready,
+          model: state.model,
+          settings: {},
+        };
+        const appValue = fakeApp({ data, call });
+        return HReact.createElement(
+          E.StudyServicesContext.Provider,
+          { value: study },
+          HReact.createElement(
+            E.AppContext.Provider,
+            { value: appValue },
+            HReact.createElement(E.Generate, {
+              data,
+              running: false,
+              openDraft: noop,
+              setPage: noop,
+              genSource: state.genSource,
+              setGenSource: noop,
+              gen: baseGen,
+              setGen: noop,
+              selectedSources: state.selectedSources,
+              setSelectedSources: noop,
+              setModal: noop,
+              initialRetrieval: { available: false },
+            }),
+          ),
+        );
+      };
+      const mounted = mount(renderTree);
       await mounted.flush(6);
-      return { mounted, calls };
+      const update = async (patch) => {
+        state = { ...state, ...patch };
+        mounted.rerender(renderTree);
+        await mounted.flush(6);
+      };
+      return { mounted, calls, update };
     }
 
     try {
@@ -564,6 +642,60 @@ test('Case 5b: mounting Generate probes chat.model.images only for visual PPTX s
       assert.equal(rText.mounted.find((n) => n.props && 'data-generate-vision-warn' in n.props), null, 'no warning for text-only sources');
       assert.equal(rText.calls.some((c) => c.action === 'chat.model.images'), false, 'skips chat.model.images probe when no visual PPTX selected');
       rText.mounted.unmount();
+
+      // 5. Non-files tab (json) or missing provider/model -> skips probe & shows NO warning
+      const rJsonTab = await mountGenerate({ sources: [pptxVisualSource], selectedSources: ['pptx-vis-1'], takes: false, genSource: 'json' });
+      assert.equal(rJsonTab.calls.some((c) => c.action === 'chat.model.images'), false, 'skips chat.model.images probe off the files tab');
+      assert.equal(rJsonTab.mounted.find((n) => n.props && 'data-generate-vision-warn' in n.props), null);
+      rJsonTab.mounted.unmount();
+
+      const rNoRoute = await mountGenerate({
+        sources: [pptxVisualSource],
+        selectedSources: ['pptx-vis-1'],
+        takes: false,
+        model: { ready: true, reason: 'ok', label: 'Legacy', provider: '', model: '' },
+      });
+      assert.equal(rNoRoute.calls.some((c) => c.action === 'chat.model.images'), false, 'skips chat.model.images probe when provider/model are absent');
+      rNoRoute.mounted.unmount();
+
+      // 6. Stale async response suppression across route switch & PPTX deselection
+      const resolvers = [];
+      const rStale = await mountGenerate({
+        sources: [pptxVisualSource, textOnlySource],
+        selectedSources: ['pptx-vis-1'],
+        onProbe: (args) => new Promise((resolve) => { resolvers.push({ args, resolve }); }),
+        model: { ready: true, reason: 'ok', label: 'OpenAI · gpt-text', provider: 'openai', model: 'gpt-text' },
+      });
+      assert.equal(resolvers.length, 1, 'initial probe fired for route A');
+      // Switch to vision-capable route B before route A resolves
+      await rStale.update({
+        model: { ready: true, reason: 'ok', label: 'Anthropic · claude-vision', provider: 'anthropic', model: 'claude-vision' },
+      });
+      assert.equal(resolvers.length, 2, 'second probe fired for route B');
+      // Resolve route B as vision-capable, then resolve STALE route A as { takes: false }
+      resolvers[1].resolve({ takes: true });
+      await rStale.mounted.flush(6);
+      resolvers[0].resolve({ takes: false });
+      await rStale.mounted.flush(6);
+      assert.equal(
+        rStale.mounted.find((n) => n.props && 'data-generate-vision-warn' in n.props),
+        null,
+        'stale takes:false from prior route must never overwrite active vision-capable route',
+      );
+      // Switch back to a slow non-vision route C, then deselect PPTX before C resolves
+      await rStale.update({
+        model: { ready: true, reason: 'ok', label: 'DeepSeek · text-only', provider: 'deepseek', model: 'text-only' },
+      });
+      assert.equal(resolvers.length, 3);
+      await rStale.update({ selectedSources: ['txt-only-1'] });
+      resolvers[2].resolve({ takes: false });
+      await rStale.mounted.flush(6);
+      assert.equal(
+        rStale.mounted.find((n) => n.props && 'data-generate-vision-warn' in n.props),
+        null,
+        'stale takes:false after deselecting visual PPTX must not render warning',
+      );
+      rStale.mounted.unmount();
     } finally {
       E.setUiLanguage('zh');
     }

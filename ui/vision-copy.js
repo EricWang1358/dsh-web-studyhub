@@ -62,7 +62,7 @@ export function visionBannerCopy(vision) {
   }
   if (vision.reason === 'revision-changed') {
     return detected.length > 0
-      ? uiFormat('课件在识图期间已更新，第 {0} 页的识图结果未写入。可以从最新版本重新出题。', [formatVisionPages(detected)])
+      ? uiFormat('课件在识图期间已更新，{0} 页（第 {1} 页）的识图结果未写入。可以从最新版本重新出题。', [detected.length, formatVisionPages(detected)])
       : ui('课件在识图期间已更新，视觉识图结果未写入。可以从最新版本重新出题。');
   }
 
@@ -71,16 +71,16 @@ export function visionBannerCopy(vision) {
     parts.push(uiFormat('已通过视觉模型识别 {0} 页课件图片（第 {1} 页）。', [extracted.length, formatVisionPages(extracted)]));
   }
   if (unrenderable.length) {
-    parts.push(uiFormat('第 {0} 页包含矢量图形或无预览图的嵌入对象，无法直接提取图片；建议将 PPT 导出为 PDF 后再导入。', [formatVisionPages(unrenderable)]));
+    parts.push(uiFormat('有 {0} 页（第 {1} 页）包含矢量图形或无预览图的嵌入对象，无法直接提取图片；建议将 PPT 导出为 PDF 后再导入。', [unrenderable.length, formatVisionPages(unrenderable)]));
   }
   if (failed.length) {
-    parts.push(uiFormat('第 {0} 页视觉识图未成功，已保留原有文字内容。', [formatVisionPages(failed)]));
+    parts.push(uiFormat('有 {0} 页（第 {1} 页）视觉识图未成功，已保留原有文字内容。', [failed.length, formatVisionPages(failed)]));
   }
   if (limited.length) {
-    parts.push(uiFormat('第 {0} 页超出单次视觉识图页数上限，本次未做视觉识别；可将原课件拆成较小的文件后重新导入。', [formatVisionPages(limited)]));
+    parts.push(uiFormat('有 {0} 页（第 {1} 页）超出单次视觉识图页数上限，本次未做视觉识别；可将原课件拆成较小的文件后重新导入。', [limited.length, formatVisionPages(limited)]));
   }
   if (unreadable.length && !unrenderable.length && !failed.length && !limited.length) {
-    parts.push(uiFormat('第 {0} 页图面不清晰或无可识别内容，已保留原有文字内容。', [formatVisionPages(unreadable)]));
+    parts.push(uiFormat('有 {0} 页（第 {1} 页）图面不清晰或无可识别内容，已保留原有文字内容。', [unreadable.length, formatVisionPages(unreadable)]));
   }
   if (parts.length > 0) return parts.join(' ');
 
@@ -122,7 +122,7 @@ export function visionEventText(event) {
       return uiFormat('视觉识图部分完成：已识别 {0} / {1} 页课件图片，其余页已保留原有文字内容（建议将 PPT 导出为 PDF 后再导入）。', [extracted, detected]);
     }
     if (pages.length > 0) {
-      return uiFormat('第 {0} 页视觉识图未完全成功，已保留原有文字内容（建议将 PPT 导出为 PDF 后再导入）。', [formatVisionPages(pages)]);
+      return uiFormat('有 {0} 页（第 {1} 页）视觉识图未完全成功，已保留原有文字内容（建议将 PPT 导出为 PDF 后再导入）。', [pages.length, formatVisionPages(pages)]);
     }
     if (detected > 0) {
       return uiFormat('检测到 {0} 页视觉课件，但部分未能完成识图，已保留原有文字内容（建议将 PPT 导出为 PDF 后再导入）。', [detected]);
@@ -156,14 +156,17 @@ function isPptxSource(item) {
 }
 
 function alreadyVisuallyExtracted(source) {
-  if (source?.document?.visualExtracted === true || source?.visualExtracted === true) return true;
+  if (source?.document?.visualExtracted === true) return true;
   const text = typeof source?.text === 'string' ? source.text : '';
   return text.includes(VISUAL_MARKER_ZH) || text.includes(VISUAL_MARKER_EN);
 }
 
 /**
  * Inspect selected PPTX sources (or grouped material items) for unextracted visual slides or skipped image pages.
- * Ignores PDF, text-only, non-PPTX, already visually extracted, and unselected sources.
+ * Aligns strictly with backend `scopeOf()` in `lib/contexts/generation/generate/vision-slides.js`:
+ * document-level `skippedPages` (stamped onto the first active source by `snapshotSources()`, or supplied via `documents`)
+ * are included ONLY when all active sources of that PPTX document are selected AND (`wholeVisualDocumentIds` is omitted
+ * or explicitly contains that document's id). Ignores PDF, text-only, non-PPTX, already visually extracted, and unselected sources.
  */
 export function selectedVisualPptxInfo(materials, selectedIds, { documents = null, wholeVisualDocumentIds = null } = {}) {
   const selected = new Set(Array.isArray(selectedIds) ? selectedIds : []);
@@ -171,12 +174,16 @@ export function selectedVisualPptxInfo(materials, selectedIds, { documents = nul
     return { hasVisualSlides: false, documentCount: 0, slideCount: 0, visualPages: [], skippedPages: [] };
   }
 
+  const hasWholeFilter = Array.isArray(wholeVisualDocumentIds);
+  const wholeSet = hasWholeFilter ? new Set(wholeVisualDocumentIds) : null;
+  const wholeAllowedFor = (docId) => !hasWholeFilter || Boolean(docId && wholeSet.has(docId));
+
   const docKeys = new Set();
   const visualSlideKeys = new Set();
   const skippedSlideKeys = new Set();
   const visualPages = [];
   const skippedPages = [];
-  const selectedPptxDocIds = new Set();
+  const pptxGroups = new Map();
 
   for (const item of materials) {
     if (!item || typeof item !== 'object') continue;
@@ -189,7 +196,7 @@ export function selectedVisualPptxInfo(materials, selectedIds, { documents = nul
       const allSelected = chosenIds.length === item.sourceIds.length;
       if (Array.isArray(item.pages) && item.pages.length > 0) {
         for (const page of item.pages) {
-          if (!selected.has(page.sourceId) || page.visualExtracted === true) continue;
+          if (!selected.has(page.sourceId)) continue;
           const hasVisual = page.hasImages === true || (Array.isArray(page.omittedVisuals) && page.omittedVisuals.length > 0);
           if (!hasVisual) continue;
           docKeys.add(docKey);
@@ -210,7 +217,7 @@ export function selectedVisualPptxInfo(materials, selectedIds, { documents = nul
           visualSlideKeys.add(`${docKey}:any`);
         }
       }
-      if (allSelected && Array.isArray(item.skippedPages) && item.skippedPages.length > 0) {
+      if (allSelected && wholeAllowedFor(item.documentId) && Array.isArray(item.skippedPages) && item.skippedPages.length > 0) {
         docKeys.add(docKey);
         for (const page of normalizePages(item.skippedPages)) {
           skippedSlideKeys.add(`${docKey}:p:${page}`);
@@ -220,10 +227,24 @@ export function selectedVisualPptxInfo(materials, selectedIds, { documents = nul
       continue;
     }
 
-    // Raw source record shape
-    if (!selected.has(item.id) || !isPptxSource(item)) continue;
+    // Raw source record shape: track every active PPTX source by materialId so document-level skippedPages
+    // obey the exact whole-document selection rule even when `data.documents` is absent (real `snapshotSources()`).
+    if (item.archived === true || item.historical === true || !isPptxSource(item)) continue;
     const docId = item.document?.materialId || null;
-    if (docId) selectedPptxDocIds.add(docId);
+    if (docId) {
+      let group = pptxGroups.get(docId);
+      if (!group) {
+        group = { activeIds: [], selectedCount: 0, stampedSkipped: [] };
+        pptxGroups.set(docId, group);
+      }
+      group.activeIds.push(item.id);
+      if (Array.isArray(item.document?.skippedPages) && item.document.skippedPages.length > 0) {
+        group.stampedSkipped.push(...item.document.skippedPages);
+      }
+      if (selected.has(item.id)) group.selectedCount += 1;
+    }
+
+    if (!selected.has(item.id)) continue;
     const docKey = docId || item.id;
     const page = Number.isInteger(item.document?.page) ? item.document.page : null;
     const hasVisual = !alreadyVisuallyExtracted(item) && (
@@ -235,7 +256,8 @@ export function selectedVisualPptxInfo(materials, selectedIds, { documents = nul
       visualSlideKeys.add(page !== null ? `${docKey}:p:${page}` : `${docKey}:s:${item.id}`);
       if (page !== null) visualPages.push(page);
     }
-    if (Array.isArray(item.document?.skippedPages) && item.document.skippedPages.length > 0) {
+    // Standalone fixture source without a materialId carrying inline skippedPages
+    if (!docId && !hasWholeFilter && Array.isArray(item.document?.skippedPages) && item.document.skippedPages.length > 0) {
       docKeys.add(docKey);
       for (const skipped of normalizePages(item.document.skippedPages)) {
         skippedSlideKeys.add(`${docKey}:p:${skipped}`);
@@ -244,24 +266,31 @@ export function selectedVisualPptxInfo(materials, selectedIds, { documents = nul
     }
   }
 
-  // Document-level skippedPages for whole-selected PPTX documents
-  if (Array.isArray(documents) && selectedPptxDocIds.size > 0) {
-    const wholeSet = Array.isArray(wholeVisualDocumentIds) && wholeVisualDocumentIds.length > 0
-      ? new Set(wholeVisualDocumentIds)
-      : null;
+  // Document-level skippedPages: included ONLY when all active sources of that PPTX materialId are selected
+  // AND the document is allowed by `wholeVisualDocumentIds` (matching backend `scopeOf()`).
+  const docVersionById = new Map();
+  if (Array.isArray(documents)) {
     for (const doc of documents) {
-      if (!doc || !selectedPptxDocIds.has(doc.id)) continue;
+      if (!doc || typeof doc.id !== 'string') continue;
       const version = Array.isArray(doc.versions) ? doc.versions.find((entry) => entry.revision === doc.currentRevision) : null;
-      const skipped = normalizePages(version?.skippedPages);
-      if (!skipped.length) continue;
-      const currentIds = Array.isArray(version?.sourceIds) ? version.sourceIds : [];
-      const wholeSelected = currentIds.length > 0 && currentIds.every((id) => selected.has(id));
-      if (!wholeSelected && !(wholeSet && wholeSet.has(doc.id))) continue;
-      docKeys.add(doc.id);
-      for (const page of skipped) {
-        skippedSlideKeys.add(`${doc.id}:p:${page}`);
-        skippedPages.push(page);
-      }
+      if (version) docVersionById.set(doc.id, version);
+    }
+  }
+  for (const [docId, group] of pptxGroups.entries()) {
+    if (group.selectedCount === 0) continue;
+    const version = docVersionById.get(docId);
+    const currentIds = Array.isArray(version?.sourceIds) && version.sourceIds.length > 0 ? version.sourceIds : group.activeIds;
+    const allActiveSelected = currentIds.length > 0 && currentIds.every((id) => selected.has(id));
+    if (!allActiveSelected || !wholeAllowedFor(docId)) continue;
+    const skipped = normalizePages([
+      ...group.stampedSkipped,
+      ...(Array.isArray(version?.skippedPages) ? version.skippedPages : []),
+    ]);
+    if (!skipped.length) continue;
+    docKeys.add(docId);
+    for (const page of skipped) {
+      skippedSlideKeys.add(`${docId}:p:${page}`);
+      skippedPages.push(page);
     }
   }
 

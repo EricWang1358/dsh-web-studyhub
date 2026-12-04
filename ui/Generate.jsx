@@ -137,33 +137,6 @@ export default function Generate({
   const stats = React.useMemo(() => selectionStats(data.sources, validSelectedSources), [data.sources, validSelectedSources]);
   const selectedPdfPages = stats.pages;
   const model = modelReadiness(data);
-  const visualPptx = React.useMemo(
-    () => selectedVisualPptxInfo(data.sources, validSelectedSources, { documents: data.documents, wholeVisualDocumentIds }),
-    [data.sources, data.documents, validSelectedSources, wholeVisualDocumentIds],
-  );
-  const modelProvider = typeof data?.model?.provider === 'string' ? data.model.provider : '';
-  const modelId = typeof data?.model?.model === 'string' ? data.model.model : '';
-  const modelRouteKey = `${modelProvider}:${modelId}`;
-  const [visionProbe, setVisionProbe] = React.useState({ key: '', takes: null });
-  React.useEffect(() => {
-    if (!model.ready || !visualPptx.hasVisualSlides || typeof call !== 'function') return undefined;
-    let alive = true;
-    const route = modelProvider && modelId ? { provider: modelProvider, model: modelId } : {};
-    Promise.resolve(call('chat.model.images', route)).then(
-      (result) => {
-        if (!alive) return;
-        const takes = typeof result?.takes === 'boolean' ? result.takes : null;
-        setVisionProbe({ key: modelRouteKey, takes });
-      },
-      () => {
-        if (alive) setVisionProbe({ key: modelRouteKey, takes: null });
-      },
-    );
-    return () => { alive = false; };
-  }, [call, model.ready, visualPptx.hasVisualSlides, modelProvider, modelId, modelRouteKey]);
-  const preGenVisionText = model.ready && visualPptx.hasVisualSlides && visionProbe.key === modelRouteKey && visionProbe.takes === false
-    ? preGenVisionWarning(visualPptx)
-    : '';
   // 大教材 (WP28): what DSH can search with, read once, and what this page does with a selection of this size.
   const { data: retrieval } = useRetrievalStatus({ initialData: initialRetrieval ?? undefined, enabled: !initialRetrieval });
   const advice = generateAdvice({ sources: data.sources, selectedIds: validSelectedSources, focus: gen.focus, retrieval });
@@ -254,6 +227,32 @@ export default function Generate({
     ...(canChat ? [{ id: "chat", label: ui("在主会话里录题"), note: ui("题册、刷题软件、错题或截图") }] : []),
   ];
   const current = tabs.some((tab) => tab.id === genSource) ? genSource : "files";
+  const visualPptx = React.useMemo(
+    () => selectedVisualPptxInfo(data.sources, validSelectedSources, { documents: data.documents, wholeVisualDocumentIds }),
+    [data.sources, data.documents, validSelectedSources, wholeVisualDocumentIds],
+  );
+  const modelProvider = typeof data?.model?.provider === 'string' ? data.model.provider : '';
+  const modelId = typeof data?.model?.model === 'string' ? data.model.model : '';
+  const modelRouteKey = `${modelProvider}:${modelId}`;
+  const [visionProbe, setVisionProbe] = React.useState({ key: '', takes: null });
+  React.useEffect(() => {
+    if (current !== 'files' || !model.ready || !modelProvider || !modelId || !visualPptx.hasVisualSlides || typeof call !== 'function') return undefined;
+    let alive = true;
+    Promise.resolve(call('chat.model.images', { provider: modelProvider, model: modelId })).then(
+      (result) => {
+        if (!alive) return;
+        const takes = typeof result?.takes === 'boolean' ? result.takes : null;
+        setVisionProbe({ key: modelRouteKey, takes });
+      },
+      () => {
+        if (alive) setVisionProbe({ key: modelRouteKey, takes: null });
+      },
+    );
+    return () => { alive = false; };
+  }, [call, current, model.ready, visualPptx.hasVisualSlides, modelProvider, modelId, modelRouteKey]);
+  const preGenVisionText = current === 'files' && model.ready && modelProvider && modelId && visualPptx.hasVisualSlides && visionProbe.key === modelRouteKey && visionProbe.takes === false
+    ? preGenVisionWarning(visualPptx)
+    : '';
   const invalidQuota = Boolean(gen.kindCounts && typeof gen.kindCounts === "object" && !Array.isArray(gen.kindCounts)
     && kindsOfForm(gen).length >= 2 && kindsOfForm(gen).reduce((sum, k) => sum + (Number(gen.kindCounts?.[k]) || 0), 0) < 1);
   function submit(event) {
