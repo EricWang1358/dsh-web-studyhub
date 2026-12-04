@@ -19,7 +19,8 @@ const spring = workflow('spring-platform.yml');
 
 const gateStep = verify.jobs.verify.steps.find(step => step.name === 'Lint and every test shard passed');
 const passingPullRequest = {
-  EVENT: 'pull_request', SCOPE: 'success', TUI_ONLY: 'false', LINT: 'success', TEST: 'success', TEST_WIN: 'skipped', WIN_SMOKE: 'success', TUI_TEST: 'success',
+  EVENT: 'pull_request', SCOPE: 'success', ROUTE: 'full', LINT: 'success', TEST: 'success', TEST_WIN: 'skipped', WIN_SMOKE: 'success', TUI_TEST: 'success',
+  DESKTOP_NATIVE: 'false', DESKTOP_SMOKE: 'skipped',
   TUI_WIN_SMOKE: 'success', BROWSER: 'success', SPRING: 'success', SPRING_REQUIRED: 'false',
 };
 
@@ -52,9 +53,9 @@ test('the main-product jobs, the Linux browser job included, still block verify'
   assert.notEqual(runStep(gateStep.run, { ...mainPush, TEST_WIN: 'failure' }).code, 0);
 });
 
-test('TUI-only verify requires TUI checks and accepts only the intended skips', { skip: noBash }, () => {
+test('scoped verification requires the selected host checks and accepts only the intended skips', { skip: noBash }, () => {
   const scoped = {
-    ...passingPullRequest, TUI_ONLY: 'true', TEST: 'skipped', WIN_SMOKE: 'skipped', BROWSER: 'skipped', SPRING: 'skipped', SPRING_REQUIRED: '',
+    ...passingPullRequest, ROUTE: 'tui', TEST: 'skipped', WIN_SMOKE: 'skipped', BROWSER: 'skipped', SPRING: 'skipped', SPRING_REQUIRED: '',
   };
   const green = runStep(gateStep.run, scoped);
   assert.equal(green.code, 0, green.out);
@@ -67,8 +68,19 @@ test('TUI-only verify requires TUI checks and accepts only the intended skips', 
     assert.notEqual(runStep(gateStep.run, { ...scoped, [job]: 'failure' }).code, 0, job);
   }
   assert.notEqual(runStep(gateStep.run, { ...scoped, EVENT: 'push' }).code, 0, 'pushes cannot use the TUI-only route');
-  assert.notEqual(runStep(gateStep.run, { ...passingPullRequest, TUI_ONLY: '' }).code, 0, 'a missing decision cannot pass');
-  assert.notEqual(runStep(gateStep.run, { ...scoped, TUI_ONLY: 'false' }).code, 0, 'skips cannot pass full verification');
+  assert.notEqual(runStep(gateStep.run, { ...passingPullRequest, ROUTE: '' }).code, 0, 'a missing decision cannot pass');
+  assert.notEqual(runStep(gateStep.run, { ...scoped, ROUTE: 'full' }).code, 0, 'skips cannot pass full verification');
+
+  const dsh = { ...scoped, ROUTE: 'dsh', TUI_TEST: 'skipped', TUI_WIN_SMOKE: 'skipped', BROWSER: 'success' };
+  const desktop = { ...dsh, ROUTE: 'desktop', BROWSER: 'skipped', DESKTOP_NATIVE: 'true', DESKTOP_SMOKE: 'success' };
+  const mixed = { ...passingPullRequest, DESKTOP_NATIVE: 'true', DESKTOP_SMOKE: 'success' };
+  for (const [selected, job] of [[dsh, 'BROWSER'], [desktop, 'DESKTOP_SMOKE'], [mixed, 'DESKTOP_SMOKE']]) {
+    assert.equal(runStep(gateStep.run, selected).code, 0, selected.ROUTE);
+    for (const status of ['failure', 'cancelled', 'skipped']) {
+      assert.notEqual(runStep(gateStep.run, { ...selected, [job]: status }).code, 0, selected.ROUTE + ': ' + status);
+    }
+  }
+  assert.notEqual(runStep(gateStep.run, { ...desktop, DESKTOP_NATIVE: 'false', DESKTOP_SMOKE: 'skipped' }).code, 0);
 });
 
 test('the workflow wall time, queueing included, is reported and never fails verify', { skip: noBash }, t => {
@@ -123,18 +135,22 @@ function changeRepo(t) {
   return { git, put, runChanges };
 }
 
-test('the TUI-only route requires changes entirely inside the TUI package in the tested merge tree', { skip: noBash }, t => {
+test('the tested merge tree must only change paths owned by one host to use its scoped checks', { skip: noBash }, t => {
   const step = verify.jobs.scope.steps.find(candidate => candidate.id === 'changes');
   const { git, put, runChanges } = changeRepo(t);
   const tui = 'packages/studyhub-tui/src/app.tsx';
   const shared = 'packages/studyhub-desktop/adapter.mjs';
   const workflowFile = '.github/workflows/verify.yml';
   const similarPath = 'packages/studyhub-tui-other/readme.md';
-  for (const file of [tui, shared, workflowFile, similarPath]) put(file, 'v1\n');
+  const desktop = 'packages/studyhub-desktop/src-tauri/src/lib.rs';
+  const dsh = 'ui/host/workspace.jsx';
+  const sharedUi = 'ui/host/StudyBoundary.jsx';
+  const newHostPath = 'ui/host/new-adapter.js';
+  for (const file of [tui, shared, workflowFile, similarPath, desktop, dsh, 'cordis.patch.yml', sharedUi]) put(file, 'v1\n');
   git('add', '-A');
   git('commit', '-qm', 'base');
   const base = git('rev-parse', 'HEAD');
-  const detect = (event = 'pull_request', baseSha = base) => runChanges(step, { EVENT: event, BASE: baseSha }).tui_only;
+  const detect = (event = 'pull_request', baseSha = base) => runChanges(step, { EVENT: event, BASE: baseSha });
   const merge = change => {
     git('checkout', '-q', '-B', 'topic', base);
     change();
@@ -145,23 +161,45 @@ test('the TUI-only route requires changes entirely inside the TUI package in the
   };
 
   merge(() => put(tui, 'v2\n'));
-  assert.equal(detect(), 'true');
-  assert.equal(detect('push'), 'false');
-  assert.equal(detect('pull_request', ''), 'false');
-  assert.equal(detect('pull_request', git('rev-parse', 'HEAD^2')), 'false', 'a different parent cannot define the scope');
+  const full = { route: 'full', desktop_native: 'false' };
+  const fullWithDesktop = { route: 'full', desktop_native: 'true' };
+  const tuiOnly = { route: 'tui', desktop_native: 'false' };
+  assert.deepEqual(detect(), tuiOnly);
+  assert.deepEqual(detect('push'), full);
+  assert.deepEqual(detect('pull_request', ''), fullWithDesktop);
+  assert.deepEqual(detect('pull_request', git('rev-parse', 'HEAD^2')), fullWithDesktop, 'a different parent cannot define the scope');
   merge(() => git('rm', tui));
-  assert.equal(detect(), 'true', 'deleting a TUI file is still TUI-only');
+  assert.deepEqual(detect(), tuiOnly, 'deleting a TUI file is still TUI-only');
   for (const other of [shared, workflowFile, similarPath]) {
     merge(() => {
       put(tui, 'v2\n');
       put(other, 'v2\n');
     });
-    assert.equal(detect(), 'false', other);
+    assert.deepEqual(detect(), full, other);
   }
   merge(() => git('mv', shared, 'packages/studyhub-tui/src/adapter.mjs'));
-  assert.equal(detect(), 'false', 'a move into TUI also changes its origin outside TUI');
+  assert.deepEqual(detect(), full, 'a move into TUI also changes its origin outside TUI');
+  merge(() => put(desktop, 'v2\n'));
+  assert.deepEqual(detect(), { route: 'desktop', desktop_native: 'true' });
+  merge(() => {
+    put(desktop, 'v2\n');
+    put(tui, 'v2\n');
+  });
+  assert.deepEqual(detect(), fullWithDesktop, 'mixed PRs still require the changed native shell check');
+  merge(() => {
+    put(dsh, 'v2\n');
+    put('cordis.patch.yml', 'v2\n');
+  });
+  assert.deepEqual(detect(), { route: 'dsh', desktop_native: 'false' });
+  for (const other of [sharedUi, newHostPath]) {
+    merge(() => {
+      put(dsh, 'v2\n');
+      put(other, 'v2\n');
+    });
+    assert.deepEqual(detect(), full, other);
+  }
   merge(() => {});
-  assert.equal(detect(), 'false', 'an empty merge tree diff runs full verification');
+  assert.deepEqual(detect(), full, 'an empty merge tree diff runs full verification');
 });
 
 test('the Spring change detector says build for anything Spring ships with, and blocking only for Spring itself', { skip: noBash }, t => {
