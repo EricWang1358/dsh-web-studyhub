@@ -163,11 +163,14 @@ const depthPerformance = (gen) => (DEPTHS.includes(gen?.depth) ? { performance: 
 const learnerLevelChoice = (value) => GENERATION_LEARNER_LEVELS.includes(value) ? { learnerLevel: value } : {};
 
 /** The generation request the form sends: the form as typed, the 覆盖强度, the 写法 and, only when the learner typed one, a total number of questions. A request without a count is planned by its level. */
-export function generationRequest(gen, { course, sourceIds }) {
-  const { count: _saved, customCount: _typed, autoComplete: _chosen, tokenBudget: _budget, kindCounts: _kc, depth: _depth, learnerLevel, ...rest } = gen, custom = customCountOf(gen), budget = parseTokenBudget(gen.tokenBudget);
+export function generationRequest(gen, { course, sourceIds, wholeVisualDocumentIds }) {
+  const { count: _saved, customCount: _typed, autoComplete: _chosen, tokenBudget: _budget, kindCounts: _kc, depth: _depth, wholeVisualSelection: _visualSelection, learnerLevel, ...rest } = gen;
+  const custom = customCountOf(gen), budget = parseTokenBudget(gen.tokenBudget);
   const patchedKinds = kindsPatch(kindsOfForm(gen), gen.kindCounts);
   const cleanedKinds = patchedKinds.kindCounts ? patchedKinds : { kind: patchedKinds.kind, kinds: patchedKinds.kinds };
-  return { ...rest, ...cleanedKinds, course, sourceIds, notation: normalizeNotation(gen.notation), coverageLevel: levelOf(gen.coverageLevel), autoComplete: autoOf(gen), ...depthPerformance(gen), ...learnerLevelChoice(learnerLevel), ...(budget ? { tokenBudget: budget } : {}), ...(custom ? { count: custom } : {}) };
+  return { ...rest, ...cleanedKinds, course, sourceIds, ...(wholeVisualDocumentIds?.length ? { wholeVisualDocumentIds } : {}),
+    notation: normalizeNotation(gen.notation), coverageLevel: levelOf(gen.coverageLevel), autoComplete: autoOf(gen), ...depthPerformance(gen), ...learnerLevelChoice(learnerLevel),
+    ...(budget ? { tokenBudget: budget } : {}), ...(custom ? { count: custom } : {}) };
 }
 
 /** What `usage.estimate` is asked for the same form and materials: the plan of the chosen 覆盖强度 (or the typed number), priced from the real prompts. The

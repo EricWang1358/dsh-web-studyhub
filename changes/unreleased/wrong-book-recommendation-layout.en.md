@@ -1,0 +1,1 @@
+- **The Wrong Book stays in place as similar questions load in a narrow window.** The folded recommendation note keeps its height when the loading message changes to the result count. Not verified: layout in a live DSH window with custom fonts and zoom settings.

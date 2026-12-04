@@ -9,7 +9,7 @@ import { createPreviewServer, previewCall } from '../scripts/preview-server.mjs'
 import { createFakeModel } from '../scripts/fake-model.mjs';
 import { launchChromium } from '../scripts/qa/browser.mjs';
 import { scrubProcessEnv } from '../scripts/qa/env.mjs';
-import { frames, openPage, settleAnimations, until } from '../scripts/qa/layout-late.mjs';
+import { frames, openPage, settleAnimations, startLateServer, until } from '../scripts/qa/layout-late.mjs';
 import { StudyService } from '../lib/service.js';
 import { revealNavRow } from '../scripts/qa/nav-reveal.mjs';
 
@@ -59,8 +59,8 @@ const sideways = page => page.evaluate(() => document.documentElement.scrollWidt
 const isOpen = (page, selector) => page.locator(selector).first().evaluate(element => element.open);
 
 /** 创建题组, with every `generate` request kept and refused, so no run starts. */
-async function openGenerate({ lang = 'zh', width = 1280, height = 900 } = {}) {
-  const opened = await openPage(browser, { server }, { lang, theme: 'light', width, height });
+async function openGenerate({ lang = 'zh', width = 1280, height = 900, host = server, selectedDocuments = 2 } = {}) {
+  const opened = await openPage(browser, { server: host }, { lang, theme: 'light', width, height });
   const sent = [];
   await opened.page.route('**/api/call', async route => {
     let body = {};
@@ -69,11 +69,11 @@ async function openGenerate({ lang = 'zh', width = 1280, height = 900 } = {}) {
     sent.push(body.args);
     return route.fulfill({ contentType: 'application/json', body: JSON.stringify({ ok: false, error: 'held by the test' }) });
   });
-  await opened.page.goto(server.url);
+  await opened.page.goto(host.url);
   await opened.page.locator('aside, nav').first().waitFor({ timeout: 30000 });
   await (await revealNavRow(opened.page, 'generate')).dispatchEvent('click');
   await opened.page.locator('.generate-page form').waitFor({ timeout: 30000 });
-  await until(async () => (await opened.page.locator('.source-picker__item.is-selected').count()) === 2, 'the materials are ticked');
+  await until(async () => (await opened.page.locator('.source-picker__item.is-selected').count()) === selectedDocuments, 'the materials are ticked');
   return { ...opened, sent };
 }
 
@@ -90,6 +90,75 @@ async function submit(page, sent) {
   await until(() => sent.length > count, 'the request');
   return sent.at(-1);
 }
+
+test('only an explicit whole PowerPoint selection opts into visual-only slides', { timeout: 300000 }, async t => {
+  if (skip) { t.skip(skip); return; }
+  const documentId = 'slides-material', sourceIds = ['slides-1', 'slides-3'];
+  const fixture = await startLateServer({ distDir: dist, seed: async root => {
+    const service = new StudyService(root);
+    try {
+      await service.call('snapshot');
+      await service.store.update(state => {
+        for (const [index, page] of [1, 3].entries()) {
+          state.sources.push({
+            id: sourceIds[index], title: '索引讲义.pptx', createdAt: STAMP, courses: [COURSE], text: '索引的选择取决于查询方式与数据分布。'.repeat(20),
+            document: { materialId: documentId, format: 'pptx', filename: '索引讲义.pptx', page, pageCount: 3 },
+          });
+        }
+        state.focus = { ...state.focus, course: COURSE };
+      });
+    } finally {
+      await service.dispose();
+    }
+  } });
+  let context;
+  try {
+    const opened = await openGenerate({ host: fixture.server, selectedDocuments: 1 });
+    const { page, sent } = opened;
+    context = opened.context;
+    const picker = page.locator('[data-tour="generate-sources"]');
+    const documentBox = picker.locator('.source-picker__doc input');
+    const pages = picker.locator('.source-picker__pages input');
+    const checkRequest = async (whole) => {
+      const request = await submit(page, sent);
+      assert.deepEqual([...request.sourceIds].sort(), sourceIds);
+      assert.equal(Object.hasOwn(request, 'wholeVisualDocumentIds'), whole);
+      if (whole) assert.deepEqual(request.wholeVisualDocumentIds, [documentId]);
+      assert.equal(Object.hasOwn(request, 'wholeVisualSelection'), false, 'form state stays in the UI');
+    };
+
+    await checkRequest(false); // Automatic opening selections are page scopes.
+    await documentBox.uncheck();
+    await picker.getByRole('button', { name: '选择页面' }).click();
+    await pages.nth(0).check();
+    await pages.nth(1).check();
+    await checkRequest(false); // Every readable slide, ticked separately.
+
+    await documentBox.uncheck();
+    await documentBox.check();
+    await checkRequest(true);
+    await pages.nth(0).uncheck();
+    await pages.nth(0).check();
+    await checkRequest(false); // A page edit clears the previous whole choice.
+
+    await picker.getByRole('button', { name: '选择当前范围' }).click();
+    await checkRequest(true);
+    await (await revealNavRow(page, 'library')).dispatchEvent('click');
+    await page.locator('.generate-page form').waitFor({ state: 'hidden' });
+    await (await revealNavRow(page, 'generate')).dispatchEvent('click');
+    await documentBox.waitFor();
+    await checkRequest(true); // Navigation keeps the form's explicit choice with its selected sources.
+
+    await picker.getByRole('button', { name: '清空选择' }).click();
+    if (!(await pages.count())) await picker.getByRole('button', { name: '选择页面' }).click();
+    await pages.nth(0).check();
+    await pages.nth(1).check();
+    await checkRequest(false);
+  } finally {
+    await context?.close();
+    await fixture.close();
+  }
+});
 
 test('a default run sends exactly what it sent before the merge, with 定制 never opened or opened and left alone', { timeout: 300000 }, async t => {
   if (skip) { t.skip(skip); return; }

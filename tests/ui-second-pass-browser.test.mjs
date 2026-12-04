@@ -90,8 +90,8 @@ test('the second UI pass: what a learner sees', { timeout: 900000 }, async (t) =
   });
 
   /** A page of the sample library with the tour's offer put away. */
-  async function openSample({ width = 1440, height = 900, theme = 'light', collapsed = false } = {}) {
-    const opened = await openPage(browser, { server: sample }, { width, height, theme });
+  async function openSample({ width = 1440, height = 900, theme = 'light', collapsed = false, selfGradeAdvance } = {}) {
+    const opened = await openPage(browser, { server: sample }, { width, height, theme, selfGradeAdvance });
     await opened.page.goto(sample.url);
     await opened.page.locator('aside, nav').first().waitFor({ timeout: 30000 });
     const later = opened.page.getByText('以后再说', { exact: true });
@@ -389,14 +389,21 @@ test('the second UI pass: what a learner sees', { timeout: 900000 }, async (t) =
   });
 
   await t.test('after a round the quiet actions line up with the words above them', async () => {
-    const { context, page, errors } = await openRound();
+    const { context, page, errors } = await openRound({ selfGradeAdvance: false });
     try {
-      for (let n = 0; n < 16 && await page.locator('[data-tour="review-question"]').count(); n++) {
+      const result = page.locator('.result-page');
+      const position = '[data-tour="review-question"] .question-meta > span:first-child > span:first-child';
+      for (let n = 0; n < 16 && !await result.isVisible(); n++) {
+        const previous = await page.locator(position).innerText({ timeout: 15000 });
         await answer(page, { wrong: n === 1 });
-        if (await nextEnabled(page).count()) await nextEnabled(page).first().click();
-        await pause(350);
+        await nextEnabled(page).first().click({ timeout: 15000 });
+        // The position text also counts re-asks, when the round's progress bar can stay at its maximum.
+        await page.waitForFunction(({ position, previous }) => {
+          const marker = document.querySelector(position);
+          return document.querySelector('.result-page')?.checkVisibility() || (marker?.checkVisibility() && marker.textContent.trim() !== previous);
+        }, { position, previous }, { timeout: 30000 });
       }
-      await page.locator('.result-page').waitFor({ timeout: 30000 });
+      await result.waitFor({ timeout: 30000 });
       await pause(800);
       const undo = page.locator('.result-page .summary-actions [data-usage="review.undo"]');
       assert.equal(await undo.count(), 1, 'the last grade can be taken back on the result page');

@@ -97,6 +97,7 @@ export const chosenByChapters = item => !!item.chapters?.some(chapter => chapter
 
 /** Select every source of the given documents (select-all for a scope). */
 export const selectDocuments = (selected, items) => [...new Set([...selected, ...items.flatMap(item => item.sourceIds)])];
+const visualDocumentId = item => item.format === 'pptx' ? item.documentId : null;
 
 /**
  * A document is in a course scope when any of its pages belongs to it ('*' is everything, '' unassigned);
@@ -271,7 +272,7 @@ const DocumentRow = memo(function DocumentRow({ item, selected, apply, disabled,
             aria-labelledby={[`${nameId}-t`, `${nameId}-f`, indexInfo && `${nameId}-w`, state === 'some' && `${nameId}-p`].filter(Boolean).join(' ')}
             aria-describedby={indexInfo ? `${nameId}-c` : undefined}
             onFocus={event => setFocused(event.target.matches(':focus-visible'))} onBlur={() => setFocused(false)}
-            onChange={event => { const on = event.target.checked; apply(current => toggleDocument(current, item, on)); }} />
+            onChange={event => { const on = event.target.checked; apply(current => toggleDocument(current, item, on), item, on); }} />
           <span className="source-picker__text">
             <strong id={`${nameId}-t`} title={item.title}>{name}</strong>
             <small id={`${nameId}-f`} className="source-picker__facts"><span className="source-picker__fact source-picker__fact--lead"
@@ -297,7 +298,7 @@ const DocumentRow = memo(function DocumentRow({ item, selected, apply, disabled,
             return <li key={chapter.index} data-chapter-index={chapter.index}>
               <label className="source-picker__chapter">
                 <CheckboxInput className="source-picker__check" checked={chapterPicked === 'all'} indeterminate={chapterPicked === 'some'} disabled={disabled || inside}
-                  onChange={event => { const on = event.target.checked; apply(current => toggleChapter(current, chapter, on)); }} />
+                  onChange={event => { const on = event.target.checked; apply(current => toggleChapter(current, chapter, on), item); }} />
                 <span>{chapterLabel(chapter, item.chapterUnit)}</span>
                 <small>{inside ? ui('在同一页内，不能单独选择') : uiFormat(item.chapterUnit === 'part' ? '{0} 部分' : '{0} 页', [chapter.sourceIds.length])}</small>
               </label>
@@ -310,7 +311,7 @@ const DocumentRow = memo(function DocumentRow({ item, selected, apply, disabled,
         {item.pages.map(page => <li key={page.sourceId}>
           <label>
             <CheckboxInput className="source-picker__check" checked={chosen.has(page.sourceId)} disabled={disabled}
-              onChange={event => { const on = event.target.checked; apply(current => on ? [...current, page.sourceId] : current.filter(id => id !== page.sourceId)); }} />
+              onChange={event => { const on = event.target.checked; apply(current => on ? [...current, page.sourceId] : current.filter(id => id !== page.sourceId), item); }} />
             <span>{pageLabel(item, page)}</span>
             <small>{uiFormat('{0} 字符', [formatNumber(page.chars)])}</small>
           </label>
@@ -321,7 +322,7 @@ const DocumentRow = memo(function DocumentRow({ item, selected, apply, disabled,
         {item.pages.map(page => <li key={page.sourceId}>
           <label>
             <CheckboxInput className="source-picker__check" checked={chosen.has(page.sourceId)} disabled={disabled}
-              onChange={event => { const on = event.target.checked; apply(current => on ? [...current, page.sourceId] : current.filter(id => id !== page.sourceId)); }} />
+              onChange={event => { const on = event.target.checked; apply(current => on ? [...current, page.sourceId] : current.filter(id => id !== page.sourceId), item); }} />
             <span>{pageLabel(item, page)}</span>
             <small>{uiFormat('{0} 字符', [formatNumber(page.chars)])}</small>
           </label>
@@ -333,6 +334,7 @@ const DocumentRow = memo(function DocumentRow({ item, selected, apply, disabled,
 
 /**
  * Props: sources (snapshot sources), selected (source ids), onChange(ids),
+ * onWholeDocumentChange(ids, edit) (optional explicit whole-PowerPoint intent for the selection),
  * courses + scope + onScopeChange (course scope; omit onScopeChange to show
  * everything), disabled, onAdd (shows “添加资料”), defaultQuery (initial filter
  * text), defaultOpenKey (a document key whose pages/chapters start open), maxHeight (list window height in px), indexCoverage (the index badge of each row, at the end of its facts line: a slot
@@ -344,7 +346,7 @@ const DocumentRow = memo(function DocumentRow({ item, selected, apply, disabled,
  * opens the type and category filters with AI 智能分类 (#1177) under it: shut by default, off the main path (#1182); while shut, a filter in use is said
  * on that line's next line with 「清除筛选」, so no row goes missing unexplained.
  */
-export default function SourcePicker({ sources = [], selected = [], onChange, courses = [], scope = '*', onScopeChange, disabled = false,
+export default function SourcePicker({ sources = [], selected = [], onChange, onWholeDocumentChange, courses = [], scope = '*', onScopeChange, disabled = false,
   onAdd, defaultQuery = '', defaultOpenKey = '', maxHeight = 420, className, indexCoverage = null, indexPending = false, onIndex,
   materialFolders: materialFoldersProp, modelReady, ...rest }) {
   useInjectCss(css, 'study-source-picker');
@@ -401,11 +403,18 @@ export default function SourcePicker({ sources = [], selected = [], onChange, co
   const chosen = new Set(activeSelected);
   const chosenDocuments = items.filter(item => item.sourceIds.some(id => chosen.has(id))).length;
   const outside = activeSelected.some(id => !visibleIds.has(id));
-  const change = ids => onChange?.(ids);
+  const change = (ids, edit) => {
+    onChange?.(ids);
+    onWholeDocumentChange?.(ids, edit);
+  };
   // Rows read the latest selection through one stable function, so a click re-renders the clicked row, not all of them (#205).
-  const latest = useRef({ selected, onChange, onIndex });
-  latest.current = { selected, onChange, onIndex };
-  const apply = useCallback(update => latest.current.onChange?.(update(latest.current.selected)), []);
+  const latest = useRef({ selected, change, onIndex });
+  latest.current = { selected, change, onIndex };
+  const apply = useCallback((update, item, whole = false) => {
+    const id = visualDocumentId(item);
+    const edit = id ? (whole ? { include: [id] } : { exclude: [id] }) : undefined;
+    latest.current.change(update(latest.current.selected), edit);
+  }, []);
   // One index state per document, reusing the previous object while it is unchanged: a coverage answer then touches the rows whose badge changed.
   const infoCache = useRef(new Map());
   const infos = useMemo(() => {
@@ -460,9 +469,10 @@ export default function SourcePicker({ sources = [], selected = [], onChange, co
       <div className="source-picker__bar">
         <p className="source-picker__count" role="status">{uiFormat('已选择 {0} / {1} 份资料', [chosenDocuments, items.length])}</p>
         <div className="source-picker__actions">
-          <Button size="sm" variant="quiet" className={`sh-btn--flush-start${activeSelected.length > 0 ? '' : ' sh-btn--flush-end'}`} disabled={disabled || !shown.length} onClick={() => change(selectDocuments(activeSelected, shown))}>
+          <Button size="sm" variant="quiet" className={`sh-btn--flush-start${activeSelected.length > 0 ? '' : ' sh-btn--flush-end'}`} disabled={disabled || !shown.length}
+            onClick={() => change(selectDocuments(activeSelected, shown), { include: shown.map(visualDocumentId).filter(Boolean) })}>
             {(filtering || facetsOn) ? ui('选择筛选结果') : ui('选择当前范围')}</Button>
-          {activeSelected.length > 0 && <Button size="sm" variant="quiet" className="sh-btn--flush-end" disabled={disabled} onClick={() => change([])}>{ui('清空选择')}</Button>}
+          {activeSelected.length > 0 && <Button size="sm" variant="quiet" className="sh-btn--flush-end" disabled={disabled} onClick={() => change([], { clear: true })}>{ui('清空选择')}</Button>}
         </div>
       </div>
       {outside && <p className="source-picker__note">{ui('已选资料包含其他范围，生成时仍会保留。')}</p>}
