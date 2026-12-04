@@ -1,5 +1,5 @@
 import { useCallback, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
-import type { HostClient, NavigationContext, StudySnapshot, UiLanguage } from '../../types/contracts.js';
+import type { HostClient, StudySnapshot, UiLanguage } from '../../types/contracts.js';
 import { t, useTuiStore } from '../../state/store.js';
 import { currentCourse } from '../../shell/data.js';
 import {
@@ -32,8 +32,6 @@ import { DRAFT_SAVE_DEBOUNCE_MS, type PendingDraftRestore } from './review-view-
 export interface UseReviewRoundActionsParams {
   host: HostClient;
   lang: UiLanguage;
-  navContext: NavigationContext;
-  activeRunId: string | null;
   snapshot: StudySnapshot | null;
   setActiveRunId: (id: string | null) => void;
   notify: (message: string, tone?: 'info' | 'success' | 'warning' | 'error') => void;
@@ -68,8 +66,6 @@ export function useReviewRoundActions(p: UseReviewRoundActionsParams) {
   const {
     host,
     lang,
-    navContext,
-    activeRunId,
     snapshot,
     setActiveRunId,
     notify,
@@ -235,12 +231,19 @@ export function useReviewRoundActions(p: UseReviewRoundActionsParams) {
       // Peek, don't consume: a newer load that supersedes this one (seq guard) must still find the
       // frame. Every other exit drops exactly the frame this load read (unmount, applied, no runId).
       const store = useTuiStore.getState();
+      const { navContext, activeRunId } = store;
       if (forceFresh) store.consumePendingPracticeRestore();
-      const pendingRestore = forceFresh ? null : store.pendingPracticeRestore;
+      const hasRequestedScope = Boolean(navContext.deckId || navContext.course || navContext.mode);
+      const queuedRestore = forceFresh ? null : store.pendingPracticeRestore;
+      const shouldRestore = navContext.runId ? queuedRestore?.runId === navContext.runId : !hasRequestedScope;
+      const pendingRestore = shouldRestore ? queuedRestore : null;
+      if (queuedRestore && !shouldRestore) store.consumePendingPracticeRestore(queuedRestore);
       const dropRestore = () => {
         if (pendingRestore) useTuiStore.getState().consumePendingPracticeRestore(pendingRestore);
       };
-      const targetRunId = !forceFresh ? pendingRestore?.runId || navContext.runId || activeRunId : null;
+      const targetRunId = !forceFresh
+        ? pendingRestore?.runId || navContext.runId || (hasRequestedScope ? null : activeRunId)
+        : null;
       if (targetRunId) {
         const res = await tryAction<ReviewRun>(host, 'review.get', { runId: targetRunId });
         if (!mountedRef.current) {
@@ -317,11 +320,6 @@ export function useReviewRoundActions(p: UseReviewRoundActionsParams) {
     },
     [
       host,
-      navContext.runId,
-      navContext.deckId,
-      navContext.course,
-      navContext.mode,
-      activeRunId,
       snapshot,
       applyRun,
       clearDraftTimer,

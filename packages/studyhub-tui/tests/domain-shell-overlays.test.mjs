@@ -439,7 +439,7 @@ describe('Domain Shell Overlays: CommandPalette, HelpOverlay, SelectList & Inbox
         assert.equal(useTuiStore.getState().commandPaletteOpen, true);
         tty.send('/recover');
         const recoverFiltered = await tty.waitFor(
-          (s) => s.includes('/recover') && s.includes('恢复中断'),
+          (s) => /› \/recover\s/.test(s) && s.includes('恢复中断'),
           { timeoutMs: 6_000, label: '/recover item visible' },
         );
         tty.assertHealthyScreen(recoverFiltered, 120, 36, 'CommandPalette /recover (zh)');

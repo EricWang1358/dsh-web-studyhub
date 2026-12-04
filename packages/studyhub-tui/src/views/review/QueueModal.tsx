@@ -553,8 +553,11 @@ export const QueueModal = memo(function QueueModal({
   const listH = mode === 'list' ? Math.max(3, contentH - (showDetailRow ? 1 : 0)) : contentH;
   const addResultsH = Math.max(3, contentH - 4); // 1 row position toggle + 3 rows TextInput box
 
-  const answeredCount = queueEntries.filter((e) => e.answered).length;
-  const upcomingCount = queueEntries.filter((e) => !e.answered && e.index > currentIndex).length;
+  const retries = queueEntries.filter((entry) => entry.retry);
+  const total = liveRun.position?.total ?? liveRun.total;
+  const answered = liveRun.answered ?? queueEntries.filter((entry) => !entry.retry && entry.answered && !entry.grading).length;
+  const retryCount = liveRun.position?.retries ?? retries.length;
+  const retryAnswered = retries.filter((entry) => entry.answered && !entry.grading).length;
   const pendingSet = useMemo(() => {
     const s = new Set<string>();
     for (const e of queueEntries) {
@@ -692,7 +695,7 @@ export const QueueModal = memo(function QueueModal({
       title={mode === 'add' ? t(lang, '向本轮队列加题', 'Add Card to Queue') : t(lang, '本轮复习队列', 'Review Queue')}
       icon={asciiMode ? '#' : '☰'}
       tone="primary"
-      subtitle={`${queueEntries.length} ${t(lang, '题', 'cards')}${asciiMode ? ' | ' : ' · '}v${queueVersion}`}
+      subtitle={t(lang, `${total} 道原题`, `${total} original cards`)}
       width={frameW}
       height={frameH}
       onClose={handleModalClose}
@@ -703,15 +706,13 @@ export const QueueModal = memo(function QueueModal({
       <Box flexDirection="row" justifyContent="space-between" width={innerW} height={1}>
         <Box flexDirection="row" gap={1}>
           <Badge
-            label={t(lang, `已答 ${answeredCount}/${queueEntries.length}`, `${answeredCount}/${queueEntries.length} done`)}
+            label={t(lang, `原题已答 ${answered}/${total}`, `Original ${answered}/${total}`)}
             tone="primary"
             variant="soft"
           />
-          <Badge
-            label={t(lang, `待答 ${upcomingCount}`, `${upcomingCount} upcoming`)}
-            tone="accent"
-            variant="soft"
-          />
+          {retryCount > 0 ? (
+            <Badge label={t(lang, `再练已答 ${retryAnswered}/${retryCount}`, `Retries ${retryAnswered}/${retryCount}`)} tone="accent" variant="soft" />
+          ) : null}
         </Box>
         <Text color={theme.dim}>
           {mode === 'add'

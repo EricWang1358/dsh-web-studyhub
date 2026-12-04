@@ -18,6 +18,7 @@ export interface ConfirmDialogProps {
   message: string | ReactNode;
   confirmLabel?: string;
   cancelLabel?: string;
+  alternative?: { key: string; label: string; onSelect: () => void };
   /** Danger styling (error tone confirm). */
   danger?: boolean;
   onConfirm: () => void;
@@ -32,6 +33,7 @@ const ConfirmDialogContent = memo(function ConfirmDialogContent({
   message,
   confirmLabel,
   cancelLabel,
+  alternative,
   danger = false,
   onConfirm,
   onCancel,
@@ -45,52 +47,61 @@ const ConfirmDialogContent = memo(function ConfirmDialogContent({
   const effectiveActive = useScopeActive(baseActive);
   const resolvedConfirm = confirmLabel ?? t(lang, '确认', 'Confirm');
   const resolvedCancel = cancelLabel ?? t(lang, '取消', 'Cancel');
-  const [focus, setFocus] = useState<'confirm' | 'cancel'>(danger ? 'cancel' : 'confirm');
+  const [focusedKey, setFocusedKey] = useState(danger ? 'n' : 'y');
+  const buttons = [
+    { key: 'n', label: resolvedCancel, color: theme.muted, onSelect: onCancel },
+    ...(alternative ? [{ ...alternative, color: theme.primary }] : []),
+    { key: 'y', label: resolvedConfirm, color: danger ? theme.error : theme.primary, onSelect: onConfirm },
+  ];
+  const focusIndex = Math.max(0, buttons.findIndex((button) => button.key === focusedKey));
   const keyDepth = useKeyScopeDepth();
   useScopedInput(
     (input, key) => {
-      if (input === 'y' || input === 'Y') {
-        onConfirm();
-        return true;
-      }
-      if (input === 'n' || input === 'N') {
-        onCancel();
+      const button = !key.ctrl && !key.meta && buttons.find((item) => item.key === input.toLowerCase());
+      if (button) {
+        button.onSelect();
         return true;
       }
       if (key.leftArrow || key.rightArrow || key.tab || input === 'h' || input === 'l') {
-        setFocus((f) => (f === 'confirm' ? 'cancel' : 'confirm'));
+        const direction = key.leftArrow || (key.tab && key.shift) || input === 'h' ? -1 : 1;
+        setFocusedKey(buttons[(focusIndex + direction + buttons.length) % buttons.length].key);
         return true;
       }
       if (key.return) {
-        if (focus === 'confirm') onConfirm();
-        else onCancel();
+        buttons[focusIndex].onSelect();
         return true;
       }
       return false;
     },
     { isActive: effectiveActive, layer: KEY_LAYER_MODAL, depth: keyDepth, id: 'ConfirmDialog' },
   );
-  const confirmColor = danger ? theme.error : theme.primary;
-  const btn = (label: string, active: boolean, color: string, hot: string, onPress: () => void) => (
-    <ClickableBox onClick={onPress} clickActive={effectiveActive}>
-      <Text backgroundColor={active ? color : theme.bg} color={active ? (theme.dark ? theme.bg : '#ffffff') : color} bold={active}>
-        {` ${label} (${hot}) `}
-      </Text>
-    </ClickableBox>
-  );
-  const dialogHints = [
-    { key: 'y/Enter', label: resolvedConfirm },
-    { key: 'n/Esc', label: resolvedCancel },
-    { key: 'Tab', label: t(lang, '切换按钮', 'Switch') },
-  ];
+  const dialogHints = alternative
+    ? [
+        { key: 'Esc', label: resolvedCancel },
+        { key: 'Tab', label: t(lang, '切换按钮', 'Switch') },
+        { key: 'Enter', label: t(lang, '执行', 'Run') },
+      ]
+    : [
+        { key: 'y/Enter', label: resolvedConfirm },
+        { key: 'n/Esc', label: resolvedCancel },
+        { key: 'Tab', label: t(lang, '切换按钮', 'Switch') },
+      ];
   return (
     <Modal title={title} icon={danger ? (asciiMode ? '!' : '▲') : '?'} tone={danger ? 'error' : 'primary'} width={width} onClose={onCancel} isActive={effectiveActive} overlay={overlay} hints={dialogHints}>
       <Box marginY={1} flexDirection="column">
         {typeof message === 'string' ? <Text color={theme.text}>{message}</Text> : message}
       </Box>
-      <Box justifyContent="flex-end" gap={2}>
-        {btn(resolvedCancel, focus === 'cancel', theme.muted, 'n', onCancel)}
-        {btn(resolvedConfirm, focus === 'confirm', confirmColor, 'y', onConfirm)}
+      <Box justifyContent="flex-end" gap={2} flexWrap="wrap">
+        {buttons.map(({ key, label, color, onSelect }, index) => {
+          const focused = index === focusIndex;
+          return (
+            <ClickableBox key={key} onClick={onSelect} clickActive={effectiveActive}>
+              <Text backgroundColor={focused ? color : theme.bg} color={focused ? (theme.dark ? theme.bg : '#ffffff') : color} bold={focused}>
+                {` ${label} (${key}) `}
+              </Text>
+            </ClickableBox>
+          );
+        })}
       </Box>
     </Modal>
   );

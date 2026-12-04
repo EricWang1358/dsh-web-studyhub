@@ -1,6 +1,5 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Box, Text } from 'ink';
-import { useStableWindowSize } from '../components/resize.js';
 import { useScopedInput as useInput } from '../components/key-dispatcher.js';
 import { PAGE_REGISTRY, type CommandPaletteItem, type HostClient, type PageId, type StudySnapshot, type TuiPreferences, type UiLanguage } from '../types/contracts.js';
 import { t, useTuiStore, type TuiStoreState } from '../state/store.js';
@@ -8,8 +7,6 @@ import { saveTuiPreferences } from '../host/tui-prefs.js';
 import { listThemes, nextThemeId, useTheme } from '../theme/tokens.js';
 import { displayWidth, truncateDisplay } from '../render/cjk.js';
 import { probeTerminalCompatMatrix } from '../render/terminal-compat.js';
-import { Modal } from '../components/Modal.js';
-import { TextInput } from '../components/TextInput.js';
 import { nextScrollOffset, parseSgrWheelDelta, useSgrMouseWheel } from '../components/VirtualList.js';
 import { fuzzyFilter } from './fuzzy.js';
 import { listCourses, pageIcon } from './data.js';
@@ -18,6 +15,7 @@ import { parseAssistantIntent } from './assistant-intent.js';
 import { planAssistantWorkflow } from './assistant-workflow.js';
 import type { ShellActions } from './actions.js';
 import { useShellActions } from './actions.js';
+import { CommandPaletteFrame, useCommandPaletteSize } from './CommandPaletteFrame.js';
 
 const MAX_ENTITY = 300;
 const LIVE_DEBOUNCE_MS = 180;
@@ -670,7 +668,7 @@ export interface CommandPaletteProps {
   onClose: () => void;
   /** Extra commands contributed by the app/views. */
   extraCommands?: readonly CommandPaletteItem[];
-  /** Initial query (e.g. '/' when opened with slash). */
+  /** Query already typed while the command definitions were loading. */
   initialQuery?: string;
 }
 
@@ -766,7 +764,7 @@ export const CommandPalette = memo(function CommandPalette({
   initialQuery = '',
 }: CommandPaletteProps) {
   const theme = useTheme();
-  const { columns, rows } = useStableWindowSize();
+  const { width, listRows } = useCommandPaletteSize();
   const actions = useShellActions();
   const snapshot = useTuiStore((s) => s.snapshot);
   const preferences = useTuiStore((s) => s.preferences);
@@ -929,8 +927,6 @@ export const CommandPalette = memo(function CommandPalette({
     return base.length > 0 ? [...base, nlItem] : [nlItem];
   }, [fuzzyResults, liveItems, nlItem]);
 
-  const width = Math.min(84, Math.max(40, columns - 8));
-  const listRows = Math.max(3, Math.min(13, rows - 11));
   const sel = Math.min(cursor, Math.max(0, results.length - 1));
   const off = nextScrollOffset(sel, offsetRef.current, listRows, results.length, 1);
   offsetRef.current = off;
@@ -995,38 +991,18 @@ export const CommandPalette = memo(function CommandPalette({
   const inner = width - 6;
   const visible = results.slice(off, off + listRows);
   return (
-    <Modal
-      title={t(lang, '命令面板', 'Command Palette')}
-      icon={asciiMode ? '>' : '⌘'}
+    <CommandPaletteFrame
       subtitle={searching ? `${results.length} · ${t(lang, `正在全文检索${ell}`, `Searching${ell}`)}` : `${results.length}`}
       width={width}
       onClose={onClose}
       isActive={isActive}
-      hints={[
-        { key: asciiMode ? 'Up/Dn' : '↑↓', label: t(lang, '选择', 'Select') },
-        { key: 'Enter', label: t(lang, '执行', 'Run') },
-        { key: 'Esc', label: t(lang, '关闭', 'Close') },
-      ]}
+      query={query}
+      onChange={(value) => {
+        setQuery(value);
+        setCursor(0);
+      }}
+      onSubmit={() => run(results[sel])}
     >
-      <Box height={1}>
-        <TextInput
-          value={query}
-          onChange={(v) => {
-            setQuery(v);
-            setCursor(0);
-          }}
-          onSubmit={() => run(results[sel])}
-          onCancel={onClose}
-          isActive={isActive}
-          prompt={asciiMode ? '>' : '›'}
-          width={inner - 2}
-          placeholder={t(
-            lang,
-            `搜索页面、课程、题组、资料、笔记，或输入 / 命令${ell}`,
-            `Search pages, courses, decks, sources, notes, or / commands${ell}`,
-          )}
-        />
-      </Box>
       <Box height={1} width={inner} overflow="hidden" marginBottom={1}>
         <Text wrap="truncate-end">
           {SCOPE_HINTS.map((chip, idx) => {
@@ -1087,6 +1063,6 @@ export const CommandPalette = memo(function CommandPalette({
           })
         )}
       </Box>
-    </Modal>
+    </CommandPaletteFrame>
   );
 });

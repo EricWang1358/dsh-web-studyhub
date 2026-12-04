@@ -226,7 +226,7 @@ export const ReviewView: React.FC<ViewProps & { stuckNudgeDelayMs?: number }> = 
   );
 
   const roundActions = useReviewRoundActions({
-    host, lang, navContext, activeRunId, snapshot, setActiveRunId, notify, refresh,
+    host, lang, snapshot, setActiveRunId, notify, refresh,
     run, cardId, isRubricEligibleKind, isSelfGraded, canSelfReport, revealed, feedback, busy, openDraft, endedRestoreFrame,
     mountedRef, busyRef, runRef, selectedIdsRef, clozeInputsRef, openDraftRef,
     pendingDraftRestoreRef, skipUnmountPushRef, draftTimerRef,
@@ -745,6 +745,7 @@ export const ReviewView: React.FC<ViewProps & { stuckNudgeDelayMs?: number }> = 
         onCloseGradeAdjust={() => setGradeAdjustModalOpen(false)}
         onConfirmEndRound={() => { setConfirmEndOpen(false); roundActions.handleEndRound(); }}
         onCancelEndRound={() => setConfirmEndOpen(false)}
+        onPauseRound={() => { setConfirmEndOpen(false); navigate('library'); }}
       />
     </Box>
   );
