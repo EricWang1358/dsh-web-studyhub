@@ -33,7 +33,6 @@ import {
   type ProviderDiscovery,
   type RawCallAnswer,
   type RawDesktopConfig,
-  type RunRequest,
 } from './desktop-deps.js';
 import {
   describeEnvDetection,
@@ -330,13 +329,23 @@ export async function createTuiHost(options: CreateTuiHostOptions = {}): Promise
   });
   const { store: configStore, getLastStored } = createOverlayStore(baseStore, envDetection);
 
-  // Every CLI probe / completion child is tied to this controller so dispose() kills them all.
+  // The host owns CLI probes and completions, including scans started from Settings.
   const lifetime = new AbortController();
   const baseRunner = options.runner ?? deps.createProcessRunner();
+  const cliRuns = new Set<ReturnType<ProcessRunner['run']>>();
   const runner: ProcessRunner = {
     ...baseRunner,
-    run: (request: RunRequest) =>
-      baseRunner.run({ ...request, signal: request.signal ? AbortSignal.any([request.signal, lifetime.signal]) : lifetime.signal }),
+    async run(request) {
+      lifetime.signal.throwIfAborted();
+      const signal = request.signal ? AbortSignal.any([request.signal, lifetime.signal]) : lifetime.signal;
+      const run = baseRunner.run({ ...request, signal });
+      cliRuns.add(run);
+      try {
+        return await run;
+      } finally {
+        cliRuns.delete(run);
+      }
+    },
   };
 
   const customPaths: Record<string, string> = { agy: '', codex: '' };
@@ -664,7 +673,7 @@ export async function createTuiHost(options: CreateTuiHostOptions = {}): Promise
     activeStreams.clear();
     stopUpstream();
     listeners.clear();
-    await autoProbe.catch(() => {});
+    await Promise.allSettled([autoProbe, ...cliRuns]);
     await desktop.dispose();
   })());
 
