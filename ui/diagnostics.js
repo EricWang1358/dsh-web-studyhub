@@ -129,7 +129,7 @@ export function errorDiagnosticText(error, context, state = {}) {
   const jobs = (Array.isArray(data?.jobs) ? data.jobs : []).slice(-DIAGNOSTIC_LIMITS.jobs)
     .filter(job => ACTION_JOB_TYPES.has(job?.type) && ACTION_JOB_STATUSES.has(job?.status));
   const summary = diagnosticText({
-    version: safeDiagnosticVersion(version), language: language === 'en' ? 'en' : 'zh',
+    version: safeDiagnosticVersion(version), language: ['en', 'zh'].includes(language) ? language : 'zh',
     page: typeof page === 'string' && pageOf(page) ? page : undefined, edition,
     data: { sources: data?.sources, decks: data?.decks, experimental: data?.experimental, jobs },
   });
