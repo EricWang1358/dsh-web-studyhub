@@ -52,6 +52,7 @@ export interface ReviewCardKeyContext {
   setClozeEditing: (v: boolean) => void;
   setCursorOpt: (updater: number | ((prev: number) => number)) => void;
   setSelectedIds: (updater: string[] | ((prev: string[]) => string[])) => void;
+  openQuestionTutor: () => void;
   openGuidedStudy: () => void;
   pushCurrentToPracticeStack: (originKind: 'source' | 'similar') => void;
   handleToggleFocus: () => Promise<void>;
@@ -143,7 +144,11 @@ export function handleReviewCardKey(input: string, key: Key, ctx: ReviewCardKeyC
     }
     return true;
   }
-  if (input === 't' || input === 'T') {
+  if (input === 't') {
+    if (run.mode !== 'exam') ctx.openQuestionTutor();
+    return true;
+  }
+  if (input === 'T') {
     ctx.openGuidedStudy();
     return true;
   }

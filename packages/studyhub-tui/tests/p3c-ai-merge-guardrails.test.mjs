@@ -946,11 +946,11 @@ describe('#1354 P3 AI merge guardrails (D7 + P3-c + note.qa.save)', () => {
     assert.equal(useTuiStore.getState().assistantOpen, false, 'L must not open AssistantPanel');
     assert.ok(!h.frame().includes('苏格拉底带学'), 'L must not open deleted TeachModal');
 
-    // Pressing t opens unified AssistantPanel Guided Study at stage='question' with queueVersion preserved
-    h.write('t');
+    // Pressing T opens guided steps at stage='question' with queueVersion preserved.
+    h.write('T');
     await new Promise((r) => setTimeout(r, 60));
     const st = useTuiStore.getState();
-    assert.equal(st.assistantOpen, true, 't must open unified AssistantPanel');
+    assert.equal(st.assistantOpen, true, 'T must open guided steps');
     assert.equal(st.assistantTab, 'guided', 't must switch to guided tab');
     assert.equal(st.assistantStage, 'question', 't must start at guided question stage (not retell)');
     assert.equal(st.assistantCardContext?.queueVersion, 3, 't must pass queueVersion for teach.start');
@@ -1028,10 +1028,10 @@ describe('#1354 P3 AI merge guardrails (D7 + P3-c + note.qa.save)', () => {
     t.after(() => hRv.cleanup());
     await hRv.waitFor((s) => s.includes('什么是死锁？'), 5000, 'grounded ReviewView ready');
     await new Promise((r) => setTimeout(r, 40));
-    hRv.write('t');
+    hRv.write('T');
     await new Promise((r) => setTimeout(r, 60));
     const afterT = useTuiStore.getState().assistantCardContext;
-    assert.equal(afterT?.answer, '循环等待', 't must preserve synced answer');
+    assert.equal(afterT?.answer, '循环等待', 'T must preserve synced answer');
     assert.equal(afterT?.explanation, '四个必要条件同时成立', 't must preserve synced explanation');
     assert.equal(afterT?.revealed, true, 't must preserve synced revealed flag');
     assert.equal(afterT?.citations?.[0]?.quote, 'Deadlock quote', 't must preserve synced citations');

@@ -57,7 +57,8 @@ export function featureShortcuts(lang: 'zh' | 'en'): ShortcutSection[] {
         { key: 'Space/Enter', label: t(lang, '翻开答案 / 提交选择', 'Reveal answer / submit') },
         { key: '0-5', label: t(lang, 'FSRS-6 六级记忆自评', 'FSRS-6 six-grade rating') },
         { key: 'h', label: t(lang, 'AI 帮我理解 / 讲解抽屉', 'AI Tutor / explanation drawer') },
-        { key: 't', label: t(lang, '苏格拉底带学 (常驻助手逐步引导)', 'Socratic Guided Study (assistant)') },
+        { key: 't', label: t(lang, '围绕本题接着问', 'Ask about this question') },
+        { key: 'T', label: t(lang, '分步带学 (常驻助手)', 'Guided steps (assistant)') },
         { key: 'F', label: t(lang, '费曼复述评估 (用自己的话讲一遍)', 'Feynman Retell (explain in own words)') },
         { key: '*', label: t(lang, '标记重点', 'Toggle focus') },
         { key: 'G', label: t(lang, 'AI 评分标准批改', 'AI rubric grade') },
@@ -280,7 +281,7 @@ export function buildInAppGuideLines(lang: UiLanguage, width: number, asciiMode 
           {
             heading: '3. Review Page, AI Drawer & Next-Step Instructions',
             bullets: [
-              'Bottom keys: [h] AI Tutor (reuses saved Q&As; [R] regenerates with AI call; [N] atomically saves to notes), [t] Guided Study (assistant Socratic steps; [S/Ctrl+N] skip), [F] Feynman Retell, [S] Similar, [*] Focus, [G] Rubric Grade, [P] Hands-on task self-report, [A] Answer Card, [W] Translate, [D] Card Tools, [Q] Queue, [E] Flag, [s] Skip, [u] Undo, [,/.] Prev/Next, [o] Source, [Esc] Back, [X] End Round.',
+              'Bottom keys: [t] Ask about this question, [T] Guided steps ([S/Ctrl+N] skip), [h] AI Tutor (reuses saved Q&As; [R] regenerates with an AI call; [N] saves to notes), [F] Feynman Retell, [S] Similar, [*] Focus, [G] Rubric Grade, [P] Hands-on task self-report, [A] Answer Card, [W] Translate, [D] Card Tools, [Q] Queue, [E] Flag, [s] Skip, [u] Undo, [,/.] Prev/Next, [o] Source, [Esc] Back, [X] End Round.',
               'After any AI tool result (Vocab, Retell, Answer Card, Similar), press [a] at the bottom bar to give custom follow-up instructions or pick quick presets [1-4], then [N] to atomically save to notes.',
               `FSRS-6 Rating [0-5]: ${grades}. A grade of 3 or higher passes. Misrated? Press [u] to undo.`,
             ],
@@ -317,7 +318,7 @@ export function buildInAppGuideLines(lang: UiLanguage, width: number, asciiMode 
           {
             heading: '三、刷题页工具、AI 抽屉、后续指令与自评 0-5',
             bullets: [
-              '底部键：[h]讲解(复用已存讲解，[R]重生成调用模型，[N]原子存进笔记) [t]带学(常驻助手苏格拉底逐步引导，[S/Ctrl+N]跳过) [F]费曼复述 [S]同类 [*]重点 [G]评分 [P]动手任务自报 [A]答题卡 [W]翻译 [D]工具 [Q]队列 [E]标记 [s]跳过 [u]撤销 [,/.]换题 [o]原文 [Esc]返回 [X]结束本轮。',
+              '底部键：[t]围绕本题接着问 [T]分步带学([S/Ctrl+N]跳过) [h]讲解(复用已存讲解，[R]重生成调用模型，[N]存进笔记) [F]费曼复述 [S]同类 [*]重点 [G]评分 [P]动手任务自报 [A]答题卡 [W]翻译 [D]工具 [Q]队列 [E]标记 [s]跳过 [u]撤销 [,/.]换题 [o]原文 [Esc]返回 [X]结束本轮。',
               'AI 结果页（生词提取/费曼复述/答题卡/同类题）底部统一按 [a] 自由下指令，或选 [1-4] 快捷项，回答后按 [N] 原子存进笔记。',
               `FSRS-6 自评 [0-5]：${grades}。3 分及以上算达标。选错马上按 [u] 撤销。`,
             ],

@@ -1725,7 +1725,7 @@ export const AssistantPanel = memo(function AssistantPanel({
   const chipRows = useMemo(() => packAssistantChips(chips, innerW), [chips, innerW]);
   // The tab strip and two input rows must fit even with guided/status chrome in a short dock.
   const fixedRows = 3 + Number(tab === 'guided') + Number(Boolean(lastFallback)) + Number(Boolean(execStatus));
-  const visibleChipRows = chipRows.slice(0, Math.max(0, bodyH - fixedRows - 1));
+  const visibleChipRows = chipRows.slice(0, Math.max(0, bodyH - fixedRows - 3));
   const scrollH = bodyH - fixedRows - visibleChipRows.length;
   const ell = asciiMode ? '...' : '…';
 
@@ -1820,6 +1820,7 @@ export const AssistantPanel = memo(function AssistantPanel({
         }
       }
     }
+    while (out.at(-1) === '') out.pop();
     return out;
   }, [innerW, modelReady, lang, turns, earlierTurnCount, showEarlier, busy, busyScope, turnScope, tab, stage, stream.text, theme, colorLevel]);
 

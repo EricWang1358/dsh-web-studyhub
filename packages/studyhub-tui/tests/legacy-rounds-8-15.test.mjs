@@ -1185,7 +1185,7 @@ describe('Round 11: Review Mastery, Guided Study, Exam Alignment & BookCrunch', 
       { timeoutMs: 8_000, label: 'Card answered before TeachModal' },
     );
 
-    tty.send('t');
+    tty.send('T');
     const teachOpen = await tty.waitFor(
       (s) =>
         (s.includes('苏格拉底带学') || s.includes('Socratic Teach')) &&

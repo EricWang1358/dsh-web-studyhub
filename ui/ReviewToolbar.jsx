@@ -4,6 +4,7 @@ import { Button, Menu } from "./components/index.js";
 import { ReadingSettingsDialog } from "./reading-settings/ReadingSettings.jsx";
 import { useStudyBusy } from "./study-context.jsx";
 import { roundAt } from "./review/round-words.js";
+import { QUESTION_TUTOR_LABEL } from "../lib/question-tutor-copy.js";
 
 const NEXT_HINT_ID = "review-next-hint";
 
@@ -14,7 +15,7 @@ const NEXT_HINT_ID = "review-next-hint";
  * (mark it, note, task, derive a prerequisite, term list, slay). `moreDefaultOpen` opens the menu at first render.
  * `onThumb('up' | 'down')` and `thumbVote` are the page's 评价: its ThumbFeedback keeps the vote and the keys; `thumbs` is that component (it draws only the tag tray).
  */
-export default function ReviewToolbar({ run, expanded, revealed, onToggleHelp, onAsk, onImprove, onImproveVoice, onDerive, onTermList, onSlay, onToggleFocus, onDeferUnstudiedPages, onNote, onTask, onReviewAction, thumbs, onThumb, thumbVote, enOn, enBusy, onToggleEn, autoTerms, autoTermsBusy, onToggleAutoTerms, assistMode, socraticOpen = false, markingTerms = false, onToggleMarkTerms, autopilot, onToggleAutopilot, selfGradeAdvance, onToggleSelfGradeAdvance, onUndo, autoAdvanceActive = false, autoAdvancePaused = false, autoAdvanceMs = 0, onSkip, onEndRound, moreDefaultOpen = false, resourceActions = [] }) {
+export default function ReviewToolbar({ run, expanded, revealed, onToggleHelp, onAsk, onQuestionTutor, onImprove, onImproveVoice, onDerive, onTermList, onSlay, onToggleFocus, onDeferUnstudiedPages, onNote, onTask, onReviewAction, thumbs, onThumb, thumbVote, enOn, enBusy, onToggleEn, autoTerms, autoTermsBusy, onToggleAutoTerms, assistMode, socraticOpen = false, markingTerms = false, onToggleMarkTerms, autopilot, onToggleAutopilot, selfGradeAdvance, onToggleSelfGradeAdvance, onUndo, autoAdvanceActive = false, autoAdvancePaused = false, autoAdvanceMs = 0, onSkip, onEndRound, moreDefaultOpen = false, resourceActions = [] }) {
   const busy = useStudyBusy();
   const [readingOpen, setReadingOpen] = React.useState(false);
   // Say why 下一题 is unavailable instead of leaving a dim button: an unanswered question waits for its answer (one whose AI grade is on its way is answered: the grade lands on it later, #1031); a pending step is still saving.
@@ -75,7 +76,9 @@ export default function ReviewToolbar({ run, expanded, revealed, onToggleHelp, o
         {!run.feedback && <Button variant="quiet" icon="help" className="tool-action sh-btn--tight" data-tour="review-hint" aria-expanded={!!expanded} onClick={onToggleHelp}>
           {(revealed ?? run.revealed) ? ui("讲解") : ui("提示")}
         </Button>}
-        <Button variant="quiet" icon="sparkle" className="tool-action tool-help sh-btn--tight" data-tour="review-help" data-usage="review.help" aria-expanded={assistMode === "ask" || !!socraticOpen} onClick={onAsk}>{ui("帮我弄懂")}</Button>
+        {onQuestionTutor && <Button variant="secondary" icon="sparkle" className="tool-action sh-btn--tight" data-usage="review.socratic"
+          aria-keyshortcuts="Shift+T" aria-expanded={socraticOpen} onClick={onQuestionTutor}>{ui(QUESTION_TUTOR_LABEL.zh)}</Button>}
+        <Button variant="quiet" icon={onQuestionTutor ? undefined : "sparkle"} className="tool-action tool-help sh-btn--tight" data-tour="review-help" data-usage="review.help" aria-expanded={assistMode === "ask"} onClick={onAsk}>{ui("帮我弄懂")}</Button>
         <Button variant="quiet" icon="edit" className="tool-action sh-btn--tight" data-tour="review-improve" data-usage="review.improve" aria-expanded={assistMode === "improve"} onClick={onImprove}>{ui("修题")}</Button>
         {thumbs}
       </div>

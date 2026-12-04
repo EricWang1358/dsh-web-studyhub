@@ -210,9 +210,12 @@ export const AppShell = memo(function AppShell({
   const dockActive = assistantOpen && !assistantFullscreen && !showLaunchpad;
   const dockSideBySide = dockActive && splitBasisW >= LAYOUT_BP.DOCK_SIDE_BY_SIDE;
   const dockW = dockSideBySide ? assistantDockWidth(columns - navW) : Math.max(20, columns - navW - 2);
-  const dockH = dockSideBySide ? bodyH : Math.max(8, Math.floor(bodyH * 0.42));
+  // Keep the review mounted in a short strip while the stacked assistant owns the keyboard.
+  // The passive dock still leaves the larger share of the screen to the page.
+  const focusStackedDock = dockActive && !dockSideBySide && assistantFocused;
+  const dockH = dockSideBySide ? bodyH : focusStackedDock ? Math.max(8, bodyH - 4) : Math.max(8, Math.floor(bodyH * 0.42));
   const contentW = dockSideBySide ? Math.max(24, columns - navW - dockW - 2) : fullContentW;
-  const contentH = dockActive && !dockSideBySide ? Math.max(6, bodyH - dockH) : bodyH;
+  const contentH = dockActive && !dockSideBySide ? Math.max(1, bodyH - dockH) : bodyH;
   useMouseClickInputFallback(true);
   useKeyDispatcherBridge(true);
 
