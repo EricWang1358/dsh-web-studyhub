@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 import { build } from 'esbuild';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { readAppSource } from './helpers/app-source.mjs';
+import { click, loadInteractiveUi, textOf, withBrowserGlobals } from './helpers/react-harness.mjs';
 
 /* 课程准备 on the library home: one component, the state from lib/course-setup.js. A full card while the course is being
    set up, one quiet line once the first questions exist or the course is in use, a one-time "done" note, nothing otherwise.
@@ -147,9 +147,124 @@ test('English renders without Han outside the course name, in the card, the line
 });
 
 test('the card is injected with its own stylesheet and App mounts it inside the library page, never in the way of the welcome page', async () => {
-  const [map, css] = await Promise.all(['StudyMap.jsx', 'setup-checklist.css'].map(async (name) => (await readFile(new URL(`../ui/${name}`, import.meta.url), 'utf8')).replace(/\r/g, ''))), app = await readAppSource();
-  assert.match(map, /<SetupChecklist\b/);
-  assert.match(app, /setupHandlers|setupOn/);
+  const appUi = await loadInteractiveUi(`
+    export { default as App } from './ui/App.jsx';
+    export { default as Generate } from './ui/Generate.jsx';
+    export { appearanceStore } from './ui/use-appearance.js';
+    export { setUiLanguage } from './ui/i18n.js';
+  `);
+  const { App, Generate, appearanceStore, setUiLanguage: setAppLanguage } = appUi.exports;
+  setAppLanguage('zh');
+
+  const mountApp = async (snapshotPatch, run) => {
+    const store = new Map();
+    const prevStorage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    const prevRaf = globalThis.requestAnimationFrame;
+    const prevCancelRaf = globalThis.cancelAnimationFrame;
+    const root = '/tmp/setup-checklist-app-test';
+    const snapshot = {
+      ...library({
+        root,
+        fingerprint: 'fp-setup-checklist',
+        revision: 1,
+        contexts: ['system', 'bank', 'study', 'materials', 'authoring', 'generation'],
+        runs: [],
+        jobs: [],
+        settings: {},
+      }),
+      ...snapshotPatch,
+      root,
+    };
+    const call = async (action) => {
+      if (action === 'binding.get') return { root, provider: '', model: '' };
+      if (action === 'snapshot') return snapshot;
+      if (action === 'usage.frequency.status') return { enabled: false, paused: false };
+      if (action === 'board.get') return { revision: 1, columns: [], cards: {} };
+      if (action === 'dailyPlan.get') return { date: '2026-10-03', tasks: [], budgetMinutes: 30 };
+      if (action === 'notebooks.list') return { notebooks: [] };
+      return {};
+    };
+
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: {
+        getItem: (key) => store.get(key) ?? null,
+        setItem: (key, value) => store.set(key, String(value)),
+        removeItem: (key) => store.delete(key),
+      },
+    });
+    globalThis.requestAnimationFrame = () => 0;
+    globalThis.cancelAnimationFrame = () => {};
+
+    try {
+      appearanceStore.update({ motion: 'reduced' });
+      await withBrowserGlobals(async () => {
+        const mounted = appUi.mount(() => appUi.React.createElement(App, { call, host: {} }));
+        try {
+          await mounted.flush(10);
+          await run(mounted);
+        } finally {
+          mounted.unmount();
+        }
+      });
+    } finally {
+      appearanceStore.reset();
+      if (prevStorage) Object.defineProperty(globalThis, 'localStorage', prevStorage);
+      else delete globalThis.localStorage;
+      if (prevRaf === undefined) delete globalThis.requestAnimationFrame;
+      else globalThis.requestAnimationFrame = prevRaf;
+      if (prevCancelRaf === undefined) delete globalThis.cancelAnimationFrame;
+      else globalThis.cancelAnimationFrame = prevCancelRaf;
+    }
+  };
+
+  // 1. Welcome / empty library and sample-only library (no own deck): SetupChecklist never mounts in the way of the welcome page
+  await mountApp({ focus: { mode: 'all', course: '', courses: [] }, courses: [], sources: [], decks: [], drafts: [], progress: {} }, async (mounted) => {
+    assert.ok(mounted.find((node) => node.type === 'section' && String(node.props?.className || '').includes('first-run-page')), 'empty library renders welcome first-run page');
+    assert.equal(mounted.find((node) => node.props && Object.hasOwn(node.props, 'data-setup-checklist')), null, 'empty welcome page never mounts SetupChecklist');
+  });
+  await mountApp({
+    sources: [note()],
+    decks: [{ id: 'sample-deck', title: '示例题组', course: COURSE, sample: true, count: 3, available: 3, archived: false }],
+    sample: { loaded: true, deckIds: ['sample-deck'] },
+    progress: {},
+  }, async (mounted) => {
+    const laterBtn = mounted.find((node) => node.type === 'button' && node.props?.['data-first-run'] === 'later');
+    assert.ok(laterBtn, 'sample-only welcome page offers 以后再说 to inspect the home');
+    await mounted.act(() => click(laterBtn));
+    await mounted.flush(8);
+    assert.ok(mounted.find((node) => node.type === 'div' && String(node.props?.className || '').includes('desk')), 'dismissing welcome reveals the home desk');
+    assert.equal(mounted.find((node) => node.props && Object.hasOwn(node.props, 'data-setup-checklist')), null, 'without an own deck, SetupChecklist never mounts even when materials exist on the home');
+  });
+
+  // 2. Library with own deck and incomplete course setup: mounts on library page and clicking a step triggers the real App action
+  const activeSetup = newCourseInUse();
+  await mountApp({
+    ...activeSetup,
+    courses: [{ id: 'course-1', name: COURSE }, { id: 'course-2', name: 'New course' }],
+  }, async (mounted) => {
+    const librarySection = mounted.find((node) => node.type === 'section' && String(node.props?.className || '').includes('library-page'));
+    assert.ok(librarySection, 'App renders library page');
+    const checklist = mounted.find((node) => node.props && Object.hasOwn(node.props, 'data-setup-checklist'), librarySection);
+    assert.ok(checklist, 'SetupChecklist mounts inside library page when own deck exists and course setup is incomplete');
+    assert.equal(checklist.props['data-mode'], 'full');
+
+    const deckStep = mounted.find((node) => node.type === 'li' && node.props?.['data-step'] === 'deck', checklist);
+    assert.ok(deckStep, 'checklist renders the pending deck generation step');
+    const actionBtn = mounted.find((node) => node.type === 'button' && textOf(node).includes('用这门课的资料出题'), deckStep);
+    assert.ok(actionBtn, 'deck step renders its primary action button');
+
+    await mounted.act(() => click(actionBtn));
+    await mounted.flush(10);
+
+    assert.ok(mounted.find((node) => node.props?.['data-usage-area'] === 'generate'), 'clicking the setup step button navigates App to 创建题组');
+    const generateEl = mounted.find((node) => node.type === Generate);
+    assert.ok(generateEl, 'Generate page renders after clicking the checklist step');
+    assert.equal(generateEl.props.gen.course, 'New course', 'setup handler pre-fills the course in Generate');
+    assert.deepEqual(generateEl.props.selectedSources, ['n1'], 'setup handler pre-selects the course materials');
+  });
+
+  const css = (await readFile(new URL('../ui/setup-checklist.css', import.meta.url), 'utf8')).replace(/\r/g, '');
   assert.match(css, /\.setup-card/);
   assert.match(css, /\.setup-chip/);
   assert.match(css, /@container study|@media/, 'it has a narrow layout');
