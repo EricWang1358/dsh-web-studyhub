@@ -5,6 +5,7 @@ import { elsewhereLabel } from './chapter-copy.js';
 
 /* At most this many other chapters are named under the bar; the rest are reached from those or the 目录. */
 const ELSEWHERE_SHOWN = 8;
+const isImeComposing = (event) => Boolean(event?.nativeEvent?.isComposing || event?.isComposing || event?.keyCode === 229);
 
 /**
  * Search inside the document: the count, next / previous (Enter, Shift+Enter) and Esc to close. The count is of the chapter on screen; `elsewhere`
@@ -12,6 +13,12 @@ const ELSEWHERE_SHOWN = 8;
  */
 export default function FindBar({ query, onQuery, total, index, onStep, onClose, inputRef, elsewhere = [], caseSensitive = false, onCaseSensitive }) {
   const onBarKeyDown = event => {
+    if (event.key === 'Escape' && !event.defaultPrevented && !isImeComposing(event)) {
+      event.preventDefault();
+      event.stopPropagation();
+      onClose();
+      return;
+    }
     if (onCaseSensitive && event.altKey && !event.ctrlKey && !event.metaKey && event.key.toLowerCase() === 'c') {
       event.preventDefault();
       event.stopPropagation();
@@ -20,10 +27,9 @@ export default function FindBar({ query, onQuery, total, index, onStep, onClose,
   };
   const onKeyDown = event => {
     if (event.key === 'Enter') { event.preventDefault(); onStep(event.shiftKey ? -1 : 1); }
-    else if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onClose(); }
   };
   const searching = !!query.trim();
-  return <div className="reader-find" role="search" onKeyDown={onBarKeyDown}>
+  return <div className="reader-find" role="search" aria-label={ui('在文中查找')} onKeyDown={onBarKeyDown}>
     <Icon name="search" size={16} className="reader-find__icon" />
     <input ref={inputRef} className="reader-find__input" type="search" value={query} autoComplete="off" spellCheck={false}
       placeholder={ui('在文中查找')} aria-label={ui('在文中查找')} onChange={event => onQuery(event.target.value)} onKeyDown={onKeyDown} />

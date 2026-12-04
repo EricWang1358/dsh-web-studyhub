@@ -321,6 +321,10 @@ test('with a kept AI outline: meters of every chapter, find across chapters, a c
   await page.getByRole('button', { name: '下一处' }).click();
   await waitChapter(page, chapterOf(UNIQUE_PAGE), 'the arrow to draw the chapter of the match');
   await until(async () => (await findCount(page)) === '1 / 1', 'the match counted there', { timeoutMs: 15000 });
+  // Focus is on 下一处 inside the find bar: the first Escape closes only the bar (#2041), the reader stays; the second closes the reader.
+  await page.keyboard.press('Escape');
+  await until(async () => !(await searchbox.count()), 'the find bar to close on Escape from 下一处');
+  assert.equal(await viewer.count(), 1, 'Escape from 下一处 closes the find bar only, not the reader');
   await closeReader();
 
   // F3: a citation, then 下一章: the quote is in a chapter not drawn, which is no failure to place it.

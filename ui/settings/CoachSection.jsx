@@ -1,4 +1,4 @@
-import React, { useId, useState } from 'react';
+import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import {
   LEARNER_BULLETS_MAX,
   LEARNER_BULLET_MAX_CHARS,
@@ -93,11 +93,77 @@ export function CoachSection({ data = null, profile, setProfile, onOpenRef = nul
   const [editingId, setEditingId] = useState('');
   const [editingText, setEditingText] = useState('');
   const summaryId = useId();
+  const prefsListRef = useRef(null);
+  const prefInputRef = useRef(null);
+  const editBulletInputRef = useRef(null);
+  const addBulletInputRef = useRef(null);
+  const bulletEditRefs = useRef(new Map());
+  const bulletDeleteRefs = useRef(new Map());
+  const refFor = (mapRef, id) => {
+    let entry = mapRef.current.get(id);
+    if (!entry) {
+      entry = { current: null };
+      mapRef.current.set(id, entry);
+    }
+    return entry;
+  };
+  const pendingFocusRef = useRef(null);
+  const rafRef = useRef(0);
+  const [, setFocusTick] = useState(0);
   const { setConsent, setGoal, setPreferences, addBullet, updateBullet, removeBullet } = coachActions({
     act, call, setProfile, memoryRevision: profile.memoryRevision,
   });
   const preferences = Array.isArray(profile.preferences) ? profile.preferences : [];
   const bullets = Array.isArray(profile.bullets) ? profile.bullets : [];
+  const cancelPendingRaf = useCallback(() => {
+    if (rafRef.current && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(rafRef.current);
+    }
+    rafRef.current = 0;
+  }, []);
+  useEffect(() => cancelPendingRaf, [cancelPendingRaf]);
+  const scheduleFocus = useCallback((fn) => {
+    cancelPendingRaf();
+    if (typeof requestAnimationFrame === 'function') {
+      rafRef.current = requestAnimationFrame(() => {
+        rafRef.current = 0;
+        fn();
+      });
+    } else {
+      fn();
+    }
+  }, [cancelPendingRaf]);
+  useEffect(() => {
+    if (busy) return;
+    const pending = pendingFocusRef.current;
+    if (!pending) return;
+    pendingFocusRef.current = null;
+    if (pending.type === 'pref-chip') {
+      scheduleFocus(() => {
+        const buttons = preferences.length > 0 ? prefsListRef.current?.querySelectorAll?.('.sh-chip__remove') : null;
+        const target = buttons?.length
+          ? buttons[Math.min(pending.index, buttons.length - 1)]
+          : prefInputRef.current;
+        (target || prefInputRef.current)?.focus?.({ preventScroll: true });
+      });
+      return;
+    }
+    scheduleFocus(() => {
+      const aliveBullets = new Set(bullets.map(b => b.id));
+      if (pending.type === 'edit-bullet') {
+        editBulletInputRef.current?.focus?.({ preventScroll: true });
+      } else if (pending.type === 'bullet-edit') {
+        const target = aliveBullets.has(pending.id) ? bulletEditRefs.current.get(pending.id)?.current : null;
+        (target || addBulletInputRef.current)?.focus?.({ preventScroll: true });
+      } else if (pending.type === 'bullet-action') {
+        const editTarget = aliveBullets.has(pending.id) ? bulletEditRefs.current.get(pending.id)?.current : null;
+        const delTarget = aliveBullets.has(pending.id) ? bulletDeleteRefs.current.get(pending.id)?.current : null;
+        (editTarget || delTarget || addBulletInputRef.current)?.focus?.({ preventScroll: true });
+      } else if (pending.type === 'add-bullet') {
+        addBulletInputRef.current?.focus?.({ preventScroll: true });
+      }
+    });
+  });
   const trimmedDraft = draftPref.replace(/\s+/g, ' ').trim();
   const atMax = preferences.length >= LEARNER_PREFERENCES_MAX;
   const trimmedBullet = draftBullet.replace(/\s+/g, ' ').trim();
@@ -118,17 +184,27 @@ export function CoachSection({ data = null, profile, setProfile, onOpenRef = nul
     setPrefHint('');
     setPreferences([...preferences, trimmedDraft], () => setDraftPref(''));
   };
-  const removePref = (item) => setPreferences(preferences.filter(entry => entry !== item));
+  const removePref = (item) => {
+    const idx = preferences.indexOf(item);
+    setPreferences(preferences.filter(entry => entry !== item), () => {
+      pendingFocusRef.current = { type: 'pref-chip', index: Math.max(0, idx) };
+      setFocusTick(tick => tick + 1);
+    });
+  };
   const addUserBullet = () => {
     if (!trimmedBullet || atBulletMax || busy) return;
     const activeCourse = typeof data?.focus?.course === 'string' && data.focus.course.trim() ? data.focus.course.trim() : undefined;
     addBullet({ text: trimmedBullet, ...(activeCourse ? { course: activeCourse } : {}), source: 'user', refs: [] }, () => setDraftBullet(''));
   };
   const selectBullet = (bullet) => {
+    pendingFocusRef.current = { type: 'edit-bullet' };
     setEditingId(bullet.id);
     setEditingText(bullet.text || '');
   };
-  const cancelEdit = () => {
+  const cancelEdit = ({ restoreFocus = true } = {}) => {
+    if (restoreFocus && editingId) {
+      pendingFocusRef.current = { type: 'bullet-edit', id: editingId };
+    }
     setEditingId('');
     setEditingText('');
   };
@@ -138,7 +214,20 @@ export function CoachSection({ data = null, profile, setProfile, onOpenRef = nul
   };
   const deleteBullet = (id) => {
     if (busy) return;
-    removeBullet(id, () => { if (editingId === id) cancelEdit(); });
+    const idx = bullets.findIndex(b => b.id === id);
+    const adjacentIds = [];
+    if (idx >= 0) {
+      if (idx + 1 < bullets.length) adjacentIds.push(bullets[idx + 1].id);
+      if (idx - 1 >= 0) adjacentIds.push(bullets[idx - 1].id);
+    }
+    removeBullet(id, (next) => {
+      if (editingId === id) cancelEdit({ restoreFocus: false });
+      const nextBullets = Array.isArray(next?.bullets) ? next.bullets : [];
+      const targetId = adjacentIds.find(cid => nextBullets.some(b => b.id === cid)) || nextBullets[0]?.id || '';
+      pendingFocusRef.current = targetId
+        ? { type: 'bullet-action', id: targetId }
+        : { type: 'add-bullet' };
+    });
   };
   const availableIdeas = PREFERENCE_IDEAS.filter(idea => !preferences.includes(idea) && !preferences.includes(ui(idea))).map(idea => ui(idea));
   const summary = profile.summary || '';
@@ -165,7 +254,7 @@ export function CoachSection({ data = null, profile, setProfile, onOpenRef = nul
         {({ id, describedBy }) => (
           <div className="coach-prefs">
             {preferences.length > 0 && (
-              <div className="coach-prefs__list" role="list" aria-label={ui('已保存的学习偏好')}>
+              <div ref={prefsListRef} className="coach-prefs__list" role="list" aria-label={ui('已保存的学习偏好')}>
                 {preferences.map(item => (
                   <Chip key={item} role="listitem" size="sm" removeLabel={uiFormat('移除「{0}」', [item])}
                     onRemove={busy ? undefined : () => removePref(item)}>{item}</Chip>
@@ -173,7 +262,7 @@ export function CoachSection({ data = null, profile, setProfile, onOpenRef = nul
               </div>
             )}
             <div className="coach-prefs__entry">
-              <TextInput id={id} className="learner-pref-input" aria-describedby={describedBy} value={draftPref} maxLength={LEARNER_PREFERENCE_MAX_CHARS}
+              <TextInput ref={prefInputRef} id={id} className="learner-pref-input" aria-describedby={describedBy} value={draftPref} maxLength={LEARNER_PREFERENCE_MAX_CHARS}
                 disabled={busy || atMax} placeholder={ui('例如：先给直觉例子再推导、用伪代码对比边界…')}
                 onChange={event => { setDraftPref(event.target.value); if (prefHint) setPrefHint(''); }}
                 onKeyDown={event => { if (isImeComposing(event)) return; if (event.key === 'Enter') { event.preventDefault(); submitPref(); } }} />
@@ -207,16 +296,16 @@ export function CoachSection({ data = null, profile, setProfile, onOpenRef = nul
                 <li key={bullet.id} className="coach-bullet" data-bullet-id={bullet.id} data-bullet-source={bullet.source}>
                   {editing ? (
                     <div className="coach-bullet__editor">
-                      <TextInput className="coach-bullet-input" aria-label={ui('编辑')} value={editingText} maxLength={LEARNER_BULLET_MAX_CHARS}
+                      <TextInput ref={editBulletInputRef} className="coach-bullet-input" aria-label={ui('编辑')} value={editingText} maxLength={LEARNER_BULLET_MAX_CHARS}
                         disabled={busy} onChange={event => setEditingText(event.target.value)}
                         onKeyDown={event => {
                           if (isImeComposing(event)) return;
                           if (event.key === 'Enter') { event.preventDefault(); saveBullet(); }
-                          if (event.key === 'Escape') { event.preventDefault(); cancelEdit(); }
+                          if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); cancelEdit(); }
                         }} />
                       <div className="coach-bullet__actions">
                         <Button variant="primary" size="sm" lock={busy} disabled={!trimmedEdit} onClick={saveBullet}>{ui('保存')}</Button>
-                        <Button variant="quiet" size="sm" lock={busy} onClick={cancelEdit}>{ui('取消')}</Button>
+                        <Button variant="quiet" size="sm" lock={busy} onClick={() => cancelEdit()}>{ui('取消')}</Button>
                       </div>
                     </div>
                   ) : (
@@ -240,8 +329,10 @@ export function CoachSection({ data = null, profile, setProfile, onOpenRef = nul
                         </div>
                       </div>
                       <div className="coach-bullet__actions">
-                        <Button variant="quiet" size="sm" lock={busy} onClick={() => selectBullet(bullet)}>{ui('编辑')}</Button>
-                        <Button variant="quiet" size="sm" lock={busy} onClick={() => deleteBullet(bullet.id)}>{ui('删除')}</Button>
+                        <Button ref={refFor(bulletEditRefs, bullet.id)}
+                          variant="quiet" size="sm" lock={busy} onClick={() => selectBullet(bullet)}>{ui('编辑')}</Button>
+                        <Button ref={refFor(bulletDeleteRefs, bullet.id)}
+                          variant="quiet" size="sm" lock={busy} onClick={() => deleteBullet(bullet.id)}>{ui('删除')}</Button>
                       </div>
                     </>
                   )}
@@ -260,7 +351,7 @@ export function CoachSection({ data = null, profile, setProfile, onOpenRef = nul
           <Hint>{ui('还没有画像：做完一轮后，陪学会根据表现写一段简短摘要。')}</Hint>
         )}
         <div className="coach-bullets__entry">
-          <TextInput className="coach-bullet-input" aria-label={ui('新增画像要点')} value={draftBullet} maxLength={LEARNER_BULLET_MAX_CHARS}
+          <TextInput ref={addBulletInputRef} className="coach-bullet-input" aria-label={ui('新增画像要点')} value={draftBullet} maxLength={LEARNER_BULLET_MAX_CHARS}
             disabled={busy || atBulletMax} placeholder={ui('补充一条易错规律或学习注意点…')}
             onChange={event => setDraftBullet(event.target.value)}
             onKeyDown={event => { if (isImeComposing(event)) return; if (event.key === 'Enter') { event.preventDefault(); addUserBullet(); } }} />

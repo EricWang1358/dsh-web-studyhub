@@ -1,5 +1,5 @@
 import { ui, uiFormat } from '../i18n.js';
-import React, { useId, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import Markdown from '../Markdown.jsx';
 import { Button, Dialog, Icon, IconButton, InlineMessage, SegmentedControl } from '../components/index.js';
 import { CHECKLIST_MAX_ITEMS, CHECKLIST_MAX_TEXT, checklistProgress, dueState, isMeaningfulTitle, isMemoCard, labelHue } from '../../lib/board-model.js';
@@ -58,6 +58,37 @@ export default function CardEditor({ card, board, baseRevision, library, today, 
   const [choice, setChoice] = useState(null);
   const [practiceAttempted, setPracticeAttempted] = useState(false);
   const titleField = useRef(null);
+  const dueInputRef = useRef(null);
+  const plannedDateInputRef = useRef(null);
+  const labelInputRef = useRef(null);
+  const labelRemoveRefs = useRef(new Map());
+  const addItemInputRef = useRef(null);
+  const itemRemoveRefs = useRef(new Map());
+  const refFor = (mapRef, key) => {
+    let entry = mapRef.current.get(key);
+    if (!entry) {
+      entry = { current: null };
+      mapRef.current.set(key, entry);
+    }
+    return entry;
+  };
+  const pendingFocusRef = useRef(null);
+
+  useEffect(() => {
+    const pending = pendingFocusRef.current;
+    if (!pending) return;
+    pendingFocusRef.current = null;
+    if (pending.type === 'due') dueInputRef.current?.focus?.();
+    else if (pending.type === 'plannedDate') plannedDateInputRef.current?.focus?.();
+    else if (pending.type === 'label-remove') {
+      const target = draft.labels.includes(pending.key) ? labelRemoveRefs.current.get(pending.key)?.current : null;
+      (target || labelInputRef.current)?.focus?.();
+    } else if (pending.type === 'label-input') labelInputRef.current?.focus?.();
+    else if (pending.type === 'item-remove') {
+      const target = draft.checklist.some((item) => item.id === pending.key) ? itemRemoveRefs.current.get(pending.key)?.current : null;
+      (target || addItemInputRef.current)?.focus?.();
+    } else if (pending.type === 'item-input') addItemInputRef.current?.focus?.();
+  });
   const stale = board.revision !== base;
   const latest = board.cards[card.id];
   const set = (patch) => setDraft((current) => ({ ...current, ...patch }));
@@ -154,8 +185,8 @@ export default function CardEditor({ card, board, baseRevision, library, today, 
           <div className="board-field">
             <span>{ui('截止日期')}</span>
             <div className="board-editor__due">
-              <input className="board-input" type="date" aria-label={ui('截止日期')} value={draft.due} onChange={(event) => set({ due: event.target.value })} />
-              {draft.due && <IconButton icon="close" size="sm" label={ui('清除截止日期')} onClick={() => set({ due: '' })} />}
+              <input ref={dueInputRef} className="board-input" type="date" aria-label={ui('截止日期')} value={draft.due} onChange={(event) => set({ due: event.target.value })} />
+              {draft.due && <IconButton icon="close" size="sm" label={ui('清除截止日期')} onClick={() => { pendingFocusRef.current = { type: 'due' }; set({ due: '' }); }} />}
               {state && <span className={`board-due is-${state.kind}`}><Icon className="sh-icon--inline" name="calendar" />{dueText(state)}</span>}
             </div>
           </div>
@@ -163,9 +194,9 @@ export default function CardEditor({ card, board, baseRevision, library, today, 
           <div className="board-field">
             <span>{ui('排在哪天')}</span>
             <div className="board-editor__due">
-              <input className="board-input" type="date" aria-label={ui('排在哪天')} value={draft.plannedDate} onChange={(event) => set({ plannedDate: event.target.value })} />
+              <input ref={plannedDateInputRef} className="board-input" type="date" aria-label={ui('排在哪天')} value={draft.plannedDate} onChange={(event) => set({ plannedDate: event.target.value })} />
               {today && draft.plannedDate !== today && <Button variant="quiet" size="sm" onClick={() => set({ plannedDate: today })}>{ui('排到今天')}</Button>}
-              {draft.plannedDate && <IconButton icon="close" size="sm" label={ui('取消排期')} onClick={() => set({ plannedDate: '' })} />}
+              {draft.plannedDate && <IconButton icon="close" size="sm" label={ui('取消排期')} onClick={() => { pendingFocusRef.current = { type: 'plannedDate' }; set({ plannedDate: '' }); }} />}
               <span className="board-editor__subhint">{ui('只排在哪天做，不改截止日期')}</span>
             </div>
           </div>
@@ -173,9 +204,16 @@ export default function CardEditor({ card, board, baseRevision, library, today, 
           <div className="board-field">
             <span>{ui('标签')}</span>
             <div className="board-editor__labels">
-              {draft.labels.map((label) => <span key={label} className={`board-chip board-hue-${labelHue(label)}`}>{label}
-                <Button variant="surface" className="board-chip__remove" aria-label={uiFormat('移除标签 {0}', [label])} onClick={() => set({ labels: draft.labels.filter((entry) => entry !== label) })}><Icon name="close" size={12} /></Button></span>)}
-              <input className="board-input" value={labelInput} maxLength={60} placeholder={ui('添加标签')} aria-label={ui('添加标签')} onChange={(event) => setLabelInput(event.target.value)}
+              {draft.labels.map((label, index) => <span key={label} className={`board-chip board-hue-${labelHue(label)}`}>{label}
+                <Button ref={refFor(labelRemoveRefs, label)}
+                  variant="surface" className="board-chip__remove" aria-label={uiFormat('移除标签 {0}', [label])}
+                  onClick={() => {
+                    const nextLabels = draft.labels.filter((entry) => entry !== label);
+                    const nextTarget = nextLabels[index] ?? nextLabels[index - 1] ?? '';
+                    pendingFocusRef.current = nextTarget ? { type: 'label-remove', key: nextTarget } : { type: 'label-input' };
+                    set({ labels: nextLabels });
+                  }}><Icon name="close" size={12} /></Button></span>)}
+              <input ref={labelInputRef} className="board-input" value={labelInput} maxLength={60} placeholder={ui('添加标签')} aria-label={ui('添加标签')} onChange={(event) => setLabelInput(event.target.value)}
                 onKeyDown={(event) => { if ((event.key === 'Enter' || event.key === ',') && !event.nativeEvent?.isComposing) { event.preventDefault(); addLabel(labelInput); } }}
                 onBlur={() => addLabel(labelInput)} />
             </div>
@@ -196,11 +234,18 @@ export default function CardEditor({ card, board, baseRevision, library, today, 
                   onClick={() => set({ checklist: draft.checklist.map((entry, at) => at === index ? { ...entry, done: !entry.done } : entry) })}><Icon name="check" size={14} strokeWidth={2.4} /></Button>
                 <input className="board-input" value={item.text} maxLength={CHECKLIST_MAX_TEXT} aria-label={uiFormat('子项 {0}', [index + 1])}
                   onChange={(event) => set({ checklist: draft.checklist.map((entry, at) => at === index ? { ...entry, text: event.target.value } : entry) })} />
-                <IconButton icon="close" size="sm" label={uiFormat('删除子项：{0}', [item.text])} onClick={() => set({ checklist: draft.checklist.filter((_, at) => at !== index) })} />
+                <IconButton ref={refFor(itemRemoveRefs, item.id)}
+                  icon="close" size="sm" label={uiFormat('删除子项：{0}', [item.text])}
+                  onClick={() => {
+                    const nextChecklist = draft.checklist.filter((_, at) => at !== index);
+                    const nextItem = nextChecklist[index] || nextChecklist[index - 1] || null;
+                    pendingFocusRef.current = nextItem ? { type: 'item-remove', key: nextItem.id } : { type: 'item-input' };
+                    set({ checklist: nextChecklist });
+                  }} />
               </li>)}
             </ul>
             <div className="board-editor__additem">
-              <input className="board-input" value={itemInput} maxLength={CHECKLIST_MAX_TEXT} placeholder={ui('添加子项')} aria-label={ui('添加子项')} disabled={draft.checklist.length >= CHECKLIST_MAX_ITEMS}
+              <input ref={addItemInputRef} className="board-input" value={itemInput} maxLength={CHECKLIST_MAX_TEXT} placeholder={ui('添加子项')} aria-label={ui('添加子项')} disabled={draft.checklist.length >= CHECKLIST_MAX_ITEMS}
                 onChange={(event) => setItemInput(event.target.value)}
                 onKeyDown={(event) => { if (event.key === 'Enter' && !event.nativeEvent?.isComposing) { event.preventDefault(); addItem(); } }} />
               <Button variant="secondary" size="sm" icon="plus" disabled={!itemInput.trim() || draft.checklist.length >= CHECKLIST_MAX_ITEMS} onClick={addItem}>{ui('添加子项')}</Button>

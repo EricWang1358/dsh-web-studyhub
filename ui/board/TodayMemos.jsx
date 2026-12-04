@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ui, uiFormat } from '../i18n.js';
 import { formatDay } from '../format.js';
 import { Button, Icon, IconButton } from '../components/index.js';
@@ -51,20 +51,78 @@ export default function TodayMemos({
   const [savingEdit, setSavingEdit] = useState(false);
 
   const composerAreaRef = useRef(null);
+  const newTriggerRef = useRef(null);
+  const editAreaRef = useRef(null);
+  const editButtonRefs = useRef(new Map());
+  const refForEditButton = (id) => {
+    let entry = editButtonRefs.current.get(id);
+    if (!entry) {
+      entry = { current: null };
+      editButtonRefs.current.set(id, entry);
+    }
+    return entry;
+  };
+  const pendingFocusRef = useRef(null);
+  const rafRef = useRef(0);
 
   const memos = useMemo(
     () => selectTodayMemos(board, { today }),
     [board, today],
   );
 
+  const cancelPendingRaf = useCallback(() => {
+    if (rafRef.current && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(rafRef.current);
+    }
+    rafRef.current = 0;
+  }, []);
+
+  useEffect(() => cancelPendingRaf, [cancelPendingRaf]);
+
+  const scheduleFocus = useCallback((fn) => {
+    cancelPendingRaf();
+    if (typeof requestAnimationFrame === 'function') {
+      rafRef.current = requestAnimationFrame(() => {
+        rafRef.current = 0;
+        fn();
+      });
+    } else {
+      fn();
+    }
+  }, [cancelPendingRaf]);
+
+  useEffect(() => {
+    const pending = pendingFocusRef.current;
+    if (!pending) return;
+    pendingFocusRef.current = null;
+    scheduleFocus(() => {
+      if (pending.type === 'composer') {
+        composerAreaRef.current?.focus?.();
+      } else if (pending.type === 'new-trigger') {
+        newTriggerRef.current?.focus?.();
+      } else if (pending.type === 'edit-area') {
+        editAreaRef.current?.focus?.();
+      } else if (pending.type === 'memo-edit-btn') {
+        const aliveIds = new Set(memos.map((m) => m.id));
+        const direct = aliveIds.has(pending.id) ? editButtonRefs.current.get(pending.id)?.current : null;
+        const fallback = (pending.fallbackIds || [])
+          .filter((id) => aliveIds.has(id))
+          .map((id) => editButtonRefs.current.get(id)?.current)
+          .find(Boolean);
+        (direct || fallback || newTriggerRef.current)?.focus?.();
+      }
+    });
+  });
+
   const openComposer = () => {
     if (readOnly) return;
     setEditingId('');
+    pendingFocusRef.current = { type: 'composer' };
     setComposing(true);
-    requestAnimationFrame(() => composerAreaRef.current?.focus());
   };
 
   const closeComposer = () => {
+    pendingFocusRef.current = { type: 'new-trigger' };
     setComposing(false);
     setDraftText('');
     setDraftDate('');
@@ -91,9 +149,21 @@ export default function TodayMemos({
 
   const startEdit = (memo) => {
     setComposing(false);
+    pendingFocusRef.current = { type: 'edit-area' };
     setEditingId(memo.id);
     setEditText(memoBody(memo));
     setEditDate(memo.plannedDate || '');
+  };
+
+  const closeEdit = (memoId) => {
+    const idx = memos.findIndex((item) => item.id === memoId);
+    const fallbackIds = [];
+    if (idx >= 0) {
+      if (idx + 1 < memos.length) fallbackIds.push(memos[idx + 1].id);
+      if (idx - 1 >= 0) fallbackIds.push(memos[idx - 1].id);
+    }
+    pendingFocusRef.current = { type: 'memo-edit-btn', id: memoId, fallbackIds };
+    setEditingId('');
   };
 
   const editParts = splitMemoDraft(editText);
@@ -109,7 +179,7 @@ export default function TodayMemos({
         note: editParts.note,
         plannedDate: editDate || '',
       });
-      if (ok) setEditingId('');
+      if (ok) closeEdit(memo.id);
     } finally {
       setSavingEdit(false);
     }
@@ -124,6 +194,7 @@ export default function TodayMemos({
         </div>
         {!readOnly && (
           <Button
+            ref={newTriggerRef}
             variant="quiet"
             size="sm"
             icon="plus"
@@ -149,6 +220,7 @@ export default function TodayMemos({
             onKeyDown={(event) => {
               if (event.nativeEvent?.isComposing || event.isComposing || event.keyCode === 229) return;
               if (event.key === 'Escape') {
+                event.preventDefault();
                 event.stopPropagation();
                 closeComposer();
               } else if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
@@ -212,6 +284,7 @@ export default function TodayMemos({
                 {isEditing ? (
                   <form className="board-memos__form board-memo__edit" onSubmit={(event) => submitEdit(event, memo)}>
                     <textarea
+                      ref={editAreaRef}
                       rows={3}
                       maxLength={5000}
                       className="board-input board-memos__textarea"
@@ -221,8 +294,9 @@ export default function TodayMemos({
                       onKeyDown={(event) => {
                         if (event.nativeEvent?.isComposing || event.isComposing || event.keyCode === 229) return;
                         if (event.key === 'Escape') {
+                          event.preventDefault();
                           event.stopPropagation();
-                          setEditingId('');
+                          closeEdit(memo.id);
                         } else if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
                           event.preventDefault();
                           submitEdit(event, memo);
@@ -249,7 +323,7 @@ export default function TodayMemos({
                       <Button type="submit" variant="primary" size="sm" busy={savingEdit} disabled={savingEdit || !editValid}>
                         {ui('保存')}
                       </Button>
-                      <Button variant="quiet" size="sm" onClick={() => setEditingId('')}>
+                      <Button variant="quiet" size="sm" onClick={() => closeEdit(memo.id)}>
                         {ui('取消')}
                       </Button>
                     </div>
@@ -268,6 +342,7 @@ export default function TodayMemos({
                       {!readOnly && (
                         <div className="board-memo__actions">
                           <IconButton
+                            ref={refForEditButton(memo.id)}
                             icon={<Icon name="edit" size={14} />}
                             size="sm"
                             label={uiFormat('编辑备忘：{0}', [memo.title])}

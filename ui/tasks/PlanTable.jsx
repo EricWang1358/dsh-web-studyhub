@@ -90,13 +90,13 @@ export default function PlanTable({ contract, task }) {
   const listed = table.groups.length > 0, total = table.points + table.more;
   return (
     <div className="tc-plan" data-plan ref={root}>
-      <div className="tc-plan__goal" aria-label={ui('这次任务的目标')}>
+      <section className="tc-plan__goal" aria-label={ui('这次任务的目标')}>
         <p className="tc-plan__title">
           <Tooltip layer content={ui(EXPLAIN)}><span className="tc-plan__anchor" tabIndex={0}>{ui('目标与知识点')}</span></Tooltip>
           {total > 0 && <small>{uiFormat('{0} 个考点', [total])}</small>}
         </p>
         {lines.map((line) => <p key={line.key} data-goal={line.key}>{line.text}</p>)}
-      </div>
+      </section>
       {!listed && (
         <p className="tc-plan__wait" data-plan-wait={table.planning ? 'planning' : 'none'}>
           {table.planning ? ui('规划还在进行，考点清单出来后会列在这里。') : ui('这个任务没有记录考点清单（它可能是在有这项记录之前运行的）。')}
@@ -110,27 +110,29 @@ export default function PlanTable({ contract, task }) {
           <TextInput type="search" className="tc-plan__search" value={query} placeholder={ui('搜索考点')} aria-label={ui('搜索考点')} autoComplete="off" spellCheck={false} onChange={(event) => setQuery(event.target.value)} />
         </div>
       )}
-      {listed && (
+      {listed && shownGroups.length === 0 && <p className="tc-empty">{ui('没有符合的考点。')}</p>}
+      {listed && shownGroups.length > 0 && (
         <div className="tc-plan__list" role="table" aria-label={ui('这次任务的考点')} aria-rowcount={counts.all}>
           <div role="row" className="tc-plan__cols">
             <span role="columnheader">{ui('批次')}</span><span role="columnheader">{ui('知识点')}</span><span role="columnheader">{ui('来自')}</span><span role="columnheader">{ui('状态')}</span>
           </div>
-          {shownGroups.length === 0 && <p className="tc-empty" role="row">{ui('没有符合的考点。')}</p>}
           {shownGroups.map((group) => (
             <div role="rowgroup" key={group.key} data-group={group.key}>
               <div role="row" className="tc-plan__group">
-                <Tooltip layer content={ui('一批是交给模型的一次出题工作，同一批的考点一起写、一起审阅。这一批失败时，它的考点会一起没通过。')}><span tabIndex={0}>{groupTitle(group)}</span></Tooltip>
-                {group.range && <small>{group.range}</small>}
-                {groupShort(group) && <Tooltip layer content={ui('规划这一批时，模型给出的考点比需要的少，缺的考点不会出题。补题时会再规划。')}><small data-short tabIndex={0}>{groupShort(group)}</small></Tooltip>}
+                <div role="rowheader" aria-colspan={4} className="tc-plan__group-head">
+                  <Tooltip layer content={ui('一批是交给模型的一次出题工作，同一批的考点一起写、一起审阅。这一批失败时，它的考点会一起没通过。')}><span tabIndex={0}>{groupTitle(group)}</span></Tooltip>
+                  {group.range && <small>{group.range}</small>}
+                  {groupShort(group) && <Tooltip layer content={ui('规划这一批时，模型给出的考点比需要的少，缺的考点不会出题。补题时会再规划。')}><small data-short tabIndex={0}>{groupShort(group)}</small></Tooltip>}
+                </div>
               </div>
               {group.rows.map((row) => <PointRow key={row.key} row={row} canOpen={canOpen && !!row.source && here(row.source.sourceId)} onOpen={onOpen} />)}
             </div>
           ))}
-          {hiddenCount > 0 && (
-            <div className="tc-plan__more">
-              <Button variant="quiet" size="sm" onClick={() => setExpanded(true)}>{uiFormat('显示更多（还有 {0} 条）', [hiddenCount])}</Button>
-            </div>
-          )}
+        </div>
+      )}
+      {listed && hiddenCount > 0 && (
+        <div className="tc-plan__more">
+          <Button variant="quiet" size="sm" onClick={() => setExpanded(true)}>{uiFormat('显示更多（还有 {0} 条）', [hiddenCount])}</Button>
         </div>
       )}
     </div>

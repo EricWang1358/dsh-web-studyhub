@@ -34,7 +34,6 @@ export default function MineruSettings({ initialLocal = null, initialPlan = null
   const { call, host } = useStudy();
   const canChat = hasChatHost(host);
   const toast = useToast();
-  const baseUrlId = useId();
   const modeGroup = useId();
   const { local, settings, setSettings } = useMineruState({ call, initialLocal, initialSettings, enabled: typeof call === 'function' });
   const [mode, setMode] = useState(() => (initialSettings?.mode === 'cloud' ? 'cloud' : 'local'));
@@ -153,18 +152,20 @@ export default function MineruSettings({ initialLocal = null, initialPlan = null
           </Hint>}
 
           <form className="mineru-cloud__url-form" onSubmit={saveBaseUrl}>
-            <Field label={ui('接口地址（baseUrl）')} htmlFor={baseUrlId}
+            <Field label={ui('接口地址（baseUrl）')}
               hint={defaultUrl
                 ? uiFormat('留空使用 MinerU 官方地址（{0}）；也可填写兼容 MinerU API 的第三方 https:// 地址（本机上的服务也可用 http://127.0.0.1 或 http://localhost）。', [defaultUrl])
                 : ui('留空使用 MinerU 官方地址；也可填写兼容 MinerU API 的第三方 https:// 地址（本机上的服务也可用 http://127.0.0.1 或 http://localhost）。')}>
-              <div className="mineru-cloud__url-row">
-                <TextInput id={baseUrlId} className="mineru-cloud__url-input" type="url" value={baseUrlInput} disabled={savingUrl || !call}
-                  placeholder={defaultUrl}
-                  onChange={event => { setBaseUrlInput(event.target.value); if (error) setError(''); }} />
-                <Button type="button" variant="secondary" size="sm" busy={savingUrl} disabled={!call || !urlDirty} onClick={saveBaseUrl}>
-                  {ui('保存地址')}
-                </Button>
-              </div>
+              {({ id, describedBy }) => (
+                <div className="mineru-cloud__url-row">
+                  <TextInput id={id} aria-describedby={describedBy} className="mineru-cloud__url-input" type="url" value={baseUrlInput} disabled={savingUrl || !call}
+                    placeholder={defaultUrl}
+                    onChange={event => { setBaseUrlInput(event.target.value); if (error) setError(''); }} />
+                  <Button type="button" variant="secondary" size="sm" busy={savingUrl} disabled={!call || !urlDirty} onClick={saveBaseUrl}>
+                    {ui('保存地址')}
+                  </Button>
+                </div>
+              )}
             </Field>
           </form>
 
