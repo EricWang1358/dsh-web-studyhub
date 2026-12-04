@@ -42,12 +42,22 @@ export async function deadSymbols(root, scope = () => true) {
     return [base, `${base}.js`, `${base}.mjs`, `${base}.jsx`, `${base}/index.js`].find(candidate => known.has(candidate)) ?? null;
   };
   const importedBy = new Map(), namespace = new Set();
+  const destructuredKeys = body => body.split(',').map(part => part.trim().split(/[:=]/)[0].trim()).filter(name => /^[\w$]+$/.test(name));
   for (const file of files) {
-    for (const match of (await readFile(join(root, file), 'utf8')).matchAll(IMPORT)) {
+    const source = await readFile(join(root, file), 'utf8');
+    for (const match of source.matchAll(IMPORT)) {
       const imported = target(file, match[4] ?? match[5] ?? match[7] ?? ''); if (!imported) continue;
       const add = name => (importedBy.get(`${imported}#${name}`) ?? importedBy.set(`${imported}#${name}`, new Set()).get(`${imported}#${name}`)).add(file);
       if (match[1]) add('default');
-      if (match[3] || match[5] || (match[7] && !match[6])) namespace.add(imported);
+      if (match[5]) {
+        const before = source.slice(Math.max(0, match.index - 160), match.index);
+        const after = source.slice(match.index + match[0].length, match.index + match[0].length + 160);
+        const thenDestruct = /^\s*\.\s*then\(\s*(?:async\s*)?\(\s*\{([^}]+)\}\s*\)/.exec(after);
+        const memberAccess = /\(\s*await\s*$/.test(before) && /^\s*\)\s*\.\s*([\w$]+)/.exec(after);
+        if (thenDestruct) for (const name of destructuredKeys(thenDestruct[1])) add(name);
+        else if (memberAccess) add(memberAccess[1]);
+        else namespace.add(imported);
+      } else if (match[3] || (match[7] && !match[6])) namespace.add(imported);
       for (const group of [match[2], match[6]]) for (const part of group ? group.split(',') : []) { const name = part.trim().split(/\s+as\s+/)[0].trim(); if (name) add(name); }
     }
   }

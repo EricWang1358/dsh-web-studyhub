@@ -60,7 +60,7 @@ test('cold import of builtins.js and service.js stays under module budget and sk
   `);
 
   assert.equal(result.domainCount, fullContextIds.length);
-  assert.equal(result.opCount, 550);
+  assert.equal(result.opCount, 551);
   assert.equal(result.hasSnapshot, true);
   assert.equal(result.hasReviewStart, true);
   assert.ok(result.loadedCount <= 390, `expected <= 390 loaded modules on unified cold boot, got ${result.loadedCount}`);
@@ -170,7 +170,7 @@ test('synchronous describe/capabilities/hasAction expose full contract before an
   for (const action of [
     'snapshot', 'settings', 'review.start', 'review.answer', 'review.undo',
     'draft.import', 'draft.publish', 'bank.deck.get', 'bank.cards.list', 'bank.decks.list',
-    'card.find', 'source.find', 'materials.document.import', 'materials.selection.ask',
+    'card.find', 'source.find', 'materials.document.import', 'materials.document.applyVisualSlides', 'materials.selection.ask',
     'generation.selection.start', 'generation.courseOutline.build', 'generation.companion.build',
     'generation.courseOrganize.start', 'course.organize.start', 'note.qa.save', 'coach.practice',
     'oral.start', 'workflow.teaching.start', 'audio.import', 'job.status',
