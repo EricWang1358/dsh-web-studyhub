@@ -60,7 +60,7 @@ test('cold import of builtins.js and service.js stays under module budget and sk
   `);
 
   assert.equal(result.domainCount, fullContextIds.length);
-  assert.equal(result.opCount, 551);
+  assert.equal(result.opCount, 552);
   assert.equal(result.hasSnapshot, true);
   assert.equal(result.hasReviewStart, true);
   assert.ok(result.loadedCount <= 390, `expected <= 390 loaded modules on unified cold boot, got ${result.loadedCount}`);
