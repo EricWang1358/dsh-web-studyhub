@@ -19,7 +19,7 @@ const spring = workflow('spring-platform.yml');
 
 const gateStep = verify.jobs.verify.steps.find(step => step.name === 'Lint and every test shard passed');
 const passingPullRequest = {
-  EVENT: 'pull_request', LINT: 'success', TEST: 'success', TEST_WIN: 'skipped', WIN_SMOKE: 'success', TUI_TEST: 'success',
+  EVENT: 'pull_request', SCOPE: 'success', TUI_ONLY: 'false', LINT: 'success', TEST: 'success', TEST_WIN: 'skipped', WIN_SMOKE: 'success', TUI_TEST: 'success',
   TUI_WIN_SMOKE: 'success', BROWSER: 'success', SPRING: 'success', SPRING_REQUIRED: 'false',
 };
 
@@ -52,6 +52,25 @@ test('the main-product jobs, the Linux browser job included, still block verify'
   assert.notEqual(runStep(gateStep.run, { ...mainPush, TEST_WIN: 'failure' }).code, 0);
 });
 
+test('TUI-only verify requires TUI checks and accepts only the intended skips', { skip: noBash }, () => {
+  const scoped = {
+    ...passingPullRequest, TUI_ONLY: 'true', TEST: 'skipped', WIN_SMOKE: 'skipped', BROWSER: 'skipped', SPRING: 'skipped', SPRING_REQUIRED: '',
+  };
+  const green = runStep(gateStep.run, scoped);
+  assert.equal(green.code, 0, green.out);
+  for (const job of ['SCOPE', 'LINT', 'TUI_TEST', 'TUI_WIN_SMOKE']) {
+    for (const status of ['failure', 'cancelled', 'skipped']) {
+      assert.notEqual(runStep(gateStep.run, { ...scoped, [job]: status }).code, 0, `${job}: ${status}`);
+    }
+  }
+  for (const job of ['TEST', 'TEST_WIN', 'WIN_SMOKE', 'BROWSER', 'SPRING']) {
+    assert.notEqual(runStep(gateStep.run, { ...scoped, [job]: 'failure' }).code, 0, job);
+  }
+  assert.notEqual(runStep(gateStep.run, { ...scoped, EVENT: 'push' }).code, 0, 'pushes cannot use the TUI-only route');
+  assert.notEqual(runStep(gateStep.run, { ...passingPullRequest, TUI_ONLY: '' }).code, 0, 'a missing decision cannot pass');
+  assert.notEqual(runStep(gateStep.run, { ...scoped, TUI_ONLY: 'false' }).code, 0, 'skips cannot pass full verification');
+});
+
 test('the workflow wall time, queueing included, is reported and never fails verify', { skip: noBash }, t => {
   const step = verify.jobs.verify.steps.find(candidate => candidate.name?.startsWith('Measure workflow wall time'));
   const dir = mkdtempSync(join(tmpdir(), 'studyhub-wall-time-'));
@@ -81,9 +100,8 @@ test('the workflow wall time, queueing included, is reported and never fails ver
   assert.match(unreadable.out, /::warning title=Workflow wall time::/);
 });
 
-test('the Spring change detector says build for anything Spring ships with, and blocking only for Spring itself', { skip: noBash }, t => {
-  const step = spring.jobs.inputs.steps.find(candidate => candidate.id === 'changes');
-  const repo = mkdtempSync(join(tmpdir(), 'studyhub-spring-changes-'));
+function changeRepo(t) {
+  const repo = mkdtempSync(join(tmpdir(), 'studyhub-ci-changes-'));
   t.after(() => rmSync(repo, { recursive: true, force: true, maxRetries: 3 }));
   const git = (...args) => {
     const result = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'core.autocrlf=false', ...args], { cwd: repo, encoding: 'utf8' });
@@ -95,6 +113,60 @@ test('the Spring change detector says build for anything Spring ships with, and 
     writeFileSync(join(repo, file), text);
   };
   git('init', '-q');
+  const runChanges = (step, env) => {
+    const output = join(repo, '.git', 'workflow-output');
+    writeFileSync(output, '');
+    const result = runStep(step.run, { ...env, GITHUB_OUTPUT: output }, repo);
+    assert.equal(result.code, 0, result.out);
+    return Object.fromEntries(readFileSync(output, 'utf8').trim().split(/\r?\n/).map(line => line.split('=')));
+  };
+  return { git, put, runChanges };
+}
+
+test('the TUI-only route requires changes entirely inside the TUI package in the tested merge tree', { skip: noBash }, t => {
+  const step = verify.jobs.scope.steps.find(candidate => candidate.id === 'changes');
+  const { git, put, runChanges } = changeRepo(t);
+  const tui = 'packages/studyhub-tui/src/app.tsx';
+  const shared = 'packages/studyhub-desktop/adapter.mjs';
+  const workflowFile = '.github/workflows/verify.yml';
+  const similarPath = 'packages/studyhub-tui-other/readme.md';
+  for (const file of [tui, shared, workflowFile, similarPath]) put(file, 'v1\n');
+  git('add', '-A');
+  git('commit', '-qm', 'base');
+  const base = git('rev-parse', 'HEAD');
+  const detect = (event = 'pull_request', baseSha = base) => runChanges(step, { EVENT: event, BASE: baseSha }).tui_only;
+  const merge = change => {
+    git('checkout', '-q', '-B', 'topic', base);
+    change();
+    git('add', '-A');
+    git('commit', '-qm', 'topic', '--allow-empty');
+    git('checkout', '-q', '--detach', base);
+    git('merge', '-q', '--no-ff', '--no-edit', 'topic');
+  };
+
+  merge(() => put(tui, 'v2\n'));
+  assert.equal(detect(), 'true');
+  assert.equal(detect('push'), 'false');
+  assert.equal(detect('pull_request', ''), 'false');
+  assert.equal(detect('pull_request', git('rev-parse', 'HEAD^2')), 'false', 'a different parent cannot define the scope');
+  merge(() => git('rm', tui));
+  assert.equal(detect(), 'true', 'deleting a TUI file is still TUI-only');
+  for (const other of [shared, workflowFile, similarPath]) {
+    merge(() => {
+      put(tui, 'v2\n');
+      put(other, 'v2\n');
+    });
+    assert.equal(detect(), 'false', other);
+  }
+  merge(() => git('mv', shared, 'packages/studyhub-tui/src/adapter.mjs'));
+  assert.equal(detect(), 'false', 'a move into TUI also changes its origin outside TUI');
+  merge(() => {});
+  assert.equal(detect(), 'false', 'an empty merge tree diff runs full verification');
+});
+
+test('the Spring change detector says build for anything Spring ships with, and blocking only for Spring itself', { skip: noBash }, t => {
+  const step = spring.jobs.inputs.steps.find(candidate => candidate.id === 'changes');
+  const { git, put, runChanges } = changeRepo(t);
   for (const file of ['packages/studyhub-spring/pom.xml', '.github/workflows/spring-platform.yml', 'lib/service.js', 'docs/notes.md']) put(file, 'v1\n');
   git('add', '-A');
   git('commit', '-q', '-m', 'base');
@@ -105,12 +177,7 @@ test('the Spring change detector says build for anything Spring ships with, and 
       put(file, 'v2\n');
       git('commit', '-q', '-am', `change ${file}`);
     }
-    const output = join(repo, '..', `${repo.split(/[\\/]/).pop()}-output`);
-    writeFileSync(output, '');
-    t.after(() => rmSync(output, { force: true }));
-    const result = runStep(step.run, { BASE: baseSha, GITHUB_OUTPUT: output }, repo);
-    assert.equal(result.code, 0, result.out);
-    return Object.fromEntries(readFileSync(output, 'utf8').trim().split(/\r?\n/).map(line => line.split('=')));
+    return runChanges(step, { BASE: baseSha });
   };
 
   assert.deepEqual(detect('packages/studyhub-spring/pom.xml'), { build: 'true', required: 'true' });

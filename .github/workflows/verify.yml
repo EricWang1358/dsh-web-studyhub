@@ -14,13 +14,45 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      tui_only: ${{ steps.changes.outputs.tui_only }}
+    steps:
+      - uses: actions/checkout@v4
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 2
+      - id: changes
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          tui_only=false
+          # Compare the tested merge tree to its base. Count both sides of moves across the TUI boundary.
+          if [[ "$EVENT" == pull_request && -n "$BASE" ]] &&
+              [[ "$(git rev-parse --verify HEAD^1)" == "$BASE" ]] &&
+              git diff --quiet --no-renames "$BASE" HEAD -- . ':(top,exclude)packages/studyhub-tui/**' &&
+              changed=$(git diff --name-only --no-renames "$BASE" HEAD -- packages/studyhub-tui/) &&
+              [[ -n "$changed" ]]; then
+            tui_only=true
+          fi
+          echo "tui_only=$tui_only" >> "$GITHUB_OUTPUT"
+          echo "TUI-only pull request: $tui_only"
+
   browser:
+    needs: scope
+    if: needs.scope.outputs.tui_only == 'false'
     uses: ./.github/workflows/browser-smoke.yml
   spring:
+    needs: scope
+    if: needs.scope.outputs.tui_only == 'false'
     uses: ./.github/workflows/spring-platform.yml
 
   # Lint and the bundle do not depend on the system, so they run once (they used to run on both systems, one after the other with the tests).
   lint:
+    needs: scope
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -32,9 +64,11 @@ jobs:
           node-version: 22
           cache: npm
       - name: Report test quality audit diff against baseline (advisory)
+        if: needs.scope.outputs.tui_only == 'false'
         continue-on-error: true
         run: node scripts/test-audit.mjs --compare-baseline=docs/test-audit-baseline.json --annotations
       - name: Report documentation path and command drift (advisory)
+        if: needs.scope.outputs.tui_only == 'false'
         continue-on-error: true
         run: node scripts/doc-drift.mjs --annotations
       - name: Reject newly introduced low-signal assertions
@@ -64,15 +98,20 @@ jobs:
           path: packages/studyhub-tui/dist
           key: tui-dist-${{ runner.os }}-${{ hashFiles('packages/studyhub-tui/src/**', 'packages/studyhub-tui/package.json', 'packages/studyhub-tui/scripts/build.mjs') }}
       - run: npm run lint
+        if: needs.scope.outputs.tui_only == 'false'
       - run: npm run typecheck
+        if: needs.scope.outputs.tui_only == 'false'
       - run: npm --prefix packages/studyhub-tui run lint
       - run: npm --prefix packages/studyhub-tui run typecheck
       - run: npm run build
+        if: needs.scope.outputs.tui_only == 'false'
       - run: npm run tui:build
 
-  # PRs cover every root test on Linux plus platform-specific Windows smoke. Main also runs the full suite on Windows.
+  # Full PR verification runs every root test on Linux plus Windows smoke. Main also runs the full suite on Windows.
   # tests/test-runner-shards.test.mjs checks that the shards below are 1..N for each system.
   test:
+    needs: scope
+    if: needs.scope.outputs.tui_only == 'false'
     name: test (${{ matrix.os }} ${{ matrix.shard }}/${{ matrix.shards }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
@@ -175,7 +214,8 @@ jobs:
 
   # On pull requests, one Windows VM verifies Windows-specific store renames, process/CLI spawning, loopback audio, and test-runner locking/batching.
   windows-smoke:
-    if: github.event_name == 'pull_request'
+    needs: scope
+    if: github.event_name == 'pull_request' && needs.scope.outputs.tui_only == 'false'
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
@@ -274,7 +314,7 @@ jobs:
   # The one result to look at (and to require, if a branch ever needs a required check): green only when lint and every active test job are green.
   verify:
     if: always()
-    needs: [lint, test, test-windows, windows-smoke, tui-test, tui-windows-smoke, browser, spring]
+    needs: [scope, lint, test, test-windows, windows-smoke, tui-test, tui-windows-smoke, browser, spring]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     permissions:
@@ -287,6 +327,8 @@ jobs:
           # StudyHub Spring is a beta experiment: its result blocks only a change to Spring itself (spring-platform.yml decides which).
           SPRING_REQUIRED: ${{ needs.spring.outputs.required }}
           EVENT: ${{ github.event_name }}
+          SCOPE: ${{ needs.scope.result }}
+          TUI_ONLY: ${{ needs.scope.outputs.tui_only }}
           LINT: ${{ needs.lint.result }}
           TEST: ${{ needs.test.result }}
           TEST_WIN: ${{ needs['test-windows'].result }}
@@ -294,14 +336,28 @@ jobs:
           TUI_TEST: ${{ needs['tui-test'].result }}
           TUI_WIN_SMOKE: ${{ needs['tui-windows-smoke'].result }}
         run: |
+          echo "scope: $SCOPE (TUI-only pull request: ${TUI_ONLY:-unknown})"
           echo "lint: $LINT, linux shards: $TEST, windows shards: $TEST_WIN, windows-smoke: $WIN_SMOKE, tui-test: $TUI_TEST, tui-windows-smoke: $TUI_WIN_SMOKE, browser: $BROWSER, spring: $SPRING (blocking: ${SPRING_REQUIRED:-unknown})"
+          test "$SCOPE" = success
           test "$LINT" = success
-          test "$TEST" = success
           test "$TUI_TEST" = success
+          if [ "$EVENT" = pull_request ]; then
+            test "$TUI_WIN_SMOKE" = success
+          fi
+          if [ "$TUI_ONLY" = true ]; then
+            test "$EVENT" = pull_request
+            test "$TEST" = skipped
+            test "$WIN_SMOKE" = skipped
+            test "$TEST_WIN" = skipped
+            test "$BROWSER" = skipped
+            test "$SPRING" = skipped
+            exit 0
+          fi
+          test "$TUI_ONLY" = false
+          test "$TEST" = success
           test "$BROWSER" = success
           if [ "$EVENT" = pull_request ]; then
             test "$WIN_SMOKE" = success
-            test "$TUI_WIN_SMOKE" = success
           else
             test "$TEST_WIN" = success
           fi
