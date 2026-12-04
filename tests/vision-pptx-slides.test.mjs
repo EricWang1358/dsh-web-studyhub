@@ -407,15 +407,15 @@ function build36SlideVisualDeck() {
 
 function createVisionAndGenerationModel(visualGroundTruth, { trackUsage = false } = {}) {
   let serial = 0;
-  let visionCalls = 0;
+  const visionPages = [];
   const complete = async (rawSystem, prompt, context = {}) => {
     // Multimodal vision-slide call
     if (Array.isArray(context?.images) && context.images.length > 0) {
-      visionCalls += 1;
       const pageMatch = /第\s*(\d+)\s*页|Slide\s+(\d+)/i.exec(prompt);
       const page = Number(pageMatch?.[1] || pageMatch?.[2]);
       const truth = visualGroundTruth.get(page);
       assert.ok(truth, `vision call requested unexpected slide ${page}`);
+      visionPages.push(page);
       if (trackUsage) {
         // Simulate real vision provider token billing through the active usage sink
         const { reportUsage } = await import('../lib/usage-scope.js');
@@ -534,8 +534,148 @@ function createVisionAndGenerationModel(visualGroundTruth, { trackUsage = false 
     throw new Error(`unexpected model call: ${system.slice(0, 60)}`);
   };
 
-  return { complete, getVisionCalls: () => visionCalls };
+  return { complete, getVisionCalls: () => visionPages.length, getVisionPages: () => [...visionPages] };
 }
+
+test('visual PPTX generation keeps a text-only page and an image-bearing page inside their respective selections', async () => {
+  const { bytes, visualGroundTruth } = build36SlideVisualDeck();
+  const root = await mkdtemp(join(tmpdir(), 'vision-ppt-scope-'));
+  try {
+    const mock = createVisionAndGenerationModel(visualGroundTruth);
+    const service = new StudyService(root, { complete: mock.complete, supportsImages: true });
+    const imported = await service.call('materials.document.import', {
+      dataBase64: bytes.toString('base64'), filename: 'dsp-36p.pptx', format: 'pptx',
+    });
+
+    const generate = async page => {
+      const selected = imported.document.sources.find(source => source.document.page === page);
+      assert.ok(selected);
+      const started = await service.call('generate', {
+        sourceIds: [selected.id], count: 1, kind: 'quiz',
+        performance: { concurrency: 2, batchSize: 5, fillRounds: 0, strategy: 'staged' },
+      });
+      const job = await waitForJob(service, started.jobId);
+      assert.equal(job.status, 'complete', job.error);
+      const state = await service.store.read();
+      const draft = state.drafts.find(item => item.id === job.draftId);
+      const pages = new Map(state.sources.map(source => [source.id, source.document?.page]));
+      assert.deepEqual(job.sourceIds.map(id => pages.get(id)), [page]);
+      const citationPages = draft.cards.flatMap(card => card.citations.map(ref => pages.get(ref.sourceId)));
+      assert.ok(citationPages.length, 'the generated draft must contain citations');
+      assert.ok(citationPages.every(cited => cited === page), `selected page ${page}, cited pages ${citationPages}`);
+      return state;
+    };
+
+    const textOnly = await generate(36);
+    assert.deepEqual(mock.getVisionPages(), [], 'a text-only selection never reads other pages through vision');
+    assert.equal(textOnly.documents[0].currentRevision, imported.revision);
+
+    const imageSelected = await generate(13);
+    assert.deepEqual(mock.getVisionPages(), [13], 'only the selected sparse page goes to the model');
+    const document = imageSelected.documents[0];
+    const original = document.versions.find(version => version.revision === imported.revision);
+    const active = document.versions.find(version => version.revision === document.currentRevision);
+    assert.notEqual(active.revision, original.revision);
+    assert.deepEqual(active.attachment, original.attachment);
+    assert.deepEqual(active.skippedPages, original.skippedPages, 'whole-document omitted pages remain available for a future whole-document run');
+    const stateSources = new Map(imageSelected.sources.map(source => [source.id, source]));
+    const activeSources = active.sourceIds.map(id => stateSources.get(id));
+    assert.deepEqual(activeSources.filter(source => source.document.visualExtracted).map(source => source.document.page), [13]);
+    assert.deepEqual(activeSources.filter(source => source.document.page !== 13).map(source => source.text),
+      imported.document.sources.filter(source => source.document.page !== 13).map(source => source.text));
+
+    const oldPage = imported.document.sources.find(source => source.document.page === 13);
+    const historical = await service.call('generate', { sourceIds: [oldPage.id], count: 1, kind: 'quiz' });
+    const historicalJob = await waitForJob(service, historical.jobId);
+    assert.deepEqual(historicalJob.sourceIds, [oldPage.id]);
+    assert.deepEqual(mock.getVisionPages(), [13], 'a historical selection does not read the active attachment');
+    assert.equal((await service.store.read()).documents[0].currentRevision, active.revision);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('visual evidence in flight leaves a newer presentation revision intact', async () => {
+  const { bytes, visualGroundTruth } = build36SlideVisualDeck();
+  const replacement = buildRichPptx([
+    { shapes: [shape([apara('线性时不变系统同时满足叠加性与时不变性。')], { ph: 'body', id: 2 })] },
+  ]);
+  const root = await mkdtemp(join(tmpdir(), 'vision-ppt-refresh-'));
+  try {
+    const mock = createVisionAndGenerationModel(visualGroundTruth);
+    let refreshed, imported;
+    const service = new StudyService(root, { supportsImages: true, complete: async (system, prompt, context) => {
+      if (context?.images?.length && !refreshed) {
+        refreshed = await service.call('materials.document.import', {
+          documentId: imported.documentId, dataBase64: replacement.toString('base64'), filename: 'new.pptx', format: 'pptx',
+        });
+      }
+      return mock.complete(system, prompt, context);
+    } });
+    imported = await service.call('materials.document.import', {
+      dataBase64: bytes.toString('base64'), filename: 'old.pptx', format: 'pptx',
+    });
+    const source = imported.document.sources.find(item => item.document.page === 13);
+    const started = await service.call('generate', { sourceIds: [source.id], count: 1, kind: 'quiz' });
+    const job = await waitForJob(service, started.jobId);
+    assert.deepEqual(mock.getVisionPages(), [13]);
+    assert.ok(refreshed, 'the model callback replaced the original while vision was running');
+    const current = (await service.store.read()).documents[0];
+    assert.equal(current.currentRevision, refreshed.revision);
+    assert.equal(current.versions.length, 2, 'the stale OCR result must not create a revision');
+    assert.deepEqual(job.sourceIds, [source.id]);
+    assert.equal(job.vision?.reason, 'revision-changed');
+    assert.deepEqual(job.vision?.extractedPages, []);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('visual slides past the cap are reported with their ranges and never sent to the model', async () => {
+  const { bytes, visualGroundTruth } = build36SlideVisualDeck();
+  const mock = createVisionAndGenerationModel(visualGroundTruth);
+  const result = await enrichVisualSlides({
+    pptxBytes: bytes, supportsImages: true, askVision: mock.complete, language: 'en', thresholds: { maxSlidesPerRun: 2 },
+  });
+  assert.deepEqual(mock.getVisionPages(), [1, 2]);
+  assert.deepEqual(result.report.detectedPages, Array.from({ length: 22 }, (_, index) => index + 1));
+  assert.deepEqual(result.report.limitedPages, result.report.detectedPages.slice(2));
+  assert.equal(result.report.status, 'partial');
+  assert.equal(result.report.reason, 'slide-limit');
+  assert.match(result.report.warnings.join(' '), /limited to 2 slides per document.*Slides 3–22 were skipped/);
+});
+
+test('one readable PPTX page is a page selection until explicitly submitted as the whole document', async () => {
+  const { visualGroundTruth } = build36SlideVisualDeck();
+  const bytes = buildRichPptx([
+    { pics: [{ media: 'formula.png', cx: 9500000, cy: 5200000 }] },
+    { shapes: [shape([apara('线性时不变系统同时满足叠加性与时不变性。叠加性指输入信号的线性组合对应输出信号的相同线性组合；时不变性指输入延迟任意时间时，输出仅发生相同延迟而不改变波形。')], { ph: 'body', id: 2 })] },
+  ], { media: { 'formula.png': TINY_PNG } });
+  const root = await mkdtemp(join(tmpdir(), 'vision-ppt-whole-'));
+  try {
+    const mock = createVisionAndGenerationModel(visualGroundTruth);
+    const service = new StudyService(root, { complete: mock.complete, supportsImages: true });
+    const imported = await service.call('materials.document.import', {
+      dataBase64: bytes.toString('base64'), filename: 'one-readable.pptx', format: 'pptx',
+    });
+    assert.equal(imported.sourceIds.length, 1);
+    assert.deepEqual(imported.skippedPages, [1]);
+    const request = { sourceIds: imported.sourceIds, count: 1, kind: 'quiz',
+      performance: { concurrency: 2, batchSize: 5, fillRounds: 0, strategy: 'staged' } };
+    const started = await service.call('generate', request);
+    const pageOnly = await waitForJob(service, started.jobId);
+    assert.equal(pageOnly.status, 'complete', pageOnly.error);
+    assert.deepEqual(mock.getVisionPages(), []);
+    assert.deepEqual(pageOnly.sourceIds, imported.sourceIds);
+    const whole = await service.call('generate', { ...request, wholeVisualDocumentIds: [imported.documentId] });
+    const wholeJob = await waitForJob(service, whole.jobId);
+    assert.equal(wholeJob.status, 'complete', wholeJob.error);
+    assert.deepEqual(mock.getVisionPages(), [1]);
+    assert.equal(wholeJob.sourceIds.length, 2);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
 
 test('36-slide (>60% visual/formula) PPTX end-to-end: before (degraded warning) vs after (vision channel + LaTeX + strict citations + usage)', async () => {
   const { bytes, visualGroundTruth, totalPages } = build36SlideVisualDeck();
@@ -560,6 +700,7 @@ test('36-slide (>60% visual/formula) PPTX end-to-end: before (degraded warning) 
 
     const started = await service.call('generate', {
       sourceIds: imported.sourceIds,
+      wholeVisualDocumentIds: [imported.documentId],
       kind: 'quiz',
       coverageLevel: 'standard',
       autoComplete: true,
@@ -601,6 +742,7 @@ test('36-slide (>60% visual/formula) PPTX end-to-end: before (degraded warning) 
 
     const started = await service.call('generate', {
       sourceIds: imported.sourceIds,
+      wholeVisualDocumentIds: [imported.documentId],
       kind: 'quiz',
       coverageLevel: 'standard',
       autoComplete: true,

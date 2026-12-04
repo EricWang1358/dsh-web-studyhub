@@ -9,8 +9,8 @@ import { generationRequest } from './generate-form.js';
  * (a plan of several rounds: generationStartedNotice), start the next deck from a clean form (P27) and hand the job to `then`. `act` is the app's
  * single-flight action; it returns its promise.
  */
-export function startGeneration({ act, notify, setGen, data, gen, course, sourceIds, then }) {
-  return act('generate', generationRequest(gen, { course, sourceIds }), (job) => {
+export function startGeneration({ act, notify, setGen, data, gen, course, sourceIds, wholeVisualDocumentIds, then }) {
+  return act('generate', generationRequest(gen, { course, sourceIds, wholeVisualDocumentIds }), (job) => {
     const notice = generationStartedNotice(job);
     if (notice) notify(notice);
     setGen((current) => freshGeneration(current, data?.settings?.generation));

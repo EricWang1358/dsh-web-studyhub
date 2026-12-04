@@ -104,6 +104,17 @@ export default function Generate({
     () => selectedSources.filter((id) => activeSourceIds.has(id)),
     [selectedSources, activeSourceIds],
   );
+  // Keep the intent with the form across navigation. A replacement from another entry point has its own selection array.
+  const wholeVisualDocumentIds = gen.wholeVisualSelection?.sourceIds === selectedSources ? gen.wholeVisualSelection.documentIds : [];
+  const editWholeDocuments = (sourceIds, { include = [], exclude = [], clear = false } = {}) => {
+    const documentIds = clear ? [] : [...new Set([...wholeVisualDocumentIds.filter(id => !exclude.includes(id)), ...include])];
+    if (!documentIds.length && !gen.wholeVisualSelection) return;
+    setGen((current) => ({ ...current, wholeVisualSelection: documentIds.length ? { sourceIds, documentIds } : undefined }));
+  };
+  const replaceSelectedSources = (sourceIds) => {
+    setSelectedSources(sourceIds);
+    editWholeDocuments(sourceIds, { clear: true });
+  };
   // Prune archived/deleted source IDs whenever the snapshot's sources list refreshes (without racing a just-imported selection before refresh lands).
   const prevSourcesRef = React.useRef(data.sources);
   React.useEffect(() => {
@@ -167,7 +178,7 @@ export default function Generate({
   const [customChoice, setCustomChoice] = React.useState(null);
   const [rulesDirty, setRulesDirty] = React.useState(false);
   // The steps' buttons: 只出这一步 narrows the selection to the step and goes back to the ordinary form with the step's own count.
-  const narrowToStep = (step) => { setSelectedSources(step.sourceIds); setGen({ ...gen, customCount: String(step.count), ...(step.focus ? { focus: step.focus } : {}) }); setChosenMode(MODES.single); };
+  const narrowToStep = (step) => { replaceSelectedSources(step.sourceIds); setGen((current) => ({ ...current, customCount: String(step.count), ...(step.focus ? { focus: step.focus } : {}) })); setChosenMode(MODES.single); };
   const focusBox = React.useRef(null);
   React.useEffect(() => {
     const box = focusBox.current;
@@ -219,7 +230,7 @@ export default function Generate({
     if (pathMode) { if (model.ready && !busy && !path.queueing && path.included.length && !referenceState.reason) path.queue(); return; }
     if (!model.ready || busy || !validSelectedSources.length || advice.blocked || referenceState.reason || invalidQuota) return;
     // Land where the progress card is (P26).
-    startGeneration({ act, notify, setGen, data, gen, course: generationCourse, sourceIds: validSelectedSources,
+    startGeneration({ act, notify, setGen, data, gen, course: generationCourse, sourceIds: validSelectedSources, wholeVisualDocumentIds,
       then: (job) => (onStarted ? onStarted(job) : setPage("library")) });
   }
   // The case form opens with the materials ticked on this tab (its own selection when it comes from the reader): the learner already chose them, and the form says so.
@@ -297,7 +308,8 @@ export default function Generate({
               {openingStands(opening, validSelectedSources) && <p className="generate-opening muted" data-opening-reason>{openingLine(opening.reason)}</p>}
               {/* One row per document with its pages on demand; counts are in documents (WP3, P18). */}
               {/* 添加资料 under the list is the one way to add material from here (the shared import dialog, WP3); the index line shares its line. */}
-              <SourcePicker sources={evidenceSources} selected={validSelectedSources} onChange={setSelectedSources} indexCoverage={indexCoverage} indexPending={indexStatus === 'loading'}
+              <SourcePicker sources={evidenceSources} selected={validSelectedSources} onChange={setSelectedSources} onWholeDocumentChange={editWholeDocuments}
+                indexCoverage={indexCoverage} indexPending={indexStatus === 'loading'}
                 courses={data.focus?.courses} scope={sourceScope} onScopeChange={setSourceScope}
                 materialFolders={data.materialFolders ?? data.settings?.materialFolders} modelReady={model.ready}
                 disabled={busy} onAdd={openImport}
@@ -308,7 +320,7 @@ export default function Generate({
                 card={advice.tooBig && !retrievalReady(retrieval) ? <LargeDocumentCard reason="selection" detail={{ chars: advice.chars }} retrieval={retrieval} onOpenSettings={openLargeDocumentSettings}
                   runnable courses={data.focus?.courses} defaultCourse={generationCourse} /> : null}>
                 {pathMode && <GenerationPath path={path} disabled={busy || !model.ready || !!referenceState.reason} onSettings={openSettings} onUseStep={narrowToStep} />}
-                {retrievalMode && <RetrievalPanel advice={advice} sourceIds={validSelectedSources} focus={gen.focus} course={generationCourse} onApply={setSelectedSources} disabled={busy} />}
+                {retrievalMode && <RetrievalPanel advice={advice} sourceIds={validSelectedSources} focus={gen.focus} course={generationCourse} onApply={replaceSelectedSources} disabled={busy} />}
               </TooBigChoice>}
             </fieldset>
             <fieldset className="generate-form" data-tour="generate-options">

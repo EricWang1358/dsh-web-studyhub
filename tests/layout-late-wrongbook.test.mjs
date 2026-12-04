@@ -100,6 +100,12 @@ test('recommendations arriving late move nothing and switch nothing (mistakes pa
       assert.ok(cls <= 0.05, `${width}px: CLS ${cls}`);
       assert.equal(rowResizes, 0);
     }
+    const english = await wrongBookScenario({ browser, running, width: 320, lang: 'en', theme: 'light' });
+    assert.deepEqual(english.errors, []);
+    assert.ok(english.before.recs && english.after.recs, 'the recommendation bar is present before and after the request');
+    t.diagnostic(`wrongbook 320px en: recommendations height ${english.before.recs.height} → ${english.after.recs.height}, CLS ${english.cls}`);
+    assert.ok(Math.abs(english.after.recs.height - english.before.recs.height) <= 1, 'English recommendation text wrapping does not resize the bar');
+    assert.equal(english.after.selected, english.before.selected, 'the learner keeps their practice mode');
   } finally { await browser.close(); await running.close(); await rm(dist, { recursive: true, force: true }); }
 });
 

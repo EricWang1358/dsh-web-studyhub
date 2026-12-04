@@ -1,1 +1,0 @@
-- **桌面版 OpenAI API 模式 `lowest`/`highest` 推理强度映射与 400 安全回退（#1943）。** OpenAI 兼容 API 模式现复用 `lib/model-effort.js` 单源映射，将相对推理强度 `lowest` / `highest` 映射为 `low` / `high` 而不再静默丢弃，保留显式档位不变并支持 `default` 清空配置级档位；当接口返回 400 且列举 OpenAI 风格支持值（`Supported values are` / `must be one of`）时自动降级到最近可用档位并按接口/模型缓存，参数不支持报错继续安全丢弃 `reasoning_effort` 且不误判无关参数 400。未验证：连接真实第三方 OpenAI 兼容网关的线上实测。

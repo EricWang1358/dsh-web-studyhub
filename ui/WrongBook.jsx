@@ -39,6 +39,7 @@ import LazyWrongBookClearStamp from "./seal-press/LazyWrongBookClearStamp.jsx";
 
 // One page of this view holds ten pages of the service (which gives at most 100), so a filter sees every mistake of a normal library.
 const FETCH_LIMIT = 100;
+const RECOMMENDATION_LIMIT = 10;
 const PAGE_SIZE = 1000;
 const PAGE_FETCH_CONCURRENCY = 4;
 const DETAIL_FETCH_CONCURRENCY = 4;
@@ -958,6 +959,22 @@ export function wrongBookHeadline({ isHistory, counts, historyCount = 0, status 
   </>;
 }
 
+function RecommendationStatus({ count, loading, included }) {
+  const pending = ui("正在查找同类题…");
+  const empty = ui("题库里没有找到合适的同类题");
+  const inRound = amount => uiFormat("共 {0} 道，已在这一轮重练里", [amount]);
+  const available = amount => uiFormat("共 {0} 道，选「错题 + 同类题」来练", [amount]);
+  const text = count ? (included ? inRound(count) : available(count)) : (loading ? pending : empty);
+  const reserve = [pending, empty, inRound(RECOMMENDATION_LIMIT), available(RECOMMENDATION_LIMIT)];
+  return (
+    <div className="wb-recs-status-slot">
+      <span className="muted wb-recs-status" role="status">{text}</span>
+      {/* Let the longest message at this width size the row; only the current text is visible and announced. */}
+      {reserve.map(message => <span key={message} className="wb-recs-status-reserve" aria-hidden="true" data-message={message} />)}
+    </div>
+  );
+}
+
 export function WrongBookView({
   data, course, onCourse, showInactive, onShowInactive, items, counts, skills, view = "weak", onView, viewCounts, loading, err, page = 0, pageSize = PAGE_SIZE, hasMore, onReload, onPage,
   recs, recsLoading = false, coach, details = {}, onLoadDetail, onPractice, onPracticePrepared, onPracticeRecheck, onGenerate, onOpenSettings, onSettings,
@@ -1230,6 +1247,7 @@ export function WrongBookView({
     setOpenGroups((previous) => new Set(previous).add(group.key));
   };
   const recsShown = recsAll ? recItems : recItems.slice(0, RECS_PREVIEW);
+  const canFoldRecs = recItems.length > 0;
   // One folded line from the first paint, so the answer never inserts a block above the list (#206).
   const showRecs = !isHistory && total > 0 && (!!recs || recsLoading);
   const caseSkills = useMemo(() => isHistory ? [] : skills ?? rubricSkills(scopedAttempts), [isHistory, skills, scopedAttempts]);
@@ -1557,19 +1575,17 @@ export function WrongBookView({
             )}
 
             {showRecs && (
-              <section className={"wb-recs" + (recsOpen && recItems.length ? " is-open" : "")} aria-labelledby="wb-recs-title" data-tour="wrongbook-recs">
+              <section className={"wb-recs" + (recsOpen && canFoldRecs ? " is-open" : "")} aria-labelledby="wb-recs-title" data-tour="wrongbook-recs">
                 <div className="wb-recs-bar">
-                  {/* The fold arrow's place is kept while there is nothing to fold, so the title does not move when the answer arrives. */}
-                  {recItems.length > 0
-                    ? <DisclosureToggle open={recsOpen} onToggle={setRecsOpen} controls="wb-recs-body" label={foldLabel(recsOpen, ui("为你推荐"))} />
-                    : <span className="wb-recs-spacer" aria-hidden="true" />}
+                  {/* Reserve the disclosure button's real size, including its larger touch target in narrow layouts. */}
+                  <DisclosureToggle open={canFoldRecs && recsOpen} onToggle={setRecsOpen} controls={canFoldRecs ? "wb-recs-body" : undefined}
+                    label={foldLabel(recsOpen, ui("为你推荐"))} disabled={!canFoldRecs} aria-hidden={!canFoldRecs || undefined}
+                    className={canFoldRecs ? undefined : "wb-recs-toggle-placeholder"} />
                   <h2 id="wb-recs-title">{ui("为你推荐")}<span className="wb-free">{ui("不消耗模型")}</span></h2>
                   {/* What was found and how it is practised: the page's one start takes it when 「错题 + 同类题」 is the scope. */}
-                  <span className="muted wb-recs-status" role="status">{recItems.length === 0 ? (recsLoading ? ui("正在查找同类题…") : ui("题库里没有找到合适的同类题"))
-                    : picked === "similar" ? uiFormat("共 {0} 道，已在这一轮重练里", [recItems.length])
-                      : uiFormat("共 {0} 道，选「错题 + 同类题」来练", [recItems.length])}</span>
+                  <RecommendationStatus count={recItems.length} loading={recsLoading} included={picked === "similar"} />
                 </div>
-                {recsOpen && recItems.length > 0 && (
+                {recsOpen && canFoldRecs && (
                   <div id="wb-recs-body" className="wb-recs-body">
                     <p className="muted">{ui("题库里已有的相似题：同主题、引用同一页，或关键词相近；已排除你刚答对的。")}</p>
                     <ul className="wb-rec-list">
@@ -1972,7 +1988,7 @@ export default function WrongBook({ data, onPractice, onPracticePrepared, onPrac
         setDetails({});
       }
       // Similar questions are a bonus of the weak list: a library without the read just shows none.
-      if (viewTotal && answerView === "weak") call("wrongbook.recommend", { ...scope, limit: 10 })
+      if (viewTotal && answerView === "weak") call("wrongbook.recommend", { ...scope, limit: RECOMMENDATION_LIMIT })
         .then((found) => request === seq.current && setRecs({ key: storedKey, items: found?.items || [] }))
         .catch(() => request === seq.current && setRecs({ key: storedKey, items: [] }));
       else setRecs(null);

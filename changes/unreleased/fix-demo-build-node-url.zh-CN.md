@@ -1,1 +1,0 @@
-- **修复静态体验版构建失败。** `npm run build:demo` 现已为浏览器构建补齐 `node:url` 与 `pdf-lib` 桩实现，并在 `web-demo/` 中导出缺失的兼容符号（`fileURLToPath`、`pathToFileURL`、`loadPdfjs`、`LocalPdfDataFactory`、`PDFDocument`、`lstat`、`readdir`、`isStoreShared`），同时保持服务端专有 PDF 与存储依赖不进入体验版产物。未验证：在桌面浏览器中手动打开并点击检查重新构建的静态体验站。
