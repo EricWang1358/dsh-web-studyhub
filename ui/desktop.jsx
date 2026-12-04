@@ -132,7 +132,7 @@ function DesktopShell({ initialBoot = null, initialCrash = null, AppComponent = 
         cleanupLinks = installExternalLinkHandler(rpc);
         let studyCliPath, studyNodePath;
         try {
-          const cfg = await rpc('desktop.config.get', {});
+          const cfg = await rpc('desktop.config.get', { scan: false });
           if (active) syncDesktopConcurrency(cfg?.effective);
           if (typeof cfg?.studyCliPath === 'string' && cfg.studyCliPath.trim()) {
             studyCliPath = cfg.studyCliPath.trim();

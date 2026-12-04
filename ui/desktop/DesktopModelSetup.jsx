@@ -1,15 +1,21 @@
-import React, { useContext, useEffect, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { errorMessage, getUiLanguage, ui, uiFormat, useUiLanguage } from '../i18n.js';
 import { cliOpeningMessage } from '../agent-prompts/message.js';
 import { libraryRootOf } from '../app/library-root.js';
-import { Hint, InlineMessage } from '../components/index.js';
+import { Hint, InlineMessage, LoadingState } from '../components/index.js';
 import { useInjectCss } from '../shared.js';
 import { useLiveEffect } from '../use-async.js';
 import { AppContext } from '../app/app-context.js';
 import { syncDesktopConcurrency } from './ipc.js';
+import { IDLE_REFRESH, IDLE_SCAN, desktopModelState, isTimeoutFailure, scanOutcomeOf } from './cli-scan-feedback.jsx';
 import DesktopCliCard from './DesktopCliCard.jsx';
 import DesktopOpenAiForm from './DesktopOpenAiForm.jsx';
 import css from './desktop.css';
+
+function fireDetachedRefresh(refresh) {
+  if (typeof refresh !== 'function') return;
+  try { void Promise.resolve(refresh()).catch(() => {}); } catch { /* non-fatal */ }
+}
 
 /* 「在学习库里打开 CLI」: the opening note is copied before the console window opens, because the clipboard refuses a page that has lost focus.
    It is the CLI's only way to learn that the library is read and written through the bundled study-cli. */
@@ -20,64 +26,57 @@ async function copyCliOpening(cliPaths, clipboard) {
   return { opening, copied };
 }
 
-export function createDesktopConfigActions({ call, refresh, setConfig, setError, setWorking, cliPaths = null, clipboard = globalThis.navigator?.clipboard }) {
-  const applyConfig = async (next) => {
-    setConfig(next);
-    syncDesktopConcurrency(next?.effective);
-    await refresh?.();
-    return next;
-  };
+export function createDesktopConfigActions({
+  call, refresh, setConfig, setError, setWorking,
+  cliPaths = null, clipboard = globalThis.navigator?.clipboard,
+  inFlightRef = null, onSaveApplied = null, onScan = null,
+}) {
+  const lockRef = inFlightRef || { current: '' };
+  const notifySaved = (next) => (typeof onSaveApplied === 'function' ? onSaveApplied(next) : fireDetachedRefresh(refresh));
+  const applyConfig = (next) => { setConfig(next); syncDesktopConcurrency(next?.effective); notifySaved(next); return next; };
 
-  const runAction = async (tag, work) => {
+  const runAction = async (tag, work, { rethrow = false } = {}) => {
+    if (lockRef.current) {
+      if (rethrow) throw new Error(ui('正在保存中，请稍候。'));
+      return null;
+    }
+    lockRef.current = tag;
     setError('');
     setWorking(tag);
     try {
       return await work();
     } catch (failure) {
+      if (rethrow) throw failure;
       setError(errorMessage(failure));
       return null;
     } finally {
+      if (lockRef.current === tag) lockRef.current = '';
       setWorking('');
     }
   };
 
   return {
-    saveCli: (providerId, cliConfig) => runAction(`save-${providerId}`, async () => (
-      applyConfig(await call('desktop.config.save', { mode: providerId, [providerId]: cliConfig }))
-    )),
-    testCli: (providerId, cliConfig) => runAction(`test-${providerId}`, () => (
-      call('desktop.config.test', { mode: providerId, [providerId]: cliConfig })
-    )),
-    saveOpenAiEndpoint: (openai) => runAction('save-openai', async () => (
-      applyConfig(await call('desktop.config.save', { mode: 'openai', openai }))
-    )),
-    saveOpenAi: async (openai) => {
-      setError('');
-      setWorking('save-openai');
-      try {
-        return await applyConfig(await call('desktop.config.save', { mode: 'openai', openai }));
-      } finally {
-        setWorking('');
-      }
-    },
-    testOpenAi: (openai) => {
-      setError('');
-      return call('desktop.config.test', { mode: 'openai', openai });
-    },
+    saveCli: (providerId, cliConfig) => runAction(`save-${providerId}`, async () => applyConfig(await call('desktop.config.save', { mode: providerId, [providerId]: cliConfig }))),
+    testCli: (providerId, cliConfig) => runAction(`test-${providerId}`, () => call('desktop.config.test', { mode: providerId, [providerId]: cliConfig })),
+    saveOpenAiEndpoint: (openai) => runAction('save-openai', async () => applyConfig(await call('desktop.config.save', { mode: 'openai', openai }))),
+    saveOpenAi: (openai) => runAction('save-openai', async () => applyConfig(await call('desktop.config.save', { mode: 'openai', openai })), { rethrow: true }),
+    testOpenAi: (openai) => { setError(''); return call('desktop.config.test', { mode: 'openai', openai }); },
     openCli: (providerId) => runAction(`open-${providerId}`, async () => {
       const note = await copyCliOpening(cliPaths, clipboard);
       const opened = await call('desktop.cli.open', { provider: providerId });
       return note ? { ...opened, ...note } : opened;
     }),
-    scan: () => runAction('scan', async () => {
-      const result = await call('desktop.providers.scan', { force: true });
-      setConfig((prev) => (prev ? { ...prev, providers: result?.providers || [] } : prev));
-      return result;
-    }),
+    scan: () => (typeof onScan === 'function'
+      ? onScan({ force: true, kind: 'manual' })
+      : runAction('scan', async () => {
+        const result = await call('desktop.providers.scan', { force: true });
+        setConfig((prev) => (prev ? { ...prev, providers: result?.providers || [], ...(result?.effective ? { effective: result.effective } : {}) } : prev));
+        return result;
+      })),
     recoverConfig: () => runAction('recover-config', async () => {
       const result = await call('desktop.config.recover', {});
       if (result?.config) return applyConfig(result.config);
-      await refresh?.();
+      notifySaved(null);
       return result;
     }),
   };
@@ -120,37 +119,39 @@ function CorruptConfigBanner({ config, actions, working }) {
   );
 }
 
+function ConfigPathHint({ compact, configPath }) {
+  if (compact || !configPath) return null;
+  return (
+    <Hint className="desktop-model__note" data-desktop-config-path="">
+      {ui('配置文件位置：')}{' '}<code translate="no">{configPath}</code>
+    </Hint>
+  );
+}
+
 /** The setup panel's body. `quick` (the first-run step): only the detected local CLI with its 一键启用, or nothing when none is ready. */
-export function DesktopSetupBody({ config, actions, working, error, onDismissError, compact, quick = false }) {
+export function DesktopSetupBody({
+  config, actions, working, error, onDismissError, compact, quick = false,
+  scanState = IDLE_SCAN, refreshState = IDLE_REFRESH, onRetryRefresh = null,
+}) {
   const providers = Array.isArray(config.providers) ? config.providers : [];
   const readyCli = hasReadyCli(providers);
   const cliCard = (
-    <DesktopCliCard providers={providers} mode={config.mode} agy={config.agy} codex={config.codex}
-      actions={actions} working={working} compact={compact} />
+    <DesktopCliCard key="cli" providers={providers} mode={config.mode} agy={config.agy} codex={config.codex}
+      actions={actions} working={working} compact={compact} scanState={scanState}
+      refreshState={refreshState} onRetryRefresh={onRetryRefresh} />
   );
-  if (quick) {
-    if (!readyCli) return null;
-    return (
-      <div className="desktop-setup" data-desktop-model="quick">
-        {cliCard}
-        {error && <InlineMessage tone="error" onDismiss={onDismissError}>{error}</InlineMessage>}
-      </div>
-    );
-  }
-  const openAiCard = (
-    <DesktopOpenAiForm openai={config.openai} active={config.mode === 'openai'} actions={actions} working={working} compact={compact} />
-  );
+  const errNode = error ? <InlineMessage tone="error" onDismiss={onDismissError}>{error}</InlineMessage> : null;
+  if (quick) return readyCli ? <div className="desktop-setup" data-desktop-model="quick">{cliCard}{errNode}</div> : null;
 
+  const openAiCard = (
+    <DesktopOpenAiForm key="openai" openai={config.openai} active={config.mode === 'openai'} actions={actions} working={working} compact={compact} />
+  );
   return (
-    <div className="desktop-setup" data-desktop-model={config.effective?.ready ? 'ready' : 'missing'}>
+    <div className="desktop-setup" data-desktop-model={desktopModelState(config, scanState)}>
       <CorruptConfigBanner config={config} actions={actions} working={working} />
-      {readyCli ? <>{cliCard}{openAiCard}</> : <>{openAiCard}{cliCard}</>}
-      {error && <InlineMessage tone="error" onDismiss={onDismissError}>{error}</InlineMessage>}
-      {!compact && config.configPath && (
-        <Hint className="desktop-model__note" data-desktop-config-path="">
-          {ui('配置文件位置：')}{' '}<code translate="no">{config.configPath}</code>
-        </Hint>
-      )}
+      {readyCli ? [cliCard, openAiCard] : [openAiCard, cliCard]}
+      {errNode}
+      <ConfigPathHint compact={compact} configPath={config.configPath} />
     </div>
   );
 }
@@ -160,41 +161,161 @@ function useOfferNote(onOffer, offers) {
   useEffect(() => { onOffer?.(offers); }, [onOffer, offers]);
 }
 
+function useBackgroundRefresh(refresh, runScan) {
+  const [refreshState, setRefreshState] = useState(IDLE_REFRESH);
+  const liveRef = useRef(true);
+  const seqRef = useRef(0);
+  const lastLabelRef = useRef('');
+
+  useEffect(() => {
+    liveRef.current = true;
+    return () => { liveRef.current = false; };
+  }, []);
+
+  const triggerRefresh = useCallback((label = '') => {
+    lastLabelRef.current = label;
+    if (typeof refresh !== 'function') {
+      setRefreshState(IDLE_REFRESH);
+      return;
+    }
+    const seq = ++seqRef.current;
+    setRefreshState({ status: 'refreshing', label, message: '' });
+    Promise.resolve().then(() => refresh()).then(
+      () => {
+        if (liveRef.current && seq === seqRef.current) setRefreshState({ status: 'done', label, message: '' });
+      },
+      (failure) => {
+        if (liveRef.current && seq === seqRef.current) {
+          setRefreshState({ status: 'error', label, message: errorMessage(failure) });
+        }
+      },
+    );
+  }, [refresh]);
+
+  const onSaveApplied = useCallback((next) => {
+    triggerRefresh(next?.effective?.label || '');
+    if (next?.providersState === 'stale' || next?.providersState === 'unscanned') {
+      void runScan({ force: false, kind: 'background', queueIfBusy: true });
+    }
+  }, [triggerRefresh, runScan]);
+
+  const retryRefresh = useCallback(() => triggerRefresh(lastLabelRef.current), [triggerRefresh]);
+  return { refreshState, onSaveApplied, retryRefresh };
+}
+
 /** Desktop model setup panel rendered via hostPart('ModelSetup'), hostPart('ModelGateForm') and hostPart('ModelQuickEnable') (`quick`). */
 export default function DesktopModelSetup({ compact = false, quick = false, onOffer }) {
   useInjectCss(css, 'study-desktop');
   const core = useContext(AppContext)?.core || {};
   const { call } = core;
-  const { config, setConfig, error, setError } = useDesktopConfig(call);
+  const { config, setConfig, error, setError, scanState, runScan, reloadConfig } = useDesktopConfig(call);
   const [working, setWorking] = useState('');
+  const inFlightRef = useRef('');
+  const { refreshState, onSaveApplied, retryRefresh } = useBackgroundRefresh(core.refresh, runScan);
   useOfferNote(onOffer, quick && hasReadyCli(config?.providers));
 
-  const actions = desktopSetupActions({ core, config, setConfig, setError, setWorking });
+  const actions = desktopSetupActions({
+    core, config, setConfig, setError, setWorking, inFlightRef, onSaveApplied, onScan: runScan,
+  });
   if (!call) return null;
-  if (!config) return error && !quick ? <InlineMessage tone="error">{error}</InlineMessage> : null;
+  if (!config) {
+    if (quick) return null;
+    return (
+      <div className="desktop-setup" data-desktop-model={error ? 'error' : 'loading'}>
+        {error ? (
+          <InlineMessage tone="error" boxed action={{ label: ui('重试'), onClick: reloadConfig }}>
+            {error}
+          </InlineMessage>
+        ) : (
+          <LoadingState label={ui('正在读取模型配置…')} />
+        )}
+      </div>
+    );
+  }
 
-  return <DesktopSetupBody config={config} actions={actions} working={working} error={error} onDismissError={() => setError('')} compact={compact} quick={quick} />;
+  return (
+    <DesktopSetupBody
+      config={config}
+      actions={actions}
+      working={working}
+      error={error}
+      onDismissError={() => setError('')}
+      compact={compact}
+      quick={quick}
+      scanState={scanState}
+      refreshState={refreshState}
+      onRetryRefresh={retryRefresh}
+    />
+  );
 }
 
-/** The saved desktop model config, read once per interface language (provider reasons come back in that language). */
+/** The saved desktop model config, loaded non-blockingly first, then refreshed via deduplicated background CLI scan when needed. */
 function useDesktopConfig(call) {
   const language = useUiLanguage();
   const [config, setConfig] = useState(null);
   const [error, setError] = useState('');
+  const [scanState, setScanState] = useState(IDLE_SCAN);
+  const [loadSeq, setLoadSeq] = useState(0);
+  const liveRef = useRef(true);
+  const scanInFlightRef = useRef(null);
+  const pendingScanRef = useRef(null);
+  const scanSeqRef = useRef(0);
+
+  useEffect(() => {
+    liveRef.current = true;
+    return () => { liveRef.current = false; };
+  }, []);
+
+  const runScan = useCallback(({ force = false, kind = 'background', queueIfBusy = false } = {}) => {
+    if (!call) return Promise.resolve(null);
+    const active = scanInFlightRef.current;
+    if (active) {
+      if (queueIfBusy || active.language !== getUiLanguage()) pendingScanRef.current = { force, kind };
+      return active.promise;
+    }
+    const seq = ++scanSeqRef.current;
+    const scanLang = getUiLanguage();
+    setScanState({ status: 'scanning', kind, readyCount: 0, providers: [], message: '' });
+    const promise = Promise.resolve().then(() => call('desktop.providers.scan', { force })).then(
+      (result) => {
+        if (!liveRef.current || seq !== scanSeqRef.current) return result;
+        const providers = Array.isArray(result?.providers) ? result.providers : [];
+        const providersState = result?.providersState || 'fresh';
+        setConfig((prev) => (prev ? { ...prev, providers, ...(result?.effective ? { effective: result.effective } : {}), providersState } : prev));
+        if (result?.effective) syncDesktopConcurrency(result.effective);
+        setScanState(scanOutcomeOf(providers, kind));
+        return result;
+      },
+      (failure) => {
+        if (!liveRef.current || seq !== scanSeqRef.current) return null;
+        setScanState({ status: isTimeoutFailure(failure) ? 'timeout' : 'error', kind, readyCount: 0, providers: [], message: errorMessage(failure) });
+        return null;
+      },
+    ).finally(() => {
+      if (scanInFlightRef.current?.promise === promise) scanInFlightRef.current = null;
+      const queued = pendingScanRef.current;
+      pendingScanRef.current = null;
+      if (queued && liveRef.current) void runScan(queued);
+    });
+    scanInFlightRef.current = { promise, language: scanLang };
+    return promise;
+  }, [call]);
 
   useLiveEffect((live) => {
     if (!call) return;
-    call('desktop.config.get', {}).then(
+    setError('');
+    call('desktop.config.get', { scan: false }).then(
       (value) => {
         if (!live()) return;
         setConfig(value);
         syncDesktopConcurrency(value?.effective);
+        if (value?.providersState === 'unscanned') void runScan({ force: false, kind: 'initial' });
+        else if (value?.providersState === 'stale') void runScan({ force: false, kind: 'background' });
       },
-      (failure) => {
-        if (live()) setError(errorMessage(failure));
-      },
+      (failure) => { if (live()) setError(errorMessage(failure)); },
     );
-  }, [call, language]);
+  }, [call, language, loadSeq, runScan]);
 
-  return { config, setConfig, error, setError };
+  const reloadConfig = useCallback(() => { setError(''); setLoadSeq((seq) => seq + 1); }, []);
+  return { config, setConfig, error, setError, scanState, runScan, reloadConfig };
 }
