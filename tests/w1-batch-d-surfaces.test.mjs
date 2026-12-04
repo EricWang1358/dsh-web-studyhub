@@ -335,7 +335,7 @@ test('W1-16: TeachingPanel renders busy submit button and inline TeachingStatus;
     onModelSettings: noop,
   })));
   assert.doesNotMatch(busyHtml, /sh-btn--primary/, 'TeachingPanel submit button must not use primary CTA style');
-  assert.match(busyHtml, /正在检查…/, 'TeachingPanel submit button must show busy label while checking');
+  assert.match(busyHtml, /正在回复…/, 'TeachingPanel submit button shows that the tutor is replying');
   assert.match(busyHtml, /teaching-status/, 'TeachingPanel must show TeachingStatus spinner while busy');
 
   const errorSession = { ...session, teachingBusy: false };

@@ -22,7 +22,7 @@ const plan = () => ({
   ],
 });
 
-async function setup(t) {
+async function setup(t, { teachingPlan = plan(), card = {} } = {}) {
   const root = await mkdtemp(join(tmpdir(), "study-teach-skip-1318-"));
   t.after(() => rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
   let modelCalls = 0;
@@ -34,7 +34,7 @@ async function setup(t) {
         if (/correct/i.test(parsed.learnerAnswer)) return JSON.stringify({ passed: true, feedback: "Correct!" });
         return JSON.stringify({ passed: false, feedback: "Not quite, try again." });
       }
-      return JSON.stringify(plan());
+      return JSON.stringify(teachingPlan);
     },
   });
   await service.store.update((s) => {
@@ -53,6 +53,7 @@ async function setup(t) {
         explanation: "TCP tracks bytes via sequence numbers.",
         misconception: "Confusing selective vs cumulative ACK.",
         citations: [{ sourceId: "s1", quote }],
+        ...card,
       }],
     });
   });
@@ -156,4 +157,60 @@ test("#1318/#1395: skipping records no help evidence, so it is never counted as 
 
 test("#1318: the model-facing contract names teach.skip so the assistant can reveal the rest", () => {
   assert.match(libraryContracts.learning, /teach\.start \{runId\}, teach\.get \{id\}, teach\.answer \{id,answer\}, teach\.skip/);
+});
+
+test("guided teaching can complete a check across two learner messages", async t => {
+  const teachingPlan = {
+    diagnosis: "区分比较失败与调用方重试",
+    rungs: [
+      { lesson: "当前值与期望值相等时更新。", check: "相等时写入哪个值？", answer: "目标值" },
+      { lesson: "比较失败时不写入。", check: "当前值是 10，期望值是 8，结果是什么？", answer: "当前值仍是 10" },
+      {
+        lesson: "CAS 失败后，重新读值，计算新的目标值，再尝试 CAS。",
+        check: "一次 CAS 因值不匹配而失败后，调用方想继续完成更新可以怎么做？",
+        answer: "读取最新值作为新的期望值，重新计算目标值，再试 CAS。",
+      },
+    ],
+    transfer: "以每次重新读取的值为计算依据。",
+  };
+  const { service, run } = await setup(t, {
+    teachingPlan,
+    card: {
+      topic: "CAS", objective: "理解 CAS 失败后的重试", prompt: "CAS 失败后如何重试？",
+      answer: teachingPlan.rungs[2].answer, explanation: teachingPlan.rungs[2].lesson, hint: "", misconception: "", citations: [],
+    },
+  });
+  const started = await service.call("teach.start", { runId: run.id });
+  await service.call("teach.skip", { id: started.id, stepIndex: 0 });
+  await service.call("teach.skip", { id: started.id, stepIndex: 1 });
+
+  const firstPart = "将期望值改成当前值然后重试";
+  const secondPart = "根据当前值计算出新目标值后再CAS";
+  const clarification = "还要根据当前值重新计算目标值。";
+  service.complete = async (system, prompt) => {
+    assert.match(system, /read it together with earlier learner answers marked answerToCurrentCheck/);
+    const { learnerAnswer, conversation } = JSON.parse(prompt);
+    if (learnerAnswer === firstPart) return JSON.stringify({ passed: false, feedback: clarification });
+    assert.equal(learnerAnswer, secondPart);
+    const earlierAnswers = conversation.filter(turn => turn.answerToCurrentCheck).map(turn => turn.content);
+    const passed = earlierAnswers.includes(firstPart);
+    return JSON.stringify({ passed, feedback: passed ? "对，读最新值作为期望值，重算目标值后再试。" : "还要读取最新值作为期望值。" });
+  };
+  const turn = { id: started.id, stepIndex: 2 };
+  const contextOnly = [
+    { role: "user", content: firstPart, attemptedStep: 1 },
+    { role: "assistant", content: firstPart, attemptedStep: 2 },
+    { role: "user", content: firstPart },
+  ];
+  const lackingFirstPart = await service.call("teach.answer", { ...turn, answer: secondPart, conversationHistory: contextOnly });
+  assert.equal(lackingFirstPart.index, 2, "a previous step, tutor reply or unmarked turn supplies no answer evidence");
+  const partial = await service.call("teach.answer", { ...turn, answer: firstPart });
+  const completed = await service.call("teach.answer", { ...turn, answer: secondPart, conversationHistory: [
+    ...contextOnly,
+    { role: "user", content: firstPart, attemptedStep: 2 },
+    { role: "assistant", content: partial.feedback },
+  ] });
+  assert.equal(completed.complete, true);
+  assert.equal(completed.masteredCount, 1);
+  assert.equal(completed.wrongTries, 0);
 });

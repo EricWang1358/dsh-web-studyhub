@@ -302,7 +302,7 @@ describe('PR #1504 Guided Study gate fixes', () => {
     await h.waitFor((s) => s.includes('WRONG_2'), 'second wrong try');
     const frame = h.frame();
     assert.ok(!frame.includes('按 [S] 或 Ctrl+N 跳过单步'), `2-tries tip must not offer [S] while typing:\n${frame}`);
-    assert.match(frame, /Ctrl\+N 跳过单步；/, '2-tries tip names Ctrl+N');
-    assert.match(frame, /Esc/, '2-tries tip says to press Esc before [X]');
+    assert.match(frame, /可以直接问我，或按 Ctrl\+N 跳过这一步/, 'The tip offers asking the tutor and a shortcut that works while typing');
+    assert.match(frame, /Esc后\[X\]/, 'The progress strip says to press Esc before X');
   });
 });

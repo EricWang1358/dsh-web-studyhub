@@ -10,7 +10,7 @@ import { buttonElements, clickDoes, goOnProblems, labelHelpers, leadIconProblems
 /* #1073, round 9 of the review of PR #1118 (the round-8 review, e01b3a18):
      1  the singulars never reached the 资料 page's summary line ("2 sources, grouped by course (1 groups)", "1 sources"): its templates start with a space,
         ui() looks a template up trimmed, the singular lookup did not;
-     2  「检查理解 →」 checks the answer where it stands (teachingAct), and its twins 提交答案 (reviewAct) have no arrow: the gate did not read `…Act(`;
+     2  「发送 →」 sends a tutoring message in place (teachingAct), and its twins 提交答案 (reviewAct) have no arrow: the gate did not read `…Act(`;
      3  one action, two looks (从这份资料出题 ✦ / →, 打开交互伴学页 ▶ / →, 创建题组 + / →): the same words draw one look everywhere, and a control that leaves ends
         in → with nothing in front;
      4  「练这一章」 led with a tick (it reads "done") where its twins 练这一组 / 练这一节 end in →;
@@ -92,15 +92,15 @@ test('2: `reviewAct(…)` / `teachingAct(…)` act where they stand (a dispatch 
   assert.equal(clickDoes('() => reviewAct("review.start", { scope })'), 'leave', 'a run that starts is still a way on');
 });
 
-test('2: 检查理解 checks the answer where it stands: no →, like 提交答案', async () => {
+test('2: 发送 sends a tutoring message in place, without a navigation arrow', async () => {
   const { helpers } = await all();
   for (const file of ['ui/review/TeachingPanel.jsx', 'ui/review/QuestionRun.jsx', 'ui/review/QuestionParts.jsx']) {
     const source = await read(file);
     assert.deepEqual(goOnProblems(source, { file, helpers }).map((problem) => `${problem.label}: ${problem.want}`), [], file);
   }
   const panel = await read('ui/review/TeachingPanel.jsx');
-  const check = buttonElements(panel).find(({ children }) => children.includes('检查理解'));
-  assert.ok(check && !/iconEnd=/.test(check.open), '检查理解 draws no arrow');
+  const send = buttonElements(panel).find(({ children }) => children.includes('发送'));
+  assert.ok(send && !/iconEnd=/.test(send.open), '发送 draws no arrow');
 });
 
 test('2: no Button whose click dispatches a review or teaching action falls back to its words', async () => {

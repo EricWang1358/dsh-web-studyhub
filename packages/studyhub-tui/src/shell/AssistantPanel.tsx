@@ -60,6 +60,7 @@ import {
 import { truncateDisplay, wrapDisplay } from '../render/cjk.js';
 import { buildContextChips, packAssistantChips, type AssistantChip } from './assistant-chips.js';
 import { recordAssistantCommandUsage } from './assistant-usage.js';
+import { teachingConversation, teachingResponseTurn, type TeachingExchange } from './assistant-teaching.js';
 import {
   buildFallbackPrompt,
   errorReasonWriteIntent,
@@ -106,6 +107,7 @@ export interface AssistantTurn extends CopyTurnRecord {
   at: number;
   /** The card this turn was about; '' or absent when asked away from any card (#1426). */
   scope?: string;
+  teachingExchange?: TeachingExchange;
   skipped?: boolean;
   verdict?: {
     passed: boolean;
@@ -938,10 +940,15 @@ export const AssistantPanel = memo(function AssistantPanel({
       sessionMemory.lastFallback = null;
       // Remembered so a failed action can offer 「按 [A] 重试这条指令」 (#1354).
       lastCommandRef.current = text;
-      // Always show what was asked, so every answer below has its question above it (#1410).
-      const userTurn = appendTurn({ role: 'user', stage: tab === 'guided' ? stage : undefined, text });
-
       const bank = parseBankCommand(text);
+      const activeTeaching = !bank && tab === 'guided' && stage !== 'retell' && !opts?.viaCommand && !teachSession?.complete
+        ? teachSession
+        : null;
+      // Always show what was asked, so every answer below has its question above it (#1410).
+      const userTurn = appendTurn({
+        role: 'user', stage: tab === 'guided' && !activeTeaching ? stage : undefined, text,
+      });
+
       if (bank) {
         const report = (message: string) => appendTurn({ role: 'system', stage: userTurn.stage, text: message });
         beginExecution(bank.kind === 'save' ? t(lang, '整理待保存的练习题', 'Preparing question preview') : t(lang, '查找题库', 'Searching the question bank'));
@@ -1046,22 +1053,21 @@ export const AssistantPanel = memo(function AssistantPanel({
         return;
       }
 
-      // Unified Guided Study step submission via backend `teach.answer` (#1354 P3-c).
-      // Learner responses are study answers, never counted into command chip usage (#1406/#1469).
-      if (tab === 'guided' && stage !== 'retell' && !opts?.viaCommand && teachSession && !teachSession.complete) {
+      // Messages in the active lesson go to the tutor and stay out of command chip usage (#1406/#1469).
+      if (activeTeaching) {
         const seq = teachReqSeqRef.current;
-        const prevIndex = teachSession.index;
-        beginExecution(t(lang, '提交带学回答', 'Checking guided answer'));
+        beginExecution(t(lang, '带学正在回复', 'Tutor is replying'));
         try {
           const res = await submitTeachAnswer(host, {
-            id: teachSession.id,
+            id: activeTeaching.id,
             answer: text,
-            stepIndex: prevIndex,
+            stepIndex: activeTeaching.index,
             language: lang,
+            conversationHistory: teachingConversation(sessionMemory.turns, activeTeaching.id),
           });
           if (!mountedRef.current || teachReqSeqRef.current !== seq) return;
           if (!res.ok && res.stale) {
-            await resyncTeachSession(teachSession.id, seq);
+            await resyncTeachSession(activeTeaching.id, seq);
             return;
           }
           if (!res.ok) {
@@ -1069,7 +1075,7 @@ export const AssistantPanel = memo(function AssistantPanel({
               reason: res.error,
               altLabel: res.isModelError
                 ? t(lang, '前往设置配置模型，或按 [P] 复制提示词', 'Configure a model in Settings or press [P] to copy prompt')
-                : t(lang, '按 [A] 重试提交这条回答，或按 [S] 跳过此步', 'Press [A] to retry submitting this answer, or [S] to skip'),
+                : t(lang, '按 [A] 重发消息，或按 [S] 跳过此步', 'Press [A] to resend, or [S] to skip'),
               altCommand: res.isModelError ? '跳到设置' : '',
               instruction: text,
               ...(!res.isModelError ? { retryTeach: { kind: 'answer' as const, text } } : {}),
@@ -1080,43 +1086,14 @@ export const AssistantPanel = memo(function AssistantPanel({
             appendTurn({
               role: 'system',
               stage: 'answer',
-              actionSummary: res.isModelError ? t(lang, '模型暂不可用', 'Model unavailable') : t(lang, '带学回答提交失败', 'Guided answer failed'),
+              actionSummary: res.isModelError ? t(lang, '模型暂不可用', 'Model unavailable') : t(lang, '带学消息发送失败', 'Message to tutor failed'),
               text: `${res.error}（${fb.altLabel}）`,
             });
             return;
           }
           const next = res.session;
           setTeachSession(next);
-          const body = next.complete
-            ? formatTeachCompletionMarkdown(next, lang)
-            : next.index > prevIndex
-              ? formatTeachStepMarkdown(next, lang)
-              : '';
-          const wrongNudge =
-            !next.complete && (next.wrongTries ?? 0) >= 2
-              ? t(
-                  lang,
-                  '提示：这一步已经试过两次了，按 Ctrl+N 跳过单步；或先按 Esc 离开输入框，再按 [X] 直接展示剩余要点。',
-                  'Tip: 2 tries on this step — press Ctrl+N to skip this step, or Esc then [X] to reveal remaining points.',
-                )
-              : '';
-          const textOut =
-            [next.feedback, body, wrongNudge].filter(Boolean).join('\n\n') ||
-            t(lang, '已更新带学进度。', 'Updated guided teaching progress.');
-          const stepNum = Math.min(next.total || 1, (next.index ?? 0) + 1);
-          const totalSteps = Math.max(1, next.total || 1);
-          appendTurn({
-            role: 'assistant',
-            stage: next.complete ? 'summary' : 'judge',
-            actionSummary: next.complete
-              ? t(lang, '带学已完成', 'Teaching complete')
-              : next.skipped
-                ? t(lang, `已跳过 · 第 ${stepNum}/${totalSteps} 步`, `Skipped · Step ${stepNum}/${totalSteps}`)
-                : next.index > prevIndex
-                  ? t(lang, `已过关 · 第 ${stepNum}/${totalSteps} 步`, `Passed · Step ${stepNum}/${totalSteps}`)
-                  : t(lang, `继续第 ${stepNum}/${totalSteps} 步`, `Step ${stepNum}/${totalSteps}`),
-            text: textOut,
-          });
+          appendTurn({ role: 'assistant', ...teachingResponseTurn(activeTeaching, next, text, lang) });
           if (next.complete) {
             setStage('summary');
             setInputFocused(false);
@@ -2036,7 +2013,9 @@ export const AssistantPanel = memo(function AssistantPanel({
             placeholder={
               tab === 'guided' && stage === 'retell'
                 ? t(lang, '复述要点，或输入 /收题…', 'Retell, or type /save…')
-                : tab === 'guided' ? bankCommandHint(lang)
+                : tab === 'guided' && teachSession && !teachSession.complete
+                  ? t(lang, '可以回答、追问或请我讲解…', 'Answer, ask a question, or ask for an explanation…')
+                  : tab === 'guided' ? bankCommandHint(lang)
                   : t(lang, '如：通俗讲解 / 跳到资料第12页 / 导出错题…', 'e.g. plain explain / open source p.12...')
             }
           />

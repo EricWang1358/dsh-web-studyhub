@@ -17,6 +17,7 @@ import {
   keysElsewhere, mergeReviewPollWithFollowups, shouldAdvanceOnSelfGrade, shortcutAction, shortcutGate, shouldResetEntry, skipTarget,
 } from './session-logic.js';
 import { continueLabel, continueNote } from './continue-labels.js';
+import { useTeachingSession } from './useTeachingSession.js';
 import { openAssistPanel } from './assist-panel.js';
 import { createDraftSaver, draftKey, draftPayloadOf, draftable, entrySignature, keepTyped, savedSignature } from './draft-persistence.js';
 import { hiddenMsOf, noteVisibility, openClock } from './hidden-time.js';
@@ -142,7 +143,6 @@ export function useReviewSession({ core, nav, modalOpen, host, rootRef, late, em
     keyGradeTimer.current = setTimeout(() => { keyGradeTimer.current = null; liveStore.set({ keyGrade: null }); }, KEY_PRESS_MS);
   }, [liveStore]);
   useEffect(() => () => clearTimeout(keyGradeTimer.current), []);
-  const [teachingPending, setTeachingPending] = useState({});
   const { setPage } = nav;
   // The rules below (and session-logic.js) call the page that shows the question 'review', whichever page that is.
   const page = nav.page === (embeddedIn || 'review') ? 'review' : nav.page;
@@ -699,46 +699,9 @@ export function useReviewSession({ core, nav, modalOpen, host, rootRef, late, em
     if (next && runRef.current?.solution?.terms === undefined) fetchCardTerms(runRef.current);
   }, [autoTerms, setAutoTerms, fetchCardTerms]);
 
-  /* ── the step-by-step teaching panel ── */
-  const teachingFlights = useRef(createFlightSet());
-  // Each request holds a token; cancelling (or a newer request) drops the token, and a late answer carrying an old one is ignored.
-  const teachingTokens = useRef(new Map());
-  const [teachingFailure, setTeachingFailure] = useState({});
-  const endTeaching = useCallback((key) => {
-    teachingTokens.current.delete(key);
-    teachingFlights.current.end(key);
-    setTeachingPending((all) => { const rest = { ...all }; delete rest[key]; return rest; });
-  }, []);
-  const teachingAct = useCallback(async (action, args = {}) => {
-    const origin = runRef.current, key = reviewEntryKey(origin), draftAtStart = entryRef.current.teachAnswer;
-    if (!teachingFlights.current.begin(key)) return;
-    const token = {};
-    teachingTokens.current.set(key, token);
-    setTeachingPending((all) => ({ ...all, [key]: action }));
-    setTeachingFailure((all) => { const rest = { ...all }; delete rest[key]; return rest; });
-    const isCurrent = () => teachingTokens.current.get(key) === token && isCurrentEntry(runRef.current, key, { page: pageRef.current, needPage: 'review' });
-    try {
-      const next = await call(action, { runId: origin.id, cardId: origin.card.id, index: origin.index, queueVersion: origin.queueVersion || 0, ...args });
-      if (isCurrent()) {
-        patch((current) => {
-          let teachAnswer = current.teachAnswer;
-          if (action === 'teach.start' && teachAnswer === draftAtStart) teachAnswer = readTeachingDraft(dataRoot(), next);
-          if (action === 'teach.skip' || (action === 'teach.answer' && next.index > args.stepIndex && teachAnswer === args.answer)) teachAnswer = '';
-          return { teaching: next, teachAnswer };
-        });
-      }
-    } catch (failure) {
-      // Shown beside the chips (TeachingStatus), where the learner is looking, not in the page's global error.
-      if (isCurrent()) setTeachingFailure((all) => ({ ...all, [key]: { message: errorMessage(failure), action, args } }));
-    } finally {
-      if (teachingTokens.current.get(key) === token) endTeaching(key);
-    }
-  }, [call, patch, endTeaching]); // eslint-disable-line react-hooks/exhaustive-deps
-  const cancelTeaching = useCallback(() => endTeaching(reviewEntryKey(runRef.current)), [endTeaching]);
-  const retryTeaching = useCallback(() => {
-    const failed = teachingFailure[reviewEntryKey(runRef.current)];
-    if (failed) teachingAct(failed.action, failed.args);
-  }, [teachingFailure, teachingAct]);
+  const { teachingAct, cancelTeaching, retryTeaching, teachingAction, teachingBusy, teachingError } = useTeachingSession({
+    run, runRef, entryRef, pageRef, call, patch, dataRoot,
+  });
 
   /* ── helping the learner: the background assistant, slaying, prerequisites ── */
   // `quiet`: the caller shows the state itself (a spoken answer's 正在批改 under the question, #1031), so no toast covers the page.
@@ -973,10 +936,6 @@ export function useReviewSession({ core, nav, modalOpen, host, rootRef, late, em
     exitMarkTerms,
     endRound,
   }), [reviewAct, choose, flipCard, assistCard, slayCard, studyPrerequisites, returnToOrigin, teachingAct, cancelTeaching, retryTeaching, toggleEn, toggleAutoTerms, patch, setExplainHidden, toggleAutopilot, toggleSelfGradeAdvance, undoAnswer, setAutoAdvancePaused, toggleHint, noteAssistance, skipQuestion, toggleMarkTerms, exitMarkTerms, endRound]);
-  const currentEntryKey = reviewEntryKey(run);
-  const teachingAction = teachingPending[currentEntryKey] || '';
-  const teachingBusy = !!teachingAction;
-  const teachingError = teachingFailure[currentEntryKey]?.message || '';
   return useMemo(() => ({
     run,
     subscribeLive: liveStore.subscribe,

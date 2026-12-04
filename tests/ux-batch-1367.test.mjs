@@ -576,10 +576,10 @@ test("#1367-7, #1367-8, #1367-9: draft stash clearing, CourseSettings live dirty
   }));
   const step = { id: "t1", index: 0, total: 3, mode: "understanding", lesson: "先看这一步", check: "为什么按序申请就不会死锁？", complete: false };
   const skipping = panel({ teaching: step, busy: true, action: "teach.skip" });
-  assert.ok(!skipping.includes("正在检查…"), "跳过这一步 must not label 检查理解 as 正在检查…");
+  assert.ok(!skipping.includes("正在回复…"), "Skipping a step must not say the tutor is replying");
   assert.ok(skipping.includes("正在准备当前步骤…"), "the shared status line still reports the step in flight");
   const checking = panel({ teaching: step, busy: true, action: "teach.answer" });
-  assert.ok(checking.includes("正在检查…"), "检查理解 labels its own step 正在检查…");
+  assert.ok(checking.includes("正在回复…"), "Sending a tutoring message says the tutor is replying");
   const done = panel({ teaching: { id: "t1", index: 2, total: 3, mode: "understanding", complete: true, transfer: "把这道题迁移到下一题" }, error: "这一步失败了" });
   assert.ok(done.includes("把这道题迁移到下一题"));
   assert.ok(done.includes("这一步失败了"), "the status line is rendered after the complete branch too");

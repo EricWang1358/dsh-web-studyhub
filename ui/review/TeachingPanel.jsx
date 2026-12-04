@@ -45,9 +45,9 @@ export default function TeachingPanel({ session, data, model, onModelSettings, h
   };
   const skippedSteps = Array.isArray(teaching.skippedSteps) ? teaching.skippedSteps : [];
   const wrongTries = Number.isInteger(teaching.wrongTries) ? teaching.wrongTries : 0;
-  // Only the step check itself says 正在检查…: 跳过这一步 / 剩下的直接讲给我听 (teach.skip) and switching modes (teach.start)
+  // Only sending a message says 正在回复…: skipping and switching modes
   // keep the button quiet, while a session that reports no action at all keeps the old behaviour.
-  const checkingStep = teachingBusy && teachingAction !== "teach.skip" && teachingAction !== "teach.start";
+  const replying = teachingBusy && teachingAction !== "teach.skip" && teachingAction !== "teach.start";
 
   return (
     <div className="teaching-panel">
@@ -104,7 +104,7 @@ export default function TeachingPanel({ session, data, model, onModelSettings, h
               </>
             )}
             {wrongTries >= 2 && (
-              <p className="muted small teaching-wrong-nudge">{ui("连续答错两次了，可以看要点并继续：点击「跳过这一步」或「剩下的直接讲给我听」。")}</p>
+              <p className="muted small teaching-wrong-nudge">{ui("这一步已经试过两次了。可以直接问我，或跳过这一步。")}</p>
             )}
             <form onSubmit={(e) => { e.preventDefault(); submitStep(); }}>
               <label className="teaching-panel__field">
@@ -114,7 +114,8 @@ export default function TeachingPanel({ session, data, model, onModelSettings, h
                   required
                   maxLength={10000}
                   rows={3}
-                  aria-label={ui("当前步骤的回答")}
+                  aria-label={ui("发给带学助手的消息")}
+                  placeholder={ui("可以回答、追问或请我讲解…")}
                   value={teachAnswer}
                   onChange={(e) => actions.setTeachAnswer(e.target.value)}
                   onKeyDown={(e) => {
@@ -128,9 +129,9 @@ export default function TeachingPanel({ session, data, model, onModelSettings, h
               </label>
               <div className="teaching-panel__actions">
                 <Button className="teaching-panel__submit" variant="secondary" size="sm"
-                  busy={checkingStep} busyLabel={ui("正在检查…")}
+                  busy={replying} busyLabel={ui("正在回复…")}
                   disabled={teachingBusy || !teachAnswer.trim()}
-                  onPointerUp={(e) => e.currentTarget.closest(".study-app")?.focus({ preventScroll: true })} type="submit">{ui("检查理解")}</Button>
+                  onPointerUp={(e) => e.currentTarget.closest(".study-app")?.focus({ preventScroll: true })} type="submit">{ui("发送")}</Button>
                 <Button className="teaching-panel__skip" variant="quiet" size="sm" disabled={teachingBusy}
                   onClick={() => skipStep(false)} type="button">{ui("跳过这一步")}</Button>
                 <Button className="teaching-panel__skip-all" variant="quiet" size="sm" disabled={teachingBusy}
