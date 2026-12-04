@@ -55,7 +55,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/deck-format.js`: 1 ui file; 1 other lib file
 - `lib/deck-parts.js`: 2 ui files; contexts authoring, generation, library; 1 other lib file
 - `lib/document-title.js`: 22 ui files; contexts generation, materials; 10 other lib files
-- `lib/draft-continuation.js`: 1 ui file; contexts generation, jobs, library; 3 other lib files
+- `lib/draft-continuation.js`: 2 ui files; contexts generation, jobs, library; 3 other lib files
 - `lib/draft-fields.js`: 1 ui file; contexts authoring, bank, generation; 4 other lib files
 - `lib/exam-point-list.js`: 4 ui files; contexts generation, library, materials, study; 23 other lib files
 - `lib/exam-prep-roles.js`: 3 ui files; context generation
