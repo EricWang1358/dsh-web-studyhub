@@ -14,6 +14,7 @@ test('a page that throws keeps the sidebar, offers retry and a copyable diagnost
     import { createRoot } from 'react-dom/client';
     import { AppContext } from './ui/app/app-context.js';
     import { PAGE_VIEWS, PageView } from './ui/app/page-views.jsx';
+    import { CopyErrorDiagnostics } from './ui/components/ErrorState.jsx';
     import { deferredView } from './ui/deferred-view.jsx';
     import { markPageSwitch, useSessionPerformance } from './ui/use-session-performance.js';
     import { sessionPerformance } from './ui/session-performance.js';
@@ -25,7 +26,11 @@ test('a page that throws keeps the sidebar, offers retry and a copyable diagnost
     };
     // 13 of the 21 pages are made with deferredView, which has a boundary of its own: its notice must offer the button too.
     PAGE_VIEWS.exam = deferredView(async () => ({ default: function LazyBreaks() { throw new TypeError("Cannot read properties of null (reading 'cards')"); } }));
-    PAGE_VIEWS.review = function Fine() { return <p id="review-ok">the review page</p>; };
+    PAGE_VIEWS.review = function Fine() {
+      return <section id="review-ok"><p>the review page</p><CopyErrorDiagnostics
+        error={{ message: 'Private question with an access token', code: 'AGY_INVALID_MODEL_SELECTION', modelCatalog: 'listed' }}
+        context={{ operation: 'tutor', provider: 'agy', status: 'failed' }} /></section>;
+    };
     function Harness() {
       const [page, setPage] = useState('library');
       useSessionPerformance(page); // as App.jsx does: in the shell, above the board / PageView choice
@@ -91,6 +96,14 @@ test('a page that throws keeps the sidebar, offers retry and a copyable diagnost
   await page.locator('#go-review').click();
   await page.locator('#review-ok').waitFor();
   assert.equal(await page.locator('.sh-crash').count(), 0, 'another page opens in place of the crashed one');
+  await page.getByText('看看会复制什么').click();
+  const handoff = await page.locator('.sh-diagnostic-copy__text').inputValue();
+  assert.match(handoff, /Page: review/);
+  assert.match(handoff, /Operation: tutor/);
+  assert.match(handoff, /Model catalogue: listed/);
+  assert.doesNotMatch(handoff, /Private question|access token/);
+  await page.getByRole('button', { name: '复制诊断信息' }).click();
+  assert.equal(await page.evaluate(() => window.copied.at(-1)), handoff);
 
   // The board is drawn beside PageView, not inside it: its switch is timed too, and the long-task observer is not torn down on the way.
   const observed = await page.evaluate(() => window.sessionPerformance.summary().longTasks?.count);

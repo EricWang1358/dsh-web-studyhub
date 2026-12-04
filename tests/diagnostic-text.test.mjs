@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { build } from 'esbuild';
-import { diagnosticText } from '../ui/diagnostics.js';
+import { diagnosticPlatform, diagnosticText, errorDiagnosticText } from '../ui/diagnostics.js';
+import { AGY_INVALID_MODEL_SELECTION } from '../lib/model-retry.js';
 import { plainReason } from '../lib/plain-reason.js';
 import { nativeSelects } from './helpers/native-selects.mjs';
 import { click, textOf, withBrowserGlobals } from './helpers/react-harness.mjs';
@@ -41,6 +42,55 @@ test('the diagnostic text of a crash holds none of the private content that was 
   const text = diagnosticText({ version: '4.6.2', language: 'zh', page: 'library', error: leakyError(), data: snapshot() });
   for (const piece of PRIVATE) assert.ok(!text.includes(piece), `"${piece}" leaked into:\n${text}`);
   assert.ok(!/sk-[A-Za-z0-9]/.test(text) && !/eyJ/.test(text) && !/[A-Za-z]:\\/.test(text) && !/\/home\//.test(text), text);
+});
+
+test('a failed model connection report copies approved facts and a read-only handoff', () => {
+  const error = Object.assign(leakyError(), { code: AGY_INVALID_MODEL_SELECTION, modelCatalog: 'missing', model: KEY });
+  const text = errorDiagnosticText(error, {
+    operation: 'model-connection',
+    provider: 'agy',
+    status: 'failed',
+    cliVersion: '1.5.19',
+    effort: 'medium',
+  }, { version: '5.6.1', language: 'en', page: 'settings', edition: 'desktop', data: snapshot(), platform: diagnosticPlatform({ platform: 'Win32' }) });
+  assert.match(text, /^I ran into a problem in StudyHub\. Please start with a read-only diagnosis/);
+  assert.match(text, /Ask me before changing any files, settings, or account information\./);
+  assert.match(text, /^StudyHub version: 5\.6\.1$/m);
+  assert.match(text, /^Host: StudyHub Desktop$/m);
+  assert.match(text, /^Page: settings$/m);
+  assert.match(text, /^Library: sources 2, decks 2, questions 42$/m);
+  assert.match(text, /^Last jobs \(kind\/status, oldest first\): generation\/complete$/m);
+  assert.match(text, /^Operation: model-connection\nProvider: agy\nStatus: failed\nCLI version: 1\.5\.19\nPlatform: Windows\nModel catalogue: missing\nReasoning effort: medium$/m);
+  assert.match(text, /^Error code: AGY_INVALID_MODEL_SELECTION\nError summary: Antigravity CLI refused the selected model\.$/m);
+  for (const piece of [...PRIVATE, 'TypeError', 'Object.run', 'Cannot read properties']) {
+    assert.ok(!text.includes(piece), `"${piece}" leaked into:\n${text}`);
+  }
+});
+
+test('a failed action report discards arbitrary metadata from errors, providers and the snapshot', () => {
+  const address = 'learner@school.example';
+  const error = { code: 'SECRET-SIG-99', name: 'PrivateNotes', message: address, modelCatalog: WINDOWS, cause: leakyError() };
+  const text = errorDiagnosticText(error, {
+    operation: JWT, provider: KEY, status: 'InternalProviderState',
+    cliVersion: '1.2.3-SECRET-SIG-99', effort: address, modelCatalog: QUERY,
+  }, {
+    language: 'zh', version: '5.6.1-private-build', page: 'InternalDraftName', platform: 'InternalBuild',
+    data: { ...snapshot(), jobs: [{ type: 'InternalJobKey', status: 'complete' }, { type: 'generation', status: 'InternalJobState' }] },
+  });
+  assert.match(text, /^我在 StudyHub 遇到了问题。请先做只读诊断/);
+  assert.match(text, /^Operation: unknown$/m);
+  assert.match(text, /^Error summary: 操作失败，未取得可识别的错误码。$/m);
+  assert.match(text, /^Last jobs \(kind\/status, oldest first\): none$/m);
+  assert.doesNotMatch(text, /^(?:Error code|Provider|Status|CLI version|Platform|Model catalogue|Reasoning effort):/m);
+  for (const piece of [...PRIVATE, address, 'PrivateNotes', 'Internal', 'private-build']) {
+    assert.ok(!text.includes(piece), `"${piece}" leaked into:\n${text}`);
+  }
+});
+
+test('only the platform family from recognised browser values enters the report', () => {
+  assert.equal(diagnosticPlatform({ userAgentData: { platform: 'Chrome OS' }, platform: 'Linux x86_64' }), 'Chrome OS');
+  assert.equal(diagnosticPlatform({ userAgentData: { platform: KEY }, platform: 'iPhone' }), 'iOS');
+  assert.equal(diagnosticPlatform({ userAgentData: { platform: QUERY }, platform: WINDOWS }), undefined);
 });
 
 test('what a bug report needs is still there: version, language, page, the kind of error and where it broke', () => {

@@ -15,7 +15,7 @@ import { registerHostConcurrencyCap } from '../lib/generation-settings.js';
 // cache lives 30 s and one agy test takes about 40 s, so every test after the first paid that scan again before the model was asked.
 // The test only needs a scan to find a ready CLI's path when it has none; the last scan answers that however old it is.
 
-async function hostWithCountingScan(t, { warm, installed = () => true }) {
+async function hostWithCountingScan(t, { warm, installed = () => true, complete = async () => 'OK' }) {
   const work = await mkdtemp(join(tmpdir(), 'studyhub-desktop-test-scan-'));
   t.after(async () => {
     registerHostConcurrencyCap(null);
@@ -40,7 +40,7 @@ async function hostWithCountingScan(t, { warm, installed = () => true }) {
     jobExecutor: createInProcessJobExecutor(),
     openExternal: async () => ({ ok: true }),
     ensureDir: (p) => mkdir(p, { recursive: true }),
-    injectedComplete: async (system, prompt) => { asked.push({ system, prompt }); return 'OK'; },
+    injectedComplete: async (system, prompt) => { asked.push({ system, prompt }); return complete(); },
   });
   t.after(() => host.dispose());
   if (warm) {
@@ -49,6 +49,19 @@ async function hostWithCountingScan(t, { warm, installed = () => true }) {
   }
   return { host, probes, asked, advance: (ms) => { clock += ms; } };
 }
+
+test('desktop.config.test returns only approved diagnostic facts with a model failure', async (t) => {
+  const failure = Object.assign(new Error('Antigravity rejected the selection'), {
+    code: 'AGY_INVALID_MODEL_SELECTION', modelCatalog: 'unavailable', raw: 'private CLI output',
+  });
+  const { host, asked } = await hostWithCountingScan(t, { complete: async () => { throw failure; } });
+  const reply = await host.call('desktop.config.test', { mode: 'agy', agy: { executablePath: 'C:\\fake\\agy.exe' } });
+  assert.equal(reply.ok, true);
+  assert.equal(reply.value.ok, false);
+  assert.equal(reply.value.message, failure.message);
+  assert.deepEqual(reply.value.failureDiagnostic, { code: 'AGY_INVALID_MODEL_SELECTION', modelCatalog: 'unavailable' });
+  assert.equal(asked.length, 1);
+});
 
 test('desktop.config.test does not run the CLI scan again when an earlier scan is only older than its 30 s cache', async (t) => {
   const { host, probes, asked, advance } = await hostWithCountingScan(t, { warm: true });

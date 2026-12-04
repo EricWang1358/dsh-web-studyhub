@@ -1,5 +1,5 @@
 import { LIGHT_TIMEOUT_MS, modelDeclarations, sendsOutputCap } from '../../../lib/generation-limits.js';
-import { isRateLimitError, withModelRetry } from '../../../lib/model-retry.js';
+import { isRateLimitError, modelFailureDiagnostic, withModelRetry } from '../../../lib/model-retry.js';
 import { stageRequest } from '../../../lib/prompt-order.js';
 import { CLI_CONCURRENCY_CAP, normalizeBaseUrl } from '../domain/config-policy.js';
 import { skipsConnectionTokenCap } from '../domain/openai-model-policy.js';
@@ -283,7 +283,8 @@ export function createDesktopCompletePort({
       const reply = await probeConnection(runner, draft, timeoutMs);
       return { ok: true, message: formatTestSuccessMessage(reply, language), latencyMs: Date.now() - started };
     } catch (error) {
-      return { ok: false, message: error?.message || String(error), latencyMs: Date.now() - started };
+      const failureDiagnostic = modelFailureDiagnostic(error);
+      return { ok: false, message: error?.message || String(error), latencyMs: Date.now() - started, ...(failureDiagnostic ? { failureDiagnostic } : {}) };
     }
   }
 
