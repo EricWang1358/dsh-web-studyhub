@@ -141,6 +141,32 @@ test('Bottleneck 2: ui/agent-prompts/ids.js provides synchronous isHandOff() mat
   });
 });
 
+test('Bottleneck 2: a mounted useHandOff() warms the prompt chunk, so a click fills the chat in the same tick (not one async hop later)', async () => {
+  const interactive = await loadInteractiveUi(`
+    export { useHandOff } from './ui/hand-off/use-hand-off.js';
+    export { StudyServicesContext } from './ui/study-context.jsx';
+    export { setUiLanguage } from './ui/i18n.js';
+  `);
+  const { useHandOff, StudyServicesContext, setUiLanguage } = interactive.exports;
+  const h = interactive.React.createElement;
+  await withBrowserGlobals(async () => {
+    setUiLanguage('zh');
+    const sent = [];
+    const study = { askInChat: async (text) => { sent.push(text); return 'filled'; }, notify: () => {}, host: { capabilities: { chat: true } } };
+    let api;
+    function Probe() { api = useHandOff(); return null; }
+    const mounted = interactive.mount(() => h(StudyServicesContext.Provider, { value: study }, h(Probe)));
+    try {
+      await mounted.flush(10);
+      const pending = api.send('guide.start', {});
+      assert.equal(sent.length, 1, 'object input reaches askInChat synchronously once the prompt chunk is warm (the click is not deferred a tick)');
+      assert.equal(await pending, 'filled');
+    } finally {
+      mounted.unmount();
+    }
+  });
+});
+
 test('Bottleneck 2: host englishOnDemand defers lib/application-messages.js on zh boot and preserves full English uiMessage() template parity', async (t) => {
   const reactStub = {
     name: 'react-stub',

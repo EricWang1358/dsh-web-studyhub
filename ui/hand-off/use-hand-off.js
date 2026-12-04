@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import { errorMessage, getUiLanguage, ui, uiFormat } from '../i18n.js';
 import { useStudy } from '../study-context.jsx';
 import { isHandOff } from '../agent-prompts/ids.js';
@@ -129,7 +129,18 @@ export async function deliverToChat({ host, prompt, said = '', picture, notify =
   }
 }
 
-let cachedPrompts = null;
+/* The prompt registry (ui/agent-prompts/index.js) is its own chunk, kept out of the first-load closure (#1997). A place that can hand off warms it once it
+   mounts, so a click finds it loaded and fills the chat's input box in the same tick as before; a click before it arrived (or after a failed fetch) still
+   loads it then. A failed fetch is forgotten, so the next try fetches again. */
+let cachedPrompts = null, loadingPrompts = null;
+export function loadPrompts() {
+  if (cachedPrompts) return Promise.resolve(cachedPrompts);
+  loadingPrompts ||= import('../agent-prompts/index.js').then(
+    mod => { cachedPrompts = mod; return mod; },
+    failure => { loadingPrompts = null; throw failure; },
+  );
+  return loadingPrompts;
+}
 
 /**
  * useHandOff() -> { send, action, item }.
@@ -144,21 +155,20 @@ let cachedPrompts = null;
 export function useHandOff() {
   const { askInChat, notify, host } = useStudy();
   const canChat = hasChatHost(host);
+  useEffect(() => { loadPrompts().catch(() => {}); }, []);
   const send = useCallback(async (id, input = {}, { said = '' } = {}) => {
     if (!isHandOff(id)) throw new Error(`Unknown hand-off: ${id}`);
     let text, picture;
     try {
+      // Loaded already: no await before an object input, so the chat is filled inside the click, as when the registry was static.
       let prompts = cachedPrompts, value;
       if (typeof input === 'function') {
-        [prompts, value] = await Promise.all([
-          prompts || import('../agent-prompts/index.js'),
-          Promise.resolve().then(() => input()),
-        ]);
+        if (prompts) value = await input();
+        else [prompts, value] = await Promise.all([loadPrompts(), Promise.resolve().then(() => input())]);
       } else {
-        if (!prompts) prompts = await import('../agent-prompts/index.js');
+        prompts ||= await loadPrompts();
         value = input;
       }
-      cachedPrompts = prompts;
       // The one place a prompt is told it is for a host with no main chat: the builders that say something else there read `host` (agent-prompts/setup.js, skeleton.js).
       text = prompts.handOffText(id, canChat ? value ?? {} : { ...value, host: 'desktop' }, getUiLanguage());
       picture = value?.picture;
