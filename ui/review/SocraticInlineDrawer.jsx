@@ -238,7 +238,7 @@ const SocraticInlineDrawer = React.memo(function SocraticInlineDrawer({
       data-stage={record?.stage || 'ask'}
       data-hint-level={record?.hintLevel || 0}
       data-voice-setup={voice.setup ? '' : undefined}
-      aria-label={ui(QUESTION_TUTOR_LABEL.zh)}
+      aria-label={QUESTION_TUTOR_LABEL[getUiLanguage()]}
       onKeyDown={(event) => {
         if (
           event.key === 'Escape' &&
@@ -254,7 +254,7 @@ const SocraticInlineDrawer = React.memo(function SocraticInlineDrawer({
       }}
     >
       <header className="socratic-inline__head">
-        <h3 className="socratic-inline__title">{ui(QUESTION_TUTOR_LABEL.zh)}</h3>
+        <h3 className="socratic-inline__title">{QUESTION_TUTOR_LABEL[getUiLanguage()]}</h3>
         <div className="socratic-inline__head-actions">
           <IconButton icon="copy" size="sm" label={ui('复制整段')} data-testid="socratic-copy-all" onClick={copyAll} />
           {talked && <IconButton icon="undo" size="sm" label={ui('重新开始')} lock={busy} onClick={() => setConfirmRestart(true)} />}

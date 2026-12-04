@@ -2,7 +2,7 @@
    its stylesheet, and transcript formatter stay out of the workspace first-load closure
    until the learner actually opens inline Socratic tutoring (#1316). */
 import React from 'react';
-import { ui } from '../i18n.js';
+import { getUiLanguage, ui } from '../i18n.js';
 import { voiceScopeKey } from '../async.js';
 import { LoadingState } from '../components/index.js';
 import { QUESTION_TUTOR_LABEL } from '../../locale/question-tutor-copy.js';
@@ -68,7 +68,7 @@ export default function LazySocraticInlineDrawer(props) {
 
   if (!Drawer) {
     return (
-      <aside className="socratic-inline-drawer" aria-label={ui(QUESTION_TUTOR_LABEL.zh)}>
+      <aside className="socratic-inline-drawer" aria-label={QUESTION_TUTOR_LABEL[getUiLanguage()]}>
         <LoadingState label={ui('正在载入带学进度…')} />
       </aside>
     );

@@ -100,7 +100,6 @@
   "助学方式": "Tutoring mode",
   "AI 帮我理解": "AI explain",
   "苏格拉底带学": "Socratic tutor",
-  "围绕本题接着问": "Ask about this question",
   "错因小检查": "Quick misconception check",
   "首次生成调用一次模型。小检查作答不需要模型。": "Generating the check uses one model call. Answering it uses none.",
   "生成错因小检查": "Generate quick check",
