@@ -51,7 +51,8 @@
     /* ── Options ───────────────────────────────────────────────────────── */
     .sh-opt { display: flex; align-items: center; gap: var(--space-2); min-height: 2.1em; padding: var(--space-1-5) var(--space-2-5);
       border-radius: calc(var(--radius) - var(--sh-inset) - var(--hairline)); font-size: var(--fs-md); line-height: var(--lh-snug); cursor: pointer; outline: 0; user-select: none; }
-    .sh-opt[data-highlighted] { background: var(--bg-hover); outline: 1px solid var(--line-strong); outline-offset: -1px; }
+    .sh-opt[data-highlighted] { background: var(--bg-hover); }
+    .sh-opt:focus-visible { background: color-mix(in srgb, var(--text) 10%, transparent); outline: 2px solid var(--accent-soft); outline-offset: -2px; }
     .sh-opt[data-selected] { background: var(--bg-selected); }
     .sh-opt[data-disabled] { color: var(--text-faint); cursor: default; }
     .sh-opt__check { flex: none; display: inline-flex; width: 16px; color: var(--text); }

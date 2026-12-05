@@ -88,13 +88,22 @@ function EnvironmentStatus({ data, core, connection, onOpenLibrary, minimal = fa
     modelName && ui('出题、讲解和批改都会调用这个模型。'),
     cost,
   ].filter(Boolean).join('\n');
-  const tone = busy || running ? ' is-busy' : idle ? ' is-online' : '';
+  const envState = busy || running
+    ? 'busy'
+    : syncIssue
+      ? (isTransient(state) ? 'warning' : 'error')
+      : !data
+        ? 'error'
+        : noModel
+          ? 'warning'
+          : 'connected';
+  const tone = envState === 'busy' ? ' is-busy' : envState === 'connected' ? ' is-online' : '';
 
   return (
     <>
       <span className="sh-visually-hidden" role="status">{words}</span>
       <Tooltip layer placement="bottom-end" content={hint} anchorClassName="environment-status-anchor" className="environment-status-tip">
-        <Button variant="secondary" size="sm" className="environment-status"
+        <Button variant="quiet" size="sm" className="environment-status" data-state={envState}
           iconEnd={data ? 'arrow-right' : undefined} iconEndClassName="environment-status__arrow"
           data-tour="topbar-environment" aria-disabled={!data || undefined}
           aria-label={data ? uiFormat('{0}。打开「学习库与模型」设置', [words]) : words} onClick={data ? onOpenLibrary : undefined}>

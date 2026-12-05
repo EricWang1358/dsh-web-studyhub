@@ -60,7 +60,7 @@ export function NavFold({ id, glyph, icon, label, purpose, alert, open, onToggle
   return (
     <div className={["nav-fold", className].filter(Boolean).join(" ")} data-nav-fold={id} data-open={open ? "true" : "false"}>
       <NavItem {...row} className="nav-fold__toggle" icon={icon || <Icon name={glyph} />} label={label} purpose={open ? undefined : purpose} keepAnchor={!!purpose} alert={alert}
-        aria-expanded={open} aria-controls={itemsId} hint="" hintClass="nav-fold__chevron" onClick={() => onToggle(!open)} />
+        aria-expanded={open} aria-controls={itemsId} hint={<Icon name="chevron" className="sh-icon--inline" />} hintClass="nav-fold__chevron" onClick={() => onToggle(!open)} />
       <details className="nav-fold__items" id={itemsId} open={open}
         onToggle={(event) => { if (event.currentTarget.open !== open) onToggle(event.currentTarget.open); }}>
         <summary hidden>{label}</summary>

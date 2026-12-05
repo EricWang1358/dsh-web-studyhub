@@ -139,13 +139,12 @@ test('desk panels and provider cards carry the soft top highlight (the accent to
 
 test('feature floating surfaces use the elevation tokens', () => {
   const expect = {
-    'ui/inbox.css': 'var(--shadow-dialog)',
     'ui/study-map/catalog.css': 'var(--shadow-dialog)',
     'ui/tour/tour.css': 'var(--shadow-dialog)',
     'ui/document-preview/reader/reader.css': 'var(--shadow-dialog)',
   };
   for (const [file, token] of Object.entries(expect)) assert.ok(decls(file).some((d) => d.prop === 'box-shadow' && d.value.startsWith(token)), `${file} uses ${token}`);
-  for (const file of ['ui/draft.css', 'ui/document-preview/translation/translation.css', 'ui/coach.css'])
+  for (const file of ['ui/inbox.css', 'ui/draft.css', 'ui/document-preview/translation/translation.css', 'ui/coach.css'])
     assert.ok(decls(file).some((d) => d.prop === 'box-shadow' && /^var\(--shadow-(popover|item)\)$/.test(d.value)), `${file} uses a surface token`);
 });
 
