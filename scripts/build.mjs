@@ -139,6 +139,29 @@ const entryStorageInline = {
   },
 };
 
+/* Inline pure, zero-dependency shared primitives (lib/shared/primitives.js, #2044) per importer in the host build
+   so esbuild does not split a ~273-byte shared chunk at the bottom of the static DAG and add an extra load wave (#2164). */
+const sharedPrimitives = resolve(root, 'lib/shared/primitives.js');
+const sharedPrimitivesInline = {
+  name: 'shared-primitives-inline',
+  setup(build) {
+    build.onResolve({ filter: /(?:^|\/)shared\/primitives\.js$/ }, args => {
+      if (args.kind !== 'import-statement') return undefined;
+      if (resolve(args.resolveDir, args.path) !== sharedPrimitives) return undefined;
+      return {
+        path: `${sharedPrimitives}?from=${encodeURIComponent(relative(root, args.importer).split(sep).join('/'))}`,
+        namespace: 'shared-primitives-inline',
+      };
+    });
+    build.onLoad({ filter: /.*/, namespace: 'shared-primitives-inline' }, async () => ({
+      loader: 'js',
+      resolveDir: resolve(root, 'lib/shared'),
+      contents: await readFile(sharedPrimitives, 'utf8'),
+      watchFiles: [sharedPrimitives],
+    }));
+  },
+};
+
 async function flushHostClient(outdir, outputFiles) {
   await mkdir(outdir, { recursive: true });
   // Remove only this build's obsolete hashed modules; backend files share lib.
@@ -171,7 +194,7 @@ export async function buildHostClient({ outdir = resolve(root, 'lib'), write = t
     absWorkingDir: root, entryPoints: { client: 'ui/host.jsx' }, outdir: targetDir,
     chunkNames: 'client.[name]-[hash]', bundle: true, splitting: true,
     write: false, metafile: true, format: 'esm', platform: 'browser',
-    plugins: [hostReact, englishOnDemand, entryStorageInline, stylesheetsAsText], jsx: 'transform',
+    plugins: [hostReact, englishOnDemand, entryStorageInline, sharedPrimitivesInline, stylesheetsAsText], jsx: 'transform',
     define: uiBuildDefine(version),
     ...productionLogStripOptions(true),
     minify: true, logLevel: 'silent',

@@ -1,0 +1,2 @@
+- **合并 `lib/` 中 5 组重复的基础与异步工具函数（#2044）。** 将分散在 23 个模块里的 `isPlainObject`、`sleep`、`unique`、`courseKey`、`sumBy` 统一收口到无依赖且兼容浏览器的 `lib/shared/primitives.js` 与 `lib/shared/async.js`，`lib/courses.js` 保持原有 `courseKey` 导出不变，不改变用户可见行为。
+  - 未验证：完整桌面端与浏览器的打包及人工端到端交互测试（已通过单元测试、模块边界守门、ESLint 与类型检查验证行为等价）。
