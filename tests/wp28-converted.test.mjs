@@ -320,14 +320,19 @@ test('Docling tables reject oversized dimensions and ignore invalid dimensions, 
     Array.from({ length: 2001 }, () => ['x']),
     [Array.from({ length: 2001 }, () => 'x')],
     Array.from({ length: 200 }, () => Array(501).fill('x')),
+    [...Array.from({ length: 50 }, () => ['x']), Array(2000).fill('wide')],
   ]) {
     const hugeGrid = {
       schema_name: 'DoclingDocument',
       body: { self_ref: '#/body', children: [{ $ref: '#/tables/0' }] },
       tables: [{ self_ref: '#/tables/0', label: 'table', prov: [{ page_no: 1 }], data: { grid } }],
     };
-    assert.throws(() => parseConvertedDocument(JSON.stringify(hugeGrid), { filename: 'huge-grid.json' }), err => err instanceof ConvertedDocumentError);
+    assert.throws(() => parseConvertedDocument(JSON.stringify(hugeGrid), { filename: 'huge-grid.json' }), { code: 'too-large' });
   }
+
+  withBadTable.tables[2].data.table_cells = [];
+  const parsedGrid = parseConvertedDocument(JSON.stringify(withBadTable), { filename: 'tables.json' });
+  assert.match(parsedGrid.pages[0].text, /\| K \| V \|/);
 });
 
 test('Docling ignores non-positive/fractional prov.page_no, rejects prototype refs, survives non-object items, and caps deep children nesting', () => {
