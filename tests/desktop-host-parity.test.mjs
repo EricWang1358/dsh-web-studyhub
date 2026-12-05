@@ -317,6 +317,25 @@ test('the light time limit is the API mode\'s: a CLI starts a process first (agy
 /* #1455 item 6: the API key mode's test and its thinking models. */
 const hasHan = (text) => /[一-鿿]/.test(text);
 
+test('Go connection testing uses the draft effort or model default without changing the saved effort', async () => {
+  const baseUrl = 'https://opencode.ai/inference/go/openai/v1';
+  const config = { ...defaultDesktopConfig(), mode: 'openai', reasoningEffort: 'low',
+    openai: { ...OPENAI, providerId: 'opencode-go', baseUrl, model: 'beam-contributor' } };
+  const sent = [];
+  const port = createDesktopCompletePort({
+    getConfig: () => config, getAgyExecutablePath: () => '', agyComplete: () => undefined,
+    openaiComplete: (cfg, options) => createOpenAiCompleteAdapter(cfg, { ...options, report: () => {}, fetch: async (_url, init) => {
+      sent.push(JSON.parse(init.body).reasoning_effort);
+      return jsonResponse({ choices: [{ message: { content: 'OK' }, finish_reason: 'stop' }] });
+    } }),
+  });
+  for (const reasoningEffort of ['xhigh', 'max', '', undefined]) {
+    assert.equal((await port.testConnection({ mode: 'openai', reasoningEffort })).ok, true);
+  }
+  await port.makeComplete()('s', 'p', { stream: false });
+  assert.deepEqual(sent, ['xhigh', 'max', undefined, 'low', 'low']);
+});
+
 test('保存并测试 on a thinking model succeeds: a known name is asked without the cap, any other name cut at the cap is asked once more without it', async () => {
   // domain/openai-model-policy.js skipsConnectionTokenCap names deepseek-reasoner, R1, QwQ, GLM-Z1, gemini-2.5 and OpenAI's reasoning models.
   for (const [model, requests] of [['deepseek-reasoner', 1], ['deepseek-ai/DeepSeek-R1', 1], ['Qwen/QwQ-32B', 1], ['acme/house-thinker-7b', 2]]) {

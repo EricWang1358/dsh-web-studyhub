@@ -34,6 +34,9 @@ export function createDesktopConfigActions({
   const lockRef = inFlightRef || { current: '' };
   const notifySaved = (next) => (typeof onSaveApplied === 'function' ? onSaveApplied(next) : fireDetachedRefresh(refresh));
   const applyConfig = (next) => { setConfig(next); syncDesktopConcurrency(next?.effective); notifySaved(next); return next; };
+  const openAiPatch = ({ reasoningEffort, ...openai }) => ({
+    mode: 'openai', openai, ...(reasoningEffort === undefined ? {} : { reasoningEffort }),
+  });
 
   const runAction = async (tag, work, { rethrow = false } = {}) => {
     if (lockRef.current) {
@@ -58,9 +61,9 @@ export function createDesktopConfigActions({
   return {
     saveCli: (providerId, cliConfig) => runAction(`save-${providerId}`, async () => applyConfig(await call('desktop.config.save', { mode: providerId, [providerId]: cliConfig }))),
     testCli: (providerId, cliConfig) => runAction(`test-${providerId}`, () => call('desktop.config.test', { mode: providerId, [providerId]: cliConfig })),
-    saveOpenAiEndpoint: (openai) => runAction('save-openai', async () => applyConfig(await call('desktop.config.save', { mode: 'openai', openai }))),
-    saveOpenAi: (openai) => runAction('save-openai', async () => applyConfig(await call('desktop.config.save', { mode: 'openai', openai })), { rethrow: true }),
-    testOpenAi: (openai) => { setError(''); return call('desktop.config.test', { mode: 'openai', openai }); },
+    saveOpenAiEndpoint: (draft) => runAction('save-openai', async () => applyConfig(await call('desktop.config.save', openAiPatch(draft)))),
+    saveOpenAi: (draft) => runAction('save-openai', async () => applyConfig(await call('desktop.config.save', openAiPatch(draft))), { rethrow: true }),
+    testOpenAi: (draft) => { setError(''); return call('desktop.config.test', openAiPatch(draft)); },
     listOpenAiModels: (openai) => call('desktop.openai.models', { openai }),
     openCli: (providerId) => runAction(`open-${providerId}`, async () => {
       const note = await copyCliOpening(cliPaths, clipboard);
@@ -145,7 +148,8 @@ export function DesktopSetupBody({
   if (quick) return readyCli ? <div className="desktop-setup" data-desktop-model="quick">{cliCard}{errNode}</div> : null;
 
   const openAiCard = (
-    <DesktopOpenAiForm key="openai" openai={config.openai} active={config.mode === 'openai'} actions={actions} working={working} compact={compact} />
+    <DesktopOpenAiForm key="openai" openai={config.openai} reasoningEffort={config.reasoningEffort}
+      active={config.mode === 'openai'} actions={actions} working={working} compact={compact} />
   );
   return (
     <div className="desktop-setup" data-desktop-model={desktopModelState(config, scanState)}>

@@ -1,9 +1,19 @@
 // @ts-check
+/** Direct API levels offered in Desktop and TUI settings. Empty follows the model default. */
+export const OPENAI_EFFORT_OPTIONS = Object.freeze([
+  { value: '', tier: 'modelDefault' },
+  { value: 'low', tier: 'low' },
+  { value: 'medium', tier: 'medium' },
+  { value: 'high', tier: 'high' },
+  { value: 'xhigh', tier: 'extraHigh' },
+  { value: 'max', tier: 'highest' },
+]);
+
 const OPENAI_REASONING = /^(?:o[134]|gpt-5)(?:$|[-.:])/i;
 const OTHER_REASONING = /^(?:deepseek-reasoner|(?:deepseek[-_])?r1|qwq|glm-z1|gemini-2\.5)(?:$|[-.:_])/i;
 
 /** @param {unknown} model */
-const modelName = (model) => String(model ?? '').trim().split('/').at(-1);
+const modelName = (model) => String(model ?? '').trim().split('/').at(-1) ?? '';
 
 /** @param {unknown} model */
 export const isOpenAiReasoningModel = (model) => OPENAI_REASONING.test(modelName(model));
