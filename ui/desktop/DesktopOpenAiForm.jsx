@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { OPENAI_EFFORTS } from '../../packages/studyhub-desktop/domain/openai-model-policy.js';
 import { ui, uiFormat } from '../i18n.js';
+import { OPENAI_EFFORTS } from '../openai-efforts.js';
 import { Badge, Button, Field, Hint, InlineMessage, ProviderCard, SecretKeyForm, Select, StepList, TextInput } from '../components/index.js';
 import { MODEL_PRESETS, presetById, presetOf } from './presets.js';
 import DesktopModelCatalog from './DesktopModelCatalog.jsx';

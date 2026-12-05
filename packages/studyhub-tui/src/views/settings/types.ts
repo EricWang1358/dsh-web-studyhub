@@ -1,6 +1,6 @@
 import type { UiLanguage } from '../../types/contracts.js';
 import { t } from '../../state/store.js';
-export { OPENAI_EFFORTS } from '../../../../studyhub-desktop/domain/openai-model-policy.js';
+export { OPENAI_EFFORTS } from '../../../../../ui/openai-efforts.js';
 
 export type SettingsTabId = 'models' | 'workspace' | 'study' | 'appearance';
 
