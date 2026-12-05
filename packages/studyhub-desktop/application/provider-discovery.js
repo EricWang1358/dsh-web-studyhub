@@ -77,42 +77,24 @@ export function localizeProviders(providers, language = 'zh') {
 }
 
 function makeProbeResult({ id, supported, authMethod, status, executablePath, version, reasonCode, reasonParams = {}, models }) {
-  const base = {
-    id,
-    name: PROVIDER_DISPLAY_NAMES[id],
-    supported,
+  return localizeProbeResult({
+    id, name: PROVIDER_DISPLAY_NAMES[id], supported, status, executablePath, version, reasonCode, reasonParams, reason: '',
     ...(authMethod !== undefined ? { authMethod } : {}),
-    status,
-    executablePath,
-    version,
-    reasonCode,
-    reasonParams,
-    reason: '',
     ...(models !== undefined ? { models } : {}),
-  };
-  return localizeProbeResult(base, 'zh');
+  }, 'zh');
 }
 
 function buildNotInstalled(id, supported) {
   return makeProbeResult({
-    id,
-    supported,
-    status: supported ? 'not-installed' : 'coming-soon',
-    executablePath: null,
-    version: null,
+    id, supported, status: supported ? 'not-installed' : 'coming-soon', executablePath: null, version: null,
     reasonCode: supported ? 'not-installed' : 'coming-soon-not-installed',
   });
 }
 
 function buildBrokenShim(id, supported, failure) {
   return makeProbeResult({
-    id,
-    supported,
-    status: supported ? 'broken-shim' : 'coming-soon',
-    executablePath: failure.candidate,
-    version: null,
-    reasonCode: failure.reasonCode || 'broken-shim',
-    reasonParams: failure.reasonParams || {},
+    id, supported, status: supported ? 'broken-shim' : 'coming-soon', executablePath: failure.candidate, version: null,
+    reasonCode: failure.reasonCode || 'broken-shim', reasonParams: failure.reasonParams || {},
   });
 }
 
@@ -127,24 +109,13 @@ async function probeSupportedAgy({ candidates, probeVersion, listAgyModels }) {
     const modelsResult = await listAgyModels(candidate);
     if (modelsResult.unauthenticated || (!modelsResult.ok && isAuthErrorText(modelsResult.reason))) {
       return makeProbeResult({
-        id: 'agy',
-        supported: true,
-        status: 'unauthenticated',
-        executablePath: candidate,
-        version: ver.version,
-        reasonCode: 'unauthenticated',
-        reasonParams: { cli: 'agy CLI' },
-        models: [],
+        id: 'agy', supported: true, status: 'unauthenticated', executablePath: candidate, version: ver.version,
+        reasonCode: 'unauthenticated', reasonParams: { cli: 'agy CLI' }, models: [],
       });
     }
     return makeProbeResult({
-      id: 'agy',
-      supported: true,
-      status: 'ready',
-      executablePath: candidate,
-      version: ver.version,
-      reasonCode: 'ready',
-      reasonParams: ver.version ? { version: ver.version } : {},
+      id: 'agy', supported: true, status: 'ready', executablePath: candidate, version: ver.version,
+      reasonCode: 'ready', reasonParams: ver.version ? { version: ver.version } : {},
       models: Array.isArray(modelsResult.models) ? modelsResult.models : [],
     });
   }
@@ -172,24 +143,13 @@ async function probeSupportedCodex({ candidates, probeVersion, checkCodexAuth, l
     const auth = await checkCodexAuth(candidate);
     if (!auth?.authenticated) {
       return makeProbeResult({
-        id: 'codex',
-        supported: true,
-        status: 'unauthenticated',
-        executablePath: candidate,
-        version: ver.version,
-        reasonCode: 'unauthenticated',
-        reasonParams: { cli: 'Codex CLI' },
+        id: 'codex', supported: true, status: 'unauthenticated', executablePath: candidate, version: ver.version,
+        reasonCode: 'unauthenticated', reasonParams: { cli: 'Codex CLI' },
       });
     }
     return makeProbeResult({
-      id: 'codex',
-      supported: true,
-      authMethod: auth.authMethod,
-      status: 'ready',
-      executablePath: candidate,
-      version: ver.version,
-      reasonCode: 'ready',
-      reasonParams: ver.version ? { version: ver.version } : {},
+      id: 'codex', supported: true, authMethod: auth.authMethod, status: 'ready', executablePath: candidate, version: ver.version,
+      reasonCode: 'ready', reasonParams: ver.version ? { version: ver.version } : {},
       models: await codexModels(listCodexModels, candidate),
     });
   }
@@ -202,18 +162,22 @@ async function probeComingSoonProvider({ id, candidates, probeVersion }) {
     const ver = await probeVersion(id, candidate);
     if (ver.ok) {
       return makeProbeResult({
-        id,
-        supported: false,
-        status: 'coming-soon',
-        executablePath: candidate,
-        version: ver.version,
-        reasonCode: 'coming-soon-detected',
-        reasonParams: ver.version ? { version: ver.version } : {},
+        id, supported: false, status: 'coming-soon', executablePath: candidate, version: ver.version,
+        reasonCode: 'coming-soon-detected', reasonParams: ver.version ? { version: ver.version } : {},
       });
     }
     firstBroken ||= { candidate, reasonCode: ver.reasonCode || 'broken-shim', reasonParams: ver.reasonParams || {} };
   }
   return firstBroken ? buildBrokenShim(id, false, firstBroken) : buildNotInstalled(id, false);
+}
+
+async function probeSingleProvider({ id, customPath, listCandidates, probeVersion, listAgyModels, checkCodexAuth, listCodexModels }) {
+  const supported = SUPPORTED_CLI_PROVIDERS.includes(id);
+  const candidates = await listCandidates(id, { customPath });
+  if (!candidates.length) return buildNotInstalled(id, supported);
+  if (id === 'agy') return probeSupportedAgy({ candidates, probeVersion, listAgyModels });
+  if (id === 'codex') return probeSupportedCodex({ candidates, probeVersion, checkCodexAuth, listCodexModels });
+  return probeComingSoonProvider({ id, candidates, probeVersion });
 }
 
 function readCustomPathFor(getCustomPath, id) {
@@ -233,6 +197,11 @@ function pathsMatchCache(paths, prevPaths, providers) {
     return false;
   }
   return true;
+}
+
+function isFreshEntry(entry, customPath, nowMs, ttlMs) {
+  if (!entry || nowMs - entry.at >= ttlMs) return false;
+  return entry.customPath === customPath || (Boolean(customPath) && entry.result?.executablePath === customPath);
 }
 
 /**
@@ -255,23 +224,39 @@ export function createProviderDiscovery({
   let scanSeq = 0;
   let inFlight = null;
   let inFlightKey = '';
+  const byId = new Map();
+  const inFlightById = new Map();
+  const seqById = new Map();
 
   const readPaths = () => ({ agy: readCustomPathFor(getCustomPath, 'agy'), codex: readCustomPathFor(getCustomPath, 'codex') });
   const isFresh = (paths) => cached !== null && pathsMatchCache(paths, cachedPaths, cached) && now() - cachedAt < ttlMs;
-
-  async function scanOne(id, customPath) {
-    const supported = SUPPORTED_CLI_PROVIDERS.includes(id);
-    const candidates = await listCandidates(id, { customPath });
-    if (!candidates.length) return buildNotInstalled(id, supported);
-    if (id === 'agy') return probeSupportedAgy({ candidates, probeVersion, listAgyModels });
-    if (id === 'codex') return probeSupportedCodex({ candidates, probeVersion, checkCodexAuth, listCodexModels });
-    return probeComingSoonProvider({ id, candidates, probeVersion });
-  }
+  const probeDeps = { listCandidates, probeVersion, listAgyModels, checkCodexAuth, listCodexModels };
 
   function getCacheState() {
     if (cached === null) return { providers: [], hasScanned: false, fresh: false, state: 'unscanned', scanning: inFlight !== null, scannedAt: 0 };
     const fresh = isFresh(readPaths());
     return { providers: cached, hasScanned: true, fresh, state: fresh ? 'fresh' : 'stale', scanning: inFlight !== null, scannedAt: cachedAt };
+  }
+
+  async function scanProvider(id, { force = false } = {}) {
+    if (!ALL_CLI_PROVIDERS.includes(id)) return null;
+    const customPath = readCustomPathFor(getCustomPath, id);
+    if (!force && isFreshEntry(byId.get(id), customPath, now(), ttlMs)) return byId.get(id).result;
+    const pending = inFlightById.get(id);
+    if (pending && pending.customPath === customPath) return pending.promise;
+    const seq = (seqById.get(id) || 0) + 1;
+    seqById.set(id, seq);
+    const promise = probeSingleProvider({ id, customPath, ...probeDeps }).then((result) => {
+      if (seq === seqById.get(id)) {
+        byId.set(id, { result, at: now(), customPath });
+        if (cached) cached = cached.map((item) => (item.id === id ? result : item));
+      }
+      return result;
+    });
+    inFlightById.set(id, { customPath, promise });
+    try { return await promise; } finally {
+      if (inFlightById.get(id)?.promise === promise) inFlightById.delete(id);
+    }
   }
 
   async function scan({ force = false } = {}) {
@@ -280,12 +265,8 @@ export function createProviderDiscovery({
     if (!force && isFresh(paths)) return cached;
     if (inFlight && inFlightKey === customKey) return inFlight;
     const seq = ++scanSeq;
-    const run = Promise.all(ALL_CLI_PROVIDERS.map((id) => scanOne(id, paths[id] || ''))).then((providers) => {
-      if (seq === scanSeq) {
-        cached = providers;
-        cachedAt = now();
-        cachedPaths = { ...paths };
-      }
+    const run = Promise.all(ALL_CLI_PROVIDERS.map((id) => scanProvider(id, { force }))).then((providers) => {
+      if (seq === scanSeq) { cached = providers; cachedAt = now(); cachedPaths = { ...paths }; }
       return providers;
     });
     inFlight = run;
@@ -295,9 +276,15 @@ export function createProviderDiscovery({
     }
   }
 
-  const findReadyPath = (id) => (cached || []).find((item) => item.id === id && item.status === 'ready')?.executablePath || '';
+  const getCached = () => cached || [...byId.values()].map((entry) => entry.result);
+  const findReadyPath = (id) => {
+    const direct = byId.get(id)?.result;
+    if (direct) return direct.status === 'ready' ? (direct.executablePath || '') : '';
+    return (cached || []).find((item) => item.id === id && item.status === 'ready')?.executablePath || '';
+  };
+
   return Object.freeze({
-    scan, getCached: () => cached || [], getCacheState, findReadyPath,
+    scan, scanProvider, getCached, getCacheState, findReadyPath,
     findReadyAgyPath: () => findReadyPath('agy'), findReadyCodexPath: () => findReadyPath('codex'),
   });
 }

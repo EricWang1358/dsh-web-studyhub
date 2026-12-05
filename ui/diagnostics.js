@@ -79,6 +79,24 @@ const jobLine = job => `${token(job?.type, '?')}/${token(job?.status, '?')}`;
    the English ones (the developer reads both); with an English interface the text stays pure English, as the rest of it is. */
 const NONE_YET = 'none yet';
 const pair = stat => `${count(stat?.median)}/${count(stat?.worst)}`;
+const BOOT_LABELS = Object.freeze([
+  ['windowReadyMs', 'window'],
+  ['serverListeningMs', 'server'],
+  ['importsLoadedMs', 'imports'],
+  ['hostReadyMs', 'host'],
+  ['i18nReadyMs', 'i18n'],
+  ['bootstrapReadyMs', 'bootstrap'],
+  ['bootMetaReadyMs', 'bootMeta'],
+  ['appMountedMs', 'appMounted'],
+  ['firstInteractiveMs', 'interactive'],
+]);
+function bootTimingLine(boot, zh) {
+  if (!boot || typeof boot !== 'object') return [];
+  const parts = BOOT_LABELS
+    .filter(([key]) => Number.isSafeInteger(boot[key]) && boot[key] >= 0)
+    .map(([key, label]) => `${label} ${boot[key]}`);
+  return parts.length ? [`Boot timing${zh('启动耗时')} (ms): ${parts.join(', ')}`] : [];
+}
 function performanceLines(session, chinese) {
   const zh = words => (chinese ? ` ${words}` : '');
   const switches = (Array.isArray(session.switches?.byPage) ? session.switches.byPage : []).filter(entry => pageOf(entry?.page)).slice(0, PAGE_IDS.length);
@@ -88,6 +106,7 @@ function performanceLines(session, chinese) {
     `Page switches${zh('页面切换')} (ms, median/worst): ${switches.length ? switches.map(entry => `${entry.page} ${count(entry.count)}x ${pair(entry)}`).join(', ') : NONE_YET}`,
     `Long tasks${zh('长任务')} (over ${PERFORMANCE_LIMITS.longTaskMs} ms): ${tasks && typeof tasks === 'object' ? `${count(tasks.count)}, total ${count(tasks.totalMs)} ms, worst ${count(tasks.worstMs)} ms` : `not reported by this webview${zh('此环境不提供')}`}`,
     `Snapshots${zh('快照')} (changed ones): ${count(chars?.count) ? `${count(chars.count)}, size ${pair(chars)} chars, diff and apply ${pair(applyMs)} ms` : NONE_YET}`,
+    ...bootTimingLine(session.boot, zh),
   ];
 }
 

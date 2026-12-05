@@ -71,16 +71,25 @@ export async function installDesktopUpdate({ onProgress } = {}) {
   }
 }
 
+function finiteNonNegative(value) {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.round(value) : undefined;
+}
+
+function normalizeBootstrapPayload(info) {
+  const processStartMs = finiteNonNegative(info?.processStartMs);
+  const windowReadyMs = finiteNonNegative(info?.windowReadyMs);
+  return {
+    baseUrl: String(info?.baseUrl || '').replace(/\/+$/, ''),
+    token: String(info?.token || ''),
+    ...(info?.installFlavor ? { installFlavor: String(info.installFlavor) } : {}),
+    ...(processStartMs !== undefined ? { processStartMs } : {}),
+    ...(windowReadyMs !== undefined ? { windowReadyMs } : {}),
+  };
+}
+
 /** Read sidecar connection info from Tauri IPC, or browser QA fallback globals. */
 export async function loadBootstrapInfo() {
-  if (hasTauriBridge()) {
-    const info = await tauriInvoke('get_bootstrap_info');
-    return {
-      baseUrl: String(info?.baseUrl || '').replace(/\/+$/, ''),
-      token: String(info?.token || ''),
-      ...(info?.installFlavor ? { installFlavor: String(info.installFlavor) } : {}),
-    };
-  }
+  if (hasTauriBridge()) return normalizeBootstrapPayload(await tauriInvoke('get_bootstrap_info'));
   return {
     baseUrl: '',
     token: String(globalThis.STUDY_TOKEN || ''),

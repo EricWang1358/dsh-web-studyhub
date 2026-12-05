@@ -1,6 +1,7 @@
 import { createHostHandler, jsonSafe, modelStatus } from '../../../lib/host.js';
 import { registerHostConcurrencyCap } from '../../../lib/generation-settings.js';
 import { DESKTOP_CAPABILITIES } from '../domain/contracts.js';
+import { summarizeBootTimings } from '../domain/boot-timing.js';
 import {
   OPENAI_PRESETS,
   applyConfigPatch,
@@ -86,40 +87,44 @@ function buildConfigResponse({ config, providers, providersState, configPath, co
   };
 }
 
-async function buildBindingView({ ctx, state, route, systemDrive, providerDiscovery, studyCliPath = '', studyNodePath = '' }) {
+async function scanSingleProvider(providerDiscovery, id) {
+  const known = providerDiscovery.getCached();
+  if (known.some((item) => item.id === id)) return known;
+  if (typeof providerDiscovery.scanProvider === 'function') {
+    const found = await providerDiscovery.scanProvider(id, { force: false }).catch(() => null);
+    if (found) return [found];
+  }
+  return providerDiscovery.scan({ force: false }).catch(() => []);
+}
+
+async function resolveBindingProviders(state, providerDiscovery) {
+  const mode = state.config.mode;
+  if (mode === 'codex') return scanSingleProvider(providerDiscovery, 'codex');
+  if (mode === 'agy' && !state.config.agy.executablePath) return scanSingleProvider(providerDiscovery, 'agy');
+  return [];
+}
+
+async function buildBindingView({ ctx, state, getRoute, systemDrive, providerDiscovery, studyCliPath = '', studyNodePath = '' }) {
+  // Warm the single configured CLI first so getRoute() and modelStatus() reflect real discovery without scanning unrelated CLIs.
+  const providers = await resolveBindingProviders(state, providerDiscovery);
+  const route = getRoute() || null;
   const status = await modelStatus(ctx, route);
-  // Only a codex model needs discovery here (how it is signed in decides what it costs), and the last scan answers it however old it is: this view
-  // is read at every start and after every folder change, which must not wait for the CLI each time. Only a process with no scan yet waits, once.
-  const known = state.config.mode === 'codex' ? providerDiscovery.getCached() : [];
-  const providers = state.config.mode === 'codex' && !known.length ? await providerDiscovery.scan({ force: false }).catch(() => []) : known;
+  const libraryPlace = libraryPlaceOf({ confirmed: state.config.libraryPlaceConfirmed, rootSource: state.library.rootSource, root: state.library.root, systemDrive });
   return {
-    root: state.library.root,
-    // The folder that was asked for: the same as `root`, unless the library is the DSH plugin's `.dsh-study` inside it.
-    pickedRoot: state.library.pickedRoot,
-    rootSource: state.library.rootSource,
-    workspaceRoot: state.library.root,
-    defaultRoot: state.library.defaultRoot,
-    libraryProblem: state.library.problem,
-    configProblem: state.configProblem || null,
-    libraryPlace: libraryPlaceOf({
-      confirmed: state.config.libraryPlaceConfirmed, rootSource: state.library.rootSource, root: state.library.root, systemDrive,
-    }),
-    modelVia: modelViaOf(state.config, providers),
-    provider: '',
-    model: '',
-    modelSource: 'config',
-    reasoningEffort: state.config.reasoningEffort || '',
-    route,
-    modelStatus: status,
-    ...(studyCliPath ? { studyCliPath } : {}),
-    ...(studyNodePath ? { studyNodePath } : {}),
+    root: state.library.root, pickedRoot: state.library.pickedRoot, rootSource: state.library.rootSource,
+    workspaceRoot: state.library.root, defaultRoot: state.library.defaultRoot,
+    libraryProblem: state.library.problem, configProblem: state.configProblem || null, libraryPlace,
+    modelVia: modelViaOf(state.config, providers), provider: '', model: '', modelSource: 'config',
+    reasoningEffort: state.config.reasoningEffort || '', route, modelStatus: status,
+    ...(studyCliPath ? { studyCliPath } : {}), ...(studyNodePath ? { studyNodePath } : {}),
     host: { ...DESKTOP_CAPABILITIES },
   };
 }
 
 const langOf = (args) => (args?.uiLanguage === 'en' ? 'en' : 'zh');
+const DISABLED_WEB_GEMINI = Object.freeze({ enabled: false, toolName: '', waitSeconds: 600, minWaitSeconds: 30, maxWaitSeconds: 1800, effectiveTool: null, missing: null, available: false, hasToolRegistry: false, tools: [], active: false });
 
-function createConfigHandlers({ configStore, providerDiscovery, completePort, getState, reloadState, studyCliPath = '', studyNodePath = '' }) {
+function createConfigHandlers({ configStore, providerDiscovery, completePort, getState, reloadState, studyCliPath = '', studyNodePath = '', getBootTimings = null }) {
   const configReply = async (args, keyDropped, { allowScan = true } = {}) => {
     const cache = allowScan ? null : readProviderCache(providerDiscovery);
     const providers = allowScan ? await providerDiscovery.scan({ force: false }) : cache.providers;
@@ -129,7 +134,14 @@ function createConfigHandlers({ configStore, providerDiscovery, completePort, ge
       keyDropped, language: langOf(args), studyCliPath, studyNodePath,
     });
   };
+  const bootReply = (args) => ({
+    effective: buildEffectiveView(getState().config, providerDiscovery.getCached(), langOf(args)),
+    ...(studyCliPath ? { studyCliPath } : {}),
+    ...(studyNodePath ? { studyNodePath } : {}),
+    ...(typeof getBootTimings === 'function' ? { bootTimings: summarizeBootTimings(getBootTimings()) } : {}),
+  });
   return {
+    'desktop.boot': (args) => bootReply(args),
     'desktop.config.get': (args) => configReply(args, undefined, { allowScan: args?.scan !== false }),
     'desktop.providers.scan': async (args) => {
       const language = langOf(args);
@@ -153,9 +165,6 @@ function createConfigHandlers({ configStore, providerDiscovery, completePort, ge
     },
     'desktop.openai.models': (args) => completePort.listModels(args?.openai, langOf(args), args?.signal),
     'desktop.config.test': async (args) => {
-      // The scan only supplies a ready CLI's path when the draft and the saved config name none, and the last scan answers that however
-      // old it is (as in buildBindingView) as long as it found the CLI being tested; if it did not, look again (installed or signed in
-      // since). A full scan costs ~6 s of CLI probes and its 30 s cache is always stale after one ~40 s agy test.
       const cached = providerDiscovery.getCached();
       const mode = args?.mode || getState()?.config?.mode;
       const unfound = (mode === 'agy' || mode === 'codex') && !cached.some((item) => item.id === mode && item.status === 'ready');
@@ -168,7 +177,7 @@ function createConfigHandlers({ configStore, providerDiscovery, completePort, ge
 
 function createDesktopActionHandlers(deps) {
   const { configStore, providerDiscovery, openExternal, openCliTerminal, getState, reloadState, getRoute, ctx, forward, systemDrive, studyCliPath, studyNodePath, notifyLibraryChanged } = deps;
-  const bindingView = () => buildBindingView({ ctx, state: getState(), route: getRoute() || null, systemDrive, providerDiscovery, studyCliPath, studyNodePath });
+  const bindingView = () => buildBindingView({ ctx, state: getState(), getRoute, systemDrive, providerDiscovery, studyCliPath, studyNodePath });
   return {
     ...createConfigHandlers(deps),
     'app.open': async (args) => { await openExternal(args?.url); return { ok: true }; },
@@ -190,8 +199,8 @@ function createDesktopActionHandlers(deps) {
       return bindingView();
     },
     'desktop.library.confirm': async () => { await configStore.confirmLibraryPlace(); await reloadState(); return bindingView(); },
-    'webGemini.status': () => ({ enabled: false, toolName: '', waitSeconds: 600, minWaitSeconds: 30, maxWaitSeconds: 1800, effectiveTool: null, missing: null, available: false, hasToolRegistry: false, tools: [], active: false }),
-    'webGemini.set': () => ({ enabled: false, toolName: '', waitSeconds: 600, minWaitSeconds: 30, maxWaitSeconds: 1800, effectiveTool: null, missing: null, available: false, hasToolRegistry: false, tools: [], active: false }),
+    'webGemini.status': () => ({ ...DISABLED_WEB_GEMINI }),
+    'webGemini.set': () => ({ ...DISABLED_WEB_GEMINI }),
     'webGemini.test': () => ({ ok: false, toolName: '', reason: 'missing', latencyMs: 0, message: 'Desktop edition does not use DSH ask-gemini-mcp.' }),
     'update.check': async (args) => {
       const answer = await forward('update.check', args);
@@ -205,20 +214,9 @@ function createDesktopActionHandlers(deps) {
 }
 
 function buildEffectiveResolver({ getConfig, providerDiscovery, injectedComplete }) {
-  return () => {
-    if (injectedComplete) {
-      return {
-        ready: true,
-        label: 'Desktop · Stub Model',
-        reason: 'ok',
-        provider: 'desktop-stub',
-        model: 'stub',
-        maxConcurrency: null,
-        defaultConcurrency: null,
-      };
-    }
-    return resolveEffectiveModel(getConfig(), providerDiscovery.getCached());
-  };
+  return () => (injectedComplete
+    ? { ready: true, label: 'Desktop · Stub Model', reason: 'ok', provider: 'desktop-stub', model: 'stub', maxConcurrency: null, defaultConcurrency: null }
+    : resolveEffectiveModel(getConfig(), providerDiscovery.getCached()));
 }
 
 async function terminalUnavailable() {
@@ -255,16 +253,22 @@ function buildRouteResolver(getEffective, getConfig) {
   };
 }
 
+const DEFAULT_HOST_OPTIONS = Object.freeze({
+  openaiModels: null, codexComplete: null, openCliTerminal: terminalUnavailable, injectedComplete: null,
+  retrievalRuntime: null, libraryEvents: null, systemDrive: '', studyCliPath: '', studyNodePath: '', getBootTimings: null,
+});
+
 /**
  * Create the StudyHub Desktop application host.
  * Wires `lib/host.js` (`createHostHandler`), `registerHostConcurrencyCap`,
  * `inProcessExecutor`, provider discovery, and desktop-specific RPC actions.
  */
-export async function createDesktopHost({
-  configStore, providerDiscovery, openaiComplete, openaiModels, agyComplete, codexComplete = null,
-  jobExecutor, openExternal, openCliTerminal = terminalUnavailable, ensureDir,
-  injectedComplete = null, retrievalRuntime = null, libraryEvents = null, systemDrive = '', studyCliPath = '', studyNodePath = '', language,
-}) {
+export async function createDesktopHost(rawOptions) {
+  const {
+    configStore, providerDiscovery, openaiComplete, openaiModels, agyComplete, codexComplete, jobExecutor,
+    openExternal, openCliTerminal, ensureDir, injectedComplete, retrievalRuntime, libraryEvents,
+    systemDrive, studyCliPath, studyNodePath, language, getBootTimings,
+  } = { ...DEFAULT_HOST_OPTIONS, ...rawOptions };
   let state = await configStore.load();
   await ensureDir(state.library.root);
 
@@ -289,19 +293,12 @@ export async function createDesktopHost({
     openaiComplete, openaiModels, agyComplete, codexComplete, injectedComplete,
   });
   const toolsService = retrievalRuntime ? retrievalRuntime.asDshToolsService() : null;
-  const ctx = createDesktopContext({
-    session, getRoute, getEffective, jobsService: jobExecutor.asDshJobsService(), toolsService, disposers,
-  });
-  // The language model errors are said in: what the shell says at the start (`language`, setInterfaceLanguage), then what a request names.
+  const ctx = createDesktopContext({ session, getRoute, getEffective, jobsService: jobExecutor.asDshJobsService(), toolsService, disposers });
   let interfaceLanguage = 'zh';
   const setInterfaceLanguage = (next) => { interfaceLanguage = next === 'en' ? 'en' : 'zh'; };
   setInterfaceLanguage(language);
   const makeComplete = (route, sessionId, options) => completePort.makeComplete(route, sessionId, { ...options, language: interfaceLanguage });
-  const handle = createHostHandler(ctx, handlerConfig, makeComplete, {
-    owner: ctx,
-    libraryEvents,
-    capabilities: DESKTOP_CAPABILITIES,
-  });
+  const handle = createHostHandler(ctx, handlerConfig, makeComplete, { owner: ctx, libraryEvents, capabilities: DESKTOP_CAPABILITIES });
   const forward = (action, args) => handle('call', { sessionId: DESKTOP_SESSION_ID, action, args });
   const librarySync = createDesktopLibrarySync({ libraryEvents, getRoot: () => state.library.root, forward });
   disposers.push(() => librarySync.dispose());
@@ -316,7 +313,7 @@ export async function createDesktopHost({
   const desktopHandlers = {
     ...createDesktopActionHandlers({
       configStore, providerDiscovery, completePort, openExternal, openCliTerminal,
-      getState: () => state, reloadState, getRoute, ctx, forward, systemDrive, studyCliPath, studyNodePath,
+      getState: () => state, reloadState, getRoute, ctx, forward, systemDrive, studyCliPath, studyNodePath, getBootTimings,
       notifyLibraryChanged: (args) => librarySync.notifyChanged(args),
     }),
     ...createRetrievalActionHandlers({ retrievalRuntime, forward }),

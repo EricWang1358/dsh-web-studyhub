@@ -83,6 +83,7 @@ test('the summary holds only numbers and the ids of the app\'s own pages', () =>
   for (const page of PAGE_IDS) switched(log, page, 7);
   log.startSwitch('Q: what is a transaction? /home/student/notes.pdf', 1); log.endSwitch('Q: what is a transaction? /home/student/notes.pdf', 9);
   log.observeLongTasks(); log.recordLongTask(80); log.recordSnapshot(500, 3);
+  log.recordBoot({ serverListeningMs: 12, userPath: '/home/student/notes.pdf' });
   const leaves = [];
   (function walk(value, path) {
     if (value && typeof value === 'object') { for (const [key, item] of Object.entries(value)) walk(item, `${path}.${key}`); return; }
