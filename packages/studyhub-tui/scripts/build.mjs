@@ -36,6 +36,7 @@ export async function computeSourceHash() {
     // grade-scale.ts bundles this shared module from the root JS package.
     resolve(root, '../../package.json'),
     resolve(root, '../../ui/mastery-terms.js'),
+    resolve(root, '../studyhub-desktop/domain/openai-model-policy.js'),
   ];
   const all = [...srcFiles, ...extras];
   for (const file of all) {

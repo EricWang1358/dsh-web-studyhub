@@ -122,6 +122,12 @@ test('editing the Go preset keeps its provider and typed key when DeepSeek was a
   await tty.waitFor(/\*{17}/);
   tty.send('\r');
   await tty.waitFor(/new key staged/);
+  tty.send('j');
+  await tty.waitFor(/> Model ID/);
+  tty.send('j');
+  await tty.waitFor(/> Reasoning Effort/);
+  tty.send('\x1b[D');
+  await tty.waitFor(/Reasoning Effort\s+max/);
   tty.send('\t');
   await tty.waitFor(/Routes & Presets/);
   tty.send('\r');
@@ -134,4 +140,5 @@ test('editing the Go preset keeps its provider and typed key when DeepSeek was a
     model: 'hy4-flash',
     apiKey: 'oc_typed_test_key',
   });
+  assert.equal(requests.at(-1).args.reasoningEffort, 'max');
 });

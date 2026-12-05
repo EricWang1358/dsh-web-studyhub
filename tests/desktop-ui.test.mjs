@@ -623,6 +623,60 @@ test('DesktopOpenAiForm exposes the OpenCode Go preset alongside existing provid
   assert.match(html, /其他（OpenAI 兼容接口）/);
 });
 
+test('Desktop OpenCode Go shows saved effort and can test, save and clear the draft effort with the existing key', async () => {
+  const interactive = await loadInteractiveUi(`
+    export { default as DesktopModelSetup } from './ui/desktop/DesktopModelSetup.jsx';
+    export { AppContext } from './ui/app/app-context.js';
+  `);
+  const { DesktopModelSetup, AppContext } = interactive.exports;
+  const view = interactive.React.createElement;
+  const endpoint = { providerId: 'opencode-go', baseUrl: 'https://opencode.ai/inference/go/openai/v1', model: 'beam-contributor' };
+  let config = { mode: 'openai', providers: [], reasoningEffort: 'low', openai: { ...endpoint, hasKey: true } };
+  const requests = [];
+  const core = {
+    call: async (action, args) => {
+      if (action === 'desktop.config.get') return config;
+      requests.push({ action, args });
+      if (action === 'desktop.config.test') return { ok: true, message: 'OK' };
+      if (action === 'desktop.config.save') {
+        config = { ...config, reasoningEffort: args.reasoningEffort };
+        return config;
+      }
+      throw new Error('Unexpected desktop action ' + action);
+    },
+    refs: {}, refresh: async () => {},
+  };
+  await withBrowserGlobals(async () => {
+    const mounted = interactive.mount(() => view(AppContext.Provider, { value: { core } }, view(DesktopModelSetup)));
+    try {
+      await mounted.flush();
+      const effort = () => mounted.find((node) => node.props?.options?.some((option) => option.value === 'max'));
+      const button = (label) => mounted.find((node) => node.type === 'button' && mounted.text(node) === label);
+      const submit = () => mounted.find((node) => node.type === 'form' && node.props.className === 'desktop-model__endpoint').props.onSubmit({ preventDefault() {} });
+      assert.equal(effort().props.value, 'low');
+      assert.equal(button('保存模型配置'), null);
+      await mounted.act(() => effort().props.onChange('xhigh'));
+      await mounted.act(() => click(button('测试')));
+      await mounted.flush();
+      assert.equal(config.reasoningEffort, 'low');
+      assert.ok(button('保存模型配置'));
+      await mounted.act(submit);
+      assert.equal(effort().props.value, 'xhigh');
+      assert.equal(button('保存模型配置'), null);
+      await mounted.act(() => effort().props.onChange(''));
+      await mounted.act(submit);
+      assert.equal(effort().props.value, '');
+      assert.deepEqual(requests, [
+        { action: 'desktop.config.test', args: { mode: 'openai', openai: endpoint, reasoningEffort: 'xhigh' } },
+        { action: 'desktop.config.save', args: { mode: 'openai', openai: endpoint, reasoningEffort: 'xhigh' } },
+        { action: 'desktop.config.save', args: { mode: 'openai', openai: endpoint, reasoningEffort: '' } },
+      ]);
+    } finally {
+      mounted.unmount();
+    }
+  });
+});
+
 test('Desktop settings fetches Go models with the pasted key and ignores the reply after an endpoint change', async () => {
   const interactive = await loadInteractiveUi(`
     export { default as DesktopModelSetup } from './ui/desktop/DesktopModelSetup.jsx';

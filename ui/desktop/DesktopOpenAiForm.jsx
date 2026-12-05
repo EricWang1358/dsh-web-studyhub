@@ -1,10 +1,17 @@
 import React, { useState } from 'react';
+import { OPENAI_EFFORTS } from '../../packages/studyhub-desktop/domain/openai-model-policy.js';
 import { ui, uiFormat } from '../i18n.js';
 import { Badge, Button, Field, Hint, InlineMessage, ProviderCard, SecretKeyForm, Select, StepList, TextInput } from '../components/index.js';
 import { MODEL_PRESETS, presetById, presetOf } from './presets.js';
 import DesktopModelCatalog from './DesktopModelCatalog.jsx';
 
 const normalizeEndpoint = (value) => String(value ?? '').trim().replace(/\/+$/, '');
+function effortOptions(current) {
+  const labels = { '': ui('模型默认'), low: ui('低'), medium: ui('中'), high: ui('高'), xhigh: ui('极高'), max: ui('最高') };
+  const options = OPENAI_EFFORTS.map((value) => ({ value, label: labels[value] }));
+  if (!OPENAI_EFFORTS.includes(current)) options.push({ value: current, label: current });
+  return options;
+}
 
 const RESULT_TEXT = (result) => {
   if (result?.ok) {
@@ -74,11 +81,11 @@ function savedKeyMatchesEndpoint(openai, baseUrl) {
   return Boolean(openai?.hasKey && openai.baseUrl && normalizeEndpoint(baseUrl) === normalizeEndpoint(openai.baseUrl));
 }
 
-function deriveOpenAiModel(draft, openai, active) {
+function deriveOpenAiModel(draft, openai, active, savedEffort) {
   const preset = presetOf(draft.baseUrl);
   const chosen = presetById(preset);
   const savedWithEndpoint = savedKeyMatchesEndpoint(openai, draft.baseUrl);
-  const dirty = isOpenAiDirty(draft, openai);
+  const dirty = isOpenAiDirty(draft, openai) || draft.reasoningEffort !== savedEffort;
   const baseUrl = draft.baseUrl.trim();
   const model = draft.model.trim();
   const incomplete = !baseUrl || !model;
@@ -94,16 +101,18 @@ function deriveOpenAiModel(draft, openai, active) {
     ready,
     savedKey,
     showSaveActions: savedWithEndpoint && (dirty || !active),
-    payload: { providerId: preset, baseUrl, model },
+    payload: { providerId: preset, baseUrl, model, reasoningEffort: draft.reasoningEffort },
   };
 }
 
 /** OpenAI-compatible model setup and credential form. */
-export default function DesktopOpenAiForm({ openai, active, actions, working, compact = false }) {
+export default function DesktopOpenAiForm({ openai, reasoningEffort = '', active, actions, working, compact = false }) {
   const [draft, setDraft] = useState(() => initialOpenAiDraft(openai));
+  const [effortDraft, setEffortDraft] = useState(null);
   const [keyDraft, setKeyDraft] = useState('');
   const [catalogRevision, setCatalogRevision] = useState(0);
-  const state = deriveOpenAiModel(draft, openai, active);
+  const effort = effortDraft ?? reasoningEffort;
+  const state = deriveOpenAiModel({ ...draft, reasoningEffort: effort }, openai, active, reasoningEffort);
   const clearCatalog = () => setCatalogRevision((revision) => revision + 1);
   const changeKey = (key) => { setKeyDraft(key); clearCatalog(); };
   const changeModel = (model) => setDraft((current) => ({ ...current, model }));
@@ -119,15 +128,16 @@ export default function DesktopOpenAiForm({ openai, active, actions, working, co
     changeDraft(picked ? { baseUrl: picked.baseUrl, model: picked.model } : { baseUrl: '', model: '' });
   };
 
-  const resetDraft = () => changeDraft(initialOpenAiDraft(openai));
+  const resetDraft = () => { changeDraft(initialOpenAiDraft(openai)); setEffortDraft(null); };
+  const saveWithEffort = async (save, payload) => {
+    const next = await save(payload);
+    if (next?.reasoningEffort === effort) setEffortDraft((current) => current === effort ? null : current);
+    return next;
+  };
   const saveEndpoint = async (event) => {
     event.preventDefault();
     if (state.incomplete || working) return;
-    if (typeof actions.saveOpenAiEndpoint === 'function') {
-      await actions.saveOpenAiEndpoint(state.payload);
-      return;
-    }
-    try { await actions.saveOpenAi(state.payload); } catch { /* handled by action */ }
+    try { await saveWithEffort(actions.saveOpenAiEndpoint || actions.saveOpenAi, state.payload); } catch { /* handled by action */ }
   };
 
   return (
@@ -143,11 +153,15 @@ export default function DesktopOpenAiForm({ openai, active, actions, working, co
           changeUrl={(baseUrl) => changeDraft({ ...draft, baseUrl })} changeModel={changeModel} />
         <DesktopModelCatalog key={catalogRevision} model={draft.model} selectModel={changeModel} disabled={Boolean(working)}
           loadModels={actions.listOpenAiModels} baseUrl={state.payload.baseUrl} keyDraft={keyDraft} />
+        <Field label={ui('推理强度（可选）')} width="full" hint={ui('服务商支持的档位因模型而异。')}>
+          <Select value={effort} disabled={Boolean(working)} options={effortOptions(effort)}
+            onChange={(value) => setEffortDraft(value === reasoningEffort ? null : value)} />
+        </Field>
         {/* The submit stands inside its form in this file, so the icon gate reads what it does from the form's onSubmit (tests/helpers/go-on.mjs). */}
         {state.showSaveActions && (
           <div className="desktop-model__actions">
             <Button type="submit" variant="primary" busy={working === 'save-openai'} disabled={state.incomplete}>
-              {active ? ui('保存接口和模型') : ui('切换并使用 API Key')}
+              {active ? ui('保存模型配置') : ui('切换并使用 API Key')}
             </Button>
             {state.dirty && <Button variant="quiet" lock={Boolean(working)} onClick={resetDraft}>{ui('取消')}</Button>}
           </div>
@@ -163,7 +177,7 @@ export default function DesktopOpenAiForm({ openai, active, actions, working, co
         saved={state.savedKey} keyDraft={keyDraft} onKeyDraftChange={changeKey} verifyLabel={ui('测试')} saveLabel={ui('保存并测试')} resultText={RESULT_TEXT}
         primary={!state.showSaveActions}
         busy={Boolean(working) || !state.payload.baseUrl} saveDisabled={state.incomplete} verifyDisabled={state.incomplete}
-        onSave={(apiKey) => actions.saveOpenAi({ ...state.payload, apiKey })}
+        onSave={(apiKey) => saveWithEffort(actions.saveOpenAi, { ...state.payload, apiKey })}
         onClear={async () => { await actions.saveOpenAi({ apiKey: '' }); clearCatalog(); }}
         onVerify={() => actions.testOpenAi(state.payload)} />
       {!compact && (

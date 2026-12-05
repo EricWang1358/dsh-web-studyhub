@@ -329,6 +329,7 @@ export const ModelsTab: React.FC<ModelsTabProps> = memo(function ModelsTab({
     } else {
       draft = {
         mode: 'openai',
+        reasoningEffort: openaiEffort,
         openai: {
           providerId: openaiPresetId,
           baseUrl: openaiBaseUrl.trim(),
@@ -366,6 +367,7 @@ export const ModelsTab: React.FC<ModelsTabProps> = memo(function ModelsTab({
     notify,
     openaiApiKey,
     openaiBaseUrl,
+    openaiEffort,
     openaiModel,
     openaiPresetId,
     testing,

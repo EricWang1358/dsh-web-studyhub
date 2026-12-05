@@ -44,6 +44,7 @@ function resolveDraftConfig(saved, override) {
   return {
     ...saved,
     mode,
+    reasoningEffort: typeof override.reasoningEffort === 'string' ? override.reasoningEffort.trim() : saved.reasoningEffort,
     openai: resolveDraftOpenAi(saved.openai, override.openai),
     agy: resolveDraftCli(saved.agy, override.agy),
     codex: resolveDraftCli(saved.codex, override.codex),
