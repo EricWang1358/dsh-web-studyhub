@@ -366,17 +366,18 @@ test('Issue #2036: 320x640, 200% zoom, 200% root font-size and desktop layout ac
           await st.test('Settings > Materials large-document cards and Marker disclosure do not overflow', async () => {
             await openQaPage(page, 'settings');
             await page.locator('.settings-nav__item[data-category="materials"]').click();
-            await page.locator('.settings-section').first().waitFor({ state: 'visible', timeout: 15000 });
-            // Expand all collapsed disclosures in Settings > Materials (Marker, Marker usage guide, Retrieval Advanced, Other tools, Manual config).
-            for (let pass = 0; pass < 4; pass++) {
-              const closed = page.locator('main details:not([open]) > summary');
-              const count = await closed.count();
-              if (!count) break;
-              for (let i = 0; i < count; i++) {
-                const summary = closed.nth(i);
-                if (await summary.isVisible()) await summary.click();
-              }
-              await frames(page, 2);
+            // The settings sections load independently. Open the disclosures around the measured content in nesting order.
+            const disclosures = [
+              'details:has(> .sh-disclosure__body > .extensions-settings__advanced)',
+              'details.large-doc__advanced',
+              'details.large-doc__config',
+              'details:has(> .sh-disclosure__body > [data-tour="settings-marker"])',
+            ];
+            for (const selector of disclosures) {
+              const details = page.locator(selector);
+              const summary = details.locator(':scope > summary');
+              await summary.waitFor({ timeout: 15000 });
+              if (!(await details.evaluate((element) => element.open))) await summary.click();
             }
             await page.locator('.large-doc__tool').first().waitFor({ state: 'visible', timeout: 15000 });
             await page.locator('.large-doc__channels li').first().waitFor({ state: 'visible', timeout: 15000 });
