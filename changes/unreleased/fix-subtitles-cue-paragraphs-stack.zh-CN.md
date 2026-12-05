@@ -1,0 +1,1 @@
+- **修复超多条字幕导入时的调用栈溢出崩溃。** `cueParagraphs` 现通过单次循环累计有限且非负的 `cue.end` 最大值，不再将全部字幕展开传入 `Math.max(...)`，同时在 `clockLabel` 与 `seconds` 中防护非有限时间戳。未验证：11 分钟全量测试套件（`node scripts/test.mjs --fast`）及桌面/浏览器端真实字幕导入；已通过相关字幕回归测试、ESLint、类型检查与变更日志校验。
