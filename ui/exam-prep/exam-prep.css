@@ -6,8 +6,10 @@
        starts or ends, a time that arrives or a quote that opens moves nothing that was already shown. At narrow widths the row stacks. */
     .exam-prep {
       display: grid;
+      grid-template-columns: minmax(0, 1fr);
       gap: var(--space-4);
       align-content: start;
+      min-width: 0;
     }
     .exam-prep-list {
       display: grid;
@@ -351,7 +353,7 @@
     }
     .exam-prep-form__fields {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
       gap: var(--space-3) var(--space-4);
     }
     /* The table of documents: a row is the name, the role control and the reason; at narrow widths the control drops under the name. */

@@ -88,7 +88,7 @@
     }
     .es-tune__meta { margin-left: auto; color: var(--text-muted); font-size: var(--fs-sm); font-weight: var(--fw-regular); font-variant-numeric: tabular-nums; }
     .es-tune__body { display: flex; flex-direction: column; gap: var(--space-5); padding-top: var(--space-4); }
-    .es-case-header { display: grid; gap: var(--space-2); }
+    .es-case-header { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-2); min-width: 0; }
     .es-case-cta { display: flex; flex-wrap: wrap; align-items: center; }
   }
   @container study (max-width: 760px) {
@@ -100,8 +100,9 @@
   }
   @container study (max-width: 520px) {
     :where(.study-app, .study-seat) {
-      .es-format .es-format__seg { width: 100%; }
-      .es-format .es-format__seg-item { flex: 1 1 0; justify-content: center; padding: var(--space-1) var(--space-1-5); gap: var(--space-1); }
+      .es-format .es-format__seg { width: 100%; flex-wrap: wrap; }
+      .es-format .es-format__seg-item { flex: 1 1 0; justify-content: center; padding: var(--space-1) var(--space-1-5); gap: var(--space-1); white-space: normal; text-align: center; }
+      .es-case-cta :is([type="button"], [type="submit"]) { max-width: 100%; height: auto; white-space: normal; text-align: start; }
       .es-controls { align-items: stretch; }
       .es-foot .es-foot__start { width: 100%; }
       .es-recent { padding: var(--space-4); }

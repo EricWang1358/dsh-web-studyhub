@@ -34,6 +34,7 @@
     .mineru-install__facts:lang(en) { min-height: calc(2 * var(--lh-snug) * var(--fs-sm)); }
     .mineru-install__facts[aria-busy="true"] { color: var(--text-muted); }
     .mineru-install__row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; }
+    .mineru-install__row > * { max-width: 100%; }
     .mineru-install__draft { display: grid; gap: var(--space-2); }
     .mineru-install__drives { min-width: 0; }
     .mineru-install__drives code { font-family: var(--font-stack-mono); font-size: var(--fs-sm); overflow-wrap: anywhere; }
@@ -59,6 +60,7 @@
       .mineru-install__where { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; }
       .mineru-install--compact { padding: var(--space-3); }
       .mineru-install__recheck, .mineru-install__choose, .mineru-install__settings { justify-self: start; margin-inline-start: 0; }
+      .mineru-install__row :is([type="button"], [type="submit"]) { max-width: 100%; height: auto; white-space: normal; text-align: start; }
       .mineru-install__hint, .mineru-install__facts { min-height: calc(2 * var(--lh-snug) * var(--fs-sm)); }
       .mineru-install__facts:lang(en) { min-height: calc(3 * var(--lh-snug) * var(--fs-sm)); }
     }
@@ -69,6 +71,7 @@
       .mineru-install--compact { padding: var(--space-3); }
       /* A quiet button that wraps onto its own line keeps its padding and hover (it still looks like a button) and starts at the column's edge. */
       .mineru-install__recheck, .mineru-install__choose, .mineru-install__settings { justify-self: start; margin-inline-start: 0; }
+      .mineru-install__row :is([type="button"], [type="submit"]) { max-width: 100%; height: auto; white-space: normal; text-align: start; }
       /* The answers wrap to two lines here: their slots keep two lines, so they arrive without pushing 一键安装 and 更多 down. */
       .mineru-install__hint, .mineru-install__facts { min-height: calc(2 * var(--lh-snug) * var(--fs-sm)); }
       /* The English facts are longer (three lines at this width). */

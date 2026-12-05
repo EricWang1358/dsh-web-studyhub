@@ -8,6 +8,7 @@
     .marker-settings > p { margin: 0; color: var(--text-dim); font-size: var(--fs-sm); line-height: var(--lh-body); }
     .marker-settings > p, .marker-settings .sh-disclosure__body > p { max-width: var(--hint-measure, none); }
     .marker-settings { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); min-width: 0; }
+    .marker-settings :is([type="button"], [type="submit"]) { max-width: 100%; height: auto; white-space: normal; text-align: start; }
     .marker-settings__manual { display: grid; gap: var(--space-3); min-width: 0; padding-top: var(--space-4); border-top: 1px solid var(--line-soft); }
     .marker-settings__manual > h4 { margin: 0; color: var(--text); font-size: var(--fs-md); font-weight: var(--fw-strong); }
     .marker-settings__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
