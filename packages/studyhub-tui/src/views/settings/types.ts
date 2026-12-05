@@ -1,4 +1,4 @@
-import { OPENAI_EFFORT_OPTIONS } from '../../../../../lib/model-effort.js';
+import { OPENAI_EFFORT_OPTIONS } from '../../../../studyhub-desktop/domain/openai-model-policy.js';
 import type { UiLanguage } from '../../types/contracts.js';
 import { t } from '../../state/store.js';
 

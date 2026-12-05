@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { OPENAI_EFFORT_OPTIONS } from '../../lib/model-effort.js';
+import { OPENAI_EFFORT_OPTIONS } from '../../packages/studyhub-desktop/domain/openai-model-policy.js';
 import { ui, uiFormat } from '../i18n.js';
 import { Badge, Button, Field, Hint, InlineMessage, ProviderCard, SecretKeyForm, Select, StepList, TextInput } from '../components/index.js';
 import { MODEL_PRESETS, presetById, presetOf } from './presets.js';
@@ -7,7 +7,8 @@ import DesktopModelCatalog from './DesktopModelCatalog.jsx';
 
 const normalizeEndpoint = (value) => String(value ?? '').trim().replace(/\/+$/, '');
 function effortOptions(current) {
-  const options = OPENAI_EFFORT_OPTIONS.map(({ value, label }) => ({ value, label: ui(label) }));
+  const labels = { modelDefault: ui('模型默认'), low: ui('低'), medium: ui('中'), high: ui('高'), extraHigh: ui('极高'), highest: ui('最高') };
+  const options = OPENAI_EFFORT_OPTIONS.map(({ value, tier }) => ({ value, label: labels[tier] }));
   if (!options.some(({ value }) => value === current)) options.push({ value: current, label: current });
   return options;
 }
