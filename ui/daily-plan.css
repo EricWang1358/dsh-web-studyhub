@@ -14,14 +14,16 @@
     .home-daily-progress {
       display: flex;
       align-items: center;
-      gap: var(--space-3);
+      flex-wrap: wrap;
+      gap: var(--space-1) var(--space-3);
       padding-block: var(--space-1);
       border-top: 1px solid var(--line-soft);
       font-size: var(--fs-sm);
       color: var(--text-muted);
     }
+    .home-daily-progress > * { min-width: 0; max-width: 100%; }
     .home-daily-progress strong { flex: none; }
-    .home-daily-progress__value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .home-daily-progress__value { display: block; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .home-daily-progress .daily-plan__board-link { flex: none; }
     .daily-plan__proposal--compact { display: flex; flex: 1; flex-direction: column; margin-top: var(--space-4); color: var(--paper-ink); }
     .daily-plan__proposal--compact .daily-plan__actions { margin-top: auto; }
