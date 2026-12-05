@@ -33,10 +33,9 @@ export async function computeSourceHash() {
     resolve(root, 'package-lock.json'),
     resolve(root, 'tsconfig.json'),
     resolve(root, 'scripts/build.mjs'),
-    // Shared presentation modules bundled from the root JS package.
+    // grade-scale.ts bundles this shared module from the root JS package.
     resolve(root, '../../package.json'),
     resolve(root, '../../ui/mastery-terms.js'),
-    resolve(root, '../../ui/openai-efforts.js'),
   ];
   const all = [...srcFiles, ...extras];
   for (const file of all) {

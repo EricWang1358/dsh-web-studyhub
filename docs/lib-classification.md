@@ -91,7 +91,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/material-summary.js`: 4 ui files; 2 other lib files
 - `lib/math-scan.js`: 1 ui file; 3 other lib files
 - `lib/mineru-install-text.js`: 1 ui file; context audio; 1 other lib file
-- `lib/model-effort.js`: 5 ui files; contexts audio, generation; 9 other lib files
+- `lib/model-effort.js`: 6 ui files; contexts audio, generation; 9 other lib files
 - `lib/model-retry.js`: 2 ui files; contexts coach, generation; 8 other lib files
 - `lib/model-text.js`: 1 ui file; contexts bank, study; 1 other lib file
 - `lib/notation.js`: 1 ui file; context generation; 14 other lib files

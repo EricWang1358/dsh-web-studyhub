@@ -1,15 +1,14 @@
 import React, { useState } from 'react';
+import { OPENAI_EFFORT_OPTIONS } from '../../lib/model-effort.js';
 import { ui, uiFormat } from '../i18n.js';
-import { OPENAI_EFFORTS } from '../openai-efforts.js';
 import { Badge, Button, Field, Hint, InlineMessage, ProviderCard, SecretKeyForm, Select, StepList, TextInput } from '../components/index.js';
 import { MODEL_PRESETS, presetById, presetOf } from './presets.js';
 import DesktopModelCatalog from './DesktopModelCatalog.jsx';
 
 const normalizeEndpoint = (value) => String(value ?? '').trim().replace(/\/+$/, '');
 function effortOptions(current) {
-  const labels = { '': ui('模型默认'), low: ui('低'), medium: ui('中'), high: ui('高'), xhigh: ui('极高'), max: ui('最高') };
-  const options = OPENAI_EFFORTS.map((value) => ({ value, label: labels[value] }));
-  if (!OPENAI_EFFORTS.includes(current)) options.push({ value: current, label: current });
+  const options = OPENAI_EFFORT_OPTIONS.map(({ value, label }) => ({ value, label: ui(label) }));
+  if (!options.some(({ value }) => value === current)) options.push({ value: current, label: current });
   return options;
 }
 
