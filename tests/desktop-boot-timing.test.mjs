@@ -24,6 +24,7 @@ import { composeDesktopSidecar, runSidecarMain } from '../packages/studyhub-desk
 import { diagnosticText } from '../ui/diagnostics.js';
 import { BOOT_PERFORMANCE_KEYS, createPerformanceLog } from '../ui/session-performance.js';
 import { click, loadInteractiveUi, textOf, withBrowserGlobals } from './helpers/react-harness.mjs';
+import { until } from './helpers/wait.mjs';
 
 function deferred() {
   let resolve;
@@ -299,17 +300,21 @@ test('DesktopRoot runs Tauri bootstrap + event listeners in parallel, uses zero-
       };
 
       let capturedHost = null;
-      let onSnapshotSettled = null;
+      let settledSnapshots = 0;
+      let snapshotError;
       function FakeApp({ call, host }) {
         capturedHost = host;
         ui.React.useEffect(() => {
-          void Promise.resolve(call('snapshot', {})).finally(() => onSnapshotSettled?.());
+          void call('snapshot', {}).then(() => { settledSnapshots += 1; }, (error) => { snapshotError = error; });
         }, [call]);
         return ui.React.createElement('div', { 'data-ready-app': '1' }, 'App Ready');
       }
+      const waitForSnapshot = (mounted, count) => until(async () => {
+        await mounted.flush();
+        if (snapshotError) throw snapshotError;
+        return settledSnapshots >= count;
+      }, `desktop snapshot ${count} after mounting`, { timeoutMs: 10_000 });
 
-      const snapshotDone = deferred();
-      onSnapshotSettled = () => snapshotDone.resolve();
       const mounted = ui.mount(() => ui.React.createElement(ui.exports.DesktopRoot, { AppComponent: FakeApp }));
       try {
         await mounted.flush(4);
@@ -327,9 +332,7 @@ test('DesktopRoot runs Tauri bootstrap + event listeners in parallel, uses zero-
         });
         restartDeferred.resolve(1);
         crashDeferred.resolve(2);
-        await mounted.flush(12);
-        await snapshotDone.promise;
-        await mounted.flush(4);
+        await waitForSnapshot(mounted, 1);
 
         assert.match(mounted.text(), /App Ready/);
         const bootCall = rpcActions.find((a) => a.action === 'desktop.boot');
@@ -377,8 +380,6 @@ test('DesktopRoot runs Tauri bootstrap + event listeners in parallel, uses zero-
         return new Response(JSON.stringify({ ok: true, value: {} }), { status: 200 });
       };
 
-      const retrySnapshotDone = deferred();
-      onSnapshotSettled = () => retrySnapshotDone.resolve();
       const mountedRetry = ui.mount(() => ui.React.createElement(ui.exports.DesktopRoot, { AppComponent: FakeApp }));
       try {
         await mountedRetry.flush(8);
@@ -386,9 +387,7 @@ test('DesktopRoot runs Tauri bootstrap + event listeners in parallel, uses zero-
         const retryBtn = mountedRetry.findAll((node) => node.type === 'button' && /重试|Retry/.test(textOf(node)))[0];
         assert.ok(retryBtn, 'retry button shown after bootstrap error');
         click(retryBtn);
-        await mountedRetry.flush(12);
-        await retrySnapshotDone.promise;
-        await mountedRetry.flush(4);
+        await waitForSnapshot(mountedRetry, 2);
 
         assert.match(mountedRetry.text(), /App Ready/, 'App still mounts when desktop.boot degrades gracefully');
         assert.ok(!fallbackRpcActions.some((a) => a.action === 'desktop.config.get'), 'fallback must never fall back to blocking desktop.config.get({})');
