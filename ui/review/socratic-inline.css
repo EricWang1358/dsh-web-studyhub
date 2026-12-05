@@ -6,8 +6,7 @@
     .has-socratic > .socratic-inline-drawer {
       grid-column: 2;
       position: sticky;
-      top: 64px;
-      max-height: calc(100dvh - 80px);
+      top: var(--socratic-drawer-top);
     }
     /* The voice setup guide is taller than a capped drawer: capped, it is cut off, and bringing it into view scrolls the title and 收起 away for good.
        While it is open the drawer takes its full height and the page scrolls. */
@@ -19,19 +18,23 @@
     .review-page.has-source > .review-body.has-socratic > .socratic-inline-drawer {
       grid-column: 1;
       position: static;
-      max-height: none;
       margin: var(--space-3) var(--space-4) var(--space-4);
     }
 
     .socratic-inline-drawer {
+      --socratic-drawer-top: 64px;
+      /* Viewport units are unzoomed; the drawer and its offsets scale with StudyHub. */
+      --socratic-drawer-room: calc(100dvh / var(--study-ui-scale, 1) - var(--socratic-drawer-top) - var(--space-4));
       display: flex;
       flex-direction: column;
       min-width: 0;
-      min-height: 26rem;
+      min-height: min(26rem, var(--socratic-drawer-room));
+      max-height: var(--socratic-drawer-room);
       border: 1px solid var(--line);
       border-radius: var(--radius);
       background: var(--bg-surface);
-      overflow: hidden;
+      /* Keep controls reachable if a very short window cannot fit them all. */
+      overflow: hidden auto;
       box-sizing: border-box;
     }
 
@@ -77,6 +80,7 @@
       flex: 1 1 auto;
       min-height: 0;
       overflow-y: auto;
+      overscroll-behavior-y: contain;
       overflow-anchor: auto;
       padding: var(--space-4) var(--space-3);
       display: flex;
@@ -280,7 +284,6 @@
       .has-socratic > .socratic-inline-drawer {
         grid-column: 1;
         position: static;
-        max-height: none;
         margin: var(--space-3) var(--space-4) var(--space-4);
       }
     }
@@ -291,7 +294,6 @@
       .has-socratic > .socratic-inline-drawer {
         grid-column: 1;
         position: static;
-        max-height: none;
         margin: var(--space-3) var(--space-4) var(--space-4);
       }
     }

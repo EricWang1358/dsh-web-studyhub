@@ -1,4 +1,4 @@
-/* global localStorage, document, innerWidth, window, KeyboardEvent */
+/* global localStorage, document, getComputedStyle, innerWidth, window, KeyboardEvent */
 import test from 'node:test';
 import { dismissAfterOverlay } from './helpers/overlay-escape.mjs';
 import assert from 'node:assert/strict';
@@ -11,6 +11,7 @@ import { buildPreview } from '../scripts/build.mjs';
 import { launchChromium, skipMissingChromium } from '../scripts/qa/browser.mjs';
 import { globalCss } from './helpers/global-css.mjs';
 import { PLAIN_HELP_REQUEST } from '../lib/assist-contract.js';
+import { createCardSocraticRecord } from '../lib/contexts/study/socratic-inline.js';
 import { homeStartButton } from './helpers/home-start.mjs';
 
 /* #1008 / #1009 in a real browser, at 1280 and 420 px: a question set aside (先跳过: K at 1280, 更多 at 420) comes back after the others, 下一题 does not say 完成
@@ -29,7 +30,7 @@ const WORDS = {
     lookBack: 'Questions in this round', showAll: (n) => `Show all ${n} questions`, unansweredNote: /did not answer this question/, left: (n) => n === 1 ? '1 question is still unanswered' : `${n} questions are still unanswered` },
 };
 
-async function serve(t, setup) {
+async function serve(t, setup, model = null) {
   const root = await mkdtemp(join(tmpdir(), 'round-controls-browser-'));
   const service = new StudyService(join(root, 'library'));
   await service.store.update((s) => {
@@ -38,7 +39,7 @@ async function serve(t, setup) {
   });
   await service.dispose();
   const distDir = join(root, 'dist'); await buildPreview({ outdir: distDir });
-  const server = await createPreviewServer({ libraryRoot: join(root, 'library'), home: join(root, 'home'), port: 0, model: null, distDir });
+  const server = await createPreviewServer({ libraryRoot: join(root, 'library'), home: join(root, 'home'), port: 0, model, distDir });
   let browser;
   t.after(async () => { await browser?.close(); await server.close(); await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); });
   try { browser = await launchChromium(); } catch (error) { skipMissingChromium(t, error); return null; }
@@ -46,6 +47,63 @@ async function serve(t, setup) {
 }
 
 const prompt = (page) => page.locator('.question-card .question').first().innerText();
+
+test('a long question tutor conversation scrolls without moving its composer', { timeout: 120000 }, async (t) => {
+  const deck = deckOf('tutor');
+  const card = deck.cards[0];
+  card.explanation = 'The explanation spans several screens. '.repeat(75);
+  card.socratic = createCardSocraticRecord(card);
+  for (let i = 1; i <= 8; i += 1) {
+    card.socratic.turns.push({ ...card.socratic.turns[0], id: `turn-${i}`, kind: 'hint', text: `Reply ${i}.\n\n${'这里是一段较长的讲解。 A longer explanation follows.\n\n'.repeat(8)}` });
+  }
+  const served = await serve(t, (state) => { state.decks.push(deck); }, 'fake');
+  if (!served) return;
+  const { server, browser } = served;
+  await previewCall(server, 'settings.practice.set', { patch: { autopilot: false } });
+  const run = await previewCall(server, 'review.start', { mode: 'path', fresh: true, scope: [{ deckId: deck.id }] });
+  await previewCall(server, 'review.answer', { runId: run.id, cardId: card.id, selected: ['b'] });
+
+  const cases = [
+    { lang: 'zh', theme: 'dark', scale: 175, width: 2400, height: 720, position: 'sticky' },
+    { lang: 'en', theme: 'light', scale: 100, width: 480, height: 640, position: 'static' },
+    { lang: 'en', theme: 'dark', scale: 200, width: 860, height: 600, position: 'static' },
+  ];
+  for (const { lang, theme, scale, width, height, position } of cases) {
+    await t.test(`${lang} ${width}×${height} at ${scale}%`, async (subtest) => {
+      const context = await browser.newContext({ viewport: { width, height } });
+      subtest.after(() => context.close());
+      await context.addInitScript(({ lang, theme, scale }) => {
+        localStorage.setItem('study-ui-language', lang);
+        localStorage.setItem('study-theme', theme);
+        localStorage.setItem('study-interface', JSON.stringify({ scale, motion: 'off' }));
+      }, { lang, theme, scale });
+      const page = await context.newPage();
+      await page.goto(server.url);
+      await page.getByRole('button', { name: WORDS[lang].resume(deck.title) }).first().click();
+      await page.locator('.option.incorrect').waitFor();
+      await page.getByRole('button', { name: lang === 'zh' ? '围绕本题接着问' : 'Ask about this question', exact: true }).click();
+      const drawer = page.getByTestId('socratic-inline-drawer');
+      const history = drawer.getByTestId('socratic-inline-history');
+      const entry = drawer.locator('.socratic-inline__entry');
+      await history.getByText('Reply 8.', { exact: true }).waitFor({ state: 'attached' });
+      assert.equal(await drawer.evaluate((element) => getComputedStyle(element).position), position);
+      await page.waitForFunction(() => {
+        const scroller = document.querySelector('[data-testid="socratic-inline-history"]');
+        return scroller.scrollTop > 0 && scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= 2;
+      }, null, { timeout: 5000 });
+      const before = await entry.boundingBox();
+      const header = await page.locator('.topbar').boundingBox();
+      const panel = await drawer.boundingBox();
+      assert.ok(before.y >= Math.max(header.y + header.height, panel.y) - 1, `composer top ${before.y} is clipped`);
+      assert.ok(before.y + before.height <= Math.min(height, panel.y + panel.height) + 1, `composer bottom ${before.y + before.height} is clipped`);
+      await history.evaluate((element) => { element.scrollTop = 0; });
+      assert.equal(await history.evaluate((element) => element.scrollTop), 0);
+      const after = await entry.boundingBox();
+      assert.ok(Math.abs(after.y - before.y) <= 1, 'reading earlier replies leaves the composer in place');
+    });
+  }
+});
+
 const answerRight = async (page) => { await page.locator('.option', { hasText: 'yes' }).click(); await page.locator('.option.correct').first().waitFor(); };
 const nextButton = (page) => page.locator('[data-usage="review.next"]');
 async function chooseMore(page, item) {

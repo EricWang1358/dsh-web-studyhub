@@ -119,9 +119,12 @@ const SocraticInlineDrawer = React.memo(function SocraticInlineDrawer({
       focusedOnOpen.current = true;
       target.focus({ preventScroll: true });
     }
-    // A restored transcript can push the composer down while it still has focus.
+    // On stacked layouts, bring the composer into view after the transcript loads.
     if (target === target.ownerDocument.activeElement) {
-      const controls = target.closest('form') || target;
+      const composer = target.closest('form');
+      const controls = composer && composer.offsetHeight <= drawerRef.current.clientHeight
+        ? composer
+        : target.closest('.socratic-inline__entry') || target;
       controls.scrollIntoView({ block: 'nearest' });
     }
   }, [loading]);
