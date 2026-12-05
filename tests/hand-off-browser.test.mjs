@@ -97,9 +97,9 @@ const parts = await build({ stdin: { contents: `
   // A receipt whose time the test sets (window.showReceipt(key, timeout)), in a slot of its own; it logs when it leaves.
   function Timed() {
     const [notice, setNotice] = useState(null);
-    window.showReceipt = (key, timeout) => setNotice({ ...handOffReceipt('kept', { action: { label: '去主会话', run: () => log.push('timed') } }), timeout, key });
+    window.showReceipt = (key, timeout) => setNotice({ ...handOffReceipt('kept', { action: { label: '去主会话', run: () => log.push('timed') } }), text: '提示 ' + key, timeout, key });
     return React.createElement('div', { className: 'timed-slot' },
-      React.createElement(ActionFeedback, { notice, placement: 'inline', onCloseNotice: () => { log.push('timed:gone'); setNotice(null); } }));
+      React.createElement(ActionFeedback, { notice, placement: 'inline', onCloseNotice: () => { log.push('timed:gone:' + notice.key); setNotice(null); } }));
   }
   createRoot(document.getElementById('main')).render(React.createElement(React.Fragment, null, React.createElement(Parts), React.createElement(Timed)));
 `, resolveDir: process.cwd(), loader: 'jsx' }, bundle: true, write: false, platform: 'browser', format: 'iife', loader: { '.css': 'text' }, logLevel: 'silent' });
@@ -433,6 +433,7 @@ test('the shared parts: ConfirmDialog\'s errorAction on its error line, FileDrop
   const page = await browser.newPage({ viewport: { width: 900, height: 900 }, locale: 'zh-CN', reducedMotion: 'reduce' });
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
+  await page.clock.install({ time: 0 });
   await page.route('**/*', (route) => (route.request().url() === 'http://parts.test/' ? route.fulfill({ contentType: 'text/html', body: '<div id="main"></div>' }) : route.abort()));
   await page.goto('http://parts.test/');
   await page.addScriptTag({ content: parts.outputFiles[0].text });
@@ -485,52 +486,56 @@ test('the shared parts: ConfirmDialog\'s errorAction on its error line, FileDrop
 
   // A receipt's time (1.5 s here): held while the pointer is on it, while its action has the focus and while the page is hidden; then it leaves after
   // what was left of it, and the countdown line is held with it. A newer stamp on the slip starts the whole time again.
+  await page.clock.pauseAt(60 * 60 * 1000);
   const timed = page.locator('.timed-slot .sh-toast--receipt');
   const line = async () => timed.locator('.sh-toast__timer').evaluate((element) => element.getAnimations()[0]?.playState);
-  const goneWithin = async (ms) => {
-    const started = Date.now();
-    await timed.waitFor({ state: 'detached', timeout: ms });
-    return Date.now() - started;
+  const show = async (key) => {
+    await page.evaluate((value) => window.showReceipt(value, 1500), key);
+    await timed.getByText(`提示 ${key}`, { exact: true }).waitFor();
   };
-  const show = async (key) => { await page.mouse.move(2, 2); await page.evaluate((k) => window.showReceipt(k, 1500), key); await timed.waitFor({ timeout: 5000 }); };
+  const expectRemainingTime = async () => {
+    assert.equal(await line(), 'running');
+    await page.clock.runFor(999);
+    assert.equal(await timed.count(), 1, 'the remaining time has not elapsed');
+    await page.clock.runFor(1);
+    await timed.waitFor({ state: 'detached' });
+  };
+  await page.mouse.move(2, 2);
   // the pointer
   await show(1);
+  await page.clock.runFor(500);
   await timed.hover();
-  await page.waitForTimeout(2200);
-  assert.equal(await timed.count(), 1, 'pointed at: it stays past its time');
   assert.equal(await line(), 'paused', 'and its countdown line is held');
+  await page.clock.runFor(2200);
+  assert.equal(await timed.count(), 1, 'pointed at: it stays past its time');
   await page.mouse.move(2, 2);
-  await page.waitForTimeout(300);
-  assert.equal(await timed.count(), 1, 'let go: the rest of its time first');
-  assert.equal(await line(), 'running');
-  await goneWithin(2000);
+  await expectRemainingTime();
   // the keyboard focus on its action
   await show(2);
+  await page.clock.runFor(500);
   await timed.locator('.sh-toast__action').focus();
-  await page.waitForTimeout(2200);
-  assert.equal(await timed.count(), 1, 'focused: it stays past its time');
   assert.equal(await line(), 'paused');
+  await page.clock.runFor(2200);
+  assert.equal(await timed.count(), 1, 'focused: it stays past its time');
   await page.evaluate(() => document.activeElement.blur());
-  await page.waitForTimeout(300);
-  assert.equal(await timed.count(), 1, 'blurred: the rest of its time first');
-  await goneWithin(2000);
+  await expectRemainingTime();
   // a hidden page
   await show(3);
+  await page.clock.runFor(500);
   await page.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); });
-  await page.waitForTimeout(2200);
-  assert.equal(await timed.count(), 1, 'hidden: it stays past its time');
   assert.equal(await line(), 'paused');
+  await page.clock.runFor(2200);
+  assert.equal(await timed.count(), 1, 'hidden: it stays past its time');
   await page.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => false }); document.dispatchEvent(new Event('visibilitychange')); });
-  await page.waitForTimeout(300);
-  assert.equal(await timed.count(), 1, 'shown again: the rest of its time first');
-  await goneWithin(2000);
+  await expectRemainingTime();
   // a newer stamp on the slip that is up: the whole time again
   await show(4);
-  await page.waitForTimeout(1000);
-  await page.evaluate(() => window.showReceipt(5, 1500));
-  await page.waitForTimeout(1000);
-  assert.equal(await timed.count(), 1, 'a newer stamp started the time again');
-  assert.ok(await goneWithin(1500) > 100, 'and it ends after the new time');
-  assert.equal((await page.evaluate(() => window.partsLog)).filter((entry) => entry === 'timed:gone').length, 4);
+  await page.clock.runFor(1000);
+  await show(5);
+  await page.clock.runFor(1499);
+  assert.equal(await timed.count(), 1, 'a newer stamp gets the full time');
+  await page.clock.runFor(1);
+  await timed.waitFor({ state: 'detached' });
+  assert.deepEqual((await page.evaluate(() => window.partsLog)).filter((entry) => entry.startsWith('timed:gone:')), ['timed:gone:1', 'timed:gone:2', 'timed:gone:3', 'timed:gone:5']);
   assert.deepEqual(errors, []);
 });
