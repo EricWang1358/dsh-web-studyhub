@@ -1,2 +1,0 @@
-- **桌面版冷启动分段耗时采集与两条最慢链路优化（#2009）。** 新增纯领域冷启动阶段计时器与无隐私泄露的 `Boot timing` 诊断行（并支持 `STUDYHUB_BOOT_PROFILE=1` 侧车日志），将 `sidecar.mjs` 改为先监听本地回环端口并立即完成 `{"port":N}` 握手、再并行加载重型运行时模块（实测同负载下握手耗时由 8,217–9,100 ms 降至 924 ms，进程内监听中位数 104 ms），并将前端启动改为并行执行 `loadBootstrapInfo` 与 Tauri 事件监听、调用零扫描 `desktop.boot`（消除挂载 `<App>` 前 2,316–7,395 ms 的阻塞式 CLI 探测；`codex` 模式下 `binding.get` 改用单提供方 `scanProvider('codex')` 避免等待 `agy`）。
-  - 未验证：本机未安装 `cargo` / `rustc`，未本地编译或运行 Rust/Tauri 原生窗口二进制与 `cargo test`。
