@@ -1,6 +1,6 @@
-import React, { useRef, useState } from 'react';
-import { ui, uiFormat } from '../i18n.js';
-import { Button, InlineConfirm, InlineMessage, Tooltip } from '../components/index.js';
+import React, { useCallback, useRef, useState, useSyncExternalStore } from 'react';
+import { errorMessage, ui, uiFormat } from '../i18n.js';
+import { Button, InlineConfirm, InlineMessage, Tooltip, useToast } from '../components/index.js';
 import { useStudy } from '../study-context.jsx';
 import { GENERATION_RULE_LIMITS, addGenerationRule, canAddGenerationRule } from '../../lib/course-rules.js';
 
@@ -30,15 +30,30 @@ const clip = (text) => ([...text].length > 40 ? `${[...text].slice(0, 40).join('
 /** The confirmation itself: the course, the rules to be added, what cannot be added; 加为守则 / 取消. `onClose` after a save or a cancel. */
 export function CourseRuleConfirm({ courseRules, texts, onClose, returnFocusRef }) {
   const [working, setWorking] = useState(false);
+  const workingRef = useRef(false);
+  const liveRef = useRef(true);
+  useSyncExternalStore(useCallback(() => {
+    liveRef.current = true;
+    return () => { liveRef.current = false; };
+  }, []), () => true, () => true);
+  const toast = useToast();
   const { course, rules, add } = courseRules;
   const { adding, refused } = rulePlan(rules, texts);
   const reasons = refused.map(({ text, reason }) => <p key={text} className="muted small">{`「${clip(text)}」：${WHY[reason]()}`}</p>);
   if (!adding.length) return <InlineMessage tone="info" className="course-rule-confirm" action={{ label: ui('知道了'), onClick: onClose }}>{reasons}</InlineMessage>;
   const confirm = async () => {
+    if (workingRef.current) return;
+    workingRef.current = true;
     setWorking(true);
-    const saved = await add(adding);
-    setWorking(false);
-    if (saved) onClose();
+    try {
+      const saved = await add(adding);
+      if (saved && liveRef.current) await onClose?.();
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      workingRef.current = false;
+      if (liveRef.current) setWorking(false);
+    }
   };
   return (
     <InlineConfirm tone="primary" className="course-rule-confirm" title={uiFormat('加为「{0}」的出题守则？', [course])} confirmLabel={ui('加为守则')}
