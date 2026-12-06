@@ -4,9 +4,22 @@
  * `sample.load` / `sample.remove` / `sample.status` (lib/sample-library.js), `study.voicePack`,
  * `materials.document.import`, `source.add`, `review.*` (lib/contexts/study/operations.js).
  */
-import { extname, isAbsolute, resolve } from 'node:path';
+import { extname } from 'node:path';
 import { useTuiStore } from '../state/store.js';
 import type { HostCallResult, HostClient, StudySnapshot, UiLanguage } from '../types/contracts.js';
+import {
+  cleanPathInput,
+  expandHomePath,
+  resolveLocalInputPath,
+  type ResolveLocalInputPathOptions,
+} from './local-path.js';
+
+export {
+  cleanPathInput,
+  expandHomePath,
+  resolveLocalInputPath,
+  type ResolveLocalInputPathOptions,
+};
 
 type Caller = Pick<HostClient, 'call'>;
 
@@ -168,25 +181,6 @@ export function importFormatOf(filePath: string): ImportFormat | null {
   return EXTENSION_FORMATS[extname(String(filePath || '')).toLowerCase()] || null;
 }
 
-const WIN_DRIVE_PATH_RE = /^[a-zA-Z]:(?:[\\/]|$)/;
-const WIN_UNC_PATH_RE = /^(?:\\\\|\/\/)/;
-
-/**
- * Clean a path typed or dropped into a terminal: PowerShell drag & drop gives `& 'C:\\My Files\\a.pdf'`,
- * Explorer "Copy as path" gives `"C:\\My Files\\a.pdf"`, bash gives `'/home/me/a b.pdf'` or `a\\ b.pdf`.
- * Preserves Windows UNC paths (`\\server\share\...`, `//server/share/...`) and drive roots (`C:\`, `D:/`).
- */
-export function cleanPathInput(input: string): string {
-  const text = String(input ?? '').trim();
-  const quoted = text.match(/^(?:&\s*)?(['"])(.*)\1$/s);
-  if (quoted) return quoted[2].trim();
-  // POSIX / Git-Bash shells escape spaces in dragged paths (`\ `); never touch Windows drive or UNC paths.
-  if (!WIN_DRIVE_PATH_RE.test(text) && !WIN_UNC_PATH_RE.test(text)) {
-    return text.replace(/\\ /g, ' ');
-  }
-  return text;
-}
-
 export interface ImportLocalSourceArgs {
   path: string;
   title?: string;
@@ -204,12 +198,20 @@ export interface ImportedDocument {
 
 /**
  * Retain a local file (PDF, Word, PowerPoint, Markdown, LaTeX, HTML, TXT) as a versioned material via
- * `materials.document.import`. Relative paths resolve against `cwd`.
+ * `materials.document.import`. Expands `~`/`~/...`/`~\...` and resolves relative paths against `cwd`.
  */
-export async function importLocalSource(host: Caller, args: ImportLocalSourceArgs, cwd = process.cwd()): Promise<ImportedDocument> {
-  const raw = cleanPathInput(String(args?.path ?? ''));
-  if (!raw) throw new HostActionError('materials.document.import', 'A file path is required', 'invalid-path');
-  const path = isAbsolute(raw) ? raw : resolve(cwd, raw);
+export async function importLocalSource(
+  host: Caller,
+  args: ImportLocalSourceArgs,
+  cwd = process.cwd(),
+  opts?: Pick<ResolveLocalInputPathOptions, 'home' | 'platform'>,
+): Promise<ImportedDocument> {
+  const path = resolveLocalInputPath(String(args?.path ?? ''), {
+    cwd,
+    home: opts?.home,
+    platform: opts?.platform,
+  });
+  if (!path) throw new HostActionError('materials.document.import', 'A file path is required', 'invalid-path');
   const format = args.format || importFormatOf(path);
   if (!format) {
     throw new HostActionError(

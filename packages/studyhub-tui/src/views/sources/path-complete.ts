@@ -1,6 +1,9 @@
 import { readdir, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import * as path from 'node:path';
+import { expandHomePath } from '../../host/local-path.js';
+
+export { expandHomePath };
 
 export interface PathCompletionResult {
   completed: string;
@@ -22,32 +25,6 @@ const WIN_DRIVE_RE = /^[a-zA-Z]:(?:[\\/]|$)/;
 const WIN_DRIVE_ONLY_RE = /^[a-zA-Z]:$/;
 const WIN_UNC_RE = /^(?:\\\\|\/\/)/;
 const WIN_UNC_INCOMPLETE_RE = /^(?:\\\\|\/\/)[^\\/]*[\\/]?$/;
-
-/** Expand leading `~` or `~/...` or `~\...` to the user's home directory. */
-export function expandHomePath(
-  rawPath: string,
-  home = homedir(),
-  platform: NodeJS.Platform = process.platform,
-): string {
-  const trimmed = String(rawPath ?? '').trim();
-  if (trimmed === '~') return home;
-  if (trimmed.startsWith('~/') || trimmed.startsWith('~\\')) {
-    const rest = trimmed.slice(2);
-    const trailing = trimmed.endsWith('/') || trimmed.endsWith('\\');
-    const segments = rest.split(/[\\/]+/).filter(Boolean);
-    const useWin =
-      WIN_DRIVE_RE.test(home) ||
-      WIN_UNC_RE.test(home) ||
-      (!home.startsWith('/') && (platform === 'win32' || home.includes('\\')));
-    const pathImpl = useWin ? path.win32 : path.posix;
-    const joined = segments.length > 0 ? pathImpl.join(home, ...segments) : home;
-    if (trailing && !joined.endsWith('/') && !joined.endsWith('\\')) {
-      return `${joined}${useWin ? '\\' : '/'}`;
-    }
-    return joined;
-  }
-  return trimmed;
-}
 
 function preferredSeparator(raw: string, platform: NodeJS.Platform): string {
   if (raw.includes('\\') && !raw.includes('/')) return '\\';
