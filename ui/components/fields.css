@@ -94,8 +94,6 @@
       .sh-check__input:disabled { opacity: 1; }
       .sh-switch .sh-check__input,
       .sh-switch .sh-check__input:disabled { appearance: none; opacity: 0; }
-      .sh-check.is-disabled .sh-hint,
-      .sh-radio-card.is-disabled .sh-hint { color: GrayText; }
       .sh-switch__track { forced-color-adjust: none; border-color: ButtonBorder; background: Canvas; }
       .sh-switch__thumb { forced-color-adjust: none; background: CanvasText; }
       .sh-switch .sh-check__input:checked + .sh-switch__track { border-color: Highlight; background: Highlight; }

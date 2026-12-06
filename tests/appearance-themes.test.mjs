@@ -226,15 +226,18 @@ test('forced colours: buttons, focus and selected states fall back to system col
 });
 
 test('forced colours and high contrast: Switch, RadioCard and Combobox/Select options keep distinct state cues (#2353)', async () => {
-  const [fieldsCss, selectCss] = await Promise.all([
+  const [fieldsCss, selectCss, feedbackCss] = await Promise.all([
     readFile('ui/components/fields.css', 'utf8'),
     readFile('ui/components/select.css', 'utf8'),
+    readFile('ui/components/feedback.css', 'utf8'),
   ]);
   const fieldsRules = rules(normalize(fieldsCss));
   const selectRules = rules(normalize(selectCss));
+  const feedbackRules = rules(normalize(feedbackCss));
   const forcedOf = list => list.filter(rule => rule.media.includes('forced-colors: active'));
   const fieldsForced = forcedOf(fieldsRules);
   const selectForced = forcedOf(selectRules);
+  const feedbackForced = forcedOf(feedbackRules);
   const findForced = (list, match) => list.find(rule => match.test(rule.selector));
 
   // Switch: forced-color-adjust: none + system colors for off, on, disabled (off & on), hidden switch input, and focus-visible after base rule
@@ -270,6 +273,7 @@ test('forced colours and high contrast: Switch, RadioCard and Combobox/Select op
   assert.match(fieldsRules[forcedFocusIdx]?.decls.outline || '', /\bHighlight\b/, 'forced-colors switch focus ring uses Highlight');
   assert.equal(findForced(fieldsForced, /^\.sh-radio-card\.is-selected$/)?.decls['border-color'], 'Highlight', 'selected RadioCard uses Highlight border');
   assert.equal(findForced(fieldsForced, /^\.sh-radio-card\.is-disabled$/)?.decls.color, 'GrayText', 'disabled RadioCard uses GrayText');
+  assert.equal(findForced(feedbackForced, /:is\(\.is-disabled,\s*fieldset:disabled\)\s*\.sh-hint$/)?.decls.color, 'GrayText', 'disabled .sh-hint uses GrayText inside its owning feedback.css stylesheet');
 
   // Combobox / Select: forced-colors [data-highlighted] + unselected committed option + disabled + [data-contrast='high']
   const optHighlighted = findForced(selectForced, /^\.sh-opt\[data-highlighted\]:not\(\[data-disabled\]\)$/);
@@ -291,7 +295,7 @@ test('forced colours and high contrast: Switch, RadioCard and Combobox/Select op
   assert.match(highContrastOpt?.decls['outline-offset'] || '', /-\s*2\b/, 'high-contrast highlight uses an inset outline so .sh-pop__list never clips it');
 
   // No colour property inside forced-colors blocks may reference custom colour tokens or raw hex
-  for (const rule of [...fieldsForced, ...selectForced]) {
+  for (const rule of [...fieldsForced, ...selectForced, ...feedbackForced]) {
     for (const prop of ['color', 'background', 'background-color', 'border-color']) {
       if (rule.decls[prop]) assert.doesNotMatch(rule.decls[prop], /var\(--|#[0-9a-f]{3,8}\b/i, `${rule.selector} ${prop} uses system colours only`);
     }
