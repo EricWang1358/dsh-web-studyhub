@@ -302,8 +302,8 @@ export function formatConsoleReport(result, { emitAnnotations = false } = {}) {
   return lines.join('\n');
 }
 
-function escapeCell(text) {
-  return String(text).replaceAll('|', '\\|').replaceAll('\n', ' ');
+export function escapeCell(text) {
+  return String(text).replaceAll('|', '\\|').replace(/\r\n?|\n/g, ' ');
 }
 
 export function formatStepSummaryMarkdown(result) {
@@ -338,8 +338,8 @@ export function appendStepSummary(summaryFile, markdown) {
   let prefix = '';
   if (existsSync(summaryFile)) {
     const existing = readFileSync(summaryFile, 'utf8');
-    if (existing.length > 0 && !existing.endsWith('\n\n')) {
-      prefix = existing.endsWith('\n') ? '\n' : '\n\n';
+    if (existing.length > 0 && !/(?:\r?\n){2}$/.test(existing)) {
+      prefix = /\r?\n$/.test(existing) ? '\n' : '\n\n';
     }
   }
   const suffix = markdown.endsWith('\n') ? '' : '\n';
