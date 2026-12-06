@@ -226,8 +226,10 @@ export function tourNextChapter(steps, id) {
     one that lights the page's own heading, as the board step does (its sidebar entry is inside 更多). */
 export const opensFromNav = (step) => [step.anchor].flat().some((anchor) => /^nav(-|$)/.test(anchor || "") || /-head$/.test(anchor || ""));
 
-/** ←/→ move, Esc pauses; anything with a modifier belongs to someone else. */
+/** ←/→ move, Esc pauses; ignored when already handled, during IME composition, or with a modifier. */
 export function tourKeyAction(event) {
+  if (!event || event.defaultPrevented) return null;
+  if (event.isComposing || event.nativeEvent?.isComposing || event.keyCode === 229 || event.nativeEvent?.keyCode === 229) return null;
   if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return null;
   return { ArrowRight: "next", ArrowLeft: "back", Escape: "close" }[event.key] || null;
 }
