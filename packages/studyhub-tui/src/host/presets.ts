@@ -121,6 +121,11 @@ export const TUI_OPENAI_PRESETS: readonly TuiOpenAiPreset[] = Object.freeze([
   }),
 ]);
 
+/** Single source of truth for recognized OpenAI-compatible provider API key env var names. */
+export const KNOWN_PROVIDER_ENV_KEYS: readonly string[] = Object.freeze(
+  Array.from(new Set(TUI_OPENAI_PRESETS.flatMap((item) => item.envKeys))),
+);
+
 /** Contract-shaped preset list (`DesktopConfigSnapshot.presets`). */
 export function presetsForSnapshot(): Array<{ id: string; name: string; baseUrl: string; defaultModel: string }> {
   return TUI_OPENAI_PRESETS.map(({ id, name, baseUrl, defaultModel }) => ({ id, name, baseUrl, defaultModel }));
