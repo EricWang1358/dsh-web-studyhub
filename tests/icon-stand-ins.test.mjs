@@ -16,6 +16,7 @@ const KEEP = Object.freeze([
   { text: '← →', why: 'the shortcut sheet: the legend of the arrow keys' },
   { text: '← → / Esc', why: 'the shortcut sheet: the legend of the arrow keys' },
   { text: 'Alt+↑ / Alt+↓', why: 'the shortcut sheet: the legend of the arrow keys' },
+  { text: 'Alt+←', why: 'the shortcut sheet: the legend of the Alt and left arrow key' },
   { text: '↩︎', why: 'the standard footnote back-link mark (ui/markdown-page.js); the learner reads it as the footnote sign, not as an icon' },
 ]);
 

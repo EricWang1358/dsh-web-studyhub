@@ -157,7 +157,7 @@ Shortcuts work while the panel has focus and you are not typing in a text field.
 | 0 / Backspace | Multiple choice: clear selected options |
 | 1–7 | Choose a tag while the thumbs-down tray is open |
 | 0–5 | Rate a flashcard or open response |
-| Z / Ctrl+Z | Undo the previous question's rating |
+| Z / Ctrl+Z / ⌘Z | Undo the previous question's rating |
 | Enter | Next question; submit a multiple-choice or fill-in-the-blank answer; flip a card |
 | Space | Flip a card |
 | ← / → | Previous / next question (→ after you answer) |
@@ -187,6 +187,7 @@ Shortcuts work while the panel has focus and you are not typing in a text field.
 | Key | Action |
 | --- | --- |
 | ← / → | Previous / next knowledge point |
+| Ctrl+F / ⌘F | Find in the book (`Esc` clears) |
 | Esc | Close the slide-out contents or menu |
 
 ### Reader and sources
@@ -197,6 +198,10 @@ Shortcuts work while the panel has focus and you are not typing in a text field.
 | [ / ] | While reading a chaptered source (text view): previous / next chapter |
 | Ctrl+F / ⌘F | While reading a source (text view): find in document (`Enter` / `Shift+Enter` next/previous match, `Alt+C` case sensitivity, `Esc` close) |
 | Alt+← | While reading a source (text view): return to the previous spot after a jump |
+| Alt+T | While reading a source (text view): translate the selected text or current paragraph |
+| Alt+Enter | While re-reading a highlighted passage (text or original PDF view): mark as **Re-read done** |
+| PageUp / PageDown | Original PDF view or original page peek: previous / next page (in page peek at 100% zoom or below, `←` / `→` also turn pages) |
+| + / = / - / 0 | Original page peek or enlarged image preview: zoom in / zoom out / reset zoom |
 | F2 | Sources list or reader heading: rename the focused source |
 
 ### Global and sidebar
