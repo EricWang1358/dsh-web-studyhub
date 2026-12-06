@@ -339,6 +339,7 @@
     "tests/runtime-lazy-boot.test.mjs",
     "tests/shared-home-state.test.mjs",
     "tests/skill-forge-scripts.test.mjs",
+    "tests/startup-snapshot-lazy-boot.test.mjs",
     "tests/store-shard-integrity.test.mjs",
     "tests/store.test.mjs",
     "tests/study-cli-root-parity.test.mjs",
