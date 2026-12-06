@@ -807,7 +807,9 @@ test('per-domain budget prevents huge sources from starving cards, notes, and bo
 
   let clock = 0;
   const now = () => (clock += 10);
-  const res = await searchLibraryContent(state, { query: 'BoltzmannEntropy', budgetMs: 200 }, { root, now });
+  // With budgetMs: 240, sources gets ~95ms (remainingTotal / 2) and truncates well before scanning all 41 sources,
+  // leaving ~90ms for books so cards, notes, books, and early sources all return matches.
+  const res = await searchLibraryContent(state, { query: 'BoltzmannEntropy', budgetMs: 240 }, { root, now });
 
   assert.equal(res.truncated, true, 'truncated is true when sources exhausts its remaining budget');
   assert.equal(res.groups.cards.length, 1, 'cards must not be starved by huge sources');
@@ -869,7 +871,7 @@ test('per-domain budget isolates slow cards or slow books so remaining domains s
   assert.equal(resSlowCards.groups.books[0]?.chapterId, 'ch0-match', 'books still searched after cards times out');
   assert.equal(resSlowCards.groups.sources[0]?.sourceId, 'src-match', 'sources still searched after cards times out');
 
-  // 2) Slow books domain blows through its slice; sources must still run within its reserved slice.
+  // 2) Slow books domain blows through its slice; cards, notes, and sources already completed cleanly.
   for (let i = 1; i <= 25; i += 1) {
     await writeFile(
       join(root, 'course-books', 'Physics', `ch${String(i).padStart(2, '0')}-filler.md`),
@@ -904,12 +906,11 @@ test('per-domain budget isolates slow cards or slow books so remaining domains s
   assert.equal(resSlowBooks.truncated, true, 'slow books slice triggers truncation');
   assert.equal(resSlowBooks.groups.cards[0]?.cardId, 'card-small');
   assert.equal(resSlowBooks.groups.notes[0]?.noteId, 'note-small');
-  assert.equal(resSlowBooks.groups.sources[0]?.sourceId, 'src-after-books', 'sources still runs after books exhausts its slice');
+  assert.equal(resSlowBooks.groups.sources[0]?.sourceId, 'src-after-books', 'sources completes cleanly and is never starved by slow books');
 });
 
 test('unused budget from fast domains rolls over to sources without premature 25% truncation', async () => {
-  // 25 sources * 10ms/source = 250ms (> 25% of 400ms = 100ms, yet well inside ~360ms rolled-over budget).
-  const state = {
+  const makeState = (padCount) => ({
     courses: [{ id: 'c-phys', name: 'Physics', active: true }],
     decks: [
       {
@@ -923,7 +924,7 @@ test('unused budget from fast domains rolls over to sources without premature 25
       { id: 'note-fast', title: 'Fast Note', cards: [], markdown: 'No match here.', status: 'draft' },
     ],
     sources: [
-      ...Array.from({ length: 24 }, (_, i) => ({
+      ...Array.from({ length: padCount }, (_, i) => ({
         id: `src-pad-${i}`,
         title: `Page ${i}`,
         courses: ['Physics'],
@@ -936,17 +937,28 @@ test('unused budget from fast domains rolls over to sources without premature 25
         text: 'Exact match for RolloverToken located well past 25% of total budget.',
       },
     ],
-  };
+  });
 
-  let clock = 0;
-  const res = await searchLibraryContent(
-    state,
+  // 1) All 4 domains: fast cards + notes roll unused time forward so sources gets ~remainingTotal/2 (~175ms > 25% = 100ms)
+  //    while still reserving fair ~50% remaining budget for books. 14 sources * 10ms + overhead = ~160ms (> 25%).
+  let clockAll = 0;
+  const resAll = await searchLibraryContent(
+    makeState(13),
     { query: 'RolloverToken', budgetMs: 400 },
-    { now: () => (clock += 10) },
+    { now: () => (clockAll += 10) },
   );
+  assert.equal(resAll.truncated, false, 'unused budget rollover lets sources scan past 25% across all 4 domains');
+  assert.deepEqual(resAll.groups.sources.map((h) => h.sourceId), ['src-tail-match']);
 
-  assert.equal(res.truncated, false, 'unused budget rollover lets sources scan past 25% without premature truncation');
-  assert.deepEqual(res.groups.sources.map((h) => h.sourceId), ['src-tail-match']);
+  // 2) Without books in scope, sources receives ~100% of remaining budget (~350ms) and scans 25 sources (~270ms > 50%).
+  let clockSyncOnly = 0;
+  const resSyncOnly = await searchLibraryContent(
+    makeState(24),
+    { query: 'RolloverToken', scope: ['cards', 'notes', 'sources'], budgetMs: 400 },
+    { now: () => (clockSyncOnly += 10) },
+  );
+  assert.equal(resSyncOnly.truncated, false, 'without books in scope, unused budget rolls over ~100% into sources');
+  assert.deepEqual(resSyncOnly.groups.sources.map((h) => h.sourceId), ['src-tail-match']);
 });
 
 test('scope restricts searched domains and gives single-domain scope 100% of budgetMs', async (t) => {
@@ -1102,7 +1114,9 @@ test('readDiskCourseBooks enforces post-readFile budget within a <= 16 chapter b
     if (startedAt === null) startedAt = clock;
     return clock;
   };
-  const budgetMs = 300;
+  // cards + notes + sources finish synchronously (~80ms), leaving ~110ms for books:
+  // dir checks (~32ms) + 8 pre-readFile checks (64ms) fit inside ~110ms, so only post-readFile stops the batch mid-way.
+  const budgetMs = 190;
   const res = await searchLibraryContent(state, { query: 'PostReadToken', budgetMs }, { root, now });
   const elapsed = clock - startedAt;
 
@@ -1111,10 +1125,52 @@ test('readDiskCourseBooks enforces post-readFile budget within a <= 16 chapter b
     res.groups.books.length > 0 && res.groups.books.length < 8,
     `books must stop mid-batch after partial chapters (got ${res.groups.books.length}/8)`,
   );
-  assert.equal(res.groups.sources.length, 1, 'sources still runs in its remaining slice and returns its match');
+  assert.equal(res.groups.sources.length, 1, 'sources already completed before async disk books');
   assert.equal(res.groups.cards.length, 1);
   assert.equal(res.groups.notes.length, 1);
   assert.ok(elapsed <= budgetMs + step, `elapsed (${elapsed}ms) stays bounded by budgetMs (${budgetMs}ms)`);
+});
+
+test('async disk books stall exceeding budgetMs never starves cards, notes, or sources', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'study-budget-async-stall-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(join(root, 'course-books', 'Physics'), { recursive: true });
+  for (let i = 0; i < 6; i += 1) {
+    await writeFile(
+      join(root, 'course-books', 'Physics', `ch${String(i).padStart(2, '0')}.md`),
+      `# Chapter ${i}\n\nStallToken chapter ${i} match.`,
+      'utf8',
+    );
+  }
+
+  const state = {
+    courses: [{ id: 'c-phys', name: 'Physics', active: true }],
+    decks: [{ id: 'd1', title: 'D1', course: 'Physics', cards: [{ id: 'c1', kind: 'flashcard', topic: 'StallToken', prompt: 'StallToken', answer: 'A' }] }],
+    notes: [{ id: 'n1', title: 'StallToken', cards: [], markdown: 'StallToken note.', status: 'draft' }],
+    sources: [{ id: 's1', title: 'StallToken', courses: ['Physics'], text: 'StallToken source passage.' }],
+  };
+
+  // Simulate an OS/filesystem stall (e.g. Windows concurrent subprocess contention during async `readdir(course-books)`):
+  // the first ~10 synchronous clock reads for cards/notes/sources take 1ms each, then as soon as `books` enters
+  // `readDiskCourseBooks` the clock jumps +600ms past `budgetMs: 200`.
+  let calls = 0;
+  let fakeNow = 0;
+  const now = () => {
+    calls += 1;
+    // Domain start + sync checks for cards (3 calls), notes (2 calls), sources (4 calls) = 9 calls;
+    // books startDomain (call 10) + pre-readDiskCourseBooks (call 11) + post-readdir (call 12 -> OS stall +600ms).
+    fakeNow = calls >= 12 ? 650 : calls;
+    return fakeNow;
+  };
+
+  const res = await searchLibraryContent(state, { query: 'StallToken', budgetMs: 200 }, { root, now });
+
+  assert.equal(res.truncated, true, 'stalled async books marks search as truncated');
+  assert.equal(res.groups.cards.length, 1, 'cards completed synchronously before async books stall');
+  assert.equal(res.groups.notes.length, 1, 'notes completed synchronously before async books stall');
+  assert.equal(res.groups.sources.length, 1, 'sources completed synchronously before async books stall');
+  assert.equal(res.groups.sources[0].sourceId, 's1');
+  assert.equal(res.groups.books.length, 0, 'books aborts promptly right after stalled readdir');
 });
 
 test('out-of-scope work in earlier domains refreshes domainStart accurately so subsequent domains are not starved', async (t) => {
@@ -1152,7 +1208,7 @@ test('out-of-scope work in earlier domains refreshes domainStart accurately so s
     ],
   };
 
-  // With budgetMs: 200 and 110ms spent on out-of-scope notes, 90ms remains: books gets 45ms (deadline 155) and sources gets 45ms+.
+  // With budgetMs: 200 and 110ms spent on out-of-scope notes, 90ms remains: sources gets 45ms (deadline 155) and books gets 45ms+.
   const res = await searchLibraryContent(
     state,
     { query: 'FilteredDomainToken', course: 'Physics', budgetMs: 200 },
@@ -1160,9 +1216,9 @@ test('out-of-scope work in earlier domains refreshes domainStart accurately so s
   );
 
   assert.equal(fakeNow, 110);
-  assert.equal(res.truncated, false, 'remaining 90ms budget is sufficient for books and sources');
+  assert.equal(res.truncated, false, 'remaining 90ms budget is sufficient for sources and books');
+  assert.deepEqual(res.groups.sources.map((h) => h.sourceId), ['s-phys'], 'sources must not get a stale expired deadline');
   assert.deepEqual(res.groups.books.map((h) => h.chapterId), ['ch1'], 'books must not get a stale expired deadline');
-  assert.deepEqual(res.groups.sources.map((h) => h.sourceId), ['s-phys']);
 });
 
 test('budgetMs <= 0 and already-expired clock edge cases stay fail-safe without crashing', async (t) => {
