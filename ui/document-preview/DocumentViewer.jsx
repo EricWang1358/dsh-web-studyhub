@@ -2,14 +2,16 @@ import React, { Suspense, lazy, useCallback, useDeferredValue, useEffect, useId,
 import { safeDocumentHtml } from './safe-html.js';
 import MathText from '../MathText.jsx';
 import { AudioCorrections } from '../audio/AudioCorrections.jsx';
-import { ui, uiFormat, useUiLanguage } from '../i18n.js';
+import { ui, uiFormat, uiMessage, useUiLanguage } from '../i18n.js';
 import { useInjectCss } from '../shared.js';
 import { Button, HelpTip, IconButton, InlineMessage, LoadingState, SegmentedControl, Tooltip } from '../components/index.js';
 import DocumentLearning from './DocumentLearning.jsx';
 import { ReaderModelContext } from './ReaderModelGate.jsx';
 import { OriginalNotice, OriginalDialog } from './OriginalFile.jsx';
 import { isPagedUrl, originalBytes, pagedFileUrl } from './peek/paged-original.js';
-import { canSyncReferencedText, handOffOriginal, issueOf } from './original-file.js';
+import { downloadOriginalBytes, loadReaderDocument, originalHandling } from './document-load.js';
+import { formatTransportFailure } from '../transport-error.js';
+import { canSyncReferencedText, explainFailure, handOffOriginal, issueOf } from './original-file.js';
 import { peekStatus } from './peek/peek-logic.js';
 import { renderPageImages } from './peek/page-image.js';
 import { captureSelection, fuzzyPassageRange, groupPassageLinks, isPlaced, locateQuote, renderedPassageRange, resolveQuote } from './selection.js';
@@ -23,7 +25,7 @@ import { useReaderMarks } from './marks/useReaderMarks.jsx';
 import ExplainCard from './marks/ExplainCard.jsx';
 import { collectMarksSummary } from './marks-export.js';
 import { MarksSummaryDialog, MarksSummarySection } from './MarksSummaryPanel.jsx';
-import { isOfficeFormat, isPagedFormat, isSlideFormat } from '../../lib/office/limits.js';
+import { isPagedFormat, isSlideFormat } from '../../lib/office/limits.js';
 import { groupSourcesByDocument } from '../../lib/source-groups.js';
 import { displayTitle } from '../../lib/document-title.js';
 import ReadingPractice from './practice/ReadingPractice.jsx';
@@ -125,16 +127,7 @@ export { safeDocumentHtml };
  */
 export const sourceTextClass = ({ format } = {}) => format === 'pdf' ? 'source-text source-text--pdf' : 'source-text source-text--reading';
 
-/**
- * What to do with a retained original: show a PDF, read text formats as text,
- * offer Word / PowerPoint files as a download (they are zip files, never text),
- * or nothing when only extracted text was kept.
- */
-export function originalHandling(value) {
-  if (!value?.originalAvailable) return 'none';
-  if (value.format === 'pdf') return 'pdf';
-  return isOfficeFormat(value.format) || value.format === 'tex' ? 'download' : 'text';
-}
+export { originalHandling };
 
 /** The 文字 | 原始 PDF switch of the toolbar (#1001): only for an original shown in place (originalHandling 'pdf') whose file is here. */
 export const showsViewSwitch = ({ localMode = false, document, fileUrl }) => !localMode && originalHandling(document) === 'pdf' && !!fileUrl;
@@ -208,7 +201,7 @@ function DocumentReader({ source, quote, call, data, host, onOpenCard, onOpenDec
   useInjectCss(marksCss, 'study-reader-marks');
   useInjectCss(translationCss, 'study-reader-translation');
   const [loadedDocument, setDocument] = useState(null), [loadedContent, setContent] = useState(''), [fileUrl, setFileUrl] = useState('');
-  const [error, setError] = useState(''), [fetching, setLoading] = useState(true), [mode, setMode] = useState(initialMode);
+  const [error, setError] = useState(''), [errorRetryable, setErrorRetryable] = useState(false), [fetching, setLoading] = useState(true), [mode, setMode] = useState(initialMode);
   const [pendingOriginal, setPendingOriginal] = useState(false);
   // The text view the 文字 | 原始 PDF switch goes back to (阅读 or 原文: the one last chosen).
   const [textView, setTextView] = useState(initialMode === 'original' ? 'read' : initialMode);
@@ -238,63 +231,41 @@ function DocumentReader({ source, quote, call, data, host, onOpenCard, onOpenDec
   const outlineId = useId(), toolsId = useId();
   useEffect(() => {
     let current = true, objectUrl = '';
-    setLoading(true); setError(''); setDocument(null); setContent(''); setFileUrl(''); setCapture(null); setPendingOriginal(false);
+    setLoading(true); setError(''); setErrorRetryable(false); setDocument(null); setContent(''); setFileUrl(''); setCapture(null); setPendingOriginal(false);
     setPdfView(previous => previous.slow || previous.keepSinglePage ? { zoom: previous.zoom, native: false, slow: false, keepSinglePage: false } : previous);
     setLinks([]);
     if (localMode) { setLoading(false); return undefined; }
-    (async () => {
-      try {
-        const getArgs = syncedTarget
-          ? { documentId: syncedTarget.documentId, revision: syncedTarget.revision }
-          : { sourceId: source.id, ...(source.selection?.revision ? { revision: source.selection.revision } : {}) };
-        const value = await call('materials.document.get', getArgs);
+    loadReaderDocument({
+      call,
+      source: { id: source.id, text: source.text, ...(source.selection?.revision ? { selection: { revision: source.selection.revision } } : {}) },
+      syncedTarget, isCancelled: () => !current,
+      createPagedUrl: paged => pagedFileUrl(call, paged),
+      onDocument: doc => { if (current) setDocument(doc); },
+      onObjectUrl: url => { if (current) objectUrl = url; },
+      onBody: body => {
         if (!current) return;
-        setDocument(value);
-        // Load backlinks in parallel with original bytes (or while rendering extracted text) instead of serializing the open path.
-        const linksPromise = call('materials.links.list', { documentId: value.documentId || value.id })
-          .then(backlink => { if (current) setLinks(backlink.links || []); });
-        const original = originalHandling(value);
-        if (original === 'download' || original === 'none') {
-          setContent(value.sources?.find(item => item.id === source.id)?.text || value.sources?.[0]?.text || source.text);
-        } else {
-          const bytes = await call('materials.document.bytes', { documentId: value.documentId || value.id, revision: value.revision });
-          if (!current) return;
-          if (bytes.status === 'paged') {
-            setFileUrl(pagedFileUrl(call, bytes.paged));
-            await linksPromise;
-            return; // too big to send whole: its pages are asked for as they are drawn
-          }
-          if (!bytes.dataBase64) {
-            // The original is not there (a referenced file moved or changed): say so, and keep reading the stored text.
-            setDocument({ ...value, originalAvailable: false, original: { ...value.original, status: bytes.reason === 'none' ? 'none' : bytes.reason === 'missing' || bytes.reason === 'unreadable' ? bytes.reason : 'changed', reason: bytes.reason, ...(bytes.path ? { path: bytes.path } : {}) } });
-            setContent(value.sources?.find(item => item.id === source.id)?.text || value.sources?.[0]?.text || source.text);
-            await linksPromise;
-            return;
-          }
-          const data = Uint8Array.from(atob(bytes.dataBase64), char => char.charCodeAt(0));
-          if (value.format === 'pdf') {
-            objectUrl = URL.createObjectURL(new Blob([data], { type: bytes.mime })); setFileUrl(objectUrl);
-          } else setContent(new TextDecoder().decode(data));
-        }
-        await linksPromise;
-      } catch (e) {
-        if (current) { setError(e.message); setContent(source.text || ''); }
-      } finally { if (current) setLoading(false); }
-    })();
+        setDocument(body.document);
+        if (body.fileUrl) setFileUrl(body.fileUrl);
+        setContent(body.content);
+        setError(body.error); setErrorRetryable(Boolean(body.retryable));
+        setLoading(false);
+      },
+      onLinks: nextLinks => { if (current) setLinks(nextLinks); },
+    }).catch(() => { if (current) setLoading(false); });
     return () => { current = false; if (objectUrl) URL.revokeObjectURL(objectUrl); };
   }, [call, source.id, source.text, source.selection?.revision, syncedTarget, reload, localMode]);
   const format = localMode ? 'md' : viewerFormat(document, source), paged = isPagedFormat(format);
   const view = mode === 'original' && !(format === 'pdf' && fileUrl) ? 'read' : mode, reading = view === 'read';
   const downloadOriginal = async () => {
+    setError(''); setErrorRetryable(false);
     try {
-      const bytes = await call('materials.document.bytes', { documentId: document.documentId || document.id, revision: document.revision });
-      const data = Uint8Array.from(atob(bytes.dataBase64), char => char.charCodeAt(0));
-      const url = URL.createObjectURL(new Blob([data], { type: bytes.mime || 'application/octet-stream' }));
+      const { data, mime } = await downloadOriginalBytes({ call, document });
+      const url = URL.createObjectURL(new Blob([data], { type: mime }));
       const link = window.document.createElement('a');
       link.href = url; link.download = document.filename || source.document?.filename || `${source.title || 'document'}.${format}`;
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-    } catch (e) { setError(e.message); }
+    } catch (e) { setError(formatTransportFailure(e)); setErrorRetryable(false); }
   };
   // The kept 批注 are read in both modes: 批注 marks them all, 阅读 only the 词解 among them (right-click › AI 词解), which show on hover.
   useEffect(() => {
@@ -346,14 +317,14 @@ function DocumentReader({ source, quote, call, data, host, onOpenCard, onOpenDec
   };
   const syncExternalOriginal = async () => {
     if (!document || syncingOriginal) return;
-    setSyncingOriginal(true); setError('');
+    setSyncingOriginal(true); setError(''); setErrorRetryable(false);
     try {
       const updated = await call('materials.document.get', { documentId: document.documentId || document.id, refresh: true });
       if (updated?.revision) setSyncedTarget({ documentId: updated.documentId || updated.id, revision: updated.revision });
       setReload(count => count + 1);
       setKeptReload(count => count + 1);
       await onPublished?.(updated);
-    } catch (e) { setError(e.message); }
+    } catch (e) { setError(explainFailure(formatTransportFailure(e), { context: 'sync' })); setErrorRetryable(false); }
     finally { setSyncingOriginal(false); }
   };
   // 原始 PDF: the learning panel asks about the page our own controls show (page-scope.js). It is a panel of its own, mounted the first time the
@@ -860,7 +831,7 @@ function DocumentReader({ source, quote, call, data, host, onOpenCard, onOpenDec
     // A document that only kept its text is said in 更多 (the 原始 PDF item, or 补全原文件…); a file that went missing or changed is a fault and keeps its notice.
     !localMode && originalFault && <OriginalNotice key="original" document={document} syncing={syncingOriginal} onSync={syncExternalOriginal}
       onAction={kind => (kind === 'sync' ? syncExternalOriginal() : setAttaching(kind))} />,
-    !localMode && error && <InlineMessage key="error" tone="error">{error}</InlineMessage>,
+    !localMode && error && <InlineMessage key="error" tone="error" action={errorRetryable ? { label: ui('重试'), onClick: () => setReload(count => count + 1) } : undefined}>{uiMessage(error)}</InlineMessage>,
     (quoteState?.status === 'ambiguous' || (reading && placed === 'ambiguous')) && <InlineMessage key="ambiguous" tone="warning">{ui('引用在资料中出现多次，请结合上下文核对位置。')}</InlineMessage>,
     quoteState?.status === 'stale' && <InlineMessage key="stale" tone="warning">{ui('引用位置与当前文字不一致，请重新核对这段原文。')}</InlineMessage>,
     quote && !loading && (view === 'text' ? quoteState?.status === 'missing' : reading && placed === 'missing')
