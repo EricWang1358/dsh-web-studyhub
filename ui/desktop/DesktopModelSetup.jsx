@@ -1,11 +1,11 @@
-import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { errorMessage, getUiLanguage, ui, uiFormat, useUiLanguage } from '../i18n.js';
 import { cliOpeningMessage } from '../agent-prompts/message.js';
 import { libraryRootOf } from '../app/library-root.js';
 import { Hint, InlineMessage, LoadingState } from '../components/index.js';
 import { useInjectCss } from '../shared.js';
 import { useLiveEffect } from '../use-async.js';
-import { AppContext } from '../app/app-context.js';
+import { useOptionalAppSelector } from '../app/app-context.js';
 import { syncDesktopConcurrency } from './ipc.js';
 import { IDLE_REFRESH, IDLE_SCAN, desktopModelState, isTimeoutFailure, scanOutcomeOf } from './cli-scan-feedback.jsx';
 import DesktopCliCard from './DesktopCliCard.jsx';
@@ -27,12 +27,12 @@ async function copyCliOpening(cliPaths, clipboard) {
 }
 
 export function createDesktopConfigActions({
-  call, refresh, setConfig, setError, setWorking,
+  call, refresh, refreshBinding = null, setConfig, setError, setWorking,
   cliPaths = null, clipboard = globalThis.navigator?.clipboard,
   inFlightRef = null, onSaveApplied = null, onScan = null,
 }) {
   const lockRef = inFlightRef || { current: '' };
-  const notifySaved = (next) => (typeof onSaveApplied === 'function' ? onSaveApplied(next) : fireDetachedRefresh(refresh));
+  const notifySaved = (next) => (typeof onSaveApplied === 'function' ? onSaveApplied(next) : (fireDetachedRefresh(refresh), fireDetachedRefresh(refreshBinding)));
   const applyConfig = (next) => { setConfig(next); syncDesktopConcurrency(next?.effective); notifySaved(next); return next; };
   const openAiPatch = ({ reasoningEffort, ...openai }) => ({
     mode: 'openai', openai, ...(reasoningEffort === undefined ? {} : { reasoningEffort }),
@@ -91,8 +91,8 @@ export function createDesktopConfigActions({
 export const desktopCliPaths = (refs, config) => ({ libraryRoot: libraryRootOf(refs), studyCliPath: config?.studyCliPath || '', studyNodePath: config?.studyNodePath || '' });
 
 /** The setup panel's actions: createDesktopConfigActions with the host call, refresh and the opening note's paths read live from the app core and the config. */
-export function desktopSetupActions({ core, config, ...rest }) {
-  return createDesktopConfigActions({ ...rest, call: core.call, refresh: core.refresh, cliPaths: () => desktopCliPaths(core.refs, config) });
+export function desktopSetupActions({ core, connection = null, config, ...rest }) {
+  return createDesktopConfigActions({ ...rest, call: core.call, refresh: core.refresh, refreshBinding: rest.refreshBinding ?? connection?.refreshBinding, cliPaths: () => desktopCliPaths(core.refs, config) });
 }
 
 const hasReadyCli = (providers) => Array.isArray(providers) && providers.some((item) => item.supported && item.status === 'ready');
@@ -166,7 +166,7 @@ function useOfferNote(onOffer, offers) {
   useEffect(() => { onOffer?.(offers); }, [onOffer, offers]);
 }
 
-function useBackgroundRefresh(refresh, runScan) {
+function useBackgroundRefresh(refresh, runScan, refreshBinding) {
   const [refreshState, setRefreshState] = useState(IDLE_REFRESH);
   const liveRef = useRef(true);
   const seqRef = useRef(0);
@@ -199,24 +199,26 @@ function useBackgroundRefresh(refresh, runScan) {
 
   const onSaveApplied = useCallback((next) => {
     triggerRefresh(next?.effective?.label || '');
+    fireDetachedRefresh(refreshBinding);
     if (next?.providersState === 'stale' || next?.providersState === 'unscanned') {
       void runScan({ force: false, kind: 'background', queueIfBusy: true });
     }
-  }, [triggerRefresh, runScan]);
+  }, [triggerRefresh, runScan, refreshBinding]);
 
-  const retryRefresh = useCallback(() => triggerRefresh(lastLabelRef.current), [triggerRefresh]);
+  const retryRefresh = useCallback(() => { triggerRefresh(lastLabelRef.current); fireDetachedRefresh(refreshBinding); }, [triggerRefresh, refreshBinding]);
   return { refreshState, onSaveApplied, retryRefresh };
 }
 
 /** Desktop model setup panel rendered via hostPart('ModelSetup'), hostPart('ModelGateForm') and hostPart('ModelQuickEnable') (`quick`). */
 export default function DesktopModelSetup({ compact = false, quick = false, onOffer }) {
   useInjectCss(css, 'study-desktop');
-  const core = useContext(AppContext)?.core || {};
+  const core = useOptionalAppSelector((s) => s?.core) || {};
+  const refreshBinding = useOptionalAppSelector((s) => s?.connection?.refreshBinding);
   const { call } = core;
   const { config, setConfig, error, setError, scanState, runScan, reloadConfig } = useDesktopConfig(call);
   const [working, setWorking] = useState('');
   const inFlightRef = useRef('');
-  const { refreshState, onSaveApplied, retryRefresh } = useBackgroundRefresh(core.refresh, runScan);
+  const { refreshState, onSaveApplied, retryRefresh } = useBackgroundRefresh(core.refresh, runScan, refreshBinding);
   useOfferNote(onOffer, quick && hasReadyCli(config?.providers));
 
   const actions = desktopSetupActions({
