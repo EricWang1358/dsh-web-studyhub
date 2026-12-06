@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { uiFormat, errorMessage } from '../../i18n.js';
+import { isImeComposing, useDismiss } from '../../components/use-dismiss.js';
+import { topDialog, useTopDialog } from '../../components/dialog-stack.js';
 import PagePeekView from './PagePeekView.jsx';
 import { createPeekRenderer } from './renderer.js';
 
@@ -8,6 +10,17 @@ import { LruCache, MAX_CACHED_PAGES, clampTo, createRenderGate, moveBox, pdfPage
 
 const bitmapKey = (pdfPage, quality, scale) => quality === 'low' ? `${pdfPage}:low` : `${pdfPage}:s${Math.round(scale * 100)}`;
 const closeBitmap = bitmap => { try { bitmap.close?.(); } catch { /* already closed */ } };
+const hasShortcutModifier = event => Boolean(event?.ctrlKey || event?.metaKey || event?.altKey);
+const SIBLING_ESCAPE_OWNERS = '.reader-find, .sh-confirm, .tr-ask, [data-inline-run], .pdf-page-bar, .sh-menu, .sh-popover:not([data-closed]), .shortcut-sheet';
+const shouldYieldEscapeTarget = target => Boolean(
+  target?.closest?.(SIBLING_ESCAPE_OWNERS)
+  || target?.isContentEditable
+  || (target?.matches?.('input, textarea, select') && target.value),
+);
+const isCoveredByHigherDialog = node => {
+  const top = topDialog();
+  return Boolean(top?.dialog && node && !top.dialog.contains(node));
+};
 
 /**
  * The panel for the reader. page: the text page it was opened at; figure: opened from a figure placeholder. status: peekStatus(document);
@@ -17,10 +30,13 @@ const closeBitmap = bitmap => { try { bitmap.close?.(); } catch { /* already clo
  */
 export default function PagePeek({ page, figure = false, totalPages = 0, offset = 0, windowed = false, status, loadBytes, openRenderer, onAttach, onShowOriginal, onClose }) {
   const [phase, setPhase] = useState(status?.kind === 'ok' ? 'loading' : 'none'), [current, setCurrent] = useState(page), [zoom, setZoom] = useState(1);
-  const [message, setMessage] = useState(''), [mismatch, setMismatch] = useState(null), [busy, setBusy] = useState(false), [tries, setTries] = useState(0), [docLoadTries, setDocLoadTries] = useState(0), [fitKey, setFitKey] = useState(0), [undecoded, setUndecoded] = useState(0);
+  const [message, setMessage] = useState(''), [mismatch, setMismatch] = useState(null), [busy, setBusy] = useState(false), [tries, setTries] = useState(0), [docLoadTries, setDocLoadTries] = useState(0), [fitKey, setFitKey] = useState(0), [undecoded, setUndecoded] = useState(0), [, setCoverSync] = useState(0);
   const panel = useRef(null), canvas = useRef(null), scroller = useRef(null), renderer = useRef(null), drag = useRef(null);
   const gate = useRef(null), cache = useRef(null), opener = useRef(null), rect = useRef(null), stats = useRef({ renders: 0, hits: 0 });
   const needsReload = useRef(false);
+  const escapeScope = useRef({ contains: () => false });
+  const top = useTopDialog();
+  const higherDialog = Boolean(top?.dialog && panel.current && !top.dialog.contains(panel.current));
   useEffect(() => {
     setCurrent(page);
     if (renderer.current && !needsReload.current) {
@@ -41,18 +57,45 @@ export default function PagePeek({ page, figure = false, totalPages = 0, offset 
   cache.current ||= new LruCache(MAX_CACHED_PAGES, closeBitmap);
 
   // Focus on mount, and clean up canvas / drag listeners / restore focus once when the panel unmounts (never overwritten on retry).
-  useEffect(() => {
-    opener.current = document.activeElement;
-    panel.current?.focus({ preventScroll: true });
+  useLayoutEffect(() => {
+    const node = panel.current;
+    const covered = isCoveredByHigherDialog(node);
+    if (typeof document !== 'undefined') {
+      opener.current = document.activeElement;
+      if (!covered) node?.focus?.({ preventScroll: true });
+    }
+    if (covered) setCoverSync(count => count + 1);
     return () => {
       if (typeof drag.current === 'function') drag.current();
       drag.current = null;
       const shown = canvas.current; // eslint-disable-line react-hooks/exhaustive-deps -- the canvas as it is when the panel closes
       if (shown) { shown.width = 0; shown.height = 0; }
+      if (typeof document === 'undefined') return;
       const back = opener.current;
-      if (back?.isConnected && typeof back.focus === 'function') back.focus({ preventScroll: true });
+      const active = document.activeElement;
+      const insideOrLost = !active || active === document.body || active === document.documentElement || Boolean(node?.contains?.(active));
+      if (!isCoveredByHigherDialog(node) && insideOrLost && back?.isConnected && typeof back.focus === 'function') {
+        back.focus({ preventScroll: true });
+      }
     };
   }, []);
+
+  // Participate in the shared Escape stack without stealing outside clicks or Escape from sibling Escape-owning reader controls.
+  escapeScope.current.contains = target => {
+    const node = panel.current;
+    if (!node || isCoveredByHigherDialog(node)) return false;
+    if (node.contains?.(target)) return true;
+    return !shouldYieldEscapeTarget(target);
+  };
+  useDismiss({
+    open: typeof document !== 'undefined' && typeof document.addEventListener === 'function',
+    refs: [panel, escapeScope],
+    escapeAnywhere: false,
+    escape: !higherDialog,
+    onClose: reason => {
+      if (reason === 'escape' && !isCoveredByHigherDialog(panel.current)) onClose?.();
+    },
+  });
 
   // Open the document (and reopen on retry when initial load or range transport failed); everything is released on reload or unmount.
   useEffect(() => {
@@ -137,9 +180,14 @@ export default function PagePeek({ page, figure = false, totalPages = 0, offset 
   const zoomBy = direction => setZoom(value => stepZoom(value, direction));
   const fit = () => { setZoom(1); scroller.current?.scrollTo?.({ top: 0, left: 0 }); };
   const onKeyDown = event => {
-    if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onClose(); return; }
-    if (phase !== 'ready') return;
-    if (event.target?.matches?.('input, textarea, select')) return;
+    if (event.defaultPrevented || isImeComposing(event)) return;
+    if (event.key === 'Escape') {
+      if (hasShortcutModifier(event) || isCoveredByHigherDialog(panel.current)) return;
+      if (typeof document !== 'undefined' && typeof document.querySelector === 'function' && document.querySelector('.sh-pop__popup:not([data-closed])')) return;
+      event.preventDefault(); event.stopPropagation(); onClose?.(); return;
+    }
+    if (phase !== 'ready' || hasShortcutModifier(event)) return;
+    if (event.target?.matches?.('input, textarea, select') || event.target?.isContentEditable) return;
     if (event.key === 'PageUp') { event.preventDefault(); go(-1); }
     else if (event.key === 'PageDown') { event.preventDefault(); go(1); }
     else if (event.key === 'ArrowLeft' && zoom <= 1) { event.preventDefault(); go(-1); }
@@ -212,6 +260,7 @@ export default function PagePeek({ page, figure = false, totalPages = 0, offset 
     track(event, at => { rect.current = resizeBox(corner, (at.clientX - x) / scale, (at.clientY - y) / scale, from, win()); apply(); });
   };
   const onGripKey = corner => event => {
+    if (event.defaultPrevented || isImeComposing(event) || hasShortcutModifier(event)) return;
     const step = event.shiftKey ? 64 : 24, move = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[event.key];
     if (!move || !rect.current) return;
     event.preventDefault(); event.stopPropagation();
