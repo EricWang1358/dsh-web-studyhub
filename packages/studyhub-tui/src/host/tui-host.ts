@@ -43,6 +43,7 @@ import {
   type EnvProviderDetection,
 } from './presets.js';
 import { isHeadlessOrSsh } from '../terminal.js';
+import { expandHomePath } from './dsh-home.js';
 import { allowedOpenRoots, resolveAllowedLocalHtmlUrl } from './local-html.js';
 
 export { resolveAllowedLocalHtmlUrl } from './local-html.js';
@@ -308,7 +309,9 @@ export async function createTuiHost(options: CreateTuiHostOptions = {}): Promise
   const deps: DesktopDeps = await loadDesktopDeps();
   const platform = options.platform ?? process.platform;
   const env: EnvLike = normalizeHostEnv(options.env ?? process.env, platform);
-  if (options.libraryRoot && options.libraryRoot.trim()) env.STUDYHUB_LIBRARY = resolve(options.libraryRoot.trim());
+  if (options.libraryRoot && options.libraryRoot.trim()) {
+    env.STUDYHUB_LIBRARY = resolve(expandHomePath(options.libraryRoot, options.home));
+  }
   const log = options.onLog ?? (() => {});
   const debounceMs = Math.max(0, options.eventDebounceMs ?? DEFAULT_DEBOUNCE_MS);
   const injectedComplete = options.injectedComplete ?? null;
@@ -353,7 +356,7 @@ export async function createTuiHost(options: CreateTuiHostOptions = {}): Promise
     getCustomPath: (id) => customPaths[id] || '',
   });
 
-  let allowedLibraryRoots = (): string[] => (options.libraryRoot ? [options.libraryRoot] : []);
+  let allowedLibraryRoots = (): string[] => (env.STUDYHUB_LIBRARY ? [env.STUDYHUB_LIBRARY] : []);
   /** Companion pages opened from their link live in the learner's authorized external folders (#1447). */
   let trustedCompanionRoots: string[] = [];
   let desktopCall: ((action: string, args?: Record<string, unknown>) => Promise<unknown>) | null = null;

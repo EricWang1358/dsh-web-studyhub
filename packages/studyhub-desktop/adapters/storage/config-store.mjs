@@ -5,7 +5,7 @@ import { homedir as osHomedir } from 'node:os';
 import { isAbsolute, join, resolve, sep } from 'node:path';
 import { newerVersion, parseJsonObject } from '../../../../lib/atomic-json.js';
 import { preserveUnknownKeys } from '../../../../lib/contexts/system/preserve-unknown-keys.js';
-import { resolveDshHome } from '../../../../lib/runtime/dsh-home.js';
+import { expandHomePath, resolveDshHome } from '../../../../lib/runtime/dsh-home.js';
 import { libraryHeldBy } from '../../../../lib/runtime/workspace-library.js';
 import { defaultDesktopConfig, normalizeDesktopConfig } from '../../domain/config-policy.js';
 
@@ -159,11 +159,11 @@ function formatProblemMessage(problem, fallbackRoot) {
   return `无法打开学习库目录「${problem.root}」（${problem.reason}），已暂时改用「${fallbackRoot}」`;
 }
 
-async function resolveLibraryRoot({ config, env, defaultRoot, fallbackRoot, configPath }) {
-  const envLibrary = typeof env.STUDYHUB_LIBRARY === 'string' ? env.STUDYHUB_LIBRARY.trim() : '';
+async function resolveLibraryRoot({ config, env, defaultRoot, fallbackRoot, configPath, home }) {
+  const envLibrary = typeof env?.STUDYHUB_LIBRARY === 'string' ? env.STUDYHUB_LIBRARY.trim() : '';
   const candidates = [];
-  if (envLibrary) candidates.push({ path: resolve(envLibrary), source: 'config' });
-  if (config.libraryRoot) candidates.push({ path: resolve(config.libraryRoot), source: 'custom' });
+  if (envLibrary) candidates.push({ path: resolve(expandHomePath(envLibrary, home)), source: 'config' });
+  if (config.libraryRoot) candidates.push({ path: resolve(expandHomePath(config.libraryRoot, home)), source: 'custom' });
   candidates.push({ path: defaultRoot, source: 'default' });
   candidates.push({ path: fallbackRoot, source: 'default' });
 
@@ -225,14 +225,16 @@ function keepStoredUnknownKeys(existing, normalized) {
 export function createConfigStore({
   env = process.env,
   home = osHomedir(),
-  documentsDir = join(home, 'Documents'),
+  documentsDir,
 } = {}) {
-  const dshHome = resolveDshHome({ env, home });
+  const baseHome = typeof home === 'string' && home.trim() ? home : osHomedir();
+  const resolvedDocumentsDir = documentsDir === undefined ? join(baseHome, 'Documents') : documentsDir;
+  const dshHome = resolveDshHome({ env, home: baseHome });
   process.env.DSH_HOME = dshHome;
 
   const studyHome = join(dshHome, 'study');
   const configPath = join(studyHome, 'desktop.json');
-  const defaultRoot = resolve(documentsDir, 'StudyHub');
+  const defaultRoot = resolve(resolvedDocumentsDir, 'StudyHub');
   const fallbackRoot = join(studyHome, 'library');
 
   const backupStamps = { last: 0 };
@@ -245,7 +247,7 @@ export function createConfigStore({
 
   async function load() {
     const { config, configProblem } = await readStoredConfigWithStatus(configPath);
-    const library = await resolveLibraryRoot({ config, env, defaultRoot, fallbackRoot, configPath });
+    const library = await resolveLibraryRoot({ config, env, defaultRoot, fallbackRoot, configPath, home: baseHome });
     return { config, library, configProblem };
   }
 
@@ -269,17 +271,17 @@ export function createConfigStore({
 
   function saveLibraryRoot(rawRoot) {
     return serializeWrite(async () => {
-      const trimmed = String(rawRoot ?? '').trim();
+      const expanded = expandHomePath(String(rawRoot ?? ''), baseHome);
       const current = await readStoredConfig(configPath, { strictIo: true });
       // Saving a folder, the default one included, is the learner settling where the library lives.
-      if (!trimmed) {
+      if (!expanded) {
         await atomicWriteJson(configPath, { ...current, libraryRoot: '', libraryPlaceConfirmed: true });
         return '';
       }
-      if (!isAbsolute(trimmed)) {
+      if (!isAbsolute(expanded)) {
         throw Object.assign(new Error('请选择绝对路径的学习库目录'), { code: 'invalid-library-root' });
       }
-      const target = resolve(trimmed);
+      const target = resolve(expanded);
       if (isInsidePath(configPath, target)) {
         throw Object.assign(new Error('学习库目录不能包含配置文件目录'), { code: 'invalid-library-root' });
       }

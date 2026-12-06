@@ -30,6 +30,7 @@ const [
   { WorkspaceTab },
   { SettingsView },
   { createTuiHost },
+  { resolveBoardLibraryRoot, runBoardFastPath },
   { useTuiStore, DEFAULT_PREFERENCES },
   { useKeyDispatcherBridge },
   { ShellActionsContext },
@@ -38,6 +39,7 @@ const [
   import('../src/views/settings/WorkspaceTab.js'),
   import('../src/views/settings/SettingsView.js'),
   import('../src/host/index.js'),
+  import('../src/cli-commands.js'),
   import('../src/state/store.js'),
   import('../src/input/hooks.js'),
   import('../src/shell/actions.js'),
@@ -287,8 +289,101 @@ describe('Issue #2205: WorkspaceTab root reset, ~ expansion & libraryPlace.confi
           useTuiStore.getState().toasts.some((toast) => toast.text.includes(`学习库已切换到 ${expectedHomeLib}`)),
         { label: 'binding.set received expanded home path and showed toast' },
       );
+      assert.ok(calls.some((c) => c.action === 'binding.set' && c.params?.root === expectedHomeLib));
     } finally {
       app.cleanup();
+    }
+  });
+
+  test('4) createTuiHost expands leading ~/... and ~\\... in options.libraryRoot against home when cwd !== home', async () => {
+    const sandbox = await makeTempDir('tui-host-tilde');
+    const home = path.join(sandbox, 'home');
+    const cwd = path.join(sandbox, 'unrelated-cwd');
+    const dshHome = path.join(sandbox, 'dsh-home');
+    const expectedLib = path.join(home, 'tui-tilde-lib');
+    await Promise.all([
+      mkdir(expectedLib, { recursive: true }),
+      mkdir(cwd, { recursive: true }),
+      mkdir(path.join(dshHome, 'study'), { recursive: true }),
+    ]);
+
+    const { existsSync } = await import('node:fs');
+    const prevCwd = process.cwd();
+    process.chdir(cwd);
+    try {
+      for (const raw of ['~/tui-tilde-lib', '~\\tui-tilde-lib']) {
+        let host = null;
+        try {
+          host = await createTuiHost({
+            libraryRoot: raw,
+            env: { DSH_HOME: dshHome },
+            home,
+            documentsDir: path.join(home, 'Documents'),
+            skipAutoProbe: true,
+            injectedComplete: async () => 'ok',
+          });
+          assert.equal(path.resolve(host.getLibraryRoot()), path.resolve(expectedLib));
+          assert.equal(path.resolve(host.getConfig()?.libraryRoot ?? ''), path.resolve(expectedLib));
+          assert.equal(existsSync(path.join(cwd, '~')), false, `must not create literal cwd/~ for ${raw}`);
+        } finally {
+          await host?.dispose().catch(() => {});
+        }
+      }
+    } finally {
+      process.chdir(prevCwd);
+    }
+  });
+
+  test('5) resolveBoardLibraryRoot and runBoardFastPath expand ~/... and ~\\... including .dsh-study unwrapping when cwd !== home', async () => {
+    const sandbox = await makeTempDir('tui-board-tilde');
+    const home = path.join(sandbox, 'home');
+    const cwd = path.join(sandbox, 'unrelated-cwd');
+    const directLib = path.join(home, 'board-tilde-lib');
+    const dshWs = path.join(home, 'board-tilde-ws');
+    const nestedLib = path.join(dshWs, '.dsh-study');
+    await Promise.all([mkdir(directLib, { recursive: true }), mkdir(nestedLib, { recursive: true }), mkdir(cwd, { recursive: true })]);
+    await Promise.all([
+      writeFile(path.join(directLib, 'tui-board.json'), JSON.stringify({ version: 1, cards: [{ id: 'c1', title: 'Direct Task', column: 'todo' }] }), 'utf8'),
+      writeFile(path.join(nestedLib, 'study-workspace.json'), '{}\n', 'utf8'),
+      writeFile(path.join(nestedLib, 'tui-board.json'), JSON.stringify({ version: 1, cards: [{ id: 'c2', title: 'Nested Task', column: 'todo' }] }), 'utf8'),
+    ]);
+
+    const { existsSync } = await import('node:fs');
+    const prevCwd = process.cwd();
+    const prevHome = process.env.HOME;
+    const prevUserProfile = process.env.USERPROFILE;
+    const prevStdoutWrite = process.stdout.write.bind(process.stdout);
+    process.chdir(cwd);
+    process.env.HOME = home;
+    process.env.USERPROFILE = home;
+    try {
+      assert.equal(path.resolve(await resolveBoardLibraryRoot('~/board-tilde-lib', { home })), path.resolve(directLib));
+      assert.equal(path.resolve(await resolveBoardLibraryRoot('~\\board-tilde-lib', { home })), path.resolve(directLib));
+      assert.equal(path.resolve(await resolveBoardLibraryRoot('~/board-tilde-ws', { home })), path.resolve(nestedLib));
+
+      for (const [raw, expectedRoot, expectedId] of [
+        ['~/board-tilde-lib', directLib, 'c1'],
+        ['~\\board-tilde-ws', nestedLib, 'c2'],
+      ]) {
+        let out = '';
+        process.stdout.write = (chunk) => { out += String(chunk); return true; };
+        await runBoardFastPath({
+          help: false, version: false, altScreen: true, autoLaunchpad: true, skipAutoProbe: true,
+          json: true, libraryRoot: raw,
+        });
+        process.stdout.write = prevStdoutWrite;
+        const report = JSON.parse(out);
+        assert.equal(report.existed, true, `existed for ${raw}`);
+        assert.equal(report.counts.total, 1, `total for ${raw}`);
+        assert.equal(path.resolve(report.libraryRoot), path.resolve(expectedRoot));
+        assert.deepEqual(report.cards.map((c) => c.id), [expectedId]);
+        assert.equal(existsSync(path.join(cwd, '~')), false, `must not create cwd/~ for ${raw}`);
+      }
+    } finally {
+      process.stdout.write = prevStdoutWrite;
+      process.chdir(prevCwd);
+      if (prevHome === undefined) delete process.env.HOME; else process.env.HOME = prevHome;
+      if (prevUserProfile === undefined) delete process.env.USERPROFILE; else process.env.USERPROFILE = prevUserProfile;
     }
   });
 });
