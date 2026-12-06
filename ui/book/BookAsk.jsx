@@ -143,12 +143,14 @@ export default function BookAsk({ target, host, scrollerRef, model, onWrite, onS
       const active = document.activeElement;
       const focusStillHere = !active || active === document.body || active === document.documentElement || Boolean(panelNode?.contains?.(active));
       if (!focusStillHere) return;
-      resolveRestoreTarget({ anchor: anchor.current, opener: openerRef.current, panelNode, host: hostRef.current, heading: headingRef.current })?.focus?.({ preventScroll: true });
+      const targetEl = resolveRestoreTarget({ anchor: anchor.current, opener: openerRef.current, panelNode, host: hostRef.current, heading: headingRef.current });
+      if (targetEl) targetEl.focus({ preventScroll: true });
     };
   }, []);
   // The focus goes into the box once the panel is placed (hidden until then, it could not take it).
   useEffect(() => {
-    (panel.current?.querySelector('textarea') || panel.current)?.focus?.({ preventScroll: true });
+    const initial = panel.current?.querySelector('textarea') || panel.current;
+    if (typeof initial?.focus === 'function') initial.focus({ preventScroll: true });
   }, []);
   const words = target.words ?? '';
   return (
