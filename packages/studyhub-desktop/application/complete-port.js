@@ -1,7 +1,7 @@
 import { LIGHT_TIMEOUT_MS, modelDeclarations, sendsOutputCap } from '../../../lib/generation-limits.js';
 import { isRateLimitError, modelFailureDiagnostic, withModelRetry } from '../../../lib/model-retry.js';
 import { stageRequest } from '../../../lib/prompt-order.js';
-import { CLI_CONCURRENCY_CAP, normalizeBaseUrl } from '../domain/config-policy.js';
+import { CLI_CONCURRENCY_CAP, activeReasoningEffortOf, normalizeBaseUrl } from '../domain/config-policy.js';
 import { hasVisualPayload, skipsConnectionTokenCap } from '../domain/openai-model-policy.js';
 
 const OPENAI_TEST_TIMEOUT_MS = 30_000;
@@ -94,7 +94,8 @@ async function probeConnection(runner, draft, timeoutMs) {
 function effectiveEffortFor(config, execution, light) {
   const explicit = execution?.reasoningEffort ?? execution?.route?.reasoningEffort;
   if (explicit) return explicit;
-  const saved = config?.reasoningEffort || '';
+  if (config?.mode === 'agy' || config?.mode === 'codex') return undefined;
+  const saved = activeReasoningEffortOf(config);
   if (!saved) return undefined;
   return light ? 'low' : saved;
 }
@@ -264,7 +265,7 @@ export function createDesktopCompletePort({
     if (!config.openai.baseUrl || !config.openai.model || !config.openai.apiKey) {
       return undefined;
     }
-    return openaiComplete({ ...config.openai, reasoningEffort: config.reasoningEffort || '' }, options);
+    return openaiComplete({ ...config.openai, reasoningEffort: activeReasoningEffortOf(config) }, options);
   }
 
   function makeComplete(_route = null, _sessionId = '', options = {}) {

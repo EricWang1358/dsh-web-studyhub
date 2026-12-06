@@ -119,7 +119,7 @@ export function agyWarmPlanForCall(config, call, nextTimeoutMs) {
 }
 
 /**
- * What a spare would be started with for the saved settings: the effort is the one calls will ask for (the app-wide one first).
+ * What a spare would be started with for the saved settings: agy's own configured effort, matching what agy calls will ask for.
  * @param {DesktopConfig | null | undefined} config
  * @param {{ executablePath?: string, timeoutMs: number }} found the discovered program, used when the settings name none
  * @returns {AgyWarmSpec}
@@ -128,7 +128,7 @@ export function agyConfigSpec(config, { executablePath = '', timeoutMs }) {
   return agyWarmSpec({
     executablePath: config?.agy?.executablePath || executablePath,
     model: config?.agy?.model,
-    effort: config?.reasoningEffort || config?.agy?.effort,
+    effort: config?.agy?.effort,
   }, timeoutMs);
 }
 

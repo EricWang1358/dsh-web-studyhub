@@ -130,9 +130,9 @@ test('domain/agy-warm-policy: the saved settings ask for a spare only while agy 
   const config = { ...defaultDesktopConfig(), mode: 'agy', reasoningEffort: 'high' };
   config.agy = { executablePath: '', model: 'gemini-test', effort: 'low', prewarm: 'always' };
   const found = agyConfigSpec(config, { executablePath: 'C:\\found\\agy.exe', timeoutMs: 600_000 });
-  assert.deepEqual(found, { executablePath: 'C:\\found\\agy.exe', model: 'gemini-test', effort: 'high', timeoutMs: 600_000 }, 'the found program, and the effort calls will ask for');
+  assert.deepEqual(found, { executablePath: 'C:\\found\\agy.exe', model: 'gemini-test', effort: 'low', timeoutMs: 600_000 }, 'the found program, and agy\'s own effort (ignoring leftover OpenAI reasoningEffort)');
   assert.equal(agyConfigSpec({ ...config, agy: { ...config.agy, executablePath: 'E:\\own.exe' } }, { executablePath: 'C:\\found\\agy.exe', timeoutMs: 1 }).executablePath, 'E:\\own.exe');
-  assert.equal(agyConfigSpec({ ...config, reasoningEffort: '' }, { executablePath: 'x', timeoutMs: 1 }).effort, 'low');
+  assert.equal(agyConfigSpec({ ...config, agy: { ...config.agy, effort: '' } }, { executablePath: 'x', timeoutMs: 1 }).effort, '');
 
   assert.equal(agyWarmPlanForConfig(config, 'config', found).action, 'ensure');
   assert.deepEqual(agyWarmPlanForConfig({ ...config, mode: 'openai' }, 'config', found), { action: 'release' }, 'another model is in use');

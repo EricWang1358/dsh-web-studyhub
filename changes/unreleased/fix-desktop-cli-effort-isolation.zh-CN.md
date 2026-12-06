@@ -1,0 +1,1 @@
+- **从 OpenAI 兼容接口切换到 `agy` 或 `codex` CLI 后，遗留的 OpenAI 推理强度不再静默覆盖 CLI 自身的思考强度设置。** 桌面端与 TUI 共享宿主在常规调用、轻调用、题卡助学以及 `agy` 预热备用进程中现统一按当前生效模式读取思考强度（CLI 模式读取 `agy.effort` / `codex.effort`，OpenAI 模式读取顶层 `reasoningEffort`），与连接测试及 TUI 流式调用保持一致，同时保留单次调用显式传入的强度覆盖。未验证：未连接真实 `agy`/`codex` 二进制实测；已通过基于假 CLI 进程的行为单测与桌面宿主集成测试验证。

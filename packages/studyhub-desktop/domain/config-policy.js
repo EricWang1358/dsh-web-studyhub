@@ -21,31 +21,11 @@ import { keyLast4 } from './redact.js';
 
 /** @type {readonly OpenAiPreset[]} */
 export const OPENAI_PRESETS = Object.freeze([
-  Object.freeze({
-    id: 'zhipu',
-    name: '智谱 GLM',
-    baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
-    defaultModel: 'glm-4-flash',
-  }),
-  Object.freeze({
-    id: 'siliconflow',
-    name: '硅基流动',
-    baseUrl: 'https://api.siliconflow.cn/v1',
-    defaultModel: 'deepseek-ai/DeepSeek-V3',
-  }),
-  Object.freeze({
-    id: 'deepseek',
-    name: 'DeepSeek',
-    baseUrl: 'https://api.deepseek.com',
-    defaultModel: 'deepseek-chat',
-  }),
+  Object.freeze({ id: 'zhipu', name: '智谱 GLM', baseUrl: 'https://open.bigmodel.cn/api/paas/v4', defaultModel: 'glm-4-flash' }),
+  Object.freeze({ id: 'siliconflow', name: '硅基流动', baseUrl: 'https://api.siliconflow.cn/v1', defaultModel: 'deepseek-ai/DeepSeek-V3' }),
+  Object.freeze({ id: 'deepseek', name: 'DeepSeek', baseUrl: 'https://api.deepseek.com', defaultModel: 'deepseek-chat' }),
   OPENCODE_GO_PRESET,
-  Object.freeze({
-    id: 'custom',
-    name: '自定义',
-    baseUrl: '',
-    defaultModel: '',
-  }),
+  Object.freeze({ id: 'custom', name: '自定义', baseUrl: '', defaultModel: '' }),
 ]);
 
 export const CLI_CONCURRENCY_CAP = Object.freeze({
@@ -425,6 +405,19 @@ export function modelViaOf(config, providers = []) {
     return { kind: 'cli', name: CLI_TITLES.codex, billing: CODEX_BILLING[probe?.authMethod] ?? 'unknown' };
   }
   return { kind: 'api', name: openAiProviderLabel(config.openai), billing: 'per-use' };
+}
+
+/**
+ * Return the persisted reasoning effort that belongs to the active mode.
+ * CLI modes (`agy`, `codex`) use their own `effort` field; `openai` uses top-level `reasoningEffort`.
+ * @param {DesktopConfig | null | undefined} config
+ * @returns {string}
+ */
+export function activeReasoningEffortOf(config) {
+  if (!config || typeof config !== 'object') return '';
+  if (config.mode === 'agy') return trimText(config.agy?.effort);
+  if (config.mode === 'codex') return trimText(config.codex?.effort);
+  return trimText(config.reasoningEffort);
 }
 
 /**
