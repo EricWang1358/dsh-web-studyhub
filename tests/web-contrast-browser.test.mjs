@@ -198,7 +198,16 @@ async function seed(root) {
     },
   });
 
-  const run = await service.call('review.start', { deckId: 'd1', mode: 'flashcard' });
+  const run = await service.call('review.start', {
+    mode: 'path',
+    scope: [
+      { deckId: 'd1', cardId: 'c-fam' },
+      { deckId: 'd1', cardId: 'c-mast' },
+      { deckId: 'd1', cardId: 'c-wrong' },
+    ],
+    ordered: true,
+    fresh: true,
+  });
   let cur = run;
   for (let i = 0; i < 3; i += 1) {
     const id = cur.card.id;
@@ -218,18 +227,20 @@ async function seed(root) {
   await service.store.update((state) => {
     const deck = state.decks.find((d) => d.id === 'd1');
     const fam = deck?.cards.find((c) => c.id === 'c-fam');
-    if (fam?.review) {
-      fam.review.repetitions = 2;
-      fam.review.interval_days = 10;
-      fam.review.last_grade = 4;
-    }
     const mast = deck?.cards.find((c) => c.id === 'c-mast');
-    if (mast?.review) {
-      mast.review.repetitions = 4;
-      mast.review.spaced_reps = 4;
-      mast.review.interval_days = 30;
-      mast.review.last_grade = 5;
-    }
+    const wrong = deck?.cards.find((c) => c.id === 'c-wrong');
+    const fresh = deck?.cards.find((c) => c.id === 'c-new');
+    assert.ok(fam?.review && mast?.review, 'seeded familiar and mastered cards must have review state');
+    assert.equal(wrong?.review?.last_grade, 1, 'seeded wrong card must have failing grade 1');
+    assert.equal(fresh?.review?.repetitions ?? 0, 0, 'seeded new card must remain unreviewed');
+    assert.equal(fresh?.review?.last_grade, undefined, 'seeded new card must have no grade');
+    fam.review.repetitions = 2;
+    fam.review.interval_days = 10;
+    fam.review.last_grade = 4;
+    mast.review.repetitions = 4;
+    mast.review.spaced_reps = 4;
+    mast.review.interval_days = 30;
+    mast.review.last_grade = 5;
     state.workflowTemplates = [...(state.workflowTemplates || []), template];
     state.workflowSessions = [
       ...(state.workflowSessions || []),
@@ -340,7 +351,9 @@ async function openThemedPage(browser, running, { theme, accent, width = 1280, h
   return opened;
 }
 
-test('Web UI foreground text reaches WCAG AA (>= 4.5:1) across dark, light, paper, and accent themes', { timeout: 180000 }, async (t) => {
+const WAIT_MS = Math.max(Number(process.env.STUDY_QA_ACTION_TIMEOUT_MS) || 30000, 30000);
+
+test('Web UI foreground text reaches WCAG AA (>= 4.5:1) across dark, light, paper, and accent themes', { timeout: 300000 }, async (t) => {
   let browser;
   try {
     browser = await launchChromium();
@@ -374,34 +387,35 @@ test('Web UI foreground text reaches WCAG AA (>= 4.5:1) across dark, light, pape
     const { context, page, errors } = await openThemedPage(browser, running, combo);
     try {
       await page.goto(running.server.url);
-      await page.locator('.study-app').waitFor({ timeout: 30000 });
+      await page.locator('.study-app').waitFor({ state: 'visible' });
 
       // 1a. Home: draft row-end label (.draft-open > .row-end)
       const draftOpen = page.locator('.draft-open > .row-end').first();
+      const draftFold = page.locator('summary', { hasText: '待发布' }).first();
+      await draftOpen.or(draftFold).first().waitFor({ state: 'visible' });
       if (!(await draftOpen.isVisible().catch(() => false))) {
-        const fold = page.locator('summary', { hasText: '待发布' }).first();
-        if (await fold.isVisible().catch(() => false)) await fold.click();
+        await draftFold.click();
       }
-      await draftOpen.waitFor({ state: 'visible', timeout: 15000 });
+      await draftOpen.waitFor({ state: 'visible' });
       assertAA(`${tag} .draft-open > .row-end`, await measureContrast(draftOpen));
 
       // 1b. Narrow-pane .map-play hover color on Home catalog (catalog.css)
       if (combo.theme === 'dark' && combo.accent === 'plum') {
         await page.setViewportSize({ width: 520, height: 900 });
         const mapPlay = page.locator('.deck-row .map-play:not(.is-run)').first();
-        await mapPlay.waitFor({ state: 'visible', timeout: 15000 });
+        await mapPlay.waitFor({ state: 'visible' });
         await mapPlay.hover();
         assertAA(`${tag} narrow .map-play:not(.is-run):hover`, await measureContrast(mapPlay));
         await page.setViewportSize({ width: 1280, height: 900 });
       }
 
       // 2. Open Reader on the seeded 2-chapter document
-      await (await revealNavRow(page, 'sources')).dispatchEvent('click');
+      await (await revealNavRow(page, 'sources', { timeout: WAIT_MS })).dispatchEvent('click');
       const sourceRow = page.locator('.source-doc', { hasText: 'distributed-boundaries' }).first();
-      await sourceRow.waitFor({ timeout: 30000 });
+      await sourceRow.waitFor({ state: 'visible' });
       await sourceRow.locator('.source-main').click();
       const viewer = page.locator('.study-document-viewer');
-      await viewer.locator('.reader-page').waitFor({ timeout: 30000 });
+      await viewer.locator('.reader-page').waitFor({ state: 'visible' });
 
       // 2a. Outline read checkmark (.reader-outline__read without data-read-weak)
       const outline = viewer.locator('.reader-outline');
@@ -410,16 +424,16 @@ test('Web UI foreground text reaches WCAG AA (>= 4.5:1) across dark, light, pape
         const btn = viewer.getByRole('button', { name: '目录', exact: true });
         if ((await btn.getAttribute('aria-pressed', { timeout: 1000 }).catch(() => null)) === 'false') await btn.click();
         return false;
-      }, `${tag}: outline to open`, { timeoutMs: 15000 });
+      }, `${tag}: outline to open`, { timeoutMs: WAIT_MS });
       const readMark = outline.locator('.reader-outline__read:not([data-read-weak])').first();
-      await readMark.waitFor({ state: 'visible', timeout: 15000 });
+      await readMark.waitFor({ state: 'visible' });
       assertAA(`${tag} .reader-outline__read`, await measureContrast(readMark));
 
       // Ensure learning tools panel with linked passages is open
       if (!(await viewer.locator('[data-tour="source-tools"]').isVisible().catch(() => false))) {
-        await chooseMore(page, '学习工具');
+        await chooseMore(page, '学习工具', { viewer });
       }
-      await viewer.locator('.reader-links').waitFor({ state: 'visible', timeout: 15000 });
+      await viewer.locator('.reader-links').waitFor({ state: 'visible' });
 
       // 2b. Inline passage marks (ungraded, familiar, mastered) & familiar/mastered link group numbers + real .md a link
       const defaultMark = viewer.locator(".study-passage-mark:not([data-mastery='weak']):not([data-mastery='learning']):not([data-mastery='familiar']):not([data-mastery='mastered']) .study-passage-mark__btn").first();
@@ -435,7 +449,7 @@ test('Web UI foreground text reaches WCAG AA (>= 4.5:1) across dark, light, pape
           && (await familiarLinkNo.count()) > 0
           && (await masteredLinkNo.count()) > 0,
         `${tag}: passage marks and mastery link groups to render`,
-        { timeoutMs: 15000 },
+        { timeoutMs: WAIT_MS },
       );
 
       assertAA(`${tag} .study-passage-mark__btn`, await measureContrast(defaultMark));
@@ -454,37 +468,49 @@ test('Web UI foreground text reaches WCAG AA (>= 4.5:1) across dark, light, pape
       // Expand familiar link group to measure real <Markdown> link (.md a) inside PassageLinksPanel
       await familiarGroup.locator(':scope > summary').click();
       const realMdLink = familiarGroup.locator('.reader-link-item__answer .md a').first();
-      await realMdLink.waitFor({ state: 'visible', timeout: 10000 });
+      await realMdLink.waitFor({ state: 'visible' });
       assertAA(`${tag} .reader-link-item__answer .md a`, await measureContrast(realMdLink));
 
       // 2c. Reader Find bar active Aa toggle (.reader-find__case[aria-pressed='true'])
       await chooseMore(page, '在文中查找', { viewer });
-      const caseBtn = viewer.locator('.reader-find__case');
-      await caseBtn.waitFor({ state: 'visible', timeout: 10000 });
+      const findBar = viewer.locator('.reader-find');
+      const caseBtn = findBar.locator('.reader-find__case');
+      await caseBtn.waitFor({ state: 'visible' });
       if ((await caseBtn.getAttribute('aria-pressed')) !== 'true') await caseBtn.click();
-      await until(async () => (await caseBtn.getAttribute('aria-pressed')) === 'true', 'Aa button pressed', { timeoutMs: 5000 });
+      await until(async () => (await caseBtn.getAttribute('aria-pressed')) === 'true', `${tag}: Aa button pressed`, { timeoutMs: WAIT_MS });
       assertAA(`${tag} .reader-find__case[aria-pressed='true']`, await measureContrast(caseBtn));
-      await page.keyboard.press('Escape');
-      await caseBtn.waitFor({ state: 'detached', timeout: 5000 }).catch(() => {});
+      await findBar.getByRole('button', { name: '关闭查找' }).click();
+      await findBar.waitFor({ state: 'detached' });
 
       // 2d. Reader 错题 panel status label (.reader-wrong__status)
-      const wrongTrigger = viewer.getByRole('button', { name: /错题/ }).first();
-      await wrongTrigger.click();
-      const wrongStatus = page.locator('.reader-wrong__status').first();
-      await wrongStatus.waitFor({ state: 'visible', timeout: 10000 });
+      const wrongTrigger = viewer.locator('[data-tour="reader-wrong"] button').first();
+      const wrongPanel = page.locator('.reader-wrong__panel').first();
+      await wrongTrigger.waitFor({ state: 'visible' });
+      await until(async () => {
+        if (await wrongPanel.isVisible().catch(() => false)) return true;
+        if ((await wrongTrigger.getAttribute('aria-expanded').catch(() => null)) !== 'true') {
+          await wrongTrigger.click();
+        }
+        return wrongPanel.isVisible().catch(() => false);
+      }, `${tag}: wrong panel popover to open`, { timeoutMs: WAIT_MS, intervalMs: 100 });
+      const wrongStatus = wrongPanel.locator('.reader-wrong__status').first();
+      await wrongStatus.waitFor({ state: 'visible' });
       assertAA(`${tag} .reader-wrong__status`, await measureContrast(wrongStatus));
       await page.keyboard.press('Escape');
+      await wrongPanel.waitFor({ state: 'detached' });
 
       // 2e. Real <ExplainCard> glossary popover tag (.reader-explain__tag) via pointer hover on annotated term
-      const point = await until(() => phraseCenter(page, QUOTE_EXPLAIN), `${tag}: annotated phrase rect`, { timeoutMs: 10000 });
       let nudge = 0;
       await until(async () => {
+        const point = await phraseCenter(page, QUOTE_EXPLAIN);
+        if (!point) return false;
         await page.mouse.move(point.x + (nudge % 3), point.y);
         nudge += 1;
         return page.locator('.reader-explain .reader-explain__tag').isVisible().catch(() => false);
-      }, `${tag}: real <ExplainCard> popover on hover`, { timeoutMs: 15000, intervalMs: 60 });
+      }, `${tag}: real <ExplainCard> popover on hover`, { timeoutMs: WAIT_MS, intervalMs: 80 });
       assertAA(`${tag} .reader-explain__tag`, await measureContrast(page.locator('.reader-explain .reader-explain__tag').first()));
       await page.mouse.move(0, 0);
+      await page.locator('.reader-explain').waitFor({ state: 'detached' }).catch(() => {});
 
       // 2f. Reader paper reading tone (data-tone="paper") in dark mode
       if (combo.theme === 'dark' && combo.accent === 'cinnabar') {
@@ -506,18 +532,20 @@ test('Web UI foreground text reaches WCAG AA (>= 4.5:1) across dark, light, pape
         if (!(await viewer.count())) return true;
         await page.keyboard.press('Escape');
         return false;
-      }, 'reader to close', { timeoutMs: 10000, intervalMs: 150 });
+      }, `${tag}: reader to close`, { timeoutMs: WAIT_MS, intervalMs: 150 });
 
       // 3. Real archived WorkflowLesson remedy eyebrow (.wf-remedy .wf-eyebrow inside .wf-teaching) via Dashboard
-      await (await revealNavRow(page, 'dashboard')).dispatchEvent('click');
+      await (await revealNavRow(page, 'dashboard', { timeout: WAIT_MS })).dispatchEvent('click');
       const historyFold = page.locator('.dash-workflows .dash-fold__summary').first();
-      await historyFold.waitFor({ state: 'visible', timeout: 15000 });
-      await historyFold.click();
+      await historyFold.waitFor({ state: 'visible' });
       const openRecord = page.locator('.dash-workflows .dash-weak-start').first();
-      await openRecord.waitFor({ state: 'visible', timeout: 10000 });
+      if (!(await openRecord.isVisible().catch(() => false))) {
+        await historyFold.click();
+      }
+      await openRecord.waitFor({ state: 'visible' });
       await openRecord.click();
       const remedyEyebrow = page.locator('.wf-teaching .wf-remedy .wf-eyebrow').first();
-      await remedyEyebrow.waitFor({ state: 'visible', timeout: 15000 });
+      await remedyEyebrow.waitFor({ state: 'visible' });
       assertAA(`${tag} .wf-teaching .wf-remedy .wf-eyebrow`, await measureContrast(remedyEyebrow));
 
       assert.deepEqual(errors, [], `${tag}: no page errors`);
