@@ -352,6 +352,21 @@ test('study-cli blocks skeleton.diagram.attach with spoofed external workspace/s
 
   assert.equal(res.ok, false, 'external diagram attach with spoofed workspace must be rejected');
   assert.match(res.stderr, /工作目录或学习库/);
+
+  // Relative traversal escaping both workspace and library root must also be rejected
+  const traversal = await runCli([
+    'call', 'skeleton.diagram.attach',
+    JSON.stringify({
+      id: skeletonId,
+      path: '../outside/secret-diagram.html',
+      workspace: box.outside,
+    }),
+    '--root', box.library,
+    '--cwd', box.workspace,
+  ], { cwd: box.base, dshHome: box.dshHome, userHome: box.userHome });
+
+  assert.equal(traversal.ok, false, 'relative traversal outside workspace and library must be rejected');
+  assert.match(traversal.stderr, /工作目录或学习库/);
   assert.equal(
     await exists(join(box.library, 'skeleton-diagrams', skeletonId)),
     false,
@@ -583,6 +598,19 @@ test('study-cli preserves legitimate in-workspace companion, diagram, and audio.
 
   assert.equal(diagramOk.ok, true, `in-workspace skeleton.diagram.attach failed: ${diagramOk.stderr}`);
   assert.equal(diagramOk.json?.diagram?.title, 'Valid Workspace Diagram');
+
+  // 3b. Diagram stored under --root attaches by relative path even when cwd is elsewhere
+  await mkdir(join(box.library, 'diagrams'), { recursive: true });
+  await writeFile(join(box.library, 'diagrams', 'root-only.html'), makeHtml('Root Library Diagram'), 'utf8');
+
+  const rootDiagramOk = await runCli([
+    'call', 'skeleton.diagram.attach',
+    JSON.stringify({ id: skeletonId, path: 'diagrams/root-only.html' }),
+    '--root', box.library,
+  ], { cwd: box.workspace, dshHome: box.dshHome, userHome: box.userHome });
+
+  assert.equal(rootDiagramOk.ok, true, `root-relative skeleton.diagram.attach failed: ${rootDiagramOk.stderr}`);
+  assert.equal(rootDiagramOk.json?.diagram?.title, 'Root Library Diagram');
 
   // 4. In-workspace audio.import relative-path resolution against --cwd (invoked from different process cwd)
   await writeFile(
