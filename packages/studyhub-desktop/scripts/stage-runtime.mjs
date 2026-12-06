@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { access, copyFile, cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { basename, join, resolve } from 'node:path';
+import { basename, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { EXCLUDED_RUNTIME_PACKAGES, shouldStagePackageFile } from './runtime-prune.mjs';
 import { extractZipEntry } from './zip-utils.mjs';
 
 const desktopRoot = fileURLToPath(new URL('../', import.meta.url));
@@ -74,7 +75,7 @@ async function collectProductionPackages(rootNodeModules, initialNames) {
 
   while (queue.length > 0) {
     const pkgName = queue.shift();
-    if (!pkgName || visited.has(pkgName)) continue;
+    if (!pkgName || visited.has(pkgName) || EXCLUDED_RUNTIME_PACKAGES.has(pkgName)) continue;
     const pkgDir = join(rootNodeModules, ...pkgName.split('/'));
     const pkgJsonPath = join(pkgDir, 'package.json');
     if (!(await pathExists(pkgJsonPath))) continue;
@@ -110,7 +111,10 @@ async function stageProductionNodeModules(runtimeDir, rootPkg) {
     const src = join(sourceModules, ...pkgName.split('/'));
     const dst = join(destModules, ...pkgName.split('/'));
     await mkdir(resolve(dst, '..'), { recursive: true });
-    await cp(src, dst, { recursive: true });
+    await cp(src, dst, {
+      recursive: true,
+      filter: (entryPath) => shouldStagePackageFile(pkgName, relative(src, entryPath)),
+    });
   }
   return packages;
 }
