@@ -219,7 +219,7 @@ function DocumentReader({ source, quote, call, data, host, onOpenCard, onOpenDec
   const [settings, updateSettings, resetSettings] = useReaderSettings();
   // 阅读 / 批注: in 批注 the answers of the learning panel are kept with their passage, and the annotated passages are marked like the linked ones.
   const [annotationMode, setAnnotationMode] = useState(loadAnnotationMode), [kept, setKept] = useState({ items: [], stale: [] }), [keptReload, setKeptReload] = useState(0);
-  const [finding, setFinding] = useState(false), [query, setQuery] = useState(''), [caseSensitive, setCaseSensitive] = useState(false), [total, setTotal] = useState(0), [match, setMatch] = useState(0);
+  const [findOpen, setFindOpen] = useState(0), finding = findOpen > 0, [query, setQuery] = useState(''), [caseSensitive, setCaseSensitive] = useState(false), [total, setTotal] = useState(0), [match, setMatch] = useState(0);
   const [returnSpot, setReturnSpot] = useState(null), pendingReturn = useRef(null), restoreScroll = useRef(null);
   const [headings, setHeadings] = useState([]);
   const [aiOutline, setAiOutline] = useState(null), [aiItems, setAiItems] = useState([]);
@@ -506,7 +506,8 @@ function DocumentReader({ source, quote, call, data, host, onOpenCard, onOpenDec
 
   // The panel is also there when no headings were found, so "让 AI 帮你" can be asked for (it then opens only on request).
   const canOutline = outline.length > 0 || (!!assistTarget && view !== 'original' && !loading && !!call);
-  const { outlineOn, toolsOn, hasOverlay, toggle, setToolsOpen, closeOverlay, onOverlayKeyDown, outlinePanelRef, toolsPanelRef, outlineTriggerRef, moreTriggerRef, outlineTriggerProps, toolsDialogProps } = useReaderOverlay({ narrow, canOutline, hasOutline: outline.length > 0, localMode, settings, updateSettings, outlineId });
+  const closeFind = () => { setFindOpen(0); scroller.current?.focus?.({ preventScroll: true }); };
+  const { outlineOn, toolsOn, hasOverlay, toggle, setToolsOpen, closeOverlay, onOverlayKeyDown, outlinePanelRef, toolsPanelRef, outlineTriggerRef, moreTriggerRef, outlineTriggerProps, toolsDialogProps } = useReaderOverlay({ narrow, canOutline, hasOutline: outline.length > 0, localMode, settings, updateSettings, outlineId, findActive: finding && view !== 'original', onCloseFind: closeFind, viewerRef: root });
   // The snapshot already knows how many page sources were retained. Only those become outline entries, even if the original had more pages.
   const reserveOutline = loading && !document && !outlineOn && !narrow && settings.outline && paged && documentItem?.sourceIds.length > 1;
 
@@ -768,10 +769,8 @@ function DocumentReader({ source, quote, call, data, host, onOpenCard, onOpenDec
     if (narrow) closeOverlay({ restoreFocus: false });
     const selected = window.getSelection?.()?.toString().trim();
     if (selected && selected.length <= 80 && !selected.includes('\n')) setQuery(selected);
-    setFinding(true);
-    requestAnimationFrame(() => { findInput.current?.focus(); findInput.current?.select(); });
+    setFindOpen(count => count + 1);
   };
-  const closeFind = () => { setFinding(false); scroller.current?.focus?.({ preventScroll: true }); };
   // Enter / Shift+Enter: the next / previous match of the chapter, then on to the next chapter that has one (the one before, at its last match), round the book.
   const stepFind = delta => {
     if (!chaptered) { armReturnCheck(); setMatch(current => total ? (current + delta + total) % total : 0); return; }
@@ -1068,7 +1067,7 @@ function DocumentReader({ source, quote, call, data, host, onOpenCard, onOpenDec
     </div>
     {view !== 'original' && <div className="reader-progress" aria-hidden="true"><span ref={progressBarRef} style={{ transform: `scaleX(${position.progress})` }} /></div>}
     {finding && view !== 'original' && <FindBar query={query} onQuery={setQuery} total={total} index={Math.min(match, Math.max(total - 1, 0))} elsewhere={elsewhere}
-      caseSensitive={caseSensitive} onCaseSensitive={setCaseSensitive} onStep={stepFind} onClose={closeFind} inputRef={findInput} />}
+      caseSensitive={caseSensitive} onCaseSensitive={setCaseSensitive} onStep={stepFind} onClose={closeFind} inputRef={findInput} focusKey={findOpen} />}
     <div className="study-document-notices reader-notices">{notices}</div>
     <div className="reader-aux">
       {strip}

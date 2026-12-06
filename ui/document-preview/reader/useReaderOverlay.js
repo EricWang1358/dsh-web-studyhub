@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { hasVisibleOverlayOutside } from '../../components/use-dismiss.js';
+import { hasVisibleOverlayOutside, isImeComposing } from '../../components/use-dismiss.js';
 
 const PANEL_FOCUSABLE = [
   'a[href]',
@@ -81,11 +81,28 @@ function focusableInPanel(panelEl) {
 }
 
 function tryHandleOverlayEscape(event, panel, closeOverlay) {
-  if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent?.isComposing || event.isComposing || event.keyCode === 229) return false;
+  if (event.key !== 'Escape' || event.defaultPrevented || isImeComposing(event)) return false;
   if (!panel || isInsideOtherDialog(event.target, panel) || hasEscapeOverlayAbove(panel)) return false;
   event.preventDefault();
   event.stopPropagation();
   closeOverlay({ restoreFocus: true });
+  return true;
+}
+
+function tryHandleFindEscape(event, viewerEl, closeFind, { fromViewer = false } = {}) {
+  if (event.key !== 'Escape' || event.defaultPrevented || isImeComposing(event)) return false;
+  if (!fromViewer && !viewerEl) return false;
+  if (isInsideOtherDialog(event.target, viewerEl) || hasEscapeOverlayAbove(viewerEl)) return false;
+  if (!fromViewer && typeof document !== 'undefined') {
+    const scope = viewerEl?.closest?.('dialog[open]') || viewerEl;
+    const target = event.target;
+    const inScope = !scope || !target || scope.contains?.(target)
+      || target === document.body || target === document.documentElement;
+    if (!inScope) return false;
+  }
+  event.preventDefault();
+  event.stopPropagation();
+  closeFind?.();
   return true;
 }
 
@@ -94,9 +111,11 @@ function tryHandleOverlayEscape(event, panel, closeOverlay) {
  * modes. In narrow mode the active drawer gets modal dialog ARIA, initial focus entry, Tab/Shift+Tab
  * focus trapping, document-level Escape layering (isolating enclosing SourceReaderDialog while
  * yielding to IME composition, tooltips, popovers, Select popups, and inner dialogs), and focus
- * restoration to its opener on dismiss.
+ * restoration to its opener on dismiss. Also layers Escape for an open FindBar beneath narrow
+ * drawers and overlays so Escape closes FindBar instead of closing the enclosing SourceReaderDialog
+ * even when focus sits outside the find input.
  */
-export function useReaderOverlay({ narrow, canOutline, hasOutline, localMode, settings, updateSettings, outlineId }) {
+export function useReaderOverlay({ narrow, canOutline, hasOutline, localMode, settings, updateSettings, outlineId, findActive = false, onCloseFind = null, viewerRef = null }) {
   const [overlay, setOverlay] = useState(null);
   const [emptyOpen, setEmptyOpen] = useState(false);
   const outlinePanelRef = useRef(null);
@@ -118,6 +137,10 @@ export function useReaderOverlay({ narrow, canOutline, hasOutline, localMode, se
   const outlineOn = canOutline && (narrow ? overlay === 'outline' : hasOutline ? settings.outline : emptyOpen);
   const toolsOn = !localMode && (narrow ? overlay === 'tools' : settings.tools);
   const activeOverlay = narrow ? (outlineOn ? 'outline' : toolsOn ? 'tools' : null) : null;
+  const activeOverlayRef = useRef(activeOverlay);
+  activeOverlayRef.current = activeOverlay;
+  const onCloseFindRef = useRef(onCloseFind);
+  onCloseFindRef.current = onCloseFind;
 
   const openOverlay = useCallback((panel, explicitOpener = null) => {
     const fallback = panel === 'outline' ? outlineTriggerRef.current : moreTriggerRef.current;
@@ -153,10 +176,15 @@ export function useReaderOverlay({ narrow, canOutline, hasOutline, localMode, se
   };
 
   const onOverlayKeyDown = useCallback((event) => {
-    if (!activeOverlay) return false;
-    const panel = activeOverlay === 'outline' ? outlinePanelRef.current : toolsPanelRef.current;
-    return tryHandleOverlayEscape(event, panel, closeOverlay);
-  }, [activeOverlay, closeOverlay]);
+    if (activeOverlay) {
+      const panel = activeOverlay === 'outline' ? outlinePanelRef.current : toolsPanelRef.current;
+      return tryHandleOverlayEscape(event, panel, closeOverlay);
+    }
+    if (findActive) {
+      return tryHandleFindEscape(event, viewerRef?.current, onCloseFindRef.current, { fromViewer: true });
+    }
+    return false;
+  }, [activeOverlay, findActive, closeOverlay, viewerRef]);
 
   useEffect(() => {
     if (!activeOverlay || typeof document === 'undefined') return undefined;
@@ -172,7 +200,7 @@ export function useReaderOverlay({ narrow, canOutline, hasOutline, localMode, se
         tryHandleOverlayEscape(event, panel, closeOverlay);
         return;
       }
-      if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
+      if (event.defaultPrevented || isImeComposing(event)) return;
       if (isInsideOtherDialog(event.target, panel)) return;
 
       if (event.key !== 'Tab' || event.altKey || event.ctrlKey || event.metaKey) return;
@@ -216,6 +244,16 @@ export function useReaderOverlay({ narrow, canOutline, hasOutline, localMode, se
       recipient?.focus?.({ preventScroll: true });
     };
   }, [activeOverlay, closeOverlay]);
+
+  useEffect(() => {
+    if (!findActive || typeof document === 'undefined') return undefined;
+    const onKeyDown = (event) => {
+      if (activeOverlayRef.current) return;
+      tryHandleFindEscape(event, viewerRef?.current, onCloseFindRef.current, { fromViewer: false });
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [findActive, viewerRef]);
 
   const outlineTriggerProps = narrow
     ? { 'aria-pressed': outlineOn, 'aria-haspopup': 'dialog', 'aria-expanded': outlineOn, 'aria-controls': outlineOn ? outlineId : undefined }
