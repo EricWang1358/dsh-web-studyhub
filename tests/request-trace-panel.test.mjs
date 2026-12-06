@@ -331,6 +331,7 @@ test('cross-job async isolation: switching jobId resets revealedByCall/notice an
   ui.exports.setUiLanguage('zh');
 
   const lateRevealA = deferred();
+  const lateExportFailA = deferred();
   const lateDeleteA = deferred();
   let revealCallCount = 0;
 
@@ -360,6 +361,9 @@ test('cross-job async isolation: switching jobId resets revealedByCall/notice an
         if (args.jobId === 'job-a' && args.callId === 'c2') {
           return lateRevealA.promise;
         }
+      }
+      if (method === 'job.trace.export' && args.jobId === 'job-a') {
+        return lateExportFailA.promise;
       }
       if (method === 'job.trace.delete' && args.jobId === 'job-a') {
         return lateDeleteA.promise;
@@ -409,6 +413,18 @@ test('cross-job async isolation: switching jobId resets revealedByCall/notice an
     assert.doesNotMatch(mounted.text(), /LATE_JOB_A/, 'stale Job A reveal must not pollute Job B');
     assert.doesNotMatch(mounted.text(), /已记录解法暴露/, 'stale Job A exposure notice must not appear on Job B');
     assert.ok(mounted.find((n) => n.props?.['data-solution-guard']), 'Job B c1 stays redacted after stale resolve');
+
+    // Also verify a stale in-flight Job A action REJECTING after switching to Job B does not render an error alert on Job B
+    update({ jobId: 'job-a' });
+    await mounted.flush(5);
+    const exportA = mounted.find((n) => n.type === 'button' && n.props?.['data-export-trace-safe']);
+    click(exportA);
+    await mounted.flush(2);
+    update({ jobId: 'job-b' });
+    await mounted.flush(5);
+    lateExportFailA.reject(new TypeError('Failed to fetch'));
+    await mounted.flush(5);
+    assert.equal(mounted.find((n) => n.props?.role === 'alert'), null, 'stale Job A rejection must not render an error alert on Job B');
 
     // Verify unmount while delete is in-flight causes zero unmounted state writes
     update({ jobId: 'job-a' });
@@ -466,7 +482,7 @@ test('single-flight busy lock: synchronous double-clicks fire only 1 RPC and dis
 
   const clicks = [];
   await withBrowserGlobals(async () => {
-    await withUrlStubs(async () => {
+    await withUrlStubs(async ({ created, revoked }) => {
       const { mounted } = mountPanel(ui, { core, jobId: 'job-lock' });
       await mounted.flush(4);
 
@@ -490,6 +506,7 @@ test('single-flight busy lock: synchronous double-clicks fire only 1 RPC and dis
       await mounted.flush(5);
       assert.equal(mounted.find((n) => n.type === 'button' && n.props?.['data-export-trace-safe']).props.disabled, false);
       assert.equal(clicks.length, 1, 'export download link was clicked once');
+      assert.equal(created.length, 1, 'export created one blob URL');
 
       // Double-click reveal -> only 1 reveal RPC
       const revealBtn = mounted.find((n) => n.type === 'button' && n.props?.['data-reveal-solution-trace']);
@@ -504,6 +521,7 @@ test('single-flight busy lock: synchronous double-clicks fire only 1 RPC and dis
       await mounted.flush(5);
 
       mounted.unmount();
+      assert.deepEqual(revoked, ['blob:test-1'], 'unmount deterministically revokes pending export blob URLs');
     });
   }, {
     document: {

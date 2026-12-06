@@ -30,6 +30,7 @@ export default function RequestTracePanel({ jobId, selectedCallId = null, callCo
   const sessionRef = useRef({ mounted: true, jobId, token: 0 });
   const prevJobRef = useRef({ jobId, archived });
   const busyRef = useRef(null);
+  const pendingRevokesRef = useRef(new Map());
 
   const isActiveSession = (targetJobId, token) => (
     sessionRef.current.mounted
@@ -39,11 +40,17 @@ export default function RequestTracePanel({ jobId, selectedCallId = null, callCo
 
   useEffect(() => {
     const session = sessionRef.current;
+    const pendingRevokes = pendingRevokesRef.current;
     session.mounted = true;
     return () => {
       session.mounted = false;
       session.token += 1;
       busyRef.current = null;
+      for (const [url, timer] of pendingRevokes.entries()) {
+        clearTimeout(timer);
+        URL.revokeObjectURL?.(url);
+      }
+      pendingRevokes.clear();
     };
   }, []);
 
@@ -182,8 +189,13 @@ export default function RequestTracePanel({ jobId, selectedCallId = null, callCo
         link.download = `studyhub-trace-${activeJobId}${includeSolutions ? '-full' : '-redacted'}.json`;
         if (typeof link?.click === 'function') link.click();
       } finally {
-        const timer = setTimeout(() => URL.revokeObjectURL?.(url), 1000);
+        const pendingRevokes = pendingRevokesRef.current;
+        const timer = setTimeout(() => {
+          pendingRevokes.delete(url);
+          URL.revokeObjectURL?.(url);
+        }, 1000);
         timer?.unref?.();
+        pendingRevokes.set(url, timer);
       }
     }
     setNotice(exported?.exposureReceipt
@@ -210,7 +222,7 @@ export default function RequestTracePanel({ jobId, selectedCallId = null, callCo
           activeState.trace?.requirementsVersion ? uiFormat('规格 {0}', [activeState.trace.requirementsVersion]) : '',
           ui('仅保留在当前进程内存，可随时清理'),
         ])}</span>
-        <div>
+        <div className="tc-trace__actions">
           <Button variant="link" size="sm" data-export-trace-safe disabled={isBusy} busy={busyAction === 'export-safe'} onClick={() => handleExport(false)}>{ui('导出脱敏 JSON')}</Button>
           <Button variant="link" size="sm" data-export-trace-full disabled={isBusy} busy={busyAction === 'export-full'} onClick={() => handleExport(true)}>{ui('导出完整 JSON（记录暴露）')}</Button>
           <Button variant="link" size="sm" data-delete-trace disabled={isBusy} busy={busyAction === 'delete'} onClick={handleDelete}>{ui('清理请求轨迹')}</Button>
