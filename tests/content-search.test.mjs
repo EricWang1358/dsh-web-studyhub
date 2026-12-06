@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Worker } from 'node:worker_threads';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { StudyService } from '../lib/service.js';
@@ -1014,13 +1015,16 @@ test('scope restricts searched domains and gives single-domain scope 100% of bud
   assert.equal(subset.groups.cards.length, 0);
   assert.equal(subset.groups.sources.length, 0);
 
-  // Empty or unknown scope fails closed (never broadens).
+  // Empty, unknown, or Object.prototype property names fail closed (never broaden or crash).
   const emptyScope = await searchLibraryContent(state, { query: 'ScopeToken', scope: [] }, { root });
   assert.equal(emptyScope.total, 0);
   assert.equal(emptyScope.truncated, false);
-  const unknownScope = await searchLibraryContent(state, { query: 'ScopeToken', scope: 'invalid-domain' }, { root });
-  assert.equal(unknownScope.total, 0);
-  assert.equal(unknownScope.truncated, false);
+  for (const invalidScope of ['invalid-domain', 'constructor', '__proto__', ['constructor', 'toString']]) {
+    const res = await searchLibraryContent(state, { query: 'ScopeToken', scope: invalidScope }, { root });
+    assert.equal(res.total, 0, `scope=${JSON.stringify(invalidScope)} must fail closed`);
+    assert.equal(res.truncated, false);
+    assert.deepEqual(res.results, []);
+  }
 });
 
 test('total search elapsed time stays bounded by budgetMs across all 4 slow domains', async (t) => {
@@ -1285,4 +1289,87 @@ test('cross-domain exact-score tie-breaking preserves canonical sources > cards 
     ['source', 'card', 'note', 'book'],
     'canonical cross-domain tie-breaking order preserved',
   );
+});
+
+test('cold-process ASCII query warms Unicode fold table before budgetMs so cards, notes, sources, and books are not starved', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'study-budget-cold-worker-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(join(root, 'course-books', 'DesignPatterns'), { recursive: true });
+  await writeFile(
+    join(root, 'course-books', 'DesignPatterns', 'ch1-memento.md'),
+    '# Memento Pattern\n\nOriginator creates a Memento snapshot.',
+    'utf8',
+  );
+
+  const state = {
+    courses: [{ id: 'c-dp', name: 'DesignPatterns', active: true }],
+    decks: [
+      {
+        id: 'd-dp',
+        title: 'Design Patterns',
+        course: 'DesignPatterns',
+        cards: [
+          {
+            id: 'card-memento-1',
+            kind: 'flashcard',
+            topic: 'Memento',
+            prompt: 'Who owns the snapshot in Memento?',
+            answer: 'Originator · Caretaker',
+          },
+          {
+            id: 'card-memento-2',
+            kind: 'flashcard',
+            topic: 'Memento',
+            prompt: 'How does Caretaker manage Memento history?',
+            answer: 'Stores snapshots · Never inspects internals',
+          },
+        ],
+      },
+    ],
+    notes: [
+      {
+        id: 'note-memento',
+        title: 'Memento Notes',
+        cards: [],
+        markdown: 'Memento preserves encapsulation during undo.',
+        status: 'draft',
+      },
+    ],
+    sources: [
+      {
+        id: 'src-memento',
+        title: 'Memento Reading',
+        courses: ['DesignPatterns'],
+        text: 'The Memento pattern captures and externalizes internal state without violating encapsulation.',
+      },
+    ],
+  };
+
+  const moduleUrl = new URL('../lib/contexts/library/content-search.js', import.meta.url).href;
+  const workerCode = `
+    import { parentPort, workerData } from 'node:worker_threads';
+    const { searchLibraryContent } = await import(workerData.moduleUrl);
+    const res = await searchLibraryContent(workerData.state, { query: 'Memento' }, { root: workerData.root });
+    parentPort.postMessage(res);
+  `;
+
+  const worker = new Worker(workerCode, {
+    eval: true,
+    workerData: { moduleUrl, state, root },
+  });
+  t.after(() => worker.terminate());
+
+  const res = await new Promise((resolve, reject) => {
+    worker.once('message', resolve);
+    worker.once('error', reject);
+    worker.once('exit', (code) => {
+      if (code !== 0) reject(new Error(`Cold worker exited with code ${code}`));
+    });
+  });
+
+  assert.equal(res.truncated, false, 'one-time foldTable warm-up must not exhaust default 400ms budget');
+  assert.deepEqual(res.groups.cards.map((h) => h.cardId).sort(), ['card-memento-1', 'card-memento-2']);
+  assert.deepEqual(res.groups.notes.map((h) => h.noteId), ['note-memento']);
+  assert.deepEqual(res.groups.sources.map((h) => h.sourceId), ['src-memento']);
+  assert.deepEqual(res.groups.books.map((h) => h.chapterId), ['ch1-memento']);
 });
