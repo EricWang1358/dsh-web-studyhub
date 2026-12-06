@@ -39,8 +39,8 @@ node packages/studyhub-tui/bin/studyhub-tui.mjs --root /path/to/.dsh-study
 
 按 `,` 进入 **设置** → 默认就在 **模型（`1`）** 页签：
 
-1. **主模型（默认优先 `agy` CLI）**：本机装有 `agy` CLI 时会自动探测，选好模型后按 `a` 或 `Enter` 启用，按 `e` 调整思考强度（`low` / `medium` / `high` / `xhigh` / `max`），按 `t` 测试连通。
-2. **副模型（OpenAI 兼容接口）**：内置 DeepSeek / OpenAI / 硅基流动 / 智谱 GLM / OpenRouter / Groq / Moonshot Kimi / 自定义 Base URL 预设。也可通过环境变量提供密钥（不落盘）：
+1. **主模型（默认优先 `agy` CLI / `codex` CLI）**：本机装有 `agy` CLI 或 `codex` CLI 时会自动探测，选好模型后按 `a` 或 `Enter`（或 `Ctrl+S`）启用，按 `e` 调整思考强度（`agy`：`auto` / `low` / `medium` / `high` / `xhigh` / `max`；`codex`：`auto` / `low` / `medium` / `high` / `xhigh`），`codex` 下按 `m` 手动编辑模型 ID，按 `t` 测试连通，按 `s` 重新扫描 CLI。
+2. **副模型（OpenAI 兼容接口）**：内置 9 套预设——DeepSeek / OpenAI / 硅基流动 / 智谱 GLM / OpenRouter / Groq / Moonshot Kimi / OpenCode Go / 自定义 Base URL。在预设详情栏按 `m` 可直接在线拉取 `/models` 模型列表（弹窗内 `/` 筛选、`r` 重试、`Enter` 选用、`Esc` 关闭），第 3 行可按 `h`/`l`/`←`/`→`/`Enter` 调节 OpenAI `Reasoning Effort`（`auto` / `low` / `medium` / `high` / `xhigh` / `max`），第 0 行按 `h`/`←` 返回左侧路由列表。也可通过环境变量提供密钥（不落盘：`DEEPSEEK_API_KEY`、`OPENAI_API_KEY`、`SILICONFLOW_API_KEY`、`ZHIPUAI_API_KEY` / `ZHIPU_API_KEY` / `GLM_API_KEY`、`OPENROUTER_API_KEY`、`GROQ_API_KEY`、`MOONSHOT_API_KEY` / `KIMI_API_KEY`）及接口覆盖（`OPENAI_BASE_URL` / `OPENAI_API_BASE`、`OPENAI_MODEL`）：
    - Linux/macOS：`export DEEPSEEK_API_KEY="sk-..."`
    - Windows PowerShell：`$env:DEEPSEEK_API_KEY = "sk-..."`
 3. **没配模型时哪些功能还能用？**
@@ -275,10 +275,11 @@ node packages/studyhub-tui/bin/studyhub-tui.mjs --root /path/to/.dsh-study
 ### 4.16 `,` 设置（Settings）
 - **干什么**：配置 AI 模型、学习库目录与备份/恢复、检索诊断、出题与复习参数以及 TUI 主题/语言/外观。
 - **最常用操作**：
-  1. `1-4`（或鼠标点击）切换 4 个页签：**模型 (`1`)** / **工作区 (`2`)** / **学习与出题 (`3`)** / **外观 (`4`)**。
-  2. 工作区 (`2`)：`e` 改学习库目录、`x` 导出学习库 JSON 备份、`Enter` 从恢复点还原、`v`/`t` 语义检索配置与诊断、`i` 使用频率报表、`L` 学习库上下文总览、`A` 检查更新。
-  3. 学习与出题 (`3`) & 外观 (`4`)：`j`/`k` 选项，`←`/`→`/`Enter` 切换并立即保存（6 套主题含低蓝光 `warm-amber` 与低对比护眼 `soft-sage`、中/英文、紧凑/宽松排版密度、主动提示开关）。
-- **易误按键**：`1-4` 在本页切换设置页签；刷新请用 `Ctrl+R`。
+  1. `1-4`（或鼠标点击）切换 4 个页签：**模型 (`1`)** / **工作区 (`2`)** / **复习与出题 (`3`)** / **外观 (`4`)**。当 `desktop.json` 配置文件损坏或不可读时，4 个页签均可按 **`R`** 弹出确认框，备份原文件并重置为默认配置。
+  2. 模型 (`1`)：`Tab`（或 `l`/`→`/`Enter`）切到右侧详情栏（OpenAI 第 0 行按 `h`/`←` 返回列表）；`m` 在 OpenAI 预设下拉取在线模型列表（`/` 筛选、`r` 重试）或在 `codex` 下编辑模型 ID；`e` 切换 `agy`/`codex` 思考强度（OpenAI 第 3 行按 `h`/`l`/`←`/`→`/`Enter` 调 `Reasoning Effort`）；`a` / `Ctrl+S` 启用保存，`t` 测试连通，`s` 重扫 CLI 或保存预设。
+  3. 工作区 (`2`)：`e` 改学习库目录、`x` 导出学习库 JSON 备份、`Enter` 从恢复点还原、`v`/`t` 语义检索配置与诊断、`i` 使用频率报表、`L` 学习库上下文总览、`A` 检查更新。
+  4. 复习与出题 (`3`) & 外观 (`4`)：`j`/`k` 选项，`←`/`→`/`Enter` 切换并立即保存（6 套主题含低蓝光 `warm-amber` 与低对比护眼 `soft-sage`、中/英文、紧凑/宽松排版密度、主动提示开关）。
+- **易误按键**：`1-4` 在本页切换设置页签；刷新请用 `Ctrl+R`；配置损坏横幅出现时 `R` 用于备份并重置 `desktop.json`。
 
 ---
 
@@ -320,15 +321,23 @@ node packages/studyhub-tui/bin/studyhub-tui.mjs --root /path/to/.dsh-study
 | --- | --- |
 | `--doctor` | 检查终端环境、色彩能力、Unicode/ASCII 策略、终端能力矩阵（tmux/screen、OSC 52/8/2/9、DEC 1004 焦点上报、6 套主题）、`DSH_HOME` / `tui.json` / 桌面核心路径（`desktopRoot`）与各模型提供方就绪状态（绝不泄露 API Key） |
 | `--stats` | 离线输出学习库总览统计（课程数、题组/题数、今日到期、薄弱题数、资料/笔记/草稿数与主要课程列表） |
-| `--due [--course 课程名] [--limit N]` | 按题组列出今日到期复习队列汇总（默认最多 20 条，可用 `--limit` 限制为 1..100） |
+| `--due [--course 课程名] [--limit N]` | 按题组列出今日到期复习队列汇总（默认最多 `20` 条，可用 `--limit` 限制为 `1..100`） |
 | `--board [--course 课程名]` | 直接读取 `tui-board.json` 输出三列待办看板与番茄钟摘要 |
-| `--search <关键词> [--limit N]` | 离线关键词搜索题库题目与资料正文 |
+| `--search <关键词> [--limit N]` | 离线关键词搜索题库题目与资料正文（默认最多 `10` 条，可用 `--limit` 限制为 `1..100`） |
 | `--export [相对路径]` | 一键原子化导出整个学习库 JSON 备份。**导出位置**：严格保存在 `<学习库根目录>/backups/` 下（默认文件名 `studyhub-backup-YYYY-MM-DD-HHmmss.json`） |
-| `--root <路径>` / `--library <路径>` | 指定学习库目录 |
-| `--page <id>` / `--theme <id>` / `--lang <zh\|en>` | 启动时指定默认进入的页面、主题或语言 |
+| `-r` / `--root <路径>` / `--library <路径>` | 指定学习库目录（位置参数也可直接传目录路径） |
+| `-p` / `--page <id>` / `--theme <id>` / `--lang <zh\|en>` | 启动时指定默认进入的页面、主题或语言 |
 | `--no-alt-screen` / `--no-launchpad` / `--skip-probe` | 内联渲染不切备用屏幕 / 空库时跳过新手启动台 / 启动时跳过后台 CLI 模型自动探测 |
 | `--mouse` / `--no-mouse` / `--mouse-alt=0` | SGR 鼠标默认开启；`--no-mouse` 关闭，`--mouse-alt=0` 让普通点击也生效 |
 | `--ascii` / `--unicode` | 强制开启或关闭纯 ASCII 边框与图标模式 |
+| `-v` / `--version` / `-h` / `--help` | 打印版本号并退出 / 打印完整 CLI 帮助信息并退出 |
+
+- **常用运行期环境变量**：
+  - `DSH_HOME`：覆盖 `~/.dsh` 配置与状态目录（`tui.json`、`desktop.json`）。
+  - `STUDYHUB_LIBRARY`：固定默认学习库目录（会被 `-r` / `--root` / `--library` 覆盖）。
+  - `STUDYHUB_TUI_ASCII=1|0`：强制开启或关闭纯 ASCII 边框与图表模式。
+  - `STUDYHUB_TUI_MOUSE=0` / `STUDYHUB_TUI_MOUSE_ALT=0`：关闭 SGR 鼠标上报 / 放开普通左键点击（无需按住 Alt）。
+  - `OPENAI_BASE_URL`（或 `OPENAI_API_BASE`）、`OPENAI_MODEL`：覆盖 OpenAI 兼容副模型的默认接口地址与模型 ID。
 
 ---
 
