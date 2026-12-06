@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ui, errorMessage } from '../i18n.js';
 import { usePolling } from '../use-polling.js';
-import { isActiveJob } from '../../lib/job-status.js';
 import { aiBlocks } from '../../lib/course-book-ai-text.js';
 import { showBlock } from './ai-anchors.js';
 import { deletedLine } from './ai-lines.js';
+import { BOOK_AI_POLL_INTERVAL_MS, pollBookAiJobs } from './book-ai-poll.js';
 
 /* The AI tasks and deletions of the review book page (docs/review-book.md "AI blocks"), written so the page never jumps: a task started from 问 AI or the
    selection toolbar closes the panel at once and leaves ONE line where its block will go (ui/book/ai-lines.js): 「AI 正在写 · 约 1 分钟 · 取消」; the block
@@ -42,11 +42,19 @@ const rawOf = (rows, heading, id) => aiBlocks(pointOf(rows, heading)?.mine).find
  */
 export function useBookAi({ call, course, notify, reload, book, setBook, rows, aiFold, goTo }) {
   const [lines, setLines] = useState([]), [undo, setUndo] = useState(null), [ask, setAsk] = useState(null);
-  const latest = useRef({}), undoRef = useRef(null);
+  const latest = useRef({}), undoRef = useRef(null), mountedRef = useRef(true);
   // The tasks' ids by line (a 取消 pressed before the host answered stops the task as soon as its id is known).
-  const jobs = useRef(new Map()), cancelled = useRef(new Set());
-  latest.current = { book, rows, aiFold, goTo, notify, setBook };
+  const jobs = useRef(new Map()), cancelled = useRef(new Set()), retired = useRef(new Set()), pollFailures = useRef(new Map());
+  latest.current = { book, lines, rows, aiFold, goTo, notify, setBook };
   undoRef.current = undo;
+  useEffect(() => {
+    mountedRef.current = true;
+    const pollFailureMap = pollFailures.current;
+    return () => { mountedRef.current = false; pollFailureMap.clear(); };
+  }, []);
+  useEffect(() => {
+    for (const key of retired.current) if (!lines.some(line => line.key === key)) retired.current.delete(key);
+  }, [lines]);
   const edit = useCallback((key, change) => setLines(current => current.flatMap(line => (line.key !== key ? [line] : change ? [{ ...line, ...change(line) }] : []))), []);
   const stop = useCallback(async jobId => { try { await call('job.cancel', { jobId }); } catch { /* it had ended */ } }, [call]);
   const start = useCallback(async args => {
@@ -59,33 +67,40 @@ export function useBookAi({ call, course, notify, reload, book, setBook, rows, a
       replace: args.replace ?? null, was: args.replace ? rawOf(now, args.heading, args.replace) : null, args }]);
     try {
       const started = await call('generation.courseBook.explain', { course, ...args });
-      jobs.current.set(key, started.jobId);
       if (cancelled.current.delete(key)) { if (started.jobId) stop(started.jobId); return; }
+      if (!mountedRef.current) return;
+      jobs.current.set(key, started.jobId);
       edit(key, () => ({ id: started.blockId || key, jobId: started.jobId }));
-    } catch (failure) { if (!cancelled.current.delete(key)) edit(key, () => ({ kind: 'failed', error: errorMessage(failure) })); }
+    } catch (failure) { if (!cancelled.current.delete(key) && mountedRef.current) edit(key, () => ({ kind: 'failed', error: errorMessage(failure) })); }
   }, [call, course, edit, stop]);
   const cancel = useCallback(line => {
+    retired.current.add(line.key);
     edit(line.key, null);
     const jobId = line.jobId || jobs.current.get(line.key);
     if (jobId) stop(jobId);
     else cancelled.current.add(line.key);
   }, [edit, stop]);
-  const retry = useCallback(line => { edit(line.key, null); start(line.args); }, [edit, start]);
-  const dismiss = useCallback(line => edit(line.key, null), [edit]);
+  const retry = useCallback(line => { retired.current.add(line.key); edit(line.key, null); start(line.args); }, [edit, start]);
+  const dismiss = useCallback(line => { retired.current.add(line.key); edit(line.key, null); }, [edit]);
   // A task started here is looked at now and then (job.status) until it ends; then the book is read again and its block takes the line's place.
   const running = lines.filter(line => line.kind === 'writing' && line.jobId);
-  usePolling(async () => {
-    for (const line of running) {
-      let job;
-      try { job = await call('job.status', { jobId: line.jobId }); } catch { continue; }
-      const status = job?.status ?? job?.contract?.status;
-      if (!status || isActiveJob({ status })) continue;
-      if (status === 'failed') edit(line.key, () => ({ kind: 'failed', error: job?.error?.message || job?.contract?.error?.message || ui('没有写成。') }));
-      else if (status === 'cancelled') edit(line.key, null);
-      // The book shown when the end was seen: any book read after it (the one asked for here, or one read meanwhile for another reason) holds the write.
-      else { edit(line.key, () => ({ kind: 'done', seenOn: latest.current.book })); reload(); }
-    }
-  }, { intervalMs: 1500, enabled: running.length > 0 });
+  useEffect(() => {
+    if (!running.length) pollFailures.current.clear();
+  }, [running.length]);
+  usePolling(() => pollBookAiJobs({
+    running,
+    call,
+    edit,
+    reload,
+    getBook: () => latest.current.book,
+    failuresByJob: pollFailures.current,
+    isMounted: () => mountedRef.current,
+    isLineActive: target => !retired.current.has(target.key) && latest.current.lines.some(
+      line => line.key === target.key && line.kind === 'writing' && line.jobId === target.jobId,
+    ),
+    formatError: errorMessage,
+    fallbackError: ui('没有写成。'),
+  }), { intervalMs: BOOK_AI_POLL_INTERVAL_MS, enabled: running.length > 0 });
   // A task that ended is shown once the book read after it is here: its block, drawn folded in the line's place (ui/book/ai-lines.js `landed`, so it stands
   // as high as the line did), that fold kept, and a short highlight. A new block is folded; one written again (重新生成) keeps the learner's fold.
   // A new block in the book, or a block written again whose text is not the one it started from, has landed (whichever read of the book brought it); else the
