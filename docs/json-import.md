@@ -10,7 +10,7 @@ A JSON deck brings in questions you already have, or questions another AI wrote 
 | --- | --- | --- |
 | **Create deck** › **Import JSON deck** tab | Pasted JSON, or one `.json` or `.txt` file of up to 2 MB | You confirm a suggested title and course, then StudyHub saves a draft. |
 | **Add source** dialog | One or more `.json` deck files of up to 2 MB each | Each file becomes a draft with the suggested title, filed under the course chosen in the dialog or the suggested one. |
-| Main chat | Files or folders on your computer, up to 50 files at a time | Questions are published at once. See [Import files from the main chat](#import-files-from-the-main-chat). |
+| Main chat | Files or folders on your computer, up to 50 files at a time | Saves each file as a draft when `draft: true` is passed (default for learner files in chat), or publishes at once when `draft` is omitted. See [Import files from the main chat](#import-files-from-the-main-chat). |
 
 In the **Add source** dialog, StudyHub recognises JSON from a document converter (MinerU, Docling) and subtitle JSON, and imports those as a document or as subtitles instead.
 
@@ -53,8 +53,12 @@ A `.txt` file must contain JSON. For questions that are not JSON, such as quiz-a
 | `kind` | Every question | `quiz` (single choice), `multi` (multiple choice), `truefalse` (true/false), `flashcard`, `open` (open response), `cloze` (fill in the blank) or `task` (hands-on task). |
 | `topic`, `objective`, `prompt`, `answer`, `hint`, `explanation`, `misconception` | Every question | Non-empty text. |
 | `options` | `quiz`, `multi` | 3–6 options. Each has `id`, `text`, `correct` (`true` or `false`) and `explanation`. A `quiz` has exactly 1 correct option. A `multi` has at least 1 correct and at least 1 incorrect option. |
-| `options` | `truefalse` | Exactly 2 options with the ids `true` and `false`, in that order, each with `text` and `explanation`; exactly 1 is correct. `prompt` is the statement to judge; for a false statement, `answer` gives the true statement. StudyHub shows the two options as **True** and **False** and never shuffles them. |
-| `rubric` | `open`, `task` | The scoring rubric / static acceptance criteria, as text (`task` also accepts optional `rubricCriteria`). |
+| `options` | `truefalse` | Canonical form: 2 options with the ids `true` and `false`, in that order, each with `text` and `explanation`; exactly 1 is correct. On import, verdict aliases in `id` or `text` (such as `T`/`F`, `yes`/`no`, `对`/`错`, `正确`/`错误`, case-insensitive, in either order) are also accepted and normalized to canonical `true` and `false`. `prompt` is the statement to judge; for a false statement, `answer` gives the true statement. StudyHub shows the two options as **True** and **False** and never shuffles them. |
+| `rubric` | `open`, `task` | Scoring rubric (`open`) or static acceptance criteria (`task`), as text. Auto-derived from `rubricCriteria` on import when omitted. |
+| `rubricCriteria` | Optional (`open`, `task`) | Structured criteria list `[{ "id", "label", "marks", "descriptor", "keyPoints"? }]` (string or `{ "text" }` key points). On import, when `rubricCriteria` is provided for `open` or `task`, omitted `marks` (sum of criterion marks) and omitted `rubric` (rendered criteria text) are auto-derived. |
+| `marks` | Optional | Positive finite number. When `rubricCriteria` is present, must equal the sum of criterion marks (or be omitted to auto-derive). |
+| `focus` | Optional | Boolean (`true` marks the question as a focus / 重点 card). |
+| `difficulty` | Optional | Cognitive difficulty tier: `foundation`, `application` or `advanced`. |
 | `cloze` | `cloze` | `{"text": "...", "answers": [...]}`. `text` is the sentence shown, with each blank marked `{{id}}`. Each answer has `id`, `value` and an optional `accept` list of other correct answers. Every marker needs one answer, and every answer needs one marker. |
 | `citations` | Optional | Links to sources already in your library. See [Link questions to your sources](#link-questions-to-your-sources). |
 
@@ -87,7 +91,7 @@ A single-choice deck looks like this (from the built-in examples in `ui/json-pro
 ### What StudyHub accepts and drops
 
 - Text of up to 500,000 characters. Files must be UTF-8.
-- A UTF-8 BOM, and a Markdown code fence around the whole JSON (```` ``` ```` or ```` ```json ````).
+- A UTF-8 BOM, a matching Markdown code fence around the whole JSON (3 or more backticks ```` ``` ```` or tildes `~~~`, with an optional `json` or `jsonc` language tag), and single-backslash LaTeX escapes (such as `\(` or `\alpha`, plus math control characters such as `\frac` or `\theta`) repaired automatically when strict JSON parsing fails.
 - StudyHub keeps only the fields in the tables above and drops everything else.
 - Every imported question gets a new ID. IDs, review progress, suspended status and prerequisite links from elsewhere are not carried over.
 
@@ -107,7 +111,8 @@ A single-choice deck looks like this (from the built-in examples in `ui/json-pro
 - missing text fields are left empty;
 - malformed `options` become an empty list;
 - a malformed `cloze` keeps its text but loses its answers;
-- a `rubric` that is not text is left empty.
+- a `rubric` that is not text is left empty;
+- invalid optional `marks`, `rubricCriteria`, `focus` or `difficulty` values are dropped.
 
 The original JSON of every question is also saved in a separate import source.
 
@@ -117,7 +122,7 @@ The original JSON of every question is also saved in a separate import source.
 - two questions in the deck share an objective or a prompt;
 - the hint repeats the answer;
 - the options break the rules above, or two options share an `id` or text;
-- an `open` question has no rubric;
+- an `open` or `task` question has no rubric, or its `rubricCriteria` marks do not match `marks`;
 - `cloze` markers and answers do not match.
 
 The draft also warns when option lengths differ enough to give the answer away.
@@ -160,7 +165,7 @@ In the main chat, you can ask StudyHub to import JSON deck files from your compu
 - Paths must be absolute. A folder means all the `.json` files in it, in name order. A single file may be `.json` or `.txt`.
 - Up to 50 files per call, each of up to 500,000 characters.
 - Each file may be a deck object as above, or a bare array of questions. A missing title becomes the file name.
-- Questions are **published at once**, not saved as a draft.
+- Without `draft`, questions are **published at once**. With `draft: true` (which the main chat uses by default when importing your files unless you ask to publish directly), each file is saved as an editable draft for you to check and publish, and questions already waiting in a draft of the same deck are skipped.
 - `into` names the target deck, and works only with a single file. Otherwise, an active deck with the same title, folder and course receives the questions.
 - A question whose prompt (for `cloze`, its text) already exists in that deck is skipped, as is a repeat within the file. The comparison ignores case, spaces and punctuation.
 - The reply lists, per file, the questions added and skipped, the deck total and up to 5 warnings, or the error.
@@ -175,7 +180,7 @@ In the main chat, you can ask StudyHub to import JSON deck files from your compu
 | `draft.import {text, title?, course?, mergeTargetId?}` | Saves the import source and the new draft in one transaction. |
 | `draft.publish.quick {id, draftVersion, mergeTargetId?}` | What **Publish and practise** calls after saving the draft. Publishes all questions with structural checks only. |
 | `draft.publish` / `draft.publish.start` | Reviewed publication, now or as a background task. |
-| `deck.import {path \| paths \| text, folder?, course?, into?, draft?}` | Imports files from disk and publishes them, as described above. With `draft: true` nothing is published: each file waits as a draft for **Check the draft**, and the report gives its `draftId`; questions already waiting in a draft of that deck are skipped. |
+| `deck.import {path \| paths \| text, folder?, course?, into?, draft?}` | Imports files from disk (or inline `text`), publishing directly when `draft` is omitted or `false`. With `draft: true` nothing is published: each file waits as a draft for **Check the draft**, the report gives its `draftId` and `draftVersion`, and questions already waiting in a draft of that deck are skipped. |
 
 Complete examples for every question type are in `ui/json-prompts.js`. For how the main chat calls these actions, see [Query sources and decks from the main chat](main-session-queries.md).
 
