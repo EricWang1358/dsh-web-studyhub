@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { Box, Text } from 'ink';
 import { KEY_LAYER_MODAL } from '../../input/dispatcher.js';
 import { KeyScope, useKeyScope } from '../../input/hooks.js';
-import type { KeyHint, ViewProps } from '../../types/contracts.js';
+import type { KeyHint, UiLanguage, ViewProps } from '../../types/contracts.js';
 import { t, useTuiStore } from '../../state/store.js';
 import { atomicWriteExportText, defaultBackupFilePath, todayLocalYmd } from '../../host/atomic-write.js';
 import { useShellActions } from '../../shell/actions.js';
@@ -424,7 +424,7 @@ function inferCardLevel(card: Record<string, unknown>, lastGrade?: number): Card
 function buildHierarchy(
   nodes: SkeletonNode[],
   statsMap: Map<string, NodeStats>,
-  asciiMode = false,
+  asciiMode = false, lang: UiLanguage = 'zh',
 ): { tree: TreeNode[]; parentById: Map<string, string | null>; nodeById: Map<string, SkeletonNode> } {
   const nodeById = new Map<string, SkeletonNode>();
   const parentById = new Map<string, string | null>();
@@ -466,7 +466,7 @@ function buildHierarchy(
           : st?.level === 'learning'
             ? '◐'
             : '○';
-    const meta = st ? `${focusMark}${levelIcon} ${st.cardCount}题 ${st.masteryPct}%` : '';
+    const meta = st ? `${focusMark}${levelIcon} ${st.cardCount}${t(lang, '题', 'Q')} ${st.masteryPct}%` : '';
     const kids = (childrenMap.get(n.id) ?? []).filter((c) => !visited.has(c.id)).map(toTree);
     return {
       id: n.id,
@@ -812,8 +812,8 @@ export const SkeletonView: React.FC<ViewProps> = ({ host, width, height, isActiv
   }, [detail, cardIndex, focusTermSet, snapshotProgress]);
 
   const { tree, parentById, nodeById } = useMemo(
-    () => buildHierarchy(detail?.nodes ?? [], nodeStatsMap, asciiMode),
-    [detail?.nodes, nodeStatsMap, asciiMode],
+    () => buildHierarchy(detail?.nodes ?? [], nodeStatsMap, asciiMode, lang),
+    [detail?.nodes, nodeStatsMap, asciiMode, lang],
   );
 
   // Fallback topics preview tree when no saved skeleton exists

@@ -393,7 +393,14 @@ export const RetellModal = memo(function RetellModal({
       ) : errorText ? (
         <Box flexDirection="column" width={innerW} flexGrow={1} justifyContent="center" gap={1}>
           <Box flexDirection="row" gap={1}>
-            <Badge label={asciiMode ? '! 模型暂不可用' : '▲ 评估暂不可用'} tone="warning" />
+            <Badge
+              label={`${asciiMode ? '!' : '▲'} ${
+                modelUnavailable
+                  ? t(lang, '模型暂不可用', 'Model Unavailable')
+                  : t(lang, '评估暂不可用', 'Evaluation Unavailable')
+              }`}
+              tone="warning"
+            />
             <Text color={theme.error} bold>
               {errorText}
             </Text>

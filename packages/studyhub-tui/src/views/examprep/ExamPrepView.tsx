@@ -864,7 +864,7 @@ export const ExamPrepView: React.FC<ViewProps> = ({ host, width, height, isActiv
                     ascii={asciiMode}
                     renderItem={(tp, ctx) => {
                       const st = focusStatusLabel(tp.status, lang);
-                      const pct = tp.cards > 0 ? `${Math.round((tp.mastery || 0) * 100)}%` : '0题';
+                      const pct = tp.cards > 0 ? `${Math.round((tp.mastery || 0) * 100)}%` : t(lang, '0题', '0Q');
                       const right = `[${st}] ${pct}`;
                       const rightW = displayWidth(right) + 1;
                       const nameW = Math.max(6, ctx.width - rightW);
@@ -1024,7 +1024,7 @@ export const ExamPrepView: React.FC<ViewProps> = ({ host, width, height, isActiv
                 ascii={asciiMode}
                 renderItem={(pt, ctx) => {
                   const mark = asciiMode ? (pt.done ? '+' : pt.seen ? '~' : 'o') : (pt.done ? '✓' : pt.seen ? '◐' : '○');
-                  const tag = `${pt.questions ?? 0}题${pt.weak ? `/${pt.weak}错` : ''}`;
+                  const tag = `${pt.questions ?? 0}${t(lang, '题', 'Q')}${pt.weak ? `/${pt.weak}${t(lang, '错', 'W')}` : ''}`;
                   const tagW = displayWidth(tag) + 1;
                   const titleW = Math.max(6, ctx.width - tagW - 2);
                   return (
