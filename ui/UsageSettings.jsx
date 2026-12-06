@@ -267,8 +267,10 @@ export default function UsageSettings({ initial = null }) {
       onExport={async format => { const file = await exportAs(format); if (file) { download(file); toast.success(uiFormat('已导出 {0}', [file.filename])); } }}
       onCopy={async () => {
         const file = await exportAs('markdown');
-        if (!file) return;
-        if (await copyTextToClipboard(file.content)) toast.success(ui('报告已复制，可以粘贴到任何地方。'));
+        if (!file || !live.current) return;
+        const ok = await copyTextToClipboard(file.content);
+        if (!live.current) return;
+        if (ok) toast.success(ui('报告已复制，可以粘贴到任何地方。'));
         else setError(ui('这个窗口不允许复制；请改用「导出 Markdown」。'));
       }}
       onAskClear={() => setConfirming(true)}

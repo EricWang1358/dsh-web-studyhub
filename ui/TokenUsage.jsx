@@ -22,11 +22,17 @@ import {
 function CopyButton({ text, label }) {
   const [state, setState] = useState('idle');
   const timer = useRef(0);
-  useEffect(() => () => clearTimeout(timer.current), []);
+  const live = useRef(true);
+  useEffect(() => {
+    live.current = true;
+    return () => { live.current = false; clearTimeout(timer.current); };
+  }, []);
   async function copy() {
-    setState(await copyTextToClipboard(text) ? 'done' : 'failed');
+    const ok = await copyTextToClipboard(text);
+    if (!live.current) return;
+    setState(ok ? 'done' : 'failed');
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => setState('idle'), 2200);
+    timer.current = setTimeout(() => { if (live.current) setState('idle'); }, 2200);
   }
   return <Button variant="quiet" size="sm" className="token-usage__copy" onClick={copy} aria-live="polite" title={label || ui('复制这些数字')}>
     {state === 'done' ? ui('已复制') : state === 'failed' ? ui('没能复制，请手动选中文字') : ui('复制')}

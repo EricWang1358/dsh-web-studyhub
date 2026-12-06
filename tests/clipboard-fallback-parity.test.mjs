@@ -35,7 +35,8 @@ function makeExecCommandDocument(domState) {
         href: '',
         download: '',
         setAttribute: (k, v) => { el.attrs[k] = v; },
-        select: () => { domState.selected += 1; },
+        focus: () => { if (globalThis.document) globalThis.document.activeElement = el; },
+        select: () => { domState.selected += 1; if (globalThis.document) globalThis.document.activeElement = el; },
         setSelectionRange: () => {},
         click: () => { domState.clickedElements.push(el); },
         remove: () => { domState.removed.push(el); },
@@ -73,6 +74,8 @@ const ui = await loadInteractiveUi(`
   export { MarksSummarySection } from './ui/document-preview/MarksSummaryPanel.jsx';
   export { useMoreActions } from './ui/book/more-actions.js';
   export { useBookHandlers } from './ui/book/use-book-actions.js';
+  export { default as VoicePackDialog } from './ui/VoicePackDialog.jsx';
+  export { useReaderMarks } from './ui/document-preview/marks/useReaderMarks.jsx';
   export { StudyServicesContext } from './ui/study-context.jsx';
   export { ToastContext } from './ui/components/index.js';
   export { setUiLanguage } from './ui/i18n.js';
@@ -448,4 +451,235 @@ test('migrated UI components (TokenUsage, MarksSummarySection, HandOffSheet, boo
   }, { document: makeExecCommandDocument(domState) });
 
   assert.equal(domState.removed.length, domState.appended.length, 'every temporary textarea is cleaned up');
+});
+
+test('copyTextToClipboard mounts into topmost dialog:modal, restores focus & selection, and fails closed when inert blocks textarea focus', async () => {
+  const modal1 = { appended: [], removed: [], appendChild(el) { this.appended.push(el); return el; }, removeChild(el) { this.removed.push(el); return el; } };
+  const modal2 = { appended: [], removed: [], appendChild(el) { this.appended.push(el); return el; }, removeChild(el) { this.removed.push(el); return el; } };
+  const body = { appended: [], removed: [], contains: () => false, addEventListener: () => {}, removeEventListener: () => {}, appendChild(el) { this.appended.push(el); return el; }, removeChild(el) { this.removed.push(el); return el; } };
+
+  const focusCalls = [];
+  const triggerBtn = { tagName: 'BUTTON', focus: (opts) => { focusCalls.push(opts); globalThis.document.activeElement = triggerBtn; } };
+  const origRange = { id: 'r1', cloneRange: () => ({ id: 'r1-clone' }) };
+  const selectionOps = [];
+  const fakeSelection = {
+    rangeCount: 1,
+    getRangeAt: () => origRange,
+    removeAllRanges: () => { selectionOps.push('clear'); },
+    addRange: (r) => { selectionOps.push(['add', r.id]); },
+  };
+
+  let allowTextareaFocus = true;
+  let execCalls = 0;
+  const doc = {
+    activeElement: triggerBtn,
+    body,
+    querySelectorAll: (sel) => (sel === 'dialog:modal' ? [modal1, modal2] : []),
+    createElement: (tag) => {
+      const el = {
+        tagName: String(tag).toUpperCase(),
+        value: '',
+        style: {},
+        setAttribute: () => {},
+        focus: () => { if (allowTextareaFocus) globalThis.document.activeElement = el; },
+        select: () => { if (allowTextareaFocus) globalThis.document.activeElement = el; },
+        setSelectionRange: () => {},
+        remove: () => {},
+      };
+      return el;
+    },
+    execCommand: (cmd) => {
+      if (cmd === 'copy') execCalls += 1;
+      return true;
+    },
+  };
+
+  await withBrowserGlobals(async () => {
+    await withNavigator({ clipboard: undefined }, async () => {
+      // 1. Topmost open modal <dialog> receives textarea; body untouched; focus & selection restored
+      assert.equal(await ui.exports.copyTextToClipboard('inside-modal'), true);
+      assert.equal(body.appended.length, 0, 'must not append to inert document.body when dialog:modal is open');
+      assert.equal(modal1.appended.length, 0, 'must target topmost modal, not underlying modal');
+      assert.equal(modal2.appended.length, 1);
+      assert.equal(modal2.appended[0].value, 'inside-modal');
+      assert.equal(modal2.removed.length, 1, 'textarea removed from modal container');
+      assert.equal(execCalls, 1);
+      assert.equal(globalThis.document.activeElement, triggerBtn, 'previous focus restored');
+      assert.deepEqual(focusCalls.at(-1), { preventScroll: true });
+      assert.deepEqual(selectionOps, ['clear', ['add', 'r1-clone']]);
+
+      // 2. Inert/unfocusable textarea: activeElement stays on triggerBtn -> returns false without calling execCommand('copy')
+      allowTextareaFocus = false;
+      selectionOps.length = 0;
+      const beforeExec = execCalls;
+      assert.equal(await ui.exports.copyTextToClipboard('inert-blocked'), false);
+      assert.equal(execCalls, beforeExec, 'must not call execCommand("copy") when textarea could not receive focus');
+      assert.equal(modal2.removed.length, modal2.appended.length, 'textarea still cleaned up on inert refusal');
+      assert.equal(globalThis.document.activeElement, triggerBtn);
+      assert.deepEqual(selectionOps, ['clear', ['add', 'r1-clone']]);
+    });
+  }, { document: doc, window: { getSelection: () => fakeSelection } });
+});
+
+test('VoicePackDialog falls back to execCommand copy and falls back to .md download when both clipboard mechanisms fail', async () => {
+  const { React, exports: exp } = ui;
+  const h = React.createElement;
+  const domState = createDomState({ execResult: true });
+  const toasts = [];
+  const toastApi = {
+    show: (item) => toasts.push(item),
+    success: (message) => toasts.push({ tone: 'success', message }),
+    info: (message) => toasts.push({ tone: 'info', message }),
+  };
+  const createdUrls = [];
+  const prevCreateUrl = URL.createObjectURL;
+  const prevRevokeUrl = URL.revokeObjectURL;
+  const prevSetTimeout = globalThis.setTimeout;
+  const prevClearTimeout = globalThis.clearTimeout;
+  const scheduled = [];
+  URL.createObjectURL = (blob) => { const u = `blob:vp-${createdUrls.length + 1}`; createdUrls.push({ u, blob }); return u; };
+  URL.revokeObjectURL = () => {};
+  globalThis.setTimeout = (fn, ms) => { scheduled.push({ fn, ms }); return scheduled.length; };
+  globalThis.clearTimeout = () => {};
+
+  try {
+    await withBrowserGlobals(async () => {
+      const services = {
+        call: async (action) => (action === 'study.voicePack'
+          ? { count: 3, markdown: '# Voice Study Pack\nQ1', filename: 'voice-math.md', course: 'Math' }
+          : {}),
+        notify: () => {},
+        askInChat: async () => 'copied',
+        host: { capabilities: { chat: false } },
+      };
+      const mounted = ui.mount(() => h(
+        exp.StudyServicesContext.Provider,
+        { value: services },
+        h(exp.ToastContext.Provider, { value: toastApi }, h(exp.VoicePackDialog, { modal: { course: 'Math' }, onClose: () => {} })),
+      ));
+      // Trigger the 120ms debounce immediately without wall-clock sleep
+      await mounted.flush(2);
+      await mounted.act(() => { for (const item of scheduled.splice(0)) item.fn(); });
+      await mounted.flush(4);
+
+      const findCopyBtn = () => mounted.find((n) => n.type === 'button' && mounted.text(n).includes('复制'));
+      await withNavigator({ clipboard: undefined }, async () => {
+        domState.execResult = true;
+        await mounted.act(() => click(findCopyBtn()));
+        await mounted.flush(4);
+        assert.equal(toasts.at(-1).tone, 'success');
+        assert.match(toasts.at(-1).message, /已复制语音带学提示词/);
+        assert.equal(domState.appended.at(-1).value, '# Voice Study Pack\nQ1');
+        assert.equal(createdUrls.length, 0, 'successful fallback copy must not trigger .md download');
+
+        domState.execResult = false;
+        await mounted.act(() => click(findCopyBtn()));
+        await mounted.flush(4);
+        assert.equal(toasts.at(-1).tone, 'info');
+        assert.match(toasts.at(-1).message, /已改为下载 \.md 文件/);
+        assert.equal(createdUrls.length, 1, 'failed copy must fall back to .md download');
+        assert.equal(domState.clickedElements.at(-1).download, 'voice-math.md');
+      });
+      mounted.unmount();
+    }, { document: makeExecCommandDocument(domState) });
+  } finally {
+    URL.createObjectURL = prevCreateUrl;
+    URL.revokeObjectURL = prevRevokeUrl;
+    globalThis.setTimeout = prevSetTimeout;
+    globalThis.clearTimeout = prevClearTimeout;
+  }
+});
+
+test('useReaderMarks copy falls back to copyTextToClipboard(capture.quote) when live selection collapsed, and copy-cite handles fallback and failure', async () => {
+  const { React, exports: exp } = ui;
+  const h = React.createElement;
+  const domState = createDomState({ execResult: true });
+  const toasts = [];
+  const toastApi = { show: (item) => toasts.push(item) };
+
+  const ownerDoc = {
+    createTreeWalker: () => {
+      let done = false;
+      return { nextNode: () => (done ? null : (done = true, textNode)) };
+    },
+  };
+  const pageEl = { nodeType: 1, dataset: { studyPage: '4', studySource: 's1' }, ownerDocument: ownerDoc, closest: (sel) => (sel === '[data-study-page]' ? pageEl : null), contains: () => true };
+  const textNode = { nodeType: 3, data: 'Eigenvalues define invariant lines.', parentElement: pageEl };
+  const container = {
+    nodeType: 1,
+    contains: () => true,
+    closest: () => null,
+    querySelectorAll: () => [],
+    ownerDocument: ownerDoc,
+  };
+  const range = {
+    startContainer: textNode,
+    startOffset: 0,
+    endContainer: textNode,
+    endOffset: 11,
+    commonAncestorContainer: pageEl,
+    toString: () => 'Eigenvalues',
+    cloneRange: () => range,
+    comparePoint: () => 0,
+    getBoundingClientRect: () => ({ left: 10, bottom: 20 }),
+  };
+  const liveSel = {
+    rangeCount: 1,
+    isCollapsed: false,
+    getRangeAt: () => range,
+    removeAllRanges: () => {},
+    addRange: () => {},
+  };
+
+  let marksApi = null;
+  function MarksHarness() {
+    marksApi = exp.useReaderMarks({
+      call: async () => ({ items: [], stale: [] }),
+      document: { id: 'doc-1', revision: 'r1', title: 'Linear Algebra', sources: [{ id: 's1', page: 4, text: textNode.data }] },
+      data: {},
+      body: { current: container },
+      rendered: 1,
+      enabled: true,
+    });
+    return marksApi.menu;
+  }
+
+  await withBrowserGlobals(async () => {
+    const mounted = ui.mount(() => h(exp.ToastContext.Provider, { value: toastApi }, h(MarksHarness)));
+    await mounted.flush(4);
+
+    // Open context menu while selection is active (captures capture.range + capture.quote)
+    await mounted.act(() => marksApi.onContextMenu({ button: 2, clientX: 12, clientY: 24, shiftKey: false, defaultPrevented: false, preventDefault: () => {} }));
+    await mounted.flush(2);
+    assert.ok(marksApi.menu, 'context menu opened for active selection');
+
+    // Now collapse the live selection (e.g. menu interaction collapsed it): copy must NOT return early on stale execCommand
+    liveSel.isCollapsed = true;
+    await withNavigator({ clipboard: undefined }, async () => {
+      domState.execResult = true;
+      await mounted.act(() => marksApi.menu.props.onSelect('copy'));
+      await mounted.flush(4);
+      assert.equal(domState.appended.at(-1).value, 'Eigenvalues', 'collapsed selection falls back to copyTextToClipboard(capture.quote)');
+      assert.equal(toasts.length, 0, 'successful copy produces no warning toast');
+
+      domState.execResult = false;
+      await mounted.act(() => marksApi.menu.props.onSelect('copy'));
+      await mounted.flush(4);
+      assert.deepEqual(toasts.at(-1), { tone: 'warning', message: '没能复制，请用 Ctrl+C。' });
+
+      // copy-cite: fallback succeeds -> 已带出处复制; both fail -> warning toast
+      domState.execResult = true;
+      await mounted.act(() => marksApi.menu.props.onSelect('copy-cite'));
+      await mounted.flush(4);
+      assert.deepEqual(toasts.at(-1), { tone: 'success', message: '已带出处复制' });
+      assert.match(domState.appended.at(-1).value, /Eigenvalues/);
+      assert.match(domState.appended.at(-1).value, /Linear Algebra/);
+
+      domState.execResult = false;
+      await mounted.act(() => marksApi.menu.props.onSelect('copy-cite'));
+      await mounted.flush(4);
+      assert.deepEqual(toasts.at(-1), { tone: 'warning', message: '没能复制，请用 Ctrl+C。' });
+    });
+    mounted.unmount();
+  }, { document: makeExecCommandDocument(domState), window: { getSelection: () => liveSel }, getSelection: () => liveSel });
 });

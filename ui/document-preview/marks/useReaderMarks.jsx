@@ -214,7 +214,8 @@ export function useReaderMarks({ call, document, data, body, rendered, enabled, 
 
   const copy = capture => {
     // The browser's own copy (the reader's copy handler keeps formulas as their source); the quote itself when the selection is gone.
-    if (capture.range && globalThis.document?.execCommand?.('copy')) return;
+    const liveSelection = globalThis.window?.getSelection?.();
+    if (capture.range && liveSelection?.rangeCount && !liveSelection.isCollapsed && globalThis.document?.execCommand?.('copy')) return;
     const text = selectedText(capture);
     void copyTextToClipboard(text).then(ok => { if (!ok) say(ui('没能复制，请用 Ctrl+C。'), 'warning'); });
   };
