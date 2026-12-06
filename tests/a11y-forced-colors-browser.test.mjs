@@ -46,11 +46,13 @@ async function readSwitchVisuals(page, selector) {
     const track = input.nextElementSibling;
     const thumb = track?.querySelector('.sh-switch__thumb');
     if (!track || !thumb) return null;
+    const inputStyle = getComputedStyle(input);
     const trackStyle = getComputedStyle(track);
     const thumbStyle = getComputedStyle(thumb);
     return {
       checked: input.checked,
       disabled: input.disabled,
+      inputOpacity: inputStyle.opacity,
       trackBg: trackStyle.backgroundColor,
       trackBorder: trackStyle.borderTopColor,
       trackOpacity: trackStyle.opacity,
@@ -83,6 +85,7 @@ async function readPopupOptions(page) {
         color: s.color,
         outlineStyle: s.outlineStyle,
         outlineWidth: parseFloat(s.outlineWidth) || 0,
+        outlineOffset: parseFloat(s.outlineOffset) || 0,
         outlineColor: s.outlineColor,
         labelColor: label ? getComputedStyle(label).color : s.color,
         hintColor: hint ? getComputedStyle(hint).color : null,
@@ -103,9 +106,9 @@ test('forced-colors & high-contrast: live Switch, Combobox, and Select states st
   let server = null;
   let context = null;
   t.after(async () => {
-    await context?.close();
-    await browser?.close();
-    await server?.close();
+    await context?.close().catch(() => {});
+    await browser?.close().catch(() => {});
+    await server?.close().catch(() => {});
     await rm(baseDir, { recursive: true, force: true, maxRetries: 15, retryDelay: 100 });
   });
 
@@ -171,7 +174,7 @@ test('forced-colors & high-contrast: live Switch, Combobox, and Select states st
     if (hi) return opts;
     await page.keyboard.press('ArrowDown');
     return null;
-  }, 'Combobox [data-highlighted] to move to a non-selected option', { timeoutMs: 15_000, intervalMs: 50 });
+  }, 'Combobox [data-highlighted] to move to a non-selected option', { intervalMs: 100 });
 
   const comboHighlighted = comboOptions.find((o) => o.highlighted && !o.selected);
   const comboSelected = comboOptions.find((o) => o.selected && !o.highlighted);
@@ -217,9 +220,11 @@ test('forced-colors & high-contrast: live Switch, Combobox, and Select states st
   const offSwitch = initialSwitch.checked ? toggledSwitch : initialSwitch;
   const onSwitch = initialSwitch.checked ? initialSwitch : toggledSwitch;
 
+  assert.equal(offSwitch.inputOpacity, '0', 'OFF Switch keeps native input visually hidden behind track');
   assert.equal(offSwitch.trackBg, sys.Canvas, 'OFF Switch track uses Canvas');
   assert.equal(offSwitch.thumbBg, sys.CanvasText, 'OFF Switch thumb uses CanvasText');
   assert.notEqual(offSwitch.thumbBg, offSwitch.trackBg, 'OFF Switch thumb is visibly distinct from its track');
+  assert.equal(onSwitch.inputOpacity, '0', 'ON Switch keeps native input visually hidden behind track');
   assert.equal(onSwitch.trackBg, sys.Highlight, 'ON Switch track uses Highlight');
   assert.equal(onSwitch.trackBorder, sys.Highlight, 'ON Switch track border uses Highlight');
   assert.equal(onSwitch.thumbBg, sys.HighlightText, 'ON Switch thumb uses HighlightText');
@@ -238,7 +243,7 @@ test('forced-colors & high-contrast: live Switch, Combobox, and Select states st
     if (opts.some((o) => o.highlighted && !o.selected)) return opts;
     await page.keyboard.press('ArrowDown');
     return null;
-  }, 'Select [data-highlighted] to move to a non-selected option', { timeoutMs: 15_000, intervalMs: 50 });
+  }, 'Select [data-highlighted] to move to a non-selected option', { intervalMs: 100 });
   const selectHi = selectOpts.find((o) => o.highlighted && !o.selected);
   const selectOther = selectOpts.find((o) => !o.highlighted);
   assert.equal(selectHi.bg, sys.Highlight, 'forced-colors Select [data-highlighted] background is Highlight');
@@ -247,7 +252,7 @@ test('forced-colors & high-contrast: live Switch, Combobox, and Select states st
   await page.keyboard.press('Escape');
   await until(async () => (await readPopupOptions(page)).length === 0, 'Select popup to close');
 
-  // ── 3. Live disabled <Switch> in Settings › 学习画像与引导 (GuidancePane) ──
+  // ── 3. Live disabled <Switch> + <Checkbox> in Settings › 学习画像与引导, and <RadioCard> in 资料解析 ──
   await page.locator('.settings-nav__item[data-category="profile"]').click();
   const masterSel = 'input[role="switch"][name="guidanceOn"]';
   const masterSwitch = page.locator(masterSel);
@@ -258,12 +263,36 @@ test('forced-colors & high-contrast: live Switch, Combobox, and Select states st
   }
   const disabledSwitch = await until(() => readSwitchVisuals(page, 'input[role="switch"]:disabled'), 'disabled child Switch in GuidancePane');
   assert.equal(disabledSwitch.disabled, true);
+  assert.equal(disabledSwitch.inputOpacity, '0', 'disabled Switch input stays opacity: 0 under forced-colors: active');
   assert.equal(disabledSwitch.trackOpacity, '1', 'disabled Switch uses GrayText rather than fading opacity in forced-colors');
   assert.equal(disabledSwitch.trackBorder, sys.GrayText, 'disabled Switch border uses GrayText');
   assert.notEqual(disabledSwitch.thumbBg, disabledSwitch.trackBg, 'disabled Switch thumb stays distinct from its track');
 
-  // ── 4. Live [data-contrast="high"] (non-forced-colors) on <Combobox> [data-highlighted] ──
+  // Verify live non-switch <Checkbox> restores native appearance: auto in forced-colors: active.
+  const checkboxAppearance = await until(() => page.evaluate(() => {
+    const box = document.querySelector('.sh-check:not(.sh-switch) .sh-check__input');
+    return box ? getComputedStyle(box).appearance : null;
+  }), 'live non-switch Checkbox in ProfilePane');
+  assert.equal(checkboxAppearance, 'auto', 'live Checkbox restores native forced-colors appearance: auto');
+
+  // Verify live <RadioCard> selected border uses Highlight under forced-colors: active.
+  await page.locator('.settings-nav__item[data-category="materials"]').click();
+  const radioBorders = await until(() => page.evaluate(() => {
+    const sel = document.querySelector('.sh-radio-card.is-selected');
+    const unsel = document.querySelector('.sh-radio-card:not(.is-selected)');
+    if (!sel || !unsel) return null;
+    return { selected: getComputedStyle(sel).borderTopColor, unselected: getComputedStyle(unsel).borderTopColor };
+  }), 'live RadioCard pair in MaterialsPane');
+  assert.equal(radioBorders.selected, sys.Highlight, 'selected RadioCard border uses Highlight in forced-colors');
+  assert.notEqual(radioBorders.selected, radioBorders.unselected, 'selected RadioCard border differs from unselected RadioCard');
+
+  // Also verify disabled <Switch> input stays opacity: 0 under forced-colors: none (normal mode).
   await page.emulateMedia({ forcedColors: 'none' });
+  await page.locator('.settings-nav__item[data-category="profile"]').click();
+  const disabledSwitchNormal = await until(() => readSwitchVisuals(page, 'input[role="switch"]:disabled'), 'disabled Switch in normal mode');
+  assert.equal(disabledSwitchNormal.inputOpacity, '0', 'disabled Switch input stays opacity: 0 under forced-colors: none');
+
+  // ── 4. Live [data-contrast="high"] (light & dark) on <Select> and <Combobox> [data-highlighted] ──
   await page.locator('.settings-nav__item[data-category="appearance"]').click();
   await page.locator('.settings-pane summary', { hasText: '更多外观选项' }).click();
   const contrastGroup = page.getByRole('group', { name: '对比度' });
@@ -271,24 +300,54 @@ test('forced-colors & high-contrast: live Switch, Combobox, and Select states st
   await contrastGroup.getByRole('button', { name: '高对比', exact: true }).click();
   await until(() => page.evaluate(() => document.querySelector('.study-app')?.dataset.contrast === 'high'), 'data-contrast="high" applied');
 
-  // Return to StudyMap and verify Combobox keyboard highlight has crisp outline + surface cue in high-contrast mode.
-  await page.getByRole('button', { name: '学习库' }).first().click();
-  await switcher.waitFor({ state: 'visible' });
-  await switcher.click();
-  await until(async () => (await readPopupOptions(page)).length >= 2, 'high-contrast Combobox options to render');
-  const hcOpts = await until(async () => {
+  // Test live <Select> in Settings › practice under [data-contrast="high"] (inset outline must not clip).
+  await page.locator('.settings-nav__item[data-category="practice"]').click();
+  await roundSelect.waitFor({ state: 'visible' });
+  await focusByKeyboard(roundSelect);
+  await page.keyboard.press('ArrowDown');
+  await until(async () => (await readPopupOptions(page)).length >= 2, 'high-contrast Select options to render');
+  const hcSelectOpts = await until(async () => {
     const opts = await readPopupOptions(page);
     if (opts.some((o) => o.highlighted && !o.selected)) return opts;
     await page.keyboard.press('ArrowDown');
     return null;
-  }, 'high-contrast Combobox [data-highlighted] on non-selected option', { timeoutMs: 15_000, intervalMs: 50 });
+  }, 'high-contrast Select [data-highlighted] on non-selected option', { intervalMs: 100 });
+  const hcSelectHi = hcSelectOpts.find((o) => o.highlighted && !o.selected);
+  const hcSelectPlain = hcSelectOpts.find((o) => !o.highlighted && !o.selected);
+  assert.notEqual(hcSelectHi.outlineStyle, 'none', 'high-contrast Select focused/highlighted option renders an outline');
+  assert.ok(hcSelectHi.outlineWidth >= 2, `high-contrast Select outline width >= 2px (got ${hcSelectHi.outlineWidth})`);
+  assert.ok(hcSelectHi.outlineOffset < 0, `high-contrast Select outline is inset so .sh-pop__list never clips it (got ${hcSelectHi.outlineOffset})`);
+  if (hcSelectPlain) assert.notEqual(hcSelectHi.bg, hcSelectPlain.bg, 'high-contrast Select highlighted surface differs from unhighlighted option');
+  await page.keyboard.press('Escape');
+  await until(async () => (await readPopupOptions(page)).length === 0, 'high-contrast Select popup to close');
 
-  const hcHi = hcOpts.find((o) => o.highlighted && !o.selected);
-  const hcPlain = hcOpts.find((o) => !o.highlighted && !o.selected && !o.disabled);
-  assert.ok(hcHi, 'high-contrast Combobox has a highlighted non-selected option');
-  assert.notEqual(hcHi.outlineStyle, 'none', 'high-contrast Combobox [data-highlighted] renders a visible outline');
-  assert.ok(hcHi.outlineWidth >= 2, `high-contrast Combobox [data-highlighted] outline width >= 2px (got ${hcHi.outlineWidth})`);
-  if (hcPlain) assert.notEqual(hcHi.bg, hcPlain.bg, 'high-contrast Combobox [data-highlighted] surface differs from unhighlighted option');
+  // Return to StudyMap and verify <Combobox> under [data-contrast="high"] in BOTH light and dark themes.
+  await page.getByRole('button', { name: '学习库' }).first().click();
+  await switcher.waitFor({ state: 'visible' });
+  const hcByTheme = {};
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate((nextTheme) => { document.querySelector('.study-app').dataset.theme = nextTheme; }, theme);
+    await switcher.click();
+    await until(async () => (await readPopupOptions(page)).length >= 2, `${theme} high-contrast Combobox options to render`);
+    const hcOpts = await until(async () => {
+      const opts = await readPopupOptions(page);
+      if (opts.some((o) => o.highlighted && !o.selected)) return opts;
+      await page.keyboard.press('ArrowDown');
+      return null;
+    }, `${theme} high-contrast Combobox [data-highlighted] on non-selected option`, { intervalMs: 100 });
+    const hcHi = hcOpts.find((o) => o.highlighted && !o.selected);
+    const hcPlain = hcOpts.find((o) => !o.highlighted && !o.selected && !o.disabled);
+    assert.ok(hcHi, `${theme} high-contrast Combobox has a highlighted non-selected option`);
+    assert.notEqual(hcHi.outlineStyle, 'none', `${theme} high-contrast Combobox [data-highlighted] renders a visible outline`);
+    assert.ok(hcHi.outlineWidth >= 2, `${theme} high-contrast Combobox outline width >= 2px (got ${hcHi.outlineWidth})`);
+    assert.ok(hcHi.outlineOffset < 0, `${theme} high-contrast Combobox outline is inset (got ${hcHi.outlineOffset})`);
+    if (hcPlain) assert.notEqual(hcHi.bg, hcPlain.bg, `${theme} high-contrast Combobox highlighted surface differs from unhighlighted option`);
+    hcByTheme[theme] = { hiBg: hcHi.bg, hiOutline: `${hcHi.outlineWidth}px ${hcHi.outlineStyle} ${hcHi.outlineColor} (${hcHi.outlineOffset}px)`, plainBg: hcPlain?.bg };
+    if (theme === 'light') {
+      await page.keyboard.press('Escape');
+      await until(async () => (await readPopupOptions(page)).length === 0, 'light high-contrast Combobox popup to close');
+    }
+  }
 
   // Verify forced-colors: active ALSO stays pure system Highlight even when data-contrast="high" is simultaneously active.
   await page.emulateMedia({ forcedColors: 'active' });
@@ -296,19 +355,22 @@ test('forced-colors & high-contrast: live Switch, Combobox, and Select states st
     const opts = await readPopupOptions(page);
     const hi = opts.find((o) => o.highlighted && !o.selected);
     return hi && hi.bg === sys.Highlight ? opts : null;
-  }, 'forced-colors + data-contrast="high" Combobox highlight to use Highlight', { timeoutMs: 10_000, intervalMs: 50 });
+  }, 'forced-colors + data-contrast="high" Combobox highlight to use Highlight', { intervalMs: 100 });
   const bothHi = bothOpts.find((o) => o.highlighted && !o.selected);
   assert.equal(bothHi.outlineColor, sys.Highlight, 'forced-colors + data-contrast="high" keeps system Highlight outline (no raw accent leak)');
 
   assert.deepEqual(errors, [], `unexpected page errors: ${errors.join('; ')}`);
   t.diagnostic(JSON.stringify({
     sys,
-    switchOff: { trackBg: offSwitch.trackBg, thumbBg: offSwitch.thumbBg, border: offSwitch.trackBorder },
-    switchOn: { trackBg: onSwitch.trackBg, thumbBg: onSwitch.thumbBg, border: onSwitch.trackBorder },
+    switchOff: { inputOpacity: offSwitch.inputOpacity, trackBg: offSwitch.trackBg, thumbBg: offSwitch.thumbBg, border: offSwitch.trackBorder },
+    switchOn: { inputOpacity: onSwitch.inputOpacity, trackBg: onSwitch.trackBg, thumbBg: onSwitch.thumbBg, border: onSwitch.trackBorder },
     switchFocus: { width: initialSwitch.trackOutlineWidth, color: initialSwitch.trackOutlineColor },
-    switchDisabled: { trackBg: disabledSwitch.trackBg, thumbBg: disabledSwitch.thumbBg, border: disabledSwitch.trackBorder, opacity: disabledSwitch.trackOpacity },
+    switchDisabled: { inputOpacity: disabledSwitch.inputOpacity, normalInputOpacity: disabledSwitchNormal.inputOpacity, trackBg: disabledSwitch.trackBg, thumbBg: disabledSwitch.thumbBg, border: disabledSwitch.trackBorder, opacity: disabledSwitch.trackOpacity },
+    checkboxAppearance,
+    radioBorders,
     comboboxForced: { hiBg: comboHighlighted.bg, hiColor: comboHighlighted.color, plainBg: comboPlain?.bg, selBg: comboSelected?.bg, selOutline: comboSelected?.outlineStyle },
     selectForced: { hiBg: selectHi.bg, hiColor: selectHi.color, otherBg: selectOther.bg },
-    comboboxHighContrast: { hiBg: hcHi.bg, hiOutline: `${hcHi.outlineWidth}px ${hcHi.outlineStyle} ${hcHi.outlineColor}`, plainBg: hcPlain?.bg },
+    selectHighContrast: { hiBg: hcSelectHi.bg, hiOutline: `${hcSelectHi.outlineWidth}px ${hcSelectHi.outlineStyle} ${hcSelectHi.outlineColor} (${hcSelectHi.outlineOffset}px)` },
+    comboboxHighContrast: hcByTheme,
   }));
 });

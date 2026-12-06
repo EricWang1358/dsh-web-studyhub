@@ -63,7 +63,7 @@
     .sh-check__input:checked::before { transform: scale(1); }
     .sh-check__input:indeterminate::before { transform: scale(1); clip-path: inset(38% 0 round 1px); }
     .sh-check__input:disabled { opacity: 0.5; cursor: default; }
-    .sh-check.is-disabled .sh-check__input { opacity: 1; }
+    .sh-check.is-disabled:not(.sh-switch) .sh-check__input { opacity: 1; }
     .sh-check__text { display: grid; gap: var(--space-half); min-width: 0; }
     .sh-check__label { font-weight: var(--fw-medium); }
     .sh-switch .sh-check__input { position: absolute; width: 2.4em; height: 1.4em; margin: 0; opacity: 0; cursor: inherit; }
@@ -92,6 +92,8 @@
       .sh-check__input::before { content: none; }
       .sh-check.is-disabled { opacity: 1; color: GrayText; }
       .sh-check__input:disabled { opacity: 1; }
+      .sh-switch .sh-check__input,
+      .sh-switch .sh-check__input:disabled { appearance: none; opacity: 0; }
       .sh-check.is-disabled .sh-hint,
       .sh-radio-card.is-disabled .sh-hint { color: GrayText; }
       .sh-switch__track { forced-color-adjust: none; border-color: ButtonBorder; background: Canvas; }
