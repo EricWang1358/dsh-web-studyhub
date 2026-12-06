@@ -1,7 +1,7 @@
 /* global localStorage, document, window */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRequire } from 'node:module';
@@ -13,6 +13,9 @@ import { StudyService } from '../lib/service.js';
 import { assistantRefusal } from '../lib/assistant-boundary.js';
 import {
   RESTORE_POINT_RETENTION,
+  listRestorePoints,
+  protectedRestorePointShards,
+  recordDailyRestorePoint,
   selectRetainedRestorePoints,
   shardNamesOfManifest,
 } from '../lib/contexts/library/restore-points.js';
@@ -380,6 +383,204 @@ test('#892: BackupSection renders restore points in Chinese & English (zero Han 
   } finally {
     setUiLanguage('zh');
   }
+});
+
+test('fail-closed GC preserves protected shards across corrupt JSON, EISDIR, ENOTDIR, and recovers after fault clears', async (t) => {
+  const scenarios = [
+    {
+      name: 'corrupt JSON restore point',
+      breakPoint: async ({ pointPath }) => {
+        await writeFile(pointPath, '{"format":"study-restore-point/v1",', 'utf8');
+      },
+      restorePoint: async ({ pointPath, savedPointRaw }) => {
+        await writeFile(pointPath, savedPointRaw, 'utf8');
+      },
+    },
+    {
+      name: 'EISDIR directory at restore point path',
+      breakPoint: async ({ pointPath }) => {
+        await rm(pointPath, { force: true });
+        await mkdir(pointPath, { recursive: true });
+      },
+      restorePoint: async ({ pointPath, savedPointRaw }) => {
+        await rm(pointPath, { recursive: true, force: true });
+        await writeFile(pointPath, savedPointRaw, 'utf8');
+      },
+    },
+    {
+      name: 'ENOTDIR regular file at restore-points directory path',
+      breakPoint: async ({ pointsDir, root }) => {
+        await rename(pointsDir, join(root, 'restore-points-aside'));
+        await writeFile(pointsDir, 'not-a-directory', 'utf8');
+      },
+      restorePoint: async ({ pointsDir, root }) => {
+        await rm(pointsDir, { force: true });
+        await rename(join(root, 'restore-points-aside'), pointsDir);
+      },
+    },
+  ];
+
+  if (process.platform !== 'win32' && process.getuid?.() !== 0) {
+    scenarios.push({
+      name: 'EACCES unreadable restore-points directory (chmod 0o000)',
+      breakPoint: async ({ pointsDir }) => {
+        await chmod(pointsDir, 0o000);
+      },
+      restorePoint: async ({ pointsDir }) => {
+        await chmod(pointsDir, 0o755);
+      },
+    });
+  }
+
+  const prevRetryMs = process.env.STUDY_FS_RETRY_MS;
+  process.env.STUDY_FS_RETRY_MS = '1';
+  t.after(() => {
+    if (prevRetryMs === undefined) delete process.env.STUDY_FS_RETRY_MS;
+    else process.env.STUDY_FS_RETRY_MS = prevRetryMs;
+  });
+
+  for (const scenario of scenarios) {
+    await t.test(scenario.name, async (st) => {
+      const root = await makeTempRoot(st, 'study-rp-fail-closed-');
+      let clockMs = localNoonMs(2026, 11, 16);
+      const store = new Store(root, { now: () => clockMs });
+
+      await store.update((state) => {
+        state.decks = [deckOf('deck-precious', 'Precious Day 1 Deck', 2)];
+      });
+
+      // Advance to Day 2 and replace deck-precious, recording 2026-11-16.json.
+      clockMs = localNoonMs(2026, 11, 17);
+      await store.update((state) => {
+        state.decks = [deckOf('deck-day2', 'Day 2 Deck', 1)];
+      });
+
+      const pointsDir = join(root, 'restore-points');
+      const pointPath = join(pointsDir, '2026-11-16.json');
+      const savedPointRaw = await readFile(pointPath, 'utf8');
+      const preciousShard = JSON.parse(savedPointRaw).manifest.shards.decks[0];
+      assert.ok((await shardFiles(root)).includes(preciousShard), 'precious shard exists before fault');
+
+      st.after(async () => {
+        await chmod(pointsDir, 0o755).catch(() => {});
+        await chmod(pointPath, 0o644).catch(() => {});
+      });
+
+      await scenario.breakPoint({ root, pointsDir, pointPath, savedPointRaw });
+      try {
+        const guard = await protectedRestorePointShards(root);
+        assert.equal(guard.skipCollect, true, `${scenario.name}: protectedRestorePointShards must fail closed`);
+        assert.equal(guard.releasedShards.size, 0, `${scenario.name}: must not release protected shards`);
+
+        // Both a normal store.update() commit and an explicit sweep collect must preserve the protected shard.
+        await store.update((state) => {
+          state.decks = [deckOf('deck-day2-v2', 'Day 2 Updated', 1)];
+        });
+        const current = await store.load();
+        await store.collect(current.files, current, { sweep: true });
+
+        assert.ok(
+          (await shardFiles(root)).includes(preciousShard),
+          `${scenario.name}: protected historical shard must survive GC while restore-points are unreadable/corrupt`,
+        );
+      } finally {
+        await scenario.restorePoint({ root, pointsDir, pointPath, savedPointRaw });
+      }
+
+      // After fault clears, restoring 2026-11-16 recovers deck-precious cleanly, and normal GC still works.
+      const restored = await store.restoreFromPoint('2026-11-16');
+      assert.equal(restored.id, '2026-11-16');
+      const cold = await new Store(root).read();
+      assert.deepEqual(cold.decks.map((d) => d.id), ['deck-precious']);
+    });
+  }
+});
+
+test('fail-closed GC: ENOENT missing restore-points/ still allows GC, transient EBUSY retries, and persistent failure preserves pending/last state', async (t) => {
+  const prevRetryMs = process.env.STUDY_FS_RETRY_MS;
+  process.env.STUDY_FS_RETRY_MS = '1';
+  t.after(() => {
+    if (prevRetryMs === undefined) delete process.env.STUDY_FS_RETRY_MS;
+    else process.env.STUDY_FS_RETRY_MS = prevRetryMs;
+  });
+
+  // 1) Brand-new library without restore-points/ (ENOENT) must NOT skipCollect.
+  const freshRoot = await makeTempRoot(t, 'study-rp-enoent-');
+  const freshStore = new Store(freshRoot);
+  await freshStore.update((state) => {
+    state.decks = [deckOf('old-deck', 'Old Deck', 1)];
+  });
+  const oldShard = JSON.parse(await readFile(join(freshRoot, 'study-workspace.json'), 'utf8')).shards.decks[0];
+  await freshStore.update((state) => {
+    state.decks = [deckOf('new-deck', 'New Deck', 1)];
+  });
+  const freshCur = await freshStore.load();
+  await freshStore.collect(freshCur.files, freshCur, { sweep: true });
+  assert.equal((await protectedRestorePointShards(freshRoot)).skipCollect, false);
+  assert.equal((await shardFiles(freshRoot)).includes(oldShard), false, 'fresh repo without restore-points/ collects stale shards');
+
+  // 2) Transient EBUSY on readdir and readFile retries via retryDenied and succeeds.
+  const root = await makeTempRoot(t, 'study-rp-retry-');
+  let clockMs = localNoonMs(2026, 11, 1);
+  const store = new Store(root, { now: () => clockMs });
+  for (let i = 0; i < 9; i++) {
+    clockMs = localNoonMs(2026, 11, 1 + i);
+    await store.update((state) => {
+      state.decks = [deckOf('rolling', `Day ${i}`, 1)];
+    });
+  }
+  const initialGuard = await protectedRestorePointShards(root);
+  assert.equal(initialGuard.skipCollect, false);
+  assert.ok(initialGuard.protectedShards.size >= 8);
+
+  let dirAttempts = 0;
+  let fileAttempts = 0;
+  const transientGuard = await protectedRestorePointShards(root, {
+    readDir: async (dir) => {
+      dirAttempts += 1;
+      if (dirAttempts <= 2) throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' });
+      return readdir(dir);
+    },
+    read: async (file, enc) => {
+      fileAttempts += 1;
+      if (fileAttempts <= 2) throw Object.assign(new Error('EACCES'), { code: 'EACCES' });
+      return readFile(file, enc);
+    },
+  });
+  assert.equal(dirAttempts, 3, 'retried transient EBUSY on readdir');
+  assert.ok(fileAttempts >= 3, 'retried transient EACCES on readFile');
+  assert.equal(transientGuard.skipCollect, false);
+  assert.deepEqual([...transientGuard.protectedShards].sort(), [...initialGuard.protectedShards].sort());
+
+  // 3) Persistent failure after pruning an older point preserves pendingReleasedByRoot and lastProtectedByRoot until recovery.
+  const beforePruneManifest = JSON.parse(await readFile(join(root, 'study-workspace.json'), 'utf8'));
+  const oldestPointName = (await readdir(join(root, 'restore-points'))).sort()[0];
+  const oldestShard = JSON.parse(await readFile(join(root, 'restore-points', oldestPointName), 'utf8')).manifest.shards.decks[0];
+
+  const pruneRes = await recordDailyRestorePoint(root, {
+    day: '2026-12-20',
+    manifest: { ...beforePruneManifest, revision: (beforePruneManifest.revision || 0) + 1 },
+    retention: { daily: 1, weekly: 0 },
+  });
+  assert.equal(pruneRes.written, true);
+  assert.ok(pruneRes.pruned.includes(oldestPointName.replace('.json', '')), 'pruned oldest point into pendingReleasedByRoot');
+
+  const persistentFail = await protectedRestorePointShards(root, {
+    readDir: async () => { throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' }); },
+  });
+  assert.equal(persistentFail.skipCollect, true);
+  assert.equal(persistentFail.releasedShards.size, 0);
+
+  const afterRecovery = await protectedRestorePointShards(root);
+  assert.equal(afterRecovery.skipCollect, false);
+  assert.deepEqual([...afterRecovery.protectedShards].sort(), shardNamesOfManifest(beforePruneManifest).sort());
+  assert.ok(afterRecovery.releasedShards.has(oldestShard), 'pendingReleasedByRoot and lastProtectedByRoot survived persistent failure and released on recovery');
+
+  // 4) When one point is corrupt and another is healthy, protectedRestorePointShards fails closed while listRestorePoints still surfaces healthy points.
+  await writeFile(join(root, 'restore-points', '2026-12-19.json'), '{broken-json', 'utf8');
+  assert.equal((await protectedRestorePointShards(root)).skipCollect, true);
+  const listed = await listRestorePoints(root);
+  assert.deepEqual(listed.points.map((p) => p.id), ['2026-12-20']);
 });
 
 let browser, browserUnavailable = false;
