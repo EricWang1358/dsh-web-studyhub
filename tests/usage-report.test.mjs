@@ -1,7 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { buildReport, exportUsage, REPORT_PERIODS } from '../lib/usage-report.js';
 import { USAGE_REGISTRY, usageEntry } from '../lib/usage-registry.js';
+import { localDay } from '../lib/usage-frequency.js';
+import { StudyService } from '../lib/service.js';
 
 /* The personal report is computed from the aggregated counts alone: ranking, shares by page and tier, the daily rhythm, what was never
    used, and a few rule-based observations. No model, no scoring. */
@@ -192,4 +197,57 @@ test('every registry control used in a report has a name in both languages and a
     assert.ok(['daily', 'periodic', 'once'].includes(item.tier), item.key);
     assert.equal(usageEntry(item.key), item);
   }
+});
+
+test('Markdown export and IPC usage.frequency.export isolate labels from Object.prototype keys', async t => {
+  const state = {
+    version: 1,
+    enabled: true,
+    paused: false,
+    since: TODAY,
+    controls: {
+      toString: control({ 0: 4 }),
+      constructor: control({ 0: 2 }),
+      'library/button/保存': control({ 0: 3 }),
+    },
+    areas: {},
+  };
+  const md = exportUsage(state, { format: 'markdown', period: 30, today: TODAY, language: 'en', version: '2.5.1', labels: {} });
+  assert.match(md.content, /\| toString \| 4 \|/);
+  assert.match(md.content, /\| constructor \| 2 \|/);
+  assert.doesNotMatch(md.content, /function\s+(?:toString|Object)|native code/);
+
+  const nullLabels = Object.create(null);
+  nullLabels['library/button/保存'] = 'Save';
+  const mdNull = exportUsage(state, { format: 'markdown', period: 30, today: TODAY, language: 'en', version: '2.5.1', labels: nullLabels });
+  assert.match(mdNull.content, /\| Save \| 3 \|/);
+  assert.match(mdNull.content, /\| toString \| 4 \|/);
+
+  const home = await mkdtemp(join(tmpdir(), 'study-usage-export-home-'));
+  const root = await mkdtemp(join(tmpdir(), 'study-usage-export-lib-'));
+  const before = process.env.DSH_HOME;
+  process.env.DSH_HOME = home;
+  const service = new StudyService(root);
+  t.after(async () => {
+    service.dispose();
+    if (before === undefined) delete process.env.DSH_HOME; else process.env.DSH_HOME = before;
+    await rm(home, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true });
+  });
+
+  await service.call('usage.frequency.set', { enabled: true });
+  await service.call('usage.frequency.record', {
+    records: [{ key: 'library/button/保存', area: 'library', day: localDay(Date.now()), n: 2 }],
+  });
+  const protoLabels = JSON.parse('{"__proto__":"polluted","toString":"override","library/button/保存":"Save"}');
+  const exported = await service.call('usage.frequency.export', {
+    format: 'markdown',
+    period: 30,
+    language: 'en',
+    labels: protoLabels,
+  });
+  assert.equal(Object.hasOwn(Object.prototype, 'polluted'), false);
+  assert.equal(typeof Object.prototype.toString, 'function');
+  assert.match(exported.content, /\| Save \| 2 \|/);
+  assert.doesNotMatch(exported.content, /polluted|native code/);
 });

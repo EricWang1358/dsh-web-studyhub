@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, readdir, rm, stat, writeFile, access } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile, access } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createUsageFrequency, usageFrequencyPath, USAGE_LIMITS, localDay } from '../lib/usage-frequency.js';
+import { createUsageFrequency, usageFrequencyPath, USAGE_LIMITS, localDay, validKey } from '../lib/usage-frequency.js';
 import { StudyService } from '../lib/service.js';
 
 /* The usage frequency record (Settings › Advanced › Usage frequency record): a local, opt-in count of how often each control is used.
@@ -203,4 +203,117 @@ test('the file is not in the library: a service export, backup and snapshot know
   assert.ok(!JSON.stringify(await service.call('export')).includes('usage'), 'not in the export');
   assert.deepEqual((await readdir(root)).filter(name => /usage/.test(name)), [], 'nothing in the library folder');
   assert.ok(!('usage' in after) && !('usageFrequency' in after), 'the snapshot carries nothing of it');
+});
+
+test('validKey rejects prototype-chain property names and accepts normal control keys', () => {
+  for (const forbidden of ['__proto__', 'constructor', 'prototype', 'toString', 'valueOf', 'hasOwnProperty']) {
+    assert.equal(validKey(forbidden), false, `must reject prototype key: ${forbidden}`);
+  }
+  for (const allowed of ['nav.library', 'other', 'library/button/保存']) {
+    assert.equal(validKey(allowed), true, `must accept normal key: ${allowed}`);
+  }
+});
+
+test('record() rejects prototype-chain keys in mixed batches without polluting Object.prototype or losing valid records (direct and IPC)', async t => {
+  await withHome(t);
+  const c = clock(), usage = createUsageFrequency({ now: c.now }), today = day(c.now);
+  await usage.set({ enabled: true });
+  const protoKeys = ['__proto__', 'constructor', 'toString', 'prototype', 'hasOwnProperty'];
+  const cleanup = () => {
+    for (const target of [Object.prototype, Object, Object.prototype.toString]) {
+      for (const field of ['total', 'first', 'last', 'older', 'days']) {
+        if (Object.hasOwn(target, field)) delete target[field];
+      }
+    }
+  };
+  try {
+    const batch = [
+      ...protoKeys.map(key => ({ key, area: 'library', day: today, n: 1 })),
+      { key: 'nav.library', area: 'library', day: today, n: 2 },
+    ];
+    const result = await usage.record(batch);
+    assert.equal(result.rejected, 5);
+    assert.equal(result.accepted, 1);
+    assert.equal(result.enabled, true);
+    assert.equal(Object.hasOwn(Object.prototype, 'total'), false);
+    assert.equal(Object.hasOwn(Object.prototype, 'first'), false);
+    assert.equal(Object.hasOwn(Object.prototype, 'last'), false);
+    assert.equal(Object.hasOwn(Object, 'total'), false);
+    assert.equal(Object.hasOwn(Object.prototype.toString, 'total'), false);
+    const state = await usage.read();
+    assert.equal(state.controls['nav.library'].total, 2);
+    assert.deepEqual(Object.keys(state.controls), ['nav.library']);
+
+    const root = await mkdtemp(join(tmpdir(), 'study-usage-ipc-proto-'));
+    const service = new StudyService(root);
+    t.after(async () => { service.dispose(); await rm(root, { recursive: true, force: true }); });
+    const ipcToday = localDay(Date.now());
+    const ipcResult = await service.call('usage.frequency.record', {
+      records: [
+        ...protoKeys.map(key => ({ key, area: 'library', day: ipcToday, n: 1 })),
+        { key: 'nav.library', area: 'library', day: ipcToday, n: 3 },
+      ],
+    });
+    assert.equal(ipcResult.rejected, 5);
+    assert.equal(ipcResult.accepted, 1);
+    assert.equal(Object.hasOwn(Object.prototype, 'total'), false);
+    assert.equal(Object.hasOwn(Object, 'total'), false);
+    assert.equal((await usage.read()).controls['nav.library'].total, 5);
+  } finally {
+    cleanup();
+  }
+});
+
+test('read() drops prototype-chain keys from disk JSON, preserves Object.prototype, and caps loaded controls at keys + 1', async t => {
+  const home = await withHome(t);
+  const c = clock(), usage = createUsageFrequency({ now: c.now }), today = day(c.now);
+  await mkdir(join(home, 'study'), { recursive: true });
+  const cell = `{"first":"${today}","last":"${today}","older":0,"total":1,"days":{"${today}":1}}`;
+  const protoJson = `{"version":1,"enabled":true,"paused":false,"since":"${today}","controls":{"__proto__":${cell},"constructor":${cell},"nav.library":${cell}},"areas":{}}`;
+  await writeFile(usageFrequencyPath(), protoJson, 'utf8');
+  const state = await usage.read();
+  assert.equal(Object.getPrototypeOf(state.controls), Object.prototype);
+  assert.equal(Object.hasOwn(state.controls, '__proto__'), false);
+  assert.equal(Object.hasOwn(state.controls, 'constructor'), false);
+  assert.deepEqual(Object.keys(state.controls), ['nav.library']);
+  assert.equal(state.controls['nav.library'].total, 1);
+
+  const manyControls = {};
+  for (let i = 0; i < USAGE_LIMITS.keys + 5; i += 1) {
+    manyControls[`derived/button/k${i}`] = { first: today, last: today, older: 0, total: 1, days: { [today]: 1 } };
+  }
+  await writeFile(usageFrequencyPath(), JSON.stringify({
+    version: 1, enabled: true, paused: false, since: today, controls: manyControls, areas: {},
+  }), 'utf8');
+  const capped = await usage.read();
+  assert.equal(Object.keys(capped.controls).length, USAGE_LIMITS.keys + 1);
+});
+
+test('future-version file (version 2) is protected: set() and clear() fail closed without .bak, record() skips without modifying bytes', async t => {
+  const home = await withHome(t);
+  const c = clock(), usage = createUsageFrequency({ now: c.now }), today = day(c.now);
+  const studyDir = join(home, 'study');
+  await mkdir(studyDir, { recursive: true });
+  const v2Raw = JSON.stringify({
+    version: 2,
+    enabled: true,
+    paused: false,
+    since: today,
+    controls: { 'nav.library': { first: today, last: today, older: 0, total: 9, days: { [today]: 9 } } },
+    areas: {},
+    futureField: { keep: true },
+  });
+  await writeFile(usageFrequencyPath(), v2Raw, 'utf8');
+
+  await assert.rejects(() => usage.set({ paused: true }), err => err?.code === 'json-unsupported-version');
+  await assert.rejects(() => usage.set({ enabled: false }), err => err?.code === 'json-unsupported-version');
+  await assert.rejects(() => usage.clear(), err => err?.code === 'json-unsupported-version');
+
+  assert.equal(await readFile(usageFrequencyPath(), 'utf8'), v2Raw, 'future-version file must remain byte-for-byte identical');
+  assert.deepEqual((await readdir(studyDir)).filter(name => name.endsWith('.bak')), [], 'no .bak files created on future version');
+
+  const rec = await usage.record([{ key: 'nav.library', area: 'library', day: today, n: 1 }]);
+  assert.deepEqual(rec, { accepted: 0, rejected: 0, enabled: false });
+  assert.equal(await readFile(usageFrequencyPath(), 'utf8'), v2Raw, 'record() must leave future-version file byte-for-byte identical');
+  assert.deepEqual((await readdir(studyDir)).filter(name => name.endsWith('.bak')), []);
 });
