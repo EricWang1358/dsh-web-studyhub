@@ -122,8 +122,12 @@ test('a page that throws keeps the sidebar, offers retry and a copyable diagnost
 
   await page.locator('#go-library').click();
   await page.locator('.sh-crash').waitFor();
-  // The clipboard refuses: the note says so and the text is in front of the learner, selected by hand.
-  await page.evaluate(() => { navigator.clipboard.writeText = async () => { throw new Error('refused'); }; });
+  // The clipboard refuses (both Clipboard API and execCommand fallback): the note says so and the text is in front of the learner, selected by hand.
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = async () => { throw new Error('refused'); };
+    const origExec = document.execCommand?.bind(document);
+    document.execCommand = (cmd, ...rest) => (cmd === 'copy' ? false : (origExec ? origExec(cmd, ...rest) : false));
+  });
   await page.getByRole('button', { name: '复制诊断信息' }).click();
   await page.locator('.sh-diagnostic-copy__refused[role="status"]').waitFor();
   assert.equal(await page.evaluate(() => document.activeElement?.className), 'sh-diagnostic-copy__text');

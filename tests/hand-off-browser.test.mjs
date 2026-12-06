@@ -148,6 +148,8 @@ test('发给主会话 from the book through the real host adapter: the four rece
       window.composerText = ''; window.copied = [];
       Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text) => {
         if (window.refuseClipboard) throw new Error('NotAllowedError'); window.copied.push(text); } } });
+      const origExec = document.execCommand?.bind(document);
+      document.execCommand = (cmd, ...rest) => (cmd === 'copy' && window.refuseClipboard ? false : (origExec ? origExec(cmd, ...rest) : false));
     }, [theme, language]);
     await page.route('**/*', (route) => (route.request().url() === 'http://hand-off.test/' ? route.fulfill({ contentType: 'text/html', body: '<div id="main"></div>' }) : route.abort()));
     await page.goto('http://hand-off.test/');
