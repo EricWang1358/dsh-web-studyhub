@@ -36,6 +36,7 @@ const MINIMAL_PNG_BYTES = Buffer.from(MINIMAL_PNG_BASE64, 'base64');
 
 const [
   localPathMod,
+  dshHomeMod,
   sampleActionsMod,
   hostIndexMod,
   pathCompleteMod,
@@ -44,6 +45,7 @@ const [
   { useKeyDispatcherBridge },
 ] = await Promise.all([
   import('../src/host/local-path.ts'),
+  import('../src/host/dsh-home.ts'),
   import('../src/host/sample-actions.ts'),
   import('../src/host/index.ts'),
   import('../src/views/sources/path-complete.ts'),
@@ -226,6 +228,44 @@ describe('Single-owner local-path module invariants (#2325)', () => {
     assert.deepEqual(dupExpand, [], 'expandHomePath must have a single definition in host/local-path.ts');
     assert.deepEqual(dupClean, [], 'cleanPathInput must have a single definition in host/local-path.ts');
     assert.deepEqual(hostViewsImports, [], 'host/ modules must never import from views/');
+  });
+
+  test('host/dsh-home re-exports host/local-path expandHomePath with blank-home fallback and resolveDshHome tilde parity (#2398)', () => {
+    assert.equal(dshHomeMod.expandHomePath, expandHomePath);
+
+    const fakeHome = path.resolve(os.tmpdir(), 'studyhub-2398-home');
+    assert.equal(expandHomePath(null, fakeHome), '');
+    assert.equal(expandHomePath(undefined, fakeHome), '');
+    assert.equal(expandHomePath('   ', fakeHome), '');
+    assert.equal(expandHomePath('~otheruser/sub', fakeHome), '~otheruser/sub');
+    assert.equal(expandHomePath('~', '   '), os.homedir());
+    assert.equal(expandHomePath('~/fallback-home', ''), path.join(os.homedir(), 'fallback-home'));
+    assert.equal(expandHomePath('~/fallback-home', '   '), path.join(os.homedir(), 'fallback-home'));
+
+    assert.equal(
+      dshHomeMod.resolveDshHome({ env: { DSH_HOME: '~/custom-dsh' }, home: fakeHome }),
+      path.resolve(fakeHome, 'custom-dsh'),
+    );
+    assert.equal(
+      dshHomeMod.resolveDshHome({ env: { DSH_HOME: '~/' }, home: fakeHome }),
+      path.resolve(fakeHome),
+    );
+    assert.equal(
+      dshHomeMod.resolveDshHome({ env: { DSH_HOME: '~\\' }, home: fakeHome }),
+      path.resolve(fakeHome),
+    );
+    assert.equal(
+      dshHomeMod.resolveDshHome({ env: { DSH_HOME: '~///nested/dsh' }, home: fakeHome }),
+      path.resolve(fakeHome, 'nested', 'dsh'),
+    );
+    assert.equal(
+      dshHomeMod.resolveDshHome({ env: { DSH_HOME: '~otheruser/dsh' }, home: fakeHome }),
+      path.resolve(fakeHome, '~otheruser', 'dsh'),
+    );
+    assert.equal(
+      dshHomeMod.resolveDshHome({ env: { DSH_HOME: '~/custom-dsh' }, home: '   ' }),
+      path.resolve(os.homedir(), 'custom-dsh'),
+    );
   });
 });
 

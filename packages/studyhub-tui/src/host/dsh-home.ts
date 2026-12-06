@@ -1,25 +1,12 @@
 import { homedir } from 'node:os';
 import { isAbsolute, join, resolve } from 'node:path';
+import { expandHomePath } from './local-path.js';
+
+export { expandHomePath };
 
 export interface DshHomeLocation {
   env?: Record<string, string | undefined>;
   home?: string;
-}
-
-/**
- * Expand a leading `~`, `~/...`, or `~\...` against `home` without mangling `~otheruser/...`.
- * Mirrors `lib/runtime/dsh-home.js` (`expandHomePath`) 1:1.
- */
-export function expandHomePath(rawPath: string, home = homedir()): string {
-  const trimmed = typeof rawPath === 'string' ? rawPath.trim() : '';
-  if (!trimmed) return '';
-  const baseHome = typeof home === 'string' && home.trim() ? home : homedir();
-  if (trimmed === '~') return resolve(baseHome);
-  if (trimmed.startsWith('~/') || trimmed.startsWith('~\\')) {
-    const rest = trimmed.slice(2).replace(/^[\\/]+/, '').replace(/\\/g, '/');
-    return rest ? resolve(baseHome, rest) : resolve(baseHome);
-  }
-  return trimmed;
 }
 
 /**
@@ -31,6 +18,6 @@ export function resolveDshHome({ env = process.env, home = homedir() }: DshHomeL
   const baseHome = typeof home === 'string' && home.trim() ? home : homedir();
   const override = typeof env?.DSH_HOME === 'string' ? env.DSH_HOME.trim() : '';
   if (!override) return join(baseHome, '.dsh');
-  const expanded = expandHomePath(override, baseHome);
+  const expanded = expandHomePath(override, resolve(baseHome));
   return isAbsolute(expanded) ? resolve(expanded) : resolve(baseHome, expanded);
 }
