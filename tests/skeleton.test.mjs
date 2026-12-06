@@ -160,9 +160,13 @@ test("a skeleton saves with UML attributes and sequences, validates refs, and su
 
   const snap = await service.call("snapshot");
   assert.equal(snap.skeletons.length, 1);
-  assert.deepEqual(snap.skeletons[0].cardIds.sort(), ["a1", "a2", "b1"]);
+  assert.equal(Object.isFrozen(snap.skeletons[0].cardIds), true);
+  assert.throws(() => snap.skeletons[0].cardIds.sort(), TypeError);
+  assert.deepEqual([...snap.skeletons[0].cardIds].sort(), ["a1", "a2", "b1"]);
   assert.equal(snap.skeletons[0].sequences, 1);
   assert.equal(snap.skeletons[0].decks, 2);
+  const snapAgain = await service.call("snapshot");
+  assert.deepEqual(snapAgain.skeletons[0].cardIds, ["a1", "b1", "a2"]);
 
   const updated = await service.call("skeleton.save", { skeleton: { ...skeleton, id: saved.id, title: "云托管停机原因 v2" } });
   assert.equal(updated.id, saved.id);
