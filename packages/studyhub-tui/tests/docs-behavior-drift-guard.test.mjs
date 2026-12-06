@@ -1,5 +1,5 @@
 // Automated behavioral + AST drift-prevention guard between StudyHub TUI docs
-// (`docs/KEYBINDINGS.md`, `docs/GUIDE.md`, `README.md`, `HelpOverlay.tsx`, `cliHelpText()`)
+// (`docs/ARCHITECTURE.md`, `docs/KEYBINDINGS.md`, `docs/GUIDE.md`, `README.md`, `HelpOverlay.tsx`, `cliHelpText()`)
 // and actual input/routing behavior (`src/input/*`, `src/shell/*`, `src/views/*`).
 // Run: node --test tests/docs-behavior-drift-guard.test.mjs
 import assert from 'node:assert/strict';
@@ -19,18 +19,32 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PKG_ROOT = path.resolve(__dirname, '..');
 const SRC_ROOT = path.join(PKG_ROOT, 'src');
 
+const ARCHITECTURE_DOC = fs.readFileSync(path.join(PKG_ROOT, 'docs/ARCHITECTURE.md'), 'utf8');
 const KEYBINDINGS_DOC = fs.readFileSync(path.join(PKG_ROOT, 'docs/KEYBINDINGS.md'), 'utf8');
 const GUIDE_DOC = fs.readFileSync(path.join(PKG_ROOT, 'docs/GUIDE.md'), 'utf8');
 const ASSISTANT_UX_DOC = fs.readFileSync(path.join(PKG_ROOT, 'docs/ASSISTANT-UX.md'), 'utf8');
 const TUI_README_DOC = fs.readFileSync(path.join(PKG_ROOT, 'README.md'), 'utf8');
 
-const [paletteMod, reviewKeyMod, appShellMod, helpOverlayMod, cliArgsMod, presetsMod] = await Promise.all([
+const [
+  paletteMod,
+  reviewKeyMod,
+  appShellMod,
+  helpOverlayMod,
+  cliArgsMod,
+  presetsMod,
+  contractsMod,
+  dispatcherMod,
+  globalRouterMod,
+] = await Promise.all([
   import('../src/shell/CommandPalette.tsx'),
   import('../src/views/review/review-key-handler.ts'),
   import('../src/shell/AppShell.tsx'),
   import('../src/shell/HelpOverlay.tsx'),
   import('../src/cli-args.ts'),
   import('../src/host/presets.ts'),
+  import('../src/types/contracts.ts'),
+  import('../src/input/dispatcher.ts'),
+  import('../src/input/global-router.ts'),
 ]);
 
 const { buildNaturalLanguagePaletteItem } = paletteMod;
@@ -39,6 +53,9 @@ const { shellLayout } = appShellMod;
 const { buildInAppGuideLines, featureShortcuts } = helpOverlayMod;
 const { buildDoctorReport, cliHelpText } = cliArgsMod;
 const { TUI_OPENAI_PRESETS } = presetsMod;
+const { PAGE_REGISTRY } = contractsMod;
+const { KEY_LAYER_GLOBAL } = dispatcherMod;
+const { GLOBAL_SINGLE_KEY_ROUTES, SHELL_KEY_ROUTER } = globalRouterMod;
 
 const EMPTY_KEY = {
   upArrow: false,
@@ -522,5 +539,116 @@ describe('Docs vs Behavior Drift-Prevention Guard', () => {
     ]) {
       assert.ok(help.includes(token), `cliHelpText() missing supported CLI route or env var "${token}"`);
     }
+  });
+
+  test('8. ARCHITECTURE.md KEY_LAYER_GLOBAL shortcut inventory stays in exact bidirectional parity with SHELL_KEY_ROUTER.resolveGlobal', () => {
+    const baseCtx = {
+      overlayOpen: false,
+      inputCaptured: false,
+      showLaunchpad: false,
+      page: 'library',
+      passiveAssistantOpen: false,
+      isKeyClaimed: () => false,
+    };
+
+    // Behavioral checks against live SHELL_KEY_ROUTER.resolveGlobal
+    assert.deepEqual(
+      SHELL_KEY_ROUTER.resolveGlobal(',', EMPTY_KEY, baseCtx),
+      { action: 'navigate-page', page: 'settings' },
+      'SHELL_KEY_ROUTER.resolveGlobal must route "," to settings page',
+    );
+    assert.deepEqual(
+      SHELL_KEY_ROUTER.resolveGlobal('', { ...EMPTY_KEY, backspace: true }, baseCtx),
+      { action: 'go-back' },
+      'SHELL_KEY_ROUTER.resolveGlobal must route unclaimed Backspace to go-back',
+    );
+    assert.equal(
+      SHELL_KEY_ROUTER.resolveGlobal('', { ...EMPTY_KEY, backspace: true }, {
+        ...baseCtx,
+        isKeyClaimed: (k) => k === 'backspace',
+      }),
+      null,
+      'SHELL_KEY_ROUTER.resolveGlobal must defer Backspace when claimed by the active view',
+    );
+    assert.deepEqual(
+      SHELL_KEY_ROUTER.resolveGlobal('', { ...EMPTY_KEY, escape: true }, {
+        ...baseCtx,
+        passiveAssistantOpen: true,
+      }),
+      { action: 'fold-passive-assistant' },
+      'SHELL_KEY_ROUTER.resolveGlobal must fold passive assistant on Esc',
+    );
+    assert.equal(
+      SHELL_KEY_ROUTER.resolveGlobal('', { ...EMPTY_KEY, escape: true }, baseCtx),
+      null,
+      'SHELL_KEY_ROUTER.resolveGlobal must ignore Esc when passive assistant is closed',
+    );
+    assert.equal(
+      SHELL_KEY_ROUTER.resolveGlobal('z', EMPTY_KEY, baseCtx),
+      null,
+      'SHELL_KEY_ROUTER.resolveGlobal must return null for unmapped keys',
+    );
+
+    for (const entry of PAGE_REGISTRY) {
+      const expected = entry.id === 'review' ? { action: 'navigate-review' } : { action: 'navigate-page', page: entry.id };
+      assert.deepEqual(
+        SHELL_KEY_ROUTER.resolveGlobal(entry.shortcut, EMPTY_KEY, baseCtx),
+        expected,
+        `SHELL_KEY_ROUTER.resolveGlobal must route PAGE_REGISTRY shortcut "${entry.shortcut}" to ${entry.id}`,
+      );
+    }
+    for (const [keyChar, action] of Object.entries(GLOBAL_SINGLE_KEY_ROUTES)) {
+      assert.deepEqual(
+        SHELL_KEY_ROUTER.resolveGlobal(keyChar, EMPTY_KEY, baseCtx),
+        { action },
+        `SHELL_KEY_ROUTER.resolveGlobal must route GLOBAL_SINGLE_KEY_ROUTES "${keyChar}" to ${action}`,
+      );
+    }
+
+    // Parse docs/ARCHITECTURE.md KEY_LAYER_GLOBAL line and assert exact bidirectional parity
+    const match = ARCHITECTURE_DOC.match(
+      /KEY_LAYER_GLOBAL\s+\((\d+)\)\s+──►\s+AppShell:global\s+\(SHELL_KEY_ROUTER\.resolveGlobal:\s*([^)]+)\)/,
+    );
+    assert.ok(match, 'docs/ARCHITECTURE.md must document KEY_LAYER_GLOBAL with SHELL_KEY_ROUTER.resolveGlobal key list');
+    assert.equal(
+      Number(match[1]),
+      KEY_LAYER_GLOBAL,
+      `docs/ARCHITECTURE.md KEY_LAYER_GLOBAL priority (${match[1]}) must match live KEY_LAYER_GLOBAL (${KEY_LAYER_GLOBAL})`,
+    );
+
+    const expandedDocKeys = [];
+    for (const rawToken of match[2].trim().split(/\s+/)) {
+      if (rawToken === '1-9') {
+        expandedDocKeys.push('1', '2', '3', '4', '5', '6', '7', '8', '9');
+      } else {
+        expandedDocKeys.push(rawToken);
+      }
+    }
+    const docKeySet = new Set(expandedDocKeys);
+    assert.equal(
+      docKeySet.size,
+      expandedDocKeys.length,
+      `docs/ARCHITECTURE.md KEY_LAYER_GLOBAL lists duplicate key token(s): ${expandedDocKeys.join(' ')}`,
+    );
+
+    const liveKeySet = new Set([
+      ...PAGE_REGISTRY.map((p) => p.shortcut),
+      ...Object.keys(GLOBAL_SINGLE_KEY_ROUTES),
+      'Backspace',
+      'Esc',
+    ]);
+    const missingFromDoc = [...liveKeySet].filter((k) => !docKeySet.has(k));
+    const phantomInDoc = [...docKeySet].filter((k) => !liveKeySet.has(k));
+
+    assert.deepEqual(
+      missingFromDoc,
+      [],
+      `docs/ARCHITECTURE.md KEY_LAYER_GLOBAL is missing live resolveGlobal key(s): ${missingFromDoc.join(', ')}`,
+    );
+    assert.deepEqual(
+      phantomInDoc,
+      [],
+      `docs/ARCHITECTURE.md KEY_LAYER_GLOBAL documents phantom key(s) not in resolveGlobal: ${phantomInDoc.join(', ')}`,
+    );
   });
 });
