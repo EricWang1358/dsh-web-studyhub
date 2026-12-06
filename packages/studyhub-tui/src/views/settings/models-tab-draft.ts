@@ -30,6 +30,7 @@ export interface TestStatus {
 
 export interface SyncedConfigSnapshot {
   mode: string;
+  configProblemCode: string;
   agyModel: string;
   agyEffort: string;
   codexModel: string;
@@ -43,6 +44,7 @@ export interface SyncedConfigSnapshot {
 export interface ConfigSyncPatch {
   nextSynced: SyncedConfigSnapshot;
   isInitialHydration: boolean;
+  isRecovered: boolean;
   agyModel?: string;
   agyEffort?: string;
   codexModel?: string;
@@ -62,6 +64,7 @@ export function extractSyncedConfig(config: TuiConfigSnapshot | null): SyncedCon
   if (!config) return null;
   return {
     mode: config.mode || 'openai',
+    configProblemCode: config.configProblem?.code || '',
     agyModel: config.agy?.model || '',
     agyEffort: config.agy?.effort || '',
     codexModel: config.codex?.model || '',
@@ -75,43 +78,46 @@ export function extractSyncedConfig(config: TuiConfigSnapshot | null): SyncedCon
 
 /**
  * Reconcile incoming `config` against the last synced config snapshot.
- * Only fields that initialized (null -> loaded) or genuinely changed in `config`
- * (e.g. post-save refresh or `desktop.config.recover`) are emitted so local empty
- * drafts (`''` = auto effort / CLI default model) never snap back to saved values.
+ * Only fields that initialized (`null -> loaded`), recovered (`configProblem -> null`), or genuinely
+ * changed in `config` (e.g. post-save refresh or external edit) are emitted so local empty drafts
+ * (`''` = auto effort / CLI default model) never snap back to saved values.
  */
 export function reconcileConfigDraftSync(
   prevSynced: SyncedConfigSnapshot | null,
   config: TuiConfigSnapshot,
+  envDetection: TuiConfigSnapshot['envDetection'] = config.envDetection,
 ): ConfigSyncPatch {
   const nextSynced = extractSyncedConfig(config)!;
   const isInitialHydration = prevSynced === null;
-  const patch: ConfigSyncPatch = { nextSynced, isInitialHydration };
+  const isRecovered = Boolean(prevSynced?.configProblemCode && !nextSynced.configProblemCode);
+  const forceResync = isInitialHydration || isRecovered;
+  const patch: ConfigSyncPatch = { nextSynced, isInitialHydration, isRecovered };
 
-  if (isInitialHydration || nextSynced.agyModel !== prevSynced.agyModel) {
+  if (forceResync || nextSynced.agyModel !== prevSynced.agyModel) {
     patch.agyModel = nextSynced.agyModel;
   }
-  if (isInitialHydration || nextSynced.agyEffort !== prevSynced.agyEffort) {
+  if (forceResync || nextSynced.agyEffort !== prevSynced.agyEffort) {
     patch.agyEffort = nextSynced.agyEffort;
   }
-  if (isInitialHydration || nextSynced.codexModel !== prevSynced.codexModel) {
+  if (forceResync || nextSynced.codexModel !== prevSynced.codexModel) {
     patch.codexModel = nextSynced.codexModel;
   }
-  if (isInitialHydration || nextSynced.codexEffort !== prevSynced.codexEffort) {
+  if (forceResync || nextSynced.codexEffort !== prevSynced.codexEffort) {
     patch.codexEffort = nextSynced.codexEffort;
   }
 
   const openaiChanged =
-    isInitialHydration ||
+    forceResync ||
     nextSynced.openaiProviderId !== prevSynced.openaiProviderId ||
     nextSynced.openaiBaseUrl !== prevSynced.openaiBaseUrl ||
     nextSynced.openaiModel !== prevSynced.openaiModel;
   if (openaiChanged) {
-    const preset = findPreset(nextSynced.openaiProviderId);
-    patch.openaiBaseUrl = nextSynced.openaiBaseUrl || preset?.baseUrl || '';
-    patch.openaiModel = nextSynced.openaiModel || preset?.defaultModel || '';
+    const resolved = resolveInitialOpenAiDraft(config, undefined, envDetection);
+    patch.openaiBaseUrl = resolved.baseUrl;
+    patch.openaiModel = resolved.model;
   }
 
-  if (isInitialHydration || nextSynced.reasoningEffort !== prevSynced.reasoningEffort) {
+  if (forceResync || nextSynced.reasoningEffort !== prevSynced.reasoningEffort) {
     patch.openaiEffort = nextSynced.reasoningEffort;
   }
 
@@ -215,31 +221,36 @@ export function buildRouteSelectOptions(params: {
 
 /**
  * Build CLI model options matching Desktop `DesktopCliCard.jsx` (`modelOptionsFor`):
- * prepends explicit `''` ("Use CLI default model") whenever discovered models or a custom
- * model exist, and preserves any custom/saved model id not present in the discovered list.
+ * prepends explicit `''` ("Use CLI default model") whenever discovered models, a saved model,
+ * or a staged custom model exist, and preserves deduplicated unlisted `[savedModel, currentModel]`
+ * entries so navigating onto `''` or a discovered model never collapses the list or drops the saved `✓` row.
  */
 export function buildCliModelOptions(
   provider: ModelProviderInfo | undefined,
   currentModel: string,
   lang: UiLanguage,
+  savedModel = '',
 ): SelectOption<string>[] {
   const listed = provider?.models ?? [];
-  const trimmed = currentModel.trim();
-  if (listed.length === 0 && !trimmed) return [];
+  const listedIds = new Set(listed.map((m) => m.id));
+  const extraIds: string[] = [];
+  for (const raw of [savedModel, currentModel]) {
+    const id = raw.trim();
+    if (id && !listedIds.has(id) && !extraIds.includes(id)) {
+      extraIds.push(id);
+    }
+  }
+  if (listed.length === 0 && extraIds.length === 0) return [];
 
-  const hasCurrent = !trimmed || listed.some((m) => m.id === trimmed);
-  const options: SelectOption<string>[] = [
+  return [
     { value: '', label: t(lang, '使用 CLI 默认模型', 'Use CLI default model') },
     ...listed.map((m) => ({
       value: m.id,
       label: m.label || m.name || m.id,
       hint: m.name && m.name !== m.id ? m.id : undefined,
     })),
+    ...extraIds.map((id) => ({ value: id, label: id })),
   ];
-  if (!hasCurrent) {
-    options.push({ value: trimmed, label: trimmed });
-  }
-  return options;
 }
 
 /**

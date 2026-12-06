@@ -415,6 +415,12 @@ describe('Issue #2291: TUI ModelsTab CLI effort & model reset parity', () => {
     await tty.waitFor((s) => s.includes('OK-2'), { label: 'post-refresh test completed' });
     assert.equal(testDrafts[1]?.agy?.effort, '', 'unchanged config refresh must NOT clobber local auto ("") effort draft');
 
+    // Move local agyEffort to a non-empty value ('low') so the recovery assertion below is strictly non-vacuous ('low' -> '')
+    await pressKey(tty, 'e');
+    await pressKey(tty, 't');
+    await tty.waitFor((s) => s.includes('OK-3'), { label: 'pre-recovery non-empty effort test completed' });
+    assert.equal(testDrafts[2]?.agy?.effort, 'low', 'cycling once past "" must reach "low"');
+
     // Simulate external config recovery (desktop.config.recover resets config fields to clean defaults)
     const recoveredConfig = {
       mode: 'openai',
@@ -430,9 +436,9 @@ describe('Issue #2291: TUI ModelsTab CLI effort & model reset parity', () => {
     );
     await tty.flush();
     await pressKey(tty, 't');
-    await tty.waitFor((s) => s.includes('OK-3'), { label: 'post-recovery test completed' });
-    assert.equal(testDrafts[2]?.agy?.model, '', 'external config recovery must reset agy model draft to ""');
-    assert.equal(testDrafts[2]?.agy?.effort, '', 'external config recovery must reset agy effort draft to ""');
+    await tty.waitFor((s) => s.includes('OK-4'), { label: 'post-recovery test completed' });
+    assert.equal(testDrafts[3]?.agy?.model, '', 'external config recovery must reset agy model draft to ""');
+    assert.equal(testDrafts[3]?.agy?.effort, '', 'external config recovery must reset agy effort draft from "low" to ""');
   });
 
   test('4) Desktop cli-draft parity & pure draft reconciliation edge cases', () => {
@@ -489,14 +495,18 @@ describe('Issue #2291: TUI ModelsTab CLI effort & model reset parity', () => {
       },
     });
 
-    // CLI model options match Desktop DesktopCliCard: prepend '' default, preserve unknown custom model, empty when none
+    // CLI model options match Desktop DesktopCliCard and keep unlisted saved models visible while navigating
     const agyOpts = buildCliModelOptions(agyProvider, 'custom-preview', 'en');
     assert.deepEqual(agyOpts.map((o) => o.value), ['', 'gemini-2.5-pro', 'claude-sonnet-4', 'custom-preview']);
     assert.equal(agyOpts[0].label, 'Use CLI default model');
-    assert.deepEqual(buildCliModelOptions({ id: 'codex', ready: true, models: [] }, '', 'zh'), []);
+    assert.deepEqual(buildCliModelOptions({ id: 'codex', ready: true, models: [] }, '', 'zh', ''), []);
     assert.deepEqual(
-      buildCliModelOptions({ id: 'codex', ready: true, models: [] }, 'gpt-5', 'zh').map((o) => o.value),
-      ['', 'gpt-5'],
+      buildCliModelOptions({ id: 'codex', ready: true, models: [] }, '', 'zh', 'gpt-5-codex').map((o) => o.value),
+      ['', 'gpt-5-codex'],
+    );
+    assert.deepEqual(
+      buildCliModelOptions(codexProvider, 'o3', 'en', 'gpt-5-codex').map((o) => o.value),
+      ['', 'o3', 'gpt-5-codex'],
     );
 
     // Full effort cycle reaches every tier including '' -> low -> medium -> high -> xhigh -> max -> ''
@@ -536,5 +546,150 @@ describe('Issue #2291: TUI ModelsTab CLI effort & model reset parity', () => {
     assert.equal(unchanged.openaiBaseUrl, undefined);
     assert.equal(unchanged.openaiModel, undefined);
     assert.equal(unchanged.openaiEffort, undefined);
+
+    // Recovery transition (config-corrupt -> null) forces full draft resync even when fallback fields were already ''
+    const corruptFallback = {
+      mode: 'openai',
+      configProblem: { code: 'config-corrupt', path: '/tmp/desktop.json', reason: 'Unexpected token' },
+      agy: { executablePath: '', model: '', effort: '' },
+      codex: { executablePath: '', model: '', effort: '' },
+      openai: { providerId: 'deepseek', baseUrl: '', model: '', hasKey: false, keyLast4: '' },
+      reasoningEffort: '',
+      providers: [],
+    };
+    const recoveredClean = { ...corruptFallback, configProblem: null };
+    const envDetection = { presetId: 'deepseek', baseUrl: 'https://env.deepseek.test/v1', model: 'deepseek-reasoner', envKey: 'DEEPSEEK_API_KEY', keyLast4: '4321' };
+    const recPatch = reconcileConfigDraftSync(extractSyncedConfig(corruptFallback), recoveredClean, envDetection);
+    assert.equal(recPatch.isRecovered, true);
+    assert.equal(recPatch.agyModel, '');
+    assert.equal(recPatch.agyEffort, '');
+    assert.equal(recPatch.codexModel, '');
+    assert.equal(recPatch.codexEffort, '');
+    assert.equal(recPatch.openaiEffort, '');
+    assert.equal(recPatch.openaiModel, 'deepseek-reasoner');
+  });
+
+  test('5) empty provider.models keeps saved model navigable on ↑/↓ and Enter-savable, and config-corrupt recovery resets dirty drafts', async (t) => {
+    // 5a) provider.models = [] with saved agy.model = 'gemini-2.5-pro':
+    //     moving ↑ to CLI default must NOT collapse SelectList to emptyText, ↓ returns to saved model, and ↑ + Enter saves ''.
+    const emptyModelsDiscovery = {
+      ...makeFakeDiscovery(),
+      async scan() {
+        return makeFakeDiscovery().getCached().map((p) => ({ ...p, models: [] }));
+      },
+      getCached: () => makeFakeDiscovery().getCached().map((p) => ({ ...p, models: [] })),
+      getCacheState: () => ({
+        providers: makeFakeDiscovery().getCached().map((p) => ({ ...p, models: [] })),
+        hasScanned: true,
+        fresh: true,
+        state: 'fresh',
+      }),
+    };
+    const { host, configPath } = await createRealCliHost(
+      t,
+      {
+        mode: 'agy',
+        agy: { executablePath: '/fake/bin/agy', model: 'gemini-2.5-pro', effort: '' },
+        codex: { executablePath: '/fake/bin/codex', model: '', effort: '' },
+      },
+      emptyModelsDiscovery,
+    );
+
+    resetStore({ language: 'zh', asciiMode: false });
+    const { tty: emptyTty } = mountInTty(
+      t,
+      React.createElement(SettingsView, { host, width: 104, height: 28, isActive: true }),
+      { cols: 104, rows: 28 },
+    );
+
+    await emptyTty.waitFor((s) => s.includes('使用 CLI 默认模型') && s.includes('gemini-2.5-pro'), {
+      label: 'agy list with empty provider.models shows default + saved model',
+    });
+
+    await pressKey(emptyTty, '\x1b[C');
+    await emptyTty.waitFor((s) => s.includes('思考强度 [e]:'), { label: 'entered agy detail pane (empty models)' });
+
+    // Move ↑ onto "使用 CLI 默认模型" ('') — list must NOT collapse and saved model must stay visible
+    await pressKey(emptyTty, '\x1b[A');
+    const afterUp = await emptyTty.waitFor((s) => /❯\s+使用 CLI 默认模型/.test(s), {
+      label: 'cursor moved onto CLI default without collapsing SelectList',
+    });
+    assert.ok(afterUp.includes('gemini-2.5-pro'), 'saved model row must stay visible while uncommitted draft is ""');
+
+    // Move ↓ back to saved model, then ↑ back to default and press Enter to save ''
+    await pressKey(emptyTty, '\x1b[B');
+    await emptyTty.waitFor((s) => /❯\s+gemini-2\.5-pro/.test(s), {
+      label: 'cursor returned to saved model row on ↓',
+    });
+    await pressKey(emptyTty, '\x1b[A');
+    await emptyTty.waitFor((s) => /❯\s+使用 CLI 默认模型/.test(s), {
+      label: 'cursor moved back onto CLI default before Enter save',
+    });
+    await pressKey(emptyTty, '\r');
+    await emptyTty.waitFor(
+      () => useTuiStore.getState().toasts.some((toast) => toast.tone === 'success' && toast.text.includes('default')),
+      { label: 'Enter on CLI default option saved agy.model === ""' },
+    );
+    const persisted = JSON.parse(await readFile(configPath, 'utf8'));
+    assert.equal(persisted.agy.model, '', 'Enter on CLI default with empty provider.models must persist agy.model === ""');
+
+    // 5b) config-corrupt -> null recovery resets dirty local effort even when fallback saved effort was already ''
+    const testDrafts = [];
+    const stubHost = {
+      getConfig: () => null,
+      call: async (action, args) => {
+        if (action === 'desktop.config.test') {
+          testDrafts.push(args);
+          return { ok: true, value: { ok: true, message: `REC-${testDrafts.length}`, latencyMs: testDrafts.length } };
+        }
+        return { ok: true, value: {} };
+      },
+    };
+    const corruptConfig = {
+      mode: 'agy',
+      configProblem: { code: 'config-corrupt', path: '/tmp/desktop.json', reason: 'Unexpected token' },
+      agy: { executablePath: '/fake/bin/agy', model: '', effort: '' },
+      codex: { executablePath: '/fake/bin/codex', model: '', effort: '' },
+      openai: { providerId: 'deepseek', baseUrl: '', model: '', hasKey: false, keyLast4: '' },
+      reasoningEffort: '',
+      providers: makeFakeDiscovery().getCached().map((p) => ({ ...p, ready: true, unauthenticated: false })),
+      effective: { ready: false, label: '', reason: 'config-corrupt' },
+    };
+    resetStore({ language: 'en', asciiMode: true });
+    const makeProps = (cfg) => ({
+      host: stubHost,
+      config: cfg,
+      width: 100,
+      height: 26,
+      isActive: true,
+      onRefreshConfig: async () => {},
+    });
+    const { tty: recTty, instance: recInst } = mountInTty(
+      t,
+      React.createElement(ModelsTab, makeProps(corruptConfig)),
+      { cols: 100, rows: 26 },
+    );
+    await recTty.waitFor((s) => s.includes('Routes & Presets'), { label: 'corrupt ModelsTab mounted' });
+    await pressKey(recTty, '\x1b[C');
+    await recTty.waitFor((s) => s.includes('Effort [e]:'), { label: 'entered agy detail pane (corrupt)' });
+
+    // Dirty local effort to 'low' while config-corrupt is active
+    await pressKey(recTty, 'e');
+    await pressKey(recTty, 't');
+    await recTty.waitFor((s) => s.includes('REC-1'), { label: 'corrupt dirty effort test completed' });
+    assert.equal(testDrafts[0]?.agy?.effort, 'low', 'dirty draft effort must be "low" before recovery');
+
+    // Deliver recovered snapshot (configProblem: null, agy.effort still '') -> dirty 'low' must reset to ''
+    recInst.rerender(
+      React.createElement(
+        Harness,
+        { cols: 100, rows: 26 },
+        React.createElement(ModelsTab, makeProps({ ...corruptConfig, configProblem: null })),
+      ),
+    );
+    await recTty.flush();
+    await pressKey(recTty, 't');
+    await recTty.waitFor((s) => s.includes('REC-2'), { label: 'post-corrupt-recovery test completed' });
+    assert.equal(testDrafts[1]?.agy?.effort, '', 'config-corrupt -> null recovery must reset dirty local effort to ""');
   });
 });

@@ -159,13 +159,13 @@ export const ModelsTab: React.FC<ModelsTabProps> = memo(function ModelsTab({
     onEditingChange?.(editingField !== null);
   }, [editingField, onEditingChange]);
 
-  // Sync only when `config` hydrates (null -> loaded) or its saved values genuinely change,
-  // never on local draft edits (so resetting CLI effort/model back to '' never snaps back).
+  // Sync only when `config` hydrates, recovers (configProblem -> null), or saved values change — never on local draft edits.
   useEffect(() => {
     if (!config) return;
-    const syncPatch = reconcileConfigDraftSync(syncedConfigRef.current, config);
+    const syncPatch = reconcileConfigDraftSync(syncedConfigRef.current, config, envDetection);
     syncedConfigRef.current = syncPatch.nextSynced;
     if (syncPatch.isInitialHydration) setRouteIdx(initialRouteIdx);
+    if (syncPatch.isRecovered) setOpenaiApiKey('');
     if (syncPatch.agyModel !== undefined) setAgyModel(syncPatch.agyModel);
     if (syncPatch.agyEffort !== undefined) setAgyEffort(syncPatch.agyEffort);
     if (syncPatch.codexModel !== undefined) setCodexModel(syncPatch.codexModel);
@@ -173,7 +173,7 @@ export const ModelsTab: React.FC<ModelsTabProps> = memo(function ModelsTab({
     if (syncPatch.openaiBaseUrl !== undefined) setOpenaiBaseUrl(syncPatch.openaiBaseUrl);
     if (syncPatch.openaiModel !== undefined) setOpenaiModel(syncPatch.openaiModel);
     if (syncPatch.openaiEffort !== undefined) setOpenaiEffort(syncPatch.openaiEffort);
-  }, [config, initialRouteIdx]);
+  }, [config, envDetection, initialRouteIdx]);
 
   const applyPresetSelection = useCallback(
     (presetId: string) => {
@@ -296,8 +296,10 @@ export const ModelsTab: React.FC<ModelsTabProps> = memo(function ModelsTab({
     [agyProvider, asciiMode, codexProvider, envDetection, lang, showCodex],
   );
   const currentRouteValue = useMemo(() => resolveCurrentRouteValue(config), [config]);
-  const agyModelOptions = useMemo(() => buildCliModelOptions(agyProvider, agyModel, lang), [agyModel, agyProvider, lang]);
-  const codexModelOptions = useMemo(() => buildCliModelOptions(codexProvider, codexModel, lang), [codexModel, codexProvider, lang]);
+  const savedAgyModel = config ? (config.agy?.model ?? '') : undefined;
+  const savedCodexModel = config ? (config.codex?.model ?? '') : undefined;
+  const agyModelOptions = useMemo(() => buildCliModelOptions(agyProvider, agyModel, lang, savedAgyModel ?? ''), [agyModel, agyProvider, lang, savedAgyModel]);
+  const codexModelOptions = useMemo(() => buildCliModelOptions(codexProvider, codexModel, lang, savedCodexModel ?? ''), [codexModel, codexProvider, lang, savedCodexModel]);
 
   const claimedKeys = useMemo(() => {
     if (pane === 'routes') return ['s', 't', 'j', 'k', 'h', 'l'];
@@ -437,8 +439,6 @@ export const ModelsTab: React.FC<ModelsTabProps> = memo(function ModelsTab({
   const selectedPreset = activeRoute.kind === 'preset' ? findPreset(activeRoute.presetId) : undefined;
   const agyCurIdx = Math.max(0, agyModelOptions.findIndex((o) => o.value === agyModel));
   const codexCurIdx = Math.max(0, codexModelOptions.findIndex((o) => o.value === codexModel));
-  const savedAgyModel = config ? (config.agy?.model ?? '') : undefined;
-  const savedCodexModel = config ? (config.codex?.model ?? '') : undefined;
 
   return (
     <Box flexDirection="column" width={width} height={height}>
