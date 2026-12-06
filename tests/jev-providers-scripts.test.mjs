@@ -131,3 +131,59 @@ test('the custom preset on the command line: --endpoint and --model are required
   assert.equal(viaName.code, 0, viaName.out);
   assert.ok(fake.requests.at(-1).path === '/gw/v1/systemone' && fake.requests.at(-1).payload.model === 'my-jev');
 });
+
+test('CLI behavior: eval-jev.mjs enforces --skeleton + --out pairing, --threshold bounds, and no-key no-op without network', async t => {
+  const fake = await startFakeJev();
+  t.after(() => fake.close());
+
+  const [missingOut, noKey, badThresholdHigh, badThresholdLow, missingDataset] = await Promise.all([
+    run(evaluation, ['--skeleton', 'tests/fixtures/jev-eval']),
+    run(evaluation, [fixture]),
+    run(evaluation, [fixture, '--threshold', '1.5'], { JEV_API_KEY: FAKE_KEY, JEV_BASE_URL: fake.baseUrl }),
+    run(evaluation, [fixture, '--threshold', '0.4'], { JEV_API_KEY: FAKE_KEY, JEV_BASE_URL: fake.baseUrl }),
+    run(evaluation, [], { JEV_API_KEY: FAKE_KEY, JEV_BASE_URL: fake.baseUrl }),
+  ]);
+
+  assert.equal(missingOut.code, 2, missingOut.out);
+  assert.match(missingOut.out, /--skeleton/);
+  assert.match(missingOut.out, /--out/);
+
+  assert.equal(noKey.code, 0, noKey.out);
+  assert.match(noKey.out, /JEV_API_KEY is not set: nothing was done/);
+
+  assert.equal(badThresholdHigh.code, 2, badThresholdHigh.out);
+  assert.match(badThresholdHigh.out, /--threshold must be a number from 0\.5 to 0\.99/);
+
+  assert.equal(badThresholdLow.code, 2, badThresholdLow.out);
+  assert.match(badThresholdLow.out, /--threshold must be a number from 0\.5 to 0\.99/);
+
+  assert.equal(missingDataset.code, 2, missingDataset.out);
+  assert.match(missingDataset.out, /Usage: node scripts\/eval-jev\.mjs <dataset\.json>/);
+  assert.match(missingDataset.out, /--features/);
+  assert.match(missingDataset.out, /--threshold/);
+  assert.match(missingDataset.out, /--out/);
+  assert.equal(fake.requests.length, 0, 'invalid CLI invocations must exit before any HTTP request');
+});
+
+test('CLI behavior: jev-live-check.mjs --check-only is a no-op without key, validates custom flags, and runs only the key check against local fake server', async t => {
+  const fake = await startFakeJev();
+  t.after(() => fake.close());
+
+  const [noKey, missingCustom, checkOnly] = await Promise.all([
+    run(live, ['--check-only']),
+    run(live, ['--provider', 'custom', '--check-only'], { JEV_CUSTOM_API_KEY: FAKE_KEY, JEV_BASE_URL: fake.baseUrl }),
+    run(live, ['--check-only'], { JEV_API_KEY: FAKE_KEY, JEV_BASE_URL: fake.baseUrl }),
+  ]);
+
+  assert.equal(noKey.code, 0, noKey.out);
+  assert.match(noKey.out, /JEV_API_KEY is not set: nothing was done/);
+
+  assert.equal(missingCustom.code, 2, missingCustom.out);
+  assert.match(missingCustom.out, /--endpoint/);
+  assert.match(missingCustom.out, /--model/);
+
+  assert.equal(checkOnly.code, 0, checkOnly.out);
+  assert.match(checkOnly.out, /OK\s+key check: the key is valid/);
+  assert.equal(fake.requests.length, 1, '--check-only must send only the single key-check request');
+  assert.ok(!checkOnly.out.includes(FAKE_KEY), 'must never print the key');
+});
