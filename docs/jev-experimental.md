@@ -290,10 +290,14 @@ node scripts/eval-jev.mjs my-dataset.json --provider opencode-zen-free --feature
 
 **Options:**
 
-- `--provider <id>` picks any provider id from the table.
-- The key comes from the environment variable the preset names; `--key-env NAME` names another one. Without that variable, the script does nothing.
-- `--endpoint` and `--model` fill in the custom preset.
-- Any dataset other than the public example under `tests/fixtures/jev-eval/` needs `--yes`, because it may hold your own material.
+- `--features <a,b>` limits the run to a comma-separated subset of experiments (`courseSuggest`, `preReview`, `outlineNoise`, `levelCheck`) and replaceable sites (`cardReview`, `courseOrganize`).
+- `--threshold <0.5-0.99>` sets the confidence line (default `0.8`, valid range `0.5` to `0.99`).
+- `--out <file.json>` writes the JSON report (and is required when generating a dataset with `--skeleton`).
+- `--skeleton <dir> --out <file.json>` builds a starter dataset from a **copy** of a library folder (needs no key and no network; `--out` is required).
+- `--provider <id>` picks any provider id from the table (`typesafe` by default, including `custom`).
+- `--key-env <NAME>` names a different environment variable for the key instead of the preset's default (`JEV_API_KEY`, `OPENCODE_GO_API_KEY_2`, or `JEV_CUSTOM_API_KEY`). Without that variable, the script does nothing.
+- `--endpoint <URL>` and `--model <ID>` are required when using `--provider custom`.
+- `--yes` confirms sending any dataset outside the public example under `tests/fixtures/jev-eval/`, because it may hold your own material.
 
 **Replaceable sites.** For `cardReview` and `courseOrganize`, the dataset can carry, per item, what the current model path answered (`model`). The report then compares Jev with it:
 
@@ -302,9 +306,14 @@ node scripts/eval-jev.mjs my-dataset.json --provider opencode-zen-free --feature
 - the agreement;
 - Jev's latency per call and its tokens.
 
-**Your own dataset.** `tests/fixtures/jev-eval/README.md` explains the dataset format and how to build one from a **copy** of your library (`--skeleton`, which needs no key and no network).
+**Your own dataset.** `tests/fixtures/jev-eval/README.md` explains the dataset format and how to build one from a **copy** of your library (`--skeleton <dir> --out <file.json>`, which requires `--out` and needs no key and no network).
 
-`scripts/jev-live-check.mjs` is the separate, tiny live check of the API assumptions. It also takes `--provider`, and it also does nothing without a key.
+`scripts/jev-live-check.mjs` is the separate, tiny live check of the API assumptions. It also does nothing without a key, and accepts:
+
+- `--check-only` runs only the single key check and skips the live `decide` requests.
+- `--provider <id>` picks any provider id from the table (`typesafe` by default, including `custom`).
+- `--key-env <NAME>` overrides the preset's default key environment variable.
+- `--endpoint <URL>` and `--model <ID>` are required with `--provider custom`.
 
 ### Results
 
