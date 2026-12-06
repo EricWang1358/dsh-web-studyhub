@@ -4,6 +4,8 @@ import { mkdtemp, mkdir, readFile, readdir, rm, utimes, writeFile } from "node:f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { StudyService } from "../lib/service.js";
+import { createUploadRegistry } from "../lib/audio-upload.js";
+import { uploadInChunks } from "../ui/upload.js";
 import { resolveWorkspacePath, scanAudioFiles, resolveAudioImportPaths } from "../lib/audio-files.js";
 import { MAX_AUDIO_BYTES } from "../lib/audio-file.js";
 import { domainTool } from "../lib/runtime/tools.js";
@@ -141,4 +143,122 @@ test("a path from the conversation may be quoted, @-mentioned or relative to the
   assert.equal(resolveWorkspacePath(cwd, 42), 42);
   assert.deepEqual(resolveAudioImportPaths(cwd, { files: [{ path: '@B.wav' }, { uploadId: 'upload-A' }, { path: '"A.wav"' }], courses: [] }),
     { files: [{ path: join(cwd, 'B.wav') }, { uploadId: 'upload-A' }, { path: join(cwd, 'A.wav') }], courses: [] });
+});
+
+test("appendUpload handles idempotent retries of the last chunk without duplicating bytes and fails closed on mismatches", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "audio-upload-idem-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const uploads = new Map();
+  const registry = createUploadRegistry(uploads);
+
+  const chunk0 = Buffer.from("chunk-zero-payload-0123456789");
+  const chunk1 = Buffer.from("chunk-one-payload-abcdefghij");
+  const chunk2 = Buffer.from("chunk-two-final-xyz");
+  const full = Buffer.concat([chunk0, chunk1, chunk2]);
+
+  const { uploadId } = await registry.startUpload(dir, { name: "retry-idem.mp3", size: full.length });
+  const entry = uploads.get(uploadId);
+
+  // Commit chunk 0, then retry chunk 0 idempotently.
+  assert.deepEqual(await registry.appendUpload(dir, { uploadId, offset: 0, data: chunk0.toString("base64") }), { received: chunk0.length });
+  entry.updatedAt = 1;
+  assert.deepEqual(await registry.appendUpload(dir, { uploadId, offset: 0, data: chunk0.toString("base64") }), { received: chunk0.length });
+  assert.ok(entry.updatedAt > 1, "idempotent retry refreshes upload touch timestamp");
+  assert.equal(entry.lastChunk.length, chunk0.length);
+  assert.equal("bytes" in entry.lastChunk || "buffer" in entry.lastChunk, false, "no raw chunk Buffer retained in memory");
+
+  // Fail closed on same offset with different bytes (SHA-256 mismatch, same length).
+  const alteredChunk0 = Buffer.from(chunk0);
+  alteredChunk0[0] ^= 0xff;
+  await assert.rejects(
+    registry.appendUpload(dir, { uploadId, offset: 0, data: alteredChunk0.toString("base64") }),
+    /顺序不对/,
+  );
+  // Fail closed on same offset with wrong length (prefix) or empty chunk.
+  await assert.rejects(
+    registry.appendUpload(dir, { uploadId, offset: 0, data: chunk0.subarray(0, 5).toString("base64") }),
+    /顺序不对/,
+  );
+  await assert.rejects(
+    registry.appendUpload(dir, { uploadId, offset: 0, data: "" }),
+    /顺序不对/,
+  );
+  // Fail closed on future offset.
+  await assert.rejects(
+    registry.appendUpload(dir, { uploadId, offset: chunk0.length + 10, data: chunk1.toString("base64") }),
+    /顺序不对/,
+  );
+
+  // Commit chunk 1, then verify stale older offset (chunk 0) fails closed.
+  assert.deepEqual(
+    await registry.appendUpload(dir, { uploadId, offset: chunk0.length, data: chunk1.toString("base64") }),
+    { received: chunk0.length + chunk1.length },
+  );
+  await assert.rejects(
+    registry.appendUpload(dir, { uploadId, offset: 0, data: chunk0.toString("base64") }),
+    /顺序不对/,
+  );
+
+  // Concurrent duplicate retries of chunk 2 serialize without duplicating bytes on disk.
+  const offset2 = chunk0.length + chunk1.length;
+  const [r1, r2] = await Promise.all([
+    registry.appendUpload(dir, { uploadId, offset: offset2, data: chunk2.toString("base64") }),
+    registry.appendUpload(dir, { uploadId, offset: offset2, data: chunk2.toString("base64") }),
+  ]);
+  assert.deepEqual(r1, { received: full.length });
+  assert.deepEqual(r2, { received: full.length });
+
+  // Finish upload (also idempotent if finish response dropped).
+  assert.equal(registry.finishUpload(dir, uploadId).size, full.length);
+  assert.equal(registry.finishUpload(dir, uploadId).size, full.length);
+
+  // Retry after completion still fails closed.
+  await assert.rejects(
+    registry.appendUpload(dir, { uploadId, offset: offset2, data: chunk2.toString("base64") }),
+    /已经上传完成/,
+  );
+
+  const stored = await readFile(join(dir, "audio-uploads", uploadId, "retry-idem.mp3"));
+  assert.ok(stored.equals(full), "assembled file matches original bytes exactly without duplication");
+});
+
+test("uploadInChunks + StudyService end-to-end survives dropped responses after server commits chunk and finish", async (t) => {
+  const { root, service } = await fixture(t);
+  const blob = {
+    name: "weak-wifi.mp3",
+    size: mp3.length,
+    slice: (from, to) => ({ arrayBuffer: async () => mp3.subarray(from, to) }),
+  };
+
+  let droppedChunk = false;
+  let droppedFinish = false;
+  const actions = [];
+  const flakyCall = async (action, args) => {
+    actions.push(action);
+    const result = await service.call(action, args);
+    // Simulate server committing chunk #2 (offset 20000) and finish on disk, then response dropping in transit.
+    if (action === "audio.upload.chunk" && args.offset === 20_000 && !droppedChunk) {
+      droppedChunk = true;
+      throw new TypeError("Failed to fetch");
+    }
+    if (action === "audio.upload.finish" && !droppedFinish) {
+      droppedFinish = true;
+      throw new DOMException("The operation was aborted due to timeout", "TimeoutError");
+    }
+    return result;
+  };
+
+  const uploadId = await uploadInChunks(flakyCall, "audio", blob, {
+    maxChunkBytes: 20_000,
+    sleep: async () => {},
+  });
+
+  assert.equal(droppedChunk, true);
+  assert.equal(droppedFinish, true);
+  assert.ok(!actions.includes("audio.upload.cancel"), "upload recovered without cancelling");
+  assert.equal(actions.filter((a) => a === "audio.upload.chunk").length, Math.ceil(mp3.length / 20_000) + 1);
+  assert.equal(actions.filter((a) => a === "audio.upload.finish").length, 2);
+
+  const stored = await readFile(join(root, "audio-uploads", uploadId, "weak-wifi.mp3"));
+  assert.ok(stored.equals(mp3), "file on disk is byte-exact after server-commit response drop and client retry");
 });
