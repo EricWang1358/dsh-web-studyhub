@@ -2,7 +2,7 @@
 
 > **状态**：纯设计方案已收敛定稿，待 owner 批准进入下周施工（2026-12-06）。**零产品代码与业务测试改动**。
 > **关联设计方案 Issue**：`#2177`（含 10 轮跨部门对抗迭代 + 红队 100 分独立量化盲审 **94.5 / 100 PASS**，全部 5 个子项得分率 93.3%–96.0%，0 未决 Blocker）。
-> **代码基线**：`origin/main` @ `df853c824`（`perf: optimize first-load critical path (#2000) (#2176)`）。
+> **代码基线**：`origin/main` @ `2aa970b13`（在 `df853c824` 基础上已合入 `#2178`、`#2182`、`#2183`、`#2184`、`#2185`、`#2188`、`#2189`、`#2191`：含 `lib/store.js` fail-closed 恢复点保护、`verify.yml` fast-route 护栏及 `atomic-json` 损坏文件 fail-closed 标准）。
 
 ---
 
@@ -13,7 +13,7 @@
 本计划遵循 **「市场与开源调研 → 全链路源码测绘 → 双轨解耦架构 → 算法实验与调参体系 → Runtime 前置重构 → UX 全链路与三端交互 → 反石山/安全隐私与极端失效演练 → 下周分阶段 PR 蓝图」** 的科研立项闭环，严守三条工程红线：
 
 1. **默认模式零回退红线**：现有「极速文字（默认）」保持 **0 额外模型调用、0 额外费用、0 延迟回退、0 首屏 JS 增量、0 `page.text` 字节变化**，并通过统一策略层无损兼容既有 `#2080` 纯图 PPTX 兜底通道（`[C31]`）。
-2. **反石山与 CI 护栏红线**：严禁向 `lib/generation.js` (1186L)、`lib/batch.js` (880L)、`lib/store.js` (982L)、`lib/converted-document.js` (653L)、`lib/contexts/materials/operations.js` (789L) 及 Web/TUI 巨型视图塞入 `if (mode === 'luxury')` 分支；严格遵守 `tests/lib-top-level.test.mjs`（`MAX_TOP_LEVEL_LIB_FILES === 422`，零新增 `lib/*.js` 顶层文件）、`tests/architecture-boundaries.test.mjs`（`lib/jobs/**` 12 文件 `KERNEL_REACHES` 白名单）及零原生 C++ 图像依赖（拒绝 `sharp` / `@napi-rs/canvas`）。
+2. **反石山与 CI 护栏红线**：严禁向 `lib/generation.js` (1186L)、`lib/batch.js` (880L)、`lib/store.js` (983L)、`lib/converted-document.js` (653L)、`lib/contexts/materials/operations.js` (789L) 及 Web/TUI 巨型视图塞入 `if (mode === 'luxury')` 分支；严格遵守 `tests/lib-top-level.test.mjs`（`MAX_TOP_LEVEL_LIB_FILES === 422`，零新增 `lib/*.js` 顶层文件）、`tests/architecture-boundaries.test.mjs`（`lib/jobs/**` 12 文件 `KERNEL_REACHES` 白名单）及零原生 C++ 图像依赖（拒绝 `sharp` / `@napi-rs/canvas`）。
 3. **版本回滚与安全红线（`[C38]`/`[C22]`）**：不抬升 `lib/store.js` `LATEST_VERSION = 5`、不破坏 `RUNTIME_CONTRACT_VERSION = 2` 与 `USAGE_FEATURES` 封闭白名单、不污染 `backup.attachments`，确保开启奢侈模式后回滚到 `v5.6.5` 零崩溃、零坏卡。
 
 ---
