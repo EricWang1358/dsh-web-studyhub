@@ -1,7 +1,7 @@
 # 04 · 架构与 Runtime 部：双轨抽象、前置重构契约、反石山防线与极端失效演练
 
 > 返回主索引：[2026-12-06-feat-luxury-image-recognition-plan.md](../2026-12-06-feat-luxury-image-recognition-plan.md)
-> 对应 `#2177` Rounds 2, 5, 6, 9, 13 收敛结论（基线 `origin/main` @ `2aa970b13`）
+> 对应 `#2177` Rounds 2, 5, 6, 9, 13–14 收敛结论（基线 `origin/main` @ `2aa970b13`）
 
 ---
 
@@ -67,13 +67,14 @@
      revision: string;
      page: number;
      assetSha256: string;        // /^[a-f0-9]{64}$/
-     archetype: 'directed_graph' | 'chart_plot' | 'table_matrix' | 'formula_derivation' | 'spatial_schematic';
+     archetype: VisionArchetype; // 复用 02 §2.2 单源 lib/vision/schema.js: 'flowchart'|'sequence'|'state'|'chart_plot'|'table_bit_layout'|'formula'|'spatial_schematic'
      irDigest: string;           // 匹配有效 IR 摘要；与当前 effectiveIr 摘要不等时点亮「依据图已更新」
      assertionIds?: string[];
      assertionQuote?: string;
-     regionBbox?: [number, number, number, number]; // [x, y, w, h] in [0, 1]
-     bboxConfidence?: number;    // [0, 1]
-     highlightPath?: string[];   // 有向图节点 ID 路径
+     regionBbox?: NormalizedBbox; // 复用 02 §2.2 { x, y, w, h }（0<=x,y,w,h<=1 && x+w<=1.001 && y+h<=1.001 && 0.01<=w*h<=0.80）
+     bboxConfidence?: number;    // [0, 1]；<0.75 时 UI 默认不叠加高亮框
+     highlightPath?: string;     // 复用 02 §2.2 AssertionItem.highlightPath 可读路径字符串（如 "Candidate --[收到高 Term 心跳]--> Follower"）
+     highlightNodeIds?: string[]; // 可选结构化有向图节点 ID 列表（供程序化拓扑校验）
      caption?: string;
    }
 
@@ -211,7 +212,7 @@ export interface FigureRerunInput {
   page: number;
   figureId: string;
   idempotencyKey?: string;    // 服务端强制归一为 `${root}:${documentId}:${revision}:${figureId}`
-  userHint?: string;          // <= 400 字符用户纠偏提示（视作不可信输入隔离）
+  userHint?: string;          // <= 200 字符用户纠偏提示（与 03 §4.3 弹窗输入上限严格对齐，视作不可信输入隔离）
   modelOverride?: string;
   preserveUserOverride?: boolean; // 默认 false；后台批量重跑时为 true 绝不抹除已保存 userOverride
 }
