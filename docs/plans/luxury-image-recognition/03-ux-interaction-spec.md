@@ -126,18 +126,24 @@
 - **暗色主题透明图与高对比度 CSS 规范（严格对齐 `ui/tokens.css:50,55,153,224` 与 `tests/ui-guardrails.test.mjs:31-66`）**：
   - 严禁使用不存在的虚构 token；统一使用 `ui/tokens.css` 已有真实变量 **`var(--pdf-page)`**（`L55` `#fff` 全主题图纸底色）、**`var(--paper)`**（`L50/L153`）、**`var(--paper-ink)`**（`L51`）、**`var(--warn)`**（`L45/L149`）、**`var(--warn-mark)`**（`L224`）及 **`var(--touch-target)`**（`L98` `44px`）；
   - 缩略图容器与 `FigureLightbox` 默认铺设 `[data-paper="light"]`（`var(--pdf-page)` + `[深/浅画布切换]`），防止黑线透明 PNG 在暗色主题隐身（`[C03]`）；
-  - **无障碍与护栏兼容 CSS（`ui/vision/vision.css`）**：
+  - **无障碍与护栏兼容 CSS（`ui/vision/vision.css`，经 `ui/shared.js:13` `useInjectCss(visionCss, 'study-vision')` 按需单实例 `useInsertionEffect` 注入；严守 `tests/css-layers.test.mjs:11-30` 级联层与作用域护栏）**：
     ```css
-    .vision-figure-canvas[data-paper="light"] { background: var(--pdf-page); color: var(--paper-ink); }
-    .vision-figure-canvas[data-paper="surface"] { background: var(--bg-surface); color: var(--text); }
-    .vision-overlay-box { border: 2px dashed var(--warn); background: color-mix(in srgb, var(--warn-mark) 40%, transparent); }
-    .vision-lightbox-touch-btn { min-width: var(--touch-target); min-height: var(--touch-target); }
-    @media (forced-colors: active) {
-      .vision-overlay-box { border: 2px dashed Highlight !important; background: transparent !important; forced-color-adjust: none; }
-      .vision-figure-canvas { border: 1px solid CanvasText !important; }
-    }
-    @media (prefers-reduced-motion: reduce) {
-      .vision-figure-canvas, .vision-overlay-box, .vision-progress-row { transition: none !important; animation: none !important; }
+    @layer study.reset, study.tokens, study.components, study.features, study.overrides;
+
+    @layer study.features {
+      :is(.study-app, .study-seat) {
+        .vision-figure-canvas[data-paper="light"] { background: var(--pdf-page); color: var(--paper-ink); }
+        .vision-figure-canvas[data-paper="surface"] { background: var(--bg-surface); color: var(--text); }
+        .vision-overlay-box { border: 2px dashed var(--warn); background: color-mix(in srgb, var(--warn-mark) 40%, transparent); }
+        .vision-lightbox-touch-btn { min-width: var(--touch-target); min-height: var(--touch-target); }
+        @media (forced-colors: active) {
+          .vision-overlay-box { border: 2px dashed Highlight !important; background: transparent !important; forced-color-adjust: none; }
+          .vision-figure-canvas { border: 1px solid CanvasText !important; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .vision-figure-canvas, .vision-overlay-box, .vision-progress-row { transition: none !important; animation: none !important; }
+        }
+      }
     }
     ```
     （`!important` 仅位于 `tests/ui-guardrails.test.mjs:31` 明确豁免的 `forced-colors` 与 `prefers-reduced-motion` 块内；同步响应 `[data-motion="reduced"|"off"]`，对齐 `ui/seal-press/palette.js:98`。）
