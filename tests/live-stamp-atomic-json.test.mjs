@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, readdir, rename as fsRename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rename as fsRename, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { packageIntact, readJson, recordPackage, writeJson } from '../lib/live-local-files.js';
@@ -124,6 +124,36 @@ test('recordPackage handles BOM and corrupt array stamps without spread pollutio
     assert.equal(Object.hasOwn(cleaned.packages, '0'), false);
   }
 
+  // 2b. Half-corrupt file entries (null / non-object / bad size / empty or short sha256) return false safely without throwing.
+  const nativeBytes = Buffer.from('native-addon-bytes');
+  await writeFile(join(modules, 'pkg-a', 'addon.node'), nativeBytes);
+  const corruptEntries = [
+    { 'index.js': null },
+    { 'index.js': 'bad' },
+    { 'index.js': { size: -1, sha256: 'a'.repeat(64) } },
+    { 'index.js': { size: 1.5, sha256: 'a'.repeat(64) } },
+    { 'addon.node': { size: nativeBytes.length, sha256: '' } },
+    { 'addon.node': { size: nativeBytes.length, sha256: 'short' } },
+  ];
+  for (const entries of corruptEntries) {
+    assert.equal(
+      await packageIntact({ version: '1.0.0', packages: { 'pkg-a': entries } }, modules, 'pkg-a', '1.0.0'),
+      false,
+      `corrupt entry must return false: ${JSON.stringify(entries)}`,
+    );
+  }
+  // Even if the native path is replaced with a directory so stat() succeeds on its size while hashOf() fails (EISDIR -> ''),
+  // an empty sha256 must never match '' === '' as intact.
+  const lockedDir = join(modules, 'pkg-a', 'locked.node');
+  await mkdir(lockedDir, { recursive: true });
+  const dirSize = (await stat(lockedDir)).size;
+  assert.equal(
+    await packageIntact({ version: '1.0.0', packages: { 'pkg-a': { 'locked.node': { size: dirSize, sha256: '' } } } }, modules, 'pkg-a', '1.0.0'),
+    false,
+    'empty sha256 must never match a failed hashOf() fallback',
+  );
+  await rm(lockedDir, { recursive: true, force: true });
+
   // 3. Atomic replace failure preserves prior valid stamp and leaves zero .tmp files.
   const before = await readFile(stampFile, 'utf8');
   let renameCalled = false;
@@ -147,7 +177,11 @@ test('live-local installer reads BOM stamps without redownloading and heals arra
   const installed = await h.run();
   assert.equal(installed.status, 'complete', JSON.stringify(installed.error));
 
-  // Rewrite both engine and model stamps with a leading UTF-8 BOM.
+  // Rewrite engine package.json with a leading UTF-8 BOM (and refresh its recorded size/hash), then prefix both stamps with UTF-8 BOM.
+  const pkgPath = join(h.layout.enginePath, 'package.json');
+  const pkgRaw = await readFile(pkgPath, 'utf8');
+  await writeFile(pkgPath, `\uFEFF${pkgRaw}`, 'utf8');
+  await recordPackage(h.layout.engineStamp, h.layout.modules, h.fake.pins.engine.name, h.fake.pins.engineVersion);
   const engineRaw = await readFile(h.layout.engineStamp, 'utf8');
   const modelRaw = await readFile(h.layout.stamp, 'utf8');
   await writeFile(h.layout.engineStamp, `\uFEFF${engineRaw}`, 'utf8');
@@ -175,8 +209,10 @@ test('live-local installer reads BOM stamps without redownloading and heals arra
 });
 
 test('live-local installer writes engine and model stamps atomically (both per-pin and post-loop) and preserves prior stamp on ENOSPC', async t => {
+  const initialDshHome = process.env.DSH_HOME;
+
   // A. Engine stage stamp replace failure preserves prior engine/.verified.json and leaves no .tmp.
-  {
+  await t.test('engine stage preserves prior stamp on ENOSPC', async sub => {
     let failEngineStamp = false;
     let targetStamp = '';
     const stampRenames = [];
@@ -187,7 +223,7 @@ test('live-local installer writes engine and model stamps atomically (both per-p
       }
       return fsRename(from, to);
     };
-    const h = await localHarness(t, { rename });
+    const h = await localHarness(sub, { rename });
     targetStamp = h.layout.engineStamp;
     assert.equal((await h.run()).status, 'complete');
     await rm(join(h.layout.nativePath, 'sherpa-onnx.node'));
@@ -200,23 +236,26 @@ test('live-local installer writes engine and model stamps atomically (both per-p
     assert.equal(stampRenames.length, 1, 'engine stamp write must go through atomic rename');
     assert.equal(await readFile(h.layout.engineStamp, 'utf8'), sentinel, 'prior engine stamp must stay intact');
     assert.deepEqual(await listTmpFiles(dirname(h.layout.engineStamp)), []);
-  }
+  });
 
-  // B. Model stage per-pin stamp write failure preserves prior models/.verified.json and leaves no .tmp.
-  {
+  // B. Model stage: fresh install writes stamp once per downloaded pin (no redundant trailing write), and per-pin ENOSPC preserves prior stamp.
+  await t.test('model stage per-pin write avoids redundant trailing fsync and preserves prior stamp on ENOSPC', async sub => {
     let failModelStamp = false;
     let targetStamp = '';
     const stampRenames = [];
     const rename = async (from, to) => {
-      if (failModelStamp && to === targetStamp) {
+      if (to === targetStamp) {
         stampRenames.push({ from, to });
-        throw Object.assign(new Error('no space'), { code: 'ENOSPC' });
+        if (failModelStamp) throw Object.assign(new Error('no space'), { code: 'ENOSPC' });
       }
       return fsRename(from, to);
     };
-    const h = await localHarness(t, { rename });
+    const h = await localHarness(sub, { rename });
     targetStamp = h.layout.stamp;
     assert.equal((await h.run()).status, 'complete');
+    assert.equal(stampRenames.length, h.fake.pins.model.length, 'fresh install should write model stamp once per downloaded pin without a redundant trailing write');
+
+    stampRenames.length = 0;
     await rm(join(h.layout.modelDir, h.fake.pins.model[0].name));
     const sentinel = `${JSON.stringify({ prior: 'preserved-per-pin' }, null, 2)}\n`;
     await writeFile(h.layout.stamp, sentinel, 'utf8');
@@ -227,10 +266,10 @@ test('live-local installer writes engine and model stamps atomically (both per-p
     assert.equal(stampRenames.length, 1, 'per-pin model stamp write must go through atomic rename');
     assert.equal(await readFile(h.layout.stamp, 'utf8'), sentinel, 'prior model stamp must stay intact on per-pin write failure');
     assert.deepEqual(await listTmpFiles(h.layout.modelDir), []);
-  }
+  });
 
   // C. Model stage post-loop stamp write (when every model file is already verified on disk) also uses atomic writeJson.
-  {
+  await t.test('model stage post-loop heal writes atomically and preserves prior stamp on ENOSPC', async sub => {
     let failPostLoopStamp = false;
     let targetStamp = '';
     const stampRenames = [];
@@ -241,7 +280,7 @@ test('live-local installer writes engine and model stamps atomically (both per-p
       }
       return fsRename(from, to);
     };
-    const h = await localHarness(t, { rename });
+    const h = await localHarness(sub, { rename });
     targetStamp = h.layout.stamp;
     assert.equal((await h.run()).status, 'complete');
     // Replace stamp with a valid sentinel missing the model keys while model files remain intact on disk:
@@ -255,7 +294,9 @@ test('live-local installer writes engine and model stamps atomically (both per-p
     assert.equal(stampRenames.length, 1, 'post-loop model stamp write must go through atomic rename');
     assert.equal(await readFile(h.layout.stamp, 'utf8'), sentinel, 'prior model stamp must stay intact on post-loop write failure');
     assert.deepEqual(await listTmpFiles(h.layout.modelDir), []);
-  }
+  });
+
+  assert.equal(process.env.DSH_HOME, initialDshHome, 'subtests must restore DSH_HOME without FIFO leakage');
 });
 
 test('live-loopback installer reads BOM stamps, rejects array stamps, and writes bin/.verified.json atomically', async t => {
