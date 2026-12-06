@@ -51,6 +51,7 @@ import ReadingSections from './reader/ReadingSections.jsx';
 import { renderReaderMarkdown } from './reader/markdown.js';
 import { copyText, pickFormula } from './reader/formula.js';
 import { useReaderSettings } from './reader/useReaderSettings.js';
+import { useReaderOverlay } from './reader/useReaderOverlay.js';
 import { useReadingPosition, scrollToNode, anchorScroll, cancelAnchorScroll, scrollerScale, targetRect } from './reader/useReadingPosition.js';
 import { lastReadKey } from './reader/last-read.js';
 import { useLastReadOpening, useKeepLastRead, useKeepLastView } from './reader/useLastRead.js';
@@ -218,11 +219,10 @@ function DocumentReader({ source, quote, call, data, host, onOpenCard, onOpenDec
   const [settings, updateSettings, resetSettings] = useReaderSettings();
   // 阅读 / 批注: in 批注 the answers of the learning panel are kept with their passage, and the annotated passages are marked like the linked ones.
   const [annotationMode, setAnnotationMode] = useState(loadAnnotationMode), [kept, setKept] = useState({ items: [], stale: [] }), [keptReload, setKeptReload] = useState(0);
-  const [overlay, setOverlay] = useState(null);
   const [finding, setFinding] = useState(false), [query, setQuery] = useState(''), [caseSensitive, setCaseSensitive] = useState(false), [total, setTotal] = useState(0), [match, setMatch] = useState(0);
   const [returnSpot, setReturnSpot] = useState(null), pendingReturn = useRef(null), restoreScroll = useRef(null);
   const [headings, setHeadings] = useState([]);
-  const [aiOutline, setAiOutline] = useState(null), [aiItems, setAiItems] = useState([]), [emptyOpen, setEmptyOpen] = useState(false);
+  const [aiOutline, setAiOutline] = useState(null), [aiItems, setAiItems] = useState([]);
   const [pdfPage, setPdfPage] = useState(() => source.document?.page || source.selection?.page || 1), [pdfView, setPdfView] = useState({ zoom: 1, native: false });
   const [attaching, setAttaching] = useState(null), [reload, setReload] = useState(0), attachTarget = useRef(null); // 补全原文件 (OriginalFile.jsx)
   const [syncedTarget, setSyncedTarget] = useState(null), [syncingOriginal, setSyncingOriginal] = useState(false);
@@ -500,21 +500,15 @@ function DocumentReader({ source, quote, call, data, host, onOpenCard, onOpenDec
     else if (chaptered && !sections.some(section => section.id === item.id) && chapter.goTo({ sectionId: item.id, page: item.page })) { /* its chapter opens and scrolls to it */ }
     else if (item.range && item.tagged === false) scrollToNode(scroller.current, item.range);
     else jump(item.id);
-    if (narrow) setOverlay(null);
+    if (narrow) closeOverlay({ restoreFocus: false });
   };
   const assistTarget = useMemo(() => document ? { documentId: document.documentId || document.id, sourceId: source.id, revision: document.revision, legacy: !!document.legacy } : null, [document, source.id]);
 
-  useEffect(() => { setOverlay(null); }, [narrow]);
   // The panel is also there when no headings were found, so "让 AI 帮你" can be asked for (it then opens only on request).
   const canOutline = outline.length > 0 || (!!assistTarget && view !== 'original' && !loading && !!call);
-  const outlineOn = canOutline && (narrow ? overlay === 'outline' : outline.length > 0 ? settings.outline : emptyOpen);
+  const { outlineOn, toolsOn, hasOverlay, toggle, setToolsOpen, closeOverlay, onOverlayKeyDown, outlinePanelRef, toolsPanelRef, outlineTriggerRef, moreTriggerRef, outlineTriggerProps, toolsDialogProps } = useReaderOverlay({ narrow, canOutline, hasOutline: outline.length > 0, localMode, settings, updateSettings, outlineId });
   // The snapshot already knows how many page sources were retained. Only those become outline entries, even if the original had more pages.
   const reserveOutline = loading && !document && !outlineOn && !narrow && settings.outline && paged && documentItem?.sourceIds.length > 1;
-  const toolsOn = !localMode && (narrow ? overlay === 'tools' : settings.tools);
-  const toggle = panel => narrow ? setOverlay(current => current === panel ? null : panel)
-    : panel === 'outline' && outline.length === 0 ? setEmptyOpen(open => !open) : updateSettings({ [panel]: !settings[panel] });
-  // The learning panel slides over the text on a narrow reader and sits beside it otherwise (the browser's scroll anchoring keeps the reading place as the text narrows).
-  const openTools = () => { if (narrow) setOverlay('tools'); else if (!settings.tools) updateSettings({ tools: true }); };
 
   const select = () => {
     // 原始 PDF draws the page in a frame whose selection never reaches here: the panel asks about the page (pageScope), not a selection.
@@ -522,7 +516,7 @@ function DocumentReader({ source, quote, call, data, host, onOpenCard, onOpenDec
     const value = captureSelection(body.current);
     if (!value) return;
     setCapture(value);
-    if (!narrow) openTools();
+    if (!narrow) setToolsOpen();
   };
   // A click on a formula selects it whole, so one click asks about one formula (on click: the browser has collapsed any selection it was in).
   const pick = event => { if (pickFormula(window.getSelection(), event.target)) select(); };
@@ -575,7 +569,7 @@ function DocumentReader({ source, quote, call, data, host, onOpenCard, onOpenDec
   // 本节题目 (#1013): 做这几页的题 › 在这里做 hands its range to the panel, which starts the round beside the text; 错题 n opens the 错题 panel.
   // Both requests are used once: the panel that takes one clears it (it is drawn again after 原始 PDF, and must not start the round again).
   const [practiceRequest, setPracticeRequest] = useState(null), [wrongRequest, setWrongRequest] = useState(false);
-  const practiseHere = option => { loop.setOpen(false); openTools(); setPracticeRequest({ option }); };
+  const practiseHere = option => { loop.setOpen(false); setToolsOpen(); setPracticeRequest({ option }); };
   const showNotes = () => {
     annotation.onMode('annotate');
     requestAnimationFrame(() => root.current?.querySelector('.reader-links')?.scrollIntoView?.({ block: 'nearest' }));
@@ -593,7 +587,7 @@ function DocumentReader({ source, quote, call, data, host, onOpenCard, onOpenDec
     armReturnCheck();
     if (chaptered && !sections.some(section => section.sourceId === target.id)) chapter.goTo({ sourceId: target.id });
     setSeekGoal({ sourceId: target.id, quote: cited || '' });
-    if (narrow) setOverlay(null);
+    if (narrow) closeOverlay({ restoreFocus: false });
     return true;
   };
   // `seek` (the 对照栏, #1012): a one-shot request from outside to show a place of this material, used once the text is there; a place this reader does not
@@ -619,7 +613,7 @@ function DocumentReader({ source, quote, call, data, host, onOpenCard, onOpenDec
     if (view === 'original') setMode('read'); // a kept passage is shown where it can be selected
     setCapture(previous => previous?.sourceId === at.sourceId && previous?.start === at.start && previous?.end === at.end ? previous
       : { quote: at.quote, prefix: at.prefix || '', suffix: at.suffix || '', sourceId: at.sourceId, start: at.start, end: at.end, ...(at.page ? { page: at.page } : {}) });
-    openTools();
+    setToolsOpen();
   };
   openAnnotationRef.current = selection => {
     const sel = selection?.selection || selection;
@@ -636,7 +630,7 @@ function DocumentReader({ source, quote, call, data, host, onOpenCard, onOpenDec
     setFocusedKey(group.key);
     const note = group.links.find(link => link.kind === 'annotation');
     if (note) openAnnotation(note);
-    else openTools();
+    else setToolsOpen();
   };
   // A 词解 shows its answer in a card while the pointer is on its line (marks/ExplainCard.jsx), not in hover text.
   const [explainShown, setExplainShown] = useState(null);
@@ -771,6 +765,7 @@ function DocumentReader({ source, quote, call, data, host, onOpenCard, onOpenDec
     detail: elsewhereCount(hit.first.page, hit.count, slides), onGo: () => findIn(hit.at, 'first') })),
   [findHits, chapter.index, chapter.chapters, slides, language]); // eslint-disable-line react-hooks/exhaustive-deps
   const openFind = () => {
+    if (narrow) closeOverlay({ restoreFocus: false });
     const selected = window.getSelection?.()?.toString().trim();
     if (selected && selected.length <= 80 && !selected.includes('\n')) setQuery(selected);
     setFinding(true);
@@ -785,16 +780,16 @@ function DocumentReader({ source, quote, call, data, host, onOpenCard, onOpenDec
     else if (stop) { armReturnCheck(); setMatch(stop.match); }
   };
   const onKeyDown = event => {
+    if (onOverlayKeyDown(event)) return;
     // A round of 本节题目 answers with its own keys (1–4, Enter, P…): only Esc is the reader's there.
     if (event.key !== 'Escape' && event.target.closest?.('[data-inline-run]')) return;
     if (reread?.onDone && event.altKey && !event.ctrlKey && !event.metaKey && event.key === 'Enter') { event.preventDefault(); reread.onDone(); return; }
     if (returnSpot && view !== 'original' && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && event.key === 'ArrowLeft') { event.preventDefault(); jumpBack(); return; }
     if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'f' && view !== 'original') { event.preventDefault(); openFind(); }
-    else if (event.key === 'Escape' && overlay) { event.preventDefault(); event.stopPropagation(); setOverlay(null); }
-    else if (!localMode && onPracticePages && view !== 'original' && event.key.toLowerCase() === 'p' && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey
+    else if (!hasOverlay && !localMode && onPracticePages && view !== 'original' && event.key.toLowerCase() === 'p' && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey
       && !event.target.closest?.('input,textarea,select,[contenteditable]')) { event.preventDefault(); loop.setOpen(!loop.open); }
     // [ / ]: the chapter before / after (reader/chapter-reads.js chapterStep), from the text views.
-    else if (chaptered && view !== 'original' && chapterStep(event)) {
+    else if (!(narrow && outlineOn) && chaptered && view !== 'original' && chapterStep(event)) {
       const target = chapterStep(event) < 0 ? chapter.around.previous : chapter.around.next;
       if (target) { event.preventDefault(); chapter.goTo({ chapterId: target.id }); }
     }
@@ -1038,8 +1033,8 @@ function DocumentReader({ source, quote, call, data, host, onOpenCard, onOpenDec
     <div className="reader-toolbar">
       <div className="reader-toolbar__group">
         {onBack && <Button size="sm" variant="secondary" icon="arrow-left" className="reader-back-to-question" onClick={onBack}>{backLabel}</Button>}
-        {canOutline && <IconButton size="sm" icon="list" className="reader-toolbar__icon-btn" label={ui('目录')} aria-pressed={outlineOn} aria-controls={outlineOn ? outlineId : undefined}
-          onClick={() => toggle('outline')} />}
+        {canOutline && <IconButton ref={outlineTriggerRef} size="sm" icon="list" className="reader-toolbar__icon-btn" label={ui('目录')} {...outlineTriggerProps}
+          onClick={() => toggle('outline', outlineTriggerRef.current)} />}
         {/* While the material opens, 目录's place is held (hidden, not offered), so the toolbar does not grow or move when 目录 comes with the material. */}
         {!canOutline && loading && <IconButton size="sm" icon="list" className="reader-toolbar__icon-btn" label={ui('目录')} data-reserved="" aria-hidden="true" tabIndex={-1} disabled />}
       </div>
@@ -1068,7 +1063,7 @@ function DocumentReader({ source, quote, call, data, host, onOpenCard, onOpenDec
         {/* 文字 | 原始 PDF (#1001): for a PDF whose original file is here; in a narrow reader the views stay in 更多 only, so the toolbar keeps one row. */}
         {canOriginal && !compact && <SegmentedControl size="xs" className="reader-view-switch" itemClassName="reader-view-switch__item" data-tour="reader-view-switch" label={ui('显示方式')} value={view === 'original' ? 'original' : 'text'}
           onChange={value => chooseView(value === 'original' ? 'original' : textView)} options={[{ value: 'text', label: ui('文字') }, { value: 'original', label: ui('原始 PDF') }]} />}
-        <ReaderMore items={menu} attention={(!!capture && !toolsOn) || marks.moreItems.length > 0} />
+        <ReaderMore items={menu} triggerRef={moreTriggerRef} attention={(!!capture && !toolsOn) || marks.moreItems.length > 0} />
       </div>
     </div>
     {view !== 'original' && <div className="reader-progress" aria-hidden="true"><span ref={progressBarRef} style={{ transform: `scaleX(${position.progress})` }} /></div>}
@@ -1085,11 +1080,11 @@ function DocumentReader({ source, quote, call, data, host, onOpenCard, onOpenDec
         onDismissAnnotation={dismissStaleAnnotation} onDismissMark={marks.dismissStaleMark} onClearMarks={marks.clearStaleMarks} />}
     </div>
     <div className="reader-layout" data-outline={outlineOn ? 'on' : 'off'} data-tools={toolsOn ? 'on' : 'off'}>
-      {narrow && (outlineOn || toolsOn) && <Button variant="surface" className="reader-scrim" aria-label={ui('关闭面板')} onClick={() => setOverlay(null)} />}
+      {hasOverlay && <div className="reader-scrim" aria-hidden="true" onClick={() => closeOverlay()} />}
       {reserveOutline && <div className="reader-outline" aria-hidden="true" />}
       {/* 正在打开资料… floats at the bottom of the layout instead of taking a line above the text: when the material comes, nothing on screen moves up. */}
       {loading && <LoadingState className="reader-loading" label={ui('正在打开资料…')} />}
-      {outlineOn && <OutlinePanel id={outlineId} data-tour="reader-outline" items={outline} activeId={activeId} labelOf={itemLabel} onJump={jumpTo} meters={meters} upgradedIds={loop.upgradedIds} reads={outlineReads}
+      {outlineOn && <OutlinePanel ref={outlinePanelRef} modal={narrow} id={outlineId} data-tour="reader-outline" items={outline} activeId={activeId} labelOf={itemLabel} onJump={jumpTo} meters={meters} upgradedIds={loop.upgradedIds} reads={outlineReads}
         coverage={!localMode && view !== 'original' && loop.coverage?.cards > 0 ? loop.outlineCoverage : null} coverageTotals={loop.coverage}
         coverageAction={!localMode && data && canQueueGenerate && offersDocumentTopUp({ item: documentItem, coverage: loop.coverage, hasTopUpTarget: loop.hasTopUpTarget, jobs: data.jobs, modelReady: modelReadiness(data).ready })
           ? <DocumentTopUp item={documentItem} revision={data.revision} placement="bottom-start" block /> : null}
@@ -1127,7 +1122,7 @@ function DocumentReader({ source, quote, call, data, host, onOpenCard, onOpenDec
           </nav>}
         </div>
       </div>
-      {!localMode && <aside className="study-document-side reader-tools" data-tour="source-tools" id={toolsId} aria-label={ui('学习工具')} hidden={!toolsOn}>
+      {!localMode && <aside ref={toolsPanelRef} className="study-document-side reader-tools" data-tour="source-tools" id={toolsId} aria-label={ui('学习工具')} hidden={!toolsOn} {...toolsDialogProps}>
         {inlinePractice && view !== 'original' && <SectionPractice loop={loop} outline={outline} title={here ? [itemLabel(here), here.title].filter(Boolean).join(' · ') : ''}
           chapterName={chapter.current ? chapterTitle(chapter.current) : ''} unit={unit}
           inline={inlinePractice} version={data?.revision} visible={toolsOn} request={practiceRequest} onRequested={() => setPracticeRequest(null)}
