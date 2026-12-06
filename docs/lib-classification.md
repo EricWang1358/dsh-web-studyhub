@@ -118,7 +118,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/stage-effort.js`: 1 ui file; context generation; 3 other lib files
 - `lib/stage-usage.js`: 1 ui file; context generation; 2 other lib files
 - `lib/study-image-markdown.js`: 1 ui file; contexts authoring, notes; 3 other lib files
-- `lib/study-image-policy.js`: 2 ui files; 3 other lib files
+- `lib/study-image-policy.js`: 2 ui files; 4 other lib files
 - `lib/study-progress.js`: 2 ui files; context study; 5 other lib files
 - `lib/symbolic-proof.js`: 1 ui file
 - `lib/token-usage.js`: 9 ui files; contexts audio, generation, jobs, materials, study; 13 other lib files
@@ -127,9 +127,9 @@ The report moves nothing (#902): it is the data for deciding what could later go
 ## Used by several contexts (74)
 
 - `lib/assessment-quality.js`: contexts authoring, generation; 9 other lib files
-- `lib/atomic-json.js`: contexts audio, generation, library; 37 other lib files
+- `lib/atomic-json.js`: contexts audio, generation, library; 38 other lib files
 - `lib/audio-messages.js`: contexts audio, jobs; 4 other lib files
-- `lib/audio-pool.js`: contexts audio, generation; 6 other lib files
+- `lib/audio-pool.js`: contexts audio, generation; 7 other lib files
 - `lib/audio-settings.js`: contexts audio, generation; 4 other lib files
 - `lib/bank-import.js`: contexts authoring, bank, generation, recording; 1 other lib file
 - `lib/batch.js`: contexts generation, materials; 1 other lib file
@@ -192,7 +192,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/slay.js`: contexts bank, coach, study; 3 other lib files
 - `lib/solution-exposure.js`: contexts authoring, jobs, study; 6 other lib files
 - `lib/source-query.js`: contexts bank, library
-- `lib/store-lock.js`: contexts generation, library, materials, study, system; 7 other lib files
+- `lib/store-lock.js`: contexts generation, library, materials, study, system; 8 other lib files
 - `lib/study-state.js`: contexts authoring, library, recording, study; 3 other lib files
 - `lib/teaching.js`: contexts library, study; 1 other lib file
 - `lib/token-estimate.js`: contexts generation, library, materials; 5 other lib files
