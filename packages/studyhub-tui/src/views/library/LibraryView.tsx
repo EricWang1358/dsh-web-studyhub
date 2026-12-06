@@ -16,6 +16,7 @@ import { ClickableBox } from '../../components/mouse.js';
 import { saveTuiPreferences } from '../../host/tui-prefs.js';
 import { useTheme } from '../../theme/tokens.js';
 import { displayWidth, padDisplay, truncateDisplay } from '../../render/cjk.js';
+import { glyph } from '../../render/glyphs.js';
 import { currentCourse, deckDueCount, dueToday } from '../../shell/data.js';
 import {
   matchesCourse,
@@ -745,6 +746,8 @@ export const LibraryView: React.FC<ViewProps> = memo(function LibraryView({
     (deck: DeckItem, ctx: VirtualListRenderContext) => {
       const ell = asciiMode ? '...' : '…';
       const sep = asciiMode ? '|' : '·';
+      const activeSel = ctx.selected && ctx.focused;
+      const cursor = activeSel ? `${glyph('cursor', asciiMode)} ` : '  ';
       const st = deckStats(deck, progressMap);
       const titleRaw = String(deck.title ?? deck.name ?? deck.id);
       const showCoursePill = Boolean(deck.course) && ctx.width >= 52 && course == null;
@@ -753,17 +756,18 @@ export const LibraryView: React.FC<ViewProps> = memo(function LibraryView({
       const statsStr = ` ${st.mastery}% ${sep} ${t(lang, '待', 'D')}${st.due}/${t(lang, '新', 'N')}${st.newCount}/${t(lang, '错', 'W')}${st.wrong}`;
       const barW = ctx.width >= 52 ? 8 : 0;
       const barChunk = barW > 0 ? ' ' : '';
-      const titleBudget = Math.max(8, ctx.width - displayWidth(courseTag) - displayWidth(archTag) - displayWidth(statsStr) - barW - barChunk.length);
+      const titleBudget = Math.max(8, ctx.width - displayWidth(cursor) - displayWidth(courseTag) - displayWidth(archTag) - displayWidth(statsStr) - barW - barChunk.length);
       const titleText = padDisplay(truncateDisplay(titleRaw, titleBudget, ell), titleBudget);
-      const fg = ctx.selected ? theme.selectionFg : deck.archived ? theme.dim : theme.text;
+      const fg = activeSel ? theme.selectionFg : deck.archived ? theme.dim : theme.text;
       return (
-        <Text color={fg} bold={ctx.selected}>
+        <Text color={fg} bold={activeSel}>
+          <Text color={activeSel ? theme.selectionFg : theme.dim} bold={activeSel}>{cursor}</Text>
           {titleText}
-          {courseTag ? <Text color={ctx.selected ? theme.selectionFg : theme.accent}>{courseTag}</Text> : null}
-          {archTag ? <Text color={theme.dim}>{archTag}</Text> : null}
+          {courseTag ? <Text color={activeSel ? theme.selectionFg : theme.accent}>{courseTag}</Text> : null}
+          {archTag ? <Text color={activeSel ? theme.selectionFg : theme.dim}>{archTag}</Text> : null}
           {barW > 0 ? ' ' : ''}
           {barW > 0 ? <ProgressBar ratio={st.mastery / 100} width={barW} showPercent={false} /> : null}
-          <Text color={ctx.selected ? theme.selectionFg : st.due > 0 ? theme.warning : theme.muted}>{statsStr}</Text>
+          <Text color={activeSel ? theme.selectionFg : st.due > 0 ? theme.warning : theme.muted}>{statsStr}</Text>
         </Text>
       );
     },
@@ -773,18 +777,18 @@ export const LibraryView: React.FC<ViewProps> = memo(function LibraryView({
   const renderWorkRow = useCallback(
     (item: WorkEntry, ctx: VirtualListRenderContext) => {
       const ell = asciiMode ? '...' : '…';
+      const activeSel = ctx.selected && ctx.focused;
+      const cursor = activeSel ? `${glyph('cursor', asciiMode)} ` : '  ';
       const tag = item.kind === 'draft' ? t(lang, '[草稿]', '[Draft]') : t(lang, '[失败]', '[Failed]');
-      const meta =
-        item.kind === 'draft'
-          ? ` ${item.count}${t(lang, '题', 'q')}`
-          : ` ${item.status}`;
-      const avail = Math.max(8, ctx.width - displayWidth(tag) - displayWidth(meta) - 1);
+      const meta = item.kind === 'draft' ? ` ${item.count}${t(lang, '题', 'q')}` : ` ${item.status}`;
+      const avail = Math.max(8, ctx.width - displayWidth(cursor) - displayWidth(tag) - displayWidth(meta) - 1);
       const title = padDisplay(truncateDisplay(item.title, avail, ell), avail);
       return (
-        <Text color={ctx.selected ? theme.selectionFg : theme.text} bold={ctx.selected}>
-          <Text color={ctx.selected ? theme.selectionFg : item.kind === 'draft' ? theme.info : theme.error}>{tag} </Text>
+        <Text color={activeSel ? theme.selectionFg : theme.text} bold={activeSel}>
+          <Text color={activeSel ? theme.selectionFg : theme.dim} bold={activeSel}>{cursor}</Text>
+          <Text color={activeSel ? theme.selectionFg : item.kind === 'draft' ? theme.info : theme.error}>{tag} </Text>
           {title}
-          <Text color={ctx.selected ? theme.selectionFg : theme.muted}>{meta}</Text>
+          <Text color={activeSel ? theme.selectionFg : theme.muted}>{meta}</Text>
         </Text>
       );
     },
@@ -897,7 +901,7 @@ export const LibraryView: React.FC<ViewProps> = memo(function LibraryView({
             title={selectedWork.kind === 'draft' ? t(lang, '草稿详情', 'Draft Detail') : t(lang, '异常任务详情', 'Failed Job Detail')}
             icon={selectedWork.kind === 'draft' ? (asciiMode ? '+' : '✦') : (asciiMode ? '!' : '▲')}
             tone={selectedWork.kind === 'draft' ? 'info' : 'error'}
-            focused
+            focused={false}
             width={size.width}
             height={size.height}
           >
@@ -952,7 +956,7 @@ export const LibraryView: React.FC<ViewProps> = memo(function LibraryView({
           title={String(selectedDeck.title ?? selectedDeck.name ?? selectedDeck.id)}
           icon={asciiMode ? '#' : '▤'}
           subtitle={formatDateShort(st.lastStudied, lang)}
-          focused={focusSection === 'decks'}
+          focused={false}
           width={size.width}
           height={size.height}
         >
@@ -1030,7 +1034,7 @@ export const LibraryView: React.FC<ViewProps> = memo(function LibraryView({
                       onClick={() => handleTodayHubClick(hub.id)}
                     >
                       <Text>
-                        <Text color={hub.tone === 'warning' ? theme.warning : hub.tone === 'error' ? theme.error : hub.tone === 'primary' ? theme.primary : theme.accent} bold>
+                        <Text color={theme.primary} bold>
                           {`[${hub.key}]`}
                         </Text>
                         <Text color={theme.text}>{` ${hub.label}`}</Text>
@@ -1048,103 +1052,41 @@ export const LibraryView: React.FC<ViewProps> = memo(function LibraryView({
                 {compactDetail ? (
                   <Box flexDirection="column" flexShrink={0}>
                     <Text wrap={asciiMode ? undefined : 'truncate-end'}>
-                      <Text color={theme.primary} bold>[Enter]</Text>
-                      <Text color={theme.text}> {t(lang, '练习', 'Practice')} </Text>
-                      <Text color={theme.accent} bold>[R]</Text>
-                      <Text color={theme.text}> {t(lang, '配轮', 'Round')} </Text>
-                      <Text color={theme.primary} bold>[p]</Text>
-                      <Text color={theme.text}> {t(lang, '计划', 'Plan')} </Text>
-                      <Text color={theme.ai} bold>[g]</Text>
-                      <Text color={theme.text}> {t(lang, 'AI带学', 'Guided')} </Text>
-                      <Text color={theme.accent} bold>[C]</Text>
-                      <Text color={theme.text}> {t(lang, '课程', 'Course')} </Text>
-                      <Text color={theme.accent} bold>[r]</Text>
-                      <Text color={theme.text}> {t(lang, '继续', 'Resume')}</Text>
+                      <Text color={theme.primary} bold>[Enter]</Text><Text color={theme.text}> {t(lang, '练习', 'Practice')} </Text>
+                      <Text color={theme.primary} bold>[R]</Text><Text color={theme.text}> {t(lang, '配轮', 'Round')} </Text>
+                      <Text color={theme.primary} bold>[p]</Text><Text color={theme.text}> {t(lang, '计划', 'Plan')} </Text>
+                      <Text color={theme.primary} bold>[g]</Text><Text color={theme.text}> {t(lang, 'AI带学', 'Guided')} </Text>
+                      <Text color={theme.primary} bold>[C]</Text><Text color={theme.text}> {t(lang, '课程', 'Course')} </Text>
+                      <Text color={theme.primary} bold>[r]</Text><Text color={theme.text}> {t(lang, '继续', 'Resume')}</Text>
                     </Text>
                     {innerH >= 9 ? (
                       <Text wrap={asciiMode ? undefined : 'truncate-end'}>
-                        <Text color={theme.primary} bold>[o]</Text>
-                        <Text color={theme.text}> {t(lang, '操作', 'Ops')}  </Text>
-                        <Text color={theme.accent} bold>[m]</Text>
-                        <Text color={theme.text}> {t(lang, '卡片', 'Cards')}  </Text>
-                        <Text color={theme.accent} bold>[/]</Text>
-                        <Text color={theme.text}> {t(lang, '排序', 'Order')}  </Text>
-                        <Text color={theme.ai} bold>[v]</Text>
-                        <Text color={theme.text}> {t(lang, '语音', 'Voice')}  </Text>
-                        <Text color={theme.warning} bold>[a]</Text>
-                        <Text color={theme.text}> {t(lang, '归档', 'Arch')}  </Text>
-                        <Text color={theme.error} bold>[d]</Text>
-                        <Text color={theme.text}> {t(lang, '删除', 'Del')}  </Text>
-                        <Text color={theme.success} bold>[s]</Text>
-                        <Text color={theme.text}> {t(lang, '示例', 'Sample')}</Text>
+                        <Text color={theme.primary} bold>[o]</Text><Text color={theme.text}> {t(lang, '操作', 'Ops')}  </Text>
+                        <Text color={theme.primary} bold>[m]</Text><Text color={theme.text}> {t(lang, '卡片', 'Cards')}  </Text>
+                        <Text color={theme.primary} bold>[/]</Text><Text color={theme.text}> {t(lang, '排序', 'Order')}  </Text>
+                        <Text color={theme.primary} bold>[v]</Text><Text color={theme.text}> {t(lang, '语音', 'Voice')}  </Text>
+                        <Text color={theme.primary} bold>[a]</Text><Text color={theme.text}> {t(lang, '归档', 'Arch')}  </Text>
+                        <Text color={theme.primary} bold>[d]</Text><Text color={theme.text}> {t(lang, '删除', 'Del')}  </Text>
+                        <Text color={theme.primary} bold>[s]</Text><Text color={theme.text}> {t(lang, '示例', 'Sample')}</Text>
                       </Text>
                     ) : null}
                   </Box>
                 ) : (
-              <Box flexDirection="column">
-                <Box flexDirection="row" flexWrap="wrap" columnGap={2}>
-                  <Text>
-                    <Text color={theme.primary} bold>[Enter]</Text>
-                    <Text color={theme.text}> {t(lang, '开始练习', 'Start practice')}</Text>
-                  </Text>
-                  <Text>
-                    <Text color={theme.accent} bold>[R]</Text>
-                    <Text color={theme.text}> {t(lang, '定制本轮', 'Configure round')}</Text>
-                  </Text>
-                  <Text>
-                    <Text color={theme.accent} bold>[r]</Text>
-                    <Text color={theme.text}> {t(lang, '继续上次', 'Resume last')}{resumeRunForDeck ? '' : t(lang, ' (新轮)', ' (new)')}</Text>
-                  </Text>
-                </Box>
-                <Box flexDirection="row" flexWrap="wrap" columnGap={2}>
-                  <Text>
-                    <Text color={theme.primary} bold>[p]</Text>
-                    <Text color={theme.text}> {t(lang, '今日计划', 'Daily Plan')}</Text>
-                  </Text>
-                  <Text>
-                    <Text color={theme.ai} bold>[g]</Text>
-                    <Text color={theme.text}> {t(lang, 'AI带学', 'Guided')}</Text>
-                  </Text>
-                  <Text>
-                    <Text color={theme.accent} bold>[C]</Text>
-                    <Text color={theme.text}> {t(lang, '课程设置', 'Course Settings')}</Text>
-                  </Text>
-                </Box>
-                <Box flexDirection="row" flexWrap="wrap" columnGap={2}>
-                  <Text>
-                    <Text color={theme.accent} bold>[m]</Text>
-                    <Text color={theme.text}> {t(lang, '管理题组 / 查看卡片', 'Manage deck / cards')}</Text>
-                  </Text>
-                  <Text>
-                    <Text color={theme.ai} bold>[v]</Text>
-                    <Text color={theme.text}> {t(lang, '导出语音包', 'Voice Pack')}</Text>
-                  </Text>
-                </Box>
-                <Box flexDirection="row" flexWrap="wrap" columnGap={2}>
-                  <Text>
-                    <Text color={theme.primary} bold>[o]</Text>
-                    <Text color={theme.text}> {t(lang, '导入 JSON / 合并 / 拆分题组', 'Import JSON / Merge / Split')}</Text>
-                  </Text>
-                  <Text>
-                    <Text color={theme.accent} bold>[ / ]</Text>
-                    <Text color={theme.text}> {t(lang, '上移 / 下移题组', 'Reorder deck')}</Text>
-                  </Text>
-                </Box>
-                <Box flexDirection="row" flexWrap="wrap" columnGap={2}>
-                  <Text>
-                    <Text color={theme.warning} bold>[a]</Text>
-                    <Text color={theme.text}> {selectedDeck.archived ? t(lang, '恢复题组', 'Unarchive') : t(lang, '归档', 'Archive')}</Text>
-                  </Text>
-                  <Text>
-                    <Text color={theme.error} bold>[d]</Text>
-                    <Text color={theme.text}> {t(lang, '删除题组', 'Delete')}</Text>
-                  </Text>
-                  <Text>
-                    <Text color={theme.success} bold>[s]</Text>
-                    <Text color={theme.text}> {sampleLoaded ? t(lang, '移除示例课', 'Remove sample') : t(lang, '载入示例课', 'Load sample')}</Text>
-                  </Text>
-                </Box>
-              </Box>
+                  <Box flexDirection="column">
+                    {[
+                      [['[Enter]', t(lang, '开始练习', 'Start practice')], ['[R]', t(lang, '定制本轮', 'Configure round')], ['[r]', `${t(lang, '继续上次', 'Resume last')}${resumeRunForDeck ? '' : t(lang, ' (新轮)', ' (new)')}`]],
+                      [['[p]', t(lang, '今日计划', 'Daily Plan')], ['[g]', t(lang, 'AI带学', 'Guided')], ['[C]', t(lang, '课程设置', 'Course Settings')]],
+                      [['[m]', t(lang, '管理题组 / 查看卡片', 'Manage deck / cards')], ['[v]', t(lang, '导出语音包', 'Voice Pack')]],
+                      [['[o]', t(lang, '导入 JSON / 合并 / 拆分题组', 'Import JSON / Merge / Split')], ['[ / ]', t(lang, '上移 / 下移题组', 'Reorder deck')]],
+                      [['[a]', selectedDeck.archived ? t(lang, '恢复题组', 'Unarchive') : t(lang, '归档', 'Archive')], ['[d]', t(lang, '删除题组', 'Delete')], ['[s]', sampleLoaded ? t(lang, '移除示例课', 'Remove sample') : t(lang, '载入示例课', 'Load sample')]],
+                    ].map((row, rowIdx) => (
+                      <Box key={rowIdx} flexDirection="row" flexWrap="wrap" columnGap={2}>
+                        {row.map(([k, lbl]) => (
+                          <Text key={k}><Text color={theme.primary} bold>{k}</Text><Text color={theme.text}>{` ${lbl}`}</Text></Text>
+                        ))}
+                      </Box>
+                    ))}
+                  </Box>
                 )}
               </>
             ) : null}
@@ -1164,7 +1106,7 @@ export const LibraryView: React.FC<ViewProps> = memo(function LibraryView({
       {/* KPI Header Strip */}
       <Box flexDirection="column" width={width} height={kpiHeight} flexShrink={0} paddingX={1}>
         <Box flexDirection="row" gap={2} height={1} overflow="hidden">
-          <Badge label={course ?? t(lang, '全部课程', 'All Courses')} tone="primary" variant="solid" />
+          <Badge label={course ?? t(lang, '全部课程', 'All Courses')} tone="accent" variant="soft" />
           <Text color={theme.muted}>
             {t(lang, '今日到期', 'Due')}: <Text color={kpi.due > 0 ? theme.warning : theme.success} bold>{kpi.due}</Text>
           </Text>
@@ -1280,7 +1222,7 @@ export const LibraryView: React.FC<ViewProps> = memo(function LibraryView({
           breakpoint={LAYOUT_BP.SPLIT_DEFAULT}
           narrowMode="stack"
           minStackLeftHeight={workEntries.length > 0 ? 6 : 3}
-          leftWidth={0.44}
+          leftWidth={0.46}
           minLeft={28}
           minRight={34}
           activePane="left"

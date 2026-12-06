@@ -5,7 +5,7 @@ import type { BindingSnapshot, ViewProps } from '../../types/contracts.js';
 import { t, useTuiStore } from '../../state/store.js';
 import { tryAction } from '../../host/sample-actions.js';
 import type { TuiConfigSnapshot } from '../../host/tui-host.js';
-import { useTheme } from '../../theme/tokens.js';
+import { onSolidColor, useTheme } from '../../theme/tokens.js';
 import { Spinner } from '../../components/Badge.js';
 import { useFooterHints } from '../../components/hooks.js';
 import { ClickableBox } from '../../components/mouse.js';
@@ -133,7 +133,7 @@ export const SettingsView: React.FC<ViewProps> = ({ host, width, height, isActiv
               <ClickableBox key={item.id} onClick={() => setTab(item.id)} clickActive={tabKeysActive}>
                 <Text
                   backgroundColor={active ? theme.primary : theme.surface}
-                  color={active ? (theme.dark ? theme.bg : '#ffffff') : theme.muted}
+                  color={active ? onSolidColor(theme) : theme.muted}
                   bold={active}
                 >
                   {` ${item.num} ${label} `}

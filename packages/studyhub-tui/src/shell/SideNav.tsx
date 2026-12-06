@@ -86,7 +86,7 @@ export const SideNav = memo(function SideNav({ width, height }: SideNavProps) {
     } else {
       push(
         <ClickableBox key="resume" width={inner} height={1} onClick={onClickResume}>
-          <Text backgroundColor={active ? theme.selectionBg : theme.surface} color={theme.success} bold>
+          <Text backgroundColor={active ? theme.selectionBg : theme.surface} color={active ? theme.selectionFg : theme.success} bold>
             {truncateDisplay(` ${playGlyph} ${labelText}  r`, inner, ell).padEnd(0)}
           </Text>
         </ClickableBox>,
@@ -128,19 +128,19 @@ export const SideNav = memo(function SideNav({ width, height }: SideNavProps) {
     const avail = Math.max(1, inner - leftW - rightW);
     return (
       <ClickableBox key={p.id} width={inner} height={1} backgroundColor={active ? theme.selectionBg : undefined} onClick={onClickPage}>
-        <Text color={active ? theme.primary : theme.bg}>{bar}</Text>
-        <Text color={active ? theme.primary : theme.muted}>{` ${icon} `}</Text>
+        <Text color={active ? theme.selectionFg : theme.bg}>{bar}</Text>
+        <Text color={active ? theme.selectionFg : theme.muted}>{` ${icon} `}</Text>
         <Box flexGrow={1} overflow="hidden">
           <Text color={active ? theme.selectionFg : theme.text} bold={active} wrap="truncate-end">
             {truncateDisplay(label, avail, ell)}
           </Text>
         </Box>
         {badge ? (
-          <Text backgroundColor={c?.color} color={theme.dark ? theme.bg : '#ffffff'} bold>
+          <Text color={active ? theme.selectionFg : c?.color} bold>
             {badgeStr}
           </Text>
         ) : null}
-        <Text color={theme.dim}>{shortcutCol}</Text>
+        <Text color={active ? theme.selectionFg : theme.dim}>{shortcutCol}</Text>
       </ClickableBox>
     );
   };

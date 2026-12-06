@@ -1,6 +1,6 @@
 import React, { memo, useState, type ReactNode } from 'react';
 import { Box, Text } from 'ink';
-import { useTheme } from '../theme/tokens.js';
+import { onSolidColor, useTheme } from '../theme/tokens.js';
 import { t, useTuiStore } from '../state/store.js';
 import {
   KEY_LAYER_MODAL,
@@ -96,7 +96,7 @@ const ConfirmDialogContent = memo(function ConfirmDialogContent({
           const focused = index === focusIndex;
           return (
             <ClickableBox key={key} onClick={onSelect} clickActive={effectiveActive}>
-              <Text backgroundColor={focused ? color : theme.bg} color={focused ? (theme.dark ? theme.bg : '#ffffff') : color} bold={focused}>
+              <Text backgroundColor={focused ? color : theme.bg} color={focused ? onSolidColor(theme) : color} bold={focused}>
                 {` ${label} (${key}) `}
               </Text>
             </ClickableBox>

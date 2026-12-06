@@ -8,7 +8,9 @@ import { THEME_IDS, saveTuiPreferences } from '../../host/tui-prefs.js';
 import { parseCliArgs, shouldEnableMouse } from '../../cli-args.js';
 import { getColorLevel, getTheme, useTheme } from '../../theme/tokens.js';
 import { Panel } from '../../components/Panel.js';
+import { SectionHeader } from '../../components/Layout.js';
 import { padDisplay, truncateDisplay } from '../../render/cjk.js';
+import { glyph } from '../../render/glyphs.js';
 
 export interface AppearanceTabProps {
   host: HostClient;
@@ -276,7 +278,7 @@ export const AppearanceTab: React.FC<AppearanceTabProps> = memo(function Appeara
         <Box flexDirection="column" flexShrink={0} marginBottom={height < 20 ? 0 : 1}>
           {rowSpecs.map((row, idx) => {
             const selected = idx === cursor;
-            const pointer = selected ? (asciiMode ? '> ' : '❯ ') : '  ';
+            const pointer = selected ? `${glyph('cursor', asciiMode)} ` : '  ';
             return (
               <Box
                 key={row.key}
@@ -284,31 +286,23 @@ export const AppearanceTab: React.FC<AppearanceTabProps> = memo(function Appeara
                 height={1}
                 backgroundColor={selected ? theme.selectionBg : undefined}
               >
-                <Text color={selected ? theme.primary : theme.dim}>{pointer}</Text>
+                <Text color={selected ? theme.selectionFg : theme.dim}>{pointer}</Text>
                 <Text color={selected ? theme.selectionFg : theme.text} bold={selected}>
                   {padDisplay(row.label, labelW)}
                 </Text>
-                <Text color={selected ? theme.accent : theme.primary} bold>
+                <Text color={selected ? theme.selectionFg : theme.text} bold={selected}>
                   {padDisplay(`[ ${row.value} ]`, valueW)}
                 </Text>
                 {hintW > 0 ? (
-                  <Text color={theme.muted}>{truncateDisplay(row.hint, hintW, ellipsis)}</Text>
+                  <Text color={selected ? theme.selectionFg : theme.muted}>{truncateDisplay(row.hint, hintW, ellipsis)}</Text>
                 ) : null}
               </Box>
             );
           })}
         </Box>
 
-        <Box
-          flexDirection="column"
-          flexShrink={0}
-          borderStyle={asciiMode ? 'classic' : 'single'}
-          borderColor={theme.border}
-          paddingX={1}
-        >
-          <Text color={theme.muted} bold>
-            {t(lang, '主题色板实时预览', 'Theme Palette Preview')}
-          </Text>
+        <Box flexDirection="column" flexShrink={0}>
+          <SectionHeader title={t(lang, '主题色板实时预览', 'Theme Palette Preview')} width={innerW} ascii={asciiMode} />
           {swatchGroups.map((group, gIdx) => (
             <Box key={`swatch-row-${gIdx}`} flexDirection="row" gap={2} marginTop={0}>
               {group.map(({ id, tok, active }) => (
@@ -330,23 +324,14 @@ export const AppearanceTab: React.FC<AppearanceTabProps> = memo(function Appeara
         </Box>
 
         {height >= 20 ? (
-          <Box
-            flexDirection="column"
-            flexShrink={0}
-            borderStyle={asciiMode ? 'classic' : 'single'}
-            borderColor={theme.border}
-            paddingX={1}
-            marginTop={1}
-          >
-            <Text color={theme.muted} bold>
-              {truncateDisplay(
-                t(lang, '终端能力与运行诊断', 'Terminal Capabilities & Diagnostics'),
-                Math.max(10, innerW - 4),
-                ellipsis,
-              )}
-            </Text>
-            <Text color={theme.text}>{truncateDisplay(capLine1, Math.max(10, innerW - 4), ellipsis)}</Text>
-            <Text color={theme.muted}>{truncateDisplay(capLine2, Math.max(10, innerW - 4), ellipsis)}</Text>
+          <Box flexDirection="column" flexShrink={0} marginTop={1}>
+            <SectionHeader
+              title={t(lang, '终端能力与运行诊断', 'Terminal Capabilities & Diagnostics')}
+              width={innerW}
+              ascii={asciiMode}
+            />
+            <Text color={theme.text}>{truncateDisplay(capLine1, innerW, ellipsis)}</Text>
+            <Text color={theme.muted}>{truncateDisplay(capLine2, innerW, ellipsis)}</Text>
           </Box>
         ) : height >= 17 ? (
           <Box flexDirection="column" flexShrink={0} marginTop={height >= 18 ? 1 : 0}>

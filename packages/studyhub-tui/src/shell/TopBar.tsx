@@ -57,7 +57,6 @@ export const TopBar = memo(function TopBar({ width }: TopBarProps) {
   const mIcon = asciiMode ? (ASCII_MODEL_ICON[model.mode] ?? 'o') : model.icon;
   const pIcon = meta ? pageIcon(meta.id, asciiMode, meta.icon) : '';
 
-  const onPrimary = theme.dark ? theme.bg : '#ffffff';
   const brand = asciiMode ? ' [SH] StudyHub ' : ' ▙▟ StudyHub ';
   const brandShort = asciiMode ? ' [SH] ' : ' ▙▟ ';
   const pageLabel = meta ? ` ${pIcon} ${t(lang, meta.labelZh, meta.labelEn)} ` : '';
@@ -149,7 +148,7 @@ export const TopBar = memo(function TopBar({ width }: TopBarProps) {
       priority: 100,
       width: displayWidth(brand),
       node: (
-        <Text key="brand" backgroundColor={theme.primary} color={onPrimary} bold>
+        <Text key="brand" backgroundColor={theme.surface} color={theme.primary} bold>
           {brand}
         </Text>
       ),
@@ -164,7 +163,7 @@ export const TopBar = memo(function TopBar({ width }: TopBarProps) {
               <ClickableBox key="return" onClick={() => useTuiStore.getState().returnViaPracticeStack()}>
                 <Text>
                   <Text> </Text>
-                  <Text backgroundColor={theme.success} color={onPrimary} bold>
+                  <Text backgroundColor={theme.surface} color={theme.success} bold>
                     {returnChipText}
                   </Text>
                 </Text>
@@ -266,8 +265,18 @@ export const TopBar = memo(function TopBar({ width }: TopBarProps) {
         <ClickableBox key="model" onClick={() => useTuiStore.getState().navigate('settings', { mode: 'model' })}>
           <Text>
             <Text> </Text>
-            <Text backgroundColor={model.ready ? theme.success : theme.warning} color={onPrimary} bold>
-              {modelText}
+            <Text backgroundColor={theme.surface}>
+              <Text>{' '}</Text>
+              {modelLabel.startsWith(`${mIcon} `) ? (
+                <>
+                  <Text color={model.ready ? theme.success : theme.warning} bold>
+                    {mIcon}
+                  </Text>
+                  <Text color={model.ready ? theme.text : theme.muted}>{`${modelLabel.slice(mIcon.length)} `}</Text>
+                </>
+              ) : (
+                <Text color={model.ready ? theme.success : theme.warning}>{`${modelLabel} `}</Text>
+              )}
             </Text>
           </Text>
         </ClickableBox>
@@ -302,7 +311,7 @@ export const TopBar = memo(function TopBar({ width }: TopBarProps) {
   let brandNode: React.ReactNode = left[0].node;
   if (total() > width - 1) {
     brandNode = (
-      <Text key="brand" backgroundColor={theme.primary} color={onPrimary} bold>
+      <Text key="brand" backgroundColor={theme.surface} color={theme.primary} bold>
         {brandShort}
       </Text>
     );
