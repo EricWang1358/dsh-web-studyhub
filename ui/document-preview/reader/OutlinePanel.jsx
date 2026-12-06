@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { forwardRef, useEffect, useMemo, useRef, useState } from 'react';
 import { ui, uiFormat } from '../../i18n.js';
 import { Button, Checkbox, Chip, DisclosureToggle, Icon, IconButton, Tooltip } from '../../components/index.js';
 import { defaultExpanded, filterOutline, outlineRows } from './outline.js';
@@ -23,7 +23,7 @@ const FILTER_FROM = 12;
  * material, under the header (ui/coverage/DocumentTopUp.jsx).
  * `reads` (已读, #1014): { read (a Set of chapter ids), count, total, onUnread(id) }: a ✓ on each chapter read (a press takes it back) and 已读 7/24 章 at the top.
  */
-export default function OutlinePanel({ items, activeId, onJump, labelOf = () => '', id, className = '', footer = null, initialOpen, meters = null, upgradedIds = null, coverage = null, coverageTotals = null, coverageAction = null, initialOnlyUncovered = false, reads = null, ...rest }) {
+const OutlinePanel = forwardRef(function OutlinePanel({ items, activeId, onJump, labelOf = () => '', id, className = '', footer = null, initialOpen, meters = null, upgradedIds = null, coverage = null, coverageTotals = null, coverageAction = null, initialOnlyUncovered = false, reads = null, modal = false, ...rest }, ref) {
   useInjectCss(coverageCss, 'study-coverage');
   const list = useRef(null), linkRefs = useRef(new Map()), [pendingFocusId, setPendingFocusId] = useState(null), [query, setQuery] = useState(''), [toggled, setToggled] = useState(() => new Map()), [onlyUncovered, setOnlyUncovered] = useState(initialOnlyUncovered), [onlyUnread, setOnlyUnread] = useState(false);
   const rowLinkRef = rowId => {
@@ -105,7 +105,8 @@ export default function OutlinePanel({ items, activeId, onJump, labelOf = () => 
     if (event.key === 'Escape' && query) { event.preventDefault(); event.stopPropagation(); setQuery(''); }
   };
   const name = item => [labelOf(item), item.title].filter(Boolean).join(' · ');
-  return <nav id={id} className={`reader-outline ${className}`.trim()} aria-label={ui('目录')} {...rest}>
+  return <nav ref={ref} id={id} className={`reader-outline ${className}`.trim()} aria-label={ui('目录')}
+    role={modal ? 'dialog' : undefined} aria-modal={modal ? 'true' : undefined} tabIndex={modal ? -1 : undefined} {...rest}>
     <h3 className="reader-panel__title">{ui('目录')}</h3>
     {reads && reads.total > 0 && <div className="reader-outline__readhead">
       <span data-read-count>{uiFormat('已读 {0}/{1} 章', [reads.count, reads.total])}</span>
@@ -172,4 +173,6 @@ export default function OutlinePanel({ items, activeId, onJump, labelOf = () => 
     </div>
     {footer && <div className="reader-outline__foot">{footer}</div>}
   </nav>;
-}
+});
+
+export default OutlinePanel;

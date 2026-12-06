@@ -58,13 +58,13 @@ function menuItems(items, pick) {
  * trigger({ props, ref, open }): a text trigger instead ("整理与添加"); spread
  * `props` and attach `ref`.
  */
-export default function Menu({ label, items, onSelect, defaultOpen = false, icon, trigger, buttonClassName, className, onOpenChange, ...rest }) {
+export default function Menu({ label, items, onSelect, defaultOpen = false, icon, trigger, buttonClassName, buttonRef, className, onOpenChange, ...rest }) {
   useComponentCss(css);
   useComponentCss(overlayCss, 'study-overlays');
   const [open, setOpenState] = useState(defaultOpen);
   const [host, setHost] = useState(null);
   const [place, setPlace] = useState(null);
-  const button = useRef(null), list = useRef(null), menuId = useId();
+  const ownButton = useRef(null), button = buttonRef || ownButton, list = useRef(null), menuId = useId();
   const inBrowser = typeof document !== 'undefined';
   const setOpen = value => { setOpenState(value); onOpenChange?.(value); };
   const enabled = () => [...(list.current?.querySelectorAll('[role^="menuitem"]:not(:disabled)') || [])];
@@ -73,14 +73,14 @@ export default function Menu({ label, items, onSelect, defaultOpen = false, icon
     if (!inBrowser) return;
     setHost(open && button.current ? (button.current.closest('dialog[open], .study-app, .study-seat') || document.body) : null);
     if (!open) setPlace(null);
-  }, [open, inBrowser]);
+  }, [open, inBrowser, button]);
 
   useLayoutEffect(() => {
     if (!host || !button.current || !list.current) return;
     // Measured from the host's content origin through the interface zoom (placeInHost): the measuring the reader's chip shares.
     const result = placeInHost({ element: list.current, host, rect: button.current.getBoundingClientRect(), placement: 'bottom-end' });
     setPlace({ fixed: result.fixed, left: result.left, top: result.top, maxHeight: result.maxHeight });
-  }, [host, items.length]);
+  }, [host, items.length, button]);
 
   useDismiss({ open, onClose: () => setOpen(false), refs: [list, button], returnFocusRef: button });
   // The list is hidden until it is placed, and a hidden element cannot take focus.
