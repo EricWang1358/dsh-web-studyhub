@@ -172,6 +172,103 @@ async function flushHostClient(outdir, outputFiles) {
   await Promise.all(outputFiles.map(file => writeFile(file.path, file.contents)));
 }
 
+const DYNAMIC_CLIENT_IMPORT = /import\("\.\/(client\.[^"]+\.js)"\)/g;
+
+/** Compute topological `require.async` dependency waves for `target` invoked from `caller`.
+ * Subtracts `caller`'s static dependency closure (keeping an empty prior for `client.js`,
+ * which strips side-effect runtime helper imports), memoizes DAG depth while preserving
+ * cycle detection, and returns an array of waves ending with `[target]`. */
+function createHostWavePlanner(staticImportsOf) {
+  const closures = new Map();
+  function staticClosure(name, open = new Set()) {
+    if (closures.has(name)) return closures.get(name);
+    if (open.has(name)) throw new Error(`Client static module cycle at ${name}`);
+    const next = new Set([...open, name]);
+    const reached = new Set([name]);
+    for (const dependency of staticImportsOf(name)) {
+      for (const item of staticClosure(dependency, next)) reached.add(item);
+    }
+    closures.set(name, reached);
+    return reached;
+  }
+  return function planWaves(target, caller = 'client.js') {
+    const alreadyLoaded = caller && caller !== 'client.js' ? staticClosure(caller) : new Set();
+    const levels = new Map();
+    function visit(current, open = new Set()) {
+      if (open.has(current)) throw new Error(`Client static module cycle at ${current}`);
+      if (current !== target && alreadyLoaded.has(current)) return -1;
+      if (levels.has(current)) return levels.get(current);
+      const next = new Set([...open, current]);
+      const depth = Math.max(-1, ...staticImportsOf(current).map(dependency => visit(dependency, next))) + 1;
+      levels.set(current, depth);
+      return depth;
+    }
+    const targetDepth = visit(target);
+    const waves = [];
+    for (let depth = 0; depth < targetDepth; depth++) {
+      waves.push([...levels].filter(([, value]) => value === depth).map(([file]) => file));
+    }
+    waves.push([target]);
+    return waves;
+  };
+}
+
+function formatInlineWaves(waves) {
+  const load = file => `require.async(${JSON.stringify(`./${file}`)})`;
+  if (waves.length === 1) return load(waves[0][0]);
+  let expression = '';
+  for (const wave of waves) {
+    const step = wave.length === 1 ? load(wave[0]) : `Promise.all([${wave.map(load).join(',')}])`;
+    expression = expression ? `${expression}.then(()=>${step})` : step;
+  }
+  return expression;
+}
+
+/** Build a DSH `require.async` loader expression for `target` invoked from `caller`. */
+export function createHostLoadExpression(staticImportsOf) {
+  const planWaves = createHostWavePlanner(staticImportsOf);
+  return (target, caller = 'client.js') => formatInlineWaves(planWaves(target, caller));
+}
+
+/** Rewrite dynamic `import("./client.*.js")` calls in one compiled DSH chunk.
+ * Uses inline `require.async` expressions for small/single-import chunks and automatically
+ * switches to a chunk-local indexed wave table when deduplicating repeated chunk names shrinks output. */
+function rewriteHostDynamicImports(code, caller, planWaves) {
+  if (!code.includes('import("./client.')) return { preamble: '', code };
+  const planned = new Map();
+  const getWaves = target => {
+    if (!planned.has(target)) planned.set(target, planWaves(target, caller));
+    return planned.get(target);
+  };
+  const inlineCode = code.replace(DYNAMIC_CLIENT_IMPORT, (_match, dep) => formatInlineWaves(getWaves(dep)));
+  if (!planned.size) return { preamble: '', code: inlineCode };
+
+  const chunkNames = [];
+  const indexOf = file => {
+    const short = file.slice('client.'.length, -'.js'.length);
+    let idx = chunkNames.indexOf(short);
+    if (idx === -1) { idx = chunkNames.length; chunkNames.push(short); }
+    return idx;
+  };
+  let usesWaveRunner = false;
+  const compactByTarget = new Map();
+  for (const [target, waves] of planned) {
+    if (waves.length === 1) {
+      compactByTarget.set(target, `__dshA(${indexOf(target)})`);
+    } else {
+      usesWaveRunner = true;
+      const encoded = waves.map(wave => (wave.length === 1 ? indexOf(wave[0]) : wave.map(indexOf)));
+      compactByTarget.set(target, `__dshL(${JSON.stringify(encoded)})`);
+    }
+  }
+  const compactCode = code.replace(DYNAMIC_CLIENT_IMPORT, (_match, dep) => compactByTarget.get(dep));
+  const preamble = usesWaveRunner
+    ? `var __dshC=${JSON.stringify(chunkNames)},__dshA=i=>require.async("./client."+__dshC[i]+".js"),__dshG=g=>Array.isArray(g)?Promise.all(g.map(__dshA)):__dshA(g),__dshL=w=>w.slice(1).reduce((p,g)=>p.then(()=>__dshG(g)),__dshG(w[0]));\n`
+    : `var __dshC=${JSON.stringify(chunkNames)},__dshA=i=>require.async("./client."+__dshC[i]+".js");\n`;
+  if (preamble.length + compactCode.length < inlineCode.length) return { preamble, code: compactCode };
+  return { preamble: '', code: inlineCode };
+}
+
 /** Emit real ES module boundaries as DSH's package-local classic factories.
  * DSH serves sibling client.*.js files and supplies require.async('./client.*.js').
  * Its require is synchronous, so static dependencies must arrive before the
@@ -193,7 +290,7 @@ export async function buildHostClient({ outdir = resolve(root, 'lib'), write = t
   const result = await build({
     absWorkingDir: root, entryPoints: { client: 'ui/host.jsx' }, outdir: targetDir,
     chunkNames: 'client.[name]-[hash]', bundle: true, splitting: true,
-    write: false, metafile: true, format: 'esm', platform: 'browser',
+    write: false, metafile: true, format: 'esm', platform: 'browser', charset: 'utf8',
     plugins: [hostReact, englishOnDemand, entryStorageInline, sharedPrimitivesInline, stylesheetsAsText], jsx: 'transform',
     define: uiBuildDefine(version),
     ...productionLogStripOptions(true),
@@ -204,22 +301,7 @@ export async function buildHostClient({ outdir = resolve(root, 'lib'), write = t
     .filter(edge => !edge.external && edge.kind === 'import-statement').map(edge => basename(edge.path));
   // Group shared dependencies by depth: unrelated files arrive in parallel,
   // while a factory's own synchronous imports are already registered.
-  function loadExpression(name) {
-    const levels = new Map();
-    function visit(current, open = new Set()) {
-      if (open.has(current)) throw new Error(`Client static module cycle at ${current}`);
-      const next = new Set([...open, current]);
-      const depth = Math.max(-1, ...staticImports(current).map(dependency => visit(dependency, next))) + 1;
-      levels.set(current, depth); return depth;
-    }
-    visit(name);
-    let expression = 'Promise.resolve()';
-    for (let depth = 0; depth < levels.get(name); depth++) {
-      const names = [...levels].filter(([, value]) => value === depth).map(([file]) => file);
-      expression += `.then(()=>Promise.all([${names.map(file => `require.async(${JSON.stringify(`./${file}`)})`).join(',')}]))`;
-    }
-    return `${expression}.then(()=>require.async(${JSON.stringify(`./${name}`)}))`;
-  }
+  const planWaves = createHostWavePlanner(staticImports);
   // esbuild emits a side-effect-only import of its shared runtime helpers in
   // every entry, even this entry which uses none. They have no authored inputs;
   // their consumers load them through the normal shared dependency graph.
@@ -231,12 +313,12 @@ export async function buildHostClient({ outdir = resolve(root, 'lib'), write = t
     const name = basename(file.path);
     if (name !== 'client.js' && !chunkName.test(name)) throw new Error(`Unsupported DSH chunk name ${name}`);
     const source = name === 'client.js' ? file.text.replace(/import"\.\/client\.[^"]+\.js";/g, '') : file.text;
-    const compiled = await transform(source, { format: 'cjs', minify: true, platform: 'browser' });
-    const code = compiled.code
-      .replace(/require\("\.\/(client\.[^"]+\.js)"\)/g, (_match, dependency) => `require(${JSON.stringify(`${packageId}/${dependency}`)})`)
-      .replace(/import\("\.\/(client\.[^"]+\.js)"\)/g, (_match, dependency) => loadExpression(dependency));
+    const compiled = await transform(source, { format: 'cjs', minify: true, platform: 'browser', charset: 'utf8' });
+    const withStaticRequires = compiled.code
+      .replace(/require\("\.\/(client\.[^"]+\.js)"\)/g, (_match, dependency) => `require(${JSON.stringify(`${packageId}/${dependency}`)})`);
+    const { preamble, code } = rewriteHostDynamicImports(withStaticRequires, name, planWaves);
     const registration = { id: packageId, ...(name === 'client.js' ? {} : { chunk: name }) };
-    const text = `// Generated by scripts/build.mjs from ui modules.\nwindow.__ModuleLoader__.load({...${JSON.stringify(registration)},factory:function(require){var module={exports:{}};var exports=module.exports;\n${code}\nreturn module.exports;}});\n`;
+    const text = `// Generated by scripts/build.mjs from ui modules.\nwindow.__ModuleLoader__.load({...${JSON.stringify(registration)},factory:function(require){var module={exports:{}};var exports=module.exports;\n${preamble}${code}\nreturn module.exports;}});\n`;
     return { path: file.path, text, contents: Buffer.from(text) };
   }));
   if (cacheFile) {
@@ -272,7 +354,7 @@ export async function buildPreview({ outdir = resolve(root, 'dist'), write = tru
     const built = await build({
       absWorkingDir: root, entryPoints: ['ui/dev.jsx'], plugins: [shimJsxRuntime],
       bundle: true, outdir: targetDir, write: false, entryNames: 'app', platform: 'browser',
-      format: 'iife', loader: { '.css': 'css' }, minify: production && !readable,
+      format: 'iife', charset: 'utf8', loader: { '.css': 'css' }, minify: production && !readable,
       ...productionLogStripOptions(production),
       define: { ...uiBuildDefine(version), ...(production ? { 'process.env.NODE_ENV': '"production"' } : {}) },
     });

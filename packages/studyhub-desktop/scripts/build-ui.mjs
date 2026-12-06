@@ -81,6 +81,7 @@ export async function buildDesktopUi({
     splitting: true,
     format: 'esm',
     platform: 'browser',
+    charset: 'utf8',
     minify: production,
     ...productionLogStripOptions(production),
     metafile: true,

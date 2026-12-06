@@ -55,7 +55,7 @@ export const browserService = {
 export async function buildDemoClient({ outdir = resolve(target, 'dist'), write = true } = {}) {
   if (write) await rm(resolve(outdir, 'chunks'), { recursive: true, force: true });
   const version = JSON.parse(await readFile(resolve(root, 'package.json'), 'utf8')).version;
-  const result = await build({ absWorkingDir:root, entryPoints:['web-demo/main.jsx'], bundle:true, format:'esm', platform:'browser',
+  const result = await build({ absWorkingDir:root, entryPoints:['web-demo/main.jsx'], bundle:true, format:'esm', platform:'browser', charset:'utf8',
     outdir, entryNames:'app', chunkNames:'chunks/[name]-[hash]', splitting:true, write,
     plugins:[browserService], minify:true, ...productionLogStripOptions(true), jsx:'automatic',
     define:{...uiBuildDefine(version),'process.env.NODE_ENV':'"production"','process.env.DSH_HOME':'"/demo"','process.uptime':'Number'}, loader:{'.woff': 'file','.woff2':'file','.ttf':'file'}, metafile:true,
