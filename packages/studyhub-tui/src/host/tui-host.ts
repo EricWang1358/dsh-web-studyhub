@@ -65,6 +65,7 @@ export interface CreateTuiHostOptions {
   awaitAutoProbe?: boolean;
   /** Test seams. */
   providerDiscovery?: ProviderDiscovery;
+  retrievalRuntime?: unknown;
   runner?: ProcessRunner;
   fetch?: typeof fetch;
   platform?: NodeJS.Platform;
@@ -412,6 +413,19 @@ export async function createTuiHost(options: CreateTuiHostOptions = {}): Promise
   };
 
   const libraryEvents = deps.createDesktopLibraryEvents();
+  const retrievalRuntime = options.retrievalRuntime !== undefined
+    ? options.retrievalRuntime
+    : (typeof deps.createRetrievalRuntime === 'function' && typeof deps.createRetrievalRuntimePorts === 'function'
+        ? deps.createRetrievalRuntime(
+            deps.createRetrievalRuntimePorts({
+              env,
+              platform,
+              ...(options.home ? { home: options.home } : {}),
+              dshHome: configStore.dshHome,
+              runner,
+            }),
+          )
+        : null);
   const listOpenAiModels = deps.listOpenAiModels;
   const desktop = await deps.createDesktopHost({
     configStore,
@@ -425,6 +439,7 @@ export async function createTuiHost(options: CreateTuiHostOptions = {}): Promise
     openExternal,
     ensureDir: (dir) => mkdir(dir, { recursive: true }),
     injectedComplete,
+    retrievalRuntime,
     libraryEvents,
     systemDrive: env.SystemDrive || 'C:',
   });
