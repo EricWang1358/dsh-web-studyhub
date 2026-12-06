@@ -9,6 +9,7 @@ import { ui } from '../../i18n.js';
 const PREFIX = 'studyhub-pages:';
 const KEPT = 6;
 export const DEFAULT_RANGE_CHUNK_BYTES = 65536;
+const PERMANENT_REASONS = new Set(['encrypted', 'page-too-big', 'file-too-large']);
 const sources = new Map(), failures = new Map();
 
 /** Why a page or byte range could not be had, in the learner's words (the host's reason: lib/contexts/materials/original-pages.js, or a file that went away). */
@@ -28,8 +29,9 @@ export function pagedFileUrl(call, paged) {
   const canRange = paged.rangeSupported !== false && Number.isSafeInteger(paged.bytes) && paged.bytes > 0;
   const rangeChunkSize = Number.isSafeInteger(paged.rangeChunkSize) && paged.rangeChunkSize > 0 ? paged.rangeChunkSize : DEFAULT_RANGE_CHUNK_BYTES;
   const recordFailure = reason => {
-    const message = whyNot(reason);
-    failures.set(url, message);
+    const normalized = typeof reason === 'string' && reason ? reason : 'unavailable';
+    const message = whyNot(normalized);
+    failures.set(url, { reason: normalized, permanent: PERMANENT_REASONS.has(normalized) });
     return message;
   };
   const entry = {
@@ -66,12 +68,26 @@ export function pagedFileUrl(call, paged) {
     },
   };
   sources.set(url, entry);
-  while (sources.size > KEPT) sources.delete(sources.keys().next().value);
+  while (sources.size > KEPT) {
+    const oldest = sources.keys().next().value;
+    sources.delete(oldest);
+    failures.delete(oldest);
+  }
   return url;
 }
 
+/** Structured host refusal for this paged original ({ reason, message, permanent }), or null when none was recorded. */
+export function pagedFailureInfo(fileUrl) {
+  const entry = failures.get(fileUrl);
+  if (!entry) return null;
+  return { reason: entry.reason, message: whyNot(entry.reason), permanent: entry.permanent };
+}
+
 /** What the last refused page of this paged original said (plain words), or '' when the last one was had. */
-export const pagedFailure = fileUrl => failures.get(fileUrl) || '';
+export const pagedFailure = fileUrl => pagedFailureInfo(fileUrl)?.message || '';
+
+/** Clear any recorded host refusal for this paged original (e.g. before the learner explicitly retries). */
+export const clearPagedFailure = fileUrl => { failures.delete(fileUrl); };
 
 /** Whether this file URL stands for a paged original. */
 export const isPagedUrl = url => typeof url === 'string' && url.startsWith(PREFIX);

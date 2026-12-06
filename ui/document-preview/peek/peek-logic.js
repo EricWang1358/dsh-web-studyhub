@@ -12,6 +12,10 @@ export const MAX_CACHED_PAGES = 6;
 export const TURN_COALESCE_MS = 160;
 /** Single-page render budget in 原始 PDF (ms, asset fetch excluded); slower files fall back to the browser's viewer. */
 export const SLOW_PAGE_MS = 1200;
+/** Maximum continuous wait for an active range/page/asset I/O fetch before failing with a retryable timeout (ms). */
+export const IO_STALL_MS = 15000;
+/** Coarse polling interval while waiting on active I/O inside renderWithinBudget (ms), avoiding 25 ms timer spin. */
+export const IO_POLL_MS = 250;
 /** Zoom as a factor of "fit to the width of the panel". */
 export const ZOOMS = [0.5, 0.75, 1, 1.5, 2, 3];
 
