@@ -93,11 +93,11 @@ Keypress (single Ink useInput in src/input/hooks.ts)
           KEY_LAYER_VIEW        (200) ──► Active View useKeyScope handlers
           KEY_LAYER_WIDGET      (150) ──► VirtualList / SelectList / ScrollView
           KEY_LAYER_MODAL_FRAME (120) ──► Modal:esc close fallback & drawer catch-all sinks
-          KEY_LAYER_GLOBAL      (100) ──► AppShell:global (SHELL_KEY_ROUTER.resolveGlobal: 1-9,0,n,b,t,a,r,c,I,?,/,\\,[,],q)
+          KEY_LAYER_GLOBAL      (100) ──► AppShell:global (SHELL_KEY_ROUTER.resolveGlobal: 1-9 0 n b t a , r c I ? / \ [ ] q Backspace Esc)
 ```
 
 1. **Single Ink `useInput` & opaque scope barriers (`src/input/dispatcher.ts`, `src/input/hooks.ts`)**: Components register via `useKeyScope` / `useScopedInput` and wrap modals/overlays in opaque `<KeyScopeProvider>` or explicit `KEY_SCOPE_DEPTH_*` (`KEY_SCOPE_DEPTH_SHELL_OVERLAY`, `KEY_SCOPE_DEPTH_TOO_SMALL`, `KEY_SCOPE_DEPTH_QUIT_CONFIRM`), stopping lower scopes from receiving consumed or masked keys.
-2. **Centralized shell routing (`src/input/global-router.ts`, `src/shell/global-keymap.ts`)**: `SHELL_KEY_ROUTER` owns all system (`Ctrl+C/K/Space/G/O/R`), `Alt+*` containment, and global single-key routing; `GLOBAL_KEYMAP_ENTRIES` (`src/shell/global-keymap.ts`) is the single source of truth for `TopBar`, `Launchpad`, `KeyHintBar`, and `HelpOverlay`.
+2. **Centralized shell routing (`src/input/global-router.ts`, `src/shell/global-keymap.ts`)**: `SHELL_KEY_ROUTER` owns all system (`Ctrl+C/K/Space/G/O/R`), `Alt+*` containment, and global routing (page jumps, single-key shortcuts, `Backspace`, and passive-assistant `Esc`); `GLOBAL_KEYMAP_ENTRIES` (`src/shell/global-keymap.ts`) is the single source of truth for `TopBar`, `Launchpad`, `KeyHintBar`, and `HelpOverlay`.
 3. **View key claims & ref-counted capture (`src/components/focus.ts`)**: Non-modal views/lists claiming global keys declare them via `useKeyScope({ keys })` / `useClaimKeys`; modals and focused inputs coordinate footer hints via `useModalFooterHints` and `resolveShellFooterHints`.
 4. **Unified toast & notification copy (`src/shell/toast-copy.ts`)**: `NotificationHistoryModal`, `InboxModal` (`toasts` tab), and `global-keymap.ts` share a single copy module so severity badges, empty/cleared states, timestamps, clipboard payloads, and `MAX_TOAST_HISTORY` stay aligned.
 
