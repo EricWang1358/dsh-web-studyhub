@@ -1,11 +1,26 @@
 import { build } from 'esbuild';
 import { readFile, writeFile, mkdir, rm } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { stylesheetText } from './build.mjs';
 import { productionLogStripOptions } from './production-log-strip.mjs';
 import { uiBuildDefine } from './ui-build-marker.mjs';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const target = resolve(root, 'output/static-demo-site');
+const uiDir = resolve(root, 'ui');
+export const uiStylesheetsAsText = {
+  name: 'ui-stylesheets-as-text',
+  setup(b) {
+    b.onLoad({ filter: /\.css$/ }, async args => {
+      if (!args.path.startsWith(uiDir + sep)) return undefined;
+      return {
+        loader: 'text',
+        contents: await stylesheetText(await readFile(args.path, 'utf8'), args.path),
+        watchFiles: [args.path],
+      };
+    });
+  },
+};
 export const browserService = {
   name: 'browser-study-service',
   setup(b) {
@@ -57,7 +72,7 @@ export async function buildDemoClient({ outdir = resolve(target, 'dist'), write 
   const version = JSON.parse(await readFile(resolve(root, 'package.json'), 'utf8')).version;
   const result = await build({ absWorkingDir:root, entryPoints:['web-demo/main.jsx'], bundle:true, format:'esm', platform:'browser', charset:'utf8',
     outdir, entryNames:'app', chunkNames:'chunks/[name]-[hash]', splitting:true, write,
-    plugins:[browserService], minify:true, ...productionLogStripOptions(true), jsx:'automatic',
+    plugins:[browserService, uiStylesheetsAsText], minify:true, ...productionLogStripOptions(true), jsx:'automatic',
     define:{...uiBuildDefine(version),'process.env.NODE_ENV':'"production"','process.env.DSH_HOME':'"/demo"','process.uptime':'Number'}, loader:{'.woff': 'file','.woff2':'file','.ttf':'file'}, metafile:true,
   });
   const inputs=Object.keys(result.metafile.inputs);
