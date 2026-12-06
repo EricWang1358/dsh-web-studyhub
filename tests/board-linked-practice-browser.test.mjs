@@ -103,7 +103,8 @@ test('board detail confirms a local binding, returns from practice and offers a 
   assert.equal(run.total, 8);
   const back = page.getByRole('button', { name: '返回待办', exact: true });
   await back.click();
-  await row.getByRole('button', { name: /开始专注/ }).click();
+  const cardStarted = await clickAction(page, row.getByRole('button', { name: /开始专注/ }), 'board.timer.start');
+  assert.equal(cardStarted.timer?.cardId, card.id);
   await page.setViewportSize({ width: 390, height: 844 });
   const bar = page.locator('.board-timer-bar');
   await bar.waitFor({ state: 'visible' });
@@ -121,10 +122,47 @@ test('board detail confirms a local binding, returns from practice and offers a 
 
   await page.setViewportSize({ width: 1280, height: 900 });
   const planRow = today.locator(`[data-card-id="${task.id}"]`);
-  await planRow.getByRole('button', { name: /开始专注/ }).click();
   const panel = today.locator('.board-timer');
-  await panel.getByRole('button', { name: '全屏专注' }).click();
+  let startCount = 0;
+  let releaseStart;
+  const startHeld = new Promise((done) => { releaseStart = done; });
+  let onStartSeen;
+  const startSeen = new Promise((done) => { onStartSeen = done; });
+  const holdStartRoute = async (route) => {
+    let body = {};
+    try { body = JSON.parse(route.request().postData() || '{}'); } catch { /* not JSON */ }
+    if (body.action !== 'board.timer.start') return route.fallback();
+    startCount += 1;
+    if (startCount === 1) {
+      onStartSeen();
+      await startHeld;
+    }
+    return route.fallback();
+  };
+  await page.route('**/api/call', holdStartRoute);
   const fullscreen = page.locator('dialog.board-focus-dialog[open]');
+  try {
+    const startPromise = clickAction(page, planRow.getByRole('button', { name: /开始专注/ }), 'board.timer.start');
+    await startSeen;
+    // Overlapping click on the still-idle fullscreen button while board.timer.start is in flight
+    // must be dropped by useBoardTimer's single-flight guard rather than overwriting with 自由专注.
+    await panel.locator('.board-timer__idle').getByRole('button', { name: '全屏专注' }).click();
+    releaseStart();
+    const planStarted = await startPromise;
+    assert.equal(planStarted.timer?.cardId, task.id);
+    const activeTimer = panel.locator('.board-timer__active');
+    await activeTimer.waitFor({ state: 'visible' });
+    assert.equal((await activeTimer.locator('.board-timer__target').innerText()).trim(), task.title);
+    await panel.locator('.board-timer__head-actions').getByRole('button', { name: '全屏专注' }).click();
+    await fullscreen.waitFor({ state: 'visible' });
+    const fullscreenTitle = (await fullscreen.locator('.board-focus-stage__title').innerText()).trim();
+    assert.equal(fullscreenTitle, task.title);
+    assert.notEqual(fullscreenTitle, '自由专注');
+    assert.equal(startCount, 1, 'overlapping idle fullscreen click must not send a second board.timer.start');
+  } finally {
+    releaseStart();
+    await page.unroute('**/api/call', holdStartRoute).catch(() => {});
+  }
   await clickAction(page, fullscreen.getByRole('button', { name: /完成，记 \d+ 分钟/ }), 'board.timer.complete');
   await panel.getByRole('button', { name: '休息 5 分钟', exact: true }).waitFor({ state: 'visible' });
   const practice = panel.getByRole('button', { name: /^(?:开始|继续)计划练习$/ });
