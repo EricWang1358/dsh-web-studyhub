@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Worker } from 'node:worker_threads';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { StudyService } from '../lib/service.js';
@@ -755,4 +756,620 @@ test('disk course-books/ respects course scoping (exact, trimmed, NFKC, uncatego
 
   const all = await searchLibraryContent(state, { query: 'quantumMarker' }, { root });
   assert.deepEqual(all.groups.books.map((b) => b.chapterId).sort(), ['ch1', 'ch2', 'db1', 'loose']);
+});
+
+test('per-domain budget prevents huge sources from starving cards, notes, and books', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'study-budget-sources-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(join(root, 'course-books', 'Physics'), { recursive: true });
+  await writeFile(
+    join(root, 'course-books', 'Physics', 'ch1-boltzmann.md'),
+    '# BoltzmannEntropy\n\nExact review book match for BoltzmannEntropy.',
+    'utf8',
+  );
+
+  const state = {
+    courses: [{ id: 'c-phys', name: 'Physics', active: true }],
+    sources: [
+      { id: 'src-early', title: 'Early Page', courses: ['Physics'], text: 'Early source hit for BoltzmannEntropy.' },
+      ...Array.from({ length: 40 }, (_, i) => ({
+        id: `src-filler-${i}`,
+        title: `Material Page ${i}`,
+        courses: ['Physics'],
+        text: `Unrelated large corpus page ${i} without the query term.`,
+      })),
+    ],
+    decks: [
+      {
+        id: 'deck-phys',
+        title: 'Physics Core',
+        course: 'Physics',
+        cards: [
+          {
+            id: 'card-exact',
+            kind: 'flashcard',
+            topic: 'BoltzmannEntropy',
+            prompt: 'State BoltzmannEntropy formula.',
+            answer: 'S = k ln W',
+          },
+        ],
+      },
+    ],
+    notes: [
+      {
+        id: 'note-exact',
+        title: 'BoltzmannEntropy Lecture Note',
+        cards: [{ deckId: 'deck-phys', cardId: 'card-exact' }],
+        markdown: 'Summary note covering BoltzmannEntropy in statistical mechanics.',
+        status: 'draft',
+      },
+    ],
+  };
+
+  let clock = 0;
+  const now = () => (clock += 10);
+  // With budgetMs: 240, sources gets ~95ms (remainingTotal / 2) and truncates well before scanning all 41 sources,
+  // leaving ~90ms for books so cards, notes, books, and early sources all return matches.
+  const res = await searchLibraryContent(state, { query: 'BoltzmannEntropy', budgetMs: 240 }, { root, now });
+
+  assert.equal(res.truncated, true, 'truncated is true when sources exhausts its remaining budget');
+  assert.equal(res.groups.cards.length, 1, 'cards must not be starved by huge sources');
+  assert.equal(res.groups.cards[0].cardId, 'card-exact');
+  assert.equal(res.groups.notes.length, 1, 'notes must not be starved by huge sources');
+  assert.equal(res.groups.notes[0].noteId, 'note-exact');
+  assert.equal(res.groups.books.length, 1, 'books must not be starved by huge sources');
+  assert.equal(res.groups.books[0].chapterId, 'ch1-boltzmann');
+  assert.ok(res.groups.sources.some((h) => h.sourceId === 'src-early'), 'sources still returns matches scanned within its budget');
+});
+
+test('per-domain budget isolates slow cards or slow books so remaining domains still return matches', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'study-budget-isolate-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(join(root, 'course-books', 'Physics'), { recursive: true });
+  await writeFile(
+    join(root, 'course-books', 'Physics', 'ch0-match.md'),
+    '# CarnotCycle\n\nExact book match for CarnotCycle.',
+    'utf8',
+  );
+
+  // 1) Slow cards domain blows through its slice; notes, books, and sources must still return exact matches.
+  const slowCardsState = {
+    courses: [{ id: 'c-phys', name: 'Physics', active: true }],
+    decks: [
+      {
+        id: 'deck-huge',
+        title: 'Huge Deck',
+        course: 'Physics',
+        cards: [
+          { id: 'card-first', kind: 'flashcard', topic: 'CarnotCycle', prompt: 'Define CarnotCycle.', answer: 'Reversible cycle.' },
+          ...Array.from({ length: 40 }, (_, i) => ({
+            id: `card-filler-${i}`,
+            kind: 'flashcard',
+            topic: `Topic ${i}`,
+            prompt: `Unrelated card ${i}`,
+            answer: 'No match',
+          })),
+        ],
+      },
+    ],
+    notes: [
+      { id: 'note-match', title: 'CarnotCycle Note', cards: [], markdown: 'Detailed CarnotCycle derivation.', status: 'draft' },
+    ],
+    sources: [
+      { id: 'src-match', title: 'CarnotCycle Slides', courses: ['Physics'], text: 'Slides explaining CarnotCycle efficiency.' },
+    ],
+  };
+
+  let clock1 = 0;
+  const resSlowCards = await searchLibraryContent(
+    slowCardsState,
+    { query: 'CarnotCycle', budgetMs: 240 },
+    { root, now: () => (clock1 += 10) },
+  );
+  assert.equal(resSlowCards.truncated, true, 'slow cards slice triggers truncation');
+  assert.equal(resSlowCards.groups.cards[0]?.cardId, 'card-first');
+  assert.equal(resSlowCards.groups.notes[0]?.noteId, 'note-match', 'notes still searched after cards times out');
+  assert.equal(resSlowCards.groups.books[0]?.chapterId, 'ch0-match', 'books still searched after cards times out');
+  assert.equal(resSlowCards.groups.sources[0]?.sourceId, 'src-match', 'sources still searched after cards times out');
+
+  // 2) Slow books domain blows through its slice; cards, notes, and sources already completed cleanly.
+  for (let i = 1; i <= 25; i += 1) {
+    await writeFile(
+      join(root, 'course-books', 'Physics', `ch${String(i).padStart(2, '0')}-filler.md`),
+      `# Chapter ${i}\n\nUnrelated chapter ${i} text.`,
+      'utf8',
+    );
+  }
+  const slowBooksState = {
+    courses: [{ id: 'c-phys', name: 'Physics', active: true }],
+    decks: [
+      {
+        id: 'deck-small',
+        title: 'Small Deck',
+        course: 'Physics',
+        cards: [{ id: 'card-small', kind: 'flashcard', topic: 'CarnotCycle', prompt: 'CarnotCycle?', answer: 'Yes' }],
+      },
+    ],
+    notes: [
+      { id: 'note-small', title: 'CarnotCycle', cards: [], markdown: 'CarnotCycle summary.', status: 'draft' },
+    ],
+    sources: [
+      { id: 'src-after-books', title: 'CarnotCycle Paper', courses: ['Physics'], text: 'Source scanned after slow books.' },
+    ],
+  };
+
+  let clock2 = 0;
+  const resSlowBooks = await searchLibraryContent(
+    slowBooksState,
+    { query: 'CarnotCycle', budgetMs: 320 },
+    { root, now: () => (clock2 += 10) },
+  );
+  assert.equal(resSlowBooks.truncated, true, 'slow books slice triggers truncation');
+  assert.equal(resSlowBooks.groups.cards[0]?.cardId, 'card-small');
+  assert.equal(resSlowBooks.groups.notes[0]?.noteId, 'note-small');
+  assert.equal(resSlowBooks.groups.sources[0]?.sourceId, 'src-after-books', 'sources completes cleanly and is never starved by slow books');
+});
+
+test('unused budget from fast domains rolls over to sources without premature 25% truncation', async () => {
+  const makeState = (padCount) => ({
+    courses: [{ id: 'c-phys', name: 'Physics', active: true }],
+    decks: [
+      {
+        id: 'deck-fast',
+        title: 'Fast Deck',
+        course: 'Physics',
+        cards: [{ id: 'card-fast', kind: 'flashcard', topic: 'Unrelated', prompt: 'No match', answer: 'None' }],
+      },
+    ],
+    notes: [
+      { id: 'note-fast', title: 'Fast Note', cards: [], markdown: 'No match here.', status: 'draft' },
+    ],
+    sources: [
+      ...Array.from({ length: padCount }, (_, i) => ({
+        id: `src-pad-${i}`,
+        title: `Page ${i}`,
+        courses: ['Physics'],
+        text: `Filler page ${i}`,
+      })),
+      {
+        id: 'src-tail-match',
+        title: 'Tail Page',
+        courses: ['Physics'],
+        text: 'Exact match for RolloverToken located well past 25% of total budget.',
+      },
+    ],
+  });
+
+  // 1) All 4 domains: fast cards + notes roll unused time forward so sources gets ~remainingTotal/2 (~175ms > 25% = 100ms)
+  //    while still reserving fair ~50% remaining budget for books. 14 sources * 10ms + overhead = ~160ms (> 25%).
+  let clockAll = 0;
+  const resAll = await searchLibraryContent(
+    makeState(13),
+    { query: 'RolloverToken', budgetMs: 400 },
+    { now: () => (clockAll += 10) },
+  );
+  assert.equal(resAll.truncated, false, 'unused budget rollover lets sources scan past 25% across all 4 domains');
+  assert.deepEqual(resAll.groups.sources.map((h) => h.sourceId), ['src-tail-match']);
+
+  // 2) Without books in scope, sources receives ~100% of remaining budget (~350ms) and scans 25 sources (~270ms > 50%).
+  let clockSyncOnly = 0;
+  const resSyncOnly = await searchLibraryContent(
+    makeState(24),
+    { query: 'RolloverToken', scope: ['cards', 'notes', 'sources'], budgetMs: 400 },
+    { now: () => (clockSyncOnly += 10) },
+  );
+  assert.equal(resSyncOnly.truncated, false, 'without books in scope, unused budget rolls over ~100% into sources');
+  assert.deepEqual(resSyncOnly.groups.sources.map((h) => h.sourceId), ['src-tail-match']);
+});
+
+test('scope restricts searched domains and gives single-domain scope 100% of budgetMs', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'study-budget-scope-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(join(root, 'course-books', 'Physics'), { recursive: true });
+  await writeFile(join(root, 'course-books', 'Physics', 'ch1.md'), '# ScopeToken\n\nBook ScopeToken.', 'utf8');
+
+  const state = {
+    courses: [{ id: 'c-phys', name: 'Physics', active: true }],
+    decks: [
+      {
+        id: 'd1',
+        title: 'Deck',
+        course: 'Physics',
+        cards: [{ id: 'c1', kind: 'flashcard', topic: 'ScopeToken', prompt: 'ScopeToken', answer: 'Yes' }],
+      },
+    ],
+    notes: [
+      { id: 'n1', title: 'ScopeToken', cards: [], markdown: 'Note ScopeToken.', status: 'draft' },
+    ],
+    sources: [
+      ...Array.from({ length: 20 }, (_, i) => ({
+        id: `s-${i}`,
+        title: `Page ${i}`,
+        courses: ['Physics'],
+        text: `Filler ${i}`,
+      })),
+      { id: 's-last', title: 'Last Page', courses: ['Physics'], text: 'Final ScopeToken match.' },
+    ],
+  };
+
+  // With budgetMs: 300 and 10ms/check, scanning all 21 sources needs ~230ms (> 25% = 75ms).
+  let clock = 0;
+  const sourcesOnly = await searchLibraryContent(
+    state,
+    { query: 'ScopeToken', scope: 'sources', budgetMs: 300 },
+    { root, now: () => (clock += 10) },
+  );
+  assert.equal(sourcesOnly.truncated, false, 'single-domain scope uses full 100% budget without artificial slicing');
+  assert.deepEqual(sourcesOnly.groups.sources.map((h) => h.sourceId), ['s-last']);
+  assert.deepEqual(sourcesOnly.groups.cards, []);
+  assert.deepEqual(sourcesOnly.groups.notes, []);
+  assert.deepEqual(sourcesOnly.groups.books, []);
+
+  const subset = await searchLibraryContent(
+    state,
+    { query: 'ScopeToken', scope: ['notes', 'books'], budgetMs: 300 },
+    { root },
+  );
+  assert.equal(subset.groups.notes.length, 1);
+  assert.equal(subset.groups.books.length, 1);
+  assert.equal(subset.groups.cards.length, 0);
+  assert.equal(subset.groups.sources.length, 0);
+
+  // Empty, unknown, or Object.prototype property names fail closed (never broaden or crash).
+  const emptyScope = await searchLibraryContent(state, { query: 'ScopeToken', scope: [] }, { root });
+  assert.equal(emptyScope.total, 0);
+  assert.equal(emptyScope.truncated, false);
+  for (const invalidScope of ['invalid-domain', 'constructor', '__proto__', ['constructor', 'toString']]) {
+    const res = await searchLibraryContent(state, { query: 'ScopeToken', scope: invalidScope }, { root });
+    assert.equal(res.total, 0, `scope=${JSON.stringify(invalidScope)} must fail closed`);
+    assert.equal(res.truncated, false);
+    assert.deepEqual(res.results, []);
+  }
+});
+
+test('total search elapsed time stays bounded by budgetMs across all 4 slow domains', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'study-budget-bound-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(join(root, 'course-books', 'Physics'), { recursive: true });
+  for (let i = 0; i < 40; i += 1) {
+    await writeFile(
+      join(root, 'course-books', 'Physics', `ch${String(i).padStart(2, '0')}.md`),
+      `# Chapter ${i}\n\n${i === 0 ? 'BoundToken book hit.' : 'Unrelated book text.'}`,
+      'utf8',
+    );
+  }
+
+  const state = {
+    courses: [{ id: 'c-phys', name: 'Physics', active: true }],
+    decks: [
+      {
+        id: 'd-slow',
+        title: 'Slow Deck',
+        course: 'Physics',
+        cards: Array.from({ length: 60 }, (_, i) => ({
+          id: `c-${i}`,
+          kind: 'flashcard',
+          topic: i === 0 ? 'BoundToken' : `Other ${i}`,
+          prompt: i === 0 ? 'BoundToken card hit.' : `Filler ${i}`,
+          answer: 'ok',
+        })),
+      },
+    ],
+    notes: Array.from({ length: 60 }, (_, i) => ({
+      id: `n-${i}`,
+      title: i === 0 ? 'BoundToken' : `Note ${i}`,
+      cards: [],
+      markdown: i === 0 ? 'BoundToken note hit.' : `Filler note ${i}`,
+      status: 'draft',
+    })),
+    sources: Array.from({ length: 60 }, (_, i) => ({
+      id: `s-${i}`,
+      title: i === 0 ? 'BoundToken' : `Source ${i}`,
+      courses: ['Physics'],
+      text: i === 0 ? 'BoundToken source hit.' : `Filler source ${i}`,
+    })),
+  };
+
+  let startedAt = null;
+  let clock = 0;
+  const step = 2;
+  const now = () => {
+    clock += step;
+    if (startedAt === null) startedAt = clock;
+    return clock;
+  };
+  const budgetMs = 400;
+  const res = await searchLibraryContent(state, { query: 'BoundToken', budgetMs }, { root, now });
+  const elapsed = clock - startedAt;
+
+  assert.equal(res.truncated, true);
+  assert.ok(elapsed <= budgetMs + step, `total elapsed (${elapsed}ms) must stay bounded by budgetMs (${budgetMs}ms), never 4x`);
+  assert.equal(res.groups.cards.length, 1, 'cards got a fair slice');
+  assert.equal(res.groups.notes.length, 1, 'notes got a fair slice');
+  assert.equal(res.groups.books.length, 1, 'books got a fair slice');
+  assert.equal(res.groups.sources.length, 1, 'sources got a fair slice');
+});
+
+test('readDiskCourseBooks enforces post-readFile budget within a <= 16 chapter batch without starving sources', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'study-budget-postread-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(join(root, 'course-books', 'Physics'), { recursive: true });
+  // 8 chapters (<= DISK_BOOK_CONCURRENCY = 16): all 8 pass pre-readFile checks, so only the post-readFile check can stop the batch mid-way.
+  for (let i = 0; i < 8; i += 1) {
+    await writeFile(
+      join(root, 'course-books', 'Physics', `ch${String(i).padStart(2, '0')}.md`),
+      `# Chapter ${i}\n\nPostReadToken chapter ${i} match.`,
+      'utf8',
+    );
+  }
+
+  const state = {
+    courses: [{ id: 'c-phys', name: 'Physics', active: true }],
+    decks: [{ id: 'd1', title: 'D1', course: 'Physics', cards: [{ id: 'c1', kind: 'flashcard', topic: 'PostReadToken', prompt: 'PostReadToken', answer: 'A' }] }],
+    notes: [{ id: 'n1', title: 'PostReadToken', cards: [], markdown: 'PostReadToken note.', status: 'draft' }],
+    sources: [{ id: 's1', title: 'PostReadToken', courses: ['Physics'], text: 'PostReadToken source.' }],
+  };
+
+  let startedAt = null;
+  let clock = 0;
+  const step = 8;
+  const now = () => {
+    clock += step;
+    if (startedAt === null) startedAt = clock;
+    return clock;
+  };
+  // cards + notes + sources finish synchronously (~80ms), leaving ~110ms for books:
+  // dir checks (~32ms) + 8 pre-readFile checks (64ms) fit inside ~110ms, so only post-readFile stops the batch mid-way.
+  const budgetMs = 190;
+  const res = await searchLibraryContent(state, { query: 'PostReadToken', budgetMs }, { root, now });
+  const elapsed = clock - startedAt;
+
+  assert.equal(res.truncated, true, 'post-readFile budget check must truncate the <= 16 in-flight chapter batch');
+  assert.ok(
+    res.groups.books.length > 0 && res.groups.books.length < 8,
+    `books must stop mid-batch after partial chapters (got ${res.groups.books.length}/8)`,
+  );
+  assert.equal(res.groups.sources.length, 1, 'sources already completed before async disk books');
+  assert.equal(res.groups.cards.length, 1);
+  assert.equal(res.groups.notes.length, 1);
+  assert.ok(elapsed <= budgetMs + step, `elapsed (${elapsed}ms) stays bounded by budgetMs (${budgetMs}ms)`);
+});
+
+test('async disk books stall exceeding budgetMs never starves cards, notes, or sources', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'study-budget-async-stall-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(join(root, 'course-books', 'Physics'), { recursive: true });
+  for (let i = 0; i < 6; i += 1) {
+    await writeFile(
+      join(root, 'course-books', 'Physics', `ch${String(i).padStart(2, '0')}.md`),
+      `# Chapter ${i}\n\nStallToken chapter ${i} match.`,
+      'utf8',
+    );
+  }
+
+  const state = {
+    courses: [{ id: 'c-phys', name: 'Physics', active: true }],
+    decks: [{ id: 'd1', title: 'D1', course: 'Physics', cards: [{ id: 'c1', kind: 'flashcard', topic: 'StallToken', prompt: 'StallToken', answer: 'A' }] }],
+    notes: [{ id: 'n1', title: 'StallToken', cards: [], markdown: 'StallToken note.', status: 'draft' }],
+    sources: [{ id: 's1', title: 'StallToken', courses: ['Physics'], text: 'StallToken source passage.' }],
+  };
+
+  // Simulate an OS/filesystem stall (e.g. Windows concurrent subprocess contention during async `readdir(course-books)`):
+  // the first ~10 synchronous clock reads for cards/notes/sources take 1ms each, then as soon as `books` enters
+  // `readDiskCourseBooks` the clock jumps +600ms past `budgetMs: 200`.
+  let calls = 0;
+  let fakeNow = 0;
+  const now = () => {
+    calls += 1;
+    // Domain start + sync checks for cards (3 calls), notes (2 calls), sources (4 calls) = 9 calls;
+    // books startDomain (call 10) + pre-readDiskCourseBooks (call 11) + post-readdir (call 12 -> OS stall +600ms).
+    fakeNow = calls >= 12 ? 650 : calls;
+    return fakeNow;
+  };
+
+  const res = await searchLibraryContent(state, { query: 'StallToken', budgetMs: 200 }, { root, now });
+
+  assert.equal(res.truncated, true, 'stalled async books marks search as truncated');
+  assert.equal(res.groups.cards.length, 1, 'cards completed synchronously before async books stall');
+  assert.equal(res.groups.notes.length, 1, 'notes completed synchronously before async books stall');
+  assert.equal(res.groups.sources.length, 1, 'sources completed synchronously before async books stall');
+  assert.equal(res.groups.sources[0].sourceId, 's1');
+  assert.equal(res.groups.books.length, 0, 'books aborts promptly right after stalled readdir');
+});
+
+test('out-of-scope work in earlier domains refreshes domainStart accurately so subsequent domains are not starved', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'study-budget-filtered-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(join(root, 'course-books', 'Physics'), { recursive: true });
+  await writeFile(
+    join(root, 'course-books', 'Physics', 'ch1.md'),
+    '# FilteredDomainToken\n\nBook FilteredDomainToken.',
+    'utf8',
+  );
+
+  let fakeNow = 0;
+  const outOfScopeBioNote = {
+    id: 'n-bio',
+    title: 'Biology Recap',
+    cards: [],
+    markdown: 'Unrelated biology note.',
+    status: 'draft',
+    get daily() {
+      // Simulates 110ms spent inside dailyNoteView before the note is skipped as out-of-scope for Physics.
+      fakeNow = 110;
+      return { course: 'Biology' };
+    },
+  };
+  const state = {
+    courses: [
+      { id: 'c-phys', name: 'Physics', active: true },
+      { id: 'c-bio', name: 'Biology', active: true },
+    ],
+    decks: [],
+    notes: [outOfScopeBioNote],
+    sources: [
+      { id: 's-phys', title: 'FilteredDomainToken', courses: ['Physics'], text: 'Source FilteredDomainToken.' },
+    ],
+  };
+
+  // With budgetMs: 200 and 110ms spent on out-of-scope notes, 90ms remains: sources gets 45ms (deadline 155) and books gets 45ms+.
+  const res = await searchLibraryContent(
+    state,
+    { query: 'FilteredDomainToken', course: 'Physics', budgetMs: 200 },
+    { root, now: () => fakeNow },
+  );
+
+  assert.equal(fakeNow, 110);
+  assert.equal(res.truncated, false, 'remaining 90ms budget is sufficient for sources and books');
+  assert.deepEqual(res.groups.sources.map((h) => h.sourceId), ['s-phys'], 'sources must not get a stale expired deadline');
+  assert.deepEqual(res.groups.books.map((h) => h.chapterId), ['ch1'], 'books must not get a stale expired deadline');
+});
+
+test('budgetMs <= 0 and already-expired clock edge cases stay fail-safe without crashing', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'study-budget-zero-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(join(root, 'course-books', 'Physics'), { recursive: true });
+  await writeFile(join(root, 'course-books', 'Physics', 'ch1.md'), '# ZeroToken\n\nBook ZeroToken.', 'utf8');
+
+  const state = {
+    courses: [{ id: 'c-phys', name: 'Physics', active: true }],
+    decks: [{ id: 'd1', title: 'D1', course: 'Physics', cards: [{ id: 'c1', kind: 'flashcard', topic: 'ZeroToken', prompt: 'ZeroToken', answer: 'A' }] }],
+    notes: [{ id: 'n1', title: 'ZeroToken', cards: [], markdown: 'ZeroToken', status: 'draft' }],
+    sources: [{ id: 's1', title: 'ZeroToken', courses: ['Physics'], text: 'ZeroToken' }],
+  };
+
+  for (const budgetMs of [0, -25]) {
+    const res = await searchLibraryContent(state, { query: 'ZeroToken', budgetMs }, { root, now: () => 1000 });
+    assert.equal(res.truncated, true, `budgetMs=${budgetMs} marks truncated`);
+    assert.equal(res.total, 0);
+    assert.deepEqual(res.results, []);
+    assert.deepEqual(res.groups, { sources: [], cards: [], notes: [], books: [] });
+  }
+
+  let calls = 0;
+  const expiredRes = await searchLibraryContent(
+    state,
+    { query: 'ZeroToken', budgetMs: 400 },
+    { root, now: () => (calls++ === 0 ? 0 : 9999) },
+  );
+  assert.equal(expiredRes.truncated, true);
+  assert.equal(expiredRes.total, 0);
+  assert.deepEqual(expiredRes.results, []);
+
+  // Empty library with budgetMs: 0 also stays fail-safe.
+  const emptyRes = await searchLibraryContent({ sources: [], decks: [], notes: [] }, { query: 'ZeroToken', budgetMs: 0 }, { now: () => 500 });
+  assert.equal(emptyRes.truncated, false);
+  assert.equal(emptyRes.total, 0);
+  assert.deepEqual(emptyRes.results, []);
+});
+
+test('cross-domain exact-score tie-breaking preserves canonical sources > cards > notes > books order', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'study-budget-tiebreak-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(join(root, 'course-books', 'Physics'), { recursive: true });
+  await writeFile(join(root, 'course-books', 'Physics', 'tie.md'), '# TieToken\n\nBody text.', 'utf8');
+
+  const state = {
+    courses: [{ id: 'c-phys', name: 'Physics', active: true }],
+    decks: [
+      {
+        id: 'd-tie',
+        title: 'Deck',
+        course: 'Physics',
+        cards: [{ id: 'c-tie', kind: 'flashcard', topic: 'TieToken', prompt: 'Body text.', answer: 'A' }],
+      },
+    ],
+    notes: [{ id: 'n-tie', title: 'TieToken', cards: [], markdown: 'Body text.', status: 'draft' }],
+    sources: [{ id: 's-tie', title: 'TieToken', courses: ['Physics'], text: 'Body text.' }],
+  };
+
+  const res = await searchLibraryContent(state, { query: 'TieToken' }, { root });
+  assert.deepEqual(
+    res.results.map((r) => r.kind),
+    ['source', 'card', 'note', 'book'],
+    'canonical cross-domain tie-breaking order preserved',
+  );
+});
+
+test('cold-process ASCII query warms Unicode fold table before budgetMs so cards, notes, sources, and books are not starved', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'study-budget-cold-worker-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(join(root, 'course-books', 'DesignPatterns'), { recursive: true });
+  await writeFile(
+    join(root, 'course-books', 'DesignPatterns', 'ch1-memento.md'),
+    '# Memento Pattern\n\nOriginator creates a Memento snapshot.',
+    'utf8',
+  );
+
+  const state = {
+    courses: [{ id: 'c-dp', name: 'DesignPatterns', active: true }],
+    decks: [
+      {
+        id: 'd-dp',
+        title: 'Design Patterns',
+        course: 'DesignPatterns',
+        cards: [
+          {
+            id: 'card-memento-1',
+            kind: 'flashcard',
+            topic: 'Memento',
+            prompt: 'Who owns the snapshot in Memento?',
+            answer: 'Originator · Caretaker',
+          },
+          {
+            id: 'card-memento-2',
+            kind: 'flashcard',
+            topic: 'Memento',
+            prompt: 'How does Caretaker manage Memento history?',
+            answer: 'Stores snapshots · Never inspects internals',
+          },
+        ],
+      },
+    ],
+    notes: [
+      {
+        id: 'note-memento',
+        title: 'Memento Notes',
+        cards: [],
+        markdown: 'Memento preserves encapsulation during undo.',
+        status: 'draft',
+      },
+    ],
+    sources: [
+      {
+        id: 'src-memento',
+        title: 'Memento Reading',
+        courses: ['DesignPatterns'],
+        text: 'The Memento pattern captures and externalizes internal state without violating encapsulation.',
+      },
+    ],
+  };
+
+  const moduleUrl = new URL('../lib/contexts/library/content-search.js', import.meta.url).href;
+  const workerCode = `
+    import { parentPort, workerData } from 'node:worker_threads';
+    const { searchLibraryContent } = await import(workerData.moduleUrl);
+    const res = await searchLibraryContent(workerData.state, { query: 'Memento' }, { root: workerData.root });
+    parentPort.postMessage(res);
+  `;
+
+  const worker = new Worker(workerCode, {
+    eval: true,
+    workerData: { moduleUrl, state, root },
+  });
+  t.after(() => worker.terminate());
+
+  const res = await new Promise((resolve, reject) => {
+    worker.once('message', resolve);
+    worker.once('error', reject);
+    worker.once('exit', (code) => {
+      if (code !== 0) reject(new Error(`Cold worker exited with code ${code}`));
+    });
+  });
+
+  assert.equal(res.truncated, false, 'one-time foldTable warm-up must not exhaust default 400ms budget');
+  assert.deepEqual(res.groups.cards.map((h) => h.cardId).sort(), ['card-memento-1', 'card-memento-2']);
+  assert.deepEqual(res.groups.notes.map((h) => h.noteId), ['note-memento']);
+  assert.deepEqual(res.groups.sources.map((h) => h.sourceId), ['src-memento']);
+  assert.deepEqual(res.groups.books.map((h) => h.chapterId), ['ch1-memento']);
 });
