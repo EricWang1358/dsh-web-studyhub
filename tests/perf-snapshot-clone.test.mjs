@@ -1,20 +1,45 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { StudyService } from '../lib/service.js';
 import { groupSourcesByDocument } from '../lib/source-groups.js';
 import { inputFingerprint } from '../lib/exam-point-list.js';
 import { seedLibrary } from '../scripts/qa/perf-seed.mjs';
-import { Probe } from '../scripts/qa/perf-probe.mjs';
+
+async function measureCloneChars(work) {
+  const original = globalThis.structuredClone;
+  let structuredCloneChars = 0;
+  globalThis.structuredClone = function (value, ...rest) {
+    try {
+      const serialized = JSON.stringify(value);
+      if (serialized) structuredCloneChars += serialized.length;
+    } catch {
+      // Non-JSON-serializable values do not contribute to JSON payload clone size.
+    }
+    return original.call(this, value, ...rest);
+  };
+  try {
+    const value = await work();
+    return { value, structuredCloneChars };
+  } finally {
+    globalThis.structuredClone = original;
+  }
+}
 
 function readsOf(marker, work) {
   const { charCodeAt } = String.prototype;
   const iterate = String.prototype[Symbol.iterator];
   let count = 0;
+  let lastText = null;
+  let lastMatch = false;
   const note = (text) => {
-    if (text.length > 100 && text.includes(marker)) count += 1;
+    if (text !== lastText) {
+      lastText = text;
+      lastMatch = text.length > 100 && text.includes(marker);
+    }
+    if (lastMatch) count += 1;
   };
   String.prototype.charCodeAt = function (index) {
     note(this);
@@ -45,9 +70,7 @@ test('warm, compact, and localized snapshot calls do not deep-clone the snapshot
     largeSourceChars: 8000,
   });
   const service = new StudyService(root);
-  const probe = new Probe({ sizeClones: true }).install();
   t.after(async () => {
-    probe.uninstall();
     await service.dispose();
     await rm(root, { recursive: true, force: true });
   });
@@ -62,12 +85,12 @@ test('warm, compact, and localized snapshot calls do not deep-clone the snapshot
     ['compact', { compact: true }],
     ['warm-en', { since: 'stale', uiLanguage: 'en' }],
   ]) {
-    const { value, counts } = await probe.measure(() => service.call('snapshot', args));
+    const { value, structuredCloneChars } = await measureCloneChars(() => service.call('snapshot', args));
     const payloadChars = JSON.stringify(value).length;
     assert.ok(payloadChars > 10000, `${label}: expected non-trivial payload`);
     assert.ok(
-      counts.structuredCloneChars < 4096,
-      `${label}: cloned ${counts.structuredCloneChars} chars for ${payloadChars}-char snapshot; expected < 4096`,
+      structuredCloneChars < 4096,
+      `${label}: cloned ${structuredCloneChars} chars for ${payloadChars}-char snapshot; expected < 4096`,
     );
   }
 });
@@ -149,6 +172,69 @@ test('cached snapshot subtrees are deep-frozen, top-level envelope stays extensi
   assert.notEqual(partial.fingerprint, zh1.fingerprint);
 });
 
+test('non-memoized snapshot with storageIssues still freezes materialCoverage and isolates storageIssues', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'study-snap-issues-src-'));
+  const damagedRoot = await mkdtemp(join(tmpdir(), 'study-snap-issues-dmg-'));
+  const seedService = new StudyService(root);
+  let damagedService = null;
+  t.after(async () => {
+    if (damagedService) await damagedService.dispose();
+    await seedService.dispose();
+    await rm(root, { recursive: true, force: true });
+    await rm(damagedRoot, { recursive: true, force: true });
+  });
+
+  await seedService.store.update((s) => {
+    s.sources.push({
+      id: 'src-1',
+      title: 'Lecture 1',
+      text: 'Operating systems manage CPU scheduling and memory allocation.',
+      courses: ['OS'],
+    });
+    s.decks.push(
+      {
+        id: 'deck-1',
+        title: 'Deck 1',
+        course: 'OS',
+        cards: [{
+          id: 'card-1',
+          kind: 'flashcard',
+          topic: 'Scheduling',
+          prompt: 'What does an OS manage?',
+          answer: 'CPU scheduling and memory allocation.',
+          citations: [{ sourceId: 'src-1', quote: 'CPU scheduling and memory allocation' }],
+        }],
+      },
+      {
+        id: 'deck-2',
+        title: 'Deck 2',
+        course: 'OS',
+        cards: [],
+      },
+    );
+  });
+
+  const manifest = JSON.parse(await readFile(join(root, 'study-workspace.json'), 'utf8'));
+  const deckShards = Array.isArray(manifest.shards?.decks) ? manifest.shards.decks : [];
+  const deck2Shard = deckShards.find((name) => name.includes('deck-2'));
+  assert.ok(deck2Shard, 'expected deck-2 shard file in manifest');
+
+  await cp(root, damagedRoot, { recursive: true });
+  await writeFile(join(damagedRoot, 'shards', deck2Shard), '{broken-json', 'utf8');
+  damagedService = new StudyService(damagedRoot);
+
+  const damaged = await damagedService.call('snapshot', { since: 'stale' });
+  assert.ok(damaged.storageIssues.length > 0, 'damaged shard must surface storageIssues');
+  assert.ok(Object.keys(damaged.materialCoverage).length > 0, 'intact deck-1 must populate materialCoverage');
+  assert.equal(Object.isFrozen(damaged.materialCoverage), true, 'materialCoverage must remain frozen even when storageIssues bypass revisionSnapshot');
+  assert.equal(Object.isFrozen(damaged.storageIssues), true, 'storageIssues array must be frozen');
+  assert.equal(Object.isFrozen(damaged.storageIssues[0]), true, 'storageIssues items must be frozen');
+  assert.throws(() => { damaged.materialCoverage.hacked = true; }, TypeError);
+  assert.throws(() => { damaged.storageIssues[0].file = 'tampered'; }, TypeError);
+  const storeEntry = await damagedService.store.load();
+  assert.notEqual(damaged.storageIssues, storeEntry.storageIssues, 'snapshot storageIssues must not alias Store entry array');
+});
+
 test('groupSourcesByDocument reuses cached textPrint for shallow-cloned single-text sources without re-hashing', () => {
   const singleTextSources = [
     {
@@ -201,10 +287,21 @@ test('groupSourcesByDocument reuses cached textPrint for shallow-cloned single-t
   assert.notEqual(afterEdit.result[1].textPrint, first[1].textPrint);
   assert.equal(afterEdit.result[1].textPrint, inputFingerprint([modified[1].text]));
 
-  // Bounded cache keeps working accurately beyond cache capacity.
+  // Bounded entry-count cache keeps working accurately beyond cache capacity.
   for (let i = 0; i < 5000; i += 1) {
     groupSourcesByDocument([{ id: `evict-${i}`, title: `E${i}`, text: `bounded-cache-item-${i}` }]);
   }
   const postEviction = groupSourcesByDocument([{ id: 'check-evict', title: 'Check', text: 'bounded-cache-item-0' }]);
   assert.equal(postEviction[0].textPrint, inputFingerprint(['bounded-cache-item-0']));
+
+  // Bounded total-character cap evicts older large entries and skips oversized (> 8M char) strings.
+  const largeOne = `LARGE-CAP-ONE-${'a'.repeat(3_000_000)}`;
+  const largeTwo = `LARGE-CAP-TWO-${'b'.repeat(3_000_000)}`;
+  const largeThree = `LARGE-CAP-THREE-${'c'.repeat(3_000_000)}`;
+  groupSourcesByDocument([{ id: 'lg-1', title: 'L1', text: largeOne }]);
+  groupSourcesByDocument([{ id: 'lg-2', title: 'L2', text: largeTwo }]);
+  groupSourcesByDocument([{ id: 'lg-3', title: 'L3', text: largeThree }]);
+  const evictedFirst = readsOf('LARGE-CAP-ONE-', () => groupSourcesByDocument([{ id: 'lg-1b', title: 'L1', text: largeOne }]));
+  assert.ok(evictedFirst.count > 0, 'first 3M-char entry must be evicted once cumulative chars exceed 8M cap');
+  assert.equal(evictedFirst.result[0].textPrint, inputFingerprint([largeOne]));
 });

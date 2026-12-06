@@ -1,28 +1,37 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
 import { basename } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import React from 'react';
+import { build } from 'esbuild';
 import { buildHostClient } from '../scripts/build.mjs';
 import { readJobContract, validateRuntimeContract } from '../lib/jobs/contract.js';
 import { JobSchema } from '../lib/jobs/contract-schema.js';
 import { goldenRuntimeContracts } from './fixtures/unified-runtime-contract.mjs';
 
-function workspaceClosureInputs(metafile) {
-  const outputs = new Map(Object.entries(metafile.outputs).map(([path, output]) => [basename(path), output]));
+const ROOT = fileURLToPath(new URL('../', import.meta.url));
+
+function chunkClosureInputs(outputs, entryChunkName) {
   const statics = (name) => outputs.get(name).imports
     .filter((edge) => !edge.external && edge.kind === 'import-statement')
     .map((edge) => basename(edge.path));
-  const workspaceEntry = [...outputs].find(([, output]) => output.entryPoint === 'ui/host/workspace.jsx');
-  assert.ok(workspaceEntry, 'workspace entry chunk must exist');
   const seen = new Set();
-  const pending = [workspaceEntry[0]];
+  const pending = [entryChunkName];
   while (pending.length) {
     const name = pending.pop();
     if (seen.has(name)) continue;
     seen.add(name);
     pending.push(...statics(name));
   }
-  const inputs = new Set([...seen].flatMap((name) => Object.keys(outputs.get(name).inputs)));
-  return { outputs, inputs };
+  return new Set([...seen].flatMap((name) => Object.keys(outputs.get(name).inputs)));
+}
+
+function workspaceClosureInputs(metafile) {
+  const outputs = new Map(Object.entries(metafile.outputs).map(([path, output]) => [basename(path), output]));
+  const workspaceEntry = [...outputs].find(([, output]) => output.entryPoint === 'ui/host/workspace.jsx');
+  assert.ok(workspaceEntry, 'workspace entry chunk must exist');
+  return { outputs, inputs: chunkClosureInputs(outputs, workspaceEntry[0]) };
 }
 
 test('workspace static closure excludes schemastery, cosmokit, contract-schema.js, and ui/audio-dashboard.css', async () => {
@@ -36,7 +45,76 @@ test('workspace static closure excludes schemastery, cosmokit, contract-schema.j
 
   const audioChunk = [...outputs].find(([, output]) => output.entryPoint === 'ui/AudioDashboard.jsx');
   assert.ok(audioChunk, 'ui/AudioDashboard.jsx must remain a separate lazy chunk');
-  assert.equal(Object.hasOwn(audioChunk[1].inputs, 'ui/audio-dashboard.css'), true, 'ui/audio-dashboard.css must be bundled inside ui/AudioDashboard.jsx lazy chunk');
+  const audioInputs = chunkClosureInputs(outputs, audioChunk[0]);
+  assert.equal(audioInputs.has('ui/audio-dashboard.css'), true, 'ui/audio-dashboard.css must be bundled in ui/AudioDashboard.jsx lazy closure');
+});
+
+test('AudioReasoning injects audio-dashboard.css before AudioDashboard mounts and shares one <style> element', async () => {
+  const realRequire = createRequire(import.meta.url);
+  const compiled = await build({
+    stdin: {
+      contents: `export { default as AudioReasoning } from './ui/AudioReasoning.jsx';
+export { AudioDashboardView } from './ui/AudioDashboard.jsx';`,
+      resolveDir: ROOT,
+    },
+    bundle: true,
+    write: false,
+    platform: 'node',
+    format: 'cjs',
+    external: ['react', 'react-dom'],
+    loader: { '.css': 'text' },
+    logLevel: 'silent',
+  });
+  const effects = [];
+  const styles = [];
+  const head = {
+    querySelector: (sel) => {
+      const m = /^style\[data-([\w-]+)\]$/.exec(sel);
+      return m ? styles.find((el) => el.attrs.has(`data-${m[1]}`)) || null : null;
+    },
+    appendChild: (el) => { styles.push(el); return el; },
+  };
+  const hooks = {
+    ...React,
+    useState: (init) => [typeof init === 'function' ? init() : init, () => {}],
+    useRef: (val) => ({ current: val }),
+    useMemo: (fn) => fn(),
+    useCallback: (fn) => fn,
+    useContext: () => ({ call: async () => null, act: async () => null, busy: false, host: {} }),
+    useSyncExternalStore: (_subscribe, snapshot) => snapshot(),
+    useEffect: () => {},
+    useLayoutEffect: () => {},
+    useInsertionEffect: (fn) => { effects.push(fn); },
+    useId: () => 'audio-reasoning-test',
+  };
+  hooks.default = hooks;
+  const mod = { exports: {} };
+  new Function('require', 'module', 'exports', compiled.outputFiles[0].text)((id) => (id === 'react' ? hooks : realRequire(id)), mod, mod.exports);
+  const prevDoc = globalThis.document;
+  globalThis.document = {
+    head,
+    createElement: () => ({ attrs: new Map(), textContent: '', setAttribute(k, v) { this.attrs.set(k, v); } }),
+  };
+  try {
+    mod.exports.AudioReasoning({ settings: {}, busy: false, onSave: () => {} });
+    while (effects.length) effects.shift()();
+    const reasoningCss = styles.map((el) => el.textContent).join('\n');
+    assert.match(reasoningCss, /\.audio-reasoning-fields\s*\{/, 'AudioReasoning must inject the sheet owning .audio-reasoning-fields');
+    assert.equal(styles.filter((el) => el.attrs.has('data-study-audio-dashboard')).length, 1, 'uses the study-audio-dashboard marker');
+
+    mod.exports.AudioDashboardView({
+      data: { providers: [], trend: [], timings: [], other: null },
+      settings: {},
+      busy: false,
+      refresh: () => {},
+      save: () => {},
+      error: null,
+    });
+    while (effects.length) effects.shift()();
+    assert.equal(styles.filter((el) => el.attrs.has('data-study-audio-dashboard')).length, 1, 'shares one <style data-study-audio-dashboard> element with AudioDashboardView');
+  } finally {
+    globalThis.document = prevDoc;
+  }
 });
 
 test('readJobContract and validateRuntimeContract match JobSchema rejection and acceptance semantics', () => {

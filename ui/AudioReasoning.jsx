@@ -2,6 +2,8 @@ import React from 'react';
 import { ui, uiFormat } from './i18n.js';
 import { Hint } from './components/index.js';
 import { EffortSelect, effortNoteText } from './EffortSelect.jsx';
+import { useInjectCss } from './shared.js';
+import audioDashboardCss from './audio-dashboard.css';
 
 export { EffortSelect, effortNoteText };
 
@@ -10,6 +12,7 @@ export { EffortSelect, effortNoteText };
    strength (lib/model-effort.js); when the model has no level of that strength the nearest one is shown and used, and the note says so. */
 
 export default function AudioReasoning({ settings, busy, onSave, timings = [], efforts = null, modelName = '' }) {
+  useInjectCss(audioDashboardCss, 'study-audio-dashboard');
   const proof = settings.proofreadReasoning || 'default', translation = settings.translateReasoning || 'low';
   const sample = (stage, level) => {
     const summary = timings.find(item => item.stage === stage);
