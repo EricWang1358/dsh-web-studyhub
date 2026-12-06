@@ -26,6 +26,23 @@ const CONTENT_LANGUAGE = { en: 'English', zh: '中文' };
 export const initialGeneration = (host, language) => ({ ...GENERATION_DEFAULTS, language: host.defaultContentLanguage || CONTENT_LANGUAGE[language] || CONTENT_LANGUAGE.zh });
 export const freshGeneration = (settings, language = getUiLanguage()) => ({ ...generationFormDefaults(settings?.generation, language), title: '', course: undefined });
 
+/** Build a `binding.set` payload from the current binding and a partial patch; omits `reasoningEffort` unless explicitly patched so folder or model changes preserve the persisted level. */
+export function buildCustomBinding(binding, patch) {
+  const safePatch = patch && typeof patch === 'object' ? patch : {};
+  const next = {
+    root: binding?.rootSource === 'custom' ? (binding.root || '') : '',
+    provider: binding?.modelSource === 'custom' ? (binding.provider || '') : '',
+    model: binding?.modelSource === 'custom' ? (binding.model || '') : '',
+    ...safePatch,
+  };
+  if (Object.hasOwn(safePatch, 'reasoningEffort')) {
+    next.reasoningEffort = safePatch.reasoningEffort ?? '';
+  } else {
+    delete next.reasoningEffort;
+  }
+  return next;
+}
+
 export async function performBindingUpdate({
   patch,
   bindingRef,
@@ -91,6 +108,12 @@ export async function performBindingUpdate({
 export function useLibraryConnection({ core, libApi, resetLibraryState, session, host, language, warm = null }) {
   const { call, quick, quickStamp, setError, setBusy, notify, refs } = core;
   const bindingUpdatingRef = useRef(false);
+  const liveRef = useRef(true);
+  const bindingSeqRef = useRef(0);
+  useEffect(() => {
+    liveRef.current = true;
+    return () => { liveRef.current = false; };
+  }, []);
   const [serverData, setData] = useState(() => warm?.data ?? null);
   const [binding, setBinding] = useState(() => warm?.binding ?? { root: '', provider: '', model: '' });
   const bindingRef = useRef(binding);
@@ -194,10 +217,11 @@ export function useLibraryConnection({ core, libApi, resetLibraryState, session,
       // Right after a host restart the plugin route may not exist yet; keep retrying for a while instead of stranding the panel on an error.
       for (let attempt = 0; live; attempt++) {
         try {
+          const bindingSeq = ++bindingSeqRef.current;
           // Both requests resolve the library on the server; firing them together saves a full round trip on first open.
           const [b, snapshot] = await Promise.allSettled([call('binding.get'), refresh()]);
           if (b.status === 'rejected') throw b.reason;
-          if (live) {
+          if (live && bindingSeq === bindingSeqRef.current) {
             if (refs.dataRef.current && b.value.root !== refs.dataRef.current.root) {
               resetLibraryState('switch', { gen: freshGeneration(undefined) });
               refs.dataRef.current = null;
@@ -273,19 +297,37 @@ export function useLibraryConnection({ core, libApi, resetLibraryState, session,
     });
   }, [binding.root, subscribeLibraryEvents, poll, refreshPoller, refs]);
 
+  const refreshBinding = useCallback(async () => {
+    if (typeof call !== 'function') return null;
+    const sequence = ++bindingSeqRef.current;
+    try {
+      const next = await call('binding.get', {});
+      if (!liveRef.current || sequence !== bindingSeqRef.current) return bindingRef.current;
+      if (!next || typeof next !== 'object') return bindingRef.current;
+      bindingRef.current = next;
+      setBinding((current) => (JSON.stringify(current) === JSON.stringify(next) ? current : next));
+      if (next.root) {
+        writeWarmBinding(host.warmKey, next);
+        if (refs.dataRef.current && refs.dataRef.current.root === next.root) {
+          writeWarmSnapshot(host.warmKey, { binding: next, data: refs.dataRef.current, snapshotKey: refs.snapshotKey.current });
+        }
+      } else {
+        clearWarmSession(host.warmKey);
+      }
+      return next;
+    } catch {
+      return null;
+    }
+  }, [call, host.warmKey, refs]);
+
   /* The folder and model the library runs on. Moving the folder is a library switch: everything of the old one is dropped. */
-  const customBinding = (patch) => ({
-    root: binding.rootSource === 'custom' ? binding.root : '',
-    provider: binding.modelSource === 'custom' ? binding.provider : '',
-    model: binding.modelSource === 'custom' ? binding.model : '',
-    reasoningEffort: binding.reasoningEffort || '',
-    ...patch,
-  });
+  const customBinding = (patch) => buildCustomBinding(bindingRef.current, patch);
   async function updateBinding(patch) {
     if (bindingUpdatingRef.current) return false;
     bindingUpdatingRef.current = true;
+    bindingSeqRef.current += 1;
     try {
-      return await performBindingUpdate({
+      const ok = await performBindingUpdate({
         patch,
         bindingRef,
         refs,
@@ -302,9 +344,11 @@ export function useLibraryConnection({ core, libApi, resetLibraryState, session,
         notify,
         customBinding,
       });
+      if (ok) bindingSeqRef.current += 1;
+      return ok;
     } finally {
       bindingUpdatingRef.current = false;
     }
   }
-  return { data, loaded: !!data, binding, setBinding, loading, connecting, syncIssue, syncTransient, refresh, running, publishing, updateBinding };
+  return { data, loaded: !!data, binding, setBinding, loading, connecting, syncIssue, syncTransient, refresh, refreshBinding, running, publishing, updateBinding };
 }
