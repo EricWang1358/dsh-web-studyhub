@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react';
 import type { HostClient } from '../types/contracts.js';
-import { useTuiStore } from '../state/store.js';
+import { t, useTuiStore } from '../state/store.js';
 
 /** Global shell actions (overridable via `<AppShell actions={…} />`, readable via `useShellActions()`). */
 export interface ShellActions {
@@ -21,7 +21,7 @@ export interface ShellActions {
 }
 
 function errText(res: { error?: { message: string } } | undefined, fallback: string): string {
-  return res?.error?.message || fallback;
+  return res?.error?.message?.trim() || fallback;
 }
 
 export function requestQuit(quit: () => void): void {
@@ -42,7 +42,7 @@ export function createDefaultShellActions(
     try {
       const res = await host.call('snapshot');
       if (res.ok && res.value && typeof res.value === 'object') store().setSnapshot(res.value as never);
-      else if (!res.ok) store().notify(errText(res, '刷新失败'), 'error');
+      else if (!res.ok) store().notify(errText(res, t(store().preferences.language, '刷新失败', 'Refresh failed')), 'error');
     } catch (err) {
       store().notify(err instanceof Error ? err.message : String(err), 'error');
     } finally {
@@ -59,7 +59,7 @@ export function createDefaultShellActions(
         store().notify(store().preferences.language === 'en' ? 'Loading sample course…' : '正在载入示例课程…', 'info');
         const res = await host.call('sample.load', { language: store().preferences.language });
         if (!res.ok) {
-          store().notify(errText(res, '示例课程载入失败'), 'error');
+          store().notify(errText(res, t(store().preferences.language, '示例课程载入失败', 'Failed to load sample course')), 'error');
           return;
         }
         await refresh();
@@ -78,7 +78,7 @@ export function createDefaultShellActions(
     setCourse: async (course) => {
       const res = await host.call('focus.set', { course });
       if (!res.ok) {
-        store().notify(errText(res, '切换课程失败'), 'error');
+        store().notify(errText(res, t(store().preferences.language, '切换课程失败', 'Failed to switch course')), 'error');
         return;
       }
       await refresh();
@@ -90,7 +90,7 @@ export function createDefaultShellActions(
       if (!trimmed) return;
       const res = await host.call<{ id?: string; name?: string }>('course.save', { name: trimmed });
       if (!res.ok) {
-        store().notify(errText(res, '创建课程失败'), 'error');
+        store().notify(errText(res, t(store().preferences.language, '创建课程失败', 'Failed to create course')), 'error');
         return;
       }
       const key = res.value?.name || trimmed;

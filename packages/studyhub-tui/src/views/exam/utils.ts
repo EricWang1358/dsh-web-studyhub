@@ -211,8 +211,8 @@ export function buildWrongItemMarkdown(item: ReportItem, lang: UiLanguage): stri
       const letter = String.fromCharCode(65 + i);
       const picked = selectedSet.has(opt.id);
       const mark = opt.correct
-        ? (picked ? '✓ (已选/正确)' : '✓ (正确答案)')
-        : (picked ? '✗ (你的选择)' : '·');
+        ? (picked ? t(lang, '✓ (已选/正确)', '✓ (Selected / Correct)') : t(lang, '✓ (正确答案)', '✓ (Correct Answer)'))
+        : (picked ? t(lang, '✗ (你的选择)', '✗ (Your Choice)') : '·');
       lines.push(`- **${letter}.** ${opt.text} — \`${mark}\``);
       if (opt.explanation) lines.push(`  > ${opt.explanation}`);
     });
