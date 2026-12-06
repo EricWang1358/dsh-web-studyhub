@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useRef } from 'react';
 import { ui, uiFormat } from '../i18n.js';
 import { localDate } from '../../lib/board-model.js';
 
@@ -9,46 +9,61 @@ import { localDate } from '../../lib/board-model.js';
  * synced with `board.json` and logs work sessions into `board.timeLog`.
  */
 export function useBoardTimer({ mutate, today: todayProp, say, onBoardChanged } = {}) {
+  const startingRef = useRef(false);
   const run = useCallback(
     (action, args, options) => (mutate ? mutate(action, args, options) : Promise.resolve(false)),
     [mutate],
   );
 
-  const startTimer = useCallback(async (card) => {
-    const ok = await run('board.timer.start', { id: card.id, mode: 'work' }, { optimistic: false });
-    if (ok) {
+  // Single-flight guard for `board.timer.start` so an overlapping click (e.g. idle
+  // "fullscreen free focus" while a card start RPC is still in flight) cannot queue
+  // a second start that silently overwrites the card timer on the server.
+  const runStart = useCallback(async (args, onSuccess) => {
+    if (startingRef.current) return false;
+    startingRef.current = true;
+    try {
+      const ok = await run('board.timer.start', args, { optimistic: false });
+      if (ok) onSuccess?.();
+      return ok;
+    } finally {
+      startingRef.current = false;
+    }
+  }, [run]);
+
+  const startTimer = useCallback(async (card) => runStart(
+    { id: card.id, mode: 'work' },
+    () => {
       say?.(uiFormat('已开始专注：{0}', [card.title]));
       onBoardChanged?.();
-    }
-    return ok;
-  }, [run, say, onBoardChanged]);
+    },
+  ), [runStart, say, onBoardChanged]);
 
   const startFreeFocus = useCallback(async (title, options = {}) => {
     const focusTitle = typeof title === 'string' && title.trim() ? title.trim() : ui('自由专注');
     const durationMinutes = Number.isInteger(options?.durationMinutes) ? options.durationMinutes : undefined;
-    const ok = await run('board.timer.start', {
-      mode: 'work',
-      cardTitle: focusTitle,
-      ...(durationMinutes !== undefined ? { durationMinutes } : {}),
-    }, { optimistic: false });
-    if (ok) {
-      say?.(uiFormat('已开始专注：{0}', [focusTitle]));
-      onBoardChanged?.();
-    }
-    return ok;
-  }, [run, say, onBoardChanged]);
+    return runStart(
+      {
+        mode: 'work',
+        cardTitle: focusTitle,
+        ...(durationMinutes !== undefined ? { durationMinutes } : {}),
+      },
+      () => {
+        say?.(uiFormat('已开始专注：{0}', [focusTitle]));
+        onBoardChanged?.();
+      },
+    );
+  }, [runStart, say, onBoardChanged]);
 
-  const startBreak = useCallback(async (durationMinutes) => {
-    const ok = await run('board.timer.start', {
+  const startBreak = useCallback(async (durationMinutes) => runStart(
+    {
       mode: 'break',
       cardTitle: ui('休息片刻'),
       ...(Number.isInteger(durationMinutes) ? { durationMinutes } : {}),
-    }, { optimistic: false });
-    if (ok) {
+    },
+    () => {
       say?.(Number.isInteger(durationMinutes) ? uiFormat('已开始休息 {0} 分钟', [durationMinutes]) : ui('休息片刻'));
-    }
-    return ok;
-  }, [run, say]);
+    },
+  ), [runStart, say]);
 
   const pauseTimer = useCallback(async () => {
     const ok = await run('board.timer.pause', {});
