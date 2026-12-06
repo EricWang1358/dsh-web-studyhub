@@ -106,6 +106,20 @@ export interface ModelProviderInfo {
   unauthenticated?: boolean;
 }
 
+export type ConfigProblemCode = 'config-corrupt' | 'config-unsupported-version';
+
+export interface ConfigProblem {
+  code: ConfigProblemCode;
+  path: string;
+  reason?: string;
+}
+
+export interface DesktopConfigRecoverResult {
+  recovered: boolean;
+  backupPath: string;
+  config?: DesktopConfigSnapshot;
+}
+
 export interface DesktopConfigSnapshot {
   mode: 'agy' | 'openai' | 'codex';
   openai: {
@@ -140,6 +154,7 @@ export interface DesktopConfigSnapshot {
     defaultConcurrency?: number | null;
   };
   configPath?: string;
+  configProblem?: ConfigProblem | null;
   presets?: Array<{ id: string; name: string; baseUrl: string; defaultModel: string }>;
 }
 
@@ -149,6 +164,7 @@ export interface BindingSnapshot {
   rootSource?: string;
   defaultRoot?: string;
   libraryProblem?: { message: string } | null;
+  configProblem?: ConfigProblem | null;
   libraryPlace?: { confirmed?: boolean; onSystemDrive?: boolean } | null;
   modelVia?: string;
   reasoningEffort?: string;

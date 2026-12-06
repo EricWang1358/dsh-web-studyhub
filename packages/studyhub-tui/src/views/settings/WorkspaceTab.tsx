@@ -22,6 +22,7 @@ import { LibraryContextModal } from './LibraryContextModal.js';
 import { ReleaseUpdateModal } from './ReleaseUpdateModal.js';
 import { RetrievalDiagModal } from './RetrievalDiagModal.js';
 import { UsageReportModal } from './UsageReportModal.js';
+import { configSaveBlockedMessage, resolveConfigProblem } from './config-problem.js';
 import { useWorkspaceActions } from './useWorkspaceActions.js';
 import {
   defaultBackupPath,
@@ -149,6 +150,8 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = memo(function Workspace
     ws.libraryCtxOpen;
   const claimed = useMemo(() => ['e', 's', 'x', 'c', 'f', 'u', 'U', 'a', 'A', 'v', 't', 'i', 'L'], []);
   const confirmed = isLibraryPlaceConfirmed(binding, desktopConfig);
+  const configProblem = useMemo(() => resolveConfigProblem(desktopConfig, binding), [desktopConfig, binding]);
+  const showConfirmPlace = !confirmed && !configProblem;
 
   useKeyScope({
     id: 'settings:workspace',
@@ -168,6 +171,10 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = memo(function Workspace
       }
       if (!isPlainKey(input, key)) return false;
       if (input === 'e') {
+        if (configProblem) {
+          notify(configSaveBlockedMessage(configProblem, lang), 'warning');
+          return true;
+        }
         ws.setRootDraft(binding?.root || host.getLibraryRoot() || '');
         ws.setEditingRoot(true);
         return true;
@@ -192,6 +199,10 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = memo(function Workspace
         return true;
       }
       if (input === 'c' && !confirmed) {
+        if (configProblem) {
+          notify(configSaveBlockedMessage(configProblem, lang), 'warning');
+          return true;
+        }
         if (!ws.busyAction) void ws.handleConfirmLocation();
         return true;
       }
@@ -315,8 +326,14 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = memo(function Workspace
           <Text color={theme.muted}>
             {t(lang, '位置确认:', 'Place Status:')}{' '}
             <Badge
-              label={confirmed ? t(lang, '已确认', 'Confirmed') : t(lang, '待确认 [c]', 'Unconfirmed [c]')}
-              tone={confirmed ? 'success' : 'warning'}
+              label={
+                configProblem
+                  ? t(lang, '配置异常已暂停', 'Paused (config error)')
+                  : confirmed
+                    ? t(lang, '已确认', 'Confirmed')
+                    : t(lang, '待确认 [c]', 'Unconfirmed [c]')
+              }
+              tone={configProblem ? 'warning' : confirmed ? 'success' : 'warning'}
               variant="soft"
             />
           </Text>
@@ -375,7 +392,7 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = memo(function Workspace
             <Box flexDirection="row" gap={2} height={1} overflow="hidden">
               <Text color={theme.accent}>{exportActionLabel}</Text>
               <Text color={theme.accent}>{contextActionLabel}</Text>
-              {!confirmed ? <Text color={theme.warning}>{confirmActionLabel}</Text> : null}
+              {showConfirmPlace ? <Text color={theme.warning}>{confirmActionLabel}</Text> : null}
             </Box>
           </>
         ) : (
@@ -384,7 +401,7 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = memo(function Workspace
             <Text color={theme.accent}>{sampleActionLabel}</Text>
             <Text color={theme.accent}>{exportActionLabel}</Text>
             <Text color={theme.accent}>{contextActionLabel}</Text>
-            {!confirmed ? <Text color={theme.warning}>{confirmActionLabel}</Text> : null}
+            {showConfirmPlace ? <Text color={theme.warning}>{confirmActionLabel}</Text> : null}
           </Box>
         )}
       </Panel>

@@ -22,6 +22,7 @@ import { SplitPane } from '../../components/SplitPane.js';
 import { TextInput } from '../../components/TextInput.js';
 import { padDisplay, truncateDisplay } from '../../render/cjk.js';
 import { OpenAiModelPicker } from './OpenAiModelPicker.js';
+import { configSaveBlockedMessage, describeConfigProblem, resolveConfigProblem } from './config-problem.js';
 import { AGY_EFFORTS, CODEX_EFFORTS, OPENAI_EFFORTS, effortLabel } from './types.js';
 
 export interface ModelsTabProps {
@@ -61,7 +62,9 @@ export const ModelsTab: React.FC<ModelsTabProps> = memo(function ModelsTab({
   const asciiMode = useTuiStore((s) => Boolean(s.preferences.asciiMode));
   const lastPresetPref = useTuiStore((s) => s.preferences.lastOpenAiPreset);
   const setPreferences = useTuiStore((s) => s.setPreferences);
+  const binding = useTuiStore((s) => s.binding);
   const notify = useTuiStore((s) => s.notify);
+  const configProblem = useMemo(() => resolveConfigProblem(config, binding), [config, binding]);
 
   const envFallback = useMemo(() => describeEnvDetection(detectPrimaryEnvProvider()), []);
   const envDetection = config?.envDetection ?? envFallback;
@@ -203,6 +206,7 @@ export const ModelsTab: React.FC<ModelsTabProps> = memo(function ModelsTab({
   const handleActivateAgy = useCallback(
     async (chosenModel?: string) => {
       if (saving) return;
+      if (configProblem) { notify(configSaveBlockedMessage(configProblem, lang), 'warning'); return; }
       const targetModel = (chosenModel ?? agyModel) || agyProvider?.models?.[0]?.id || '';
       setSaving(true);
       const res = await tryAction<TuiConfigSnapshot>(host, 'desktop.config.save', {
@@ -223,12 +227,13 @@ export const ModelsTab: React.FC<ModelsTabProps> = memo(function ModelsTab({
       setAgyModel(targetModel);
       notify(t(lang, `已启用 agy CLI (${targetModel || 'default'})`, `Activated agy CLI (${targetModel || 'default'})`), 'success');
     },
-    [agyEffort, agyModel, agyProvider, config?.agy?.executablePath, host, lang, notify, onRefreshConfig, saving],
+    [agyEffort, agyModel, agyProvider, config?.agy?.executablePath, configProblem, host, lang, notify, onRefreshConfig, saving],
   );
 
   const handleActivateCodex = useCallback(
     async (chosenModel?: string) => {
       if (saving) return;
+      if (configProblem) { notify(configSaveBlockedMessage(configProblem, lang), 'warning'); return; }
       const targetModel = (chosenModel ?? codexModel) || codexProvider?.models?.[0]?.id || '';
       setSaving(true);
       const res = await tryAction<TuiConfigSnapshot>(host, 'desktop.config.save', {
@@ -249,11 +254,12 @@ export const ModelsTab: React.FC<ModelsTabProps> = memo(function ModelsTab({
       setCodexModel(targetModel);
       notify(t(lang, `已启用 codex CLI (${targetModel || 'default'})`, `Activated codex CLI (${targetModel || 'default'})`), 'success');
     },
-    [codexEffort, codexModel, codexProvider, config?.codex?.executablePath, host, lang, notify, onRefreshConfig, saving],
+    [codexEffort, codexModel, codexProvider, config?.codex?.executablePath, configProblem, host, lang, notify, onRefreshConfig, saving],
   );
 
   const handleSaveOpenAi = useCallback(async () => {
     if (saving) return;
+    if (configProblem) { notify(configSaveBlockedMessage(configProblem, lang), 'warning'); return; }
     setSaving(true);
     const patch: Record<string, unknown> = {
       mode: 'openai',
@@ -272,10 +278,7 @@ export const ModelsTab: React.FC<ModelsTabProps> = memo(function ModelsTab({
       const prefSave = saveTuiPreferences(
         { lastOpenAiPreset: openaiPresetId },
         dshHome ? { env: { DSH_HOME: dshHome } } : undefined,
-      ).then(
-        () => undefined,
-        () => undefined,
-      );
+      ).then(() => undefined, () => undefined);
       onPreferencesSave?.(prefSave);
       await prefSave;
     }
@@ -288,20 +291,7 @@ export const ModelsTab: React.FC<ModelsTabProps> = memo(function ModelsTab({
     }
     setOpenaiApiKey('');
     notify(t(lang, `已切换到 ${openaiPresetId} · ${openaiModel}`, `Saved OpenAI (${openaiPresetId} · ${openaiModel})`), 'success');
-  }, [
-    host,
-    lang,
-    notify,
-    onPreferencesSave,
-    onRefreshConfig,
-    openaiApiKey,
-    openaiBaseUrl,
-    openaiEffort,
-    openaiModel,
-    openaiPresetId,
-    saving,
-    setPreferences,
-  ]);
+  }, [configProblem, host, lang, notify, onPreferencesSave, onRefreshConfig, openaiApiKey, openaiBaseUrl, openaiEffort, openaiModel, openaiPresetId, saving, setPreferences]);
 
   const handleTestConnection = useCallback(async () => {
     if (testing) return;
@@ -351,26 +341,9 @@ export const ModelsTab: React.FC<ModelsTabProps> = memo(function ModelsTab({
     setTestStatus(status);
     notify(status.message, status.ok ? 'success' : 'error');
   }, [
-    activeRoute.kind,
-    agyEffort,
-    agyModel,
-    agyProvider?.executablePath,
-    codexEffort,
-    codexModel,
-    codexProvider?.executablePath,
-    config?.agy?.executablePath,
-    config?.agy?.model,
-    config?.codex?.executablePath,
-    config?.codex?.model,
-    host,
-    lang,
-    notify,
-    openaiApiKey,
-    openaiBaseUrl,
-    openaiEffort,
-    openaiModel,
-    openaiPresetId,
-    testing,
+    activeRoute.kind, agyEffort, agyModel, agyProvider?.executablePath, codexEffort, codexModel,
+    codexProvider?.executablePath, config?.agy?.executablePath, config?.agy?.model, config?.codex?.executablePath,
+    config?.codex?.model, host, lang, notify, openaiApiKey, openaiBaseUrl, openaiEffort, openaiModel, openaiPresetId, testing,
   ]);
 
   const routeOptions: SelectOption<string>[] = useMemo(() => {
@@ -576,8 +549,9 @@ export const ModelsTab: React.FC<ModelsTabProps> = memo(function ModelsTab({
   });
 
   const effectiveReady = Boolean(config?.effective?.ready);
-  const effectiveLabel = config?.effective?.label || t(lang, '未配置模型', 'No model configured');
-  const effectiveReason = config?.effective?.reason || '';
+  const problemBadge = configProblem ? describeConfigProblem(configProblem, { fallbackPath: config?.configPath, lang }).badgeLabel : '';
+  const effectiveLabel = config?.effective?.label || (problemBadge || t(lang, '未配置模型', 'No model configured'));
+  const effectiveReason = problemBadge || config?.effective?.reason || '';
 
   const bannerH = 3;
   const splitH = Math.max(8, height - bannerH);

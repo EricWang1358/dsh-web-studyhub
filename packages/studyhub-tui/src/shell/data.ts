@@ -1,4 +1,4 @@
-import type { BindingSnapshot, DesktopConfigSnapshot, PageId, StudySnapshot } from '../types/contracts.js';
+import type { BindingSnapshot, ConfigProblem, ConfigProblemCode, DesktopConfigSnapshot, PageId, StudySnapshot, UiLanguage } from '../types/contracts.js';
 import type { ContextualTip, ContextualTipInput } from './contextual-tips.js';
 import {
   courseEntryKey,
@@ -287,5 +287,97 @@ export function detectAgy(cfg: DesktopConfigSnapshot | null | undefined): AgyDet
     path: p.executablePath ?? (cfg.agy?.executablePath || null),
     modelCount: p.models?.length ?? 0,
     reason: p.reason ?? p.status ?? '',
+  };
+}
+
+const CONFIG_PROBLEM_CODES = new Set<ConfigProblemCode>(['config-corrupt', 'config-unsupported-version']);
+
+/** Normalize a raw `configProblem` payload into a strict `ConfigProblem` or `null`. */
+export function normalizeConfigProblem(raw: unknown): ConfigProblem | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const obj = raw as { code?: unknown; path?: unknown; reason?: unknown };
+  if (typeof obj.code !== 'string' || !CONFIG_PROBLEM_CODES.has(obj.code as ConfigProblemCode)) return null;
+  const path = typeof obj.path === 'string' ? obj.path.trim() : '';
+  const reason = typeof obj.reason === 'string' ? obj.reason.replace(/\s+/g, ' ').trim() : '';
+  return { code: obj.code as ConfigProblemCode, path, ...(reason ? { reason } : {}) };
+}
+
+/**
+ * Single source of truth for resolving active `ConfigProblem` from `desktopConfig` (when fetched
+ * via `desktop.config.get`) or `binding` (always carries `configProblem` from `binding.get`).
+ */
+export function resolveConfigProblem(
+  config: Pick<DesktopConfigSnapshot, 'configProblem'> | null | undefined,
+  binding: Pick<BindingSnapshot, 'configProblem'> | null | undefined,
+): ConfigProblem | null {
+  if (config && config.configProblem !== undefined) return normalizeConfigProblem(config.configProblem);
+  if (binding && binding.configProblem !== undefined) return normalizeConfigProblem(binding.configProblem);
+  return null;
+}
+
+/** Compact shell-level copy for TopBar and startup toast (keeps `dist/App.mjs` under budget). */
+export function shellConfigProblemText(
+  problem: ConfigProblem,
+  lang: UiLanguage,
+): { topBarLabel: string; startupNotice: string } {
+  const en = lang === 'en';
+  if (problem.code === 'config-unsupported-version') {
+    return {
+      topBarLabel: en ? 'Newer config [,]' : '配置版本过高 [,]',
+      startupNotice: en
+        ? 'desktop.json was written by a newer version and left untouched — upgrade StudyHub'
+        : '配置文件 desktop.json 由更新版本写入，已保持原样未修改；请升级 StudyHub',
+    };
+  }
+  return {
+    topBarLabel: en ? 'Config corrupt [,]' : '配置已损坏 [,]',
+    startupNotice: en
+      ? 'desktop.json is corrupted — press [,] for Settings, then [R] to back up & reset'
+      : '配置文件 desktop.json 已损坏，按 [,] 进入设置后按 [R] 备份并重置配置',
+  };
+}
+
+/** Deduplicated startup/sync warning toast for `configProblem`; returns the updated tracking key. */
+export function notifyConfigProblemOnce(
+  config: Pick<DesktopConfigSnapshot, 'configProblem'> | null | undefined,
+  binding: Pick<BindingSnapshot, 'configProblem'> | null | undefined,
+  prevKey: string | null,
+  lang: UiLanguage,
+  notify: (text: string, tone?: 'info' | 'success' | 'warning' | 'error', source?: string) => void,
+): string | null {
+  const problem = resolveConfigProblem(config, binding);
+  if (!problem) return null;
+  const nextKey = `${problem.code}:${problem.path}`;
+  if (nextKey !== prevKey) {
+    notify(shellConfigProblemText(problem, lang).startupNotice, 'warning', 'config');
+  }
+  return nextKey;
+}
+
+/** Resolve TopBar's model/config-problem pill label and warning state from one place. */
+export function topBarModelStatus(
+  cfg: DesktopConfigSnapshot | null | undefined,
+  binding: BindingSnapshot | null | undefined,
+  snapshot: StudySnapshot | null | undefined,
+  lang: UiLanguage,
+  asciiMode: boolean,
+): { icon: string; rawText: string; ready: boolean; isConfigProblem: boolean } {
+  const problem = resolveConfigProblem(cfg, binding);
+  if (problem) {
+    const icon = asciiMode ? '!' : '⚠';
+    return {
+      icon,
+      rawText: `${icon} ${shellConfigProblemText(problem, lang).topBarLabel}`,
+      ready: false,
+      isConfigProblem: true,
+    };
+  }
+  const model = modelInfo(cfg, binding, snapshot, asciiMode);
+  const sep = asciiMode ? ' - ' : ' · ';
+  return {
+    icon: model.icon,
+    rawText: `${model.icon} ${model.provider}${model.model ? `${sep}${model.model}` : ''}`,
+    ready: model.ready,
+    isConfigProblem: false,
   };
 }
