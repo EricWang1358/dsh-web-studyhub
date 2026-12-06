@@ -181,7 +181,7 @@ export class LiveClient {
           const audio = this.audio;
           this.audio = null;
           await audio?.stop();
-          this.health.phase('stopped');
+          if (this.epoch === epoch) this.health.phase('stopped');
         }
       }
     } finally { this.polling = false; }
@@ -197,7 +197,7 @@ export class LiveClient {
     this.update({ session: rest, error: '' });
   }
   close(id) {
-    if (this.state.session?.id !== id || this.state.capturing) return;
+    if (this.state.session?.id !== id || this.state.capturing || this.state.busy) return;
     ++this.epoch;
     this.health.reset();
     this.update({ session: null });
@@ -215,9 +215,10 @@ export class LiveClient {
       if (this.epoch !== epoch || this.state.session?.id !== sessionId) return;
       const result = await this.call(paused ? 'live.pause' : 'live.resume', { id: sessionId });
       if (this.epoch !== epoch || this.state.session?.id !== sessionId) return;
+      const nowPaused = result.status === 'paused';
       this.update({ session: { ...this.state.session, status: result.status } });
-      this.audio?.pause(paused);
-      this.health.phase(paused ? 'paused' : 'running');
+      this.audio?.pause(nowPaused);
+      this.health.phase(nowPaused ? 'paused' : 'running');
       this.syncInputAudio(result?.inputAudio);
     } catch (error) {
       if (this.epoch === epoch && this.state.session?.id === sessionId) {
@@ -252,8 +253,10 @@ export class LiveClient {
         const stopped = await this.call('live.stop', { id: sessionId });
         if (this.epoch === stopEpoch) this.accept(stopped);
       } finally {
-        if (this.epoch === stopEpoch) this.update({ busy: false });
-        if (this.stopping === pending) this.stopping = null;
+        if (this.stopping === pending) {
+          this.stopping = null;
+          this.update({ busy: false });
+        }
       }
     })();
     this.stopping = pending;
@@ -263,10 +266,12 @@ export class LiveClient {
     ++this.epoch;
     this.abortQueue();
     if (this.state.capturing) void this.stop().catch(() => {});
-    else {
+    else if (!this.stopping) {
       const audio = this.audio;
       this.audio = null;
       void Promise.resolve(audio?.stop()).catch(() => {});
+      this.health.phase('stopped');
+      if (this.state.busy) this.update({ busy: false });
     }
   }
 }

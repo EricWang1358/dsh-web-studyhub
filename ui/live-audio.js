@@ -190,10 +190,10 @@ export async function captureAudio(kind, onAudio, onEnded, onState, env = browse
     throw describeCaptureError(error, kind, { elapsedMs: env.now() - clicked, policyAllowed: env.tabAllowed(), embedded: env.embedded(), ...(env.host?.() || {}), desktop: !!env.desktop });
   }
   const releaseCapture = holdAudioCapture();
-  const setTimer = typeof env?.setTimer === 'function' ? env.setTimer : setTimeout;
-  const clearTimer = typeof env?.clearTimer === 'function' ? env.clearTimer : clearTimeout;
+  const setTimer = typeof env?.setTimer === 'function' ? (fn, ms) => env.setTimer(fn, ms) : (fn, ms) => setTimeout(fn, ms);
+  const clearTimer = typeof env?.clearTimer === 'function' ? (id) => env.clearTimer(id) : (id) => clearTimeout(id);
   const flushTimeoutMs = typeof env?.flushTimeoutMs === 'number' && env.flushTimeoutMs >= 0 ? env.flushTimeoutMs : 250;
-  let context, node, source, url, closed = false, paused = false, portDetached = false;
+  let context, node, source, url, closed = false, paused = false, portDetached = false, stopping = null;
   const tracks = stream.getTracks();
   const audioTracks = stream.getAudioTracks();
   const report = () => onState?.({ label: audioTracks.map(track => track.label).filter(Boolean).join(' · '),
@@ -254,29 +254,40 @@ export async function captureAudio(kind, onAudio, onEnded, onState, env = browse
         node.port.postMessage(value ? 'pause' : 'resume');
         for (const track of stream.getAudioTracks()) track.enabled = !value;
       },
-      async stop() {
-        if (closed) return;
+      stop() {
+        if (stopping) return stopping;
+        if (closed) return Promise.resolve();
         closed = true;
-        // Flush the final partial frame before closing the audio context.
-        await new Promise((resolve) => {
-          let settled = false;
-          let timeout;
-          const finish = () => {
-            if (settled) return;
-            settled = true;
-            if (timeout !== undefined) clearTimer(timeout);
-            detachPort();
-            resolve();
-          };
-          const previous = node.port.onmessage;
-          node.port.onmessage = (event) => {
-            if (event.data === 'flushed') finish();
-            else previous?.(event);
-          };
-          timeout = setTimer(finish, flushTimeoutMs);
-          if (!settled) node.port.postMessage('flush');
-        });
-        await cleanup();
+        stopping = (async () => {
+          try {
+            // Flush the final partial frame before closing the audio context.
+            await new Promise((resolve) => {
+              let settled = false;
+              let timeout;
+              const finish = () => {
+                if (settled) return;
+                settled = true;
+                if (timeout !== undefined) clearTimer(timeout);
+                detachPort();
+                resolve();
+              };
+              const previous = node.port.onmessage;
+              node.port.onmessage = (event) => {
+                if (event.data === 'flushed') finish();
+                else previous?.(event);
+              };
+              try {
+                timeout = setTimer(finish, flushTimeoutMs);
+                if (!settled) node.port.postMessage('flush');
+              } catch {
+                finish();
+              }
+            });
+          } finally {
+            await cleanup();
+          }
+        })();
+        return stopping;
       },
     };
   } catch (error) { await cleanup(); throw error; }

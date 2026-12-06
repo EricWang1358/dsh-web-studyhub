@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LiveClient } from '../ui/live-client.js';
-import { captureAudio } from '../ui/live-audio.js';
+import { captureAudio, isAudioCaptureActive } from '../ui/live-audio.js';
 
 function deferred() {
   let resolve, reject;
@@ -36,30 +36,18 @@ function withFakeAudioGlobals(config, fn) {
     closeCalls: 0,
   };
   const track = {
-    label: 'Built-in Mic',
-    muted: false,
-    enabled: true,
-    addEventListener() {},
-    removeEventListener() {},
+    label: 'Built-in Mic', muted: false, enabled: true,
+    addEventListener() {}, removeEventListener() {},
     stop() { state.stoppedTracks += 1; },
   };
-  const stream = {
-    getTracks: () => [track],
-    getAudioTracks: () => [track],
-  };
-
-  class FakeMediaStream {
-    constructor(tracks) { this.tracks = tracks; }
-  }
+  const stream = { getTracks: () => [track], getAudioTracks: () => [track] };
+  class FakeMediaStream { constructor(tracks) { this.tracks = tracks; } }
   class FakeAudioContext {
     constructor() {
       this.state = 'running';
       this.destination = {};
       this.audioWorklet = {
-        addModule: async (url) => {
-          if (config.addModuleError) throw config.addModuleError;
-          return url;
-        },
+        addModule: async (url) => { if (config.addModuleError) throw config.addModuleError; return url; },
       };
     }
     addEventListener() {}
@@ -68,6 +56,7 @@ function withFakeAudioGlobals(config, fn) {
     createMediaStreamSource() { return { connect() {}, disconnect() {} }; }
     async close() {
       state.closeCalls += 1;
+      if (config.closeGate) await config.closeGate.promise;
       if (config.closeError) throw config.closeError;
       this.state = 'closed';
     }
@@ -86,9 +75,8 @@ function withFakeAudioGlobals(config, fn) {
         },
         postMessage(message) {
           port.posted.push(message);
-          if (message === 'flush' && config.autoFlush) {
-            queueMicrotask(() => currentHandler?.({ data: 'flushed' }));
-          }
+          if (message === 'flush' && config.flushError) throw config.flushError;
+          if (message === 'flush' && config.autoFlush) queueMicrotask(() => currentHandler?.({ data: 'flushed' }));
         },
         close() { port.closed = true; },
         deliverLate(data) {
@@ -423,10 +411,9 @@ test('pause() aborts cleanly when superseded by stop() during queue drain, and r
   await failClient.stop();
 });
 
-test('superseding stop() while start() is in flight keeps busy locked until stop() completes', async () => {
+test('superseding stop(), close(), or dispose() during busy transitions never deadlocks busy', async () => {
   const startRpc = deferred();
   const stopRpc = deferred();
-
   const client = new LiveClient(async (action, args) => {
     if (action === 'live.start') return startRpc.promise;
     if (action === 'live.stop') {
@@ -434,12 +421,7 @@ test('superseding stop() while start() is in flight keeps busy locked until stop
       return stopRpc.promise;
     }
     throw new Error(`unexpected: ${action}`);
-  }, {
-    capture: async () => ({
-      stop: async () => {},
-      pause() {},
-    }),
-  });
+  }, { capture: async () => ({ stop: async () => {}, pause() {} }) });
 
   // Existing archived session is open when learner starts a new live session.
   client.update({ session: { id: 'prev-session', status: 'ended', segments: [], revision: 1 } });
@@ -447,61 +429,73 @@ test('superseding stop() while start() is in flight keeps busy locked until stop
   await flushMicrotasks();
   assert.equal(client.getSnapshot().busy, true);
 
+  // Delayed close('prev-session') while busy must be ignored (no abort / busy deadlock).
+  client.close('prev-session');
+  assert.equal(client.getSnapshot().session.id, 'prev-session');
+
   const stopping = client.stop();
   await flushMicrotasks();
+  client.close('prev-session');
   assert.equal(client.getSnapshot().busy, true);
 
   // Stale start() settles while stop() is still awaiting live.stop().
   startRpc.resolve({ id: 'stale-live', status: 'live', segments: [], revision: 0 });
   await starting;
-
   assert.equal(client.getSnapshot().busy, true, 'stale start() finally must not clear busy while stop() is running');
   assert.equal(client.getSnapshot().error, '', 'stale start() cleanup failure must not poison active error state');
 
+  // dispose() during in-flight stop() must still let stop() release busy when done.
+  client.dispose();
   stopRpc.resolve({ id: 'prev-session', status: 'ended', segments: [], revision: 2 });
   await stopping;
-
   assert.equal(client.getSnapshot().busy, false);
   assert.equal(client.getSnapshot().capturing, false);
+
+  // dispose() during in-flight start() must release busy immediately without deadlock.
+  const hungStart = deferred();
+  const client2 = new LiveClient(async (action) => (action === 'live.start' ? hungStart.promise : { id: 's-disp', status: 'ended', segments: [], revision: 1 }),
+    { capture: async () => ({ stop: async () => {}, pause() {} }) });
+  const starting2 = client2.start('microphone', {});
+  await flushMicrotasks();
+  assert.equal(client2.getSnapshot().busy, true);
+  client2.dispose();
+  assert.equal(client2.getSnapshot().busy, false, 'dispose() during start() must clear busy');
+  hungStart.resolve({ id: 's-disp', status: 'live', segments: [], revision: 0 });
+  await starting2;
+  assert.equal(client2.getSnapshot().busy, false);
 });
 
-test('captureAudio revokes Blob URL immediately after addModule and detaches worklet port on flush timeout', async () => {
-  // 1) Normal start revokes Blob URL right after addModule (before stop), and timeout detaches port
+test('captureAudio revokes Blob URL, binds timers, handles throwing flush, and deduplicates stop()', async () => {
+  // 1) addModule revokes Blob URL immediately; method-bound env timers preserve `this`; timeout detaches port
   await withFakeAudioGlobals({ autoFlush: false }, async (state) => {
     const timers = [];
     const cleared = [];
     const frames = [];
     const env = {
-      now: () => 0,
-      tabAllowed: () => true,
-      embedded: () => false,
-      host: () => ({}),
-      setTimer: (fn, ms) => {
+      tag: 'bound-env',
+      now: () => 0, tabAllowed: () => true, embedded: () => false, host: () => ({}),
+      setTimer(fn, ms) {
+        assert.equal(this.tag, 'bound-env', 'env.setTimer must keep its receiver');
         const id = timers.length + 1;
         timers.push({ id, fn, ms });
         return id;
       },
-      clearTimer: (id) => { cleared.push(id); },
+      clearTimer(id) {
+        assert.equal(this.tag, 'bound-env', 'env.clearTimer must keep its receiver');
+        cleared.push(id);
+      },
     };
-
     const handle = await captureAudio('microphone', (data) => frames.push(data), () => {}, () => {}, env);
     assert.deepEqual(state.revokedUrls, state.createdUrls, 'Blob URL must be revoked immediately after addModule resolves');
-    assert.equal(state.revokedUrls.length, 1);
-
     const stopping = handle.stop();
     assert.equal(timers.length, 1);
     assert.equal(timers[0].ms, 250);
-
-    // Fire flush timeout synchronously (zero wall-clock sleep).
     timers[0].fn();
     await stopping;
-
     const port = state.ports[0];
     assert.equal(port.onmessage, null, 'port.onmessage must be cleared after flush timeout');
     assert.equal(port.closed, true, 'port.close() must be called on teardown');
     assert.equal(state.revokedUrls.length, 1, 'Blob URL must not be double-revoked');
-
-    // Late worklet frame after timeout must not reach onAudio.
     port.deliverLate(new ArrayBuffer(3200));
     assert.equal(frames.length, 0, 'late worklet frames must be ignored after stop()');
   });
@@ -514,7 +508,32 @@ test('captureAudio revokes Blob URL immediately after addModule and detaches wor
     assert.equal(state.stoppedTracks, 1);
   });
 
-  // 3) context.close() rejection still detaches port and keeps Blob URL revoked
+  // 3) throwing port.postMessage('flush') still clears timer, runs cleanup(), and concurrent stop() awaits teardown
+  const closeGate = deferred();
+  await withFakeAudioGlobals({ flushError: new Error('port closed'), closeGate }, async (state) => {
+    const cleared = [];
+    const env = {
+      now: () => 0, tabAllowed: () => true, embedded: () => false, host: () => ({}),
+      setTimer: () => 77,
+      clearTimer: (id) => { cleared.push(id); },
+    };
+    const handle = await captureAudio('microphone', () => {}, () => {}, () => {}, env);
+    assert.equal(isAudioCaptureActive(), true);
+    let secondDone = false;
+    const stop1 = handle.stop();
+    const stop2 = handle.stop().then(() => { secondDone = true; });
+    await flushMicrotasks();
+    assert.equal(secondDone, false, 'concurrent stop() must await full cleanup');
+    closeGate.resolve();
+    await Promise.all([stop1, stop2]);
+    assert.deepEqual(cleared, [77]);
+    assert.equal(state.stoppedTracks, 1);
+    assert.equal(isAudioCaptureActive(), false);
+    assert.equal(state.ports[0].onmessage, null);
+    assert.equal(state.ports[0].closed, true);
+  });
+
+  // 4) context.close() rejection still detaches port and keeps Blob URL revoked
   await withFakeAudioGlobals({ autoFlush: true, closeError: new Error('close failed') }, async (state) => {
     const env = { now: () => 0, tabAllowed: () => true, embedded: () => false, host: () => ({}) };
     const handle = await captureAudio('microphone', () => {}, () => {}, () => {}, env);
