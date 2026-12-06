@@ -1,0 +1,2 @@
+- **Consolidated five duplicate primitive and async helper families under `lib/shared/` (#2044).** Unified `isPlainObject`, `sleep`, `unique`, `courseKey`, and `sumBy` across 23 `lib/` modules into pure, browser-safe leaf modules `lib/shared/primitives.js` and `lib/shared/async.js` while keeping `lib/courses.js`'s `courseKey` re-export unchanged and preserving behavior.
+  - Not verified: full desktop/browser bundle smoke and manual end-to-end interactive runs (verified via unit tests, boundary/graph guards, ESLint, and typecheck).
