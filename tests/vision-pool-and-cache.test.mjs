@@ -8,7 +8,7 @@ import { crc32, deflateRawSync } from 'node:zlib';
 
 import { OfficeFileError } from '../lib/office/zip.js';
 import { detectRasterImageMime } from '../lib/study-image-policy.js';
-import { externalRecord, hashFile, openDocumentSource, readOriginal, storeOriginalBytes } from '../lib/contexts/materials/original-file.js';
+import { externalRecord, hashFile, inspectFile, openDocumentSource, readOriginal, storeOriginalBytes } from '../lib/contexts/materials/original-file.js';
 import {
   createImageSignalPort,
   createPageRasterPort,
@@ -485,9 +485,11 @@ test('zip-stream extracts 1 PNG from a >40 MiB sparse .pptx with bounded RSS del
   assert.ok(info.size > 40 * MB, `expected >40 MiB sparse pptx, got ${info.size}`);
 
   // Confirm readOriginal refuses >40 MiB external files with `too-large`, while openDocumentSource opens via fd.
+  // Use real inspectFile() so realPath matches fs.realpath() on Windows 8.3 short paths (RUNNER~1) and macOS /private/var.
+  const inspected = await inspectFile(pptxPath, 'pptx');
   const hashed = await hashFile(pptxPath);
   const version = {
-    external: externalRecord({ path: pptxPath, realPath: pptxPath, bytes: info.size, mtimeMs: info.mtimeMs }, hashed.hash, 'pptx'),
+    external: externalRecord(inspected, hashed.hash, 'pptx'),
   };
   const refused = await readOriginal(dir, version);
   assert.equal(refused.status, 'unavailable');
