@@ -10,6 +10,7 @@ import { createPreviewServer, previewCall } from '../scripts/preview-server.mjs'
 import { createFakeModel } from '../scripts/fake-model.mjs';
 import { launchChromium, skipMissingChromium } from '../scripts/qa/browser.mjs';
 import { scrubProcessEnv } from '../scripts/qa/env.mjs';
+import { waitForGradeIntervals } from './helpers/grade-row.mjs';
 
 /* Issue #1969 behavioral regression suite:
    Verifies real Chromium geometry & computed styles (1440×900 & 420×900, light & dark) across:
@@ -413,7 +414,7 @@ test('#1969: review card header, post-answer hierarchy, wrong-choice restraint, 
         gate.resolve();
         const response = await reveal;
         assert.ok(response.ok(), `${language}: reveal request succeeded`);
-        await page.locator('.grade .grade-gap__time').last().waitFor({ timeout: 10000 });
+        await waitForGradeIntervals(page, { timeoutMs: 10000 });
         for (const theme of ['light', 'dark']) {
           await page.emulateMedia({ colorScheme: theme });
           await page.locator(`.study-app[data-theme="${theme}"]`).waitFor({ timeout: 5000 });
