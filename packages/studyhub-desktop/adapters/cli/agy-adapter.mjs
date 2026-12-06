@@ -13,6 +13,7 @@ import {
   parseAgyStreamOutput,
 } from '../../domain/agy-protocol.js';
 import { agyWarmSpec } from '../../domain/agy-warm-policy.js';
+import { hasVisualPayload } from '../../domain/openai-model-policy.js';
 import { clipDetail } from '../../domain/redact.js';
 import { parseCliVersion } from '../../domain/shim-parser.js';
 import { createAgyWorkDir } from './agy-spare.mjs';
@@ -272,7 +273,13 @@ export function createAgyCompleteAdapter(agyConfig, {
   const executablePath = String(agyConfig?.executablePath || '').trim();
   if (!executablePath) return undefined;
 
-  return async function agyComplete(system, prompt, execution = {}) {
+  return Object.assign(async function agyComplete(system, prompt, execution = {}) {
+    if (hasVisualPayload(execution)) {
+      const message = language === 'en'
+        ? 'Antigravity CLI does not support image input; switch to an OpenAI-compatible vision model or text mode.'
+        : 'Antigravity CLI 暂不支持图片输入，请改用支持视觉的 OpenAI 兼容模型或切换纯文字模式。';
+      throw Object.assign(new Error(message), { code: 'VISION_UNSUPPORTED', modelFailure: true });
+    }
     const call = planAgyCall({ ...agyConfig, executablePath }, { system, prompt, execution, timeoutMs });
     const deadline = call.spec.timeoutMs > 0 ? performance.now() + call.spec.timeoutMs : Infinity;
     let result = null;
@@ -294,5 +301,5 @@ export function createAgyCompleteAdapter(agyConfig, {
       if (!execution?.signal?.aborted && !result?.aborted) warm?.fault();
       throw error;
     }
-  };
+  }, { supportsImages: false });
 }

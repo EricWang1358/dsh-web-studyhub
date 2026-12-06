@@ -2,7 +2,7 @@ import { LIGHT_TIMEOUT_MS, modelDeclarations, sendsOutputCap } from '../../../li
 import { isRateLimitError, modelFailureDiagnostic, withModelRetry } from '../../../lib/model-retry.js';
 import { stageRequest } from '../../../lib/prompt-order.js';
 import { CLI_CONCURRENCY_CAP, normalizeBaseUrl } from '../domain/config-policy.js';
-import { skipsConnectionTokenCap } from '../domain/openai-model-policy.js';
+import { hasVisualPayload, skipsConnectionTokenCap } from '../domain/openai-model-policy.js';
 
 const OPENAI_TEST_TIMEOUT_MS = 30_000;
 // A healthy agy answers a one-word test in about 40 s when one of the CLI's own plugins is slow to connect (measured 39.9-43.4 s), so 45 s called a working CLI broken.
@@ -127,7 +127,9 @@ function asLightCall(execution, mode) {
 
 function prepareDesktopExecution(rawSystem, rawPrompt, rawExecution, { config, light }) {
   const execution = light ? asLightCall(rawExecution, config.mode) : rawExecution;
-  const { system, prompt } = execution?.jobId ? stageRequest(rawSystem, rawPrompt) : { system: rawSystem, prompt: rawPrompt };
+  const { system, prompt } = execution?.jobId && !hasVisualPayload(execution)
+    ? stageRequest(rawSystem, rawPrompt)
+    : { system: rawSystem, prompt: rawPrompt };
   const effort = effectiveEffortFor(config, execution, light);
   const enriched = effort && !execution?.reasoningEffort ? { ...execution, reasoningEffort: effort } : execution;
   return { system, prompt, enriched, label: labelForExecution(enriched) };
@@ -203,7 +205,10 @@ function createConcurrencyGate(limit) {
 
 function wrapDesktopComplete(baseRunner, options) {
   // What the runner declares about its output holds for the port too (lib/generation-limits.js modelDeclarations).
-  const declared = modelDeclarations(baseRunner);
+  const declared = {
+    ...modelDeclarations(baseRunner),
+    ...(baseRunner?.supportsImages === false ? { supportsImages: false } : {}),
+  };
   return Object.assign(async function desktopComplete(rawSystem, rawPrompt, execution = {}) {
     execution?.signal?.throwIfAborted?.();
     const { system, prompt, enriched, label } = prepareDesktopExecution(rawSystem, rawPrompt, execution, options);

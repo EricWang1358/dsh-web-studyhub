@@ -12,6 +12,61 @@ export const OPENAI_EFFORT_OPTIONS = Object.freeze([
 const OPENAI_REASONING = /^(?:o[134]|gpt-5)(?:$|[-.:])/i;
 const OTHER_REASONING = /^(?:deepseek-reasoner|(?:deepseek[-_])?r1|qwq|glm-z1|gemini-2\.5)(?:$|[-.:_])/i;
 
+const KNOWN_MULTIMODAL_MODELS = [
+  /^(?:chatgpt-)?gpt-4o(?:$|[-.:_])/i,
+  /^gpt-4\.(?:1|5)(?:$|[-.:_])/i,
+  /^gpt-4-(?:vision|turbo)(?:$|[-.:_])/i,
+  /^gpt-5(?:$|[-.:_])/i,
+  /^o(?:1(?!-(?:mini|preview)(?:$|[-.:_]))|3(?!-mini(?:$|[-.:_]))|4)(?:$|[-.:_])/i,
+  /^gemini-(?!embedding)/i,
+  /^claude-(?:3|4|(?:sonnet|opus|haiku)-4)(?:$|[-.:_])/i,
+  /^qwen[\d.]*[-_]?(?:vl|omni)(?:$|[-.:_])/i,
+  /^qwen.*[-_]vl(?:$|[-.:_])/i,
+  /^qvq(?:$|[-.:_])/i,
+  /^glm-4(?:\.\d+)?v(?:$|[-.:_])/i,
+  /^doubao-.*vision(?:$|[-.:_])/i,
+  /^(?:kimi-vl|moonshot-v1-.*vision)(?:$|[-.:_])/i,
+  /^llama-3\.2-.*vision/i,
+  /^llama-4(?:$|[-.:_])/i,
+  /^(?:pixtral|gemma-3|internvl|minicpm-v|deepseek-vl)(?:$|[-.:_])/i,
+];
+
+const OPAQUE_ENDPOINT_MODEL = /^ep-/i;
+const VALID_IMAGE_DETAILS = new Set(['low', 'high', 'auto']);
+
+const DETAIL_REJECTION_PATTERNS = [
+  /image_url(?:\.|\[['"]|[\s:]+)['"]?detail\b/i,
+  /"param"\s*:\s*"(?:[^"]*\.)?detail"/i,
+  /(?:unsupported|unknown|unrecognized|unexpected|invalid)\s+(?:parameter|field|argument|option|property|key)[^.\n]{0,30}\bdetail\b/i,
+  /\b(?:parameter|field|argument|option|property)\s+['"`]?detail['"`]?\s+(?:is\s+)?(?:not\s+(?:supported|allowed|permitted)|unsupported|unknown|unrecognized|unexpected|invalid)/i,
+  /['"`]detail['"`]\s+(?:is\s+)?(?:not\s+(?:supported|allowed|permitted)|unsupported|unknown|unrecognized|unexpected)/i,
+  /\bdetail\b\s+(?:is\s+)?(?:not\s+(?:supported|allowed|permitted)|unsupported|unknown|unrecognized|unexpected)/i,
+  /extra inputs?(?:\s+are)?\s+not\s+permitted[^.\n]{0,60}\bdetail\b/i,
+  /不支持\s*['"`]?(?:image_url\.)?detail['"`]?/i,
+  /(?:image_url\.)?detail\s*参数[^\n]{0,16}不支持/i,
+];
+
+const IMAGE_PAYLOAD_REJECTED_PATTERNS = [
+  /\b(?:payload|request\s+entity|image|file|body|content)\b[^.\n]{0,40}\b(?:too\s+large|exceeds?(?:\s+the)?\s+(?:max(?:imum)?|size|limit)|over\s+(?:the\s+)?limit)\b/i,
+  /\b(?:max(?:imum)?\s+image\s+size|image\s+size\s+(?:limit|exceeded)|request\s+too\s+large)\b/i,
+  /\b(?:image|photo|picture)\b[^.\n]{0,40}\b(?:dimensions?|resolution|pixels?|width|height|aspect\s+ratio)\b/i,
+  /\b(?:dimensions?|resolution|pixels?|width|height|aspect\s+ratio)\b[^.\n]{0,40}\b(?:too\s+(?:large|big|small)|exceeds?|invalid|limit|out\s+of\s+range|unsupported)\b/i,
+  /\b(?:invalid|corrupt(?:ed)?|malformed|broken|unreadable|undecodable)\s+(?:image|base64|data\s*uri|image_url)\b/i,
+  /\b(?:could\s+not|cannot|failed\s+to|unable\s+to)\s+(?:decode|parse|load|read|process|download|fetch)\s+(?:the\s+)?image\b/i,
+  /\bunsupported\s+image\s+(?:format|type|mime|encoding)\b/i,
+  /图片(?:体积|大小|尺寸)?(?:过大|超过|超限|超出)|分辨率|像素(?:过高|过低|超限|超出)|图片(?:格式不支持|损坏|无法解析|解码失败)/,
+];
+
+const VISION_UNSUPPORTED_PATTERNS = [
+  /\b(?:does\s+not|doesn't|not|cannot|can't|unable\s+to)\s+(?:support|accept|handle|process|read|take)\b[^.\n]{0,40}\b(?:images?|vision|multimodal|image_url|visual)\b/i,
+  /\b(?:image_url|images?|vision|multimodal)\b[^.\n]{0,40}\b(?:is\s+not|are\s+not|not)\s+(?:supported|allowed|accepted|enabled)\b/i,
+  /\b(?:unsupported|unknown|invalid)\s+(?:content\s+type|part\s+type|input\s+modality|modality)\b[^.\n]{0,40}\b(?:image_url|image)\b/i,
+  /\btext[- ]only\s+model\b|\bmodel\s+is\s+text[- ]only\b|\bonly\s+supports?\s+text\b/i,
+  /\bexpected\s+(?:a\s+)?string\b[^.\n]{0,40}\bcontent\b|\bcontent\b[^.\n]{0,40}\bmust\s+be\s+(?:a\s+)?string\b/i,
+  /invalid\s+type:\s*sequence,\s*expected\s+a\s+string/i,
+  /不支持(?:图片|图像|视觉|多模态|image_url)|仅支持(?:纯)?文本/,
+];
+
 /** @param {unknown} model */
 const modelName = (model) => String(model ?? '').trim().split('/').at(-1) ?? '';
 
@@ -21,6 +76,96 @@ export const isOpenAiReasoningModel = (model) => OPENAI_REASONING.test(modelName
 /** @param {unknown} model */
 export const skipsConnectionTokenCap = (model) =>
   isOpenAiReasoningModel(model) || OTHER_REASONING.test(modelName(model));
+
+/**
+ * Whether an execution carries visual input (`images` or `contentParts`), aligned with `gateway-model.js`.
+ * @param {{ images?: unknown, contentParts?: unknown } | null | undefined} execution
+ * @returns {boolean}
+ */
+export function hasVisualPayload(execution) {
+  return (Array.isArray(execution?.images) && execution.images.length > 0)
+    || (Array.isArray(execution?.contentParts) && execution.contentParts.length > 0);
+}
+
+/** @param {unknown} baseUrl */
+function isOpaqueProxyEndpoint(baseUrl) {
+  const clean = String(baseUrl ?? '').trim();
+  if (!clean) return false;
+  try {
+    const { hostname, pathname } = new URL(clean);
+    const host = hostname.toLowerCase();
+    const path = pathname.toLowerCase();
+    if (/(?:^|\.)(?:openai\.azure\.com|cognitiveservices\.azure\.com)$/.test(host)) return true;
+    if (path.includes('/openai/deployments/')) return true;
+    return /(?:^|[.-])litellm(?:[.-]|$)/.test(host) || /(?:^|\/)litellm(?:\/|$)/.test(path);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Three-tier pure desktop vision support resolution:
+ * (1) explicit `visionSupport` ('yes' | 'no'); (2) known multimodal model family table;
+ * (3) opaque proxy/unknown endpoints (`ep-*`, Azure, LiteLLM) or unrecognized models -> `'unknown'`.
+ * @param {{ model?: unknown, baseUrl?: unknown, visionSupport?: unknown }} [options]
+ * @returns {'yes' | 'no' | 'unknown'}
+ */
+export function resolveDesktopVisionSupport({ model, baseUrl, visionSupport } = {}) {
+  const explicit = String(visionSupport ?? '').trim().toLowerCase();
+  if (explicit === 'yes' || explicit === 'no') return explicit;
+  const name = modelName(model);
+  if (!name || OPAQUE_ENDPOINT_MODEL.test(name) || isOpaqueProxyEndpoint(baseUrl)) return 'unknown';
+  return KNOWN_MULTIMODAL_MODELS.some((pattern) => pattern.test(name)) ? 'yes' : 'unknown';
+}
+
+/** @param {unknown} value */
+const trimStr = (value) => String(value ?? '').trim();
+
+/** @param {'yes' | 'no' | 'unknown'} support */
+const modalitiesForSupport = (support) => (support === 'yes' ? ['text', 'image'] : support === 'no' ? ['text'] : undefined);
+
+/** @param {string} name */
+const isCliProvider = (name) => name === 'agy' || name === 'codex';
+
+/**
+ * Pure desktop `llm.resolveModelInfo(provider, model)` payload matching `lib/host-capabilities.js`.
+ * @param {{ mode?: string, openai?: { model?: string, baseUrl?: string, visionSupport?: string } } | null | undefined} config
+ * @param {unknown} [provider]
+ * @param {unknown} [model]
+ * @returns {{ provider: string, id: string, inputModalities: string[] | undefined, visionSupport: 'yes' | 'no' | 'unknown' }}
+ */
+export function resolveDesktopModelInfo(config, provider, model) {
+  const mode = config?.mode || 'openai';
+  const rawProvider = trimStr(provider);
+  const effectiveProvider = rawProvider.toLowerCase() || mode;
+  if (isCliProvider(effectiveProvider)) {
+    return { provider: effectiveProvider, id: trimStr(model) || 'default', inputModalities: ['text'], visionSupport: 'no' };
+  }
+  const openai = config?.openai || {};
+  const resolvedModel = trimStr(model) || trimStr(openai.model);
+  const support = resolveDesktopVisionSupport({ model: resolvedModel, baseUrl: openai.baseUrl, visionSupport: openai.visionSupport });
+  return { provider: rawProvider || mode, id: resolvedModel, inputModalities: modalitiesForSupport(support), visionSupport: support };
+}
+
+/**
+ * Parse an HTTP `Retry-After` header (non-negative seconds or HTTP-Date) into milliseconds (`>= 0`), or `undefined`.
+ * @param {unknown} headerValue
+ * @param {number} [nowMs]
+ * @returns {number | undefined}
+ */
+export function parseRetryAfterMs(headerValue, nowMs = Date.now()) {
+  if (typeof headerValue !== 'string' && typeof headerValue !== 'number') return undefined;
+  const trimmed = String(headerValue).trim();
+  if (!trimmed) return undefined;
+  if (/^\d+(?:\.\d+)?$/.test(trimmed)) {
+    const seconds = Number(trimmed);
+    return Number.isFinite(seconds) ? Math.max(0, Math.round(seconds * 1000)) : undefined;
+  }
+  if (!/[A-Za-z]/.test(trimmed)) return undefined;
+  const timestamp = Date.parse(trimmed);
+  if (!Number.isFinite(timestamp)) return undefined;
+  return Math.max(0, Math.round(timestamp - nowMs));
+}
 
 /**
  * The optional fields of a chat request: `stream_options` (usage at the end of a stream) and the reasoning level. A provider may refuse either; the
@@ -35,19 +180,37 @@ export const optionalChatFields = (stream, effort) => ({
 });
 
 /**
- * The optional fields a 400's text says the provider does not take: `stream_options` when it is named, the reasoning level when it is named as unsupported
- * (a 400 that only finds its value wrong lists the values it takes instead: lib/effort-rejection.js).
+ * The optional fields a 400's text says the provider does not take: `stream_options`, `reasoning_effort`, or `detail` (`image_url.detail`).
  * @param {string} detail
  * @returns {string[]}
  */
 export function rejectedOptionalFields(detail) {
+  const text = String(detail ?? '');
   const rejected = [];
-  if (/\bstream_options\b/i.test(detail)) rejected.push('stream_options');
-  if (/\breasoning_effort\b/i.test(detail)
-    && /unsupported|not support|unknown|unrecognized|not (?:allowed|permitted)|unexpected|extra inputs|不支持/i.test(detail)) {
+  if (/\bstream_options\b/i.test(text)) rejected.push('stream_options');
+  if (/\breasoning_effort\b/i.test(text)
+    && /unsupported|not support|unknown|unrecognized|not (?:allowed|permitted)|unexpected|extra inputs|不支持/i.test(text)) {
     rejected.push('reasoning_effort');
   }
+  if (DETAIL_REJECTION_PATTERNS.some((pattern) => pattern.test(text))) rejected.push('detail');
   return rejected;
+}
+
+/**
+ * Classify a visual-request HTTP error into `IMAGE_PAYLOAD_REJECTED` (413 / size / dimension / decode error)
+ * or `VISION_UNSUPPORTED` (400/422 model does not accept images), or `undefined`.
+ * @param {number} status
+ * @param {string} rawText
+ * @returns {'IMAGE_PAYLOAD_REJECTED' | 'VISION_UNSUPPORTED' | undefined}
+ */
+export function classifyVisionHttpError(status, rawText) {
+  if (status === 413) return 'IMAGE_PAYLOAD_REJECTED';
+  if (status !== 400 && status !== 422) return undefined;
+  const text = String(rawText ?? '');
+  if (IMAGE_PAYLOAD_REJECTED_PATTERNS.some((pattern) => pattern.test(text))) return 'IMAGE_PAYLOAD_REJECTED';
+  if (rejectedOptionalFields(text).includes('detail')) return undefined;
+  if (VISION_UNSUPPORTED_PATTERNS.some((pattern) => pattern.test(text))) return 'VISION_UNSUPPORTED';
+  return undefined;
 }
 
 /**
@@ -59,4 +222,157 @@ export function rejectedOptionalFields(detail) {
 export function withEffort(fields, level) {
   const { reasoning_effort: _replaced, ...rest } = fields;
   return level ? { ...rest, reasoning_effort: level } : rest;
+}
+
+/** @param {Uint8Array} bytes */
+function defaultEncodeBase64(bytes) {
+  let binary = '';
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
+/** @param {unknown} raw */
+function normalizeDetail(raw) {
+  const clean = String(raw ?? '').trim().toLowerCase();
+  return VALID_IMAGE_DETAILS.has(clean) ? clean : '';
+}
+
+/** @param {Record<string, unknown>} item */
+function explicitImageUrl(item) {
+  if (typeof item.url === 'string' && item.url.trim()) return item.url.trim();
+  if (typeof item.image_url === 'string' && item.image_url.trim()) return item.image_url.trim();
+  const nested = /** @type {{ url?: unknown } | undefined} */ (item.image_url);
+  return typeof nested?.url === 'string' ? nested.url.trim() : '';
+}
+
+/**
+ * @param {Record<string, unknown>} item
+ * @param {(bytes: Uint8Array) => string} encodeBytes
+ * @returns {string}
+ */
+function resolveImageUrl(item, encodeBytes) {
+  const direct = explicitImageUrl(item);
+  if (direct) return direct;
+  const mime = trimStr(item.mimeType) || 'image/png';
+  if (item.bytes instanceof Uint8Array && item.bytes.length > 0) return `data:${mime};base64,${encodeBytes(item.bytes)}`;
+  const rawData = typeof item.data === 'string' ? item.data.trim() : '';
+  if (!rawData) return '';
+  return rawData.startsWith('data:') ? rawData : `data:${mime};base64,${rawData}`;
+}
+
+/**
+ * @param {unknown} rawItem
+ * @param {{ imageDetail?: unknown, omitDetail?: boolean, encodeBytes: (bytes: Uint8Array) => string }} options
+ * @returns {{ part: { type: 'image_url', image_url: { url: string, detail?: string } }, hasDetail: boolean } | null}
+ */
+function toImageUrlPart(rawItem, { imageDetail, omitDetail, encodeBytes }) {
+  if (!rawItem || typeof rawItem !== 'object') return null;
+  const item = /** @type {Record<string, unknown>} */ (rawItem);
+  const url = resolveImageUrl(item, encodeBytes);
+  if (!url) return null;
+  const nested = /** @type {{ detail?: unknown } | undefined} */ (item.image_url);
+  const detail = omitDetail ? '' : normalizeDetail(item.detail ?? nested?.detail ?? imageDetail);
+  return { part: { type: 'image_url', image_url: detail ? { url, detail } : { url } }, hasDetail: Boolean(detail) };
+}
+
+/**
+ * @param {unknown} raw
+ * @param {Array<Record<string, unknown>>} parts
+ * @param {{ imageDetail?: unknown, omitDetail?: boolean, encodeBytes: (bytes: Uint8Array) => string }} opts
+ * @returns {boolean}
+ */
+function appendContentPart(raw, parts, opts) {
+  if (!raw || typeof raw !== 'object') return false;
+  const item = /** @type {Record<string, unknown>} */ (raw);
+  if (item.type === 'text') {
+    parts.push({ type: 'text', text: String(item.text ?? '') });
+    return false;
+  }
+  if (item.type !== 'image' && item.type !== 'image_url') return false;
+  const built = toImageUrlPart(item, opts);
+  if (!built) return false;
+  parts.push(built.part);
+  return built.hasDetail;
+}
+
+/**
+ * @param {unknown[]} images
+ * @param {Array<Record<string, unknown>>} parts
+ * @param {{ imageDetail?: unknown, omitDetail?: boolean, encodeBytes: (bytes: Uint8Array) => string }} opts
+ * @returns {boolean}
+ */
+function appendImages(images, parts, opts) {
+  let sentDetail = false;
+  for (const image of images) {
+    const built = toImageUrlPart(image, opts);
+    if (!built) continue;
+    parts.push(built.part);
+    sentDetail = sentDetail || built.hasDetail;
+  }
+  return sentDetail;
+}
+
+/**
+ * Build OpenAI multimodal `content` parts from `contentParts` and/or `images`.
+ * @param {{ prompt?: unknown, images?: unknown[], contentParts?: unknown[], imageDetail?: unknown, omitDetail?: boolean, encodeBytes?: (bytes: Uint8Array) => string }} input
+ * @returns {{ parts: Array<Record<string, unknown>>, sentDetail: boolean }}
+ */
+export function buildMultimodalContentParts({ prompt, images, contentParts, imageDetail, omitDetail = false, encodeBytes = defaultEncodeBase64 }) {
+  const parts = [];
+  let sentDetail = false;
+  const opts = { imageDetail, omitDetail, encodeBytes };
+  if (Array.isArray(contentParts) && contentParts.length > 0) {
+    for (const raw of contentParts) sentDetail = appendContentPart(raw, parts, opts) || sentDetail;
+  } else {
+    parts.push({ type: 'text', text: String(prompt ?? '') });
+  }
+  if (Array.isArray(images) && images.length > 0) sentDetail = appendImages(images, parts, opts) || sentDetail;
+  return { parts, sentDetail };
+}
+
+/**
+ * @param {unknown} system
+ * @param {unknown} prompt
+ * @param {unknown[] | undefined} messages
+ * @returns {Array<{ role: string, content: unknown }>}
+ */
+function normalizeBaseMessages(system, prompt, messages) {
+  if (!Array.isArray(messages) || messages.length === 0) {
+    return [{ role: 'system', content: String(system ?? '') }, { role: 'user', content: String(prompt ?? '') }];
+  }
+  const validRoles = new Set(['user', 'assistant', 'system']);
+  const history = messages
+    .filter((m) => Boolean(m && typeof m === 'object' && validRoles.has(/** @type {{ role?: string }} */ (m).role ?? '')))
+    .map((m) => ({ role: /** @type {{ role: string }} */ (m).role, content: String(/** @type {{ content?: unknown }} */ (m).content ?? '') }));
+  return [{ role: 'system', content: String(system ?? '') }, ...history];
+}
+
+/**
+ * Build OpenAI `/chat/completions` JSON request body. Plain-text requests produce 0-byte diff vs string-only messages.
+ * @param {{ model: string, system?: unknown, prompt?: unknown, messages?: unknown[], maxTokens?: number, stream: boolean, fields?: Record<string, unknown>, images?: unknown[], contentParts?: unknown[], imageDetail?: unknown, omitDetail?: boolean, encodeBytes?: (bytes: Uint8Array) => string }} input
+ * @returns {{ body: string, sentDetail: boolean }}
+ */
+export function buildOpenAiChatPayload({
+  model, system, prompt, messages, maxTokens, stream, fields, images, contentParts, imageDetail, omitDetail = false, encodeBytes,
+}) {
+  const normalizedMessages = normalizeBaseMessages(system, prompt, messages);
+  let sentDetail = false;
+  if (hasVisualPayload({ images, contentParts })) {
+    const built = buildMultimodalContentParts({ prompt, images, contentParts, imageDetail, omitDetail, encodeBytes });
+    if (built.parts.length > 0) {
+      sentDetail = built.sentDetail;
+      const last = normalizedMessages.at(-1);
+      if (last?.role === 'user') last.content = built.parts;
+      else normalizedMessages.push({ role: 'user', content: built.parts });
+    }
+  }
+  /** @type {Record<string, unknown>} */
+  const payload = { model, stream, messages: normalizedMessages, ...fields };
+  if (Number.isSafeInteger(maxTokens) && /** @type {number} */ (maxTokens) > 0) {
+    payload[isOpenAiReasoningModel(model) ? 'max_completion_tokens' : 'max_tokens'] = maxTokens;
+  }
+  return { body: JSON.stringify(payload), sentDetail };
 }

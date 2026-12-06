@@ -3,18 +3,11 @@ import { GENERATION_TIMEOUT_MS } from '../../../../lib/generation-limits.js';
 import { abortReason } from '../../../../lib/http.js';
 import { usageFromTokenUsage } from '../../../../lib/token-usage.js';
 import { reportUsage } from '../../../../lib/usage-scope.js';
+import { normalizeBaseUrl } from '../../domain/config-policy.js';
 import { clipDetail, redactSecret } from '../../domain/redact.js';
-import { isOpenAiReasoningModel, optionalChatFields, rejectedOptionalFields, withEffort } from '../../domain/openai-model-policy.js';
+import { buildOpenAiChatPayload, classifyVisionHttpError, hasVisualPayload, optionalChatFields, parseRetryAfterMs, rejectedOptionalFields, withEffort } from '../../domain/openai-model-policy.js';
 import { createChatRequest } from './openai-request.mjs';
-import {
-  extractJsonCompletion,
-  longStreamFetch,
-  namesAProblem,
-  normalizeReasoningEffort,
-  readOpenAiSseStream,
-  replyErrorStatus,
-  resolveChatCompletionsUrl,
-} from './openai-stream.mjs';
+import { extractJsonCompletion, longStreamFetch, namesAProblem, normalizeReasoningEffort, readOpenAiSseStream, replyErrorStatus, resolveChatCompletionsUrl } from './openai-stream.mjs';
 
 export { listOpenAiModels } from './openai-models.mjs';
 
@@ -52,18 +45,11 @@ const isSafeNonNeg = (value) => Number.isSafeInteger(value) && value >= 0;
  */
 export function mapOpenAiUsage(usage) {
   if (!usage || typeof usage !== 'object') return null;
-  const prompt = Number(usage.prompt_tokens);
-  const output = Number(usage.completion_tokens);
+  const prompt = Number(usage.prompt_tokens), output = Number(usage.completion_tokens);
   if (!isSafeNonNeg(prompt) || !isSafeNonNeg(output)) return null;
-  const rawCached = usage.prompt_tokens_details?.cached_tokens ?? usage.prompt_cache_hit_tokens ?? 0;
-  const cached = Number(rawCached);
+  const cached = Number(usage.prompt_tokens_details?.cached_tokens ?? usage.prompt_cache_hit_tokens ?? 0);
   const cacheRead = isSafeNonNeg(cached) && cached <= prompt ? cached : 0;
-  return {
-    inputTokens: prompt - cacheRead,
-    outputTokens: output,
-    cacheReadTokens: cacheRead,
-    cacheWriteTokens: 0,
-  };
+  return { inputTokens: prompt - cacheRead, outputTokens: output, cacheReadTokens: cacheRead, cacheWriteTokens: 0 };
 }
 
 function defaultReport(usage, execution) {
@@ -81,30 +67,13 @@ function resolveEffort(config, execution) {
   return normalizeReasoningEffort(raw);
 }
 
-function buildChatBody({ model, system, prompt, messages, maxTokens, stream, fields }) {
-  const normalizedMessages =
-    Array.isArray(messages) && messages.length > 0
-      ? [
-          { role: 'system', content: String(system ?? '') },
-          ...messages
-            .filter((m) => m && (m.role === 'user' || m.role === 'assistant' || m.role === 'system'))
-            .map((m) => ({ role: m.role, content: String(m.content ?? '') })),
-        ]
-      : [
-          { role: 'system', content: String(system ?? '') },
-          { role: 'user', content: String(prompt ?? '') },
-        ];
-  const payload = {
-    model,
-    stream,
-    messages: normalizedMessages,
-    ...fields,
-  };
-  if (Number.isSafeInteger(maxTokens) && maxTokens > 0) {
-    if (isOpenAiReasoningModel(model)) payload.max_completion_tokens = maxTokens;
-    else payload.max_tokens = maxTokens;
-  }
-  return JSON.stringify(payload);
+const encodeBase64 = (bytes) => Buffer.from(bytes).toString('base64');
+
+/**
+ * Build OpenAI `/chat/completions` JSON request body (supports plain-text parity and multimodal `images`/`contentParts`).
+ */
+export function buildChatBody(options) {
+  return buildOpenAiChatPayload({ ...options, encodeBytes: encodeBase64 }).body;
 }
 
 function normalizeTransportError(error, { callerSignal, deadline, timeoutMs, apiKey, language }) {
@@ -125,21 +94,26 @@ function normalizeTransportError(error, { callerSignal, deadline, timeoutMs, api
   });
 }
 
-function buildHttpStatusError(status, rawText, { apiKey, language }) {
-  const detail = clipDetail(redactSecret(rawText, apiKey));
-  const code = statusErrorCode(status);
+const retryAfterFor = (status, headers) =>
+  (status === 429 || status === 503) ? parseRetryAfterMs(headers?.get?.('retry-after')) : undefined;
+
+function httpErrorMeta(status, rawText, headers, hasVisual) {
+  const code = (hasVisual ? classifyVisionHttpError(status, rawText) : undefined) ?? statusErrorCode(status);
   const rejected = status === 400 ? rejectedOptionalFields(rawText) : [];
   // A 400 that lists the reasoning levels the provider takes (lib/effort-rejection.js): read from the whole reply, not the clipped detail.
   const accepted = status === 400 ? acceptedEfforts(rawText) : null;
+  const retryAfterMs = retryAfterFor(status, headers);
+  return {
+    modelFailure: true, status, ...(code ? { code } : {}), ...(retryAfterMs !== undefined ? { retryAfterMs } : {}),
+    ...(rejected.length ? { rejectedOptionalFields: rejected } : {}), ...(accepted ? { acceptedEfforts: accepted } : {}),
+  };
+}
+
+function buildHttpStatusError(status, rawText, { apiKey, language, headers, hasVisual }) {
+  const detail = clipDetail(redactSecret(rawText, apiKey));
   const hint = statusHint(status, language), reason = detail || say(language, '没有返回原因', 'no reason given');
-  return Object.assign(
-    new Error(say(language, `模型服务回复 HTTP ${status}（${hint}）：${reason}`, `The model service replied HTTP ${status} (${hint}): ${reason}`)),
-    {
-      modelFailure: true, status, ...(code ? { code } : {}),
-      ...(rejected.length ? { rejectedOptionalFields: rejected } : {}),
-      ...(accepted ? { acceptedEfforts: accepted } : {}),
-    },
-  );
+  const message = say(language, `模型服务回复 HTTP ${status}（${hint}）：${reason}`, `The model service replied HTTP ${status} (${hint}): ${reason}`);
+  return Object.assign(new Error(message), httpErrorMeta(status, rawText, headers, hasVisual));
 }
 
 function isSseResponse(response) {
@@ -185,33 +159,31 @@ function streamEndFailure(streamed, context) {
   );
 }
 
-/**
- * Read a 200 reply: { text, usage, alreadyEmitted, failure }. `failure` is how a reply the provider did send still failed (an error in its stream, a
- * stream that stopped, no text); it is returned, not thrown, so that what the provider billed for it is recorded first.
- */
-async function decodeOpenAiResponse(response, { apiKey, language, onOutput, onReasoning }) {
-  if (!response.ok) {
-    const rawErr = await response.text().catch(() => '');
-    throw buildHttpStatusError(response.status, rawErr, { apiKey, language });
-  }
-  if (isSseResponse(response)) {
-    const streamed = await readOpenAiSseStream(response, { onOutput, onReasoning });
-    return {
-      text: streamed.text,
-      usage: streamed.usage,
-      alreadyEmitted: true,
-      failure: streamEndFailure(streamed, { apiKey, language }) ?? emptyTextFailure(streamed.text, streamed.finishReason, language),
-    };
-  }
-  const rawBody = await response.text();
-  let data;
+function parseJsonBody(rawBody, { apiKey, language }) {
   try {
-    data = JSON.parse(rawBody);
+    return JSON.parse(rawBody);
   } catch {
     const safeBody = clipDetail(redactSecret(rawBody, apiKey));
     throw Object.assign(new Error(say(language, `模型服务的回复不是 JSON：${safeBody || '空白'}`,
       `The model service's reply is not JSON: ${safeBody || '(empty)'}`)), { modelFailure: true });
   }
+}
+
+/**
+ * Read a 200 reply: { text, usage, alreadyEmitted, failure }. `failure` is how a reply the provider did send still failed (an error in its stream, a
+ * stream that stopped, no text); it is returned, not thrown, so that what the provider billed for it is recorded first.
+ */
+async function decodeOpenAiResponse(response, { apiKey, language, hasVisual, onOutput, onReasoning }) {
+  if (!response.ok) {
+    const rawErr = await response.text().catch(() => '');
+    throw buildHttpStatusError(response.status, rawErr, { apiKey, language, headers: response.headers, hasVisual });
+  }
+  if (isSseResponse(response)) {
+    const streamed = await readOpenAiSseStream(response, { onOutput, onReasoning });
+    const failure = streamEndFailure(streamed, { apiKey, language }) ?? emptyTextFailure(streamed.text, streamed.finishReason, language);
+    return { text: streamed.text, usage: streamed.usage, alreadyEmitted: true, failure };
+  }
+  const data = parseJsonBody(await response.text(), { apiKey, language });
   const { text, finishReason, reasoning } = extractJsonCompletion(data);
   if (reasoning) onReasoning?.(reasoning.length);
   const failure = replyErrorFailure(data?.error, { apiKey, language }) ?? emptyTextFailure(text, finishReason, language);
@@ -241,10 +213,10 @@ function buildRequestSignal(effectiveTimeoutMs, callerSignal) {
 }
 
 /** One request: its reply, after recording what the provider billed for it (`recordUsage`), answered or not, as DSH does for every attempt. */
-async function sendAndDecode({ request, endpoint, conversationId, body, signal, timeoutCtx, callbacks, recordUsage }) {
+async function sendAndDecode({ request, endpoint, conversationId, body, signal, timeoutCtx, callbacks, hasVisual, recordUsage }) {
   try {
     const response = await request(body, signal, conversationId);
-    const decoded = await decodeOpenAiResponse(response, { apiKey: endpoint.apiKey, ...callbacks });
+    const decoded = await decodeOpenAiResponse(response, { apiKey: endpoint.apiKey, hasVisual, ...callbacks });
     recordUsage(decoded.usage);
     if (signal?.aborted) throw abortReason(signal);
     if (decoded.failure) throw decoded.failure;
@@ -255,9 +227,24 @@ async function sendAndDecode({ request, endpoint, conversationId, body, signal, 
   }
 }
 
-// Levels a provider refused, as lib/runtime/host-model.js keeps them on DSH: base URL/model/level -> the level it takes instead ('' = send none).
+// Levels and vision options a provider refused: keyed by normalized `(baseUrl, model)`.
 const refusedEfforts = new Map();
-const refusedKey = (endpoint, level) => `${endpoint.baseUrl}\0${endpoint.model}\0${level}`;
+const refusedDetail = new Set();
+const visionSupportCache = new Map();
+const endpointKey = (endpoint) => `${normalizeBaseUrl(endpoint.baseUrl)}\0${endpoint.model}`;
+const refusedKey = (endpoint, level) => `${endpointKey(endpoint)}\0${level}`;
+
+/** Session-cached vision support (`'yes' | 'no' | undefined`) observed for `(baseUrl, model)`. */
+export function cachedOpenAiVisionSupport(baseUrl, model) {
+  return visionSupportCache.get(`${normalizeBaseUrl(baseUrl)}\0${String(model ?? '').trim()}`);
+}
+
+function buildCachedVisionUnsupportedError(language) {
+  return Object.assign(
+    new Error(say(language, '当前模型不支持图片输入', 'This model does not support image input')),
+    { modelFailure: true, status: 400, code: 'VISION_UNSUPPORTED' },
+  );
+}
 
 /**
  * The optional fields to send after `error`, or null to give up. A 400 that lists the reasoning levels the provider takes changes the level to the
@@ -280,26 +267,50 @@ function fieldsAfterRefusal(error, fields, changed) {
   return Object.fromEntries(Object.entries(fields).filter(([key]) => !rejected.includes(key)));
 }
 
-/**
- * One call: the request, asked again for each 400 that refuses an optional field we sent (fieldsAfterRefusal). A level changed for a model is
- * remembered, so only the first call pays the round trip.
- */
-async function executeWithOptionalFieldFallback(executeAttempt, endpoint, initialFields, signal) {
+function initialFallbackState(endpoint, initialFields, hasVisual) {
   const wanted = initialFields.reasoning_effort;
   const remembered = wanted ? refusedEfforts.get(refusedKey(endpoint, wanted)) : undefined;
-  let fields = remembered === undefined ? initialFields : withEffort(initialFields, remembered);
-  const changed = new Set();
+  return {
+    fields: remembered === undefined ? initialFields : withEffort(initialFields, remembered),
+    omitDetail: hasVisual && refusedDetail.has(endpointKey(endpoint)),
+    changed: new Set(),
+  };
+}
+
+function nextFallbackState(error, state, endpoint, sentDetail) {
+  if (sentDetail && !state.changed.has('detail') && error?.rejectedOptionalFields?.includes('detail')) {
+    state.changed.add('detail');
+    refusedDetail.add(endpointKey(endpoint));
+    return { ...state, omitDetail: true };
+  }
+  const next = fieldsAfterRefusal(error, state.fields, state.changed);
+  if (!next) return null;
+  if (state.fields.reasoning_effort && next.reasoning_effort !== state.fields.reasoning_effort) {
+    refusedEfforts.set(refusedKey(endpoint, state.fields.reasoning_effort), next.reasoning_effort ?? '');
+  }
+  return { ...state, fields: next };
+}
+
+/**
+ * One call: the request, asked again for each 400 that refuses an optional field we sent (fieldsAfterRefusal or `image_url.detail`).
+ * Refused effort levels and `detail` rejections are remembered per `(baseUrl, model)` so later calls skip the extra round trip.
+ */
+async function executeWithOptionalFieldFallback({ executeAttempt, endpoint, initialFields, signal, hasVisual, language }) {
+  const key = endpointKey(endpoint);
+  if (hasVisual && visionSupportCache.get(key) === 'no') throw buildCachedVisionUnsupportedError(language);
+  let state = initialFallbackState(endpoint, initialFields, hasVisual);
   for (;;) {
+    const tracker = { sentDetail: false };
     try {
-      return await executeAttempt(fields);
+      const result = await executeAttempt(state.fields, state.omitDetail, tracker);
+      if (hasVisual) visionSupportCache.set(key, 'yes');
+      return result;
     } catch (error) {
       if (signal?.aborted) throw error;
-      const next = fieldsAfterRefusal(error, fields, changed);
-      if (!next) throw error;
-      if (fields.reasoning_effort && next.reasoning_effort !== fields.reasoning_effort) {
-        refusedEfforts.set(refusedKey(endpoint, fields.reasoning_effort), next.reasoning_effort ?? '');
-      }
-      fields = next;
+      const next = nextFallbackState(error, state, endpoint, tracker.sentDetail);
+      if (next) { state = next; continue; }
+      if (hasVisual && error?.code === 'VISION_UNSUPPORTED') visionSupportCache.set(key, 'no');
+      throw error;
     }
   }
 }
@@ -307,21 +318,15 @@ async function executeWithOptionalFieldFallback(executeAttempt, endpoint, initia
 /**
  * Create a StudyHub `complete(system, prompt, execution)` over an OpenAI-compatible `/chat/completions` endpoint.
  */
-export function createOpenAiCompleteAdapter(config, {
-  fetch: injectedFetch,
-  report = defaultReport,
-  timeoutMs = GENERATION_TIMEOUT_MS,
-  language = 'zh',
-} = {}) {
+export function createOpenAiCompleteAdapter(config, { fetch: injectedFetch, report = defaultReport, timeoutMs = GENERATION_TIMEOUT_MS, language = 'zh' } = {}) {
   const endpoint = readEndpointConfig(config);
   if (!endpoint) return undefined;
   const request = createChatRequest(endpoint, injectedFetch || longStreamFetch);
 
   return async function openaiComplete(system, prompt, execution = {}) {
-    const effectiveTimeoutMs = resolveTimeoutMs(execution, timeoutMs);
-    const callerSignal = execution?.signal;
+    const effectiveTimeoutMs = resolveTimeoutMs(execution, timeoutMs), callerSignal = execution?.signal;
     const { deadline, signal } = buildRequestSignal(effectiveTimeoutMs, callerSignal);
-    const stream = execution?.stream !== false;
+    const stream = execution?.stream !== false, hasVisual = hasVisualPayload(execution);
     const fields = optionalChatFields(stream, resolveEffort(endpoint, execution));
     const onOutput = execution?.onOutput || execution?.onChunk;
     const timeoutCtx = { callerSignal, deadline, timeoutMs: effectiveTimeoutMs };
@@ -330,27 +335,15 @@ export function createOpenAiCompleteAdapter(config, {
       const usage = mapOpenAiUsage(raw);
       try { if (usage && report) report(usage, execution); } catch { /* recording must never break the call */ }
     };
-
-    const executeAttempt = (requestFields) => sendAndDecode({
-      request,
-      endpoint,
-      conversationId: execution?.conversationId,
-      body: buildChatBody({
-        model: endpoint.model,
-        system,
-        prompt,
-        messages: execution?.messages,
-        maxTokens: execution?.maxTokens,
-        stream,
-        fields: requestFields,
-      }),
-      signal,
-      timeoutCtx,
-      callbacks,
-      recordUsage,
-    });
-
-    const result = await executeWithOptionalFieldFallback(executeAttempt, endpoint, fields, signal);
+    const executeAttempt = (requestFields, omitDetail, tracker) => {
+      const built = buildOpenAiChatPayload({
+        model: endpoint.model, system, prompt, messages: execution?.messages, maxTokens: execution?.maxTokens, stream,
+        fields: requestFields, images: execution?.images, contentParts: execution?.contentParts, imageDetail: execution?.imageDetail, omitDetail, encodeBytes: encodeBase64,
+      });
+      tracker.sentDetail = built.sentDetail;
+      return sendAndDecode({ request, endpoint, conversationId: execution?.conversationId, body: built.body, signal, timeoutCtx, callbacks, hasVisual, recordUsage });
+    };
+    const result = await executeWithOptionalFieldFallback({ executeAttempt, endpoint, initialFields: fields, signal, hasVisual, language });
     if (!result.alreadyEmitted && onOutput) onOutput(result.text);
     if (callerSignal?.aborted) throw abortReason(callerSignal);
     return result.text;

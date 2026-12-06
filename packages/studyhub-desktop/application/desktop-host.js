@@ -11,6 +11,7 @@ import {
   resolveEffectiveModel,
 } from '../domain/config-policy.js';
 import { libraryPlaceOf, workspaceFolderOf } from '../domain/library-place.js';
+import { resolveDesktopModelInfo } from '../domain/openai-model-policy.js';
 import { cliLaunchRequest } from '../domain/terminal-command.js';
 import { createDesktopCompletePort } from './complete-port.js';
 import { formatCallError, formatForwardAnswer } from './desktop-errors.js';
@@ -21,21 +22,16 @@ import { desktopUpdateView } from './update-view.js';
 
 export const DESKTOP_SESSION_ID = 'desktop';
 
-function createDesktopContext({ session, getRoute, getEffective, jobsService, toolsService, disposers }) {
+function createDesktopContext({ session, getConfig, getRoute, getEffective, jobsService, toolsService, disposers }) {
   const desktopAgent = Object.freeze({ id: DESKTOP_SESSION_ID });
   const agents = new Map([[DESKTOP_SESSION_ID, desktopAgent]]);
   const sessions = new Map([[DESKTOP_SESSION_ID, session]]);
-
-  function listProviders() {
-    const route = getRoute();
-    return route ? [{ id: route.provider, name: route.provider }] : [];
-  }
-
-  function listConfigurableProviders() {
+  const listProviders = () => { const route = getRoute(); return route ? [{ id: route.provider, name: route.provider }] : []; };
+  const listConfigurableProviders = () => {
     const effective = getEffective();
-    if (effective.reason !== 'no-credential' || !effective.provider) return [];
-    return [{ provider: effective.provider, settingsNs: 'desktop', settingsPath: [] }];
-  }
+    return effective.reason === 'no-credential' && effective.provider ? [{ provider: effective.provider, settingsNs: 'desktop', settingsPath: [] }] : [];
+  };
+  const resolveModelInfo = (provider, model) => resolveDesktopModelInfo(getConfig(), provider, model);
 
   return {
     sessions,
@@ -44,7 +40,7 @@ function createDesktopContext({ session, getRoute, getEffective, jobsService, to
       if (name === 'jobs') return jobsService;
       if (name === 'tools' && toolsService) return toolsService;
       if (name === 'agentDefaultModel') return { currentSelection: getRoute };
-      if (name === 'llm') return { listProviders, listConfigurableProviders };
+      if (name === 'llm') return { listProviders, listConfigurableProviders, resolveModelInfo };
       if (name === 'settings') {
         return { describe: () => [{ ns: 'desktop', value: { apiKeyEnv: 'DESKTOP_MODEL_CREDENTIAL' } }] };
       }
@@ -293,7 +289,7 @@ export async function createDesktopHost(rawOptions) {
     openaiComplete, openaiModels, agyComplete, codexComplete, injectedComplete,
   });
   const toolsService = retrievalRuntime ? retrievalRuntime.asDshToolsService() : null;
-  const ctx = createDesktopContext({ session, getRoute, getEffective, jobsService: jobExecutor.asDshJobsService(), toolsService, disposers });
+  const ctx = createDesktopContext({ session, getConfig: () => state.config, getRoute, getEffective, jobsService: jobExecutor.asDshJobsService(), toolsService, disposers });
   let interfaceLanguage = 'zh';
   const setInterfaceLanguage = (next) => { interfaceLanguage = next === 'en' ? 'en' : 'zh'; };
   setInterfaceLanguage(language);
