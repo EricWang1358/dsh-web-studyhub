@@ -3,6 +3,8 @@ import { createPortal } from "react-dom";
 import { ui, uiFormat } from "../i18n.js";
 import { AddSourceButton, Button, IconButton, Icon, ProgressBar } from "../components/index.js";
 import { useTopDialog } from "../components/dialog-stack.js";
+import { hasVisibleOverlayOutside, isImeComposing } from "../components/use-dismiss.js";
+import { trapTabInContainer } from "../components/focus-trap.js";
 import { useInjectCss } from "../shared.js";
 import { NARROW_WIDTH, driftedOut, inLayer, layerScale, placePopover, spotlightBox } from "./geometry.js";
 import { ANCHOR_WAIT_MS, closedFolds, isPinned, locateAnchor, pageLead } from "./anchor.js";
@@ -12,6 +14,33 @@ import { usePolling } from '../use-polling.js';
 
 const cx = (...names) => names.filter(Boolean).join(" ");
 const reducedMotion = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+const EDITABLE_SELECTOR = 'input, textarea, select, [contenteditable=""], [contenteditable="true"]';
+const BLOCKING_OVERLAY_SELECTORS =
+  'dialog[open], [role="dialog"], .sh-pop__popup:not([data-closed]), .sh-menu, .sh-popover:not([role="tooltip"]), .shortcut-sheet, .sh-confirm';
+const TOOLTIP_OVERLAY_SELECTOR = '[role="tooltip"]:not([hidden]):not([aria-hidden="true"]):not([data-closed])';
+const ESCAPE_OVERLAY_SELECTORS = `${BLOCKING_OVERLAY_SELECTORS}, ${TOOLTIP_OVERLAY_SELECTOR}`;
+
+function isOverlayVisible(layer) {
+  if (!layer || layer.hidden || layer.getAttribute?.("aria-hidden") === "true" || layer.hasAttribute?.("data-closed")) return false;
+  if (layer.closest?.("[hidden], [inert]")) return false;
+  if (typeof getComputedStyle === "function") {
+    const style = getComputedStyle(layer);
+    if (style?.display === "none" || style?.visibility === "hidden") return false;
+  }
+  return typeof layer.getClientRects === "function" ? layer.getClientRects().length > 0 : true;
+}
+
+/** True when another visible overlay sits above the tour card; tooltips block Escape (WCAG 1.4.13) but never disable Tab trapping. */
+function hasOverlayAboveTour(popoverEl, { includeTooltips = true } = {}) {
+  if (typeof document === "undefined" || !document.querySelectorAll) return false;
+  if (!includeTooltips && !hasVisibleOverlayOutside(popoverEl)) return false;
+  const selector = includeTooltips ? ESCAPE_OVERLAY_SELECTORS : BLOCKING_OVERLAY_SELECTORS;
+  return [...document.querySelectorAll(selector)].some(
+    (layer) => (includeTooltips || layer.getAttribute?.("role") !== "tooltip")
+      && !(popoverEl && (layer === popoverEl || layer.contains?.(popoverEl)))
+      && isOverlayVisible(layer),
+  );
+}
 
 /**
  * One step's card: its chapter (the full tour's) and "3 / 8" progress, title, body, an optional
@@ -20,7 +49,7 @@ const reducedMotion = () => typeof matchMedia === "function" && matchMedia("(pre
  * offers the first import, the full tour (only when this is the short one:
  * `onFullTour`) and removing the sample instead of more touring.
  */
-export function TourPopover({ step, index, total, model, sampleLoaded = true, busy = false, docked = false, side, style, popoverRef,
+export function TourPopover({ step, index, total, model, sampleLoaded = true, busy = false, modal = false, docked = false, side, style, popoverRef,
   onNext, onBack, onClose, onSkip, onNextChapter, onLoadSample, onBrowse, onImport, onFullTour, onRemoveSample, onKeyDown }) {
   const titleId = useId(), bodyId = useId();
   const note = step.modelNote && model && !model.ready ? ui(step.modelNote)
@@ -28,7 +57,7 @@ export function TourPopover({ step, index, total, model, sampleLoaded = true, bu
   const offerSample = step.id === "welcome" && !sampleLoaded && !!onLoadSample;
   return (
     <div ref={popoverRef} className={cx("tour-pop", "sh-paper-card", "sh-paper-card--snug", docked && "tour-pop--docked", side && `tour-pop--${side}`)} style={style}
-      role="dialog" aria-modal="false" aria-labelledby={titleId} aria-describedby={bodyId} tabIndex={-1} onKeyDown={onKeyDown}>
+      role="dialog" aria-modal={modal ? "true" : "false"} aria-labelledby={titleId} aria-describedby={bodyId} tabIndex={-1} onKeyDown={onKeyDown}>
       <div className="tour-pop__head">
         <span className="tour-pop__eyebrow"><Icon className="sh-icon--inline" name="sparkle" />{ui(chapterHeading(step.chapter) || "功能导览")}</span>
         <span className="tour-pop__count">{index + 1} / {total}</span>
@@ -296,28 +325,52 @@ export default function Tour({ steps, stepId, rootRef, model, sampleLoaded, busy
     focus();
   }, [layout, step?.id]);
 
-  // Esc pauses the tour from anywhere in the study app except text fields and dialogs.
+  const centred = Boolean(step) && !anchors.length;
+  // Esc pauses the tour from anywhere in the study app (or enclosing dialog) except text fields, other dialogs and overlays above it;
+  // centred modal steps also trap Tab / Shift+Tab inside the card while no blocking overlay sits above it.
   useEffect(() => {
+    if (!step) return undefined;
     const onKey = (event) => {
-      if (event.key !== "Escape" || event.defaultPrevented) return;
-      const active = document.activeElement;
-      if (active && active !== document.body && !rootRef.current?.contains(active)) return;
-      if (active?.closest?.("input, textarea, select, [contenteditable], dialog")) return;
-      event.preventDefault();
-      onClose("escape");
+      if (event.defaultPrevented || isImeComposing(event)) return;
+      if (event.key === "Escape") {
+        const active = document.activeElement;
+        const inScope = !active
+          || active === document.body
+          || active === document.documentElement
+          || Boolean(rootRef.current?.contains?.(active))
+          || Boolean(top?.dialog?.contains?.(active))
+          || Boolean(popoverRef.current?.contains?.(active));
+        if (!inScope) return;
+        if (active?.closest?.(EDITABLE_SELECTOR) || active?.isContentEditable) return;
+        const activeDialog = active?.closest?.("dialog");
+        if (activeDialog && activeDialog !== popoverRef.current && !activeDialog.contains?.(popoverRef.current)) return;
+        if (hasOverlayAboveTour(popoverRef.current, { includeTooltips: true })) return;
+        event.preventDefault();
+        event.stopPropagation();
+        onClose("escape");
+        return;
+      }
+      if (centred && event.key === "Tab") {
+        if (event.ctrlKey || event.metaKey || event.altKey) return;
+        if (hasOverlayAboveTour(popoverRef.current, { includeTooltips: false })) return;
+        trapTabInContainer(event, popoverRef.current);
+      }
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [onClose, rootRef]);
+  }, [centred, onClose, rootRef, step, top]);
 
   if (!step) return null;
   const last = index === steps.length - 1;
   const next = () => (last ? onFinish() : onMove(1));
   const onKeyDown = (event) => {
+    if (event.defaultPrevented || isImeComposing(event)) return;
     const action = tourKeyAction(event);
-    if (!action || event.target.closest?.("input, textarea, select")) return;
+    if (!action || event.target?.closest?.(EDITABLE_SELECTOR) || event.target?.isContentEditable) return;
+    if (hasOverlayAboveTour(popoverRef.current, { includeTooltips: true })) return;
     event.preventDefault();
     event.stopPropagation();
+    event.nativeEvent?.stopPropagation?.();
     if (action === "next" && !(step.id === "welcome" && !sampleLoaded)) next();
     else if (action === "back" && index > 0) onMove(-1);
     else if (action === "close") onClose("escape");
@@ -327,13 +380,12 @@ export default function Tour({ steps, stepId, rootRef, model, sampleLoaded, busy
   // It leaves out the rest of this chapter; the tour's card stays where the learner is looking.
   const skipChapter = () => onJump(nextChapter);
   const place = layout?.place;
-  const centred = !anchors.length;
   const layer = (
     <div ref={layerRef} className={cx("tour-layer", centred && "is-centred", !layout && "is-measuring")}>
       {layout?.spot ? <div className="tour-spot" style={{ left: 0, top: 0, width: layout.spot.width, height: layout.spot.height, transform: `translate(${layout.spot.left}px, ${layout.spot.top}px)` }} />
         : centred && <div className="tour-shade" />}
       <TourPopover key={step.id} step={step} index={index} total={steps.length} model={model} sampleLoaded={sampleLoaded} busy={busy}
-        popoverRef={popoverRef} docked={place?.docked} side={place?.side} onKeyDown={onKeyDown}
+        modal={centred} popoverRef={popoverRef} docked={place?.docked} side={place?.side} onKeyDown={onKeyDown}
         style={place && !place.docked ? { left: 0, top: 0, transform: `translate(${place.left}px, ${place.top}px)`, ...(layout.caret != null ? { "--tour-caret": `${layout.caret}px` } : {}) }
           : place?.side === "dock-lifted" ? { top: place.top } : undefined}
         onNext={next} onBack={() => onMove(-1)} onClose={() => onClose("close")} onSkip={() => onClose("skip")}
