@@ -4,7 +4,7 @@ import type { CommandPaletteItem, HostClient, PageId, ViewProps } from '../types
 import { t, useTuiStore } from '../state/store.js';
 import { useTheme } from '../theme/tokens.js';
 import { glyph } from '../render/glyphs.js';
-import { KeyHintBar, Spinner, ToastStack, estimateToastStackHeight } from '../components/Badge.js';
+import { KeyHintBar, Spinner, ToastStack, estimateToastStackHeight } from '../components/shell-chrome.js';
 import { ConfirmDialog } from '../components/ConfirmDialog.js';
 import { isKeyClaimed, resolveShellFooterHints, useContextualFooterTip, useModalHints } from '../components/focus.js';
 import {
@@ -29,10 +29,12 @@ import { ShellActionsContext, createDefaultShellActions, requestQuit, type Shell
 import { isLibraryEmpty } from './data.js';
 import { formatReturnHintLabel } from '../state/practice-stack.js';
 import { SHELL_KEY_ROUTER, resolveCycledPage, type ShellKeyRouter } from '../input/global-router.js';
-import { CommandPaletteFrame, useCommandPaletteSize } from './CommandPaletteFrame.js';
 
 const Launchpad = lazy(() => import('./Launchpad.js').then((m) => ({ default: m.Launchpad })));
 const CommandPalette = lazy(() => import('./CommandPalette.js').then((m) => ({ default: m.CommandPalette })));
+const CommandPaletteOverlay = lazy(() =>
+  import('./CommandPaletteOverlay.js').then((m) => ({ default: m.CommandPaletteOverlay })),
+);
 const HelpOverlay = lazy(() => import('./HelpOverlay.js').then((m) => ({ default: m.HelpOverlay })));
 const CoursePickerModal = lazy(() => import('./CoursePickerModal.js').then((m) => ({ default: m.CoursePickerModal })));
 const InboxModal = lazy(() => import('./InboxModal.js').then((m) => ({ default: m.InboxModal })));
@@ -40,32 +42,6 @@ const NotificationHistoryModal = lazy(() =>
   import('./NotificationHistoryModal.js').then((m) => ({ default: m.NotificationHistoryModal })),
 );
 const AssistantPanel = lazy(() => import('./AssistantPanel.js').then((m) => ({ default: m.AssistantPanel })));
-
-function CommandPaletteLoader({ host, extraCommands }: {
-  host: HostClient;
-  extraCommands?: readonly CommandPaletteItem[];
-}) {
-  const [query, setQuery] = useState('');
-  const lang = useTuiStore((s) => s.preferences.language);
-  const { width, listRows } = useCommandPaletteSize();
-  const onClose = () => useTuiStore.getState().setCommandPaletteOpen(false);
-  return (
-    <Suspense fallback={
-      <CommandPaletteFrame
-        width={width}
-        subtitle={t(lang, '正在加载', 'Loading')}
-        query={query}
-        isActive
-        onChange={setQuery}
-        onClose={onClose}
-      >
-        <Box height={listRows + 2} />
-      </CommandPaletteFrame>
-    }>
-      <CommandPalette host={host} isActive onClose={onClose} extraCommands={extraCommands} initialQuery={query} />
-    </Suspense>
-  );
-}
 
 export interface VoicePackRenderProps {
   isActive: boolean;
@@ -505,7 +481,9 @@ export const AppShell = memo(function AppShell({
 
         {paletteOpen ? (
           <KeyScopeProvider id="shell:palette" depth={KEY_SCOPE_DEPTH_SHELL_OVERLAY}>
-            <CommandPaletteLoader host={host} extraCommands={extraCommands} />
+            <Suspense fallback={null}>
+              <CommandPaletteOverlay host={host} extraCommands={extraCommands} PaletteComponent={CommandPalette} />
+            </Suspense>
           </KeyScopeProvider>
         ) : null}
         {helpOpen && !paletteOpen ? (

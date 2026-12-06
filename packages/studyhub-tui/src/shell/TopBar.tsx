@@ -4,7 +4,7 @@ import { PAGE_REGISTRY } from '../types/contracts.js';
 import { t, useTuiStore } from '../state/store.js';
 import { useTheme } from '../theme/tokens.js';
 import { displayWidth, truncateDisplay } from '../render/cjk.js';
-import { Spinner } from '../components/Badge.js';
+import { Spinner } from '../components/shell-chrome.js';
 import { useClaimedKeys } from '../components/focus.js';
 import { ClickableBox } from '../components/mouse.js';
 import { formatReturnHintLabel } from '../state/practice-stack.js';

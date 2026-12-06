@@ -5,18 +5,51 @@ import { isPlainKey } from './input/global-router.js';
 import type { CommandPaletteItem, PageId, ThemeId, UiLanguage, ViewProps } from './types/contracts.js';
 import { t, useTuiStore } from './state/store.js';
 import { computeSnapshotFingerprint } from './state/snapshot-fingerprint.js';
-import { loadTuiPreferences, saveTuiPreferences } from './host/tui-prefs.js';
 import type { TuiHost } from './host/tui-host.js';
 import { Panel } from './components/Panel.js';
-import { Spinner } from './components/Badge.js';
+import { Spinner } from './components/shell-chrome.js';
 import { useTheme } from './theme/tokens.js';
 import { nextThemeId } from './theme/index.js';
 import { AppShell } from './shell/AppShell.js';
 import { createDefaultShellActions, type ShellActions } from './shell/actions.js';
-import { loadTuiUsage, type TuiUsageData } from './host/tui-usage.js';
+import type { TuiUsageData } from './host/tui-usage.js';
 import { formatRuntimeError } from './runtime-errors.js';
 import { notifyConfigProblemOnce } from './shell/data.js';
 export { RootErrorBoundary, StartupFailureBanner } from './RootErrorBoundary.js';
+
+type TuiPrefsModule = typeof import('./host/tui-prefs.js');
+type TuiUsageModule = typeof import('./host/tui-usage.js');
+
+let tuiPrefsModPromise: Promise<TuiPrefsModule> | null = null;
+function loadTuiPrefsModule(): Promise<TuiPrefsModule> {
+  if (!tuiPrefsModPromise) {
+    tuiPrefsModPromise = import('./host/tui-prefs.js').catch((err) => {
+      tuiPrefsModPromise = null;
+      throw err;
+    });
+  }
+  return tuiPrefsModPromise;
+}
+
+let tuiUsageModPromise: Promise<TuiUsageModule> | null = null;
+function loadTuiUsageModule(): Promise<TuiUsageModule> {
+  if (!tuiUsageModPromise) {
+    tuiUsageModPromise = import('./host/tui-usage.js').catch((err) => {
+      tuiUsageModPromise = null;
+      throw err;
+    });
+  }
+  return tuiUsageModPromise;
+}
+
+function saveTuiPreferencesLazy(
+  patch: Parameters<TuiPrefsModule['saveTuiPreferences']>[0],
+  location: Parameters<TuiPrefsModule['saveTuiPreferences']>[1],
+): void {
+  void loadTuiPrefsModule()
+    .then((m) => m.saveTuiPreferences(patch, location))
+    .catch(() => {});
+}
 
 // Lazy-load all views & voice pack modal for fast cold start, tiny App.mjs (~51 KB), and lower idle RSS.
 const LibraryView = lazy(() => import('./views/library/LibraryView.js').then((m) => ({ default: m.LibraryView })));
@@ -269,8 +302,10 @@ export function StudyHubTuiApp({
       try {
         const location = { env: { DSH_HOME: host.dshHome } };
         const [savedPrefs, savedUsage] = await Promise.all([
-          loadTuiPreferences(location),
-          loadTuiUsage(location).catch((): TuiUsageData => ({})),
+          loadTuiPrefsModule().then((m) => m.loadTuiPreferences(location)),
+          loadTuiUsageModule()
+            .then((m) => m.loadTuiUsage(location))
+            .catch((): TuiUsageData => ({})),
         ]);
         if (!alive) return;
         const merged = {
@@ -346,7 +381,7 @@ export function StudyHubTuiApp({
         const cur = useTuiStore.getState().preferences.theme;
         const next = nextThemeId(cur);
         useTuiStore.getState().setTheme(next);
-        void saveTuiPreferences({ theme: next }, { env: { DSH_HOME: host.dshHome } }).catch(() => {});
+        saveTuiPreferencesLazy({ theme: next }, { env: { DSH_HOME: host.dshHome } });
         const l = useTuiStore.getState().preferences.language;
         useTuiStore.getState().notify(t(l, `主题已切换：${next}`, `Theme: ${next}`), 'info');
       },
@@ -355,7 +390,7 @@ export function StudyHubTuiApp({
         const next: UiLanguage = cur === 'zh' ? 'en' : 'zh';
         useTuiStore.getState().setLanguage(next);
         host.setLanguage(next);
-        void saveTuiPreferences({ language: next }, { env: { DSH_HOME: host.dshHome } }).catch(() => {});
+        saveTuiPreferencesLazy({ language: next }, { env: { DSH_HOME: host.dshHome } });
         useTuiStore.getState().notify(next === 'en' ? 'Language: English' : '界面语言：简体中文', 'info');
       },
       quit: () => {
@@ -376,7 +411,7 @@ export function StudyHubTuiApp({
           const prev = useTuiStore.getState().preferences.mathUnicode;
           const next = !prev;
           useTuiStore.getState().setPreferences({ mathUnicode: next });
-          void saveTuiPreferences({ mathUnicode: next }, { env: { DSH_HOME: host.dshHome } }).catch(() => {});
+          saveTuiPreferencesLazy({ mathUnicode: next }, { env: { DSH_HOME: host.dshHome } });
           useTuiStore
             .getState()
             .notify(
