@@ -76,9 +76,18 @@ test('scoped verification requires the selected host checks and accepts only the
 
   const dsh = { ...scoped, ROUTE: 'dsh', TUI_TEST: 'skipped', TUI_WIN_SMOKE: 'skipped', BROWSER: 'success' };
   const uiCss = { ...dsh, ROUTE: 'ui-css' };
+  const springOnly = { ...scoped, ROUTE: 'spring', TUI_TEST: 'skipped', TUI_WIN_SMOKE: 'skipped', SPRING: 'success', SPRING_REQUIRED: 'true' };
+  const changelogOnly = { ...scoped, ROUTE: 'changelog', TUI_TEST: 'skipped', TUI_WIN_SMOKE: 'skipped' };
   const desktop = { ...dsh, ROUTE: 'desktop', LINT: 'skipped', BROWSER: 'skipped', DESKTOP_NATIVE: 'true', DESKTOP_SMOKE: 'success' };
   const mixed = { ...passingPullRequest, DESKTOP_NATIVE: 'true', DESKTOP_SMOKE: 'success' };
-  for (const [selected, jobs] of [[dsh, ['LINT', 'BROWSER']], [uiCss, ['LINT', 'BROWSER']], [desktop, ['DESKTOP_SMOKE']], [mixed, ['DESKTOP_SMOKE']]]) {
+  for (const [selected, jobs] of [
+    [dsh, ['LINT', 'BROWSER']],
+    [uiCss, ['LINT', 'BROWSER']],
+    [springOnly, ['LINT', 'SPRING']],
+    [changelogOnly, ['LINT']],
+    [desktop, ['DESKTOP_SMOKE']],
+    [mixed, ['DESKTOP_SMOKE']],
+  ]) {
     assert.equal(runStep(gateStep.run, selected).code, 0, selected.ROUTE);
     for (const job of jobs) {
       for (const status of ['failure', 'cancelled', 'skipped']) {
@@ -86,6 +95,14 @@ test('scoped verification requires the selected host checks and accepts only the
       }
     }
   }
+  assert.notEqual(runStep(gateStep.run, { ...springOnly, SPRING: 'failure', SPRING_REQUIRED: 'false' }).code, 0, 'Spring failure blocks route=spring regardless of SPRING_REQUIRED');
+  assert.notEqual(runStep(gateStep.run, { ...springOnly, EVENT: 'push' }).code, 0, 'pushes cannot use the spring-only route');
+  assert.notEqual(runStep(gateStep.run, { ...changelogOnly, EVENT: 'push' }).code, 0, 'pushes cannot use the changelog-only route');
+  for (const skippedJob of ['TEST', 'TEST_WIN', 'WIN_SMOKE', 'TUI_TEST', 'TUI_WIN_SMOKE', 'BROWSER', 'DESKTOP_SMOKE']) {
+    assert.notEqual(runStep(gateStep.run, { ...springOnly, [skippedJob]: 'failure' }).code, 0, `spring: ${skippedJob}`);
+    assert.notEqual(runStep(gateStep.run, { ...changelogOnly, [skippedJob]: 'failure' }).code, 0, `changelog: ${skippedJob}`);
+  }
+  assert.notEqual(runStep(gateStep.run, { ...changelogOnly, SPRING: 'failure' }).code, 0, 'changelog: SPRING');
   assert.notEqual(runStep(gateStep.run, { ...uiCss, EVENT: 'push' }).code, 0, 'main still requires full verification');
   assert.notEqual(runStep(gateStep.run, { ...uiCss, TUI_TEST: 'failure' }).code, 0, 'a failed job cannot count as a skip');
   assert.notEqual(runStep(gateStep.run, { ...desktop, LINT: 'success' }).code, 0, 'the Linux lint job must be skipped on native-only PRs');
@@ -106,6 +123,8 @@ test('GitHub schedules only the expected jobs for scoped PRs and keeps the full 
   assert.equal(verify.jobs['desktop-smoke']['runs-on'], 'windows-latest');
   assert.deepEqual(activeJobs('dsh', false), ['browser', 'lint']);
   assert.deepEqual(activeJobs('tui', false), ['lint', 'tui-test', 'tui-windows-smoke']);
+  assert.deepEqual(activeJobs('spring', false), ['lint', 'spring']);
+  assert.deepEqual(activeJobs('changelog', false), ['lint']);
   assert.deepEqual(activeJobs('full', true), [
     'browser', 'desktop-smoke', 'lint', 'spring', 'test', 'tui-test', 'tui-windows-smoke', 'windows-smoke',
   ]);
@@ -177,7 +196,16 @@ test('the tested merge tree must stay within one fast route to skip the full che
   const newHostPath = 'ui/host/new-adapter.js';
   const styles = ['ui/review-results.css', 'ui/wrongbook.css'];
   const sharedUiInputs = ['ui/base.css', 'ui/mastery-terms.js', 'ui/review/QuestionRun.jsx', 'ui/locales/en.json'];
-  for (const file of [tui, shared, workflowFile, similarPath, desktop, dsh, 'cordis.patch.yml', sharedUi, ...styles, ...sharedUiInputs]) put(file, 'v1\n');
+  const springFile = 'packages/studyhub-spring/pom.xml';
+  const springEslint = 'packages/studyhub-spring/eslint.config.js';
+  const springSimilar = 'packages/studyhub-spring-other/readme.md';
+  const libFile = 'lib/service.js';
+  const changelogEn = 'changes/unreleased/demo-change.en.md';
+  const changelogZh = 'changes/unreleased/demo-change.zh-CN.md';
+  for (const file of [
+    tui, shared, workflowFile, similarPath, desktop, dsh, 'cordis.patch.yml', sharedUi,
+    ...styles, ...sharedUiInputs, springFile, springEslint, springSimilar, libFile, changelogEn, changelogZh, 'changes/README.md',
+  ]) put(file, 'v1\n');
   git('add', '-A');
   git('commit', '-qm', 'base');
   const base = git('rev-parse', 'HEAD');
@@ -248,6 +276,61 @@ test('the tested merge tree must stay within one fast route to skip the full che
     put(desktop, 'v2\n');
   });
   assert.deepEqual(detect(), fullWithDesktop, 'mixed Windows and CSS still include native smoke');
+
+  // Changelog fragments alone take the changelog route; paired with any single fast route they preserve it.
+  const changelogOnly = { route: 'changelog', desktop_native: 'false' };
+  const springOnly = { route: 'spring', desktop_native: 'false' };
+  merge(() => {
+    put(changelogEn, 'v2\n');
+    put(changelogZh, 'v2\n');
+  });
+  assert.deepEqual(detect(), changelogOnly);
+  assert.deepEqual(detect('push'), full, 'push to main never takes the changelog route');
+  merge(() => git('rm', changelogEn));
+  assert.deepEqual(detect(), changelogOnly, 'deleting a changelog fragment still routes to changelog');
+  for (const [label, file, expected] of [
+    ['tui + changelog', tui, tuiOnly],
+    ['desktop + changelog', desktop, { route: 'desktop', desktop_native: 'true' }],
+    ['dsh + changelog', dsh, { route: 'dsh', desktop_native: 'false' }],
+    ['ui-css + changelog', styles[0], { route: 'ui-css', desktop_native: 'false' }],
+    ['spring + changelog', springFile, springOnly],
+  ]) {
+    merge(() => {
+      put(changelogEn, 'v2\n');
+      put(changelogZh, 'v2\n');
+      put(file, 'v2\n');
+    });
+    assert.deepEqual(detect(), expected, label);
+  }
+
+  // Spring-only PRs take route=spring; boundary files, subdirectories, non-md fragments, and mixed PRs escalate to full.
+  merge(() => put(springFile, 'v2\n'));
+  assert.deepEqual(detect(), springOnly);
+  assert.deepEqual(detect('push'), full, 'push to main never takes the spring route');
+  merge(() => git('rm', springFile));
+  assert.deepEqual(detect(), springOnly, 'deleting a Spring file is still Spring-only');
+  for (const [label, change] of [
+    ['spring eslint boundary', () => put(springEslint, 'v2\n')],
+    ['similar spring prefix', () => put(springSimilar, 'v2\n')],
+    ['spring + lib', () => { put(springFile, 'v2\n'); put(libFile, 'v2\n'); }],
+    ['spring + tui', () => { put(springFile, 'v2\n'); put(tui, 'v2\n'); }],
+    ['changelog + lib', () => { put(changelogEn, 'v2\n'); put(libFile, 'v2\n'); }],
+    ['changelog + verify.yml', () => { put(changelogEn, 'v2\n'); put(workflowFile, 'v2\n'); }],
+    ['changelog nested subdir', () => put('changes/unreleased/nested/bad.en.md', 'v2\n')],
+    ['changelog non-md file', () => put('changes/unreleased/notes.txt', 'v2\n')],
+    ['changes/README.md', () => put('changes/README.md', 'v2\n')],
+    ['move lib into spring', () => git('mv', libFile, 'packages/studyhub-spring/moved.js')],
+    ['move fragment out of changes/unreleased', () => git('mv', changelogEn, 'changes/moved.en.md')],
+  ]) {
+    merge(change);
+    assert.deepEqual(detect(), full, label);
+  }
+  merge(() => {
+    put(springFile, 'v2\n');
+    put(desktop, 'v2\n');
+  });
+  assert.deepEqual(detect(), fullWithDesktop, 'mixed Spring and desktop still includes native smoke');
+
   merge(() => {});
   assert.deepEqual(detect(), full, 'an empty merge tree diff runs full verification');
 });
@@ -364,6 +447,14 @@ test('verify workflow runs baseline test audit as a non-blocking warning step an
   assert.match(summary, /tests\/new-hit\.test\.mjs/);
 });
 
+const FAST_ROUTE_COMMON_GUARDRAILS = [
+  'tests/changelog-fragments.test.mjs',
+  'tests/ci-workflow-gates.test.mjs',
+  'tests/doc-drift.test.mjs',
+  'tests/docs-paths-and-commands-audit.test.mjs',
+  'tests/lint-guard.test.mjs',
+];
+
 const SHARED_CSS_GUARDRAILS = [
   'tests/css-layers.test.mjs',
   'tests/css-ownership.test.mjs',
@@ -420,6 +511,7 @@ function testFilesInStep(step) {
 }
 
 function activeLintTestSteps(route, event = 'pull_request') {
+  if (!evalWorkflowIf(verify.jobs.lint.if, { route, event })) return [];
   return verify.jobs.lint.steps
     .map((step, index) => ({ step, index, files: testFilesInStep(step) }))
     .filter(({ step, files }) => files.length > 0 && evalWorkflowIf(step.if, { route, event }));
@@ -440,8 +532,11 @@ test('fast routes run every repo-wide CSS, boundary, closure, and locale guardra
   }
 
   for (const [route, expected] of [
-    ['ui-css', [...SHARED_CSS_GUARDRAILS, ...UI_CSS_STYLE_REGRESSIONS]],
-    ['dsh', [...SHARED_CSS_GUARDRAILS, ...DSH_GUARDRAILS]],
+    ['ui-css', [...FAST_ROUTE_COMMON_GUARDRAILS, ...SHARED_CSS_GUARDRAILS, ...UI_CSS_STYLE_REGRESSIONS]],
+    ['dsh', [...FAST_ROUTE_COMMON_GUARDRAILS, ...SHARED_CSS_GUARDRAILS, ...DSH_GUARDRAILS]],
+    ['tui', FAST_ROUTE_COMMON_GUARDRAILS],
+    ['spring', FAST_ROUTE_COMMON_GUARDRAILS],
+    ['changelog', FAST_ROUTE_COMMON_GUARDRAILS],
   ]) {
     const active = activeLintTestSteps(route);
     assert.ok(active.length > 0, `route=${route} must run guardrail test steps in lint`);
@@ -458,10 +553,18 @@ test('fast routes run every repo-wide CSS, boundary, closure, and locale guardra
     assert.deepEqual(missing, [], `route=${route} is missing required repo-wide guardrails`);
   }
 
-  // Fast-route guardrail steps must stay out of full/tui/desktop routes (full runs the 12 test shards).
-  for (const route of ['full', 'tui', 'desktop']) {
+  // Fast-route lint guardrail steps stay out of full (12 test shards cover them) and desktop (lint job is skipped).
+  for (const route of ['full', 'desktop']) {
     assert.deepEqual(activeLintTestSteps(route), [], `route=${route} must not duplicate fast-route lint guardrail steps`);
   }
+
+  // route=desktop skips lint, so desktop-smoke must run tests/changelog-fragments.test.mjs to cover companion fragments.
+  const desktopChangelogSteps = verify.jobs['desktop-smoke'].steps.filter(
+    step => evalWorkflowIf(step.if, { route: 'desktop' })
+      && typeof step.run === 'string'
+      && /node\s+--test\b[^\n]*\btests\/changelog-fragments\.test\.mjs\b/.test(step.run),
+  );
+  assert.equal(desktopChangelogSteps.length, 1, 'desktop-smoke must run tests/changelog-fragments.test.mjs on route=desktop');
 
   // dsh and ui-css browser-smoke steps must stay disjoint from lint guardrails.
   assert.equal(verify.jobs.browser.with.dsh_host_smoke, "${{ needs.scope.outputs.route == 'dsh' }}");
