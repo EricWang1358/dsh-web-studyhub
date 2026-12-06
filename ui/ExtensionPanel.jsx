@@ -152,30 +152,43 @@ function ApprovalDialog({ approval, busy, install, close, isDesktopApp = false }
   </ConfirmDialog>;
 }
 
+/** Single source of truth for ExtensionUpdateNotice's branch and flow ownership, shared with ExtensionPanel so
+ *  cancelled notices, error banners, DiagnosticBar, and ApprovalDialog never render twice or diverge. */
+export function extensionUpdateNoticeState(status, flow = {}, sharedBoot = undefined) {
+  const extension = status?.extension;
+  if (!extension?.installed) {
+    return { mode: 'none', stuck: null, pendingRestart: null, appliedNow: false, canUpdate: false, ownsFlow: false, showsPrimary: false };
+  }
+  const canUpdate = extension.canInstall !== false;
+  const restarted = restartDone(flow.boot, status?.boot ?? sharedBoot);
+  const stuck = (!flow.done || restarted) ? (extension.restartFailed || null) : null;
+  const pendingRestart = !flow.done && extension.pendingRestart
+    ? extension.pendingRestart
+    : (flow.done && flow.restart && !restarted ? (extension.expected || extension.version || true) : null);
+  const appliedNow = Boolean(flow.done && !flow.restart);
+  const mode = (pendingRestart || appliedNow) ? 'updated' : stuck ? 'stuck' : extension.outdated ? 'outdated' : 'none';
+  const ownsFlow = mode === 'stuck' || mode === 'outdated';
+  return { mode, stuck, pendingRestart, appliedNow, canUpdate, ownsFlow, showsPrimary: ownsFlow && canUpdate };
+}
+
 /** An installed extension older than the one this StudyHub ships (DSH's update of StudyHub does not touch it): say so, and update it in one click.
  *  Pending-restart and failed-restart markers come from the host (`extension.pendingRestart`, `extension.restartFailed`), so switching tabs
  *  or closing the window to the tray never loses the restart notice. */
-export function ExtensionUpdateNotice({ status, onStatus, initialDone = null }) {
+export function ExtensionUpdateNotice({ status, onStatus, initialApproval = null, initialDone = null }) {
   const { call, host } = useStudy();
-  const flow = useExtensionInstall({ onStatus, initialDone });
+  const flow = useExtensionInstall({ onStatus, initialApproval, initialDone });
   const extension = status?.extension;
   const desktop = !!extension?.desktop;
   const isDesktopApp = !!extension?.desktopHost || host?.capabilities?.edition === 'desktop';
   const reusingDsh = isDesktopApp && extension?.source === 'dsh';
-  const canUpdate = extension?.canInstall !== false;
   const { data: shared } = useRetrievalStatus({ call, enabled: false });
-  const restarted = restartDone(flow.boot, status?.boot ?? shared?.boot);
-  const stuck = (!flow.done || restarted) ? extension?.restartFailed || null : null;
-  const pendingRestart = !flow.done && extension?.pendingRestart
-    ? extension.pendingRestart
-    : (flow.done && flow.restart && !restarted ? (extension?.expected || extension?.version || true) : null);
-  const appliedNow = flow.done && !flow.restart;
+  const { mode, stuck, pendingRestart, canUpdate } = extensionUpdateNoticeState(status, flow, shared?.boot);
   usePolling(() => refreshRetrievalStatus(call), { intervalMs: 5000, enabled: !!pendingRestart && typeof call === 'function' });
-  if (!extension?.installed || (!extension.outdated && !pendingRestart && !appliedNow && !stuck)) return null;
+  if (mode === 'none') return null;
   const busyHint = isDesktopApp
     ? ui('正在下载并安装检索扩展，通常需要几分钟。期间可以继续学习，不要关闭 StudyHub。')
     : ui('正在下载并安装检索扩展，通常几分钟。期间可以继续学习，不要关闭 DSH。');
-  if (pendingRestart || appliedNow) return (
+  if (mode === 'updated') return (
     <div className="extension-panel__update">
       <InlineMessage tone={pendingRestart ? 'warning' : 'success'} boxed title={ui('检索扩展已更新')}>
         {pendingRestart ? (isDesktopApp
@@ -189,50 +202,38 @@ export function ExtensionUpdateNotice({ status, onStatus, initialDone = null }) 
       </InlineMessage>
     </div>
   );
-  if (stuck) return (
-    <div className="extension-panel__update">
-      <InlineMessage tone="warning" boxed title={uiFormat('检索扩展 {0} 没有生效', [stuck.pending])}>
-        {isDesktopApp ? (
-          <p>{canUpdate
-            ? uiFormat('检索扩展 {0} 没有生效，请点下面的按钮重新安装。', [stuck.pending])
-            : uiFormat('检索扩展 {0} 没有生效，且当前系统不支持一键重新安装。', [stuck.pending])}</p>
-        ) : <>
-          <p>{stuck.running
-            ? uiFormat('DSH 重新启动过，现在安装的仍是检索扩展 {0}（之前安装过 {1}）。', [stuck.running, stuck.pending])
-            : uiFormat('DSH 重新启动过，但检索扩展 {0} 没有装上。', [stuck.pending])}</p>
-          <p>{ui('可能的原因：更新装进了这台电脑上的另一份 DSH 配置，这一份还是旧的；或者新版文件没有真正换上。点下面的按钮在这份 DSH 里重新安装。')}</p>
-        </>}
-      </InlineMessage>
-      {canUpdate && <div className="extension-panel__progress-actions">
-        <Button variant="primary" icon="download" busy={flow.busy} disabled={flow.busy} onClick={() => flow.install()}>{flow.busy ? ui('正在更新…') : ui('重新安装检索扩展')}</Button>
-        {flow.busy && isDesktopApp && <Button size="sm" variant="quiet" busy={flow.cancelling} disabled={flow.cancelling} onClick={flow.cancel}>{flow.cancelling ? ui('正在取消…') : ui('取消')}</Button>}
-      </div>}
-      {flow.busy && <Hint role="status">{busyHint}</Hint>}
-      {flow.cancelled && !flow.busy && !flow.error && <InlineMessage tone="info">{ui('已取消安装。')}</InlineMessage>}
-      {flow.error && <>
-        <InlineMessage boxed title={ui('没能完成')}>{flow.error}</InlineMessage>
-        {diagRow(flow.error, () => extensionDiagnostic({ status, stage: 'update', code: 'extension-update-failed', error: flow.error }))}
-      </>}
-      <ApprovalDialog approval={flow.approval} busy={flow.busy} install={flow.install} close={() => flow.setApproval(null)} isDesktopApp={isDesktopApp} />
-    </div>
-  );
   return (
     <div className="extension-panel__update">
-      <InlineMessage tone="warning" boxed title={ui('检索扩展需要更新')}>
-        {reusingDsh
-          ? (canUpdate
-            ? uiFormat('本机 DSH 里的检索扩展版本较旧（当前 {0}，新版 {1}）。更新会在 StudyHub 桌面版独立安装新版并立即生效，不影响 DSH。', [extension.version, extension.expected])
-            : uiFormat('本机 DSH 里的检索扩展版本较旧（当前 {0}，新版 {1}），请在 DSH 里更新检索扩展。', [extension.version, extension.expected]))
-          : isDesktopApp
+      {stuck ? (
+        <InlineMessage tone="warning" boxed title={uiFormat('检索扩展 {0} 没有生效', [stuck.pending])}>
+          {isDesktopApp ? (
+            <p>{canUpdate
+              ? uiFormat('检索扩展 {0} 没有生效，请点下面的按钮重新安装。', [stuck.pending])
+              : uiFormat('检索扩展 {0} 没有生效，且当前系统不支持一键重新安装。', [stuck.pending])}</p>
+          ) : <>
+            <p>{stuck.running
+              ? uiFormat('DSH 重新启动过，现在安装的仍是检索扩展 {0}（之前安装过 {1}）。', [stuck.running, stuck.pending])
+              : uiFormat('DSH 重新启动过，但检索扩展 {0} 没有装上。', [stuck.pending])}</p>
+            <p>{ui('可能的原因：更新装进了这台电脑上的另一份 DSH 配置，这一份还是旧的；或者新版文件没有真正换上。点下面的按钮在这份 DSH 里重新安装。')}</p>
+          </>}
+        </InlineMessage>
+      ) : (
+        <InlineMessage tone="warning" boxed title={ui('检索扩展需要更新')}>
+          {reusingDsh
             ? (canUpdate
-              ? uiFormat('这一版 StudyHub 带了更新过的检索扩展（已安装 {0}，新版 {1}）。更新后会自动生效，无需重启。', [extension.version, extension.expected])
-              : uiFormat('这一版 StudyHub 带了更新过的检索扩展（已安装 {0}，新版 {1}），当前系统不支持应用内一键更新。', [extension.version, extension.expected]))
-            : desktop
-              ? uiFormat('这一版 StudyHub 带了更新过的检索扩展（已安装 {0}，新版 {1}）。更新后要完全退出 DSH 桌面版（包括托盘图标）后重新打开。', [extension.version, extension.expected])
-              : uiFormat('这一版 StudyHub 带了更新过的检索扩展（已安装 {0}，新版 {1}）。更新后要重启 DSH。', [extension.version, extension.expected])}
-      </InlineMessage>
+              ? uiFormat('本机 DSH 里的检索扩展版本较旧（当前 {0}，新版 {1}）。更新会在 StudyHub 桌面版独立安装新版并立即生效，不影响 DSH。', [extension.version, extension.expected])
+              : uiFormat('本机 DSH 里的检索扩展版本较旧（当前 {0}，新版 {1}），请在 DSH 里更新检索扩展。', [extension.version, extension.expected]))
+            : isDesktopApp
+              ? (canUpdate
+                ? uiFormat('这一版 StudyHub 带了更新过的检索扩展（已安装 {0}，新版 {1}）。更新后会自动生效，无需重启。', [extension.version, extension.expected])
+                : uiFormat('这一版 StudyHub 带了更新过的检索扩展（已安装 {0}，新版 {1}），当前系统不支持应用内一键更新。', [extension.version, extension.expected]))
+              : desktop
+                ? uiFormat('这一版 StudyHub 带了更新过的检索扩展（已安装 {0}，新版 {1}）。更新后要完全退出 DSH 桌面版（包括托盘图标）后重新打开。', [extension.version, extension.expected])
+                : uiFormat('这一版 StudyHub 带了更新过的检索扩展（已安装 {0}，新版 {1}）。更新后要重启 DSH。', [extension.version, extension.expected])}
+        </InlineMessage>
+      )}
       {canUpdate && <div className="extension-panel__progress-actions">
-        <Button variant="primary" icon="download" busy={flow.busy} disabled={flow.busy} onClick={() => flow.install()}>{flow.busy ? ui('正在更新…') : ui('更新检索扩展')}</Button>
+        <Button variant="primary" icon="download" busy={flow.busy} disabled={flow.busy} onClick={() => flow.install()}>{flow.busy ? ui('正在更新…') : (stuck ? ui('重新安装检索扩展') : ui('更新检索扩展'))}</Button>
         {flow.busy && isDesktopApp && <Button size="sm" variant="quiet" busy={flow.cancelling} disabled={flow.cancelling} onClick={flow.cancel}>{flow.cancelling ? ui('正在取消…') : ui('取消')}</Button>}
       </div>}
       {flow.busy && <Hint role="status">{busyHint}</Hint>}
@@ -356,7 +357,9 @@ function IndexBuilder({ status, courses, defaultCourse, onDone, initialPlan, ini
 export default function ExtensionPanel({ status, onStatus, courses = [], defaultCourse = '', document, initialApproval = null, initialPlan, initialRun }) {
   useInjectCss(css, 'study-large-documents');
   const { call, host } = useStudy();
-  const { busy, cancelling, cancelled, error, approval, done, install, cancel, setApproval } = useExtensionInstall({ onStatus, initialApproval });
+  const flow = useExtensionInstall({ onStatus, initialApproval });
+  const { busy, cancelling, cancelled, error, approval, done, install, cancel, setApproval } = flow;
+  const { data: shared } = useRetrievalStatus({ call, enabled: false });
   const [confirmRemove, setConfirmRemove] = useState(false);
   const extension = status?.extension;
   if (!status || !extension) return null;
@@ -371,12 +374,15 @@ export default function ExtensionPanel({ status, onStatus, courses = [], default
   const isDesktopApp = !!extension.desktopHost || host?.capabilities?.edition === 'desktop';
   const reusingDsh = isDesktopApp && extension.source === 'dsh';
   const canUninstall = isDesktopApp ? extension.canUninstall === true : extension.canInstall;
-  const showStandaloneInstall = isDesktopApp && reusingDsh && extension.canInstallStandalone === true && !extension.outdated;
+  const showUpdateNotice = Boolean(extension.installed && (isDesktopApp || extension.canInstall));
+  const updateNotice = extensionUpdateNoticeState(status, flow, shared?.boot);
+  const updateNoticeOwnsFlow = showUpdateNotice && updateNotice.ownsFlow;
+  const updatePrimaryShown = showUpdateNotice && updateNotice.showsPrimary;
+  const showStandaloneInstall = isDesktopApp && reusingDsh && extension.canInstallStandalone === true && !extension.outdated && !updateNoticeOwnsFlow;
   const running = status.companion?.running === true;
   // Installed, host has been up a while and the service is still not there (retrieval.status companion.notStarted); right after an install it is only starting.
   const stopped = !running && status.companion?.notStarted === true && !done;
   const reset = status.companion?.reset;
-  const updatePrimaryShown = Boolean(extension.installed && extension.canInstall !== false && (extension.outdated || extension.restartFailed) && !extension.pendingRestart && !done);
   return (
     <div className="extension-panel" data-state={!extension.installed ? (extension.canInstall ? 'available' : 'unsupported') : running ? 'running' : stopped ? 'not-started' : 'starting'}>
       {!extension.installed && !extension.canInstall && <InlineMessage tone="info" boxed>{isDesktopApp
@@ -393,7 +399,7 @@ export default function ExtensionPanel({ status, onStatus, courses = [], default
         </div>
         {busy && isDesktopApp && <Hint role="status">{ui('正在下载并安装检索扩展，通常需要几分钟。期间可以继续学习，不要关闭 StudyHub。')}</Hint>}
       </>}
-      {extension.installed && (isDesktopApp || extension.canInstall) && <>
+      {showUpdateNotice && <>
         {running ? <p className="extension-panel__lead extension-panel__lead--ok">{reusingDsh
           ? ui('正在复用本机 DSH 已安装的检索扩展，已建索引和检索模型通用。')
           : ui('检索扩展已安装并在运行。')}</p>
@@ -402,10 +408,10 @@ export default function ExtensionPanel({ status, onStatus, courses = [], default
                 restart={isDesktopApp ? () => call('retrieval.extension.restart', {}) : undefined} />
               : <StartupWait desktop={!!extension.desktop} desktopHost={isDesktopApp} refresh={refresh} />}
         {running && reset?.pages > 0 && <InlineMessage tone="warning">{resetLine(reset)}</InlineMessage>}
-        <ExtensionUpdateNotice status={status} onStatus={onStatus} />
+        <ExtensionUpdateNotice status={status} onStatus={onStatus} initialApproval={initialApproval} />
       </>}
-      {cancelled && !busy && !error && !updatePrimaryShown && <InlineMessage tone="info">{ui('已取消安装。')}</InlineMessage>}
-      {error && <>
+      {!updateNoticeOwnsFlow && cancelled && !busy && !error && <InlineMessage tone="info">{ui('已取消安装。')}</InlineMessage>}
+      {!updateNoticeOwnsFlow && error && <>
         <InlineMessage boxed title={ui('没能完成')}>{error}</InlineMessage>
         {diagRow(error, () => extensionDiagnostic({ status, stage: 'install', code: 'extension-install-failed', error }))}
       </>}
@@ -421,7 +427,7 @@ export default function ExtensionPanel({ status, onStatus, courses = [], default
       {extension.installed && canUninstall && <div>
         <Button size="sm" variant="quiet" lock={busy} onClick={() => setConfirmRemove(true)}>{ui('卸载检索扩展')}</Button>
       </div>}
-      <ApprovalDialog approval={approval} busy={busy} install={install} close={() => setApproval(null)} isDesktopApp={isDesktopApp} />
+      {!updateNoticeOwnsFlow && <ApprovalDialog approval={approval} busy={busy} install={install} close={() => setApproval(null)} isDesktopApp={isDesktopApp} />}
       {confirmRemove && <ConfirmDialog title={ui('卸载检索扩展？')} confirmLabel={ui('卸载')} onConfirm={remove} onClose={() => setConfirmRemove(false)}
         description={isDesktopApp
           ? ui('检索扩展会从 StudyHub 桌面版移除。已建好的索引和下载的检索模型仍留在本地目录里，重新安装后可以继续用。')

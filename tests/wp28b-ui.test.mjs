@@ -5,6 +5,7 @@ import { build } from 'esbuild';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { nativeSelects } from './helpers/native-selects.mjs';
+import { click, loadInteractiveUi, withBrowserGlobals } from './helpers/react-harness.mjs';
 
 /* WP28b: the one-click path. The card and Settings lead with "安装检索扩展" and "为这门课建立检索索引";
    MinerU's desktop client is the first converter; command-line, Docker and hand-written configuration sit under 高级. */
@@ -259,4 +260,281 @@ test('the update notice (used in About & updates too) shows only for an outdated
   assert.match(render(h(ExtensionUpdateNotice, { call: noop, status: stale })), /更新检索扩展/);
   assert.equal(render(h(ExtensionUpdateNotice, { call: noop, status: installed })), '');
   assert.equal(render(h(ExtensionUpdateNotice, { call: noop, status: null })), '');
+});
+
+/* ---------- single-owner flow rendering between ExtensionPanel and ExtensionUpdateNotice (#2393) ---------- */
+
+const createExtensionHarness = async () => {
+  const harness = await loadInteractiveUi(`
+    export { default as ExtensionPanel, ExtensionUpdateNotice, extensionUpdateNoticeState, resetExtensionInstallStore } from './ui/ExtensionPanel.jsx';
+    export { StudyServicesContext } from './ui/study-context.jsx';
+    export { setUiLanguage } from './ui/i18n.js';
+  `);
+  harness.exports.setUiLanguage('zh');
+  return harness;
+};
+
+const servicesValue = (call, host = { capabilities: { edition: 'dsh', chat: true } }) => ({
+  call,
+  act: async () => undefined,
+  busy: false,
+  notify: noop,
+  askInChat: noop,
+  host,
+  openSettings: noop,
+  navigate: noop,
+  openModal: noop,
+});
+
+const countDialogs = (mounted) => mounted.findAll((node) => node.type === 'dialog' || (node.type === 'div' && node.props?.role === 'dialog')).length;
+const countErrors = (mounted) => mounted.findAll((node) => node.type === 'strong' && mounted.text(node) === '没能完成').length;
+const countDiagBars = (mounted) => mounted.findAll((node) => node.type === 'span' && /\bsh-diag-actions\b/.test(node.props?.className || '')).length;
+const countCancelled = (mounted) => mounted.findAll((node) => node.type === 'div' && /\bsh-inline--info\b/.test(node.props?.className || '') && mounted.text(node).includes('已取消安装。')).length;
+
+async function readDiagnosticText(mounted) {
+  const summary = mounted.find((node) => node.type === 'summary' && mounted.text(node).includes('看看会复制什么'));
+  assert.ok(summary, 'expected diagnostic preview toggle');
+  const details = mounted.find((node) => node.type === 'details' && /\bsh-diagnostic-copy__fold\b/.test(node.props?.className || ''));
+  assert.ok(details?.props?.onToggle, 'expected details onToggle');
+  await mounted.act(() => details.props.onToggle({ currentTarget: { open: true } }));
+  const textarea = mounted.find((node) => node.type === 'textarea' && /\bsh-diagnostic-copy__text\b/.test(node.props?.className || ''));
+  assert.ok(textarea, 'expected diagnostic textarea after opening fold');
+  return textarea.props.value;
+}
+
+test('outdated ExtensionPanel renders exactly one ApprovalDialog, one error banner, and one update DiagnosticBar', async (t) => {
+  await withBrowserGlobals(async () => {
+    const ui = await createExtensionHarness();
+    const { ExtensionPanel: Panel, StudyServicesContext, resetExtensionInstallStore } = ui.exports;
+    t.after(() => resetExtensionInstallStore());
+    const R = ui.React;
+    const stale = { ...installed, extension: { ...installed.extension, version: '2.1.2', outdated: true, expected: '2.1.3' } };
+
+    // 1. needs-approval -> single modal (not two stacked dialogs).
+    let mode = 'approval';
+    const call = async (action) => {
+      if (action !== 'retrieval.extension.install') return null;
+      if (mode === 'approval') return { status: 'needs-approval', pending: ['onnxruntime-node', 'sharp'] };
+      if (mode === 'cancel') throw Object.assign(new Error('cancelled'), { code: 'extension-install-cancelled' });
+      throw new Error('registry unreachable');
+    };
+    const mounted = ui.mount(() => R.createElement(StudyServicesContext.Provider, { value: servicesValue(call) },
+      R.createElement(Panel, { status: stale, courses: ['操作系统'], defaultCourse: '操作系统' })));
+    t.after(() => mounted.unmount());
+
+    const updateBtn = mounted.find((node) => node.type === 'button' && mounted.text(node).includes('更新检索扩展'));
+    assert.ok(updateBtn);
+    await mounted.act(() => click(updateBtn));
+    await mounted.flush();
+    assert.equal(countDialogs(mounted), 1, 'outdated panel must render exactly one ApprovalDialog');
+
+    // 2. failure -> single 没能完成 banner and single DiagnosticBar carrying extension-update-failed (not extension-install-failed).
+    mode = 'error';
+    resetExtensionInstallStore();
+    mounted.rerender();
+    const retryBtn = mounted.find((node) => node.type === 'button' && mounted.text(node).includes('更新检索扩展'));
+    await mounted.act(() => click(retryBtn));
+    await mounted.flush();
+    assert.equal(countErrors(mounted), 1, 'outdated panel must render exactly one error banner');
+    assert.equal(countDiagBars(mounted), 1, 'outdated panel must render exactly one DiagnosticBar');
+    const diagText = await readDiagnosticText(mounted);
+    assert.match(diagText, /code: extension-update-failed/);
+    assert.doesNotMatch(diagText, /code: extension-install-failed/);
+
+    // 3. initialApproval preview prop on a fresh outdated panel mount also renders exactly one dialog.
+    mounted.unmount();
+    resetExtensionInstallStore();
+    const previewMount = ui.mount(() => R.createElement(StudyServicesContext.Provider, { value: servicesValue(call) },
+      R.createElement(Panel, { status: stale, initialApproval: ['sharp'] })));
+    t.after(() => previewMount.unmount());
+    assert.equal(countDialogs(previewMount), 1, 'outdated panel with initialApproval must render exactly one ApprovalDialog');
+  });
+});
+
+test('stuck (restartFailed) ExtensionPanel and Desktop non-updatable outdated panel never duplicate modal, error, diagnostic bar, or cancel notice', async (t) => {
+  await withBrowserGlobals(async () => {
+    const ui = await createExtensionHarness();
+    const { ExtensionPanel: Panel, StudyServicesContext, resetExtensionInstallStore } = ui.exports;
+    t.after(() => resetExtensionInstallStore());
+    const R = ui.React;
+    const stuckStatus = {
+      ...installed,
+      extension: { ...installed.extension, version: '2.1.2', restartFailed: { pending: '2.1.3', running: '2.1.2' } },
+    };
+
+    let mode = 'approval';
+    const call = async (action) => {
+      if (action !== 'retrieval.extension.install') return null;
+      if (mode === 'approval') return { status: 'needs-approval', pending: ['onnxruntime-node'] };
+      if (mode === 'cancel') throw Object.assign(new Error('cancelled'), { code: 'extension-install-cancelled' });
+      throw new Error('reinstall failed');
+    };
+    const mounted = ui.mount(() => R.createElement(StudyServicesContext.Provider, { value: servicesValue(call) },
+      R.createElement(Panel, { status: stuckStatus, courses: ['操作系统'], defaultCourse: '操作系统' })));
+    t.after(() => mounted.unmount());
+
+    const clickReinstall = async () => {
+      const btn = mounted.find((node) => node.type === 'button' && mounted.text(node).includes('重新安装检索扩展'));
+      assert.ok(btn, 'expected reinstall button in stuck branch');
+      await mounted.act(() => click(btn));
+      await mounted.flush();
+    };
+
+    await clickReinstall();
+    assert.equal(countDialogs(mounted), 1, 'stuck panel must render exactly one ApprovalDialog');
+
+    mode = 'error';
+    resetExtensionInstallStore();
+    mounted.rerender();
+    await clickReinstall();
+    assert.equal(countErrors(mounted), 1, 'stuck panel must render exactly one error banner');
+    assert.equal(countDiagBars(mounted), 1, 'stuck panel must render exactly one DiagnosticBar');
+    assert.match(await readDiagnosticText(mounted), /code: extension-update-failed/);
+
+    mode = 'cancel';
+    resetExtensionInstallStore();
+    mounted.rerender();
+    await clickReinstall();
+    assert.equal(countCancelled(mounted), 1, 'stuck panel must render exactly one cancelled notice');
+
+    // Desktop host where extension.canInstall === false still mounts ExtensionUpdateNotice in outdated mode:
+    // the shared cancelled/error/dialog state must still render once, never twice, and IndexBuilder keeps its primary button.
+    const desktopHost = { capabilities: { edition: 'desktop', chat: false } };
+    const desktopNonUpdatable = {
+      ...running,
+      extension: {
+        ...running.extension,
+        desktop: true,
+        desktopHost: true,
+        source: 'dsh',
+        canInstall: false,
+        canUninstall: false,
+        canInstallStandalone: false,
+        outdated: true,
+        version: '4.7.0',
+        expected: '4.15.1',
+      },
+    };
+    mounted.rerender(() => R.createElement(StudyServicesContext.Provider, { value: servicesValue(call, desktopHost) },
+      R.createElement(Panel, { status: desktopNonUpdatable, courses: ['操作系统'], defaultCourse: '操作系统', initialPlan: plan })));
+    assert.equal(countCancelled(mounted), 1, 'Desktop non-updatable outdated panel must not duplicate cancelled notice');
+    const primaryIndexBtns = mounted.findAll((node) => node.type === 'button' && /\bsh-btn--primary\b/.test(node.props?.className || '') && mounted.text(node).includes('为这门课建立检索索引'));
+    assert.equal(primaryIndexBtns.length, 1, 'IndexBuilder stays primary when ExtensionUpdateNotice has no primary update button');
+  });
+});
+
+test('non-update ExtensionPanel flows (fresh install, up-to-date standalone install) and standalone ExtensionUpdateNotice keep single modal, error, and DiagnosticBar', async (t) => {
+  await withBrowserGlobals(async () => {
+    const ui = await createExtensionHarness();
+    const { ExtensionPanel: Panel, ExtensionUpdateNotice: Notice, StudyServicesContext, resetExtensionInstallStore } = ui.exports;
+    t.after(() => resetExtensionInstallStore());
+    const R = ui.React;
+
+    let mode = 'approval';
+    const call = async (action) => {
+      if (action !== 'retrieval.extension.install') return null;
+      if (mode === 'approval') return { status: 'needs-approval', pending: ['sharp'] };
+      if (mode === 'cancel') throw Object.assign(new Error('cancelled'), { code: 'extension-install-cancelled' });
+      throw new Error('download timed out');
+    };
+
+    // 1. Fresh install (not installed): ExtensionPanel owns dialog, error + install diagnostic, and cancelled notice.
+    const freshMount = ui.mount(() => R.createElement(StudyServicesContext.Provider, { value: servicesValue(call) },
+      R.createElement(Panel, { status: fresh, courses: ['操作系统'], defaultCourse: '操作系统' })));
+    t.after(() => freshMount.unmount());
+
+    await freshMount.act(() => click(freshMount.find((node) => node.type === 'button' && freshMount.text(node).includes('安装检索扩展'))));
+    await freshMount.flush();
+    assert.equal(countDialogs(freshMount), 1, 'fresh install panel still renders ApprovalDialog');
+
+    mode = 'error';
+    resetExtensionInstallStore();
+    freshMount.rerender();
+    await freshMount.act(() => click(freshMount.find((node) => node.type === 'button' && freshMount.text(node).includes('安装检索扩展'))));
+    await freshMount.flush();
+    assert.equal(countErrors(freshMount), 1, 'fresh install panel still renders error banner');
+    assert.equal(countDiagBars(freshMount), 1, 'fresh install panel still renders DiagnosticBar');
+    assert.match(await readDiagnosticText(freshMount), /code: extension-install-failed/);
+
+    // 2. Installed & up-to-date Desktop reusing DSH (standalone install button): ExtensionPanel owns flow.
+    const desktopHost = { capabilities: { edition: 'desktop', chat: false } };
+    const desktopReusing = {
+      ...running,
+      extension: {
+        ...running.extension,
+        desktop: true,
+        desktopHost: true,
+        source: 'dsh',
+        canInstall: true,
+        canUninstall: false,
+        canInstallStandalone: true,
+        outdated: false,
+      },
+    };
+    mode = 'approval';
+    resetExtensionInstallStore();
+    freshMount.rerender(() => R.createElement(StudyServicesContext.Provider, { value: servicesValue(call, desktopHost) },
+      R.createElement(Panel, { status: desktopReusing, courses: ['操作系统'], defaultCourse: '操作系统', initialPlan: plan })));
+    await freshMount.act(() => click(freshMount.find((node) => node.type === 'button' && freshMount.text(node).includes('独立安装到桌面版'))));
+    await freshMount.flush();
+    assert.equal(countDialogs(freshMount), 1, 'up-to-date panel still renders ApprovalDialog for standalone install');
+
+    mode = 'error';
+    resetExtensionInstallStore();
+    freshMount.rerender();
+    await freshMount.act(() => click(freshMount.find((node) => node.type === 'button' && freshMount.text(node).includes('独立安装到桌面版'))));
+    await freshMount.flush();
+    assert.equal(countErrors(freshMount), 1, 'up-to-date panel still renders error banner for standalone install');
+    assert.equal(countDiagBars(freshMount), 1, 'up-to-date panel still renders DiagnosticBar for standalone install');
+    assert.match(await readDiagnosticText(freshMount), /code: extension-install-failed/);
+    freshMount.unmount();
+
+    // 3. Standalone ExtensionUpdateNotice (UpdateCenter.jsx caller): remains self-contained.
+    const stale = { ...installed, extension: { ...installed.extension, version: '2.1.2', outdated: true, expected: '2.1.3' } };
+    mode = 'approval';
+    resetExtensionInstallStore();
+    const standalone = ui.mount(() => R.createElement(StudyServicesContext.Provider, { value: servicesValue(call) },
+      R.createElement(Notice, { status: stale })));
+    t.after(() => standalone.unmount());
+    await standalone.act(() => click(standalone.find((node) => node.type === 'button' && standalone.text(node).includes('更新检索扩展'))));
+    await standalone.flush();
+    assert.equal(countDialogs(standalone), 1, 'standalone ExtensionUpdateNotice renders its own ApprovalDialog');
+
+    mode = 'error';
+    resetExtensionInstallStore();
+    standalone.rerender();
+    await standalone.act(() => click(standalone.find((node) => node.type === 'button' && standalone.text(node).includes('更新检索扩展'))));
+    await standalone.flush();
+    assert.equal(countErrors(standalone), 1, 'standalone ExtensionUpdateNotice renders its own error banner');
+    assert.equal(countDiagBars(standalone), 1, 'standalone ExtensionUpdateNotice renders its own DiagnosticBar');
+    assert.match(await readDiagnosticText(standalone), /code: extension-update-failed/);
+
+    // 4. pendingRestart (updated branch): ExtensionUpdateNotice does not own the flow, so ExtensionPanel still surfaces shared error once.
+    const pendingRestartStatus = {
+      ...installed,
+      extension: { ...installed.extension, version: '2.1.2', outdated: true, expected: '2.1.3', pendingRestart: '2.1.3' },
+    };
+    const pendingMount = ui.mount(() => R.createElement(StudyServicesContext.Provider, { value: servicesValue(call) },
+      R.createElement(Panel, { status: pendingRestartStatus })));
+    t.after(() => pendingMount.unmount());
+    assert.equal(countErrors(pendingMount), 1, 'pendingRestart panel still surfaces shared error once via ExtensionPanel');
+    assert.equal(countDiagBars(pendingMount), 1, 'pendingRestart panel still surfaces DiagnosticBar once via ExtensionPanel');
+
+    // 5. Pure single-source-of-truth state helper covers every branch including post-restart stuck recovery.
+    const { extensionUpdateNoticeState: stateOf } = ui.exports;
+    assert.deepEqual(stateOf(fresh), { mode: 'none', stuck: null, pendingRestart: null, appliedNow: false, canUpdate: false, ownsFlow: false, showsPrimary: false });
+    assert.equal(stateOf(stale).ownsFlow, true);
+    assert.equal(stateOf(stale).showsPrimary, true);
+    assert.equal(stateOf({ ...stale, extension: { ...stale.extension, canInstall: false } }).ownsFlow, true);
+    assert.equal(stateOf({ ...stale, extension: { ...stale.extension, canInstall: false } }).showsPrimary, false);
+    assert.equal(stateOf(pendingRestartStatus).mode, 'updated');
+    assert.equal(stateOf(pendingRestartStatus).ownsFlow, false);
+    const restartedStuck = stateOf(
+      { ...installed, boot: 'boot-2', extension: { ...installed.extension, restartFailed: { pending: '2.1.3', running: '2.1.2' } } },
+      { done: true, restart: true, boot: 'boot-1' },
+    );
+    assert.equal(restartedStuck.mode, 'stuck');
+    assert.equal(restartedStuck.ownsFlow, true);
+    assert.equal(restartedStuck.showsPrimary, true);
+  });
 });
