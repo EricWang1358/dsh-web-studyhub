@@ -20,6 +20,7 @@ import {
   RUNTIME_MODULE_FILES,
   buildLessonTemplateRuntimeJs,
 } from '../lib/companion-template/template-runtime.js';
+import { compileLessonHtml } from '../lib/companion-template/render-html.js';
 import { loadUi } from './helpers/ui-module.mjs';
 
 const repoRoot = fileURLToPath(new URL('../', import.meta.url));
@@ -400,5 +401,355 @@ test('createCompanionBridge emits ready on boot and responds to ping, and Diagra
   } finally {
     globalThis.window = prevWin;
     globalThis.document = prevDoc;
+  }
+});
+
+/* ---------- 4. Interactive companion overlay accessibility (C23) ---------- */
+
+function bootInteractiveCompanion(lang = 'en') {
+  const docListeners = new Map(), winListeners = new Map(), byId = new Map();
+  let activeElement = null;
+
+  const matchSel = (el, sel) => {
+    const t = sel.trim();
+    if (!t) return false;
+    if (t.startsWith('#')) return el.getAttribute('id') === t.slice(1);
+    const parts = t.split('.').filter(Boolean);
+    if (t.startsWith('.')) return parts.every((c) => el.classList.contains(c));
+    const [tag, ...cls] = parts;
+    return el.tagName === tag.toUpperCase() && cls.every((c) => el.classList.contains(c));
+  };
+
+  class StubEl {
+    constructor(tag = 'div') {
+      this.tagName = String(tag).toUpperCase();
+      this.attrs = new Map();
+      this.classes = new Set();
+      this.listeners = new Map();
+      this.children = [];
+      this.parentNode = null;
+      this.style = {};
+      this.dataset = {};
+      this.textContent = '';
+      this.hidden = false;
+      this.disabled = false;
+      this.scrollTop = 0;
+      this.scrollLeft = 0;
+      this.clientWidth = 600;
+      this.scrollWidth = 600;
+      this.offsetWidth = 100;
+      this.offsetHeight = 32;
+      this.classList = {
+        add: (...ns) => ns.filter(Boolean).forEach((n) => this.classes.add(n)),
+        remove: (...ns) => ns.forEach((n) => this.classes.delete(n)),
+        toggle: (n, f) => (f === undefined ? (this.classes.has(n) ? this.classes.delete(n) : this.classes.add(n)) : (f ? this.classes.add(n) : this.classes.delete(n))),
+        contains: (n) => this.classes.has(n),
+      };
+    }
+    get className() { return [...this.classes].join(' '); }
+    set className(v) { this.classes = new Set(String(v || '').split(/\s+/).filter(Boolean)); }
+    setAttribute(name, value) {
+      this.attrs.set(name, String(value));
+      if (name === 'id') byId.set(String(value), this);
+      if (name === 'hidden') this.hidden = true;
+    }
+    getAttribute(name) { return this.attrs.has(name) ? this.attrs.get(name) : null; }
+    addEventListener(type, fn) { (this.listeners.get(type) || this.listeners.set(type, []).get(type)).push(fn); }
+    removeEventListener(type, fn) { if (this.listeners.has(type)) this.listeners.set(type, this.listeners.get(type).filter((x) => x !== fn)); }
+    append(...kids) {
+      for (const k of kids) {
+        if (k == null || k === false) continue;
+        if (k instanceof StubEl) { k.parentNode = this; this.children.push(k); }
+        else if (k._isFrag) this.append(...k.children);
+        else this.children.push(k);
+      }
+    }
+    prepend(...kids) { for (const k of [...kids].reverse()) if (k instanceof StubEl) { k.parentNode = this; this.children.unshift(k); } }
+    replaceChildren(...kids) { this.children = []; this.append(...kids); }
+    insertBefore(node, ref) {
+      node.parentNode = this;
+      const i = this.children.indexOf(ref);
+      if (i >= 0) this.children.splice(i, 0, node); else this.children.push(node);
+      return node;
+    }
+    remove() { if (this.parentNode) { this.parentNode.children = this.parentNode.children.filter((x) => x !== this); this.parentNode = null; } }
+    contains(t) { for (let c = t; c; c = c.parentNode) if (c === this) return true; return false; }
+    querySelectorAll(sel) {
+      const out = [];
+      const walk = (n) => { for (const ch of n.children) if (ch instanceof StubEl) { if (matchSel(ch, sel)) out.push(ch); walk(ch); } };
+      walk(this);
+      return out;
+    }
+    querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+    closest(sel) {
+      const parts = sel.split(',').map((s) => s.trim()).filter(Boolean);
+      for (let c = this; c instanceof StubEl; c = c.parentNode) if (parts.some((p) => matchSel(c, p))) return c;
+      return null;
+    }
+    focus() { activeElement = this; }
+    scrollIntoView() {}
+    getBoundingClientRect() { return { left: 0, width: 100 }; }
+  }
+
+  const mk = (tag, id, cls = '') => { const el = new StubEl(tag); if (cls) el.className = cls; if (id) el.setAttribute('id', id); return el; };
+  const body = mk('body'), htmlEl = mk('html'), topTools = mk('div', null, 'top__tools');
+  const count = mk('span', 'count', 'num'), notesWrap = mk('div', null, 'notes');
+  const notes = mk('button', 'notes', 'tool'), notesList = mk('ul', 'notes-list', 'notes__list');
+  notesList.hidden = true;
+  notesWrap.append(notes, notesList);
+  const theme = mk('button', 'theme', 'tool');
+  topTools.append(count, notesWrap, theme);
+  const voice = mk('footer', null, 'voice');
+  body.append(mk('div', 'title'), mk('nav', 'beats'), topTools, mk('main', 'stage', 'stage'), voice, mk('p', 'line'), mk('p', 'key'), mk('button', 'prev'), mk('button', 'next'));
+  htmlEl.append(body);
+
+  const lesson = {
+    id: `a11y-${lang}`,
+    title: lang === 'en' ? 'Overlay A11y Lesson' : '弹层无障碍课程',
+    language: lang,
+    beats: [{ id: 'b1', label: lang === 'en' ? 'Start' : '引入' }, { id: 'b2', label: lang === 'en' ? 'Core' : '核心' }],
+    slides: [
+      { title: lang === 'en' ? 'Slide One' : '第一页', beat: 'b1', blocks: [{ t: 'text', md: 'One', key: 'Key 1' }] },
+      { title: lang === 'en' ? 'Slide Two' : '第二页', beat: 'b2', blocks: [{ t: 'text', md: 'Two' }] },
+      { title: lang === 'en' ? 'Slide Three' : '第三页', beat: 'b2', blocks: [{ t: 'text', md: 'Three' }] },
+    ],
+  };
+  mk('script', 'lesson-data').textContent = JSON.stringify(lesson);
+  mk('script', 'sh-companion-boot').textContent = JSON.stringify({ channelToken: `tok-a11y-${lang}`, theme: 'light' });
+
+  const doc = {
+    body,
+    documentElement: htmlEl,
+    get activeElement() { return activeElement; },
+    set activeElement(el) { activeElement = el; },
+    getElementById: (id) => byId.get(id) ?? null,
+    querySelector: (sel) => (sel === '.top__tools' ? topTools : sel === '.voice' ? voice : body.querySelector(sel)),
+    querySelectorAll: (sel) => body.querySelectorAll(sel),
+    createElement: (tag) => new StubEl(tag),
+    createElementNS: (_ns, tag) => new StubEl(tag),
+    createDocumentFragment: () => ({ _isFrag: true, children: [], append(...k) { this.children.push(...k); } }),
+    createTextNode: (text) => ({ textContent: String(text) }),
+    addEventListener: (type, fn) => { (docListeners.get(type) || docListeners.set(type, []).get(type)).push(fn); },
+    removeEventListener() {},
+  };
+
+  const dispatch = (target, type, props = {}) => {
+    let stopped = false;
+    const ev = { type, target, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, stopPropagation() { stopped = true; }, ...props };
+    for (let c = target; c instanceof StubEl && !stopped; c = c.parentNode) for (const fn of c.listeners.get(type) || []) fn(ev);
+    if (!stopped) for (const fn of docListeners.get(type) || []) fn(ev);
+    return ev;
+  };
+
+  const win = {
+    innerWidth: 1024,
+    innerHeight: 768,
+    parent: { postMessage() {} },
+    addEventListener: (type, fn) => { (winListeners.get(type) || winListeners.set(type, []).get(type)).push(fn); },
+    removeEventListener() {},
+    matchMedia: () => ({ matches: false }),
+    getSelection: () => ({ toString: () => '', rangeCount: 0 }),
+  };
+
+  const sandbox = vm.createContext({
+    window: win,
+    document: doc,
+    location: { hash: '' },
+    localStorage: { getItem: () => null, setItem() {} },
+    requestAnimationFrame: (fn) => { fn(); return 0; },
+    setTimeout: () => 0,
+    clearTimeout() {},
+  });
+  new vm.Script(buildLessonTemplateRuntimeJs(lang)).runInContext(sandbox);
+  return { doc, winListeners, byId, dispatch };
+}
+
+test('companion overlays manage dialog focus, ARIA state, TOC arrow navigation, slide-key isolation, and theme toggle (C23)', () => {
+  const compiled = compileLessonHtml({
+    id: 'html-a11y-check',
+    title: 'A11y Check',
+    language: 'en',
+    beats: [{ id: 'b1', label: 'Intro' }],
+    slides: [1, 2, 3, 4].map((n) => ({ title: `Slide ${n}`, beat: 'b1', blocks: [{ t: 'text', md: `Body ${n}` }] })),
+  });
+  assert.match(compiled.html, /<button[^>]*id="notes"[^>]*aria-expanded="false"[^>]*aria-controls="notes-list"/);
+  assert.match(compiled.html, /\.toc__item:hover,\s*\.toc__item:focus-visible\s*\{[^}]*var\(--surface\)/);
+
+  for (const lang of ['en', 'zh']) {
+    const { doc, byId, winListeners, dispatch } = bootInteractiveCompanion(lang);
+    const count = byId.get('count'), tocPop = byId.get('toc-pop');
+    const kbdBtn = byId.get('kbd-btn'), kbdPop = byId.get('kbd-pop');
+    const notes = byId.get('notes'), notesList = byId.get('notes-list'), theme = byId.get('theme');
+
+    assert.equal(tocPop.getAttribute('role'), 'dialog');
+    assert.equal(tocPop.getAttribute('tabindex'), '-1');
+    assert.equal(kbdPop.getAttribute('role'), 'dialog');
+    assert.equal(kbdPop.getAttribute('tabindex'), '-1');
+    assert.equal(notes.getAttribute('aria-controls'), 'notes-list');
+    assert.equal(notes.getAttribute('aria-expanded'), 'false');
+    assert.equal(count.textContent, '1 / 3');
+    assert.equal(count.getAttribute('aria-label'), lang === 'en' ? 'Slide map (1 / 3)' : '全课目录（第 1 / 3 页）');
+    assert.equal(theme.getAttribute('aria-pressed'), 'false');
+    assert.equal(theme.getAttribute('aria-label'), lang === 'en' ? 'Dark theme' : '深色主题');
+
+    // Theme toggle click + host sync
+    dispatch(theme, 'click');
+    assert.equal(theme.getAttribute('aria-pressed'), 'true');
+    assert.equal(theme.getAttribute('aria-label'), lang === 'en' ? 'Dark theme' : '深色主题');
+    assert.equal(theme.textContent, lang === 'en' ? 'Light' : '浅色');
+    dispatch(theme, 'click');
+    assert.equal(theme.getAttribute('aria-pressed'), 'false');
+    assert.equal(theme.textContent, lang === 'en' ? 'Dark' : '深色');
+    for (const fn of winListeners.get('message') || []) {
+      fn({ data: { protocol: COMPANION_PROTOCOL, token: `tok-a11y-${lang}`, kind: 'theme', theme: 'dark' } });
+    }
+    assert.equal(theme.getAttribute('aria-pressed'), 'true');
+
+    // TOC via `g`: opens, focuses .toc__item.is-now, blocks slide keys, Arrow/Home/End walk, Esc restores #count
+    dispatch(doc.body, 'keydown', { key: 'g' });
+    assert.equal(tocPop.hidden, false);
+    assert.equal(count.getAttribute('aria-expanded'), 'true');
+    const tocItems = tocPop.querySelectorAll('.toc__item');
+    assert.equal(tocItems.length, 3);
+    assert.equal(doc.activeElement, tocItems[0], `${lang}: TOC focuses current slide item`);
+
+    for (const key of ['ArrowRight', 'ArrowLeft', 'PageDown', 'PageUp', ' ']) {
+      dispatch(doc.activeElement, 'keydown', { key });
+      assert.equal(count.textContent, '1 / 3', `${lang}: ${key} blocked while TOC open`);
+    }
+    const downEv = dispatch(doc.activeElement, 'keydown', { key: 'ArrowDown' });
+    assert.equal(downEv.defaultPrevented, true);
+    assert.equal(doc.activeElement, tocItems[1]);
+    dispatch(doc.activeElement, 'keydown', { key: 'End' });
+    assert.equal(doc.activeElement, tocItems[2]);
+    dispatch(doc.activeElement, 'keydown', { key: 'ArrowDown' });
+    assert.equal(doc.activeElement, tocItems[0], 'ArrowDown wraps last -> first');
+    dispatch(doc.activeElement, 'keydown', { key: 'ArrowUp' });
+    assert.equal(doc.activeElement, tocItems[2], 'ArrowUp wraps first -> last');
+    dispatch(doc.activeElement, 'keydown', { key: 'Home' });
+    assert.equal(doc.activeElement, tocItems[0]);
+
+    dispatch(doc.activeElement, 'keydown', { key: 'Escape' });
+    assert.equal(tocPop.hidden, true);
+    assert.equal(count.getAttribute('aria-expanded'), 'false');
+    assert.equal(doc.activeElement, count, `${lang}: Escape from TOC restores #count`);
+
+    // Keyboard activation on #count (`Enter`) + `g` toggle close restore #count
+    dispatch(count, 'keydown', { key: 'Enter' });
+    assert.equal(tocPop.hidden, false);
+    assert.equal(doc.activeElement, tocPop.querySelectorAll('.toc__item')[0]);
+    dispatch(doc.activeElement, 'keydown', { key: 'g' });
+    assert.equal(tocPop.hidden, true);
+    assert.equal(count.getAttribute('aria-expanded'), 'false');
+    assert.equal(doc.activeElement, count, `${lang}: g toggle close restores #count`);
+
+    // Opening #kbd-btn from TOC must NOT steal focus back to #count
+    dispatch(count, 'click');
+    assert.equal(tocPop.hidden, false);
+    dispatch(kbdBtn, 'click');
+    assert.equal(tocPop.hidden, true);
+    assert.equal(count.getAttribute('aria-expanded'), 'false');
+    assert.equal(kbdPop.hidden, false);
+    assert.equal(kbdBtn.getAttribute('aria-expanded'), 'true');
+    assert.equal(doc.activeElement, kbdPop, `${lang}: #kbd-btn focuses #kbd-pop without #count stealing focus`);
+
+    // Opening #notes from #kbd-pop must NOT steal focus back to #kbd-btn
+    doc.activeElement = notes;
+    dispatch(notes, 'click');
+    assert.equal(kbdPop.hidden, true);
+    assert.equal(kbdBtn.getAttribute('aria-expanded'), 'false');
+    assert.equal(notesList.hidden, false);
+    assert.equal(notes.getAttribute('aria-expanded'), 'true');
+    assert.equal(doc.activeElement, notes, `${lang}: clicking #notes from #kbd-pop does not steal focus back`);
+    dispatch(notes, 'click');
+    assert.equal(notesList.hidden, true);
+    assert.equal(notes.getAttribute('aria-expanded'), 'false');
+    dispatch(kbdBtn, 'click');
+
+    // #kbd-pop blocks slide keys and Escape restores #kbd-btn; `?` toggles cleanly
+    for (const key of ['ArrowRight', 'ArrowLeft', 'PageDown', 'PageUp', ' ']) {
+      dispatch(kbdPop, 'keydown', { key });
+      assert.equal(count.textContent, '1 / 3', `${lang}: ${key} blocked while #kbd-pop open`);
+    }
+    dispatch(kbdPop, 'keydown', { key: 'Escape' });
+    assert.equal(kbdPop.hidden, true);
+    assert.equal(kbdBtn.getAttribute('aria-expanded'), 'false');
+    assert.equal(doc.activeElement, kbdBtn, `${lang}: Escape from #kbd-pop restores #kbd-btn`);
+
+    dispatch(doc.body, 'keydown', { key: '?' });
+    assert.equal(kbdPop.hidden, false);
+    assert.equal(doc.activeElement, kbdPop);
+    dispatch(kbdPop, 'keydown', { key: '?' });
+    assert.equal(kbdPop.hidden, true);
+    assert.equal(doc.activeElement, kbdBtn);
+
+    // Selecting a TOC item navigates, updates #count aria-label, closes TOC, restores #count
+    dispatch(count, 'click');
+    dispatch(tocPop.querySelectorAll('.toc__item')[1], 'click');
+    assert.equal(tocPop.hidden, true);
+    assert.equal(count.textContent, '2 / 3');
+    assert.equal(count.getAttribute('aria-label'), lang === 'en' ? 'Slide map (2 / 3)' : '全课目录（第 2 / 3 页）');
+    assert.equal(doc.activeElement, count);
+
+    // Notes disclosure: aria-expanded synced on click, outside click, TOC/kbd open, Escape + focus restore
+    dispatch(notes, 'click');
+    assert.equal(notesList.hidden, false);
+    assert.equal(notes.getAttribute('aria-expanded'), 'true');
+    doc.activeElement = theme;
+    dispatch(doc.body, 'click');
+    assert.equal(notesList.hidden, true);
+    assert.equal(notes.getAttribute('aria-expanded'), 'false');
+    assert.equal(doc.activeElement, theme, 'outside click must not steal focus back to #notes');
+
+    for (const openKey of ['g', '?']) {
+      dispatch(notes, 'click');
+      assert.equal(notes.getAttribute('aria-expanded'), 'true');
+      dispatch(doc.body, 'keydown', { key: openKey });
+      assert.equal(notesList.hidden, true);
+      assert.equal(notes.getAttribute('aria-expanded'), 'false');
+      dispatch(doc.activeElement, 'keydown', { key: 'Escape' });
+    }
+
+    dispatch(notes, 'click');
+    doc.activeElement = notesList;
+    dispatch(notesList, 'keydown', { key: 'Escape' });
+    assert.equal(notesList.hidden, true);
+    assert.equal(notes.getAttribute('aria-expanded'), 'false');
+    assert.equal(doc.activeElement, notes, `${lang}: Escape from inside notesList restores #notes`);
+
+    // Escape while an overlay is open but focus moved to an external control (#theme) must NOT steal focus
+    for (const [label, openFn, pop, trigger] of [
+      ['notes', () => dispatch(notes, 'click'), notesList, notes],
+      ['toc', () => dispatch(doc.body, 'keydown', { key: 'g' }), tocPop, count],
+      ['kbd', () => dispatch(doc.body, 'keydown', { key: '?' }), kbdPop, kbdBtn],
+    ]) {
+      openFn();
+      assert.equal(pop.hidden, false);
+      doc.activeElement = theme;
+      dispatch(theme, 'keydown', { key: 'Escape' });
+      assert.equal(pop.hidden, true, `${lang}: Escape closes ${label}`);
+      assert.equal(trigger.getAttribute('aria-expanded'), 'false', `${lang}: Escape syncs ${label} aria-expanded`);
+      assert.equal(doc.activeElement, theme, `${lang}: Escape from external control keeps focus on #theme (${label})`);
+    }
+
+    // Escape when focus was lost to document.body while dialog is open still restores dialog trigger
+    dispatch(doc.body, 'keydown', { key: 'g' });
+    doc.activeElement = doc.body;
+    dispatch(doc.body, 'keydown', { key: 'Escape' });
+    assert.equal(tocPop.hidden, true);
+    assert.equal(doc.activeElement, count, `${lang}: Escape with focus on body restores #count`);
+
+    dispatch(doc.body, 'keydown', { key: '?' });
+    doc.activeElement = doc.body;
+    dispatch(doc.body, 'keydown', { key: 'Escape' });
+    assert.equal(kbdPop.hidden, true);
+    assert.equal(doc.activeElement, kbdBtn, `${lang}: Escape with focus on body restores #kbd-btn`);
+
+    // Escape with no overlay open must not steal focus; slide nav works when overlays closed
+    doc.activeElement = theme;
+    dispatch(theme, 'keydown', { key: 'Escape' });
+    assert.equal(doc.activeElement, theme);
+    dispatch(doc.body, 'keydown', { key: 'ArrowRight' });
+    assert.equal(count.textContent, '3 / 3');
   }
 });
