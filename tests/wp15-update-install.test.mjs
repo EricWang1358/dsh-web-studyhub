@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, readdir, rm, mkdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
-import { installUpdate, prepareVerifiedPackage, updateDownloadDir, pluginInstallSupport } from '../lib/update-install.js';
+import { downloadReleaseBytes, installUpdate, prepareVerifiedPackage, updateDownloadDir, pluginInstallSupport } from '../lib/update-install.js';
 import { readUpdateView, releaseFromGithub, installedVersion, updateView, updateStatePath, checkForUpdate, setUpdatePreferences } from '../lib/update-check.js';
 import { createHostHandler } from '../lib/host.js';
 import { githubRelease } from './helpers/wp15-release.mjs';
@@ -332,4 +332,230 @@ test('a corrupted partial file on disk is discarded and re-downloaded cleanly fr
   const verified = await prepareVerifiedPackage({ view: view(), fetch, sleep: async () => {} });
   assert.deepEqual(ranges, ['bytes=8-', null], 'retries once from byte 0 when resumed bytes fail SHA-256');
   assert.equal(verified.sha256, digest);
+});
+
+function trackedBody(chunks = [], { stall = false, onPulled } = {}) {
+  let index = 0;
+  let cancelCount = 0;
+  const body = new ReadableStream({
+    pull(controller) {
+      if (index < chunks.length) {
+        controller.enqueue(chunks[index++]);
+        onPulled?.(index);
+        return;
+      }
+      if (!stall) controller.close();
+    },
+    cancel() { cancelCount++; },
+  });
+  return { body, get cancelCount() { return cancelCount; } };
+}
+
+test('206 Partial Content without Content-Range cancels body, resets partial state, and retries cleanly from byte 0', async () => {
+  const ranges = [];
+  const firstStream = trackedBody([Buffer.from('AAAABBBB')]);
+  let calls = 0;
+  const fetch = async (_url, init = {}) => {
+    ranges.push(new Headers(init.headers).get('range'));
+    calls++;
+    if (calls === 1) return new Response(firstStream.body, { status: 206 });
+    return new Response(Buffer.from('AAAABBBB'), { status: 200 });
+  };
+  const bytes = await downloadReleaseBytes(fetch, 'https://example.invalid/pkg.tgz', 1024, {
+    initialBytes: Buffer.from('AAAA'),
+    sleep: async () => {},
+  });
+  assert.equal(firstStream.cancelCount, 1, 'untrusted 206 body must be cancelled');
+  assert.deepEqual(ranges, ['bytes=4-', null], 'retry must reset received bytes and omit Range');
+  assert.deepEqual(bytes, Buffer.from('AAAABBBB'), 'must not concatenate full body onto initialBytes');
+
+  const exhaustedStream = trackedBody([Buffer.from('AAAABBBB')]);
+  await assert.rejects(
+    downloadReleaseBytes(
+      async () => new Response(exhaustedStream.body, { status: 206 }),
+      'https://example.invalid/pkg.tgz',
+      1024,
+      { initialBytes: Buffer.from('AAAA'), attempts: 1, sleep: async () => {} },
+    ),
+    error => error.detail === 'network' && /Content-Range/.test(error.message),
+  );
+  assert.equal(exhaustedStream.cancelCount, 1, 'exhausted 206 without Content-Range must still cancel body');
+});
+
+test('429/503 Retry-After (delta-seconds and HTTP-date, bounded by maxRetryAfterMs) is honored and all non-OK bodies are cancelled', async () => {
+  const slept = [];
+  const sleep = async ms => { slept.push(ms); };
+  const body429 = trackedBody([Buffer.from('slow down')]);
+  let calls = 0;
+  const res1 = await downloadReleaseBytes(
+    async () => (++calls === 1
+      ? new Response(body429.body, { status: 429, headers: { 'retry-after': '3' } })
+      : new Response(Buffer.from('ok'), { status: 200 })),
+    'https://example.invalid/pkg.tgz',
+    1024,
+    { retryDelaysMs: [200, 600], maxRetryAfterMs: 15_000, sleep },
+  );
+  assert.deepEqual(res1, Buffer.from('ok'));
+  assert.deepEqual(slept, [3000], 'delta-seconds Retry-After overrides shorter base delay');
+  assert.equal(body429.cancelCount, 1);
+
+  slept.length = 0;
+  calls = 0;
+  const fixedNow = Date.UTC(2026, 11, 6, 12, 0, 0);
+  const futureDate = new Date(fixedNow + 4000).toUTCString();
+  const body503 = trackedBody([Buffer.from('busy')]);
+  const res2 = await downloadReleaseBytes(
+    async () => (++calls === 1
+      ? new Response(body503.body, { status: 503, headers: { 'retry-after': futureDate } })
+      : new Response(Buffer.from('ok2'), { status: 200 })),
+    'https://example.invalid/pkg.tgz',
+    1024,
+    { retryDelaysMs: [200], maxRetryAfterMs: 15_000, now: () => fixedNow, sleep },
+  );
+  assert.deepEqual(res2, Buffer.from('ok2'));
+  assert.deepEqual(slept, [4000], 'RFC 9110 HTTP-date Retry-After is parsed relative to now');
+  assert.equal(body503.cancelCount, 1);
+
+  slept.length = 0;
+  calls = 0;
+  const bodyHuge = trackedBody([Buffer.from('wait forever')]);
+  await downloadReleaseBytes(
+    async () => (++calls === 1
+      ? new Response(bodyHuge.body, { status: 429, headers: { 'retry-after': '99999' } })
+      : new Response(Buffer.from('ok3'), { status: 200 })),
+    'https://example.invalid/pkg.tgz',
+    1024,
+    { retryDelaysMs: [200], maxRetryAfterMs: 5000, sleep },
+  );
+  assert.deepEqual(slept, [5000], 'huge Retry-After is clamped to maxRetryAfterMs');
+  assert.equal(bodyHuge.cancelCount, 1);
+
+  slept.length = 0;
+  calls = 0;
+  const bodySmall = trackedBody([Buffer.from('tiny')]);
+  await downloadReleaseBytes(
+    async () => (++calls === 1
+      ? new Response(bodySmall.body, { status: 429, headers: { 'retry-after': '0' } })
+      : new Response(Buffer.from('ok4'), { status: 200 })),
+    'https://example.invalid/pkg.tgz',
+    1024,
+    { retryDelaysMs: [250], maxRetryAfterMs: 5000, sleep },
+  );
+  assert.deepEqual(slept, [250], 'Retry-After shorter than base delay keeps base delay');
+  assert.equal(bodySmall.cancelCount, 1);
+
+  const body404 = trackedBody([Buffer.from('missing')]);
+  await assert.rejects(
+    downloadReleaseBytes(
+      async () => new Response(body404.body, { status: 404 }),
+      'https://example.invalid/pkg.tgz',
+      1024,
+      { sleep },
+    ),
+    error => error.detail === 'http' && error.status === 404,
+  );
+  assert.equal(body404.cancelCount, 1, 'fatal 404 response body must be cancelled');
+
+  const body416 = trackedBody([Buffer.from('range not satisfiable')]);
+  const doneBytes = await downloadReleaseBytes(
+    async () => new Response(body416.body, { status: 416 }),
+    'https://example.invalid/pkg.tgz',
+    1024,
+    { initialBytes: Buffer.from('DONE'), sleep },
+  );
+  assert.deepEqual(doneBytes, Buffer.from('DONE'));
+  assert.equal(body416.cancelCount, 1, '416 response body must be cancelled');
+});
+
+test('aborting during retry backoff rejects with AbortError and leaves zero leaked timers', async () => {
+  const realSetTimeout = globalThis.setTimeout;
+  const realClearTimeout = globalThis.clearTimeout;
+  const activeTimers = new Set();
+  globalThis.setTimeout = (fn, ms, ...args) => {
+    const id = realSetTimeout((...cbArgs) => {
+      activeTimers.delete(id);
+      fn(...cbArgs);
+    }, ms, ...args);
+    activeTimers.add(id);
+    return id;
+  };
+  globalThis.clearTimeout = (id) => {
+    activeTimers.delete(id);
+    return realClearTimeout(id);
+  };
+  try {
+    const ac = new AbortController();
+    realSetTimeout(() => ac.abort(), 10);
+    await assert.rejects(
+      downloadReleaseBytes(
+        async () => { throw new TypeError('network down'); },
+        'https://example.invalid/pkg.tgz',
+        1024,
+        { attempts: 3, retryDelaysMs: [60_000], signal: ac.signal },
+      ),
+      error => error.name === 'AbortError' && error.detail === 'aborted',
+    );
+    assert.equal(activeTimers.size, 0, 'aborting during backoff must clear the pending timer');
+  } finally {
+    for (const id of activeTimers) realClearTimeout(id);
+    globalThis.setTimeout = realSetTimeout;
+    globalThis.clearTimeout = realClearTimeout;
+  }
+});
+
+test('mid-body stream stall triggers idleTimeoutMs cancel, resumes via Range, and aborts promptly on signal', { timeout: 4000 }, async () => {
+  const stalled1 = trackedBody([Buffer.from('FIRST')], { stall: true });
+  const seenRanges = [];
+  let calls = 0;
+  const t0 = Date.now();
+  const full = await downloadReleaseBytes(
+    async (_url, init = {}) => {
+      seenRanges.push(new Headers(init.headers).get('range'));
+      calls++;
+      if (calls === 1) return new Response(stalled1.body, { status: 200 });
+      return new Response(Buffer.from('SECOND'), {
+        status: 206,
+        headers: { 'content-range': 'bytes 5-10/11' },
+      });
+    },
+    'https://example.invalid/pkg.tgz',
+    1024,
+    { idleTimeoutMs: 40, timeoutMs: 5000, sleep: async () => {} },
+  );
+  assert.ok(Date.now() - t0 < 2000, 'stalled stream must time out at idleTimeoutMs, not timeoutMs');
+  assert.equal(stalled1.cancelCount, 1, 'stalled attempt 1 stream must be cancelled');
+  assert.deepEqual(seenRanges, [null, 'bytes=5-']);
+  assert.deepEqual(full, Buffer.from('FIRSTSECOND'));
+
+  const stalled2 = trackedBody([Buffer.from('FIRST')], { stall: true });
+  const t1 = Date.now();
+  await assert.rejects(
+    downloadReleaseBytes(
+      async () => new Response(stalled2.body, { status: 200 }),
+      'https://example.invalid/pkg.tgz',
+      1024,
+      { attempts: 1, idleTimeoutMs: 40, timeoutMs: 5000, sleep: async () => {} },
+    ),
+    error => error.detail === 'timeout' && Buffer.compare(error.partialBytes, Buffer.from('FIRST')) === 0,
+  );
+  assert.ok(Date.now() - t1 < 2000, 'exhausted stall must reject promptly at idleTimeoutMs');
+  assert.equal(stalled2.cancelCount, 1);
+
+  const ac = new AbortController();
+  const stalled3 = trackedBody([Buffer.from('FIRST')], {
+    stall: true,
+    onPulled: () => setTimeout(() => ac.abort(), 10),
+  });
+  const t2 = Date.now();
+  await assert.rejects(
+    downloadReleaseBytes(
+      async () => new Response(stalled3.body, { status: 200 }),
+      'https://example.invalid/pkg.tgz',
+      1024,
+      { attempts: 2, idleTimeoutMs: 10_000, timeoutMs: 10_000, signal: ac.signal, sleep: async () => {} },
+    ),
+    error => error.name === 'AbortError' && error.detail === 'aborted',
+  );
+  assert.ok(Date.now() - t2 < 2000, 'aborting mid-stream must cancel immediately without waiting for idleTimeoutMs');
+  assert.equal(stalled3.cancelCount, 1, 'aborted mid-stream body must be cancelled');
 });
