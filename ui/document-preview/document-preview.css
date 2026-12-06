@@ -197,12 +197,12 @@
     padding: 0 .2em;
     min-height: 0;
     border: none;
-    color: var(--accent);
+    color: var(--accent-text);
     font-size: .75em;
   }
   .study-passage-mark[data-mastery='weak'] .study-passage-mark__btn { color: var(--bad-ink); font-weight: var(--fw-medium); }
   .study-passage-mark[data-mastery='learning'] .study-passage-mark__btn { color: var(--warn-ink); }
-  .study-passage-mark[data-mastery='familiar'] .study-passage-mark__btn { color: var(--ok-mid); }
+  .study-passage-mark[data-mastery='familiar'] .study-passage-mark__btn { color: var(--text-dim); text-decoration: underline; text-decoration-color: var(--ok-mid); text-underline-offset: 0.18em; }
   .study-passage-mark[data-mastery='mastered'] .study-passage-mark__btn { color: var(--ok-ink); font-weight: var(--fw-medium); }
   .study-document-native {
     display: inline-flex;

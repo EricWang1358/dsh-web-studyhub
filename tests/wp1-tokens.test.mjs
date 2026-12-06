@@ -201,22 +201,35 @@ test('paper-card semantic tone inks reach WCAG AA (4.5:1) on tinted backgrounds 
 
 test('accent foreground text uses --accent-text rather than --accent-soft or raw --accent', async () => {
   /* Existing decorative icons/markers and legacy non-Batch-3 sheets (counts may only shrink).
-     Fixed sheets (review-results.css, coach.css, review/source-split.css) stay strictly at 0. */
+     Fixed sheets (review-results.css, coach.css, review/source-split.css, study-map/desk.css,
+     markdown.css links, reader/workflow/catalog sheets) stay strictly at 0. */
   const ACCENT_SOFT_COLOR_ALLOW = {
     'audio-import.css': 1,       // large decorative upload icon
     'markdown.css': 1,           // list ::marker glyph
     'review/question.css': 2,    // decorative note svg & hover arrow glyph
     'skeleton.css': 4,           // legacy skeleton accents
     'study-map/catalog.css': 1,  // row-end arrow glyph
-    'study-map/desk.css': 1,     // legacy draft row-end label
+  };
+  /* <progress> bar fill in question.css uses `color` for its bar, not text; all other CSS stays at 0. */
+  const ACCENT_RAW_COLOR_ALLOW = {
+    'review/question.css': 1,
   };
   const files = (await readdir('ui', { recursive: true })).map(name => name.replace(/\\/g, '/')).filter(name => name.endsWith('.css')).sort();
   const problems = [];
   for (const name of files) {
     const source = (await readFile(`ui/${name}`, 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '');
-    const count = (source.match(/(?<![-\w])color\s*:\s*var\(--accent-soft\)/g) || []).length;
-    const allowed = ACCENT_SOFT_COLOR_ALLOW[name] ?? 0;
-    if (count > allowed) problems.push(`${name}: ${count} color: var(--accent-soft) (${allowed} allowed) — use var(--accent-text) for readable foreground text`);
+    const softCount = (source.match(/(?<![-\w])color\s*:[^;{}]*var\(--accent-soft\)/g) || []).length;
+    const softAllowed = ACCENT_SOFT_COLOR_ALLOW[name] ?? 0;
+    if (softCount > softAllowed) problems.push(`${name}: ${softCount} color: var(--accent-soft) (${softAllowed} allowed) — use var(--accent-text) for readable foreground text`);
+    else if (softCount < softAllowed) problems.push(`${name}: ${softCount} color: var(--accent-soft) (< ${softAllowed} allowlisted) — lower ACCENT_SOFT_COLOR_ALLOW to lock the gain in`);
+    const rawAccentCount = (source.match(/(?<![-\w])color\s*:[^;{}]*var\(--accent\)/g) || []).length;
+    const rawAccentAllowed = ACCENT_RAW_COLOR_ALLOW[name] ?? 0;
+    if (rawAccentCount > rawAccentAllowed) problems.push(`${name}: ${rawAccentCount} color: var(--accent) (${rawAccentAllowed} allowed) — use var(--accent-text) for AA foreground text`);
+    else if (rawAccentCount < rawAccentAllowed) problems.push(`${name}: ${rawAccentCount} color: var(--accent) (< ${rawAccentAllowed} allowlisted) — lower ACCENT_RAW_COLOR_ALLOW to lock the gain in`);
+    const midCount = (source.match(/(?<![-\w])color\s*:[^;{}]*var\(--(?:ok|warn|bad|info)-mid\)/g) || []).length;
+    if (midCount > 0) problems.push(`${name}: ${midCount} color: var(--*-mid) — mid tokens are for strokes/ticks, use var(--*-ink) or var(--text-dim) for text`);
+    const rawBadCount = (source.match(/(?<![-\w])color\s*:(?!\s*var\(--bad-ink\b)[^;{}]*var\(--bad\)/g) || []).length;
+    if (rawBadCount > 0) problems.push(`${name}: ${rawBadCount} color: var(--bad) — use semantic var(--bad-ink) for foreground text`);
   }
   const splitCss = (await readFile('ui/review/source-split.css', 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '');
   assert.match(splitCss, /\.source-column__head\s+\[aria-pressed="true"\]\s*\{[^}]*color:\s*var\(--accent-text\)/, 'pinned source button uses AA --accent-text');
