@@ -506,7 +506,7 @@ function DocumentReader({ source, quote, call, data, host, onOpenCard, onOpenDec
 
   // The panel is also there when no headings were found, so "让 AI 帮你" can be asked for (it then opens only on request).
   const canOutline = outline.length > 0 || (!!assistTarget && view !== 'original' && !loading && !!call);
-  const { outlineOn, toolsOn, hasOverlay, toggle, openTools, closeOverlay, onOverlayKeyDown, outlinePanelRef, toolsPanelRef, outlineTriggerRef, moreTriggerRef, outlineTriggerProps, toolsDialogProps } = useReaderOverlay({ narrow, canOutline, hasOutline: outline.length > 0, localMode, settings, updateSettings, outlineId });
+  const { outlineOn, toolsOn, hasOverlay, toggle, setToolsOpen, closeOverlay, onOverlayKeyDown, outlinePanelRef, toolsPanelRef, outlineTriggerRef, moreTriggerRef, outlineTriggerProps, toolsDialogProps } = useReaderOverlay({ narrow, canOutline, hasOutline: outline.length > 0, localMode, settings, updateSettings, outlineId });
   // The snapshot already knows how many page sources were retained. Only those become outline entries, even if the original had more pages.
   const reserveOutline = loading && !document && !outlineOn && !narrow && settings.outline && paged && documentItem?.sourceIds.length > 1;
 
@@ -516,7 +516,7 @@ function DocumentReader({ source, quote, call, data, host, onOpenCard, onOpenDec
     const value = captureSelection(body.current);
     if (!value) return;
     setCapture(value);
-    if (!narrow) openTools();
+    if (!narrow) setToolsOpen();
   };
   // A click on a formula selects it whole, so one click asks about one formula (on click: the browser has collapsed any selection it was in).
   const pick = event => { if (pickFormula(window.getSelection(), event.target)) select(); };
@@ -569,7 +569,7 @@ function DocumentReader({ source, quote, call, data, host, onOpenCard, onOpenDec
   // 本节题目 (#1013): 做这几页的题 › 在这里做 hands its range to the panel, which starts the round beside the text; 错题 n opens the 错题 panel.
   // Both requests are used once: the panel that takes one clears it (it is drawn again after 原始 PDF, and must not start the round again).
   const [practiceRequest, setPracticeRequest] = useState(null), [wrongRequest, setWrongRequest] = useState(false);
-  const practiseHere = option => { loop.setOpen(false); openTools(); setPracticeRequest({ option }); };
+  const practiseHere = option => { loop.setOpen(false); setToolsOpen(); setPracticeRequest({ option }); };
   const showNotes = () => {
     annotation.onMode('annotate');
     requestAnimationFrame(() => root.current?.querySelector('.reader-links')?.scrollIntoView?.({ block: 'nearest' }));
@@ -613,7 +613,7 @@ function DocumentReader({ source, quote, call, data, host, onOpenCard, onOpenDec
     if (view === 'original') setMode('read'); // a kept passage is shown where it can be selected
     setCapture(previous => previous?.sourceId === at.sourceId && previous?.start === at.start && previous?.end === at.end ? previous
       : { quote: at.quote, prefix: at.prefix || '', suffix: at.suffix || '', sourceId: at.sourceId, start: at.start, end: at.end, ...(at.page ? { page: at.page } : {}) });
-    openTools();
+    setToolsOpen();
   };
   openAnnotationRef.current = selection => {
     const sel = selection?.selection || selection;
@@ -630,7 +630,7 @@ function DocumentReader({ source, quote, call, data, host, onOpenCard, onOpenDec
     setFocusedKey(group.key);
     const note = group.links.find(link => link.kind === 'annotation');
     if (note) openAnnotation(note);
-    else openTools();
+    else setToolsOpen();
   };
   // A 词解 shows its answer in a card while the pointer is on its line (marks/ExplainCard.jsx), not in hover text.
   const [explainShown, setExplainShown] = useState(null);
@@ -789,7 +789,7 @@ function DocumentReader({ source, quote, call, data, host, onOpenCard, onOpenDec
     else if (!hasOverlay && !localMode && onPracticePages && view !== 'original' && event.key.toLowerCase() === 'p' && !event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey
       && !event.target.closest?.('input,textarea,select,[contenteditable]')) { event.preventDefault(); loop.setOpen(!loop.open); }
     // [ / ]: the chapter before / after (reader/chapter-reads.js chapterStep), from the text views.
-    else if (!hasOverlay && chaptered && view !== 'original' && chapterStep(event)) {
+    else if (!(narrow && outlineOn) && chaptered && view !== 'original' && chapterStep(event)) {
       const target = chapterStep(event) < 0 ? chapter.around.previous : chapter.around.next;
       if (target) { event.preventDefault(); chapter.goTo({ chapterId: target.id }); }
     }

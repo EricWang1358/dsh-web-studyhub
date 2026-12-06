@@ -147,7 +147,7 @@ export function useReaderOverlay({ narrow, canOutline, hasOutline, localMode, se
     else updateSettings({ [panel]: !settings[panel] });
   };
 
-  const openTools = (explicitOpener = null) => {
+  const setToolsOpen = (explicitOpener = null) => {
     if (narrow) openOverlay('tools', explicitOpener);
     else if (!settings.tools) updateSettings({ tools: true });
   };
@@ -227,7 +227,7 @@ export function useReaderOverlay({ narrow, canOutline, hasOutline, localMode, se
     toolsOn,
     hasOverlay: narrow && (outlineOn || toolsOn),
     toggle,
-    openTools,
+    setToolsOpen,
     closeOverlay,
     onOverlayKeyDown,
     outlinePanelRef,

@@ -704,24 +704,19 @@ test('6) SourceColumn ancestor React bubble: 3-step Escape clears outline filter
   });
 });
 
-test('7) Narrow modal drawer closes on openFind (Ctrl+F / 更多->在文中查找) and suppresses background single-key shortcuts (p, [ / ])', async () => {
+test('7) Narrow modal drawer closes on openFind (Ctrl+F) and suppresses p (all overlays) and [ / ] (outline) while keeping ] for tools (#1014)', async () => {
   await withNarrowViewer(async ({ mounted }) => {
     const trigger = findOutlineTrigger(mounted);
     const triggerEl = trigger.ref.current;
     const getViewer = () => mounted.find((n) => String(n.props?.className || '').includes('study-document-viewer'));
 
-    // Open narrow 目录 drawer.
+    // Open narrow 目录 drawer: both p and ] / [ are suppressed behind the outline dialog.
     await mounted.act(() => click(trigger));
     assert.ok(findOutlinePanel(mounted));
-
-    // Pressing 'p' or '[' / ']' while narrow modal drawer is open must NOT fire background shortcuts.
     await mounted.act(() => {
-      const pRes = bubbleReactKey([getViewer()], 'p');
-      const nextRes = bubbleReactKey([getViewer()], ']');
-      const prevRes = bubbleReactKey([getViewer()], '[');
-      assert.equal(pRes.prevented, false, 'single-key p is suppressed while modal drawer is open');
-      assert.equal(nextRes.prevented, false, 'single-key ] is suppressed while modal drawer is open');
-      assert.equal(prevRes.prevented, false, 'single-key [ is suppressed while modal drawer is open');
+      assert.equal(bubbleReactKey([getViewer()], 'p').prevented, false, 'single-key p is suppressed while 目录 drawer is open');
+      assert.equal(bubbleReactKey([getViewer()], ']').prevented, false, 'single-key ] is suppressed while 目录 drawer is open');
+      assert.equal(bubbleReactKey([getViewer()], '[').prevented, false, 'single-key [ is suppressed while 目录 drawer is open');
     });
     assert.ok(findOutlinePanel(mounted), 'drawer remains open after suppressed background shortcuts');
 
@@ -729,19 +724,27 @@ test('7) Narrow modal drawer closes on openFind (Ctrl+F / 更多->在文中查�
     const findMarker = { label: 'find-target', isConnected: true };
     globalThis.document.activeElement = findMarker;
     await mounted.act(() => {
-      const res = bubbleReactKey([getViewer()], 'f', { ctrlKey: true });
-      assert.equal(res.prevented, true);
+      assert.equal(bubbleReactKey([getViewer()], 'f', { ctrlKey: true }).prevented, true);
     });
     assert.equal(findOutlinePanel(mounted), null, 'Ctrl+F closes narrow modal drawer');
     assert.ok(mounted.find((n) => String(n.props?.className || '').includes('reader-find')), 'FindBar opens');
     assert.notEqual(globalThis.document.activeElement, triggerEl, 'openFind does not pull focus back to 目录 trigger');
 
-    // Once drawer is closed, single-key 'p' works normally again.
+    // Once drawer is closed, single-key p works normally again.
     await mounted.act(() => {
-      const pRes = bubbleReactKey([getViewer()], 'p');
-      assert.equal(pRes.prevented, true, 'single-key p resumes once modal drawer is closed');
+      assert.equal(bubbleReactKey([getViewer()], 'p').prevented, true, 'single-key p resumes once modal drawer is closed');
+    });
+
+    // Open narrow 学习工具: p stays suppressed, while ] still advances chapter for #1014 本章 workflow.
+    await mounted.act(() => click(findMoreTrigger(mounted)));
+    await mounted.act(() => click(mounted.find((n) => n.type === 'button' && textOf(n).includes('学习工具'))));
+    assert.equal(findToolsPanel(mounted).props.hidden, false);
+    await mounted.act(() => {
+      assert.equal(bubbleReactKey([getViewer()], 'p').prevented, false, 'single-key p is suppressed while 学习工具 drawer is open');
+      assert.equal(bubbleReactKey([getViewer()], ']').prevented, true, 'single-key ] still advances chapter with 学习工具 open (#1014)');
     });
   }, {
+    pages: 22,
     viewerProps: { onPracticePages() {} },
   });
 });
