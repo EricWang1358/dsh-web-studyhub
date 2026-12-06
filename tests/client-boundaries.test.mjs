@@ -263,6 +263,11 @@ test('generated native modules resolve through classic chunk factories and share
       assert.equal(typeof module.handOffText, 'function');
       assert.equal(typeof module.isHandOff, 'function');
     }],
+    // #2354: UpdateDialog, UpdateSettings, ExtensionPanel, Markdown, and release notes load on demand.
+    ['ui/UpdateCenter.jsx', module => {
+      assert.equal(typeof module.UpdateDialog, 'function');
+      assert.equal(typeof module.UpdateSettingsPanel, 'function');
+    }],
   ]) {
     const output = Object.entries(result.metafile.outputs).find(([, record]) => record.entryPoint === entryPoint);
     assert.ok(output, `missing optional UI boundary for ${entryPoint}`);

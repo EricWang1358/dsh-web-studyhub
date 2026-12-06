@@ -514,6 +514,7 @@ test('update-watch keeps UpdateCenter lazy until clicked, preserves UpdateChip s
     export { default as UpdateCenter, refreshUpdate } from './ui/update-watch.jsx';
     export { StudyServicesContext } from './ui/study-context.jsx';
     export { ToastContext } from './ui/components/Feedback.jsx';
+    export { setUiLanguage } from './ui/i18n.js';
   `, { plugins: [spyPlugin] });
   const sh = spy.React.createElement;
   globalThis.__TEST_UC_SPY_PICK__ = () => {
@@ -524,6 +525,28 @@ test('update-watch keeps UpdateCenter lazy until clicked, preserves UpdateChip s
   try {
     await withBrowserGlobals(async () => {
       await spy.exports.refreshUpdate(async () => availableUpdate);
+      // Verify English loading shell before the chunk resolves.
+      spy.exports.setUiLanguage('en');
+      const enMounted = spy.mount(sh(
+        spy.exports.StudyServicesContext.Provider,
+        { value: { call: async () => ({}), host: {} } },
+        sh(spy.exports.ToastContext.Provider, { value: { info() {}, success() {}, error() {} } }, sh(spy.exports.UpdateCenter, {})),
+      ));
+      try {
+        await enMounted.flush(4);
+        const enChip = enMounted.find((n) => n.type === 'button' && String(n.props?.className || '').includes('update-chip--new'));
+        assert.ok(enChip);
+        await enMounted.act(() => click(enChip));
+        assert.match(enMounted.text(), /StudyHub 2\.1\.1 is available/);
+        assert.match(enMounted.text(), /Opening…/);
+        assert.doesNotMatch(enMounted.text(), /[\u3400-\u9fff]/);
+        await enMounted.flush(4);
+      } finally {
+        enMounted.unmount();
+        spy.exports.setUiLanguage('zh');
+      }
+
+      loadCount = 0;
       const mounted = spy.mount(sh(
         spy.exports.StudyServicesContext.Provider,
         { value: { call: async () => ({}), host: {} } },
