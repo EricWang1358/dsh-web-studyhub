@@ -25,7 +25,8 @@ import {
 import { currentCourse } from '../../shell/data.js';
 import { truncateDisplay } from '../../render/cjk.js';
 import { cleanPathInput, errorMessage, tryAction } from '../../host/sample-actions.js';
-import { completeFsPath, expandHomePath } from './path-complete.js';
+import { completeFsPath } from './path-complete.js';
+import { buildCompanionAttachArgs, describeCompanionAttachSuccess } from './companion-attach.js';
 import { groupSourcesFromSnapshot } from './source-helpers.js';
 
 export interface CompanionsModalProps {
@@ -719,49 +720,23 @@ export const CompanionsModal = memo(function CompanionsModal({
 
   const submitAttach = useCallback(async () => {
     if (busyRef.current || attachBusy) return;
-    const expanded = expandHomePath(cleanPathInput(attachPath));
-    if (!expanded) {
-      setAttachErr(
-        t(
-          lang,
-          '请输入 HTML / .lesson.json 文件或伴学目录路径',
-          'Please enter a local HTML / .lesson.json file or pack directory path',
-        ),
-      );
+    const attachArgs = buildCompanionAttachArgs({ rawPath: attachPath, course: attachCourse });
+    if (!attachArgs) {
+      setAttachErr(t(lang, '请输入 HTML / .lesson.json 文件或伴学目录路径', 'Please enter a local HTML / .lesson.json file or pack directory path'));
       return;
     }
     busyRef.current = true;
     setAttachBusy(true);
     setAttachErr(null);
     try {
-      const res = await tryAction<Record<string, unknown>>(host, 'companion.attach', {
-        path: expanded,
-        ...(attachCourse.trim() ? { course: attachCourse.trim() } : {}),
-      });
+      const res = await tryAction<Record<string, unknown>>(host, 'companion.attach', attachArgs);
       if (!mountedRef.current) return;
       if (!res.ok || !res.value) {
         setAttachErr(res.error?.message || t(lang, '挂载伴学页失败', 'Failed to attach companion'));
         return;
       }
-      const val = res.value;
-      let createdId: string | undefined;
-      if (val.kind === 'directory') {
-        notify(
-          t(
-            lang,
-            `已挂载目录：新增 ${Number(val.attached ?? 0)} 页，更新 ${Number(val.updated ?? 0)} 页`,
-            `Attached pack: ${Number(val.attached ?? 0)} added, ${Number(val.updated ?? 0)} updated`,
-          ),
-          'success',
-        );
-      } else {
-        const comp = val.companion as { id?: string; title?: string } | undefined;
-        createdId = comp?.id;
-        notify(
-          t(lang, `已挂载伴学页：${comp?.title || expanded}`, `Attached companion: ${comp?.title || expanded}`),
-          'success',
-        );
-      }
+      const { createdId, notice } = describeCompanionAttachSuccess(res.value, attachArgs.path, lang);
+      notify(notice, 'success');
       await loadList(createdId);
       await onChanged?.();
       if (!mountedRef.current) return;
@@ -1344,6 +1319,7 @@ export const CompanionsModal = memo(function CompanionsModal({
         void handleFeedbackSync();
       } else if (input === 'i') {
         setAttachErr(null);
+        setAttachField('path');
         setSubMode('attach');
       } else if (input === 'v' && defaultCourse) {
         setCourseFilterOn((v) => !v);
