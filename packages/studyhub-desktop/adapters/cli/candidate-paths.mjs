@@ -5,6 +5,8 @@ import { posix, win32 } from 'node:path';
 /* Paths are built for the platform asked about, not the one this code runs on: a Windows candidate keeps its backslashes on any machine. */
 const pathFor = (platform) => (platform === 'win32' ? win32 : posix);
 
+export const DEFAULT_STAT_CONCURRENCY = 12;
+
 async function isRegularFile(targetPath) {
   try {
     const info = await stat(targetPath);
@@ -73,6 +75,52 @@ function buildRawCandidateList(providerId, { customPath, env, home, platform }) 
   return list;
 }
 
+function deduplicateCandidates(rawCandidates, platform) {
+  const seen = new Set();
+  const unique = [];
+  for (const candidate of rawCandidates) {
+    const key = platform === 'win32' ? candidate.toLowerCase() : candidate;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    unique.push(candidate);
+  }
+  return unique;
+}
+
+function resolveConcurrency(value, total) {
+  const limit = typeof value === 'number' && Number.isFinite(value)
+    ? Math.max(1, Math.floor(value))
+    : DEFAULT_STAT_CONCURRENCY;
+  return Math.min(limit, total);
+}
+
+async function probeCandidatesWithLimit(candidates, checkFile, concurrency) {
+  if (candidates.length === 0) return [];
+  const hits = new Array(candidates.length).fill(false);
+  const workerCount = resolveConcurrency(concurrency, candidates.length);
+  let cursor = 0;
+  let hasError = false;
+  let firstError;
+
+  async function worker() {
+    while (cursor < candidates.length && !hasError) {
+      const index = cursor++;
+      try {
+        hits[index] = Boolean(await checkFile(candidates[index]));
+      } catch (error) {
+        if (hasError) return;
+        hasError = true;
+        firstError = error;
+        return;
+      }
+    }
+  }
+
+  await Promise.all(Array.from({ length: workerCount }, worker));
+  if (hasError) throw firstError;
+  return candidates.filter((_, index) => hits[index]);
+}
+
 /**
  * Enumerate existing candidate executable paths for a CLI provider in strict priority order:
  * 1. User custom override path
@@ -86,15 +134,9 @@ export async function listCandidatePaths(providerId, {
   platform = process.platform,
   home = homedir(),
   checkFile = isRegularFile,
+  concurrency = DEFAULT_STAT_CONCURRENCY,
 } = {}) {
   const rawCandidates = buildRawCandidateList(providerId, { customPath, env, home, platform });
-  const seen = new Set();
-  const existing = [];
-  for (const candidate of rawCandidates) {
-    const key = platform === 'win32' ? candidate.toLowerCase() : candidate;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    if (await checkFile(candidate)) existing.push(candidate);
-  }
-  return existing;
+  const uniqueCandidates = deduplicateCandidates(rawCandidates, platform);
+  return probeCandidatesWithLimit(uniqueCandidates, checkFile, concurrency);
 }
