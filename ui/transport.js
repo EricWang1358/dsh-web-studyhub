@@ -66,24 +66,54 @@ export const isTransientStudyError = (e) =>
   e?.code === "STUDY_UNAVAILABLE" || /Study connection is unavailable|Failed to fetch|NetworkError|ECONNREFUSED/i.test(e?.message || "");
 
 const unsupportedWaitError = (e) =>
-  /Unknown study action|Capability unavailable|Unknown endpoint/i.test(String(e?.message || ""));
+  e?.code === "STUDY_OWNER_ONLY"
+  || ownerOnly(e)
+  || /Unknown study action|Capability unavailable|Unknown endpoint/i.test(String(e?.message || ""));
+
+/**
+ * @typedef {{
+ *   timeoutMs?: number,
+ *   retryMs?: number,
+ *   retryMaxMs?: number,
+ *   minEmptyWaitMs?: number,
+ *   doc?: { hidden?: boolean, addEventListener?: (...args: any[]) => any, removeEventListener?: (...args: any[]) => any } | null,
+ *   win?: { addEventListener?: (...args: any[]) => any, removeEventListener?: (...args: any[]) => any } | null,
+ *   nav?: { onLine?: boolean } | null,
+ *   setTimer?: (fn: () => void, ms: number) => any,
+ *   clearTimer?: (id: any) => void,
+ *   now?: () => number,
+ * }} LibraryEventWaitOptions
+ */
 
 /**
  * Subscribe to `study:library-changed` events over the host's authenticated `library.events.wait`
- * RPC (backed by `fs.watch` on the server, zero polling while idle). Pauses while hidden and
- * degrades silently on older hosts that lack `library.events.wait`.
+ * RPC (backed by `fs.watch` on the server, zero polling while idle). Pauses while hidden or offline,
+ * backs off exponentially on transient failures or rapid non-advancing responses, and stops
+ * permanently on older hosts or owner-only (HTTP 403) sessions.
  * @param {(action: string, args?: Record<string, any>) => Promise<any>} call
- * @param {{ timeoutMs?: number, retryMs?: number, doc?: Document | null }} [options]
+ * @param {LibraryEventWaitOptions} [options]
  * @returns {(onEvent: (event: Record<string, any>) => void) => () => void}
  */
 export function createLibraryEventWaitSubscription(
   call,
-  { timeoutMs = 25000, retryMs = 2000, doc = typeof document !== "undefined" ? document : null } = {},
+  {
+    timeoutMs = 25000,
+    retryMs = 2000,
+    retryMaxMs = 30000,
+    minEmptyWaitMs = 250,
+    doc = typeof document !== "undefined" ? document : null,
+    win = typeof window !== "undefined" ? window : null,
+    nav = typeof navigator !== "undefined" ? navigator : null,
+    setTimer = (fn, ms) => setTimeout(fn, ms),
+    clearTimer = (id) => clearTimeout(id),
+    now = () => Date.now(),
+  } = {},
 ) {
   return (onEvent) => {
     if (typeof call !== "function" || typeof onEvent !== "function") return () => {};
     let stopped = false;
     let running = false;
+    let attempt = 0;
     /** @type {string | null} */
     let sinceStamp = null;
     /** @type {number | null} */
@@ -93,65 +123,123 @@ export function createLibraryEventWaitSubscription(
 
     const clearRetry = () => {
       if (retryTimer !== null) {
-        clearTimeout(retryTimer);
+        clearTimer(retryTimer);
         retryTimer = null;
       }
     };
 
     const hidden = () => doc?.hidden === true;
+    const offline = () => nav?.onLine === false;
+    const paused = () => hidden() || offline();
+
+    const nextRetryDelay = () => {
+      const base = Math.max(0, Number(retryMs) || 0);
+      const cap = Math.max(base, Number(retryMaxMs) || base);
+      const delay = Math.min(cap, Math.round(base * (2 ** Math.min(attempt, 10))));
+      attempt += 1;
+      return delay;
+    };
+
+    const scheduleRetry = () => {
+      clearRetry();
+      if (stopped || paused()) return;
+      retryTimer = setTimer(() => {
+        retryTimer = null;
+        void loop();
+      }, nextRetryDelay());
+      retryTimer?.unref?.();
+    };
+
+    const onVisibility = () => {
+      if (stopped) return;
+      if (hidden()) {
+        clearRetry();
+        return;
+      }
+      if (!paused()) {
+        clearRetry();
+        void loop();
+      }
+    };
+
+    const onOffline = () => {
+      clearRetry();
+    };
+
+    const onOnline = () => {
+      if (stopped) return;
+      attempt = 0;
+      if (!paused()) {
+        clearRetry();
+        void loop();
+      }
+    };
+
+    const cleanup = () => {
+      stopped = true;
+      clearRetry();
+      doc?.removeEventListener?.("visibilitychange", onVisibility);
+      win?.removeEventListener?.("online", onOnline);
+      win?.removeEventListener?.("offline", onOffline);
+    };
 
     const loop = async () => {
-      if (stopped || running || hidden()) return;
+      if (stopped || running || paused()) return;
       running = true;
       try {
-        while (!stopped && !hidden()) {
+        while (!stopped && !paused()) {
           /** @type {Record<string, any>} */
           const args = { timeoutMs };
           if (sinceStamp) args.sinceStamp = sinceStamp;
           if (typeof sinceRevision === "number") args.sinceRevision = sinceRevision;
+          const startedAt = now();
           const result = await call("library.events.wait", args);
           if (stopped) return;
-          if (result && typeof result === "object") {
-            if (typeof result.stamp === "string" && result.stamp) sinceStamp = result.stamp;
-            if (Number.isSafeInteger(result.revision)) sinceRevision = result.revision;
-            if (result.changed === true) {
-              onEvent({
-                type: "study:library-changed",
-                root: result.root || "",
-                revision: result.revision ?? null,
-                stamp: result.stamp ?? null,
-                reason: result.reason || "disk",
-                at: result.at || Date.now(),
-              });
-            }
+          if (!result || typeof result !== "object") {
+            scheduleRetry();
+            return;
           }
+          const nextStamp = typeof result.stamp === "string" && result.stamp ? result.stamp : null;
+          const nextRevision = Number.isSafeInteger(result.revision) ? result.revision : null;
+          const advanced = (nextStamp !== null && nextStamp !== sinceStamp)
+            || (nextRevision !== null && nextRevision !== sinceRevision);
+          if (nextStamp !== null) sinceStamp = nextStamp;
+          if (nextRevision !== null) sinceRevision = nextRevision;
+          if (result.changed === true) {
+            attempt = 0;
+            onEvent({
+              type: "study:library-changed",
+              root: result.root || "",
+              revision: result.revision ?? null,
+              stamp: result.stamp ?? null,
+              reason: result.reason || "disk",
+              at: result.at || now(),
+            });
+            continue;
+          }
+          if (!advanced && (now() - startedAt) < minEmptyWaitMs) {
+            scheduleRetry();
+            return;
+          }
+          attempt = 0;
         }
       } catch (error) {
-        if (stopped || unsupportedWaitError(error)) return;
-        clearRetry();
-        retryTimer = setTimeout(() => {
-          retryTimer = null;
-          void loop();
-        }, retryMs);
-        retryTimer?.unref?.();
+        if (stopped) return;
+        if (unsupportedWaitError(error)) {
+          cleanup();
+          return;
+        }
+        scheduleRetry();
       } finally {
         running = false;
       }
     };
 
-    const onVisibility = () => {
-      if (!stopped && !hidden()) {
-        clearRetry();
-        void loop();
-      }
-    };
     doc?.addEventListener?.("visibilitychange", onVisibility);
+    win?.addEventListener?.("online", onOnline);
+    win?.addEventListener?.("offline", onOffline);
     void loop();
 
-    return () => {
-      stopped = true;
-      clearRetry();
-      doc?.removeEventListener?.("visibilitychange", onVisibility);
-    };
+    return cleanup;
   };
 }
