@@ -91,10 +91,30 @@ test('a job with no plan (an older run, a case paper, a translation) has parts w
   assert.equal(list.length, 3);
   assert.ok(list.every((part) => part.sourceIds === undefined && part.range === undefined));
   assert.deepEqual(jobContract(generation({ parts: 0, partPlan: [] })).detail.partList, []);
-  assert.doesNotThrow(() => jobContract(generation({ partPlan: 'broken' })));
-  assert.doesNotThrow(() => jobContract(generation({ partPlan: [null, { part: 'x' }, { part: 1, sourceIds: 'nope' }] })));
-  const translation = jobContract({ id: 't', type: 'translation', status: 'running', parts: 1, startedAt: '2026-10-05T10:00:00Z', steps: [] });
-  assert.ok(Array.isArray(translation.detail.partList || []));
+
+  const fallbackParts = [
+    { part: 1, stages: {}, status: 'waiting' },
+    { part: 2, stages: {}, status: 'waiting' },
+    { part: 3, stages: {}, status: 'waiting' },
+  ];
+  const broken = jobContract(generation({ partPlan: 'broken' })).detail.partList;
+  assert.equal(broken.length, 3);
+  assert.deepEqual(broken.map((part) => part.part), [1, 2, 3]);
+  assert.ok(broken.every((part) => part.sourceIds === undefined && part.range === undefined));
+  assert.deepEqual(broken, fallbackParts);
+
+  const malformed = jobContract(generation({ partPlan: [null, { part: 'x' }, { part: 1, sourceIds: 'nope' }] })).detail.partList;
+  assert.equal(malformed.length, 3);
+  assert.deepEqual(malformed.map((part) => part.part), [1, 2, 3]);
+  assert.ok(malformed.every((part) => part.sourceIds === undefined && part.range === undefined));
+  assert.deepEqual(malformed, fallbackParts);
+
+  const translation = jobContract({ id: 't', type: 'translation', status: 'running', parts: 1, partPlan: plan, startedAt: '2026-10-05T10:00:00Z', steps: [] });
+  assert.equal(translation.kind, 'translation');
+  assert.equal(translation.detail.partList, undefined);
+  assert.deepEqual(translation.detail, {
+    documentId: null, target: null, targetTitle: null, translated: 0, reused: 0, rejected: 0, scopeLabel: null,
+  });
 });
 
 test('the snapshot of a job stays small however many sources a part has', () => {
