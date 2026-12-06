@@ -190,12 +190,27 @@ export async function captureAudio(kind, onAudio, onEnded, onState, env = browse
     throw describeCaptureError(error, kind, { elapsedMs: env.now() - clicked, policyAllowed: env.tabAllowed(), embedded: env.embedded(), ...(env.host?.() || {}), desktop: !!env.desktop });
   }
   const releaseCapture = holdAudioCapture();
-  let context, node, source, url, closed = false, paused = false;
+  const setTimer = typeof env?.setTimer === 'function' ? (fn, ms) => env.setTimer(fn, ms) : (fn, ms) => setTimeout(fn, ms);
+  const clearTimer = typeof env?.clearTimer === 'function' ? (id) => env.clearTimer(id) : (id) => clearTimeout(id);
+  const flushTimeoutMs = typeof env?.flushTimeoutMs === 'number' && env.flushTimeoutMs >= 0 ? env.flushTimeoutMs : 250;
+  let context, node, source, url, closed = false, paused = false, portDetached = false, stopping = null;
   const tracks = stream.getTracks();
   const audioTracks = stream.getAudioTracks();
   const report = () => onState?.({ label: audioTracks.map(track => track.label).filter(Boolean).join(' · '),
     context: context?.state || '', muted: audioTracks.some(track => track.muted) });
   const ended = () => { if (!closed) onEnded?.(); };
+  const revokeWorkletUrl = () => {
+    if (!url) return;
+    const target = url;
+    url = null;
+    URL.revokeObjectURL(target);
+  };
+  const detachPort = () => {
+    if (portDetached || !node?.port) return;
+    portDetached = true;
+    node.port.onmessage = null;
+    node.port.close?.();
+  };
   const cleanup = async () => {
     closed = true;
     releaseCapture();
@@ -205,9 +220,13 @@ export async function captureAudio(kind, onAudio, onEnded, onState, env = browse
       track.stop();
     }
     context?.removeEventListener('statechange', report);
+    detachPort();
     source?.disconnect(); node?.disconnect();
-    if (context && context.state !== 'closed') await context.close();
-    if (url) URL.revokeObjectURL(url);
+    try {
+      if (context && context.state !== 'closed') await context.close();
+    } finally {
+      revokeWorkletUrl();
+    }
   };
   try {
     if (!stream.getAudioTracks().length) throw new Error('没有共享声音。Chrome / Edge 只有在共享「标签页」时才带声音（共享窗口没有；共享整个屏幕只有 Windows 上勾选「共享系统音频」才有）。请重新点「开始实录」，在弹出窗口顶部选「标签页」，点选正在播放课程的那一个，并勾选窗口左下角的「共享标签页音频」');
@@ -216,9 +235,13 @@ export async function captureAudio(kind, onAudio, onEnded, onState, env = browse
     if (!context.audioWorklet) throw new Error('当前浏览器不支持实时采音，请使用较新的 Chrome 或 Edge');
     await context.resume();
     url = URL.createObjectURL(new Blob([PCM_WORKLET_SOURCE], { type: 'text/javascript' }));
-    await context.audioWorklet.addModule(url);
+    try {
+      await context.audioWorklet.addModule(url);
+    } finally {
+      revokeWorkletUrl();
+    }
     node = new AudioWorkletNode(context, 'study-pcm');
-    node.port.onmessage = ({ data }) => { if (data instanceof ArrayBuffer && !paused) onAudio(data); };
+    node.port.onmessage = ({ data }) => { if (data instanceof ArrayBuffer && !paused && !portDetached) onAudio(data); };
     source = context.createMediaStreamSource(new MediaStream(stream.getAudioTracks()));
     source.connect(node);
     node.connect(context.destination); // Processor emits silence; only the message port carries captured audio.
@@ -231,20 +254,40 @@ export async function captureAudio(kind, onAudio, onEnded, onState, env = browse
         node.port.postMessage(value ? 'pause' : 'resume');
         for (const track of stream.getAudioTracks()) track.enabled = !value;
       },
-      async stop() {
-        if (closed) return;
+      stop() {
+        if (stopping) return stopping;
+        if (closed) return Promise.resolve();
         closed = true;
-        // Flush the final partial frame before closing the audio context.
-        await new Promise((resolve) => {
-          const timeout = setTimeout(resolve, 250);
-          const previous = node.port.onmessage;
-          node.port.onmessage = (event) => {
-            if (event.data === 'flushed') { clearTimeout(timeout); resolve(); }
-            else previous(event);
-          };
-          node.port.postMessage('flush');
-        });
-        await cleanup();
+        stopping = (async () => {
+          try {
+            // Flush the final partial frame before closing the audio context.
+            await new Promise((resolve) => {
+              let settled = false;
+              let timeout;
+              const finish = () => {
+                if (settled) return;
+                settled = true;
+                if (timeout !== undefined) clearTimer(timeout);
+                detachPort();
+                resolve();
+              };
+              const previous = node.port.onmessage;
+              node.port.onmessage = (event) => {
+                if (event.data === 'flushed') finish();
+                else previous?.(event);
+              };
+              try {
+                timeout = setTimer(finish, flushTimeoutMs);
+                if (!settled) node.port.postMessage('flush');
+              } catch {
+                finish();
+              }
+            });
+          } finally {
+            await cleanup();
+          }
+        })();
+        return stopping;
       },
     };
   } catch (error) { await cleanup(); throw error; }
