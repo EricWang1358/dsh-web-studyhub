@@ -566,16 +566,20 @@ test('W2-12: BookAsk and BookSelectBar guard IME and adapt desktop tooltip copy 
           onSend: async () => {},
           onClose: () => { closed += 1; },
         })));
-      const winKeyHandlers = [...(winListeners.get('keydown') || [])];
-      assert.ok(winKeyHandlers.length > 0, 'BookAsk registers window keydown listener');
-      for (const fn of winKeyHandlers) {
-        fn(syntheticEvent({ key: 'Escape', isComposing: true }));
-        fn(syntheticEvent({ key: 'Escape', keyCode: 229 }));
-        fn(syntheticEvent({ key: 'Escape', defaultPrevented: true }));
+      const docKeyHandlers = [...(docListeners.get('keydown') || [])];
+      assert.ok(docKeyHandlers.length > 0, 'BookAsk registers document keydown listener via useDismiss');
+      for (const fn of docKeyHandlers) {
+        fn(syntheticEvent({ key: 'Escape', target: globalThis.document.body, isComposing: true }));
+        fn(syntheticEvent({ key: 'Escape', target: globalThis.document.body, keyCode: 229 }));
+        fn(syntheticEvent({ key: 'Escape', target: globalThis.document.body, defaultPrevented: true }));
       }
       assert.equal(closed, 0, 'BookAsk ignores IME and defaultPrevented Escape');
-      for (const fn of winKeyHandlers) fn(syntheticEvent({ key: 'Escape' }));
+      let prevented = false;
+      for (const fn of docKeyHandlers) {
+        fn(syntheticEvent({ key: 'Escape', target: globalThis.document.body, preventDefault() { prevented = true; } }));
+      }
       assert.equal(closed, 1, 'BookAsk closes on clean Escape');
+      assert.equal(prevented, true, 'BookAsk prevents Escape from leaking to underlying listeners');
       askApp.unmount();
     }
 

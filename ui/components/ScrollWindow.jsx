@@ -3,6 +3,7 @@ import { flushSync } from 'react-dom';
 import css from './scroll-window.css';
 import { useComponentCss, cx } from './css.js';
 import { ui, uiFormat } from '../i18n.js';
+import { isImeComposing } from './use-dismiss.js';
 import { edgeTracker } from './scroll-edges.js';
 import { drawnScale } from '../drawn-scale.js';
 import { REVEAL_ANCHORS_EVENT } from '../tour/anchor.js';
@@ -166,7 +167,7 @@ export default function ScrollWindow({ label, items = [], itemKey = (item, index
           placeholder={filterPlaceholder || ui('筛选…')} aria-controls={id} autoComplete="off" spellCheck={false}
           onChange={event => setQuery(event.target.value)}
           onKeyDown={event => {
-            if (event.nativeEvent?.isComposing || event.isComposing || event.keyCode === 229) return;
+            if (event.defaultPrevented || isImeComposing(event)) return;
             if (event.key !== 'Escape') return;
             if (value) { event.preventDefault(); event.stopPropagation(); setQuery(''); }
             else if (!event.currentTarget?.closest?.(".sh-dialog__backdrop, dialog[open], [role='dialog']")) event.currentTarget?.blur?.();

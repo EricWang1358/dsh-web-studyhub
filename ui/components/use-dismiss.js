@@ -10,6 +10,12 @@ const elementsOf = refs => (Array.isArray(refs) ? refs : [refs]).map(entry => en
 // Open dismissables, oldest first: Escape belongs to the newest one only.
 const open = [];
 
+/** True while a CJK / dead-key IME composition session owns the key event. */
+export function isImeComposing(event) {
+  if (!event) return false;
+  return Boolean(event.nativeEvent?.isComposing || event.isComposing || event.keyCode === 229 || event.nativeEvent?.keyCode === 229);
+}
+
 /** A mounted, closed tooltip has no layout. It must leave Escape to the visible surface beneath it. */
 export function hasVisibleOverlayOutside(root) {
   const selectors = 'dialog[open], [role="dialog"], .sh-pop__popup:not([data-closed]), .sh-menu, .sh-popover, .shortcut-sheet, .sh-confirm';
@@ -24,12 +30,12 @@ export function hasVisibleOverlayOutside(root) {
 export function registerDismiss({ getLatest, escape = true, capture = true, doc = document }) {
   const token = {};
   open.push(token);
-  const inside = target => elementsOf(getLatest().refs).some(element => element.contains(target));
+  const inside = target => elementsOf(getLatest().refs).some(element => typeof element.contains === 'function' && element.contains(target));
   // A Select or Combobox popup opened from inside this panel is drawn outside it (in the study surface): pressing it is not pressing away.
   const away = event => { if (!inside(event.target) && !event.target?.closest?.('.sh-pop')) getLatest().onClose?.('outside'); };
   const key = event => {
     // An open Select / Combobox popup owns Escape (it closes itself first), even before focus has moved into it.
-    if (event.key !== 'Escape' || open.at(-1) !== token || doc.querySelector('.sh-pop__popup:not([data-closed])')) return;
+    if (event.key !== 'Escape' || event.defaultPrevented || isImeComposing(event) || open.at(-1) !== token || doc.querySelector('.sh-pop__popup:not([data-closed])')) return;
     const target = event.target;
     if (!getLatest().escapeAnywhere && !inside(target) && target !== doc.body && target !== doc.documentElement) return;
     event.preventDefault();

@@ -16,7 +16,7 @@ import BookGapHint from './BookGapHint.jsx';
 export { headingAnchor, PointBody };
 
 /** A section or a knowledge point under a chapter. */
-function BookNode({ node, course, handlers }) {
+function BookNode({ node, course, handlers, askHeading }) {
   const read = useContext(BookReadContext);
   const Heading = `h${Math.min(6, node.depth + 1)}`;
   // In 整章滚动 a point opens and folds from its heading (without the page's reading context every point is open).
@@ -29,17 +29,17 @@ function BookNode({ node, course, handlers }) {
   return (
     <div className="book-node" data-depth={Math.min(4, node.depth)} data-book-folded={open ? undefined : 'true'}>
       {/* An open point has 问 AI at the right of its title, as in 逐节读. */}
-      {node.leaf && open && handlers.ask ? <AskRow onAsk={element => handlers.ask(node, element)}>{heading}</AskRow> : heading}
+      {node.leaf && open && handlers.ask ? <AskRow heading={node.hid} askOpen={askHeading !== undefined ? askHeading === node.hid : undefined} onAsk={element => handlers.ask(node, element)}>{heading}</AskRow> : heading}
       {node.leaf && open && <BookGapHint node={node} course={course} handlers={handlers} />}
       {!open ? <p className="book-node__summary">{pointSummary(node.gen) || ui('展开读这一节')}</p>
         : node.leaf ? <PointBody node={node} course={course} handlers={handlers} level={Math.min(6, node.depth + 2)} />
-          : node.children.map(child => <BookNode key={child.hid} node={child} course={course} handlers={handlers} />)}
+          : node.children.map(child => <BookNode key={child.hid} node={child} course={course} handlers={handlers} askHeading={askHeading} />)}
     </div>
   );
 }
 
 /** node: a top node of course.book.open's tree, or { hid: 'unplaced', title, text } for 未归位; open, onToggle(open); handlers: ui/book/BookPage.jsx. */
-export default memo(function BookChapter({ node, open, onToggle, course, handlers }) {
+export default memo(function BookChapter({ node, open, onToggle, course, handlers, askHeading }) {
   return (
     <section className="book-chapter" data-chapter={node.hid} aria-labelledby={`book-${node.hid}`}>
       <h2 id={`book-${node.hid}`} className="book-chapter__heading" data-book-heading={node.hid} tabIndex={-1}>
@@ -50,7 +50,7 @@ export default memo(function BookChapter({ node, open, onToggle, course, handler
       </h2>
       {node.leaf && open && <BookGapHint node={node} course={course} handlers={handlers} />}
       {open && (node.hid === 'unplaced' ? <UnplacedBody node={node} handlers={handlers} />
-        : node.leaf ? <PointBody node={node} course={course} handlers={handlers} level={3} /> : node.children.map(child => <BookNode key={child.hid} node={child} course={course} handlers={handlers} />))}
+        : node.leaf ? <PointBody node={node} course={course} handlers={handlers} level={3} /> : node.children.map(child => <BookNode key={child.hid} node={child} course={course} handlers={handlers} askHeading={askHeading} />))}
     </section>
   );
 });

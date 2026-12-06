@@ -5,6 +5,7 @@ import { useComponentCss, cx } from './css.js';
 import Icon from './Icon.jsx';
 import { flattenOptions } from './option-list.js';
 import { TriggerTip, TriggerValue, chosenOption } from './option-parts.jsx';
+import { isImeComposing } from './use-dismiss.js';
 
 /* The single-choice dropdown for a short list (no search; Combobox is the one that searches). The popup code (Base UI) is a lazily loaded
    chunk: the trigger below is drawn at once, in the same look, and stays mounted and focused without fetching Base UI until the first user
@@ -81,7 +82,7 @@ export function useLazyPopup(loader, { disabled, onClick, onKeyDown, onBlur, onP
 
   const handleKeyDown = (event) => {
     onKeyDown?.(event);
-    if (event.defaultPrevented || disabled) return;
+    if (event.defaultPrevented || disabled || isImeComposing(event)) return;
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
       activate();
