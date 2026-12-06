@@ -41,6 +41,12 @@ function teardown(layer) {
   layer.marks = new Map(); layer.hosts = new Map(); layer.paragraphs = []; layer.byKey = new Map(); layer.byElement = new Map(); layer.active = null;
 }
 
+function clearTimersAndRequests(layer) {
+  for (const timer of layer.timers.values()) clearTimeout(timer);
+  layer.timers.clear();
+  layer.requests.clear();
+}
+
 /** Paragraphs of the current page (section) and chapter, from where the reader is. */
 function spansOf({ layer, body, scroller, outline, activeId, chapterLevel, paged }) {
   const offered = layer.paragraphs.filter(paragraph => paragraph.offered);
@@ -86,8 +92,8 @@ export default function useBilingual({ call, document: doc, source, view, paged,
   const [available, setSupported] = useState(false), [version, setVersion] = useState(0), [hosts, setHosts] = useState(() => new Map()), [page, setPage] = useState(null);
   const supported = enabled && available;
   const [chip, setChip] = useState(null), [floating, setFloating] = useState(null), [menuOpen, setMenuOpen] = useState(false), [scopes, setScopes] = useState([]), [reprice, setReprice] = useState(0);
-  const [glossaryOpen, setGlossaryOpen] = useState(false), [jobs, setJobs] = useState([]), [dismissed, setDismissed] = useState(() => new Set());
-  const layer = useRef(emptyLayer()), latest = useRef({}), scopeDefs = useRef([]), reading = view === 'read';
+  const [glossaryOpen, setGlossaryOpen] = useState(false), [jobs, setJobs] = useState([]), [dismissed, setDismissed] = useState(() => new Set()), [finishedHere, setFinishedHere] = useState(() => new Set());
+  const layer = useRef(emptyLayer()), latest = useRef({}), scopeDefs = useRef([]), seen = useRef(new Map()), reading = view === 'read';
   // The chip and the 原文 card float at the end of a selection: the live Range they follow, and the elements placed against it (useRangeAnchor).
   const chipRange = useRef(null), chipElement = useRef(null), floatRange = useRef(null), floatElement = useRef(null);
   const identity = useMemo(() => doc ? { documentId: doc.documentId || doc.id, ...(doc.revision ? { revision: doc.revision } : {}) } : null, [doc]);
@@ -107,21 +113,26 @@ export default function useBilingual({ call, document: doc, source, view, paged,
   useEffect(() => { saveTranslationSettings(settings); }, [settings]);
 
   /* ---------- the translations of this revision ---------- */
-  const refreshSeq = useRef(0), targetSeq = useRef(0);
+  const refreshSeq = useRef(0), targetSeq = useRef(0), contextEpoch = useRef(0);
   const refresh = useCallback(async ({ revealNew = false, revealKeys } = {}) => {
     if (!enabled || !identityKey) return;
-    const seq = (refreshSeq.current += 1);
+    const seq = (refreshSeq.current += 1), epoch = contextEpoch.current;
     try {
       const list = await call('materials.translation.list', JSON.parse(identityKey));
-      if (refreshSeq.current !== seq) return;
+      if (refreshSeq.current !== seq || contextEpoch.current !== epoch) return;
       if (list?.items) { dispatch({ type: 'loaded', list, revealNew, revealKeys }); setSupported(true); } else setSupported(false);
-    } catch { if (refreshSeq.current === seq) setSupported(false); }
+    } catch { if (refreshSeq.current === seq && contextEpoch.current === epoch) setSupported(false); }
   }, [call, identityKey, enabled]);
   const startedScopeKeys = useRef(new Set());
   useEffect(() => {
+    contextEpoch.current += 1;
     startedScopeKeys.current.clear();
+    clearTimersAndRequests(layer.current);
     layer.current.pinned.clear();
     layer.current.selectionEntries.clear();
+    seen.current.clear();
+    setJobs([]);
+    setFinishedHere(new Set());
     setFloating(null);
     dispatch({ type: 'reset' });
     void refresh();
@@ -206,27 +217,37 @@ export default function useBilingual({ call, document: doc, source, view, paged,
   const send = useCallback(async (entries, { retranslate = false, comment = '' } = {}) => {
     if (!identity || !entries.length) return;
     const keys = entries.map(entry => entry.key), requestId = nextId('tr'), own = layer.current;
+    const epoch = contextEpoch.current, myTargetSeq = targetSeq.current;
     entries.forEach(entry => { own.requests.set(entry.key, requestId); });
     dispatch({ type: 'pending', keys, kind: retranslate ? 'retranslate' : 'translate' });
+    const liveKeys = () => keys.filter(key => own.requests.get(key) === requestId);
     try {
       const result = await call('materials.translation.translate', { ...identity, target, requestId, passages: entries.map(entry => entry.passage), ...(retranslate ? { retranslate: true, comment } : {}) });
-      if (result?.available === false || result?.status === 'unavailable') { dispatch({ type: 'unavailable', keys }); return; }
-      const results = result.results.map(item => ({ ...item, key: item.key || entries[item.index]?.key }));
+      if (contextEpoch.current !== epoch || targetSeq.current !== myTargetSeq) return;
+      const activeKeys = liveKeys();
+      if (!activeKeys.length) return;
+      if (result?.available === false || result?.status === 'unavailable') { dispatch({ type: 'unavailable', keys: activeKeys }); return; }
+      const activeSet = new Set(activeKeys);
+      const rawResults = result.results.map(item => ({ ...item, key: item.key || entries[item.index]?.key }));
+      const results = rawResults.filter(item => activeSet.has(entries[item.index]?.key || item.key));
       // A selection's block is anchored where the selection ended; the key the backend gives it replaces the one it had while waiting (for both kept and rejected outcomes).
       const remapped = reconcileSelectionKeys(own, entries, results);
       if (remapped.size) setFloating(current => current && remapped.has(current.key) ? { ...current, key: remapped.get(current.key) } : current);
-      dispatch({ type: 'settled', results, keys, reveal: latest.current.mode === 'hidden' });
+      dispatch({ type: 'settled', results, keys: activeKeys, reveal: latest.current.mode === 'hidden' });
       return results;
     } catch (error) {
+      if (contextEpoch.current !== epoch || targetSeq.current !== myTargetSeq) return;
+      const activeKeys = liveKeys();
+      if (!activeKeys.length) return;
       if (/cancel/i.test(error?.message || '')) {
-        dispatch({ type: 'cancelled', keys });
+        dispatch({ type: 'cancelled', keys: activeKeys });
         const kept = latest.current.items || {};
-        for (const key of keys) {
+        for (const key of activeKeys) {
           if (!kept[key]) { own.selectionEntries.delete(key); own.pinned.delete(key); }
         }
-        setFloating(current => current && keys.includes(current.key) && !kept[current.key] ? null : current);
-      } else dispatch({ type: 'failed', keys, message: error?.message });
-    } finally { keys.forEach(key => { own.requests.delete(key); }); }
+        setFloating(current => current && activeKeys.includes(current.key) && !kept[current.key] ? null : current);
+      } else dispatch({ type: 'failed', keys: activeKeys, message: error?.message });
+    } finally { keys.forEach(key => { if (own.requests.get(key) === requestId) own.requests.delete(key); }); }
   }, [call, identity, target]);
 
   const cancel = useCallback(async key => {
@@ -345,35 +366,52 @@ export default function useBilingual({ call, document: doc, source, view, paged,
 
   /* ---------- a block's actions ---------- */
   const remove = useCallback(async key => {
+    if (!identity) return;
+    const epoch = contextEpoch.current, myTargetSeq = targetSeq.current;
     try {
       const result = await call('materials.translation.delete', { ...identity, target, keys: [key] });
+      if (contextEpoch.current !== epoch || targetSeq.current !== myTargetSeq) return;
       if (!result.deleted) { await refresh(); return; }
       dispatch({ type: 'removed', keys: [key], removed: result.removed });
       const own = layer.current;
       clearTimeout(own.timers.get(key));
-      own.timers.set(key, setTimeout(() => { dispatch({ type: 'undo-expired', keys: [key] }); own.timers.delete(key); }, UNDO_MS));
-    } catch (error) { dispatch({ type: 'failed', keys: [key], message: error?.message }); }
+      own.timers.set(key, setTimeout(() => {
+        own.timers.delete(key);
+        if (contextEpoch.current !== epoch || targetSeq.current !== myTargetSeq) return;
+        dispatch({ type: 'undo-expired', keys: [key] });
+      }, UNDO_MS));
+    } catch (error) { if (contextEpoch.current === epoch && targetSeq.current === myTargetSeq) dispatch({ type: 'failed', keys: [key], message: error?.message }); }
   }, [call, identity, target, refresh]);
   const undo = useCallback(async key => {
     const removed = state.undo[key];
-    if (!removed?.length) return;
+    if (!identity || !removed?.length) return;
+    const epoch = contextEpoch.current, myTargetSeq = targetSeq.current;
     clearTimeout(layer.current.timers.get(key));
-    try { await call('materials.translation.save', { ...identity, target, restore: removed }); await refresh(); dispatch({ type: 'undone', keys: [key] }); }
-    catch (error) { dispatch({ type: 'failed', keys: [key], message: error?.message }); }
+    layer.current.timers.delete(key);
+    try {
+      await call('materials.translation.save', { ...identity, target, restore: removed });
+      if (contextEpoch.current !== epoch || targetSeq.current !== myTargetSeq) return;
+      await refresh();
+      if (contextEpoch.current !== epoch || targetSeq.current !== myTargetSeq) return;
+      dispatch({ type: 'undone', keys: [key] });
+    } catch (error) { if (contextEpoch.current === epoch && targetSeq.current === myTargetSeq) dispatch({ type: 'failed', keys: [key], message: error?.message }); }
   }, [call, identity, target, state.undo, refresh]);
-  useEffect(() => () => layer.current.timers.forEach(timer => clearTimeout(timer)), []);
+  useEffect(() => () => { contextEpoch.current += 1; clearTimersAndRequests(layer.current); }, []);
 
   /* ---------- the page / chapter job ---------- */
   const loadJobs = useCallback(async () => {
     if (!identity || !batchEnabled) return;
-    try { const listed = await call('generation.translation.jobs', { documentId: identity.documentId }); setJobs(listed?.jobs || []); } catch { return { failed: true }; }
+    const epoch = contextEpoch.current;
+    try {
+      const listed = await call('generation.translation.jobs', { documentId: identity.documentId });
+      if (contextEpoch.current !== epoch) return;
+      setJobs(listed?.jobs || []);
+    } catch { if (contextEpoch.current === epoch) return { failed: true }; }
   }, [call, identity, batchEnabled]);
   useEffect(() => { if (supported && batchEnabled) void loadJobs(); }, [supported, batchEnabled, loadJobs]);
-  const [finishedHere, setFinishedHere] = useState(() => new Set());
   // A running job is always shown; a finished one only if it ended while this reader was open (an old result is not news).
   const job = jobs.find(jobActive) || jobToShow(jobs.filter(item => finishedHere.has(item.id) && !dismissed.has(item.id)));
   const active = jobs.some(jobActive);
-  const seen = useRef(new Map());
   const now = useNow(1500, { enabled: active });
   usePolling(loadJobs, { intervalMs: 1500, enabled: active });
   useEffect(() => {
@@ -427,8 +465,10 @@ export default function useBilingual({ call, document: doc, source, view, paged,
   const start = useCallback(async scopeId => {
     const def = scopeDefs.current.find(item => item.id === scopeId);
     if (!def || !identity) return;
+    const epoch = contextEpoch.current;
     try {
       const started = await call('generation.translation.start', { ...identity, target, passages: def.paragraphs.map(passageOf), label: def.short });
+      if (contextEpoch.current !== epoch) return;
       if (started?.available === false) { dispatch({ type: 'unavailable', keys: [] }); return; }
       setMenuOpen(false);
       if (started.status === 'nothing') { announce({ text: ui('这里没有还需要翻译的段落。'), tone: 'info' }); return; }
@@ -436,20 +476,24 @@ export default function useBilingual({ call, document: doc, source, view, paged,
       for (const paragraph of def.paragraphs) startedScopeKeys.current.add(paragraph.key);
       announce({ text: started.alreadyRunning ? ui('这部分已经在翻译了。') : uiFormat('已开始翻译，共 {0} 段，后台进行；译文会显示在对应段落旁，完成时信箱会提醒你。', [started.job?.total ?? 0]), tone: 'info' });
       await loadJobs();
-    } catch (error) { announce({ text: error?.message || ui('出现未知错误'), tone: 'error' }); }
+    } catch (error) { if (contextEpoch.current === epoch) announce({ text: error?.message || ui('出现未知错误'), tone: 'error' }); }
   }, [call, identity, target, loadJobs, announce]);
   const stopJob = useCallback(async () => { if (job) { try { await call('job.cancel', { jobId: job.id }); } catch { /* it had ended */ } await loadJobs(); } }, [call, job, loadJobs]);
 
   const setTarget = useCallback(async next => {
     if (!identity || next === target) return;
-    const seq = (targetSeq.current += 1);
+    const seq = (targetSeq.current += 1), epoch = contextEpoch.current;
+    const pendingKeys = [...layer.current.requests.keys()], undoKeys = [...layer.current.timers.keys()];
+    clearTimersAndRequests(layer.current);
+    if (pendingKeys.length) dispatch({ type: 'cancelled', keys: pendingKeys });
+    if (undoKeys.length) dispatch({ type: 'undo-expired', keys: undoKeys });
     if (menuOpen && reading && batchEnabled) setScopes(list => list.map(scope => ({ ...scope, status: 'loading' })));
     try {
       await call('materials.translation.glossary.set', { ...identity, target: next });
-      if (targetSeq.current !== seq) return;
+      if (targetSeq.current !== seq || contextEpoch.current !== epoch) return;
       await refresh();
     } catch (error) {
-      if (targetSeq.current !== seq) return;
+      if (targetSeq.current !== seq || contextEpoch.current !== epoch) return;
       if (menuOpen && reading && batchEnabled) setReprice(count => count + 1);
       announce({ text: error?.message || ui('出现未知错误'), tone: 'error' });
     }
@@ -463,14 +507,18 @@ export default function useBilingual({ call, document: doc, source, view, paged,
   }, [spanKeys, state.items, mode]);
 
   const saveGlossary = useCallback(async glossary => {
+    const epoch = contextEpoch.current;
     const result = await call('materials.translation.glossary.set', { ...identity, glossary });
+    if (contextEpoch.current !== epoch) return result;
     dispatch({ type: 'glossary', glossary: result.glossary, target: result.target });
     await refresh();
     return result;
   }, [call, identity, refresh]);
   const priceAgain = useCallback(async passages => { try { return (await call('generation.translation.start', { ...identity, target, passages, retranslate: true, estimate: true })).estimate; } catch { return null; } }, [call, identity, target]);
   const retranslateMany = useCallback(async passages => {
+    const epoch = contextEpoch.current;
     const started = await call('generation.translation.start', { ...identity, target, passages, retranslate: true, label: ui('术语表更新') });
+    if (contextEpoch.current !== epoch) return;
     if (started?.available === false) throw new Error(gateMessage('translate'));
     if (started?.jobId && !seen.current.has(started.jobId)) seen.current.set(started.jobId, 'active');
     await loadJobs();
