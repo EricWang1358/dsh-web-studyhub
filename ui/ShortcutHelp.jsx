@@ -13,7 +13,8 @@ const REVIEW = [
   ["Space", "翻卡"],
   ["← →", "上一题 / 下一题"],
   ["H", "提示 / 讲解"],
-  ["T", "通俗详解：用比喻把这道题讲透（交给后台助教）"],
+  ["T", "打开「帮我弄懂」并预选「通俗详解」（不自动调用模型）"],
+  ["Shift+T", "围绕本题接着问：打开 / 收起题旁苏格拉底带学"],
   ["G / B", "这题不错 / 这题有问题"],
   ["A", "自动跳下一步 开/关"],
   // The actions of 更多 that have a key (#1008).
@@ -35,6 +36,10 @@ const EXAM = [
   ["1–9 / A–I", "模拟考试：选择选项"],
   ["← →", "上一题 / 下一题"],
 ];
+// 资料: rename the focused document row (ui/Sources.jsx, ui/document-preview/RenameTitle.jsx).
+const SOURCES = [
+  ["F2", "重命名当前聚焦的资料"],
+];
 const EVERYWHERE = [
   ["S", "从任意页继续上一轮或开始今日学习"],
   ["Ctrl K / ⌘K / /", "找功能：搜一个功能在哪，选中后直接带你过去（/ 在没有输入框聚焦时可用）"],
@@ -53,7 +58,7 @@ export default function ShortcutHelp({ page, onClose }) {
     ? [...REVIEW, ...EVERYWHERE]
     : page === "exam"
       ? [...EXAM, ...EVERYWHERE.filter(([key]) => key !== "S")]
-      : [...(page === "book" ? BOOK : []), ...EVERYWHERE, ["A", "自动跳下一步 开/关"]];
+      : [...(page === "book" ? BOOK : page === "sources" ? SOURCES : []), ...EVERYWHERE, ["A", "自动跳下一步 开/关"]];
   const sheet = useRef(null), opener = useRef(null);
   useEffect(() => {
     opener.current = document.activeElement;
