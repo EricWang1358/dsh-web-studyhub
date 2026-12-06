@@ -190,6 +190,7 @@ export const optionalChatFields = (stream, effort) => ({
  */
 export function rejectedOptionalFields(detail) {
   const text = String(detail ?? '');
+  /** @type {string[]} */
   const rejected = [];
   if (/\bstream_options\b/i.test(text)) rejected.push('stream_options');
   if (/\breasoning_effort\b/i.test(text)
@@ -358,6 +359,7 @@ function appendContentPart(raw, acc, opts) {
  * @returns {{ parts: Array<Record<string, unknown>>, sentDetail: boolean, sentImage: boolean }}
  */
 export function buildMultimodalContentParts({ prompt, images, contentParts, imageDetail, omitDetail = false, encodeBytes = defaultEncodeBase64 }) {
+  /** @type {{ parts: Array<Record<string, unknown>>, hasText: boolean, sentImage: boolean, sentDetail: boolean }} */
   const acc = { parts: [], hasText: false, sentImage: false, sentDetail: false };
   const opts = { imageDetail, omitDetail, encodeBytes, budget: { totalBytes: 0 } };
   if (Array.isArray(contentParts) && contentParts.length > 0) {
