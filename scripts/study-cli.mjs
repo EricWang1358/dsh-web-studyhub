@@ -11,6 +11,7 @@ import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { StudyService } from '../lib/service.js';
 import { assistantArgsRefusal, assistantRefusal } from '../lib/assistant-boundary.js';
+import { VOICE_PACK_BANTER, VOICE_PACK_MAX_LIMIT, VOICE_PACK_MODES } from '../lib/contexts/study/voice-handoff.js';
 import { writeRefreshSignal } from '../lib/runtime/library-watch.js';
 import { formatRuntimeError, installProcessErrorGuards } from '../lib/runtime/process-errors.js';
 import { libraryHeldBy, workspaceLibrary } from '../lib/runtime/workspace-library.js';
@@ -18,12 +19,33 @@ import { parseStoredJson } from '../lib/util.js';
 
 const BINDING_FILE = '.dsh-study-binding.json';
 
-function usage() {
+/** CLI flags supported by `study-cli.mjs pack`, shared between usage output and payload assembly. */
+export const PACK_FLAG_SPECS = Object.freeze([
+  Object.freeze({ flag: 'course', payloadKey: 'course', kind: 'string', synopsis: '[--course <name>]' }),
+  Object.freeze({ flag: 'deck', payloadKey: 'deckId', kind: 'string', synopsis: '[--deck <id>]' }),
+  Object.freeze({ flag: 'topic', payloadKey: 'topic', kind: 'string', synopsis: '[--topic <name>]' }),
+  Object.freeze({ flag: 'only', payloadKey: 'only', kind: 'string', synopsis: `[--only ${VOICE_PACK_MODES.join('|')}]` }),
+  Object.freeze({ flag: 'banter', payloadKey: 'banter', kind: 'string', synopsis: `[--banter ${VOICE_PACK_BANTER.join('|')}]` }),
+  Object.freeze({ flag: 'limit', payloadKey: 'limit', kind: 'number', synopsis: `[--limit <1-${VOICE_PACK_MAX_LIMIT}>]` }),
+  Object.freeze({ flag: 'minutes', payloadKey: 'minutes', kind: 'number', synopsis: '[--minutes <n>]' }),
+  Object.freeze({ flag: 'goal', payloadKey: 'goal', kind: 'string', synopsis: '[--goal <text>]' }),
+  Object.freeze({ flag: 'lang', payloadKey: 'language', kind: 'string', synopsis: '[--lang zh|en]' }),
+  Object.freeze({ flag: 'include-mastered', payloadKey: 'includeMastered', kind: 'boolean', synopsis: '[--include-mastered]' }),
+]);
+
+const PACK_OUTPUT_FLAGS = Object.freeze(['[--out <file.md>]', '[--raw <field>]', '[--root <dir>]', '[--cwd <dir>]']);
+
+/**
+ * Format the CLI usage and root-discovery synopsis printed by `--help`.
+ * @returns {string}
+ */
+export function usage() {
+  const packLine = ['  node scripts/study-cli.mjs pack', ...PACK_FLAG_SPECS.map((spec) => spec.synopsis), ...PACK_OUTPUT_FLAGS].join(' ');
   return [
     'Usage:',
     '  node scripts/study-cli.mjs root [--cwd <dir>] [--root <dir>]',
     '  node scripts/study-cli.mjs refresh [--cwd <dir>] [--root <dir>]',
-    '  node scripts/study-cli.mjs pack [--course <name>] [--deck <id>] [--topic <name>] [--only cram|weak|new|due|focus|all] [--banter light|strict] [--limit <1-100>] [--minutes <n>] [--goal <text>] [--lang zh|en] [--out <file.md>] [--root <dir>] [--cwd <dir>]',
+    packLine,
     '  node scripts/study-cli.mjs call <action> [json] [--file <payload.json> | --stdin] [--out <file>] [--raw <field>] [--lang zh|en] [--root <dir>] [--cwd <dir>]',
     '',
     'Root resolution order: --root -> STUDYHUB_ROOT -> STUDYHUB_LIBRARY -> <cwd>/.dsh-study-binding.json -> <cwd> (if direct library) or <cwd>/.dsh-study',
@@ -31,7 +53,25 @@ function usage() {
   ].join('\n');
 }
 
-function parseArgv(argv) {
+/**
+ * Map parsed `pack` CLI flags into a `study.voicePack` payload.
+ * @param {Record<string, unknown>} [flags]
+ * @returns {Record<string, unknown>}
+ */
+export function packPayloadFromFlags(flags = {}) {
+  const payload = {};
+  for (const { flag, payloadKey, kind } of PACK_FLAG_SPECS) {
+    const value = flags[flag];
+    if (kind === 'boolean') {
+      if (value) payload[payloadKey] = true;
+    } else if (value !== undefined) {
+      payload[payloadKey] = kind === 'number' ? Number(value) : String(value);
+    }
+  }
+  return payload;
+}
+
+export function parseArgv(argv) {
   const positionals = [];
   const flags = {};
   for (let i = 0; i < argv.length; i++) {
@@ -235,18 +275,7 @@ async function main() {
   let payload;
   if (command === 'pack') {
     action = 'study.voicePack';
-    payload = {
-      ...(flags.course !== undefined ? { course: String(flags.course) } : {}),
-      ...(flags.deck !== undefined ? { deckId: String(flags.deck) } : {}),
-      ...(flags.topic !== undefined ? { topic: String(flags.topic) } : {}),
-      ...(flags.only !== undefined ? { only: String(flags.only) } : {}),
-      ...(flags.banter !== undefined ? { banter: String(flags.banter) } : {}),
-      ...(flags.limit !== undefined ? { limit: Number(flags.limit) } : {}),
-      ...(flags.minutes !== undefined ? { minutes: Number(flags.minutes) } : {}),
-      ...(flags.goal !== undefined ? { goal: String(flags.goal) } : {}),
-      ...(flags.lang !== undefined ? { language: String(flags.lang) } : {}),
-      ...(flags['include-mastered'] ? { includeMastered: true } : {}),
-    };
+    payload = packPayloadFromFlags(flags);
   } else if (command === 'call') {
     action = positionals[1];
     if (!action) throw new Error('Missing <action> name');

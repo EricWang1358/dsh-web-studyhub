@@ -78,14 +78,14 @@ StudyHub Desktop supports two ways to connect a model in **Settings › Library 
 ### 1. OpenAI-compatible API Key (recommended for batch generation)
 
 1. Open **Settings › Library & model** (or use the setup form shown whenever a feature needs a model).
-2. Pick a built-in provider preset — **DeepSeek**, **Zhipu GLM**, or **SiliconFlow** — or choose **Custom** to enter OpenAI or any other OpenAI-compatible base URL and model ID.
+2. Pick a built-in provider preset — **Zhipu GLM**, **SiliconFlow**, **DeepSeek**, or **OpenCode Go** — or choose **Custom** to enter OpenAI or any other OpenAI-compatible base URL and model ID.
 3. Paste your API key and click **Save and test**.
 
 Your API key is stored locally in your StudyHub Desktop configuration directory and is never written into your study library, backups, or exports.
 
 ### 2. Automatic local CLI detection (`agy` & `codex`)
 
-If you already have **Google Antigravity CLI (`agy`)** or **OpenAI Codex CLI (`codex`)** installed and signed in on your computer, StudyHub Desktop automatically probes and detects them at startup. In **Settings › Library & model**, you can switch between ready local CLIs, optionally configure a model and reasoning effort (`low` / `medium` / `high` in the UI; the config file also accepts `xhigh` for `codex` and `xhigh` / `max` for `agy`), and enable or test them without pasting an API key.
+If you already have **Google Antigravity CLI (`agy`)** or **OpenAI Codex CLI (`codex`)** installed and signed in on your computer, StudyHub Desktop automatically probes and detects them at startup. In **Settings › Library & model**, you can switch between ready local CLIs, optionally configure a model and reasoning effort (CLI default plus `low` / `medium` / `high` / `xhigh` for `codex`, and `low` / `medium` / `high` / `xhigh` / `max` for `agy`, directly in the UI), and enable or test them without pasting an API key.
 
 Good to know about CLI backends:
 - Because each request runs an isolated CLI process, both `agy` and `codex` use a lower concurrency cap (default `1`, maximum `2`) than direct HTTP API keys.

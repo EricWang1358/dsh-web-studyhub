@@ -260,12 +260,78 @@ test('study-cli parses UTF-8 BOM .dsh-study-binding.json and fails closed on nul
   );
 });
 
-test('study-cli --help documents STUDYHUB_LIBRARY and workspace root resolution', async (t) => {
+test('study-cli --help documents STUDYHUB_LIBRARY, workspace root resolution, and pack flags', async (t) => {
   const dir = await mkdtemp(join(tmpdir(), 'study-cli-parity-help-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
 
   const out = await runCli(['--help'], { cwd: dir });
   assert.match(out, /STUDYHUB_ROOT\s*->\s*STUDYHUB_LIBRARY/);
   assert.match(out, /direct library|\.dsh-study/i);
-  assert.match(out, /pack\b.*--cwd <dir>/);
+  assert.match(out, /pack\b.*--include-mastered.*--raw <field>.*--cwd <dir>/);
+});
+
+test('study-cli pack honors --include-mastered and --raw markdown against a real library', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'study-cli-parity-pack-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+
+  const libDir = join(dir, 'StudyHub');
+  const service = new StudyService(libDir);
+  let cardIds;
+  try {
+    await service.call('source.add', {
+      id: 'src-cli-pack-1',
+      title: 'CLI Pack Source',
+      courses: ['Algorithms'],
+      text: 'Binary search takes O(log n) time on sorted arrays. Merge sort takes O(n log n) time.',
+    });
+    await service.call('deck.import', {
+      course: 'Algorithms',
+      text: JSON.stringify({
+        title: 'Complexity',
+        course: 'Algorithms',
+        cards: [
+          {
+            id: 'c-bsearch',
+            kind: 'flashcard',
+            topic: 'Search',
+            objective: 'Know binary search complexity',
+            prompt: 'Time complexity of binary search?',
+            answer: 'O(log n)',
+            citations: [{ sourceId: 'src-cli-pack-1', quote: 'Binary search takes O(log n) time on sorted arrays.' }],
+          },
+          {
+            id: 'c-msort',
+            kind: 'flashcard',
+            topic: 'Sort',
+            objective: 'Know merge sort complexity',
+            prompt: 'Time complexity of merge sort?',
+            answer: 'O(n log n)',
+            citations: [{ sourceId: 'src-cli-pack-1', quote: 'Merge sort takes O(n log n) time.' }],
+          },
+        ],
+      }),
+    });
+    const deck = (await service.store.read()).decks.find((d) => d.title === 'Complexity');
+    cardIds = deck.cards.map((c) => c.id);
+    await service.call('card.review.batch', {
+      items: [{ cardId: cardIds[0], grade: 5, evidence: 'Explained binary search complexity accurately' }],
+    });
+  } finally {
+    await service.dispose();
+  }
+
+  const [masteredId, newId] = cardIds;
+  const defaultPack = JSON.parse(await runCli(['pack', '--only', 'cram', '--lang', 'en', '--root', libDir], { cwd: dir }));
+  assert.equal(defaultPack.count, 1);
+  assert.equal(defaultPack.totalAvailable, 2);
+  assert.deepEqual(defaultPack.cards.map((c) => c.cardId), [newId]);
+
+  const withMastered = JSON.parse(await runCli(['pack', '--only', 'cram', '--include-mastered', '--lang', 'en', '--root', libDir], { cwd: dir }));
+  assert.equal(withMastered.count, 2);
+  assert.ok(withMastered.cards.some((c) => c.cardId === masteredId));
+
+  const rawMarkdown = await runCli(['pack', '--only', 'cram', '--include-mastered', '--raw', 'markdown', '--lang', 'en', '--root', libDir], { cwd: dir });
+  assert.match(rawMarkdown, /^# /);
+  assert.ok(rawMarkdown.includes(`[${masteredId}]`), 'raw markdown must include mastered card anchor');
+  assert.ok(rawMarkdown.includes(`[${newId}]`), 'raw markdown must include new card anchor');
 });

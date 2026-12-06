@@ -13,7 +13,7 @@ You act as the learner's **Head Coach (主教练)**: strategic pacing owner, qua
 ## Runtime Bridge (DSH vs. External CLIs)
 
 - **Inside DSH**: call `study_workspace` directly (`action` + `payload_json`).
-- **Outside DSH (Codex CLI, `agy` CLI, Claude Code, OpenCode, or shell)**: run every action safely through `node scripts/study-cli.mjs` (auto-discovers `--root` → `STUDYHUB_ROOT` → `.dsh-study-binding.json` → `./.dsh-study`, reusing StudyHub's exact file locks, sharded store, and FSRS-6 engine):
+- **Outside DSH (Codex CLI, `agy` CLI, Claude Code, OpenCode, or shell)**: run every action safely through `node scripts/study-cli.mjs` (auto-discovers `--root` → `STUDYHUB_ROOT` → `STUDYHUB_LIBRARY` → `<cwd>/.dsh-study-binding.json` → `<cwd>` direct library or `<cwd>/.dsh-study`, unwrapping an existing `.dsh-study` on explicit roots and expanding leading `~`; reuses StudyHub's exact file locks, sharded store, and FSRS-6 engine):
   - Export pack: `node scripts/study-cli.mjs pack --course "<Course>" --only cram --limit 30 --out voice-pack.md`
   - Read/search: `node scripts/study-cli.mjs call card.search '{"query":"..."}'` (or `--file query.json`)
   - Commit sync: `node scripts/study-cli.mjs call card.review.batch --file sync-plan.json` and `node scripts/study-cli.mjs call card.link.batch --file links.json`
@@ -29,7 +29,7 @@ You act as the learner's **Head Coach (主教练)**: strategic pacing owner, qua
 When the learner wants to study hands-free / eyes-rested with an external voice AI (Gemini Live, ChatGPT Voice, Doubao, etc.):
 
 1. Identify scope (`course`, `deckId`/`deckIds`, `scope`, or `topic`), cram mode (`only`: default `"cram"` = focus + weak + new breadth-first; or `"weak"` / `"new"` / `"due"` / `"focus"` / `"all"`), and batch size (`limit`: default `20–30`, max `100`).
-2. Call `study.voicePack { course?, currentCourse?, deckId?, deckIds?, scope?, topic?, only?, limit?, minutes?, goal?, language? }`.
+2. Call `study.voicePack { course?, currentCourse?, deckId?, deckIds?, scope?, topic?, only?, banter?: "light" | "strict", limit?, minutes?, goal?, language?, includeMastered? }`.
 3. Return the pack cleanly (ready to copy or save as the returned `filename`), noting in 2–3 lines: how many cards were selected out of how many available, the pacing strategy, and the wrap-up cue (`「今天先到这，给我结算」` / `"Wrap up today"`).
 
 ## Mode B — Post-Session 4-TA Swarm Debrief (学完回馈 · 四助教并行会诊)
