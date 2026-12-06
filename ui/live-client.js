@@ -1,6 +1,18 @@
 import { captureAudio } from './live-audio.js';
 import { LiveAudioHealth } from './live-audio-health.js';
 
+const MAX_QUEUED_BYTES = 960000;
+const BASE64_CHUNK_BYTES = 0x8000;
+
+function bytesToBase64(bytes) {
+  const view = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  let binary = '';
+  for (let offset = 0; offset < view.length; offset += BASE64_CHUNK_BYTES) {
+    binary += String.fromCharCode(...view.subarray(offset, offset + BASE64_CHUNK_BYTES));
+  }
+  return btoa(binary);
+}
+
 export function mergeLiveSnapshot(previous, patch) {
   if (!previous || previous.id !== patch.id) return patch;
   if (!patch.segments?.length) return { ...previous, ...patch, segments: previous.segments };
@@ -18,6 +30,8 @@ export class LiveClient {
     this.state = { session: null, capturing: false, busy: false, error: '', errorKind: '', errorFacts: null };
     this.queue = Promise.resolve();
     this.queuedBytes = 0;
+    this.queueGen = 0;
+    this.queueAborted = false;
     this.epoch = 0;
     this.health = new LiveAudioHealth();
     this.captureId = 0;
@@ -25,6 +39,18 @@ export class LiveClient {
     this.getSnapshot = () => this.state;
   }
   update(patch) { this.state = { ...this.state, ...patch }; for (const listener of this.listeners) listener(); }
+  resetQueue() {
+    this.queueGen += 1;
+    this.queueAborted = false;
+    this.queue = Promise.resolve();
+    this.queuedBytes = 0;
+    this.health.update({ queuedBytes: 0 });
+  }
+  abortQueue() {
+    this.queueAborted = true;
+    this.queuedBytes = 0;
+    this.health.update({ queuedBytes: 0 });
+  }
   syncInputAudio(input, status = this.state.session?.status) {
     if (!input || (input.source ? input.source !== 'system' : this.health.getSnapshot().kind !== 'system')) return;
     const now = this.health.now();
@@ -67,55 +93,77 @@ export class LiveClient {
         const started = await this.call('live.start', { ...args, audioSource: 'system' });
         const { inputAudio, ...rest } = started || {};
         session = rest;
-        if (epoch !== this.epoch) { if (session?.id) await this.call('live.stop', { id: session.id }); return; }
+        if (epoch !== this.epoch) {
+          if (session?.id) await Promise.resolve(this.call('live.stop', { id: session.id })).catch(() => {});
+          return;
+        }
         this.audio = null;
         this.health.phase('running');
         this.syncInputAudio(inputAudio);
-        this.queue = Promise.resolve();
-        this.queuedBytes = 0;
+        this.resetQueue();
         this.update({ session, capturing: true });
         return;
       }
       capture = await this.capture(kind, (bytes) => { if (captureId === this.captureId) this.enqueue(bytes); },
         () => { if (captureId === this.captureId) void this.stop().catch((error) => this.fail(error)); },
         (state) => { if (captureId === this.captureId) this.health.update(state); });
-      if (epoch !== this.epoch) { await capture.stop(); return; }
+      if (epoch !== this.epoch) { await Promise.resolve(capture.stop()).catch(() => {}); return; }
       this.audio = capture;
       this.health.phase('running');
       session = await this.call('live.start', args);
-      if (epoch !== this.epoch) { await capture.stop(); await this.call('live.stop', { id: session.id }); return; }
-      this.queue = Promise.resolve();
-      this.queuedBytes = 0;
+      if (epoch !== this.epoch) {
+        if (this.audio === capture) this.audio = null;
+        await Promise.resolve(capture.stop()).catch(() => {});
+        if (session?.id) await Promise.resolve(this.call('live.stop', { id: session.id })).catch(() => {});
+        return;
+      }
+      this.resetQueue();
       this.update({ session, capturing: true });
     } catch (error) {
-      await capture?.stop();
-      this.audio = null;
-      this.health.phase('stopped');
-      this.update({ error: String(error.message || error), errorKind: error?.tabRefusal || '', errorFacts: error?.captureFacts || null });
+      if (this.audio === capture) this.audio = null;
+      await Promise.resolve(capture?.stop()).catch(() => {});
+      if (this.epoch === epoch) {
+        this.health.phase('stopped');
+        this.fail(error);
+      }
       throw error;
-    } finally { this.update({ busy: false }); }
+    } finally {
+      if (this.epoch === epoch) this.update({ busy: false });
+    }
   }
   enqueue(bytes) {
     this.health.frame(bytes);
     const id = this.state.session?.id;
-    if (!id || !this.state.capturing) return;
-    if (this.queuedBytes + bytes.byteLength > 960000) {
+    if (!id || !this.state.capturing || this.queueAborted) return;
+    const size = bytes.byteLength;
+    const gen = this.queueGen;
+    if (this.queuedBytes + size > MAX_QUEUED_BYTES) {
+      this.abortQueue();
       this.fail(new Error('音频上传跟不上，已停止实录。已收到的内容仍然保留，请检查连接后继续'));
       void this.stop().catch((error) => this.fail(error));
       return;
     }
-    this.queuedBytes += bytes.byteLength;
+    this.queuedBytes += size;
     this.health.update({ queuedBytes: this.queuedBytes });
     // One request in flight; no blind retries that could duplicate speech.
     this.queue = this.queue.then(async () => {
-      const data = btoa(String.fromCharCode(...new Uint8Array(bytes)));
+      if (this.queueAborted || gen !== this.queueGen) return;
+      const data = bytesToBase64(bytes);
       const result = await this.call('live.audio', { id, data });
-      if (!['paused', 'ended', 'error'].includes(result?.status)) this.health.acknowledge(bytes.byteLength);
+      if (gen === this.queueGen && !this.queueAborted && !['paused', 'ended', 'error'].includes(result?.status)) {
+        this.health.acknowledge(size);
+      }
     }).catch((error) => {
+      if (gen !== this.queueGen || this.queueAborted) return;
+      this.abortQueue();
       this.fail(error);
       // Stop after the queue drains; never wait on that queue from within itself.
       void this.stop().catch((failure) => this.fail(failure));
-    }).finally(() => { this.queuedBytes -= bytes.byteLength; this.health.update({ queuedBytes: this.queuedBytes }); });
+    }).finally(() => {
+      if (gen !== this.queueGen) return;
+      this.queuedBytes = this.queueAborted ? 0 : Math.max(0, this.queuedBytes - size);
+      this.health.update({ queuedBytes: this.queuedBytes });
+    });
   }
   fail(error) { this.update({ error: String(error.message || error), errorKind: error?.tabRefusal || '', errorFacts: error?.captureFacts || null }); }
   async poll() {
@@ -127,9 +175,12 @@ export class LiveClient {
       const patch = await this.call('live.poll', { id: session.id, since: session.revision });
       if (this.epoch === epoch && this.state.session?.id === session.id) {
         this.accept(patch);
-        if (['ended', 'error'].includes(patch.status) && this.state.capturing) {
+        if (['ended', 'error'].includes(patch?.status) && this.state.capturing) {
+          this.abortQueue();
           this.update({ capturing: false });
-          await this.audio?.stop(); this.audio = null;
+          const audio = this.audio;
+          this.audio = null;
+          await audio?.stop();
           this.health.phase('stopped');
         }
       }
@@ -137,9 +188,10 @@ export class LiveClient {
   }
   async open(id) {
     if (this.state.capturing || this.state.busy) throw new Error('请先结束当前实录');
-    ++this.epoch;
+    const epoch = ++this.epoch;
     this.health.reset();
     const session = await this.call('live.get', { id });
+    if (this.epoch !== epoch) return;
     const { inputAudio, ...rest } = session || {};
     this.syncInputAudio(inputAudio);
     this.update({ session: rest, error: '' });
@@ -151,43 +203,70 @@ export class LiveClient {
     this.update({ session: null });
   }
   async pause() {
-    if (this.state.busy) return;
+    const sessionId = this.state.session?.id;
+    if (this.state.busy || !sessionId) return;
     const epoch = ++this.epoch;
     this.update({ busy: true });
-    const paused = this.state.session?.status !== 'paused';
+    const paused = this.state.session.status !== 'paused';
     this.audio?.pause(true);
     this.health.phase('paused');
-    await this.queue;
     try {
-      const result = await this.call(paused ? 'live.pause' : 'live.resume', { id: this.state.session.id });
-      if (this.epoch !== epoch) return;
+      await this.queue;
+      if (this.epoch !== epoch || this.state.session?.id !== sessionId) return;
+      const result = await this.call(paused ? 'live.pause' : 'live.resume', { id: sessionId });
+      if (this.epoch !== epoch || this.state.session?.id !== sessionId) return;
       this.update({ session: { ...this.state.session, status: result.status } });
       this.audio?.pause(paused);
       this.health.phase(paused ? 'paused' : 'running');
       this.syncInputAudio(result?.inputAudio);
-    } catch (error) { this.fail(error); throw error; }
-    finally { if (this.epoch === epoch) this.update({ busy: false }); }
-    await this.poll();
+    } catch (error) {
+      if (this.epoch === epoch && this.state.session?.id === sessionId) {
+        this.audio?.pause(!paused);
+        this.health.phase(paused ? 'running' : 'paused');
+        this.fail(error);
+      }
+      throw error;
+    } finally {
+      if (this.epoch === epoch) this.update({ busy: false });
+    }
+    if (this.epoch === epoch && this.state.session?.id === sessionId) await this.poll();
   }
   async stop() {
     if (this.stopping) return this.stopping;
-    ++this.epoch;
-    if (!this.state.session) { await this.audio?.stop(); this.audio = null; this.health.phase('stopped'); return; }
-    this.stopping = (async () => {
+    const stopEpoch = ++this.epoch;
+    const sessionId = this.state.session?.id;
+    if (!sessionId && !this.audio && !this.state.busy && !this.state.capturing) {
+      this.health.phase('stopped');
+      return;
+    }
+    const pending = (async () => {
       this.update({ busy: true });
       try {
-        await this.audio?.stop(); this.audio = null;
+        const audio = this.audio;
+        this.audio = null;
+        await audio?.stop();
         this.health.phase('stopped');
-        this.update({ capturing: false });
+        if (this.state.capturing) this.update({ capturing: false });
+        if (!sessionId) return;
         await this.queue;
-        this.accept(await this.call('live.stop', { id: this.state.session.id }));
-      } finally { this.update({ busy: false }); this.stopping = null; }
+        const stopped = await this.call('live.stop', { id: sessionId });
+        if (this.epoch === stopEpoch) this.accept(stopped);
+      } finally {
+        if (this.epoch === stopEpoch) this.update({ busy: false });
+        if (this.stopping === pending) this.stopping = null;
+      }
     })();
-    return this.stopping;
+    this.stopping = pending;
+    return pending;
   }
   dispose() {
     ++this.epoch;
+    this.abortQueue();
     if (this.state.capturing) void this.stop().catch(() => {});
-    else void this.audio?.stop();
+    else {
+      const audio = this.audio;
+      this.audio = null;
+      void Promise.resolve(audio?.stop()).catch(() => {});
+    }
   }
 }
