@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -112,7 +112,7 @@ test('readHistory: non-ENOENT I/O errors (EISDIR, ENOTDIR, EACCES) fail closed w
     },
   );
 
-  // ENOTDIR: book-history itself is a regular file.
+  // ENOTDIR: book-history itself is a regular file (must fail closed on both POSIX and Windows).
   const rootNotDir = await makeTempRoot(t);
   await writeFile(join(rootNotDir, 'book-history'), 'i am a file', 'utf8');
   await assert.rejects(
@@ -123,6 +123,40 @@ test('readHistory: non-ENOENT I/O errors (EISDIR, ENOTDIR, EACCES) fail closed w
       return true;
     },
   );
+  await assert.rejects(
+    pushHistory(rootNotDir, course, [{ file: 'p1.mine.md', version: 1, text: 'x' }]),
+    error => error.code === 'json-unreadable' && /ENOTDIR/.test(error.message),
+  );
+  await assert.rejects(
+    dropHistory(rootNotDir, course, { file: 'p1.mine.md', version: 1, at: '2026-10-09T00:00:00.000Z' }),
+    error => error.code === 'json-unreadable' && /ENOTDIR/.test(error.message),
+  );
+
+  // Dangling symlink at book-history: OS returns ENOENT on readFile/stat, exercising assertHistoryParentDir on POSIX too.
+  if (process.platform !== 'win32') {
+    const rootSym = await makeTempRoot(t);
+    await symlink(join(rootSym, 'missing-target'), join(rootSym, 'book-history'));
+    await assert.rejects(
+      readHistory(rootSym, course),
+      error => error.code === 'json-unreadable' && /ENOTDIR/.test(error.message),
+    );
+    await assert.rejects(
+      readRebuild(rootSym, course),
+      error => error.code === 'json-unreadable' && /ENOTDIR/.test(error.message),
+    );
+    await assert.rejects(
+      hasRebuild(rootSym, course),
+      error => error.code === 'json-unreadable' && /ENOTDIR/.test(error.message),
+    );
+    await assert.rejects(
+      pushHistory(rootSym, course, [{ file: 'p1.mine.md', version: 1, text: 'x' }]),
+      error => error.code === 'json-unreadable' && /ENOTDIR/.test(error.message),
+    );
+    await assert.rejects(
+      dropHistory(rootSym, course, { file: 'p1.mine.md', version: 1, at: '2026-10-09T00:00:00.000Z' }),
+      error => error.code === 'json-unreadable' && /ENOTDIR/.test(error.message),
+    );
+  }
 
   // EACCES: unreadable file on non-root POSIX.
   if (CAN_CHMOD) {
@@ -155,10 +189,12 @@ test('pushHistory and dropHistory refuse to overwrite corrupt or unreadable hist
   await writeFile(file, corruptBytes, 'utf8');
 
   await assert.rejects(
-    pushHistory(root, course, [{ file: 'a.md', version: 2, text: 'v2' }]),
+    pushHistory(root, course, [{ file: 'a.md', version: 2, text: 'v2' }, { file: REBUILD_FILE, text: JSON.stringify({ doc: { course }, fromOutlineId: 'o1' }) }]),
     error => error.code === 'json-corrupt',
   );
   assert.equal(await readFile(file, 'utf8'), corruptBytes, 'corrupt history file bytes must stay untouched after pushHistory');
+  assert.equal(await hasRebuild(root, course), true, 'rebuild undo snapshot must still be saved even when history file is corrupt');
+  assert.deepEqual(await readRebuild(root, course), { doc: { course }, fromOutlineId: 'o1' });
   assert.deepEqual(await tmpFilesIn(join(root, 'book-history')), []);
 
   await assert.rejects(
