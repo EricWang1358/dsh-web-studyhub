@@ -21,7 +21,7 @@ import { pinStaged } from './helpers/staged-strategy.mjs';
 const world = mergedTranscript({ recordings: 2, parts: 6, paragraphs: 4 });
 const PLAN = 'Plan a source-grounded assessment';
 const refusal = () => Object.assign(new Error('401 Unauthorized: Invalid API key'), { status: 401 });
-const TOTAL_MS = 20 * 60 * 1000;
+const MIN_BUDGET_MS = 15 * 60 * 1000;
 
 async function library(t, { model = clusteringModel(), wrap, coverage = { roundLimit: 8 } } = {}) {
   const root = await mkdtemp(join(tmpdir(), 'study-failed-continue-'));
@@ -36,26 +36,74 @@ async function library(t, { model = clusteringModel(), wrap, coverage = { roundL
 const draftOf = async service => (await service.call('export')).drafts[0];
 const jobOf = async (service, jobId) => (await service.call('snapshot')).jobs.find(job => job.id === jobId);
 
-/** The 20-minute total limit of a plain run, made to strike after 200 ms (only that timer). */
+/** Captures the run's long budget timer (`>= 15m`) instead of racing a wall-clock timeout, honouring `clearTimeout` and firing only when triggered. */
 function shortLimit(t) {
-  const real = globalThis.setTimeout, limit = { on: true };
-  globalThis.setTimeout = (fn, ms, ...rest) => real(fn, ms === TOTAL_MS && limit.on ? 200 : ms, ...rest);
-  t.after(() => { globalThis.setTimeout = real; });
+  const realSet = globalThis.setTimeout;
+  const realClear = globalThis.clearTimeout;
+  const pending = new Map();
+  const limit = {
+    on: true,
+    scheduledCount: 0,
+    strike() {
+      let fired = 0;
+      for (const entry of [...pending.values()]) {
+        if (entry.cleared) continue;
+        entry.cleared = true;
+        pending.delete(entry.handle);
+        realClear(entry.handle);
+        fired += 1;
+        entry.fn();
+      }
+      if (!fired) throw new Error('Expected an active long budget timer (>= 15m) before striking');
+      return fired;
+    },
+  };
+  globalThis.setTimeout = (fn, ms, ...rest) => {
+    const handle = realSet(fn, ms, ...rest);
+    if (limit.on && typeof ms === 'number' && ms >= MIN_BUDGET_MS) {
+      limit.scheduledCount += 1;
+      pending.set(handle, { handle, cleared: false, fn: () => fn(...rest) });
+    }
+    return handle;
+  };
+  globalThis.clearTimeout = (handle) => {
+    const entry = pending.get(handle);
+    if (entry) {
+      entry.cleared = true;
+      pending.delete(handle);
+    }
+    return realClear(handle);
+  };
+  t.after(() => {
+    for (const entry of pending.values()) realClear(entry.handle);
+    pending.clear();
+    globalThis.setTimeout = realSet;
+    globalThis.clearTimeout = realClear;
+  });
   return limit;
 }
-/** A model that writes the first batch of a plain run and then waits for ever for the second (until the run is aborted): the time limit stops it with 13 of 15 kept. */
-const hangsAfterFirstBatch = (complete, _service) => async (system, prompt, context = {}) => {
-  if (/^Prepare supported/.test(system) && /^Part [2-9]\//.test(context.stage || '') && context.signal) await new Promise((_, reject) => { context.signal.addEventListener('abort', () => reject(context.signal.reason), { once: true }); });
+/** Hangs the second batch while `state.hang` is on, waits until Part 1's draft is persisted, then deterministically strikes the run's budget timer. */
+const hangAndStrikeOnSecondBatch = (limit, state = { hang: true }) => (complete, service) => async (system, prompt, context = {}) => {
+  if (state.hang && /^Prepare supported/.test(system) && /^Part [2-9]\//.test(context.stage || '') && context.signal) {
+    await until(async () => context.signal.aborted || ((await draftOf(service))?.cards?.length >= 4), 'Part 1 draft to persist', { timeoutMs: 10_000 });
+    const aborted = new Promise((_, reject) => {
+      if (context.signal.aborted) reject(context.signal.reason);
+      else context.signal.addEventListener('abort', () => reject(context.signal.reason), { once: true });
+    });
+    if (!context.signal.aborted) limit.strike();
+    await aborted;
+  }
   return complete(system, prompt, context);
 };
 const EFFORTS = { effortPlanning: 'follow', effortReview: 'follow', effortWriting: 'low', effortRepair: 'low' };
 const PLAIN = { kind: 'quiz', count: 6, performance: { concurrency: 1, batchSize: 4, jobTimeoutMinutes: 20, fillRounds: 0, ...EFFORTS } };
 
 test('a plain run stopped by the time limit keeps its draft and offers 接着做 on its contract: the questions it was asked for and did not get', async (t) => {
-  shortLimit(t);
-  const { service, ids } = await library(t, { wrap: hangsAfterFirstBatch });
+  const limit = shortLimit(t);
+  const { service, ids } = await library(t, { wrap: hangAndStrikeOnSecondBatch(limit) });
   const started = await service.call('generate', { sourceIds: ids, ...PLAIN });
   const ended = await settleJob(service, started.jobId);
+  assert.ok(limit.scheduledCount >= 1, 'a real long budget timer (>= 15m) was scheduled');
   assert.equal(ended.status, 'failed', ended.stage);
   assert.match(ended.stage, /budget/i);
   const draft = await draftOf(service);
@@ -68,18 +116,13 @@ test('a plain run stopped by the time limit keeps its draft and offers 接着做
   assert.equal(contract.actions.pause.available, false, 'a plain run still has nothing to pause between');
 });
 
-/** Hangs the second batch while `state.hang` is on; the time limit (200 ms) ends the run. */
-const hangWhile = state => (complete) => async (system, prompt, context = {}) => {
-  if (state.hang && /^Prepare supported/.test(system) && /^Part [2-9]\//.test(context.stage || '') && context.signal) await new Promise((_, reject) => { context.signal.addEventListener('abort', () => reject(context.signal.reason), { once: true }); });
-  return complete(system, prompt, context);
-};
-
 test('接着做 on a plain run continues the SAME draft: the 4 kept questions stay, 2 more are made with the run\'s own settings, and the failed record stays in the list as continued', async (t) => {
   const limit = shortLimit(t);
   const state = { hang: true };
-  const { service, ids } = await library(t, { model: sectionedModel(), wrap: hangWhile(state) });
+  const { service, ids } = await library(t, { model: sectionedModel(), wrap: hangAndStrikeOnSecondBatch(limit, state) });
   const started = await service.call('generate', { sourceIds: ids, ...PLAIN });
   assert.equal((await settleJob(service, started.jobId)).status, 'failed');
+  assert.ok(limit.scheduledCount >= 1, 'a real long budget timer (>= 15m) was scheduled');
   const before = await draftOf(service), keptIds = before.cards.map(card => card.id);
   state.hang = false;
   limit.on = false;
