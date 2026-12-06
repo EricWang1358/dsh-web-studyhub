@@ -285,7 +285,7 @@ export default function DocumentLearning({ call, document, capture, scope = null
         setJobs(list => upsertJob(list, next));
         if (!isActive(next) && next.status === 'complete') await publishedRef.current?.(next);
       }
-    } catch { /* the job itself is not affected */ }
+    } catch { return { failed: true }; }
   }, { intervalMs: 1500, enabled: anyActive });
   // Closing the reader leaves a running job running; say so.
   useEffect(() => () => {

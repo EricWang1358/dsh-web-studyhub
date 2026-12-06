@@ -366,7 +366,7 @@ export default function useBilingual({ call, document: doc, source, view, paged,
   /* ---------- the page / chapter job ---------- */
   const loadJobs = useCallback(async () => {
     if (!identity || !batchEnabled) return;
-    try { const listed = await call('generation.translation.jobs', { documentId: identity.documentId }); setJobs(listed?.jobs || []); } catch { /* the job list is a convenience */ }
+    try { const listed = await call('generation.translation.jobs', { documentId: identity.documentId }); setJobs(listed?.jobs || []); } catch { return { failed: true }; }
   }, [call, identity, batchEnabled]);
   useEffect(() => { if (supported && batchEnabled) void loadJobs(); }, [supported, batchEnabled, loadJobs]);
   const [finishedHere, setFinishedHere] = useState(() => new Set());

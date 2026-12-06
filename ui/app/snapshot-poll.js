@@ -15,20 +15,23 @@ export function createSnapshotPoll({ refresh, readData, readToken, setSyncIssue,
   let woke = false;
   return {
     wake() { woke = true; },
-    /** One poll. Answers { unchanged, running } for the loop; never throws. */
+    /** One poll. Answers { unchanged, running, failed? } for the loop; never throws. */
     async run() {
       const token = readToken(), before = readData();
       let unchanged = false;
+      let failed = false;
       try {
         // An unchanged answer hands back the object the panel already holds; the once-a-minute fingerprint rollover alone is not a change.
         const next = await refresh();
         if (token === readToken()) setSyncIssue('');
         unchanged = !woke && same(before, next);
       } catch (error) {
+        failed = true;
         if (token === readToken()) setSyncIssue(failureText(error), isTransientStudyError(error));
       }
       woke = false;
-      return { unchanged, running: !!isWorking() };
+      const running = !!isWorking();
+      return failed ? { unchanged: false, running, failed: true } : { unchanged, running };
     },
   };
 }

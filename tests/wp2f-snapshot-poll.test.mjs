@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPoller } from '../ui/use-polling.js';
-import { backoffDelay, POLL_FAST_MS } from '../ui/poll-schedule.js';
+import { backoffDelay, FAILURE_BACKOFF_MAX_MS, POLL_FAST_MS } from '../ui/poll-schedule.js';
 import { sameExceptFingerprint } from '../ui/snapshot-share.js';
 import { createSnapshotPoll, attachWake } from '../ui/app/snapshot-poll.js';
 import { loadInteractiveUi, withBrowserGlobals } from './helpers/react-harness.mjs';
@@ -284,6 +284,221 @@ test('useLibraryConnection polls on schedule, backs off when unchanged, pauses w
         addEventListener: winEvents.addEventListener.bind(winEvents),
         removeEventListener: winEvents.removeEventListener.bind(winEvents),
       },
+    });
+  } finally {
+    globalThis.setTimeout = prevSetTimeout;
+    globalThis.clearTimeout = prevClearTimeout;
+  }
+});
+
+test('createSnapshotPoll reports failed: true so consecutive failures back off even while isWorking() is true, then recover on success', async () => {
+  const timers = new Map();
+  let nextId = 1;
+  let shouldFail = true;
+  const issues = [];
+  const snapshot = { fingerprint: 'fp-work', jobs: [{ id: 'j1', status: 'running' }] };
+  const poll = createSnapshotPoll({
+    refresh: async () => {
+      if (shouldFail) throw new Error('ECONNREFUSED');
+      return snapshot;
+    },
+    readData: () => snapshot,
+    readToken: () => 1,
+    setSyncIssue: (text) => issues.push(text),
+    same: sameExceptFingerprint,
+    isWorking: () => true,
+  });
+
+  const failedResult = await poll.run();
+  assert.deepEqual(failedResult, { unchanged: false, running: true, failed: true });
+
+  const poller = createPoller({
+    run: poll.run,
+    intervalMs: POLL_FAST_MS,
+    backoff: backoffDelay,
+    env: {
+      hidden: () => false,
+      onVisibility: () => () => {},
+      setTimer: (fn, ms) => { const id = nextId++; timers.set(id, { fn, ms }); return id; },
+      clearTimer: (id) => timers.delete(id),
+    },
+  });
+  poller.start();
+  const delays = [];
+  for (let i = 0; i < 6; i += 1) {
+    const [[id, timer]] = [...timers.entries()];
+    timers.delete(id);
+    await timer.fn();
+    await settle();
+    delays.push([...timers.values()][0].ms);
+  }
+  assert.deepEqual(delays, [2500, 5000, 10000, 20000, FAILURE_BACKOFF_MAX_MS, FAILURE_BACKOFF_MAX_MS]);
+
+  shouldFail = false;
+  const [[id, timer]] = [...timers.entries()];
+  timers.delete(id);
+  await timer.fn();
+  await settle();
+  assert.equal([...timers.values()][0].ms, POLL_FAST_MS, 'first successful refresh restores fast cadence while working');
+  assert.equal(issues.at(-1), '', 'successful refresh clears syncIssue');
+  poller.stop();
+  assert.equal(timers.size, 0);
+});
+
+test('useLibraryConnection backs off on consecutive failures, pauses remote offline and catches up on online, while desktop host stays active offline', async () => {
+  const ui = await loadInteractiveUi(`
+    export { useLibraryConnection } from './ui/app/use-library-connection.js';
+    export { createQuickActions } from './ui/quick-actions.js';
+  `);
+  const { useLibraryConnection, createQuickActions } = ui.exports;
+
+  const timers = new Map();
+  let timerSeq = 0;
+  const prevSetTimeout = globalThis.setTimeout;
+  const prevClearTimeout = globalThis.clearTimeout;
+  globalThis.setTimeout = (fn, ms) => {
+    const id = ++timerSeq;
+    timers.set(id, { fn, ms });
+    return id;
+  };
+  globalThis.clearTimeout = (id) => {
+    timers.delete(id);
+  };
+
+  const runScenario = async ({ host, location }) => {
+    timers.clear();
+    const docEvents = new PollEvents();
+    const winEvents = new PollEvents();
+    const navigatorStub = { onLine: true };
+    const snapshot = {
+      fingerprint: 'fp-net',
+      root: '/tmp/lib-net',
+      decks: [],
+      sources: [],
+      drafts: [],
+      jobs: [{ id: 'job-1', status: 'running' }],
+      runs: [],
+      settings: {},
+    };
+    const snapshotCalls = [];
+    let failSnapshots = false;
+
+    const call = async (action, args) => {
+      if (action === 'binding.get') return { root: '/tmp/lib-net', provider: 'test', model: 'm1' };
+      if (action === 'snapshot') {
+        snapshotCalls.push(args);
+        if (failSnapshots) throw new Error('Failed to fetch');
+        return args?.since ? { unchanged: true } : snapshot;
+      }
+      return {};
+    };
+    const quick = createQuickActions({ call, timers: false });
+    const refs = {
+      epoch: { current: 0 },
+      requestSequence: { current: 0 },
+      dataRef: { current: null },
+      snapshotKey: { current: {} },
+      bindingRoot: { current: '' },
+      refreshRef: { current: null },
+    };
+    const core = { call, quick, quickStamp: 0, setError: () => {}, setBusy: () => {}, notify: () => {}, refs };
+    const libApi = { setGen: () => {}, setSettings: () => {} };
+    const resetLibraryState = () => {};
+    const session = { patchRun: () => {} };
+    let latest = null;
+    function Harness() {
+      latest = useLibraryConnection({
+        core,
+        libApi,
+        resetLibraryState,
+        session,
+        host,
+        language: 'zh',
+      });
+      return null;
+    }
+
+    const fireNext = async () => {
+      const nextEntry = [...timers.entries()][0];
+      assert.ok(nextEntry, 'expected active poll timer');
+      const [id, timer] = nextEntry;
+      timers.delete(id);
+      await timer.fn();
+      await mounted.flush(6);
+      return timer.ms;
+    };
+
+    let mounted;
+    await withBrowserGlobals(async () => {
+      mounted = ui.mount(() => ui.React.createElement(Harness));
+      try {
+        await mounted.flush(8);
+        assert.equal(snapshotCalls.length, 1);
+        assert.equal(timers.size, 1);
+
+        if (host.capabilities?.edition === 'desktop') {
+          // Desktop host must NOT pause polling when Wi-Fi is off.
+          navigatorStub.onLine = false;
+          winEvents.send('offline');
+          await mounted.flush(4);
+          assert.equal(timers.size, 1, 'desktop host keeps its poll timer while offline');
+          await fireNext();
+          assert.equal(snapshotCalls.length, 2, 'desktop host continues polling local sidecar while offline');
+          assert.equal(timers.size, 1);
+        } else {
+          // Remote host backs off on consecutive failures even with an active job, pauses offline, and catches up on online.
+          failSnapshots = true;
+          const delays = [];
+          for (let i = 0; i < 3; i += 1) {
+            await fireNext();
+            delays.push([...timers.values()][0].ms);
+          }
+          assert.deepEqual(delays, [2500, 5000, 10000], 'consecutive snapshot failures back off exponentially');
+          assert.ok(latest.syncIssue, 'syncIssue is populated after snapshot failures');
+
+          navigatorStub.onLine = false;
+          winEvents.send('offline');
+          await mounted.flush(4);
+          assert.equal(timers.size, 0, 'remote host pauses polling when offline');
+
+          failSnapshots = false;
+          const beforeOnline = snapshotCalls.length;
+          navigatorStub.onLine = true;
+          winEvents.send('online');
+          await mounted.flush(8);
+          assert.equal(snapshotCalls.length, beforeOnline + 1, 'remote host catches up immediately on online');
+          assert.equal(latest.syncIssue, '', 'syncIssue clears after online recovery');
+          assert.equal([...timers.values()][0].ms, POLL_FAST_MS, 'cadence resets to POLL_FAST_MS after recovery');
+        }
+      } finally {
+        mounted.unmount();
+      }
+      assert.equal(timers.size, 0, 'unmount clears all timers');
+      assert.equal(docEvents.count(), 0, 'unmount removes all document listeners');
+      assert.equal(winEvents.count(), 0, 'unmount removes all window listeners');
+    }, {
+      document: {
+        hidden: false,
+        addEventListener: docEvents.addEventListener.bind(docEvents),
+        removeEventListener: docEvents.removeEventListener.bind(docEvents),
+      },
+      window: {
+        location,
+        navigator: navigatorStub,
+        addEventListener: winEvents.addEventListener.bind(winEvents),
+        removeEventListener: winEvents.removeEventListener.bind(winEvents),
+      },
+    });
+  };
+
+  try {
+    await runScenario({
+      host: { defaultContentLanguage: 'zh', warmKey: 'wp2f-remote-test' },
+      location: { protocol: 'https:', hostname: 'study.example.com' },
+    });
+    await runScenario({
+      host: { defaultContentLanguage: 'zh', warmKey: 'wp2f-desktop-test', capabilities: { edition: 'desktop' } },
+      location: { protocol: 'https:', hostname: 'study.example.com' },
     });
   } finally {
     globalThis.setTimeout = prevSetTimeout;

@@ -271,7 +271,12 @@ export function useLibraryConnection({ core, libApi, resetLibraryState, session,
   useEffect(() => { pollToken.current = {}; return () => { pollToken.current = {}; }; }, [binding.root]);
   const poll = useMemo(() => createSnapshotPoll({ refresh: () => refs.refreshRef.current(), readData: () => refs.dataRef.current, readToken: () => pollToken.current,
     setSyncIssue, same: sameExceptFingerprint, isWorking: () => workingRef.current }), [refs, setSyncIssue]);
-  const { refresh: refreshPoller } = usePolling(poll.run, { intervalMs: POLL_FAST_MS, enabled: !!binding.root, backoff: true });
+  const { refresh: refreshPoller } = usePolling(poll.run, {
+    intervalMs: POLL_FAST_MS,
+    enabled: !!binding.root,
+    backoff: true,
+    pauseWhenOffline: host?.capabilities?.edition !== 'desktop',
+  });
   const lastFocusCheckRef = useRef(0);
   const subscribeLibraryEvents = host.subscribeLibraryEvents;
   useEffect(() => {
