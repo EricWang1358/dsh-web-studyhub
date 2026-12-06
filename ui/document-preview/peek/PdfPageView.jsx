@@ -10,17 +10,21 @@ const closeBitmap = bitmap => { try { bitmap.close?.(); } catch { /* already clo
 const keyOf = (page, scale) => `${page}:s${Math.round(scale * 100)}`;
 const isHiddenDocument = () => typeof document !== 'undefined' && document.visibilityState === 'hidden';
 const createIoTimeoutError = ioTimeoutMs => Object.assign(new Error(`PDF I/O timed out after ${ioTimeoutMs}ms`), { name: 'TimeoutError', code: 'io-timeout' });
+const createCancelError = () => Object.assign(new Error('Cancelled'), { name: 'AbortError' });
 
-/** Race an async I/O promise against `ioTimeoutMs`, cleaning up timers and releasing any late-resolving resource. */
+/** Race an async I/O promise against `ioTimeoutMs` (when finite) and explicit `cancel()`, releasing any late-resolving resource. */
 function withIoTimeout(promise, ioTimeoutMs, { onLateResolve } = {}) {
-  if (!Number.isFinite(ioTimeoutMs) || !(ioTimeoutMs > 0)) return { promise, cancel() {} };
-  let timer = 0, settled = false;
+  const bounded = Number.isFinite(ioTimeoutMs) && ioTimeoutMs > 0;
+  let timer = 0, settled = false, rejectRaced;
   const raced = new Promise((resolve, reject) => {
-    timer = setTimeout(() => {
-      if (settled) return;
-      settled = true;
-      reject(createIoTimeoutError(ioTimeoutMs));
-    }, ioTimeoutMs);
+    rejectRaced = reject;
+    if (bounded) {
+      timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        reject(createIoTimeoutError(ioTimeoutMs));
+      }, ioTimeoutMs);
+    }
     Promise.resolve(promise).then(
       value => {
         clearTimeout(timer);
@@ -38,7 +42,12 @@ function withIoTimeout(promise, ioTimeoutMs, { onLateResolve } = {}) {
   });
   return {
     promise: raced,
-    cancel() { settled = true; clearTimeout(timer); },
+    cancel() {
+      clearTimeout(timer);
+      if (settled) return;
+      settled = true;
+      rejectRaced(createCancelError());
+    },
   };
 }
 
@@ -90,15 +99,19 @@ async function renderWithinBudget(opened, page, scale, { turn, gate, budgetMs, i
     gate.cancelAll();
     resolveStall({ status: 'slow' });
   }, remaining));
+  const onAbort = () => { if (!timedOutStatus) resolveStall({ status: 'cancelled' }); };
+  if (turn.signal?.aborted) onAbort();
+  else turn.signal?.addEventListener('abort', onAbort, { once: true });
   let undecoded = 0;
   const rawRender = opened.render(page, { scale, signal: turn.signal, onReport: report => { undecoded = report.undecoded; } });
-  rawRender.then(bitmap => { if (timedOutStatus) closeBitmap(bitmap); }, () => {});
+  rawRender.then(bitmap => { if (timedOutStatus || !turn.current()) closeBitmap(bitmap); }, () => {});
   if ((opened.assetStats?.().active || 0) > 0) ioActiveSince = startedAt;
   if (enforceCpu || enforceIo) arm(initialDelay());
   try {
     const raced = await Promise.race([rawRender.then(bitmap => ({ status: 'done', bitmap })), stallOutcome]);
     if (raced.status === 'io-timeout' || timedOutStatus === 'io-timeout') return { status: 'io-timeout' };
     if (raced.status === 'slow' || timedOutStatus === 'slow') return { status: 'slow' };
+    if (raced.status === 'cancelled') return { status: 'cancelled' };
     const { bitmap } = raced;
     if (!turn.current()) { closeBitmap(bitmap); return { status: 'cancelled' }; }
     if (undecoded) { closeBitmap(bitmap); return { status: 'undecoded' }; }
@@ -111,7 +124,7 @@ async function renderWithinBudget(opened, page, scale, { turn, gate, budgetMs, i
   } catch (failure) {
     if (timedOutStatus) return { status: timedOutStatus };
     throw failure;
-  } finally { setStallTimer(0); }
+  } finally { turn.signal?.removeEventListener('abort', onAbort); setStallTimer(0); }
 }
 
 /*
@@ -207,6 +220,7 @@ export default function PdfPageView({ loadBytes, page, totalPages = 0, zoom = 1,
           const hit = cache.current.get(sharpKey);
           if (hit) { await showPage(unit, css, hit); return; }
           const outcome = await renderWithinBudget(renderer.current, page, sharp.scale, { turn, gate: gate.current, budgetMs, ioTimeoutMs, setStallTimer });
+          if (!renderer.current) return;
           if (outcome.status === 'slow') { callbacks.current.onSlow?.(); return; }
           if (outcome.status === 'io-timeout') { callbacks.current.onFail?.(createIoTimeoutError(ioTimeoutMs)); return; }
           if (outcome.status === 'undecoded') { callbacks.current.onFail?.(); return; }
@@ -226,7 +240,7 @@ export default function PdfPageView({ loadBytes, page, totalPages = 0, zoom = 1,
     const delay = drawn.current && coalesceMs > 0 ? coalesceMs : 0;
     if (delay > 0) waitTimer = setTimeout(runRender, delay);
     else runRender();
-    return () => { clearTimeout(waitTimer); clearTimeout(stallTimer); pendingSize?.cancel(); gate.current?.cancelAll(); };
+    return () => { clearTimeout(waitTimer); clearTimeout(stallTimer); gate.current?.cancelAll(); pendingSize?.cancel(); };
   }, [ready, page, zoom, fitKey, totalPages, budgetMs, ioTimeoutMs, coalesceMs, retryKey]);
 
   // The reader's width changed (the panel opened, the window moved): draw again once it settles.

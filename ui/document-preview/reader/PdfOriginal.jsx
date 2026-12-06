@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useLiveEffect } from '../../use-async.js';
 import { ui } from '../../i18n.js';
 import { Button, InlineMessage, LoadingState, Tooltip } from '../../components/index.js';
@@ -19,7 +19,24 @@ export default function PdfOriginal({ fileUrl, title, page, total, onPage, setti
   const failed = Boolean(failure);
   const native = !paged && (settings.native || failed);
   const pagedSlow = paged && !failed && Boolean(settings.slow) && !settings.keepSinglePage;
-  useEffect(() => { setFailure(null); setRetryKey(0); setReloadKey(0); }, [fileUrl]);
+  const hostFailure = paged && failure?.kind === 'load' ? pagedFailureInfo(fileUrl) : null;
+  const wholeFilePermanent = hostFailure?.reason === 'encrypted' || hostFailure?.reason === 'file-too-large';
+  const lastNav = useRef({ fileUrl, page });
+  useEffect(() => {
+    const prev = lastNav.current;
+    lastNav.current = { fileUrl, page };
+    if (prev.fileUrl !== fileUrl) {
+      setFailure(null);
+      setRetryKey(0);
+      setReloadKey(0);
+      return;
+    }
+    if (prev.page !== page && paged && failed && !wholeFilePermanent) {
+      clearPagedFailure(fileUrl);
+      setFailure(null);
+      setReloadKey(count => count + 1);
+    }
+  }, [fileUrl, page, paged, failed, wholeFilePermanent]);
   // pdf.js lives in the peek's chunk, fetched when this view is first opened, never with the reader; a chunk that does not load falls back like a file that cannot be drawn.
   const [PdfPageView, setView] = useState(null);
   useLiveEffect((isLive) => {
@@ -27,7 +44,7 @@ export default function PdfOriginal({ fileUrl, title, page, total, onPage, setti
     (loadPagePeek || defaultLoadPagePeek)()
       .then(module => { if (isLive()) setView(() => module.PdfPageView); })
       .catch(() => { if (isLive()) setFailure({ kind: 'chunk' }); });
-  }, [native, PdfPageView, reloadKey, loadPagePeek]);
+  }, [native, PdfPageView, paged, failed, reloadKey, loadPagePeek]);
   const loadBytes = () => originalBytes(fileUrl);
   const handlePage = next => {
     if (pagedSlow) onSettings({ native: false, slow: false });
@@ -48,7 +65,6 @@ export default function PdfOriginal({ fileUrl, title, page, total, onPage, setti
     setReloadKey(count => count + 1);
   };
   const handleFail = error => setFailure({ kind: error?.code === 'io-timeout' ? 'timeout' : 'load' });
-  const hostFailure = paged && failed ? pagedFailureInfo(fileUrl) : null;
   const pagedErrorText = hostFailure
     ? hostFailure.message
     : failure?.kind === 'timeout'

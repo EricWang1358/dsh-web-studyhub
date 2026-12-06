@@ -99,17 +99,24 @@ function deferred() {
   return { promise, resolve, reject };
 }
 
-function findButtonByText(mounted, label) {
-  return mounted.find(n => n.type === 'button' && mounted.text(n).includes(label));
+function makeRenderer(overrides = {}) {
+  return {
+    numPages: 10,
+    cachedPageSize: () => null,
+    assetStats: () => ({ totalMs: 0, active: 0 }),
+    pageSize: async () => ({ width: 600, height: 800 }),
+    render: async () => ({ width: 600, height: 800, close() {} }),
+    textLayer: async () => null,
+    destroy() {},
+    ...overrides,
+  };
 }
 
-function findInlineMessage(mounted) {
-  return mounted.find(n => typeof n.props?.className === 'string' && n.props.className.includes('sh-inline'));
-}
-
-function hasSpinner(mounted) {
-  return Boolean(mounted.find(n => typeof n.props?.className === 'string' && n.props.className.includes('sh-loading')));
-}
+const findButtonByText = (mounted, label) => mounted.find(n => n.type === 'button' && mounted.text(n).includes(label));
+const findInlineMessage = mounted => mounted.find(n => typeof n.props?.className === 'string' && n.props.className.includes('sh-inline'));
+const hasSpinner = mounted => Boolean(mounted.find(n => typeof n.props?.className === 'string' && n.props.className.includes('sh-loading')));
+const pagedMeta = (documentId, totalPages = 10) => ({ documentId, revision: 'rev-1', totalPages, bytes: 80 * 1024 * 1024 });
+const baseSettings = () => ({ zoom: 1, native: false, slow: false, keepSinglePage: false });
 
 test('paged PDF: chunk import failure stops spinner, shows honest transient error with Retry, and recovers on Retry (zh & en)', async () => {
   await withBrowserGlobals(async () => {
@@ -117,12 +124,7 @@ test('paged PDF: chunk import failure stops spinner, shows honest transient erro
     const { PdfOriginal, PdfPageView, pagedFileUrl, setUiLanguage } = ui.exports;
     setUiLanguage('zh');
 
-    const pagedUrl = pagedFileUrl(async () => ({ status: 'ok' }), {
-      documentId: 'doc-chunk-fail',
-      revision: 'rev-1',
-      totalPages: 10,
-      bytes: 100 * 1024 * 1024,
-    });
+    const pagedUrl = pagedFileUrl(async () => ({ status: 'ok' }), pagedMeta('doc-chunk-fail'));
 
     let chunkAttempts = 0;
     const renderedPages = [];
@@ -131,27 +133,14 @@ test('paged PDF: chunk import failure stops spinner, shows honest transient erro
       if (chunkAttempts === 1) throw new Error('Failed to fetch dynamically imported module');
       return { PdfPageView };
     };
-    const openRenderer = async () => ({
-      numPages: 10,
-      cachedPageSize: () => null,
-      assetStats: () => ({ totalMs: 0, active: 0 }),
-      pageSize: async () => ({ width: 600, height: 800 }),
+    const openRenderer = async () => makeRenderer({
       render: async p => { renderedPages.push(p); return { width: 600, height: 800, close() {} }; },
-      textLayer: async () => null,
-      destroy() {},
     });
 
-    const settings = { zoom: 1, native: false, slow: false, keepSinglePage: false };
+    const settings = baseSettings();
     const mounted = ui.mount(() => ui.React.createElement(PdfOriginal, {
-      fileUrl: pagedUrl,
-      title: 'Big.pdf',
-      page: 1,
-      total: 10,
-      settings,
-      onPage: () => {},
-      onSettings: change => Object.assign(settings, change),
-      loadPagePeek,
-      openRenderer,
+      fileUrl: pagedUrl, title: 'Big.pdf', page: 1, total: 10, settings,
+      onPage: () => {}, onSettings: change => Object.assign(settings, change), loadPagePeek, openRenderer,
     }));
 
     try {
@@ -198,12 +187,7 @@ test('paged PDF: mid-session drop with fake timers destroys dead renderer immedi
       const { PdfOriginal, PdfPageView, pagedFileUrl, setUiLanguage } = ui.exports;
       setUiLanguage('zh');
 
-      const pagedUrl = pagedFileUrl(async () => ({ status: 'ok' }), {
-        documentId: 'doc-mid-drop-fake',
-        revision: 'rev-1',
-        totalPages: 10,
-        bytes: 100 * 1024 * 1024,
-      });
+      const pagedUrl = pagedFileUrl(async () => ({ status: 'ok' }), pagedMeta('doc-mid-drop-fake'));
 
       let openCalls = 0;
       let destroyCalls = 0;
@@ -213,37 +197,23 @@ test('paged PDF: mid-session drop with fake timers destroys dead renderer immedi
       const openRenderer = async () => {
         openCalls += 1;
         let dead = false;
-        return {
-          numPages: 10,
-          cachedPageSize: () => null,
-          assetStats: () => ({ totalMs: 0, active: 0 }),
-          pageSize: async () => ({ width: 600, height: 800 }),
+        return makeRenderer({
           render: async p => {
             if (dead) throw new Error('Renderer already destroyed');
-            if (p === 2 && failPage2) {
-              dead = true;
-              throw new TypeError('Failed to fetch');
-            }
+            if (p === 2 && failPage2) { dead = true; throw new TypeError('Failed to fetch'); }
             rendered.push(p);
             return { width: 600, height: 800, close() {} };
           },
-          textLayer: async () => null,
           destroy() { destroyCalls += 1; dead = true; },
-        };
+        });
       };
 
       let currentPage = 1;
-      const settings = { zoom: 1, native: false, slow: false, keepSinglePage: false };
+      const settings = baseSettings();
       const renderEl = () => ui.React.createElement(PdfOriginal, {
-        fileUrl: pagedUrl,
-        title: 'Big.pdf',
-        page: currentPage,
-        total: 10,
-        settings,
-        onPage: next => { currentPage = next; },
-        onSettings: change => Object.assign(settings, change),
-        loadPagePeek: async () => ({ PdfPageView }),
-        openRenderer,
+        fileUrl: pagedUrl, title: 'Big.pdf', page: currentPage, total: 10, settings,
+        onPage: next => { currentPage = next; }, onSettings: change => Object.assign(settings, change),
+        loadPagePeek: async () => ({ PdfPageView }), openRenderer,
       });
 
       const mounted = ui.mount(renderEl);
@@ -291,25 +261,11 @@ test('paged PDF: permanent host refusals omit Retry while retryable host refusal
 
     // Permanent reasons: encrypted, page-too-big, file-too-large -> NO Retry button.
     for (const [reason, pattern] of [['encrypted', /加密/], ['page-too-big', /太大/], ['file-too-large', /2 GB/]]) {
-      const url = pagedFileUrl(async () => ({ status: 'unavailable', reason }), {
-        documentId: `doc-${reason}`,
-        revision: 'rev-1',
-        totalPages: 20,
-        bytes: 80 * 1024 * 1024,
-      });
-      const openRenderer = async source => {
-        await source.fetchRange(0, 65536);
-      };
+      const url = pagedFileUrl(async () => ({ status: 'unavailable', reason }), pagedMeta(`doc-${reason}`, 20));
+      const openRenderer = async source => { await source.fetchRange(0, 65536); };
       const mounted = ui.mount(() => ui.React.createElement(PdfOriginal, {
-        fileUrl: url,
-        title: `${reason}.pdf`,
-        page: 1,
-        total: 20,
-        settings: { zoom: 1, native: false, slow: false, keepSinglePage: false },
-        onPage: () => {},
-        onSettings: () => {},
-        loadPagePeek: async () => ({ PdfPageView }),
-        openRenderer,
+        fileUrl: url, title: `${reason}.pdf`, page: 1, total: 20, settings: baseSettings(),
+        onPage: () => {}, onSettings: () => {}, loadPagePeek: async () => ({ PdfPageView }), openRenderer,
       }));
       try {
         await mounted.flush(10);
@@ -333,39 +289,22 @@ test('paged PDF: permanent host refusals omit Retry while retryable host refusal
     const url = pagedFileUrl(async () => {
       if (hostMode === 'missing') return { status: 'unavailable', reason: 'missing' };
       throw new TypeError('Failed to fetch');
-    }, {
-      documentId: 'doc-missing-retry',
-      revision: 'rev-1',
-      totalPages: 20,
-      bytes: 80 * 1024 * 1024,
-    });
+    }, pagedMeta('doc-missing-retry', 20));
 
     let attempt = 0;
     const rendered = [];
     const openRenderer = async source => {
       attempt += 1;
       if (attempt <= 2) await source.fetchRange(0, 65536);
-      return {
+      return makeRenderer({
         numPages: 20,
-        cachedPageSize: () => null,
-        assetStats: () => ({ totalMs: 0, active: 0 }),
-        pageSize: async () => ({ width: 600, height: 800 }),
         render: async p => { rendered.push(p); return { width: 600, height: 800, close() {} }; },
-        textLayer: async () => null,
-        destroy() {},
-      };
+      });
     };
 
     const mounted = ui.mount(() => ui.React.createElement(PdfOriginal, {
-      fileUrl: url,
-      title: 'Missing.pdf',
-      page: 1,
-      total: 20,
-      settings: { zoom: 1, native: false, slow: false, keepSinglePage: false },
-      onPage: () => {},
-      onSettings: () => {},
-      loadPagePeek: async () => ({ PdfPageView }),
-      openRenderer,
+      fileUrl: url, title: 'Missing.pdf', page: 1, total: 20, settings: baseSettings(),
+      onPage: () => {}, onSettings: () => {}, loadPagePeek: async () => ({ PdfPageView }), openRenderer,
     }));
 
     try {
@@ -411,12 +350,7 @@ test('renderWithinBudget avoids 25ms timer spin during slow I/O, times out clean
       assert.equal(IO_POLL_MS, 250);
 
       // 1. Hung I/O fetch with default IO_STALL_MS: coarse 250ms polling (no 25ms spin!), fails with io-timeout, closes late bitmap.
-      const pagedUrl = pagedFileUrl(async () => ({ status: 'ok' }), {
-        documentId: 'doc-io-hang',
-        revision: 'rev-1',
-        totalPages: 5,
-        bytes: 80 * 1024 * 1024,
-      });
+      const pagedUrl = pagedFileUrl(async () => ({ status: 'ok' }), pagedMeta('doc-io-hang', 5));
 
       const hungRender = deferred();
       let renderAborted = false;
@@ -426,11 +360,9 @@ test('renderWithinBudget avoids 25ms timer spin during slow I/O, times out clean
 
       const openRenderer = async () => {
         openAttempt += 1;
-        return {
+        return makeRenderer({
           numPages: 5,
-          cachedPageSize: () => null,
           assetStats: () => (openAttempt === 1 ? { totalMs: 0, active: 1 } : { totalMs: 0, active: 0 }),
-          pageSize: async () => ({ width: 600, height: 800 }),
           render: async (_p, { signal }) => {
             if (openAttempt === 1) {
               signal?.addEventListener('abort', () => { renderAborted = true; }, { once: true });
@@ -438,22 +370,14 @@ test('renderWithinBudget avoids 25ms timer spin during slow I/O, times out clean
             }
             return { width: 600, height: 800, close() {} };
           },
-          textLayer: async () => null,
-          destroy() {},
-        };
+        });
       };
 
-      const settings = { zoom: 1, native: false, slow: false, keepSinglePage: false };
+      const settings = baseSettings();
       const mounted = ui.mount(() => ui.React.createElement(PdfOriginal, {
-        fileUrl: pagedUrl,
-        title: 'SlowNet.pdf',
-        page: 1,
-        total: 5,
-        settings,
-        onPage: () => {},
-        onSettings: change => { if (change.slow) slowCalls += 1; Object.assign(settings, change); },
-        loadPagePeek: async () => ({ PdfPageView }),
-        openRenderer,
+        fileUrl: pagedUrl, title: 'SlowNet.pdf', page: 1, total: 5, settings,
+        onPage: () => {}, onSettings: change => { if (change.slow) slowCalls += 1; Object.assign(settings, change); },
+        loadPagePeek: async () => ({ PdfPageView }), openRenderer,
       }));
 
       try {
@@ -512,15 +436,7 @@ test('renderWithinBudget avoids 25ms timer spin during slow I/O, times out clean
       let cpuFailCount = 0;
       const mountedSlow = ui.mount(() => ui.React.createElement(PdfPageView, {
         loadBytes: async () => new Uint8Array([1]),
-        openRenderer: async () => ({
-          numPages: 3,
-          cachedPageSize: () => null,
-          assetStats: () => ({ totalMs: totalIoMs, active: activeIo }),
-          pageSize: async () => ({ width: 600, height: 800 }),
-          render: () => slowCpuRender.promise,
-          textLayer: async () => null,
-          destroy() {},
-        }),
+        openRenderer: async () => makeRenderer({ numPages: 3, assetStats: () => ({ totalMs: totalIoMs, active: activeIo }), render: () => slowCpuRender.promise }),
         page: 1,
         totalPages: 3,
         ioTimeoutMs: 15000,
@@ -546,15 +462,7 @@ test('renderWithinBudget avoids 25ms timer spin during slow I/O, times out clean
       let infTimeoutErr = null;
       const mountedInf = ui.mount(() => ui.React.createElement(PdfPageView, {
         loadBytes: async () => new Uint8Array([1]),
-        openRenderer: async () => ({
-          numPages: 3,
-          cachedPageSize: () => null,
-          assetStats: () => ({ totalMs: 0, active: 1 }),
-          pageSize: async () => ({ width: 600, height: 800 }),
-          render: () => new Promise(() => {}),
-          textLayer: async () => null,
-          destroy() {},
-        }),
+        openRenderer: async () => makeRenderer({ numPages: 3, assetStats: () => ({ totalMs: 0, active: 1 }), render: () => new Promise(() => {}) }),
         page: 1,
         totalPages: 3,
         budgetMs: Infinity,
@@ -634,15 +542,7 @@ test('PdfPageView bounds initial openRenderer and pageSize hangs with ioTimeoutM
       let sizeErr = null;
       const mountedSize = ui.mount(() => ui.React.createElement(PdfPageView, {
         loadBytes: async () => new Uint8Array([1]),
-        openRenderer: async () => ({
-          numPages: 5,
-          cachedPageSize: () => null,
-          assetStats: () => ({ totalMs: 0, active: 0 }),
-          pageSize: () => new Promise(() => {}),
-          render: () => new Promise(() => {}),
-          textLayer: async () => null,
-          destroy() {},
-        }),
+        openRenderer: async () => makeRenderer({ numPages: 5, pageSize: () => new Promise(() => {}), render: () => new Promise(() => {}) }),
         page: 1,
         totalPages: 5,
         ioTimeoutMs: 900,
@@ -692,4 +592,155 @@ test('non-paged PDF preserves existing fallback to native browser iframe viewer 
       mounted.unmount();
     }
   });
+});
+
+test('PdfPageView page turn during pending pageSize or signal-ignoring render never deadlocks inFlight', async () => {
+  await withBrowserGlobals(async () => {
+    const ui = await loadPdfUi();
+    const { PdfPageView } = ui.exports;
+
+    // 1. pageSize(1) still pending when turning to page 2 -> page 2 renders cleanly without deadlock.
+    const size1 = deferred();
+    const renderedSize = [];
+    let page = 1;
+    const renderSizeEl = () => ui.React.createElement(PdfPageView, {
+      loadBytes: async () => new Uint8Array([1]),
+      openRenderer: async () => makeRenderer({
+        pageSize: p => (p === 1 ? size1.promise : Promise.resolve({ width: 600, height: 800 })),
+        render: async p => { renderedSize.push(p); return { width: 600, height: 800, close() {} }; },
+      }),
+      page,
+      totalPages: 10,
+      coalesceMs: 0,
+      ioTimeoutMs: 5000,
+    });
+    const m1 = ui.mount(renderSizeEl);
+    try {
+      await m1.flush(8);
+      page = 2;
+      m1.rerender(renderSizeEl());
+      await m1.flush(12);
+      assert.deepEqual(renderedSize, [2], 'cancelling pending pageSize settles job1 so page 2 renders');
+    } finally {
+      m1.unmount();
+    }
+
+    // 2. render(1) ignores abort signal when turning to page 2 -> page 2 renders and late bitmap 1 closes.
+    const render1 = deferred();
+    const renderedAbort = [];
+    let lateClosed = 0;
+    let p2 = 1;
+    const renderAbortEl = () => ui.React.createElement(PdfPageView, {
+      loadBytes: async () => new Uint8Array([1]),
+      openRenderer: async () => makeRenderer({
+        render: p => (p === 1 ? render1.promise : Promise.resolve({ width: 600, height: 800, close() {} }).then(b => { renderedAbort.push(p); return b; })),
+      }),
+      page: p2,
+      totalPages: 10,
+      coalesceMs: 0,
+      ioTimeoutMs: 5000,
+    });
+    const m2 = ui.mount(renderAbortEl);
+    try {
+      await m2.flush(8);
+      p2 = 2;
+      m2.rerender(renderAbortEl());
+      await m2.flush(12);
+      assert.deepEqual(renderedAbort, [2], 'abort listener unblocks renderWithinBudget when rawRender ignores signal');
+      render1.resolve({ width: 600, height: 800, close() { lateClosed += 1; } });
+      await m2.flush(4);
+      assert.equal(lateClosed, 1, 'late bitmap from cancelled turn 1 is closed');
+    } finally {
+      m2.unmount();
+    }
+  });
+});
+
+test('PdfOriginal recovers on fileUrl switch after chunk failure, page turn away from page-too-big, and isolates stale host refusal from io-timeout', async () => {
+  const clock = createFakeTimers();
+  try {
+    await withBrowserGlobals(async () => {
+      const ui = await loadPdfUi();
+      const { PdfOriginal, PdfPageView, pagedFileUrl, setUiLanguage } = ui.exports;
+      setUiLanguage('zh');
+
+      // 1. Switch fileUrl after chunk import failure -> re-runs loadPagePeek instead of spinning forever.
+      const urlA = pagedFileUrl(async () => ({ status: 'ok' }), { documentId: 'doc-switch-a', revision: 'r1', totalPages: 5, bytes: 80 * 1024 * 1024 });
+      const urlB = pagedFileUrl(async () => ({ status: 'ok' }), { documentId: 'doc-switch-b', revision: 'r1', totalPages: 5, bytes: 80 * 1024 * 1024 });
+      let chunkCalls = 0;
+      const renderedB = [];
+      let activeUrl = urlA;
+      const settings = { zoom: 1, native: false, slow: false, keepSinglePage: false };
+      const renderSwitch = () => ui.React.createElement(PdfOriginal, {
+        fileUrl: activeUrl, title: 'Switch.pdf', page: 1, total: 5, settings, onPage: () => {}, onSettings: () => {},
+        loadPagePeek: async () => { chunkCalls += 1; if (chunkCalls === 1) throw new Error('chunk fail'); return { PdfPageView }; },
+        openRenderer: async () => makeRenderer({ numPages: 5, render: async p => { renderedB.push(p); return { width: 600, height: 800, close() {} }; } }),
+      });
+      const mSwitch = ui.mount(renderSwitch);
+      try {
+        await mSwitch.flush(8);
+        assert.equal(chunkCalls, 1);
+        assert.ok(findInlineMessage(mSwitch));
+        activeUrl = urlB;
+        mSwitch.rerender(renderSwitch());
+        await mSwitch.flush(12);
+        assert.equal(chunkCalls, 2, 'switching fileUrl re-triggers loadPagePeek');
+        assert.equal(hasSpinner(mSwitch), false);
+        assert.deepEqual(renderedB, [1]);
+      } finally {
+        mSwitch.unmount();
+      }
+
+      // 2. Per-page page-too-big on page 2 omits Retry, then turning to page 3 recovers.
+      const urlBig = pagedFileUrl(async () => ({ status: 'unavailable', reason: 'page-too-big' }), {
+        documentId: 'doc-page-too-big', revision: 'r1', totalPages: 5, bytes: 80 * 1024 * 1024,
+      });
+      let activePage = 2;
+      const renderedBig = [];
+      const renderBig = () => ui.React.createElement(PdfOriginal, {
+        fileUrl: urlBig, title: 'BigPage.pdf', page: activePage, total: 5, settings, onPage: () => {}, onSettings: () => {},
+        loadPagePeek: async () => ({ PdfPageView }),
+        openRenderer: async source => {
+          if (activePage === 2) await source.fetchRange(0, 65536);
+          return makeRenderer({ numPages: 5, render: async p => { renderedBig.push(p); return { width: 600, height: 800, close() {} }; } });
+        },
+      });
+      const mBig = ui.mount(renderBig);
+      try {
+        await mBig.flush(10);
+        assert.match(mBig.text(findInlineMessage(mBig)), /太大/);
+        assert.equal(findButtonByText(mBig, '重试'), null, 'page-too-big omits Retry on page 2');
+        activePage = 3;
+        mBig.rerender(renderBig());
+        await mBig.flush(12);
+        assert.equal(findInlineMessage(mBig), null, 'turning to page 3 clears page-too-big error');
+        assert.deepEqual(renderedBig, [3], 'page 3 renders cleanly');
+      } finally {
+        mBig.unmount();
+      }
+
+      // 3. Stale host failure recorded before io-timeout must NOT mask timeout copy.
+      const urlStale = pagedFileUrl(async () => ({ status: 'unavailable', reason: 'missing' }), {
+        documentId: 'doc-stale-timeout', revision: 'r1', totalPages: 5, bytes: 80 * 1024 * 1024,
+      });
+      const mStale = ui.mount(() => ui.React.createElement(PdfOriginal, {
+        fileUrl: urlStale, title: 'Stale.pdf', page: 1, total: 5, settings, onPage: () => {}, onSettings: () => {},
+        ioTimeoutMs: 400,
+        loadPagePeek: async () => ({ PdfPageView }),
+        openRenderer: async source => { source.recordFailure('missing'); return new Promise(() => {}); },
+      }));
+      try {
+        await mStale.flush(6);
+        await clock.advanceBy(500);
+        await mStale.flush(8);
+        const staleText = mStale.text(findInlineMessage(mStale));
+        assert.match(staleText, /超时/, 'io-timeout shows timeout copy even if a stale host refusal existed');
+        assert.doesNotMatch(staleText, /被移走或改动/);
+      } finally {
+        mStale.unmount();
+      }
+    });
+  } finally {
+    clock.restore();
+  }
 });
