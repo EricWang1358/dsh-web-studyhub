@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { chmod, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ARCHIVE, archiveRecordOf, createJobArchive } from '../lib/job-archive.js';
+import { ARCHIVE, archiveRecordOf, createJobArchive, jobArchive } from '../lib/job-archive.js';
+import { StudyService } from '../lib/service.js';
 
 const DAY = 86400000;
 const NOW = Date.parse('2026-10-06T00:00:00Z');
@@ -281,4 +282,118 @@ test('symlinked library directory works for reading and writing the archive', as
   assert.deepEqual(await archive.list(), []);
   await archive.add([makeRecord(1)]);
   assert.deepEqual((await open(realRoot).list()).map((r) => r.id), ['gen-1']);
+});
+
+test('no-op writes create no file when missing and fail closed when corrupt or future version', async (t) => {
+  const missingRoot = await tempDir(t);
+  const missingArchive = open(missingRoot);
+  assert.deepEqual(await missingArchive.add([]), { added: [], evicted: [] });
+  assert.deepEqual(await missingArchive.remove(['nope']), { removed: [], evicted: [] });
+  assert.deepEqual(await missingArchive.trim(), { evicted: [] });
+  assert.deepEqual(await readdir(missingRoot), [], 'no-op writes must not create job-archive.json');
+
+  for (const [label, raw, expectedCode] of [
+    ['corrupt', '{not json', 'json-corrupt'],
+    ['v2', JSON.stringify({ version: 2, records: [] }), 'unsupported-store-version'],
+  ]) {
+    const root = await tempDir(t);
+    const file = join(root, ARCHIVE.file);
+    await writeFile(file, raw, 'utf8');
+    const archive = open(root);
+    await assert.rejects(archive.add([]), { code: expectedCode }, `${label}: add([])`);
+    await assert.rejects(archive.remove(['nope']), { code: expectedCode }, `${label}: remove(missing)`);
+    await assert.rejects(archive.trim(), { code: expectedCode }, `${label}: trim()`);
+    assert.equal(await readFile(file, 'utf8'), raw, `${label}: bytes untouched`);
+  }
+});
+
+test('legacy v1 archive without version field supports add, remove, and trim and upgrades cleanly to version 1', async (t) => {
+  const root = await tempDir(t);
+  const file = join(root, ARCHIVE.file);
+  const rec1 = makeRecord(1, new Date(NOW - 5 * DAY).toISOString());
+  const expired = makeRecord(2, new Date(NOW - 95 * DAY).toISOString());
+  await writeFile(file, JSON.stringify({ records: [expired, rec1] }), 'utf8');
+
+  const archive = open(root);
+  assert.deepEqual((await archive.list()).map((r) => r.id), ['gen-1']);
+  const { evicted } = await archive.trim();
+  assert.deepEqual(evicted.map((r) => r.id), ['gen-2']);
+  assert.equal(JSON.parse(await readFile(file, 'utf8')).version, 1);
+
+  await writeFile(file, JSON.stringify({ records: [rec1] }), 'utf8');
+  await archive.add([makeRecord(3, new Date(NOW - 1 * DAY).toISOString())]);
+  const afterAdd = JSON.parse(await readFile(file, 'utf8'));
+  assert.equal(afterAdd.version, 1);
+  assert.deepEqual(afterAdd.records.map((r) => r.id).sort(), ['gen-1', 'gen-3']);
+
+  await writeFile(file, JSON.stringify({ records: [rec1] }), 'utf8');
+  const { removed } = await archive.remove(['gen-1']);
+  assert.deepEqual(removed.map((r) => r.id), ['gen-1']);
+  assert.equal(JSON.parse(await readFile(file, 'utf8')).version, 1);
+});
+
+test('warm-cache no-op trim advances revision when disk changed externally, and concurrent reload keeps cache invalidated', async (t) => {
+  const root = await tempDir(t);
+  const a1 = open(root);
+  const a2 = open(root);
+  await a1.add([makeRecord(1, new Date(NOW - 4000).toISOString())]);
+  const revBefore = a1.revision();
+
+  // External writer adds gen-2 while a1 holds a warm cache of [gen-1].
+  await a2.add([makeRecord(2, new Date(NOW - 2000).toISOString())]);
+  assert.deepEqual(await a1.trim(), { evicted: [] });
+  assert.notEqual(a1.revision(), revBefore, 'revision must advance when warm cache picks up external disk changes');
+  assert.deepEqual((await a1.list()).map((r) => r.id), ['gen-2', 'gen-1']);
+
+  // Calling reload() while add()'s disk I/O is in flight must leave cache invalidated so subsequent external writes are visible.
+  const pendingAdd = a1.add([makeRecord(3, new Date(NOW - 1000).toISOString())]);
+  await Promise.resolve(); // lets turn's microtask enter mutateArchive and start async file I/O
+  a1.reload();
+  await pendingAdd;
+  await a2.add([makeRecord(4, new Date(NOW - 500).toISOString())]);
+  assert.deepEqual((await a1.list()).map((r) => r.id), ['gen-4', 'gen-3', 'gen-2', 'gen-1']);
+});
+
+test('StudyService snapshot and unrelated job.dismiss stay healthy on corrupt, v2, or unreadable archive while job.archive fails closed', async (t) => {
+  const text = '容器镜像把应用和它的运行环境打包在一起，交付到服务器上时已经是成型的产物，使用方不必再自行编译安装。'.repeat(4);
+  const cases = [
+    { label: 'corrupt', code: 'json-corrupt', setup: async (file) => { await writeFile(file, '{not json', 'utf8'); return '{not json'; } },
+    { label: 'v2', code: 'unsupported-store-version', setup: async (file) => { const body = JSON.stringify({ version: 2, entries: [{ id: 'future-1' }] }); await writeFile(file, body, 'utf8'); return body; } },
+    { label: 'unreadable-dir', code: 'json-unreadable', setup: async (file) => { await mkdir(file); return null; } },
+  ];
+
+  for (const scenario of cases) {
+    const root = await tempDir(t);
+    const file = join(root, ARCHIVE.file);
+    const sentinel = await scenario.setup(file);
+    jobArchive(root).reload();
+
+    const service = new StudyService(root, { complete: async () => { throw new Error('model down'); } });
+    await service.call('source.add', { id: 's', title: '容器笔记', text });
+    const jobA = await service.call('generate', { sourceIds: ['s'], count: 1, kind: 'flashcard' });
+    const jobB = await service.call('generate', { sourceIds: ['s'], count: 1, kind: 'flashcard' });
+    await service.call('job.wait', { jobId: jobA.jobId });
+    await service.call('job.wait', { jobId: jobB.jobId });
+
+    const snap = await service.call('snapshot');
+    assert.deepEqual(snap.archivedJobs, [], `${scenario.label}: snapshot succeeds with empty archivedJobs`);
+    assert.deepEqual(snap.jobs.map((j) => j.id).sort(), [jobA.jobId, jobB.jobId].sort());
+
+    assert.deepEqual(await service.call('job.dismiss', { jobId: jobA.jobId }), { dismissed: [jobA.jobId] }, `${scenario.label}: unrelated job.dismiss still works`);
+
+    await assert.rejects(service.call('job.archive', { jobId: jobB.jobId }), { code: scenario.code }, `${scenario.label}: job.archive fails closed`);
+    assert.deepEqual((await service.call('snapshot')).jobs.map((j) => j.id), [jobB.jobId], `${scenario.label}: live job stays in memory after failed archive`);
+
+    if (sentinel !== null) {
+      assert.equal(await readFile(file, 'utf8'), sentinel, `${scenario.label}: archive bytes untouched`);
+    } else {
+      await rm(file, { recursive: true, force: true });
+    }
+
+    // Recover the archive file on disk with a recent valid v1 record: snapshot must read it back without reload().
+    const recovered = archiveRecordOf(gen(9), { at: new Date().toISOString() });
+    await writeFile(file, JSON.stringify({ version: 1, records: [recovered] }), 'utf8');
+    const afterRecovery = await service.call('snapshot');
+    assert.deepEqual(afterRecovery.archivedJobs.map((j) => j.id), ['gen-9'], `${scenario.label}: snapshot recovers archived jobs once file is valid`);
+  }
 });
