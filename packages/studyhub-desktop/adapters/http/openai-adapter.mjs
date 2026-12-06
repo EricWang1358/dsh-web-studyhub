@@ -97,8 +97,8 @@ function normalizeTransportError(error, { callerSignal, deadline, timeoutMs, api
 const retryAfterFor = (status, headers) =>
   (status === 429 || status === 503) ? parseRetryAfterMs(headers?.get?.('retry-after')) : undefined;
 
-function httpErrorMeta(status, rawText, headers, hasVisual) {
-  const code = (hasVisual ? classifyVisionHttpError(status, rawText) : undefined) ?? statusErrorCode(status);
+function httpErrorMeta(status, rawText, { headers, hasVisual, sentDetail }) {
+  const code = (hasVisual ? classifyVisionHttpError(status, rawText, { sentDetail }) : undefined) ?? statusErrorCode(status);
   const rejected = status === 400 ? rejectedOptionalFields(rawText) : [];
   // A 400 that lists the reasoning levels the provider takes (lib/effort-rejection.js): read from the whole reply, not the clipped detail.
   const accepted = status === 400 ? acceptedEfforts(rawText) : null;
@@ -109,11 +109,11 @@ function httpErrorMeta(status, rawText, headers, hasVisual) {
   };
 }
 
-function buildHttpStatusError(status, rawText, { apiKey, language, headers, hasVisual }) {
+function buildHttpStatusError(status, rawText, { apiKey, language, headers, hasVisual, sentDetail }) {
   const detail = clipDetail(redactSecret(rawText, apiKey));
   const hint = statusHint(status, language), reason = detail || say(language, '没有返回原因', 'no reason given');
   const message = say(language, `模型服务回复 HTTP ${status}（${hint}）：${reason}`, `The model service replied HTTP ${status} (${hint}): ${reason}`);
-  return Object.assign(new Error(message), httpErrorMeta(status, rawText, headers, hasVisual));
+  return Object.assign(new Error(message), httpErrorMeta(status, rawText, { headers, hasVisual, sentDetail }));
 }
 
 function isSseResponse(response) {
@@ -173,10 +173,10 @@ function parseJsonBody(rawBody, { apiKey, language }) {
  * Read a 200 reply: { text, usage, alreadyEmitted, failure }. `failure` is how a reply the provider did send still failed (an error in its stream, a
  * stream that stopped, no text); it is returned, not thrown, so that what the provider billed for it is recorded first.
  */
-async function decodeOpenAiResponse(response, { apiKey, language, hasVisual, onOutput, onReasoning }) {
+async function decodeOpenAiResponse(response, { apiKey, language, hasVisual, sentDetail, onOutput, onReasoning }) {
   if (!response.ok) {
     const rawErr = await response.text().catch(() => '');
-    throw buildHttpStatusError(response.status, rawErr, { apiKey, language, headers: response.headers, hasVisual });
+    throw buildHttpStatusError(response.status, rawErr, { apiKey, language, headers: response.headers, hasVisual, sentDetail });
   }
   if (isSseResponse(response)) {
     const streamed = await readOpenAiSseStream(response, { onOutput, onReasoning });
@@ -213,10 +213,10 @@ function buildRequestSignal(effectiveTimeoutMs, callerSignal) {
 }
 
 /** One request: its reply, after recording what the provider billed for it (`recordUsage`), answered or not, as DSH does for every attempt. */
-async function sendAndDecode({ request, endpoint, conversationId, body, signal, timeoutCtx, callbacks, hasVisual, recordUsage }) {
+async function sendAndDecode({ request, endpoint, conversationId, body, signal, timeoutCtx, callbacks, hasVisual, sentDetail, recordUsage }) {
   try {
     const response = await request(body, signal, conversationId);
-    const decoded = await decodeOpenAiResponse(response, { apiKey: endpoint.apiKey, hasVisual, ...callbacks });
+    const decoded = await decodeOpenAiResponse(response, { apiKey: endpoint.apiKey, hasVisual, sentDetail, ...callbacks });
     recordUsage(decoded.usage);
     if (signal?.aborted) throw abortReason(signal);
     if (decoded.failure) throw decoded.failure;
@@ -295,21 +295,20 @@ function nextFallbackState(error, state, endpoint, sentDetail) {
  * One call: the request, asked again for each 400 that refuses an optional field we sent (fieldsAfterRefusal or `image_url.detail`).
  * Refused effort levels and `detail` rejections are remembered per `(baseUrl, model)` so later calls skip the extra round trip.
  */
-async function executeWithOptionalFieldFallback({ executeAttempt, endpoint, initialFields, signal, hasVisual, language }) {
+async function executeWithOptionalFieldFallback({ executeAttempt, endpoint, initialFields, signal, hasVisual }) {
   const key = endpointKey(endpoint);
-  if (hasVisual && visionSupportCache.get(key) === 'no') throw buildCachedVisionUnsupportedError(language);
   let state = initialFallbackState(endpoint, initialFields, hasVisual);
   for (;;) {
-    const tracker = { sentDetail: false };
+    const tracker = { sentDetail: false, sentImage: false };
     try {
       const result = await executeAttempt(state.fields, state.omitDetail, tracker);
-      if (hasVisual) visionSupportCache.set(key, 'yes');
+      if (tracker.sentImage) visionSupportCache.set(key, 'yes');
       return result;
     } catch (error) {
       if (signal?.aborted) throw error;
       const next = nextFallbackState(error, state, endpoint, tracker.sentDetail);
       if (next) { state = next; continue; }
-      if (hasVisual && error?.code === 'VISION_UNSUPPORTED') visionSupportCache.set(key, 'no');
+      if (tracker.sentImage && error?.code === 'VISION_UNSUPPORTED') visionSupportCache.set(key, 'no');
       throw error;
     }
   }
@@ -341,9 +340,11 @@ export function createOpenAiCompleteAdapter(config, { fetch: injectedFetch, repo
         fields: requestFields, images: execution?.images, contentParts: execution?.contentParts, imageDetail: execution?.imageDetail, omitDetail, encodeBytes: encodeBase64,
       });
       tracker.sentDetail = built.sentDetail;
-      return sendAndDecode({ request, endpoint, conversationId: execution?.conversationId, body: built.body, signal, timeoutCtx, callbacks, hasVisual, recordUsage });
+      tracker.sentImage = built.sentImage;
+      if (built.sentImage && visionSupportCache.get(endpointKey(endpoint)) === 'no') throw buildCachedVisionUnsupportedError(language);
+      return sendAndDecode({ request, endpoint, conversationId: execution?.conversationId, body: built.body, signal, timeoutCtx, callbacks, hasVisual: built.sentImage, sentDetail: built.sentDetail, recordUsage });
     };
-    const result = await executeWithOptionalFieldFallback({ executeAttempt, endpoint, initialFields: fields, signal, hasVisual, language });
+    const result = await executeWithOptionalFieldFallback({ executeAttempt, endpoint, initialFields: fields, signal, hasVisual });
     if (!result.alreadyEmitted && onOutput) onOutput(result.text);
     if (callerSignal?.aborted) throw abortReason(callerSignal);
     return result.text;

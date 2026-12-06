@@ -31,17 +31,21 @@ const KNOWN_MULTIMODAL_MODELS = [
   /^(?:pixtral|gemma-3|internvl|minicpm-v|deepseek-vl)(?:$|[-.:_])/i,
 ];
 
+export const MAX_CALL_IMAGE_BYTES = 12 * 1024 * 1024;
 const OPAQUE_ENDPOINT_MODEL = /^ep-/i;
 const VALID_IMAGE_DETAILS = new Set(['low', 'high', 'auto']);
+const IMAGE_MIME_RE = /^image\/[a-z0-9.+-]+$/i;
+const DATA_IMAGE_URI_RE = /^data:(image\/[a-z0-9.+-]+);base64,([A-Za-z0-9+/]+={0,2})$/i;
+const BASE64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
 
 const DETAIL_REJECTION_PATTERNS = [
   /image_url(?:\.|\[['"]|[\s:]+)['"]?detail\b/i,
   /"param"\s*:\s*"(?:[^"]*\.)?detail"/i,
-  /(?:unsupported|unknown|unrecognized|unexpected|invalid)\s+(?:parameter|field|argument|option|property|key)[^.\n]{0,30}\bdetail\b/i,
+  /(?:unsupported|unknown|unrecognized|unexpected|invalid)\s+(?:parameter|field|argument|option|property|key)[^.\n]{0,30}\bdetail(?!["']?\s*:)\b/i,
   /\b(?:parameter|field|argument|option|property)\s+['"`]?detail['"`]?\s+(?:is\s+)?(?:not\s+(?:supported|allowed|permitted)|unsupported|unknown|unrecognized|unexpected|invalid)/i,
   /['"`]detail['"`]\s+(?:is\s+)?(?:not\s+(?:supported|allowed|permitted)|unsupported|unknown|unrecognized|unexpected)/i,
   /\bdetail\b\s+(?:is\s+)?(?:not\s+(?:supported|allowed|permitted)|unsupported|unknown|unrecognized|unexpected)/i,
-  /extra inputs?(?:\s+are)?\s+not\s+permitted[^.\n]{0,60}\bdetail\b/i,
+  /extra inputs?(?:\s+are)?\s+not\s+permitted[^.\n"]{0,60}(?:image_url\.|['`])?detail(?!["']?\s*:)\b/i,
   /不支持\s*['"`]?(?:image_url\.)?detail['"`]?/i,
   /(?:image_url\.)?detail\s*参数[^\n]{0,16}不支持/i,
 ];
@@ -201,14 +205,15 @@ export function rejectedOptionalFields(detail) {
  * or `VISION_UNSUPPORTED` (400/422 model does not accept images), or `undefined`.
  * @param {number} status
  * @param {string} rawText
+ * @param {{ sentDetail?: boolean }} [options]
  * @returns {'IMAGE_PAYLOAD_REJECTED' | 'VISION_UNSUPPORTED' | undefined}
  */
-export function classifyVisionHttpError(status, rawText) {
+export function classifyVisionHttpError(status, rawText, { sentDetail = true } = {}) {
   if (status === 413) return 'IMAGE_PAYLOAD_REJECTED';
   if (status !== 400 && status !== 422) return undefined;
   const text = String(rawText ?? '');
   if (IMAGE_PAYLOAD_REJECTED_PATTERNS.some((pattern) => pattern.test(text))) return 'IMAGE_PAYLOAD_REJECTED';
-  if (rejectedOptionalFields(text).includes('detail')) return undefined;
+  if (sentDetail && rejectedOptionalFields(text).includes('detail')) return undefined;
   if (VISION_UNSUPPORTED_PATTERNS.some((pattern) => pattern.test(text))) return 'VISION_UNSUPPORTED';
   return undefined;
 }
@@ -240,6 +245,40 @@ function normalizeDetail(raw) {
   return VALID_IMAGE_DETAILS.has(clean) ? clean : '';
 }
 
+/** @param {string} message */
+function imagePayloadError(message) {
+  return Object.assign(new Error(message), { code: 'IMAGE_PAYLOAD_REJECTED', modelFailure: true });
+}
+
+/** @param {string} encoded */
+function decodedBase64Bytes(encoded) {
+  if (!encoded || encoded.length % 4 !== 0 || !BASE64_RE.test(encoded)) throw imagePayloadError('Invalid base64 image payload');
+  const padding = encoded.endsWith('==') ? 2 : encoded.endsWith('=') ? 1 : 0;
+  const bytes = (encoded.length / 4) * 3 - padding;
+  if (bytes <= 0) throw imagePayloadError('Empty image payload');
+  return bytes;
+}
+
+/** @param {{ totalBytes: number }} budget @param {number} bytes */
+function addDecodedBytes(budget, bytes) {
+  budget.totalBytes += bytes;
+  if (budget.totalBytes > MAX_CALL_IMAGE_BYTES) throw imagePayloadError(`Total decoded image payload exceeds ${MAX_CALL_IMAGE_BYTES} bytes`);
+}
+
+/** @param {string} rawUrl @param {{ totalBytes: number }} budget */
+function validateImageUrl(rawUrl, budget) {
+  if (/^data:/i.test(rawUrl)) {
+    const match = DATA_IMAGE_URI_RE.exec(rawUrl);
+    if (!match) throw imagePayloadError('Unsupported or malformed image data URI');
+    addDecodedBytes(budget, decodedBase64Bytes(match[2]));
+    return rawUrl;
+  }
+  let parsed;
+  try { parsed = new URL(rawUrl); } catch { throw imagePayloadError('Invalid image URL'); }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') throw imagePayloadError(`Unsupported image URL scheme: ${parsed.protocol}`);
+  return rawUrl;
+}
+
 /** @param {Record<string, unknown>} item */
 function explicitImageUrl(item) {
   if (typeof item.url === 'string' && item.url.trim()) return item.url.trim();
@@ -251,86 +290,84 @@ function explicitImageUrl(item) {
 /**
  * @param {Record<string, unknown>} item
  * @param {(bytes: Uint8Array) => string} encodeBytes
+ * @param {{ totalBytes: number }} budget
  * @returns {string}
  */
-function resolveImageUrl(item, encodeBytes) {
+function resolveImageUrl(item, encodeBytes, budget) {
   const direct = explicitImageUrl(item);
-  if (direct) return direct;
+  if (direct) return validateImageUrl(direct, budget);
   const mime = trimStr(item.mimeType) || 'image/png';
-  if (item.bytes instanceof Uint8Array && item.bytes.length > 0) return `data:${mime};base64,${encodeBytes(item.bytes)}`;
+  if (!IMAGE_MIME_RE.test(mime)) throw imagePayloadError(`Unsupported image MIME type: ${mime}`);
+  if (item.bytes instanceof Uint8Array) {
+    if (item.bytes.byteLength === 0) throw imagePayloadError('Empty image bytes');
+    addDecodedBytes(budget, item.bytes.byteLength);
+    return `data:${mime};base64,${encodeBytes(item.bytes)}`;
+  }
   const rawData = typeof item.data === 'string' ? item.data.trim() : '';
-  if (!rawData) return '';
-  return rawData.startsWith('data:') ? rawData : `data:${mime};base64,${rawData}`;
+  if (!rawData) throw imagePayloadError('Missing image data or URL');
+  if (/^data:/i.test(rawData)) return validateImageUrl(rawData, budget);
+  addDecodedBytes(budget, decodedBase64Bytes(rawData));
+  return `data:${mime};base64,${rawData}`;
 }
 
 /**
  * @param {unknown} rawItem
- * @param {{ imageDetail?: unknown, omitDetail?: boolean, encodeBytes: (bytes: Uint8Array) => string }} options
- * @returns {{ part: { type: 'image_url', image_url: { url: string, detail?: string } }, hasDetail: boolean } | null}
+ * @param {{ imageDetail?: unknown, omitDetail?: boolean, encodeBytes: (bytes: Uint8Array) => string, budget: { totalBytes: number } }} options
+ * @returns {{ part: { type: 'image_url', image_url: { url: string, detail?: string } }, hasDetail: boolean }}
  */
-function toImageUrlPart(rawItem, { imageDetail, omitDetail, encodeBytes }) {
-  if (!rawItem || typeof rawItem !== 'object') return null;
+function toImageUrlPart(rawItem, { imageDetail, omitDetail, encodeBytes, budget }) {
+  if (!rawItem || typeof rawItem !== 'object') throw imagePayloadError('Invalid image payload entry');
   const item = /** @type {Record<string, unknown>} */ (rawItem);
-  const url = resolveImageUrl(item, encodeBytes);
-  if (!url) return null;
+  const url = resolveImageUrl(item, encodeBytes, budget);
   const nested = /** @type {{ detail?: unknown } | undefined} */ (item.image_url);
   const detail = omitDetail ? '' : normalizeDetail(item.detail ?? nested?.detail ?? imageDetail);
   return { part: { type: 'image_url', image_url: detail ? { url, detail } : { url } }, hasDetail: Boolean(detail) };
 }
 
 /**
- * @param {unknown} raw
- * @param {Array<Record<string, unknown>>} parts
- * @param {{ imageDetail?: unknown, omitDetail?: boolean, encodeBytes: (bytes: Uint8Array) => string }} opts
- * @returns {boolean}
+ * @param {unknown} image
+ * @param {{ parts: Array<Record<string, unknown>>, hasText: boolean, sentImage: boolean, sentDetail: boolean }} acc
+ * @param {{ imageDetail?: unknown, omitDetail?: boolean, encodeBytes: (bytes: Uint8Array) => string, budget: { totalBytes: number } }} opts
  */
-function appendContentPart(raw, parts, opts) {
-  if (!raw || typeof raw !== 'object') return false;
+function appendImageItem(image, acc, opts) {
+  const built = toImageUrlPart(image, opts);
+  acc.parts.push(built.part);
+  acc.sentImage = true;
+  acc.sentDetail = acc.sentDetail || built.hasDetail;
+}
+
+/**
+ * @param {unknown} raw
+ * @param {{ parts: Array<Record<string, unknown>>, hasText: boolean, sentImage: boolean, sentDetail: boolean }} acc
+ * @param {{ imageDetail?: unknown, omitDetail?: boolean, encodeBytes: (bytes: Uint8Array) => string, budget: { totalBytes: number } }} opts
+ */
+function appendContentPart(raw, acc, opts) {
+  if (!raw || typeof raw !== 'object') return;
   const item = /** @type {Record<string, unknown>} */ (raw);
   if (item.type === 'text') {
-    parts.push({ type: 'text', text: String(item.text ?? '') });
-    return false;
+    acc.parts.push({ type: 'text', text: String(item.text ?? '') });
+    acc.hasText = true;
+    return;
   }
-  if (item.type !== 'image' && item.type !== 'image_url') return false;
-  const built = toImageUrlPart(item, opts);
-  if (!built) return false;
-  parts.push(built.part);
-  return built.hasDetail;
+  if (item.type === 'image' || item.type === 'image_url') appendImageItem(item, acc, opts);
 }
 
 /**
- * @param {unknown[]} images
- * @param {Array<Record<string, unknown>>} parts
- * @param {{ imageDetail?: unknown, omitDetail?: boolean, encodeBytes: (bytes: Uint8Array) => string }} opts
- * @returns {boolean}
- */
-function appendImages(images, parts, opts) {
-  let sentDetail = false;
-  for (const image of images) {
-    const built = toImageUrlPart(image, opts);
-    if (!built) continue;
-    parts.push(built.part);
-    sentDetail = sentDetail || built.hasDetail;
-  }
-  return sentDetail;
-}
-
-/**
- * Build OpenAI multimodal `content` parts from `contentParts` and/or `images`.
+ * Build OpenAI multimodal `content` parts from `contentParts` and/or `images`, enforcing image validation and 12 MiB cap.
  * @param {{ prompt?: unknown, images?: unknown[], contentParts?: unknown[], imageDetail?: unknown, omitDetail?: boolean, encodeBytes?: (bytes: Uint8Array) => string }} input
- * @returns {{ parts: Array<Record<string, unknown>>, sentDetail: boolean }}
+ * @returns {{ parts: Array<Record<string, unknown>>, sentDetail: boolean, sentImage: boolean }}
  */
 export function buildMultimodalContentParts({ prompt, images, contentParts, imageDetail, omitDetail = false, encodeBytes = defaultEncodeBase64 }) {
-  const parts = [];
-  let sentDetail = false;
-  const opts = { imageDetail, omitDetail, encodeBytes };
+  const acc = { parts: [], hasText: false, sentImage: false, sentDetail: false };
+  const opts = { imageDetail, omitDetail, encodeBytes, budget: { totalBytes: 0 } };
   if (Array.isArray(contentParts) && contentParts.length > 0) {
-    for (const raw of contentParts) sentDetail = appendContentPart(raw, parts, opts) || sentDetail;
+    for (const raw of contentParts) appendContentPart(raw, acc, opts);
+    if (!acc.hasText && typeof prompt === 'string' && prompt.length > 0) acc.parts.unshift({ type: 'text', text: prompt });
   } else {
-    parts.push({ type: 'text', text: String(prompt ?? '') });
+    acc.parts.push({ type: 'text', text: String(prompt ?? '') });
   }
-  if (Array.isArray(images) && images.length > 0) sentDetail = appendImages(images, parts, opts) || sentDetail;
-  return { parts, sentDetail };
+  for (const image of Array.isArray(images) ? images : []) appendImageItem(image, acc, opts);
+  return { parts: acc.parts, sentDetail: acc.sentDetail, sentImage: acc.sentImage };
 }
 
 /**
@@ -353,20 +390,22 @@ function normalizeBaseMessages(system, prompt, messages) {
 /**
  * Build OpenAI `/chat/completions` JSON request body. Plain-text requests produce 0-byte diff vs string-only messages.
  * @param {{ model: string, system?: unknown, prompt?: unknown, messages?: unknown[], maxTokens?: number, stream: boolean, fields?: Record<string, unknown>, images?: unknown[], contentParts?: unknown[], imageDetail?: unknown, omitDetail?: boolean, encodeBytes?: (bytes: Uint8Array) => string }} input
- * @returns {{ body: string, sentDetail: boolean }}
+ * @returns {{ body: string, sentDetail: boolean, sentImage: boolean }}
  */
 export function buildOpenAiChatPayload({
   model, system, prompt, messages, maxTokens, stream, fields, images, contentParts, imageDetail, omitDetail = false, encodeBytes,
 }) {
   const normalizedMessages = normalizeBaseMessages(system, prompt, messages);
-  let sentDetail = false;
+  let sentDetail = false, sentImage = false;
   if (hasVisualPayload({ images, contentParts })) {
     const built = buildMultimodalContentParts({ prompt, images, contentParts, imageDetail, omitDetail, encodeBytes });
     if (built.parts.length > 0) {
       sentDetail = built.sentDetail;
+      sentImage = built.sentImage;
+      const content = built.sentImage ? built.parts : built.parts.map((part) => String(part.text ?? '')).join('');
       const last = normalizedMessages.at(-1);
-      if (last?.role === 'user') last.content = built.parts;
-      else normalizedMessages.push({ role: 'user', content: built.parts });
+      if (last?.role === 'user') last.content = content;
+      else normalizedMessages.push({ role: 'user', content });
     }
   }
   /** @type {Record<string, unknown>} */
@@ -374,5 +413,5 @@ export function buildOpenAiChatPayload({
   if (Number.isSafeInteger(maxTokens) && /** @type {number} */ (maxTokens) > 0) {
     payload[isOpenAiReasoningModel(model) ? 'max_completion_tokens' : 'max_tokens'] = maxTokens;
   }
-  return { body: JSON.stringify(payload), sentDetail };
+  return { body: JSON.stringify(payload), sentDetail, sentImage };
 }

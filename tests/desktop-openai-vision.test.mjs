@@ -16,6 +16,8 @@ import { createDesktopHost } from '../packages/studyhub-desktop/application/desk
 import { createProviderDiscovery } from '../packages/studyhub-desktop/application/provider-discovery.js';
 import { defaultDesktopConfig } from '../packages/studyhub-desktop/domain/config-policy.js';
 import {
+  classifyVisionHttpError,
+  MAX_CALL_IMAGE_BYTES,
   parseRetryAfterMs,
   rejectedOptionalFields,
   resolveDesktopVisionSupport,
@@ -123,6 +125,19 @@ test('buildChatBody preserves 0-byte parity on plain-text calls and formats mult
     type: 'image_url',
     image_url: { url: `data:image/png;base64,${TINY_PNG_B64}` },
   });
+
+  const imageOnlyParts = JSON.parse(buildChatBody({
+    model: 'gpt-4o',
+    system: 'Sys',
+    prompt: 'Describe this slide.',
+    stream: false,
+    fields: {},
+    contentParts: [{ type: 'image', data: TINY_PNG_B64, mimeType: 'image/png' }],
+  }));
+  assert.deepEqual(imageOnlyParts.messages[1].content, [
+    { type: 'text', text: 'Describe this slide.' },
+    { type: 'image_url', image_url: { url: `data:image/png;base64,${TINY_PNG_B64}` } },
+  ], 'image-only contentParts preserves prompt as leading text part');
 });
 
 test('OpenAI 400 rejecting image_url.detail strips detail once, caches per (baseUrl, model), and isolates other tuples', async () => {
@@ -170,7 +185,13 @@ test('OpenAI 400 rejecting image_url.detail strips detail once, caches per (base
 
 test('OpenAI 400 still naming detail after stripping stops after one retry and FastAPI detail wrapper is not misclassified', async () => {
   assert.deepEqual(rejectedOptionalFields('{"detail":"This model does not support image input"}'), []);
+  assert.deepEqual(rejectedOptionalFields('{"msg":"Extra inputs are not permitted","detail":"model does not support images"}'), []);
   assert.deepEqual(rejectedOptionalFields('{"error":{"message":"Unknown field image_url.detail"}}'), ['detail']);
+  assert.equal(
+    classifyVisionHttpError(400, '{"error":{"message":"image_url.detail unsupported; this model does not support images"}}', { sentDetail: false }),
+    'VISION_UNSUPPORTED',
+    'when detail was not sent, vision-unsupported 400 classifies as VISION_UNSUPPORTED',
+  );
 
   let calls = 0;
   const brokenGateway = createOpenAiCompleteAdapter(
@@ -286,6 +307,43 @@ test('OpenAI 400 model-unsupported-vision classifies as VISION_UNSUPPORTED and c
 
   assert.equal(await complete('sys', 'plain text still works', { stream: false }), 'text ok');
   assert.equal(fetchCalls, 2, 'plain-text requests are unaffected by cached VISION_UNSUPPORTED');
+
+  assert.equal(await complete('sys', 'hi', { stream: false, contentParts: [{ type: 'text', text: 'text part only' }] }), 'text ok');
+  assert.equal(fetchCalls, 3, 'text-only contentParts bypasses cached VISION_UNSUPPORTED');
+});
+
+test('text-only contentParts never pollutes visionSupportCache and malformed or >12 MiB images fail with IMAGE_PAYLOAD_REJECTED before fetch', async () => {
+  const endpoint = { baseUrl: 'https://text-only-parts.example.invalid/v1', model: 'deepseek-chat', apiKey: 'sk-test' };
+  let fetchCalls = 0;
+  const complete = createOpenAiCompleteAdapter(endpoint, {
+    report: () => {},
+    fetch: async () => {
+      fetchCalls += 1;
+      return okReply('text ok');
+    },
+  });
+
+  assert.equal(await complete('sys', 'hi', { stream: false, contentParts: [{ type: 'text', text: 'hi' }] }), 'text ok');
+  assert.equal(fetchCalls, 1);
+  assert.equal(cachedOpenAiVisionSupport(endpoint.baseUrl, endpoint.model), undefined, 'text-only contentParts must not cache visionSupport yes');
+
+  const invalidCases = [
+    ['empty data', { images: [{ mimeType: 'image/png', data: '' }] }],
+    ['malformed base64', { images: [{ mimeType: 'image/png', data: 'not!base64' }] }],
+    ['non-image data URI', { images: [{ data: 'data:text/html;base64,PGgxPmg8L2gxPg==' }] }],
+    ['file scheme URL', { images: [{ url: 'file:///etc/passwd' }] }],
+    ['empty bytes', { images: [{ bytes: Buffer.alloc(0), mimeType: 'image/png' }] }],
+    ['over 12 MiB cap', { images: [{ bytes: Buffer.alloc(MAX_CALL_IMAGE_BYTES + 1), mimeType: 'image/png' }] }],
+  ];
+  for (const [label, execution] of invalidCases) {
+    await assert.rejects(
+      () => complete('sys', 'inspect', { stream: false, ...execution }),
+      (error) => error.code === 'IMAGE_PAYLOAD_REJECTED' && error.modelFailure === true,
+      label,
+    );
+  }
+  assert.equal(fetchCalls, 1, 'malformed or oversized image payloads reject upfront without calling fetch');
+  assert.equal(cachedOpenAiVisionSupport(endpoint.baseUrl, endpoint.model), undefined, 'rejected payloads must not touch visionSupportCache');
 });
 
 test('resolveDesktopVisionSupport applies 3-tier resolution across explicit config, known families, and opaque endpoints', () => {
