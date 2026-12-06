@@ -118,7 +118,7 @@ export function ClassCanvas({ skeleton, onPractice, selected, onSelect, fresh })
   const [narrow, setNarrow] = useState(false);
   const [spacing, setSpacing] = useState(1);
   const [showAttributes, setShowAttributes] = useState(() => skeleton.nodes.length <= 12);
-  const fullscreen = useCanvasFullscreen();
+  const fullscreen = useCanvasFullscreen({ label: ui("类图 · 概念结构") });
   const canvasRef = fullscreen.ref;
   useLayoutEffect(() => {
     const el = canvasRef.current;
@@ -295,8 +295,10 @@ export function ClassCanvas({ skeleton, onPractice, selected, onSelect, fresh })
     <div
       className={`skc${narrow ? " skc-narrow" : ""}${!showAttributes ? " skc-compact" : ""}${fullscreen.expanded ? " skc-expanded" : ""} ${fullscreen.className}`.trim()}
       ref={fullscreen.ref}
+      {...fullscreen.dialogProps}
       onKeyDown={(ev) => {
-        if (fullscreen.onEscape(ev)) return;
+        if (ev.nativeEvent?.isComposing || ev.isComposing || ev.keyCode === 229) return;
+        if (fullscreen.onEscape(ev) || fullscreen.full) return;
         if (ev.key === "Escape" && selected) {
           ev.stopPropagation();
           onSelect(null);
@@ -483,7 +485,7 @@ export function ClassCanvas({ skeleton, onPractice, selected, onSelect, fresh })
 }
 
 export function SequenceCanvas({ sequence, nodes, onSelectNode }) {
-  const fullscreen = useCanvasFullscreen();
+  const fullscreen = useCanvasFullscreen({ label: ui("时序图 · 动态链路") });
   const layout = useMemo(() => layoutSequence(sequence), [sequence]);
   const [current, setCurrent] = useState(0),
     [playing, setPlaying] = useState(false);
@@ -524,7 +526,7 @@ export function SequenceCanvas({ sequence, nodes, onSelectNode }) {
   };
 
   return (
-    <div ref={fullscreen.ref} className={`skc sqc${fullscreen.expanded ? " skc-expanded" : ""} ${fullscreen.className}`.trim()} onKeyDown={(ev) => {
+    <div ref={fullscreen.ref} className={`skc sqc${fullscreen.expanded ? " skc-expanded" : ""} ${fullscreen.className}`.trim()} {...fullscreen.dialogProps} onKeyDown={(ev) => {
       if (fullscreen.onEscape(ev)) return;
       onKeyDown(ev);
     }}>

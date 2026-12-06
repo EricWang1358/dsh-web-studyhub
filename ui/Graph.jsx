@@ -131,7 +131,7 @@ export default function Graph({
   const [outlineLoading, setOutlineLoading] = useState(false);
   const [outlineError, setOutlineError] = useState("");
   const [spotlightId, setSpotlightId] = useState(null);
-  const fullscreen = useCanvasFullscreen();
+  const fullscreen = useCanvasFullscreen({ label: ui("知识图谱画布") });
   const svgRef = useRef(null);
   const palette = useInkPalette(fullscreen.ref);
   const roughGen = useGraphRoughGenerator(isSketch, roughGenerator);
@@ -316,7 +316,7 @@ export default function Graph({
     if (ev.nativeEvent?.isComposing || ev.isComposing || ev.keyCode === 229) return;
     if (ev.key !== "Escape") return;
     // Expanded in the top layer, Escape leaves that first; native fullscreen is left by the browser itself.
-    if (fullscreen.onEscape(ev) || fullscreen.native) return;
+    if (fullscreen.onEscape(ev) || fullscreen.full) return;
     ev.stopPropagation();
     onClose?.();
   };
@@ -490,9 +490,9 @@ export default function Graph({
       className={("graph" + (fullscreen.full ? " graph-canvas" : "") + (fullscreen.expanded ? " graph--expanded" : "") + " " + fullscreen.className).trim()}
       data-graph-style={effectiveStyleMode}
       ref={fullscreen.ref}
-      tabIndex={-1}
       aria-busy={busy || loading}
       aria-label={ui("知识图谱画布")}
+      {...fullscreen.dialogProps}
       onKeyDown={onKeyDown}
     >
       <div className="graph-toolbar" data-tour="graph-head">
