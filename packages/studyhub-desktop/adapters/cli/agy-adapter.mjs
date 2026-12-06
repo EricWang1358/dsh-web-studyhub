@@ -24,6 +24,21 @@ const MODELS_PROBE_TIMEOUT_MS = 15_000;
 const REJECTED_MODEL_PROBE_TIMEOUT_MS = 7_000;
 const AUTH_FAILURE_RE = /\b(unauth|unauthorized|not logged in|login required|sign in|authenticate|credentials?|token expired)\b/i;
 
+const HAN_RE = /[\u4e00-\u9fff]/;
+
+function localizedText(zh, en, language) {
+  return language === 'en' ? en : zh;
+}
+
+function localizedAgyError(zh, en, language, extra = {}) {
+  return Object.assign(new Error(localizedText(zh, en, language)), { modelFailure: true, ...extra });
+}
+
+function shimFailureDetail(rawMessage, fallbackZh, fallbackEn, language) {
+  if (language === 'en' && HAN_RE.test(String(rawMessage || ''))) return fallbackEn;
+  return rawMessage || localizedText(fallbackZh, fallbackEn, language);
+}
+
 function reportTokens(usage, execution) {
   if (!usage) return;
   try {
@@ -36,37 +51,35 @@ function reportTokens(usage, execution) {
   }
 }
 
+function cliVersionFailure(result, language) {
+  if (result.errorCode === 'BROKEN_SHIM') {
+    return { reasonCode: 'broken-shim', reason: shimFailureDetail(result.errorMessage, '启动脚本损坏', 'Broken launch shim or missing target', language) };
+  }
+  if (result.timedOut) {
+    return { reasonCode: 'probe-timeout', reason: localizedText('版本检测超时', 'Version probe timed out', language) };
+  }
+  if (result.errorCode) {
+    return { reasonCode: 'spawn-error', reasonParams: { code: result.errorCode }, reason: localizedText(`无法启动程序 (${result.errorCode})`, `Failed to launch (${result.errorCode})`, language) };
+  }
+  const detail = clipDetail(result.stderr || result.stdout, 120);
+  const zh = detail ? `退出码 ${result.code}：${detail}` : `退出码 ${result.code}`;
+  const en = detail ? `Exit code ${result.code}: ${detail}` : `Exit code ${result.code}`;
+  return { reasonCode: 'exit-error', reasonParams: { code: String(result.code) }, reason: localizedText(zh, en, language) };
+}
+
 /**
  * Probe `--version` for any CLI executable via the safe `processRunner`.
  */
-export async function probeCliVersion(runner, executablePath, { timeoutMs = VERSION_PROBE_TIMEOUT_MS } = {}) {
-  const result = await runner.run({
-    command: executablePath,
-    args: ['--version'],
-    timeoutMs,
-  });
-  if (result.errorCode === 'BROKEN_SHIM') {
-    return { ok: false, version: null, reasonCode: 'broken-shim', reason: result.errorMessage || '启动脚本损坏' };
-  }
-  if (result.timedOut) {
-    return { ok: false, version: null, reasonCode: 'probe-timeout', reason: '版本检测超时' };
-  }
-  if (result.errorCode) {
-    return { ok: false, version: null, reasonCode: 'spawn-error', reasonParams: { code: result.errorCode }, reason: `无法启动程序 (${result.errorCode})` };
-  }
-  if (result.code !== 0) {
-    const detail = clipDetail(result.stderr || result.stdout, 120);
-    return {
-      ok: false,
-      version: null,
-      reasonCode: 'exit-error',
-      reasonParams: { code: String(result.code) },
-      reason: detail ? `退出码 ${result.code}：${detail}` : `退出码 ${result.code}`,
-    };
+export async function probeCliVersion(runner, executablePath, options = {}) {
+  const timeoutMs = options.timeoutMs ?? VERSION_PROBE_TIMEOUT_MS;
+  const language = options.language ?? 'zh';
+  const result = await runner.run({ command: executablePath, args: ['--version'], timeoutMs });
+  if (result.errorCode || result.timedOut || result.code !== 0) {
+    return { ok: false, version: null, ...cliVersionFailure(result, language) };
   }
   const version = parseCliVersion(result.stdout || result.stderr);
   if (!version) {
-    return { ok: false, version: null, reasonCode: 'version-unparsed', reason: '未能解析 CLI 版本号' };
+    return { ok: false, version: null, reasonCode: 'version-unparsed', reason: localizedText('未能解析 CLI 版本号', 'Could not parse CLI version', language) };
   }
   return { ok: true, version, reasonCode: 'ok', reason: '' };
 }
@@ -74,45 +87,49 @@ export async function probeCliVersion(runner, executablePath, { timeoutMs = VERS
 /**
  * Run `agy models` to verify authentication and list available models.
  */
-export async function probeAgyModels(runner, executablePath, { timeoutMs = MODELS_PROBE_TIMEOUT_MS, cwd, signal, requireComplete = false } = {}) {
-  const result = await runner.run({
-    command: executablePath,
-    args: ['models'],
-    timeoutMs,
-    cwd,
-    signal,
-  });
+export async function probeAgyModels(runner, executablePath, options = {}) {
+  const timeoutMs = options.timeoutMs ?? MODELS_PROBE_TIMEOUT_MS;
+  const language = options.language ?? 'zh';
+  const result = await runner.run({ command: executablePath, args: ['models'], timeoutMs, cwd: options.cwd, signal: options.signal });
   const combined = `${result.stderr}\n${result.stdout}`;
   if (result.code !== 0 || [result.aborted, result.timedOut, result.truncated, result.errorCode].some(Boolean)) {
     const unauthenticated = AUTH_FAILURE_RE.test(combined);
-    return {
-      ok: false,
-      unauthenticated,
-      models: [],
-      reason: clipDetail(result.stderr || result.errorMessage || (result.truncated ? 'agy models 输出被截断' : result.stdout || `agy models 退出码 ${result.code}`), 160),
-    };
+    const fallback = result.truncated
+      ? localizedText('agy models 输出被截断', 'agy models output was truncated', language)
+      : result.stdout || localizedText(`agy models 退出码 ${result.code}`, `agy models exited with code ${result.code}`, language);
+    return { ok: false, unauthenticated, models: [], reason: clipDetail(result.stderr || result.errorMessage || fallback, 160) };
   }
-  return {
-    ok: true,
-    unauthenticated: false,
-    models: parseAgyModelsOutput(result.stdout, { requireComplete }),
-    reason: '',
-  };
+  return { ok: true, unauthenticated: false, models: parseAgyModelsOutput(result.stdout, { requireComplete: Boolean(options.requireComplete) }), reason: '' };
 }
 
-function buildFailureError(result, timeoutMs) {
-  if (result.timedOut) {
-    return Object.assign(new Error(`Antigravity CLI 在 ${Math.round(timeoutMs / 1000)} 秒内没有回复`), { name: 'TimeoutError', modelFailure: true });
-  }
-  if (result.errorCode) {
-    return Object.assign(new Error(`无法启动 Antigravity CLI：${result.errorMessage || result.errorCode}`), { modelFailure: true });
-  }
+function buildExitFailureError(result, language) {
   const code = isAgyInvalidModelSelection(result.stderr) ? AGY_INVALID_MODEL_SELECTION : undefined;
   const detail = clipDetail(result.stderr || result.stdout, 260);
-  return Object.assign(
-    new Error(`Antigravity CLI 执行失败（退出码 ${result.code ?? '未知'}）：${detail || '无错误详情'}`),
-    { modelFailure: true, ...(code ? { code } : {}) },
+  const exitZh = result.code ?? '未知';
+  const exitEn = result.code ?? 'unknown';
+  const tailZh = detail || '无错误详情';
+  const tailEn = detail || 'no details';
+  return localizedAgyError(
+    `Antigravity CLI 执行失败（退出码 ${exitZh}）：${tailZh}`,
+    `Antigravity CLI failed (exit code ${exitEn}): ${tailEn}`,
+    language,
+    code ? { code } : {},
   );
+}
+
+function buildFailureError(result, timeoutMs, language) {
+  if (result.timedOut) {
+    const secs = Math.round(timeoutMs / 1000);
+    return localizedAgyError(`Antigravity CLI 在 ${secs} 秒内没有回复`, `Antigravity CLI did not reply within ${secs}s`, language, { name: 'TimeoutError' });
+  }
+  if (result.errorCode) {
+    const rawDetail = result.errorMessage || result.errorCode;
+    const detail = result.errorCode === 'BROKEN_SHIM'
+      ? shimFailureDetail(result.errorMessage, '启动脚本损坏', 'broken launch shim or missing target', language)
+      : rawDetail;
+    return localizedAgyError(`无法启动 Antigravity CLI：${rawDetail}`, `Failed to start Antigravity CLI: ${detail}`, language);
+  }
+  return buildExitFailureError(result, language);
 }
 
 function buildLineDeltaHandler(execution) {
@@ -126,27 +143,27 @@ function buildLineDeltaHandler(execution) {
   };
 }
 
-function tryStructuredAgyError(stdout) {
+function tryStructuredAgyError(stdout, language = 'zh') {
   if (!String(stdout || '').trim()) return null;
   try {
-    parseAgyStreamOutput(stdout);
+    parseAgyStreamOutput(stdout, { language });
     return null;
   } catch (error) {
     return typeof error?.agyDetail === 'string' ? error : null;
   }
 }
 
-function assertAgyRunOk(result, execution, timeoutMs) {
+function assertAgyRunOk(result, execution, timeoutMs, language) {
   if (execution?.signal?.aborted || result.aborted) {
-    throw execution?.signal?.reason || new Error('模型调用已取消');
+    throw execution?.signal?.reason || new Error(localizedText('模型调用已取消', 'Model request cancelled', language));
   }
   if (result.timedOut || result.errorCode) {
-    throw buildFailureError(result, timeoutMs);
+    throw buildFailureError(result, timeoutMs, language);
   }
   if (result.code !== 0) {
-    const structured = tryStructuredAgyError(result.stdout);
+    const structured = tryStructuredAgyError(result.stdout, language);
     if (structured) throw structured;
-    throw buildFailureError(result, timeoutMs);
+    throw buildFailureError(result, timeoutMs, language);
   }
 }
 
@@ -212,37 +229,49 @@ async function runAgyCall(call, { runner, warm, settle }) {
   return runFresh(runner, call, settle);
 }
 
-function parseAgyRun(result, recordUsage) {
+function parseAgyRun(result, recordUsage, { language, timeoutMs }) {
   try {
-    return parseAgyStreamOutput(result.stdout);
+    return parseAgyStreamOutput(result.stdout, { language });
   } catch (error) {
     // A result that failed or came back empty may still say what it was billed (agy-protocol.js puts it on the failure).
     if (error?.usage) recordUsage(error.usage);
     if (isAgyInvalidModelSelection(error?.agyDetail)) throw error;
-    if (isAgyInvalidModelSelection(result.stderr)) throw buildFailureError(result);
+    if (isAgyInvalidModelSelection(result.stderr)) throw buildFailureError(result, timeoutMs, language);
     if (result.truncated) {
-      throw Object.assign(new Error('Antigravity CLI 输出超出上限被截断，未能读取最终结果'), { modelFailure: true });
+      throw localizedAgyError(
+        'Antigravity CLI 输出超出上限被截断，未能读取最终结果',
+        'Antigravity CLI output exceeded buffer cap and was truncated',
+        language,
+      );
     }
     throw error;
   }
 }
 
+const REJECTION_MESSAGES = {
+  missing: [
+    'Antigravity 拒绝了所选模型，当前列表也没有它。请重新扫描，选择列表中的模型，或使用 CLI 默认模型。',
+    'Antigravity rejected the selected model and its current list omits it. Rescan and choose an available model, or use the CLI default.',
+  ],
+  listed: [
+    '所选模型仍在 Antigravity 的列表中，但 CLI 拒绝了这次选择。请检查模型和推理级别，再测试连接。',
+    'Antigravity rejected the selection although the model is listed. Check the reasoning effort and model settings, then test the connection.',
+  ],
+  unavailable: [
+    'Antigravity 拒绝了所选模型，暂时无法核对模型列表。请检查网络或 CLI 登录状态，再重新扫描。',
+    'Antigravity rejected the selection and its model list is unavailable. Check your connection or CLI sign-in, then rescan.',
+  ],
+};
+
 function rejectionMessage(modelCatalog, language) {
-  if (modelCatalog === 'missing') return language === 'en'
-    ? 'Antigravity rejected the selected model and its current list omits it. Rescan and choose an available model, or use the CLI default.'
-    : 'Antigravity 拒绝了所选模型，当前列表也没有它。请重新扫描，选择列表中的模型，或使用 CLI 默认模型。';
-  if (modelCatalog === 'listed') return language === 'en'
-    ? 'Antigravity rejected the selection although the model is listed. Check the reasoning effort and model settings, then test the connection.'
-    : '所选模型仍在 Antigravity 的列表中，但 CLI 拒绝了这次选择。请检查模型和推理级别，再测试连接。';
-  return language === 'en'
-    ? 'Antigravity rejected the selection and its model list is unavailable. Check your connection or CLI sign-in, then rescan.'
-    : 'Antigravity 拒绝了所选模型，暂时无法核对模型列表。请检查网络或 CLI 登录状态，再重新扫描。';
+  const [zh, en] = REJECTION_MESSAGES[modelCatalog] || REJECTION_MESSAGES.unavailable;
+  return localizedText(zh, en, language);
 }
 
-async function lookupRejectedModel({ runner, spec, cwd, signal, deadline }) {
+async function lookupRejectedModel({ runner, spec, cwd, signal, deadline, language }) {
   const timeoutMs = Math.floor(Math.min(REJECTED_MODEL_PROBE_TIMEOUT_MS, deadline - performance.now()));
   if (!cwd || timeoutMs <= 0) return 'unavailable';
-  const probe = await probeAgyModels(runner, spec.executablePath, { cwd, signal, timeoutMs, requireComplete: true }).catch(() => null);
+  const probe = await probeAgyModels(runner, spec.executablePath, { cwd, signal, timeoutMs, requireComplete: true, language }).catch(() => null);
   signal?.throwIfAborted();
   if (!probe?.ok || !probe.models.length) return 'unavailable';
   return probe.models.some(({ id }) => id === spec.model) ? 'listed' : 'missing';
@@ -252,7 +281,7 @@ async function diagnoseModelRejection(error, { runner, spec, cwd, signal, deadli
   if (error?.code !== AGY_INVALID_MODEL_SELECTION && !isAgyInvalidModelSelection(error?.agyDetail)) return error;
   signal?.throwIfAborted();
   if (!spec.model) return Object.assign(error, { code: AGY_INVALID_MODEL_SELECTION });
-  const modelCatalog = await lookupRejectedModel({ runner, spec, cwd, signal, deadline });
+  const modelCatalog = await lookupRejectedModel({ runner, spec, cwd, signal, deadline, language });
   return Object.assign(new Error(rejectionMessage(modelCatalog, language), { cause: error }), {
     code: AGY_INVALID_MODEL_SELECTION, modelFailure: true, modelCatalog,
   });
@@ -275,10 +304,12 @@ export function createAgyCompleteAdapter(agyConfig, {
 
   return Object.assign(async function agyComplete(system, prompt, execution = {}) {
     if (hasVisualPayload(execution)) {
-      const message = language === 'en'
-        ? 'Antigravity CLI does not support image input; switch to an OpenAI-compatible vision model or text mode.'
-        : 'Antigravity CLI 暂不支持图片输入，请改用支持视觉的 OpenAI 兼容模型或切换纯文字模式。';
-      throw Object.assign(new Error(message), { code: 'VISION_UNSUPPORTED', modelFailure: true });
+      throw localizedAgyError(
+        'Antigravity CLI 暂不支持图片输入，请改用支持视觉的 OpenAI 兼容模型或切换纯文字模式。',
+        'Antigravity CLI does not support image input; switch to an OpenAI-compatible vision model or text mode.',
+        language,
+        { code: 'VISION_UNSUPPORTED' },
+      );
     }
     const call = planAgyCall({ ...agyConfig, executablePath }, { system, prompt, execution, timeoutMs });
     const deadline = call.spec.timeoutMs > 0 ? performance.now() + call.spec.timeoutMs : Infinity;
@@ -286,8 +317,8 @@ export function createAgyCompleteAdapter(agyConfig, {
     const settle = async (run, cwd) => {
       result = run;
       try {
-        assertAgyRunOk(run, execution, call.spec.timeoutMs);
-        const parsed = parseAgyRun(run, (usage) => report?.(usage, execution));
+        assertAgyRunOk(run, execution, call.spec.timeoutMs, language);
+        const parsed = parseAgyRun(run, (usage) => report?.(usage, execution), { language, timeoutMs: call.spec.timeoutMs });
         report?.(parsed.usage, execution);
         return parsed.text;
       } catch (error) {

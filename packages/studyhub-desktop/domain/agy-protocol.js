@@ -103,12 +103,14 @@ export function mapAgyUsageToBuckets(raw) {
 }
 
 /**
- * @param {string} message
+ * @param {string} zh
+ * @param {string} en
+ * @param {boolean} isEn
  * @param {string} [code]
  * @returns {Error & { modelFailure: boolean, code?: string }}
  */
-function agyFailure(message, code = '') {
-  return Object.assign(new Error(message), { modelFailure: true, ...(code ? { code } : {}) });
+function localizedAgyFailure(zh, en, isEn, code = '') {
+  return Object.assign(new Error(isEn ? en : zh), { modelFailure: true, ...(code ? { code } : {}) });
 }
 
 /** @param {string} [detail] */
@@ -118,38 +120,61 @@ export function isAgyInvalidModelSelection(detail = '') {
 
 /**
  * @param {Record<string, unknown>} data
+ * @param {boolean} isEn
  */
-function assertAgySuccessStatus(data) {
+function assertAgySuccessStatus(data, isEn) {
   const status = String(data.status || '').toUpperCase();
   if (status === 'ERROR') {
     const rawErr = typeof data.error === 'string' ? data.error.trim() : '';
-    throw Object.assign(agyFailure(`Antigravity CLI 执行失败：${rawErr || '未知错误'}`), { agyDetail: rawErr });
+    const err = localizedAgyFailure(
+      `Antigravity CLI 执行失败：${rawErr || '未知错误'}`,
+      `Antigravity CLI failed: ${rawErr || 'unknown error'}`,
+      isEn,
+    );
+    throw Object.assign(err, { agyDetail: rawErr });
   }
   if (status !== 'SUCCESS') {
-    throw agyFailure(`Antigravity CLI 返回了未知状态：${status || '空'}`);
+    throw localizedAgyFailure(
+      `Antigravity CLI 返回了未知状态：${status || '空'}`,
+      `Antigravity CLI returned unknown status: ${status || 'empty'}`,
+      isEn,
+    );
   }
 }
 
 /**
  * Parse a single `agy` JSON result object (shared by `--output-format json` and `stream-json` `result` event).
  * @param {unknown} payload
+ * @param {{ language?: 'zh' | 'en' }} [options]
  * @returns {{ text: string, usage: UsageBuckets | null, conversationId: string, durationSeconds: number | null }}
  */
-export function parseAgyJsonResult(payload) {
+export function parseAgyJsonResult(payload, options = {}) {
+  const isEn = options.language === 'en';
   if (!payload || typeof payload !== 'object') {
-    throw agyFailure('Antigravity CLI 返回了无效的 JSON 结果');
+    throw localizedAgyFailure(
+      'Antigravity CLI 返回了无效的 JSON 结果',
+      'Antigravity CLI returned an invalid JSON result',
+      isEn,
+    );
   }
   const data = /** @type {Record<string, unknown>} */ (payload);
   const usage = mapAgyUsageToBuckets(data.usage);
   // A result that failed, or came back empty, may still say what it was billed: the failure carries it for the caller to record.
   const billed = (/** @type {Error} */ error) => Object.assign(error, usage ? { usage } : {});
   try {
-    assertAgySuccessStatus(data);
+    assertAgySuccessStatus(data, isEn);
   } catch (error) {
     throw billed(/** @type {Error} */ (error));
   }
   const text = typeof data.response === 'string' ? data.response : '';
-  if (!text.trim()) throw billed(agyFailure('Antigravity CLI 没有返回文字', 'EMPTY_RESPONSE'));
+  if (!text.trim()) {
+    throw billed(localizedAgyFailure(
+      'Antigravity CLI 没有返回文字',
+      'Antigravity CLI returned no text',
+      isEn,
+      'EMPTY_RESPONSE',
+    ));
+  }
   const durationSeconds = typeof data.duration_seconds === 'number' && Number.isFinite(data.duration_seconds)
     ? data.duration_seconds
     : null;
@@ -215,27 +240,23 @@ export function parseAgyStreamLine(rawLine) {
 /**
  * Try parsing stdout as a single `--output-format json` payload.
  * @param {string} trimmed
+ * @param {{ language?: 'zh' | 'en' }} [options]
  * @returns {{ text: string, usage: UsageBuckets | null, conversationId: string, durationSeconds: number | null } | null}
  */
-function tryParseSingleAgyJson(trimmed) {
+function tryParseSingleAgyJson(trimmed, options = {}) {
   let single;
   try {
     single = JSON.parse(trimmed);
   } catch {
     return null;
   }
-  return single && typeof single === 'object' && 'status' in single ? parseAgyJsonResult(single) : null;
+  return single && typeof single === 'object' && 'status' in single ? parseAgyJsonResult(single, options) : null;
 }
 
 /**
- * Parse complete stdout from either `stream-json` (NDJSON) or single `--output-format json`.
- * @param {string} rawOutput
- * @returns {{ text: string, usage: UsageBuckets | null, conversationId: string, durationSeconds: number | null }}
+ * @param {string} trimmed
  */
-export function parseAgyStreamOutput(rawOutput) {
-  const trimmed = String(rawOutput ?? '').trim();
-  if (!trimmed) throw agyFailure('Antigravity CLI 没有返回输出');
-
+function collectAgyStreamEvents(trimmed) {
   let lastResult = null;
   let lastUsage = null;
   const deltas = [];
@@ -246,16 +267,40 @@ export function parseAgyStreamOutput(rawOutput) {
     if (item.textDelta) deltas.push(item.textDelta);
     if (item.usage) lastUsage = item.usage;
   }
+  return { lastResult, lastUsage, deltas };
+}
 
-  if (lastResult) return parseAgyJsonResult(lastResult);
-  const single = tryParseSingleAgyJson(trimmed);
+/**
+ * Parse complete stdout from either `stream-json` (NDJSON) or single `--output-format json`.
+ * @param {string} rawOutput
+ * @param {{ language?: 'zh' | 'en' }} [options]
+ * @returns {{ text: string, usage: UsageBuckets | null, conversationId: string, durationSeconds: number | null }}
+ */
+export function parseAgyStreamOutput(rawOutput, options = {}) {
+  const isEn = options.language === 'en';
+  const trimmed = String(rawOutput ?? '').trim();
+  if (!trimmed) {
+    throw localizedAgyFailure(
+      'Antigravity CLI 没有返回输出',
+      'Antigravity CLI returned no output',
+      isEn,
+    );
+  }
+
+  const { lastResult, lastUsage, deltas } = collectAgyStreamEvents(trimmed);
+  if (lastResult) return parseAgyJsonResult(lastResult, options);
+  const single = tryParseSingleAgyJson(trimmed, options);
   if (single) return single;
 
   const joined = deltas.join('');
   if (joined.trim()) {
     return { text: joined, usage: lastUsage, conversationId: '', durationSeconds: null };
   }
-  throw agyFailure('无法解析 Antigravity CLI 输出');
+  throw localizedAgyFailure(
+    '无法解析 Antigravity CLI 输出',
+    'Could not parse Antigravity CLI output',
+    isEn,
+  );
 }
 
 /** @param {string} id @param {string} [name] */
