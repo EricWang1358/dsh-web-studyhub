@@ -318,10 +318,10 @@ test('#1678: at 420×860 and 界面大小 150% the short grade row stays in reac
     for (const grade of reach.grades) assert.ok(grade.hit && grade.top >= reach.barBottom && grade.bottom <= reach.vh, `${tag}: grade ${grade.grade} is wholly in the window (${JSON.stringify(reach)})`);
     const row = await assertRowPaint(page, tag);
     assert.ok(row.height <= row.vh / 5, `${tag}: the short grade row covers at most a fifth of the window (${JSON.stringify(row)})`);
-    // #1969 compacted the 420px card header to 2 rows so 420×860 now fits unstuck; shrink to 420×780 to still enforce the #1678 stuck-row contract.
-    await page.setViewportSize({ width: 420, height: 780 });
+    // #1969 + #1975 compacted the 420px card header into a 2-column grid so 420×860 and 420×780 now fit unstuck (rowBottom ~732px); shrink to 420×720 to still enforce the #1678 stuck-row contract.
+    await page.setViewportSize({ width: 420, height: 720 });
     await settledGrades(page);
-    const stuckTag = '150% 420×780';
+    const stuckTag = '150% 420×720';
     const stuckReach = await gradeReach(page);
     assert.equal(stuckReach.grades.length, 6, `${stuckTag}: six grade buttons`);
     for (const grade of stuckReach.grades) assert.ok(grade.hit && grade.top >= stuckReach.barBottom && grade.bottom <= stuckReach.vh, `${stuckTag}: grade ${grade.grade} is wholly in the window (${JSON.stringify(stuckReach)})`);

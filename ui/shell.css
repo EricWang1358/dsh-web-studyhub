@@ -203,6 +203,7 @@
       min-width: 4em;
       max-width: 50%;
       flex-shrink: 0;
+      overflow: hidden;
     }
     .crumb {
       color: var(--text-muted);
@@ -230,6 +231,7 @@
       background: transparent;
       color: var(--text-dim);
       font-weight: var(--fw-regular);
+      overflow: hidden;
     }
     .environment-status[data-state="connected"]:hover:not(:disabled):not([aria-disabled="true"]),
     .environment-status[data-state="connected"]:focus-visible {
@@ -325,6 +327,15 @@
       }
     }
   }
+  /* At 768px tablet portrait the fixed 212px sidebar leaves main at ~556px (while 860px desktop keeps main at ~648px): drop the secondary model label on narrow main so the capsule stays whole inside the topbar (#1975). */
+  @container main (max-width: 600px) {
+    :where(.study-app, .study-seat) {
+      .environment-status__model { display: none; }
+      .topbar:has(:is(.practice-return-anchor, .topbar-return-slot:not(:empty))) :is(.environment-status__label, .environment-status__arrow) {
+        display: none;
+      }
+    }
+  }
   /* The compact dot still opens the capsule's details and keeps its accessible name. */
   @container study (max-width: 340px) {
     :where(.study-app, .study-seat) {
@@ -341,6 +352,7 @@
       margin-inline-start: auto;
       padding-inline-start: var(--space-3);
     }
+    .top-right > :not(.environment-status-anchor) { flex-shrink: 0; }
     .inbox {
       position: relative;
     }
@@ -426,6 +438,12 @@
       .page h1 {
         font-size: var(--fs-2xl);
       }
+    }
+  }
+  @container study (max-width: 520px) {
+    :where(.study-app, .study-seat) {
+      .crumbs { max-width: 38%; flex-shrink: 1; }
+      .environment-status { gap: var(--space-1-5); padding-inline: var(--space-2); }
     }
   }
   :where(.study-app, .study-seat) {
