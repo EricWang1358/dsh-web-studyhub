@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createUsageFrequency, usageFrequencyPath, USAGE_LIMITS, localDay, validKey } from '../lib/usage-frequency.js';
 import { StudyService } from '../lib/service.js';
+import { steadyMinute } from './helpers/steady-minute.mjs';
 
 /* The usage frequency record (Settings › Advanced › Usage frequency record): a local, opt-in count of how often each control is used.
    Storage side: <DSH home>/study/usage-frequency.json, written atomically, bounded, never in the library, nothing at all while it is off. */
@@ -194,7 +195,8 @@ test('the file is not in the library: a service export, backup and snapshot know
   await withHome(t);
   const root = await mkdtemp(join(tmpdir(), 'study-usage-lib-'));
   const service = new StudyService(root);
-  t.after(async () => { service.dispose(); await rm(root, { recursive: true, force: true }); });
+  t.after(async () => { await service.dispose(); await rm(root, { recursive: true, force: true, maxRetries: 3 }); });
+  steadyMinute(t);
   const before = await service.call('snapshot');
   await service.call('usage.frequency.set', { enabled: true });
   await service.call('usage.frequency.record', { records: [{ key: 'nav.library', area: 'library', day: localDay(Date.now()), n: 5 }] });

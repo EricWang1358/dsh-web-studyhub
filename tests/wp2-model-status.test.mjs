@@ -4,6 +4,8 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { modelStatus, createHostHandler } from '../lib/host.js';
+import { fingerprintDiff } from './helpers/fingerprint-diff.mjs';
+import { steadyMinute } from './helpers/steady-minute.mjs';
 
 const DEEPSEEK = { provider: 'deepseek-official', model: 'deepseek-v4-flash' };
 const SILICONFLOW = { provider: 'siliconflow', model: 'Qwen/Qwen2.5-7B-Instruct' };
@@ -123,6 +125,7 @@ test('binding.get and the panel snapshot carry the model contract and keep model
   // binding.model stays the custom model id that Settings saves back through binding.set.
   assert.equal(bound.model, '');
   assert.deepEqual(bound.modelStatus, { ready: false, reason: 'no-credential', label: 'DeepSeek · deepseek-v4-flash', provider: 'deepseek-official', model: 'deepseek-v4-flash' });
+  steadyMinute(t);
   const blocked = await run('snapshot');
   assert.equal(blocked.modelReady, false, 'Generate must not be offered for a route without a key');
   // The conversation's own route rides along as `session` (what 「跟随当前会话」 follows).
@@ -132,7 +135,8 @@ test('binding.get and the panel snapshot carry the model contract and keep model
   assert.equal(ready.unchanged, undefined, 'a newly stored key must refresh an otherwise unchanged library');
   assert.equal(ready.modelReady, true);
   assert.deepEqual(ready.model, { ...bound.modelStatus, ready: true, reason: 'ok', session: { ...DEEPSEEK, reasoningEffort: null } });
-  assert.equal((await run('snapshot', { since: ready.fingerprint })).unchanged, true);
+  const again = await run('snapshot', { since: ready.fingerprint });
+  assert.equal(again.unchanged, true, fingerprintDiff(ready.fingerprint, again.fingerprint));
 });
 
 test('a snapshot without a model capability is never reported ready', async t => {
