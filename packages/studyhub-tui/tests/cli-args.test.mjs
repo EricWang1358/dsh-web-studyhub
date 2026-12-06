@@ -1175,17 +1175,19 @@ describe('cross-platform audit (src/**/*.ts(x) & bin/*.mjs)', () => {
       args: ['--version'],
     });
 
-    // 2. desktop-deps.ts loadDesktopDeps() dynamically imports all 12 desktop modules from a STUDYHUB_DESKTOP_ROOT containing '#' and spaces.
+    // 2. desktop-deps.ts loadDesktopDeps() dynamically imports all 14 desktop modules from a STUDYHUB_DESKTOP_ROOT containing '#' and spaces.
     const fakeDesktop = join(sandbox, 'desktop #2 space');
     const stubModules = {
       'package.json': '{"type":"module"}\n',
       'application/desktop-host.js': "export const createDesktopHost = () => 'STUB_HOST_OK';\n",
       'application/provider-discovery.js': 'export const createProviderDiscovery = () => ({});\nexport const localizeProviders = () => [];\n',
+      'application/retrieval-runtime.js': 'export const createRetrievalRuntime = () => ({ dispose: async () => {} });\n',
       'adapters/cli/agy-adapter.mjs': 'export const createAgyCompleteAdapter = () => undefined;\nexport const probeAgyModels = async () => [];\nexport const probeCliVersion = async () => null;\n',
       'adapters/cli/codex-adapter.mjs': 'export const createCodexCompleteAdapter = () => undefined;\nexport const probeCodexAuth = async () => ({});\nexport const probeCodexModels = async () => [];\n',
       'adapters/cli/candidate-paths.mjs': 'export const listCandidatePaths = async () => [];\n',
       'adapters/cli/process-runner.mjs': 'export const createProcessRunner = () => ({});\nexport const spawnDetached = () => {};\n',
       'adapters/http/openai-adapter.mjs': 'export const createOpenAiCompleteAdapter = () => undefined;\n',
+      'adapters/retrieval/runtime-ports.mjs': 'export const createRetrievalRuntimePorts = () => ({});\n',
       'adapters/runtime/job-executor.mjs': 'export const createInProcessJobExecutor = () => ({});\n',
       'adapters/storage/config-store.mjs': 'export const createConfigStore = () => ({});\n',
       'adapters/storage/library-watcher.mjs': 'export const createDesktopLibraryEvents = () => ({});\n',
@@ -1203,19 +1205,12 @@ describe('cross-platform audit (src/**/*.ts(x) & bin/*.mjs)', () => {
     const depsRun = await execFileAsync(
       process.execPath,
       [
-        '--import',
-        tsxLoaderUrl,
-        '--input-type=module',
-        '-e',
+        '--import', tsxLoaderUrl, '--input-type=module', '-e',
         'const mod = await import(process.env.TEST_DESKTOP_DEPS_URL); const deps = await mod.loadDesktopDeps(); console.log(JSON.stringify({ desktopRoot: deps.desktopRoot, frozen: Object.isFrozen(deps), host: deps.createDesktopHost(), presets: deps.OPENAI_PRESETS.length }));',
       ],
       {
         cwd: pkgRoot,
-        env: {
-          ...process.env,
-          STUDYHUB_DESKTOP_ROOT: fakeDesktop,
-          TEST_DESKTOP_DEPS_URL: desktopDepsUrl,
-        },
+        env: { ...process.env, STUDYHUB_DESKTOP_ROOT: fakeDesktop, TEST_DESKTOP_DEPS_URL: desktopDepsUrl },
         timeout: 15_000,
       },
     );

@@ -177,9 +177,26 @@ export interface ProviderDiscoveryPorts {
   ttlMs?: number;
 }
 
+export interface RetrievalRuntime {
+  dispose(): Promise<void>;
+  isRunning?(): boolean;
+  [k: string]: unknown;
+}
+
+export interface RetrievalRuntimePortsOptions {
+  env?: Record<string, string | undefined>;
+  platform?: NodeJS.Platform;
+  home?: string;
+  dshHome?: string;
+  runner?: ProcessRunner;
+  [k: string]: unknown;
+}
+
 export interface DesktopDeps {
   desktopRoot: string;
   createDesktopHost(deps: CreateDesktopHostDeps): Promise<DesktopHost>;
+  createRetrievalRuntime?: (ports: unknown) => RetrievalRuntime;
+  createRetrievalRuntimePorts?: (opts?: RetrievalRuntimePortsOptions) => unknown;
   createProviderDiscovery(ports: ProviderDiscoveryPorts): ProviderDiscovery;
   localizeProviders(providers: ProbeResult[], language?: string): ProbeResult[];
   createAgyCompleteAdapter(config: unknown, opts: { runner: ProcessRunner; timeoutMs?: number; language?: 'zh' | 'en' }): CompleteFn | undefined;
@@ -239,7 +256,7 @@ export function loadDesktopDeps(): Promise<DesktopDeps> {
   cached ||= (async () => {
     const root = resolveDesktopRoot();
     const load = (rel: string): Promise<Module> => import(pathToFileURL(join(root, rel)).href) as Promise<Module>;
-    const [hostMod, discoveryMod, agyMod, codexMod, candidatesMod, runnerMod, openaiMod, jobsMod, storeMod, watcherMod, policyMod, shimMod] =
+    const [hostMod, discoveryMod, agyMod, codexMod, candidatesMod, runnerMod, openaiMod, jobsMod, storeMod, watcherMod, policyMod, shimMod, retrievalMod, retrievalPortsMod] =
       await Promise.all([
         load('application/desktop-host.js'),
         load('application/provider-discovery.js'),
@@ -253,10 +270,14 @@ export function loadDesktopDeps(): Promise<DesktopDeps> {
         load('adapters/storage/library-watcher.mjs'),
         load('domain/config-policy.js'),
         load('domain/shim-parser.js'),
+        load('application/retrieval-runtime.js'),
+        load('adapters/retrieval/runtime-ports.mjs'),
       ]);
     const deps = {
       desktopRoot: root,
       createDesktopHost: hostMod.createDesktopHost,
+      createRetrievalRuntime: retrievalMod.createRetrievalRuntime,
+      createRetrievalRuntimePorts: retrievalPortsMod.createRetrievalRuntimePorts,
       createProviderDiscovery: discoveryMod.createProviderDiscovery,
       localizeProviders: discoveryMod.localizeProviders,
       createAgyCompleteAdapter: agyMod.createAgyCompleteAdapter,
