@@ -1,8 +1,8 @@
 # 奢侈图片识别模式（Luxury Multimodal Recognition Mode）科研调研、算法实验、UX 交互与架构前置重构计划
 
 > **状态**：纯设计方案已收敛定稿，待 owner 批准进入下周施工（2026-12-06）。**零产品代码与业务测试改动**。
-> **关联设计方案 Issue**：`#2177`（含 10 轮跨部门对抗迭代 + 红队 100 分独立量化盲审 **94.5 / 100 PASS**，全部 5 个子项得分率 93.3%–96.0%，0 未决 Blocker）。
-> **代码基线**：`origin/main` @ `df853c824`（`perf: optimize first-load critical path (#2000) (#2176)`）。
+> **关联设计方案 Issue**：`#2177`（`PR #2185` 初始入库基线为 Rounds 1–10 红队独立盲审 **94.5 / 100**；本修订版经 Rounds 11–14 定向硬证据精修升级，最新红队独立核定分数与逐轮明细见 `#2177` 评论区）。
+> **代码基线**：`origin/main` @ `2aa970b13`（在 `df853c824` 基础上已合入 `#2178`、`#2182`、`#2183`、`#2184`、`#2185`、`#2188`、`#2189`、`#2191`：含 `lib/store.js` fail-closed 恢复点保护、`verify.yml` fast-route 护栏及 `atomic-json` 损坏文件 fail-closed 标准）。
 
 ---
 
@@ -13,8 +13,8 @@
 本计划遵循 **「市场与开源调研 → 全链路源码测绘 → 双轨解耦架构 → 算法实验与调参体系 → Runtime 前置重构 → UX 全链路与三端交互 → 反石山/安全隐私与极端失效演练 → 下周分阶段 PR 蓝图」** 的科研立项闭环，严守三条工程红线：
 
 1. **默认模式零回退红线**：现有「极速文字（默认）」保持 **0 额外模型调用、0 额外费用、0 延迟回退、0 首屏 JS 增量、0 `page.text` 字节变化**，并通过统一策略层无损兼容既有 `#2080` 纯图 PPTX 兜底通道（`[C31]`）。
-2. **反石山与 CI 护栏红线**：严禁向 `lib/generation.js` (1186L)、`lib/batch.js` (880L)、`lib/store.js` (982L)、`lib/converted-document.js` (653L)、`lib/contexts/materials/operations.js` (789L) 及 Web/TUI 巨型视图塞入 `if (mode === 'luxury')` 分支；严格遵守 `tests/lib-top-level.test.mjs`（`MAX_TOP_LEVEL_LIB_FILES === 422`，零新增 `lib/*.js` 顶层文件）、`tests/architecture-boundaries.test.mjs`（`lib/jobs/**` 12 文件 `KERNEL_REACHES` 白名单）及零原生 C++ 图像依赖（拒绝 `sharp` / `@napi-rs/canvas`）。
-3. **版本回滚与安全红线（`[C38]`/`[C22]`）**：不抬升 `lib/store.js` `LATEST_VERSION = 5`、不破坏 `RUNTIME_CONTRACT_VERSION = 2` 与 `USAGE_FEATURES` 封闭白名单、不污染 `backup.attachments`，确保开启奢侈模式后回滚到 `v5.6.5` 零崩溃、零坏卡。
+2. **反石山与 CI 护栏红线**：严禁向 `lib/generation.js` (1186L)、`lib/batch.js` (880L)、`lib/store.js` (983L)、`lib/converted-document.js` (653L)、`lib/contexts/materials/operations.js` (789L) 及 Web/TUI 巨型视图塞入 `if (mode === 'luxury')` 分支；严格遵守 `tests/lib-top-level.test.mjs`（`MAX_TOP_LEVEL_LIB_FILES === 422`，零新增 `lib/*.js` 顶层文件）、`tests/architecture-boundaries.test.mjs`（`lib/jobs/**` 12 文件 `KERNEL_REACHES` 白名单）及零原生 C++ 图像依赖（拒绝 `sharp` / `@napi-rs/canvas`）。
+3. **版本回滚与安全红线（`[C38]`/`[C22]`）**：不抬升 `lib/store.js` `LATEST_VERSION = 5`、不破坏 `RUNTIME_CONTRACT_VERSION = 2` 与 `USAGE_FEATURES` 封闭白名单、不向 `backup` 顶层或 `portableMaterials.attachments` 泄漏新字段（配图嵌套于 `portableMaterials.figureAttachments`），确保开启奢侈模式后回滚到 `v5.6.5` 零崩溃、零坏卡、零 `study-workspace.json` 污染。
 
 ---
 
@@ -34,25 +34,27 @@
 
 | 维度 | 最终收敛决策 | 关键依据 |
 |---|---|---|
-| **模式边界** | `settings.generation.visionMode: 'default' \| 'luxury' \| 'off'`（默认 `'default'`，配合 `visionScope: 'core' \| 'all'`、`visionModel: ''`） | `'default'` 零增量并兼容 `#2080` 纯图 PPTX 兜底；`'off'` 供用户显式退回纯文字保证绝对 0 视觉调用；独立急停开关 `STUDYHUB_DISABLE_LUXURY_VISION=1`（不绑 `lib/experimental.js`） |
-| **取图梯队** | ① 转换器原生裁图（MinerU/Docling/Marker/OOXML）→ ② Web/Desktop WebView 复用 `ui/document-preview/peek/page-image.js` → ③ Headless Node/TUI 提取 PDF XObject 或探测外部 CLI + 诚实 `unrenderable` 降级 | 保持 `package.json` 零原生 C++ 图像依赖，规避纯 Node 无 Canvas 与跨平台打包失败（`[C03]`/`[C44]`） |
+| **模式边界** | `settings.generation.visionMode: 'default' \| 'luxury' \| 'off'`（默认 `'default'`，配合 `visionScope: 'core' \| 'all'`、`visionModel: ''`） | `'default'` 零增量并兼容 `#2080` 纯图 PPTX 兜底；`'off'` 供用户显式退回纯文字保证绝对 0 视觉调用；独立急停开关 `STUDYHUB_DISABLE_LUXURY_VISION=1` 位于 `lib/vision/vision-flag.js`（不绑 `lib/experimental.js` 与 `lib/runtime-config.js`，守住 `lib/*.js === 422`） |
+| **取图梯队** | ① 转换器原生裁图（MinerU/Docling/Marker/OOXML，`>40 MiB` 外部 OOXML 走 `fd.read` 尾部 EOCD 单条目流式解压）→ ② Web/Desktop WebView 复用 `ui/document-preview/peek/page-image.js` → ③ Headless Node/TUI 提取 PDF XObject 或探测外部 CLI + 诚实 `unrenderable` 降级 | 保持 `package.json` 零原生 C++ 图像依赖，规避纯 Node 无 Canvas、`lib/office/zip.js:36` 整包内存限制与跨平台打包失败（`[C03]`/`[C44]`） |
 | **核心表征** | **`Exp-C` 混合双阶段（Archetype-Typed Visual IR v1 + 复杂/空间图按需二次附原图）**，经 Phase 0.5 离线消融验证 | 5 类原型分型（图论→Mermaid 子集、曲线→`chart_plot`、表格→Markdown、公式→LaTeX、空间原理图→部件关系+强制附原图），较 `Exp-A` 预期省 ≥35% 归一化 Token 且显著压低视觉幻觉 |
-| **存储与回滚** | `lib/store.js` `study-collections/v1` 分片集合 `state.visualIr` + 已有 `Source` 文本/ID 永不改写 + `skippedPages` 补建真实最小 `Source` + 独立备份键 `backup.figureAttachments` | 彻底废除 `#2080` `-vis<hash>` revision 抖动，消除与 `refuseMovedOutline`/`inputHolds` 冲突，保障 `v5.6.5` 回滚零崩溃（`[C38]`） |
+| **存储与回滚** | `lib/store.js` `study-collections/v1` 分片集合 `state.visualIr`（主键 `vir_p<0001>_<sha256_16>` 避开 `store.js:215` 48 字符截断碰撞、`snapshot` 排除全量 `visualIr`）+ 已有 `Source` 只读 + `skippedPages` 补建最小 `Source` + 嵌套备份 **`portableMaterials.figureAttachments`** + `lib/atomic-json.js` fail-closed | 彻底废除 `#2080` `-vis<hash>` revision 抖动，消除与 `refuseMovedOutline`/`inputHolds` 冲突，保障 `v5.6.5` `operations.js:686` 完整剥离无泄漏、零崩溃（`[C38]`） |
 | **引文与质检** | `card.citations[0]` 恒指真实 `source.text` 逐字片段；唯一视觉字段 `card.figureRefs[]` 含 `irDigest`/`regionBbox`/`highlightPath`；可组合 `lib/vision/visual-card-checks.js` + 复用审题批次的两级 Visual Self-Check | 兼容 `createPlacer`/`quote-match`/`publication.js`/`learnerContextIssues` 及旧版编辑重发布；HITL 修改不坏旧卡且精准提示过期 |
-| **Runtime 前置** | 先修 Desktop 三适配器与 `lib/runtime/models.js:28-33` 提示词毒化；网关注入 `budgetGuard`/`vision` 车道（守住 `KERNEL_REACHES`）；新建 `lib/vision/vision-pool.js`（槽位 + 16 MiB 在途字节双控）与 `DSH_HOME` 512 MiB LRU 缓存 | 消除 Desktop/TUI 100% 视觉失效、百图 OOM 与 429 风暴 |
-| **UX 与三端** | 导入 0 阻塞；`Generate.jsx` 仅含图时展示极简双档 + `<5 ms` 零解码预检；`TaskConsole` 1 Hz 实时流 + `failedItems` 独立重试 + `degradeToText`；错题本 `+8%` 柔化高亮回指；TUI 12 行确定性边表 + `[V]`/`[O]` + SSH 路径回退 | 严守 Quiet Product（`[C07]`/`[C08]`/`[C27]`/`[C53]`）与首屏 `deferredView` 0 字节增量 |
+| **Runtime 前置** | 先修 Desktop 三适配器与 `lib/runtime/models.js:28-35`（`prepared` 接 `request` 根除提示词毒化）；网关统一判 `images \|\| contentParts` 并注入 `budgetGuard`/`vision` 车道（守住 `KERNEL_REACHES`）；`job.detail.vision` 经 `attempt-context.js:26-30` `context.present` 发布；新建 `lib/vision/vision-pool.js`（槽位 + 16 MiB 在途字节双控）与 `DSH_HOME` 512 MiB LRU 缓存 | 消除 Desktop/TUI 100% 视觉失效、百图 OOM 与 429 风暴，严守 Desktop DDD 边界（`tests/desktop-architecture-boundaries.test.mjs`） |
+| **UX 与三端** | 导入 0 阻塞；`Generate.jsx` 仅含图时展示极简双档 + `<5 ms` 零解码预检；`TaskBody.jsx`/`TaskConsole` 1 Hz 实时流 + `failedItems` 独立重试 + `degradeToText`；错题本 `+8%` 柔化高亮 + `var(--pdf-page)` 暗色浅底 + `refCount` LRU 防裂图；TUI 12 行确定性边表 + 无冲突键位 `[V]`/`[I]`/`[g]`/`[r]`（保 `DocumentReader.tsx:586` `'O'` 大纲键）+ SSH 路径回退 | 严守 Quiet Product（`[C07]`/`[C08]`/`[C27]`/`[C53]`）、`@layer study.features` 级联层护栏与首屏 `DAILY` 闭包 0 字节增量 |
 
 ---
 
-## 4. 红队独立量化盲审结果（`#2177` Gate Record）
+## 4. 红队独立量化盲审基线与 98+ 精修追踪（`#2177` Gate Record）
 
-| 评审维度 | 满分 | 得分 | 得分率 | 门禁要求 | 状态 |
-|---|---:|---:|---:|---|---|
-| 1. 市场/开源调研实证深度 | 15.0 | **14.0** | 93.3% | ≥ 85%（≥12.75） | PASS |
-| 2. 算法部实验与调参可执行性 | 20.0 | **19.0** | 95.0% | ≥ 85%（≥17.00） | PASS |
-| 3. UX 部全链路与三端交互完备度 | 25.0 | **23.5** | 94.0% | ≥ 85%（≥21.25） | PASS |
-| 4. 反石山架构与 Runtime 前置重构严谨度 | 25.0 | **24.0** | 96.0% | ≥ 85%（≥21.25） | PASS |
-| 5. 下周可施工蓝图与极端风险护栏 | 15.0 | **14.0** | 93.3% | ≥ 85%（≥12.75） | PASS |
-| **合计** | **100.0** | **94.5** | **94.5%** | **> 90 且 0 Blocker** | **PASS** |
+下表记录 `PR #2185`（`origin/main` @ `df853c824`）初始入库基线分；后续 Rounds 11–14 围绕最新 `origin/main`（`2aa970b13`）源码实证、多模态网关硬参数、确定性算法算子、三端无冲突状态机/无障碍/CSS 级联层、分片与回滚防漏契约及 10-PR 行为测试蓝图进行的全部定向精修与最终 98+ 独立盲审核定分，统一以 `#2177` 红队终审评论为准（文档自身不自评打分）。
 
-> 终审中红队指出的全部 8 项非阻塞打磨要点（清除早期草案路径名、补齐国内 OpenAI 兼容网关单图/多图上限、补齐 Phase 0.5 无头 Chromium 信号夹具、补齐 M2 确定性节点匈牙利对齐、补齐 `materials.selection.ask`/`PageAsk.jsx` 缓存复用、补齐暗色模式透明图浅底衬垫与 `forced-colors`、补齐 `source.remove` 孤立图 GC 与 `figure.rerun` 单飞去重、补齐 `PageRasterPort` 分片与用户文档同步）已全部合入上述 5 份子文档。
+| 评审维度 | 满分 | `PR #2185` 基线分 | 基线得分率 | 98+ 精修门禁要求 |
+|---|---:|---:|---:|---|
+| 1. 市场/开源调研实证深度 | 15.0 | **14.0** | 93.3% | ≥ 95%（≥ 14.5） |
+| 2. 算法部实验与调参可执行性 | 20.0 | **19.0** | 95.0% | ≥ 95%（≥ 19.0） |
+| 3. UX 部全链路与三端交互完备度 | 25.0 | **23.5** | 94.0% | ≥ 95%（≥ 24.0） |
+| 4. 反石山架构与 Runtime 前置重构严谨度 | 25.0 | **24.0** | 96.0% | ≥ 95%（≥ 24.0） |
+| 5. 下周可施工蓝图与极端风险护栏 | 15.0 | **14.0** | 93.3% | ≥ 95%（≥ 14.5） |
+| **合计** | **100.0** | **94.5** | **94.5%** | **总分 ≥ 98.0 且 5 项全 ≥ 95%、0 Blocker** |
+
+> 全部 6 份文档（主索引 + `01~05`）的跨模块 Schema（`VisualIrPageV1`/`VisualIrFigureV1`/`CardFigureRefV1`/`NormalizedBbox`/`VisionArchetype`）、TUI 键位、CSS Token/级联层、分片键与 `portableMaterials.figureAttachments` 备份回滚协议及根级 `tests/*.test.mjs` 测试落点已完成全局对齐。
