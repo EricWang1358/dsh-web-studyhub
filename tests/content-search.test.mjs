@@ -1015,7 +1015,7 @@ test('total search elapsed time stays bounded by budgetMs across all 4 slow doma
   const root = await mkdtemp(join(tmpdir(), 'study-budget-bound-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   await mkdir(join(root, 'course-books', 'Physics'), { recursive: true });
-  for (let i = 0; i < 20; i += 1) {
+  for (let i = 0; i < 40; i += 1) {
     await writeFile(
       join(root, 'course-books', 'Physics', `ch${String(i).padStart(2, '0')}.md`),
       `# Chapter ${i}\n\n${i === 0 ? 'BoundToken book hit.' : 'Unrelated book text.'}`,
@@ -1030,7 +1030,7 @@ test('total search elapsed time stays bounded by budgetMs across all 4 slow doma
         id: 'd-slow',
         title: 'Slow Deck',
         course: 'Physics',
-        cards: Array.from({ length: 30 }, (_, i) => ({
+        cards: Array.from({ length: 60 }, (_, i) => ({
           id: `c-${i}`,
           kind: 'flashcard',
           topic: i === 0 ? 'BoundToken' : `Other ${i}`,
@@ -1039,14 +1039,14 @@ test('total search elapsed time stays bounded by budgetMs across all 4 slow doma
         })),
       },
     ],
-    notes: Array.from({ length: 30 }, (_, i) => ({
+    notes: Array.from({ length: 60 }, (_, i) => ({
       id: `n-${i}`,
       title: i === 0 ? 'BoundToken' : `Note ${i}`,
       cards: [],
       markdown: i === 0 ? 'BoundToken note hit.' : `Filler note ${i}`,
       status: 'draft',
     })),
-    sources: Array.from({ length: 30 }, (_, i) => ({
+    sources: Array.from({ length: 60 }, (_, i) => ({
       id: `s-${i}`,
       title: i === 0 ? 'BoundToken' : `Source ${i}`,
       courses: ['Physics'],
@@ -1056,13 +1056,13 @@ test('total search elapsed time stays bounded by budgetMs across all 4 slow doma
 
   let startedAt = null;
   let clock = 0;
-  const step = 10;
+  const step = 2;
   const now = () => {
     clock += step;
     if (startedAt === null) startedAt = clock;
     return clock;
   };
-  const budgetMs = 200;
+  const budgetMs = 400;
   const res = await searchLibraryContent(state, { query: 'BoundToken', budgetMs }, { root, now });
   const elapsed = clock - startedAt;
 
@@ -1072,6 +1072,97 @@ test('total search elapsed time stays bounded by budgetMs across all 4 slow doma
   assert.equal(res.groups.notes.length, 1, 'notes got a fair slice');
   assert.equal(res.groups.books.length, 1, 'books got a fair slice');
   assert.equal(res.groups.sources.length, 1, 'sources got a fair slice');
+});
+
+test('readDiskCourseBooks enforces post-readFile budget within a <= 16 chapter batch without starving sources', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'study-budget-postread-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(join(root, 'course-books', 'Physics'), { recursive: true });
+  // 8 chapters (<= DISK_BOOK_CONCURRENCY = 16): all 8 pass pre-readFile checks, so only the post-readFile check can stop the batch mid-way.
+  for (let i = 0; i < 8; i += 1) {
+    await writeFile(
+      join(root, 'course-books', 'Physics', `ch${String(i).padStart(2, '0')}.md`),
+      `# Chapter ${i}\n\nPostReadToken chapter ${i} match.`,
+      'utf8',
+    );
+  }
+
+  const state = {
+    courses: [{ id: 'c-phys', name: 'Physics', active: true }],
+    decks: [{ id: 'd1', title: 'D1', course: 'Physics', cards: [{ id: 'c1', kind: 'flashcard', topic: 'PostReadToken', prompt: 'PostReadToken', answer: 'A' }] }],
+    notes: [{ id: 'n1', title: 'PostReadToken', cards: [], markdown: 'PostReadToken note.', status: 'draft' }],
+    sources: [{ id: 's1', title: 'PostReadToken', courses: ['Physics'], text: 'PostReadToken source.' }],
+  };
+
+  let startedAt = null;
+  let clock = 0;
+  const step = 8;
+  const now = () => {
+    clock += step;
+    if (startedAt === null) startedAt = clock;
+    return clock;
+  };
+  const budgetMs = 300;
+  const res = await searchLibraryContent(state, { query: 'PostReadToken', budgetMs }, { root, now });
+  const elapsed = clock - startedAt;
+
+  assert.equal(res.truncated, true, 'post-readFile budget check must truncate the <= 16 in-flight chapter batch');
+  assert.ok(
+    res.groups.books.length > 0 && res.groups.books.length < 8,
+    `books must stop mid-batch after partial chapters (got ${res.groups.books.length}/8)`,
+  );
+  assert.equal(res.groups.sources.length, 1, 'sources still runs in its remaining slice and returns its match');
+  assert.equal(res.groups.cards.length, 1);
+  assert.equal(res.groups.notes.length, 1);
+  assert.ok(elapsed <= budgetMs + step, `elapsed (${elapsed}ms) stays bounded by budgetMs (${budgetMs}ms)`);
+});
+
+test('out-of-scope work in earlier domains refreshes domainStart accurately so subsequent domains are not starved', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'study-budget-filtered-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(join(root, 'course-books', 'Physics'), { recursive: true });
+  await writeFile(
+    join(root, 'course-books', 'Physics', 'ch1.md'),
+    '# FilteredDomainToken\n\nBook FilteredDomainToken.',
+    'utf8',
+  );
+
+  let fakeNow = 0;
+  const outOfScopeBioNote = {
+    id: 'n-bio',
+    title: 'Biology Recap',
+    cards: [],
+    markdown: 'Unrelated biology note.',
+    status: 'draft',
+    get daily() {
+      // Simulates 110ms spent inside dailyNoteView before the note is skipped as out-of-scope for Physics.
+      fakeNow = 110;
+      return { course: 'Biology' };
+    },
+  };
+  const state = {
+    courses: [
+      { id: 'c-phys', name: 'Physics', active: true },
+      { id: 'c-bio', name: 'Biology', active: true },
+    ],
+    decks: [],
+    notes: [outOfScopeBioNote],
+    sources: [
+      { id: 's-phys', title: 'FilteredDomainToken', courses: ['Physics'], text: 'Source FilteredDomainToken.' },
+    ],
+  };
+
+  // With budgetMs: 200 and 110ms spent on out-of-scope notes, 90ms remains: books gets 45ms (deadline 155) and sources gets 45ms+.
+  const res = await searchLibraryContent(
+    state,
+    { query: 'FilteredDomainToken', course: 'Physics', budgetMs: 200 },
+    { root, now: () => fakeNow },
+  );
+
+  assert.equal(fakeNow, 110);
+  assert.equal(res.truncated, false, 'remaining 90ms budget is sufficient for books and sources');
+  assert.deepEqual(res.groups.books.map((h) => h.chapterId), ['ch1'], 'books must not get a stale expired deadline');
+  assert.deepEqual(res.groups.sources.map((h) => h.sourceId), ['s-phys']);
 });
 
 test('budgetMs <= 0 and already-expired clock edge cases stay fail-safe without crashing', async (t) => {
