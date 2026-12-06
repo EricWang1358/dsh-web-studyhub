@@ -78,14 +78,14 @@ StudyHub 桌面版使用系统自带的 **Microsoft Edge WebView2 运行时**渲
 ### 1. OpenAI 兼容 API Key（批量出题推荐）
 
 1. 打开 **「设置 › 学习库与模型」**（或在需要模型的功能页面直接按引导填写）。
-2. 选择内置服务商预设 —— **DeepSeek**、**智谱 GLM** 或 **硅基流动（SiliconFlow）**，也可以选择**自定义**填写 OpenAI 或任意其他 OpenAI 兼容接口地址和模型 ID。
+2. 选择内置服务商预设 —— **智谱 GLM**、**硅基流动（SiliconFlow）**、**DeepSeek** 或 **OpenCode Go**，也可以选择**自定义**填写 OpenAI 或任意其他 OpenAI 兼容接口地址和模型 ID。
 3. 粘贴 API Key，点击**「保存并测试」**。
 
 API Key 仅保存在本机桌面配置目录中，绝不会写入你的学习库、备份文件或导出包。
 
 ### 2. 自动检测本机 CLI（`agy` / `codex`）
 
-如果你的电脑上已经安装并登录了 **Google Antigravity CLI（`agy`）** 或 **OpenAI Codex CLI（`codex`）**，StudyHub 桌面版会在启动时自动探测并识别它们。你可以直接在 **「设置 › 学习库与模型」** 中切换已就绪的本机 CLI、按需指定模型与推理强度（界面提供低 / 中 / 高；配置文件另兼容 `codex` 的 `xhigh` 与 `agy` 的 `xhigh` / `max`），并一键启用或测试连通，无需复制粘贴 API Key。
+如果你的电脑上已经安装并登录了 **Google Antigravity CLI（`agy`）** 或 **OpenAI Codex CLI（`codex`）**，StudyHub 桌面版会在启动时自动探测并识别它们。你可以直接在 **「设置 › 学习库与模型」** 中切换已就绪的本机 CLI、按需指定模型与推理强度（界面下拉框直接提供 CLI 默认，以及 `codex` 的 `low` / `medium` / `high` / `xhigh`（低 / 中 / 高 / 极高）和 `agy` 的 `low` / `medium` / `high` / `xhigh` / `max`（低 / 中 / 高 / 极高 / 最高）），并一键启用或测试连通，无需复制粘贴 API Key。
 
 使用 CLI 后端需要了解：
 - 由于每次调用都会启动独立的 CLI 子进程，`agy` 与 `codex` 后端默认限制较低的并发数（默认 `1`，上限 `2`），以保护本机资源与限额。

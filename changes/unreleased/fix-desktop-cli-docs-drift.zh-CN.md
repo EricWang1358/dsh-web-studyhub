@@ -1,0 +1,2 @@
+- **对齐桌面版模型/推理强度文档、`study-cli.mjs --help` 与 `study-coach-team` 技能契约。** 更新 `docs/desktop.md` 与 `docs/desktop.zh-CN.md`，补全内置 OpenCode Go 预设与界面可直接选择的 CLI 推理强度档位（`codex` 支持 `low`/`medium`/`high`/`xhigh`，`agy` 另支持 `max`）；更新 `scripts/study-cli.mjs` 的 `--help` 提示，补齐 `pack` 的 `--include-mastered` 与 `--raw <field>` 参数说明；同步更新 `skills/study-coach-team/SKILL.md` 中的 `STUDYHUB_LIBRARY`、直接学习库 `<cwd>` 识别、`~` 路径展开以及 `study.voicePack` 的 `banter?` / `includeMastered?` 参数。
+  - 未验证：全仓库测试套件与真实 Windows 桌面端界面渲染（已通过实时防漂移单测、`study-cli` 子进程契约测试、ESLint、测试审计、文件行数守卫与变更日志校验）。
