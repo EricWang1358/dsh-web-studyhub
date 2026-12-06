@@ -246,10 +246,11 @@ async function sendAndDecode({ request, endpoint, conversationId, body, signal, 
     const response = await request(body, signal, conversationId);
     const decoded = await decodeOpenAiResponse(response, { apiKey: endpoint.apiKey, ...callbacks });
     recordUsage(decoded.usage);
+    if (signal?.aborted) throw abortReason(signal);
     if (decoded.failure) throw decoded.failure;
     return decoded;
   } catch (error) {
-    if (error?.modelFailure) throw error;
+    if (!signal?.aborted && error?.modelFailure) throw error;
     throw normalizeTransportError(error, { ...timeoutCtx, apiKey: endpoint.apiKey, language: callbacks.language });
   }
 }
@@ -351,6 +352,7 @@ export function createOpenAiCompleteAdapter(config, {
 
     const result = await executeWithOptionalFieldFallback(executeAttempt, endpoint, fields, signal);
     if (!result.alreadyEmitted && onOutput) onOutput(result.text);
+    if (callerSignal?.aborted) throw abortReason(callerSignal);
     return result.text;
   };
 }
