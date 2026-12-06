@@ -99,11 +99,12 @@ StudyHub itself never sends an export. Keep it, read it, or send it to the devel
 - **Clicking a control**: a button, link, tab, switch, menu item and so on. Clicking plain text or empty space counts for nothing.
 - **A click into a text box, text area or editor** counts as "text field". Typing never counts.
 - **A documented keyboard shortcut**, only where the app itself acts on it:
-  - **?**, **S**, **A** and **Ctrl K** / **⌘K** / **/** on any page;
+  - **?** and **Ctrl K** / **⌘K** / **/** on any page;
+  - **S** and **A** on any page outside timed exams;
   - **P** in the reader;
   - the number keys 0–6, Enter, ← and →, Space, **H** and **T** on the practice page only.
 
-  A shortcut does not count while Ctrl, Alt or Cmd is held (except **Ctrl K** / **⌘K**, which also counts inside a text field or editor), while you type in a field or editor, or inside a dialog (except for **P** in the reader). Enter or Space on a focused button is that button's click, not a second use.
+  A shortcut does not count while Ctrl, Alt or Cmd is held (except **Ctrl K** / **⌘K**, which also counts inside a text field or editor), while you type in a field or editor or compose text with an input method, or inside a dialog (except for **P** in the reader). Enter or Space on a focused button is that button's click, not a second use.
 - **Repeats count once.** The same control twice within 150 ms is one use, and a key held down is one use.
 - **The usage section itself never counts.** Nothing you do inside it (the switch, the report and its buttons) is recorded.
 
