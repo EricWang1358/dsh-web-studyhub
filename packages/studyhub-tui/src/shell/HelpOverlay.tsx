@@ -128,6 +128,7 @@ export function featureShortcuts(lang: 'zh' | 'en'): ShortcutSection[] {
       title: t(lang, '学习统计 · Dashboard', 'Dashboard'),
       items: [
         { key: 'Enter/p', label: t(lang, '钻取练习', 'Drill practice') },
+        { key: 'w', label: t(lang, '练全部薄弱题', 'Practice all weak cards') },
         { key: 'f', label: t(lang, '7天预测', '7d forecast') },
         { key: 'T', label: t(lang, '切换课程掌握度统计表', 'Toggle course mastery table') },
         { key: 'm', label: t(lang, '知识地图 / 依赖图', 'Study map & prereq graph') },
@@ -138,8 +139,13 @@ export function featureShortcuts(lang: 'zh' | 'en'): ShortcutSection[] {
     {
       title: t(lang, '模拟考 · Exam', 'Mock Exam'),
       items: [
+        { key: '1 / 2 / 3', label: t(lang, '选择 / 案例 / 口试模式', 'Written / Case / Oral mode') },
+        { key: 'c / t / k', label: t(lang, '题数 / 时长 / 题型', 'Count / Time / Kind') },
+        { key: 'R', label: t(lang, '恢复未交卷考试', 'Resume saved exam') },
         { key: 's', label: t(lang, '切换材料', 'Toggle case') },
         { key: 'H', label: t(lang, '标亮段落', 'Highlight') },
+        { key: 'f', label: t(lang, '标旗 / 取消标旗', 'Flag / unflag question') },
+        { key: 'Ctrl+S', label: t(lang, '交卷 / 保存作答', 'Submit / save answer') },
         { key: 'x', label: t(lang, '导出模考历史报告 (MD)', 'Export exam report (MD)') },
       ],
     },
@@ -294,9 +300,9 @@ export function buildInAppGuideLines(lang: UiLanguage, width: number, asciiMode 
           {
             heading: '4. Command Palette, Mouse & CLI Fast Paths',
             bullets: [
-              'Ctrl+K prefixes: / commands (/due, /guide, /theme, /lang, /ascii, /math, /recover, /quit), # cards, ? passages, @ courses, : pages.',
+              'Ctrl+K prefixes: / commands (/due, /guide, /theme, /lang, /ascii, /math, /density, /proactive, /terminal, /pin, /model, /recover, /help, /quit), # cards, ? passages, @ courses, : pages.',
               'Mouse is on by default: scroll with the wheel and use Alt+click for actions. Use --mouse-alt=0 for plain clicks or --no-mouse to turn mouse support off.',
-              'CLI fast paths (offline): --doctor, --stats, --due, --board, --search <q>, --export (writes to <libraryRoot>/backups/).',
+              'CLI fast paths (offline): --doctor, --stats, --due, --board, --search <q>, --export [<path>] (supports --course <name>, --limit <n>, --json, --ascii; writes backups to <libraryRoot>/backups/).',
               'Full Chinese manual with all 16 pages & task lookup table: packages/studyhub-tui/docs/GUIDE.md',
             ],
           },
@@ -331,9 +337,9 @@ export function buildInAppGuideLines(lang: UiLanguage, width: number, asciiMode 
           {
             heading: '四、命令面板、鼠标与命令行快路径',
             bullets: [
-              'Ctrl+K 前缀：/ 命令（/due /guide /theme /lang /ascii /math /recover /quit）、# 搜题、? 搜原文、@ 切课程、: 跳页面。',
+              'Ctrl+K 前缀：/ 命令（/due /guide /theme /lang /ascii /math /density /proactive /terminal /pin /model /recover /help /quit）、# 搜题、? 搜原文、@ 切课程、: 跳页面。',
               '鼠标默认开启：滚轮滚动，Alt+点击操作。用 --mouse-alt=0 启用普通点击，或用 --no-mouse 关闭鼠标支持。',
-              '无头 CLI：--doctor / --stats / --due / --board / --search / --export（备份导出到 <学习库>/backups/）。',
+              '无头 CLI：--doctor / --stats / --due / --board / --search <词> / --export [路径]（支持 --course <课名> / --limit <n> / --json / --ascii；备份导出到 <学习库>/backups/）。',
               '完整图文任务教程（含全部 16 页与「我想做 X 去哪里」对照表）：packages/studyhub-tui/docs/GUIDE.md',
             ],
           },
