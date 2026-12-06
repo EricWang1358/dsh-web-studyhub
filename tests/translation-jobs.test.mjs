@@ -8,6 +8,8 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createStudyRuntime } from '../lib/runtime/builtins.js';
+import { translateWaves } from '../lib/contexts/generation/translation/waves.js';
+import { translationControl } from '../lib/job-control.js';
 import { reportUsage } from '../lib/usage-scope.js';
 import { SWITCH_MODE, switchOptions } from './helpers/runtime-switch.mjs';
 
@@ -310,4 +312,119 @@ test('pure reuse after a document update runs without a model for both passages 
   assert.equal(scopeDone.status, 'complete', scopeDone.stage);
   assert.equal(scopeDone.reused, 15);
   assert.equal(scopeDone.translated, 0);
+});
+
+test('when one parallel batch fails in a translation job, sibling in-flight model calls abort and settle before the job ends', async t => {
+  const entered = [deferred(), deferred()], failFirst = deferred(), siblingAborted = deferred(), allowSiblingSettle = deferred();
+  const events = [];
+  const model = gatedModel();
+  let callIndex = 0;
+  model.complete = async (_system, prompt, options = {}) => {
+    const data = JSON.parse(prompt), idx = callIndex++;
+    model.calls.push(data); model.signals.push(options.signal);
+    model.inFlight += 1; model.peak = Math.max(model.peak, model.inFlight);
+    try {
+      entered[idx]?.release(options.signal);
+      if (idx === 0) {
+        await failFirst.promise;
+        events.push('batch0:fail');
+        throw new Error('provider hard failure');
+      }
+      if (options.signal?.aborted) {
+        events.push('batch1:aborted');
+        siblingAborted.release(options.signal);
+      } else {
+        options.signal?.addEventListener('abort', () => {
+          events.push('batch1:aborted');
+          siblingAborted.release(options.signal);
+        }, { once: true });
+      }
+      await siblingAborted.promise;
+      await allowSiblingSettle.promise;
+      events.push('batch1:settled');
+      options.signal?.throwIfAborted();
+      return JSON.stringify({ translations: data.passages.map(passage => ({ id: passage.id, text: zh(passage.text) })) });
+    } finally { model.inFlight -= 1; }
+  };
+  const f = await fixture(t, { model });
+  t.after(() => { failFirst.release(); siblingAborted.release(null); allowSiblingSettle.release(); });
+  const started = await f.runtime.call('generation.translation.start', { documentId: f.imported.documentId, scope: f.scope, concurrency: 2 });
+  await Promise.all([entered[0].promise, entered[1].promise]);
+  assert.equal(model.inFlight, 2);
+  failFirst.release();
+  const jobDone = wait(f, started.jobId);
+  const siblingSignal = await Promise.race([siblingAborted.promise, jobDone.then(() => null)]);
+  assert.ok(siblingSignal?.aborted, 'sibling batch model signal must abort when worker 0 fails');
+  await new Promise(resolve => setImmediate(resolve));
+  const mid = (await f.runtime.call('snapshot')).jobs.find(item => item.id === started.jobId);
+  assert.equal(mid.status, 'running', 'job must wait for sibling worker to settle before failing');
+  allowSiblingSettle.release();
+  const done = await jobDone;
+  assert.equal(done.status, 'failed');
+  assert.match(done.stage, /provider hard failure/);
+  assert.equal(model.inFlight, 0);
+  assert.equal(model.calls.length, 2, 'no third batch started after wave failure');
+  assert.deepEqual(events, ['batch0:fail', 'batch1:aborted', 'batch1:settled']);
+});
+
+test('translateWaves with cooling aborts and settles sibling workers on 429 before backOff and retry begin', async t => {
+  const f = await fixture(t);
+  const todo = lines.slice(0, 12).map(text => ({ sourceId: f.source.id, text }));
+  const entered = [deferred(), deferred()], failFirst = deferred(), siblingAborted = deferred(), allowSiblingSettle = deferred(), backOffStarted = deferred();
+  t.after(() => { failFirst.release(); siblingAborted.release(null); allowSiblingSettle.release(); });
+  const events = [];
+  let inFlight = 0, callIndex = 0;
+  const ask = async (_system, prompt, options = {}) => {
+    const data = JSON.parse(prompt), idx = callIndex++;
+    inFlight += 1;
+    try {
+      if (idx === 0) {
+        entered[0].release();
+        await failFirst.promise;
+        events.push('batch0:429');
+        throw Object.assign(new Error('429 Too Many Requests'), { status: 429 });
+      }
+      if (idx === 1) {
+        entered[1].release();
+        if (options.signal?.aborted) { events.push('batch1:aborted'); siblingAborted.release(options.signal); }
+        else options.signal?.addEventListener('abort', () => { events.push('batch1:aborted'); siblingAborted.release(options.signal); }, { once: true });
+        await siblingAborted.promise;
+        await allowSiblingSettle.promise;
+        events.push('batch1:settled');
+        options.signal?.throwIfAborted();
+      }
+      events.push(`retry:${idx}`);
+      return JSON.stringify({ translations: data.passages.map(passage => ({ id: passage.id, text: zh(passage.text) })) });
+    } finally { inFlight -= 1; }
+  };
+  const job = { id: 'wave-cool-test', total: todo.length, done: 0, translated: 0, reused: 0, rejected: 0, savedCount: 0, totalTimeoutSeconds: 60, status: 'running', stage: '' };
+  const control = translationControl({ job, limits: { min: 1, max: 3, default: 2 }, concurrency: 2 });
+  const controller = new AbortController();
+  const generationControllers = new Map([[job.id, controller]]);
+  const running = translateWaves({
+    job, control, controller, ask, todo, generationControllers, finish: async () => {}, cooling: true,
+    backOff: async ({ signal }) => {
+      signal.throwIfAborted();
+      backOffStarted.release();
+      events.push(`backoff:start:inFlight=${inFlight}`);
+      assert.equal(inFlight, 0, 'all attempt-1 workers must settle before backOff starts');
+      events.push('backoff:end');
+    },
+    translate: (slice, live, wave) => f.runtime.call('materials.translation.translate',
+      { documentId: f.imported.documentId, revision: f.imported.revision, target: 'zh', passages: slice, concurrency: live },
+      { signal: controller.signal, complete: wave }),
+  });
+  await Promise.all([entered[0].promise, entered[1].promise]);
+  assert.equal(inFlight, 2);
+  failFirst.release();
+  const batch1Signal = await Promise.race([siblingAborted.promise, backOffStarted.promise.then(() => null), running.then(() => null, () => null)]);
+  assert.ok(batch1Signal?.aborted, 'batch 1 signal must abort immediately on batch 0 429');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(events.some(entry => entry.startsWith('backoff:')), false, 'backOff must not start while batch 1 is still settling');
+  allowSiblingSettle.release();
+  await running;
+  assert.equal(job.status, 'complete', job.stage);
+  assert.deepEqual([job.done, job.translated, job.rejected], [12, 12, 0]);
+  assert.equal((await f.list()).length, 12);
+  assert.deepEqual(events, ['batch0:429', 'batch1:aborted', 'batch1:settled', 'backoff:start:inFlight=0', 'backoff:end', 'retry:2', 'retry:3']);
 });

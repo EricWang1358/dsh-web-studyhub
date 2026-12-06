@@ -4,6 +4,7 @@
    network. The text, citations, selections and card links of a document are never touched. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { getEventListeners } from 'node:events';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -469,4 +470,74 @@ test('a chapter of a converted book is the pages the accessor gives it', async t
   assert.deepEqual([...new Set(plan.passages.map(entry => entry.sourceId))], ['p1', 'p2']);
   assert.equal(plan.passages.length, 4);
   assert.deepEqual(plan.chapters.map(chapter => chapter.title), ['First', 'Second']);
+});
+
+/* ---------- parallel failure quiescing & abort listener hygiene ---------- */
+
+const deferred = () => { let resolve, reject; const promise = new Promise((res, rej) => { resolve = res; reject = rej; }); return { promise, resolve, reject }; };
+
+test('parallel failure aborts sibling workers, waits for them to settle before rejecting with the first error, and skips post-abort writes', async t => {
+  const lines = Array.from({ length: 12 }, (_, index) => `Paragraph number ${index} explains one more consequence of the architecture in some detail.`);
+  const entered = [deferred(), deferred()], failFirst = deferred(), siblingAborted = deferred(), allowSiblingSettle = deferred();
+  const events = [];
+  let inFlight = 0, callIndex = 0;
+  const complete = async (_system, prompt, options = {}) => {
+    const data = JSON.parse(prompt), idx = callIndex++;
+    inFlight += 1;
+    try {
+      entered[idx]?.resolve(options.signal);
+      if (idx === 0) {
+        await failFirst.promise;
+        events.push('worker0:throw-429');
+        throw Object.assign(new Error('429 Too Many Requests'), { status: 429 });
+      }
+      options.signal?.addEventListener('abort', () => {
+        events.push(`worker1:aborted:${options.signal.reason?.name}`);
+        siblingAborted.resolve(options.signal);
+      }, { once: true });
+      await siblingAborted.promise;
+      await allowSiblingSettle.promise;
+      events.push('worker1:settled');
+      // Even an uncooperative sibling that resolves with valid translations after abort must not persist them.
+      return JSON.stringify({ translations: data.passages.map(item => ({ id: item.id, text: zh(item.text) })) });
+    } finally { inFlight -= 1; }
+  };
+  const f = await fixture(t, { model: { complete } }), { source, documentId } = await f.imported(markdown(...lines));
+  t.after(() => { failFirst.resolve(); siblingAborted.resolve(null); allowSiblingSettle.resolve(); });
+  const parent = new AbortController();
+  let settled = false;
+  const running = f.call('translate', { documentId, concurrency: 2, passages: lines.map(line => passage(source, line)) }, { signal: parent.signal })
+    .then(() => { settled = true; }, error => { settled = true; throw error; });
+  await Promise.all([entered[0].promise, entered[1].promise]);
+  assert.equal(inFlight, 2);
+  failFirst.resolve();
+  const batch1Signal = await Promise.race([siblingAborted.promise, running.catch(() => null)]);
+  assert.equal(batch1Signal?.aborted, true, 'sibling worker signal aborts immediately when worker 0 fails');
+  assert.equal(batch1Signal.reason?.name, 'AbortError');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(settled, false, 'translate must wait for sibling worker to settle before rejecting');
+  assert.equal(inFlight, 1);
+  allowSiblingSettle.resolve();
+  await assert.rejects(running, error => error?.status === 429 && /429 Too Many Requests/.test(error.message));
+  assert.equal(inFlight, 0);
+  assert.deepEqual(events, ['worker0:throw-429', 'worker1:aborted:AbortError', 'worker1:settled']);
+  assert.equal((await f.call('list', { documentId })).items.length, 0, 'sibling that resolved after abort must not write to the store');
+  assert.equal(parent.signal.aborted, false, 'local wave abort must not abort the parent signal');
+  assert.equal(getEventListeners(parent.signal, 'abort').length, 0, 'no abort listener leaked on parent signal after failure');
+});
+
+test('an already-aborted parent signal rejects before calling the model and repeated calls leak no abort listeners', async t => {
+  const f = await fixture(t), { source, documentId } = await f.imported();
+  const preAborted = new AbortController();
+  preAborted.abort(new Error('pre-cancelled'));
+  await assert.rejects(f.call('translate', { documentId, passages: [passage(source, A)] }, { signal: preAborted.signal }), /pre-cancelled/);
+  assert.equal(f.model.calls.length, 0);
+  assert.equal(getEventListeners(preAborted.signal, 'abort').length, 0);
+
+  const shared = new AbortController();
+  for (const text of [A, B, C]) {
+    const done = await f.call('translate', { documentId, passages: [passage(source, text)] }, { signal: shared.signal });
+    assert.equal(done.status, 'done');
+    assert.equal(getEventListeners(shared.signal, 'abort').length, 0, 'parent abort listener removed in finally after success');
+  }
 });
