@@ -1,7 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { createDesktopHost as createRealDesktopHost } from '../packages/studyhub-desktop/application/desktop-host.js';
+import { createProviderDiscovery } from '../packages/studyhub-desktop/application/provider-discovery.js';
+import { createOpenAiCompleteAdapter } from '../packages/studyhub-desktop/adapters/http/openai-adapter.mjs';
+import { createInProcessJobExecutor } from '../packages/studyhub-desktop/adapters/runtime/job-executor.mjs';
+import { createConfigStore } from '../packages/studyhub-desktop/adapters/storage/config-store.mjs';
 import { loadUi } from './helpers/ui-module.mjs';
 import { inApp } from './helpers/fake-app.mjs';
 import { click, loadInteractiveUi, withBrowserGlobals } from './helpers/react-harness.mjs';
@@ -673,6 +681,111 @@ test('Desktop OpenCode Go shows saved effort and can test, save and clear the dr
       ]);
     } finally {
       mounted.unmount();
+    }
+  });
+});
+
+test('DesktopModelSetup backed by real createDesktopHost displays, saves, and preserves persisted reasoningEffort (#2195)', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'studyhub-desktop-ui-effort-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const configStore = createConfigStore({ env: { DSH_HOME: dir }, home: dir, documentsDir: join(dir, 'docs') });
+  await mkdir(dirname(configStore.configPath), { recursive: true });
+  const endpointUrl = 'https://opencode.ai/inference/go/openai/v1';
+  await writeFile(configStore.configPath, JSON.stringify({
+    mode: 'openai',
+    openai: {
+      providerId: 'opencode-go',
+      baseUrl: endpointUrl,
+      model: 'beam-contributor',
+      apiKey: 'sk-real-host-1234',
+    },
+    reasoningEffort: 'high',
+  }), 'utf8');
+
+  const bootRealHost = async () => {
+    const providerDiscovery = createProviderDiscovery({
+      listCandidates: async () => [],
+      probeVersion: async () => null,
+      listAgyModels: async () => [],
+      checkCodexAuth: async () => ({ authenticated: false }),
+      listCodexModels: async () => [],
+    });
+    const host = await createRealDesktopHost({
+      configStore: createConfigStore({ env: { DSH_HOME: dir }, home: dir, documentsDir: join(dir, 'docs') }),
+      providerDiscovery,
+      openaiComplete: createOpenAiCompleteAdapter,
+      agyComplete: () => undefined,
+      codexComplete: () => undefined,
+      jobExecutor: createInProcessJobExecutor(),
+      openExternal: async () => ({ ok: true }),
+      openCliTerminal: async () => ({ ok: true }),
+      ensureDir: (p) => mkdir(p, { recursive: true }),
+    });
+    t.after(() => host.dispose());
+    return {
+      call: async (action, args) => {
+        const res = await host.call(action, args);
+        if (!res?.ok) throw new Error(res?.error?.message || `Desktop action failed: ${action}`);
+        return res.value;
+      },
+      refs: {},
+      refresh: async () => {},
+    };
+  };
+
+  const interactive = await loadInteractiveUi(`
+    export { default as DesktopModelSetup } from './ui/desktop/DesktopModelSetup.jsx';
+    export { AppContext } from './ui/app/app-context.js';
+    export { setUiLanguage } from './ui/i18n.js';
+  `);
+  const { DesktopModelSetup, AppContext, setUiLanguage } = interactive.exports;
+  const view = interactive.React.createElement;
+
+  const findEffort = (mounted) => mounted.find((node) => node.props?.options?.some((option) => option.value === 'max'));
+  const findButton = (mounted, label) => mounted.find((node) => node.type === 'button' && mounted.text(node) === label);
+  const submitForm = (mounted) => mounted.find((node) => node.type === 'form' && node.props.className === 'desktop-model__endpoint')
+    .props.onSubmit({ preventDefault() {} });
+
+  await withBrowserGlobals(async () => {
+    setUiLanguage('zh');
+    const firstCore = await bootRealHost();
+    const firstMount = interactive.mount(() => view(AppContext.Provider, { value: { core: firstCore } }, view(DesktopModelSetup)));
+    try {
+      await firstMount.flush();
+      assert.equal(findEffort(firstMount).props.value, 'high', 'persisted TUI/Desktop reasoningEffort must display on load');
+      assert.equal(findButton(firstMount, '保存模型配置'), null);
+
+      await firstMount.act(() => findEffort(firstMount).props.onChange('xhigh'));
+      assert.ok(findButton(firstMount, '保存模型配置'));
+      await firstMount.act(() => submitForm(firstMount));
+      await firstMount.flush();
+
+      assert.equal(findEffort(firstMount).props.value, 'xhigh');
+      assert.equal(findButton(firstMount, '保存模型配置'), null, 'saving reasoningEffort must clear dirty state');
+      assert.equal(JSON.parse(await readFile(configStore.configPath, 'utf8')).reasoningEffort, 'xhigh');
+    } finally {
+      firstMount.unmount();
+    }
+
+    // Reopen Desktop settings on a fresh host reading desktop.json, edit only the model name, and save.
+    const secondCore = await bootRealHost();
+    const secondMount = interactive.mount(() => view(AppContext.Provider, { value: { core: secondCore } }, view(DesktopModelSetup)));
+    try {
+      await secondMount.flush();
+      assert.equal(findEffort(secondMount).props.value, 'xhigh');
+      const modelInput = secondMount.find((node) => node.type === 'input' && node.props.value === 'beam-contributor');
+      assert.ok(modelInput, 'expected model text input');
+      await secondMount.act(() => modelInput.props.onChange({ target: { value: 'beam-pro' } }));
+      await secondMount.act(() => submitForm(secondMount));
+      await secondMount.flush();
+
+      assert.equal(findEffort(secondMount).props.value, 'xhigh');
+      assert.equal(findButton(secondMount, '保存模型配置'), null);
+      const persisted = JSON.parse(await readFile(configStore.configPath, 'utf8'));
+      assert.equal(persisted.openai.model, 'beam-pro');
+      assert.equal(persisted.reasoningEffort, 'xhigh', 'editing model in Desktop must not silently wipe reasoningEffort');
+    } finally {
+      secondMount.unmount();
     }
   });
 });

@@ -202,6 +202,7 @@ export interface DesktopDeps {
     openai: { providerId: string; baseUrl: string; model: string; hasKey: boolean; keyLast4: string };
     agy: RawDesktopConfig['agy'];
     codex: RawDesktopConfig['codex'];
+    reasoningEffort: string;
   };
   resolveEffectiveModel(config: RawDesktopConfig, providers?: ProbeResult[]): EffectiveModelState;
   normalizeDesktopConfig(raw: unknown): RawDesktopConfig;

@@ -2003,3 +2003,105 @@ test('the sidecar reports its own executable as studyNodePath only when it reall
   assert.equal(resolveStudyNodePath(''), '');
   assert.equal(resolveStudyNodePath(undefined), resolveStudyNodePath(process.execPath));
 });
+
+test('redactDesktopConfig and desktop.config.{get,save,recover} preserve reasoningEffort across Desktop and TUI shared config (#2195)', async (t) => {
+  const defaultRedacted = redactDesktopConfig(defaultDesktopConfig());
+  assert.equal(Object.hasOwn(defaultRedacted, 'reasoningEffort'), true);
+  assert.equal(defaultRedacted.reasoningEffort, '');
+
+  const patched = applyConfigPatch(defaultDesktopConfig(), {
+    mode: 'openai',
+    openai: {
+      providerId: 'deepseek',
+      baseUrl: 'https://api.deepseek.com/v1',
+      model: 'deepseek-chat',
+      apiKey: 'sk-secret-effort-1234',
+    },
+    reasoningEffort: '  xhigh  ',
+  });
+  const redacted = redactDesktopConfig(patched.config);
+  assert.equal(redacted.reasoningEffort, 'xhigh');
+  assert.equal(Object.hasOwn(redacted.openai, 'apiKey'), false);
+  assert.equal(redactDesktopConfig({ ...defaultDesktopConfig(), reasoningEffort: undefined }).reasoningEffort, '');
+  assert.equal(redactDesktopConfig({ ...defaultDesktopConfig(), reasoningEffort: '  high  ' }).reasoningEffort, 'high');
+
+  const dir = await mkdtemp(join(tmpdir(), 'studyhub-desktop-effort-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const configStore = createConfigStore({ env: { DSH_HOME: dir }, home: dir, documentsDir: join(dir, 'docs') });
+  await mkdir(join(dir, 'study'), { recursive: true });
+  await writeFile(configStore.configPath, JSON.stringify({
+    mode: 'openai',
+    openai: {
+      providerId: 'deepseek',
+      baseUrl: 'https://api.deepseek.com/v1',
+      model: 'deepseek-chat',
+      apiKey: 'sk-tui-shared-1234',
+    },
+    reasoningEffort: 'high',
+  }), 'utf8');
+
+  const providerDiscovery = createProviderDiscovery({
+    listCandidates: async () => [],
+    probeVersion: async () => null,
+    listAgyModels: async () => [],
+    checkCodexAuth: async () => ({ authenticated: false }),
+    listCodexModels: async () => [],
+  });
+  const jobExecutor = createInProcessJobExecutor();
+  const host = await createDesktopHost({
+    configStore,
+    providerDiscovery,
+    openaiComplete: createOpenAiCompleteAdapter,
+    agyComplete: () => undefined,
+    codexComplete: () => undefined,
+    jobExecutor,
+    openExternal: async () => ({ ok: true }),
+    openCliTerminal: async () => ({ ok: true }),
+    ensureDir: (p) => mkdir(p, { recursive: true }),
+  });
+  t.after(() => host.dispose());
+
+  const initialGet = await host.call('desktop.config.get', { scan: false });
+  assert.equal(initialGet.ok, true);
+  assert.equal(initialGet.value.reasoningEffort, 'high');
+  assert.equal(Object.hasOwn(initialGet.value.openai, 'apiKey'), false);
+
+  const saved = await host.call('desktop.config.save', {
+    mode: 'openai',
+    openai: {
+      providerId: 'deepseek',
+      baseUrl: 'https://api.deepseek.com/v1',
+      model: 'deepseek-reasoner',
+    },
+    reasoningEffort: 'xhigh',
+    scan: false,
+  });
+  assert.equal(saved.ok, true);
+  assert.equal(saved.value.reasoningEffort, 'xhigh');
+
+  const afterSaveGet = await host.call('desktop.config.get', { scan: false });
+  assert.equal(afterSaveGet.ok, true);
+  assert.equal(afterSaveGet.value.reasoningEffort, 'xhigh');
+  assert.equal(JSON.parse(await readFile(configStore.configPath, 'utf8')).reasoningEffort, 'xhigh');
+
+  const cleared = await host.call('desktop.config.save', {
+    mode: 'openai',
+    openai: {
+      providerId: 'deepseek',
+      baseUrl: 'https://api.deepseek.com/v1',
+      model: 'deepseek-reasoner',
+    },
+    reasoningEffort: '',
+    scan: false,
+  });
+  assert.equal(cleared.ok, true);
+  assert.equal(cleared.value.reasoningEffort, '');
+  assert.equal(JSON.parse(await readFile(configStore.configPath, 'utf8')).reasoningEffort, '');
+
+  await writeFile(configStore.configPath, '{CORRUPT_JSON', 'utf8');
+  const recovered = await host.call('desktop.config.recover', { scan: false });
+  assert.equal(recovered.ok, true);
+  assert.equal(recovered.value.recovered, true);
+  assert.equal(Object.hasOwn(recovered.value.config, 'reasoningEffort'), true);
+  assert.equal(recovered.value.config.reasoningEffort, '');
+});

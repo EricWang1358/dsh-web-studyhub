@@ -402,6 +402,25 @@ describe('createTuiHost with injectedComplete', () => {
     assert.equal(badUrl.error.code, 'model-url-invalid');
   });
 
+  test('reasoningEffort flows from redactDesktopConfig through TUI getConfig and desktop.config.{save,get} (#2195)', async () => {
+    const saved = await host.call('desktop.config.save', {
+      ...H.presetConfigPatch('deepseek', { apiKey: 'sk-test-secret-00001234' }),
+      reasoningEffort: 'xhigh',
+    });
+    assert.equal(saved.ok, true, saved.error?.message);
+    assert.equal(saved.value.reasoningEffort, 'xhigh');
+    assert.equal(host.getConfig().reasoningEffort, 'xhigh');
+
+    const fetched = await host.call('desktop.config.get', { scan: false });
+    assert.equal(fetched.ok, true, fetched.error?.message);
+    assert.equal(fetched.value.reasoningEffort, 'xhigh');
+
+    const cleared = await host.call('desktop.config.save', { reasoningEffort: '' });
+    assert.equal(cleared.ok, true, cleared.error?.message);
+    assert.equal(cleared.value.reasoningEffort, '');
+    assert.equal(host.getConfig().reasoningEffort, '');
+  });
+
   test('library changes are forwarded debounced & coalesced', async () => {
     const events = [];
     const off = host.subscribeEvents((e) => events.push(e));
