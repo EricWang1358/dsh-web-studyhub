@@ -150,6 +150,8 @@
  * @property {boolean} timedOut
  * @property {boolean} aborted
  * @property {boolean} truncated
+ * @property {boolean} stdoutTruncated
+ * @property {boolean} stderrTruncated
  * @property {string | null} errorCode
  * @property {string | null} errorMessage
  * @property {number} durationMs
