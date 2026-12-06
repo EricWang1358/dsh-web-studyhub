@@ -6,12 +6,15 @@
  */
 import { realpathSync } from 'node:fs';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { StudyService } from '../lib/service.js';
 import { assistantArgsRefusal, assistantRefusal } from '../lib/assistant-boundary.js';
 import { writeRefreshSignal } from '../lib/runtime/library-watch.js';
 import { formatRuntimeError, installProcessErrorGuards } from '../lib/runtime/process-errors.js';
+import { libraryHeldBy, workspaceLibrary } from '../lib/runtime/workspace-library.js';
+import { parseStoredJson } from '../lib/util.js';
 
 const BINDING_FILE = '.dsh-study-binding.json';
 
@@ -20,10 +23,11 @@ function usage() {
     'Usage:',
     '  node scripts/study-cli.mjs root [--cwd <dir>] [--root <dir>]',
     '  node scripts/study-cli.mjs refresh [--cwd <dir>] [--root <dir>]',
-    '  node scripts/study-cli.mjs pack [--course <name>] [--deck <id>] [--topic <name>] [--only cram|weak|new|due|focus|all] [--banter light|strict] [--limit <1-100>] [--minutes <n>] [--goal <text>] [--lang zh|en] [--out <file.md>] [--root <dir>]',
+    '  node scripts/study-cli.mjs pack [--course <name>] [--deck <id>] [--topic <name>] [--only cram|weak|new|due|focus|all] [--banter light|strict] [--limit <1-100>] [--minutes <n>] [--goal <text>] [--lang zh|en] [--out <file.md>] [--root <dir>] [--cwd <dir>]',
     '  node scripts/study-cli.mjs call <action> [json] [--file <payload.json> | --stdin] [--out <file>] [--raw <field>] [--lang zh|en] [--root <dir>] [--cwd <dir>]',
     '',
-    'Root resolution order: --root -> STUDYHUB_ROOT -> <cwd>/.dsh-study-binding.json -> <cwd>/.dsh-study',
+    'Root resolution order: --root -> STUDYHUB_ROOT -> STUDYHUB_LIBRARY -> <cwd>/.dsh-study-binding.json -> <cwd> (if direct library) or <cwd>/.dsh-study',
+    '  (Explicit roots unwrap an existing <dir>/.dsh-study workspace library and expand leading ~)',
   ].join('\n');
 }
 
@@ -61,35 +65,53 @@ function parseArgv(argv) {
   return { positionals, flags };
 }
 
-async function resolveLibraryRoot({ root, cwd } = {}) {
-  const baseCwd = cwd ? resolve(cwd) : process.cwd();
-  if (typeof root === 'string' && root.trim()) {
-    return isAbsolute(root.trim()) ? root.trim() : resolve(baseCwd, root.trim());
+function expandHome(rawPath, getHome = homedir) {
+  const trimmed = typeof rawPath === 'string' ? rawPath.trim() : '';
+  if (!trimmed) return '';
+  if (trimmed === '~') return resolve(getHome());
+  if (trimmed.startsWith('~/') || trimmed.startsWith('~\\')) {
+    const home = getHome();
+    const rest = trimmed.slice(2).replace(/^[\\/]+/, '').replace(/\\/g, '/');
+    return rest ? resolve(home, rest) : resolve(home);
   }
-  if (typeof process.env.STUDYHUB_ROOT === 'string' && process.env.STUDYHUB_ROOT.trim()) {
-    const envRoot = process.env.STUDYHUB_ROOT.trim();
-    return isAbsolute(envRoot) ? envRoot : resolve(baseCwd, envRoot);
+  return trimmed;
+}
+
+function resolveUserPath(rawPath, baseCwd, getHome = homedir) {
+  const expanded = expandHome(rawPath, getHome);
+  return isAbsolute(expanded) ? resolve(expanded) : resolve(baseCwd, expanded);
+}
+
+export async function resolveLibraryRoot({ root, cwd, env = process.env, getHome = homedir } = {}) {
+  const baseCwd = typeof cwd === 'string' && cwd.trim() ? resolveUserPath(cwd, process.cwd(), getHome) : process.cwd();
+  if (typeof root === 'string' && root.trim()) {
+    return libraryHeldBy(resolveUserPath(root, baseCwd, getHome));
+  }
+  if (typeof env.STUDYHUB_ROOT === 'string' && env.STUDYHUB_ROOT.trim()) {
+    return libraryHeldBy(resolveUserPath(env.STUDYHUB_ROOT, baseCwd, getHome));
+  }
+  if (typeof env.STUDYHUB_LIBRARY === 'string' && env.STUDYHUB_LIBRARY.trim()) {
+    return libraryHeldBy(resolveUserPath(env.STUDYHUB_LIBRARY, baseCwd, getHome));
   }
   const bindingPath = join(baseCwd, BINDING_FILE);
   try {
     const raw = await readFile(bindingPath, 'utf8');
     let parsed;
     try {
-      parsed = JSON.parse(raw);
+      parsed = parseStoredJson(raw);
     } catch (parseError) {
       throw new Error(`Invalid JSON in ${bindingPath}: ${formatRuntimeError(parseError, { fallback: 'malformed JSON', includeCode: false })}`);
     }
-    if (parsed !== null && typeof parsed !== 'object') {
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       throw new Error(`Invalid binding file ${bindingPath}: expected a JSON object`);
     }
     if (typeof parsed?.root === 'string' && parsed.root.trim()) {
-      const bound = parsed.root.trim();
-      return isAbsolute(bound) ? bound : resolve(baseCwd, bound);
+      return libraryHeldBy(resolveUserPath(parsed.root, baseCwd, getHome));
     }
   } catch (error) {
     if (error?.code !== 'ENOENT') throw error;
   }
-  return join(baseCwd, '.dsh-study');
+  return workspaceLibrary(baseCwd);
 }
 
 /** Whether this is the study-cli the desktop app ships: staging writes runtime-manifest.json, naming the desktop layers, beside its scripts/ and lib/
