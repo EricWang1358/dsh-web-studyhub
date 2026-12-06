@@ -715,7 +715,35 @@ test('companion overlays manage dialog focus, ARIA state, TOC arrow navigation, 
     dispatch(notesList, 'keydown', { key: 'Escape' });
     assert.equal(notesList.hidden, true);
     assert.equal(notes.getAttribute('aria-expanded'), 'false');
-    assert.equal(doc.activeElement, notes, `${lang}: Escape from notes restores #notes`);
+    assert.equal(doc.activeElement, notes, `${lang}: Escape from inside notesList restores #notes`);
+
+    // Escape while an overlay is open but focus moved to an external control (#theme) must NOT steal focus
+    for (const [label, openFn, pop, trigger] of [
+      ['notes', () => dispatch(notes, 'click'), notesList, notes],
+      ['toc', () => dispatch(doc.body, 'keydown', { key: 'g' }), tocPop, count],
+      ['kbd', () => dispatch(doc.body, 'keydown', { key: '?' }), kbdPop, kbdBtn],
+    ]) {
+      openFn();
+      assert.equal(pop.hidden, false);
+      doc.activeElement = theme;
+      dispatch(theme, 'keydown', { key: 'Escape' });
+      assert.equal(pop.hidden, true, `${lang}: Escape closes ${label}`);
+      assert.equal(trigger.getAttribute('aria-expanded'), 'false', `${lang}: Escape syncs ${label} aria-expanded`);
+      assert.equal(doc.activeElement, theme, `${lang}: Escape from external control keeps focus on #theme (${label})`);
+    }
+
+    // Escape when focus was lost to document.body while dialog is open still restores dialog trigger
+    dispatch(doc.body, 'keydown', { key: 'g' });
+    doc.activeElement = doc.body;
+    dispatch(doc.body, 'keydown', { key: 'Escape' });
+    assert.equal(tocPop.hidden, true);
+    assert.equal(doc.activeElement, count, `${lang}: Escape with focus on body restores #count`);
+
+    dispatch(doc.body, 'keydown', { key: '?' });
+    doc.activeElement = doc.body;
+    dispatch(doc.body, 'keydown', { key: 'Escape' });
+    assert.equal(kbdPop.hidden, true);
+    assert.equal(doc.activeElement, kbdBtn, `${lang}: Escape with focus on body restores #kbd-btn`);
 
     // Escape with no overlay open must not steal focus; slide nav works when overlays closed
     doc.activeElement = theme;
