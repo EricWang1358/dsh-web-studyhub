@@ -229,8 +229,8 @@ export default function RequestTracePanel({ jobId, selectedCallId = null, callCo
         </div>
       </div>
 
-      {actionError && <InlineMessage tone="error" data-trace-error>{actionError}</InlineMessage>}
-      {notice && <InlineMessage tone="info" data-trace-notice>{notice}</InlineMessage>}
+      {actionError && <InlineMessage tone="error" className="tc-trace__message" data-trace-error>{actionError}</InlineMessage>}
+      {notice && <InlineMessage tone="info" className="tc-trace__message" data-trace-notice>{notice}</InlineMessage>}
 
       {!calls.length ? (
         <p className="tc-empty">
