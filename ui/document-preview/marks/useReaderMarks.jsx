@@ -1,6 +1,7 @@
 import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { ContextMenu, useToast } from '../../components/index.js';
 import { errorMessage, ui, uiFormat, uiLanguageName } from '../../i18n.js';
+import { copyTextToClipboard } from '../../clipboard.js';
 import { captureSelection, selectionRequest } from '../selection.js';
 import { hitTest, locateGroups, overText } from '../links/link-ranges.js';
 import { caretAt } from '../links/usePassageLinkLayer.js';
@@ -213,17 +214,15 @@ export function useReaderMarks({ call, document, data, body, rendered, enabled, 
 
   const copy = capture => {
     // The browser's own copy (the reader's copy handler keeps formulas as their source); the quote itself when the selection is gone.
-    if (capture.range && globalThis.document.execCommand?.('copy')) return;
+    if (capture.range && globalThis.document?.execCommand?.('copy')) return;
     const text = selectedText(capture);
-    navigator.clipboard?.writeText(text).catch(() => say(ui('没能复制，请用 Ctrl+C。'), 'warning'));
+    void copyTextToClipboard(text).then(ok => { if (!ok) say(ui('没能复制，请用 Ctrl+C。'), 'warning'); });
   };
 
   const copyCited = capture => {
     const text = formatCitedQuote({ quote: selectedText(capture), title: titleOf(), page: pageOf(capture), slides });
     if (!text) return;
-    if (!navigator.clipboard?.writeText) { say(ui('没能复制，请用 Ctrl+C。'), 'warning'); return; }
-    Promise.resolve(navigator.clipboard.writeText(text))
-      .then(() => say(ui('已带出处复制'), 'success'), () => say(ui('没能复制，请用 Ctrl+C。'), 'warning'));
+    void copyTextToClipboard(text).then(ok => say(ok ? ui('已带出处复制') : ui('没能复制，请用 Ctrl+C。'), ok ? 'success' : 'warning'));
   };
 
   const choose = id => {

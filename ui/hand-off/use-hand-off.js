@@ -5,6 +5,7 @@ import { isHandOff } from '../agent-prompts/ids.js';
 import { withExternalCliNote } from '../agent-prompts/message.js';
 import { hasLanguageTail, languageTail } from '../agent-prompts/say.js';
 import { hasChatHost, hostWords } from '../host-copy.js';
+import { copyTextToClipboard } from '../clipboard.js';
 
 /* 「发给主会话」, the one shared unit (the hand-off plan, section 1): every page that hands work to the main chat goes through here, with an id of the
    registry (ui/agent-prompts/index.js). It only ever fills the chat's input box (the learner presses send), never over what the learner already typed,
@@ -93,7 +94,7 @@ export function handOffReceipt(outcome, { lead = '', action = null } = {}) {
  * what became of them.
  * Resolves to 'filled' | 'kept' | 'copied' | 'shown'.
  */
-export async function deliverToChat({ host, prompt, said = '', picture, notify = () => {}, openSheet = null, clipboard = globalThis.navigator?.clipboard, libraryRoot = '', studyCliPath = '', studyNodePath = '' }) {
+export async function deliverToChat({ host, prompt, said = '', picture, notify = () => {}, openSheet = null, clipboard, libraryRoot = '', studyCliPath = '', studyNodePath = '' }) {
   const text = withLanguageTail(String(prompt ?? ''));
   let outcome = false, lead = said ? ui(said) : '';
   try { outcome = await host?.askInChat?.(text); } catch { outcome = false; }
@@ -110,23 +111,22 @@ export async function deliverToChat({ host, prompt, said = '', picture, notify =
   if (filled) { notify(handOffReceipt('filled', { lead, action: toChat })); return 'filled'; }
   const copyText = kept ? text : withExternalCliNote(text, { libraryRoot, studyCliPath: studyCliPath || host?.studyCliPath || '', studyNodePath: studyNodePath || host?.studyNodePath || '', language: getUiLanguage() });
   const look = mode => () => { notify(''); openSheet?.({ text: copyText, mode, lead }); };
-  try {
-    await clipboard.writeText(copyText);
+  const copied = await copyTextToClipboard(copyText, clipboard === undefined ? undefined : { clipboard });
+  if (copied) {
     // 看看内容 opens the card with what was copied
     const action = kept ? toChat : openSheet ? { label: ui(HAND_OFF_RECEIPTS.copied.action), run: look('copied') } : null;
     const notice = handOffReceipt(kept ? 'kept' : 'copied', { lead, action });
     if (!kept && !hasChatHost(host)) notice.text = joinSentences([lead, ui(COPY_PROMPT_RECEIPT_LINE)]);
     notify(notice);
     return kept ? 'kept' : 'copied';
-  } catch {
-    if (!openSheet) { notify({ ...handOffReceipt('shown', { lead }), text: `${joinSentences([lead, ui(HAND_OFF_RECEIPTS.shown.line)])}\n\n${copyText}`, copy: true }); return 'shown'; }
-    // the learner's own text in the box was kept: the card and its slip say so too, before why it was not copied
-    const keptLead = joinSentences([lead, kept ? ui(HAND_OFF_RECEIPTS.kept.title) : '']);
-    const reopen = { label: ui(HAND_OFF_RECEIPTS.shown.action), run: () => open() };
-    const open = () => { notify(''); openSheet({ text: copyText, mode: 'shown', lead: keptLead, onClosed: copied => { if (!copied) notify(handOffReceipt('shown', { lead: keptLead, action: reopen })); } }); };
-    open();
-    return 'shown';
   }
+  if (!openSheet) { notify({ ...handOffReceipt('shown', { lead }), text: `${joinSentences([lead, ui(HAND_OFF_RECEIPTS.shown.line)])}\n\n${copyText}`, copy: true }); return 'shown'; }
+  // the learner's own text in the box was kept: the card and its slip say so too, before why it was not copied
+  const keptLead = joinSentences([lead, kept ? ui(HAND_OFF_RECEIPTS.kept.title) : '']);
+  const reopen = { label: ui(HAND_OFF_RECEIPTS.shown.action), run: () => open() };
+  const open = () => { notify(''); openSheet({ text: copyText, mode: 'shown', lead: keptLead, onClosed: copied => { if (!copied) notify(handOffReceipt('shown', { lead: keptLead, action: reopen })); } }); };
+  open();
+  return 'shown';
 }
 
 /* The prompt registry (ui/agent-prompts/index.js) is its own chunk, kept out of the first-load closure (#1997). A place that can hand off warms it once it

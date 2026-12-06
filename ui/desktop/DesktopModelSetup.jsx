@@ -6,6 +6,7 @@ import { Hint, InlineMessage, LoadingState } from '../components/index.js';
 import { useInjectCss } from '../shared.js';
 import { useLiveEffect } from '../use-async.js';
 import { useOptionalAppSelector } from '../app/app-context.js';
+import { copyTextToClipboard } from '../clipboard.js';
 import { syncDesktopConcurrency } from './ipc.js';
 import { IDLE_REFRESH, IDLE_SCAN, desktopModelState, isTimeoutFailure, scanOutcomeOf } from './cli-scan-feedback.jsx';
 import DesktopCliCard from './DesktopCliCard.jsx';
@@ -22,13 +23,13 @@ function fireDetachedRefresh(refresh) {
 async function copyCliOpening(cliPaths, clipboard) {
   const opening = cliOpeningMessage({ ...(cliPaths?.() || {}), language: getUiLanguage() });
   if (!opening) return null;
-  const copied = await Promise.resolve().then(() => clipboard.writeText(opening)).then(() => true, () => false);
+  const copied = await copyTextToClipboard(opening, clipboard === undefined ? undefined : { clipboard });
   return { opening, copied };
 }
 
 export function createDesktopConfigActions({
   call, refresh, refreshBinding = null, setConfig, setError, setWorking,
-  cliPaths = null, clipboard = globalThis.navigator?.clipboard,
+  cliPaths = null, clipboard,
   inFlightRef = null, onSaveApplied = null, onScan = null,
 }) {
   const lockRef = inFlightRef || { current: '' };

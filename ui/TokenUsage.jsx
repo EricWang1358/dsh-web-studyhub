@@ -8,6 +8,7 @@ import css from './token-usage.css';
 import { totalTokens } from '../lib/token-usage.js';
 import { useLiveEffect } from './use-async.js';
 import { formatDuration } from './format.js';
+import { copyTextToClipboard } from './clipboard.js';
 import {
   USAGE_FEATURE_ORDER, callsText, estimateRows, estimateSummary, estimateText, expectedText, featureLabel, joinRows, methodNote, noteText,
   rangeTok, stageLabel, totalEstimateSummary, totalUsageText, usageNotes, usageRows, usageText, usedCallsText,
@@ -23,8 +24,7 @@ function CopyButton({ text, label }) {
   const timer = useRef(0);
   useEffect(() => () => clearTimeout(timer.current), []);
   async function copy() {
-    try { await navigator.clipboard.writeText(text); setState('done'); }
-    catch { setState('failed'); }
+    setState(await copyTextToClipboard(text) ? 'done' : 'failed');
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setState('idle'), 2200);
   }

@@ -5,6 +5,7 @@ import { useInjectCss } from './shared.js';
 import { useLiveEffect } from './use-async.js';
 import { useHandOff } from './hand-off/use-hand-off.js';
 import { downloadVoicePackMarkdown } from './voice-pack-download.js';
+import { copyTextToClipboard } from './clipboard.js';
 import { Badge, Button, Chip, Dialog, Field, Icon, InlineMessage, SegmentedControl, Spinner, TextInput, useToast } from './components/index.js';
 import css from './voice-pack.css';
 
@@ -87,11 +88,10 @@ export default function VoicePackDialog({ modal, onClose }) {
 
   const handleCopy = async () => {
     if (!canExport) return;
-    try {
-      await navigator.clipboard.writeText(pack.markdown);
+    if (await copyTextToClipboard(pack.markdown)) {
       setCopied(true);
       toast?.success?.(uiFormat('已复制语音带学提示词（{0} 题），直接粘贴给 Gemini / 豆包即可开始。', [pack.count]));
-    } catch {
+    } else {
       downloadVoicePackMarkdown(pack);
       toast?.info?.(ui('浏览器未允许写入剪贴板，已改为下载 .md 文件。'));
     }

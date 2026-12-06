@@ -4,6 +4,7 @@ import MathText from '../MathText.jsx';
 import { Badge, Button, Dialog, useToast } from '../components/index.js';
 import { ui, uiFormat } from '../i18n.js';
 import { useInjectCss } from '../shared.js';
+import { copyTextToClipboard } from '../clipboard.js';
 import { clip } from './links/link-model.js';
 import { formatMarksMarkdown, marksExportFilename, staleTagText } from './marks-export.js';
 import marksCss from './marks/marks.css';
@@ -31,16 +32,10 @@ function useExportActions(summary, onExportMarkdown) {
   const toast = useToast();
   const copyMarkdown = async () => {
     const markdown = formatMarksMarkdown(summary);
-    if (!globalThis.navigator?.clipboard?.writeText) {
-      toast.show({ tone: 'warning', message: ui('没能复制，请用 Ctrl+C。') });
-      return;
-    }
-    try {
-      await globalThis.navigator.clipboard.writeText(markdown);
-      toast.show({ tone: 'success', message: ui('已复制 Markdown') });
-    } catch {
-      toast.show({ tone: 'warning', message: ui('没能复制，请用 Ctrl+C。') });
-    }
+    const copied = await copyTextToClipboard(markdown);
+    toast.show(copied
+      ? { tone: 'success', message: ui('已复制 Markdown') }
+      : { tone: 'warning', message: ui('没能复制，请用 Ctrl+C。') });
   };
   const exportFile = () => {
     const markdown = formatMarksMarkdown(summary);

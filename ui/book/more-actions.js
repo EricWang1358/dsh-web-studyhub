@@ -5,17 +5,13 @@ import { foldsByDefault } from './point-parts.js';
 import { pointCode, pointGenerationArgs } from './model.js';
 import { useSendToChat } from './send-to-chat.js';
 import { useHandOff } from '../hand-off/use-hand-off.js';
+import { copyTextToClipboard } from '../clipboard.js';
 
 /* What each item of 「⋯ 更多」 (ui/book/BookMore.jsx) does on the review book page, and the fold state its two AI items name (收起 or 展开). 整本书 › 发给主会话
    hands the whole book over at once (the shared unit fills the chat's input box; the learner adds a request there). */
 
 const blocksOf = node => (node && node.hid !== 'unplaced' ? aiBlocks(node.mine) : []);
 const allBlocks = book => (book?.status === 'ok' ? (function walk(list) { return (list || []).flatMap(node => (node.leaf ? blocksOf(node) : walk(node.children))); })(book.nodes) : []);
-
-/** Copies text to the clipboard; false when the browser refused. */
-async function copy(text) {
-  try { await navigator.clipboard.writeText(text); return true; } catch { return false; }
-}
 
 /** -> { select(id), pointFold: { folded } | null, bookFold: { folded } | null }. step: the point being read (ui/book/reading.js bookSteps). */
 export function useMoreActions({ step, course, book, notify, aiFold, reading, where, openView, setDialog, setTodayOpen, onCreate, onCreateFromPoint, onCourseSettings, courseRecord, onOutline,
@@ -32,7 +28,7 @@ export function useMoreActions({ step, course, book, notify, aiFold, reading, wh
     // The same hand-over as the toolbar's 从本节出题 (the cited sources and the title come along); a page without it opens the plain generate page.
     else if (id === 'create') { if (onCreateFromPoint && step?.node) onCreateFromPoint(pointGenerationArgs(step.node, course)); else onCreate?.(); }
     // 未归位 has no code the book tools match (BookMore leaves the item out there).
-    else if (id === 'code' && step && step.hid !== 'unplaced') notify(await copy(pointCode(step.node, course)) ? ui('已复制') : { text: ui('没能复制：浏览器不让写剪贴板'), tone: 'error' });
+    else if (id === 'code' && step && step.hid !== 'unplaced') notify(await copyTextToClipboard(pointCode(step.node, course)) ? ui('已复制') : { text: ui('没能复制：浏览器不让写剪贴板'), tone: 'error' });
     else if (id === 'fold-point') aiFold.foldAll(pointBlocks.map(block => block.id), !pointFold?.folded);
     else if (id === 'fold-book') aiFold.foldAll(bookBlocks.map(block => block.id), !bookFold?.folded);
     else if (id === 'scroll') where.switchReading(reading.mode === 'scroll' ? 'step' : 'scroll');

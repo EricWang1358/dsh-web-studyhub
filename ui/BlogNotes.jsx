@@ -20,6 +20,7 @@ import { modelReadiness } from './generation-status.js';
 import { useUndoable } from './use-undoable.js';
 import { noteAutoTitle, parseCiteHref } from '../lib/contexts/notes/note-links.js';
 import { buildNotePracticeScope, countNotesWithCards, filterNotesWithCards } from './notes-practice-bridge.js';
+import { copyTextToClipboard } from './clipboard.js';
 
 const MarkdownCodeEditor = deferredView(() => import('./editor/MarkdownCodeEditor.jsx'), {
   loading: () => <LoadingState label={ui('正在打开编辑器…')} />,
@@ -445,15 +446,7 @@ export default function BlogNotes({ data, initialId, initialNote = null, initial
         {writable && <div className="note-actions">
           <Button className="note-action-btn" disabled={note.generation?.status === "running"} lock={saving} onClick={() => perform(async live => {
             const initialMarkdown = current.current?.markdown || "";
-            let copiedMarkdown = null;
-            if (initialMarkdown && navigator.clipboard?.writeText) {
-              try {
-                await navigator.clipboard.writeText(initialMarkdown);
-                copiedMarkdown = initialMarkdown;
-              } catch {
-                copiedMarkdown = null;
-              }
-            }
+            const copiedMarkdown = initialMarkdown && await copyTextToClipboard(initialMarkdown) ? initialMarkdown : null;
             const editorTab = window.open("", "_blank");
             try {
               const saved = await persistCurrent();
@@ -463,14 +456,7 @@ export default function BlogNotes({ data, initialId, initialNote = null, initial
                 lookupHint = prepared.reason || ""; }
               catch (error) { lookupHint = errorMessage(error); }
               let copied = copiedMarkdown !== null && copiedMarkdown === saved.markdown;
-              if (!copied && navigator.clipboard?.writeText) {
-                try {
-                  await navigator.clipboard.writeText(saved.markdown);
-                  copied = true;
-                } catch {
-                  copied = false;
-                }
-              }
+              if (!copied && saved.markdown) copied = await copyTextToClipboard(saved.markdown);
               if (editorTab) { editorTab.opener = null; editorTab.location.href = csdnEditor; }
               else window.open(csdnEditor, "_blank", "noopener,noreferrer");
               if (live()) {

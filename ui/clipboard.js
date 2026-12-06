@@ -2,17 +2,27 @@
  * Copy plain text to the system clipboard.
  * Uses the async Clipboard API when available (secure contexts), and falls back to an offscreen
  * textarea + document.execCommand('copy') on non-HTTPS LAN hosts or restricted WebViews.
+ * Pass `{ clipboard }` to target an injected clipboard instance directly (without DOM fallback).
  * Always removes any temporary textarea in `finally` and returns `true` only when a copy succeeded.
  */
-export async function copyTextToClipboard(text) {
+export async function copyTextToClipboard(text, options) {
   const payload = String(text ?? '');
   if (!payload) return false;
-  if (typeof navigator !== 'undefined' && typeof navigator.clipboard?.writeText === 'function') {
+  if (options && Object.hasOwn(options, 'clipboard') && options.clipboard !== undefined) {
     try {
+      if (typeof options.clipboard?.writeText === 'function') {
+        await options.clipboard.writeText(payload);
+        return true;
+      }
+    } catch { /* injected clipboard refused */ }
+    return false;
+  }
+  try {
+    if (typeof navigator !== 'undefined' && typeof navigator.clipboard?.writeText === 'function') {
       await navigator.clipboard.writeText(payload);
       return true;
-    } catch { /* fall back to execCommand when clipboard API is blocked */ }
-  }
+    }
+  } catch { /* fall back to execCommand when clipboard API is blocked */ }
   if (
     typeof document !== 'undefined'
     && typeof document.createElement === 'function'

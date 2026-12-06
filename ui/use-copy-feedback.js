@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
+import { copyTextToClipboard } from './clipboard.js';
 
 /* "Copied" feedback, once: write the text to the clipboard, say so for a moment, go back to "copy". A failed write says nothing
    (the caller keeps its field selectable). createCopyFeedback is the logic without React so it is tested on its own. */
 
 const writeText = async (text) => {
-  if (typeof navigator === 'undefined' || !navigator.clipboard?.writeText) throw new Error('no clipboard');
-  await navigator.clipboard.writeText(text);
+  if (!await copyTextToClipboard(text)) throw new Error('no clipboard');
 };
 
 /* The one rule for "the text to copy": a function is called when `copy()` runs, anything else is the text. */

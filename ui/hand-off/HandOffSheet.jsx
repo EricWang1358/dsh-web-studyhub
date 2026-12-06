@@ -2,6 +2,7 @@ import React, { useMemo, useRef, useState } from 'react';
 import { getUiLanguage, ui, uiFormat } from '../i18n.js';
 import { Button, Dialog } from '../components/index.js';
 import { useInjectCss } from '../shared.js';
+import { copyTextToClipboard } from '../clipboard.js';
 import { useStudy } from '../study-context.jsx';
 import { messageParts } from '../agent-prompts/message.js';
 import { COPY_PROMPT_RECEIPT_LINE, HAND_OFF_RECEIPTS, hasChatHost, joinSentences } from './use-hand-off.js';
@@ -55,9 +56,10 @@ export default function HandOffSheet({ sheet, onClose }) {
   const tookCopy = event => {
     copiedRef.current = true;
     setCopied(true);
+    if (!laidOut || !event?.clipboardData) return;
     const box = boxRef.current, range = globalThis.getSelection?.()?.rangeCount ? globalThis.getSelection().getRangeAt(0) : null;
     const first = box && document.createTreeWalker(box, NodeFilter.SHOW_TEXT).nextNode(), fold = foldRef.current;
-    if (!laidOut || !range || !first || !fold || !event?.clipboardData) return;
+    if (!range || !first || !fold) return;
     if (range.isPointInRange(first, 0) && range.comparePoint(fold, 0) === 0) {
       event.clipboardData.setData('text/plain', sheet.text);
       event.preventDefault();
@@ -75,7 +77,8 @@ export default function HandOffSheet({ sheet, onClose }) {
     setSelected(true);
   };
   const copy = async () => {
-    try { await navigator.clipboard.writeText(sheet.text); tookCopy(); } catch { selectAll(); }
+    if (await copyTextToClipboard(sheet.text)) tookCopy();
+    else selectAll();
   };
   const label = shown ? ui('复制全文') : ui('再复制一次');
   const fallback = selected ? (touch ? ui('已全选，长按复制') : uiFormat('已全选，按 {0} 复制', [keys]))

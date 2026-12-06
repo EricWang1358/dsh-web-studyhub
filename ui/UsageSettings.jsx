@@ -8,6 +8,7 @@ import { flushUsageNow, notifyUsageChanged } from './usage/controller.js';
 import css from './usage.css';
 import { formatList } from './format.js';
 import { useStudy } from './study-context.jsx';
+import { copyTextToClipboard } from './clipboard.js';
 
 /* 设置 › 高级 › 使用频率记录 and 我的使用报告 (lib/usage-frequency.js, lib/usage-report.js; docs/usage-frequency.md).
 
@@ -267,8 +268,8 @@ export default function UsageSettings({ initial = null }) {
       onCopy={async () => {
         const file = await exportAs('markdown');
         if (!file) return;
-        try { await navigator.clipboard.writeText(file.content); toast.success(ui('报告已复制，可以粘贴到任何地方。')); }
-        catch { setError(ui('这个窗口不允许复制；请改用「导出 Markdown」。')); }
+        if (await copyTextToClipboard(file.content)) toast.success(ui('报告已复制，可以粘贴到任何地方。'));
+        else setError(ui('这个窗口不允许复制；请改用「导出 Markdown」。'));
       }}
       onAskClear={() => setConfirming(true)}
       onCancelClear={() => setConfirming(false)}

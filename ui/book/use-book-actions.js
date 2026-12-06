@@ -13,6 +13,7 @@ import { bookStartedText, readMoreStartedText } from '../outline/words.js';
 import { resolveBookGapHint } from '../evidence-hint.js';
 import { findPointCompanion, openCompanionTarget } from '../companions/companion-ref.js';
 import { rescueGate } from '../wrongbook-model.js';
+import { copyTextToClipboard } from '../clipboard.js';
 
 /* What the review book page does besides placing the reader (ui/book/BookPage.jsx): the 期末一周 plan, the 备考计划, the export's page estimate, the handlers every
    point reads, and the book's structure (改名 / 移动到… / 删除这个知识点…, one compare-and-set write each; ui/book/BookStructure.jsx). The AI tasks and
@@ -97,11 +98,6 @@ export function useBookPages({ call, course, book }) {
     call('course.book.export', { course, estimateOnly: true }).then(done => { if (isLive()) setPages(done?.estimate?.book ?? null); }, () => {});
   }, [call, course, book?.revision, book?.status, book?.notes]);
   return pages;
-}
-
-/** Copies text to the clipboard; false when the browser refused. */
-async function copyText(text) {
-  try { await navigator.clipboard.writeText(text); return true; } catch { return false; }
 }
 
 /** The handlers every point reads (ui/book/PointBody.jsx and below). ai: the stable ctions of ui/book/use-book-ai.js (the lines themselves reach the points
@@ -296,7 +292,7 @@ export function useBookHandlers({
         return;
       }
       if (action === 'delete') { ai.remove(node, block); return; }
-      if (action === 'copy') { notify(await copyText(block.body) ? ui('已复制') : { text: ui('没能复制：浏览器不让写剪贴板'), tone: 'error' }); return; }
+      if (action === 'copy') { notify(await copyTextToClipboard(block.body) ? ui('已复制') : { text: ui('没能复制：浏览器不让写剪贴板'), tone: 'error' }); return; }
       setChoosing(true);
       try { setBook(await call('course.book.block', { course, file: node.files.mine, id: block.id, action })); } catch (failure) { notify({ text: errorMessage(failure), tone: 'error' }); }
       finally { setChoosing(false); }
