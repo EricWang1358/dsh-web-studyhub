@@ -2,7 +2,7 @@ import React, { useEffect } from 'react';
 import { ui, uiFormat } from '../../i18n.js';
 import ConfirmDialog from '../../components/ConfirmDialog.jsx';
 import { useStudy } from '../../study-context.jsx';
-import { resumableRunForStart } from '../use-intents.js';
+import { resumableRunForStart } from '../resumable-run.js';
 
 /* The question before a start (intents.confirmStart, ui/app/use-intents.js). No question count: review.start pulls unlearned prerequisites into the
    round, which the snapshot does not tell, so a row's number is not always what its round holds. A dialog left over from another library is closed. */

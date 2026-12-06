@@ -4,7 +4,7 @@ import { Disclosure, InlineMessage } from './components/index.js';
 import { useInjectCss } from './shared.js';
 import css from './ai-helper-note.css';
 import { describeModelError } from './generation-status.js';
-import { gateTitle } from './ModelSetupGate.jsx';
+import { gateTitle } from './model-gate-title.js';
 import { useModelSettingsLabel } from './ModelErrorNote.jsx';
 
 /* One way of saying why an AI helper did not work (2.5.8), the same wherever a helper can fail: the 帮我想想 assist and the 分步生成路径

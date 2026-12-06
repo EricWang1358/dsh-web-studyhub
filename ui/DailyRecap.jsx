@@ -7,7 +7,7 @@ import { ProgressBar } from './components/Progress.jsx';
 import { LoadingState, Spinner } from './components/Loading.jsx';
 import { InlineMessage } from './components/Feedback.jsx';
 import Icon from './components/Icon.jsx';
-import { gateTitle } from './ModelSetupGate.jsx';
+import { gateTitle } from './model-gate-title.js';
 import { recapGroupKey, useDailyRecap } from './useDailyRecap.js';
 import css from './DailyRecap.css';
 import { useStudy } from './study-context.jsx';

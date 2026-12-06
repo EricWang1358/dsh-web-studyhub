@@ -3,7 +3,7 @@ import { ui, uiFormat } from '../i18n.js';
 import { Badge, Button, Disclosure, Icon, InlineMessage } from '../components/index.js';
 import { CoverageTopUp } from '../coverage/CoverageTopUp.jsx';
 import { coverageHead, shortfallLine, shortfallTag } from '../coverage/copy.js';
-import { runSummary } from '../coverage/RunPanel.jsx';
+import { runSummary } from '../coverage/run-job.js';
 import { useDraftShortfall } from '../coverage/use-shortfall.js';
 import { foldJobsByDraft, isActiveJob } from '../job-visibility.js';
 import { useQuickActions } from '../quick-actions.js';

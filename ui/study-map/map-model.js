@@ -15,9 +15,6 @@ export const scopeOf = (keys) => [...keys].map((key) => {
   return topic ? { deckId, topic } : { deckId };
 });
 
-export const sameScope = (a = [], b = []) => a.length === b.length
-  && a.every((x) => b.some((y) => y.deckId === x.deckId && (y.topic || '') === (x.topic || '')));
-
 /** The mastery bucket a deck or topic row shows as its dot. */
 export function dotLevel(node) {
   if (node.status === 'todo') return 'new';

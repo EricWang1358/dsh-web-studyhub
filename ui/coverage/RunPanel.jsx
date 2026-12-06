@@ -3,24 +3,18 @@ import { ui, uiFormat } from '../i18n.js';
 import { Checkbox } from '../components/index.js';
 import { useInjectCss } from '../shared.js';
 import { useStudy } from '../study-context.jsx';
-import { activeJobOf } from './run-job.js';
-import { draftRunFacts } from '../../lib/coverage-run.js';
+import { runSummary } from './run-job.js';
 import css from './coverage.css';
-import { autoLabel, autoStartLine, repeatingHead, repeatingItem, repeatingNote, runLine, runStopText, shortfallWhy, stopText } from './copy.js';
+import { autoLabel, autoStartLine, repeatingHead, repeatingItem, repeatingNote, runStopText, shortfallWhy } from './copy.js';
 import { draftShortfall } from './use-shortfall.js';
 import RepeatingExplain from './RepeatingExplain.jsx';
 import RoundCost from './RoundCost.jsx';
 
+export { runSummary };
+
 /* The run a draft's plan is, on the draft page (and, in one line, on the home row): where it is (「第 1 轮完成，还有 11 轮」, or the round being made), why it stopped when it did, and the choice
    「自动补到完整」. The facts are lib/coverage-run.js draftRunFacts (the same function the 任务 console reads) and the words ui/coverage/copy.js's. While a job works on the draft the choice can be flipped
    any time (the run goes on by itself, or stops after the round in flight); with nothing running, ticking it starts the rest of the plan as one run. */
-
-/** The line a run says about itself, and the reason it stopped: used by the draft page, the home row and the status that replaces the top-up button while a run works.
-    `cover: false` (the draft page): the coverage is said once by ui/coverage/CoverageFact.jsx, so the line has the rounds and the tokens only. */
-export function runSummary(draft, jobs, percent, coverage, { cover = true } = {}) {
-  const job = activeJobOf(draft, jobs), facts = draftRunFacts(draft, { job, percent, coverage });
-  return facts ? { facts, job, line: runLine(facts, { interrupted: facts.interrupted && !facts.live, cover }), stop: facts.live || facts.interrupted ? '' : stopText(facts.stop) } : null;
-}
 
 /* `saveThen(next)`: the page's own way to save its edits first and then run `next(saved)` (the draft page passes it while the page has edits; a top-up asks for the saved version). */
 export default function RunPanel({ draft, view, jobs = [], held = false, modelReady = true, onStarted, onOpenSource, saveThen }) {
