@@ -1,0 +1,38 @@
+@layer study.reset, study.tokens, study.components, study.features, study.overrides;
+
+@layer study.features {
+  :where(.study-app, .study-seat) {
+    /* WP15 · sidebar update chip layout and hover/focus states. Tokens only. */
+    .update-chip {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+      width: calc(100% - 2 * var(--space-2));
+      margin: 0 var(--space-2) var(--space-2);
+      padding: 0;
+      border: 0;
+      border-radius: var(--radius-pill);
+      background: none;
+      text-align: left;
+      cursor: pointer;
+    }
+    .update-chip .update-chip__badge { flex: 1 1 auto; min-width: 0; padding-block: var(--space-1); padding-inline: var(--space-3); }
+    .update-chip__label {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .update-chip svg { flex-shrink: 0; }
+    /* The Tooltip's anchor around the chip: a full-width row, so the chip keeps its place and size whether or not it has an explanation. */
+    .update-chip-anchor { display: flex; width: 100%; }
+    .update-chip:hover .update-chip__badge { background: color-mix(in srgb, var(--sh-tone) 22%, transparent); }
+    .update-chip:focus-visible { outline: 2px solid var(--accent-soft); outline-offset: 2px; }
+    .update-chip.is-compact {
+      justify-content: center;
+      width: auto;
+      margin: 0 auto var(--space-2);
+    }
+    .update-chip.is-compact .update-chip__badge { flex: none; padding: var(--space-2); }
+  }
+}

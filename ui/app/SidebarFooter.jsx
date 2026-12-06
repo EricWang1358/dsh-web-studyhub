@@ -3,7 +3,7 @@ import { ui, uiFormat } from '../i18n.js';
 import { PAGES } from '../pages.js';
 import { NavItem, NavFold } from '../SideNav.jsx';
 import FinderNavItem from '../finder/FinderNavItem.jsx';
-import UpdateCenter from '../UpdateCenter.jsx';
+import UpdateCenter from '../update-watch.jsx';
 import { Icon } from '../components/index.js';
 import { useApp } from './app-context.js';
 

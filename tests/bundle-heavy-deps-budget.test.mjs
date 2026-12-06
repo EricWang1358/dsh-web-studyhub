@@ -9,16 +9,23 @@
      and `DocumentViewer.jsx` while keeping both behind dynamic imports.
    - `ui/book/BookPage.jsx` static closure must exclude `BookExport.jsx`, `markdown-it`, and `katex` while keeping
      `BookExport.jsx` behind a dynamic import.
-   - Real functional checks for `safeDocumentHtml`, `save-shortcut.js`, and `MarkdownCodeEditor.jsx`. */
+   - `ui/host/workspace.jsx` and `ui/desktop.jsx` static closures must exclude `ui/UpdateCenter.jsx`,
+     `ui/ExtensionPanel.jsx`, `ui/Markdown.jsx`, `ui/large-documents.css`, `ui/update.css`, and `lib/release-notes.js`
+     while keeping `ui/UpdateCenter.jsx` behind a dynamic import (issue #2354).
+   - Real functional checks for `safeDocumentHtml`, `save-shortcut.js`, `MarkdownCodeEditor.jsx`, and `update-watch.jsx`. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { basename, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { build } from 'esbuild';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { buildHostClient } from '../scripts/build.mjs';
+import { buildHostClient, englishOnDemand, stylesheetsAsText } from '../scripts/build.mjs';
 import { shimJsxRuntime } from '../scripts/host-react.mjs';
+import { productionLogStripOptions } from '../scripts/production-log-strip.mjs';
+import { uiBuildDefine } from '../scripts/ui-build-marker.mjs';
+import { click, loadInteractiveUi, withBrowserGlobals } from './helpers/react-harness.mjs';
 
 const ROOT = process.cwd();
 const norm = (path) => path.replaceAll('\\', '/');
@@ -310,4 +317,270 @@ test('save-shortcut.js is pure, re-exported by markdown-shortcuts.js, and Markdo
     theme: 'light',
   }));
   assert.match(lightHtml, /class="[^"]*\bcm-theme\b[^"]*\bcm-theme-light\b[^"]*"/);
+});
+
+const desktopMetaPromise = (() => {
+  const desktopRoot = join(ROOT, 'packages/studyhub-desktop');
+  const version = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version;
+  return build({
+    absWorkingDir: ROOT,
+    entryPoints: { desktop: 'ui/desktop.jsx' },
+    outdir: '/tmp/studyhub-desktop-budget-test',
+    chunkNames: 'chunks/[name]-[hash]',
+    assetNames: 'assets/[name]-[hash]',
+    bundle: true,
+    splitting: true,
+    format: 'esm',
+    platform: 'browser',
+    minify: true,
+    ...productionLogStripOptions(true),
+    metafile: true,
+    write: false,
+    nodePaths: [join(desktopRoot, 'node_modules'), join(ROOT, 'node_modules')],
+    plugins: [shimJsxRuntime, englishOnDemand, stylesheetsAsText],
+    loader: { '.woff': 'file', '.woff2': 'file', '.ttf': 'file' },
+    define: { ...uiBuildDefine(version), 'process.env.NODE_ENV': '"production"' },
+    logLevel: 'silent',
+  });
+})();
+
+test('workspace and desktop static closures exclude UpdateCenter, ExtensionPanel, Markdown, large-documents.css, and release-notes while keeping UpdateCenter lazy (#2354)', async () => {
+  const [{ metafile: hostMeta }, { metafile: desktopMeta }] = await Promise.all([hostBuildPromise, desktopMetaPromise]);
+  const forbidden = [
+    'ui/UpdateCenter.jsx',
+    'ui/ExtensionPanel.jsx',
+    'ui/Markdown.jsx',
+    'ui/large-documents.css',
+    'ui/update.css',
+    'lib/release-notes.js',
+  ];
+  for (const [label, meta, entryPoint] of [
+    ['workspace', hostMeta, 'ui/host/workspace.jsx'],
+    ['desktop', desktopMeta, 'ui/desktop.jsx'],
+  ]) {
+    const { outputs, inputs } = staticClosure(meta, entryPoint);
+    for (const target of forbidden) {
+      assert.equal(inputs.has(target), false, `${label} static closure must exclude ${target}`);
+    }
+    assert.ok(inputs.has('ui/update-watch.jsx'), `${label} static closure must include ui/update-watch.jsx`);
+    assert.ok(inputs.has('ui/update-chip.css'), `${label} static closure must include ui/update-chip.css`);
+    assert.ok(hasDynamicChunk(outputs, 'ui/UpdateCenter.jsx'), `${label}: ui/UpdateCenter.jsx must have a dynamic chunk`);
+  }
+});
+
+test('update-watch keeps UpdateCenter lazy until clicked, preserves UpdateChip styling, handles loading/error/loaded states, and UpdateCenter re-exports watch APIs (#2354)', async () => {
+  const interactive = await loadInteractiveUi(`
+    export * as Watch from './ui/update-watch.jsx';
+    export * as Center from './ui/UpdateCenter.jsx';
+    export { StudyServicesContext } from './ui/study-context.jsx';
+    export { ToastContext } from './ui/components/Feedback.jsx';
+  `);
+  const { Watch, Center, StudyServicesContext, ToastContext } = interactive.exports;
+  for (const name of [
+    'default', 'useUpdateStore', 'currentStudyHubVersion', 'upgradeMarkerOf', 'currentUpgradeMarker',
+    'refreshUpdate', 'UI_BUILD_MARKER', 'UI_BUILD_VERSION', 'announceUpgrade', 'UpdateWatch', 'chipState', 'UpdateChip',
+  ]) {
+    assert.equal(Center[name], Watch[name], `UpdateCenter.jsx must re-export ${name} from update-watch.jsx`);
+  }
+
+  const ih = interactive.React.createElement;
+  const availableUpdate = {
+    current: '2.1.0',
+    latest: '2.1.1',
+    newer: true,
+    autoCheck: true,
+    snoozed: false,
+    pendingRestart: null,
+    notes: '## 2.1.1\n- **Faster cold start.**',
+    url: 'https://example.test/release',
+    assetUrl: 'https://example.test/package.tgz',
+    install: { available: true, desktop: false },
+  };
+  await withBrowserGlobals(async () => {
+    await Watch.refreshUpdate(async () => ({ ...availableUpdate, newer: false, latest: '2.1.0' }));
+    const mounted = interactive.mount(ih(
+      StudyServicesContext.Provider,
+      { value: { call: async () => ({}), host: {} } },
+      ih(ToastContext.Provider, { value: { info() {}, success() {}, error() {} } }, ih(Watch.default, {})),
+    ));
+    try {
+      await mounted.flush(4);
+      assert.equal(mounted.find((n) => n.type === 'button'), null, 'no UpdateChip rendered when up to date');
+
+      await Watch.refreshUpdate(async () => availableUpdate);
+      await mounted.flush(4);
+      const chipBtn = mounted.find((n) => n.type === 'button' && String(n.props?.className || '').includes('update-chip--new'));
+      assert.ok(chipBtn, 'UpdateChip renders once an update is available');
+
+      await mounted.act(() => click(chipBtn));
+      await mounted.flush(6);
+      const dialogText = mounted.text();
+      assert.match(dialogText, /一键升级到 2\.1\.1/);
+      assert.match(dialogText, /Faster cold start/);
+    } finally {
+      mounted.unmount();
+    }
+  });
+
+  // Verify real useInsertionEffect stylesheet injection order: chip CSS only when chip is shown, dialog CSS only when UpdateDialog mounts.
+  const cssEffects = [];
+  const styles = [];
+  const cssHooks = {
+    ...React,
+    useState: (init) => [typeof init === 'function' ? init() : init, () => {}],
+    useRef: (val) => ({ current: val }),
+    useMemo: (fn) => fn(),
+    useCallback: (fn) => fn,
+    useContext: () => ({ call: async () => ({}), host: {} }),
+    useSyncExternalStore: (_sub, snap) => snap(),
+    useEffect: () => {},
+    useLayoutEffect: () => {},
+    useInsertionEffect: (fn) => { cssEffects.push(fn); },
+    useId: () => 'uc-css-test',
+  };
+  cssHooks.default = cssHooks;
+  const cssBuilt = await build({
+    stdin: {
+      contents: `
+        export { UpdateChip } from './ui/update-watch.jsx';
+        export { UpdateDialog } from './ui/UpdateCenter.jsx';
+      `,
+      resolveDir: ROOT,
+    },
+    bundle: true,
+    write: false,
+    platform: 'node',
+    format: 'cjs',
+    external: ['react', 'react-dom'],
+    loader: { '.css': 'text' },
+    logLevel: 'silent',
+  });
+  const cssMod = { exports: {} };
+  const realRequire = createRequire(import.meta.url);
+  new Function('require', 'module', 'exports', cssBuilt.outputFiles[0].text)((id) => (id === 'react' ? cssHooks : realRequire(id)), cssMod, cssMod.exports);
+  const prevDoc = globalThis.document;
+  globalThis.document = {
+    head: {
+      querySelector: (sel) => {
+        const match = /^style\[data-([\w-]+)\]$/.exec(sel);
+        return match ? styles.find((el) => el.attrs.has(`data-${match[1]}`)) || null : null;
+      },
+      appendChild: (el) => { styles.push(el); return el; },
+    },
+    createElement: () => ({ attrs: new Map(), textContent: '', setAttribute(k, v) { this.attrs.set(k, v); } }),
+  };
+  try {
+    assert.equal(cssMod.exports.UpdateChip({ update: { ...availableUpdate, newer: false, latest: '2.1.0' }, onOpen() {} }), null);
+    while (cssEffects.length) cssEffects.shift()();
+    assert.equal(styles.length, 0, 'hidden UpdateChip injects no stylesheet');
+
+    const chipEl = cssMod.exports.UpdateChip({ update: availableUpdate, onOpen() {} });
+    assert.ok(chipEl);
+    chipEl.type(chipEl.props);
+    while (cssEffects.length) cssEffects.shift()();
+    const chipSheet = styles.find((el) => el.attrs.has('data-study-update-chip'));
+    assert.ok(chipSheet && /\.update-chip\b/.test(chipSheet.textContent), 'visible UpdateChip injects update-chip.css');
+    assert.equal(styles.some((el) => el.attrs.has('data-study-update')), false, 'full update.css stays unloaded while only UpdateChip mounts');
+
+    cssMod.exports.UpdateDialog({ update: availableUpdate, onClose() {} });
+    while (cssEffects.length) cssEffects.shift()();
+    const dialogSheet = styles.find((el) => el.attrs.has('data-study-update'));
+    assert.ok(dialogSheet && /\.update-dialog\b/.test(dialogSheet.textContent), 'UpdateDialog injects update.css on mount');
+  } finally {
+    globalThis.document = prevDoc;
+  }
+
+  // Spy dynamic import of ./UpdateCenter.jsx to verify zero premature loads, loading shell, failure fallback, and retry recovery.
+  let loadCount = 0;
+  let shouldFail = true;
+  const spyPlugin = {
+    name: 'update-center-lazy-spy',
+    setup(builder) {
+      builder.onResolve({ filter: /^\.\/UpdateCenter\.jsx$/ }, () => ({ path: 'update-center-spy', namespace: 'uc-spy' }));
+      builder.onLoad({ filter: /.*/, namespace: 'uc-spy' }, () => ({
+        loader: 'js',
+        contents: `
+          const mod = { __esModule: true };
+          Object.defineProperty(mod, 'UpdateDialog', {
+            enumerable: true,
+            get() { return globalThis.__TEST_UC_SPY_PICK__(); },
+          });
+          module.exports = mod;
+        `,
+      }));
+    },
+  };
+  const spy = await loadInteractiveUi(`
+    export { default as UpdateCenter, refreshUpdate } from './ui/update-watch.jsx';
+    export { StudyServicesContext } from './ui/study-context.jsx';
+    export { ToastContext } from './ui/components/Feedback.jsx';
+    export { setUiLanguage } from './ui/i18n.js';
+  `, { plugins: [spyPlugin] });
+  const sh = spy.React.createElement;
+  globalThis.__TEST_UC_SPY_PICK__ = () => {
+    loadCount += 1;
+    if (shouldFail) throw new Error('chunk fetch failed');
+    return ({ update }) => sh('div', { 'data-spy-dialog': update.latest }, `loaded:${update.latest}`);
+  };
+  try {
+    await withBrowserGlobals(async () => {
+      await spy.exports.refreshUpdate(async () => availableUpdate);
+      // Verify English loading shell before the chunk resolves.
+      spy.exports.setUiLanguage('en');
+      const enMounted = spy.mount(sh(
+        spy.exports.StudyServicesContext.Provider,
+        { value: { call: async () => ({}), host: {} } },
+        sh(spy.exports.ToastContext.Provider, { value: { info() {}, success() {}, error() {} } }, sh(spy.exports.UpdateCenter, {})),
+      ));
+      try {
+        await enMounted.flush(4);
+        const enChip = enMounted.find((n) => n.type === 'button' && String(n.props?.className || '').includes('update-chip--new'));
+        assert.ok(enChip);
+        await enMounted.act(() => click(enChip));
+        assert.match(enMounted.text(), /StudyHub 2\.1\.1 is available/);
+        assert.match(enMounted.text(), /Opening…/);
+        assert.doesNotMatch(enMounted.text(), /[\u3400-\u9fff]/);
+        await enMounted.flush(4);
+      } finally {
+        enMounted.unmount();
+        spy.exports.setUiLanguage('zh');
+      }
+
+      loadCount = 0;
+      const mounted = spy.mount(sh(
+        spy.exports.StudyServicesContext.Provider,
+        { value: { call: async () => ({}), host: {} } },
+        sh(spy.exports.ToastContext.Provider, { value: { info() {}, success() {}, error() {} } }, sh(spy.exports.UpdateCenter, {})),
+      ));
+      try {
+        await mounted.flush(4);
+        assert.equal(loadCount, 0, 'UpdateCenter.jsx must not load before clicking UpdateChip');
+        const chipBtn = mounted.find((n) => n.type === 'button' && String(n.props?.className || '').includes('update-chip--new'));
+        assert.ok(chipBtn);
+
+        // First render after click shows UpdateDialogLoading before lazyBoundary settles.
+        await mounted.act(() => click(chipBtn));
+        assert.match(mounted.text(), /StudyHub 2\.1\.1 可以升级了/);
+        assert.match(mounted.text(), /正在打开…/);
+
+        // Rejected dynamic load renders CrashFallback inside closable Dialog.
+        await mounted.flush(4);
+        assert.equal(loadCount, 1);
+        assert.match(mounted.text(), /这个页面没能打开/);
+        const retryBtn = mounted.find((n) => n.type === 'button' && spy.textOf(n).includes('重新加载'));
+        assert.ok(retryBtn, 'failed lazy UpdateDialog offers a Retry button');
+
+        // Retry resolves cleanly to the loaded UpdateDialog.
+        shouldFail = false;
+        await mounted.act(() => click(retryBtn));
+        await mounted.flush(4);
+        assert.equal(loadCount, 2);
+        assert.match(mounted.text(), /loaded:2\.1\.1/);
+      } finally {
+        mounted.unmount();
+      }
+    });
+  } finally {
+    delete globalThis.__TEST_UC_SPY_PICK__;
+  }
 });
