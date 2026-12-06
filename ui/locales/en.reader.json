@@ -136,6 +136,8 @@
   "这份原文件设了加密保护，这里没法单独取出它的页面。": "This original file is encrypted, so its pages cannot be taken out one at a time here.",
   "这一页太大，没法在这里显示。": "This page is too big to show here.",
   "这份原文件超过 2 GB，没法在这里打开它的页面。": "This original file is over 2 GB, so its pages cannot be opened here.",
+  "原文件加载超时，可能是网络较慢或连接中断。请稍后重试。": "Loading the original file timed out; the network may be slow or interrupted. Please retry.",
+  "原文件暂时加载失败，可能是网络不稳定或连接中断。请重试。": "Could not load the original file right now; the network may be unstable or interrupted. Please retry.",
   "第 {0}–{1} 张": "Slides {0}–{1}",
   "上一章": "Previous chapter",
   "下一章": "Next chapter",
