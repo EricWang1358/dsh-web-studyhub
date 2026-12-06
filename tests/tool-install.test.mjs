@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { InstallError, classifyFailure, createToolInstaller, liveRun, readState, writeState } from '../lib/tool-install.js';
+import { InstallError, classifyFailure, createToolInstaller, inspectState, liveRun, readSentinel, readState, writeState } from '../lib/tool-install.js';
 
 /* The install engine shared by Marker and MinerU, with a toy tool whose stages only write files: the order, the done-checks, cancel and resume, the
    restart, the format version, the one slot per state file, the uninstall rules and the task-console row. */
@@ -254,4 +254,229 @@ test('a log line pushed while a timer write is in flight still reaches the state
   await installer.start({ confirm: true, location: h.location });
   await installer.idle();
   assert.equal(onDisk, 'late', 'the write that found one in flight is asked again when that one ends');
+});
+
+const CAN_CHMOD = process.platform !== 'win32' && typeof process.getuid === 'function' && process.getuid() !== 0;
+
+function withFastRetry(t) {
+  const prev = process.env.STUDY_FS_RETRY_MS;
+  process.env.STUDY_FS_RETRY_MS = '1';
+  t.after(() => {
+    if (prev === undefined) delete process.env.STUDY_FS_RETRY_MS;
+    else process.env.STUDY_FS_RETRY_MS = prev;
+  });
+}
+
+test('unreadable state file (EISDIR, ancestor ENOTDIR, and POSIX chmod 000) fails closed without clobbering or bypassing locks', async t => {
+  withFastRetry(t);
+
+  // 1) Cross-platform EISDIR: directory at stateFile path
+  {
+    const h = await toy(t);
+    await mkdir(h.stateFile, { recursive: true });
+    const installer = createToolInstaller(h.spec);
+
+    const inspected = await inspectState(h.stateFile, 'markerInstall');
+    assert.equal(inspected.status, 'unreadable');
+    assert.equal(inspected.error?.code, 'json-unreadable');
+    assert.equal(inspected.error?.cause?.code, 'EISDIR');
+    assert.deepEqual(await readState(h.stateFile, 'markerInstall'), {});
+
+    await assert.rejects(
+      writeState(h.stateFile, { status: 'idle' }, { versionKey: 'markerInstall', label: 'Toy install state' }),
+      error => error?.code === 'json-unreadable' && error?.cause?.code === 'EISDIR',
+    );
+    await assert.rejects(installer.prepare({ confirm: true, location: h.location }), error => error?.code === 'json-unreadable');
+    await assert.rejects(installer.start({ confirm: true, location: h.location }), error => error?.code === 'json-unreadable');
+    await assert.rejects(installer.uninstall({ confirm: true }), error => error?.code === 'json-unreadable');
+    assert.equal((await stat(h.stateFile)).isDirectory(), true);
+    assert.deepEqual(await readdir(join(h.dir, 'state')), ['toy-install.json']);
+  }
+
+  // 2) Cross-platform ancestor-is-file (Windows ENOTDIR parity)
+  {
+    const dir = await mkdtemp(join(tmpdir(), 'tool-state-parent-'));
+    t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
+    const fileAncestor = join(dir, 'not-a-dir');
+    await writeFile(fileAncestor, 'file', 'utf8');
+    const stateFile = join(fileAncestor, 'nested', 'toy.json');
+
+    const inspected = await inspectState(stateFile, 'markerInstall');
+    assert.equal(inspected.status, 'unreadable');
+    assert.equal(inspected.error?.code, 'json-unreadable');
+    assert.equal(inspected.error?.cause?.code, 'ENOTDIR');
+
+    await assert.rejects(
+      writeState(stateFile, { status: 'idle' }, { versionKey: 'markerInstall', label: 'Toy install state' }),
+      error => error?.code === 'json-unreadable' && error?.cause?.code === 'ENOTDIR',
+    );
+  }
+
+  // 3) POSIX chmod 000: protects v7 state and live-PID running lock from silent clobber / lock bypass
+  if (CAN_CHMOD) {
+    const h = await toy(t);
+    await mkdir(join(h.dir, 'state'), { recursive: true });
+    const v7 = JSON.stringify({ version: 7, status: 'complete', installedFolder: '/opt/toy-v7' });
+    await writeFile(h.stateFile, v7, 'utf8');
+    await chmod(h.stateFile, 0o000);
+    t.after(() => chmod(h.stateFile, 0o600).catch(() => {}));
+
+    await assert.rejects(
+      writeState(h.stateFile, { status: 'idle' }, { versionKey: 'markerInstall', label: 'Toy install state' }),
+      error => error?.code === 'json-unreadable',
+    );
+    await chmod(h.stateFile, 0o600);
+    assert.equal(await readFile(h.stateFile, 'utf8'), v7, 'v7 bytes preserved after unreadable write refusal');
+
+    const running = JSON.stringify({ version: 1, status: 'running', pid: 42424, startedAt: new Date().toISOString(), folder: h.location });
+    await writeFile(h.stateFile, running, 'utf8');
+    await chmod(h.stateFile, 0o000);
+    const inst = createToolInstaller(h.spec, { pid: 99999, isPidAlive: p => p === 42424, live: new Map() });
+    await assert.rejects(inst.prepare({ confirm: true, location: h.location }), error => error?.code === 'json-unreadable');
+    await assert.rejects(inst.uninstall({ confirm: true }), error => error?.code === 'json-unreadable');
+    await chmod(h.stateFile, 0o600);
+    assert.equal(await readFile(h.stateFile, 'utf8'), running, 'live-PID running state preserved');
+  }
+});
+
+test('corrupt and non-object JSON state files fail closed on mutations and never leak arrays from readState', async t => {
+  withFastRetry(t);
+  const badPayloads = [
+    ['truncated json', '{"version":1,"installedFolder":"/opt/toy",TRUNC'],
+    ['empty file', ''],
+    ['array json', '[1,2,3]'],
+    ['null json', 'null'],
+    ['primitive string', '"hello"'],
+    ['primitive number', '42'],
+  ];
+
+  for (const [name, raw] of badPayloads) {
+    const h = await toy(t);
+    await mkdir(join(h.dir, 'state'), { recursive: true });
+    await writeFile(h.stateFile, raw, 'utf8');
+    const installer = createToolInstaller(h.spec);
+
+    const inspected = await inspectState(h.stateFile, 'markerInstall');
+    assert.equal(inspected.status, 'corrupt', `${name}: inspectState`);
+    assert.equal(inspected.error?.code, 'json-corrupt', `${name}: error.code`);
+
+    const read = await readState(h.stateFile, 'markerInstall');
+    assert.equal(Array.isArray(read), false, `${name}: readState must never return an array`);
+    assert.deepEqual(read, {}, `${name}: readState stays fail-safe empty object`);
+
+    await assert.rejects(
+      writeState(h.stateFile, { status: 'idle' }, { versionKey: 'markerInstall', label: 'Toy install state' }),
+      error => error?.code === 'json-corrupt',
+      `${name}: writeState fails closed`,
+    );
+    await assert.rejects(installer.prepare({ confirm: true, location: h.location }), error => error?.code === 'json-corrupt', `${name}: prepare`);
+    await assert.rejects(installer.start({ confirm: true, location: h.location }), error => error?.code === 'json-corrupt', `${name}: start`);
+    await assert.rejects(installer.uninstall({ confirm: true }), error => error?.code === 'json-corrupt', `${name}: uninstall`);
+
+    assert.equal(await readFile(h.stateFile, 'utf8'), raw, `${name}: bytes untouched`);
+    assert.deepEqual(await readdir(join(h.dir, 'state')), ['toy-install.json'], `${name}: no .tmp files left behind`);
+  }
+});
+
+test('UTF-8 BOM is tolerated on v1/v7 state and sentinels; sentinel reads retry locks and reject non-objects; begin writes sentinel atomically', async t => {
+  withFastRetry(t);
+  const h = await toy(t);
+  await mkdir(join(h.dir, 'state'), { recursive: true });
+
+  // 1) BOM + v7 state must be recognized as unsupported-version and never clobbered
+  const bomV7 = `\uFEFF${JSON.stringify({ version: 7, status: 'complete', installedFolder: '/opt/v7' })}`;
+  await writeFile(h.stateFile, bomV7, 'utf8');
+  assert.deepEqual(await inspectState(h.stateFile, 'markerInstall'), { status: 'unsupported-version', version: 7 });
+  assert.deepEqual(await readState(h.stateFile, 'markerInstall'), { laterVersion: 7 });
+  const installer = createToolInstaller(h.spec);
+  await assert.rejects(
+    writeState(h.stateFile, { status: 'idle' }, { versionKey: 'markerInstall', label: 'Toy install state' }),
+    error => error?.code === 'unsupported-store-version' && error?.version === 7,
+  );
+  await assert.rejects(installer.prepare({ confirm: true, location: h.location }), error => error?.code === 'unsupported-store-version');
+  await assert.rejects(installer.uninstall({ confirm: true }), error => error?.code === 'unsupported-store-version');
+  assert.equal(await readFile(h.stateFile, 'utf8'), bomV7, 'BOM + v7 file left untouched');
+
+  // 2) BOM + v1 state reads cleanly and updates cleanly
+  const bomV1 = `\uFEFF${JSON.stringify({ version: 1, status: 'complete', installedFolder: h.location })}`;
+  await writeFile(h.stateFile, bomV1, 'utf8');
+  assert.equal((await inspectState(h.stateFile, 'markerInstall')).status, 'ok');
+  assert.equal((await readState(h.stateFile, 'markerInstall')).status, 'complete');
+  await writeState(h.stateFile, { status: 'idle' }, { versionKey: 'markerInstall', label: 'Toy install state' });
+  assert.equal((await readState(h.stateFile, 'markerInstall')).status, 'idle');
+
+  // 3) Sentinel BOM, non-object rejection, and transient lock retry
+  const sentSpec = { sentinel: h.spec.sentinel, createdBy: h.spec.createdBy };
+  await mkdir(h.location, { recursive: true });
+  const sentFile = join(h.location, h.spec.sentinel);
+
+  await writeFile(sentFile, '[1,2,3]', 'utf8');
+  assert.equal(await readSentinel(h.location, sentSpec), null, 'array sentinel rejected');
+  await writeFile(sentFile, '"toy-installer"', 'utf8');
+  assert.equal(await readSentinel(h.location, sentSpec), null, 'primitive sentinel rejected');
+
+  const priorCreatedAt = '2025-01-02T03:04:05.000Z';
+  const priorParent = join(h.dir, 'PriorParent');
+  await writeFile(sentFile, `\uFEFF${JSON.stringify({ createdBy: h.spec.createdBy, version: 1, createdAt: priorCreatedAt, createdParents: [priorParent] })}`, 'utf8');
+  let sentReads = 0;
+  const flakySentinelRead = async (...args) => {
+    sentReads += 1;
+    if (sentReads <= 2) throw denied('EBUSY');
+    return readFile(...args);
+  };
+  const sentinel = await readSentinel(h.location, sentSpec, process.platform, { read: flakySentinelRead });
+  assert.equal(sentReads, 3, 'readSentinel retried transient lock');
+  assert.equal(sentinel?.createdAt, priorCreatedAt);
+  assert.deepEqual(sentinel?.createdParents, [priorParent]);
+
+  // 4) begin() preserves prior createdAt/createdParents from BOM sentinel and writes sentinel atomically with zero .tmp residue
+  await installer.start({ confirm: true, location: h.location });
+  await installer.idle();
+  const writtenSentinel = JSON.parse(await readFile(sentFile, 'utf8'));
+  assert.equal(writtenSentinel.createdAt, priorCreatedAt);
+  assert.ok(writtenSentinel.createdParents.includes(priorParent));
+  assert.equal((await readdir(h.location)).some(name => name.endsWith('.tmp')), false);
+});
+
+test('concurrent writeState calls never clobber a newer-version file or corrupt JSON', async t => {
+  withFastRetry(t);
+  const dir = await mkdtemp(join(tmpdir(), 'tool-state-conc-'));
+  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
+  const file = join(dir, 'toy.json');
+  const v7 = JSON.stringify({ version: 7, status: 'complete' });
+  await writeFile(file, v7, 'utf8');
+  const results = await Promise.allSettled([
+    writeState(file, { status: 'running' }, { versionKey: 'markerInstall', label: 'Toy' }),
+    writeState(file, { status: 'complete' }, { versionKey: 'markerInstall', label: 'Toy' }),
+    writeState(file, { status: 'idle' }, { versionKey: 'markerInstall', label: 'Toy' }),
+  ]);
+  assert.ok(results.every(r => r.status === 'rejected' && r.reason?.code === 'unsupported-store-version'));
+  assert.equal(await readFile(file, 'utf8'), v7);
+  assert.deepEqual(await readdir(dir), ['toy.json']);
+});
+
+test('writeState forwards custom read hook for transient lock recovery and persistent read failure', async t => {
+  withFastRetry(t);
+  const dir = await mkdtemp(join(tmpdir(), 'tool-state-readhook-'));
+  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
+  const file = join(dir, 'toy.json');
+  const initial = JSON.stringify({ version: 1, status: 'complete' });
+  await writeFile(file, initial, 'utf8');
+
+  let calls = 0;
+  const flakyRead = async (...args) => {
+    calls += 1;
+    if (calls <= 2) throw denied('EBUSY');
+    return readFile(...args);
+  };
+  await writeState(file, { status: 'idle' }, { versionKey: 'markerInstall', label: 'Toy', read: flakyRead });
+  assert.equal(calls, 3);
+  assert.equal((await readState(file, 'markerInstall')).status, 'idle');
+
+  const alwaysDeniedRead = async () => { throw denied('EACCES'); };
+  await assert.rejects(
+    writeState(file, { status: 'complete' }, { versionKey: 'markerInstall', label: 'Toy', read: alwaysDeniedRead }),
+    error => error?.code === 'json-unreadable' && error?.cause?.code === 'EACCES',
+  );
+  assert.equal((await readState(file, 'markerInstall')).status, 'idle');
 });
