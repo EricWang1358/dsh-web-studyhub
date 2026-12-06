@@ -273,6 +273,7 @@
     "tests/documents.test.mjs",
     "tests/exam-blueprint-material.test.mjs",
     "tests/extract-release.test.mjs",
+    "tests/file-size-guardrail.test.mjs",
     "tests/generation-run-crash-generation.test.mjs",
     "tests/generation-run-crash-recovery-late.test.mjs",
     "tests/generation-run-crash-recovery.test.mjs",

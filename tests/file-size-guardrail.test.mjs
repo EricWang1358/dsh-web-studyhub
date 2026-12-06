@@ -1,0 +1,239 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { countLines, parseCliArgs, runGuardrail } from '../scripts/qa/file-size-guardrail.mjs';
+
+const ROOT = fileURLToPath(new URL('../', import.meta.url));
+const SCRIPT_PATH = join(ROOT, 'scripts/qa/file-size-guardrail.mjs');
+
+function makeLines(count, lineEnding = '\n', trailingNewline = true) {
+  if (count === 0) return '';
+  const body = Array.from({ length: count }, (_, idx) => `export const line_${idx + 1} = ${idx + 1};`).join(lineEnding);
+  return trailingNewline ? body + lineEnding : body;
+}
+
+function git(cwd, ...args) {
+  return execFileSync('git', args, {
+    cwd,
+    encoding: 'utf8',
+    maxBuffer: 16 * 1024 * 1024,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  }).trim();
+}
+
+function writeRepoFile(repoDir, relPath, content) {
+  const abs = join(repoDir, relPath);
+  mkdirSync(dirname(abs), { recursive: true });
+  writeFileSync(abs, content, 'utf8');
+}
+
+function createTempRepo(t, initialFiles = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'file-size-guardrail-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  git(dir, 'init', '-b', 'main');
+  git(dir, 'config', 'user.name', 'Guardrail Test');
+  git(dir, 'config', 'user.email', 'guardrail@example.com');
+  for (const [relPath, content] of Object.entries(initialFiles)) {
+    writeRepoFile(dir, relPath, content);
+  }
+  if (Object.keys(initialFiles).length === 0) {
+    writeRepoFile(dir, 'README.md', '# init\n');
+  }
+  git(dir, 'add', '.');
+  git(dir, 'commit', '-m', 'base');
+  return dir;
+}
+
+function runCli(cwd, args, extraEnv = {}) {
+  return spawnSync(process.execPath, [SCRIPT_PATH, ...args], {
+    cwd,
+    encoding: 'utf8',
+    env: { ...process.env, ...extraEnv },
+  });
+}
+
+test('countLines handles empty files, LF, CRLF, and trailing newlines consistently', () => {
+  assert.equal(countLines(''), 0);
+  assert.equal(countLines('a'), 1);
+  assert.equal(countLines('a\n'), 1);
+  assert.equal(countLines('a\r\n'), 1);
+  assert.equal(countLines('\n'), 1);
+  assert.equal(countLines(makeLines(800, '\n', true)), 800);
+  assert.equal(countLines(makeLines(800, '\r\n', true)), 800);
+  assert.equal(countLines(makeLines(800, '\n', false)), 800);
+  assert.equal(countLines(makeLines(801, '\r\n', true)), 801);
+});
+
+test('new >800-line source file triggers alert while <=800-line new file passes', t => {
+  const repo = createTempRepo(t, { 'lib/seed.js': 'export const ok = 1;\n' });
+  git(repo, 'checkout', '-b', 'feat/new-files');
+
+  writeRepoFile(repo, 'lib/at-limit.js', makeLines(800));
+  git(repo, 'add', 'lib/at-limit.js');
+  git(repo, 'commit', '-m', 'add 800 line file');
+  const passRun = runCli(repo, ['--base', 'main']);
+  assert.equal(passRun.status, 0, passRun.stdout + passRun.stderr);
+  assert.match(passRun.stdout, /PASS:/);
+
+  writeRepoFile(repo, 'ui/oversize.tsx', makeLines(801));
+  git(repo, 'add', 'ui/oversize.tsx');
+  git(repo, 'commit', '-m', 'add 801 line file');
+  const failRun = runCli(repo, ['--base', 'main']);
+  assert.equal(failRun.status, 1);
+  assert.match(failRun.stdout, /ui\/oversize\.tsx/);
+  assert.match(failRun.stdout, /0 -> 801 \(\+801\)/);
+});
+
+test('existing <=800-line file grown past 800 lines triggers alert', t => {
+  const repo = createTempRepo(t, { 'lib/module.mjs': makeLines(795) });
+  git(repo, 'checkout', '-b', 'feat/cross-limit');
+  writeRepoFile(repo, 'lib/module.mjs', makeLines(802));
+  git(repo, 'add', 'lib/module.mjs');
+  git(repo, 'commit', '-m', 'grow past 800');
+
+  const res = runCli(repo, ['--base', 'main']);
+  assert.equal(res.status, 1);
+  assert.match(res.stdout, /lib\/module\.mjs: 795 -> 802 \(\+7\)/);
+});
+
+test('legacy >800-line file alerts when grown +1 and passes when shrunk -10 or unchanged', t => {
+  const repo = createTempRepo(t, {
+    'ui/legacy-grow.jsx': makeLines(850),
+    'ui/legacy-shrink.jsx': makeLines(850),
+    'ui/legacy-same.css': Array.from({ length: 850 }, (_, i) => `.c${i} { color: red; }`).join('\n') + '\n',
+  });
+
+  git(repo, 'checkout', '-b', 'feat/shrink-and-same');
+  writeRepoFile(repo, 'ui/legacy-shrink.jsx', makeLines(840));
+  writeRepoFile(repo, 'ui/legacy-same.css', Array.from({ length: 850 }, (_, i) => `.x${i} { color: blue; }`).join('\n') + '\n');
+  git(repo, 'add', '.');
+  git(repo, 'commit', '-m', 'shrink and keep same');
+
+  const okRes = runCli(repo, ['--base', 'main']);
+  assert.equal(okRes.status, 0, okRes.stdout + okRes.stderr);
+  assert.match(okRes.stdout, /还债/);
+  assert.match(okRes.stdout, /ui\/legacy-shrink\.jsx: 850 -> 840 \(-10\)/);
+
+  git(repo, 'checkout', '-b', 'feat/grow-legacy');
+  writeRepoFile(repo, 'ui/legacy-grow.jsx', makeLines(851));
+  git(repo, 'add', 'ui/legacy-grow.jsx');
+  git(repo, 'commit', '-m', 'grow legacy by +1');
+
+  const badRes = runCli(repo, ['--base', 'main']);
+  assert.equal(badRes.status, 1);
+  assert.match(badRes.stdout, /已超 800 行的大文件只许减不许增，请先拆子模块落位/);
+  assert.match(badRes.stdout, /ui\/legacy-grow\.jsx: 850 -> 851 \(\+1\)/);
+});
+
+test('detects build artifacts (desktop.js, client.workspace, >4000-char line) and excludes docs/fixtures/minified/deleted', t => {
+  const repo = createTempRepo(t, {
+    'lib/deleted-big.js': makeLines(900),
+  });
+  git(repo, 'checkout', '-b', 'feat/artifacts-and-exclusions');
+
+  // Excluded files should never trigger alerts.
+  writeRepoFile(repo, 'docs/guide.js', makeLines(900));
+  writeRepoFile(repo, 'tests/fixtures/huge-fixture.ts', makeLines(950));
+  writeRepoFile(repo, 'tests/fixtures/desktop.js', 'const ok = true;\n');
+  writeRepoFile(repo, 'vendor/bundle.min.js', `${'a'.repeat(5000)}\n`);
+  writeRepoFile(repo, 'dist/out.js', `${'b'.repeat(5000)}\n`);
+  unlinkSync(join(repo, 'lib/deleted-big.js'));
+  git(repo, 'add', '-A');
+  git(repo, 'commit', '-m', 'only excluded and deleted');
+
+  const cleanRes = runCli(repo, ['--base', 'main']);
+  assert.equal(cleanRes.status, 0, cleanRes.stdout + cleanRes.stderr);
+
+  // Real build artifacts and minified source line should alert.
+  writeRepoFile(repo, 'desktop.js', 'console.log("bundle");\n');
+  writeRepoFile(repo, 'client.workspace', 'workspace-blob');
+  writeRepoFile(repo, 'lib/minified-accident.js', `export const x = "${'z'.repeat(4001)}";\n`);
+  git(repo, 'add', '.');
+  git(repo, 'commit', '-m', 'commit artifacts');
+
+  const alertRes = runCli(repo, ['--base', 'main']);
+  assert.equal(alertRes.status, 1);
+  assert.match(alertRes.stdout, /desktop\.js/);
+  assert.match(alertRes.stdout, /client\.workspace/);
+  assert.match(alertRes.stdout, /lib\/minified-accident\.js/);
+  assert.match(alertRes.stdout, />4000/);
+});
+
+test('supports --warn-only, --limit / FILE_SIZE_LIMIT precedence, --files, rename tracking, shallow-clone fallback, and GITHUB_STEP_SUMMARY', t => {
+  // 1. CLI --limit overrides FILE_SIZE_LIMIT.
+  const parsed = parseCliArgs(['--limit', '12', '--files', 'a.js,b.js', '--files', 'c.ts', '--warn-only'], {
+    FILE_SIZE_LIMIT: '99',
+  });
+  assert.equal(parsed.limit, 12);
+  assert.deepEqual(parsed.files, ['a.js', 'b.js', 'c.ts']);
+  assert.equal(parsed.warnOnly, true);
+
+  const envParsed = parseCliArgs([], { FILE_SIZE_LIMIT: '42', GITHUB_BASE_REF: 'release' });
+  assert.equal(envParsed.limit, 42);
+  assert.equal(envParsed.base, 'origin/release');
+
+  // 2. Rename of >800-line file + --warn-only + GITHUB_STEP_SUMMARY + --files.
+  const repo = createTempRepo(t, { 'lib/old-large.js': makeLines(820) });
+  git(repo, 'checkout', '-b', 'feat/rename');
+  git(repo, 'mv', 'lib/old-large.js', 'lib/new-large.js');
+  writeRepoFile(repo, 'lib/new-large.js', makeLines(815));
+  git(repo, 'add', 'lib/new-large.js');
+  git(repo, 'commit', '-m', 'rename and shrink');
+
+  const renamePass = runCli(repo, ['--base', 'main']);
+  assert.equal(renamePass.status, 0, renamePass.stdout + renamePass.stderr);
+  assert.match(renamePass.stdout, /lib\/new-large\.js: 820 -> 815 \(-5\)/);
+
+  writeRepoFile(repo, 'lib/new-large.js', makeLines(825));
+  git(repo, 'add', 'lib/new-large.js');
+  git(repo, 'commit', '-m', 'rename and grow');
+
+  const summaryPath = join(repo, 'step-summary.md');
+  const warnRes = runCli(repo, ['--base', 'main', '--warn-only'], { GITHUB_STEP_SUMMARY: summaryPath });
+  assert.equal(warnRes.status, 0, warnRes.stdout + warnRes.stderr);
+  assert.match(warnRes.stdout, /\[ALERT\] lib\/new-large\.js: 820 -> 825 \(\+5\)/);
+  const summaryMd = readFileSync(summaryPath, 'utf8');
+  assert.match(summaryMd, /\| File \| Outcome \| Before \| After \| Delta \| Reason \/ Note \|/);
+  assert.match(summaryMd, /\| `lib\/new-large\.js` \| ALERT \| 820 \| 825 \| \+5 \|/);
+
+  // 3. --files + --limit + FILE_SIZE_LIMIT check.
+  writeRepoFile(repo, 'lib/small.js', makeLines(15));
+  const filesRes = runGuardrail({
+    cwd: repo,
+    files: ['lib/small.js'],
+    limit: 10,
+  });
+  assert.equal(filesRes.exitCode, 1);
+  assert.equal(filesRes.violations.length, 1);
+
+  // 4. Shallow-clone fallback when git merge-base fails (orphan base commit).
+  git(repo, 'checkout', '--orphan', 'shallow-base');
+  git(repo, 'rm', '-rf', '.');
+  writeRepoFile(repo, 'lib/orphan.js', makeLines(10));
+  git(repo, 'add', 'lib/orphan.js');
+  git(repo, 'commit', '-m', 'orphan base');
+  const orphanSha = git(repo, 'rev-parse', 'HEAD');
+  git(repo, 'checkout', 'feat/rename');
+  const fallbackRes = runGuardrail({ cwd: repo, base: orphanSha, baseProvided: true, limit: 800 });
+  assert.match(fallbackRes.mode, /^git direct/);
+  assert.equal(fallbackRes.exitCode, 1);
+  assert.ok(fallbackRes.violations.some(v => v.path === 'lib/new-large.js'));
+});
+
+test('verify.yml wires file-size-guardrail.mjs as non-blocking PR check with 1-week observation comment', () => {
+  const raw = readFileSync(join(ROOT, '.github/workflows/verify.yml'), 'utf8');
+  assert.match(raw, /# Non-blocking observation period \(1 week until 2026-12-13\); flip to blocking after baseline stabilizes/);
+  const lintStart = raw.indexOf('\n  lint:\n');
+  const nextJobMatch = raw.slice(lintStart + 1).search(/\n  [a-zA-Z0-9_-]+:\n/);
+  const lintBlock = nextJobMatch === -1 ? raw.slice(lintStart) : raw.slice(lintStart, lintStart + 1 + nextJobMatch);
+  const stepMatch = lintBlock.match(/# Non-blocking observation period[^\n]*\n\s*- name:[^\n]*\n([\s\S]*?)(?=\n\s*- (?:name|run|uses):|\n\s*$)/);
+  assert.ok(stepMatch, 'lint job must define the file-size guardrail step');
+  const stepBlock = stepMatch[0];
+  assert.match(stepBlock, /if:\s*github\.event_name == 'pull_request'/);
+  assert.match(stepBlock, /continue-on-error:\s*true/);
+  assert.match(stepBlock, /node scripts\/qa\/file-size-guardrail\.mjs/);
+});
