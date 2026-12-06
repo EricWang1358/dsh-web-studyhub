@@ -78,21 +78,23 @@ function buildConfigResponse({ config, providers, providersState, configPath, co
   };
 }
 
-async function scanSingleProvider(providerDiscovery, id) {
+async function scanSingleProvider(providerDiscovery, id, configuredPath = '') {
   const known = providerDiscovery.getCached();
-  if (known.some((item) => item.id === id)) return known;
+  if (known.some((item) => item.id === id && item.status === 'ready' && (!configuredPath || item.executablePath === configuredPath))) return known;
   if (typeof providerDiscovery.scanProvider === 'function') {
     const found = await providerDiscovery.scanProvider(id, { force: false }).catch(() => null);
     if (found) return [found];
   }
+  if (known.some((item) => item.id === id)) return known;
   return providerDiscovery.scan({ force: false }).catch(() => []);
 }
 
 async function resolveBindingProviders(state, providerDiscovery) {
   const mode = state.config.mode;
-  if (mode === 'codex') return scanSingleProvider(providerDiscovery, 'codex');
-  if (mode === 'agy' && !state.config.agy.executablePath) return scanSingleProvider(providerDiscovery, 'agy');
-  return [];
+  if (mode !== 'codex' && mode !== 'agy') return [];
+  const configuredPath = state.config[mode]?.executablePath || '';
+  if (mode === 'agy' && configuredPath && !providerDiscovery.getCached().some((item) => item.id === 'agy')) return [];
+  return scanSingleProvider(providerDiscovery, mode, configuredPath);
 }
 
 async function buildBindingView({ ctx, state, getRoute, systemDrive, providerDiscovery, studyCliPath = '', studyNodePath = '' }) {
