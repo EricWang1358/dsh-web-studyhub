@@ -47,6 +47,42 @@ export async function computeSourceHash() {
   return hash.digest('hex');
 }
 
+export function createBuildOptions() {
+  return {
+    entryPoints: {
+      cli: resolve(root, 'src/cli.tsx'),
+      'boot-frame': resolve(root, 'src/shell/ShellBootFrame.tsx'),
+      App: resolve(root, 'src/App.tsx'),
+      host: resolve(root, 'src/host/index.ts'),
+    },
+    outdir,
+    outExtension: { '.js': '.mjs' },
+    bundle: true,
+    splitting: true,
+    platform: 'node',
+    format: 'esm',
+    target: 'node22',
+    jsx: 'automatic',
+    sourcemap: false,
+    minifyWhitespace: true,
+    minifySyntax: true,
+    minifyIdentifiers: false,
+    packages: 'external',
+    external: [
+      '../lib/*',
+      '../../lib/*',
+      '../../../lib/*',
+      '../../../../lib/*',
+      '../studyhub-desktop/*',
+      '../../studyhub-desktop/*',
+      '../../../studyhub-desktop/*',
+    ],
+    banner: {
+      js: '// StudyHub TUI — bundled with esbuild (code-split for fast cold start & lean RSS)',
+    },
+  };
+}
+
 export async function ensureBuilt({ force = false, silent = false } = {}) {
   const t0 = performance.now();
   const digest = await computeSourceHash();
@@ -68,37 +104,7 @@ export async function ensureBuilt({ force = false, silent = false } = {}) {
 
   await rm(outdir, { recursive: true, force: true });
 
-  await build({
-    entryPoints: {
-      cli: resolve(root, 'src/cli.tsx'),
-      'boot-frame': resolve(root, 'src/shell/ShellBootFrame.tsx'),
-      App: resolve(root, 'src/App.tsx'),
-      host: resolve(root, 'src/host/index.ts'),
-    },
-    outdir,
-    outExtension: { '.js': '.mjs' },
-    bundle: true,
-    splitting: true,
-    platform: 'node',
-    format: 'esm',
-    target: 'node22',
-    jsx: 'automatic',
-    sourcemap: false,
-    minify: false,
-    packages: 'external',
-    external: [
-      '../lib/*',
-      '../../lib/*',
-      '../../../lib/*',
-      '../../../../lib/*',
-      '../studyhub-desktop/*',
-      '../../studyhub-desktop/*',
-      '../../../studyhub-desktop/*',
-    ],
-    banner: {
-      js: '// StudyHub TUI — bundled with esbuild (code-split for fast cold start & lean RSS)',
-    },
-  });
+  await build(createBuildOptions());
 
   await writeFile(hashFile, `${digest}\n`, 'utf8');
   const elapsed = Math.round(performance.now() - t0);
