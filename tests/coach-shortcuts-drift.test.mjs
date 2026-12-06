@@ -8,6 +8,7 @@ import { chapterStep } from '../ui/document-preview/reader/chapter-reads.js';
 import { opensFinder } from '../ui/finder/keys.js';
 import { loadUi } from './helpers/ui-module.mjs';
 import { loadInteractiveUi, withBrowserGlobals } from './helpers/react-harness.mjs';
+import { extractKbdTokens, parseShortcutSectionRows } from './helpers/shortcut-docs.mjs';
 
 const noop = () => {};
 const HAN = /[\u3400-\u9FFF]/;
@@ -71,49 +72,6 @@ const baseReviewCtx = (overrides = {}) => ({
   clozeValues: {},
   ...overrides,
 });
-
-function extractKbdTokens(html) {
-  const tokens = [];
-  for (const match of html.matchAll(/<kbd>([^<]+)<\/kbd>/g)) {
-    const raw = match[1].replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').trim();
-    tokens.push(...normalizeKeyCell(raw));
-  }
-  return tokens;
-}
-
-function normalizeKeyCell(cell) {
-  const cleaned = cell.trim().replace(/^`([^`]+)`$/, '$1');
-  // Split slash-separated alternatives while preserving standalone `/` (feature finder shortcut).
-  const parts = cleaned
-    .replace(/\s+\/\s+\/$/g, ' / SLASH_TOKEN')
-    .split(/\s+\/\s+/)
-    .map((part) => (part === 'SLASH_TOKEN' ? '/' : part.trim()))
-    .filter(Boolean);
-  const out = [];
-  for (const part of parts) {
-    if (part === '← →') out.push('←', '→');
-    else out.push(part);
-  }
-  return out;
-}
-
-function parseShortcutSectionRows(markdown, heading) {
-  const lines = markdown.replace(/\r\n/g, '\n').split('\n');
-  const start = lines.findIndex((line) => line.trim() === heading);
-  assert.ok(start >= 0, `found section heading ${heading}`);
-  const rows = [];
-  for (let i = start + 1; i < lines.length; i += 1) {
-    const line = lines[i].trim();
-    if (/^##\s+/.test(line)) break;
-    if (!line.startsWith('|')) continue;
-    const cells = line.split('|').slice(1, -1).map((cell) => cell.trim());
-    if (cells.length < 2) continue;
-    if (/^:?-{3,}:?$/.test(cells[0])) continue;
-    if (/^(?:Key|按键)$/.test(cells[0])) continue;
-    rows.push({ keyCell: cells[0], action: cells[1], tokens: normalizeKeyCell(cells[0]) });
-  }
-  return rows;
-}
 
 test('shortcutAction handles every documented Review and global shortcut accurately', () => {
   const choiceCtx = baseReviewCtx();

@@ -25,5 +25,10 @@
   "本节题目已全部掌握": "All questions in this section mastered",
   "本章题目已全部掌握": "All questions in this chapter mastered",
   "已掌握 {0}/{1}": "Mastered {0}/{1}",
-  "当前范围已全部掌握，可随时巩固或继续往下读。": "All questions in this range are mastered — review ahead anytime or keep reading."
+  "当前范围已全部掌握，可随时巩固或继续往下读。": "All questions in this range are mastered — review ahead anytime or keep reading.",
+  "复习全书：在书里找": "Review book: find in the book",
+  "阅读资料时：在文中查找": "Reading a material: find in text",
+  "阅读资料时：跳转后返回刚才的位置": "Reading a material: return to the previous spot after a jump",
+  "阅读资料时：翻译选中文字或当前段": "Reading a material: translate the selected text or current paragraph",
+  "阅读资料时：标为「已重读」": "Reading a material: mark “Re-read done”"
 }
