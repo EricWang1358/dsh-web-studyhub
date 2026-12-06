@@ -1,11 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
+import { cssFiles } from '../scripts/qa/css-tools.mjs';
+import { checkStructure, optionsOf } from '../scripts/qa/css-layers.mjs';
 import { noBash, runStep } from './helpers/workflow-step.mjs';
 
 /* The CI gates decide whether a main-product change may merge. StudyHub Spring is a beta experiment, so its workflow may block only
@@ -15,6 +17,7 @@ import { noBash, runStep } from './helpers/workflow-step.mjs';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const workflow = name => parse(readFileSync(join(root, '.github', 'workflows', name), 'utf8'));
 const verify = workflow('verify.yml');
+const browserSmoke = workflow('browser-smoke.yml');
 const spring = workflow('spring-platform.yml');
 
 const gateStep = verify.jobs.verify.steps.find(step => step.name === 'Lint and every test shard passed');
@@ -75,7 +78,7 @@ test('scoped verification requires the selected host checks and accepts only the
   const uiCss = { ...dsh, ROUTE: 'ui-css' };
   const desktop = { ...dsh, ROUTE: 'desktop', LINT: 'skipped', BROWSER: 'skipped', DESKTOP_NATIVE: 'true', DESKTOP_SMOKE: 'success' };
   const mixed = { ...passingPullRequest, DESKTOP_NATIVE: 'true', DESKTOP_SMOKE: 'success' };
-  for (const [selected, jobs] of [[dsh, ['BROWSER']], [uiCss, ['LINT', 'BROWSER']], [desktop, ['DESKTOP_SMOKE']], [mixed, ['DESKTOP_SMOKE']]]) {
+  for (const [selected, jobs] of [[dsh, ['LINT', 'BROWSER']], [uiCss, ['LINT', 'BROWSER']], [desktop, ['DESKTOP_SMOKE']], [mixed, ['DESKTOP_SMOKE']]]) {
     assert.equal(runStep(gateStep.run, selected).code, 0, selected.ROUTE);
     for (const job of jobs) {
       for (const status of ['failure', 'cancelled', 'skipped']) {
@@ -359,4 +362,122 @@ test('verify workflow runs baseline test audit as a non-blocking warning step an
   const summary = readFileSync(summaryFile, 'utf8');
   assert.match(summary, /## Test audit \(advisory, non-blocking\)/);
   assert.match(summary, /tests\/new-hit\.test\.mjs/);
+});
+
+const SHARED_CSS_GUARDRAILS = [
+  'tests/css-layers.test.mjs',
+  'tests/css-ownership.test.mjs',
+  'tests/css-state-classes.test.mjs',
+  'tests/css-token-guard.test.mjs',
+  'tests/dead-css.test.mjs',
+  'tests/disclosure-marker.test.mjs',
+  'tests/icon-round4.test.mjs',
+  'tests/shared-checkbox.test.mjs',
+  'tests/type-weight-ratchet.test.mjs',
+  'tests/ui-guardrails.test.mjs',
+  'tests/wave5a-tones.test.mjs',
+  'tests/wp1-tokens.test.mjs',
+];
+
+const UI_CSS_STYLE_REGRESSIONS = [
+  'tests/display-sizes.test.mjs',
+  'tests/practice-result.test.mjs',
+  'tests/side-stripes.test.mjs',
+  'tests/w1-batch-f-settings-graph-css.test.mjs',
+  'tests/wave1-c-states.test.mjs',
+  'tests/wave7-positive-feedback-ui.test.mjs',
+  'tests/wp26-wrongbook-ui.test.mjs',
+  'tests/wrongbook-recs-layout.test.mjs',
+];
+
+const DSH_GUARDRAILS = [
+  'tests/client-bundle.test.mjs',
+  'tests/english-ui.test.mjs',
+  'tests/lib-graph.test.mjs',
+  'tests/locale-keys-used.test.mjs',
+  'tests/perf-client-closure-clean.test.mjs',
+  'tests/ui-shared-logic-guards.test.mjs',
+  'tests/wave5b-architecture.test.mjs',
+  'tests/workspace-closure-codemirror.test.mjs',
+  'tests/workspace-closure-katex.test.mjs',
+  'tests/workspace-closure-locales.test.mjs',
+  'tests/workspace-closure-pages.test.mjs',
+];
+
+function evalWorkflowIf(expression, { route, event = 'pull_request', inputs = {} }) {
+  if (!expression) return true;
+  const expr = String(expression).trim().replace(/^\$\{\{\s*([\s\S]*?)\s*\}\}$/, '$1');
+  const needs = { scope: { outputs: { route, desktop_native: String(route === 'desktop') } } };
+  const github = { event_name: event };
+  return new Function('needs', 'github', 'inputs', `return Boolean(${expr});`)(needs, github, inputs);
+}
+
+function testFilesInStep(step) {
+  if (typeof step.run !== 'string') return [];
+  const tokens = step.run.trim().split(/\s+/);
+  if (tokens[0] !== 'node' || tokens[1] !== 'scripts/test.mjs') return [];
+  return tokens.slice(2).filter(token => !token.startsWith('--'));
+}
+
+function activeLintTestSteps(route, event = 'pull_request') {
+  return verify.jobs.lint.steps
+    .map((step, index) => ({ step, index, files: testFilesInStep(step) }))
+    .filter(({ step, files }) => files.length > 0 && evalWorkflowIf(step.if, { route, event }));
+}
+
+function activeBrowserSmokeFiles(dshHostSmoke) {
+  return browserSmoke.jobs['browser-smoke'].steps
+    .filter(step => evalWorkflowIf(step.if, { route: dshHostSmoke ? 'dsh' : 'ui-css', inputs: { dsh_host_smoke: dshHostSmoke } }))
+    .flatMap(testFilesInStep);
+}
+
+test('fast routes run every repo-wide CSS, boundary, closure, and locale guardrail after npm run build', () => {
+  const lintSteps = verify.jobs.lint.steps;
+  const buildIndex = lintSteps.findIndex(step => typeof step.run === 'string' && step.run.trim() === 'npm run build');
+  assert.ok(buildIndex >= 0, 'lint job must run npm run build');
+  for (const route of ['full', 'dsh', 'ui-css']) {
+    assert.equal(evalWorkflowIf(lintSteps[buildIndex].if, { route }), true, `npm run build must run on route=${route}`);
+  }
+
+  for (const [route, expected] of [
+    ['ui-css', [...SHARED_CSS_GUARDRAILS, ...UI_CSS_STYLE_REGRESSIONS]],
+    ['dsh', [...SHARED_CSS_GUARDRAILS, ...DSH_GUARDRAILS]],
+  ]) {
+    const active = activeLintTestSteps(route);
+    assert.ok(active.length > 0, `route=${route} must run guardrail test steps in lint`);
+    for (const { step, index } of active) {
+      assert.ok(index > buildIndex, `lint step "${step.name || step.run}" on route=${route} must run after npm run build`);
+    }
+    const executed = active.flatMap(({ files }) => files);
+    const unique = new Set(executed);
+    assert.equal(unique.size, executed.length, `route=${route} must not run any lint guardrail test twice`);
+    for (const file of executed) {
+      assert.equal(existsSync(join(root, file)), true, `route=${route} references missing test file ${file}`);
+    }
+    const missing = expected.filter(file => !unique.has(file));
+    assert.deepEqual(missing, [], `route=${route} is missing required repo-wide guardrails`);
+  }
+
+  // Fast-route guardrail steps must stay out of full/tui/desktop routes (full runs the 12 test shards).
+  for (const route of ['full', 'tui', 'desktop']) {
+    assert.deepEqual(activeLintTestSteps(route), [], `route=${route} must not duplicate fast-route lint guardrail steps`);
+  }
+
+  // dsh and ui-css browser-smoke steps must stay disjoint from lint guardrails.
+  assert.equal(verify.jobs.browser.with.dsh_host_smoke, "${{ needs.scope.outputs.route == 'dsh' }}");
+  const uiCssLintSet = new Set(activeLintTestSteps('ui-css').flatMap(({ files }) => files));
+  const dshLintSet = new Set(activeLintTestSteps('dsh').flatMap(({ files }) => files));
+  const uiCssBrowserFiles = activeBrowserSmokeFiles(false);
+  const dshBrowserFiles = activeBrowserSmokeFiles(true);
+  assert.ok(dshBrowserFiles.length > uiCssBrowserFiles.length, 'dsh_host_smoke adds host smoke tests in browser-smoke.yml');
+  assert.deepEqual(uiCssBrowserFiles.filter(file => uiCssLintSet.has(file)), [], 'ui-css lint and browser-smoke steps must not duplicate test files');
+  assert.deepEqual(dshBrowserFiles.filter(file => dshLintSet.has(file)), [], 'dsh lint and browser-smoke steps must not duplicate test files');
+
+  // Every routed stylesheet belongs to the repo-wide stylesheet set and trips css-layers when an unlayered rule is injected.
+  const allSheets = new Set(cssFiles());
+  for (const sheet of ['ui/review-results.css', 'ui/wrongbook.css', 'ui/host/studyhub.css']) {
+    assert.equal(allSheets.has(sheet), true, `${sheet} must remain in cssFiles()`);
+    const sample = `${readFileSync(join(root, sheet), 'utf8').replace(/\r\n/g, '\n')}\n.unlayered-regression { color: #ff0000 !important; }\n`;
+    assert.ok(checkStructure(sample, optionsOf(sheet)).length > 0, `checkStructure must catch unlayered rules in ${sheet}`);
+  }
 });

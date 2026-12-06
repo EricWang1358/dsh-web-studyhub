@@ -134,21 +134,49 @@ jobs:
         if: needs.scope.outputs.route == 'full' || needs.scope.outputs.route == 'tui'
       - run: npm run build
         if: needs.scope.outputs.route == 'full' || needs.scope.outputs.route == 'dsh' || needs.scope.outputs.route == 'ui-css'
+      - name: Run shared UI stylesheet guardrails
+        if: needs.scope.outputs.route == 'ui-css' || needs.scope.outputs.route == 'dsh'
+        run: >-
+          node scripts/test.mjs --test-concurrency=4
+          tests/css-layers.test.mjs
+          tests/css-ownership.test.mjs
+          tests/css-state-classes.test.mjs
+          tests/css-token-guard.test.mjs
+          tests/dead-css.test.mjs
+          tests/disclosure-marker.test.mjs
+          tests/icon-round4.test.mjs
+          tests/shared-checkbox.test.mjs
+          tests/type-weight-ratchet.test.mjs
+          tests/ui-guardrails.test.mjs
+          tests/wave5a-tones.test.mjs
+          tests/wp1-tokens.test.mjs
       - name: Run review and wrongbook style regressions
         if: needs.scope.outputs.route == 'ui-css'
         run: >-
           node scripts/test.mjs --test-concurrency=2
-          tests/css-ownership.test.mjs
           tests/display-sizes.test.mjs
           tests/practice-result.test.mjs
           tests/side-stripes.test.mjs
-          tests/type-weight-ratchet.test.mjs
           tests/w1-batch-f-settings-graph-css.test.mjs
           tests/wave1-c-states.test.mjs
           tests/wave7-positive-feedback-ui.test.mjs
-          tests/wp1-tokens.test.mjs
           tests/wp26-wrongbook-ui.test.mjs
           tests/wrongbook-recs-layout.test.mjs
+      - name: Run DSH host boundary, bundle, and locale guardrails
+        if: needs.scope.outputs.route == 'dsh'
+        run: >-
+          node scripts/test.mjs --test-concurrency=4
+          tests/client-bundle.test.mjs
+          tests/english-ui.test.mjs
+          tests/lib-graph.test.mjs
+          tests/locale-keys-used.test.mjs
+          tests/perf-client-closure-clean.test.mjs
+          tests/ui-shared-logic-guards.test.mjs
+          tests/wave5b-architecture.test.mjs
+          tests/workspace-closure-codemirror.test.mjs
+          tests/workspace-closure-katex.test.mjs
+          tests/workspace-closure-locales.test.mjs
+          tests/workspace-closure-pages.test.mjs
       - run: npm run tui:build
         if: needs.scope.outputs.route == 'full' || needs.scope.outputs.route == 'tui'
 
