@@ -1,0 +1,2 @@
+- **修复 TUI 工作区设置中留空重置默认学习库静默失效、不支持 `~` 主目录展开以及按 `[c]` 确认位置后界面滞留「待确认 [c]」的问题（#2205）。** 在设置页工作区标签中提交留空或纯空白路径时，现在会调用 `binding.set({ root: '' })` 恢复默认学习库目录（当 `STUDYHUB_LIBRARY` 固定路径时给出明确提示），并复用 `expandHomePath` 展开 `~`、`~/...`、`~\...`（含引号包裹路径）；位置确认状态改为优先读取权威的 `binding.libraryPlace.confirmed` 并在变更后同步更新状态缓存，按 `[c]` 确认后界面立即切换为「已确认」。
+  未验证：Windows 实体终端 / PowerShell 交互会话、桌面版 Electron 界面及全仓库测试套件（`node scripts/test.mjs --fast`）。

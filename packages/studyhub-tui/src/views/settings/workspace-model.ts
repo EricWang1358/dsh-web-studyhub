@@ -1,9 +1,10 @@
 import { isAbsolute, relative, resolve } from 'node:path';
-import type { BindingSnapshot, HostClient } from '../../types/contracts.js';
-import { t } from '../../state/store.js';
+import type { BindingSnapshot, DesktopConfigSnapshot, HostClient } from '../../types/contracts.js';
+import { t, useTuiStore } from '../../state/store.js';
 import { defaultBackupFilePath, resolveSafeBackupExportPath } from '../../host/atomic-write.js';
 import { cleanPathInput } from '../../host/sample-actions.js';
 import { displayWidth, graphemeWidth, splitGraphemes, truncateDisplay } from '../../render/cjk.js';
+import { expandHomePath } from '../sources/path-complete.js';
 
 export interface RestorePointEntry {
   id: string;
@@ -26,6 +27,122 @@ export interface WorkspaceTabProps {
   height: number;
   isActive: boolean;
   onRefreshBinding: () => Promise<void>;
+}
+
+export interface UseWorkspaceActionsOptions {
+  host: HostClient;
+  binding: BindingSnapshot | null;
+  lang: 'zh' | 'en';
+  asciiMode: boolean;
+  ell: string;
+  sampleLoaded: boolean;
+  initialExperimental: boolean;
+  snapshotRevision: number | undefined;
+  onRefreshBinding: () => Promise<void>;
+  refreshSnapshot: () => Promise<void>;
+}
+
+export interface WorkspaceRootInputResolution {
+  /** Path passed to `binding.set({ root })`; empty string resets to the default library root. */
+  root: string;
+  /** True when the user submitted empty/whitespace input to reset back to the default library. */
+  isReset: boolean;
+}
+
+/**
+ * Single source of truth for whether the library location is confirmed.
+ * Prefers authoritative `binding.libraryPlace.confirmed` (returned by `binding.get` and
+ * `desktop.library.confirm`), falling back to `desktopConfig.libraryPlaceConfirmed`.
+ */
+export function isLibraryPlaceConfirmed(
+  binding: BindingSnapshot | null | undefined,
+  desktopConfig: Pick<DesktopConfigSnapshot, 'libraryPlaceConfirmed'> | null | undefined,
+): boolean {
+  if (typeof binding?.libraryPlace?.confirmed === 'boolean') {
+    return binding.libraryPlace.confirmed;
+  }
+  if (typeof desktopConfig?.libraryPlaceConfirmed === 'boolean') {
+    return desktopConfig.libraryPlaceConfirmed;
+  }
+  return true;
+}
+
+/** Clean quotes/escapes and expand leading `~` / `~/...` / `~\...`; empty input signals default reset. */
+export function resolveWorkspaceRootInput(
+  raw: string,
+  opts?: { home?: string; platform?: NodeJS.Platform },
+): WorkspaceRootInputResolution {
+  const cleaned = cleanPathInput(raw);
+  if (!cleaned) return { root: '', isReset: true };
+  return { root: expandHomePath(cleaned, opts?.home, opts?.platform), isReset: false };
+}
+
+/** Honest user-facing toast outcome for a completed `binding.set({ root })` call. */
+export function describeWorkspaceRootOutcome({
+  requestedRoot,
+  isReset,
+  nextBinding,
+  lang,
+}: {
+  requestedRoot: string;
+  isReset: boolean;
+  nextBinding?: BindingSnapshot | null;
+  lang: 'zh' | 'en';
+}): { message: string; tone: 'success' | 'warning' } {
+  if (nextBinding?.rootSource === 'config' || nextBinding?.rootSource === 'env') {
+    return {
+      tone: 'warning',
+      message: t(
+        lang,
+        '学习库由环境变量 STUDYHUB_LIBRARY 指定，当前更改未生效',
+        'Library folder is pinned by STUDYHUB_LIBRARY; this change did not take effect',
+      ),
+    };
+  }
+  if (isReset) {
+    const target = nextBinding?.root || nextBinding?.defaultRoot || '';
+    return {
+      tone: 'success',
+      message: target
+        ? t(lang, `已恢复默认学习库位置：${target}`, `Library folder reset to default: ${target}`)
+        : t(lang, '已恢复默认学习库位置', 'Library folder reset to default'),
+    };
+  }
+  const target = nextBinding?.root || requestedRoot;
+  return {
+    tone: 'success',
+    message: t(lang, `学习库已切换到 ${target}`, `Library switched to ${target}`),
+  };
+}
+
+/** Derive the next `desktopConfig` snapshot after a binding/confirm mutation so store state never drifts. */
+export function resolveSyncedDesktopConfig(
+  hostConfig: DesktopConfigSnapshot | null | undefined,
+  currentConfig: DesktopConfigSnapshot | null | undefined,
+  forceConfirmed: boolean,
+): DesktopConfigSnapshot | null {
+  if (hostConfig) {
+    return forceConfirmed && !hostConfig.libraryPlaceConfirmed
+      ? { ...hostConfig, libraryPlaceConfirmed: true }
+      : hostConfig;
+  }
+  if (forceConfirmed && currentConfig && !currentConfig.libraryPlaceConfirmed) {
+    return { ...currentConfig, libraryPlaceConfirmed: true };
+  }
+  return null;
+}
+
+/** Sync authoritative `binding` and `desktopConfig` in `useTuiStore` right after a workspace binding mutation. */
+export function syncWorkspaceBindingStore(
+  host: HostClient,
+  nextBinding: BindingSnapshot | undefined,
+  forceConfirmed: boolean,
+): void {
+  const { desktopConfig, setBinding, setDesktopConfig } = useTuiStore.getState();
+  if (nextBinding && typeof nextBinding.root === 'string') setBinding(nextBinding);
+  const hostCfg = typeof host.getConfig === 'function' ? host.getConfig() : null;
+  const nextCfg = resolveSyncedDesktopConfig(hostCfg, desktopConfig, forceConfirmed);
+  if (nextCfg) setDesktopConfig(nextCfg);
 }
 
 export interface RetrievalStatusShape {
