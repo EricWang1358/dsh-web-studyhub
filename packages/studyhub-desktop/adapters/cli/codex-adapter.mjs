@@ -63,6 +63,19 @@ export async function probeCodexAuth(runner, executablePath, { timeoutMs = AUTH_
   };
 }
 
+function isStdoutTruncated(result) {
+  return typeof result?.stdoutTruncated === 'boolean'
+    ? result.stdoutTruncated
+    : Boolean(result?.truncated);
+}
+
+function modelsProbeFallback(result, stdoutTruncated) {
+  if (result.stderr) return result.stderr;
+  if (result.errorMessage) return result.errorMessage;
+  if (stdoutTruncated) return 'codex debug models output truncated';
+  return `codex debug models exited with code ${result.code}`;
+}
+
 /**
  * The models this codex offers, from `codex debug models` (codex-cli 0.170.0; no model is called). It refreshes the catalog for the signed-in
  * account first; when that fails (offline), the catalog shipped with the CLI (`--bundled`) is the next best list. A codex with no such command,
@@ -72,9 +85,11 @@ export async function probeCodexModels(runner, executablePath, { timeoutMs = MOD
   let reason = '';
   for (const args of [['debug', 'models'], ['debug', 'models', '--bundled']]) {
     const result = await runner.run({ command: executablePath, args, timeoutMs });
-    const models = result.code === 0 && !result.timedOut && !result.errorCode ? parseCodexModelsOutput(result.stdout) : [];
+    const stdoutTruncated = isStdoutTruncated(result);
+    const ok = result.code === 0 && !result.timedOut && !result.errorCode && !stdoutTruncated;
+    const models = ok ? parseCodexModelsOutput(result.stdout) : [];
     if (models.length) return { ok: true, models, reason: '' };
-    reason ||= clipDetail(result.stderr || result.errorMessage || `codex debug models exited with code ${result.code}`, 160);
+    reason ||= clipDetail(modelsProbeFallback(result, stdoutTruncated), 160);
   }
   return { ok: false, models: [], reason };
 }
@@ -120,6 +135,14 @@ export async function probeCodex(runner, executablePath, {
 
 function formatFailureMessage(zh, en, language) {
   return Object.assign(new Error(language === 'en' ? en : zh), { modelFailure: true });
+}
+
+function buildTruncationError(language) {
+  return formatFailureMessage(
+    'Codex CLI 输出超出上限被截断，未能读取最终结果',
+    'Codex CLI output exceeded buffer cap and was truncated',
+    language,
+  );
 }
 
 function buildFailureError(result, timeoutMs, language) {
@@ -176,6 +199,22 @@ function resolveEffort(codexConfig, execution) {
   return cliEffort(CODEX_EFFORT_LEVELS, execution?.reasoningEffort ?? execution?.route?.reasoningEffort, String(codexConfig.effort ?? '').trim());
 }
 
+function finalizeCodexOutput(result, execution, { report, language }) {
+  const stdoutTruncated = isStdoutTruncated(result);
+  let parsed;
+  try {
+    parsed = parseCodexJsonlOutput(result.stdout, { language });
+  } catch (error) {
+    // A turn that completed without an answer was still billed.
+    if (error?.usage) report?.(error.usage, execution);
+    if (stdoutTruncated) throw buildTruncationError(language);
+    throw error;
+  }
+  if (parsed.usage) report?.(parsed.usage, execution);
+  if (stdoutTruncated) throw buildTruncationError(language);
+  return parsed.text;
+}
+
 /**
  * Create a StudyHub `complete(system, prompt, execution)` backed by `codex exec --json`.
  * Always executes inside a fresh empty temp `cwd` cleaned up in `finally`.
@@ -215,22 +254,7 @@ export function createCodexCompleteAdapter(codexConfig, {
         onStdoutLine: buildLineTextHandler(execution),
       });
       assertCodexRunOk(result, execution, { timeoutMs: effectiveTimeoutMs, language });
-      let parsed;
-      try {
-        parsed = parseCodexJsonlOutput(result.stdout, { language });
-      } catch (error) {
-        // A turn that completed without an answer was still billed.
-        if (error?.usage) report?.(error.usage, execution);
-        if (result.truncated) {
-          const msg = language === 'en'
-            ? 'Codex CLI output exceeded buffer cap and was truncated'
-            : 'Codex CLI 输出超出上限被截断，未能读取最终结果';
-          throw Object.assign(new Error(msg), { modelFailure: true });
-        }
-        throw error;
-      }
-      report?.(parsed.usage, execution);
-      return parsed.text;
+      return finalizeCodexOutput(result, execution, { report, language });
     } finally {
       await rm(tempDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(() => {});
     }
