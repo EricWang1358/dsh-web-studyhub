@@ -279,3 +279,238 @@ test("AI repair does not ask again if a grade starts during the first model call
   assert.equal(assist.assistView(root).tasks.at(-1).status, "failed");
   assert.match(assist.assistView(root).tasks.at(-1).message, /正在批改/);
 });
+
+const quizCard = (id, topic = "Bridge") => ({
+  id,
+  kind: "quiz",
+  topic,
+  objective: `Choose ${topic} benefit ${id}`,
+  prompt: `Which statement describes ${topic} (${id})?`,
+  answer: "Decouples abstraction from implementation",
+  hint: "Focus on two independent axes.",
+  explanation: "Abstraction and implementation evolve independently.",
+  misconception: "Inheriting every pair.",
+  options: [
+    { id: "a", text: "Decouples abstraction from implementation", correct: true, explanation: "Correct." },
+    { id: "b", text: "Merges both hierarchies into one class", correct: false, explanation: "Incorrect." },
+    { id: "c", text: "Requires a static subclass for each pair", correct: false, explanation: "Incorrect." },
+  ],
+  citations: [{ sourceId: "case", quote: "Orchard Cold Chain stores fresh fruit" }],
+});
+
+async function startExamOnSummary(service, deckId, extraScope = null) {
+  const startArgs = extraScope
+    ? { mode: "exam", scope: extraScope, fresh: true }
+    : { mode: "exam", deckId, fresh: true };
+  let view = await service.call("review.start", startArgs);
+  const runId = view.id;
+  const total = view.total;
+  for (let i = 0; i < total; i++) {
+    await service.call("review.answer", { runId, cardId: view.card.id, selected: ["a"] });
+    view = await service.call("review.move", { runId, direction: 1 });
+  }
+  const stored = await runOf(service, runId);
+  assert.equal(stored.mode, "exam");
+  assert.equal(stored.index, stored.entries.length, "exam reached its summary screen");
+  assert.ok(!stored.closedAt && !stored.submittedAt, "exam is still unclosed and unsubmitted");
+  return runId;
+}
+
+test("draft.publish and draft.publish.plan refuse edits and deletions while an exam sits on its summary screen, then succeed after exam.submit", async (t) => {
+  const service = await library(t);
+  await service.store.update((state) => {
+    state.decks.push({ id: "exam-deck", title: "Exam Deck", course: "Cloud Native", cards: [quizCard("qz1"), quizCard("qz2")] });
+  });
+  const examId = await startExamOnSummary(service, "exam-deck");
+
+  // 1. Card deletion must be blocked by plan, publish, and quick publish while exam is unsubmitted on summary screen.
+  const editDelete = await service.call("deck.edit", { id: "exam-deck" });
+  const savedDelete = await service.call("draft.save", { deck: { ...editDelete, cards: [editDelete.cards[1]] } });
+  await assert.rejects(
+    service.call("draft.publish.plan", { id: savedDelete.id, draftVersion: savedDelete.draftVersion }),
+    /请先完成或结束练习/,
+  );
+  await assert.rejects(
+    service.call("draft.publish", { id: savedDelete.id, draftVersion: savedDelete.draftVersion }),
+    /请先完成或结束练习/,
+  );
+  await assert.rejects(
+    service.call("draft.publish.quick", { id: savedDelete.id, draftVersion: savedDelete.draftVersion }),
+    /请先完成或结束练习/,
+  );
+  assert.deepEqual((await deckOf(service, "exam-deck")).cards.map((c) => c.id), ["qz1", "qz2"], "deleted card was not removed");
+
+  // 2. Direct write path (planned: true) blocks BOTH rejected.length === 0 and rejected.length > 0 branches.
+  const editedQz1 = { ...editDelete.cards[0], prompt: "Edited prompt while exam is on summary screen?" };
+  const savedNormal = await service.call("draft.save", {
+    deck: { ...savedDelete, cards: [editedQz1, editDelete.cards[1]] },
+  });
+  await assert.rejects(
+    service.call("draft.publish", {
+      id: savedNormal.id,
+      draftVersion: savedNormal.draftVersion,
+      planned: true,
+      publishDecision: { acceptedIds: ["qz1", "qz2"], rejectedIssues: {}, uncheckedIds: [] },
+    }),
+    /请先完成或结束练习/,
+  );
+  await assert.rejects(
+    service.call("draft.publish", {
+      id: savedNormal.id,
+      draftVersion: savedNormal.draftVersion,
+      planned: true,
+      publishDecision: { acceptedIds: ["qz1"], rejectedIssues: { qz2: ["needs revision"] }, uncheckedIds: [] },
+    }),
+    /请先完成或结束练习/,
+  );
+  assert.equal((await deckOf(service, "exam-deck")).cards[0].prompt, quizCard("qz1").prompt, "live card was untouched");
+
+  // 3. Submitting the exam succeeds without crashing and grades the live cards, after which draft.publish succeeds.
+  const report = await service.call("exam.submit", { runId: examId });
+  assert.equal(report.answered, 2);
+  assert.equal(report.correct, 2);
+  const closedExam = await runOf(service, examId);
+  assert.ok(closedExam.closedAt && closedExam.submittedAt, "exam.submit sets both closedAt and submittedAt");
+
+  const plan = await service.call("draft.publish.plan", { id: savedNormal.id, draftVersion: savedNormal.draftVersion });
+  assert.equal(plan.expect.deckId, "exam-deck");
+  const published = await service.call("draft.publish", { id: savedNormal.id, draftVersion: savedNormal.draftVersion });
+  assert.equal(published.deckId, "exam-deck");
+  assert.equal((await deckOf(service, "exam-deck")).cards[0].prompt, editedQz1.prompt);
+});
+
+test("multi-deck exam on summary screen blocks editing a touched deck until review.end closes it", async (t) => {
+  const service = await library(t);
+  await service.store.update((state) => {
+    state.decks.push({ id: "deck-a", title: "Deck A", course: "Cloud Native", cards: [quizCard("qa1", "Adapter")] });
+    state.decks.push({ id: "deck-b", title: "Deck B", course: "Cloud Native", cards: [quizCard("qb1", "Facade")] });
+  });
+  const examId = await startExamOnSummary(service, null, [
+    { deckId: "deck-a", cardId: "qa1" },
+    { deckId: "deck-b", cardId: "qb1" },
+  ]);
+  assert.equal((await runOf(service, examId)).deckId, null, "multi-deck exam identifies decks via entry.deckId");
+
+  const editB = await service.call("deck.edit", { id: "deck-b" });
+  const savedB = await service.call("draft.save", {
+    deck: { ...editB, cards: [{ ...editB.cards[0], prompt: "Updated Facade question?" }] },
+  });
+  await assert.rejects(
+    service.call("draft.publish.plan", { id: savedB.id, draftVersion: savedB.draftVersion }),
+    /请先完成或结束练习/,
+  );
+  await service.call("review.end", { runId: examId });
+  const published = await service.call("draft.publish", { id: savedB.id, draftVersion: savedB.draftVersion });
+  assert.equal(published.deckId, "deck-b");
+  assert.equal((await deckOf(service, "deck-b")).cards[0].prompt, "Updated Facade question?");
+});
+
+test("draft.publish on a finished-but-unclosed practice round preserves keepSnapshot, feedback, and reviewBefore across review.move(-1) and review.get", async (t) => {
+  const service = await library(t);
+  await service.store.update((state) => {
+    state.decks.push({
+      id: "mix",
+      title: "Mixed",
+      course: "Cloud Native",
+      cards: [flash("m1"), quizCard("m2"), flash("m3"), flash("m4")],
+    });
+  });
+  const started = await service.call("review.start", {
+    deckId: "mix",
+    mode: "path",
+    scope: [
+      { deckId: "mix", cardId: "m1" },
+      { deckId: "mix", cardId: "m2" },
+      { deckId: "mix", cardId: "m3" },
+      { deckId: "mix", cardId: "m4" },
+    ],
+    fresh: true,
+  });
+  let shown = started;
+  for (let i = 0; i < 4; i++) {
+    const c = shown.card;
+    if (c.kind === "quiz") {
+      await service.call("review.answer", { runId: started.id, cardId: c.id, selected: ["a"] });
+    } else {
+      await service.call("review.reveal", { runId: started.id, cardId: c.id });
+      await service.call("review.answer", { runId: started.id, cardId: c.id, grade: 4 });
+    }
+    shown = await service.call("review.move", { runId: started.id, direction: 1 });
+  }
+  const before = structuredClone(await runOf(service, started.id));
+  assert.equal(before.index, 4);
+  assert.ok(!before.closedAt);
+  assert.ok(before.entries.every((e) => e.feedback && e.reviewBefore !== undefined), "every entry recorded feedback and reviewBefore");
+
+  // Edit m1 (prompt changed), m2 (correct option flipped), delete m3, leave m4 unchanged.
+  const edit = await service.call("deck.edit", { id: "mix" });
+  const editedM1 = { ...edit.cards.find((c) => c.id === "m1"), prompt: "Why does Bridge split the two hierarchies (edited)?" };
+  const origM2 = edit.cards.find((c) => c.id === "m2");
+  const editedM2 = {
+    ...origM2,
+    options: origM2.options.map((o) => ({ ...o, correct: o.id === "b" })),
+  };
+  const untouchedM4 = edit.cards.find((c) => c.id === "m4");
+  const saved = await service.call("draft.save", { deck: { ...edit, cards: [editedM1, editedM2, untouchedM4] } });
+  const published = await service.call("draft.publish", { id: saved.id, draftVersion: saved.draftVersion });
+  assert.equal(published.deckId, "mix");
+
+  const afterPublish = await runOf(service, started.id);
+  const byCard = (run, cardId) => run.entries.find((e) => e.card.id === cardId);
+  assert.equal(byCard(afterPublish, "m1").keepSnapshot, true, "substantively edited flashcard is pinned");
+  assert.equal(byCard(afterPublish, "m2").keepSnapshot, true, "edited quiz card is pinned");
+  assert.equal(byCard(afterPublish, "m3").keepSnapshot, true, "removed card is pinned");
+  assert.equal(byCard(afterPublish, "m4").keepSnapshot, undefined, "unchanged card is not pinned");
+
+  // Step back into the round so runOpen(run) becomes true again, then trigger review.get reconciliation.
+  await service.call("review.move", { runId: started.id, direction: -1 });
+  await service.call("review.get", { runId: started.id });
+  const afterStepBack = await runOf(service, started.id);
+  for (const cid of ["m1", "m2", "m3", "m4"]) {
+    assert.deepEqual(byCard(afterStepBack, cid).feedback, byCard(before, cid).feedback, `${cid} keeps recorded feedback`);
+    assert.deepEqual(byCard(afterStepBack, cid).reviewBefore, byCard(before, cid).reviewBefore, `${cid} keeps reviewBefore`);
+    assert.equal(byCard(afterStepBack, cid).previousVersions, undefined, `${cid} was not reset`);
+  }
+  assert.deepEqual(
+    byCard(afterStepBack, "m2").card.options,
+    byCard(before, "m2").card.options,
+    "quiz whose answer key changed keeps its answered options snapshot",
+  );
+});
+
+test("partial draft.publish (rejected.length > 0) on a finished-but-unclosed practice round pins only changed accepted cards", async (t) => {
+  const service = await library(t);
+  const runId = await finishedRound(service);
+  const before = structuredClone(await runOf(service, runId));
+
+  const edit = await service.call("deck.edit", { id: "plain" });
+  const cards = edit.cards.map((c) => {
+    if (c.id === "f1") return { ...c, prompt: "Partial-publish updated Bridge question?" };
+    if (c.id === "f2") return { ...c, prompt: "" }; // structurally invalid -> rejected
+    return c;
+  });
+  const saved = await service.call("draft.save", { deck: { ...edit, cards } });
+  const published = await service.call("draft.publish", { id: saved.id, draftVersion: saved.draftVersion });
+  assert.equal(published.rejected, 1);
+  assert.equal(published.accepted, 2);
+
+  const afterPublish = await runOf(service, runId);
+  const entryF1 = afterPublish.entries.find((e) => e.card.id === "f1");
+  const entryF2 = afterPublish.entries.find((e) => e.card.id === "f2");
+  assert.equal(entryF1.keepSnapshot, true, "accepted changed card is pinned");
+  assert.equal(entryF2.keepSnapshot, undefined, "rejected card kept its old live version so is not pinned");
+
+  await service.call("review.move", { runId, direction: -1 });
+  await service.call("review.get", { runId });
+  const afterStepBack = await runOf(service, runId);
+  assert.deepEqual(
+    afterStepBack.entries.map((e) => e.feedback),
+    before.entries.map((e) => e.feedback),
+    "stepping back keeps every recorded grade",
+  );
+  assert.deepEqual(
+    afterStepBack.entries.map((e) => e.reviewBefore),
+    before.entries.map((e) => e.reviewBefore),
+    "stepping back keeps reviewBefore intact",
+  );
+});
