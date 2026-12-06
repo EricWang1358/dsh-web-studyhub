@@ -291,4 +291,38 @@ describe('Issue #2205: WorkspaceTab root reset, ~ expansion & libraryPlace.confi
       app.cleanup();
     }
   });
+
+  test('4) createTuiHost expands leading ~/... and ~\\... in options.libraryRoot against home when cwd !== home', async () => {
+    const sandbox = await makeTempDir('tui-host-tilde');
+    const home = path.join(sandbox, 'home');
+    const cwd = path.join(sandbox, 'unrelated-cwd');
+    const dshHome = path.join(sandbox, 'dsh-home');
+    const expectedLib = path.join(home, 'tui-tilde-lib');
+    await Promise.all([
+      mkdir(expectedLib, { recursive: true }),
+      mkdir(cwd, { recursive: true }),
+      mkdir(path.join(dshHome, 'study'), { recursive: true }),
+    ]);
+
+    const prevCwd = process.cwd();
+    process.chdir(cwd);
+    let host = null;
+    try {
+      host = await createTuiHost({
+        libraryRoot: '~/tui-tilde-lib',
+        env: { DSH_HOME: dshHome },
+        home,
+        documentsDir: path.join(home, 'Documents'),
+        skipAutoProbe: true,
+        injectedComplete: async () => 'ok',
+      });
+      assert.equal(path.resolve(host.getLibraryRoot()), path.resolve(expectedLib));
+      assert.equal(path.resolve(host.getConfig()?.libraryRoot ?? ''), path.resolve(expectedLib));
+      const { existsSync } = await import('node:fs');
+      assert.equal(existsSync(path.join(cwd, '~')), false, 'must not create literal cwd/~');
+    } finally {
+      process.chdir(prevCwd);
+      await host?.dispose().catch(() => {});
+    }
+  });
 });

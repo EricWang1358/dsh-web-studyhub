@@ -13,6 +13,7 @@ import { StudyService } from '../lib/service.js';
 import { assistantArgsRefusal, assistantRefusal } from '../lib/assistant-boundary.js';
 import { VOICE_PACK_BANTER, VOICE_PACK_MAX_LIMIT, VOICE_PACK_MODES } from '../lib/contexts/study/voice-handoff.js';
 import { writeRefreshSignal } from '../lib/runtime/library-watch.js';
+import { expandHomePath } from '../lib/runtime/dsh-home.js';
 import { formatRuntimeError, installProcessErrorGuards } from '../lib/runtime/process-errors.js';
 import { libraryHeldBy, workspaceLibrary } from '../lib/runtime/workspace-library.js';
 import { parseStoredJson } from '../lib/util.js';
@@ -105,20 +106,8 @@ export function parseArgv(argv) {
   return { positionals, flags };
 }
 
-function expandHome(rawPath, getHome = homedir) {
-  const trimmed = typeof rawPath === 'string' ? rawPath.trim() : '';
-  if (!trimmed) return '';
-  if (trimmed === '~') return resolve(getHome());
-  if (trimmed.startsWith('~/') || trimmed.startsWith('~\\')) {
-    const home = getHome();
-    const rest = trimmed.slice(2).replace(/^[\\/]+/, '').replace(/\\/g, '/');
-    return rest ? resolve(home, rest) : resolve(home);
-  }
-  return trimmed;
-}
-
 function resolveUserPath(rawPath, baseCwd, getHome = homedir) {
-  const expanded = expandHome(rawPath, getHome);
+  const expanded = expandHomePath(rawPath, getHome());
   return isAbsolute(expanded) ? resolve(expanded) : resolve(baseCwd, expanded);
 }
 
