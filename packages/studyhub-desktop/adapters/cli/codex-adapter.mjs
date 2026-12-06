@@ -122,6 +122,38 @@ function formatFailureMessage(zh, en, language) {
   return Object.assign(new Error(language === 'en' ? en : zh), { modelFailure: true });
 }
 
+function isStdoutTruncated(result) {
+  return typeof result.stdoutTruncated === 'boolean'
+    ? result.stdoutTruncated
+    : Boolean(result.truncated);
+}
+
+function buildTruncationError(language) {
+  return formatFailureMessage(
+    'Codex CLI 输出超出上限被截断，未能读取最终结果',
+    'Codex CLI output exceeded buffer cap and was truncated',
+    language,
+  );
+}
+
+function parseCodexRun(result, execution, { report, language }) {
+  let parsed;
+  try {
+    parsed = parseCodexJsonlOutput(result.stdout, { language });
+  } catch (error) {
+    // A turn that completed without an answer was still billed.
+    if (error?.usage) report?.(error.usage, execution);
+    if (isStdoutTruncated(result)) throw buildTruncationError(language);
+    throw error;
+  }
+  if (isStdoutTruncated(result)) {
+    if (parsed.usage) report?.(parsed.usage, execution);
+    throw buildTruncationError(language);
+  }
+  report?.(parsed.usage, execution);
+  return parsed.text;
+}
+
 function buildFailureError(result, timeoutMs, language) {
   if (result.timedOut) {
     const secs = Math.round(timeoutMs / 1000);
@@ -215,22 +247,7 @@ export function createCodexCompleteAdapter(codexConfig, {
         onStdoutLine: buildLineTextHandler(execution),
       });
       assertCodexRunOk(result, execution, { timeoutMs: effectiveTimeoutMs, language });
-      let parsed;
-      try {
-        parsed = parseCodexJsonlOutput(result.stdout, { language });
-      } catch (error) {
-        // A turn that completed without an answer was still billed.
-        if (error?.usage) report?.(error.usage, execution);
-        if (result.truncated) {
-          const msg = language === 'en'
-            ? 'Codex CLI output exceeded buffer cap and was truncated'
-            : 'Codex CLI 输出超出上限被截断，未能读取最终结果';
-          throw Object.assign(new Error(msg), { modelFailure: true });
-        }
-        throw error;
-      }
-      report?.(parsed.usage, execution);
-      return parsed.text;
+      return parseCodexRun(result, execution, { report, language });
     } finally {
       await rm(tempDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(() => {});
     }
