@@ -91,8 +91,14 @@ interface BackendContentSearchResponse {
  * Run `--doctor` diagnostics without loading React, Ink, or StudyRuntime.
  */
 export async function runDoctorFastPath(parsed: ParsedCliArgs, version = '1.0.0'): Promise<void> {
-  const [{ accessSync, constants, existsSync, statSync }, { delimiter, dirname, join, resolve: resolvePath }, { fileURLToPath }, { resolveDshHome }] =
-    await Promise.all([import('node:fs'), import('node:path'), import('node:url'), import('./host/dsh-home.js')]);
+  const [{ existsSync }, { dirname, join, resolve: resolvePath }, { fileURLToPath }, { resolveDshHome }, { findExecutableInPath }] =
+    await Promise.all([
+      import('node:fs'),
+      import('node:path'),
+      import('node:url'),
+      import('./host/dsh-home.js'),
+      import('./host/path-probe.js'),
+    ]);
 
   const dshHome = resolveDshHome();
   const tuiPrefsPath = join(dshHome, 'study', 'tui.json');
@@ -120,27 +126,9 @@ export async function runDoctorFastPath(parsed: ParsedCliArgs, version = '1.0.0'
     }
   }
 
-  let agyPath: string | null = null;
   const rawPath = process.env.PATH ?? process.env.Path ?? '';
-  if (rawPath) {
-    const names = process.platform === 'win32' ? ['agy.cmd', 'agy.exe', 'agy.bat', 'agy'] : ['agy'];
-    for (const entry of rawPath.split(delimiter)) {
-      const dir = entry.trim().replace(/^"|"$/g, '');
-      if (!dir) continue;
-      for (const name of names) {
-        const full = join(dir, name);
-        try {
-          if (!statSync(full).isFile()) continue;
-          if (process.platform !== 'win32') accessSync(full, constants.X_OK);
-          agyPath = full;
-          break;
-        } catch {
-          // Not found or not executable
-        }
-      }
-      if (agyPath) break;
-    }
-  }
+  const agyPath = findExecutableInPath('agy', rawPath, process.platform);
+  const codexPath = findExecutableInPath('codex', rawPath, process.platform);
 
   const report = buildDoctorReport({
     env: process.env,
@@ -157,6 +145,7 @@ export async function runDoctorFastPath(parsed: ParsedCliArgs, version = '1.0.0'
     tuiPrefsExists,
     desktopRoot,
     agyPath,
+    codexPath,
   });
 
   if (parsed.json) {

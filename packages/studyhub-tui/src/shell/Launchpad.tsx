@@ -8,7 +8,7 @@ import { truncateDisplay } from '../render/cjk.js';
 import { glyph } from '../render/glyphs.js';
 import { Spinner } from '../components/Badge.js';
 import { LAYOUT_BP } from '../components/layout-tokens.js';
-import { detectAgy, modelInfo } from './data.js';
+import { detectLocalCli, modelInfo } from './data.js';
 import { useShellActions } from './actions.js';
 import { formatGlobalKeyHint } from './global-keymap.js';
 
@@ -50,7 +50,7 @@ export const Launchpad = memo(function Launchpad({ width, height, isActive }: La
   const binding = useTuiStore((s) => s.binding);
   const snapshot = useTuiStore((s) => s.snapshot);
   const root = binding?.root ?? snapshot?.root ?? cfg?.libraryRoot ?? '';
-  const agy = detectAgy(cfg);
+  const cli = detectLocalCli(cfg);
   const model = modelInfo(cfg, binding, snapshot, asciiMode);
   const envKey = process.env.DEEPSEEK_API_KEY ? 'DEEPSEEK_API_KEY' : process.env.OPENAI_API_KEY ? 'OPENAI_API_KEY' : null;
 
@@ -97,19 +97,30 @@ export const Launchpad = memo(function Launchpad({ width, height, isActive }: La
           : 'o'
     : model.icon;
 
-  const agyLine = (() => {
-    switch (agy.state) {
+  const statusMaxW = Math.max(8, cardW - 8);
+  const dash = asciiMode ? '--' : '—';
+  const cliLine = (() => {
+    const cliName = cli.provider === 'codex' ? 'codex' : 'agy';
+    switch (cli.state) {
       case 'probing':
-        return <Spinner label={t(lang, `正在探测本机 agy CLI${ell}`, `Probing local agy CLI${ell}`)} />;
+        return (
+          <Spinner
+            label={truncateDisplay(
+              t(lang, `正在探测本机 agy / codex CLI${ell}`, `Probing local agy / codex CLI${ell}`),
+              statusMaxW,
+              ell,
+            )}
+          />
+        );
       case 'ready':
         return (
           <Text>
             <Text color={theme.success}>{asciiMode ? '* ' : '● '}</Text>
-            <Text color={theme.text}>{t(lang, 'agy CLI 已就绪', 'agy CLI ready')}</Text>
+            <Text color={theme.text}>{t(lang, `${cliName} CLI 已就绪`, `${cliName} CLI ready`)}</Text>
             <Text color={theme.muted}>
               {truncateDisplay(
-                `  ${agy.version ? `v${agy.version}` : ''}${agy.modelCount ? `${dotSep}${agy.modelCount} ${t(lang, '个模型', 'models')}` : ''}`,
-                Math.max(0, cardW - 20),
+                `  ${cli.version ? `v${cli.version}` : ''}${cli.modelCount ? `${dotSep}${cli.modelCount} ${t(lang, '个模型', 'models')}` : ''}`,
+                Math.max(0, cardW - 22),
                 ell,
               )}
             </Text>
@@ -119,7 +130,17 @@ export const Launchpad = memo(function Launchpad({ width, height, isActive }: La
         return (
           <Text>
             <Text color={theme.warning}>{asciiMode ? '! ' : '▲ '}</Text>
-            <Text color={theme.text}>{t(lang, 'agy 已安装但未登录 — 运行 agy login', 'agy found but not signed in — run agy login')}</Text>
+            <Text color={theme.text}>
+              {truncateDisplay(
+                t(
+                  lang,
+                  `${cliName} 已安装但未登录 ${dash} 运行 ${cliName} login`,
+                  `${cliName} found, not signed in ${dash} run ${cliName} login`,
+                ),
+                statusMaxW,
+                ell,
+              )}
+            </Text>
           </Text>
         );
       default:
@@ -127,9 +148,21 @@ export const Launchpad = memo(function Launchpad({ width, height, isActive }: La
           <Text>
             <Text color={theme.dim}>{asciiMode ? 'o ' : '○ '}</Text>
             <Text color={theme.muted}>
-              {envKey
-                ? t(lang, `未检测到 agy${dotSep}已发现 ${envKey}，可用 OpenAI 兼容接口`, `agy not found${dotSep}${envKey} detected for OpenAI-compatible`)
-                : t(lang, `未检测到 agy CLI${dotSep}可按 m 配置 OpenAI 兼容接口`, `agy CLI not found${dotSep}press m to configure OpenAI-compatible`)}
+              {truncateDisplay(
+                envKey
+                  ? t(
+                      lang,
+                      `未检测到本机 CLI${dotSep}已发现 ${envKey}，可用 OpenAI`,
+                      `No local CLI${dotSep}${envKey} detected (OpenAI)`,
+                    )
+                  : t(
+                      lang,
+                      `未检测到 agy / codex${dotSep}按 m 配置 OpenAI 兼容接口`,
+                      `No agy / codex found${dotSep}press m for OpenAI-compatible`,
+                    ),
+                statusMaxW,
+                ell,
+              )}
             </Text>
           </Text>
         );
@@ -141,7 +174,9 @@ export const Launchpad = memo(function Launchpad({ width, height, isActive }: La
       <Text backgroundColor={primary ? theme.primary : theme.surface} color={primary ? onSolidColor(theme) : theme.accent} bold>
         {` ${k} `}
       </Text>
-      <Text color={primary ? theme.text : theme.text} bold={primary}>{`  ${t(lang, zh, en)}`}</Text>
+      <Text color={primary ? theme.text : theme.text} bold={primary}>
+        {`  ${truncateDisplay(t(lang, zh, en), Math.max(8, cardW - 12), ell)}`}
+      </Text>
     </Box>
   );
 
@@ -180,7 +215,7 @@ export const Launchpad = memo(function Launchpad({ width, height, isActive }: La
       </Text>
 
       <Box marginTop={1} flexDirection="column" width={cardW} borderStyle={asciiMode ? 'classic' : 'round'} borderColor={theme.border} paddingX={2} paddingY={compact ? 0 : 1}>
-        {agyLine}
+        {cliLine}
         <Text>
           <Text color={model.ready ? theme.success : theme.warning}>{model.ready ? (asciiMode ? '* ' : '● ') : (asciiMode ? 'o ' : '○ ')}</Text>
           <Text color={theme.muted}>{t(lang, '当前模型  ', 'Model  ')}</Text>
@@ -196,7 +231,7 @@ export const Launchpad = memo(function Launchpad({ width, height, isActive }: La
         <Box marginTop={1} flexDirection="column">
           {action('s', '载入示例课程体验', 'Load the sample course', true)}
           {action('i', '导入第一份资料', 'Import your first material')}
-          {action('m', '配置模型 (agy / OpenAI)', 'Configure model (agy / OpenAI)')}
+          {action('m', '配置模型 (agy / codex / OpenAI)', 'Configure model (agy / codex / OpenAI)')}
           {action('Enter', '进入学习库', 'Enter library')}
         </Box>
       </Box>
