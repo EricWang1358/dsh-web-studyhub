@@ -41,11 +41,18 @@ jobs:
             if [[ -n "$BASE" && "$(git rev-parse --verify HEAD^1)" == "$BASE" ]] &&
                 git diff --name-only --no-renames --ignore-submodules=none -z "$BASE" HEAD > "$changes"; then
               desktop_native=false
+              has_changelog=false
               candidate=
               while IFS= read -r -d '' path; do
                 case "$path" in
+                  changes/unreleased/*/*) owner=full ;;
+                  # Changelog fragments are validated in lint (and desktop-smoke on route=desktop) without escalating fast routes.
+                  changes/unreleased/*.md) has_changelog=true; continue ;;
                   packages/studyhub-tui/*) owner=tui ;;
                   packages/studyhub-desktop/src-tauri/*) owner=desktop; desktop_native=true ;;
+                  # Changing Spring's ESLint ignore boundary affects root npm run lint.
+                  packages/studyhub-spring/eslint.config.js) owner=full ;;
+                  packages/studyhub-spring/*) owner=spring ;;
                   # These sheets only style Web views. Keep their CSS regressions and browser smoke in the fast route.
                   ui/review-results.css|ui/wrongbook.css) owner=ui-css ;;
                   # Other host files can also be imported by Desktop or Spring.
@@ -59,7 +66,13 @@ jobs:
                   *) candidate=full ;;
                 esac
               done < "$changes"
-              route=${candidate:-full}
+              if [[ -n "$candidate" ]]; then
+                route=$candidate
+              elif [[ "$has_changelog" == true ]]; then
+                route=changelog
+              else
+                route=full
+              fi
             fi
           fi
           echo "route=$route" >> "$GITHUB_OUTPUT"
@@ -74,7 +87,7 @@ jobs:
       dsh_host_smoke: ${{ needs.scope.outputs.route == 'dsh' }}
   spring:
     needs: scope
-    if: needs.scope.outputs.route == 'full'
+    if: needs.scope.outputs.route == 'full' || needs.scope.outputs.route == 'spring'
     uses: ./.github/workflows/spring-platform.yml
 
   # Platform-independent lint and bundles run once. Native-only PR checks stay in desktop-smoke on Windows.
@@ -150,6 +163,15 @@ jobs:
         if: needs.scope.outputs.route == 'full' || needs.scope.outputs.route == 'tui'
       - run: npm run build
         if: needs.scope.outputs.route == 'full' || needs.scope.outputs.route == 'dsh' || needs.scope.outputs.route == 'ui-css'
+      - name: Run changelog, workflow, doc, and lint guardrails
+        if: needs.scope.outputs.route != 'full'
+        run: >-
+          node scripts/test.mjs --test-concurrency=4
+          tests/changelog-fragments.test.mjs
+          tests/ci-workflow-gates.test.mjs
+          tests/doc-drift.test.mjs
+          tests/docs-paths-and-commands-audit.test.mjs
+          tests/lint-guard.test.mjs
       - name: Run shared UI stylesheet guardrails
         if: needs.scope.outputs.route == 'ui-css' || needs.scope.outputs.route == 'dsh'
         run: >-
@@ -431,6 +453,7 @@ jobs:
           git cat-file -e "$BASE_SHA^{commit}" || git fetch --depth=1 origin "$BASE_SHA"
           node scripts/test-audit.mjs --gate-from="$BASE_SHA" --annotations
           node scripts/qa/replacement-controls.mjs --base="$BASE_SHA"
+          node --test tests/changelog-fragments.test.mjs
       - run: node --test tests/desktop-architecture-boundaries.test.mjs tests/desktop-release-pipeline.test.mjs
       - run: npm --prefix packages/studyhub-desktop run build:ui
       - run: npm --prefix packages/studyhub-desktop run verify
@@ -467,7 +490,7 @@ jobs:
           test "$SCOPE" = success
           case "$ROUTE" in
             full) ;;
-            tui|desktop|dsh|ui-css) test "$EVENT" = pull_request ;;
+            tui|desktop|dsh|ui-css|spring|changelog) test "$EVENT" = pull_request ;;
             *) exit 1 ;;
           esac
           if [ "$ROUTE" = desktop ]; then
@@ -495,11 +518,15 @@ jobs:
           else
             test "$BROWSER" = skipped
           fi
+          if [ "$ROUTE" = spring ]; then
+            test "$SPRING" = success
+          elif [ "$ROUTE" != full ]; then
+            test "$SPRING" = skipped
+          fi
           if [ "$ROUTE" != full ]; then
             test "$TEST" = skipped
             test "$WIN_SMOKE" = skipped
             test "$TEST_WIN" = skipped
-            test "$SPRING" = skipped
             exit 0
           fi
           test "$TEST" = success
