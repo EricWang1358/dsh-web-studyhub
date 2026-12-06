@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { readFile, stat } from 'node:fs/promises';
-import { basename, extname, isAbsolute, join, resolve } from 'node:path';
+import { basename, extname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { Box, Text } from 'ink';
 import { atomicCopyFile } from '../../host/atomic-write.js';
@@ -14,7 +14,7 @@ import { Modal, modalContentWidth } from '../../components/Modal.js';
 import { TextInput } from '../../components/TextInput.js';
 import { useInputCapture } from '../../components/focus.js';
 import { truncateDisplay } from '../../render/cjk.js';
-import { cleanPathInput, tryAction } from '../../host/sample-actions.js';
+import { resolveLocalInputPath, tryAction } from '../../host/sample-actions.js';
 import { runIdempotentTwoStep } from '../../host/tx-write.js';
 import {
   detectImageMimeFromBytes,
@@ -150,12 +150,11 @@ export const AddFocusModal: React.FC<AddFocusModalProps> = ({
 
   const handleLoadAndExtractImage = useCallback(async () => {
     if (busyRef.current) return;
-    const cleaned = cleanPathInput(imagePath);
-    if (!cleaned) {
+    const resolved = resolveLocalInputPath(imagePath);
+    if (!resolved) {
       setErrorMsg(t(lang, '请输入本地截图或文本路径', 'Enter a local screenshot or syllabus file path'));
       return;
     }
-    const resolved = isAbsolute(cleaned) ? cleaned : resolve(host.getLibraryRoot() || process.cwd(), cleaned);
     busyRef.current = true;
     setErrorMsg(null);
     setBusy(t(lang, `正在读取并暂存文件${ell}`, `Reading and staging local file${ell}`));
