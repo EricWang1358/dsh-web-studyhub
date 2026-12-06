@@ -149,6 +149,7 @@ export interface BindingSnapshot {
   rootSource?: string;
   defaultRoot?: string;
   libraryProblem?: { message: string } | null;
+  libraryPlace?: { confirmed?: boolean; onSystemDrive?: boolean } | null;
   modelVia?: string;
   reasoningEffort?: string;
   route?: { provider: string; model: string; reasoningEffort?: string } | null;

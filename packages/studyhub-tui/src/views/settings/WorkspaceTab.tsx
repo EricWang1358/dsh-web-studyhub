@@ -30,6 +30,7 @@ import {
   describeRetrievalCoverage,
   describeUsageBadge,
   formatBytes,
+  isLibraryPlaceConfirmed,
   resolveBackupPath,
   summarizeExportPayload,
   truncatePathMiddle,
@@ -147,6 +148,7 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = memo(function Workspace
     ws.usageReportOpen ||
     ws.libraryCtxOpen;
   const claimed = useMemo(() => ['e', 's', 'x', 'c', 'f', 'u', 'U', 'a', 'A', 'v', 't', 'i', 'L'], []);
+  const confirmed = isLibraryPlaceConfirmed(binding, desktopConfig);
 
   useKeyScope({
     id: 'settings:workspace',
@@ -189,8 +191,8 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = memo(function Workspace
         void ws.loadLibraryContext();
         return true;
       }
-      if (input === 'c' && desktopConfig && !desktopConfig.libraryPlaceConfirmed) {
-        void ws.handleConfirmLocation();
+      if (input === 'c' && !confirmed) {
+        if (!ws.busyAction) void ws.handleConfirmLocation();
         return true;
       }
       if (input === 'f') {
@@ -239,7 +241,6 @@ export const WorkspaceTab: React.FC<WorkspaceTabProps> = memo(function Workspace
 
   const rootPath = binding?.root || host.getLibraryRoot() || '';
   const defaultRoot = binding?.defaultRoot || '';
-  const confirmed = desktopConfig?.libraryPlaceConfirmed ?? true;
 
   const compactLayout = width < 84;
   const infoPanelH = compactLayout ? 11 : 10;

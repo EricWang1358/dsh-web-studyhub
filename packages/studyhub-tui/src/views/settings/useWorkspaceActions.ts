@@ -6,9 +6,12 @@ import {
   atomicWriteExportText,
   defaultBackupFilePath,
 } from '../../host/atomic-write.js';
-import { cleanPathInput, loadSampleCourse, removeSampleCourse, tryAction } from '../../host/sample-actions.js';
+import { loadSampleCourse, removeSampleCourse, tryAction } from '../../host/sample-actions.js';
 import {
   buildRetrievalProviderChoices,
+  describeWorkspaceRootOutcome,
+  resolveWorkspaceRootInput,
+  syncWorkspaceBindingStore,
   type LibraryContextShape,
   type RestorePointEntry,
   type RetrievalCoverageShape,
@@ -20,20 +23,10 @@ import {
   type UsageFrequencyStatusShape,
   type UsageReportPeriod,
   type UsageReportShape,
+  type UseWorkspaceActionsOptions,
 } from './workspace-model.js';
 
-export interface UseWorkspaceActionsOptions {
-  host: HostClient;
-  binding: BindingSnapshot | null;
-  lang: 'zh' | 'en';
-  asciiMode: boolean;
-  ell: string;
-  sampleLoaded: boolean;
-  initialExperimental: boolean;
-  snapshotRevision: number | undefined;
-  onRefreshBinding: () => Promise<void>;
-  refreshSnapshot: () => Promise<void>;
-}
+export type { UseWorkspaceActionsOptions };
 
 export function useWorkspaceActions({
   host,
@@ -200,32 +193,38 @@ export function useWorkspaceActions({
 
   const handleSaveRoot = useCallback(
     async (raw: string) => {
-      const cleaned = cleanPathInput(raw);
+      const { root, isReset } = resolveWorkspaceRootInput(raw);
       setEditingRoot(false);
-      if (!cleaned) return;
-      setBusyAction(t(lang, `切换学习库路径${ell}`, `Switching library folder${ell}`));
-      const res = await tryAction<BindingSnapshot>(host, 'binding.set', { root: cleaned });
+      setBusyAction(
+        isReset
+          ? t(lang, `恢复默认学习库路径${ell}`, `Resetting library folder to default${ell}`)
+          : t(lang, `切换学习库路径${ell}`, `Switching library folder${ell}`),
+      );
+      const res = await tryAction<BindingSnapshot>(host, 'binding.set', { root });
       if (!mountedRef.current) return;
       setBusyAction(null);
       if (!res.ok) {
         notify(res.error?.message || t(lang, '切换学习库失败', 'Failed to change library folder'), 'error');
         return;
       }
+      syncWorkspaceBindingStore(host, res.value, res.value?.libraryPlace?.confirmed === true);
       await Promise.all([onRefreshBinding(), refreshSnapshot()]);
-      notify(t(lang, `学习库已切换到 ${cleaned}`, `Library switched to ${cleaned}`), 'success');
+      const outcome = describeWorkspaceRootOutcome({ requestedRoot: root, isReset, nextBinding: res.value, lang });
+      notify(outcome.message, outcome.tone);
     },
     [ell, host, lang, notify, onRefreshBinding, refreshSnapshot],
   );
 
   const handleConfirmLocation = useCallback(async () => {
     setBusyAction(t(lang, `确认当前位置${ell}`, `Confirming location${ell}`));
-    const res = await tryAction(host, 'desktop.library.confirm', {});
+    const res = await tryAction<BindingSnapshot>(host, 'desktop.library.confirm', {});
     if (!mountedRef.current) return;
     setBusyAction(null);
     if (!res.ok) {
       notify(res.error?.message || t(lang, '确认失败', 'Failed to confirm location'), 'error');
       return;
     }
+    syncWorkspaceBindingStore(host, res.value, true);
     await onRefreshBinding();
     notify(t(lang, '已确认当前学习库位置', 'Library location confirmed'), 'success');
   }, [ell, host, lang, notify, onRefreshBinding]);
