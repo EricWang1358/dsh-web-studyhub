@@ -1,7 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { atomicCopyFile, atomicUpdateJson, todayLocalYmd } from '../../host/atomic-write.js';
+import {
+  atomicUpdateJson,
+  backupCorruptFile,
+  detectUnsupportedSchemaVersion,
+  stripUtf8Bom,
+  todayLocalYmd,
+  type AtomicFsOps,
+} from '../../host/atomic-write.js';
 import type { UiLanguage } from '../../types/contracts.js';
 import { t } from '../../state/store.js';
 import { selectBoardColumnBuckets, selectBoardDueStatus, selectTodayFocusStats } from '../../selectors/board-metrics.js';
@@ -55,7 +62,21 @@ export interface UpstreamBoardSnapshot {
   readOnly?: boolean;
 }
 
+export const BOARD_SCHEMA_VERSION = 1;
 export const MAX_DELETED_UPSTREAM_IDS = 500;
+
+export class UnsupportedBoardVersionError extends Error {
+  readonly code = 'board-unsupported-version';
+  readonly version: unknown;
+  readonly supportedVersion = BOARD_SCHEMA_VERSION;
+  constructor(version: unknown) {
+    super(
+      `Unsupported tui-board.json schema version ${String(version)} (supported: ${BOARD_SCHEMA_VERSION}); refusing to overwrite board`,
+    );
+    this.name = 'UnsupportedBoardVersionError';
+    this.version = version;
+  }
+}
 
 export interface FocusStats {
   date: string;
@@ -147,7 +168,7 @@ export function boardFilePath(libraryRoot: string): string {
 }
 
 export function emptyBoard(): BoardDocument {
-  return { version: 1, cards: [], deletedUpstreamIds: [], updatedAt: new Date().toISOString() };
+  return { version: BOARD_SCHEMA_VERSION, cards: [], deletedUpstreamIds: [], updatedAt: new Date().toISOString() };
 }
 
 export function recordDeletedUpstreamIds(existing: readonly string[] | undefined, ...ids: string[]): string[] {
@@ -188,7 +209,7 @@ export function parseBoardDocument(raw: unknown): BoardDocument {
   const updatedAt = typeof raw.updatedAt === 'string' ? raw.updatedAt : new Date().toISOString();
 
   return {
-    version: 1,
+    version: BOARD_SCHEMA_VERSION,
     cards,
     deletedUpstreamIds,
     ...(focusStats !== undefined ? { focusStats } : {}),
@@ -196,9 +217,30 @@ export function parseBoardDocument(raw: unknown): BoardDocument {
   };
 }
 
+function parseStoredBoardText(text: string): BoardDocument {
+  const raw: unknown = JSON.parse(stripUtf8Bom(text));
+  if (!isPlainObject(raw)) {
+    throw new Error('Invalid board JSON: root value must be an object');
+  }
+  const unsupported = detectUnsupportedSchemaVersion(raw, BOARD_SCHEMA_VERSION);
+  if (unsupported !== null) {
+    throw new UnsupportedBoardVersionError(unsupported.version);
+  }
+  return parseBoardDocument(raw);
+}
+
+export type BoardLoadStatus = 'ok' | 'missing' | 'corrupt' | 'unreadable' | 'unsupported-version';
+
 export type BoardLoadResult =
-  | { ok: true; doc: BoardDocument; existed: boolean }
-  | { ok: false; doc: BoardDocument; error: string; path: string };
+  | { ok: true; doc: BoardDocument; existed: boolean; status: 'ok' | 'missing' }
+  | {
+      ok: false;
+      doc: BoardDocument;
+      error: string;
+      path: string;
+      status: 'corrupt' | 'unreadable' | 'unsupported-version';
+      errorCode?: string;
+    };
 
 export async function loadBoardSafe(libraryRoot: string): Promise<BoardLoadResult> {
   const path = boardFilePath(libraryRoot);
@@ -206,32 +248,37 @@ export async function loadBoardSafe(libraryRoot: string): Promise<BoardLoadResul
   try {
     text = await readFile(path, 'utf8');
   } catch (err) {
-    const code = (err as NodeJS.ErrnoException)?.code;
+    const code = (err as NodeJS.ErrnoException | null)?.code;
     if (code === 'ENOENT') {
-      return { ok: true, doc: emptyBoard(), existed: false };
+      return { ok: true, doc: emptyBoard(), existed: false, status: 'missing' };
     }
     const error = err instanceof Error ? err.message : String(err);
-    return { ok: false, doc: emptyBoard(), error, path };
-  }
-
-  let raw: unknown;
-  try {
-    raw = JSON.parse(text);
-  } catch (err) {
-    const error = err instanceof Error ? err.message : String(err);
-    return { ok: false, doc: emptyBoard(), error, path };
-  }
-
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     return {
       ok: false,
       doc: emptyBoard(),
-      error: 'Invalid board JSON: root value must be an object',
+      error,
       path,
+      status: 'unreadable',
+      ...(typeof code === 'string' && code ? { errorCode: code } : {}),
     };
   }
 
-  return { ok: true, doc: parseBoardDocument(raw), existed: true };
+  try {
+    return { ok: true, doc: parseStoredBoardText(text), existed: true, status: 'ok' };
+  } catch (err) {
+    const error = err instanceof Error ? err.message : String(err);
+    if (err instanceof UnsupportedBoardVersionError) {
+      return {
+        ok: false,
+        doc: emptyBoard(),
+        error,
+        path,
+        status: 'unsupported-version',
+        errorCode: err.code,
+      };
+    }
+    return { ok: false, doc: emptyBoard(), error, path, status: 'corrupt' };
+  }
 }
 
 export async function loadBoard(libraryRoot: string): Promise<BoardDocument> {
@@ -239,41 +286,52 @@ export async function loadBoard(libraryRoot: string): Promise<BoardDocument> {
   return res.doc;
 }
 
+export interface SaveBoardOptions {
+  force?: boolean;
+  /** Internal / test fault-injection hooks forwarded to atomic persistence & corrupt backup. */
+  fsOps?: AtomicFsOps;
+}
+
 /**
- * Persist the board as a single atomic read-modify-write (#1354 P3-b): the previous file is read
- * under the same per-path queue as the rename, so overlapping saves never lose the last write, and a
- * failed save leaves the previous bytes untouched. Corrupt/unreadable content is never replaced
- * unless `force` is set, and then the old file is backed up first.
+ * Persist the board as a single atomic read-modify-write (#1354 P3-b / D11): the previous file is
+ * read under the same per-path queue as the rename, so overlapping saves never lose the last write,
+ * and a failed save leaves the previous bytes untouched.
+ *
+ * Protection rules:
+ * - Unreadable file (e.g. EACCES/EBUSY/EISDIR): always aborts, even when `force` is set.
+ * - Unsupported/future schema version ([C38]): always throws `UnsupportedBoardVersionError`, even
+ *   when `force` is set, leaving bytes intact and creating no `.bak`.
+ * - Corrupt JSON: aborts by default; when `force` is set, backs up the corrupt file via
+ *   `backupCorruptFile` first (propagating `AtomicBackupError` if backup fails) before recovering.
  */
 export async function saveBoard(
   libraryRoot: string,
   doc: BoardDocument,
-  opts?: { force?: boolean },
+  opts?: SaveBoardOptions,
 ): Promise<BoardDocument> {
   const target = boardFilePath(libraryRoot);
-  const recoverExisting = async (): Promise<{ recover: BoardDocument }> => {
-    const backupPath = `${target}.corrupt-${Date.now()}.bak`;
-    await atomicCopyFile(target, backupPath).catch(() => {});
-    return { recover: emptyBoard() };
-  };
   const res = await atomicUpdateJson<BoardDocument>(
     target,
     () =>
       parseBoardDocument({
         ...doc,
-        version: 1,
+        version: BOARD_SCHEMA_VERSION,
         updatedAt: new Date().toISOString(),
       }),
     {
-      parse: (text) => {
-        const raw: unknown = JSON.parse(text);
-        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-          throw new Error('Invalid board JSON: root value must be an object');
+      fsOps: opts?.fsOps,
+      parse: (text) => parseStoredBoardText(text),
+      onReadError: async () => ({ abort: true }),
+      onCorrupt: async (error) => {
+        if (error instanceof UnsupportedBoardVersionError) {
+          throw error;
         }
-        return parseBoardDocument(raw);
+        if (!opts?.force) {
+          return { abort: true };
+        }
+        await backupCorruptFile(target, { fsOps: opts.fsOps });
+        return { recover: emptyBoard() };
       },
-      onReadError: async () => (opts?.force ? recoverExisting() : { abort: true }),
-      onCorrupt: async () => (opts?.force ? recoverExisting() : { abort: true }),
     },
   );
   return res.value as BoardDocument;
