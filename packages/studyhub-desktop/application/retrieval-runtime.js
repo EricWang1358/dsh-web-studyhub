@@ -6,6 +6,17 @@ import {
   formatRetrievalError,
   sanitizeDesktopRetrievalStatus,
 } from '../domain/retrieval-policy.js';
+import {
+  canCoalesceStart,
+  ensureCandidateRunning,
+  isHeld,
+  isRunning,
+  isStale,
+  resetStartFailure,
+  resolveSelectedCandidate,
+  stopActiveClient,
+  stopped,
+} from './retrieval-lifecycle.js';
 
 const WRITE_TOOL_SET = new Set(RETRIEVAL_WRITE_TOOLS);
 const TOOL_CALL_TIMEOUT_MS = 15 * 60 * 1000;
@@ -14,73 +25,10 @@ function runtimeError(code, detail = '') {
   return Object.assign(new Error(formatRetrievalError(code, 'zh', detail)), { code });
 }
 
-function mapMcpToolsToDsh(rawTools) {
-  return (Array.isArray(rawTools) ? rawTools : []).map((tool) => ({
-    name: `${RETRIEVAL_TOOL_PREFIX}${tool.name}`,
-    description: tool.description || '',
-    parameters: tool.inputSchema || { type: 'object', properties: {} },
-  }));
-}
-
 function parseCallArguments(rawArgs) {
   if (rawArgs && typeof rawArgs === 'object') return rawArgs;
   if (typeof rawArgs === 'string' && rawArgs.trim()) return JSON.parse(rawArgs);
   return {};
-}
-
-function candidateIdentity(candidate) {
-  return candidate?.valid ? `${candidate.dir}|${candidate.version}` : '';
-}
-
-function isRunning(state) {
-  return Boolean(state.client && state.client.isRunning());
-}
-
-async function stopActiveClient(state) {
-  const active = state.client;
-  state.client = null;
-  state.runningKey = '';
-  state.tools = [];
-  if (active) await active.close().catch(() => {});
-}
-
-function recordExitFailure(state, outcome) {
-  state.client = null;
-  state.runningKey = '';
-  state.tools = [];
-  if (state.disposed) return;
-  const detail = outcome?.stderr ? outcome.stderr.slice(-200) : `code=${outcome?.code ?? 'null'}`;
-  state.lastStartError = detail;
-  state.failedKey = candidateIdentity(state.candidate);
-}
-
-async function startCandidateClient(state, ports, selected) {
-  const key = candidateIdentity(selected);
-  try {
-    const settings = await ports.readSettings().catch(() => ({ provider: 'builtin' }));
-    const hfEndpoint = typeof settings?.hfEndpoint === 'string' ? settings.hfEndpoint : '';
-    await ports.ensureRetrievalDirs?.();
-    await ports.runHeal?.(selected).catch(() => ({}));
-    const nextClient = await ports.startClient(selected, {
-      hfEndpoint,
-      onExit: (outcome) => recordExitFailure(state, outcome),
-    });
-    if (state.disposed) {
-      await nextClient.close().catch(() => {});
-      return { running: false, candidate: selected, notStarted: false };
-    }
-    state.client = nextClient;
-    state.runningKey = `${key}|${hfEndpoint}`;
-    state.tools = mapMcpToolsToDsh(nextClient.listTools());
-    state.lastStartError = null;
-    state.failedKey = '';
-    return { running: true, candidate: selected, notStarted: false };
-  } catch (error) {
-    await stopActiveClient(state);
-    state.lastStartError = String(error?.message || error).slice(0, 300);
-    state.failedKey = key;
-    return { running: false, candidate: selected, notStarted: true, error: state.lastStartError };
-  }
 }
 
 async function invokeRetrievalTool(state, ports, { name, rawArgs, signal }) {
@@ -96,8 +44,10 @@ async function invokeRetrievalTool(state, ports, { name, rawArgs, signal }) {
   const args = parseCallArguments(rawArgs);
   const isWrite = WRITE_TOOL_SET.has(rawName);
   const runCall = async () => {
+    const active = state.client;
+    if (!active?.isRunning()) throw runtimeError('retrieval-start-failed');
     try {
-      return await state.client.callTool(rawName, args, { signal, timeoutMs: TOOL_CALL_TIMEOUT_MS });
+      return await active.callTool(rawName, args, { signal, timeoutMs: TOOL_CALL_TIMEOUT_MS });
     } catch (error) {
       const abortedOrTimedOut = Boolean(signal?.aborted || error?.code === 'ABORT_ERR' || error?.code === 'retrieval-call-timeout');
       if (isWrite && abortedOrTimedOut) await stopActiveClient(state);
@@ -147,43 +97,6 @@ async function resetCompanionSettingIfRemoved(ports) {
   }
 }
 
-async function resolveSelectedCandidate(state, ports, forceRediscover) {
-  if (!forceRediscover && isRunning(state) && state.candidate) {
-    return state.candidate;
-  }
-  const found = await ports.discover();
-  state.candidate = found?.selected?.valid ? found.selected : null;
-  return state.candidate;
-}
-
-async function ensureCandidateRunning(state, ports, { allowStart, forceRediscover }) {
-  const selected = await resolveSelectedCandidate(state, ports, forceRediscover);
-  if (!selected) {
-    if (state.client) await stopActiveClient(state);
-    state.lastStartError = null;
-    state.failedKey = '';
-    return { running: false, candidate: null, notStarted: false };
-  }
-
-  const key = candidateIdentity(selected);
-  if (isRunning(state) && state.runningKey.startsWith(`${key}|`)) {
-    return { running: true, candidate: selected, notStarted: false };
-  }
-  if (state.client) await stopActiveClient(state);
-
-  const failedBefore = Boolean(state.lastStartError && state.failedKey === key);
-  if (!allowStart || (!forceRediscover && failedBefore)) {
-    return {
-      running: false,
-      candidate: selected,
-      notStarted: failedBefore,
-      ...(failedBefore ? { error: state.lastStartError } : {}),
-    };
-  }
-
-  return startCandidateClient(state, ports, selected);
-}
-
 function runSerialized(state, kind, work) {
   if (state.installPromise) {
     if (state.mutationKind === kind) return state.installPromise;
@@ -195,11 +108,6 @@ function runSerialized(state, kind, work) {
     state.mutationKind = '';
   });
   return state.installPromise;
-}
-
-function resetStartFailure(state) {
-  state.lastStartError = null;
-  state.failedKey = '';
 }
 
 function enrichDesktopStatus(state, ports, canInstallPlatform, rawStatus) {
@@ -219,16 +127,24 @@ function enrichDesktopStatus(state, ports, canInstallPlatform, rawStatus) {
 async function performInstall(state, ports, ensureReady, signal) {
   let stoppedForSwap = false;
   let installed;
+  state.repairing = false;
   try {
     installed = await ports.installer.install({
       version: ports.getCurrentVersion(),
       signal,
-      beforeSwap: async () => { stoppedForSwap = true; await stopActiveClient(state); },
+      beforeSwap: async () => {
+        stoppedForSwap = true;
+        state.swapping = true;
+        await stopActiveClient(state);
+      },
     });
   } catch (error) {
+    state.swapping = false;
     if (stoppedForSwap) await ensureReady({ allowStart: true, forceRediscover: true }).catch(() => {});
     if (signal?.aborted && error?.code !== 'extension-install-cancelled') throw runtimeError('extension-install-cancelled');
     throw error;
+  } finally {
+    state.swapping = false;
   }
   if (!stoppedForSwap) await stopActiveClient(state);
   resetStartFailure(state);
@@ -239,12 +155,53 @@ async function performInstall(state, ports, ensureReady, signal) {
 async function performUninstall(state, ports) {
   const current = await resolveSelectedCandidate(state, ports, true);
   if (!current || current.source !== 'desktop') throw runtimeError('extension-uninstall-refused');
-  await stopActiveClient(state);
-  await ports.installer.uninstall({ targetPath: current.dir });
-  resetStartFailure(state);
-  const remaining = await resolveSelectedCandidate(state, ports, true);
-  if (!remaining) await resetCompanionSettingIfRemoved(ports);
+  state.repairing = false;
+  state.uninstalling = true;
+  try {
+    await stopActiveClient(state);
+    await ports.installer.uninstall({ targetPath: current.dir });
+    resetStartFailure(state);
+    const remaining = await resolveSelectedCandidate(state, ports, true);
+    if (!remaining) await resetCompanionSettingIfRemoved(ports);
+  } finally {
+    state.uninstalling = false;
+  }
   return { status: 'removed', application: 'applied' };
+}
+
+function createInitialState() {
+  return {
+    candidate: null, client: null, clientEpoch: -1, runningKey: '', tools: [],
+    startPromise: null, startEpoch: -1, startAllow: false, startForce: false,
+    closePromise: null, closeEpoch: -1, epoch: 0,
+    swapping: false, uninstalling: false, repairing: false,
+    installPromise: null, installAbort: null, mutationKind: '', lastStartError: null, failedKey: '', disposed: false,
+  };
+}
+
+async function ensureReadyLoop(state, ports, { allowStart = true, forceRediscover = false } = {}) {
+  while (true) {
+    if (isHeld(state)) return stopped(state.disposed ? null : state.candidate);
+    if (canCoalesceStart(state, allowStart, forceRediscover)) return state.startPromise;
+    if (state.startPromise) {
+      await state.startPromise.catch(() => {});
+      continue;
+    }
+    const epoch = state.epoch;
+    state.startEpoch = epoch;
+    state.startAllow = Boolean(allowStart);
+    state.startForce = Boolean(forceRediscover);
+    const pending = ensureCandidateRunning(state, ports, { allowStart, forceRediscover, epoch }).finally(() => {
+      if (state.startPromise === pending) {
+        state.startPromise = null;
+        state.startEpoch = -1;
+        state.startAllow = false;
+        state.startForce = false;
+      }
+    });
+    state.startPromise = pending;
+    return pending;
+  }
 }
 
 /**
@@ -253,30 +210,23 @@ async function performUninstall(state, ports) {
  */
 export function createRetrievalRuntime(ports) {
   const canInstallPlatform = ports.canInstallPlatform !== false;
-  const state = {
-    candidate: null, client: null, runningKey: '', tools: [], startPromise: null,
-    installPromise: null, installAbort: null, mutationKind: '', lastStartError: null, failedKey: '', disposed: false,
-  };
-
-  async function ensureReady({ allowStart = true, forceRediscover = false } = {}) {
-    if (state.disposed) return { running: false, candidate: null, notStarted: false };
-    if (state.startPromise) return state.startPromise;
-    state.startPromise = ensureCandidateRunning(state, ports, { allowStart, forceRediscover }).finally(() => {
-      state.startPromise = null;
-    });
-    return state.startPromise;
-  }
+  const state = createInitialState();
+  const ensureReady = (options) => ensureReadyLoop(state, ports, options);
 
   async function ensureReadyIfConfigured() {
-    if (state.disposed || isRunning(state)) return { running: isRunning(state) };
+    if (isHeld(state) || isRunning(state)) return { running: isRunning(state) };
+    const epoch = state.epoch;
     const settings = await ports.readSettings().catch(() => ({ provider: 'builtin' }));
+    if (isHeld(state) || isStale(state, epoch)) return { running: isRunning(state) };
     if (!settings?.provider || settings.provider === 'builtin') return { running: false };
     return ensureReady({ allowStart: true });
   }
 
   async function restart() {
+    state.repairing = false;
     resetStartFailure(state);
-    await stopActiveClient(state);
+    const targetEpoch = await stopActiveClient(state);
+    if (isHeld(state) || isStale(state, targetEpoch)) return stopped(state.candidate);
     return ensureReady({ allowStart: true, forceRediscover: true });
   }
 
@@ -302,10 +252,19 @@ export function createRetrievalRuntime(ports) {
     },
     uninstall: () => runSerialized(state, 'uninstall', () => performUninstall(state, ports)),
     restart,
-    beforeRepair: () => stopActiveClient(state),
-    afterRepair: () => { resetStartFailure(state); return ensureReady({ allowStart: true, forceRediscover: true }); },
+    beforeRepair: async () => { state.repairing = true; await stopActiveClient(state); },
+    afterRepair: () => {
+      state.repairing = false;
+      resetStartFailure(state);
+      return ensureReady({ allowStart: true, forceRediscover: true });
+    },
     stop: () => stopActiveClient(state),
-    dispose: async () => { state.disposed = true; state.installAbort?.abort(); await stopActiveClient(state); },
+    dispose: async () => {
+      state.disposed = true;
+      state.repairing = false;
+      state.installAbort?.abort();
+      await stopActiveClient(state);
+    },
     isRunning: () => isRunning(state),
     getCandidate: () => state.candidate,
   });
