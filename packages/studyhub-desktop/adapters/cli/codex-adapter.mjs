@@ -14,6 +14,7 @@ import {
   parseCodexModelsOutput,
   parseCodexStreamLine,
 } from '../../domain/codex-protocol.js';
+import { hasVisualPayload } from '../../domain/openai-model-policy.js';
 import { clipDetail } from '../../domain/redact.js';
 import { probeCliVersion } from './agy-adapter.mjs';
 import { cliEffort } from './cli-effort.mjs';
@@ -192,6 +193,12 @@ export function createCodexCompleteAdapter(codexConfig, {
   // call says nothing while it works and its silence means nothing. A watch for silence (lib/contexts/generation/inventory/model-failure.js) must not
   // take it for a hung request; one limit for the whole call holds instead.
   return Object.assign(async function codexComplete(system, prompt, execution = {}) {
+    if (hasVisualPayload(execution)) {
+      const message = language === 'en'
+        ? 'Codex CLI does not support image input; switch to an OpenAI-compatible vision model or text mode.'
+        : 'Codex CLI 暂不支持图片输入，请改用支持视觉的 OpenAI 兼容模型或切换纯文字模式。';
+      throw Object.assign(new Error(message), { code: 'VISION_UNSUPPORTED', modelFailure: true });
+    }
     const effectiveTimeoutMs = resolveTimeoutMs(execution, timeoutMs);
     const tempDir = await mkdtemp(join(tmpdir(), 'studyhub-codex-'));
     try {
@@ -227,5 +234,5 @@ export function createCodexCompleteAdapter(codexConfig, {
     } finally {
       await rm(tempDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }).catch(() => {});
     }
-  }, { streamsOutput: false });
+  }, { streamsOutput: false, supportsImages: false });
 }
