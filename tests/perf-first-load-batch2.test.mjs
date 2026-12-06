@@ -8,6 +8,9 @@ import { courseActivityRules } from "../lib/course-active.js";
 import { learningScope } from "../lib/learning-scope.js";
 import { stateFocusPredicate } from "../lib/focus-points.js";
 import { emptyState } from "../lib/store.js";
+import { assertCpuBudget } from "./helpers/perf-gate.mjs";
+
+const MIN_SCALING_BATCH_CPU_MS = process.platform === "win32" ? 64 : 16;
 
 function deepFreeze(value) {
   if (!value || typeof value !== "object") return value;
@@ -18,35 +21,6 @@ function deepFreeze(value) {
     for (const child of Object.values(value)) deepFreeze(child);
   }
   return value;
-}
-
-function measureScaling(fn1, fn4, runs = 5) {
-  fn1(); // warm-up
-  fn4();
-  // Use high-resolution performance.now() rather than process.cpuUsage()
-  // (Windows GetProcessTimes ticks in 15.625ms quanta, quantizing fast runs to 0ms).
-  const probeStart = performance.now();
-  fn1();
-  const probeMs = performance.now() - probeStart;
-  const iters = probeMs > 0 ? Math.min(20, Math.max(1, Math.ceil(8 / probeMs))) : 10;
-
-  let best1 = Infinity;
-  let best4 = Infinity;
-  for (let i = 0; i < runs; i++) {
-    const runOne = (fn) => {
-      const t0 = performance.now();
-      for (let k = 0; k < iters; k++) fn();
-      return performance.now() - t0;
-    };
-    if (i % 2 === 0) {
-      best1 = Math.min(best1, runOne(fn1));
-      best4 = Math.min(best4, runOne(fn4));
-    } else {
-      best4 = Math.min(best4, runOne(fn4));
-      best1 = Math.min(best1, runOne(fn1));
-    }
-  }
-  return { t1: best1, t4: best4, ratio: best4 / Math.max(best1, 0.5) };
 }
 
 // ---------------------------------------------------------------------------
@@ -505,8 +479,17 @@ test("courseExamByName scales sub-quadratically across 1x vs 4x course hierarchi
   assert.equal(run(w1), 30);
   assert.equal(run(w4), 120);
 
-  const { t1, t4, ratio } = measureScaling(() => run(w1), () => run(w4));
-  assert.ok(ratio < 14, `expected sub-quadratic scaling for 4x courseExamByName, got ${ratio.toFixed(2)}x (1x=${t1.toFixed(2)}ms, 4x=${t4.toFixed(2)}ms)`);
+  const { median: t4, reference: { median: t1 }, ratio } = assertCpuBudget(() => run(w4), {
+    referenceFn: () => run(w1),
+    maxRatio: 14,
+    warmup: 2,
+    samples: 7,
+    batch: 1,
+    minBatchCpuMs: MIN_SCALING_BATCH_CPU_MS,
+    minReferenceMs: 0.001,
+    label: "4x courseExamByName scaling",
+  });
+  assert.ok(ratio < 14, `expected sub-quadratic scaling for 4x courseExamByName, got ${ratio.toFixed(2)}x (1x=${t1.toFixed(3)}ms, 4x=${t4.toFixed(3)}ms)`);
 });
 
 test("dailyPlan scales linearly across 1x vs 4x non-current course workloads", () => {
@@ -570,8 +553,17 @@ test("dailyPlan scales linearly across 1x vs 4x non-current course workloads", (
   assert.equal(p1.elsewhere, 15 * 17);
   assert.equal(p4.elsewhere, 60 * 17);
 
-  const { t1, t4, ratio } = measureScaling(() => dailyPlan(s1, { now: NOW }), () => dailyPlan(s4, { now: NOW }));
-  assert.ok(ratio < 10, `expected linear scaling for 4x dailyPlan, got ${ratio.toFixed(2)}x (1x=${t1.toFixed(2)}ms, 4x=${t4.toFixed(2)}ms)`);
+  const { median: t4, reference: { median: t1 }, ratio } = assertCpuBudget(() => dailyPlan(s4, { now: NOW }), {
+    referenceFn: () => dailyPlan(s1, { now: NOW }),
+    maxRatio: 10,
+    warmup: 2,
+    samples: 7,
+    batch: 1,
+    minBatchCpuMs: MIN_SCALING_BATCH_CPU_MS,
+    minReferenceMs: 0.001,
+    label: "4x dailyPlan scaling",
+  });
+  assert.ok(ratio < 10, `expected linear scaling for 4x dailyPlan, got ${ratio.toFixed(2)}x (1x=${t1.toFixed(3)}ms, 4x=${t4.toFixed(3)}ms)`);
 });
 
 test("dailyPlan does not read citations on non-current course cards", () => {
@@ -652,14 +644,19 @@ test("skeletonSummary scales linearly across 1x vs 4x skeletons and decks on bot
     assert.equal(run(w1)[0].cardRefs.length, 2);
     assert.equal(run(w4)[0].cardRefs.length, 2);
 
-    const repeats = frozen ? 50 : 10;
-    const { t1, t4, ratio } = measureScaling(
-      () => { for (let r = 0; r < repeats; r++) run(w1); },
-      () => { for (let r = 0; r < repeats; r++) run(w4); },
-    );
+    const { median: t4, reference: { median: t1 }, ratio } = assertCpuBudget(() => run(w4), {
+      referenceFn: () => run(w1),
+      maxRatio: 9,
+      warmup: 2,
+      samples: 7,
+      batch: 1,
+      minBatchCpuMs: MIN_SCALING_BATCH_CPU_MS,
+      minReferenceMs: 0.001,
+      label: `4x skeletonSummary (frozen=${frozen}) scaling`,
+    });
     assert.ok(
       ratio < 9,
-      `expected sub-quadratic scaling for 4x skeletonSummary (frozen=${frozen}), got ${ratio.toFixed(2)}x (1x=${t1.toFixed(2)}ms, 4x=${t4.toFixed(2)}ms)`,
+      `expected sub-quadratic scaling for 4x skeletonSummary (frozen=${frozen}), got ${ratio.toFixed(2)}x (1x=${t1.toFixed(3)}ms, 4x=${t4.toFixed(3)}ms)`,
     );
   }
 });

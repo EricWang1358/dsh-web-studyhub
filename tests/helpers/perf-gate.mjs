@@ -21,6 +21,7 @@ function calibrateCpuBatch(
   {
     batch = 1,
     cpuUsage = process.cpuUsage,
+    now = () => performance.now(),
     minBatchCpuMs = DEFAULT_MIN_BATCH_CPU_MS,
     maxBatch = 100_000,
     maxCalibrateWallMs = 250,
@@ -34,32 +35,46 @@ function calibrateCpuBatch(
 
   let targetMs = minBatchCpuMs;
   const upperBatch = Math.max(effectiveBatch, Math.floor(maxBatch));
-  const wallStart = performance.now();
+  const wallStart = now();
   let sawZeroTick = false;
+  let stalledZeroAttempts = 0;
 
   for (let attempt = 0; attempt < 20; attempt += 1) {
+    const attemptStart = now();
     const before = cpuUsage();
     for (let b = 0; b < effectiveBatch; b += 1) last = fn();
     const elapsedMs = cpuDeltaMs(cpuUsage(before));
+    const attemptWallMs = now() - attemptStart;
 
     if (elapsedMs === 0) {
       sawZeroTick = true;
-    } else if (sawZeroTick && elapsedMs >= 10) {
-      // Dynamic coarse-tick detection (real or simulated 15.625ms Windows GetProcessTimes):
-      // require >= 4 clock quanta per batch so ratio gates never see 0.000ms or 1-tick spikes.
-      targetMs = Math.max(targetMs, elapsedMs * 4);
-      sawZeroTick = false;
+      stalledZeroAttempts = attemptWallMs >= 50 ? stalledZeroAttempts + 1 : 0;
+    } else {
+      stalledZeroAttempts = 0;
+      if (sawZeroTick && elapsedMs >= 10) {
+        // Dynamic coarse-tick detection (real or simulated 15.625ms Windows GetProcessTimes):
+        // require >= 4 clock quanta per batch so ratio gates never see 0.000ms or 1-tick spikes.
+        targetMs = Math.max(targetMs, elapsedMs * 4);
+        sawZeroTick = false;
+      }
     }
 
     if (elapsedMs >= targetMs || effectiveBatch >= upperBatch) {
       break;
     }
-    if (performance.now() - wallStart >= maxCalibrateWallMs) {
-      break;
-    }
 
     const factor = elapsedMs > 0 ? Math.max(2, Math.ceil(targetMs / elapsedMs)) : 2;
-    effectiveBatch = Math.min(upperBatch, effectiveBatch * factor);
+    if (elapsedMs > 0) {
+      effectiveBatch = Math.min(upperBatch, effectiveBatch * factor);
+      if (now() - wallStart >= maxCalibrateWallMs) {
+        break;
+      }
+    } else {
+      if (stalledZeroAttempts >= 3 && now() - wallStart >= maxCalibrateWallMs) {
+        break;
+      }
+      effectiveBatch = Math.min(upperBatch, effectiveBatch * factor);
+    }
   }
 
   return { batch: effectiveBatch, last };
@@ -93,6 +108,7 @@ export function measureCpuBatched(
     samples = 7,
     batch = 10,
     cpuUsage = process.cpuUsage,
+    now = () => performance.now(),
     minBatchCpuMs = DEFAULT_MIN_BATCH_CPU_MS,
     maxBatch = 100_000,
   } = {},
@@ -100,7 +116,7 @@ export function measureCpuBatched(
   let last;
   for (let i = 0; i < warmup; i += 1) last = fn();
 
-  const calibrated = calibrateCpuBatch(fn, { batch, cpuUsage, minBatchCpuMs, maxBatch });
+  const calibrated = calibrateCpuBatch(fn, { batch, cpuUsage, now, minBatchCpuMs, maxBatch });
   const effectiveBatch = calibrated.batch;
   if (calibrated.last !== undefined) last = calibrated.last;
 
@@ -137,6 +153,89 @@ export function measureWallSamples(
   return summarize(readings, last);
 }
 
+function sampleCpuOnce(fn, effectiveBatch, cpuUsage) {
+  const before = cpuUsage();
+  let last;
+  for (let b = 0; b < effectiveBatch; b += 1) last = fn();
+  return { ms: cpuDeltaMs(cpuUsage(before)) / effectiveBatch, last };
+}
+
+/**
+ * Measure a target and reference workload in alternating interleaved CPU-batched pairs.
+ * Warming and calibrating both workloads before sampling avoids V8 TurboFan tier-up bias
+ * when both callbacks exercise the same hot function at different input scales.
+ */
+function measureCpuPair(
+  fn,
+  referenceFn,
+  {
+    warmup = 5,
+    samples = 7,
+    batch = 10,
+    cpuUsage = process.cpuUsage,
+    now = () => performance.now(),
+    minBatchCpuMs = DEFAULT_MIN_BATCH_CPU_MS,
+    maxBatch = 100_000,
+  } = {},
+) {
+  let last;
+  let refLast;
+  for (let i = 0; i < warmup; i += 1) {
+    refLast = referenceFn();
+    last = fn();
+  }
+
+  const calRef = calibrateCpuBatch(referenceFn, { batch, cpuUsage, now, minBatchCpuMs, maxBatch });
+  const calFn = calibrateCpuBatch(fn, { batch, cpuUsage, now, minBatchCpuMs, maxBatch });
+  if (calRef.last !== undefined) refLast = calRef.last;
+  if (calFn.last !== undefined) last = calFn.last;
+
+  let fnBatch = calFn.batch;
+  let refBatch = calRef.batch;
+  const upperBatch = Math.max(fnBatch, refBatch, Math.floor(maxBatch));
+  const sampleAll = () => {
+    const readings = [];
+    const refReadings = [];
+    for (let s = 0; s < samples; s += 1) {
+      if (s % 2 === 0) {
+        const a = sampleCpuOnce(fn, fnBatch, cpuUsage);
+        const b = sampleCpuOnce(referenceFn, refBatch, cpuUsage);
+        readings.push(a.ms);
+        refReadings.push(b.ms);
+        last = a.last;
+        refLast = b.last;
+      } else {
+        const b = sampleCpuOnce(referenceFn, refBatch, cpuUsage);
+        const a = sampleCpuOnce(fn, fnBatch, cpuUsage);
+        refReadings.push(b.ms);
+        readings.push(a.ms);
+        refLast = b.last;
+        last = a.last;
+      }
+    }
+    return {
+      stats: summarize(readings, last, fnBatch),
+      reference: summarize(refReadings, refLast, refBatch),
+    };
+  };
+
+  let pair = sampleAll();
+  for (
+    let retry = 0;
+    retry < 3 && minBatchCpuMs > 0 && (pair.stats.median === 0 || pair.reference.median === 0);
+    retry += 1
+  ) {
+    const nextFn = pair.stats.median === 0 ? Math.min(upperBatch, fnBatch * 4) : fnBatch;
+    const nextRef = pair.reference.median === 0 ? Math.min(upperBatch, refBatch * 4) : refBatch;
+    if (nextFn === fnBatch && nextRef === refBatch) break;
+    fnBatch = nextFn;
+    refBatch = nextRef;
+    pair = sampleAll();
+  }
+
+  return pair;
+}
+
 /**
  * Enforce a strict CPU-time median budget (and optional relative ratio against a
  * reference workload) via batched `process.cpuUsage()` sampling.
@@ -149,6 +248,7 @@ export function assertCpuBudget(
     samples = 7,
     batch = 10,
     cpuUsage = process.cpuUsage,
+    now = () => performance.now(),
     minBatchCpuMs = DEFAULT_MIN_BATCH_CPU_MS,
     maxBatch = 100_000,
     label = "operation",
@@ -157,11 +257,19 @@ export function assertCpuBudget(
     minReferenceMs = 0.05,
   } = {},
 ) {
-  const stats = measureCpuBatched(fn, { warmup, samples, batch, cpuUsage, minBatchCpuMs, maxBatch });
+  const hasRatioGate = typeof referenceFn === "function" && Number.isFinite(maxRatio);
+  const opts = { warmup, samples, batch, cpuUsage, now, minBatchCpuMs, maxBatch };
+  const { stats, reference } = hasRatioGate
+    ? measureCpuPair(fn, referenceFn, opts)
+    : { stats: measureCpuBatched(fn, opts), reference: null };
   if (Number.isFinite(maxMedianMs)) assertMedianCpuBudget(stats, maxMedianMs, label);
-  let reference = null;
-  if (typeof referenceFn === "function" && Number.isFinite(maxRatio)) {
-    reference = measureCpuBatched(referenceFn, { warmup, samples, batch, cpuUsage, minBatchCpuMs, maxBatch });
+  if (hasRatioGate) {
+    if (minBatchCpuMs > 0) {
+      assert.ok(
+        stats.median > 0 || reference.median > 0,
+        `${label}: CPU timing remained unresolved (0.000 ms for both target and reference after batch retries)`,
+      );
+    }
     const denom = Math.max(minReferenceMs, reference.median);
     const ratio = stats.median / denom;
     assert.ok(
