@@ -6,9 +6,12 @@ import { join } from 'node:path';
 import {
   INDEX_KEY_VERSION,
   INDEX_TOOLS,
+  SCOPED_SOURCE_PREFIX,
+  SOURCE_PREFIX,
   buildIndex,
   contentHash,
   manifestPath,
+  normalizeLibraryId,
   parseSourceKey,
   planIndex,
   readManifest,
@@ -20,6 +23,12 @@ import {
 import { normalizeHits, resolveHits, retrieveFromPort } from '../lib/retrieval.js';
 import { retrievalRootId, saveRetrievalSettings } from '../lib/retrieval-settings.js';
 import { createRetrievalHandlers, narrowSelection } from '../lib/contexts/generation/retrieval-operations.js';
+import {
+  LEGACY_SOURCE_PREFIX,
+  SCOPED_SOURCE_PREFIX as SERVER_SCOPED_SOURCE_PREFIX,
+  parseSourcePrefix,
+  parseSourceUri,
+} from '../packages/studyhub-retrieval/batch-server.js';
 
 const page = (id, text) => ({ id, title: `Page ${id}`, text, courses: ['OS'] });
 
@@ -310,4 +319,38 @@ test('legacy v1 manifests are automatically detected, scheduled for safe v2 migr
   assert.equal(migrated.keyVersion, INDEX_KEY_VERSION);
   assert.equal(migrated.legacyMigration, undefined);
   assert.deepEqual(planIndex({ sources: [s1], library: ['p1'], manifest: migrated, libraryId: libId }).add, []);
+});
+
+test('batch-server URI parser and scoped prefix grammar stay in 1:1 parity with lib/retrieval.js', () => {
+  assert.equal(SERVER_SCOPED_SOURCE_PREFIX, SCOPED_SOURCE_PREFIX);
+  assert.equal(LEGACY_SOURCE_PREFIX, SOURCE_PREFIX);
+
+  for (const id of ['a', 'lib1', 'lib10', 'lib_1-A', 'a'.repeat(64)]) {
+    assert.equal(normalizeLibraryId(id), id);
+    const prefix = scopedSourcePrefix(id);
+    assert.deepEqual(parseSourcePrefix(prefix), { libraryId: id, prefix });
+    const plain = sourceKey('page-1', id);
+    const hashed = sourceKey('x'.repeat(240), id);
+    assert.deepEqual(parseSourceUri(plain), parseSourceKey(plain));
+    assert.deepEqual(parseSourceUri(hashed), parseSourceKey(hashed));
+  }
+
+  for (const badId of ['', '   ', '../other', 'lib/1', 'lib 1', 'a'.repeat(65)]) {
+    assert.equal(normalizeLibraryId(badId), undefined);
+    assert.equal(parseSourcePrefix(`${SCOPED_SOURCE_PREFIX}${badId}/source/`), null);
+  }
+
+  for (const sample of [
+    'studyhub://source/legacy-1',
+    'studyhub://source/',
+    'studyhub://lib/lib1/source/',
+    'studyhub://lib/lib1/source/p1',
+    'studyhub://lib/lib10/source/nested/p2',
+    'studyhub://lib/../other/source/p1',
+    '/tmp/book.md',
+    '',
+    null,
+  ]) {
+    assert.deepEqual(parseSourceUri(sample), parseSourceKey(sample), `parity mismatch for ${JSON.stringify(sample)}`);
+  }
 });

@@ -1,7 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setImmediate } from 'node:timers/promises';
-import { createBatchRAGServer, BATCH_TOOL } from '../packages/studyhub-retrieval/batch-server.js';
+import {
+  BATCH_TOOL,
+  LEGACY_SOURCE_PREFIX,
+  SCOPED_SOURCE_PREFIX,
+  createBatchRAGServer,
+  parseSourcePrefix,
+  parseSourceUri,
+} from '../packages/studyhub-retrieval/batch-server.js';
 
 const schema = method => ({ shape: { method: { value: method } } });
 const deferred = () => {
@@ -232,6 +239,7 @@ test('query_documents optionally filters by sourcePrefix with oversampling and s
   const listed = await server.handlers.get('tools/list')();
   const queryTool = listed.tools.find(t => t.name === 'query_documents');
   assert.equal(queryTool.inputSchema.properties.sourcePrefix.type, 'string');
+  assert.equal(queryTool.inputSchema.properties.sourcePrefix.pattern, '^studyhub://lib/[A-Za-z0-9_-]{1,64}/source/$');
   assert.equal(queryTool.inputSchema.properties.includeLegacy.type, 'boolean');
   assert.deepEqual(queryTool.inputSchema.required, ['query'], 'sourcePrefix remains optional');
 
@@ -320,4 +328,148 @@ test('a batch waits for an earlier query through embedding and database reads', 
   await query;
   await batch;
   assert.deepEqual(server.writes, ['next']);
+});
+
+test('sourcePrefix enforces exact library-segment isolation against prefix-separator traps and malformed hit URIs', async () => {
+  const mixedHits = [
+    { text: 'lib10 hit', source: 'studyhub://lib/lib10/source/p1', score: 0.99 },
+    { text: 'lib1_alt hit', source: 'studyhub://lib/lib1_alt/source/p1', score: 0.98 },
+    { text: 'lib1-2 hit', source: 'studyhub://lib/lib1-2/source/p1', score: 0.97 },
+    { text: 'spoofed filePath', source: 'studyhub://lib/lib10/source/p2', filePath: 'studyhub://lib/lib1/source/p2', score: 0.96 },
+    { text: 'empty scoped id', source: 'studyhub://lib/lib1/source/', score: 0.95 },
+    { text: 'empty legacy id', source: 'studyhub://source/', score: 0.94 },
+    { text: 'local fs path', source: '/home/dev/private/notes.md', score: 0.93 },
+    { text: 'valid legacy', source: 'studyhub://source/legacy-1', score: 0.92 },
+    { text: 'lib1 hit 1', source: 'studyhub://lib/lib1/source/p1', score: 0.91 },
+    { text: 'lib1 nested id', source: 'studyhub://lib/lib1/source/folder/p2', score: 0.90 },
+  ];
+  class IsolationFakeRAGServer extends FakeRAGServer {
+    setupHandlers() {
+      this.server.setRequestHandler(schema('tools/list'), async () => ({
+        tools: [{ name: 'query_documents', inputSchema: { type: 'object', properties: { query: { type: 'string' }, limit: { type: 'integer' } }, required: ['query'] } }],
+      }));
+      this.server.setRequestHandler(schema('tools/call'), async () => ({
+        content: [{ type: 'text', text: JSON.stringify(mixedHits) }],
+      }));
+    }
+  }
+  const IsolatedServer = createBatchRAGServer(IsolationFakeRAGServer, {
+    invalidInput: message => new TypeError(message),
+    parseIngestDataInput: value => value,
+  });
+  const server = new IsolatedServer();
+
+  const scopedReply = await server.call('query_documents', {
+    query: 'secret',
+    limit: 10,
+    sourcePrefix: 'studyhub://lib/lib1/source/',
+  });
+  assert.deepEqual(
+    JSON.parse(scopedReply.content[0].text).map(hit => hit.source),
+    ['studyhub://lib/lib1/source/p1', 'studyhub://lib/lib1/source/folder/p2'],
+  );
+
+  const migrationReply = await server.call('query_documents', {
+    query: 'secret',
+    limit: 10,
+    sourcePrefix: 'studyhub://lib/lib1/source/',
+    includeLegacy: true,
+  });
+  assert.deepEqual(
+    JSON.parse(migrationReply.content[0].text).map(hit => hit.source),
+    ['studyhub://source/legacy-1', 'studyhub://lib/lib1/source/p1', 'studyhub://lib/lib1/source/folder/p2'],
+  );
+});
+
+test('query_documents fails closed on malformed, over-broad, empty, or non-string sourcePrefix and invalid includeLegacy', async () => {
+  const seenArgs = [];
+  class CountingFakeRAGServer extends FakeRAGServer {
+    setupHandlers() {
+      this.server.setRequestHandler(schema('tools/list'), async () => ({
+        tools: [{ name: 'query_documents', inputSchema: { type: 'object', properties: { query: { type: 'string' }, limit: { type: 'integer' } }, required: ['query'] } }],
+      }));
+      this.server.setRequestHandler(schema('tools/call'), async (request) => {
+        seenArgs.push(structuredClone(request.params.arguments));
+        return {
+          content: [{ type: 'text', text: JSON.stringify([{ text: 'foreign', source: 'studyhub://lib/lib10/source/p1', score: 0.9 }]) }],
+        };
+      });
+    }
+  }
+  const CountingServer = createBatchRAGServer(CountingFakeRAGServer, {
+    invalidInput: message => new TypeError(message),
+    parseIngestDataInput: value => value,
+  });
+  const server = new CountingServer();
+
+  const invalidPrefixes = [
+    // Prefix-separator traps / missing trailing `/source/`
+    'studyhub://lib/lib1',
+    'studyhub://lib/lib1/',
+    'studyhub://lib/lib1/source',
+    // Over-broad / non-library prefixes
+    'studyhub://lib/',
+    'studyhub://',
+    's',
+    'studyhub://source/',
+    // Traversal / invalid chars / over-length / sub-source / whitespace-padded
+    'studyhub://lib/../other/source/',
+    'studyhub://lib/lib1/source/../../lib2/source/',
+    'studyhub://lib/lib1/source/p1',
+    'studyhub://lib/lib 1/source/',
+    `studyhub://lib/${'a'.repeat(65)}/source/`,
+    ' studyhub://lib/lib1/source/ ',
+    'studyhub://lib/lib1/source/\n',
+    // Explicitly passed empty / blank / non-string (must NOT fall back to unfiltered query)
+    '',
+    '   ',
+    null,
+    123,
+    true,
+    {},
+    ['studyhub://lib/lib1/source/'],
+  ];
+
+  for (const sourcePrefix of invalidPrefixes) {
+    await assert.rejects(
+      server.call('query_documents', { query: 'secret', sourcePrefix }),
+      TypeError,
+      `expected rejection for sourcePrefix=${JSON.stringify(sourcePrefix)}`,
+    );
+  }
+
+  // includeLegacy: true without sourcePrefix must fail closed rather than running unfiltered.
+  await assert.rejects(
+    server.call('query_documents', { query: 'secret', includeLegacy: true }),
+    /includeLegacy requires a valid sourcePrefix/,
+  );
+
+  // Non-boolean includeLegacy must fail closed with or without sourcePrefix.
+  for (const includeLegacy of ['true', 1, null, {}]) {
+    await assert.rejects(
+      server.call('query_documents', { query: 'secret', sourcePrefix: 'studyhub://lib/lib1/source/', includeLegacy }),
+      /includeLegacy must be a boolean/,
+    );
+    await assert.rejects(
+      server.call('query_documents', { query: 'secret', includeLegacy }),
+      /includeLegacy must be a boolean/,
+    );
+  }
+
+  assert.equal(seenArgs.length, 0, 'upstream handler must never be called for invalid scope parameters');
+
+  // Omitted sourcePrefix remains optional and strips explicit undefined/false scoping keys.
+  await server.call('query_documents', { query: 'unfiltered' });
+  await server.call('query_documents', { query: 'explicit-undefined', sourcePrefix: undefined, includeLegacy: false });
+  assert.deepEqual(seenArgs, [{ query: 'unfiltered' }, { query: 'explicit-undefined' }]);
+
+  // Pure parser helpers enforce the exact single-library contract.
+  assert.equal(LEGACY_SOURCE_PREFIX, 'studyhub://source/');
+  assert.equal(SCOPED_SOURCE_PREFIX, 'studyhub://lib/');
+  assert.deepEqual(parseSourcePrefix('studyhub://lib/lib_1-a/source/'), { libraryId: 'lib_1-a', prefix: 'studyhub://lib/lib_1-a/source/' });
+  assert.equal(parseSourcePrefix('studyhub://lib/lib1'), null);
+  assert.deepEqual(parseSourceUri('studyhub://lib/lib1/source/p1'), { libraryId: 'lib1', sourceId: 'p1', scoped: true });
+  assert.deepEqual(parseSourceUri('studyhub://source/p1'), { libraryId: null, sourceId: 'p1', scoped: false });
+  assert.equal(parseSourceUri('studyhub://lib/lib1/source/'), null);
+  assert.equal(parseSourceUri('studyhub://source/'), null);
 });
