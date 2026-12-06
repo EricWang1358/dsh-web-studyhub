@@ -387,11 +387,32 @@ async function runWithTiming(files, concurrency, passThrough) {
   return { exitCode: failed > 0 ? 1 : 0, results };
 }
 
+function writeStdoutLines(lines) {
+  if (lines.length === 0) return Promise.resolve();
+  const payload = `${lines.join('\n')}\n`;
+  return new Promise((resolvePromise, rejectPromise) => {
+    const onError = (err) => {
+      if (err && err.code === 'EPIPE') {
+        resolvePromise();
+        return;
+      }
+      rejectPromise(err);
+    };
+    process.stdout.once('error', onError);
+    process.stdout.write(payload, (err) => {
+      process.stdout.off('error', onError);
+      if (err && err.code !== 'EPIPE') rejectPromise(err);
+      else resolvePromise();
+    });
+  });
+}
+
 async function main() {
   const options = parseRunnerArgs(process.argv.slice(2), process.env);
   if (options.error) {
     console.error(options.error);
-    process.exit(2);
+    process.exitCode = 2;
+    return;
   }
 
   const testsDir = process.env.STUDYHUB_TESTS_DIR
@@ -415,15 +436,17 @@ async function main() {
 
   if (options.explicitFiles.length > 0) {
     if (options.listOnly) {
-      for (const f of options.explicitFiles) console.log(f);
-      process.exit(0);
+      await writeStdoutLines(options.explicitFiles);
+      process.exitCode = 0;
+      return;
     }
     const code = await runNodeTest(
       options.explicitFiles,
       Math.min(unitConcurrency, options.explicitFiles.length),
       options.passThrough,
     );
-    process.exit(code);
+    process.exitCode = code;
+    return;
   }
 
   const classified = await classifyTestFiles(testsDir, { baseRoot: pkgRoot });
@@ -431,7 +454,8 @@ async function main() {
     for (const bad of classified.malformedMarkers) {
       console.error(`[tier:quarantine] ${bad.rel}:${bad.line} — ${bad.error}`);
     }
-    process.exit(2);
+    process.exitCode = 2;
+    return;
   }
 
   const plan = selectTestPlan(classified, options);
@@ -443,10 +467,9 @@ async function main() {
       ...plan.e2eFiles,
       ...plan.quarantineFiles,
     ];
-    for (const f of selected) {
-      console.log(f.rel);
-    }
-    process.exit(0);
+    await writeStdoutLines(selected.map((f) => f.rel));
+    process.exitCode = 0;
+    return;
   }
 
   // Quarantined suites (isolated or run) must be visible on the PR in GitHub Actions, not only in the job log.
@@ -564,7 +587,7 @@ async function main() {
     }
   }
 
-  process.exit(overallExit);
+  process.exitCode = overallExit;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
