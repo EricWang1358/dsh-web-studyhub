@@ -162,7 +162,7 @@ export default function AudioSettings({ initialView = null, initialLocal = null,
   const language = useUiLanguage();
   const section = useRef(null);
   // The audio settings are the host's shared answer (ui/host-query.js): the settings page, this pane and the usage console all read the one
-  // copy, and a save below writes the new copy for all of them. Loaded with call(), not act(): act is single-flight and the page already loads 陪学 through it.
+  // copy, and a save below writes the new copy for all of them. Loaded with call(), not act(): read-only loads stay off the single-flight write lock.
   const { data: view } = useHostQuery('audio.settings.get', {}, { call, enabled: typeof call === 'function', initialData: initialView ?? undefined });
   const model = useModelEfforts(call, { enabled: typeof call === 'function' });
   const setView = (next) => setQueryData('audio.settings.get', {}, next);
