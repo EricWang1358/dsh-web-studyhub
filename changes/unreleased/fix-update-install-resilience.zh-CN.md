@@ -1,0 +1,1 @@
+- **加固版本安装包下载的断流恢复、限流退避与取消清理。** `downloadReleaseBytes` 现会拒绝缺少匹配 `Content-Range` 的 `206 Partial Content` 响应（取消响应体并从第 0 字节干净重试），在 `429`/`503` 响应中遵循 `Retry-After`（支持秒数与 RFC 9110 HTTP 日期并受上限约束）且取消所有非成功响应体，在下载被取消时立即清理退避定时器，并为响应流增加逐块空闲超时（`idleTimeoutMs`）以便半开连接卡死时及时中断并通过 HTTP Range 续传。未验证：未在真实 GitHub CDN 断流环境下实测；已通过单元测试与 C59 反向变异验证。
