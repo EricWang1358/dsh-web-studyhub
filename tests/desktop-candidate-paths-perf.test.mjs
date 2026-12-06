@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, posix, win32 } from 'node:path';
+import { delimiter, join, posix, win32 } from 'node:path';
 
 import {
   DEFAULT_STAT_CONCURRENCY,
@@ -310,6 +310,11 @@ test('listCandidatePaths probes real temp-dir files via fs.stat in strict PATH o
   const work = await mkdtemp(join(tmpdir(), 'studyhub-candidate-paths-'));
   t.after(() => rm(work, { recursive: true, force: true }));
 
+  const hostPlatform = process.platform;
+  const isWin32 = hostPlatform === 'win32';
+  const exeName = isWin32 ? 'codex.exe' : 'codex';
+  const secondName = isWin32 ? 'codex.cmd' : 'codex';
+
   const dirs = [];
   for (let i = 0; i < 60; i += 1) {
     const dir = join(work, `bin-${String(i).padStart(2, '0')}`);
@@ -317,21 +322,22 @@ test('listCandidatePaths probes real temp-dir files via fs.stat in strict PATH o
     dirs.push(dir);
   }
 
-  // Put a directory named `codex` in bin-05 (must be ignored by isRegularFile -> info.isFile())
-  await mkdir(join(work, 'bin-05', 'codex'));
+  // Put a directory matching the candidate name in bin-05 (must be ignored by isRegularFile -> info.isFile())
+  await mkdir(join(work, 'bin-05', exeName));
   // Put real files in bin-04 and bin-59
-  const firstHit = join(work, 'bin-04', 'codex');
-  const secondHit = join(work, 'bin-59', 'codex');
-  await writeFile(firstHit, '#!/bin/sh\necho first\n', 'utf8');
-  await writeFile(secondHit, '#!/bin/sh\necho second\n', 'utf8');
+  const firstHit = join(work, 'bin-04', exeName);
+  const secondHit = join(work, 'bin-59', secondName);
+  await writeFile(firstHit, isWin32 ? 'fake-exe\n' : '#!/bin/sh\necho first\n', 'utf8');
+  await writeFile(secondHit, isWin32 ? '@echo off\r\n' : '#!/bin/sh\necho second\n', 'utf8');
 
   const found = await listCandidatePaths('codex', {
-    platform: 'linux',
+    platform: hostPlatform,
     home: join(work, 'isolated-home'),
-    env: { PATH: dirs.join(':') },
+    env: { PATH: dirs.join(delimiter) },
   });
 
-  // Filter to temp workspace hits in case host system happens to have /usr/local/bin/codex installed
-  const workspaceHits = found.filter((p) => p.startsWith(work));
+  // Filter to temp workspace hits in case host system happens to have a system codex installed
+  const workPrefix = isWin32 ? work.toLowerCase() : work;
+  const workspaceHits = found.filter((p) => (isWin32 ? p.toLowerCase() : p).startsWith(workPrefix));
   assert.deepEqual(workspaceHits, [firstHit, secondHit]);
 });
