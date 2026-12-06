@@ -17,10 +17,16 @@
 - **非闭环复合图**：当存在未胶合独立箭头（`p:sp prst="rightArrow"`）或叠层位图时，绝不跳过 VLM，而是把提取到的 XML 节点文本与连接关系作为**结构脚手架提示（Structural Scaffold Hint）**随 Dual-View 图像送入深度 VLM。
 
 ### 1.2 Stage 1A：全端通用纯 JS 有界跳读头部解析（`<0.05 ms/图`，0 RAM 峰值）
-1. **有界分段跳读二进制头（规避 JPEG `APP1/EXIF` 截断陷阱 `[C46]`）**：
-   - 首片读取 `4 KiB`：解析 PNG `IHDR`（偏移 `16`）、GIF `LSD`（偏移 `6`）、WebP `VP8`/`VP8L`/`VP8X`（偏移 `12`）与快速路径 JPEG `SOF0`/`SOF2`（`0xFFC0`/`0xFFC2`）；
-   - **JPEG 大 EXIF/ICC 步进跳读**：当 `APP1(EXIF)`/`APP2(ICC)`/`APP13` 段（常见 `16–64 KiB`）将 `SOF` 推到 `4 KiB` 之后时，按大端 16-bit 段长 `segLen = buf.readUInt16BE(pos + 2)` 步进 `pos += 2 + segLen`，经有界增量切片读取推进至上限 **`MAX_HEADER_SCAN_BYTES = 64 * 1024`（`64 KiB`）**；
-   - **Fail-Open 不变量**：若超过 `64 KiB` 或头部损坏导致 `width === null || height === null`，**严禁**判为 `decorative:too-small` 或 `decorative:thin-strip`；仅执行 SHA-256 重复资产去重并按 `keep: true` 放行至 `core-candidate` / Stage 2。
+1. **有界分段跳读二进制头（规避 JPEG `APP1/EXIF` 截断与零长度标记陷阱 `[C46]`）**：
+   - 首片读取 `4 KiB`：解析 PNG `IHDR`（偏移 `16`）、GIF `LSD`（偏移 `6`）、WebP `VP8`/`VP8L`/`VP8X`（偏移 `12`）与快速路径 JPEG `SOF0`/`SOF1`/`SOF2`（`0xFFC0`/`0xFFC1`/`0xFFC2`）；
+   - **JPEG 大 EXIF/ICC 严格段步进状态机**：
+     - 校验前 2 字节为 `SOI`（`0xFFD8`）后从 `pos = 2` 起扫描；
+     - 跳过连续 `0xFF` 填充字节；
+     - **零长度无 `segLen` 标记**（`0xFFD8` SOI、`0xFFD0–0xFFD7` RSTn、`0xFF01` TEM）：直接 `pos += 2`，**严禁**对其后读取 `readUInt16BE(pos + 2)`；
+     - **终止标记**（`0xFFDA` SOS 熵编码流起始、`0xFFD9` EOI、或带长段 `segLen < 2`）：立即停止扫描；
+     - **命中 `0xFFC0 | 0xFFC1 | 0xFFC2`**（`SOF0/1/2`）：读取 `height = readUInt16BE(pos + 5)`, `width = readUInt16BE(pos + 7)`；
+     - **其他带长段**（如 `0xFFE1` `APP1/EXIF`、`0xFFE2` `APP2/ICC`、`0xFFED` `APP13`）：按 `segLen = readUInt16BE(pos + 2)` 步进 `pos += 2 + segLen`，经有界增量切片读取推进至上限 **`MAX_HEADER_SCAN_BYTES = 64 * 1024`（`64 KiB`）**；
+   - **Fail-Open 不变量**：若超过 `64 KiB`、遇到 `SOS`/`EOI` 仍未见 `SOF` 或头部损坏导致 `width === null || height === null`，**严禁**判为 `decorative:too-small` 或 `decorative:thin-strip`；仅执行 SHA-256 重复资产去重并按 `keep: true` 放行至 `core-candidate` / Stage 2。
 2. **精确内容去重 + 重复模板过滤**：SHA-256 去重 + 复用 `loneBackgrounds()`（`lib/contexts/materials/unread-visuals.js:11-15`）；凡相同哈希出现在 `>= max(3, ceil(0.15 * totalPages))` 页标记 `decorative:repeat-asset`。
 3. **页边 Logo 规则**：归一化 `bbox [x, y, w, h]` 在页眉/页脚带（`y < 0.12` 或 `y > 0.88` 且 `area < 0.06`）跨 `>= 3` 页位置偏差 `<= ±0.02` 重复出现 → `decorative:margin-logo`。
 4. **几何守卫与 `[C21]` 公式条带豁免**：
@@ -110,20 +116,29 @@ export type ArchetypePayload =
       callouts: Array<{ marker: string; targetId: string; description: string }>;
     };
 
-export interface VisualIrFigureV1 {
-  figureId: string;        // e.g. "fig-p11-1"
-  assetSha256: string;     // 64-hex，指向 studyhub://figure/<sha256>
-  page: number;
-  caption?: string;
-  bbox?: NormalizedBbox | null;
-  sInfo?: number | null;   // Headless 无 ImageSignalPort 时为 null
-  viewMode: 'crop' | 'dual-view' | 'full-page' | 'fast-path-0';
+export interface VisualIrBaselineV1 {
   confidence: number;      // [0, 1]
   summary1L: string;       // <= 160 字符学生可读摘要（保留图上原印刷标识符 [C03]）
   assertions: AssertionItem[];
   payload: ArchetypePayload;
   digest: string;          // sha256(canonicalJson(vlmBaseline))
-  userOverride?: Partial<Pick<VisualIrFigureV1, 'summary1L' | 'assertions' | 'payload'>> & {
+}
+
+export interface VisualIrFigureV1 {
+  figureId: string;        // e.g. "fig-p11-1"
+  assetSha256: string;     // 64-hex，指向 studyhub://figure/<sha256>
+  mimeType: 'image/png' | 'image/jpeg' | 'image/webp' | 'image/gif';
+  page: number;
+  caption?: string;
+  bbox?: NormalizedBbox | null;
+  bboxConfidence?: number | null;
+  extractionPath: 'converter-crop' | 'zip-media' | 'webview-raster' | 'pdf-xobject' | 'fast-path-0';
+  sInfo?: number | null;   // Headless 无 ImageSignalPort 时为 null
+  viewMode: 'crop' | 'dual-view' | 'full-page' | 'fast-path-0';
+  status: 'ok' | 'degraded' | 'failed';
+  errorCode?: string;      // 见 04 VisionErrorCode 枚举（支撑单页内部分图失败）
+  vlmBaseline: VisualIrBaselineV1; // 永久不可变 [C51]
+  userOverride?: Partial<Pick<VisualIrBaselineV1, 'summary1L' | 'assertions' | 'payload'>> & {
     editedAt: string;
     overrideDigest: string;
   };
