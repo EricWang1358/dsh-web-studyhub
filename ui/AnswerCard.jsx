@@ -167,7 +167,7 @@ export default function AnswerCardSection({ run, data, onSetupModel, onRefreshRu
     if (task?.status !== 'running') return;
     const originKey = task.key, jobId = task.jobId, seq = task.seq;
     let job;
-    try { job = await call('job.status', { jobId }); } catch { return; }
+    try { job = await call('job.status', { jobId }); } catch { return { failed: true }; }
     if (!mountedRef.current || activeKeyRef.current !== originKey || reqSeqRef.current !== seq) return;
     const status = job?.status ?? job?.contract?.status;
     if (!status || isActiveJob({ status })) return;

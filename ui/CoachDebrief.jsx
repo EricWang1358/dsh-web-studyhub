@@ -78,7 +78,7 @@ export default function CoachDebrief({ run, initial, autopilot, onPractice, onCo
     setLeft(COUNTDOWN);
   }, [autopilot, !!debrief, next, busy, askConsent]); // eslint-disable-line react-hooks/exhaustive-deps
   // The countdown keeps its seconds even if the tab is in the background: the suggested step is taken on time (paused while hovered or focused).
-  usePolling(() => setLeft((n) => (n > 0 ? n - 1 : 0)), { intervalMs: 1000, enabled: left !== null && left > 0 && !hovered && !focused, pauseWhenHidden: false });
+  usePolling(() => setLeft((n) => (n > 0 ? n - 1 : 0)), { intervalMs: 1000, enabled: left !== null && left > 0 && !hovered && !focused, pauseWhenHidden: false, pauseWhenOffline: false });
   useEffect(() => {
     if (left === 0 && action && !cancelled.current && !askConsent) {
       cancelled.current = true;

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { loadUi } from './helpers/ui-module.mjs';
+import { loadInteractiveUi, withBrowserGlobals } from './helpers/react-harness.mjs';
 
 // #125: one polling loop that stays quiet in a hidden tab, comes back at once when the tab does, and backs off when
 // nothing changes. The loop is a plain object driven by fake timers; the hook only wires it to a component.
@@ -349,6 +350,11 @@ test('isLocalOrigin and browserEnv never pause local desktop/loopback pollers wh
   assert.equal(m.isLocalOrigin({ location: { protocol: 'http:', hostname: '127.0.1.5' } }), true);
   assert.equal(m.isLocalOrigin({ location: { protocol: 'http:', hostname: 'localhost' } }), true);
   assert.equal(m.isLocalOrigin({ location: { protocol: 'http:', hostname: '[::1]' } }), true);
+  assert.equal(m.isLocalOrigin({ location: { protocol: 'http:', hostname: new URL('http://[::ffff:127.0.0.1]:3000').hostname } }), true);
+  assert.equal(m.isLocalOrigin({ location: { protocol: 'http:', hostname: new URL('http://[::ffff:127.255.255.254]:3000').hostname } }), true);
+  assert.equal(m.isLocalOrigin({ location: { protocol: 'http:', hostname: new URL('http://[::ffff:126.255.255.255]:3000').hostname } }), false);
+  assert.equal(m.isLocalOrigin({ location: { protocol: 'http:', hostname: new URL('http://[::ffff:128.0.0.1]:3000').hostname } }), false);
+  assert.equal(m.isLocalOrigin({ get location() { throw new Error('SecurityError'); } }), false);
   assert.equal(m.isLocalOrigin({ location: { protocol: 'https:', hostname: 'study.example.com' } }), false);
   assert.equal(m.isLocalOrigin({ location: { protocol: 'http:', hostname: '192.168.1.50' } }), false);
   assert.equal(m.isLocalOrigin({ location: { protocol: 'http:', hostname: 'mylocalhost.com' } }), false);
@@ -419,6 +425,159 @@ test('isLocalOrigin and browserEnv never pause local desktop/loopback pollers wh
   } finally {
     globalThis.window = prevWindow;
     globalThis.document = prevDocument;
+    globalThis.setTimeout = prevSetTimeout;
+    globalThis.clearTimeout = prevClearTimeout;
+  }
+});
+
+test('usePolling hook backs off failures without explicit backoff, survives rerenders with new closures, recovers on online, and honors pauseWhenOffline: false', async () => {
+  const ui = await loadInteractiveUi(`export { usePolling } from './ui/use-polling.js';`);
+  const { usePolling } = ui.exports;
+
+  const makeEvents = () => {
+    const map = new Map();
+    return {
+      addEventListener(type, fn) { if (!map.has(type)) map.set(type, new Set()); map.get(type).add(fn); },
+      removeEventListener(type, fn) { map.get(type)?.delete(fn); },
+      emit(type) { for (const fn of [...(map.get(type) || [])]) fn(); },
+      count() { return [...map.values()].reduce((sum, s) => sum + s.size, 0); },
+    };
+  };
+
+  const prevSetTimeout = globalThis.setTimeout;
+  const prevClearTimeout = globalThis.clearTimeout;
+  const timers = new Map();
+  let nextId = 1;
+  globalThis.setTimeout = (cb, ms) => { const id = nextId++; timers.set(id, { cb, ms }); return id; };
+  globalThis.clearTimeout = (id) => timers.delete(id);
+
+  try {
+    const docEvents = makeEvents();
+    const winEvents = makeEvents();
+    const navigatorStub = { onLine: true };
+
+    await withBrowserGlobals(async () => {
+      const fireNext = async (mounted) => {
+        const entry = [...timers.entries()][0];
+        assert.ok(entry, 'expected active poll timer');
+        const [id, timer] = entry;
+        timers.delete(id);
+        await timer.cb();
+        await mounted.flush(6);
+        return timer.ms;
+      };
+
+      // 1. Default usePolling (no `backoff` option): throws & `{ failed: true }` back off, rerenders preserve streak, `online` catches up.
+      let mode = 'throw';
+      let calls = 0;
+      const errors = [];
+      let renderVersion = 0;
+      function NetworkPollProbe({ version }) {
+        usePolling(
+          async () => {
+            calls += 1;
+            if (mode === 'throw') throw new Error(`err-v${version}`);
+            if (mode === 'failed-flag') return { failed: true };
+            return { unchanged: false };
+          },
+          {
+            intervalMs: 1000,
+            onError: (err) => errors.push(err.message),
+          },
+        );
+        return null;
+      }
+
+      const mounted = ui.mount(() => ui.React.createElement(NetworkPollProbe, { version: renderVersion }));
+      try {
+        await mounted.flush(4);
+        assert.equal(timers.size, 1);
+        assert.equal([...timers.values()][0].ms, 1000);
+
+        const throwDelays = [];
+        for (let i = 0; i < 3; i += 1) {
+          await fireNext(mounted);
+          throwDelays.push([...timers.values()][0].ms);
+        }
+        assert.deepEqual(throwDelays, [1000, 2000, 4000], 'default usePolling backs off consecutive throws without backoff option');
+
+        // Rerendering with fresh inline fn/onError closures must NOT restart the loop or lose the failure streak.
+        renderVersion = 2;
+        mounted.rerender();
+        await mounted.flush(4);
+        assert.equal(timers.size, 1, 'rerender keeps single active timer');
+        assert.equal([...timers.values()][0].ms, 4000, 'rerender preserves backed-off timer without restarting');
+        await fireNext(mounted);
+        assert.equal([...timers.values()][0].ms, 8000, 'next failure continues streak to 8000ms using latest closure');
+        assert.equal(errors.at(-1), 'err-v2', 'latest onError/fn closure runs without restarting loop');
+
+        // Online event cancels the 8000ms backoff timer and catches up immediately.
+        mode = 'ok';
+        const beforeOnline = calls;
+        winEvents.emit('online');
+        await mounted.flush(6);
+        assert.equal(calls, beforeOnline + 1, 'online immediately catches up from failure backoff');
+        assert.equal([...timers.values()][0].ms, 1000, 'cadence resets to base interval after recovery');
+
+        // `{ failed: true }` (from internal catch pollers like LiveClass/useBilingual/AnswerCard) also backs off without backoff option.
+        mode = 'failed-flag';
+        const flagDelays = [];
+        for (let i = 0; i < 3; i += 1) {
+          await fireNext(mounted);
+          flagDelays.push([...timers.values()][0].ms);
+        }
+        assert.deepEqual(flagDelays, [1000, 2000, 4000], 'default usePolling backs off `{ failed: true }` results');
+
+        mode = 'ok';
+        await fireNext(mounted);
+        assert.equal([...timers.values()][0].ms, 1000, 'first ok answer resets `{ failed: true }` backoff');
+      } finally {
+        mounted.unmount();
+      }
+      assert.equal(timers.size, 0, 'unmount clears timers');
+      assert.equal(docEvents.count() + winEvents.count(), 0, 'unmount removes all listeners');
+
+      // 2. Pure UI timer (`pauseWhenOffline: false`) on remote origin keeps running offline and does not jump-tick on online.
+      let uiTicks = 0;
+      function LocalUiTimerProbe() {
+        usePolling(() => { uiTicks += 1; }, { intervalMs: 1000, pauseWhenOffline: false });
+        return null;
+      }
+      const uiMounted = ui.mount(() => ui.React.createElement(LocalUiTimerProbe));
+      try {
+        await uiMounted.flush(4);
+        assert.equal(timers.size, 1);
+        navigatorStub.onLine = false;
+        winEvents.emit('offline');
+        await uiMounted.flush(4);
+        assert.equal(timers.size, 1, 'pauseWhenOffline: false keeps timer active when remote origin goes offline');
+        await fireNext(uiMounted);
+        assert.equal(uiTicks, 1, 'pauseWhenOffline: false continues ticking while offline');
+
+        navigatorStub.onLine = true;
+        winEvents.emit('online');
+        await uiMounted.flush(4);
+        assert.equal(uiTicks, 1, 'online does not jump-tick a pauseWhenOffline: false timer');
+        assert.equal(timers.size, 1);
+      } finally {
+        uiMounted.unmount();
+      }
+      assert.equal(timers.size, 0);
+      assert.equal(docEvents.count() + winEvents.count(), 0);
+    }, {
+      document: {
+        hidden: false,
+        addEventListener: docEvents.addEventListener.bind(docEvents),
+        removeEventListener: docEvents.removeEventListener.bind(docEvents),
+      },
+      window: {
+        location: { protocol: 'https:', hostname: 'study.example.com' },
+        navigator: navigatorStub,
+        addEventListener: winEvents.addEventListener.bind(winEvents),
+        removeEventListener: winEvents.removeEventListener.bind(winEvents),
+      },
+    });
+  } finally {
     globalThis.setTimeout = prevSetTimeout;
     globalThis.clearTimeout = prevClearTimeout;
   }

@@ -9,11 +9,13 @@ import { backoffDelay, failureBackoffDelay } from './poll-schedule.js';
 
 const LOCAL_PROTOCOLS = new Set(['file:', 'tauri:', 'app:', 'capacitor:', 'chrome-extension:']);
 const IPV4_LOOPBACK_RE = /^127\.(?:25[0-5]|2[0-4]\d|1?\d?\d)\.(?:25[0-5]|2[0-4]\d|1?\d?\d)\.(?:25[0-5]|2[0-4]\d|1?\d?\d)$/;
+// WHATWG URL normalizes IPv4-mapped IPv6 loopback (127.0.0.0/8) into `[::ffff:7f00:0]`..`[::ffff:7fff:ffff]`.
+const IPV6_MAPPED_LOOPBACK_RE = /^::ffff:7f[0-9a-f]{2}:[0-9a-f]{1,4}$/;
 
 /** True when a hostname points at the local machine (loopback / RFC 6761 `.localhost`). */
 export function isLoopbackHostname(hostname) {
   if (typeof hostname !== 'string') return false;
-  const normalized = hostname.trim().toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
+  const normalized = hostname.trim().toLowerCase().replace(/\.$/, '').replace(/^\[|\]$/g, '').replace(/\.$/, '');
   if (!normalized) return false;
   return normalized === 'localhost'
     || normalized.endsWith('.localhost')
@@ -21,6 +23,7 @@ export function isLoopbackHostname(hostname) {
     || normalized === '0:0:0:0:0:0:0:1'
     || normalized === '0.0.0.0'
     || IPV4_LOOPBACK_RE.test(normalized)
+    || IPV6_MAPPED_LOOPBACK_RE.test(normalized)
     || (normalized.startsWith('::ffff:') && IPV4_LOOPBACK_RE.test(normalized.slice(7)));
 }
 
@@ -29,15 +32,19 @@ export function isLoopbackHostname(hostname) {
  * (`navigator.onLine === false`) must not pause communication with the local host/sidecar.
  */
 export function isLocalOrigin(win) {
-  const useGlobalFallback = win === undefined;
-  const target = useGlobalFallback ? (typeof window !== 'undefined' ? window : globalThis) : win;
-  if (typeof target?.__TAURI_INTERNALS__?.invoke === 'function') return true;
-  if (useGlobalFallback && typeof globalThis.__TAURI_INTERNALS__?.invoke === 'function') return true;
-  const loc = target?.location ?? (useGlobalFallback && typeof location !== 'undefined' ? location : null);
-  if (!loc || typeof loc !== 'object') return false;
-  const protocol = typeof loc.protocol === 'string' ? loc.protocol.toLowerCase() : '';
-  if (LOCAL_PROTOCOLS.has(protocol)) return true;
-  return isLoopbackHostname(loc.hostname);
+  try {
+    const useGlobalFallback = win === undefined;
+    const target = useGlobalFallback ? (typeof window !== 'undefined' ? window : globalThis) : win;
+    if (typeof target?.__TAURI_INTERNALS__?.invoke === 'function') return true;
+    if (useGlobalFallback && typeof globalThis.__TAURI_INTERNALS__?.invoke === 'function') return true;
+    const loc = target?.location ?? (useGlobalFallback && typeof location !== 'undefined' ? location : null);
+    if (!loc || typeof loc !== 'object') return false;
+    const protocol = typeof loc.protocol === 'string' ? loc.protocol.toLowerCase() : '';
+    if (LOCAL_PROTOCOLS.has(protocol)) return true;
+    return isLoopbackHostname(loc.hostname);
+  } catch {
+    return false;
+  }
 }
 
 const browserEnv = () => ({

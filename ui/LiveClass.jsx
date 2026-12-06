@@ -250,7 +250,7 @@ export default function LiveClass({ data, visible, onQueued, onSettings, onSourc
   }, [visible, refresh, client]);
   const needsPoll = !!session && (active(session) || session.translating > 0 || session.correction?.running || session.correction?.background?.running);
   // Not paused in a background tab: the poll is also how the page learns that the host ended the session and stops the microphone.
-  usePolling(async () => { try { await client.poll(); } catch (failure) { client.fail(failure); } }, { intervalMs: 1000, enabled: !!session?.id && needsPoll, pauseWhenHidden: false });
+  usePolling(async () => { try { await client.poll(); } catch (failure) { client.fail(failure); return { failed: true }; } }, { intervalMs: 1000, enabled: !!session?.id && needsPoll, pauseWhenHidden: false });
   useEffect(() => {
     if (!capturing) return;
     const warn = (event) => { event.preventDefault(); event.returnValue = ''; };

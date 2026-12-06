@@ -276,7 +276,7 @@ export default function Tour({ steps, stepId, rootRef, model, sampleLoaded, busy
     };
   }, [measure, target]);
   // What the observers cannot see (a layout that settles late) is caught by a slow re-measure, not while the page is hidden.
-  usePolling(() => { requestAnimationFrame(measure); }, { intervalMs: 300 });
+  usePolling(() => { requestAnimationFrame(measure); }, { intervalMs: 300, pauseWhenOffline: false });
 
   // Focus moves to the step's card once it has a place.
   const focused = useRef("");

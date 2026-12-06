@@ -504,7 +504,7 @@ export function SequenceCanvas({ sequence, nodes, onSelectNode }) {
       }
       return c + 1;
     });
-  }, { intervalMs: 1600, enabled: playing, pauseWhenHidden: false });
+  }, { intervalMs: 1600, enabled: playing, pauseWhenHidden: false, pauseWhenOffline: false });
 
   const step = current ? layout.steps[current - 1] : null;
   const label = (id) => sequence.participants.find((p) => p.id === id)?.label || id;
