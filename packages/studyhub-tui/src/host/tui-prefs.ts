@@ -4,10 +4,10 @@
  */
 import { isKnownAssistantChipId } from '../shell/assistant-chips.js';
 import { readFile } from 'node:fs/promises';
-import { homedir } from 'node:os';
-import { isAbsolute, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import type { AssistantCommandStat, LastPracticeContext, PinnedTarget, ThemeId, TuiPreferences, UiLanguage } from '../types/contracts.js';
 import { type AtomicFsOps, atomicUpdateJson, backupCorruptFile, detectUnsupportedSchemaVersion, stripUtf8Bom } from './atomic-write.js';
+import { resolveDshHome } from './dsh-home.js';
 
 export const TUI_PREFS_SCHEMA_VERSION = 1;
 
@@ -228,10 +228,10 @@ export interface TuiPrefsLocation {
   fsOps?: AtomicFsOps;
 }
 
-export function resolveStudyHome({ env = process.env, home = homedir() }: TuiPrefsLocation = {}): string {
-  const override = typeof env.DSH_HOME === 'string' ? env.DSH_HOME.trim() : '';
-  const dshHome = override ? (isAbsolute(override) ? resolve(override) : resolve(home, override)) : join(home, '.dsh');
-  return join(dshHome, 'study');
+export { resolveDshHome };
+
+export function resolveStudyHome({ env = process.env, home }: TuiPrefsLocation = {}): string {
+  return join(resolveDshHome({ env, home }), 'study');
 }
 
 export function tuiPreferencesPath(location: TuiPrefsLocation = {}): string {

@@ -11,7 +11,7 @@
 import { createRequire } from 'node:module';
 import { mkdir, readFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { healIndex } from './heal.js';
 
@@ -24,7 +24,24 @@ export const SERVER_NAME = 'studyhub';
 /** The first call downloads the embedding model (about 90 MB), so a call may take minutes. */
 const TOOL_CALL_TIMEOUT_MS = 15 * 60 * 1000;
 
-const dshHome = () => process.env.DSH_HOME?.trim() || join(homedir(), '.dsh');
+/**
+ * Resolve the DSH user home directory (`DSH_HOME` when set, otherwise `<home>/.dsh`).
+ * Mirrors `lib/runtime/dsh-home.js` (`resolveDshHome`) 1:1 because `@ericwang1358/studyhub-retrieval`
+ * is published and installed as a standalone npm bundle without `../../lib/`.
+ */
+export function resolveDshHome({ env = process.env, home = homedir() } = {}) {
+  const baseHome = typeof home === 'string' && home.trim() ? home : homedir();
+  const override = typeof env?.DSH_HOME === 'string' ? env.DSH_HOME.trim() : '';
+  if (!override) return join(baseHome, '.dsh');
+  if (override === '~') return resolve(baseHome);
+  if (override.startsWith('~/') || override.startsWith('~\\')) {
+    const rest = override.slice(2).replace(/^[\\/]+/, '').replace(/\\/g, '/');
+    return rest ? resolve(baseHome, rest) : resolve(baseHome);
+  }
+  return isAbsolute(override) ? resolve(override) : resolve(baseHome, override);
+}
+
+const dshHome = () => resolveDshHome();
 
 /** The one optional setting: an https address to download the embedding model from (HF_ENDPOINT of the server). */
 export async function readEndpoint(home = dshHome()) {
