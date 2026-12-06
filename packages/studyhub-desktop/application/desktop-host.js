@@ -3,12 +3,8 @@ import { registerHostConcurrencyCap } from '../../../lib/generation-settings.js'
 import { DESKTOP_CAPABILITIES } from '../domain/contracts.js';
 import { summarizeBootTimings } from '../domain/boot-timing.js';
 import {
-  OPENAI_PRESETS,
-  applyConfigPatch,
-  concurrencyHookForMode,
-  modelViaOf,
-  redactDesktopConfig,
-  resolveEffectiveModel,
+  OPENAI_PRESETS, activeReasoningEffortOf, applyConfigPatch, concurrencyHookForMode,
+  modelViaOf, redactDesktopConfig, resolveEffectiveModel,
 } from '../domain/config-policy.js';
 import { libraryPlaceOf, workspaceFolderOf } from '../domain/library-place.js';
 import { resolveDesktopModelInfo } from '../domain/openai-model-policy.js';
@@ -244,7 +240,7 @@ function buildRouteResolver(getEffective, getConfig) {
   return () => {
     const effective = getEffective();
     if (effective.reason === 'no-route' || !effective.provider || !effective.model) return undefined;
-    const effort = getConfig().reasoningEffort || '';
+    const effort = activeReasoningEffortOf(getConfig());
     return { provider: effective.provider, model: effective.model, ...(effort ? { reasoningEffort: effort } : {}) };
   };
 }
@@ -274,7 +270,7 @@ export async function createDesktopHost(rawOptions) {
   const session = { header: { cwd: workspaceFolderOf(state.library) } };
   const handlerConfig = {
     libraryRoot: state.library.root,
-    reasoningEffort: state.config.reasoningEffort || '',
+    reasoningEffort: activeReasoningEffortOf(state.config),
     ignoreBindingFile: true,
     disableWebGemini: true,
   };
@@ -303,7 +299,7 @@ export async function createDesktopHost(rawOptions) {
     await ensureDir(state.library.root);
     session.header = { cwd: workspaceFolderOf(state.library) };
     handlerConfig.libraryRoot = state.library.root;
-    handlerConfig.reasoningEffort = state.config.reasoningEffort || '';
+    handlerConfig.reasoningEffort = activeReasoningEffortOf(state.config);
     librarySync.syncWatcher();
   };
   const desktopHandlers = {
