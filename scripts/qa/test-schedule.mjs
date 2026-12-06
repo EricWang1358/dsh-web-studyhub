@@ -51,15 +51,61 @@ export function parseShard(text) {
   return count >= 1 && count <= 64 && index >= 1 && index <= count ? { index, count } : null;
 }
 
+/** Files that run alone at concurrency=1 in Phase 1 (real frame/scroll budgets) before the parallel worker pool. */
+export const EXCLUSIVE_TIMING_FILES = Object.freeze([
+  'tests/reader-formula-scroll-browser.test.mjs',
+]);
+/** Worker slots occupied by an exclusive concurrency=1 timing file on CI's 4-worker shards. */
+export const EXCLUSIVE_PHASE_CONCURRENCY = 4;
+
+const EXCLUSIVE_TIMING_FILE_SET = new Set(EXCLUSIVE_TIMING_FILES);
+
+function normalizeTestKey(key) {
+  return typeof key === 'string' && key.includes('\\') ? key.replaceAll('\\', '/') : key;
+}
+
+/** Whether `key` runs alone in the exclusive concurrency=1 timing phase. */
+export function isExclusiveTimingFile(key, exclusiveFiles = EXCLUSIVE_TIMING_FILE_SET) {
+  const normalized = normalizeTestKey(key);
+  if (exclusiveFiles instanceof Set) return exclusiveFiles.has(normalized);
+  return Array.isArray(exclusiveFiles) && exclusiveFiles.includes(normalized);
+}
+
+/** Select the files in `files` that run alone in Phase 1 (concurrency=1) using the shared SSOT list. */
+export function selectExclusiveTimingFiles(files, { keyOf = file => file, exclusiveFiles = EXCLUSIVE_TIMING_FILES } = {}) {
+  const lookup = exclusiveFiles === EXCLUSIVE_TIMING_FILES
+    ? EXCLUSIVE_TIMING_FILE_SET
+    : new Set([...(exclusiveFiles ?? [])].map(normalizeTestKey));
+  return files.filter(file => isExclusiveTimingFile(keyOf(file), lookup));
+}
+
+/** Effective shard weight in worker-milliseconds; exclusive concurrency=1 timing files occupy all CI workers while they run. */
+export function effectiveShardWeight(key, weights, fallback = 1) {
+  const map = weights ?? {};
+  const normalized = normalizeTestKey(key);
+  const raw = Number.isFinite(map[key])
+    ? map[key]
+    : (Number.isFinite(map[normalized]) ? map[normalized] : fallback);
+  return isExclusiveTimingFile(normalized) ? raw * EXCLUSIVE_PHASE_CONCURRENCY : raw;
+}
+
 /**
  * The files of shard `index` of `count` (counted from 1), so that one suite can run on several machines at once. The split depends only on the file names and on
  * `weights` (the committed tests/test-weights.json, never this machine's own timings), so every machine computes the same split and the shards together hold every file once.
  * The heaviest files go first, each to the shard with the least weight so far (ties: the lower shard); a file with no weight counts as the median of the known ones.
+ * Exclusive concurrency=1 timing files count at EXCLUSIVE_PHASE_CONCURRENCY× their raw weight because all other workers sit idle during Phase 1.
  */
 export function shardKeys(keys, weights, { index, count }) {
-  const known = keys.map(key => weights[key]).filter(Number.isFinite).sort((a, b) => a - b);
+  const map = weights ?? {};
+  const known = keys
+    .map(key => {
+      const normalized = normalizeTestKey(key);
+      return Number.isFinite(map[key]) ? map[key] : map[normalized];
+    })
+    .filter(Number.isFinite)
+    .sort((a, b) => a - b);
   const fallback = known.length ? known[Math.floor(known.length / 2)] : 1;
-  const weight = key => (Number.isFinite(weights[key]) ? weights[key] : fallback);
+  const weight = key => effectiveShardWeight(key, map, fallback);
   const loads = Array.from({ length: count }, () => 0), shards = loads.map(() => []);
   for (const key of [...keys].sort((a, b) => weight(b) - weight(a) || (a < b ? -1 : a > b ? 1 : 0))) {
     const at = loads.indexOf(Math.min(...loads));

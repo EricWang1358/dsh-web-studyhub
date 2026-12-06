@@ -1,4 +1,4 @@
-/* node scripts/qa/test-weights.mjs [--write] [--sum] [--shards=3,5] <durations.json>...
+/* node scripts/qa/test-weights.mjs [--write] [--sum] [--shards=12,16] <durations.json>...
    Folds the timings of earlier runs into tests/test-weights.json, the committed picture of how long each test file takes that lets every machine cut the suite into the
    same shards (scripts/qa/test-schedule.mjs shardKeys). Give it the node_modules/.cache/studyhub-tests/durations.json of a machine, or the `durations-*` files that the
    shards of ONE CI run upload (then add --sum: the shards each timed their own part, so the figures of a file add up; without --sum the files are separate runs and are averaged).
@@ -10,7 +10,16 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { posix, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { listTestFiles, parseShard, readWeights, repoRoot, shardKeys, weightsFile } from './test-schedule.mjs';
+import { effectiveShardWeight, listTestFiles, parseShard, readWeights, repoRoot, shardKeys, weightsFile } from './test-schedule.mjs';
+
+export const DEFAULT_SHARD_COUNTS = Object.freeze([12, 16]);
+
+export function parseShardCounts(args = []) {
+  const raw = args.find(arg => arg.startsWith('--shards='))?.slice('--shards='.length);
+  if (!raw) return [...DEFAULT_SHARD_COUNTS];
+  const parsed = raw.split(',').map(Number).filter(n => Number.isInteger(n) && n >= 1 && n <= 64);
+  return parsed.length ? parsed : [...DEFAULT_SHARD_COUNTS];
+}
 
 /** The test files that only import another test file: { wrapper key: imported key }. */
 export async function wrapperMap(keys) {
@@ -42,7 +51,7 @@ export function shareWithWrappers(times, wrappers) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const args = process.argv.slice(2);
   const write = args.includes('--write'), sum = args.includes('--sum');
-  const counts = (args.find(arg => arg.startsWith('--shards='))?.slice('--shards='.length) || '3,5').split(',').map(Number).filter(n => n >= 1);
+  const counts = parseShardCounts(args);
   const sources = args.filter(arg => !arg.startsWith('--'));
   if (!sources.length) { console.error('Give at least one durations.json (see the comment at the top of this file).'); process.exit(2); }
 
@@ -69,7 +78,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (far.length) console.log(`Far from the committed weight (at least 3 times and 10 s apart):\n${far.map(key => `  ${key}: ${kept[key]} -> ${next[key]} ms`).join('\n')}`);
 
   for (const count of counts) {
-    const loads = Array.from({ length: count }, (_, at) => shardKeys(keys, next, parseShard(`${at + 1}/${count}`)).reduce((total, key) => total + (next[key] ?? 0), 0));
+    const loads = Array.from({ length: count }, (_, at) => shardKeys(keys, next, parseShard(`${at + 1}/${count}`)).reduce((total, key) => total + effectiveShardWeight(key, next, 0), 0));
     const average = loads.reduce((a, b) => a + b, 0) / count;
     console.log(`${count} shards: ${loads.map(ms => `${(ms / 1000).toFixed(0)}s`).join(' ')} (heaviest ${(Math.max(...loads) / average * 100 - 100).toFixed(1)}% above the average)`);
   }

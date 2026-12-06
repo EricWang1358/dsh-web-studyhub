@@ -6,7 +6,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { repoRoot } from './test-schedule.mjs';
+import { isExclusiveTimingFile, repoRoot } from './test-schedule.mjs';
 
 const HEAVY_FILE_MS = 10_000;
 const DEFAULT_BATCH_SIZE = 14;
@@ -95,7 +95,7 @@ export async function planBatches(files, { keyOf, timings = {}, weights = {}, sl
     const untimed = !Number.isFinite(timings[key]);
     const ms = untimed ? 0 : timings[key];
     const heavy = (Number.isFinite(weights[key]) && weights[key] >= HEAVY_FILE_MS) || (!untimed && ms >= HEAVY_FILE_MS);
-    const batchable = !slow.has(key) && !heavy && !WRAPPER_SUFFIX_RE.test(key) && !hasGlobalSideEffects(abs, { suiteRoot, cache });
+    const batchable = !slow.has(key) && !heavy && !isExclusiveTimingFile(key) && !WRAPPER_SUFFIX_RE.test(key) && !hasGlobalSideEffects(abs, { suiteRoot, cache });
     (batchable ? clean : isolated).push({ abs, key, untimed, ms, order });
   }
 
@@ -129,7 +129,9 @@ export async function planBatches(files, { keyOf, timings = {}, weights = {}, sl
       const members = bucket.map(item => item.abs);
       batchMembers.set(batchFile, members);
       for (const member of members) memberBatch.set(member, batchFile);
-      scheduled.push({ file: batchFile, untimed: bucket.some(item => item.untimed), ms: loads[i], order: bucket[0].order });
+      // Clean batch containers only hold non-slow, <10s, side-effect-free files and already price untimed members via
+      // fallbackCost in loads[i], so keep untimed: false here so clean fast batches never preempt isolated heavy tests.
+      scheduled.push({ file: batchFile, untimed: false, ms: loads[i], order: bucket[0].order });
     }
     scheduled.sort((a, b) => Number(b.untimed) - Number(a.untimed) || b.ms - a.ms || a.order - b.order);
     return {

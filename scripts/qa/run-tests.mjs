@@ -25,7 +25,7 @@ import { once } from 'node:events';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { compose, PassThrough } from 'node:stream';
 import { pathToFileURL } from 'node:url';
-import { classifyQuarantineFiles, durationsFile, listTestFiles, mergeDurations, orderLongestFirst, parseQuarantineArgs, parseShard, quarantineWarningAnnotations, readDurations, recordableDurations, readSlowList, readWeights, repoRoot, selectRootTestPlan, suiteDir } from './test-schedule.mjs';
+import { classifyQuarantineFiles, durationsFile, EXCLUSIVE_TIMING_FILES, listTestFiles, mergeDurations, orderLongestFirst, parseQuarantineArgs, parseShard, quarantineWarningAnnotations, readDurations, recordableDurations, readSlowList, readWeights, repoRoot, selectExclusiveTimingFiles, selectRootTestPlan, suiteDir } from './test-schedule.mjs';
 import { planBatches } from './test-batch.mjs';
 import { wrapperMap } from './test-weights.mjs';
 import { runWithTimingFiles } from './test-phases.mjs';
@@ -302,9 +302,9 @@ function count(key, add) {
 const nameFilters = [...values('--test-name-pattern'), ...values('--test-skip-pattern')];
 let failed = false;
 try {
-  // This regression asserts an actual 100 ms Chromium scroll budget. Other workers competing for the same CPU
-  // can turn a 54 ms scroll into a 179 ms one despite all formulas being painted. Keep its full assertions intact.
-  const timingFiles = activeRunFiles.filter(file => keyOf(file) === 'tests/reader-formula-scroll-browser.test.mjs');
+  // Exclusive timing regressions assert real Chromium scroll budgets. Other workers competing for the same CPU
+  // can turn a 54 ms scroll into a 179 ms one despite all formulas being painted. Keep their full assertions intact.
+  const timingFiles = selectExclusiveTimingFiles(activeRunFiles, { keyOf, exclusiveFiles: EXCLUSIVE_TIMING_FILES });
   const stream = runWithTimingFiles({ files: runFiles, concurrency, cwd: repoRoot, signal: abort.signal, ...(fileMs ? { timeout: fileMs } : {}),
     execArgv: ['--import', guard, ...((testMs || fileMs) ? ['--import', `${new URL('./test-timeout.mjs', import.meta.url).href}?ms=${testMs}&fileMs=${fileMs}`] : [])],
     ...(values('--test-name-pattern').length ? { testNamePatterns: values('--test-name-pattern') } : {}),
