@@ -5,6 +5,8 @@ import { elsewhereLabel } from './chapter-copy.js';
 
 /* At most this many other chapters are named under the bar; the rest are reached from those or the 目录. */
 const ELSEWHERE_SHOWN = 8;
+// Local copy (instead of importing from components/use-dismiss.js or components/index.js) because
+// tests/reader.test.mjs shims components/index.js without isImeComposing and React without useLayoutEffect.
 const isImeComposing = (event) => Boolean(event?.nativeEvent?.isComposing || event?.isComposing || event?.keyCode === 229 || event?.nativeEvent?.keyCode === 229);
 const useIsoLayoutEffect = typeof window !== 'undefined' && typeof React.useLayoutEffect === 'function' ? React.useLayoutEffect : useEffect;
 

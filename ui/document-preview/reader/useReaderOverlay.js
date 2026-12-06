@@ -21,7 +21,19 @@ const BLOCKING_OVERLAYS = [
   '.sh-confirm',
 ].join(', ');
 
-const EXTRA_ESCAPE_OVERLAYS = 'dialog[open], [role="tooltip"]:not([hidden]):not([aria-hidden="true"]):not([data-closed])';
+const EXTRA_ESCAPE_OVERLAYS = 'dialog[open], [role="tooltip"]:not(.reader-explain):not([hidden]):not([aria-hidden="true"]):not([data-closed])';
+
+const FIND_GLOBAL_ESCAPE_OVERLAYS = [
+  'dialog[open]',
+  '[role="dialog"]:not(.page-peek):not([aria-modal="false"]):not(.sh-popover):not([hidden]):not([aria-hidden="true"])',
+  '.sh-pop__popup:not([data-closed])',
+  '.sh-menu:not([hidden])',
+  '.shortcut-sheet',
+  '[role="tooltip"]:not(.reader-explain):not([hidden]):not([aria-hidden="true"]):not([data-closed])',
+].join(', ');
+
+const FIND_SCOPED_DIALOG_OVERLAYS = '.page-peek, [role="dialog"][aria-modal="false"]:not([hidden]):not([aria-hidden="true"]), .sh-confirm';
+const FIND_POPOVER_OVERLAYS = '.sh-popover:not([data-closed]):not([role="tooltip"])';
 
 function isElementVisible(element) {
   if (!element || element.hidden || element.getAttribute?.('aria-hidden') === 'true') return false;
@@ -65,8 +77,33 @@ function hasEscapeOverlayAbove(panelEl) {
   if (typeof document === 'undefined' || !document.querySelectorAll) return false;
   if (hasVisibleOverlayOutside(panelEl)) return true;
   return [...document.querySelectorAll(EXTRA_ESCAPE_OVERLAYS)].some((layer) => {
+    if (layer.classList?.contains?.('reader-explain')) return false;
     if (panelEl && (layer === panelEl || layer.contains?.(panelEl))) return false;
     return isLayerVisible(layer);
+  });
+}
+
+function hasEscapeLayerAboveFind(viewerEl, target) {
+  if (typeof document === 'undefined' || !document.querySelectorAll) return false;
+  const isSelfOrAncestor = (layer) => Boolean(viewerEl && (layer === viewerEl || layer.contains?.(viewerEl)));
+  const hasGlobal = [...document.querySelectorAll(FIND_GLOBAL_ESCAPE_OVERLAYS)].some((layer) => {
+    if (isSelfOrAncestor(layer)) return false;
+    if (layer.classList?.contains?.('reader-explain')) return false;
+    if (layer.classList?.contains?.('page-peek') || layer.getAttribute?.('aria-modal') === 'false') return false;
+    if (layer.classList?.contains?.('sh-popover') && layer.getAttribute?.('role') !== 'tooltip') return false;
+    return isLayerVisible(layer);
+  });
+  if (hasGlobal) return true;
+  const hasScoped = [...document.querySelectorAll(FIND_SCOPED_DIALOG_OVERLAYS)].some((layer) => {
+    if (isSelfOrAncestor(layer) || !isLayerVisible(layer)) return false;
+    return Boolean(target && layer.contains?.(target));
+  });
+  if (hasScoped) return true;
+  return [...document.querySelectorAll(FIND_POPOVER_OVERLAYS)].some((layer) => {
+    if (isSelfOrAncestor(layer) || !isLayerVisible(layer)) return false;
+    if (layer.getAttribute?.('role') === 'tooltip') return false;
+    const anchor = layer.closest?.('.sh-popover-anchor') || layer;
+    return !target || target === document.body || target === document.documentElement || Boolean(anchor.contains?.(target));
   });
 }
 
@@ -92,12 +129,14 @@ function tryHandleOverlayEscape(event, panel, closeOverlay) {
 function tryHandleFindEscape(event, viewerEl, closeFind, { fromViewer = false } = {}) {
   if (event.key !== 'Escape' || event.defaultPrevented || isImeComposing(event)) return false;
   if (!fromViewer && !viewerEl) return false;
-  if (isInsideOtherDialog(event.target, viewerEl) || hasEscapeOverlayAbove(viewerEl)) return false;
+  if (viewerEl && !isElementVisible(viewerEl)) return false;
+  if (isInsideOtherDialog(event.target, viewerEl) || hasEscapeLayerAboveFind(viewerEl, event.target)) return false;
   if (!fromViewer && typeof document !== 'undefined') {
-    const scope = viewerEl?.closest?.('dialog[open]') || viewerEl;
+    const enclosingDialog = viewerEl?.closest?.('dialog[open]') || null;
     const target = event.target;
-    const inScope = !scope || !target || scope.contains?.(target)
-      || target === document.body || target === document.documentElement;
+    const inScope = enclosingDialog
+      ? (!target || enclosingDialog.contains?.(target) || target === document.body || target === document.documentElement)
+      : Boolean(target && viewerEl?.contains?.(target));
     if (!inScope) return false;
   }
   event.preventDefault();
