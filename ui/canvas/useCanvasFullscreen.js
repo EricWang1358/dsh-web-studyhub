@@ -26,17 +26,22 @@ const TABBABLE_SELECTOR = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(', ');
 
+// Matches ui/components/use-dismiss.js (excluding bare [role="dialog"], which is checked inside container).
+const EXTERNAL_OVERLAY_SELECTOR = [
+  'dialog[open]',
+  '.sh-pop__popup:not([data-closed])',
+  '.sh-menu',
+  '.sh-popover',
+  '.shortcut-sheet',
+  '.sh-confirm',
+].join(', ');
+
 const INNER_OVERLAY_SELECTOR = [
   '[role="dialog"]',
   '[role="menu"]',
   '[role="listbox"]',
-  '.sh-popover',
-  '.sh-menu',
-  '.sh-pop__popup:not([data-closed])',
-  'dialog[open]',
+  EXTERNAL_OVERLAY_SELECTOR,
 ].join(', ');
-
-const EXTERNAL_OVERLAY_SELECTOR = 'dialog[open], .sh-pop__popup:not([data-closed]), .sh-menu, .sh-popover';
 
 function isComposingEvent(event) {
   return Boolean(event?.isComposing || event?.nativeEvent?.isComposing || event?.keyCode === 229);
@@ -65,18 +70,23 @@ function getFocusableElements(container) {
   });
 }
 
+function hasExternalOverlay(container) {
+  if (typeof document === 'undefined' || typeof document.querySelectorAll !== 'function') return false;
+  const external = [...document.querySelectorAll(EXTERNAL_OVERLAY_SELECTOR)];
+  return external.some((node) => (
+    node !== container
+    && !(container && container.contains?.(node))
+    && !(container && node.contains?.(container))
+    && !isElementHidden(node)
+  ));
+}
+
 function hasOpenOverlay(container) {
   if (container && typeof container.querySelectorAll === 'function') {
     const inner = [...container.querySelectorAll(INNER_OVERLAY_SELECTOR)];
     if (inner.some((node) => node !== container && !isElementHidden(node))) return true;
   }
-  if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
-    const external = [...document.querySelectorAll(EXTERNAL_OVERLAY_SELECTOR)];
-    if (external.some((node) => node !== container && !(container && node.contains?.(container)) && !isElementHidden(node))) {
-      return true;
-    }
-  }
-  return false;
+  return hasExternalOverlay(container);
 }
 
 function restoreFocus(openerRef) {
@@ -158,7 +168,8 @@ export function useCanvasFullscreen({ label } = {}) {
       if (event.defaultPrevented || isComposingEvent(event)) return;
       const el = ref.current;
       if (!el) return;
-      if (event.key === 'Tab') {
+      if (event.key === 'Tab' && !event.altKey && !event.ctrlKey && !event.metaKey) {
+        if (hasExternalOverlay(el)) return;
         const focusables = getFocusableElements(el);
         if (!focusables.length) {
           event.preventDefault();

@@ -131,12 +131,8 @@ function createDomEnv() {
         this.focusCalls.push(focusOpts || null);
         getDoc().activeElement = this;
       },
-      showPopover() {
-        this.popoverOpen = true;
-      },
-      hidePopover() {
-        this.popoverOpen = false;
-      },
+      showPopover() { this.popoverOpen = true; },
+      hidePopover() { this.popoverOpen = false; },
       addEventListener: noop,
       removeEventListener: noop,
       scrollTo: noop,
@@ -237,7 +233,7 @@ function createDomEnv() {
   };
 
   function makeEvent(type, extra = {}) {
-    const ev = {
+    return {
       type,
       key: extra.key || '',
       shiftKey: Boolean(extra.shiftKey),
@@ -251,7 +247,6 @@ function createDomEnv() {
       stopPropagation() { this._stopped = true; },
       ...extra,
     };
-    return ev;
   }
 
   function withDom(fn) {
@@ -274,13 +269,7 @@ function createDomEnv() {
     });
   }
 
-  return {
-    get doc() { return getDoc(); },
-    body,
-    makeElement,
-    makeEvent,
-    withDom,
-  };
+  return { get doc() { return getDoc(); }, body, makeElement, makeEvent, withDom };
 }
 
 /** Sync a mounted React host stub with a DOM mirror of its focusable / overlay descendants. */
@@ -352,10 +341,7 @@ test('1. useCanvasFullscreen enters focus, exposes dialogProps, and traps Tab/Sh
   const disabledBtn = env.makeElement('button', { disabled: true });
   const hiddenBtn = env.makeElement('button', { hidden: true });
   const lastBtn = env.makeElement('button');
-  canvas.appendChild(firstBtn);
-  canvas.appendChild(disabledBtn);
-  canvas.appendChild(hiddenBtn);
-  canvas.appendChild(lastBtn);
+  [firstBtn, disabledBtn, hiddenBtn, lastBtn].forEach((node) => canvas.appendChild(node));
   env.body.appendChild(bgBtn);
   env.body.appendChild(canvas);
 
@@ -416,6 +402,29 @@ test('1. useCanvasFullscreen enters focus, exposes dialogProps, and traps Tab/Sh
       assert.equal(pullBack.defaultPrevented, true);
       assert.equal(env.doc.activeElement, lastBtn);
 
+      // Modified Tab shortcuts (Ctrl/Alt/Meta+Tab) pass through without trapping.
+      for (const mod of ['ctrlKey', 'altKey', 'metaKey']) {
+        env.doc.activeElement = lastBtn;
+        const modTab = env.makeEvent('keydown', { key: 'Tab', [mod]: true, target: lastBtn });
+        env.doc.dispatchEvent(modTab);
+        assert.equal(modTab.defaultPrevented, false);
+        assert.equal(env.doc.activeElement, lastBtn);
+      }
+
+      // External overlays (<dialog open>, portalled .sh-pop__popup) own Tab/Shift+Tab.
+      for (const ext of [env.makeElement('dialog', { attrs: { open: '' } }), env.makeElement('div', { className: 'sh-pop__popup' })]) {
+        const extInput = ext.appendChild(env.makeElement('input'));
+        env.body.appendChild(ext);
+        for (const shiftKey of [false, true]) {
+          env.doc.activeElement = extInput;
+          const extTab = env.makeEvent('keydown', { key: 'Tab', shiftKey, target: extInput });
+          env.doc.dispatchEvent(extTab);
+          assert.equal(extTab.defaultPrevented, false);
+          assert.equal(env.doc.activeElement, extInput);
+        }
+        env.body.removeChild(ext);
+      }
+
       // Container with zero focusable children keeps focus on container itself.
       firstBtn.hidden = true;
       lastBtn.hidden = true;
@@ -474,6 +483,16 @@ test('2. useCanvasFullscreen document Escape exits from body, guards IME, respec
         assert.equal(innerEsc.defaultPrevented, false);
         assert.equal(hook.current.expanded, true);
         canvas.removeChild(layer);
+      }
+
+      // External overlays (.shortcut-sheet, .sh-confirm) own Escape without exiting fullscreen.
+      for (const ext of [env.makeElement('div', { className: 'shortcut-sheet' }), env.makeElement('div', { className: 'sh-confirm' })]) {
+        env.body.appendChild(ext);
+        const extEsc = env.makeEvent('keydown', { key: 'Escape', target: ext });
+        await hook.act(() => env.doc.dispatchEvent(extEsc));
+        assert.equal(extEsc.defaultPrevented, false);
+        assert.equal(hook.current.expanded, true);
+        env.body.removeChild(ext);
       }
 
       // A hidden inner overlay must not block Escape from exiting fullscreen.
