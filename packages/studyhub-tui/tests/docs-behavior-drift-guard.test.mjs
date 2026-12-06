@@ -21,6 +21,7 @@ const SRC_ROOT = path.join(PKG_ROOT, 'src');
 
 const KEYBINDINGS_DOC = fs.readFileSync(path.join(PKG_ROOT, 'docs/KEYBINDINGS.md'), 'utf8');
 const GUIDE_DOC = fs.readFileSync(path.join(PKG_ROOT, 'docs/GUIDE.md'), 'utf8');
+const ASSISTANT_UX_DOC = fs.readFileSync(path.join(PKG_ROOT, 'docs/ASSISTANT-UX.md'), 'utf8');
 const TUI_README_DOC = fs.readFileSync(path.join(PKG_ROOT, 'README.md'), 'utf8');
 
 const [paletteMod, reviewKeyMod, appShellMod, helpOverlayMod, cliArgsMod, presetsMod] = await Promise.all([
@@ -36,7 +37,7 @@ const { buildNaturalLanguagePaletteItem } = paletteMod;
 const { handleReviewCardKey } = reviewKeyMod;
 const { shellLayout } = appShellMod;
 const { buildInAppGuideLines, featureShortcuts } = helpOverlayMod;
-const { cliHelpText } = cliArgsMod;
+const { buildDoctorReport, cliHelpText } = cliArgsMod;
 const { TUI_OPENAI_PRESETS } = presetsMod;
 
 const EMPTY_KEY = {
@@ -117,7 +118,8 @@ function makeReviewCardCtx(overrides = {}) {
     setClozeEditing: (v) => calls.push(`setClozeEditing:${v}`),
     setCursorOpt: noop,
     setSelectedIds: noop,
-    openGuidedStudy: noop,
+    openQuestionTutor: () => calls.push('openQuestionTutor'),
+    openGuidedStudy: () => calls.push('openGuidedStudy'),
     pushCurrentToPracticeStack: noop,
     handleToggleFocus: asyncNoop,
     handleRubricGrade: asyncNoop,
@@ -429,6 +431,96 @@ describe('Docs vs Behavior Drift-Prevention Guard', () => {
     }
     for (const shortcut of ['r', 'Ctrl+Space', 'Ctrl+G', 'Ctrl+O', 'q', 'Ctrl+C']) {
       assert.ok(help.includes(shortcut), `cliHelpText() Shortcuts section missing "${shortcut}"`);
+    }
+  });
+
+  test('6. Review t (QuestionTutorModal) vs T (Guided Study) behavior stays separated across KEYBINDINGS.md, GUIDE.md & ASSISTANT-UX.md', () => {
+    // Runtime behavior: lowercase `t` opens QuestionTutorModal (non-exam only), NEVER Guided Study
+    const lowerReview = makeReviewCardCtx({ run: { id: 'run-1', mode: 'review', card: { id: 'c1', kind: 'open' }, index: 0, total: 3 } });
+    assert.equal(handleReviewCardKey('t', EMPTY_KEY, lowerReview.ctx), true);
+    assert.deepEqual(lowerReview.calls, ['openQuestionTutor']);
+
+    const lowerExam = makeReviewCardCtx({ run: { id: 'run-exam', mode: 'exam', card: { id: 'c1', kind: 'open' }, index: 0, total: 3 } });
+    assert.equal(handleReviewCardKey('t', EMPTY_KEY, lowerExam.ctx), true);
+    assert.deepEqual(lowerExam.calls, [], 'lowercase t must not open QuestionTutorModal or Guided Study during exam mode');
+
+    // Runtime behavior: uppercase `T` opens Guided Study, NEVER QuestionTutorModal
+    const upperReview = makeReviewCardCtx({ run: { id: 'run-1', mode: 'review', card: { id: 'c1', kind: 'open' }, index: 0, total: 3 } });
+    assert.equal(handleReviewCardKey('T', EMPTY_KEY, upperReview.ctx), true);
+    assert.deepEqual(upperReview.calls, ['openGuidedStudy']);
+
+    // KEYBINDINGS.md Review section separates `t` and `T`
+    const kbReview = extractH3Section(KEYBINDINGS_DOC, '### `r` Review', 'docs/KEYBINDINGS.md');
+    assert.equal(
+      /`t`\s*\/\s*`T`/.test(kbReview),
+      false,
+      'docs/KEYBINDINGS.md Review section must not conflate `t` / `T` into one action',
+    );
+    assert.match(kbReview, /`t`[^\n]*(?:Ask about this question|QuestionTutorModal)/);
+    assert.match(kbReview, /`T`[^\n]*Guided Study/);
+
+    // GUIDE.md §3.1 and §8 lookup table distinguish `t` vs `T` without stale `t（兼容 T）`
+    const guideLookupStart = GUIDE_DOC.indexOf('## 8.');
+    assert.notEqual(guideLookupStart, -1, 'Missing ## 8. lookup section in docs/GUIDE.md');
+    const guideLookup = GUIDE_DOC.slice(guideLookupStart);
+    assert.equal(
+      /`?t`?（兼容\s*`?T`?）/.test(guideLookup),
+      false,
+      'docs/GUIDE.md §8 must not claim stale `t（兼容 T）` conflation',
+    );
+    assert.equal(
+      GUIDE_DOC.includes('`t` 留给带学'),
+      false,
+      'docs/GUIDE.md §3.1 must not claim lowercase `t` is reserved for Guided Study',
+    );
+    assert.match(guideLookup, /`t`[^\n]*(?:围绕本题接着问|QuestionTutorModal)/);
+    assert.match(guideLookup, /`T`[^\n]*带学/);
+
+    // ASSISTANT-UX.md §4 also distinguishes `[t]` vs `[T]`
+    assert.equal(
+      /`?\[?t\]?`?（兼容\s*`?T`?）/.test(ASSISTANT_UX_DOC),
+      false,
+      'docs/ASSISTANT-UX.md must not claim stale `[t]（兼容 T）` conflation',
+    );
+    assert.match(ASSISTANT_UX_DOC, /`\[t\]`[^\n]*(?:围绕本题接着问|QuestionTutorModal)/);
+    assert.match(ASSISTANT_UX_DOC, /`\[T\]`[^\n]*带学/);
+  });
+
+  test('7. cliHelpText() & buildDoctorReport() stay synced with all TUI_OPENAI_PRESETS envKeys, codex CLI & runtime env vars', () => {
+    const presetEnvKeys = [...new Set(TUI_OPENAI_PRESETS.flatMap((preset) => preset.envKeys))];
+    assert.ok(presetEnvKeys.length >= 10, `Expected >= 10 provider envKeys from TUI_OPENAI_PRESETS, got ${presetEnvKeys.length}`);
+
+    const help = cliHelpText('1.0.0');
+    for (const envKey of presetEnvKeys) {
+      const report = buildDoctorReport({ env: { [envKey]: 'sk-test-1234' }, isTty: false });
+      assert.ok(
+        report.providers.envKeysPresent.includes(envKey),
+        `buildDoctorReport() must recognize preset envKey "${envKey}"`,
+      );
+      assert.equal(
+        JSON.stringify(report).includes('sk-test-1234'),
+        false,
+        `buildDoctorReport() must never leak secret value for "${envKey}"`,
+      );
+      assert.ok(
+        help.includes(envKey),
+        `cliHelpText() must document supported provider env var "${envKey}"`,
+      );
+    }
+
+    for (const token of [
+      'agy',
+      'codex',
+      'OPENAI_BASE_URL',
+      'OPENAI_API_BASE',
+      'OPENAI_MODEL',
+      'DSH_HOME',
+      'STUDYHUB_LIBRARY',
+      'STUDYHUB_TUI_ASCII',
+      'STUDYHUB_TUI_MOUSE',
+      'STUDYHUB_TUI_MOUSE_ALT',
+    ]) {
+      assert.ok(help.includes(token), `cliHelpText() missing supported CLI route or env var "${token}"`);
     }
   });
 });

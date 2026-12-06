@@ -1,5 +1,6 @@
 import type { PageId, StudySnapshot, ThemeId, UiLanguage } from './types/contracts.js';
 import { PAGE_REGISTRY } from './types/contracts.js';
+import { KNOWN_PROVIDER_ENV_KEYS, TUI_OPENAI_PRESETS } from './host/presets.js';
 import { probeTerminalCompatMatrix, type TerminalCompatMatrix } from './render/terminal-compat.js';
 import { selectCourseMetrics, selectStudySummary } from './selectors/study-metrics.js';
 
@@ -374,6 +375,20 @@ export function parseCliArgs(argv: readonly string[]): ParsedCliArgs {
 }
 
 export function cliHelpText(version = '1.0.0'): string {
+  const providerNames = TUI_OPENAI_PRESETS.map((p) => p.nameEn).join(', ');
+  const apiKeyLines: string[] = [];
+  for (const key of KNOWN_PROVIDER_ENV_KEYS) {
+    const last = apiKeyLines[apiKeyLines.length - 1];
+    if (last && last.length + key.length + 2 <= 74) {
+      apiKeyLines[apiKeyLines.length - 1] = `${last}, ${key}`;
+    } else {
+      apiKeyLines.push(key);
+    }
+  }
+  const formattedApiKeys = apiKeyLines.map((line, idx) =>
+    idx === 0 ? `  API keys:  ${line}` : `             ${line}`,
+  );
+
   return [
     `StudyHub TUI v${version} — Interactive Terminal Client for StudyHub`,
     '',
@@ -410,9 +425,17 @@ export function cliHelpText(version = '1.0.0'): string {
     '  -h, --help            Show this help message',
     '',
     'Models:',
-    '  Primary:   Local agy CLI (auto-detected on first run)',
-    '  Secondary: OpenAI-compatible APIs (DeepSeek, OpenAI, SiliconFlow, Zhipu, OpenRouter, Groq, Moonshot Kimi, OpenCode Go, Custom)',
-    '             Supports DEEPSEEK_API_KEY / OPENAI_API_KEY environment variables.',
+    '  Primary:   Local agy CLI / codex CLI (auto-detected on first run)',
+    `  Secondary: OpenAI-compatible APIs (${providerNames})`,
+    ...formattedApiKeys,
+    '  Overrides: OPENAI_BASE_URL (or OPENAI_API_BASE), OPENAI_MODEL',
+    '',
+    'Environment:',
+    '  DSH_HOME                  Override ~/.dsh config/state directory (tui.json)',
+    '  STUDYHUB_LIBRARY          Pin default study library directory (overridden by --root)',
+    '  STUDYHUB_TUI_ASCII=1|0    Force pure ASCII or Unicode borders/bars',
+    '  STUDYHUB_TUI_MOUSE=0      Disable SGR mouse support',
+    '  STUDYHUB_TUI_MOUSE_ALT=0  Allow plain left-click without Alt',
     '',
     'Shortcuts inside TUI:',
     '  1-9, 0, n, b, t, a, , Switch pages        r           Return to / resume review',
@@ -480,19 +503,6 @@ export interface DoctorReport {
     envKeysPresent: string[];
   };
 }
-
-const KNOWN_PROVIDER_ENV_KEYS = [
-  'DEEPSEEK_API_KEY',
-  'OPENAI_API_KEY',
-  'SILICONFLOW_API_KEY',
-  'ZHIPU_API_KEY',
-  'ZHIPUAI_API_KEY',
-  'GLM_API_KEY',
-  'OPENROUTER_API_KEY',
-  'GROQ_API_KEY',
-  'MOONSHOT_API_KEY',
-  'KIMI_API_KEY',
-] as const;
 
 const COLOR_LABELS: Record<0 | 1 | 2 | 3, string> = {
   0: 'none',
