@@ -138,7 +138,7 @@ function resetStore(language, overrides = {}) {
   });
 }
 
-function mountPanel({ host, width = 104, height = 30, slowNoticeMs = 2000 } = {}) {
+function mountPanel({ host, width = 104, height = 30, slowNoticeMs = 2000, copyStdout } = {}) {
   function PanelHost() {
     useKeyDispatcherBridge();
     return React.createElement(
@@ -151,6 +151,7 @@ function mountPanel({ host, width = 104, height = 30, slowNoticeMs = 2000 } = {}
         height,
         docked: true,
         slowNoticeMs,
+        ...(copyStdout ? { copyStdout } : {}),
         onClose: () => {},
       }),
     );
@@ -429,5 +430,63 @@ describe('AssistantPanel EN/ZH i18n behavioral parity (#2289)', () => {
 
     await submitCommand(hStream, '为什么会抖动？', 'zh');
     await hStream.waitFor((s) => s.includes('执行失败') && s.includes('（按 [P] 可复制提示词兜底）'));
+  });
+
+  test('EN: input header tiers stay untruncated at width 44 and 55, and non-TTY unbound [P] emits English copy-failure toast', async (t) => {
+    const host = { call: async () => ({ ok: true, value: {} }), getLibraryRoot: () => '' };
+
+    // 1) 120x36 SideNav dock width (frameW = 44, innerW = 40): no ellipsis truncation on input header
+    resetStore('en', {
+      page: 'library',
+      binding: null,
+      snapshot: { focus: { course: 'Operating Systems' }, courses: [], decks: [], sources: [], jobs: [] },
+    });
+    const h44 = mountPanel({ host, width: 44, height: 28, copyStdout: { isTTY: false } });
+    t.after(h44.cleanup);
+
+    const frame44 = await h44.waitFor((s) => s.includes('[i]Type [Tab]Tab [F]Full'));
+    const inputRow44 = frame44.split('\n').find((line) => line.includes('Ask / Command')) ?? '';
+    assert.ok(!inputRow44.includes('…'), `width=44 input header must not truncate:\n${inputRow44}`);
+    assert.doesNotMatch(frame44, HAN_RE, `width=44 EN frame must contain zero Han chars:\n${frame44}`);
+
+    // Focused input hint at width=44 fits without truncation
+    h44.write('i');
+    const focused44 = await h44.waitFor((s) => s.includes('Enter sends · Esc done'));
+    const focusedRow44 = focused44.split('\n').find((line) => line.includes('Ask / Command')) ?? '';
+    assert.ok(!focusedRow44.includes('…'), `width=44 focused input header must not truncate:\n${focusedRow44}`);
+    h44.write('\x1b');
+    await h44.waitFor((s) => s.includes('[i]Type [Tab]Tab [F]Full'));
+
+    // Non-TTY unbound [P] copy failure produces English warning toast (zero Han chars)
+    const toastPromise = new Promise((resolve, reject) => {
+      if (useTuiStore.getState().toasts.length > 0) return resolve(useTuiStore.getState().toasts.at(-1));
+      const timer = setTimeout(() => {
+        unsub();
+        reject(new Error('Timed out waiting for copy-failure toast'));
+      }, 2000);
+      const unsub = useTuiStore.subscribe((state) => {
+        if (state.toasts.length > 0) {
+          clearTimeout(timer);
+          unsub();
+          resolve(state.toasts.at(-1));
+        }
+      });
+    });
+    h44.write('P');
+    const toast = await toastPromise;
+    const toastMsg = toast?.text ?? '';
+    assert.ok(toastMsg.includes('Clipboard unavailable'), `Expected English copy failure toast, got: ${toastMsg}`);
+    assert.doesNotMatch(toastMsg, HAN_RE, `Copy failure toast in EN must contain zero Han chars: ${toastMsg}`);
+    h44.cleanup();
+
+    // 2) 120x36 Review focus dock width (frameW = 55, innerW = 51): keeps [c/C/y]Copy & [F]Full untruncated
+    resetStore('en', { page: 'review' });
+    const h55 = mountPanel({ host, width: 55, height: 28 });
+    t.after(h55.cleanup);
+
+    const frame55 = await h55.waitFor((s) => s.includes('[c/C/y]Copy [F]Full'));
+    const inputRow55 = frame55.split('\n').find((line) => line.includes('Ask / Command')) ?? '';
+    assert.ok(!inputRow55.includes('…'), `width=55 input header must not truncate:\n${inputRow55}`);
+    assert.doesNotMatch(frame55, HAN_RE, `width=55 EN frame must contain zero Han chars:\n${frame55}`);
   });
 });

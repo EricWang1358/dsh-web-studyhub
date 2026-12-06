@@ -92,6 +92,7 @@ import {
   assistantPanelCopy,
   formatAiErrorFallbackText,
   formatAssistantContextLine,
+  formatCopyFailureToast,
   formatDockFooterHints,
   formatEarlierTurnsFold,
   formatErrorWithHint,
@@ -460,7 +461,7 @@ export const AssistantPanel = memo(function AssistantPanel({
       });
       if (!mountedRef.current) return;
       if (!res.ok) {
-        notify(res.error || t(lang, '复制失败', 'Copy failed'), 'warning');
+        notify(formatCopyFailureToast(res.error, lang), 'warning');
         return;
       }
       if (res.method === 'osc52') {
@@ -1939,7 +1940,7 @@ export const AssistantPanel = memo(function AssistantPanel({
         {/* Shared Input Box BELOW Chips */}
         <SectionHeader
           title={tab === 'guided' && stage === 'retell' ? copy.inputHeaderRetell : copy.inputHeaderCommand}
-          meta={formatInputHeaderMeta({ lang, inputFocused, hasUndo: Boolean(lastUndo) })}
+          meta={formatInputHeaderMeta({ lang, inputFocused, hasUndo: Boolean(lastUndo), width: innerW })}
           width={innerW}
           ascii={asciiMode}
           focused={inputFocused}

@@ -263,13 +263,48 @@ export function formatGuidedHeaderMeta(opts: {
   return t(lang, '[p/n]阶段', '[p/n]Stage');
 }
 
-/** Input box section header right-aligned shortcut hints (symmetric EN/ZH). */
-export function formatInputHeaderMeta(opts: { lang: UiLanguage; inputFocused: boolean; hasUndo: boolean }): string {
-  const { lang, inputFocused, hasUndo } = opts;
-  if (inputFocused) return t(lang, 'Enter发送 · Esc退出输入', 'Enter sends · Esc stops editing');
+/** Input box section header right-aligned shortcut hints, tiered by `innerW` to avoid `SectionHeader` truncation. */
+export function formatInputHeaderMeta(opts: {
+  lang: UiLanguage;
+  inputFocused: boolean;
+  hasUndo: boolean;
+  width?: number;
+}): string {
+  const { lang, inputFocused, hasUndo, width } = opts;
+  if (inputFocused) {
+    if (width !== undefined && width < 47) {
+      return t(lang, 'Enter发送 · Esc退出输入', 'Enter sends · Esc done');
+    }
+    return t(lang, 'Enter发送 · Esc退出输入', 'Enter sends · Esc stops editing');
+  }
+  if (width !== undefined && width < 48) {
+    return hasUndo
+      ? t(lang, '[i]输入 [z]撤销 [F]全屏', '[i]Type [z]Undo [F]Full')
+      : t(lang, '[i]输入 [Tab]切页 [F]全屏', '[i]Type [Tab]Tab [F]Full');
+  }
+  if (width !== undefined && width < 52) {
+    return hasUndo
+      ? t(lang, '[i]输入 [z]撤销 [c/C/y]复制 [F]全屏', '[i]Type [z]Undo [c/C/y]Copy [F]Full')
+      : t(lang, '[i]输入 [Tab]切页 [c/C/y]复制 [F]全屏', '[i]Type [Tab] [c/C/y]Copy [F]Full');
+  }
   return hasUndo
     ? t(lang, '[i]输入 [z]撤销 [c/C/y]复制 [F]全屏', '[i]Type [z]Undo [c/C/y]Copy [F]Full')
     : t(lang, '[i]输入 [Tab]切页 [c/C/y]复制 [F]全屏', '[i]Type [Tab]Tab [c/C/y]Copy [F]Full');
+}
+
+/** Localize clipboard/file-fallback errors returned by `copyTextWithFallback` for EN mode. */
+export function formatCopyFailureToast(error: string | undefined, lang: UiLanguage): string {
+  const raw = (error ?? '').trim();
+  if (lang !== 'en') return raw || '复制失败';
+  if (!raw) return 'Copy failed';
+  if (raw === '没有可复制的内容') return 'Nothing to copy';
+  if (raw === '当前终端不支持剪贴板且未绑定学习库目录，无法落盘保存') {
+    return 'Clipboard unavailable and no study library bound to save file';
+  }
+  if (raw.startsWith('复制落盘失败：')) {
+    return `Failed to save copy: ${raw.slice('复制落盘失败：'.length)}`;
+  }
+  return raw;
 }
 
 /** Fold/expand notice line for turns from other cards. */
