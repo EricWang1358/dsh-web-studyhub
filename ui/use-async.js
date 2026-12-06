@@ -1,11 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
-import { errorMessage } from './i18n.js';
+import { errorMessage, ui } from './i18n.js';
+import { classifyTransportFailure, registerTransportErrorFormatter, TRANSPORT_ERROR_KEYS } from './transport-error.js';
 
 /* The busy / error / unmounted bookkeeping every action button used to write by hand.
    `run(kind, fn)` marks `kind` as working while `fn` runs, keeps one run per kind in flight, turns a failure into a
    readable message (uiMessage) and never reports to a component that has gone away. */
 
-const messageOf = errorMessage;
+/** Turn raw network/timeout failures into localized action-oriented copy; keep domain and user-cancel errors intact. */
+export function friendlyErrorMessage(failure) {
+  const kind = classifyTransportFailure(failure);
+  return kind ? ui(TRANSPORT_ERROR_KEYS[kind]) : errorMessage(failure);
+}
+
+registerTransportErrorFormatter(friendlyErrorMessage);
+
+const messageOf = friendlyErrorMessage;
 export { errorMessage };
 
 /**

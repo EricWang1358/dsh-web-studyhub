@@ -3,7 +3,7 @@ import { ui, uiFormat } from '../i18n.js';
 import { formatDateTime, formatList, joinMeta } from '../format.js';
 import { Badge, Button, ConfirmDialog, ErrorState, InlineMessage, PageHeader, SegmentedControl, TextInput, useToast } from '../components/index.js';
 import { useStudy } from '../study-context.jsx';
-import { useAsyncAction, useLiveEffect } from '../use-async.js';
+import { friendlyErrorMessage, useAsyncAction, useLiveEffect } from '../use-async.js';
 import Explain from './Explain.jsx';
 import PointTree from './PointTree.jsx';
 import { buildTree, countPoints, filterTree, skippedPages, unmatchedQuestions } from './model.js';
@@ -51,13 +51,17 @@ function Sections({ blueprint }) {
 /** The whole record of a list (`source.get`: the snapshot carries only its summary). A record never changes under its id, so it is read once. */
 export function useListRecord(call, id) {
   const [state, setState] = useState({ status: 'loading' });
+  const [ticket, setTicket] = useState(0);
+  const callRef = useRef(call);
+  callRef.current = call;
+  const retry = () => setTicket(value => value + 1);
   useLiveEffect(live => {
     setState({ status: 'loading' });
-    Promise.resolve().then(() => call('source.get', { id, limit: 1 })).then(
+    Promise.resolve().then(() => callRef.current('source.get', { id, limit: 1 })).then(
       record => { if (live()) setState(record?.blueprint ? { status: 'ready', record } : { status: 'error' }); },
-      error => { if (live()) setState({ status: 'error', error }); });
-  }, [id]);
-  return state;
+      error => { if (live()) setState({ status: 'error', error: friendlyErrorMessage(error) }); });
+  }, [id, ticket]);
+  return { ...state, retry };
 }
 
 /** The detail view: everything the summary knows at once (header, basis, counts, filter), the points and the leftovers when the record has been read. */
@@ -138,7 +142,7 @@ export function ExamPrepDetailView({ row, blueprint = null, failure = null, init
         {ui('没能读取考点关联题。')}
       </InlineMessage>}
       {actionError && <InlineMessage tone="error">{actionError}</InlineMessage>}
-      {failure ? <ErrorState title={ui('读不出这份考点清单')} error={failure.error || ui('记录里没有考点。')} />
+      {failure ? <ErrorState title={ui('读不出这份考点清单')} error={failure.error || ui('记录里没有考点。')} onRetry={failure.retry} />
         : !ready ? <div className="exam-prep-tree is-loading" role="status" aria-busy="true" aria-label={ui('正在读取考点')} />
           : roots.length ? <PointTree roots={roots} basis={basis} forceOpen={searching} onOpenSource={onOpenSource} label={ui('考点')}
             initialOpen={returning ? [returning.parentId, initialPoint] : undefined} initialPoint={initialPoint} pointScopes={pointScopes}

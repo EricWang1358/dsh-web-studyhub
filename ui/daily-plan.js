@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { localDate } from '../lib/board-model.js';
+import { friendlyErrorMessage } from './use-async.js';
 import { usePolling } from './use-polling.js';
 
 /** A queued source/flow reference must wait until its library has loaded. */
@@ -53,7 +54,7 @@ export function useDailyPlan({ call, root, visible, progressKey, onLaunch, onCha
               setError('');
             }
           } catch (failure) {
-            if (currentScope.current === scope && sequence.current === request && !flight.invalidated) setError(failure.message);
+            if (currentScope.current === scope && sequence.current === request && !flight.invalidated) setError(friendlyErrorMessage(failure));
           }
         } while (flight.invalidated && reading.current === flight && currentScope.current === scope);
       } finally {
@@ -93,7 +94,7 @@ export function useDailyPlan({ call, root, visible, progressKey, onLaunch, onCha
       await latest.current.onChanged?.();
       return true;
     } catch (failure) {
-      if (currentScope.current === scope && sequence.current === request) setError(failure.message);
+      if (currentScope.current === scope && sequence.current === request) setError(friendlyErrorMessage(failure));
       return false;
     } finally {
       if (pending.current === token) {

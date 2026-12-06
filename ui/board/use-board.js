@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { usePolling } from '../use-polling.js';
+import { friendlyErrorMessage } from '../use-async.js';
 import { createBoardStore } from './store.js';
 
 const BOARD_LIVE_PAGES = new Set(['board', 'dashboard', 'review']);
@@ -16,6 +17,7 @@ export function useBoard(call, visible, { initialBoard = null, onBoard } = {}) {
   const store = useMemo(() => createBoardStore((action, args) => latest.current.call(action, args), {
     initialBoard: initialRef.current,
     onBoard: (next) => latest.current.onBoard?.(next),
+    formatError: friendlyErrorMessage,
   }), []);
   const snapshot = useSyncExternalStore(store.subscribe, store.getState, store.getState);
   const active = Boolean(visible || snapshot.board?.timer);
