@@ -91,16 +91,10 @@ interface BackendContentSearchResponse {
  * Run `--doctor` diagnostics without loading React, Ink, or StudyRuntime.
  */
 export async function runDoctorFastPath(parsed: ParsedCliArgs, version = '1.0.0'): Promise<void> {
-  const [{ accessSync, constants, existsSync, statSync }, { homedir }, { delimiter, dirname, isAbsolute, join, resolve: resolvePath }, { fileURLToPath }] =
-    await Promise.all([import('node:fs'), import('node:os'), import('node:path'), import('node:url')]);
+  const [{ accessSync, constants, existsSync, statSync }, { delimiter, dirname, join, resolve: resolvePath }, { fileURLToPath }, { resolveDshHome }] =
+    await Promise.all([import('node:fs'), import('node:path'), import('node:url'), import('./host/dsh-home.js')]);
 
-  const home = homedir();
-  const dshOverride = typeof process.env.DSH_HOME === 'string' ? process.env.DSH_HOME.trim() : '';
-  const dshHome = dshOverride
-    ? isAbsolute(dshOverride)
-      ? resolvePath(dshOverride)
-      : resolvePath(home, dshOverride)
-    : join(home, '.dsh');
+  const dshHome = resolveDshHome();
   const tuiPrefsPath = join(dshHome, 'study', 'tui.json');
   const tuiPrefsExists = existsSync(tuiPrefsPath);
 

@@ -40,6 +40,7 @@ export {
   loadTuiPreferences,
   loadTuiPreferencesSafe,
   parseTuiPreferences,
+  resolveDshHome,
   resolveStudyHome,
   saveTuiPreferences,
   tuiPreferencesPath,

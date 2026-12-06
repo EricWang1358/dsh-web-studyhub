@@ -5,16 +5,9 @@ import { homedir as osHomedir } from 'node:os';
 import { isAbsolute, join, resolve, sep } from 'node:path';
 import { newerVersion, parseJsonObject } from '../../../../lib/atomic-json.js';
 import { preserveUnknownKeys } from '../../../../lib/contexts/system/preserve-unknown-keys.js';
+import { resolveDshHome } from '../../../../lib/runtime/dsh-home.js';
 import { libraryHeldBy } from '../../../../lib/runtime/workspace-library.js';
 import { defaultDesktopConfig, normalizeDesktopConfig } from '../../domain/config-policy.js';
-
-function resolveStudyHubHome(env, home) {
-  const override = typeof env.DSH_HOME === 'string' ? env.DSH_HOME.trim() : '';
-  if (override) {
-    return isAbsolute(override) ? resolve(override) : resolve(home, override);
-  }
-  return join(home, '.dsh');
-}
 
 function isInsidePath(childPath, parentPath) {
   const child = resolve(childPath);
@@ -234,7 +227,7 @@ export function createConfigStore({
   home = osHomedir(),
   documentsDir = join(home, 'Documents'),
 } = {}) {
-  const dshHome = resolveStudyHubHome(env, home);
+  const dshHome = resolveDshHome({ env, home });
   process.env.DSH_HOME = dshHome;
 
   const studyHome = join(dshHome, 'study');

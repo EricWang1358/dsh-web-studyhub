@@ -1,8 +1,9 @@
 import { access, readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { homedir as osHomedir } from 'node:os';
-import { isAbsolute, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { resolveDshHome } from '../../../../lib/runtime/dsh-home.js';
 import { parseSemver, selectRetrievalCandidate } from '../../domain/retrieval-policy.js';
 
 const RETRIEVAL_PKG_SEGMENTS = ['@ericwang1358', 'studyhub-retrieval'];
@@ -21,16 +22,7 @@ async function fileExists(targetPath) {
   }
 }
 
-/**
- * Resolve the DSH home directory (`DSH_HOME` when set, otherwise `~/.dsh`).
- */
-export function resolveDshHome({ env = process.env, home = osHomedir() } = {}) {
-  const override = typeof env.DSH_HOME === 'string' ? env.DSH_HOME.trim() : '';
-  if (override) {
-    return isAbsolute(override) ? resolve(override) : resolve(home, override);
-  }
-  return join(home, '.dsh');
-}
+export { resolveDshHome };
 
 /**
  * Resolve the Desktop-managed standalone retrieval directory (B).
