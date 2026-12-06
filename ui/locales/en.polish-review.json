@@ -181,5 +181,7 @@
   "带学对话要调用 AI 模型；参考答案和题目自带的提示不需要。": "Tutoring calls an AI model; the reference answer and the stored hint do not.",
   "回到这里，接着聊": "Come back here and carry on",
   "带学对话需要先配置模型；参考答案和题目自带的提示不需要。": "Tutoring needs a model set up first; the reference answer and the stored hint do not.",
-  "可以先看参考答案；对话前需要先配置模型。": "You can read the reference answer now; set up a model before talking."
+  "可以先看参考答案；对话前需要先配置模型。": "You can read the reference answer now; set up a model before talking.",
+  "围绕本题接着问：打开 / 收起题旁苏格拉底带学": "Ask about this question: toggle inline Socratic tutoring",
+  "重命名当前聚焦的资料": "Rename the focused source"
 }

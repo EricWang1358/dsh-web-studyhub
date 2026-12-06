@@ -149,6 +149,8 @@ After you reveal an explanation, **Ask a follow-up?** offers suggested questions
 
 Shortcuts work while the panel has focus and you are not typing in a text field.
 
+### Practice
+
 | Key | Action |
 | --- | --- |
 | 1–6 | Choose an option |
@@ -160,7 +162,8 @@ Shortcuts work while the panel has focus and you are not typing in a text field.
 | Space | Flip a card |
 | ← / → | Previous / next question (→ after you answer) |
 | H | Hint before you answer, explanation after |
-| T | Ask the background assistant for a plain-language explanation |
+| T | Open **Help me understand** pre-selected on **Explain simply** (does not call a model automatically) |
+| Shift+T | Toggle inline Socratic tutoring (**Ask about this question**, outside mock exams) |
 | G / B | Thumbs-up / thumbs-down |
 | A | Turn autopilot on or off |
 | K | Skip for now (move to the end of this round) |
@@ -169,13 +172,43 @@ Shortcuts work while the panel has focus and you are not typing in a text field.
 | O | Open the question's source page |
 | Alt+` | Switch focus between the question and the side-by-side source pane |
 | W | Mark unfamiliar terms |
-| V / Shift+V | Voice answer (flashcard, open, cloze) / voice question to **Help me understand** |
-| S | Resume the last round or start today's study, from any page |
+| V | Voice answer (flashcard, open, cloze) |
+| Shift+V | Voice question to **Help me understand** |
+
+### Mock exam
+
+| Key | Action |
+| --- | --- |
+| 1–9 / A–I | Choose an option in a written mock exam |
+| ← / → | Previous / next question |
+
+### Review book
+
+| Key | Action |
+| --- | --- |
+| ← / → | Previous / next knowledge point |
+| Esc | Close the slide-out contents or menu |
+
+### Reader and sources
+
+| Key | Action |
+| --- | --- |
+| P | While reading a source (text view): practise these pages |
+| [ / ] | While reading a chaptered source (text view): previous / next chapter |
+| Ctrl+F / ⌘F | While reading a source (text view): find in document (`Enter` / `Shift+Enter` next/previous match, `Alt+C` case sensitivity, `Esc` close) |
+| Alt+← | While reading a source (text view): return to the previous spot after a jump |
+| F2 | Sources list or reader heading: rename the focused source |
+
+### Global and sidebar
+
+| Key | Action |
+| --- | --- |
+| S | Resume the last round or start today's study, from any page (outside mock exams) |
 | Ctrl K / ⌘K / / | Find a feature (`/` when no text field is focused) |
-| Alt+Shift+A | Toggle study ambience soundscape |
-| P | While reading a source: practise these pages |
+| Alt+↑ / Alt+↓ | Sidebar: move the focused navigation item up / down |
+| Alt+Shift+A | Toggle study ambience soundscape & lighting |
 | ? | Show or hide the shortcut sheet |
-| Esc | Close a dialog |
+| Esc | Close a dialog or overlay, or exit unfamiliar-term marking |
 
 ## Data and privacy
 
