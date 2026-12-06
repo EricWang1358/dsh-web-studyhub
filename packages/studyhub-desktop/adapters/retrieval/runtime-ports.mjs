@@ -17,11 +17,11 @@ function cachedLoader(load) {
   }));
 }
 
-const loadDiscovery = cachedLoader(() => import('./discovery.mjs'));
-const loadInstaller = cachedLoader(() => import('./installer.mjs'));
-const loadMcpStdioClient = cachedLoader(() => import('./mcp-stdio-client.mjs'));
-const loadRetrievalIndex = cachedLoader(() => import('../../../../lib/retrieval-index.js'));
-const loadRetrievalSettings = cachedLoader(() => import('../../../../lib/retrieval-settings.js'));
+const loadDiscovery = cachedLoader(() => import('./discovery.mjs').then(({ discoverRetrieval }) => ({ discoverRetrieval })));
+const loadInstaller = cachedLoader(() => import('./installer.mjs').then(({ createRetrievalInstaller }) => ({ createRetrievalInstaller })));
+const loadMcpStdioClient = cachedLoader(() => import('./mcp-stdio-client.mjs').then(({ createMcpStdioClient }) => ({ createMcpStdioClient })));
+const loadRetrievalIndex = cachedLoader(() => import('../../../../lib/retrieval-index.js').then(({ withIndexLock }) => ({ withIndexLock })));
+const loadRetrievalSettings = cachedLoader(() => import('../../../../lib/retrieval-settings.js').then(({ readRetrievalSettings, saveRetrievalSettings }) => ({ readRetrievalSettings, saveRetrievalSettings })));
 
 let cachedCurrentVersion = null;
 let cachedSinceVersion = null;
