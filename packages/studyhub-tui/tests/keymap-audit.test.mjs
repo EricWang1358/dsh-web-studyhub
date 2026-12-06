@@ -15,12 +15,12 @@ const srcRoot = path.join(pkgRoot, 'src');
 
 const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'studyhub-keymap-audit-'));
 const outfile = path.join(outDir, 'bundle.mjs');
-
 await build({
   stdin: {
     contents: [
       `export { PAGE_REGISTRY } from './src/types/contracts.ts';`,
-      `export { GLOBAL_SINGLE_KEY_ROUTES, GLOBAL_PAGE_SHORTCUTS, resolveGlobalKeyRoute, resolveSystemKeyRoute } from './src/input/global-router.ts';`,
+      `export { GLOBAL_SINGLE_KEY_ROUTES, GLOBAL_PAGE_SHORTCUTS, GLOBAL_PAGE_LEAVE_KEYS, resolveGlobalKeyRoute, resolveSystemKeyRoute } from './src/input/global-router.ts';`,
+      `export { READER_READ_CLAIMED_KEYS, READER_ASK_VIEW_CLAIMED_KEYS, READER_TRANSLATE_VIEW_CLAIMED_KEYS } from './src/views/sources/document-reader-keys.ts';`,
       `export { globalShortcuts, featureShortcuts } from './src/shell/HelpOverlay.tsx';`,
       `export { DIGIT_KEYS } from './src/components/focus.ts';`,
       `export { pageStep, nextScrollOffset, scrollbarThumb } from './src/components/VirtualList.tsx';`,
@@ -84,8 +84,7 @@ function listPrimaryViews() {
 }
 
 function collectStringArrayBindings(sf) {
-  const bindings = new Map([['DIGIT_KEYS', [...Bundle.DIGIT_KEYS]]]);
-
+  const bindings = new Map([['DIGIT_KEYS', [...Bundle.DIGIT_KEYS]], ['GLOBAL_PAGE_LEAVE_KEYS', [...Bundle.GLOBAL_PAGE_LEAVE_KEYS]]]);
   function resolveArrayExpr(expr) {
     if (!expr) return [];
     if (ts.isAsExpression(expr) || ts.isParenthesizedExpression(expr) || ts.isTypeAssertionExpression(expr)) {
@@ -93,9 +92,10 @@ function collectStringArrayBindings(sf) {
     }
     if (ts.isCallExpression(expr)) {
       const callee = expr.expression.getText(sf);
-      if (callee === 'Object.freeze' && expr.arguments[0]) {
-        return resolveArrayExpr(expr.arguments[0]);
+      if (callee === 'getReaderClaimedKeys') {
+        return [...Bundle.READER_READ_CLAIMED_KEYS, ...Bundle.READER_ASK_VIEW_CLAIMED_KEYS, ...Bundle.READER_TRANSLATE_VIEW_CLAIMED_KEYS];
       }
+      if (callee === 'Object.freeze' && expr.arguments[0]) return resolveArrayExpr(expr.arguments[0]);
       if (callee === 'useMemo' && expr.arguments[0] && ts.isArrowFunction(expr.arguments[0])) {
         const body = expr.arguments[0].body;
         if (ts.isBlock(body)) {

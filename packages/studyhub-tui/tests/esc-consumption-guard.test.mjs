@@ -72,7 +72,7 @@ const REVIEWED_ESC_SITES = [
   'views/skeleton/SkeletonView.tsx',
   'views/tasks/TasksView.tsx',
   'views/wrongbook/WrongBookView.tsx',
-  'views/sources/DocumentReader.tsx',
+  'views/sources/document-reader-keys.ts',
   'views/review/RoundSummary.tsx',
   'views/review/NextStepFollowupBar.tsx',
   'views/settings/ModelsTab.tsx',
