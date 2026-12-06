@@ -12,12 +12,18 @@ import { StudyService } from '../lib/service.js';
 
 const readDoc = (relPath) => readFileSync(new URL(`../${relPath}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 
-function questionFieldsTableSection(markdown, heading) {
+function sectionOf(markdown, heading) {
   const start = markdown.indexOf(heading);
   assert.notEqual(start, -1, `missing heading: ${heading}`);
   const rest = markdown.slice(start + heading.length);
   const nextHeading = rest.search(/\n##+ /);
   return nextHeading === -1 ? rest : rest.slice(0, nextHeading);
+}
+
+function tableRow(section, rowPrefix) {
+  const line = section.split('\n').find((item) => item.startsWith(rowPrefix));
+  assert.ok(line, `missing table row starting with: ${rowPrefix}`);
+  return line;
 }
 
 test('behavioral: draft.import accepts title/course/mergeTargetId and leaves deck.folder untouched', async (t) => {
@@ -180,8 +186,8 @@ test('drift guard (2): all IMPORT_CARD_FIELDS and CARD_DIFFICULTIES are document
   const zh = readDoc('docs/json-import.zh-CN.md');
   assert.ok(libraryContracts.decks.length < 6000, `decks length ${libraryContracts.decks.length} >= 6000`);
 
-  const enTable = questionFieldsTableSection(en, '### Question fields');
-  const zhTable = questionFieldsTableSection(zh, '### 题目字段');
+  const enTable = sectionOf(en, '### Question fields');
+  const zhTable = sectionOf(zh, '### 题目字段');
   for (const field of IMPORT_CARD_FIELDS) {
     assert.ok(enTable.includes(`\`${field}\``), `docs/json-import.md Question fields table missing \`${field}\``);
     assert.ok(zhTable.includes(`\`${field}\``), `docs/json-import.zh-CN.md 题目字段表 missing \`${field}\``);
@@ -197,15 +203,21 @@ test('drift guard (2): all IMPORT_CARD_FIELDS and CARD_DIFFICULTIES are document
 test('drift guard (3): rubricCriteria applies to both open and task with keyPoints normalization and marks/rubric derivation', () => {
   const en = readDoc('docs/json-import.md');
   const zh = readDoc('docs/json-import.zh-CN.md');
-  const enTable = questionFieldsTableSection(en, '### Question fields');
-  const zhTable = questionFieldsTableSection(zh, '### 题目字段');
+  const enTable = sectionOf(en, '### Question fields');
+  const zhTable = sectionOf(zh, '### 题目字段');
+  const enCriteriaRow = tableRow(enTable, '| `rubricCriteria` |');
+  const zhCriteriaRow = tableRow(zhTable, '| `rubricCriteria` |');
 
   assert.match(libraryContracts.decks, /(?:open|task).*(?:both|open and task|open\/task).*rubricCriteria|both.*open.*task.*rubricCriteria/i);
   assert.match(libraryContracts.decks, /keyPoints/);
   assert.match(libraryContracts.decks, /auto-derived/i);
   assert.doesNotMatch(libraryContracts.decks, /task: rubric \(acceptance criteria\) and optional rubricCriteria/);
-  assert.match(enTable, /`open`[^|\n]*`task`[\s\S]*`rubricCriteria`[\s\S]*`keyPoints`[\s\S]*`marks`[\s\S]*`rubric`/i);
-  assert.match(zhTable, /`open`[^|\n]*`task`[\s\S]*`rubricCriteria`[\s\S]*`keyPoints`[\s\S]*`marks`[\s\S]*`rubric`/i);
+  for (const token of ['`open`', '`task`', '`keyPoints`', '`marks`', '`rubric`']) {
+    assert.ok(enCriteriaRow.includes(token), `en rubricCriteria row missing ${token}`);
+    assert.ok(zhCriteriaRow.includes(token), `zh rubricCriteria row missing ${token}`);
+  }
+  assert.match(enCriteriaRow, /auto-derived/i);
+  assert.match(zhCriteriaRow, /自动推导/);
   assert.doesNotMatch(en, /\(`task` also accepts optional `rubricCriteria`\)/);
   assert.doesNotMatch(zh, /（`task` 可选 `rubricCriteria`）/);
 });
@@ -213,21 +225,27 @@ test('drift guard (3): rubricCriteria applies to both open and task with keyPoin
 test('drift guard (4): bilingual docs document fence/LaTeX/truefalse normalization and consistent deck.import draft:true default', () => {
   const en = readDoc('docs/json-import.md');
   const zh = readDoc('docs/json-import.zh-CN.md');
-  const enTable = questionFieldsTableSection(en, '### Question fields');
-  const zhTable = questionFieldsTableSection(zh, '### 题目字段');
+  const enTable = sectionOf(en, '### Question fields');
+  const zhTable = sectionOf(zh, '### 题目字段');
+  const enEntryRow = tableRow(sectionOf(en, '## Choose where to import'), '| Main chat |');
+  const zhEntryRow = tableRow(sectionOf(zh, '## 选择导入入口'), '| 主对话 |');
+  const enMainChatSection = sectionOf(en, '## Import files from the main chat');
+  const zhMainChatSection = sectionOf(zh, '## 在主对话中导入文件');
 
   assert.match(en, /~~~[\s\S]*jsonc/i);
   assert.match(en, /LaTeX/i);
   assert.match(zh, /~~~[\s\S]*jsonc/i);
   assert.match(zh, /LaTeX/i);
 
-  assert.match(enTable, /`T`\/`F`[\s\S]*`yes`\/`no`[\s\S]*对\/错/);
-  assert.match(zhTable, /`T`\/`F`[\s\S]*`yes`\/`no`[\s\S]*对\/错/);
+  const enTfRow = tableRow(enTable, '| `options` | `truefalse` |');
+  const zhTfRow = tableRow(zhTable, '| `options` | `truefalse` |');
+  assert.match(enTfRow, /`T`\/`F`.*`yes`\/`no`.*对\/错/);
+  assert.match(zhTfRow, /`T`\/`F`.*`yes`\/`no`.*对\/错/);
 
-  assert.doesNotMatch(en, /Questions are \*\*published at once\*\*, not saved as a draft\./);
-  assert.doesNotMatch(zh, /题目\*\*直接发布\*\*，不经过草稿。/);
-  assert.doesNotMatch(en, /\| Main chat \|[^|\n]*\| Questions are published at once\./);
-  assert.doesNotMatch(zh, /\| 主对话 \|[^|\n]*\| 直接发布，见/);
-  assert.match(en, /`draft: true`/);
-  assert.match(zh, /`draft: true`/);
+  assert.match(enEntryRow, /By default[\s\S]*saved as a draft \(`draft: true`\)/i);
+  assert.match(zhEntryRow, /默认[\s\S]*存为草稿（`draft: true`）/);
+  assert.match(enMainChatSection, /By default[\s\S]*`draft: true`[\s\S]*saved as a draft/i);
+  assert.match(zhMainChatSection, /默认[\s\S]*`draft: true`[\s\S]*存为草稿/);
+  assert.doesNotMatch(enMainChatSection, /Questions are \*\*published at once\*\*, not saved as a draft\./);
+  assert.doesNotMatch(zhMainChatSection, /题目\*\*直接发布\*\*，不经过草稿。/);
 });

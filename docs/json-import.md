@@ -123,7 +123,7 @@ The original JSON of every question is also saved in a separate import source.
 - two questions in the deck share an objective or a prompt;
 - the hint repeats the answer;
 - the options break the rules above, or two options share an `id` or text;
-- an `open` question has no rubric (and no valid `rubricCriteria` to derive it from);
+- an `open` or `task` question has no rubric (and no valid `rubricCriteria` to derive it from);
 - `cloze` markers and answers do not match.
 
 The draft also warns when option lengths differ enough to give the answer away.
