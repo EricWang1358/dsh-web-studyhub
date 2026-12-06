@@ -8,6 +8,7 @@
    failure lines) and from the job list, and says it in the UI language.
    Pure; the components are ui/DraftShortfall.jsx. */
 import { ui, uiFormat } from './i18n.js';
+import { isActiveJob } from './job-visibility.js';
 import { JOB_STATUS } from '../lib/job-status.js';
 import { jobRunLine } from './coverage/run-job.js';
 
@@ -24,6 +25,7 @@ export {
 
 /** The label of the draft's action button while something works on it, so it says what is really happening. `cover: false`: the page already says the coverage once (the draft page). */
 export function draftWorkLabel(work, draft, percent, { cover = true } = {}) {
+  if (!work?.job || !isActiveJob(work.job)) return '';
   const { kind, job } = work;
   const saved = job.savedCount ?? draft?.cards?.length, total = job.requestedTotal ?? draft?.editorial?.requested;
   const progress = Number.isInteger(saved) && Number.isInteger(total) && total > 0;
