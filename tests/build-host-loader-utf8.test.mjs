@@ -251,6 +251,30 @@ test('DSH host build subtracts caller static closures, keeps workspace require.a
   const workspaceWaves = computeDepthWaves(outputs, workspaceName);
   assert.ok(workspaceWaves <= 6, `workspace dependency waves stayed <= 6 (got ${workspaceWaves})`);
 
+  // Regression guard (#2276): tiny pure helpers (resumableRunForStart/sameScope, gateTitle, runSummary)
+  // must stay decoupled from heavy UI chunks so esbuild does not re-introduce depth-6 shared chunks.
+  const chunkOfInput = suffix => [...outputs].find(([, record]) => Object.keys(record.inputs).includes(suffix))?.[0];
+  assert.equal(
+    chunkOfInput('ui/app/use-intents.js'),
+    workspaceName,
+    'ui/app/use-intents.js stays in the workspace chunk instead of splitting into a depth-6 shared chunk with LazyDialogs',
+  );
+  const coverageTopUpChunk = chunkOfInput('ui/coverage/CoverageTopUp.jsx');
+  const modelSetupGateChunk = chunkOfInput('ui/ModelSetupGate.jsx');
+  assert.ok(coverageTopUpChunk && modelSetupGateChunk, 'CoverageTopUp and ModelSetupGate chunks exist');
+  assert.equal(
+    staticImportsOf(outputs, coverageTopUpChunk).includes(modelSetupGateChunk),
+    false,
+    'CoverageTopUp chunk must not statically import ModelSetupGate chunk just for gateTitle',
+  );
+  const runPanelChunk = chunkOfInput('ui/coverage/RunPanel.jsx');
+  assert.ok(runPanelChunk, 'RunPanel chunk exists');
+  assert.equal(
+    workspaceClosure.has(runPanelChunk),
+    false,
+    'RunPanel must stay out of the workspace static closure when HomeActivity only reads runSummary',
+  );
+
   // Guardrail 1: no non-entry chunk may schedule a prerequisite chunk already in its own static closure
   // (checked across both inline require.async("./...") calls and chunk-local __dshC wave tables).
   const redundantCalls = [];

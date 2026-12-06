@@ -15,11 +15,13 @@ import { stylesheetCommentOpenings } from '../scripts/qa/css-tools.mjs';
 // Issue #2248 (2026-12-06): deferred the 6 non-landing views (Sources, Generate, Draft, Review, WrongBook, Settings) and 3 modal/inline-practice runners
 // (SourceReaderDialog, BookInlineRun, CompanionInlineRun): 2,920,141 -> 1,760,720 bytes (3,332,712 -> 2,058,245 shipped bytes, 177 -> 148 chunks, 7 waves
 // because esbuild splits shared DraftPart/use-drafts and use-intents chunks once Draft/Review become independent entry chunks).
+// Issue #2276 (2026-12-06): decoupled pure helpers (resumableRunForStart/sameScope, gateTitle, runSummary) from use-intents/ModelSetupGate/RunPanel:
+// 1,621,790 -> 1,617,380 bytes (1,804,660 -> 1,798,872 shipped bytes, 148 -> 147 chunks, back to 6 waves).
 const CEILING_BYTES = 1_900_000;
 // Final DSH modules include the loader registration and chunk-loading code added after esbuild.
-// 2,058,245 shipped bytes on 2026-12-06 (3,332,712 before #2248), with ~142,000 bytes for routine changes.
+// 1,798,872 shipped bytes on 2026-12-06 (2,058,245 after #2248; 3,332,712 before #2248), with headroom for routine changes.
 const MAX_SHIPPED_BYTES = 2_200_000;
-const MAX_WAVES = 7;
+const MAX_WAVES = 6;
 const ON_DEMAND = ['ui/Exam.jsx', 'ui/exam/ExamHub.jsx', 'ui/Board.jsx', 'ui/Dashboard.jsx', 'ui/book/BookPage.jsx', 'ui/outline/CourseOutline.jsx', 'ui/exam-prep/ExamPrep.jsx',
   'ui/LiveClass.jsx', 'ui/AudioDashboard.jsx', 'ui/BlogNotes.jsx', 'ui/Skeleton.jsx', 'ui/Workflows.jsx', 'ui/Graph.jsx', 'ui/tasks/TaskConsole.jsx',
   'ui/guided-study/GuidedStudyWorkbench.jsx',

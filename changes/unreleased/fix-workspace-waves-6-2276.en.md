@@ -1,0 +1,1 @@
+- **Opening the StudyHub workspace inside DSH stays within 6 sequential script-loading waves and loads slightly less first-screen JavaScript.** Shared start-confirmation, model-gate headline, and draft-run summary helpers no longer pull extra UI chunks into the initial static dependency chain. Not verified: full repository test suite and Windows host runtime.
