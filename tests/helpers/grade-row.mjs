@@ -6,6 +6,22 @@
 
 const CLEAR = 'rgba(0, 0, 0, 0)';
 
+/** Selector for each real interval token ("1 天", "4 days") rendered under a 0–5 flashcard grade once `review.reveal` populates `run.intervals` (#2196). */
+export const GRADE_INTERVAL_SELECTOR = '.grade .grade-gap__time';
+
+/**
+ * Wait until all `count` (6 by default) visible grade-interval tokens are rendered under the 0–5 flashcard grade buttons, proving `review.reveal` has
+ * returned and populated `run.intervals` (an optimistic flip renders only 3 pending `.grade-gap` notes and 0 `.grade-gap__time` tokens while in flight).
+ */
+export async function waitForGradeIntervals(page, { count = 6, timeoutMs = 15000 } = {}) {
+  await page.waitForFunction(
+    ([selector, expected]) => [...document.querySelectorAll(selector)]
+      .filter((node) => node.getClientRects().length > 0 && node.textContent.trim().length > 0).length === expected,
+    [GRADE_INTERVAL_SELECTOR, count],
+    { timeout: timeoutMs },
+  );
+}
+
 /**
  * What an engine without scroll-state container queries draws (WebKit, so Safari and a macOS WKWebView; Firefox; Chromium before 133): its
  * `@container scroll-state(…)` rules never apply and its `@supports not (container-type: scroll-state)` ones do. Chromium cannot switch the feature off,

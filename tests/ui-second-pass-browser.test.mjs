@@ -12,6 +12,7 @@ import { scrubProcessEnv } from '../scripts/qa/env.mjs';
 import { openPage, settleAnimations, startLateServer, until } from '../scripts/qa/layout-late.mjs';
 import { revealNavRow } from '../scripts/qa/nav-reveal.mjs';
 import { seedCourseBook } from './helpers/course-book-seed.mjs';
+import { GRADE_INTERVAL_SELECTOR, waitForGradeIntervals } from './helpers/grade-row.mjs';
 
 /* The second pass over the app's looks (2026-11-28), measured in the browser preview with the fake model: the sample course for the pages and a practice
    round, and a course with a review book for the follow-up under a question. One subtest per report; each says what a learner would see. */
@@ -363,9 +364,11 @@ test('the second UI pass: what a learner sees', { timeout: 900000 }, async (t) =
         await toFlashcard(page);
         await page.locator('[data-tour="review-question"]').focus();
         await page.keyboard.press('Space');
-        await page.locator('.grade .grade-gap').first().waitFor({ timeout: 15000 });
+        await waitForGradeIntervals(page, { timeoutMs: 15000 });
         await settleAnimations(page).catch(() => {});
         await pause(400);
+        assert.equal(await page.locator('.grade .grade-gap').count(), 6, `${width}: all six grade notes are present`);
+        assert.equal(await page.locator(GRADE_INTERVAL_SELECTOR).count(), 6, `${width}: all six interval tokens are rendered`);
         // Characters are grouped into lines by their vertical middle: the middle dot comes from another face and its box starts a little lower.
         const lonely = await page.evaluate(() => [...document.querySelectorAll('.grade .grade-gap')].map((note) => {
           const lines = [];

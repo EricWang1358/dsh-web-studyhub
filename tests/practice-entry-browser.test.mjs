@@ -11,7 +11,7 @@ import { launchChromium, skipMissingChromium } from '../scripts/qa/browser.mjs';
 import { scrubProcessEnv } from '../scripts/qa/env.mjs';
 import { until } from '../scripts/qa/layout-late.mjs';
 import { FULL_TOUR_ORDER } from '../ui/tour/steps.js';
-import { gradeRowPaint, withoutScrollState } from './helpers/grade-row.mjs';
+import { GRADE_INTERVAL_SELECTOR, gradeRowPaint, waitForGradeIntervals, withoutScrollState } from './helpers/grade-row.mjs';
 
 /* Entering a practice round, the way a learner does it (the sidebar's 回到题目), with the sample course and the fake model in the browser preview.
    #1678: the first flashcard sits where the later ones sit (pinned under the top bar), and once it is flipped the six 0–5 grade buttons are wholly on screen
@@ -28,22 +28,34 @@ import { gradeRowPaint, withoutScrollState } from './helpers/grade-row.mjs';
 
 const GRADES = 'button[aria-label*="分："]';
 
-/** The grade buttons and the question card, measured once two looks 150 ms apart agree (the flip and the grading row animate in). */
-async function settledGrades(page) {
+/** The grade buttons and the question card, measured once two looks 150 ms apart agree (the flip and the grading row animate in).
+ *  When `waitForIntervals` is true (non-short windows), waits for `review.reveal` to render all six real `.grade-gap__time` intervals before settling geometry (#2196). */
+async function settledGrades(page, { waitForIntervals = false } = {}) {
+  if (waitForIntervals) await waitForGradeIntervals(page, { timeoutMs: 20000 });
   let last = '';
   return until(async () => {
-    const now = await page.evaluate((selector) => {
+    const now = await page.evaluate(([selector, intervalSelector]) => {
       const grades = [...document.querySelectorAll(selector)].filter((button) => button.getClientRects().length);
+      const intervals = [...document.querySelectorAll(intervalSelector)].filter((node) => node.getClientRects().length && node.textContent.trim());
       const card = document.querySelector('[data-tour="review-question"]')?.getBoundingClientRect();
       const bar = document.querySelector('main > .topbar')?.getBoundingClientRect();
-      return JSON.stringify({ count: grades.length, vh: window.innerHeight, barBottom: Math.round(bar?.bottom ?? 0), cardTop: Math.round(card?.top ?? -1),
-        tops: grades.map((button) => Math.round(button.getBoundingClientRect().top)), bottoms: grades.map((button) => Math.round(button.getBoundingClientRect().bottom)) });
-    }, GRADES);
-    const settled = now === last && JSON.parse(now).count === 6;
+      return JSON.stringify({
+        count: grades.length,
+        intervals: intervals.length,
+        vh: window.innerHeight,
+        barBottom: Math.round(bar?.bottom ?? 0),
+        cardTop: Math.round(card?.top ?? -1),
+        tops: grades.map((button) => Math.round(button.getBoundingClientRect().top)),
+        bottoms: grades.map((button) => Math.round(button.getBoundingClientRect().bottom)),
+      });
+    }, [GRADES, GRADE_INTERVAL_SELECTOR]);
+    const parsed = JSON.parse(now);
+    const ready = parsed.count === 6 && (!waitForIntervals || parsed.intervals === 6);
+    const settled = now === last && ready;
     last = now;
     if (!settled) await new Promise((done) => setTimeout(done, 150));
-    return settled ? JSON.parse(now) : null;
-  }, 'six settled grade buttons', { timeoutMs: 20000 });
+    return settled ? parsed : null;
+  }, waitForIntervals ? 'six settled grade buttons with intervals' : 'six settled grade buttons', { timeoutMs: 20000 });
 }
 
 /** #1697: the row above the grade buttons (how many lines, how many items) and every "number unit" of the grade buttons' gaps (on how many lines). */
@@ -145,14 +157,48 @@ test('#1678: the first flashcard is pinned like the next ones and, flipped, show
   if (!env) return;
   for (const [width, height] of [[1440, 900], [1536, 730], [1280, 720]]) {
     const { context, page, errors } = await openPractice(env, { width, height });
+    const holdReveal = width === 1536 && height === 730;
+    const revealGate = holdReveal ? Promise.withResolvers() : null;
+    const isReveal = (request) => {
+      try { return request.url().endsWith('/api/call') && request.postDataJSON()?.action === 'review.reveal'; } catch { return false; }
+    };
+    let revealResponse = null;
     try {
       const tag = `${width}×${height}`;
       await page.getByRole('button', { name: /^回到题目/ }).first().click();
       await page.locator('[data-tour="review-question"]').waitFor({ timeout: 30000 });
       await page.mouse.move(width - 5, 5);
       const first = await settledCardTop(page);
-      await page.keyboard.press('Space');
-      const flipped = await settledGrades(page);
+      let flipped;
+      if (holdReveal) {
+        // #2196 regression guard: hold `review.reveal` past the 150 ms settle window so the optimistic flip renders only 3 pending `.grade-gap` notes (0 `.grade-gap__time`);
+        // `settledGrades(page, { waitForIntervals: true })` must stay pending until `review.reveal` returns all 6 real intervals.
+        await page.route('**/api/call', async (route) => {
+          if (isReveal(route.request())) await revealGate.promise;
+          await route.continue();
+        });
+        revealResponse = page.waitForResponse((response) => isReveal(response.request()), { timeout: 20000 });
+        void revealResponse.catch(() => {});
+        await page.keyboard.press('Space');
+        await settledGrades(page);
+        assert.equal(await page.locator('.grade .grade-gap').count(), 3, `${tag}: while review.reveal is held, only grades 0–2 show pending notes`);
+        assert.equal(await page.locator(GRADE_INTERVAL_SELECTOR).count(), 0, `${tag}: while review.reveal is held, no real interval tokens exist yet`);
+        let settledEarly = false;
+        const waitingForIntervals = settledGrades(page, { waitForIntervals: true }).then((result) => {
+          settledEarly = true;
+          return result;
+        });
+        void waitingForIntervals.catch(() => {});
+        await settledGrades(page);
+        assert.equal(settledEarly, false, `${tag}: settledGrades(waitForIntervals) must not resolve before review.reveal populates all 6 intervals`);
+        revealGate.resolve();
+        assert.ok((await revealResponse).ok(), `${tag}: held review.reveal succeeded`);
+        await page.unroute('**/api/call');
+        flipped = await waitingForIntervals;
+      } else {
+        await page.keyboard.press('Space');
+        flipped = await settledGrades(page, { waitForIntervals: true });
+      }
       // The first card's focus survives the flip, as the next cards' does: it is on the card, not on the front face that the flip hides.
       assert.equal(await page.evaluate(focusWhere), 'card', `${tag}: after the first flip the focus is still on the question card`);
       assert.ok(flipped.bottoms.every((bottom) => bottom <= flipped.vh), `${tag}: every grade button ends inside the window (${JSON.stringify(flipped)})`);
@@ -161,6 +207,7 @@ test('#1678: the first flashcard is pinned like the next ones and, flipped, show
       // At 100% these windows are not short (ui/use-short-view.js): the row keeps its full look, each button with its gap under the words.
       assert.equal(await page.locator('.grading--short').count(), 0, `${tag}: the full grade row, not the short window's one-line row`);
       assert.equal(await page.locator('.grade .grade-gap').count(), 6, `${tag}: every grade button says its gap under its words`);
+      assert.equal(await page.locator(GRADE_INTERVAL_SELECTOR).count(), 6, `${tag}: every grade button renders a real interval token`);
       // The card fits, so the row is not stuck: it paints nothing over the card's shadow, also where the engine has no scroll-state queries.
       await withoutScrollState(page);
       await assertRowPaint(page, tag, false);
@@ -172,7 +219,11 @@ test('#1678: the first flashcard is pinned like the next ones and, flipped, show
       const second = await settledCardTop(page);
       assert.ok(Math.abs(first.top - second.top) <= 2, `${tag}: the first card opens where the second one does (${first.top} vs ${second.top})`);
       assert.deepEqual(errors, [], `${tag}: no page errors`);
-    } finally { await context.close(); }
+    } finally {
+      revealGate?.resolve();
+      if (revealResponse) await revealResponse.then((response) => response.finished()).catch(() => {});
+      await context.close();
+    }
   }
 });
 
@@ -361,7 +412,9 @@ test('#1679: at 420 wide, 回到题目 from the drawer leaves the focus on the q
       await page.keyboard.press('Space');
       await page.locator(GRADES).first().waitFor({ timeout: 10000 });
       assert.equal(await page.locator('.nav-drawer[open]').count(), 0, `${how}: Space did not open the drawer`);
-      await settledGrades(page);
+      await settledGrades(page, { waitForIntervals: true });
+      assert.equal(await page.locator('.grade .grade-gap').count(), 6, `420 ${how}: every grade button says its gap under its words`);
+      assert.equal(await page.locator(GRADE_INTERVAL_SELECTOR).count(), 6, `420 ${how}: every grade button renders a real interval token`);
       assertGradingLayout(await gradingLayout(page), `420 ${how}`);
 
       // Esc closes the drawer and puts the focus back on the button that opened it.
