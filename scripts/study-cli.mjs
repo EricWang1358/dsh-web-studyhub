@@ -10,7 +10,7 @@ import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { StudyService } from '../lib/service.js';
-import { assistantArgsRefusal, assistantRefusal } from '../lib/assistant-boundary.js';
+import { assistantRefusal, checkAssistantBoundary, scopeAssistantArgs } from '../lib/assistant-boundary.js';
 import { VOICE_PACK_BANTER, VOICE_PACK_MAX_LIMIT, VOICE_PACK_MODES } from '../lib/contexts/study/voice-handoff.js';
 import { writeRefreshSignal } from '../lib/runtime/library-watch.js';
 import { expandHomePath } from '../lib/runtime/dsh-home.js';
@@ -111,8 +111,12 @@ function resolveUserPath(rawPath, baseCwd, getHome = homedir) {
   return isAbsolute(expanded) ? resolve(expanded) : resolve(baseCwd, expanded);
 }
 
+function resolveBaseCwd(cwd, getHome = homedir) {
+  return typeof cwd === 'string' && cwd.trim() ? resolveUserPath(cwd, process.cwd(), getHome) : process.cwd();
+}
+
 export async function resolveLibraryRoot({ root, cwd, env = process.env, getHome = homedir } = {}) {
-  const baseCwd = typeof cwd === 'string' && cwd.trim() ? resolveUserPath(cwd, process.cwd(), getHome) : process.cwd();
+  const baseCwd = resolveBaseCwd(cwd, getHome);
   if (typeof root === 'string' && root.trim()) {
     return libraryHeldBy(resolveUserPath(root, baseCwd, getHome));
   }
@@ -249,7 +253,8 @@ async function main() {
     process.exit(flags.help ? 0 : 1);
   }
 
-  const root = await resolveLibraryRoot({ root: flags.root, cwd: flags.cwd });
+  const baseCwd = resolveBaseCwd(flags.cwd);
+  const root = await resolveLibraryRoot({ root: flags.root, cwd: baseCwd });
   if (command === 'root') {
     console.log(JSON.stringify({ root }));
     return;
@@ -268,6 +273,8 @@ async function main() {
   } else if (command === 'call') {
     action = positionals[1];
     if (!action) throw new Error('Missing <action> name');
+    const actionRefusal = assistantRefusal(action);
+    if (actionRefusal) throw new Error(actionRefusal);
     payload = await readPayload(positionals[2], flags);
   } else {
     throw Object.assign(new Error(`Unknown command: ${command}\n\n${usage()}`), { raw: true });
@@ -276,8 +283,9 @@ async function main() {
   // The voice study pack says how the recap gets back, which differs on the desktop (no main chat): the shipped CLI asks for that one.
   if (action === 'study.voicePack' && payload.host === undefined && await shipsWithDesktop()) payload = { ...payload, host: 'desktop' };
 
-  const refusal = assistantRefusal(action) || assistantArgsRefusal(action, payload);
+  const refusal = await checkAssistantBoundary(action, payload, { root });
   if (refusal) throw new Error(refusal);
+  const scopedPayload = await scopeAssistantArgs(action, payload, { cwd: baseCwd, startFolder: baseCwd });
 
   const language = flags.lang === 'en' ? 'en' : 'zh';
   const service = new StudyService(root, { language });
@@ -285,7 +293,7 @@ async function main() {
   disposingActive = false;
   try {
     await runWithService(service, async () => {
-      const result = await service.call(action, payload);
+      const result = await service.call(action, scopedPayload);
       const outPath = typeof flags.out === 'string' && flags.out.trim() ? flags.out.trim() : '';
       const rawField = typeof flags.raw === 'string' && flags.raw.trim() ? flags.raw.trim() : '';
 
