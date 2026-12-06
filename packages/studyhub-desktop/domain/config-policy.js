@@ -1,5 +1,7 @@
 // @ts-check
+import { AGY_EFFORT_LEVELS } from './agy-protocol.js';
 import { DEFAULT_AGY_PREWARM, patchAgyPrewarm, withAgyPrewarm } from './agy-warm-policy.js';
+import { CODEX_EFFORT_LEVELS } from './codex-protocol.js';
 import { isOpenCodeGoBaseUrl, OPENCODE_GO_PRESET } from './opencode-policy.js';
 import { preserveUnknownDesktopKeys } from './preserve-unknown-keys.js';
 import { keyLast4 } from './redact.js';
@@ -51,9 +53,29 @@ export const CLI_CONCURRENCY_CAP = Object.freeze({
   maxConcurrency: 2,
 });
 
+const CLI_DEFAULT_OPTION = Object.freeze({ value: '', tier: 'cliDefault' });
+/** @type {Readonly<Record<string, string>>} */
+const CLI_EFFORT_TIERS = Object.freeze({ low: 'low', medium: 'medium', high: 'high', xhigh: 'extraHigh', max: 'highest' });
+/** @param {readonly string[]} levels */
+const cliEffortList = (levels) => Object.freeze([CLI_DEFAULT_OPTION, ...levels.map((value) => Object.freeze({ value, tier: CLI_EFFORT_TIERS[value] || '' }))]);
+/** CLI effort options offered in Desktop settings, derived from each protocol's supported levels. */
+export const CLI_EFFORT_OPTIONS = Object.freeze({ agy: cliEffortList(AGY_EFFORT_LEVELS), codex: cliEffortList(CODEX_EFFORT_LEVELS) });
+
+/**
+ * Return CLI effort options for a provider, preserving any unrecognized persisted effort so the selector never blanks.
+ * @param {string} providerId
+ * @param {string} [current]
+ * @returns {Array<{ value: string, tier: string }>}
+ */
+export function cliEffortOptionsFor(providerId, current = '') {
+  const base = providerId === 'agy' ? CLI_EFFORT_OPTIONS.agy : providerId === 'codex' ? CLI_EFFORT_OPTIONS.codex : [CLI_DEFAULT_OPTION];
+  const value = typeof current === 'string' ? current : '';
+  return value && !base.some((item) => item.value === value) ? [...base, { value, tier: '' }] : [...base];
+}
+
 const VALID_MODES = new Set(['openai', 'agy', 'codex']);
-const VALID_AGY_EFFORTS = new Set(['', 'low', 'medium', 'high', 'xhigh', 'max']);
-const VALID_CODEX_EFFORTS = new Set(['', 'low', 'medium', 'high', 'xhigh']);
+const VALID_AGY_EFFORTS = new Set(['', ...AGY_EFFORT_LEVELS]);
+const VALID_CODEX_EFFORTS = new Set(['', ...CODEX_EFFORT_LEVELS]);
 const VALID_API_KEY_RE = /^[\x21-\x7e]{1,512}$/;
 
 /**
@@ -296,17 +318,11 @@ function mergeOpenAiPatch(current, patch) {
  */
 function mergeCliPatch(current, patch, validEfforts) {
   const next = { ...current };
-  if (patch.executablePath !== undefined) {
-    next.executablePath = trimText(patch.executablePath);
-  }
-  if (patch.model !== undefined) {
-    next.model = trimText(patch.model);
-  }
+  if (patch.executablePath !== undefined) next.executablePath = trimText(patch.executablePath);
+  if (patch.model !== undefined) next.model = trimText(patch.model);
   if (patch.effort !== undefined) {
     const effort = trimText(patch.effort);
-    if (!validEfforts.has(effort)) {
-      throw configError('invalid-effort', '思考强度设置无效');
-    }
+    if (!validEfforts.has(effort)) throw configError('invalid-effort', '思考强度设置无效');
     next.effort = effort;
   }
   return next;

@@ -1,16 +1,19 @@
 import React, { useState } from 'react';
+import { cliEffortOptionsFor } from '../../packages/studyhub-desktop/domain/config-policy.js';
 import { ui, uiFormat } from '../i18n.js';
 import { Badge, Button, CopyErrorDiagnostics, Field, Hint, InlineMessage, ProviderCard, SegmentedControl, Select, TextArea, TextInput } from '../components/index.js';
 import { CliRefreshFeedback, CliScanFeedback, QuietCliStrip, ScanningCliCard, cliActivateLabel } from './cli-scan-feedback.jsx';
 import AgyPrewarmField from './AgyPrewarmField.jsx';
 import { cliDraftOf, cliDraftState } from './cli-draft.js';
 
-const EFFORT_OPTIONS = Object.freeze([
-  { value: '', label: 'CLI 默认' },
-  { value: 'low', label: '低（更快）' },
-  { value: 'medium', label: '中（均衡）' },
-  { value: 'high', label: '高（更深入）' },
-]);
+const CLI_EFFORT_LABELS = Object.freeze({
+  cliDefault: 'CLI 默认', low: '低（更快）', medium: '中（均衡）', high: '高（更深入）', extraHigh: '极高', highest: '最高',
+});
+
+export function cliEffortOptions(providerId, current = '') {
+  return cliEffortOptionsFor(providerId, current)
+    .map(({ value, tier }) => ({ value, label: tier && Object.hasOwn(CLI_EFFORT_LABELS, tier) ? ui(CLI_EFFORT_LABELS[tier]) : value }));
+}
 
 const STATUS_BADGE = Object.freeze({
   ready: { tone: 'success', text: '本机已就绪' },
@@ -96,7 +99,7 @@ function CliControls({ provider, draft, setDraft, locked }) {
       <Field label={ui('推理强度（可选）')} width="full"
         hint={ui('档位越高思考越深，速度越慢、耗额度也越多；日常用 CLI 默认即可。')}>
         <Select value={draft.effort} disabled={locked}
-          options={EFFORT_OPTIONS.map((item) => ({ value: item.value, label: ui(item.label) }))}
+          options={cliEffortOptions(provider.id, draft.effort)}
           onChange={(value) => setDraft({ ...draft, effort: value })} />
       </Field>
       {provider.id === 'agy' && <AgyPrewarmField value={draft.prewarm} disabled={locked} onChange={(prewarm) => setDraft({ ...draft, prewarm })} />}
