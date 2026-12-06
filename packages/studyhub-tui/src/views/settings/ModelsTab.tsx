@@ -23,6 +23,7 @@ import { padDisplay, truncateDisplay } from '../../render/cjk.js';
 import { OpenAiModelPicker } from './OpenAiModelPicker.js';
 import { configSaveBlockedMessage, describeConfigProblem, resolveConfigProblem } from './config-problem.js';
 import {
+  buildClearOpenAiKeyPatch,
   buildCliConfigPatch,
   buildCliModelOptions,
   buildModelRoutes,
@@ -31,10 +32,13 @@ import {
   buildTestConnectionDraft,
   cycleOption,
   extractSyncedConfig,
+  openAiKeyClearMessage,
   reconcileConfigDraftSync,
   resolveCurrentRouteValue,
   resolveInitialOpenAiDraft,
   resolveInitialRouteIndex,
+  resolveOpenAiKeyClearAction,
+  resolveOpenAiProviderId,
   resolvePresetOpenAiDraft,
   shouldShowCodexRoute,
   type CliProviderKind,
@@ -148,11 +152,19 @@ export const ModelsTab: React.FC<ModelsTabProps> = memo(function ModelsTab({
   const [testStatus, setTestStatus] = useState<TestStatus | null>(null);
 
   const mountedRef = useRef(true);
+  const savingRef = useRef(false);
   useEffect(() => {
     mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
+    return () => { mountedRef.current = false; };
+  }, []);
+
+  const runSaving = useCallback(async <T,>(fn: () => Promise<T>): Promise<T | undefined> => {
+    if (savingRef.current) return undefined;
+    savingRef.current = true;
+    setSaving(true);
+    try { return await fn(); }
+    catch { return undefined; }
+    finally { savingRef.current = false; if (mountedRef.current) setSaving(false); }
   }, []);
 
   useEffect(() => {
@@ -203,21 +215,21 @@ export const ModelsTab: React.FC<ModelsTabProps> = memo(function ModelsTab({
 
   const handleActivateCli = useCallback(
     async (kind: CliProviderKind, chosenModel?: string) => {
-      if (saving) return;
+      if (savingRef.current || saving) return;
       if (configProblem) { notify(configSaveBlockedMessage(configProblem, lang), 'warning'); return; }
       const isAgy = kind === 'agy';
       const targetModel = (chosenModel !== undefined ? chosenModel : isAgy ? agyModel : codexModel).trim();
       const targetEffort = isAgy ? agyEffort : codexEffort;
       const provider = isAgy ? agyProvider : codexProvider;
-      setSaving(true);
-      const res = await tryAction<TuiConfigSnapshot>(
-        host,
-        'desktop.config.save',
-        buildCliConfigPatch(kind, { model: targetModel, effort: targetEffort }, provider, config),
-      );
-      await onRefreshConfig();
-      if (!mountedRef.current) return;
-      setSaving(false);
+      const res = await runSaving(async () => {
+        const saved = await tryAction<TuiConfigSnapshot>(
+          host, 'desktop.config.save',
+          buildCliConfigPatch(kind, { model: targetModel, effort: targetEffort }, provider, config),
+        );
+        await onRefreshConfig();
+        return saved;
+      });
+      if (!res || !mountedRef.current) return;
       if (!res.ok) {
         notify(res.error?.message || t(lang, `保存 ${kind} 配置失败`, `Failed to save ${kind} config`), 'error');
         return;
@@ -226,44 +238,65 @@ export const ModelsTab: React.FC<ModelsTabProps> = memo(function ModelsTab({
       else setCodexModel(targetModel);
       notify(t(lang, `已启用 ${kind} CLI (${targetModel || 'default'})`, `Activated ${kind} CLI (${targetModel || 'default'})`), 'success');
     },
-    [agyEffort, agyModel, agyProvider, codexEffort, codexModel, codexProvider, config, configProblem, host, lang, notify, onRefreshConfig, saving],
+    [agyEffort, agyModel, agyProvider, codexEffort, codexModel, codexProvider, config, configProblem, host, lang, notify, onRefreshConfig, runSaving, saving],
   );
 
   const handleSaveOpenAi = useCallback(async () => {
-    if (saving) return;
+    if (savingRef.current || saving) return;
     if (configProblem) { notify(configSaveBlockedMessage(configProblem, lang), 'warning'); return; }
-    setSaving(true);
+    const resolvedProviderId = resolveOpenAiProviderId(openaiBaseUrl, openaiPresetId);
     const patch: Record<string, unknown> = {
       mode: 'openai',
       openai: {
-        providerId: openaiPresetId,
+        providerId: resolvedProviderId,
         baseUrl: openaiBaseUrl.trim(),
         model: openaiModel.trim(),
         ...(openaiApiKey.trim() ? { apiKey: openaiApiKey.trim() } : {}),
       },
       reasoningEffort: openaiEffort,
     };
-    const res = await tryAction<TuiConfigSnapshot>(host, 'desktop.config.save', patch);
-    if (res.ok) {
-      setPreferences({ lastOpenAiPreset: openaiPresetId });
-      const dshHome = (host as { dshHome?: string }).dshHome;
-      const prefSave = saveTuiPreferences(
-        { lastOpenAiPreset: openaiPresetId },
-        dshHome ? { env: { DSH_HOME: dshHome } } : undefined,
-      ).then(() => undefined, () => undefined);
-      onPreferencesSave?.(prefSave);
-      await prefSave;
-    }
-    await onRefreshConfig();
-    if (!mountedRef.current) return;
-    setSaving(false);
-    if (!res.ok) {
-      notify(res.error?.message || t(lang, '保存 OpenAI 配置失败', 'Failed to save OpenAI config'), 'error');
-      return;
-    }
+    const res = await runSaving(async () => {
+      const saved = await tryAction<TuiConfigSnapshot>(host, 'desktop.config.save', patch);
+      if (saved.ok) {
+        if (resolvedProviderId !== openaiPresetId) {
+          const nextIdx = routes.findIndex((r) => r.route.kind === 'preset' && r.route.presetId === resolvedProviderId);
+          if (nextIdx >= 0) setRouteIdx(nextIdx);
+        }
+        setPreferences({ lastOpenAiPreset: resolvedProviderId });
+        const dshHome = (host as { dshHome?: string }).dshHome;
+        const prefSave = saveTuiPreferences(
+          { lastOpenAiPreset: resolvedProviderId },
+          dshHome ? { env: { DSH_HOME: dshHome } } : undefined,
+        ).then(() => undefined, () => undefined);
+        onPreferencesSave?.(prefSave);
+        await prefSave;
+      }
+      await onRefreshConfig();
+      return saved;
+    });
+    if (!res || !mountedRef.current) return;
+    if (!res.ok) { notify(res.error?.message || t(lang, '保存 OpenAI 配置失败', 'Failed to save OpenAI config'), 'error'); return; }
     setOpenaiApiKey('');
-    notify(t(lang, `已切换到 ${openaiPresetId} · ${openaiModel}`, `Saved OpenAI (${openaiPresetId} · ${openaiModel})`), 'success');
-  }, [configProblem, host, lang, notify, onPreferencesSave, onRefreshConfig, openaiApiKey, openaiBaseUrl, openaiEffort, openaiModel, openaiPresetId, saving, setPreferences]);
+    notify(t(lang, `已切换到 ${resolvedProviderId} · ${openaiModel}`, `Saved OpenAI (${resolvedProviderId} · ${openaiModel})`), 'success');
+  }, [configProblem, host, lang, notify, onPreferencesSave, onRefreshConfig, openaiApiKey, openaiBaseUrl, openaiEffort, openaiModel, openaiPresetId, routes, runSaving, saving, setPreferences]);
+
+  const handleClearOpenAiKey = useCallback(async () => {
+    if (savingRef.current || saving) return;
+    const action = resolveOpenAiKeyClearAction({ config, envDetection, openaiBaseUrl, openaiApiKey });
+    if (action.kind === 'noop') return;
+    if (action.kind === 'clear-staged') { setOpenaiApiKey(''); setTestStatus(null); notify(openAiKeyClearMessage('cleared-staged', lang), 'info'); return; }
+    if (action.kind === 'env-managed') { notify(openAiKeyClearMessage('env-managed', lang, action.envKey), 'warning'); return; }
+    if (configProblem) { notify(configSaveBlockedMessage(configProblem, lang), 'warning'); return; }
+    const res = await runSaving(async () => {
+      const saved = await tryAction<TuiConfigSnapshot>(host, 'desktop.config.save', buildClearOpenAiKeyPatch());
+      await onRefreshConfig();
+      return saved;
+    });
+    if (!res || !mountedRef.current) return;
+    if (!res.ok) { notify(openAiKeyClearMessage('save-failed', lang, res.error?.message), 'error'); return; }
+    setTestStatus(null);
+    notify(openAiKeyClearMessage('cleared-saved', lang), 'success');
+  }, [config, configProblem, envDetection, host, lang, notify, onRefreshConfig, openaiApiKey, openaiBaseUrl, runSaving, saving]);
 
   const handleTestConnection = useCallback(async () => {
     if (testing) return;
@@ -305,7 +338,7 @@ export const ModelsTab: React.FC<ModelsTabProps> = memo(function ModelsTab({
     if (pane === 'routes') return ['s', 't', 'j', 'k', 'h', 'l'];
     if (activeRoute.kind === 'agy') return ['s', 't', 'j', 'k', 'h', 'l', 'a', 'e'];
     if (activeRoute.kind === 'codex') return ['s', 't', 'j', 'k', 'h', 'l', 'a', 'e', 'm'];
-    return ['s', 't', 'j', 'k', 'h', 'l', 'm'];
+    return ['s', 't', 'j', 'k', 'h', 'l', 'm', 'x'];
   }, [activeRoute.kind, pane]);
 
   useKeyScope({
@@ -380,6 +413,7 @@ export const ModelsTab: React.FC<ModelsTabProps> = memo(function ModelsTab({
       }
 
       // OpenAI preset form
+      if (plain && input === 'x') { void handleClearOpenAiKey(); return true; }
       if (plain && input === 'm') {
         setOpenaiFieldIdx(2);
         setCatalogOpen(true);
@@ -642,18 +676,9 @@ export const ModelsTab: React.FC<ModelsTabProps> = memo(function ModelsTab({
 
           // OpenAI Compatible Preset Panel
           const compactForm = size.height < 14;
-          const { savedSamePreset, ell, sepDash, fields } = buildOpenAiFormModel({
-            config,
-            envDetection,
-            openaiPresetId,
-            openaiBaseUrl,
-            openaiApiKey,
-            openaiModel,
-            openaiEffort,
-            saving,
-            selectedPreset,
-            lang,
-            asciiMode,
+          const { savedSamePreset, canClearKey, ell, sepDash, fields } = buildOpenAiFormModel({
+            config, envDetection, openaiPresetId, openaiBaseUrl, openaiApiKey,
+            openaiModel, openaiEffort, saving, selectedPreset, lang, asciiMode,
           });
 
           return (
@@ -748,6 +773,7 @@ export const ModelsTab: React.FC<ModelsTabProps> = memo(function ModelsTab({
 
               <Box flexDirection="row" flexWrap="wrap" columnGap={2} marginTop={compactForm ? 0 : 1}>
                 <Text color={theme.accent}>{`[m] ${t(lang, '拉取模型', 'Fetch Models')}`}</Text>
+                {canClearKey ? <Text color={theme.accent}>{`[x] ${t(lang, '清除密钥', 'Clear Key')}`}</Text> : null}
                 <Text color={theme.accent}>{`[Enter] ${t(lang, '编辑/保存', 'Edit/Save')}`}</Text>
                 <Text color={theme.accent}>{`[t] ${t(lang, '测试连接', 'Test Connection')}`}</Text>
                 <Text color={theme.accent}>{`[Tab] ${t(lang, '返回列表', 'Back to Routes')}`}</Text>

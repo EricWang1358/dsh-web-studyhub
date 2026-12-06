@@ -4,6 +4,7 @@ import { t } from '../../state/store.js';
 import {
   TUI_OPENAI_PRESETS,
   findPreset,
+  matchPresetByBaseUrl,
   normalizeBaseUrlText,
   type TuiOpenAiPreset,
 } from '../../host/presets.js';
@@ -58,6 +59,85 @@ export interface OpenAiFormField {
   label: string;
   value: string;
   field?: 'baseUrl' | 'apiKey' | 'model';
+}
+
+export type OpenAiKeyClearAction =
+  | { kind: 'clear-staged' }
+  | { kind: 'clear-saved' }
+  | { kind: 'env-managed'; envKey: string }
+  | { kind: 'noop' };
+
+export type OpenAiKeyClearOutcome = 'cleared-staged' | 'cleared-saved' | 'env-managed' | 'save-failed';
+
+/**
+ * Derive the persisted OpenAI `providerId` from the live Base URL (matching Desktop
+ * `DesktopOpenAiForm.jsx` + `config-policy.js`), falling back to the selected preset only
+ * when Base URL is empty.
+ */
+export function resolveOpenAiProviderId(baseUrl: string, fallbackPresetId: string): string {
+  const normalized = normalizeBaseUrlText(baseUrl);
+  if (normalized) return matchPresetByBaseUrl(normalized)?.id ?? 'custom';
+  return fallbackPresetId || 'custom';
+}
+
+/**
+ * Resolve what pressing `[x]` on the OpenAI form does:
+ * 1) Discard an unsaved staged draft first without touching `desktop.json` ([C18]).
+ * 2) Clear a persisted key for the matching endpoint when not coming from an env var.
+ * 3) Refuse to clear an env-managed key and identify its env var name.
+ * 4) No-op when no key applies to the current endpoint.
+ */
+export function resolveOpenAiKeyClearAction(params: {
+  config: TuiConfigSnapshot | null;
+  envDetection: TuiConfigSnapshot['envDetection'];
+  openaiBaseUrl: string;
+  openaiApiKey: string;
+}): OpenAiKeyClearAction {
+  const { config, envDetection, openaiBaseUrl, openaiApiKey } = params;
+  if (openaiApiKey.trim().length > 0) return { kind: 'clear-staged' };
+  const draftUrl = normalizeBaseUrlText(openaiBaseUrl);
+  const savedSameEndpoint = Boolean(draftUrl && draftUrl === normalizeBaseUrlText(config?.openai?.baseUrl));
+  if (savedSameEndpoint && Boolean(config?.openai?.hasKey) && !config?.keyFromEnv) {
+    return { kind: 'clear-saved' };
+  }
+  const envMatched = Boolean(draftUrl && draftUrl === normalizeBaseUrlText(envDetection?.baseUrl));
+  if (envMatched && envDetection?.envKey) {
+    return { kind: 'env-managed', envKey: envDetection.envKey };
+  }
+  if (savedSameEndpoint && Boolean(config?.keyFromEnv)) {
+    return { kind: 'env-managed', envKey: envDetection?.envKey || 'API_KEY' };
+  }
+  return { kind: 'noop' };
+}
+
+/**
+ * Build the `desktop.config.save` patch that clears only the saved OpenAI API key.
+ * Intentionally omits `mode` so `applyConfigPatch` preserves active `agy` / `codex` / `openai` mode.
+ */
+export function buildClearOpenAiKeyPatch(): { openai: { apiKey: '' } } {
+  return { openai: { apiKey: '' } };
+}
+
+export function openAiKeyClearMessage(
+  outcome: OpenAiKeyClearOutcome,
+  lang: UiLanguage,
+  detail?: string,
+): string {
+  if (outcome === 'cleared-staged') {
+    return t(lang, '已清空未保存的新密钥草稿', 'Cleared staged API key draft');
+  }
+  if (outcome === 'cleared-saved') {
+    return t(lang, '已清除保存的 OpenAI API Key', 'Cleared saved OpenAI API key');
+  }
+  if (outcome === 'env-managed') {
+    const envKey = detail || 'API_KEY';
+    return t(
+      lang,
+      `当前密钥来自环境变量 ${envKey}，无法在此清除；请修改系统环境变量`,
+      `Key is managed by env var ${envKey} and cannot be cleared here; update your environment instead`,
+    );
+  }
+  return detail || t(lang, '清除 OpenAI API Key 失败', 'Failed to clear OpenAI API key');
 }
 
 export function extractSyncedConfig(config: TuiConfigSnapshot | null): SyncedConfigSnapshot | null {
@@ -319,7 +399,7 @@ export function buildTestConnectionDraft(params: {
     mode: 'openai',
     reasoningEffort: openaiEffort,
     openai: {
-      providerId: openaiPresetId,
+      providerId: resolveOpenAiProviderId(openaiBaseUrl, openaiPresetId),
       baseUrl: openaiBaseUrl.trim(),
       model: openaiModel.trim(),
       ...(openaiApiKey.trim() ? { apiKey: openaiApiKey.trim() } : {}),
@@ -363,6 +443,7 @@ export function buildOpenAiFormModel(params: {
   asciiMode: boolean;
 }): {
   savedSamePreset: boolean;
+  canClearKey: boolean;
   ell: string;
   sepDash: string;
   fields: OpenAiFormField[];
@@ -384,11 +465,13 @@ export function buildOpenAiFormModel(params: {
   const draftUrl = normalizeBaseUrlText(openaiBaseUrl);
   const savedSameEndpoint = draftUrl && draftUrl === normalizeBaseUrlText(config?.openai?.baseUrl);
   const envMatched = draftUrl && draftUrl === normalizeBaseUrlText(envDetection?.baseUrl);
+  const clearAction = resolveOpenAiKeyClearAction({ config, envDetection, openaiBaseUrl, openaiApiKey });
+  const canClearKey = clearAction.kind === 'clear-staged' || clearAction.kind === 'clear-saved';
   const maskDot = asciiMode ? '*' : '•';
   const ell = asciiMode ? '...' : '…';
   const sepDash = asciiMode ? '-' : '—';
 
-  const keyBadge = openaiApiKey
+  const keyBadge = openaiApiKey.trim()
     ? `${maskDot.repeat(8)} (${t(lang, '新密钥已填写', 'new key staged')})`
     : savedSameEndpoint && config?.openai?.hasKey && !config.keyFromEnv
       ? `${maskDot.repeat(8)}${config.openai.keyLast4 || ''} (${t(lang, '已保存', 'saved')})`
@@ -429,5 +512,5 @@ export function buildOpenAiFormModel(params: {
     },
   ];
 
-  return { savedSamePreset, ell, sepDash, fields };
+  return { savedSamePreset, canClearKey, ell, sepDash, fields };
 }
