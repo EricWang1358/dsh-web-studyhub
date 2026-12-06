@@ -1,4 +1,5 @@
 import React from 'react';
+import { copyTextToClipboard } from '../clipboard.js';
 import Markdown from '../Markdown.jsx';
 import MathText from '../MathText.jsx';
 import { Badge, Button, Dialog, useToast } from '../components/index.js';
@@ -31,14 +32,9 @@ function useExportActions(summary, onExportMarkdown) {
   const toast = useToast();
   const copyMarkdown = async () => {
     const markdown = formatMarksMarkdown(summary);
-    if (!globalThis.navigator?.clipboard?.writeText) {
-      toast.show({ tone: 'warning', message: ui('没能复制，请用 Ctrl+C。') });
-      return;
-    }
-    try {
-      await globalThis.navigator.clipboard.writeText(markdown);
+    if (await copyTextToClipboard(markdown)) {
       toast.show({ tone: 'success', message: ui('已复制 Markdown') });
-    } catch {
+    } else {
       toast.show({ tone: 'warning', message: ui('没能复制，请用 Ctrl+C。') });
     }
   };

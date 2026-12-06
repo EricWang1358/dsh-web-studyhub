@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { copyTextToClipboard } from '../clipboard.js';
 import { errorMessage, getUiLanguage, ui, uiFormat, useUiLanguage } from '../i18n.js';
 import { cliOpeningMessage } from '../agent-prompts/message.js';
 import { libraryRootOf } from '../app/library-root.js';
@@ -22,13 +23,13 @@ function fireDetachedRefresh(refresh) {
 async function copyCliOpening(cliPaths, clipboard) {
   const opening = cliOpeningMessage({ ...(cliPaths?.() || {}), language: getUiLanguage() });
   if (!opening) return null;
-  const copied = await Promise.resolve().then(() => clipboard.writeText(opening)).then(() => true, () => false);
+  const copied = await copyTextToClipboard(opening, clipboard !== undefined ? { clipboard } : undefined);
   return { opening, copied };
 }
 
 export function createDesktopConfigActions({
   call, refresh, refreshBinding = null, setConfig, setError, setWorking,
-  cliPaths = null, clipboard = globalThis.navigator?.clipboard,
+  cliPaths = null, clipboard,
   inFlightRef = null, onSaveApplied = null, onScan = null,
 }) {
   const lockRef = inFlightRef || { current: '' };

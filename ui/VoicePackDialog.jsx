@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { copyTextToClipboard } from './clipboard.js';
 import { errorMessage, ui, uiFormat, useUiLanguage } from './i18n.js';
 import { useStudy } from './study-context.jsx';
 import { useInjectCss } from './shared.js';
@@ -87,11 +88,10 @@ export default function VoicePackDialog({ modal, onClose }) {
 
   const handleCopy = async () => {
     if (!canExport) return;
-    try {
-      await navigator.clipboard.writeText(pack.markdown);
+    if (await copyTextToClipboard(pack.markdown)) {
       setCopied(true);
       toast?.success?.(uiFormat('已复制语音带学提示词（{0} 题），直接粘贴给 Gemini / 豆包即可开始。', [pack.count]));
-    } catch {
+    } else {
       downloadVoicePackMarkdown(pack);
       toast?.info?.(ui('浏览器未允许写入剪贴板，已改为下载 .md 文件。'));
     }
