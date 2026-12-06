@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import React from 'react';
 import { render } from 'ink';
 import { register } from 'tsx/esm/api';
+import ts from 'typescript';
 
 const unregisterTsx = register();
 after(() => {
@@ -133,14 +134,14 @@ describe('P2 (#1354 D4/D5): Typography, Breakpoints, Overflow & Glyph Convergenc
     );
   });
 
-  test('2. Static guardrail: core chrome & layout primitives consume centralized glyphs.ts and layout-tokens.ts', () => {
+  test('2. Static guardrail: core chrome & layout primitives consume centralized glyphs.ts and layout-tokens.ts', async () => {
     assert.ok(fs.existsSync(path.join(srcDir, 'render/glyphs.ts')), 'src/render/glyphs.ts must exist');
     const glyphConsumers = [
       'components/Layout.tsx',
       'components/Panel.tsx',
       'components/Modal.tsx',
       'components/SplitPane.tsx',
-      'components/Badge.tsx',
+      'components/shell-chrome.tsx',
       'components/layout-tokens.ts',
       'shell/SideNav.tsx',
       'shell/AppShell.tsx',
@@ -148,6 +149,64 @@ describe('P2 (#1354 D4/D5): Typography, Breakpoints, Overflow & Glyph Convergenc
     for (const rel of glyphConsumers) {
       const src = fs.readFileSync(path.join(srcDir, rel), 'utf8');
       assert.match(src, /render\/glyphs\.js/, `${rel} must import centralized glyphs from render/glyphs.js`);
+    }
+
+    // components/Badge.tsx was split so cold-start shell chrome stays decoupled from render/charts.ts (#2382):
+    // enforce that Badge.tsx re-exports centralized chrome from ./shell-chrome.js and introduces zero raw glyph drift.
+    const [{ GLYPHS }, badgeMod, chromeMod] = await Promise.all([
+      import('../src/render/glyphs.ts'),
+      import('../src/components/Badge.tsx'),
+      import('../src/components/shell-chrome.tsx'),
+    ]);
+    const badgeRel = 'components/Badge.tsx';
+    const badgePath = path.join(srcDir, badgeRel);
+    const badgeAst = ts.createSourceFile(
+      badgeRel,
+      fs.readFileSync(badgePath, 'utf8'),
+      ts.ScriptTarget.Latest,
+      true,
+      ts.ScriptKind.TSX,
+    );
+    const reExportsShellChrome = badgeAst.statements.some(
+      (stmt) =>
+        ts.isExportDeclaration(stmt) &&
+        !stmt.exportClause &&
+        stmt.moduleSpecifier &&
+        ts.isStringLiteral(stmt.moduleSpecifier) &&
+        stmt.moduleSpecifier.text === './shell-chrome.js',
+    );
+    assert.equal(
+      reExportsShellChrome,
+      true,
+      'components/Badge.tsx must re-export centralized chrome primitives from ./shell-chrome.js',
+    );
+
+    const canonicalUnicodeGlyphs = Object.values(GLYPHS).map(([unicode]) => unicode);
+    const rawGlyphDrift = [];
+    const inspectLiteral = (node) => {
+      if (ts.isStringLiteralLike(node) || ts.isTemplateLiteralToken(node) || ts.isJsxText(node)) {
+        const text = node.text;
+        const leaked = canonicalUnicodeGlyphs.find((g) => text.includes(g)) ?? text.match(/[\u2190-\u28ff]/)?.[0];
+        if (leaked) {
+          const { line } = badgeAst.getLineAndCharacterOfPosition(node.getStart(badgeAst));
+          rawGlyphDrift.push(`${badgeRel}:${line + 1}: raw Unicode glyph ${JSON.stringify(leaked)}`);
+        }
+      }
+      ts.forEachChild(node, inspectLiteral);
+    };
+    inspectLiteral(badgeAst);
+    assert.deepEqual(
+      rawGlyphDrift,
+      [],
+      `components/Badge.tsx must not hardcode raw Unicode glyphs (route via render/glyphs.js or ./shell-chrome.js):\n${rawGlyphDrift.join('\n')}`,
+    );
+
+    for (const name of ['EmptyState', 'KeyHintBar', 'ToastStack', 'Divider', 'computeKeyHintBarLayout', 'wrapToastLines']) {
+      assert.strictEqual(
+        badgeMod[name],
+        chromeMod[name],
+        `components/Badge.tsx must re-export centralized ${name} from components/shell-chrome.tsx`,
+      );
     }
   });
 
