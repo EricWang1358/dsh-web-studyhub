@@ -45,8 +45,16 @@ export function classifyTransportFailure(failure) {
   return null;
 }
 
-/** Plain-Node fallback for modules without i18n bundle access. */
-export function fallbackFriendlyErrorMessage(failure) {
+let registeredFormatter = null;
+
+/** Let the UI async layer plug in localized friendlyErrorMessage without pulling i18n/React into Node-only callers. */
+export function registerTransportErrorFormatter(formatter) {
+  if (typeof formatter === 'function') registeredFormatter = formatter;
+}
+
+/** Format a failure using the registered UI formatter when loaded, else plain-Node fallback copy. */
+export function formatTransportFailure(failure) {
+  if (registeredFormatter) return registeredFormatter(failure);
   const kind = classifyTransportFailure(failure);
   return kind ? TRANSPORT_ERROR_KEYS[kind] : failureText(failure);
 }

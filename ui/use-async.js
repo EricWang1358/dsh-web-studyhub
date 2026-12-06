@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { errorMessage, ui } from './i18n.js';
-import { classifyTransportFailure, TRANSPORT_ERROR_KEYS } from './transport-error.js';
+import { classifyTransportFailure, registerTransportErrorFormatter, TRANSPORT_ERROR_KEYS } from './transport-error.js';
 
 /* The busy / error / unmounted bookkeeping every action button used to write by hand.
    `run(kind, fn)` marks `kind` as working while `fn` runs, keeps one run per kind in flight, turns a failure into a
@@ -11,6 +11,8 @@ export function friendlyErrorMessage(failure) {
   const kind = classifyTransportFailure(failure);
   return kind ? ui(TRANSPORT_ERROR_KEYS[kind]) : errorMessage(failure);
 }
+
+registerTransportErrorFormatter(friendlyErrorMessage);
 
 const messageOf = friendlyErrorMessage;
 export { errorMessage };

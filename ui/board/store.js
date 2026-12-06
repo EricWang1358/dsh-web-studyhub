@@ -1,19 +1,5 @@
 import { applyBoardAction } from '../../lib/board-model.js';
-import { fallbackFriendlyErrorMessage } from '../transport-error.js';
-
-let resolvedFormatter = null;
-let formatterPromise = null;
-const loadErrorFormatter = () => {
-  if (resolvedFormatter) return Promise.resolve(resolvedFormatter);
-  if (!formatterPromise) {
-    formatterPromise = import('../use-async.js').then(
-      (mod) => { resolvedFormatter = mod.friendlyErrorMessage; return resolvedFormatter; },
-      () => { resolvedFormatter = fallbackFriendlyErrorMessage; return resolvedFormatter; },
-    );
-  }
-  return formatterPromise;
-};
-void loadErrorFormatter();
+import { formatTransportFailure } from '../transport-error.js';
 
 /* The board store: one subscription serves the navigation badge and the board
    page. Reads are cheap polls (`since` revision). Writes are optimistic: the
@@ -29,7 +15,7 @@ const isConflict = (message) => /revision conflict/i.test(String(message));
    also undoes a deleted entry, and replaying that undo could log the same minutes twice. */
 const REPLAY_ON_CONFLICT = new Set(['board.card.add', 'board.column.add']);
 
-export function createBoardStore(call, { initialBoard = null, onBoard } = {}) {
+export function createBoardStore(call, { initialBoard = null, onBoard, formatError = formatTransportFailure } = {}) {
   let state = { board: initialBoard, error: '', conflict: false, busy: false };
   let server = initialBoard;            // the last board the server confirmed
   let pending = 0;              // writes accepted but not yet settled
@@ -53,8 +39,7 @@ export function createBoardStore(call, { initialBoard = null, onBoard } = {}) {
       onBoard?.(next);
       set({ board: next });
     } catch (error) {
-      const format = resolvedFormatter || await loadErrorFormatter();
-      if (mine === ticket) set({ error: format(error), conflict: false });
+      if (mine === ticket) set({ error: formatError(error), conflict: false });
     } finally {
       reading = false;
     }
@@ -82,7 +67,7 @@ export function createBoardStore(call, { initialBoard = null, onBoard } = {}) {
       try {
         return await send();
       } catch (error) {
-        if (isConflict(error.message) && REPLAY_ON_CONFLICT.has(action) && !Object.hasOwn(args, 'revision')) {
+        if (isConflict(error?.message) && REPLAY_ON_CONFLICT.has(action) && !Object.hasOwn(args, 'revision')) {
           const before = server;
           try {
             server = await call('board.get', {});
@@ -94,8 +79,7 @@ export function createBoardStore(call, { initialBoard = null, onBoard } = {}) {
             if (pending > 1) {
               epoch++;
               // Show the board those writes missed at once, so the next one is made on it and not on the old view.
-              const format = resolvedFormatter || await loadErrorFormatter();
-              set({ board: server, error: format(error), conflict: true });
+              set({ board: server, error: formatError(error), conflict: true });
             }
             return true;
           } catch {
@@ -105,8 +89,7 @@ export function createBoardStore(call, { initialBoard = null, onBoard } = {}) {
           }
         }
         epoch++;
-        const format = resolvedFormatter || await loadErrorFormatter();
-        set({ error: format(error), conflict: isConflict(error?.message) });
+        set({ error: formatError(error), conflict: isConflict(error?.message) });
         return false;
       }
     };
