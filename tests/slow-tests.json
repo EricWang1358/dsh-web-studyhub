@@ -272,6 +272,7 @@
     "tests/desktop-release-pipeline.test.mjs",
     "tests/doc-drift.test.mjs",
     "tests/documents.test.mjs",
+    "tests/dsh-home-parity.test.mjs",
     "tests/exam-blueprint-material.test.mjs",
     "tests/extract-release.test.mjs",
     "tests/file-size-guardrail.test.mjs",
