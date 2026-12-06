@@ -14,7 +14,7 @@ import BookGapHint from './BookGapHint.jsx';
 const neighbour = step => (step ? `${step.node.number ? `${step.node.number} ` : ''}${step.node.title}` : '');
 
 /** steps (ui/book/reading.js bookSteps), at: the index shown, onGo(index), course, handlers (ui/book/BookPage.jsx). */
-export default function BookStep({ steps, at, onGo, course, handlers }) {
+export default function BookStep({ steps, at, onGo, course, handlers, askHeading }) {
   const step = steps[at];
   if (!step) return null;
   const prev = steps[at - 1], next = steps[at + 1], node = step.node;
@@ -28,7 +28,7 @@ export default function BookStep({ steps, at, onGo, course, handlers }) {
         <h2 id={`book-${step.hid}`} className="book-step__heading" data-book-heading={step.hid} tabIndex={-1}>
           {node.number && <span className="book-node__number">{node.number}</span>} {node.title}
         </h2>
-        {step.hid !== 'unplaced' && handlers.ask && <AskButton onAsk={element => handlers.ask(node, element)} />}
+        {step.hid !== 'unplaced' && handlers.ask && <AskButton heading={step.hid} expanded={askHeading !== undefined ? askHeading === step.hid : undefined} onAsk={element => handlers.ask(node, element)} />}
       </div>
       {step.hid !== 'unplaced' && <BookGapHint node={node} course={course} handlers={handlers} />}
       {step.hid === 'unplaced' ? <UnplacedBody node={node} handlers={handlers} /> : <PointBody key={step.hid} node={node} course={course} handlers={handlers} level={3} />}

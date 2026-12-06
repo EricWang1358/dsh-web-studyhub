@@ -22,6 +22,7 @@ import BookToc from './BookToc.jsx';
 import BookChapter from './BookChapter.jsx';
 import BookStep from './BookStep.jsx';
 import BookAskLayer from './BookAskLayer.jsx';
+import { BookAskContext, bookAskPanelId } from './BookAsk.jsx';
 import BookStructureDialog from './BookStructure.jsx';
 import PlanSection from './PlanSection.jsx';
 import { CheatView, EditView, FlipView, HistoryDialog, KitDialog, LookupDialog, MockDialog, TodayPanel, useUnsavedWarning } from './book-views.jsx';
@@ -163,6 +164,7 @@ export default function BookPage({ data, onBack, backLabel = '', onReturnBack = 
   const tocOpen = narrow ? tocOver : tocWide;
   const aiFold = useAiFold(root, course);
   const ai = useBookAi({ call, course, notify, reload, book, setBook, rows, aiFold, goTo: where.goTo });
+  const askState = useMemo(() => (ai.ask && !ai.ask.words ? { heading: ai.ask.heading, panelId: bookAskPanelId(ai.ask.heading) } : null), [ai.ask]);
   const [inlineState, setInlineState] = useState(null);
   const inlineHidRef = useRef(null);
   inlineHidRef.current = inlineState?.hid ?? null;
@@ -448,11 +450,11 @@ export default function BookPage({ data, onBack, backLabel = '', onReturnBack = 
       <div className={tocOpen && !narrow ? 'book-layout book-layout--toc' : 'book-layout'}>
         {tocOpen && <BookToc entries={toc} here={where.here} onGo={where.goTo} narrow={narrow} onClose={closeToc} returnRef={tocRef} coverage={book.coverage ?? null} book={book} query={findQuery} onQuery={onFindQuery} onFound={onFound} searchRef={tocSearchRef} showWeakLens={inlinePracticeOn} weakPoints={inlinePracticeOn ? wholeBookPoints : null} pointGaps={book.pointGaps ?? null} lens={tocLens} onLens={setTocLens} />}
         <ReadingBlock className="book-read" measure>
-          <AiFoldContext.Provider value={aiFold}><BookAiContext.Provider value={ai.lines}><BookReadContext.Provider value={reading}>
+          <AiFoldContext.Provider value={aiFold}><BookAiContext.Provider value={ai.lines}><BookAskContext.Provider value={askState}><BookReadContext.Provider value={reading}>
             {reading.mode === 'step' ? <BookStep steps={steps} at={where.stepAt} onGo={index => where.go(index - where.stepAt)} course={course} handlers={handlers} />
               : chapters.map(chapter => <BookChapter key={chapter.hid} node={chapter} open={where.open.has(chapter.hid)} course={course} handlers={handlers}
                 onToggle={value => where.toggleChapter(chapter.hid, value)} />)}
-          </BookReadContext.Provider></BookAiContext.Provider></AiFoldContext.Provider>
+          </BookReadContext.Provider></BookAskContext.Provider></BookAiContext.Provider></AiFoldContext.Provider>
         </ReadingBlock>
       </div>
       {askPanel}

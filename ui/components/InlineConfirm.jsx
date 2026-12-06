@@ -5,6 +5,7 @@ import overlayCss from './overlays.css';
 import { useComponentCss, cx } from './css.js';
 import { Button } from './Button.jsx';
 import Icon from './Icon.jsx';
+import { isImeComposing } from './use-dismiss.js';
 
 // tone → box tint, icon, confirm button: danger asks about losing something, warning about a change with consequences, primary about a plain choice.
 const TONES = { danger: { box: 'error', icon: 'warning', button: 'danger' }, warning: { box: 'warning', icon: 'warning', button: 'primary' },
@@ -20,7 +21,7 @@ const TONES = { danger: { box: 'error', icon: 'warning', button: 'danger' }, war
  * tone: 'danger' (default) | 'warning' | 'primary'. `busy` locks it while onConfirm runs.
  */
 export default function InlineConfirm({ tone = 'danger', title, children, confirmLabel, cancelLabel, busy = false, returnFocusRef,
-  onConfirm, onCancel, className, ...rest }) {
+  onConfirm, onCancel, className, onKeyDown, ...rest }) {
   useComponentCss(css);
   useComponentCss(overlayCss, 'study-overlays');
   const cancel = useRef(null), titleId = useId();
@@ -36,7 +37,11 @@ export default function InlineConfirm({ tone = 'danger', title, children, confir
   return (
     <div role="group" aria-labelledby={titleId} aria-busy={busy || undefined}
       className={cx('sh-inline', 'sh-inline--boxed', `sh-inline--${look.box}`, 'sh-confirm', className)}
-      onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); back(); } }} {...rest}>
+      onKeyDown={event => {
+        onKeyDown?.(event);
+        if (event.defaultPrevented || isImeComposing(event)) return;
+        if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); back(); }
+      }} {...rest}>
       <div className="sh-confirm__row">
         <Icon name={look.icon} size={18} className="sh-inline__icon" />
         <div className="sh-inline__text">

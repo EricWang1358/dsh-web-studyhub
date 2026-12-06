@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import BookAsk from './BookAsk.jsx';
+import BookAsk, { bookAskPanelId } from './BookAsk.jsx';
 import BookSelectBar from './BookSelectBar.jsx';
 import { useSendToChat } from './send-to-chat.js';
 import { scrollerOf } from './use-book-place.js';
@@ -40,7 +40,7 @@ export default function BookAskLayer({ ai, rows, book, course, model, pageRef })
       onExplain={({ heading, words }) => ai.start({ heading, mode: 'explain', words })}
       onWrite={({ heading, words, range }) => ai.openAsk({ heading, words, anchor: range })}
       onSend={({ heading, words }) => toChat({ heading, words })} />
-    {ask && <BookAsk key={`${ask.heading}|${ask.words ?? ''}`} target={ask} host={host} scrollerRef={scrollerRef} model={model}
+    {ask && <BookAsk key={`${ask.heading}|${ask.words ?? ''}`} id={bookAskPanelId(ask.heading)} target={ask} host={host} scrollerRef={scrollerRef} model={model}
       onWrite={args => ai.start({ heading: ask.heading, ...args })} onSend={({ words, instruction }) => toChat({ heading: ask.heading, words, instruction })} onClose={ai.closeAsk} />}
   </>;
 }

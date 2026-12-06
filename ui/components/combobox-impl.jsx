@@ -6,6 +6,7 @@ import Icon from './Icon.jsx';
 import { filterEntries, flattenOptions, isGroup, resolveActions } from './option-list.js';
 import { Highlighted, TriggerValue, chosenOption, indexOfValue, mergeRefs, popupHost } from './option-parts.jsx';
 import { usePopupScrollHold } from './popup-scroll-hold.js';
+import { isImeComposing } from './use-dismiss.js';
 
 /* Combobox on Base UI (loaded lazily by Combobox.jsx): the trigger is a button, the popup holds the search box, the list and the footer
    actions. Filtering is ours (option-list.js: every word, the tree kept); Base UI gets the filtered list and does the keyboard, focus
@@ -42,7 +43,7 @@ export default forwardRef(function ComboboxImpl({ options = [], value, onChange,
   const run = (action) => { setOpen(false); action.onSelect?.(text); };
   const changed = (item) => { if (item && item.value !== value) onChange?.(item.value, { option: byKey.get(item.key) }); };
   const onInputKey = (event) => {
-    if (event.key !== 'Enter' || choices.length) return;
+    if (event.defaultPrevented || isImeComposing(event) || event.key !== 'Enter' || choices.length) return;
     const action = footer.find((candidate) => candidate.enter && !candidate.disabled);
     if (action) { event.preventDefault(); run(action); }
   };

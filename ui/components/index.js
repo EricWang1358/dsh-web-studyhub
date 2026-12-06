@@ -28,7 +28,7 @@ export { default as Menu, ContextMenu } from './Menu.jsx';
 export { default as Tooltip, focusQuietly } from './Tooltip.jsx';
 export { HelpTip } from './HelpTip.jsx';
 export { CloseButton } from './CloseButton.jsx';
-export { useDismiss, useAnchoredPosition, computePlacement, placeInHost } from './use-dismiss.js';
+export { useDismiss, useAnchoredPosition, computePlacement, placeInHost, isImeComposing } from './use-dismiss.js';
 export { default as SecretKeyForm } from './SecretKeyForm.jsx';
 export { ToastContext, useToast, createToastApi } from './Feedback.jsx';
 export { Field, TextInput, TextArea, Select, NumberInput } from './Field.jsx';
