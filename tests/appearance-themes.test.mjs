@@ -225,6 +225,83 @@ test('forced colours: buttons, focus and selected states fall back to system col
   for (const rule of forced) assert.doesNotMatch(JSON.stringify(rule.decls), /var\(--|#[0-9a-f]{3,8}\b/i, `${rule.selector.slice(0, 40)} uses system colours only`);
 });
 
+test('forced colours and high contrast: Switch, RadioCard and Combobox/Select options keep distinct state cues (#2353)', async () => {
+  const [fieldsCss, selectCss, feedbackCss] = await Promise.all([
+    readFile('ui/components/fields.css', 'utf8'),
+    readFile('ui/components/select.css', 'utf8'),
+    readFile('ui/components/feedback.css', 'utf8'),
+  ]);
+  const fieldsRules = rules(normalize(fieldsCss));
+  const selectRules = rules(normalize(selectCss));
+  const feedbackRules = rules(normalize(feedbackCss));
+  const forcedOf = list => list.filter(rule => rule.media.includes('forced-colors: active'));
+  const fieldsForced = forcedOf(fieldsRules);
+  const selectForced = forcedOf(selectRules);
+  const feedbackForced = forcedOf(feedbackRules);
+  const findForced = (list, match) => list.find(rule => match.test(rule.selector));
+
+  // Switch: forced-color-adjust: none + system colors for off, on, disabled (off & on), hidden switch input, and focus-visible after base rule
+  const baseDisabledCheck = fieldsRules.find(rule => !rule.media && /\.sh-check\.is-disabled:not\(\.sh-switch\) \.sh-check__input$/.test(rule.selector));
+  const forcedSwitchInput = findForced(fieldsForced, /\.sh-switch \.sh-check__input,\s*\.sh-switch \.sh-check__input:disabled$/);
+  const track = findForced(fieldsForced, /^\.sh-switch__track$/);
+  const thumb = findForced(fieldsForced, /^\.sh-switch__thumb$/);
+  const trackOn = findForced(fieldsForced, /\.sh-switch \.sh-check__input:checked \+ \.sh-switch__track$/);
+  const thumbOn = findForced(fieldsForced, /\.sh-switch \.sh-check__input:checked \+ \.sh-switch__track \.sh-switch__thumb$/);
+  const trackOffDisabled = findForced(fieldsForced, /\.sh-switch \.sh-check__input:disabled \+ \.sh-switch__track$/);
+  const thumbOffDisabled = findForced(fieldsForced, /\.sh-switch \.sh-check__input:disabled \+ \.sh-switch__track \.sh-switch__thumb$/);
+  const trackOnDisabled = findForced(fieldsForced, /\.sh-switch \.sh-check__input:checked:disabled \+ \.sh-switch__track$/);
+  const thumbOnDisabled = findForced(fieldsForced, /\.sh-switch \.sh-check__input:checked:disabled \+ \.sh-switch__track \.sh-switch__thumb$/);
+  const baseFocusIdx = fieldsRules.findIndex(rule => !rule.media && /\.sh-switch \.sh-check__input:focus-visible \+ \.sh-switch__track$/.test(rule.selector));
+  const forcedFocusIdx = fieldsRules.findIndex(rule => rule.media.includes('forced-colors: active') && /\.sh-switch \.sh-check__input:focus-visible \+ \.sh-switch__track$/.test(rule.selector));
+
+  assert.equal(baseDisabledCheck?.decls.opacity, '1', 'disabled non-switch checkbox keeps opacity: 1 without exposing disabled switch input');
+  assert.equal(forcedSwitchInput?.decls.appearance, 'none', 'forced-colors keeps native checkbox hidden behind Switch track');
+  assert.equal(forcedSwitchInput?.decls.opacity, '0', 'forced-colors keeps disabled/enabled Switch input at opacity: 0');
+  assert.equal(track?.decls['forced-color-adjust'], 'none', 'switch track opts out of forced background stripping');
+  assert.equal(track?.decls.background, 'Canvas', 'off switch track uses Canvas');
+  assert.match(track?.decls['border-color'] || '', /^(ButtonBorder|CanvasText)$/, 'off switch track keeps a system border');
+  assert.equal(thumb?.decls['forced-color-adjust'], 'none', 'switch thumb opts out of forced background stripping');
+  assert.equal(thumb?.decls.background, 'CanvasText', 'off switch thumb contrasts with Canvas track');
+  assert.equal(trackOn?.decls.background, 'Highlight', 'on switch track fills with Highlight');
+  assert.equal(trackOn?.decls['border-color'], 'Highlight', 'on switch track border uses Highlight');
+  assert.equal(thumbOn?.decls.background, 'HighlightText', 'on switch thumb uses HighlightText');
+  assert.equal(trackOffDisabled?.decls['border-color'], 'GrayText', 'disabled off switch track uses GrayText');
+  assert.equal(thumbOffDisabled?.decls.background, 'GrayText', 'disabled off switch thumb uses GrayText');
+  assert.equal(trackOnDisabled?.decls.background, 'GrayText', 'disabled on switch track uses GrayText');
+  assert.equal(thumbOnDisabled?.decls.background, 'Canvas', 'disabled on switch thumb contrasts with GrayText track');
+  assert.ok(baseFocusIdx >= 0 && forcedFocusIdx > baseFocusIdx, 'forced-colors switch focus-visible rule follows the base focus-visible rule so it is not overridden');
+  assert.match(fieldsRules[forcedFocusIdx]?.decls.outline || '', /\bHighlight\b/, 'forced-colors switch focus ring uses Highlight');
+  assert.equal(findForced(fieldsForced, /^\.sh-radio-card\.is-selected$/)?.decls['border-color'], 'Highlight', 'selected RadioCard uses Highlight border');
+  assert.equal(findForced(fieldsForced, /^\.sh-radio-card\.is-disabled$/)?.decls.color, 'GrayText', 'disabled RadioCard uses GrayText');
+  assert.equal(findForced(feedbackForced, /:is\(\.is-disabled,\s*fieldset:disabled\)\s*\.sh-hint$/)?.decls.color, 'GrayText', 'disabled .sh-hint uses GrayText inside its owning feedback.css stylesheet');
+
+  // Combobox / Select: forced-colors [data-highlighted] + unselected committed option + disabled + [data-contrast='high']
+  const optHighlighted = findForced(selectForced, /^\.sh-opt\[data-highlighted\]:not\(\[data-disabled\]\)$/);
+  const optHighlightParts = findForced(selectForced, /^\.sh-opt\[data-highlighted\]:not\(\[data-disabled\]\) :is\(/);
+  const optSelectedNotHi = findForced(selectForced, /^\.sh-opt\[aria-selected='true'\]:not\(\[data-highlighted\]\):not\(\[data-disabled\]\)$/);
+  const optDisabled = findForced(selectForced, /^\.sh-opt\[data-disabled\]$/);
+  const highContrastOpt = selectRules.find(rule => !rule.media && rule.selector.includes("[data-contrast='high']") && rule.selector.includes('.sh-opt[data-highlighted]') && rule.selector.includes('.sh-opt:focus-visible'));
+
+  assert.equal(optHighlighted?.decls['forced-color-adjust'], 'none', 'highlighted option opts out of forced background stripping');
+  assert.match(optHighlighted?.decls.background || '', /^Highlight(\s*!important)?$/, 'highlighted option uses Highlight background');
+  assert.match(optHighlighted?.decls.color || '', /^HighlightText(\s*!important)?$/, 'highlighted option uses HighlightText');
+  assert.equal(optHighlightParts?.decls.color, 'HighlightText', 'highlighted option check/label/hint inherit HighlightText');
+  assert.match(optSelectedNotHi?.decls.background || '', /^Canvas(\s*!important)?$/, 'committed non-highlighted option yields Highlight fill to active cursor');
+  assert.match(optSelectedNotHi?.decls.outline || '', /\bHighlight\b/, 'committed non-highlighted option keeps a Highlight outline cue');
+  assert.match(optDisabled?.decls.color || '', /^GrayText(\s*!important)?$/, 'disabled option uses GrayText even if selected');
+  assert.ok(highContrastOpt, 'high-contrast mode styles both .sh-opt[data-highlighted] and .sh-opt:focus-visible');
+  assert.equal(highContrastOpt?.decls.background, 'var(--bg-selected)', 'high-contrast highlight uses solid selected surface');
+  assert.match(highContrastOpt?.decls.outline || '', /solid\s+var\(--accent-soft\)/, 'high-contrast highlight adds a clear outline');
+  assert.match(highContrastOpt?.decls['outline-offset'] || '', /-\s*2\b/, 'high-contrast highlight uses an inset outline so .sh-pop__list never clips it');
+
+  // No colour property inside forced-colors blocks may reference custom colour tokens or raw hex
+  for (const rule of [...fieldsForced, ...selectForced, ...feedbackForced]) {
+    for (const prop of ['color', 'background', 'background-color', 'border-color']) {
+      if (rule.decls[prop]) assert.doesNotMatch(rule.decls[prop], /var\(--|#[0-9a-f]{3,8}\b/i, `${rule.selector} ${prop} uses system colours only`);
+    }
+  }
+});
+
 test('no animation and no image or font in the new stylesheet', () => {
   assert.doesNotMatch(stripComments(themes), /@keyframes|animation|transition|url\(|@font-face|backdrop-filter|@import/);
 });

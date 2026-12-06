@@ -1,5 +1,6 @@
 {
   "browser": [
+    "tests/a11y-forced-colors-browser.test.mjs",
     "tests/answer-card-browser.test.mjs",
     "tests/answer-card-ui.test.mjs",
     "tests/archify-diagram-isolation-browser.test.mjs",
