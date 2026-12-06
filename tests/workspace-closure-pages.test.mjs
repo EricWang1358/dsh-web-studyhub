@@ -12,14 +12,19 @@ import { stylesheetCommentOpenings } from '../scripts/qa/css-tools.mjs';
 // Stylesheets stopped being shipped with their comments and layout white space on 2026-11-29: 3,905,327 -> 3,528,869 bytes (156 chunks).
 // Issue #1997 (2026-12-01): deferred non-daily modals/overlays/Manage/AudioImport/HomeBookPlansBody, agent-prompts/index.js and lib/application-messages.js:
 // 3,528,869 -> 2,895,405 bytes (3,918,586 -> 3,292,563 shipped bytes, 6 waves).
-const CEILING_BYTES = 3_050_000;
+// Issue #2248 (2026-12-06): deferred the 6 non-landing views (Sources, Generate, Draft, Review, WrongBook, Settings) and 3 modal/inline-practice runners
+// (SourceReaderDialog, BookInlineRun, CompanionInlineRun): 2,920,141 -> 1,760,720 bytes (3,332,712 -> 2,058,245 shipped bytes, 177 -> 148 chunks, 7 waves
+// because esbuild splits shared DraftPart/use-drafts and use-intents chunks once Draft/Review become independent entry chunks).
+const CEILING_BYTES = 1_900_000;
 // Final DSH modules include the loader registration and chunk-loading code added after esbuild.
-// 3,292,563 shipped bytes on 2026-12-01 (3,918,586 before #1997), with ~157,000 bytes for routine changes.
-const MAX_SHIPPED_BYTES = 3_450_000;
-const MAX_WAVES = 6;
+// 2,058,245 shipped bytes on 2026-12-06 (3,332,712 before #2248), with ~142,000 bytes for routine changes.
+const MAX_SHIPPED_BYTES = 2_200_000;
+const MAX_WAVES = 7;
 const ON_DEMAND = ['ui/Exam.jsx', 'ui/exam/ExamHub.jsx', 'ui/Board.jsx', 'ui/Dashboard.jsx', 'ui/book/BookPage.jsx', 'ui/outline/CourseOutline.jsx', 'ui/exam-prep/ExamPrep.jsx',
   'ui/LiveClass.jsx', 'ui/AudioDashboard.jsx', 'ui/BlogNotes.jsx', 'ui/Skeleton.jsx', 'ui/Workflows.jsx', 'ui/Graph.jsx', 'ui/tasks/TaskConsole.jsx',
   'ui/guided-study/GuidedStudyWorkbench.jsx',
+  // #2248: non-landing views load on demand via deferredView so only the landing home (StudyMap) sits in the first-screen static closure.
+  'ui/Sources.jsx', 'ui/Generate.jsx', 'ui/Draft.jsx', 'ui/Review.jsx', 'ui/WrongBook.jsx', 'ui/Settings.jsx',
   // The chapter picker accepts input through its lightweight trigger while the Select popup loads (#1901).
   'ui/components/select-impl.jsx',
   // #1778's manual-conversion guide: shown under a failed PDF conversion (ui/pdf-external-guide-lazy.jsx), in the PDF panel and in Settings, never on the daily path.
@@ -32,7 +37,7 @@ const ON_DEMAND = ['ui/Exam.jsx', 'ui/exam/ExamHub.jsx', 'ui/Board.jsx', 'ui/Das
   'ui/AudioImport.jsx',
   'ui/tour/steps.js',
   'ui/agent-prompts/index.js'];
-const DAILY = ['ui/StudyMap.jsx', 'ui/Sources.jsx', 'ui/Generate.jsx', 'ui/Draft.jsx', 'ui/Review.jsx', 'ui/WrongBook.jsx', 'ui/Settings.jsx'];
+const DAILY = ['ui/StudyMap.jsx'];
 
 function closure({ metafile, outputFiles }) {
   const outputs = new Map(Object.entries(metafile.outputs).map(([path, output]) => [basename(path), output]));
