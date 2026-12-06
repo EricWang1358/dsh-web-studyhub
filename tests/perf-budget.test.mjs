@@ -10,6 +10,7 @@ import { buildCompactScene } from "../lib/study-scene.js";
 import { seedLibrary } from "../scripts/qa/perf-seed.mjs";
 import { Probe, settledMemory } from "../scripts/qa/perf-probe.mjs";
 import { fingerprintDiff } from "./helpers/fingerprint-diff.mjs";
+import { steadyMinute } from "./helpers/steady-minute.mjs";
 import { assertCpuBudget, measureWallSamples } from "./helpers/perf-gate.mjs";
 
 /* Performance budgets on a deterministic synthetic library (scripts/qa/perf-seed.mjs). They count work, not time:
@@ -77,6 +78,7 @@ test("the snapshot after a click does not parse or copy the library again (snaps
 
 test("an unchanged poll costs a stat, not a rebuild (poll budget)", async (t) => {
   const f = await fixture(t);
+  steadyMinute(t);
   const first = await f.service.call("snapshot");
   await f.probe.measure(() => f.service.call("snapshot", { since: first.fingerprint }));
   const { value, counts } = await f.probe.measure(() => f.service.call("snapshot", { since: first.fingerprint }));

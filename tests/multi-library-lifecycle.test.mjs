@@ -20,6 +20,8 @@ import { createRuntimeWork } from '../lib/runtime/work.js';
 import { seedLibrary } from '../scripts/qa/perf-seed.mjs';
 import { validateStoredJob as acceptedByRelease271 } from './fixtures/release-2.7.1/store.js';
 import { assertAsyncCpuBudget } from './helpers/perf-gate.mjs';
+import { fingerprintDiff } from './helpers/fingerprint-diff.mjs';
+import { steadyMinute } from './helpers/steady-minute.mjs';
 
 let forceGc = null;
 function settledMemory() {
@@ -524,6 +526,7 @@ test('polling snapshot during a 100-call and 600-call active job stays within st
   const probe = new Probe({ sizeClones: true }).install();
   t.after(() => probe.uninstall());
 
+  steadyMinute(t);
   const initialSnap = await service.call('snapshot');
   const activeRow100 = initialSnap.jobs.find(r => r.id === job.id);
   assert.ok(activeRow100, 'active job appears in snapshot');
@@ -531,7 +534,7 @@ test('polling snapshot during a 100-call and 600-call active job stays within st
 
   // Measure an unchanged snapshot poll during the 100-call active job.
   const poll100 = await probe.measure(() => service.call('snapshot', { since: initialSnap.fingerprint }));
-  assert.equal(poll100.value.unchanged, true);
+  assert.equal(poll100.value.unchanged, true, fingerprintDiff(initialSnap.fingerprint, poll100.value.fingerprint));
   assert.equal(poll100.counts.jsonParseChars, 0);
   assert.ok(poll100.counts.structuredCloneChars <= 60_000, `100-call unchanged snapshot poll cloned ${poll100.counts.structuredCloneChars} chars; budget <= 60,000`);
 
@@ -560,7 +563,7 @@ test('polling snapshot during a 100-call and 600-call active job stays within st
 
   const poll600 = await probe.measure(() => service.call('snapshot', { since: initialSnap.fingerprint }));
   t.diagnostic(`snapshot poll clone chars: 100-call=${poll100.counts.structuredCloneChars}, 600-call=${poll600.counts.structuredCloneChars}`);
-  assert.equal(poll600.value.unchanged, true);
+  assert.equal(poll600.value.unchanged, true, fingerprintDiff(initialSnap.fingerprint, poll600.value.fingerprint));
   assert.ok(poll600.counts.structuredCloneChars <= 160_000, `600-call unchanged snapshot poll cloned ${poll600.counts.structuredCloneChars} chars; budget <= 160,000`);
 });
 
