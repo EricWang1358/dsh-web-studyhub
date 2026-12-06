@@ -6,6 +6,11 @@ import assert from 'node:assert/strict';
 import { until, settleJob } from './helpers/wait.mjs';
 import { gate, privateRoot } from './helpers/model-family-baseline.mjs';
 import { createStudyRuntime } from '../lib/runtime/builtins.js';
+import { createJobLifecycle } from '../lib/jobs/lifecycle.js';
+import { createRuntimeWork } from '../lib/runtime/work.js';
+import { translationControl } from '../lib/job-control.js';
+import { libraryQueue } from '../lib/contexts/generation/jobs/library-queue.js';
+import { translationDefinition } from '../lib/contexts/generation/translation/jobs/translation.js';
 import { switchOptions } from './helpers/runtime-switch.mjs';
 import { lines, body, upload, model, library, row } from './helpers/translation-library.mjs';
 
@@ -119,3 +124,96 @@ test('a job is whole in the list and the status the moment its start returns, ev
   assert.equal((await runtime.call('generation.translation.status', { jobId: started.jobId })).job.documentId, imported.documentId);
   assert.equal((await settleJob(runtime, started.jobId)).status, 'complete');
 });
+
+test('a paused chapter translation whose outline changes before resume fails cleanly without leaking the library queue', async t => {
+  const fake = model(); fake.gates.set(0, gate());
+  t.after(() => fake.gates.get(0)?.release());
+  const f = await runtimeLibrary(t, fake), [a, b] = [await f.one('Alpha'), await f.one('Beta')];
+  await f.runtime.call('materials.outline.save', { documentId: a.documentId, entries: [{ title: 'Part one', level: 1, startBlock: 0 }], segmentLevel: 1 });
+  const first = await f.runtime.call('generation.translation.start', { documentId: a.documentId, scope: { chapter: 0 }, concurrency: 1 });
+  await until(() => fake.calls.length === 1, 'the first chapter wave to reach the model');
+  await f.runtime.call('job.control', { jobId: first.jobId, action: 'pause' });
+  fake.gates.get(0).release();
+  await until(async () => (await contractOf(f.runtime, first.jobId)).status === 'paused', 'the chapter translation to pause');
+
+  await f.runtime.call('materials.outline.save', { documentId: a.documentId, entries: [{ title: 'Part one (edited)', level: 1, startBlock: 0 }], segmentLevel: 1 });
+  await f.runtime.call('job.control', { jobId: first.jobId, action: 'resume' });
+  const failed = await settleJob(f.runtime, first.jobId);
+  assert.equal(failed.status, 'failed');
+  assert.match((await contractOf(f.runtime, first.jobId)).error?.message || '', /Part one|chapter/i);
+  assert.equal(f.runtime.work.queues.size, 0, 'the failed resume released its library queue lease');
+
+  const second = await f.runtime.call('generation.translation.start', { documentId: b.documentId, scope: b.scope });
+  const done = await settleJob(f.runtime, second.jobId);
+  assert.equal(done.status, 'complete', done.stage);
+  assert.equal((await f.items(b.documentId)).items.length, 9);
+  assert.equal(f.runtime.work.queues.size, 0);
+});
+
+for (const action of ['cancel', 'pause']) {
+  test(`a ${action} arriving while resumed translation replan() is in flight settles as ${action === 'cancel' ? 'cancelled' : 'paused'} and releases the library queue`, { timeout: 10000 }, async t => {
+    const work = createRuntimeWork(), lifecycle = createJobLifecycle('root', work), owner = Symbol('owner');
+    const queue = libraryQueue({ queues: work.queues, settled: work.settled });
+    lifecycle.register({ effect() {} }, 'generation.v1', translationDefinition);
+    const executor = { assertAvailable() {}, witness: () => ({}), inspect: () => ({ state: 'lost' }),
+      start({ run, cancel }) { void run(); return { id: 'h', ownerAgentId: 'o', stop: cancel, append() {} }; } };
+    const jobs = lifecycle.scoped({ owner, domain: 'generation.v1', executor });
+
+    const firstWaveEntered = Promise.withResolvers(), firstWaveGate = Promise.withResolvers();
+    const replanEntered = Promise.withResolvers(), replanGate = Promise.withResolvers();
+    let attemptCount = 0, executedOnResume = false, cancelBeforeStartCalls = 0;
+    t.after(async () => { firstWaveGate.resolve(); replanGate.resolve([]); await lifecycle.dispose(); });
+
+    const seed = { id: 'tr-1', root: 'root', type: 'translation', origin: 'translation', documentId: 'doc-1', requestedId: 'doc-1',
+      sourceIds: ['src-1'], targetTitle: 'Alpha', target: 'zh', total: 2, done: 0, translated: 0, reused: 0, rejected: 0,
+      requestedTotal: 2, savedCount: 0, concurrency: 1, parts: 1, steps: [], messages: [], status: 'running', stage: 'Writing translations 0/2' };
+    const task = {
+      root: 'root', queue, work, seed, todo: [{ sourceId: 'src-1', text: 'p0' }, { sourceId: 'src-1', text: 'p1' }], feature: 'other',
+      makeControl: card => translationControl({ job: card, limits: { min: 1, max: 4, default: 1 }, concurrency: 1 }),
+      async cancelBeforeStart(card) { cancelBeforeStartCalls++; card.status = 'cancelled'; card.outcome = 'cancelled'; },
+      async replan() { replanEntered.resolve(); return replanGate.promise; },
+      async execute({ job, beforeWave }) {
+        attemptCount++;
+        if (attemptCount === 1) {
+          firstWaveEntered.resolve();
+          await firstWaveGate.promise;
+          beforeWave(1);
+          return;
+        }
+        executedOnResume = true;
+        job.status = 'complete';
+      },
+    };
+
+    const started = await jobs.submit('translation', { args: {} }, {}, { task });
+    await firstWaveEntered.promise;
+    await jobs.control(started.jobId, 'pause');
+    firstWaveGate.resolve();
+    await until(() => jobs.status(started.jobId).status === 'paused', 'the first attempt to pause');
+    assert.equal(work.queues.size, 0);
+
+    await jobs.control(started.jobId, 'resume');
+    await replanEntered.promise;
+    assert.equal(work.queues.size, 1, 'the resumed attempt holds the library queue while replanning');
+    await jobs.control(started.jobId, action);
+    replanGate.resolve([{ sourceId: 'src-1', text: 'p1' }]);
+
+    if (action === 'cancel') {
+      const ended = await jobs.wait(started.jobId);
+      assert.equal(ended.status, 'cancelled');
+      assert.equal(cancelBeforeStartCalls, 1);
+    } else {
+      await until(() => ['paused', 'complete', 'failed', 'cancelled'].includes(jobs.status(started.jobId).status), 'the resumed attempt to settle');
+      assert.equal(jobs.status(started.jobId).status, 'paused');
+    }
+    assert.equal(executedOnResume, false, 'execute() must not run after abort/pause during replan()');
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(work.queues.size, 0, 'the library queue lease is released');
+
+    const nextTurn = queue.enter('root', new AbortController().signal);
+    await nextTurn.admitted;
+    nextTurn.leave();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(work.queues.size, 0);
+  });
+}
