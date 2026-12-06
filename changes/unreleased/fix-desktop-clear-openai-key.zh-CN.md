@@ -1,0 +1,1 @@
+- **修复桌面版清除已保存的 OpenAI API Key 时强制劫持 CLI 模式的问题（#2313）。** 在 `DesktopOpenAiForm` 点击「清除已保存的密钥」时，改为调用独立的 `clearOpenAiKey` 动作（仅发送 `{ openai: { apiKey: '' } }` 且不注入 `mode` 字段），避免把正在使用的 `agy` / `codex` CLI 模式静默改写为 `mode: "openai"` 并破坏桌面版与 TUI 共享的 `desktop.json` 生效模型；同时保持 `W1-09` 表单内联报错、仅清除按钮显示忙碌状态以及对极简 `actions` 桩对象的向后兼容。未验证：打包后桌面端真实窗口交互及全仓库测试套件。

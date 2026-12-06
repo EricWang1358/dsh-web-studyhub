@@ -178,7 +178,7 @@ export default function DesktopOpenAiForm({ openai, reasoningEffort = '', active
         primary={!state.showSaveActions}
         busy={Boolean(working) || !state.payload.baseUrl} saveDisabled={state.incomplete} verifyDisabled={state.incomplete}
         onSave={(apiKey) => saveWithEffort(actions.saveOpenAi, { ...state.payload, apiKey })}
-        onClear={async () => { await actions.saveOpenAi({ apiKey: '' }); clearCatalog(); }}
+        onClear={async () => { await (actions.clearOpenAiKey ? actions.clearOpenAiKey() : actions.saveOpenAi({ apiKey: '' })); clearCatalog(); }}
         onVerify={() => actions.testOpenAi(state.payload)} />
       {!compact && (
         <Hint className="desktop-model__note">
