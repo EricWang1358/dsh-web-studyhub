@@ -110,8 +110,13 @@ test('cancel stops further writes and says which page was in flight: its outcome
 });
 
 test('pages the extension took but the local record could not keep end the job as failed, and the next build replaces them instead of duplicating', async t => {
-  const fake = fakeIndexPort(), lib = await library(t, fake);
-  await mkdir(retrievalHome(), { recursive: true }); await writeFile(join(retrievalHome(), 'manifests'), 'a file where the folder should be');
+  let blocked = false;
+  const fake = fakeIndexPort({ onIngest: async () => {
+    if (blocked) return;
+    blocked = true;
+    await mkdir(retrievalHome(), { recursive: true });
+    await writeFile(join(retrievalHome(), 'manifests'), 'a file where the folder should be');
+  } }), lib = await library(t, fake);
   await lib.service.call('retrieval.index.start', { course: 'OS' });
   const failed = await lib.finished('the build');
   assert.equal(failed.status, 'failed'); assert.equal(failed.errorCode, 'retrieval-manifest-unsaved');
