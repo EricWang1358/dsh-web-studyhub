@@ -1,6 +1,6 @@
 import React from 'react';
 import HomeActivity, { HomeDrafts } from './HomeActivity.jsx';
-import FirstRunLine from '../first-run/FirstRunLine.jsx';
+import FirstRunLineView from '../first-run/FirstRunLine.jsx';
 import { useFirstDeck } from '../first-run/use-first-deck.js';
 import CourseCompanionsBar from '../companions/CourseCompanionsBar.jsx';
 
@@ -27,7 +27,7 @@ export function FirstRunLineWithDeck({ data, line, form, sample, sampleBusy, tod
   const activePlan = plan !== undefined ? plan : (deckProps ? computed : null);
   const mergedOn = plan === undefined && deckProps && !on?.generate ? { ...on, generate: computed.start } : on;
   return (
-    <FirstRunLine
+    <FirstRunLineView
       line={line}
       form={form}
       sample={sample}

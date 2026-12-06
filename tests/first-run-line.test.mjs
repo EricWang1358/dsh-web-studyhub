@@ -196,11 +196,7 @@ test('#1681: with the sample loaded and no deck of their own, one visible second
 });
 
 test('#1681: the home starts the sample round through the start path of the app', async () => {
-  const app = await loadInteractiveUi(`
-    export { default as StudyMap } from './ui/StudyMap.jsx';
-    export { StudyServicesContext } from './ui/study-context.jsx';
-    export { setUiLanguage } from './ui/i18n.js';
-  `);
+  const app = await loadInteractiveUi("export { default as StudyMap } from './ui/StudyMap.jsx'; export { StudyServicesContext } from './ui/study-context.jsx'; export { setUiLanguage } from './ui/i18n.js';");
   const { StudyMap, StudyServicesContext, setUiLanguage } = app.exports;
   setUiLanguage('zh');
   const started = [];

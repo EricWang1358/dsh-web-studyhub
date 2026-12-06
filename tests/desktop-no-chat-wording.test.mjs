@@ -76,7 +76,6 @@ const m = await loadUi(`
   export { setUiLanguage, ui } from './ui/i18n.js';
 `);
 await m.preloadDesktopParts();
-
 const DESKTOP_HOST = { capabilities: { edition: 'desktop', chat: false, agentTasks: false, landing: false } };
 const DSH_HOST = { capabilities: { edition: 'dsh', chat: true, agentTasks: true, landing: true } };
 const noop = () => {};

@@ -25,34 +25,18 @@ const harness = await loadInteractiveUi(`
   export { default as FirstRunLine } from './ui/first-run/FirstRunLine.jsx';
   export { firstRunLine } from './ui/first-run/line.js';
   export { PAGE_VIEWS } from './ui/app/page-views.jsx';
+  export { preloadHomePanels } from './ui/StudyMap.jsx';
   export { useTour } from './ui/app/use-tour.js';
   export { default as CustomGate } from './ui/outline/CustomGate.jsx';
   export { AppContext } from './ui/app/app-context.js';
   export { StudyServicesContext, StudyBusyContext } from './ui/study-context.jsx';
 `);
+await harness.exports.preloadHomePanels();
 
 const {
-  useSourceReader,
-  InlineRun,
-  FlagDialog,
-  QuestionRun,
-  HandOff,
-  Review,
-  GuidedStudyWorkbench,
-  ChapterHint,
-  MindMapPanel,
-  PlanSection,
-  GenerationPath,
-  CompactJobCard,
-  BookMore,
-  FirstRunLine,
-  firstRunLine,
-  PAGE_VIEWS,
-  useTour,
-  CustomGate,
-  AppContext,
-  StudyServicesContext,
-  StudyBusyContext,
+  useSourceReader, InlineRun, FlagDialog, QuestionRun, HandOff, Review, GuidedStudyWorkbench,
+  ChapterHint, MindMapPanel, PlanSection, GenerationPath, CompactJobCard, BookMore, FirstRunLine,
+  firstRunLine, PAGE_VIEWS, useTour, CustomGate, AppContext, StudyServicesContext, StudyBusyContext,
 } = harness.exports;
 
 const h = harness.React.createElement;

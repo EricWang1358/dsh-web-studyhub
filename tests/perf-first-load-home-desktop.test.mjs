@@ -49,11 +49,11 @@ const DESKTOP_MUST_EXCLUDE = [
 ];
 
 // Measured on #2388 (origin/main da90a7c97 -> after):
-// - Host client.workspace: 147 -> 134 chunks, 6 -> 6 waves, 540 -> 502 modules,
-//   1,618,744 -> 1,400,282 B meta (-218.5 KB), 1,800,236 -> 1,560,330 B shipped raw (-239.9 KB),
-//   646,200 -> 561,835 B gzip (-84.4 KB)
-// - Desktop desktop.js: 148 -> 139 chunks, 559 -> 505 modules,
-//   2,066,596 -> 1,748,963 B raw (-317.6 KB), 670,245 -> 575,031 B gzip (-95.2 KB)
+// - Host client.workspace: 147 -> 134 chunks, 6 -> 6 waves, 540 -> 501 modules,
+//   1,618,744 -> 1,400,088 B meta (-218.7 KB), 1,800,236 -> 1,560,103 B shipped raw (-240.1 KB),
+//   646,200 -> 561,716 B gzip (-84.5 KB)
+// - Desktop desktop.js: 148 -> 139 chunks, 559 -> 504 modules,
+//   2,066,596 -> 1,748,776 B raw (-317.8 KB), 670,245 -> 574,897 B gzip (-95.3 KB)
 const HOST_BUDGET = {
   maxChunks: 145,
   maxWaves: 6,
