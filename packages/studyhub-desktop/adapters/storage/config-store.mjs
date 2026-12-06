@@ -5,7 +5,7 @@ import { homedir as osHomedir } from 'node:os';
 import { isAbsolute, join, resolve, sep } from 'node:path';
 import { newerVersion, parseJsonObject } from '../../../../lib/atomic-json.js';
 import { preserveUnknownKeys } from '../../../../lib/contexts/system/preserve-unknown-keys.js';
-import { workspaceLibrary } from '../../../../lib/runtime/workspace-library.js';
+import { libraryHeldBy } from '../../../../lib/runtime/workspace-library.js';
 import { defaultDesktopConfig, normalizeDesktopConfig } from '../../domain/config-policy.js';
 
 function resolveStudyHubHome(env, home) {
@@ -146,17 +146,6 @@ async function readStoredConfig(configPath, { strictIo = false } = {}) {
   if (strictIo && found.kind === 'unreadable') throw unreadableConfigError(configPath, found.error);
   if (strictIo && found.kind === 'unsupported-version') throw unsupportedVersionConfigError(configPath, found.version);
   return defaultDesktopConfig();
-}
-
-/**
- * The library a folder holds. The DSH plugin keeps a workspace's library in the `.dsh-study` folder inside it (lib/host.js workspaceLibrary is
- * its rule), so a learner who picks that workspace here means the library in it, not a new empty one beside it. A folder with a library of its
- * own, or with none anywhere, is the library itself.
- */
-async function libraryHeldBy(folder) {
-  const inner = await workspaceLibrary(folder);
-  if (inner === folder) return folder;
-  return (await workspaceLibrary(inner)) === inner ? inner : folder;
 }
 
 async function resolveLibraryCandidate({ candidate, source, defaultRoot, fallbackRoot, configPath }) {

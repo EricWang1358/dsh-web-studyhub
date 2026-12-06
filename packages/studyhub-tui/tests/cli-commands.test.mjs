@@ -2,7 +2,7 @@
 // `node --test tests/cli-commands.test.mjs`
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { access, cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { after, before, describe, test } from 'node:test';
@@ -639,6 +639,191 @@ describe('CLI fast-path subprocess suite (--doctor / --stats / --search / --expo
     }
     assert.notEqual(corruptExit, 0, 'corrupt tui-board.json must exit non-zero instead of pretending empty');
     assert.match(corruptErr, /Failed to read board file/);
+  });
+
+  test('14. --board --root / --library resolves DSH workspace .dsh-study, preserves root-library precedence, bare fallback, and missing dir behavior (#2194)', async () => {
+    const today = todayLocalYmd();
+
+    // Case A: DSH workspace (.dsh-study/study-workspace.json + .dsh-study/tui-board.json)
+    const dshWs = join(baseDir, 'board-dsh-ws');
+    const dshInner = join(dshWs, '.dsh-study');
+    await mkdir(dshInner, { recursive: true });
+    await writeFile(join(dshInner, 'study-workspace.json'), '{}\n', 'utf8');
+    await writeFile(
+      join(dshInner, 'tui-board.json'),
+      JSON.stringify({
+        version: 1,
+        updatedAt: '2026-12-06T00:00:00.000Z',
+        cards: [
+          { id: 'dsh-1', title: 'Review DSH Lecture', column: 'doing', course: 'Algorithms', dueDate: today },
+          { id: 'dsh-2', title: 'Finish Lab 4', column: 'todo', course: 'Systems' },
+        ],
+      }),
+      'utf8',
+    );
+
+    // 1) --root <dshWs>
+    const rootRun = await execFileAsync(
+      process.execPath,
+      [distCliPath, '--board', '--json', '--root', dshWs],
+      { timeout: 15_000, env: sanitizedTestEnv({ DSH_HOME: fakeDshHome }) },
+    );
+    assert.equal(rootRun.stderr, '');
+    const rootReport = JSON.parse(rootRun.stdout);
+    assert.equal(rootReport.libraryRoot, dshInner);
+    assert.equal(rootReport.boardPath, join(dshInner, 'tui-board.json'));
+    assert.equal(rootReport.existed, true);
+    assert.equal(rootReport.counts.total, 2);
+    assert.deepEqual(rootReport.cards.map((c) => c.id), ['dsh-1', 'dsh-2']);
+
+    // 2) --library <dshWs> alias
+    const libAliasRun = await execFileAsync(
+      process.execPath,
+      [distCliPath, '--board', '--json', '--library', dshWs],
+      { timeout: 15_000, env: sanitizedTestEnv({ DSH_HOME: fakeDshHome }) },
+    );
+    assert.equal(libAliasRun.stderr, '');
+    const libAliasReport = JSON.parse(libAliasRun.stdout);
+    assert.equal(libAliasReport.libraryRoot, dshInner);
+    assert.equal(libAliasReport.existed, true);
+    assert.deepEqual(libAliasReport.cards.map((c) => c.id), ['dsh-1', 'dsh-2']);
+
+    // 3) Relative --root path from parent directory
+    const relRun = await execFileAsync(
+      process.execPath,
+      [distCliPath, '--board', '--json', '--root', './board-dsh-ws'],
+      { cwd: baseDir, timeout: 15_000, env: sanitizedTestEnv({ DSH_HOME: fakeDshHome }) },
+    );
+    assert.equal(relRun.stderr, '');
+    const relReport = JSON.parse(relRun.stdout);
+    assert.equal(relReport.libraryRoot, dshInner);
+    assert.equal(relReport.boardPath, join(dshInner, 'tui-board.json'));
+    assert.equal(relReport.existed, true);
+    assert.deepEqual(relReport.cards.map((c) => c.id), ['dsh-1', 'dsh-2']);
+
+    // Case B: DSH workspace with .dsh-study/study-workspace.json but no tui-board.json
+    const dshEmptyBoardWs = join(baseDir, 'board-dsh-empty');
+    const dshEmptyInner = join(dshEmptyBoardWs, '.dsh-study');
+    await mkdir(dshEmptyInner, { recursive: true });
+    await writeFile(join(dshEmptyInner, 'study-workspace.json'), '{}\n', 'utf8');
+    const dshEmptyRun = await execFileAsync(
+      process.execPath,
+      [distCliPath, '--board', '--json', '--root', dshEmptyBoardWs],
+      { timeout: 15_000, env: sanitizedTestEnv({ DSH_HOME: fakeDshHome }) },
+    );
+    assert.equal(dshEmptyRun.stderr, '');
+    const dshEmptyReport = JSON.parse(dshEmptyRun.stdout);
+    assert.equal(dshEmptyReport.libraryRoot, dshEmptyInner);
+    assert.equal(dshEmptyReport.boardPath, join(dshEmptyInner, 'tui-board.json'));
+    assert.equal(dshEmptyReport.existed, false);
+    assert.equal(dshEmptyReport.counts.total, 0);
+    assert.deepEqual(dshEmptyReport.cards, []);
+
+    // Case C: Normal study library (root study-workspace.json wins even when .dsh-study/study-workspace.json also exists)
+    const rootLib = join(baseDir, 'board-root-precedence');
+    const rootLibInner = join(rootLib, '.dsh-study');
+    await mkdir(rootLibInner, { recursive: true });
+    await writeFile(join(rootLib, 'study-workspace.json'), '{}\n', 'utf8');
+    await writeFile(join(rootLibInner, 'study-workspace.json'), '{}\n', 'utf8');
+    await writeFile(
+      join(rootLib, 'tui-board.json'),
+      JSON.stringify({ version: 1, cards: [{ id: 'root-card', title: 'Root Library Task', column: 'todo' }] }),
+      'utf8',
+    );
+    await writeFile(
+      join(rootLibInner, 'tui-board.json'),
+      JSON.stringify({ version: 1, cards: [{ id: 'inner-card', title: 'Inner Shadow Task', column: 'todo' }] }),
+      'utf8',
+    );
+    const rootLibRun = await execFileAsync(
+      process.execPath,
+      [distCliPath, '--board', '--json', '--root', rootLib],
+      { timeout: 15_000, env: sanitizedTestEnv({ DSH_HOME: fakeDshHome }) },
+    );
+    assert.equal(rootLibRun.stderr, '');
+    const rootLibReport = JSON.parse(rootLibRun.stdout);
+    assert.equal(rootLibReport.libraryRoot, rootLib);
+    assert.equal(rootLibReport.boardPath, join(rootLib, 'tui-board.json'));
+    assert.equal(rootLibReport.existed, true);
+    assert.deepEqual(rootLibReport.cards.map((c) => c.id), ['root-card']);
+
+    // Case D: Bare folder with tui-board.json and an empty .dsh-study/ folder falls back to <ws>
+    const bareWithEmptyDsh = join(baseDir, 'board-bare-empty-dsh');
+    await mkdir(join(bareWithEmptyDsh, '.dsh-study'), { recursive: true });
+    await writeFile(
+      join(bareWithEmptyDsh, 'tui-board.json'),
+      JSON.stringify({ version: 1, cards: [{ id: 'bare-card', title: 'Bare Dir Task', column: 'todo' }] }),
+      'utf8',
+    );
+    const bareRun = await execFileAsync(
+      process.execPath,
+      [distCliPath, '--board', '--json', '--root', bareWithEmptyDsh],
+      { timeout: 15_000, env: sanitizedTestEnv({ DSH_HOME: fakeDshHome }) },
+    );
+    assert.equal(bareRun.stderr, '');
+    const bareReport = JSON.parse(bareRun.stdout);
+    assert.equal(bareReport.libraryRoot, bareWithEmptyDsh);
+    assert.equal(bareReport.existed, true);
+    assert.deepEqual(bareReport.cards.map((c) => c.id), ['bare-card']);
+
+    // Case E: Non-existent directory falls back to resolved path, existed: false, exits 0 without creating it
+    const missingDir = join(baseDir, 'board-missing-dir');
+    const missingRun = await execFileAsync(
+      process.execPath,
+      [distCliPath, '--board', '--json', '--root', missingDir],
+      { timeout: 15_000, env: sanitizedTestEnv({ DSH_HOME: fakeDshHome }) },
+    );
+    assert.equal(missingRun.stderr, '');
+    const missingReport = JSON.parse(missingRun.stdout);
+    assert.equal(missingReport.libraryRoot, resolve(missingDir));
+    assert.equal(missingReport.boardPath, join(resolve(missingDir), 'tui-board.json'));
+    assert.equal(missingReport.existed, false);
+    assert.equal(missingReport.counts.total, 0);
+    assert.deepEqual(missingReport.cards, []);
+    const createdMissing = await access(missingDir).then(() => true, () => false);
+    assert.equal(createdMissing, false, '--board on a missing directory must not create it');
+  });
+
+  test('15. Unit: resolveBoardLibraryRoot resolves via STUDYHUB_DESKTOP_ROOT and fails loudly when shared module is missing or invalid', async () => {
+    const files = await readdir(resolve(pkgRoot, 'dist'));
+    const cmdFile = files.find((f) => f.startsWith('cli-commands-') && f.endsWith('.mjs'));
+    assert.ok(cmdFile, 'dist/cli-commands-*.mjs lazy chunk must exist');
+    const { resolveBoardLibraryRoot } = await import(pathToFileURL(resolve(pkgRoot, 'dist', cmdFile)).href);
+    assert.equal(typeof resolveBoardLibraryRoot, 'function');
+
+    const isolatedDir = join(baseDir, 'isolated-no-repo');
+    await mkdir(isolatedDir, { recursive: true });
+    const isolatedFromUrl = pathToFileURL(join(isolatedDir, 'cli.mjs')).href;
+
+    // 1. Missing shared module must throw workspace-library-missing (never silently fall back)
+    await assert.rejects(
+      () => resolveBoardLibraryRoot(isolatedDir, { env: {}, fromUrl: isolatedFromUrl }),
+      (err) => err?.code === 'workspace-library-missing' && /workspace-library\.js/.test(String(err.message)),
+    );
+
+    // 2. Shared module missing libraryHeldBy export must throw workspace-library-invalid
+    const invalidRepo = join(baseDir, 'isolated-invalid-repo');
+    await mkdir(join(invalidRepo, 'lib', 'runtime'), { recursive: true });
+    await writeFile(join(invalidRepo, 'lib', 'runtime', 'workspace-library.js'), 'export const other = 1;\n', 'utf8');
+    await assert.rejects(
+      () =>
+        resolveBoardLibraryRoot(isolatedDir, {
+          env: { STUDYHUB_DESKTOP_ROOT: join(invalidRepo, 'packages', 'studyhub-desktop') },
+          fromUrl: isolatedFromUrl,
+        }),
+      (err) => err?.code === 'workspace-library-invalid' && /libraryHeldBy/.test(String(err.message)),
+    );
+
+    // 3. STUDYHUB_DESKTOP_ROOT pointing at packages/studyhub-desktop inside the repo resolves a DSH workspace even from an isolated fromUrl
+    const desktopRoot = resolve(pkgRoot, '..', 'studyhub-desktop');
+    const dshWs = join(baseDir, 'board-override-dsh');
+    await mkdir(join(dshWs, '.dsh-study'), { recursive: true });
+    await writeFile(join(dshWs, '.dsh-study', 'study-workspace.json'), '{}\n', 'utf8');
+    const resolved = await resolveBoardLibraryRoot(dshWs, {
+      env: { STUDYHUB_DESKTOP_ROOT: desktopRoot },
+      fromUrl: isolatedFromUrl,
+    });
+    assert.equal(resolved, join(dshWs, '.dsh-study'));
   });
   });
 });

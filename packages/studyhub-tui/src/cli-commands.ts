@@ -760,17 +760,90 @@ export function formatBoardCliReport(report: BoardCliReport, ascii = false): str
   return lines.join('\n');
 }
 
+const WORKSPACE_LIBRARY_SUBPATH = ['lib', 'runtime', 'workspace-library.js'] as const;
+
+type LibraryHeldByFn = (folder: string) => Promise<string>;
+
+async function locateWorkspaceLibraryModule(
+  env: Record<string, string | undefined> = process.env,
+  fromUrl: string = import.meta.url,
+): Promise<string | null> {
+  const [{ existsSync }, { dirname, join, resolve: resolvePath }, { fileURLToPath }] = await Promise.all([
+    import('node:fs'),
+    import('node:path'),
+    import('node:url'),
+  ]);
+
+  const walkUp = (startDir: string, maxDepth: number): string | null => {
+    let dir = startDir;
+    for (let depth = 0; depth < maxDepth; depth += 1) {
+      const candidate = join(dir, ...WORKSPACE_LIBRARY_SUBPATH);
+      if (existsSync(candidate)) return candidate;
+      const parent = dirname(dir);
+      if (parent === dir) break;
+      dir = parent;
+    }
+    return null;
+  };
+
+  const desktopOverride =
+    typeof env.STUDYHUB_DESKTOP_ROOT === 'string' ? env.STUDYHUB_DESKTOP_ROOT.trim() : '';
+  if (desktopOverride) {
+    const fromOverride = walkUp(resolvePath(desktopOverride), 4);
+    if (fromOverride) return fromOverride;
+  }
+
+  return walkUp(dirname(fileURLToPath(fromUrl)), 8);
+}
+
+/**
+ * Resolve an explicit `--root` / `--library` folder through the shared `libraryHeldBy` rule in
+ * `lib/runtime/workspace-library.js` (loaded dynamically via `pathToFileURL` so it works from both
+ * `src/` and bundled `dist/cli.mjs` across POSIX and Windows without duplicating `.dsh-study` rules).
+ */
+export async function resolveBoardLibraryRoot(
+  rawRoot: string,
+  opts?: { env?: Record<string, string | undefined>; fromUrl?: string },
+): Promise<string> {
+  const [{ resolve: resolvePath }, { pathToFileURL }] = await Promise.all([
+    import('node:path'),
+    import('node:url'),
+  ]);
+  const resolvedFolder = resolvePath(rawRoot);
+  const modulePath = await locateWorkspaceLibraryModule(opts?.env ?? process.env, opts?.fromUrl ?? import.meta.url);
+  if (!modulePath) {
+    throw Object.assign(
+      new Error('Cannot locate shared lib/runtime/workspace-library.js (set STUDYHUB_DESKTOP_ROOT)'),
+      { code: 'workspace-library-missing' },
+    );
+  }
+  const mod = (await import(pathToFileURL(modulePath).href)) as { libraryHeldBy?: unknown };
+  if (typeof mod.libraryHeldBy !== 'function') {
+    throw Object.assign(
+      new Error(`Shared workspace-library module missing libraryHeldBy export: ${modulePath}`),
+      { code: 'workspace-library-invalid' },
+    );
+  }
+  return (mod.libraryHeldBy as LibraryHeldByFn)(resolvedFolder);
+}
+
 /**
  * Run `--board` offline Kanban summary directly from `<libraryRoot>/tui-board.json` without mounting React/Ink/StudyRuntime.
  */
 export async function runBoardFastPath(parsed: ParsedCliArgs, version = '1.0.0'): Promise<void> {
-  const [{ resolve: resolvePath }, { boardFilePath, loadBoardSafe }] = await Promise.all([
-    import('node:path'),
-    import('./views/board/board-store.js'),
-  ]);
+  const { boardFilePath, loadBoardSafe } = await import('./views/board/board-store.js');
 
-  let libraryRoot = parsed.libraryRoot ? resolvePath(parsed.libraryRoot) : '';
-  if (!libraryRoot) {
+  const explicitRoot = parsed.libraryRoot?.trim() || '';
+  let libraryRoot = '';
+  if (explicitRoot) {
+    try {
+      libraryRoot = await resolveBoardLibraryRoot(explicitRoot);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      process.stderr.write(`Error: Failed to resolve library root: ${msg}\n`);
+      process.exit(1);
+    }
+  } else {
     const { createTuiHost } = await import('./host/tui-host.js');
     const host = await createTuiHost({ skipAutoProbe: true, language: parsed.language });
     try {
