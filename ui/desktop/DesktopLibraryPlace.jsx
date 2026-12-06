@@ -6,7 +6,7 @@ import { AppContext } from '../app/app-context.js';
 import { openLibrarySettings } from '../app/AppTopbar.jsx';
 import ChangeFolderButton from '../app/ChangeFolderButton.jsx';
 import { writeWarmBinding } from '../app/warm-session.js';
-import { WorkspaceNote } from './DesktopLibraryNotice.jsx';
+import { WorkspaceNote } from './WorkspaceNote.jsx';
 import css from './desktop.css';
 
 /* The first-use card at the top of the home (ui/host-parts.js HomeLead): where the library lives. It is drawn until the learner has settled it (picked a folder, or

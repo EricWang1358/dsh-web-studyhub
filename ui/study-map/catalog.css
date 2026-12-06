@@ -130,6 +130,8 @@
     .map-deck > .map-row:hover,
     .topic-row:hover { background: var(--bg-hover); }
     .deck-row .map-name strong { font-size: var(--fs-lg); font-weight: var(--fw-medium); }
+    /* the case mark next to a deck title in the library (a Badge) */
+    .deck-case-mark { margin-left: var(--space-2); vertical-align: middle; }
     .map-row--selected,
     .map-deck > .map-row--selected {
       background: var(--bg-selected);

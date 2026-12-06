@@ -9,13 +9,14 @@ import { mapProps } from './helpers/study-map-props.mjs';
 // D1 / P08 / P12 / P15 / P26 / P28 / P29: the library home guides a newcomer
 // from materials to a first deck, shows generation progress at the top in
 // plain words, and keeps advanced blocks out of an empty library.
-const compiled = await build({ stdin: { contents: `export { default as StudyMap } from './ui/StudyMap.jsx'; export { StudyServicesContext } from './ui/study-context.jsx';
+const compiled = await build({ stdin: { contents: `export { default as StudyMap, preloadHomePanels } from './ui/StudyMap.jsx'; export { StudyServicesContext } from './ui/study-context.jsx';
   export { ModelSettingsContext } from './ui/ModelErrorNote.jsx'; export { setUiLanguage } from './ui/i18n.js';`,
   resolveDir: process.cwd() }, bundle: true, write: false, platform: "node", format: "cjs", external: ["react"],
   loader: { ".css": "text" }, logLevel: "silent" });
 const module = { exports: {} };
 new Function("require", "module", "exports", compiled.outputFiles[0].text)(createRequire(import.meta.url), module, module.exports);
-const { StudyMap, StudyServicesContext, ModelSettingsContext, setUiLanguage } = module.exports;
+const { StudyMap, preloadHomePanels, StudyServicesContext, ModelSettingsContext, setUiLanguage } = module.exports;
+await preloadHomePanels();
 const noop = () => {};
 const deck = { id: "d1", title: "行为型模式", folder: "CS3219", course: "CS3219", topics: ["Memento"],
   available: 5, count: 5, quizCount: 3, createdAt: "2026-09-01T00:00:00Z" };

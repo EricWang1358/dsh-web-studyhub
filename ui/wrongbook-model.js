@@ -3,6 +3,7 @@ import { normalizeTopic, deckShortTitles } from '../lib/recommend-text.js';
 import { queryTokens } from './components/option-list.js';
 import { plainPrompt } from './shared.js';
 import { leechMisses, retellSignal } from '../lib/leech.js';
+import { refKey } from './card-ref.js';
 import { browserSession, browserStorage, readJSON, readText, removeKey, writeJSON, writeText } from './storage.js';
 
 /* Pure helpers behind the wrong-book page: grouping, filtering, variant state,
@@ -196,7 +197,7 @@ ${item.topic ?? ''}`.toLowerCase();
 
 const ARRIVAL_KEY = (root) => `study-wrongbook-arrival:v1:${JSON.stringify([root || ''])}`;
 /** A question as the page and the service name it, one key for a set of them. */
-export const refKey = ({ deckId, cardId }) => JSON.stringify([deckId, cardId]);
+export { refKey };
 
 /** Another page (the result page of a round, ui/Review.jsx) asks the wrong book to open on exactly these questions (`refs`: [{ deckId, cardId }], the 顽固题 it just
  *  counted): written before navigating, kept for this tab. Nothing is written without a library root or without questions. */

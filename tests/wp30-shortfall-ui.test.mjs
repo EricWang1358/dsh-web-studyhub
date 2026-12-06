@@ -18,7 +18,8 @@ const load = async (entry, exports) => {
   return module.exports;
 };
 const m = await load("status", `export * from './ui/draft-shortfall.js'; export * from './ui/generation-status.js'; export { setUiLanguage } from './ui/i18n.js';`);
-const map = await load("map", `export { default as StudyMap } from './ui/StudyMap.jsx'; export { default as Draft } from './ui/Draft.jsx'; export { seedCoverage, forgetCoverage } from './ui/coverage/use-coverage.js'; export { setUiLanguage } from './ui/i18n.js';`);
+const map = await load("map", `export { default as StudyMap, preloadHomePanels } from './ui/StudyMap.jsx'; export { default as Draft } from './ui/Draft.jsx'; export { seedCoverage, forgetCoverage } from './ui/coverage/use-coverage.js'; export { setUiLanguage } from './ui/i18n.js';`);
+await map.preloadHomePanels();
 /* The top-up is 为没覆盖的部分补题 (ui/coverage): the pages that offer it are rendered with a real coverage answer in their memo. */
 const seeded = (extra = {}) => { map.forgetCoverage(); return seedView(map, draftView({ draftId: "dr", draftVersion: 3, covered: ["r1.p1"], failed: [], ...extra })); };
 

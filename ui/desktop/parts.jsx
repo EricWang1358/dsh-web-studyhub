@@ -1,10 +1,27 @@
 import React from 'react';
 import { ui, uiFormat, uiIsEnglish } from '../i18n.js';
-import { Icon } from '../components/index.js';
-import DesktopModelSetup from './DesktopModelSetup.jsx';
-import DesktopUpgradeGuide from './DesktopUpgradeGuide.jsx';
-import DesktopLibraryNotice from './DesktopLibraryNotice.jsx';
+import { Icon, LoadingState } from '../components/index.js';
+import { lazyBoundary } from '../lazy-boundary.jsx';
 import DesktopLibraryPlace from './DesktopLibraryPlace.jsx';
+
+const loadDesktopParts = () => import('./lazy-parts.jsx');
+const DesktopModelSetup = lazyBoundary(loadDesktopParts, {
+  pick: (mod) => mod.DesktopModelSetup,
+  loading: (props) => (props.quick ? null : <LoadingState label={ui('正在打开…')} />),
+});
+const DesktopUpgradeGuide = lazyBoundary(loadDesktopParts, {
+  pick: (mod) => mod.DesktopUpgradeGuide,
+});
+const DesktopLibraryNotice = lazyBoundary(loadDesktopParts, {
+  pick: (mod) => mod.DesktopLibraryNotice,
+  loading: null,
+});
+
+export const preloadDesktopParts = () => Promise.all([
+  DesktopModelSetup.preload(),
+  DesktopUpgradeGuide.preload(),
+  DesktopLibraryNotice.preload(),
+]);
 
 /* Desktop host parts registered into shared StudyHub pages via ui/host-parts.js. */
 
@@ -51,16 +68,16 @@ function modelSetupSteps() {
   ];
 }
 
-function ModelSetup() {
-  return <DesktopModelSetup />;
+function ModelSetup(props) {
+  return <DesktopModelSetup {...props} />;
 }
 
-function ModelGateForm() {
-  return <DesktopModelSetup compact />;
+function ModelGateForm(props) {
+  return <DesktopModelSetup {...props} compact />;
 }
 
-function ModelQuickEnable({ onOffer }) {
-  return <DesktopModelSetup compact quick onOffer={onOffer} />;
+function ModelQuickEnable({ onOffer, ...rest }) {
+  return <DesktopModelSetup {...rest} compact quick onOffer={onOffer} />;
 }
 
 function recheckNote() {

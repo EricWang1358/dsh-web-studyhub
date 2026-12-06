@@ -21,8 +21,8 @@ import { useTeachingSession } from './useTeachingSession.js';
 import { openAssistPanel } from './assist-panel.js';
 import { createDraftSaver, draftKey, draftPayloadOf, draftable, entrySignature, keepTyped, savedSignature } from './draft-persistence.js';
 import { hiddenMsOf, noteVisibility, openClock } from './hidden-time.js';
-import { playSound } from '../sound-effects.js';
-import { isEarnedLevelClimb, nextDueGap } from '../NextDue.jsx';
+import { isEarnedLevelClimb, nextDueGap } from '../next-due-logic.js';
+const playSound = (cue, options) => { void import('../sound-effects.js').then((m) => m.playSound(cue, options)).catch(() => {}); };
 
 // Leaving an unanswered question flushes any pending draft first; `review.answer` carries assistance/draft inline and discards pending draft timers to avoid a serial RPC waterfall.
 const SAVES_FIRST = new Set(['review.move']);

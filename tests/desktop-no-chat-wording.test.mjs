@@ -65,7 +65,7 @@ const m = await loadUi(`
   export { PdfDetail } from './ui/PdfConvertJob.jsx';
   export { failureHint } from './ui/marker-install-flow.js';
   export { default as LargeDocumentCard } from './ui/LargeDocumentCard.jsx';
-  export { DESKTOP_PARTS } from './ui/desktop/parts.jsx';
+  export { DESKTOP_PARTS, preloadDesktopParts } from './ui/desktop/parts.jsx';
   export { registerHostParts } from './ui/host-parts.js';
   export { StudyServicesContext } from './ui/study-context.jsx';
   export { AppContext } from './ui/app/app-context.js';
@@ -75,6 +75,7 @@ const m = await loadUi(`
   export { deliverToChat } from './ui/hand-off/use-hand-off.js';
   export { setUiLanguage, ui } from './ui/i18n.js';
 `);
+await m.preloadDesktopParts();
 
 const DESKTOP_HOST = { capabilities: { edition: 'desktop', chat: false, agentTasks: false, landing: false } };
 const DSH_HOST = { capabilities: { edition: 'dsh', chat: true, agentTasks: true, landing: true } };

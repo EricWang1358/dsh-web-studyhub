@@ -8,10 +8,10 @@
    failure lines) and from the job list, and says it in the UI language.
    Pure; the components are ui/DraftShortfall.jsx. */
 import { ui, uiFormat } from './i18n.js';
-import { isActiveJob } from './job-visibility.js';
-import { JOB_STATUS, JOB_TYPES } from '../lib/job-status.js';
+import { JOB_STATUS } from '../lib/job-status.js';
 import { jobRunLine } from './coverage/run-job.js';
 
+export { draftWork } from './draft-work.js';
 export { missingQuestions, canContinueDraft, canAddFromSources } from '../lib/draft-continuation.js';
 export { issueCode, reasonLabel } from './quality-reasons.js';
 export {
@@ -21,18 +21,6 @@ export {
   omissionTitle,
   shortfall,
 } from './shortfall-report.js';
-
-/**
- * What is working on this draft right now: `{ kind, job }` with kind
- * 'topup' (a continuation of this draft), 'generating' (the run that is still
- * writing it), 'publish' or 'repair'; null when nothing is.
- */
-export function draftWork(draft, jobs = []) {
-  const job = (jobs || []).find((item) => item.draftId === draft?.id && isActiveJob(item));
-  if (!job) return null;
-  const kind = job.type === JOB_TYPES.DRAFT_PUBLISH ? 'publish' : job.type === JOB_TYPES.DRAFT_REPAIR ? 'repair' : job.continued ? 'topup' : 'generating';
-  return { kind, job };
-}
 
 /** The label of the draft's action button while something works on it, so it says what is really happening. `cover: false`: the page already says the coverage once (the draft page). */
 export function draftWorkLabel(work, draft, percent, { cover = true } = {}) {

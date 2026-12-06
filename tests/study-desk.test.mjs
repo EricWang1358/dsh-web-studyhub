@@ -12,6 +12,7 @@ const compiled = await build({ entryPoints: ["ui/StudyMap.jsx"], bundle: true,
 const module = { exports: {} };
 new Function("require", "module", "exports", compiled.outputFiles[0].text)(createRequire(import.meta.url), module, module.exports);
 const StudyMap = module.exports.default;
+await module.exports.preloadHomePanels();
 
 const deck = { id: "d1", title: "行为型模式", folder: "CS3219", course: "CS3219", topics: ["Memento"],
   available: 5, count: 5, quizCount: 3, createdAt: "2026-09-01T00:00:00Z" };

@@ -6,7 +6,6 @@ import appearanceThemesCss from './appearance-themes.css';
 import appearanceCraftCss from './appearance-craft.css';
 import appearanceMinimalCss from './appearance-minimal.css';
 import accentCss from './accent.css';
-import audioDashboardCss from './audio-dashboard.css';
 import App from './App.jsx';
 import StudyBoundary from './host/StudyBoundary.jsx';
 import { renderBootFallback } from './host/boot-fallback.js';
@@ -60,7 +59,7 @@ const DESKTOP_SHELL_CSS = `
 }
 `;
 
-const GLOBAL_CSS = [baseStylesCss, appearanceThemesCss, appearanceCraftCss, appearanceMinimalCss, accentCss, audioDashboardCss, DESKTOP_SHELL_CSS]
+const GLOBAL_CSS = [baseStylesCss, appearanceThemesCss, appearanceCraftCss, appearanceMinimalCss, accentCss, DESKTOP_SHELL_CSS]
   .filter((sheet) => typeof sheet === 'string')
   .join('\n');
 

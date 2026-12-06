@@ -1,19 +1,11 @@
 import React from 'react';
-import { ui, uiFormat } from '../i18n.js';
+import { ui } from '../i18n.js';
 import { Hint, InlineMessage } from '../components/index.js';
 import { useInjectCss } from '../shared.js';
+import { WorkspaceNote } from './WorkspaceNote.jsx';
 import css from './desktop.css';
 
-/** The folder that was picked is a DSH workspace: the library in use is the one the plugin keeps inside it. The one wording of that fact, wherever it is told. */
-export function WorkspaceNote({ binding }) {
-  const inWorkspace = binding?.pickedRoot && binding.pickedRoot !== binding.root ? binding.pickedRoot : '';
-  if (!inWorkspace) return null;
-  return (
-    <InlineMessage tone="info" data-desktop-library-in-workspace="">
-      {uiFormat('你选的「{0}」里已有 DSH 插件的学习库，这里直接使用它（其中的 .dsh-study 文件夹），原来的题组和记录都在。', [inWorkspace])}
-    </InlineMessage>
-  );
-}
+export { WorkspaceNote };
 
 /* Under the library folder in Settings › 学习库与模型 (ui/host-parts.js LibraryNotice). */
 export default function DesktopLibraryNotice({ binding }) {
