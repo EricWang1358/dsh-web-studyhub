@@ -1,60 +1,148 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateResourceProposal, resourceProposals } from './fixtures/unified-runtime-resources.mjs';
+import { createProviderResources, providerResourcesFor } from '../lib/jobs/resources.js';
 
-test('S1-3 proposed resource contract preserves explicit identities without fabricating observations', () => {
-  for (const fixture of Object.values(resourceProposals)) {
-    const input = structuredClone(fixture), before = structuredClone(input);
-    assert.deepEqual(validateResourceProposal(input), before);
-    assert.deepEqual(input, before);
+const owner = Symbol('resource-owner');
+const externalBinding = (overrides = {}) => ({
+  resourceRef: 'provider-requests',
+  quotaDomainRef: 'quota-1',
+  routes: ['free', 'paid'],
+  limit: 2,
+  providerObservation: 'external-request',
+  ...overrides,
+});
+const validConfig = (overrides = {}) => ({
+  owner,
+  scopeId: 'audio.v1',
+  sharedProviderQuota: true,
+  queueTimeoutMs: 1000,
+  bindings: [externalBinding()],
+  ...overrides,
+});
+
+test('providerResourcesFor rejects forged handles and exposes internal adapters only for enabled real leases', async () => {
+  assert.equal(providerResourcesFor(undefined), undefined);
+  assert.throws(() => providerResourcesFor({ run() {} }), { code: 'resource-unbound' });
+
+  const disabled = createProviderResources({ owner, scopeId: 'audio.v1', sharedProviderQuota: false });
+  const offLease = disabled.scoped(owner, 'audio.v1').open();
+  assert.equal(offLease.enabled, false);
+  assert.equal(providerResourcesFor(offLease.resources), null);
+  await offLease.finish();
+
+  const enabled = createProviderResources(validConfig());
+  const onLease = enabled.scoped(owner, 'audio.v1').open();
+  assert.equal(onLease.enabled, true);
+  const adapter = providerResourcesFor(onLease.resources);
+  assert.equal(typeof adapter.run, 'function');
+  assert.equal(typeof adapter.assertRoute, 'function');
+  assert.equal(typeof adapter.cooldown, 'function');
+  assert.throws(() => adapter.assertRoute('unbound-route'), { code: 'resource-unbound' });
+  await onLease.finish();
+});
+
+test('createProviderResources refuses missing identity, non-boolean policy, and unbounded queue timeouts', () => {
+  assert.throws(() => createProviderResources({ scopeId: 'audio.v1' }), { code: 'resource-unbound' });
+  assert.throws(() => createProviderResources({ owner, scopeId: '' }), { code: 'resource-unbound' });
+  assert.throws(() => createProviderResources({ owner, scopeId: 42 }), { code: 'resource-unbound' });
+  assert.throws(() => createProviderResources(validConfig({ sharedProviderQuota: 'yes' })), { code: 'capability-unverified' });
+  assert.throws(() => createProviderResources(validConfig({ bindings: [] })), { code: 'quota-domain-unresolved' });
+  for (const badTimeout of [-1, Infinity, NaN, null, '10']) {
+    assert.throws(() => createProviderResources(validConfig({ queueTimeoutMs: badTimeout })), { code: 'queue-timeout-invalid' });
   }
 });
 
-test('S1-3 pilot admission and shared provider policy are independent', () => {
-  const input = structuredClone(resourceProposals.baseline);
-  input.audioPilot = true;
-  assert.equal(validateResourceProposal(input).sharedProviderQuota, false);
-  assert.equal(input.quotaDomainRef, null);
+test('createProviderResources rejects non-opaque refs, invalid limits, duplicate resources, and duplicate routes', () => {
+  for (const badDomain of ['', 'https://provider.invalid/account', 'domain with space']) {
+    assert.throws(() => createProviderResources(validConfig({ bindings: [externalBinding({ quotaDomainRef: badDomain })] })), { code: 'quota-domain-unresolved' });
+  }
+  for (const badLimit of [0, -2, 1.5, Infinity, NaN, '2']) {
+    assert.throws(() => createProviderResources(validConfig({ bindings: [externalBinding({ limit: badLimit })] })), { code: 'resource-limit-invalid' });
+  }
+  assert.throws(() => createProviderResources(validConfig({ bindings: [externalBinding({ resourceRef: 'bad/ref' })] })), { code: 'resource-unbound' });
+  assert.throws(() => createProviderResources(validConfig({ bindings: [externalBinding({ routes: [] })] })), { code: 'resource-unbound' });
+  assert.throws(() => createProviderResources(validConfig({ bindings: [externalBinding({ routes: ['bad route'] })] })), { code: 'resource-unbound' });
+  assert.throws(() => createProviderResources(validConfig({
+    bindings: [
+      externalBinding({ resourceRef: 'same-ref', quotaDomainRef: 'q-1', routes: ['free'] }),
+      externalBinding({ resourceRef: 'same-ref', quotaDomainRef: 'q-2', routes: ['paid'] }),
+    ],
+  })), { code: 'resource-unbound' });
+  assert.throws(() => createProviderResources(validConfig({
+    bindings: [
+      externalBinding({ resourceRef: 'ref-1', quotaDomainRef: 'q-1', routes: ['free'] }),
+      externalBinding({ resourceRef: 'ref-2', quotaDomainRef: 'q-1', routes: ['paid'] }),
+    ],
+  })), { code: 'resource-owner-conflict' });
+  assert.throws(() => createProviderResources(validConfig({
+    bindings: [
+      externalBinding({ resourceRef: 'ref-1', quotaDomainRef: 'q-1', routes: ['free'] }),
+      externalBinding({ resourceRef: 'ref-2', quotaDomainRef: 'q-2', routes: ['free'] }),
+    ],
+  })), { code: 'resource-unbound' });
 });
 
-const reject = (name, update, code) => {
-  const input = structuredClone(resourceProposals[name]); update(input);
-  assert.throws(() => validateResourceProposal(input), { code });
-};
+test('host-attempt observation is permitted only for allowlisted routes and never for external audio routes', async () => {
+  assert.throws(() => createProviderResources(validConfig({
+    bindings: [externalBinding({ providerObservation: 'none' })],
+  })), { code: 'capability-unverified' });
+  assert.throws(() => createProviderResources(validConfig({
+    bindings: [externalBinding({ providerObservation: 'host-attempt', routes: ['free'] })],
+  })), { code: 'capability-unverified' });
+  assert.throws(() => createProviderResources(validConfig({
+    bindings: [externalBinding({ providerObservation: 'host-attempt', routes: ['instant-text', 'free'] })],
+  })), { code: 'capability-unverified' });
 
-test('S1-3 unknown contracts, implicit defaults and guessed quota scopes are refused', () => {
-  reject('baseline', x => { x.resourceContractVersion = 2; }, 'resource-contract-version');
-  reject('baseline', x => { delete x.sharedProviderQuota; }, 'invalid-resource-contract');
-  reject('baseline', x => { x.quotaDomainRef = 'model-name'; }, 'policy-domain-mismatch');
-  reject('shared', x => { x.quotaDomainRef = null; }, 'policy-domain-mismatch');
-  reject('shared', x => { x.resolution = 'inferred-model'; }, 'invalid-resource-contract');
-  reject('shared', x => { x.bindings[0].scopeKind = 'recording'; }, 'resource-scope-mismatch');
+  const hub = createProviderResources(validConfig({
+    bindings: [externalBinding({ providerObservation: 'host-attempt', routes: ['instant-text', 'vision-triage', 'vision-deep'] })],
+  }));
+  const lease = hub.scoped(owner, 'audio.v1').open();
+  const adapter = providerResourcesFor(lease.resources);
+  const result = await adapter.run('vision-triage', () => 'admitted-host-attempt');
+  assert.equal(result, 'admitted-host-attempt');
+  await lease.finish();
 });
 
-test('S1-3 a recording window cannot masquerade as a physical provider request permit', () => {
-  reject('shared', x => { x.bindings[0].unit = 'window'; }, 'resource-unit-mismatch');
-  reject('shared', x => { x.bindings[0].scopeRef = 'different-domain'; }, 'resource-domain-mismatch');
-  reject('shared', x => { x.bindings[0].counterOwnerRef = ''; }, 'invalid-resource-contract');
-  reject('baseline', x => { x.bindings[0].scopeKind = 'quota-domain'; }, 'resource-scope-mismatch');
-});
+test('forDomain enforces owner identity, setLimit updates live capacity, and dispose aborts active leases', async () => {
+  const hub = createProviderResources(validConfig({ bindings: [externalBinding({ limit: 1 })] }));
+  assert.equal(hub.forDomain(owner, 'other.v1'), undefined);
+  assert.throws(() => hub.forDomain(Symbol('intruder'), 'audio.v1'), { code: 'resource-unbound' });
+  assert.throws(() => hub.setLimit('unknown-domain', 2), { code: 'resource-unbound' });
 
-test('S1-3 duplicate resource identities and unbounded new provider waiting are refused', () => {
-  reject('shared', x => { x.bindings.push(structuredClone(x.bindings[0])); }, 'duplicate-resource');
-  reject('shared', x => { x.bindings.push({ ...x.bindings[0], resourceRef: 'another-name', counterOwnerRef: 'another-counter' }); }, 'duplicate-resource-domain');
-  reject('shared', x => { x.queueTimeoutMs = null; }, 'provider-wait-unbounded');
-  for (const bad of [-1, Infinity, NaN, '10']) reject('shared', x => { x.queueTimeoutMs = bad; }, 'invalid-resource-contract');
-  for (const bad of [0, 1.5, Infinity]) reject('shared', x => { x.bindings[0].limit = bad; }, 'invalid-resource-contract');
-});
+  const lease = hub.forDomain(owner, 'audio.v1').open();
+  const firstHeld = Promise.withResolvers();
+  const secondEntered = Promise.withResolvers();
+  const secondHeld = Promise.withResolvers();
+  let observedSignal = null;
+  let abortedReason = null;
 
-test('S1-3 unsupported and unknown inputs cannot silently select a new strategy', () => {
-  reject('baseline', x => { x.autoRetry = true; }, 'unknown-resource-field');
-  reject('baseline', x => { x.observerWaitMs = 100; }, 'unknown-resource-field');
-  reject('shared', x => { x.bindings[0].apiKey = 'synthetic-do-not-store'; }, 'unknown-resource-field');
-  reject('shared', x => { x.bindings[0].kind = 'gpu'; }, 'invalid-resource-contract');
-  reject('shared', x => { x.bindings[0].scopeRef = 'https://provider.invalid/account'; }, 'invalid-resource-contract');
-});
+  try {
+    const first = lease.resources.run('provider-requests', async signal => {
+      observedSignal = signal;
+      signal.addEventListener('abort', () => { abortedReason = signal.reason; }, { once: true });
+      await firstHeld.promise;
+    }, { queueTimeoutMs: 1000 });
+    const second = lease.resources.run('provider-requests', async () => {
+      secondEntered.resolve();
+      await secondHeld.promise;
+    }, { queueTimeoutMs: 1000 });
 
-test('S1-3 review: hidden host retries cannot be called physical-request quota enforcement', () => {
-  reject('shared', x => { x.providerObservation = 'host-attempt'; }, 'provider-boundary-unobservable');
-  reject('shared', x => { x.enforcementScope = 'account-global'; }, 'invalid-resource-contract');
+    hub.setLimit('quota-1', 2);
+    await secondEntered.promise;
+
+    const disposing = hub.dispose();
+    assert.equal(observedSignal.aborted, true);
+    assert.equal(abortedReason?.code, 'scope-unloaded');
+    assert.throws(() => hub.scoped(owner, 'audio.v1').open(), { code: 'scope-unloaded' });
+
+    firstHeld.resolve();
+    secondHeld.resolve();
+    await Promise.all([first, second]);
+    await lease.finish();
+    await disposing;
+    assert.equal(hub.enabled, false);
+  } finally {
+    firstHeld.resolve();
+    secondHeld.resolve();
+  }
 });
