@@ -47,7 +47,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/course-setup.js`: 1 ui file
 - `lib/course-tree.js`: 14 ui files; contexts generation, library, materials, study; 28 other lib files
 - `lib/courses.js`: 16 ui files; contexts authoring, coach, courses, generation, library, study; 17 other lib files
-- `lib/coverage-run.js`: 6 ui files; contexts generation, library; 5 other lib files
+- `lib/coverage-run.js`: 5 ui files; contexts generation, library; 5 other lib files
 - `lib/coverage-strength.js`: 5 ui files; context generation; 5 other lib files
 - `lib/coverage.js`: 3 ui files; context generation; 5 other lib files
 - `lib/crunch-plan.js`: 1 ui file; 11 other lib files

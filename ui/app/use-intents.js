@@ -1,19 +1,11 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { practiceArgs, readingPracticeArgs } from '../learning-navigation.js';
 import { dailyPathArgs } from '../study-map/home-plan.js';
-import { sameScope } from '../study-map/map-model.js';
 import { isSamePracticeLocation, savedPracticeDraft } from '../practice-context-stack.js';
 import { browserStorage } from '../storage.js';
+import { resumableRunForStart } from './resumable-run.js';
 
-/** If a poll brought an open round for this confirmation while it was on screen, return that run so confirm resumes it instead of starting another. */
-export function resumableRunForStart(ask, data) {
-  if (!ask || !data) return null;
-  if (ask.kind === 'today') return data.lastRun || null;
-  if ((ask.kind === 'deck' || ask.kind === 'topic') && Array.isArray(ask.scope) && Array.isArray(data.runs)) {
-    return data.runs.find((item) => item?.mode === 'path' && sameScope(item.scope, ask.scope)) || null;
-  }
-  return null;
-}
+export { resumableRunForStart };
 
 /* What the learner means, said once (ui-consistency #114): "go and make questions", "open this deck", "practise these".
    Every button that means one of these calls it here, so a change such as "always keep the way back" is made in one place. */

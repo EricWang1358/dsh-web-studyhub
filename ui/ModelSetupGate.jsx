@@ -6,6 +6,9 @@ import { hostPart } from './host-parts.js';
 import { forHost } from './host-copy.js';
 import { hasChatHost } from './hand-off/use-hand-off.js';
 import { useStudy } from './study-context.jsx';
+import { gateTitle } from './model-gate-title.js';
+
+export { gateTitle };
 
 /* "There is no AI model yet", said in one place. Every page that needs a model shows this gate instead of its own wording:
      block    a whole step is replaced by it (the submit area of a form, the model pane of Settings): why, the exact steps, the one button
@@ -17,9 +20,6 @@ import { useStudy } from './study-context.jsx';
    The key is DSH's, not StudyHub's: DSH keeps it (Settings › Models) and StudyHub has no key field. So the steps say where to go in DSH and
    what to do afterwards here, and the button goes to where StudyHub can help: DSH's own model panel when the host offers one, else Settings ›
    学习库与模型, which shows the same state and the same steps (ui/settings/ModelStatus.jsx). The button's name says which (modelSettingsLabel). */
-
-/** The gate's headline: the block names the first step, the smaller shapes state the fact. */
-export const gateTitle = (variant = 'block') => (variant === 'block' ? ui('需要先配置一个 AI 模型') : ui('还没有可用的 AI 模型'));
 
 /** Sentences joined the way the language joins them. */
 const say = (...parts) => parts.filter(Boolean).join(uiIsEnglish() ? ' ' : '');

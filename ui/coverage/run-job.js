@@ -1,6 +1,6 @@
 import { isActiveJob } from '../job-visibility.js';
-import { roundList, runFacts } from '../../lib/coverage-run.js';
-import { runLine } from './copy.js';
+import { draftRunFacts, roundList, runFacts } from '../../lib/coverage-run.js';
+import { runLine, stopText } from './copy.js';
 
 /* The job that is working on a draft, or the interrupted run the last process left (lib/contexts/generation/operations.js coverage.recover), for the screens that say where a run is; failing that, the
    newest run that ended before it was done (failed or stopped) and CAN be continued (its contract says `actions.retry` is available), plain or coverage run: the record 接着做 acts on and the shortfall
@@ -19,4 +19,11 @@ export function jobRunLine(job, percent, { cover = true } = {}) {
   const run = job?.coverageRun;
   if (!run || !Array.isArray(run.list) || !run.list.length) return '';
   return runLine(runFacts({ rounds: roundList({ rounds: run.list }), run, percent: Number.isFinite(percent) ? percent : run.percent ?? null, job }), { interrupted: job.status === 'interrupted', cover });
+}
+
+/** The line a run says about itself, and the reason it stopped: used by the draft page, the home row and the status that replaces the top-up button while a run works.
+    `cover: false` (the draft page): the coverage is said once by ui/coverage/CoverageFact.jsx, so the line has the rounds and the tokens only. */
+export function runSummary(draft, jobs, percent, coverage, { cover = true } = {}) {
+  const job = activeJobOf(draft, jobs), facts = draftRunFacts(draft, { job, percent, coverage });
+  return facts ? { facts, job, line: runLine(facts, { interrupted: facts.interrupted && !facts.live, cover }), stop: facts.live || facts.interrupted ? '' : stopText(facts.stop) } : null;
 }

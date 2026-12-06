@@ -4,7 +4,7 @@ import { Badge, Button, Popover } from '../components/index.js';
 import { useInjectCss } from '../shared.js';
 import { TokenEstimate } from '../TokenUsage.jsx';
 import { useStudy } from '../study-context.jsx';
-import { gateTitle } from '../ModelSetupGate.jsx';
+import { gateTitle } from '../model-gate-title.js';
 import { ModelSettingsContext } from '../ModelErrorNote.jsx';
 import { draftWork, draftWorkLabel } from '../draft-shortfall.js';
 import { isActiveJob } from '../job-visibility.js';
