@@ -1,7 +1,7 @@
 import React, { memo, useEffect, useRef, useState } from 'react';
 import { Box, Text } from 'ink';
 import type { KeyHint, ToastItem } from '../types/contracts.js';
-import { toneColor, useTheme, type Tone } from '../theme/tokens.js';
+import { onSolidColor, toneColor, useTheme, type Tone } from '../theme/tokens.js';
 import { displayWidth, truncateDisplay, wrapDisplay } from '../render/cjk.js';
 import { renderProgressBar } from '../render/charts.js';
 import { glyph } from '../render/glyphs.js';
@@ -55,7 +55,7 @@ export const Badge = memo(function Badge({ label, tone = 'primary', variant = 's
   const color = toneColor(theme, tone);
   if (variant === 'solid') {
     return (
-      <Text backgroundColor={color} color={theme.dark ? theme.bg : '#ffffff'} bold={bold}>
+      <Text backgroundColor={color} color={onSolidColor(theme)} bold={bold}>
         {` ${label} `}
       </Text>
     );
@@ -275,7 +275,7 @@ export function computeKeyHintBarLayout(
   const normalized = ordered.map((h) => {
     const normKey = normalizeAsciiChrome(h.key, asciiMode);
     const normLabel = normalizeAsciiChrome(h.label, asciiMode);
-    const itemWidth = displayWidth(normKey) + 2 + 1 + displayWidth(normLabel) + 2;
+    const itemWidth = displayWidth(normKey) + 1 + displayWidth(normLabel) + 3;
     return { hint: { ...h, key: normKey, label: normLabel }, itemWidth };
   });
 
@@ -342,7 +342,7 @@ export function computeKeyHintBarLayout(
   };
 }
 
-/** One-line footer: `␣key␣ label  ␣key␣ label …`, prioritizing primary hints and showing a compact `+N` overflow badge. */
+/** One-line footer: `key  label  key  label …`, without per-key background blocks while preserving priority + overflow. */
 export const KeyHintBar = memo(function KeyHintBar({ hints, width, right, tip }: KeyHintBarProps) {
   const theme = useTheme();
   const lang = useTuiStore((s) => s.preferences.language);
@@ -354,8 +354,8 @@ export const KeyHintBar = memo(function KeyHintBar({ hints, width, right, tip }:
         <Text> </Text>
         {layout.shown.map((h) => (
           <Text key={`${h.key}:${h.label}`}>
-            <Text backgroundColor={theme.surface} color={theme.accent} bold>{` ${h.key} `}</Text>
-            <Text color={theme.muted}>{` ${h.label}  `}</Text>
+            <Text color={theme.accent} bold>{h.key}</Text>
+            <Text color={theme.muted}>{`  ${h.label}  `}</Text>
           </Text>
         ))}
         {layout.overflowText ? <Text color={theme.dim}>{layout.overflowText}</Text> : null}

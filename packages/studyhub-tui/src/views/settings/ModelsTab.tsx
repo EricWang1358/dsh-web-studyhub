@@ -14,7 +14,7 @@ import {
 import { saveTuiPreferences } from '../../host/tui-prefs.js';
 import { tryAction } from '../../host/sample-actions.js';
 import type { TuiConfigSnapshot } from '../../host/tui-host.js';
-import { useTheme } from '../../theme/tokens.js';
+import { onSolidColor, useTheme } from '../../theme/tokens.js';
 import { Badge, Spinner, StatusPill } from '../../components/Badge.js';
 import { Panel } from '../../components/Panel.js';
 import { SelectList, type SelectOption } from '../../components/SelectList.js';
@@ -579,7 +579,7 @@ export const ModelsTab: React.FC<ModelsTabProps> = memo(function ModelsTab({
   const effectiveLabel = config?.effective?.label || t(lang, '未配置模型', 'No model configured');
   const effectiveReason = config?.effective?.reason || '';
 
-  const bannerH = 4;
+  const bannerH = 3;
   const splitH = Math.max(8, height - bannerH);
 
   const selectedPreset = activeRoute.kind === 'preset' ? findPreset(activeRoute.presetId) : undefined;
@@ -592,8 +592,7 @@ export const ModelsTab: React.FC<ModelsTabProps> = memo(function ModelsTab({
       <Panel
         title={t(lang, '当前生效模型', 'Active Model Route')}
         subtitle={config?.configPath ? truncateDisplay(config.configPath, 36, asciiMode ? '...' : '…') : undefined}
-        width={width}
-        height={bannerH}
+        width={width} height={bannerH} quiet
       >
         <Box flexDirection="row" justifyContent="space-between" width={Math.max(10, width - 4)}>
           <Box flexDirection="row" gap={1}>
@@ -700,7 +699,7 @@ export const ModelsTab: React.FC<ModelsTabProps> = memo(function ModelsTab({
                     <Box key={eff || 'auto'} flexShrink={0}>
                       <Text
                         backgroundColor={agyEffort === eff ? theme.primary : theme.surface}
-                        color={agyEffort === eff ? (theme.dark ? theme.bg : '#ffffff') : theme.muted}
+                        color={agyEffort === eff ? onSolidColor(theme) : theme.muted}
                         bold={agyEffort === eff}
                       >
                         {` ${effortLabel(eff, lang)} `}
@@ -757,7 +756,7 @@ export const ModelsTab: React.FC<ModelsTabProps> = memo(function ModelsTab({
                     <Text
                       key={eff || 'auto'}
                       backgroundColor={codexEffort === eff ? theme.primary : theme.surface}
-                      color={codexEffort === eff ? (theme.dark ? theme.bg : '#ffffff') : theme.muted}
+                      color={codexEffort === eff ? onSolidColor(theme) : theme.muted}
                     >
                       {` ${effortLabel(eff, lang)} `}
                     </Text>
@@ -934,7 +933,7 @@ export const ModelsTab: React.FC<ModelsTabProps> = memo(function ModelsTab({
                       <Text
                         key={m}
                         backgroundColor={openaiModel === m ? theme.primary : theme.surface}
-                        color={openaiModel === m ? (theme.dark ? theme.bg : '#ffffff') : theme.text}
+                        color={openaiModel === m ? onSolidColor(theme) : theme.text}
                       >
                         {` ${m} `}
                       </Text>

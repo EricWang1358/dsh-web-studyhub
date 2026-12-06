@@ -9,7 +9,7 @@
  */
 import React, { memo, type ReactNode } from 'react';
 import { Box, Text } from 'ink';
-import { onSolidColor, toneColor, useTheme, type Tone } from '../theme/tokens.js';
+import { toneColor, useTheme, type Tone } from '../theme/tokens.js';
 import { displayWidth, truncateDisplay } from '../render/cjk.js';
 import { glyph, hairline } from '../render/glyphs.js';
 import { useTuiStore } from '../state/store.js';
@@ -238,7 +238,7 @@ export const SectionHeader = memo(function SectionHeader({
       {badgeText ? (
         <>
           <Text> </Text>
-          <Text backgroundColor={toneColor(theme, badgeTone)} color={onSolidColor(theme)} bold>
+          <Text backgroundColor={theme.surface} color={toneColor(theme, badgeTone)} bold>
             {badgeText}
           </Text>
         </>

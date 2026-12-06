@@ -18,6 +18,7 @@ import { useInputCapture } from '../../components/focus.js';
 import { useFooterHints } from '../../components/hooks.js';
 import { LAYOUT_BP } from '../../components/layout-tokens.js';
 import { displayWidth, padDisplay, truncateDisplay } from '../../render/cjk.js';
+import { glyph } from '../../render/glyphs.js';
 import {
   renderBarChart,
   renderHeatmap,
@@ -372,9 +373,8 @@ const KpiCard = memo(function KpiCard({ label, value, sub, tone = 'primary', wid
   return (
     <Box
       flexDirection="column"
-      width={width}
-      height={5}
-      borderStyle={asciiMode ? 'classic' : 'round'}
+      width={width} height={3}
+      borderStyle={asciiMode ? 'classic' : 'single'} borderTop={false} borderBottom={false}
       borderColor={theme.border}
       paddingX={1}
     >
@@ -752,7 +752,7 @@ export const DashboardView: React.FC<ViewProps> = ({ host, width, height, isActi
   const kpiGap = 1;
   const kpiW = Math.max(14, Math.floor((width - kpiGap * 4) / 5));
 
-  const kpiRowsHeight = wide ? 5 : 4;
+  const kpiRowsHeight = wide ? 3 : 4;
   const availableRows = height - 1 - kpiRowsHeight;
   const drillFilterRows = filterOpen ? 1 : 0;
   // Keep one visible item, the filter when open, and both panel borders.
@@ -821,7 +821,7 @@ export const DashboardView: React.FC<ViewProps> = ({ host, width, height, isActi
 
   const sep = asciiMode ? '  |  ' : '  │  ';
   const kpiCards = wide ? (
-    <Box flexDirection="row" flexWrap="nowrap" gap={kpiGap} width={width} height={5} flexShrink={0}>
+    <Box flexDirection="row" flexWrap="nowrap" gap={kpiGap} width={width} height={3} flexShrink={0}>
       <KpiCard
         label={t(lang, '总题数', 'Total Cards')}
         value={String(totalCards)}
@@ -864,7 +864,7 @@ export const DashboardView: React.FC<ViewProps> = ({ host, width, height, isActi
       width={width}
       height={4}
       flexShrink={0}
-      borderStyle={asciiMode ? 'classic' : 'round'}
+      borderStyle={asciiMode ? 'classic' : 'single'} borderBottom={false} borderLeft={false} borderRight={false}
       borderColor={theme.border}
       paddingX={1}
       overflow="hidden"
@@ -914,7 +914,8 @@ export const DashboardView: React.FC<ViewProps> = ({ host, width, height, isActi
 
   const renderDrillRow = useCallback(
     (item: DrillItem, ctx: VirtualListRenderContext) => {
-      const marker = ctx.selected ? (asciiMode ? '>' : '❯') : ' ';
+      const activeSel = ctx.selected && ctx.focused;
+      const marker = activeSel ? glyph('cursor', asciiMode) : ' ';
       const ell = asciiMode ? '...' : '…';
       const sepDot = asciiMode ? ' / ' : ' · ';
 
@@ -931,10 +932,10 @@ export const DashboardView: React.FC<ViewProps> = ({ host, width, height, isActi
         const left = truncateDisplay(`${marker} ${badge} ${tag}${item.topic}`, titleW, ell);
         return (
           <Box width={ctx.width} height={1}>
-            <Text color={ctx.selected ? theme.selectionFg : theme.text} bold={ctx.selected}>
+            <Text color={activeSel ? theme.selectionFg : theme.text} bold={activeSel}>
               {padDisplay(left, titleW + 2)}
             </Text>
-            <Text color={ctx.selected ? theme.warning : theme.error}>
+            <Text color={activeSel ? theme.selectionFg : theme.error}>
               {padDisplay(countLabel, countW + 2, 'right')}
             </Text>
           </Box>
@@ -953,16 +954,10 @@ export const DashboardView: React.FC<ViewProps> = ({ host, width, height, isActi
       const metaW = displayWidth(metaLabel);
       const titleW = Math.max(6, ctx.width - metaW - 4);
       const left = truncateDisplay(`${marker} ${badge} ${item.label}`, titleW, ell);
-      const toneColor = ctx.selected
-        ? theme.warning
-        : item.masteryPct >= 80
-          ? theme.success
-          : item.masteryPct >= 50
-            ? theme.primary
-            : theme.warning;
+      const toneColor = activeSel ? theme.selectionFg : item.masteryPct >= 80 ? theme.success : item.masteryPct >= 50 ? theme.primary : theme.warning;
       return (
         <Box width={ctx.width} height={1}>
-          <Text color={ctx.selected ? theme.selectionFg : theme.text} bold={ctx.selected}>
+          <Text color={activeSel ? theme.selectionFg : theme.text} bold={activeSel}>
             {padDisplay(left, titleW + 2)}
           </Text>
           <Text color={toneColor}>
@@ -1079,8 +1074,7 @@ export const DashboardView: React.FC<ViewProps> = ({ host, width, height, isActi
         <Panel
           title={wide ? t(lang, '12 周学习热力图', '12-Week Activity') : t(lang, '12周热力', 'Activity')}
           subtitle={wide ? t(lang, `活跃 ${dashboardKpis.activeDays} 天`, `${dashboardKpis.activeDays} active days`) : undefined}
-          width={leftW}
-          height={midH}
+          width={leftW} height={midH} quiet
         >
           {heatmapLines.map((line, idx) => (
             <Text key={idx} wrap="truncate">
@@ -1093,8 +1087,7 @@ export const DashboardView: React.FC<ViewProps> = ({ host, width, height, isActi
           <Panel
             title={t(lang, '7 日到期预测', '7-Day Forecast')}
             subtitle={forecastSubtitle}
-            width={rightW}
-            height={midH}
+            width={rightW} height={midH} quiet
           >
             {renderForecastBody(rightW)}
           </Panel>
@@ -1110,8 +1103,7 @@ export const DashboardView: React.FC<ViewProps> = ({ host, width, height, isActi
                   : t(lang, '掌握度 & FSRS', 'Mastery & FSRS')
             }
             subtitle={!extraWide ? `[f] ${t(lang, '预测', 'Forecast')}` : `[T] ${showMasteryTable ? t(lang, '柱图', 'Bars') : t(lang, '表格', 'Table')}`}
-            width={rightW}
-            height={midH}
+            width={rightW} height={midH} quiet
           >
             {showMasteryTable ? (
               courseStats.length > 0 ? (
@@ -1172,8 +1164,7 @@ export const DashboardView: React.FC<ViewProps> = ({ host, width, height, isActi
           <Panel
             title={t(lang, '7 日到期预测', '7-Day Forecast')}
             subtitle={forecastSubtitle}
-            width={forecastW}
-            height={midH}
+            width={forecastW} height={midH} quiet
           >
             {renderForecastBody(forecastW)}
           </Panel>

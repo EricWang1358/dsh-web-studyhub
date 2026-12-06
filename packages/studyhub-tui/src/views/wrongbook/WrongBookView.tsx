@@ -9,7 +9,7 @@ import { currentCourse } from '../../shell/data.js';
 import { useShellActions } from '../../shell/actions.js';
 import { atomicWriteExportText, defaultBackupFilePath, todayLocalYmd } from '../../host/atomic-write.js';
 import { tryAction, type ReviewRun } from '../../host/sample-actions.js';
-import { toneColor, useTheme } from '../../theme/tokens.js';
+import { onSolidColor, toneColor, useTheme } from '../../theme/tokens.js';
 import { Badge, EmptyState, Spinner } from '../../components/Badge.js';
 import { ChromeLabel, computeProseLayout } from '../../components/Layout.js';
 import { MarkdownView } from '../../components/MarkdownView.js';
@@ -23,6 +23,7 @@ import { useInputCapture } from '../../components/focus.js';
 import { LAYOUT_BP, computeFilterBarLayout } from '../../layout/breakpoints.js';
 import { useFooterHints } from '../../components/hooks.js';
 import { displayWidth, truncateDisplay } from '../../render/cjk.js';
+import { glyph } from '../../render/glyphs.js';
 import {
   filterRenderableOptions,
   firstNonEmptyText,
@@ -1020,6 +1021,8 @@ export const WrongBookView: React.FC<ViewProps> = memo(function WrongBookView({
   const renderListItem = useCallback(
     (item: WrongBookItem, ctx: VirtualListRenderContext) => {
       const ell = asciiMode ? '...' : '…';
+      const activeSel = ctx.selected && ctx.focused;
+      const cursor = activeSel ? `${glyph('cursor', asciiMode)} ` : '  ';
       const isChecked = selectedMap.has(cardSelectionKey(item));
       const checkMark = selectedMap.size > 0 ? (isChecked ? (asciiMode ? '[x] ' : '[✓] ') : '[ ] ') : '';
       const reasonMeta = errorReasonMeta(item.errorReason);
@@ -1043,31 +1046,23 @@ export const WrongBookView: React.FC<ViewProps> = memo(function WrongBookView({
             ? '◆ '
             : '• ';
       const rightMeta = `${errTag}${reasonTag ? ` ${reasonTag}` : ''} `;
-      const fixedW = displayWidth(checkMark) + displayWidth(prefix) + displayWidth(rightMeta) + 5;
+      const fixedW = displayWidth(cursor) + displayWidth(checkMark) + displayWidth(prefix) + displayWidth(rightMeta) + 5;
       const snippetW = Math.max(6, ctx.width - fixedW);
       const snippet = truncateDisplay(plainSnippet(item.prompt) || item.topic || item.cardId, snippetW, ell);
-      const padW = Math.max(
-        1,
-        ctx.width - displayWidth(checkMark) - displayWidth(prefix) - displayWidth(snippet) - displayWidth(rightMeta) - 5,
-      );
+      const padW = Math.max(1, ctx.width - displayWidth(cursor) - displayWidth(checkMark) - displayWidth(prefix) - displayWidth(snippet) - displayWidth(rightMeta) - 5);
 
       return (
         <Box width={ctx.width} height={1} overflow="hidden">
+          <Text color={activeSel ? theme.selectionFg : theme.dim} bold={activeSel}>{cursor}</Text>
           {checkMark ? (
-            <Text color={ctx.selected ? theme.selectionFg : isChecked ? theme.success : theme.muted} bold={isChecked}>
-              {checkMark}
-            </Text>
+            <Text color={activeSel ? theme.selectionFg : isChecked ? theme.success : theme.muted} bold={isChecked}>{checkMark}</Text>
           ) : null}
-          <Text color={item._view === 'history' ? theme.success : item.leech ? theme.error : theme.warning} bold={ctx.selected}>
-            {prefix}
-          </Text>
-          <Text color={ctx.selected ? theme.selectionFg : theme.text} bold={ctx.selected}>
-            {snippet}
-          </Text>
+          <Text color={activeSel ? theme.selectionFg : item._view === 'history' ? theme.success : item.leech ? theme.error : theme.warning} bold={activeSel}>{prefix}</Text>
+          <Text color={activeSel ? theme.selectionFg : theme.text} bold={activeSel}>{snippet}</Text>
           <Text>{' '.repeat(padW)}</Text>
-          <Text color={item.wrongCount && item.wrongCount >= 3 ? theme.error : theme.muted}>{errTag}</Text>
+          <Text color={activeSel ? theme.selectionFg : item.wrongCount && item.wrongCount >= 3 ? theme.error : theme.muted}>{errTag}</Text>
           {reasonTag ? (
-            <Text color={toneColor(theme, reasonMeta?.tone ?? 'muted')}>{` ${reasonTag}`}</Text>
+            <Text color={activeSel ? theme.selectionFg : toneColor(theme, reasonMeta?.tone ?? 'muted')}>{` ${reasonTag}`}</Text>
           ) : null}
           <Text>{' '}</Text>
           <Text>{bar}</Text>
@@ -1186,7 +1181,7 @@ export const WrongBookView: React.FC<ViewProps> = memo(function WrongBookView({
       }
 
       const reasonMeta = errorReasonMeta(selectedItem.errorReason);
-      const triageBoxRows = triageInfo ? 3 : 0;
+      const triageBoxRows = triageInfo ? 1 : 0;
       const metaRows = 2;
       const citationRow = selectedItem.citations?.some((c) => c?.sourceId) ? 1 : 0;
       const actionBarRow = 1;
@@ -1206,10 +1201,10 @@ export const WrongBookView: React.FC<ViewProps> = memo(function WrongBookView({
               <Badge
                 label={selectedItem._view === 'history' ? t(lang, '已订正', 'Fixed') : t(lang, '待巩固', 'Weak')}
                 tone={selectedItem._view === 'history' ? 'success' : 'warning'}
-                variant="solid"
+                variant="soft"
               />
               {selectedItem.leech ? (
-                <Badge label={t(lang, '顽固题', 'Stubborn')} tone="error" variant="solid" />
+                <Badge label={t(lang, '顽固题', 'Stubborn')} tone="error" variant="soft" />
               ) : null}
               <Badge
                 label={t(lang, `错 ${selectedItem.wrongCount ?? 1} 次`, `×${selectedItem.wrongCount ?? 1}`)}
@@ -1254,14 +1249,15 @@ export const WrongBookView: React.FC<ViewProps> = memo(function WrongBookView({
             </Box>
           </Box>
 
-          {/* 0-Token Triage Recommendation Card */}
+          {/* 0-Token Triage Recommendation Bar */}
           {triageInfo ? (
             <Box
               height={triageBoxRows}
               flexDirection="column"
-              borderStyle={asciiMode ? 'classic' : 'single'}
+              borderStyle={asciiMode ? 'classic' : 'bold'}
               borderColor={toneColor(theme, triageInfo.tone)}
-              paddingX={1}
+              borderTop={false} borderBottom={false} borderRight={false}
+              paddingLeft={1}
               overflow="hidden"
             >
               <Box height={1} overflow="hidden">
@@ -1340,8 +1336,8 @@ export const WrongBookView: React.FC<ViewProps> = memo(function WrongBookView({
                   id: 'practise',
                   keyLabel: ' Enter/p ',
                   textLabel: t(lang, '立即重练', 'Practise'),
-                  bg: theme.primary,
-                  fg: theme.dark ? theme.bg : '#ffffff',
+                  bg: theme.surface,
+                  fg: theme.primary,
                   textColor: theme.text,
                 },
                 {
@@ -1501,7 +1497,7 @@ export const WrongBookView: React.FC<ViewProps> = memo(function WrongBookView({
             <Box key={tb.id} marginRight={width < LAYOUT_BP.SPLIT_MODAL ? 0 : 1} flexShrink={0}>
               <Text
                 backgroundColor={active ? theme.primary : theme.surface}
-                color={active ? (theme.dark ? theme.bg : '#ffffff') : theme.muted}
+                color={active ? onSolidColor(theme) : theme.muted}
                 bold={active}
               >
                 {tabText}
@@ -1552,7 +1548,7 @@ export const WrongBookView: React.FC<ViewProps> = memo(function WrongBookView({
               <Text
                 key={reason}
                 backgroundColor={active ? theme.accent : undefined}
-                color={active ? (theme.dark ? theme.bg : '#ffffff') : count > 0 ? theme.text : theme.dim}
+                color={active ? onSolidColor(theme) : count > 0 ? theme.text : theme.dim}
                 bold={active}
               >
                 {active ? ` ${text} ` : text}
@@ -1618,7 +1614,6 @@ export const WrongBookView: React.FC<ViewProps> = memo(function WrongBookView({
         narrowMode="tabs"
         leftLabel={t(lang, '错题列表', 'List')}
         rightLabel={t(lang, '错题详情', 'Detail')}
-        divider
       />
 
       {/* Modal: Error Reason Selector */}

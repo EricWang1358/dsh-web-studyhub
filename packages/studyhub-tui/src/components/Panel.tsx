@@ -132,7 +132,7 @@ export const Panel = memo(function Panel({
         <Text color={borderColor}>{dashChar}</Text>
       )}
       {badgeText ? (
-        <Text backgroundColor={toneColor(theme, badgeTone)} color={theme.dark ? theme.bg : '#ffffff'} bold>
+        <Text backgroundColor={theme.surface} color={toneColor(theme, badgeTone)} bold>
           {badgeText}
         </Text>
       ) : null}
