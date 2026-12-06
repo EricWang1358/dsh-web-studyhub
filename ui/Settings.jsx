@@ -107,10 +107,15 @@ export default function Settings({
   // The section shell is a shared component; sections still written by hand elsewhere borrow its stylesheet.
   useComponentCss(fieldsCss, 'study-fields');
   const [profile, setProfile] = useState(initialProfile);
-  useEffect(() => {
-    act('coach.profile', {}, setProfile);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  const profileRoot = useRef(data?.root);
+  useLiveEffect((live) => {
+    if (profileRoot.current !== data?.root) {
+      profileRoot.current = data?.root;
+      setProfile(initialProfile);
+    }
+    if (typeof call !== 'function') return;
+    Promise.resolve(call('coach.profile', {})).then((next) => { if (live() && next) setProfile(next); }, () => {});
+  }, [data?.root]);
 
   // What the host says is set up: read once, quietly (no model is called). It only decides which group starts open.
   const [loaded, setStatus] = useState(() => {
