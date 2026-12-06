@@ -18,9 +18,64 @@ export const BATCH_TOOL = Object.freeze({
 export const DEFAULT_MAINTENANCE_COOLDOWN_MS = 15_000;
 export const MAX_MAINTENANCE_COOLDOWN_MS = 5 * 60_000;
 const MAX_QUERY_OVERSAMPLE = 200;
-const LEGACY_SOURCE_PREFIX = 'studyhub://source/';
+
+/**
+ * StudyHub retrieval source URI contract.
+ * Mirrors `lib/retrieval.js` (`SOURCE_PREFIX`, `SCOPED_SOURCE_PREFIX`, `SCOPED_SOURCE_RE`, `parseSourceKey`) 1:1
+ * because `@ericwang1358/studyhub-retrieval` is packed and installed as a standalone npm bundle without `../../lib/`.
+ */
+export const LEGACY_SOURCE_PREFIX = 'studyhub://source/';
+export const SCOPED_SOURCE_PREFIX = 'studyhub://lib/';
+const SCOPED_PREFIX_RE = /^studyhub:\/\/lib\/([A-Za-z0-9_-]{1,64})\/source\/$/;
+const SCOPED_SOURCE_RE = /^studyhub:\/\/lib\/([A-Za-z0-9_-]{1,64})\/source\/(.+)$/;
+const SCOPED_PREFIX_SCHEMA_PATTERN = '^studyhub://lib/[A-Za-z0-9_-]{1,64}/source/$';
 
 const messageOf = error => String(error?.message || error).slice(0, 300);
+
+/** Parse a strict single-library URI prefix (`studyhub://lib/<libraryId>/source/`) into `{ libraryId, prefix }`, else null. */
+export function parseSourcePrefix(value) {
+  if (typeof value !== 'string') return null;
+  const match = SCOPED_PREFIX_RE.exec(value);
+  return match ? { libraryId: match[1], prefix: value } : null;
+}
+
+/** Parse a StudyHub indexed source URI (scoped v2 or legacy v1) into `{ libraryId, sourceId, scoped }`, else null. */
+export function parseSourceUri(value) {
+  if (typeof value !== 'string') return null;
+  const scoped = SCOPED_SOURCE_RE.exec(value);
+  if (scoped) return { libraryId: scoped[1], sourceId: scoped[2], scoped: true };
+  if (value.startsWith(LEGACY_SOURCE_PREFIX) && value.length > LEGACY_SOURCE_PREFIX.length) {
+    return { libraryId: null, sourceId: value.slice(LEGACY_SOURCE_PREFIX.length), scoped: false };
+  }
+  return null;
+}
+
+function parseScopedQueryArgs(rawArgs, makeInvalidInput) {
+  if (!rawArgs || typeof rawArgs !== 'object' || Array.isArray(rawArgs)) {
+    return { scoped: null, includeLegacy: false, stripArgs: false };
+  }
+  const hasSourcePrefix = rawArgs.sourcePrefix !== undefined;
+  const hasIncludeLegacy = rawArgs.includeLegacy !== undefined;
+  if (hasIncludeLegacy && typeof rawArgs.includeLegacy !== 'boolean') {
+    throw makeInvalidInput('includeLegacy must be a boolean');
+  }
+  const includeLegacy = rawArgs.includeLegacy === true;
+  if (!hasSourcePrefix) {
+    if (includeLegacy) {
+      throw makeInvalidInput('includeLegacy requires a valid sourcePrefix (studyhub://lib/<libraryId>/source/)');
+    }
+    return {
+      scoped: null,
+      includeLegacy: false,
+      stripArgs: Object.hasOwn(rawArgs, 'sourcePrefix') || Object.hasOwn(rawArgs, 'includeLegacy'),
+    };
+  }
+  const scoped = parseSourcePrefix(rawArgs.sourcePrefix);
+  if (!scoped) {
+    throw makeInvalidInput('sourcePrefix must match studyhub://lib/<libraryId>/source/ with a 1-64 character [A-Za-z0-9_-] libraryId');
+  }
+  return { scoped, includeLegacy, stripArgs: true };
+}
 
 function augmentQueryTool(tool) {
   if (tool?.name !== 'query_documents' || !tool.inputSchema?.properties) return tool;
@@ -32,11 +87,12 @@ function augmentQueryTool(tool) {
         ...tool.inputSchema.properties,
         sourcePrefix: {
           type: 'string',
-          description: 'Optional StudyHub library URI prefix used to isolate results to one library.',
+          pattern: SCOPED_PREFIX_SCHEMA_PATTERN,
+          description: 'Optional StudyHub single-library URI prefix (studyhub://lib/<libraryId>/source/) used to isolate results to one library.',
         },
         includeLegacy: {
           type: 'boolean',
-          description: 'Also return unscoped legacy StudyHub results during a library index migration.',
+          description: 'Also return unscoped legacy StudyHub results during a library index migration (requires sourcePrefix).',
         },
       },
     },
@@ -44,18 +100,18 @@ function augmentQueryTool(tool) {
 }
 
 function sourceOfHit(entry) {
-  if (!entry || typeof entry !== 'object') return '';
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return '';
   for (const key of ['source', 'filePath', 'file_path', 'document', 'path']) {
     if (typeof entry[key] === 'string' && entry[key]) return entry[key];
   }
   return '';
 }
 
-function matchesPrefix(entry, sourcePrefix, includeLegacy) {
-  const source = sourceOfHit(entry);
-  if (!source) return false;
-  if (source.startsWith(sourcePrefix)) return true;
-  return Boolean(includeLegacy && source.startsWith(LEGACY_SOURCE_PREFIX));
+function matchesScopedLibrary(entry, libraryId, includeLegacy) {
+  const parsed = parseSourceUri(sourceOfHit(entry));
+  if (!parsed) return false;
+  if (parsed.scoped) return parsed.libraryId === libraryId;
+  return Boolean(includeLegacy);
 }
 
 function parseQueryReplyHits(reply) {
@@ -107,11 +163,12 @@ function formatQueryReply(reply, parsed, filtered) {
 /** Wrap the pinned server at its public request-registration boundary; stock tools keep their handlers. */
 export function createBatchRAGServer(RAGServer, {
   parseIngestDataInput,
-  invalidInput,
+  invalidInput = message => new TypeError(message),
   maintenanceRetryCooldownMs = DEFAULT_MAINTENANCE_COOLDOWN_MS,
   maxMaintenanceCooldownMs = MAX_MAINTENANCE_COOLDOWN_MS,
   now = () => Date.now(),
 }) {
+  const makeInvalidInput = typeof invalidInput === 'function' ? invalidInput : (message => new TypeError(message));
   return class extends RAGServer {
     constructor(...args) {
       super(...args);
@@ -218,11 +275,14 @@ export function createBatchRAGServer(RAGServer, {
       }
     }
 
-    async executeScopedQuery(handler, request, extra) {
+    async executeScopedQuery(handler, request, extra, parsedScope = null) {
       const rawArgs = request?.params?.arguments;
-      const sourcePrefix = typeof rawArgs?.sourcePrefix === 'string' && rawArgs.sourcePrefix ? rawArgs.sourcePrefix : null;
-      if (!sourcePrefix) return handler(request, extra);
-      const includeLegacy = rawArgs.includeLegacy === true;
+      const { scoped, includeLegacy, stripArgs } = parsedScope ?? parseScopedQueryArgs(rawArgs, makeInvalidInput);
+      if (!scoped) {
+        if (!stripArgs) return handler(request, extra);
+        const { sourcePrefix: _prefix, includeLegacy: _legacy, ...cleanArgs } = rawArgs;
+        return handler({ ...request, params: { ...request.params, arguments: cleanArgs } }, extra);
+      }
       const { sourcePrefix: _prefix, includeLegacy: _legacy, ...cleanArgs } = rawArgs;
       const requestedLimit = Number.isInteger(Number(cleanArgs.limit)) && Number(cleanArgs.limit) > 0
         ? Number(cleanArgs.limit)
@@ -246,13 +306,14 @@ export function createBatchRAGServer(RAGServer, {
         if (!parsed) return reply;
         lastReply = reply;
         lastParsed = parsed;
-        filtered = parsed.hits.filter(entry => matchesPrefix(entry, sourcePrefix, includeLegacy));
+        filtered = parsed.hits.filter(entry => matchesScopedLibrary(entry, scoped.libraryId, includeLegacy));
         if (filtered.length >= requestedLimit || parsed.hits.length < fetchLimit) break;
       }
       return lastReply && lastParsed ? formatQueryReply(lastReply, lastParsed, filtered.slice(0, requestedLimit)) : lastReply;
     }
 
     async queryWhenIdle(handler, request, extra) {
+      const parsedScope = parseScopedQueryArgs(request?.params?.arguments, makeInvalidInput);
       do {
         await this.waitForBatch(extra?.signal);
         if (this.maintenanceFailure) await this.maybeRecoverMaintenance(extra?.signal);
@@ -262,7 +323,7 @@ export function createBatchRAGServer(RAGServer, {
       const completion = new Promise(resolve => { complete = resolve; });
       this.activeQueries ??= new Set();
       this.activeQueries.add(completion);
-      try { return await this.executeScopedQuery(handler, request, extra); }
+      try { return await this.executeScopedQuery(handler, request, extra, parsedScope); }
       finally { this.activeQueries.delete(completion); complete(); }
     }
 
@@ -273,7 +334,7 @@ export function createBatchRAGServer(RAGServer, {
       const result = { results: [] };
       try {
         if (!Array.isArray(raw?.items) || raw.items.length < 1 || raw.items.length > 8) {
-          throw invalidInput('items must contain between one and eight pages');
+          throw makeInvalidInput('items must contain between one and eight pages');
         }
         const items = raw.items.map(parseIngestDataInput);
         const optimize = this.vectorStore.optimize;
