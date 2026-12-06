@@ -1,5 +1,5 @@
 import { isActiveJob, JOB_STATUS } from '../../lib/job-status.js';
-import { failureText } from '../failure.js';
+import { classifyTransportFailure, formatTransportFailure } from '../transport-error.js';
 import { isTransientStudyError } from '../transport.js';
 
 export const BOOK_AI_POLL_INTERVAL_MS = 1500;
@@ -7,6 +7,10 @@ export const MAX_CONCURRENT_POLLS = 4;
 export const MAX_CONSECUTIVE_POLL_FAILURES = 5;
 
 const DEFAULT_FALLBACK_ERROR = '没有写成。';
+const SKIPPED = Object.freeze({ failed: false, retryableFailure: false, degraded: false, succeeded: false, polled: false });
+
+/** True when a poll failure is a transient study-host or browser transport/timeout error worth retrying with backoff. */
+export const isTransientBookAiPollError = error => Boolean(isTransientStudyError(error) || classifyTransportFailure(error));
 
 /** Drop failure counters for jobs that are no longer running. */
 export function prunePollFailures(failuresByJob, running) {
@@ -33,7 +37,7 @@ export async function runWithConcurrency(items, concurrency, worker) {
 }
 
 function resolveErrorText(error, formatError, fallbackError) {
-  const formatted = typeof formatError === 'function' ? formatError(error) : failureText(error);
+  const formatted = typeof formatError === 'function' ? formatError(error) : formatTransportFailure(error);
   return (typeof formatted === 'string' && formatted.trim()) ? formatted : fallbackError;
 }
 
@@ -59,28 +63,33 @@ function applyOutcome(line, outcome, { edit, reload, getBook }) {
 async function pollSingleLine(line, ctx) {
   const { call, edit, failuresByJob, isMounted, isLineActive, maxConsecutiveFailures, formatError, fallbackError, isTransientError } = ctx;
   const stillActive = () => isMounted() && (!isLineActive || isLineActive(line));
+  if (!stillActive()) {
+    failuresByJob?.delete(line.jobId);
+    return SKIPPED;
+  }
   try {
     const job = await call('job.status', { jobId: line.jobId });
-    if (!stillActive()) { failuresByJob?.delete(line.jobId); return { failed: false }; }
+    if (!stillActive()) { failuresByJob?.delete(line.jobId); return { ...SKIPPED, polled: true }; }
     failuresByJob?.delete(line.jobId);
     applyOutcome(line, resolveJobOutcome(job, formatError, fallbackError), ctx);
-    return { failed: false };
+    return { failed: false, retryableFailure: false, degraded: false, succeeded: true, polled: true };
   } catch (error) {
-    if (!stillActive()) { failuresByJob?.delete(line.jobId); return { failed: false }; }
+    if (!stillActive()) { failuresByJob?.delete(line.jobId); return { ...SKIPPED, polled: true }; }
     const nextCount = (failuresByJob?.get(line.jobId) ?? 0) + 1;
-    if (!isTransientError(error) || nextCount >= maxConsecutiveFailures) {
+    const degraded = !isTransientError(error) || nextCount >= maxConsecutiveFailures;
+    if (degraded) {
       failuresByJob?.delete(line.jobId);
       edit(line.key, () => ({ kind: 'failed', error: resolveErrorText(error, formatError, fallbackError) }));
     } else {
       failuresByJob?.set(line.jobId, nextCount);
     }
-    return { failed: true };
+    return { failed: true, retryableFailure: !degraded, degraded, succeeded: false, polled: true };
   }
 }
 
 /**
- * Poll running Review Book AI lines with bounded concurrency, transient-error failure caps, and stale/unmount guards.
- * Returns `{ failed: true, polled }` when any active line's `job.status` call fails so `usePolling` engages backoff.
+ * Poll running Review Book AI lines with bounded concurrency, transient-error failure caps, and pre/post-await stale/unmount guards.
+ * Returns `{ failed: true, polled }` while active transient retries remain (or all polled lines degraded) so `usePolling` engages backoff.
  */
 export async function pollBookAiJobs({
   running = [],
@@ -93,21 +102,27 @@ export async function pollBookAiJobs({
   isLineActive,
   maxConcurrency = MAX_CONCURRENT_POLLS,
   maxConsecutiveFailures = MAX_CONSECUTIVE_POLL_FAILURES,
-  formatError = failureText,
+  formatError = formatTransportFailure,
   fallbackError = DEFAULT_FALLBACK_ERROR,
-  isTransientError = isTransientStudyError,
+  isTransientError = isTransientBookAiPollError,
 } = {}) {
   if (!isMounted()) return { failed: false, polled: 0 };
   prunePollFailures(failuresByJob, running);
   if (!running.length) return { failed: false, polled: 0 };
-  let anyFailed = false;
+  let anyRetryableFailure = false;
+  let anyDegraded = false;
+  let anySucceeded = false;
+  let polled = 0;
   const ctx = {
     call, edit, reload, getBook, failuresByJob, isMounted, isLineActive,
     maxConsecutiveFailures, formatError, fallbackError, isTransientError,
   };
   await runWithConcurrency(running, maxConcurrency, async (line) => {
     const result = await pollSingleLine(line, ctx);
-    if (result.failed) anyFailed = true;
+    if (result.polled) polled += 1;
+    if (result.retryableFailure) anyRetryableFailure = true;
+    if (result.degraded) anyDegraded = true;
+    if (result.succeeded) anySucceeded = true;
   });
-  return { failed: anyFailed, polled: running.length };
+  return { failed: anyRetryableFailure || (anyDegraded && !anySucceeded), polled };
 }

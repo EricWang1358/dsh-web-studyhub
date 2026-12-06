@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ui, errorMessage } from '../i18n.js';
+import { friendlyErrorMessage } from '../use-async.js';
 import { usePolling } from '../use-polling.js';
 import { aiBlocks } from '../../lib/course-book-ai-text.js';
 import { showBlock } from './ai-anchors.js';
@@ -98,7 +99,7 @@ export function useBookAi({ call, course, notify, reload, book, setBook, rows, a
     isLineActive: target => !retired.current.has(target.key) && latest.current.lines.some(
       line => line.key === target.key && line.kind === 'writing' && line.jobId === target.jobId,
     ),
-    formatError: errorMessage,
+    formatError: friendlyErrorMessage,
     fallbackError: ui('没有写成。'),
   }), { intervalMs: BOOK_AI_POLL_INTERVAL_MS, enabled: running.length > 0 });
   // A task that ended is shown once the book read after it is here: its block, drawn folded in the line's place (ui/book/ai-lines.js `landed`, so it stands

@@ -156,27 +156,31 @@ test('bounded concurrency prevents head-of-line blocking when one job.status han
 });
 
 test('non-transient errors and interrupted jobs degrade immediately to failed with diagnostics', async () => {
+  const solo = createLineStore([{ key: 'line-solo', kind: 'writing', jobId: 'job-solo' }]);
+  const soloRes = await pollBookAiJobs({
+    running: solo.getRunning(),
+    call: async () => { throw Object.assign(new Error('Job not found'), { code: 'not-found' }); },
+    edit: solo.edit, failuresByJob: new Map(), isLineActive: solo.isLineActive,
+  });
+  assert.equal(soloRes.failed, true);
+  assert.equal(solo.getLines()[0].kind, 'failed');
+
   const store = createLineStore([
     { key: 'line-missing', kind: 'writing', jobId: 'job-missing' },
     { key: 'line-interrupted', kind: 'writing', jobId: 'job-interrupted' },
   ]);
   const failuresByJob = new Map();
   let reloads = 0;
-
   const result = await pollBookAiJobs({
     running: store.getRunning(),
     call: async (_action, { jobId }) => {
       if (jobId === 'job-missing') throw Object.assign(new Error('Job not found'), { code: 'not-found' });
       return { status: 'interrupted' };
     },
-    edit: store.edit,
-    reload: () => { reloads += 1; },
-    getBook: () => 'book-v1',
-    failuresByJob,
-    isLineActive: store.isLineActive,
+    edit: store.edit, reload: () => { reloads += 1; }, getBook: () => 'book-v1', failuresByJob, isLineActive: store.isLineActive,
   });
 
-  assert.equal(result.failed, true);
+  assert.equal(result.failed, false, 'degraded line + RPC-answering sibling does not trigger backoff');
   assert.equal(reloads, 0, 'interrupted job must not be treated as done');
   assert.equal(store.getLines().find(l => l.key === 'line-missing')?.kind, 'failed');
   assert.equal(store.getLines().find(l => l.key === 'line-missing')?.error, 'Job not found');
@@ -273,4 +277,127 @@ test('stale-line and unmount guards ignore in-flight responses for removed or un
   assert.equal(editCalls, 0, 'neither cancelled line nor unmounted hook mutates state');
   assert.equal(reloads, 0, 'neither triggers reload');
   assert.equal(failuresByJob.size, 0, 'stale failure entry is removed');
+});
+
+test('weak-network transport errors (TimeoutError, Load failed, HTTP 503) retry with backoff and format cleanly', async () => {
+  const store = createLineStore([
+    { key: 'line-timeout', kind: 'writing', jobId: 'job-timeout' },
+    { key: 'line-load', kind: 'writing', jobId: 'job-load' },
+    { key: 'line-503', kind: 'writing', jobId: 'job-503' },
+    { key: 'line-notfound', kind: 'writing', jobId: 'job-notfound' },
+  ]);
+  const failuresByJob = new Map();
+  const errorsByJob = new Map([
+    ['job-timeout', new DOMException('The operation was aborted due to timeout', 'TimeoutError')],
+    ['job-load', new TypeError('Load failed')],
+    ['job-503', Object.assign(new Error('Service Unavailable'), { status: 503 })],
+    ['job-notfound', Object.assign(new Error('Job not found'), { code: 'not-found' })],
+  ]);
+
+  const tick1 = await pollBookAiJobs({
+    running: store.getRunning(),
+    call: async (_a, { jobId }) => { throw errorsByJob.get(jobId); },
+    edit: store.edit, failuresByJob, isLineActive: store.isLineActive,
+  });
+  assert.equal(tick1.failed, true);
+  assert.equal(store.getLines().find(l => l.key === 'line-notfound')?.kind, 'failed', 'non-transient degrades on tick 1');
+  for (const key of ['line-timeout', 'line-load', 'line-503']) {
+    assert.equal(store.getLines().find(l => l.key === key)?.kind, 'writing', `${key} retries on tick 1`);
+  }
+
+  for (let tick = 2; tick <= MAX_CONSECUTIVE_POLL_FAILURES; tick += 1) {
+    await pollBookAiJobs({
+      running: store.getRunning(),
+      call: async (_a, { jobId }) => { throw errorsByJob.get(jobId); },
+      edit: store.edit, failuresByJob, isLineActive: store.isLineActive,
+    });
+  }
+  assert.equal(store.getLines().find(l => l.key === 'line-timeout')?.error, '请求超时，请检查网络后重试。');
+  assert.equal(store.getLines().find(l => l.key === 'line-load')?.error, '检查网络后重试。');
+  assert.equal(store.getLines().find(l => l.key === 'line-503')?.error, '请求超时，请检查网络后重试。');
+});
+
+test('pre-dispatch guard skips queued lines when cancelled or unmounted during Wave 1', async () => {
+  const mkLines = () => Array.from({ length: 6 }, (_, i) => ({ key: `line-${i + 1}`, kind: 'writing', jobId: `job-${i + 1}` }));
+
+  // Case A: queued line-5 cancelled while Wave 1 (lines 1..4) is in flight.
+  const storeA = createLineStore(mkLines()), callsA = [], deferredA = new Map();
+  const promiseA = pollBookAiJobs({
+    running: storeA.getRunning(),
+    call: (_a, { jobId }) => { callsA.push(jobId); return new Promise(r => deferredA.set(jobId, r)); },
+    edit: storeA.edit, failuresByJob: new Map([['job-5', 2]]), isLineActive: storeA.isLineActive,
+  });
+  await settleMicrotasks();
+  assert.deepEqual(callsA.length, MAX_CONCURRENT_POLLS);
+  storeA.edit('line-5', null);
+  for (const resolve of deferredA.values()) resolve({ status: 'running' });
+  await settleMicrotasks();
+  deferredA.get('job-6')?.({ status: 'running' });
+  const resA = await promiseA;
+  assert.equal(callsA.includes('job-5'), false, 'cancelled queued line-5 never dispatches job.status');
+  assert.equal(callsA.includes('job-6'), true, 'active queued line-6 still dispatches');
+  assert.equal(resA.polled, 5);
+
+  // Case B: unmount while Wave 1 is in flight skips all remaining queued lines.
+  const storeB = createLineStore(mkLines()), callsB = [], deferredB = new Map();
+  let mounted = true;
+  const promiseB = pollBookAiJobs({
+    running: storeB.getRunning(),
+    call: (_a, { jobId }) => { callsB.push(jobId); return new Promise(r => deferredB.set(jobId, r)); },
+    edit: storeB.edit, failuresByJob: new Map(), isMounted: () => mounted, isLineActive: storeB.isLineActive,
+  });
+  await settleMicrotasks();
+  mounted = false;
+  for (const resolve of deferredB.values()) resolve({ status: 'running' });
+  const resB = await promiseB;
+  assert.deepEqual(callsB.length, MAX_CONCURRENT_POLLS, 'unmount stops queued wave before dispatching RPCs');
+  assert.equal(resB.polled, MAX_CONCURRENT_POLLS);
+});
+
+test('mixed-tick recovery resets createPoller backoff when degraded line leaves healthy sibling', async () => {
+  const env = createFakeEnv();
+  const store = createLineStore([
+    { key: 'line-1', kind: 'writing', jobId: 'job-1' },
+    { key: 'line-2', kind: 'writing', jobId: 'job-2' },
+  ]);
+  const failuresByJob = new Map();
+  const poller = createPoller({
+    intervalMs: BOOK_AI_POLL_INTERVAL_MS,
+    env,
+    run: () => pollBookAiJobs({
+      running: store.getRunning(),
+      call: async (_a, { jobId }) => {
+        if (jobId === 'job-1') throw transientError();
+        return { status: 'running' };
+      },
+      edit: store.edit, reload: () => {}, getBook: () => 'v1', failuresByJob, isLineActive: store.isLineActive,
+    }),
+  });
+  poller.start();
+  for (let tick = 1; tick < MAX_CONSECUTIVE_POLL_FAILURES; tick += 1) {
+    await env.fireNext();
+    assert.equal(env.pending()[0].ms, failureBackoffDelay(BOOK_AI_POLL_INTERVAL_MS, tick));
+  }
+  // Tick 5: line-1 degrades at cap while line-2 succeeds -> delay must reset to 1500ms, not 24000ms.
+  await env.fireNext();
+  assert.equal(store.getLines().find(l => l.key === 'line-1')?.kind, 'failed');
+  assert.equal(store.getLines().find(l => l.key === 'line-2')?.kind, 'writing');
+  assert.equal(env.pending()[0].ms, BOOK_AI_POLL_INTERVAL_MS, 'healthy sibling resets backoff immediately');
+  poller.stop();
+
+  // Also verify immediate non-transient error on line-1 alongside healthy line-2 returns failed: false.
+  const store2 = createLineStore([
+    { key: 'line-a', kind: 'writing', jobId: 'job-a' },
+    { key: 'line-b', kind: 'writing', jobId: 'job-b' },
+  ]);
+  const mixed = await pollBookAiJobs({
+    running: store2.getRunning(),
+    call: async (_a, { jobId }) => {
+      if (jobId === 'job-a') throw Object.assign(new Error('Job not found'), { code: 'not-found' });
+      return { status: 'running' };
+    },
+    edit: store2.edit, failuresByJob: new Map(), isLineActive: store2.isLineActive,
+  });
+  assert.equal(mixed.failed, false);
+  assert.equal(store2.getLines().find(l => l.key === 'line-a')?.kind, 'failed');
 });
