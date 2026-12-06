@@ -2,6 +2,7 @@ import http from 'node:http';
 import https from 'node:https';
 import { Readable } from 'node:stream';
 import { StringDecoder } from 'node:string_decoder';
+import { abortReason } from '../../../../lib/http.js';
 import { providerLevel } from '../../../../lib/model-effort.js';
 
 const VALID_EFFORTS = new Set(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
@@ -44,15 +45,25 @@ export function longStreamFetch(input, init = {}) {
       return;
     }
     if (signal?.aborted) {
-      rejectReq(signal.reason || new DOMException('Aborted', 'AbortError'));
+      rejectReq(abortReason(signal));
       return;
     }
     const transport = url.protocol === 'https:' ? https : http;
     const payload = Buffer.isBuffer(body) ? body : Buffer.from(String(body ?? ''), 'utf8');
     let settled = false;
+    let cleaned = false;
     let req;
+    let activeRes = null;
 
-    const cleanup = () => signal?.removeEventListener?.('abort', onAbort);
+    const cleanup = () => {
+      const res = activeRes;
+      activeRes = null;
+      if (cleaned) return;
+      cleaned = true;
+      signal?.removeEventListener?.('abort', onAbort);
+      res?.off?.('close', cleanup);
+      res?.off?.('end', cleanup);
+    };
     const fail = (error) => {
       if (settled) return;
       settled = true;
@@ -60,7 +71,10 @@ export function longStreamFetch(input, init = {}) {
       rejectReq(error);
     };
     const onAbort = () => {
-      const reason = signal?.reason || new DOMException('Aborted', 'AbortError');
+      const reason = abortReason(signal);
+      const res = activeRes;
+      cleanup();
+      res?.destroy(reason);
       req?.destroy(reason);
       fail(reason);
     };
@@ -70,11 +84,16 @@ export function longStreamFetch(input, init = {}) {
       method,
       headers: { ...headers, 'content-length': String(payload.length) },
     }, (res) => {
-      if (settled) return;
+      if (settled) {
+        res.destroy();
+        return;
+      }
       settled = true;
+      activeRes = res;
       const webBody = Readable.toWeb(res);
       res.once('close', cleanup);
       res.once('end', cleanup);
+      res.once('error', cleanup);
       const headerMap = {
         get: (name) => {
           const val = res.headers[String(name).toLowerCase()];

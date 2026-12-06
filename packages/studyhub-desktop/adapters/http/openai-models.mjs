@@ -1,3 +1,4 @@
+import { abortReason } from '../../../../lib/http.js';
 import { isValidBaseUrl } from '../../domain/config-policy.js';
 import { openCodeChatRoute } from '../../domain/opencode-policy.js';
 import { resolveChatCompletionsUrl } from './openai-stream.mjs';
@@ -118,7 +119,7 @@ export async function listOpenAiModels({ baseUrl, apiKey = '' }, { fetch: fetchM
     const items = await fetchCatalog(url, { fetchModels, apiKey, signal: requestSignal, language });
     return catalogModels(items, apiKey, openCodeChatRoute(resolveChatCompletionsUrl(baseUrl)));
   } catch (error) {
-    if (signal?.aborted) throw signal.reason;
+    if (signal?.aborted) throw abortReason(signal);
     if (timeout.aborted) {
       throw new CatalogError('model-list-timeout', language, '拉取模型列表超时。', 'Fetching the model list timed out.');
     }

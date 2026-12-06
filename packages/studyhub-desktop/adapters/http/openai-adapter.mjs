@@ -1,5 +1,6 @@
 import { acceptedEfforts, replacementEffort } from '../../../../lib/effort-rejection.js';
 import { GENERATION_TIMEOUT_MS } from '../../../../lib/generation-limits.js';
+import { abortReason } from '../../../../lib/http.js';
 import { usageFromTokenUsage } from '../../../../lib/token-usage.js';
 import { reportUsage } from '../../../../lib/usage-scope.js';
 import { clipDetail, redactSecret } from '../../domain/redact.js';
@@ -107,7 +108,7 @@ function buildChatBody({ model, system, prompt, messages, maxTokens, stream, fie
 }
 
 function normalizeTransportError(error, { callerSignal, deadline, timeoutMs, apiKey, language }) {
-  if (callerSignal?.aborted) return error;
+  if (callerSignal?.aborted) return abortReason(callerSignal);
   if (deadline?.aborted || error?.name === 'TimeoutError') {
     const seconds = Math.round(timeoutMs / 1000);
     return Object.assign(new Error(say(language, `模型服务 ${seconds} 秒内没有回复`, `The model service did not respond within ${seconds} seconds`)), {
