@@ -14,7 +14,6 @@ import { formatCallError, formatForwardAnswer } from './desktop-errors.js';
 import { localizeProviders } from './provider-discovery.js';
 import { createRetrievalActionHandlers, prepareRetrievalForAction } from './retrieval-actions.js';
 import { createDesktopLibrarySync } from './library-sync.js';
-import { desktopUpdateView } from './update-view.js';
 
 export const DESKTOP_SESSION_ID = 'desktop';
 
@@ -197,6 +196,7 @@ function createDesktopActionHandlers(deps) {
     'update.check': async (args) => {
       const answer = await forward('update.check', args);
       if (!answer.ok) throw Object.assign(new Error(answer.error?.message || '检查更新失败'), { code: answer.error?.code });
+      const { desktopUpdateView } = await import('./update-view.js');
       return desktopUpdateView(answer.value);
     },
     'update.install': () => ({ status: 'failed', code: 'UPDATE_NO_INSTALLER' }),

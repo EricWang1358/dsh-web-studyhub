@@ -1,0 +1,1 @@
+- **桌面版与 TUI 冷启动改为按需加载仅在具体操作时使用的宿主、检索与更新模块。** 启动导入 `lib/host.js`、`packages/studyhub-desktop/adapters/retrieval/runtime-ports.mjs` 与 `packages/studyhub-desktop/application/desktop-host.js` 时，不再静态拉入助教、看板、伴学、音频扫描、聚焦图片、骨架图、笔记本、更新安装与检索扩展安装/客户端模块，首次调用对应动作时再按需加载。未验证：未在 Windows 打包版 Tauri 安装包或真实 DSH 窗口内实测冷启动。
