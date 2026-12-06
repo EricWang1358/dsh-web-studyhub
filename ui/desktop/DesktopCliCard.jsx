@@ -3,14 +3,7 @@ import { ui, uiFormat } from '../i18n.js';
 import { Badge, Button, CopyErrorDiagnostics, Field, Hint, InlineMessage, ProviderCard, SegmentedControl, Select, TextArea, TextInput } from '../components/index.js';
 import { CliRefreshFeedback, CliScanFeedback, QuietCliStrip, ScanningCliCard, cliActivateLabel } from './cli-scan-feedback.jsx';
 import AgyPrewarmField from './AgyPrewarmField.jsx';
-import { cliDraftOf, cliDraftState } from './cli-draft.js';
-
-const EFFORT_OPTIONS = Object.freeze([
-  { value: '', label: 'CLI 默认' },
-  { value: 'low', label: '低（更快）' },
-  { value: 'medium', label: '中（均衡）' },
-  { value: 'high', label: '高（更深入）' },
-]);
+import { cliDraftOf, cliDraftState, cliEffortOptions } from './cli-draft.js';
 
 const STATUS_BADGE = Object.freeze({
   ready: { tone: 'success', text: '本机已就绪' },
@@ -96,7 +89,7 @@ function CliControls({ provider, draft, setDraft, locked }) {
       <Field label={ui('推理强度（可选）')} width="full"
         hint={ui('档位越高思考越深，速度越慢、耗额度也越多；日常用 CLI 默认即可。')}>
         <Select value={draft.effort} disabled={locked}
-          options={EFFORT_OPTIONS.map((item) => ({ value: item.value, label: ui(item.label) }))}
+          options={cliEffortOptions(provider.id, draft.effort, ui)}
           onChange={(value) => setDraft({ ...draft, effort: value })} />
       </Field>
       {provider.id === 'agy' && <AgyPrewarmField value={draft.prewarm} disabled={locked} onChange={(prewarm) => setDraft({ ...draft, prewarm })} />}
