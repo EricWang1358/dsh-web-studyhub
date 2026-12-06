@@ -1,6 +1,7 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Box, Text, useBoxMetrics, type DOMElement } from 'ink';
 import { KeyScope, useKeyScope } from '../../input/hooks.js';
+import { GLOBAL_PAGE_LEAVE_KEYS } from '../../input/global-router.js';
 import type { UiLanguage } from '../../types/contracts.js';
 import { Badge, Spinner } from '../../components/Badge.js';
 import { ConfirmDialog } from '../../components/ConfirmDialog.js';
@@ -43,8 +44,8 @@ export interface ExamRunnerProps {
   onAbortBack: () => void;
 }
 
-const BASE_CLAIMED = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'n', 'a', 'b'];
-const CASE_CLAIMED = [...BASE_CLAIMED, 's', 'H', 'j', 'k', '[', ']'];
+export const BASE_CLAIMED = GLOBAL_PAGE_LEAVE_KEYS;
+export const CASE_CLAIMED = [...BASE_CLAIMED, 's', 'H', 'j', 'k'] as const;
 const WIDE_CASE_BREAKPOINT = LAYOUT_BP.AI_DRAWER_SIDE;
 
 function resolveWrittenDeckId(run: RunView | null | undefined, card: ExamCard | null | undefined): string | undefined {
@@ -371,11 +372,7 @@ export const ExamRunner = memo(function ExamRunner({
 
   // Selected picks index for written MCQ (deck-scoped with unambiguous legacy fallback)
   const picksIndex = useMemo(
-    () =>
-      createDeckScopedCardIndex(
-        run?.picks ?? [],
-        (p) => ({ deckId: p.deckId, cardId: p.cardId }),
-      ),
+    () => createDeckScopedCardIndex(run?.picks ?? [], (p) => ({ deckId: p.deckId, cardId: p.cardId })),
     [run?.picks],
   );
 

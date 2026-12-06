@@ -24,6 +24,18 @@ export const GLOBAL_PAGE_SHORTCUTS: ReadonlyMap<string, PageId> = new Map<string
   PAGE_REGISTRY.map((p) => [p.shortcut, p.id]),
 );
 
+/**
+ * All non-reserved global keys that leave the current page (direct page jumps from
+ * `PAGE_REGISTRY`, `[` / `]` page cycling, and `backspace` go-back). Reserved global keys
+ * (`r`, `q`, `?`) are intentionally excluded so they remain reachable everywhere.
+ */
+export const GLOBAL_PAGE_LEAVE_KEYS: readonly string[] = Object.freeze([
+  ...PAGE_REGISTRY.map((p) => p.shortcut).filter((k) => !RESERVED_GLOBAL_KEY_SET.has(k)),
+  '[',
+  ']',
+  'backspace',
+]);
+
 export type GlobalSingleKeyAction =
   | 'palette-open'
   | 'help-open'

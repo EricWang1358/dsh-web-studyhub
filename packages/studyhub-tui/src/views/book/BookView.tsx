@@ -38,8 +38,8 @@ const BookQaModal = lazy(() => import('./BookQaModal.js').then((m) => ({ default
 const BookRetellModal = lazy(() => import('./BookRetellModal.js').then((m) => ({ default: m.BookRetellModal })));
 const BookStructureModal = lazy(() => import('./BookStructureModal.js').then((m) => ({ default: m.BookStructureModal })));
 
-const BASE_CLAIMED_KEYS = ['B', 'E', 'H', 'M', 'P', 'T', 'U', 'e', 'w', 'x', '[', ']', '/'] as const;
-const REBUILD_CLAIMED_KEYS = ['B', 'E', 'H', 'M', 'P', 'T', 'U', 'e', 'w', 'x', '[', ']', 'a'] as const;
+export const BASE_CLAIMED_KEYS = ['B', 'E', 'H', 'M', 'P', 'T', 'U', 'e', 'w', 'x', '[', ']', '/'] as const;
+export const REBUILD_CLAIMED_KEYS = [...BASE_CLAIMED_KEYS, 'a'] as const;
 const STRUCTURE_FILE = 'book.structure';
 
 function tocItemMatchesFilter(item: FlatTocItem, rawQuery: string): boolean {
