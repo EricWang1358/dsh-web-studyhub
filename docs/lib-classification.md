@@ -127,7 +127,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 ## Used by several contexts (74)
 
 - `lib/assessment-quality.js`: contexts authoring, generation; 9 other lib files
-- `lib/atomic-json.js`: contexts audio, generation, library; 33 other lib files
+- `lib/atomic-json.js`: contexts audio, generation, library; 34 other lib files
 - `lib/audio-messages.js`: contexts audio, jobs; 4 other lib files
 - `lib/audio-pool.js`: contexts audio, generation; 6 other lib files
 - `lib/audio-settings.js`: contexts audio, generation; 4 other lib files
@@ -199,7 +199,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/translation-source.js`: contexts authoring, study; 4 other lib files
 - `lib/update-check.js`: contexts generation, system; 4 other lib files
 - `lib/usage-scope.js`: contexts authoring, coach, generation, materials, study, workflows; 9 other lib files
-- `lib/util.js`: contexts audio, authoring, bank, coach, generation, jobs, library, materials, notes, recording, skeleton, study; 66 other lib files
+- `lib/util.js`: contexts audio, authoring, bank, coach, generation, jobs, library, materials, notes, recording, skeleton, study; 67 other lib files
 
 ## Used by exactly one context (131)
 
