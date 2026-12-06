@@ -5,8 +5,8 @@ import { resolveUsageControl, usageAreaOf } from './keys.js';
 
    - `click` in the capture phase: the control under the pointer, or the focused control activated by Enter or Space (a keyboard-made click has
      detail 0), resolved to its key (ui/usage/keys.js) and handed to `record`;
-   - `keydown`: the documented app shortcuts (S, A, ?, P and, on the practice page, the number keys, Enter, arrows, Space, H, T), only where the app itself
-     would act on them: not while typing, only P inside a reader dialog, and Enter or Space on a focused button is that button's click, not a second count;
+   - `keydown`: the documented app shortcuts (? and Ctrl/⌘K / / on any page; S and A outside timed exams; P in the reader; and, on the practice page, the number keys, Enter, arrows, Space, H, T), only where the app itself
+     would act on them: not while typing or composing with an IME, only P inside a reader dialog, and Enter or Space on a focused button is that button's click, not a second count;
    - a held key (auto-repeat) counts once: its repeated keydowns are not shortcuts, and the clicks a held Enter or Space makes are ignored until it is released.
 
    It reads attributes only: no layout, no state, nothing React. */
@@ -15,11 +15,12 @@ const EDITABLE = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
 const MAX_DEPTH = 80;
 
 /**
- * The registry key of the documented shortcut this key event is, or null. Mirrors the app's own rules (ui/App.jsx): no modifier keys, no repeat,
- * nothing typed into an input, textarea, select or editor. Dialogs only accept the reader's P shortcut; Enter or Space on a focused button belongs to the button.
+ * The registry key of the documented shortcut this key event is, or null. Mirrors the app's own rules (ui/App.jsx, ui/review/session-logic.js):
+ * no modifier keys, no repeat, no IME composition (isComposing / keyCode 229), nothing typed into an input, textarea, select or editor;
+ * S and A apply only outside timed exams (page !== 'exam'). Dialogs only accept the reader's P shortcut; Enter or Space on a focused button belongs to the button.
  */
 export function shortcutKeyFor(event, { fallbackArea = 'other' } = {}) {
-  if (!event || event.repeat || event.altKey) return null;
+  if (!event || event.repeat || event.altKey || event.isComposing || event.keyCode === 229) return null;
   const key = typeof event.key === 'string' ? event.key : '';
   // Ctrl K / ⌘K is the finder's and nothing else's: any other chord belongs to the browser or the host.
   const chord = event.ctrlKey || event.metaKey;
@@ -42,8 +43,8 @@ export function shortcutKeyFor(event, { fallbackArea = 'other' } = {}) {
   if (event.shiftKey) return null;
   const letter = key.length === 1 ? key.toLowerCase() : '';
   const page = area || fallbackArea;
-  if (letter === 's') return 'shortcut.resume';
-  if (letter === 'a') return 'shortcut.autopilot';
+  if (letter === 's' && page !== 'exam') return 'shortcut.resume';
+  if (letter === 'a' && page !== 'exam') return 'shortcut.autopilot';
   if (letter === 'p' && page === 'reader') return 'shortcut.practice';
   if (page !== 'review') return null;
   if (/^[0-6]$/.test(key)) return 'shortcut.digit';

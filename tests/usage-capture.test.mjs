@@ -4,6 +4,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { dom, fakeRoot, fakeTimers, loadUsageModules } from './helpers/usage-dom.mjs';
 import { assertCpuBudget } from './helpers/perf-gate.mjs';
+import { shortcutAction } from '../ui/review/session-logic.js';
 
 /* The capture side of the usage frequency record: one delegated listener resolves a control to a stable, language-independent key
    (data-usage, then its own stable hook, then area/role/canonical name taken from the app's own copy), and a collector batches the counts.
@@ -202,6 +203,134 @@ test('documented shortcuts are keyed from the key and the page, and only where t
   const reader = dom('<main data-usage-area="reader"><div></div></main>').byTag('div')[0];
   assert.equal(press('p', {}, reader), 'shortcut.practice');
   assert.equal(press('p', {}, library), null);
+});
+
+test('exam page shortcut parity: A and S do not trigger or count in exam, while ?, / and Ctrl/Meta+K still count, and IME composition is ignored', () => {
+  const keyEvent = (key, extra = {}) => ({
+    key,
+    code: extra.code || '',
+    target: extra.target || null,
+    ctrlKey: false,
+    metaKey: false,
+    altKey: false,
+    shiftKey: false,
+    repeat: false,
+    defaultPrevented: false,
+    inEditable: false,
+    onButton: false,
+    isComposing: false,
+    keyCode: 0,
+    ...extra,
+  });
+  const ctxFor = page => ({
+    inside: true,
+    modalOpen: false,
+    page,
+    run: null,
+    busy: false,
+    shortcutHelp: false,
+    endAsked: false,
+    markingTerms: false,
+    choice: false,
+    isCloze: false,
+    rubricCard: false,
+    selected: [],
+    clozeValues: {},
+  });
+
+  // 1. On exam (both via data-usage-area="exam" ancestor and via fallbackArea: "exam"):
+  //    a / A / s / S return null from both shortcutAction and shortcutKeyFor and record nothing.
+  const examTarget = dom('<main data-usage-area="exam"><div class="exam-card"></div></main>').byTag('div')[0];
+  const bareTarget = dom('<div class="exam-card"></div>').byTag('div')[0];
+  const examRoot = fakeRoot('exam');
+  const examRecorded = [];
+  const stopExam = m.installUsageCapture(examRoot, { record: (key, area) => { examRecorded.push([key, area]); return true; } });
+  try {
+    for (const key of ['a', 'A', 's', 'S']) {
+      const evAncestor = keyEvent(key, { target: examTarget });
+      assert.equal(shortcutAction(evAncestor, ctxFor('exam'))?.action ?? null, null, `shortcutAction(${key}) on exam must be null`);
+      assert.equal(m.shortcutKeyFor(evAncestor), null, `shortcutKeyFor(${key}) with data-usage-area="exam" must be null`);
+      const evFallback = keyEvent(key, { target: bareTarget });
+      assert.equal(m.shortcutKeyFor(evFallback, { fallbackArea: 'exam' }), null, `shortcutKeyFor(${key}) with fallbackArea="exam" must be null`);
+      examRoot.fire('keydown', evAncestor);
+      examRoot.fire('keyup', evAncestor);
+      examRoot.fire('keydown', evFallback);
+      examRoot.fire('keyup', evFallback);
+    }
+    assert.deepEqual(examRecorded, [], 'A and S on exam must not record any usage events');
+
+    // 2. On exam, global help (?) and finder (/, Ctrl+K, Meta+K) still count cleanly.
+    const helpEv = keyEvent('?', { shiftKey: true, code: 'Slash', target: examTarget });
+    assert.equal(shortcutAction(helpEv, ctxFor('exam'))?.action?.type, 'help');
+    assert.equal(m.shortcutKeyFor(helpEv), 'shortcut.help');
+    assert.equal(m.shortcutKeyFor(keyEvent('?', { shiftKey: true, code: 'Slash', target: bareTarget }), { fallbackArea: 'exam' }), 'shortcut.help');
+
+    const slashEv = keyEvent('/', { code: 'Slash', target: examTarget });
+    const ctrlKEv = keyEvent('k', { ctrlKey: true, code: 'KeyK', target: examTarget });
+    const metaKEv = keyEvent('k', { metaKey: true, code: 'KeyK', target: examTarget });
+    assert.equal(m.shortcutKeyFor(slashEv), 'shortcut.finder');
+    assert.equal(m.shortcutKeyFor(ctrlKEv), 'shortcut.finder');
+    assert.equal(m.shortcutKeyFor(metaKEv), 'shortcut.finder');
+
+    for (const ev of [helpEv, slashEv, ctrlKEv, metaKEv]) {
+      examRoot.fire('keydown', ev);
+      examRoot.fire('keyup', ev);
+    }
+    assert.deepEqual(examRecorded, [
+      ['shortcut.help', 'exam'],
+      ['shortcut.finder', 'exam'],
+      ['shortcut.finder', 'exam'],
+      ['shortcut.finder', 'exam'],
+    ]);
+  } finally {
+    stopExam();
+  }
+
+  // 3. On library and review (no active run), a -> shortcut.autopilot (autopilot) and s -> shortcut.resume (resume).
+  for (const page of ['library', 'review']) {
+    const target = dom(`<main data-usage-area="${page}"><div></div></main>`).byTag('div')[0];
+    const root = fakeRoot(page);
+    const recorded = [];
+    const stop = m.installUsageCapture(root, { record: (key, area) => { recorded.push([key, area]); return true; } });
+    try {
+      for (const [key, expectedAction, expectedUsage] of [
+        ['a', 'autopilot', 'shortcut.autopilot'],
+        ['s', 'resume', 'shortcut.resume'],
+      ]) {
+        const ev = keyEvent(key, { target });
+        assert.equal(shortcutAction(ev, ctxFor(page))?.action?.type, expectedAction, `shortcutAction(${key}) on ${page}`);
+        assert.equal(m.shortcutKeyFor(ev), expectedUsage, `shortcutKeyFor(${key}) on ${page}`);
+        root.fire('keydown', ev);
+        root.fire('keyup', ev);
+      }
+      assert.deepEqual(recorded, [
+        ['shortcut.autopilot', page],
+        ['shortcut.resume', page],
+      ]);
+    } finally {
+      stop();
+    }
+  }
+
+  // 4. IME composition events (isComposing: true or keyCode: 229) are ignored for all shortcuts.
+  const reviewTarget = dom('<main data-usage-area="review"><div></div></main>').byTag('div')[0];
+  const imeCases = [
+    ['a', {}],
+    ['s', {}],
+    ['?', { shiftKey: true, code: 'Slash' }],
+    ['/', { code: 'Slash' }],
+    ['k', { ctrlKey: true, code: 'KeyK' }],
+    ['k', { metaKey: true, code: 'KeyK' }],
+  ];
+  for (const imeFlags of [{ isComposing: true }, { keyCode: 229 }]) {
+    for (const [key, extra] of imeCases) {
+      assert.equal(
+        m.shortcutKeyFor(keyEvent(key, { ...extra, ...imeFlags, target: reviewTarget })),
+        null,
+        `IME event (${JSON.stringify(imeFlags)}) for ${key} must return null`,
+      );
+    }
+  }
 });
 
 /* ---------- the collector ---------- */

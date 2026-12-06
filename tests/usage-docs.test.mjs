@@ -117,3 +117,21 @@ test('the observation rules and thresholds the document describes are the ones t
   assert.match(en, /3\+ days/);
   assert.match(en, /30%/);
 });
+
+test('shortcut scope in both docs excludes S and A from timed exams while keeping ? and finder on any page', () => {
+  const enAnyPageLines = en.split('\n').filter(line => /\bon any page\b/i.test(line) && !/\boutside timed exams\b/i.test(line));
+  assert.ok(enAnyPageLines.length > 0, 'EN doc must describe global shortcuts on any page');
+  for (const line of enAnyPageLines) {
+    assert.doesNotMatch(line, /\*\*[SA]\*\*/, `EN "on any page" bullet must not include S or A: ${line}`);
+  }
+  assert.match(en, /^\s*-\s+\*\*\?\*\*\s+and\s+\*\*Ctrl K\*\*\s*\/\s*\*\*⌘K\*\*\s*\/\s*\*\*\/\*\*\s+on any page;/m);
+  assert.match(en, /^\s*-\s+\*\*S\*\*\s+and\s+\*\*A\*\*\s+on any page outside timed exams;/m);
+
+  const zhAnyPageLines = zh.split('\n').filter(line => /任何页面/.test(line));
+  assert.ok(zhAnyPageLines.length > 0, 'ZH doc must describe global shortcuts on 任何页面');
+  for (const line of zhAnyPageLines) {
+    assert.doesNotMatch(line, /`[SA]`/, `ZH "任何页面" bullet must not include S or A: ${line}`);
+  }
+  assert.match(zh, /^\s*-\s+`\?`\s*与\s*`Ctrl K`\s*\/\s*`⌘K`\s*\/\s*`\/`：任何页面；/m);
+  assert.match(zh, /^\s*-\s+`S`、`A`：限时模考页以外的页面；/m);
+});
