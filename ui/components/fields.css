@@ -64,11 +64,6 @@
     .sh-check__input:indeterminate::before { transform: scale(1); clip-path: inset(38% 0 round 1px); }
     .sh-check__input:disabled { opacity: 0.5; cursor: default; }
     .sh-check.is-disabled .sh-check__input { opacity: 1; }
-    @media (forced-colors: active) {
-      .sh-check__input { appearance: auto; }
-      .sh-check__input::before { content: none; }
-      .sh-switch .sh-check__input:focus-visible + .sh-switch__track { outline: 3px solid Highlight; box-shadow: none; }
-    }
     .sh-check__text { display: grid; gap: var(--space-half); min-width: 0; }
     .sh-check__label { font-weight: var(--fw-medium); }
     .sh-switch .sh-check__input { position: absolute; width: 2.4em; height: 1.4em; margin: 0; opacity: 0; cursor: inherit; }
@@ -92,6 +87,27 @@
     .sh-radio-card__body { display: grid; gap: var(--space-1); min-width: 0; overflow-wrap: anywhere; }
     .sh-radio-card__title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); font-weight: var(--fw-medium); }
     .sh-radio-card__badges { display: inline-flex; flex-wrap: wrap; gap: var(--space-1); }
+    @media (forced-colors: active) {
+      .sh-check__input { appearance: auto; }
+      .sh-check__input::before { content: none; }
+      .sh-check.is-disabled { opacity: 1; color: GrayText; }
+      .sh-check__input:disabled { opacity: 1; }
+      .sh-check.is-disabled .sh-hint,
+      .sh-radio-card.is-disabled .sh-hint { color: GrayText; }
+      .sh-switch__track { forced-color-adjust: none; border-color: ButtonBorder; background: Canvas; }
+      .sh-switch__thumb { forced-color-adjust: none; background: CanvasText; }
+      .sh-switch .sh-check__input:checked + .sh-switch__track { border-color: Highlight; background: Highlight; }
+      .sh-switch .sh-check__input:checked + .sh-switch__track .sh-switch__thumb { background: HighlightText; }
+      .sh-switch .sh-check__input:disabled + .sh-switch__track { border-color: GrayText; background: Canvas; opacity: 1; }
+      .sh-switch .sh-check__input:disabled + .sh-switch__track .sh-switch__thumb { background: GrayText; }
+      .sh-switch .sh-check__input:checked:disabled + .sh-switch__track { border-color: GrayText; background: GrayText; }
+      .sh-switch .sh-check__input:checked:disabled + .sh-switch__track .sh-switch__thumb { background: Canvas; }
+      .sh-switch .sh-check__input:focus-visible + .sh-switch__track { outline: calc(var(--hairline) * 3) solid Highlight; outline-offset: var(--space-half); box-shadow: none; }
+      .sh-radio-card { border-color: ButtonBorder; }
+      .sh-radio-card.is-selected { border-color: Highlight; }
+      .sh-radio-card.is-disabled { opacity: 1; border-color: GrayText; color: GrayText; }
+      .sh-radio-card:has(.sh-radio-card__input:focus-visible) { outline: calc(var(--hairline) * 3) solid Highlight; outline-offset: var(--space-half); }
+    }
     /* ── Settings section shell ────────────────────────────────────────── */
     .settings-section { display: grid; gap: var(--space-4); align-content: start; min-width: 0; margin: var(--space-7) 0 0; padding: var(--space-5) 0 0; border: 0; border-top: 1px solid var(--line); }
     .settings-page .settings-pane > :first-child.settings-section,
