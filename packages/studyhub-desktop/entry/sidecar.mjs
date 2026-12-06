@@ -6,29 +6,24 @@ import { StringDecoder } from 'node:string_decoder';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { startLocalServer } from '../adapters/http/local-server.mjs';
 import { createBootTimer, formatBootProfileLine } from '../domain/boot-timing.js';
+import { CORE_RUNTIME_MODULE_PATHS, createSidecarAdapterPorts } from './sidecar-adapters.mjs';
 
 const desktopRoot = fileURLToPath(new URL('../', import.meta.url));
 const HANDSHAKE_TIMEOUT_MS = 15_000;
 const HANDSHAKE_MAX_BYTES = 4096;
 const PROCESS_BOOT_ORIGIN_MS = performance.now();
+const defaultImportModule = (spec) => import(spec);
 
-const RUNTIME_MODULE_PATHS = Object.freeze([
-  '../application/desktop-host.js', '../application/provider-discovery.js', '../application/retrieval-runtime.js',
-  '../adapters/cli/agy-adapter.mjs', '../adapters/cli/agy-spare.mjs', '../adapters/cli/codex-adapter.mjs',
-  '../adapters/cli/candidate-paths.mjs', '../adapters/cli/process-runner.mjs', '../adapters/http/openai-adapter.mjs',
-  '../adapters/os/open-external.mjs', '../adapters/os/open-terminal.mjs', '../adapters/retrieval/runtime-ports.mjs',
-  '../adapters/runtime/job-executor.mjs', '../adapters/storage/config-store.mjs', '../adapters/storage/library-watcher.mjs',
-]);
-
-async function resolveStudyCliPath(env = process.env) {
+/** Resolve `scripts/study-cli.mjs`, checking candidate locations concurrently while preserving priority order. */
+export async function resolveStudyCliPath(env = process.env, checkAccess = access) {
   const candidates = [
     env.STUDYHUB_DESKTOP_RUNTIME_ROOT ? join(resolve(env.STUDYHUB_DESKTOP_RUNTIME_ROOT), 'scripts', 'study-cli.mjs') : '',
     join(resolve(desktopRoot, '../..'), 'scripts', 'study-cli.mjs'),
   ].filter(Boolean);
-  for (const candidate of candidates) {
-    if (await access(candidate).then(() => true, () => false)) return candidate;
-  }
-  return '';
+  const existing = await Promise.all(
+    candidates.map((candidate) => Promise.resolve().then(() => checkAccess(candidate)).then(() => candidate, () => '')),
+  );
+  return existing.find(Boolean) || '';
 }
 
 /**
@@ -93,8 +88,8 @@ function readHandshakeToken(stdin, timeoutMs = HANDSHAKE_TIMEOUT_MS) {
   });
 }
 
-async function loadDefaultRuntimeModules() {
-  const loaded = await Promise.all(RUNTIME_MODULE_PATHS.map((spec) => import(spec)));
+async function loadDefaultRuntimeModules(importModule = defaultImportModule) {
+  const loaded = await Promise.all(CORE_RUNTIME_MODULE_PATHS.map((spec) => importModule(spec)));
   return Object.assign({}, ...loaded);
 }
 
@@ -103,37 +98,23 @@ function normalizeSidecarOptions(options = {}) {
     port: 0, serveUiDir: '', injectDevToken: false, env: process.env, stderr: process.stderr,
     injectedComplete: null, retrievalRuntime: null, libraryEvents: null,
     studyCliPath: '', studyNodePath: resolveStudyNodePath(),
-    deferHost: false, loadRuntimeModules: loadDefaultRuntimeModules,
+    deferHost: false, loadRuntimeModules: null, importModule: defaultImportModule,
   };
   const merged = { ...defaults, ...options };
+  const importModule = typeof merged.importModule === 'function' ? merged.importModule : defaultImportModule;
   return {
     ...merged,
     deferHost: merged.deferHost === true,
-    loadRuntimeModules: merged.loadRuntimeModules || loadDefaultRuntimeModules,
+    importModule,
+    loadRuntimeModules: merged.loadRuntimeModules || (() => loadDefaultRuntimeModules(importModule)),
     bootTimer: merged.bootTimer || createBootTimer({ now: () => performance.now() }),
   };
 }
 
-function createSidecarDiscovery(mods, runner, env, getCustomPath) {
-  return mods.createProviderDiscovery({
-    listCandidates: (id, opts) => mods.listCandidatePaths(id, { ...opts, env }),
-    probeVersion: (_id, executablePath) => mods.probeCliVersion(runner, executablePath),
-    listAgyModels: (executablePath) => mods.probeAgyModels(runner, executablePath),
-    checkCodexAuth: (executablePath) => mods.probeCodexAuth(runner, executablePath),
-    listCodexModels: (executablePath) => mods.probeCodexModels(runner, executablePath),
-    getCustomPath,
-  });
-}
-
-function buildSidecarHostOptions(mods, opts) {
+function buildSidecarHostOptions(opts) {
   return {
     configStore: opts.configStore, providerDiscovery: opts.providerDiscovery, jobExecutor: opts.jobExecutor,
-    openaiComplete: (config, callOpts) => mods.createOpenAiCompleteAdapter(config, callOpts),
-    openaiModels: mods.listOpenAiModels,
-    agyComplete: (config, callOpts) => mods.createAgyCompleteAdapter(config, { ...callOpts, runner: opts.runner, warm: callOpts?.fresh ? null : opts.agyWarm }),
-    codexComplete: (config, callOpts) => mods.createCodexCompleteAdapter(config, { ...callOpts, runner: opts.runner }),
-    openExternal: (url) => mods.openExternalUrl(url),
-    openCliTerminal: (request) => mods.openCliTerminal(request, { env: opts.env }),
+    ...opts.actionAdapters,
     ensureDir: (dirPath) => mkdir(dirPath, { recursive: true }),
     injectedComplete: opts.injectedComplete, retrievalRuntime: opts.retrievalRuntime, libraryEvents: opts.libraryEvents,
     systemDrive: opts.env.SystemDrive || 'C:', studyCliPath: opts.resolvedStudyCliPath, studyNodePath: opts.studyNodePath,
@@ -162,22 +143,23 @@ async function initializeSidecarRuntime(options, isClosed) {
   if (isClosed()) return null;
 
   const configStore = mods.createConfigStore({ env });
-  const runner = mods.createProcessRunner();
   const jobExecutor = mods.createInProcessJobExecutor();
-  const retrievalRuntime = options.retrievalRuntime || mods.createRetrievalRuntime(
-    mods.createRetrievalRuntimePorts({ env, dshHome: configStore.dshHome, runner }),
-  );
   const libraryEvents = options.libraryEvents || mods.createDesktopLibraryEvents();
   let host = null;
-  const providerDiscovery = createSidecarDiscovery(mods, runner, env, (id) => host?.config?.[id]?.executablePath || '');
-
-  // A stub model needs no agy; otherwise one spare may wait for the next call, as the settings say.
-  const agyWarm = injectedComplete ? null : mods.createAgyWarm({
-    runner, getConfig: () => host?.config ?? null, findExecutablePath: () => providerDiscovery.findReadyAgyPath(),
+  let providerDiscovery = null;
+  const adapters = createSidecarAdapterPorts({
+    mods, env, dshHome: configStore.dshHome, injectedComplete,
+    getConfig: () => host?.config ?? null,
+    getCustomPath: (id) => host?.config?.[id]?.executablePath || '',
+    findReadyAgyPath: () => providerDiscovery?.findReadyAgyPath?.() || '',
+    retrievalRuntime: options.retrievalRuntime,
+    importModule: options.importModule,
   });
-  host = await mods.createDesktopHost(buildSidecarHostOptions(mods, {
-    configStore, providerDiscovery, runner, jobExecutor, retrievalRuntime,
-    libraryEvents, env, injectedComplete, resolvedStudyCliPath, studyNodePath, agyWarm, bootTimer,
+  providerDiscovery = mods.createProviderDiscovery(adapters.discoveryPorts);
+  const { agyWarm, retrievalRuntime, actionAdapters } = adapters;
+  host = await mods.createDesktopHost(buildSidecarHostOptions({
+    configStore, providerDiscovery, jobExecutor, retrievalRuntime, actionAdapters,
+    libraryEvents, env, injectedComplete, resolvedStudyCliPath, studyNodePath, bootTimer,
   }));
   if (isClosed()) {
     await Promise.allSettled([host.dispose(), agyWarm?.dispose()]);
