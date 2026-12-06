@@ -263,10 +263,10 @@
       border-top: 1px solid var(--line);
       margin: 1em 0;
     }
-    /* --md-link-ink: a reading area (the review book) sets the colour of the links inside it once; elsewhere they are the soft accent. */
+    /* --md-link-ink: a reading area (the review book) sets the colour of the links inside it once; elsewhere they are the AA accent text. */
     .md a,
     .md .md-link {
-      color: var(--md-link-ink, var(--accent-soft));
+      color: var(--md-link-ink, var(--accent-text));
       text-decoration: underline;
       text-underline-offset: 3px;
     }
@@ -406,7 +406,7 @@
       transition-delay: calc(var(--reveal-index, 0) * 50ms);
     }
     .option.correct > div > .md:first-child {
-      color: var(--ok);
+      color: var(--ok-ink);
       font-weight: var(--fw-medium);
     }
     .option.incorrect > div > .md:first-child {

@@ -128,7 +128,7 @@
   }
   :where(.study-app, .study-seat) {
     .wf-remedy { margin: var(--space-1) 0 var(--space-7-less); padding: var(--space-4) 0 var(--space-1-5); }
-    .wf-remedy .wf-eyebrow { margin: 0 0 var(--space-2); color: var(--accent); }
+    .wf-remedy .wf-eyebrow { margin: 0 0 var(--space-2); color: var(--accent-text); }
     .wf-remedy-gaps { margin: 0 0 var(--space-3-5); padding-left: 1.2em; font-size: var(--fs-md); line-height: 1.7; color: var(--text); }
     .wf-retell.is-stale { opacity: .78; border-style: dashed; }
     .wf-retell.is-stale .wf-eyebrow { color: var(--text-faint); }

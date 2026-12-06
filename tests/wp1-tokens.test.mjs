@@ -199,26 +199,108 @@ test('paper-card semantic tone inks reach WCAG AA (4.5:1) on tinted backgrounds 
   assert.deepEqual(failures, []);
 });
 
+test('accent and semantic ink tokens reach WCAG AA (4.5:1) on every surface across all themes, card stock, and accent presets', async () => {
+  const accentCss = (await readFile('ui/accent.css', 'utf8')).replace(/\r\n/g, '\n').replace(/\/\*[\s\S]*?\*\//g, '');
+  const parseDecls = body => Object.fromEntries([...body.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)].map(([, n, v]) => [n, v.trim()]));
+  const accentPresets = { cinnabar: { dark: {}, light: {} } };
+  for (const name of ['jade', 'ochre', 'graphite', 'plum']) {
+    const start = accentCss.indexOf(`[data-accent=${name}]`);
+    assert.ok(start >= 0, `accent preset ${name}`);
+    const open = accentCss.indexOf('{', start);
+    let depth = 1, j = open + 1;
+    while (depth && j < accentCss.length) { depth += accentCss[j] === '{' ? 1 : accentCss[j] === '}' ? -1 : 0; j++; }
+    const inner = accentCss.slice(open + 1, j - 1);
+    const lightIdx = inner.indexOf('&:is([data-theme=light]');
+    assert.ok(lightIdx >= 0, `accent preset ${name} light block`);
+    accentPresets[name] = { dark: parseDecls(inner.slice(0, lightIdx)), light: parseDecls(inner.slice(lightIdx)) };
+  }
+  const semantic = block('/* ── Semantic tokens');
+  const allThemes = [['dark', false, { ...dark, ...semantic }], ['light', true, { ...semantic, ...lightScope }], ...scopes.map(([name, scope]) => [name, name.includes('light') || name.includes('paper'), { ...semantic, ...scope }])];
+  const semanticInks = ['--accent-text', '--ok-ink', '--warn-ink', '--bad-ink', '--info-ink'];
+  const failures = [];
+  for (const [themeName, isLight, themeScope] of allThemes) {
+    for (const [presetName, preset] of Object.entries(accentPresets)) {
+      const accentScope = isLight ? { ...preset.dark, ...preset.light } : preset.dark;
+      const scope = { ...themeScope, ...accentScope };
+      for (const fg of semanticInks) {
+        const fgRgb = rgba(`var(${fg})`, scope);
+        for (const bg of SURFACES) {
+          const r = contrastRgb(fgRgb, rgba(`var(${bg})`, scope));
+          if (r < 4.5) failures.push(`${themeName}/${presetName} ${fg} on ${bg}: ${r.toFixed(2)}`);
+        }
+      }
+      const cardScope = { ...scope, ...card, ...(themeName.includes('high') ? highCard : {}) };
+      const paperBg = rgba('var(--bg-raised)', cardScope);
+      for (const fg of semanticInks) {
+        const fgRgb = rgba(`var(${fg})`, cardScope);
+        for (const bg of ['--bg-raised', '--bg-surface']) {
+          const bgRgb = bg === '--bg-raised' ? paperBg : over(rgba(`var(${bg})`, cardScope), paperBg);
+          const r = contrastRgb(fgRgb, bgRgb);
+          if (r < 4.5) failures.push(`${themeName}/${presetName} card ${fg} on ${bg}: ${r.toFixed(2)}`);
+        }
+      }
+    }
+  }
+  assert.deepEqual(failures, []);
+});
+
 test('accent foreground text uses --accent-text rather than --accent-soft or raw --accent', async () => {
   /* Existing decorative icons/markers and legacy non-Batch-3 sheets (counts may only shrink).
-     Fixed sheets (review-results.css, coach.css, review/source-split.css) stay strictly at 0. */
+     Fixed sheets (review-results.css, coach.css, review/source-split.css, and all #2314 sheets) stay strictly at 0. */
   const ACCENT_SOFT_COLOR_ALLOW = {
     'audio-import.css': 1,       // large decorative upload icon
     'markdown.css': 1,           // list ::marker glyph
     'review/question.css': 2,    // decorative note svg & hover arrow glyph
     'skeleton.css': 4,           // legacy skeleton accents
     'study-map/catalog.css': 1,  // row-end arrow glyph
-    'study-map/desk.css': 1,     // legacy draft row-end label
+  };
+  const ACCENT_COLOR_ALLOW = {
+    'review/question.css': 1,    // .teaching-progress native progress bar value tint (non-text)
+  };
+  const RAW_OK_COLOR_ALLOW = {
+    'document-preview/original-file.css': 1, // status SVG icon
+    'generation-path.css': 1,                // legacy index status fallback
+    'large-documents.css': 1,                // status SVG icon
   };
   const files = (await readdir('ui', { recursive: true })).map(name => name.replace(/\\/g, '/')).filter(name => name.endsWith('.css')).sort();
   const problems = [];
+  const colorDecls = source => [...source.matchAll(/(?<![-\w])color\s*:\s*([^;{}]+)/g)].map(m => m[1].trim());
   for (const name of files) {
     const source = (await readFile(`ui/${name}`, 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '');
-    const count = (source.match(/(?<![-\w])color\s*:\s*var\(--accent-soft\)/g) || []).length;
-    const allowed = ACCENT_SOFT_COLOR_ALLOW[name] ?? 0;
-    if (count > allowed) problems.push(`${name}: ${count} color: var(--accent-soft) (${allowed} allowed) — use var(--accent-text) for readable foreground text`);
+    const decls = colorDecls(source);
+    const softCount = decls.filter(val => /\bvar\(--accent-soft\b/.test(val)).length;
+    const allowedSoft = ACCENT_SOFT_COLOR_ALLOW[name] ?? 0;
+    if (softCount > allowedSoft) problems.push(`${name}: ${softCount} color declarations using var(--accent-soft) (${allowedSoft} allowed) — use var(--accent-text) for readable foreground text`);
+    const accentCount = decls.filter(val => /\bvar\(--accent(?![-\w])/.test(val)).length;
+    const allowedAccent = ACCENT_COLOR_ALLOW[name] ?? 0;
+    if (accentCount > allowedAccent) problems.push(`${name}: ${accentCount} color declarations using var(--accent) (${allowedAccent} allowed) — use var(--accent-text) for readable foreground text`);
+    const midCount = decls.filter(val => /\bvar\(--(?:ok|warn|bad|info)-mid\b/.test(val)).length;
+    if (midCount > 0) problems.push(`${name}: ${midCount} color declarations using non-AA --*-mid token — use semantic --*-ink`);
+    const badCount = decls.filter(val => /^var\(--bad(?![-\w])/.test(val)).length;
+    if (badCount > 0) problems.push(`${name}: ${badCount} color declarations using raw var(--bad) — use var(--bad-ink)`);
+    const okCount = decls.filter(val => /^var\(--ok(?![-\w])/.test(val)).length;
+    const allowedOk = RAW_OK_COLOR_ALLOW[name] ?? 0;
+    if (okCount > allowedOk) problems.push(`${name}: ${okCount} color declarations using raw var(--ok) (${allowedOk} allowed) — use var(--ok-ink)`);
   }
+  assert.deepEqual(problems, []);
   const splitCss = (await readFile('ui/review/source-split.css', 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '');
   assert.match(splitCss, /\.source-column__head\s+\[aria-pressed="true"\]\s*\{[^}]*color:\s*var\(--accent-text\)/, 'pinned source button uses AA --accent-text');
-  assert.deepEqual(problems, []);
+  const expectedFixes = [
+    ['ui/document-preview/links/links.css', /\.reader-link-group\[data-mastery='familiar'\]\s+\.reader-link-group__no\s*\{[^}]*color:\s*var\(--ok-ink\)/],
+    ['ui/document-preview/document-preview.css', /\.study-passage-mark\s+\.study-passage-mark__btn\s*\{[^}]*color:\s*var\(--accent-text\)/],
+    ['ui/document-preview/document-preview.css', /\.study-passage-mark\[data-mastery='familiar'\]\s+\.study-passage-mark__btn\s*\{[^}]*color:\s*var\(--ok-ink\)/],
+    ['ui/document-preview/marks/marks.css', /\.reader-explain__tag\s*\{[^}]*color:\s*var\(--accent-text\)/],
+    ['ui/document-preview/reader/reader.css', /\.reader-find\s+\.reader-find__case\[aria-pressed='true'\]\s*\{[^}]*color:\s*var\(--accent-text\)/],
+    ['ui/document-preview/reader/reader.css', /\.reader-outline__read\s*\{[^}]*color:\s*var\(--ok-ink\)/],
+    ['ui/document-preview/reader/reader-slim.css', /\.reader-wrong__status\s*\{[^}]*color:\s*var\(--bad-ink\)/],
+    ['ui/workflows.css', /\.wf-remedy\s+\.wf-eyebrow\s*\{[^}]*color:\s*var\(--accent-text\)/],
+    ['ui/study-map/catalog.css', /\.map-play:not\(\.is-run\):hover:not\(:disabled\)\s*\{[^}]*color:\s*var\(--accent-text\)/],
+    ['ui/study-map/desk.css', /\.draft-open\s*>\s*\.row-end\s*\{[^}]*color:\s*var\(--accent-text\)/],
+    ['ui/markdown.css', /\.md\s+a,\s*\.md\s+\.md-link\s*\{[^}]*color:\s*var\(--md-link-ink,\s*var\(--accent-text\)\)/],
+    ['ui/markdown.css', /\.option\.correct\s*>\s*div\s*>\s*\.md:first-child\s*\{[^}]*color:\s*var\(--ok-ink\)/],
+  ];
+  for (const [file, pattern] of expectedFixes) {
+    const content = (await readFile(file, 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '');
+    assert.match(content, pattern, `${file} uses AA foreground ink token`);
+  }
 });

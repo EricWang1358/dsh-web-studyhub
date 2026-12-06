@@ -33,7 +33,7 @@
       -webkit-box-orient: vertical;
       -webkit-line-clamp: 3;
     }
-    .reader-wrong__status { margin-inline-end: var(--space-1-5); color: var(--bad); font-size: var(--fs-xs); font-weight: var(--fw-regular); }
+    .reader-wrong__status { margin-inline-end: var(--space-1-5); color: var(--bad-ink); font-size: var(--fs-xs); font-weight: var(--fw-regular); }
     .reader-wrong__actions { display: flex; gap: var(--space-2); }
     .reader-wrong__more, .reader-wrong__empty { color: var(--text-muted); font-size: var(--fs-sm); }
     .reader-wrong__empty { display: grid; justify-items: start; gap: var(--space-2); }

@@ -110,7 +110,7 @@
     }
     .draft-open > .row-end {
       font-size: var(--fs-md);
-      color: var(--accent-soft);
+      color: var(--accent-text);
     }
     .jobs {
       margin-top: var(--space-7-less);

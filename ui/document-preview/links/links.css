@@ -108,7 +108,7 @@
     .reader-link-group[data-kind='note'] .reader-link-group__no { text-decoration: underline dashed; }
     .reader-link-group[data-mastery='weak'] .reader-link-group__no { color: var(--bad-ink); font-weight: var(--fw-medium); }
     .reader-link-group[data-mastery='learning'] .reader-link-group__no { color: var(--warn-ink); }
-    .reader-link-group[data-mastery='familiar'] .reader-link-group__no { color: var(--ok-mid); }
+    .reader-link-group[data-mastery='familiar'] .reader-link-group__no { color: var(--ok-ink); }
     .reader-link-group[data-mastery='mastered'] .reader-link-group__no { color: var(--ok-ink); font-weight: var(--fw-medium); }
     .reader-link-group__quote {
       display: -webkit-box;
