@@ -1,4 +1,5 @@
 import { errorMessage, ui, uiFormat } from "./i18n.js";
+import { copyTextToClipboard } from './clipboard.js';
 import React, { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from "react";
 import { handleSaveKeyDown } from "./editor/save-shortcut.js";
 import { deferredView } from "./deferred-view.jsx";
@@ -446,13 +447,8 @@ export default function BlogNotes({ data, initialId, initialNote = null, initial
           <Button className="note-action-btn" disabled={note.generation?.status === "running"} lock={saving} onClick={() => perform(async live => {
             const initialMarkdown = current.current?.markdown || "";
             let copiedMarkdown = null;
-            if (initialMarkdown && navigator.clipboard?.writeText) {
-              try {
-                await navigator.clipboard.writeText(initialMarkdown);
-                copiedMarkdown = initialMarkdown;
-              } catch {
-                copiedMarkdown = null;
-              }
+            if (initialMarkdown && await copyTextToClipboard(initialMarkdown)) {
+              copiedMarkdown = initialMarkdown;
             }
             const editorTab = window.open("", "_blank");
             try {
@@ -463,13 +459,8 @@ export default function BlogNotes({ data, initialId, initialNote = null, initial
                 lookupHint = prepared.reason || ""; }
               catch (error) { lookupHint = errorMessage(error); }
               let copied = copiedMarkdown !== null && copiedMarkdown === saved.markdown;
-              if (!copied && navigator.clipboard?.writeText) {
-                try {
-                  await navigator.clipboard.writeText(saved.markdown);
-                  copied = true;
-                } catch {
-                  copied = false;
-                }
+              if (!copied) {
+                copied = await copyTextToClipboard(saved.markdown);
               }
               if (editorTab) { editorTab.opener = null; editorTab.location.href = csdnEditor; }
               else window.open(csdnEditor, "_blank", "noopener,noreferrer");

@@ -4,15 +4,18 @@
  * textarea + document.execCommand('copy') on non-HTTPS LAN hosts or restricted WebViews.
  * Always removes any temporary textarea in `finally` and returns `true` only when a copy succeeded.
  */
-export async function copyTextToClipboard(text) {
+export async function copyTextToClipboard(text, options) {
   const payload = String(text ?? '');
   if (!payload) return false;
-  if (typeof navigator !== 'undefined' && typeof navigator.clipboard?.writeText === 'function') {
-    try {
-      await navigator.clipboard.writeText(payload);
+  try {
+    const clipboard = options && 'clipboard' in options
+      ? options.clipboard
+      : (typeof navigator !== 'undefined' ? navigator.clipboard : undefined);
+    if (typeof clipboard?.writeText === 'function') {
+      await clipboard.writeText(payload);
       return true;
-    } catch { /* fall back to execCommand when clipboard API is blocked */ }
-  }
+    }
+  } catch { /* fall back to execCommand when clipboard API is unavailable or blocked */ }
   if (
     typeof document !== 'undefined'
     && typeof document.createElement === 'function'

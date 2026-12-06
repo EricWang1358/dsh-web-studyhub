@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
+import { copyTextToClipboard } from './clipboard.js';
 import { ui, uiFormat } from './i18n.js';
 import { useInjectCss } from './shared.js';
 import { useStudy } from './study-context.jsx';
@@ -23,8 +24,8 @@ function CopyButton({ text, label }) {
   const timer = useRef(0);
   useEffect(() => () => clearTimeout(timer.current), []);
   async function copy() {
-    try { await navigator.clipboard.writeText(text); setState('done'); }
-    catch { setState('failed'); }
+    const ok = await copyTextToClipboard(text);
+    setState(ok ? 'done' : 'failed');
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setState('idle'), 2200);
   }

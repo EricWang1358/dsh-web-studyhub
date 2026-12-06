@@ -1,4 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
+import { copyTextToClipboard } from '../clipboard.js';
 import { getUiLanguage, ui, uiFormat } from '../i18n.js';
 import { Button, Dialog } from '../components/index.js';
 import { useInjectCss } from '../shared.js';
@@ -75,7 +76,8 @@ export default function HandOffSheet({ sheet, onClose }) {
     setSelected(true);
   };
   const copy = async () => {
-    try { await navigator.clipboard.writeText(sheet.text); tookCopy(); } catch { selectAll(); }
+    if (await copyTextToClipboard(sheet.text)) tookCopy();
+    else selectAll();
   };
   const label = shown ? ui('复制全文') : ui('再复制一次');
   const fallback = selected ? (touch ? ui('已全选，长按复制') : uiFormat('已全选，按 {0} 复制', [keys]))
