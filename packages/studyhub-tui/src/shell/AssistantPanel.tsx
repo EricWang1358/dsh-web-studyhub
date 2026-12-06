@@ -88,6 +88,23 @@ import { pruneTurnsWithSummary } from './assistant-memory.js';
 import { buildConversationRequest, extractSharedHistoryMessages } from './assistant-conversation.js';
 import { bankCommandHint, parseBankCommand, runBankCommand } from './assistant-bank.js';
 import { buildTranscriptPalette, formatTurnLines, turnsInScope } from './assistant-transcript.js';
+import {
+  assistantPanelCopy,
+  formatAiErrorFallbackText,
+  formatAssistantContextLine,
+  formatDockFooterHints,
+  formatEarlierTurnsFold,
+  formatErrorWithHint,
+  formatGuidedHeaderMeta,
+  formatGuidedHeaderTitle,
+  formatInputHeaderMeta,
+  formatModelUnavailableText,
+  formatPanelSubtitle,
+  formatSlowExecutionStatus,
+  formatStreamBusyLabel,
+  formatWorkflowStepConfirmText,
+  formatWriteConfirmSummary,
+} from './assistant-panel-copy.js';
 import { currentCourse, dueToday, modelInfo, wrongCount } from './data.js';
 
 /** Each exchange is two turns now that the learner's instruction is recorded too (#1410). */
@@ -231,6 +248,7 @@ export const AssistantPanel = memo(function AssistantPanel({
   const { stdout } = useStdout();
   const page = useTuiStore((s) => s.page);
   const lang = useTuiStore((s) => s.preferences.language);
+  const copy = useMemo(() => assistantPanelCopy(lang), [lang]);
   const asciiMode = useTuiStore((s) => Boolean(s.preferences.asciiMode));
   const commandStats = useTuiStore((s) => s.preferences.assistantCommandStats);
   const snapshot = useTuiStore((s) => s.snapshot);
@@ -551,7 +569,12 @@ export const AssistantPanel = memo(function AssistantPanel({
               `多步任务暂停于第 ${step.index + 1}/${plan.steps.length} 步（需确认）`,
               `Paused at step ${step.index + 1}/${plan.steps.length} (confirmation required)`,
             ),
-            text: `${formatWorkflowChecklist(plan, lang, asciiMode)}\n${step.intent.previewTitle}：${step.intent.previewMessage}`,
+            text: formatWorkflowStepConfirmText(
+              formatWorkflowChecklist(plan, lang, asciiMode),
+              step.intent.previewTitle,
+              step.intent.previewMessage,
+              lang,
+            ),
           });
           return;
         }
@@ -750,8 +773,8 @@ export const AssistantPanel = memo(function AssistantPanel({
             appendTurn({
               role: 'system',
               stage: 'question',
-              actionSummary: res.isModelError ? t(lang, '模型暂不可用', 'Model unavailable') : t(lang, '带学启动失败', 'Guided study failed'),
-              text: `${res.error}（${fb.altLabel}）`,
+              actionSummary: res.isModelError ? copy.modelUnavailableSummary : t(lang, '带学启动失败', 'Guided study failed'),
+              text: formatErrorWithHint(res.error, fb.altLabel, lang),
             });
           }
           return;
@@ -786,7 +809,7 @@ export const AssistantPanel = memo(function AssistantPanel({
         endExecution();
       }
     },
-    [cardCtx, teachAnswerState, host, lang, isActive, beginExecution, endExecution, appendTurn, setStage],
+    [cardCtx, teachAnswerState, host, lang, copy, isActive, beginExecution, endExecution, appendTurn, setStage],
   );
 
   // Auto-load backend `teach.*` when entering Guided Study on a Review card (non-retell/non-summary stages).
@@ -824,7 +847,7 @@ export const AssistantPanel = memo(function AssistantPanel({
           role: 'system',
           stage: 'question',
           actionSummary: t(lang, '带学进度同步失败', 'Guided study sync failed'),
-          text: `${res.error}（${fb.altLabel}）`,
+          text: formatErrorWithHint(res.error, fb.altLabel, lang),
         });
         return;
       }
@@ -895,7 +918,7 @@ export const AssistantPanel = memo(function AssistantPanel({
             role: 'system',
             stage: 'answer',
             actionSummary: t(lang, '跳过步骤失败', 'Skip step failed'),
-            text: `${res.error}（${t(lang, '按 [A] 可重试', 'Press [A] to retry')}）`,
+            text: formatErrorWithHint(res.error, t(lang, '按 [A] 可重试', 'Press [A] to retry'), lang),
           });
           return;
         }
@@ -1016,7 +1039,7 @@ export const AssistantPanel = memo(function AssistantPanel({
               altLabel: res.isModelError
                 ? t(lang, '改为：按 [S] 跳过复述，或按 [P] 复制提示词到外部模型', 'Alternative: [S] skip or [P] copy prompt')
                 : t(lang, '可按 [S] 跳过复述，或重试提交', 'Press [S] to skip retell or try again'),
-              altCommand: '查看统计',
+              altCommand: copy.showStatsCommand,
               instruction: text,
             };
             sessionMemory.lastFallback = fb;
@@ -1024,7 +1047,7 @@ export const AssistantPanel = memo(function AssistantPanel({
             appendTurn({
               role: 'system',
               stage: 'retell',
-              actionSummary: res.isModelError ? t(lang, '模型暂不可用', 'Model unavailable') : t(lang, '复述评估失败', 'Retell failed'),
+              actionSummary: res.isModelError ? copy.modelUnavailableSummary : t(lang, '复述评估失败', 'Retell failed'),
               text: `${fb.reason} ${fb.altLabel}`,
             });
             return;
@@ -1076,7 +1099,7 @@ export const AssistantPanel = memo(function AssistantPanel({
               altLabel: res.isModelError
                 ? t(lang, '前往设置配置模型，或按 [P] 复制提示词', 'Configure a model in Settings or press [P] to copy prompt')
                 : t(lang, '按 [A] 重发消息，或按 [S] 跳过此步', 'Press [A] to resend, or [S] to skip'),
-              altCommand: res.isModelError ? '跳到设置' : '',
+              altCommand: res.isModelError ? copy.openSettingsCommand : '',
               instruction: text,
               ...(!res.isModelError ? { retryTeach: { kind: 'answer' as const, text } } : {}),
             };
@@ -1086,8 +1109,8 @@ export const AssistantPanel = memo(function AssistantPanel({
             appendTurn({
               role: 'system',
               stage: 'answer',
-              actionSummary: res.isModelError ? t(lang, '模型暂不可用', 'Model unavailable') : t(lang, '带学消息发送失败', 'Message to tutor failed'),
-              text: `${res.error}（${fb.altLabel}）`,
+              actionSummary: res.isModelError ? copy.modelUnavailableSummary : t(lang, '带学消息发送失败', 'Message to tutor failed'),
+              text: formatErrorWithHint(res.error, fb.altLabel, lang),
             });
             return;
           }
@@ -1180,8 +1203,8 @@ export const AssistantPanel = memo(function AssistantPanel({
         appendTurn({
           role: 'system',
           stage: intent.stage ?? stage,
-          actionSummary: '已切换：带学模式',
-          text: t(lang, '已进入带学工作台，可按 [i] 回答或 [n]/[p] 切换阶段。', 'Switched to Guided Study.'),
+          actionSummary: copy.enteredGuidedSummary,
+          text: copy.enteredGuidedText,
         });
         return;
       }
@@ -1191,9 +1214,7 @@ export const AssistantPanel = memo(function AssistantPanel({
         appendTurn({
           role: 'system',
           stage: tab === 'guided' ? stage : undefined,
-          actionSummary: intent.humanLabel
-            ? `将执行：${intent.humanLabel}`
-            : `将执行：${intent.actionName}（${intent.paramsSummary}）`,
+          actionSummary: formatWriteConfirmSummary(intent, lang),
           text: intent.previewMessage,
         });
         setPendingConfirm(intent);
@@ -1238,8 +1259,8 @@ export const AssistantPanel = memo(function AssistantPanel({
           appendTurn({
             role: 'system',
             stage: tab === 'guided' ? stage : undefined,
-            actionSummary: '未定位题目',
-            text: t(lang, '请先在刷题页打开一道题再标记错因。', 'Open a question in Review first.'),
+            actionSummary: copy.noQuestionSummary,
+            text: copy.noQuestionReviewText,
           });
           return;
         }
@@ -1355,9 +1376,9 @@ export const AssistantPanel = memo(function AssistantPanel({
       // 5) Streaming AI generation (offline fallback with [P] Copy Prompt if model unavailable)
       if (!isAiStreamingAvailable(host) || !modelReady) {
         const fb = {
-          reason: t(lang, '当前未配置可用模型。', 'No AI model configured.'),
-          altLabel: t(lang, '改为：按 , → 1 配模型，或按 [P] 复制提示词', 'Alternative: Settings (, -> 1) or [P] copy prompt'),
-          altCommand: '跳到设置',
+          reason: copy.noModelReason,
+          altLabel: copy.noModelAltLabel,
+          altCommand: copy.openSettingsCommand,
           instruction: text,
         };
         sessionMemory.lastFallback = fb;
@@ -1365,15 +1386,15 @@ export const AssistantPanel = memo(function AssistantPanel({
         appendTurn({
           role: 'system',
           stage: tab === 'guided' ? stage : undefined,
-          actionSummary: '模型暂不可用',
-          text: `${fb.reason}${fb.altLabel}`,
+          actionSummary: copy.modelUnavailableSummary,
+          text: formatModelUnavailableText(fb.reason, fb.altLabel, lang),
         });
         return;
       }
 
       const isPlainExplain = intent.kind === 'generate_plain_explain';
       const isExplainRequest = isPlainExplain || intent.kind === 'explain_card';
-      beginExecution(isPlainExplain ? '生成通俗讲解' : isExplainRequest ? '生成讲解' : '生成回答');
+      beginExecution(formatStreamBusyLabel({ isPlainExplain, isExplainRequest }, lang));
       stream.reset();
       const scopedPriorTurns = turnsInScope(sessionMemory.turns, turnScopeRef.current).current.filter(
         (x) => x.id !== userTurn.id,
@@ -1410,8 +1431,8 @@ export const AssistantPanel = memo(function AssistantPanel({
           appendTurn({
             role: 'system',
             stage: tab === 'guided' ? stage : undefined,
-            actionSummary: '执行失败',
-            text: `${outcome.error}（按 [P] 可复制提示词兜底）`,
+            actionSummary: copy.actionFailedSummary,
+            text: formatAiErrorFallbackText(outcome.error, lang),
           });
           return;
         }
@@ -1419,15 +1440,13 @@ export const AssistantPanel = memo(function AssistantPanel({
         const cleanReply = (outcome.text || stream.text).trim();
 
         // #1444: Chat replies NEVER claim "已完成" (no action was executed, only text was generated).
-        const actionSummary = isExplainRequest
-          ? t(lang, '讲解已生成（未改动题目）', 'Explanation ready (card unchanged)')
-          : t(lang, 'AI 回答（仅对话，未改动数据）', 'AI reply (chat only)');
+        const actionSummary = isExplainRequest ? copy.explainReadySummary : copy.chatReplySummary;
 
         appendTurn({
           role: 'assistant',
           stage: tab === 'guided' ? stage : undefined,
           actionSummary,
-          text: cleanReply || t(lang, '未收到有效回复。', 'Empty reply.'),
+          text: cleanReply || copy.emptyReplyText,
         });
         if (isPlainExplain && cardCtx?.cardId && cleanReply) {
           setPendingConfirm({
@@ -1442,13 +1461,9 @@ export const AssistantPanel = memo(function AssistantPanel({
               silent: true,
               replace: true,
             },
-            previewTitle: t(lang, '保存通俗讲解到本题', 'Save Plain Explanation'),
-            previewMessage: t(
-              lang,
-              '将执行：将这条通俗讲解保存到当前题目，方便下次直接查看（取消则仅保留在本次对话）。',
-              'Will save this plain explanation to the current question for reuse next time (cancel to keep in chat only).',
-            ),
-            paramsSummary: t(lang, '保存到当前题目', 'save to current question'),
+            previewTitle: copy.savePlainTitle,
+            previewMessage: copy.savePlainMessage,
+            paramsSummary: copy.savePlainParams,
             requiresConfirm: true,
           });
         }
@@ -1463,8 +1478,8 @@ export const AssistantPanel = memo(function AssistantPanel({
         appendTurn({
           role: 'system',
           stage: tab === 'guided' ? stage : undefined,
-          actionSummary: '执行失败',
-          text: `${describeAiDialogueError(err, lang)}（按 [P] 可复制提示词兜底）`,
+          actionSummary: copy.actionFailedSummary,
+          text: formatAiErrorFallbackText(describeAiDialogueError(err, lang), lang),
         });
       } finally {
         stream.reset();
@@ -1480,6 +1495,7 @@ export const AssistantPanel = memo(function AssistantPanel({
       snapshot,
       courseName,
       lang,
+      copy,
       modelReady,
       stream,
       recordUsage,
@@ -1540,10 +1556,10 @@ export const AssistantPanel = memo(function AssistantPanel({
     appendTurn({
       role: 'system',
       stage: tab === 'guided' ? stage : undefined,
-      actionSummary: '已取消',
-      text: t(lang, '已取消，数据未改动。', 'Cancelled; unchanged.'),
+      actionSummary: copy.cancelledSummary,
+      text: copy.cancelledText,
     });
-  }, [appendTurn, tab, stage, lang]);
+  }, [appendTurn, tab, stage, copy]);
 
   // #1412: on the practice page Esc hands the keyboard back and the dock stays; the page's own Esc
   // ("back") folds it afterwards. Other pages have no such second step, so there Esc folds the dock.
@@ -1732,32 +1748,14 @@ export const AssistantPanel = memo(function AssistantPanel({
   // Live context awareness summary line (#1315 UX Gate #2)
   const pageMeta = PAGE_REGISTRY.find((p) => p.id === page);
   const pageName = pageMeta ? t(lang, pageMeta.labelZh, pageMeta.labelEn) : page;
-  const cardPos =
-    page === 'review' && cardCtx
-      ? ` · 第 ${(cardCtx.cardIndex ?? 0) + 1}${cardCtx.total ? `/${cardCtx.total}` : ''} 题${cardCtx.isWrong ? '(答错)' : ''}`
-      : '';
-  const contextLine = `${t(lang, '当前', 'Context')}：${pageName}${cardPos}${courseName ? ` · ${courseName}` : ''}`;
+  const contextLine = formatAssistantContextLine({ lang, page, pageName, cardCtx, courseName });
 
   // #1412: while the dock holds the keyboard the footer shows the dock's own keys, not a generic "Esc close".
-  const dockFooterHints = useMemo(
-    () => [
-      { key: 'Esc', label: fullscreen ? t(lang, '退出全屏', 'Exit full') : escKeepsDock ? t(lang, '回页面', 'Back to page') : t(lang, '收起', 'Hide') },
-      { key: 'i', label: t(lang, '输入', 'Type') },
-      { key: '1-4', label: t(lang, '推荐动作', 'Quick actions') },
-      { key: 'Tab', label: t(lang, '助手/带学', 'Tabs') },
-      { key: 'Ctrl+G', label: t(lang, '收起', 'Hide') },
-    ],
-    [lang, fullscreen, escKeepsDock],
+  const footerHints = useMemo(
+    () => formatDockFooterHints({ lang, fullscreen, escKeepsDock, inputFocused }),
+    [lang, fullscreen, escKeepsDock, inputFocused],
   );
-  useModalFooterHints(
-    inputFocused
-      ? [
-          { key: 'Enter', label: t(lang, '发送', 'Send') },
-          { key: 'Esc', label: t(lang, '退出输入', 'Stop editing') },
-        ]
-      : dockFooterHints,
-    isActive && !pendingConfirm && !reasonPickFor,
-  );
+  useModalFooterHints(footerHints, isActive && !pendingConfirm && !reasonPickFor);
 
   const colorLevel = getColorLevel();
   const transcriptLines = useMemo(() => {
@@ -1765,34 +1763,21 @@ export const AssistantPanel = memo(function AssistantPanel({
     const wrapW = Math.max(18, innerW - 2);
     const chalk = makeChalk(colorLevel);
     const palette = buildTranscriptPalette(theme, chalk);
-    const labels = {
-      user: t(lang, '我', 'You'),
-      assistant: t(lang, '助手', 'AI'),
-      system: t(lang, '状态', 'Status'),
-      stage: t(lang, '阶段', 'Stage'),
-    };
+    const labels = copy.transcriptLabels;
     if (!modelReady) {
-      out.push(
-        ...wrapDisplay(
-          t(lang, '模型未就绪：本地导航与导出可用，生成类可按 [P] 复制提示词。', 'Model offline: navigation works; press [P] to copy prompt.'),
-          wrapW,
-        ).map((line) => chalk.hex(theme.warning)(line)),
-        '',
-      );
+      out.push(...wrapDisplay(copy.modelOfflineNotice, wrapW).map((line) => chalk.hex(theme.warning)(line)), '');
     }
     if (earlierTurnCount > 0) {
-      const fold = showEarlier
-        ? t(lang, `已展开之前的对话 ${earlierTurnCount} 条 · 按 [o] 收起`, `Showing ${earlierTurnCount} earlier turn(s) · [o] to fold`)
-        : t(lang, `之前的对话 ${earlierTurnCount} 条已收起 · 按 [o] 展开`, `${earlierTurnCount} earlier turn(s) folded · [o] to show`);
+      const fold = formatEarlierTurnsFold(lang, earlierTurnCount, showEarlier);
       out.push(...wrapDisplay(fold, wrapW).map((line) => chalk.hex(theme.dim)(line)), '');
     }
     if (turns.length === 0 && !busy) {
       const intro =
         tab === 'guided'
           ? stage === 'retell'
-            ? t(lang, '复述阶段：按 [i] 用自己的话复述要点，或按 [S] 跳过并记录。', 'Retell: [i] explain in your own words, or [S] skip.')
-            : t(lang, '带学模式：按 [i] 回答或追问，[p/n] 切阶段，Tab 切助手不丢进度。', 'Guided Study: [i] answer, [p/n] stages, Tab switches tab.')
-          : t(lang, '按 [1-4] 直达推荐动作，或按 [i] 输入自然语言指令。', 'Press [1-4] for quick actions, or [i] for natural language.');
+            ? copy.introRetell
+            : copy.introGuided
+          : copy.introAssistant;
       out.push(...wrapDisplay(intro, wrapW).map((line) => chalk.hex(theme.muted)(line)));
       if (tab === 'guided')
         out.push(...wrapDisplay(bankCommandHint(lang), wrapW).map((line) => chalk.hex(theme.muted)(line)));
@@ -1822,24 +1807,14 @@ export const AssistantPanel = memo(function AssistantPanel({
     }
     while (out.at(-1) === '') out.pop();
     return out;
-  }, [innerW, modelReady, lang, turns, earlierTurnCount, showEarlier, busy, busyScope, turnScope, tab, stage, stream.text, theme, colorLevel]);
+  }, [innerW, modelReady, lang, copy, turns, earlierTurnCount, showEarlier, busy, busyScope, turnScope, tab, stage, stream.text, theme, colorLevel]);
 
   return (
     <Box flexDirection="column" width={frameW} height={frameH}>
       <Panel
-        title={t(lang, 'AI 助手 · 带学', 'AI Assistant')}
+        title={copy.panelTitle}
         icon={asciiMode ? '*' : '✦'}
-        subtitle={
-          fullscreen
-            ? t(lang, '全屏 (Esc分栏)', 'Full (Esc split)')
-            : isActive
-              ? escKeepsDock
-                ? t(lang, '已聚焦 (Esc回页面)', 'Focused (Esc to page)')
-                : t(lang, '已聚焦 (Esc收起)', 'Focused (Esc hide)')
-              : escKeepsDock
-                ? t(lang, '停靠不抢焦点 (Ctrl+G聚焦 · Esc收起)', 'Docked (Ctrl+G focus · Esc hide)')
-                : t(lang, '停靠不抢焦点 (Ctrl+G聚焦)', 'Docked (Ctrl+G focus)')
-        }
+        subtitle={formatPanelSubtitle({ lang, fullscreen, isActive, escKeepsDock })}
         focused={isActive}
         width={frameW}
         height={frameH}
@@ -1848,8 +1823,8 @@ export const AssistantPanel = memo(function AssistantPanel({
         {/* 1) Tabs + Live Context Ribbon */}
         <TabStrip
           tabs={[
-            { id: 'assistant' as const, label: t(lang, '助手', 'Assistant') },
-            { id: 'guided' as const, label: t(lang, '带学', 'Guided') },
+            { id: 'assistant' as const, label: copy.tabAssistant },
+            { id: 'guided' as const, label: copy.tabGuided },
           ]}
           activeId={tab}
           onSelect={(next) => {
@@ -1894,33 +1869,19 @@ export const AssistantPanel = memo(function AssistantPanel({
         {/* Guided Study progress strip (backend teach.* step or retell stage) */}
         {tab === 'guided' ? (
           <SectionHeader
-            title={
-              stage !== 'retell' && teachSession
-                ? teachSession.complete
-                  ? t(
-                      lang,
-                      `苏格拉底带学 · 已完成 (${teachSession.total}/${teachSession.total} 步)`,
-                      `Socratic Teach · Complete (${teachSession.total}/${teachSession.total})`,
-                    )
-                  : t(
-                      lang,
-                      `苏格拉底带学 · 第 ${Math.min(teachSession.total || 1, (teachSession.index ?? 0) + 1)}/${Math.max(1, teachSession.total || 1)} 步 (${teachMode === 'calculation' ? '计算推导' : '概念理解'})`,
-                      `Socratic Teach · Step ${Math.min(teachSession.total || 1, (teachSession.index ?? 0) + 1)}/${Math.max(1, teachSession.total || 1)} (${teachMode})`,
-                    )
-                : formatStageStrip(stage, lang, asciiMode)
-            }
-            meta={
-              // While the answer box has the keyboard, letters are text: name the keys that still work there.
-              stage === 'retell'
-                ? inputFocused
-                  ? t(lang, 'Esc后[S]跳过', 'Esc then [S]Skip')
-                  : t(lang, '[S]跳过', '[S]Skip')
-                : teachSession && !teachSession.complete
-                  ? inputFocused
-                    ? t(lang, 'Ctrl+N跳过 · Esc后[X]全跳 [M]模式', 'Ctrl+N Skip · Esc then [X]All [M]Mode')
-                    : t(lang, '[S/Ctrl+N]跳过 [X]全跳 [M]模式', '[S/Ctrl+N]Skip [X]All [M]Mode')
-                  : t(lang, '[p/n]阶段', '[p/n]Stage')
-            }
+            title={formatGuidedHeaderTitle({
+              lang,
+              stage,
+              teachSession,
+              teachMode,
+              stageStrip: formatStageStrip(stage, lang, asciiMode),
+            })}
+            meta={formatGuidedHeaderMeta({
+              lang,
+              stage,
+              inputFocused,
+              hasActiveTeach: Boolean(teachSession && !teachSession.complete),
+            })}
             width={innerW}
             ascii={asciiMode}
             focused={isActive}
@@ -1931,9 +1892,7 @@ export const AssistantPanel = memo(function AssistantPanel({
         {execStatus ? (
           <Box height={1} width={innerW} overflow="hidden" flexShrink={0}>
             <Text color={slowNotice ? theme.warning : theme.ai} bold wrap="truncate">
-              {slowNotice
-                ? t(lang, `${execStatus}（耗时较长，请稍候，Esc 可中止）`, `${execStatus} (taking >2s, Esc to abort)`)
-                : execStatus}
+              {slowNotice ? formatSlowExecutionStatus(execStatus, lang) : execStatus}
             </Text>
           </Box>
         ) : null}
@@ -1960,7 +1919,7 @@ export const AssistantPanel = memo(function AssistantPanel({
               }}
             >
               <Text backgroundColor={theme.surface} color={theme.primary} bold>
-                {` [P] ${t(lang, '复制提示词', 'Copy Prompt')} `}
+                {` [P] ${copy.copyPromptBtn} `}
               </Text>
             </ClickableBox>
           </Box>
@@ -1979,18 +1938,8 @@ export const AssistantPanel = memo(function AssistantPanel({
 
         {/* Shared Input Box BELOW Chips */}
         <SectionHeader
-          title={
-            tab === 'guided' && stage === 'retell'
-              ? t(lang, '复述作答', 'Retell')
-              : t(lang, '指令输入', 'Ask / Command')
-          }
-          meta={
-            inputFocused
-              ? t(lang, 'Enter发送 · Esc退出输入', 'Enter sends · Esc stops editing')
-              : lastUndo
-                ? t(lang, '[i]输入 [z]撤销 [c/C/y]复制 [F]全屏', '[i]Type [z]Undo [F]Full')
-                : t(lang, '[i]输入 [Tab]切页 [c/C/y]复制 [F]全屏', '[i]Type [Tab]Tab [F]Full')
-          }
+          title={tab === 'guided' && stage === 'retell' ? copy.inputHeaderRetell : copy.inputHeaderCommand}
+          meta={formatInputHeaderMeta({ lang, inputFocused, hasUndo: Boolean(lastUndo) })}
           width={innerW}
           ascii={asciiMode}
           focused={inputFocused}
@@ -2013,11 +1962,11 @@ export const AssistantPanel = memo(function AssistantPanel({
             width={innerW}
             placeholder={
               tab === 'guided' && stage === 'retell'
-                ? t(lang, '复述要点，或输入 /收题…', 'Retell, or type /save…')
+                ? copy.placeholderRetell
                 : tab === 'guided' && teachSession && !teachSession.complete
-                  ? t(lang, '可以回答、追问或请我讲解…', 'Answer, ask a question, or ask for an explanation…')
+                  ? copy.placeholderTeach
                   : tab === 'guided' ? bankCommandHint(lang)
-                  : t(lang, '如：通俗讲解 / 跳到资料第12页 / 导出错题…', 'e.g. plain explain / open source p.12...')
+                  : copy.placeholderAssistant
             }
           />
         </ClickableBox>
@@ -2025,16 +1974,13 @@ export const AssistantPanel = memo(function AssistantPanel({
 
       {reasonPickFor ? (
         <Modal
-          title={t(lang, '选择错因', 'Pick a reason')}
+          title={copy.reasonModalTitle}
           icon={asciiMode ? '#' : '✎'}
           tone="accent"
           width={reasonPickW}
           onClose={cancelReasonPick}
           isActive={isActive}
-          hints={[
-            { key: '1-6', label: t(lang, '选择', 'Pick') },
-            { key: 'Esc', label: t(lang, '取消', 'Cancel') },
-          ]}
+          hints={copy.reasonModalHints}
         >
           <Box marginY={1} flexDirection="column">
             <SelectList
@@ -2056,8 +2002,8 @@ export const AssistantPanel = memo(function AssistantPanel({
               height={Math.max(1, Math.min(frameH - 12, wrapDisplay(pendingConfirm.previewMessage, bankPreviewContentW - 1).length))}
               width={bankPreviewContentW} isActive={isActive} spacePageDown={false} />
           ) : pendingConfirm.previewMessage}
-          confirmLabel={t(lang, '确认执行', 'Confirm')}
-          cancelLabel={t(lang, '取消', 'Cancel')}
+          confirmLabel={copy.confirmLabel}
+          cancelLabel={copy.cancelLabel}
           isActive={isActive}
           onConfirm={() => void executeConfirmedWrite(pendingConfirm)}
           onCancel={() => {
@@ -2065,8 +2011,8 @@ export const AssistantPanel = memo(function AssistantPanel({
             appendTurn({
               role: 'system',
               stage: tab === 'guided' ? stage : undefined,
-              actionSummary: '已取消',
-              text: t(lang, '已取消，数据未改动。', 'Cancelled; unchanged.'),
+              actionSummary: copy.cancelledSummary,
+              text: copy.cancelledText,
             });
             setPendingConfirm(null);
           }}

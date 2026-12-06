@@ -1,0 +1,2 @@
+- **修复 TUI `AssistantPanel` 英文模式下多处硬编码中文文案、拼接缺空格与全角标点问题（#2289）。** 将 `AssistantPanel` 的双语文案与格式化逻辑抽取至 `packages/studyhub-tui/src/shell/assistant-panel-copy.ts`（使 `AssistantPanel.tsx` 从 2077 行净减至 2023 行），补全了 `enter_guided`、`write_confirm`、`pick_error_reason`、取消操作、模型不可用、流式忙碌提示、AI 报错 `[P]` 兜底与刷题上下文栏的英文文案，修复了模型未配置提示与备选方案之间缺少空格及英文模式下混用全角标点（`：`、`（）`）的问题，将 `[A]` 备选指令在英文模式下本地化为 `open settings` / `show stats`，并对齐了输入区 `[c/C/y]Copy` 提示。
+  未验证：全仓库测试套件（`node scripts/test.mjs --fast`）、真实 DSH 桌面端终端会话与真实上游 AI 流式调用。
