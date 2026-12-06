@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chmod, mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, link, mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { InstallError, classifyFailure, createToolInstaller, inspectState, liveRun, readSentinel, readState, writeState } from '../lib/tool-install.js';
@@ -429,9 +429,17 @@ test('UTF-8 BOM is tolerated on v1/v7 state and sentinels; sentinel reads retry 
   assert.equal(sentinel?.createdAt, priorCreatedAt);
   assert.deepEqual(sentinel?.createdParents, [priorParent]);
 
-  // 4) begin() preserves prior createdAt/createdParents from BOM sentinel and writes sentinel atomically with zero .tmp residue
+  // 4) begin() preserves prior createdAt/createdParents from BOM sentinel and writes sentinel atomically via rename (not in-place truncation) with zero .tmp residue
+  const sentSnap = join(h.location, '.toy.snap.json');
+  const bomSentinelText = await readFile(sentFile, 'utf8');
+  let linked = false;
+  try { await link(sentFile, sentSnap); linked = true; } catch { /* hardlinks unsupported */ }
   await installer.start({ confirm: true, location: h.location });
   await installer.idle();
+  if (linked) {
+    assert.equal(await readFile(sentSnap, 'utf8'), bomSentinelText, 'sentinel replaced atomically via rename rather than overwriting inode in place');
+    await rm(sentSnap, { force: true });
+  }
   const writtenSentinel = JSON.parse(await readFile(sentFile, 'utf8'));
   assert.equal(writtenSentinel.createdAt, priorCreatedAt);
   assert.ok(writtenSentinel.createdParents.includes(priorParent));
