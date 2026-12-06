@@ -53,7 +53,7 @@ export default function LiveAudioMonitor({ health, visible, recording, compact =
   </>;
   if (compact) return <aside className={`live-audio-bar${warning ? ' warn' : ''}`} aria-label={ui('音频输入状态')}>
     <div className="live-audio-line">
-      <Tooltip layer anchorClassName="live-audio-name" content={device}><span className="live-audio-name" tabIndex={0}>{device}</span></Tooltip>
+      <Tooltip layer anchorClassName="live-audio-name-anchor" content={device}><span className="live-audio-name" tabIndex={0}>{device}</span></Tooltip>
       {meter}
       <span className={warning ? 'live-audio-warning' : 'live-audio-state'} role="status">{labels[status]}</span>
       {backlog && <span className="live-audio-warning">{ui('声音积压')}</span>}

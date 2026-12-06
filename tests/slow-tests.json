@@ -121,6 +121,7 @@
     "tests/layout-late-wrongbook.test.mjs",
     "tests/layout-stability-guard.test.mjs",
     "tests/learning-loop-browser.test.mjs",
+    "tests/live-audio-bar-responsive-browser.test.mjs",
     "tests/live-capture-browser.test.mjs",
     "tests/local-study-image.test.mjs",
     "tests/marks-reread-browser.test.mjs",

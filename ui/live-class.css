@@ -45,22 +45,24 @@
     .live-state.bad i { background: var(--bad); }
     /* Audio input: slim while it works, loud when it does not */
     .live-audio-monitor { margin: 0 0 var(--space-4-5); padding: var(--space-3-5) var(--space-4); border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg-surface); min-width: 0; overflow-wrap: anywhere; }
-    .live-audio-heading { display: flex; justify-content: space-between; flex-wrap: wrap; gap: var(--space-1-5) var(--space-3); }
+    .live-audio-heading { display: flex; justify-content: space-between; flex-wrap: wrap; gap: var(--space-1-5) var(--space-3); min-width: 0; }
     .live-audio-device { margin: var(--space-1-5) 0 var(--space-3); color: var(--text-dim); font-size: var(--fs-sm); }
-    .live-audio-meter { height: 12px; overflow: hidden; border-radius: var(--radius-sm); background: var(--bg-sunken); }
+    .live-audio-meter { height: 12px; overflow: hidden; border-radius: var(--radius-sm); background: var(--bg-sunken); min-width: 0; max-width: 100%; }
     .live-audio-meter > span { display: block; height: 100%; background: var(--ok); border-radius: inherit; }
     .live-audio-meter > span.clipping { background: var(--warn); }
-    .live-audio-scale { display: flex; justify-content: space-between; margin-top: var(--space-1); font-size: var(--fs-sm); color: var(--text-dim); }
+    .live-audio-scale { display: flex; justify-content: space-between; flex-wrap: wrap; gap: var(--space-1) var(--space-2); margin-top: var(--space-1); font-size: var(--fs-sm); color: var(--text-dim); }
     .live-audio-transfer { margin: var(--space-2) 0 0; font-size: var(--fs-sm); }
-    .live-audio-warning { color: var(--warn-ink); white-space: nowrap; }
+    .live-audio-warning { color: var(--warn-ink); min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
     .live-audio-hint { margin: var(--space-2) 0 0; font-size: var(--fs-sm); color: var(--warn-ink); }
     .live-audio-monitor > small { display: block; margin-top: var(--space-2-5); line-height: 1.5; }
-    .live-audio-bar { margin: 0 0 var(--space-2-5); padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg-surface); font-size: var(--fs-sm); min-width: 0; }
+    .live-audio-bar { margin: 0 0 var(--space-2-5); padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg-surface); font-size: var(--fs-sm); min-width: 0; overflow-wrap: anywhere; }
     .live-audio-bar.warn { border-color: var(--warn-line); }
-    .live-audio-line { display: flex; align-items: center; gap: var(--space-2) var(--space-3-5); min-width: 0; }
-    .live-audio-name { flex: 0 1 230px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-dim); }
+    .live-audio-line { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2) var(--space-3-5); min-width: 0; }
+    .live-audio-name-anchor { flex: 0 1 230px; min-width: 0; max-width: 100%; }
+    .live-audio-name { display: inline-block; min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-dim); border-radius: var(--radius-xs); }
+    .live-audio-name:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     .live-audio-meter.slim { flex: 1 1 100px; height: 6px; }
-    .live-audio-state { color: var(--text-dim); white-space: nowrap; }
+    .live-audio-state { color: var(--text-dim); min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
     .live-audio-more { margin-top: var(--space-1-5); }
     .live-audio-more > summary { cursor: pointer; color: var(--text-dim); }
     .live-audio-more small { display: block; margin-top: var(--space-1-5); line-height: 1.5; }
@@ -161,7 +163,7 @@
       .live-sentence { grid-template-columns: 44px minmax(0, 1fr) 18px; gap: var(--space-2); padding: var(--space-3-5) var(--space-2) var(--space-3-5) var(--space-1); }
       .live-words .live-chinese { font-size: var(--fs-lg); }
       .live-legend { margin-left: 0; }
-      .live-audio-name { flex-basis: 100%; }
+      .live-audio-name-anchor { flex: 1 0 100%; }
       .live-feed { max-height: 56vh; }
       .live-selection { padding: var(--space-2) var(--space-2-5); gap: var(--space-1-5) var(--space-2-5); }
       .live-selection-info { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-2); }
@@ -171,6 +173,12 @@
       .live-count { height: 34px; }
       .live-count-label { padding: 0 var(--space-2) 0 var(--space-2-5); font-size: var(--fs-sm); }
       .live-selection .live-count .live-count-btn { padding: 0; width: 30px; font-size: var(--fs-xl); }
+    }
+  }
+  /* At 768px tablet portrait the fixed 212px sidebar leaves main at ~556px, which misses @container study (max-width: 640px). */
+  @container main (max-width: 600px) {
+    :is(.study-app, .study-seat) {
+      .live-audio-name-anchor { flex: 1 0 100%; }
     }
   }
   :is(.study-app, .study-seat) {
