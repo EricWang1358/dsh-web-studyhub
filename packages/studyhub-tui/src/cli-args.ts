@@ -461,6 +461,7 @@ export interface DoctorReportOptions {
   tuiPrefsExists?: boolean;
   desktopRoot?: string | null;
   agyPath?: string | null;
+  codexPath?: string | null;
 }
 
 export interface DoctorReport {
@@ -500,6 +501,8 @@ export interface DoctorReport {
   providers: {
     agyInPath: boolean;
     agyPath: string | null;
+    codexInPath: boolean;
+    codexPath: string | null;
     envKeysPresent: string[];
   };
 }
@@ -547,6 +550,7 @@ export function buildDoctorReport(opts: DoctorReportOptions = {}): DoctorReport 
   const compatMatrix = probeTerminalCompatMatrix({ env, isTTY: isTty, asciiMode });
 
   const agyPath = opts.agyPath && opts.agyPath.trim() ? opts.agyPath.trim() : null;
+  const codexPath = opts.codexPath && opts.codexPath.trim() ? opts.codexPath.trim() : null;
   const envKeysPresent: string[] = [];
   for (const key of KNOWN_PROVIDER_ENV_KEYS) {
     if (typeof env[key] === 'string' && env[key].trim().length > 0) {
@@ -591,6 +595,8 @@ export function buildDoctorReport(opts: DoctorReportOptions = {}): DoctorReport 
     providers: {
       agyInPath: Boolean(agyPath),
       agyPath,
+      codexInPath: Boolean(codexPath),
+      codexPath,
       envKeysPresent,
     },
   };
@@ -629,6 +635,7 @@ export function formatDoctorReport(report: DoctorReport, asciiMode = report.term
     `  ${bullet} Desktop root: ${p.desktopRoot ? `${okMark} ${p.desktopRoot}` : `${missMark} not found`}`,
     `Providers`,
     `  ${bullet} agy CLI: ${pr.agyInPath ? `${okMark} ${pr.agyPath}` : `${missMark} not found in PATH`}`,
+    `  ${bullet} codex CLI: ${pr.codexInPath ? `${okMark} ${pr.codexPath}` : `${missMark} not found in PATH`}`,
     `  ${bullet} API env keys: ${pr.envKeysPresent.length > 0 ? pr.envKeysPresent.join(', ') : 'none'}`,
   ].join('\n');
 }

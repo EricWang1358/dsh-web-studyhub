@@ -1,4 +1,5 @@
 import type { BindingSnapshot, ConfigProblem, ConfigProblemCode, DesktopConfigSnapshot, PageId, StudySnapshot, UiLanguage } from '../types/contracts.js';
+import type { LocalCliProviderId } from '../host/path-probe.js';
 import type { ContextualTip, ContextualTipInput } from './contextual-tips.js';
 import {
   courseEntryKey,
@@ -261,7 +262,7 @@ export function modelInfo(
   };
 }
 
-export interface AgyDetection {
+export interface CliProviderDetection {
   state: 'probing' | 'ready' | 'missing' | 'unauthenticated';
   version: string | null;
   path: string | null;
@@ -269,14 +270,28 @@ export interface AgyDetection {
   reason: string;
 }
 
-export function detectAgy(cfg: DesktopConfigSnapshot | null | undefined): AgyDetection {
+export type AgyDetection = CliProviderDetection;
+
+export type { LocalCliProviderId };
+
+export interface LocalCliDetection extends CliProviderDetection {
+  provider: LocalCliProviderId | null;
+  agy: CliProviderDetection;
+  codex: CliProviderDetection;
+}
+
+export function detectCliProvider(
+  cfg: DesktopConfigSnapshot | null | undefined,
+  id: LocalCliProviderId,
+): CliProviderDetection {
   if (!cfg) return { state: 'probing', version: null, path: null, modelCount: 0, reason: '' };
-  const p = cfg.providers?.find((x) => x.id === 'agy');
+  const slot = id === 'codex' ? cfg.codex : cfg.agy;
+  const p = cfg.providers?.find((x) => x.id === id);
   if (!p) {
     return {
-      state: cfg.mode === 'agy' && cfg.effective?.ready ? 'ready' : 'missing',
+      state: cfg.mode === id && cfg.effective?.ready ? 'ready' : 'missing',
       version: null,
-      path: cfg.agy?.executablePath || null,
+      path: slot?.executablePath || null,
       modelCount: 0,
       reason: cfg.effective?.reason ?? '',
     };
@@ -284,10 +299,27 @@ export function detectAgy(cfg: DesktopConfigSnapshot | null | undefined): AgyDet
   return {
     state: p.ready ? 'ready' : p.unauthenticated ? 'unauthenticated' : 'missing',
     version: p.version ?? null,
-    path: p.executablePath ?? (cfg.agy?.executablePath || null),
+    path: p.executablePath ?? (slot?.executablePath || null),
     modelCount: p.models?.length ?? 0,
     reason: p.reason ?? p.status ?? '',
   };
+}
+
+export function detectAgy(cfg: DesktopConfigSnapshot | null | undefined): AgyDetection {
+  return detectCliProvider(cfg, 'agy');
+}
+
+export function detectLocalCli(cfg: DesktopConfigSnapshot | null | undefined): LocalCliDetection {
+  const agy = detectCliProvider(cfg, 'agy');
+  const codex = detectCliProvider(cfg, 'codex');
+  if (!cfg) return { provider: null, ...agy, agy, codex };
+  if (cfg.mode === 'codex' && codex.state !== 'missing') return { provider: 'codex', ...codex, agy, codex };
+  if (cfg.mode === 'agy' && agy.state !== 'missing') return { provider: 'agy', ...agy, agy, codex };
+  if (agy.state === 'ready') return { provider: 'agy', ...agy, agy, codex };
+  if (codex.state === 'ready') return { provider: 'codex', ...codex, agy, codex };
+  if (agy.state === 'unauthenticated') return { provider: 'agy', ...agy, agy, codex };
+  if (codex.state === 'unauthenticated') return { provider: 'codex', ...codex, agy, codex };
+  return { provider: null, ...agy, agy, codex };
 }
 
 const CONFIG_PROBLEM_CODES = new Set<ConfigProblemCode>(['config-corrupt', 'config-unsupported-version']);
