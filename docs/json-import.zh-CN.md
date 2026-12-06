@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | 「创建题组」页的「导入 JSON 题组」 | 粘贴的 JSON，或 1 个不超过 2 MB 的 `.json` / `.txt` 文件 | 确认建议的标题和课程后存为草稿 |
 | 「添加资料」对话框 | 1 个或多个 `.json` 题组文件，每个不超过 2 MB | 每个文件存为一份草稿，使用建议的标题；课程用对话框里选的，没选时用建议的课程 |
-| 主对话 | 电脑上的文件或文件夹，一次最多 50 个文件 | 直接发布，见[在主对话中导入文件](#在主对话中导入文件) |
+| 主对话 | 电脑上的文件或文件夹，一次最多 50 个文件 | 传入 `draft: true` 时每个文件存为草稿（主对话导入学习者文件时默认使用），省略 `draft` 时直接发布；见[在主对话中导入文件](#在主对话中导入文件) |
 
 在「添加资料」对话框里，文档转换工具（MinerU、Docling）输出的 JSON 会按文档导入，字幕 JSON 会按字幕导入，不会当成题组。
 
@@ -53,8 +53,12 @@
 | `kind` | 全部 | `quiz` 单选、`multi` 多选、`truefalse` 判断、`flashcard` 闪卡、`open` 开放问答、`cloze` 填空、`task` 动手任务 |
 | `topic`、`objective`、`prompt`、`answer`、`hint`、`explanation`、`misconception` | 全部 | 非空文字 |
 | `options` | `quiz`、`multi` | 3–6 个选项，每项含 `id`、`text`、`correct`（`true` 或 `false`）和 `explanation`。单选恰好 1 个正确项；多选至少 1 个正确项、至少 1 个错误项 |
-| `options` | `truefalse` | 恰好 2 个选项，`id` 依次为 `true` 和 `false`，各含 `text` 和 `explanation`，恰好 1 个正确。`prompt` 是要判断的陈述；陈述是错的时，`answer` 写出正确说法。练习时两个选项显示为「对」「错」，顺序固定，不打乱 |
-| `rubric` | `open`、`task` | 评分标准 / 静态验收标准，文字（`task` 可选 `rubricCriteria`） |
+| `options` | `truefalse` | 规范形式：恰好 2 个选项，`id` 依次为 `true` 和 `false`，各含 `text` 和 `explanation`，恰好 1 个正确。导入时也接受在 `id` 或 `text` 中使用常见判定别名（如 `T`/`F`、`yes`/`no`、`对`/`错`、`正确`/`错误`，不区分大小写且不限顺序），并会自动归一化为规范的 `true`、`false` 顺序。`prompt` 是要判断的陈述；陈述是错的时，`answer` 写出正确说法。练习时两个选项显示为「对」「错」，顺序固定，不打乱 |
+| `rubric` | `open`、`task` | 评分标准（`open`）或静态验收标准（`task`），文字；提供了 `rubricCriteria` 且省略 `rubric` 时，导入会自动渲染推导 |
+| `rubricCriteria` | 可选（`open`、`task`） | 结构化评分/验收条目列表 `[{ "id", "label", "marks", "descriptor", "keyPoints"? }]`（`keyPoints` 支持字符串或 `{ "text" }` 对象）。导入 `open` 或 `task` 题时，若省略 `marks` 或 `rubric`，会自动汇总各项分值推导 `marks` 并渲染推导 `rubric` |
+| `marks` | 可选 | 正有限数。带有 `rubricCriteria` 时须等于各项分值之和（或省略由导入自动汇总推导） |
+| `focus` | 可选 | 布尔值（`true` 表示标记为重点题） |
+| `difficulty` | 可选 | 难度层级：`foundation`、`application` 或 `advanced` |
 | `cloze` | `cloze` | `{"text": "...", "answers": [...]}`。`text` 是显示给你的句子，每个空写成 `{{id}}`；每个答案含 `id`、`value`，可选 `accept` 列出其他可接受的写法。每个空对应一个答案，每个答案也要对应一个空 |
 | `citations` | 可选 | 关联学习库里已有的资料，见[关联原始资料](#关联原始资料) |
 
@@ -87,7 +91,7 @@
 ### 接受什么、丢弃什么
 
 - 内容最多 500,000 字符，文件须为 UTF-8 编码。
-- 可以带 UTF-8 BOM，也可以用 Markdown 代码围栏（```` ``` ```` 或 ```` ```json ````）包住整个 JSON。
+- 可以带 UTF-8 BOM、用首尾匹配的 Markdown 代码围栏（3 个及以上反引号 ```` ``` ```` 或波浪线 `~~~`，可选 `json` 或 `jsonc` 语言标签）包住整个 JSON；严格 JSON 解析失败时，还会自动修复单反斜杠 LaTeX 转义（如 `\(`、`\alpha`）并还原数学公式内的控制字符（如 `\frac`、`\theta`）。
 - 只保留上面两张表里的字段，其他字段一律丢弃。
 - 每道题导入后都会分配新 ID。外部的 ID、复习进度、暂停状态和前置关联都不会带过来。
 
@@ -107,7 +111,8 @@
 - 缺少的文字字段留空；
 - 格式不对的 `options` 变成空列表；
 - 格式不对的 `cloze` 保留文字，答案清空；
-- 不是文字的 `rubric` 留空。
+- 不是文字的 `rubric` 留空；
+- 格式无效的可选字段 `marks`、`rubricCriteria`、`focus` 或 `difficulty` 会被丢弃。
 
 每道题的原始 JSON 还会另存在一份导入资料里。
 
@@ -117,7 +122,7 @@
 - 同一题组里两道题的学习目标或题干相同；
 - 提示和答案一样；
 - 选项不符合上面的规则，或两个选项的 `id` 或内容重复；
-- 开放问答没有评分标准；
+- 开放问答（`open`）或动手任务（`task`）没有评分/验收标准，或 `rubricCriteria` 分值之和与 `marks` 不一致；
 - 填空的空和答案对不上。
 
 选项长短差得太多、可能暗示答案时，草稿也会提醒。
@@ -160,7 +165,7 @@
 - 路径必须是绝对路径。给文件夹时，导入其中全部 `.json` 文件，按文件名排序；单个文件可以是 `.json` 或 `.txt`。
 - 一次最多 50 个文件，每个不超过 500,000 字符。
 - 文件可以是上面的题组对象，也可以只是一个题目数组；没有标题时用文件名。
-- 题目**直接发布**，不经过草稿。
+- 省略 `draft` 时题目**直接发布**；传入 `draft: true` 时（主对话导入你的文件时默认使用，仅在你要求直接发布时省略），每个文件会存为可编辑草稿等你检查并发布，且已在该题组草稿中等待的题目会自动跳过。
 - `into` 指定目标题组，只能用于单个文件；没有指定时，标题、目录和课程都相同的未归档题组会接收这些题。
 - 题干（填空题看 `cloze.text`）已在目标题组里的题会跳过，同一文件里重复的题也会跳过。比较时忽略大小写、空格和标点。
 - 结果按文件列出新增和跳过的题数、题组总题数和最多 5 条提醒；失败的文件会列出原因。
@@ -175,7 +180,7 @@
 | `draft.import {text, title?, course?, mergeTargetId?}` | 在同一事务中保存导入资料和新草稿 |
 | `draft.publish.quick {id, draftVersion, mergeTargetId?}` | 「发布并开始练」在保存草稿后调用；只做结构检查，发布全部题目 |
 | `draft.publish` / `draft.publish.start` | 逐题审核后发布，后者作为后台任务运行 |
-| `deck.import {path \| paths \| text, folder?, course?, into?, draft?}` | 从磁盘导入文件并直接发布，规则见上一节；`draft: true` 时不发布，每个文件存成草稿等你「检查草稿」，结果里给出 `draftId`；已在这个题组的草稿里等着的题会跳过 |
+| `deck.import {path \| paths \| text, folder?, course?, into?, draft?}` | 从磁盘导入文件（或直接传入 `text`）；省略 `draft` 或设为 `false` 时直接发布。传入 `draft: true` 时不发布，每个文件存成草稿等你「检查草稿」，结果里给出 `draftId` 和 `draftVersion`，已在这个题组的草稿里等着的题会跳过 |
 
 各题型的完整示例在 `ui/json-prompts.js`。主对话如何调用这些操作，见[在主对话中查询资料与题组](main-session-queries.zh-CN.md)。
 
