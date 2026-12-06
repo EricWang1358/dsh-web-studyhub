@@ -2,6 +2,7 @@ import http from 'node:http';
 import https from 'node:https';
 import { Readable } from 'node:stream';
 import { StringDecoder } from 'node:string_decoder';
+import { abortReason } from '../../../../lib/http.js';
 import { providerLevel } from '../../../../lib/model-effort.js';
 
 const VALID_EFFORTS = new Set(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
@@ -29,6 +30,74 @@ export function resolveChatCompletionsUrl(baseUrl) {
   }
 }
 
+function createAbortableBody(res, signal, cleanup) {
+  const rawBody = Readable.toWeb(res);
+  let reader = null;
+  let cancelled = false;
+  const finishReader = () => {
+    try { reader?.releaseLock(); } catch { /* ignore */ }
+    reader = null;
+  };
+  const failAborted = (controller) => {
+    finishReader();
+    controller.error(abortReason(signal));
+  };
+  return new ReadableStream({
+    async pull(controller) {
+      if (signal?.aborted) { failAborted(controller); return; }
+      reader ??= rawBody.getReader();
+      try {
+        const { value, done } = await reader.read();
+        if (cancelled) { finishReader(); return; }
+        if (signal?.aborted) { failAborted(controller); return; }
+        if (done) { finishReader(); controller.close(); return; }
+        controller.enqueue(value);
+      } catch (error) {
+        finishReader();
+        if (!cancelled) controller.error(signal?.aborted ? abortReason(signal) : error);
+      }
+    },
+    async cancel(reason) {
+      cancelled = true;
+      cleanup();
+      const active = reader;
+      reader = null;
+      if (active) {
+        await active.cancel(reason).catch(() => {});
+        try { active.releaseLock(); } catch { /* ignore */ }
+        return;
+      }
+      await rawBody.cancel(reason).catch(() => {});
+    },
+  }, { highWaterMark: 0 });
+}
+
+function buildStreamResponse(res, signal, cleanup) {
+  const webBody = createAbortableBody(res, signal, cleanup);
+  const headerMap = {
+    get: (name) => {
+      const val = res.headers[String(name).toLowerCase()];
+      return Array.isArray(val) ? val.join(', ') : val ?? null;
+    },
+  };
+  return {
+    status: res.statusCode ?? 0,
+    ok: (res.statusCode ?? 0) >= 200 && (res.statusCode ?? 0) < 300,
+    headers: headerMap,
+    body: webBody,
+    async text() {
+      if (signal?.aborted) {
+        void webBody.cancel(abortReason(signal)).catch(() => {});
+        throw abortReason(signal);
+      }
+      const chunks = [];
+      for await (const chunk of webBody) chunks.push(Buffer.from(chunk));
+      if (signal?.aborted) throw abortReason(signal);
+      return Buffer.concat(chunks).toString('utf8');
+    },
+  };
+}
+
 /**
  * Node http/https streaming fetch without undici's 300s headersTimeout/bodyTimeout ceiling.
  * Returns a standard-shaped `{ ok, status, headers, body, text }` response.
@@ -44,15 +113,25 @@ export function longStreamFetch(input, init = {}) {
       return;
     }
     if (signal?.aborted) {
-      rejectReq(signal.reason || new DOMException('Aborted', 'AbortError'));
+      rejectReq(abortReason(signal));
       return;
     }
     const transport = url.protocol === 'https:' ? https : http;
     const payload = Buffer.isBuffer(body) ? body : Buffer.from(String(body ?? ''), 'utf8');
     let settled = false;
+    let cleaned = false;
     let req;
+    let activeRes = null;
 
-    const cleanup = () => signal?.removeEventListener?.('abort', onAbort);
+    const cleanup = () => {
+      const res = activeRes;
+      activeRes = null;
+      if (cleaned) return;
+      cleaned = true;
+      signal?.removeEventListener?.('abort', onAbort);
+      res?.off?.('close', cleanup);
+      res?.off?.('end', cleanup);
+    };
     const fail = (error) => {
       if (settled) return;
       settled = true;
@@ -60,8 +139,12 @@ export function longStreamFetch(input, init = {}) {
       rejectReq(error);
     };
     const onAbort = () => {
-      const reason = signal?.reason || new DOMException('Aborted', 'AbortError');
-      req?.destroy(reason);
+      const reason = abortReason(signal);
+      const destroyErr = reason || new DOMException('The operation was aborted', 'AbortError');
+      const res = activeRes;
+      cleanup();
+      res?.destroy(destroyErr);
+      req?.destroy(destroyErr);
       fail(reason);
     };
     signal?.addEventListener?.('abort', onAbort, { once: true });
@@ -70,28 +153,16 @@ export function longStreamFetch(input, init = {}) {
       method,
       headers: { ...headers, 'content-length': String(payload.length) },
     }, (res) => {
-      if (settled) return;
+      if (settled) {
+        res.destroy();
+        return;
+      }
       settled = true;
-      const webBody = Readable.toWeb(res);
+      activeRes = res;
       res.once('close', cleanup);
       res.once('end', cleanup);
-      const headerMap = {
-        get: (name) => {
-          const val = res.headers[String(name).toLowerCase()];
-          return Array.isArray(val) ? val.join(', ') : val ?? null;
-        },
-      };
-      resolveReq({
-        status: res.statusCode ?? 0,
-        ok: (res.statusCode ?? 0) >= 200 && (res.statusCode ?? 0) < 300,
-        headers: headerMap,
-        body: webBody,
-        async text() {
-          const chunks = [];
-          for await (const chunk of webBody) chunks.push(Buffer.from(chunk));
-          return Buffer.concat(chunks).toString('utf8');
-        },
-      });
+      res.once('error', cleanup);
+      resolveReq(buildStreamResponse(res, signal, cleanup));
     });
     req.on('error', fail);
     req.end(payload);

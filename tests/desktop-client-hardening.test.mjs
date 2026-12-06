@@ -5,8 +5,9 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { createOpenAiCompleteAdapter } from '../packages/studyhub-desktop/adapters/http/openai-adapter.mjs';
+import { createOpenAiCompleteAdapter, listOpenAiModels } from '../packages/studyhub-desktop/adapters/http/openai-adapter.mjs';
 import { longStreamFetch, resolveChatCompletionsUrl } from '../packages/studyhub-desktop/adapters/http/openai-stream.mjs';
+import { classifyFailure } from '../lib/generation-failure.js';
 import { createAgyCompleteAdapter } from '../packages/studyhub-desktop/adapters/cli/agy-adapter.mjs';
 import { createCodexCompleteAdapter } from '../packages/studyhub-desktop/adapters/cli/codex-adapter.mjs';
 import { runProcess } from '../packages/studyhub-desktop/adapters/cli/process-runner.mjs';
@@ -287,6 +288,258 @@ test('longStreamFetch streams real HTTP SSE response with split multi-byte Chine
   }, { fetch: longStreamFetch, report: () => {} });
   const text = await adapter('system', 'prompt');
   assert.equal(text, '你好世界，机器学习！');
+});
+
+test('OpenAI adapter and longStreamFetch preserve AbortSignal.reason across mid-stream, pre-header, and timeout aborts', async (t) => {
+  const openResponses = new Set();
+  let onPreHeaderRequest = null;
+  let onStreamClose = null;
+  const server = createServer((req, res) => {
+    openResponses.add(res);
+    res.on('close', () => {
+      openResponses.delete(res);
+      onStreamClose?.();
+    });
+    if (req.url?.includes('/hold-headers/')) {
+      onPreHeaderRequest?.();
+      return;
+    }
+    if (req.url?.includes('/stalled-500/')) {
+      res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.write('partial error body');
+      return;
+    }
+    if (req.url?.includes('/buffered-sse/')) {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8' });
+      res.write('data: {"choices":[{"delta":{"content":"chunk1"}}]}\n\n');
+      res.end('data: {"choices":[{"delta":{"content":"chunk2"}}]}\n\ndata: [DONE]\n\n');
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8' });
+    res.write('data: {"choices":[{"delta":{"content":"前半段"}}]}\n\n');
+    if (req.url?.includes('/complete/')) res.end('data: [DONE]\n\n');
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(async () => {
+    for (const res of openResponses) res.destroy();
+    server.closeAllConnections?.();
+    await new Promise((resolve) => server.close(() => resolve()));
+  });
+  const { port } = server.address();
+  const makeAdapter = (path = '/v1', extra = {}) => createOpenAiCompleteAdapter({
+    baseUrl: `http://127.0.0.1:${port}${path}`,
+    model: 'deepseek-chat',
+    apiKey: 'sk-local-abort-test-1234',
+  }, { fetch: longStreamFetch, report: () => {}, ...extra });
+
+  // 1. Mid-stream GENERATION_BUDGET abort preserves reason & classifies as 'budget' (not 'cancelled' / ECONNRESET)
+  const budgetReason = Object.assign(
+    new Error('Generation reached its 1-minute budget for this round; approved questions were retained'),
+    { code: 'GENERATION_BUDGET' },
+  );
+  const closedAfterBudget = new Promise((resolve) => { onStreamClose = resolve; });
+  const budgetController = new AbortController();
+  await assert.rejects(
+    () => makeAdapter()('system', 'prompt', {
+      signal: budgetController.signal,
+      onOutput: () => budgetController.abort(budgetReason),
+    }),
+    (err) => {
+      assert.equal(err, budgetReason);
+      assert.equal(err.code, 'GENERATION_BUDGET');
+      assert.equal(classifyFailure(err).code, 'budget');
+      return true;
+    },
+  );
+  await closedAfterBudget;
+  onStreamClose = null;
+
+  // 2. Mid-stream default AbortController.abort() rejects with AbortError (never raw ECONNRESET)
+  const userController = new AbortController();
+  await assert.rejects(
+    () => makeAdapter()('system', 'prompt', {
+      signal: userController.signal,
+      onOutput: () => userController.abort(),
+    }),
+    (err) => {
+      assert.equal(err.name, 'AbortError');
+      assert.notEqual(err.code, 'ECONNRESET');
+      assert.equal(classifyFailure(err).code, 'cancelled');
+      return true;
+    },
+  );
+
+  // 3. Direct longStreamFetch preserves reason on already-aborted signal (including undefined reason) and mid-stream abort
+  await assert.rejects(
+    () => longStreamFetch(`http://127.0.0.1:${port}/v1/chat/completions`, { signal: { aborted: true } }),
+    (err) => err.name === 'AbortError',
+  );
+  const directController = new AbortController();
+  const directRes = await longStreamFetch(`http://127.0.0.1:${port}/v1/chat/completions`, { signal: directController.signal });
+  const directReader = directRes.body.getReader();
+  const firstChunk = await directReader.read();
+  assert.equal(firstChunk.done, false);
+  directController.abort(budgetReason);
+  await assert.rejects(() => directReader.read(), (err) => err === budgetReason);
+  directReader.releaseLock();
+
+  // 4. Pre-header abort preserves AbortSignal.reason
+  const preHeaderController = new AbortController();
+  onPreHeaderRequest = () => preHeaderController.abort(budgetReason);
+  await assert.rejects(
+    () => makeAdapter('/hold-headers/v1')('system', 'prompt', { signal: preHeaderController.signal }),
+    (err) => {
+      assert.equal(err, budgetReason);
+      assert.equal(classifyFailure(err).code, 'budget');
+      return true;
+    },
+  );
+  onPreHeaderRequest = null;
+
+  // 5. Mid-stream deadline timeout with un-aborted callerSignal stays TimeoutError (not misclassified as caller abort)
+  const healthyCaller = new AbortController();
+  await assert.rejects(
+    () => makeAdapter('/v1', { timeoutMs: 60 })('system', 'prompt', { signal: healthyCaller.signal }),
+    (err) => {
+      assert.equal(healthyCaller.signal.aborted, false);
+      assert.equal(err.name, 'TimeoutError');
+      assert.equal(err.modelFailure, true);
+      assert.equal(classifyFailure(err).code, 'timeout');
+      return true;
+    },
+  );
+
+  // 6. normalizeTransportError recovers callerSignal.reason even if an underlying fetch throws raw ECONNRESET
+  const econnController = new AbortController();
+  const econnAdapter = createOpenAiCompleteAdapter({
+    baseUrl: 'https://api.example.com/v1',
+    model: 'deepseek-chat',
+    apiKey: 'sk-econn-test-1234',
+  }, {
+    report: () => {},
+    fetch: async () => {
+      econnController.abort(budgetReason);
+      throw Object.assign(new Error('aborted'), { code: 'ECONNRESET' });
+    },
+  });
+  await assert.rejects(
+    () => econnAdapter('system', 'prompt', { signal: econnController.signal }),
+    (err) => err === budgetReason && classifyFailure(err).code === 'budget',
+  );
+
+  // 7. listOpenAiModels guards undefined signal.reason with a standard AbortError
+  const modelsAbort = new AbortController();
+  modelsAbort.abort();
+  Object.defineProperty(modelsAbort.signal, 'reason', { value: undefined });
+  await assert.rejects(
+    () => listOpenAiModels(
+      { baseUrl: 'https://models.example/v1', apiKey: 'sk-models-test' },
+      { signal: modelsAbort.signal, fetch: async () => { throw new Error('aborted'); } },
+    ),
+    (err) => err?.name === 'AbortError',
+  );
+
+  // 8. Normal completion removes the abort listener cleanly from the caller's signal
+  const cleanController = new AbortController();
+  let added = 0;
+  let removed = 0;
+  const origAdd = cleanController.signal.addEventListener.bind(cleanController.signal);
+  const origRemove = cleanController.signal.removeEventListener.bind(cleanController.signal);
+  cleanController.signal.addEventListener = (...args) => { added += 1; return origAdd(...args); };
+  cleanController.signal.removeEventListener = (...args) => { removed += 1; return origRemove(...args); };
+  const cleanRes = await longStreamFetch(`http://127.0.0.1:${port}/complete/v1/chat/completions`, { signal: cleanController.signal });
+  assert.match(await cleanRes.text(), /前半段/);
+  assert.equal(added, 1);
+  assert.equal(removed, 1);
+
+  // 9. Fast buffered SSE response (written + ended in one turn) still honors abort in chunk-1 onOutput and before text()
+  const bufferedAdapterCtrl = new AbortController();
+  await assert.rejects(
+    () => makeAdapter('/buffered-sse/v1')('system', 'prompt', {
+      signal: bufferedAdapterCtrl.signal,
+      onOutput: () => bufferedAdapterCtrl.abort(budgetReason),
+    }),
+    (err) => err === budgetReason && classifyFailure(err).code === 'budget',
+  );
+  let bufferedCleanedResolve;
+  const bufferedCleaned = new Promise((resolve) => { bufferedCleanedResolve = resolve; });
+  const bufferedTextCtrl = new AbortController();
+  const origRemoveBuffered = bufferedTextCtrl.signal.removeEventListener.bind(bufferedTextCtrl.signal);
+  bufferedTextCtrl.signal.removeEventListener = (...args) => {
+    bufferedCleanedResolve();
+    return origRemoveBuffered(...args);
+  };
+  const bufferedRes = await longStreamFetch(`http://127.0.0.1:${port}/buffered-sse/v1/chat/completions`, {
+    signal: bufferedTextCtrl.signal,
+  });
+  await bufferedCleaned;
+  bufferedTextCtrl.abort(budgetReason);
+  await assert.rejects(() => bufferedRes.text(), (err) => err === budgetReason);
+
+  // 10. Stalled HTTP 500 body aborted mid-read with GENERATION_BUDGET rejects with budgetReason (not SERVER_ERROR)
+  const stalled500Ctrl = new AbortController();
+  const stalled500Adapter = makeAdapter('/stalled-500/v1', {
+    fetch: async (url, init) => {
+      const response = await longStreamFetch(url, init);
+      assert.equal(response.status, 500);
+      queueMicrotask(() => stalled500Ctrl.abort(budgetReason));
+      return response;
+    },
+  });
+  await assert.rejects(
+    () => stalled500Adapter('system', 'prompt', { signal: stalled500Ctrl.signal }),
+    (err) => err === budgetReason && err.code === 'GENERATION_BUDGET' && classifyFailure(err).code === 'budget',
+  );
+
+  // 11. Mid-stream falsy abort reason (abort(null)) preserves exact null reason on longStreamFetch
+  const falsyCtrl = new AbortController();
+  const falsyRes = await longStreamFetch(`http://127.0.0.1:${port}/v1/chat/completions`, { signal: falsyCtrl.signal });
+  const falsyReader = falsyRes.body.getReader();
+  assert.equal((await falsyReader.read()).done, false);
+  falsyCtrl.abort(null);
+  let falsyCaught = Symbol('not-caught');
+  try {
+    await falsyReader.read();
+  } catch (err) {
+    falsyCaught = err;
+  }
+  falsyReader.releaseLock();
+  assert.equal(falsyCaught, null);
+
+  // 12. Truncated SSE stream and non-stream JSON response aborted inside onOutput reject with caller abort reason
+  const truncatedCtrl = new AbortController();
+  const truncatedAdapter = createOpenAiCompleteAdapter({
+    baseUrl: 'https://api.example.com/v1',
+    model: 'deepseek-chat',
+    apiKey: 'sk-truncated-test-1234',
+  }, {
+    report: () => {},
+    fetch: async () => makeSseResponse(['data: {"choices":[{"delta":{"content":"partial"}}]}\n\n']),
+  });
+  await assert.rejects(
+    () => truncatedAdapter('system', 'prompt', {
+      signal: truncatedCtrl.signal,
+      onOutput: () => truncatedCtrl.abort(budgetReason),
+    }),
+    (err) => err === budgetReason && classifyFailure(err).code === 'budget',
+  );
+
+  const jsonAbortCtrl = new AbortController();
+  const jsonAbortAdapter = createOpenAiCompleteAdapter({
+    baseUrl: 'https://api.example.com/v1',
+    model: 'deepseek-chat',
+    apiKey: 'sk-json-abort-test-1234',
+  }, {
+    report: () => {},
+    fetch: async () => makeJsonResponse({ choices: [{ message: { content: 'done' }, finish_reason: 'stop' }] }),
+  });
+  await assert.rejects(
+    () => jsonAbortAdapter('system', 'prompt', {
+      signal: jsonAbortCtrl.signal,
+      onOutput: () => jsonAbortCtrl.abort(budgetReason),
+    }),
+    (err) => err === budgetReason && classifyFailure(err).code === 'budget',
+  );
 });
 
 test('process-runner decodes split multi-byte Chinese UTF-8 stdout chunks without replacement characters', async () => {

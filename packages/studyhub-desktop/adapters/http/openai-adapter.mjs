@@ -1,5 +1,6 @@
 import { acceptedEfforts, replacementEffort } from '../../../../lib/effort-rejection.js';
 import { GENERATION_TIMEOUT_MS } from '../../../../lib/generation-limits.js';
+import { abortReason } from '../../../../lib/http.js';
 import { usageFromTokenUsage } from '../../../../lib/token-usage.js';
 import { reportUsage } from '../../../../lib/usage-scope.js';
 import { clipDetail, redactSecret } from '../../domain/redact.js';
@@ -107,7 +108,7 @@ function buildChatBody({ model, system, prompt, messages, maxTokens, stream, fie
 }
 
 function normalizeTransportError(error, { callerSignal, deadline, timeoutMs, apiKey, language }) {
-  if (callerSignal?.aborted) return error;
+  if (callerSignal?.aborted) return abortReason(callerSignal);
   if (deadline?.aborted || error?.name === 'TimeoutError') {
     const seconds = Math.round(timeoutMs / 1000);
     return Object.assign(new Error(say(language, `模型服务 ${seconds} 秒内没有回复`, `The model service did not respond within ${seconds} seconds`)), {
@@ -245,10 +246,11 @@ async function sendAndDecode({ request, endpoint, conversationId, body, signal, 
     const response = await request(body, signal, conversationId);
     const decoded = await decodeOpenAiResponse(response, { apiKey: endpoint.apiKey, ...callbacks });
     recordUsage(decoded.usage);
+    if (signal?.aborted) throw abortReason(signal);
     if (decoded.failure) throw decoded.failure;
     return decoded;
   } catch (error) {
-    if (error?.modelFailure) throw error;
+    if (!signal?.aborted && error?.modelFailure) throw error;
     throw normalizeTransportError(error, { ...timeoutCtx, apiKey: endpoint.apiKey, language: callbacks.language });
   }
 }
@@ -350,6 +352,7 @@ export function createOpenAiCompleteAdapter(config, {
 
     const result = await executeWithOptionalFieldFallback(executeAttempt, endpoint, fields, signal);
     if (!result.alreadyEmitted && onOutput) onOutput(result.text);
+    if (callerSignal?.aborted) throw abortReason(callerSignal);
     return result.text;
   };
 }
