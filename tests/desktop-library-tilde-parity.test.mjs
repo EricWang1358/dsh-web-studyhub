@@ -48,7 +48,7 @@ test('STUDYHUB_LIBRARY=~/..., ~\\..., ~///... match study-cli 1:1 when cwd !== h
     process.chdir(prevCwd);
     if (prevDshHome === undefined) delete process.env.DSH_HOME;
     else process.env.DSH_HOME = prevDshHome;
-    await rm(sandbox, { recursive: true, force: true });
+    await rm(sandbox, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   const home = join(sandbox, 'home');
@@ -93,7 +93,7 @@ test('STUDYHUB_LIBRARY=~/dsh-ws unwraps .dsh-study workspace identically to stud
     process.chdir(prevCwd);
     if (prevDshHome === undefined) delete process.env.DSH_HOME;
     else process.env.DSH_HOME = prevDshHome;
-    await rm(sandbox, { recursive: true, force: true });
+    await rm(sandbox, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   const home = join(sandbox, 'home');
@@ -137,7 +137,7 @@ test('desktop.json libraryRoot with ~/... and ~\\... resolves against home when 
     process.chdir(prevCwd);
     if (prevDshHome === undefined) delete process.env.DSH_HOME;
     else process.env.DSH_HOME = prevDshHome;
-    await rm(sandbox, { recursive: true, force: true });
+    await rm(sandbox, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   const home = join(sandbox, 'home');
@@ -173,22 +173,26 @@ test('saveLibraryRoot and Desktop binding.set accept ~/..., ~\\..., ~///... and 
   const prevDshHome = process.env.DSH_HOME;
   let host = null;
   t.after(async () => {
-    await host?.dispose();
     process.chdir(prevCwd);
     if (prevDshHome === undefined) delete process.env.DSH_HOME;
     else process.env.DSH_HOME = prevDshHome;
-    await rm(sandbox, { recursive: true, force: true });
+    await host?.dispose().catch(() => {});
+    await rm(sandbox, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   const home = join(sandbox, 'home');
   const cwd = join(sandbox, 'unrelated-cwd');
   const dshHome = join(sandbox, 'dsh-home');
   const expectedLib = resolve(home, 'my-study');
+  const dshWsDir = join(home, 'dsh-ws');
+  const dshWsNested = join(dshWsDir, '.dsh-study');
   await Promise.all([
     mkdir(home, { recursive: true }),
     mkdir(cwd, { recursive: true }),
     mkdir(join(dshHome, 'study'), { recursive: true }),
+    mkdir(dshWsNested, { recursive: true }),
   ]);
+  await writeFile(join(dshWsNested, 'study-workspace.json'), '{}\n', 'utf8');
 
   process.chdir(cwd);
 
@@ -231,9 +235,16 @@ test('saveLibraryRoot and Desktop binding.set accept ~/..., ~\\..., ~///... and 
   assert.equal(res.value.rootSource, 'custom');
   await samePath(res.value.root, expectedLib);
   assert.equal(existsSync(join(cwd, '~')), false);
+
+  const wsRes = await host.call('binding.set', { root: '~/dsh-ws' });
+  assert.equal(wsRes.ok, true, `binding.set ~/dsh-ws failed: ${JSON.stringify(wsRes.error)}`);
+  assert.equal(wsRes.value.rootSource, 'custom');
+  await samePath(wsRes.value.root, dshWsNested);
+  await samePath(wsRes.value.pickedRoot, dshWsDir);
+  assert.equal(existsSync(join(cwd, '~')), false);
 });
 
-test('STUDYHUB_LIBRARY=~ and saveLibraryRoot(~) respect configPath containment under default ~/.dsh and work under external DSH_HOME', async (t) => {
+test('STUDYHUB_LIBRARY=~, desktop.json libraryRoot=~, and saveLibraryRoot(~) respect configPath containment under default ~/.dsh and work under external DSH_HOME', async (t) => {
   const sandbox = await mkdtemp(join(tmpdir(), 'lib-tilde-bare-'));
   const prevCwd = process.cwd();
   const prevDshHome = process.env.DSH_HOME;
@@ -241,7 +252,7 @@ test('STUDYHUB_LIBRARY=~ and saveLibraryRoot(~) respect configPath containment u
     process.chdir(prevCwd);
     if (prevDshHome === undefined) delete process.env.DSH_HOME;
     else process.env.DSH_HOME = prevDshHome;
-    await rm(sandbox, { recursive: true, force: true });
+    await rm(sandbox, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   });
 
   const home = join(sandbox, 'home');
@@ -251,6 +262,7 @@ test('STUDYHUB_LIBRARY=~ and saveLibraryRoot(~) respect configPath containment u
   await Promise.all([
     mkdir(home, { recursive: true }),
     mkdir(cwd, { recursive: true }),
+    mkdir(join(home, '.dsh', 'study'), { recursive: true }),
     mkdir(join(externalDshHome, 'study'), { recursive: true }),
   ]);
 
@@ -267,6 +279,19 @@ test('STUDYHUB_LIBRARY=~ and saveLibraryRoot(~) respect configPath containment u
   assert.match(blocked.library.problem.reason, /配置文件/);
   assert.equal(blocked.library.rootSource, 'default');
   await samePath(blocked.library.root, join(defaultDocuments, 'StudyHub'));
+  assert.equal(existsSync(join(cwd, '~')), false, 'must never create literal cwd/~');
+
+  await writeFile(join(home, '.dsh', 'study', 'desktop.json'), JSON.stringify({ libraryRoot: '~' }), 'utf8');
+  const defaultCfgStore = createConfigStore({
+    env: {},
+    home,
+    documentsDir: defaultDocuments,
+  });
+  const blockedCfg = await defaultCfgStore.load();
+  assert.ok(blockedCfg.library.problem, 'desktop.json libraryRoot=~ under default ~/.dsh must report containment problem');
+  assert.match(blockedCfg.library.problem.reason, /配置文件/);
+  assert.equal(blockedCfg.library.rootSource, 'default');
+  await samePath(blockedCfg.library.root, join(defaultDocuments, 'StudyHub'));
   assert.equal(existsSync(join(cwd, '~')), false, 'must never create literal cwd/~');
 
   const defaultSaveStore = createConfigStore({

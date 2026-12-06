@@ -797,13 +797,11 @@ async function locateWorkspaceLibraryModule(
  */
 export async function resolveBoardLibraryRoot(
   rawRoot: string,
-  opts?: { env?: Record<string, string | undefined>; fromUrl?: string },
+  opts?: { env?: Record<string, string | undefined>; fromUrl?: string; home?: string },
 ): Promise<string> {
-  const [{ resolve: resolvePath }, { pathToFileURL }] = await Promise.all([
-    import('node:path'),
-    import('node:url'),
-  ]);
-  const resolvedFolder = resolvePath(rawRoot);
+  const [{ resolve: resolvePath }, { pathToFileURL }, { expandHomePath }] =
+    await Promise.all([import('node:path'), import('node:url'), import('./host/dsh-home.js')]);
+  const resolvedFolder = resolvePath(expandHomePath(rawRoot, opts?.home));
   const modulePath = await locateWorkspaceLibraryModule(opts?.env ?? process.env, opts?.fromUrl ?? import.meta.url);
   if (!modulePath) {
     throw Object.assign(
