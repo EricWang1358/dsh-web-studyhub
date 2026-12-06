@@ -64,6 +64,7 @@ export function createDesktopConfigActions({
     testCli: (providerId, cliConfig) => runAction(`test-${providerId}`, () => call('desktop.config.test', { mode: providerId, [providerId]: cliConfig })),
     saveOpenAiEndpoint: (draft) => runAction('save-openai', async () => applyConfig(await call('desktop.config.save', openAiPatch(draft)))),
     saveOpenAi: (draft) => runAction('save-openai', async () => applyConfig(await call('desktop.config.save', openAiPatch(draft))), { rethrow: true }),
+    clearOpenAiKey: () => runAction('clear-openai-key', async () => applyConfig(await call('desktop.config.save', { openai: { apiKey: '' } })), { rethrow: true }),
     testOpenAi: (draft) => { setError(''); return call('desktop.config.test', openAiPatch(draft)); },
     listOpenAiModels: (openai) => call('desktop.openai.models', { openai }),
     openCli: (providerId) => runAction(`open-${providerId}`, async () => {
