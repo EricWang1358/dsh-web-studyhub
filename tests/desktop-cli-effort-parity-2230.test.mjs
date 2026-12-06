@@ -7,7 +7,7 @@ import { AGY_EFFORT_LEVELS, buildAgyStreamArgs } from '../packages/studyhub-desk
 import { CODEX_EFFORT_LEVELS, buildCodexExecArgs } from '../packages/studyhub-desktop/domain/codex-protocol.js';
 import * as configPolicy from '../packages/studyhub-desktop/domain/config-policy.js';
 import { OPENAI_EFFORT_OPTIONS } from '../packages/studyhub-desktop/domain/openai-model-policy.js';
-import { cliDraftOf, cliDraftState } from '../ui/desktop/cli-draft.js';
+import { CLI_EFFORT_LABELS, cliDraftOf, cliDraftState, cliEffortOptions } from '../ui/desktop/cli-draft.js';
 import { findOption, flattenOptions } from '../ui/components/option-list.js';
 import { sourceFiles } from './helpers/locale-usage.mjs';
 
@@ -133,32 +133,72 @@ test('config-policy, protocol args, and cliDraftState round-trip TUI-saved xhigh
   );
 });
 
-test('DesktopCliCard consumes domain CLI effort options, resolves zh/en labels without blank triggers, and obeys effort-single-mapping guard', async () => {
-  const { cliEffortOptionsFor } = configPolicy;
-  assert.equal(typeof cliEffortOptionsFor, 'function');
-
-  const cardSource = await readFile(join(REPO_ROOT, 'ui/desktop/DesktopCliCard.jsx'), 'utf8');
-  assert.match(cardSource, /from\s+['"]\.\.\/\.\.\/packages\/studyhub-desktop\/domain\/config-policy\.js['"]/);
-  assert.match(cardSource, /cliEffortOptionsFor/);
-  assert.doesNotMatch(cardSource, /const EFFORT_OPTIONS\s*=/, 'hardcoded 4-option EFFORT_OPTIONS table is gone');
-
-  // Extract CLI_EFFORT_LABELS mapping from DesktopCliCard.jsx and verify every tier has zh + en translations and resolves in Select.
+test('cliEffortOptions builds provider-scoped zh/en options without blank triggers and obeys effort-single-mapping guard', async () => {
   const enDict = await loadEnglishDictionary();
-  const labelsMatch = cardSource.match(/const CLI_EFFORT_LABELS\s*=\s*Object\.freeze\(\{([\s\S]*?)\}\)/);
-  assert.ok(labelsMatch, 'DesktopCliCard.jsx defines CLI_EFFORT_LABELS for domain tiers');
-  const tierLabels = Object.fromEntries(
-    [...labelsMatch[1].matchAll(/(\w+)\s*:\s*'([^']+)'/g)].map((m) => [m[1], m[2]]),
+  const translateEn = (text) => (Object.hasOwn(enDict, text) ? enDict[text] : text);
+
+  // Provider option lists: agy exposes xhigh + max; codex exposes xhigh and excludes max.
+  assert.deepEqual(
+    cliEffortOptions('agy', ''),
+    [
+      { value: '', label: 'CLI 默认' },
+      { value: 'low', label: '低（更快）' },
+      { value: 'medium', label: '中（均衡）' },
+      { value: 'high', label: '高（更深入）' },
+      { value: 'xhigh', label: '极高' },
+      { value: 'max', label: '最高' },
+    ],
+  );
+  assert.deepEqual(
+    cliEffortOptions('codex', ''),
+    [
+      { value: '', label: 'CLI 默认' },
+      { value: 'low', label: '低（更快）' },
+      { value: 'medium', label: '中（均衡）' },
+      { value: 'high', label: '高（更深入）' },
+      { value: 'xhigh', label: '极高' },
+    ],
+  );
+  assert.deepEqual(
+    cliEffortOptions('agy', '', translateEn),
+    [
+      { value: '', label: 'CLI default' },
+      { value: 'low', label: 'Low (faster)' },
+      { value: 'medium', label: 'Medium (balanced)' },
+      { value: 'high', label: 'High (deeper)' },
+      { value: 'xhigh', label: 'Extra high' },
+      { value: 'max', label: 'Highest' },
+    ],
+  );
+  assert.deepEqual(
+    cliEffortOptions('codex', '', translateEn),
+    [
+      { value: '', label: 'CLI default' },
+      { value: 'low', label: 'Low (faster)' },
+      { value: 'medium', label: 'Medium (balanced)' },
+      { value: 'high', label: 'High (deeper)' },
+      { value: 'xhigh', label: 'Extra high' },
+    ],
   );
 
-  for (const [providerId, persisted] of [['agy', 'xhigh'], ['agy', 'max'], ['codex', 'xhigh'], ['codex', 'custom-future']]) {
-    const raw = cliEffortOptionsFor(providerId, persisted);
-    const zhOptions = raw.map(({ value, tier }) => ({ value, label: tier ? tierLabels[tier] : value }));
-    const enOptions = raw.map(({ value, tier }) => ({ value, label: tier ? (enDict[tierLabels[tier]] ?? tierLabels[tier]) : value }));
+  // Every zh label has an English translation with zero untranslated Han characters.
+  for (const [tier, zhLabel] of Object.entries(CLI_EFFORT_LABELS)) {
+    assert.ok(Object.hasOwn(enDict, zhLabel), `en locale defines translation for ${tier} (${zhLabel})`);
+    assert.doesNotMatch(enDict[zhLabel], HAN_RE, `en translation for ${tier} has no Han characters`);
+  }
 
-    const chosenZh = findOption(flattenOptions(zhOptions), persisted);
-    const chosenEn = findOption(flattenOptions(enOptions), persisted);
-    assert.ok(chosenZh && chosenZh.label, `${providerId}/${persisted} resolves to a non-blank zh trigger label`);
-    assert.ok(chosenEn && chosenEn.label, `${providerId}/${persisted} resolves to a non-blank en trigger label`);
+  // Select option lookup resolves TUI-saved xhigh/max and unknown persisted values to non-blank labels.
+  for (const [providerId, persisted, expectedZh, expectedEn] of [
+    ['agy', 'xhigh', '极高', 'Extra high'],
+    ['agy', 'max', '最高', 'Highest'],
+    ['codex', 'xhigh', '极高', 'Extra high'],
+    ['codex', 'max', 'max', 'max'],
+    ['codex', 'custom-future', 'custom-future', 'custom-future'],
+  ]) {
+    const chosenZh = findOption(flattenOptions(cliEffortOptions(providerId, persisted)), persisted);
+    const chosenEn = findOption(flattenOptions(cliEffortOptions(providerId, persisted, translateEn)), persisted);
+    assert.equal(chosenZh?.label, expectedZh, `${providerId}/${persisted} resolves to expected zh label`);
+    assert.equal(chosenEn?.label, expectedEn, `${providerId}/${persisted} resolves to expected en label`);
     assert.doesNotMatch(chosenEn.label, HAN_RE, `${providerId}/${persisted} en label has zero untranslated Han characters`);
   }
 
@@ -195,9 +235,10 @@ test('DesktopCliCard renders xhigh/max triggers cleanly in zh & en and saves xhi
   }
 
   const m = await loadUi(`
-    export { default as DesktopCliCard, cliEffortOptions } from './ui/desktop/DesktopCliCard.jsx';
+    export { default as DesktopCliCard } from './ui/desktop/DesktopCliCard.jsx';
+    export { cliEffortOptions } from './ui/desktop/cli-draft.js';
     export { chosenOption } from './ui/components/option-parts.jsx';
-    export { setUiLanguage } from './ui/i18n.js';
+    export { setUiLanguage, ui } from './ui/i18n.js';
   `);
   const render = (node, language = 'zh') => {
     m.setUiLanguage(language);
@@ -209,12 +250,12 @@ test('DesktopCliCard renders xhigh/max triggers cleanly in zh & en and saves xhi
   const noopActions = { saveCli: () => {}, testCli: () => {}, scan: () => {} };
 
   // Option lists per provider & real Select chosenOption trigger resolution (never undefined / blank).
-  assert.deepEqual(m.cliEffortOptions('agy', '').map(({ value }) => value), ['', 'low', 'medium', 'high', 'xhigh', 'max']);
-  assert.deepEqual(m.cliEffortOptions('codex', '').map(({ value }) => value), ['', 'low', 'medium', 'high', 'xhigh']);
-  assert.equal(m.chosenOption(flattenOptions(m.cliEffortOptions('agy', 'xhigh')), 'xhigh')?.label, '极高');
-  assert.equal(m.chosenOption(flattenOptions(m.cliEffortOptions('agy', 'max')), 'max')?.label, '最高');
-  assert.equal(m.chosenOption(flattenOptions(m.cliEffortOptions('codex', 'xhigh')), 'xhigh')?.label, '极高');
-  assert.equal(m.chosenOption(flattenOptions(m.cliEffortOptions('codex', 'custom-tier')), 'custom-tier')?.label, 'custom-tier');
+  assert.deepEqual(m.cliEffortOptions('agy', '', m.ui).map(({ value }) => value), ['', 'low', 'medium', 'high', 'xhigh', 'max']);
+  assert.deepEqual(m.cliEffortOptions('codex', '', m.ui).map(({ value }) => value), ['', 'low', 'medium', 'high', 'xhigh']);
+  assert.equal(m.chosenOption(flattenOptions(m.cliEffortOptions('agy', 'xhigh', m.ui)), 'xhigh')?.label, '极高');
+  assert.equal(m.chosenOption(flattenOptions(m.cliEffortOptions('agy', 'max', m.ui)), 'max')?.label, '最高');
+  assert.equal(m.chosenOption(flattenOptions(m.cliEffortOptions('codex', 'xhigh', m.ui)), 'xhigh')?.label, '极高');
+  assert.equal(m.chosenOption(flattenOptions(m.cliEffortOptions('codex', 'custom-tier', m.ui)), 'custom-tier')?.label, 'custom-tier');
 
   // Rendered select carries the selected option for TUI-saved xhigh / max / unknown values, and codex omits max.
   const agyXhighZh = render(h(m.DesktopCliCard, { providers: [READY_AGY], mode: 'agy', agy: { model: '', effort: 'xhigh' }, codex: {}, actions: noopActions, working: '' }), 'zh');
