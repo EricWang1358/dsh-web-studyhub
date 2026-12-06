@@ -81,7 +81,7 @@ test('standard look is untouched by default; refined mode lives in opt-in data-c
 
   assert.match(workspace, /import \w+ from ["']\.\.\/appearance-craft\.css["']/);
   assert.match(dev, /import ["']\.\/appearance-craft\.css["']/);
-  assert.match(demo, /import ['"]\.\.\/ui\/appearance-craft\.css['"]/);
+  assert.match(demo, /import \w+ from ['"]\.\.\/ui\/appearance-craft\.css['"][\s\S]*GLOBAL_CSS = \[[^\]]*appearanceCraftCss[\s\S]*useComponentCss\(GLOBAL_CSS,/);
 });
 
 test('Settings > More appearance options renders 控件与字阶 in both languages', async () => {

@@ -1,20 +1,28 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
-import '../ui/styles.js';
-import '../ui/appearance-themes.css';
-import '../ui/appearance-craft.css';
-import '../ui/appearance-minimal.css';
-import '../ui/accent.css';
-import '../ui/audio-dashboard.css';
+// Global sheets in the same cascade order as ui/host/workspace.jsx and ui/desktop.jsx (imported as CSS text strings under uiStylesheetsAsText).
+import baseStylesCss from '../ui/styles.js';
+import appearanceThemesCss from '../ui/appearance-themes.css';
+import appearanceCraftCss from '../ui/appearance-craft.css';
+import appearanceMinimalCss from '../ui/appearance-minimal.css';
+import accentCss from '../ui/accent.css';
+import audioDashboardCss from '../ui/audio-dashboard.css';
 import App from '../ui/App.jsx';
 import StudyBoundary from '../ui/host/StudyBoundary.jsx';
 import { renderBootFallback } from '../ui/host/boot-fallback.js';
+import { injectComponentCss, useComponentCss } from '../ui/components/css.js';
 import { setUiLanguage, useUiLanguage } from '../ui/i18n.js';
 import { call } from './transport.js';
 import { resetDemo } from './store.js';
 import './banner.css';
+
+const GLOBAL_CSS = [baseStylesCss, appearanceThemesCss, appearanceCraftCss, appearanceMinimalCss, accentCss, audioDashboardCss]
+  .filter((sheet) => typeof sheet === 'string')
+  .join('\n');
+
 try { if (!localStorage.getItem('study-ui-language')) setUiLanguage('en'); } catch { setUiLanguage('en'); }
 function Demo() {
+  useComponentCss(GLOBAL_CSS, 'study-demo-globals');
   const language=useUiLanguage(), [reset,setReset]=useState(false), dialog=useRef(null);
   const t=(en,zh)=>language==='en'?en:zh;
   useEffect(()=>{document.documentElement.lang=language==='en'?'en':'zh-CN';},[language]);
@@ -27,6 +35,8 @@ function Demo() {
 const rootElement = document.getElementById('root');
 try {
   if (!rootElement) throw new Error('Missing #root element');
+  // Inject global sheets before React mounts so style[data-study-demo-globals] precedes child useInsertionEffect sheets and styles CrashFallback on first-mount throws.
+  injectComponentCss(GLOBAL_CSS, 'study-demo-globals');
   createRoot(rootElement).render(
     <StudyBoundary scope="standalone">
       <Demo />

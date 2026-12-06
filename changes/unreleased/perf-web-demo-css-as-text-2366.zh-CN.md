@@ -1,0 +1,2 @@
+- **消除静态 Web Demo 构建中 67 个未链接的冗余 `chunks/*.css` 文件（约 8.42 MiB 原始体积 / 1.30 MiB gz），并将阻塞首屏渲染的 `app.css` 从约 948.9 KB 缩减至仅含 `web-demo/banner.css`（约 1–2 KB）（#2366）。** 在 `scripts/build-demo.mjs` 中新增跨平台兼容的 `uiStylesheetsAsText` esbuild 插件（复用 `scripts/build.mjs` 的 `stylesheetText`），将 `ui/**/*.css` 作为压缩后的 UTF-8 文本字符串加载，使 `app.css` 仅输出演示横幅样式；同时在 `web-demo/main.jsx` 中按与桌面端一致的层叠顺序组合 `GLOBAL_CSS` 并通过 `useComponentCss(GLOBAL_CSS, 'study-demo-globals')` 注入，保持按需页面样式注入并避免生成未链接的分块样式文件。
+  - 未验证：在真实桌面端与移动端浏览器中对全部 Web Demo 路由的人工视觉走查，以及本地全仓库测试套件。

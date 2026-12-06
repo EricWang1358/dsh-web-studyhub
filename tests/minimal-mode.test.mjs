@@ -242,7 +242,7 @@ test('appearance-minimal.css loads in all 4 host entrypoints, has zero rules for
   assert.match(dev, /import ["']\.\/appearance-minimal\.css["']/);
   assert.match(desktop, /import appearanceMinimalCss from ['"]\.\/appearance-minimal\.css['"]/);
   assert.match(desktop, /GLOBAL_CSS = \[[^\]]*appearanceMinimalCss/);
-  assert.match(demo, /import ['"]\.\.\/ui\/appearance-minimal\.css['"]/);
+  assert.match(demo, /import appearanceMinimalCss from ['"]\.\.\/ui\/appearance-minimal\.css['"][\s\S]*GLOBAL_CSS = \[[^\]]*appearanceMinimalCss[\s\S]*useComponentCss\(GLOBAL_CSS,/);
 });
 
 test('Minimal Mode flattened cards inherit theme tokens that reach WCAG AA (4.5:1) in every theme and high-contrast mode', async () => {
