@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import { extname, join, resolve, sep } from 'node:path';
 import { MAX_OFFICE_BYTES } from '../../../../lib/office/limits.js';
 import { resolveDshHome } from '../../../../lib/runtime/dsh-home.js';
-import { detectRasterImageMime } from '../../../../lib/study-image-policy.js';
+import { detectRasterImageMime, MAX_LOCAL_IMAGE_BYTES } from '../../../../lib/study-image-policy.js';
 import { serveSseEvents } from './sse-events.mjs';
 
 // Matches lib/documents.js without pulling 70 document-parser modules before listen().
@@ -89,6 +89,17 @@ function visionAssetCandidates(realRoot, kind, hash) {
   return dirs.flatMap((dir) => exts.map((ext) => ({ ext, path: join(dir, `${hash}${ext}`) })));
 }
 
+async function readVerifiedVisionAsset(realTarget, expectedExt, size) {
+  if (size === 0) return { status: 415, error: 'Unsupported or invalid raster image', code: 'IMAGE_PAYLOAD_REJECTED' };
+  if (size > MAX_LOCAL_IMAGE_BYTES) return { status: 413, error: 'Image asset exceeds maximum size', code: 'IMAGE_PAYLOAD_REJECTED' };
+  const data = await readFile(realTarget);
+  const mime = detectRasterImageMime(data);
+  if (!mime || mime !== VISION_IMAGE_MIME[expectedExt]) {
+    return { status: 415, error: 'Unsupported or invalid raster image', code: 'IMAGE_PAYLOAD_REJECTED' };
+  }
+  return { status: 200, data, mime };
+}
+
 async function resolveVisionAssetFile(rootDir, kind, hash) {
   let realRoot;
   try { realRoot = await realpath(rootDir); } catch { return { status: 404, error: 'Not found', code: 'not-found' }; }
@@ -102,12 +113,7 @@ async function resolveVisionAssetFile(rootDir, kind, hash) {
     }
     const info = await stat(realTarget).catch(() => null);
     if (!info?.isFile()) continue;
-    const data = await readFile(realTarget);
-    const mime = detectRasterImageMime(data);
-    if (!mime || mime !== VISION_IMAGE_MIME[candidate.ext]) {
-      return { status: 415, error: 'Unsupported or invalid raster image', code: 'IMAGE_PAYLOAD_REJECTED' };
-    }
-    return { status: 200, data, mime };
+    return readVerifiedVisionAsset(realTarget, candidate.ext, info.size);
   }
   return { status: 404, error: 'Not found', code: 'not-found' };
 }

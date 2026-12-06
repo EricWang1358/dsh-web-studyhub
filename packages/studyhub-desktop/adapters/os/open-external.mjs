@@ -92,22 +92,27 @@ function validateAssetExtension(options) {
   return { ok: true };
 }
 
-function candidateAssetPaths(realRoot, assetHash, options) {
-  const rawPath = options.filePath ?? options.relativePath;
-  if (rawPath !== undefined) {
-    const resolved = isAbsolute(rawPath) ? resolve(rawPath) : resolve(realRoot, rawPath);
-    if (!isInsideRoot(resolved, realRoot)) {
-      return { ok: false, reason: 'path-traversal', code: 'ASSET_ACCESS_DENIED' };
-    }
-    const ext = extname(resolved).toLowerCase();
-    if (basename(resolved, ext) !== assetHash) {
-      return { ok: false, reason: 'invalid-hash', code: 'ASSET_ACCESS_DENIED' };
-    }
-    return { ok: true, candidates: [{ ext, path: resolved }] };
+function explicitAssetCandidate(roots, assetHash, rawPath) {
+  if (rawPath.split(/[\\/]/).includes('..')) {
+    return { ok: false, reason: 'path-traversal', code: 'ASSET_ACCESS_DENIED' };
   }
+  const resolved = isAbsolute(rawPath) ? resolve(rawPath) : resolve(roots.resolvedRoot, rawPath);
+  if (!isInsideRoot(resolved, roots.resolvedRoot) && !isInsideRoot(resolved, roots.realRoot)) {
+    return { ok: false, reason: 'path-traversal', code: 'ASSET_ACCESS_DENIED' };
+  }
+  const ext = extname(resolved).toLowerCase();
+  if (basename(resolved, ext) !== assetHash) {
+    return { ok: false, reason: 'invalid-hash', code: 'ASSET_ACCESS_DENIED' };
+  }
+  return { ok: true, candidates: [{ ext, path: resolved }] };
+}
+
+function candidateAssetPaths(roots, assetHash, options) {
+  const rawPath = options.filePath ?? options.relativePath;
+  if (rawPath !== undefined) return explicitAssetCandidate(roots, assetHash, rawPath);
   const exts = options.ext !== undefined ? [String(options.ext).toLowerCase()] : Object.keys(ALLOWED_IMAGE_MIME);
   const prefix = assetHash.slice(0, 2);
-  const dirs = options.kind === 'cache' ? [join(realRoot, 'assets', prefix), join(realRoot, prefix), realRoot] : [realRoot];
+  const dirs = options.kind === 'cache' ? [join(roots.realRoot, 'assets', prefix), join(roots.realRoot, prefix), roots.realRoot] : [roots.realRoot];
   return { ok: true, candidates: dirs.flatMap((dir) => exts.map((ext) => ({ ext, path: join(dir, `${assetHash}${ext}`) }))) };
 }
 
@@ -185,10 +190,11 @@ export async function openCachedImageAsset(assetHash, options = {}) {
 
   const rootDir = resolveAssetRootDir(options);
   if (!rootDir) return { ok: false, reason: 'missing-root', code: 'ASSET_ACCESS_DENIED' };
+  const resolvedRoot = resolve(rootDir);
   let realRoot;
-  try { realRoot = await realpath(rootDir); } catch { return { ok: false, reason: 'not-found' }; }
+  try { realRoot = await realpath(resolvedRoot); } catch { return { ok: false, reason: 'not-found' }; }
 
-  const built = candidateAssetPaths(realRoot, assetHash, options);
+  const built = candidateAssetPaths({ resolvedRoot, realRoot }, assetHash, options);
   if (!built.ok) return built;
 
   const verified = await resolveAndVerifyAsset(realRoot, built.candidates);

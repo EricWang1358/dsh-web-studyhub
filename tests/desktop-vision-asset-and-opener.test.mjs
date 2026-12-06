@@ -9,6 +9,7 @@ import { pathToFileURL } from 'node:url';
 
 import { isVisionAssetPath, startLocalServer } from '../packages/studyhub-desktop/adapters/http/local-server.mjs';
 import { openCachedImageAsset, openExternalUrl } from '../packages/studyhub-desktop/adapters/os/open-external.mjs';
+import { MAX_LOCAL_IMAGE_BYTES } from '../lib/study-image-policy.js';
 
 const PNG_BYTES = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82]);
 const JPEG_BYTES = Buffer.from([255, 216, 255, 224, 0, 16, 74, 70, 73, 70, 0, 1, 1, 1, 0, 72]);
@@ -56,11 +57,15 @@ test('local-server /api/vision-asset handles CORS preflight, token auth, magic-b
   const mismatchHash = 'b'.repeat(64);
   const escapeHash = 'c'.repeat(64);
   const missingHash = 'd'.repeat(64);
+  const emptyHash = '1'.repeat(64);
+  const oversizedHash = '2'.repeat(64);
 
   await writeFile(join(figureRoot, `${pngHash}.png`), PNG_BYTES);
   await writeFile(join(figureRoot, `${jpgHash}.jpg`), JPEG_BYTES);
   await writeFile(join(figureRoot, `${spoofHash}.png`), '<html><script>alert(1)</script></html>');
   await writeFile(join(figureRoot, `${mismatchHash}.png`), JPEG_BYTES);
+  await writeFile(join(figureRoot, `${emptyHash}.png`), Buffer.alloc(0));
+  await writeFile(join(figureRoot, `${oversizedHash}.png`), Buffer.concat([PNG_BYTES, Buffer.alloc(MAX_LOCAL_IMAGE_BYTES)]));
   await writeFile(join(outsideDir, 'secret.png'), PNG_BYTES);
 
   const webpSubdir = join(cacheDir, webpHash.slice(0, 2));
@@ -190,6 +195,22 @@ test('local-server /api/vision-asset handles CORS preflight, token auth, magic-b
   assert.equal(mismatchRes.status, 415);
   assert.equal(JSON.parse(mismatchRes.text).code, 'IMAGE_PAYLOAD_REJECTED');
 
+  const emptyRes = await rawHttpRequest({
+    port: server.port,
+    path: `/api/vision-asset/figure/${emptyHash}`,
+    headers: { host, 'x-study-token': token },
+  });
+  assert.equal(emptyRes.status, 415);
+  assert.equal(JSON.parse(emptyRes.text).code, 'IMAGE_PAYLOAD_REJECTED');
+
+  const oversizedRes = await rawHttpRequest({
+    port: server.port,
+    path: `/api/vision-asset/figure/${oversizedHash}`,
+    headers: { host, 'x-study-token': token },
+  });
+  assert.equal(oversizedRes.status, 413);
+  assert.equal(JSON.parse(oversizedRes.text).code, 'IMAGE_PAYLOAD_REJECTED');
+
   // 6. Symlink escape outside root -> 403 ASSET_ACCESS_DENIED
   if (symlinkSupported) {
     const escapeRes = await rawHttpRequest({
@@ -316,6 +337,37 @@ test('openCachedImageAsset enforces 5 security gates across Linux, macOS, and Wi
   assert.equal(x11Res.ok, true);
   assert.equal(x11Res.mimeType, 'image/jpeg');
   assert.deepEqual(calls.at(-1), { command: '/usr/bin/xdg-open', args: [x11Res.path] });
+
+  if (symlinkSupported) {
+    // Symlinked ancestor directory (e.g. macOS /var -> /private/var or symlinked $HOME)
+    const realBase = join(workDir, 'real-base');
+    const aliasBase = join(workDir, 'alias-base');
+    const realFigDir = join(realBase, 'figures');
+    await mkdir(realFigDir, { recursive: true });
+    await writeFile(join(realFigDir, `${pngHash}.png`), PNG_BYTES);
+    await symlink(realBase, aliasBase);
+
+    const aliasFigDir = join(aliasBase, 'figures');
+    const aliasOk = await openCachedImageAsset(pngHash, {
+      rootDir: aliasFigDir,
+      filePath: join(aliasFigDir, `${pngHash}.png`),
+      platform: 'linux',
+      env: { DISPLAY: ':0' },
+      launch: spyLaunch,
+    });
+    assert.equal(aliasOk.ok, true);
+    assert.equal(aliasOk.mimeType, 'image/png');
+
+    const aliasTraversal = await openCachedImageAsset(pngHash, {
+      rootDir: aliasFigDir,
+      relativePath: `../outside/${pngHash}.png`,
+      platform: 'linux',
+      env: { DISPLAY: ':0' },
+      launch: spyLaunch,
+    });
+    assert.equal(aliasTraversal.ok, false);
+    assert.equal(aliasTraversal.reason, 'path-traversal');
+  }
 
   const waylandRes = await openCachedImageAsset(gifHash, {
     rootDir: figureRoot,
