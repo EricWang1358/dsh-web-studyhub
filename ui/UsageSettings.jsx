@@ -58,7 +58,7 @@ function ShareList({ title, note, rows, nameOf }) {
   const max = Math.max(0, ...rows.map(row => row.share));
   return (
     <section className="usage-block">
-      <h4 className="settings-subtitle">{title}</h4>
+      <h3 className="settings-subtitle">{title}</h3>
       <Hint>{note}</Hint>
       {rows.length === 0 ? <Hint>{ui('这段时间没有记录。')}</Hint>
         : <ul className="usage-shares">{rows.map(row => <li key={row.area || row.tier} className="usage-share__row">
@@ -72,7 +72,7 @@ function Rhythm({ rhythm, period }) {
   const peak = rhythm.reduce((best, day) => (day.n > best.n ? day : best), { day: '', n: 0 }), top = Math.max(1, peak.n);
   return (
     <section className="usage-block">
-      <h4 className="settings-subtitle">{ui('每天的节奏')}</h4>
+      <h3 className="settings-subtitle">{ui('每天的节奏')}</h3>
       <ol className="usage-rhythm" aria-label={uiFormat('每天的互动次数（{0}）', [ui(PERIODS.find(([value]) => value === period)?.[1] || '')])}>
         {rhythm.map(day => <li key={day.day} className="usage-rhythm__day">
           <Tooltip layer group="usage-rhythm" anchorClassName="usage-rhythm__hit" content={`${day.day}: ${day.n}`}>
@@ -103,7 +103,7 @@ export function UsageReportView({ report, period, onPeriod, language = getUiLang
         <div><dt>{ui('用过的功能')}</dt><dd>{report.summary.distinctControls}</dd></div>
       </dl>
       <section className="usage-block">
-        <h4 className="settings-subtitle">{ui('最常用的功能')}</h4>
+        <h3 className="settings-subtitle">{ui('最常用的功能')}</h3>
         {report.ranking.length === 0 ? <Hint>{ui('这段时间没有记录。')}</Hint>
           : <ol className="usage-rank">{report.ranking.map(row => <li key={row.key} className="usage-rank__row">
             <span className="usage-rank__name">{usageRowName(row, language)}</span>
@@ -123,7 +123,7 @@ export function UsageReportView({ report, period, onPeriod, language = getUiLang
           {uiFormat('：{0}', [formatList(rows.map(row => row.name))])}</p>)}
       </details>
       <section className="usage-block usage-hints">
-        <h4 className="settings-subtitle">{ui('小提示')}</h4>
+        <h3 className="settings-subtitle">{ui('小提示')}</h3>
         <Hint>{ui('这些只是提示，每一条都可以不管。')}</Hint>
         <ul className="usage-hints__list">{report.observations.map(item => <li key={`${item.id}-${item.key || ''}`}><Badge size="sm">{ui('可选')}</Badge><span>{item.text}</span></li>)}</ul>
       </section>

@@ -130,7 +130,7 @@ export function LiveEngineChoice({ view, disabled = false, onSave, initialLocal 
   useInjectCss(css, 'study-audio-settings');
   const choice = view.liveProvider || 'auto';
   return <div className="audio-live-engine">
-    <h4 className="settings-subtitle">{ui('课堂实录的转写')}</h4>
+    <h3 className="settings-subtitle">{ui('课堂实录的转写')}</h3>
     <Hint>{ui('仅用于课堂实录边听边转写；导入录音文件请使用上方云端转写服务。')}</Hint>
     <RadioCardGroup legend={ui('课堂实录用哪个引擎')}>
       <RadioCard name="live-provider" value="auto" checked={choice === 'auto'} disabled={disabled} onSelect={value => onSave({ liveProvider: value })}
@@ -194,7 +194,7 @@ export default function AudioSettings({ initialView = null, initialLocal = null,
     <SettingsSection className="audio-settings" tour="settings-audio" ref={section} title={ui('音频转写')}
       lead={ui('录音要先转成文字。配一个服务就能用；配了几个时，按 Gemini 免费 → 硅基流动 → Groq → Gemini 付费 的顺序尝试，前一个不行自动换下一个。')}>
       {!configured && <InlineMessage tone="warning">{ui('导入录音文件需先配置下方任一云端转写密钥（约 2 分钟）；若只用课堂实录，可直接装下方的本地转写引擎，不需要密钥。')}</InlineMessage>}
-      <h4 className="settings-subtitle">{ui('云端转写密钥（用于导入录音文件）')}</h4>
+      <h3 className="settings-subtitle">{ui('云端转写密钥（用于导入录音文件）')}</h3>
       <Hint>{ui('硅基流动与 Groq 仅用于导入录音文件；Gemini 既可用于导入录音，也可用于课堂实录。')}</Hint>
       <ProviderGrid>
         {providerOrder(language).map((tier, index) => <KeyCard key={tier} provider={PROVIDERS[tier]} state={view[PROVIDERS[tier].field]}
@@ -209,7 +209,7 @@ export default function AudioSettings({ initialView = null, initialLocal = null,
       <Disclosure className="audio-advanced settings-disclosure" summaryClassName="settings-disclosure__summary" bodyClassName="settings-disclosure__body" summary={ui('高级')} meta={ui('校对与翻译的推理强度、付费密钥、模型')}>
         <AudioReasoning settings={view} busy={busy} onSave={save} efforts={model.options} modelName={model.model} />
         <div className="audio-paid">
-          <h4 className="settings-subtitle">{ui('Gemini 付费密钥（可选）')}</h4>
+          <h3 className="settings-subtitle">{ui('Gemini 付费密钥（可选）')}</h3>
           <Hint>{ui('来自另一个开通计费并充值的 Google 项目，免费额度都用完时才用；导入时勾选「只用付费密钥」可以完全不经过免费服务。余额用完时请求会失败，不会自动降回免费。')}</Hint>
           <ProviderKeyForm provider={{ tier: 'paid', field: providerOf('paid').keyField, name: providerOf('paid').name, placeholder: '粘贴付费项目的 AI Studio 密钥' }}
             state={view.paidKey} primary={false} onSaved={saved} />

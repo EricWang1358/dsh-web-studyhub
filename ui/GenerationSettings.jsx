@@ -130,7 +130,7 @@ export function GenerationSettingsForm({ root, saved, efforts = null, session, m
   const numberField = (key, note) => {
     const limit = key === 'concurrency' ? effectiveConcurrencyLimit(capOptions) : GENERATION_SETTINGS_LIMITS[key];
     const min = UNLIMITED_TIMEOUT_KEYS.includes(key) ? 0 : limit.min;
-    return field(key, <NumberInput {...propsFor(key)} required inputMode="numeric" step="1" min={min} max={limit.max} />, note);
+    return field(key, <NumberInput {...propsFor(key)} className="sh-input--sm" required inputMode="numeric" step="1" min={min} max={limit.max} />, note);
   };
   const timeoutField = (key, note) => {
     const isUnlimited = Number(editor.values[key]) === 0 && String(editor.values[key]).trim() !== '';

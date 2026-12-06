@@ -119,18 +119,33 @@ test('设置: explanations keep a readable line and stay inside their pane (#180
     await rm(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   });
   /** A sample library in a folder with a long name: the path is wider than the page, as a deeply nested course folder is. */
-  async function openSettings(lang, width) {
-    const library = join(base, `${lang}-${width}-a-course-folder-with-a-long-name-so-that-its-path-is-wider-than-the-page`, 'library');
-    const server = await createPreviewServer({ libraryRoot: library, home: join(base, `home-${lang}-${width}`), port: 0, model: createFakeModel({ latencyMs: 20 }), distDir: dist });
+  async function openSettings(lang, width, theme = 'light', { mockUsage = false } = {}) {
+    const library = join(base, `${lang}-${width}-${theme}-a-course-folder-with-a-long-name-so-that-its-path-is-wider-than-the-page`, 'library');
+    const server = await createPreviewServer({ libraryRoot: library, home: join(base, `home-${lang}-${width}-${theme}`), port: 0, model: createFakeModel({ latencyMs: 20 }), distDir: dist });
     servers.push(server);
     await previewCall(server, 'sample.load', { language: lang, uiLanguage: lang });
-    const opened = await openPage(browser, { server }, { lang, width, height: 900, theme: 'light' });
+    const opened = await openPage(browser, { server }, { lang, width, height: 900, theme });
     const quiet = trackCalls(opened.page);
     // A computer with Pythons of its own offers one choice for each, named by its full path (the CI Windows runner has three). Every machine that runs this
     // draws that state, so what the pages show does not depend on what is installed.
     await opened.page.route('**/api/call', async (route) => {
-      if (!route.request().postData()?.includes('"mineru.install.plan"')) return route.fallback();
-      return route.fulfill({ json: { ok: true, value: { pythons: PYTHONS } } });
+      const body = route.request().postData() || '';
+      if (body.includes('"mineru.install.plan"')) return route.fulfill({ json: { ok: true, value: { pythons: PYTHONS } } });
+      if (mockUsage && body.includes('"usage.frequency.status"')) {
+        return route.fulfill({ json: { ok: true, value: { enabled: true, paused: false, hasData: true, daysWithData: 3, since: '2026-11-01', file: 'usage.json', limits: {} } } });
+      }
+      if (mockUsage && body.includes('"usage.frequency.report"')) {
+        return route.fulfill({ json: { ok: true, value: {
+          summary: { daysWithData: 3, interactions: 12, distinctControls: 4 },
+          ranking: [{ key: 'study/button/start', name: '开始学习', count: 6, share: 0.5 }],
+          byArea: [{ area: 'study', name: '学习', count: 8, share: 0.67 }],
+          byTier: [{ tier: 'daily', name: '每天', count: 8, share: 0.67 }],
+          rhythm: [{ day: '2026-11-01', n: 4 }],
+          neverUsed: [],
+          observations: [{ id: 'obs1', text: '这是一条观察。' }],
+        } } });
+      }
+      return route.fallback();
     });
     await opened.page.goto(server.url);
     await opened.page.locator('aside, nav').first().waitFor({ timeout: 30000 });
@@ -239,4 +254,223 @@ test('设置: explanations keep a readable line and stay inside their pane (#180
       assert.doesNotMatch(inDialog[1], /576px|36rem/, `nor is an inline message in a dialog (${inDialog[1]})`);
     } finally { await context.close(); }
   });
+
+  for (const theme of ['light', 'dark']) {
+    await t.test(`#1967 (${theme}): controls align to 36rem, subtitles group cleanly, section rhythm & numeric inputs match`, async () => {
+      const { context, page, errors, show } = await openSettings('zh', 1440, theme, { mockUsage: true });
+      try {
+        // 1. Practice pane: .sh-switch right edge === .sh-field--md right edge (<= 1px), .sh-switch__track optical center,
+        //    non-first .settings-subtitle top gap > bottom gap, .settings-section gap=16px & lead<=36rem.
+        await show('practice');
+        const practice = await page.evaluate(() => {
+          const pane = document.querySelector('.settings-pane');
+          const fieldMd = pane.querySelector('.sh-field--md');
+          const fieldRight = fieldMd.getBoundingClientRect().right;
+          const section = pane.querySelector('.settings-section');
+          const lead = pane.querySelector('.settings-section__lead');
+          const checks = [...pane.querySelectorAll('.sh-check')].filter((el) => el.checkVisibility()).map((el) => {
+            const box = el.getBoundingClientRect();
+            const textBox = el.querySelector('.sh-check__text').getBoundingClientRect();
+            const hint = el.querySelector('.sh-hint');
+            return {
+              label: el.querySelector('.sh-check__label')?.textContent?.trim(),
+              rightDelta: Math.round((box.right - fieldRight) * 100) / 100,
+              textRightDelta: Math.round((textBox.right - fieldRight) * 100) / 100,
+              hintWidth: hint ? Math.round(hint.getBoundingClientRect().width * 100) / 100 : null,
+            };
+          });
+          const switches = [...pane.querySelectorAll('.sh-switch')].filter((el) => el.checkVisibility()).map((el) => {
+            const track = el.querySelector('.sh-switch__track').getBoundingClientRect();
+            const labelEl = el.querySelector('.sh-check__label');
+            const range = document.createRange();
+            range.selectNodeContents(labelEl);
+            const firstLine = [...range.getClientRects()].find((r) => r.width > 1);
+            const trackCenter = track.top + track.height / 2;
+            const labelCenter = firstLine.top + firstLine.height / 2;
+            return {
+              label: labelEl.textContent.trim(),
+              trackCenter: Math.round(trackCenter * 100) / 100,
+              labelCenter: Math.round(labelCenter * 100) / 100,
+              centerDiff: Math.round(Math.abs(trackCenter - labelCenter) * 100) / 100,
+            };
+          });
+          const subtitles = [...pane.querySelectorAll('.settings-subtitle')].map((el) => {
+            const rect = el.getBoundingClientRect();
+            const prev = el.previousElementSibling?.getBoundingClientRect();
+            const next = el.nextElementSibling?.getBoundingClientRect();
+            return {
+              text: el.textContent.trim(),
+              tag: el.tagName,
+              weight: getComputedStyle(el).fontWeight,
+              isFirst: el === el.parentElement.firstElementChild,
+              marginTop: parseFloat(getComputedStyle(el).marginTop),
+              gapAbove: prev ? Math.round((rect.top - prev.bottom) * 100) / 100 : null,
+              gapBelow: next ? Math.round((next.top - rect.bottom) * 100) / 100 : null,
+            };
+          });
+          return {
+            fieldRight: Math.round(fieldRight * 100) / 100,
+            sectionGap: parseFloat(getComputedStyle(section).rowGap),
+            leadWidth: Math.round(lead.getBoundingClientRect().width * 100) / 100,
+            leadMaxWidth: getComputedStyle(lead).maxWidth,
+            checks,
+            switches,
+            subtitles,
+          };
+        });
+
+        assert.equal(practice.sectionGap, 16, `practice .settings-section rowGap must be 16px, got ${practice.sectionGap}`);
+        assert.equal(practice.leadMaxWidth, '576px', `lead maxWidth must be 36rem (576px), got ${practice.leadMaxWidth}`);
+        assert.ok(practice.leadWidth <= 577, `lead width must be <= 577px, got ${practice.leadWidth}`);
+        for (const item of practice.checks) {
+          assert.ok(Math.abs(item.rightDelta) <= 1, `practice check "${item.label}" rightDelta=${item.rightDelta}px (expected <= 1px)`);
+          assert.ok(item.textRightDelta <= 1, `practice check text "${item.label}" textRightDelta=${item.textRightDelta}px`);
+        }
+        for (const sw of practice.switches) {
+          assert.ok(sw.centerDiff <= 1.5, `switch "${sw.label}" track center (${sw.trackCenter}) vs label first-line center (${sw.labelCenter}) diff=${sw.centerDiff}px`);
+        }
+        for (const sub of practice.subtitles) {
+          assert.equal(sub.weight, '650', `practice subtitle "${sub.text}" fontWeight=${sub.weight}`);
+          if (!sub.isFirst && sub.gapAbove !== null && sub.gapBelow !== null) {
+            assert.ok(sub.gapAbove > sub.gapBelow, `practice subtitle "${sub.text}" gapAbove (${sub.gapAbove}px) must exceed gapBelow (${sub.gapBelow}px)`);
+          }
+        }
+
+        // 2. Generation pane: disclosure summary right edge === 36rem, disclosure body remains unconstrained,
+        //    non-first subtitles inside disclosure have gapAbove > gapBelow, and all 7 numeric inputs <= 225px while hints stay 36rem.
+        await show('generation');
+        const generation = await page.evaluate(() => {
+          const pane = document.querySelector('.settings-pane');
+          const fieldMd = pane.querySelector('.sh-field--md');
+          const fieldRight = fieldMd.getBoundingClientRect().right;
+          const summary = pane.querySelector('.settings-disclosure > .settings-disclosure__summary');
+          const body = pane.querySelector('.settings-disclosure > .settings-disclosure__body');
+          const requiredNumericNames = ['selectionCount', 'concurrency', 'batchSize', 'jobTimeoutMinutes', 'bookCallTimeoutMinutes', 'fillRounds'];
+          const numericInputs = [...pane.querySelectorAll('.generation-settings input[type="number"]')].map((input) => {
+            const fieldEl = input.closest('.sh-field');
+            const hint = fieldEl?.querySelector('.sh-hint');
+            return {
+              name: input.getAttribute('name'),
+              inputWidth: Math.round(input.getBoundingClientRect().width * 100) / 100,
+              hintWidth: hint ? Math.round(hint.getBoundingClientRect().width * 100) / 100 : null,
+              hintMaxWidth: hint ? getComputedStyle(hint).maxWidth : null,
+            };
+          });
+          const subtitles = [...pane.querySelectorAll('.settings-subtitle')].map((el) => {
+            const rect = el.getBoundingClientRect();
+            const prev = el.previousElementSibling?.getBoundingClientRect();
+            const next = el.nextElementSibling?.getBoundingClientRect();
+            return {
+              text: el.textContent.trim(),
+              isFirst: el === el.parentElement.firstElementChild,
+              marginTop: parseFloat(getComputedStyle(el).marginTop),
+              gapAbove: prev ? Math.round((rect.top - prev.bottom) * 100) / 100 : null,
+              gapBelow: next ? Math.round((next.top - rect.bottom) * 100) / 100 : null,
+            };
+          });
+          const checkbox = pane.querySelector('.sh-check:not(.sh-check-group .sh-check)');
+          return {
+            fieldRight: Math.round(fieldRight * 100) / 100,
+            summaryRightDelta: Math.round((summary.getBoundingClientRect().right - fieldRight) * 100) / 100,
+            summaryWidth: Math.round(summary.getBoundingClientRect().width * 100) / 100,
+            bodyWidth: Math.round(body.getBoundingClientRect().width * 100) / 100,
+            checkboxRightDelta: checkbox ? Math.round((checkbox.getBoundingClientRect().right - fieldRight) * 100) / 100 : null,
+            requiredNumericNames,
+            numericInputs,
+            subtitles,
+          };
+        });
+
+        assert.ok(Math.abs(generation.summaryRightDelta) <= 1, `generation disclosure summary rightDelta=${generation.summaryRightDelta}px (width=${generation.summaryWidth}px)`);
+        assert.ok(generation.bodyWidth > 620, `generation disclosure body must remain unconstrained (got ${generation.bodyWidth}px)`);
+        if (generation.checkboxRightDelta !== null) {
+          assert.ok(Math.abs(generation.checkboxRightDelta) <= 1, `generation applySuggestions checkbox rightDelta=${generation.checkboxRightDelta}px`);
+        }
+        for (const name of generation.requiredNumericNames) {
+          assert.ok(generation.numericInputs.some((item) => item.name === name), `generation numeric input "${name}" is visible`);
+        }
+        for (const item of generation.numericInputs) {
+          assert.ok(item.inputWidth <= 225, `generation input "${item.name}" width=${item.inputWidth}px (expected <= 225px / 14rem)`);
+          assert.equal(item.hintMaxWidth, '576px', `generation "${item.name}" hint maxWidth=${item.hintMaxWidth}`);
+          assert.ok(item.hintWidth > 225 && item.hintWidth <= 577, `generation "${item.name}" hint width=${item.hintWidth}px should stay ~36rem`);
+        }
+        for (const sub of generation.subtitles) {
+          if (!sub.isFirst && sub.gapAbove !== null && sub.gapBelow !== null) {
+            assert.ok(sub.gapAbove > sub.gapBelow, `generation subtitle "${sub.text}" gapAbove (${sub.gapAbove}px) must exceed gapBelow (${sub.gapBelow}px)`);
+          }
+        }
+
+        // 3. Materials pane (AudioSettings): subtitles use h3 (weight 650), disclosure summaries align to 36rem,
+        //    provider grid inside disclosure stays wide, switches align to 36rem.
+        await show('materials');
+        const materials = await page.evaluate(() => {
+          const pane = document.querySelector('.settings-pane');
+          const audioSection = pane.querySelector('.audio-settings');
+          const refRight = audioSection.querySelector('.settings-section__lead').getBoundingClientRect().right;
+          const subtitles = [...pane.querySelectorAll('.settings-subtitle')].filter((el) => el.checkVisibility()).map((el) => ({
+            text: el.textContent.trim(),
+            tag: el.tagName,
+            weight: getComputedStyle(el).fontWeight,
+          }));
+          const summaries = [...audioSection.querySelectorAll('.settings-disclosure > .settings-disclosure__summary')].filter((el) => el.checkVisibility()).map((el) => ({
+            text: el.textContent.trim().slice(0, 24),
+            rightDelta: Math.round((el.getBoundingClientRect().right - refRight) * 100) / 100,
+          }));
+          const providerGrid = audioSection.querySelector('.sh-provider-grid');
+          const switches = [...audioSection.querySelectorAll('.sh-switch')].filter((el) => el.checkVisibility()).map((el) => ({
+            label: el.querySelector('.sh-check__label')?.textContent?.trim(),
+            rightDelta: Math.round((el.getBoundingClientRect().right - refRight) * 100) / 100,
+          }));
+          return {
+            subtitles,
+            summaries,
+            providerGridWidth: providerGrid ? Math.round(providerGrid.getBoundingClientRect().width * 100) / 100 : null,
+            switches,
+          };
+        });
+
+        assert.ok(materials.subtitles.length >= 3, `expected >= 3 audio subtitles, got ${materials.subtitles.length}`);
+        for (const sub of materials.subtitles) {
+          assert.equal(sub.weight, '650', `audio subtitle "${sub.text}" (${sub.tag}) weight=${sub.weight}, expected 650`);
+          assert.equal(sub.tag, 'H3', `audio subtitle "${sub.text}" tag=${sub.tag}, expected H3`);
+        }
+        for (const sum of materials.summaries) {
+          assert.ok(Math.abs(sum.rightDelta) <= 1, `materials summary "${sum.text}" rightDelta=${sum.rightDelta}px`);
+        }
+        assert.ok(materials.providerGridWidth > 620, `provider grid stays wide (${materials.providerGridWidth}px)`);
+        for (const sw of materials.switches) {
+          assert.ok(Math.abs(sw.rightDelta) <= 1, `materials switch "${sw.label}" rightDelta=${sw.rightDelta}px`);
+        }
+
+        // 4. Advanced pane (UsageSettings): usage subtitles use h3 (weight 650), switch aligns to 36rem.
+        await show('advanced');
+        const advanced = await page.evaluate(() => {
+          const pane = document.querySelector('.settings-pane');
+          const ref = pane.querySelector('.settings-section__lead') || pane.querySelector('.sh-field--md');
+          const refRight = ref.getBoundingClientRect().right;
+          const subtitles = [...pane.querySelectorAll('.settings-subtitle')].filter((el) => el.checkVisibility()).map((el) => ({
+            text: el.textContent.trim(),
+            tag: el.tagName,
+            weight: getComputedStyle(el).fontWeight,
+          }));
+          const switches = [...pane.querySelectorAll('.sh-switch')].filter((el) => el.checkVisibility()).map((el) => ({
+            label: el.querySelector('.sh-check__label')?.textContent?.trim(),
+            rightDelta: Math.round((el.getBoundingClientRect().right - refRight) * 100) / 100,
+          }));
+          return { subtitles, switches };
+        });
+
+        assert.ok(advanced.subtitles.length >= 4, `expected >= 4 usage report subtitles, got ${advanced.subtitles.length}`);
+        for (const sub of advanced.subtitles) {
+          assert.equal(sub.weight, '650', `usage subtitle "${sub.text}" (${sub.tag}) weight=${sub.weight}, expected 650`);
+          assert.equal(sub.tag, 'H3', `usage subtitle "${sub.text}" tag=${sub.tag}, expected H3`);
+        }
+        for (const sw of advanced.switches) {
+          assert.ok(Math.abs(sw.rightDelta) <= 1, `advanced switch "${sw.label}" rightDelta=${sw.rightDelta}px`);
+        }
+
+        assert.deepEqual(errors, []);
+      } finally { await context.close(); }
+    });
+  }
 });
