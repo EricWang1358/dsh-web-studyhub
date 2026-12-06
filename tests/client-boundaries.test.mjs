@@ -130,10 +130,14 @@ test('generated native modules resolve through classic chunk factories and share
   // #1753 (settings navigation consolidation) writes a category as position arguments — `category('appearance', 'common', …)` — instead of one object literal.
   const settingsPanes = (await readFile('ui/settings-groups.js', 'utf8')).match(/^  category\(/gm).length;
   // #1198 added the exam hub as a seventeenth deferred view (ui/workspace-views.jsx), the settings consolidation (#1753) kept one lazy pane per category,
-  // and #2007 decoupled native.jsx from DocumentViewer.jsx so 看原页 (pdf.js) now registers when DocumentViewer loads (alongside BookEditor/BookExport inside BookPage and MarkdownCodeEditor/DocumentViewer inside BlogNotes).
-  assert.equal(lazyLoads.length, 29 + settingsPanes, 'the seventeen views (notes, skeleton, workflows, graph, audio usage, reader, live class, tasks, guided study, statistics, mock exam, exam prep, exam coach, outline, review book, board, exam hub; the review-book editor and export load inside the review book, the note editor and reader load inside notes, and 看原页 loads inside DocumentViewer), the Select and Combobox popups (Base UI), the audio setup guide of the voice button, the depth and cost matrix in the more options of 创建题组 and the line of rough costs beside its presets (both ui/presets/PresetsFold.jsx), 知识点查缺 on the draft page (ui/coverage/PointGaps.jsx), the local PDF converter of 添加资料 and of the large-document card (ui/PdfConversion.jsx), the PDF conversion cards and history on 资料 (ui/PdfConvertJob.jsx, which in turn lazy-loads ui/PdfExternalConvertGuide.jsx), AI 重新分段… on a row of the 资料 page (ui/document-preview/reader/OutlineDialog.jsx), the post-answer learning loop panels (SimilarTry and RetellPanel), 找功能 (the sheet and its index, ui/finder/FinderSheet.jsx) and one pane per settings category');
-  // A lazily loaded view may declare its own (the review-book editor inside the review book): load until no new boundary appears.
+  // #2007 decoupled native.jsx from DocumentViewer.jsx so 看原页 (pdf.js) registers when DocumentViewer loads, and #2248 deferred the remaining six
+  // non-landing views (Settings, Generate, WrongBook, Sources, Draft, Review) so only the 23 deferred views, Base UI Select/Combobox popups, and Finder
+  // register React.lazy at boot (26 total), while all inner boundaries (settings panes, PresetsFold, PointGaps, PdfConversion/PdfConvertJob/OutlineDialog,
+  // SimilarTry/RetellPanel, audio setup guide, BookEditor/BookExport, MarkdownCodeEditor/DocumentViewer/看原页, PdfExternalConvertGuide) register on demand.
+  assert.equal(lazyLoads.length, 26, 'at boot only the 23 deferred views in ui/workspace-views.jsx, the Select and Combobox popups (Base UI), and 找功能 (ui/finder/FinderSheet.jsx) register React.lazy');
+  // A lazily loaded view may declare its own (settings panes, review-book editor, note editor, etc.): load until no new boundary appears.
   for (let loaded = 0; loaded < lazyLoads.length;) { const batch = lazyLoads.slice(loaded); loaded = lazyLoads.length; await Promise.all(batch.map(load => load())); }
+  assert.equal(lazyLoads.length, 41 + settingsPanes, 'every deferred view and nested React.lazy boundary (23 views + all inner panes/dialogs/panels + one pane per settings category) is discovered and materialized');
   // 看原页 asks pdf.js's wasm decoders, CMaps and fonts from its own lazily loaded chunks (assets/*.js); load each the way the peek does.
   const assetOutputs = Object.entries(result.metafile.outputs).filter(([, record]) => Object.keys(record.inputs).some(path => /document-preview[/]peek[/]assets[/]/.test(path)));
   assert.equal(assetOutputs.length, 7, 'jbig2, openjpeg, the standard fonts and the CMaps of four scripts');
@@ -242,6 +246,8 @@ test('generated native modules resolve through classic chunk factories and share
     ['ui/app/modals/LazyDialogs.jsx', module => {
       assert.equal(typeof module.CourseSettings, 'function');
       assert.equal(typeof module.AddSourceDialog, 'function');
+      assert.equal(typeof module.SourceReaderDialog, 'function');
+      assert.equal(typeof module.BookInlineRun, 'function');
       assert.equal(typeof module.Manage, 'function');
       assert.equal(typeof module.Tour, 'function');
       assert.equal(typeof module.ShortcutHelp, 'function');

@@ -5,12 +5,11 @@ import { lazyBoundary } from '../lazy-boundary.jsx';
 import { practiceArgs } from '../learning-navigation.js';
 import { appendFocus } from '../generate-form.js';
 import { useApp } from './app-context.js';
-import { useCompanionInlinePractice } from './modals/CompanionInlineRun.jsx';
-import SourceReaderDialog from './modals/SourceReaderDialog.jsx';
 
 const dialogShell = (getTitle, size = 'md', extra = {}) => function ModalLoading(props) {
+  const extraProps = typeof extra === 'function' ? extra(props) : extra;
   return (
-    <Dialog title={getTitle ? getTitle(props) : undefined} size={size} onClose={props.onClose} {...extra}>
+    <Dialog title={getTitle ? getTitle(props) : undefined} size={size} onClose={props.onClose} {...extraProps}>
       <LoadingState label={ui('正在打开…')} />
     </Dialog>
   );
@@ -32,11 +31,9 @@ const SourceListDialog = lazyDialog('SourceListDialog', { loading: null });
 const StartConfirmDialog = lazyDialog('StartConfirmDialog', { loading: null });
 const CompanionModal = lazyDialog('CompanionModal', { loading: dialogShell(({ modal }) => modal?.title || ui('交互伴学页'), 'full') });
 const CompanionBuildDialog = lazyDialog('CompanionBuildDialog', { loading: dialogShell(() => ui('交互伴学（生成跨学科伴学页 / 挂载伴学包）'), 'md') });
-
-function CompanionModalHost({ modal, onClose }) {
-  const inlinePractice = useCompanionInlinePractice();
-  return <CompanionModal modal={modal} onClose={onClose} inlinePractice={inlinePractice} />;
-}
+const SourceReaderDialog = lazyDialog('SourceReaderDialog', {
+  loading: dialogShell(({ modal }) => modal?.source?.title || ui('资料内容'), 'full', () => ({ className: 'source-preview', bodyLabel: ui('资料内容'), guardDrops: true })),
+});
 
 /* The app's dialogs, each in its own file. `modal` (library state) says which one is open; any other value is the reader. */
 const DIALOGS = {
@@ -45,7 +42,7 @@ const DIALOGS = {
     onOpenSource={(source) => app.set.setModal({ type: 'source', source, ...(modal.pickPages ? { pickPages: true } : {}), ...(modal.back ? { back: true } : {}) })} />,
   flag: ({ onClose, app }) => <FlagDialog run={app.session.run} onClose={onClose} onUpdated={(nextFlag) => app.session.patchRun?.((prev) => (prev?.card?.id === app.session.run?.card?.id ? { ...prev, card: { ...prev.card, flag: nextFlag || undefined } } : prev))} />,
   source: ({ modal, onClose }) => <SourceReaderDialog modal={modal} onClose={onClose} />,
-  companion: ({ modal, onClose }) => <CompanionModalHost modal={modal} onClose={onClose} />,
+  companion: ({ modal, onClose }) => <CompanionModal modal={modal} onClose={onClose} />,
   companionBuild: ({ modal, onClose }) => <CompanionBuildDialog key={modal.course || 'companionBuild'} modal={modal} onClose={onClose} />,
   voicePack: ({ modal, onClose }) => <VoicePackDialog key={modal.deckId || modal.course || 'voicePack'} modal={modal} onClose={onClose} />,
   focusIntake: ({ modal, onClose, app }) => (

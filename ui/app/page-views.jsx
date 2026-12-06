@@ -10,7 +10,7 @@ import { pageFlag } from '../pages.js';
 import { exportAppearance, importAppearance } from '../appearance-prefs.js';
 import { normalizeScienceSettings } from '../science-settings.js';
 import { parseDraft } from '../draft-editor.js';
-import { Skeleton, Workflows, Graph, AudioDashboard, BlogNotes, TaskConsole, GuidedStudy, Dashboard, Exam, ExamHub, ExamPrep, ExamCoach, CourseOutline, BookPage, Manage, AudioImport } from '../workspace-views.jsx';
+import { Skeleton, Workflows, Graph, AudioDashboard, BlogNotes, TaskConsole, GuidedStudy, Dashboard, Exam, ExamHub, ExamPrep, ExamCoach, CourseOutline, BookPage, Manage, AudioImport, WrongBook, Sources, Settings, Generate, Draft, Review } from '../workspace-views.jsx';
 import { useGuidedQuestion } from '../guided-study/use-guided-question.js';
 import { useGuidedBranch } from '../guided-study/use-guided-branch.js';
 import { practiceArgs } from '../learning-navigation.js';
@@ -20,19 +20,12 @@ import { hasOwnDeck } from '../study-map/home-plan.js';
 import { SampleBanner } from '../Welcome.jsx';
 import { firstRunLine } from '../first-run/line.js';
 import { useFirstDeck } from '../first-run/use-first-deck.js';
-import WrongBook from '../WrongBook.jsx';
 import { refKey } from '../wrongbook-model.js';
 import { RelatedTasks } from '../DailyPlan.jsx';
-import Sources from '../Sources.jsx';
 import { keepBook } from '../book/model.js';
 import { keepOutline } from '../outline/model.js';
 import HomeBookPlans from '../book/HomeBookPlans.jsx';
-import BookInlineRun from './modals/BookInlineRun.jsx';
-import Settings, { backupFileName } from '../Settings.jsx';
-import { restoredNotice } from '../settings/backup-name.js';
-import Generate from '../Generate.jsx';
-import Draft from '../Draft.jsx';
-import Review from '../Review.jsx';
+import { backupFileName, restoredNotice } from '../settings/backup-name.js';
 import { Button, PageHeader } from '../components/index.js';
 import { openAudioSettings } from '../audio-focus.js';
 import { openIndexBuilder } from '../index-focus.js';
@@ -52,7 +45,9 @@ import { practiseRound } from './practise-round.js';
 import { openCompanionTarget } from '../companions/companion-ref.js';
 import { requestGenerateCustom } from '../generate-custom-focus.js';
 
-const SourceForm = lazyBoundary(() => import('./modals/LazyDialogs.jsx'), { pick: (mod) => mod.SourceForm });
+const loadDialogs = () => import('./modals/LazyDialogs.jsx');
+const SourceForm = lazyBoundary(loadDialogs, { pick: (mod) => mod.SourceForm });
+const BookInlineRun = lazyBoundary(loadDialogs, { pick: (mod) => mod.BookInlineRun });
 
 /* One adapter per page: the registry (ui/pages.js) names the page, this file maps it to the component and says which of the app's
    state and verbs the component is given. A page owned by someone else keeps its props; the adapter is the only place that knows them. */

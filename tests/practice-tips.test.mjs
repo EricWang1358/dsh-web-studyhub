@@ -375,7 +375,7 @@ test('usePracticeTip suppresses tips during exam runs and active tours, and Revi
       export { PRACTICE_TIP, practiceTipSeen, forgetPracticeTipsVisit } from './ui/guidance/practice-tips.js';
       export { PAGE_VIEWS } from './ui/app/page-views.jsx';
       export { AppContext } from './ui/app/app-context.js';
-      export { default as Review } from './ui/Review.jsx';
+      export { Review } from './ui/workspace-views.jsx';
     `);
     ui.exports.forgetPracticeTipsVisit();
 
