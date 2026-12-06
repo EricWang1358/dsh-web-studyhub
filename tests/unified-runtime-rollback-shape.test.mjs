@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { AttemptSchema, RUNTIME_CONTRACT_VERSION, StepSchema } from '../lib/jobs/contract.js';
 import { durableFixture } from './fixtures/unified-runtime-durable.mjs';
 import { validateStoredJob as acceptedByRelease } from './fixtures/release-2.7.1/store.js';
 
@@ -40,4 +41,49 @@ test('a manifest written at any point of a Job is one the previous release reads
   for (const manifest of manifests) assert.doesNotThrow(() => acceptedByRelease(structuredClone(manifest)), JSON.stringify(manifest.requestIntents));
   // Only the requests with a side effect leave an intent: one changing nothing remote is simply asked again after a crash.
   assert.deepEqual(manifests.at(-1).requestIntents.map(intent => [intent.stepKey, intent.status]), [['step:1', 'completed'], ['step:2', 'pending']]);
+});
+
+test('vision lane, visionRoute, and vision call labels stay compatible with the v2.7.1 rollback shape and closed Step/Attempt schemas', async t => {
+  const seen = [];
+  const visionLabels = {
+    stage: 'vision',
+    assetId: 'doc-1:p4:fig-2',
+    visionTier: 'core',
+    page: 4,
+    imageCount: 1,
+    imageBytes: 8192,
+  };
+  const f = await durableFixture(t, async context => {
+    const step = context.gateway.step('vision:1', policy, {
+      model: 'vision',
+      visionRoute: 'vision-deep',
+      labels: visionLabels,
+    });
+    await step.run(() => step.observe({ boundary: 'host-attempt', kind: 'author', sideEffect: false }, async () => {
+      seen.push(await f.store.load());
+      return ok();
+    }));
+    return { refs: [], completeness: 'complete' };
+  });
+  const job = await f.port.submit('persist', {});
+  await f.port.wait(job.jobId);
+  const manifests = [...seen, await f.store.load()];
+  assert.equal(manifests.length, 2);
+  for (const manifest of manifests) {
+    assert.doesNotThrow(() => acceptedByRelease(structuredClone(manifest)), 'v2.7.1 validator must accept vision call metadata');
+  }
+  const [call] = manifests.at(-1).contract.calls;
+  assert.equal(call.visionRoute, 'vision-deep');
+  assert.equal(call.assetId, visionLabels.assetId);
+  assert.equal(call.visionTier, visionLabels.visionTier);
+  assert.equal(call.page, visionLabels.page);
+  assert.equal(call.imageCount, visionLabels.imageCount);
+  assert.equal(call.imageBytes, visionLabels.imageBytes);
+
+  // Contract version and closed Step/Attempt schemas remain unchanged.
+  assert.equal(RUNTIME_CONTRACT_VERSION, 2);
+  const [attempt] = manifests.at(-1).contract.runtime.attempts;
+  const [stepRecord] = manifests.at(-1).contract.runtime.steps;
+  assert.throws(() => AttemptSchema({ ...attempt, visionExtra: true }), /unknown metadata field/);
+  assert.throws(() => StepSchema({ ...stepRecord, visionExtra: true }), /unknown metadata field/);
 });
