@@ -2,7 +2,7 @@ import React, { useEffect, useMemo } from 'react';
 import { PageBoundary } from './page-boundary.jsx';
 import { useStudyBusy } from '../study-context.jsx';
 import { useDiagnostics } from '../diagnostics.js';
-import { currentStudyHubVersion, currentUpgradeMarker } from '../UpdateCenter.jsx';
+import { currentStudyHubVersion, currentUpgradeMarker } from '../update-watch.jsx';
 import { ui, uiFormat, setUiLanguage, errorMessage, getUiLanguage } from '../i18n.js';
 import { hasChatHost, hostWords } from '../host-copy.js';
 import { pageAvailable } from '../capabilities.js';

@@ -54,7 +54,7 @@ import { shellTitleOf, useTabTitle } from './app/shell-title.js';
 import { isActiveJob } from './job-visibility.js';
 import { practiseRound } from './app/practise-round.js';
 import AppSidebar from './app/AppSidebar.jsx';
-import { UpdateWatch } from './UpdateCenter.jsx';
+import { UpdateWatch } from './update-watch.jsx';
 import AppTopbar from './app/AppTopbar.jsx';
 import { TopbarReturnProvider } from './app/topbar-return.jsx';
 import AppModalHost, { readerOpen } from './app/AppModalHost.jsx';
