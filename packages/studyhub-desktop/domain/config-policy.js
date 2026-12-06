@@ -354,29 +354,22 @@ export function applyConfigPatch(current, patch) {
 /**
  * Return the safe UI-visible view of desktop config (never includes raw `apiKey`).
  * @param {DesktopConfig} config
- * @returns {{ mode: DesktopMode, openai: OpenAiConfigView, agy: AgyConfig, codex: CodexConfig }}
+ * @returns {{ mode: DesktopMode, openai: OpenAiConfigView, agy: AgyConfig, codex: CodexConfig, reasoningEffort: string }}
  */
 export function redactDesktopConfig(config) {
+  const { openai, agy, codex } = config;
   return {
     mode: config.mode,
     openai: {
-      providerId: config.openai.providerId,
-      baseUrl: config.openai.baseUrl,
-      model: config.openai.model,
-      hasKey: Boolean(config.openai.apiKey),
-      keyLast4: keyLast4(config.openai.apiKey),
+      providerId: openai.providerId,
+      baseUrl: openai.baseUrl,
+      model: openai.model,
+      hasKey: Boolean(openai.apiKey),
+      keyLast4: keyLast4(openai.apiKey),
     },
-    agy: {
-      executablePath: config.agy.executablePath,
-      model: config.agy.model,
-      effort: config.agy.effort,
-      prewarm: config.agy.prewarm,
-    },
-    codex: {
-      executablePath: config.codex.executablePath,
-      model: config.codex.model,
-      effort: config.codex.effort,
-    },
+    agy: { executablePath: agy.executablePath, model: agy.model, effort: agy.effort, prewarm: agy.prewarm },
+    codex: { executablePath: codex.executablePath, model: codex.model, effort: codex.effort },
+    reasoningEffort: trimText(config.reasoningEffort),
   };
 }
 
