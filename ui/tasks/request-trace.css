@@ -19,6 +19,18 @@
       background: var(--bg-surface);
       font-size: var(--fs-sm);
     }
+    .tc-trace__actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-1-5) var(--space-3);
+    }
+    .tc-trace__message {
+      flex: none;
+      margin: 0;
+      padding: var(--space-2) var(--space-4);
+      border-bottom: 1px solid var(--line-soft);
+    }
     .tc-trace__calls {
       display: flex;
       flex-wrap: wrap;

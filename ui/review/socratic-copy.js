@@ -1,4 +1,5 @@
 import { ui, uiFormat } from '../i18n.js';
+import { copyTextToClipboard } from '../clipboard.js';
 
 /** The little word over a tutor line that gave something away. A learner's line and a plain reply have none. */
 export function socraticTurnTag(turn) {
@@ -37,27 +38,6 @@ export function formatSocraticTranscriptCopy({ prompt = '', topic = '', state = 
   return [header.join('\n'), '', ...turns.map(turnLine), ...(result ? ['', result] : [])].join('\n').trim();
 }
 
-export async function copySocraticText(text) {
-  const payload = String(text || '');
-  if (!payload) return false;
-  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-    try {
-      await navigator.clipboard.writeText(payload);
-      return true;
-    } catch { /* fallback to textarea */ }
-  }
-  if (typeof document !== 'undefined') {
-    try {
-      const textarea = document.createElement('textarea');
-      textarea.value = payload;
-      textarea.style.position = 'fixed';
-      textarea.style.opacity = '0';
-      document.body.appendChild(textarea);
-      textarea.select();
-      const ok = document.execCommand('copy');
-      document.body.removeChild(textarea);
-      return Boolean(ok);
-    } catch { /* unavailable */ }
-  }
-  return false;
+export function copySocraticText(text) {
+  return copyTextToClipboard(text);
 }

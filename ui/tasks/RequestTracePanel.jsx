@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { ui, uiFormat } from '../i18n.js';
 import { Button, ErrorState, InlineMessage, LoadingState } from '../components/index.js';
 import { useApp } from '../app/app-context.js';
@@ -7,6 +7,7 @@ import { joinMeta } from '../format.js';
 import { formatExactTokens, totalTokens } from '../../lib/token-usage.js';
 import { compactCacheSummary } from '../token-usage.js';
 import { friendlyErrorMessage, useLiveEffect } from '../use-async.js';
+import { copyTextToClipboard } from '../clipboard.js';
 import traceCss from './request-trace.css';
 
 function wrapperNote(wrapperBoundary) {
@@ -23,7 +24,48 @@ export default function RequestTracePanel({ jobId, selectedCallId = null, callCo
   const [pickedId, setPickedId] = useState(selectedCallId);
   const [revealedByCall, setRevealedByCall] = useState({});
   const [notice, setNotice] = useState('');
+  const [actionError, setActionError] = useState('');
+  const [busyAction, setBusyAction] = useState(null);
   const [retryCount, setRetryCount] = useState(0);
+  const sessionRef = useRef({ mounted: true, jobId, token: 0 });
+  const prevJobRef = useRef({ jobId, archived });
+  const busyRef = useRef(null);
+  const pendingRevokesRef = useRef(new Map());
+
+  const isActiveSession = (targetJobId, token) => (
+    sessionRef.current.mounted
+    && sessionRef.current.jobId === targetJobId
+    && sessionRef.current.token === token
+  );
+
+  useEffect(() => {
+    const session = sessionRef.current;
+    const pendingRevokes = pendingRevokesRef.current;
+    session.mounted = true;
+    return () => {
+      session.mounted = false;
+      session.token += 1;
+      busyRef.current = null;
+      for (const [url, timer] of pendingRevokes.entries()) {
+        clearTimeout(timer);
+        URL.revokeObjectURL?.(url);
+      }
+      pendingRevokes.clear();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (prevJobRef.current.jobId === jobId && prevJobRef.current.archived === archived) return;
+    prevJobRef.current = { jobId, archived };
+    sessionRef.current.jobId = jobId;
+    sessionRef.current.token += 1;
+    busyRef.current = null;
+    setRevealedByCall({});
+    setNotice('');
+    setActionError('');
+    setBusyAction(null);
+    setPickedId(selectedCallId);
+  }, [jobId, archived, selectedCallId]);
 
   useEffect(() => {
     if (selectedCallId) setPickedId(selectedCallId);
@@ -76,9 +118,34 @@ export default function RequestTracePanel({ jobId, selectedCallId = null, callCo
   const revealedEntry = activeId ? revealedByCall[activeId] : null;
   const entry = revealedEntry || baseEntry;
 
-  const handleReveal = async (callId, action = 'reveal') => {
-    const res = await core.call('job.trace', { jobId, callId, revealSolutions: true, action });
-    const full = (res?.calls || []).find((c) => c.callId === callId);
+  const runAction = async (actionName, task) => {
+    if (busyRef.current) return undefined;
+    const activeJobId = jobId;
+    const token = sessionRef.current.token;
+    busyRef.current = actionName;
+    setBusyAction(actionName);
+    setActionError('');
+    setNotice('');
+    try {
+      return await task(activeJobId, token);
+    } catch (error) {
+      if (isActiveSession(activeJobId, token)) {
+        setNotice('');
+        setActionError(friendlyErrorMessage(error));
+      }
+      return undefined;
+    } finally {
+      if (isActiveSession(activeJobId, token) && busyRef.current === actionName) {
+        busyRef.current = null;
+        setBusyAction(null);
+      }
+    }
+  };
+
+  const revealCall = async (activeJobId, token, callId, action = 'reveal') => {
+    const res = await core.call('job.trace', { jobId: activeJobId, callId, revealSolutions: true, action });
+    if (!isActiveSession(activeJobId, token)) return null;
+    const full = (res?.calls || []).find((c) => c.callId === callId) || null;
     if (full) setRevealedByCall((prev) => ({ ...prev, [callId]: full }));
     if (res?.exposureReceipt) {
       setNotice(ui('已记录解法暴露：本批关联题目后续作答不再计入「未见独立通过」。'));
@@ -87,48 +154,66 @@ export default function RequestTracePanel({ jobId, selectedCallId = null, callCo
     return full;
   };
 
-  const handleCopy = async () => {
+  const handleReveal = (callId, action = 'reveal') => runAction('reveal', (activeJobId, token) => (
+    revealCall(activeJobId, token, callId, action)
+  ));
+
+  const handleCopy = () => runAction('copy', async (activeJobId, token) => {
     if (!entry) return;
     let current = entry;
     if (entry.containsSolution && entry.redacted) {
-      current = await handleReveal(entry.callId, 'copy');
+      current = await revealCall(activeJobId, token, entry.callId, 'copy');
+      if (!isActiveSession(activeJobId, token)) return;
     }
     if (!current || current.redacted || !current.retained) return;
     const text = `[SYSTEM]\n${current.system || ''}\n\n[PROMPT]\n${current.prompt || ''}`;
-    try {
-      await navigator.clipboard?.writeText(text);
+    const copied = await copyTextToClipboard(text);
+    if (!isActiveSession(activeJobId, token)) return;
+    if (copied) {
       setNotice(ui('已复制当前阶段的实际请求文本。'));
-    } catch {
-      setNotice(ui('浏览器未允许剪贴板写入，请在下方直接选中文本复制。'));
-    }
-  };
-
-  const handleExport = async (includeSolutions) => {
-    const exported = await core.call('job.trace.export', { jobId, includeSolutions });
-    if (exported?.exposureReceipt) {
-      setNotice(ui('已导出完整轨迹并记录解法暴露。'));
-      core.refresh?.();
     } else {
-      setNotice(ui('已导出脱敏请求轨迹（未暴露答案蓝图）。'));
+      setActionError(ui('浏览器未允许剪贴板写入，请在下方直接选中文本复制。'));
     }
-    if (typeof Blob !== 'undefined' && typeof URL !== 'undefined' && typeof document !== 'undefined') {
+  });
+
+  const handleExport = (includeSolutions) => runAction(includeSolutions ? 'export-full' : 'export-safe', async (activeJobId, token) => {
+    const exported = await core.call('job.trace.export', { jobId: activeJobId, includeSolutions });
+    if (!isActiveSession(activeJobId, token)) return;
+    if (exported?.exposureReceipt) core.refresh?.();
+    if (typeof Blob !== 'undefined' && typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function' && typeof document !== 'undefined') {
       const blob = new Blob([JSON.stringify(exported, null, 2)], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `studyhub-trace-${jobId}${includeSolutions ? '-full' : '-redacted'}.json`;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      try {
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `studyhub-trace-${activeJobId}${includeSolutions ? '-full' : '-redacted'}.json`;
+        if (typeof link?.click === 'function') link.click();
+      } finally {
+        const pendingRevokes = pendingRevokesRef.current;
+        const timer = setTimeout(() => {
+          pendingRevokes.delete(url);
+          URL.revokeObjectURL?.(url);
+        }, 1000);
+        timer?.unref?.();
+        pendingRevokes.set(url, timer);
+      }
     }
-  };
+    setNotice(exported?.exposureReceipt
+      ? ui('已导出完整轨迹并记录解法暴露。')
+      : ui('已导出脱敏请求轨迹（未暴露答案蓝图）。'));
+  });
 
-  const handleDelete = async () => {
-    await core.call('job.trace.delete', { jobId });
+  const handleDelete = () => runAction('delete', async (activeJobId, token) => {
+    await core.call('job.trace.delete', { jobId: activeJobId });
+    if (!isActiveSession(activeJobId, token)) return;
     setRevealedByCall({});
-    const refreshed = await core.call('job.trace', { jobId, revealSolutions: false });
-    setState({ jobId, phase: 'ready', trace: refreshed, error: '' });
+    const refreshed = await core.call('job.trace', { jobId: activeJobId, revealSolutions: false });
+    if (!isActiveSession(activeJobId, token)) return;
+    setState({ jobId: activeJobId, phase: 'ready', trace: refreshed, error: '' });
     setNotice(ui('已清理内存中的请求全文（已产生的解法暴露记录保留不变）。'));
-  };
+  });
+
+  const isBusy = Boolean(busyAction);
 
   return (
     <div className="tc-trace" data-request-trace>
@@ -137,14 +222,15 @@ export default function RequestTracePanel({ jobId, selectedCallId = null, callCo
           activeState.trace?.requirementsVersion ? uiFormat('规格 {0}', [activeState.trace.requirementsVersion]) : '',
           ui('仅保留在当前进程内存，可随时清理'),
         ])}</span>
-        <div>
-          <Button variant="link" size="sm" data-export-trace-safe onClick={() => handleExport(false)}>{ui('导出脱敏 JSON')}</Button>
-          <Button variant="link" size="sm" data-export-trace-full onClick={() => handleExport(true)}>{ui('导出完整 JSON（记录暴露）')}</Button>
-          <Button variant="link" size="sm" data-delete-trace onClick={handleDelete}>{ui('清理请求轨迹')}</Button>
+        <div className="tc-trace__actions">
+          <Button variant="link" size="sm" data-export-trace-safe disabled={isBusy} busy={busyAction === 'export-safe'} onClick={() => handleExport(false)}>{ui('导出脱敏 JSON')}</Button>
+          <Button variant="link" size="sm" data-export-trace-full disabled={isBusy} busy={busyAction === 'export-full'} onClick={() => handleExport(true)}>{ui('导出完整 JSON（记录暴露）')}</Button>
+          <Button variant="link" size="sm" data-delete-trace disabled={isBusy} busy={busyAction === 'delete'} onClick={handleDelete}>{ui('清理请求轨迹')}</Button>
         </div>
       </div>
 
-      {notice && <InlineMessage tone="info">{notice}</InlineMessage>}
+      {actionError && <InlineMessage tone="error" className="tc-trace__message" data-trace-error>{actionError}</InlineMessage>}
+      {notice && <InlineMessage tone="info" className="tc-trace__message" data-trace-notice>{notice}</InlineMessage>}
 
       {!calls.length ? (
         <p className="tc-empty">
@@ -197,7 +283,7 @@ export default function RequestTracePanel({ jobId, selectedCallId = null, callCo
                     {ui('展开、复制或导出此阶段内容后，StudyHub 会记录一次不可撤销的解法暴露，本批关联题目后续作答将标为辅助/暴露，不再计入「未见独立通过」。')}
                   </p>
                   <div>
-                    <Button variant="secondary" size="sm" data-reveal-solution-trace onClick={() => handleReveal(entry.callId, 'reveal')}>
+                    <Button variant="secondary" size="sm" data-reveal-solution-trace disabled={isBusy} busy={busyAction === 'reveal'} onClick={() => handleReveal(entry.callId, 'reveal')}>
                       {ui('我已知晓，记录暴露并展开全文')}
                     </Button>
                   </div>
@@ -207,7 +293,7 @@ export default function RequestTracePanel({ jobId, selectedCallId = null, callCo
                   <div className="tc-trace__block">
                     <div className="tc-trace__bar">
                       <span className="tc-trace__label">{uiFormat('System 指令（{0} 字符）', [entry.systemChars || 0])}</span>
-                      <Button variant="link" size="sm" data-copy-trace onClick={handleCopy}>{ui('复制当前请求')}</Button>
+                      <Button variant="link" size="sm" data-copy-trace disabled={isBusy} busy={busyAction === 'copy'} onClick={handleCopy}>{ui('复制当前请求')}</Button>
                     </div>
                     <pre className="tc-trace__code" data-trace-system>{entry.system}</pre>
                   </div>
