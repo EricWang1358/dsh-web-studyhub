@@ -195,9 +195,9 @@ node packages/studyhub-tui/bin/studyhub-tui.mjs --root /path/to/.dsh-study
   3. `F` 文件夹筛选、`m` 移至文件夹、`e` 重命名资料、`c` 修改所属课程、`Space` 多选批量操作、`M` MinerU 扫描件/长 PDF 规划（`1`/`2` 切换规划与历史；若启用可选云端路线，确认页按 `a` 确认上传、历史页按 `l` 将失败任务改用本机解析）、`R` 重读清单、`x` 导出资料目录。
 - **最常用操作（阅读器内）**：
   1. `[` / `]` 翻页、`g` 跳页、`/` 页内搜索、`O` 目录大纲、`B` 书签与批注（`R` 标记重读）、`H` 标记高亮段落。
-  2. `a` 对当前页向 AI 提问（问答页按 `s` 存笔记、`f` 存闪卡）；`t` 双语翻译当前页；`G` 术语译文表。
-  3. `Q` 从当前页出题、`p` 练习本页关联题；随时按全局 `r` 回到正在做的题目！
-- **易误按键**：资料列表页重命名已改为 **`e`**（保留 `r` 用于回到题目）；阅读器内出题已改为 **`Q`**（保留 `q` 用于全局退出）；列表页 `c` 改资料所属课程、`a` 归档。
+  2. `a` 对当前页向 AI 提问（问答子视图 `ask-view` 按 `s` 存笔记、`f` 存闪卡、`Esc` / `Backspace` 返回阅读主视图 `read`）；`t` 双语翻译当前页（译文子视图 `translate-view` 按 `L` 切目标语言、`R` 重译、`Esc` / `Backspace` 返回阅读主视图 `read`）；`G` 术语译文表。
+  3. `Q` 从当前页出题、`p` 练习本页关联题；阅读主视图（`read`）按 `Esc` / `Backspace` 关闭阅读器；随时按全局 `r` 回到正在做的题目！
+- **易误按键**：资料列表页重命名已改为 **`e`**（保留 `r` 用于回到题目）；阅读器内出题已改为 **`Q`**（保留 `q` 用于全局退出）；列表页 `c` 改资料所属课程、`a` 归档。阅读器所有已处理按键均返回 `true` 执行单次消费，且纯字符快捷键以 `!ctrl && !meta` 守卫（例如在 `ask-view` 中按 `Ctrl+F` 不会误触 `f` 存闪卡）；`ask-view` 与 `translate-view` 会屏蔽 `/` 及非保留全局离页键（`1-9`、`0`、`n`、`b`、`t`、`a`、`,`、`[`、`]`、`Backspace`），同时保留系统全局键（`r`、`q`、`?`、`Ctrl+K`）。
 
 ### 4.4 `3` 创建题组与草稿（Generate / DraftEditor）
 - **干什么**：从资料勾选范围生成新题组，并在发布前逐题审核、查重、修复与编辑草稿。
@@ -220,7 +220,7 @@ node packages/studyhub-tui/bin/studyhub-tui.mjs --root /path/to/.dsh-study
 - **最常用操作**：
   1. 组卷页：`1`/`2`/`3` 选考试模式、`c` 题数、`t` 时长、`k` 题型、`Enter` 开考、`R` 恢复未完成考试、`x` 导出历史报告。
   2. 考场中：`1-9` 选题、`f` 标旗、`n`/`p`/`Tab` 切题、案例卷按 `s` 切换材料与 `H` 标亮段落、`Ctrl+S` 交卷。
-- **易误按键**：考场内数字键 `1-9` 与 `n`/`a` 用于答题，且 `b` 等全局跳转字母已被屏蔽，不会误跳页面；按 `Esc` 返回组卷页，按 `q` 会弹出退出确认框保护当前考试。
+- **易误按键**：考场内（笔试 / 案例 / 口试）通过单一事实源 `GLOBAL_PAGE_LEAVE_KEYS` 统一屏蔽全部非保留全局离页键（`1-9`、`0`、`n`、`b`、`t`、`a`、`,`、`[`、`]`、`Backspace`），`1-9`、`n`、`a` 等操作不会误跳离当前考试，同时保留系统全局键（`r`、`q`、`?`、`Ctrl+K`）；按 `Esc` 返回组卷页，按 `q`（或 `Ctrl+C`）会弹出退出确认框保护当前考试。
 
 ### 4.7 `6` 学习统计（Dashboard）
 - **干什么**：12 周学习热力图、掌握度分布、课程/薄弱点排行与 7 天复习预测。
@@ -232,7 +232,7 @@ node packages/studyhub-tui/bin/studyhub-tui.mjs --root /path/to/.dsh-study
 - **最常用操作**：
   1. `Tab` 在目录和正文间切换；`/` 筛选目录；`p` 练 5 题；`T` 费曼复述当前知识点；`M` 生成章节模拟卷。
   2. `e` 编辑或回退段落；`H` 版本历史；`E` AI 深入讲解/补充段落；`B` 审阅 AI 补充块；`P` 书内精选问答；`w` 期末一周冲刺。
-  3. `R` 改名节点、`[`/`]` 同级移动、`D` 删除节点（内容保留在未归位）、`U` 归位未归位段落、`x` 导出 Markdown。
+  3. `R` 改名节点、`[`/`]` 同级移动、`D` 删除节点（内容保留在未归位）、`U` 归位未归位段落、`g` 生成/重建总纲（处于 `rebuild-pending` 待确认重组状态时，除 `a` 应用 / `u` 撤销与基础键外，仍保留 `/` 筛选目录大纲）、`x` 导出 Markdown。
 - **易误按键**：`[`/`]` 在本页调整目录节点顺序；刷新请用 `Ctrl+R`。
 
 ### 4.9 `8` 知识骨架（Skeleton）
@@ -289,7 +289,7 @@ node packages/studyhub-tui/bin/studyhub-tui.mjs --root /path/to/.dsh-study
 
 | 前缀 | 搜索范围 | 效果 |
 | --- | --- | --- |
-| `/` | 斜杠命令 | `/due`（今日到期复习）、`/guide`（打开本教程）、`/assistant`（打开常驻 AI 助手）、`/guided`（打开统一带学/复述）、`/theme`（6 套主题含护眼 `warm-amber`/`soft-sage`）、`/density`（紧凑/宽松密度切换）、`/proactive`（主动 AI 提示总开关）、`/pin`（收藏/取消当前页快捷书签，最多 5 项）、`/terminal`（终端 OSC 52/8/2/9 与 mux 能力诊断）、`/lang`（中英切换）、`/ascii`（ASCII 纯字符开关）、`/math`（公式渲染开关）、`/compact`（紧凑模式）、`/hints`（底栏开关）、`/recover`（恢复中断任务）、`/model`（模型设置）、`/sample`（示例课程）、`/inbox`（收件箱）、`/voicepack`（语音包）、`/course`（切换课程）、`/import`（导入资料）、`/sidebar`（折叠/展开侧栏）、`/help`（快捷键帮助）、`/back`（返回上一页）、`/refresh`（刷新）、`/quit`（退出），以及全部 16 页直达命令（`/library` `/sources` `/generate` `/wrongbook` `/exam` `/dashboard` `/book` `/skeleton` `/coach` `/prep` `/notes` `/board` `/tasks` `/audio` `/settings` `/review`）；直接输入中文自然语言指令也可一键路由执行 |
+| `/` | 斜杠命令 | `/due`（今日到期复习）、`/guide`（打开本教程）、`/assistant`（打开常驻 AI 助手）、`/guided`（打开统一带学/复述）、`/theme`（6 套主题含护眼 `warm-amber`/`soft-sage`）、`/density`（紧凑/宽松密度切换）、`/proactive`（主动 AI 提示总开关）、`/pin`（收藏/取消当前页快捷书签，最多 5 项）、`/terminal`（终端 OSC 52/8/2/9 与 mux 能力诊断）、`/lang`（中英切换）、`/ascii`（ASCII 纯字符开关）、`/math`（公式渲染开关）、`/compact`（紧凑模式）、`/hints`（底栏开关）、`/recover`（恢复中断任务）、`/model`（配置模型：`agy` / `codex` / OpenAI，中英文标签与搜索关键词均支持 `codex`）、`/sample`（示例课程）、`/inbox`（收件箱）、`/voicepack`（语音包）、`/course`（切换课程）、`/import`（导入资料）、`/sidebar`（折叠/展开侧栏）、`/help`（快捷键帮助）、`/back`（返回上一页）、`/refresh`（刷新）、`/quit`（退出），以及全部 16 页直达命令（`/library` `/sources` `/generate` `/wrongbook` `/exam` `/dashboard` `/book` `/skeleton` `/coach` `/prep` `/notes` `/board` `/tasks` `/audio` `/settings` `/review`）；直接输入中文自然语言指令也可一键路由执行 |
 | `#` | 全文搜题 | 输入至少 2 个字实时搜索题库，按 `Enter` 直达该题练习 |
 | `?` | 全文搜原文 | 搜索已导入资料正文片段，按 `Enter` 直接用阅读器跳到对应页 |
 | `@` | 切换课程 | 快速筛选并切换全局当前课程焦点 |

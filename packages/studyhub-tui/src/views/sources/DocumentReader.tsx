@@ -35,6 +35,7 @@ import {
   renderTranslateConfirmMessage,
 } from './ReaderAuxPanels.js';
 import { ReaderOverlays } from './ReaderOverlays.js';
+import { dispatchDocumentReaderKey, getDocumentReaderClaimedKeys } from './document-reader-keys.js';
 
 export { extractPageAnchorSlice };
 
@@ -492,16 +493,7 @@ export const DocumentReader = memo(function DocumentReader({
   const isTyping = subMode === 'jump' || subMode === 'search' || subMode === 'ask-input';
   const drawerOpen = subMode === 'outline' || subMode === 'notes' || subMode === 'mark' || subMode === 'glossary';
   const readerInputActive = isActive && !drawerOpen && !pendingTranslateConfirm;
-  const claimedKeys = useMemo(
-    () =>
-      subMode === 'ask-view'
-        ? ['s', 'f', 'backspace']
-        : subMode === 'translate-view'
-          ? ['L', 'R', 'backspace']
-          : ['[', ']', '/', 'g', 'G', 'm', 'M', 'a', 't', 'Q', 'p', 'O', 'B', 'H', 'backspace'],
-    [subMode],
-  );
-  useClaimKeys(claimedKeys, readerInputActive && !isTyping);
+  useClaimKeys(getDocumentReaderClaimedKeys(subMode), readerInputActive && !isTyping);
   useInputCapture(isActive && (isTyping || drawerOpen || Boolean(pendingTranslateConfirm)));
 
   const hints: KeyHint[] = useMemo(
@@ -518,10 +510,15 @@ export const DocumentReader = memo(function DocumentReader({
   useFooterHints(hints, readerInputActive);
 
   useInput(
-    (input, key) => {
-      if (isTyping || drawerOpen || pendingTranslateConfirm) return;
-      if (key.escape || (subMode === 'read' && key.backspace)) {
-        if (subMode !== 'read') {
+    (input, key) =>
+      dispatchDocumentReaderKey(input, key, {
+        subMode,
+        isTyping,
+        drawerOpen,
+        pendingTranslateConfirm: Boolean(pendingTranslateConfirm),
+        aiBusy,
+        translateBusy: translateBusy || translateInFlightRef.current,
+        onExitSubMode: () => {
           cancelActiveTranslation();
           resetAskState(true);
           finishTranslation();
@@ -529,82 +526,59 @@ export const DocumentReader = memo(function DocumentReader({
           setTranslateMeta(null);
           setTranslateBusy(false);
           setSubMode('read');
-        } else {
+        },
+        onCloseReader: () => {
           flushPendingPersist();
           cancelActiveTranslation();
           resetAskState(false);
           resetTranslation();
           onClose();
-        }
-        return true;
-      }
-      if (subMode === 'ask-view') {
-        if (input === 's' && !aiBusy) {
-          void handleSaveAskToNote();
-        } else if (input === 'f' && !aiBusy) {
-          void handleSaveAskToCard();
-        }
-        return;
-      }
-      if (subMode === 'translate-view') {
-        if (input === 'L' && !translateBusy && !translateInFlightRef.current) {
-          const nextTarget: 'zh' | 'en' = translateTarget === 'zh' ? 'en' : 'zh';
-          void openTranslatePage(nextTarget, false);
-        } else if (input === 'R' && !translateBusy && !translateInFlightRef.current) {
-          void openTranslatePage(translateTarget, true);
-        }
-        return;
-      }
-      if (subMode !== 'read') return;
-
-      if (input === '[') {
-        stepPage(-1);
-      } else if (input === ']') {
-        stepPage(1);
-      } else if (input === 'g') {
-        setJumpInput(String(currentPage));
-        setSubMode('jump');
-      } else if (input === '/') {
-        setSearchInput(activeSearch);
-        setSubMode('search');
-      } else if (input === 'm') {
-        setPreferences({ mathUnicode: !mathUnicode });
-      } else if (input === 'M') {
-        if (currentChapter) {
-          void toggleChapterRead(currentChapter);
-        } else {
-          notify(t(lang, '当前页暂无可标记的章节', 'No chapter available to mark on this page'), 'info');
-        }
-      } else if (input === 'a') {
-        setAskQuestion('');
-        setSavedCard(false);
-        setSubMode('ask-input');
-      } else if (input === 't') {
-        void openTranslatePage(translateTarget, false);
-      } else if (input === 'G') {
-        setSubMode('glossary');
-      } else if (input === 'O') {
-        setSubMode('outline');
-      } else if (input === 'B') {
-        setSubMode('notes');
-      } else if (input === 'H') {
-        if (!pageData || !pageData.sourceId) {
-          notify(t(lang, '当前页内容尚未加载完成', 'Page content not loaded yet'), 'info');
-        } else {
-          setSubMode('mark');
-        }
-      } else if (input === 'Q') {
-        const sid = pageData?.sourceId || sourceId;
-        if (sid) {
-          navigate('generate', {
-            sourceIds: [sid],
-            ...(initialCourse ? { course: initialCourse } : {}),
-          });
-        }
-      } else if (input === 'p') {
-        void handlePracticeLinkedCards();
-      }
-    },
+        },
+        onSaveAskToNote: () => void handleSaveAskToNote(),
+        onSaveAskToCard: () => void handleSaveAskToCard(),
+        onToggleTranslateTarget: () => void openTranslatePage(translateTarget === 'zh' ? 'en' : 'zh', false),
+        onRetranslate: () => void openTranslatePage(translateTarget, true),
+        onStepPage: stepPage,
+        onOpenJump: () => {
+          setJumpInput(String(currentPage));
+          setSubMode('jump');
+        },
+        onOpenSearch: () => {
+          setSearchInput(activeSearch);
+          setSubMode('search');
+        },
+        onToggleMath: () => setPreferences({ mathUnicode: !mathUnicode }),
+        onToggleChapterRead: () => {
+          if (currentChapter) void toggleChapterRead(currentChapter);
+          else notify(t(lang, '当前页暂无可标记的章节', 'No chapter available to mark on this page'), 'info');
+        },
+        onOpenAskInput: () => {
+          setAskQuestion('');
+          setSavedCard(false);
+          setSubMode('ask-input');
+        },
+        onOpenTranslate: () => void openTranslatePage(translateTarget, false),
+        onOpenGlossary: () => setSubMode('glossary'),
+        onOpenOutline: () => setSubMode('outline'),
+        onOpenNotes: () => setSubMode('notes'),
+        onOpenMark: () => {
+          if (!pageData || !pageData.sourceId) {
+            notify(t(lang, '当前页内容尚未加载完成', 'Page content not loaded yet'), 'info');
+          } else {
+            setSubMode('mark');
+          }
+        },
+        onOpenGenerate: () => {
+          const sid = pageData?.sourceId || sourceId;
+          if (sid) {
+            navigate('generate', {
+              sourceIds: [sid],
+              ...(initialCourse ? { course: initialCourse } : {}),
+            });
+          }
+        },
+        onPracticeLinkedCards: () => void handlePracticeLinkedCards(),
+      }),
     { isActive: readerInputActive },
   );
 
