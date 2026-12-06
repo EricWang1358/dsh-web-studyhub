@@ -15,6 +15,7 @@ import { AppShell } from './shell/AppShell.js';
 import { createDefaultShellActions, type ShellActions } from './shell/actions.js';
 import { loadTuiUsage, type TuiUsageData } from './host/tui-usage.js';
 import { formatRuntimeError } from './runtime-errors.js';
+import { notifyConfigProblemOnce } from './shell/data.js';
 export { RootErrorBoundary, StartupFailureBanner } from './RootErrorBoundary.js';
 
 // Lazy-load all views & voice pack modal for fast cold start, tiny App.mjs (~51 KB), and lower idle RSS.
@@ -181,6 +182,7 @@ export function StudyHubTuiApp({
   const lastSnapshotFingerprintRef = useRef<string | null>(null);
   const lastBindingJsonRef = useRef<string | null>(null);
   const lastConfigJsonRef = useRef<string | null>(null);
+  const lastConfigProblemKeyRef = useRef<string | null>(null);
 
   const syncFromHost = useCallback(
     async (silent = false): Promise<void> => {
@@ -219,6 +221,9 @@ export function StudyHubTuiApp({
                 store.setDesktopConfig(res.config);
               }
             }
+            lastConfigProblemKeyRef.current = notifyConfigProblemOnce(
+              res.config, res.binding, lastConfigProblemKeyRef.current, store.preferences.language, store.notify,
+            );
             if (store.lastError !== res.error) {
               store.setLastError(res.error);
             }

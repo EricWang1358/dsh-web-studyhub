@@ -8,7 +8,7 @@ import { Spinner } from '../components/Badge.js';
 import { useClaimedKeys } from '../components/focus.js';
 import { ClickableBox } from '../components/mouse.js';
 import { formatReturnHintLabel } from '../state/practice-stack.js';
-import { currentCourse, dueToday, modelInfo, pageIcon, runningJobs, unreadInboxCount } from './data.js';
+import { currentCourse, dueToday, pageIcon, runningJobs, topBarModelStatus, unreadInboxCount } from './data.js';
 import { formatGlobalKeyHint } from './global-keymap.js';
 
 export interface TopBarProps {
@@ -22,13 +22,6 @@ interface Segment {
   width: number;
   node: React.ReactNode;
 }
-
-const ASCII_MODEL_ICON: Record<string, string> = {
-  agy: '*',
-  codex: '>',
-  openai: '@',
-  unknown: 'o',
-};
 
 /** 1-line responsive status bar. Segments are dropped by priority until they fit. */
 export const TopBar = memo(function TopBar({ width }: TopBarProps) {
@@ -50,18 +43,17 @@ export const TopBar = memo(function TopBar({ width }: TopBarProps) {
   const due = dueToday(snapshot, course);
   const jobs = runningJobs(snapshot);
   const unread = unreadInboxCount(snapshot);
-  const model = modelInfo(cfg, binding, snapshot);
+  const modelStatus = topBarModelStatus(cfg, binding, snapshot, lang, asciiMode);
 
   const ell = asciiMode ? '...' : '…';
-  const sep = asciiMode ? ' - ' : ' · ';
-  const mIcon = asciiMode ? (ASCII_MODEL_ICON[model.mode] ?? 'o') : model.icon;
+  const mIcon = modelStatus.icon;
   const pIcon = meta ? pageIcon(meta.id, asciiMode, meta.icon) : '';
 
   const brand = asciiMode ? ' [SH] StudyHub ' : ' ▙▟ StudyHub ';
   const brandShort = asciiMode ? ' [SH] ' : ' ▙▟ ';
   const pageLabel = meta ? ` ${pIcon} ${t(lang, meta.labelZh, meta.labelEn)} ` : '';
   const rawCourse = course ?? t(lang, '全部课程', 'All courses');
-  const rawModel = `${mIcon} ${model.provider}${model.model ? `${sep}${model.model}` : ''}`;
+  const rawModel = modelStatus.rawText;
   const inboxHint = formatGlobalKeyHint('inbox', lang, asciiMode);
   const courseHint = formatGlobalKeyHint('course-picker', lang, asciiMode);
   const helpHint = formatGlobalKeyHint('help', lang, asciiMode);
@@ -267,15 +259,17 @@ export const TopBar = memo(function TopBar({ width }: TopBarProps) {
             <Text> </Text>
             <Text backgroundColor={theme.surface}>
               <Text>{' '}</Text>
-              {modelLabel.startsWith(`${mIcon} `) ? (
+              {modelStatus.isConfigProblem ? (
+                <Text color={theme.warning} bold>{`${modelLabel} `}</Text>
+              ) : modelLabel.startsWith(`${mIcon} `) ? (
                 <>
-                  <Text color={model.ready ? theme.success : theme.warning} bold>
+                  <Text color={modelStatus.ready ? theme.success : theme.warning} bold>
                     {mIcon}
                   </Text>
-                  <Text color={model.ready ? theme.text : theme.muted}>{`${modelLabel.slice(mIcon.length)} `}</Text>
+                  <Text color={modelStatus.ready ? theme.text : theme.muted}>{`${modelLabel.slice(mIcon.length)} `}</Text>
                 </>
               ) : (
-                <Text color={model.ready ? theme.success : theme.warning}>{`${modelLabel} `}</Text>
+                <Text color={modelStatus.ready ? theme.success : theme.warning}>{`${modelLabel} `}</Text>
               )}
             </Text>
           </Text>
