@@ -234,14 +234,14 @@ describe('Issue #2394: TUI GeneratePathModal -> GenerateView Web/Desktop parity'
     assert.equal(steps[2].count, 5);
     assert.deepEqual(steps[2].sourceIds, docB.sourceIds, 'step-3 sourceIds must contain ONLY Doc B pages');
 
-    // mergePathRefinement preserves exact sourceIds across reordering, count refinement, and unreferenced steps
+    // mergePathRefinement preserves exact sourceIds across reordering, count refinement (including 21..30), and unreferenced steps
     const refined = mergePathRefinement(steps, {
       source: 'model',
       steps: [
         {
           id: 'step-3',
           title: 'Quick Warmup (Doc B)',
-          count: 7,
+          count: 12,
           focus: 'Start with concise Doc B overview',
           // Malicious/unexpected field from model must NOT overwrite base.sourceIds
           sourceIds: ['tampered-id'],
@@ -249,25 +249,40 @@ describe('Issue #2394: TUI GeneratePathModal -> GenerateView Web/Desktop parity'
         {
           id: 'step-1',
           title: 'Core Algorithms (Doc A 1-20)',
-          count: 12,
+          count: 25,
           focus: 'Shortest paths & greedy proofs',
+        },
+        {
+          id: 'step-2',
+          title: 'Extended Graphs (Doc A 21-25)',
+          count: 45,
         },
       ],
     });
     assert.equal(refined.length, 3);
     assert.equal(refined[0].id, 'step-3');
     assert.equal(refined[0].order, 1);
-    assert.equal(refined[0].count, 7);
+    assert.equal(refined[0].count, 12);
     assert.deepEqual(refined[0].sourceIds, docB.sourceIds, 'refined step-3 must preserve original Doc B sourceIds');
 
     assert.equal(refined[1].id, 'step-1');
     assert.equal(refined[1].order, 2);
-    assert.equal(refined[1].count, 12);
+    assert.equal(refined[1].count, 25, 'AI-refined count in 21..30 (25) must be preserved, not clamped to 20');
     assert.deepEqual(refined[1].sourceIds, docA.sourceIds.slice(0, 20), 'refined step-1 must preserve Doc A p.1-20 sourceIds');
 
     assert.equal(refined[2].id, 'step-2');
     assert.equal(refined[2].order, 3);
-    assert.deepEqual(refined[2].sourceIds, docA.sourceIds.slice(20, 25), 'unreferenced step-2 must preserve sourceIds');
+    assert.equal(refined[2].count, 30, 'AI-refined count > 30 must clamp to MAX_REFINED_STEP_COUNT = 30');
+    assert.deepEqual(refined[2].sourceIds, docA.sourceIds.slice(20, 25), 'refined step-2 must preserve sourceIds');
+
+    // Unreferenced step retains its original sourceIds and count
+    const partialRefined = mergePathRefinement(steps, {
+      source: 'model',
+      steps: [{ id: 'step-1', count: 24 }],
+    });
+    assert.equal(partialRefined[0].count, 24);
+    assert.deepEqual(partialRefined[1].sourceIds, docA.sourceIds.slice(20, 25), 'unreferenced step-2 must preserve sourceIds');
+    assert.deepEqual(partialRefined[2].sourceIds, docB.sourceIds, 'unreferenced step-3 must preserve sourceIds');
 
     // Pure GenerateView helpers: resolveEffectiveSourceIds & resolveTargetCountSelection
     assert.deepEqual(
@@ -287,6 +302,7 @@ describe('Issue #2394: TUI GeneratePathModal -> GenerateView Web/Desktop parity'
     );
     assert.deepEqual(resolveTargetCountSelection(13), { countIndex: 2, customCount: 13, effectiveCount: 13 });
     assert.deepEqual(resolveTargetCountSelection(12), { countIndex: 1, customCount: 12, effectiveCount: 12 });
+    assert.deepEqual(resolveTargetCountSelection(25), { countIndex: 3, customCount: 25, effectiveCount: 25 });
     assert.deepEqual(resolveTargetCountSelection(15), { countIndex: 2, customCount: null, effectiveCount: 15 });
     assert.equal(resolveTargetCountSelection(0), null);
     assert.equal(resolveTargetCountSelection(501), null);
@@ -413,7 +429,7 @@ describe('Issue #2394: TUI GeneratePathModal -> GenerateView Web/Desktop parity'
     }
   });
 
-  test('3) PTY E2E: exact count preservation (local 13 & AI-refined 12) + manual clearing via [n], [p], [Space], [c]', async () => {
+  test('3) PTY E2E: exact count preservation (local 13 & AI-refined 25/12) + 80x24 layout + manual clearing via [n], [p], [Space], [a], [c]', async () => {
     const base = await temps.make('pty-exact-count-and-clear');
     const env = { DSH_HOME: join(base, 'dsh-home') };
     process.env.DSH_HOME = env.DSH_HOME;
@@ -438,8 +454,15 @@ describe('Issue #2394: TUI GeneratePathModal -> GenerateView Web/Desktop parity'
               id: 'step-1',
               title: 'Refined Doc A Core',
               focus: 'Greedy invariants and relaxation proofs',
+              count: 25,
+              reason: 'Deep comprehensive first pass (21..30 parity)',
+            },
+            {
+              id: 'step-2',
+              title: 'Refined Doc A Tail',
+              focus: 'Amortized edge cases',
               count: 12,
-              reason: 'Balanced first pass',
+              reason: 'Targeted follow-up',
             },
           ],
         }),
@@ -526,32 +549,44 @@ describe('Issue #2394: TUI GeneratePathModal -> GenerateView Web/Desktop parity'
       tty.send('g');
       await tty.waitFor((s) => s.includes('AI Path Refinement'), { label: 'ConfirmDialog opened' });
       tty.send('y');
-      await tty.waitFor((s) => s.includes('Refined Doc A Core') && s.includes('12q'), {
-        label: 'AI-refined Step 1 shows exact count 12q',
+      await tty.waitFor((s) => s.includes('Refined Doc A Core') && s.includes('25q'), {
+        label: 'AI-refined Step 1 shows exact count 25q (21..30 parity)',
       });
 
       previewCalls.length = 0;
       tty.send('\r');
       const refinedStepScreen = await tty.waitFor(
-        (s) => !s.includes('Generation Path Planner') && s.includes('12 (step)') && s.includes('step 20p'),
-        { label: 'AI-refined Step 1 displays exact count 12 (step) and step 20p' },
+        (s) => !s.includes('Generation Path Planner') && s.includes('25 (step)') && s.includes('step 20p'),
+        { label: 'AI-refined Step 1 displays exact count 25 (step) and step 20p' },
       );
-      tty.assertHealthyScreen(refinedStepScreen, 120, 36, 'GenerateView with AI-refined count 12');
+      tty.assertHealthyScreen(refinedStepScreen, 120, 36, 'GenerateView with AI-refined count 25');
 
-      await tty.waitFor(() => previewCalls.length > 0, { timeoutMs: 4000, label: 'preview for AI step 12' });
-      assert.equal(previewCalls.at(-1).count, 12, 'generate.preview must send exact AI-refined count 12');
+      // [C03] Verify narrow 80x24 layout with both stepSourceIds and customCount=25 active
+      tty.resize(80, 24);
+      const narrowScreen = await tty.waitFor(
+        (s) => s.includes('25 (step)') && s.includes('step 20p'),
+        { label: 'GenerateView healthy at 80x24 with customCount=25 and step 20p' },
+      );
+      tty.assertHealthyScreen(narrowScreen, 80, 24, 'GenerateView 80x24 with customCount=25 & step 20p');
+      tty.resize(120, 36);
+      await tty.waitFor((s) => s.includes('doc-a-algorithms.pdf') && s.includes('25 (step)'), {
+        label: 'GenerateView restored to 120x36',
+      });
+
+      await tty.waitFor(() => previewCalls.length > 0, { timeoutMs: 4000, label: 'preview for AI step 25' });
+      assert.equal(previewCalls.at(-1).count, 25, 'generate.preview must send exact AI-refined count 25 (not clamped to 20)');
       assert.deepEqual(previewCalls.at(-1).sourceIds, docAPages1To20, 'AI-refined step must keep exact Doc A p.1-20 sourceIds');
 
-      // Submit AI-refined step via Ctrl+S -> verify generate receives exact count 12 & Doc A p.1-20 only, and wait for TasksView paint
+      // Submit AI-refined step (count 25) via Ctrl+S -> verify generate receives exact count 25 & Doc A p.1-20 only
       tty.send('\x13');
       await tty.waitFor(
         (s) => generateCalls.length === 2 && useTuiStore.getState().page === 'tasks' && s.includes('Background Jobs'),
-        { timeoutMs: 8000, label: 'generate called for AI-refined step 12 and TasksView rendered' },
+        { timeoutMs: 8000, label: 'generate called for AI-refined step 25 and TasksView rendered' },
       );
-      assert.equal(generateCalls[1].count, 12, 'generate must receive exact AI-refined count 12');
+      assert.equal(generateCalls[1].count, 25, 'generate must receive exact AI-refined count 25');
       assert.deepEqual(generateCalls[1].sourceIds, docAPages1To20, 'generate must receive ONLY Doc A p.1-20 for AI-refined step');
 
-      // Return to GenerateView from TasksView, re-apply AI-refined Step 1 (12 (step) + step 20p), then test manual clearing
+      // Return to GenerateView from TasksView, re-apply AI-refined Step 2 (12 (step) + step 5p), then test manual clearing
       useTuiStore.getState().navigate('generate');
       await tty.waitFor(
         (s) =>
@@ -568,13 +603,17 @@ describe('Issue #2394: TUI GeneratePathModal -> GenerateView Web/Desktop parity'
       tty.send('g');
       await tty.waitFor((s) => s.includes('AI Path Refinement'), { label: 'ConfirmDialog opened for override clearing' });
       tty.send('y');
-      await tty.waitFor((s) => s.includes('Refined Doc A Core') && s.includes('12q'), {
-        label: 'AI-refined Step 1 ready for override clearing',
+      await tty.waitFor((s) => s.includes('Refined Doc A Tail') && s.includes('12q'), {
+        label: 'AI-refined Step 2 shows exact count 12q',
+      });
+      tty.send('j');
+      await tty.waitFor((s) => s.includes('Step: p.21-25') && s.includes('12 questions'), {
+        label: 'Cursor on AI-refined Step 2 (count 12)',
       });
       tty.send('\r');
       await tty.waitFor(
-        (s) => !s.includes('Generation Path Planner') && s.includes('12 (step)') && s.includes('step 20p'),
-        { label: 'AI-refined Step 1 applied before override clearing checks' },
+        (s) => !s.includes('Generation Path Planner') && s.includes('12 (step)') && s.includes('step 5p'),
+        { label: 'AI-refined Step 2 applied (12 (step) + step 5p) before override clearing checks' },
       );
 
       // B) Manual override clearing:
@@ -589,19 +628,25 @@ describe('Issue #2394: TUI GeneratePathModal -> GenerateView Web/Desktop parity'
       previewCalls.length = 0;
       tty.send('p');
       await tty.waitFor((s) => s.includes('Enter "all" or page ranges'), { label: 'Page Scope modal open' });
-      // Clear '1-20' with Ctrl+U (or individual backspaces), type '1-5', then Enter
-      for (let i = 0; i < 4; i += 1) {
+      // Clear '21-25' (5 backspaces), type '1-5', then Enter
+      for (let i = 0; i < 5; i += 1) {
         tty.send('\x7f');
         await tty.flush();
       }
       tty.send('1-5');
       await tty.flush();
       tty.send('\r');
-      await tty.waitFor((s) => !s.includes('step 20p') && s.includes('10p'), {
+      await tty.waitFor((s) => !s.includes('step 5p') && s.includes(' 10p '), {
         label: 'Editing [p] pageScope clears stepSourceIds lock (now 10p across both docs)',
       });
       await tty.waitFor(() => previewCalls.length > 0, { timeoutMs: 4000, label: 'preview after editing [p]' });
-      assert.equal(previewCalls.at(-1).sourceIds.length, 10, 'manual pageScope 1-5 across Doc A + Doc B must include 10 pages');
+      const manualPreviewIds = previewCalls.at(-1).sourceIds;
+      assert.equal(manualPreviewIds.length, 10, 'manual pageScope 1-5 across Doc A + Doc B must include 10 pages');
+      assert.deepEqual(
+        manualPreviewIds,
+        [...docAIds.slice(0, 5), ...docBIds],
+        'cleared stepSourceIds must include both Doc A p.1-5 and Doc B p.1-5',
+      );
 
       // 3. Re-apply Step 3 (Doc B p.1-5 -> step 5p), then toggle [Space] -> clears stepSourceIds
       tty.send('P');
@@ -619,7 +664,7 @@ describe('Issue #2394: TUI GeneratePathModal -> GenerateView Web/Desktop parity'
 
       // 4. Re-select all ('a'), apply Step 1 (13 (step) + step 20p), test [a] clears stepSourceIds, then re-apply and test [c] clears BOTH
       tty.send('a');
-      await tty.waitFor((s) => s.includes('10p') || s.includes('30p'), { label: 'Re-selected all materials' });
+      await tty.waitFor((s) => s.includes(' 10p ') || s.includes(' 30p '), { label: 'Re-selected all materials' });
       tty.send('P');
       await tty.waitFor((s) => s.includes('Generation Path Planner') && s.includes('13q'), {
         label: 'Path modal opened for [a] clear check',
@@ -651,7 +696,76 @@ describe('Issue #2394: TUI GeneratePathModal -> GenerateView Web/Desktop parity'
       await tty.waitFor((s) => !s.includes('13 (step)') && !s.includes('step 20p'), {
         label: '[c] course switch clears both customCount and stepSourceIds',
       });
-      assert.ok(docBIds.length === 5, 'sanity check');
+    } finally {
+      inkInstance?.unmount();
+      inkInstance = null;
+      tty.dispose();
+      await host.dispose();
+    }
+  });
+
+  test('4) PTY E2E [C03]: zh locale at 80x24 narrow viewport renders 路径 20p & 13 (步骤) cleanly without overflow', async () => {
+    const base = await temps.make('pty-zh-80x24');
+    const env = { DSH_HOME: join(base, 'dsh-home') };
+    process.env.DSH_HOME = env.DSH_HOME;
+    await saveTuiPreferences({ language: 'zh', asciiMode: false }, { env });
+    resetTuiStore('zh', false);
+
+    const libraryRoot = join(base, 'library');
+    const { docAIds } = await seedTwoDocLibrary(libraryRoot);
+    const docAPages1To20 = docAIds.slice(0, 20);
+
+    const host = await createTuiHost({
+      libraryRoot,
+      env,
+      home: base,
+      documentsDir: base,
+      skipAutoProbe: true,
+      language: 'zh',
+      injectedComplete: async () => JSON.stringify({ steps: [] }),
+    });
+    const { previewCalls } = spyHostCalls(host);
+
+    const tty = createVirtualTty(80, 24);
+    let inkInstance = null;
+    try {
+      inkInstance = render(React.createElement(StudyHubTuiApp, { host, asciiMode: false }), {
+        stdin: tty.stdin,
+        stdout: tty.stdout,
+        stderr: tty.stderr,
+        interactive: true,
+        exitOnCtrlC: false,
+        patchConsole: false,
+      });
+      await tty.firstFramePromise;
+      await tty.waitFor(() => useTuiStore.getState().page === 'library' && Boolean(useTuiStore.getState().snapshot), {
+        label: 'zh LibraryView ready at 80x24',
+      });
+
+      tty.send('3');
+      await tty.waitFor(
+        (s) => useTuiStore.getState().page === 'generate' && s.includes('新建出题任务') && s.includes('doc-b-notes.pdf'),
+        { label: 'zh GenerateView ready at 80x24' },
+      );
+      tty.send('a');
+      await tty.waitFor((s) => s.includes(' 30p '), { label: 'zh 30p selected at 80x24' });
+
+      tty.send('P');
+      await tty.waitFor((s) => s.includes('分步出题路径规划') && s.includes('13 题'), {
+        label: 'zh GeneratePathModal opened at 80x24 with 13 题',
+      });
+
+      previewCalls.length = 0;
+      tty.send('\r');
+      const zhApplied = await tty.waitFor(
+        (s) => !s.includes('分步出题路径规划') && s.includes('路径 20p') && s.includes('13 (步骤)'),
+        { label: 'zh GenerateView 80x24 renders 路径 20p and 13 (步骤)' },
+      );
+      tty.assertHealthyScreen(zhApplied, 80, 24, 'zh 80x24 GenerateView with stepSourceIds & customCount=13');
+
+      await tty.waitFor(() => previewCalls.length > 0, { timeoutMs: 4000, label: 'zh preview after Step 1 apply' });
+      assert.equal(previewCalls.at(-1).count, 13);
+      assert.deepEqual(previewCalls.at(-1).sourceIds, docAPages1To20);
     } finally {
       inkInstance?.unmount();
       inkInstance = null;

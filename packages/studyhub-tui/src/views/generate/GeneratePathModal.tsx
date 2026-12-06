@@ -17,6 +17,7 @@ import type { DocumentGroup } from '../sources/source-helpers.js';
 const MAX_STEP_PAGES = 20;
 const MIN_STEP_COUNT = 5;
 const MAX_STEP_COUNT = 20;
+const MAX_REFINED_STEP_COUNT = 30;
 
 export interface PathStep {
   id: string;
@@ -74,9 +75,9 @@ interface PathSuggestResponse {
   unavailable?: PathSuggestUnavailable;
 }
 
-function clampCount(value: number): number {
+function clampCount(value: number, maxCount = MAX_STEP_COUNT): number {
   if (!Number.isFinite(value)) return MIN_STEP_COUNT;
-  return Math.min(MAX_STEP_COUNT, Math.max(MIN_STEP_COUNT, Math.round(value)));
+  return Math.min(maxCount, Math.max(MIN_STEP_COUNT, Math.round(value)));
 }
 
 function formatPageRanges(pageNumbers: readonly number[]): string {
@@ -243,7 +244,7 @@ export function mergePathRefinement(current: readonly PathStep[], reply: PathSug
       const refinedReason = typeof ref?.reason === 'string' && ref.reason.trim() ? ref.reason.trim() : base.reason;
       const refinedCount =
         typeof ref?.count === 'number' && Number.isFinite(ref.count) && ref.count > 0
-          ? clampCount(ref.count)
+          ? clampCount(ref.count, MAX_REFINED_STEP_COUNT)
           : base.count;
       ordered.push({
         ...base,
