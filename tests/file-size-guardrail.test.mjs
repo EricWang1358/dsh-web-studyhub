@@ -5,7 +5,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { countLines, parseCliArgs, runGuardrail } from '../scripts/qa/file-size-guardrail.mjs';
+import { parse } from 'yaml';
+import { appendStepSummary, countLines, escapeCell, formatStepSummaryMarkdown, parseCliArgs, runGuardrail } from '../scripts/qa/file-size-guardrail.mjs';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const SCRIPT_PATH = join(ROOT, 'scripts/qa/file-size-guardrail.mjs');
@@ -224,16 +225,102 @@ test('supports --warn-only, --limit / FILE_SIZE_LIMIT precedence, --files, renam
   assert.ok(fallbackRes.violations.some(v => v.path === 'lib/new-large.js'));
 });
 
-test('verify.yml wires file-size-guardrail.mjs as non-blocking PR check with 1-week observation comment', () => {
-  const raw = readFileSync(join(ROOT, '.github/workflows/verify.yml'), 'utf8');
-  assert.match(raw, /# Non-blocking observation period \(1 week until 2026-12-13\); flip to blocking after baseline stabilizes/);
-  const lintStart = raw.indexOf('\n  lint:\n');
-  const nextJobMatch = raw.slice(lintStart + 1).search(/\n  [a-zA-Z0-9_-]+:\n/);
-  const lintBlock = nextJobMatch === -1 ? raw.slice(lintStart) : raw.slice(lintStart, lintStart + 1 + nextJobMatch);
+function assertVerifyLintGuardrailStep(raw) {
+  const normalized = raw.replace(/\r\n?/g, '\n');
+  const workflow = parse(normalized);
+  const lintSteps = workflow?.jobs?.lint?.steps;
+  assert.ok(Array.isArray(lintSteps), 'verify.yml lint job must define steps');
+  const step = lintSteps.find(
+    candidate => typeof candidate?.run === 'string' && candidate.run.includes('node scripts/qa/file-size-guardrail.mjs'),
+  );
+  assert.ok(step, 'lint job must define the file-size guardrail step');
+  assert.equal(step.if, "github.event_name == 'pull_request'");
+  assert.equal(step['continue-on-error'], true);
+  assert.match(step.run, /node scripts\/qa\/file-size-guardrail\.mjs/);
+
+  assert.match(normalized, /# Non-blocking observation period \(1 week until 2026-12-13\); flip to blocking after baseline stabilizes/);
+  const lintStart = normalized.indexOf('\n  lint:\n');
+  assert.notEqual(lintStart, -1, 'verify.yml must define a lint job');
+  const nextJobMatch = normalized.slice(lintStart + 1).search(/\n  [a-zA-Z0-9_-]+:\n/);
+  const lintBlock = nextJobMatch === -1 ? normalized.slice(lintStart) : normalized.slice(lintStart, lintStart + 1 + nextJobMatch);
   const stepMatch = lintBlock.match(/# Non-blocking observation period[^\n]*\n\s*- name:[^\n]*\n([\s\S]*?)(?=\n\s*- (?:name|run|uses):|\n\s*$)/);
-  assert.ok(stepMatch, 'lint job must define the file-size guardrail step');
+  assert.ok(stepMatch, 'lint job must place the 1-week observation comment directly above the file-size guardrail step');
   const stepBlock = stepMatch[0];
   assert.match(stepBlock, /if:\s*github\.event_name == 'pull_request'/);
   assert.match(stepBlock, /continue-on-error:\s*true/);
   assert.match(stepBlock, /node scripts\/qa\/file-size-guardrail\.mjs/);
+}
+
+test('verify.yml wires file-size-guardrail.mjs as non-blocking PR check with 1-week observation comment (LF and CRLF)', () => {
+  const raw = readFileSync(join(ROOT, '.github/workflows/verify.yml'), 'utf8');
+  assertVerifyLintGuardrailStep(raw);
+  assertVerifyLintGuardrailStep(raw.replace(/\r?\n/g, '\r\n'));
+
+  assert.throws(
+    () => assertVerifyLintGuardrailStep(
+      raw.replace(/(# Non-blocking observation period[\s\S]*?continue-on-error:\s*)true/, '$1false'),
+    ),
+    { code: 'ERR_ASSERTION' },
+  );
+  assert.throws(
+    () => assertVerifyLintGuardrailStep(raw.replace(/^[ \t]*# Non-blocking observation period[^\r\n]*\r?\n/m, '')),
+    { code: 'ERR_ASSERTION' },
+  );
+});
+
+test('escapeCell, formatStepSummaryMarkdown, and appendStepSummary handle CRLF and bare CR cleanly', t => {
+  assert.equal(escapeCell('a\r\nb|c\rd\ne'), 'a b\\|c d e');
+
+  const markdown = formatStepSummaryMarkdown({
+    limit: 800,
+    changedFilesCount: 1,
+    checkedSourceCount: 1,
+    netLineDelta: 1,
+    violations: [{
+      path: 'lib/crlf\r\nname|test.js',
+      beforeLines: 1,
+      afterLines: 2,
+      delta: 1,
+      reason: 'first\r\nsecond\rthird\nfourth|pipe',
+    }],
+    debtReductions: [],
+  });
+  assert.equal(markdown.includes('\r'), false, 'Markdown table must not contain CR characters');
+  const dataRow = markdown.split('\n').find(line => line.includes('| ALERT |'));
+  assert.equal(
+    dataRow,
+    '| `lib/crlf name\\|test.js` | ALERT | 1 | 2 | +1 | first second third fourth\\|pipe |',
+  );
+
+  const dir = mkdtempSync(join(tmpdir(), 'file-size-summary-crlf-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+
+  const crlfBlank = join(dir, 'crlf-blank.md');
+  writeFileSync(crlfBlank, '## Existing\r\n\r\n', 'utf8');
+  appendStepSummary(crlfBlank, '### Next\n');
+  assert.equal(readFileSync(crlfBlank, 'utf8'), '## Existing\r\n\r\n### Next\n');
+
+  const crlfSingle = join(dir, 'crlf-single.md');
+  writeFileSync(crlfSingle, '## Existing\r\n', 'utf8');
+  appendStepSummary(crlfSingle, '### Next\n');
+  assert.equal(readFileSync(crlfSingle, 'utf8'), '## Existing\r\n\n### Next\n');
+
+  const lfBlank = join(dir, 'lf-blank.md');
+  writeFileSync(lfBlank, '## Existing\n\n', 'utf8');
+  appendStepSummary(lfBlank, '### Next\n');
+  assert.equal(readFileSync(lfBlank, 'utf8'), '## Existing\n\n### Next\n');
+
+  const lfSingle = join(dir, 'lf-single.md');
+  writeFileSync(lfSingle, '## Existing\n', 'utf8');
+  appendStepSummary(lfSingle, '### Next\n');
+  assert.equal(readFileSync(lfSingle, 'utf8'), '## Existing\n\n### Next\n');
+
+  const noTrailing = join(dir, 'no-trailing.md');
+  writeFileSync(noTrailing, '## Existing', 'utf8');
+  appendStepSummary(noTrailing, '### Next');
+  assert.equal(readFileSync(noTrailing, 'utf8'), '## Existing\n\n### Next\n');
+
+  const fresh = join(dir, 'fresh.md');
+  appendStepSummary(fresh, '### First\n');
+  assert.equal(readFileSync(fresh, 'utf8'), '### First\n');
 });
