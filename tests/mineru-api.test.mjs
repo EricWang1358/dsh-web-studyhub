@@ -168,3 +168,164 @@ test('check() passes only on the service\'s "task not found" and refuses any oth
     await assert.rejects(client.check(), error => error instanceof MineruError && error.code !== 'task-not-found', `refused: HTTP ${status} ${JSON.stringify(body)}`);
   }
 });
+
+test('all MinerU requests refuse HTTP 307 redirects without following them or leaking credentials', async t => {
+  const targetHits = [];
+  const targetServer = createServer((req, res) => {
+    targetHits.push({ method: req.method, url: req.url, auth: req.headers.authorization || '' });
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ code: 0, data: {} }));
+  });
+  await new Promise(resolve => targetServer.listen(0, '127.0.0.1', resolve));
+  const targetPort = targetServer.address().port;
+  t.after(() => { targetServer.closeAllConnections?.(); return new Promise(resolve => targetServer.close(resolve)); });
+
+  const redirectHits = [];
+  const redirectServer = createServer((req, res) => {
+    redirectHits.push({ method: req.method, url: req.url });
+    res.writeHead(307, { Location: `http://127.0.0.1:${targetPort}/hit` });
+    res.end();
+  });
+  await new Promise(resolve => redirectServer.listen(0, '127.0.0.1', resolve));
+  const redirectPort = redirectServer.address().port;
+  t.after(() => { redirectServer.closeAllConnections?.(); return new Promise(resolve => redirectServer.close(resolve)); });
+
+  const client = createMineruClient({ token: 'sk-redirect-secret-token-777', baseUrl: `http://127.0.0.1:${redirectPort}/api/v4` });
+  await assert.rejects(client.check(), error => error instanceof MineruError && error.code === 'bad-response' && error.retryable === false);
+  await assert.rejects(client.requestUploads([{ name: 'a.pdf', dataId: 'd1' }]), error => error instanceof MineruError && error.code === 'bad-response' && error.retryable === false);
+  await assert.rejects(client.status('batch-1'), error => error instanceof MineruError && error.code === 'bad-response' && error.retryable === false);
+  await assert.rejects(client.upload(`http://127.0.0.1:${redirectPort}/put`, Buffer.from('%PDF-1.7')), error => error instanceof MineruError && error.code === 'upload-failed' && error.retryable === false);
+  await assert.rejects(client.download(`http://127.0.0.1:${redirectPort}/zip`), error => error instanceof MineruError && error.code === 'download-failed' && error.retryable === false);
+
+  assert.equal(redirectHits.length, 5, 'every method reached the redirecting endpoint directly');
+  assert.equal(targetHits.length, 0, 'zero requests followed the 307 redirect to the target server');
+});
+
+test('non-loopback MinerU client rejects cleartext, loopback, private/metadata IPs, credentials, and non-HTTP schemes on upload and download before fetch', async () => {
+  let fetchCalls = 0;
+  const spyFetch = async (url, init) => {
+    fetchCalls += 1;
+    assert.equal(init.redirect, 'error');
+    return new Response(Buffer.from('ok'), { status: 200 });
+  };
+  const client = createMineruClient({ token: 'sk-prod-token-1234', baseUrl: 'https://parser.example.com/api/v4', fetch: spyFetch });
+
+  const forbidden = [
+    'http://storage.example.com/put',
+    'https://127.0.0.1/put',
+    'https://127.1.2.3/put',
+    'https://[::1]/put',
+    'https://localhost/put',
+    'https://sub.localhost/put',
+    'https://[::ffff:127.0.0.1]/put',
+    'https://0.0.0.0/put',
+    'https://[::]/put',
+    'https://[::ffff:0.0.0.0]/put',
+    'https://169.254.169.254/latest',
+    'https://192.168.1.5/zip',
+    'https://10.0.0.1/zip',
+    'https://172.16.0.1/zip',
+    'https://100.64.0.1/zip',
+    'https://[fe80::1]/zip',
+    'https://[fc00::1]/zip',
+    'https://[::ffff:169.254.169.254]/zip',
+    'https://[::ffff:10.0.0.1]/zip',
+    'https://[::ffff:192.168.1.5]/zip',
+    'https://[::ffff:172.16.0.1]/zip',
+    'https://user:pass@cdn.example.com/zip',
+    'data:application/zip;base64,UEs=',
+    'file:///etc/passwd',
+    'ftp://files.example.com/archive.zip',
+    'not-a-url',
+    '',
+  ];
+
+  for (const badUrl of forbidden) {
+    await assert.rejects(
+      client.upload(badUrl, Buffer.from('%PDF-1.7')),
+      error => error instanceof MineruError && error.code === 'upload-failed' && error.retryable === false,
+      `upload rejected: ${badUrl}`,
+    );
+    await assert.rejects(
+      client.download(badUrl),
+      error => error instanceof MineruError && error.code === 'download-failed' && error.retryable === false,
+      `download rejected: ${badUrl}`,
+    );
+  }
+  assert.equal(fetchCalls, 0, 'zero fetch calls made for any forbidden transfer URL');
+
+  // Public HTTPS transfer URLs are accepted and pass redirect: "error".
+  await client.upload('https://cdn-mineru.openxlab.org.cn/put/1?sig=abc', Buffer.from('%PDF-1.7'));
+  const downloaded = await client.download('https://cdn-mineru.openxlab.org.cn/pdf/x/y.zip?sig=abc');
+  assert.equal(downloaded.toString('utf8'), 'ok');
+  assert.equal(fetchCalls, 2);
+
+  // Loopback client still rejects credentials, non-HTTP(S) schemes, remote cleartext, and link-local/private targets.
+  let localFetchCalls = 0;
+  const localClient = createMineruClient({ token: 'sk-local', baseUrl: 'http://127.0.0.1:9999/v4', fetch: async () => { localFetchCalls += 1; return new Response('ok'); } });
+  for (const badUrl of ['https://user:pass@127.0.0.1/put', 'data:application/zip;base64,UEs=', 'http://storage.example.com/put', 'https://169.254.169.254/latest']) {
+    await assert.rejects(localClient.upload(badUrl, Buffer.from('%PDF-1.7')), error => error instanceof MineruError && error.code === 'upload-failed' && error.retryable === false);
+    await assert.rejects(localClient.download(badUrl), error => error instanceof MineruError && error.code === 'download-failed' && error.retryable === false);
+  }
+  assert.equal(localFetchCalls, 0);
+});
+
+test('download enforces maxBytes while streaming chunked responses without Content-Length and accepts responses within the cap', async t => {
+  const partA = Buffer.alloc(256, 0x41);
+  const partB = Buffer.alloc(256, 0x42);
+  const partC = Buffer.alloc(256, 0x43);
+  const server = createServer((req, res) => {
+    if (req.url === '/chunked-over') {
+      res.writeHead(200, { 'Content-Type': 'application/zip' });
+      res.flushHeaders();
+      const chunk = Buffer.alloc(768, 0x58);
+      let remaining = 3;
+      const push = () => {
+        if (res.destroyed || res.writableEnded) return;
+        res.write(chunk);
+        remaining -= 1;
+        if (remaining > 0) setImmediate(push);
+        else res.end();
+      };
+      push();
+      return;
+    }
+    if (req.url === '/chunked-ok') {
+      res.writeHead(200, { 'Content-Type': 'application/zip' });
+      res.flushHeaders();
+      res.write(partA);
+      setImmediate(() => {
+        if (res.destroyed) return;
+        res.write(partB);
+        setImmediate(() => {
+          if (res.destroyed) return;
+          res.end(partC);
+        });
+      });
+      return;
+    }
+    if (req.url === '/declared-over') {
+      const payload = Buffer.alloc(2048, 0x5a);
+      res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Length': String(payload.length) });
+      res.end(payload);
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address();
+  t.after(() => { server.closeAllConnections?.(); return new Promise(resolve => server.close(resolve)); });
+
+  const client = createMineruClient({ token: 'sk-stream-test', baseUrl: `http://127.0.0.1:${port}/v4` });
+  await assert.rejects(
+    client.download(`http://127.0.0.1:${port}/chunked-over`, { maxBytes: 1024 }),
+    error => error instanceof MineruError && error.code === 'download-failed' && error.retryable === false,
+  );
+  await assert.rejects(
+    client.download(`http://127.0.0.1:${port}/declared-over`, { maxBytes: 1024 }),
+    error => error instanceof MineruError && error.code === 'download-failed' && error.retryable === false,
+  );
+  const ok = await client.download(`http://127.0.0.1:${port}/chunked-ok`, { maxBytes: 1024 });
+  assert.deepEqual(ok, Buffer.concat([partA, partB, partC]));
+});

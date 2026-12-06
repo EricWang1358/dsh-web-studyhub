@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
 import { JEV, JevError, JEV_MESSAGES, JEV_MESSAGES_EN, createJevClient, choice, jevMessage, noul, score } from '../lib/jev.js';
 import { FAKE_KEY, startFakeJev } from './helpers/fake-jev.mjs';
 import { until } from './helpers/wait.mjs';
@@ -215,4 +216,56 @@ test('the client is a provider: { id, decide }, the seam another provider can fi
   const client = clientFor(fake);
   assert.equal(client.id, 'jev');
   assert.equal(typeof client.decide, 'function');
+});
+
+test('decide refuses HTTP 307 redirects without forwarding Authorization or state and passes redirect: "error"', async t => {
+  const captured = [];
+  const captureServer = createServer(async (req, res) => {
+    const parts = [];
+    for await (const chunk of req) parts.push(chunk);
+    captured.push({ method: req.method, url: req.url, auth: req.headers.authorization || '', body: Buffer.concat(parts).toString('utf8') });
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ model: 'jev-1.13.0', answers: { q: { type: 'noul', noul: 0.9 } } }));
+  });
+  await new Promise(resolve => captureServer.listen(0, '127.0.0.1', resolve));
+  const capturePort = captureServer.address().port;
+  t.after(() => { captureServer.closeAllConnections?.(); return new Promise(resolve => captureServer.close(resolve)); });
+
+  const redirectHits = [];
+  const redirectServer = createServer((req, res) => {
+    redirectHits.push({ method: req.method, url: req.url });
+    res.writeHead(307, { Location: `http://127.0.0.1:${capturePort}/capture` });
+    res.end();
+  });
+  await new Promise(resolve => redirectServer.listen(0, '127.0.0.1', resolve));
+  const redirectPort = redirectServer.address().port;
+  t.after(() => { redirectServer.closeAllConnections?.(); return new Promise(resolve => redirectServer.close(resolve)); });
+
+  const retryWaits = [];
+  const client = createJevClient({
+    apiKey: FAKE_KEY,
+    baseUrl: `http://127.0.0.1:${redirectPort}`,
+    sleep: async ms => { retryWaits.push(ms); },
+  });
+  await assert.rejects(
+    client.decide('private learner state that must never redirect', { q: noul('ok?') }),
+    error => error instanceof JevError && error.code === 'unexpected' && error.retryable === false,
+  );
+  assert.equal(redirectHits.length, 1, 'redirect response is not retried');
+  assert.equal(retryWaits.length, 0, 'no retry delay scheduled for redirect error');
+  assert.equal(captured.length, 0, 'neither Authorization header nor state body reached the redirect target');
+
+  const seenInits = [];
+  const mockClient = createJevClient({
+    apiKey: FAKE_KEY,
+    baseUrl: 'https://api.typesafe.ai',
+    httpFetch: async (_url, init) => {
+      seenInits.push(init);
+      return new Response(JSON.stringify({ model: 'jev-1.13.0', answers: { q: { type: 'noul', noul: 0.8 } }, usage: { input_tokens: 10, output_tokens: 2 } }), { status: 200 });
+    },
+  });
+  const result = await mockClient.decide('s', { q: noul('ok?') });
+  assert.equal(result.answers.q.noul, 0.8);
+  assert.equal(seenInits.length, 1);
+  assert.equal(seenInits[0].redirect, 'error');
 });
