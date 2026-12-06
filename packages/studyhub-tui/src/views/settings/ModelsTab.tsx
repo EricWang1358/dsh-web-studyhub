@@ -2,10 +2,9 @@ import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from '
 import { Box, Text } from 'ink';
 import { KeyScope, useKeyScope } from '../../components/key-dispatcher.js';
 import { isPlainKey } from '../../input/global-router.js';
-import type { HostClient, ModelProviderInfo } from '../../types/contracts.js';
+import type { HostClient, ModelProviderInfo, UiLanguage } from '../../types/contracts.js';
 import { t, useTuiStore } from '../../state/store.js';
 import {
-  TUI_OPENAI_PRESETS,
   describeEnvDetection,
   detectPrimaryEnvProvider,
   findPreset,
@@ -23,6 +22,25 @@ import { TextInput } from '../../components/TextInput.js';
 import { padDisplay, truncateDisplay } from '../../render/cjk.js';
 import { OpenAiModelPicker } from './OpenAiModelPicker.js';
 import { configSaveBlockedMessage, describeConfigProblem, resolveConfigProblem } from './config-problem.js';
+import {
+  buildCliConfigPatch,
+  buildCliModelOptions,
+  buildModelRoutes,
+  buildOpenAiFormModel,
+  buildRouteSelectOptions,
+  buildTestConnectionDraft,
+  cycleOption,
+  extractSyncedConfig,
+  reconcileConfigDraftSync,
+  resolveCurrentRouteValue,
+  resolveInitialOpenAiDraft,
+  resolveInitialRouteIndex,
+  resolvePresetOpenAiDraft,
+  shouldShowCodexRoute,
+  type CliProviderKind,
+  type SyncedConfigSnapshot,
+  type TestStatus,
+} from './models-tab-draft.js';
 import { AGY_EFFORTS, CODEX_EFFORTS, OPENAI_EFFORTS, effortLabel } from './types.js';
 
 export interface ModelsTabProps {
@@ -36,16 +54,32 @@ export interface ModelsTabProps {
   onPreferencesSave?: (pending: Promise<void>) => void;
 }
 
-type RouteSelection =
-  | { kind: 'agy' }
-  | { kind: 'codex' }
-  | { kind: 'preset'; presetId: string };
-
-interface TestStatus {
-  ok: boolean;
-  message: string;
-  latencyMs?: number;
-}
+const EffortPillStrip: React.FC<{
+  label: string;
+  options: readonly string[];
+  current: string;
+  lang: UiLanguage;
+}> = ({ label, options, current, lang }) => {
+  const theme = useTheme();
+  return (
+    <Box flexDirection="row" flexWrap="wrap" columnGap={1} marginY={0}>
+      <Box flexShrink={0}>
+        <Text color={theme.muted}>{label}</Text>
+      </Box>
+      {options.map((eff) => (
+        <Box key={eff || 'auto'} flexShrink={0}>
+          <Text
+            backgroundColor={current === eff ? theme.primary : theme.surface}
+            color={current === eff ? onSolidColor(theme) : theme.muted}
+            bold={current === eff}
+          >
+            {` ${effortLabel(eff, lang)} `}
+          </Text>
+        </Box>
+      ))}
+    </Box>
+  );
+};
 
 export const ModelsTab: React.FC<ModelsTabProps> = memo(function ModelsTab({
   host,
@@ -77,53 +111,30 @@ export const ModelsTab: React.FC<ModelsTabProps> = memo(function ModelsTab({
     () => config?.providers?.find((p) => p.id === 'codex'),
     [config?.providers],
   );
-  const showCodex = Boolean(
-    codexProvider && (codexProvider.ready || codexProvider.executablePath || codexProvider.unauthenticated || config?.mode === 'codex'),
+  const showCodex = shouldShowCodexRoute(codexProvider, config);
+
+  const routes = useMemo(() => buildModelRoutes(showCodex), [showCodex]);
+  const initialRouteIdx = useMemo(
+    () => resolveInitialRouteIndex(config, lastPresetPref, routes, showCodex),
+    [config, lastPresetPref, routes, showCodex],
   );
-
-  // Build route list: agy primary, OpenAI presets secondary, codex if detected
-  const routes: Array<{ key: string; route: RouteSelection }> = useMemo(() => {
-    const list: Array<{ key: string; route: RouteSelection }> = [{ key: 'agy', route: { kind: 'agy' } }];
-    for (const p of TUI_OPENAI_PRESETS) {
-      list.push({ key: `openai:${p.id}`, route: { kind: 'preset', presetId: p.id } });
-    }
-    if (showCodex) list.push({ key: 'codex', route: { kind: 'codex' } });
-    return list;
-  }, [showCodex]);
-
-  const initialRouteIdx = useMemo(() => {
-    if (config?.mode === 'codex' && showCodex) return routes.length - 1;
-    if (config?.mode === 'openai') {
-      const pid = config.openai?.providerId || lastPresetPref || 'deepseek';
-      const idx = routes.findIndex((r) => r.route.kind === 'preset' && r.route.presetId === pid);
-      if (idx >= 0) return idx;
-    }
-    return 0;
-  }, [config?.mode, config?.openai?.providerId, lastPresetPref, routes, showCodex]);
 
   const [pane, setPane] = useState<'routes' | 'detail'>('routes');
   const [routeIdx, setRouteIdx] = useState(initialRouteIdx);
   const activeRoute = routes[Math.max(0, Math.min(routeIdx, routes.length - 1))]?.route ?? { kind: 'agy' };
 
-  // agy state
+  // CLI draft state
   const [agyModel, setAgyModel] = useState(config?.agy?.model || '');
   const [agyEffort, setAgyEffort] = useState(config?.agy?.effort || '');
-
-  // codex state
   const [codexModel, setCodexModel] = useState(config?.codex?.model || '');
   const [codexEffort, setCodexEffort] = useState(config?.codex?.effort || '');
 
   // OpenAI form state
-  const initialPresetId = config?.openai?.providerId || lastPresetPref || 'deepseek';
-  const initialPreset = findPreset(initialPresetId);
-  const openaiPresetId = activeRoute.kind === 'preset' ? activeRoute.presetId : initialPresetId;
-  const openaiDraftInitialized = useRef(Boolean(config));
-  const [openaiBaseUrl, setOpenaiBaseUrl] = useState(
-    config?.openai?.baseUrl || initialPreset?.baseUrl || (envDetection?.presetId === initialPresetId ? envDetection.baseUrl : ''),
-  );
-  const [openaiModel, setOpenaiModel] = useState(
-    config?.openai?.model || (envDetection?.presetId === initialPresetId ? envDetection.model : '') || initialPreset?.defaultModel || '',
-  );
+  const initialOpenAi = resolveInitialOpenAiDraft(config, lastPresetPref, envDetection);
+  const openaiPresetId = activeRoute.kind === 'preset' ? activeRoute.presetId : initialOpenAi.initialPresetId;
+  const syncedConfigRef = useRef<SyncedConfigSnapshot | null>(extractSyncedConfig(config));
+  const [openaiBaseUrl, setOpenaiBaseUrl] = useState(initialOpenAi.baseUrl);
+  const [openaiModel, setOpenaiModel] = useState(initialOpenAi.model);
   const [openaiApiKey, setOpenaiApiKey] = useState('');
   const [openaiEffort, setOpenaiEffort] = useState(config?.reasoningEffort || '');
   const [openaiFieldIdx, setOpenaiFieldIdx] = useState(0); // 0: baseUrl, 1: apiKey, 2: model, 3: effort, 4: save
@@ -148,45 +159,32 @@ export const ModelsTab: React.FC<ModelsTabProps> = memo(function ModelsTab({
     onEditingChange?.(editingField !== null);
   }, [editingField, onEditingChange]);
 
-  // Sync from incoming config when not actively editing
+  // Sync only when `config` hydrates, recovers (configProblem -> null), or saved values change — never on local draft edits.
   useEffect(() => {
     if (!config) return;
-    if (!agyModel && config.agy?.model) setAgyModel(config.agy.model);
-    if (!agyEffort && config.agy?.effort) setAgyEffort(config.agy.effort);
-    if (!codexModel && config.codex?.model) setCodexModel(config.codex.model);
-    if (!codexEffort && config.codex?.effort) setCodexEffort(config.codex.effort);
-    if (!openaiDraftInitialized.current) {
-      openaiDraftInitialized.current = true;
-      const preset = findPreset(config.openai?.providerId || '');
-      setRouteIdx(initialRouteIdx);
-      setOpenaiBaseUrl(config.openai?.baseUrl || preset?.baseUrl || '');
-      setOpenaiModel(config.openai?.model || preset?.defaultModel || '');
-      setOpenaiEffort(config.reasoningEffort || '');
-    }
-  }, [config, agyModel, agyEffort, codexModel, codexEffort, initialRouteIdx]);
+    const syncPatch = reconcileConfigDraftSync(syncedConfigRef.current, config, envDetection);
+    syncedConfigRef.current = syncPatch.nextSynced;
+    if (syncPatch.isInitialHydration) setRouteIdx(initialRouteIdx);
+    if (syncPatch.isRecovered) setOpenaiApiKey('');
+    if (syncPatch.agyModel !== undefined) setAgyModel(syncPatch.agyModel);
+    if (syncPatch.agyEffort !== undefined) setAgyEffort(syncPatch.agyEffort);
+    if (syncPatch.codexModel !== undefined) setCodexModel(syncPatch.codexModel);
+    if (syncPatch.codexEffort !== undefined) setCodexEffort(syncPatch.codexEffort);
+    if (syncPatch.openaiBaseUrl !== undefined) setOpenaiBaseUrl(syncPatch.openaiBaseUrl);
+    if (syncPatch.openaiModel !== undefined) setOpenaiModel(syncPatch.openaiModel);
+    if (syncPatch.openaiEffort !== undefined) setOpenaiEffort(syncPatch.openaiEffort);
+  }, [config, envDetection, initialRouteIdx]);
 
   const applyPresetSelection = useCallback(
     (presetId: string) => {
-      const preset = findPreset(presetId);
-      if (!preset) return;
-      openaiDraftInitialized.current = true;
-      const isSavedSamePreset = config?.openai?.providerId === preset.id;
-      const isEnvSamePreset = envDetection?.presetId === preset.id;
-      setOpenaiBaseUrl(
-        (isSavedSamePreset && config?.openai?.baseUrl) ||
-          preset.baseUrl ||
-          (isEnvSamePreset ? envDetection.baseUrl : ''),
-      );
-      setOpenaiModel(
-        (isSavedSamePreset && config?.openai?.model) ||
-          (isEnvSamePreset && envDetection.model) ||
-          preset.defaultModel ||
-          '',
-      );
+      const next = resolvePresetOpenAiDraft(presetId, config, envDetection);
+      if (!next) return;
+      setOpenaiBaseUrl(next.baseUrl);
+      setOpenaiModel(next.model);
       setOpenaiApiKey('');
       setTestStatus(null);
     },
-    [config?.openai, envDetection],
+    [config, envDetection],
   );
 
   const handleRescan = useCallback(async () => {
@@ -203,58 +201,32 @@ export const ModelsTab: React.FC<ModelsTabProps> = memo(function ModelsTab({
     }
   }, [host, lang, notify, onRefreshConfig, scanning]);
 
-  const handleActivateAgy = useCallback(
-    async (chosenModel?: string) => {
+  const handleActivateCli = useCallback(
+    async (kind: CliProviderKind, chosenModel?: string) => {
       if (saving) return;
       if (configProblem) { notify(configSaveBlockedMessage(configProblem, lang), 'warning'); return; }
-      const targetModel = (chosenModel ?? agyModel) || agyProvider?.models?.[0]?.id || '';
+      const isAgy = kind === 'agy';
+      const targetModel = (chosenModel !== undefined ? chosenModel : isAgy ? agyModel : codexModel).trim();
+      const targetEffort = isAgy ? agyEffort : codexEffort;
+      const provider = isAgy ? agyProvider : codexProvider;
       setSaving(true);
-      const res = await tryAction<TuiConfigSnapshot>(host, 'desktop.config.save', {
-        mode: 'agy',
-        agy: {
-          executablePath: agyProvider?.executablePath || config?.agy?.executablePath || '',
-          model: targetModel,
-          effort: agyEffort,
-        },
-      });
+      const res = await tryAction<TuiConfigSnapshot>(
+        host,
+        'desktop.config.save',
+        buildCliConfigPatch(kind, { model: targetModel, effort: targetEffort }, provider, config),
+      );
       await onRefreshConfig();
       if (!mountedRef.current) return;
       setSaving(false);
       if (!res.ok) {
-        notify(res.error?.message || t(lang, '保存 agy 配置失败', 'Failed to save agy config'), 'error');
+        notify(res.error?.message || t(lang, `保存 ${kind} 配置失败`, `Failed to save ${kind} config`), 'error');
         return;
       }
-      setAgyModel(targetModel);
-      notify(t(lang, `已启用 agy CLI (${targetModel || 'default'})`, `Activated agy CLI (${targetModel || 'default'})`), 'success');
+      if (isAgy) setAgyModel(targetModel);
+      else setCodexModel(targetModel);
+      notify(t(lang, `已启用 ${kind} CLI (${targetModel || 'default'})`, `Activated ${kind} CLI (${targetModel || 'default'})`), 'success');
     },
-    [agyEffort, agyModel, agyProvider, config?.agy?.executablePath, configProblem, host, lang, notify, onRefreshConfig, saving],
-  );
-
-  const handleActivateCodex = useCallback(
-    async (chosenModel?: string) => {
-      if (saving) return;
-      if (configProblem) { notify(configSaveBlockedMessage(configProblem, lang), 'warning'); return; }
-      const targetModel = (chosenModel ?? codexModel) || codexProvider?.models?.[0]?.id || '';
-      setSaving(true);
-      const res = await tryAction<TuiConfigSnapshot>(host, 'desktop.config.save', {
-        mode: 'codex',
-        codex: {
-          executablePath: codexProvider?.executablePath || config?.codex?.executablePath || '',
-          model: targetModel,
-          effort: codexEffort,
-        },
-      });
-      await onRefreshConfig();
-      if (!mountedRef.current) return;
-      setSaving(false);
-      if (!res.ok) {
-        notify(res.error?.message || t(lang, '保存 codex 配置失败', 'Failed to save codex config'), 'error');
-        return;
-      }
-      setCodexModel(targetModel);
-      notify(t(lang, `已启用 codex CLI (${targetModel || 'default'})`, `Activated codex CLI (${targetModel || 'default'})`), 'success');
-    },
-    [codexEffort, codexModel, codexProvider, config?.codex?.executablePath, configProblem, host, lang, notify, onRefreshConfig, saving],
+    [agyEffort, agyModel, agyProvider, codexEffort, codexModel, codexProvider, config, configProblem, host, lang, notify, onRefreshConfig, saving],
   );
 
   const handleSaveOpenAi = useCallback(async () => {
@@ -297,37 +269,11 @@ export const ModelsTab: React.FC<ModelsTabProps> = memo(function ModelsTab({
     if (testing) return;
     setTesting(true);
     setTestStatus(null);
-    let draft: Record<string, unknown> = {};
-    if (activeRoute.kind === 'agy') {
-      draft = {
-        mode: 'agy',
-        agy: {
-          executablePath: agyProvider?.executablePath || config?.agy?.executablePath || '',
-          model: agyModel || config?.agy?.model || '',
-          effort: agyEffort,
-        },
-      };
-    } else if (activeRoute.kind === 'codex') {
-      draft = {
-        mode: 'codex',
-        codex: {
-          executablePath: codexProvider?.executablePath || config?.codex?.executablePath || '',
-          model: codexModel || config?.codex?.model || '',
-          effort: codexEffort,
-        },
-      };
-    } else {
-      draft = {
-        mode: 'openai',
-        reasoningEffort: openaiEffort,
-        openai: {
-          providerId: openaiPresetId,
-          baseUrl: openaiBaseUrl.trim(),
-          model: openaiModel.trim(),
-          ...(openaiApiKey.trim() ? { apiKey: openaiApiKey.trim() } : {}),
-        },
-      };
-    }
+    const draft = buildTestConnectionDraft({
+      routeKind: activeRoute.kind,
+      agyModel, agyEffort, codexModel, codexEffort, agyProvider, codexProvider, config,
+      openaiPresetId, openaiBaseUrl, openaiModel, openaiApiKey, openaiEffort,
+    });
     const res = await tryAction<TestStatus>(host, 'desktop.config.test', draft);
     if (!mountedRef.current) return;
     setTesting(false);
@@ -341,78 +287,19 @@ export const ModelsTab: React.FC<ModelsTabProps> = memo(function ModelsTab({
     setTestStatus(status);
     notify(status.message, status.ok ? 'success' : 'error');
   }, [
-    activeRoute.kind, agyEffort, agyModel, agyProvider?.executablePath, codexEffort, codexModel,
-    codexProvider?.executablePath, config?.agy?.executablePath, config?.agy?.model, config?.codex?.executablePath,
-    config?.codex?.model, host, lang, notify, openaiApiKey, openaiBaseUrl, openaiEffort, openaiModel, openaiPresetId, testing,
+    activeRoute.kind, agyEffort, agyModel, agyProvider, codexEffort, codexModel,
+    codexProvider, config, host, lang, notify, openaiApiKey, openaiBaseUrl, openaiEffort, openaiModel, openaiPresetId, testing,
   ]);
 
-  const routeOptions: SelectOption<string>[] = useMemo(() => {
-    const out: SelectOption<string>[] = [];
-    const agyVer = agyProvider?.version ? `v${agyProvider.version}` : agyProvider?.ready ? 'ready' : t(lang, '未就绪', 'off');
-    out.push({
-      value: 'agy',
-      label: t(lang, 'agy CLI (主模型)', 'agy CLI (Primary)'),
-      icon: asciiMode ? '*' : '⚡',
-      badge: agyVer,
-      badgeTone: agyProvider?.ready ? 'success' : agyProvider?.unauthenticated ? 'warning' : 'muted',
-    });
-    for (const p of TUI_OPENAI_PRESETS) {
-      const hasEnv = envDetection?.presetId === p.id;
-      out.push({
-        value: `openai:${p.id}`,
-        label: lang === 'en' ? p.nameEn : p.name,
-        icon: asciiMode ? '@' : '☁',
-        badge: hasEnv ? 'ENV' : undefined,
-        badgeTone: 'accent',
-      });
-    }
-    if (showCodex) {
-      out.push({
-        value: 'codex',
-        label: 'codex CLI',
-        icon: asciiMode ? '>' : '◇',
-        badge: codexProvider?.version ? `v${codexProvider.version}` : codexProvider?.ready ? 'ready' : 'off',
-        badgeTone: codexProvider?.ready ? 'success' : 'warning',
-      });
-    }
-    return out;
-  }, [agyProvider, asciiMode, codexProvider, envDetection?.presetId, lang, showCodex]);
-
-  const currentRouteValue = useMemo(() => {
-    if (!config) return '';
-    if (config.mode === 'agy') return 'agy';
-    if (config.mode === 'codex') return 'codex';
-    return `openai:${config.openai?.providerId || 'custom'}`;
-  }, [config]);
-
-  const agyModelsList = useMemo(() => {
-    const raw = agyProvider?.models ?? [];
-    if (raw.length > 0) return raw;
-    const cur = agyModel || config?.agy?.model;
-    return cur ? [{ id: cur, name: cur }] : [];
-  }, [agyModel, agyProvider?.models, config?.agy?.model]);
-
-  const agyModelOptions: SelectOption<string>[] = useMemo(
-    () =>
-      agyModelsList.map((m) => ({
-        value: m.id,
-        label: m.label || m.name || m.id,
-        hint: m.name && m.name !== m.id ? m.id : undefined,
-      })),
-    [agyModelsList],
+  const routeOptions: SelectOption<string>[] = useMemo(
+    () => buildRouteSelectOptions({ agyProvider, codexProvider, showCodex, envDetection, lang, asciiMode }),
+    [agyProvider, asciiMode, codexProvider, envDetection, lang, showCodex],
   );
-
-  const codexModelsList = useMemo(() => {
-    const raw = codexProvider?.models ?? [];
-    if (raw.length > 0) return raw;
-    const cur = codexModel || config?.codex?.model;
-    return cur ? [{ id: cur, name: cur }] : [];
-  }, [codexModel, codexProvider?.models, config?.codex?.model]);
-
-  const codexModelOptions: SelectOption<string>[] = useMemo(
-    () => codexModelsList.map((m) => ({ value: m.id, label: m.label || m.name || m.id })),
-    [codexModelsList],
-  );
+  const currentRouteValue = useMemo(() => resolveCurrentRouteValue(config), [config]);
+  const savedAgyModel = config ? (config.agy?.model ?? '') : undefined;
+  const savedCodexModel = config ? (config.codex?.model ?? '') : undefined;
+  const agyModelOptions = useMemo(() => buildCliModelOptions(agyProvider, agyModel, lang, savedAgyModel ?? ''), [agyModel, agyProvider, lang, savedAgyModel]);
+  const codexModelOptions = useMemo(() => buildCliModelOptions(codexProvider, codexModel, lang, savedCodexModel ?? ''), [codexModel, codexProvider, lang, savedCodexModel]);
 
   const claimedKeys = useMemo(() => {
     if (pane === 'routes') return ['s', 't', 'j', 'k', 'h', 'l'];
@@ -431,8 +318,7 @@ export const ModelsTab: React.FC<ModelsTabProps> = memo(function ModelsTab({
         return true;
       }
       if (key.ctrl && !key.meta && input === 's') {
-        if (activeRoute.kind === 'agy') void handleActivateAgy();
-        else if (activeRoute.kind === 'codex') void handleActivateCodex();
+        if (activeRoute.kind === 'agy' || activeRoute.kind === 'codex') void handleActivateCli(activeRoute.kind);
         else void handleSaveOpenAi();
         return true;
       }
@@ -466,11 +352,11 @@ export const ModelsTab: React.FC<ModelsTabProps> = memo(function ModelsTab({
 
       if (activeRoute.kind === 'agy') {
         if (plain && input === 'a') {
-          void handleActivateAgy();
+          void handleActivateCli('agy');
           return true;
         }
         if (plain && input === 'e') {
-          setAgyEffort((cur) => AGY_EFFORTS[(AGY_EFFORTS.indexOf(cur) + 1) % AGY_EFFORTS.length]);
+          setAgyEffort((cur) => cycleOption(cur, AGY_EFFORTS));
           return true;
         }
         return false;
@@ -478,11 +364,11 @@ export const ModelsTab: React.FC<ModelsTabProps> = memo(function ModelsTab({
 
       if (activeRoute.kind === 'codex') {
         if (plain && input === 'a') {
-          void handleActivateCodex();
+          void handleActivateCli('codex');
           return true;
         }
         if (plain && input === 'e') {
-          setCodexEffort((cur) => CODEX_EFFORTS[(CODEX_EFFORTS.indexOf(cur) + 1) % CODEX_EFFORTS.length]);
+          setCodexEffort((cur) => cycleOption(cur, CODEX_EFFORTS));
           return true;
         }
         if (plain && input === 'm') {
@@ -514,16 +400,12 @@ export const ModelsTab: React.FC<ModelsTabProps> = memo(function ModelsTab({
       }
       if (openaiFieldIdx === 2 && preset && preset.models.length > 0 && (key.leftArrow || key.rightArrow || (plain && (input === 'h' || input === 'l')))) {
         const dir = key.leftArrow || (plain && input === 'h') ? -1 : 1;
-        const idx = preset.models.indexOf(openaiModel);
-        const nextIdx = idx < 0 ? 0 : (idx + dir + preset.models.length) % preset.models.length;
-        setOpenaiModel(preset.models[nextIdx]);
+        setOpenaiModel((cur) => cycleOption(cur, preset.models, dir));
         return true;
       }
       if (openaiFieldIdx === 3 && (key.leftArrow || key.rightArrow || (plain && (input === 'h' || input === 'l')))) {
         const dir = key.leftArrow || (plain && input === 'h') ? -1 : 1;
-        const idx = OPENAI_EFFORTS.indexOf(openaiEffort);
-        const nextIdx = idx < 0 ? 0 : (idx + dir + OPENAI_EFFORTS.length) % OPENAI_EFFORTS.length;
-        setOpenaiEffort(OPENAI_EFFORTS[nextIdx]);
+        setOpenaiEffort((cur) => cycleOption(cur, OPENAI_EFFORTS, dir));
         return true;
       }
       if (key.return && !key.ctrl && !key.meta) {
@@ -537,8 +419,7 @@ export const ModelsTab: React.FC<ModelsTabProps> = memo(function ModelsTab({
           setFieldDraft(openaiModel);
           setEditingField('model');
         } else if (openaiFieldIdx === 3) {
-          const idx = OPENAI_EFFORTS.indexOf(openaiEffort);
-          setOpenaiEffort(OPENAI_EFFORTS[(Math.max(0, idx) + 1) % OPENAI_EFFORTS.length]);
+          setOpenaiEffort((cur) => cycleOption(cur, OPENAI_EFFORTS));
         } else {
           void handleSaveOpenAi();
         }
@@ -555,7 +436,6 @@ export const ModelsTab: React.FC<ModelsTabProps> = memo(function ModelsTab({
 
   const bannerH = 3;
   const splitH = Math.max(8, height - bannerH);
-
   const selectedPreset = activeRoute.kind === 'preset' ? findPreset(activeRoute.presetId) : undefined;
   const agyCurIdx = Math.max(0, agyModelOptions.findIndex((o) => o.value === agyModel));
   const codexCurIdx = Math.max(0, codexModelOptions.findIndex((o) => o.value === codexModel));
@@ -665,37 +545,27 @@ export const ModelsTab: React.FC<ModelsTabProps> = memo(function ModelsTab({
                   <Text color={theme.muted}>{t(lang, '路径:', 'Path:')}</Text>
                   <Text color={theme.dim}>{truncateDisplay(agyProvider?.executablePath || config?.agy?.executablePath || '-', innerW - 8, asciiMode ? '...' : '…')}</Text>
                 </Box>
-                <Box flexDirection="row" flexWrap="wrap" columnGap={1} marginY={0}>
-                  <Box flexShrink={0}>
-                    <Text color={theme.muted}>{t(lang, '思考强度 [e]:', 'Effort [e]:')}</Text>
-                  </Box>
-                  {AGY_EFFORTS.map((eff) => (
-                    <Box key={eff || 'auto'} flexShrink={0}>
-                      <Text
-                        backgroundColor={agyEffort === eff ? theme.primary : theme.surface}
-                        color={agyEffort === eff ? onSolidColor(theme) : theme.muted}
-                        bold={agyEffort === eff}
-                      >
-                        {` ${effortLabel(eff, lang)} `}
-                      </Text>
-                    </Box>
-                  ))}
-                </Box>
+                <EffortPillStrip
+                  label={t(lang, '思考强度 [e]:', 'Effort [e]:')}
+                  options={AGY_EFFORTS}
+                  current={agyEffort}
+                  lang={lang}
+                />
                 <Box marginTop={1} flexDirection="column">
                   <Text color={theme.heading} bold>
                     {t(lang, `可用模型 (${agyModelOptions.length}) — Enter/a 启用:`, `Available Models (${agyModelOptions.length}) — Enter/a activate:`)}
                   </Text>
                   <SelectList
                     options={agyModelOptions}
-                    initialIndex={agyCurIdx >= 0 ? agyCurIdx : 0}
-                    currentValue={agyModel || config?.agy?.model}
+                    selectedIndex={agyCurIdx}
+                    currentValue={savedAgyModel}
                     numberShortcuts={false}
                     width={innerW}
                     maxHeight={Math.max(3, size.height - 9)}
                     isActive={isActive && pane === 'detail' && editingField === null}
                     emptyText={t(lang, '未探测到模型，按 [s] 重新扫描 CLI', 'No models found; press [s] to rescan CLI')}
                     onChange={(opt) => setAgyModel(opt.value)}
-                    onSelect={(opt) => void handleActivateAgy(opt.value)}
+                    onSelect={(opt) => void handleActivateCli('agy', opt.value)}
                   />
                 </Box>
                 <Box flexDirection="row" gap={2} marginTop={0}>
@@ -724,18 +594,12 @@ export const ModelsTab: React.FC<ModelsTabProps> = memo(function ModelsTab({
                 <Text color={theme.muted}>
                   {t(lang, '路径:', 'Path:')} <Text color={theme.dim}>{truncateDisplay(codexProvider?.executablePath || config?.codex?.executablePath || '-', innerW - 8, asciiMode ? '...' : '…')}</Text>
                 </Text>
-                <Box flexDirection="row" gap={1}>
-                  <Text color={theme.muted}>{t(lang, '强度 [e]:', 'Effort [e]:')}</Text>
-                  {CODEX_EFFORTS.map((eff) => (
-                    <Text
-                      key={eff || 'auto'}
-                      backgroundColor={codexEffort === eff ? theme.primary : theme.surface}
-                      color={codexEffort === eff ? onSolidColor(theme) : theme.muted}
-                    >
-                      {` ${effortLabel(eff, lang)} `}
-                    </Text>
-                  ))}
-                </Box>
+                <EffortPillStrip
+                  label={t(lang, '强度 [e]:', 'Effort [e]:')}
+                  options={CODEX_EFFORTS}
+                  current={codexEffort}
+                  lang={lang}
+                />
                 {editingField === 'codexModel' ? (
                   <Box marginTop={1}>
                     <TextInput
@@ -755,15 +619,15 @@ export const ModelsTab: React.FC<ModelsTabProps> = memo(function ModelsTab({
                   <Box marginTop={1} flexDirection="column">
                     <SelectList
                       options={codexModelOptions}
-                      initialIndex={codexCurIdx >= 0 ? codexCurIdx : 0}
-                      currentValue={codexModel || config?.codex?.model}
+                      selectedIndex={codexCurIdx}
+                      currentValue={savedCodexModel}
                       numberShortcuts={false}
                       width={innerW}
                       maxHeight={Math.max(3, size.height - 9)}
                       isActive={isActive && pane === 'detail'}
                       emptyText={t(lang, '按 [m] 手动输入模型 ID', 'Press [m] to enter model ID')}
                       onChange={(opt) => setCodexModel(opt.value)}
-                      onSelect={(opt) => void handleActivateCodex(opt.value)}
+                      onSelect={(opt) => void handleActivateCli('codex', opt.value)}
                     />
                   </Box>
                 )}
@@ -778,53 +642,19 @@ export const ModelsTab: React.FC<ModelsTabProps> = memo(function ModelsTab({
 
           // OpenAI Compatible Preset Panel
           const compactForm = size.height < 14;
-          const savedSamePreset = config?.openai?.providerId === openaiPresetId;
-          const draftUrl = normalizeBaseUrlText(openaiBaseUrl);
-          const savedSameEndpoint = draftUrl && draftUrl === normalizeBaseUrlText(config?.openai?.baseUrl);
-          const envMatched = draftUrl && draftUrl === normalizeBaseUrlText(envDetection?.baseUrl);
-          const maskDot = asciiMode ? '*' : '•';
-          const ell = asciiMode ? '...' : '…';
-          const sepDash = asciiMode ? '-' : '—';
-          const keyBadge = openaiApiKey
-            ? `${maskDot.repeat(8)} (${t(lang, '新密钥已填写', 'new key staged')})`
-            : savedSameEndpoint && config?.openai?.hasKey && !config.keyFromEnv
-              ? `${maskDot.repeat(8)}${config.openai.keyLast4 || ''} (${t(lang, '已保存', 'saved')})`
-              : envMatched
-                ? `ENV: ${envDetection?.envKey} (${asciiMode ? '...' : '···'}${envDetection?.keyLast4})`
-                : t(lang, `(未填写 ${sepDash} 回车输入)`, `(empty ${sepDash} Enter to input)`);
-
-          const fields: Array<{ label: string; value: string; field?: 'baseUrl' | 'apiKey' | 'model' }> = [
-            {
-              label: 'Base URL',
-              value:
-                openaiBaseUrl ||
-                (selectedPreset?.baseUrl
-                  ? t(lang, `默认: ${selectedPreset.baseUrl}`, `Default: ${selectedPreset.baseUrl}`)
-                  : t(lang, `(未填写 ${sepDash} 回车输入)`, `(empty ${sepDash} Enter to input)`)),
-              field: 'baseUrl',
-            },
-            { label: 'API Key', value: keyBadge, field: 'apiKey' },
-            {
-              label: 'Model ID',
-              value:
-                openaiModel ||
-                (selectedPreset?.defaultModel
-                  ? t(lang, `默认: ${selectedPreset.defaultModel}`, `Default: ${selectedPreset.defaultModel}`)
-                  : t(lang, `(未填写 ${sepDash} 回车输入)`, `(empty ${sepDash} Enter to input)`)),
-              field: 'model',
-            },
-            { label: t(lang, 'Reasoning Effort', 'Reasoning Effort'), value: effortLabel(openaiEffort, lang) },
-            {
-              label: t(lang, '操作', 'Action'),
-              value: saving
-                ? t(lang, `保存中${ell}`, `Saving${ell}`)
-                : t(
-                    lang,
-                    `${asciiMode ? '>' : '▶'} 保存并切换到 OpenAI 兼容接口 [Enter / s]`,
-                    `${asciiMode ? '>' : '▶'} Save & Switch to OpenAI [Enter / s]`,
-                  ),
-            },
-          ];
+          const { savedSamePreset, ell, sepDash, fields } = buildOpenAiFormModel({
+            config,
+            envDetection,
+            openaiPresetId,
+            openaiBaseUrl,
+            openaiApiKey,
+            openaiModel,
+            openaiEffort,
+            saving,
+            selectedPreset,
+            lang,
+            asciiMode,
+          });
 
           return (
             <Panel
