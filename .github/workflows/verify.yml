@@ -106,6 +106,22 @@ jobs:
         run: |
           git cat-file -e "$BASE_SHA^{commit}" || git fetch --depth=1 origin "$BASE_SHA"
           node scripts/test-audit.mjs --gate-from="$BASE_SHA" --annotations
+      # Non-blocking observation period (1 week until 2026-12-13); flip to blocking after baseline stabilizes
+      - name: Check changed file sizes and build artifacts (advisory)
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [[ -n "$BASE_SHA" ]]; then
+            git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null || git fetch --depth=1 origin "$BASE_SHA"
+            BASE_ARG="$BASE_SHA"
+          else
+            git fetch --depth=1 origin "$BASE_REF"
+            BASE_ARG="origin/$BASE_REF"
+          fi
+          node scripts/qa/file-size-guardrail.mjs --base "$BASE_ARG"
       - run: npm ci --legacy-peer-deps
         env:
           STUDYHUB_SKIP_PREPARE: '1'
