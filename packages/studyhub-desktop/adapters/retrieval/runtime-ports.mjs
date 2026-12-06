@@ -1,14 +1,46 @@
+import { readFileSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { EXTENSION_BUILD } from '../../../../lib/retrieval-extension.js';
-import { withIndexLock } from '../../../../lib/retrieval-index.js';
-import { readRetrievalSettings, saveRetrievalSettings } from '../../../../lib/retrieval-settings.js';
-import { currentVersion } from '../../../../lib/update-check.js';
-import { discoverRetrieval, resolveDshHome } from './discovery.mjs';
-import { createRetrievalInstaller } from './installer.mjs';
-import { createMcpStdioClient } from './mcp-stdio-client.mjs';
+import { resolveDshHome } from '../../../../lib/runtime/dsh-home.js';
+
+const PACKAGE_JSON_URL = new URL('../../../../package.json', import.meta.url);
+const RETRIEVAL_EXTENSION_URL = new URL('../../../../lib/retrieval-extension.js', import.meta.url);
+const EXTENSION_SINCE_RE = /export\s+const\s+EXTENSION_BUILD\b[^;]*?\bsince\s*:\s*['"]([^'"]+)['"]/;
+
+function cachedLoader(load) {
+  let pending = null;
+  return () => (pending ||= Promise.resolve().then(load).catch((error) => {
+    pending = null;
+    throw error;
+  }));
+}
+
+const loadDiscovery = cachedLoader(() => import('./discovery.mjs'));
+const loadInstaller = cachedLoader(() => import('./installer.mjs'));
+const loadMcpStdioClient = cachedLoader(() => import('./mcp-stdio-client.mjs'));
+const loadRetrievalIndex = cachedLoader(() => import('../../../../lib/retrieval-index.js'));
+const loadRetrievalSettings = cachedLoader(() => import('../../../../lib/retrieval-settings.js'));
+
+let cachedCurrentVersion = null;
+let cachedSinceVersion = null;
+
+function readCurrentVersion() {
+  if (cachedCurrentVersion === null) {
+    cachedCurrentVersion = JSON.parse(readFileSync(PACKAGE_JSON_URL, 'utf8')).version;
+  }
+  return cachedCurrentVersion;
+}
+
+function readSinceVersion() {
+  if (cachedSinceVersion === null) {
+    const match = EXTENSION_SINCE_RE.exec(readFileSync(RETRIEVAL_EXTENSION_URL, 'utf8'));
+    if (!match) throw new Error('Unable to read EXTENSION_BUILD.since from lib/retrieval-extension.js');
+    cachedSinceVersion = match[1];
+  }
+  return cachedSinceVersion;
+}
 
 function buildChildEnv(baseEnv, retrievalDir, hfEndpoint) {
   const childEnv = {
@@ -18,11 +50,8 @@ function buildChildEnv(baseEnv, retrievalDir, hfEndpoint) {
     BASE_DIR: join(retrievalDir, 'documents'),
   };
   delete childEnv.ELECTRON_RUN_AS_NODE;
-  if (hfEndpoint) {
-    childEnv.HF_ENDPOINT = hfEndpoint;
-  } else {
-    delete childEnv.HF_ENDPOINT;
-  }
+  if (hfEndpoint) childEnv.HF_ENDPOINT = hfEndpoint;
+  else delete childEnv.HF_ENDPOINT;
   return childEnv;
 }
 
@@ -32,8 +61,7 @@ function lancedbUrlOf(ragEntry) {
 
 function resolveCanInstallFlag({ canInstallPlatform, platform, arch, downloadPrefix, env }) {
   if (typeof canInstallPlatform === 'boolean') return canInstallPlatform;
-  if (platform === 'win32' && arch === 'x64') return true;
-  if (downloadPrefix) return true;
+  if ((platform === 'win32' && arch === 'x64') || downloadPrefix) return true;
   const envPrefix = typeof env.STUDYHUB_DESKTOP_RETRIEVAL_DOWNLOAD_PREFIX === 'string'
     ? env.STUDYHUB_DESKTOP_RETRIEVAL_DOWNLOAD_PREFIX.trim()
     : '';
@@ -55,6 +83,17 @@ async function runCandidateHeal(candidate, resolvedDshHome) {
   } catch {
     return {};
   }
+}
+
+function createLazyInstaller(options) {
+  let instancePromise = null;
+  const getInstaller = () => (instancePromise ||= loadInstaller()
+    .then(({ createRetrievalInstaller }) => createRetrievalInstaller(options))
+    .catch((error) => { instancePromise = null; throw error; }));
+  return Object.freeze({
+    install: async (args) => (await getInstaller()).install(args),
+    uninstall: async (args) => (await getInstaller()).uninstall(args),
+  });
 }
 
 /** How long the whole start of the search server may take (initialize and its tool list). It opens its database first, and on a busy computer
@@ -80,20 +119,16 @@ export function createRetrievalRuntimePorts({
 } = {}) {
   const resolvedDshHome = dshHome || resolveDshHome({ env, home });
   const retrievalDir = join(resolvedDshHome, 'study', 'retrieval');
-  const installer = createRetrievalInstaller({
-    env,
-    platform,
-    home,
-    dshHome: resolvedDshHome,
+  const installer = createLazyInstaller({
+    env, platform, home, dshHome: resolvedDshHome,
     ...(httpFetch ? { httpFetch } : {}),
     ...(downloadPrefix ? { downloadPrefix } : {}),
     ...(extractZip ? { extractZip } : {}),
   });
-  const resolvedCanInstall = resolveCanInstallFlag({
-    canInstallPlatform, platform, arch, downloadPrefix, env,
-  });
+  const resolvedCanInstall = resolveCanInstallFlag({ canInstallPlatform, platform, arch, downloadPrefix, env });
 
   async function startClient(candidate, { hfEndpoint = '', onExit } = {}) {
+    const { createMcpStdioClient } = await loadMcpStdioClient();
     const client = createMcpStdioClient({
       command: process.execPath,
       args: [candidate.serverPath, candidate.ragEntry],
@@ -110,15 +145,15 @@ export function createRetrievalRuntimePorts({
   return Object.freeze({
     canInstallPlatform: resolvedCanInstall,
     installer,
-    discover: () => discoverRetrieval({ env, platform, home, dshHome: resolvedDshHome }),
+    discover: async () => (await loadDiscovery()).discoverRetrieval({ env, platform, home, dshHome: resolvedDshHome }),
     ensureRetrievalDirs: () => mkdir(join(retrievalDir, 'documents'), { recursive: true }),
-    readSettings: () => readRetrievalSettings(),
-    saveSettings: (patch) => saveRetrievalSettings(patch),
+    readSettings: async () => (await loadRetrievalSettings()).readRetrievalSettings(),
+    saveSettings: async (patch) => (await loadRetrievalSettings()).saveRetrievalSettings(patch),
     // The index's one lock: a write that is part of a build already holds it and goes straight in; any other write takes it here.
-    withIndexLock: (work, { signal } = {}) => withIndexLock(work, { retrievalDir, signal }),
+    withIndexLock: async (work, { signal } = {}) => (await loadRetrievalIndex()).withIndexLock(work, { retrievalDir, signal }),
     runHeal: (candidate) => runCandidateHeal(candidate, resolvedDshHome),
     startClient,
-    getCurrentVersion: () => currentVersion(),
-    getSinceVersion: () => EXTENSION_BUILD.since,
+    getCurrentVersion: readCurrentVersion,
+    getSinceVersion: readSinceVersion,
   });
 }
