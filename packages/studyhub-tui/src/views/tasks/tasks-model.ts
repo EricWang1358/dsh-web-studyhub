@@ -467,7 +467,7 @@ function extractJobControlState(
   };
 }
 
-function normalizeJob(raw: Record<string, unknown>, archived = false): JobRecord {
+function normalizeJob(raw: Record<string, unknown>, archived = false, lang: UiLanguage = 'zh'): JobRecord {
   const contract = (raw.contract && typeof raw.contract === 'object'
     ? (raw.contract as Record<string, unknown>)
     : undefined);
@@ -521,7 +521,7 @@ function normalizeJob(raw: Record<string, unknown>, archived = false): JobRecord
       textField(raw.type) ||
       textField(raw.kind) ||
       textField(raw.id) ||
-      '后台任务',
+      t(lang, '后台任务', 'Background Job'),
     type,
     status,
     progress: Math.max(0, Math.min(1, progress)),
@@ -560,9 +560,10 @@ export function mergeNormalizedJobs(
   archivedJobs: readonly Record<string, unknown>[] | undefined,
   liveJobs: readonly Record<string, unknown>[] | null,
   controlOverrides: Record<string, ControlOverride>,
+  lang: UiLanguage = 'zh',
 ): { activeAndRecent: JobRecord[]; archived: JobRecord[] } {
-  const snapJobs = (snapshotJobs ?? []).map((j) => normalizeJob(j, false));
-  const liveNorm = (liveJobs ?? []).map((j) => normalizeJob(j, false));
+  const snapJobs = (snapshotJobs ?? []).map((j) => normalizeJob(j, false, lang));
+  const liveNorm = (liveJobs ?? []).map((j) => normalizeJob(j, false, lang));
   const byId = new Map<string, JobRecord>();
   for (const j of snapJobs) if (j.id) byId.set(j.id, j);
   for (const j of liveNorm) if (j.id) byId.set(j.id, j);
@@ -584,7 +585,7 @@ export function mergeNormalizedJobs(
       ...(ov.concurrency !== undefined ? { concurrency: ov.concurrency } : {}),
     };
   });
-  const archived = (archivedJobs ?? []).map((j) => normalizeJob(j, true));
+  const archived = (archivedJobs ?? []).map((j) => normalizeJob(j, true, lang));
   return { activeAndRecent, archived };
 }
 

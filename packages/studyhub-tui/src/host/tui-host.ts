@@ -295,10 +295,13 @@ function createOverlayStore(base: DesktopConfigStore, detection: EnvProviderDete
   return { store, getLastStored: () => lastStored };
 }
 
-function abortError(signal: AbortSignal | undefined): Error {
+function abortError(signal: AbortSignal | undefined, language: UiLanguage = 'zh'): Error {
   const reason = signal?.reason;
   if (reason instanceof Error) return reason;
-  return Object.assign(new Error('模型调用已取消'), { name: 'AbortError', code: 'aborted' });
+  return Object.assign(
+    new Error(language === 'en' ? 'Model request cancelled' : '模型调用已取消'),
+    { name: 'AbortError', code: 'aborted' },
+  );
 }
 
 /**
@@ -397,7 +400,11 @@ export async function createTuiHost(options: CreateTuiHostOptions = {}): Promise
     }
     if (!url) {
       throw Object.assign(
-        new Error('仅允许打开有效的 http://、https:// 链接，或学习库 / 已授权伴学目录内的本地 HTML 文件'),
+        new Error(
+          language === 'en'
+            ? 'Only valid http://, https:// URLs or local HTML files inside the library / trusted companion directory are allowed'
+            : '仅允许打开有效的 http://、https:// 链接，或学习库 / 已授权伴学目录内的本地 HTML 文件',
+        ),
         { code: 'link-refused' },
       );
     }
@@ -660,7 +667,7 @@ export async function createTuiHost(options: CreateTuiHostOptions = {}): Promise
 
   async function streamComplete(params: StreamCompleteParams): Promise<string> {
     if (disposed) throw Object.assign(new Error('StudyHub host has been disposed'), { code: 'host-disposed' });
-    if (params.signal?.aborted) throw abortError(params.signal);
+    if (params.signal?.aborted) throw abortError(params.signal, language);
     const controller = new AbortController();
     const forwardAbort = () => controller.abort(params.signal?.reason);
     params.signal?.addEventListener('abort', forwardAbort, { once: true });
@@ -692,7 +699,7 @@ export async function createTuiHost(options: CreateTuiHostOptions = {}): Promise
         stream: true,
         language,
       });
-      if (controller.signal.aborted) throw abortError(controller.signal);
+      if (controller.signal.aborted) throw abortError(controller.signal, language);
       const out = typeof text === 'string' ? text : String(text ?? '');
       if (!emitted && out) params.onChunk?.(out);
       return out;

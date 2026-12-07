@@ -350,7 +350,10 @@ export const BookExplainModal = memo(function BookExplainModal({
       ) : errorText ? (
         <Box flexDirection="column" width={innerW}>
           <Box flexDirection="row" gap={1} width={innerW}>
-            <Badge label={asciiMode ? '! 错误' : '▲ 错误'} tone="error" />
+            <Badge
+              label={t(lang, asciiMode ? '! 错误' : '▲ 错误', asciiMode ? '! Error' : '▲ Error')}
+              tone="error"
+            />
             <Text color={theme.error} wrap="wrap">{errorText}</Text>
           </Box>
           {errorIsModel ? (

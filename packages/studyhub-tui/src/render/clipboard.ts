@@ -34,6 +34,7 @@ export interface CopyOptions {
   env?: NodeJS.ProcessEnv;
   forceFileFallback?: boolean;
   now?: Date;
+  lang?: UiLanguage;
 }
 
 const STAGE_LABELS_ZH: Record<GuidedStageId, string> = {
@@ -71,10 +72,16 @@ export function buildOsc52Sequence(text: string, opts?: { tmux?: boolean; mux?: 
  * Copy UTF-8 text via OSC 52 first, falling back to `<libraryRoot>/backups/copy-<time>.md`.
  */
 export async function copyTextWithFallback(text: string, opts: CopyOptions = {}): Promise<CopyResult> {
+  const lang: UiLanguage = opts.lang ?? 'zh';
   const payload = String(text ?? '');
   const chars = [...payload].length;
   if (!payload.trim()) {
-    return { ok: false, method: 'none', chars: 0, error: '没有可复制的内容' };
+    return {
+      ok: false,
+      method: 'none',
+      chars: 0,
+      error: lang === 'en' ? 'Nothing to copy' : '没有可复制的内容',
+    };
   }
 
   const env = opts.env ?? process.env;
@@ -99,7 +106,10 @@ export async function copyTextWithFallback(text: string, opts: CopyOptions = {})
       ok: false,
       method: 'none',
       chars,
-      error: '当前终端不支持剪贴板且未绑定学习库目录，无法落盘保存',
+      error:
+        lang === 'en'
+          ? 'Clipboard is unavailable and no library directory is bound to save the file'
+          : '当前终端不支持剪贴板且未绑定学习库目录，无法落盘保存',
     };
   }
 
@@ -108,11 +118,12 @@ export async function copyTextWithFallback(text: string, opts: CopyOptions = {})
     const written = await atomicWriteExportText(targetPath, payload.endsWith('\n') ? payload : `${payload}\n`);
     return { ok: true, method: 'file', chars, filePath: written.path };
   } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
     return {
       ok: false,
       method: 'none',
       chars,
-      error: `复制落盘失败：${err instanceof Error ? err.message : String(err)}`,
+      error: lang === 'en' ? `Failed to save copied text: ${reason}` : `复制落盘失败：${reason}`,
     };
   }
 }
