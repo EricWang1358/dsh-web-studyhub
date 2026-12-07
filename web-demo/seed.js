@@ -1,12 +1,14 @@
-import { initialReview, schedule } from '../lib/domain.js';
+import { defaults, initialReview, schedule } from '../lib/domain.js';
 import { courseIdFor, courseKey } from '../lib/courses.js';
 import { saveSkeleton } from '../lib/skeleton.js';
 import { startQuickSession } from '../lib/workflows.js';
 import { followupDigest } from '../lib/followup.js';
-import { lessons, sampleCards, stripDemoCardFields } from './content.js';
-import { SAMPLE_COMPANION_DEFS, getSampleCompanionBundle } from './sample-companions.js';
+import { source, lessons, sampleCards, stripDemoCardFields } from './content.js';
+import { SAMPLE_COMPANION_META } from './sample-companion-meta.js';
+import { DEMO_SEED_VERSION } from './seed-version.js';
+import { emptyState } from './store.js';
 
-export const DEMO_SEED_VERSION = 4;
+export { DEMO_SEED_VERSION };
 
 const DEMO_CARD_COMPANION_SLIDES = Object.freeze({
   'memento-owner': 2,
@@ -38,31 +40,29 @@ function seedDemoCompanions(state, at) {
   }
   courseRec.companions = Array.isArray(courseRec.companions) ? courseRec.companions : [];
 
-  SAMPLE_COMPANION_DEFS.forEach((def, idx) => {
-    const bundle = getSampleCompanionBundle(def.id, 'en');
-    if (!bundle) return;
-    const projectedId = bundle.projectedSource.id;
+  SAMPLE_COMPANION_META.forEach((meta, idx) => {
+    const projectedId = meta.projectedSource.id;
     const existingSource = state.sources.find(s => s.id === projectedId);
     if (!existingSource) {
       state.sources.push({
-        ...structuredClone(bundle.projectedSource),
+        ...structuredClone(meta.projectedSource),
         createdAt: at(2, -idx * 15),
         sample: true,
       });
-    } else if (existingSource.sample && existingSource.text !== bundle.projectedSource.text) {
-      existingSource.title = bundle.projectedSource.title;
-      existingSource.text = bundle.projectedSource.text;
+    } else if (existingSource.sample && existingSource.text !== meta.projectedSource.text) {
+      existingSource.title = meta.projectedSource.title;
+      existingSource.text = meta.projectedSource.text;
     }
-    const existingCompanion = courseRec.companions.find(item => item.id === bundle.id);
+    const existingCompanion = courseRec.companions.find(item => item.id === meta.id);
     if (!existingCompanion) {
       courseRec.companions.push({
-        id: bundle.id,
-        title: bundle.title,
+        id: meta.id,
+        title: meta.title,
         mode: 'managed',
-        bytes: bundle.bytes,
-        sha256: bundle.sha256,
-        lessonId: bundle.lessonId,
-        slideCount: bundle.lesson.slides.length,
+        bytes: meta.bytes,
+        sha256: meta.sha256,
+        lessonId: meta.lessonId,
+        slideCount: meta.slideCount,
         sourceId: projectedId,
         grounded: true,
         sample: true,
@@ -70,9 +70,9 @@ function seedDemoCompanions(state, at) {
         updatedAt: at(1, -idx * 15),
       });
     } else if (existingCompanion.sample) {
-      existingCompanion.bytes = bundle.bytes;
-      existingCompanion.sha256 = bundle.sha256;
-      existingCompanion.slideCount = bundle.lesson.slides.length;
+      existingCompanion.bytes = meta.bytes;
+      existingCompanion.sha256 = meta.sha256;
+      existingCompanion.slideCount = meta.slideCount;
     }
   });
 
@@ -217,4 +217,19 @@ export function seedDemo(state, now = new Date()) {
   seedDemoCompanions(state, at);
   state.revision++;
   return state;
+}
+
+export function initialState() {
+  const now = new Date().toISOString();
+  return Object.assign(seedDemo({
+    ...emptyState(),
+    sources: [{ ...source, createdAt: now }],
+    decks: [{
+      id: 'patterns-demo',
+      title: 'Design patterns · understand & apply',
+      folder: 'Design patterns',
+      publishedAt: now,
+      cards: sampleCards.map(card => ({ ...stripDemoCardFields(card), review: initialReview(defaults) })),
+    }],
+  }), { revision: 0 });
 }

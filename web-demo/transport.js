@@ -1,16 +1,16 @@
 import { StudyService } from '../lib/service.js';
-import { boardAction } from '../lib/board.js';
-import { normalizeAssistRequest } from '../lib/assist.js';
 import { courseIdFor, courseIndex, courseKey } from '../lib/courses.js';
-import { applyFirstPassCredit } from '../lib/companion/companion-lesson.js';
-import { demoModel } from './model.js';
-import { sampleCards, stripDemoCardFields } from './content.js';
-import { getSampleCompanionBundle, sampleCompanionTitle } from './sample-companions.js';
+import { sampleCompanionTitle } from './sample-companion-titles.js';
 import { getUiLanguage } from '../ui/i18n.js';
-import { summarizeAudioUsage } from '../lib/audio-dashboard.js';
-import { AUDIO_DEFAULTS, publicAudioSettings } from '../lib/audio-settings.js';
 
-const service = new StudyService('/demo', { complete: demoModel, coach: true });
+let demoModelPromise = null;
+const loadDemoModel = () => (demoModelPromise ||= import('./model.js').then(mod => mod.demoModel, err => {
+  demoModelPromise = null;
+  throw err;
+}));
+const complete = (...args) => loadDemoModel().then(fn => fn(...args));
+
+const service = new StudyService('/demo', { complete, coach: true });
 const jobs = [];
 const assist = [];
 const companionStateMemory = new Map();
@@ -111,11 +111,15 @@ export async function call(action, args = {}) {
   const lang = activeLang(args);
 
   if (['audio.usage', 'audio.settings.get', 'audio.settings.set'].includes(action)) {
+    const [{ summarizeAudioUsage }, { AUDIO_DEFAULTS, publicAudioSettings }] = await Promise.all([
+      import('../lib/audio-dashboard.js'),
+      import('../lib/audio-settings.js'),
+    ]);
     let saved = {};
-    try { saved = JSON.parse(localStorage.getItem('daily-flashcard-demo-audio-settings') || '{}'); } catch { /* defaults */ }
+    try { saved = JSON.parse(globalThis.localStorage?.getItem?.('daily-flashcard-demo-audio-settings') || '{}'); } catch { /* defaults */ }
     if (action === 'audio.settings.set') {
       for (const field of ['proofreadReasoning', 'translateReasoning', 'dailyLimits']) if (args[field] !== undefined) saved[field] = args[field];
-      localStorage.setItem('daily-flashcard-demo-audio-settings', JSON.stringify(saved));
+      globalThis.localStorage?.setItem?.('daily-flashcard-demo-audio-settings', JSON.stringify(saved));
     }
     const settings = { ...AUDIO_DEFAULTS, ...saved };
     return action === 'audio.usage' ? summarizeAudioUsage([], settings) : publicAudioSettings(settings);
@@ -123,7 +127,10 @@ export async function call(action, args = {}) {
   if (action.startsWith('audio.') || action.startsWith('live.')) throw new Error(message(lang));
   if (action === 'binding.get') return { root: '/demo', rootSource: 'workspace', workspaceRoot: '/demo', provider: 'demo', model: 'preset', modelSource: 'session', route: { provider: 'demo', model: 'preset' } };
   if (action === 'binding.set') throw new Error(message(lang));
-  if (action.startsWith('board.')) return boardAction(action, args, '/demo', () => '/demo');
+  if (action.startsWith('board.')) {
+    const { boardAction } = await import('../lib/board.js');
+    return boardAction(action, args, '/demo', () => '/demo');
+  }
   if (action === 'notebook.list') return { notebooks: [], current: null };
   if (action === 'notebook.search') return { items: [], total: 0 };
   if (action.startsWith('notebook.') || action === 'source.import' || action === 'legacy.import' || action === 'restore' || action.startsWith('blog.lookup') || action === 'card.translate' || action === 'focus.images.stage') {
@@ -159,6 +166,7 @@ export async function call(action, args = {}) {
   if (action === 'companion.get') {
     const state = await service.store.read();
     const { course, record } = locateDemoCompanion(state, args, lang);
+    const { getSampleCompanionBundle } = await import('./sample-companions.js');
     const bundle = getSampleCompanionBundle(record.id, lang);
     if (!bundle) throw new Error(lang === 'en' ? 'Sample companion asset is unavailable.' : '示例交互伴学内容不可用。');
     const savedState = readDemoCompanionState(record.id);
@@ -215,16 +223,20 @@ export async function call(action, args = {}) {
     const slideTotal = Math.max(slide, Math.floor(Number(args.slideTotal) || existing.slideCount || 1));
     const completed = Boolean(args.completed || existing.progress?.completed);
     const newlyCompleted = Boolean(args.completed) && !existing.progress?.completed;
+    const applyFirstPassCredit = newlyCompleted
+      ? (await import('../lib/companion/companion-lesson.js')).applyFirstPassCredit
+      : null;
 
     return service.store.update(state => {
       const { record } = locateDemoCompanion(state, { id: existing.id, course: args.course }, lang);
+      const shouldCredit = Boolean(args.completed) && !record.progress?.completed;
       record.progress = {
         slide,
         slideTotal,
         completed,
         updatedAt: new Date().toISOString(),
       };
-      const credited = newlyCompleted
+      const credited = shouldCredit && applyFirstPassCredit
         ? applyFirstPassCredit(state, { companionId: record.id, checkResults: saved.checkResults || {} })
         : 0;
       return { progress: record.progress, firstPassCredited: credited };
@@ -234,6 +246,7 @@ export async function call(action, args = {}) {
   if (action === 'companion.ask') {
     const question = String(args.question || '').trim();
     if (!question) throw new Error(lang === 'en' ? 'Enter your question first.' : '请先输入你的疑问。');
+    const { getSampleCompanionBundle } = await import('./sample-companions.js');
     const bundle = getSampleCompanionBundle(args.id || args.companionId, lang);
     if (!bundle?.tutorPreset) throw new Error(companionBuildMessage(lang));
     return structuredClone(bundle.tutorPreset);
@@ -274,6 +287,10 @@ export async function call(action, args = {}) {
   }
 
   if (action === 'assist.start') {
+    const [{ normalizeAssistRequest }, { sampleCards }] = await Promise.all([
+      import('../lib/assist.js'),
+      import('./content.js'),
+    ]);
     const request = normalizeAssistRequest(args.mode, String(args.text || ''), args.helpChoices);
     if (args.mode !== 'ask') throw new Error(message(lang));
     const { card } = await service.call('card.get', args);
@@ -294,6 +311,7 @@ export async function call(action, args = {}) {
         : '体验版只提供英文预置题，请选择 English；插件本体支持其他出题语言。');
     }
     if (args.sourceIds?.some(id => id !== 'patterns-notes')) throw new Error(message(lang));
+    const { sampleCards, stripDemoCardFields } = await import('./content.js');
     const stamp = Date.now(), id = `demo-generated-${stamp}`;
     const kind = args.kind || 'mixed';
     const eligible = sampleCards.filter(c => kind === 'mixed' || kind === c.kind);
