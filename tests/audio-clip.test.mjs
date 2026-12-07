@@ -415,7 +415,7 @@ test('transcribeLocally closes socket and cleans up listeners when socket.send t
   assert.deepEqual([...failing.instances[0].removed].sort(), ['close', 'error', 'message']);
 });
 
-test('transcribeLocally unrefs and clears replyTimer and preserves close code 1000 vs non-1000 semantics', async () => {
+test('transcribeLocally clears replyTimer (kept refed) and preserves close code 1000 vs non-1000 semantics', async () => {
   const origSetTimeout = globalThis.setTimeout;
   const origClearTimeout = globalThis.clearTimeout;
   const tracked = new Map();
@@ -451,10 +451,10 @@ test('transcribeLocally unrefs and clears replyTimer and preserves close code 10
     const openRec = records.find((r) => r.ms === 60_000);
     const replyRec = records.find((r) => r.ms === 43_210);
     assert.ok(openRec, 'openTimer should be armed');
-    assert.equal(openRec.unrefCalls, 1, 'openTimer.unref() should be called');
+    assert.equal(openRec.unrefCalls, 0, 'openTimer must stay refed so silent sockets do not drain the event loop');
     assert.equal(openRec.cleared, true, 'openTimer should be cleared');
     assert.ok(replyRec, 'replyTimer should be armed');
-    assert.equal(replyRec.unrefCalls, 1, 'replyTimer.unref() should be called');
+    assert.equal(replyRec.unrefCalls, 0, 'replyTimer must stay refed so silent sockets do not drain the event loop');
     assert.equal(replyRec.cleared, true, 'replyTimer should be cleared on settle');
     assert.deepEqual([...happy.instances[0].removed].sort(), ['close', 'error', 'message']);
 
