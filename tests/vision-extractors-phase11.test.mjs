@@ -226,9 +226,10 @@ test('Pillar A: default-mode 0-byte diff across converted, mineru-merge, marker-
 // Pillar B: Real security defense tests (traversal, symlink escape, SSRF, payload)
 // ---------------------------------------------------------------------------
 test('Pillar B: MinerU, Marker, Markdown, and LaTeX fail-closed security guards', async (t) => {
-  const { rootDir } = await makeTempSandbox(t, 'vision-p11-b-');
+  const { base, rootDir } = await makeTempSandbox(t, 'vision-p11-b-');
   const unsafePaths = [
     '../outside/secret.png',
+    '%2e%2e/outside/secret.png',
     'images/escape-link.png',
     'https://evil.test/x.png',
     'file:///etc/passwd.png',
@@ -290,25 +291,62 @@ test('Pillar B: MinerU, Marker, Markdown, and LaTeX fail-closed security guards'
   assert.deepEqual(await mdFigs[unsafePaths.length + 4].loadBytes(), new Uint8Array(VALID_PNG));
   assert.deepEqual(await mdFigs[unsafePaths.length + 5].loadBytes(), new Uint8Array(VALID_PNG));
 
-  // LaTeX: paths + disguised payload + TikZ composite vs pure TikZ
+  // LaTeX: paths + disguised payload + TikZ composite vs pure TikZ (note: unescaped % starts a LaTeX comment)
+  const texUnsafe = unsafePaths.filter((p) => !p.includes('%'));
   const tex = [
-    ...unsafePaths.map((p) => `\\includegraphics{${p}}`),
+    ...texUnsafe.map((p) => `\\includegraphics{${p}}`),
     '\\includegraphics{images/fake.png}',
     '\\includegraphics{images/good.png}',
     '\\begin{tikzpicture}\\node (a) {A}; \\node (b) {B}; \\draw (a) -- (b);\\end{tikzpicture}',
     '\\begin{tikzpicture}\\node (c) at (0,0) {\\includegraphics{images/good.png}};\\end{tikzpicture}',
   ].join('\n');
   const texFigs = extractLatexFigures(tex, { rootDir });
-  for (let i = 0; i < unsafePaths.length; i++) {
+  for (let i = 0; i < texUnsafe.length; i++) {
     assert.equal(texFigs[i].status, 'failed');
     assert.equal(texFigs[i].errorCode, 'ASSET_ACCESS_DENIED');
     await assert.rejects(() => texFigs[i].loadBytes(), { code: 'ASSET_ACCESS_DENIED' });
   }
-  await assert.rejects(() => texFigs[unsafePaths.length].loadBytes(), { code: 'IMAGE_PAYLOAD_REJECTED' });
-  assert.deepEqual(await texFigs[unsafePaths.length + 1].loadBytes(), new Uint8Array(VALID_PNG));
-  assert.equal(texFigs[unsafePaths.length + 2].extractionPath, 'fast-path-0');
-  assert.equal(texFigs[unsafePaths.length + 2].nativeVector, true);
-  assert.ok(texFigs[unsafePaths.length + 3].structuralScaffoldHint);
+  await assert.rejects(() => texFigs[texUnsafe.length].loadBytes(), { code: 'IMAGE_PAYLOAD_REJECTED' });
+  assert.deepEqual(await texFigs[texUnsafe.length + 1].loadBytes(), new Uint8Array(VALID_PNG));
+  assert.equal(texFigs[texUnsafe.length + 2].extractionPath, 'fast-path-0');
+  assert.equal(texFigs[texUnsafe.length + 2].nativeVector, true);
+  assert.ok(texFigs[texUnsafe.length + 3].structuralScaffoldHint);
+
+  // Nested subdirectory manifest discovery (Marker <out>/deck/deck.md, MinerU <out>/book/auto/book_content_list.json, readResultZip)
+  const nestedMarkerDir = path.join(base, 'marker-nested');
+  await mkdir(path.join(nestedMarkerDir, 'deck', 'images'), { recursive: true });
+  await writeFile(path.join(nestedMarkerDir, 'deck', 'deck.md'), `{0}${'-'.repeat(48)}\n![Nested](images/good.png)\n`);
+  await writeFile(path.join(nestedMarkerDir, 'deck', 'images', 'good.png'), VALID_PNG);
+  const nestedMarker = await extractMarkerFigures(nestedMarkerDir);
+  assert.equal(nestedMarker.figures.length, 1);
+  assert.deepEqual(await nestedMarker.figures[0].loadBytes(), new Uint8Array(VALID_PNG));
+
+  const nestedMineruDir = path.join(base, 'mineru-nested');
+  await mkdir(path.join(nestedMineruDir, 'book', 'auto', 'images'), { recursive: true });
+  await writeFile(
+    path.join(nestedMineruDir, 'book', 'auto', 'book_content_list.json'),
+    JSON.stringify([{ type: 'image', page_idx: 0, img_path: 'images/good.png', image_caption: ['Auto'] }]),
+  );
+  await writeFile(path.join(nestedMineruDir, 'book', 'auto', 'images', 'good.png'), VALID_PNG);
+  const nestedMineru = await extractMineruFigures(nestedMineruDir);
+  assert.equal(nestedMineru.figures.length, 1);
+  assert.deepEqual(await nestedMineru.figures[0].loadBytes(), new Uint8Array(VALID_PNG));
+
+  const subZip = zipFiles([
+    { name: 'sub/abc_content_list.json', data: JSON.stringify([{ type: 'image', page_idx: 0, img_path: 'images/good.png' }]) },
+    { name: 'sub/images/good.png', data: VALID_PNG },
+  ]);
+  const subZipStage = path.join(base, 'sub-zip-stage');
+  const subZipRes = readResultZip(subZip, { visionMode: 'luxury', stageDir: subZipStage });
+  assert.equal(subZipRes.figures.length, 1);
+  assert.deepEqual(await subZipRes.figures[0].loadBytes(), new Uint8Array(VALID_PNG));
+
+  // Markdown preserves inline backtick identifiers in caption/context while ignoring inline-code image syntax
+  const inlineMd = 'See `raft_tick()` in Fig. 1.\n\n![Figure 1: `raft_tick()` flow](images/good.png)\n\nIgnore `![code](images/good.png)`.';
+  const inlineFigs = extractMarkdownFigures(inlineMd, { rootDir });
+  assert.equal(inlineFigs.length, 1);
+  assert.equal(inlineFigs[0].caption, 'Figure 1: `raft_tick()` flow');
+  assert.ok(inlineFigs[0].contextBefore.includes('`raft_tick()`'));
 });
 
 // ---------------------------------------------------------------------------
@@ -400,7 +438,8 @@ test('Pillar C: PPTX & DOCX streaming ZIP extraction, Fast-Path 0, and structura
 // ---------------------------------------------------------------------------
 // Pillar D: PDF PageRasterPort contract
 // ---------------------------------------------------------------------------
-test('Pillar D: PDF PageRasterPort rasterizes cleanly and returns UNRENDERABLE_HEADLESS when absent', async () => {
+test('Pillar D: PDF PageRasterPort rasterizes cleanly and returns UNRENDERABLE_HEADLESS when absent', async (t) => {
+  const { base } = await makeTempSandbox(t, 'vision-p11-d-');
   const minimalPdf = Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Count 2/Kids[3 0 R 4 0 R]>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R>>endobj\n4 0 obj<</Type/Page/Parent 2 0 R>>endobj\n%%EOF\n');
 
   const headless = await extractPdfFigures(minimalPdf);
@@ -429,6 +468,26 @@ test('Pillar D: PDF PageRasterPort rasterizes cleanly and returns UNRENDERABLE_H
   const rejected = await rasterizePdfPage(undecodedPort, { page: 1 });
   assert.equal(rejected.status, 'failed');
   assert.equal(rejected.errorCode, 'IMAGE_PAYLOAD_REJECTED');
+
+  // Direct JPEG XObject extraction (/Subtype /Image /Filter /DCTDecode) for buffer & file path
+  const tinyJpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0xff, 0xc0, 0x00, 0x0b, 0x08, 0x00, 0x01, 0x00, 0x01, 0x01, 0x01, 0x11, 0x00, 0xff, 0xd9]);
+  const xobjPdf = Buffer.concat([
+    Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Count 1/Kids[3 0 R]>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/Resources<</XObject<</Im1 4 0 R>>>>>>endobj\n', 'latin1'),
+    Buffer.from(`4 0 obj<</Type/XObject/Subtype/Image/Width 1/Height 1/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${tinyJpeg.length}>>stream\n`, 'latin1'),
+    tinyJpeg,
+    Buffer.from('\nendstream\nendobj\n%%EOF\n', 'latin1'),
+  ]);
+  const xobjBufRes = await extractPdfFigures(xobjPdf);
+  assert.equal(xobjBufRes.status, 'ok');
+  assert.equal(xobjBufRes.backend, 'headless-xobject');
+  assert.equal(xobjBufRes.candidates[0].extractionPath, 'pdf-xobject');
+  assert.deepEqual(await xobjBufRes.candidates[0].loadBytes(), new Uint8Array(tinyJpeg));
+
+  const xobjPath = path.join(base, 'xobj.pdf');
+  await writeFile(xobjPath, xobjPdf);
+  const xobjFileRes = await extractPdfFigures(xobjPath);
+  assert.equal(xobjFileRes.status, 'ok');
+  assert.deepEqual(await xobjFileRes.candidates[0].loadBytes(), new Uint8Array(tinyJpeg));
 });
 
 // ---------------------------------------------------------------------------
