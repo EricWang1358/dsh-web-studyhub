@@ -62,6 +62,7 @@ async function createCodexHostFixture(t, { versionBarrier = null, authBarrier = 
     getCustomPath: (id) => hostRef?.config?.[id]?.executablePath || '',
     ttlMs: 30_000,
     now: () => clock,
+    abortableProbes: true,
   });
 
   const host = await createDesktopHost({
@@ -108,6 +109,7 @@ test('provider-discovery and cold-boot binding.get overlap version||auth and ver
       return { ok: true, unauthenticated: false, models: [{ id: 'gemini-4', name: 'Gemini 4' }], reason: '' };
     },
     listCodexModels: async () => { started.push('codex:models'); return { ok: true, models: [{ id: 'gpt-5-codex', name: 'GPT-5 Codex' }], reason: '' }; },
+    abortableProbes: true,
   });
 
   const codexRun = barrierDiscovery.scanProvider('codex', { force: false, includeModels: false });
@@ -241,6 +243,7 @@ test('concurrent upgrade, reverse, force-during-hydration, hydration-throw, and 
     listAgyModels: async () => ({ ok: true, unauthenticated: false, models: [], reason: '' }),
     checkCodexAuth: async () => { counts.auth += 1; await authGate.promise; return { ok: true, authenticated: true, authMethod: 'account', detail: '' }; },
     listCodexModels: async () => { counts.models += 1; await modelsGate.promise; return { ok: true, models: [{ id: 'gpt-5-codex', name: 'GPT-5 Codex' }], reason: '' }; },
+    abortableProbes: true,
   });
 
   const fastPromise = discovery.scanProvider('codex', { force: false, includeModels: false });
@@ -374,6 +377,7 @@ test('broken-shim or throwing probeVersion aborts secondary probes immediately w
       return { ok: true, authenticated: true, authMethod: 'account', detail: '' };
     },
     listCodexModels: async () => ({ ok: true, models: [{ id: 'gpt-good', name: 'GPT Good' }], reason: '' }),
+    abortableProbes: true,
   });
 
   const [agy, codex] = await Promise.all([discovery.scanProvider('agy'), discovery.scanProvider('codex')]);
@@ -395,6 +399,7 @@ test('broken-shim or throwing probeVersion aborts secondary probes immediately w
       thrownSecondarySignal = signal;
       return rejectOnAbort(signal, 'aborted after version throw');
     },
+    abortableProbes: true,
   });
   await assert.rejects(() => throwingDiscovery.scanProvider('agy'), /unexpected version crash/);
   await flushMacro();
@@ -415,9 +420,59 @@ test('broken-shim or throwing probeVersion aborts secondary probes immediately w
   });
   const sigAgy = new AbortController().signal;
   const sigCodex = new AbortController().signal;
+  assert.equal(ports.discoveryPorts.abortableProbes, true, 'sidecar discoveryPorts must opt into abortable parallel probes');
   await ports.discoveryPorts.listAgyModels('/bin/agy', { signal: sigAgy });
   await ports.discoveryPorts.checkCodexAuth('/bin/codex', { signal: sigCodex });
   assert.deepEqual(forwarded, [['agy', '/bin/agy', sigAgy], ['codex', '/bin/codex', sigCodex]]);
+});
+
+test('non-abortable callers (default abortableProbes: false) run probeVersion before secondary probes and never launch secondary probes on !ver.ok', async () => {
+  const order = [];
+  const agyModelsArgs = [];
+  const codexAuthArgs = [];
+  const verGates = { agy: deferred(), codex: deferred() };
+
+  const discovery = createProviderDiscovery({
+    listCandidates: async (id) => (id === 'agy' ? ['/broken/agy', '/good/agy'] : id === 'codex' ? ['/broken/codex', '/good/codex'] : []),
+    probeVersion: async (id, candidate) => {
+      order.push(`${id}:version:${candidate}`);
+      if (candidate.startsWith('/broken/')) {
+        return { ok: false, version: null, reasonCode: 'broken-shim', reason: 'broken' };
+      }
+      await verGates[id].promise;
+      return { ok: true, version: id === 'agy' ? '1.6.0' : '0.180.0', reason: '' };
+    },
+    listAgyModels: async (...args) => {
+      order.push(`agy:models:${args[0]}`);
+      agyModelsArgs.push(args);
+      return { ok: true, unauthenticated: false, models: [{ id: 'gemini-4', name: 'Gemini 4' }], reason: '' };
+    },
+    checkCodexAuth: async (...args) => {
+      order.push(`codex:auth:${args[0]}`);
+      codexAuthArgs.push(args);
+      return { ok: true, authenticated: true, authMethod: 'account', detail: '' };
+    },
+    listCodexModels: async () => ({ ok: true, models: [], reason: '' }),
+  });
+
+  const agyRun = discovery.scanProvider('agy');
+  const codexRun = discovery.scanProvider('codex', { includeModels: false });
+  await flushMacro();
+
+  assert.deepEqual(agyModelsArgs, [], 'listAgyModels must not start for broken candidate or while probeVersion is in flight');
+  assert.deepEqual(codexAuthArgs, [], 'checkCodexAuth must not start for broken candidate or while probeVersion is in flight');
+
+  verGates.agy.resolve();
+  verGates.codex.resolve();
+  const [agyRes, codexRes] = await Promise.all([agyRun, codexRun]);
+  assert.equal(agyRes.status, 'ready');
+  assert.equal(agyRes.executablePath, '/good/agy');
+  assert.equal(codexRes.status, 'ready');
+  assert.equal(codexRes.executablePath, '/good/codex');
+  assert.deepEqual(agyModelsArgs, [['/good/agy']], 'listAgyModels runs only for passing candidate without synthetic signal arg');
+  assert.deepEqual(codexAuthArgs, [['/good/codex']], 'checkCodexAuth runs only for passing candidate without synthetic signal arg');
+  assert.ok(order.indexOf('agy:version:/good/agy') < order.indexOf('agy:models:/good/agy'));
+  assert.ok(order.indexOf('codex:version:/good/codex') < order.indexOf('codex:auth:/good/codex'));
 });
 
 test('codex-adapter probeCodex overlaps version||auth, aborts auth on !ver.ok or version throw, and probeCodexAuth forwards signal', async (t) => {

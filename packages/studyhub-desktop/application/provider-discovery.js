@@ -76,32 +76,25 @@ function startConcurrent(fn) {
   try { return Promise.resolve(fn()); } catch (error) { return Promise.reject(error); }
 }
 
-async function probeCandidatePair(verFn, secondaryFn) {
+async function probeCandidatePair(verFn, secondaryFn, candidate, abortableProbes) {
+  if (!abortableProbes) {
+    const ver = await verFn();
+    return ver.ok ? { ok: true, ver, secondary: await secondaryFn(candidate) } : { ok: false, ver, secondary: null };
+  }
   const controller = new AbortController();
   const verPromise = startConcurrent(verFn);
-  const secondaryPromise = startConcurrent(() => secondaryFn(controller.signal));
+  const secondaryPromise = startConcurrent(() => secondaryFn(candidate, { signal: controller.signal }));
   void secondaryPromise.catch(() => {});
   let ver;
-  try {
-    ver = await verPromise;
-  } catch (error) {
-    controller.abort();
-    throw error;
-  }
-  if (!ver.ok) {
-    controller.abort();
-    return { ok: false, ver, secondary: null };
-  }
+  try { ver = await verPromise; } catch (error) { controller.abort(); throw error; }
+  if (!ver.ok) { controller.abort(); return { ok: false, ver, secondary: null }; }
   return { ok: true, ver, secondary: await secondaryPromise };
 }
 
-async function probeSupportedAgy({ candidates, probeVersion, listAgyModels }) {
+async function probeSupportedAgy({ candidates, probeVersion, listAgyModels, abortableProbes }) {
   let firstBroken = null;
   for (const candidate of candidates) {
-    const { ok, ver, secondary: modelsResult } = await probeCandidatePair(
-      () => probeVersion('agy', candidate),
-      (signal) => listAgyModels(candidate, { signal }),
-    );
+    const { ok, ver, secondary: modelsResult } = await probeCandidatePair(() => probeVersion('agy', candidate), listAgyModels, candidate, abortableProbes);
     if (!ok) {
       firstBroken ||= { candidate, reasonCode: ver.reasonCode || 'broken-shim', reasonParams: ver.reasonParams || {} };
       continue;
@@ -131,13 +124,10 @@ async function codexModels(listCodexModels, candidate) {
   }
 }
 
-async function probeSupportedCodex({ candidates, probeVersion, checkCodexAuth, listCodexModels, includeModels = true }) {
+async function probeSupportedCodex({ candidates, probeVersion, checkCodexAuth, listCodexModels, includeModels = true, abortableProbes }) {
   let firstBroken = null;
   for (const candidate of candidates) {
-    const { ok, ver, secondary: auth } = await probeCandidatePair(
-      () => probeVersion('codex', candidate),
-      (signal) => checkCodexAuth(candidate, { signal }),
-    );
+    const { ok, ver, secondary: auth } = await probeCandidatePair(() => probeVersion('codex', candidate), checkCodexAuth, candidate, abortableProbes);
     if (!ok) {
       firstBroken ||= { candidate, reasonCode: ver.reasonCode || 'broken-shim', reasonParams: ver.reasonParams || {} };
       continue;
@@ -172,12 +162,14 @@ async function probeComingSoonProvider({ id, candidates, probeVersion }) {
   return firstBroken ? buildBrokenShim(id, false, firstBroken) : buildNotInstalled(id, false);
 }
 
-async function probeSingleProvider({ id, customPath, includeModels = true, listCandidates, probeVersion, listAgyModels, checkCodexAuth, listCodexModels }) {
+async function probeSingleProvider({
+  id, customPath, includeModels = true, abortableProbes, listCandidates, probeVersion, listAgyModels, checkCodexAuth, listCodexModels,
+}) {
   const supported = SUPPORTED_CLI_PROVIDERS.includes(id);
   const candidates = await listCandidates(id, { customPath });
   if (!candidates.length) return probeOutcome(buildNotInstalled(id, supported));
-  if (id === 'agy') return probeSupportedAgy({ candidates, probeVersion, listAgyModels });
-  if (id === 'codex') return probeSupportedCodex({ candidates, probeVersion, checkCodexAuth, listCodexModels, includeModels });
+  if (id === 'agy') return probeSupportedAgy({ candidates, probeVersion, listAgyModels, abortableProbes });
+  if (id === 'codex') return probeSupportedCodex({ candidates, probeVersion, checkCodexAuth, listCodexModels, includeModels, abortableProbes });
   return probeOutcome(await probeComingSoonProvider({ id, candidates, probeVersion }));
 }
 
@@ -283,6 +275,7 @@ export function createProviderDiscovery({
   getCustomPath = () => '',
   ttlMs = DEFAULT_CACHE_TTL_MS,
   now = () => Date.now(),
+  abortableProbes = false,
 }) {
   let cached = null;
   let cachedAt = 0;
@@ -295,7 +288,7 @@ export function createProviderDiscovery({
   const readPaths = () => ({ agy: readCustomPathFor(getCustomPath, 'agy'), codex: readCustomPathFor(getCustomPath, 'codex') });
   const hasUnhydrated = () => [...byId.values()].some((entry) => !entry.modelsLoaded);
   const isFresh = (paths) => cached !== null && !hasUnhydrated() && pathsMatchCache(paths, cachedPaths, cached) && now() - cachedAt < ttlMs;
-  const probeDeps = { listCandidates, probeVersion, listAgyModels, checkCodexAuth, listCodexModels };
+  const probeDeps = { listCandidates, probeVersion, listAgyModels, checkCodexAuth, listCodexModels, abortableProbes };
   const scanProvider = createSingleProviderScanner({
     probeDeps, getCustomPath, ttlMs, now, byId,
     onCommit: (id, result) => { if (cached) cached = cached.map((item) => (item.id === id ? result : item)); },

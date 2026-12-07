@@ -220,6 +220,7 @@ function createDiscoveryPorts({ mods, loadModule, getRunner, env, getCustomPath 
     checkCodexAuth: (executablePath, options) => runProbe('probeCodexAuth', LAZY_ADAPTER_SPECIFIERS.codexAdapter, executablePath, options),
     listCodexModels: (executablePath, options) => runProbe('probeCodexModels', LAZY_ADAPTER_SPECIFIERS.codexAdapter, executablePath, options),
     getCustomPath,
+    abortableProbes: true,
   };
 }
 
