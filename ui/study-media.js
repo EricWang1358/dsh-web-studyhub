@@ -8,6 +8,17 @@ const MARKER = /[\uE000\uE001]/g;
 
 const BACKTICK = 96, TILDE = 126, BANG = 33, CLOSE_BRACKET = 93, LOWER_H = 104, NEWLINE = 10;
 const SPACE = /\s/;
+const ONLY_SPACE = /^\s*$/;
+const FENCE_Y = /[^\S\n]*(`{3,}|~{3,})[^\n]*(?:\n|$)/y;
+const TICKS_Y = /`+/y;
+const IMAGE_Y = new RegExp(STUDY_IMAGE_PATTERN.source, STUDY_IMAGE_PATTERN.flags.includes('y') ? STUDY_IMAGE_PATTERN.flags : `${STUDY_IMAGE_PATTERN.flags}y`);
+const LINK_ADDR_Y = /\]\([^\n]*?\)/y;
+const URL_Y = /https?:\/\/[^\s<>]+/y;
+
+function execAt(re, text, index) {
+  re.lastIndex = index;
+  return re.exec(text);
+}
 
 /** Whether a literal can start at `i` at all, read from its first character alone: a backtick (a span or a fence), "![" (an image), "](" (a link's
  * address), "http" (a bare URL), or, at the start of a line, the blank or "~" a fence may open with. Every other place is refused before any slice or
@@ -18,52 +29,67 @@ function mayOpenLiteral(text, i) {
   if (code === BANG) return text.charCodeAt(i + 1) === 91;
   if (code === CLOSE_BRACKET) return text.charCodeAt(i + 1) === 40;
   if (code === LOWER_H) return text.startsWith('http', i);
-  return (i === 0 || text.charCodeAt(i - 1) === NEWLINE) && (code === TILDE || SPACE.test(text[i]));
+  return (i === 0 || text.charCodeAt(i - 1) === NEWLINE) && (code === TILDE || (code !== NEWLINE && SPACE.test(text[i])));
 }
 
 /** Code spans, fences, image/link addresses and bare URLs at `i`: literal text, never math. */
 function literalAt(text, i) {
   if (!mayOpenLiteral(text, i)) return -1;
-  const rest = text.slice(i);
-  const fence = (i === 0 || text[i - 1] === '\n') && rest.match(/^\s*(`{3,}|~{3,})[^\n]*(?:\n|$)/);
-  const ticks = rest.match(/^`+/);
+  const code = text.charCodeAt(i);
+  if (code === BANG) {
+    const image = execAt(IMAGE_Y, text, i);
+    return image ? i + image[0].length : -1;
+  }
+  if (code === CLOSE_BRACKET) {
+    const link = execAt(LINK_ADDR_Y, text, i);
+    return link ? i + link[0].length : -1;
+  }
+  if (code === LOWER_H) {
+    const url = execAt(URL_Y, text, i);
+    return url ? i + url[0].length : -1;
+  }
+  const fence = (i === 0 || text.charCodeAt(i - 1) === NEWLINE) && execAt(FENCE_Y, text, i);
+  const ticks = !fence && code === BACKTICK && execAt(TICKS_Y, text, i);
   if (fence || ticks) {
     const delimiter = fence ? fence[1] : ticks[0];
     const start = i + (fence ? fence[0].length : delimiter.length);
     let end = text.indexOf(delimiter, start);
     if (fence) {
-      while (end >= 0 && !/^\s*$/.test(text.slice(text.lastIndexOf('\n', end) + 1, end))) end = text.indexOf(delimiter, end + delimiter.length);
+      while (end >= 0 && !ONLY_SPACE.test(text.slice(text.lastIndexOf('\n', end) + 1, end))) end = text.indexOf(delimiter, end + delimiter.length);
     }
     if (end >= 0 || fence) return end < 0 ? text.length : end + delimiter.length;
   }
-  // Addresses and image descriptions are literal; only regular link labels
-  // can contain formulas. Keep the same bounded image/link grammar as Markdown.
-  const image = rest.startsWith('![') && STUDY_IMAGE_PATTERN.exec(rest);
-  const literal = (image?.index === 0 && image) ||
-    rest.match(/^\]\([^\n]*?\)/) || rest.match(/^https?:\/\/[^\s<>]+/);
-  return literal ? i + literal[0].length : -1;
+  return -1;
 }
 
 /** Shield formulas before Markdown/HTML normalization, including model newline repair.
  * Code is shielded only during newline repair and never interpreted as math. */
 export function prepareStudyMath(source) {
-  const formulas = [], code = [];
+  const formulas = [], code = [], out = [];
   const text = String(source || '').replace(MARKER, '');
-  let value = '', i = 0;
+  let last = 0, i = 0;
   while (i < text.length) {
     const literal = literalAt(text, i);
     if (literal >= 0) {
-      value += `c${code.length}`;
-      code.push(text.slice(i, literal)); i = literal; continue;
+      if (i > last) out.push(text.slice(last, i));
+      out.push(`c${code.length}`);
+      code.push(text.slice(i, literal));
+      i = last = literal;
+      continue;
     }
     const found = formulaAt(text, i);
     if (found) {
-      value += `${formulas.length}`;
-      formulas.push(found.formula); i = found.end; continue;
+      if (i > last) out.push(text.slice(last, i));
+      out.push(`${formulas.length}`);
+      formulas.push(found.formula);
+      i = last = found.end;
+      continue;
     }
-    value += text[i++];
+    i++;
   }
-  value = unescapeModelText(value).replace(/c(\d+)/g, (_, index) => code[Number(index)]);
+  if (last < text.length) out.push(text.slice(last));
+  const unescaped = unescapeModelText(out.length ? out.join('') : '');
+  const value = code.length ? unescaped.replace(/c(\d+)/g, (_, index) => code[Number(index)]) : unescaped;
   return { value, formulas };
 }
 

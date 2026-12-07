@@ -93,6 +93,8 @@ function CodeBlock({ lang, content }) {
 const COLOR_OPEN = "c",
   COLOR_MID = "",
   COLOR_CLOSE = "/c";
+const EM_CORE = String.raw`\*(?=[^\s*])([^*\n]*?[^\s*])\*(?!\*)`;
+const URL_CORE = String.raw`https?:\/\/[^\s<>()（）]+[^\s<>()（）.,;:!?，。；：！？]`;
 const INLINE = [
   ["code", /`([^`\n]+)`/],
   ["term", new RegExp(TERM_SOURCE)],
@@ -103,10 +105,13 @@ const INLINE = [
   ["strong", /\*\*(?=\S)([\s\S]*?\S)\*\*/],
   ["strong", /__(?=\S)([\s\S]*?\S)__/],
   ["del", /~~(?=\S)([\s\S]*?\S)~~/],
-  ["em", /(?<![*\w])\*(?=[^\s*])([^*\n]*?[^\s*])\*(?!\*)/],
+  ["em", new RegExp(`(?<![*\\w])${EM_CORE}`)],
   ["link", /\[([^\]\n]+)\]\(([^)\s]+)\)/],
-  ["url", /\bhttps?:\/\/[^\s<>()（）]+[^\s<>()（）.,;:!?，。；：！？]/],
+  ["url", new RegExp(`\\b${URL_CORE}`)],
 ];
+const INLINE_GLOBAL = INLINE.map(([type, re]) => [type, new RegExp(re.source, re.flags.includes("g") ? re.flags : `${re.flags}g`)]);
+const EM_AT_POS_Y = new RegExp(EM_CORE, "y");
+const URL_AT_POS_Y = new RegExp(URL_CORE, "y");
 const safeHref = (href) => (/^(https?:|mailto:)/i.test(href) ? href : null);
 const ENTITIES = { nbsp: " ", amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", "#39": "'" };
 const STRIP = /<\/?(?:span|font|u|mark|small|big|center|sup|sub|a|abbr|ins|div|p)(?:\s[^<>]*)?>/gi;
@@ -140,38 +145,62 @@ function tidyHtml(line) {
     .join("");
 }
 
-const CITE_CLOSING = /^[。，、；：！？．,.;:!?)）」』】”’]+/;
+const CITE_CLOSING_Y = /[。，、；：！？．,.;:!?)）」』】”’]+/y;
 const GRAPHEMES = typeof Intl !== "undefined" && Intl.Segmenter ? new Intl.Segmenter(undefined, { granularity: "grapheme" }) : null;
 /** The last character (grapheme) of `text`. */
 function lastGrapheme(text) {
+  if (!text) return "";
   if (GRAPHEMES) {
+    const segments = GRAPHEMES.segment(text);
+    if (typeof segments.containing === "function") return segments.containing(text.length - 1)?.segment ?? "";
     let last = "";
-    for (const part of GRAPHEMES.segment(text)) last = part.segment;
+    for (const part of segments) last = part.segment;
     return last;
   }
   return Array.from(text).pop() ?? "";
 }
 function inline(text, options, key = "i") {
   const out = [];
-  let rest = text.replace(//g, " "),
+  const src = text.replace(//g, " ");
+  let pos = 0,
     n = 0;
-  while (rest) {
+  const cached = new Array(INLINE_GLOBAL.length);
+  while (pos < src.length) {
     let best = null;
-    for (const [type, re] of INLINE) {
+    for (let r = 0; r < INLINE_GLOBAL.length; r++) {
+      const [type, re] = INLINE_GLOBAL[r];
       // `[[term]]` is a button only where a handler is given; elsewhere it stays the text it was written as.
       if (type === "term" && !options.onTerm) continue;
       // A `[^n]` cite mark (the review book's 角标) is a button only where a handler is given.
       if (type === "cite" && !options.onCite) continue;
-      const m = re.exec(rest);
-      if (m && (!best || m.index < best.m.index)) best = { type, m };
+      let m = cached[r];
+      if (m === undefined || (m !== null && m.index < pos)) {
+        re.lastIndex = pos;
+        m = cached[r] = re.exec(src);
+      }
+      if (pos > 0 && (!m || m.index > pos)) {
+        if (type === "em" && src.charCodeAt(pos) === 42) {
+          EM_AT_POS_Y.lastIndex = pos;
+          const atPos = EM_AT_POS_Y.exec(src);
+          if (atPos) m = atPos;
+        } else if (type === "url" && src.charCodeAt(pos) === 104) {
+          URL_AT_POS_Y.lastIndex = pos;
+          const atPos = URL_AT_POS_Y.exec(src);
+          if (atPos) m = atPos;
+        }
+      }
+      if (m && (!best || m.index < best.m.index)) {
+        best = { type, m };
+        if (m.index === pos) break;
+      }
     }
     if (!best) {
-      out.push(rest);
+      out.push(src.slice(pos));
       break;
     }
     const { type, m } = best,
       k = `${key}.${n++}`;
-    let before = rest.slice(0, m.index),
+    let before = src.slice(pos, m.index),
       lead = "",
       skip = 0;
     // The character before a 角标 goes into its no-wrap unit (below), so a line never starts on the mark. Right after an inline element (bold, a link, code,
@@ -198,7 +227,8 @@ function inline(text, options, key = "i") {
         </sup>
       );
       // The character before the mark and a full stop or closing mark right after it stay with it on one line (a button is a box the line may break around).
-      const closing = CITE_CLOSING.exec(rest.slice(m.index + m[0].length))?.[0] ?? "";
+      CITE_CLOSING_Y.lastIndex = m.index + m[0].length;
+      const closing = CITE_CLOSING_Y.exec(src)?.[0] ?? "";
       if (lead || closing) {
         out.push(<span key={k} className="md-cite-keep">{lead}{mark}{closing}</span>);
         skip = closing.length;
@@ -246,7 +276,7 @@ function inline(text, options, key = "i") {
         ),
       );
     }
-    rest = rest.slice(m.index + m[0].length + skip);
+    pos = m.index + m[0].length + skip;
   }
   return out;
 }
