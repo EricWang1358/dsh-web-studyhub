@@ -82,7 +82,7 @@ async function scanSingleProvider(providerDiscovery, id, configuredPath = '') {
   const known = providerDiscovery.getCached();
   if (known.some((item) => item.id === id && item.status === 'ready' && (!configuredPath || item.executablePath === configuredPath))) return known;
   if (typeof providerDiscovery.scanProvider === 'function') {
-    const found = await providerDiscovery.scanProvider(id, { force: false }).catch(() => null);
+    const found = await providerDiscovery.scanProvider(id, { force: false, includeModels: false }).catch(() => null);
     if (found) return [found];
   }
   if (known.some((item) => item.id === id)) return known;

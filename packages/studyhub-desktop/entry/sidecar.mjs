@@ -128,7 +128,7 @@ function maybeWarmConfiguredCli({ host, injectedComplete, providerDiscovery, syn
   const needsWarm = (mode === 'agy' && !host.config.agy?.executablePath) || mode === 'codex';
   if (!needsWarm) return;
   const probe = typeof providerDiscovery.scanProvider === 'function'
-    ? providerDiscovery.scanProvider(mode, { force: false })
+    ? providerDiscovery.scanProvider(mode, { force: false, includeModels: false })
     : providerDiscovery.scan({ force: false });
   void probe.then(() => syncAfterCall()).catch(() => {});
 }
