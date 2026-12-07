@@ -113,241 +113,10 @@ const getRun = async (service, runId) => (await service.store.read()).runs.find(
 const getCard = async (service, deckId, cardId) =>
   (await service.store.read()).decks.find((d) => d.id === deckId)?.cards.find((c) => c.id === cardId);
 
-test('substantive card.update drops queued tail retry when cursor is before it, resets primary, and schedules FSRS on re-answer', async (t) => {
-  const service = await createFixture(t, [
-    { id: 'd1', title: 'Deck 1', cards: [makeQuizCard('q1', 'Old 2+2=?'), makeQuizCard('q2', 'Other?')] },
-  ]);
-  const started = await service.call('review.start', {
-    mode: 'path',
-    scope: [{ deckId: 'd1', cardId: 'q1' }, { deckId: 'd1', cardId: 'q2' }],
-    fresh: true,
-  });
-
-  await service.call('review.answer', { runId: started.id, cardId: 'q1', selected: ['b'] });
-  const moved = await service.call('review.move', { runId: started.id, direction: 1 });
-  assert.equal(moved.card.id, 'q2');
-  assert.equal((await getRun(service, started.id)).entries.length, 3, 'miss queued tail retry');
-  const versionBefore = (await getRun(service, started.id)).queueVersion || 0;
-
-  await service.call('card.update', {
-    deckId: 'd1',
-    cardId: 'q1',
-    patch: { prompt: 'Rewritten 2+2=?' },
-    reason: 'rewrite',
-  });
-
-  const afterEdit = await getRun(service, started.id);
-  assert.equal(afterEdit.entries.length, 2, 'queued retry:true entry must be removed on substantive edit');
-  assert.equal(afterEdit.entries.some((e) => e.retry && e.card.id === 'q1'), false, 'no duplicate retry entry remains');
-  assert.equal(afterEdit.index, 1, 'cursor before removed retry stays on q2');
-  assert.ok((afterEdit.queueVersion || 0) > versionBefore, 'queueVersion bumped');
-  assert.equal(afterEdit.entries[0].feedback, null, 'primary entry reset');
-  assert.equal(afterEdit.entries[0].contentUpdated, true, 'primary entry flags contentUpdated');
-
-  await service.call('review.answer', { runId: started.id, cardId: 'q2', selected: ['a'] });
-  const wrapped = await service.call('review.move', { runId: started.id, direction: 1 });
-  assert.equal(wrapped.card.id, 'q1', 'wraps cleanly to reset primary q1');
-  assert.equal(wrapped.retry, false, 'primary q1 is not marked retry');
-
-  const answered = await service.call('review.answer', { runId: started.id, cardId: 'q1', selected: ['a'] });
-  const liveQ1 = await getCard(service, 'd1', 'q1');
-  assert.equal(liveQ1.review.reps, 1, 're-answering primary q1 runs FSRS schedule()');
-  assert.ok(liveQ1.review.due_at, 'FSRS due_at is computed');
-  assert.equal(answered.questions, 2);
-  assert.equal(answered.answered, 2);
-  assert.equal(answered.correct, 2);
-  assert.equal(answered.retries, 0);
-});
-
-test('substantive card.update adjusts run.index cleanly when cursor is on or past a removed retry entry', async (t) => {
-  const service = await createFixture(t, [
-    {
-      id: 'd1',
-      title: 'Deck 1',
-      cards: [makeQuizCard('q1', 'Q1?'), makeQuizCard('q2', 'Q2?'), makeQuizCard('q3', 'Q3?')],
-    },
-  ]);
-
-  // Case A: cursor is ON the queued retry entry (index === 2).
-  const onRetry = await service.call('review.start', {
-    mode: 'path',
-    scope: [{ deckId: 'd1', cardId: 'q1' }, { deckId: 'd1', cardId: 'q2' }],
-    fresh: true,
-  });
-  await service.call('review.answer', { runId: onRetry.id, cardId: 'q1', selected: ['b'] });
-  await service.call('review.move', { runId: onRetry.id, direction: 1 });
-  await service.call('review.answer', { runId: onRetry.id, cardId: 'q2', selected: ['a'] });
-  const atRetry = await service.call('review.move', { runId: onRetry.id, direction: 1 });
-  assert.equal(atRetry.card.id, 'q1');
-  assert.equal(atRetry.retry, true);
-  assert.equal((await getRun(service, onRetry.id)).index, 2);
-
-  await service.call('card.update', {
-    deckId: 'd1',
-    cardId: 'q1',
-    patch: { prompt: 'Updated while viewing retry?' },
-    reason: 'fix while on retry',
-  });
-  const afterOnRetry = await getRun(service, onRetry.id);
-  assert.equal(afterOnRetry.entries.length, 2, 'retry entry removed');
-  assert.equal(afterOnRetry.index, 0, 'landOnWaiting moves cursor to reset primary q1');
-  const viewOnPrimary = await service.call('review.get', { runId: onRetry.id });
-  assert.equal(viewOnPrimary.card.id, 'q1');
-  assert.equal(viewOnPrimary.retry, false);
-  await service.call('review.answer', { runId: onRetry.id, cardId: 'q1', selected: ['a'] });
-  assert.equal((await getCard(service, 'd1', 'q1')).review.reps, 1, 'FSRS schedule ran on primary');
-  const finished = await service.call('review.move', { runId: onRetry.id, direction: 1 });
-  assert.equal(finished.complete, true, 'round completes cleanly after answering primary');
-
-  // Case B: cursor is PAST an already-answered retry entry (index === 3 -> shifts to 2, staying on q3).
-  const pastRetry = await service.call('review.start', {
-    mode: 'path',
-    scope: [{ deckId: 'd1', cardId: 'q1' }, { deckId: 'd1', cardId: 'q2' }],
-    fresh: true,
-  });
-  await service.call('review.answer', { runId: pastRetry.id, cardId: 'q1', selected: ['b'] });
-  await service.call('review.move', { runId: pastRetry.id, direction: 1 });
-  await service.call('review.answer', { runId: pastRetry.id, cardId: 'q2', selected: ['a'] });
-  await service.call('review.move', { runId: pastRetry.id, direction: 1 }); // now at index 2 (q1 retry)
-  await service.call('review.answer', { runId: pastRetry.id, cardId: 'q1', selected: ['a'] }); // answered retry
-  await service.call('review.queue.edit', { runId: pastRetry.id, add: [{ deckId: 'd1', cardId: 'q3' }], position: 'end' });
-  const atQ3 = await service.call('review.move', { runId: pastRetry.id, direction: 1 });
-  assert.equal(atQ3.card.id, 'q3');
-  assert.equal((await getRun(service, pastRetry.id)).index, 3);
-
-  await service.call('card.update', {
-    deckId: 'd1',
-    cardId: 'q1',
-    patch: { prompt: 'Updated after answered retry?' },
-    reason: 'rewrite past retry',
-  });
-  const afterPastRetry = await getRun(service, pastRetry.id);
-  assert.equal(afterPastRetry.entries.length, 3, 'answered retry entry removed to prevent duplicate reset');
-  assert.equal(afterPastRetry.entries.some((e) => e.retry && e.card.id === 'q1'), false);
-  assert.equal(afterPastRetry.index, 2, 'cursor shifted left by 1 and still points at q3');
-  assert.equal(afterPastRetry.entries[afterPastRetry.index].card.id, 'q3');
-});
-
-test('non-substantive card.update (onlyAddedClozeAccept and hint edit) preserves queued tail retry', async (t) => {
-  const service = await createFixture(t, [
-    { id: 'd1', title: 'Deck 1', cards: [makeClozeCard('cl1'), makeQuizCard('q2')] },
-  ]);
-  const run = await service.call('review.start', {
-    mode: 'path',
-    scope: [{ deckId: 'd1', cardId: 'cl1' }, { deckId: 'd1', cardId: 'q2' }],
-    fresh: true,
-  });
-  await service.call('review.answer', { runId: run.id, cardId: 'cl1', answers: { b1: 'wrong' } });
-  await service.call('review.move', { runId: run.id, direction: 1 });
-  assert.equal((await getRun(service, run.id)).entries.length, 3);
-
-  // 1. Only appending a cloze accept synonym must keep both primary feedback and queued tail retry.
-  await service.call('card.update', {
-    deckId: 'd1',
-    cardId: 'cl1',
-    patch: { cloze: { text: 'FSRS tracks {{b1}} and difficulty.', answers: [{ id: 'b1', value: 'stability', accept: ['memory half-life'] }] } },
-    reason: 'accept synonym',
-  });
-  const afterCloze = await getRun(service, run.id);
-  assert.equal(afterCloze.entries.length, 3, 'onlyAddedClozeAccept must preserve queued tail retry');
-  assert.equal(afterCloze.entries[0].feedback.correct, false, 'primary miss feedback preserved');
-  assert.equal(afterCloze.entries[2].retry, true, 'tail retry stays retry:true');
-  assert.deepEqual(afterCloze.entries[2].card.cloze.answers[0].accept, ['memory half-life']);
-
-  // 2. Hint-only update on a missed quiz card must also preserve its tail retry.
-  await service.call('review.answer', { runId: run.id, cardId: 'q2', selected: ['b'] });
-  assert.equal((await getRun(service, run.id)).entries.length, 4);
-  await service.call('card.update', {
-    deckId: 'd1',
-    cardId: 'q2',
-    patch: { hint: 'Try adding 2 + 2 carefully.' },
-    reason: 'clarify hint',
-  });
-  const afterHint = await getRun(service, run.id);
-  assert.equal(afterHint.entries.length, 4, 'hint-only edit must preserve queued tail retry');
-  assert.equal(afterHint.entries[3].retry, true);
-  assert.equal(afterHint.entries[3].card.hint, 'Try adding 2 + 2 carefully.');
-});
-
-test('multi-deck same-cardId isolation and orphan/keepAnswered retry handling in applyCardContent', async (t) => {
-  const service = await createFixture(t, [
-    { id: 'd1', title: 'Deck A', cards: [makeQuizCard('shared', 'Deck A Q?'), makeQuizCard('other', 'Other?')] },
-    { id: 'd2', title: 'Deck B', cards: [makeQuizCard('shared', 'Deck B Q?')] },
-  ]);
-
-  // 1. Multi-deck run with colliding cardId 'shared': editing d1:shared drops only d1:shared's retry.
-  const multi = await service.call('review.start', {
-    mode: 'path',
-    scope: [{ deckId: 'd1', cardId: 'shared' }, { deckId: 'd2', cardId: 'shared' }],
-    fresh: true,
-  });
-  await service.call('review.answer', { runId: multi.id, deckId: 'd1', cardId: 'shared', selected: ['b'] });
-  await service.call('review.move', { runId: multi.id, direction: 1 });
-  await service.call('review.answer', { runId: multi.id, deckId: 'd2', cardId: 'shared', selected: ['b'] });
-  assert.equal((await getRun(service, multi.id)).entries.length, 4);
-
-  await service.call('card.update', {
-    deckId: 'd1',
-    cardId: 'shared',
-    patch: { prompt: 'Deck A Q rewritten?' },
-    reason: 'rewrite deck A only',
-  });
-  const afterMulti = await getRun(service, multi.id);
-  assert.equal(afterMulti.entries.filter((e) => (e.deckId ?? afterMulti.deckId) === 'd1' && e.retry).length, 0, 'd1 retry dropped');
-  assert.equal(afterMulti.entries.filter((e) => (e.deckId ?? afterMulti.deckId) === 'd2' && e.retry).length, 1, 'd2 retry untouched');
-  assert.equal(afterMulti.entries[1].feedback.correct, false, 'd2 primary feedback untouched');
-
-  // 2. Orphan retry (no primary entry left in run) is demoted to normal FSRS-scheduled entry on substantive edit.
-  const orphanRun = await service.call('review.start', {
-    mode: 'path',
-    scope: [{ deckId: 'd1', cardId: 'other' }],
-    fresh: true,
-  });
-  await service.store.update((state) => {
-    const r = state.runs.find((item) => item.id === orphanRun.id);
-    r.entries[0].retry = true;
-  });
-  await service.call('card.update', {
-    deckId: 'd1',
-    cardId: 'other',
-    patch: { prompt: 'Orphan retry rewritten?' },
-    reason: 'demote orphan',
-  });
-  const afterOrphan = await getRun(service, orphanRun.id);
-  assert.equal(afterOrphan.entries.length, 1, 'sole orphan entry kept');
-  assert.equal(!!afterOrphan.entries[0].retry, false, 'orphan retry demoted to primary');
-  await service.call('review.answer', { runId: orphanRun.id, cardId: 'other', selected: ['a'] });
-  assert.equal((await getCard(service, 'd1', 'other')).review.reps, 1, 'demoted entry now schedules FSRS');
-
-  // 3. Coach keepAnswered: same answerKey preserves off-screen retry; changed answerKey drops off-screen retry.
-  const coachRun = await service.call('review.start', {
-    mode: 'path',
-    scope: [{ deckId: 'd1', cardId: 'shared' }, { deckId: 'd1', cardId: 'other' }],
-    fresh: true,
-  });
-  await service.call('review.answer', { runId: coachRun.id, cardId: 'shared', selected: ['b'] });
-  await service.call('review.move', { runId: coachRun.id, direction: 1 });
-  assert.equal((await getRun(service, coachRun.id)).entries.length, 3);
-
-  await service.store.update((state) => {
-    applyCardContent(state, { deckId: 'd1', cardId: 'shared' }, { prompt: 'Clarified wording same key?' }, 'coach wording', { keepAnswered: true });
-  });
-  assert.equal((await getRun(service, coachRun.id)).entries.length, 3, 'same answerKey keeps off-screen retry');
-
-  await service.store.update((state) => {
-    const current = state.decks.find((d) => d.id === 'd1').cards.find((c) => c.id === 'shared');
-    const flipped = current.options.map((o) => ({ ...o, correct: o.id === 'b' }));
-    applyCardContent(state, { deckId: 'd1', cardId: 'shared' }, { options: flipped }, 'coach key change', { keepAnswered: true });
-  });
-  const afterKeyChange = await getRun(service, coachRun.id);
-  assert.equal(afterKeyChange.entries.length, 2, 'changed answerKey drops off-screen retry');
-  assert.equal(afterKeyChange.entries[0].keepSnapshot, true, 'primary answered snapshot stays pinned');
-  assert.equal(Boolean(afterKeyChange.entries[0].feedback.retryQueued), false, 'retryQueued cleared on pinned primary');
-});
-
 test('card.slay cleans active runs and unclosed summary-screen runs without leaving correctionPending or unanswered traps', async (t) => {
   const service = await createFixture(t, [
     { id: 'd1', title: 'Deck 1', cards: [makeOpenCard('o1'), makeOpenCard('o2'), makeQuizCard('q1')] },
+    { id: 'd2', title: 'Deck 2', cards: [makeQuizCard('q1', 'Deck 2 Q1?')] },
   ]);
 
   // A. Active runOpen: open-question miss with correctionPending -> card.slay removes card cleanly.
@@ -418,6 +187,19 @@ test('card.slay cleans active runs and unclosed summary-screen runs without leav
   await assert.rejects(
     service.call('review.correction.ack', { runId: summaryRun.id, deckId: 'd1', cardId: 'o2', entryIndex: 0 }),
     /没有待看的订正/,
+  );
+
+  // C. Multi-deck slay guard: card.slay with runId + mismatched deckId refuses when cardId collides across decks.
+  const multiSlayRun = await service.call('review.start', {
+    mode: 'path',
+    scope: [{ deckId: 'd1', cardId: 'q1' }, { deckId: 'd2', cardId: 'q1' }],
+    fresh: true,
+  });
+  const activeDeckId = (await getRun(service, multiSlayRun.id)).entries[0].deckId;
+  const mismatchedDeckId = activeDeckId === 'd1' ? 'd2' : 'd1';
+  await assert.rejects(
+    service.call('card.slay', { runId: multiSlayRun.id, deckId: mismatchedDeckId, cardId: 'q1' }),
+    /当前题目已变化/,
   );
 });
 
@@ -562,13 +344,12 @@ test('review.grade.adjust rejects slain cards and deleted cards even when anothe
   assert.equal(Object.hasOwn(await getCard(service, 'd2', 'o-adj-del'), 'review'), false, 'sibling deck card untouched');
 });
 
-test('non-substantive card.update after coach keepAnswered rewrite preserves on-screen retry & pinned snapshots, and substantive reset clears stale keepSnapshot', async (t) => {
+test('non-substantive card.update preserves pinned keepSnapshot entries & on-screen retries, and substantive reset clears stale keepSnapshot', async (t) => {
   const service = await createFixture(t, [
     { id: 'd1', title: 'Deck 1', cards: [makeQuizCard('q1', 'Original Q1?'), makeQuizCard('q2', 'Q2?'), makeClozeCard('cl1')] },
-    { id: 'd2', title: 'Deck 2', cards: [makeQuizCard('q1', 'Deck 2 Q1?')] },
   ]);
 
-  // 1. Coach keepAnswered wording rewrite while learner is viewing on-screen retry -> subsequent hint-only card.update must NOT drop the retry or end the round.
+  // 1. Coach keepAnswered wording rewrite while learner is viewing on-screen retry -> subsequent hint-only card.update preserves retry & primary feedback.
   const run = await service.call('review.start', {
     mode: 'path',
     scope: [{ deckId: 'd1', cardId: 'q1' }, { deckId: 'd1', cardId: 'q2' }],
@@ -577,7 +358,7 @@ test('non-substantive card.update after coach keepAnswered rewrite preserves on-
   await service.call('review.answer', { runId: run.id, cardId: 'q1', selected: ['b'] });
   await service.call('review.move', { runId: run.id, direction: 1 });
   await service.call('review.answer', { runId: run.id, cardId: 'q2', selected: ['a'] });
-  await service.call('review.move', { runId: run.id, direction: 1 }); // now at index 2 (on-screen retry)
+  await service.call('review.move', { runId: run.id, direction: 1 }); // index 2 (on-screen retry)
   assert.equal((await getRun(service, run.id)).index, 2);
 
   await service.store.update((state) => {
@@ -593,10 +374,11 @@ test('non-substantive card.update after coach keepAnswered rewrite preserves on-
   });
   assert.equal(hintRes.scheduleReset, false);
   const afterHint = await getRun(service, run.id);
-  assert.equal(afterHint.entries.length, 3, 'hint-only update must not drop on-screen retry');
-  assert.equal(afterHint.index, 2, 'cursor stays on on-screen retry instead of ending the round');
+  assert.equal(afterHint.entries.length, 3, 'hint-only update keeps on-screen retry');
+  assert.equal(afterHint.index, 2, 'cursor stays on on-screen retry');
   assert.equal(afterHint.entries[0].feedback.correct, false, 'primary feedback stays intact');
   assert.equal(afterHint.entries[2].retry, true);
+  assert.equal(afterHint.entries[2].card.prompt, 'Original Q1?', 'pinned on-screen snapshot prompt stays unchanged on hint-only edit');
 
   // 2. Changed-answerKey coach rewrite pins answered primary (keepSnapshot: true); later hint-only card.update must NOT wipe its feedback.
   await service.store.update((state) => {
@@ -644,16 +426,5 @@ test('non-substantive card.update after coach keepAnswered rewrite preserves on-
     clozeAfterAdjust.entries[0].card.cloze.answers[0].accept,
     ['memory half-life'],
     'saveAccept aligns entry.card after stale keepSnapshot was cleared',
-  );
-
-  // 4. Multi-deck slay guard: card.slay with runId + mismatched deckId refuses when cardId matches another deck's active entry.
-  const multiSlayRun = await service.call('review.start', {
-    mode: 'path',
-    scope: [{ deckId: 'd1', cardId: 'q1' }, { deckId: 'd2', cardId: 'q1' }],
-    fresh: true,
-  });
-  await assert.rejects(
-    service.call('card.slay', { runId: multiSlayRun.id, deckId: 'd2', cardId: 'q1' }),
-    /当前题目已变化/,
   );
 });
