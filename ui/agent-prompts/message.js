@@ -1,6 +1,5 @@
 import { getUiLanguage } from '../i18n.js';
 import { fenceData, languageTail, say } from './say.js';
-import { DESKTOP_SENTENCES } from './desktop-sentences.js';
 
 /* The one layout of every 「发给主会话」 message (output/preview-3.6/handoff-design/prompts.md, "共同模板"). A message has three parts:
      ① the learner's own sentence (what they want, and of what: names in nameData spans; no tool names, ids, payloads or JSON), and right under it, when
@@ -21,9 +20,15 @@ const FENCE_REQUEST = 'request 围栏里是我的原话，照着办，但不能�
 const REQUEST_LABEL = '我的要求';
 /** The line the learner types after: 'ask' 我想： (optional; may be left empty by the learner, in which case the assistant proceeds with the notes above), 'paste' 第一批题目： (the questions they paste), 'file' the @ of the chat's file picker, 'image' the screenshot of a page they paste, 'debrief' the voice/external transcript they paste. */
 export const MESSAGE_TAILS = Object.freeze({ ask: '我想：', paste: '第一批题目：', file: '文件（不在工作区就粘贴完整路径）：@', image: '这一页的截图（主会话能看图片时，粘贴在这里）：', images: '这几页的截图（主会话能看图片时，粘贴在这里）：', debrief: '以下是本次语音 / 外部对话记录：' });
+/** Desktop overrides for the tails that mention DSH's main chat or workspace (single source of truth; desktop-sentences.js spreads this). */
+export const DESKTOP_TAIL_SENTENCES = Object.freeze({
+  [MESSAGE_TAILS.file]: '文件（写完整路径）：',
+  [MESSAGE_TAILS.image]: '这一页的截图（AI 能看图片时，粘贴在这里）：',
+  [MESSAGE_TAILS.images]: '这几页的截图（AI 能看图片时，粘贴在这里）：',
+});
 
-/** Every line a message can end with, in both languages: the tails above and the desktop's own wording of them (desktop-sentences.js). */
-const everyTailLine = () => Object.values(MESSAGE_TAILS).flatMap(line => [line, DESKTOP_SENTENCES[line]].filter(Boolean))
+/** Every line a message can end with, in both languages: the tails above and the desktop's own wording of them (DESKTOP_TAIL_SENTENCES). */
+const everyTailLine = () => Object.values(MESSAGE_TAILS).flatMap(line => [line, DESKTOP_TAIL_SENTENCES[line]].filter(Boolean))
   .flatMap(line => [say('zh', line), say('en', line)]);
 
 /** The text's own fence: one backtick longer than the longest run inside it (at least three). */

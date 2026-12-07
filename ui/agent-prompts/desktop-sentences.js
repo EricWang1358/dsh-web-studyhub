@@ -1,10 +1,13 @@
 /* The sentences of the copied prompts that the desktop edition says its own way (a host with no main chat: no DSH, no workspace, none of DSH's tools; the
-   text is pasted into an outside AI). The left side is the sentence the builder writes, the right side what the desktop copies instead. say.js reads this
-   table while composeHandOff builds a message for `host: 'desktop'`, so no builder asks about the host for these. Both sides are catalogue keys.
+   text is pasted into an outside AI). The left side is the sentence the builder writes, the right side what the desktop copies instead. index.js passes
+   this table to say.js (sayingFor) while composeHandOff builds a message for `host: 'desktop'`, so neither say.js nor message.js pulls it into first-load
+   chunks and no builder asks about the host for these. Both sides are catalogue keys.
    What the right side may promise: the page saves staged pictures under the folder the learner picked (packages/studyhub-desktop/domain/library-place.js
    workspaceFolderOf), while an outside AI reaches the library through study-cli, which takes full paths for imports and attaches a diagram by a relative
    path only from under its --root folder. tests/desktop-copied-prompts.test.mjs fails when a copied message has the chat's words again, as it does when a
    sentence on the left is edited and its row here is not. */
+
+import { DESKTOP_TAIL_SENTENCES } from './message.js';
 
 export const DESKTOP_SENTENCES = Object.freeze({
   '在主会话里录题':
@@ -45,10 +48,5 @@ export const DESKTOP_SENTENCES = Object.freeze({
     '做完：调用 study_workspace 的 card.grade（传入定位里的 deckId、cardId、runId，files 填实际读取的文件列表，checks 填逐条结果数组 [{id,status,line?,feedback,evidence?}]，summary 写简短总评）把逐条验收结果写回 StudyHub，再简明告诉我结果。',
   '画：让 archify 挑最合适的图类型；前置（prerequisite）画成带方向的箭头，对比（contrasts）、因果（causes）等画成带文字标注的关系；整张图写成一个自包含的 HTML 文件，存到当前工作目录的 diagrams/ 下，文件名用骨架名。':
     '画：让 archify 挑最合适的图类型；前置（prerequisite）画成带方向的箭头，对比（contrasts）、因果（causes）等画成带文字标注的关系；整张图写成一个自包含的 HTML 文件，存到学习库目录的 diagrams/ 下（学习库目录就是下面「外部调用」命令里 --root 后面的文件夹，挂图只收这个目录里的文件），文件名用骨架名。',
-  '文件（不在工作区就粘贴完整路径）：@':
-    '文件（写完整路径）：',
-  '这一页的截图（主会话能看图片时，粘贴在这里）：':
-    '这一页的截图（AI 能看图片时，粘贴在这里）：',
-  '这几页的截图（主会话能看图片时，粘贴在这里）：':
-    '这几页的截图（AI 能看图片时，粘贴在这里）：',
+  ...DESKTOP_TAIL_SENTENCES,
 });
