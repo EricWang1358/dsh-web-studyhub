@@ -1,3 +1,4 @@
+import { redactSecret } from '../domain/redact.js';
 import { RETRIEVAL_TOOL_PREFIX } from '../domain/retrieval-policy.js';
 
 export const candidateIdentity = (candidate) => (candidate?.valid ? `${candidate.dir}|${candidate.version}` : '');
@@ -32,7 +33,7 @@ function clearClientState(state) {
 }
 
 function formatExitDetail(outcome) {
-  return outcome?.stderr ? outcome.stderr.slice(-200) : `code=${outcome?.code ?? 'null'}`;
+  return outcome?.stderr ? redactSecret(outcome.stderr).slice(-200) : `code=${outcome?.code ?? 'null'}`;
 }
 
 async function trackClose(state, client, epoch) {
@@ -129,7 +130,7 @@ async function startCandidateClient(state, ports, selected, epoch) {
     if (isStale(state, epoch)) return stopped(selected);
     await closeActiveClient(state, epoch);
     if (isStale(state, epoch)) return stopped(selected);
-    state.lastStartError = String(error?.message || error).slice(0, 300);
+    state.lastStartError = redactSecret(error?.message || error).slice(0, 300);
     state.failedKey = key;
     return { running: false, candidate: selected, notStarted: true, error: state.lastStartError };
   }

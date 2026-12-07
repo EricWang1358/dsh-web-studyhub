@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { hostname } from 'node:os';
+import { logError } from '../../../../lib/runtime/diagnostic-log.js';
+import { redactErrorForLog } from '../../domain/redact.js';
 
 const OUTPUT_CAP = 65536;
 const MAX_SETTLED = 512;
@@ -113,12 +115,23 @@ export function createInProcessJobExecutor({
   host = `${process.platform}:${hostname()}`,
   alive = pidAlive,
   ownerAgentId = 'desktop',
-  log = console.error,
+  log,
 } = {}) {
   const instance = randomUUID();
   const handles = new Map();
   const retired = new Set();
   let seq = 0;
+
+  function logJobFailure(entry, phase, error) {
+    logError({
+      module: 'desktop/job-executor',
+      jobId: entry.id,
+      action: entry.kind,
+      message: `[studyhub-desktop] background job ${entry.id} ${phase}`,
+      error: redactErrorForLog(error),
+      logger: typeof log === 'function' ? log : undefined,
+    });
+  }
 
   function startRun(entry, run, face, cancel) {
     try {
@@ -128,7 +141,7 @@ export function createInProcessJobExecutor({
       return { donePromise, cancelFn: typeof cancelFn === 'function' ? cancelFn : null };
     } catch (error) {
       entry.status = entry.stopped ? 'killed' : 'failed';
-      log(`[studyhub-desktop] background job ${entry.id} threw synchronously:`, error?.stack ?? error);
+      logJobFailure(entry, 'threw synchronously', error);
       trimSettledHandles(handles, retired);
       throw error;
     }
@@ -144,7 +157,7 @@ export function createInProcessJobExecutor({
 
     void Promise.resolve(donePromise).then(
       (outcome) => { entry.status = resolveSettlementStatus(outcome, entry.stopped); trimSettledHandles(handles, retired); },
-      (error) => { entry.status = entry.stopped ? 'killed' : 'failed'; log(`[studyhub-desktop] background job ${id} rejected:`, error?.stack ?? error); trimSettledHandles(handles, retired); },
+      (error) => { entry.status = entry.stopped ? 'killed' : 'failed'; logJobFailure(entry, 'rejected', error); trimSettledHandles(handles, retired); },
     );
     return entry;
   }

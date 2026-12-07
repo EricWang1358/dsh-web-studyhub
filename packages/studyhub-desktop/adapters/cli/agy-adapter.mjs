@@ -14,7 +14,7 @@ import {
 } from '../../domain/agy-protocol.js';
 import { agyWarmSpec } from '../../domain/agy-warm-policy.js';
 import { hasVisualPayload } from '../../domain/openai-model-policy.js';
-import { clipDetail } from '../../domain/redact.js';
+import { clipDetail, redactSecret } from '../../domain/redact.js';
 import { parseCliVersion } from '../../domain/shim-parser.js';
 import { createAgyWorkDir } from './agy-spare.mjs';
 import { cliEffort } from './cli-effort.mjs';
@@ -61,7 +61,7 @@ function cliVersionFailure(result, language) {
   if (result.errorCode) {
     return { reasonCode: 'spawn-error', reasonParams: { code: result.errorCode }, reason: localizedText(`无法启动程序 (${result.errorCode})`, `Failed to launch (${result.errorCode})`, language) };
   }
-  const detail = clipDetail(result.stderr || result.stdout, 120);
+  const detail = clipDetail(redactSecret(result.stderr || result.stdout), 120);
   const zh = detail ? `退出码 ${result.code}：${detail}` : `退出码 ${result.code}`;
   const en = detail ? `Exit code ${result.code}: ${detail}` : `Exit code ${result.code}`;
   return { reasonCode: 'exit-error', reasonParams: { code: String(result.code) }, reason: localizedText(zh, en, language) };
@@ -97,14 +97,14 @@ export async function probeAgyModels(runner, executablePath, options = {}) {
     const fallback = result.truncated
       ? localizedText('agy models 输出被截断', 'agy models output was truncated', language)
       : result.stdout || localizedText(`agy models 退出码 ${result.code}`, `agy models exited with code ${result.code}`, language);
-    return { ok: false, unauthenticated, models: [], reason: clipDetail(result.stderr || result.errorMessage || fallback, 160) };
+    return { ok: false, unauthenticated, models: [], reason: clipDetail(redactSecret(result.stderr || result.errorMessage || fallback), 160) };
   }
   return { ok: true, unauthenticated: false, models: parseAgyModelsOutput(result.stdout, { requireComplete: Boolean(options.requireComplete) }), reason: '' };
 }
 
 function buildExitFailureError(result, language) {
   const code = isAgyInvalidModelSelection(result.stderr) ? AGY_INVALID_MODEL_SELECTION : undefined;
-  const detail = clipDetail(result.stderr || result.stdout, 260);
+  const detail = clipDetail(redactSecret(result.stderr || result.stdout), 260);
   const exitZh = result.code ?? '未知';
   const exitEn = result.code ?? 'unknown';
   const tailZh = detail || '无错误详情';
@@ -123,9 +123,9 @@ function buildFailureError(result, timeoutMs, language) {
     return localizedAgyError(`Antigravity CLI 在 ${secs} 秒内没有回复`, `Antigravity CLI did not reply within ${secs}s`, language, { name: 'TimeoutError' });
   }
   if (result.errorCode) {
-    const rawDetail = result.errorMessage || result.errorCode;
+    const rawDetail = redactSecret(result.errorMessage || result.errorCode);
     const detail = result.errorCode === 'BROKEN_SHIM'
-      ? shimFailureDetail(result.errorMessage, '启动脚本损坏', 'broken launch shim or missing target', language)
+      ? redactSecret(shimFailureDetail(result.errorMessage, '启动脚本损坏', 'broken launch shim or missing target', language))
       : rawDetail;
     return localizedAgyError(`无法启动 Antigravity CLI：${rawDetail}`, `Failed to start Antigravity CLI: ${detail}`, language);
   }
