@@ -262,6 +262,7 @@
     "tests/changelog-fragments.test.mjs",
     "tests/ci-ensure-cjk-fonts.test.mjs",
     "tests/ci-workflow-gates.test.mjs",
+    "tests/cold-boot-store-host-perf.test.mjs",
     "tests/convert-edit-browser.test.mjs",
     "tests/convert-edit.test.mjs",
     "tests/course-book-export-pandoc.test.mjs",
