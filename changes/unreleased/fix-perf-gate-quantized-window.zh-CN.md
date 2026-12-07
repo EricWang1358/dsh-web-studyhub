@@ -1,0 +1,2 @@
+- **把量化 CPU 性能闸的测量窗口从 4 个 GetProcessTimes tick 提到约 26 个，让它在负载高的机器上不再假红（#2497 后续）。** `tests/perf-gate.test.mjs` 的 Windows 模拟分支把真实 `process.cpuUsage()` 量化到 15.625ms tick，原来只测 64ms 窗口，多出一个 tick 就会读成 9.6 倍、越过 9 倍预算，导致 `main` CI 红、所有未合 PR 跟着红。现在窗口改成 400ms（批量上限提到 1,000,000，微秒级调用也能填满），断言、参照与 4 倍负载都没有放宽。
+  - 未验证：没有在真实 Windows 硬件上验证；该分支本身就是在 Linux runner 上模拟 tick 量化。

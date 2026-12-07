@@ -130,14 +130,18 @@ test('relative CPU scaling gate stays green under wall-clock preemption and 15.6
     if (!prev) return { user: snappedUs, system: 0 };
     return { user: Math.max(0, snappedUs - (prev.user + prev.system)), system: 0 };
   };
+  // A 15.625ms GetProcessTimes tick is 25% of a 62.5ms window, so a window that small lets one extra
+  // tick read as 9x scaling on a loaded runner. Measure a window worth ~26 ticks (and allow the batch to
+  // grow past the default cap) so the quantisation error stays under ~4% and the ratio reports the real 4x.
   const win32Stats = assertCpuBudget(() => linearLookup(w4), {
     referenceFn: () => linearLookup(w1),
     maxRatio: 9,
     warmup: 2,
-    samples: 5,
+    samples: 3,
     batch: 1,
     cpuUsage: makeQuantizedWin32Cpu(0),
-    minBatchCpuMs: 64,
+    minBatchCpuMs: 400,
+    maxBatch: 1_000_000,
     minReferenceMs: 0.001,
     label: 'win32 quantized linear 4x CPU scaling',
   });
