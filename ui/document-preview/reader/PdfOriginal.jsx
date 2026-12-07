@@ -45,7 +45,17 @@ export default function PdfOriginal({ fileUrl, title, page, total, onPage, setti
       .then(module => { if (isLive()) setView(() => module.PdfPageView); })
       .catch(() => { if (isLive()) setFailure({ kind: 'chunk' }); });
   }, [native, PdfPageView, paged, failed, reloadKey, loadPagePeek]);
-  const loadBytes = () => originalBytes(fileUrl);
+  const loadController = useRef(null);
+  useEffect(() => () => {
+    loadController.current?.abort();
+    loadController.current = null;
+  }, [fileUrl, reloadKey, native]);
+  const loadBytes = () => {
+    loadController.current?.abort();
+    const controller = new AbortController();
+    loadController.current = controller;
+    return originalBytes(fileUrl, { signal: controller.signal, timeoutMs: ioTimeoutMs });
+  };
   const handlePage = next => {
     if (pagedSlow) onSettings({ native: false, slow: false });
     onPage?.(next);

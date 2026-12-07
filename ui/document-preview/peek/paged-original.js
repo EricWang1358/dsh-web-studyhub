@@ -9,6 +9,7 @@ import { ui } from '../../i18n.js';
 const PREFIX = 'studyhub-pages:';
 const KEPT = 6;
 export const DEFAULT_RANGE_CHUNK_BYTES = 65536;
+export const DEFAULT_ORIGINAL_FETCH_TIMEOUT_MS = 30_000;
 const PERMANENT_REASONS = new Set(['encrypted', 'page-too-big', 'file-too-large']);
 const sources = new Map(), failures = new Map();
 
@@ -92,8 +93,91 @@ export const clearPagedFailure = fileUrl => { failures.delete(fileUrl); };
 /** Whether this file URL stands for a paged original. */
 export const isPagedUrl = url => typeof url === 'string' && url.startsWith(PREFIX);
 
+const abortReasonOf = signal => signal?.reason ?? Object.assign(new Error('Aborted'), { name: 'AbortError' });
+const createTimeoutError = timeoutMs => Object.assign(
+  new Error(`Fetching original timed out after ${timeoutMs}ms`),
+  { name: 'TimeoutError', code: 'io-timeout' },
+);
+const cancelBody = response => {
+  try {
+    const result = response?.body?.cancel?.();
+    if (result && typeof result.catch === 'function') result.catch(() => {});
+  } catch { /* body already locked or closed */ }
+};
+
+function raceWithSignal(promise, signal, { onAbort, onLateResolve } = {}) {
+  const tracked = Promise.resolve(promise);
+  if (signal.aborted) {
+    tracked.then(value => onLateResolve?.(value), () => {});
+    onAbort?.();
+    return Promise.reject(abortReasonOf(signal));
+  }
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const onSignalAbort = () => {
+      if (settled) return;
+      settled = true;
+      onAbort?.();
+      reject(abortReasonOf(signal));
+    };
+    signal.addEventListener('abort', onSignalAbort, { once: true });
+    tracked.then(
+      value => {
+        signal.removeEventListener('abort', onSignalAbort);
+        if (settled) { onLateResolve?.(value); return; }
+        settled = true;
+        resolve(value);
+      },
+      error => {
+        signal.removeEventListener('abort', onSignalAbort);
+        if (settled) return;
+        settled = true;
+        reject(signal.aborted ? abortReasonOf(signal) : error);
+      },
+    );
+  });
+}
+
 /** The original behind a file URL: its bytes (a Uint8Array), or the page source of a paged original; null when there is none. */
-export async function originalBytes(fileUrl) {
+export async function originalBytes(fileUrl, { signal, timeoutMs = DEFAULT_ORIGINAL_FETCH_TIMEOUT_MS, fetch: fetchImpl } = {}) {
   if (isPagedUrl(fileUrl)) return sources.get(fileUrl) ?? null;
-  return new Uint8Array(await (await fetch(fileUrl)).arrayBuffer());
+  if (!fileUrl) return null;
+  if (signal?.aborted) throw abortReasonOf(signal);
+
+  const controller = new AbortController();
+  const onCallerAbort = () => controller.abort(abortReasonOf(signal));
+  if (signal) signal.addEventListener('abort', onCallerAbort, { once: true });
+
+  let timer = null;
+  if (Number.isFinite(timeoutMs) && timeoutMs > 0) {
+    timer = setTimeout(() => controller.abort(createTimeoutError(timeoutMs)), timeoutMs);
+  }
+
+  try {
+    const fetchPromise = fetchImpl
+      ? fetchImpl(fileUrl, { signal: controller.signal })
+      : globalThis.fetch(fileUrl, { signal: controller.signal });
+    const response = await raceWithSignal(fetchPromise, controller.signal, { onLateResolve: cancelBody });
+    if (!response || response.ok === false) {
+      cancelBody(response);
+      const status = typeof response?.status === 'number' ? response.status : 0;
+      throw Object.assign(
+        new Error(status ? `Failed to fetch original (HTTP ${status})` : 'Failed to fetch original'),
+        { status },
+      );
+    }
+    if (controller.signal.aborted) {
+      cancelBody(response);
+      throw abortReasonOf(controller.signal);
+    }
+    const buffer = await raceWithSignal(
+      response.arrayBuffer(),
+      controller.signal,
+      { onAbort: () => cancelBody(response) },
+    );
+    return new Uint8Array(buffer);
+  } finally {
+    if (timer !== null) clearTimeout(timer);
+    if (signal) signal.removeEventListener('abort', onCallerAbort);
+  }
 }
