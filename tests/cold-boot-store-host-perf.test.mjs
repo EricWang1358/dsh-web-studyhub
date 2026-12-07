@@ -26,6 +26,9 @@ import {
   sampleStatusOf,
 } from '../lib/sample-library.js';
 import { durableFixture } from './fixtures/unified-runtime-durable.mjs';
+import { managedRuntimeOptions } from './helpers/runtime-switch.mjs';
+import { authoring, card, evidence, ONE_BY_ONE } from './helpers/supplement-fixtures.mjs';
+import { settleJob } from './helpers/wait.mjs';
 
 const execFileAsync = promisify(execFile);
 const REPO_ROOT = fileURLToPath(new URL('../', import.meta.url));
@@ -506,4 +509,92 @@ test('functional equivalence after lazy loading: store-lock, restore/quarantine,
     body: oversized,
   }));
   assert.equal(tooLarge.status, 413);
+});
+
+test('single-flight Store.load and lazy job kernel: concurrent resumeDraftId allows only one active run and releases claims on failure', async t => {
+  const work = await makeTempDir(t, 'cold-boot-resume-race-');
+  const seedPartialDraft = async (root) => {
+    await mkdir(root, { recursive: true });
+    const store = new Store(root);
+    await store.update(state => {
+      state.sources.push({ id: 'p1', title: 'Page 1', text: evidence, courses: ['CS101'] });
+      state.drafts.push({
+        id: 'draft-resume-1',
+        title: 'Partial Draft',
+        course: 'CS101',
+        draftVersion: 1,
+        cards: [card('seed-1', 'p1')],
+        editorial: {
+          requested: 2,
+          generated: 1,
+          parts: 1,
+          completedParts: 1,
+          failures: [],
+          generation: {
+            sourceIds: ['p1'],
+            kind: 'flashcard',
+            language: 'English',
+            difficulty: 'standard',
+            notation: 'text',
+            course: 'CS101',
+            performance: ONE_BY_ONE,
+          },
+        },
+      });
+    });
+  };
+
+  // 1. Legacy mode with cold Store.load() single-flight deduplication
+  const legacyRoot = join(work, 'legacy');
+  await seedPartialDraft(legacyRoot);
+  const legacyModel = authoring({ entered: true }, Infinity, 'legacy');
+  const legacyService = new StudyService(legacyRoot, { complete: legacyModel });
+  t.after(() => legacyService.runtime.dispose());
+  legacyService.store.releaseMemory({ force: true });
+
+  const resumeArgs = { resumeDraftId: 'draft-resume-1', draftVersion: 1 };
+  const legacyResults = await Promise.allSettled([
+    legacyService.call('generate', resumeArgs),
+    legacyService.call('generate', resumeArgs),
+  ]);
+  assert.deepEqual(legacyResults.map(r => r.status).sort(), ['fulfilled', 'rejected']);
+  assert.match(String(legacyResults.find(r => r.status === 'rejected').reason.message), /正在生成|already|生成/);
+  const legacyWinner = legacyResults.find(r => r.status === 'fulfilled').value;
+  assert.equal((await settleJob(legacyService, legacyWinner.jobId)).status, 'complete');
+  assert.equal(legacyService.runtime.work.jobs.size, 1);
+
+  // 2. Managed mode with cold job kernel (ensureKernel) + failed-start claim cleanup
+  const managedRoot = join(work, 'managed');
+  await seedPartialDraft(managedRoot);
+  const managedModel = authoring({ entered: true }, Infinity, 'managed');
+  const runtimeOpts = managedRuntimeOptions({ complete: managedModel, paths: ['generation'] });
+  let failAssertOnce = true;
+  const origAssertAvailable = runtimeOpts.jobExecutor.assertAvailable;
+  runtimeOpts.jobExecutor.assertAvailable = (...args) => {
+    if (failAssertOnce) {
+      failAssertOnce = false;
+      throw Object.assign(new Error('executor-temporarily-busy'), { code: 'executor-unavailable' });
+    }
+    return origAssertAvailable(...args);
+  };
+  const managedService = new StudyService(managedRoot, { complete: managedModel, ...runtimeOpts });
+  t.after(() => managedService.runtime.dispose());
+  managedService.store.releaseMemory({ force: true });
+
+  await assert.rejects(
+    () => managedService.call('generate', resumeArgs),
+    err => err?.code === 'executor-unavailable' || /executor/i.test(err?.message),
+    'failed start must reject cleanly',
+  );
+  managedService.store.releaseMemory({ force: true });
+  const managedResults = await Promise.allSettled([
+    managedService.call('generate', resumeArgs),
+    managedService.call('generate', resumeArgs),
+  ]);
+  assert.deepEqual(managedResults.map(r => r.status).sort(), ['fulfilled', 'rejected']);
+  assert.match(String(managedResults.find(r => r.status === 'rejected').reason.message), /正在生成|already|生成/);
+  const managedWinner = managedResults.find(r => r.status === 'fulfilled').value;
+  assert.equal((await settleJob(managedService, managedWinner.jobId)).status, 'complete');
+  assert.equal(runtimeOpts.starts(), 1);
+  assert.equal(managedService.runtime.work.jobs.size, 1);
 });
