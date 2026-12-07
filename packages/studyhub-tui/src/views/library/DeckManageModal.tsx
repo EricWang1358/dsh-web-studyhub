@@ -259,8 +259,8 @@ export const DeckManageModal = memo(function DeckManageModal({
   }, [linkCandidates.length, linkPrereqCursor]);
 
   const availableDocs = useMemo(
-    () => sortAvailableSupplementDocs(snapshot, deck?.course),
-    [snapshot, deck?.course],
+    () => sortAvailableSupplementDocs(snapshot, deck?.course, lang),
+    [snapshot, deck?.course, lang],
   );
 
   const availableConvertTargets = useMemo<ConvertTargetKind[]>(() => {

@@ -30,6 +30,9 @@ const [
   { useKeyDispatcherBridge },
   { getHub, dispatchToHub },
   { useMouseClickInputFallback },
+  { groupSourcesFromSnapshot },
+  { sortAvailableSupplementDocs },
+  { SourcesView },
 ] = await Promise.all([
   import('../src/render/clipboard.ts'),
   import('../src/shell/NotificationHistoryModal.tsx'),
@@ -46,6 +49,9 @@ const [
   import('../src/input/hooks.ts'),
   import('../src/input/dispatcher.ts'),
   import('../src/components/mouse.tsx'),
+  import('../src/views/sources/source-helpers.ts'),
+  import('../src/views/library/deck-manage-model.ts'),
+  import('../src/views/sources/SourcesView.tsx'),
 ]);
 
 const CJK_RE = /[\u4e00-\u9fff]/;
@@ -356,6 +362,63 @@ describe('#2437 #8: tui-host openExternal & streamComplete abort errors', () => 
     } finally {
       if (host) await host.dispose();
       rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    }
+  });
+});
+
+describe('#2494: untitled source fallback localization in en/zh', () => {
+  const untitledSnapshot = {
+    focus: { course: 'Math' },
+    courses: [{ name: 'Math' }],
+    sources: [
+      { id: 's-empty', title: '', courses: ['Math'], text: 'Linear algebra notes' },
+      { id: 's-blank', title: '   ', courses: ['Physics'], text: 'Mechanics notes' },
+    ],
+    decks: [],
+  };
+
+  test('groupSourcesFromSnapshot and sortAvailableSupplementDocs localize untitled fallback in en/zh', () => {
+    const enGroups = groupSourcesFromSnapshot(untitledSnapshot, 'en');
+    assert.equal(enGroups.length, 2);
+    for (const g of enGroups) {
+      assert.equal(g.title, 'Untitled');
+      assert.equal(CJK_RE.test(g.title), false, `EN group.title leaked CJK: ${g.title}`);
+    }
+
+    const zhGroups = groupSourcesFromSnapshot(untitledSnapshot, 'zh');
+    assert.equal(zhGroups.length, 2);
+    assert.ok(zhGroups.every((g) => g.title === '未命名资料'));
+    assert.ok(groupSourcesFromSnapshot(untitledSnapshot).every((g) => g.title === '未命名资料'));
+
+    const enSupp = sortAvailableSupplementDocs(untitledSnapshot, 'Math', 'en');
+    assert.equal(enSupp.length, 2);
+    assert.equal(enSupp[0]?.courses[0], 'Math');
+    assert.ok(enSupp.every((g) => g.title === 'Untitled' && !CJK_RE.test(g.title)));
+
+    const zhSupp = sortAvailableSupplementDocs(untitledSnapshot, 'Math', 'zh');
+    assert.ok(zhSupp.every((g) => g.title === '未命名资料'));
+  });
+
+  test('SourcesView renders "Untitled" with 0 CJK in en mode and "未命名资料" in zh mode', async (t) => {
+    const viewSnapshot = {
+      focus: { course: 'Math' },
+      courses: [{ name: 'Math' }],
+      sources: [{ id: 's-empty', title: '', courses: ['Math'], text: 'Body text' }],
+      decks: [],
+    };
+    const host = makeHost({
+      'materials.list': async () => ({ ok: true, value: { sources: viewSnapshot.sources } }),
+    });
+    for (const [language, expected] of [['en', 'Untitled'], ['zh', '未命名资料']]) {
+      setStore({ language, snapshot: viewSnapshot });
+      const h = createHarness(
+        React.createElement(SourcesView, { host, width: 100, height: 26, isActive: true }),
+        { cols: 100, rows: 26 },
+      );
+      t.after(() => h.cleanup());
+      const frame = await h.waitFor((s) => s.includes(expected), 3000, `${language} SourcesView untitled row`);
+      if (language === 'en') assert.equal(CJK_RE.test(frame), false, `EN SourcesView leaked CJK:\n${frame}`);
+      h.cleanup();
     }
   });
 });

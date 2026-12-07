@@ -85,7 +85,7 @@ export const GenerateView: React.FC<ViewProps> = memo(function GenerateView({
   );
 
   const courses = useMemo(() => listCourses(snapshot), [snapshot]);
-  const allDocs = useMemo(() => groupSourcesFromSnapshot(snapshot), [snapshot]);
+  const allDocs = useMemo(() => groupSourcesFromSnapshot(snapshot, lang), [snapshot, lang]);
 
   const [courseName, setCourseName] = useState<string>(
     navContext.course || currentCourse(snapshot) || '',

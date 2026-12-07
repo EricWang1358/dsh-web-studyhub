@@ -1,4 +1,4 @@
-import type { HostClient, KeyHint, StudySnapshot } from '../../types/contracts.js';
+import type { HostClient, KeyHint, StudySnapshot, UiLanguage } from '../../types/contracts.js';
 import { t } from '../../state/store.js';
 import { tryAction } from '../../host/sample-actions.js';
 import { groupSourcesFromSnapshot, type DocumentGroup } from '../sources/source-helpers.js';
@@ -536,8 +536,9 @@ export function filterDeckCards(cards: readonly DeckCardItem[], searchQuery: str
 export function sortAvailableSupplementDocs(
   snapshot: StudySnapshot | null | undefined,
   deckCourse: string | undefined,
+  lang: UiLanguage = 'zh',
 ): DocumentGroup[] {
-  const docs = groupSourcesFromSnapshot(snapshot).filter((d) => !d.archived);
+  const docs = groupSourcesFromSnapshot(snapshot, lang).filter((d) => !d.archived);
   const trimmedCourse = deckCourse?.trim();
   if (!trimmedCourse) return docs;
   return [...docs].sort((a, b) => {

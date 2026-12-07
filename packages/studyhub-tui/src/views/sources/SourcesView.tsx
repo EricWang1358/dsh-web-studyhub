@@ -630,7 +630,7 @@ export const SourcesView: React.FC<ViewProps> = memo(function SourcesView({
       return;
     }
     if (navContext.sourceId) {
-      const groups = groupSourcesFromSnapshot(snapshot);
+      const groups = groupSourcesFromSnapshot(snapshot, lang);
       const matched = groups.find((g) => g.sourceIds.includes(navContext.sourceId!));
       const matchedPage = matched?.pages.find((p) => p.sourceId === navContext.sourceId)?.page;
       setReaderTarget({
@@ -643,9 +643,9 @@ export const SourcesView: React.FC<ViewProps> = memo(function SourcesView({
         totalPages: matched?.pageCount ?? 1,
       });
     }
-  }, [navContext.sourceId, navContext.pageNumber, navContext.mode, snapshot, focusCourse]);
+  }, [navContext.sourceId, navContext.pageNumber, navContext.mode, snapshot, focusCourse, lang]);
 
-  const allGroups = useMemo(() => groupSourcesFromSnapshot(snapshot), [snapshot]);
+  const allGroups = useMemo(() => groupSourcesFromSnapshot(snapshot, lang), [snapshot, lang]);
   const materialFolders = useMemo(() => materialFoldersFromSnapshot(snapshot), [snapshot]);
 
   useEffect(() => {

@@ -1,5 +1,6 @@
-import type { StudySnapshot } from '../../types/contracts.js';
+import type { StudySnapshot, UiLanguage } from '../../types/contracts.js';
 import type { Tone } from '../../theme/tokens.js';
+import { t } from '../../state/store.js';
 
 export interface MaterialFoldersState {
   folders: string[];
@@ -61,9 +62,9 @@ const FORMAT_MAP: Record<string, string> = {
   txt: 'txt',
 };
 
-function baseNameOnly(value: string): string {
+function baseNameOnly(value: string, lang: UiLanguage = 'zh'): string {
   const s = typeof value === 'string' ? value.trim() : String(value || '').trim();
-  if (!s) return '未命名资料';
+  if (!s) return t(lang, '未命名资料', 'Untitled');
   const lastSlash = Math.max(s.lastIndexOf('/'), s.lastIndexOf('\\'));
   if (lastSlash < 0) return s;
   if (lastSlash === s.length - 1) return s;
@@ -420,7 +421,10 @@ interface BucketEntry {
 }
 
 /** Group page-level snapshot sources into document-level items (mirrors lib/source-groups.js). */
-export function groupSourcesFromSnapshot(snapshot: StudySnapshot | null | undefined): DocumentGroup[] {
+export function groupSourcesFromSnapshot(
+  snapshot: StudySnapshot | null | undefined,
+  lang: UiLanguage = 'zh',
+): DocumentGroup[] {
   const sources = snapshot?.sources ?? [];
   if (sources.length === 0) return [];
   const pins = pinnedKeysFromSnapshot(snapshot);
@@ -497,7 +501,7 @@ export function groupSourcesFromSnapshot(snapshot: StudySnapshot | null | undefi
     } else if (isAudio) {
       rawTitle = String(batch?.title || rawTitle.replace(PART_SUFFIX_RE, ''));
     }
-    const title = baseNameOnly(rawTitle);
+    const title = baseNameOnly(rawTitle, lang);
 
     let firstCourse: string | undefined;
     let courseSet: Set<string> | undefined;
