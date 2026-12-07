@@ -30,24 +30,26 @@ export function cleanPathInput(input: string): string {
   return text;
 }
 
-/** Expand leading `~` or `~/...` or `~\...` to the user's home directory. */
+/** Expand leading `~` or `~/...` or `~\...` to the user's home directory without mangling `~otheruser/...`. */
 export function expandHomePath(
   rawPath: string,
   home = homedir(),
   platform: NodeJS.Platform = process.platform,
 ): string {
-  const trimmed = String(rawPath ?? '').trim();
-  if (trimmed === '~') return home;
+  const trimmed = typeof rawPath === 'string' ? rawPath.trim() : '';
+  if (!trimmed) return '';
+  const baseHome = typeof home === 'string' && home.trim() ? home : homedir();
+  if (trimmed === '~') return baseHome;
   if (trimmed.startsWith('~/') || trimmed.startsWith('~\\')) {
     const rest = trimmed.slice(2);
     const trailing = trimmed.endsWith('/') || trimmed.endsWith('\\');
     const segments = rest.split(/[\\/]+/).filter(Boolean);
     const useWin =
-      WIN_DRIVE_PATH_RE.test(home) ||
-      WIN_UNC_PATH_RE.test(home) ||
-      (!home.startsWith('/') && (platform === 'win32' || home.includes('\\')));
+      WIN_DRIVE_PATH_RE.test(baseHome) ||
+      WIN_UNC_PATH_RE.test(baseHome) ||
+      (!baseHome.startsWith('/') && (platform === 'win32' || baseHome.includes('\\')));
     const pathImpl = useWin ? path.win32 : path.posix;
-    const joined = segments.length > 0 ? pathImpl.join(home, ...segments) : home;
+    const joined = segments.length > 0 ? pathImpl.join(baseHome, ...segments) : baseHome;
     if (trailing && !joined.endsWith('/') && !joined.endsWith('\\')) {
       return `${joined}${useWin ? '\\' : '/'}`;
     }
