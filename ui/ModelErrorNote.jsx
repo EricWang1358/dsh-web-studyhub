@@ -4,6 +4,7 @@ import { useInjectCss } from './shared.js';
 import { useStudy } from './study-context.jsx';
 import { Disclosure, InlineMessage } from './components/index.js';
 import { describeFailure, describeModelError } from './generation-status.js';
+import { redactDiagnosticSecrets } from './diagnostic-log.js';
 import css from './model-notes.css';
 
 /** A page that can open the model settings provides it here, so a note deep inside it offers the button without prop threading. */
@@ -26,7 +27,7 @@ export default function ModelErrorNote({ error, onSettings, onRetry, context, ha
   const fromPage = useContext(ModelSettingsContext), settingsLabel = useModelSettingsLabel();
   onSettings = onSettings ?? fromPage ?? undefined;
   const text = typeof error === 'string' ? error : String(error?.message ?? error ?? '');
-  const info = context === 'generate' ? { ...describeFailure(text, { hasDraft }), detail: text.trim() } : describeModelError(text);
+  const info = context === 'generate' ? { ...describeFailure(text, { hasDraft }), detail: redactDiagnosticSecrets(text.trim()) } : describeModelError(text);
   const known = info.kind !== 'unknown';
   if (!known && context !== 'generate') return <InlineMessage tone="error" className={className} data-context={context} {...rest}>{info.title}</InlineMessage>;
   const want = info.action || 'retry';
