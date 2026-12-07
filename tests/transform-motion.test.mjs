@@ -39,7 +39,7 @@ const inMedia = (d, query) => d.ctx.some((c) => c === `@media (${query})`);
 
 test('the converted surfaces keep their reduced-motion switch-off', () => {
   assert.ok(
-    cssDecls('ui/components/components.css').some((d) => inMedia(d, 'prefers-reduced-motion: reduce') && /\.sh-seg__thumb\b/.test(d.ctx.at(-1)) && d.prop === 'transition' && d.value === 'none'),
+    cssDecls('ui/components/segmented.css').some((d) => inMedia(d, 'prefers-reduced-motion: reduce') && /\.sh-seg__thumb\b/.test(d.ctx.at(-1)) && d.prop === 'transition' && d.value === 'none'),
     'segmented thumb',
   );
   assert.ok(

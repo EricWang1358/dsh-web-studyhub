@@ -155,7 +155,7 @@ test('keyboard focus moves without changing the value; Enter and Space still sel
 });
 
 test('the thumb animates by transform only (position, and size through scale), and reduced motion removes every transition', () => {
-  const { declarations } = parseCss(readText('ui/components/components.css'));
+  const { declarations } = parseCss(readText('ui/components/segmented.css'));
   const thumbDecls = declsMatching(declarations, (s) => /\.sh-seg__thumb$/.test(s));
   assert.ok(thumbDecls.some((d) => d.prop === 'position' && d.value === 'absolute'));
   assert.ok(thumbDecls.some((d) => d.prop === 'transform-origin' && d.value === '0 0'));
@@ -347,7 +347,7 @@ test('every single-choice segment row uses the shared control and the old hand-r
 });
 
 test('wrapped segments: the thumb follows both axes, so a row that wraps (narrow sidebar) still slides to the right line', async () => {
-  const { declarations } = parseCss(readText('ui/components/components.css'));
+  const { declarations } = parseCss(readText('ui/components/segmented.css'));
   assert.ok(declsMatching(declarations, (s) => /\.sh-seg$/.test(s)).some((d) => d.prop === 'flex-wrap' && d.value === 'wrap'), 'the row may wrap');
   assert.ok(declsMatching(declarations, (s) => /\.sh-seg$/.test(s)).some((d) => d.prop === 'position' && d.value === 'relative'), 'the group is the thumb offset parent');
   const thumbDecls = declsMatching(declarations, (s) => /\.sh-seg__thumb$/.test(s));
@@ -432,7 +432,7 @@ test('the thumb is told when the chosen segment is disabled, so no rule has to a
   assert.match(thumb(seg({ disabled: true })), /data-muted="true"/, 'the whole control is disabled');
   assert.doesNotMatch(thumb(seg({ value: 'zzz', disabled: true })), /data-muted/, 'nothing chosen: no thumb to mute');
 
-  const { declarations } = parseCss(readText('ui/components/components.css'));
+  const { declarations } = parseCss(readText('ui/components/segmented.css'));
   assert.ok(
     declsMatching(declarations, (s) => s === '.sh-seg > .sh-seg__thumb[data-muted="true"]')
       .some((d) => d.prop === 'background'),

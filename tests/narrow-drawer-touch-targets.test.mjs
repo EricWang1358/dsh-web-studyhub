@@ -91,11 +91,15 @@ test('topbar icon toggles and sidebar collapse toggle expand to --touch-target a
 
 test('shared buttons, segments, and chips reach --touch-target at <=768px and coarse pointer', () => {
   const components = readSheet('ui/components/components.css');
+  const segmented = readSheet('ui/components/segmented.css');
   const feedback = readSheet('ui/components/feedback.css');
 
   for (const ctx of [/@container study \(max-width:\s*768px\)/, /@media \(pointer:\s*coarse\)/]) {
-    for (const sel of ['.sh-btn--md:not(.sh-btn--link)', '.sh-btn--sm:not(.sh-btn--link)', '.sh-seg__item', '.sh-seg--sm .sh-seg__item', '.sh-seg--xs > .sh-seg__item']) {
+    for (const sel of ['.sh-btn--md:not(.sh-btn--link)', '.sh-btn--sm:not(.sh-btn--link)']) {
       assert.equal(hasDecl(components, sel, 'min-height', 'var(--touch-target)', ctx), true, `${sel} sets min-height under ${ctx}`);
+    }
+    for (const sel of ['.sh-seg__item', '.sh-seg--sm .sh-seg__item', '.sh-seg--xs > .sh-seg__item']) {
+      assert.equal(hasDecl(segmented, sel, 'min-height', 'var(--touch-target)', ctx), true, `${sel} sets min-height under ${ctx}`);
     }
     for (const sel of ['.sh-btn--icon.sh-btn--md', '.sh-btn--icon.sh-btn--sm']) {
       assert.equal(hasDecl(components, sel, 'width', 'var(--touch-target)', ctx), true, `${sel} sets width under ${ctx}`);

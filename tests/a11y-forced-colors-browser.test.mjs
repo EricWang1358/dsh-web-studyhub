@@ -1,6 +1,7 @@
 /* global document, getComputedStyle, localStorage */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -12,15 +13,16 @@ import { focusByKeyboard, launchChromium, skipMissingChromium } from '../scripts
 import { scrubProcessEnv } from '../scripts/qa/env.mjs';
 import { until } from './helpers/wait.mjs';
 
-/* #2353: Under forced-colors: active (Windows High Contrast), <Switch> tracks/thumbs and <Combobox>/<Select>
-   keyboard-highlighted options ([data-highlighted]) must remain unmistakably visible and distinguishable across
-   states (off, on, disabled, focus-visible, highlighted vs unhighlighted vs committed). Under [data-contrast="high"],
-   [data-highlighted] must render a clear surface + outline cue beyond the faint hover tint. */
+/* #2353, #2409: Under forced-colors: active (Windows High Contrast), <Switch> tracks/thumbs, <Combobox>/<Select>
+   keyboard-highlighted options ([data-highlighted]), <SegmentedControl>, <Tabs>, and toggle/disabled <Button>
+   must remain unmistakably visible and distinguishable across states (active/selected/pressed vs inactive,
+   disabled, focus-visible). Under [data-contrast="high"], [data-highlighted] must render a clear surface +
+   outline cue beyond the faint hover tint. */
 
 /** Read the browser's resolved RGB values for CSS system colour keywords under the active media emulation. */
 async function readSystemColors(page) {
   return page.evaluate(() => {
-    const names = ['Canvas', 'CanvasText', 'Highlight', 'HighlightText', 'GrayText', 'ButtonBorder'];
+    const names = ['Canvas', 'CanvasText', 'ButtonText', 'Highlight', 'HighlightText', 'GrayText', 'ButtonBorder'];
     const host = document.querySelector('.study-app') || document.body;
     const out = {};
     for (const name of names) {
@@ -94,7 +96,69 @@ async function readPopupOptions(page) {
   });
 }
 
-test('forced-colors & high-contrast: live Switch, Combobox, and Select states stay visible (#2353)', { timeout: 300_000 }, async (t) => {
+/** Read computed visual properties for a control element matching `selector` (with optional child note selector). */
+async function readControlVisuals(page, selector, { childSelector = null } = {}) {
+  return page.evaluate(({ sel, childSel }) => {
+    for (let pass = 0; pass < 2; pass += 1) {
+      document.getAnimations().forEach((a) => { try { a.finish(); } catch { /* endless */ } });
+    }
+    const el = document.querySelector(sel);
+    if (!el) return null;
+    const s = getComputedStyle(el);
+    const child = childSel ? el.querySelector(childSel) : null;
+    return {
+      text: (el.textContent || '').trim(),
+      pressed: el.getAttribute('aria-pressed'),
+      selected: el.getAttribute('aria-selected'),
+      disabled: el.disabled === true || el.getAttribute('aria-disabled') === 'true',
+      bg: s.backgroundColor,
+      color: s.color,
+      borderColor: s.borderTopColor,
+      opacity: s.opacity,
+      boxShadow: s.boxShadow,
+      outlineStyle: s.outlineStyle,
+      outlineWidth: parseFloat(s.outlineWidth) || 0,
+      outlineColor: s.outlineColor,
+      childColor: child ? getComputedStyle(child).color : null,
+    };
+  }, { sel: selector, childSel: childSelector });
+}
+
+/** Read SegmentedControl thumb and segment states for the group matching `aria-label`. */
+async function readSegmentedVisuals(page, ariaLabel) {
+  return page.evaluate((label) => {
+    for (let pass = 0; pass < 2; pass += 1) {
+      document.getAnimations().forEach((a) => { try { a.finish(); } catch { /* endless */ } });
+    }
+    const group = document.querySelector(`.sh-seg[aria-label="${label}"]`);
+    if (!group) return null;
+    const thumb = group.querySelector('.sh-seg__thumb');
+    const thumbStyle = thumb ? getComputedStyle(thumb) : null;
+    const items = [...group.querySelectorAll(':scope > .sh-seg__item')].map((el) => {
+      const s = getComputedStyle(el);
+      return {
+        text: (el.textContent || '').trim(),
+        active: el.classList.contains('is-active') && el.getAttribute('aria-pressed') === 'true',
+        disabled: el.disabled === true || el.getAttribute('aria-disabled') === 'true',
+        bg: s.backgroundColor,
+        color: s.color,
+        borderColor: s.borderTopColor,
+        opacity: s.opacity,
+        outlineStyle: s.outlineStyle,
+        outlineWidth: parseFloat(s.outlineWidth) || 0,
+        outlineColor: s.outlineColor,
+      };
+    });
+    return {
+      dataThumb: group.getAttribute('data-thumb'),
+      thumbDisplay: thumbStyle?.display ?? null,
+      thumbOpacity: thumbStyle?.opacity ?? null,
+      items,
+    };
+  }, ariaLabel);
+}
+
+test('forced-colors & high-contrast: live Switch, Combobox, Select, SegmentedControl, Tabs, and Button states stay visible (#2353, #2409)', { timeout: 300_000 }, async (t) => {
   let browser = null;
   try { browser = await launchChromium(); }
   catch (error) { skipMissingChromium(t, error); return; }
@@ -268,6 +332,15 @@ test('forced-colors & high-contrast: live Switch, Combobox, and Select states st
   assert.equal(disabledSwitch.trackBorder, sys.GrayText, 'disabled Switch border uses GrayText');
   assert.notEqual(disabledSwitch.thumbBg, disabledSwitch.trackBg, 'disabled Switch thumb stays distinct from its track');
 
+  // Verify live disabled primary <Button> in GuidancePane uses Canvas/GrayText (not Highlight) under forced-colors: active.
+  const disabledPrimaryBtn = await until(() => readControlVisuals(page, 'button[data-guidance="reset-all"]:disabled'), 'disabled primary Button in GuidancePane');
+  assert.equal(disabledPrimaryBtn.disabled, true);
+  assert.equal(disabledPrimaryBtn.opacity, '1', 'disabled primary Button keeps opacity: 1 in forced-colors');
+  assert.equal(disabledPrimaryBtn.bg, sys.Canvas, 'disabled primary Button uses Canvas background (not Highlight)');
+  assert.equal(disabledPrimaryBtn.color, sys.GrayText, 'disabled primary Button text uses GrayText');
+  assert.equal(disabledPrimaryBtn.borderColor, sys.GrayText, 'disabled primary Button border uses GrayText');
+  assert.notEqual(disabledPrimaryBtn.bg, sys.Highlight, 'disabled primary Button never renders as active Highlight');
+
   // Verify live non-switch <Checkbox> restores native appearance: auto in forced-colors: active.
   const checkboxAppearance = await until(() => page.evaluate(() => {
     const box = document.querySelector('.sh-check:not(.sh-switch) .sh-check__input');
@@ -286,8 +359,118 @@ test('forced-colors & high-contrast: live Switch, Combobox, and Select states st
   assert.equal(radioBorders.selected, sys.Highlight, 'selected RadioCard border uses Highlight in forced-colors');
   assert.notEqual(radioBorders.selected, radioBorders.unselected, 'selected RadioCard border differs from unselected RadioCard');
 
-  // Also verify disabled <Switch> input stays opacity: 0 under forced-colors: none (normal mode).
+  // ── 5. Live <SegmentedControl> under forced-colors: active (and normal light/dark sanity) (#2409) ──
+  await page.locator('.settings-nav__item[data-category="appearance"]').click();
+  await page.locator('.settings-pane summary', { hasText: '更多外观选项' }).click();
+  const contrastGroup = page.getByRole('group', { name: '对比度' });
+  await contrastGroup.waitFor({ state: 'visible' });
+  const segForcedBefore = await until(() => readSegmentedVisuals(page, '对比度'), 'forced-colors SegmentedControl visuals');
+  assert.equal(segForcedBefore.thumbDisplay, 'none', 'forced-colors hides decorative .sh-seg__thumb so active item styles directly');
+  const segActiveBefore = segForcedBefore.items.find((item) => item.active);
+  const segInactiveBefore = segForcedBefore.items.find((item) => !item.active && !item.disabled);
+  assert.ok(segActiveBefore && segInactiveBefore, 'SegmentedControl has active and inactive segments');
+  assert.equal(segActiveBefore.bg, sys.Highlight, 'forced-colors active segment uses Highlight background');
+  assert.equal(segActiveBefore.color, sys.HighlightText, 'forced-colors active segment uses HighlightText');
+  assert.equal(segActiveBefore.borderColor, sys.Highlight, 'forced-colors active segment border uses Highlight');
+  assert.equal(segInactiveBefore.bg, sys.Canvas, 'forced-colors inactive segment uses Canvas background');
+  assert.equal(segInactiveBefore.color, sys.ButtonText, 'forced-colors inactive segment uses ButtonText');
+  assert.equal(segInactiveBefore.borderColor, sys.ButtonText, 'forced-colors inactive segment border uses ButtonText');
+  assert.notEqual(segActiveBefore.bg, segInactiveBefore.bg, 'active segment background differs from inactive segment');
+  assert.notEqual(segActiveBefore.color, segInactiveBefore.color, 'active segment text differs from inactive segment');
+  assert.notEqual(segActiveBefore.borderColor, segInactiveBefore.borderColor, 'active segment border differs from inactive segment');
+
+  // Focus via keyboard, move with ArrowRight to an inactive segment, verify focus-visible ring, then activate via Space.
+  const activeSegBtn = contrastGroup.locator('.sh-seg__item.is-active');
+  await focusByKeyboard(activeSegBtn);
+  const segFocused = await until(() => readControlVisuals(page, '.sh-seg[aria-label="对比度"] .sh-seg__item:focus-visible'), 'focused SegmentedControl item');
+  assert.notEqual(segFocused.outlineStyle, 'none', 'forced-colors focused segment renders a visible outline');
+  assert.ok(segFocused.outlineWidth >= 2, `forced-colors focused segment outline >= 2px (got ${segFocused.outlineWidth})`);
+  assert.equal(segFocused.outlineColor, sys.Highlight, 'forced-colors focused segment outline uses Highlight');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Space');
+  const segForcedAfter = await until(async () => {
+    const snap = await readSegmentedVisuals(page, '对比度');
+    const nowActive = snap?.items.find((item) => item.active);
+    return nowActive && nowActive.text !== segActiveBefore.text ? snap : null;
+  }, 'SegmentedControl selection to move via keyboard');
+  const segActiveAfter = segForcedAfter.items.find((item) => item.active);
+  const segPrevAfter = segForcedAfter.items.find((item) => item.text === segActiveBefore.text);
+  assert.equal(segActiveAfter.bg, sys.Highlight, 'newly selected segment takes Highlight fill');
+  assert.equal(segActiveAfter.color, sys.HighlightText, 'newly selected segment takes HighlightText');
+  assert.equal(segActiveAfter.borderColor, sys.Highlight, 'newly selected segment takes Highlight border');
+  assert.equal(segPrevAfter.bg, sys.Canvas, 'previously selected segment returns to Canvas');
+  assert.equal(segPrevAfter.color, sys.ButtonText, 'previously selected segment returns to ButtonText');
+
+  // ── 6. Live <Tabs> (待办看板) under forced-colors: active (#2409) ──
+  const navMore = page.locator('.side-nav [data-tour="nav-more"]');
+  if (await navMore.count() && (await navMore.getAttribute('aria-expanded')) !== 'true') {
+    await navMore.click();
+  }
+  await page.getByRole('button', { name: '待办' }).first().click();
+  const boardTabs = page.getByRole('tablist', { name: '待办视图' });
+  await boardTabs.waitFor({ state: 'visible' });
+  const initialSelectedTab = boardTabs.locator('button.sh-tab[aria-selected="true"]');
+  await focusByKeyboard(initialSelectedTab);
+  const focusedTab = await until(() => readControlVisuals(page, '.board-tabs button.sh-tab:focus-visible'), 'focused Board tab');
+  assert.notEqual(focusedTab.outlineStyle, 'none', 'forced-colors focused Tab renders a visible outline');
+  assert.ok(focusedTab.outlineWidth >= 2, `forced-colors focused Tab outline >= 2px (got ${focusedTab.outlineWidth})`);
+  assert.equal(focusedTab.outlineColor, sys.Highlight, 'forced-colors focused Tab outline uses Highlight');
+
+  // End key jumps to 「归档 (0)」 which includes a <small class="board-tab__note"> child.
+  await page.keyboard.press('End');
+  const activeTab = await until(async () => {
+    const snap = await readControlVisuals(page, '.board-tabs button.sh-tab[aria-selected="true"]', { childSelector: '.board-tab__note' });
+    return snap && snap.text.includes('归档') ? snap : null;
+  }, 'Board Tabs End key to select 归档 tab with note');
+  const inactiveTab = await until(() => readControlVisuals(page, '.board-tabs button.sh-tab[aria-selected="false"]'), 'inactive Board tab');
+  assert.equal(activeTab.bg, sys.Highlight, 'forced-colors active Tab uses Highlight background');
+  assert.equal(activeTab.color, sys.HighlightText, 'forced-colors active Tab uses HighlightText');
+  assert.equal(activeTab.borderColor, sys.Highlight, 'forced-colors active Tab border uses Highlight');
+  assert.equal(activeTab.boxShadow, 'none', 'forced-colors active Tab suppresses raw box-shadow');
+  assert.equal(activeTab.childColor, sys.HighlightText, 'forced-colors active Tab note inherits HighlightText (no faint-token leak)');
+  assert.equal(inactiveTab.bg, sys.Canvas, 'forced-colors inactive Tab uses Canvas background');
+  assert.equal(inactiveTab.color, sys.ButtonText, 'forced-colors inactive Tab uses ButtonText');
+  assert.equal(inactiveTab.borderColor, sys.ButtonText, 'forced-colors inactive Tab border uses ButtonText');
+  assert.notEqual(activeTab.bg, inactiveTab.bg, 'active Tab background differs from inactive Tab');
+  assert.notEqual(activeTab.color, inactiveTab.color, 'active Tab text differs from inactive Tab');
+  assert.notEqual(activeTab.borderColor, inactiveTab.borderColor, 'active Tab border differs from inactive Tab');
+
+  // ── 7. Live toggle <Button aria-pressed> (资料 › 归档切换) under forced-colors: active (#2409) ──
+  await page.locator('.side-nav button.nav').filter({ has: page.locator('.nav-label', { hasText: /^资料$/ }) }).first().click();
+  const archiveToggle = page.locator('button[data-archive-toggle]');
+  await archiveToggle.waitFor({ state: 'visible' });
+  await focusByKeyboard(archiveToggle);
+  const toggleOff = await until(() => readControlVisuals(page, 'button[data-archive-toggle]'), 'unpressed toggle Button');
+  assert.equal(toggleOff.pressed, 'false', 'archive toggle starts unpressed');
+  assert.notEqual(toggleOff.bg, sys.Highlight, 'unpressed toggle Button does not fill with Highlight');
+  assert.equal(toggleOff.borderColor, sys.ButtonText, 'unpressed toggle Button keeps ButtonText border');
+  assert.notEqual(toggleOff.outlineStyle, 'none', 'forced-colors focused toggle Button renders a visible outline');
+  assert.ok(toggleOff.outlineWidth >= 2, `forced-colors focused toggle Button outline >= 2px (got ${toggleOff.outlineWidth})`);
+  assert.equal(toggleOff.outlineColor, sys.Highlight, 'forced-colors focused toggle Button outline uses Highlight');
+
+  await page.keyboard.press('Space');
+  const toggleOn = await until(async () => {
+    const snap = await readControlVisuals(page, 'button[data-archive-toggle]');
+    return snap && snap.pressed === 'true' ? snap : null;
+  }, 'toggle Button to enter aria-pressed="true" via Space');
+  assert.equal(toggleOn.bg, sys.Highlight, 'forced-colors pressed toggle Button uses Highlight background');
+  assert.equal(toggleOn.color, sys.HighlightText, 'forced-colors pressed toggle Button uses HighlightText');
+  assert.equal(toggleOn.borderColor, sys.Highlight, 'forced-colors pressed toggle Button border uses Highlight');
+  assert.notEqual(toggleOn.bg, toggleOff.bg, 'pressed toggle Button background differs from unpressed state');
+  assert.notEqual(toggleOn.color, toggleOff.color, 'pressed toggle Button text differs from unpressed state');
+  assert.notEqual(toggleOn.borderColor, toggleOff.borderColor, 'pressed toggle Button border differs from unpressed state');
+
+  await page.keyboard.press('Space');
+  const toggleRestored = await until(async () => {
+    const snap = await readControlVisuals(page, 'button[data-archive-toggle]');
+    return snap && snap.pressed === 'false' ? snap : null;
+  }, 'toggle Button to return to aria-pressed="false" via Space');
+  assert.notEqual(toggleRestored.bg, sys.Highlight, 'unpressed toggle Button clears Highlight fill');
+  assert.equal(toggleRestored.borderColor, sys.ButtonText, 'unpressed toggle Button restores ButtonText border');
+
+  // Verify normal-mode (forced-colors: none) preserves sliding SegmentedControl thumb in both light and dark themes.
   await page.emulateMedia({ forcedColors: 'none' });
+  await page.getByRole('button', { name: '设置', exact: true }).first().click();
   await page.locator('.settings-nav__item[data-category="profile"]').click();
   const disabledSwitchNormal = await until(() => readSwitchVisuals(page, 'input[role="switch"]:disabled'), 'disabled Switch in normal mode');
   assert.equal(disabledSwitchNormal.inputOpacity, '0', 'disabled Switch input stays opacity: 0 under forced-colors: none');
@@ -295,8 +478,17 @@ test('forced-colors & high-contrast: live Switch, Combobox, and Select states st
   // ── 4. Live [data-contrast="high"] (light & dark) on <Select> and <Combobox> [data-highlighted] ──
   await page.locator('.settings-nav__item[data-category="appearance"]').click();
   await page.locator('.settings-pane summary', { hasText: '更多外观选项' }).click();
-  const contrastGroup = page.getByRole('group', { name: '对比度' });
   await contrastGroup.waitFor({ state: 'visible' });
+  const segNormalByTheme = {};
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate((nextTheme) => { document.querySelector('.study-app').dataset.theme = nextTheme; }, theme);
+    const segNormal = await until(async () => {
+      const snap = await readSegmentedVisuals(page, '对比度');
+      return snap && snap.dataThumb === 'on' && snap.thumbDisplay !== 'none' ? snap : null;
+    }, `${theme} normal-mode SegmentedControl thumb visible`);
+    assert.equal(segNormal.thumbOpacity, '1', `${theme} normal-mode SegmentedControl thumb stays opaque`);
+    segNormalByTheme[theme] = { dataThumb: segNormal.dataThumb, thumbDisplay: segNormal.thumbDisplay, thumbOpacity: segNormal.thumbOpacity };
+  }
   await contrastGroup.getByRole('button', { name: '高对比', exact: true }).click();
   await until(() => page.evaluate(() => document.querySelector('.study-app')?.dataset.contrast === 'high'), 'data-contrast="high" applied');
 
@@ -372,5 +564,147 @@ test('forced-colors & high-contrast: live Switch, Combobox, and Select states st
     selectForced: { hiBg: selectHi.bg, hiColor: selectHi.color, otherBg: selectOther.bg },
     selectHighContrast: { hiBg: hcSelectHi.bg, hiOutline: `${hcSelectHi.outlineWidth}px ${hcSelectHi.outlineStyle} ${hcSelectHi.outlineColor} (${hcSelectHi.outlineOffset}px)` },
     comboboxHighContrast: hcByTheme,
+    segmentedForced: { thumbDisplay: segForcedBefore.thumbDisplay, activeBg: segActiveBefore.bg, activeBorder: segActiveBefore.borderColor, inactiveBg: segInactiveBefore.bg, inactiveBorder: segInactiveBefore.borderColor, focusOutline: `${segFocused.outlineWidth}px ${segFocused.outlineStyle} ${segFocused.outlineColor}` },
+    segmentedNormal: segNormalByTheme,
+    tabsForced: { activeBg: activeTab.bg, activeColor: activeTab.color, activeBorder: activeTab.borderColor, activeNoteColor: activeTab.childColor, activeShadow: activeTab.boxShadow, inactiveBg: inactiveTab.bg, inactiveBorder: inactiveTab.borderColor, focusOutline: `${focusedTab.outlineWidth}px ${focusedTab.outlineStyle} ${focusedTab.outlineColor}` },
+    toggleButtonForced: { offBg: toggleOff.bg, offBorder: toggleOff.borderColor, onBg: toggleOn.bg, onColor: toggleOn.color, onBorder: toggleOn.borderColor, focusOutline: `${toggleOff.outlineWidth}px ${toggleOff.outlineStyle} ${toggleOff.outlineColor}` },
+    disabledPrimaryButtonForced: { bg: disabledPrimaryBtn.bg, color: disabledPrimaryBtn.color, border: disabledPrimaryBtn.borderColor, opacity: disabledPrimaryBtn.opacity },
   }));
+});
+
+test('forced-colors: busy spin-over Buttons, custom Tabs children, and disabled surface/segment controls stay legible (#2409)', { timeout: 60_000 }, async (t) => {
+  let browser = null;
+  try { browser = await launchChromium(); }
+  catch (error) { skipMissingChromium(t, error); return; }
+
+  let context = null;
+  t.after(async () => {
+    await context?.close().catch(() => {});
+    await browser?.close().catch(() => {});
+  });
+
+  const sheets = [
+    'ui/tokens.css',
+    'ui/base.css',
+    'ui/components/components.css',
+    'ui/components/segmented.css',
+    'ui/components/button-variants.css',
+    'ui/components/disclosure.css',
+    'ui/skeleton.css',
+    'ui/appearance-themes.css',
+    'ui/appearance-craft.css',
+  ];
+  const css = sheets.map((file) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8')).join('\n');
+
+  context = await browser.newContext({
+    viewport: { width: 1280, height: 600 },
+    colorScheme: 'light',
+    reducedMotion: 'reduce',
+    forcedColors: 'active',
+  });
+  const page = await context.newPage();
+  await page.setContent(`
+    <style>${css}</style>
+    <div class="study-app" data-theme="light" data-craft="standard" style="display:block;padding:16px">
+      <button id="busy-sec" class="sh-btn sh-btn--secondary sh-btn--md sh-btn--spin-over" aria-busy="true" disabled>
+        <span class="sh-spinner" aria-hidden="true"></span>测试连通
+      </button>
+      <button id="busy-pri" class="sh-btn sh-btn--primary sh-btn--md sh-btn--spin-over" aria-busy="true" disabled>
+        <span class="sh-spinner" aria-hidden="true"></span>保存
+      </button>
+      <button id="busy-pressed" class="sh-btn sh-btn--secondary sh-btn--md sh-btn--spin-over" aria-pressed="true" aria-busy="true" disabled>
+        <span class="sh-spinner" aria-hidden="true"></span>已开启
+      </button>
+      <button id="surface-on" data-button-surface="true" aria-pressed="true">
+        <span class="custom-child" style="color:rgb(30,26,21)">启用项</span>
+      </button>
+      <button id="surface-dis" data-button-surface="true" aria-pressed="true" disabled>
+        <span class="custom-child" style="color:rgb(30,26,21)">禁用项</span>
+      </button>
+      <button id="aria-dis-toggle" class="sh-btn sh-btn--secondary sh-btn--md" aria-pressed="true" aria-disabled="true">禁用切换</button>
+      <div role="tablist" class="sh-tabs spine-track">
+        <button id="spine-active" type="button" role="tab" class="sh-tab spine-tab is-active" aria-selected="true">
+          <span class="spine-marker">1</span>
+          <span class="spine-tab-title">核心概念</span>
+        </button>
+        <button id="tab-dis-active" type="button" role="tab" class="sh-tab is-active" aria-selected="true" disabled>
+          <span class="sh-tab__label">禁用标签</span>
+          <small class="sh-tab__note">不可用</small>
+        </button>
+      </div>
+      <div role="group" class="sh-seg" data-thumb="on" aria-label="禁用分段">
+        <span class="sh-seg__thumb" aria-hidden="true" data-muted="true"></span>
+        <button id="seg-dis-active" type="button" class="sh-seg__item is-active" aria-pressed="true" disabled>
+          <span class="custom-child" style="color:rgb(30,26,21)">当前</span>
+        </button>
+      </div>
+    </div>
+  `);
+
+  const sys = await readSystemColors(page);
+
+  // (a) Busy icon-less spin-over Buttons hide their label and render a contrasting spinner arc.
+  for (const [id, expectedBg, expectedArc] of [
+    ['busy-sec', sys.Canvas, sys.ButtonText],
+    ['busy-pri', sys.Highlight, sys.HighlightText],
+    ['busy-pressed', sys.Highlight, sys.HighlightText],
+  ]) {
+    const snap = await page.evaluate((elId) => {
+      const btn = document.getElementById(elId);
+      const s = getComputedStyle(btn);
+      const sp = getComputedStyle(btn.querySelector('.sh-spinner'));
+      return {
+        bg: s.backgroundColor,
+        color: s.color,
+        arcTop: sp.borderTopColor,
+        arcRight: sp.borderRightColor,
+      };
+    }, id);
+    assert.equal(snap.color, 'rgba(0, 0, 0, 0)', `${id} hides label underneath spinner in forced-colors`);
+    assert.equal(snap.bg, expectedBg, `${id} keeps expected forced-colors background`);
+    assert.equal(snap.arcTop, expectedArc, `${id} spinner arc uses ${expectedArc}`);
+    assert.notEqual(snap.arcTop, snap.arcRight, `${id} spinner keeps distinct arc vs transparent track`);
+  }
+
+  // (b) Custom-content Tabs children (.spine-marker, .spine-tab-title) and disabled active Tab inherit system colours.
+  const tabSnap = await page.evaluate(() => {
+    const active = document.getElementById('spine-active');
+    const marker = active.querySelector('.spine-marker');
+    const title = active.querySelector('.spine-tab-title');
+    const dis = document.getElementById('tab-dis-active');
+    const note = dis.querySelector('.sh-tab__note');
+    return {
+      activeBg: getComputedStyle(active).backgroundColor,
+      markerColor: getComputedStyle(marker).color,
+      markerBg: getComputedStyle(marker).backgroundColor,
+      titleColor: getComputedStyle(title).color,
+      disBg: getComputedStyle(dis).backgroundColor,
+      disColor: getComputedStyle(dis).color,
+      disOpacity: getComputedStyle(dis).opacity,
+      disNoteColor: getComputedStyle(note).color,
+    };
+  });
+  assert.equal(tabSnap.activeBg, sys.Highlight, 'active custom-content Tab uses Highlight background');
+  assert.equal(tabSnap.titleColor, sys.HighlightText, 'active custom .spine-tab-title resolves to HighlightText');
+  assert.equal(tabSnap.markerColor, sys.HighlightText, 'active custom .spine-marker resolves to HighlightText');
+  assert.equal(tabSnap.markerBg, 'rgba(0, 0, 0, 0)', 'active custom .spine-marker clears raw background token');
+  assert.equal(tabSnap.disBg, sys.Canvas, 'disabled active Tab uses Canvas (not Highlight)');
+  assert.equal(tabSnap.disColor, sys.GrayText, 'disabled active Tab uses GrayText');
+  assert.equal(tabSnap.disOpacity, '1', 'disabled active Tab keeps opacity: 1');
+  assert.equal(tabSnap.disNoteColor, sys.GrayText, 'disabled active Tab note uses GrayText');
+
+  // (c) [data-button-surface], [aria-disabled="true"], and disabled active SegmentedControl respect forced-colors.
+  const surfOn = await readControlVisuals(page, '#surface-on', { childSelector: '.custom-child' });
+  assert.equal(surfOn.bg, sys.Highlight, 'enabled pressed [data-button-surface] uses Highlight');
+  assert.equal(surfOn.color, sys.HighlightText, 'enabled pressed [data-button-surface] uses HighlightText');
+  assert.equal(surfOn.childColor, sys.HighlightText, 'enabled pressed [data-button-surface] child resolves to HighlightText');
+
+  for (const id of ['#surface-dis', '#aria-dis-toggle', '#seg-dis-active']) {
+    const dis = await readControlVisuals(page, id, { childSelector: '.custom-child' });
+    assert.equal(dis.bg, sys.Canvas, `${id} disabled active control uses Canvas (not Highlight)`);
+    assert.equal(dis.color, sys.GrayText, `${id} disabled active control uses GrayText`);
+    assert.equal(dis.borderColor, sys.GrayText, `${id} disabled active control border uses GrayText`);
+    assert.equal(dis.opacity, '1', `${id} disabled active control keeps opacity: 1`);
+    if (dis.childColor) assert.equal(dis.childColor, sys.GrayText, `${id} child resolves to GrayText`);
+  }
 });
