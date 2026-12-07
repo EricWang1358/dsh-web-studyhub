@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,8 +10,9 @@ import { fixtureSourcePreload } from '../scripts/qa/test-source-cache.mjs';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { StudyService } from '../lib/service.js';
-import { batchDocuments, readAudioBatch, saveAudioBatch } from '../lib/audio-batch.js';
-import { checkpoints } from '../lib/audio-import.js';
+import { batchDocuments, prepareSingleAudioRecord, readAudioBatch, saveAudioBatch } from '../lib/audio-batch.js';
+import { checkpoints, rawKey, runAudioImport } from '../lib/audio-import.js';
+import { createSingleAudioPersistence } from '../lib/audio-runtime-store.js';
 import { storeDocuments } from '../lib/audio-job.js';
 import { settleJob, until } from './helpers/wait.mjs';
 import { SWITCH_MODE, audioSwitch } from './helpers/audio-switch.mjs';
@@ -479,4 +480,132 @@ test('inputs survive when sources commit but the terminal manifest cannot be sav
     assert.ok(job.warnings.some(warning => warning.includes('任务进度')));
   }
   assert.equal((await readFile(blocked.members[1].path)).at(-1), 2, 'no cleanup before durable completion');
+});
+
+async function withFastFsRetry(t, run) {
+  const prevRetryMs = process.env.STUDY_FS_RETRY_MS;
+  let restored = false;
+  const restore = () => {
+    if (restored) return;
+    restored = true;
+    if (prevRetryMs === undefined) delete process.env.STUDY_FS_RETRY_MS; else process.env.STUDY_FS_RETRY_MS = prevRetryMs;
+  };
+  process.env.STUDY_FS_RETRY_MS = '1';
+  t.after(restore);
+  try { return await run(); } finally { restore(); }
+}
+
+async function withTransientReadDenials(t, targetFile, codes, run) {
+  const originalReadFile = fs.promises.readFile, remaining = [...codes];
+  let attempts = 0, restored = false;
+  const restore = () => {
+    if (restored) return;
+    restored = true;
+    fs.promises.readFile = originalReadFile;
+    syncBuiltinESMExports();
+  };
+  fs.promises.readFile = async (path, ...rest) => {
+    if (path === targetFile && remaining.length) {
+      attempts++;
+      throw Object.assign(new Error(`transient ${remaining[0]}`), { code: remaining.shift() });
+    }
+    if (path === targetFile) attempts++;
+    return originalReadFile(path, ...rest);
+  };
+  syncBuiltinESMExports();
+  t.after(restore);
+  try { return { result: await withFastFsRetry(t, run), attempts }; } finally { restore(); }
+}
+
+test('checkpoints(dir).get fails closed on EISDIR and EACCES without re-running or overwriting', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'audio-ckpt-unreadable-'));
+  const deniedFiles = [];
+  t.after(async () => {
+    for (const file of deniedFiles) await chmod(file, 0o600).catch(() => {});
+    await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  });
+  const settings = { transcribeModel: 'm', textProvider: 'gemini', textModel: 't', mode: 'verbatim', languageCodes: ['en'] };
+  const audio = { hash: 'a'.repeat(64), mimeType: 'audio/wav', ext: 'wav', seconds: 5, filename: 'clip.wav', chunks: [{ bytes: Buffer.alloc(16), seconds: 5 }] };
+  const name = `raw-${rawKey(settings, audio)}-0.json`, ckptPath = join(dir, name);
+  await mkdir(ckptPath);
+  await assert.rejects(checkpoints(dir).get(name), err => err?.code === 'json-unreadable' && err?.cause?.code === 'EISDIR');
+  let transcribeCalls = 0;
+  await assert.rejects(runAudioImport({
+    audio, settings, cacheDir: dir,
+    tiers: { transcribe: async () => { transcribeCalls++; return { text: 'paid', tier: 'paid' }; } },
+    complete: async () => { throw new Error('unexpected complete'); },
+  }), err => err?.code === 'json-unreadable' && err?.cause?.code === 'EISDIR');
+  assert.equal(transcribeCalls, 0);
+  assert.equal((await stat(ckptPath)).isDirectory(), true);
+  if (process.platform !== 'win32' && typeof process.getuid === 'function' && process.getuid() !== 0) {
+    const locked = join(dir, 'raw-locked-0.json');
+    await writeFile(locked, JSON.stringify({ text: 'keep me' }), 'utf8');
+    await chmod(locked, 0o000);
+    deniedFiles.push(locked);
+    await withFastFsRetry(t, () => assert.rejects(
+      checkpoints(dir).get('raw-locked-0.json'),
+      err => err?.code === 'json-unreadable' && err?.cause?.code === 'EACCES',
+    ));
+    await chmod(locked, 0o600);
+    assert.deepEqual(await checkpoints(dir).get('raw-locked-0.json'), { text: 'keep me' });
+  }
+});
+
+test('checkpoints(dir).get retries transient EBUSY and EACCES denials before succeeding', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'audio-ckpt-retry-'));
+  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
+  const file = join(dir, 'raw-retry-0.json'), expected = { text: 'cached transcript', tier: 'paid', seconds: 5 };
+  await writeFile(file, JSON.stringify(expected), 'utf8');
+  const { result, attempts } = await withTransientReadDenials(t, file, ['EBUSY', 'EACCES'], () => checkpoints(dir).get('raw-retry-0.json'));
+  assert.deepEqual(result, expected);
+  assert.equal(attempts, 3);
+});
+
+test('checkpoints(dir).get treats corrupt and non-object JSON as cache miss while preserving BOM objects', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'audio-ckpt-shape-'));
+  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
+  const store = checkpoints(dir);
+  for (const [idx, bad] of ['{broken', '[]', '"str"', 'null', '123'].entries()) {
+    const name = `bad-${idx}.json`;
+    await writeFile(join(dir, name), bad, 'utf8');
+    assert.equal(await store.get(name), null, `expected null miss for ${bad}`);
+  }
+  const bomObj = { text: 'bom ok', tier: 'paid', seconds: 4 };
+  await writeFile(join(dir, 'bom.json'), '\uFEFF' + JSON.stringify(bomObj), 'utf8');
+  assert.deepEqual(await store.get('bom.json'), bomObj);
+});
+
+test('pipeline cache parity: BOM objects, non-object miss without digest tracking, transient retry, and EISDIR fail-closed', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'audio-pipeline-io-'));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
+  const wavFile = join(root, 'input.wav');
+  await writeFile(wavFile, wav(1));
+  const record = await prepareSingleAudioRecord(root, { path: wavFile });
+  const adapter = await createSingleAudioPersistence(root, { library: { read: async () => ({ sources: [] }) } }).open({ singleId: record.id });
+  const pipeline = await adapter.createPipelineCache({ transcribeModel: 'm', textConcurrency: 1 });
+  const cacheDir = join(root, 'audio-cache', record.input.hash.slice(0, 16));
+  await mkdir(cacheDir, { recursive: true });
+  const bomName = 'raw-11111111-0.json', arrayName = 'raw-22222222-0.json', dirName = 'raw-33333333-0.json';
+  await writeFile(join(cacheDir, bomName), '\uFEFF' + JSON.stringify({ text: 'bom transcript' }), 'utf8');
+  await writeFile(join(cacheDir, arrayName), '[]', 'utf8');
+  await mkdir(join(cacheDir, dirName));
+  assert.deepEqual(await pipeline.cache.get(bomName), { text: 'bom transcript' });
+  assert.equal(await pipeline.cache.get(arrayName), null);
+  await assert.rejects(pipeline.cache.get('../escape.json'), err => err?.code === 'checkpoint-invalid');
+  await assert.rejects(pipeline.cache.get(dirName), err => err?.code === 'json-unreadable' && err?.cause?.code === 'EISDIR');
+  const { result: retried, attempts } = await withTransientReadDenials(t, await realpath(join(cacheDir, bomName)), ['EBUSY'], () => pipeline.cache.get(bomName));
+  assert.deepEqual(retried, { text: 'bom transcript' });
+  assert.equal(attempts, 2);
+  const saved = await pipeline.checkpoint('transcribe', { textConcurrency: 1 });
+  await adapter.validateCheckpoint(saved);
+  const resumed = await adapter.createPipelineCache({ transcribeModel: 'm', textConcurrency: 1 }, saved);
+  assert.deepEqual(await resumed.cache.get(bomName), { text: 'bom transcript' });
+  const stored = JSON.parse(await readFile(join(root, 'audio-batches', record.id, saved.ref), 'utf8'));
+  assert.deepEqual(stored.files.map(item => item.name), [bomName]);
+  await writeFile(join(cacheDir, bomName), '[]', 'utf8');
+  await assert.rejects(adapter.validateCheckpoint(saved), { code: 'checkpoint-invalid' });
+  stored.files[0].digest = createHash('sha256').update('[]').digest('hex');
+  const sealed = JSON.stringify(stored);
+  await writeFile(join(root, 'audio-batches', record.id, saved.ref), sealed, 'utf8');
+  await assert.rejects(adapter.validateCheckpoint({ ...saved, digest: createHash('sha256').update(sealed).digest('hex') }), { code: 'checkpoint-invalid' });
 });
