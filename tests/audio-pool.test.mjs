@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
 import { mkdtemp, rm, mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { finishTranscript } from '../lib/audio-import.js';
+import { createLocalClipPool } from '../lib/contexts/audio/clip.js';
 import { readAudioSettings, saveAudioSettings } from '../lib/audio-settings.js';
 import { StudyService } from '../lib/service.js';
 import { settleJob, until } from './helpers/wait.mjs';
@@ -235,4 +237,84 @@ test('the DSH/text model is limited by the text pool across all files of a batch
   assert.equal(job.status, 'complete', job.stage);
   assert.ok(f.text.maximum >= 2, 'the pool is used');
   assert.ok(f.text.maximum <= 2, `text calls in flight never exceed the setting (saw ${f.text.maximum})`);
+});
+
+test('createLocalClipPool cleans up replyTimer and worker listeners on synchronous postMessage throw and respawns a healthy worker', async t => {
+  const origSetTimeout = globalThis.setTimeout;
+  const origClearTimeout = globalThis.clearTimeout;
+  const tracked = new Map();
+  const records = [];
+  globalThis.setTimeout = (fn, ms, ...args) => {
+    const handle = origSetTimeout(fn, ms, ...args);
+    const record = { ms, unrefCalls: 0, cleared: false };
+    const origUnref = handle.unref?.bind(handle);
+    handle.unref = () => { record.unrefCalls += 1; return origUnref ? origUnref() : handle; };
+    tracked.set(handle, record);
+    records.push(record);
+    return handle;
+  };
+  globalThis.clearTimeout = (handle) => {
+    const record = tracked.get(handle);
+    if (record) record.cleared = true;
+    return origClearTimeout(handle);
+  };
+  t.after(() => {
+    globalThis.setTimeout = origSetTimeout;
+    globalThis.clearTimeout = origClearTimeout;
+  });
+
+  const workers = [];
+  const createWorker = () => {
+    const idx = workers.length;
+    const worker = new EventEmitter();
+    worker.terminated = false;
+    worker.ref = () => {};
+    worker.unref = () => {};
+    worker.terminate = async () => { worker.terminated = true; };
+    worker.postMessage = (msg) => {
+      if (idx === 0 && msg.type === 'audio') throw new Error('postMessage audio boom');
+      if (idx === 1 && msg.type === 'end') throw new Error('postMessage end boom');
+      if (idx === 2 && msg.type === 'end') {
+        queueMicrotask(() => {
+          worker.emit('message', { type: 'final', text: '恢复成功' });
+          worker.emit('message', { type: 'done' });
+        });
+      }
+    };
+    workers.push(worker);
+    queueMicrotask(() => worker.emit('message', { type: 'ready' }));
+    return worker;
+  };
+
+  const pool = createLocalClipPool({ idleTtlMs: 0, createWorker });
+  t.after(async () => { await pool.drain(); });
+  const localOptions = { enginePath: '/fake/engine', modelDir: '/fake/model', modelId: 'sense-voice' };
+
+  await assert.rejects(
+    pool.transcribe(localOptions, Buffer.alloc(640), { openTimeoutMs: 60_000, replyTimeoutMs: 43_210 }),
+    /postMessage audio boom/,
+  );
+  const firstReply = records.find((r) => r.ms === 43_210);
+  assert.ok(firstReply, 'replyTimer should have been armed before postMessage');
+  assert.equal(firstReply.unrefCalls, 1, 'replyTimer should be unrefed');
+  assert.equal(firstReply.cleared, true, 'replyTimer must be cleared immediately when postMessage throws');
+  assert.equal(workers[0].listenerCount('message'), 0, 'message listener must be removed by cleanup()');
+  assert.equal(workers[0].terminated, true, 'broken worker must be destroyed');
+  assert.equal(pool.stats().hasWorker, false);
+  assert.equal(pool.stats().spawns, 1);
+
+  await assert.rejects(
+    pool.transcribe(localOptions, Buffer.alloc(640), { openTimeoutMs: 60_000, replyTimeoutMs: 43_211 }),
+    /postMessage end boom/,
+  );
+  const secondReply = records.find((r) => r.ms === 43_211);
+  assert.ok(secondReply && secondReply.cleared, 'replyTimer must be cleared when end postMessage throws');
+  assert.equal(workers[1].listenerCount('message'), 0);
+  assert.equal(workers[1].terminated, true);
+  assert.equal(pool.stats().spawns, 2);
+
+  const recovered = await pool.transcribe(localOptions, Buffer.alloc(640), { openTimeoutMs: 60_000, replyTimeoutMs: 43_212 });
+  assert.equal(recovered, '恢复成功');
+  assert.equal(pool.stats().spawns, 3);
+  assert.equal(pool.stats().hasWorker, true);
 });

@@ -305,3 +305,173 @@ test('a clip another import has already claimed is not cancelled under it; an un
     assert.deepEqual(await readdir(join(dir, 'audio-uploads')), [uploadId], 'the unfinished one is gone');
   } finally { await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); }
 });
+
+/** Build a deterministic fake WebSocket class that tracks close calls and listener removal. */
+function makeFakeSocketClass({ onCreate, onSend, onClose } = {}) {
+  const instances = [];
+  class FakeSocket {
+    constructor() {
+      this.listeners = { message: [], error: [], close: [] };
+      this.removed = [];
+      this.closeCalls = 0;
+      this.sent = [];
+      instances.push(this);
+      onCreate?.(this);
+    }
+    addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); }
+    removeEventListener(type, fn) {
+      this.removed.push(type);
+      const list = this.listeners[type];
+      if (!list) return;
+      const idx = list.indexOf(fn);
+      if (idx >= 0) list.splice(idx, 1);
+    }
+    emit(type, event) { for (const fn of [...(this.listeners[type] || [])]) fn(event); }
+    send(payload) { this.sent.push(payload); onSend?.(this, payload); }
+    close() { this.closeCalls += 1; onClose?.(this); }
+  }
+  return { FakeSocket, instances };
+}
+
+test('transcribeLocally rejects malformed/non-object JSON messages before and after setupComplete without waiting for timeout', async () => {
+  for (const badData of ['{not-valid-json', 'null']) {
+    const before = makeFakeSocketClass({
+      onCreate: (sock) => queueMicrotask(() => sock.emit('message', { data: badData })),
+      // Even if close() synchronously emits a 1006 close event, the invalid-message error must win.
+      onClose: (sock) => sock.emit('close', { code: 1006, reason: 'closed' }),
+    });
+    await assert.rejects(
+      transcribeLocally(before.FakeSocket, Buffer.alloc(640), { openTimeoutMs: 60_000, replyTimeoutMs: 60_000 }),
+      /无效消息/,
+    );
+    assert.equal(before.instances[0].closeCalls, 1);
+    assert.deepEqual([...before.instances[0].removed].sort(), ['close', 'error', 'message']);
+  }
+
+  const after = makeFakeSocketClass({
+    onCreate: (sock) => queueMicrotask(() => sock.emit('message', { data: JSON.stringify({ setupComplete: {} }) })),
+    onSend: (sock, payload) => {
+      if (payload.includes('audioStreamEnd')) {
+        queueMicrotask(() => sock.emit('message', { data: '{truncated' }));
+      }
+    },
+    onClose: () => { throw new Error('close already failed'); },
+  });
+  await assert.rejects(
+    transcribeLocally(after.FakeSocket, Buffer.alloc(640), { openTimeoutMs: 60_000, replyTimeoutMs: 60_000 }),
+    /无效消息/,
+  );
+  assert.equal(after.instances[0].closeCalls, 1);
+  assert.deepEqual([...after.instances[0].removed].sort(), ['close', 'error', 'message']);
+});
+
+test('transcribeLocally fails fast on socket error events without close both before and after setupComplete', async () => {
+  const before = makeFakeSocketClass({
+    onCreate: (sock) => queueMicrotask(() => sock.emit('error', { message: 'socket reset' })),
+  });
+  await assert.rejects(
+    transcribeLocally(before.FakeSocket, Buffer.alloc(640), { openTimeoutMs: 60_000, replyTimeoutMs: 60_000 }),
+    /socket reset/,
+  );
+  assert.equal(before.instances[0].closeCalls, 1);
+  assert.deepEqual([...before.instances[0].removed].sort(), ['close', 'error', 'message']);
+
+  const beforeAnonymous = makeFakeSocketClass({
+    onCreate: (sock) => queueMicrotask(() => sock.emit('error', {})),
+  });
+  await assert.rejects(
+    transcribeLocally(beforeAnonymous.FakeSocket, Buffer.alloc(640), { openTimeoutMs: 60_000, replyTimeoutMs: 60_000 }),
+    /本地识别引擎中断/,
+  );
+  assert.equal(beforeAnonymous.instances[0].closeCalls, 1);
+
+  const after = makeFakeSocketClass({
+    onCreate: (sock) => queueMicrotask(() => sock.emit('message', { data: JSON.stringify({ setupComplete: {} }) })),
+    onSend: (sock, payload) => {
+      if (payload.includes('audioStreamEnd')) {
+        queueMicrotask(() => sock.emit('error', { error: new Error('pipe broken') }));
+      }
+    },
+  });
+  await assert.rejects(
+    transcribeLocally(after.FakeSocket, Buffer.alloc(640), { openTimeoutMs: 60_000, replyTimeoutMs: 60_000 }),
+    /pipe broken/,
+  );
+  assert.equal(after.instances[0].closeCalls, 1);
+  assert.deepEqual([...after.instances[0].removed].sort(), ['close', 'error', 'message']);
+});
+
+test('transcribeLocally closes socket and cleans up listeners when socket.send throws synchronously', async () => {
+  const failing = makeFakeSocketClass({
+    onCreate: (sock) => queueMicrotask(() => sock.emit('message', { data: JSON.stringify({ setupComplete: {} }) })),
+    onSend: () => { throw new Error('send boom'); },
+    onClose: () => { throw new Error('close boom'); },
+  });
+  await assert.rejects(
+    transcribeLocally(failing.FakeSocket, Buffer.alloc(640), { openTimeoutMs: 60_000, replyTimeoutMs: 60_000 }),
+    /send boom/,
+  );
+  assert.equal(failing.instances[0].closeCalls, 1);
+  assert.deepEqual([...failing.instances[0].removed].sort(), ['close', 'error', 'message']);
+});
+
+test('transcribeLocally unrefs and clears replyTimer and preserves close code 1000 vs non-1000 semantics', async () => {
+  const origSetTimeout = globalThis.setTimeout;
+  const origClearTimeout = globalThis.clearTimeout;
+  const tracked = new Map();
+  const records = [];
+  globalThis.setTimeout = (fn, ms, ...args) => {
+    const handle = origSetTimeout(fn, ms, ...args);
+    const record = { ms, unrefCalls: 0, cleared: false };
+    const origUnref = handle.unref?.bind(handle);
+    handle.unref = () => { record.unrefCalls += 1; return origUnref ? origUnref() : handle; };
+    tracked.set(handle, record);
+    records.push(record);
+    return handle;
+  };
+  globalThis.clearTimeout = (handle) => {
+    const record = tracked.get(handle);
+    if (record) record.cleared = true;
+    return origClearTimeout(handle);
+  };
+  try {
+    const happy = makeFakeSocketClass({
+      onCreate: (sock) => queueMicrotask(() => sock.emit('message', { data: JSON.stringify({ setupComplete: {} }) })),
+      onSend: (sock, payload) => {
+        if (payload.includes('audioStreamEnd')) {
+          queueMicrotask(() => {
+            sock.emit('message', { data: JSON.stringify({ serverContent: { inputTranscription: { text: '你好世界' } } }) });
+            sock.emit('close', { code: 1000, reason: '' });
+          });
+        }
+      },
+    });
+    const text = await transcribeLocally(happy.FakeSocket, Buffer.alloc(640), { openTimeoutMs: 60_000, replyTimeoutMs: 43_210 });
+    assert.equal(text, '你好世界');
+    const openRec = records.find((r) => r.ms === 60_000);
+    const replyRec = records.find((r) => r.ms === 43_210);
+    assert.ok(openRec, 'openTimer should be armed');
+    assert.equal(openRec.unrefCalls, 1, 'openTimer.unref() should be called');
+    assert.equal(openRec.cleared, true, 'openTimer should be cleared');
+    assert.ok(replyRec, 'replyTimer should be armed');
+    assert.equal(replyRec.unrefCalls, 1, 'replyTimer.unref() should be called');
+    assert.equal(replyRec.cleared, true, 'replyTimer should be cleared on settle');
+    assert.deepEqual([...happy.instances[0].removed].sort(), ['close', 'error', 'message']);
+
+    const abnormal = makeFakeSocketClass({
+      onCreate: (sock) => queueMicrotask(() => sock.emit('message', { data: JSON.stringify({ setupComplete: {} }) })),
+      onSend: (sock, payload) => {
+        if (payload.includes('audioStreamEnd')) {
+          queueMicrotask(() => sock.emit('close', { code: 1006, reason: 'engine crashed' }));
+        }
+      },
+    });
+    await assert.rejects(
+      transcribeLocally(abnormal.FakeSocket, Buffer.alloc(640), { openTimeoutMs: 60_000, replyTimeoutMs: 43_210 }),
+      /engine crashed/,
+    );
+  } finally {
+    globalThis.setTimeout = origSetTimeout;
+    globalThis.clearTimeout = origClearTimeout;
+  }
+});
