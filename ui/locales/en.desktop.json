@@ -209,5 +209,8 @@
   "正在保存中，请稍候。": "Saving, please wait.",
   "本机 CLI（agy / codex）：正在扫描本机 CLI 状态…": "Local CLI (agy / codex): scanning local CLI status…",
   "本机 CLI（agy / codex）：上次扫描超时，可重试或展开查看详情": "Local CLI (agy / codex): last scan timed out — retry or expand for details",
-  "本机 CLI（agy / codex）：上次扫描失败，可重试或展开查看详情": "Local CLI (agy / codex): last scan failed — retry or expand for details"
+  "本机 CLI（agy / codex）：上次扫描失败，可重试或展开查看详情": "Local CLI (agy / codex): last scan failed — retry or expand for details",
+  "学习库目录不能包含配置文件所在目录": "the library folder cannot contain the configuration folder",
+  "目录不可写": "the folder is not writable",
+  "无法打开学习库目录「{0}」（{1}），已暂时改用「{2}」": "Could not open library folder “{0}” ({1}); temporarily using “{2}” instead."
 }

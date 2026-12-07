@@ -11,6 +11,9 @@ import { jevMessage } from '../lib/jev-messages.js';
 import { assertHostModelRoute } from '../lib/host-capabilities.js';
 import { StudyService } from '../lib/service.js';
 import { localizeAppMessage } from '../lib/application-messages.js';
+import { formatCallError } from '../packages/studyhub-desktop/application/desktop-errors.js';
+import { openExternalUrl } from '../packages/studyhub-desktop/adapters/os/open-external.mjs';
+import { createConfigStore } from '../packages/studyhub-desktop/adapters/storage/config-store.mjs';
 
 const han = /[㐀-鿿]/;
 /** DSH is named only as one of the two programs that may be meant, never as the one the reader must have. */
@@ -64,4 +67,44 @@ test('a chosen retrieval tool that cannot be found: enable it in whichever progr
   bothHosts(error.message, 'retrieval.set');
   assert.match(error.message, /现在找不到。请确认提供它的程序（StudyHub 或 DSH）里已启用它，再选。$/);
   assert.match(english(error.message), /enabled in the program that provides it \(StudyHub or DSH\)/);
+});
+
+test('desktop formatCallError translates link-refused and both invalid-library-root variants in English mode', async (t) => {
+  let linkError;
+  try { openExternalUrl('file:///etc/passwd', { platform: 'linux', launch: () => {} }); } catch (caught) { linkError = caught; }
+  assert.equal(linkError?.code, 'link-refused');
+  const linkEn = formatCallError(linkError, 'en');
+  assert.equal(linkEn.ok, false);
+  assert.equal(linkEn.code, 'link-refused');
+  assert.doesNotMatch(linkEn.error, han, `link-refused leaked Han chars: ${linkEn.error}`);
+  assert.match(linkEn.error, /http:\/\/ or https:\/\//);
+  assert.equal(formatCallError(linkError, 'zh').error, linkError.message);
+
+  const work = await mkdtemp(join(tmpdir(), 'study-desktop-errors-'));
+  const prevDshHome = process.env.DSH_HOME;
+  t.after(async () => {
+    if (prevDshHome === undefined) delete process.env.DSH_HOME;
+    else process.env.DSH_HOME = prevDshHome;
+    await rm(work, { recursive: true, force: true });
+  });
+  const home = join(work, 'home');
+  const store = createConfigStore({ env: {}, home, documentsDir: join(work, 'docs') });
+
+  let relativeError;
+  try { await store.saveLibraryRoot('relative-folder'); } catch (caught) { relativeError = caught; }
+  assert.equal(relativeError?.code, 'invalid-library-root');
+  const relativeEn = formatCallError(relativeError, 'en');
+  assert.equal(relativeEn.code, 'invalid-library-root');
+  assert.doesNotMatch(relativeEn.error, han, `relative invalid-library-root leaked Han chars: ${relativeEn.error}`);
+  assert.match(relativeEn.error, /absolute path/i);
+  assert.equal(formatCallError(relativeError, 'zh').error, relativeError.message);
+
+  let containsConfigError;
+  try { await store.saveLibraryRoot(home); } catch (caught) { containsConfigError = caught; }
+  assert.equal(containsConfigError?.code, 'invalid-library-root');
+  const containsConfigEn = formatCallError(containsConfigError, 'en');
+  assert.equal(containsConfigEn.code, 'invalid-library-root');
+  assert.doesNotMatch(containsConfigEn.error, han, `contains-config-dir invalid-library-root leaked Han chars: ${containsConfigEn.error}`);
+  assert.match(containsConfigEn.error, /configuration folder/i);
+  assert.equal(formatCallError(containsConfigError, 'zh').error, containsConfigError.message);
 });

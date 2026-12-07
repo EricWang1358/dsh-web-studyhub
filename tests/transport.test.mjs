@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { installTransport } from "../lib/host.js";
 import { createStudyCall } from "../ui/transport.js";
+import { loadUi } from "./helpers/ui-module.mjs";
 
 test("browser carrier reaches exact registered native Fetch path and round-trips errors", async () => {
   const cwd = await mkdtemp(join(tmpdir(), "study-rpc-"));
@@ -134,4 +135,24 @@ test("a failed answer without a message says so in Chinese, and the English cata
   assert.doesNotMatch(english[failure.message], /[㐀-鿿]/);
   const named = createStudyCall({ rpc: { call: async () => ({ ok: false, error: { message: "原因在这里" } }) } }, "s");
   await assert.rejects(() => named("snapshot"), /原因在这里/);
+});
+
+test("HTTP 413 payload-too-large stays Chinese by default and translates in English mode", async () => {
+  const han = /[\u3400-\u9fff]/;
+  const plainCall = createStudyCall({ rpc: { call: async () => { throw new Error("HTTP 413 Payload Too Large"); } } }, "s");
+  const zhFailure = await plainCall("snapshot").then(() => null, (e) => e);
+  assert.equal(zhFailure?.code, "payload-too-large");
+  assert.match(zhFailure?.message || "", /请求体超过单次传输上限/);
+
+  const ui = await loadUi(`export { createStudyCall } from './ui/transport.js'; export { setUiLanguage } from './ui/i18n.js';`);
+  ui.setUiLanguage("en");
+  try {
+    const enCall = ui.createStudyCall({ rpc: { call: async () => { throw new Error("HTTP 413 Payload Too Large"); } } }, "s");
+    const enFailure = await enCall("snapshot").then(() => null, (e) => e);
+    assert.equal(enFailure?.code, "payload-too-large");
+    assert.doesNotMatch(enFailure?.message || "", han, `HTTP 413 leaked Han chars in en: ${enFailure?.message}`);
+    assert.match(enFailure?.message || "", /limit|chunk/i);
+  } finally {
+    ui.setUiLanguage("zh");
+  }
 });

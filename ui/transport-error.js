@@ -26,6 +26,27 @@ export const TRANSPORT_ERROR_KEYS = Object.freeze({
   network: '检查网络后重试。',
   timeout: '请求超时，请检查网络后重试。',
 });
+export const PAYLOAD_TOO_LARGE_KEY = '请求体超过单次传输上限，请刷新页面后重试（备份文件会自动分片上传）。';
+
+let registeredUi = null;
+
+/** Let the UI i18n layer register ui() without pulling English JSON catalogues into Node-only callers. */
+export function registerUiTranslator(translate) {
+  if (typeof translate === 'function') registeredUi = translate;
+}
+
+/**
+ * Create a localized `payload-too-large` error for HTTP 413 responses across Web and Desktop transports.
+ * @param {unknown} [cause]
+ * @returns {Error & { code: string, cause?: unknown }}
+ */
+export function createPayloadTooLargeError(cause) {
+  const message = registeredUi ? registeredUi(PAYLOAD_TOO_LARGE_KEY) : PAYLOAD_TOO_LARGE_KEY;
+  return Object.assign(new Error(message), {
+    code: 'payload-too-large',
+    ...(cause !== undefined ? { cause } : {}),
+  });
+}
 
 /** Classify raw offline/network or timeout/gateway failures without hijacking localized domain errors. */
 export function classifyTransportFailure(failure) {

@@ -187,5 +187,6 @@
   "这段没能翻译": "This segment could not be translated",
   "润色已暂停，点「重试待校正内容」再继续。": "Polish is paused; choose “Retry pending correction” to continue.",
   "到音频设置换一个文字模型": "Choose another text model in Audio settings",
-  "结束后点「保存为资料」，会先补完润色和译文，再存下文字稿和课堂笔记。": "After the class, choose “Save as source”: it finishes the polish and the translations first, then keeps the transcript and the class notes."
+  "结束后点「保存为资料」，会先补完润色和译文，再存下文字稿和课堂笔记。": "After the class, choose “Save as source”: it finishes the polish and the translations first, then keeps the transcript and the class notes.",
+  "请求体超过单次传输上限，请刷新页面后重试（备份文件会自动分片上传）。": "Request body exceeds the single-request limit. Refresh the page and try again (backup files upload in chunks automatically)."
 }
