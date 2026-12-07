@@ -13,8 +13,10 @@ import { stageRuntime } from '../packages/studyhub-desktop/scripts/stage-runtime
 
 const exists = (target) => access(target).then(() => true, () => false);
 const DEAD_ARTIFACT_RE = /\.(?:map|d\.ts|d\.mts|d\.cts|tsbuildinfo)$/i;
-const MAX_STAGED_NODE_MODULES_BYTES = 22 * 1024 * 1024;
-const MAX_STAGED_NODE_MODULES_FILES = 1300;
+// Measured on #2445: 15.08 MiB (935 files) -> 10.99 MiB (667 files).
+// Budgets leave margin for minor dependency patch drift while failing immediately if the new rules regress.
+const MAX_STAGED_NODE_MODULES_BYTES = 12.5 * 1024 * 1024;
+const MAX_STAGED_NODE_MODULES_FILES = 750;
 
 async function collectTreeStats(rootDir) {
   let bytes = 0;
@@ -144,12 +146,93 @@ test('shouldStagePackageFile prunes dead artifacts and browser builds across POS
   assert.equal(shouldStagePackageFile('pdfjs-dist', 'build-info.js'), true);
   assert.equal(shouldStagePackageFile('pdf-lib', 'dist-extra.js'), true);
   assert.equal(shouldStagePackageFile('pdf-lib', 'src-helper.js'), true);
+  assert.equal(shouldStagePackageFile('yaml', 'browser-shim.js'), true);
+  assert.equal(shouldStagePackageFile('temml', 'contrib-runtime.js'), true);
+  assert.equal(shouldStagePackageFile('temml', 'dist/temml-helper.js'), true);
+  assert.equal(shouldStagePackageFile('@pdf-lib/standard-fonts', 'es-compat.js'), true);
 
-  // Other packages keep runtime dist/lib files
-  assert.equal(shouldStagePackageFile('temml', 'dist/temml.mjs'), true);
-  assert.equal(shouldStagePackageFile('temml', 'dist\\temml.cjs'), true);
-  assert.equal(shouldStagePackageFile('ts-fsrs', 'dist/index.mjs'), true);
-  assert.equal(shouldStagePackageFile('@pdf-lib/standard-fonts', 'lib/index.js'), true);
+  // Per-package browser/UMD/src/contrib/lockfile exclusions (POSIX and Windows separators)
+  const extraPackageCases = [
+    [
+      'temml',
+      ['src', 'src/Parser.js', 'src\\symbols.js', 'contrib', 'contrib\\mhchem\\mhchem.js', 'dist/temml.js', 'dist\\temml.min.js', 'dist/temmlPostProcess.js', 'dist/Temml-Local.css', 'dist\\Temml-Latin-Modern.css', 'dist/Temml.woff2', 'dist\\Temml.woff'],
+      ['package.json', 'LICENSE', 'dist/temml.mjs', 'dist\\temml.cjs'],
+    ],
+    [
+      '@pdf-lib/standard-fonts',
+      ['dist', 'dist/standard-fonts.js', 'dist\\standard-fonts.min.js', 'es', 'es/index.js', 'es\\Helvetica.compressed.json', 'yarn.lock'],
+      ['package.json', 'lib', 'lib/index.js', 'lib\\Helvetica.compressed.json'],
+    ],
+    [
+      '@pdf-lib/upng',
+      ['dist', 'dist/UPNG.js', 'dist\\UPNG.min.js', 'yarn.lock', 'UPNG.js'],
+      ['package.json', 'LICENSE', 'cjs', 'cjs/UPNG.js', 'cjs\\UPNG.js'],
+    ],
+    [
+      'pako',
+      ['dist', 'dist/pako.js', 'dist\\pako.min.js', 'dist/pako_deflate.js'],
+      ['package.json', 'index.js', 'lib/deflate.js', 'lib\\zlib\\inflate.js'],
+    ],
+    [
+      'minisearch',
+      ['dist/umd', 'dist/umd/index.js', 'dist\\umd\\index.min.js', 'src', 'src/MiniSearch.ts', 'src\\MiniSearch.test.js'],
+      ['package.json', 'dist/es/index.js', 'dist\\cjs\\index.cjs'],
+    ],
+    [
+      'yaml',
+      ['browser', 'browser/index.js', 'browser\\dist\\index.js'],
+      ['package.json', 'dist/index.js', 'dist\\parse\\parser.js'],
+    ],
+    [
+      'markdown-it',
+      ['dist/browser', 'dist/browser/index.mjs', 'dist\\browser\\index.js'],
+      ['package.json', 'dist/markdown-it.mjs', 'dist\\markdown-it.cjs.js'],
+    ],
+    [
+      'entities',
+      ['src', 'src/decode.ts', 'src\\generated\\decode-data-html.ts'],
+      ['package.json', 'dist/index.js', 'dist\\decode.js'],
+    ],
+    [
+      '@deepseek-ai/cordis',
+      ['src', 'src/context.ts', 'src\\fiber.ts'],
+      ['package.json', 'lib/index.js'],
+    ],
+    [
+      'ts-fsrs',
+      ['dist/index.umd.js', 'dist\\index.umd.js'],
+      ['package.json', 'dist/index.mjs', 'dist\\index.cjs'],
+    ],
+    [
+      'jsonrepair',
+      ['lib/umd', 'lib/umd/jsonrepair.js', 'lib\\umd\\jsonrepair.js'],
+      ['package.json', 'lib/esm/index.js', 'lib\\cjs\\index.js'],
+    ],
+    [
+      'schemastery',
+      ['src', 'src/index.ts', 'src\\index.ts'],
+      ['package.json', 'lib/index.cjs', 'lib\\index.mjs'],
+    ],
+    [
+      '@deepseek-ai/cosmokit',
+      ['src', 'src/index.ts', 'src\\misc.ts'],
+      ['package.json', 'lib/index.js'],
+    ],
+    [
+      'cosmokit',
+      ['src', 'src/index.ts', 'src\\misc.ts'],
+      ['package.json', 'lib/index.cjs', 'lib\\index.mjs'],
+    ],
+  ];
+  for (const [pkgName, excluded, kept] of extraPackageCases) {
+    assert.equal(shouldStagePackageFile(pkgName, ''), true, `${pkgName} root must be kept`);
+    for (const rel of excluded) {
+      assert.equal(shouldStagePackageFile(pkgName, rel), false, `expected ${pkgName} path excluded: ${rel}`);
+    }
+    for (const rel of kept) {
+      assert.equal(shouldStagePackageFile(pkgName, rel), true, `expected ${pkgName} runtime path kept: ${rel}`);
+    }
+  }
 });
 
 test('stageRuntime prunes @napi-rs/canvas, dead artifacts, and unused PDF builds and runs all staged deps in isolation', async (t) => {
@@ -187,11 +270,35 @@ test('stageRuntime prunes @napi-rs/canvas, dead artifacts, and unused PDF builds
         'pdf-lib/ts3.4',
         'pdf-lib/src',
         'pdf-lib/yarn.lock',
+        'temml/src',
+        'temml/contrib',
+        'temml/dist/temml.js',
+        'temml/dist/temml.min.js',
+        'temml/dist/temmlPostProcess.js',
+        'temml/dist/Temml-Local.css',
+        'temml/dist/Temml.woff2',
+        '@pdf-lib/standard-fonts/dist',
+        '@pdf-lib/standard-fonts/es',
+        '@pdf-lib/upng/dist',
+        '@pdf-lib/upng/yarn.lock',
+        '@pdf-lib/upng/UPNG.js',
+        'pako/dist',
+        'minisearch/dist/umd',
+        'minisearch/src',
+        'yaml/browser',
+        'markdown-it/dist/browser',
+        'entities/src',
+        '@deepseek-ai/cordis/src',
+        'ts-fsrs/dist/index.umd.js',
+        'jsonrepair/lib/umd',
+        'schemastery/src',
+        '@deepseek-ai/cosmokit/src',
+        'cosmokit/src',
       ]) {
         assert.equal(await exists(join(stagedModules, rel)), false, `excluded path still present: ${rel}`);
       }
 
-      // Required pdfjs-dist and pdf-lib runtime files must be present
+      // Required runtime files across pruned packages must be present
       for (const rel of [
         'pdfjs-dist/legacy/build/pdf.mjs',
         'pdfjs-dist/legacy/build/pdf.worker.mjs',
@@ -204,6 +311,26 @@ test('stageRuntime prunes @napi-rs/canvas, dead artifacts, and unused PDF builds
         'pdf-lib/cjs/index.js',
         'pdf-lib/package.json',
         'pdf-lib/LICENSE.md',
+        'temml/dist/temml.cjs',
+        'temml/dist/temml.mjs',
+        '@pdf-lib/standard-fonts/lib/index.js',
+        '@pdf-lib/upng/cjs/UPNG.js',
+        'pako/index.js',
+        'pako/lib/deflate.js',
+        'minisearch/dist/es/index.js',
+        'minisearch/dist/cjs/index.cjs',
+        'yaml/dist/index.js',
+        'markdown-it/dist/markdown-it.mjs',
+        'markdown-it/dist/markdown-it.cjs.js',
+        'entities/dist/index.js',
+        '@deepseek-ai/cordis/lib/index.js',
+        'ts-fsrs/dist/index.mjs',
+        'ts-fsrs/dist/index.cjs',
+        'jsonrepair/lib/esm/index.js',
+        'jsonrepair/lib/cjs/index.js',
+        'schemastery/lib/index.cjs',
+        '@deepseek-ai/cosmokit/lib/index.js',
+        'cosmokit/lib/index.cjs',
       ]) {
         assert.equal(await exists(join(stagedModules, rel)), true, `required runtime path missing: ${rel}`);
       }
@@ -229,10 +356,17 @@ test('stageRuntime prunes @napi-rs/canvas, dead artifacts, and unused PDF builds
 import assert from 'node:assert/strict';
 import { realpathSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+const TINY_PNG_BYTES = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC',
+  'base64'
+);
+
 export async function runProbe({ runtimeRoot, modulesPrefix, pdfPath }) {
+  const req = createRequire(import.meta.url);
   const assertResolvesInsideStaged = (specifier) => {
     const resolved = realpathSync(fileURLToPath(import.meta.resolve(specifier)));
     assert.ok(
@@ -241,15 +375,27 @@ export async function runProbe({ runtimeRoot, modulesPrefix, pdfPath }) {
     );
     return resolved;
   };
+  const assertRequireInsideStaged = (specifier) => {
+    const resolved = realpathSync(req.resolve(specifier));
+    assert.ok(
+      resolved.startsWith(modulesPrefix),
+      \`Expected require(\${specifier}) to resolve inside \${modulesPrefix}, got \${resolved}\`
+    );
+    return resolved;
+  };
 
   const specifiers = [
     'pdf-lib',
+    '@pdf-lib/standard-fonts',
+    '@pdf-lib/upng',
+    'pako',
     'pdfjs-dist/legacy/build/pdf.mjs',
     'pdfjs-dist/legacy/build/pdf.worker.mjs',
     'temml',
     'markdown-it',
     'minisearch',
     'parse5',
+    'entities',
     'yaml',
     'jsonrepair',
     'ts-fsrs',
@@ -257,16 +403,25 @@ export async function runProbe({ runtimeRoot, modulesPrefix, pdfPath }) {
     'schemastery',
     'approx-string-match',
     '@deepseek-ai/cordis',
+    '@deepseek-ai/cosmokit',
+    'cosmokit',
   ];
   for (const spec of specifiers) {
     assertResolvesInsideStaged(spec);
+  }
+  const cjsSpecifiers = ['temml', 'markdown-it', 'minisearch', 'ts-fsrs', 'jsonrepair', '@pdf-lib/standard-fonts', '@pdf-lib/upng', 'pako', 'schemastery', 'cosmokit'];
+  for (const cjsSpec of cjsSpecifiers) {
+    assertRequireInsideStaged(cjsSpec);
   }
 
   const { PDFDocument, StandardFonts } = await import('pdf-lib');
   const doc = await PDFDocument.create();
   const font = await doc.embedFont(StandardFonts.Helvetica);
+  // Exercises @pdf-lib/upng + pako + @pdf-lib/standard-fonts through pdf-lib's CJS runtime
+  const pngImage = await doc.embedPng(TINY_PNG_BYTES);
   const page1 = doc.addPage([600, 400]);
   page1.drawText('StudyHub Runtime Pruning Page One Verification Text', { x: 40, y: 340, size: 14, font });
+  page1.drawImage(pngImage, { x: 40, y: 280, width: 16, height: 16 });
   const page2 = doc.addPage([600, 400]);
   page2.drawText('StudyHub Runtime Pruning Page Two Verification Text', { x: 40, y: 340, size: 14, font });
   const pdfBytes = await doc.save();
@@ -294,10 +449,13 @@ export async function runProbe({ runtimeRoot, modulesPrefix, pdfPath }) {
   assert.equal(chunks.length, 2);
   assert.equal(writtenChunks.length, 2);
 
+  // Exercises temml via both lib/companion-template/mathml.js (createRequire CJS) and ESM import
   const { renderTexToMathMl } = await import(pathToFileURL(resolve(runtimeRoot, 'lib', 'companion-template', 'mathml.js')).href);
   const mathml = renderTexToMathMl('\\\\frac{a+b}{c}', true);
   assert.match(mathml, /<math[\\s>]/);
   assert.match(mathml, /<mfrac>/);
+  const temmlEsm = (await import('temml')).default;
+  assert.match(temmlEsm.renderToString('x^2'), /<msup>/);
 
   const MarkdownIt = (await import('markdown-it')).default;
   assert.match(new MarkdownIt().render('**ok**'), /<strong>ok<\\/strong>/);
@@ -309,6 +467,10 @@ export async function runProbe({ runtimeRoot, modulesPrefix, pdfPath }) {
 
   const parse5 = await import('parse5');
   assert.equal(parse5.parse('<p>hi</p>').nodeName, '#document');
+
+  const entities = await import('entities');
+  assert.equal(entities.decodeHTML('&amp;&lt;ok&gt;'), '&<ok>');
+  assert.equal(entities.encodeHTML('<ok>'), '&lt;ok&gt;');
 
   const YAML = (await import('yaml')).default;
   assert.equal(YAML.parse('key: 42').key, 42);
@@ -331,6 +493,14 @@ export async function runProbe({ runtimeRoot, modulesPrefix, pdfPath }) {
 
   const { Context } = await import('@deepseek-ai/cordis');
   assert.equal(typeof Context, 'function');
+
+  const deepseekCosmokit = await import('@deepseek-ai/cosmokit');
+  assert.equal(typeof deepseekCosmokit.isNullable, 'function');
+
+  const cosmokit = await import('cosmokit');
+  assert.equal(typeof cosmokit.isNullable, 'function');
+
+  return { esmCount: specifiers.length, cjsCount: cjsSpecifiers.length, pages: extracted.totalPages };
 }
 `;
 
@@ -338,17 +508,20 @@ export async function runProbe({ runtimeRoot, modulesPrefix, pdfPath }) {
       const { runProbe } = await import(pathToFileURL(probePath).href);
       const prevPdfjsWorker = Object.getOwnPropertyDescriptor(globalThis, 'pdfjsWorker');
       try {
-        await runProbe({
+        const result = await runProbe({
           runtimeRoot: realpathSync(runtimeDir),
           modulesPrefix: canonicalModulesPrefix,
           pdfPath,
         });
+        assert.equal(result.esmCount, 20);
+        assert.equal(result.cjsCount, 10);
+        assert.equal(result.pages, 2);
       } finally {
         if (prevPdfjsWorker) Object.defineProperty(globalThis, 'pdfjsWorker', prevPdfjsWorker);
         else delete globalThis.pdfjsWorker;
       }
     });
   } finally {
-    await rm(workDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    await rm(workDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 });
