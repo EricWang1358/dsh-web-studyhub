@@ -11,7 +11,13 @@ import App from '../ui/App.jsx';
 import { useComponentCss } from '../ui/components/css.js';
 import StudyBoundary from '../ui/host/StudyBoundary.jsx';
 import { renderBootFallback } from '../ui/host/boot-fallback.js';
-import { setUiLanguage, useUiLanguage } from '../ui/i18n.js';
+import {
+  englishCatalogueLoaded,
+  loadEnglishCatalogue,
+  setUiLanguage,
+  uiLanguageReady,
+  useUiLanguage,
+} from '../ui/i18n.js';
 import { call } from './transport.js';
 import { resetDemo } from './store.js';
 import './banner.css';
@@ -25,7 +31,13 @@ const GLOBAL_CSS = [
 ]
   .filter((sheet) => typeof sheet === 'string')
   .join('\n');
-try { if (!localStorage.getItem('study-ui-language')) setUiLanguage('en'); } catch { setUiLanguage('en'); }
+function readSavedUiLanguage() {
+  try {
+    return globalThis.localStorage?.getItem?.('study-ui-language') || null;
+  } catch {
+    return null;
+  }
+}
 function Demo() {
   useComponentCss(GLOBAL_CSS, 'study-demo-globals');
   const language=useUiLanguage(), [reset,setReset]=useState(false), dialog=useRef(null);
@@ -37,14 +49,37 @@ function Demo() {
     {reset&&<dialog ref={dialog} className="public-demo-dialog" onCancel={()=>setReset(false)} aria-labelledby="demo-reset-title"><h2 id="demo-reset-title">{t('Reset this demo?','重置体验？')}</h2><p>{t('This clears only the sample library and practice records in this browser. Your language choice is kept.','只清除本浏览器的示例题库和练习记录，保留语言选择。')}</p><button onClick={()=>setReset(false)}>{t('Cancel','取消')}</button><button onClick={()=>{resetDemo();location.reload();}}>{t('Reset','重置')}</button></dialog>}
   </>;
 }
-const rootElement = document.getElementById('root');
-try {
-  if (!rootElement) throw new Error('Missing #root element');
+function mountDemo(rootElement) {
   createRoot(rootElement).render(
     <StudyBoundary scope="standalone">
       <Demo />
     </StudyBoundary>,
   );
+}
+const rootElement = document.getElementById('root');
+try {
+  if (!rootElement) throw new Error('Missing #root element');
+  const savedLanguage = readSavedUiLanguage();
+  if (savedLanguage === 'zh') {
+    mountDemo(rootElement);
+  } else if (englishCatalogueLoaded()) {
+    if (!savedLanguage) setUiLanguage('en');
+    mountDemo(rootElement);
+  } else {
+    (async () => {
+      if (!savedLanguage) {
+        await loadEnglishCatalogue().catch(() => {});
+        await uiLanguageReady();
+        if (englishCatalogueLoaded()) setUiLanguage('en');
+      } else {
+        await uiLanguageReady();
+      }
+      mountDemo(rootElement);
+    })().catch((error) => {
+      console.error('[study-workspace] demo boot failed:', error);
+      renderBootFallback(rootElement, error);
+    });
+  }
 } catch (error) {
   console.error('[study-workspace] demo boot failed:', error);
   renderBootFallback(rootElement, error);

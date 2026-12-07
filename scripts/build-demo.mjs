@@ -8,6 +8,36 @@ import { uiBuildDefine } from './ui-build-marker.mjs';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const target = resolve(root, 'output/static-demo-site');
 const uiDir = resolve(root, 'ui');
+const englishCatalogue = resolve(root, 'ui/english-catalogue.js');
+const i18nModule = resolve(root, 'ui/i18n.js');
+const appMessagesModule = resolve(root, 'lib/application-messages.js');
+const appMessagesEn = resolve(root, 'lib/application-messages-en.js');
+/** Defer the English UI catalogue (ui/locales/en*.json) and English backend message table (lib/application-messages-en.js)
+ * out of app.js static closure (#2469). Keep lib/application-messages.js shared so loadEnglishCatalogue() hydrates both
+ * ui() and in-browser StudyService localization (localizeAppMessage / localizeAppResponse / localizedAppError). */
+export const demoEnglishOnDemand = {
+  name: 'demo-english-on-demand',
+  setup(b) {
+    b.onResolve({ filter: /(?:english-catalogue|application-messages-en)\.js$/ }, args => {
+      if (args.kind !== 'import-statement') return undefined;
+      const importer = args.importer ? resolve(args.importer) : '';
+      const resolved = resolve(args.resolveDir, args.path);
+      if (importer === i18nModule && resolved === englishCatalogue) {
+        return { path: 'ui/english-catalogue.js', namespace: 'demo-english-on-demand' };
+      }
+      if (importer === appMessagesModule && resolved === appMessagesEn) {
+        return { path: 'lib/application-messages-en.js', namespace: 'demo-english-on-demand' };
+      }
+      return undefined;
+    });
+    b.onLoad({ filter: /.*/, namespace: 'demo-english-on-demand' }, args => ({
+      loader: 'js',
+      contents: args.path === 'ui/english-catalogue.js'
+        ? 'export const ENGLISH_SOURCES = null;\n'
+        : 'export default {};\n',
+    }));
+  },
+};
 export const uiStylesheetsAsText = {
   name: 'ui-stylesheets-as-text',
   setup(b) {
@@ -100,7 +130,7 @@ export async function buildDemoClient({ outdir = resolve(target, 'dist'), write 
   const version = JSON.parse(await readFile(resolve(root, 'package.json'), 'utf8')).version;
   const result = await build({ absWorkingDir:root, entryPoints:['web-demo/main.jsx'], bundle:true, format:'esm', platform:'browser', charset:'utf8',
     outdir, entryNames:'app', chunkNames:'chunks/[name]-[hash]', splitting:true, write,
-    plugins:[browserService, uiStylesheetsAsText], minify:true, ...productionLogStripOptions(true), jsx:'automatic',
+    plugins:[browserService, uiStylesheetsAsText, demoEnglishOnDemand], minify:true, ...productionLogStripOptions(true), jsx:'automatic',
     define:{...uiBuildDefine(version),'process.env.NODE_ENV':'"production"','process.env.DSH_HOME':'"/demo"','process.uptime':'Number'}, loader:{'.woff': 'file','.woff2':'file','.ttf':'file'}, metafile:true,
   });
   const inputs=Object.keys(result.metafile.inputs);

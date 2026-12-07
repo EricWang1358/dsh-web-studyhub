@@ -1,10 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtemp, rm as fsRm } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { pathToFileURL as nodePathToFileURL } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { build as esbuild } from 'esbuild';
-import { browserService, buildDemoClient } from '../scripts/build-demo.mjs';
+import { browserService, buildDemoClient, demoEnglishOnDemand } from '../scripts/build-demo.mjs';
 import { SAMPLE_COMPANION_DEFS, getSampleCompanionBundle } from '../web-demo/sample-companions.js';
 import {
   LocalPdfDataFactory,
@@ -125,14 +127,22 @@ test('buildDemoClient bundles the browser demo without errors, warnings, or serv
   }
   const normalizedFirstScreenInputs = [...firstScreenInputs].map(p => p.replaceAll('\\', '/'));
 
-  // Guardrail (#2424): companion compiler, TemML, first-visit seeder, preset model,
-  // and action-only backend chains must stay out of app.js static first-load closure.
+  // Guardrail (#2424, #2469): companion compiler, TemML, first-visit seeder, preset model,
+  // action-only backend chains, and the English UI/message catalogue must stay out of app.js static first-load closure.
   assert.equal(
     normalizedFirstScreenInputs.some(p => /(^|\/)temml(\/|$)/.test(p)),
     false,
     'temml must stay out of app.js static closure',
   );
+  assert.equal(
+    normalizedFirstScreenInputs.some(p => /^ui\/locales\/en[^/]*\.json$/.test(p)),
+    false,
+    'ui/locales/en*.json fragments must stay out of app.js static closure',
+  );
   for (const deferredInput of [
+    'ui/english-catalogue.js',
+    'ui/locales/en.json',
+    'lib/application-messages-en.js',
     'lib/companion-template/template-runtime.js',
     'lib/companion-template/template-styles.js',
     'lib/companion-template/render-html.js',
@@ -159,6 +169,7 @@ test('buildDemoClient bundles the browser demo without errors, warnings, or serv
   }
 
   for (const lazyInput of [
+    'ui/english-catalogue.js',
     'web-demo/sample-companions.js',
     'web-demo/seed.js',
     'lib/board.js',
@@ -167,6 +178,24 @@ test('buildDemoClient bundles the browser demo without errors, warnings, or serv
     const ownerEntry = [...metaByRel.entries()].find(([, meta]) => Object.keys(meta.inputs || {}).includes(lazyInput));
     assert.ok(ownerEntry, `dynamic chunk exists for ${lazyInput}`);
     assert.equal(staticClosure.has(ownerEntry[0]), false, `${lazyInput} chunk stays lazy (not in app.js static closure)`);
+  }
+
+  // English catalogue chunk (#2469): owns ui/english-catalogue.js, all ui/locales/en*.json, and lib/application-messages-en.js,
+  // reached strictly through dynamic import while lib/application-messages.js remains shared.
+  const englishOwner = [...metaByRel.entries()].find(([, meta]) => Object.keys(meta.inputs || {}).includes('ui/english-catalogue.js'));
+  assert.ok(englishOwner, 'english-catalogue chunk exists');
+  const englishChunkInputs = Object.keys(englishOwner[1].inputs || {}).map(p => p.replaceAll('\\', '/'));
+  assert.ok(englishChunkInputs.includes('lib/application-messages-en.js'), 'english-catalogue chunk owns lib/application-messages-en.js');
+  assert.ok(
+    englishChunkInputs.filter(p => /^ui\/locales\/en[^/]*\.json$/.test(p)).length >= 60,
+    'english-catalogue chunk owns ui/locales/en*.json fragments',
+  );
+  for (const [other, meta] of metaByRel.entries()) {
+    for (const edge of meta.imports || []) {
+      if (!edge.external && relOf(edge.path) === englishOwner[0]) {
+        assert.equal(edge.kind, 'dynamic-import', `${other} must dynamically import ${englishOwner[0]}`);
+      }
+    }
   }
 
   // First-visit seeder chunk must use build-time precomputed companion metadata and never pull the compiler/TemML.
@@ -183,18 +212,18 @@ test('buildDemoClient bundles the browser demo without errors, warnings, or serv
     assert.equal(seedInputs.includes(forbiddenInSeed), false, `seed chunk must not statically import ${forbiddenInSeed}`);
   }
 
-  // Quantitative first-load budgets (~5% headroom over measured post-#2424 static closure: 224 chunks / 4,044 KB raw / 1,428 KB gz).
+  // Quantitative first-load budgets (~5% headroom over measured post-#2469 static closure: 208 chunks / 2,235 KB raw / 806 KB gz).
   assert.ok(
-    staticClosure.size <= 236,
-    `app.js static closure chunk count must stay <= 236 (got ${staticClosure.size})`,
+    staticClosure.size <= 220,
+    `app.js static closure chunk count must stay <= 220 (got ${staticClosure.size})`,
   );
   assert.ok(
-    staticRawBytes <= 4_250_000,
-    `app.js static closure raw size must stay <= 4,250,000 B (got ${staticRawBytes} B)`,
+    staticRawBytes <= 2_350_000,
+    `app.js static closure raw size must stay <= 2,350,000 B (got ${staticRawBytes} B)`,
   );
   assert.ok(
-    staticGzipBytes <= 1_500_000,
-    `app.js static closure gzipped size must stay <= 1,500,000 B (got ${staticGzipBytes} B)`,
+    staticGzipBytes <= 850_000,
+    `app.js static closure gzipped size must stay <= 850,000 B (got ${staticGzipBytes} B)`,
   );
   for (const [componentInput, cssInput, marker] of [
     ['ui/Board.jsx', 'ui/board/board.css', 'study-board'],
@@ -351,4 +380,236 @@ test('build-time precomputed companion metadata and titles stay drift-free from 
   }
   assert.equal(builtTitlesMod.sampleCompanionTitle('comp-unknown-id', 'en'), null);
   assert.equal(builtTitlesMod.sampleCompanionTitle('comp-unknown-id', 'zh'), null);
+});
+
+test('demoEnglishOnDemand defers English catalogue in zh mode, hydrates ui() + lib/application-messages.js, and boots web-demo/main.jsx without Chinese flash', async t => {
+  const tempRoot = await mkdtemp(join(tmpdir(), 'studyhub-demo-i18n-'));
+  t.after(async () => fsRm(tempRoot, { recursive: true, force: true }));
+
+  const reactStub = {
+    name: 'demo-i18n-react-stub',
+    setup(b) {
+      b.onResolve({ filter: /^react$/ }, () => ({ path: 'react', namespace: 'demo-i18n-react-stub' }));
+      b.onLoad({ filter: /.*/, namespace: 'demo-i18n-react-stub' }, () => ({
+        contents: 'export default {}; export const useSyncExternalStore = subscribe => subscribe; export const useState = v => [v, () => {}]; export const useEffect = () => {}; export const useRef = v => ({ current: v });',
+        loader: 'js',
+      }));
+      b.onResolve({ filter: /^react\/jsx-runtime$/ }, () => ({ path: 'react/jsx-runtime', namespace: 'demo-i18n-jsx-stub' }));
+      b.onLoad({ filter: /.*/, namespace: 'demo-i18n-jsx-stub' }, () => ({
+        contents: 'export const Fragment = Symbol("Fragment"); export const jsx = (type, props) => ({ type, props }); export const jsxs = jsx;',
+        loader: 'js',
+      }));
+    },
+  };
+
+  const buildHarness = async (name) => {
+    const outdir = join(tempRoot, name);
+    await esbuild({
+      absWorkingDir: process.cwd(),
+      stdin: {
+        contents: `
+          export * from './ui/i18n.js';
+          export { localizeAppMessage, localizeAppResponse, localizedAppError } from './lib/application-messages.js';
+        `,
+        resolveDir: process.cwd(),
+        sourcefile: 'demo-i18n-harness.js',
+      },
+      bundle: true,
+      splitting: true,
+      format: 'esm',
+      platform: 'browser',
+      charset: 'utf8',
+      outdir,
+      entryNames: 'harness',
+      chunkNames: '[name]-[hash]',
+      plugins: [reactStub, browserService, demoEnglishOnDemand],
+      logLevel: 'silent',
+    });
+    return join(outdir, 'harness.js');
+  };
+
+  // 1. Saved 'zh': stays unloaded, serves Chinese ui() and lib/application-messages, then hydrates both on zh -> en switch.
+  const zhHarnessPath = await buildHarness('zh-switch');
+  await withFakeLocalStorage({ 'study-ui-language': 'zh' }, async (storage) => {
+    const mod = await import(nodePathToFileURL(zhHarnessPath).href);
+    assert.equal(mod.getUiLanguage(), 'zh');
+    assert.equal(mod.englishCatalogueLoaded(), false, 'zh mode loads without English catalogue');
+    assert.equal(mod.ENGLISH_SOURCES, null);
+    await mod.uiLanguageReady();
+    assert.equal(mod.englishCatalogueLoaded(), false, 'uiLanguageReady resolves in zh without fetching English');
+    assert.equal(mod.ui('复习'), '复习');
+    assert.equal(mod.localizeAppMessage('这个操作现在不可用。', 'zh'), '这个操作现在不可用。');
+
+    const seen = [];
+    const unsubscribe = mod.useUiLanguage()(() => seen.push(mod.ui('复习')));
+    mod.setUiLanguage('en');
+    assert.equal(mod.getUiLanguage(), 'zh', 'language stays zh until English chunk finishes loading');
+    assert.deepEqual(seen, []);
+
+    await mod.loadEnglishCatalogue();
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(mod.englishCatalogueLoaded(), true);
+    assert.equal(mod.getUiLanguage(), 'en');
+    assert.equal(storage.getItem('study-ui-language'), 'en');
+    assert.deepEqual(seen, ['Review'], 'subscribers re-render once already in English');
+    assert.equal(mod.ui('复习'), 'Review');
+    assert.equal(mod.uiMessage('这个操作现在不可用。'), 'That is not available right now.');
+    assert.equal(
+      mod.localizeAppMessage('这个操作现在不可用。', 'en'),
+      'That is not available right now.',
+      'lib/application-messages.js localizeAppMessage is hydrated by loadEnglishCatalogue()',
+    );
+    const localizedResp = mod.localizeAppResponse(
+      { status: 'failed', error: { message: '这个操作现在不可用。' } },
+      'job.get',
+      'en',
+    );
+    assert.equal(
+      localizedResp.error.message,
+      'That is not available right now.',
+      'lib/application-messages.js localizeAppResponse is hydrated by loadEnglishCatalogue()',
+    );
+    assert.equal(
+      mod.localizedAppError(new Error('这个操作现在不可用。'), 'en').message,
+      'That is not available right now.',
+      'lib/application-messages.js localizedAppError is hydrated by loadEnglishCatalogue()',
+    );
+    unsubscribe();
+  });
+
+  // 2. Real web-demo/main.jsx boot under demoEnglishOnDemand:
+  //    - saved 'zh': mounts synchronously without loading the English chunk.
+  //    - first visit (!saved, even on a zh-CN browser): awaits loadEnglishCatalogue() before first render -> zero Chinese flash.
+  const mainStubPlugin = {
+    name: 'demo-main-boot-stubs',
+    setup(b) {
+      b.onResolve({ filter: /^react-dom\/client$/ }, () => ({ path: 'rdom', namespace: 'demo-main-stub' }));
+      b.onResolve({ filter: /\.(css)$|ui\/styles\.js$|ui\/App\.jsx$|ui\/components\/css\.js$|ui\/host\/StudyBoundary\.jsx$|ui\/host\/boot-fallback\.js$|web-demo\/(?:transport|store)\.js$|^\.\/(?:transport|store)\.js$/ }, args => ({
+        path: args.path,
+        namespace: 'demo-main-stub',
+      }));
+      b.onLoad({ filter: /.*/, namespace: 'demo-main-stub' }, args => {
+        if (args.path === 'rdom') {
+          return {
+            contents: 'export const createRoot = el => ({ render(tree) { globalThis.__DEMO_BOOT_SPY__.onRender(el, tree); } });',
+            loader: 'js',
+          };
+        }
+        if (args.path.endsWith('boot-fallback.js')) {
+          return { contents: 'export const renderBootFallback = (el, err) => globalThis.__DEMO_BOOT_SPY__.onFallback(el, err);', loader: 'js' };
+        }
+        if (args.path.endsWith('css.js')) return { contents: 'export const useComponentCss = () => {};', loader: 'js' };
+        if (args.path.endsWith('transport.js')) return { contents: 'export const call = async () => ({});', loader: 'js' };
+        if (args.path.endsWith('store.js')) return { contents: 'export const resetDemo = () => {};', loader: 'js' };
+        return { contents: 'export default function Stub() { return null; }', loader: 'js' };
+      });
+    },
+  };
+
+  const buildMainBoot = async (name) => {
+    const outdir = join(tempRoot, name);
+    await esbuild({
+      absWorkingDir: process.cwd(),
+      stdin: {
+        contents: `
+          import './web-demo/main.jsx';
+          export { englishCatalogueLoaded, getUiLanguage, ui } from './ui/i18n.js';
+          export { localizeAppMessage } from './lib/application-messages.js';
+        `,
+        resolveDir: process.cwd(),
+        sourcefile: 'demo-main-boot.jsx',
+      },
+      bundle: true,
+      splitting: true,
+      format: 'esm',
+      platform: 'browser',
+      jsx: 'automatic',
+      charset: 'utf8',
+      outdir,
+      entryNames: 'main',
+      chunkNames: '[name]-[hash]',
+      plugins: [reactStub, mainStubPlugin, browserService, demoEnglishOnDemand],
+      logLevel: 'silent',
+    });
+    return join(outdir, 'main.js');
+  };
+
+  const runBootScenario = async ({ name, saved, navigatorLang }) => {
+    const entryPath = await buildMainBoot(name);
+    const prevDoc = Object.getOwnPropertyDescriptor(globalThis, 'document');
+    const prevWin = Object.getOwnPropertyDescriptor(globalThis, 'window');
+    const prevNav = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+    const renders = [];
+    const fallbacks = [];
+    let resolveRender;
+    const rendered = new Promise(r => { resolveRender = r; });
+    const fakeRoot = { id: 'root' };
+    globalThis.__DEMO_BOOT_SPY__ = {
+      onRender(el, tree) {
+        renders.push({ el, tree });
+        resolveRender();
+      },
+      onFallback(el, err) {
+        fallbacks.push({ el, err });
+        resolveRender();
+      },
+    };
+    Object.defineProperty(globalThis, 'document', {
+      configurable: true,
+      value: { documentElement: { lang: 'en' }, getElementById: id => (id === 'root' ? fakeRoot : null) },
+    });
+    Object.defineProperty(globalThis, 'window', { configurable: true, value: { addEventListener: () => {} } });
+    Object.defineProperty(globalThis, 'navigator', {
+      configurable: true,
+      value: { language: navigatorLang, languages: [navigatorLang] },
+    });
+    try {
+      return await withFakeLocalStorage(saved ? { 'study-ui-language': saved } : {}, async (storage) => {
+        const mod = await import(nodePathToFileURL(entryPath).href);
+        const mountedSynchronously = renders.length === 1;
+        await rendered;
+        return {
+          mountedSynchronously,
+          renders,
+          fallbacks,
+          loaded: mod.englishCatalogueLoaded(),
+          language: mod.getUiLanguage(),
+          reviewLabel: mod.ui('复习'),
+          appMessageEn: mod.localizeAppMessage('这个操作现在不可用。', 'en'),
+          storedLanguage: storage.getItem('study-ui-language'),
+        };
+      });
+    } finally {
+      delete globalThis.__DEMO_BOOT_SPY__;
+      if (prevDoc) Object.defineProperty(globalThis, 'document', prevDoc); else delete globalThis.document;
+      if (prevWin) Object.defineProperty(globalThis, 'window', prevWin); else delete globalThis.window;
+      if (prevNav) Object.defineProperty(globalThis, 'navigator', prevNav); else delete globalThis.navigator;
+    }
+  };
+
+  const zhBoot = await runBootScenario({ name: 'boot-zh', saved: 'zh', navigatorLang: 'zh-CN' });
+  assert.deepEqual(zhBoot.fallbacks, []);
+  assert.equal(zhBoot.mountedSynchronously, true, 'saved zh mounts synchronously');
+  assert.equal(zhBoot.loaded, false, 'saved zh never downloads the English chunk');
+  assert.equal(zhBoot.language, 'zh');
+  assert.equal(zhBoot.reviewLabel, '复习');
+
+  const firstVisitBoot = await runBootScenario({ name: 'boot-first-visit', saved: null, navigatorLang: 'zh-CN' });
+  assert.deepEqual(firstVisitBoot.fallbacks, []);
+  assert.equal(firstVisitBoot.mountedSynchronously, false, 'first visit awaits English chunk before first render');
+  assert.equal(firstVisitBoot.renders.length, 1);
+  assert.equal(firstVisitBoot.loaded, true, 'first visit loads English catalogue before mounting');
+  assert.equal(firstVisitBoot.language, 'en');
+  assert.equal(firstVisitBoot.storedLanguage, 'en');
+  assert.equal(firstVisitBoot.reviewLabel, 'Review', 'first render resolves English copy with zero Chinese flash');
+  assert.equal(firstVisitBoot.appMessageEn, 'That is not available right now.');
+
+  const savedEnBoot = await runBootScenario({ name: 'boot-en', saved: 'en', navigatorLang: 'en-US' });
+  assert.deepEqual(savedEnBoot.fallbacks, []);
+  assert.equal(savedEnBoot.mountedSynchronously, false, 'saved en awaits uiLanguageReady before first render');
+  assert.equal(savedEnBoot.renders.length, 1);
+  assert.equal(savedEnBoot.loaded, true, 'saved en loads English catalogue before mounting');
+  assert.equal(savedEnBoot.language, 'en');
+  assert.equal(savedEnBoot.reviewLabel, 'Review', 'saved en first render resolves English copy with zero Chinese flash');
+  assert.equal(savedEnBoot.appMessageEn, 'That is not available right now.');
 });
