@@ -2,7 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { basename, join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { buildDemoClient } from '../scripts/build-demo.mjs';
+import { gzipSync } from 'node:zlib';
+import { build as esbuild } from 'esbuild';
+import { browserService, buildDemoClient } from '../scripts/build-demo.mjs';
+import { SAMPLE_COMPANION_DEFS, getSampleCompanionBundle } from '../web-demo/sample-companions.js';
 import {
   LocalPdfDataFactory,
   PDFDocument,
@@ -110,9 +113,89 @@ test('buildDemoClient bundles the browser demo without errors, warnings, or serv
   assert.ok(firstScreenJs.includes('data-minimal'), 'app.js static closure includes ui/appearance-minimal.css');
 
   const firstScreenInputs = new Set();
+  let staticRawBytes = 0;
+  let staticGzipBytes = 0;
   for (const rel of staticClosure) {
+    const file = filesByRel.get(rel);
+    if (file) {
+      staticRawBytes += file.contents.length;
+      staticGzipBytes += gzipSync(file.contents).length;
+    }
     for (const input of Object.keys(metaByRel.get(rel)?.inputs || {})) firstScreenInputs.add(input);
   }
+  const normalizedFirstScreenInputs = [...firstScreenInputs].map(p => p.replaceAll('\\', '/'));
+
+  // Guardrail (#2424): companion compiler, TemML, first-visit seeder, preset model,
+  // and action-only backend chains must stay out of app.js static first-load closure.
+  assert.equal(
+    normalizedFirstScreenInputs.some(p => /(^|\/)temml(\/|$)/.test(p)),
+    false,
+    'temml must stay out of app.js static closure',
+  );
+  for (const deferredInput of [
+    'lib/companion-template/template-runtime.js',
+    'lib/companion-template/template-styles.js',
+    'lib/companion-template/render-html.js',
+    'lib/companion/companion-lesson.js',
+    'web-demo/sample-companions.js',
+    'web-demo/seed.js',
+    'web-demo/model.js',
+    'lib/assist.js',
+    'lib/generation.js',
+    'lib/assessment-quality.js',
+    'lib/coach.js',
+    'lib/skeleton.js',
+    'lib/workflows.js',
+    'lib/audio-settings.js',
+    'lib/audio-file.js',
+    'lib/live-local-install.js',
+    'lib/board.js',
+  ]) {
+    assert.equal(
+      firstScreenInputs.has(deferredInput),
+      false,
+      `deferred module ${deferredInput} must stay out of app.js static closure`,
+    );
+  }
+
+  for (const lazyInput of [
+    'web-demo/sample-companions.js',
+    'web-demo/seed.js',
+    'lib/board.js',
+    'lib/assist.js',
+  ]) {
+    const ownerEntry = [...metaByRel.entries()].find(([, meta]) => Object.keys(meta.inputs || {}).includes(lazyInput));
+    assert.ok(ownerEntry, `dynamic chunk exists for ${lazyInput}`);
+    assert.equal(staticClosure.has(ownerEntry[0]), false, `${lazyInput} chunk stays lazy (not in app.js static closure)`);
+  }
+
+  // First-visit seeder chunk must use build-time precomputed companion metadata and never pull the compiler/TemML.
+  const seedOwner = [...metaByRel.entries()].find(([, meta]) => Object.keys(meta.inputs || {}).includes('web-demo/seed.js'));
+  assert.ok(seedOwner, 'seed chunk exists');
+  const seedInputs = [...staticClosureOf(seedOwner[0])].flatMap(rel => Object.keys(metaByRel.get(rel)?.inputs || {})).map(p => p.replaceAll('\\', '/'));
+  assert.equal(seedInputs.some(p => /(^|\/)temml(\/|$)/.test(p)), false, 'seed chunk must not pull temml');
+  for (const forbiddenInSeed of [
+    'web-demo/sample-companions.js',
+    'lib/companion-template/render-html.js',
+    'lib/companion-template/template-runtime.js',
+    'lib/companion-template/template-styles.js',
+  ]) {
+    assert.equal(seedInputs.includes(forbiddenInSeed), false, `seed chunk must not statically import ${forbiddenInSeed}`);
+  }
+
+  // Quantitative first-load budgets (~5% headroom over measured post-#2424 static closure: 224 chunks / 4,044 KB raw / 1,428 KB gz).
+  assert.ok(
+    staticClosure.size <= 236,
+    `app.js static closure chunk count must stay <= 236 (got ${staticClosure.size})`,
+  );
+  assert.ok(
+    staticRawBytes <= 4_250_000,
+    `app.js static closure raw size must stay <= 4,250,000 B (got ${staticRawBytes} B)`,
+  );
+  assert.ok(
+    staticGzipBytes <= 1_500_000,
+    `app.js static closure gzipped size must stay <= 1,500,000 B (got ${staticGzipBytes} B)`,
+  );
   for (const [componentInput, cssInput, marker] of [
     ['ui/Board.jsx', 'ui/board/board.css', 'study-board'],
     ['ui/Settings.jsx', 'ui/settings.css', 'study-settings'],
@@ -223,4 +306,49 @@ test('web-demo/files.js lstat/readdir and web-demo/store.js isStoreShared match 
     await rm('/demo/study/sidecar/a.json');
     await assert.rejects(() => lstat('/demo/study/sidecar/a.json'), { code: 'ENOENT' });
   });
+});
+
+test('build-time precomputed companion metadata and titles stay drift-free from sample-companions.js', async () => {
+  const compileViaBrowserPlugin = async entryPoint => {
+    const built = await esbuild({
+      absWorkingDir: process.cwd(),
+      entryPoints: [entryPoint],
+      bundle: true,
+      format: 'esm',
+      platform: 'browser',
+      charset: 'utf8',
+      write: false,
+      metafile: true,
+      plugins: [browserService],
+    });
+    assert.deepEqual(built.errors, []);
+    const bundledInputs = Object.keys(built.metafile.inputs).map(p => p.replaceAll('\\', '/'));
+    assert.equal(bundledInputs.includes('web-demo/sample-companions.js'), false, `${entryPoint} browser output must not import sample-companions.js`);
+    assert.equal(bundledInputs.some(p => /(^|\/)temml(\/|$)/.test(p)), false, `${entryPoint} browser output must not import temml`);
+    const dataUrl = `data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text, 'utf8').toString('base64')}`;
+    return import(dataUrl);
+  };
+
+  const builtMetaMod = await compileViaBrowserPlugin('web-demo/sample-companion-meta.js');
+  const expectedMeta = SAMPLE_COMPANION_DEFS.map(def => {
+    const bundle = getSampleCompanionBundle(def.id, 'en');
+    return {
+      id: bundle.id,
+      title: bundle.title,
+      lessonId: bundle.lessonId,
+      bytes: bundle.bytes,
+      sha256: bundle.sha256,
+      slideCount: bundle.lesson.slides.length,
+      projectedSource: bundle.projectedSource,
+    };
+  });
+  assert.deepEqual(builtMetaMod.SAMPLE_COMPANION_META, expectedMeta);
+
+  const builtTitlesMod = await compileViaBrowserPlugin('web-demo/sample-companion-titles.js');
+  for (const def of SAMPLE_COMPANION_DEFS) {
+    assert.equal(builtTitlesMod.sampleCompanionTitle(def.id, 'en'), def.titles.en);
+    assert.equal(builtTitlesMod.sampleCompanionTitle(def.id, 'zh'), def.titles.zh);
+  }
+  assert.equal(builtTitlesMod.sampleCompanionTitle('comp-unknown-id', 'en'), null);
+  assert.equal(builtTitlesMod.sampleCompanionTitle('comp-unknown-id', 'zh'), null);
 });

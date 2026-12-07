@@ -58,11 +58,39 @@ export const browserService = {
     });
     b.onLoad({ filter: /[\\/]lib[\\/]companion-template[\\/]mathml\.js$/ }, async args => {
       const code = await readFile(args.path, 'utf8');
-      const pattern = /import\s*\{\s*createRequire\s*\}\s*from\s*['"]node:module['"];\s*[\s\S]*?function\s+loadTemml\s*\(\)\s*\{[\s\S]*?\n\}/;
-      if (!pattern.test(code)) throw new Error('scripts/build-demo.mjs: failed to inline static temml in lib/companion-template/mathml.js');
+      const importPattern = /import\s*\{\s*createRequire\s*\}\s*from\s*['"]node:module['"];/;
+      const loaderPattern = /let\s+temmlRuntime\s*=\s*null;\s*function\s+loadTemml\s*\(\)\s*\{[\s\S]*?\n\}/;
+      if (!importPattern.test(code) || !loaderPattern.test(code)) {
+        throw new Error('scripts/build-demo.mjs: failed to inline static temml in lib/companion-template/mathml.js');
+      }
       return {
-        contents: code.replace(pattern, "import temml from 'temml';\nconst loadTemml = () => temml;"),
+        contents: code
+          .replace(importPattern, "import temml from 'temml';")
+          .replace(loaderPattern, 'const loadTemml = () => temml;'),
         loader: 'js',
+      };
+    });
+    b.onLoad({ filter: /[\\/]web-demo[\\/]sample-companion-meta\.js$/ }, async () => {
+      const mod = await import('../web-demo/sample-companion-meta.js');
+      return {
+        loader: 'js',
+        contents: `export const SAMPLE_COMPANION_META = Object.freeze(${JSON.stringify(mod.SAMPLE_COMPANION_META)});\n`,
+        watchFiles: [resolve(root, 'web-demo/sample-companions.js')],
+      };
+    });
+    b.onLoad({ filter: /[\\/]web-demo[\\/]sample-companion-titles\.js$/ }, async () => {
+      const mod = await import('../web-demo/sample-companion-titles.js');
+      return {
+        loader: 'js',
+        contents: [
+          `export const SAMPLE_COMPANION_TITLES = Object.freeze(${JSON.stringify(mod.SAMPLE_COMPANION_TITLES)});`,
+          `export function sampleCompanionTitle(id, language = 'en') {`,
+          `  const titles = SAMPLE_COMPANION_TITLES[id];`,
+          `  if (!titles) return null;`,
+          `  return titles[language === 'zh' ? 'zh' : 'en'];`,
+          `}`,
+        ].join('\n'),
+        watchFiles: [resolve(root, 'web-demo/sample-companions.js')],
       };
     });
   },
