@@ -15,7 +15,7 @@ const compiled = await build({
     export { default as FirstRunLine } from './ui/first-run/FirstRunLine.jsx';
     export { firstRunLine } from './ui/first-run/line.js';
     export { default as Tour, TourPopover } from './ui/tour/Tour.jsx';
-    export { placePopover, spotlightBox, driftedOut } from './ui/tour/geometry.js';
+    export { placePopover, spotlightBox, driftedOut, dockedScrollDelta } from './ui/tour/geometry.js';
     export { readTourProgress, writeTourProgress, welcomeDismissed, dismissWelcome } from './ui/tour/progress.js';
     export { TOUR_STEPS } from './ui/tour/steps.js';`, resolveDir: process.cwd() },
   bundle: true, write: false, platform: "node", format: "cjs", external: ["react", "react-dom"], loader: { ".css": "text" }, logLevel: "silent",
@@ -229,6 +229,38 @@ test("a target that late content pushed out of view is scrolled to again; one th
   assert.equal(at(300, 1600), false, "a tall target with its top in view stays where it is");
   assert.equal(at(-200, 2000), false, "a target taller than the view fills it");
   assert.equal(at(870, 24), false, "a short bar at the foot is all there");
+});
+
+test("dockedScrollDelta keeps docked targets clear of the top bar and card without oscillating", () => {
+  const approx = (actual, expected, msg) => assert.ok(Math.abs(actual - expected) < 1e-6, `${msg}: got ${actual}, want ${expected}`);
+  const dock = { ceiling: 64, floor: 528 };
+  // Overscrolled tall control (Windows settings-model failure: box.top = 49.92, spot.top = 43.92 < 51): scrolls UP to ceiling.
+  approx(ui.dockedScrollDelta({ top: 49.92, height: 1153 }, dock), -14.08, "overscrolled tall control (initial)");
+  approx(ui.dockedScrollDelta({ top: 49.92, height: 1153 }, { ...dock, minimal: true }), -14.08, "overscrolled tall control (minimal)");
+  // Initial tall control far below: clamped at ceiling, never scrolled above it.
+  approx(ui.dockedScrollDelta({ top: 2700, height: 1153 }, dock), 2636, "initial tall control clamped to ceiling");
+  approx(ui.dockedScrollDelta({ top: 2700, height: 1153 }, { ...dock, minimal: true }), 2636, "initial tall control minimal");
+  // Deadband around ceiling (±0.9 px): returns 0 so integer scrollTop rounding never oscillates.
+  assert.equal(ui.dockedScrollDelta({ top: 63.1, height: 1153 }, dock), 0, "deadband just below ceiling");
+  assert.equal(ui.dockedScrollDelta({ top: 64, height: 1153 }, dock), 0, "exact ceiling");
+  assert.equal(ui.dockedScrollDelta({ top: 64.9, height: 1153 }, { ...dock, minimal: true }), 0, "deadband just above ceiling");
+  // Late downward drift of tall control: minimal scrolls down to ceiling.
+  approx(ui.dockedScrollDelta({ top: 200, height: 1153 }, { ...dock, minimal: true }), 136, "late downward drift of tall control");
+  // Short control: minimal: false lands at preferTop (96); minimal: true just clears floor; already clear returns 0.
+  approx(ui.dockedScrollDelta({ top: 480, height: 80 }, dock), 384, "short control below floor (preferTop)");
+  approx(ui.dockedScrollDelta({ top: 480, height: 80 }, { ...dock, minimal: true }), 32, "short control below floor (minimal)");
+  assert.equal(ui.dockedScrollDelta({ top: 120, height: 80 }, dock), 0, "short control already clear");
+  assert.equal(ui.dockedScrollDelta({ top: 448.5, height: 80 }, { ...dock, minimal: true }), 0, "short control within 1 px floor deadband");
+  // Medium control fitting between ceiling and floor with floor - height < preferTop.
+  approx(ui.dockedScrollDelta({ top: 500, height: 440 }, dock), 412, "medium control fits whole above floor");
+  approx(ui.dockedScrollDelta({ top: 500, height: 440 }, { ...dock, minimal: true }), 412, "medium control minimal");
+  // Short viewport (height 500, floor 240): tall relative to floor still clamps at ceiling.
+  approx(ui.dockedScrollDelta({ top: 500, height: 200 }, { ceiling: 64, floor: 240 }), 436, "short viewport clamps at ceiling");
+  approx(ui.dockedScrollDelta({ top: 500, height: 200 }, { ceiling: 64, floor: 240, minimal: true }), 436, "short viewport minimal");
+  // Non-finite or missing inputs guard cleanly to 0.
+  assert.equal(ui.dockedScrollDelta(null, dock), 0);
+  assert.equal(ui.dockedScrollDelta({ top: Number.NaN, height: 100 }, dock), 0);
+  assert.equal(ui.dockedScrollDelta({ top: 40, height: 100 }, { ceiling: Number.NaN, floor: 528 }), 0);
 });
 
 /* 界面大小 150% on 1440 × 900 leaves the layer 960 × 600 of its own pixels: the measurements below are the walk's. */

@@ -314,3 +314,69 @@ test('the default tour is short and lit, the full tour is one button away, and S
     await rm(dist, { recursive: true, force: true, maxRetries: 20, retryDelay: 150 });
   }
 });
+
+test('narrow docked settings-model stays below the sticky top bar despite slow page-in and sibling shrink above it', { timeout: 300000 }, async (t) => {
+  let browser;
+  try { browser = await launchChromium(); } catch (error) { t.skip(`no Chromium to measure with: ${String(error.message).split('\n')[0]}`); return; }
+  const dist = await mkdtemp(join(tmpdir(), 'study-first-run-dock-room-dist-'));
+  await buildPreview({ outdir: dist });
+  try {
+    const running = await start(dist);
+    try {
+      const { page, errors, context } = await openPage(browser, running, { lang: 'zh', theme: 'dark', width: 420, height: 900 });
+      await page.goto(running.server.url);
+      await page.locator('.first-run').waitFor({ timeout: 30000 });
+      await settleAnimations(page);
+      // Hold `page-in` at translateY(10px) long enough that initial docked scroll runs while the page rise is still in flight,
+      // matching Windows timing where ModelPane settles before `page-in` completes.
+      await page.addStyleTag({ content: '.settings-page { animation-duration: 1.8s !important; animation-timing-function: steps(1, end) !important; }' });
+      await page.getByRole('button', { name: '载入示例并开始导览' }).click();
+      await card(page);
+      await page.locator('.tour-pop').getByRole('button', { name: '下一步', exact: true }).click();
+      await until(async () => (await page.locator('.tour-pop__count').first().innerText().catch(() => '')).split('/')[0].trim() === '2', 'the tour reaches step 2 (settings-model)');
+      await until(async () => (await page.locator('.tour-spot').count()) > 0, 'settings-model spotlight appears', { timeoutMs: 15000 });
+      await settleAnimations(page);
+      await frames(page, 4);
+
+      const readBoxes = async () => Promise.all([page.locator('.tour-spot').boundingBox(), page.locator('.tour-pop').boundingBox()]);
+      const clear = async () => {
+        const [spot, pop] = await readBoxes();
+        return !!spot && !!pop && spot.y >= 51 && spot.y <= 51 + 120 && spot.y + spot.height <= pop.y;
+      };
+      await until(clear, 'settings-model spotlight clears topbar and docked card after slow page-in', { timeoutMs: 3000 }).catch(() => {});
+      let [spot, pop] = await readBoxes();
+      assert.ok(spot && pop && spot.y >= 51 && spot.y + spot.height <= pop.y,
+        `slow page-in overscrolled settings-model under topbar: spot=${JSON.stringify(spot)}, pop=${JSON.stringify(pop)}`);
+
+      // Now shrink a block above settings-model by 40px without changing ModelPane's own height: the docked anchor must scroll back out from under the topbar.
+      const shrunk = await page.evaluate(() => {
+        const target = document.querySelector('[data-tour="settings-model"]');
+        const scroller = target?.closest('.study-app');
+        if (!target || !scroller) return 0;
+        const before = target.getBoundingClientRect().top;
+        const savedScroll = scroller.scrollTop;
+        for (let node = target; node && !node.classList?.contains('settings-page'); node = node.parentElement) {
+          for (let prev = node.previousElementSibling; prev; prev = prev.previousElementSibling) {
+            if (prev.getBoundingClientRect().height >= 40) {
+              prev.style.marginBottom = '-40px';
+              scroller.scrollTop = savedScroll;
+              return before - target.getBoundingClientRect().top;
+            }
+          }
+        }
+        return 0;
+      });
+      assert.ok(shrunk >= 30, `expected a sibling above settings-model to shrink by >= 30px, got ${shrunk}`);
+      await frames(page, 4);
+      await until(clear, 'settings-model spotlight recovers below topbar after sibling shrink', { timeoutMs: 4000 }).catch(() => {});
+      [spot, pop] = await readBoxes();
+      assert.ok(spot && pop && spot.y >= 51 && spot.y + spot.height <= pop.y,
+        `sibling shrink left settings-model under topbar: spot=${JSON.stringify(spot)}, pop=${JSON.stringify(pop)}`);
+      assert.deepEqual(errors, [], 'no console or page errors');
+      await context.close();
+    } finally { await running.close(); }
+  } finally {
+    await browser.close().catch(() => {});
+    await rm(dist, { recursive: true, force: true, maxRetries: 20, retryDelay: 150 });
+  }
+});

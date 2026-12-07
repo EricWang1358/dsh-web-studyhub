@@ -6,7 +6,7 @@ import { useTopDialog } from "../components/dialog-stack.js";
 import { hasVisibleOverlayOutside, isImeComposing } from "../components/use-dismiss.js";
 import { trapTabInContainer } from "../components/focus-trap.js";
 import { useInjectCss } from "../shared.js";
-import { NARROW_WIDTH, driftedOut, inLayer, layerScale, placePopover, spotlightBox } from "./geometry.js";
+import { NARROW_WIDTH, dockedScrollDelta, driftedOut, inLayer, layerScale, placePopover, spotlightBox } from "./geometry.js";
 import { ANCHOR_WAIT_MS, closedFolds, isPinned, locateAnchor, pageLead } from "./anchor.js";
 import { chapterHeading, opensFromNav, tourKeyAction, tourNextChapter } from "./steps.js";
 import css from "./tour.css";
@@ -93,7 +93,7 @@ export function TourPopover({ step, index, total, model, sampleLoaded = true, bu
 
 /* While the card is docked along the bottom of a narrow panel, the page gets that much room after its end (tour.css), so a control at the
    very end of a short page (创建题组's 生成 button) can still be scrolled above the card instead of staying underneath it. */
-const DOCK_GAP = 24, DOCK_CEILING = 60, DOCK_MARGIN = 12, HEADROOM = 64;
+const DOCK_GAP = 24, DOCK_CEILING = 64, DOCK_MARGIN = 12, HEADROOM = 64;
 // How often, and for how long after the anchor wait, a drifted anchor is scrolled to again; the learner's own scroll, press or key ends it.
 const SETTLE_EVERY_MS = 500, SETTLE_FOR_MS = 2000;
 const OWN_MOVES = ["wheel", "touchstart", "pointerdown", "keydown"];
@@ -109,18 +109,62 @@ function setDockRoom(root, height) {
   }
 }
 
-function scrollRoom(element, delta) {
-  if (!(Math.abs(delta) > 0.5)) return;
-  const behavior = reducedMotion() ? "auto" : "smooth";
+/* Switching pages runs shell.css's `page-in` (translateY(10px) -> 0): finish it before reading getBoundingClientRect()
+   for scroll deltas so the temporary rise is never baked into scrollTop. Returns any remaining vertical transform
+   offset (layer CSS px) when getAnimations() is absent or cannot settle the transform. */
+function settlePageRise(element) {
+  const page = element?.closest?.(".page, .review-page");
+  if (!page) return 0;
+  if (typeof page.getAnimations === "function") {
+    for (const animation of page.getAnimations()) {
+      if (animation.animationName === "page-in" && animation.playState !== "finished") {
+        try { animation.finish(); } catch { /* detached or non-finishable */ }
+      }
+    }
+  }
+  if (typeof getComputedStyle === "function") {
+    const transform = getComputedStyle(page).transform;
+    if (transform && transform !== "none") {
+      const matrix3d = transform.match(/^matrix3d\(([^)]+)\)$/);
+      if (matrix3d) {
+        const ty = Number(matrix3d[1].split(",")[13]);
+        return Number.isFinite(ty) ? ty : 0;
+      }
+      const matrix = transform.match(/^matrix\(([^)]+)\)$/);
+      if (matrix) {
+        const ty = Number(matrix[1].split(",")[5]);
+        return Number.isFinite(ty) ? ty : 0;
+      }
+    }
+  }
+  return 0;
+}
+
+function planScrollRoom(element, delta) {
+  if (!(Math.abs(delta) > 0.5)) return null;
   for (let node = element?.parentElement; node && node !== document.body && node !== document.documentElement; node = node.parentElement) {
     const style = typeof getComputedStyle === "function" ? getComputedStyle(node) : null;
     if (style && /(auto|scroll|overlay)/.test(style.overflowY) && node.scrollHeight > node.clientHeight + 1) {
-      node.scrollTo({ top: node.scrollTop + delta, behavior });
-      return;
+      const max = Math.max(0, node.scrollHeight - node.clientHeight);
+      const next = Math.min(Math.max(0, node.scrollTop + delta), max);
+      return Math.abs(next - node.scrollTop) > 0.5 ? { scroller: node, next } : null;
     }
   }
-  if (element?.closest?.(".sidebar")) return;
-  if (typeof window !== "undefined" && typeof window.scrollTo === "function") window.scrollTo({ top: window.scrollY + delta, behavior });
+  if (element?.closest?.(".sidebar")) return null;
+  if (typeof window !== "undefined" && typeof window.scrollTo === "function") {
+    const maxScroll = (document.documentElement?.scrollHeight || 0) - window.innerHeight;
+    const clamped = Math.max(0, window.scrollY + delta);
+    const next = maxScroll > 0 ? Math.min(clamped, maxScroll) : clamped;
+    return Math.abs(next - window.scrollY) > 0.5 ? { scroller: window, next } : null;
+  }
+  return null;
+}
+
+function scrollRoom(element, delta) {
+  const plan = planScrollRoom(element, delta);
+  if (!plan) return null;
+  plan.scroller.scrollTo({ top: plan.next, behavior: reducedMotion() ? "auto" : "smooth" });
+  return plan;
 }
 
 /* A target that sticks (创建题组's bar sticks to the bottom of the view while its place in the page is further down, #1183) moves only once the page has
@@ -157,9 +201,12 @@ export default function Tour({ steps, stepId, rootRef, model, sampleLoaded, busy
   const index = Math.max(0, steps.indexOf(step));
   const top = useTopDialog();
   const layerRef = useRef(null), popoverRef = useRef(null), targetRef = useRef(null), dockSizesRef = useRef("");
+  const userMovedRef = useRef(false), dockScrollRef = useRef({ scroller: null, targetTop: null, at: 0, retries: 0 });
   // The step whose target was scrolled to the top to make room for the card (at most once a step; the page keeps the room while the step lasts).
   const raisedRef = useRef("");
   const [entered, setEntered] = useState(null);
+  const enteredRef = useRef(null);
+  enteredRef.current = entered;
   const [target, setTarget] = useState(null);
   const [layout, setLayout] = useState(null);
   const enter = useRef(onEnter);
@@ -176,23 +223,41 @@ export default function Tour({ steps, stepId, rootRef, model, sampleLoaded, busy
     targetRef.current = null;
     dockSizesRef.current = "";
     raisedRef.current = "";
+    userMovedRef.current = false;
+    dockScrollRef.current = { scroller: null, targetTop: null, at: 0, retries: 0 };
     Promise.resolve().then(() => enter.current?.(step)).catch(() => {}).finally(() => { if (live) setEntered(step.id); });
     return () => { live = false; };
   }, [step?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const scrollDocked = (element, delta, { force = false } = {}) => {
+    const plan = planScrollRoom(element, delta);
+    if (!plan) return false;
+    const now = Date.now(), last = dockScrollRef.current;
+    if (!force) {
+      if (last.retries >= 8) return false;
+      if (last.scroller === plan.scroller && last.targetTop !== null && Math.abs(plan.next - last.targetTop) <= 1.5 && now - last.at < 800) return false;
+    }
+    plan.scroller.scrollTo({ top: plan.next, behavior: reducedMotion() ? "auto" : "smooth" });
+    dockScrollRef.current = { scroller: plan.scroller, targetTop: plan.next, at: now, retries: force ? 0 : last.retries + 1 };
+    return true;
+  };
+
   // Scroll the anchor into view: above the docked card on a narrow panel, else only when it is not already whole in the view.
   const bringIntoView = (found) => {
+    const rise = settlePageRise(found);
     const box = found.getBoundingClientRect(), view = layerRef.current?.getBoundingClientRect();
     const scale = layerScale(view, layerRef.current), own = view ? inLayer(box, view, scale) : null;
     // On a narrow panel the card is docked along the bottom: scroll tall or low anchors above the card while keeping their top under the bar.
     if (view && view.width / scale <= NARROW_WIDTH) {
       const popH = popoverRef.current?.offsetHeight || view.height / scale * 0.45;
-      const floor = view.height / scale - 12 - popH - DOCK_MARGIN;
-      const top = own.top, bottom = own.top + own.height;
-      if (top < DOCK_CEILING || bottom > floor) {
-        setDockRoom(rootRef.current, popH);
-        const desiredTop = Math.max(DOCK_CEILING, Math.min(96, floor - own.height));
-        scrollRoom(found, top + stuckShift(found) / scale - desiredTop);
+      if (!found.closest?.(".topbar")) {
+        const floor = view.height / scale - 12 - popH - DOCK_MARGIN;
+        const targetBox = { ...own, top: own.top - rise + stuckShift(found) / scale };
+        const delta = dockedScrollDelta(targetBox, { ceiling: DOCK_CEILING, floor, minimal: false });
+        if (Math.abs(delta) > 0.5) {
+          setDockRoom(rootRef.current, popH);
+          scrollDocked(found, delta, { force: true });
+        }
       }
       dockSizesRef.current = `${step?.id}:${Math.round(own.height)}:${Math.round(popH)}`;
     } else {
@@ -207,6 +272,7 @@ export default function Tour({ steps, stepId, rootRef, model, sampleLoaded, busy
     if (entered !== step?.id || !anchors.length) return;
     let live = true, timer = 0;
     const started = Date.now();
+    userMovedRef.current = false;
     const look = () => {
       if (!live) return;
       // A shut fold around the target is opened (as 找功能 does): its content has a size while shut, and a spotlight on it would light nothing.
@@ -221,17 +287,29 @@ export default function Tour({ steps, stepId, rootRef, model, sampleLoaded, busy
       if (Date.now() - started < ANCHOR_WAIT_MS) timer = setTimeout(look, 80);
     };
     // A page still drawing (the Settings panes load one by one) can push the anchor away after the scroll: for a while it is brought back, until the learner moves.
-    let moved = false;
-    const own = () => { moved = true; };
+    const own = () => { userMovedRef.current = true; };
     for (const type of OWN_MOVES) document.addEventListener(type, own, { capture: true, passive: true });
     const hold = () => {
-      if (!live || moved || Date.now() - started >= ANCHOR_WAIT_MS + SETTLE_FOR_MS) return;
+      if (!live || userMovedRef.current || Date.now() - started >= ANCHOR_WAIT_MS + SETTLE_FOR_MS) return;
       const element = targetRef.current, view = layerRef.current?.getBoundingClientRect();
       if (element?.isConnected && view) {
         const scale = layerScale(view, layerRef.current), sheet = popoverRef.current;
         // Under the sheet along the bottom of a narrow panel is out of sight too: the room ends at the sheet.
-        const height = sheet?.classList.contains("tour-pop--dock") ? inLayer(sheet.getBoundingClientRect(), view, scale).top - DOCK_MARGIN : view.height / scale;
-        if (driftedOut(inLayer(element.getBoundingClientRect(), view, scale), { width: view.width / scale, height })) bringIntoView(element);
+        if (sheet?.classList.contains("tour-pop--dock")) {
+          if (!element.closest?.(".topbar")) {
+            const rise = settlePageRise(element);
+            const ownBox = inLayer(element.getBoundingClientRect(), view, scale);
+            const floor = inLayer(sheet.getBoundingClientRect(), view, scale).top - DOCK_MARGIN;
+            const targetBox = { ...ownBox, top: ownBox.top - rise + stuckShift(element) / scale };
+            const delta = dockedScrollDelta(targetBox, { ceiling: DOCK_CEILING, floor, minimal: false });
+            if (Math.abs(delta) > 0.5) {
+              setDockRoom(rootRef.current, sheet.offsetHeight);
+              scrollDocked(element, delta);
+            }
+          }
+        } else if (driftedOut(inLayer(element.getBoundingClientRect(), view, scale), { width: view.width / scale, height: view.height / scale })) {
+          bringIntoView(element);
+        }
       }
       timer = setTimeout(hold, SETTLE_EVERY_MS);
     };
@@ -248,6 +326,7 @@ export default function Tour({ steps, stepId, rootRef, model, sampleLoaded, busy
       element = locateAnchor(rootRef.current, anchors, { openSelf: false })?.element ?? null;
       targetRef.current = element;
     }
+    const rise = element ? settlePageRise(element) : 0;
     const view = layer.getBoundingClientRect();
     // Rectangles are screen pixels; the layer is inside the app's CSS zoom (界面大小), so its left/top are its own pixels.
     const scale = layerScale(view, layer);
@@ -265,18 +344,20 @@ export default function Tour({ steps, stepId, rootRef, model, sampleLoaded, busy
     const place = placePopover({ target: lit, popover: size, bounds, prefer: step?.placement, avoid, pinned: !!element && isPinned(element) });
     const spot = place.spot || lit;
     // No room around the target as it stands (a large 界面大小 leaves a small layer): its top goes under the top bar, with room after the page's end to get there.
-    const raise = place.crowded && element && box && raisedRef.current !== step?.id && box.top > HEADROOM + 1;
+    const restTop = box ? box.top - rise : null;
+    const raise = place.crowded && element && box && raisedRef.current !== step?.id && restTop > HEADROOM + 1;
     if (raise) raisedRef.current = step.id;
     setDockRoom(rootRef.current, place.docked || raisedRef.current === step?.id ? size.height : 0);
-    if (raise) scrollRoom(element, stuckShift(element) / scale + box.top - HEADROOM);
-    if (place.docked && element && box) {
+    if (raise) scrollRoom(element, stuckShift(element) / scale + restTop - HEADROOM);
+    if (place.side === "dock" && element && box && !element.closest?.(".topbar")) {
       const sizeKey = `${step?.id}:${Math.round(box.height)}:${Math.round(size.height)}`;
-      if (dockSizesRef.current && dockSizesRef.current.startsWith(`${step?.id}:`) && dockSizesRef.current !== sizeKey) {
-        dockSizesRef.current = sizeKey;
-        const top = box.top, bottom = box.top + box.height, floor = place.top - DOCK_MARGIN;
-        if (bottom > floor && top > DOCK_CEILING) scrollRoom(element, stuckShift(element) / scale + Math.min(bottom - floor, top - DOCK_CEILING));
-      } else if (!dockSizesRef.current) {
-        dockSizesRef.current = sizeKey;
+      const sizeChanged = Boolean(dockSizesRef.current && dockSizesRef.current.startsWith(`${step?.id}:`) && dockSizesRef.current !== sizeKey);
+      if (sizeChanged || !dockSizesRef.current) dockSizesRef.current = sizeKey;
+      const restBox = { ...box, top: restTop + stuckShift(element) / scale };
+      if (enteredRef.current === step?.id && !userMovedRef.current && (sizeChanged || restBox.top < DOCK_CEILING - 1)) {
+        const floor = place.top - DOCK_MARGIN;
+        const delta = dockedScrollDelta(restBox, { ceiling: DOCK_CEILING, floor, minimal: true });
+        if (Math.abs(delta) > 0.5) scrollDocked(element, delta);
       }
     }
     // The caret points at the middle of the spotlight's visible edge.
