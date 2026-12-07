@@ -399,7 +399,7 @@ test('no :has() asks whether a control is disabled; the segmented control tells 
     if (/:has\([^{}]*:(disabled|enabled)/.test(readFileSync(file, 'utf8').replace(/\/\*[^]*?\*\//g, ''))) found.push(rel);
   }
   assert.deepEqual(found, []);
-  assert.match(source('ui/components/components.css'), /\.sh-seg > \.sh-seg__thumb\[data-muted="true"\],/);
+  assert.match(source('ui/components/segmented.css'), /\.sh-seg > \.sh-seg__thumb\[data-muted="true"\],/);
   // The control only knows its own props: one inside a disabled <fieldset> is passed the same condition, or its thumb keeps the accent over greyed text.
   assert.match(source('ui/board/CardEditor.jsx'), /<fieldset className="board-editor__fields" disabled=\{saving \|\| readOnly\}>/);
   assert.match(source('ui/board/CardEditor.jsx'), /<SegmentedControl size="sm" label=\{ui\('备注模式'\)\}[^>]* disabled=\{saving \|\| readOnly\}/);

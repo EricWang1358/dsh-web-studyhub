@@ -1,0 +1,204 @@
+@layer study.reset, study.tokens, study.components, study.features, study.overrides;
+
+@layer study.components {
+  :is(.study-app, .study-seat) {
+    /* ── Segmented control ──────────────────────────────────────────────── */
+    /* The active fill lives on the item until the script measures the thumb
+       (data-thumb="on"); then the thumb slides and the item fill goes away. */
+    .sh-seg {
+      position: relative;
+      isolation: isolate;
+      display: inline-flex;
+      flex-wrap: wrap;
+      max-width: 100%;
+      gap: var(--space-half);
+      padding: var(--space-1);
+      border: 1px solid var(--line);
+      border-radius: calc(var(--radius-sm) + var(--radius-xs));
+      background: var(--bg-sunken);
+    }
+    .sh-field .sh-seg { justify-self: start; max-width: 100%; flex-wrap: wrap; }
+    .sh-seg__thumb {
+      position: absolute;
+      top: 0;
+      left: 0;
+      z-index: 0;
+      width: 0;
+      height: 0;
+      box-sizing: border-box;
+      border: 1px solid var(--line-strong);
+      border-radius: calc(var(--radius-sm) + var(--radius-xs) - var(--space-1) - var(--hairline));
+      background: var(--bg-raised);
+      box-shadow: var(--shadow-item);
+      opacity: 0;
+      pointer-events: none;
+      transform-origin: 0 0;
+      transition: transform var(--dur) var(--ease), opacity 0.12s var(--ease);
+    }
+    .sh-seg[data-thumb="on"] > .sh-seg__thumb { opacity: 1; }
+    .sh-seg__item {
+      position: relative;
+      z-index: 1;
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-1-5);
+      min-height: 32px;
+      margin: 0;
+      padding: var(--space-1) var(--space-3);
+      border: 1px solid transparent;
+      border-radius: calc(var(--radius-sm) + var(--radius-xs) - var(--space-1) - var(--hairline));
+      background: transparent;
+      color: var(--text-dim);
+      font: inherit;
+      font-size: var(--fs-sm);
+      font-weight: var(--fw-medium);
+      cursor: pointer;
+      transition: color var(--dur) var(--ease), background var(--dur-fast) var(--ease), transform 0.12s var(--ease);
+    }
+    .sh-seg__item:hover:not(:disabled):not(.is-active) {
+      background: var(--bg-hover);
+      border-color: var(--line-strong);
+      color: var(--text);
+    }
+    .sh-seg__item.is-active {
+      background: var(--bg-raised);
+      border-color: var(--line-strong);
+      color: var(--text);
+      box-shadow: var(--shadow-item);
+      cursor: default;
+    }
+    .sh-seg[data-thumb="on"] .sh-seg__item.is-active {
+      background: transparent;
+      border-color: transparent;
+      box-shadow: none;
+    }
+    .sh-seg__item:active:not(:disabled) { transform: scale(0.98); }
+    .sh-seg__item:focus-visible {
+      outline: 2px solid var(--accent-soft);
+      outline-offset: 1px;
+    }
+    .sh-seg__item:not(.is-active):focus-visible { box-shadow: var(--ring); }
+    /* Disabled segments step clearly below enabled inactive choices (--text-dim) without fading opacity or shifting width. */
+    .sh-seg__item:disabled { color: color-mix(in srgb, var(--text-faint) 52%, transparent); cursor: default; }
+    /* The thumb is told that its chosen item is disabled (SegmentedControl stamps data-muted). `.sh-seg:has(> .sh-seg__item.is-active:disabled)` asked the
+       page instead, and a :has() that holds :disabled makes Chrome look for affected elements every time any control is disabled or enabled: with a
+       material open beside a question, locking its buttons for an answer took 255 ms instead of 129 (tests/page-switch-jank.test.mjs). */
+    .sh-seg > .sh-seg__thumb[data-muted="true"],
+    .sh-seg:not([data-thumb="on"]) > .sh-seg__item.is-active:disabled {
+      background: color-mix(in srgb, var(--text) 6%, transparent);
+      border-color: var(--line);
+      box-shadow: none;
+    }
+    .sh-seg--sm .sh-seg__item { min-height: 28px; padding: var(--space-half) var(--space-2-5); }
+    .sh-seg--fill > .sh-seg__item {
+      flex: 1 1 0;
+      justify-content: center;
+      min-width: 0;
+    }
+    .sh-seg--wrap > .sh-seg__item {
+      white-space: normal;
+      text-align: start;
+      overflow-wrap: anywhere;
+    }
+    .sh-seg--xs > .sh-seg__item {
+      min-height: 24px;
+      padding: 0 var(--space-2);
+      gap: var(--space-1);
+      font-size: var(--fs-xs);
+    }
+    /* Helper text that explains the selected segment, on its own line below the row. */
+    .sh-seg-note { display: block; margin-top: var(--space-2); }
+  }
+  @container study (max-width: 768px) {
+    :is(.study-app, .study-seat) {
+      .sh-seg__item,
+      .sh-seg--sm .sh-seg__item,
+      .sh-seg--xs > .sh-seg__item {
+        min-height: var(--touch-target);
+      }
+    }
+  }
+  @media (pointer: coarse) {
+    :is(.study-app, .study-seat) {
+      .sh-seg__item,
+      .sh-seg--sm .sh-seg__item,
+      .sh-seg--xs > .sh-seg__item {
+        min-height: var(--touch-target);
+      }
+    }
+  }
+  @container study (max-width: 480px) {
+    :is(.study-app, .study-seat) {
+      .sh-seg--stack > .sh-seg__item { justify-content: flex-start; text-align: start; }
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :is(.study-app, .study-seat) {
+      .sh-seg__thumb, .sh-seg__item { transition: none; }
+      .sh-seg__item:active:not(:disabled) { transform: none; }
+    }
+  }
+  @media (forced-colors: active) {
+    :is(.study-app, .study-seat) {
+      .sh-seg {
+        border-color: ButtonBorder;
+        background: Canvas;
+      }
+      /* Neutralize the sliding decorative thumb so forced-colors renders the active segment directly without occlusion or double borders. */
+      .sh-seg__thumb {
+        display: none;
+      }
+      .sh-seg__item {
+        border-color: ButtonText !important;
+        background: Canvas !important;
+        color: ButtonText !important;
+        box-shadow: none !important;
+      }
+      .sh-seg__item.is-active:not(:disabled):not([aria-disabled="true"]),
+      .sh-seg__item[aria-checked="true"]:not(:disabled):not([aria-disabled="true"]),
+      .sh-seg__item[aria-pressed="true"]:not(:disabled):not([aria-disabled="true"]) {
+        forced-color-adjust: none;
+        border-color: Highlight !important;
+        background: Highlight !important;
+        color: HighlightText !important;
+        box-shadow: none !important;
+      }
+      .sh-seg__item.is-active:not(:disabled):not([aria-disabled="true"]) *,
+      .sh-seg__item[aria-checked="true"]:not(:disabled):not([aria-disabled="true"]) *,
+      .sh-seg__item[aria-pressed="true"]:not(:disabled):not([aria-disabled="true"]) * {
+        color: HighlightText !important;
+        background-color: transparent !important;
+        box-shadow: none !important;
+      }
+      .sh-seg__item:focus-visible {
+        outline: calc(var(--hairline) * 2) solid Highlight;
+        outline-offset: var(--space-half);
+        box-shadow: none !important;
+      }
+      .sh-seg__item:disabled,
+      .sh-seg__item[aria-disabled="true"] {
+        forced-color-adjust: auto !important;
+        opacity: 1 !important;
+        border-color: GrayText !important;
+        background: Canvas !important;
+        color: GrayText !important;
+        box-shadow: none !important;
+      }
+      .sh-seg__item:disabled *,
+      .sh-seg__item[aria-disabled="true"] * {
+        color: GrayText !important;
+        background-color: transparent !important;
+        box-shadow: none !important;
+      }
+      .sh-seg__item.is-active:disabled,
+      .sh-seg__item.is-active[aria-disabled="true"],
+      .sh-seg__item[aria-checked="true"]:disabled,
+      .sh-seg__item[aria-checked="true"][aria-disabled="true"],
+      .sh-seg__item[aria-pressed="true"]:disabled,
+      .sh-seg__item[aria-pressed="true"][aria-disabled="true"] {
+        outline: var(--hairline) solid GrayText;
+        outline-offset: calc(var(--hairline) * -2);
+      }
+    }
+  }
+}

@@ -1,5 +1,6 @@
 import React, { useCallback, useLayoutEffect, useRef } from 'react';
 import css from './components.css';
+import segmentedCss from './segmented.css';
 import variantsCss from './button-variants.css';
 import { useComponentCss, cx } from './css.js';
 import Icon from './Icon.jsx';
@@ -20,6 +21,7 @@ const ITEMS = ':scope > .sh-seg__item';
  */
 export default function SegmentedControl({ label, value, options = [], onChange, size = 'md', fill = false, wrap = false, stack = false, disabled = false, className, itemClassName, iconClassName, onKeyDown, ...rest }) {
   useComponentCss(css);
+  useComponentCss(segmentedCss, 'study-segmented');
   useComponentCss(variantsCss, 'study-button-variants');
   const root = useRef(null);
   const thumb = useRef(null);
@@ -107,7 +109,7 @@ export default function SegmentedControl({ label, value, options = [], onChange,
 
   return (
     <div ref={root} role="group" aria-label={label} className={cx('sh-seg', size === 'sm' && 'sh-seg--sm', size === 'xs' && 'sh-seg--xs', fill && 'sh-seg--fill', wrap && 'sh-seg--wrap', stack && 'sh-seg--stack', className)} onKeyDown={handleKeyDown} {...rest}>
-      {/* data-muted: the chosen item is disabled, so the thumb steps down with it. Stamped here, not asked of the page with :has(:disabled) (components.css).
+      {/* data-muted: the chosen item is disabled, so the thumb steps down with it. Stamped here, not asked of the page with :has(:disabled) (segmented.css).
           It follows the props only: inside a disabled <fieldset>, pass `disabled` too (board/CardEditor.jsx). */}
       <span ref={thumb} className="sh-seg__thumb" aria-hidden="true" data-index={activeIndex} data-count={options.length}
         data-muted={activeIndex >= 0 && (disabled || options[activeIndex]?.disabled) ? 'true' : undefined} />

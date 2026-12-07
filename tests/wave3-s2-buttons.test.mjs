@@ -69,7 +69,10 @@ test('Button: lock disables without a spinner (only the pressed button spins, se
 });
 
 test('one disabled look for buttons and segments: faint text and no pointer, never a faded copy', () => {
-  const sheet = readFileSync(new URL('../ui/components/components.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const sheet = [
+    readFileSync(new URL('../ui/components/components.css', import.meta.url), 'utf8'),
+    readFileSync(new URL('../ui/components/segmented.css', import.meta.url), 'utf8'),
+  ].join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
   const rules = [...sheet.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, selector, body]) => ({ selector: selector.trim(), body }))
     .filter(({ selector }) => /^\.sh-(?:btn|seg__item)[^,]*:disabled$/.test(selector));
   assert.ok(rules.length >= 4, 'the button and segment disabled rules are found');

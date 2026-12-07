@@ -58,4 +58,45 @@
       .sh-disclosure-toggle .sh-disclosure-toggle__icon, [aria-expanded] > .sh-caret { transition: none; }
     }
   }
+  @media (forced-colors: active) {
+    :where(.study-app, .study-seat) {
+      & button.sh-tab {
+        border: var(--hairline) solid ButtonText !important;
+        background: Canvas !important;
+        color: ButtonText !important;
+        box-shadow: none !important;
+      }
+      & button.sh-tab:is(.is-active, [aria-selected="true"]):not(:disabled) {
+        forced-color-adjust: none;
+        border-color: Highlight !important;
+        background: Highlight !important;
+        color: HighlightText !important;
+        box-shadow: none !important;
+      }
+      & button.sh-tab:is(.is-active, [aria-selected="true"]):not(:disabled) * {
+        color: HighlightText !important;
+        background-color: transparent !important;
+        box-shadow: none !important;
+      }
+      & button.sh-tab:focus-visible,
+      :where(.sh-tabpanel):focus-visible {
+        outline: calc(var(--hairline) * 2) solid Highlight;
+        outline-offset: var(--space-half);
+        box-shadow: none !important;
+      }
+      & button.sh-tab:disabled {
+        forced-color-adjust: auto !important;
+        opacity: 1 !important;
+        border-color: GrayText !important;
+        background: Canvas !important;
+        color: GrayText !important;
+        box-shadow: none !important;
+      }
+      & button.sh-tab:disabled * {
+        color: GrayText !important;
+        background-color: transparent !important;
+        box-shadow: none !important;
+      }
+    }
+  }
 }
