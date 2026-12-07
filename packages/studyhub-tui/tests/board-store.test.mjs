@@ -1,7 +1,7 @@
 // Consolidated unit tests for board-store parser & shared cross-platform atomic-write helpers:
 // `node --test tests/board-store.test.mjs`
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { after, describe, test } from 'node:test';
@@ -17,8 +17,11 @@ const [boardStoreMod, atomicWriteMod] = await Promise.all([
 ]);
 
 const {
+  BOARD_SCHEMA_VERSION,
   MAX_DELETED_UPSTREAM_IDS,
+  UnsupportedBoardVersionError,
   boardFilePath,
+  emptyBoard,
   loadBoardSafe,
   parseBoardDocument,
   saveBoard,
@@ -320,12 +323,205 @@ describe('board-store loadBoardSafe & saveBoard persistence', () => {
       await writeFile(file, payload, 'utf8');
       const res = await loadBoardSafe(dir);
       assert.equal(res.ok, false, `expected ok=false for payload ${JSON.stringify(payload)}`);
+      assert.equal(res.status, 'corrupt');
       assert.equal(res.path, file);
       assert.ok(res.error.length > 0);
       assert.deepEqual(res.doc.cards, []);
       const onDisk = await readFile(file, 'utf8');
       assert.equal(onDisk, payload, 'corrupt file must remain untouched on disk');
     }
+  });
+
+  test('forced recovery aborts with AtomicBackupError when backup writeAndSync or rename fails (#1354 D11)', async (t) => {
+    const dir = await mkdtemp(join(tmpdir(), 'studyhub-board-store-backup-fail-'));
+    t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
+    const file = boardFilePath(dir);
+    const corruptRaw = '{"version":1,"cards":[CORRUPT_KEEP_ME';
+    await writeFile(file, corruptRaw, 'utf8');
+
+    const replacement = {
+      ...emptyBoard(),
+      cards: [{ id: 'c-new', title: 'New card', column: 'todo', createdAt: '2026-12-01T00:00:00.000Z', updatedAt: '2026-12-01T00:00:00.000Z' }],
+    };
+
+    // 1) writeAndSync failure (ENOSPC)
+    await assert.rejects(
+      saveBoard(dir, replacement, {
+        force: true,
+        fsOps: {
+          writeAndSync: async () => {
+            throw Object.assign(new Error('Simulated ENOSPC during backup'), { code: 'ENOSPC' });
+          },
+        },
+      }),
+      (err) =>
+        err instanceof Error &&
+        err.name === 'AtomicBackupError' &&
+        err.targetPath === file &&
+        typeof err.backupPath === 'string' &&
+        err.backupPath.startsWith(`${file}.corrupt-`) &&
+        err.cause?.code === 'ENOSPC',
+      'writeAndSync backup failure must propagate AtomicBackupError',
+    );
+    assert.equal(await readFile(file, 'utf8'), corruptRaw, 'corrupt bytes must remain untouched after ENOSPC backup failure');
+    assert.deepEqual(await readdir(dir), ['tui-board.json'], 'must leave 0 .tmp/.bak files after writeAndSync backup failure');
+
+    // 2) rename failure (EACCES)
+    await assert.rejects(
+      saveBoard(dir, replacement, {
+        force: true,
+        fsOps: {
+          rename: async () => {
+            throw Object.assign(new Error('Simulated EACCES during backup rename'), { code: 'EACCES' });
+          },
+        },
+      }),
+      (err) =>
+        err instanceof Error &&
+        err.name === 'AtomicBackupError' &&
+        err.targetPath === file &&
+        typeof err.backupPath === 'string' &&
+        err.backupPath.startsWith(`${file}.corrupt-`) &&
+        err.cause?.code === 'EACCES',
+      'rename backup failure must propagate AtomicBackupError',
+    );
+    assert.equal(await readFile(file, 'utf8'), corruptRaw, 'corrupt bytes must remain untouched after EACCES backup rename failure');
+    assert.deepEqual(await readdir(dir), ['tui-board.json'], 'must leave 0 .tmp/.bak files after rename backup failure');
+  });
+
+  test('unreadable target (EISDIR and POSIX EACCES) refuses overwrite even with force=true (#1354 D11)', async (t) => {
+    const dir = await mkdtemp(join(tmpdir(), 'studyhub-board-store-unreadable-'));
+    const eaccesDir = await mkdtemp(join(tmpdir(), 'studyhub-board-store-eacces-'));
+    const eaccesFile = boardFilePath(eaccesDir);
+    t.after(async () => {
+      await chmod(eaccesFile, 0o600).catch(() => {});
+      await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+      await rm(eaccesDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    });
+
+    // 1) Portable EISDIR stand-in (directory at tui-board.json)
+    const dirTarget = boardFilePath(dir);
+    await mkdir(dirTarget);
+
+    const loadedDir = await loadBoardSafe(dir);
+    assert.equal(loadedDir.ok, false);
+    assert.equal(loadedDir.status, 'unreadable');
+    assert.equal(loadedDir.errorCode, 'EISDIR');
+    assert.equal(loadedDir.path, dirTarget);
+
+    await assert.rejects(saveBoard(dir, emptyBoard()), /could not be read.*refusing to overwrite/i);
+    await assert.rejects(saveBoard(dir, emptyBoard(), { force: true }), /could not be read.*refusing to overwrite/i);
+    assert.equal((await stat(dirTarget)).isDirectory(), true, 'directory target must remain intact');
+    assert.deepEqual(await readdir(dir), ['tui-board.json'], 'unreadable save must create 0 .bak/.tmp files');
+
+    // 2) Real EACCES read failure on POSIX non-root
+    if (process.platform !== 'win32' && typeof process.getuid === 'function' && process.getuid() !== 0) {
+      const original = JSON.stringify({ version: BOARD_SCHEMA_VERSION, cards: [], updatedAt: '2026-12-01T00:00:00.000Z' });
+      await writeFile(eaccesFile, original, 'utf8');
+      await chmod(eaccesFile, 0o000);
+
+      const loadedAcc = await loadBoardSafe(eaccesDir);
+      assert.equal(loadedAcc.ok, false);
+      assert.equal(loadedAcc.status, 'unreadable');
+      assert.equal(loadedAcc.errorCode, 'EACCES');
+
+      await assert.rejects(saveBoard(eaccesDir, emptyBoard()), /could not be read.*refusing to overwrite/i);
+      await assert.rejects(saveBoard(eaccesDir, emptyBoard(), { force: true }), /could not be read.*refusing to overwrite/i);
+
+      await chmod(eaccesFile, 0o600);
+      assert.equal(await readFile(eaccesFile, 'utf8'), original, 'unreadable EACCES file bytes must remain untouched');
+      assert.deepEqual(await readdir(eaccesDir), ['tui-board.json'], 'EACCES refusal must create 0 .bak/.tmp files');
+    }
+  });
+
+  test('future/unsupported schema versions fail closed on load and refuse overwrite even with force=true [C38]', async (t) => {
+    const dir = await mkdtemp(join(tmpdir(), 'studyhub-board-store-version-'));
+    t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
+    const file = boardFilePath(dir);
+
+    const payloads = [
+      {
+        version: 2,
+        raw: JSON.stringify({ version: 2, cards: [{ id: 'v2', title: 'Future card', column: 'todo' }], futureField: 'keep' }),
+      },
+      {
+        version: '2',
+        raw: JSON.stringify({ version: '2', cards: [] }),
+      },
+    ];
+
+    for (const { version, raw } of payloads) {
+      await writeFile(file, raw, 'utf8');
+
+      const loaded = await loadBoardSafe(dir);
+      assert.equal(loaded.ok, false);
+      assert.equal(loaded.status, 'unsupported-version');
+      assert.equal(loaded.errorCode, 'board-unsupported-version');
+      assert.equal(loaded.path, file);
+
+      await assert.rejects(
+        saveBoard(dir, emptyBoard()),
+        (err) => err instanceof UnsupportedBoardVersionError && err.code === 'board-unsupported-version' && err.version === version,
+        `default saveBoard must reject version=${JSON.stringify(version)} with UnsupportedBoardVersionError`,
+      );
+      await assert.rejects(
+        saveBoard(dir, emptyBoard(), { force: true }),
+        (err) => err instanceof UnsupportedBoardVersionError && err.code === 'board-unsupported-version' && err.version === version,
+        `forced saveBoard must reject version=${JSON.stringify(version)} with UnsupportedBoardVersionError`,
+      );
+
+      assert.equal(await readFile(file, 'utf8'), raw, 'future-version file must remain byte-identical');
+      assert.deepEqual(await readdir(dir), ['tui-board.json'], 'future-version refusal must create 0 .bak/.tmp files');
+    }
+  });
+
+  test('UTF-8 BOM valid JSON loads cleanly and saves without false corruption or .bak', async (t) => {
+    const dir = await mkdtemp(join(tmpdir(), 'studyhub-board-store-bom-'));
+    t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
+    const file = boardFilePath(dir);
+
+    const initial = {
+      version: BOARD_SCHEMA_VERSION,
+      cards: [
+        {
+          id: 'bom-1',
+          title: 'BOM saved card',
+          column: 'doing',
+          createdAt: '2026-12-01T00:00:00.000Z',
+          updatedAt: '2026-12-01T00:00:00.000Z',
+        },
+      ],
+      deletedUpstreamIds: [],
+      updatedAt: '2026-12-01T00:00:00.000Z',
+    };
+    await writeFile(file, `\uFEFF${JSON.stringify(initial, null, 2)}\n`, 'utf8');
+
+    const loaded = await loadBoardSafe(dir);
+    assert.equal(loaded.ok, true);
+    assert.equal(loaded.existed, true);
+    assert.equal(loaded.status, 'ok');
+    assert.deepEqual(loaded.doc.cards.map((c) => c.id), ['bom-1']);
+
+    const next = {
+      ...loaded.doc,
+      cards: [
+        ...loaded.doc.cards,
+        {
+          id: 'bom-2',
+          title: 'Updated after BOM',
+          column: 'done',
+          createdAt: '2026-12-02T00:00:00.000Z',
+          updatedAt: '2026-12-02T00:00:00.000Z',
+        },
+      ],
+    };
+    await saveBoard(dir, next);
+
+    assert.deepEqual(await readdir(dir), ['tui-board.json'], 'saving BOM-prefixed valid JSON must create 0 .bak/.tmp files');
+    const reloaded = await loadBoardSafe(dir);
+    assert.equal(reloaded.ok, true);
+    assert.equal(reloaded.status, 'ok');
+    assert.deepEqual(reloaded.doc.cards.map((c) => c.id), ['bom-1', 'bom-2']);
   });
 });
 

@@ -1,0 +1,1 @@
+- **TUI 看板存储（`tui-board.json`）不再覆写不可读或更高 schema 版本的文件，强制恢复前备份失败会中止写入，并兼容带 UTF-8 BOM 的合法 JSON。** 行为与 `tui.json` 和 `tui-usage.json` 的持久化护栏保持一致。未验证：未在原生 Windows 主机上实测文件锁（`EBUSY`），当前在 Linux 上通过 `EISDIR`、POSIX `EACCES` 与故障注入 `fsOps` 覆盖。
