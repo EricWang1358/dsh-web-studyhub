@@ -1,16 +1,95 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { execFile, spawn } from 'node:child_process';
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import * as voiceHandoffConstants from '../lib/contexts/study/voice-handoff-constants.js';
+import * as voiceHandoff from '../lib/contexts/study/voice-handoff.js';
+import { SIGNAL_FILENAME } from '../lib/runtime/library-watch.js';
 import { StudyService } from '../lib/service.js';
-import { resolveLibraryRoot } from '../scripts/study-cli.mjs';
+import { resolveLibraryRoot, usage } from '../scripts/study-cli.mjs';
 
 const execFileAsync = promisify(execFile);
+const REPO_ROOT = fileURLToPath(new URL('..', import.meta.url));
 const STUDY_CLI = fileURLToPath(new URL('../scripts/study-cli.mjs', import.meta.url));
+
+const MODULE_TRACE_HOOK_URL = `data:text/javascript;base64,${Buffer.from(`
+  import { realpathSync, writeFileSync } from 'node:fs';
+  import { registerHooks } from 'node:module';
+  import { fileURLToPath } from 'node:url';
+
+  const repoRoot = realpathSync(process.env.STUDY_CLI_TRACE_REPO).replace(/\\\\/g, '/').replace(/\\/+$/, '');
+  const repoPrefix = repoRoot + '/';
+  const files = new Set();
+  const pkgs = new Set();
+
+  function record(url) {
+    if (!url || !url.startsWith('file:')) return;
+    const normalized = fileURLToPath(url).replace(/\\\\/g, '/');
+    const nmIndex = normalized.lastIndexOf('/node_modules/');
+    if (nmIndex !== -1) {
+      const rest = normalized.slice(nmIndex + '/node_modules/'.length);
+      const parts = rest.split('/');
+      const pkg = parts[0]?.startsWith('@') ? parts.slice(0, 2).join('/') : parts[0];
+      if (pkg) pkgs.add(pkg);
+      return;
+    }
+    if (normalized.startsWith(repoPrefix)) {
+      files.add(normalized.slice(repoPrefix.length));
+    }
+  }
+
+  registerHooks({
+    resolve(specifier, context, nextResolve) {
+      const result = nextResolve(specifier, context);
+      record(result?.url);
+      return result;
+    },
+    load(url, context, nextLoad) {
+      record(url);
+      return nextLoad(url, context);
+    },
+  });
+
+  process.on('exit', () => {
+    writeFileSync(
+      process.env.STUDY_CLI_TRACE_FILE,
+      JSON.stringify({ files: [...files].sort(), pkgs: [...pkgs].sort() }),
+      'utf8',
+    );
+  });
+`).toString('base64')}`;
+
+async function runCliTraced(args, { cwd, env = {}, traceFile }) {
+  const cleanEnv = { ...process.env };
+  delete cleanEnv.STUDYHUB_ROOT;
+  delete cleanEnv.STUDYHUB_LIBRARY;
+  Object.assign(cleanEnv, env, {
+    STUDY_CLI_TRACE_REPO: await realpath(REPO_ROOT),
+    STUDY_CLI_TRACE_FILE: traceFile,
+  });
+  const child = spawn(process.execPath, ['--import', MODULE_TRACE_HOOK_URL, STUDY_CLI, ...args], {
+    cwd,
+    env: cleanEnv,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    windowsHide: true,
+  });
+  let stdout = '';
+  let stderr = '';
+  child.stdout.setEncoding('utf8');
+  child.stderr.setEncoding('utf8');
+  child.stdout.on('data', (chunk) => { stdout += chunk; });
+  child.stderr.on('data', (chunk) => { stderr += chunk; });
+  const exitCode = await new Promise((resolveExit, reject) => {
+    child.once('error', reject);
+    child.once('close', (code) => resolveExit(code));
+  });
+  const trace = JSON.parse(await readFile(traceFile, 'utf8'));
+  return { exitCode, stdout, stderr, files: trace.files, pkgs: trace.pkgs };
+}
 
 async function createSeededLibrary(root, courseName) {
   const service = new StudyService(root);
@@ -334,4 +413,106 @@ test('study-cli pack honors --include-mastered and --raw markdown against a real
   assert.match(rawMarkdown, /^# /);
   assert.ok(rawMarkdown.includes(`[${masteredId}]`), 'raw markdown must include mastered card anchor');
   assert.ok(rawMarkdown.includes(`[${newId}]`), 'raw markdown must include new card anchor');
+});
+
+test('study-cli keeps lightweight commands, refused calls, and non-pack actions decoupled from heavy runtime closures', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'study-cli-cold-closure-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+
+  const rootDir = join(dir, 'library');
+  const bomCwd = join(dir, 'bom-ws');
+  await Promise.all([
+    mkdir(rootDir, { recursive: true }),
+    mkdir(bomCwd, { recursive: true }),
+  ]);
+  await writeFile(join(bomCwd, '.dsh-study-binding.json'), `\ufeff${JSON.stringify({ root: rootDir })}`, 'utf8');
+
+  const [helpRun, rootRun, bomRootRun, refreshRun, refusedRun, snapshotRun] = await Promise.all([
+    runCliTraced(['--help'], { cwd: dir, traceFile: join(dir, 'trace-help.json') }),
+    runCliTraced(['root', '--root', rootDir], { cwd: dir, traceFile: join(dir, 'trace-root.json') }),
+    runCliTraced(['root', '--cwd', bomCwd], { cwd: dir, traceFile: join(dir, 'trace-bom-root.json') }),
+    runCliTraced(['refresh', '--root', rootDir], { cwd: dir, traceFile: join(dir, 'trace-refresh.json') }),
+    runCliTraced(['call', 'marker.install.start', '--root', rootDir], { cwd: dir, traceFile: join(dir, 'trace-refused.json') }),
+    runCliTraced(['call', 'snapshot', '--root', rootDir], { cwd: dir, traceFile: join(dir, 'trace-snapshot.json') }),
+  ]);
+
+  const assertExcluded = (run, label, forbiddenFiles, forbiddenPkgs) => {
+    for (const file of forbiddenFiles) {
+      assert.ok(!run.files.includes(file), `${label} must not load ${file} (loaded: ${run.files.join(', ')})`);
+    }
+    for (const pkg of forbiddenPkgs) {
+      assert.ok(!run.pkgs.includes(pkg), `${label} must not load package ${pkg} (loaded: ${run.pkgs.join(', ')})`);
+    }
+  };
+
+  assert.equal(helpRun.exitCode, 0);
+  assert.match(helpRun.stdout, /^Usage:/);
+  assert.ok(helpRun.files.length <= 10, `--help loaded ${helpRun.files.length} local files: ${helpRun.files.join(', ')}`);
+  assertExcluded(
+    helpRun,
+    '--help',
+    ['lib/service.js', 'lib/runtime.js', 'lib/store.js', 'lib/contexts/study/voice-handoff.js', 'lib/assistant-boundary.js', 'lib/util.js'],
+    ['proper-lockfile', 'jsonrepair'],
+  );
+
+  assert.equal(rootRun.exitCode, 0);
+  assert.equal(JSON.parse(rootRun.stdout).root, rootDir);
+  assert.ok(rootRun.files.length <= 10, `root loaded ${rootRun.files.length} local files: ${rootRun.files.join(', ')}`);
+  assertExcluded(
+    rootRun,
+    'root',
+    ['lib/service.js', 'lib/runtime.js', 'lib/store.js', 'lib/contexts/study/voice-handoff.js', 'lib/assistant-boundary.js', 'lib/util.js'],
+    ['proper-lockfile', 'jsonrepair'],
+  );
+
+  assert.equal(bomRootRun.exitCode, 0);
+  assert.equal(JSON.parse(bomRootRun.stdout).root, rootDir);
+  assert.ok(bomRootRun.files.includes('lib/util.js'), 'BOM binding resolution should lazy-load lib/util.js');
+  assertExcluded(
+    bomRootRun,
+    'root (BOM binding)',
+    ['lib/service.js', 'lib/runtime.js', 'lib/store.js', 'lib/contexts/study/voice-handoff.js', 'lib/assistant-boundary.js'],
+    ['proper-lockfile', 'jsonrepair'],
+  );
+
+  assert.equal(refreshRun.exitCode, 0);
+  const refreshOut = JSON.parse(refreshRun.stdout);
+  assert.equal(refreshOut.ok, true);
+  assert.equal(refreshOut.notified, true);
+  assert.equal(refreshOut.root, rootDir);
+  const signal = JSON.parse(await readFile(join(rootDir, SIGNAL_FILENAME), 'utf8'));
+  assert.equal(signal.source, 'study-cli');
+  assert.equal(signal.reason, 'explicit');
+  assert.ok(refreshRun.files.length <= 12, `refresh loaded ${refreshRun.files.length} local files: ${refreshRun.files.join(', ')}`);
+  assertExcluded(
+    refreshRun,
+    'refresh',
+    ['lib/service.js', 'lib/contexts/study/voice-handoff.js', 'lib/assistant-boundary.js'],
+    ['proper-lockfile', 'jsonrepair'],
+  );
+
+  assert.equal(refusedRun.exitCode, 1);
+  assert.match(refusedRun.stderr, /marker\.install\.start is not available to the assistant/);
+  assert.ok(refusedRun.files.length <= 12, `refused call loaded ${refusedRun.files.length} local files: ${refusedRun.files.join(', ')}`);
+  assertExcluded(
+    refusedRun,
+    'refused call',
+    ['lib/service.js', 'lib/store.js', 'lib/contexts/study/voice-handoff.js'],
+    ['proper-lockfile', 'jsonrepair'],
+  );
+
+  assert.equal(snapshotRun.exitCode, 0);
+  const snap = JSON.parse(snapshotRun.stdout);
+  assert.ok(snap && typeof snap === 'object' && Array.isArray(snap.courses));
+  assertExcluded(snapshotRun, 'call snapshot', ['lib/contexts/study/voice-handoff.js'], []);
+});
+
+test('voice-handoff re-exports the exact shared constants used by study-cli usage', () => {
+  for (const name of ['VOICE_PACK_MODES', 'VOICE_PACK_BANTER', 'VOICE_PACK_DEFAULT_LIMIT', 'VOICE_PACK_MAX_LIMIT', 'REVIEW_BATCH_MAX']) {
+    assert.ok(Object.is(voiceHandoff[name], voiceHandoffConstants[name]), `${name} must be identical across voice-handoff and voice-handoff-constants`);
+  }
+  const helpText = usage();
+  assert.ok(helpText.includes(`--only ${voiceHandoff.VOICE_PACK_MODES.join('|')}`));
+  assert.ok(helpText.includes(`--banter ${voiceHandoff.VOICE_PACK_BANTER.join('|')}`));
+  assert.ok(helpText.includes(`--limit <1-${voiceHandoff.VOICE_PACK_MAX_LIMIT}>`));
 });
