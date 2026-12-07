@@ -143,7 +143,7 @@ async function readStoredConfig(configPath, { strictIo = false } = {}) {
 
 async function resolveLibraryCandidate({ candidate, source, defaultRoot, fallbackRoot, configPath }) {
   if (isInsidePath(configPath, candidate)) {
-    return { ok: false, reason: '学习库目录不能包含配置文件所在目录' };
+    return { ok: false, reasonCode: 'contains-config-dir', reason: '学习库目录不能包含配置文件所在目录' };
   }
   try {
     const pickedRoot = await verifyWritableDirectory(candidate);
@@ -151,7 +151,7 @@ async function resolveLibraryCandidate({ candidate, source, defaultRoot, fallbac
     const root = held === pickedRoot ? pickedRoot : await verifyWritableDirectory(held);
     return { ok: true, root, pickedRoot, rootSource: source, defaultRoot, problem: null };
   } catch (error) {
-    return { ok: false, reason: error?.message || '目录不可写', fallbackRoot };
+    return { ok: false, reasonCode: 'not-writable', reason: error?.message || '目录不可写', fallbackRoot };
   }
 }
 
@@ -173,10 +173,17 @@ async function resolveLibraryRoot({ config, env, defaultRoot, fallbackRoot, conf
       candidate: item.path, source: item.source, defaultRoot, fallbackRoot, configPath,
     });
     if (checked.ok) {
-      const problem = firstProblem ? { ...firstProblem, message: formatProblemMessage(firstProblem, checked.root) } : null;
+      const problem = firstProblem
+        ? { ...firstProblem, fallbackRoot: checked.root, message: formatProblemMessage(firstProblem, checked.root) }
+        : null;
       return { root: checked.root, pickedRoot: checked.pickedRoot, rootSource: checked.rootSource, defaultRoot, problem };
     }
-    firstProblem ||= { root: item.path, source: item.source, reason: checked.reason };
+    firstProblem ||= {
+      root: item.path,
+      source: item.source,
+      reasonCode: checked.reasonCode,
+      reason: checked.reason,
+    };
   }
   throw new Error('无法创建或写入默认学习库目录');
 }
@@ -279,11 +286,11 @@ export function createConfigStore({
         return '';
       }
       if (!isAbsolute(expanded)) {
-        throw Object.assign(new Error('请选择绝对路径的学习库目录'), { code: 'invalid-library-root' });
+        throw Object.assign(new Error('请选择绝对路径的学习库目录'), { code: 'invalid-library-root', details: { reasonCode: 'relative-path' } });
       }
       const target = resolve(expanded);
       if (isInsidePath(configPath, target)) {
-        throw Object.assign(new Error('学习库目录不能包含配置文件目录'), { code: 'invalid-library-root' });
+        throw Object.assign(new Error('学习库目录不能包含配置文件目录'), { code: 'invalid-library-root', details: { reasonCode: 'contains-config-dir' } });
       }
       await verifyWritableDirectory(target);
       await atomicWriteJson(configPath, { ...current, libraryRoot: target, libraryPlaceConfirmed: true });

@@ -4,6 +4,7 @@ import { useSyncExternalStore } from 'react';
 import { ENGLISH_SOURCES as BUNDLED_SOURCES } from './english-catalogue.js';
 import { installEnglishAppMessages, localizeAppMessage } from '../lib/application-messages.js';
 import { failureText } from './failure.js';
+import { registerUiTranslator } from './transport-error.js';
 
 /** Merge catalogues in order. The first translation of a key wins; a second,
  * different translation of the same source text is reported as a conflict. */
@@ -94,6 +95,7 @@ export function ui(value) {
   const clean = value.replace(/\s+/g,' ').trim();
   return Object.hasOwn(dict, clean) ? `${value.match(/^\s*/)[0]}${dict[clean]}${value.match(/\s*$/)[0]}` : value;
 }
+registerUiTranslator(ui);
 export const uiLabels = labels => new Proxy(labels, { get: (target, key) => ui(target[key]) });
 /** Application diagnostics only; unknown provider details are kept verbatim. */
 export const uiMessage = value => localizeAppMessage(ui(value), language);

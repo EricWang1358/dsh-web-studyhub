@@ -1,4 +1,5 @@
 // @ts-check
+import { createPayloadTooLargeError } from "./transport-error.js";
 /** Match DSH's Fetch RPC carrier, with only 404/405 allowing legacy fallback. */
 const ROUTES = {
   native: ["/api", "study-workspace/call"],
@@ -8,10 +9,6 @@ const missingRoute = (e) => /HTTP (404|405)\b/.test(e?.message || "");
 // DSH 0.2.1 answers 403 on plugin routes to every browser that is not the owner's (remote access; @deepseek-ai/dsh-client-connection lib/index.js:829-831).
 const ownerOnly = (e) => /HTTP 403\b/.test(e?.message || "");
 const payloadTooLarge = (e) => /HTTP 413\b|\bToo large\b|Request body too large/i.test(e?.message || "");
-const payloadTooLargeError = (cause) => Object.assign(new Error("请求体超过单次传输上限，请刷新页面后重试（备份文件会自动分片上传）。"), {
-  code: "payload-too-large",
-  cause,
-});
 const ownerOnlyError = (cause) => Object.assign(new Error("StudyHub 只对这台电脑上的 DSH 主人开放；通过远程访问打开的浏览器不能使用它。StudyHub is only available to the owner of this DSH, not to remote-access browsers."), {
   code: "STUDY_OWNER_ONLY",
   cause,
@@ -40,7 +37,7 @@ export function createStudyCall(connection, sessionId) {
       result = await send(route);
     } catch (e) {
       if (ownerOnly(e)) throw ownerOnlyError(e);
-      if (payloadTooLarge(e)) throw payloadTooLargeError(e);
+      if (payloadTooLarge(e)) throw createPayloadTooLargeError(e);
       if (!missingRoute(e)) throw e;
       const other = route === "native" ? "legacy" : "native";
       try {
@@ -49,6 +46,7 @@ export function createStudyCall(connection, sessionId) {
       } catch (fallback) {
         route = "native";
         if (ownerOnly(fallback)) throw ownerOnlyError(fallback);
+        if (payloadTooLarge(fallback)) throw createPayloadTooLargeError(fallback);
         if (!missingRoute(fallback)) throw fallback;
         throw Object.assign(new Error("StudyHub 还没有启动好（DSH 可能刚重启）。等几秒再点一次。"), {
           code: "STUDY_UNAVAILABLE",

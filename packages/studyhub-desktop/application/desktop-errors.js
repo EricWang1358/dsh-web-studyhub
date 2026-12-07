@@ -25,10 +25,25 @@ const DESKTOP_ERROR_EN = Object.freeze({
   'invalid-prewarm': 'Invalid pre-warm setting',
   'model-url-invalid': 'Invalid base URL; please provide a full http:// or https:// URL',
   'model-key-invalid': 'Invalid API key format; spaces and control characters are not allowed',
+  'invalid-library-root': 'Invalid library folder: choose an absolute path that does not contain the configuration folder',
+  'link-refused': 'Only valid http:// or https:// links can be opened',
 });
+
+function resolveInvalidLibraryRootEn(error) {
+  const reasonCode = error?.details?.reasonCode;
+  const raw = typeof error?.message === 'string' ? error.message : '';
+  if (reasonCode === 'contains-config-dir' || /配置文件/.test(raw)) {
+    return 'The library folder cannot contain the configuration folder';
+  }
+  if (reasonCode === 'relative-path' || /绝对路径/.test(raw)) {
+    return 'Choose an absolute path for the library folder';
+  }
+  return DESKTOP_ERROR_EN['invalid-library-root'];
+}
 
 function resolveCallErrorMessage(error, code, language) {
   if (language === 'en') {
+    if (code === 'invalid-library-root') return resolveInvalidLibraryRootEn(error);
     if (Object.hasOwn(DESKTOP_ERROR_EN, code)) return DESKTOP_ERROR_EN[code];
     if (Object.hasOwn(RETRIEVAL_ERROR_MESSAGES, code)) return formatRetrievalError(code, 'en');
   } else if (Object.hasOwn(DESKTOP_ERROR_ZH, code)) {

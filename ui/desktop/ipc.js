@@ -1,4 +1,5 @@
 import { registerHostConcurrencyCap } from '../../lib/generation-settings.js';
+import { createPayloadTooLargeError } from '../transport-error.js';
 export { createDesktopEventSubscription, parseSseFrames } from './events.js';
 
 /* Tauri v2 IPC + HTTP RPC bridge for StudyHub Desktop.
@@ -132,18 +133,20 @@ const DEFAULT_RPC_TIMEOUT_MS = 200_000;
 const ACTION_RPC_TIMEOUT_MS = Object.freeze({
   'retrieval.extension.install': 0,
 });
-const PAYLOAD_TOO_LARGE_MSG = '请求体超过单次传输上限，请刷新页面后重试（备份文件会自动分片上传）。';
 
 function decodeSidecarResponse(response, envelope) {
   if (!envelope || typeof envelope !== 'object') {
-    if (response.status === 413) return { error: Object.assign(new Error(PAYLOAD_TOO_LARGE_MSG), { code: 'payload-too-large' }) };
+    if (response.status === 413) return { error: createPayloadTooLargeError() };
     return { error: new Error(`StudyHub sidecar returned HTTP ${response.status}`) };
   }
   if (!envelope.ok) {
-    const rawMessage = envelope.code === 'payload-too-large' || response.status === 413
-      ? PAYLOAD_TOO_LARGE_MSG
-      : (envelope.error || 'StudyHub request failed');
-    const error = new Error(rawMessage);
+    if (envelope.code === 'payload-too-large' || response.status === 413) {
+      const error = createPayloadTooLargeError();
+      if (envelope.code) error.code = envelope.code;
+      if (envelope.details !== undefined) error.details = envelope.details;
+      return { error };
+    }
+    const error = new Error(envelope.error || 'StudyHub request failed');
     if (envelope.code) error.code = envelope.code;
     if (envelope.details !== undefined) error.details = envelope.details;
     return { error };
