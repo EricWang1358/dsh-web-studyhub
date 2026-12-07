@@ -9,14 +9,10 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { StudyService } from '../lib/service.js';
-import { assistantRefusal, checkAssistantBoundary, scopeAssistantArgs } from '../lib/assistant-boundary.js';
-import { VOICE_PACK_BANTER, VOICE_PACK_MAX_LIMIT, VOICE_PACK_MODES } from '../lib/contexts/study/voice-handoff.js';
-import { writeRefreshSignal } from '../lib/runtime/library-watch.js';
+import { VOICE_PACK_BANTER, VOICE_PACK_MAX_LIMIT, VOICE_PACK_MODES } from '../lib/contexts/study/voice-handoff-constants.js';
 import { expandHomePath } from '../lib/runtime/dsh-home.js';
 import { formatRuntimeError, installProcessErrorGuards } from '../lib/runtime/process-errors.js';
 import { libraryHeldBy, workspaceLibrary } from '../lib/runtime/workspace-library.js';
-import { parseStoredJson } from '../lib/util.js';
 
 const BINDING_FILE = '.dsh-study-binding.json';
 
@@ -129,6 +125,7 @@ export async function resolveLibraryRoot({ root, cwd, env = process.env, getHome
   const bindingPath = join(baseCwd, BINDING_FILE);
   try {
     const raw = await readFile(bindingPath, 'utf8');
+    const { parseStoredJson } = await import('../lib/util.js');
     let parsed;
     try {
       parsed = parseStoredJson(raw);
@@ -260,24 +257,28 @@ async function main() {
     return;
   }
   if (command === 'refresh') {
+    const { writeRefreshSignal } = await import('../lib/runtime/library-watch.js');
     const result = await writeRefreshSignal(root, { source: 'study-cli', reason: 'explicit' });
     console.log(JSON.stringify(result, null, 2));
     return;
   }
 
+  if (command !== 'pack' && command !== 'call') {
+    throw Object.assign(new Error(`Unknown command: ${command}\n\n${usage()}`), { raw: true });
+  }
+
+  const { assistantRefusal, checkAssistantBoundary, scopeAssistantArgs } = await import('../lib/assistant-boundary.js');
   let action;
   let payload;
   if (command === 'pack') {
     action = 'study.voicePack';
     payload = packPayloadFromFlags(flags);
-  } else if (command === 'call') {
+  } else {
     action = positionals[1];
     if (!action) throw new Error('Missing <action> name');
     const actionRefusal = assistantRefusal(action);
     if (actionRefusal) throw new Error(actionRefusal);
     payload = await readPayload(positionals[2], flags);
-  } else {
-    throw Object.assign(new Error(`Unknown command: ${command}\n\n${usage()}`), { raw: true });
   }
 
   // The voice study pack says how the recap gets back, which differs on the desktop (no main chat): the shipped CLI asks for that one.
@@ -288,6 +289,7 @@ async function main() {
   const scopedPayload = await scopeAssistantArgs(action, payload, { cwd: baseCwd, startFolder: baseCwd });
 
   const language = flags.lang === 'en' ? 'en' : 'zh';
+  const { StudyService } = await import('../lib/service.js');
   const service = new StudyService(root, { language });
   activeService = service;
   disposingActive = false;
