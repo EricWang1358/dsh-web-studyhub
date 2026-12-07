@@ -133,6 +133,7 @@ export const createRequire = () => unavailable, watch = unavailable;
 export const WorkerMessageHandler = {};
 export const readFileSync = p => String(p).includes('package.json') ? '{"version":"4.11.0"}' : unavailable();
 export const existsSync = () => false;
+export const lstatSync = unavailable, statSync = unavailable, mkdirSync = unavailable, writeFileSync = unavailable;
 export const realpathSync = p => String(p);
 export const constants = { F_OK: 0, R_OK: 4, W_OK: 2, X_OK: 1 };
 export const crc32 = unavailable, inflateRawSync = unavailable, gunzipSync = unavailable;
@@ -166,7 +167,8 @@ export const isAbsolute = p => p.startsWith('/') || /^[A-Z]:/i.test(p);
 export const relative = (a,b) => b;
 export const resolve = (...parts) => parts.filter(Boolean).join('/').replace(/\/+/g, '/');
 export const sep = '/';
-export const win32 = { basename };
+export const posix = { join, basename, dirname, extname, isAbsolute, relative, resolve, sep: '/' };
+export const win32 = { join, basename, dirname, extname, isAbsolute, relative, resolve, sep: '\\' };
 export const fileURLToPath = input => {
   if (input instanceof URL) return decodeURIComponent(input.pathname);
   const raw = String(input ?? '');
@@ -180,4 +182,4 @@ export const pathToFileURL = p => {
   const normalized = raw.startsWith('/') ? raw : `/${raw}`;
   return new URL(`file://${normalized.split('/').map(encodeURIComponent).join('/')}`);
 };
-export default { join, basename, dirname, extname, isAbsolute, relative, resolve, sep, win32, fileURLToPath, pathToFileURL, request: unavailable };
+export default { join, basename, dirname, extname, isAbsolute, relative, resolve, sep, posix, win32, fileURLToPath, pathToFileURL, request: unavailable };
