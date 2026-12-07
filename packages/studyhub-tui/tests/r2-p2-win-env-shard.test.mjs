@@ -4,7 +4,8 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
-import { readdir, readFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join, posix } from 'node:path';
 import { describe, test } from 'node:test';
 import { tsImport } from 'tsx/esm/api';
@@ -25,11 +26,11 @@ const [{ cleanPathInput }, { truncatePathMiddle }] = await Promise.all([
   tsImport('../src/views/settings/WorkspaceTab.tsx', import.meta.url),
 ]);
 
-function runRunner(args) {
+function runRunner(args, envOverrides = {}) {
   return new Promise((resolvePromise, rejectPromise) => {
     const child = spawn(process.execPath, [runnerScript, ...args], {
       cwd: pkgRoot,
-      env: sanitizedTestEnv(),
+      env: sanitizedTestEnv(envOverrides),
       stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,
     });
@@ -105,6 +106,67 @@ describe('P2 #9: LPT --shard partitioning in scripts/run-tests.mjs', () => {
       assert.equal(res.code, 2, `${bad} must exit 2`);
       assert.match(res.stderr, /--shard needs index\/count/);
       assert.deepEqual(res.files, []);
+    }
+  });
+
+  test('3) --list drains piped stdout without trailing truncation across repeated runs and >64 KiB output', async () => {
+    const expectedFiles = (await readdir(testsDir))
+      .filter((name) => name.endsWith('.test.mjs'))
+      .sort()
+      .map((name) => `tests/${name}`);
+
+    // Real TUI tests/ directory: 5 consecutive piped --list invocations must return every file cleanly.
+    for (let runIdx = 0; runIdx < 5; runIdx += 1) {
+      const res = await runRunner(['--list']);
+      assert.equal(res.code, 0, `run ${runIdx + 1} failed: ${res.stderr}`);
+      assert.equal(res.stderr, '', `run ${runIdx + 1} wrote unexpected stderr: ${res.stderr}`);
+      assert.deepEqual(
+        [...res.files].sort(),
+        expectedFiles,
+        `run ${runIdx + 1} truncated piped --list output (${res.files.length}/${expectedFiles.length})`,
+      );
+    }
+
+    // Explicit files --list path (kept < 25 KiB argv so it stays well under Windows 32 KiB CreateProcess limit).
+    const explicitArgs = Array.from(
+      { length: 600 },
+      (_, i) => `tests/explicit-drain-${String(i).padStart(4, '0')}.test.mjs`,
+    );
+    const explicitRes = await runRunner(['--list', ...explicitArgs]);
+    assert.equal(explicitRes.code, 0, `explicit --list failed: ${explicitRes.stderr}`);
+    assert.equal(explicitRes.files.length, explicitArgs.length);
+    assert.deepEqual(explicitRes.files, explicitArgs);
+
+    // Discovered STUDYHUB_TESTS_DIR path exceeding the 64 KiB OS pipe buffer (~110 KiB stdout).
+    const tempDir = await mkdtemp(join(tmpdir(), 'studyhub-tui-list-drain-'));
+    try {
+      const totalFiles = 1200;
+      const expectedLarge = [];
+      for (let i = 0; i < totalFiles; i += 1) {
+        const name = `suite-stdout-drain-regression-${String(i).padStart(4, '0')}.test.mjs`;
+        expectedLarge.push(name);
+      }
+      // Write in bounded batches so we never hit EMFILE on constrained runners.
+      for (let start = 0; start < expectedLarge.length; start += 64) {
+        await Promise.all(
+          expectedLarge.slice(start, start + 64).map((name) => writeFile(join(tempDir, name), '', 'utf8')),
+        );
+      }
+
+      const largeRes = await runRunner(['--list'], { STUDYHUB_TESTS_DIR: tempDir });
+      assert.equal(largeRes.code, 0, `large --list failed: ${largeRes.stderr}`);
+      assert.ok(
+        Buffer.byteLength(largeRes.stdout, 'utf8') > 65_536,
+        `expected >64 KiB stdout to exercise pipe backpressure, got ${Buffer.byteLength(largeRes.stdout, 'utf8')} bytes`,
+      );
+      const actualNames = largeRes.files.map((p) => p.split(/[\\/]/).at(-1)).sort();
+      assert.deepEqual(
+        actualNames,
+        expectedLarge,
+        `large piped --list truncated output (${actualNames.length}/${expectedLarge.length})`,
+      );
+    } finally {
+      await rm(tempDir, { recursive: true, force: true });
     }
   });
 });
