@@ -25,7 +25,7 @@ export default function LiveCorrectionLine({ correction, total, polished, active
       <span><i className="live-dot polished" aria-hidden="true" />{ui('已润色')}</span>
       <span><i className="live-dot checked" aria-hidden="true" />{ui('已检查未改')}</span></span>
     {(error || canRetry) && <span className="live-correction-fix">
-      {error ? <span className="live-correction-error" role="status">{uiMessage(error)}</span>
+      {error ? <span className="live-correction-error" role="alert">{uiMessage(error)}</span>
         : paused && <span className="live-correction-error" role="status">{ui('润色已暂停，点「重试待校正内容」再继续。')}</span>}
       {canRetry && retry}
       {modelProblem && onSettings && <Button iconEnd="arrow-right" variant="link" size="sm" data-live-model-setting onClick={onSettings}>{ui('到音频设置换一个文字模型')}</Button>}</span>}

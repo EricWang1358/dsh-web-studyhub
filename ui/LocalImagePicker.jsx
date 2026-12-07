@@ -39,6 +39,6 @@ export default function LocalImagePicker({ onInsert, disabled = false }) {
     <Button size="sm" variant="quiet" icon="upload" busy={busy} disabled={disabled} aria-describedby={hintId}
       onClick={() => input.current?.click()}>{ui(busy ? '正在读取图片…' : '插入本地图片')}</Button>
     <p id={hintId} className="muted small">{ui('PNG、JPEG、WebP、GIF，每张不超过 2 MiB。图片将随学习库保存。')}</p>
-    {error && <InlineMessage>{ui(error)}</InlineMessage>}
+    {error && <InlineMessage tone="error">{ui(error)}</InlineMessage>}
   </div>;
 }

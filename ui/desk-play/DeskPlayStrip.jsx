@@ -185,7 +185,7 @@ export default function DeskPlayStrip({ data, onPracticeDeck, initialSlip = null
       </div>
 
       {drawError && (
-        <p className="desk-play__error" role="status">{drawError}</p>
+        <p className="desk-play__error" role="alert">{drawError}</p>
       )}
 
       {slip && (
