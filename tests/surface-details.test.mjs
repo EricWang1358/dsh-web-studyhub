@@ -105,6 +105,7 @@ test('the Select / Combobox popup tokens are the names that surface references (
 
 const OVERLAYS = 'ui/components/overlays.css';
 const COMPONENTS = 'ui/components/components.css';
+const SEGMENTED = 'ui/components/segmented.css';
 const shadowOf = (file, selector) => decls(file).find((d) => d.prop === 'box-shadow' && d.ctx.at(-1) === selector)?.value;
 
 test('popovers, tooltips, menus and the shared floating panels use --shadow-popover', () => {
@@ -206,11 +207,11 @@ test('menu items are concentric with their menu: item corner = menu corner - ins
 });
 
 test('the segmented control thumb and items are concentric with the track', () => {
-  const track = value(COMPONENTS, '.sh-seg', 'border-radius');
+  const track = value(SEGMENTED, '.sh-seg', 'border-radius');
   assert.equal(track, 'calc(var(--radius-sm) + var(--radius-xs))');
   const inner = 'calc(var(--radius-sm) + var(--radius-xs) - var(--space-1) - var(--hairline))';
-  assert.equal(value(COMPONENTS, '.sh-seg__thumb', 'border-radius'), inner);
-  assert.equal(value(COMPONENTS, '.sh-seg__item', 'border-radius'), inner);
+  assert.equal(value(SEGMENTED, '.sh-seg__thumb', 'border-radius'), inner);
+  assert.equal(value(SEGMENTED, '.sh-seg__item', 'border-radius'), inner);
 });
 
 test('this work never moves layout: the shared surfaces keep their padding and size declarations', () => {
