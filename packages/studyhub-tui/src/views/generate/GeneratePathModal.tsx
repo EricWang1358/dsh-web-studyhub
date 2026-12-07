@@ -17,6 +17,7 @@ import type { DocumentGroup } from '../sources/source-helpers.js';
 const MAX_STEP_PAGES = 20;
 const MIN_STEP_COUNT = 5;
 const MAX_STEP_COUNT = 20;
+const MAX_REFINED_STEP_COUNT = 30;
 
 export interface PathStep {
   id: string;
@@ -27,6 +28,7 @@ export interface PathStep {
   chars: number;
   pageScope: string;
   range: string;
+  sourceIds: string[];
   count: number;
   focus?: string;
   reason?: string;
@@ -35,6 +37,7 @@ export interface PathStep {
 export interface PathApplyPayload {
   pageScope: string;
   targetCount: number;
+  sourceIds: string[];
   focusNote?: string;
 }
 
@@ -72,9 +75,9 @@ interface PathSuggestResponse {
   unavailable?: PathSuggestUnavailable;
 }
 
-function clampCount(value: number): number {
+function clampCount(value: number, maxCount = MAX_STEP_COUNT): number {
   if (!Number.isFinite(value)) return MIN_STEP_COUNT;
-  return Math.min(MAX_STEP_COUNT, Math.max(MIN_STEP_COUNT, Math.round(value)));
+  return Math.min(maxCount, Math.max(MIN_STEP_COUNT, Math.round(value)));
 }
 
 function formatPageRanges(pageNumbers: readonly number[]): string {
@@ -154,6 +157,14 @@ export function buildLocalPathSteps(
       const pages = chunk.length;
       const chars = chunk.reduce((sum, p) => sum + Math.max(0, Number(p.chars) || 0), 0);
       const pageScope = formatPageRanges(chunk.map((p) => p.page));
+      const stepSourceIds: string[] = [];
+      const seenSourceIds = new Set<string>();
+      for (const p of chunk) {
+        if (p.sourceId && !seenSourceIds.has(p.sourceId)) {
+          seenSourceIds.add(p.sourceId);
+          stepSourceIds.push(p.sourceId);
+        }
+      }
       const docTitle = String(doc.title || doc.key || 'Untitled');
       const order = steps.length + 1;
       steps.push({
@@ -165,6 +176,7 @@ export function buildLocalPathSteps(
         chars,
         pageScope,
         range: pageScope,
+        sourceIds: stepSourceIds,
         count: suggestStepCount(pages, chars),
       });
     }
@@ -207,7 +219,7 @@ function formatPathUnavailable(
   }
 }
 
-function mergePathRefinement(current: readonly PathStep[], reply: PathSuggestResponse): PathStep[] {
+export function mergePathRefinement(current: readonly PathStep[], reply: PathSuggestResponse): PathStep[] {
   const byId = new Map(current.map((step) => [step.id, step]));
   const ordered: PathStep[] = [];
   const seen = new Set<string>();
@@ -232,10 +244,11 @@ function mergePathRefinement(current: readonly PathStep[], reply: PathSuggestRes
       const refinedReason = typeof ref?.reason === 'string' && ref.reason.trim() ? ref.reason.trim() : base.reason;
       const refinedCount =
         typeof ref?.count === 'number' && Number.isFinite(ref.count) && ref.count > 0
-          ? clampCount(ref.count)
+          ? clampCount(ref.count, MAX_REFINED_STEP_COUNT)
           : base.count;
       ordered.push({
         ...base,
+        sourceIds: [...base.sourceIds],
         title: refinedTitle,
         count: refinedCount,
         ...(refinedFocus ? { focus: refinedFocus } : {}),
@@ -245,7 +258,7 @@ function mergePathRefinement(current: readonly PathStep[], reply: PathSuggestRes
   }
 
   for (const base of current) {
-    if (!seen.has(base.id)) ordered.push(base);
+    if (!seen.has(base.id)) ordered.push({ ...base, sourceIds: [...base.sourceIds] });
   }
 
   return ordered.map((step, index) => ({ ...step, order: index + 1 }));
@@ -310,6 +323,7 @@ export const GeneratePathModal = memo(function GeneratePathModal({
     onApplyStep({
       pageScope: step.pageScope,
       targetCount: step.count,
+      sourceIds: [...step.sourceIds],
       ...(step.focus ? { focusNote: step.focus } : {}),
     });
   }, [cursor, onApplyStep, steps]);

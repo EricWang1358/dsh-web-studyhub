@@ -1,7 +1,6 @@
 import React, { Suspense, lazy, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Box, Text } from 'ink';
 import { useStableWindowSize } from '../../components/resize.js';
-import { KEY_LAYER_MODAL } from '../../input/dispatcher.js';
 import { KeyScope, useKeyScope } from '../../input/hooks.js';
 import type { KeyHint, ViewProps } from '../../types/contracts.js';
 import { t, useTuiStore } from '../../state/store.js';
@@ -20,7 +19,27 @@ import { currentCourse, listCourses, modelInfo } from '../../shell/data.js';
 import { useShellActions } from '../../shell/actions.js';
 import { displayWidth, truncateDisplay } from '../../render/cjk.js';
 import { errorMessage, tryAction } from '../../host/sample-actions.js';
-import { type DocumentGroup, groupSourcesFromSnapshot, formatLabel } from '../sources/source-helpers.js';
+import { groupSourcesFromSnapshot, formatLabel } from '../sources/source-helpers.js';
+import type { PathApplyPayload } from './GeneratePathModal.js';
+import { GenerateSuggestModal } from './GenerateSuggestModal.js';
+import {
+  type GenerateSuggestResult,
+  QUESTION_KINDS,
+  TARGET_COUNTS,
+  dedupeSourceIds,
+  filterMaterialGroups,
+  formatWeakTopicNames,
+  mergeFocusText,
+  resolveEffectiveSourceIds,
+  resolveTargetCountSelection,
+} from './generate-helpers.js';
+
+export {
+  formatWeakTopicNames,
+  filterMaterialGroups,
+  resolveEffectiveSourceIds,
+  resolveTargetCountSelection,
+} from './generate-helpers.js';
 
 const DraftEditor = lazy(() => import('./DraftEditor.js').then((m) => ({ default: m.DraftEditor })));
 const IngestModal = lazy(() => import('./IngestModal.js').then((m) => ({ default: m.IngestModal })));
@@ -30,186 +49,6 @@ type SubTab = 'new' | 'drafts';
 type GenOverlay = 'none' | 'scope' | 'focus' | 'ingest' | 'path' | 'suggest-confirm' | 'suggest-loading' | 'suggest-result';
 
 const GENERATE_CLAIMED_KEYS = ['c', 'k', 'n', 'p', 'f', 'S', 'W', 'P', 'a', 'g', 'i', '/'] as const;
-
-const SuggestResultHotkeys = memo(function SuggestResultHotkeys({
-  isActive,
-  onApply,
-}: {
-  isActive: boolean;
-  onApply: () => void;
-}) {
-  useKeyScope({
-    id: 'GenerateView:suggest-result',
-    active: isActive,
-    layer: KEY_LAYER_MODAL,
-    onKey: (input, key) => {
-      if (input === 'a' || input === 'A' || key.return) {
-        onApply();
-        return true;
-      }
-      return false;
-    },
-  });
-  return null;
-});
-
-interface SuggestUnavailable {
-  reason?: string;
-  message?: string;
-  sample?: string;
-}
-
-interface GenerateSuggestResult {
-  source?: 'model' | 'local';
-  focus?: string[];
-  coverage?: string;
-  difficulty?: string;
-  kind?: string;
-  count?: number;
-  why?: string;
-  basis?: { sources?: number; weakTopics?: number };
-  unavailable?: SuggestUnavailable;
-}
-
-const QUESTION_KINDS: ReadonlyArray<{ id: string; zh: string; en: string }> = [
-  { id: 'quiz', zh: '单选', en: 'Quiz' },
-  { id: 'multi', zh: '多选', en: 'Multi' },
-  { id: 'truefalse', zh: '判断', en: 'True/False' },
-  { id: 'cloze', zh: '填空', en: 'Cloze' },
-  { id: 'open', zh: '简答', en: 'Open' },
-  { id: 'flashcard', zh: '闪卡', en: 'Flashcard' },
-  { id: 'mixed', zh: '混合', en: 'Mixed' },
-];
-
-const TARGET_COUNTS = [5, 10, 15, 20] as const;
-
-function parsePageScope(scopeText: string): Set<number> | null {
-  const clean = scopeText.trim().toLowerCase();
-  if (!clean || clean === 'all' || clean === '*') return null;
-  const pages = new Set<number>();
-  for (const part of clean.split(/[,，\s]+/).filter(Boolean)) {
-    const range = part.match(/^(\d+)-(\d+)$/);
-    if (range) {
-      const a = Number.parseInt(range[1], 10);
-      const b = Number.parseInt(range[2], 10);
-      const lo = Math.min(a, b);
-      const hi = Math.min(Math.max(a, b), lo + 500);
-      for (let p = lo; p <= hi; p += 1) pages.add(p);
-    } else if (/^\d+$/.test(part)) {
-      pages.add(Number.parseInt(part, 10));
-    }
-  }
-  return pages.size > 0 ? pages : null;
-}
-
-export function formatWeakTopicNames(raw: unknown): string[] {
-  const list = Array.isArray(raw)
-    ? raw
-    : raw && typeof raw === 'object' && Array.isArray((raw as { topics?: unknown }).topics)
-      ? (raw as { topics: unknown[] }).topics
-      : [];
-  const out: string[] = [];
-  const seen = new Set<string>();
-  for (const item of list) {
-    let candidate = '';
-    if (typeof item === 'string') {
-      candidate = item.trim();
-    } else if (item && typeof item === 'object') {
-      const obj = item as { topic?: unknown; name?: unknown };
-      if (typeof obj.topic === 'string' && obj.topic.trim()) {
-        candidate = obj.topic.trim();
-      } else if (typeof obj.name === 'string' && obj.name.trim()) {
-        candidate = obj.name.trim();
-      }
-    }
-    if (!candidate || seen.has(candidate)) continue;
-    seen.add(candidate);
-    out.push(candidate);
-    if (out.length >= 8) break;
-  }
-  return out;
-}
-
-function mergeFocusText(current: string, items: readonly string[], lang: 'zh' | 'en'): string {
-  const sep = lang === 'en' ? '; ' : '；';
-  const existing = current
-    .split(/[；;\n]+/)
-    .map((s) => s.trim())
-    .filter(Boolean);
-  let next = current.trim();
-  for (const raw of items) {
-    const item = raw.trim();
-    if (!item || existing.includes(item)) continue;
-    existing.push(item);
-    next = next ? `${next.replace(/[；;]+$/, '')}${sep}${item}` : item;
-  }
-  return next;
-}
-
-function formatCoverageLabel(coverage: string | undefined, lang: 'zh' | 'en'): string {
-  if (coverage === 'lean') return t(lang, '精简', 'Lean');
-  if (coverage === 'standard') return t(lang, '标准', 'Standard');
-  if (coverage === 'full') return t(lang, '完整', 'Full');
-  return coverage ?? '';
-}
-
-function formatDifficultyLabel(difficulty: string | undefined, lang: 'zh' | 'en'): string {
-  if (difficulty === 'mixed') return t(lang, '混合难度', 'Mixed');
-  if (difficulty === 'foundation') return t(lang, '基础理解', 'Foundation');
-  if (difficulty === 'application') return t(lang, '应用迁移', 'Application');
-  if (difficulty === 'advanced') return t(lang, '深入辨析', 'Advanced');
-  return difficulty ?? '';
-}
-
-function formatUnavailableReason(unavailable: SuggestUnavailable | undefined, lang: 'zh' | 'en'): string | null {
-  if (!unavailable?.reason) return null;
-  switch (unavailable.reason) {
-    case 'no-signal':
-      return t(
-        lang,
-        '所选资料暂未提取到标题/目录且暂无薄弱知识点记录，请先确认资料内容或先做一轮练习。',
-        'No headings or weak topics found for the selected materials yet.',
-      );
-    case 'no-model':
-      return t(
-        lang,
-        '当前未配置可用模型，已为你展示基于本地目录与薄弱点的参考建议。',
-        'No AI model configured; showing local suggestions from outlines and weak topics.',
-      );
-    case 'nothing-usable':
-      return t(
-        lang,
-        '模型返回内容未能解析，已回退为基于本地目录与薄弱点的建议。',
-        'Model output could not be parsed; falling back to local suggestions.',
-      );
-    case 'failed':
-      return t(
-        lang,
-        `AI 建议调用失败${unavailable.message ? ` (${unavailable.message})` : ''}，已回退为本地建议。`,
-        `AI suggestion call failed${unavailable.message ? ` (${unavailable.message})` : ''}; falling back to local suggestions.`,
-      );
-    default:
-      return t(
-        lang,
-        `AI 建议暂不可用 (${unavailable.reason})，已展示本地可用建议。`,
-        `AI suggestion unavailable (${unavailable.reason}); showing local suggestions.`,
-      );
-  }
-}
-
-export function filterMaterialGroups(
-  docs: readonly DocumentGroup[],
-  query: string,
-): readonly DocumentGroup[] {
-  const q = query.trim().toLowerCase();
-  if (!q) return docs;
-  return docs.filter((doc) => {
-    const hay = [doc.title, ...doc.courses, doc.folder ?? '', doc.format, formatLabel(doc.format)]
-      .join(' ')
-      .toLowerCase();
-    return hay.includes(q);
-  });
-}
 
 export const GenerateView: React.FC<ViewProps> = memo(function GenerateView({
   host,
@@ -254,9 +93,11 @@ export const GenerateView: React.FC<ViewProps> = memo(function GenerateView({
   const [selectedSourceIds, setSelectedSourceIds] = useState<Set<string>>(
     () => new Set(navContext.sourceIds ?? []),
   );
+  const [stepSourceIds, setStepSourceIds] = useState<string[] | null>(null);
   const [pageScope, setPageScope] = useState('all');
   const [kindIndex, setKindIndex] = useState(0);
   const [countIndex, setCountIndex] = useState(1); // default 10
+  const [customCount, setCustomCount] = useState<number | null>(null);
   const [focusText, setFocusText] = useState('');
   const [sourceCursor, setSourceCursor] = useState(0);
   const [filterQuery, setFilterQuery] = useState('');
@@ -299,12 +140,32 @@ export const GenerateView: React.FC<ViewProps> = memo(function GenerateView({
   useEffect(() => {
     if (navContext.sourceIds && navContext.sourceIds.length > 0) {
       setSelectedSourceIds(new Set(navContext.sourceIds));
+      setStepSourceIds(null);
       setTab('new');
     }
     if (navContext.course !== undefined && navContext.course !== null) {
       setCourseName(navContext.course);
+      setStepSourceIds(null);
+      setCustomCount(null);
     }
   }, [navContext.sourceIds, navContext.course]);
+
+  // Clear path-step overrides when activeCourse changes globally
+  const snapshotCourse = currentCourse(snapshot) || '';
+  const prevSnapshotCourseRef = useRef<string | null>(snapshot ? snapshotCourse : null);
+  useEffect(() => {
+    if (!snapshot) return;
+    if (prevSnapshotCourseRef.current === null) {
+      prevSnapshotCourseRef.current = snapshotCourse;
+      return;
+    }
+    if (prevSnapshotCourseRef.current !== snapshotCourse) {
+      prevSnapshotCourseRef.current = snapshotCourse;
+      setCourseName(snapshotCourse);
+      setStepSourceIds(null);
+      setCustomCount(null);
+    }
+  }, [snapshot, snapshotCourse]);
 
   const baseDocs = useMemo(() => {
     if (!courseName) return allDocs;
@@ -325,25 +186,14 @@ export const GenerateView: React.FC<ViewProps> = memo(function GenerateView({
     });
   }, [filteredDocs.length]);
 
-  // Resolve final sourceIds with page scope applied
-  const effectiveSourceIds = useMemo(() => {
-    const scopeSet = parsePageScope(pageScope);
-    if (!scopeSet) return [...selectedSourceIds];
-    const out: string[] = [];
-    for (const doc of allDocs) {
-      const hasDocSelected = doc.sourceIds.some((id) => selectedSourceIds.has(id));
-      if (!hasDocSelected) continue;
-      for (const p of doc.pages) {
-        if (selectedSourceIds.has(p.sourceId) && scopeSet.has(p.page)) {
-          out.push(p.sourceId);
-        }
-      }
-    }
-    return out.length > 0 ? out : [...selectedSourceIds];
-  }, [allDocs, pageScope, selectedSourceIds]);
+  // Resolve final sourceIds with step-level isolation or page scope applied
+  const effectiveSourceIds = useMemo(
+    () => resolveEffectiveSourceIds(allDocs, selectedSourceIds, pageScope, stepSourceIds),
+    [allDocs, pageScope, selectedSourceIds, stepSourceIds],
+  );
 
   const selectedKind = QUESTION_KINDS[kindIndex] ?? QUESTION_KINDS[0];
-  const targetCount = TARGET_COUNTS[countIndex] ?? 10;
+  const targetCount = customCount ?? TARGET_COUNTS[countIndex] ?? 10;
 
   // Live cost/token estimate (debounced)
   const [estimate, setEstimate] = useState<{
@@ -566,32 +416,38 @@ export const GenerateView: React.FC<ViewProps> = memo(function GenerateView({
   useInputCapture(isActive && tab === 'new' && overlay === 'none' && filterEditing);
 
   const handleApplyPathStep = useCallback(
-    ({ pageScope: nextScope, targetCount: nextCount, focusNote }: { pageScope: string; targetCount: number; focusNote?: string }) => {
+    ({ pageScope: nextScope, targetCount: nextCount, sourceIds: nextStepSourceIds, focusNote }: PathApplyPayload) => {
       setPageScope(nextScope);
-      let bestIdx = 0;
-      let bestDiff = Math.abs(TARGET_COUNTS[0] - nextCount);
-      for (let i = 1; i < TARGET_COUNTS.length; i += 1) {
-        const diff = Math.abs(TARGET_COUNTS[i] - nextCount);
-        if (diff < bestDiff) {
-          bestDiff = diff;
-          bestIdx = i;
-        }
+      const cleanStepIds = dedupeSourceIds(nextStepSourceIds);
+      setStepSourceIds(cleanStepIds.length > 0 ? cleanStepIds : null);
+      if (cleanStepIds.length > 0) {
+        setSelectedSourceIds((prev) => {
+          if (cleanStepIds.every((id) => prev.has(id))) return prev;
+          const next = new Set(prev);
+          for (const id of cleanStepIds) next.add(id);
+          return next;
+        });
       }
-      setCountIndex(bestIdx);
+      const resolvedCount = resolveTargetCountSelection(nextCount);
+      if (resolvedCount) {
+        setCountIndex(resolvedCount.countIndex);
+        setCustomCount(resolvedCount.customCount);
+      }
       if (focusNote && focusNote.trim()) {
         setFocusText((prev) => mergeFocusText(prev, [focusNote.trim()], lang));
       }
       setOverlay('none');
+      const appliedCount = resolvedCount ? resolvedCount.effectiveCount : targetCount;
       notify(
         t(
           lang,
-          `已应用分步范围 p.${nextScope}（${TARGET_COUNTS[bestIdx]} 题）`,
-          `Applied path step p.${nextScope} (${TARGET_COUNTS[bestIdx]} questions)`,
+          `已应用分步范围 p.${nextScope}（${appliedCount} 题）`,
+          `Applied path step p.${nextScope} (${appliedCount} questions)`,
         ),
         'success',
       );
     },
-    [lang, notify],
+    [lang, notify, targetCount],
   );
 
   const wizardHints: KeyHint[] = useMemo(
@@ -687,6 +543,8 @@ export const GenerateView: React.FC<ViewProps> = memo(function GenerateView({
         const names = ['', ...courses.map((c) => c.key)];
         const idx = names.indexOf(courseName);
         setCourseName(names[(idx + 1) % names.length]);
+        setStepSourceIds(null);
+        setCustomCount(null);
         return true;
       }
       if (input === 'k') {
@@ -694,6 +552,7 @@ export const GenerateView: React.FC<ViewProps> = memo(function GenerateView({
         return true;
       }
       if (input === 'n') {
+        setCustomCount(null);
         setCountIndex((i) => (i + 1) % TARGET_COUNTS.length);
         return true;
       }
@@ -708,6 +567,7 @@ export const GenerateView: React.FC<ViewProps> = memo(function GenerateView({
       if (input === 'a') {
         const visibleIds = filteredDocs.flatMap((d) => d.sourceIds);
         if (visibleIds.length === 0) return true;
+        setStepSourceIds(null);
         setSelectedSourceIds((prev) => {
           const allVisibleSelected = visibleIds.every((id) => prev.has(id));
           const next = new Set(prev);
@@ -723,6 +583,7 @@ export const GenerateView: React.FC<ViewProps> = memo(function GenerateView({
       if (input === ' ') {
         const doc = filteredDocs[sourceCursor];
         if (doc) {
+          setStepSourceIds(null);
           setSelectedSourceIds((prev) => {
             const next = new Set(prev);
             const allPicked = doc.sourceIds.every((id) => next.has(id));
@@ -965,6 +826,11 @@ export const GenerateView: React.FC<ViewProps> = memo(function GenerateView({
                     <Text color={theme.text} bold>
                       {pageScope}
                     </Text>
+                    {stepSourceIds !== null ? (
+                      <Text color={theme.accent}>
+                        {` (${t(lang, `路径 ${effectiveSourceIds.length}p`, `step ${effectiveSourceIds.length}p`)})`}
+                      </Text>
+                    ) : null}
                   </Text>
 
                   <Box flexDirection="row" flexWrap="wrap" marginTop={1}>
@@ -981,11 +847,20 @@ export const GenerateView: React.FC<ViewProps> = memo(function GenerateView({
                       <Box key={cnt} marginRight={1}>
                         <Badge
                           label={cnt}
-                          tone={cnt === targetCount ? 'accent' : 'muted'}
-                          variant={cnt === targetCount ? 'solid' : 'outline'}
+                          tone={customCount === null && cnt === targetCount ? 'accent' : 'muted'}
+                          variant={customCount === null && cnt === targetCount ? 'solid' : 'outline'}
                         />
                       </Box>
                     ))}
+                    {customCount !== null ? (
+                      <Box marginRight={1}>
+                        <Badge
+                          label={t(lang, `${customCount} (步骤)`, `${customCount} (step)`)}
+                          tone="accent"
+                          variant="solid"
+                        />
+                      </Box>
+                    ) : null}
                   </Box>
 
                   <Box marginTop={1} flexDirection="column">
@@ -1051,8 +926,14 @@ export const GenerateView: React.FC<ViewProps> = memo(function GenerateView({
             <Box marginTop={1}>
               <TextInput
                 value={pageScope}
-                onChange={setPageScope}
-                onSubmit={() => setOverlay('none')}
+                onChange={(val) => {
+                  setPageScope(val);
+                  setStepSourceIds(null);
+                }}
+                onSubmit={() => {
+                  setStepSourceIds(null);
+                  setOverlay('none');
+                }}
                 onCancel={() => setOverlay('none')}
                 width={modalContentWidth(56) - 4}
                 isActive={isActive}
@@ -1162,110 +1043,16 @@ export const GenerateView: React.FC<ViewProps> = memo(function GenerateView({
         </KeyScope>
       ) : null}
 
-      {overlay === 'suggest-result' && suggestResult
-        ? (() => {
-            const modalW = Math.min(70, Math.max(44, columns - 4));
-            const innerW = modalContentWidth(modalW);
-            const focusItems = Array.isArray(suggestResult.focus)
-              ? suggestResult.focus.filter((item) => typeof item === 'string' && item.trim())
-              : [];
-            const kindMatch = suggestResult.kind ? QUESTION_KINDS.find((k) => k.id === suggestResult.kind) : undefined;
-            const kindText = kindMatch ? (lang === 'en' ? kindMatch.en : kindMatch.zh) : suggestResult.kind || '';
-            const recParts = [
-              suggestResult.coverage
-                ? `${t(lang, '覆盖', 'Coverage')}: ${formatCoverageLabel(suggestResult.coverage, lang)}`
-                : '',
-              suggestResult.difficulty
-                ? `${t(lang, '难度', 'Difficulty')}: ${formatDifficultyLabel(suggestResult.difficulty, lang)}`
-                : '',
-              kindText ? `${t(lang, '题型', 'Kind')}: ${kindText}` : '',
-            ].filter(Boolean);
-            const sepDot = asciiMode ? ' | ' : ' · ';
-            const unavailableMsg = formatUnavailableReason(suggestResult.unavailable, lang);
-            const isModel = suggestResult.source === 'model';
-            const canApply = focusItems.length > 0 || Boolean(kindMatch);
-            const bullet = asciiMode ? '- ' : '• ';
-
-            return (
-              <KeyScope id="generate:suggest-result" opaque>
-                <SuggestResultHotkeys isActive={isActive && !shellOverlay} onApply={handleApplySuggest} />
-                <Modal
-                  title={t(lang, 'AI 出题重点建议', 'AI Focus Suggestion')}
-                  subtitle={isModel ? t(lang, 'AI 推荐', 'AI') : t(lang, '本地回退', 'Local')}
-                  icon={asciiMode ? '*' : '✦'}
-                  tone={isModel ? 'primary' : 'warning'}
-                  width={modalW}
-                  isActive={isActive && overlay === 'suggest-result'}
-                  onClose={() => setOverlay('none')}
-                  hints={
-                    canApply
-                      ? [
-                          { key: 'a', label: t(lang, '应用到出题设置', 'Apply to Form') },
-                          { key: 'Esc', label: t(lang, '关闭', 'Close') },
-                        ]
-                      : [{ key: 'Esc', label: t(lang, '关闭', 'Close') }]
-                  }
-                >
-                  <Box flexDirection="column" width={innerW}>
-                    <Box flexDirection="row" alignItems="center">
-                      <Badge
-                        label={isModel ? t(lang, 'AI 推荐重点', 'AI Suggested Focus') : t(lang, '本地目录与错题建议', 'Local Outline & Weak-Topic Suggestion')}
-                        tone={isModel ? 'success' : 'warning'}
-                        variant="soft"
-                      />
-                      {suggestResult.basis ? (
-                        <Text color={theme.dim}>
-                          {`  ${suggestResult.basis.sources ?? 0} ${t(lang, '资料', 'src')}${sepDot}${suggestResult.basis.weakTopics ?? 0} ${t(lang, '薄弱点', 'weak')}`}
-                        </Text>
-                      ) : null}
-                    </Box>
-
-                    {unavailableMsg ? (
-                      <Box marginTop={1}>
-                        <Text color={theme.warning} wrap="wrap">
-                          {truncateDisplay(unavailableMsg, Math.max(24, innerW * 2 - 4), ell)}
-                        </Text>
-                      </Box>
-                    ) : null}
-
-                    <Box marginTop={1} flexDirection="column">
-                      <Text color={theme.primary} bold>
-                        {t(lang, '推荐练习重点:', 'Recommended Focus:')}
-                      </Text>
-                      {focusItems.length === 0 ? (
-                        <Text color={theme.dim}>
-                          {t(lang, '（暂无可推荐重点，可先检查资料目录或补充练习记录）', '(No focus items available yet)')}
-                        </Text>
-                      ) : (
-                        focusItems.map((item, idx) => (
-                          <Text key={`${idx}-${item}`} color={theme.text}>
-                            {`${bullet}${truncateDisplay(item, Math.max(12, innerW - 4), ell)}`}
-                          </Text>
-                        ))
-                      )}
-                    </Box>
-
-                    {recParts.length > 0 ? (
-                      <Box marginTop={1}>
-                        <Text color={theme.accent} wrap="wrap">
-                          {truncateDisplay(`${t(lang, '建议参数: ', 'Settings: ')}${recParts.join(sepDot)}`, Math.max(20, innerW * 2 - 4), ell)}
-                        </Text>
-                      </Box>
-                    ) : null}
-
-                    {suggestResult.why ? (
-                      <Box marginTop={1}>
-                        <Text color={theme.muted} wrap="wrap">
-                          {truncateDisplay(`${t(lang, '建议依据: ', 'Reason: ')}${suggestResult.why}`, Math.max(24, innerW * 2 - 4), ell)}
-                        </Text>
-                      </Box>
-                    ) : null}
-                  </Box>
-                </Modal>
-              </KeyScope>
-            );
-          })()
-        : null}
+      {overlay === 'suggest-result' && suggestResult ? (
+        <GenerateSuggestModal
+          suggestResult={suggestResult}
+          columns={columns}
+          isActive={isActive && overlay === 'suggest-result'}
+          hotkeysActive={isActive && !shellOverlay}
+          onApply={handleApplySuggest}
+          onClose={() => setOverlay('none')}
+        />
+      ) : null}
     </Box>
   );
 });
