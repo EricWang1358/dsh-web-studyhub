@@ -32,3 +32,58 @@ export function cliDraftState(provider, savedConfig, draft) {
   };
   return { dirty, payload };
 }
+
+export function pickSelectedProvider(readyProviders, selectedId, mode) {
+  return readyProviders.find((item) => item.id === selectedId)
+    || readyProviders.find((item) => item.id === mode)
+    || readyProviders[0];
+}
+
+function cliSavedDrafts(configs) {
+  return Object.fromEntries(Object.entries(configs).map(([id, cfg]) => [id, cliDraftOf(id, cfg)]));
+}
+
+export function sameCliDraft(left, right) {
+  if (!left || !right) return false;
+  const keys = Object.keys(left);
+  if (keys.length !== Object.keys(right).length) return false;
+  return keys.every((key) => left[key] === right[key]);
+}
+
+function sameCliDraftMap(left, right) {
+  const keys = Object.keys(right);
+  if (Object.keys(left).length !== keys.length) return false;
+  return keys.every((id) => sameCliDraft(left[id], right[id]));
+}
+
+function mergeReconciledDrafts(prevSaved, nextSaved, prevDrafts) {
+  const drafts = { ...prevDrafts };
+  for (const id of Object.keys(nextSaved)) {
+    if (!sameCliDraft(prevSaved[id], nextSaved[id])) {
+      drafts[id] = nextSaved[id];
+    }
+  }
+  return drafts;
+}
+
+export function createCliCardState({ readyProviders, mode, configs }) {
+  const saved = cliSavedDrafts(configs);
+  return {
+    mode,
+    selectedId: pickSelectedProvider(readyProviders, mode, mode)?.id || '',
+    saved,
+    drafts: saved,
+  };
+}
+
+export function reconcileCliCardState(prev, { readyProviders, mode, configs }) {
+  const saved = cliSavedDrafts(configs);
+  const modeChanged = prev.mode !== mode;
+  const savedChanged = !sameCliDraftMap(prev.saved, saved);
+  if (!modeChanged && !savedChanged) return prev;
+  const selectedId = modeChanged && readyProviders.some((item) => item.id === mode)
+    ? mode
+    : prev.selectedId;
+  const drafts = savedChanged ? mergeReconciledDrafts(prev.saved, saved, prev.drafts) : prev.drafts;
+  return { mode, selectedId, saved, drafts };
+}

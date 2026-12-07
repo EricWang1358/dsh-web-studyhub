@@ -3,7 +3,7 @@ import { ui, uiFormat } from '../i18n.js';
 import { Badge, Button, CopyErrorDiagnostics, Field, Hint, InlineMessage, ProviderCard, SegmentedControl, Select, TextArea, TextInput } from '../components/index.js';
 import { CliRefreshFeedback, CliScanFeedback, QuietCliStrip, ScanningCliCard, cliActivateLabel } from './cli-scan-feedback.jsx';
 import AgyPrewarmField from './AgyPrewarmField.jsx';
-import { cliDraftOf, cliDraftState, cliEffortOptions } from './cli-draft.js';
+import { cliDraftOf, cliDraftState, cliEffortOptions, createCliCardState, pickSelectedProvider, reconcileCliCardState } from './cli-draft.js';
 
 const STATUS_BADGE = Object.freeze({
   ready: { tone: 'success', text: '本机已就绪' },
@@ -217,16 +217,6 @@ function cliConfigMap({ agy, codex }) {
   return { agy: agy || {}, codex: codex || {} };
 }
 
-function initialDrafts(configs) {
-  return Object.fromEntries(Object.entries(configs).map(([id, cfg]) => [id, cliDraftOf(id, cfg)]));
-}
-
-function pickSelectedProvider(readyProviders, selectedId, mode) {
-  return readyProviders.find((item) => item.id === selectedId)
-    || readyProviders.find((item) => item.id === mode)
-    || readyProviders[0];
-}
-
 function ReadyCliFooter({ compact, otherProviders }) {
   if (compact) return null;
   return (
@@ -240,14 +230,17 @@ function ReadyCliFooter({ compact, otherProviders }) {
 }
 
 function ReadyCliCard({ readyProviders, otherProviders, mode, configs, actions, working, compact, scanState, refreshState, onRetryRefresh }) {
-  const [selectedId, setSelectedId] = useState(() => pickSelectedProvider(readyProviders, mode, mode).id);
-  const [drafts, setDrafts] = useState(() => initialDrafts(configs));
+  const [cardState, setCardState] = useState(() => createCliCardState({ readyProviders, mode, configs }));
   const [testResults, setTestResults] = useState({});
 
-  const selected = pickSelectedProvider(readyProviders, selectedId, mode);
+  const current = reconcileCliCardState(cardState, { readyProviders, mode, configs });
+  if (current !== cardState) setCardState(current);
+
+  const selected = pickSelectedProvider(readyProviders, current.selectedId, mode);
   const saved = configs[selected.id] || {};
-  const draft = drafts[selected.id] || cliDraftOf(selected.id, saved);
-  const setDraft = (next) => setDrafts((prev) => ({ ...prev, [selected.id]: next }));
+  const draft = current.drafts[selected.id] || cliDraftOf(selected.id, saved);
+  const setSelectedId = (selectedId) => setCardState((prev) => ({ ...prev, selectedId }));
+  const setDraft = (next) => setCardState((prev) => ({ ...prev, drafts: { ...prev.drafts, [selected.id]: next } }));
   const active = mode === selected.id;
   const { dirty, payload } = cliDraftState(selected, saved, draft);
   const title = readyProviders.length > 1
@@ -258,9 +251,13 @@ function ReadyCliCard({ readyProviders, otherProviders, mode, configs, actions, 
     : uiFormat('检测到本机已安装并登录 {0}，可一键启用', [selected.id]);
 
   const activate = async () => {
-    setTestResults((prev) => ({ ...prev, [selected.id]: null }));
-    const updated = await actions.saveCli(selected.id, payload);
-    if (updated) setDraft(cliDraftOf(selected.id, payload));
+    const providerId = selected.id;
+    setTestResults((prev) => ({ ...prev, [providerId]: null }));
+    const updated = await actions.saveCli(providerId, payload);
+    if (updated) {
+      const synced = cliDraftOf(providerId, updated?.[providerId] || payload);
+      setCardState((prev) => ({ ...prev, drafts: { ...prev.drafts, [providerId]: synced } }));
+    }
   };
   const testCli = async () => {
     setTestResults((prev) => ({ ...prev, [selected.id]: null }));
