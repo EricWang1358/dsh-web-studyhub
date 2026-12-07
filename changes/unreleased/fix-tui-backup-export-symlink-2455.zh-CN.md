@@ -1,0 +1,1 @@
+- **加固 TUI 备份导出路径解析的符号链接与悬空链接边界校验。** `resolveSafeBackupExportPath` 现对用户输入路径与默认路径均基于真实路径校验 `<libraryRoot>/backups/` 根目录、中间目录及叶节点，拦截目录符号链接、前缀兄弟目录逃逸与悬空链接；`resolveUniqueFilePath` 改用 `lstatSync` 检测条目存在性，避免悬空链接被误判为空槽位覆盖写入。未验证：Windows 运行环境与全仓测试套件。

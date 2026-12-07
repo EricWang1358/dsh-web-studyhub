@@ -10,9 +10,9 @@
  *    backup filenames (rejecting absolute paths, drive letters, UNC paths, and `..` escapes).
  */
 import { randomUUID } from 'node:crypto';
-import { existsSync, realpathSync } from 'node:fs';
+import { lstatSync, realpathSync, type Stats } from 'node:fs';
 import { mkdir, open, readFile, rename, rm, stat } from 'node:fs/promises';
-import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { todayLocalYmd } from '../selectors/primitives.js';
 
 const RETRY_CODES = new Set(['EBUSY', 'EPERM', 'EACCES']);
@@ -110,18 +110,113 @@ export function defaultBackupFilePath(
   return join(base, 'backups', `${stem}${cleanExt}`);
 }
 
+function tryLstat(targetPath: string): Stats | null {
+  try {
+    return lstatSync(targetPath);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException)?.code;
+    if (code === 'ENOENT' || code === 'ENOTDIR') return null;
+    throw err;
+  }
+}
+
+function pathEntryExists(targetPath: string): boolean {
+  try {
+    return tryLstat(targetPath) !== null;
+  } catch {
+    return true;
+  }
+}
+
+function isSameRealPath(a: string, b: string): boolean {
+  const normA = resolve(a);
+  const normB = resolve(b);
+  return process.platform === 'win32' ? normA.toLowerCase() === normB.toLowerCase() : normA === normB;
+}
+
+function isStrictlyInsideRealDir(rootReal: string, candidateReal: string): boolean {
+  const rel = relative(rootReal, candidateReal);
+  return Boolean(rel && rel !== '.' && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
+}
+
+function resolveRealOrThrowUnsafe(targetPath: string, rawLabel: string, backupsRoot: string): string {
+  try {
+    return realpathSync(targetPath);
+  } catch {
+    throw new Error(`Unsafe export path "${rawLabel}": target must stay inside ${backupsRoot}.`);
+  }
+}
+
+/**
+ * Verify that `targetPath` (including `backupsRoot` and every existing path segment down to the
+ * leaf) resolves strictly inside the real `<libraryRoot>/backups/` directory, rejecting any
+ * escaping, prefix-sibling, or dangling symlink.
+ */
+function assertContainedBackupRealpath(
+  base: string,
+  backupsRoot: string,
+  targetPath: string,
+  rawLabel: string,
+): void {
+  const expectedBackupsReal = resolve(resolveExistingAncestorRealpath(base), 'backups');
+  const rootStat = tryLstat(backupsRoot);
+  if (rootStat?.isSymbolicLink()) {
+    const resolvedRoot = resolveRealOrThrowUnsafe(backupsRoot, rawLabel, backupsRoot);
+    if (!isSameRealPath(resolvedRoot, expectedBackupsReal)) {
+      throw new Error(`Unsafe export path "${rawLabel}": target must stay inside ${backupsRoot}.`);
+    }
+  }
+
+  const relFromBackups = relative(backupsRoot, targetPath);
+  if (!isStrictlyInsideRealDir(backupsRoot, targetPath)) {
+    throw new Error(`Unsafe export path "${rawLabel}": target must stay inside ${backupsRoot}.`);
+  }
+
+  let cursor = backupsRoot;
+  for (const seg of relFromBackups.split(sep).filter(Boolean)) {
+    cursor = join(cursor, seg);
+    const st = tryLstat(cursor);
+    if (!st) break;
+    if (st.isSymbolicLink()) {
+      const resolvedEntry = resolveRealOrThrowUnsafe(cursor, rawLabel, backupsRoot);
+      if (!isStrictlyInsideRealDir(expectedBackupsReal, resolvedEntry)) {
+        throw new Error(`Unsafe export path "${rawLabel}": target must stay inside ${backupsRoot}.`);
+      }
+    }
+  }
+
+  const targetReal = resolveExistingAncestorRealpath(targetPath);
+  if (!isStrictlyInsideRealDir(expectedBackupsReal, targetReal)) {
+    throw new Error(`Unsafe export path "${rawLabel}": target must stay inside ${backupsRoot}.`);
+  }
+}
+
+function finalizeContainedUniqueBackupPath(
+  base: string,
+  backupsRoot: string,
+  targetPath: string,
+  rawLabel: string,
+): string {
+  assertContainedBackupRealpath(base, backupsRoot, targetPath, rawLabel);
+  const uniquePath = resolveUniqueFilePath(targetPath);
+  if (uniquePath !== targetPath) {
+    assertContainedBackupRealpath(base, backupsRoot, uniquePath, rawLabel);
+  }
+  return uniquePath;
+}
+
 /**
  * Return a non-colliding file path: if `targetPath` already exists, appends `-2`, `-3`, ...
  * before the extension so exports never silently overwrite existing files.
  */
 export function resolveUniqueFilePath(targetPath: string): string {
-  if (!existsSync(targetPath)) return targetPath;
+  if (!pathEntryExists(targetPath)) return targetPath;
   const dir = dirname(targetPath);
   const ext = extname(targetPath);
   const stem = basename(targetPath, ext);
   for (let seq = 2; seq <= 9999; seq += 1) {
     const candidate = join(dir, `${stem}-${seq}${ext}`);
-    if (!existsSync(candidate)) return candidate;
+    if (!pathEntryExists(candidate)) return candidate;
   }
   return join(dir, `${stem}-${randomUUID().slice(0, 8)}${ext}`);
 }
@@ -154,7 +249,8 @@ export function resolveSafeBackupExportPath(
   const trimmed = typeof rawInput === 'string' ? rawInput.trim() : '';
 
   if (!trimmed) {
-    return resolveUniqueFilePath(defaultBackupFilePath(base, prefix, cleanExt, labelOrDate, maybeDate));
+    const defaultTarget = defaultBackupFilePath(base, prefix, cleanExt, labelOrDate, maybeDate);
+    return finalizeContainedUniqueBackupPath(base, backupsRoot, defaultTarget, rawInput ?? '');
   }
 
   if (isDisallowedAbsoluteOrDrivePath(trimmed)) {
@@ -178,19 +274,7 @@ export function resolveSafeBackupExportPath(
     ? relJoined
     : `${relJoined}${cleanExt}`;
   const candidate = resolve(backupsRoot, withExt);
-  const relFromBackups = relative(backupsRoot, candidate);
-  if (
-    !relFromBackups ||
-    relFromBackups === '.' ||
-    relFromBackups.startsWith('..') ||
-    isAbsolute(relFromBackups)
-  ) {
-    throw new Error(
-      `Unsafe export path "${trimmed}": target must stay inside ${backupsRoot}.`,
-    );
-  }
-
-  return resolveUniqueFilePath(candidate);
+  return finalizeContainedUniqueBackupPath(base, backupsRoot, candidate, trimmed);
 }
 
 export async function renameWithRetry(
