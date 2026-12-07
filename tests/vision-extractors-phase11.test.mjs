@@ -4,6 +4,7 @@ import { symlinkSync } from 'node:fs';
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import '../lib/vision/register-figures.js';
 import { parseConvertedDocument } from '../lib/converted-document.js';
 import { extractLatex } from '../lib/contexts/materials/latex.js';
 import { parseMarkerWindow } from '../lib/marker-local.js';
