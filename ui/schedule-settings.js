@@ -1,4 +1,4 @@
-import { defaults } from '../lib/sm2.js';
+import { defaults } from '../lib/contexts/study/fsrs-read.js';
 
 const fields = Object.keys(defaults);
 
