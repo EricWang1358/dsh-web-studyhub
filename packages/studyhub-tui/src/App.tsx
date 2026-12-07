@@ -298,33 +298,53 @@ export function StudyHubTuiApp({
       }
     }
 
-    const boot = async () => {
-      try {
-        const location = { env: { DSH_HOME: host.dshHome } };
-        const [savedPrefs, savedUsage] = await Promise.all([
-          loadTuiPrefsModule().then((m) => m.loadTuiPreferences(location)),
-          loadTuiUsageModule()
-            .then((m) => m.loadTuiUsage(location))
-            .catch((): TuiUsageData => ({})),
-        ]);
-        if (!alive) return;
-        const merged = {
-          ...savedPrefs,
-          ...(savedUsage.assistantChipStats ? { assistantCommandStats: savedUsage.assistantChipStats } : {}),
-          ...(savedUsage.lastPracticeContext ? { lastPracticeContext: savedUsage.lastPracticeContext } : {}),
-          ...(initialTheme ? { theme: initialTheme } : {}),
-          ...(initialLanguage ? { language: initialLanguage } : {}),
-          ...(initialAsciiMode !== undefined ? { asciiMode: initialAsciiMode } : {}),
-        };
-        const store = useTuiStore.getState();
-        store.setPreferences(merged);
-        host.setLanguage(merged.language);
-      } catch {
-        // Fallback to defaults if prefs read fails
-      }
+    const bootLang: UiLanguage = initialLanguage ?? useTuiStore.getState().preferences.language;
+    if (initialLanguage) host.setLanguage(initialLanguage);
 
+    const boot = async () => {
+      const location = { env: { DSH_HOME: host.dshHome } };
+      const initialSync = syncFromHost(false);
+      let loadedLang: UiLanguage | null = null;
+      const prefsTask = (async () => {
+        try {
+          const [savedPrefs, savedUsage] = await Promise.all([
+            loadTuiPrefsModule().then((m) => m.loadTuiPreferences(location)),
+            loadTuiUsageModule()
+              .then((m) => m.loadTuiUsage(location))
+              .catch((): TuiUsageData => ({})),
+          ]);
+          if (!alive) return;
+          const merged = {
+            ...savedPrefs,
+            ...(savedUsage.assistantChipStats ? { assistantCommandStats: savedUsage.assistantChipStats } : {}),
+            ...(savedUsage.lastPracticeContext ? { lastPracticeContext: savedUsage.lastPracticeContext } : {}),
+            ...(initialTheme ? { theme: initialTheme } : {}),
+            ...(initialLanguage ? { language: initialLanguage } : {}),
+            ...(initialAsciiMode !== undefined ? { asciiMode: initialAsciiMode } : {}),
+          };
+          useTuiStore.getState().setPreferences(merged);
+          host.setLanguage(merged.language);
+          loadedLang = merged.language;
+        } catch {
+          // Fallback to defaults if prefs read fails
+        }
+      })();
+
+      await Promise.all([prefsTask, initialSync]);
       if (!alive) return;
-      await syncFromHost(false);
+
+      if (loadedLang && loadedLang !== bootLang) {
+        const cfg = host.getConfig();
+        if (cfg) {
+          const cfgJson = JSON.stringify(cfg);
+          if (cfgJson !== lastConfigJsonRef.current) {
+            lastConfigJsonRef.current = cfgJson;
+            useTuiStore.getState().setDesktopConfig(cfg);
+          }
+        }
+        await syncFromHost(true);
+        if (!alive) return;
+      }
 
       // Refresh config pill once background agy CLI auto-probe settles
       host.autoProbe

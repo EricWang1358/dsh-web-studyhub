@@ -316,7 +316,10 @@ export async function createTuiHost(options: CreateTuiHostOptions = {}): Promise
   const debounceMs = Math.max(0, options.eventDebounceMs ?? DEFAULT_DEBOUNCE_MS);
   const injectedComplete = options.injectedComplete ?? null;
   const launchExternal = options.launchExternal
-    ?? ((url: string, opener: ExternalOpener) => deps.spawnDetached(opener.command, [...opener.prefixArgs, url]));
+    ?? ((url: string, opener: ExternalOpener) =>
+      typeof deps.spawnDetachedAsync === 'function'
+        ? deps.spawnDetachedAsync(opener.command, [...opener.prefixArgs, url])
+        : deps.spawnDetached(opener.command, [...opener.prefixArgs, url]));
   let language: UiLanguage = options.language === 'en' ? 'en' : 'zh';
 
   const envDetection = detectPrimaryEnvProvider(env);
@@ -329,9 +332,8 @@ export async function createTuiHost(options: CreateTuiHostOptions = {}): Promise
 
   // The host owns CLI probes and completions, including scans started from Settings.
   const lifetime = new AbortController();
-  const baseRunner = options.runner ?? deps.createProcessRunner();
   const cliRuns = new Set<ReturnType<ProcessRunner['run']>>();
-  const runner: ProcessRunner = {
+  const wrapRunner = (baseRunner: ProcessRunner): ProcessRunner => ({
     ...baseRunner,
     async run(request) {
       lifetime.signal.throwIfAborted();
@@ -344,15 +346,21 @@ export async function createTuiHost(options: CreateTuiHostOptions = {}): Promise
         cliRuns.delete(run);
       }
     },
-  };
+  });
+  let runnerPromise: Promise<ProcessRunner> | null = options.runner ? Promise.resolve(wrapRunner(options.runner)) : null;
+  const getRunner = (): Promise<ProcessRunner> => (runnerPromise ||= Promise.resolve()
+    .then(() => (typeof deps.loadProcessRunner === 'function' ? deps.loadProcessRunner() : deps.createProcessRunner()))
+    .then(wrapRunner)
+    .catch((error) => { runnerPromise = null; throw error; }));
+  const lazyRunner: ProcessRunner = { run: async (request) => (await getRunner()).run(request) };
 
   const customPaths: Record<string, string> = { agy: '', codex: '' };
   const providerDiscovery: ProviderDiscovery = options.providerDiscovery ?? deps.createProviderDiscovery({
     listCandidates: (id, opts) => deps.listCandidatePaths(id, { ...opts, env }),
-    probeVersion: (_id, executablePath) => deps.probeCliVersion(runner, executablePath),
-    listAgyModels: (executablePath) => deps.probeAgyModels(runner, executablePath),
-    checkCodexAuth: (executablePath) => deps.probeCodexAuth(runner, executablePath),
-    listCodexModels: (executablePath) => deps.probeCodexModels(runner, executablePath),
+    probeVersion: async (_id, executablePath) => deps.probeCliVersion(await getRunner(), executablePath),
+    listAgyModels: async (executablePath) => deps.probeAgyModels(await getRunner(), executablePath),
+    checkCodexAuth: async (executablePath) => deps.probeCodexAuth(await getRunner(), executablePath),
+    listCodexModels: async (executablePath) => deps.probeCodexModels(await getRunner(), executablePath),
     getCustomPath: (id) => customPaths[id] || '',
   });
 
@@ -375,7 +383,10 @@ export async function createTuiHost(options: CreateTuiHostOptions = {}): Promise
   };
 
   const openExternal = async (value: unknown) => {
-    let url = deps.openableExternalUrl(value);
+    const validateUrl = typeof deps.loadOpenableExternalUrl === 'function'
+      ? await deps.loadOpenableExternalUrl()
+      : deps.openableExternalUrl;
+    let url = typeof validateUrl === 'function' ? validateUrl(value) : null;
     if (!url) {
       url = resolveAllowedLocalHtmlUrl(value, allowedOpenRoots(allowedLibraryRoots(), trustedCompanionRoots));
       if (!url) {
@@ -394,7 +405,7 @@ export async function createTuiHost(options: CreateTuiHostOptions = {}): Promise
     const opener = externalOpener(platform, env);
     if (opener) {
       try {
-        launchExternal(url, opener);
+        await launchExternal(url, opener);
         opened = true;
       } catch (error) {
         log('[studyhub-tui] openExternal failed:', error);
@@ -416,19 +427,14 @@ export async function createTuiHost(options: CreateTuiHostOptions = {}): Promise
   };
 
   const libraryEvents = deps.createDesktopLibraryEvents();
+  const retrievalBase = { env, platform, ...(options.home ? { home: options.home } : {}), dshHome: configStore.dshHome };
   const retrievalRuntime = options.retrievalRuntime !== undefined
     ? options.retrievalRuntime
-    : (typeof deps.createRetrievalRuntime === 'function' && typeof deps.createRetrievalRuntimePorts === 'function'
-        ? deps.createRetrievalRuntime(
-            deps.createRetrievalRuntimePorts({
-              env,
-              platform,
-              ...(options.home ? { home: options.home } : {}),
-              dshHome: configStore.dshHome,
-              runner,
-            }),
-          )
-        : null);
+    : typeof deps.createLazyRetrievalRuntime === 'function'
+      ? deps.createLazyRetrievalRuntime({ ...retrievalBase, getRunner })
+      : typeof deps.createRetrievalRuntime === 'function' && typeof deps.createRetrievalRuntimePorts === 'function'
+        ? deps.createRetrievalRuntime(deps.createRetrievalRuntimePorts({ ...retrievalBase, runner: lazyRunner }))
+        : null;
   const listOpenAiModels = deps.listOpenAiModels;
   const desktop = await deps.createDesktopHost({
     configStore,
@@ -436,8 +442,8 @@ export async function createTuiHost(options: CreateTuiHostOptions = {}): Promise
     language,
     openaiComplete: (config, opts) => deps.createOpenAiCompleteAdapter(config, { ...(opts as object), ...(options.fetch ? { fetch: options.fetch } : {}) }),
     openaiModels: listOpenAiModels ? (config, opts) => listOpenAiModels(config, { ...opts, fetch: options.fetch }) : undefined,
-    agyComplete: (config, opts) => deps.createAgyCompleteAdapter(config, { ...(opts as object), runner }),
-    codexComplete: (config, opts) => deps.createCodexCompleteAdapter(config, { ...(opts as object), runner }),
+    agyComplete: (config, opts) => deps.createAgyCompleteAdapter(config, { ...(opts as object), runner: lazyRunner, getRunner }),
+    codexComplete: (config, opts) => deps.createCodexCompleteAdapter(config, { ...(opts as object), runner: lazyRunner, getRunner }),
     jobExecutor: deps.createInProcessJobExecutor({ log }),
     openExternal,
     ensureDir: (dir) => mkdir(dir, { recursive: true }),
@@ -451,7 +457,6 @@ export async function createTuiHost(options: CreateTuiHostOptions = {}): Promise
     return [lib.root, lib.pickedRoot].filter((p): p is string => typeof p === 'string' && p.length > 0);
   };
   desktopCall = desktop.call as (action: string, args?: Record<string, unknown>) => Promise<unknown>;
-  void refreshTrustedCompanionRoots();
   const syncCustomPaths = () => {
     customPaths.agy = desktop.config.agy.executablePath;
     customPaths.codex = desktop.config.codex.executablePath;
@@ -572,20 +577,32 @@ export async function createTuiHost(options: CreateTuiHostOptions = {}): Promise
   }
 
   // ---------- agy-first auto-selection ----------
+  const scanSingleOrAll = async (mode: 'agy' | 'codex'): Promise<ProbeResult[]> => {
+    if (typeof providerDiscovery.scanProvider === 'function') {
+      const found = await providerDiscovery.scanProvider(mode, { force: false });
+      return found ? [found] : [];
+    }
+    return providerDiscovery.scan({ force: false });
+  };
+
   async function runAutoProbe(): Promise<AutoProbeResult> {
+    if (disposed) return { outcome: 'disposed', providers: [] };
+    const configured = !isUnconfiguredDesktopConfig(getLastStored());
+    const mode = desktop.config.mode;
+    if (configured) {
+      const needsWarm = !injectedComplete && ((mode === 'agy' && !desktop.config.agy?.executablePath) || mode === 'codex');
+      if (!needsWarm) return { outcome: 'configured', providers: providerDiscovery.getCached().map(toProviderInfo) };
+    }
     let providers: ProbeResult[] = [];
     try {
-      providers = await providerDiscovery.scan({ force: false });
+      providers = configured ? await scanSingleOrAll(mode as 'agy' | 'codex') : await providerDiscovery.scan({ force: false });
     } catch (error) {
       if (disposed) return { outcome: 'disposed', providers: [] };
       return { outcome: 'error', reason: (error as Error)?.message || String(error), providers: [] };
     }
     const infos = providers.map(toProviderInfo);
     if (disposed) return { outcome: 'disposed', providers: infos };
-    if (!isUnconfiguredDesktopConfig(getLastStored())) {
-      memo = null;
-      return { outcome: 'configured', providers: infos };
-    }
+    if (configured) { memo = null; return { outcome: 'configured', providers: infos }; }
     const agy = providers.find((item) => item.id === 'agy' && item.status === 'ready' && item.executablePath);
     if (agy?.executablePath) {
       // Re-read the file: the learner may have saved something while the probe ran.
@@ -626,12 +643,13 @@ export async function createTuiHost(options: CreateTuiHostOptions = {}): Promise
       const section = config.mode === 'agy' ? config.agy : config.codex;
       let executablePath = section.executablePath || providerDiscovery.findReadyPath(config.mode);
       if (!executablePath) {
-        await providerDiscovery.scan({ force: false }).catch(() => []);
+        await scanSingleOrAll(config.mode).catch(() => []);
         executablePath = providerDiscovery.findReadyPath(config.mode);
       }
       if (!executablePath) return undefined;
-      if (config.mode === 'agy') return deps.createAgyCompleteAdapter({ ...section, executablePath }, { runner, language });
-      return deps.createCodexCompleteAdapter({ ...section, executablePath }, { runner, language });
+      const resolvedRunner = await getRunner();
+      if (config.mode === 'agy') return deps.createAgyCompleteAdapter({ ...section, executablePath }, { runner: resolvedRunner, language });
+      return deps.createCodexCompleteAdapter({ ...section, executablePath }, { runner: resolvedRunner, language });
     }
     return deps.createOpenAiCompleteAdapter(
       { ...config.openai, reasoningEffort: config.reasoningEffort || '' },
