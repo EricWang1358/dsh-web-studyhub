@@ -111,3 +111,87 @@ for (const hook of ['presentation', 'admission-finish', 'control-close']) test(`
   assert.equal(ended.events.filter(event => event.type === 'settled').length, 1);
   assert.equal(f.work.settled.size, 0);
 });
+
+test('a presentation error during checkpoint pause clears checkpoint-pause metadata and keeps snapshots readable', { timeout: 2000 }, async t => {
+  const entered = deferred();
+  const f = fixture(t, {
+    capabilities: { pauseMode: 'checkpoint' },
+    run: async context => {
+      context.present(({ status }) => {
+        if (status === 'paused') throw new Error('broken paused presentation');
+        return { title: 'Checkpoint presentation probe' };
+      });
+      entered.resolve();
+      await new Promise(resolve => {
+        if (context.pauseSignal.aborted || context.signal.aborted) return resolve();
+        context.pauseSignal.addEventListener('abort', resolve, { once: true });
+        context.signal.addEventListener('abort', resolve, { once: true });
+      });
+      context.checkpoint('saved:one');
+      return { refs: [] };
+    },
+  });
+  const submitted = await f.port.submit('probe', {});
+  await entered.promise;
+  await f.port.control(submitted.jobId, 'pause');
+  const ended = await f.port.wait(submitted.jobId, { timeoutMs: 1000 });
+  const status = f.port.status(submitted.jobId);
+  const listed = f.port.list();
+  const latestAttempt = ended.runtime.attempts.at(-1);
+  assert.equal(ended.status, 'failed');
+  assert.equal(ended.stage.code, 'failed');
+  assert.equal(ended.error.code, 'invalid-presentation');
+  assert.equal(typeof ended.finishedAt, 'string');
+  assert.equal(ended.endReason, undefined);
+  assert.equal(ended.runtime.activeAttemptId, null);
+  assert.equal(latestAttempt.status, 'failed');
+  assert.equal(latestAttempt.endReason, undefined);
+  assert.equal(typeof latestAttempt.finishedAt, 'string');
+  const settledEvents = ended.events.filter(event => event.type === 'settled');
+  assert.equal(settledEvents.length, 1);
+  assert.equal(settledEvents[0].status, 'failed');
+  assert.equal(status.status, 'failed');
+  assert.equal(status.runtime.attempts.at(-1).endReason, undefined);
+  assert.equal(listed.length, 1);
+  assert.equal(listed[0].jobId, submitted.jobId);
+  assert.equal(listed[0].status, 'failed');
+});
+
+test('a presentation error during user cancellation clears user-cancel endReason on job and latest attempt', { timeout: 2000 }, async t => {
+  const entered = deferred();
+  const f = fixture(t, {
+    run: async context => {
+      context.present(({ status }) => {
+        if (status === 'cancelled') throw new Error('broken cancel presentation');
+        return { title: 'Cancel presentation probe' };
+      });
+      entered.resolve();
+      await new Promise(resolve => {
+        if (context.signal.aborted) return resolve();
+        context.signal.addEventListener('abort', resolve, { once: true });
+      });
+      return { refs: [] };
+    },
+  });
+  const submitted = await f.port.submit('probe', {});
+  await entered.promise;
+  await f.port.control(submitted.jobId, 'cancel');
+  const ended = await f.port.wait(submitted.jobId, { timeoutMs: 1000 });
+  const status = f.port.status(submitted.jobId);
+  const listed = f.port.list();
+  const latestAttempt = ended.runtime.attempts.at(-1);
+  assert.equal(ended.status, 'failed');
+  assert.equal(ended.stage.code, 'failed');
+  assert.equal(ended.error.code, 'invalid-presentation');
+  assert.equal(typeof ended.finishedAt, 'string');
+  assert.equal(ended.endReason, undefined);
+  assert.equal(latestAttempt.status, 'failed');
+  assert.equal(latestAttempt.endReason, undefined);
+  assert.equal(typeof latestAttempt.finishedAt, 'string');
+  const settledEvents = ended.events.filter(event => event.type === 'settled');
+  assert.equal(settledEvents.length, 1);
+  assert.equal(settledEvents[0].status, 'failed');
+  assert.equal(status.endReason, undefined);
+  assert.equal(listed.length, 1);
+  assert.equal(listed[0].endReason, undefined);
+});

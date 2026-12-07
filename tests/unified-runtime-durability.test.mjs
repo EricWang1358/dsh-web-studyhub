@@ -4,8 +4,10 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createDurability } from '../lib/jobs/durability.js';
+import { validateRuntimeContract } from '../lib/jobs/contract.js';
 import { createManifestJobStore } from '../lib/jobs/store.js';
 import { goldenRuntimeContracts } from './fixtures/unified-runtime-contract.mjs';
+import { durableFixture } from './fixtures/unified-runtime-durable.mjs';
 
 function settledContract() {
   const contract = structuredClone(goldenRuntimeContracts.running);
@@ -278,4 +280,223 @@ test('deliverSettled records delivery cleanly and degrades to delivery-record-un
   assert.equal(postFail.contract.detail.notificationError, 'delivery-record-unavailable');
   assert.equal(postFail.contract.status, 'complete');
   assert.equal(postFail.contract.events.length, 1);
+});
+
+test('durable checkpoint pause with a throwing presentation persists failed invalid-presentation cleanly', { timeout: 5000 }, async t => {
+  const entered = Promise.withResolvers();
+  const f = await durableFixture(t, async context => {
+    context.present(({ status }) => {
+      if (status === 'paused') throw new Error('broken durable paused presentation');
+      return { title: 'Durable checkpoint presentation probe' };
+    });
+    entered.resolve();
+    await new Promise(resolve => {
+      if (context.pauseSignal.aborted || context.signal.aborted) return resolve();
+      context.pauseSignal.addEventListener('abort', resolve, { once: true });
+      context.signal.addEventListener('abort', resolve, { once: true });
+    });
+    await context.saveCheckpoint({ version: 1, ref: 'saved:one', digest: 'sha-saved-one', stepKey: 'safe' });
+    return { refs: [] };
+  }, { recoveryMode: 'resume-checkpoint', pauseMode: 'checkpoint' });
+
+  const submitted = await f.port.submit('persist', {});
+  await entered.promise;
+  await f.port.control(submitted.jobId, 'pause');
+  const ended = await f.port.wait(submitted.jobId, { timeoutMs: 2000 });
+  const status = f.port.status(submitted.jobId);
+  const listed = f.port.list();
+  const saved = await f.store.load();
+  const latestAttempt = ended.runtime.attempts.at(-1);
+
+  assert.equal(ended.status, 'failed');
+  assert.equal(ended.stage.code, 'failed');
+  assert.equal(ended.error.code, 'invalid-presentation');
+  assert.equal(ended.detail.durabilityError, undefined);
+  assert.equal(ended.actions.retry.available, true);
+  assert.equal(typeof ended.finishedAt, 'string');
+  assert.equal(ended.endReason, undefined);
+  assert.equal(latestAttempt.status, 'failed');
+  assert.equal(latestAttempt.endReason, undefined);
+  const settledEvents = ended.events.filter(event => event.type === 'settled');
+  assert.equal(settledEvents.length, 1);
+  assert.equal(settledEvents[0].status, 'failed');
+  assert.equal(status.error.code, 'invalid-presentation');
+  assert.equal(listed.length, 1);
+  assert.equal(listed[0].error.code, 'invalid-presentation');
+  assert.equal(saved.contract.status, 'failed');
+  assert.equal(saved.contract.error.code, 'invalid-presentation');
+  assert.equal(saved.contract.detail.durabilityError, undefined);
+  assert.equal(saved.contract.runtime.attempts.at(-1).endReason, undefined);
+  assert.doesNotThrow(() => validateRuntimeContract(ended));
+  assert.doesNotThrow(() => validateRuntimeContract(saved.contract));
+});
+
+test('durable checkpoint pause with a failing store.save remains readable and records one settled event', { timeout: 5000 }, async t => {
+  const entered = Promise.withResolvers();
+  const f = await durableFixture(t, async context => {
+    entered.resolve();
+    await new Promise(resolve => {
+      if (context.pauseSignal.aborted || context.signal.aborted) return resolve();
+      context.pauseSignal.addEventListener('abort', resolve, { once: true });
+      context.signal.addEventListener('abort', resolve, { once: true });
+    });
+    await context.saveCheckpoint({ version: 1, ref: 'saved:one', digest: 'sha-saved-one', stepKey: 'safe' });
+    return { refs: [] };
+  }, { recoveryMode: 'resume-checkpoint', pauseMode: 'checkpoint' });
+
+  const outcomes = [];
+  const start = f.executor.start;
+  f.executor.start = options => start({
+    ...options,
+    run: () => { const pending = options.run(); outcomes.push(pending); return pending; },
+  });
+
+  const open = f.definition.persistence.open;
+  f.definition.persistence.open = async input => {
+    const port = await open(input);
+    return {
+      ...port,
+      store: {
+        ...port.store,
+        save: async (value, options) => {
+          if (value.contract.status === 'paused') throw Object.assign(new Error('disk full'), { code: 'ENOSPC' });
+          return port.store.save(value, options);
+        },
+      },
+    };
+  };
+
+  const submitted = await f.port.submit('persist', {});
+  await entered.promise;
+  await f.port.control(submitted.jobId, 'pause');
+  const ended = await f.port.wait(submitted.jobId, { timeoutMs: 2000 });
+  const status = f.port.status(submitted.jobId);
+  const listed = f.port.list();
+  const latestAttempt = ended.runtime.attempts.at(-1);
+  const settledEvents = ended.events.filter(event => event.type === 'settled');
+
+  assert.deepEqual(await outcomes[0], { status: 'failed' });
+  assert.equal(ended.status, 'failed');
+  assert.equal(ended.stage.code, 'failed');
+  assert.equal(typeof ended.finishedAt, 'string');
+  assert.equal(ended.error.code, 'store-write-failed');
+  assert.equal(ended.detail.durabilityError, 'ENOSPC');
+  assert.equal(ended.endReason, undefined);
+  assert.equal(ended.runtime.activeAttemptId, null);
+  assert.equal(latestAttempt.status, 'failed');
+  assert.equal(latestAttempt.endReason, undefined);
+  assert.equal(typeof latestAttempt.finishedAt, 'string');
+  assert.equal(settledEvents.length, 1);
+  assert.equal(settledEvents[0].status, 'failed');
+  assert.equal(ended.actions.retry.available, false);
+  assert.equal(ended.actions.retry.reason.code, 'store-write-failed');
+  assert.equal(status.status, 'failed');
+  assert.equal(status.stage.code, 'failed');
+  assert.equal(listed.length, 1);
+  assert.equal(listed[0].jobId, submitted.jobId);
+  assert.equal(listed[0].status, 'failed');
+  assert.doesNotThrow(() => validateRuntimeContract(ended));
+});
+
+test('durable user cancellation with a failing store.save clears endReason and updates the settled event to failed', { timeout: 5000 }, async t => {
+  const entered = Promise.withResolvers();
+  const f = await durableFixture(t, async context => {
+    entered.resolve();
+    await new Promise(resolve => {
+      if (context.signal.aborted) return resolve();
+      context.signal.addEventListener('abort', resolve, { once: true });
+    });
+    return { refs: [] };
+  });
+
+  const outcomes = [];
+  const start = f.executor.start;
+  f.executor.start = options => start({
+    ...options,
+    run: () => { const pending = options.run(); outcomes.push(pending); return pending; },
+  });
+
+  const open = f.definition.persistence.open;
+  f.definition.persistence.open = async input => {
+    const port = await open(input);
+    return {
+      ...port,
+      store: {
+        ...port.store,
+        save: async (value, options) => {
+          if (value.contract.status === 'cancelled') throw Object.assign(new Error('disk io'), { code: 'EIO' });
+          return port.store.save(value, options);
+        },
+      },
+    };
+  };
+
+  const submitted = await f.port.submit('persist', {});
+  await entered.promise;
+  await f.port.control(submitted.jobId, 'cancel');
+  const ended = await f.port.wait(submitted.jobId, { timeoutMs: 2000 });
+  const status = f.port.status(submitted.jobId);
+  const listed = f.port.list();
+  const latestAttempt = ended.runtime.attempts.at(-1);
+  const settledEvents = ended.events.filter(event => event.type === 'settled');
+
+  assert.deepEqual(await outcomes[0], { status: 'failed' });
+  assert.equal(ended.status, 'failed');
+  assert.equal(ended.stage.code, 'failed');
+  assert.equal(typeof ended.finishedAt, 'string');
+  assert.equal(ended.error.code, 'store-write-failed');
+  assert.equal(ended.detail.durabilityError, 'EIO');
+  assert.equal(ended.endReason, undefined);
+  assert.equal(latestAttempt.status, 'failed');
+  assert.equal(latestAttempt.endReason, undefined);
+  assert.equal(typeof latestAttempt.finishedAt, 'string');
+  assert.equal(settledEvents.length, 1);
+  assert.equal(settledEvents[0].status, 'failed');
+  assert.equal(status.endReason, undefined);
+  assert.equal(listed.length, 1);
+  assert.equal(listed[0].endReason, undefined);
+  assert.doesNotThrow(() => validateRuntimeContract(ended));
+});
+
+test('durable completion with a failing store.save updates the settled event to failed and reports failed outcome', { timeout: 5000 }, async t => {
+  const f = await durableFixture(t, async () => ({ refs: [] }));
+  const outcomes = [];
+  const start = f.executor.start;
+  f.executor.start = options => start({
+    ...options,
+    run: () => { const pending = options.run(); outcomes.push(pending); return pending; },
+  });
+
+  const open = f.definition.persistence.open;
+  f.definition.persistence.open = async input => {
+    const port = await open(input);
+    return {
+      ...port,
+      store: {
+        ...port.store,
+        save: async (value, options) => {
+          if (value.contract.status === 'complete') throw Object.assign(new Error('disk full'), { code: 'ENOSPC' });
+          return port.store.save(value, options);
+        },
+      },
+    };
+  };
+
+  const submitted = await f.port.submit('persist', {});
+  const ended = await f.port.wait(submitted.jobId, { timeoutMs: 2000 });
+  const latestAttempt = ended.runtime.attempts.at(-1);
+  const settledEvents = ended.events.filter(event => event.type === 'settled');
+
+  assert.deepEqual(await outcomes[0], { status: 'failed' });
+  assert.equal(ended.status, 'failed');
+  assert.equal(ended.stage.code, 'failed');
+  assert.equal(typeof ended.finishedAt, 'string');
+  assert.equal(ended.error.code, 'store-write-failed');
+  assert.equal(ended.detail.durabilityError, 'ENOSPC');
+  assert.equal(ended.endReason, undefined);
+  assert.equal(latestAttempt.status, 'failed');
+  assert.equal(latestAttempt.endReason, undefined);
+  assert.equal(settledEvents.length, 1);
+  assert.equal(settledEvents[0].status, 'failed');
+  assert.doesNotThrow(() => validateRuntimeContract(ended));
 });
