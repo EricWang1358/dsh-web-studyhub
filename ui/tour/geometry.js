@@ -118,6 +118,19 @@ export function driftedOut(target, bounds) {
   return target.top < -8 && target.height < bounds.height;
 }
 
+/** How far to scroll a narrow panel so a docked step's anchor clears the sticky top bar (`ceiling`) and stays above the docked card (`floor`).
+    Positive scrolls down, negative scrolls up; a 1 px deadband avoids oscillation from integer scrollTop rounding. */
+export function dockedScrollDelta(target, { ceiling, floor, preferTop = 96, minimal = false } = {}) {
+  if (!target || !Number.isFinite(target.top) || !Number.isFinite(target.height) || !Number.isFinite(ceiling) || !Number.isFinite(floor)) return 0;
+  const top = target.top, bottom = target.top + target.height;
+  if (top < ceiling - 1) return top - ceiling;
+  if (bottom > floor + 1 && top > ceiling + 1) {
+    const prefer = Number.isFinite(preferTop) ? preferTop : 96;
+    return minimal ? Math.min(bottom - floor, top - ceiling) : top - Math.max(ceiling, Math.min(prefer, floor - target.height));
+  }
+  return 0;
+}
+
 /** The spotlight box around a target, padded and kept inside the layer. */
 export function spotlightBox(target, bounds, pad = 6) {
   if (!target) return null;
