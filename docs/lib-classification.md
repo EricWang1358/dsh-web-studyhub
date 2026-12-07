@@ -118,7 +118,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/stage-effort.js`: 1 ui file; context generation; 3 other lib files
 - `lib/stage-usage.js`: 1 ui file; context generation; 2 other lib files
 - `lib/study-image-markdown.js`: 1 ui file; contexts authoring, notes; 3 other lib files
-- `lib/study-image-policy.js`: 2 ui files; 4 other lib files
+- `lib/study-image-policy.js`: 2 ui files; 5 other lib files
 - `lib/study-progress.js`: 2 ui files; context study; 5 other lib files
 - `lib/symbolic-proof.js`: 1 ui file
 - `lib/token-usage.js`: 9 ui files; contexts audio, generation, jobs, materials, study; 13 other lib files
