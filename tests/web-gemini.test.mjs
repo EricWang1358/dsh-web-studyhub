@@ -507,3 +507,173 @@ test('companion.ask routes through active webGemini port and falls back cleanly 
     assert.equal(fallbackReply.suggestedCard, null);
   });
 });
+
+function deferred() {
+  let resolve;
+  let reject;
+  const promise = new Promise((res, rej) => { resolve = res; reject = rej; });
+  return { promise, resolve, reject };
+}
+
+function trackAbortListeners(signal) {
+  let active = 0;
+  let added = 0;
+  let removed = 0;
+  const origAdd = signal.addEventListener.bind(signal);
+  const origRemove = signal.removeEventListener.bind(signal);
+  signal.addEventListener = (type, listener, options) => {
+    if (type === 'abort') { active++; added++; }
+    return origAdd(type, listener, options);
+  };
+  signal.removeEventListener = (type, listener, options) => {
+    if (type === 'abort' && active > 0) { active--; removed++; }
+    return origRemove(type, listener, options);
+  };
+  return { counts: () => ({ active, added, removed }) };
+}
+
+test('web-gemini rejects aborted queued caller immediately without running its task while keeping FIFO exclusion', async t => {
+  await withTempHome(t, async () => {
+    await saveWebGeminiSettings({ enabled: true, waitSeconds: 120 });
+    const gateA = deferred();
+    t.after(() => gateA.resolve());
+    const aEntered = deferred();
+    let active = 0;
+    let maxActive = 0;
+    const started = [];
+    const finished = [];
+    const ctx = {
+      tools: {
+        schemas: () => [geminiTool],
+        execute: async input => {
+          const { prompt } = JSON.parse(input.calls[0].arguments);
+          active++;
+          maxActive = Math.max(maxActive, active);
+          started.push(prompt);
+          try {
+            if (prompt === 'call-A') {
+              aEntered.resolve();
+              await gateA.promise;
+            }
+            finished.push(prompt);
+            return { isError: false, value: { content: [{ type: 'text', text: `reply:${prompt}` }] } };
+          } finally {
+            active--;
+          }
+        },
+      },
+    };
+
+    const port = createWebGeminiPort(ctx);
+    const prepared = await port.prepareForAssist();
+
+    const promiseA = prepared.ask('', 'call-A');
+    await aEntered.promise;
+
+    const controllerB = new AbortController();
+    const trackerB = trackAbortListeners(controllerB.signal);
+    const reasonB = new Error('queued caller B cancelled');
+    const promiseB = prepared.ask('', 'call-B', controllerB.signal);
+    const promiseC = prepared.ask('', 'call-C');
+
+    let bSettled = false;
+    const bCheck = promiseB.then(
+      () => { throw new Error('Expected queued caller B to reject'); },
+      err => {
+        bSettled = true;
+        return err;
+      },
+    );
+
+    controllerB.abort(reasonB);
+    const errB = await Promise.race([
+      bCheck,
+      new Promise((_, reject) => setTimeout(() => reject(new Error('Queued caller B hung waiting for in-flight A')), 40)),
+    ]);
+    assert.equal(errB, reasonB);
+    assert.equal(bSettled, true);
+    assert.deepEqual(trackerB.counts(), { active: 0, added: 1, removed: 1 }, 'abort listener removed immediately on queued abort');
+
+    // Give microtasks/timers a chance to run; C must remain blocked while A is still pending.
+    await new Promise(resolve => setTimeout(resolve, 20));
+    assert.deepEqual(started, ['call-A'], 'C must not start while A is pending and B must never run');
+    assert.deepEqual(finished, []);
+
+    gateA.resolve();
+    assert.equal(await promiseA, 'reply:call-A');
+    assert.equal(await promiseC, 'reply:call-C');
+    assert.deepEqual(started, ['call-A', 'call-C']);
+    assert.deepEqual(finished, ['call-A', 'call-C']);
+    assert.equal(maxActive, 1);
+  });
+});
+
+test('web-gemini handles pre-aborted signals, preserves mid-flight turn lock, and removes abort listeners before task runs', async t => {
+  await withTempHome(t, async () => {
+    await saveWebGeminiSettings({ enabled: true, waitSeconds: 120 });
+    const gateA = deferred();
+    t.after(() => gateA.resolve());
+    const aEntered = deferred();
+    let active = 0;
+    let maxActive = 0;
+    const started = [];
+    const listenerActiveAtStart = {};
+    let trackerB;
+
+    const ctx = {
+      tools: {
+        schemas: () => [geminiTool],
+        execute: async input => {
+          const { prompt } = JSON.parse(input.calls[0].arguments);
+          active++;
+          maxActive = Math.max(maxActive, active);
+          started.push(prompt);
+          try {
+            if (prompt === 'midflight-A') {
+              aEntered.resolve();
+              await gateA.promise;
+            }
+            if (prompt === 'normal-B') {
+              listenerActiveAtStart.B = trackerB.counts().active;
+            }
+            return { isError: false, value: { content: [{ type: 'text', text: `reply:${prompt}` }] } };
+          } finally {
+            active--;
+          }
+        },
+      },
+    };
+
+    const port = createWebGeminiPort(ctx);
+    const prepared = await port.prepareForAssist();
+
+    // 1. Pre-aborted signal rejects immediately (including falsy custom reason) without blocking Caller D.
+    const preController = new AbortController();
+    preController.abort(0);
+    await assert.rejects(prepared.ask('', 'pre-aborted', preController.signal), err => err === 0);
+    assert.deepEqual(started, []);
+    assert.equal(await prepared.ask('', 'caller-D'), 'reply:caller-D');
+    assert.deepEqual(started, ['caller-D']);
+
+    // 2. Mid-flight abort on A does NOT start queued B early, and B's abort listener is cleaned up before task starts.
+    const controllerA = new AbortController();
+    const controllerB = new AbortController();
+    trackerB = trackAbortListeners(controllerB.signal);
+
+    const promiseA = prepared.ask('', 'midflight-A', controllerA.signal);
+    await aEntered.promise;
+    const promiseB = prepared.ask('', 'normal-B', controllerB.signal);
+
+    const midFlightReason = new Error('abort A mid-flight');
+    controllerA.abort(midFlightReason);
+    await new Promise(resolve => setTimeout(resolve, 20));
+    assert.deepEqual(started, ['caller-D', 'midflight-A'], 'B must not start while A is still unwinding');
+
+    gateA.reject(new Error('underlying call aborted'));
+    await assert.rejects(promiseA, err => err instanceof Error);
+    assert.equal(await promiseB, 'reply:normal-B');
+    assert.equal(listenerActiveAtStart.B, 0, 'queued abort listener must be removed before B task starts');
+    assert.deepEqual(trackerB.counts(), { active: 0, added: 1, removed: 1 }, 'zero abort listener leak after normal turn');
+    assert.equal(maxActive, 1);
+  });
+});
