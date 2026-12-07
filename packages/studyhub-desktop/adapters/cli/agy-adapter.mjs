@@ -53,7 +53,7 @@ function reportTokens(usage, execution) {
 
 function cliVersionFailure(result, language) {
   if (result.errorCode === 'BROKEN_SHIM') {
-    return { reasonCode: 'broken-shim', reason: shimFailureDetail(result.errorMessage, '启动脚本损坏', 'Broken launch shim or missing target', language) };
+    return { reasonCode: 'broken-shim', reason: redactSecret(shimFailureDetail(result.errorMessage, '启动脚本损坏', 'Broken launch shim or missing target', language)) };
   }
   if (result.timedOut) {
     return { reasonCode: 'probe-timeout', reason: localizedText('版本检测超时', 'Version probe timed out', language) };

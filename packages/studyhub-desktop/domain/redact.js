@@ -7,11 +7,11 @@ const MAX_CAUSE_DEPTH = 3;
 
 const URL_USERINFO = /(\/\/)[^\s/@"'<>]+@/g;
 const URL_SECRET_PARAM = /([?&](?:(?:api|access|refresh|id|auth|client|x-goog-api|x-api|x-amz)[_-]?)?(?:key|token|secret|password|passwd|auth|sig|signature|credential)=)[^&#\s"'<>]+/gi;
-const JSON_SECRET_FIELD = /("[\w-]*(?:api[_-]?key|apiKey|authorization|access[_-]?token|refresh[_-]?token|auth[_-]?token|id[_-]?token|client[_-]?secret|x-api-key|secret(?:[_-]?key)?|token|password|passwd)"\s*:\s*")[^"]+(")/gi;
+const JSON_SECRET_FIELD = /("[\w-]*(?:api[_-]?key|apiKey|authorization|access[_-]?token|refresh[_-]?token|auth[_-]?token|id[_-]?token|client[_-]?secret|x-api-key|secret(?:[_-]?key)?|token|password|passwd)"\s*:\s*")(?:\\.|[^"\\])+(")/gi;
 const AUTH_HEADER_SECRET = /\b((?:Proxy-)?Authorization["']?\s*[:=]\s*["']?(?:(?:Bearer|Basic|Token)\s+)?)[^\s"',;}\]\r\n]+/gi;
 const BEARER_TOKEN = /\b(Bearer\s+)[^\s"',;}\]\r\n]+/gi;
 const BASIC_BASE64_TOKEN = /\b(Basic\s+)(?=[A-Za-z0-9+/]{12,}={0,2}(?![A-Za-z0-9+/=]))(?![A-Z]?[a-z]+(?![A-Za-z0-9+/=]))[A-Za-z0-9+/]{12,}={0,2}/g;
-const KEY_VALUE_SECRET = /((?<![\w-])(?:[A-Za-z0-9]+[_-]){0,4}(?:password|passwd|secret(?:[_-]?key)?|access[_-]?token|refresh[_-]?token|auth[_-]?token|id[_-]?token|token|api[_-]?key|apikey)["']?\s*[:=]\s*["']?(?:(?:Bearer|Basic|Token)\s+)?)[^\s"',;}\]\r\n&]+/gi;
+const KEY_VALUE_SECRET = /((?<![\w-])(?:[A-Za-z0-9]+[_-]){0,4}(?:password|passwd|client[_-]?secret|secret(?:[_-]?key)?|access[_-]?token|refresh[_-]?token|auth[_-]?token|id[_-]?token|token|api[_-]?key|apikey)["']?\s*[:=]\s*["']?(?:(?:Bearer|Basic|Token)\s+)?)[^\s"',;}\]\r\n&]+/gi;
 const JWT_TOKEN = /\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}(?:\.[A-Za-z0-9_-]{5,})?\b/g;
 const PREFIXED_API_KEY = /(?<![\w-])(?:github_pat_[A-Za-z0-9_]{12,}|(?:sk|pk|rk|ghp|gho|ghu|ghs|ghr|gsk|hf|xox[abp])[-_][A-Za-z0-9_-]{10,})/g;
 const GOOGLE_API_KEY = /(?<![\w-])AIza[0-9A-Za-z_-]{16,}/g;
@@ -120,8 +120,33 @@ function extractRedactedMessage(error, secret, seen, depth) {
 }
 
 /**
+ * Serialize a plain/hostile object safely into a bounded text preview without throwing.
+ * @param {object} value
+ * @returns {string}
+ */
+function safeObjectPreview(value) {
+  const seen = new WeakSet();
+  try {
+    const serialized = JSON.stringify(value, (_key, entry) => {
+      if (typeof entry === 'bigint') return `${entry}n`;
+      if (typeof entry === 'symbol') return String(entry);
+      if (typeof entry === 'function') return '[Function]';
+      if (entry && typeof entry === 'object') {
+        if (seen.has(entry)) return '[Circular]';
+        seen.add(entry);
+      }
+      return entry;
+    });
+    return typeof serialized === 'string' && serialized ? serialized : '[Unserializable]';
+  } catch {
+    return '[Unserializable]';
+  }
+}
+
+/**
  * Produce a redacted, plain error descriptor suitable for structured diagnostic logging.
  * Preserves `name`, `code`, and redacted `message` (with nested `cause` context) while stripping raw stacks.
+ * Never returns the raw unredacted error object.
  * @param {unknown} error
  * @param {string} [secret]
  * @returns {unknown}
@@ -132,7 +157,9 @@ export function redactErrorForLog(error, secret = '') {
   const name = readRedactedToken(error, 'name', secret);
   const code = readRedactedToken(error, 'code', secret);
   const message = extractRedactedMessage(error, secret, new WeakSet(), 0);
-  if (!name && !code && !message) return error;
+  if (!name && !code && !message) {
+    return { message: clipDetail(redactSecret(safeObjectPreview(error), secret)) || '[Unserializable]' };
+  }
   return { ...(name ? { name } : {}), ...(code ? { code } : {}), ...(message ? { message } : {}) };
 }
 

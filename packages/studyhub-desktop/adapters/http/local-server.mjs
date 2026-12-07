@@ -274,18 +274,14 @@ function safeRouteAction(req) {
 }
 
 function logUnexpectedRouteError({ req, res, error, logger }) {
-  const code = typeof error?.code === 'string' && error.code ? error.code : 'internal-error';
-  logError({
-    module: 'desktop/local-server', action: safeRouteAction(req), code, message: 'Unexpected local server route error',
-    error: redactErrorForLog(error), meta: { status: 500, headersSent: Boolean(res.headersSent) },
-    logger: typeof logger === 'function' ? logger : undefined,
-  });
+  const redacted = redactErrorForLog(error);
+  const code = typeof redacted?.code === 'string' && redacted.code ? redacted.code : 'internal-error';
+  logError({ module: 'desktop/local-server', action: safeRouteAction(req), code, message: 'Unexpected local server route error', error: redacted, meta: { status: 500, headersSent: Boolean(res.headersSent) }, logger: typeof logger === 'function' ? logger : undefined });
 }
 
 function routeErrorResponse(error) {
-  return error?.statusCode === 503
-    ? { status: 503, body: { ok: false, error: error?.message || 'Service unavailable', code: error?.code || 'service-unavailable' } }
-    : { status: 500, body: { ok: false, error: 'Internal server error', code: 'internal-error' } };
+  try { if (error?.statusCode === 503) return { status: 503, body: { ok: false, error: error?.message || 'Service unavailable', code: error?.code || 'service-unavailable' } }; } catch { /* fall through */ }
+  return { status: 500, body: { ok: false, error: 'Internal server error', code: 'internal-error' } };
 }
 
 function sendRouteError({ req, res, error, origin, logger }) {

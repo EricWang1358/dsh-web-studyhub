@@ -62,7 +62,8 @@ test('domain/redact redacts all 7 credential classes while preserving non-secret
     ['Bearer token', `Authorization: Bearer ${SECRETS.bearerTok}`, [SECRETS.bearerTok]],
     ['x-api-key header', `x-api-key: ${SECRETS.anthropicKey}`, [SECRETS.anthropicKey]],
     ['JSON secret fields', `{"access_token":"${SECRETS.accessTok}","client_secret":"${SECRETS.clientSecret}","model":"gpt-4o"}`, [SECRETS.accessTok, SECRETS.clientSecret]],
-    ['KV / env secrets', `HF_TOKEN=${SECRETS.hfToken} password=hunter2 access_token=${SECRETS.accessTok}`, [SECRETS.hfToken, 'hunter2', SECRETS.accessTok]],
+    ['JSON escaped-quote secret', '{"password":"abc\\"defSecret99"}', ['defSecret99', 'abc\\"defSecret99']],
+    ['KV / env secrets', `HF_TOKEN=${SECRETS.hfToken} password=hunter2 access_token=${SECRETS.accessTok} clientSecret=${SECRETS.clientSecret}`, [SECRETS.hfToken, 'hunter2', SECRETS.accessTok, SECRETS.clientSecret]],
     ['JWT token', `expired jwt ${SECRETS.jwt} rejected`, [SECRETS.jwt]],
     ['Prefixed provider keys', `${SECRETS.anthropicKey} ${SECRETS.openaiKey} ${SECRETS.githubPat} ${SECRETS.githubClassic} ${SECRETS.groqKey}`, [SECRETS.anthropicKey, SECRETS.openaiKey, SECRETS.githubPat, SECRETS.githubClassic, SECRETS.groqKey]],
     ['Google AIza key with dash/underscore', `rejected key ${SECRETS.googleKey}`, [SECRETS.googleKey]],
@@ -98,16 +99,18 @@ test('domain/redact redacts all 7 credential classes while preserving non-secret
   assert.equal(clipDetail('  a \n b  ', 5), 'a b');
 
   // Adversarial long lines stay linear with zero ReDoS backtracking
-  for (const [label, adversarial] of [
-    ['repeated hyphenated tokens', 'a-'.repeat(30_000)],
-    ['repeated double-slash segments', '//a'.repeat(20_000)],
-    ['long unmatched double-slash prefix', `//${'a'.repeat(60_000)}`],
+  for (const [label, adversarial, expectUnchanged] of [
+    ['repeated hyphenated tokens', 'a-'.repeat(30_000), true],
+    ['repeated double-slash segments', '//a'.repeat(20_000), true],
+    ['long unmatched double-slash prefix', `//${'a'.repeat(60_000)}`, true],
+    ['unclosed JSON secret with escaped quotes', `{"password":"${'\\"'.repeat(15_000)}`, false],
   ]) {
     const { value } = assertCpuBudget(() => redactSecret(adversarial), {
       maxMedianMs: 200,
       label: `redactSecret on 60 KB ${label}`,
     });
-    assert.equal(value, adversarial);
+    if (expectUnchanged) assert.equal(value, adversarial);
+    else assert.ok(typeof value === 'string' && value.startsWith('{"password":"'));
   }
 });
 
@@ -134,6 +137,17 @@ test('domain/redact redactErrorForLog preserves name, code, and nested cause whi
   Object.defineProperty(hostile, 'message', { get() { throw new Error('getter boom'); } });
   Object.defineProperty(hostile, 'code', { get() { throw new Error('code boom'); } });
   assert.doesNotThrow(() => redactErrorForLog(hostile));
+
+  // Plain objects without name/code/message are serialized & redacted (never returned raw)
+  const plainObj = { detail: `Basic ${SECRETS.basicB64} ${SECRETS.githubPat}` };
+  const plainRedacted = redactErrorForLog(plainObj);
+  assert.notEqual(plainRedacted, plainObj);
+  assert.equal(typeof plainRedacted.message, 'string');
+  assertNoSecrets(plainRedacted.message, [SECRETS.basicB64, SECRETS.githubPat], 'redactErrorForLog plain object');
+
+  const explicitSecret = 'explicit-custom-secret-value-12345';
+  const plainWithSecret = redactErrorForLog({ foo: explicitSecret }, explicitSecret);
+  assertNoSecrets(plainWithSecret.message, [explicitSecret, explicitSecret.slice(0, 12)], 'redactErrorForLog plain object explicit secret');
 });
 
 test('openai-adapter redacts proxy credentials, query keys, Basic auth, and secondary tokens in HTTP and transport errors', async () => {
@@ -221,6 +235,15 @@ test('agy-adapter redacts credentials across version probe, models probe, spawn 
   const versionProbe = await probeCliVersion({ run: async () => baseRun({ stderr: dirtyStderr }) }, 'agy', { language: 'en' });
   assert.equal(versionProbe.ok, false);
   assertNoSecrets(versionProbe.reason, [SECRETS.proxyCreds, SECRETS.bearerTok, SECRETS.googleKey], 'probeCliVersion');
+
+  const brokenShimProbe = await probeCliVersion(
+    { run: async () => baseRun({ code: null, errorCode: 'BROKEN_SHIM', errorMessage: `bad shim https://${SECRETS.proxyCreds}@proxy ${SECRETS.githubPat}` }) },
+    'agy',
+    { language: 'en' },
+  );
+  assert.equal(brokenShimProbe.ok, false);
+  assert.equal(brokenShimProbe.reasonCode, 'broken-shim');
+  assertNoSecrets(brokenShimProbe.reason, [SECRETS.proxyCreds, SECRETS.githubPat], 'probeCliVersion BROKEN_SHIM');
 
   const modelsProbe = await probeAgyModels({ run: async () => baseRun({ stderr: dirtyStderr }) }, 'agy', { language: 'en' });
   assert.equal(modelsProbe.ok, false);
@@ -320,9 +343,8 @@ test('mcp-stdio-client and retrieval-lifecycle redact secrets from child stderr 
   });
 
   assertNoSecrets(client.getStderr(), [SECRETS.proxyCreds, SECRETS.hfToken, SECRETS.bearerTok], 'mcp getStderr');
-  if (exitPayload?.stderr) {
-    assertNoSecrets(exitPayload.stderr, [SECRETS.proxyCreds, SECRETS.hfToken, SECRETS.bearerTok], 'mcp onExit stderr');
-  }
+  assert.ok(exitPayload?.stderr, 'onExit must receive stderr payload');
+  assertNoSecrets(exitPayload.stderr, [SECRETS.proxyCreds, SECRETS.hfToken, SECRETS.bearerTok], 'mcp onExit stderr');
 
   // retrieval-lifecycle start failure redacts lastStartError
   const candidate = { valid: true, dir: '/fake/retrieval', version: '1.0.0' };
@@ -381,13 +403,13 @@ test('mcp-stdio-client and retrieval-lifecycle redact secrets from child stderr 
 
 test('job-executor emits structured redacted diagnostic logs for sync throws and async rejections without throwing on failing logger', async () => {
   const captured = [];
-  let settleAsyncLog;
-  const asyncLogged = new Promise((resolve) => { settleAsyncLog = resolve; });
+  let settleAsyncLogs;
+  const asyncLogged = new Promise((resolve) => { settleAsyncLogs = resolve; });
 
   const executor = createInProcessJobExecutor({
     log: (line, record) => {
       captured.push({ line, record });
-      if (captured.length >= 2) settleAsyncLog();
+      if (captured.length >= 3) settleAsyncLogs();
     },
   });
   const dshJobs = executor.asDshJobsService();
@@ -419,7 +441,7 @@ test('job-executor emits structured redacted diagnostic logs for sync throws and
     'job-executor sync log',
   );
 
-  // 2. Async rejection
+  // 2. Async rejection (Error + plain object without name/code/message)
   const handle = executor.start({
     kind: 'async-job',
     title: 'async',
@@ -430,16 +452,33 @@ test('job-executor emits structured redacted diagnostic logs for sync throws and
       );
     },
   });
+  executor.start({
+    kind: 'plain-obj-job',
+    title: 'plain-obj',
+    run: async () => {
+      throw { detail: `Basic ${SECRETS.basicB64} ${SECRETS.githubPat}` };
+    },
+  });
   await asyncLogged;
 
-  assert.equal(captured.length, 2);
-  assert.match(captured[1].line, /^\[studyhub:desktop\/job-executor\] requestId=none action=async-job jobId=/);
-  assert.ok(captured[1].line.includes(`jobId=${handle.id}`), `expected jobId=${handle.id} in ${captured[1].line}`);
-  assert.equal(captured[1].record.code, 'EASYNC');
+  assert.equal(captured.length, 3);
+  const asyncLog = captured.find((c) => c.record.action === 'async-job');
+  assert.ok(asyncLog, 'expected async-job log');
+  assert.match(asyncLog.line, /^\[studyhub:desktop\/job-executor\] requestId=none action=async-job jobId=/);
+  assert.ok(asyncLog.line.includes(`jobId=${handle.id}`), `expected jobId=${handle.id} in ${asyncLog.line}`);
+  assert.equal(asyncLog.record.code, 'EASYNC');
   assertNoSecrets(
-    `${captured[1].line} ${JSON.stringify(captured[1].record)}`,
+    `${asyncLog.line} ${JSON.stringify(asyncLog.record)}`,
     [SECRETS.googleKey, SECRETS.hfToken],
     'job-executor async log',
+  );
+
+  const plainJobLog = captured.find((c) => c.record.action === 'plain-obj-job');
+  assert.ok(plainJobLog, 'expected plain-obj-job log');
+  assertNoSecrets(
+    `${plainJobLog.line} ${JSON.stringify(plainJobLog.record)}`,
+    [SECRETS.basicB64, SECRETS.githubPat],
+    'job-executor plain-object log',
   );
 
   // 3. Throwing log sink never crashes executor
@@ -466,6 +505,18 @@ test('local-server emits structured redacted logs on unexpected HTTP 500 errors,
     onCall: async () => {
       if (mode === '503') {
         throw Object.assign(new Error('Sidecar shutting down'), { statusCode: 503, code: 'sidecar-stopping' });
+      }
+      if (mode === 'plain-obj') {
+        throw { detail: `Basic ${SECRETS.basicB64} ${SECRETS.githubPat}` };
+      }
+      if (mode === 'secret-code') {
+        throw Object.assign(new Error('failed'), { code: SECRETS.githubPat });
+      }
+      if (mode === 'hostile-getter') {
+        const hostile = new Error('hostile error');
+        Object.defineProperty(hostile, 'code', { get() { throw new Error('code getter boom'); } });
+        Object.defineProperty(hostile, 'statusCode', { get() { throw new Error('statusCode getter boom'); } });
+        throw hostile;
       }
       throw Object.assign(
         new Error(`DB failed via https://${SECRETS.proxyCreds}@proxy Bearer ${SECRETS.bearerTok} ${SECRETS.githubPat}`),
@@ -514,6 +565,30 @@ test('local-server emits structured redacted logs on unexpected HTTP 500 errors,
     code: 'sidecar-stopping',
   });
   assert.equal(logs.length, 1, 'expected 503 must not emit unexpected-500 log');
+
+  // 2b. Plain-object rejection, secret in error.code, and hostile throwing getters are redacted and never crash
+  for (const [nextMode, label, forbidden] of [
+    ['plain-obj', 'local-server plain-object log', [SECRETS.basicB64, SECRETS.githubPat]],
+    ['secret-code', 'local-server secret-code log', [SECRETS.githubPat]],
+    ['hostile-getter', 'local-server hostile-getter log', []],
+  ]) {
+    mode = nextMode;
+    const beforeCount = logs.length;
+    const res = await fetch(`${srv.baseUrl}/api/call`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Study-Token': token },
+      body: JSON.stringify({ action: 'snapshot', args: {} }),
+    });
+    assert.equal(res.status, 500, `${nextMode} must return HTTP 500`);
+    assert.deepEqual(await res.json(), {
+      ok: false,
+      error: 'Internal server error',
+      code: 'internal-error',
+    });
+    assert.equal(logs.length, beforeCount + 1, `${nextMode} must emit one structured error log`);
+    const latest = logs[logs.length - 1];
+    assertNoSecrets(`${latest.line} ${JSON.stringify(latest.record)}`, forbidden, label);
+  }
 
   // 3. Omitting logger falls back to console.error with redacted structured output
   const consoleCalls = [];
