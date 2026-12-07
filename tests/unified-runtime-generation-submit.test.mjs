@@ -37,3 +37,42 @@ test('the library queue lets a waiting entry go when it is stopped, without bloc
   await third.admitted;
   third.leave(); third.leave();
 });
+
+test('a rejected run in the library queue does not poison queued runs, block enter(), or emit unhandled rejections', { timeout: 5000 }, async t => {
+  const queues = new Map(), settled = new Map();
+  const chain = libraryQueue({ queues, settled });
+  const unhandled = [], onUnhandled = reason => unhandled.push(reason);
+  process.on('unhandledRejection', onUnhandled);
+  t.after(() => process.off('unhandledRejection', onUnhandled));
+
+  const gate1 = Promise.withResolvers();
+  let secondRan = false;
+  const r1 = chain.run('root', 'j1', () => gate1.promise);
+  const r2 = chain.run('root', 'j2', async () => { secondRan = true; return 'ok-j2'; });
+  const turn = chain.enter('root', new AbortController().signal);
+
+  gate1.reject(new Error('boom-j1'));
+  await assert.rejects(r1, /boom-j1/);
+  assert.equal(await r2, 'ok-j2');
+  assert.equal(secondRan, true);
+  await turn.admitted;
+  turn.leave();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(queues.size, 0);
+  assert.equal(settled.size, 0);
+  assert.deepEqual(unhandled, []);
+});
+
+test('a prior rejected promise already in the library queue map does not block a later enter()', { timeout: 5000 }, async () => {
+  const queues = new Map(), settled = new Map();
+  const chain = libraryQueue({ queues, settled });
+  const prior = Promise.reject(new Error('prior-failure'));
+  prior.catch(() => {});
+  queues.set('root', prior);
+
+  const turn = chain.enter('root', new AbortController().signal);
+  await turn.admitted;
+  turn.leave();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(queues.size, 0);
+});
