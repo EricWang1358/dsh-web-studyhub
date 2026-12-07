@@ -1,16 +1,8 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ui, uiFormat } from '../i18n.js';
 import { formatIndex, joinMeta } from '../format.js';
-import {
-  Badge,
-  Button,
-  EmptyState,
-  ErrorState,
-  LoadingState,
-  SegmentedControl,
-  TextInput,
-  Tooltip,
-} from '../components/index.js';
+import { Badge, Button, EmptyState, ErrorState, LoadingState, SegmentedControl, TextInput, Tooltip } from '../components/index.js';
+import { hasVisibleOverlayOutside, isImeComposing } from '../components/use-dismiss.js';
 import { useInjectCss } from '../shared.js';
 import { useStudy } from '../study-context.jsx';
 import { useOptionalAppSelector } from '../app/app-context.js';
@@ -18,12 +10,8 @@ import PaceMeta from '../pace/PaceMeta.jsx';
 import { TERMS } from '../mastery-terms.js';
 import { gapHintLabel } from '../evidence-hint.js';
 import {
-  INITIAL_VISIBLE_CHAPTERS,
-  buildMasteryMapModel,
-  chapterPreviewDots,
-  filterMasteryChapters,
-  isUncovered,
-  nextMasteryGridIndex,
+  INITIAL_VISIBLE_CHAPTERS, buildMasteryMapModel, chapterPreviewDots, filterMasteryChapters,
+  findMasteryOpener, isUncovered, nextMasteryGridIndex, shouldIgnoreMasteryGridKey, toggleMasterySelection,
 } from './model.js';
 import css from './mastery-map.css';
 
@@ -72,6 +60,7 @@ function pointCoverageText(point) {
 }
 
 function ChapterInspector({
+  id,
   chapter,
   basis,
   hasBookNotes,
@@ -104,7 +93,7 @@ function ChapterInspector({
   ]);
 
   return (
-    <div className="mm-inspector" role="region" aria-label={chapter.title} data-mm-inspector={chapter.id}>
+    <div id={id} className="mm-inspector" role="region" aria-label={chapter.title} data-mm-inspector={chapter.id}>
       <div className="mm-inspector__head">
         <div>
           <h3 className="mm-inspector__title">{`${formatIndex(chapter.index + 1)} · ${chapter.title}`}</h3>
@@ -178,6 +167,7 @@ function ChapterInspector({
             const ratio = pt.total > 0 ? Math.max(0, Math.min(1, pt.mastery / 100)) : 0;
             const isFocused = focusedPointId === pt.id;
             const uncovered = isUncovered(pt);
+            const practiceLabel = pt.resume ? ui('继续') : ui('去练');
             return (
               <li
                 key={pt.id}
@@ -224,9 +214,10 @@ function ChapterInspector({
                       iconEnd="arrow-right"
                       lock={busy}
                       data-mm-practice-point={pt.id}
+                      aria-label={joinMeta([practiceLabel, pt.title])}
                       onClick={() => onPracticePoint(pt)}
                     >
-                      {pt.resume ? ui('继续') : ui('去练')}
+                      {practiceLabel}
                     </Button>
                   )}
                   {uncovered && onGoGenerate && pt.title && (
@@ -236,6 +227,7 @@ function ChapterInspector({
                       iconEnd="arrow-right"
                       lock={busy}
                       data-mm-generate-point={pt.id}
+                      aria-label={joinMeta([ui('去出题'), pt.title])}
                       onClick={() => onGoGenerate([pt.title])}
                     >
                       {ui('去出题')}
@@ -248,6 +240,7 @@ function ChapterInspector({
                       iconEnd="arrow-right"
                       lock={busy}
                       data-mm-book-point={pt.id}
+                      aria-label={joinMeta([ui('打开书页'), pt.title])}
                       onClick={() => onOpenBook(pt.key)}
                     >
                       {ui('打开书页')}
@@ -302,7 +295,9 @@ export default function MasteryMap({
   const [focusedPointId, setFocusedPointId] = useState(null);
   const [showAll, setShowAll] = useState(false);
   const [activeGridIndex, setActiveGridIndex] = useState(0);
-  const gridRef = useRef(null);
+  const inspectorId = useId();
+  const gridRef = useRef(null), rootRef = useRef(null), searchInputRef = useRef(null);
+  const allFilterRef = useRef(null), openerRef = useRef(null), closeInspectorRef = useRef(null);
 
   const model = useMemo(
     () => buildMasteryMapModel({ outline, decks, progress, course, route }),
@@ -322,6 +317,38 @@ export default function MasteryMap({
     () => filtered.find((c) => c.id === selectedId) || model.chapters.find((c) => c.id === selectedId) || null,
     [filtered, model.chapters, selectedId],
   );
+
+  const closeInspector = (restoreFocus = false) => {
+    const opener = openerRef.current;
+    openerRef.current = null;
+    setSelectedId(null);
+    setFocusedPointId(null);
+    if (!restoreFocus || !opener) return;
+    const direct = opener.el && opener.el.isConnected && typeof opener.el.focus === 'function' ? opener.el : null;
+    const fallbackControl = (query ? searchInputRef.current : allFilterRef.current) || searchInputRef.current || allFilterRef.current;
+    const target = direct || findMasteryOpener(rootRef.current, opener) || fallbackControl;
+    target?.focus?.({ preventScroll: true });
+  };
+
+  const hasSelected = Boolean(selected);
+  const handleRootKeyDown = (event) => {
+    if (!hasSelected || event.key !== 'Escape' || event.defaultPrevented || isImeComposing(event)) return;
+    if (typeof document !== 'undefined' && hasVisibleOverlayOutside(rootRef.current)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    closeInspector(true);
+  };
+  closeInspectorRef.current = handleRootKeyDown;
+
+  useEffect(() => {
+    if (!hasSelected || typeof document === 'undefined') return undefined;
+    const onKeyDown = (event) => {
+      if (event.target !== document.body && event.target !== document.documentElement) return;
+      closeInspectorRef.current(event);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [hasSelected]);
 
   if (loading && !model.chapters.length) {
     return <LoadingState label={ui('正在生成掌握度图谱…')} />;
@@ -361,12 +388,12 @@ export default function MasteryMap({
   const rovingIndex = visible.length ? Math.max(0, Math.min(visible.length - 1, activeGridIndex)) : 0;
 
   const handleGridKeyDown = (event) => {
-    if (!visible.length) return;
+    if (!visible.length || shouldIgnoreMasteryGridKey(event)) return;
     const cellEl = event.target?.closest?.('[data-mm-grid-index]');
     const current = cellEl ? Number(cellEl.dataset.mmGridIndex) : rovingIndex;
     let cols = 4;
     if (gridRef.current && typeof window !== 'undefined' && window.getComputedStyle) {
-      const tracks = window.getComputedStyle(gridRef.current).gridTemplateColumns.split(' ').filter(Boolean).length;
+      const tracks = String(window.getComputedStyle(gridRef.current)?.gridTemplateColumns || '').split(' ').filter(Boolean).length;
       if (tracks > 0) cols = tracks;
     }
     const next = nextMasteryGridIndex(current, event.key, visible.length, cols);
@@ -376,9 +403,21 @@ export default function MasteryMap({
     gridRef.current?.querySelector?.(`[data-mm-grid-index="${next}"]`)?.focus?.();
   };
 
-  const selectChapter = (chapterId, pointId = null) => {
-    setSelectedId((prev) => (prev === chapterId && pointId == null ? null : chapterId));
-    setFocusedPointId(pointId);
+  const selectChapter = (chapterId, pointId = null, triggerEl = null) => {
+    const next = toggleMasterySelection({ chapterId: selectedId, pointId: focusedPointId }, chapterId, pointId);
+    openerRef.current = next.chapterId
+      ? { el: triggerEl && typeof triggerEl.focus === 'function' ? triggerEl : null, chapterId: next.chapterId, pointId: next.pointId }
+      : null;
+    setSelectedId(next.chapterId);
+    setFocusedPointId(next.pointId);
+  };
+
+  const clearFilters = () => {
+    const preferSearch = Boolean(query);
+    setQuery('');
+    setFilter('all');
+    setShowAll(false);
+    ((preferSearch ? searchInputRef.current : allFilterRef.current) || searchInputRef.current || allFilterRef.current)?.focus?.({ preventScroll: true });
   };
 
   const headSubtitle = model.basis === 'outline'
@@ -395,7 +434,7 @@ export default function MasteryMap({
     ]);
 
   return (
-    <div className="mm-root" data-testid="mastery-map" data-mm-basis={model.basis} data-mm-layout={layout}>
+    <div ref={rootRef} className="mm-root" data-testid="mastery-map" data-mm-basis={model.basis} data-mm-layout={layout} onKeyDown={handleRootKeyDown}>
       <div className="mm-summary" role="region" aria-label={ui('掌握度与覆盖概览')}>
         <div className="mm-summary__lead">
           <Tooltip layer content={ui(TERMS.mastery.hint)}>
@@ -520,6 +559,7 @@ export default function MasteryMap({
             {filterOptions.map((opt) => (
               <Button
                 key={opt.id}
+                ref={opt.id === 'all' ? allFilterRef : undefined}
                 size="sm"
                 variant="secondary"
                 className="mm-filter-btn"
@@ -533,21 +573,17 @@ export default function MasteryMap({
           </div>
           <div className="mm-search-wrap">
             <TextInput
+              ref={searchInputRef}
               type="search"
               className="mm-search"
               value={query}
               onChange={(event) => { setQuery(event.target.value); setShowAll(false); }}
               onKeyDown={(event) => {
-                if (event.nativeEvent?.isComposing || event.isComposing || event.keyCode === 229) return;
-                if (event.key !== 'Escape') return;
+                if (isImeComposing(event) || event.key !== 'Escape') return;
                 event.preventDefault();
                 event.stopPropagation();
-                if (query) {
-                  setQuery('');
-                  setShowAll(false);
-                } else {
-                  event.currentTarget?.blur?.();
-                }
+                if (query) { setQuery(''); setShowAll(false); }
+                else event.currentTarget?.blur?.();
               }}
               placeholder={ui('搜索章节或知识点…')}
               aria-label={ui('搜索章节或知识点')}
@@ -555,23 +591,18 @@ export default function MasteryMap({
               spellCheck={false}
             />
             {(query || activeFilter !== 'all') && (
-              <Button
-                size="sm"
-                variant="quiet"
-                onClick={() => { setQuery(''); setFilter('all'); }}
-              >
-                {ui('清除筛选')}
-              </Button>
+              <Button size="sm" variant="quiet" onClick={clearFilters}>{ui('清除筛选')}</Button>
             )}
           </div>
+        </div>
+        <div className="sh-visually-hidden" role="status" aria-live="polite" aria-atomic="true">
+          {filtered.length > 0 ? uiFormat('共 {0} 章', [filtered.length]) : ''}
         </div>
 
         {visible.length === 0 ? (
           <div className="mm-empty" role="status">
             <span>{ui('当前筛选条件下没有匹配的章节或知识点。')}</span>
-            <Button size="sm" variant="quiet" onClick={() => { setFilter('all'); setQuery(''); }}>
-              {ui('显示全部')}
-            </Button>
+            <Button size="sm" variant="quiet" onClick={clearFilters}>{ui('显示全部')}</Button>
           </div>
         ) : layout === 'heatmap' ? (
           <div
@@ -601,10 +632,11 @@ export default function MasteryMap({
                   data-tier={ch.tier}
                   data-selected={isSelected ? 'true' : undefined}
                   aria-pressed={isSelected}
+                  aria-controls={isSelected ? inspectorId : undefined}
                   aria-label={cellAria}
                   tabIndex={idx === rovingIndex ? 0 : -1}
                   onFocus={() => setActiveGridIndex(idx)}
-                  onClick={() => selectChapter(ch.id, null)}
+                  onClick={(event) => selectChapter(ch.id, null, event?.currentTarget)}
                 >
                   <span className="mm-cell__body">
                     <span className="mm-cell__top">
@@ -649,7 +681,8 @@ export default function MasteryMap({
                       variant="quiet"
                       className="mm-spine__chapter-btn"
                       aria-pressed={isSelected}
-                      onClick={() => selectChapter(ch.id, null)}
+                      aria-controls={isSelected ? inspectorId : undefined}
+                      onClick={(event) => selectChapter(ch.id, null, event?.currentTarget)}
                     >
                       {`${formatIndex(ch.index + 1)} · ${ch.title}`}
                     </Button>
@@ -669,20 +702,25 @@ export default function MasteryMap({
                   </div>
                   {shownPts.length > 0 && (
                     <div className="mm-spine__points">
-                      {shownPts.map((pt) => (
-                        <Button
-                          key={pt.id}
-                          size="sm"
-                          variant="quiet"
-                          className="mm-pill"
-                          data-mm-spine-point={pt.id}
-                          data-state={pt.state}
-                          data-focused={selected?.id === ch.id && focusedPointId === pt.id ? 'true' : undefined}
-                          onClick={() => selectChapter(ch.id, pt.id)}
-                        >
-                          {pt.total > 0 ? `${pt.title} · ${pt.mastery}%` : pt.title}
-                        </Button>
-                      ))}
+                      {shownPts.map((pt) => {
+                        const isFocused = isSelected && focusedPointId === pt.id;
+                        return (
+                          <Button
+                            key={pt.id}
+                            size="sm"
+                            variant="quiet"
+                            className="mm-pill"
+                            data-mm-spine-point={pt.id}
+                            data-state={pt.state}
+                            data-focused={isFocused ? 'true' : undefined}
+                            aria-pressed={isFocused}
+                            aria-controls={isFocused ? inspectorId : undefined}
+                            onClick={(event) => selectChapter(ch.id, pt.id, event?.currentTarget)}
+                          >
+                            {pt.total > 0 ? `${pt.title} · ${pt.mastery}%` : pt.title}
+                          </Button>
+                        );
+                      })}
                     </div>
                   )}
                 </li>
@@ -694,13 +732,14 @@ export default function MasteryMap({
         {selected && (
           <ChapterInspector
             key={selected.id}
+            id={inspectorId}
             chapter={selected}
             basis={model.basis}
             hasBookNotes={model.hasBookNotes}
             activeFilter={activeFilter}
             query={query}
             focusedPointId={focusedPointId}
-            onClose={() => { setSelectedId(null); setFocusedPointId(null); }}
+            onClose={() => closeInspector(true)}
             onPracticeChapter={onPracticeChapter}
             onPracticePoint={onPracticePoint}
             onGoGenerate={onGoGenerate}
