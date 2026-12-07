@@ -108,6 +108,7 @@ export const NotificationHistoryModal = memo(function NotificationHistoryModal({
     const payload = formatToastClipboardPayload(selected);
     const res = await copyTextWithFallback(payload, {
       libraryRoot: bindingRoot || snapshotRoot || null,
+      lang,
     });
     if (!mountedRef.current) return;
     if (!res.ok) {

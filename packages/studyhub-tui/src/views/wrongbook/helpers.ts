@@ -72,10 +72,10 @@ export function itemKey(item: Pick<WrongBookItem, 'deckId' | 'cardId' | '_view'>
   return `${item._view}:${item.deckId}:${item.cardId}`;
 }
 
-export function plainSnippet(prompt: unknown): string {
+export function plainSnippet(prompt: unknown, lang: UiLanguage = 'zh'): string {
   return String(prompt ?? '')
-    .replace(/\$\$[\s\S]*?\$\$|\$[^$\n]+\$/g, ' [式] ')
     .replace(/[#>*`_[\]()]/g, ' ')
+    .replace(/\$\$[\s\S]*?\$\$|\$[^$\n]+\$/g, lang === 'en' ? ' [math] ' : ' [式] ')
     .replace(/\{\{[^{}]+\}\}/g, '___')
     .replace(/\s+/g, ' ')
     .trim();
@@ -315,7 +315,7 @@ export function buildDetailMarkdown(
         .map((r) => recommendReasonText(r, lang))
         .filter(Boolean)
         .join(' · ');
-      const snippet = plainSnippet(rec.prompt).slice(0, 72);
+      const snippet = plainSnippet(rec.prompt, lang).slice(0, 72);
       parts.push(`- [${rec.deckTitle}] ${snippet}${reasons ? ` *(${reasons})*` : ''}`);
     }
   }

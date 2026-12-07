@@ -12,6 +12,8 @@ export interface GlobalKeymapEntry {
   id: string;
   /** Key display in HelpOverlay (Unicode terminals). */
   helpKey: string;
+  /** Optional English key display in HelpOverlay (Unicode terminals; defaults to `helpKey`). */
+  helpKeyEn?: string;
   /** Optional ASCII-safe key display in HelpOverlay. */
   helpKeyAscii?: string;
   /** Concise key token for the bottom KeyHintBar (defaults to `helpKey`). */
@@ -177,6 +179,7 @@ export const GLOBAL_KEYMAP_ENTRIES: readonly GlobalKeymapEntry[] = Object.freeze
   {
     id: 'mouse',
     helpKey: 'Alt+点击',
+    helpKeyEn: 'Alt+Click',
     helpKeyAscii: 'Alt+Click',
     helpZh: 'Alt+点击操作，滚轮滚动（--mouse-alt=0 启用普通点击）',
     helpEn: 'Alt+click for actions, wheel to scroll (--mouse-alt=0 allows plain clicks)',
@@ -185,12 +188,19 @@ export const GLOBAL_KEYMAP_ENTRIES: readonly GlobalKeymapEntry[] = Object.freeze
 
 const ENTRY_BY_ID = new Map<string, GlobalKeymapEntry>(GLOBAL_KEYMAP_ENTRIES.map((e) => [e.id, e]));
 
+/** Resolve a canonical key token from a keymap entry for the active language and ASCII mode. */
+function resolveGlobalHelpKey(entry: GlobalKeymapEntry, lang: UiLanguage, asciiMode: boolean): string {
+  if (asciiMode && entry.helpKeyAscii) return entry.helpKeyAscii;
+  if (lang === 'en' && entry.helpKeyEn) return entry.helpKeyEn;
+  return entry.helpKey;
+}
+
 /** Look up a single canonical shell hint (`key` + concise localized `label`) by entry ID; `roomy` spells out abbreviations. */
 export function formatGlobalKeyHint(id: string, lang: UiLanguage, asciiMode = false, roomy = false): KeyHint {
   const zh = lang === 'zh';
   const entry = ENTRY_BY_ID.get(id);
   if (!entry) return { key: '', label: '' };
-  const key = entry.footerKey ?? (asciiMode && entry.helpKeyAscii ? entry.helpKeyAscii : entry.helpKey);
+  const key = entry.footerKey ?? resolveGlobalHelpKey(entry, lang, asciiMode);
   const label = zh ? (entry.footerZh ?? entry.helpZh) : ((roomy ? entry.roomyEn : undefined) ?? entry.footerEn ?? entry.helpEn);
   return { key, label };
 }
@@ -248,12 +258,8 @@ export function buildCloseFooterHint(lang: UiLanguage): KeyHint {
 /** Build HelpOverlay's global shortcuts list from the single keymap table. */
 export function buildGlobalHelpShortcuts(lang: UiLanguage, asciiMode = false): KeyHint[] {
   const zh = lang === 'zh';
-  return GLOBAL_KEYMAP_ENTRIES.map((e) => {
-    let key = asciiMode && e.helpKeyAscii ? e.helpKeyAscii : e.helpKey;
-    if (e.id === 'mouse' && !asciiMode && !zh) key = 'Alt+Click';
-    return {
-      key,
-      label: zh ? e.helpZh : e.helpEn,
-    };
-  });
+  return GLOBAL_KEYMAP_ENTRIES.map((e) => ({
+    key: resolveGlobalHelpKey(e, lang, asciiMode),
+    label: zh ? e.helpZh : e.helpEn,
+  }));
 }

@@ -110,7 +110,7 @@ export const TasksView: React.FC<ViewProps> = memo(function TasksView({
     const nextActive = new Map<string, string>();
     for (const j of jobs) {
       const st = String(j.status ?? '').toLowerCase();
-      const title = String(j.title ?? j.type ?? j.id);
+      const title = String(j.title || j.type || j.id || t(lang, '后台任务', 'Background Job'));
       if (ACTIVE_STATUSES.has(st)) {
         nextActive.set(j.id, title);
       } else if (
@@ -133,8 +133,9 @@ export const TasksView: React.FC<ViewProps> = memo(function TasksView({
         snapshot?.archivedJobs as Array<Record<string, unknown>> | undefined,
         liveJobs,
         controlOverrides,
+        lang,
       ),
-    [snapshot?.jobs, snapshot?.archivedJobs, liveJobs, controlOverrides],
+    [snapshot?.jobs, snapshot?.archivedJobs, liveJobs, controlOverrides, lang],
   );
 
   const hasActiveJobs = useMemo(

@@ -210,7 +210,7 @@ export function useReaderPageState({
           const resolvedDocId = docMeta.documentId || (typeof val.documentId === 'string' ? val.documentId : documentId);
           const resolvedFirstSourceId =
             docMeta.firstSourceId || firstSourceIdRef.current || sourceId || String(firstShown.sourceId ?? '');
-          const resolvedTitle = docMeta.title || String(val.title || initialTitle || '文档阅读');
+          const resolvedTitle = docMeta.title || String(val.title || initialTitle || t(lang, '文档阅读', 'Document Reader'));
           const resolvedDocKey = buildDocKey(resolvedDocId, resolvedFirstSourceId, resolvedTitle);
           const hasExplicitPage = initialPage > 1;
           if (!hasExplicitPage && !resumeCheckedRef.current && !userNavigatedRef.current) {
@@ -285,7 +285,7 @@ export function useReaderPageState({
             lastPage: 1,
             revision: docMeta.revision,
             documentId: docMeta.documentId || documentId,
-            title: docMeta.title || String(val.title || initialTitle || '文档阅读'),
+            title: docMeta.title || String(val.title || initialTitle || t(lang, '文档阅读', 'Document Reader')),
             format: docMeta.format || initialFormat,
           });
           setLoading(false);

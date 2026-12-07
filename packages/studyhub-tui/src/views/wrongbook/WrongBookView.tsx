@@ -1048,7 +1048,7 @@ export const WrongBookView: React.FC<ViewProps> = memo(function WrongBookView({
       const rightMeta = `${errTag}${reasonTag ? ` ${reasonTag}` : ''} `;
       const fixedW = displayWidth(cursor) + displayWidth(checkMark) + displayWidth(prefix) + displayWidth(rightMeta) + 5;
       const snippetW = Math.max(6, ctx.width - fixedW);
-      const snippet = truncateDisplay(plainSnippet(item.prompt) || item.topic || item.cardId, snippetW, ell);
+      const snippet = truncateDisplay(plainSnippet(item.prompt, lang) || item.topic || item.cardId, snippetW, ell);
       const padW = Math.max(1, ctx.width - displayWidth(cursor) - displayWidth(checkMark) - displayWidth(prefix) - displayWidth(snippet) - displayWidth(rightMeta) - 5);
 
       return (
