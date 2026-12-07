@@ -304,7 +304,7 @@ export function StudyHubTuiApp({
     [applyBindingSnapshot, applyConfigSnapshot, host],
   );
 
-  // Lightweight sync for saved-language mismatches and non-library config events:
+  // Lightweight sync for non-library config events:
   // refreshes desktopConfig + binding + snapshot.modelReady without firing a redundant snapshot RPC
   // unless libraryRoot/binding.root changed. Serialized against syncFromHost so late snapshot responses
   // never clobber newer binding/config updates.
@@ -437,7 +437,8 @@ export function StudyHubTuiApp({
       if (!alive) return;
 
       if (loadedLang && loadedLang !== bootLang) {
-        await syncBindingAndConfig();
+        applyConfigSnapshot(host.getConfig());
+        await syncFromHost(true);
         if (!alive) return;
       }
 
@@ -487,7 +488,7 @@ export function StudyHubTuiApp({
       lightSyncPendingRef.current = false;
       unsubscribe();
     };
-  }, [host, initialAsciiMode, initialLanguage, initialPage, initialTheme, syncBindingAndConfig, syncFromHost]);
+  }, [applyConfigSnapshot, host, initialAsciiMode, initialLanguage, initialPage, initialTheme, syncBindingAndConfig, syncFromHost]);
 
   const shellActions = useMemo<Partial<ShellActions>>(() => {
     const syncRefresh = async () => {

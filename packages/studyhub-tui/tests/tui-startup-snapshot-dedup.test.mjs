@@ -105,6 +105,7 @@ function createHarnessHost({
     totalRpcMs: 0,
   };
   const setLanguageCalls = [];
+  const refreshSnapshotLanguages = [];
   let bindingGetHandler = null;
   let getConfigHandler = null;
   let refreshHandler = null;
@@ -133,6 +134,7 @@ function createHarnessHost({
     async refreshSnapshot() {
       const t0 = performance.now();
       counts.refreshSnapshot += 1;
+      refreshSnapshotLanguages.push(language);
       counts.simulatedRpcMs += snapshotDelayMs;
       if (refreshHandler) {
         const res = await refreshHandler();
@@ -181,6 +183,7 @@ function createHarnessHost({
     host,
     counts,
     setLanguageCalls,
+    refreshSnapshotLanguages,
     emit(event) {
       for (const listener of [...listeners]) listener(event);
     },
@@ -237,12 +240,12 @@ describe('StudyHubTuiApp startup snapshot deduplication (#2468)', () => {
       useTuiStore.setState(prevState);
     }
   });
-  test('1. saved language mismatch + non-library config events trigger exactly 1 refreshSnapshot and finish < 2x snapshot latency', async () => {
+  test('1. same-language boot + non-library config events trigger exactly 1 refreshSnapshot and stay < 2x snapshot latency', async () => {
     const prevState = useTuiStore.getState();
     const dir = await temps.make('dedup-boot');
     const studyDir = path.join(dir, 'study');
     await mkdir(studyDir, { recursive: true });
-    await writeFile(path.join(studyDir, 'tui.json'), JSON.stringify({ theme: 'nord', language: 'en', asciiMode: true }), 'utf8');
+    await writeFile(path.join(studyDir, 'tui.json'), JSON.stringify({ theme: 'nord', language: 'zh', asciiMode: true }), 'utf8');
 
     const snapshotMs = 100;
     const harness = createHarnessHost({ dshHome: dir, snapshotDelayMs: snapshotMs, bindingDelayMs: 2 });
@@ -272,25 +275,20 @@ describe('StudyHubTuiApp startup snapshot deduplication (#2468)', () => {
         { stdout: tty.stdout, stdin: tty.stdin, debug: true, exitOnCtrlC: false, patchConsole: false },
       );
 
-      // Wait for boot + saved-language hydration + initial snapshot + post-hydration sync to settle.
+      // Wait for boot + saved-prefs hydration + initial snapshot to settle.
       await waitForCondition(
         () => {
           const st = useTuiStore.getState();
-          return (
-            !st.loading &&
-            st.preferences.language === 'en' &&
-            st.desktopConfig?.effective?.label === 'OpenAI (en)' &&
-            (harness.counts.bindingGet >= 1 || harness.counts.refreshSnapshot >= 2)
-          );
+          return !st.loading && st.preferences.theme === 'nord' && harness.counts.refreshSnapshot === 1;
         },
-        'initial boot + language hydration',
+        'initial same-language boot + prefs hydration',
       );
 
       // Emit auto-probe:agy-selected (same libraryRoot)
       harness.setConfig({
         mode: 'agy',
         agy: { executablePath: '/usr/bin/agy', model: 'gemini-2.5-pro', effort: 'medium' },
-        effective: { ready: true, label: 'agy CLI (en)', reason: 'ok', provider: 'agy', model: 'gemini-2.5-pro' },
+        effective: { ready: true, label: 'agy CLI (zh)', reason: 'ok', provider: 'agy', model: 'gemini-2.5-pro' },
       });
       harness.setBinding({
         modelStatus: { ready: true, label: 'agy CLI', reason: 'ok' },
@@ -327,20 +325,20 @@ describe('StudyHubTuiApp startup snapshot deduplication (#2468)', () => {
       assert.equal(
         harness.counts.refreshSnapshot,
         1,
-        `expected exactly 1 refreshSnapshot call on saved-language boot + non-library config events, got ${harness.counts.refreshSnapshot}`,
+        `expected exactly 1 refreshSnapshot call on same-language boot + non-library config events, got ${harness.counts.refreshSnapshot}`,
       );
-      assert.ok(
-        harness.counts.bindingGet >= 3,
-        `expected binding.get to refresh on language mismatch and both config events, got ${harness.counts.bindingGet}`,
+      assert.equal(
+        harness.counts.bindingGet,
+        2,
+        `expected binding.get to refresh on both non-library config events, got ${harness.counts.bindingGet}`,
       );
-      assert.ok(harness.setLanguageCalls.includes('en'), 'host.setLanguage must be updated to en');
-      assert.equal(useTuiStore.getState().preferences.language, 'en');
+      assert.equal(useTuiStore.getState().preferences.language, 'zh');
       assert.equal(useTuiStore.getState().desktopConfig?.agy?.model, 'gemini-2.5-flash');
       assert.equal(useTuiStore.getState().binding?.route?.model, 'gemini-2.5-flash');
       assert.equal(useTuiStore.getState().snapshot?.modelReady, true);
       assert.ok(
         simRpcMs < 2 * snapshotMs,
-        `expected deterministic RPC latency (${simRpcMs} ms) to stay < ${2 * snapshotMs} ms (1x snapshot cost vs 3x+)`,
+        `expected deterministic RPC latency (${simRpcMs} ms) to stay < ${2 * snapshotMs} ms (1x snapshot cost vs 3x)`,
       );
       assert.deepEqual(unhandled, [], 'must not emit unhandled rejections');
     } finally {
@@ -589,6 +587,126 @@ describe('StudyHubTuiApp startup snapshot deduplication (#2468)', () => {
       assert.equal(useTuiStore.getState().binding?.route?.model, 'gemini-2.5-pro');
       assert.equal(useTuiStore.getState().snapshot?.modelReady, true);
     } finally {
+      inst?.unmount();
+      tty.dispose();
+      useTuiStore.setState(prevState);
+    }
+  });
+
+  test('5. saved language mismatch refreshes localized snapshot once (2 total), then non-library config events add 0 extra refreshSnapshot calls', async () => {
+    const prevState = useTuiStore.getState();
+    const dir = await temps.make('dedup-lang-mismatch');
+    const studyDir = path.join(dir, 'study');
+    await mkdir(studyDir, { recursive: true });
+    await writeFile(path.join(studyDir, 'tui.json'), JSON.stringify({ theme: 'nord', language: 'en', asciiMode: true }), 'utf8');
+
+    const snapshotMs = 100;
+    const harness = createHarnessHost({ dshHome: dir, snapshotDelayMs: snapshotMs, bindingDelayMs: 2 });
+    harness.setSnapshot(makeSnapshot('Initial Deck', { modelReady: false }));
+    const unhandled = [];
+    const onUnhandled = (err) => unhandled.push(err);
+    process.on('unhandledRejection', onUnhandled);
+    const tty = createPipeTty();
+    let inst = null;
+
+    try {
+      useTuiStore.setState({
+        page: 'library',
+        loading: true,
+        snapshot: null,
+        binding: null,
+        desktopConfig: null,
+        lastError: null,
+        showLaunchpad: false,
+        commandPaletteOpen: false,
+        toasts: [],
+        preferences: { ...DEFAULT_PREFERENCES, theme: 'dsh-dark', language: 'zh', asciiMode: false },
+      });
+
+      inst = render(
+        React.createElement(StudyHubTuiApp, { host: harness.host, initialPage: 'library', autoLaunchpad: false }),
+        { stdout: tty.stdout, stdin: tty.stdin, debug: true, exitOnCtrlC: false, patchConsole: false },
+      );
+
+      // Wait for initial 'zh' snapshot + prefs hydration + localized 'en' follow-up snapshot.
+      await waitForCondition(
+        () => {
+          const st = useTuiStore.getState();
+          return (
+            !st.loading &&
+            st.preferences.language === 'en' &&
+            st.desktopConfig?.effective?.label === 'OpenAI (en)' &&
+            harness.counts.refreshSnapshot === 2
+          );
+        },
+        'localized follow-up snapshot refresh after language mismatch',
+      );
+
+      assert.deepEqual(
+        harness.refreshSnapshotLanguages,
+        ['zh', 'en'],
+        'must run initial snapshot in boot language then localized follow-up snapshot in saved language',
+      );
+
+      // Emit auto-probe:agy-selected (same libraryRoot) -> must NOT trigger a 3rd refreshSnapshot
+      harness.setConfig({
+        mode: 'agy',
+        agy: { executablePath: '/usr/bin/agy', model: 'gemini-2.5-pro', effort: 'medium' },
+        effective: { ready: true, label: 'agy CLI (en)', reason: 'ok', provider: 'agy', model: 'gemini-2.5-pro' },
+      });
+      harness.setBinding({
+        modelStatus: { ready: true, label: 'agy CLI', reason: 'ok' },
+        route: { provider: 'agy', model: 'gemini-2.5-pro' },
+      });
+      harness.emit({ type: 'tui:config-changed', source: 'tui-host', reason: 'auto-probe:agy-selected' });
+
+      await waitForCondition(
+        () =>
+          useTuiStore.getState().desktopConfig?.mode === 'agy' &&
+          useTuiStore.getState().binding?.route?.model === 'gemini-2.5-pro' &&
+          useTuiStore.getState().snapshot?.modelReady === true,
+        'auto-probe:agy-selected sync after language mismatch',
+      );
+
+      // Emit desktop.config.save with unchanged libraryRoot -> must NOT trigger a 3rd refreshSnapshot
+      harness.setConfig({
+        agy: { executablePath: '/usr/bin/agy', model: 'gemini-2.5-flash', effort: 'high' },
+      });
+      harness.setBinding({
+        route: { provider: 'agy', model: 'gemini-2.5-flash' },
+      });
+      harness.emit({ type: 'tui:config-changed', source: 'tui-host', reason: 'desktop.config.save' });
+
+      await waitForCondition(
+        () =>
+          useTuiStore.getState().desktopConfig?.agy?.model === 'gemini-2.5-flash' &&
+          useTuiStore.getState().binding?.route?.model === 'gemini-2.5-flash',
+        'desktop.config.save sync after language mismatch',
+      );
+
+      const simRpcMs = harness.counts.simulatedRpcMs;
+      assert.equal(
+        harness.counts.refreshSnapshot,
+        2,
+        `expected exactly 2 refreshSnapshot calls (boot + localized refresh, 0 on non-library config events), got ${harness.counts.refreshSnapshot}`,
+      );
+      assert.equal(
+        harness.counts.bindingGet,
+        2,
+        `expected binding.get to refresh on both non-library config events, got ${harness.counts.bindingGet}`,
+      );
+      assert.ok(harness.setLanguageCalls.includes('en'), 'host.setLanguage must be updated to en');
+      assert.equal(useTuiStore.getState().preferences.language, 'en');
+      assert.equal(useTuiStore.getState().desktopConfig?.agy?.model, 'gemini-2.5-flash');
+      assert.equal(useTuiStore.getState().binding?.route?.model, 'gemini-2.5-flash');
+      assert.equal(useTuiStore.getState().snapshot?.modelReady, true);
+      assert.ok(
+        simRpcMs < 3 * snapshotMs,
+        `expected deterministic RPC latency (${simRpcMs} ms) to stay < ${3 * snapshotMs} ms (2x snapshot cost vs 4x)`,
+      );
+      assert.deepEqual(unhandled, [], 'must not emit unhandled rejections');
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
       inst?.unmount();
       tty.dispose();
       useTuiStore.setState(prevState);
