@@ -277,6 +277,12 @@ test('generated native modules resolve through classic chunk factories and share
       assert.equal(typeof module.UpdateDialog, 'function');
       assert.equal(typeof module.UpdateSettingsPanel, 'function');
     }],
+    // #2482: selection-job helpers load on demand when a selection-to-cards job is active or tracked.
+    ['ui/document-preview/selection-job.js', module => {
+      assert.equal(typeof module.startedNotice, 'function');
+      assert.equal(typeof module.finishedNotice, 'function');
+      assert.equal(typeof module.startErrorText, 'function');
+    }],
   ]) {
     const output = Object.entries(result.metafile.outputs).find(([, record]) => record.entryPoint === entryPoint);
     assert.ok(output, `missing optional UI boundary for ${entryPoint}`);

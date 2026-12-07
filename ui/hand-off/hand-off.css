@@ -59,51 +59,6 @@
       justify-content: flex-end;
     }
 
-    /* ── The receipt's ink (direction B 「盖章回执」): filled jade, kept ochre, copied an ink line, shown solid ink. Never the info blue, never cinnabar. ── */
-    .sh-seal[data-o="filled"] {
-      --o-ink: var(--ok-ink); --o-bg: var(--ok-bg); --o-line: var(--ok-line); --o-mid: var(--ok-mid);
-    }
-    .sh-seal[data-o="kept"] {
-      --o-ink: var(--warn-ink); --o-bg: var(--warn-bg); --o-line: var(--warn-line); --o-mid: var(--warn-mid);
-    }
-    .sh-seal[data-o="copied"] {
-      --o-ink: var(--text); --o-bg: color-mix(in srgb, var(--text) 5%, var(--bg-surface)); --o-line: var(--line-strong); --o-mid: color-mix(in srgb, var(--text) 38%, transparent);
-    }
-    .sh-seal[data-o="shown"] {
-      --o-ink: var(--bg-raised); --o-bg: var(--text); --o-line: color-mix(in srgb, var(--bg-raised) 40%, transparent); --o-mid: var(--text);
-    }
-
-    /* The seal: a double-ringed square in the outcome's ink, a Kai character (or, in English, the outcome's glyph), resting at a slight tilt. */
-    .sh-seal {
-      --sh-seal-size: var(--space-8);
-      position: relative;
-      display: inline-grid;
-      flex: none;
-      place-items: center;
-      width: var(--sh-seal-size);
-      height: var(--sh-seal-size);
-      border-radius: var(--radius-sm);
-      background: var(--o-bg);
-      color: var(--o-ink);
-      box-shadow: inset 0 0 0 calc(var(--space-half) * 0.75) var(--o-mid);
-      font-family: var(--font-stack-kai), var(--font-stack-serif);
-      font-size: var(--fs-xl);
-      font-weight: var(--fw-medium);
-      line-height: 1;
-      transform: rotate(-3deg);
-      animation: sh-seal-press 0.26s var(--ease-out) 0.08s both;
-    }
-    .sh-seal::after {
-      position: absolute;
-      inset: calc(var(--space-half) * 1.5);
-      border-radius: calc(var(--radius-sm) - var(--space-half) * 1.5);
-      box-shadow: inset 0 0 0 calc(var(--space-half) * 0.5) var(--o-line);
-      opacity: 0.75;
-      content: "";
-    }
-    .sh-seal__glyph { display: block; }
-    .sh-seal--lg { --sh-seal-size: calc(var(--space-8) + var(--space-2)); font-size: var(--fs-2xl); }
-
     /* ── The full-text card (ui/hand-off/HandOffSheet.jsx). ── */
     .sh-handoff-sheet__title {
       display: inline-flex;
@@ -195,12 +150,6 @@
     .sh-handoff-sheet__labels > span { grid-area: 1 / 1; }
     .sh-handoff-sheet__labels > [aria-hidden="true"] { visibility: hidden; }
   }
-  @container toasts (max-width: 400px) {
-    :is(.study-app, .study-seat) {
-      /* A phone: a smaller seal, at the top beside the words (the receipt's action moves under them: ui/components/components.css). */
-      .sh-toast--receipt .sh-seal { --sh-seal-size: calc(var(--space-7) + var(--space-1)); align-self: start; }
-    }
-  }
   @container study (max-width: 600px) {
     :where(.study-app, .study-seat) {
       .sh-handoff-sheet__foot { flex-direction: column-reverse; align-items: stretch; }
@@ -215,12 +164,6 @@
       .sh-handoff-sheet__select { align-self: center; }
     }
   }
-  /* Reduced motion (the system's, or 设置 › 界面 › 动画): the seal only fades in; the countdown line still runs (it tells how long is left). */
-  @media (prefers-reduced-motion: reduce) {
-    :is(.study-app, .study-seat) {
-      .sh-seal { animation-name: sh-seal-fade; }
-    }
-  }
   :is(.study-app, .study-seat) {
     /* Outrank :is(.study-app, .study-seat) .sh-btn in the same study.components layer so long hand-off links wrap on 320px viewports. */
     .sh-handoff__btn:is([type="button"], [type="submit"]) {
@@ -229,12 +172,5 @@
       white-space: normal;
       text-align: start;
     }
-    &:is([data-motion='reduced'], [data-motion='off']) .sh-seal { animation-name: sh-seal-fade; }
   }
 }
-
-@keyframes sh-seal-press {
-  from { opacity: 0; transform: rotate(-10deg) scale(1.18); }
-  to { opacity: 1; transform: rotate(-3deg) scale(1); }
-}
-@keyframes sh-seal-fade { from { opacity: 0; } }

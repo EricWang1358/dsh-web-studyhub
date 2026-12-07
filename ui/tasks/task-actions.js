@@ -5,7 +5,7 @@ import { taskMaterial } from './task-material.js';
 import { openCompanionTarget, resolveCompanionTarget } from '../companions/companion-ref.js';
 import { writePageScope } from '../PageScope.jsx';
 import { keepBook } from '../book/model.js';
-import { requestOpenSourcesOrganize } from '../use-material-classify.js';
+import { requestOpenSourcesOrganize } from '../sources-organize-signal.js';
 
 /* Where 打开结果 leads, for the console's header and for the compact card: read from the job's contract (the references to what it made) and carried out by
    the app's own navigation (`app` is the controller of ui/app/app-context.js, or anything shaped like its learn / drafts / intents / data). One place, so a

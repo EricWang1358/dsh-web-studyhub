@@ -2,7 +2,6 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'r
 import { errorMessage, ui } from './i18n.js';
 import { useStudy } from './study-context.jsx';
 import { AppContext } from './app/app-context.js';
-import { browserSession, readJSON, removeKey, writeJSON } from './storage.js';
 import { JOB_STATUS } from '../lib/job-status.js';
 import { MAX_FOLDER_NAME_CHARS, normalizeFolderName } from '../lib/contexts/materials/material-folders.js';
 
@@ -18,23 +17,7 @@ export const AUTO_MAX_FOLDERS = 12;
 export const LARGE_MAX_FOLDERS = 14;
 export const LIVE_MATERIAL_JOB_STATUSES = new Set([JOB_STATUS.QUEUED, JOB_STATUS.RUNNING, 'pausing', 'paused', JOB_STATUS.CANCELLING]);
 
-const ORGANIZE_OPEN_KEY = 'study-sources-organize-open:v1';
-let pendingOrganizeOpenFlag = false;
-
-/** Signal `Sources` to open `the bulk organizer` on arrival (e.g. from `任务` -> `查看归属建议`). */
-export function requestOpenSourcesOrganize() {
-  pendingOrganizeOpenFlag = true;
-  writeJSON(ORGANIZE_OPEN_KEY, Date.now(), browserSession());
-}
-
-/** Consume any pending request to open `the bulk organizer`. */
-export function consumeOpenSourcesOrganize() {
-  const fromMemory = pendingOrganizeOpenFlag;
-  pendingOrganizeOpenFlag = false;
-  const fromSession = Boolean(readJSON(ORGANIZE_OPEN_KEY, null, browserSession()));
-  if (fromSession) removeKey(ORGANIZE_OPEN_KEY, browserSession());
-  return fromMemory || fromSession;
-}
+export { consumeOpenSourcesOrganize, requestOpenSourcesOrganize } from './sources-organize-signal.js';
 
 const MAX_EDIT_CACHE = 16;
 const pendingGroupEdits = new Map();

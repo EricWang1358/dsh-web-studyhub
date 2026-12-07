@@ -79,11 +79,7 @@ export function selectionRequest(document, capture) {
     ...(capture.page ? { page: capture.page } : {}) };
 }
 
-/** Mirrors DSH's public resource address format, without loading another host React bundle. */
-export function sessionFileAddress(sessionId, path) {
-  const segment = value => encodeURIComponent(value).replace(/%3A/gi, ':');
-  return `dsh-resource://file/session/${segment(sessionId)}/${String(path).replace(/\\/g, '/').replace(/^(?:\.\/)+/, '').split('/').map(segment).join('/')}`;
-}
+export { sessionFileAddress } from './session-file-address.js';
 
 export function groupPassageLinks(links = []) {
   const groups = new Map();

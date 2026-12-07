@@ -14,7 +14,7 @@ import accentCss from "../accent.css";
 import bridgeCss from "../panel-bridge.css";
 import hostCss from './studyhub.css';
 import { createLibraryEventWaitSubscription, createStudyCall } from "../transport.js";
-import { sessionFileAddress } from '../document-preview/selection.js';
+import { sessionFileAddress } from '../document-preview/session-file-address.js';
 import { canOpenBackgroundAgent, openBackgroundAgent } from './open-agent.js';
 import { createPoller } from "../use-polling.js";
 import { NoSessionNotice, StudyHubGlyph } from './studyhub-page.jsx';
