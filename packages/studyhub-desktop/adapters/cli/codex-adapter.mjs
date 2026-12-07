@@ -34,18 +34,25 @@ function reportTokens(usage, execution) {
   }
 }
 
+function authProbeFallback(result) {
+  if (result.aborted) return 'codex login status aborted';
+  if (result.timedOut) return 'codex login status timed out';
+  return result.errorMessage || `codex login status exited with code ${result.code}`;
+}
+
 /**
  * Run `codex login status` checking BOTH `stderr` and `stdout` (`codex` v0.170.0 writes login status to stderr).
  * Exit 0 -> authenticated; non-zero / error -> unauthenticated.
  */
-export async function probeCodexAuth(runner, executablePath, { timeoutMs = AUTH_PROBE_TIMEOUT_MS } = {}) {
+export async function probeCodexAuth(runner, executablePath, { timeoutMs = AUTH_PROBE_TIMEOUT_MS, signal } = {}) {
   const result = await runner.run({
     command: executablePath,
     args: ['login', 'status'],
     timeoutMs,
+    signal,
   });
   const combined = `${result.stderr || ''}\n${result.stdout || ''}`.trim();
-  if (result.code === 0 && !result.timedOut && !result.errorCode) {
+  if (result.code === 0 && !result.aborted && !result.timedOut && !result.errorCode) {
     return {
       ok: true,
       authenticated: true,
@@ -53,13 +60,10 @@ export async function probeCodexAuth(runner, executablePath, { timeoutMs = AUTH_
       detail: clipDetail(combined, 160),
     };
   }
-  const fallback = result.timedOut
-    ? 'codex login status timed out'
-    : result.errorMessage || `codex login status exited with code ${result.code}`;
   return {
     ok: false,
     authenticated: false,
-    detail: clipDetail(combined || fallback, 160),
+    detail: clipDetail(combined || authProbeFallback(result), 160),
   };
 }
 
@@ -95,14 +99,25 @@ export async function probeCodexModels(runner, executablePath, { timeoutMs = MOD
 }
 
 /**
- * Probe `--version` and `codex login status` for a Codex CLI candidate executable.
+ * Probe `--version` and `codex login status` concurrently for a Codex CLI candidate executable.
  */
 export async function probeCodex(runner, executablePath, {
   versionTimeoutMs,
   authTimeoutMs = AUTH_PROBE_TIMEOUT_MS,
 } = {}) {
-  const ver = await probeCliVersion(runner, executablePath, versionTimeoutMs ? { timeoutMs: versionTimeoutMs } : {});
+  const authController = new AbortController();
+  const verPromise = probeCliVersion(runner, executablePath, versionTimeoutMs ? { timeoutMs: versionTimeoutMs } : {});
+  const authPromise = probeCodexAuth(runner, executablePath, { timeoutMs: authTimeoutMs, signal: authController.signal });
+  void authPromise.catch(() => {});
+  let ver;
+  try {
+    ver = await verPromise;
+  } catch (error) {
+    authController.abort();
+    throw error;
+  }
   if (!ver.ok) {
+    authController.abort();
     return {
       ok: false,
       status: 'broken-shim',
@@ -112,7 +127,7 @@ export async function probeCodex(runner, executablePath, {
       detail: ver.reason || '',
     };
   }
-  const auth = await probeCodexAuth(runner, executablePath, { timeoutMs: authTimeoutMs });
+  const auth = await authPromise;
   if (!auth.authenticated) {
     return {
       ok: false,

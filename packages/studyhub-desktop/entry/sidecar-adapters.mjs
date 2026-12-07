@@ -206,9 +206,9 @@ export function createLazyRetrievalRuntime({ mods, loadModule, getRunner, env, d
 }
 
 function createDiscoveryPorts({ mods, loadModule, getRunner, env, getCustomPath }) {
-  const runProbe = async (exportName, spec, executablePath) => {
+  const runProbe = async (exportName, spec, executablePath, options) => {
     const [probe, runner] = await Promise.all([resolveExport(mods, exportName, spec, loadModule), getRunner()]);
-    return probe(runner, executablePath);
+    return options !== undefined ? probe(runner, executablePath, options) : probe(runner, executablePath);
   };
   return {
     listCandidates: async (id, opts) => {
@@ -216,9 +216,9 @@ function createDiscoveryPorts({ mods, loadModule, getRunner, env, getCustomPath 
       return list(id, { ...opts, env });
     },
     probeVersion: (_id, executablePath) => runProbe('probeCliVersion', LAZY_ADAPTER_SPECIFIERS.agyAdapter, executablePath),
-    listAgyModels: (executablePath) => runProbe('probeAgyModels', LAZY_ADAPTER_SPECIFIERS.agyAdapter, executablePath),
-    checkCodexAuth: (executablePath) => runProbe('probeCodexAuth', LAZY_ADAPTER_SPECIFIERS.codexAdapter, executablePath),
-    listCodexModels: (executablePath) => runProbe('probeCodexModels', LAZY_ADAPTER_SPECIFIERS.codexAdapter, executablePath),
+    listAgyModels: (executablePath, options) => runProbe('probeAgyModels', LAZY_ADAPTER_SPECIFIERS.agyAdapter, executablePath, options),
+    checkCodexAuth: (executablePath, options) => runProbe('probeCodexAuth', LAZY_ADAPTER_SPECIFIERS.codexAdapter, executablePath, options),
+    listCodexModels: (executablePath, options) => runProbe('probeCodexModels', LAZY_ADAPTER_SPECIFIERS.codexAdapter, executablePath, options),
     getCustomPath,
   };
 }
