@@ -2,7 +2,7 @@ import React, { Component, Suspense, lazy, useCallback, useEffect, useMemo, useR
 import { Box, Text } from 'ink';
 import { useKeyScope } from './components/key-dispatcher.js';
 import { isPlainKey } from './input/global-router.js';
-import type { CommandPaletteItem, PageId, ThemeId, UiLanguage, ViewProps } from './types/contracts.js';
+import type { BindingSnapshot, CommandPaletteItem, DesktopConfigSnapshot, PageId, ThemeId, UiLanguage, ViewProps } from './types/contracts.js';
 import { t, useTuiStore } from './state/store.js';
 import { computeSnapshotFingerprint } from './state/snapshot-fingerprint.js';
 import type { TuiHost } from './host/tui-host.js';
@@ -209,13 +209,39 @@ export function StudyHubTuiApp({
   onExit,
 }: StudyHubTuiAppProps) {
   const lang = useTuiStore((s) => s.preferences.language);
+  const mountedRef = useRef(true);
+  const syncEpochRef = useRef(0);
   const syncInFlightRef = useRef<Promise<void> | null>(null);
   const syncPendingRef = useRef(false);
   const syncPendingSilentRef = useRef(true);
+  const lightSyncInFlightRef = useRef<Promise<void> | null>(null);
+  const lightSyncPendingRef = useRef(false);
   const lastSnapshotFingerprintRef = useRef<string | null>(null);
   const lastBindingJsonRef = useRef<string | null>(null);
   const lastConfigJsonRef = useRef<string | null>(null);
+  const lastLibraryRootRef = useRef<string | null | undefined>(undefined);
+  const lastBindingRootRef = useRef<string | null | undefined>(undefined);
   const lastConfigProblemKeyRef = useRef<string | null>(null);
+
+  const applyConfigSnapshot = useCallback((cfg: DesktopConfigSnapshot | null | undefined) => {
+    if (!cfg) return;
+    lastLibraryRootRef.current = cfg.libraryRoot ?? null;
+    const cfgJson = JSON.stringify(cfg);
+    if (cfgJson !== lastConfigJsonRef.current) {
+      lastConfigJsonRef.current = cfgJson;
+      useTuiStore.getState().setDesktopConfig(cfg);
+    }
+  }, []);
+
+  const applyBindingSnapshot = useCallback((binding: BindingSnapshot | null | undefined) => {
+    if (!binding) return;
+    lastBindingRootRef.current = binding.root ?? null;
+    const bindJson = JSON.stringify(binding);
+    if (bindJson !== lastBindingJsonRef.current) {
+      lastBindingJsonRef.current = bindJson;
+      useTuiStore.getState().setBinding(binding);
+    }
+  }, []);
 
   const syncFromHost = useCallback(
     async (silent = false): Promise<void> => {
@@ -228,11 +254,13 @@ export function StudyHubTuiApp({
 
       const run = (async () => {
         let curSilent = silent;
-        while (true) {
+        while (mountedRef.current) {
+          syncEpochRef.current += 1;
           const store = useTuiStore.getState();
           if (!curSilent && !store.refreshing) store.setRefreshing(true);
           try {
             const res = await host.refreshSnapshot();
+            if (!mountedRef.current) break;
             if (res.snapshot) {
               const snapFingerprint = computeSnapshotFingerprint(res.snapshot);
               if (snapFingerprint !== lastSnapshotFingerprintRef.current) {
@@ -240,20 +268,8 @@ export function StudyHubTuiApp({
                 store.setSnapshot(res.snapshot);
               }
             }
-            if (res.binding) {
-              const bindJson = JSON.stringify(res.binding);
-              if (bindJson !== lastBindingJsonRef.current) {
-                lastBindingJsonRef.current = bindJson;
-                store.setBinding(res.binding);
-              }
-            }
-            if (res.config) {
-              const cfgJson = JSON.stringify(res.config);
-              if (cfgJson !== lastConfigJsonRef.current) {
-                lastConfigJsonRef.current = cfgJson;
-                store.setDesktopConfig(res.config);
-              }
-            }
+            applyBindingSnapshot(res.binding);
+            applyConfigSnapshot(res.config);
             lastConfigProblemKeyRef.current = notifyConfigProblemOnce(
               res.config, res.binding, lastConfigProblemKeyRef.current, store.preferences.language, store.notify,
             );
@@ -261,14 +277,17 @@ export function StudyHubTuiApp({
               store.setLastError(res.error);
             }
           } catch (err) {
+            if (!mountedRef.current) break;
             store.setLastError(formatRuntimeError(err));
           } finally {
-            const latest = useTuiStore.getState();
-            if (latest.loading) latest.setLoading(false);
-            if (latest.refreshing) latest.setRefreshing(false);
+            if (mountedRef.current) {
+              const latest = useTuiStore.getState();
+              if (latest.loading) latest.setLoading(false);
+              if (latest.refreshing) latest.setRefreshing(false);
+            }
           }
 
-          if (!syncPendingRef.current) break;
+          if (!mountedRef.current || !syncPendingRef.current) break;
           syncPendingRef.current = false;
           curSilent = syncPendingSilentRef.current;
           syncPendingSilentRef.current = true;
@@ -282,12 +301,96 @@ export function StudyHubTuiApp({
         syncInFlightRef.current = null;
       }
     },
-    [host],
+    [applyBindingSnapshot, applyConfigSnapshot, host],
   );
+
+  // Lightweight sync for non-library config events:
+  // refreshes desktopConfig + binding + snapshot.modelReady without firing a redundant snapshot RPC
+  // unless libraryRoot/binding.root changed. Serialized against syncFromHost so late snapshot responses
+  // never clobber newer binding/config updates.
+  const syncBindingAndConfig = useCallback(async (): Promise<void> => {
+    if (lightSyncInFlightRef.current) {
+      lightSyncPendingRef.current = true;
+      await lightSyncInFlightRef.current;
+      return;
+    }
+
+    const run = (async () => {
+      while (mountedRef.current) {
+        try {
+          while (syncInFlightRef.current) {
+            await syncInFlightRef.current;
+            if (!mountedRef.current) return;
+          }
+
+          const prevLibraryRoot = lastLibraryRootRef.current;
+          const cfg = host.getConfig();
+          const nextLibraryRoot = cfg ? (cfg.libraryRoot ?? null) : undefined;
+          if (prevLibraryRoot !== undefined && nextLibraryRoot !== undefined && nextLibraryRoot !== prevLibraryRoot) {
+            await syncFromHost(true);
+            if (!mountedRef.current) return;
+          } else {
+            applyConfigSnapshot(cfg);
+
+            const epoch = syncEpochRef.current;
+            const bindingRes = typeof host.call === 'function' ? await host.call<BindingSnapshot>('binding.get', {}) : null;
+            if (!mountedRef.current) return;
+            if (syncEpochRef.current !== epoch) {
+              if (!lightSyncPendingRef.current) break;
+              lightSyncPendingRef.current = false;
+              continue;
+            }
+
+            const nextBinding = bindingRes?.ok && bindingRes.value ? bindingRes.value : null;
+            const prevBindingRoot = lastBindingRootRef.current;
+            const nextBindingRoot = nextBinding ? (nextBinding.root ?? null) : undefined;
+            if (prevBindingRoot !== undefined && nextBindingRoot !== undefined && nextBindingRoot !== prevBindingRoot) {
+              await syncFromHost(true);
+              if (!mountedRef.current) return;
+            } else {
+              applyBindingSnapshot(nextBinding);
+
+              const store = useTuiStore.getState();
+              const resolvedReady = cfg?.effective?.ready ?? nextBinding?.modelStatus?.ready;
+              const curSnap = store.snapshot;
+              if (curSnap && typeof resolvedReady === 'boolean' && curSnap.modelReady !== resolvedReady) {
+                const nextSnap = { ...curSnap, modelReady: resolvedReady };
+                lastSnapshotFingerprintRef.current = computeSnapshotFingerprint(nextSnap);
+                store.setSnapshot(nextSnap);
+              }
+              lastConfigProblemKeyRef.current = notifyConfigProblemOnce(
+                cfg ?? store.desktopConfig,
+                nextBinding ?? store.binding,
+                lastConfigProblemKeyRef.current,
+                store.preferences.language,
+                store.notify,
+              );
+            }
+          }
+        } catch (err) {
+          if (mountedRef.current) {
+            useTuiStore.getState().setLastError(formatRuntimeError(err));
+          }
+        }
+
+        if (!mountedRef.current || !lightSyncPendingRef.current) break;
+        lightSyncPendingRef.current = false;
+      }
+    })();
+
+    lightSyncInFlightRef.current = run;
+    try {
+      await run;
+    } finally {
+      lightSyncInFlightRef.current = null;
+      lightSyncPendingRef.current = false;
+    }
+  }, [applyBindingSnapshot, applyConfigSnapshot, host, syncFromHost]);
 
   // Initial preferences, CLI overrides, snapshot bootstrap, and live event subscription
   useEffect(() => {
     let alive = true;
+    mountedRef.current = true;
 
     // Apply `initialPage` synchronously before async preference reads so user navigation
     // performed during startup (e.g. `,` to Settings) is never clobbered when disk I/O settles.
@@ -334,14 +437,7 @@ export function StudyHubTuiApp({
       if (!alive) return;
 
       if (loadedLang && loadedLang !== bootLang) {
-        const cfg = host.getConfig();
-        if (cfg) {
-          const cfgJson = JSON.stringify(cfg);
-          if (cfgJson !== lastConfigJsonRef.current) {
-            lastConfigJsonRef.current = cfgJson;
-            useTuiStore.getState().setDesktopConfig(cfg);
-          }
-        }
+        applyConfigSnapshot(host.getConfig());
         await syncFromHost(true);
         if (!alive) return;
       }
@@ -375,9 +471,11 @@ export function StudyHubTuiApp({
       if (!alive) return;
       // Matches TUI_CONFIG_CHANGED_EVENT in host/tui-host.ts without statically pulling tui-host/desktop-deps/presets into App.mjs.
       if (event.type === 'tui:config-changed') {
-        const cfg = host.getConfig();
-        if (cfg) useTuiStore.getState().setDesktopConfig(cfg);
-        void syncFromHost(true);
+        if (event.reason === 'binding.set' || event.reason === 'desktop.library.confirm') {
+          void syncFromHost(true);
+        } else {
+          void syncBindingAndConfig();
+        }
         return;
       }
       void syncFromHost(true);
@@ -385,9 +483,12 @@ export function StudyHubTuiApp({
 
     return () => {
       alive = false;
+      mountedRef.current = false;
+      syncPendingRef.current = false;
+      lightSyncPendingRef.current = false;
       unsubscribe();
     };
-  }, [host, initialAsciiMode, initialLanguage, initialPage, initialTheme, syncFromHost]);
+  }, [applyConfigSnapshot, host, initialAsciiMode, initialLanguage, initialPage, initialTheme, syncBindingAndConfig, syncFromHost]);
 
   const shellActions = useMemo<Partial<ShellActions>>(() => {
     const syncRefresh = async () => {
