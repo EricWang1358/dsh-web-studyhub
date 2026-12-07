@@ -70,6 +70,7 @@ test('mapWithConcurrency caps active workers, preserves input order, and handles
 
   await assert.rejects(() => mapWithConcurrency(null, 2, x => x), TypeError);
   await assert.rejects(() => mapWithConcurrency([1], 2, null), TypeError);
+  await assert.rejects(() => mapWithConcurrency([], 2, null), TypeError);
 
   // Invalid / non-positive limits clamp to 1.
   for (const badLimit of [0, -5, NaN, undefined, 0.5]) {
@@ -173,9 +174,59 @@ test('mapWithConcurrency fails fast on first error, stops starting remaining ite
   assert.deepEqual(syncStarted, [0]);
 });
 
+test('mapWithConcurrency with settleOnError stops new work and waits for in-flight siblings before rethrowing first error', async t => {
+  const unhandled = [];
+  const onUnhandled = reason => unhandled.push(reason);
+  process.on('unhandledRejection', onUnhandled);
+  t.after(() => process.off('unhandledRejection', onUnhandled));
+
+  const gates = Array.from({ length: 8 }, createDeferred);
+  const started = [];
+  const firstBoom = new Error('first settleOnError failure');
+  const secondBoom = new Error('second sibling failure');
+
+  let settled = false;
+  let caught;
+  const pending = mapWithConcurrency(
+    [0, 1, 2, 3, 4, 5, 6, 7],
+    3,
+    async idx => {
+      started.push(idx);
+      return await gates[idx].promise;
+    },
+    { settleOnError: true },
+  ).catch(err => {
+    caught = err;
+  }).finally(() => {
+    settled = true;
+  });
+
+  await flushMicrotasks();
+  assert.deepEqual(started, [0, 1, 2]);
+
+  // First sibling rejects while items 0 and 2 are still in flight -> must NOT reject yet.
+  gates[1].reject(firstBoom);
+  await flushMicrotasks(8);
+  assert.equal(settled, false);
+  assert.deepEqual(started, [0, 1, 2]);
+
+  // Rejecting item 0 still waits for item 2 to finish.
+  gates[0].reject(secondBoom);
+  await flushMicrotasks(8);
+  assert.equal(settled, false);
+
+  // Once final in-flight sibling settles, pending rejects with the FIRST error and never starts items 3..7.
+  gates[2].resolve('done-2');
+  await pending;
+  assert.equal(settled, true);
+  assert.equal(caught, firstBoom);
+  assert.deepEqual(started, [0, 1, 2]);
+  assert.deepEqual(unhandled, []);
+});
+
 test('exportAttachments bounds concurrent FS I/O, preserves order, skips ENOENT, and rejects tampered originals', async t => {
   const root = await mkdtemp(join(tmpdir(), 'study-att-export-'));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
 
   const payloads = Array.from({ length: 12 }, (_, idx) => Buffer.from(`Attachment payload #${idx}\n`.repeat(128)));
   const attachments = [];
@@ -190,7 +241,7 @@ test('exportAttachments bounds concurrent FS I/O, preserves order, skips ENOENT,
   docs.push({ id: 'doc-dup', versions: [{ attachment: attachments[0] }] });
 
   const { result: exported, peak } = await measurePeakFsConcurrency(() => exportAttachments(root, docs));
-  assert.ok(peak >= 1 && peak <= ATTACHMENT_IO_CONCURRENCY, `expected export peak FS ops <= ${ATTACHMENT_IO_CONCURRENCY}, got ${peak}`);
+  assert.ok(peak >= 2 && peak <= ATTACHMENT_IO_CONCURRENCY, `expected export peak FS ops in [2..${ATTACHMENT_IO_CONCURRENCY}], got ${peak}`);
   assert.equal(exported.length, 12);
   for (let i = 0; i < 12; i += 1) {
     assert.equal(exported[i].path, attachments[i].path);
@@ -221,8 +272,14 @@ test('importAttachments bounds concurrency, enforces all-or-nothing atomicity, h
   const failFastRoot = await mkdtemp(join(tmpdir(), 'study-att-import-failfast-'));
   const dupRoot = await mkdtemp(join(tmpdir(), 'study-att-import-dup-'));
   const tamperRoot = await mkdtemp(join(tmpdir(), 'study-att-import-tamper-'));
+  const noBufferRoot = await mkdtemp(join(tmpdir(), 'study-att-import-nobuf-'));
+  const dupCorruptRoot = await mkdtemp(join(tmpdir(), 'study-att-import-dupcorrupt-'));
   t.after(async () => {
-    await Promise.all([srcRoot, dstRoot, atomicRoot, failFastRoot, dupRoot, tamperRoot].map(dir => rm(dir, { recursive: true, force: true })));
+    await Promise.all(
+      [srcRoot, dstRoot, atomicRoot, failFastRoot, dupRoot, tamperRoot, noBufferRoot, dupCorruptRoot].map(dir =>
+        rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }),
+      ),
+    );
   });
 
   const docs = [];
@@ -291,4 +348,31 @@ test('importAttachments bounds concurrency, enforces all-or-nothing atomicity, h
   await mkdir(join(tamperRoot, 'attachments', 'materials'), { recursive: true });
   await writeFile(targetFile, Buffer.from('tampered-on-disk'));
   await assert.rejects(() => importAttachments(tamperRoot, [exported[0]]), /retained original has changed/);
+
+  // 6. C59 check for no verified[] buffer retention: unique records read dataBase64 twice (Pass 1 verify + Pass 2 decode),
+  //    while duplicate occurrences beyond the first are read once (Pass 1 verify only, deduplicated before Pass 2).
+  const readCounts = [0, 0, 0, 0, 0];
+  const noBufferRecords = [exported[0], exported[1], exported[2], exported[3], exported[0]].map((record, idx) => {
+    const base64 = record.dataBase64;
+    return {
+      path: record.path,
+      hash: record.hash,
+      bytes: record.bytes,
+      format: record.format,
+      get dataBase64() {
+        readCounts[idx] += 1;
+        return base64;
+      },
+    };
+  });
+  assert.deepEqual(await importAttachments(noBufferRoot, noBufferRecords), { restored: 5 });
+  assert.deepEqual(readCounts, [2, 2, 2, 2, 1]);
+
+  // 7. Duplicate-path batch where occurrence #1 is valid and occurrence #2 is corrupted still rejects in Pass 1 and writes 0 files.
+  const corruptDuplicateBatch = [
+    exported[0],
+    { ...exported[0], dataBase64: Buffer.from('corrupt-duplicate-occurrence').toString('base64') },
+  ];
+  await assert.rejects(() => importAttachments(dupCorruptRoot, corruptDuplicateBatch), /hash or size mismatch/);
+  await assert.rejects(() => readdir(join(dupCorruptRoot, 'attachments', 'materials')), { code: 'ENOENT' });
 });
