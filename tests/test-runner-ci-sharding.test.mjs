@@ -236,3 +236,33 @@ test('test-weights.mjs defaults to 12,16 shards with 1..64 bounds and real-suite
     assert.ok(maxPctAboveAvg <= 10, `${count}-shard effective load spread too high: ${maxPctAboveAvg.toFixed(2)}% above avg`);
   }
 });
+
+test('tests/test-weights.json stays fresh and shard-balanced within concurrent-PR tolerance', async () => {
+  const activeKeys = (await listTestFiles()).map(keyOfRepo);
+  const raw = JSON.parse(await readFile(join(repoRoot, 'tests', 'test-weights.json'), 'utf8'));
+
+  for (const [key, ms] of Object.entries(raw)) {
+    assert.ok(Number.isFinite(ms) && ms > 0, `weight for ${key} must be a positive finite number, got ${ms}`);
+  }
+
+  const unweighted = activeKeys.filter(key => !Object.hasOwn(raw, key));
+  assert.ok(
+    unweighted.length <= 15,
+    `too many unweighted test files (${unweighted.length} > 15); refresh tests/test-weights.json via test-weights.mjs --write --sum`,
+  );
+
+  const weights = await readWeights();
+  const known = activeKeys.map(key => weights[key]).filter(Number.isFinite).sort((a, b) => a - b);
+  const fallback = known.length ? known[Math.floor(known.length / 2)] : 1;
+
+  for (const count of DEFAULT_SHARD_COUNTS) {
+    const shards = Array.from({ length: count }, (_, at) => shardKeys(activeKeys, weights, { index: at + 1, count }));
+    const effectiveLoads = shards.map(shard => shard.reduce((sum, key) => sum + effectiveShardWeight(key, weights, fallback), 0));
+    const avg = effectiveLoads.reduce((a, b) => a + b, 0) / count;
+    const maxPctAboveAvg = (Math.max(...effectiveLoads) / avg - 1) * 100;
+    assert.ok(
+      maxPctAboveAvg <= 5,
+      `${count}-shard LPT heaviest load ${maxPctAboveAvg.toFixed(2)}% above avg exceeds 5% limit`,
+    );
+  }
+});
