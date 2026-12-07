@@ -607,3 +607,50 @@ export function nextMasteryGridIndex(current, key, length, cols = 4) {
     default: return null;
   }
 }
+
+/** Whether a heatmap-grid keydown belongs to a modified shortcut, IME composition, or already-handled control. */
+export function shouldIgnoreMasteryGridKey(event) {
+  if (!event) return true;
+  return Boolean(
+    event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey
+    || event.isComposing || event.nativeEvent?.isComposing || event.keyCode === 229 || event.nativeEvent?.keyCode === 229,
+  );
+}
+
+/** Toggle chapter/point inspector selection so re-activating the active chapter or point pill closes cleanly. */
+export function toggleMasterySelection(current, chapterId, pointId = null) {
+  const prevChapter = current?.chapterId ?? null;
+  const prevPoint = current?.pointId ?? null;
+  if (pointId != null) {
+    return prevChapter === chapterId && prevPoint === pointId
+      ? { chapterId: null, pointId: null }
+      : { chapterId, pointId };
+  }
+  return prevChapter === chapterId
+    ? { chapterId: null, pointId: null }
+    : { chapterId, pointId: null };
+}
+
+function findByAttr(container, selector, attr, expected) {
+  if (!container || typeof container.querySelectorAll !== 'function' || expected == null || expected === '') return null;
+  for (const el of container.querySelectorAll(selector)) {
+    if (el?.getAttribute?.(attr) === expected) return el;
+  }
+  return null;
+}
+
+/** Find the mounted trigger button that opened ChapterInspector without interpolating arbitrary IDs into CSS selectors. */
+export function findMasteryOpener(root, { chapterId = null, pointId = null } = {}) {
+  if (!root || typeof root.querySelectorAll !== 'function') return null;
+  const spineItem = findByAttr(root, '[data-mm-spine-chapter]', 'data-mm-spine-chapter', chapterId);
+  const spineBtn = spineItem?.querySelector?.('.mm-spine__chapter-btn') || null;
+  const cell = findByAttr(root, '[data-mm-chapter]', 'data-mm-chapter', chapterId);
+  const focusable = (el) => (el && typeof el.focus === 'function' ? el : null);
+  if (pointId != null && pointId !== '') {
+    return focusable(findByAttr(spineItem, '[data-mm-spine-point]', 'data-mm-spine-point', pointId))
+      || focusable(findByAttr(root, '[data-mm-spine-point]', 'data-mm-spine-point', pointId))
+      || focusable(spineBtn)
+      || focusable(cell);
+  }
+  return focusable(cell) || focusable(spineBtn);
+}
