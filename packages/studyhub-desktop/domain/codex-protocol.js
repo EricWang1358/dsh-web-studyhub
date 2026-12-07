@@ -1,5 +1,7 @@
 // @ts-check
 
+import { clipDetail, redactSecret } from './redact.js';
+
 /** @typedef {import('./contracts.js').UsageBuckets} UsageBuckets */
 
 export const CODEX_EFFORT_LEVELS = Object.freeze(['low', 'medium', 'high', 'xhigh']);
@@ -235,7 +237,8 @@ export function extractCodexJsonlError(rawOutput) {
     if (parsed.fatal) fatal = parsed.errorMessage;
     else itemError = parsed.errorMessage;
   }
-  return fatal || itemError;
+  const selected = fatal || itemError;
+  return selected ? redactSecret(selected) : '';
 }
 
 /**
@@ -306,11 +309,13 @@ export function parseCodexJsonlOutput(rawOutput, options = {}) {
  */
 function codexOutputFailure(state, isEn) {
   if (state.fatalError) {
-    return localizedCodexFailure(`Codex CLI 执行失败：${state.fatalError}`, `Codex CLI failed: ${state.fatalError}`, isEn);
+    const detail = clipDetail(redactSecret(state.fatalError));
+    return localizedCodexFailure(`Codex CLI 执行失败：${detail}`, `Codex CLI failed: ${detail}`, isEn);
   }
   const lastItemErr = state.itemErrors[state.itemErrors.length - 1];
   if (lastItemErr) {
-    return localizedCodexFailure(`Codex CLI 执行失败：${lastItemErr}`, `Codex CLI failed: ${lastItemErr}`, isEn);
+    const detail = clipDetail(redactSecret(lastItemErr));
+    return localizedCodexFailure(`Codex CLI 执行失败：${detail}`, `Codex CLI failed: ${detail}`, isEn);
   }
   if (!state.sawEvent) {
     return localizedCodexFailure('无法解析 Codex CLI 输出', 'Could not parse Codex CLI output', isEn);

@@ -1,5 +1,7 @@
 // @ts-check
 
+import { clipDetail, redactSecret } from './redact.js';
+
 /** @typedef {import('./contracts.js').CliModelInfo} CliModelInfo */
 /** @typedef {import('./contracts.js').UsageBuckets} UsageBuckets */
 
@@ -125,13 +127,14 @@ export function isAgyInvalidModelSelection(detail = '') {
 function assertAgySuccessStatus(data, isEn) {
   const status = String(data.status || '').toUpperCase();
   if (status === 'ERROR') {
-    const rawErr = typeof data.error === 'string' ? data.error.trim() : '';
+    const redacted = typeof data.error === 'string' ? redactSecret(data.error).trim() : '';
+    const detail = clipDetail(redacted);
     const err = localizedAgyFailure(
-      `Antigravity CLI 执行失败：${rawErr || '未知错误'}`,
-      `Antigravity CLI failed: ${rawErr || 'unknown error'}`,
+      `Antigravity CLI 执行失败：${detail || '未知错误'}`,
+      `Antigravity CLI failed: ${detail || 'unknown error'}`,
       isEn,
     );
-    throw Object.assign(err, { agyDetail: rawErr });
+    throw Object.assign(err, { agyDetail: redacted.slice(0, 300) });
   }
   if (status !== 'SUCCESS') {
     throw localizedAgyFailure(

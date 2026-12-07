@@ -11,6 +11,7 @@ import {
   normalizeMcpTools,
   shouldSendCancellationNotification,
 } from '../../domain/mcp-protocol.js';
+import { redactSecret } from '../../domain/redact.js';
 import { spawnPersistent as defaultSpawnPersistent } from '../cli/process-runner.mjs';
 import {
   createLineWriter,
@@ -29,8 +30,10 @@ const MAX_TOOL_LIST_PAGES = 20;
 
 function buildExitError(outcome, stderrText) {
   const detail = outcome?.error?.message
-    || `code=${outcome?.code ?? 'null'}, signal=${outcome?.signal ?? 'null'}`;
-  const tail = stderrText ? ` | stderr: ${stderrText.slice(-400)}` : '';
+    ? redactSecret(outcome.error.message)
+    : `code=${outcome?.code ?? 'null'}, signal=${outcome?.signal ?? 'null'}`;
+  const cleanStderr = stderrText ? redactSecret(stderrText).slice(-400) : '';
+  const tail = cleanStderr ? ` | stderr: ${cleanStderr}` : '';
   return Object.assign(
     new Error(`Retrieval MCP server exited unexpectedly (${detail})${tail}`),
     { code: 'retrieval-start-failed' }
@@ -203,9 +206,10 @@ function wireProcessStreams({ state, proc, maxLineBytes, closeGraceMs, onExit })
     state.running = false;
     state.writer?.clear();
     state.writer = null;
-    rejectAllPending(state.pending, buildExitError(outcome, state.stderrRing.read()));
+    const redactedStderr = redactSecret(state.stderrRing.read());
+    rejectAllPending(state.pending, buildExitError(outcome, redactedStderr));
     if (!wasClosing && typeof onExit === 'function') {
-      onExit({ ...outcome, stderr: state.stderrRing.read() });
+      onExit({ ...outcome, stderr: redactedStderr });
     }
   });
 }
@@ -261,8 +265,11 @@ export function createMcpStdioClient({
     try {
       return await runHandshake(state, { initTimeoutMs, protocolVersion, supportedProtocolVersions });
     } catch (error) {
-      const stderr = state.stderrRing.read();
+      const stderr = redactSecret(state.stderrRing.read());
       await close();
+      if (error && typeof error === 'object' && typeof error.message === 'string') {
+        error.message = redactSecret(error.message);
+      }
       if (stderr && !String(error?.message || '').includes('stderr:')) {
         error.message = `${error.message} (stderr: ${stderr.slice(-400)})`;
       }
@@ -287,7 +294,7 @@ export function createMcpStdioClient({
     listTools: () => [...state.cachedTools],
     isRunning: () => state.running,
     getProtocolVersion: () => state.protocolVersion,
-    getStderr: () => state.stderrRing.read(),
+    getStderr: () => redactSecret(state.stderrRing.read()),
     get pid() { return state.proc?.pid ?? null; },
   });
 }

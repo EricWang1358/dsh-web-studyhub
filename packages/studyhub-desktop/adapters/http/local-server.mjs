@@ -3,8 +3,10 @@ import { lstat, readFile, realpath, stat } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, join, resolve, sep } from 'node:path';
 import { MAX_OFFICE_BYTES } from '../../../../lib/office/limits.js';
+import { logError } from '../../../../lib/runtime/diagnostic-log.js';
 import { resolveDshHome } from '../../../../lib/runtime/dsh-home.js';
 import { detectRasterImageMime, MAX_LOCAL_IMAGE_BYTES } from '../../../../lib/study-image-policy.js';
+import { redactErrorForLog } from '../../domain/redact.js';
 import { serveSseEvents } from './sse-events.mjs';
 
 // Matches lib/documents.js without pulling 70 document-parser modules before listen().
@@ -266,18 +268,32 @@ async function routeIncomingRequest(ctx) {
   sendJson(res, 404, { ok: false, error: 'Not found', code: 'not-found' }, origin);
 }
 
-function sendRouteError(res, error, origin) {
+function safeRouteAction(req) {
+  const method = typeof req?.method === 'string' && req.method ? req.method : 'UNKNOWN';
+  try { return `${method}:${new URL(req?.url || '/', 'http://127.0.0.1').pathname || '/'}`; } catch { return `${method}:/`; }
+}
+
+function logUnexpectedRouteError({ req, res, error, logger }) {
+  const redacted = redactErrorForLog(error);
+  const code = typeof redacted?.code === 'string' && redacted.code ? redacted.code : 'internal-error';
+  logError({ module: 'desktop/local-server', action: safeRouteAction(req), code, message: 'Unexpected local server route error', error: redacted, meta: { status: 500, headersSent: Boolean(res.headersSent) }, logger: typeof logger === 'function' ? logger : undefined });
+}
+
+function routeErrorResponse(error) {
+  try { if (error?.statusCode === 503) return { status: 503, body: { ok: false, error: error?.message || 'Service unavailable', code: error?.code || 'service-unavailable' } }; } catch { /* fall through */ }
+  return { status: 500, body: { ok: false, error: 'Internal server error', code: 'internal-error' } };
+}
+
+function sendRouteError({ req, res, error, origin, logger }) {
+  const reply = routeErrorResponse(error);
+  if (reply.status === 500) logUnexpectedRouteError({ req, res, error, logger });
   if (res.headersSent || res.destroyed || res.writableEnded) return;
-  const unavailable = error?.statusCode === 503;
-  sendJson(res, unavailable ? 503 : 500, {
-    ok: false, error: unavailable ? (error?.message || 'Service unavailable') : 'Internal server error',
-    code: unavailable ? (error?.code || 'service-unavailable') : 'internal-error',
-  }, origin);
+  sendJson(res, reply.status, reply.body, origin);
 }
 
 const DEFAULT_SERVER_OPTIONS = Object.freeze({
   onSubscribeEvents: null, waitUntilReady: null, port: 0, serveUiDir: '', injectDevToken: false,
-  maxRequestBytes: MAX_REQUEST_BYTES, maxRestoreBytes: MAX_RESTORE_REQUEST_BYTES, visionAssetRoots: null,
+  maxRequestBytes: MAX_REQUEST_BYTES, maxRestoreBytes: MAX_RESTORE_REQUEST_BYTES, visionAssetRoots: null, logger: null,
 });
 
 /**
@@ -296,7 +312,7 @@ export async function startLocalServer(rawOptions) {
     const rawOrigin = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
     const safeOrigin = isAllowedOrigin(rawOrigin, boundPort) ? rawOrigin : '';
     void routeIncomingRequest({ ...opts, req, res, boundPort, expectedDigest, activeStreams, uiRoot })
-      .catch((error) => sendRouteError(res, error, safeOrigin));
+      .catch((error) => sendRouteError({ req, res, error, origin: safeOrigin, logger: opts.logger }));
   });
 
   await new Promise((resolveListen, rejectListen) => {
