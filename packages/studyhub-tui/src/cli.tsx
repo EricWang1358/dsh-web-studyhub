@@ -18,6 +18,7 @@ import {
   formatFatalExitMessage,
   installTuiProcessErrorGuards,
 } from './runtime-errors.js';
+import { startParallelBoot } from './cli-boot.js';
 
 const PKG_VERSION = '1.0.0';
 
@@ -73,81 +74,15 @@ async function main() {
     process.env.FORCE_COLOR = '0';
   }
 
-  const [
-    React,
-    { render, useInput },
-    { enterTerminalSession },
-    { ShellBootFrame },
-    { RootErrorBoundary, StartupFailureBanner },
-    { useTuiStore },
-    { setColorLevel },
-    { setMouseAltClickOnly },
-  ] = await Promise.all([
-    import('react'),
-    import('ink'),
-    import('./terminal.js'),
-    import('./shell/ShellBootFrame.js'),
-    import('./RootErrorBoundary.js'),
-    import('./state/store.js'),
-    import('./theme/tokens.js'),
-    import('./components/mouse.js'),
-  ]);
-
-  setColorLevel(colorCap.level);
-  setMouseAltClickOnly(resolvedMouseAlt);
-
-  if (parsed.theme) useTuiStore.getState().setTheme(parsed.theme);
-  if (parsed.language) useTuiStore.getState().setLanguage(parsed.language);
-  if (resolvedAscii !== undefined) useTuiStore.getState().setPreferences({ asciiMode: resolvedAscii });
-
-  const terminal = enterTerminalSession({ altScreen: parsed.altScreen, mouse: resolvedMouse });
-
   type TuiHostType = Awaited<ReturnType<typeof import('./host/tui-host.js').createTuiHost>>;
-  let activeHost: TuiHostType | null = null;
-  let instance: ReturnType<typeof render> | null = null;
+  type TerminalSessionType = import('./terminal.js').TerminalSession;
+
+  let terminal: TerminalSessionType | null = null;
+  let instance: import('ink').Instance | null = null;
   let cleaningUp = false;
   let cleanupPromise: Promise<void> | null = null;
-
-  const MAX_BOOT_BUFFER_BYTES = 64;
-  const bootChunks: Buffer[] = [];
-  let bootBytes = 0;
-  let bootAttached = false;
-
-  const stripBootNoise = (raw: string): string =>
-    raw
-      .replace(/\x1b\[<\d+;\d+;\d+[Mm]/g, '')
-      .replace(/\x1b\[M[\s\S]{3}/g, '')
-      .replace(/\x1b\[[IO]/g, '')
-      .replace(/\x1b\][\s\S]*?(?:\x07|\x1b\\|\x9c)/g, '')
-      .replace(/\x1b\[\?\d+(?:;\d+)*[uc]/g, '')
-      .replace(/\x1b\[>[\d;]*c/g, '')
-      .replace(/\x1b\[\d+;\d+R/g, '')
-      .replace(/\x1b\[\?\d+(?:;\d+)*\$y/g, '');
-
-  const onBootData = (chunk: Buffer | string) => {
-    if (bootBytes >= MAX_BOOT_BUFFER_BYTES) return;
-    const raw = typeof chunk === 'string' ? chunk : chunk.toString('utf8');
-    if (raw.includes('\x03')) {
-      onSignal();
-      return;
-    }
-    const filtered = stripBootNoise(raw);
-    if (!filtered) return;
-    const buf = Buffer.from(filtered, 'utf8');
-    const remaining = MAX_BOOT_BUFFER_BYTES - bootBytes;
-    const slice = buf.length > remaining ? buf.subarray(0, remaining) : buf;
-    if (slice.length > 0) {
-      bootChunks.push(slice);
-      bootBytes += slice.length;
-    }
-  };
-
-  const detachBootBuffer = () => {
-    if (!bootAttached) return;
-    bootAttached = false;
-    process.stdin.off('data', onBootData);
-    process.stdin.pause();
-  };
+  let detachBootBuffer = () => {};
+  let cancelBoot: (() => Promise<void>) | null = null;
 
   const cleanup = (): Promise<void> => {
     if (cleanupPromise) return cleanupPromise;
@@ -159,10 +94,8 @@ async function main() {
       } catch {
         // Ignore unmount errors
       }
-      terminal.restore();
-      if (activeHost) {
-        await activeHost.dispose().catch(() => {});
-      }
+      terminal?.restore();
+      await cancelBoot?.();
     })();
     return cleanupPromise;
   };
@@ -173,124 +106,204 @@ async function main() {
   process.once('SIGINT', onSignal);
   process.once('SIGTERM', onSignal);
 
-  const processGuards = installTuiProcessErrorGuards(
-    createStoreProcessErrorGuardOptions({
-      getStore: () => useTuiStore.getState(),
-      onUncaughtException: () => cleanup(),
-    }),
-  );
-
-  if (process.stdin.isTTY) {
-    try {
-      process.stdin.setRawMode?.(true);
-      process.stdin.on('data', onBootData);
-      bootAttached = true;
-    } catch {
-      // Ignore if stdin cannot enter raw mode during boot
-    }
-  }
-
-  // Kick off host + App loading IMMEDIATELY in parallel with Ink mounting ShellBootFrame
-  const bootPromise = Promise.all([import('./host/tui-host.js'), import('./App.js')]).then(
-    async ([{ createTuiHost }, { StudyHubTuiApp }]) => {
+  // Kick off host + App loading IMMEDIATELY in parallel with React + Ink + shell UI imports.
+  const boot = startParallelBoot({
+    loadUi: () =>
+      Promise.all([
+        import('react'),
+        import('ink'),
+        import('./terminal.js'),
+        import('./shell/ShellBootFrame.js'),
+        import('./RootErrorBoundary.js'),
+        import('./state/store.js'),
+        import('./theme/tokens.js'),
+        import('./components/mouse.js'),
+      ]),
+    loadHost: async () => {
+      const [{ createTuiHost }, { StudyHubTuiApp }] = await Promise.all([
+        import('./host/tui-host.js'),
+        import('./App.js'),
+      ]);
+      if (cleaningUp) return null;
       const host = await createTuiHost({
         libraryRoot: parsed.libraryRoot,
         language: parsed.language,
         skipAutoProbe: parsed.skipAutoProbe,
       });
-      if (cleaningUp) {
-        await host.dispose().catch(() => {});
-        return null;
-      }
-      activeHost = host;
       return { host, StudyHubTuiApp };
     },
-  );
-  // Prevent early boot rejection before BootstrapRoot's effect attaches from firing unhandledRejection
-  bootPromise.catch(() => {});
+    isCancelled: () => cleaningUp,
+  });
+  cancelBoot = boot.cancel;
 
-  function BootstrapRoot() {
-    const [ready, setReady] = React.useState<{
-      host: TuiHostType;
-      StudyHubTuiApp: typeof import('./App.js').StudyHubTuiApp;
-    } | null>(null);
-    const [bootError, setBootError] = React.useState<{ hasError: boolean; reason: unknown }>({
-      hasError: false,
-      reason: null,
-    });
-
-    React.useEffect(() => {
-      let alive = true;
-      bootPromise.then(
-        (res) => {
-          if (!alive) return;
-          detachBootBuffer();
-          if (res) setReady(res);
-        },
-        (err) => {
-          if (!alive) return;
-          detachBootBuffer();
-          setBootError({ hasError: true, reason: err });
-        },
-      );
-      return () => {
-        alive = false;
-      };
-    }, []);
-
-    React.useEffect(() => {
-      if (!ready || bootChunks.length === 0) return undefined;
-      const buffered = Buffer.concat(bootChunks.splice(0, bootChunks.length));
-      bootBytes = 0;
-      const timer = setImmediate(() => {
-        if (cleaningUp || buffered.length === 0) return;
-        try {
-          process.stdin.unshift(buffered);
-        } catch {
-          // Ignore replay errors if stdin closed
-        }
-      });
-      return () => clearImmediate(timer);
-    }, [ready]);
-
-    useInput(
-      (input, key) => {
-        if (key.ctrl && input === 'c') {
-          onSignal();
-        }
-      },
-      { isActive: !ready || bootError.hasError },
-    );
-
-    if (bootError.hasError) {
-      return React.createElement(StartupFailureBanner, {
-        reason: bootError.reason,
-        lang: parsed.language,
-        asciiMode: resolvedAscii,
-      });
-    }
-
-    if (!ready) {
-      return React.createElement(ShellBootFrame, {
-        label: parsed.language === 'en' ? 'Starting StudyHub runtime…' : '正在初始化 StudyHub 学习引擎…',
-      });
-    }
-
-    return React.createElement(ready.StudyHubTuiApp, {
-      host: ready.host,
-      initialPage: parsed.initialPage,
-      initialTheme: parsed.theme,
-      initialLanguage: parsed.language,
-      initialAsciiMode: resolvedAscii,
-      autoLaunchpad: parsed.autoLaunchpad,
-      onExit: () => {
-        instance?.unmount();
-      },
-    });
-  }
+  let processGuards: ReturnType<typeof installTuiProcessErrorGuards> | null = null;
 
   try {
-    instance = render(
+    const [
+      React,
+      { render, useInput },
+      { enterTerminalSession },
+      { ShellBootFrame },
+      { RootErrorBoundary, StartupFailureBanner },
+      { useTuiStore },
+      { setColorLevel },
+      { setMouseAltClickOnly },
+    ] = await boot.uiPromise;
+
+    if (cleaningUp) {
+      return;
+    }
+
+    setColorLevel(colorCap.level);
+    setMouseAltClickOnly(resolvedMouseAlt);
+
+    if (parsed.theme) useTuiStore.getState().setTheme(parsed.theme);
+    if (parsed.language) useTuiStore.getState().setLanguage(parsed.language);
+    if (resolvedAscii !== undefined) useTuiStore.getState().setPreferences({ asciiMode: resolvedAscii });
+
+    terminal = enterTerminalSession({ altScreen: parsed.altScreen, mouse: resolvedMouse });
+
+    const MAX_BOOT_BUFFER_BYTES = 64;
+    const bootChunks: Buffer[] = [];
+    let bootBytes = 0;
+    let bootAttached = false;
+
+    const stripBootNoise = (raw: string): string =>
+      raw
+        .replace(/\x1b\[<\d+;\d+;\d+[Mm]/g, '')
+        .replace(/\x1b\[M[\s\S]{3}/g, '')
+        .replace(/\x1b\[[IO]/g, '')
+        .replace(/\x1b\][\s\S]*?(?:\x07|\x1b\\|\x9c)/g, '')
+        .replace(/\x1b\[\?\d+(?:;\d+)*[uc]/g, '')
+        .replace(/\x1b\[>[\d;]*c/g, '')
+        .replace(/\x1b\[\d+;\d+R/g, '')
+        .replace(/\x1b\[\?\d+(?:;\d+)*\$y/g, '');
+
+    const onBootData = (chunk: Buffer | string) => {
+      if (bootBytes >= MAX_BOOT_BUFFER_BYTES) return;
+      const raw = typeof chunk === 'string' ? chunk : chunk.toString('utf8');
+      if (raw.includes('\x03')) {
+        onSignal();
+        return;
+      }
+      const filtered = stripBootNoise(raw);
+      if (!filtered) return;
+      const buf = Buffer.from(filtered, 'utf8');
+      const remaining = MAX_BOOT_BUFFER_BYTES - bootBytes;
+      const slice = buf.length > remaining ? buf.subarray(0, remaining) : buf;
+      if (slice.length > 0) {
+        bootChunks.push(slice);
+        bootBytes += slice.length;
+      }
+    };
+
+    detachBootBuffer = () => {
+      if (!bootAttached) return;
+      bootAttached = false;
+      process.stdin.off('data', onBootData);
+      process.stdin.pause();
+    };
+
+    processGuards = installTuiProcessErrorGuards(
+      createStoreProcessErrorGuardOptions({
+        getStore: () => useTuiStore.getState(),
+        onUncaughtException: () => cleanup(),
+      }),
+    );
+
+    if (process.stdin.isTTY) {
+      try {
+        process.stdin.setRawMode?.(true);
+        process.stdin.on('data', onBootData);
+        bootAttached = true;
+      } catch {
+        // Ignore if stdin cannot enter raw mode during boot
+      }
+    }
+
+    const { bootPromise } = boot;
+
+    function BootstrapRoot() {
+      const [ready, setReady] = React.useState<{
+        host: TuiHostType;
+        StudyHubTuiApp: typeof import('./App.js').StudyHubTuiApp;
+      } | null>(null);
+      const [bootError, setBootError] = React.useState<{ hasError: boolean; reason: unknown }>({
+        hasError: false,
+        reason: null,
+      });
+
+      React.useEffect(() => {
+        let alive = true;
+        bootPromise.then(
+          (res) => {
+            if (!alive) return;
+            detachBootBuffer();
+            if (res) setReady(res);
+          },
+          (err) => {
+            if (!alive) return;
+            detachBootBuffer();
+            setBootError({ hasError: true, reason: err });
+          },
+        );
+        return () => {
+          alive = false;
+        };
+      }, []);
+
+      React.useEffect(() => {
+        if (!ready || bootChunks.length === 0) return undefined;
+        const buffered = Buffer.concat(bootChunks.splice(0, bootChunks.length));
+        bootBytes = 0;
+        const timer = setImmediate(() => {
+          if (cleaningUp || buffered.length === 0) return;
+          try {
+            process.stdin.unshift(buffered);
+          } catch {
+            // Ignore replay errors if stdin closed
+          }
+        });
+        return () => clearImmediate(timer);
+      }, [ready]);
+
+      useInput(
+        (input, key) => {
+          if (key.ctrl && input === 'c') {
+            onSignal();
+          }
+        },
+        { isActive: !ready || bootError.hasError },
+      );
+
+      if (bootError.hasError) {
+        return React.createElement(StartupFailureBanner, {
+          reason: bootError.reason,
+          lang: parsed.language,
+          asciiMode: resolvedAscii,
+        });
+      }
+
+      if (!ready) {
+        return React.createElement(ShellBootFrame, {
+          label: parsed.language === 'en' ? 'Starting StudyHub runtime…' : '正在初始化 StudyHub 学习引擎…',
+        });
+      }
+
+      return React.createElement(ready.StudyHubTuiApp, {
+        host: ready.host,
+        initialPage: parsed.initialPage,
+        initialTheme: parsed.theme,
+        initialLanguage: parsed.language,
+        initialAsciiMode: resolvedAscii,
+        autoLaunchpad: parsed.autoLaunchpad,
+        onExit: () => {
+          instance?.unmount();
+        },
+      });
+    }
+
+    const rendered = render(
       React.createElement(
         RootErrorBoundary,
         {
@@ -305,9 +318,10 @@ async function main() {
         patchConsole: true,
       },
     );
-    await instance.waitUntilExit();
+    instance = rendered;
+    await rendered.waitUntilExit();
   } finally {
-    processGuards.dispose();
+    processGuards?.dispose();
     process.off('SIGINT', onSignal);
     process.off('SIGTERM', onSignal);
     await cleanup();
