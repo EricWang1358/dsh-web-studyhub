@@ -7,7 +7,7 @@
 @layer study.features {
   :is(.study-app, .study-seat) {
     /* ── Toolbar ─────────────────────────────────────────────────────────── */
-    .reader-toolbar__actions { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: var(--space-1); min-width: 0; }
+    .reader-toolbar__actions { display: flex; flex: 0 1 auto; flex-wrap: wrap; align-items: center; gap: var(--space-1); min-width: 0; max-width: 100%; }
     .reader-toolbar__action { flex: none; }
     /* 出题 and the arrow that opens 做这几页的题 are one control: a primary button and its attached caret. */
     .reader-split { display: inline-flex; flex: none; align-items: stretch; }
