@@ -397,3 +397,96 @@ test('StudyBoundary handles falsy throws and localizes runtime notices in zh and
   assert.doesNotMatch(enChunkHtml, HAN, `English chunk notice must contain zero Han characters, got: ${enChunkHtml}`);
   assert.match(enChunkHtml, /Some features could not be loaded/);
 });
+
+const SECRET_PAYLOADS = [
+  ['Bearer token', 'Authorization: Bearer top-secret-bearer-token-987654', ['top-secret-bearer-token-987654']],
+  ['sk- API key', 'openai key sk-proj-AbCdEf0123456789XyZ0123456789 failed', ['sk-proj-AbCdEf0123456789XyZ0123456789', 'sk-proj-']],
+  ['AIza API key', 'gemini key AIzaSyAbCdEf0123456789XyZ012345 failed', ['AIzaSyAbCdEf0123456789XyZ012345', 'AIzaSy']],
+  ['JWT token', 'jwt eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJzdHVkZW50In0.c2lnbmF0dXJlMTIzNDU rejected', ['eyJhbGciOiJIUzI1NiJ9', 'c2lnbmF0dXJlMTIzNDU']],
+  ['URL userinfo', 'GET https://alice:s3cr3tPass@api.example.com/v1/chat failed', ['alice:s3cr3tPass', 's3cr3tPass']],
+  ['URL api_key query', 'GET https://api.example.com/v1/models?api_key=querySecretKey12345&page=1 failed', ['querySecretKey12345']],
+];
+
+test('safeErrorDetail redacts Bearer, sk-, AIza, JWT, URL user:pass@, and ?api_key= across inputs and before clamping', async () => {
+  const { safeErrorDetail, CrashFallback, errorText, setUiLanguage } = await loadModules();
+  setUiLanguage('zh');
+
+  for (const [label, payload, leakedTokens] of SECRET_PAYLOADS) {
+    const errWithStack = Object.assign(new Error(payload), {
+      stack: `Error: ${payload}\n    at callModel (https://alice:s3cr3tPass@api.example.com/v1?api_key=querySecretKey12345:10:2)`,
+    });
+    const outputs = [
+      safeErrorDetail(payload),
+      safeErrorDetail(errWithStack),
+      safeErrorDetail(errWithStack, { includeStack: true }),
+      safeErrorDetail({ message: payload }),
+      safeErrorDetail({ detail: payload }),
+      errorText(errWithStack),
+      renderToStaticMarkup(React.createElement(CrashFallback, { error: errWithStack, onRetry() {} })),
+    ];
+    for (const out of outputs) {
+      for (const token of leakedTokens) {
+        assert.ok(!out.includes(token), `${label}: leaked "${token}" in ${out}`);
+      }
+    }
+    assert.match(safeErrorDetail(errWithStack, { includeStack: true }), /api\.example\.com/);
+  }
+
+  // Truncation-boundary guard: a secret straddling maxLength must be redacted before clamping, never half-leaked.
+  const prefix = `${'p'.repeat(72)} `;
+  const straddling = `${prefix}sk-proj-AbCdEf0123456789XyZ0123456789`;
+  const clamped = safeErrorDetail(straddling, { maxLength: 80 });
+  assert.ok(clamped.length <= 80, `expected <= 80 chars, got ${clamped.length}`);
+  assert.doesNotMatch(clamped, /sk-proj/, `secret prefix leaked at truncation boundary: ${clamped}`);
+  assert.equal(clamped, `${prefix}***`);
+
+  const straddlingUrl = `${'u'.repeat(1985)} https://alice:s3cr3tPass@api.example.com/v1?api_key=querySecretKey12345`;
+  const defaultClamped = safeErrorDetail(straddlingUrl);
+  assert.ok(defaultClamped.length <= 2000);
+  assert.doesNotMatch(defaultClamped, /alice|s3cr3tPass|querySecretKey12345/);
+});
+
+test('normalizeThrownError and installRuntimeErrorGuard redact detail, message, and stack in onError records', async () => {
+  const { normalizeThrownError, installRuntimeErrorGuard } = await loadModules();
+
+  const thrownObj = {
+    name: 'ProviderError',
+    message: 'Bearer secret-obj-token-42 https://bob:pw99@host.example/v1?api_key=AIzaSyObjSecret1234567890',
+    stack: 'ProviderError: sk-proj-StackSecret1234567890abcdef\n    at run (https://bob:pw99@host.example/app.js:1:1)',
+  };
+  const normObj = normalizeThrownError(thrownObj);
+  for (const leaked of ['secret-obj-token-42', 'bob:pw99', 'AIzaSyObjSecret1234567890', 'sk-proj-StackSecret1234567890abcdef']) {
+    assert.ok(!normObj.detail.includes(leaked), `normalizeThrownError(obj).detail leaked ${leaked}`);
+    assert.ok(!normObj.error.message.includes(leaked), `normalizeThrownError(obj).error.message leaked ${leaked}`);
+    assert.ok(!String(normObj.error.stack).includes(leaked), `normalizeThrownError(obj).error.stack leaked ${leaked}`);
+  }
+
+  const chunkWithSecret = new TypeError('Failed to fetch dynamically imported module: https://bob:pw99@dsh.local/client.abc.js?api_key=AIzaSyChunkSecret1234567890');
+  const normChunk = normalizeThrownError(chunkWithSecret);
+  assert.equal(normChunk.isChunkError, true, 'chunk detection still works when URL had credentials');
+  assert.doesNotMatch(normChunk.detail, /bob:pw99|AIzaSyChunkSecret1234567890/);
+  assert.doesNotMatch(normChunk.error.message, /bob:pw99|AIzaSyChunkSecret1234567890/);
+
+  const target = createFakeTarget();
+  const captured = [];
+  const dispose = installRuntimeErrorGuard({
+    target,
+    scope: 'standalone',
+    logger: { error() {} },
+    onError: (rec) => captured.push(rec),
+  });
+  try {
+    const err = new Error('auth failed with eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1c2VyIn0.sigSecret99 and sk-live-RuntimeGuard1234567890');
+    err.stack = `Error: ${err.message}\n    at fetchModel (https://alice:s3cr3t@api.example.com/v1?api_key=RuntimeQuerySecret99:4:2)`;
+    target.dispatch('unhandledrejection', { type: 'unhandledrejection', reason: err, preventDefault() {} });
+  } finally {
+    dispose();
+  }
+
+  assert.equal(captured.length, 1);
+  for (const leaked of ['eyJhbGciOiJIUzI1NiJ9', 'sigSecret99', 'sk-live-RuntimeGuard1234567890', 'alice:s3cr3t', 'RuntimeQuerySecret99']) {
+    assert.ok(!captured[0].detail.includes(leaked), `onError.detail leaked ${leaked}`);
+    assert.ok(!captured[0].error.message.includes(leaked), `onError.error.message leaked ${leaked}`);
+    assert.ok(!String(captured[0].error.stack).includes(leaked), `onError.error.stack leaked ${leaked}`);
+  }
+});

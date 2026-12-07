@@ -1,7 +1,7 @@
 /* Shared browser/runtime error formatting, normalization, noise filtering, host isolation,
    and window listener guard (#2006). Pure ui/ module: zero lib/ imports and safe in plain Node. */
 
-import { logError } from './diagnostic-log.js';
+import { logError, redactDiagnosticSecrets } from './diagnostic-log.js';
 
 export const DEFAULT_DETAIL_LIMIT = 2000;
 export const DEFAULT_DEDUPE_MS = 3000;
@@ -36,6 +36,10 @@ function clamp(text, maxLength = DEFAULT_DETAIL_LIMIT) {
   if (text.length <= limit) return text;
   if (limit === 1) return '…';
   return `${text.slice(0, limit - 1)}…`;
+}
+
+function redactAndClamp(text, maxLength = DEFAULT_DETAIL_LIMIT) {
+  return clamp(redactDiagnosticSecrets(text), maxLength);
 }
 
 function safeProp(obj, key) {
@@ -121,16 +125,16 @@ function safeJsonStringify(value) {
 
 function safeErrorDetailInner(value, maxLength, includeStack, depth) {
   if (value === null || value === undefined) return '';
-  if (typeof value === 'string') return clamp(value, maxLength);
+  if (typeof value === 'string') return redactAndClamp(value, maxLength);
   if (typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint') {
     return clamp(String(value), maxLength);
   }
-  if (typeof value === 'symbol') return clamp(safeToString(value) || 'Symbol', maxLength);
+  if (typeof value === 'symbol') return redactAndClamp(safeToString(value) || 'Symbol', maxLength);
   if (typeof value === 'function') {
     const name = safeProp(value, 'name');
-    return clamp(typeof name === 'string' && name ? `[Function: ${name}]` : '[Function]', maxLength);
+    return redactAndClamp(typeof name === 'string' && name ? `[Function: ${name}]` : '[Function]', maxLength);
   }
-  if (typeof value !== 'object') return clamp(safeToString(value) || typeof value, maxLength);
+  if (typeof value !== 'object') return redactAndClamp(safeToString(value) || typeof value, maxLength);
   if (depth >= MAX_SERIALIZE_DEPTH) return '[MaxDepth]';
 
   const message = safeProp(value, 'message');
@@ -138,7 +142,7 @@ function safeErrorDetailInner(value, maxLength, includeStack, depth) {
   const name = safeProp(value, 'name');
 
   if (includeStack && typeof stack === 'string' && stack.trim()) {
-    return clamp(stack, maxLength);
+    return redactAndClamp(stack, maxLength);
   }
 
   if (message !== undefined && message !== null && message !== '') {
@@ -147,20 +151,20 @@ function safeErrorDetailInner(value, maxLength, includeStack, depth) {
   }
 
   if (typeof name === 'string' && name.trim()) {
-    return clamp(name.trim(), maxLength);
+    return redactAndClamp(name.trim(), maxLength);
   }
 
   if (typeof stack === 'string' && stack.trim()) {
-    return clamp(stack, maxLength);
+    return redactAndClamp(stack, maxLength);
   }
 
   const json = safeJsonStringify(value);
-  if (json && json !== '{}') return clamp(json, maxLength);
+  if (json && json !== '{}') return redactAndClamp(json, maxLength);
 
   const custom = safeToString(value);
-  if (custom) return clamp(custom, maxLength);
+  if (custom) return redactAndClamp(custom, maxLength);
 
-  return clamp(json || '[Unserializable object]', maxLength);
+  return redactAndClamp(json || '[Unserializable object]', maxLength);
 }
 
 /**
@@ -191,17 +195,41 @@ export function normalizeThrownError(value) {
   const detail = rawDetail || falsyDetailLabel(value);
 
   const rawName = value && typeof value === 'object' ? safeProp(value, 'name') : undefined;
-  const name = typeof rawName === 'string' && rawName.trim() ? rawName.trim() : 'Error';
+  const trimmedName = typeof rawName === 'string' && rawName.trim() ? rawName.trim() : '';
+  const name = trimmedName ? redactDiagnosticSecrets(trimmedName) : 'Error';
 
   let error;
   if (value instanceof Error) {
-    error = value;
+    const rawMessage = safeProp(value, 'message');
+    const rawStack = safeProp(value, 'stack');
+    const safeMessage = typeof rawMessage === 'string' ? redactDiagnosticSecrets(rawMessage) : '';
+    const safeStack = typeof rawStack === 'string' ? redactDiagnosticSecrets(rawStack) : '';
+    const hasSecret = (typeof rawMessage === 'string' && safeMessage !== rawMessage)
+      || (typeof rawStack === 'string' && safeStack !== rawStack)
+      || (trimmedName && name !== trimmedName);
+    if (hasSecret) {
+      error = new Error(typeof rawMessage === 'string' ? safeMessage : detail);
+      if (name !== 'Error') error.name = name;
+      const code = safeProp(value, 'code');
+      if (code !== undefined) {
+        try { error.code = typeof code === 'string' ? redactDiagnosticSecrets(code) : code; } catch { /* ignore */ }
+      }
+      const requestId = safeProp(value, 'requestId');
+      if (requestId !== undefined) {
+        try { error.requestId = requestId; } catch { /* ignore */ }
+      }
+      if (safeStack.trim()) {
+        try { error.stack = safeStack; } catch { /* ignore read-only stack */ }
+      }
+    } else {
+      error = value;
+    }
   } else {
     error = new Error(detail);
     if (name !== 'Error') error.name = name;
     const rawStack = value && typeof value === 'object' ? safeProp(value, 'stack') : undefined;
     if (typeof rawStack === 'string' && rawStack.trim()) {
-      try { error.stack = rawStack; } catch { /* ignore read-only stack */ }
+      try { error.stack = redactDiagnosticSecrets(rawStack); } catch { /* ignore read-only stack */ }
     }
   }
 

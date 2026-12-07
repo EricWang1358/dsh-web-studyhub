@@ -13,6 +13,7 @@ import { classifyFailure } from '../lib/generation-failure.js';
 import { formatClauses } from './format.js';
 import { USAGE_STAGES, stageUsage } from '../lib/stage-usage.js';
 import { jobPart, partTitle } from './deck-parts.js';
+import { redactDiagnosticSecrets } from './diagnostic-log.js';
 
 /** The generate form after a job starts: one source of the defaults (P27). */
 export const GENERATION_DEFAULTS = Object.freeze({ kind: GENERATION_SETTINGS_DEFAULTS.kind, kinds: GENERATION_SETTINGS_DEFAULTS.kinds, count: GENERATION_SETTINGS_DEFAULTS.count,
@@ -422,7 +423,7 @@ export function describeFailure(text = '', options = {}) {
     return { kind: own, code: own, action: copy.action, title: ui(copy.title), cause: ui(copy.cause), retried: retriedNote(own, found.retries), hint: ui(copy.hint) };
   }
   const legacy = failureKind(raw, options);
-  return { ...legacy, code: CODE_OF_KIND[legacy.kind] || legacy.kind, cause: legacy.kind === 'unknown' && raw.trim() ? uiFormat('{0}（{1}）', [legacy.title, clipRaw(raw.trim())]) : legacy.cause || legacy.title,
+  return { ...legacy, code: CODE_OF_KIND[legacy.kind] || legacy.kind, cause: legacy.kind === 'unknown' && raw.trim() ? uiFormat('{0}（{1}）', [legacy.title, clipRaw(redactDiagnosticSecrets(raw.trim()))]) : legacy.cause || legacy.title,
     retried: retriedNote(legacy.kind, found.retries) };
 }
 
@@ -452,7 +453,7 @@ export function callErrorText(text = '') {
   }
   if (/^MAX_TOKENS\b/i.test(raw)) return ui('还没写出答案就用完了输出上限，可以把推理程度调低再试');
   const found = describeFailure(raw);
-  if (found.code === 'unknown') return raw;
+  if (found.code === 'unknown') return redactDiagnosticSecrets(raw);
   const base = failureSentence(found);
   const statusCode = /^(\d{3})\s+([A-Za-z][A-Za-z0-9_.-]{1,40})$/.exec(raw);
   if (statusCode && !GENERIC_PROVIDER_CODE.test(statusCode[2])) return uiFormat('{0}（{1}）', [base, `${statusCode[1]} ${statusCode[2]}`]);
@@ -505,8 +506,9 @@ export function describeModelError(text = '') {
   const raw = String(text || '').trim();
   const found = kindOfText(raw);
   const kind = found === 'budget' ? 'timeout' : found;
-  if (!Object.hasOwn(FAILURE_COPY, kind)) return { kind: 'unknown', title: raw, hint: '', detail: '' };
-  return { ...copyOf(kind), detail: raw };
+  const safeRaw = redactDiagnosticSecrets(raw);
+  if (!Object.hasOwn(FAILURE_COPY, kind)) return { kind: 'unknown', title: safeRaw, hint: '', detail: '' };
+  return { ...copyOf(kind), detail: safeRaw };
 }
 
 /** A background-assistant task's failure text without the prefix the backend puts on it (the page adds its own sentence). */

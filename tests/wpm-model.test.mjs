@@ -14,7 +14,7 @@ const require = createRequire(import.meta.url);
 const compiled = await build({ stdin: { contents: `
   export { default as ModelSetupGate, gateTitle } from './ui/ModelSetupGate.jsx';
   export { default as ModelErrorNote } from './ui/ModelErrorNote.jsx';
-  export { FAILURE_COPY, describeFailure, describeModelError } from './ui/generation-status.js';
+  export { FAILURE_COPY, callErrorText, describeFailure, describeModelError } from './ui/generation-status.js';
   export { default as Generate } from './ui/Generate.jsx';
   export { default as Ingest } from './ui/Ingest.jsx';
   export { default as AiHelperNote } from './ui/AiHelperNote.jsx';
@@ -146,4 +146,49 @@ test('recording questions suggests a neutral example, not the developer\'s own c
   const gated = html(h(m.Ingest, { data: { decks: [], modelReady: false, focus: {} }, start: noop, onOpenSettings: noop }));
   assert.match(gated, /sh-inline--warning/);
   assert.match(gated, /录题需要模型整理题目/);
+});
+
+test('describeModelError, describeFailure, and ModelErrorNote redact Bearer, sk-, AIza, JWT, URL userinfo, and ?api_key= without breaking error classification', () => {
+  const rejectedRaw = '401 Unauthorized: invalid api key sk-proj-AbCdEf0123456789XyZ0123456789 at https://alice:s3cr3tPass@api.example.com/v1?api_key=AIzaSyQuerySecret1234567890';
+  const rejected = m.describeModelError(rejectedRaw);
+  assert.equal(rejected.kind, 'rejected', '401 classification must still match on raw text');
+  assert.equal(rejected.title, m.FAILURE_COPY.rejected.title);
+  assert.match(rejected.detail, /api\.example\.com\/v1\?api_key=\*\*\*/);
+  for (const leaked of ['sk-proj-AbCdEf0123456789XyZ0123456789', 'alice:s3cr3tPass', 'AIzaSyQuerySecret1234567890']) {
+    assert.ok(!rejected.detail.includes(leaked), `describeModelError known detail leaked ${leaked}`);
+  }
+
+  const rateLimitRaw = '429 Too Many Requests: Bearer bearer-secret-token-42 jwt eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1c2VyIn0.sigSecret99';
+  const rateLimit = m.describeModelError(rateLimitRaw);
+  assert.equal(rateLimit.kind, 'rate-limit');
+  assert.doesNotMatch(rateLimit.detail, /bearer-secret-token-42|eyJhbGciOiJIUzI1NiJ9|sigSecret99/);
+
+  const unknownRaw = 'Unexpected upstream failure: Bearer unk-bearer-secret-1 sk-live-UnknownKey1234567890 AIzaSyUnknownKey1234567890 eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ1c2VyIn0.unkSig https://bob:pw99@model.example/chat?token=unkQuerySecret';
+  const unknown = m.describeModelError(unknownRaw);
+  assert.equal(unknown.kind, 'unknown');
+  assert.equal(unknown.detail, '');
+  for (const leaked of ['unk-bearer-secret-1', 'sk-live-UnknownKey1234567890', 'AIzaSyUnknownKey1234567890', 'eyJhbGciOiJIUzI1NiJ9', 'bob:pw99', 'unkQuerySecret']) {
+    assert.ok(!unknown.title.includes(leaked), `describeModelError unknown title leaked ${leaked}`);
+  }
+  assert.doesNotMatch(m.callErrorText(unknownRaw), /unk-bearer-secret-1|sk-live-UnknownKey1234567890|AIzaSyUnknownKey1234567890|eyJhbGciOiJIUzI1NiJ9|bob:pw99|unkQuerySecret/);
+
+  // Truncation boundary in describeFailure (clipRaw defaults to 160 chars): secret straddling 160 must be redacted first.
+  const straddlingUnknown = `${'z'.repeat(152)} sk-proj-StraddlingSecret1234567890`;
+  const clippedUnknown = m.describeFailure(straddlingUnknown);
+  assert.equal(clippedUnknown.kind, 'unknown');
+  assert.doesNotMatch(clippedUnknown.cause, /sk-proj/, `describeFailure leaked secret prefix at clipRaw boundary: ${clippedUnknown.cause}`);
+
+  // ModelErrorNote in both default context and context="generate"
+  for (const context of [undefined, 'generate']) {
+    const knownOut = html(h(m.ModelErrorNote, { error: rejectedRaw, context, onSettings: noop, onRetry: noop }));
+    assert.match(knownOut, /model-note__raw/);
+    for (const leaked of ['sk-proj-AbCdEf0123456789XyZ0123456789', 'alice:s3cr3tPass', 'AIzaSyQuerySecret1234567890']) {
+      assert.ok(!knownOut.includes(leaked), `ModelErrorNote (context=${String(context)}) leaked ${leaked}`);
+    }
+
+    const unknownOut = html(h(m.ModelErrorNote, { error: unknownRaw, context, onSettings: noop, onRetry: noop }));
+    for (const leaked of ['unk-bearer-secret-1', 'sk-live-UnknownKey1234567890', 'AIzaSyUnknownKey1234567890', 'eyJhbGciOiJIUzI1NiJ9', 'bob:pw99', 'unkQuerySecret']) {
+      assert.ok(!unknownOut.includes(leaked), `ModelErrorNote unknown (context=${String(context)}) leaked ${leaked}`);
+    }
+  }
 });
