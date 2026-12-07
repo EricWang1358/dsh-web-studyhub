@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
-import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { downloadResumable, findWheel } from '../lib/uv-bootstrap.js';
@@ -60,23 +60,46 @@ test('findWheel retries 503/429 (honoring Retry-After), cancels non-ok bodies, a
   assert.equal(cancelled, 2, 'non-ok bodies were cancelled before retry');
   assert.deepEqual(sleeps, [2, 20, 2], 'Retry-After of 0.02s overrides base delay of 2ms');
 
-  // Stalled index response on attempt 1 times out, then succeeds on attempt 2 against a real local HTTP server.
+  // Stalled index response (flushed headers + stalled body) on attempt 1 times out, then succeeds on attempt 2 against a real local HTTP server.
   let serverCalls = 0;
   const base = await startServer(t, (_req, res) => {
     serverCalls += 1;
     if (serverCalls === 1) {
       res.writeHead(200, { 'content-type': 'text/html' });
-      return; // Stall body without ending.
+      res.flushHeaders();
+      return; // Stall body after flushing headers.
     }
     res.writeHead(200, { 'content-type': 'text/html' }).end(html);
   });
   const recovered = await findWheel(`${base}/simple/uv/`, '0.13.1', 'win_amd64', {
     attempts: 2,
-    timeoutMs: 150,
+    timeoutMs: 350,
     retryDelaysMs: [1],
   });
   assert.equal(recovered.sha256, expectedSha);
   assert.equal(serverCalls, 2);
+
+  // Even when a transport returns a stalled ReadableStream that ignores fetch signal, readStreamChunks cancels the reader cleanly.
+  let streamCalls = 0, streamCancelled = 0;
+  const streamRecovered = await findWheel('https://index.test/simple/uv/', '0.13.1', 'win_amd64', {
+    attempts: 2,
+    timeoutMs: 40,
+    retryDelaysMs: [1],
+    httpFetch: async () => {
+      streamCalls += 1;
+      if (streamCalls === 1) {
+        const stalled = new ReadableStream({
+          pull() { /* never enqueues or closes */ },
+          cancel() { streamCancelled += 1; },
+        });
+        return new Response(stalled, { status: 200, headers: { 'content-type': 'text/html' } });
+      }
+      return new Response(html, { status: 200, headers: { 'content-type': 'text/html' } });
+    },
+  });
+  assert.equal(streamRecovered.sha256, expectedSha);
+  assert.equal(streamCalls, 2);
+  assert.equal(streamCancelled, 1);
 
   // Non-retryable 404 and caller abort fail fast without retrying.
   let fourOhFourCalls = 0;
@@ -247,7 +270,7 @@ test('downloadResumable times out stalled body stream via idleTimeoutMs and resu
   const recovered = await downloadResumable(`${base}/uv.whl`, part, {
     sha256,
     attempts: 2,
-    idleTimeoutMs: 120,
+    idleTimeoutMs: 250,
     retryDelaysMs: [1],
   });
   assert.equal(recovered.bytes, payload.length);
@@ -264,11 +287,88 @@ test('downloadResumable times out stalled body stream via idleTimeoutMs and resu
     downloadResumable(`${stallAlways}/uv.whl`, part2, {
       sha256,
       attempts: 1,
-      idleTimeoutMs: 120,
+      idleTimeoutMs: 250,
     }),
     err => err.code === 'network',
   );
   assert.equal((await stat(part2)).size, 1000, 'partial bytes remain for outer resume');
+});
+
+test('downloadResumable bounds header timeout without aborting healthy slow streams and retries 503/429 with Retry-After', async t => {
+  const dir = await makeTempDir(t);
+  const payload = Buffer.alloc(16_000, 0x42);
+  const sha256 = sha256Hex(payload);
+
+  // (a) Healthy streaming download taking longer than timeoutMs (4 chunks x 90ms = ~360ms > 220ms) succeeds when each gap < idleTimeoutMs.
+  const slowHealthy = await startServer(t, (_req, res) => {
+    res.writeHead(200, { 'content-length': payload.length });
+    res.flushHeaders();
+    const step = payload.length / 4;
+    let idx = 0;
+    const sendNext = () => {
+      if (idx >= 4) { res.end(); return; }
+      res.write(payload.subarray(idx * step, (idx + 1) * step));
+      idx += 1;
+      setTimeout(sendNext, 90);
+    };
+    setTimeout(sendNext, 90);
+  });
+  const slowPart = join(dir, 'slow-healthy.whl.part');
+  const slowDone = await downloadResumable(`${slowHealthy}/uv.whl`, slowPart, {
+    sha256,
+    attempts: 1,
+    timeoutMs: 220,
+    idleTimeoutMs: 600,
+  });
+  assert.equal(slowDone.bytes, payload.length);
+  assert.deepEqual(await readFile(slowPart), payload);
+
+  // (b) Server hanging before sending headers times out at timeoutMs and recovers on retry.
+  let headerCalls = 0;
+  const stalledHeaders = await startServer(t, (_req, res) => {
+    headerCalls += 1;
+    if (headerCalls === 1) return; // Never send headers.
+    res.writeHead(200, { 'content-length': payload.length }).end(payload);
+  });
+  const headerPart = join(dir, 'header-timeout.whl.part');
+  const headerDone = await downloadResumable(`${stalledHeaders}/uv.whl`, headerPart, {
+    sha256,
+    attempts: 2,
+    timeoutMs: 250,
+    retryDelaysMs: [1],
+  });
+  assert.equal(headerDone.bytes, payload.length);
+  assert.equal(headerCalls, 2);
+
+  // (c) Retries 503/429 honoring Retry-After and cancels non-ok response bodies; 206 without Content-Range & Content-Length uses total=0.
+  const sleeps = [], seenTotals = [];
+  let retryCalls = 0, cancelled = 0;
+  const trackCancel = (res) => {
+    const origCancel = res.body?.cancel?.bind(res.body);
+    if (res.body) res.body.cancel = async () => { cancelled += 1; return origCancel?.(); };
+    return res;
+  };
+  const retryPart = join(dir, 'retry-after.whl.part');
+  await writeFile(retryPart, payload.subarray(0, 4000));
+  const retryDone = await downloadResumable('https://files.test/uv.whl', retryPart, {
+    sha256,
+    attempts: 3,
+    retryDelaysMs: [2, 2],
+    maxRetryAfterMs: 100,
+    sleep: async (ms) => { sleeps.push(ms); },
+    onProgress: ({ done, total }) => seenTotals.push({ done, total }),
+    httpFetch: async () => {
+      retryCalls += 1;
+      if (retryCalls === 1) return trackCancel(new Response('busy', { status: 503 }));
+      if (retryCalls === 2) return trackCancel(new Response('slow down', { status: 429, headers: { 'retry-after': '0.02' } }));
+      return new Response(payload.subarray(4000), { status: 206 });
+    },
+  });
+  assert.equal(retryDone.bytes, payload.length);
+  assert.equal(retryDone.resumedFrom, 4000);
+  assert.equal(cancelled, 2);
+  assert.deepEqual(sleeps, [2, 20]);
+  assert.deepEqual(seenTotals, [{ done: payload.length, total: 0 }]);
 });
 
 test('downloadResumable recovers from mismatched 416 by deleting stale partial file and downloading cleanly from 0', async t => {
@@ -430,4 +530,21 @@ test('downloadResumable fails fast without retrying on caller AbortSignal, ENOSP
   assert.equal(rangeOverCalls, 1);
   assert.equal(rangeOverCancelled, 1);
   assert.equal(await exists(rangeOverPart), false);
+
+  // 6. Raw filesystem error from open() (e.g. target path is an existing directory -> EISDIR) fails fast without retrying.
+  const dirAsFile = join(dir, 'already-a-dir');
+  await mkdir(dirAsFile);
+  let fsErrCalls = 0;
+  await assert.rejects(
+    downloadResumable('https://files.test/uv.whl', dirAsFile, {
+      attempts: 4,
+      sleep: async () => { throw new Error('must not retry on raw fs error'); },
+      httpFetch: async () => {
+        fsErrCalls += 1;
+        return new Response(payload, { status: 200, headers: { 'content-length': String(payload.length) } });
+      },
+    }),
+    err => err.code === 'EISDIR',
+  );
+  assert.equal(fsErrCalls, 1);
 });
