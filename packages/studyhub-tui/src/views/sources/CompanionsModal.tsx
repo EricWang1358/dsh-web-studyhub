@@ -597,7 +597,7 @@ export const CompanionsModal = memo(function CompanionsModal({
       if (typeof s.id === 'string' && s.id.startsWith('src-companion-')) return false;
       return true;
     });
-    const groups = groupSourcesFromSnapshot(snapshot ? { ...snapshot, sources: rawSources } : null).filter(
+    const groups = groupSourcesFromSnapshot(snapshot ? { ...snapshot, sources: rawSources } : null, lang).filter(
       (g) => !g.archived && g.sourceIds.length > 0,
     );
     const targetCourse = buildCourse.trim().toLowerCase();
@@ -607,7 +607,7 @@ export const CompanionsModal = memo(function CompanionsModal({
       const bMatch = b.courses.some((c) => c.trim().toLowerCase() === targetCourse) ? 0 : 1;
       return aMatch - bMatch;
     });
-  }, [buildCourse, snapshot]);
+  }, [buildCourse, snapshot, lang]);
 
   useEffect(() => {
     if (buildSourceCursor >= availableSourceGroups.length) {
