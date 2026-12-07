@@ -202,17 +202,19 @@ export function normalizeThrownError(value) {
   if (value instanceof Error) {
     const rawMessage = safeProp(value, 'message');
     const rawStack = safeProp(value, 'stack');
+    const rawCode = safeProp(value, 'code');
     const safeMessage = typeof rawMessage === 'string' ? redactDiagnosticSecrets(rawMessage) : '';
     const safeStack = typeof rawStack === 'string' ? redactDiagnosticSecrets(rawStack) : '';
+    const safeCode = typeof rawCode === 'string' ? redactDiagnosticSecrets(rawCode) : rawCode;
     const hasSecret = (typeof rawMessage === 'string' && safeMessage !== rawMessage)
       || (typeof rawStack === 'string' && safeStack !== rawStack)
-      || (trimmedName && name !== trimmedName);
+      || (trimmedName && name !== trimmedName)
+      || (typeof rawCode === 'string' && safeCode !== rawCode);
     if (hasSecret) {
       error = new Error(typeof rawMessage === 'string' ? safeMessage : detail);
       if (name !== 'Error') error.name = name;
-      const code = safeProp(value, 'code');
-      if (code !== undefined) {
-        try { error.code = typeof code === 'string' ? redactDiagnosticSecrets(code) : code; } catch { /* ignore */ }
+      if (rawCode !== undefined) {
+        try { error.code = safeCode; } catch { /* ignore */ }
       }
       const requestId = safeProp(value, 'requestId');
       if (requestId !== undefined) {

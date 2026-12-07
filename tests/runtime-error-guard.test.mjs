@@ -467,6 +467,10 @@ test('normalizeThrownError and installRuntimeErrorGuard redact detail, message, 
   assert.doesNotMatch(normChunk.detail, /bob:pw99|AIzaSyChunkSecret1234567890/);
   assert.doesNotMatch(normChunk.error.message, /bob:pw99|AIzaSyChunkSecret1234567890/);
 
+  const codeOnlySecret = Object.assign(new Error('clean message'), { code: 'sk-proj-CodeSecret1234567890' });
+  const normCode = normalizeThrownError(codeOnlySecret);
+  assert.doesNotMatch(String(normCode.error.code), /sk-proj-CodeSecret1234567890/);
+
   const target = createFakeTarget();
   const captured = [];
   const dispose = installRuntimeErrorGuard({

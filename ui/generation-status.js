@@ -437,7 +437,7 @@ export function callErrorText(text = '') {
   const raw = String(text ?? '').trim();
   if (!raw) return '';
   // The console already writes a model failure in plain Chinese (lib/model-retry.js modelFailureMessage); in a Chinese UI that is the sentence.
-  if (!uiIsEnglish() && /[㐀-鿿]/.test(raw)) return raw;
+  if (!uiIsEnglish() && /[㐀-鿿]/.test(raw)) return redactDiagnosticSecrets(raw);
   const callCap = /^Call reached its (\d+)-(minute|second) single-call time limit$/i.exec(raw);
   if (callCap) {
     return callCap[2].toLowerCase() === 'minute'
@@ -456,7 +456,7 @@ export function callErrorText(text = '') {
   if (found.code === 'unknown') return redactDiagnosticSecrets(raw);
   const base = failureSentence(found);
   const statusCode = /^(\d{3})\s+([A-Za-z][A-Za-z0-9_.-]{1,40})$/.exec(raw);
-  if (statusCode && !GENERIC_PROVIDER_CODE.test(statusCode[2])) return uiFormat('{0}（{1}）', [base, `${statusCode[1]} ${statusCode[2]}`]);
+  if (statusCode && !GENERIC_PROVIDER_CODE.test(statusCode[2])) return uiFormat('{0}（{1}）', [base, redactDiagnosticSecrets(`${statusCode[1]} ${statusCode[2]}`)]);
   return base;
 }
 
@@ -512,7 +512,7 @@ export function describeModelError(text = '') {
 }
 
 /** A background-assistant task's failure text without the prefix the backend puts on it (the page adds its own sentence). */
-export const plainAssistFailure = (text = '') => String(text || '').replace(/^\s*后台助教未完成[：:]\s*/, '');
+export const plainAssistFailure = (text = '') => redactDiagnosticSecrets(String(text || '').replace(/^\s*后台助教未完成[：:]\s*/, ''));
 
 /** The sentence about the rounds of a plan (with a leading space), or ''. Claims only what the job said: with no answer about continuing, it promises neither. */
 function roundsNotice(job) {

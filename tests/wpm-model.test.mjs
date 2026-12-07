@@ -14,7 +14,7 @@ const require = createRequire(import.meta.url);
 const compiled = await build({ stdin: { contents: `
   export { default as ModelSetupGate, gateTitle } from './ui/ModelSetupGate.jsx';
   export { default as ModelErrorNote } from './ui/ModelErrorNote.jsx';
-  export { FAILURE_COPY, callErrorText, describeFailure, describeModelError } from './ui/generation-status.js';
+  export { FAILURE_COPY, callErrorText, describeFailure, describeModelError, plainAssistFailure } from './ui/generation-status.js';
   export { default as Generate } from './ui/Generate.jsx';
   export { default as Ingest } from './ui/Ingest.jsx';
   export { default as AiHelperNote } from './ui/AiHelperNote.jsx';
@@ -171,6 +171,19 @@ test('describeModelError, describeFailure, and ModelErrorNote redact Bearer, sk-
     assert.ok(!unknown.title.includes(leaked), `describeModelError unknown title leaked ${leaked}`);
   }
   assert.doesNotMatch(m.callErrorText(unknownRaw), /unk-bearer-secret-1|sk-live-UnknownKey1234567890|AIzaSyUnknownKey1234567890|eyJhbGciOiJIUzI1NiJ9|bob:pw99|unkQuerySecret/);
+  assert.doesNotMatch(
+    m.callErrorText('模型调用失败：Bearer top-secret-999 sk-proj-AbCdEf0123456789XyZ0123456789'),
+    /top-secret-999|sk-proj-AbCdEf0123456789XyZ0123456789/,
+    'callErrorText must redact Chinese error lines in zh UI',
+  );
+  const statusWithSecret = m.callErrorText('401 sk-proj-AbCdEf0123456789');
+  assert.match(statusWithSecret, /401/);
+  assert.doesNotMatch(statusWithSecret, /sk-proj-AbCdEf0123456789/, 'callErrorText must redact statusCode token');
+
+  const assistSecret = m.plainAssistFailure('后台助教未完成：401 invalid key sk-proj-AbCdEf0123456789XyZ0123456789 https://bob:pw99@api.example.com/v1?api_key=AIzaSyAssist1234567890');
+  assert.doesNotMatch(assistSecret, /后台助教未完成/);
+  assert.doesNotMatch(assistSecret, /sk-proj-AbCdEf0123456789XyZ0123456789|bob:pw99|AIzaSyAssist1234567890/);
+  assert.equal(m.describeModelError(assistSecret).kind, 'rejected', 'plainAssistFailure redaction must preserve classification');
 
   // Truncation boundary in describeFailure (clipRaw defaults to 160 chars): secret straddling 160 must be redacted first.
   const straddlingUnknown = `${'z'.repeat(152)} sk-proj-StraddlingSecret1234567890`;
