@@ -1,7 +1,7 @@
 import { ui, uiFormat, uiLocale } from "./i18n.js";
 import { formatAgo } from "./format.js";
 import React from "react";
-import { Badge, Button, EmptyState, IconButton, InlineMessage, ScrollWindow, Tooltip, useNow } from "./components/index.js";
+import { Badge, Button, EmptyState, IconButton, InlineMessage, ScrollWindow, Tooltip, focusQuietly, useNow } from "./components/index.js";
 import { useDismiss } from "./components/use-dismiss.js";
 import { useInjectCss } from "./shared.js";
 import { inboxMissingPrompt, inboxOpenHint, inboxTone, inboxTopics } from "../lib/inbox-kinds.js";
@@ -16,6 +16,7 @@ import { useStudy } from "./study-context.jsx";
 
 const NO_ITEMS = [];
 const PANEL_ROWS = { "--sh-scroll-max": "min(360px, 55vh)" };
+const useIsoLayoutEffect = typeof window === "undefined" ? React.useEffect : React.useLayoutEffect;
 
 /* 从没有过: the first letter arrives when the main chat or a background job does something for you. The one way on is 任务, where a
    background result exists before its letter does — so a learner who expected one can look there instead of waiting. */
@@ -139,7 +140,8 @@ export default function Inbox({ inbox, onOpen, onReadAll, onToggleRead, onUndo, 
   const unread = inbox?.unread || 0,
     items = inbox?.items || NO_ITEMS;
 
-  const toggle = React.useRef(null), panel = React.useRef(null), wasOpen = React.useRef(false);
+  const toggle = React.useRef(null), panel = React.useRef(null), readAll = React.useRef(null), wasOpen = React.useRef(false), prevUnread = React.useRef(unread);
+  const panelId = React.useId();
   const now = useNow(30_000, { enabled: open });
   useDismiss({ open, onClose: () => setOpen(false), refs: root, returnFocusRef: toggle });
   // The panel is a dialog: focus goes into it on open and, unless the learner already went elsewhere, back to the toggle on close.
@@ -147,13 +149,24 @@ export default function Inbox({ inbox, onOpen, onReadAll, onToggleRead, onUndo, 
     if (open) {
       wasOpen.current = true;
       const element = panel.current;
-      (element?.querySelector("button:not(:disabled)") || element)?.focus({ preventScroll: true });
+      focusQuietly(element?.querySelector("button:not(:disabled)") || element, { preventScroll: true });
     } else if (wasOpen.current) {
       wasOpen.current = false;
       const active = document.activeElement;
       if (!active || active === document.body) toggle.current?.focus({ preventScroll: true });
     }
   }, [open]);
+  // When 全部已读 disables itself under focus (or unread drops to 0 while it holds focus), move focus inside the panel instead of letting it fall to document.body.
+  useIsoLayoutEffect(() => {
+    const cleared = prevUnread.current > 0 && unread === 0;
+    prevUnread.current = unread;
+    if (!open || !cleared || typeof document === "undefined") return;
+    const active = document.activeElement;
+    if (!active || active === document.body || active === document.documentElement || active === readAll.current) {
+      const element = panel.current;
+      focusQuietly(element?.querySelector(".mailbox__item:not(:disabled)") || element, { preventScroll: true });
+    }
+  }, [open, unread]);
 
   return (
     <div className="mailbox" ref={root}>
@@ -164,6 +177,7 @@ export default function Inbox({ inbox, onOpen, onReadAll, onToggleRead, onUndo, 
         data-tour="topbar-mailbox"
         aria-expanded={open}
         aria-haspopup="dialog"
+        aria-controls={open ? panelId : undefined}
         label={unread ? uiFormat("信箱，{0} 条未读", [unread]) : ui("信箱")}
         title={unread ? uiFormat("{0} 条完成提醒未读", [unread]) : ui("信箱")}
         onClick={() => setOpen((v) => !v)}
@@ -171,12 +185,12 @@ export default function Inbox({ inbox, onOpen, onReadAll, onToggleRead, onUndo, 
         {unread > 0 && <span className="mailbox__count">{unread > 99 ? "99+" : unread}</span>}
       </IconButton>
       {open && (
-        <div className="mailbox__panel" ref={panel} tabIndex={-1} role="dialog" aria-label={ui("信箱")}
+        <div id={panelId} className="mailbox__panel" ref={panel} tabIndex={-1} role="dialog" aria-label={ui("信箱")}
           onKeyDown={(event) => handleMailboxKeyDown(panel.current, event, { items, onToggleRead, busy })}>
           <div className="mailbox__head">
             <strong>{ui("信箱")}</strong>
-            <small className="mailbox__sub">{unread ? uiFormat("{0} 条未读", [unread]) : ui("都看过了")}</small>
-            <Button variant="quiet" size="sm" className="mailbox__read-all" disabled={!unread} onClick={onReadAll}>{ui("全部已读")}</Button>
+            <small className="mailbox__sub" role="status" aria-live="polite" aria-atomic="true">{unread ? uiFormat("{0} 条未读", [unread]) : ui("都看过了")}</small>
+            <Button ref={readAll} variant="quiet" size="sm" className="mailbox__read-all" disabled={!unread} onClick={onReadAll}>{ui("全部已读")}</Button>
           </div>
           {readError && <InlineMessage tone="error" className="mailbox__error">{uiFormat("没能标为已读：{0}", [readError])}</InlineMessage>}
           {items.length ? (
