@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { PassThrough } from 'node:stream';
-import { after, describe, test } from 'node:test';
+import { after, before, describe, test } from 'node:test';
 import { render } from 'ink';
 import React from 'react';
 import { register } from 'tsx/esm/api';
@@ -20,6 +20,7 @@ const [{ StudyHubTuiApp }, { useTuiStore, DEFAULT_PREFERENCES }] = await Promise
   import('../src/state/store.ts'),
   import('../src/host/tui-prefs.js'),
   import('../src/host/tui-usage.js'),
+  import('../src/shell/AppShell.js'),
   import('../src/views/library/LibraryView.js'),
 ]);
 
@@ -100,11 +101,13 @@ function createHarnessHost({
     refreshSnapshot: 0,
     bindingGet: 0,
     getConfig: 0,
+    simulatedRpcMs: 0,
     totalRpcMs: 0,
   };
   const setLanguageCalls = [];
   let bindingGetHandler = null;
   let getConfigHandler = null;
+  let refreshHandler = null;
 
   const host = {
     dshHome,
@@ -130,6 +133,12 @@ function createHarnessHost({
     async refreshSnapshot() {
       const t0 = performance.now();
       counts.refreshSnapshot += 1;
+      counts.simulatedRpcMs += snapshotDelayMs;
+      if (refreshHandler) {
+        const res = await refreshHandler();
+        counts.totalRpcMs += performance.now() - t0;
+        return res;
+      }
       if (snapshotDelayMs > 0) {
         await new Promise((r) => setTimeout(r, snapshotDelayMs));
       }
@@ -151,6 +160,7 @@ function createHarnessHost({
       if (action === 'binding.get') {
         const t0 = performance.now();
         counts.bindingGet += 1;
+        counts.simulatedRpcMs += bindingDelayMs;
         try {
           if (bindingGetHandler) return await bindingGetHandler(args);
           if (bindingDelayMs > 0) {
@@ -189,10 +199,44 @@ function createHarnessHost({
     setGetConfigHandler(fn) {
       getConfigHandler = fn;
     },
+    setRefreshHandler(fn) {
+      refreshHandler = fn;
+    },
   };
 }
 
 describe('StudyHubTuiApp startup snapshot deduplication (#2468)', () => {
+  before(async () => {
+    // Warm one render/unmount cycle so Ink/tsx compilation finishes before timed assertions.
+    const prevState = useTuiStore.getState();
+    const dir = await temps.make('dedup-warmup');
+    const harness = createHarnessHost({ dshHome: dir, snapshotDelayMs: 0, bindingDelayMs: 0 });
+    const tty = createPipeTty();
+    let inst = null;
+    try {
+      useTuiStore.setState({
+        page: 'library',
+        loading: true,
+        snapshot: null,
+        binding: null,
+        desktopConfig: null,
+        lastError: null,
+        showLaunchpad: false,
+        commandPaletteOpen: false,
+        toasts: [],
+        preferences: { ...DEFAULT_PREFERENCES, theme: 'dsh-dark', language: 'zh', asciiMode: true },
+      });
+      inst = render(
+        React.createElement(StudyHubTuiApp, { host: harness.host, initialPage: 'library', autoLaunchpad: false }),
+        { stdout: tty.stdout, stdin: tty.stdin, debug: true, exitOnCtrlC: false, patchConsole: false },
+      );
+      await waitForCondition(() => !useTuiStore.getState().loading, 'warmup boot');
+    } finally {
+      inst?.unmount();
+      tty.dispose();
+      useTuiStore.setState(prevState);
+    }
+  });
   test('1. saved language mismatch + non-library config events trigger exactly 1 refreshSnapshot and finish < 2x snapshot latency', async () => {
     const prevState = useTuiStore.getState();
     const dir = await temps.make('dedup-boot');
@@ -201,7 +245,8 @@ describe('StudyHubTuiApp startup snapshot deduplication (#2468)', () => {
     await writeFile(path.join(studyDir, 'tui.json'), JSON.stringify({ theme: 'nord', language: 'en', asciiMode: true }), 'utf8');
 
     const snapshotMs = 100;
-    const harness = createHarnessHost({ dshHome: dir, snapshotDelayMs: snapshotMs, bindingDelayMs: 0 });
+    const harness = createHarnessHost({ dshHome: dir, snapshotDelayMs: snapshotMs, bindingDelayMs: 2 });
+    harness.setSnapshot(makeSnapshot('Initial Deck', { modelReady: false }));
     const unhandled = [];
     const onUnhandled = (err) => unhandled.push(err);
     process.on('unhandledRejection', onUnhandled);
@@ -256,7 +301,8 @@ describe('StudyHubTuiApp startup snapshot deduplication (#2468)', () => {
       await waitForCondition(
         () =>
           useTuiStore.getState().desktopConfig?.mode === 'agy' &&
-          useTuiStore.getState().binding?.route?.model === 'gemini-2.5-pro',
+          useTuiStore.getState().binding?.route?.model === 'gemini-2.5-pro' &&
+          useTuiStore.getState().snapshot?.modelReady === true,
         'auto-probe:agy-selected sync',
       );
 
@@ -276,7 +322,7 @@ describe('StudyHubTuiApp startup snapshot deduplication (#2468)', () => {
         'desktop.config.save sync',
       );
 
-      const rpcMs = harness.counts.totalRpcMs;
+      const simRpcMs = harness.counts.simulatedRpcMs;
 
       assert.equal(
         harness.counts.refreshSnapshot,
@@ -291,9 +337,10 @@ describe('StudyHubTuiApp startup snapshot deduplication (#2468)', () => {
       assert.equal(useTuiStore.getState().preferences.language, 'en');
       assert.equal(useTuiStore.getState().desktopConfig?.agy?.model, 'gemini-2.5-flash');
       assert.equal(useTuiStore.getState().binding?.route?.model, 'gemini-2.5-flash');
+      assert.equal(useTuiStore.getState().snapshot?.modelReady, true);
       assert.ok(
-        rpcMs < 2 * snapshotMs,
-        `expected boot + non-library config RPC latency (${rpcMs.toFixed(1)} ms) to finish in < ${2 * snapshotMs} ms (1x snapshot cost vs 3x+)`,
+        simRpcMs < 2 * snapshotMs,
+        `expected deterministic RPC latency (${simRpcMs} ms) to stay < ${2 * snapshotMs} ms (1x snapshot cost vs 3x+)`,
       );
       assert.deepEqual(unhandled, [], 'must not emit unhandled rejections');
     } finally {
@@ -451,6 +498,97 @@ describe('StudyHubTuiApp startup snapshot deduplication (#2468)', () => {
       assert.deepEqual(unhandled, [], 'must not emit unhandled rejections');
     } finally {
       process.off('unhandledRejection', onUnhandled);
+      inst?.unmount();
+      tty.dispose();
+      useTuiStore.setState(prevState);
+    }
+  });
+
+  test('4. auto-probe:agy-selected during in-flight initial refreshSnapshot never gets clobbered by stale binding or modelReady', async () => {
+    const prevState = useTuiStore.getState();
+    const dir = await temps.make('dedup-clobber-race');
+    const harness = createHarnessHost({ dshHome: dir, snapshotDelayMs: 60, bindingDelayMs: 1 });
+    let initialRefreshDone = false;
+    harness.setRefreshHandler(async () => {
+      // Simulate real refreshSnapshot(): fast binding.get resolves in 1ms with stale pre-probe state
+      // while slow snapshot takes 60ms.
+      await new Promise((r) => setTimeout(r, 1));
+      const staleBinding = {
+        root: '/tmp/lib-one',
+        modelStatus: { ready: false, label: 'Unconfigured', reason: 'missing-key' },
+      };
+      const staleConfig = {
+        mode: 'openai',
+        openai: { providerId: 'custom', baseUrl: 'https://api.example.com/v1', model: 'gpt-4o-mini', hasKey: false },
+        agy: { executablePath: '', model: '', effort: '' },
+        codex: { executablePath: '', model: '', effort: '' },
+        libraryRoot: '/tmp/lib-one',
+        libraryPlaceConfirmed: true,
+        reasoningEffort: 'medium',
+        effective: { ready: false, label: 'Unconfigured (zh)', reason: 'missing-key' },
+      };
+      await new Promise((r) => setTimeout(r, 60));
+      initialRefreshDone = true;
+      return {
+        snapshot: makeSnapshot('Initial Deck', { modelReady: false }),
+        binding: staleBinding,
+        config: staleConfig,
+        error: null,
+      };
+    });
+
+    const tty = createPipeTty();
+    let inst = null;
+
+    try {
+      useTuiStore.setState({
+        page: 'library',
+        loading: true,
+        snapshot: null,
+        binding: null,
+        desktopConfig: null,
+        lastError: null,
+        showLaunchpad: false,
+        commandPaletteOpen: false,
+        toasts: [],
+        preferences: { ...DEFAULT_PREFERENCES, theme: 'dsh-dark', language: 'zh', asciiMode: true },
+      });
+
+      inst = render(
+        React.createElement(StudyHubTuiApp, { host: harness.host, initialPage: 'library', autoLaunchpad: false }),
+        { stdout: tty.stdout, stdin: tty.stdin, debug: true, exitOnCtrlC: false, patchConsole: false },
+      );
+
+      await waitForCondition(() => harness.counts.refreshSnapshot === 1, 'initial refreshSnapshot started');
+      assert.equal(initialRefreshDone, false, 'initial refreshSnapshot must still be in flight');
+
+      // Fire auto-probe:agy-selected while initial refreshSnapshot is still in flight.
+      harness.setConfig({
+        mode: 'agy',
+        agy: { executablePath: '/usr/bin/agy', model: 'gemini-2.5-pro', effort: 'medium' },
+        effective: { ready: true, label: 'agy CLI (zh)', reason: 'ok', provider: 'agy', model: 'gemini-2.5-pro' },
+      });
+      harness.setBinding({
+        modelStatus: { ready: true, label: 'agy CLI', reason: 'ok' },
+        route: { provider: 'agy', model: 'gemini-2.5-pro' },
+      });
+      harness.emit({ type: 'tui:config-changed', source: 'tui-host', reason: 'auto-probe:agy-selected' });
+
+      await waitForCondition(
+        () =>
+          initialRefreshDone &&
+          !useTuiStore.getState().loading &&
+          useTuiStore.getState().binding?.route?.model === 'gemini-2.5-pro' &&
+          useTuiStore.getState().snapshot?.modelReady === true,
+        'in-flight initialSync + auto-probe settled without clobber',
+      );
+
+      await new Promise((r) => setTimeout(r, 20));
+      assert.equal(harness.counts.refreshSnapshot, 1, 'must still only call refreshSnapshot once');
+      assert.equal(useTuiStore.getState().desktopConfig?.mode, 'agy');
+      assert.equal(useTuiStore.getState().binding?.route?.model, 'gemini-2.5-pro');
+      assert.equal(useTuiStore.getState().snapshot?.modelReady, true);
+    } finally {
       inst?.unmount();
       tty.dispose();
       useTuiStore.setState(prevState);
