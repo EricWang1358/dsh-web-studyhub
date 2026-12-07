@@ -1,5 +1,4 @@
 import { getUiLanguage, uiCatalogue } from '../i18n.js';
-import { DESKTOP_SENTENCES } from './desktop-sentences.js';
 
 /* The two helpers every agent prompt is built from (ui-consistency #124). A prompt is the contract with the conversation's agent:
    the tool names (study_workspace, card.get, skeleton.patch…) and payload shapes live in the builders of this folder and nowhere
@@ -16,18 +15,18 @@ function translate(language, template) {
 }
 
 // Set only while sayingFor builds a message (the builders are synchronous, so nothing else is said in between).
-let forDesktop = false;
+let activeOverrides = null;
 
-/** Runs `build` for `host` (the hand-off input's marker): for 'desktop', every sentence with a row in desktop-sentences.js is said as that row says it. */
-export function sayingFor(host, build) {
-  const before = forDesktop;
-  forDesktop = host === 'desktop';
-  try { return build(); } finally { forDesktop = before; }
+/** Runs `build` for `host` (the hand-off input's marker): for 'desktop', every sentence with a row in `overrides` (desktop-sentences.js) is said as that row says it. */
+export function sayingFor(host, build, overrides = null) {
+  const before = activeOverrides;
+  activeOverrides = host === 'desktop' && overrides ? overrides : null;
+  try { return build(); } finally { activeOverrides = before; }
 }
 
 /** One template in one language; the values are inserted verbatim (a `{0}` inside a value stays as typed). */
 export function say(language, template, values = []) {
-  const own = forDesktop && Object.hasOwn(DESKTOP_SENTENCES, template) ? DESKTOP_SENTENCES[template] : template;
+  const own = activeOverrides && Object.hasOwn(activeOverrides, template) ? activeOverrides[template] : template;
   return translate(language, own).replace(/\{(\d+)\}/g, (match, index) => (index < values.length ? String(values[index] ?? '') : match));
 }
 

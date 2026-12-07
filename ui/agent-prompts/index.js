@@ -2,6 +2,7 @@ import { getUiLanguage } from '../i18n.js';
 import { HAND_OFF_IDS, isHandOff } from './ids.js';
 import { composeMessage } from './message.js';
 import { sayingFor } from './say.js';
+import { DESKTOP_SENTENCES } from './desktop-sentences.js';
 import { bookEditPrompt } from './book.js';
 import { ingestPrompt } from './ingest.js';
 import { importFilePrompt } from './import.js';
@@ -106,5 +107,5 @@ export function composeHandOff(entry, input = {}, language = getUiLanguage()) {
     const built = entry.build(input ?? {}, language);
     const message = typeof built === 'string' ? { ask: built } : built;
     return composeMessage(message, { skill: entry.skill, tail: entry.tail ?? null, language });
-  });
+  }, DESKTOP_SENTENCES);
 }
