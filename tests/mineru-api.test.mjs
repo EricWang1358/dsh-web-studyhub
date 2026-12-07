@@ -329,3 +329,101 @@ test('download enforces maxBytes while streaming chunked responses without Conte
   const ok = await client.download(`http://127.0.0.1:${port}/chunked-ok`, { maxBytes: 1024 });
   assert.deepEqual(ok, Buffer.concat([partA, partB, partC]));
 });
+
+test('mapMineruFailure redacts proxy credentials, Bearer, x-api-key, JWT, sk- keys, and exact secret while keeping diagnostic text', () => {
+  const exactSecret = 'exact-mineru-token-7788';
+  const jwt = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTYifQ.sig_secret_999';
+  const payloads = [
+    {
+      msg: 'upstream gateway timeout via https://alice:s3cret@proxy.local/v1?api_key=abc123',
+      forbidden: ['alice', 's3cret', 'abc123'],
+      keep: 'upstream gateway timeout',
+    },
+    {
+      msg: `upstream gateway timeout auth Bearer tok_xyz123456 x-api-key: raw_key_999 token=${exactSecret}`,
+      forbidden: ['tok_xyz123456', 'raw_key_999', exactSecret],
+      keep: 'upstream gateway timeout',
+    },
+    {
+      msg: `upstream gateway timeout ${jwt} sk-proj-1234567890abcdef`,
+      forbidden: [jwt, 'sig_secret_999', 'sk-proj-1234567890abcdef'],
+      keep: 'upstream gateway timeout',
+    },
+    {
+      msg: `upstream gateway timeout ${'x'.repeat(165)} sk-proj-1234567890abcdef`,
+      forbidden: ['sk-proj'],
+      keep: 'upstream gateway timeout',
+    },
+  ];
+
+  for (const secret of [undefined, exactSecret]) {
+    for (const sample of payloads) {
+      const err = mapMineruFailure({ code: 'PROXY_ERR', msg: sample.msg, httpStatus: 400, ...(secret ? { secret } : {}) });
+      assert.equal(err.code, 'unexpected');
+      assert.ok(err.message.includes(sample.keep), `diagnostic context preserved for: ${sample.msg}`);
+      for (const leaked of sample.forbidden) {
+        assert.ok(!err.message.includes(leaked), `must redact "${leaked}" (secret=${String(secret)}) in: ${err.message}`);
+      }
+    }
+  }
+});
+
+test('createMineruClient call() and status() redact upstream credentials and tokens in errors and errMsg', async () => {
+  const secret = 'exact-client-secret-4242';
+  const jwt = 'eyJhbGciOiJIUzI1NiJ9.eyJ1c2VyIjoiYm9iIn0.jwt_sig_777';
+  const responses = [
+    new Response(
+      JSON.stringify({
+        code: 'GATEWAY_ERR',
+        msg: `upstream gateway timeout https://alice:s3cret@proxy.local/v1?api_key=abc123 Bearer tok_xyz123456 ${secret}`,
+      }),
+      { status: 400, headers: { 'Content-Type': 'application/json' } },
+    ),
+    new Response(
+      JSON.stringify({
+        code: 0,
+        data: {
+          extract_result: [
+            {
+              file_name: 'doc.pdf',
+              data_id: 'd1',
+              state: 'failed',
+              err_msg: 'worker timeout https://alice:s3cret@proxy.local/v1?api_key=abc123 Bearer tok_xyz123456',
+            },
+            {
+              file_name: 'doc2.pdf',
+              data_id: 'd2',
+              state: 'failed',
+              err_msg: `worker timeout x-api-key: raw_key_999 ${jwt} sk-proj-1234567890abcdef ${secret}`,
+            },
+          ],
+        },
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    ),
+  ];
+
+  const client = createMineruClient({ token: secret, fetch: async () => responses.shift() });
+
+  await assert.rejects(
+    client.requestUploads([{ name: 'doc.pdf', dataId: 'd1' }]),
+    error => {
+      assert.ok(error instanceof MineruError);
+      assert.ok(error.message.includes('upstream gateway timeout'));
+      for (const leaked of ['alice', 's3cret', 'abc123', 'tok_xyz123456', secret]) {
+        assert.ok(!error.message.includes(leaked), `call() error leaked "${leaked}": ${error.message}`);
+      }
+      return true;
+    },
+  );
+
+  const items = await client.status('batch-redact');
+  assert.ok(items[0].errMsg.includes('worker timeout'));
+  for (const leaked of ['alice', 's3cret', 'abc123', 'tok_xyz123456']) {
+    assert.ok(!items[0].errMsg.includes(leaked), `status()[0].errMsg leaked "${leaked}": ${items[0].errMsg}`);
+  }
+  assert.ok(items[1].errMsg.includes('worker timeout'));
+  for (const leaked of ['raw_key_999', jwt, 'jwt_sig_777', 'sk-proj-1234567890abcdef', secret]) {
+    assert.ok(!items[1].errMsg.includes(leaked), `status()[1].errMsg leaked "${leaked}": ${items[1].errMsg}`);
+  }
+});

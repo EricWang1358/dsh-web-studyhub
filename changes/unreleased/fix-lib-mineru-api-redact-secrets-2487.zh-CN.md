@@ -1,0 +1,1 @@
+- **MinerU API 错误消息与任务状态诊断现会脱敏非精确匹配的上游凭据与令牌。** `lib/contexts/audio/mineru-api.js` 中的 `redact()` 在移除精确 `secret` 后、`clip()` 截断前复用 `lib/plain-reason.js` 的 `redactSecrets`，使 `MineruError.message` 与 `status().errMsg` 即使在未传入 `secret` 时也能脱敏代理凭据（`https://user:pass@...`）、查询参数/请求头 API Key、`Bearer` 令牌、JWT 与 `sk-` 密钥。未验证：真实 MinerU 线上接口请求与全仓测试套件。
