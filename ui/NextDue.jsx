@@ -1,8 +1,11 @@
 import React from 'react';
 import { ui, uiFormat } from './i18n.js';
-import { formatDateTime, formatGap } from './format.js';
+import { formatDateTime } from './format.js';
 import { LEVEL_WORDS } from './mastery-terms.js';
+import { LEVEL_RANK, isEarnedLevelClimb, isUnverifiedFeedback, nextDueGap } from './next-due-logic.js';
 import { Disclosure, Icon } from './components/index.js';
+
+export { isEarnedLevelClimb, nextDueGap };
 
 /* The line under a practice answer, drawn inside the question's card right after the explanation: what happened to the question and when it comes back,
    in plain words ("答对了 · 下次大约 3 天后再见"). The word follows the SAME level function as every mastery view
@@ -10,11 +13,7 @@ import { Disclosure, Icon } from './components/index.js';
    学习中 (its interval is not yet 6 days), so the line says 答对了, and only a question whose level really is 已掌握 is called that.
    The numbers behind the date (the interval, the memory estimate the scheduler keeps) are one click away under 「为什么是 N 天」, each with a plain explanation (#672). */
 
-const DAY = 24 * 60 * 60 * 1000;
 const date = (value) => (value ? formatDateTime(value, 'stamp') : ui('现在'));
-
-const LEVEL_RANK = { new: 0, weak: 1, learning: 2, familiar: 3, mastered: 4 };
-const isUnverifiedFeedback = feedback => !!(feedback?.selfReported || feedback?.unverified || feedback?.assessment === 'self-report');
 
 function stabilitySteps(days) {
   if (!Number.isFinite(days) || days <= 0) return 0;
@@ -39,34 +38,11 @@ export function nextDueIcon(feedback = {}) {
   return feedback.level === 'mastered' ? 'check' : null;
 }
 
-/** The local calendar date of an instant, as a day number. */
-const calendarDay = (ms) => {
-  const day = new Date(ms);
-  return Date.UTC(day.getFullYear(), day.getMonth(), day.getDate()) / DAY;
-};
-
-/** How long until the question comes back, in the learner's words: 「3 天」 (formatGap), or '' when it is due later the same day.
-    Counted in local calendar days, as the grade buttons are (lib/sm2.js): a question 考前对齐 made due at 00:00 of the exam day
-    is 「1 天」 when the exam is tomorrow, whatever the clock time now; an ordinary answer (due N days after it) stays N. */
-export function nextDueGap(feedback = {}, now = Date.now()) {
-  const due = Date.parse(feedback.nextDue);
-  return Number.isFinite(due) ? formatGap(Math.round(calendarDay(due) - calendarDay(now))) : '';
-}
-
 /** 「下次大约 3 天后再见」, or 「下次今天内再见」 when the question is due later the same day. */
 export const nextDueWhen = (feedback = {}, now = Date.now()) => {
   const gap = nextDueGap(feedback, now);
   return gap ? uiFormat('下次大约 {0}后再见', [gap]) : ui('下次今天内再见');
 };
-
-/** True when an answer earned a real mastery promotion (never counting first graduation from 'new'). */
-export function isEarnedLevelClimb(feedback, telemetry = null) {
-  if (!feedback?.correct || isUnverifiedFeedback(feedback)) return false;
-  const meta = telemetry || feedback;
-  const promoted = meta.beforeLevel && feedback.level && (LEVEL_RANK[feedback.level] ?? -1) > (LEVEL_RANK[meta.beforeLevel] ?? -1)
-    && LEVEL_WORDS[meta.beforeLevel] && LEVEL_WORDS[feedback.level];
-  return Boolean(promoted && meta.beforeLevel !== 'new');
-}
 
 export function NextDue({ feedback, telemetry = null, now = Date.now(), hideWhy = false, whyOnly = false, className = '', role }) {
   if (!feedback) return null;

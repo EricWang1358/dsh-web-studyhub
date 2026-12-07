@@ -95,7 +95,8 @@ const load = async (contents) => {
   return module.exports;
 };
 const m = await load(`export * from './ui/draft-shortfall.js'; export * from './ui/generation-status.js'; export { setUiLanguage } from './ui/i18n.js';`);
-const map = await load(`export { default as StudyMap } from './ui/StudyMap.jsx'; export { seedCoverage, forgetCoverage } from './ui/coverage/use-coverage.js'; export { setUiLanguage } from './ui/i18n.js';`);
+const map = await load(`export { default as StudyMap, preloadHomePanels } from './ui/StudyMap.jsx'; export { seedCoverage, forgetCoverage } from './ui/coverage/use-coverage.js'; export { setUiLanguage } from './ui/i18n.js';`);
+await map.preloadHomePanels();
 const han = /[㐀-鿿]/;
 const inLanguage = (language, fn) => { m.setUiLanguage(language); map.setUiLanguage(language); try { return fn(); } finally { m.setUiLanguage("zh"); map.setUiLanguage("zh"); } };
 

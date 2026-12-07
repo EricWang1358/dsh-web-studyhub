@@ -18,7 +18,7 @@ const m = await loadUi(`
 const require = createRequire(import.meta.url);
 const compiled = await build({
   stdin: {
-    contents: "export { default as StudyMap } from './ui/StudyMap.jsx'; export { setUiLanguage } from './ui/i18n.js';",
+    contents: "export { default as StudyMap, preloadHomePanels } from './ui/StudyMap.jsx'; export { setUiLanguage } from './ui/i18n.js';",
     resolveDir: process.cwd(),
   },
   bundle: true,
@@ -32,7 +32,8 @@ const compiled = await build({
 });
 const mapMod = { exports: {} };
 new Function('require', 'module', 'exports', compiled.outputFiles[0].text)(require, mapMod, mapMod.exports);
-const { StudyMap, setUiLanguage: setMapLang } = mapMod.exports;
+const { StudyMap, preloadHomePanels, setUiLanguage: setMapLang } = mapMod.exports;
+await preloadHomePanels();
 const h = React.createElement;
 
 const NOW = new Date(2026, 10, 10, 10, 0, 0);

@@ -11,10 +11,10 @@ import { modelReadiness } from "./generation-status.js";
 import { hostPart } from "./host-parts.js";
 import focusCss from "./focus.css";
 import homeCss from "./generate-home.css";
-import caseCss from "./case-study.css";
 import tiersCss from "./home-tiers.css";
 import mapCss from "./study-map/study-map.css";
 import { useInjectCss } from "./shared.js";
+import { lazyBoundary } from "./lazy-boundary.jsx";
 import SetupChecklist from "./SetupChecklist.jsx";
 import { EMPTY_PROGRESS } from "./study-map/map-model.js";
 import { sameScope } from "./study-map/scope.js";
@@ -23,7 +23,6 @@ import { useCourseFolders } from "./study-map/useCourseFolders.js";
 import { useCourseMastery } from "./study-map/useCourseMastery.js";
 import { buildHomePlan, hasOwnDeck } from "./study-map/home-plan.js";
 import { openReaderForPages } from "./document-preview/practice/open-reader-pages.js";
-import HomeActivity, { HomeDrafts } from "./study-map/HomeActivity.jsx";
 import DeskIntro from "./study-map/DeskIntro.jsx";
 import TodayCard from "./study-map/TodayCard.jsx";
 import RereadLine from "./study-map/RereadLine.jsx";
@@ -42,15 +41,26 @@ import MergeSuggestions, { useMergeSuggestions } from "./study-map/MergeSuggesti
 import DeckTree from "./study-map/DeckTree.jsx";
 import NotebookDirectory from "./study-map/NotebookDirectory.jsx";
 import SelectionBar from "./study-map/SelectionBar.jsx";
-import CourseCompanionsBar from "./companions/CourseCompanionsBar.jsx";
 import { JOB_TYPES } from '../lib/job-status.js';
-import FirstRunLine from "./first-run/FirstRunLine.jsx";
 import { useFirstRunLine } from "./first-run/use-first-run-line.js";
 import { AppContext } from "./app/app-context.js";
 import LazyDeskPlayStrip from "./desk-play/LazyDeskPlayStrip.jsx";
 import { liteShows, liteShowsNext } from "./lite-view.js";
 import { setInterfaceMode, useInterfaceMode } from "./use-lite-view.js";
 import LiteViewLine from "./study-map/LiteViewLine.jsx";
+
+const loadHomePanels = () => import("./study-map/LazyHomePanels.jsx");
+const HomeActivity = lazyBoundary(loadHomePanels, { pick: (mod) => mod.HomeActivity, loading: null });
+const HomeDrafts = lazyBoundary(loadHomePanels, { pick: (mod) => mod.HomeDrafts, loading: null });
+const FirstRunLine = lazyBoundary(loadHomePanels, { pick: (mod) => mod.FirstRunLineWithDeck, loading: null });
+const CourseCompanionsBar = lazyBoundary(loadHomePanels, { pick: (mod) => mod.CourseCompanionsBar, loading: null });
+
+export const preloadHomePanels = () => Promise.all([
+  HomeActivity.preload(),
+  HomeDrafts.preload(),
+  FirstRunLine.preload(),
+  CourseCompanionsBar.preload(),
+]);
 
 /* The library home: the day's one card, the course heading, generation
    progress and drafts, and the catalogue of decks by course. Each part lives in
@@ -108,7 +118,6 @@ export default function StudyMap({ data, actions = {}, setupHandlers, notebooks,
   }, { rethrow: true });
   useInjectCss(focusCss, "study-focus");
   useInjectCss(homeCss, "study-generate-home");
-  useInjectCss(caseCss, "study-case-workspace");
   useInjectCss(tiersCss, "study-home-tiers");
   useInjectCss(mapCss, "study-map");
   const pageRef = useRef(null), activityRef = useRef(null);
@@ -197,7 +206,7 @@ export default function StudyMap({ data, actions = {}, setupHandlers, notebooks,
       <section key="first-run" className="page library-page map-page first-run-page" ref={pageRef}>
         {lead}
         {children}
-        <FirstRunLine line={line} form="page" sample={data.sample} sampleBusy={firstRun?.sampleBusy} on={lineOn} plan={firstRun?.plan}
+        <FirstRunLine line={line} form="page" data={data} sample={data.sample} sampleBusy={firstRun?.sampleBusy} on={lineOn} plan={firstRun?.plan} deckProps={firstRun?.deckProps}
           jobs={deckJobs.length ? <HomeActivity sectionRef={activityRef} jobs={deckJobs} drafts={drafts} data={data} modelReady={modelReadiness(data).ready} draftLink
             start={start} manage={manage} openDraft={openDraft} openAgent={host.openAgent} cancelJob={cancelJob} dismissJob={dismissJob}
             retryGeneration={retryGeneration} openModelSettings={openModelSettings} topUpDraft={topUpDraft} /> : null} />
@@ -211,7 +220,7 @@ export default function StudyMap({ data, actions = {}, setupHandlers, notebooks,
         <CourseHeading data={data} headline={home.headline} onFocus={onFocus} onCourseSettings={onCourseSettings}
           aside={shows("home.course-extras") && home.route?.chapters?.length && onShowOutline ? <OutlineEntry onShowOutline={onShowOutline} /> : undefined} />
         {line.show
-          ? <div className="today-stack" data-depth={0} data-tour="home-today"><FirstRunLine line={line} form="compact" todayLabel={home.todayLabel} on={lineOn} plan={firstRun?.plan} /></div>
+          ? <div className="today-stack" data-depth={0} data-tour="home-today"><FirstRunLine line={line} form="compact" data={data} todayLabel={home.todayLabel} on={lineOn} plan={firstRun?.plan} deckProps={firstRun?.deckProps} /></div>
           : <TodayCard plan={home.plan} todayLabel={home.todayLabel} guidance={guidance} onDismiss={dismissNext} daily={daily} loading={dailyLoading} proposal={proposal} />}
         <DeskIntro data={data} home={home} mastery={mastery} start={start} resume={resume} endRun={endRun} alternateAction={alternateAction}
           onCourseSettings={onCourseSettings} onGenerateFocus={onGenerateFocus} onOpenMasteryMap={onOpenMasteryMap} lite={lite}
@@ -219,13 +228,13 @@ export default function StudyMap({ data, actions = {}, setupHandlers, notebooks,
       </div>
       {daily && <HomeDailyProgress plan={daily.plan} onBoard={daily.onBoard} />}
       {children}
-      <HomeActivity sectionRef={activityRef} jobs={visibleJobs} drafts={drafts} data={data} modelReady={modelReadiness(data).ready}
+      {visibleJobs.length > 0 && <HomeActivity sectionRef={activityRef} jobs={visibleJobs} drafts={drafts} data={data} modelReady={modelReadiness(data).ready}
         start={start} manage={manage} openDraft={openDraft} openAgent={host.openAgent} cancelJob={cancelJob} dismissJob={dismissJob}
-        retryGeneration={retryGeneration} openModelSettings={openModelSettings} topUpDraft={topUpDraft} />
+        retryGeneration={retryGeneration} openModelSettings={openModelSettings} topUpDraft={topUpDraft} />}
       {shows("home.setup") && hasOwnDeck(data) && <SetupChecklist key={`${data.root}:${data.focus?.course ?? ""}`} data={data} on={setupHandlers} />}
       {shows("home.desk-play") && <LazyDeskPlayStrip key={data.root} data={data} onPracticeDeck={(deckId) => start?.({ mode: "path", scope: [{ deckId }] })} />}
       {/* 待发布 sits under the day's work; it opens on its own when unpublished drafts wait and today's round is empty or finished. */}
-      <HomeDrafts drafts={drafts} data={data} modelReady={modelReadiness(data).ready} openDraft={openDraft} topUpDraft={topUpDraft} defaultOpen={autoOpenDrafts} />
+      {drafts.length > 0 && <HomeDrafts drafts={drafts} data={data} modelReady={modelReadiness(data).ready} openDraft={openDraft} topUpDraft={topUpDraft} defaultOpen={autoOpenDrafts} />}
       {(() => {
         const target = data.focus?.course;
         if (!target) return null;

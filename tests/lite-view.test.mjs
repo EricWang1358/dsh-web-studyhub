@@ -31,7 +31,7 @@ const stubs = { name: 'lite-stubs', setup(builder) {
   });
 } };
 
-const ENTRY = `export { default as StudyMap } from './ui/StudyMap.jsx';
+const ENTRY = `export { default as StudyMap, preloadHomePanels } from './ui/StudyMap.jsx';
   export { default as SidebarNav } from './ui/app/SidebarNav.jsx';
   export { default as AppearanceSection } from './ui/settings/AppearanceSection.jsx';
   export { PageView } from './ui/app/page-views.jsx';
@@ -51,6 +51,7 @@ globalThis.window = { addEventListener: (type, listener) => windowListeners.push
 try { new Function('require', 'module', 'exports', compiled.outputFiles[0].text)(createRequire(import.meta.url), bundleModule, bundleModule.exports); }
 finally { delete globalThis.window; }
 const app = bundleModule.exports;
+await app.preloadHomePanels();
 // The interface's default follows the machine's language (Chinese on one machine, English on CI): every assertion below reads the Chinese one.
 app.setUiLanguage('zh');
 const { tripNotice, NEXT_STEP_IDS } = app;
@@ -500,6 +501,7 @@ test('one click on the quiet line turns it off and the screen from before return
   await withBrowserGlobals(async () => {
     const view = ui.mount(ui.React.createElement(ui.exports.StudyServicesContext.Provider, { value: services() },
       ui.React.createElement(ui.exports.StudyMap, homeElementProps(mapProps, richLibrary()))));
+    await view.flush(4);
     const present = () => ({
       next: !!view.find((node) => node.type === 'section' && !!node.props?.['data-next']),
       deskPlay: !!view.find((node) => node.props?.['data-stub'] === 'desk-play'),
@@ -580,6 +582,7 @@ test('MINIMAL: one click on the quiet line takes both 极简 and 简洁 off, and
   await withBrowserGlobals(async () => {
     const view = ui.mount(ui.React.createElement(ui.exports.StudyServicesContext.Provider, { value: services() },
       ui.React.createElement(ui.exports.StudyMap, homeElementProps(mapProps, richLibrary()))));
+    await view.flush(4);
     const line = () => view.find((node) => node.type === 'button' && node.props['data-usage'] === 'home.lite-off');
     const nextCard = () => view.find((node) => node.type === 'section' && !!node.props?.['data-next']);
     assert.equal(line(), null);

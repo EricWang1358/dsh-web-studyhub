@@ -19,8 +19,7 @@ import StudyMap from '../StudyMap.jsx';
 import { hasOwnDeck } from '../study-map/home-plan.js';
 import { SampleBanner } from '../Welcome.jsx';
 import { firstRunLine } from '../first-run/line.js';
-import { useFirstDeck } from '../first-run/use-first-deck.js';
-import { refKey } from '../wrongbook-model.js';
+import { refKey } from '../card-ref.js';
 import { RelatedTasks } from '../DailyPlan.jsx';
 import { keepBook } from '../book/model.js';
 import { keepOutline } from '../outline/model.js';
@@ -37,7 +36,7 @@ import { shellTitleOf } from './shell-title.js';
 import WorkspaceBindingPanel from './WorkspaceBindingPanel.jsx';
 import { RecoveryBanner } from './AppBanners.jsx';
 import { qaToNoteArgs, questionNoteCourse, questionNoteRef, questionNoteTitle } from '../review/question-note.js';
-import { appendFocus } from '../generate-form.js';
+import { appendFocus } from '../focus-append.js';
 import { liteShows } from '../lite-view.js';
 import { useInterfaceMode } from '../use-lite-view.js';
 import { retryForm, retryNotice } from './retry-generation.js';
@@ -84,13 +83,12 @@ function LibraryView() {
      the first deck with 创建题组's own request (出第一组题, the learner's click only); 改题型和题数 opens 创建题组 with the materials ticked. */
   const line = firstRunLine(data), lineShown = line.show;
   const linePage = lineShown && !tour.tourStep && !tour.lineLater;
-  const firstDeck = useFirstDeck({ data, gen: lib?.gen, setGen: set.setGen, deck: lineShown ? line.steps[2] : null,
-    reasoningEffort: connection?.binding?.effort?.current || '', services: core });
-  const firstRun = lineShown ? { form: linePage ? 'page' : 'compact', sampleBusy: tour.sampleBusy || tour.sampleForTour, plan: firstDeck, on: {
-    importFirst: tour.openFirstImport, importMore: tour.openFirstImport,
-    generate: firstDeck.start, tune: (sourceIds) => intents.goGenerate({ sourceIds, remember: true }),
-    recheck: core.refresh, openModelSettings: settingsEntry.openModelSettings,
-    startSample: tour.loadSampleAndTour, later: tour.hideWelcome } } : undefined;
+  const firstRun = lineShown ? { form: linePage ? 'page' : 'compact', sampleBusy: tour.sampleBusy || tour.sampleForTour,
+    deckProps: { gen: lib?.gen, setGen: set.setGen, reasoningEffort: connection?.binding?.effort?.current || '', services: core }, on: {
+      importFirst: tour.openFirstImport, importMore: tour.openFirstImport,
+      tune: (sourceIds) => intents.goGenerate({ sourceIds, remember: true }),
+      recheck: core.refresh, openModelSettings: settingsEntry.openModelSettings,
+      startSample: tour.loadSampleAndTour, later: tour.hideWelcome } } : undefined;
   const showDaily = liteShows(mode, 'home.daily-plan') && !linePage && pageAvailable(data, 'review') && hasOwnDeck(data);
   const daily = showDaily ? { plan: dailyPlan, showProposal: !tour.tourStep, modelReady: data.model?.ready !== false, openModelSettings: settingsEntry.openModelSettings,
     onBoard: pageAvailable(data, 'board') ? () => { set.setBoardView('today'); nav.navigate('board'); } : undefined } : null;

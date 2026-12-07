@@ -3,7 +3,7 @@ import { ui } from '../i18n.js';
 import { Dialog, LoadingState } from '../components/index.js';
 import { lazyBoundary } from '../lazy-boundary.jsx';
 import { practiceArgs } from '../learning-navigation.js';
-import { appendFocus } from '../generate-form.js';
+import { appendFocus } from '../focus-append.js';
 import { useApp } from './app-context.js';
 
 const dialogShell = (getTitle, size = 'md', extra = {}) => function ModalLoading(props) {

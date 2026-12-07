@@ -13,7 +13,7 @@ import { createActRunner } from '../ui/act-runner.js';
    (ui/quick-actions.js), nothing is disabled, failures come back next to the card. */
 
 const compiled = await build({
-  stdin: { contents: `export { default as StudyMap } from './ui/StudyMap.jsx';
+  stdin: { contents: `export { default as StudyMap, preloadHomePanels } from './ui/StudyMap.jsx';
     export { AudioJobs } from './ui/audio/AudioJobs.jsx';
     export { QuickActionsContext } from './ui/quick-actions.js';
     export { setUiLanguage } from './ui/i18n.js';`, resolveDir: process.cwd() },
@@ -21,7 +21,8 @@ const compiled = await build({
 });
 const module = { exports: {} };
 new Function("require", "module", "exports", compiled.outputFiles[0].text)(createRequire(import.meta.url), module, module.exports);
-const { StudyMap, AudioJobs, QuickActionsContext, setUiLanguage } = module.exports;
+const { StudyMap, preloadHomePanels, AudioJobs, QuickActionsContext, setUiLanguage } = module.exports;
+await preloadHomePanels();
 
 const noop = () => {};
 const deck = { id: "d1", title: "行为型模式", folder: "CS3219", course: "CS3219", topics: ["Memento"],

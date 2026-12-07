@@ -196,11 +196,7 @@ test('#1681: with the sample loaded and no deck of their own, one visible second
 });
 
 test('#1681: the home starts the sample round through the start path of the app', async () => {
-  const app = await loadInteractiveUi(`
-    export { default as StudyMap } from './ui/StudyMap.jsx';
-    export { StudyServicesContext } from './ui/study-context.jsx';
-    export { setUiLanguage } from './ui/i18n.js';
-  `);
+  const app = await loadInteractiveUi("export { default as StudyMap } from './ui/StudyMap.jsx'; export { StudyServicesContext } from './ui/study-context.jsx'; export { setUiLanguage } from './ui/i18n.js';");
   const { StudyMap, StudyServicesContext, setUiLanguage } = app.exports;
   setUiLanguage('zh');
   const started = [];
@@ -210,6 +206,7 @@ test('#1681: the home starts the sample round through the start path of the app'
     const mounted = app.mount(() => app.React.createElement(StudyServicesContext.Provider, { value: { busy: false, call: async () => ({}), act: async () => ({}), host: {} } },
       app.React.createElement(StudyMap, { data, actions: { start: (args) => started.push(args) }, firstRun: { form: 'compact', on: {} } })));
     try {
+      await mounted.flush(4);
       const button = mounted.find((node) => node.props?.['data-first-run'] === 'practise-sample');
       assert.ok(button, 'the compact card on the home draws the button');
       await mounted.act(() => button.props.onClick());
@@ -569,14 +566,16 @@ test('the line\'s summary is 创建题组\'s summary sentence plus the types, an
   assert.equal(request.feature, 'generate');
   assert.deepEqual(request.sourceIds, ['s1']);
   assert.equal(request.coverageLevel, 'standard');
-  const [form, hook, views] = await Promise.all(['ui/Generate.jsx', 'ui/first-run/use-first-deck.js', 'ui/app/page-views.jsx'].map((file) => readFile(file, 'utf8')));
+  const [form, hook, views, lazyPanels] = await Promise.all(['ui/Generate.jsx', 'ui/first-run/use-first-deck.js', 'ui/app/page-views.jsx', 'ui/study-map/LazyHomePanels.jsx'].map((file) => readFile(file, 'utf8')));
   assert.match(form, /estimateRequestOf\(gen, \{ course: generationCourse, sourceIds: (?:validSelectedSources|selectedSources), reasoningEffort \}\)/);
   assert.match(form, /startGeneration\(\{ act, notify, setGen, data, gen, course: generationCourse, sourceIds: (?:validSelectedSources|selectedSources),/);
   assert.match(hook, /useUsageEstimate\(call, request,/);
   assert.match(hook, /startGeneration\(\{ act, notify, setGen, data, gen, course, sourceIds \}\)/);
-  // The app hands the line its request and the quiet way to the form; nothing starts a run but the button.
-  assert.match(views, /generate: firstDeck\.start, tune: \(sourceIds\) => intents\.goGenerate\(\{ sourceIds, remember: true \}\)/);
-  assert.match(views, /plan: firstDeck/);
+  // The app hands the line its raw deckProps and the quiet way to the form; the lazy first-run panel runs useFirstDeck and nothing starts a run but the button.
+  assert.match(views, /deckProps: \{ gen: lib\?\.gen, setGen: set\.setGen, reasoningEffort: connection\?\.binding\?\.effort\?\.current \|\| '', services: core \}/);
+  assert.match(views, /tune: \(sourceIds\) => intents\.goGenerate\(\{ sourceIds, remember: true \}\)/);
+  assert.match(lazyPanels, /generate: computed\.start/);
+  assert.match(lazyPanels, /plan=\{activePlan\}/);
   assert.doesNotMatch(hook, /useEffect/, 'no effect: the run is never started by itself');
 });
 

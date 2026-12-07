@@ -1,9 +1,8 @@
 import { ui, uiFormat, uiIsEnglish } from '../i18n.js';
-import { GENERATION_LEARNER_LEVELS, GENERATION_SETTINGS_DEFAULTS, kindsOfLegacyKind } from '../../lib/generation-settings.js';
+import { GENERATION_LEARNER_LEVELS, GENERATION_SETTINGS_DEFAULTS, kindsOfLegacyKind, legacyKindOf } from '../../lib/generation-settings.js';
 import { DEPTHS, depthApplies } from '../../lib/contexts/generation/presets.js';
 import { isLevel } from '../../lib/coverage-strength.js';
 import { formatList } from '../format.js';
-import { kindsPatch } from '../generate-form.js';
 
 /* 按原资料重新设置: a failed generation job puts its own request back on the 创建题组 form. The form is reset the moment a job starts
    (ui/generation-status.js freshGeneration), so everything comes from the job: its sources, kinds and coverage level are on the card, the
@@ -30,8 +29,11 @@ export function retryForm(job, { sources } = {}) {
   const lost = [];
   let goneReferences = 0;
   const kinds = Array.isArray(job?.kinds) && job.kinds.length ? job.kinds : kindsOfLegacyKind(job?.kind);
-  if (kinds) Object.assign(patch, kindsPatch([...kinds]));
-  else lost.push(ui('题型'));
+  if (kinds) {
+    const list = [...kinds];
+    patch.kind = legacyKindOf(list);
+    patch.kinds = list;
+  } else lost.push(ui('题型'));
   const level = isLevel(asked?.coverageLevel) ? asked.coverageLevel : isLevel(job?.coveragePlan?.level) ? job.coveragePlan.level : null;
   if (level) patch.coverageLevel = level;
   // 写法, where it means anything (a run by a coverage plan, single-choice kinds): the one the run was asked with. A job from before it was recorded leaves

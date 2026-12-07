@@ -1,5 +1,5 @@
 import { useDraftShortfall } from '../coverage/use-shortfall.js';
-import { canPublishAtOnce } from '../draft-publish.js';
+import { canPublishAtOnce } from '../draft-can-publish.js';
 import { partTargets } from '../DraftPart.jsx';
 import { hasOwnDeck } from '../study-map/home-plan.js';
 import { firstRunDraft, firstRunLine } from './line.js';

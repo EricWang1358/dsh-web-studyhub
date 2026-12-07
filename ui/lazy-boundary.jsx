@@ -14,24 +14,39 @@ import { useLiveEffect } from './use-async.js';
  */
 export function lazyBoundary(load, { pick = (mod) => mod.default, loading, onErrorClose } = {}) {
   let cached = null;
-  return function LazyBoundary(props) {
+  let pending = null;
+  const resolve = () => {
+    if (cached) return Promise.resolve(cached);
+    if (!pending) {
+      let loaded;
+      try { loaded = load(); } catch (err) { return Promise.reject(err); }
+      pending = Promise.resolve(loaded).then(
+        (mod) => {
+          pending = null;
+          const Comp = pick(mod);
+          if (!Comp) throw new Error('Missing lazy component export');
+          cached = Comp;
+          return Comp;
+        },
+        (err) => {
+          pending = null;
+          throw err;
+        },
+      );
+    }
+    return pending;
+  };
+  function LazyBoundary(props) {
     const [Loaded, setLoaded] = useState(() => cached);
     const [error, setError] = useState(null);
     const [attempt, setAttempt] = useState(0);
 
     useLiveEffect((isLive) => {
       if (Loaded || error) return;
-      Promise.resolve()
-        .then(() => load())
-        .then((mod) => {
-          const Comp = pick(mod);
-          if (!Comp) throw new Error('Missing lazy component export');
-          cached = Comp;
-          if (isLive()) setLoaded(() => Comp);
-        })
-        .catch((err) => {
-          if (isLive()) setError(err);
-        });
+      resolve().then(
+        (Comp) => { if (isLive()) setLoaded(() => Comp); },
+        (err) => { if (isLive()) setError(err); },
+      );
     }, [Loaded, error, attempt]);
 
     if (error) {
@@ -58,5 +73,7 @@ export function lazyBoundary(load, { pick = (mod) => mod.default, loading, onErr
       return loading ? loading(props) : <LoadingState label={ui('正在打开…')} />;
     }
     return <Loaded {...props} />;
-  };
+  }
+  LazyBoundary.preload = resolve;
+  return LazyBoundary;
 }

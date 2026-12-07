@@ -12,7 +12,7 @@ import { nativeSelects } from './helpers/native-selects.mjs';
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const require = createRequire(import.meta.url);
 const compiled = await build({ stdin: { contents: `
-  export { default as StudyMap } from './ui/StudyMap.jsx';
+  export { default as StudyMap, preloadHomePanels } from './ui/StudyMap.jsx';
   export * from './ui/study-map/map-model.js';
   export { default as CourseHeading } from './ui/study-map/CourseHeading.jsx';
 
@@ -29,6 +29,7 @@ bundle: true, write: false, platform: 'node', format: 'cjs', external: ['react',
 const module = { exports: {} };
 new Function('require', 'module', 'exports', compiled.outputFiles[0].text)(require, module, module.exports);
 const m = module.exports;
+await m.preloadHomePanels();
 const h = React.createElement;
 const noop = () => {};
 const html = (type, props = {}) => renderToStaticMarkup(h(type, props));

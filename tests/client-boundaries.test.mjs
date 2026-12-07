@@ -254,6 +254,15 @@ test('generated native modules resolve through classic chunk factories and share
       assert.equal(typeof module.HandOffSheet, 'function');
       assert.equal(typeof module.HomeBookPlansBody, 'function');
     }],
+    ['ui/study-map/LazyHomePanels.jsx', module => {
+      assert.equal(typeof module.HomeActivity, 'function');
+      assert.equal(typeof module.HomeDrafts, 'function');
+      assert.equal(typeof module.FirstRunLineWithDeck, 'function');
+      assert.equal(typeof module.CourseCompanionsBar, 'function');
+    }],
+    ['ui/sound-effects.js', module => {
+      assert.equal(typeof module.playSound, 'function');
+    }],
     ['ui/AudioImport.jsx', module => assert.equal(typeof module.default, 'function')],
     ['ui/tour/steps.js', module => {
       assert.ok(Array.isArray(module.TOUR_STEPS) && module.TOUR_STEPS.length > 0);

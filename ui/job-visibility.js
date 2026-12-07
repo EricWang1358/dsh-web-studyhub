@@ -1,6 +1,6 @@
 import { JOB_STATUS, isActiveJob, isDeckJob, isGenerationRun } from '../lib/job-status.js';
 
-export { isActiveJob, isCancellable, isDeckJob, isGenerationRun } from '../lib/job-status.js';
+export { JOB_TYPES, isActiveJob, isCancellable, isDeckJob, isGenerationRun } from '../lib/job-status.js';
 
 export function supplementJobLabel(job) {
   if (job.status === JOB_STATUS.QUEUED) return { text: '补题排队中' };
