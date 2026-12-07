@@ -219,3 +219,24 @@ test('snapshot executes independent async reads concurrently (maxConcurrent >= 2
     await rm(tmpDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   }
 });
+
+test('daily-view isRunning stays pure before daily.js loads and tracks live generations once daily.js loads', async () => {
+  const { dailyNoteView, isRunning } = await import('../lib/contexts/notes/contracts.js');
+  const stale = { id: 'stale-gen', status: 'running', pid: process.pid, session: 'prior-session' };
+  assert.equal(isRunning(stale), false);
+  assert.equal(dailyNoteView({ decks: [], sources: [] }, { id: 'n-stale', title: 'Stale', cards: [], generation: stale }).generation.status, 'interrupted');
+
+  const { stampGeneration, trackGeneration } = await import('../lib/contexts/notes/daily.js');
+  const controller = new AbortController();
+  const stamped = stampGeneration({ id: 'live-gen-1' });
+  const untrack = trackGeneration('live-gen-1', controller.signal);
+  try {
+    assert.equal(isRunning(stamped), true);
+    assert.equal(dailyNoteView({ decks: [], sources: [] }, { id: 'n-live', title: 'Live', cards: [], generation: stamped }).generation.status, 'running');
+    controller.abort();
+    assert.equal(isRunning(stamped), false);
+    assert.equal(dailyNoteView({ decks: [], sources: [] }, { id: 'n-live', title: 'Live', cards: [], generation: stamped }).generation.status, 'interrupted');
+  } finally {
+    untrack();
+  }
+});
