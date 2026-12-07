@@ -4,8 +4,9 @@ import { readFile } from 'node:fs/promises';
 import Schema from 'schemastery';
 import { STATUSES, jobContract } from '../lib/job-contract.js';
 import { archiveRecordOf } from '../lib/job-archive.js';
+import { validateJobShape } from '../lib/jobs/validate-shape.js';
 import {
-  PROPOSED_CONTRACT_VERSION, JobSchema, AttemptSchema, StepSchema, CallSchema, validateRuntimeContract, goldenRuntimeContracts,
+  JobSchema, AttemptSchema, StepSchema, CallSchema, validateRuntimeContract, goldenRuntimeContracts,
 } from './fixtures/unified-runtime-contract.mjs';
 
 const copy = name => structuredClone(goldenRuntimeContracts[name]);
@@ -20,12 +21,39 @@ const reject = (name, change, code) => {
   assert.throws(() => validateRuntimeContract(value), { code });
 };
 
-test('v2 review fixtures retain the nine-state vocabulary while production still publishes v1', () => {
+function contractForStatus(status) {
+  if (status === 'queued') return copy('queued');
+  if (status === 'paused') return copy('paused');
+  const contract = copy('running');
+  contract.status = status;
+  if (status === 'pausing' || status === 'cancelling' || status === 'running') {
+    contract.runtime.attempts[0].status = status;
+    return contract;
+  }
+  contract.runtime.activeAttemptId = null;
+  contract.runtime.attempts[0].status = status;
+  return contract;
+}
+
+test('v2 runtime validators enforce every published status while v1 production output remains distinct', () => {
   const published = jobContract({ id: 'live-v1', type: 'generate', status: 'running' });
   assert.equal(published.contractVersion, 1);
   assert.equal(published.status, 'running');
-  assert.equal(PROPOSED_CONTRACT_VERSION, 2);
-  assert.deepEqual(STATUSES, ['queued', 'running', 'pausing', 'paused', 'cancelling', 'cancelled', 'complete', 'failed', 'interrupted']);
+  assert.throws(() => validateRuntimeContract(published), { code: 'unsupported-contract-version' });
+
+  const expectedStates = ['queued', 'running', 'pausing', 'paused', 'cancelling', 'cancelled', 'complete', 'failed', 'interrupted'];
+  for (const status of expectedStates) {
+    assert.equal(STATUSES.includes(status), true, `STATUSES must include ${status}`);
+    const candidate = contractForStatus(status);
+    assert.equal(validateJobShape(candidate).status, status);
+    assert.equal(validateRuntimeContract(candidate).status, status);
+  }
+  for (const badStatus of ['unknown', '', null, 42]) {
+    const candidate = copy('queued');
+    candidate.status = badStatus;
+    assert.throws(() => validateJobShape(candidate), /status/);
+    assert.throws(() => validateRuntimeContract(candidate), { code: 'invalid-contract-shape' });
+  }
   for (const [name, fixture] of Object.entries(goldenRuntimeContracts)) {
     const value = structuredClone(fixture), before = structuredClone(value);
     assert.deepEqual(validateRuntimeContract(value), before, name);
@@ -290,4 +318,76 @@ test('validation rejects a custom JSON serializer without executing the input fu
   value.detail = { nested: { toJSON() { calls += 1; return { rewritten: true }; } } };
   assert.throws(() => validateRuntimeContract(value), { code: 'invalid-contract-shape' });
   assert.equal(calls, 0);
+});
+
+test('validateJobShape enforces closed metadata, required keys, cloning, and plain-JSON traps directly', () => {
+  const base = copy('running');
+  base.futureReadField = { kept: true };
+  base.stage.futureStageField = 'kept';
+  const shaped = validateJobShape(base);
+  assert.notEqual(shaped, base);
+  assert.deepEqual(shaped.futureReadField, { kept: true });
+  assert.equal(shaped.stage.futureStageField, 'kept');
+  shaped.detail.mutated = true;
+  assert.equal(Object.hasOwn(base.detail, 'mutated'), false, 'validateJobShape returns an isolated clone');
+
+  for (const field of [
+    'title', 'error', 'startedAt', 'progress.total', 'progress.unit', 'progress.percent',
+    'result.completeness', 'usage.tokens', 'usage.tokenUsage', 'usage.calls', 'execution.mode',
+    'runtime.activeAttemptId', 'runtime.attempts.0.executor', 'calls.0.observation.requestCount',
+  ]) {
+    assert.throws(() => validateJobShape(without(copy('running'), field)), /missing required/, field);
+  }
+
+  for (const path of ['capabilities', 'runtime', 'runtime.attempts.0', 'runtime.steps.0', 'calls.0.observation']) {
+    const bad = copy('running');
+    path.split('.').reduce((part, key) => part[key], bad).extra = true;
+    assert.throws(() => validateJobShape(bad), /unknown metadata field: extra/, path);
+  }
+  for (const badExecutor of [
+    { service: 'dsh-jobs', handleId: 'h1', ownerAgentId: 'a1', extra: 1 },
+    { service: 'study-host', handleId: 'h1', ownerAgentId: 'a1' },
+    { service: 'unknown-exec', handleId: 'h1' },
+  ]) {
+    const bad = copy('running');
+    bad.runtime.attempts[0].executor = badExecutor;
+    assert.throws(() => validateJobShape(bad), /executor/);
+  }
+
+  let getterCalls = 0;
+  const withGetter = copy('running');
+  Object.defineProperty(withGetter.detail, 'trap', {
+    enumerable: true,
+    get() { getterCalls += 1; return 'boom'; },
+  });
+  assert.throws(() => validateJobShape(withGetter), /accessor/);
+  assert.equal(getterCalls, 0);
+
+  const nonPlain = copy('running');
+  nonPlain.detail = Object.assign(Object.create({ inherited: 1 }), { own: 2 });
+  assert.throws(() => validateJobShape(nonPlain), /plain JSON objects/);
+
+  for (const [badValue, expected] of [
+    [NaN, TypeError],
+    [Infinity, TypeError],
+    [undefined, TypeError],
+    [1n, TypeError],
+    [() => {}, TypeError],
+    [Symbol('x'), { name: 'DataCloneError' }],
+  ]) {
+    const bad = copy('running');
+    bad.events = [{ nested: badValue }];
+    assert.throws(() => validateJobShape(bad), expected);
+  }
+
+  for (const [mutate, pattern] of [
+    [v => { v.contractVersion = 1; }, /contractVersion/],
+    [v => { v.startedAt = 'not-a-timestamp'; }, /invalid observed timestamp/],
+    [v => { v.progress.percent = 101; }, /progress\.percent/],
+    [v => { v.calls[0].slot = 0; }, /slot/],
+  ]) {
+    const bad = copy('running');
+    mutate(bad);
+    assert.throws(() => validateJobShape(bad), pattern);
+  }
 });

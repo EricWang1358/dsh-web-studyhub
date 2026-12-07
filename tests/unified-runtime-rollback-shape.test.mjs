@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { AttemptSchema, RUNTIME_CONTRACT_VERSION, StepSchema } from '../lib/jobs/contract.js';
+import { AttemptSchema, StepSchema, readJobContract, validateRuntimeContract } from '../lib/jobs/contract.js';
+import { validateStoredJob } from '../lib/jobs/store.js';
 import { durableFixture } from './fixtures/unified-runtime-durable.mjs';
 import { validateStoredJob as acceptedByRelease } from './fixtures/release-2.7.1/store.js';
 
@@ -80,10 +81,48 @@ test('vision lane, visionRoute, and vision call labels stay compatible with the 
   assert.equal(call.imageCount, visionLabels.imageCount);
   assert.equal(call.imageBytes, visionLabels.imageBytes);
 
-  // Contract version and closed Step/Attempt schemas remain unchanged.
-  assert.equal(RUNTIME_CONTRACT_VERSION, 2);
-  const [attempt] = manifests.at(-1).contract.runtime.attempts;
-  const [stepRecord] = manifests.at(-1).contract.runtime.steps;
+  // Production validators (readJobContract, validateRuntimeContract, validateStoredJob) enforce closed metadata
+  // and explicit versions while preserving v1 rollback compatibility without implicit promotion.
+  const latestManifest = manifests.at(-1);
+  const validatedContract = readJobContract(structuredClone(latestManifest.contract));
+  assert.equal(validatedContract.jobId, latestManifest.contract.jobId);
+  assert.equal(validatedContract.calls[0].visionRoute, 'vision-deep');
+  const v1Rollback = readJobContract({ contractVersion: 1, id: 'legacy-rollback-1', status: 'running' });
+  assert.equal(v1Rollback.contractVersion, 1);
+  assert.equal(Object.hasOwn(v1Rollback, 'runtime'), false);
+  for (const badVersion of [0, 3, '2', null]) {
+    assert.throws(
+      () => readJobContract({ ...structuredClone(latestManifest.contract), contractVersion: badVersion }),
+      { code: 'unsupported-contract-version' },
+    );
+  }
+
+  const [attempt] = latestManifest.contract.runtime.attempts;
+  const [stepRecord] = latestManifest.contract.runtime.steps;
   assert.throws(() => AttemptSchema({ ...attempt, visionExtra: true }), /unknown metadata field/);
   assert.throws(() => StepSchema({ ...stepRecord, visionExtra: true }), /unknown metadata field/);
+  for (const mutate of [
+    contract => { contract.runtime.attempts[0].visionExtra = true; },
+    contract => { contract.runtime.steps[0].visionExtra = true; },
+    contract => { contract.runtime.visionExtra = true; },
+    contract => { contract.capabilities.visionExtra = true; },
+  ]) {
+    const invalidContract = structuredClone(latestManifest.contract);
+    mutate(invalidContract);
+    assert.throws(() => validateRuntimeContract(invalidContract), { code: 'invalid-contract-shape' });
+  }
+
+  assert.equal(validateStoredJob(structuredClone(latestManifest)).contract.jobId, latestManifest.contract.jobId);
+  assert.throws(
+    () => validateStoredJob({ ...structuredClone(latestManifest), schemaVersion: 2 }),
+    { code: 'unsupported-store-version' },
+  );
+  for (const mutate of [
+    envelope => { envelope.visionExtra = true; },
+    envelope => { envelope.inputRef.visionExtra = true; },
+  ]) {
+    const invalidEnvelope = structuredClone(latestManifest);
+    mutate(invalidEnvelope);
+    assert.throws(() => validateStoredJob(invalidEnvelope), { code: 'invalid-store-shape' });
+  }
 });
