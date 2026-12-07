@@ -96,6 +96,13 @@ export default function ReviewFocusPill({
   const timerActionsRef = useRef(null);
   const idleStartRef = useRef(null);
   const popoverTriggerRef = useRef(null);
+  const popoverForwardRef = useRef(null);
+  const attachTriggerRef = useCallback((node) => {
+    popoverTriggerRef.current = node;
+    const forward = popoverForwardRef.current;
+    if (typeof forward === 'function') forward(node);
+    else if (forward) forward.current = node;
+  }, []);
   const pendingFocusRef = useRef(null);
   const [, setFocusTick] = useState(0);
   const queueFocus = useCallback((target) => {
@@ -155,7 +162,7 @@ export default function ReviewFocusPill({
     const onKeyDown = (event) => {
       if (event.key !== 'Escape' || event.defaultPrevented || isImeComposing(event)) return;
       const form = prefsFormRef.current;
-      if (!form || !form.contains(event.target)) return;
+      if (!form || (typeof Node !== 'undefined' && !(event.target instanceof Node)) || !form.contains(event.target)) return;
       if (typeof document !== 'undefined' && document.querySelector?.('.sh-pop__popup:not([data-closed])')) return;
       event.preventDefault();
       event.stopPropagation();
@@ -424,12 +431,6 @@ export default function ReviewFocusPill({
     </>
   ) : null;
 
-  const bindTriggerRef = (popoverRef) => (node) => {
-    popoverTriggerRef.current = node;
-    if (typeof popoverRef === 'function') popoverRef(node);
-    else if (popoverRef) popoverRef.current = node;
-  };
-
   return (
     <div className={snap ? "rfp" : "rfp rfp--idle"} data-testid="review-focus-pill">
       {!snap && (
@@ -443,10 +444,11 @@ export default function ReviewFocusPill({
         onOpenChange={handleOpenChange}
         returnFocusRef={popoverTriggerRef}
         panelClassName="rfp-pop"
-        trigger={({ props, ref }) => (
-          snap ? (
+        trigger={({ props, ref }) => {
+          popoverForwardRef.current = ref;
+          return snap ? (
             <Button
-              ref={bindTriggerRef(ref)}
+              ref={attachTriggerRef}
               variant="secondary"
               size="sm"
               className="rfp__btn"
@@ -460,9 +462,9 @@ export default function ReviewFocusPill({
               {stateTag && <span className="rfp__tag">{stateTag}</span>}
             </Button>
           ) : (
-            <IconButton ref={bindTriggerRef(ref)} icon="chevron-down" size="sm" variant="quiet" label={ui('专注与今日目标')} className="rfp__more" {...props} />
-          )
-        )}
+            <IconButton ref={attachTriggerRef} icon="chevron-down" size="sm" variant="quiet" label={ui('专注与今日目标')} className="rfp__more" {...props} />
+          );
+        }}
       >
         {popoverBody}
       </Popover>

@@ -173,14 +173,9 @@ test('ReviewFocusPill 改时长 wires conditional aria-controls, focuses first i
   assert.equal(await prefsTrigger.getAttribute('aria-controls'), formId);
 
   const workInput = prefsForm.locator('input[type="number"]').first();
-  await page.waitForFunction(() => document.activeElement?.closest?.('form.rfp-pop__prefs') !== null);
-  assert.equal(
-    await page.evaluate(() => document.activeElement === document.querySelector('form.rfp-pop__prefs input[type="number"]')),
-    true,
-    'opening 改时长 moves focus to 专注时长 NumberInput',
-  );
+  await page.waitForFunction(() => document.activeElement === document.querySelector('form.rfp-pop__prefs input[type="number"]'));
 
-  // IME composing Escape (isComposing / keyCode 229) and defaultPrevented Escape must NOT close form or popover
+  // IME composing Escape (isComposing / keyCode 229), defaultPrevented Escape, and window-dispatched Escape must NOT close form or popover
   await page.evaluate(() => {
     const input = document.querySelector('form.rfp-pop__prefs input[type="number"]');
     const imeEvt = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true, isComposing: true });
@@ -191,8 +186,9 @@ test('ReviewFocusPill 改时长 wires conditional aria-controls, focuses first i
     const prevented = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
     prevented.preventDefault();
     input.dispatchEvent(prevented);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
   });
-  assert.equal(await prefsForm.count(), 1, 'IME and defaultPrevented Escape leave prefs form open');
+  assert.equal(await prefsForm.count(), 1, 'IME, defaultPrevented, and window-targeted Escape leave prefs form open');
   assert.equal(await dialog.count(), 1, 'popover stays open after guarded Escape');
 
   // First real Escape inside prefs form closes ONLY prefs form and restores focus to 改时长
@@ -201,22 +197,14 @@ test('ReviewFocusPill 改时长 wires conditional aria-controls, focuses first i
   assert.equal(await dialog.count(), 1, 'first Escape keeps popover open');
   assert.equal(await prefsTrigger.getAttribute('aria-expanded'), 'false');
   assert.equal(await prefsTrigger.getAttribute('aria-controls'), null);
-  assert.equal(
-    await page.evaluate(() => document.activeElement?.textContent?.includes('改时长')),
-    true,
-    'first Escape restores focus to 改时长 button',
-  );
+  await page.waitForFunction(() => document.activeElement?.textContent?.includes('改时长'));
 
   // Reopen, activate 取消 -> closes prefs form and restores focus to 改时长
   await prefsTrigger.click();
   await prefsForm.waitFor();
   await prefsForm.getByRole('button', { name: '取消' }).click();
   await prefsForm.waitFor({ state: 'detached' });
-  assert.equal(
-    await page.evaluate(() => document.activeElement?.textContent?.includes('改时长')),
-    true,
-    '取消 restores focus to 改时长 button',
-  );
+  await page.waitForFunction(() => document.activeElement?.textContent?.includes('改时长'));
 
   // Reopen, change work minutes, submit 保存设置 -> closes prefs form and restores focus to 改时长
   await prefsTrigger.click();
@@ -224,29 +212,25 @@ test('ReviewFocusPill 改时长 wires conditional aria-controls, focuses first i
   await workInput.fill('30');
   await prefsForm.getByRole('button', { name: '保存设置' }).click();
   await prefsForm.waitFor({ state: 'detached' });
-  assert.equal(
-    await page.evaluate(() => document.activeElement?.textContent?.includes('改时长')),
-    true,
-    '保存设置 restores focus to 改时长 button',
-  );
+  await page.waitForFunction(() => document.activeElement?.textContent?.includes('改时长'));
 
-  // Reopen prefs, click outside popover to close -> reopening popover must NOT show stale prefs form
+  // Reopen prefs, move focus OUTSIDE form.rfp-pop__prefs (to goal input), then Escape closes the entire popover and resets prefsOpen
   await prefsTrigger.click();
   await prefsForm.waitFor();
-  await page.mouse.click(5, 5);
+  await dialog.locator('input[aria-label="自定义今日目标题数"]').focus();
+  await page.keyboard.press('Escape');
   await dialog.waitFor({ state: 'detached' });
+  await page.waitForFunction(() => document.activeElement?.classList?.contains('rfp__more'));
+
+  // Reopening popover after Escape-outside-form must NOT show stale prefs form
   await moreBtn.click();
   await dialog.waitFor();
   assert.equal(await dialog.locator('form.rfp-pop__prefs').count(), 0, 'closing popover resets prefsOpen');
 
-  // Second Escape (when prefs is closed) closes the popover and restores focus to trigger
+  // Escape when prefs is closed closes the popover and restores focus to .rfp__more trigger
   await page.keyboard.press('Escape');
   await dialog.waitFor({ state: 'detached' });
-  assert.equal(
-    await page.evaluate(() => document.activeElement?.classList?.contains('rfp__more')),
-    true,
-    'Escape closes popover and restores focus to .rfp__more trigger',
-  );
+  await page.waitForFunction(() => document.activeElement?.classList?.contains('rfp__more'));
   assert.deepEqual(errors, []);
 });
 
@@ -266,31 +250,19 @@ test('ReviewFocusPill 清除目标, 放弃这一个, and active<->idle timer tra
   await clearGoalBtn.focus();
   await page.keyboard.press('Enter');
   await clearGoalBtn.waitFor({ state: 'detached' });
-  assert.equal(
-    await page.evaluate(() => document.activeElement?.getAttribute?.('aria-label')),
-    '自定义今日目标题数',
-    '清除目标 moves focus to 自定义今日目标题数 NumberInput',
-  );
+  await page.waitForFunction(() => document.activeElement?.getAttribute?.('aria-label') === '自定义今日目标题数');
 
   // 2. 完成，记 10 分钟 transitions snap active -> idle while popover stays open -> focus moves to first idle timer action (开始计时)
   const completeBtn = dialog.getByRole('button', { name: /完成，记/ });
   await completeBtn.focus();
   await page.keyboard.press('Enter');
   await dialog.getByRole('button', { name: '开始计时' }).waitFor();
-  assert.equal(
-    await page.evaluate(() => document.activeElement?.textContent?.includes('开始计时')),
-    true,
-    'completing timer inside open popover keeps focus on 开始计时 instead of document.body',
-  );
+  await page.waitForFunction(() => document.activeElement?.textContent?.includes('开始计时'));
 
   // 3. 开始计时 inside open popover transitions snap idle -> active -> focus moves to first active timer action (暂停)
   await page.keyboard.press('Enter');
   await dialog.getByRole('button', { name: '暂停' }).waitFor();
-  assert.equal(
-    await page.evaluate(() => document.activeElement?.textContent?.includes('暂停')),
-    true,
-    'starting timer inside open popover moves focus to 暂停 instead of document.body',
-  );
+  await page.waitForFunction(() => document.activeElement?.textContent?.includes('暂停'));
 
   // 4. 放弃这一个 cancels timer and closes popover across snap active -> idle -> focus restores to .rfp__more trigger
   const cancelBtn = dialog.getByRole('button', { name: '放弃这一个' });
@@ -298,22 +270,14 @@ test('ReviewFocusPill 清除目标, 放弃这一个, and active<->idle timer tra
   await page.keyboard.press('Enter');
   await dialog.waitFor({ state: 'detached' });
   await page.locator('.rfp__more').waitFor();
-  assert.equal(
-    await page.evaluate(() => document.activeElement?.classList?.contains('rfp__more')),
-    true,
-    '放弃这一个 restores focus to .rfp__more trigger instead of document.body',
-  );
+  await page.waitForFunction(() => document.activeElement?.classList?.contains('rfp__more'));
 
   // 5. Starting timer from idle pill (.rfp__btn[data-timer-state="idle"]) swaps to active pill without dropping focus
   const idleStartBtn = page.locator('.rfp__btn[data-timer-state="idle"]');
   await idleStartBtn.focus();
   await page.keyboard.press('Enter');
   await page.locator('.rfp__btn[data-timer-state="running"]').waitFor();
-  assert.equal(
-    await page.evaluate(() => document.activeElement?.getAttribute?.('data-timer-state')),
-    'running',
-    'starting timer from external idle pill moves focus to active pill instead of document.body',
-  );
+  await page.waitForFunction(() => document.activeElement?.getAttribute?.('data-timer-state') === 'running');
 
   assert.deepEqual(errors, []);
 });
