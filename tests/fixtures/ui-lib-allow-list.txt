@@ -30,6 +30,7 @@ lib/contexts/materials/material-practice.js
 lib/contexts/materials/unread-visuals.js
 lib/contexts/notes/markdown-fences.js
 lib/contexts/notes/note-links.js
+lib/contexts/study/fsrs-read.js
 lib/contexts/system/board-study-targets.js
 lib/converted-document.js
 lib/course-book-ai-anchor.js

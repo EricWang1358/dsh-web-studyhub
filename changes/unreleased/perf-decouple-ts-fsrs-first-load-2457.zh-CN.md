@@ -1,0 +1,2 @@
+- **从工作区首屏 JS 闭包中解耦移除 `ts-fsrs`（约 21 KB）（#2457）。** 将不依赖 `ts-fsrs` 的 FSRS 默认值、权重、设置校验、记忆状态读取及可提取度预测辅助函数抽离至 `lib/contexts/study/fsrs-read.js`，通过 `lib/sm2.js` 保持全部既有导出 100% 向后兼容，并将首屏依赖方（`ui/schedule-settings.js`、`lib/mastery.js`、`lib/evidence/point-evidence.js`、`lib/card-schedule.js`）切换至纯读模块，使 `lib/sm2.js` 与 `ts-fsrs` 仅在按需懒加载的复习/设置分块中加载。
+  - 未验证：手工桌面端/浏览器端交互点击演练与全仓库完整测试套件（已通过首屏闭包守卫测试、FSRS 一致性/掌握度/证据/调度设置测试、架构边界与文件体积守卫、ESLint 与类型检查）。
