@@ -134,11 +134,18 @@ test('downloadResumable recovers from mid-stream disconnect via Range 206 + If-R
   const cut = 20_000;
   const seenRequests = [];
 
+  let markPrefixWritten;
+  const prefixWritten = new Promise(resolve => { markPrefixWritten = resolve; });
+  t.after(() => markPrefixWritten());
+
   const base = await startServer(t, (req, res) => {
     seenRequests.push({ range: req.headers.range || null, ifRange: req.headers['if-range'] || null });
     if (seenRequests.length === 1) {
       res.writeHead(200, { 'content-length': payload.length, etag: '"uv-v1"' });
-      res.write(payload.subarray(0, cut), () => setTimeout(() => res.destroy(), 5));
+      res.flushHeaders();
+      res.write(payload.subarray(0, cut), () => {
+        prefixWritten.then(() => { if (!res.destroyed) res.destroy(); });
+      });
       return;
     }
     assert.equal(req.headers.range, `bytes=${cut}-`);
@@ -157,7 +164,10 @@ test('downloadResumable recovers from mid-stream disconnect via Range 206 + If-R
     sha256,
     attempts: 3,
     retryDelaysMs: [2],
-    onProgress: p => progress.push(p),
+    onProgress: p => {
+      progress.push(p);
+      if (p.done >= cut) markPrefixWritten();
+    },
   });
   assert.equal(res.bytes, payload.length);
   assert.equal(res.resumedFrom, cut);
@@ -172,11 +182,17 @@ test('downloadResumable recovers from mid-stream disconnect via Range 206 + If-R
   const newPayload = Buffer.alloc(16_000, 0x7b);
   const part2 = join(dir, 'rotated.whl.part');
   let reqs2 = 0;
+  let markRotatedPrefixWritten;
+  const rotatedPrefixWritten = new Promise(resolve => { markRotatedPrefixWritten = resolve; });
+  t.after(() => markRotatedPrefixWritten());
   const base2 = await startServer(t, (req, res) => {
     reqs2 += 1;
     if (reqs2 === 1) {
       res.writeHead(200, { 'content-length': payload.length, etag: '"v1"' });
-      res.write(payload.subarray(0, 4000), () => setTimeout(() => res.destroy(), 5));
+      res.flushHeaders();
+      res.write(payload.subarray(0, 4000), () => {
+        rotatedPrefixWritten.then(() => { if (!res.destroyed) res.destroy(); });
+      });
       return;
     }
     assert.equal(req.headers['if-range'], '"v1"');
@@ -187,6 +203,7 @@ test('downloadResumable recovers from mid-stream disconnect via Range 206 + If-R
     sha256: sha256Hex(newPayload),
     attempts: 2,
     retryDelaysMs: [2],
+    onProgress: p => { if (p.done >= 4000) markRotatedPrefixWritten(); },
   });
   assert.equal(res2.bytes, newPayload.length);
   assert.equal(res2.resumedFrom, 0);
