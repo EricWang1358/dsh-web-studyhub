@@ -1,6 +1,7 @@
 /**
  * Pure pruning rules for staging StudyHub Desktop's production node_modules.
- * Excludes unused native canvas bindings and non-runtime build artifacts.
+ * Excludes unused native canvas bindings, non-runtime build artifacts, browser/UMD
+ * bundles, and uncompiled package source trees while keeping all Node CJS/ESM runtimes.
  */
 
 export const EXCLUDED_RUNTIME_PACKAGES = new Set(['@napi-rs/canvas']);
@@ -29,6 +30,94 @@ const PACKAGE_PRUNE_RULES = new Map([
       exact: new Set(['yarn.lock']),
     },
   ],
+  [
+    'temml',
+    {
+      prefixes: ['src', 'contrib'],
+      exact: new Set(['dist/temml.js', 'dist/temml.min.js', 'dist/temmlPostProcess.js']),
+      patterns: [/^dist\/Temml-[^/]+\.css$/, /^dist\/[^/]+\.woff2?$/],
+    },
+  ],
+  [
+    '@pdf-lib/standard-fonts',
+    {
+      prefixes: ['dist', 'es'],
+      exact: new Set(['yarn.lock']),
+    },
+  ],
+  [
+    '@pdf-lib/upng',
+    {
+      prefixes: ['dist'],
+      exact: new Set(['yarn.lock', 'UPNG.js']),
+    },
+  ],
+  [
+    'pako',
+    {
+      prefixes: ['dist'],
+    },
+  ],
+  [
+    'minisearch',
+    {
+      prefixes: ['dist/umd', 'src'],
+    },
+  ],
+  [
+    'yaml',
+    {
+      prefixes: ['browser'],
+    },
+  ],
+  [
+    'markdown-it',
+    {
+      prefixes: ['dist/browser'],
+    },
+  ],
+  [
+    'entities',
+    {
+      prefixes: ['src'],
+    },
+  ],
+  [
+    '@deepseek-ai/cordis',
+    {
+      prefixes: ['src'],
+    },
+  ],
+  [
+    'ts-fsrs',
+    {
+      exact: new Set(['dist/index.umd.js']),
+    },
+  ],
+  [
+    'jsonrepair',
+    {
+      prefixes: ['lib/umd'],
+    },
+  ],
+  [
+    'schemastery',
+    {
+      prefixes: ['src'],
+    },
+  ],
+  [
+    '@deepseek-ai/cosmokit',
+    {
+      prefixes: ['src'],
+    },
+  ],
+  [
+    'cosmokit',
+    {
+      prefixes: ['src'],
+    },
+  ],
 ]);
 
 function matchesPrunedPrefix(normalizedPath, prefixes) {
@@ -48,6 +137,7 @@ export function shouldStagePackageFile(pkgName, relPath) {
 
   const rule = PACKAGE_PRUNE_RULES.get(pkgName);
   if (!rule) return true;
-  if (rule.exact.has(normalized)) return false;
-  return !matchesPrunedPrefix(normalized, rule.prefixes);
+  if (rule.exact?.has(normalized)) return false;
+  if (rule.patterns?.some((pattern) => pattern.test(normalized))) return false;
+  return !(rule.prefixes && matchesPrunedPrefix(normalized, rule.prefixes));
 }
