@@ -201,7 +201,7 @@ export default function Tour({ steps, stepId, rootRef, model, sampleLoaded, busy
   const index = Math.max(0, steps.indexOf(step));
   const top = useTopDialog();
   const layerRef = useRef(null), popoverRef = useRef(null), targetRef = useRef(null), dockSizesRef = useRef("");
-  const userMovedRef = useRef(false), dockScrollRef = useRef({ scroller: null, targetTop: null, at: 0, retries: 0 });
+  const userMovedRef = useRef(false), dockScrollRef = useRef({ scroller: null, destTop: null, at: 0, retries: 0 });
   // The step whose target was scrolled to the top to make room for the card (at most once a step; the page keeps the room while the step lasts).
   const raisedRef = useRef("");
   const [entered, setEntered] = useState(null);
@@ -224,7 +224,7 @@ export default function Tour({ steps, stepId, rootRef, model, sampleLoaded, busy
     dockSizesRef.current = "";
     raisedRef.current = "";
     userMovedRef.current = false;
-    dockScrollRef.current = { scroller: null, targetTop: null, at: 0, retries: 0 };
+    dockScrollRef.current = { scroller: null, destTop: null, at: 0, retries: 0 };
     Promise.resolve().then(() => enter.current?.(step)).catch(() => {}).finally(() => { if (live) setEntered(step.id); });
     return () => { live = false; };
   }, [step?.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -235,10 +235,10 @@ export default function Tour({ steps, stepId, rootRef, model, sampleLoaded, busy
     const now = Date.now(), last = dockScrollRef.current;
     if (!force) {
       if (last.retries >= 8) return false;
-      if (last.scroller === plan.scroller && last.targetTop !== null && Math.abs(plan.next - last.targetTop) <= 1.5 && now - last.at < 800) return false;
+      if (last.scroller === plan.scroller && last.destTop !== null && Math.abs(plan.next - last.destTop) <= 1.5 && now - last.at < 800) return false;
     }
     plan.scroller.scrollTo({ top: plan.next, behavior: reducedMotion() ? "auto" : "smooth" });
-    dockScrollRef.current = { scroller: plan.scroller, targetTop: plan.next, at: now, retries: force ? 0 : last.retries + 1 };
+    dockScrollRef.current = { scroller: plan.scroller, destTop: plan.next, at: now, retries: force ? 0 : last.retries + 1 };
     return true;
   };
 
