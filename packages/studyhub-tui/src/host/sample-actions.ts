@@ -5,6 +5,7 @@
  * `materials.document.import`, `source.add`, `review.*` (lib/contexts/study/operations.js).
  */
 import { extname } from 'node:path';
+import { redactRuntimeSecrets } from '../runtime-errors.js';
 import { useTuiStore } from '../state/store.js';
 import type { HostCallResult, HostClient, StudySnapshot, UiLanguage } from '../types/contracts.js';
 import {
@@ -23,6 +24,70 @@ export {
 
 type Caller = Pick<HostClient, 'call'>;
 
+const SECRET_DETAIL_KEY =
+  /^(?:[A-Za-z0-9]+[_-]){0,4}(?:(?:access|refresh|id|auth|session|bearer|csrf|client|app|webhook|signing|jwt|user|admin|db|proxy)?(?:password|passwd|secret\w*|token)|(?:api|private|secret|signing|access|auth|client)[_-]?key|authorization)$/i;
+
+function redactDetailsNode(
+  value: unknown,
+  memo: WeakMap<object, unknown>,
+  active: WeakSet<object>,
+  depth: number,
+): unknown {
+  if (typeof value === 'string') return redactRuntimeSecrets(value);
+  if (!value || typeof value !== 'object' || depth > 6) return value;
+  if (memo.has(value)) return memo.get(value);
+  if (active.has(value)) return '[Circular]';
+  if (Array.isArray(value)) {
+    active.add(value);
+    try {
+      let next: unknown[] | null = null;
+      for (let i = 0; i < value.length; i += 1) {
+        const item = value[i];
+        const safe = redactDetailsNode(item, memo, active, depth + 1);
+        if (!next && safe !== item) next = value.slice(0, i);
+        if (next) next.push(safe);
+      }
+      const result = next ?? value;
+      memo.set(value, result);
+      return result;
+    } finally {
+      active.delete(value);
+    }
+  }
+  const proto = Object.getPrototypeOf(value);
+  if (proto !== Object.prototype && proto !== null) return value;
+  active.add(value);
+  try {
+    const record = value as Record<string, unknown>;
+    const keys = Object.keys(record);
+    let out: Record<string, unknown> | null = null;
+    for (let i = 0; i < keys.length; i += 1) {
+      const k = keys[i];
+      const v = record[k];
+      const safe =
+        typeof v === 'string' && v.length > 0 && SECRET_DETAIL_KEY.test(k)
+          ? '[REDACTED]'
+          : redactDetailsNode(v, memo, active, depth + 1);
+      if (!out && safe !== v) {
+        out = {};
+        for (let j = 0; j < i; j += 1) out[keys[j]] = record[keys[j]];
+      }
+      if (out) out[k] = safe;
+    }
+    const result = out ?? value;
+    memo.set(value, result);
+    return result;
+  } finally {
+    active.delete(value);
+  }
+}
+
+function redactErrorDetails(value: unknown): unknown {
+  if (typeof value === 'string') return redactRuntimeSecrets(value);
+  if (!value || typeof value !== 'object') return value;
+  return redactDetailsNode(value, new WeakMap<object, unknown>(), new WeakSet<object>(), 0);
+}
+
 /** A failed host action, with a stable `code` and the action that failed. */
 export class HostActionError extends Error {
   readonly code: string;
@@ -30,11 +95,11 @@ export class HostActionError extends Error {
   readonly details?: unknown;
 
   constructor(action: string, message: string, code = 'STUDY_ERROR', details?: unknown) {
-    super(message);
+    super(redactRuntimeSecrets(message));
     this.name = 'HostActionError';
     this.action = action;
     this.code = code;
-    if (details !== undefined) this.details = details;
+    if (details !== undefined) this.details = redactErrorDetails(details);
   }
 }
 
@@ -58,16 +123,18 @@ export function localizeBackendError(
   message: string,
   lang: UiLanguage = useTuiStore.getState().preferences.language,
 ): string {
-  if (lang !== 'zh' || !message) return message;
-  const trimmed = message.trim();
-  if (!trimmed || /[\u4e00-\u9fff]/.test(trimmed)) return message;
+  if (!message) return message;
+  const safe = redactRuntimeSecrets(message);
+  if (lang !== 'zh') return safe;
+  const trimmed = safe.trim();
+  if (!trimmed || /[\u4e00-\u9fff]/.test(trimmed)) return safe;
   for (const [pattern, replacement] of BACKEND_ERROR_ZH) {
     const match = trimmed.match(pattern);
     if (match) {
       return typeof replacement === 'function' ? replacement(...match) : replacement;
     }
   }
-  return message;
+  return safe;
 }
 
 /** Human-readable message for anything thrown or returned by the host. */
@@ -80,9 +147,10 @@ export function errorMessage(error: unknown, lang?: UiLanguage): string {
   if (typeof err.error === 'string') return localizeBackendError(err.error, lang);
   if (err.error && typeof err.error === 'object') return errorMessage(err.error, lang);
   try {
-    return JSON.stringify(error);
+    const serialized = JSON.stringify(error);
+    return redactRuntimeSecrets(serialized ?? String(error));
   } catch {
-    return String(error);
+    return redactRuntimeSecrets(String(error));
   }
 }
 
@@ -93,9 +161,10 @@ export async function tryAction<T = unknown>(host: Caller, action: string, args:
     if (result && typeof result === 'object' && typeof result.ok === 'boolean') {
       if (result.ok) return result;
       const raw = result.error as unknown;
+      const rawDetails = (raw as { details?: unknown })?.details;
       const error = typeof raw === 'string'
         ? { message: localizeBackendError(raw), code: (result as { code?: string }).code || 'STUDY_ERROR' }
-        : { message: errorMessage(raw) || `${action} failed`, code: (raw as { code?: string })?.code || 'STUDY_ERROR', details: (raw as { details?: unknown })?.details };
+        : { message: errorMessage(raw) || `${action} failed`, code: (raw as { code?: string })?.code || 'STUDY_ERROR', details: redactErrorDetails(rawDetails) };
       return { ok: false, error };
     }
     return { ok: false, error: { message: `${action}: malformed host response`, code: 'EMPTY_RESPONSE' } };
