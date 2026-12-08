@@ -102,12 +102,17 @@ test('1963(b): Inbox uses quiet read-all & undo, popover elevation, snug <=18px 
   const topBlocks = [...html.matchAll(/<div class="mailbox__top">([\s\S]*?)<\/div>/g)].map((m) => m[1]);
   assert.equal(topBlocks.length, 2, 'each letter renders a metadata top row');
   for (const top of topBlocks) {
-    assert.match(top, /mailbox__read-toggle/, 'mark-read toggle sits inline inside the metadata row');
+    assert.match(top, /class="mailbox__meta"/, 'metadata stays in its named region');
+    assert.doesNotMatch(top, /mailbox__actions|mailbox__read-toggle/, 'actions stay outside the labelled metadata region');
   }
-  assert.match(topBlocks[0], /sh-btn--quiet[^"]*mailbox__undo/, 'revert action sits inline inside the metadata row as quiet button');
+  const actionBlocks = [...html.matchAll(/<span class="mailbox__actions">([\s\S]*?)<\/span>/g)].map((m) => m[1]);
+  assert.equal(actionBlocks.length, 2, 'each letter renders one action group beside its metadata');
+  for (const actions of actionBlocks) assert.match(actions, /mailbox__read-toggle/, 'read toggle stays in the action group');
+  assert.match(actionBlocks[0], /sh-btn--quiet[^"]*mailbox__undo/, 'revert action stays in the action group as a quiet button');
 
   // DOM order & screen-reader labelling: .mailbox__item precedes .mailbox__read-toggle and aria-labelledby covers unread + metadata + body
-  const entries = [...html.matchAll(/<div class="mailbox__entry[^"]*"[^>]*>([\s\S]*?)<\/div><\/div>/g)].map((m) => m[1]);
+  const entryStarts = [...html.matchAll(/<div class="mailbox__entry[^"]*"[^>]*>/g)].map((m) => m.index);
+  const entries = entryStarts.map((start, index) => html.slice(start, entryStarts[index + 1] ?? html.length));
   assert.equal(entries.length, 2, 'renders two .mailbox__entry containers');
   for (const entry of entries) {
     const itemPos = entry.indexOf('mailbox__item');
@@ -118,7 +123,9 @@ test('1963(b): Inbox uses quiet read-all & undo, popover elevation, snug <=18px 
   const labelledBy = firstItemOpen.match(/aria-labelledby="([^"]+)"/)?.[1]?.split(/\s+/) || [];
   assert.equal(labelledBy.length, 2, '.mailbox__item references both metaId and bodyId via aria-labelledby');
   const [metaId, bodyId] = labelledBy;
-  const metaSpan = entries[0].match(new RegExp(`<span id="${metaId}"[^>]*>([\\s\\S]*?)<\\/span>(?=<span class="mailbox__actions")`))?.[1] || '';
+  const metaStart = entries[0].indexOf(`<span id="${metaId}"`);
+  const actionStart = entries[0].indexOf('<span class="mailbox__actions"');
+  const metaSpan = metaStart >= 0 && actionStart > metaStart ? entries[0].slice(metaStart, actionStart) : '';
   assert.match(metaSpan, /sh-visually-hidden">未读/, 'aria-labelledby meta region carries visually-hidden 未读 state');
   assert.match(metaSpan, /质量提升/, 'aria-labelledby meta region carries kind badge label');
   assert.match(metaSpan, /mailbox__deck">设计模式/, 'aria-labelledby meta region carries deck title');
@@ -155,6 +162,13 @@ test('1963(b): Inbox uses quiet read-all & undo, popover elevation, snug <=18px 
   assert.deepEqual(toggled, ['m1']);
 
   const sheet = parseCss(await read('ui/inbox.css'));
+  const entryDecls = declsFor(sheet, '.mailbox__entry');
+  assert.ok(entryDecls.some((d) => d.prop === 'grid-template-areas' && /"meta actions"\s+"body body"/.test(d.value)),
+    'wide rows place metadata and actions on one grid line');
+  assert.ok(declsFor(sheet, '.mailbox__actions').some((d) => d.prop === 'grid-area' && d.value === 'actions'),
+    'action group owns the actions grid area');
+  assert.ok(sheet.declarations.some((d) => d.prop === 'grid-template-areas' && /"meta"\s+"body"\s+"actions"/.test(d.value)),
+    'narrow rows move the action group below the message body');
   const panelDecls = declsFor(sheet, '.mailbox__panel');
   assert.ok(panelDecls.some((d) => d.prop === 'box-shadow' && d.value === 'var(--shadow-popover)'), '.mailbox__panel aligns shadow with --shadow-popover');
   assert.ok(panelDecls.some((d) => d.prop === 'border' && /var\(--line-strong\)/.test(d.value)), '.mailbox__panel aligns border with --line-strong');
