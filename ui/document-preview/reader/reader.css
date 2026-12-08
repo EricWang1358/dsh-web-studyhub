@@ -51,7 +51,7 @@
       background: var(--bg-raised);
     }
     .reader[data-docked] .reader-toolbar { padding-block: var(--space-1); }
-    .reader-toolbar__group { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; }
+    .reader-toolbar__group { display: flex; flex: 0 1 auto; flex-wrap: wrap; align-items: center; gap: var(--space-2); min-width: 0; max-width: 100%; }
     .reader-toolbar__group--end { margin-left: auto; }
     .reader-toolbar__where {
       flex: 1 1 0;
@@ -600,7 +600,7 @@
       .reader-outline__link { min-height: var(--touch-target); }
       .reader-outline__filter .reader-outline__filter-input { min-height: var(--touch-target); }
       .reader-toolbar__where { display: none; }
-      .reader-toolbar__group--end { flex: none; flex-wrap: wrap; justify-content: flex-end; row-gap: var(--space-2); }
+      .reader-toolbar__group--end { flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-end; row-gap: var(--space-2); max-width: 100%; }
     }
   }
   @container study (max-width: 768px) {
@@ -620,7 +620,7 @@
   @container reader (max-width: 640px) {
     :is(.study-app, .study-seat) {
       .reader-toolbar { flex-wrap: wrap; row-gap: var(--space-2); padding-inline: var(--space-3); }
-      .reader-toolbar__group--end { flex: none; flex-wrap: wrap; justify-content: flex-start; row-gap: var(--space-2); }
+      .reader-toolbar__group--end { flex: 0 1 auto; flex-wrap: wrap; justify-content: flex-start; row-gap: var(--space-2); max-width: 100%; }
       .reader-page { padding: var(--space-6) var(--space-4) var(--space-8); }
       .study-document-viewer[data-tone='paper'] .reader-page { margin: 0; padding: 1.6em 1.3em 2em; border-radius: 0; box-shadow: none; }
       .reader-pager { flex-direction: column; }
