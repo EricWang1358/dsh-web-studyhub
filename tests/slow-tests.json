@@ -190,6 +190,7 @@
     "tests/review-autopilot-way-back.test.mjs",
     "tests/review-bar-focus-browser.test.mjs",
     "tests/review-card-hierarchy-1969-browser.test.mjs",
+    "tests/review-focus-pill-a11y-browser.test.mjs",
     "tests/review-run-context-browser.test.mjs",
     "tests/review-step-budget.test.mjs",
     "tests/round-setup-browser.test.mjs",

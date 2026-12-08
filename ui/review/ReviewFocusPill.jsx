@@ -1,8 +1,8 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { ui, uiFormat } from '../i18n.js';
 import { formatClock } from '../format.js';
 import { useInjectCss } from '../shared.js';
-import { Badge, Button, Chip, Field, IconButton, NumberInput, Popover, useNow, useToast } from '../components/index.js';
+import { Badge, Button, Chip, Field, IconButton, NumberInput, Popover, isImeComposing, useNow, useToast } from '../components/index.js';
 import {
   TIMER_BREAK_MAX,
   TIMER_WORK_MAX,
@@ -88,9 +88,40 @@ export default function ReviewFocusPill({
   const [goalDraft, setGoalDraft] = useState(() => (goal !== null ? String(goal) : ''));
   const [announcement, setAnnouncement] = useState('');
   const announced = useRef(0);
+  const prefsId = useId();
+  const prefsTriggerRef = useRef(null);
+  const workInputRef = useRef(null);
+  const prefsFormRef = useRef(null);
+  const goalInputRef = useRef(null);
+  const timerActionsRef = useRef(null);
+  const idleStartRef = useRef(null);
+  const popoverTriggerRef = useRef(null);
+  const popoverForwardRef = useRef(null);
+  const attachTriggerRef = useCallback((node) => {
+    popoverTriggerRef.current = node;
+    const forward = popoverForwardRef.current;
+    if (typeof forward === 'function') forward(node);
+    else if (forward) forward.current = node;
+  }, []);
+  const pendingFocusRef = useRef(null);
+  const [, setFocusTick] = useState(0);
+  const queueFocus = useCallback((target) => {
+    pendingFocusRef.current = target;
+    setFocusTick((tick) => tick + 1);
+  }, []);
   const say = useCallback((message) => {
     announced.current += 1;
     setAnnouncement(announced.current % 2 ? message : `${message}\u200b`);
+  }, []);
+
+  const closePrefs = useCallback((restoreFocus = false) => {
+    if (restoreFocus) queueFocus('prefs-trigger');
+    setPrefsOpen(false);
+  }, [queueFocus]);
+
+  const handleOpenChange = useCallback((nextOpen) => {
+    if (!nextOpen) setPrefsOpen(false);
+    setOpen(nextOpen);
   }, []);
 
   const {
@@ -105,6 +136,42 @@ export default function ReviewFocusPill({
 
   useEffect(() => { setGoalDraft(goal !== null ? String(goal) : ''); }, [goal]);
   useEffect(() => { if (timer) setOfferBreak(false); }, [timer]);
+  useEffect(() => { if (!open) setPrefsOpen(false); }, [open]);
+
+  useEffect(() => {
+    const pending = pendingFocusRef.current;
+    if (!pending) return;
+    pendingFocusRef.current = null;
+    if (pending === 'prefs-input') {
+      workInputRef.current?.focus?.({ preventScroll: true });
+    } else if (pending === 'prefs-trigger') {
+      prefsTriggerRef.current?.focus?.({ preventScroll: true });
+    } else if (pending === 'goal-input') {
+      goalInputRef.current?.focus?.({ preventScroll: true });
+    } else if (pending === 'popover-trigger') {
+      popoverTriggerRef.current?.focus?.({ preventScroll: true });
+    } else if (pending === 'timer-action') {
+      timerActionsRef.current?.querySelector?.('button:not(:disabled)')?.focus?.({ preventScroll: true });
+    }
+  });
+
+  // Intercept Escape inside the inline duration form on window capture (before Popover's document-capture useDismiss)
+  // so Escape closes only the inline form and restores focus to 改时长; a second Escape then closes the popover.
+  useEffect(() => {
+    if (!open || !prefsOpen || readOnly || typeof window === 'undefined' || typeof window.addEventListener !== 'function') return undefined;
+    const onKeyDown = (event) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || isImeComposing(event)) return;
+      const form = prefsFormRef.current;
+      if (!form || (typeof Node !== 'undefined' && !(event.target instanceof Node)) || !form.contains(event.target)) return;
+      if (typeof document !== 'undefined' && document.querySelector?.('.sh-pop__popup:not([data-closed])')) return;
+      event.preventDefault();
+      event.stopPropagation();
+      event.stopImmediatePropagation?.();
+      closePrefs(true);
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [open, prefsOpen, readOnly, closePrefs]);
 
   const prevSnapRef = useRef(null);
   const alertedIdRef = useRef('');
@@ -137,10 +204,18 @@ export default function ReviewFocusPill({
   const paceLine = todayPace ? formatTodayPaceLine(todayPace) : '';
   const effectiveTitle = typeof focusTitle === 'string' && focusTitle.trim() ? focusTitle.trim() : ui('自由专注');
 
+  const activeEl = () => (typeof document !== 'undefined' ? document.activeElement : null);
+
   const focusStart = async () => {
     if (readOnly) return;
+    const fromPopoverActions = open && Boolean(timerActionsRef.current?.contains?.(activeEl()));
+    const fromIdlePill = !fromPopoverActions && Boolean(idleStartRef.current && activeEl() === idleStartRef.current);
     setOfferBreak(false);
-    await startFreeFocus(effectiveTitle);
+    const ok = await startFreeFocus(effectiveTitle);
+    if (ok) {
+      if (fromPopoverActions) queueFocus('timer-action');
+      else if (fromIdlePill) queueFocus('popover-trigger');
+    }
   };
 
   const focusResume = async () => {
@@ -150,21 +225,30 @@ export default function ReviewFocusPill({
 
   const recordComplete = async () => {
     if (!snap || readOnly) return;
+    const fromPopoverActions = open && Boolean(timerActionsRef.current?.contains?.(activeEl()));
     const wasWork = snap.mode === 'work';
     const ok = await completeTimer(snap);
-    if (ok && wasWork) setOfferBreak(true);
+    if (ok) {
+      if (wasWork) setOfferBreak(true);
+      if (fromPopoverActions) queueFocus('timer-action');
+    }
   };
 
   const cancelSession = async () => {
     if (readOnly) return;
-    if (await cancelTimer()) setOpen(false);
+    if (await cancelTimer()) {
+      queueFocus('popover-trigger');
+      handleOpenChange(false);
+    }
   };
 
   const focusBreak = async () => {
     if (readOnly) return;
+    const fromPopoverActions = open && Boolean(timerActionsRef.current?.contains?.(activeEl()));
     setOfferBreak(false);
     if (snap && snap.mode === 'work' && snap.finished && !(await completeTimer(snap))) return;
-    await startBreak(prefs.breakMinutes);
+    const ok = await startBreak(prefs.breakMinutes);
+    if (ok && fromPopoverActions) queueFocus('timer-action');
   };
 
   const applyPreset = async (preset) => {
@@ -186,7 +270,7 @@ export default function ReviewFocusPill({
     setSavingPrefs(true);
     const ok = await saveTimerPrefs({ ...prefs, workMinutes: parsedWork, breakMinutes: parsedBreak });
     setSavingPrefs(false);
-    if (ok) setPrefsOpen(false);
+    if (ok) closePrefs(true);
   };
 
   const parsedGoal = normalizeDailyGoal(goalDraft);
@@ -216,7 +300,7 @@ export default function ReviewFocusPill({
           <div className="rfp-pop__bar" aria-hidden="true">
             <span className="rfp-pop__fill" data-timer-mode={snap.mode} style={{ transform: `scaleX(${progressRatio})` }} />
           </div>
-          <div className="rfp-pop__row">
+          <div ref={timerActionsRef} className="rfp-pop__row">
             {!snap.finished && (snap.paused
               ? <Button variant="secondary" size="sm" disabled={readOnly} onClick={focusResume}>{ui('继续')}</Button>
               : <Button variant="secondary" size="sm" disabled={readOnly} onClick={pauseTimer}>{ui('暂停')}</Button>)}
@@ -237,7 +321,7 @@ export default function ReviewFocusPill({
             <Badge size="sm">{ui('专注计时')}</Badge>
             <span className="rfp-pop__title">{uiFormat('番茄 {0} 分钟 · 休息 {1} 分钟', [prefs.workMinutes, prefs.breakMinutes])}</span>
           </div>
-          <div className="rfp-pop__row">
+          <div ref={timerActionsRef} className="rfp-pop__row">
             <Button variant="primary" size="sm" icon="clock" disabled={readOnly} onClick={focusStart}>{ui('开始计时')}</Button>
             <Button variant={offerBreak ? 'secondary' : 'quiet'} size="sm" icon="clock" disabled={readOnly} onClick={focusBreak}>
               {uiFormat('休息 {0} 分钟', [prefs.breakMinutes])}
@@ -251,12 +335,18 @@ export default function ReviewFocusPill({
           <span className="rfp-pop__label">{ui('专注节奏')}</span>
           {!readOnly && (
             <Button
+              ref={prefsTriggerRef}
               variant="quiet"
               size="sm"
               icon="settings"
               aria-expanded={prefsOpen}
+              aria-controls={prefsOpen ? prefsId : undefined}
               onClick={() => {
-                if (!prefsOpen) { setWorkDraft(String(prefs.workMinutes)); setBreakDraft(String(prefs.breakMinutes)); }
+                if (!prefsOpen) {
+                  setWorkDraft(String(prefs.workMinutes));
+                  setBreakDraft(String(prefs.breakMinutes));
+                  queueFocus('prefs-input');
+                }
                 setPrefsOpen((prev) => !prev);
               }}
             >
@@ -278,10 +368,10 @@ export default function ReviewFocusPill({
           ))}
         </div>
         {prefsOpen && !readOnly && (
-          <form className="rfp-pop__prefs" onSubmit={savePrefs}>
+          <form ref={prefsFormRef} id={prefsId} className="rfp-pop__prefs" onSubmit={savePrefs}>
             <div className="rfp-pop__grid">
               <Field label={ui('专注时长')} width="full">
-                <NumberInput min={1} max={TIMER_WORK_MAX} step={1} suffix={ui('分钟')} value={workDraft} onChange={(e) => setWorkDraft(e.target.value)} />
+                <NumberInput ref={workInputRef} min={1} max={TIMER_WORK_MAX} step={1} suffix={ui('分钟')} value={workDraft} onChange={(e) => setWorkDraft(e.target.value)} />
               </Field>
               <Field label={ui('休息时长')} width="full">
                 <NumberInput min={1} max={TIMER_BREAK_MAX} step={1} suffix={ui('分钟')} value={breakDraft} onChange={(e) => setBreakDraft(e.target.value)} />
@@ -289,7 +379,7 @@ export default function ReviewFocusPill({
             </div>
             <div className="rfp-pop__row">
               <Button type="submit" variant="primary" size="sm" busy={savingPrefs} disabled={savingPrefs || !prefsValid}>{ui('保存设置')}</Button>
-              <Button variant="quiet" size="sm" onClick={() => setPrefsOpen(false)}>{ui('取消')}</Button>
+              <Button variant="quiet" size="sm" onClick={() => closePrefs(true)}>{ui('取消')}</Button>
             </div>
           </form>
         )}
@@ -298,7 +388,18 @@ export default function ReviewFocusPill({
       <div className="rfp-pop__sec">
         <div className="rfp-pop__head">
           <span className="rfp-pop__label">{ui('今日刷题目标')}</span>
-          {goal !== null && <Button variant="quiet" size="sm" onClick={() => updateGoal(null)}>{ui('清除目标')}</Button>}
+          {goal !== null && (
+            <Button
+              variant="quiet"
+              size="sm"
+              onClick={() => {
+                queueFocus('goal-input');
+                updateGoal(null);
+              }}
+            >
+              {ui('清除目标')}
+            </Button>
+          )}
         </div>
         <div className="rfp-pop__row" role="group" aria-label={ui('今日刷题目标')}>
           {DAILY_GOAL_PRESETS.map((preset) => (
@@ -309,6 +410,7 @@ export default function ReviewFocusPill({
         </div>
         <form className="rfp-pop__form" onSubmit={applyGoal}>
           <NumberInput
+            ref={goalInputRef}
             min={DAILY_GOAL_MIN}
             max={DAILY_GOAL_MAX}
             step={1}
@@ -331,15 +433,22 @@ export default function ReviewFocusPill({
 
   return (
     <div className={snap ? "rfp" : "rfp rfp--idle"} data-testid="review-focus-pill">
-      {snap ? (
-        <Popover
-          label={ui('专注计时与今日目标')}
-          open={open}
-          onOpenChange={setOpen}
-          panelClassName="rfp-pop"
-          trigger={({ props, ref }) => (
+      {!snap && (
+        <Button ref={idleStartRef} variant="secondary" size="sm" icon="clock" className="rfp__btn" data-timer-state="idle" disabled={readOnly} onClick={focusStart}>
+          {idleLabel}
+        </Button>
+      )}
+      <Popover
+        label={ui('专注计时与今日目标')}
+        open={open}
+        onOpenChange={handleOpenChange}
+        returnFocusRef={popoverTriggerRef}
+        panelClassName="rfp-pop"
+        trigger={({ props, ref }) => {
+          popoverForwardRef.current = ref;
+          return snap ? (
             <Button
-              ref={ref}
+              ref={attachTriggerRef}
               variant="secondary"
               size="sm"
               className="rfp__btn"
@@ -347,34 +456,18 @@ export default function ReviewFocusPill({
               data-timer-state={timerState}
               aria-label={uiFormat('{0} · 剩余 {1}', [timerStateLabel(snap), formatClock(snap.remainingMs)])}
               {...props}
-              onClick={() => setOpen((prev) => !prev)}
             >
               <span className="rfp__dot" aria-hidden="true" />
               <span className="rfp__clock">{formatClock(snap.remainingMs)}</span>
               {stateTag && <span className="rfp__tag">{stateTag}</span>}
             </Button>
-          )}
-        >
-          {popoverBody}
-        </Popover>
-      ) : (
-        <>
-          <Button variant="secondary" size="sm" icon="clock" className="rfp__btn" data-timer-state="idle" disabled={readOnly} onClick={focusStart}>
-            {idleLabel}
-          </Button>
-          <Popover
-            label={ui('专注计时与今日目标')}
-            open={open}
-            onOpenChange={setOpen}
-            panelClassName="rfp-pop"
-            trigger={({ props, ref }) => (
-              <IconButton ref={ref} icon="chevron-down" size="sm" variant="quiet" label={ui('专注与今日目标')} className="rfp__more" {...props} />
-            )}
-          >
-            {popoverBody}
-          </Popover>
-        </>
-      )}
+          ) : (
+            <IconButton ref={attachTriggerRef} icon="chevron-down" size="sm" variant="quiet" label={ui('专注与今日目标')} className="rfp__more" {...props} />
+          );
+        }}
+      >
+        {popoverBody}
+      </Popover>
       <div className="sh-visually-hidden" role="status" aria-live="polite">{announcement}</div>
     </div>
   );
