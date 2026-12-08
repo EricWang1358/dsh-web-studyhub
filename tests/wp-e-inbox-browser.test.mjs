@@ -1,7 +1,8 @@
-/* global window, document */
+/* global window, document, getComputedStyle */
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { build } from 'esbuild';
+import { readFile } from 'node:fs/promises';
 import { launchChromium } from '../scripts/qa/browser.mjs';
 
 // UI wave 1, WP-E: the mailbox is a dialog panel, so focus goes in when it opens and comes back to the toggle on Escape,
@@ -21,6 +22,17 @@ const bundle = await build({ stdin: { resolveDir: process.cwd(), loader: 'jsx', 
     if (scenario === 'all-read') return { unread: 0, items: baseItems.map((it) => ({ ...it, read: true })) };
     if (scenario === 'one-unread') return { unread: 1, items: [baseItems[0], { ...baseItems[1], read: true }] };
     if (scenario === 'two-unread') return { unread: 2, items: baseItems };
+    if (scenario === 'long-rows') return {
+      unread: 1,
+      items: [
+        { ...baseItems[0], id: 'long-1', kind: 'note', label: '笔记草稿', deckTitle: 'Java 00 · 纯零基础语法与内存模型',
+          prompt: '2026-12-05 · Java 八股 · 每日学习总结', detail: '「Java 八股」今日学习总结已生成，可直接阅读', read: false },
+        { ...baseItems[1], id: 'long-2', kind: 'note', label: '笔记草稿', deckTitle: 'Java 前置 07 · 数据结构算法与复杂度',
+          prompt: '2026-12-04 · Java 八股 · 每日学习总结', detail: '「Java 八股」今日学习总结已整理，可直接阅读', read: true },
+        { ...baseItems[1], id: 'long-3', kind: 'followup', label: '讲解追问', deckTitle: 'Java 00 · 纯零基础语法与内存模型',
+          prompt: '假设对象 p1 有一个基本类型属性 int age', detail: '', read: true, canRevert: true },
+      ],
+    };
     return { unread: 1, items: [baseItems[0]] };
   }
   function Harness() {
@@ -46,6 +58,7 @@ const bundle = await build({ stdin: { resolveDir: process.cwd(), loader: 'jsx', 
           onOpen={(m) => window.inboxEvents.opened.push(m.id)}
           onReadAll={onReadAll}
           onToggleRead={onToggleRead}
+          onUndo={() => {}}
           onOpenTasks={scenario === 'empty-with-tasks' ? () => { window.inboxEvents.tasksOpened += 1; } : undefined}
         />
         <button id="elsewhere" type="button">elsewhere</button>
@@ -62,11 +75,17 @@ try { browser = await launchChromium(); }
 catch (error) { if (!/Executable doesn't exist|browserType\.launch/.test(String(error.message))) throw error; unavailable = true; }
 after(() => browser?.close());
 
-async function open(t, scenario = 'default') {
-  const context = await browser.newContext({ viewport: { width: 900, height: 700 }, locale: 'zh-CN' });
+async function open(t, scenario = 'default', { globalCss = false, locale = 'zh-CN', width = 900 } = {}) {
+  const context = await browser.newContext({ viewport: { width, height: 700 }, locale, reducedMotion: 'reduce' });
   t.after(() => context.close());
   const page = await context.newPage();
   await page.setContent('<!doctype html><html><body><div id="root"></div></body></html>');
+  if (globalCss) {
+    for (const name of ['tokens', 'base']) {
+      await page.addStyleTag({ content: await readFile(new URL(`../ui/${name}.css`, import.meta.url), 'utf8') });
+    }
+    await page.addStyleTag({ content: 'html,body,#root{height:100%}body{margin:0;background:#161412}#root{padding:24px}#root .mailbox{margin-left:auto;align-self:flex-start}#elsewhere{display:none}' });
+  }
   await page.evaluate((name) => { window.__inboxScenario = name; }, scenario);
   await page.addScriptTag({ content: script });
   await page.waitForFunction(() => window.harnessReady);
@@ -97,6 +116,54 @@ test('an outside press closes the mailbox without taking focus; the toggle close
   await page.locator('.mailbox__toggle').click();
   await page.locator('.mailbox__panel').waitFor({ state: 'detached' });
   assert.equal(await onToggle(page), true);
+});
+
+test('long row metadata and an optional undo keep controls inside the panel across widths and languages', { skip: unavailable }, async t => {
+  for (const [locale, width] of [['zh-CN', 900], ['en-US', 900], ['zh-CN', 320], ['en-US', 320]]) {
+    const page = await open(t, 'long-rows', { globalCss: true, locale, width });
+    await page.locator('.mailbox__toggle').click();
+    await page.locator('.mailbox__panel').waitFor();
+    await page.waitForFunction(() => document.head.querySelector('style[data-study-inbox]')?.textContent.includes('.mailbox__top'));
+
+    const rows = await page.evaluate(() => {
+      const panel = document.querySelector('.mailbox__panel').getBoundingClientRect();
+      return [...document.querySelectorAll('.mailbox__row')].map((row) => {
+        const meta = row.querySelector('.mailbox__meta').getBoundingClientRect();
+        const body = row.querySelector('.mailbox__body').getBoundingClientRect();
+        const actions = row.querySelector('.mailbox__actions').getBoundingClientRect();
+        const entry = row.querySelector('.mailbox__entry');
+        const box = row.getBoundingClientRect();
+        return {
+          display: getComputedStyle(entry).display,
+          metaTop: meta.top,
+          metaBottom: meta.bottom,
+          bodyBottom: body.bottom,
+          actionsTop: actions.top,
+          actionsBottom: actions.bottom,
+          actionsLeft: actions.left,
+          actionsRight: actions.right,
+          rowLeft: box.left,
+          rowRight: box.right,
+          panelLeft: panel.left,
+          panelRight: panel.right,
+        };
+      });
+    });
+
+    for (const row of rows) {
+      assert.equal(row.display, 'grid', `${locale} ${width}px: inbox stylesheet is active and owns the row layout`);
+      if (row.panelRight - row.panelLeft > 300) {
+        assert.ok(row.actionsTop < row.metaBottom && row.actionsBottom > row.metaTop,
+          `${locale} ${width}px: read toggle shares the metadata row instead of wrapping below it: ${JSON.stringify(row)}`);
+      } else {
+        assert.ok(row.actionsTop >= row.bodyBottom - 1 && row.actionsTop >= row.metaBottom - 1,
+          `${locale} ${width}px: narrow panel moves the action group below the message body: ${JSON.stringify(row)}`);
+      }
+      assert.ok(row.actionsLeft >= row.rowLeft - 1, `${locale} ${width}px: read toggle does not spill past the row start`);
+      assert.ok(row.actionsRight <= row.rowRight + 1, `${locale} ${width}px: read toggle does not spill past the row end`);
+      assert.ok(row.rowLeft >= row.panelLeft - 1 && row.rowRight <= row.panelRight + 1, `${locale} ${width}px: the row stays inside the panel`);
+    }
+  }
 });
 
 test('toggle aria-controls is absent when closed and matches the open dialog panel id', { skip: unavailable }, async t => {

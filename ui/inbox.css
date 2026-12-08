@@ -68,6 +68,8 @@
       background: var(--bg-raised);
       box-shadow: var(--shadow-popover);
       animation: rise-in var(--dur) var(--ease);
+      container-type: inline-size;
+      container-name: mailbox;
     }
     .mailbox__head {
       display: flex;
@@ -95,7 +97,10 @@
     .mailbox__entry {
       position: relative;
       display: grid;
-      grid-template-rows: auto auto;
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-areas:
+        "meta actions"
+        "body body";
       gap: var(--space-half);
       padding: var(--space-1-5) var(--space-2-5) var(--space-1-5) var(--space-4-5);
       border-radius: var(--radius-sm);
@@ -116,7 +121,7 @@
     }
     .mailbox__entry.is-missing { opacity: 0.5; }
     .mailbox__item {
-      grid-row: 2;
+      grid-area: body;
       position: static;
       display: flex;
       flex-direction: column;
@@ -154,11 +159,7 @@
     .mailbox__item:is(:disabled, [aria-disabled="true"]) { cursor: default; }
     .mailbox__item:is(:disabled, [aria-disabled="true"])::after { pointer-events: none; }
     .mailbox__top {
-      grid-row: 1;
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: var(--space-half) var(--space-1-5);
+      grid-area: meta;
       min-width: 0;
       color: var(--text-muted);
       font-size: var(--fs-sm);
@@ -167,17 +168,18 @@
       display: flex;
       align-items: center;
       gap: var(--space-1-5);
-      flex: 1 1 auto;
       min-width: 0;
     }
     .mailbox__actions {
+      grid-area: actions;
       position: relative;
       z-index: var(--z-raised);
       display: inline-flex;
       align-items: center;
+      justify-content: flex-end;
+      flex-wrap: wrap;
       gap: var(--space-half);
       flex: none;
-      margin-left: auto;
     }
     /* A long kind label (English) wraps inside its pill instead of pushing the time out of the panel. */
     .mailbox__top .mailbox__badge { flex: 0 1 auto; white-space: normal; font-weight: var(--fw-medium); }
@@ -226,6 +228,18 @@
     }
     .mailbox .mailbox__undo:hover:not(:disabled) { color: var(--text); }
     .mailbox__empty { padding: var(--space-6) var(--space-4); }
+    @container mailbox (max-width: 300px) {
+      .mailbox__entry {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-areas:
+          "meta"
+          "body"
+          "actions";
+      }
+      .mailbox__actions {
+        justify-self: stretch;
+      }
+    }
   }
   @container study (max-width: 768px) {
     :is(.study-app, .study-seat) {

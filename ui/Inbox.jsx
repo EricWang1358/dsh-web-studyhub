@@ -74,15 +74,15 @@ function Letter({ m, now, onOpen, onToggleRead, onUndo, close }) {
             <small className="mailbox__deck">{m.deckTitle}</small>
             <small className="mailbox__time">{formatAgo(m.at, now)}</small>
           </span>
-          <span className="mailbox__actions">
-            {m.canRevert && onUndo && (
-              <Button variant="quiet" size="sm" className="mailbox__undo"
-                lock={busy} onClick={() => onUndo(m)}>{ui("回退这次改题")}</Button>
-            )}
-            <Button size="sm" variant="quiet" className="mailbox__read-toggle" lock={busy}
-              onClick={() => onToggleRead?.(m)}>{m.read ? ui("标为未读") : ui("标为已读")}</Button>
-          </span>
         </div>
+        <span className="mailbox__actions">
+          {m.canRevert && onUndo && (
+            <Button variant="quiet" size="sm" className="mailbox__undo"
+              lock={busy} onClick={() => onUndo(m)}>{ui("回退这次改题")}</Button>
+          )}
+          <Button size="sm" variant="quiet" className="mailbox__read-toggle" lock={busy}
+            onClick={() => onToggleRead?.(m)}>{m.read ? ui("标为未读") : ui("标为已读")}</Button>
+        </span>
       </div>
     </Tooltip>
   );
