@@ -76,11 +76,34 @@ jobs:
           set -euo pipefail
           shopt -s nullglob
           NOTES_FILE="$RUNNER_TEMP/release-notes-$VERSION.md"
-          {
-            node scripts/changelog.mjs --preview "$VERSION"
-            printf '\n'
-            node scripts/changelog.mjs --preview "$VERSION" --lang=zh-CN
-          } > "$NOTES_FILE"
+          # GitHub caps a release body at 125000 characters; a release of a hundred changes in both languages is longer than that.
+          # The notes are then cut at a bullet boundary (the end of the Chinese list first) and point at the changelogs for the rest.
+          cat > "$RUNNER_TEMP/release-notes.mjs" <<'NOTES'
+          import { readFileSync, writeFileSync } from 'node:fs';
+          import { pathToFileURL } from 'node:url';
+          const [file, version, repo] = process.argv.slice(2);
+          const LIMIT = 120000;
+          const { releasedSection } = await import(pathToFileURL('scripts/changelog.mjs').href);
+          const section = name => (releasedSection(readFileSync(name, 'utf8'), version) || '').trimEnd() + '\n';
+          const en = section('CHANGELOG.md');
+          const zh = section('CHANGELOG.zh-CN.md');
+          const tag = 'v' + version;
+          const pointer = '\n\n… The list above is cut to fit the release page; the complete list is in [CHANGELOG.md](https://github.com/' + repo + '/blob/' + tag + '/CHANGELOG.md).\n\n……以上列表因发布页长度限制有所截断，完整清单见 [CHANGELOG.zh-CN.md](https://github.com/' + repo + '/blob/' + tag + '/CHANGELOG.zh-CN.md)。\n';
+          let text = en + '\n' + zh;
+          if (text.length > LIMIT) {
+            const room = LIMIT - pointer.length - en.length - 2;
+            if (room > 2000) {
+              const cut = zh.lastIndexOf('\n- ', room);
+              text = en + '\n' + zh.slice(0, cut > 0 ? cut : 0) + pointer;
+            } else {
+              const cut = en.lastIndexOf('\n- ', LIMIT - pointer.length - 2);
+              text = en.slice(0, cut > 0 ? cut : 0) + pointer;
+            }
+          }
+          writeFileSync(file, text, 'utf8');
+          console.log('release notes:', text.length, 'characters');
+          NOTES
+          node "$RUNNER_TEMP/release-notes.mjs" "$NOTES_FILE" "$VERSION" "$GITHUB_REPOSITORY"
           test -s "$NOTES_FILE"
           DIR="output/release-$VERSION"
           ASSETS=(
