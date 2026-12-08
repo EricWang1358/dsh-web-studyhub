@@ -1,1 +1,0 @@
-- **修复 StudyHub TUI 宿主未接入语义检索运行时（`retrievalRuntime`），导致已安装的检索扩展在终端版与桌面版行为不一致的问题（#2262）。** 当桌面版独立目录或共享 `DSH_HOME` 中已安装 `studyhub-retrieval` 扩展时，`createTuiHost` 现在会与桌面端一致地按需懒加载并拉起伴学检索进程，消除永久显示「工具缺失」的问题，恢复提供方切换、索引覆盖与构建、连通性测试、扩展重启、模型镜像地址热重启以及 `dispose()` 清理退出能力，同时保持冷启动零子进程开销。未验证：Windows/macOS 打包端真实人工交互与全仓库测试套件；已通过基于真实 stdio MCP 模拟服务的 TUI 一致性、宿主、设置、守卫及 lint/typecheck/build 测试验证。

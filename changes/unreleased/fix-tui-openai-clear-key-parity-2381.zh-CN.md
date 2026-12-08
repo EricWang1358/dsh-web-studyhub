@@ -1,2 +1,0 @@
-- **对齐 TUI `ModelsTab` 的 OpenAI API 密钥清除与 `providerId` 推导行为以保持与桌面端一致（#2381）。** 在 TUI `ModelsTab` 中新增 `[x] 清除密钥` 操作并采用两步清除：当存在未保存的暂存密钥草稿时，首次按 `x` 仅清空草稿而不改写已保存配置；无草稿时按 `x` 会提交不带 `mode` 字段的 `openai: { apiKey: '' }`，从而保留当前生效的 `agy`、`codex` 或 `openai` 模式；若密钥来自环境变量则会阻止清除并提示对应变量名，同时遵守 `configProblem` 保存保护。此外，编辑 `baseUrl` 后在保存配置与连接测试时均会通过 `matchPresetByBaseUrl` 重新推导 `providerId`（非空且未匹配预设时回退为 `custom`），与桌面端保持一致。
-  未验证：本地未针对真实外部 OpenAI 兼容接口端点进行实时连接实测，也未运行全仓库测试套件。

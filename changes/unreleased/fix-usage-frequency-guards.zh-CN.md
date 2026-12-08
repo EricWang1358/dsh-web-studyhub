@@ -1,1 +1,0 @@
-- **使用频率记录现已拦截原型链键名、修正键数上限并拒绝静默覆盖未来版本文件（#2239）。** `__proto__`、`constructor`、`prototype`、`toString`、`valueOf`、`hasOwnProperty` 等原型链属性名在写入与读取时会被拒绝，内部统计与 Markdown 导出均改用自有属性检查及空原型 `labels` 隔离，`clean()` 严格将已加载控件数限制在 `keys + 1`，且 `set()`/`clear()` 遇到更高版本文件时以 `json-unsupported-version` 显式报错中止而不破坏原文件。未验证：打包后的真实桌面宿主窗口与全仓库测试套件。

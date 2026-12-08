@@ -1,2 +1,0 @@
-- **补齐英文模式下桌面端学习库异常提示、`invalid-library-root` / `link-refused` 错误以及 Web/桌面端 HTTP 413 `payload-too-large` 提示的本地化（#2444）。** 为 `config-store.mjs` 补充结构化 `reasonCode` / `fallbackRoot` 元数据并在 `DesktopLibraryNotice.jsx` 中通过 `en.desktop.json` 本地化渲染（兼容旧版 `problem` 结构）；在 `desktop-errors.js` 中补全 `invalid-library-root` 与 `link-refused` 的英文映射；并通过 `ui/transport-error.js` 共享辅助函数与 `en.shared.json` 统一本地化 `ui/transport.js` 与 `ui/desktop/ipc.js` 的 HTTP 413 提示。
-  - 未验证：全仓库测试套件与真实 Windows/macOS 桌面交互（已通过针对性行为与双语一致性测试、架构/打包/词条使用/文件行数守卫、ESLint、类型检查、测试审计与变更日志校验）。

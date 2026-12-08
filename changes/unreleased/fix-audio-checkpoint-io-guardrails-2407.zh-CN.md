@@ -1,1 +1,0 @@
-- **音频断点缓存读取在遇到不可读文件时不再静默跳过，并统一瞬态拒绝重试与对象 JSON 校验。** `checkpoints(dir).get()` 与 `createPipelineCache().cache.get()` 现在共用 `retryDenied`、`parseJsonObject` 和 `unreadableJsonError`，仅将缺失、损坏或非对象 JSON 视为未命中，不可读文件会直接报错中止而不会重跑付费转写或记录无效摘要，同时保留对 UTF-8 BOM 断点文件的兼容。未验证：Windows 运行环境与全仓测试套件。

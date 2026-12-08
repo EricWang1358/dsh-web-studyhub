@@ -1,1 +1,0 @@
-- **终端版诊断命令（`--doctor`）与首次启动台现在与 `agy` CLI 同样识别并展示 `codex` CLI。** 运行 `studyhub-tui --doctor`（含 `--json` 与 `--ascii` 输出）会同步探测并报告 `PATH` 中的 `codex`；当本机已安装或启用 `codex` 时，首次启动台的状态行、登录提示与模型配置入口也会准确显示 `codex`，不再误报未检测到 `agy`。未验证：Windows 真实环境下的已登录 `codex` CLI 交互运行（已在 Linux 下通过模拟可执行文件与窄屏渲染测试验证）。

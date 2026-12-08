@@ -1,1 +1,0 @@
-- **校验 `lib/index.js`（`study_workspace`）中的 `payload_json` 必须为普通 JSON 对象。** `runStudyTool` 现在会拒绝非字符串输入及非对象 JSON（`null`、数组、原始值）并抛出明确的 `Error`，避免触发未捕获 `TypeError` 或继续执行后续动作，同时将未传入、空串或纯空白 `payload_json` 统一回退为 `{}`，与 `scripts/study-cli.mjs` 保持一致。未验证：全仓测试套件与 Windows 运行环境。

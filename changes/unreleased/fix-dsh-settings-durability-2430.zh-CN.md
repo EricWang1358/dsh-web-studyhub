@@ -1,5 +1,0 @@
-- **加固 `audio.json`、`jev.json` 与 `marker.json` 的持久化护栏，防止未来版本降级覆盖、吞掉读取错误及畸形字段崩溃（#2430）。**
-  - `saveAudioSettings`、`saveJevSettings` 与 `saveMarkerSettings` 现向 `atomicUpdateJson` 传入 `supported: 1`（`[C38]`），遇到更高版本写入的配置文件（`version > 1`）时以 `json-unsupported-version` 快速失败且保留原字节不被覆盖；非对象 JSON 在显式保存恢复前先备份，不可读文件失败关闭不覆写。
-  - 新增 `readAudioSettingsSafe`、`readJevSettingsSafe` 与 `readMarkerSettingsSafe`，基于 `retryDenied` + `inspectJsonFile` 区分 `ok`、`missing`、`corrupt`、`unreadable` 与 `unsupported-version`，确保 `version: 2` 字段不会按 v1 泄漏给旧版读取器，并移除 `saveAudioSettings` / `saveJevSettings` 保存后无重试的二次磁盘重读。
-  - 修复 `jev-settings` 将数组类型的 `features`/`replace` 展开成数字键的问题，为 `publicJevSettings` 中的 `new URL` 增加畸形地址防护，并阻止 `audio-settings` 将非字符串密钥字段强转为伪造密钥或因非法 `partMinutes` 产生 `NaN`。
-  - 未验证：全仓库测试套件与 Windows 真实打包桌面端交互（已通过专项持久化行为测试、audio/jev/marker 相关测试集、ESLint、测试审计、模块依赖图及变更日志校验）。

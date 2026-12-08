@@ -1,2 +1,0 @@
-- **统一 `study-cli.mjs` 学习库根目录解析逻辑，与桌面端、TUI 和 Web（DSH）保持一致（#2216）。** 在桌面端或 TUI 直接学习库目录中运行 `study-cli.mjs` 时不再错误追加 `.dsh-study` 导致空库分叉；现已按 `--root` > `STUDYHUB_ROOT` > `STUDYHUB_LIBRARY` > `.dsh-study-binding.json` > `workspaceLibrary(cwd)` 顺序解析，显式传入含既有 `.dsh-study` 的 DSH 工作区时会自动解包且对全新空目录保持原路径，同时在参数、环境变量与绑定文件中统一展开前导 `~`、`~/...` 与 `~\...`。
-  - 未验证：全仓库测试套件与真实 Windows/macOS 桌面交互（已通过真实子进程回归测试、现有 `study-cli` 相关测试、ESLint、类型检查、测试审计与变更日志校验）。

@@ -1,1 +1,0 @@
-- **Older fill-in-the-blank cards now keep their blank markers when unmasked stems are requested.** Wrong-book details, voice handoff packs, study scene context, and AI note drafts preserve markers like `{{b1}}` instead of turning them into `＿＿` on older cards that store the sentence in `prompt`. Not verified: full repository test suite and browser UI rendering.

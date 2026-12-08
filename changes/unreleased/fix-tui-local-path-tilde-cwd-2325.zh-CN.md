@@ -1,1 +1,0 @@
-- **终端“添加考纲重点”与本地资料导入现已统一展开 `~` 并基于当前工作目录解析相对路径。** 抽出单一宿主路径模块 `local-path`（提供 `cleanPathInput`、`expandHomePath`、`resolveLocalInputPath`）并由 `importLocalSource`、`AddFocusModal` 与 `path-complete` 共同复用，使 `~/...`、`~\...`、带引号路径与 `./...` 相对路径均按 `process.cwd()` 解析，同时保留 `AddFocusModal` 图片兜底暂存目录位于 `<libraryRoot>/studyhub-work/focus-intake/` 下。未验证：全仓测试套件、真实 Windows 宿主机文件系统与桌面端界面。
