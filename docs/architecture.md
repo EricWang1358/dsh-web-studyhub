@@ -101,7 +101,18 @@ Every runtime and UI dependency in `package.json` is pure JavaScript (zero C++ n
 
 The package also exports `./runtime` (`StudyRuntime`), `./service` (`StudyService`) and `./client` (the generated DSH client entry).
 
-The [core boundary inventory](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/core-boundary-inventory.md) traces Bank, scheduling, snapshots and generation ownership. It includes a repo-local example that uses `StudyService` to import, generate, publish and review a card without DSH.
+The [core boundary inventory](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/core-boundary-inventory.md) traces Bank, scheduling, snapshots and generation ownership. The current decision for #2513 is to continue with the repo-local experiment. The workspace integration and local runner both call the current runtime. A later package extraction would make the plugin depend on the core package, with the core accepting explicit ports for storage, model requests, clock and logging.
+
+```mermaid
+flowchart TD
+  UI[DSH panel UI] --> Host[Host RPC, permissions and provider routing]
+  Host --> Runtime[StudyService and installed contexts]
+  Runner[Offline experiment with a fake model] --> Runtime
+  Runtime --> Bank[Bank operations and FSRS scheduling]
+  Runtime --> Snapshot[Snapshot projection with runtime job and storage ports]
+```
+
+The Host owns the DSH UI entry points, RPC envelope, workspace binding, permissions and provider selection. Bank and FSRS operations run directly with caller-supplied state and time. The same snapshot projection runs through the offline runtime and through Host RPC. The Host still adds model, context, feature, assist and sample information for the panel.
 
 The workbench's config is `libraryRoot`, `provider`, `model`, `modular`, `contexts` and `runtime`.
 

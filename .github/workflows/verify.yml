@@ -138,6 +138,9 @@ jobs:
       - run: npm ci --legacy-peer-deps
         env:
           STUDYHUB_SKIP_PREPARE: '1'
+      - name: Check offline core runtime graph in a clean production install
+        if: needs.scope.outputs.route == 'full'
+        run: node experiments/core/check-isolated.mjs
       - name: Prove changed regression tests catch their registered defects
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
