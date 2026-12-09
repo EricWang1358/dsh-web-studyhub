@@ -31,3 +31,23 @@ test('a manifest that references a missing shard is reported and refuses writes'
     /学习库有损坏文件/,
   );
 });
+
+test('a malformed list member reports its original shard label and leaves its neighbor readable', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'study-invalid-shard-member-'));
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
+  const store = new Store(root);
+  await store.update(state => { state.sources.push({ id: 'good', title: 'Committed source', text: 'Still readable' }); });
+
+  const manifest = JSON.parse(await readFile(store.path, 'utf8'));
+  manifest.shards.sources.unshift(17);
+  const raw = JSON.stringify(manifest);
+  await writeFile(store.path, raw, 'utf8');
+
+  const reopened = new Store(root);
+  reopened.releaseMemory({ force: true });
+  const state = await reopened.read();
+  assert.deepEqual(state.sources.map(source => source.id), ['good']);
+  assert.deepEqual(state.storageIssues, [{ file: 'shards/17', message: 'Missing library shard 17' }]);
+  await assert.rejects(() => reopened.update(() => {}), /学习库有损坏文件.*shards\/17/);
+  assert.equal(await readFile(store.path, 'utf8'), raw);
+});

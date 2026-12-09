@@ -115,6 +115,7 @@ The strict project currently checks:
 - [lib/course-tree.js](../lib/course-tree.js) for course paths, ancestry and tree rows.
 - [lib/contexts/study/focus-text.js](../lib/contexts/study/focus-text.js) for compiling focus topics and matching card text.
 - [lib/domain.js](../lib/domain.js) for draft and publish validation, review ordering, cloze grading and public card projection.
+- [lib/runtime/store-manifest.js](../lib/runtime/store-manifest.js) for library header checks and the collection definitions used when opening, writing or restoring shards.
 
 The [domain trial](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/typecheck/2516-a-baseline.md) records the wider dependency graph and the order for expanding coverage.
 
