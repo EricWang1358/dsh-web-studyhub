@@ -215,6 +215,40 @@ Run `node --test tests/bundle-heavy-deps-budget.test.mjs tests/client-bundle.tes
 
 Measured at `f59f0a396877013bb75063f2ed69a6cf510f705b` on Windows with Node 22.22.3. Both static closures exclude PDF.js, KaTeX and CodeMirror. Reachable dynamic imports still lead to PDF preview, formula rendering and the Markdown editor, whose own closures include the corresponding modules. A temporary static import of PDF.js from the workspace made the production-bundle test fail on that package input. Restoring the source returned all 11 bundle and entry checks to green.
 
+## Formula PDF reader (#2512-A/B/D)
+
+Measured on 2026-12-09 at `f59f0a396877013bb75063f2ed69a6cf510f705b`, Windows 11, AMD Ryzen 9 7945HX, Node 22.22.3 and headless Chromium 151.0.7922.34. The browser runs at 1440 × 900 and 420 × 900, device scale 1, Chinese UI and light theme.
+
+The deterministic fixture writes 20-, 100- and 200-page PDFs with 10 separate TeX formulas printed on every page. The test also checks a 20-formula variant and verifies rendered PDF text on three pages of each fixture, plus the saved checksums. These equations are text drawn by PDF.js in the original PDF view. The converted reading view's formula rendering is a separate path.
+
+    npm run build
+    node scripts/qa/formula-pdf-fixture.mjs output/formula-fixture
+    node scripts/qa/perf-reader.mjs --rounds 2 --trace --out output/perf/reader-2512
+    node scripts/qa/perf-reader.mjs --rounds 1 --width 420 --out output/perf/reader-2512-narrow
+    node --test tests/formula-pdf-fixture.test.mjs
+
+Every run opens the real imported PDF through the Sources page in a fresh browser context. The first-render clock starts before selecting Original PDF and stops when page 1 has a visible canvas and its identifying text layer. At 200% the probe jumps to the final page using the page number control, verifies the printed equations, scrolls within the final page viewport for 600 ms and returns to page 1 at the same zoom in the same view. The jump and cache-return clocks run from committing the page number to the new canvas and text layer. Generated PDFs, screenshots, full samples and the separate traced run are under the output directories above.
+
+| Width (px) | PDF pages | Run | First page (ms) | Final page (ms) | Cached return (ms) | Peak page JS heap (MiB) | Tasks >200 ms | Scroll callbacks/s | Worst gap (ms) |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1440 | 20 | 1 | 435.2 | 201.6 | 47.2 | 43.8 | 0 | 240 | 4.3 |
+| 1440 | 20 | 2 | 525.7 | 197.9 | 49.8 | 43.8 | 0 | 240 | 4.3 |
+| 1440 | 100 | 1 | 500.6 | 202.8 | 61.9 | 45.2 | 0 | 240 | 4.3 |
+| 1440 | 100 | 2 | 493.2 | 205.8 | 57.4 | 45.3 | 0 | 240 | 4.4 |
+| 1440 | 200 | 1 | 461.6 | 203.2 | 57.9 | 44 | 0 | 240 | 4.3 |
+| 1440 | 200 | 2 | 500 | 193.5 | 44.8 | 43 | 0 | 240 | 4.3 |
+| 420 | 20 | 1 | 809.8 | 192.6 | 32.1 | 41.3 | 0 | 238.3 | 8.3 |
+| 420 | 100 | 1 | 356.5 | 191.7 | 37.8 | 37.4 | 0 | 238.4 | 10.1 |
+| 420 | 200 | 1 | 412.1 | 191.1 | 38.8 | 40.8 | 0 | 240 | 4.3 |
+
+CDP samples page V8 used heap approximately every 50 ms. This metric omits PDF worker heap, browser process RSS and canvas/GPU allocations. Long tasks come from the page's PerformanceObserver. Scroll cadence reports headless requestAnimationFrame callbacks, with the narrow viewport's available scroll travel capped by the page height.
+
+The separate trace `trace-200p-run-3.json` recorded a 197.7 ms final-page jump. It shows the 160 ms coalescing timer installed 24.7 ms after the jump began, firing at 186.4 ms. The largest instrumented main-thread event during the jump was a 20.8 ms keydown dispatch. The cached return took 47.5 ms. All nine untraced samples had zero tasks over 200 ms and completed the 200% scroll and warm return. The native reader meets that task target on these fixtures. The result provides no basis for changing the formula queue. Scanned and image-heavy originals, browser RSS and low-spec hardware remain outside this run.
+
+The existing browser checks for native PDF page turns and converted formula scrolling passed together (five test cases). The native regression jumped to page 180 in 229 ms at 1440 px and 206 ms at 420 px and verified zoom and reading position on the same view. The converted chapter rendered 200 formulas in its separate path, passed citation, copy and find checks, and reported no long tasks during its 20 measured scroll steps at either width. That test reported host lookup and temporary-library teardown messages separately from its render assertions.
+
+    node --test --test-concurrency=1 tests/reader-pdf-view-browser.test.mjs tests/reader-formula-scroll-browser.test.mjs
+
 ## Switches and contracts
 
 - `STUDY_STORE_PRIVATE=1` turns the shared parsed shards off: every transaction parses private copies, as in 2.4.0. `STUDY_STORE_FREEZE=1` still deep-freezes the whole cached state for tests.
