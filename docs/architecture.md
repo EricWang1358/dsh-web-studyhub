@@ -141,7 +141,7 @@ The local path planner remains a direct UI dependency in [lib/generation-path.js
 
 ## Browser audio setup contract
 
-[lib/contracts/audio-setup-contract.js](../lib/contracts/audio-setup-contract.js) exposes the shared audio file rules, provider registry, text preflight messages and concurrency limits, and local Live Class model choices. Audio Settings, Import and Live Class use those values before starting a job. The original modules still own the values and the host reads them directly. Capture selection, language handling and installation stages keep their own entries.
+[lib/contracts/audio-setup-contract.js](../lib/contracts/audio-setup-contract.js) exposes the shared audio file rules, provider registry, text preflight messages and concurrency limits, and local Live Class model choices. Audio Settings, Import and Live Class use those values before starting a job. The original modules still own the values and the host reads them directly. Capture selection and language handling keep their own entries. The local transcription, loopback and PDF converter cards read their stage names through [lib/contracts/local-tool-progress.js](../lib/contracts/local-tool-progress.js), and the installers report the same names.
 
 ## Browser Exam Prep contract
 

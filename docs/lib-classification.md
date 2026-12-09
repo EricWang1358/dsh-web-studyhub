@@ -9,12 +9,12 @@ The report moves nothing (#902): it is the data for deciding what could later go
 
 | Class | Modules |
 | --- | ---: |
-| Used by ui | 51 |
+| Used by ui | 48 |
 | Used by several contexts | 97 |
-| Used by exactly one context | 151 |
+| Used by exactly one context | 154 |
 | Used by none of these (other lib files, entry points, scripts and tests only) | 121 |
 
-## Used by ui (51)
+## Used by ui (48)
 
 - `lib/annotation.js`: 3 ui files; context materials; 1 other lib file
 - `lib/answer-card.js`: 1 ui file; contexts bank, generation; 6 other lib files
@@ -47,10 +47,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/leech.js`: 3 ui files; context study; 2 other lib files
 - `lib/limits.js`: 6 ui files; contexts generation, materials, study; 10 other lib files
 - `lib/live-correction-settings.js`: 1 ui file; context audio; 2 other lib files
-- `lib/live-local-install-text.js`: 1 ui file; context audio; 1 other lib file
-- `lib/live-loopback-install-text.js`: 1 ui file; context audio; 2 other lib files
 - `lib/math-scan.js`: 1 ui file; 3 other lib files
-- `lib/mineru-install-text.js`: 1 ui file; context audio; 1 other lib file
 - `lib/model-effort.js`: 5 ui files; contexts audio, generation; 9 other lib files
 - `lib/model-text.js`: 1 ui file; contexts bank, study; 1 other lib file
 - `lib/question-voice.js`: 3 ui files; 3 other lib files
@@ -168,7 +165,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/usage-scope.js`: contexts authoring, coach, generation, materials, study, workflows; 9 other lib files
 - `lib/util.js`: contexts audio, authoring, bank, coach, generation, jobs, library, materials, notes, recording, skeleton, study; 63 other lib files
 
-## Used by exactly one context (151)
+## Used by exactly one context (154)
 
 - `lib/answer-card-materials.js`: context generation
 - `lib/answer-time.js`: context study
@@ -263,9 +260,11 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/live-correction.js`: context audio; 1 other lib file
 - `lib/live-finish.js`: context audio
 - `lib/live-job.js`: context audio; 1 other lib file
+- `lib/live-local-install-text.js`: context audio; 1 other lib file
 - `lib/live-local-install.js`: context audio
 - `lib/live-local-models.js`: context audio; 4 other lib files
 - `lib/live-local.js`: context audio; 1 other lib file
+- `lib/live-loopback-install-text.js`: context audio; 2 other lib files
 - `lib/live-loopback-install.js`: context audio
 - `lib/live-loopback.js`: context audio
 - `lib/live-protocol.js`: context audio; 2 other lib files
@@ -276,6 +275,7 @@ The report moves nothing (#902): it is the data for deciding what could later go
 - `lib/marker-local.js`: context audio; 2 other lib files
 - `lib/marker-settings.js`: context audio; 1 other lib file
 - `lib/material-pins.js`: context library
+- `lib/mineru-install-text.js`: context audio; 1 other lib file
 - `lib/mineru-install.js`: context audio
 - `lib/mineru-local.js`: context audio; 2 other lib files
 - `lib/model-usage.js`: context generation; 6 other lib files
