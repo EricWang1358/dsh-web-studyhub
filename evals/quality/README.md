@@ -17,4 +17,34 @@ Run the offline checks:
 
 The baseline uses 30 fixed IDs, exact gold spans and synthetic refusals. Changing just the declared pages of a cross-page anchor drops precision and recall from 27/27 to 26/27. Unit cases also cover a supported partial span and invalid source, offset and refusal inputs.
 
-The fixed sample measures scorer behavior. Human review of 30 model outputs is still required to calibrate the 0.5 threshold and estimate false rejection of supportable paraphrases. Question and answer correctness remain part of the human evaluation in #1547. C and D require real batch and one-pass adapters, hard checks for the third group, budget enforcement, the Markdown/JSON comparison and a scheduled smoke run.
+The fixed sample measures scorer behavior. Human review of 30 model outputs is still required to calibrate the 0.5 threshold and estimate false rejection of supportable paraphrases. Question and answer correctness remain part of the human evaluation in #1547.
+
+## Compare the generation strategies
+
+Run the zero-call plan first:
+
+    node evals/quality/run.mjs --config all
+
+The default smoke set freezes 20 target IDs, including four isolated negative headings. `--subset full` uses all 120 manifest targets. `--limit N` chooses a fixed prefix for a paid-call pilot. All arms receive the same isolated source excerpt for each target and a one-question quota. The plan records the source hashes and repository revision. It refuses changed source bytes before any model call. These excerpts are a controlled fixture, so the result does not estimate full-document coverage or question usefulness.
+
+- **Batch** invokes the production staged assessment generator with its planner, answer blueprint, writer and independent editor.
+- **One pass** invokes the production one-pass writing prompt once. The evaluation reads its candidate payload without the production portion's subsequent editorial review and rewrite steps.
+- **One pass with hard checks** evaluates the same one-pass reply, filters missing citations and invalid single-choice options, rejects repeated normalized objectives or quotes across the run, and observes the one-question quota. The original authoring call is shared between the two one-pass arms. Both arms attribute its receipts for comparison. The total usage ledger counts it once.
+
+The report scores citation coordinates and the provisional anchor-overlap rule separately from local usability. Early-stage or final output failures remain unresolved unless the batch planner explicitly says that evidence is insufficient or the one-pass author returns an empty cards array. Cards rejected by filtering are not model refusals. The two schema rates count author replies only and compare the parser before and after enabling its JSON repair fallback. The schema probe checks the author envelope and required card and option fields. The runtime still makes its own acceptance decision. p95 is the nearest-rank elapsed attempt time on the matched sample, including actual network and allowance checks. For a partial run, summary metrics use the common completed prefix. Per-row results and the usage totals still record work outside that prefix.
+
+## Live Go pilot and budget
+
+Use Node 22 with the project dependencies. Set the existing `OPENCODE_GO_API_KEY_2` environment variable before opting in. A missing key produces a skipped report with exit status 2. Use OpenCode Go with extra usage disabled when the run must stay within the subscription. The following example bounds one matched target and at most six inference requests:
+
+    node evals/quality/run.mjs --live --config all --limit 1 --budget-usd 0.10 --input-usd-per-million 1 --output-usd-per-million 1 --max-input-tokens 32768 --max-output-tokens 8192 --request-cap 6
+
+The runner fixes `hy4-flash` and high reasoning effort for every stage and keeps the provider defaults for temperature and seed. The two rate flags set conservative USD-per-million shadow-accounting rates. They are neither the actual bill nor provider pricing metadata. Every live run requires an explicit ceiling, rates, token limits and request cap. Before an inference, the client checks the remaining budget against the full per-request reserve and refuses prompts whose UTF-8 byte bound plus protocol allowance would exceed the input reserve. The provider receives a completion token limit. The client checks rolling, weekly and monthly Go allowance before each inference. All three windows must be healthy and below 95%. Usage and billing status are checked again from the inference receipt, and measurement stops on missing usage, an unexpected billing source, a positive provider-reported charge or an exceeded reserve. The allowance check and inference are separate provider operations.
+
+Receipt costs distinguish the provider's reported charge, list cost and allowance. A missing charge is recorded as unknown. A request sent without a valid receipt retains its reserve as unknown liability. No HTTP failure is retried. The staged generator may request a bounded protocol correction, which passes through the same request and budget checks as its first call. Ctrl+C aborts the pending request and emits the partial JSON report. Rerunning starts a new paid run from the beginning. Redirect standard output to retain a report and leave standard error visible for progress.
+
+Offline verification:
+
+    node --test evals/quality/run.test.mjs tests/quality-judge.test.mjs
+
+Human calibration on 30 outputs remains pending. A live comparison, Markdown report and scheduled smoke still belong to D.
