@@ -1,0 +1,186 @@
+{
+  "version": 1,
+  "offsetUnit": "UTF-16 code unit",
+  "sources": [
+    {
+      "id": "math-limit",
+      "domain": "math",
+      "title": "Limit (mathematics)",
+      "file": "sources/math-limit.txt",
+      "url": "https://en.wikipedia.org/w/index.php?title=Limit_(mathematics)&oldid=1388272268",
+      "license": "CC BY-SA 4.0",
+      "version": "MediaWiki revision 1388272268, 2026-11-27T10:40:54Z",
+      "pageBreakAfterLine": 5,
+      "sha256": "f5b6a38543d692461dae0aef468423babdd86212370bd2b1a3e9d82eb4ca334c",
+      "pageBreaks": [
+        650
+      ],
+      "charCount": 1460
+    },
+    {
+      "id": "math-pythagorean-theorem",
+      "domain": "math",
+      "title": "Pythagorean theorem",
+      "file": "sources/math-pythagorean-theorem.txt",
+      "url": "https://en.wikipedia.org/w/index.php?title=Pythagorean_theorem&oldid=1386629982",
+      "license": "CC BY-SA 4.0",
+      "version": "MediaWiki revision 1386629982, 2026-11-19T16:10:01Z",
+      "pageBreakAfterLine": 5,
+      "sha256": "35be68cb9d8ac7e2170b251a232cb6dacab7126afad47f79537e0ca18ba2673b",
+      "pageBreaks": [
+        686
+      ],
+      "charCount": 1400
+    },
+    {
+      "id": "math-fourier-transform",
+      "domain": "math",
+      "title": "Fourier transform",
+      "file": "sources/math-fourier-transform.txt",
+      "url": "https://en.wikipedia.org/w/index.php?title=Fourier_transform&oldid=1390253442",
+      "license": "CC BY-SA 4.0",
+      "version": "MediaWiki revision 1390253442, 2026-12-08T10:27:17Z",
+      "pageBreakAfterLine": 5,
+      "sha256": "be59ea85e833fefbb4ed2ec0d8bfcef1e4c204dd8eceb2d65ff3ee1aa3d00fd2",
+      "pageBreaks": [
+        668
+      ],
+      "charCount": 1614
+    },
+    {
+      "id": "computer-binary-search",
+      "domain": "computer",
+      "title": "Binary search",
+      "file": "sources/computer-binary-search.txt",
+      "url": "https://en.wikipedia.org/w/index.php?title=Binary_search&oldid=1388328581",
+      "license": "CC BY-SA 4.0",
+      "version": "MediaWiki revision 1388328581, 2026-11-27T17:04:20Z",
+      "pageBreakAfterLine": 5,
+      "sha256": "d727e1961850c7426a0825bcca127ccf7976c73f90f567c598f76e3b777b9d37",
+      "pageBreaks": [
+        603
+      ],
+      "charCount": 1234
+    },
+    {
+      "id": "computer-hash-table",
+      "domain": "computer",
+      "title": "Hash table",
+      "file": "sources/computer-hash-table.txt",
+      "url": "https://en.wikipedia.org/w/index.php?title=Hash_table&oldid=1388366563",
+      "license": "CC BY-SA 4.0",
+      "version": "MediaWiki revision 1388366563, 2026-11-27T21:46:24Z",
+      "pageBreakAfterLine": 5,
+      "sha256": "985568880ae1d5c3b4b0f0505d8a4526c4471df8882a5e3b0fcab01e25c4e62e",
+      "pageBreaks": [
+        584
+      ],
+      "charCount": 1247
+    },
+    {
+      "id": "computer-big-o-notation",
+      "domain": "computer",
+      "title": "Big O notation",
+      "file": "sources/computer-big-o-notation.txt",
+      "url": "https://en.wikipedia.org/w/index.php?title=Big_O_notation&oldid=1390132324",
+      "license": "CC BY-SA 4.0",
+      "version": "MediaWiki revision 1390132324, 2026-12-07T18:39:59Z",
+      "pageBreakAfterLine": 5,
+      "sha256": "e6ae1df2a36c92830d97ebed4d702dafc159665b362ddd5b19ad9e326b706206",
+      "pageBreaks": [
+        647
+      ],
+      "charCount": 1609
+    },
+    {
+      "id": "physics-newtons-laws-of-motion",
+      "domain": "physics",
+      "title": "Newton's laws of motion",
+      "file": "sources/physics-newtons-laws-of-motion.txt",
+      "url": "https://en.wikipedia.org/w/index.php?title=Newton%27s_laws_of_motion&oldid=1390033617",
+      "license": "CC BY-SA 4.0",
+      "version": "MediaWiki revision 1390033617, 2026-12-07T03:48:15Z",
+      "pageBreakAfterLine": 5,
+      "sha256": "7fdd8e4058961086f775cee3a94f7e0e03036b9e47c9344dbacac8786a1da34a",
+      "pageBreaks": [
+        557
+      ],
+      "charCount": 1320
+    },
+    {
+      "id": "physics-ohms-law",
+      "domain": "physics",
+      "title": "Ohm's law",
+      "file": "sources/physics-ohms-law.txt",
+      "url": "https://en.wikipedia.org/w/index.php?title=Ohm%27s_law&oldid=1387779407",
+      "license": "CC BY-SA 4.0",
+      "version": "MediaWiki revision 1387779407, 2026-11-25T11:47:14Z",
+      "pageBreakAfterLine": 5,
+      "sha256": "3fd4124e98a1f075f46640a64c25dbf2d16e30819a1a0958b50b03c6ba594f99",
+      "pageBreaks": [
+        724
+      ],
+      "charCount": 1517
+    },
+    {
+      "id": "physics-maxwells-equations",
+      "domain": "physics",
+      "title": "Maxwell's equations",
+      "file": "sources/physics-maxwells-equations.txt",
+      "url": "https://en.wikipedia.org/w/index.php?title=Maxwell%27s_equations&oldid=1390125421",
+      "license": "CC BY-SA 4.0",
+      "version": "MediaWiki revision 1390125421, 2026-12-07T17:48:28Z",
+      "pageBreakAfterLine": 5,
+      "sha256": "8f0ab3d82fd40b5859277cd59a3dc503e68e8d680505c5261f0f7fdb01465c3a",
+      "pageBreaks": [
+        636
+      ],
+      "charCount": 1528
+    },
+    {
+      "id": "humanities-industrial-revolution",
+      "domain": "humanities",
+      "title": "Industrial Revolution",
+      "file": "sources/humanities-industrial-revolution.txt",
+      "url": "https://en.wikipedia.org/w/index.php?title=Industrial_Revolution&oldid=1389126710",
+      "license": "CC BY-SA 4.0",
+      "version": "MediaWiki revision 1389126710, 2026-12-01T23:21:56Z",
+      "pageBreakAfterLine": 5,
+      "sha256": "77144d7fe89c0d1c4cfc2db9bb7d7cb06d215cc106ff80507a10c9608b781884",
+      "pageBreaks": [
+        989
+      ],
+      "charCount": 1660
+    },
+    {
+      "id": "humanities-renaissance",
+      "domain": "humanities",
+      "title": "Renaissance",
+      "file": "sources/humanities-renaissance.txt",
+      "url": "https://en.wikipedia.org/w/index.php?title=Renaissance&oldid=1390185862",
+      "license": "CC BY-SA 4.0",
+      "version": "MediaWiki revision 1390185862, 2026-12-08T00:34:09Z",
+      "pageBreakAfterLine": 5,
+      "sha256": "429565cd4b11c9035b65ff7476f634fd0e1698eccaf23939a596c0feca0c7c59",
+      "pageBreaks": [
+        956
+      ],
+      "charCount": 1851
+    },
+    {
+      "id": "humanities-silk-road",
+      "domain": "humanities",
+      "title": "Silk Road",
+      "file": "sources/humanities-silk-road.txt",
+      "url": "https://en.wikipedia.org/w/index.php?title=Silk_Road&oldid=1384733341",
+      "license": "CC BY-SA 4.0",
+      "version": "MediaWiki revision 1384733341, 2026-11-09T21:32:57Z",
+      "pageBreakAfterLine": 5,
+      "sha256": "6a5492c98416b2ca05fcc4ce31b6cbeda588df9801ecb1c55cf2ca220c8a65e5",
+      "pageBreaks": [
+        726
+      ],
+      "charCount": 1442
+    }
+  ]
+}

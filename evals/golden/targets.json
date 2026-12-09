@@ -1,0 +1,1386 @@
+{
+  "version": 1,
+  "offsetUnit": "UTF-16 code unit",
+  "targets": [
+    {
+      "id": "math-limit-001",
+      "sourceId": "math-limit",
+      "page": 1,
+      "pageEnd": 1,
+      "charStart": 0,
+      "charEnd": 127,
+      "text": "In mathematics, a limit is the value that a function (or sequence) approaches as the argument (or index) approaches some value.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "math-limit-002",
+      "sourceId": "math-limit",
+      "page": 1,
+      "pageEnd": 1,
+      "charStart": 128,
+      "charEnd": 263,
+      "text": "Limits of functions are essential to calculus and mathematical analysis, and are used to define continuity, derivatives, and integrals.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "math-limit-003",
+      "sourceId": "math-limit",
+      "page": 1,
+      "pageEnd": 1,
+      "charStart": 264,
+      "charEnd": 440,
+      "text": "The concept of a limit of a sequence is further generalized to the concept of a limit of a topological net, and is closely related to limit and direct limit in category theory.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "math-limit-004",
+      "sourceId": "math-limit",
+      "page": 1,
+      "pageEnd": 1,
+      "charStart": 441,
+      "charEnd": 601,
+      "text": "The limit inferior and limit superior provide generalizations of the concept of a limit which are particularly relevant when the limit at a point may not exist.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "math-limit-005",
+      "sourceId": "math-limit",
+      "page": 1,
+      "pageEnd": 2,
+      "charStart": 602,
+      "charEnd": 787,
+      "text": "The existence of a limit is called convergence.\nIn formulas, a limit of a function is usually written as lim x→c f(x)=L, and is read as \"the limit of f of x as x approaches c equals L\".",
+      "eligible": true,
+      "evidence": [
+        "crossPage",
+        "formula"
+      ]
+    },
+    {
+      "id": "math-limit-006",
+      "sourceId": "math-limit",
+      "page": 2,
+      "pageEnd": 2,
+      "charStart": 788,
+      "charEnd": 930,
+      "text": "Alternatively, the fact that a function f approaches the limit L as x approaches c is sometimes denoted by a right arrow, as in f(x)→L as x→c.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "math-limit-007",
+      "sourceId": "math-limit",
+      "page": 2,
+      "pageEnd": 2,
+      "charStart": 931,
+      "charEnd": 1122,
+      "text": "According to Hankel (1871), the modern concept of limit originates from Proposition X.1 of Euclid's Elements, which forms the basis of the Method of exhaustion found in Euclid and Archimedes.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "math-limit-008",
+      "sourceId": "math-limit",
+      "page": 2,
+      "pageEnd": 2,
+      "charStart": 1123,
+      "charEnd": 1253,
+      "text": "Grégoire de Saint-Vincent gave the first definition of limit (terminus) of a geometric series in his work Opus Geometricum (1647).",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "math-limit-009",
+      "sourceId": "math-limit",
+      "page": 2,
+      "pageEnd": 2,
+      "charStart": 1254,
+      "charEnd": 1444,
+      "text": "In the Scholium to Principia in 1687, Isaac Newton had a clear definition of a limit, stating that \"Those ultimate ratios ... are not actually ratios of ultimate quantities, but limits ...\".",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "math-limit-010",
+      "sourceId": "math-limit",
+      "page": 2,
+      "pageEnd": 2,
+      "charStart": 1445,
+      "charEnd": 1460,
+      "text": "== Notation ==\n",
+      "eligible": false,
+      "evidence": [
+        "negative"
+      ]
+    },
+    {
+      "id": "math-pythagorean-theorem-001",
+      "sourceId": "math-pythagorean-theorem",
+      "page": 1,
+      "pageEnd": 1,
+      "charStart": 0,
+      "charEnd": 156,
+      "text": "In mathematics, the Pythagorean theorem or Pythagoras's theorem is a fundamental relation in Euclidean geometry between the three sides of a right triangle.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "math-pythagorean-theorem-002",
+      "sourceId": "math-pythagorean-theorem",
+      "page": 1,
+      "pageEnd": 1,
+      "charStart": 157,
+      "charEnd": 331,
+      "text": "It states that the area of the square whose side is the hypotenuse (the side opposite the right angle) is equal to the sum of the areas of the squares on the other two sides.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "math-pythagorean-theorem-003",
+      "sourceId": "math-pythagorean-theorem",
+      "page": 1,
+      "pageEnd": 1,
+      "charStart": 332,
+      "charEnd": 487,
+      "text": "The theorem can be written as an equation relating the lengths of the sides a, b and the hypotenuse c, sometimes called the Pythagorean equation: a²+b²=c².",
+      "eligible": true,
+      "evidence": [
+        "formula"
+      ]
+    },
+    {
+      "id": "math-pythagorean-theorem-004",
+      "sourceId": "math-pythagorean-theorem",
+      "page": 1,
+      "pageEnd": 1,
+      "charStart": 488,
+      "charEnd": 566,
+      "text": "The theorem is named for the Greek philosopher Pythagoras, born around 570 BC.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "math-pythagorean-theorem-005",
+      "sourceId": "math-pythagorean-theorem",
+      "page": 1,
+      "pageEnd": 2,
+      "charStart": 567,
+      "charEnd": 805,
+      "text": "The theorem has been proved numerous times by many different methods – possibly the most for any mathematical theorem.\nThe proofs are diverse, including both geometric proofs and algebraic proofs, with some dating back thousands of years.",
+      "eligible": true,
+      "evidence": [
+        "crossPage"
+      ]
+    },
+    {
+      "id": "math-pythagorean-theorem-006",
+      "sourceId": "math-pythagorean-theorem",
+      "page": 2,
+      "pageEnd": 2,
+      "charStart": 806,
+      "charEnd": 951,
+      "text": "When Euclidean space is represented by a Cartesian coordinate system in analytic geometry, Euclidean distance satisfies the Pythagorean relation.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "math-pythagorean-theorem-007",
+      "sourceId": "math-pythagorean-theorem",
+      "page": 2,
+      "pageEnd": 2,
+      "charStart": 952,
+      "charEnd": 1074,
+      "text": "The squared distance between two points equals the sum of squares of the difference in each coordinate between the points.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "math-pythagorean-theorem-008",
+      "sourceId": "math-pythagorean-theorem",
+      "page": 2,
+      "pageEnd": 2,
+      "charStart": 1075,
+      "charEnd": 1231,
+      "text": "The theorem can be generalized in various ways: to higher-dimensional spaces, to spaces that are not Euclidean, and to objects that are not right triangles.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "math-pythagorean-theorem-009",
+      "sourceId": "math-pythagorean-theorem",
+      "page": 2,
+      "pageEnd": 2,
+      "charStart": 1232,
+      "charEnd": 1385,
+      "text": "Forms of the Pythagorean theorem have appeared in many ancient cultures, and the date of first discovery is uncertain, as is the date of the first proof.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "math-pythagorean-theorem-010",
+      "sourceId": "math-pythagorean-theorem",
+      "page": 2,
+      "pageEnd": 2,
+      "charStart": 1386,
+      "charEnd": 1400,
+      "text": "== History ==\n",
+      "eligible": false,
+      "evidence": [
+        "negative"
+      ]
+    },
+    {
+      "id": "math-fourier-transform-001",
+      "sourceId": "math-fourier-transform",
+      "page": 1,
+      "pageEnd": 1,
+      "charStart": 0,
+      "charEnd": 215,
+      "text": "In mathematics, the Fourier transform is an integral transform that takes a function as input and outputs another function that describes the extent to which various frequencies are present in the original function.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "math-fourier-transform-002",
+      "sourceId": "math-fourier-transform",
+      "page": 1,
+      "pageEnd": 1,
+      "charStart": 216,
+      "charEnd": 286,
+      "text": "The output of the transform is a complex valued function of frequency.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "math-fourier-transform-003",
+      "sourceId": "math-fourier-transform",
+      "page": 1,
+      "pageEnd": 1,
+      "charStart": 287,
+      "charEnd": 392,
+      "text": "The term Fourier transform refers to both the mathematical operation and to this complex-valued function.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "math-fourier-transform-004",
+      "sourceId": "math-fourier-transform",
+      "page": 1,
+      "pageEnd": 1,
+      "charStart": 393,
+      "charEnd": 539,
+      "text": "When a distinction needs to be made, the output of the operation is sometimes called the frequency domain representation of the original function.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "math-fourier-transform-005",
+      "sourceId": "math-fourier-transform",
+      "page": 1,
+      "pageEnd": 2,
+      "charStart": 540,
+      "charEnd": 852,
+      "text": "The Fourier transform is analogous to decomposing the sound of a musical chord into the intensities of its constituent pitches.\nFunctions that are localized in the time domain have Fourier transforms that are spread out across the frequency domain and vice versa, a phenomenon known as the uncertainty principle.",
+      "eligible": true,
+      "evidence": [
+        "crossPage"
+      ]
+    },
+    {
+      "id": "math-fourier-transform-006",
+      "sourceId": "math-fourier-transform",
+      "page": 2,
+      "pageEnd": 2,
+      "charStart": 853,
+      "charEnd": 1056,
+      "text": "The critical case for this principle is the Gaussian function, of substantial importance in probability theory and statistics as well as in the study of physical phenomena exhibiting normal distribution.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "math-fourier-transform-007",
+      "sourceId": "math-fourier-transform",
+      "page": 2,
+      "pageEnd": 2,
+      "charStart": 1057,
+      "charEnd": 1131,
+      "text": "The Fourier transform of a Gaussian function is another Gaussian function.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "math-fourier-transform-008",
+      "sourceId": "math-fourier-transform",
+      "page": 2,
+      "pageEnd": 2,
+      "charStart": 1132,
+      "charEnd": 1370,
+      "text": "Joseph Fourier introduced sine and cosine transforms (which correspond to the imaginary and real components of the modern Fourier transform) in his study of heat transfer, where Gaussian functions appear as solutions of the heat equation.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "math-fourier-transform-009",
+      "sourceId": "math-fourier-transform",
+      "page": 2,
+      "pageEnd": 2,
+      "charStart": 1371,
+      "charEnd": 1596,
+      "text": "The Fourier transform can be formally defined as an improper Riemann integral, making it an integral transform, although this definition is not suitable for many applications requiring a more sophisticated integration theory.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "math-fourier-transform-010",
+      "sourceId": "math-fourier-transform",
+      "page": 2,
+      "pageEnd": 2,
+      "charStart": 1597,
+      "charEnd": 1614,
+      "text": "== Definition ==\n",
+      "eligible": false,
+      "evidence": [
+        "negative"
+      ]
+    },
+    {
+      "id": "computer-binary-search-001",
+      "sourceId": "computer-binary-search",
+      "page": 1,
+      "pageEnd": 1,
+      "charStart": 0,
+      "charEnd": 194,
+      "text": "In computer science, binary search, also known as half-interval search, logarithmic search, or binary chop, is a search algorithm that finds the position of a target value within a sorted array.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "computer-binary-search-002",
+      "sourceId": "computer-binary-search",
+      "page": 1,
+      "pageEnd": 1,
+      "charStart": 195,
+      "charEnd": 270,
+      "text": "Binary search compares the target value to the middle element of the array.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "computer-binary-search-003",
+      "sourceId": "computer-binary-search",
+      "page": 1,
+      "pageEnd": 1,
+      "charStart": 271,
+      "charEnd": 395,
+      "text": "If they are not equal, the half in which the target cannot lie is eliminated and the search continues on the remaining half.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "computer-binary-search-004",
+      "sourceId": "computer-binary-search",
+      "page": 1,
+      "pageEnd": 1,
+      "charStart": 396,
+      "charEnd": 514,
+      "text": "The search again takes the middle element to compare to the target value, and repeats until the target value is found.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "computer-binary-search-005",
+      "sourceId": "computer-binary-search",
+      "page": 1,
+      "pageEnd": 2,
+      "charStart": 515,
+      "charEnd": 737,
+      "text": "If the search ends with the remaining half being empty, the target is not in the array.\nBinary search runs in logarithmic time in the worst case, making O(log n) comparisons, where n is the number of elements in the array.",
+      "eligible": true,
+      "evidence": [
+        "crossPage",
+        "formula"
+      ]
+    },
+    {
+      "id": "computer-binary-search-006",
+      "sourceId": "computer-binary-search",
+      "page": 2,
+      "pageEnd": 2,
+      "charStart": 738,
+      "charEnd": 805,
+      "text": "Binary search is faster than linear search except for small arrays.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "computer-binary-search-007",
+      "sourceId": "computer-binary-search",
+      "page": 2,
+      "pageEnd": 2,
+      "charStart": 806,
+      "charEnd": 880,
+      "text": "However, the array must be sorted first to be able to apply binary search.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "computer-binary-search-008",
+      "sourceId": "computer-binary-search",
+      "page": 2,
+      "pageEnd": 2,
+      "charStart": 881,
+      "charEnd": 1026,
+      "text": "There are specialized data structures designed for fast searching, such as hash tables, that can be searched more efficiently than binary search.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "computer-binary-search-009",
+      "sourceId": "computer-binary-search",
+      "page": 2,
+      "pageEnd": 2,
+      "charStart": 1027,
+      "charEnd": 1219,
+      "text": "Binary search can be used to solve a wider range of problems, such as finding the next-smallest or next-largest element in the array relative to the target even if it is absent from the array.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "computer-binary-search-010",
+      "sourceId": "computer-binary-search",
+      "page": 2,
+      "pageEnd": 2,
+      "charStart": 1220,
+      "charEnd": 1234,
+      "text": "== History ==\n",
+      "eligible": false,
+      "evidence": [
+        "negative"
+      ]
+    },
+    {
+      "id": "computer-hash-table-001",
+      "sourceId": "computer-hash-table",
+      "page": 1,
+      "pageEnd": 1,
+      "charStart": 0,
+      "charEnd": 203,
+      "text": "In computer science, a hash table is a data structure that implements an associative array, also called a dictionary or simply map; an associative array is an abstract data type that maps keys to values.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "computer-hash-table-002",
+      "sourceId": "computer-hash-table",
+      "page": 1,
+      "pageEnd": 1,
+      "charStart": 204,
+      "charEnd": 361,
+      "text": "A hash table uses a hash function to compute an index, also called a hash code, into an array of buckets or slots, from which the desired value can be found.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "computer-hash-table-003",
+      "sourceId": "computer-hash-table",
+      "page": 1,
+      "pageEnd": 1,
+      "charStart": 362,
+      "charEnd": 468,
+      "text": "During lookup, the key is hashed and the resulting hash indicates where the corresponding value is stored.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "computer-hash-table-004",
+      "sourceId": "computer-hash-table",
+      "page": 1,
+      "pageEnd": 1,
+      "charStart": 469,
+      "charEnd": 524,
+      "text": "A map implemented by a hash table is called a hash map.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "computer-hash-table-005",
+      "sourceId": "computer-hash-table",
+      "page": 1,
+      "pageEnd": 2,
+      "charStart": 525,
+      "charEnd": 726,
+      "text": "Most hash table designs employ an imperfect hash function.\nHash collisions, where the hash function generates the same index for more than one key, therefore typically must be accommodated in some way.",
+      "eligible": true,
+      "evidence": [
+        "crossPage"
+      ]
+    },
+    {
+      "id": "computer-hash-table-006",
+      "sourceId": "computer-hash-table",
+      "page": 2,
+      "pageEnd": 2,
+      "charStart": 727,
+      "charEnd": 865,
+      "text": "Common strategies to handle hash collisions include separate chaining, which stores multiple elements in the same slot using linked lists.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "computer-hash-table-007",
+      "sourceId": "computer-hash-table",
+      "page": 2,
+      "pageEnd": 2,
+      "charStart": 866,
+      "charEnd": 951,
+      "text": "Open addressing searches for the next available slot according to a probing sequence.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "computer-hash-table-008",
+      "sourceId": "computer-hash-table",
+      "page": 2,
+      "pageEnd": 2,
+      "charStart": 952,
+      "charEnd": 1091,
+      "text": "In a well-dimensioned hash table, the average time complexity for each lookup is independent of the number of elements stored in the table.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "computer-hash-table-009",
+      "sourceId": "computer-hash-table",
+      "page": 2,
+      "pageEnd": 2,
+      "charStart": 1092,
+      "charEnd": 1231,
+      "text": "Many hash table designs also allow arbitrary insertions and deletions of key–value pairs, at amortized constant average cost per operation.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "computer-hash-table-010",
+      "sourceId": "computer-hash-table",
+      "page": 2,
+      "pageEnd": 2,
+      "charStart": 1232,
+      "charEnd": 1247,
+      "text": "== See also ==\n",
+      "eligible": false,
+      "evidence": [
+        "negative"
+      ]
+    },
+    {
+      "id": "computer-big-o-notation-001",
+      "sourceId": "computer-big-o-notation",
+      "page": 1,
+      "pageEnd": 1,
+      "charStart": 0,
+      "charEnd": 104,
+      "text": "Big O notation is a mathematical notation that describes the approximate size of a function on a domain.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "computer-big-o-notation-002",
+      "sourceId": "computer-big-o-notation",
+      "page": 1,
+      "pageEnd": 1,
+      "charStart": 105,
+      "charEnd": 287,
+      "text": "Big O is a member of a family of notations invented by the German mathematicians Paul Bachmann and Edmund Landau and expanded by others, collectively called Bachmann–Landau notation.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "computer-big-o-notation-003",
+      "sourceId": "computer-big-o-notation",
+      "page": 1,
+      "pageEnd": 1,
+      "charStart": 288,
+      "charEnd": 357,
+      "text": "The letter O stands for Ordnung, that is, the order of approximation.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "computer-big-o-notation-004",
+      "sourceId": "computer-big-o-notation",
+      "page": 1,
+      "pageEnd": 1,
+      "charStart": 358,
+      "charEnd": 489,
+      "text": "In computer science, big O notation is used to classify algorithms by how their run time or space requirements grow with the input.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "computer-big-o-notation-005",
+      "sourceId": "computer-big-o-notation",
+      "page": 1,
+      "pageEnd": 2,
+      "charStart": 490,
+      "charEnd": 858,
+      "text": "In analytic number theory, big O notation expresses bounds on the growth of an arithmetical function, as for the remainder term in the prime number theorem.\nIn mathematical analysis, including calculus, big O notation bounds the error when truncating a power series and expresses the quality of approximation of a real or complex valued function by a simpler function.",
+      "eligible": true,
+      "evidence": [
+        "crossPage"
+      ]
+    },
+    {
+      "id": "computer-big-o-notation-006",
+      "sourceId": "computer-big-o-notation",
+      "page": 2,
+      "pageEnd": 2,
+      "charStart": 859,
+      "charEnd": 1070,
+      "text": "Often, big O notation characterizes functions according to their growth rates as the variable becomes large: different functions with the same asymptotic growth rate may be represented using the same O notation.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "computer-big-o-notation-007",
+      "sourceId": "computer-big-o-notation",
+      "page": 2,
+      "pageEnd": 2,
+      "charStart": 1071,
+      "charEnd": 1179,
+      "text": "The letter O is used because the growth rate of a function is also referred to as the order of the function.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "computer-big-o-notation-008",
+      "sourceId": "computer-big-o-notation",
+      "page": 2,
+      "pageEnd": 2,
+      "charStart": 1180,
+      "charEnd": 1299,
+      "text": "A description of a function in terms of big O notation only provides an upper bound on the growth rate of the function.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "computer-big-o-notation-009",
+      "sourceId": "computer-big-o-notation",
+      "page": 2,
+      "pageEnd": 2,
+      "charStart": 1300,
+      "charEnd": 1584,
+      "text": "Notation | Name | Example: O(1) | constant | Finding the median value for a sorted array of numbers; O(log n) | logarithmic | Finding an item in a sorted array with a binary search or a balanced search tree; O(n) | linear | Finding an item in an unsorted list or in an unsorted array.",
+      "eligible": true,
+      "evidence": [
+        "table"
+      ]
+    },
+    {
+      "id": "computer-big-o-notation-010",
+      "sourceId": "computer-big-o-notation",
+      "page": 2,
+      "pageEnd": 2,
+      "charStart": 1585,
+      "charEnd": 1609,
+      "text": "== Formal definition ==\n",
+      "eligible": false,
+      "evidence": [
+        "negative"
+      ]
+    },
+    {
+      "id": "physics-newtons-laws-of-motion-001",
+      "sourceId": "physics-newtons-laws-of-motion",
+      "page": 1,
+      "pageEnd": 1,
+      "charStart": 0,
+      "charEnd": 139,
+      "text": "Newton's laws of motion are three physical laws that describe the relationship between the motion of an object and the forces acting on it.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "physics-newtons-laws-of-motion-002",
+      "sourceId": "physics-newtons-laws-of-motion",
+      "page": 1,
+      "pageEnd": 1,
+      "charStart": 140,
+      "charEnd": 231,
+      "text": "These laws, which provide the basis for Newtonian mechanics, can be paraphrased as follows.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "physics-newtons-laws-of-motion-003",
+      "sourceId": "physics-newtons-laws-of-motion",
+      "page": 1,
+      "pageEnd": 1,
+      "charStart": 232,
+      "charEnd": 344,
+      "text": "A body remains at rest, or in motion at a constant speed in a straight line, unless it is acted upon by a force.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "physics-newtons-laws-of-motion-004",
+      "sourceId": "physics-newtons-laws-of-motion",
+      "page": 1,
+      "pageEnd": 1,
+      "charStart": 345,
+      "charEnd": 452,
+      "text": "At any instant of time, the net force on a body is equal to the body's acceleration multiplied by its mass.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "physics-newtons-laws-of-motion-005",
+      "sourceId": "physics-newtons-laws-of-motion",
+      "page": 1,
+      "pageEnd": 2,
+      "charStart": 453,
+      "charEnd": 745,
+      "text": "If two bodies exert forces on each other, these forces have the same magnitude but opposite directions.\nThe three laws of motion were first stated by Isaac Newton in his Philosophiæ Naturalis Principia Mathematica (Mathematical Principles of Natural Philosophy), originally published in 1687.",
+      "eligible": true,
+      "evidence": [
+        "crossPage"
+      ]
+    },
+    {
+      "id": "physics-newtons-laws-of-motion-006",
+      "sourceId": "physics-newtons-laws-of-motion",
+      "page": 2,
+      "pageEnd": 2,
+      "charStart": 746,
+      "charEnd": 838,
+      "text": "Newton used them to investigate and explain the motion of many physical objects and systems.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "physics-newtons-laws-of-motion-007",
+      "sourceId": "physics-newtons-laws-of-motion",
+      "page": 2,
+      "pageEnd": 2,
+      "charStart": 839,
+      "charEnd": 978,
+      "text": "In the time since Newton, new insights, especially around the concept of energy, built the field of classical mechanics on his foundations.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "physics-newtons-laws-of-motion-008",
+      "sourceId": "physics-newtons-laws-of-motion",
+      "page": 2,
+      "pageEnd": 2,
+      "charStart": 979,
+      "charEnd": 1186,
+      "text": "In modern times, limitations to Newton's laws have been discovered; new theories were consequently developed, such as quantum mechanics and relativity to address the physics of objects in more extreme cases.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "physics-newtons-laws-of-motion-009",
+      "sourceId": "physics-newtons-laws-of-motion",
+      "page": 2,
+      "pageEnd": 2,
+      "charStart": 1187,
+      "charEnd": 1299,
+      "text": "Newton's laws are often stated in terms of point or particle masses, that is, bodies whose volume is negligible.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "physics-newtons-laws-of-motion-010",
+      "sourceId": "physics-newtons-laws-of-motion",
+      "page": 2,
+      "pageEnd": 2,
+      "charStart": 1300,
+      "charEnd": 1320,
+      "text": "== Prerequisites ==\n",
+      "eligible": false,
+      "evidence": [
+        "negative"
+      ]
+    },
+    {
+      "id": "physics-ohms-law-001",
+      "sourceId": "physics-ohms-law",
+      "page": 1,
+      "pageEnd": 1,
+      "charStart": 0,
+      "charEnd": 179,
+      "text": "Ohm's law states that the electric current flowing in a conductor is directly proportional to the voltage (the difference of electric potential) between the ends of the conductor.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "physics-ohms-law-002",
+      "sourceId": "physics-ohms-law",
+      "page": 1,
+      "pageEnd": 1,
+      "charStart": 180,
+      "charEnd": 313,
+      "text": "Introducing the constant of proportionality, the resistance R, this relationship can be described using the following equation: I=VR.",
+      "eligible": true,
+      "evidence": [
+        "formula"
+      ]
+    },
+    {
+      "id": "physics-ohms-law-003",
+      "sourceId": "physics-ohms-law",
+      "page": 1,
+      "pageEnd": 1,
+      "charStart": 314,
+      "charEnd": 466,
+      "text": "Similarly, Ohm's law states that the voltage V between the ends of a conductor is directly proportional to the current I flowing in the conductor: V=IR.",
+      "eligible": true,
+      "evidence": [
+        "formula"
+      ]
+    },
+    {
+      "id": "physics-ohms-law-004",
+      "sourceId": "physics-ohms-law",
+      "page": 1,
+      "pageEnd": 1,
+      "charStart": 467,
+      "charEnd": 596,
+      "text": "Equivalently, the equation can be expressed in terms of the electrical conductance G which is the reciprocal of the resistance R.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "physics-ohms-law-005",
+      "sourceId": "physics-ohms-law",
+      "page": 1,
+      "pageEnd": 2,
+      "charStart": 597,
+      "charEnd": 874,
+      "text": "More specifically, Ohm's law states that the R (or, equivalently, G) in this relation is constant, independent of the current.\nIf the resistance is not constant, the previous equation cannot be called Ohm's law, but it can still be used as a definition of static/DC resistance.",
+      "eligible": true,
+      "evidence": [
+        "crossPage"
+      ]
+    },
+    {
+      "id": "physics-ohms-law-006",
+      "sourceId": "physics-ohms-law",
+      "page": 2,
+      "pageEnd": 2,
+      "charStart": 875,
+      "charEnd": 1053,
+      "text": "Ohm's law is an empirical relation which accurately describes the conductivity of the vast majority of electrically conductive materials over many orders of magnitude of current.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "physics-ohms-law-007",
+      "sourceId": "physics-ohms-law",
+      "page": 2,
+      "pageEnd": 2,
+      "charStart": 1054,
+      "charEnd": 1127,
+      "text": "However some materials do not obey Ohm's law; these are called non-ohmic.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "physics-ohms-law-008",
+      "sourceId": "physics-ohms-law",
+      "page": 2,
+      "pageEnd": 2,
+      "charStart": 1128,
+      "charEnd": 1311,
+      "text": "In physics, the term Ohm's law is also used to refer to various generalizations of the law; for example the vector form of the law used in electromagnetics and material science: J=σE.",
+      "eligible": true,
+      "evidence": [
+        "formula"
+      ]
+    },
+    {
+      "id": "physics-ohms-law-009",
+      "sourceId": "physics-ohms-law",
+      "page": 2,
+      "pageEnd": 2,
+      "charStart": 1312,
+      "charEnd": 1502,
+      "text": "where J is the current density at a given location in a resistive material, E is the electric field at that location, and σ (sigma) is a material-dependent parameter called the conductivity.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "physics-ohms-law-010",
+      "sourceId": "physics-ohms-law",
+      "page": 2,
+      "pageEnd": 2,
+      "charStart": 1503,
+      "charEnd": 1517,
+      "text": "== History ==\n",
+      "eligible": false,
+      "evidence": [
+        "negative"
+      ]
+    },
+    {
+      "id": "physics-maxwells-equations-001",
+      "sourceId": "physics-maxwells-equations",
+      "page": 1,
+      "pageEnd": 1,
+      "charStart": 0,
+      "charEnd": 166,
+      "text": "Maxwell's equations are a set of coupled partial differential equations that describe how electric and magnetic fields are generated by electric charges and currents.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "physics-maxwells-equations-002",
+      "sourceId": "physics-maxwells-equations",
+      "page": 1,
+      "pageEnd": 1,
+      "charStart": 167,
+      "charEnd": 313,
+      "text": "Together with the Lorentz force law, they form the foundation of classical electromagnetism, classical optics, and electric and magnetic circuits.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "physics-maxwells-equations-003",
+      "sourceId": "physics-maxwells-equations",
+      "page": 1,
+      "pageEnd": 1,
+      "charStart": 314,
+      "charEnd": 493,
+      "text": "These equations provide a mathematical model for electrical, optical, and radio technologies, such as power generation, electric motors, wireless communication, lenses, and radar.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "physics-maxwells-equations-004",
+      "sourceId": "physics-maxwells-equations",
+      "page": 1,
+      "pageEnd": 1,
+      "charStart": 494,
+      "charEnd": 538,
+      "text": "Maxwell's equations have two major variants.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "physics-maxwells-equations-005",
+      "sourceId": "physics-maxwells-equations",
+      "page": 1,
+      "pageEnd": 2,
+      "charStart": 539,
+      "charEnd": 796,
+      "text": "The microscopic equations have universal applicability but are unwieldy for common calculations.\nThey relate the electric and magnetic fields to total charge and total current, including the complicated charges and currents in materials at the atomic scale.",
+      "eligible": true,
+      "evidence": [
+        "crossPage"
+      ]
+    },
+    {
+      "id": "physics-maxwells-equations-006",
+      "sourceId": "physics-maxwells-equations",
+      "page": 2,
+      "pageEnd": 2,
+      "charStart": 797,
+      "charEnd": 986,
+      "text": "The macroscopic equations define two new auxiliary fields that describe the large-scale behaviour of matter without having to consider atomic-scale charges and quantum phenomena like spins.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "physics-maxwells-equations-007",
+      "sourceId": "physics-maxwells-equations",
+      "page": 2,
+      "pageEnd": 2,
+      "charStart": 987,
+      "charEnd": 1132,
+      "text": "However, their use requires experimentally determined parameters for a phenomenological description of the electromagnetic response of materials.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "physics-maxwells-equations-008",
+      "sourceId": "physics-maxwells-equations",
+      "page": 2,
+      "pageEnd": 2,
+      "charStart": 1133,
+      "charEnd": 1323,
+      "text": "The term \"Maxwell's equations\" is often also used for equivalent alternative formulations useful in advanced theories including quantum mechanics, special relativity, and general relativity.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "physics-maxwells-equations-009",
+      "sourceId": "physics-maxwells-equations",
+      "page": 2,
+      "pageEnd": 2,
+      "charStart": 1324,
+      "charEnd": 1513,
+      "text": "Maxwell's equations are named after the physicist and mathematician James Clerk Maxwell, who, in 1861 and 1862, published an early form of the equations that included the Lorentz force law.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "physics-maxwells-equations-010",
+      "sourceId": "physics-maxwells-equations",
+      "page": 2,
+      "pageEnd": 2,
+      "charStart": 1514,
+      "charEnd": 1528,
+      "text": "== History ==\n",
+      "eligible": false,
+      "evidence": [
+        "negative"
+      ]
+    },
+    {
+      "id": "humanities-industrial-revolution-001",
+      "sourceId": "humanities-industrial-revolution",
+      "page": 1,
+      "pageEnd": 1,
+      "charStart": 0,
+      "charEnd": 300,
+      "text": "The Industrial Revolution, sometimes called the First Industrial Revolution in contrast to the subsequent Second Industrial Revolution, was a transitional period of the global economy toward more widespread, efficient and stable manufacturing processes, succeeding the Second Agricultural Revolution.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "humanities-industrial-revolution-002",
+      "sourceId": "humanities-industrial-revolution",
+      "page": 1,
+      "pageEnd": 1,
+      "charStart": 301,
+      "charEnd": 436,
+      "text": "Beginning in Great Britain around 1760, the Industrial Revolution had spread to continental Europe and the United States by about 1840.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "humanities-industrial-revolution-003",
+      "sourceId": "humanities-industrial-revolution",
+      "page": 1,
+      "pageEnd": 1,
+      "charStart": 437,
+      "charEnd": 625,
+      "text": "Economic historians agree that the onset of the Industrial Revolution is the most important event in human history, comparable only to the adoption of agriculture for material advancement.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "humanities-industrial-revolution-004",
+      "sourceId": "humanities-industrial-revolution",
+      "page": 1,
+      "pageEnd": 1,
+      "charStart": 626,
+      "charEnd": 884,
+      "text": "This transition included going from hand production methods to machines; new chemical manufacturing and iron production processes; the increasing use of water power and steam power; the development of machine tools; and rise of the mechanised factory system.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "humanities-industrial-revolution-005",
+      "sourceId": "humanities-industrial-revolution",
+      "page": 1,
+      "pageEnd": 2,
+      "charStart": 885,
+      "charEnd": 1051,
+      "text": "Output greatly increased, and the result was an unprecedented rise in population and population growth.\nMany technological and architectural innovations were British.",
+      "eligible": true,
+      "evidence": [
+        "crossPage"
+      ]
+    },
+    {
+      "id": "humanities-industrial-revolution-006",
+      "sourceId": "humanities-industrial-revolution",
+      "page": 2,
+      "pageEnd": 2,
+      "charStart": 1052,
+      "charEnd": 1176,
+      "text": "By the mid-18th century, Britain was the leading commercial nation, with GDP per capita considerably over the world average.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "humanities-industrial-revolution-007",
+      "sourceId": "humanities-industrial-revolution",
+      "page": 2,
+      "pageEnd": 2,
+      "charStart": 1177,
+      "charEnd": 1350,
+      "text": "The textile industry was the first to use modern production methods, and textiles became the dominant industry in terms of employment, value of output, and capital invested.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "humanities-industrial-revolution-008",
+      "sourceId": "humanities-industrial-revolution",
+      "page": 2,
+      "pageEnd": 2,
+      "charStart": 1351,
+      "charEnd": 1481,
+      "text": "The precise start and end of the Industrial Revolution is debated among historians, as is the pace of economic and social changes.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "humanities-industrial-revolution-009",
+      "sourceId": "humanities-industrial-revolution",
+      "page": 2,
+      "pageEnd": 2,
+      "charStart": 1482,
+      "charEnd": 1643,
+      "text": "Rapid adoption of mechanized textiles spinning occurred in Britain in the 1780s, and high rates of growth in steam power and iron production occurred after 1800.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "humanities-industrial-revolution-010",
+      "sourceId": "humanities-industrial-revolution",
+      "page": 2,
+      "pageEnd": 2,
+      "charStart": 1644,
+      "charEnd": 1660,
+      "text": "== Etymology ==\n",
+      "eligible": false,
+      "evidence": [
+        "negative"
+      ]
+    },
+    {
+      "id": "humanities-renaissance-001",
+      "sourceId": "humanities-renaissance",
+      "page": 1,
+      "pageEnd": 1,
+      "charStart": 0,
+      "charEnd": 156,
+      "text": "The Renaissance was a European period of history and cultural movement taking place at the end of the Middle Ages and the beginning of the early modern era.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "humanities-renaissance-002",
+      "sourceId": "humanities-renaissance",
+      "page": 1,
+      "pageEnd": 1,
+      "charStart": 157,
+      "charEnd": 292,
+      "text": "It is variously defined as covering the 15th and 16th centuries or, more broadly, as lasting from the 16th century to the 17th century.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "humanities-renaissance-003",
+      "sourceId": "humanities-renaissance",
+      "page": 1,
+      "pageEnd": 1,
+      "charStart": 293,
+      "charEnd": 478,
+      "text": "It was characterized by the European rediscovery and revival of the literary, philosophical, and artistic achievements of classical antiquity, which also inspired new such achievements.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "humanities-renaissance-004",
+      "sourceId": "humanities-renaissance",
+      "page": 1,
+      "pageEnd": 1,
+      "charStart": 479,
+      "charEnd": 705,
+      "text": "Associated with great change in art, architecture, politics, literature, exploration and technology, the Renaissance was first centered in the Republic of Florence, then spread to the rest of Italy and later throughout Europe.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "humanities-renaissance-005",
+      "sourceId": "humanities-renaissance",
+      "page": 1,
+      "pageEnd": 2,
+      "charStart": 706,
+      "charEnd": 1124,
+      "text": "The Renaissance's intellectual basis was founded in its version of humanism, derived from the concept of Roman humanitas and the rediscovery of classical Greek philosophy, such as that of Protagoras, who said that \"man is the measure of all things\".\nAlthough the invention of metal movable type sped the dissemination of ideas from the later 15th century, the changes of the Renaissance were not uniform across Europe.",
+      "eligible": true,
+      "evidence": [
+        "crossPage"
+      ]
+    },
+    {
+      "id": "humanities-renaissance-006",
+      "sourceId": "humanities-renaissance",
+      "page": 2,
+      "pageEnd": 2,
+      "charStart": 1125,
+      "charEnd": 1262,
+      "text": "The first traces appear in Italy as early as the late 13th century, in particular with the writings of Dante and the paintings of Giotto.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "humanities-renaissance-007",
+      "sourceId": "humanities-renaissance",
+      "page": 2,
+      "pageEnd": 2,
+      "charStart": 1263,
+      "charEnd": 1526,
+      "text": "As a cultural movement, the Renaissance encompassed an innovative flowering of literary Latin and an explosion of vernacular literatures, beginning with the 14th-century resurgence of learning based on classical sources, which contemporaries credited to Petrarch.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "humanities-renaissance-008",
+      "sourceId": "humanities-renaissance",
+      "page": 2,
+      "pageEnd": 2,
+      "charStart": 1527,
+      "charEnd": 1681,
+      "text": "The development of linear perspective and other techniques of rendering a more natural reality in painting; and gradual but widespread educational reform.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "humanities-renaissance-009",
+      "sourceId": "humanities-renaissance",
+      "page": 2,
+      "pageEnd": 2,
+      "charStart": 1682,
+      "charEnd": 1835,
+      "text": "It saw myriad artistic developments and contributions from such polymaths as Leonardo da Vinci and Michelangelo, who inspired the term \"Renaissance man\".",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "humanities-renaissance-010",
+      "sourceId": "humanities-renaissance",
+      "page": 2,
+      "pageEnd": 2,
+      "charStart": 1836,
+      "charEnd": 1851,
+      "text": "== Overview ==\n",
+      "eligible": false,
+      "evidence": [
+        "negative"
+      ]
+    },
+    {
+      "id": "humanities-silk-road-001",
+      "sourceId": "humanities-silk-road",
+      "page": 1,
+      "pageEnd": 1,
+      "charStart": 0,
+      "charEnd": 112,
+      "text": "The Silk Road was a network of Asian trade routes active from the second century BCE until the mid-15th century.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "humanities-silk-road-002",
+      "sourceId": "humanities-silk-road",
+      "page": 1,
+      "pageEnd": 1,
+      "charStart": 113,
+      "charEnd": 294,
+      "text": "Spanning over 6,400 km (4,000 mi) on land, it played a central role in facilitating economic, cultural, political, and religious interactions between the Eastern and Western worlds.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "humanities-silk-road-003",
+      "sourceId": "humanities-silk-road",
+      "page": 1,
+      "pageEnd": 1,
+      "charStart": 295,
+      "charEnd": 432,
+      "text": "The name \"Silk Road\" was coined in the late 19th century, but some 20th- and 21st-century historians instead prefer the term Silk Routes.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "humanities-silk-road-004",
+      "sourceId": "humanities-silk-road",
+      "page": 1,
+      "pageEnd": 1,
+      "charStart": 433,
+      "charEnd": 606,
+      "text": "This more accurately describes the intricate web of land and sea routes connecting Central, East, South, Southeast, and West Asia as well as East Africa and Southern Europe.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "humanities-silk-road-005",
+      "sourceId": "humanities-silk-road",
+      "page": 1,
+      "pageEnd": 2,
+      "charStart": 607,
+      "charEnd": 962,
+      "text": "The Silk Road derives its name from the highly lucrative trade of silk textiles that were primarily produced in China.\nThe network began with the expansion of the Han dynasty (202 BCE – 220 CE) into Central Asia around 114 BCE, through the missions and explorations of the Chinese imperial envoy Zhang Qian, which brought the region under unified control.",
+      "eligible": true,
+      "evidence": [
+        "crossPage"
+      ]
+    },
+    {
+      "id": "humanities-silk-road-006",
+      "sourceId": "humanities-silk-road",
+      "page": 2,
+      "pageEnd": 2,
+      "charStart": 963,
+      "charEnd": 1117,
+      "text": "The Chinese took great interest in the security of their trade products, and extended the Great Wall of China to ensure the protection of the trade route.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "humanities-silk-road-007",
+      "sourceId": "humanities-silk-road",
+      "page": 2,
+      "pageEnd": 2,
+      "charStart": 1118,
+      "charEnd": 1206,
+      "text": "The Parthian Empire provided a vital bridge connecting the network to the Mediterranean.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "humanities-silk-road-008",
+      "sourceId": "humanities-silk-road",
+      "page": 2,
+      "pageEnd": 2,
+      "charStart": 1207,
+      "charEnd": 1335,
+      "text": "Meanwhile, the rise of the Roman Empire in the west further established the western terminus of the interconnected trade system.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "humanities-silk-road-009",
+      "sourceId": "humanities-silk-road",
+      "page": 2,
+      "pageEnd": 2,
+      "charStart": 1336,
+      "charEnd": 1425,
+      "text": "By the first century CE, Chinese silk was widely sought after in Rome, Egypt, and Greece.",
+      "eligible": true,
+      "evidence": []
+    },
+    {
+      "id": "humanities-silk-road-010",
+      "sourceId": "humanities-silk-road",
+      "page": 2,
+      "pageEnd": 2,
+      "charStart": 1426,
+      "charEnd": 1442,
+      "text": "== Etymology ==\n",
+      "eligible": false,
+      "evidence": [
+        "negative"
+      ]
+    }
+  ]
+}
