@@ -40,6 +40,21 @@ Both processes begin with 1,000 generated cards. Each writes exactly 100 differe
 
 Card 61 retains A's prompt in LWW and field-merge, and B's first-applied prompt in the queue until a reviewer chooses. Card 81 demonstrates the separate-field difference: A's hint and B's answer both remain with field-merge and the queue, while LWW records B's removed answer. Card 91 is a tombstone, and its delete record retains the last prompt (B's). The fixture tests the ID and field outcomes across all 1,000 cards, and a separate replay demonstrates an actual queue resolution.
 
+### Independent offline verification
+
+An isolated Windows run at `988c613091da809ae52bb9276ab57ec91bfc7506` used Node.js 22.22.3, the locked runtime dependencies, and a network-denying preload inherited by both replica processes and all worker subprocesses. Each replica made 100 edits before exchanging operations. Two full snapshot runs were byte-identical. An independent check matched all 1,000 IDs and card states per strategy and checked each conflict's operation IDs and values. The logs contained 190 entries for LWW (170 value overwrites, 10 unrelated fields overwritten, 10 deletions), 30 for field merge (20 competing values, 10 deletions), and 30 for the queue (20 pending decisions, 10 deletions).
+
+All eight prototype tests passed in the isolated run. The worker termination test reopened the first checkpoint in a fresh process, submitted only the next step, and observed no work on a third invocation. The #2509 crash check at `after-manifest-replace` separately recovered the committed library through an independent reader.
+
+From a clean Windows checkout with the locked runtime dependencies available locally, run the following in a disposable PowerShell session.
+
+```powershell
+$guard = ([Uri](Resolve-Path 'experiments/core/without-dsh.mjs').Path).AbsoluteUri
+$env:NODE_OPTIONS = "--import=$guard"
+node experiments/sync/simulate.mjs --snapshots
+node --test tests/sync-prototype.test.mjs
+```
+
 ## Durable fake generation worker
 
 The queue uses the atomic file and lock primitives used by the local job archive. An immutable ordered list of fake step inputs determines its job ID. Each step has a stable ID derived from the job ID and its index. `advance` takes one step and persists its checkpoint and completion state together, in the explicit fixture directory under `sync-prototype/ledger`. Another process can resume by reading that file. Completed units do not get submitted again. Invalid or newer checkpoint formats fail closed and retain their bytes.
