@@ -229,6 +229,33 @@ For the 20-deck fixture, Server-Timing measured 1,173–1,221 ms in the first sn
 
 The 10,000-card single-deck median attributed 3,949 ms to script and 4,589 ms to long tasks opening Manage. The cold snapshot still has separate host cost, so optimize Manage first by drawing one existing 120-row chunk at entry and appending as the learner scrolls or tabs. Measure the same 10,000-card fixture after the change. The deterministic budget is 120 initial rows; the measured comparison reports DOM, heap and scroll without pinning wall-clock limits to one device.
 
+### Manage chunking with matched 10,000-card libraries
+
+Build the changed panel and rerun each baseline library copy under the same conditions. This command reproduces the first pair. Repeat for 2 and 3 with the matching input directory and an independent output path.
+
+    npm run build
+    node scripts/qa/perf-browser.mjs --manage-only --library output/perf/browser/2511-before-1/library --out output/perf/browser/2511-final-after-1 --json output/perf/browser/2511-final-after-1/result.json
+
+| Metric | Before median | After median | After runs |
+| --- | ---: | ---: | --- |
+| Cold sidebar ready | 3,628 ms | 3,670 ms | 3,670 / 3,704 / 3,544 ms |
+| Manage first question | 5,797 ms | 725 ms | 763 / 725 / 717 ms |
+| Drawn cards | 10,000 | 120 | 120 in all three |
+| DOM nodes | 100,337 | 1,538 | 1,538 in all three |
+| Heap after GC | 194.4 MiB | 41.0 MiB | 41.0 MiB in all three |
+| Long tasks, total | 6, 4,589 ms | 2, 163 ms | 2, 173 / 159 / 163 ms |
+| Scroll callbacks/s | 25 | 240 | 240 in all three |
+| Worst frame gap | 92 ms | 4 ms | 4 ms in all three |
+
+This reuses `ChunkedRows` from the Sources, Wrong Book and Draft pages. Manage draws the first 120 cards and appends the next chunk as the learner scrolls or tabs. Previously drawn rows stay in place. Search, status, part and deck changes start from the first chunk. The entire list can eventually be drawn if a learner reaches its end. The measured improvement is in opening and early scrolling of Manage. A different cold-start target would need a separate snapshot change. Reverting the Manage chunking commit restores the previous render path without changing stored records.
+
+The browser regression opens a seeded 252-card deck at 1440 px in Chinese dark mode and 420 px in English light mode. It verifies order against the saved deck across the first chunk boundary, focus on the same action across append and suspend, the correct paused result, focus returning to Search after that row is removed by the filter, empty search and clear, persisted deck sorting, opening the edit draft, and entering practice through the library. The test runs in the slow browser suite.
+
+    node --test tests/manage-scale-browser.test.mjs
+    node --test tests/manage-scale.test.mjs tests/perf-seed-scale.test.mjs tests/w4-perf-scale.test.mjs tests/perf-nfr-fast.test.mjs tests/slow-tests-list.test.mjs
+
+Both browser layouts and all nine local checks passed. In the negative control, setting the chunk size to infinity caused the render test to report 10,000 rows against the 120-row budget. Restoring the chunk passed again; the standalone NFR and Manage test command completed together in 1.30 s.
+
 ## Production host startup bundle (#2512-C)
 
 Run `node --test tests/bundle-heavy-deps-budget.test.mjs tests/client-bundle.test.mjs`. The guard uses the production DSH host build, follows static ES module edges from the host entry and workspace, and sums the level-9 gzip size of each individual chunk. The combined total counts shared chunks once.
