@@ -3,7 +3,8 @@
    fix for failures. Raw provider/engine prose is only shown behind 技术详情. */
 import { ui, uiFormat, getUiLanguage, uiIsEnglish } from './i18n.js';
 import { isActiveJob, supplementJobLabel } from './job-visibility.js';
-import { JOB_STATUS, JOB_TYPES, stageCodeOf, stepStageCode, stageArgsOf } from '../lib/contracts/job-contract.js';
+import { jobCode } from './job-stage-code.js';
+import { JOB_STATUS, JOB_TYPES, stepStageCode, stageArgsOf } from '../lib/contracts/job-contract.js';
 import { countDocuments } from '../lib/source-groups.js';
 import { GENERATION_SETTINGS_DEFAULTS, normalizeGenerationSettings, resolveGenerationRequest } from '../lib/generation-settings.js';
 import { depthOf } from '../lib/contexts/generation/presets.js';
@@ -70,8 +71,7 @@ export function modelReadiness(data) {
 /** Materials as the learner counts them: a PDF is one material, not one per page. */
 export const documentCount = countDocuments;
 
-/** @param {import('../lib/contracts/job-contract.js').JobStageInput | null | undefined} job */
-export const jobCode = (job) => (typeof job?.stageCode === 'string' && job.stageCode) || stageCodeOf(job);
+export { jobCode };
 const draftOf = (job, drafts = []) => (job?.draftId && drafts.find((draft) => draft.id === job.draftId)) || null;
 const ownProse = (job) => job?.type === JOB_TYPES.DRAFT_PUBLISH || job?.type === JOB_TYPES.DRAFT_REPAIR;
 /* What became of a finished run's draft, once the library's decks are known (`decks` is the library's; a caller that does not pass them claims nothing). 'waiting': still in the drafts. 'published': a deck took its id, or the deck it was merged into as its next part exists (the request records mergeTargetId). 'gone': neither, e.g. it was discarded. */
