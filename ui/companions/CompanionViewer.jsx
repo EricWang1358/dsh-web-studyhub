@@ -613,7 +613,7 @@ export default function CompanionViewer({ modal, onClose, inlinePractice = null 
   const nativeFileActions = !isPreview && typeof host?.openCompanionFile === 'function';
   const revealPath = state.htmlFile || state.file;
   const copyPath = useCopyFeedback(() => (nativeFileActions ? revealPath : state.file) || '');
-  const openFileOnDesktop = async (path, reveal) => {
+  const openFile = async (path, reveal) => {
     try {
       await host.openCompanionFile(path, { reveal });
     } catch {
@@ -621,7 +621,7 @@ export default function CompanionViewer({ modal, onClose, inlinePractice = null 
     }
   };
   const openExternal = nativeFileActions && state.htmlFile
-    ? () => openFileOnDesktop(state.htmlFile, false)
+    ? () => openFile(state.htmlFile, false)
     : (typeof host?.openFile === 'function' && state.file ? () => host.openFile(state.file) : null);
   const handleExportHtml = useCallback(() => {
     if (!state?.html || typeof document === 'undefined' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') return;
@@ -690,7 +690,7 @@ export default function CompanionViewer({ modal, onClose, inlinePractice = null 
       id: 'reveal-file',
       icon: 'external',
       label: ui('打开文件位置'),
-      run: () => openFileOnDesktop(revealPath, true),
+      run: () => openFile(revealPath, true),
     }] : []),
   ];
 
