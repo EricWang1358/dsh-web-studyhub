@@ -99,9 +99,8 @@ if ($env:GITHUB_ACTIONS -cne 'true' -or $env:RUNNER_ENVIRONMENT -cne 'github-hos
   throw 'Normal MSI operations require a manually dispatched GitHub-hosted x64 Windows job in the repository'
 }
 $runnerTemp = (Get-Item -LiteralPath $env:RUNNER_TEMP).FullName
-$root = (New-Item -ItemType Directory -Path (Join-Path $runnerTemp ('studyhub-desktop-install-' + [guid]::NewGuid()))).FullName
+$root = (New-Item -ItemType Directory -Path (Join-Path $runnerTemp 'studyhub-desktop-install')).FullName
 if (-not $root.StartsWith($runnerTemp.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) { throw 'Invalid runner scratch path' }
-Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "receipts=$root"
 $profile = Join-Path $root 'profile'
 $proof = Join-Path $root 'storage.json'
 $stages = Join-Path $root 'stages.jsonl'
@@ -110,20 +109,49 @@ $msiexec = Join-Path $env:WINDIR 'System32/msiexec.exe'
 
 function Write-Stage($Name, $Value) {
   [ordered]@{ stage = $Name; value = $Value } | ConvertTo-Json -Compress -Depth 6 | Add-Content -LiteralPath $stages
-}
-function Get-GhJson([string[]]$Arguments) {
-  $value = & gh @Arguments
-  if ($LASTEXITCODE -ne 0) { throw "GitHub metadata request failed: $($Arguments -join ' ')" }
-  return ($value | ConvertFrom-Json)
+  Write-Host "MSI storage check: $Name"
 }
 
-$run = Get-GhJson @('api', "repos/$repository/actions/runs/$CandidateRun")
+function Invoke-ProbeProcess([string]$Application, [string]$Label, [int]$TimeoutSeconds, [string[]]$Arguments) {
+  Write-Stage "$Label-started" @{ timeoutSeconds = $TimeoutSeconds }
+  $command = Get-Command $Application -CommandType Application | Select-Object -First 1
+  $start = [Diagnostics.ProcessStartInfo]::new($command.Source)
+  $start.UseShellExecute = $false
+  $start.RedirectStandardOutput = $true
+  foreach ($argument in $Arguments) { $start.ArgumentList.Add($argument) }
+  $timeoutMilliseconds = $TimeoutSeconds * 1000
+  $clock = [Diagnostics.Stopwatch]::StartNew()
+  $process = [Diagnostics.Process]::Start($start)
+  try {
+    $output = $process.StandardOutput.ReadToEndAsync()
+    $phase = 'process exit'
+    $completed = $process.WaitForExit([int][Math]::Max(0, $timeoutMilliseconds - $clock.ElapsedMilliseconds))
+    if ($completed) {
+      $phase = 'stdout close'
+      $completed = $output.Wait([int][Math]::Max(0, $timeoutMilliseconds - $clock.ElapsedMilliseconds))
+    }
+    if (-not $completed) {
+      if (-not $process.HasExited) {
+        try { $process.Kill($true) }
+        catch [InvalidOperationException] { if (-not $process.HasExited) { throw } }
+      }
+      $exitConfirmed = $process.WaitForExit(5000)
+      Write-Stage "$Label-timed-out" @{ phase = $phase; exitConfirmed = $exitConfirmed }
+      throw "$Label timed out after $TimeoutSeconds seconds waiting for $phase"
+    }
+    Write-Stage "$Label-finished" @{ exit = $process.ExitCode }
+    if ($process.ExitCode -ne 0) { throw "$Label failed with exit code $($process.ExitCode)" }
+    return $output.GetAwaiter().GetResult()
+  } finally { $process.Dispose() }
+}
+
+$run = Invoke-ProbeProcess 'gh' 'candidate-run-metadata' 45 @('api', "repos/$repository/actions/runs/$CandidateRun") | ConvertFrom-Json
 if ($run.path -ne '.github/workflows/release-desktop.yml' -or $run.repository.full_name -ne $repository -or
     $run.head_repository.full_name -ne $repository -or $run.head_sha -ne $CandidateHead -or
     $run.event -ne 'workflow_dispatch' -or $run.conclusion -ne 'success') {
   throw 'Candidate must be a successful same-repository manual Desktop installer build at the pinned commit'
 }
-$jobs = Get-GhJson @('api', "repos/$repository/actions/runs/$CandidateRun/jobs?per_page=100")
+$jobs = Invoke-ProbeProcess 'gh' 'candidate-job-metadata' 45 @('api', "repos/$repository/actions/runs/$CandidateRun/jobs?per_page=100") | ConvertFrom-Json
 $build = @($jobs.jobs | Where-Object { $_.name -eq 'build windows installers & portable zip' -and $_.conclusion -eq 'success' })
 $release = @($jobs.jobs | Where-Object { $_.name -eq 'attach desktop assets to the release' })
 $publishSteps = @($release.steps | Where-Object { $_.name -in @(
@@ -133,7 +161,7 @@ if ($build.Count -ne 1 -or $release.Count -ne 1 -or $publishSteps.Count -ne 2 -o
     @($publishSteps | Where-Object { $_.conclusion -ne 'skipped' }).Count -ne 0) {
   throw 'Candidate must have one successful installer build and both release mutation steps skipped'
 }
-$artifacts = Get-GhJson @('api', "repos/$repository/actions/runs/$CandidateRun/artifacts")
+$artifacts = Invoke-ProbeProcess 'gh' 'candidate-artifact-metadata' 45 @('api', "repos/$repository/actions/runs/$CandidateRun/artifacts") | ConvertFrom-Json
 $artifact = @($artifacts.artifacts | Where-Object { $_.name -eq 'studyhub-desktop-win-x64-installers' })
 if ($artifact.Count -ne 1 -or $artifact[0].expired -or $artifact[0].digest -notmatch '^sha256:[0-9a-f]{64}$') {
   throw 'Expected one unexpired Desktop installer artifact with a published digest'
@@ -141,10 +169,9 @@ if ($artifact.Count -ne 1 -or $artifact[0].expired -or $artifact[0].digest -notm
 Write-Stage 'candidate-artifact' @{ run = $CandidateRun; job = $build[0].id; commit = $CandidateHead; id = $artifact[0].id; digest = $artifact[0].digest; msiSha256 = $CandidateSha256 }
 $candidateDir = Join-Path $root 'candidate'
 $previousDir = Join-Path $root 'previous'
-& gh run download $CandidateRun --repo $repository --name $artifact[0].name --dir $candidateDir
-if ($LASTEXITCODE -ne 0) { throw 'Candidate artifact download failed' }
-& gh release download $previousTag --repo $repository --pattern $previousName --pattern $previousSums --dir $previousDir
-if ($LASTEXITCODE -ne 0) { throw 'Pinned v5.6.1 download failed' }
+$null = Invoke-ProbeProcess 'gh' 'candidate-artifact-download' 240 @('run', 'download', $CandidateRun, '--repo', $repository, '--name', $artifact[0].name, '--dir', $candidateDir)
+$null = Invoke-ProbeProcess 'gh' 'previous-release-download' 240 @('release', 'download', $previousTag, '--repo', $repository, '--pattern', $previousName, '--pattern', $previousSums, '--dir', $previousDir)
+Write-Stage 'validate-package-identities-started' @{}
 $msis = @(Get-ChildItem -LiteralPath $candidateDir -File -Filter 'StudyHub-Desktop-*-win-x64.msi')
 $checksums = @(Get-ChildItem -LiteralPath $candidateDir -File -Filter 'SHA256SUMS-Desktop-*.txt')
 if ($msis.Count -ne 1 -or $checksums.Count -ne 1) { throw 'Expected one candidate MSI and one Desktop checksum manifest' }
@@ -188,6 +215,7 @@ function Get-RegisteredApplication($Package) {
 }
 function Invoke-Msi($Action, $Target, $Label) {
   $log = Join-Path $root ($Label + '.msi.log')
+  Write-Stage "$Label-started" @{ log = [IO.Path]::GetFileName($log) }
   $process = Start-Process -FilePath $msiexec -ArgumentList @($Action, ('"{0}"' -f $Target), '/qn', '/norestart', '/l*v', ('"{0}"' -f $log)) -PassThru -WindowStyle Hidden
   try {
     if (-not $process.WaitForExit(120000)) {
@@ -199,10 +227,13 @@ function Invoke-Msi($Action, $Target, $Label) {
   } finally { $process.Dispose() }
 }
 function Test-PackagedStorage($Mode, $Executable) {
-  & node (Join-Path $PSScriptRoot 'desktop-storage-install.mjs') $Mode $Executable $profile $proof
-  if ($LASTEXITCODE -ne 0) { throw "The registered packaged runtime failed the scratch JSON $Mode check" }
+  $receipt = Invoke-ProbeProcess 'node' "packaged-storage-$Mode" 180 @(
+    (Join-Path $PSScriptRoot 'desktop-storage-install.mjs'), $Mode, $Executable, $profile, $proof
+  )
+  Write-Host $receipt.Trim()
 }
 
+Write-Stage 'check-clean-registration-started' @{}
 if (@(Get-FamilyProducts).Count -ne 0 -or (Test-Path -LiteralPath (Split-Path -Parent $expectedExe))) {
   throw 'Refusing to run on a machine with an existing StudyHub registration or product directory'
 }
@@ -223,6 +254,7 @@ try {
   Write-Stage 'failed' @{ error = $_.Exception.Message; registeredProducts = @(Get-FamilyProducts) }
   throw
 } finally {
+  Write-Stage 'cleanup-started' @{}
   foreach ($code in @(Get-FamilyProducts)) {
     if ($code -notin @($current.ProductCode, $previous.ProductCode)) { throw "Unexpected related product $code; leaving it untouched" }
     Invoke-Msi '/x' $code ('uninstall-' + $code.Trim('{}'))

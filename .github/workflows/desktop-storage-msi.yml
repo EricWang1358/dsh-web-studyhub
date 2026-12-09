@@ -36,10 +36,11 @@ jobs:
         with:
           node-version: 22
       - name: Check MSI registration and JSON across release switches
-        id: probe
         shell: pwsh
+        timeout-minutes: 30
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_PROMPT_DISABLED: '1'
           CANDIDATE_RUN: ${{ inputs.candidate_run }}
           CANDIDATE_HEAD: ${{ inputs.candidate_head }}
           CANDIDATE_MSI_SHA256: ${{ inputs.candidate_msi_sha256 }}
@@ -49,12 +50,12 @@ jobs:
             -CandidateHead $env:CANDIDATE_HEAD `
             -CandidateSha256 $env:CANDIDATE_MSI_SHA256
       - name: Save only installer and storage receipts
-        if: always() && steps.probe.outputs.receipts != ''
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: desktop-msi-storage-receipts
           path: |
-            ${{ steps.probe.outputs.receipts }}/*.msi.log
-            ${{ steps.probe.outputs.receipts }}/*.jsonl
-            ${{ steps.probe.outputs.receipts }}/*.json
+            ${{ runner.temp }}/studyhub-desktop-install/*.msi.log
+            ${{ runner.temp }}/studyhub-desktop-install/*.jsonl
+            ${{ runner.temp }}/studyhub-desktop-install/*.json
           if-no-files-found: warn
