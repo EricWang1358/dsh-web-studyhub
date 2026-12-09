@@ -37,6 +37,7 @@ lib/contracts/materials/document-groups.js | The browser uses the host document 
 lib/contracts/materials/linked-card-projection.js | Reader and review share linked-card identities and mastery summaries.
 lib/contracts/materials/organization.js | Sources browses folder structures and prepares typed pin requests through this contract.
 lib/contracts/materials/source-course.js | Browser pickers resolve source course membership through this contract.
+lib/contracts/model-options.js | Settings, generation tasks and diagnostics share the model key format and display the effort levels reported by the host.
 lib/contracts/page-footnotes-contract.js | The document reader uses typed converted-footnote text slices through its own lazy contract.
 lib/contracts/question-presentation.js | Browser question kinds, cloze markers and answer assistance follow the host's definitions.
 lib/contracts/reader-passage-contract.js | The document reader locates stored quotes and shares passage identity with selection jobs and bilingual rendering.
@@ -57,7 +58,6 @@ lib/inbox-kinds.js | The inbox recognizes the same durable notification kinds th
 lib/jev-messages.js | The Jev controls display messages from the same flow used by the optional adapter.
 lib/jev-providers.js | The Jev controls use the provider aliases understood by the optional adapter.
 lib/job-contract.js | Task actions and summaries consume the job projection used by host compatibility readers.
-lib/job-model.js | Task controls and Generation Settings use the host's configured model IDs.
 lib/job-timing.js | Task usage shows time to first token and output speed with the shared timing projection.
 lib/large-documents.js | Source and indexing views share the thresholds for long imported documents.
 lib/learner.js | Coach settings display the available learner preference vocabulary.
@@ -68,7 +68,6 @@ lib/live-local-install-text.js | The local live-transcription setup shows instal
 lib/live-loopback-install-text.js | Live loopback setup presents the same installation messages as the host.
 lib/math-scan.js | The UI renders the same formula boundaries recognized in stored text.
 lib/mineru-install-text.js | Conversion setup presents recovery and installation messages from the local importer.
-lib/model-effort.js | Effort controls prepare provider and effort options accepted by the host.
 lib/model-text.js | Study text renders the same sanitized presentation of model content as the backend.
 lib/question-voice.js | The review and prompt controls use the same question-to-voice fields.
 lib/recommend-text.js | Wrong Book shows the same recommendation text interpreted by study logic.
