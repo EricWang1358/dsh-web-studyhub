@@ -1,4 +1,4 @@
-import { PLAIN_HELP_REQUEST } from "../lib/assist-contract.js";
+import { PLAIN_HELP_REQUEST } from "../lib/contracts/question-presentation.js";
 import { localizeAppMessage } from '../lib/application-messages.js';
 
 export async function submitAssist(call, request) {
