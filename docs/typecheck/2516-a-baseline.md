@@ -246,4 +246,16 @@ The strict Program contains 22 repository JavaScript files, up from 21. The doma
 
 The focused suite covers draft editing and publication, fixed option order, multiline and legacy cloze, cached translation, citation grounding, rubrics and host review. A side-by-side comparison with the parent produced identical results for 421 combinations of deck validation, grading, public projection and stored option order. The uncached host build kept six workspace dependency waves and the domain plugins ran in an isolated runtime-only package tree.
 
-B remains partial. `lib/store.js`, course-record resolution and the wider jobs and generation graphs remain outside strict core. Stage 2 covers the UI contract and allow-list work.
+### Store manifest and collection metadata
+
+From `c661ac106`, the strict core checks the actual `lib/runtime/store-manifest.js` module. Store uses it to recognize sharded files, check the state header before migration, resolve persisted and registered collection definitions, and enumerate shard references during load and recovery. The original Store and restore exports remain available. Manifest headers accept the legacy layouts, and the recognized fields coexist with arbitrary persisted extension fields.
+
+The strict Program grows from 22 to 23 repository JavaScript files. A separate strict trial with `lib/store.js` as its sole root reaches 83 repository JavaScript files and reports 2,458 diagnostics, down from 2,520 across 82 files. The entry file itself goes from 164 to 112 diagnostics. The new manifest module has none. The remaining diagnostics include the atomic writer callback options, single-flight load and cache state, transaction hints and broad course and runtime dependencies. The full Store root remains outside the green gate.
+
+    npm run typecheck:core
+    node node_modules/typescript/bin/tsc -p tsconfig.strict-core.json --listFilesOnly
+    node node_modules/typescript/bin/tsc --allowJs --checkJs --strict --noEmit --target ES2022 --lib ES2024,DOM,DOM.Iterable --module NodeNext --moduleResolution NodeNext --types node --skipLibCheck --forceConsistentCasingInFileNames --pretty false lib/store.js
+
+The Store regressions cover old JSON, unknown fields, absent plugins, partially damaged shard tables, atomic commits, recovery, competing writers and real writer termination. In a comparison with the parent, 72 header and read/write cases matched, including the serialized manifests. The strict compiler rejects a string version, string chunk size and numeric shard names injected into the actual metadata functions. The lock and on-disk transaction protocol are unchanged. The uncached host still loads the workspace in six dependency waves.
+
+B remains partial. Course-record resolution and the wider Store, jobs and generation graphs remain outside strict core. Stage 2 covers the UI contract and allow-list work.
