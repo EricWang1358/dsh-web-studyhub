@@ -50,6 +50,25 @@ The 2026-11-26 run used Windows 11 x86-64, Ryzen 9 7945HX, Oracle JDK 21.0.4 and
 
 At 10,000 passages BM25 and hybrid each recovered 3 of 12 designated entries. Hybrid placed all three first. The 21.39-second first query includes reconstructing the course's HNSW graph from its SQLite vectors. The measurements describe repository passages and these twelve questions.
 
+## Reproduce the candidate-depth ablation
+
+Use a checkout with Git commit `f59f0a396877013bb75063f2ed69a6cf510f705b` available locally, Node 22+ to prepare the pinned model artifacts if needed, Maven 3.9.16, and JDK 21. From `packages/studyhub-spring`:
+
+```sh
+node studyhub-retrieval/fetch-model.mjs studyhub-retrieval/target/model
+mvn -o -B -ntp -pl studyhub-retrieval -Dtest=CandidatePoolBenchmarkTest "-Dstudyhub.candidate-benchmark=true" "-Dstudyhub.candidate-output=target/candidate-v1.csv" test
+```
+
+The Maven offline flag assumes dependencies are cached. A pre-fetched model directory can be supplied with `"-Dstudyhub.model-dir=<absolute path>"`. The benchmark uses [pinned model artifacts](src/main/resources/io/studyhub/retrieval/model.properties) and runs local ONNX CPU inference in the test JVM. The optional CSV output path is relative to the retrieval module. Results from the initial Windows run are in the [Spring benchmark report](../README.md#2519-候选池对照).
+
+Fixture v1 combines 9,800 background passages with 200 judged passages in one course. Background lines come from the pinned project snapshot's `changes`, `docs`, `references` and `skills` paths. They are deduplicated after trimming and truncation to 500 code points. The benchmark reads UTF-8 Markdown in path order and keeps lines at least 48 UTF-16 code units long before truncation. The 1,000-entry corpus is a prefix of the 10,000-entry corpus and both contain every judged passage. The background stays in the MIT-licensed source repository and is reproduced from its pinned snapshot.
+
+The [original fixture](src/test/resources/io/studyhub/retrieval/candidate-topics.tsv) is MIT-licensed. Its 20 engineering topics each supply ten query variants and ten judged topical passages. The split is 80 English, 80 Chinese and 40 mixed queries. There are 2,000 positive query–passage pairs over 200 distinct passages. All ten labeled passages for a topic count for each query on that topic. Background passages are unjudged, so topically relevant background can occupy a result slot without adding to Recall@10. Variants share wording and topical labels within a topic. This controlled fixture measures the shortlist and ranking on these labeled engineering scenarios.
+
+Each query has ten positive labels and ten available output slots, so the theoretical maximum is `sum(min(10, positive labels per query)) / 2,000 = 1.0`. The benchmark counts lexical and vector candidates independently, their union, and final Recall@10. The baseline takes ten candidates per lane. The experiment takes `max(60, 6 × limit)` per lane, which is 60 at limit 10. Each uses the same scope, graph, RRF constant and final output size. The CSV also records recovered and lost positive pairs, positive pairs still missing, and positive pairs present in the widened pool but excluded from the final ten.
+
+For each size, the benchmark measures the baseline's first search after the scope graph becomes stale, warms both variants through all 200 queries, and then alternates variant order by query. Warm p95 uses 200 timings per variant. A timed call includes encoding, search, fusion and fetching the returned text. A separate call captures candidate membership. JFR samples the JVM working set after the paired query block. First search and working set are shared-graph process measurements. Both include JVM and native inference resources as applicable. They support reporting the absolute thresholds, while estimating a candidate-depth memory delta would require isolated processes.
+
 ## Implementation receipt
 
 WP-S4 reads the existing Node isolation cases in `tests/retrieval-library-isolation.test.mjs`. Documents belong to a library, course and source together. The search index is derived data. Reindexing and deletion target an exact key, and the source library remains the owner of each page. Tests exercise colliding IDs and text across both scope coordinates (C18/C20/C22/C51/C58).

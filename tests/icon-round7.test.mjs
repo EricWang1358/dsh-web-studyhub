@@ -143,13 +143,13 @@ test('5: a control that steps through the same content (下一题, 下一个知�
   assert.equal(goOnProblems('<Button icon="arrow-left" onClick={() => onPage(page - 1)}>{ui("上一页")}</Button>').length, 0);
   assert.ok(!LEAVES_WITHOUT_ARROW.some((entry) => entry.file === 'ui/book/BookStep.jsx'), 'the book\'s pager is not an exception any more');
   const { byFile, helpers } = await all();
-  for (const [file, label] of [['ui/book/BookStep.jsx', /^下一个知识点$/], ['ui/WrongBook.jsx', /^下一页$/], ['ui/Exam.jsx', /^下一题$/], ['ui/ReviewToolbar.jsx', /^下一题$/],
+  for (const [file, label] of [['ui/book/BookStep.jsx', /^下一个知识点$/], ['ui/wrongbook/WrongBookView.jsx', /^下一页$/], ['ui/Exam.jsx', /^下一题$/], ['ui/ReviewToolbar.jsx', /^下一题$/],
     ['ui/companions/CompanionViewer.jsx', /^跳至第 \{0\} 页$/]]) {
     const found = buttonsOf(byFile.get(file), label, helpers);
     assert.ok(found.length, `${file}: ${label}`);
     for (const { open } of found) assert.match(open, ARROW_END, `${file}: ${label}`);
   }
-  for (const [file, label] of [['ui/book/BookStep.jsx', /^上一个知识点$/], ['ui/WrongBook.jsx', /^上一页$/], ['ui/Exam.jsx', /^上一题$/], ['ui/ReviewToolbar.jsx', /^上一题$/]]) {
+  for (const [file, label] of [['ui/book/BookStep.jsx', /^上一个知识点$/], ['ui/wrongbook/WrongBookView.jsx', /^上一页$/], ['ui/Exam.jsx', /^上一题$/], ['ui/ReviewToolbar.jsx', /^上一题$/]]) {
     for (const { open } of buttonsOf(byFile.get(file), label, helpers)) assert.match(open, /\sicon="arrow-left"/, `${file}: ${label}`);
   }
   assert.match(await read('ui/DESIGN.md'), /pager[^.]*下一个知识点/);

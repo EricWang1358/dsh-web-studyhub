@@ -51,6 +51,21 @@ test('mistakes page: the distribution bar says the same words it draws, and a se
     await until(async () => (await page.locator('.wb-dist-seg').count()) === 1, 'the list to narrow to one deck');
     assert.match(await page.locator('.wb-filter-result').innerText(), /显示 24 \/ 共 48 题/);
     assert.equal(await page.locator('.wb-group-toggle').first().getAttribute('aria-expanded'), 'true', 'the narrowed group is open');
+
+    const rowToggles = page.locator('.wb-rows .wb-row-toggle');
+    const focused = (toggle) => toggle.evaluate((element) => element === element.ownerDocument.activeElement);
+    await rowToggles.first().focus();
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await focused(rowToggles.nth(1)), true, 'ArrowDown moves focus to the next mistake');
+    await page.keyboard.press('End');
+    assert.equal(await focused(rowToggles.last()), true, 'End reaches the last rendered mistake');
+    await page.keyboard.press('Home');
+    assert.equal(await focused(rowToggles.first()), true, 'Home returns to the first mistake');
+    await page.keyboard.press('Enter');
+    assert.equal(await rowToggles.first().getAttribute('aria-expanded'), 'true', 'Enter opens details');
+    await rowToggles.first().focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await rowToggles.first().getAttribute('aria-expanded'), 'false', 'Enter closes details');
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();
