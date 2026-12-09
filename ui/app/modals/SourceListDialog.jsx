@@ -1,7 +1,7 @@
 import React from 'react';
 import { ui } from '../../i18n.js';
 import { Button, Dialog } from '../../components/index.js';
-import { groupSourcesByDocument } from '../../../lib/source-groups.js';
+import { groupSourcesByDocument } from '../../../lib/contracts/materials/document-groups.js';
 
 /** 学习资料: the materials a practice round draws on (or the ones a letter points at); choosing one opens it in the reader. */
 export default function SourceListDialog({ modal, run, data, onClose, onOpenSource }) {

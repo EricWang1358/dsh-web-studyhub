@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useUsageEstimate } from '../TokenUsage.jsx';
 import { courseNamesOf } from '../PageScope.jsx';
-import { courseForSources } from '../../lib/source-courses.js';
+import { courseForSources } from '../../lib/contracts/materials/source-course.js';
 import { estimateMinutes, estimateRequestOf, kindsLabel, kindsOfForm, selectionStats, summaryLine } from '../generate-form.js';
 import { generateAdvice } from '../large-document-advice.js';
 import { referenceSelection } from '../reference-questions.js';

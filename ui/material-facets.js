@@ -1,5 +1,5 @@
 import { ui, uiFormat } from './i18n.js';
-import { folderOfItem, readMaterialFolders } from '../lib/contexts/materials/material-folders.js';
+import { folderOfItem, readMaterialFolders } from '../lib/contracts/materials/organization.js';
 import { flattenOptions } from './components/option-list.js';
 
 const JSON_CARD_SOURCE = 'json-card-self-reference';

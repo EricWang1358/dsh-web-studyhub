@@ -1,6 +1,6 @@
 // @ts-check
 /* Situation-aware learning-chain recipes for 找功能 (#1143): pure 0-token mapping from current library state onto real Finder entries. */
-import { countDocuments } from '../../lib/source-groups.js';
+import { countDocuments } from '../../lib/contracts/materials/document-groups.js';
 
 export const CHAIN_RECIPE_SPECS = Object.freeze([
   Object.freeze({

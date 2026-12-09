@@ -1,8 +1,8 @@
 import { displayTitle } from '../../lib/document-title.js';
 import { suggestRoles } from '../../lib/exam-prep-roles.js';
 import { resolveExamPrepSettings } from '../../lib/exam-prep-settings.js';
-import { courseForSources, sourceMatchesCourse } from '../../lib/source-courses.js';
-import { groupSourcesByDocument, sourceItemKey } from '../../lib/source-groups.js';
+import { groupSourcesByDocument, sourceItemKey } from '../../lib/contracts/materials/document-groups.js';
+import { courseForSources, sourceMatchesCourse } from '../../lib/contracts/materials/source-course.js';
 import { isoDay } from '../format.js';
 import { defaultTitleWords } from './form-words.js';
 import { ROLES } from './input-roles.js';

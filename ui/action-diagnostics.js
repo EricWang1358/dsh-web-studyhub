@@ -1,4 +1,5 @@
-import { AGY_INVALID_MODEL_SELECTION, modelFailureDiagnostic } from '../lib/model-retry.js';
+// @ts-check
+import { AGY_INVALID_MODEL_SELECTION, modelFailureDiagnostic } from '../lib/contracts/failure-contract.js';
 
 const ACTION_OPERATIONS = ['tutor', 'model-connection', 'model-discovery'];
 const ACTION_PROVIDERS = ['agy', 'codex', 'openai'];
@@ -16,7 +17,12 @@ const listed = (choices, value) => (choices.includes(value) ? value : '');
 export const safeDiagnosticVersion = value => (typeof value === 'string' && SAFE_VERSION.test(value) ? value : '');
 export const diagnosticPlatform = navigator => listed(PLATFORMS, navigator?.userAgentData?.platform) || LEGACY_PLATFORMS.get(navigator?.platform);
 
-/** Build the handoff from approved facts. Provider text can contain paths, keys, URLs or questions. */
+/**
+ * Build the handoff from approved facts. Provider text can contain paths, keys, URLs or questions.
+ * @param {unknown} error
+ * @param {{operation?: string, provider?: string, status?: string, cliVersion?: string, modelCatalog?: string}} [context]
+ * @param {{language?: string, platform?: string, summary?: string, effort?: string}} [options]
+ */
 export function actionDiagnosticText(error, context, { language, platform, summary, effort } = {}) {
   const { operation, provider, status, cliVersion, modelCatalog } = context ?? {};
   const english = language === 'en';

@@ -54,7 +54,7 @@ import { buildFeedbackAnnouncement, useQuestionRunA11y } from "./usePinQuestion.
 import { formatGap } from "../format.js";
 import { roundAt, roundWords } from "./round-words.js";
 import { fixedOptionsOf } from "../../lib/card-kinds.js";
-import { AGY_INVALID_MODEL_SELECTION } from "../../lib/model-retry.js";
+import { AGY_INVALID_MODEL_SELECTION } from "../../lib/contracts/failure-contract.js";
 import { deferUnstudiedPagesPlan, runDeferUnstudiedPages } from "../document-preview/practice/open-reader-pages.js";
 import RoundPending from "./RoundPending.jsx";
 import { RoundEndConfirm, useRoundSteps } from "./RoundSteps.jsx";
