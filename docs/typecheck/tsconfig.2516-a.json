@@ -3,6 +3,7 @@
   "compilerOptions": {
     "strict": true,
     "checkJs": true,
+    "types": ["node"],
     "noEmit": true
   },
   "include": [
