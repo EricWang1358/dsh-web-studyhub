@@ -157,6 +157,7 @@ export class AsyncLocalStorage {
   }
 }
 export const appendFile = unavailableAsync, mkdir = unavailableAsync, rm = unavailableAsync, writeFile = unavailableAsync;
+export const generationTraceFactory = () => undefined;
 export const rename = unavailableAsync, copyFile = unavailableAsync, mkdtemp = unavailableAsync;
 export const MAX_PDF_BYTES = 8 * 1024 * 1024, MAX_REQUEST_BYTES = 12 * 1024 * 1024;
 export const join = (...parts) => parts.join('/');

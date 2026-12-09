@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHmac } from 'node:crypto';
 import { lstat, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { readPipelineTraces } from '../lib/runtime/pipeline-tracer-store.js';
@@ -75,6 +76,9 @@ test('one managed supplement writes related typed spans for exactly what went th
   assert.equal(publish.costCoverageIncomplete, undefined);
   assert.ok(telemetryReport(read, PRICES).cost.usdPerApprovedCard > 0);
   assert.equal(publish.parentId, publish.attemptId);
+  const key = Buffer.from(await readFile(join(root, 'telemetry', 'course-key'), 'utf8'), 'hex');
+  assert.equal(key.length, 32);
+  assert.equal(publish.courseKey, createHmac('sha256', key).update(SOURCE.course).digest('hex').slice(0, 32));
   assert.equal(spans.find(span => span.stage === 'plan').jsonRepairTier, 1);
   assert.equal(spans.find(span => span.stage === 'blueprint').jsonRepairTier, 0);
   assert.ok(spans.some(span => span.stage === 'review' && span.blockerCount === 1));
