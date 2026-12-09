@@ -3,7 +3,7 @@ import { ui } from '../../i18n.js';
 import { Dialog } from '../../components/index.js';
 import { DocumentViewer } from '../../workspace-views.jsx';
 import QuestionStrip from '../../review/QuestionStrip.jsx';
-import { sourceItemKey } from '../../../lib/source-groups.js';
+import { sourceItemKey } from '../../../lib/contexts/materials/document-groups.js';
 import { useApp } from '../app-context.js';
 import { useSourceReader } from './source-reader.jsx';
 

@@ -1,4 +1,4 @@
-import { groupSourcesByDocument } from '../../lib/source-groups.js';
+import { groupSourcesByDocument } from '../../lib/contexts/materials/document-groups.js';
 import { displayTitle } from '../../lib/document-title.js';
 import { contractOf } from './task-model.js';
 

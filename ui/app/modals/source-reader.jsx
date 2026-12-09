@@ -3,7 +3,7 @@ import { errorMessage, getUiLanguage, ui, uiFormat } from '../../i18n.js';
 import { useToast } from '../../components/index.js';
 import { relatedTaskItems } from '../../DailyPlan.jsx';
 import { ReaderHeading } from '../../document-preview/RenameTitle.jsx';
-import { documentSourceIds } from '../../../lib/source-groups.js';
+import { documentSourceIds } from '../../../lib/contexts/materials/document-groups.js';
 import { draftToOpen } from '../../document-preview/practice/practice-range.js';
 import { formatQuoteForNote, questionNoteCourse, questionNoteRef, questionNoteTitle } from '../../review/question-note.js';
 import { hasContext, pageAvailable } from '../../capabilities.js';

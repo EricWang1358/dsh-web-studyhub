@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom';
 import { ui, uiFormat } from '../i18n.js';
 import { MAIN_LIMIT, PAGES, sectionLabelOf } from '../pages.js';
 import { pageAvailable } from '../capabilities.js';
-import { countDocuments } from '../../lib/source-groups.js';
+import { countDocuments } from '../../lib/contexts/materials/document-groups.js';
 import { NavItem, ResumeNavItem, CoachNavItem, NavGroup, NavFold, resumeProgress } from '../SideNav.jsx';
 import { NAV_DEFAULTS, NAV_GROUPS, NAV_MORE_KEY, availableNavOrder, groupOf, moreIsOpen, useNavOrder } from '../nav-order.js';
 import { useReorderHint } from '../nav-reorder-hint.js';

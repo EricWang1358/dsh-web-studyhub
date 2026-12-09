@@ -12,6 +12,11 @@ import { StudyService } from '../lib/service.js';
 import { LATEST_VERSION, normalizeState } from '../lib/store.js';
 import { writesFor } from '../lib/runtime/domain-contracts.js';
 import { groupSourcesByDocument } from '../lib/source-groups.js';
+import { groupSourcesByDocument as browseDocuments } from '../lib/contexts/materials/document-groups.js';
+import { sourceMatchesCourse as browseCourse } from '../lib/contexts/materials/source-course-view.js';
+import { readMaterialFolders as browseFolders, pinnedKeys as browsePins } from '../lib/contexts/materials/material-organization.js';
+import { sourceMatchesCourse } from '../lib/source-courses.js';
+import { pinnedKeys } from '../lib/material-pins.js';
 import {
   FOLDERS_FIELD,
   MAX_FOLDERS,
@@ -55,6 +60,13 @@ const noop = () => {};
 const han = /[\u3400-\u9fff]/;
 
 /* ---------- 1. Pure grouping & defensive storage helpers ---------- */
+
+test('the material read entries and existing host paths share the same implementation', () => {
+  assert.equal(browseDocuments, groupSourcesByDocument);
+  assert.equal(browseCourse, sourceMatchesCourse);
+  assert.equal(browseFolders, readMaterialFolders);
+  assert.equal(browsePins, pinnedKeys);
+});
 
 test('readMaterialFolders sanitizes malformed settings and caps folder count', () => {
   assert.deepEqual(readMaterialFolders(undefined), { folders: [], items: {} });
