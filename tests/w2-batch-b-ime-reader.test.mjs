@@ -523,13 +523,13 @@ test('W2-12: BookAsk and BookSelectBar guard IME and adapt desktop tooltip copy 
       const desktopBtn = mount(() => h(ex.StudyServicesContext.Provider, { value: { ...baseServices, host: { capabilities: { chat: false } } } },
         h(ex.AskButton, { onAsk: noop })));
       const tipDesktop = desktopBtn.find((n) => n.type === ex.Tooltip || n.props?.content);
-      assert.equal(tipDesktop.props.content, '写进这个知识点，或复制提示词');
+      assert.equal(tipDesktop.props.content, '询问本节、写一段，或复制提示词');
       desktopBtn.unmount();
 
       const chatBtn = mount(() => h(ex.StudyServicesContext.Provider, { value: { ...baseServices, host: { capabilities: { chat: true } } } },
         h(ex.AskButton, { onAsk: noop })));
       const tipChat = chatBtn.find((n) => n.type === ex.Tooltip || n.props?.content);
-      assert.equal(tipChat.props.content, '写进这个知识点，或发给主会话');
+      assert.equal(tipChat.props.content, '询问本节、写一段，或发给主会话');
       chatBtn.unmount();
     }
 

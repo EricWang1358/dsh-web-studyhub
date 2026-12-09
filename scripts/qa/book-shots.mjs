@@ -205,7 +205,7 @@ async function lookAt(browser, running, { kind, width, theme, shots }) {
 }
 
 /** 问 AI (docs/review-book.md "Ask AI"): ask-panel (问 AI at the title open), selection-toolbar (words selected with the keyboard's way: selection.modify),
-    writing-line (弄懂 started: the one line right after the paragraph), landed-folded (the block in that line's place, folded, its short highlight) and
+    writing-line (写一段… submitted: the one line right after the paragraph), landed-folded (the block in that line's place, folded, its short highlight) and
     block-menu (the folded row's ⋯ open), deleted-undo (⋯ › 删除: 「已删除这段 · 撤销」; left deleted, so the book is as it was for the next picture) and
     deleted-faded (that line past its 8 seconds: faded out, its room kept). The task is run by a second service over the same
     library (the fake model); its end is held until the writing line is taken. */
@@ -248,7 +248,10 @@ async function lookAtAi(browser, running, { kind, width, theme, shots }) {
     await page.locator('.book-select[data-placed]').waitFor({ timeout: 30000 });
     await page.mouse.move(width - 10, 890);
     await save('selection-toolbar');
-    await page.locator('.book-select [data-book-select="explain"]').click();
+    await page.locator('.book-select [data-book-select="write"]').click();
+    const compose = page.locator('.book-ask[data-placed]');
+    await compose.locator('textarea').fill('换一种说法');
+    await compose.locator('[data-book-ask="write"]').click();
     await page.locator('[data-ai-line="writing"]').waitFor({ timeout: 30000 });
     await page.mouse.move(width - 10, 890);
     await save('writing-line');

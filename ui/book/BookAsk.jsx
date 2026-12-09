@@ -2,18 +2,15 @@ import React, { createContext, useContext, useEffect, useId, useLayoutEffect, us
 import { ui } from '../i18n.js';
 import { Button, CloseButton, TextArea, Tooltip, isImeComposing, useDismiss } from '../components/index.js';
 import ModelSetupGate from '../ModelSetupGate.jsx';
+import BookExplanation from './BookExplanation.jsx';
 import useRangeAnchor from '../document-preview/translation/useRangeAnchor.js';
 import { askStaysOpen } from './ask-visibility.js';
 import { HandOffButton } from '../hand-off/HandOff.jsx';
 import { hasChatHost } from '../hand-off/use-hand-off.js';
 import { useStudy } from '../study-context.jsx';
 
-/* 「问 AI」 of the review book (docs/review-book.md "Ask AI"): ONE box, two destinations. Opened by 「✦ 问 AI」 at a point's title (about the whole point) or by
-   「写一段…」 of the selection toolbar (about the selected words, shown on top). One tap on a preset fills the box. 「写进这个知识点」 writes with the app's model
-   (about a minute; generation.courseBook.explain: 弄懂 when the box is empty over selected words, else the instruction) and closes the panel at once, a line
-   standing where the answer will go; 「发给主会话」 fills the main chat's input box (never sends; without a chat it copies) through ui/book/send-to-chat.js and the shared unit (ui/hand-off/).
-   Without a model the shared gate stands under 写进这个知识点 only; 发给主会话 still works. Ctrl+Enter writes, Escape closes. The whole book has no form:
-   更多 › 整本书 › 发给主会话 hands it over at once (ui/book/more-actions.js). */
+/* 「问 AI」 anchors reading help and explicit writing to the current point or selection. 「弄懂」 opens a temporary answer;
+   「写一段…」 opens the existing book-writing form. The handoff fills the main chat's input or copies the prompt. */
 
 export const PRESETS = ['讲细点', '加个例子', '润色成大白话', '加过渡', '还漏了哪些小知识点、要不要补进来'];
 
@@ -51,7 +48,7 @@ export function AskButton({ onAsk, heading, expanded, controls }) {
   const isOpen = expanded ?? Boolean(heading && activeAsk && !activeAsk.words && activeAsk.heading === heading);
   const panelId = controls ?? (isOpen ? (activeAsk?.panelId || (heading ? bookAskPanelId(heading) : undefined)) : undefined);
   return (
-    <Tooltip layer content={canChat ? ui('写进这个知识点，或发给主会话') : ui('写进这个知识点，或复制提示词')} anchorClassName="book-ask-tip">
+    <Tooltip layer content={canChat ? ui('询问本节、写一段，或发给主会话') : ui('询问本节、写一段，或复制提示词')} anchorClassName="book-ask-tip">
       <Button variant="quiet" size="sm" icon="sparkle" className="book-ask-open" data-book-ask-open=""
         aria-haspopup="dialog" aria-expanded={isOpen} aria-controls={isOpen ? panelId : undefined}
         aria-label={ui('问 AI')} onClick={event => onAsk(event.currentTarget)}>
@@ -67,11 +64,10 @@ export function AskRow({ children, onAsk, heading, askOpen, askControls }) {
 
 /** scope: 'point' (the title's 问 AI) or 'selection' (words selected); model: modelReadiness; onWrite({ instruction })
     (absent: no 写进这个知识点); onSend({ instruction }) -> a promise. */
-export function AskForm({ scope, model, onWrite, onSend, autoFocus = false }) {
-  const [text, setText] = useState(''), [sending, setSending] = useState(false);
+export function AskForm({ scope, model, onWrite, onSend, autoFocus = false, initialText = '' }) {
+  const [text, setText] = useState(initialText), [sending, setSending] = useState(false);
   const off = !!onWrite && !model?.ready, asked = text.trim();
-  // Over selected words an empty box is 弄懂; about the whole point it needs something to write.
-  const canWrite = !!onWrite && !off && (scope === 'selection' || !!asked);
+  const canWrite = !!onWrite && !off && !!asked;
   const write = () => { if (canWrite) onWrite({ instruction: asked }); };
   const send = async () => { if (sending) return; setSending(true); try { await onSend({ instruction: asked }); } finally { setSending(false); } };
   return (
@@ -81,7 +77,7 @@ export function AskForm({ scope, model, onWrite, onSend, autoFocus = false }) {
           onClick={() => setText(ui(preset))}>{ui(preset)}</Button>)}
       </div>
       <TextArea className="book-ask__input" rows={3} maxLength={600} autoFocus={autoFocus} value={text} onChange={event => setText(event.target.value)}
-        aria-label={ui('你想让 AI 做什么')} placeholder={scope === 'selection' ? ui('想让它怎么讲？留空就是弄懂这几句') : ui('想在这个知识点里加点什么？')}
+        aria-label={ui('你想让 AI 做什么')} placeholder={scope === 'selection' ? ui('想围绕这几句写点什么？') : ui('想在这个知识点里加点什么？')}
         onKeyDown={event => {
           if (isImeComposing(event)) return;
           if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); if (onWrite) write(); else send(); }
@@ -99,7 +95,9 @@ export function AskForm({ scope, model, onWrite, onSend, autoFocus = false }) {
 
 /** target: { heading, words?, anchor (the 问 AI button, or the selection's range: anything with getClientRects) }; host: the page element the panel is placed in;
     scrollerRef: what scrolls the page; model; onWrite({ mode, words?, instruction? }); onSend({ words?, instruction }) -> a promise; onClose(). */
-export default function BookAsk({ target, host, scrollerRef, model, onWrite, onSend, onClose, id }) {
+export default function BookAsk({ target, host, scrollerRef, model, onWrite, onSend, onClose, id, explanation }) {
+  const [writeDraft, setWriteDraft] = useState(null);
+  const reading = !!explanation && target.intent !== 'write' && writeDraft === null;
   const panel = useRef(null), anchor = useRef(target.anchor), openerRef = useRef(null), hostRef = useRef(host), headingRef = useRef(target.heading), closedByOutsideRef = useRef(false);
   const titleId = useId(), fallbackPanelId = useId();
   anchor.current = target.anchor;
@@ -110,7 +108,7 @@ export default function BookAsk({ target, host, scrollerRef, model, onWrite, onS
   const rangeRef = useRef({ getClientRects: () => (anchor.current?.getClientRects ? anchor.current.getClientRects() : []) });
   // Never wider than the page's column (a narrow page has the app's rail beside it); set before it is placed.
   useIsoLayoutEffect(() => { if (panel.current && host) panel.current.style.maxWidth = `${Math.max(240, host.clientWidth - 16)}px`; }, [host]);
-  useRangeAnchor({ elementRef: panel, host, rangeRef, scrollerRef, active: true, trigger: `${target.heading}|${target.words ?? ''}`, placement: 'bottom-end', gap: 6, margin: 8 });
+  const place = useRangeAnchor({ elementRef: panel, host, rangeRef, scrollerRef, active: true, trigger: `${target.heading}|${target.words ?? ''}`, placement: 'bottom-end', gap: 6, margin: 8 });
   const dismissRefs = useMemo(() => (typeof target.anchor?.contains === 'function' ? [panel, target.anchor] : [panel]), [target.anchor]);
   const returnFocusRef = useMemo(() => ({
     get current() {
@@ -125,7 +123,7 @@ export default function BookAsk({ target, host, scrollerRef, model, onWrite, onS
     onClose: reason => {
       if (reason === 'outside') {
         const hasText = !!panel.current?.querySelector('textarea')?.value.trim();
-        if (askStaysOpen({ kind: 'here', hasText, outside: true })) return;
+        if ((reading && explanation.state) || askStaysOpen({ hasText, outside: true })) return;
         closedByOutsideRef.current = true;
       } else {
         closedByOutsideRef.current = false;
@@ -152,17 +150,30 @@ export default function BookAsk({ target, host, scrollerRef, model, onWrite, onS
     const initial = panel.current?.querySelector('textarea') || panel.current;
     if (typeof initial?.focus === 'function') initial.focus({ preventScroll: true });
   }, []);
-  const words = target.words ?? '';
+  const phase = reading ? explanation.state?.phase : null;
+  useIsoLayoutEffect(() => { place(); }, [place, phase, reading]);
+  useEffect(() => {
+    const node = panel.current;
+    if (!node || (!phase && reading)) return;
+    const active = document.activeElement;
+    if (active && active !== document.body && !node.contains(active)) return;
+    const focus = phase === 'ready' && (active === node || active === document.body)
+      ? node.querySelector('.book-explanation__answer') : active === document.body ? node : null;
+    focus?.focus({ preventScroll: true });
+  }, [phase, reading]);
+  const words = target.words ?? '', title = reading && selected ? ui('弄懂') : ui('问 AI');
   return (
-    <div id={panelId} className="book-ask" ref={panel} role="dialog" aria-label={ui('问 AI')} data-book-ask-panel={selected ? 'selection' : 'point'} aria-modal="false" aria-labelledby={titleId} tabIndex={-1}>
+    <div id={panelId} className="book-ask" ref={panel} role="dialog" aria-label={title} data-book-ask-panel={selected ? 'selection' : 'point'} aria-modal="false" aria-labelledby={titleId} tabIndex={-1}>
       <div className="book-ask__head">
-        <p id={titleId} className="book-ask__title">{ui('问 AI')}</p>
+        <p id={titleId} className="book-ask__title">{title}</p>
         <CloseButton size="sm" label={ui('关闭')} onClick={onClose} />
       </div>
       {selected && <p className="book-ask__words">{`「${words.length > 80 ? `${words.slice(0, 79)}…` : words}」`}</p>}
-      <AskForm scope={selected ? 'selection' : 'point'} model={model}
-        onWrite={({ instruction }) => onWrite(selected ? { mode: instruction ? 'write' : 'explain', words, ...(instruction ? { instruction } : {}) } : { mode: 'here', instruction })}
-        onSend={({ instruction }) => onSend({ words, instruction })} />
+      {reading ? <BookExplanation target={target} model={model} explanation={explanation} onSend={onSend} onClose={onClose}
+        onWrite={selected ? undefined : setWriteDraft} />
+        : <AskForm scope={selected ? 'selection' : 'point'} model={model} initialText={writeDraft ?? ''} autoFocus={writeDraft !== null}
+          onWrite={({ instruction }) => onWrite(selected ? { mode: 'write', words, instruction } : { mode: 'here', instruction })}
+          onSend={({ instruction }) => onSend({ words, instruction })} />}
     </div>
   );
 }
