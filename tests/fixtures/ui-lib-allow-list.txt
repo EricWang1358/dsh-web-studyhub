@@ -13,7 +13,6 @@ lib/board-model.js | Dashboard and study-board controls read and edit the same b
 lib/case-study.js | The case workspace renders the shared case and answer model before and after grading.
 lib/chemistry-balance.js | Science Settings loads the local chemistry calculator on demand.
 lib/contexts/audio/live-excerpt-selection.js | Live Class submits excerpts in the same selection format as its host action.
-lib/contexts/generation/paper-selection.js | Course paper rules display the selected sample source using host selection logic.
 lib/contexts/materials/material-practice.js | Sources filters and orders material practice using the host's review urgency rules.
 lib/contexts/materials/unread-visuals.js | The reader and Sources render unread visual markers interpreted by material coverage.
 lib/contexts/notes/note-links.js | Notes resolves the shared links and automatic titles written by the host.
@@ -27,13 +26,13 @@ lib/contracts/book/plan.js | Book plans show the shared weekly range, exam hando
 lib/contracts/course-method-card.js | The card requests the host stage view and falls back to the same progress, readiness and schedule for full state.
 lib/contracts/course-method-contract.js | Course methods and guided practice share stage options and grading with the host.
 lib/contracts/coverage-resume.js | The generation form, draft, materials view and task console share coverage counts, saved round state and whether a draft can continue.
-lib/contracts/exam-prep-contract.js | Exam Prep, Outline and settings share material role suggestions and personal defaults.
+lib/contracts/exam-prep-contract.js | Exam Prep, Outline and settings share material roles, defaults, saved point lists and course sample-paper choices.
 lib/contracts/failure-contract.js | Browser task status and diagnostic copies share the same approved error facts and redaction.
 lib/contracts/generation-contract.js | Generation request, preset and expected coverage settings enter through this browser contract.
 lib/contracts/job-contract.js | The UI reads the job status and stage vocabulary and displays recorded model token and cache usage.
 lib/contracts/markdown-contract.js | The Markdown renderer reads the shared fence and citation syntax through this browser contract.
 lib/contracts/materials/document-file.js | Import, the source picker and document viewer share the host file types, limits and import rejection codes.
-lib/contracts/materials/document-groups.js | The browser uses the host document identities and page grouping through this read contract.
+lib/contracts/materials/document-groups.js | The browser shares document identities and page grouping and excludes generated lists from reader materials.
 lib/contracts/materials/linked-card-projection.js | Reader and review share linked-card identities and mastery summaries.
 lib/contracts/materials/organization.js | Sources browses folder structures and prepares typed pin requests through this contract.
 lib/contracts/materials/source-course.js | Browser pickers resolve source course membership through this contract.
@@ -49,7 +48,6 @@ lib/courses.js | The workspace resolves course identities and exam dates using t
 lib/deck-format.js | The import prompt describes the deck format the host accepts.
 lib/document-title.js | Source picker and reader show stable names for the same imported document.
 lib/draft-fields.js | The draft editor normalizes editable fields consistently with validation and save.
-lib/exam-point-list.js | Exam Prep and practice use the same exam-point list and reader target identities.
 lib/exam-timing.js | Written exam setup and mock paper use the exam clock rules used by the host.
 lib/focus-points.js | Focus intake uses the existing topic matching and cleanup rules.
 lib/generation-path.js | The local path planner stays isolated to keep the Host workspace within six dependency waves.

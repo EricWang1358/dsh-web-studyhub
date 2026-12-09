@@ -1,6 +1,5 @@
-import { groupSourcesByDocument } from '../../../lib/contracts/materials/document-groups.js';
+import { groupSourcesByDocument, isLibraryListSource } from '../../../lib/contracts/materials/document-groups.js';
 import { isJsonCardSource } from '../../../lib/source-provenance.js';
-import { isLibraryListSource } from '../../../lib/exam-point-list.js';
 import { uiFormat } from '../../i18n.js';
 
 /** Whether a source record can be opened in the material reader for page/section practice (excludes JSON-card imports and exam-point lists). */

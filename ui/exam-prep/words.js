@@ -1,4 +1,4 @@
-import { TIER_LABEL } from '../../lib/exam-point-list.js';
+import { TIER_LABEL } from '../../lib/contracts/exam-prep-contract.js';
 import { ui, uiFormat } from '../i18n.js';
 
 /* 备考补习: the sentences of the page. Chinese is the source text and English sits beside it (ui/locales/en.exam-prep.json).
