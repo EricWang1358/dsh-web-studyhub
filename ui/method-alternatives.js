@@ -316,8 +316,9 @@ export function openAlternative(item, { data, course, stage, guidedSession, navi
   }
 }
 
-export function isVerifiableMaterialSource(source) {
-  if (!source || source.archived || source.historical || source.sample || String(source.id || '').startsWith('sample-') || isLibraryListSource(source)) return false;
+export function isVerifiableMaterialSource(source, { includeSample = false } = {}) {
+  if (!source || source.archived || source.historical || isLibraryListSource(source)) return false;
+  if (!includeSample && (source.sample || String(source.id || '').startsWith('sample-'))) return false;
   if (typeof source.text === 'string') return source.text.trim().length > 0;
   return Number(source.chars ?? source.length ?? 1) > 0;
 }

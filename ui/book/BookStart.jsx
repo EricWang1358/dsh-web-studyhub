@@ -8,7 +8,6 @@ import { modelReadiness } from '../generation-status.js';
 import ModelSetupGate from '../ModelSetupGate.jsx';
 import { gateScaleOf } from '../outline/CustomGate.jsx';
 import { bookScalePointsText, bookScaleTokensText, runningText, writingText } from '../outline/words.js';
-import { SAMPLE_SIZE } from '../../lib/contexts/generation/book/constants.js';
 import { BOOK_BUILD_KIND } from '../outline/model.js';
 import { hasBookMaterials } from './first-read.js';
 import { startBookBuild } from './use-book-actions.js';
@@ -20,7 +19,7 @@ function FirstReadConfirm({ course, onClose, onStarted }) {
   useLiveEffect(isLive => {
     call('generation.courseBook.build', { course, sample: 'preview', estimate: true }).then(next => {
       if (!isLive()) return;
-      if (next?.previewKey) setAnswer(next);
+      if (next?.previewKey && Number.isInteger(next.maxPoints) && next.maxPoints > 0) setAnswer(next);
       else setError(ui('暂时无法估算本次用量。'));
     }, failure => { if (isLive()) setError(errorMessage(failure)); });
   }, [call, course, ticket]);
@@ -34,7 +33,7 @@ function FirstReadConfirm({ course, onClose, onStarted }) {
   const noPoints = answer?.scale?.points === 0;
   return (
     <Dialog size="sm" title={ui('生成阅读样例？')} onClose={onClose} busy={busy} data-book-first-read=""
-      description={uiFormat('先生成最多 {0} 个知识点的讲解。其余讲解等你确认后再生成。', [SAMPLE_SIZE])}
+      description={answer && uiFormat('先生成最多 {0} 个知识点的讲解。其余讲解等你确认后再生成。', [answer.maxPoints])}
       footer={<>
         <Button variant="primary" icon="book" disabled={!answer || noPoints} lock={busy} onClick={submit}>{ui('生成阅读样例')}</Button>
         <Button variant="quiet" lock={busy} onClick={onClose}>{ui('取消')}</Button>

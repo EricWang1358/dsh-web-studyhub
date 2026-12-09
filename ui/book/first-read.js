@@ -1,16 +1,17 @@
-import { isLibraryListSource } from '../../lib/exam-point-list.js';
-import { knownCourseNames, sourceMatchesCourse } from '../../lib/source-courses.js';
-import { courseScope } from '../../lib/course-tree.js';
+import { courseMatcher } from '../PageScope.jsx';
+import { isVerifiableMaterialSource } from '../method-alternatives.js';
 import { BOOK_BUILD_KIND, OUTLINE_BUILD_KIND } from '../outline/model.js';
 import { contractOf, isRunningTask } from '../tasks/task-model.js';
 
 /** Use current, readable course materials. The example library does not open the learner's first-run path. */
 export function hasBookMaterials(data, course, { own = false } = {}) {
   if (typeof course !== 'string' || course === '*') return false;
-  const within = course === '' ? course : courseScope(course, knownCourseNames(data));
-  return (data?.sources || []).some(source => !source.archived && !source.historical && !isLibraryListSource(source)
-    && (!own || (!source.sample && source.id !== data?.sample?.sourceId))
-    && (source.chars > 0 || !!source.text?.trim()) && sourceMatchesCourse(source, within));
+  const within = courseMatcher(data, course);
+  return (data?.sources || []).some(source => {
+    if (!isVerifiableMaterialSource(source, { includeSample: !own }) || (own && source.id === data?.sample?.sourceId)) return false;
+    const names = source.courses ?? [source.course ?? ''];
+    return names.length ? names.some(within) : within('');
+  });
 }
 
 /** The current course's last settled build, even if it finished between two snapshot polls. */

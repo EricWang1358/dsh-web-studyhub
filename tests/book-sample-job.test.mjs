@@ -162,6 +162,7 @@ test('first reading estimates for free and waits after at most two points of a f
   const args = { course: COURSE, language: 'zh', sample: 'preview' };
   const quote = await service.call('generation.courseBook.build', { ...args, estimate: true });
   assert.ok(quote.previewKey && quote.outline?.estimate?.calls > 0, 'the unbuilt outline is included in the free estimate');
+  assert.equal(quote.maxPoints, 2);
   assert.equal(fake.calls.length, 0);
   assert.equal(service.runtime.work.jobs.size, 0);
   await assert.rejects(service.call('generation.courseBook.build', { ...args, previewKey: 'stale' }),

@@ -210,7 +210,7 @@ test('CourseOutline container & BookPage empty state: useBookScale fetches estim
         if (action === 'generation.courseBook.build') {
           window.bookBuildCalls.push(args);
           if (args.sample === 'preview') {
-            return { status: 'estimate', previewKey: 'reader-sample', scale: { points: 2, calls: { low: 4, high: 12 },
+            return { status: 'estimate', previewKey: 'reader-sample', maxPoints: 2, scale: { points: 2, calls: { low: 4, high: 12 },
               readTokens: { low: 2000, high: 7000 }, writeTokens: { low: 1000, high: 8000 }, totalTokens: { low: 3000, high: 15000 } } };
           }
           if (args.chapters) {
