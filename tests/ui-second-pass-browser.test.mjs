@@ -123,6 +123,22 @@ test('the second UI pass: what a learner sees', { timeout: 900000 }, async (t) =
     return run ? { run, card: (await api('review.get', { runId: run.id }).catch(() => ({}))).card } : {};
   };
   const nextEnabled = (page) => page.locator('[data-usage="review.next"]:not([disabled])');
+  const position = '[data-tour="review-question"] .question-meta > span:first-child > span:first-child';
+  // The visible position also counts re-asks, when the progress bar can stay at its maximum.
+  async function waitForReviewStep(page, previous, { allowAnswered = false } = {}) {
+    await page.waitForFunction(({ position, previous, allowAnswered }) => {
+      const marker = document.querySelector(position);
+      const answered = allowAnswered && document.querySelector('[data-usage="review.next"]:not([disabled])')?.checkVisibility();
+      return document.querySelector('.result-page')?.checkVisibility() ||
+        (marker?.checkVisibility() && (marker.textContent.trim() !== previous || answered));
+    }, { position, previous, allowAnswered }, { timeout: 30000 });
+    await settleAnimations(page);
+  }
+  async function advanceReview(page) {
+    const previous = await page.locator(position).innerText({ timeout: 15000 });
+    await nextEnabled(page).first().click({ timeout: 15000 });
+    await waitForReviewStep(page, previous);
+  }
   /** Answer the card on screen; `wrong` picks a wrong option where there are options. */
   async function answer(page, { wrong = false, grade = '4' } = {}) {
     const { run, card } = await currentCard();
@@ -147,8 +163,9 @@ test('the second UI pass: what a learner sees', { timeout: 900000 }, async (t) =
     await page.keyboard.press('Space');
     await page.locator('.grade').first().waitFor({ timeout: 15000 });
     await settleAnimations(page).catch(() => {});
+    const previous = await page.locator(position).innerText({ timeout: 15000 });
     await page.keyboard.press(grade);
-    await pause(400);
+    await waitForReviewStep(page, previous, { allowAnswered: true });
     return card;
   }
   /** Answer cards until one with options is on screen. */
@@ -156,8 +173,7 @@ test('the second UI pass: what a learner sees', { timeout: 900000 }, async (t) =
     for (let n = 0; n < 10; n++) {
       if (await page.locator('.options .option').count() && !await nextEnabled(page).count()) return;
       await answer(page);
-      if (await nextEnabled(page).count()) await nextEnabled(page).first().click();
-      await pause(500);
+      if (await nextEnabled(page).count()) await advanceReview(page);
     }
     assert.fail('no question with options in the sample round');
   }
@@ -166,8 +182,7 @@ test('the second UI pass: what a learner sees', { timeout: 900000 }, async (t) =
     for (let n = 0; n < 12; n++) {
       if (await page.locator('[data-usage="review.flip"]:visible').count() && !await nextEnabled(page).count()) return;
       await answer(page);
-      if (await nextEnabled(page).count()) await nextEnabled(page).first().click();
-      await pause(500);
+      if (await nextEnabled(page).count()) await advanceReview(page);
     }
     assert.fail('no flashcard in the sample round');
   }
@@ -342,8 +357,7 @@ test('the second UI pass: what a learner sees', { timeout: 900000 }, async (t) =
       await answer(page, { wrong: true });
       await page.locator('.practice-tip').first().waitFor({ state: 'visible', timeout: 8000 });
       await pause(2300); // long enough on screen to count as seen
-      await nextEnabled(page).first().click(); // on to the next question with the tip never closed
-      await pause(700);
+      await advanceReview(page); // on to the next question with the tip never closed
       await toQuiz(page);
       await answer(page, { wrong: true });
       await pause(900);
@@ -395,16 +409,9 @@ test('the second UI pass: what a learner sees', { timeout: 900000 }, async (t) =
     const { context, page, errors } = await openRound({ selfGradeAdvance: false });
     try {
       const result = page.locator('.result-page');
-      const position = '[data-tour="review-question"] .question-meta > span:first-child > span:first-child';
       for (let n = 0; n < 16 && !await result.isVisible(); n++) {
-        const previous = await page.locator(position).innerText({ timeout: 15000 });
         await answer(page, { wrong: n === 1 });
-        await nextEnabled(page).first().click({ timeout: 15000 });
-        // The position text also counts re-asks, when the round's progress bar can stay at its maximum.
-        await page.waitForFunction(({ position, previous }) => {
-          const marker = document.querySelector(position);
-          return document.querySelector('.result-page')?.checkVisibility() || (marker?.checkVisibility() && marker.textContent.trim() !== previous);
-        }, { position, previous }, { timeout: 30000 });
+        await advanceReview(page);
       }
       await result.waitFor({ timeout: 30000 });
       await pause(800);
