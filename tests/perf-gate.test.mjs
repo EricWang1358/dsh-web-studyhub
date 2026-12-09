@@ -74,21 +74,45 @@ function linearLookup({ index, queries }) {
   return sum;
 }
 
-function quadraticLookup({ items, queries }) {
-  let sum = 0;
-  for (let i = 0; i < queries.length; i += 1) {
-    const id = queries[i];
-    const hit = items.find((item) => item.id === id);
-    if (hit) sum += hit.val;
-  }
-  return sum;
+const WIN32_TICK_US = 15_625;
+
+function makeCpuClock({ tickUs = 1, preemptMs = 0 } = {}) {
+  let cpuUs = 0;
+  let wallStallMs = 0;
+  let firstMeasurement = true;
+  return {
+    charge(us) { cpuUs += us; },
+    cpuUsage(before) {
+      const user = Math.floor(cpuUs / tickUs) * tickUs;
+      if (!before) return { user, system: 0 };
+      const elapsedUs = user - before.user;
+      if (firstMeasurement && elapsedUs === 0) wallStallMs = preemptMs;
+      firstMeasurement = false;
+      return { user: elapsedUs, system: 0 };
+    },
+    now: () => cpuUs / 1000 + wallStallMs,
+    wallStallMs: () => wallStallMs,
+  };
 }
 
-test('relative CPU scaling gate stays green under wall-clock preemption and 15.625ms ticks where wall-clock scaling flakes >9x', () => {
+function observeBatches(clock, calls) {
+  const measured = [];
+  return {
+    measured,
+    cpuUsage(before) {
+      const usage = clock.cpuUsage(before);
+      if (!before) return { ...usage, calls: calls() };
+      const batch = calls() - before.calls;
+      if (batch > 0) measured.push([batch, usage.user]);
+      return usage;
+    },
+  };
+}
+
+test('15ms of wall-clock preemption exceeds the 9x wall-clock ratio for linear work', () => {
   const w1 = makeLookupWorkload(200);
   const w4 = makeLookupWorkload(800);
 
-  // (a) Legacy wall-clock scaling fails >9x when a +15ms OS preemption stalls 4x calls against a ~1.7ms 1x baseline.
   let wallClock = 0;
   let inCall = false;
   let stallMs = 0;
@@ -107,135 +131,117 @@ test('relative CPU scaling gate stays green under wall-clock preemption and 15.6
   const wallRatio = wall4.median / Math.max(wall1.median, 0.5);
   assert.ok(stallMs > 0);
   assert.ok(wallRatio > 9, `wall-clock scaling must flake >9x under +15ms preemption (got ${wallRatio.toFixed(2)}x)`);
+});
 
-  // (b) Shared CPU-batched ratio gate stays well below 9x on real O(N) work (1x vs 4x) with real process.cpuUsage().
+test('real CPU timing keeps indexed 4x work below the 9x ratio', t => {
+  const w1 = makeLookupWorkload(200);
+  const w4 = makeLookupWorkload(800);
   const realStats = assertCpuBudget(() => linearLookup(w4), {
     referenceFn: () => linearLookup(w1),
     maxRatio: 9,
-    warmup: 2,
+    // Warm the shared lookup loop before either workload can influence calibration.
+    warmup: 4_096,
     samples: 7,
     batch: 1,
     minBatchCpuMs: process.platform === 'win32' ? 64 : 16,
     minReferenceMs: 0.001,
     label: 'linear 4x CPU scaling',
   });
+  t.diagnostic(`real indexed CPU ratio: ${realStats.ratio.toFixed(2)}x`);
   assert.ok(realStats.reference.batch > 1, `fast 1x baseline must adaptively batch (got batch=${realStats.reference.batch})`);
   assert.ok(realStats.ratio < 9, `linear 4x CPU ratio must stay < 9x (got ${realStats.ratio.toFixed(2)}x)`);
-
-  // (c) Under simulated Windows 15.625ms GetProcessTimes ticks, adaptive calibration prevents 0ms baselines and keeps ratio < 9x.
-  const WIN32_TICK_US = 15_625;
-  const makeQuantizedWin32Cpu = (phaseOffsetUs = 0) => (prev) => {
-    const raw = process.cpuUsage();
-    const snappedUs = Math.floor((raw.user + raw.system + phaseOffsetUs) / WIN32_TICK_US) * WIN32_TICK_US;
-    if (!prev) return { user: snappedUs, system: 0 };
-    return { user: Math.max(0, snappedUs - (prev.user + prev.system)), system: 0 };
-  };
-  // A 15.625ms GetProcessTimes tick is 25% of a 62.5ms window, so a window that small lets one extra
-  // tick read as 9x scaling on a loaded runner. Measure a window worth ~26 ticks (and allow the batch to
-  // grow past the default cap) so the quantisation error stays under ~4% and the ratio reports the real 4x.
-  const win32Stats = assertCpuBudget(() => linearLookup(w4), {
-    referenceFn: () => linearLookup(w1),
-    maxRatio: 9,
-    warmup: 2,
-    samples: 3,
-    batch: 1,
-    cpuUsage: makeQuantizedWin32Cpu(0),
-    minBatchCpuMs: 400,
-    maxBatch: 1_000_000,
-    minReferenceMs: 0.001,
-    label: 'win32 quantized linear 4x CPU scaling',
-  });
-  assert.ok(win32Stats.reference.median > 0, `quantized 1x reference must resolve > 0ms (got ${win32Stats.reference.median})`);
-  assert.ok(win32Stats.reference.batch > 1, `quantized 1x reference must scale batch > 1 (got ${win32Stats.reference.batch})`);
-  assert.ok(win32Stats.ratio < 9, `quantized linear 4x CPU ratio must stay < 9x (got ${win32Stats.ratio.toFixed(2)}x)`);
-
-  // (d) An injected +260ms wall-clock preemption on Attempt 0 of calibrateCpuBatch under 15.625ms
-  // quantized CPU ticks must not abort calibration at batch=1 or produce a 0.000ms reference.
-  let nowCalls = 0;
-  let injectedPreemptMs = 0;
-  const preemptedCalibrateNow = () => {
-    nowCalls += 1;
-    // Call 1 = wallStart, call 2 = attemptStart (Attempt 0), call 3 = attempt end -> inject +260ms stall once.
-    if (nowCalls === 3) injectedPreemptMs = 260;
-    return performance.now() + injectedPreemptMs;
-  };
-  const preemptedStats = assertCpuBudget(() => linearLookup(w4), {
-    referenceFn: () => linearLookup(w1),
-    maxRatio: 9,
-    warmup: 2,
-    samples: 5,
-    batch: 1,
-    cpuUsage: makeQuantizedWin32Cpu(0),
-    now: preemptedCalibrateNow,
-    minBatchCpuMs: 64,
-    minReferenceMs: 0.001,
-    label: 'win32 quantized linear 4x with calibration preemption',
-  });
-  assert.equal(injectedPreemptMs, 260);
-  assert.ok(preemptedStats.reference.batch > 1, `preempted calibration must still grow reference batch > 1 (got ${preemptedStats.reference.batch})`);
-  assert.ok(preemptedStats.reference.median > 0, `preempted calibration must resolve reference.median > 0ms (got ${preemptedStats.reference.median})`);
-  assert.ok(preemptedStats.ratio < 9, `preempted linear 4x CPU ratio must stay < 9x (got ${preemptedStats.ratio.toFixed(2)}x)`);
 });
 
-test('relative CPU scaling gate deterministically rejects a real O(N^2) workload, tick-boundary quantization, and unresolved 0ms timings', () => {
-  // Real unindexed O(N^2) lookup workload (4x input => ~16x CPU work) must fail maxRatio: 9 on real process.cpuUsage().
-  const q1 = makeLookupWorkload(120);
-  const q4 = makeLookupWorkload(480);
-  assert.throws(
-    () => assertCpuBudget(() => quadraticLookup(q4), {
-      referenceFn: () => quadraticLookup(q1),
-      maxRatio: 9,
-      warmup: 2,
-      samples: 5,
-      batch: 1,
-      minBatchCpuMs: process.platform === 'win32' ? 64 : 16,
-      minReferenceMs: 0.001,
-      label: 'quadratic 4x workload',
-    }),
-    /relative CPU ratio .* exceeded budget <= 9x/,
-    'genuine O(N^2) 16x workload must fail the 9x scaling gate',
-  );
-
-  // Under a 15.625ms quantized CPU clock where Attempt 0 of target calibration straddles a 15_625us tick
-  // boundary even with minBatchCpuMs < 15.625ms, calibrateCpuBatch stops at fnBatch=1; measureCpuPair's
-  // zero-median batch retries must scale fnBatch and still catch the real O(N^2) > 9x regression.
-  const WIN32_TICK_US = 15_625;
-  let refCalls = 0;
-  let boundaryPhaseUs = 0;
-  let straddledAttempt0 = false;
-  const boundaryWin32Cpu = (prev) => {
-    const raw = process.cpuUsage();
-    const snappedUs = Math.floor((raw.user + raw.system + boundaryPhaseUs) / WIN32_TICK_US) * WIN32_TICK_US;
-    if (!prev) return { user: snappedUs, system: 0 };
-    return { user: Math.max(0, snappedUs - (prev.user + prev.system)), system: 0 };
-  };
-  assert.throws(
-    () => assertCpuBudget(() => {
-      if (!straddledAttempt0 && refCalls > 2) {
-        // Nudge phase just past the next 15.625ms quantum once during target Attempt 0 so elapsedMs reads 15.625ms.
-        straddledAttempt0 = true;
-        boundaryPhaseUs += WIN32_TICK_US;
-      }
-      return quadraticLookup(q4);
-    }, {
+for (const preemptMs of [0, 260]) {
+  test(`15.625ms CPU ticks resolve linear scaling with a ${preemptMs}ms initial calibration stall`, t => {
+    const clock = makeCpuClock({ tickUs: WIN32_TICK_US, preemptMs });
+    let referenceCalls = 0;
+    const { cpuUsage, measured } = observeBatches(clock, () => referenceCalls);
+    const result = assertCpuBudget(() => clock.charge(1_600), {
       referenceFn: () => {
-        refCalls += 1;
-        return quadraticLookup(q1);
+        referenceCalls += 1;
+        clock.charge(400);
       },
       maxRatio: 9,
       warmup: 2,
       samples: 5,
       batch: 1,
-      cpuUsage: boundaryWin32Cpu,
+      cpuUsage,
+      now: clock.now,
+      minBatchCpuMs: 64,
+      minReferenceMs: 0.001,
+    });
+    assert.equal(clock.wallStallMs(), preemptMs);
+    assert.deepEqual(measured.slice(0, 2), [[1, 0], [2, 0]],
+      'the first zero tick must lead to a larger calibration attempt even after the wall-clock stall');
+    assert.ok(result.reference.median > 0 && result.median > 0, 'both timings must resolve');
+    assert.ok(result.ratio > 3 && result.ratio < 5, `expected a ratio near 4x after calibration (got ${result.ratio.toFixed(2)}x)`);
+    t.diagnostic(`quantized CPU ratio: ${result.ratio.toFixed(2)}x, reference batch: ${result.reference.batch}`);
+  });
+}
+
+function unindexedLookup({ items, queries }, clock) {
+  let comparisons = 0;
+  for (const id of queries) {
+    items.find(item => {
+      comparisons += 1;
+      return item.id === id;
+    });
+  }
+  clock.charge(2 * comparisons);
+}
+
+test('the 9x ratio rejects a quadratic scan using actual comparison counts as synthetic CPU time', () => {
+  const q1 = makeLookupWorkload(16);
+  const q4 = makeLookupWorkload(64);
+  const clock = makeCpuClock();
+  assert.throws(
+    () => assertCpuBudget(() => unindexedLookup(q4, clock), {
+      referenceFn: () => unindexedLookup(q1, clock),
+      maxRatio: 9,
+      batch: 1,
+      cpuUsage: clock.cpuUsage,
+      now: clock.now,
+      minBatchCpuMs: 4,
+      minReferenceMs: 0.001,
+    }),
+    /relative CPU ratio 15\.29x .* exceeded budget <= 9x/,
+  );
+});
+
+test('a one-tick calibration at batch=1 still retries zero median samples and rejects quadratic scaling', t => {
+  const q1 = makeLookupWorkload(16);
+  const q4 = makeLookupWorkload(64);
+  const clock = makeCpuClock({ tickUs: WIN32_TICK_US });
+  let targetCalls = 0;
+  const { measured, cpuUsage } = observeBatches(clock, () => targetCalls);
+  assert.throws(
+    () => assertCpuBudget(() => {
+      targetCalls += 1;
+      unindexedLookup(q4, clock);
+    }, {
+      referenceFn: () => unindexedLookup(q1, clock),
+      maxRatio: 9,
+      warmup: 0,
+      samples: 5,
+      batch: 1,
+      cpuUsage,
+      now: clock.now,
       minBatchCpuMs: 12,
       minReferenceMs: 0.001,
-      label: 'quadratic 4x workload at win32 tick boundary',
     }),
-    /relative CPU ratio .* exceeded budget <= 9x/,
-    'tick-boundary straddle on Attempt 0 must not silently pass O(N^2) as 0.00x',
+    ({ message }) => {
+      t.diagnostic(message);
+      return /relative CPU ratio .* exceeded budget <= 9x/.test(message);
+    },
   );
-  assert.equal(straddledAttempt0, true);
+  assert.deepEqual(measured[0], [1, WIN32_TICK_US], 'calibration stops after one tick at batch=1');
+  assert.ok(measured.slice(1, 6).filter(([batch, us]) => batch === 1 && us === 0).length >= 3,
+    'the first five target samples must have a zero median');
+  assert.ok(measured[6][0] > 1, 'the next sample must retry with a larger target batch');
+});
 
+test('the 9x ratio rejects a fast sustained regression and unresolved timings', () => {
   // Fast sub-0.05ms 1x baseline (0.035ms vs 0.36ms = 10.29x) must still fail maxRatio: 9 when minReferenceMs: 0.001 is set.
   let cpuUs = 0;
   const cpuUsage = (before = { user: 0 }) => ({ user: cpuUs - before.user, system: 0 });
@@ -272,4 +278,12 @@ test('relative CPU scaling gate deterministically rejects a real O(N^2) workload
     /CPU timing remained unresolved/,
     'unresolved 0ms target and reference must fail closed instead of silently passing ratio=0',
   );
+});
+
+test('the relative CPU threshold accepts 9.00x and rejects 9.01x', () => {
+  const clock = makeCpuClock();
+  const options = { referenceFn: () => clock.charge(100), maxRatio: 9, minReferenceMs: 0.001,
+    cpuUsage: clock.cpuUsage, now: clock.now, minBatchCpuMs: 0 };
+  assert.equal(assertCpuBudget(() => clock.charge(900), options).ratio, 9);
+  assert.throws(() => assertCpuBudget(() => clock.charge(901), options), /relative CPU ratio 9\.01x .* exceeded budget <= 9x/);
 });
