@@ -385,9 +385,8 @@ describe('AssistantPanel EN/ZH i18n behavioral parity (#2289)', () => {
     assert.ok(initFrame.includes('当前：刷题复习'));
 
     await submitCommand(hOffline, '进入带学模式', 'zh');
-    await hOffline.waitFor((s) => s.includes('已切换：带学模式') && s.includes('已进入带学工作台'));
+    await hOffline.waitFor((s) => s.includes('● 带学') && s.includes('已切换：带学模式') && s.includes('已进入带学工作台'));
 
-    await new Promise((r) => setTimeout(r, 30));
     hOffline.write('\t');
     await hOffline.waitFor((s) => s.includes('● 助手'));
     await submitCommand(hOffline, '导出错题', 'zh');
@@ -407,25 +406,27 @@ describe('AssistantPanel EN/ZH i18n behavioral parity (#2289)', () => {
       page: 'review',
       assistantCardContext: { cardId: 'card-zh-2', prompt: '什么是抖动？' },
     });
+    const firstAnswer = Promise.withResolvers();
     let step = 0;
     const streamHost = {
       call: async () => ({ ok: true, value: {} }),
       getLibraryRoot: () => '/tmp',
       streamComplete: async () => {
         step += 1;
-        if (step === 1) {
-          await new Promise((r) => setTimeout(r, 80));
-          return '抖动是频繁换页导致 CPU 利用率下降。';
-        }
+        if (step === 1) return firstAnswer.promise;
         throw new Error('上游网关异常 502');
       },
     };
     const hStream = mountPanel({ host: streamHost, slowNoticeMs: 25 });
     t.after(hStream.cleanup);
 
-    await hStream.waitFor((s) => s.includes('AI 助手'));
-    await submitCommand(hStream, '什么是抖动？', 'zh');
-    await hStream.waitFor((s) => s.includes('正在执行：生成回答') && s.includes('耗时较长'));
+    try {
+      await hStream.waitFor((s) => s.includes('AI 助手'));
+      await submitCommand(hStream, '什么是抖动？', 'zh');
+      await hStream.waitFor((s) => s.includes('正在执行：生成回答') && s.includes('耗时较长'));
+    } finally {
+      firstAnswer.resolve('抖动是频繁换页导致 CPU 利用率下降。');
+    }
     await hStream.waitFor((s) => s.includes('抖动是频繁换页'));
 
     await submitCommand(hStream, '为什么会抖动？', 'zh');
