@@ -2,7 +2,7 @@ import React, { useCallback, useRef, useState, useSyncExternalStore } from 'reac
 import { errorMessage, ui, uiFormat } from '../i18n.js';
 import { Button, InlineConfirm, InlineMessage, Tooltip, useToast } from '../components/index.js';
 import { useStudy } from '../study-context.jsx';
-import { GENERATION_RULE_LIMITS, addGenerationRule, canAddGenerationRule } from '../../lib/course-rules.js';
+import { GENERATION_RULE_LIMITS, addGenerationRule, canAddGenerationRule } from '../../lib/contracts/generation-contract.js';
 
 /* 「设为本课守则」 (#889): a line from the 修题 box or the rules a 👎 tag stands for become rules of the question's course. Nothing is saved before the learner has
    seen which course and which rules: the confirmation lists them, says what cannot be added and why, and only 加为守则 writes. `courseRules` is

@@ -6,7 +6,7 @@ import { callLabel } from './call-model.js';
 import { partOpener } from './task-actions.js';
 import { useApp } from '../app/app-context.js';
 import GenerationTrace from '../GenerationTrace.jsx';
-import { coverageInRange } from '../../lib/coverage.js';
+import { coverageInRange } from '../../lib/contracts/coverage-resume.js';
 import { useCoverage } from '../coverage/use-coverage.js';
 import { reasonWord, uncoveredInRange } from '../coverage/copy.js';
 import { PartCoverage } from '../coverage/PartCoverage.jsx';

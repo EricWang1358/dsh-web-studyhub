@@ -121,10 +121,15 @@ The strict project currently checks:
 - [lib/runtime/store-manifest.js](../lib/runtime/store-manifest.js) for library header checks and the collection definitions used when opening, writing or restoring shards.
 - [lib/jobs/registry.js](../lib/jobs/registry.js) for registered job definitions, scope and kind lookup, lazy loading and removal, with capability values from `lib/jobs/constants.js`.
 - [lib/runtime/atomic-file.js](../lib/runtime/atomic-file.js) for Store and JSON sidecar file replacement, including temp-write hooks, fsync and rename retry.
+- [lib/store-lock.js](../lib/store-lock.js) for the in-process writer queue, per-library re-entry checks and the cross-process lease.
 
 The [domain trial](https://github.com/EricWang1358/dsh-web-studyhub/blob/main/docs/typecheck/2516-a-baseline.md) records the wider dependency graph and the order for expanding coverage.
 
 The Generation UI uses [lib/contracts/generation-contract.js](../lib/contracts/generation-contract.js) for request kinds, routing, coverage options, writing presets and the requirements preview. The facade re-exports the existing implementations. Generation settings still owns Desktop's concurrency cap. Coverage strength still owns density and plan limits, the preset module owns the mapping from writing depth to request performance, and generation modules owns requirement overrides and conflict detection. The request type describes the common fields, including legacy `kind: "mixed"`, an ordered `kinds` list and optional per-kind quotas.
+
+The same request contract exposes formula notation, course rules, optional reference examples and generation effort fields used by Generate, Case Create and their settings. Their existing modules retain validation and defaults. The browser uses the effort field names while the host resolves the model route for each stage.
+
+The generation form, draft, materials view and task console use [lib/contracts/coverage-resume.js](../lib/contracts/coverage-resume.js) to read the existing coverage digest, saved rounds, deck parts and continuation options. The snapshot and `coverage.get` keep their existing shapes. The host and Node callers keep the original exports, including the documented [shortfall projection](../lib/shortfall.js).
 
 The checked form request builder in `ui/generate-form.js` prepares the payload for `generate`. The form prices its own estimate through `usage.estimate`. Exam Coach sends its calibrated request to `generate.preview`, which resolves plan and stage rules without enqueuing a job or calling a model. The host retains its existing continuation and case-paper inputs.
 
@@ -564,7 +569,9 @@ const dispose = api.register({
 
 ### Practice preferences across the host boundary
 
-The Store contract in [lib/contracts/store-contract.js](../lib/contracts/store-contract.js) describes the browser-safe practice preferences and the patch passed through the host. Pages read settings from the library snapshot. Checked JavaScript builds the practice requests for Settings, the autopilot switch, repair phrases, and remembered rounds. The system context validates and writes those requests with the shared practice-settings implementation.
+The Store contract in [lib/contracts/store-contract.js](../lib/contracts/store-contract.js) describes the browser-safe practice preferences and the patch passed through the host. Pages read settings from the library snapshot. Checked JavaScript builds the practice requests for Settings, the autopilot switch, repair phrases, and remembered rounds. The system context validates and writes those requests with the shared practice-settings implementation. The same browser entry exposes the persisted Review Book preferences, including coverage and the exam handover window.
+
+The Review Book and custom plan card read the weekly chapter range, exam handover date and selected book parts through `lib/contracts/book/plan.js`. They load that projection with the book and course settings.
 
 A null remembered-round entry removes that course. A null map clears all remembered rounds. Reset restores defaults and preserves the learner’s saved repair phrases. The UI allow-list moves one entry from the implementation to the Store contract. The Store and its persistence adapters remain on the host.
 

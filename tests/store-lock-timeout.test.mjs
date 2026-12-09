@@ -1,11 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { mkdir, mkdtemp, readFile, realpath, rm, rmdir, stat, utimes } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { promisify } from 'node:util';
 import { Store } from '../lib/store.js';
-import { withStoreLock } from '../lib/store-lock.js';
+import { STORE_LOCK, withStoreLock } from '../lib/store-lock.js';
 import lockfile from 'proper-lockfile';
+
+const exec = promisify(execFile);
 
 test('a zero-retry writer reports the held lock instead of waiting silently, then writes after release', async t => {
   const root = await mkdtemp(join(tmpdir(), 'study-lock-timeout-'));
@@ -32,4 +36,50 @@ test('a zero-retry writer reports the held lock instead of waiting silently, the
   });
   const state = await after.read();
   assert.deepEqual(state.notes.map(note => note.id), ['baseline-note', 'after-lock']);
+});
+
+async function libraryWithCanonicalLock(t) {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'study-lock-lifecycle-')));
+  const path = `${root}.lock`;
+  t.after(async () => {
+    await rmdir(path).catch(error => { if (error.code !== 'ENOENT') throw error; });
+    await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  });
+  return { root, path };
+}
+
+test('the process exit hook removes a held lock even when the writer never reaches its finally block', async t => {
+  const { root, path } = await libraryWithCanonicalLock(t);
+  const storeLock = new URL('../lib/store-lock.js', import.meta.url).href;
+  const marker = join(root, 'lock-was-held');
+  const script = `
+    import { stat, writeFile } from 'node:fs/promises';
+    import { withStoreLock } from ${JSON.stringify(storeLock)};
+    const [root, path, marker] = process.argv.slice(1);
+    process.exitCode = 1;
+    await withStoreLock(root, async () => {
+      if (!(await stat(path)).isDirectory()) throw new Error('Store did not acquire the file lock');
+      await writeFile(marker, 'held');
+      process.exit(0);
+    }, { retry: 0 });
+  `;
+  await exec(process.execPath, ['--input-type=module', '-e', script, root, path, marker], { timeout: 20_000, windowsHide: true });
+  assert.equal(await readFile(marker, 'utf8'), 'held');
+  await assert.rejects(stat(path), { code: 'ENOENT' });
+
+  const next = new Store(root, { lockRetry: 0 });
+  await next.update(state => { state.notes.push({ id: 'reopened' }); });
+  assert.deepEqual((await next.read()).notes, [{ id: 'reopened' }]);
+});
+
+test('a pre-existing stale lock directory can be replaced by the normal Store writer', async t => {
+  const { root, path } = await libraryWithCanonicalLock(t);
+  await mkdir(path);
+  const old = new Date(Date.now() - STORE_LOCK.stale - 60_000);
+  await utimes(path, old, old);
+
+  const store = new Store(root, { lockRetry: { retries: 0 } });
+  await store.update(state => { state.notes.push({ id: 'after-stale' }); });
+  assert.deepEqual((await store.read()).notes, [{ id: 'after-stale' }]);
+  await assert.rejects(stat(path), { code: 'ENOENT' });
 });
