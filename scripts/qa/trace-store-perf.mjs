@@ -15,6 +15,7 @@ const span = {
   stage: 'plan', status: 'executed', startMs: endMs - 20, endMs, durationMs: 20,
 };
 const lockRoot = join(root, 'lock-only');
+const traceLockRoot = join(root, 'trace-lock-only');
 const appendPath = join(root, 'append-only.jsonl');
 const appendLine = JSON.stringify(span) + '\n';
 const store = createPipelineTraceStore({ root, now: () => endMs });
@@ -34,9 +35,9 @@ async function sampleAppend() {
   return performance.now() - started;
 }
 
-async function sampleLock() {
+async function sampleLock(path = lockRoot, options) {
   const started = performance.now();
-  await withStoreLock(lockRoot, async () => {});
+  await withStoreLock(path, async () => {}, options);
   return performance.now() - started;
 }
 
@@ -75,17 +76,24 @@ try {
   await sampleLock();
   const lockSamples = [];
   for (let index = 0; index < sampleCount; index++) lockSamples.push({ lockMs: await sampleLock() });
+  const traceLockSamples = [];
+  const traceLockOptions = { createDirectoryOnMissing: true, preferNativeRealpath: true };
+  await sampleLock(traceLockRoot, traceLockOptions);
+  for (let index = 0; index < sampleCount; index++) {
+    traceLockSamples.push({ traceLockMs: await sampleLock(traceLockRoot, traceLockOptions) });
+  }
   await sampleAppend();
   const appendSamples = [];
   for (let index = 0; index < sampleCount; index++) appendSamples.push({ appendFileMs: await sampleAppend() });
   const summary = Object.fromEntries(Object.keys(warmup).map(key => [key, percentiles(samples, key)]));
   summary.appendFileMs = percentiles(appendSamples, 'appendFileMs');
   summary.lockMs = percentiles(lockSamples, 'lockMs');
+  summary.traceLockMs = percentiles(traceLockSamples, 'traceLockMs');
   summary.burstAmortizedMsPerSpan = percentiles(bursts, 'amortizedMsPerSpan');
   summary.burstSpanLatencyP50Ms = percentiles(bursts, 'spanLatencyP50Ms');
   summary.burstSpanLatencyP95Ms = percentiles(bursts, 'spanLatencyP95Ms');
   console.log(JSON.stringify({ date: new Date(endMs).toISOString(), node: process.version, platform: process.platform,
-    warmup, summary, samples, bursts, lockSamples, appendSamples }, null, 2));
+    warmup, summary, samples, bursts, lockSamples, traceLockSamples, appendSamples }, null, 2));
 } finally {
   await rm(root, { recursive: true, force: true });
 }

@@ -72,3 +72,21 @@ The table gives medians of run-level percentiles. Each paired full-write p95 fel
 A separate offline check used the real Host `generate` and `job.wait` actions with a fixed one-card fixture and fake model responses. Each run used six alternating pairs with six jobs in each arm, after a warmup. All enabled jobs emitted four spans. Disabled jobs created no telemetry directory. Host submit p95 was 35.46 ms disabled and 35.92 ms enabled on the baseline, and 33.83 ms disabled and 31.25 ms enabled with the change. End-to-end job p95 was 282.52 and 277.98 ms on the baseline and 245.02 and 228.94 ms with the change. These aggregate timings varied across runs and include generation, storage and polling. Serial replay of 200 spans from that workload measured 0.072 and 0.069 ms enqueue p95 and 6.033 and 5.211 ms full-write p95, respectively.
 
 In a local recovery check, baseline and updated writers appended 30 spans each to one archive in separate processes. All 60 spans remained readable in each writer's order. After forcing a writer to exit while holding the lock with a partial line, the check aged the abandoned lease by 31 seconds to exercise stale-lock recovery. A new writer appended successfully, and the reader returned 61 valid spans and one damaged line.
+
+### Windows canonical trace paths
+
+On 2026-12-10 local time, Windows with Node 22.22.3 and a Ryzen 9 7945HX, we ran six alternating pairs with 320 isolated writes and 16 batches of 20 spans each, comparing `632aa4ad` with the change. Run `node scripts/qa/trace-store-perf.mjs 320` to repeat the measurements. The script reports the generic lease and the trace-configured lease independently.
+
+The trace lock uses Windows' native realpath result when it exactly matches the normalized absolute drive path. Other path spellings, aliases, non-drive paths and lookup failures use the original lookup. Both paths use the same lease protocol. The trace directory is checked on both sides of acquisition and each append checks the archive descriptor and its last byte.
+
+| Measure | Baseline p50 / p95 (ms) | Change p50 / p95 (ms) |
+| --- | ---: | ---: |
+| Queue submission | 0.026 / 0.039 | 0.028 / 0.041 |
+| Isolated full span write | 4.877 / 6.057 | 3.769 / 4.919 |
+| Dedicated trace lease alone | 3.082 / 4.189 | 1.727 / 2.300 |
+| Bare `appendFile` | 0.721 / 1.000 | 0.704 / 0.947 |
+| Completion per span in a 20-span burst | 0.267 / 0.316 | 0.185 / 0.240 |
+
+The figures use medians of the six run-level percentiles. All six paired isolated-write p95s fell. Taking the p95 across each run's per-burst latency p95s gave median values of 6.201 ms at baseline and 4.728 ms with the change. The completion-per-span row divides each batch's wall time by its span count and measures throughput. The target of less than 1 ms p95 for an isolated completed write remains open.
+
+The real Host `generate` and `job.wait` actions used one-card jobs and fake model responses. Each revision ran six alternating pairs with six jobs in each arm. All enabled jobs recorded four spans, and disabled jobs created no telemetry directory. End-to-end p95 was 471.81 ms disabled and 382.84 ms enabled on the baseline and 276.37 and 256.28 ms with the change. Baseline and updated timings varied across runs, including the disabled control. A separate serial replay of 200 spans captured from each run gave 0.115 and 0.094 ms enqueue p95 and 9.468 and 5.475 ms full-write p95.
