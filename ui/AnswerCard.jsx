@@ -7,7 +7,7 @@ import ModelSetupGate from './ModelSetupGate.jsx';
 import { modelReadiness } from './generation-status.js';
 import { useStudy } from './study-context.jsx';
 import { usePolling } from './use-polling.js';
-import { isActiveJob } from '../lib/job-status.js';
+import { isActiveJob } from '../lib/contracts/job-contract.js';
 import { hasCourseBook, qaAddFailureText, useBookQa } from './book/BookQaButton.jsx';
 import css from './answer-card.css';
 

@@ -5,7 +5,7 @@ import { isActiveJob, isDeckJob } from '../job-visibility.js';
 import { shortfall as shortfallReport } from '../draft-shortfall.js';
 import { joinMeta } from '../format.js';
 import { describeFailure, hitTimeLimit, jobCode, jobHeadline, jobSavedProgress, jobStageLabel } from '../generation-status.js';
-import { JOB_TYPES } from '../../lib/job-status.js';
+import { JOB_TYPES } from '../../lib/contracts/job-contract.js';
 import { useStudy } from '../study-context.jsx';
 import { AppContext } from '../app/app-context.js';
 import { partTargets } from '../DraftPart.jsx';

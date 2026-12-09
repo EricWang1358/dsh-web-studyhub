@@ -5,7 +5,7 @@ import { flushSync } from "react-dom";
 import { Banner, Button, ChunkedRows, Disclosure, Field, Hint, InlineMessage, LoadingState, PageHeader, Panel, Select, TextInput, useToast } from "./components/index.js";
 import { formatNumber } from "./format.js";
 import { isActiveJob, isCancellable } from "./job-visibility.js";
-import { JOB_STATUS, JOB_TYPES } from "../lib/job-status.js";
+import { JOB_STATUS, JOB_TYPES } from "../lib/contracts/job-contract.js";
 import { kinds } from "./shared.js";
 import { cardMatchesReview, reviewedCardStatus } from "../lib/review-integrity.js";
 import { draftCourseRulesChanged } from "../lib/courses.js";

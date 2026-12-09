@@ -139,26 +139,28 @@ const entryStorageInline = {
   },
 };
 
-/* Inline pure, zero-dependency shared primitives (lib/shared/primitives.js, #2044) per importer in the host build
-   so esbuild does not split a ~273-byte shared chunk at the bottom of the static DAG and add an extra load wave (#2164). */
-const sharedPrimitives = resolve(root, 'lib/shared/primitives.js');
+/* Inline small browser-safe utilities per importer in the host build so esbuild does not split
+   a shared leaf chunk that adds a load wave. Short-text lists use only the same shared primitives. */
+const hostInlineUtilities = new Set(['lib/shared/primitives.js', 'lib/short-text-list.js'].map(file => resolve(root, file)));
 const sharedPrimitivesInline = {
   name: 'shared-primitives-inline',
   setup(build) {
-    build.onResolve({ filter: /(?:^|\/)shared\/primitives\.js$/ }, args => {
+    build.onResolve({ filter: /(?:^|\/)(?:shared\/primitives|short-text-list)\.js$/ }, args => {
       if (args.kind !== 'import-statement') return undefined;
-      if (resolve(args.resolveDir, args.path) !== sharedPrimitives) return undefined;
+      const target = resolve(args.resolveDir, args.path);
+      if (!hostInlineUtilities.has(target)) return undefined;
       return {
-        path: `${sharedPrimitives}?from=${encodeURIComponent(relative(root, args.importer).split(sep).join('/'))}`,
+        path: `${target}?from=${encodeURIComponent(relative(root, args.importer).split(sep).join('/'))}`,
         namespace: 'shared-primitives-inline',
       };
     });
-    build.onLoad({ filter: /.*/, namespace: 'shared-primitives-inline' }, async () => ({
-      loader: 'js',
-      resolveDir: resolve(root, 'lib/shared'),
-      contents: await readFile(sharedPrimitives, 'utf8'),
-      watchFiles: [sharedPrimitives],
-    }));
+    build.onLoad({ filter: /.*/, namespace: 'shared-primitives-inline' }, async args => {
+      const target = args.path.split('?from=')[0];
+      return {
+        loader: 'js', resolveDir: resolve(target, '..'),
+        contents: await readFile(target, 'utf8'), watchFiles: [target],
+      };
+    });
   },
 };
 

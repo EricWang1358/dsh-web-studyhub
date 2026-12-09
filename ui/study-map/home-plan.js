@@ -3,7 +3,7 @@ import { addSourceAction } from '../components/add-source.js';
 import { documentCount } from '../generation-status.js';
 import { TERMS } from '../mastery-terms.js';
 import { joinMeta, formatDateTime } from '../format.js';
-import { JOB_TYPES, isActiveJob, isDeckJob } from '../../lib/job-status.js';
+import { JOB_TYPES, isActiveJob, isDeckJob } from '../../lib/contracts/job-contract.js';
 import { practiceArgs } from '../learning-navigation.js';
 import { freshRoundCount, resolvePracticeSettings } from '../../lib/practice-settings.js';
 import { courseMatcher } from '../PageScope.jsx';

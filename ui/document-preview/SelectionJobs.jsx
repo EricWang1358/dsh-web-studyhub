@@ -3,7 +3,7 @@ import { ui, uiFormat } from '../i18n.js';
 import { Button, Icon, InlineMessage } from '../components/index.js';
 import { JobUsage } from '../TokenUsage.jsx';
 import { stepLabel } from '../generation-status.js';
-import { isCancellable, JOB_STATUS } from '../../lib/job-status.js';
+import { isCancellable, JOB_STATUS } from '../../lib/contracts/job-contract.js';
 import { META_DOT } from '../format.js';
 import {
   WORK_PHASES, countsText, deckName, elapsedClock, failureCopy, isActive, jobPhase, phaseLabel, phaseName, resultHeadline, resultReasons,

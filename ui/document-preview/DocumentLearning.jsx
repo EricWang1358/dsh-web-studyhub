@@ -25,7 +25,7 @@ import { recallDeck, rememberDeck, suggestDeck, supplementDefaults } from './sup
 import ReaderModelGate, { useReaderServices } from './ReaderModelGate.jsx';
 import { hasContext } from '../capabilities.js';
 import { deckChoices, deckEntries } from '../deck-picker-entries.js';
-import { JOB_STATUS } from '../../lib/job-status.js';
+import { JOB_STATUS } from '../../lib/contracts/job-contract.js';
 import { useUndoable } from '../use-undoable.js';
 import { deleteKeptThread, restoreKeptThread } from './annotation/delete-thread.js';
 import { GENERATE_KIND_IDS } from '../../lib/card-kinds.js';

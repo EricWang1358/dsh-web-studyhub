@@ -1,4 +1,4 @@
-import { isActiveJob, JOB_STATUS } from '../../lib/job-status.js';
+import { isActiveJob, JOB_STATUS } from '../../lib/contracts/job-contract.js';
 import { classifyTransportFailure, formatTransportFailure } from '../transport-error.js';
 import { isTransientStudyError } from '../transport.js';
 

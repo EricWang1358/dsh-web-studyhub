@@ -3,7 +3,7 @@ import { ConfirmDialog, InlineMessage } from './components/index.js';
 import { ui, uiFormat } from './i18n.js';
 import { useStudy } from './study-context.jsx';
 import { isActiveJob } from './job-visibility.js';
-import { JOB_TYPES } from '../lib/job-status.js';
+import { JOB_TYPES } from '../lib/contracts/job-contract.js';
 import { draftPartTitle, partTargets } from './DraftPart.jsx';
 
 /* 删除草稿 from the draft page and from a 待发布 row: the one question for both (ui/DESIGN.md Confirmations). A draft holds questions the model already wrote

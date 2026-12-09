@@ -97,13 +97,13 @@ test('pages that poll use usePolling (paused while hidden) and pages that show a
   for (const file of ['ui/exam/useExamRun.js']) assert.match(await source(file), /useNow\(1000/, file);
 });
 
-test('job activity and cancellability come from lib/job-status, not from local Sets or inline status lists', async () => {
+test('job activity and cancellability use the browser Jobs contract', async () => {
   for (const file of ['ui/document-preview/selection-job.js', 'ui/document-preview/translation/model.js', 'ui/GenerationTrace.jsx', 'ui/document-preview/SelectionJobs.jsx',
     'ui/document-preview/translation/TranslationMenu.jsx', 'ui/audio/AudioJobs.jsx']) {
     const page = await source(file);
     assert.doesNotMatch(page, /new Set\(\[['"]queued['"]/, `${file}: no local ACTIVE set`);
     assert.doesNotMatch(page, /\[["'](?:queued|running)["'], ["'](?:running|queued|cancelling)["'](?:, ["']cancelling["'])?\]\.includes\(/, `${file}: no inline status list`);
-    assert.match(page, /job-status\.js/, file);
+    assert.match(page, /from ['"](?:\.\.\/)+lib\/contracts\/job-contract\.js['"]/, file);
   }
 });
 

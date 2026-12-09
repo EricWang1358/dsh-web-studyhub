@@ -9,10 +9,12 @@ This checkpoint links the engineering work tracked in [#2515](https://github.com
 | #2506 Citation quality | [Frozen sources](../evals/golden/README.md), [20-target report and receipts](../evals/quality/report-2026-12-09-smoke20.md), [nightly workflow](https://github.com/EricWang1358/dsh-web-studyhub/pull/2551), [fresh-run guard](https://github.com/EricWang1358/dsh-web-studyhub/pull/2561) | Human calibration on 30 cards. The night job is opt-in and needs authorized credentials, budget and quality floors. |
 | #2507 Six ADRs | [ADR index](adr/README.md), [review and merge check](https://github.com/EricWang1358/dsh-web-studyhub/pull/2525) | ADR decisions and reversal conditions are recorded. |
 | #2508 README claims | [English and Chinese evidence](engineering-highlights.md), [review and merge check](https://github.com/EricWang1358/dsh-web-studyhub/pull/2524) | The old page-switch report lacks exact before/after SHAs. The commands support a new baseline. |
-| #2516 Strict core and UI contracts | [Entry graph and diagnostic counts](typecheck/2516-a-baseline.md), [citation review](https://github.com/EricWang1358/dsh-web-studyhub/pull/2563), [scheduling review, CI in progress at checkpoint](https://github.com/EricWang1358/dsh-web-studyhub/pull/2568) | Stage 1 still has uncovered domain and store dependencies. Stage 2 needs the owner's migration decision and the allow-list reduced from 123 to at most 40. |
+| #2516 Strict core and UI contracts | [Entry graph and diagnostic counts](typecheck/2516-a-baseline.md), [citation review](https://github.com/EricWang1358/dsh-web-studyhub/pull/2563), [scheduling review, CI in progress at checkpoint](https://github.com/EricWang1358/dsh-web-studyhub/pull/2568) | Stage 1 still has uncovered domain and store dependencies. Stage 2 follows the dated decision below, with an allow-list target of at most 40 paths. |
 | #2517 Review severity | [Measurement method](assessment-quality.md), [receipt review](https://github.com/EricWang1358/dsh-web-studyhub/pull/2555) | The synthetic set and single-model pilot leave the real cross-model error rate unmeasured. Real authorized review cases and adjudication are required for that comparison. |
 
 The #2506 smoke used the approved OpenCode Go subscription, with Extra Usage disabled and a US$0 incremental budget. All 91 requests returned charge receipts totaling US$0. The three arms used the same 20 public excerpt targets. The one-pass arms shared the same replies.
+
+Later on 2026-12-09, the owner approved #2516 Stage 2 migration in batches by business boundary, starting with [Jobs status and stages](architecture.md#browser-jobs-contract).
 
 ## Phase 2
 
