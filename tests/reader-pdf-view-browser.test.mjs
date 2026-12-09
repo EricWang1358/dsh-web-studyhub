@@ -133,6 +133,9 @@ test('原始 PDF: turning the page keeps the view, the zoom and the sideways pla
       rapid.page.on('pageerror', error => rapidErrors.push(String(error)));
       try {
         const rapidView = rapid.page.locator('.reader-pdf-view');
+        const requestedPage = rapid.page.locator('.reader-pdf-bar').getByRole('spinbutton', { name: '页码' });
+        const clock = rapid.page.clock;
+        await clock.install();
         await rapid.page.goto(running.server.url);
         await (await revealNavRow(rapid.page, 'sources')).click().catch(() => {});
         await rapid.page.locator('.source-doc', { hasText: 'Lecture' }).first().locator('.source-main').click();
@@ -140,6 +143,8 @@ test('原始 PDF: turning the page keeps the view, the zoom and the sideways pla
         await chooseMore(rapid.page, '原始 PDF');
         await until(async () => (await rapidView.getAttribute('data-pdf-page').catch(() => '')) === '1'
           && /Page 1 explains/.test(await rapidView.locator('.reader-pdf-text').innerText().catch(() => '')), 'page 1 before burst');
+        await rapidView.focus();
+        await clock.pauseAt((await rapid.page.evaluate(() => Date.now())) + 60_000);
         await rapid.page.evaluate(() => {
           const real = window.createImageBitmap.bind(window);
           const state = { bitmaps: 0, painted: [] };
@@ -153,10 +158,15 @@ test('原始 PDF: turning the page keeps the view, the zoom and the sideways pla
             }
           }).observe(target, { attributes: true, attributeOldValue: true, attributeFilter: ['data-pdf-page'] });
         });
-        await rapidView.focus();
-        for (let i = 0; i < 8; i += 1) {
-          await rapid.page.keyboard.press('PageDown');
-          await new Promise(resolve => setTimeout(resolve, 60));
+        // Keep the browser's input cadence fixed even when the shared Chromium connection is busy.
+        try {
+          for (let page = 2; page <= 9; page += 1) {
+            await rapid.page.keyboard.press('PageDown');
+            await until(async () => (await requestedPage.inputValue()) === String(page), `PageDown to request page ${page}`);
+            if (page < 9) await clock.runFor(60);
+          }
+        } finally {
+          await clock.resume();
         }
         await until(async () => (await rapidView.getAttribute('data-pdf-page')) === '9'
           && /Page 9 explains/.test(await rapidView.locator('.reader-pdf-text').innerText().catch(() => '')), 'final page 9 after 8 PageDown presses');
