@@ -163,6 +163,8 @@ test('a piece that fails: the record says failed, at which stage, why; "接着�
   const parsesBefore = (await h.parses()).length;
   await h.set({ failStarts: [] });
   await h.call('mineru.retry', { jobId: row.id });
+  // The runtime can acknowledge a queued retry before it opens the history row.
+  await h.until(async () => (await h.parses()).length > parsesBefore, 'the first parse of the retry');
   assert.ok(['running', 'complete'].includes((await h.history()).records[0].status), 'the new attempt is on record as soon as it starts');
   await h.finished();
   const after = (await h.history()).records;
