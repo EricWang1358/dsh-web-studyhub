@@ -129,13 +129,18 @@ test('read the sample first and decide beside its text at desktop and mobile wid
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
       if (shots) { await settleAnimations(page); await decision.screenshot({ path: join(shots, 'sample-decision-' + width + '.png') }); }
       const build = decision.getByRole('button', { name: /生成其余 \d+ 个|Build the other \d+/ });
-      const submitted = page.waitForRequest(request => request.postDataJSON()?.args?.sample === 'confirm');
+      const submitted = page.waitForResponse(response => response.request().postDataJSON()?.args?.sample === 'confirm');
       await build.click();
       await submitted;
       assert.equal(builds.length, 1);
       assert.deepEqual({ course: builds[0].course, sample: builds[0].sample, coverage: builds[0].coverage, language: builds[0].language }, { course: COURSE, sample: 'confirm', coverage: sample.level, language: sample.language });
       assert.equal(builds[0].chapters, undefined, 'stored sample scope is resolved by the existing planner');
       assert.deepEqual(errors, []);
-    } finally { await context.close(); }
+    } finally {
+      // The app can poll snapshot after a build. Let any in-flight route finish before
+      // closing its context and disposing the response returned by route.fetch().
+      try { await page.unrouteAll({ behavior: 'wait' }); }
+      finally { await context.close(); }
+    }
   }
 });
