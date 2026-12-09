@@ -10,7 +10,7 @@ import { exportAttachments, importAttachments, formatFor, mimeFor } from '../lib
 import { extractLatex } from '../lib/contexts/materials/latex.js';
 import { assertCpuBudget } from './helpers/perf-gate.mjs';
 import { groupSourcesByDocument, sourceFormat } from '../lib/source-groups.js';
-import { materialRelations } from '../lib/source-relations.js';
+import { materialRelations } from '../ui/source-relations.js';
 import { displayTitle } from '../lib/document-title.js';
 import { MAX_DOCUMENT_BYTES, maxBytesFor } from '../lib/office/limits.js';
 import { sectionsOf } from '../lib/sections.js';

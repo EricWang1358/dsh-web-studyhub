@@ -443,6 +443,7 @@ See [large documents](large-documents.md) for the formats, limits and recommende
 
 ## Preview integration
 
+- The material picker and Sources share the browser's material relationship labels. Marker settings builds the optional conversion-script download in the browser.
 - The workbench opens retained originals through DSH's public `sidebarRight.openResource` file resources. It contributes learning actions to `sidebar.right.tab.document.actions` (`ui/document-preview/native.jsx`).
 - A focused target's identity binds a captured selection to its current document tab.
 - DSH's built-in HTML preview uses a sandboxed frame. An optional, inert **Study HTML** renderer (`study-html`) supplies selectable HTML and passage marks through the public preview registry. The original renderer remains selectable in DSH.

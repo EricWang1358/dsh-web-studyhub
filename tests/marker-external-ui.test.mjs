@@ -4,12 +4,11 @@ import { createRequire } from 'node:module';
 import { build } from 'esbuild';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { createMarkerConversionScript, MARKER_SCRIPT_FILENAME } from '../lib/marker-external.js';
+import { createMarkerConversionScript, MARKER_SCRIPT_FILENAME } from '../ui/install/marker-conversion-script.js';
 
 const compiled = await build({ stdin: { contents: `export { default as ImportHub } from './ui/ImportHub.jsx';
   export { default as MarkerSettings } from './ui/MarkerSettings.jsx';
   export { default as PdfConversion } from './ui/PdfConversion.jsx';
-  export { downloadMarkerScript } from './ui/marker-script.js';
   export { setUiLanguage } from './ui/i18n.js';`, resolveDir: process.cwd() }, bundle: true, write: false,
   platform: 'node', format: 'cjs', external: ['react'], loader: { '.css': 'text' }, logLevel: 'silent' });
 const require = createRequire(import.meta.url);
@@ -77,7 +76,7 @@ test('Marker setup is a settings jump rather than installation instructions insi
   assert.equal(find(tree, item => item.props.children === '用 Marker 开始解析').props.disabled, true);
 });
 
-test('script download contains the generated local script and releases the object URL', async () => {
+test('the Marker settings download contains the local script and releases the object URL', async () => {
   const originalDocument = globalThis.document, originalCreate = URL.createObjectURL, originalRevoke = URL.revokeObjectURL;
   const originalTimeout = globalThis.setTimeout;
   let blob, clicked = false, revoked = false;
@@ -87,7 +86,8 @@ test('script download contains the generated local script and releases the objec
     URL.createObjectURL = value => { blob = value; return 'blob:marker-test'; };
     URL.revokeObjectURL = value => { assert.equal(value, 'blob:marker-test'); revoked = true; };
     globalThis.setTimeout = callback => { callback(); return 1; };
-    components.downloadMarkerScript();
+    const tree = events.MarkerSettings({});
+    find(tree, item => item.props.children === '下载 Marker 转换脚本').props.onClick();
     assert.equal(link.download, MARKER_SCRIPT_FILENAME);
     assert.equal(link.href, 'blob:marker-test');
     assert.equal(await blob.text(), createMarkerConversionScript());
