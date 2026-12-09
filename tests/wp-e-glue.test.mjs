@@ -138,12 +138,16 @@ test('the transcript button of a finished audio job is the card\'s one primary b
 
 /* ---------- 5. Question counts (#121) ---------- */
 
-test('the exam, its setup field and the workflow editor read the question-count range from lib/limits', async () => {
-  for (const file of ['ui/exam/exam-written.js', 'ui/exam/WrittenSetup.jsx', 'ui/ExamShell.jsx']) {
+test('written exams read the shared count range and the setup field uses its input bounds', async () => {
+  for (const file of ['ui/exam/exam-written.js', 'ui/exam/WrittenSetup.jsx']) {
     const page = await source(file);
-    assert.match(page, /QUESTION_COUNT/, file);
+    assert.match(page, /EXAM_QUESTION_COUNT/, file);
+    assert.match(page, /contracts\/exam-run\.js/, file);
     assert.doesNotMatch(page, /max=\{50\}|max = 50\b|Math\.min\(50|1–50/, `${file}: no literal 1-50`);
   }
+  const layout = await source('ui/ExamShell.jsx');
+  assert.match(layout, /<input[^>]*min=\{min\}[^>]*max=\{max\}/);
+  assert.doesNotMatch(layout, /QUESTION_COUNT/);
 });
 
 /* ---------- 6. Spinner and ErrorState on the exam surfaces (#102 #89) ---------- */

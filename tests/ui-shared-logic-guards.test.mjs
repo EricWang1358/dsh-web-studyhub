@@ -43,7 +43,9 @@ test('the browser-importable registries are what the host reads too (#119 #120 #
   assert.match(await read('lib/audio-settings.js'), /from "\.\/audio-providers\.js"/);
   assert.match(await read('lib/audio-file.js'), /from "\.\/audio-formats\.js"/);
   assert.match(await read('lib/subtitles.js'), /from "\.\/audio-formats\.js"/);
-  for (const file of ['lib/workflows.js', 'lib/study-state.js', 'lib/contexts/study/operations.js']) assert.match(await read(file), /limits\.js/, file);
+  for (const file of ['lib/workflows.js', 'lib/study-state.js']) assert.match(await read(file), /limits\.js/, file);
+  for (const file of ['lib/contexts/study/operations.js', 'lib/contracts/exam-run.js'])
+    assert.match(await read(file), /exam-question-count\.js/, file);
   for (const file of ['ui/AudioSettings.jsx', 'ui/AudioDashboard.jsx', 'ui/LiveClass.jsx']) assert.match(await read(file), /contracts\/audio-setup-contract\.js/, file);
   assert.doesNotMatch(await read('ui/AudioSettings.jsx') + await read('ui/AudioDashboard.jsx'), /'siliconflowKey'|"siliconflowKey"/);
   assert.doesNotMatch(await read('ui/AudioSettings.jsx') + await read('ui/AudioDashboard.jsx') + await read('ui/LiveClass.jsx'), /aistudio\.google\.com|console\.groq\.com|cloud\.siliconflow\.cn/);
