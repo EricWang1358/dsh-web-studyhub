@@ -59,7 +59,7 @@ export default function BookSample({ sample, coverage = null, off = false, quiet
           const target = pointWritten(sample, point) && targetOf(point);
           return <li key={point.id}>
             {target && onOpen ? <Button wrap variant={first === point ? (quiet ? 'secondary' : 'primary') : 'quiet'}
-              size={first === point ? 'md' : 'sm'} icon="book" onClick={() => onOpen(target)}>
+              size={first === point ? 'md' : 'sm'} iconEnd="arrow-right" onClick={() => onOpen(target)}>
               {first === point ? uiFormat('读样例：{0}', [point.title]) : point.title}
             </Button> : <span>{target ? point.title : uiFormat('{0} · 暂无样例讲解', [point.title])}</span>}
           </li>;
