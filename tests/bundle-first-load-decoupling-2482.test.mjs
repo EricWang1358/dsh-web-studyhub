@@ -51,7 +51,7 @@ function hasDynamicEntry(outputs, entryPoint) {
   );
 }
 
-test('host workspace and desktop static closures exclude material-classify, material-folders, selection, and selection-job while keeping them lazy (#2482)', async () => {
+test('host workspace and desktop static closures keep material organization and selection lazy and folder mutations on the host (#2482)', async () => {
   const desktopRoot = join(ROOT, 'packages/studyhub-desktop');
   const version = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version;
   const [hostBuild, desktopBuild] = await Promise.all([
@@ -79,9 +79,9 @@ test('host workspace and desktop static closures exclude material-classify, mate
     }),
   ]);
 
-  const forbiddenStatic = [
+  const expectedLazy = [
     'ui/use-material-classify.js',
-    'lib/contexts/materials/material-folders.js',
+    'lib/contexts/materials/material-organization.js',
     'ui/document-preview/selection.js',
     'ui/document-preview/selection-job.js',
   ];
@@ -91,10 +91,12 @@ test('host workspace and desktop static closures exclude material-classify, mate
     ['desktop', desktopBuild.metafile, 'ui/desktop.jsx'],
   ]) {
     const { outputs, staticInputs, lazyInputs } = collectStaticClosure(metafile, entryPoint);
-    for (const modulePath of forbiddenStatic) {
+    for (const modulePath of expectedLazy) {
       assert.equal(staticInputs.has(modulePath), false, `${label} static closure must exclude ${modulePath}`);
       assert.equal(lazyInputs.has(modulePath), true, `${label} lazy chunks must still resolve ${modulePath}`);
     }
+    const folderWrites = 'lib/contexts/materials/material-folders.js';
+    assert.equal(staticInputs.has(folderWrites) || lazyInputs.has(folderWrites), false, `${label} must keep folder writes in the host`);
     assert.equal(
       hasDynamicEntry(outputs, 'ui/document-preview/selection-job.js'),
       true,
